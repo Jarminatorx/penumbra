@@ -1,10 +1,17 @@
 # Penumbra (merged module) — notes
 
-**Module id:** `penumbra` · **Version:** 0.2.0 · **Target:** Foundry v14 only · **Status:** 0.2.0 replaces the Sun with **directional lights** (placeables, any number, rotation = direction, altitude, optional orbit) and gives **spotlights and directional lights the same soft shadows** as ordinary lights (finite Wall Height shadows included). The light panel gets a **Light type** switch. All tests pass in Node / headless Chromium / PIXI 7.4; **not yet run in Foundry** (0.1.0 neither).
+**Module id:** `penumbra` · **Version:** 0.2.1 · **Target:** Foundry v14 only · **Status:** 0.2.1 fixes Directional not starting with libWrapper active and makes soft shadows sharper (see "0.2.1"). 0.2.0 replaced the Sun with **directional lights** (placeables, any number, rotation = direction, altitude, optional orbit) and gives **spotlights and directional lights the same soft shadows** as ordinary lights (finite Wall Height shadows included). The light panel gets a **Light type** switch. All tests pass in Node / headless Chromium / PIXI 7.4; **not yet run in Foundry** (0.1.0 neither).
 
 Terms (shared with heightmap-elevation and slow-doors): **Wall** = WallDocument (persisted). **Edge** = canvas.edges entry (client-local). **Segment** = plain `{ax, ay, bx, by}` geometry. **Sense** = move/sight/light/sound values.
 
 Feature design and history before the merge stay in the standalone NOTES (`soft-shadows/NOTES.md`, `spot/NOTES.md`, `sun/NOTES.md`). This file covers the merged module.
+
+## 0.2.1 (from testing 0.2.0 in v14)
+- **No "Add directional light" tool** (and no Directional on the Light type switch): with libWrapper active, Directional failed to start. libWrapper allows one wrapper per method per package, and Spot and Directional both wrap `AmbientLight#initializeLightSource` / `#_getLightSourceData` under the id `penumbra`; the second registration threw (caught as "directional failed to start" in the console). `wrapPath` (shared.js) now registers one wrapper per method and runs every feature's handler in turn. `entry.test.mjs libwrapper` uses a strict libWrapper stand-in and fails on 0.2.0 with exactly that error. The migration's sun → directional step now waits for Directional to actually be running (0.2.0 would have created the lights even though the feature failed).
+- The tool's icon is now `fa-arrows-down-to-line` (core's Day tool already uses the sun).
+- **Blocky spotlight shadows.** Two resolution limits:
+  - each light's mask was ≤ 1024 texels over the light's whole bounding square. A spotlight's square is centred below the light with the pool off to one side, ~3700 px wide in the reported scene: ~0.3 texels per px. Now a spotlight's mask covers only its pool (spec `rect` = the pool's bounding box), and the cap comes from a new client setting **Soft shadow quality**: Low 1024 / Medium 2048 (default) / High 4096 texels per side, never more than one texel per scene px. Same scene: ~1.1 texels per px.
+  - the shadow overlay was one texture over the whole canvas including padding, ≤ 3072 texels. Now it covers what's on screen plus a 25 % margin, at the screen's own density (zoom × resolution, ≤ 4096 per side), recomposed on `canvasPan` (cheap: one quad per light). Without a view (tests) it falls back to the old whole-canvas texture.
 
 ## Layout
 ```
@@ -32,6 +39,7 @@ Features don't import each other; they meet through `shared.js` (`lightKind`, `s
 | `softShadows.thisClient` | client (Shift+Alt+S) | was `penumbra-soft-shadows.enabled` |
 | `softShadows.defaultOn` / `lightSize` / `shadowStrength` | world | defaults for lights |
 | `softShadows.directionalSize` | world | **new**: default angular size of directional lights (°, default 1) |
+| `softShadows.quality` | client | **0.2.1**: mask resolution cap, 1024 / 2048 / 4096 (default 2048) |
 | `softShadows.debug` | client | |
 | `spot.enabled` | world, master, reloads | |
 | `spot.visualize` (hidden) / `spot.debug` | client | |
@@ -52,7 +60,7 @@ Gone: `sun.*` (the Sun dialog, its scene-control button, `sun.shadowShape` — d
 A null flag means "not that kind" and wins over the standalone module's (how converting back to an ordinary light clears it). `lightKind(doc)` in shared.js: `"directional"`, `"spot"`, `"target"` or `"point"`. `shadows.size` is in grid units, or degrees (angular radius) on a directional light.
 
 ## Directional lights (`directional.js`) — new in 0.2.0
-- **Placeable:** an Ambient Light with `flags.penumbra.directional`. Any number per scene (sun, moons, an off-screen lava field). Create one from the Lighting controls (**Add directional light**, sun icon), or turn any light into one with the panel's Light type switch.
+- **Placeable:** an Ambient Light with `flags.penumbra.directional`. Any number per scene (sun, moons, an off-screen lava field). Create one from the Lighting controls (**Add directional light**, arrow-to-ground icon), or turn any light into one with the panel's Light type switch.
 - **Direction = the light's Rotation**, same convention as an emission cone: 0 = the light travels south (down), clockwise on screen. Shift + mouse wheel (core's rotate) turns it; so does the sheet's Rotation field. Its position only places its icon.
 - **Icon:** an arrow pointing the way the light travels, filled with the light's tint (white with no tint), plus a yellow arc showing the altitude (a half circle at 90°). Radius circle and resize handle hidden (carrier.js, shared with Spot).
 - **Altitude** (1–90°, default 45): a wall with a Wall Height top casts a shadow `height ÷ tan(altitude)` long; a hanging wall's band starts at `bottom ÷ tan` and ends at `top ÷ tan`. 90° is high noon (finite walls cast almost nothing). Walls with no top cast full shadows at any altitude, as for every light. **Altitude needs Soft Shadows on for the light** (the mask draws finite shadows); with soft shadows off, the hard parallel shape treats every wall as full height.
@@ -96,17 +104,17 @@ As in 0.1.0 (compact one-column layout, collapsible sections remembered per clie
 
 ## Tests (`test/`, run `sh test/run-all.sh` from the module folder)
 Needs Node 22; browser tests need Playwright (`PLAYWRIGHT_PATH`), and `npm install` here for pixi.js@7, clipper-lib@6.4.2, earcut.
-- `entry.test.mjs [off]`: settings keys, master toggles, soft hook registered, API, migration version.
+- `entry.test.mjs [off|libwrapper]`: settings keys, master toggles, soft hook registered, API, migration version, no feature failing to start; `libwrapper`: a strict libWrapper stand-in (one wrapper per package per method), both Spot's and Directional's handlers running through the one wrapper.
 - `migration.test.mjs`: v1 copies; v2 planner (rotation mapping, carried fields, once only); from version 1 with Directional off then on.
 - `soft-geometry.test.mjs`: + directional scenes (pillar/wall/building; low walls at 45°; steep 80° sun, big disc) vs 3D brute-force rays; shadow length h/tan(altitude); no fanning.
 - `soft-shader.test.mjs [out.png]`: + the directional scenes through the hull vertex shader in WebGL2 (float32) vs CPU.
-- `soft-pixi.test.mjs`: + a spotlight-like source (hook, pool clip of lit/detection shapes, spec heights, custom overlay potential) and a directional-like source (mask over its rect, hull coverage, PIXI = CPU, penumbraRect mapping, parallel shadow).
-- `spot-mock.test.mjs [configure|layers|none]`: + soft hook after the pool clip, `_penumbraClipShape`, spec heights, potential.
+- `soft-pixi.test.mjs`: + the overlay following a zoomed view at screen density; a spotlight-like source (hook, pool clip of lit/detection shapes, spec heights, custom overlay potential) and a directional-like source (mask over its rect, hull coverage, PIXI = CPU, penumbraRect mapping, parallel shadow).
+- `spot-mock.test.mjs [configure|layers|none]`: + soft hook after the pool clip, `_penumbraClipShape`, spec heights, mask rect = the pool, potential.
 - `directional-mock.test.mjs`: class swap, data rewrite, rotation → direction (0 / 90 / 180), parallel shape, soft spec, tinted arrow pointing the right way, real-time orbit (ticker, re-anchoring on speed change), world-time orbit, convert both ways.
 - `light-config.test.mjs [shot.png]`: + Light type buttons, Point → Spotlight → Directional → Point, sections per kind, angular size label, dimmed fields and Rotation note, orbit rows, target note.
 
-## Test checklist (0.2.0, in Foundry)
-Replace the `penumbra` folder, return to Setup, confirm 0.2.0, launch. Test with slow-doors, heightmap-elevation, Wall Height and GALC active. Dark scene, global illumination off (the shadow overlay is off while it's on).
+## Test checklist (0.2.1, in Foundry)
+Replace the `penumbra` folder, return to Setup, confirm 0.2.1, launch. Console (F12): no "failed to start" lines. Lighting controls: **Add directional light** (arrow-to-ground icon) next to Add spotlight. Spotlight shadows: compare with 0.2.0's screenshot; try Soft shadow quality High. Test with slow-doors, heightmap-elevation, Wall Height and GALC active. Dark scene, global illumination off (the shadow overlay is off while it's on).
 1. A scene that had the Sun: one notification ("… suns turned into directional lights"); a directional light at the scene centre with an arrow; shadows as before (now soft, 1°). `api.directional.diagnose()` if not.
 2. **Arrow and rotation:** select it, Shift + mouse wheel: arrow and shadows turn together; the arrow points the way the light travels (shadows fall on that side). Change its colour: the arrow follows. If Shift + wheel doesn't rotate lights in v14, the sheet's Rotation field does; tell me and I'll add a handle.
 3. **Altitude:** give walls Wall Height tops, slide Altitude (sheet, live preview?): shadows shorten towards 90°. Walls without tops stay full.

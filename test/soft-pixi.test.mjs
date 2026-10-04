@@ -315,6 +315,24 @@ const result = await page.evaluate(async () => {
     cone.destroy();
     api.flush();
   }
+  // The overlay follows the view: zoomed in ×2 on (20, 100), the overlay
+  // covers what's on screen (+ a margin) at 2 texels per scene px.
+  {
+    canvas.stage = { scale: { x: 2, y: 2 }, pivot: { x: 20, y: 100 } };
+    Hooks.callAll("canvasPan");
+    api.flush();
+    const { texture, rect, scale } = api.overlay();
+    const W = canvas.app.renderer.screen.width / 2, H = canvas.app.renderer.screen.height / 2;
+    const px = canvas.app.renderer.extract.pixels(texture);
+    const o = (Math.floor((250 - rect[1]) * scale) * texture.width + Math.floor((20 - rect[0]) * scale)) * 4;
+    out.view = { rect: [...rect].map(Math.round), scale, expectW: Math.round(W * 1.5), texW: texture.width, lit: +(px[o] / 255).toFixed(3), screen: [W * 2, H * 2] };
+    // (250 is outside a 32-px view: check a point inside instead.)
+    const o2 = (Math.floor((100 - rect[1]) * scale) * texture.width + Math.floor((20 - rect[0]) * scale)) * 4;
+    out.view.atCentre = { r: +(px[o2] / 255).toFixed(3), g: +(px[o2 + 1] / 255).toFixed(3) };
+    delete canvas.stage;
+    Hooks.callAll("canvasPan");
+    api.flush();
+  }
   // Mask drawing: deferred to the ticker (not inside initialize), and leaves
   // whatever render target was bound as it found it.
   {
@@ -499,6 +517,8 @@ expect(result.dirLike?.shadowEast > 0.95 && result.dirLike.litWest < 0.05 && res
   `directional-like: parallel shadow east of the pillar, lit area = its rect, detection = its hard shape (${JSON.stringify(result.dirLike && [result.dirLike.shadowEast, result.dirLike.litWest])})`);
 expect(JSON.stringify(result.dirLike?.rect) === JSON.stringify(result.dirLike?.expectRect),
   `light shaders map their vUvs to the mask rect (penumbraRect ${JSON.stringify(result.dirLike?.rect)})`);
+expect(result.view && result.view.scale === 2 && Math.abs(result.view.rect[2] - result.view.expectW) <= 1 && result.view.texW === Math.ceil(result.view.rect[2] * 2) && result.view.atCentre.g > 0.8,
+  `overlay follows the view: rect = what's on screen + margin, 2 texels per px when zoomed ×2 (${JSON.stringify(result.view)})`);
 expect(result.releasedOnDestroy, "mask texture freed on destroy");
 console.log(fails ? `${fails} FAILED` : "pixi integration checks passed");
 process.exit(fails ? 1 : 0);

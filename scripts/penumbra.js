@@ -45,7 +45,7 @@ Hooks.once("init", () => {
 Hooks.once("ready", async () => {
   const mod = game.modules.get(MODULE_ID);
   if (mod) {
-    mod.api = { migrate: options => migrateWorld({ ...options, force: true }) };
+    mod.api = { migrate: options => migrateWorld({ directional: directional.isActive(), ...options, force: true }) };
     for (const [name, feature] of Object.entries(FEATURES)) {
       if (feature.isActive()) mod.api[name] = feature.ready();
     }
@@ -59,6 +59,6 @@ Hooks.once("ready", async () => {
 
   try { await migrateClient(); }
   catch (err) { console.error(`${MODULE_ID} | migration | client settings`, err); }
-  try { await migrateWorld(); }
+  try { await migrateWorld({ directional: directional.isActive() }); }
   catch (err) { console.error(`${MODULE_ID} | migration | world`, err); }
 });

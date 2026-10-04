@@ -238,6 +238,12 @@ check(src.lightSource.shape.points.length !== 128, "shape clipped to the pool");
   check(clipped.length >= 6 && inside, "_penumbraClipShape clips a big circle to the pool");
   const spec = src.lightSource._penumbraSoftSpec({ heights: { z: 1, floor: 99 } });
   check(spec.heights.z === srcDoc.elevation && spec.heights.floor === tgtDoc.elevation, `soft spec: bulb at the light's elevation, floor at the target's (${JSON.stringify(spec.heights)})`);
+  {
+    const P = src._penumbraSpot.geom.outerPts, [rx, ry, rw, rh] = spec.rect ?? [];
+    const r = src.lightSource.radius;
+    const covers = P.every(([x, y]) => x >= rx && x <= rx + rw && y >= ry && y <= ry + rh);
+    check(covers && rw * rh < 0.5 * (2 * r) ** 2, `soft spec: the mask covers just the pool (${Math.round(rw)}×${Math.round(rh)} vs the light's ${Math.round(2 * r)}² square)`);
+  }
   check(src.lightSource.constructor.penumbraPotential?.glsl.includes("penumbraPotential") && src.lightSource._penumbraPotentialUniforms().spotEnabled === 1, "overlay potential: the beam (GLSL + uniforms)");
 }
 

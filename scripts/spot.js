@@ -371,12 +371,25 @@ function getSourceClass() {
       return out.length >= 3 ? out.flat() : [this.x, this.y, this.x + 0.5, this.y, this.x, this.y + 0.5];
     }
 
-    /** Soft Shadows: the bulb is at the light's height, its shadows fall on the target's floor. */
+    /**
+     * Soft Shadows: the bulb is at the light's height, its shadows fall on the
+     * target's floor, and the mask covers only the pool (the light's square is
+     * much bigger: it's centred below the light, the pool off to one side), so
+     * its texels go where the light is.
+     */
     _penumbraSoftSpec(base) {
       const doc = this.object?.document, spot = this.object?._penumbraSpot;
       if (!doc || !spot?.target) return {};
       const z = Number(doc.elevation) || 0, floor = Number(spot.target.elevation) || 0;
-      return { heights: { ...base.heights, z: z > floor ? z : null, floor, elev: z, on: z > floor } };
+      const out = { heights: { ...base.heights, z: z > floor ? z : null, floor, elev: z, on: z > floor } };
+      const pts = spot.geom?.outerPts;
+      if (pts?.length >= 3) {
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+        const pad = 2;
+        out.rect = [x0 - pad, y0 - pad, x1 - x0 + 2 * pad, y1 - y0 + 2 * pad];
+      }
+      return out;
     }
 
     _penumbraPotentialUniforms() { return spotUniformValues(this); }

@@ -293,7 +293,7 @@ function getSourceClass() {
         bulb: D * Math.tan(size * Math.PI / 180),
         range: D + 2 * diag,
         heights: { z: floor + D * Math.tan(alt * Math.PI / 180) / pxPerUnit(), floor, elev: floor, on: true, isToken: false, tokenHeight: null, levelBase: floor },
-        rect: [r.x, r.y, r.width, r.height], maxTexels: 2048,
+        rect: [r.x, r.y, r.width, r.height],
         lit: sceneRectPoints(), detect: "hard", hull: true, skipBounds: true
       };
     }
@@ -545,7 +545,8 @@ function installHooks() {
     controls.lighting.tools["penumbra-directional-add"] = {
       name: "penumbra-directional-add",
       title: "PENUMBRA.Directional.Tools.Add",
-      icon: "fa-solid fa-sun",
+      // Not fa-sun: core's Day tool uses it.
+      icon: "fa-solid fa-arrows-down-to-line",
       button: true,
       order: 100,
       onChange: () => createDirectional().catch(err => {

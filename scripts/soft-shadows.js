@@ -124,6 +124,17 @@ export function registerSettings() {
     range: { min: 0, max: 1, step: 0.05 },
     onChange: () => { overlayState.dirty = true; }
   });
+  game.settings.register(MODULE_ID, S("quality"), {
+    name: "PENUMBRA.SoftShadows.Quality.Name",
+    hint: "PENUMBRA.SoftShadows.Quality.Hint",
+    scope: "client", config: true, type: String, default: "2048",
+    choices: {
+      1024: "PENUMBRA.SoftShadows.Quality.Low",
+      2048: "PENUMBRA.SoftShadows.Quality.Medium",
+      4096: "PENUMBRA.SoftShadows.Quality.High"
+    },
+    onChange: () => { overlayState.dirty = true; reinit(); }
+  });
   game.settings.register(MODULE_ID, S("debug"), {
     name: "PENUMBRA.SoftShadows.Debug.Name",
     hint: "PENUMBRA.SoftShadows.Debug.Hint",
@@ -194,6 +205,8 @@ function installHooks() {
   }
 
   Hooks.on("lightingRefresh", () => { overlayState.dirty = true; });
+  // The overlay follows the view (see overlayView).
+  Hooks.on("canvasPan", () => { overlayState.dirty = true; });
   Hooks.on("canvasReady", () => {
     overlayState.dirty = true;
     const ticker = canvas?.app?.ticker;
@@ -549,7 +562,7 @@ function softSpec(source) {
     x, y, radius: r, range: r,
     bulb: Math.min(cfg.size * canvas.dimensions.size, 0.95 * r),
     heights: lightHeights(source),
-    rect: [x - r, y - r, 2 * r, 2 * r], maxTexels: MASK_MAX_TEXELS,
+    rect: [x - r, y - r, 2 * r, 2 * r], maxTexels: maskMaxTexels(),
     lit: null, detect: "reach", hull: false, skipBounds: false
   };
   if (typeof source._penumbraSoftSpec !== "function") return base;
@@ -567,8 +580,15 @@ function bulbRadius(source) {
 
 const SHAPE_SAMPLES = 8;
 
-/** Largest per-light mask side. The scene-wide overlay (≤ 3072) is usually the finer limit anyway. */
-const MASK_MAX_TEXELS = 1024;
+/**
+ * Largest mask side, from the client's quality setting (1024 / 2048 / 4096).
+ * A mask never gets more than one texel per scene pixel. (Was a fixed 1024:
+ * big lights, spotlights over a wide area especially, came out blocky.)
+ */
+function maskMaxTexels() {
+  const q = Number(setting("quality"));
+  return [1024, 2048, 4096].includes(q) ? q : 2048;
+}
 
 function polyArea(pts) {
   let a = 0;
@@ -1303,6 +1323,29 @@ function maxBlendMode(renderer) {
   return id;
 }
 
+/**
+ * The overlay's world rect and texels per world px: what's on screen (plus a
+ * margin, so a pan shows no edge before the next recompose), at the screen's
+ * own density, within the canvas. Without a view (tests, early in a draw):
+ * the whole canvas, up to 3072 texels per side. (Was always the whole canvas
+ * including padding, ≤ 3072 texels: blocky on big scenes.)
+ */
+function overlayView() {
+  const d = canvas.dimensions;
+  const full = d.rect ?? { x: 0, y: 0, width: d.width, height: d.height };
+  const stage = canvas.stage, renderer = canvas.app?.renderer, screen = renderer?.screen;
+  const zoom = stage?.scale?.x;
+  if (!(zoom > 0) || !screen?.width || !stage.pivot) {
+    return { R: full, scale: Math.min(1, 3072 / Math.max(full.width, full.height)) };
+  }
+  const w = screen.width / zoom, h = screen.height / zoom, m = 0.25;
+  const x0 = Math.max(full.x, stage.pivot.x - w * (0.5 + m)), y0 = Math.max(full.y, stage.pivot.y - h * (0.5 + m));
+  const x1 = Math.min(full.x + full.width, stage.pivot.x + w * (0.5 + m)), y1 = Math.min(full.y + full.height, stage.pivot.y + h * (0.5 + m));
+  const R = { x: x0, y: y0, width: Math.max(1, x1 - x0), height: Math.max(1, y1 - y0) };
+  const density = zoom * (renderer.resolution || 1);
+  return { R, scale: Math.min(density, 4096 / Math.max(R.width, R.height)) };
+}
+
 function overlayWanted() {
   if (!canvas?.ready || !setting("thisClient")) return false;
   if (canvas.environment?.globalLightSource?.active) return false;
@@ -1322,8 +1365,7 @@ function composeOverlay(renderer) {
     if (overlayState.mesh) overlayState.mesh.visible = false;
     return;
   }
-  const d = canvas.dimensions, R = d.rect ?? { x: 0, y: 0, width: d.width, height: d.height };
-  const scale = Math.min(1, 3072 / Math.max(R.width, R.height));
+  const { R, scale } = overlayView();
   const w = Math.max(1, Math.ceil(R.width * scale)), h = Math.max(1, Math.ceil(R.height * scale));
   if (!overlayState.rt || overlayState.rt.destroyed) overlayState.rt = PIXI.RenderTexture.create({ width: w, height: h, resolution: 1 });
   else if (overlayState.rt.width !== w || overlayState.rt.height !== h) overlayState.rt.resize(w, h);

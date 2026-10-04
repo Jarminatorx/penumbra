@@ -211,7 +211,7 @@ export async function migrateClient() {
  * The world's data and world settings. Runs for the active GM only, once
  * (unless `force`). Returns counts.
  */
-export async function migrateWorld({ force = false } = {}) {
+export async function migrateWorld({ force = false, directional = featureOn("directional") } = {}) {
   const counts = { scenes: 0, lights: 0, tokens: 0, actors: 0, settings: 0, errors: 0 };
   if (!game.user.isGM) return counts;
   const isActiveGM = game.users?.activeGM ? game.users.activeGM.isSelf ?? game.users.activeGM.id === game.user.id : true;
@@ -240,7 +240,8 @@ export async function migrateWorld({ force = false } = {}) {
   if (done < 1) counts.settings = await applySettings(planSettings(WORLD_SETTINGS, worldReader()));
 
   // Version 2: suns → directional lights (only with the Directional feature on).
-  let v2 = featureOn("directional");
+  // Only when the Directional feature is running (not just switched on: it may have failed to start).
+  let v2 = !!directional;
   if (v2) for (const scene of game.scenes ?? []) {
     const rect = scene.dimensions?.sceneRect ?? { x: 0, y: 0, width: scene.width ?? 0, height: scene.height ?? 0 };
     const id = globalThis.foundry?.utils?.randomID?.() ?? null;

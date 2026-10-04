@@ -1,8 +1,12 @@
 // Node checks for scripts/penumbra.js (the entry): settings are registered
 // under feature-prefixed keys, master toggles gate each feature, the API is
 // assembled per feature, and a warning names standalone modules still active.
-// Run: node test/entry.test.mjs [off]   ("off": spot and directional switched off for the world)
+// Run: node test/entry.test.mjs [off|libwrapper]
+//   off: spot and directional switched off for the world
+//   libwrapper: a strict libWrapper stand-in (one wrapper per package per method, like the real one)
 const OFF = process.argv[2] === "off";
+// "libwrapper": a strict stand-in for libWrapper, which refuses a second wrapper from the same package on the same method.
+const LIBWRAPPER = process.argv[2] === "libwrapper";
 let fails = 0;
 const check = (ok, msg) => { if (!ok) { fails++; console.log("FAIL", msg); } else console.log("ok  ", msg); };
 
@@ -16,7 +20,7 @@ const stored = OFF ? { "penumbra.spot.enabled": false, "penumbra.directional.ena
 const mod = { id: "penumbra", active: true };
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 globalThis.game = {
-  user: { isGM: true, id: "gm" }, users: { activeGM: { isSelf: true } }, scenes: [], actors: [],
+  user: { isGM: true, id: "gm" }, time: { worldTime: 0 }, users: { activeGM: { isSelf: true } }, scenes: [], actors: [],
   settings: {
     register: (m, k, o) => { registered[`${m}.${k}`] = o; },
     get: (m, k) => (`${m}.${k}` in stored ? stored[`${m}.${k}`] : registered[`${m}.${k}`]?.default),
@@ -30,17 +34,50 @@ globalThis.game = {
 globalThis.ui = { notifications: { warn: (m, o) => warnings.push([m, o]), info() {}, error() {} } };
 globalThis.CONST = { KEYBINDING_PRECEDENCE: { PRIORITY: 0 } };
 class PointLightSource { _createShapes() {} _configureShaders() { return {}; } _updateGeometry() {} _drawMesh() {} _updateCommonUniforms() {} initialize() {} destroy() {} }
-class AmbientLight { initializeLightSource() {} _getLightSourceData() { return {}; } _isLightSourceDisabled() { return false; } }
+class AmbientLight { initializeLightSource() {} _getLightSourceData() { const d = this.document ?? {}; return { x: d.x, y: d.y, bright: 20, dim: 40 }; } _isLightSourceDisabled() { return false; } }
+Math.clamp = (v, a, b) => Math.min(Math.max(v, a), b); Math.toRadians = d => d * Math.PI / 180;
+globalThis.canvas = { scene: { lights: { get: () => null } }, level: null, dimensions: { size: 100, distance: 5, distancePixels: 20, sceneRect: { x: 0, y: 0, width: 1000, height: 1000, right: 1000, bottom: 1000 }, rect: { x: -500, y: -500, width: 2000, height: 2000, right: 1500, bottom: 1500 } } };
 const original = { pls: PointLightSource.prototype.initialize, al: AmbientLight.prototype.initializeLightSource };
 globalThis.foundry = { canvas: { sources: { PointLightSource }, placeables: { AmbientLight }, groups: {} }, utils: { hasProperty: () => false } };
 
+const lwRegistered = [];
+if (LIBWRAPPER) {
+  globalThis.libWrapper = {
+    register(pkg, target, fn, type) {
+      if (lwRegistered.some(r => r.pkg === pkg && r.target === target)) throw new Error(`libWrapper: '${pkg}' already has a wrapper for '${target}'`);
+      lwRegistered.push({ pkg, target });
+      const parts = target.split("."), method = parts.pop();
+      const owner = parts.reduce((o, k) => o?.[k], globalThis);
+      const original = owner[method];
+      owner[method] = function (...args) { return fn.call(this, original.bind(this), ...args); };
+    }
+  };
+}
+const errors = [];
+const origError = console.error;
+console.error = (...a) => { errors.push(a.map(String).join(" ")); };
 await import("../scripts/penumbra.js");
 await Hooks.callAll("init");
+console.error = origError;
+check(!errors.some(e => /failed to start/.test(e)), `no feature failed to start (${errors.filter(e => /failed to start/.test(e)).join("; ")})`);
+if (LIBWRAPPER) {
+  const targets = lwRegistered.map(r => r.target);
+  check(targets.filter(t => t.endsWith("AmbientLight.prototype.initializeLightSource")).length === 1, "libWrapper: one wrapper for AmbientLight#initializeLightSource, shared by Spot and Directional");
+  // Both features' handlers run through the one wrapper: a directional light's
+  // data is moved into the scene padding, a spotlight without its target is disabled.
+  const mk = flags => Object.assign(new AmbientLight(), { id: "x", document: { x: 100, y: 100, elevation: 0, rotation: 0, config: { bright: 1, dim: 2 }, flags } });
+  const dirData = mk({ penumbra: { directional: { altitude: 45, orbit: "off" } } })._getLightSourceData();
+  const spotData = mk({ penumbra: { spot: { role: "source", targetId: "missing" } } })._getLightSourceData();
+  const plainData = mk({})._getLightSourceData();
+  check(dirData.y < 0 && dirData.bright > 1000, `directional handler ran (source moved upstream: y ${Math.round(dirData.y)})`);
+  check(spotData.disabled === true, "spot handler ran (no target: disabled)");
+  check(plainData.x === 100 && !plainData.disabled, "an ordinary light passes through both untouched");
+}
 
 const keys = Object.keys(registered);
 const expected = [
   "penumbra.lightConfig.compact", "penumbra.migration",
-  "penumbra.softShadows.enabled", "penumbra.softShadows.thisClient", "penumbra.softShadows.defaultOn", "penumbra.softShadows.lightSize", "penumbra.softShadows.directionalSize", "penumbra.softShadows.shadowStrength", "penumbra.softShadows.debug",
+  "penumbra.softShadows.enabled", "penumbra.softShadows.thisClient", "penumbra.softShadows.defaultOn", "penumbra.softShadows.lightSize", "penumbra.softShadows.directionalSize", "penumbra.softShadows.shadowStrength", "penumbra.softShadows.quality", "penumbra.softShadows.debug",
   "penumbra.spot.enabled", "penumbra.spot.visualize", "penumbra.spot.debug",
   "penumbra.directional.enabled", "penumbra.directional.updateStep", "penumbra.directional.updateInterval", "penumbra.directional.debug"
 ];
