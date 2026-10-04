@@ -1,0 +1,19 @@
+#!/bin/sh
+# Runs every Penumbra test from the module folder. Needs Node 22, and for the
+# browser tests playwright (PLAYWRIGHT_PATH to override), pixi.js@7,
+# clipper-lib@6.4.2 and earcut (npm install in this folder).
+cd "$(dirname "$0")/.." || exit 1
+fail=0
+run() { echo "== $*"; node "$@" > /tmp/penumbra-test.log 2>&1 || { cat /tmp/penumbra-test.log; fail=1; }; tail -1 /tmp/penumbra-test.log; }
+run test/entry.test.mjs
+run test/entry.test.mjs off
+run test/migration.test.mjs
+run test/soft-geometry.test.mjs
+run test/spot-geometry.test.mjs
+for m in configure layers none; do run test/spot-mock.test.mjs $m; done
+run test/soft-shader.test.mjs
+run test/spot-shader.test.mjs
+run test/soft-pixi.test.mjs
+run test/light-config.test.mjs
+[ $fail = 0 ] && echo "ALL PASSED" || echo "SOME FAILED"
+exit $fail

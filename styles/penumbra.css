@@ -1,0 +1,79 @@
+/* Penumbra: the compact Ambient Light panel, Penumbra's sheet sections (also
+   on the Token sheet's Light tab) and the settings-window headings.
+   Same look as Slow Doors' wall panel (sd-* there, pn-* here). */
+
+/* ---------- Penumbra sections (always) ---------- */
+.pn-section { margin: 0.5rem 0 0; padding: 0.2rem 0.6rem 0.4rem; gap: 0.25rem; flex-shrink: 0; display: flex; flex-direction: column; }
+.pn-section > legend { font-size: var(--font-size-13, 13px); font-weight: 600; padding: 0 0.3rem; line-height: 1.4; cursor: pointer; user-select: none; }
+.pn-section .pn-icon, .pn-tab-head .pn-icon { margin-right: 0.35em; opacity: 0.8; }
+.pn-section .pn-grid { display: grid; grid-template-columns: 9.5em 1fr 4.5em; align-items: center; gap: 0.15rem 0.5rem; }
+.pn-section .pn-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; transition: opacity 120ms; }
+.pn-section .pn-label { cursor: help; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pn-section .pn-row > select.pn-span { grid-column: 2 / 4; height: 24px; }
+.pn-section .pn-row > input[type="number"] { height: 24px; }
+.pn-section .pn-row > input[type="range"] { width: 100%; margin: 0; }
+.pn-section .pn-readout, .pn-section .pn-unit { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 0.9em; opacity: 0.85; }
+.pn-section .pn-note { margin: 0.15rem 0 0; font-size: 0.9em; opacity: 0.75; line-height: 1.3; }
+.pn-section .pn-note i { margin-right: 0.35em; }
+.pn-section .pn-actions { display: flex; justify-content: flex-end; gap: 0.4rem; margin-top: 0.2rem; }
+.pn-section .pn-actions button { flex: 0 0 auto; width: auto; height: 26px; line-height: 24px; padding: 0 0.6rem; margin: 0; }
+.pn-section .pn-actions button i { margin-right: 0.35em; }
+.pn-section.pn-na-section .pn-grid { opacity: 0.45; }
+
+/* Rows that don't apply: dimmed, never hidden. */
+.pn-na { opacity: 0.4; }
+
+.pn-section.pn-collapsed { padding-bottom: 0; border-bottom-color: transparent; border-left-color: transparent; border-right-color: transparent; }
+.pn-section.pn-collapsed > :not(legend) { display: none !important; }
+
+/* ---------- Shared pieces ---------- */
+.pn-chev { font-size: 0.7em; margin-right: 0.35em; transition: transform 120ms; vertical-align: 0.1em; }
+.pn-collapsed > legend .pn-chev,
+legend.pn-collapsed .pn-chev,
+.pn-section-head.pn-collapsed .pn-chev,
+.pn-tab-head.pn-collapsed .pn-chev,
+.pn-settings-head.pn-collapsed .pn-chev { transform: rotate(-90deg); }
+.pn-help { font-size: 0.8em; margin-left: 0.3em; opacity: 0.55; cursor: help; }
+[data-tooltip]:hover > .pn-help { opacity: 1; }
+
+/* ---------- Whole light sheet (compact setting) ---------- */
+.application.pn-compact .window-content { padding: 0.5rem 0.75rem; gap: 0.4rem; overflow-y: auto; }
+.application.pn-compact .window-content > form,
+.application.pn-compact .standard-form,
+.application.pn-compact .window-content > .standard-form > * { gap: 0.4rem; }
+/* Core's tabs, stacked: every tab shown unless its section is collapsed. */
+.application.pn-compact nav.pn-hidden-nav { display: none !important; }
+.application.pn-compact .tab.pn-flat-tab:not(.pn-collapsed) { display: flex !important; flex-direction: column; gap: 0.3rem; }
+.application.pn-compact .tab.pn-flat-tab.pn-collapsed { display: none !important; }
+.application.pn-compact .pn-tab-head {
+  font-size: var(--font-size-14, 14px); font-family: inherit; font-weight: 600;
+  margin: 0.45rem 0 0.05rem; padding: 0 0 2px; line-height: 1.4;
+  border-bottom: 1px solid var(--color-border-light-2, rgba(128,128,128,0.45));
+  cursor: pointer; user-select: none; flex-shrink: 0;
+}
+.application.pn-compact .window-content .pn-tab-head:first-child { margin-top: 0.1rem; }
+.application.pn-compact fieldset { margin: 0.5rem 0 0; padding: 0.2rem 0.6rem 0.4rem; gap: 0.2rem; }
+/* Legends sit on the fieldset's top border and stick out above it; the top
+   margin keeps them clear of the section above. */
+.application.pn-compact fieldset > legend,
+.application.pn-compact .pn-section-head { font-size: var(--font-size-13, 13px); font-weight: 600; padding: 0 0.3rem; margin: 0; line-height: 1.4; cursor: pointer; user-select: none; }
+.application.pn-compact .window-content :is(h2, h3, h4).pn-section-head { font-size: var(--font-size-14, 14px); font-family: inherit; margin: 0.35rem 0 0.1rem; padding: 0 0 1px; border-bottom-width: 1px; line-height: 1.4; }
+.application.pn-compact .window-content p { margin: 0; }
+.application.pn-compact fieldset.pn-collapsed { padding-bottom: 0; border-bottom-color: transparent; border-left-color: transparent; border-right-color: transparent; }
+.application.pn-compact fieldset.pn-collapsed > :not(legend),
+.application.pn-compact .pn-hidden-by-header { display: none !important; }
+.application.pn-compact .form-group { margin: 0; padding: 0; gap: 0.5rem; line-height: 1.2; transition: opacity 120ms; }
+/* The window content is a flex column with a fixed height: without this, rows
+   and sections shrink below their content to fit it and spill over their
+   neighbours. Scroll instead. */
+.application.pn-compact .window-content :is(fieldset, .form-group, .pn-section, .tab) { flex-shrink: 0; }
+.application.pn-compact .form-group > label { line-height: var(--input-height, 26px); }
+.application.pn-compact .form-group .form-fields { gap: 0.3rem; }
+.application.pn-compact p.hint.pn-hint-tip { display: none; }
+
+/* ---------- Settings window: a heading per Penumbra feature ---------- */
+.pn-settings-head {
+  font-size: var(--font-size-13, 13px); font-weight: 600; margin: 0.6rem 0 0.1rem; padding: 0 0 1px;
+  border-bottom: 1px solid var(--color-border-light-2, rgba(128,128,128,0.45)); cursor: pointer; user-select: none;
+}
+.form-group.pn-collapsed { display: none !important; }

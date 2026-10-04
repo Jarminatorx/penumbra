@@ -1,0 +1,142 @@
+// Node checks for scripts/soft-geometry.js. Run: node test/soft-geometry.test.mjs
+// Compares the mask maths (what the GPU computes) with brute-force ray casting
+// against a sampled light disc, on scenes built to stress the hard cases.
+import {
+  buildWallGraph, locateLight, maskVisibility, bruteVisibility, segmentOcclusion, pointInPolygon
+} from "../scripts/soft-geometry.js";
+import { scenes, box, ring } from "./soft-scenes.mjs";
+
+let fails = 0;
+const check = (ok, msg) => { if (!ok) { fails++; console.log("FAIL", msg); } };
+const rnd = (a, b) => a + Math.random() * (b - a);
+
+// 1. Face conventions: a point just on the cross > 0 side of an edge is in its left face.
+{
+  let bad = 0, tested = 0;
+  for (const scene of scenes()) {
+    const g = buildWallGraph(scene.walls);
+    for (const e of g.edges) {
+      if (e.left < 0) continue;
+      const mx = (e.ax + e.bx) / 2, my = (e.ay + e.by) / 2;
+      const L = Math.hypot(e.bx - e.ax, e.by - e.ay);
+      const nx = -(e.by - e.ay) / L, ny = (e.bx - e.ax) / L;   // cross(b - a, n) > 0
+      for (const [s, want] of [[1, e.left], [-1, e.right]]) {
+        const got = locateLight(g, mx + nx * s * 0.25, my + ny * s * 0.25).face;
+        tested++;
+        if (got !== want) bad++;
+      }
+    }
+  }
+  check(bad === 0, `face sides: ${bad} of ${tested} wrong`);
+  console.log(`faces: ${tested} edge sides checked, ${bad} wrong`);
+}
+
+// 2. Structure of simple cases.
+{
+  const g = buildWallGraph(box(0, 0, 100, 100));
+  check(g.faces.length === 1 && g.edges.every(e => [e.left, e.right].sort().join() === "0,1"), "square: one face, edges between 0 and 1");
+  const room = buildWallGraph([...box(0, 0, 1000, 1000), ...box(400, 400, 100, 100)]);
+  const loc = locateLight(room, 200, 200);
+  check(room.faces.length === 2 && loc.face !== 0, "pillar in room: two faces, light in the room");
+  const lone = buildWallGraph([{ ax: 0, ay: 0, bx: 100, by: 0 }]);
+  check(lone.edges[0].left === lone.edges[0].right, "lone wall: same face both sides");
+}
+
+// 3. Single segment far from the light: our profile vs brute force.
+{
+  let worst = 0;
+  for (let k = 0; k < 3000; k++) {
+    const light = { x: 0, y: 0, r: rnd(5, 60), range: 1e9 };
+    const ax = rnd(-400, 400), ay = rnd(150, 300), bx = ax + rnd(-300, 300), by = ay + rnd(-50, 50);
+    const px = rnd(-800, 800), py = rnd(320, 900);
+    const ours = 1 - Math.min(1, segmentOcclusion(px, py, light, ax, ay, bx, by));
+    const truth = bruteVisibility([{ ax, ay, bx, by }], light, px, py, 2048);
+    worst = Math.max(worst, Math.abs(ours - truth));
+  }
+  check(worst < 0.05, `single segment: worst error ${worst}`);
+  console.log(`single segment, wall ≥ 2.5R from light: worst |error| ${worst.toFixed(3)}`);
+}
+
+// 3a. Big bulbs right next to walls (the bulb beside the wall, not only behind
+// it): our occlusion vs brute force, full-height and finite walls.
+{
+  let worst = 0, sum = 0, n = 0;
+  for (let k = 0; k < 2000; k++) {
+    const ax = rnd(-300, 300), ay = rnd(-120, 120), bx = rnd(-300, 300), by = rnd(-120, 120);
+    const dist = Math.hypot(bx - ax, by - ay) > 1 ? null : 1;
+    if (dist) continue;
+    // A light near the wall, its bulb up to 0.95 of the way to it.
+    const lx = rnd(-200, 200), ly = rnd(-200, 200);
+    const dW = (() => { const ex = bx - ax, ey = by - ay, t = Math.max(0, Math.min(1, ((lx - ax) * ex + (ly - ay) * ey) / (ex * ex + ey * ey))); return Math.hypot(ax + ex * t - lx, ay + ey * t - ly); })();
+    if (dW < 5) continue;
+    const r = rnd(0.3, 0.95) * dW, H = rnd(80, 300);
+    const finite = Math.random() < 0.5;
+    const top = finite ? rnd(0.2, 0.9) * H : Infinity;
+    const light = { x: lx, y: ly, r, z: finite ? H : undefined, floor: 0, range: 1e9 };
+    const px = rnd(-600, 600), py = rnd(-600, 600);
+    if (Math.hypot(px - lx, py - ly) < r * 1.05) continue;   // under the bulb itself: out of scope
+    const ours = 1 - Math.min(1, segmentOcclusion(px, py, light, ax, ay, bx, by, top, top));
+    const truth = bruteVisibility([{ ax, ay, bx, by, topA: top, topB: top }], { ...light, z: finite ? H : Infinity }, px, py, 2048);
+    const e = Math.abs(ours - truth);
+    worst = Math.max(worst, e); sum += e; n++;
+  }
+  check(sum / n < 0.003 && worst < 0.06, `bulb next to wall: mean ${sum / n}, worst ${worst}`);
+  console.log(`big bulb next to the wall (full + finite) vs rays: mean |error| ${(sum / n).toFixed(4)}, worst ${worst.toFixed(3)} (${n} cases)`);
+}
+
+// 3b. Finite walls (heights): our profile vs 3D brute force.
+{
+  let worst = 0, sum = 0, n = 0;
+  for (let k = 0; k < 2000; k++) {
+    const H = rnd(50, 400);
+    const light = { x: 0, y: 0, r: rnd(5, 60), z: H, floor: 0, range: 1e9 };
+    const ax = rnd(-300, 300), ay = rnd(150, 300), bx = ax + rnd(-200, 200), by = ay + rnd(-50, 50);
+    // Tops (sometimes none), bottoms (sometimes raised: hanging walls), sloped or level.
+    const pick = () => rnd(0.1, 1.3) * H;
+    let tA = Math.random() < 0.25 ? Infinity : pick(), tB = Math.random() < 0.5 ? tA : (tA === Infinity ? Infinity : pick());
+    let bA = Math.random() < 0.5 ? -Infinity : rnd(0, 0.8) * H, bB = Math.random() < 0.5 ? bA : (bA === -Infinity ? -Infinity : rnd(0, 0.8) * H);
+    if (Number.isFinite(tA) && Number.isFinite(bA)) { tA = Math.max(tA, bA + 1); tB = Math.max(tB, bB + 1); }
+    const px = rnd(-700, 700), py = rnd(320, 900);
+    const ours = 1 - Math.min(1, segmentOcclusion(px, py, light, ax, ay, bx, by, tA, tB, bA, bB));
+    const truth = bruteVisibility([{ ax, ay, bx, by, topA: tA, topB: tB, botA: bA, botB: bB }], light, px, py, 2048);
+    const e = Math.abs(ours - truth);
+    worst = Math.max(worst, e); sum += e; n++;
+  }
+  check(worst < 0.03 && sum / n < 0.002, `finite walls: worst error ${worst}, mean ${sum / n}`);
+  console.log(`finite walls (tops, hanging bottoms, slopes) vs 3D rays: mean |error| ${(sum / n).toFixed(4)}, worst ${worst.toFixed(3)}`);
+  // Shadow length: behind a 60 px wall 200 px from a light 150 px up, the
+  // shadow of a point light ends at 200·60/(150 − 60) ≈ 133 px past the wall.
+  const L = { x: 0, y: 100, r: 0.5, z: 150, floor: 0, range: 1e9 };
+  const vis = y => 1 - Math.min(1, segmentOcclusion(0, y, L, -120, -100, 120, -100, 60, 60));
+  check(vis(-100 - 120) < 0.01 && vis(-100 - 146) > 0.99, `shadow length: vis at 120 px ${vis(-220)}, at 146 px ${vis(-246)}`);
+}
+
+// 4. Whole scenes: mask vs brute force on a grid.
+for (const scene of scenes()) {
+  const g = buildWallGraph(scene.walls);
+  for (const light of scene.lights) {
+    const loc = locateLight(g, light.x, light.y);
+    const errs = [];
+    let leaks = 0, overDark = 0;
+    const { x0, y0, x1, y1 } = scene.view, N = scene.grid ?? 70;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const px = x0 + (i + 0.5) / N * (x1 - x0), py = y0 + (j + 0.5) / N * (y1 - y0);
+      if (Math.hypot(px - light.x, py - light.y) > light.range) continue;
+      const ours = maskVisibility(g, light, loc, px, py);
+      const truth = bruteVisibility(scene.walls, light, px, py, 512);
+      errs.push(Math.abs(ours - truth));
+      if (truth < 0.02 && ours > 0.1) leaks++;
+      if (truth > 0.98 && ours < 0.9) overDark++;
+    }
+    errs.sort((a, b) => a - b);
+    const mean = errs.reduce((s, e) => s + e, 0) / errs.length;
+    const p99 = errs[Math.floor(errs.length * 0.99)], max = errs[errs.length - 1];
+    console.log(`${scene.name.padEnd(28)} light R=${String(light.r).padEnd(3)} mean ${mean.toFixed(4)} p99 ${p99.toFixed(3)} max ${max.toFixed(3)} leaks ${leaks} over-dark ${overDark}`);
+    check(leaks === 0, `${scene.name}: ${leaks} leaks (dark in truth, lit by us)`);
+    if (!scene.allowOverDark) check(overDark === 0, `${scene.name}: ${overDark} points lit in truth but dark in ours`);
+    check(mean < (scene.meanTol ?? 0.01), `${scene.name}: mean error ${mean}`);
+  }
+}
+
+console.log(fails ? `${fails} FAILED` : "all geometry checks passed");
+process.exit(fails ? 1 : 0);

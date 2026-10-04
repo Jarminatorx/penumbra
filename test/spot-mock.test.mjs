@@ -1,0 +1,308 @@
+// Smoke test: loads scripts/spot.js against a small mock of Foundry's light
+// pipeline and checks the wiring (class swap, data rewrite, pool clip, uniforms
+// reaching shaders created after initialize, Q/E, target drag, overlay, delete
+// cascade, make / unmake spotlight, the standalone module's old flags). It
+// cannot prove Foundry behaves like the mock; it catches our bugs.
+// Run: node test/spot-mock.test.mjs [configure|layers|none]
+//   configure: shaders come from _configureShaders()
+//   layers:    shaders come from the static _layers table (likely v14)
+//   none:      shaders ignore both (only the draw-time swap can patch them)
+const MODE = process.argv[2] ?? "configure";
+console.log(`mode: ${MODE}`);
+let fails = 0;
+const check = (ok, msg) => { if (!ok) { fails++; console.log("FAIL", msg); } else console.log("ok  ", msg); };
+
+/* ---------- mocks ---------- */
+const hooks = {};
+globalThis.Hooks = {
+  on: (n, f) => (hooks[n] ??= []).push(f),
+  once: (n, f) => (hooks[n] ??= []).push(f),
+  call: (n, ...a) => (hooks[n] ?? []).forEach(f => f(...a))
+};
+Math.clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+const settings = {}, keybindings = {};
+globalThis.game = {
+  user: { isGM: true, id: "u1" },
+  settings: {
+    register: (m, k, o) => { settings[k] = { ...o, value: o.default }; },
+    get: (m, k) => settings[k].value,
+    set: async (m, k, v) => { settings[k].value = v; settings[k].onChange?.(v); }
+  },
+  keybindings: { register: (m, k, o) => { keybindings[k] = o; } },
+  i18n: { localize: k => k, format: (k, d) => `${k} ${JSON.stringify(d)}` },
+  modules: { get: () => (globalThis.__mod ??= {}) }
+};
+globalThis.CONST = { KEYBINDING_PRECEDENCE: { PRIORITY: 0 } };
+globalThis.ui = { notifications: { error() {}, info() {}, warn() {} } };
+
+class Chain { constructor() { return new Proxy(this, { get: (t, p, r) => p in t ? t[p] : () => r }); } }
+class Container { constructor() { this.children = []; this.x = 0; this.y = 0; this.position = { set() {} }; } addChild(c) { this.children.push(c); c.parent = this; } removeChild() {} destroy() {} }
+globalThis.PIXI = {
+  Container,
+  Graphics: class extends Chain {},
+  Text: class { constructor(t) { this.text = t; this.anchor = { set() {} }; this.position = { set() {} }; } }
+};
+
+// Like v14: no static fragmentShader; the source comes from _createFragmentShader().
+class Shader {
+  static _createFragmentShader() { return "precision mediump float;\nvarying vec2 vUvs;\nvoid main() {\n  gl_FragColor = vec4(1.0);\n}"; }
+  static get defaultUniforms() { return { ratio: 1 }; }
+  static create() { const s = new this(); s.fragment = this._createFragmentShader(); s.uniforms = { ...this.defaultUniforms }; return s; }
+}
+class PointLightSource {
+  constructor({ object } = {}) { this.object = object; this.layers = { background: {}, coloration: {}, illumination: {} }; }
+  initialize(data) {
+    this.data = data;
+    this.radius = Math.max(data.bright, data.dim);
+    this.x = data.x; this.y = data.y;
+    this._shaderClasses = this._configureShaders();
+    this._createShapes();
+    for (const k in this.layers) if (this.layers[k].shader) this._updateCommonUniforms(this.layers[k].shader);
+  }
+  static get _layers() { return { background: { defaultShader: Shader }, coloration: { defaultShader: Shader }, illumination: { defaultShader: Shader } }; }
+  _configureShaders() { return { background: Shader, coloration: Shader, illumination: Shader }; }
+  _shaderFor(k) {
+    if (MODE === "configure") return this._shaderClasses[k];
+    if (MODE === "layers") return this.constructor._layers[k].defaultShader;
+    return Shader;
+  }
+  _createShapes() {
+    const pts = [];
+    for (let i = 0; i < 64; i++) { const t = 2 * Math.PI * i / 64; pts.push(this.x + this.radius * Math.cos(t), this.y + this.radius * Math.sin(t)); }
+    this.shape = { points: pts, getBounds: () => ({}) };
+  }
+  _couldShapesChange() { return false; }
+  _updateCommonUniforms(shader) { shader.uniforms.common = 1; }
+  // Like Foundry: meshes (and their shaders) are created later, when drawn.
+  drawMeshes() { for (const k in this.layers) this._drawMesh(k); }
+  _drawMesh(k) { const s = this._shaderFor(k).create(); this.layers[k].shader = s; const mesh = { shader: s }; this.layers[k].mesh = mesh; return mesh; }
+  destroy() { this.destroyed = true; }
+}
+
+let disabledCalls = 0;
+class AmbientLight {
+  constructor(doc, preview = false) { this.document = doc; this.id = doc.id; this._preview = preview; if (!preview) doc.object = this; }
+  get isPreview() { return this._preview; }
+  addChild(c) { (this.children ??= []).push(c); c.parent = this; }
+  initializeLightSource() {
+    if (this._isLightSourceDisabled()) { this.lightSource?.destroy(); this.lightSource = undefined; return; }
+    this.lightSource ??= new CONFIG.Canvas.lightSourceClass({ object: this });
+    this.lightSource.initialize(this._getLightSourceData());
+  }
+  _getLightSourceData() {
+    const d = this.document;
+    return { x: d.x, y: d.y, bright: d.config.bright * 20, dim: d.config.dim * 20, elevation: d.elevation, walls: true, angle: 360 };
+  }
+  _isLightSourceDisabled() { disabledCalls++; return !!this.document.hidden || !(this.document.config.dim > 0); }
+  control() {}
+}
+globalThis.CONFIG = { Canvas: { lightSourceClass: PointLightSource } };
+
+const hasProperty = (o, path) => path.split(".").reduce((a, k) => (a && typeof a === "object" && k in a ? a[k] : undefined), o) !== undefined;
+let idn = 0;
+globalThis.foundry = {
+  utils: { hasProperty, randomID: () => `id${++idn}` },
+  canvas: { placeables: { AmbientLight }, sources: { PointLightSource } }
+};
+
+/** Apply a Foundry-style update ({"a.b.c": v} or nested) to a plain doc; returns the nested diff. */
+function applyUpdate(doc, u) {
+  const diff = {};
+  for (const [path, v] of Object.entries(u)) {
+    if (path === "_id") continue;
+    const keys = path.split(".");
+    let o = doc, d = diff;
+    for (const k of keys.slice(0, -1)) { o = (o[k] ??= {}); d = (d[k] ??= {}); }
+    o[keys.at(-1)] = v; d[keys.at(-1)] = v;
+  }
+  return diff;
+}
+
+const tickerQueue = [];
+const flush = () => { while (tickerQueue.length) tickerQueue.shift()(); };
+const lights = new Map();
+const lightsColl = {
+  get: id => lights.get(id), has: id => lights.has(id),
+  some: f => [...lights.values()].some(f), values: () => lights.values()
+};
+const updates = [];
+const scene = {
+  grid: { distance: 5, units: "ft" },
+  lights: lightsColl,
+  async createEmbeddedDocuments(type, docs) {
+    const out = [];
+    for (const d of docs) {
+      const doc = { ...d, id: d._id, parent: scene, hidden: false };
+      doc.update = async u => { const diff = applyUpdate(doc, u); Hooks.call("updateAmbientLight", doc, diff); };
+      lights.set(doc.id, doc);
+      const placeable = new AmbientLight(doc);
+      canvas.lighting.placeables.push(placeable);
+      out.push(doc);
+    }
+    for (const doc of out) { doc.object.initializeLightSource(); Hooks.call("createAmbientLight", doc); }
+    return out;
+  },
+  async updateEmbeddedDocuments(type, ups) {
+    updates.push(...ups);
+    for (const u of ups) { const d = lights.get(u._id); Object.assign(d, u); Hooks.call("updateAmbientLight", d, u); }
+  },
+  async deleteEmbeddedDocuments(type, ids) {
+    for (const id of ids) {
+      const d = lights.get(id); lights.delete(id);
+      canvas.lighting.placeables = canvas.lighting.placeables.filter(p => p.id !== id);
+      Hooks.call("deleteAmbientLight", d, {}, "u1");
+    }
+  }
+};
+let perception = 0;
+globalThis.canvas = {
+  ready: true, scene, level: null,
+  dimensions: { size: 100, distance: 5, sceneRect: { x: 0, y: 0, width: 4000, height: 3000 } },
+  stage: { pivot: { x: 2000, y: 1500 } },
+  app: { ticker: { addOnce: f => tickerQueue.push(f), remove() {} } },
+  perception: { update: () => { perception++; } },
+  interface: new Container(),
+  lighting: {
+    placeables: [], preview: new Container(), controlled: [], active: true,
+    get: id => canvas.lighting.placeables.find(p => p.id === id), activate() {}
+  }
+};
+
+/* ---------- run ---------- */
+const spot = await import("../scripts/spot.js");
+spot.registerSettings();
+spot.init();
+const api = spot.ready();
+check(!!api?.createSpotlight && !!api.makeSpotlight && !!api.makeOrdinary, "api built");
+check(!!keybindings.spotRaise && !!keybindings.spotLower, "Q/E keybindings registered");
+check("spot.enabled" in settings && settings["spot.enabled"].scope === "world" && settings["spot.enabled"].requiresReload, "master toggle spot.enabled (world, reload)");
+
+const [srcDoc, tgtDoc] = await api.createSpotlight();
+const src = srcDoc.object, tgt = tgtDoc.object;
+check(src.lightSource?.constructor?.name === "SpotLightSource" && src.lightSource.constructor.penumbraOwn === true, "source gets a SpotLightSource (marked as Penumbra's own)");
+check(CONFIG.Canvas.lightSourceClass === PointLightSource, "CONFIG light class restored");
+check(tgt.lightSource === undefined, "target emits no light");
+disabledCalls = 0;
+tgt.initializeLightSource();
+check(disabledCalls === 1 && tgt.lightSource === undefined, "_isLightSourceDisabled wrapper chains to the original");
+check(tgtDoc.config.dim > 0, "target has a non-zero radius (normal placeable size)");
+// Radius circle and resize handle are hidden on spotlight parts; target gets a crosshair.
+// Like v14 (0.3.3 diagnose): no controlIcon; controls = [outline, container(move handle, resize handle)].
+const rig = light => {
+  const d = light.document;
+  light.field = new Container(); light.field.visible = true;
+  light.controls = new Container();
+  const outline = new Container(); outline.eventMode = "none";
+  const handles = new Container(); handles.eventMode = "passive";
+  const mk = (x, y) => { const h = new Container(); h.x = x; h.y = y; h.visible = true; h.eventMode = "static"; return h; };
+  light.moveHandle = mk(d.x, d.y);
+  light.resizeHandle = mk(d.x + 200, d.y);
+  handles.addChild(light.moveHandle); handles.addChild(light.resizeHandle);
+  light.controls.addChild(outline); light.controls.addChild(handles);
+  light.children = [];
+  light.addChild = c => { light.children.push(c); c.parent = light; };
+};
+rig(src); rig(tgt);
+Hooks.call("refreshAmbientLight", src, {});
+Hooks.call("refreshAmbientLight", tgt, {});
+check(src.field.visible === false, "source radius circle hidden");
+check(src.resizeHandle.visible === false && src.resizeHandle.eventMode === "none", "resize handle (off centre) hidden");
+check(src.moveHandle.visible === true && src.moveHandle.eventMode === "static", "move handle (centre) kept, still draggable");
+check(tgt.field.visible === false && tgt.moveHandle.visible === true && !!tgt._penumbraMark, "target circle hidden, move handle kept, crosshair added");
+check(srcDoc.flags.penumbra.spot.targetId === tgtDoc.id && !srcDoc.flags["penumbra-spot"], "source linked to target under flags.penumbra.spot");
+
+const spotState = src._penumbraSpot;
+check(!!spotState?.geom, "pool computed");
+check(src.lightSource.data.elevation === 0, "source elevation set to target floor");
+check(Math.abs(src.lightSource.data.dim - (spotState.geom.radius + 50)) < 1e-6, "radius covers the pool");
+check(src.lightSource.shape.points.length !== 128, "shape clipped to the pool");
+
+// The 0.2.0 bug: shaders created after initialize must still get the spot uniforms.
+src.lightSource.drawMeshes();
+const shaders = Object.values(src.lightSource.layers).map(l => l.shader);
+check(shaders.every(s => s.constructor.name === "PenumbraSpotShader"), "layers use the patched shader class");
+check(shaders.every(s => s.fragment.includes("penumbraSpot(vUvs)")), "fragment built by _createFragmentShader includes the spot code");
+check(Object.values(src.lightSource.layers).every(l => l.mesh.shader === l.shader), "mesh and layer hold the same shader");
+check(shaders.every(s => s.uniforms.spotEnabled === 1), "spot uniforms reach shaders created after initialize");
+check(Math.abs(shaders[0].uniforms.spotCosInner - Math.cos(spotState.geom.inner)) < 1e-9, "cone uniform matches geometry");
+check(shaders[0].uniforms.spotDropoff === 2, "dropoff uniform set");
+
+const diag = api.diagnose(src);
+check(diag.shader === "on" && diag.layers.illumination?.fragHas?.vUvs === true, "diagnose reports patched layers and fragment details");
+
+// Beam change via flags -> re-initialize -> uniforms follow.
+srcDoc.flags.penumbra.spot.cone = 60;
+srcDoc.flags.penumbra.spot.pool = "dim";
+Hooks.call("updateAmbientLight", srcDoc, { flags: { penumbra: { spot: { cone: 60, pool: "dim" } } } });
+check(Math.abs(shaders[0].uniforms.spotCosInner - Math.cos(30 * Math.PI / 180)) < 1e-9, "cone change reaches the shader");
+check(src.lightSource.data.bright === 0, "pool dim sets bright 0");
+
+// Q / E
+canvas.lighting.controlled = [src, tgt];
+const before = srcDoc.elevation;
+const handled = keybindings.spotRaise.onDown();
+await new Promise(r => setTimeout(r, 0));
+check(handled === true && srcDoc.elevation === before + 5 && tgtDoc.elevation === 5, "E raises source and target by one grid distance");
+canvas.lighting.controlled = [];
+check(keybindings.spotLower.onDown() === false, "Q passes through when no spotlight part is selected");
+
+// Target drag: a preview clone moves; the source re-aims before the drop.
+const cloneDoc = { ...tgtDoc, x: tgtDoc.x + 300 };
+const clone = new AmbientLight(cloneDoc, true);
+Hooks.call("refreshAmbientLight", clone, { refreshPosition: true });
+flush();
+check(src._penumbraSpot.target.x === tgtDoc.x + 300, "source follows a dragged target live");
+Hooks.call("destroyAmbientLight", clone);
+flush();
+check(src._penumbraSpot.target.x === tgtDoc.x, "source returns when the drag is cancelled");
+
+// Light below its target: no pool, light disabled.
+await scene.updateEmbeddedDocuments("AmbientLight", [{ _id: tgtDoc.id, elevation: 500 }]);
+flush();
+check(src._penumbraSpot.geom === null && src.lightSource.data.disabled === true, "light below target disables the pool");
+await scene.updateEmbeddedDocuments("AmbientLight", [{ _id: tgtDoc.id, elevation: 0 }]);
+flush();
+
+// Visualize overlay draws without errors.
+await game.settings.set("penumbra", "spot.visualize", true);
+flush();
+check(canvas.interface.children.length > 0, "visualize overlay drawn");
+
+// Deleting the source deletes its unshared target.
+await scene.deleteEmbeddedDocuments("AmbientLight", [srcDoc.id]);
+await new Promise(r => setTimeout(r, 0));
+check(!lights.has(tgtDoc.id), "deleting the source deletes its target");
+
+// Make an ordinary light a spotlight from its sheet, and back.
+{
+  const [plain] = await scene.createEmbeddedDocuments("AmbientLight", [{ _id: "plain", x: 1000, y: 1000, elevation: 0, config: { bright: 2, dim: 4 }, flags: {} }]);
+  check(!(plain.object.lightSource?.constructor?.penumbraOwn), "an ordinary light has an ordinary source");
+  const target = await api.makeSpotlight(plain);
+  flush();
+  check(target && spot.isTarget(target) && spot.isSource(plain) && plain.flags.penumbra.spot.targetId === target.id,
+    "makeSpotlight: creates a target and links the light to it");
+  check(plain.elevation >= 30 && plain.object.lightSource?.constructor?.name === "SpotLightSource" && !!plain.object._penumbraSpot?.geom,
+    `makeSpotlight: light raised (${plain.elevation}) and re-initialized as a spotlight with a pool`);
+  await api.makeOrdinary(plain);
+  await new Promise(r => setTimeout(r, 0));
+  flush();
+  check(plain.flags.penumbra.spot === null && !spot.isSpotPart(plain) && !lights.has(target.id),
+    "makeOrdinary: flags cleared (null), target deleted");
+  check(plain.object.lightSource?.constructor?.name !== "SpotLightSource", "makeOrdinary: back to an ordinary light source");
+}
+
+// The standalone module's flags still work until migrated; null on the new key wins.
+{
+  const [oldTgt] = await scene.createEmbeddedDocuments("AmbientLight", [{ _id: "oldT", x: 500, y: 500, elevation: 0, config: { bright: 0, dim: 5 }, flags: { "penumbra-spot": { spot: { role: "target" } } } }]);
+  const [oldSrc] = await scene.createEmbeddedDocuments("AmbientLight", [{ _id: "oldS", x: 200, y: 500, elevation: 60, config: { bright: 1, dim: 2 }, flags: { "penumbra-spot": { spot: { role: "source", targetId: "oldT", cone: 40 } } } }]);
+  check(spot.isTarget(oldTgt) && spot.isSource(oldSrc) && oldSrc.object.lightSource?.constructor?.name === "SpotLightSource",
+    "legacy flags[\"penumbra-spot\"].spot still read");
+  await api.setTarget(oldSrc, "plain");
+  check(oldSrc.flags.penumbra.spot.role === "source" && oldSrc.flags.penumbra.spot.targetId === "plain" && oldSrc.flags.penumbra.spot.cone === 40,
+    "setTarget on a legacy light keeps its role and beam");
+  oldTgt.flags.penumbra = { spot: null };
+  check(!spot.isSpotPart(oldTgt), "flags.penumbra.spot = null overrides the legacy flags");
+}
+
+console.log(fails ? `${fails} FAILED` : "mock checks passed");
+process.exit(fails ? 1 : 0);
