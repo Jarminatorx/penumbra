@@ -8,8 +8,9 @@
  *   doc.getFlag() throws for a scope whose module isn't active, which the old
  *   standalone modules won't be.
  * - libWrapper-or-plain wrapping.
- * - isPenumbraSource(): Penumbra's own light sources (Sun, Spot), which Soft
- *   Shadows leaves alone.
+ * - lightKind(doc): what an Ambient Light is to Penumbra.
+ * - softHooks: Soft Shadows registers finishShapes here, so Spot and
+ *   Directional can soften their sources without importing it.
  *
  * Terms (shared across heightmap-elevation, slow-doors and penumbra):
  *   Wall = WallDocument (persisted). Edge = canvas.edges entry (client-local).
@@ -26,7 +27,7 @@ export const LEGACY_IDS = {
 };
 
 /** Features, in the order they appear in settings and on the light sheet. */
-export const FEATURES = ["softShadows", "spot", "sun"];
+export const FEATURES = ["softShadows", "spot", "directional"];
 
 /* -------------------------------------------- */
 /*  Settings                                    */
@@ -112,19 +113,30 @@ export function wrapPath(path, fn, onMissing) {
 }
 
 /* -------------------------------------------- */
-/*  Sources                                     */
+/*  Lights                                      */
 /* -------------------------------------------- */
 
 /**
- * Penumbra's own light sources: the Sun and Spot classes set a static
- * `penumbraOwn`; the sun's sourceId also starts with "penumbra.".
+ * What an Ambient Light document is to Penumbra: "directional" (flags.penumbra.directional),
+ * "spot" / "target" (flags.penumbra.spot, or the standalone module's), or "point".
+ * A null flag means "not that kind" and wins over the standalone module's flag.
  */
-export function isPenumbraSource(source) {
-  if (!source) return false;
-  if (source.constructor?.penumbraOwn) return true;
-  const id = String(source.sourceId ?? "");
-  return id.startsWith(`${MODULE_ID}.`) || id.startsWith("penumbra-");
+export function lightKind(doc) {
+  if (!doc?.flags) return "point";
+  const dir = doc.flags[MODULE_ID]?.directional;
+  if (dir && typeof dir === "object") return "directional";
+  const spot = readFlag(doc, "spot", LEGACY_IDS.spot);
+  if (spot?.role === "source") return "spot";
+  if (spot?.role === "target") return "target";
+  return "point";
 }
+
+/**
+ * Hooks between features that mustn't import each other.
+ * finishShapes(source): set by Soft Shadows when it's on. Spot and Directional
+ * call it at the end of their own _createShapes.
+ */
+export const softHooks = { finishShapes: null };
 
 /** Pixels per scene distance unit (e.g. per foot). */
 export function pxPerUnit() {

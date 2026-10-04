@@ -11,12 +11,15 @@
  * - the window shrinks back to fit whenever a section opens or closes.
  *
  * Penumbra sections (GM only, since they write flags):
- * - Soft Shadows: per-light mode, bulb size, darkness (flags.penumbra.shadows);
- *   dimmed with a note when the light can't be softened (emission cone, or
- *   walls off).
- * - Spotlight: beam settings on a spotlight source, a note on a target, and a
- *   "Make spotlight" / "Make ordinary light" button. On a source, the core
- *   fields a spotlight ignores (radius, emission angle, rotation) are dimmed.
+ * - Light type: Point / Spotlight / Directional buttons that convert the
+ *   light at once (a spotlight gets a target light), or a note on a target.
+ * - Spotlight (beam settings) or Directional (altitude, orbit), by type.
+ * - Soft Shadows: per-light mode, bulb size (an angle for directional
+ *   lights), darkness (flags.penumbra.shadows); dimmed with a note when the
+ *   light can't be softened (emission cone, or walls off).
+ * Core fields a type ignores are dimmed with a note (a spotlight: radius,
+ * emission angle, rotation; a directional light: radius, emission angle,
+ * elevation; its Rotation is its direction).
  *
  * Core fields are left as core's: same names, same saving, same preview. The
  * Penumbra fields are named after their flags, so the sheet saves them too.
@@ -27,9 +30,10 @@
  * layout, with the Penumbra sections at the end of the Basic tab.
  */
 
-import { MODULE_ID } from "./shared.js";
+import { MODULE_ID, lightKind } from "./shared.js";
 import * as softShadows from "./soft-shadows.js";
 import * as spot from "./spot.js";
+import * as directional from "./directional.js";
 
 const UI = {
   STORE_KEY: `${MODULE_ID}.lightConfig.collapsed`,
@@ -239,45 +243,77 @@ function headerSection(h) {
 /*  What applies to this light                  */
 /* -------------------------------------------- */
 
-/** Dim (never hide) core rows a spotlight ignores; undo it on lights that aren't spotlights. */
-function markIgnored(root, doc) {
-  const role = spot.isActive() ? (spot.isSource(doc) ? "source" : spot.isTarget(doc) ? "target" : "none") : "none";
-  const want = new Set();
-  if (role === "source") {
-    for (const name of spot.SOURCE_IGNORED_FIELDS) {
-      const g = root.querySelector(`[name="${name}"]`)?.closest(".form-group");
-      if (g) want.add(g);
-    }
-  } else if (role === "target") {
+/**
+ * What this light is, as far as the features that are on can tell: a spot
+ * part counts only with Spotlights on, a directional light only with
+ * Directional on; otherwise it's an ordinary ("point") light.
+ */
+function effectiveKind(doc) {
+  const kind = lightKind(doc);
+  if ((kind === "spot" || kind === "target") && !spot.isActive()) return "point";
+  if (kind === "directional" && !directional.isActive()) return "point";
+  return kind;
+}
+
+/**
+ * Add a note to a row's label tooltip, or (text null) put its tooltip back
+ * the way it was. Remembers the original under data-pn-tip-core.
+ */
+function setNote(group, text) {
+  const label = group?.querySelector(":scope > label, label");
+  if (!label) return;
+  if (label.dataset.pnTipCore === undefined) label.dataset.pnTipCore = label.dataset.tooltip ?? "";
+  const core = label.dataset.pnTipCore;
+  if (!text) {
+    if (core) label.dataset.tooltip = core; else delete label.dataset.tooltip;
+    return;
+  }
+  label.dataset.tooltip = core ? `${core}<br><em>${text}</em>` : `<em>${text}</em>`;
+  if (!label.querySelector(":scope > .pn-help")) label.insertAdjacentHTML("beforeend", HELP);
+}
+
+/** Dim (never hide) the core rows this kind of light ignores, with a note; undo it for the rest. */
+function markIgnored(root, doc, kind = effectiveKind(doc)) {
+  const rowOf = name => root.querySelector(`[name="${name}"]`)?.closest(".form-group");
+  const want = new Map();   // row -> note
+  const L = k => game.i18n.localize(`PENUMBRA.LightConfig.${k}`);
+  if (kind === "spot") {
+    for (const name of spot.SOURCE_IGNORED_FIELDS) { const g = rowOf(name); if (g) want.set(g, L("IgnoredBySpot")); }
+  } else if (kind === "target") {
     for (const el of root.querySelectorAll('[name^="config."]')) {
       const g = el.closest(".form-group");
-      if (g && !g.closest(".pn-section")) want.add(g);
+      if (g && !g.closest(".pn-section")) want.set(g, L("IgnoredByTarget"));
     }
+  } else if (kind === "directional") {
+    for (const name of directional.IGNORED_FIELDS) { const g = rowOf(name); if (g) want.set(g, L("IgnoredByDirectional")); }
   }
   for (const g of root.querySelectorAll("[data-pn-ignored]")) {
     if (want.has(g)) continue;
     g.classList.remove("pn-na");
     delete g.dataset.pnIgnored;
+    setNote(g, null);
   }
-  const note = game.i18n.localize(role === "target" ? "PENUMBRA.LightConfig.IgnoredByTarget" : "PENUMBRA.LightConfig.IgnoredBySpot");
-  for (const g of want) {
+  for (const [g, note] of want) {
     g.classList.add("pn-na");
-    if (g.dataset.pnIgnored) continue;
     g.dataset.pnIgnored = "1";
-    addHelp(g.querySelector(":scope > label, label"), `<em>${note}</em>`);
+    setNote(g, note);
   }
+  // A directional light's Rotation is its direction: say so (not dimmed).
+  const rot = rowOf("rotation");
+  if (rot && !want.has(rot)) setNote(rot, kind === "directional" ? L("RotationIsDirection") : null);
 }
 
 /**
- * Soft shadows only apply to full-circle lights that walls block: dim the
- * section and show why, following the form as it changes.
+ * Soft shadows only apply to lights that walls block and, for ordinary
+ * lights, full-circle ones (spotlights and directional lights ignore the
+ * emission angle): dim the section and show why, following the form.
  */
-function watchSoftRelevance(root, section) {
+function watchSoftRelevance(root, section, kind) {
   const note = section.querySelector(".pn-cone-note");
   const update = () => {
     const angle = root.querySelector('[name="config.angle"]');
     const walls = root.querySelector('[name="walls"]');
-    const cone = angle && angle.value !== "" && Number(angle.value) < 360;
+    const cone = kind === "point" && angle && angle.value !== "" && Number(angle.value) < 360;
     const off = walls && walls.type === "checkbox" && !walls.checked;
     const na = !!(cone || off);
     section.classList.toggle("pn-na-section", na);
@@ -291,28 +327,103 @@ function watchSoftRelevance(root, section) {
   update();
 }
 
+/** Window title and submit button for Penumbra's light types (core's wording otherwise). */
+function renameSheet(app, root, kind) {
+  const titleEl = app.window?.title ?? root.querySelector(".window-title");
+  const button = root.querySelector('button[type="submit"]');
+  if (titleEl && titleEl.dataset.pnCore === undefined) titleEl.dataset.pnCore = titleEl.textContent;
+  if (button && button.dataset.pnCore === undefined) button.dataset.pnCore = button.innerHTML;
+  const labels = { spot: "PENUMBRA.Spot.SourceName", target: "PENUMBRA.Spot.TargetName", directional: "PENUMBRA.Directional.Name" };
+  if (!labels[kind]) {
+    if (titleEl?.dataset.pnRenamed) { titleEl.textContent = titleEl.dataset.pnCore; delete titleEl.dataset.pnRenamed; }
+    if (button?.dataset.pnRenamed) { button.innerHTML = button.dataset.pnCore; delete button.dataset.pnRenamed; }
+    return;
+  }
+  const what = game.i18n.localize(labels[kind]);
+  const name = app.document?.name;
+  if (titleEl) { titleEl.textContent = name && name !== what ? `${what}: ${name}` : what; titleEl.dataset.pnRenamed = "1"; }
+  if (button) {
+    const icon = button.querySelector("i");
+    button.replaceChildren(...(icon ? [icon, " "] : []), game.i18n.format("PENUMBRA.Spot.UpdateButton", { what }));
+    button.dataset.pnRenamed = "1";
+  }
+}
+
+/* -------------------------------------------- */
+/*  Light type                                  */
+/* -------------------------------------------- */
+
+/** Turn a light into another Penumbra kind ("point", "spot", "directional"). Writes at once. */
+export async function convertLight(doc, to) {
+  const from = effectiveKind(doc);
+  if (from === to || from === "target") return;
+  if (from === "spot") await spot.makeOrdinary(doc);
+  if (from === "directional") await directional.makeOrdinary(doc);
+  if (to === "spot") await spot.makeSpotlight(doc);
+  if (to === "directional") await directional.makeDirectional(doc);
+}
+
+/**
+ * The Light type section: Point (core) / Spotlight / Directional, as one row
+ * of buttons (only the kinds whose feature is on). Clicking converts the light
+ * at once and redraws the sheet. A spotlight target shows a note instead.
+ */
+function buildTypeSection(app, doc, kind) {
+  const L = k => game.i18n.localize(`PENUMBRA.LightConfig.${k}`);
+  const fieldset = document.createElement("fieldset");
+  fieldset.className = "pn-section pn-type";
+  fieldset.dataset.pnKey = "pn:type";
+  const head = `<legend><i class="fa-solid fa-lightbulb pn-icon"></i>${L("Type")}</legend>`;
+  if (kind === "target") {
+    fieldset.innerHTML = `${head}<p class="pn-note">${game.i18n.localize("PENUMBRA.Spot.TargetSheetHint")}</p>`;
+    return fieldset;
+  }
+  const kinds = [["point", "fa-solid fa-lightbulb", L("TypePoint"), L("TypePointHint")]];
+  if (spot.isActive()) kinds.push(["spot", "fa-solid fa-bullseye", L("TypeSpot"), L("TypeSpotHint")]);
+  if (directional.isActive()) kinds.push(["directional", "fa-solid fa-sun", L("TypeDirectional"), L("TypeDirectionalHint")]);
+  fieldset.innerHTML = `${head}<div class="pn-seg" role="group">${kinds.map(([k, icon, label, hint]) =>
+    `<button type="button" data-pn-kind="${k}" class="${k === kind ? "pn-active" : ""}" aria-pressed="${k === kind}" data-tooltip="${escapeAttr(hint)}"><i class="${icon}"></i>${label}</button>`).join("")}</div>`;
+  fieldset.querySelector(".pn-seg").addEventListener("click", async ev => {
+    const button = ev.target.closest("button[data-pn-kind]");
+    if (!button || button.dataset.pnKind === kind) return;
+    ev.preventDefault();
+    for (const b of fieldset.querySelectorAll("button")) b.disabled = true;
+    try {
+      await convertLight(doc, button.dataset.pnKind);
+      app.render?.();
+    } catch (err) {
+      console.error(`${MODULE_ID} | light config | failed to change the light's type`, err);
+      ui.notifications?.error(game.i18n.localize("PENUMBRA.LightConfig.TypeError"));
+      for (const b of fieldset.querySelectorAll("button")) b.disabled = false;
+    }
+  });
+  return fieldset;
+}
+
 /* -------------------------------------------- */
 /*  Hook                                        */
 /* -------------------------------------------- */
 
-/** Build (or keep) the Penumbra sections for this light; returns them in display order. */
+/**
+ * Build (or keep) the Penumbra sections for this light; returns them in
+ * display order: Light type, the type's own section, Soft Shadows. A kept
+ * section keeps unsaved input; one built for another kind is rebuilt.
+ */
 function penumbraSections(app, root, doc) {
   const out = [];
   if (!game.user.isGM) return out;
-  // Spotlight first decides whether Soft Shadows applies: spotlights aren't softened.
-  const spotPart = spot.isActive() && spot.isSpotPart(doc);
-  let soft = root.querySelector("fieldset.pn-soft-shadows");
-  if (softShadows.isActive() && !spotPart) {
-    if (!soft) { soft = softShadows.buildSheetSection(doc, sectionUI); sectionUI.finish(app, root, soft); }
-    out.push(soft);
-  } else soft?.remove();
-  if (spot.isActive()) {
-    let sp = root.querySelector("fieldset.pn-spot");
-    const role = spot.isSource(doc) ? "source" : spot.isTarget(doc) ? "target" : "none";
-    if (sp && sp.dataset.pnRole !== role) { sp.remove(); sp = null; }
-    if (!sp) { sp = spot.buildSheetSection(doc, sectionUI); sectionUI.finish(app, root, sp); }
-    out.push(sp);
-  }
+  const kind = effectiveKind(doc);
+  const keep = (selector, wanted, build) => {
+    let el = root.querySelector(selector);
+    if (el && (!wanted || el.dataset.pnKind !== kind)) { el.remove(); el = null; }
+    if (!wanted) return;
+    if (!el) { el = build(); el.dataset.pnKind = kind; sectionUI.finish(app, root, el); }
+    out.push(el);
+  };
+  keep("fieldset.pn-type", spot.isActive() || directional.isActive(), () => buildTypeSection(app, doc, kind));
+  keep("fieldset.pn-spot", kind === "spot", () => spot.buildSheetSection(doc, sectionUI));
+  keep("fieldset.pn-directional", kind === "directional", () => directional.buildSheetSection(doc, sectionUI));
+  keep("fieldset.pn-soft-shadows", softShadows.isActive() && kind !== "target", () => softShadows.buildSheetSection(doc, sectionUI));
   return out;
 }
 
@@ -329,6 +440,7 @@ function onRender(app, element) {
       const form = root.tagName === "FORM" ? root : root.querySelector("form") ?? root;
       const basic = content.querySelector('.tab[data-tab="basic"]');
       const sections = penumbraSections(app, root, doc);
+      const kind = effectiveKind(doc);
 
       if (compact) {
         root.classList.add("pn-compact");
@@ -346,13 +458,13 @@ function onRender(app, element) {
         makeDialogCollapsibles(app, content);
       } else {
         const host = basic ?? form;
-        for (const s of sections) if (s.parentElement !== host) host.append(s);
+        for (const s of sections) if (s.parentElement !== host || s !== host.lastElementChild) host.append(s);
       }
 
-      markIgnored(root, doc);
+      markIgnored(root, doc, kind);
       const soft = sections.find(s => s.classList.contains("pn-soft-shadows"));
-      if (soft) watchSoftRelevance(root, soft);
-      if (spot.isActive()) spot.renameSheet(app, root, doc);
+      if (soft) watchSoftRelevance(root, soft, kind);
+      renameSheet(app, root, kind);
       refit(app);
     } catch (err) {
       console.error(`${MODULE_ID} | light config | failed to lay out the light sheet`, err);
@@ -368,7 +480,7 @@ const SETTING_GROUPS = [
   ["lightConfig", "PENUMBRA.Settings.General"],
   ["softShadows", "PENUMBRA.Settings.SoftShadows"],
   ["spot", "PENUMBRA.Settings.Spot"],
-  ["sun", "PENUMBRA.Settings.Sun"]
+  ["directional", "PENUMBRA.Settings.Directional"]
 ];
 
 /** Penumbra's rows in the core settings window, grouped under a collapsible heading per feature. */
@@ -417,4 +529,4 @@ export function init() {
 }
 
 /** For tests: the render handler and settings grouper. */
-export const _test = { onRender, groupSettings, flattenTabs, markIgnored };
+export const _test = { onRender, groupSettings, flattenTabs, markIgnored, effectiveKind };

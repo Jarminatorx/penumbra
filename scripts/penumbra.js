@@ -2,27 +2,30 @@
  * Penumbra: improved lights and shadows for Foundry VTT v14.
  *
  * One module, three features (each its own script, no cross-imports between
- * them), plus the Ambient Light panel and the migration:
- * - softShadows (soft-shadows.js): real penumbrae and finite wall shadows.
+ * them; they meet through shared.js), plus the Ambient Light panel and the
+ * migration:
+ * - softShadows (soft-shadows.js): real penumbrae and finite wall shadows,
+ *   for ordinary lights, spotlights and directional lights.
  * - spot (spot.js): a 3D spotlight faked in 2D, aimed at a target light.
- * - sun (sun.js): a directional sun orbiting the scene, with parallel shadows.
+ * - directional (directional.js): directional lights (suns, moons) with
+ *   parallel shadows; replaces the Sun.
  * - light-config.js: the compact Ambient Light panel with Penumbra's per-light options.
  * - migration.js: copies the standalone modules' flags and settings, once.
  *
  * Each feature has a world master toggle (<feature>.enabled, reload to apply);
  * a feature that's off installs nothing (no patches, no hooks, no controls).
  *
- * API: game.modules.get("penumbra").api = { softShadows, spot, sun, migrate }.
+ * API: game.modules.get("penumbra").api = { softShadows, spot, directional, migrate }.
  */
 
 import { MODULE_ID, LEGACY_IDS, featureOn } from "./shared.js";
 import * as softShadows from "./soft-shadows.js";
 import * as spot from "./spot.js";
-import * as sun from "./sun.js";
+import * as directional from "./directional.js";
 import * as lightConfig from "./light-config.js";
 import { migrateWorld, migrateClient } from "./migration.js";
 
-const FEATURES = { softShadows, spot, sun };
+const FEATURES = { softShadows, spot, directional };
 
 Hooks.once("init", () => {
   lightConfig.registerSettings();

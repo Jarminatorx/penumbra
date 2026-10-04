@@ -28,7 +28,14 @@
  * detection (testInsideLight) uses the area the bulb reaches; Foundry's hard
  * polygon is kept for its walls.
  *
- * Penumbra's own lights (Sun, Spot) are left alone.
+ * Penumbra's own lights (Spot, Directional) are softened too. Their source
+ * classes finish their own shapes (pool clip, parallel lit area) and then call
+ * softHooks.finishShapes(source) themselves, and describe themselves through
+ * a small protocol on the source (see softSpec): _penumbraSoftSpec(spec, cfg)
+ * (bulb, heights, mask rect, ...), _penumbraClipShape(points) (detection and
+ * lit area clipped to a spot's pool), static penumbraPotential + 
+ * _penumbraPotentialUniforms() (how strongly the light lights a point, for
+ * the shadow overlay), static penumbraSizeUnit = "deg" (bulb size as an angle).
  *
  * Settings: softShadows.* (see registerSettings). Per light:
  *   flags.penumbra.shadows = { mode, size, darkness } on Ambient Lights and Tokens
@@ -38,11 +45,11 @@
  */
 
 import {
-  buildWallGraph, locateLight, buildBuffers, injectMask, segDist,
-  WEDGE_VERT, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
+  buildWallGraph, locateLight, buildBuffers, buildHullBuffers, injectMask, segDist,
+  WEDGE_VERT, WEDGE_VERT_HULL, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
 } from "./soft-geometry.js";
 import {
-  MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, isPenumbraSource, pxPerUnit
+  MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind
 } from "./shared.js";
 
 const FEATURE = "softShadows";
@@ -103,6 +110,13 @@ export function registerSettings() {
     range: { min: 0, max: 4, step: 0.05 },
     onChange: reinit
   });
+  game.settings.register(MODULE_ID, S("directionalSize"), {
+    name: "PENUMBRA.SoftShadows.DirectionalSize.Name",
+    hint: "PENUMBRA.SoftShadows.DirectionalSize.Hint",
+    scope: "world", config: true, type: Number, default: 1,
+    range: { min: 0, max: 10, step: 0.1 },
+    onChange: reinit
+  });
   game.settings.register(MODULE_ID, S("shadowStrength"), {
     name: "PENUMBRA.SoftShadows.ShadowStrength.Name",
     hint: "PENUMBRA.SoftShadows.ShadowStrength.Hint",
@@ -134,6 +148,7 @@ export function init() {
   patchLightSource();
   patchDetection();
   installHooks();
+  softHooks.finishShapes = finishShapes;
   active = true;
 }
 
@@ -199,7 +214,7 @@ function installHooks() {
  * usual); closing without saving drops the preview and puts the saved values
  * back.
  */
-const PREVIEW_KEYS = new Set(["thisClient", "defaultOn", "lightSize", "shadowStrength", "debug"].map(S));
+const PREVIEW_KEYS = new Set(["thisClient", "defaultOn", "lightSize", "directionalSize", "shadowStrength", "debug"].map(S));
 let previewScheduled = false;
 
 function schedulePreviewRefresh() {
@@ -229,7 +244,7 @@ function onSettingsInput(event) {
   const key = name.slice(MODULE_ID.length + 1);
   if (!PREVIEW_KEYS.has(key)) return;
   let value = fieldValue(el);
-  if (key === S("lightSize")) value = Math.max(0, Number(value) || 0);
+  if (key === S("lightSize") || key === S("directionalSize")) value = Math.max(0, Number(value) || 0);
   if (preview.get(key) === value) return;
   preview.set(key, value);
   schedulePreviewRefresh();
@@ -262,16 +277,25 @@ function lightDocument(source) {
 /** The stored per-light flags (merged module first, then the standalone module's). */
 const storedFlags = doc => readFlag(doc, FLAG_KEY, LEGACY_ID) ?? null;
 
-/** This light's effective config: { on, size (grid units), darkness, mode }. */
+/** True for lights whose bulb size is an angle (directional): the class says so, or the document is one. */
+function angularSize(source) {
+  return source?.constructor?.penumbraSizeUnit === "deg" || lightKind(lightDocument(source)) === "directional";
+}
+
+/**
+ * This light's effective config: { on, size, darkness, mode }. size is in grid
+ * units, or in degrees (angular radius) for directional lights.
+ */
 function lightConfig(source) {
   const doc = lightDocument(source);
   const f = (doc && (sheetPreview.get(doc.uuid) ?? storedFlags(doc))) ?? {};
+  const sizeDefault = angularSize(source) ? "directionalSize" : "lightSize";
   const mode = ["on", "off"].includes(f.mode) ? f.mode : "default";
   const num = (v, dflt) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? dflt : Number(v));
   return {
     mode,
     on: mode === "on" || (mode === "default" && !!setting("defaultOn")),
-    size: Math.max(0, num(f.size, Number(setting("lightSize")) || 0)),
+    size: Math.max(0, num(f.size, Number(setting(sizeDefault)) || 0)),
     darkness: Math.min(1, Math.max(0, num(f.darkness, Number(setting("shadowStrength")) || 0)))
   };
 }
@@ -287,6 +311,10 @@ export function buildSheetSection(doc, ui) {
   const f = storedFlags(doc) ?? {};
   const L = k => game.i18n.localize(`PENUMBRA.SoftShadows.Sheet.${k}`);
   const dOn = setting("defaultOn") ? L("On") : L("Off");
+  const angular = lightKind(doc) === "directional";
+  const size = angular
+    ? { label: L("AngularSize"), hint: L("AngularSizeHint"), max: 10, step: 0.1, placeholder: setting("directionalSize"), unit: "°" }
+    : { label: L("Size"), hint: L("SizeHint"), max: 4, step: 0.05, placeholder: setting("lightSize"), unit: L("SizeUnit") };
   const val = v => (v === null || v === undefined ? "" : v);
   const fieldset = document.createElement("fieldset");
   fieldset.className = "pn-section pn-soft-shadows";
@@ -296,7 +324,7 @@ export function buildSheetSection(doc, ui) {
     <div class="pn-grid">
       ${ui.row(L("Mode"), L("ModeHint"), ui.select(flagField(`${FLAG_KEY}.mode`), f.mode ?? "default",
         [["default", `${L("Default")} (${dOn})`], ["on", L("On")], ["off", L("Off")]]))}
-      ${ui.row(L("Size"), L("SizeHint"), ui.number(flagField(`${FLAG_KEY}.size`), val(f.size), { min: 0, max: 4, step: 0.05, placeholder: setting("lightSize"), unit: L("SizeUnit") }), { cls: "pn-needs-on" })}
+      ${ui.row(size.label, size.hint, ui.number(flagField(`${FLAG_KEY}.size`), val(f.size), { min: 0, max: size.max, step: size.step, placeholder: size.placeholder, unit: size.unit }), { cls: "pn-needs-on" })}
       ${ui.row(L("Darkness"), L("DarknessHint"), ui.number(flagField(`${FLAG_KEY}.darkness`), val(f.darkness), { min: 0, max: 1, step: 0.05, placeholder: setting("shadowStrength") }), { cls: "pn-needs-on" })}
     </div>
     <p class="pn-note pn-cone-note" hidden><i class="fa-solid fa-circle-info"></i>${L("ConeNote")}</p>`;
@@ -382,38 +410,14 @@ function patchLightSource() {
   // - the hard polygon is kept for its walls (the mask's edges).
   wrap(cls, "_createShapes", function (wrapped, ...args) {
     const result = wrapped(...args);
-    const st = (this[KEY] ??= {});
-    st.hardShape = null;
-    st.detectShape = null;
-    st.shapeInfo = "hard";
-    st.sweeps = null;
-    if (this.shape && shouldSoften(this)) {
-      try {
-        const t0 = performance.now();
-        const hard = this.shape;
-        const { shape: reach, mode } = litShape(this, hard);
-        const r = sourceRadius(this), circle = [];
-        for (let i = 0; i < 96; i++) {
-          const t = 2 * Math.PI * i / 96;
-          circle.push(this.data.x + r * Math.cos(t), this.data.y + r * Math.sin(t));
-        }
-        st.hardShape = hard;
-        st.detectShape = reach;
-        this.shape = shapeLike(hard, circle);
-        st.shapeInfo = `circle, detect ${mode} ${(performance.now() - t0).toFixed(1)}ms`;
-      } catch (err) {
-        st.shapeInfo = `error: ${err.message}`;
-        console.error(`${MODULE_ID} | soft-shadows | failed to widen the light's shape; kept the hard one`, err);
-      }
-    }
-    overlayState.dirty = true;
+    // Spot and Directional finish their own shapes first, then call finishShapes.
+    if (!this.constructor.penumbraFinishesShapes) finishShapes(this);
     return result;
   });
 
   // Swap each layer's shader class for one that multiplies by the mask.
   wrap(cls, "_configureShaders", function (wrapped, ...args) {
     const shaders = wrapped(...args);
-    if (isPenumbraSource(this)) return shaders;
     for (const k of Object.keys(shaders ?? {})) shaders[k] = maskShaderFor(shaders[k]);
     return shaders;
   });
@@ -433,7 +437,7 @@ function patchLightSource() {
   // and the mask uniforms, and keep them on every uniform refresh.
   wrap(cls, "_drawMesh", function (wrapped, layerId, ...args) {
     const mesh = wrapped(layerId, ...args);
-    try { if (!isPenumbraSource(this)) ensureMaskShader(this, layerId, mesh); }
+    try { ensureMaskShader(this, layerId, mesh); }
     catch (err) { console.error(`${MODULE_ID} | soft-shadows | failed to patch a light mesh`, err); }
     return mesh;
   });
@@ -476,12 +480,89 @@ function patchDetection() {
 }
 
 /* -------------------------------------------- */
+/*  Shapes and the per-source spec              */
+/* -------------------------------------------- */
+
+/**
+ * After the light's hard shape exists (Foundry's sweep, and for Spot /
+ * Directional their own pool clip or parallel shape): keep it for its walls,
+ * give the light its wide "lit" shape (drawn and seen everywhere in range; the
+ * mask and the overlay do the shadowing) and its detection shape.
+ */
+function finishShapes(source) {
+  const st = (source[KEY] ??= {});
+  st.hardShape = null;
+  st.detectShape = null;
+  st.shapeInfo = "hard";
+  st.sweeps = null;
+  st.spec = null;
+  if (source.shape && shouldSoften(source)) {
+    try {
+      const t0 = performance.now();
+      const hard = source.shape;
+      const spec = st.spec = softSpec(source);
+      let detect = hard, mode = "hard";
+      if (spec.detect !== "hard") ({ shape: detect, mode } = litShape(source, hard, spec));
+      let lit = spec.lit;
+      if (!lit) {
+        lit = [];
+        for (let i = 0; i < 96; i++) {
+          const t = 2 * Math.PI * i / 96;
+          lit.push(source.data.x + spec.radius * Math.cos(t), source.data.y + spec.radius * Math.sin(t));
+        }
+      }
+      // A spotlight's lit area and detection stop at its pool.
+      if (typeof source._penumbraClipShape === "function") {
+        lit = source._penumbraClipShape(lit);
+        if (detect !== hard) detect = shapeLike(hard, source._penumbraClipShape(detect.points));
+      }
+      st.hardShape = hard;
+      st.detectShape = detect;
+      source.shape = shapeLike(hard, lit);
+      st.shapeInfo = `${spec.lit ? "rect" : "circle"}, detect ${mode} ${(performance.now() - t0).toFixed(1)}ms`;
+    } catch (err) {
+      st.shapeInfo = `error: ${err.message}`;
+      console.error(`${MODULE_ID} | soft-shadows | failed to widen the light's shape; kept the hard one`, err);
+    }
+  }
+  overlayState.dirty = true;
+}
+
+/**
+ * How Soft Shadows sees a light. Defaults (an ordinary light): bulb at the
+ * light's position and height, mask over its bounding square, potential =
+ * full to the bright radius then fading. A source may adjust it with
+ * _penumbraSoftSpec(spec, cfg) (Spot: floor at the target; Directional: a
+ * bulb far away, mask over the scene).
+ * - x, y: bulb centre (px); bulb: its radius (px); range: walls further than
+ *   this from the bulb are ignored; radius: the light's radius (lit circle)
+ * - heights: { z, floor } elevations (z null = walls full height)
+ * - rect: mask rect [x, y, w, h] (world px); maxTexels: mask resolution cap
+ * - lit: flat points of the lit shape (default: the light's circle)
+ * - detect: "reach" (union of sweeps from the bulb's rim) | "hard"
+ * - hull: coverage from wall hulls (far lights); skipBounds: ignore scene bounds
+ */
+function softSpec(source) {
+  const cfg = lightConfig(source);
+  const x = source.data.x, y = source.data.y, r = sourceRadius(source);
+  const base = {
+    x, y, radius: r, range: r,
+    bulb: Math.min(cfg.size * canvas.dimensions.size, 0.95 * r),
+    heights: lightHeights(source),
+    rect: [x - r, y - r, 2 * r, 2 * r], maxTexels: MASK_MAX_TEXELS,
+    lit: null, detect: "reach", hull: false, skipBounds: false
+  };
+  if (typeof source._penumbraSoftSpec !== "function") return base;
+  return { ...base, ...source._penumbraSoftSpec(base, cfg) };
+}
+
+/* -------------------------------------------- */
 /*  Lit shape                                   */
 /* -------------------------------------------- */
 
-/** Bulb radius in px for a source (its bulb size, capped below its radius). */
+/** Bulb radius in px for a source (from its spec). */
 function bulbRadius(source) {
-  return Math.min(lightConfig(source).size * canvas.dimensions.size, 0.95 * sourceRadius(source));
+  return (source[KEY]?.spec ?? softSpec(source)).bulb;
 }
 
 const SHAPE_SAMPLES = 8;
@@ -503,9 +584,9 @@ function polyArea(pts) {
  * light is close to zero anyway. Returns a polygon of the hard shape's class
  * (same origin, config and edges).
  */
-function litShape(source, hard) {
+function litShape(source, hard, spec) {
   const x = source.data.x, y = source.data.y, r = sourceRadius(source);
-  const bulb = bulbRadius(source);
+  const bulb = spec.bulb;
   const Clipper = globalThis.ClipperLib;
   const Backend = hard.constructor;
   if (!Clipper) return { shape: hard, mode: "hard (no ClipperLib)" };
@@ -624,7 +705,6 @@ function sourceRadius(source) {
 
 function shouldSoften(source) {
   if (!setting("thisClient")) return false;
-  if (isPenumbraSource(source)) return false;
   const d = source.data ?? {};
   if (!d.walls || d.disabled) return false;
   if (!(sourceRadius(source) > 0)) return false;
@@ -793,7 +873,7 @@ function lightHeights(source) {
  *   outside the source's elevation from Foundry's sweep, but they still cast
  *   a finite shadow on the floor.
  */
-function lightEdges(source, heights) {
+function lightEdges(source, heights, spec) {
   const polyEdges = (source[KEY]?.hardShape ?? source.shape)?.edges;
   const level = source.level?.edges ?? canvas.edges;
   let from = "none", edges = [];
@@ -802,7 +882,7 @@ function lightEdges(source, heights) {
   let low = 0;
   if (from === "polygon" && heights?.z != null && level?.values) {
     const have = new Set(edges.map(e => e.id ?? `${e.a.x},${e.a.y},${e.b.x},${e.b.y}`));
-    const x = source.data.x, y = source.data.y, r = sourceRadius(source);
+    const x = spec.x, y = spec.y, r = spec.range;
     for (const e of level.values()) {
       if (!e?.a || !e?.b || have.has(e.id ?? `${e.a.x},${e.a.y},${e.b.x},${e.b.y}`)) continue;
       const { top, bottom } = wallBounds(e);
@@ -823,13 +903,14 @@ function lightEdges(source, heights) {
  * Level edges get our own (rougher) filter: thresholds aren't modelled,
  * proximity walls block, distance walls pass.
  */
-function edgesToSegments(edges, from, heights) {
+function edgesToSegments(edges, from, heights, skipBounds = false) {
   const { NONE = 0, LIMITED = 10, DISTANCE = 40 } = SENSE();
   const k = pxPerUnit();
   const segments = [];
   for (const edge of edges) {
     if (!edge?.a || !edge?.b) continue;
     if (/outer/i.test(edge.type ?? "")) continue;          // canvas outer boundary
+    if (skipBounds && /bound/i.test(edge.type ?? "")) continue;   // scene bounds (a light outside the scene)
     const light = edge.light ?? NONE;
     if (light === NONE) continue;
     if (from !== "polygon" && light === DISTANCE) continue;
@@ -854,8 +935,8 @@ function edgesToSegments(edges, from, heights) {
 }
 
 /** For diagnose(): walls in this light's range, their bounds and how they were used. */
-function wallReport(source, edges, heights) {
-  const x = source.data.x, y = source.data.y, r = sourceRadius(source);
+function wallReport(source, edges, heights, spec) {
+  const x = spec.x, y = spec.y, r = spec.range;
   const used = new Set(edges);
   const out = [];
   for (const e of (source.level?.edges ?? canvas.edges)?.values?.() ?? []) {
@@ -947,6 +1028,7 @@ function destroyCache(cache) {
   for (const g of geoms) g.destroy();
   cache.wedgeShader?.destroy?.();
   cache.fillShader?.destroy?.();
+  cache.hullShader?.destroy?.();
 }
 
 /* -------------------------------------------- */
@@ -958,37 +1040,69 @@ const getEmptyStage = () => (emptyStage ??= new PIXI.Container());
 
 function updateMask(source) {
   if (!shouldSoften(source)) { setEnabled(source, false); return; }
-  const heights = lightHeights(source);
-  const { from, edges, low } = lightEdges(source, heights);
+  const st = (source[KEY] ??= {});
+  const spec = st.spec ?? (st.spec = softSpec(source));
+  const heights = spec.heights;
+  const { from, edges, low } = lightEdges(source, heights, spec);
   if (from === "none") { logOnce("edges", "no edges for this light; left hard-edged"); setEnabled(source, false); return; }
 
   const t0 = performance.now();
-  const segments = edgesToSegments(edges, from, heights);
+  const segments = edgesToSegments(edges, from, heights, spec.skipBounds);
   const cache = getWallCache(segments);
-  const st = (source[KEY] ??= {});
   if (st.cache !== cache) {
     if (st.cache) st.cache.users--;
     cache.users++;
     st.cache = cache;
   }
   st.edgesFrom = from;
-  const x = source.data.x, y = source.data.y, r = sourceRadius(source);
-  const bulb = bulbRadius(source);
+  const { x, y, bulb, range } = spec;
   const loc = locateLight(cache.graph, x, y);
 
-  // Mask covers the source's bounding square: the same square vUvs spans.
-  // About one texel per scene pixel, capped at MASK_MAX_TEXELS per side.
-  const size = Math.max(16, Math.min(MASK_MAX_TEXELS, Math.ceil(2 * r)));
-  if (!st.rt || st.rt.destroyed) st.rt = PIXI.RenderTexture.create({ width: size, height: size, resolution: 1 });
-  else if (st.rt.width !== size) st.rt.resize(size, size);
-  const rect = new Float32Array([x - r, y - r, 2 * r, 2 * r]);
-  const texels = new Float32Array([size, size]);
+  // The mask covers spec.rect (an ordinary light: its bounding square, the
+  // same square vUvs spans). About one texel per scene pixel, capped.
+  const [rx, ry, rw, rh] = spec.rect;
+  const scale = Math.min(1, spec.maxTexels / Math.max(rw, rh));
+  const tw = Math.max(16, Math.ceil(rw * scale)), th = Math.max(16, Math.ceil(rh * scale));
+  if (!st.rt || st.rt.destroyed) st.rt = PIXI.RenderTexture.create({ width: tw, height: th, resolution: 1 });
+  else if (st.rt.width !== tw || st.rt.height !== th) st.rt.resize(tw, th);
+  const rect = new Float32Array(spec.rect);
+  const texels = new Float32Array([tw, th]);
+  // Where the mask sits in the light's own vUvs (its bounding square).
+  const r = sourceRadius(source), sx = source.data.x - r, sy = source.data.y - r;
+  st.uvRect = new Float32Array([(rx - sx) / (2 * r), (ry - sy) / (2 * r), rw / (2 * r), rh / (2 * r)]);
+
+  // Far lights: per-light coverage polygons (cached while light and walls stay put).
+  let hull = null;
+  if (spec.hull) {
+    const key = `${cache.sig}|${x.toFixed(1)},${y.toFixed(1)},${bulb.toFixed(2)}|${spec.rect.map(v => v.toFixed(1)).join(",")}`;
+    if (st.hull?.key !== key || st.hull.cache !== cache) {
+      st.hull?.mesh?.destroy();
+      st.hull?.geometry?.destroy();
+      const b = buildHullBuffers(cache.graph, { x, y, r: bulb }, spec.rect);
+      let mesh = null, geometry = null;
+      if (cache.graph.edges.length) {
+        geometry = new PIXI.Geometry()
+          .addAttribute("aSegment", b.aSegment, 4)
+          .addAttribute("aInfo", b.aInfo, 4)
+          .addAttribute("aFaces", b.aFaces, 2)
+          .addAttribute("aBounds", b.aBounds, 4)
+          .addAttribute("aPos", b.aPos, 2)
+          .addIndex(b.index);
+        cache.hullShader ??= PIXI.Shader.from(WEDGE_VERT_HULL, WEDGE_FRAG, {
+          uRect: new Float32Array(4), uSize: new Float32Array(2), uLight: new Float32Array(4), uCFace: 0, uLightZ: 1e30, uFloor: 0
+        });
+        mesh = makeMesh(geometry, cache.hullShader, PIXI.BLEND_MODES.ADD);
+      }
+      st.hull = { key, cache, mesh, geometry };
+    }
+    hull = st.hull;
+  }
 
   const k = pxPerUnit();
   st.heights = { ...heights, low, finite: segments.filter(sg => Number.isFinite(sg.topA) || Number.isFinite(sg.botA)).length };
-  st.wallReport = debug || st.wantReport ? wallReport(source, edges, heights) : null;
+  st.wallReport = debug || st.wantReport ? wallReport(source, edges, heights, spec) : null;
   st.job = {
-    cache, loc, rect, texels, light: new Float32Array([x, y, bulb, r]),
+    cache, loc, rect, texels, hull, light: new Float32Array([x, y, bulb, range]),
     lightZ: heights.z != null ? heights.z * k : 1e30, floor: heights.floor * k
   };
   queueDraw(source);
@@ -999,8 +1113,8 @@ function updateMask(source) {
   const patched = setEnabled(source, true).replace(/^0\/0$/, "pending");
   drawDebugSprite(source);
   if (debug) {
-    log(`mask light=${source.sourceId} x=${x.toFixed(0)} y=${y.toFixed(0)} radius=${r.toFixed(0)} bulb=${bulb.toFixed(1)}`
-      + ` face=${loc.face} level=${source.level?.id ?? "none"} walls=${cache.graph.edges.length} edges=${from} texels=${size}`
+    log(`mask light=${source.sourceId} x=${x.toFixed(0)} y=${y.toFixed(0)} range=${range.toFixed(0)} bulb=${bulb.toFixed(1)}`
+      + ` face=${loc.face} level=${source.level?.id ?? "none"} walls=${cache.graph.edges.length} edges=${from} texels=${tw}x${th}${spec.hull ? " hull" : ""}`
       + ` z=${heights.z ?? "off"} floor=${heights.floor} finite=${st.heights.finite} added=${low}`
       + ` shaders=${patched} ms=${(performance.now() - t0).toFixed(2)}`);
   }
@@ -1080,34 +1194,72 @@ const COMPOSE_VERT = `
 precision highp float;
 attribute vec2 aUv;
 uniform mat3 projectionMatrix;
-uniform vec4 uLightRect;   // light's bounding square, world px
+uniform vec4 uMaskRect;    // the light's mask rect, world px (the quad drawn)
 uniform vec4 uRect;        // overlay rect, world px
 uniform float uScale;      // overlay texels per world px
-varying vec2 vUv;
+varying vec2 vUv;          // in the mask
+varying vec2 vWorld;
 void main() {
   vUv = aUv;
-  vec2 world = uLightRect.xy + aUv * uLightRect.zw;
-  gl_Position = vec4((projectionMatrix * vec3((world - uRect.xy) * uScale, 1.0)).xy, 0.0, 1.0);
+  vWorld = uMaskRect.xy + aUv * uMaskRect.zw;
+  gl_Position = vec4((projectionMatrix * vec3((vWorld - uRect.xy) * uScale, 1.0)).xy, 0.0, 1.0);
 }
 `;
-const COMPOSE_FRAG = `
+
+/**
+ * Potential: how strongly a light would light a point with no walls, from the
+ * point's uv in the light's bounding square (vUvs convention). Negative =
+ * outside the light (discarded). Default (ordinary lights): full inside
+ * uInner, fading to 0 at the radius, so shadows fade out towards the edge of
+ * the light's range instead of stopping at a hard circle. A source class can
+ * bring its own (static penumbraPotential = { key, glsl, uniforms }).
+ */
+const CIRCLE_POTENTIAL = {
+  key: "circle",
+  glsl: `
+uniform float uInner;      // fraction of the radius where the light starts fading
+float penumbraPotential(vec2 uv) {
+  float d = length(uv * 2.0 - 1.0);
+  if (d > 1.0) return -1.0;
+  return 1.0 - smoothstep(uInner, 1.0, d);
+}
+`,
+  uniforms: { uInner: 0.5 }
+};
+
+const composeFrag = potential => `
 precision mediump float;
 varying vec2 vUv;
+varying vec2 vWorld;
 uniform sampler2D uMask;
-uniform float uInner;      // fraction of the radius where the light starts fading
+uniform vec4 uLightRect;   // light's bounding square, world px
 uniform float uDarkness;   // this light's shadow darkness
+${potential.glsl}
 void main() {
-  float d = length(vUv * 2.0 - 1.0);
-  if (d > 1.0) discard;
+  float pot = penumbraPotential((vWorld - uLightRect.xy) / uLightRect.zw);
+  if (pot < 0.0) discard;
   vec4 m = texture2D(uMask, vUv);
   float vis = (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
-  // Potential: how strongly this light would light the point with no walls.
-  // Full inside uInner, fading to 0 at the radius, so its shadows fade out
-  // towards the edge of its range instead of stopping at a hard circle.
-  float potential = uDarkness * (1.0 - smoothstep(uInner, 1.0, d));
+  float potential = uDarkness * clamp(pot, 0.0, 1.0);
   gl_FragColor = vec4(potential * vis, potential, 0.0, 1.0);
 }
 `;
+
+/** The compose mesh for a potential (one per kind of light), built once. */
+function composeMesh(potential, blend) {
+  overlayState.compose ??= new Map();
+  let mesh = overlayState.compose.get(potential.key);
+  if (mesh && !mesh.destroyed) return mesh;
+  const shader = PIXI.Shader.from(COMPOSE_VERT, composeFrag(potential), {
+    uMaskRect: new Float32Array(4), uLightRect: new Float32Array(4), uRect: new Float32Array(4), uScale: 1,
+    uMask: PIXI.Texture.WHITE, uDarkness: 1, ...(potential.uniforms ?? {})
+  });
+  const state = PIXI.State.for2d();
+  state.blendMode = blend;
+  mesh = new PIXI.Mesh(unitQuad(), shader, state, PIXI.DRAW_MODES.TRIANGLES);
+  overlayState.compose.set(potential.key, mesh);
+  return mesh;
+}
 const OVERLAY_VERT = `
 precision highp float;
 attribute vec2 aUv;
@@ -1159,7 +1311,7 @@ function overlayWanted() {
 
 function destroyOverlay() {
   overlayState.mesh?.destroy();
-  overlayState.compose?.destroy();
+  for (const m of overlayState.compose?.values?.() ?? []) m.destroy();
   overlayState.hard?.destroy();
   overlayState.rt?.destroy(true);
   Object.assign(overlayState, { rt: null, mesh: null, compose: null, hard: null, blend: null, rect: null, lights: 0 });
@@ -1179,14 +1331,6 @@ function composeOverlay(renderer) {
   overlayState.scale = scale;
   const blend = maxBlendMode(renderer);
 
-  if (!overlayState.compose) {
-    const shader = PIXI.Shader.from(COMPOSE_VERT, COMPOSE_FRAG, {
-      uLightRect: new Float32Array(4), uRect: new Float32Array(4), uScale: 1, uMask: PIXI.Texture.WHITE, uInner: 0.5, uDarkness: 1
-    });
-    const state = PIXI.State.for2d();
-    state.blendMode = blend;
-    overlayState.compose = new PIXI.Mesh(unitQuad(), shader, state, PIXI.DRAW_MODES.TRIANGLES);
-  }
   if (!overlayState.hard) overlayState.hard = new PIXI.Graphics();
 
   const rt = overlayState.rt;
@@ -1194,8 +1338,6 @@ function composeOverlay(renderer) {
   rt.baseTexture.clear?.setValue?.([0, 0, 0, 0]);
   renderer.render(getEmptyStage(), { renderTexture: rt, clear: true });
 
-  const u = overlayState.compose.shader.uniforms;
-  u.uRect = overlayState.rect; u.uScale = scale;
   const g = overlayState.hard;
   g.clear();
   g.blendMode = blend;
@@ -1206,14 +1348,21 @@ function composeOverlay(renderer) {
     if (!src || src.active === false || src.data?.disabled) continue;
     if (/global/i.test(src.constructor?.name ?? "") || src.isGlobal) continue;
     const st = src[KEY];
-    if (st?.on && st.rt && !st.rt.destroyed && st.detectShape) {
+    if (st?.on && st.rt && !st.rt.destroyed && st.detectShape && st.rect) {
+      const potential = src.constructor.penumbraPotential ?? CIRCLE_POTENTIAL;
+      const mesh = composeMesh(potential, blend);
+      const u = mesh.shader.uniforms;
       const r = sourceRadius(src);
+      u.uRect = overlayState.rect; u.uScale = scale;
+      u.uMaskRect = st.rect;
       u.uLightRect = new Float32Array([src.data.x - r, src.data.y - r, 2 * r, 2 * r]);
       u.uMask = st.rt;
-      // Shadows at full strength out to the bright radius (or half the radius), then fading.
-      u.uInner = Math.min(0.99, Math.max(0.5, (Number(src.data.bright) || 0) / r));
       u.uDarkness = lightConfig(src).darkness;
-      renderer.render(overlayState.compose, { renderTexture: rt, clear: false });
+      if (potential === CIRCLE_POTENTIAL) {
+        // Shadows at full strength out to the bright radius (or half the radius), then fading.
+        u.uInner = Math.min(0.99, Math.max(0.5, (Number(src.data.bright) || 0) / r));
+      } else Object.assign(u, src._penumbraPotentialUniforms?.() ?? {});
+      renderer.render(mesh, { renderTexture: rt, clear: false });
       n++;
     } else if (src.shape?.points?.length >= 6) {
       // Not softened: fully lit inside its own shape.
@@ -1243,7 +1392,7 @@ function composeOverlay(renderer) {
 function drawMask(renderer, source) {
   const st = source[KEY];
   const job = st?.job;
-  if (!job || !st.rt || st.rt.destroyed || job.cache.destroyed || source.destroyed) return;
+  if (!job || !st.rt || st.rt.destroyed || job.cache.destroyed || source.destroyed || job.hull?.mesh?.destroyed) return;
   st.job = null;
   const { cache, loc, rect, texels } = job;
   // Clear: dark everywhere if the light is in a closed room (its room is
@@ -1263,14 +1412,15 @@ function drawMask(renderer, source) {
     u.uOnly = -1;
     renderer.render(cache.fill, { renderTexture: st.rt, clear: false });
   }
-  if (cache.wedge) {
-    const u = cache.wedgeShader.uniforms;
+  const wedge = job.hull ? job.hull.mesh : cache.wedge;
+  if (wedge) {
+    const u = wedge.shader.uniforms;
     u.uRect = rect; u.uSize = texels;
     u.uLight = job.light;
     u.uCFace = loc.face;
     u.uLightZ = job.lightZ;
     u.uFloor = job.floor;
-    renderer.render(cache.wedge, { renderTexture: st.rt, clear: false });
+    renderer.render(wedge, { renderTexture: st.rt, clear: false });
   }
 }
 
@@ -1301,6 +1451,7 @@ function applyMaskUniforms(source, shaders = layerShaders(source)) {
     if (!u || !("penumbraEnabled" in u)) continue;
     u.penumbraEnabled = on ? 1 : 0;
     u.penumbraMask = on ? st.rt : PIXI.Texture.WHITE;
+    u.penumbraRect = on && st.uvRect ? st.uvRect : new Float32Array([0, 0, 1, 1]);
   }
 }
 
@@ -1346,6 +1497,7 @@ function releaseMask(source) {
   st?.rt?.destroy(true);
   if (st) st.rt = null;
   if (st?.cache) { st.cache.users--; st.cache = null; }
+  if (st?.hull) { st.hull.mesh?.destroy(); st.hull.geometry?.destroy(); st.hull = null; }
   pendingDraws.delete(source);
   overlayState.dirty = true;
   const sprite = debugSprites.get(source);
@@ -1363,7 +1515,7 @@ const shaderFailures = {};
 /** How often a mesh got its shader swapped at draw time (for diagnose()). */
 const shaderSwaps = { count: 0 };
 
-const MASK_UNIFORMS = () => ({ penumbraMask: PIXI.Texture.WHITE, penumbraEnabled: 0 });
+const MASK_UNIFORMS = () => ({ penumbraMask: PIXI.Texture.WHITE, penumbraEnabled: 0, penumbraRect: new Float32Array([0, 0, 1, 1]) });
 
 /**
  * The fragment source a shader class builds. v14 builds it in the static
@@ -1478,7 +1630,7 @@ function diagnose(source) {
   const all = [...(canvas.effects?.lightSources?.values?.() ?? [])];
   source ??= canvas.lighting?.controlled?.[0]?.lightSource
     ?? all.filter(s => s?.[KEY]?.on).sort((a, b) => (b[KEY].cache?.graph.edges.length ?? 0) - (a[KEY].cache?.graph.edges.length ?? 0))[0]
-    ?? all.find(s => !isPenumbraSource(s));
+    ?? all[0];
   if (!source) return console.log(`${MODULE_ID} | soft-shadows | no light source found`);
   const st = source[KEY];
   const out = {
@@ -1501,6 +1653,8 @@ function diagnose(source) {
     },
     center: [Math.round(source.data?.x), Math.round(source.data?.y)], radius: Math.round(sourceRadius(source)), bulb: Math.round(bulbRadius(source)),
     sweeps: (st?.sweeps ?? []).map(({ flat, ...rest }) => rest),
+    spec: st?.spec ? { x: Math.round(st.spec.x), y: Math.round(st.spec.y), bulb: Math.round(st.spec.bulb), range: Math.round(st.spec.range), rect: st.spec.rect.map(Math.round), hull: st.spec.hull, detect: st.spec.detect, heights: st.spec.heights } : null,
+    maskRect: st?.uvRect ? [...st.uvRect].map(v => +v.toFixed(4)) : null,
     failures: { ...shaderFailures }, drawSwaps: shaderSwaps.count, layers: {}
   };
   for (const [name, layer] of Object.entries(source.layers ?? {})) {

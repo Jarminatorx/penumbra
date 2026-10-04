@@ -1,27 +1,59 @@
 {
   "id": "penumbra",
   "title": "Penumbra",
-  "description": "Improved light and shadow for Foundry VTT v14: real soft shadows (penumbrae) and finite wall shadows from Wall Height, a 3D spotlight that aims at a target and lands as an oval pool, and a sun that orbits the scene with truly parallel shadows. Per-light options live in a compact Ambient Light panel.",
-  "version": "0.1.0",
-  "authors": [{ "name": "You" }],
+  "description": "Improved light and shadow for Foundry VTT v14: real soft shadows (penumbrae) and finite wall shadows from Wall Height for every light, a 3D spotlight that aims at a target and lands as an oval pool, and directional lights (suns, moons) with truly parallel shadows, an altitude and optional orbits. Per-light options live in a compact Ambient Light panel.",
+  "version": "0.2.0",
+  "authors": [
+    {
+      "name": "You"
+    }
+  ],
   "compatibility": {
     "minimum": "14",
     "verified": "14"
   },
-  "esmodules": ["scripts/penumbra.js"],
-  "styles": ["styles/penumbra.css"],
+  "esmodules": [
+    "scripts/penumbra.js"
+  ],
+  "styles": [
+    "styles/penumbra.css"
+  ],
   "languages": [
-    { "lang": "en", "name": "English", "path": "lang/en.json" }
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/en.json"
+    }
   ],
   "relationships": {
     "recommends": [
-      { "id": "lib-wrapper", "type": "module", "reason": "Wraps light source and Ambient Light methods cooperatively with other modules." },
-      { "id": "wall-height", "type": "module", "reason": "Wall tops and bottoms give finite shadows (Soft Shadows)." }
+      {
+        "id": "lib-wrapper",
+        "type": "module",
+        "reason": "Wraps light source and Ambient Light methods cooperatively with other modules."
+      },
+      {
+        "id": "wall-height",
+        "type": "module",
+        "reason": "Wall tops and bottoms give finite shadows (Soft Shadows)."
+      }
     ],
     "conflicts": [
-      { "id": "penumbra-soft-shadows", "type": "module", "reason": "Merged into Penumbra. Disable it; its settings and per-light options are copied over." },
-      { "id": "penumbra-spot", "type": "module", "reason": "Merged into Penumbra. Disable it; its spotlights are copied over." },
-      { "id": "penumbra-sun", "type": "module", "reason": "Merged into Penumbra. Disable it; its scene settings are copied over." }
+      {
+        "id": "penumbra-soft-shadows",
+        "type": "module",
+        "reason": "Merged into Penumbra. Disable it; its settings and per-light options are copied over."
+      },
+      {
+        "id": "penumbra-spot",
+        "type": "module",
+        "reason": "Merged into Penumbra. Disable it; its spotlights are copied over."
+      },
+      {
+        "id": "penumbra-sun",
+        "type": "module",
+        "reason": "Merged into Penumbra as directional lights. Disable it; each scene's sun becomes a directional light."
+      }
     ]
   }
 }

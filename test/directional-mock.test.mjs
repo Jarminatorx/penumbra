@@ -1,0 +1,241 @@
+// Smoke test: loads scripts/directional.js against a small mock of Foundry's
+// light pipeline and checks the wiring: class swap, data rewrite, rotation →
+// direction, parallel shape, the Soft Shadows protocol (hook, spec), the
+// arrow, orbit (real time, world time, re-anchoring), create / convert.
+// It cannot prove Foundry behaves like the mock; it catches our bugs.
+// Run: node test/directional-mock.test.mjs
+let fails = 0;
+const check = (ok, msg) => { if (!ok) { fails++; console.log("FAIL", msg); } else console.log("ok  ", msg); };
+
+/* ---------- mocks ---------- */
+const hooks = {};
+globalThis.Hooks = {
+  on: (n, f) => (hooks[n] ??= []).push(f),
+  once: (n, f) => (hooks[n] ??= []).push(f),
+  call: (n, ...a) => (hooks[n] ?? []).forEach(f => f(...a))
+};
+Math.clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+Math.toRadians = d => d * Math.PI / 180;
+const settings = {};
+globalThis.game = {
+  user: { isGM: true, id: "u1" },
+  time: { worldTime: 0 },
+  settings: {
+    register: (m, k, o) => { settings[k] = { ...o, value: o.default }; },
+    get: (m, k) => settings[k].value,
+    set: async (m, k, v) => { settings[k].value = v; settings[k].onChange?.(v); }
+  },
+  keybindings: { register() {} },
+  i18n: { localize: k => k, format: (k, d) => `${k} ${JSON.stringify(d)}` },
+  modules: { get: () => ({}) }
+};
+globalThis.CONST = { EDGE_SENSE_TYPES: { NONE: 0, LIMITED: 10, NORMAL: 20, PROXIMITY: 30, DISTANCE: 40 } };
+globalThis.ui = { notifications: { error() {}, info() {}, warn() {} } };
+
+class Graphics {
+  constructor() { this.calls = []; this.children = []; }
+  clear() { this.calls = []; return this; }
+  lineStyle(...a) { this.calls.push(["lineStyle", ...a]); return this; }
+  beginFill(...a) { this.calls.push(["beginFill", ...a]); return this; }
+  drawPolygon(p) { this.calls.push(["drawPolygon", p]); return this; }
+  endFill() { return this; }
+  arc(...a) { this.calls.push(["arc", ...a]); return this; }
+  moveTo() { return this; } lineTo() { return this; }
+  destroy() { this.destroyed = true; }
+}
+class Container { constructor() { this.children = []; this.x = 0; this.y = 0; } addChild(c) { this.children.push(c); c.parent = this; return c; } }
+globalThis.PIXI = { Graphics, Container };
+
+class PointLightSource {
+  constructor({ object } = {}) { this.object = object; }
+  initialize(data) {
+    this.data = data;
+    this.radius = Math.max(data.bright, data.dim);
+    this.x = data.x; this.y = data.y;
+    this._createShapes();
+  }
+  // Like Foundry's sweep: a circle around the source, edges = everything it considered.
+  _createShapes() {
+    const pts = [];
+    for (let i = 0; i < 32; i++) { const t = 2 * Math.PI * i / 32; pts.push(this.x + this.radius * Math.cos(t), this.y + this.radius * Math.sin(t)); }
+    this.shape = { points: pts, edges: new Set(canvas.edges.values()), getBounds: () => ({}) };
+  }
+  _couldShapesChange() { return false; }
+  destroy() { this.destroyed = true; }
+}
+let inits = 0;
+class AmbientLight {
+  constructor(doc) { this.document = doc; this.id = doc.id; doc.object = this; this.children = []; this.field = new Container(); this.field.visible = true; }
+  get isPreview() { return false; }
+  addChild(c) { this.children.push(c); c.parent = this; return c; }
+  initializeLightSource() {
+    inits++;
+    if (this._isLightSourceDisabled()) { this.lightSource?.destroy(); this.lightSource = undefined; return; }
+    this.lightSource ??= new CONFIG.Canvas.lightSourceClass({ object: this });
+    this.lightSource.initialize(this._getLightSourceData());
+  }
+  _getLightSourceData() {
+    const d = this.document;
+    return { x: d.x, y: d.y, bright: d.config.bright * 20, dim: d.config.dim * 20, elevation: d.elevation ?? 0, walls: true, angle: 360, rotation: d.rotation };
+  }
+  _isLightSourceDisabled() { return !(this.document.config.dim > 0); }
+  control() {}
+}
+globalThis.CONFIG = { Canvas: { lightSourceClass: PointLightSource } };
+
+const getProperty = (o, path) => path.split(".").reduce((a, k) => (a && typeof a === "object" && k in a ? a[k] : undefined), o);
+const setProperty = (o, path, v) => { const ks = path.split("."); let x = o; for (const k of ks.slice(0, -1)) x = (x[k] ??= {}); x[ks.at(-1)] = v; };
+let idn = 0;
+globalThis.foundry = {
+  utils: { hasProperty: (o, p) => getProperty(o, p) !== undefined, getProperty, setProperty, randomID: () => `id${++idn}` },
+  canvas: { placeables: { AmbientLight }, sources: { PointLightSource } }
+};
+
+const lights = new Map();
+const scene = {
+  grid: { distance: 5, units: "ft" },
+  lights: { get: id => lights.get(id) },
+  async createEmbeddedDocuments(type, docs) {
+    return docs.map(d => {
+      const doc = { ...d, id: d._id ?? foundry.utils.randomID(), parent: scene, flags: d.flags ?? {} };
+      doc.update = async u => {
+        const changes = {};
+        for (const [p, v] of Object.entries(u)) setProperty(changes, p, v);
+        Hooks.call("preUpdateAmbientLight", doc, changes);
+        const flat = (o, pre = "") => Object.entries(o).flatMap(([k, v]) => (v && typeof v === "object" && !Array.isArray(v) ? flat(v, `${pre}${k}.`) : [[`${pre}${k}`, v]]));
+        for (const [p, v] of flat(changes)) setProperty(doc, p, v);
+        Hooks.call("updateAmbientLight", doc, changes);
+        // Like core: changing anything but flags re-initializes the light and refreshes it.
+        if (Object.keys(changes).some(k => k !== "flags")) { doc.object.initializeLightSource(); Hooks.call("refreshAmbientLight", doc.object); }
+      };
+      lights.set(doc.id, doc);
+      const light = new AmbientLight(doc);
+      canvas.lighting.placeables.push(light);
+      light.initializeLightSource();
+      Hooks.call("drawAmbientLight", light);
+      return doc;
+    });
+  }
+};
+const tickers = [];
+globalThis.canvas = {
+  ready: true, scene, level: null,
+  dimensions: {
+    size: 100, distance: 5, distancePixels: 20,
+    sceneRect: { x: 0, y: 0, width: 1000, height: 1000, right: 1000, bottom: 1000 },
+    rect: { x: -500, y: -500, width: 2000, height: 2000, right: 1500, bottom: 1500 }
+  },
+  stage: { pivot: { x: 500, y: 500 } },
+  app: { ticker: { add: f => tickers.push(f), remove: f => { const i = tickers.indexOf(f); if (i >= 0) tickers.splice(i, 1); }, addOnce: f => f() } },
+  perception: { update() {} },
+  edges: new Map([["w1", { id: "w1", type: "wall", a: { x: 400, y: 500 }, b: { x: 600, y: 500 }, light: 20 }]]),
+  lighting: { placeables: [], preview: new Container(), controlled: [], active: true, get: id => canvas.lighting.placeables.find(p => p.id === id), activate() {} }
+};
+
+const inside = (pts, x, y) => {
+  let c = false;
+  for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) {
+    const xi = pts[i], yi = pts[i + 1], xj = pts[j], yj = pts[j + 1];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+};
+
+/* ---------- run ---------- */
+const dir = await import("../scripts/directional.js");
+const { softHooks } = await import("../scripts/shared.js");
+dir.registerSettings();
+dir.init();
+const api = dir.ready();
+check(typeof api.create === "function" && typeof api.makeDirectional === "function", "api built");
+check(settings["directional.enabled"]?.scope === "world" && settings["directional.enabled"].requiresReload, "master toggle directional.enabled (world, reload)");
+
+let hookCalls = 0;
+softHooks.finishShapes = () => { hookCalls++; };
+const doc = await api.create({ rotation: 0, altitude: 60 });
+const light = doc.object, src = light.lightSource;
+check(src?.constructor?.name === "DirectionalLightSource" && src.constructor.penumbraFinishesShapes && src.constructor.penumbraSizeUnit === "deg", "a DirectionalLightSource (finishes its own shapes; size in degrees)");
+check(CONFIG.Canvas.lightSourceClass === PointLightSource, "CONFIG light class restored");
+check(doc.flags.penumbra.directional.altitude === 60 && doc.flags.penumbra.directional.orbit === "off", "flags.penumbra.directional on the light");
+// Rotation 0: the light travels south, so it comes from the north: the source sits north of the scene, in the padding.
+check(src.data.y < 0 && Math.abs(src.data.x - 500) < 1 && src.data.angle === 360 && src.data.bright === src.data.dim && src.data.dim > 1400,
+  `source placed upstream (north) in the padding, radius covering the scene (${Math.round(src.data.x)}, ${Math.round(src.data.y)}, r ${Math.round(src.data.dim)})`);
+check(!inside(src.shape.points, 500, 700) && inside(src.shape.points, 500, 300) && inside(src.shape.points, 200, 700),
+  "rotation 0: the wall shades the floor south of it (parallel shadow), not north or beside it");
+check(hookCalls >= 1, "Soft Shadows hook called after the parallel shape");
+
+// Soft Shadows spec: a bulb far to the north, radius from the angular size, height from the altitude.
+{
+  const spec = src._penumbraSoftSpec({ heights: {} }, { size: 1 });
+  const diag = Math.hypot(1000, 1000);
+  check(Math.abs(spec.x - 500) < 1e-6 && spec.y < -100 * diag + 600 && Math.abs(spec.bulb - 100 * diag * Math.tan(Math.PI / 180)) < 1,
+    `soft spec: bulb ${Math.round(500 - spec.y)} px north, radius tan(1°)·distance`);
+  const D = 100 * diag;
+  check(Math.abs(spec.heights.z * 20 - D * Math.tan(60 * Math.PI / 180)) < 1 && spec.heights.floor === 0, "soft spec: height = distance·tan(altitude)");
+  check(spec.hull && spec.skipBounds && spec.detect === "hard" && JSON.stringify(spec.rect) === "[0,0,1000,1000]" && spec.lit.length === 8, "soft spec: mask over the scene, hull coverage, scene bounds skipped, lit area = the scene");
+  check(src.constructor.penumbraPotential?.key === "flat", "overlay potential: flat (lights the whole scene)");
+}
+
+// Rotation 180: travels north; shadow north of the wall.
+await doc.update({ rotation: 180 });
+check(!inside(light.lightSource.shape.points, 500, 300) && inside(light.lightSource.shape.points, 500, 700), "rotation 180: shadow north of the wall");
+// Rotation 90: travels west (rotation 0 = south, turning clockwise on screen).
+await doc.update({ rotation: 90 });
+check(light.lightSource.data.x > 1000, `rotation 90: light comes from the east (source x ${Math.round(light.lightSource.data.x)})`);
+
+// The arrow: radius circle hidden, a marker filled with the tint, pointing the way the light travels.
+{
+  const m = light._penumbraMark;
+  const poly = m?.calls.find(c => c[0] === "drawPolygon")?.[1];
+  const fill = m?.calls.find(c => c[0] === "beginFill")?.[1];
+  // Rotation 90 → travelling west: the tip (last-but-two point pair, the head) is west of the light.
+  let minX = Infinity; for (let i = 0; i < (poly?.length ?? 0); i += 2) minX = Math.min(minX, poly[i]);
+  check(light.field.visible === false && !!poly && fill === 0xfff1d0 && minX < 500 - 40, `arrow drawn in the tint (${fill?.toString(16)}), pointing west at rotation 90`);
+  await doc.update({ "config.color": "#3366ff" });
+  Hooks.call("refreshAmbientLight", light);
+  check(light._penumbraMark.calls.find(c => c[0] === "beginFill")?.[1] === 0x3366ff, "arrow follows the light's tint");
+}
+
+// Orbit, real time: speed 60°/min, anchored 30 s ago → 30° further on.
+{
+  await doc.update({ "flags.penumbra.directional.orbit": "realtime", "flags.penumbra.directional.speed": 60 });
+  const f = doc.flags.penumbra.directional;
+  check(Math.abs(f.epoch - Date.now()) < 1000, "switching on the orbit anchors its clock");
+  doc.flags.penumbra.directional.epoch = Date.now() - 30000;
+  check(Math.abs(api.getRotation(doc) - ((doc.rotation + 30) % 360)) < 0.5, `real time: rotation + speed × minutes (${api.getRotation(doc).toFixed(1)})`);
+  check(tickers.length === 1, "an orbit ticker runs while a light orbits in real time");
+  const n0 = inits;
+  tickers[0]();
+  check(inits > n0 && Math.abs(light._penumbraDir.rotation - api.getRotation(doc)) < 0.5, "the ticker moves the light (re-initialized at its new rotation)");
+  // Changing the speed keeps the light where it is: rotation re-anchored at its current value.
+  const now = api.getRotation(doc);
+  await doc.update({ "flags.penumbra.directional.speed": 10 });
+  check(Math.abs(doc.rotation - now) < 0.5 && Math.abs(doc.flags.penumbra.directional.epoch - Date.now()) < 1000, `changing the speed re-anchors at the current rotation (${doc.rotation} ≈ ${now.toFixed(1)})`);
+  await doc.update({ "flags.penumbra.directional.orbit": "off" });
+  check(tickers.length === 0, "no ticker once nothing orbits in real time");
+}
+
+// Orbit, world time: a full turn per 24 h; six hours later → +90°.
+{
+  await doc.update({ rotation: 0, "flags.penumbra.directional.orbit": "worldtime", "flags.penumbra.directional.dayLength": 24 });
+  game.time.worldTime = doc.flags.penumbra.directional.worldEpoch + 6 * 3600;
+  const n0 = inits;
+  Hooks.call("updateWorldTime");
+  check(inits > n0 && Math.abs(light._penumbraDir.rotation - 90) < 0.01, `world time: six hours = a quarter turn (${light._penumbraDir.rotation})`);
+}
+
+// Convert: back to ordinary, and an ordinary light to directional.
+{
+  await api.makeOrdinary(doc);
+  check(doc.flags.penumbra.directional === null && light.lightSource?.constructor?.name === "PointLightSource" && !light._penumbraMark && light.field.visible === true,
+    "makeOrdinary: flags null, ordinary light source, arrow gone, radius circle back");
+  await api.makeDirectional(doc, { altitude: 30 });
+  check(light.lightSource?.constructor?.name === "DirectionalLightSource" && doc.flags.penumbra.directional.altitude === 30 && !!light._penumbraMark, "makeDirectional: directional again");
+  check(dir.dirFlags({ flags: { penumbra: { directional: null } } }) === null && !dir.isDirectional({ flags: {} }), "dirFlags / isDirectional on non-directional lights");
+}
+
+const d = api.diagnose(light);
+check(d.isDirectionalSource && d.source.segments === 1, "diagnose reports the source and the walls it used");
+
+console.log(fails ? `${fails} FAILED` : "directional mock checks passed");
+process.exit(fails ? 1 : 0);

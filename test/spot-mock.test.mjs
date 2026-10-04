@@ -179,7 +179,7 @@ check("spot.enabled" in settings && settings["spot.enabled"].scope === "world" &
 
 const [srcDoc, tgtDoc] = await api.createSpotlight();
 const src = srcDoc.object, tgt = tgtDoc.object;
-check(src.lightSource?.constructor?.name === "SpotLightSource" && src.lightSource.constructor.penumbraOwn === true, "source gets a SpotLightSource (marked as Penumbra's own)");
+check(src.lightSource?.constructor?.name === "SpotLightSource" && src.lightSource.constructor.penumbraFinishesShapes === true, "source gets a SpotLightSource (finishes its own shapes for Soft Shadows)");
 check(CONFIG.Canvas.lightSourceClass === PointLightSource, "CONFIG light class restored");
 check(tgt.lightSource === undefined, "target emits no light");
 disabledCalls = 0;
@@ -216,6 +216,30 @@ check(!!spotState?.geom, "pool computed");
 check(src.lightSource.data.elevation === 0, "source elevation set to target floor");
 check(Math.abs(src.lightSource.data.dim - (spotState.geom.radius + 50)) < 1e-6, "radius covers the pool");
 check(src.lightSource.shape.points.length !== 128, "shape clipped to the pool");
+
+// Soft Shadows protocol: finishShapes runs after the pool clip; the pool clips
+// the lit / detection shapes; the bulb sits at the light's height over the target's floor.
+{
+  const { softHooks } = await import("../scripts/shared.js");
+  let seen = null;
+  softHooks.finishShapes = s => { seen = { points: s.shape.points.length, clipped: s.shape.points.length !== 128 }; };
+  src.initializeLightSource();
+  softHooks.finishShapes = null;
+  check(seen?.clipped === true, "soft hook called after the pool clip");
+  const circle = [];
+  for (let i = 0; i < 32; i++) { const t = 2 * Math.PI * i / 32; circle.push(srcDoc.x + 5000 * Math.cos(t), srcDoc.y + 5000 * Math.sin(t)); }
+  const clipped = src.lightSource._penumbraClipShape(circle);
+  const inPool = (x, y) => { const P = src._penumbraSpot.geom.outerPts; let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+  let inside = true;
+  for (let i = 0; i < clipped.length; i += 2) {
+    const cx = clipped[i] + (src._penumbraSpot.target.x - clipped[i]) * 0.01, cy = clipped[i + 1] + (src._penumbraSpot.target.y - clipped[i + 1]) * 0.01;
+    if (!inPool(cx, cy)) inside = false;
+  }
+  check(clipped.length >= 6 && inside, "_penumbraClipShape clips a big circle to the pool");
+  const spec = src.lightSource._penumbraSoftSpec({ heights: { z: 1, floor: 99 } });
+  check(spec.heights.z === srcDoc.elevation && spec.heights.floor === tgtDoc.elevation, `soft spec: bulb at the light's elevation, floor at the target's (${JSON.stringify(spec.heights)})`);
+  check(src.lightSource.constructor.penumbraPotential?.glsl.includes("penumbraPotential") && src.lightSource._penumbraPotentialUniforms().spotEnabled === 1, "overlay potential: the beam (GLSL + uniforms)");
+}
 
 // The 0.2.0 bug: shaders created after initialize must still get the spot uniforms.
 src.lightSource.drawMeshes();

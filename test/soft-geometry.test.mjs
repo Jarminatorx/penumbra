@@ -4,7 +4,7 @@
 import {
   buildWallGraph, locateLight, maskVisibility, bruteVisibility, segmentOcclusion, pointInPolygon
 } from "../scripts/soft-geometry.js";
-import { scenes, box, ring } from "./soft-scenes.mjs";
+import { scenes, box, ring, directional } from "./soft-scenes.mjs";
 
 let fails = 0;
 const check = (ok, msg) => { if (!ok) { fails++; console.log("FAIL", msg); } };
@@ -109,6 +109,22 @@ const rnd = (a, b) => a + Math.random() * (b - a);
   const L = { x: 0, y: 100, r: 0.5, z: 150, floor: 0, range: 1e9 };
   const vis = y => 1 - Math.min(1, segmentOcclusion(0, y, L, -120, -100, 120, -100, 60, 60));
   check(vis(-100 - 120) < 0.01 && vis(-100 - 146) > 0.99, `shadow length: vis at 120 px ${vis(-220)}, at 146 px ${vis(-246)}`);
+}
+
+
+// 3c. Directional (far bulb): shadow length of a low wall is h / tan(altitude),
+// and full-height walls cast parallel shadows of constant width.
+{
+  const view = { x0: -400, y0: -400, x1: 400, y1: 400 };
+  // Light from the south (90°) at 30°: a 60 px wall along y = 0 shades up to 60/tan 30° ≈ 104 px north of it.
+  const L = directional(view, 90, { altitude: 30, size: 0.01 });
+  const vis = y => 1 - Math.min(1, segmentOcclusion(0, y, L, -200, 0, 200, 0, 60, 60));
+  check(vis(-95) < 0.01 && vis(-113) > 0.99, `directional shadow length: vis at 95 px ${vis(-95)}, at 113 px ${vis(-113)}`);
+  // Full-height wall: the umbra keeps the wall's width far behind it (parallel, not fanning).
+  const F = directional(view, 90, { size: 0.01 });
+  const at = (x, y) => 1 - Math.min(1, segmentOcclusion(x, y, F, -100, 0, 100, 0));
+  check(at(-95, -350) < 0.01 && at(95, -350) < 0.01 && at(-106, -350) > 0.99 && at(106, -350) > 0.99, "directional: parallel shadow, no fanning");
+  console.log("directional: shadow length and parallel shadows ok");
 }
 
 // 4. Whole scenes: mask vs brute force on a grid.

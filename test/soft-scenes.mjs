@@ -30,6 +30,19 @@ export function room(x, y, w, h, gap) {
   ];
 }
 
+
+/**
+ * A directional light as the mask sees it: a bulb far away (D px) in the
+ * direction `toLight` (degrees, 0 = east, 90 = south), its radius D·tan(size),
+ * its height D·tan(altitude) above the floor (no altitude: heights off).
+ */
+export function directional(view, toLight, { altitude = null, size = 1, D = 1e6 } = {}) {
+  const cx = (view.x0 + view.x1) / 2, cy = (view.y0 + view.y1) / 2, t = toLight * Math.PI / 180;
+  const light = { x: cx + D * Math.cos(t), y: cy + D * Math.sin(t), r: D * Math.tan(size * Math.PI / 180), range: D + 4000, far: true };
+  if (altitude != null) Object.assign(light, { z: D * Math.tan(altitude * Math.PI / 180), floor: 0 });
+  return light;
+}
+
 export function scenes() {
   return [
     {
@@ -136,6 +149,32 @@ export function scenes() {
       walls: [wall(-120, -100, 120, -100, { botA: 40, botB: 40, topA: 100, topB: 100 })],
       lights: [{ x: 0, y: 100, r: 30, range: 700, z: 150, floor: 0 }],
       view: { x0: -600, y0: -600, x1: 600, y1: 200 }
+    },
+    {
+      // Directional: sun from the west-north-west, 1° disc. A closed building
+      // is dark inside; pillars and lone walls cast parallel shadows whose
+      // penumbrae widen with distance.
+      name: "directional: pillar, wall, building",
+      walls: [...ring(-150, -50, 40), wall(50, -250, 150, -150), ...box(100, 50, 160, 120)],
+      lights: [directional({ x0: -400, y0: -400, x1: 400, y1: 400 }, 200, { size: 1 })],
+      view: { x0: -400, y0: -400, x1: 400, y1: 400 }
+    },
+    {
+      // Directional at 45°: low walls (60 px tops) cast 60 px shadows; a
+      // hanging screen (40–100 px) casts a band from 40 to 100 px behind it.
+      name: "directional: low walls at 45°",
+      walls: [wall(-250, -100, -50, -100, { topA: 60, topB: 60 }), wall(50, -100, 250, -100, { botA: 40, botB: 40, topA: 100, topB: 100 }), ...box(-60, 100, 120, 80, { topA: 30, topB: 30 })],
+      lights: [directional({ x0: -400, y0: -400, x1: 400, y1: 400 }, 90, { altitude: 45, size: 2 })],
+      view: { x0: -400, y0: -400, x1: 400, y1: 400 },
+      // The low box: near and far walls summed in the penumbra (as "low crate").
+      meanTol: 0.02, allowOverDark: true
+    },
+    {
+      name: "directional: steep sun (80°), big disc",
+      walls: [wall(-250, 0, 250, 0, { topA: 200, topB: 200 }), ...ring(0, -200, 50).map(w => ({ ...w, topA: 120, topB: 120 }))],
+      lights: [directional({ x0: -400, y0: -400, x1: 400, y1: 400 }, 300, { altitude: 80, size: 4 })],
+      view: { x0: -400, y0: -400, x1: 400, y1: 400 },
+      meanTol: 0.02, allowOverDark: true
     },
     {
       name: "light touching a wall",

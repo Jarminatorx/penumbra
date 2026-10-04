@@ -151,18 +151,6 @@ const result = await page.evaluate(async () => {
   out.layersMode = Object.values(other.layers).map(l => [l.shader.uniforms.penumbraEnabled, l.mesh.shader === l.shader, l.shader.uniforms.penumbraMask instanceof PIXI.RenderTexture, l.shader.src.includes("fragColor *= penumbraVisibility(vUvs)")].join(","));
   other.destroy();
 
-  // Penumbra's own sources (Sun, Spot) are left alone.
-  {
-    window.__mode = "configure";
-    class OwnSource extends foundry.canvas.sources.PointLightSource { static penumbraOwn = true; }
-    const own = new OwnSource({ sourceId: "AmbientLight.spot" });
-    own.initialize({ x: 0, y: 0, bright: 100, dim: 200, walls: true, angle: 360, disabled: false });
-    own.draw();
-    flush();
-    out.own = { softened: api.diagnose(own).softened, patched: Object.values(own.layers).some(l => "penumbraEnabled" in l.shader.uniforms), mask: !!api.maskFor(own) };
-    own.destroy();
-  }
-
   window.__mode = "configure";
   const src = new foundry.canvas.sources.PointLightSource({ sourceId: "AmbientLight.test" });
   src.initialize({ x: 20, y: 100, bright: 300, dim: 450, walls: true, angle: 360, disabled: false });
@@ -359,6 +347,101 @@ const result = await page.evaluate(async () => {
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     out.previewCleared = !("lightSize" in api.diagnose(src).preview);
   }
+  // Penumbra's own light types go through the hook (softHooks.finishShapes)
+  // and the protocol: a spotlight-like source clipped to a pool, with its own
+  // overlay potential; a directional-like source with a bulb far away.
+  {
+    const { softHooks } = await import("http://t/scripts/shared.js");
+    out.hook = typeof softHooks.finishShapes === "function";
+    const Base = foundry.canvas.sources.PointLightSource;
+    // Pool: the box x ∈ [-150, 150], y ∈ [0, 400] (around a light at (0, 200)).
+    const clipBox = flat => { const out = []; for (let i = 0; i < flat.length; i += 2) out.push(Math.max(-150, Math.min(150, flat[i])), Math.max(0, Math.min(400, flat[i + 1]))); return out; };
+    class SpotLike extends Base {
+      static penumbraFinishesShapes = true;
+      static penumbraPotential = { key: "test", glsl: "uniform float uTest;\nfloat penumbraPotential(vec2 uv) { if (length(uv * 2.0 - 1.0) > 1.0) return -1.0; if (uv.y < 0.3) return 0.0; return uTest; }\n", uniforms: { uTest: 0 } };
+      _createShapes() { super._createShapes(); this.shape.points = clipBox(this.shape.points); softHooks.finishShapes?.(this); }
+      _penumbraClipShape(flat) { return clipBox(flat); }
+      _penumbraSoftSpec(base) { return { heights: { ...base.heights, z: 30, floor: 10, on: true } }; }
+      _penumbraPotentialUniforms() { return { uTest: 0.5 }; }
+    }
+    const sp = new SpotLike({ sourceId: "AmbientLight.spotlike" });
+    sp.initialize({ x: 0, y: 200, bright: 300, dim: 300, walls: true, angle: 360, disabled: false });
+    sp.draw();
+    api.flush();
+    const d = api.diagnose(sp);
+    const P = sp.shape.points;
+    let inBox = true;
+    for (let i = 0; i < P.length; i += 2) if (P[i] < -150.01 || P[i] > 150.01 || P[i + 1] < -0.01 || P[i + 1] > 400.01) inBox = false;
+    out.spotLike = { softened: d.softened, masked: !!api.maskFor(sp), shaders: Object.values(sp.layers).every(l => l.shader.uniforms.penumbraEnabled === 1),
+      litInPool: inBox && P.length > 8, detectInPool: d.areas.detect > 0 && d.areas.detect <= 300 * 400 + 1, heights: d.spec?.heights };
+    // Overlay: alone in its area, the custom potential (0.5) × darkness, and nothing outside the pool.
+    canvas.effects.lightSources.clear();
+    canvas.effects.lightSources.set(sp.sourceId, sp);
+    api.flush();
+    {
+      const { texture, rect, scale } = api.overlay();
+      const px = canvas.app.renderer.extract.pixels(texture), W = texture.width;
+      const at = (x, y) => { const o = (Math.floor((y - rect[1]) * scale) * W + Math.floor((x - rect[0]) * scale)) * 4; return +(px[o + 1] / 255).toFixed(3); };
+      out.spotLike.potential = at(0, 300);
+      out.spotLike.outsidePool = at(0, -100);
+    }
+    canvas.effects.lightSources.clear();
+    sp.destroy();
+
+    // Directional-like: bulb 1e5 px away towards 200° (west-north-west), 1° disc;
+    // mask over [-400, -300, 800, 600]; walls: a pillar and a lone wall.
+    const saved = new Map(canvas.edges);
+    canvas.edges.clear();
+    const dirWalls = [];
+    for (let i = 0; i < 16; i++) { const t0 = 2 * Math.PI * i / 16, t1 = 2 * Math.PI * (i + 1) / 16; dirWalls.push([-100 + 40 * Math.cos(t0), 40 * Math.sin(t0), -100 + 40 * Math.cos(t1), 40 * Math.sin(t1)]); }
+    dirWalls.push([100, -150, 200, -50]);
+    dirWalls.forEach(([ax, ay, bx, by], i) => canvas.edges.set(`d${i}`, { id: `d${i}`, type: "wall", a: { x: ax, y: ay }, b: { x: bx, y: by }, light: 20, direction: 0 }));
+    const D = 1e5, t = 200 * Math.PI / 180, R = D * Math.tan(Math.PI / 180);
+    const far = { x: D * Math.cos(t), y: D * Math.sin(t), r: R, range: D + 2000 };
+    const rectD = [-400, -300, 800, 600];
+    class DirLike extends Base {
+      static penumbraFinishesShapes = true;
+      static penumbraSizeUnit = "deg";
+      static penumbraPotential = { key: "flat", glsl: "float penumbraPotential(vec2 uv) { return 1.0; }\n", uniforms: {} };
+      _createShapes() { super._createShapes(); softHooks.finishShapes?.(this); }
+      _penumbraSoftSpec() {
+        return { x: far.x, y: far.y, bulb: R, range: far.range, heights: { z: null, floor: 0 }, rect: rectD, maxTexels: 400,
+          lit: [-400, -300, 400, -300, 400, 300, -400, 300], detect: "hard", hull: true, skipBounds: true };
+      }
+    }
+    const dl = new DirLike({ sourceId: "AmbientLight.dirlike" });
+    // The source itself sits upstream with a radius covering the mask rect (like the real one in the padding).
+    dl.initialize({ x: -1200, y: -300, bright: 2000, dim: 2000, walls: true, angle: 360, disabled: false });
+    dl.draw();
+    api.flush();
+    const mrt = api.maskFor(dl);
+    const mp = canvas.app.renderer.extract.pixels(mrt);
+    const segs = dirWalls.map(([ax, ay, bx, by]) => ({ ax, ay, bx, by }));
+    const g = geo.buildWallGraph(segs), loc = geo.locateLight(g, far.x, far.y);
+    let sum = 0, big = 0, n = 0;
+    for (let j = 0; j < mrt.height; j += 2) for (let i = 0; i < mrt.width; i += 2) {
+      const x = rectD[0] + (i + 0.5) / mrt.width * rectD[2], y = rectD[1] + (j + 0.5) / mrt.height * rectD[3];
+      const o = (j * mrt.width + i) * 4;
+      const e = Math.abs(geo.combineMask(mp[o] / 255, mp[o + 1] / 255) - geo.maskVisibility(g, far, loc, x, y));
+      sum += e; n++; if (e > 0.05) big++;
+    }
+    const dd = api.diagnose(dl);
+    const ill = dl.layers.illumination.shader.uniforms;
+    out.dirLike = {
+      size: [mrt.width, mrt.height], mean: sum / n, bigFrac: big / n,
+      lit: dl.shape.points.length === 8, detectHard: dd.areas.detect === dd.areas.hard,
+      // The light's own shaders map their vUvs (its 4000 px square at (-3200, -2300)) to the mask rect.
+      rect: [...ill.penumbraRect].map(v => +v.toFixed(4)), expectRect: [(-400 + 3200) / 4000, (-300 + 2300) / 4000, 800 / 4000, 600 / 4000].map(v => +v.toFixed(4)),
+      // Shadow of the pillar lies east-south-east of it (the light comes from west-north-west).
+      shadowEast: (() => { const x = 150, y = 70, i = Math.floor((x - rectD[0]) / rectD[2] * mrt.width), j = Math.floor((y - rectD[1]) / rectD[3] * mrt.height); return mp[(j * mrt.width + i) * 4] / 255; })(),
+      litWest: (() => { const x = -300, y = -30, i = Math.floor((x - rectD[0]) / rectD[2] * mrt.width), j = Math.floor((y - rectD[1]) / rectD[3] * mrt.height); return mp[(j * mrt.width + i) * 4] / 255; })()
+    };
+    dl.destroy();
+    canvas.edges.clear();
+    for (const [k, v] of saved) canvas.edges.set(k, v);
+    canvas.effects.lightSources.set(src.sourceId, src);
+    api.flush();
+  }
   src.destroy();
   out.releasedOnDestroy = rt.destroyed === true || rt.baseTexture == null;
   return out;
@@ -370,7 +453,6 @@ const expect = (ok, msg) => { console.log(`${ok ? "ok  " : "FAIL"} ${msg}`); if 
 const errors = logs.filter(l => /PAGEERROR|error/i.test(l));
 if (errors.length) console.log(errors.join("\n"));
 expect(!errors.length, "no page errors");
-expect(result.own?.softened === false && !result.own.patched && !result.own.mask, `Penumbra's own sources (static penumbraOwn) are left alone (${JSON.stringify(result.own)})`);
 expect(result.shapeIsCircle && /detect union 9/.test(result.shape.info ?? "") && result.shape.areas.detect > result.shape.areas.hard,
   `source.shape = the light's circle (same class/edges); detection shape = bulb reach (${JSON.stringify(result.shape)})`);
 expect(result.detectPenumbra === true && result.detectFar === false && result.restored, "testInsideLight uses the bulb's reach, and the circle is restored after");
@@ -405,6 +487,18 @@ expect(result.sheet?.legacy?.mode === "on" && result.sheet.legacy.size === 2 && 
   `standalone module's flags["penumbra-soft-shadows"].shadows still read; flags.penumbra.shadows wins (${JSON.stringify([result.sheet?.legacy, result.sheet?.ownWins])})`);
 expect(result.hang?.under < 0.05 && result.hang.beyond > 0.95 && result.hang.z === 20 && result.hang.wall?.bounds === "WallHeight.getSourceElevationBounds" && /hanging/.test(result.hang.wall?.kind ?? ""),
   `v14 edge id "wall.<id>" → Wall → Wall Height API: hanging wall 8–33 ft lets light under it near the wall, shadow further out; light elevation from its document (${JSON.stringify(result.hang)})`);
+expect(result.hook, "Soft Shadows registered softHooks.finishShapes");
+expect(result.spotLike?.softened && result.spotLike.masked && result.spotLike.shaders && result.spotLike.litInPool && result.spotLike.detectInPool
+  && result.spotLike.heights?.z === 30 && result.spotLike.heights?.floor === 10,
+  `spotlight-like source: softened through the hook, lit and detection shapes clipped to its pool, heights from its spec (${JSON.stringify(result.spotLike)})`);
+expect(Math.abs(result.spotLike?.potential - 0.85 * 0.5) < 0.02 && result.spotLike.outsidePool === 0,
+  `overlay uses the source's own potential (0.5 × darkness in its beam, 0 where it says the beam doesn't reach) (${result.spotLike?.potential}, ${result.spotLike?.outsidePool})`);
+expect(result.dirLike?.size?.join() === "400,300" && result.dirLike.mean < 0.003 && result.dirLike.bigFrac < 0.003,
+  `directional-like source: mask over its rect (${result.dirLike?.size}), hull coverage, PIXI = CPU (mean ${result.dirLike?.mean?.toFixed(4)}, off >0.05: ${((result.dirLike?.bigFrac ?? 1) * 100).toFixed(2)}%)`);
+expect(result.dirLike?.shadowEast > 0.95 && result.dirLike.litWest < 0.05 && result.dirLike.lit && result.dirLike.detectHard,
+  `directional-like: parallel shadow east of the pillar, lit area = its rect, detection = its hard shape (${JSON.stringify(result.dirLike && [result.dirLike.shadowEast, result.dirLike.litWest])})`);
+expect(JSON.stringify(result.dirLike?.rect) === JSON.stringify(result.dirLike?.expectRect),
+  `light shaders map their vUvs to the mask rect (penumbraRect ${JSON.stringify(result.dirLike?.rect)})`);
 expect(result.releasedOnDestroy, "mask texture freed on destroy");
 console.log(fails ? `${fails} FAILED` : "pixi integration checks passed");
 process.exit(fails ? 1 : 0);

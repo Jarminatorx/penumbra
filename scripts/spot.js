@@ -28,8 +28,9 @@
  *   data (from AmbientLight#_getLightSourceData) is rewritten: uniform light
  *   out to a radius covering the pool, origin at the light's x, y, elevation =
  *   the target's (the floor the pool lands on).
- * - Walls: Foundry's normal sweep from the light's x, y; walls are treated as
- *   infinitely tall (finite shadows are a separate Penumbra feature).
+ * - Walls: Foundry's normal sweep from the light's x, y. With Soft Shadows on,
+ *   the spotlight gets soft shadows and finite (Wall Height) shadows like any
+ *   light: its bulb at the light's height, its floor at the target's.
  * - _createShapes() clips the swept polygon to the pool (outer cone ∩ range),
  *   so rendering, token vision and detection only count the pool as lit.
  * - Each of the light's shaders (background, coloration, illumination) gets a
@@ -48,7 +49,8 @@
  */
 
 import { spotGeometry, clipConvex } from "./spot-geometry.js";
-import { MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit } from "./shared.js";
+import { MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind } from "./shared.js";
+import { within, worldPos, lightHandles, peelLight, unpeelLight } from "./carrier.js";
 
 const FEATURE = "spot";
 const LEGACY_ID = LEGACY_IDS.spot;
@@ -269,25 +271,44 @@ function layerShaders(src) {
  * initialize: shaders can be built after initialize (when the meshes are first
  * drawn), and they start with the spot effect switched off.
  */
-function applySpotUniforms(src, shaders = layerShaders(src)) {
+function spotUniformValues(src) {
   const spot = src.object?._penumbraSpot;
   const g = spot?.geom;
   const r = src.radius || src.data?.dim || 1;
+  if (!g) return { spotEnabled: 0 };
+  return {
+    spotEnabled: 1,
+    spotLight: new Float32Array([0, 0, g.frame.h / r]),
+    spotAxis: new Float32Array(g.frame.axis),
+    spotCosInner: Math.cos(g.inner),
+    spotCosOuter: Math.cos(g.outer),
+    spotDropoff: Math.max(0, Number(spot.cfg.dropoff) || 0),
+    spotFalloff: Math.clamp(Number(spot.cfg.falloff) || 0, 0, 1),
+    spotTargetDist: g.frame.targetDist / r,
+    spotRange: g.range / r
+  };
+}
+
+function applySpotUniforms(src, shaders = layerShaders(src)) {
+  const values = spotUniformValues(src);
   for (const shader of shaders) {
     const u = shader?.uniforms;
     if (!u || !("spotEnabled" in u)) continue;
-    if (!g) { u.spotEnabled = 0; continue; }
-    u.spotEnabled = 1;
-    u.spotLight = new Float32Array([0, 0, g.frame.h / r]);
-    u.spotAxis = new Float32Array(g.frame.axis);
-    u.spotCosInner = Math.cos(g.inner);
-    u.spotCosOuter = Math.cos(g.outer);
-    u.spotDropoff = Math.max(0, Number(spot.cfg.dropoff) || 0);
-    u.spotFalloff = Math.clamp(Number(spot.cfg.falloff) || 0, 0, 1);
-    u.spotTargetDist = g.frame.targetDist / r;
-    u.spotRange = g.range / r;
+    Object.assign(u, values);
   }
 }
+
+/** For the soft-shadow overlay: the spotlight lights only its beam (Soft Shadows' potential protocol). */
+const SPOT_POTENTIAL = {
+  key: "spot",
+  glsl: `${SPOT_GLSL}
+float penumbraPotential(vec2 uv) {
+  if (length(uv * 2.0 - 1.0) > 1.0) return -1.0;
+  return penumbraSpot(uv);
+}
+`,
+  uniforms: SPOT_UNIFORMS
+};
 
 /** "on" | "partial" | "off" | "none": whether the source's shaders are patched. */
 function shaderState(src) {
@@ -307,8 +328,10 @@ function getSourceClass() {
   if (SpotLightSource) return SpotLightSource;
   const Base = CONFIG.Canvas.lightSourceClass ?? foundry.canvas.sources.PointLightSource;
   SpotLightSource = class SpotLightSource extends Base {
-    /** Penumbra's own light: Soft Shadows leaves it alone. */
-    static penumbraOwn = true;
+    /** Soft Shadows: we call softHooks.finishShapes after clipping to the pool. */
+    static penumbraFinishesShapes = true;
+    /** Soft Shadows overlay: how strongly the beam lights a point. */
+    static penumbraPotential = SPOT_POTENTIAL;
 
     /**
      * Layer table (v14: each layer's defaultShader). Swap in the spot variants,
@@ -331,9 +354,34 @@ function getSourceClass() {
       return shaders;
     }
 
-    /** Normal sweep from below the light, then clip to the pool. */
+    /** Normal sweep from below the light, then clip to the pool, then soft shadows (if on). */
     _createShapes() {
       super._createShapes();
+      this._clipToPool();
+      softHooks.finishShapes?.(this);
+    }
+
+    /** Soft Shadows: lit area and detection stop at the pool too. */
+    _penumbraClipShape(flat) {
+      const g = this.object?._penumbraSpot?.geom;
+      if (!g) return flat;
+      const pts = [];
+      for (let i = 0; i < flat.length; i += 2) pts.push([flat[i], flat[i + 1]]);
+      const out = clipConvex(pts, g.outerPts);
+      return out.length >= 3 ? out.flat() : [this.x, this.y, this.x + 0.5, this.y, this.x, this.y + 0.5];
+    }
+
+    /** Soft Shadows: the bulb is at the light's height, its shadows fall on the target's floor. */
+    _penumbraSoftSpec(base) {
+      const doc = this.object?.document, spot = this.object?._penumbraSpot;
+      if (!doc || !spot?.target) return {};
+      const z = Number(doc.elevation) || 0, floor = Number(spot.target.elevation) || 0;
+      return { heights: { ...base.heights, z: z > floor ? z : null, floor, elev: z, on: z > floor } };
+    }
+
+    _penumbraPotentialUniforms() { return spotUniformValues(this); }
+
+    _clipToPool() {
       const spot = this.object?._penumbraSpot;
       if (!this.shape || !spot?.geom) return;
       try {
@@ -551,97 +599,18 @@ function flushReaim() {
   scheduleOverlay();
 }
 
-/** True if `node` is `ancestor` or sits somewhere inside it. */
-function within(ancestor, node) {
-  for (let n = node; n; n = n.parent) if (n === ancestor) return true;
-  return false;
-}
-
-/** Hide a display object, or, if it holds the control icon, only its other children. */
-function hideAround(obj, icon) {
-  if (!obj) return;
-  if (!icon || !within(obj, icon)) {
-    obj.visible = false;
-    obj.eventMode = "none";
-    return;
-  }
-  for (const child of obj.children ?? []) {
-    if (child === icon) continue;
-    if (within(child, icon)) hideAround(child, icon);
-    else { child.visible = false; child.eventMode = "none"; }
-  }
-}
-
-/** World (canvas) position of a display object. */
-function worldPos(obj) {
-  try {
-    if (typeof obj.getGlobalPosition === "function" && canvas.stage?.toLocal) {
-      return canvas.stage.toLocal(obj.getGlobalPosition());
-    }
-  } catch { /* fall through */ }
-  return { x: obj.x ?? 0, y: obj.y ?? 0 };
-}
-
-/**
- * The shape-control handles of a v14 light: interactive descendants of
- * `light.controls`, or failing that the children of its passive container
- * (0.3.3's diagnose: controls = [outline (none), container (passive, 2 children)]).
- */
-function lightHandles(light) {
-  const controls = light.controls;
-  if (!controls) return [];
-  const found = [];
-  const walk = (o, depth) => {
-    for (const c of o.children ?? []) {
-      if (c.eventMode === "static" || c.eventMode === "dynamic" || c._penumbraHidden) found.push(c);
-      else if (depth < 3) walk(c, depth + 1);
-    }
-  };
-  walk(controls, 0);
-  if (found.length) return found;
-  return (controls.children ?? []).filter(c => c.eventMode === "passive").flatMap(c => c.children ?? []);
-}
-
 /**
  * Spotlight parts don't use the light's radius: hide its field (the radius
- * circle) and the resize handle, i.e. every shape-control handle that isn't at
- * the light's centre. The centre (move) handle stays: in v14 lights are dragged
- * through it. Targets get a crosshair at their position.
+ * circle) and the resize handle (carrier.js). Targets get a crosshair.
  */
 function peelAmbientLight(light) {
   try {
-    hideAround(light.field, light.controlIcon);
-    const doc = light.document;
-    const near = (canvas.dimensions?.size ?? 100) / 4;
-    for (const h of lightHandles(light)) {
-      const p = worldPos(h);
-      const offCentre = Math.hypot(p.x - doc.x, p.y - doc.y) > near;
-      if (offCentre) { h.visible = false; h.eventMode = "none"; h._penumbraHidden = true; }
-      else if (h._penumbraHidden) { h.visible = true; h.eventMode = "static"; h._penumbraHidden = false; }
-    }
-
-    const wantMark = isTarget(doc);
-    if (wantMark) {
-      let m = light._penumbraMark;
-      if (!m || m.destroyed) {
-        m = new PIXI.Graphics();
-        m.eventMode = "none";
-        light.addChild(m);
-        light._penumbraMark = m;
-      }
-      const r = (canvas.dimensions?.size ?? 100) * 0.3;
-      // The light's children are drawn in canvas coordinates (0.3.3's diagnose:
-      // its tooltip sits at the light's x, y), so draw at the document position.
-      const lp = worldPos(light);
-      const cx = doc.x - lp.x, cy = doc.y - lp.y;
-      m.clear();
+    const r = (canvas.dimensions?.size ?? 100) * 0.3;
+    peelLight(light, isTarget(light.document) ? (m, cx, cy) => {
       m.lineStyle(Math.max(2, r / 8), 0x00d0ff, 1).drawCircle(cx, cy, r * 0.7)
         .moveTo(cx - r * 1.3, cy).lineTo(cx - r * 0.35, cy).moveTo(cx + r * 0.35, cy).lineTo(cx + r * 1.3, cy)
         .moveTo(cx, cy - r * 1.3).lineTo(cx, cy - r * 0.35).moveTo(cx, cy + r * 0.35).lineTo(cx, cy + r * 1.3);
-    } else if (light._penumbraMark) {
-      light._penumbraMark.destroy();
-      light._penumbraMark = null;
-    }
+    } : null);
   } catch (err) {
     console.error(`${MODULE_ID} | spot | failed to tidy a spotlight's light controls`, err);
   }
@@ -679,6 +648,8 @@ function installHooks() {
       || foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.-=${FLAG_KEY}`)) && doc.object) {
       doc.object.initializeLightSource();
       // A light that became (or stopped being) a spotlight part: redraw its controls.
+      if (isSpotPart(doc)) peelAmbientLight(doc.object);
+      else if (lightKind(doc) === "point") unpeelLight(doc.object);
       try { doc.object.renderFlags?.set?.({ refresh: true }); } catch { /* not in this version */ }
       canvas.perception.update({ refreshLighting: true, refreshVision: true });
     }
@@ -820,9 +791,9 @@ async function createSpotlight(options = {}) {
  * squares east of it on the floor below, and raise the light to at least six
  * squares above that floor. Its colour, animation and the rest stay as they are.
  */
-async function makeSpotlight(lightDoc, options = {}) {
+export async function makeSpotlight(lightDoc, options = {}) {
   const doc = lightDoc?.document ?? lightDoc;
-  if (!game.user.isGM || !doc || isSpotPart(doc)) return null;
+  if (!game.user.isGM || !doc || lightKind(doc) !== "point") return null;
   const scene = doc.parent;
   const g = canvas.dimensions?.size ?? 100;
   const unit = Number(scene?.grid?.distance) || 5;
@@ -842,7 +813,7 @@ async function makeSpotlight(lightDoc, options = {}) {
  * (so the standalone module's old flags, if any, aren't read either), and its
  * target is deleted unless another spotlight points at it.
  */
-async function makeOrdinary(lightDoc) {
+export async function makeOrdinary(lightDoc) {
   const doc = lightDoc?.document ?? lightDoc;
   if (!game.user.isGM || !isSource(doc)) return;
   const targetId = spotFlags(doc).targetId;
@@ -966,43 +937,21 @@ function drawOverlay() {
 export const SOURCE_IGNORED_FIELDS = ["config.bright", "config.dim", "config.angle", "config.attenuation", "rotation"];
 
 /**
- * The Spotlight section of the Ambient Light sheet, in the compact Penumbra
- * style (see light-config.js), as a fieldset element:
- * - a source: its beam fields, named after the flags so the sheet saves and
- *   previews them like its own fields, plus "Make ordinary light";
- * - a target: what it is;
- * - any other light: "Make spotlight".
- * The two buttons write at once (they create or delete the target light).
- * @param {object} ui  helpers from light-config.js ({ row, select, number, range, button })
+ * The Spotlight section of a spotlight source's Ambient Light sheet, in the
+ * compact Penumbra style (see light-config.js), as a fieldset element: its
+ * beam fields, named after the flags so the sheet saves and previews them
+ * like its own fields. (Converting a light, and the note on targets, are in
+ * the panel's Light type section.)
+ * @param {object} ui  helpers from light-config.js ({ row, select, number, range })
  */
 export function buildSheetSection(doc, ui) {
-  const role = isSource(doc) ? "source" : isTarget(doc) ? "target" : "none";
   const fieldset = document.createElement("fieldset");
   fieldset.className = "pn-section pn-spot";
   fieldset.dataset.pnKey = "pn:spot";
-  fieldset.dataset.pnRole = role;
-  const head = `<legend><i class="fa-solid fa-bullseye pn-icon"></i>${L("Section")}</legend>`;
-  if (role === "target") {
-    fieldset.innerHTML = `${head}<p class="pn-note">${L("TargetSheetHint")}</p>`;
-    return fieldset;
-  }
-  if (role === "none") {
-    fieldset.innerHTML = `${head}
-      <div class="pn-actions">
-        ${ui.button("pn-spot-make", "fa-solid fa-bullseye", L("Make"), L("MakeHint"))}
-      </div>`;
-    fieldset.querySelector(".pn-spot-make").addEventListener("click", async ev => {
-      ev.preventDefault();
-      ev.currentTarget.disabled = true;
-      try { await makeSpotlight(doc); rerenderSheet(doc); }
-      catch (err) { console.error(`${MODULE_ID} | spot | failed to make a spotlight`, err); ui.notifyError?.(L("Error")); }
-    });
-    return fieldset;
-  }
   const cfg = beamConfig(doc);
   const name = key => flagField(`${FLAG_KEY}.${key}`);
   const units = canvas.scene?.grid?.units || "";
-  fieldset.innerHTML = `${head}
+  fieldset.innerHTML = `<legend><i class="fa-solid fa-bullseye pn-icon"></i>${L("Section")}</legend>
     <input type="hidden" name="${name("role")}" value="source">
     <input type="hidden" name="${name("targetId")}" value="${cfg.targetId ?? ""}">
     <div class="pn-grid">
@@ -1013,47 +962,10 @@ export function buildSheetSection(doc, ui) {
       ${ui.row(L("Range"), L("RangeHint"), ui.number(name("range"), cfg.range, { min: 1, step: "any", unit: units }))}
       ${ui.row(L("Pool"), L("PoolHint"), ui.select(name("pool"), cfg.pool === "dim" ? "dim" : "bright", [["bright", L("PoolBright")], ["dim", L("PoolDim")]]))}
     </div>
-    <p class="pn-note">${L("SourceSheetHint")}</p>
-    <div class="pn-actions">
-      ${ui.button("pn-spot-unmake", "fa-solid fa-lightbulb", L("Unmake"), L("UnmakeHint"))}
-    </div>`;
-  fieldset.querySelector(".pn-spot-unmake").addEventListener("click", async ev => {
-    ev.preventDefault();
-    ev.currentTarget.disabled = true;
-    try { await makeOrdinary(doc); rerenderSheet(doc); }
-    catch (err) { console.error(`${MODULE_ID} | spot | failed to make an ordinary light`, err); }
-  });
+    <p class="pn-note">${L("SourceSheetHint")}</p>`;
   return fieldset;
 }
 
-/** Re-render the light's open sheet so its Spotlight section follows the conversion (harmless if core already does). */
-function rerenderSheet(doc) {
-  try { if (doc.sheet?.rendered) doc.sheet.render(); } catch { /* sheet closing */ }
-}
-
-/** Replace "Ambient Light" in the sheet's window title and submit button. */
-export function renameSheet(app, root, doc) {
-  const titleEl = app.window?.title ?? root.querySelector(".window-title");
-  const button = root.querySelector('button[type="submit"]');
-  // Remember core's wording, to put it back when a spotlight becomes an ordinary light.
-  if (titleEl && titleEl.dataset.pnCore === undefined) titleEl.dataset.pnCore = titleEl.textContent;
-  if (button && button.dataset.pnCore === undefined) button.dataset.pnCore = button.innerHTML;
-  if (!isSpotPart(doc)) {
-    if (titleEl?.dataset.pnRenamed) { titleEl.textContent = titleEl.dataset.pnCore; delete titleEl.dataset.pnRenamed; }
-    if (button?.dataset.pnRenamed) { button.innerHTML = button.dataset.pnCore; delete button.dataset.pnRenamed; }
-    return;
-  }
-  const what = L(isTarget(doc) ? "TargetName" : "SourceName");
-  if (titleEl) {
-    titleEl.textContent = doc.name && doc.name !== what ? `${what}: ${doc.name}` : what;
-    titleEl.dataset.pnRenamed = "1";
-  }
-  if (button) {
-    const icon = button.querySelector("i");
-    button.replaceChildren(...(icon ? [icon, " "] : []), game.i18n.format("PENUMBRA.Spot.UpdateButton", { what }));
-    button.dataset.pnRenamed = "1";
-  }
-}
 
 /* -------------------------------------------- */
 /*  API                                         */

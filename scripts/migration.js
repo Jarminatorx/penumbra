@@ -7,11 +7,17 @@
  *                        flags["penumbra-spot"].spot            → flags.penumbra.spot
  * - Token flags (placed tokens and actors' prototype tokens)
  *                        flags["penumbra-soft-shadows"].shadows → flags.penumbra.shadows
- * - World settings  penumbra-soft-shadows.{defaultOn, lightSize, shadowStrength},
- *                   penumbra-sun.shadowShape  → penumbra.softShadows.* / penumbra.sun.*
+ * - World settings  penumbra-soft-shadows.{defaultOn, lightSize, shadowStrength}
+ *                   → penumbra.softShadows.*
  * - Client settings (each browser, once): soft shadows on/off and debug, spot
- *   visualize and debug, sun update step / interval and debug.
+ *   visualize and debug, sun update step / interval and debug (→ directional.*,
+ *   from the standalone module or Penumbra 0.1.0's sun.* keys).
  * A value already present under the new key always wins (never overwritten).
+ *
+ * Version 2: the Sun became directional lights. Each scene whose sun was
+ * enabled gets a directional Ambient Light with the same direction, orbit,
+ * colour and luminosity (scene centre, altitude 45°); the scene's sun flags
+ * are kept and marked with the new light's id, so it's done once.
  *
  * Data is migrated once per world by the active GM, then the world setting
  * "migration" records the version. Until then, every feature also reads the
@@ -21,16 +27,15 @@
  * objects in, plain update lists out (tested in Node, test/migration.test.mjs).
  */
 
-import { MODULE_ID, LEGACY_IDS } from "./shared.js";
+import { MODULE_ID, LEGACY_IDS, featureOn } from "./shared.js";
 
-export const MIGRATION_VERSION = "1";
+export const MIGRATION_VERSION = "2";
 
 /** World settings: old full key → new key (under MODULE_ID). */
 export const WORLD_SETTINGS = {
   [`${LEGACY_IDS.softShadows}.defaultOn`]: "softShadows.defaultOn",
   [`${LEGACY_IDS.softShadows}.lightSize`]: "softShadows.lightSize",
-  [`${LEGACY_IDS.softShadows}.shadowStrength`]: "softShadows.shadowStrength",
-  [`${LEGACY_IDS.sun}.shadowShape`]: "sun.shadowShape"
+  [`${LEGACY_IDS.softShadows}.shadowStrength`]: "softShadows.shadowStrength"
 };
 
 /** Client settings: old full key → new key (under MODULE_ID). */
@@ -39,9 +44,13 @@ export const CLIENT_SETTINGS = {
   [`${LEGACY_IDS.softShadows}.debug`]: "softShadows.debug",
   [`${LEGACY_IDS.spot}.visualize`]: "spot.visualize",
   [`${LEGACY_IDS.spot}.debug`]: "spot.debug",
-  [`${LEGACY_IDS.sun}.updateStep`]: "sun.updateStep",
-  [`${LEGACY_IDS.sun}.updateInterval`]: "sun.updateInterval",
-  [`${LEGACY_IDS.sun}.debug`]: "sun.debug"
+  [`${LEGACY_IDS.sun}.updateStep`]: "directional.updateStep",
+  [`${LEGACY_IDS.sun}.updateInterval`]: "directional.updateInterval",
+  [`${LEGACY_IDS.sun}.debug`]: "directional.debug",
+  // Penumbra 0.1.0 had the sun as a feature of its own.
+  [`${MODULE_ID}.sun.updateStep`]: "directional.updateStep",
+  [`${MODULE_ID}.sun.updateInterval`]: "directional.updateInterval",
+  [`${MODULE_ID}.sun.debug`]: "directional.debug"
 };
 
 const clone = v => (v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : v);
@@ -109,6 +118,37 @@ export function planActor(actor) {
 }
 
 /**
+ * Version 2: the directional light replacing a scene's sun, or null (no sun,
+ * not enabled, or already done). Pure.
+ * @param {object} flags  the scene's flags
+ * @param {{x:number, y:number, width:number, height:number}} rect  the scene rectangle
+ * @param {number} unit  grid distance (for the light's placeholder radius)
+ * @returns {null | {light: object, mark: object}}  light: AmbientLight data;
+ *   mark: the scene update recording it (flags.penumbra.sun with directionalId)
+ */
+export function planDirectionalFromSun(flags, rect, unit = 5, id = null) {
+  const cfg = flags?.[MODULE_ID]?.sun ?? flags?.[LEGACY_IDS.sun]?.sun ?? flags?.[LEGACY_IDS.sun]?.config;
+  if (!cfg || !cfg.enabled || cfg.directionalId) return null;
+  // The sun's angle pointed towards it (0 = east); a directional light's
+  // rotation is the way its light travels (0 = south): rotation = angle - 270.
+  const angle = Number(cfg.angle) || 0;
+  const rotation = (((angle - 270) % 360) + 360) % 360;
+  const orbit = cfg.mode === "realtime" ? "realtime" : cfg.mode === "worldtime" ? "worldtime" : "off";
+  const light = {
+    ...(id ? { _id: id } : {}),
+    name: "Directional light (from Sun)",
+    x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2),
+    rotation, walls: true, vision: false,
+    config: { bright: unit, dim: 2 * unit, color: cfg.color ?? "#fff1d0", alpha: cfg.colorAlpha ?? 0.15, luminosity: cfg.luminosity ?? 0.5 },
+    flags: { [MODULE_ID]: { directional: {
+      altitude: 45, orbit, speed: Number(cfg.speed) || 6, dayLength: Number(cfg.dayLength) || 24,
+      epoch: Number(cfg.epoch) || 0, worldEpoch: Number(cfg.worldEpoch) || 0
+    } } }
+  };
+  return { light, mark: { [`flags.${MODULE_ID}.sun`]: { ...clone(cfg), directionalId: id } } };
+}
+
+/**
  * Setting copies: [{ key (new, under MODULE_ID), value }].
  * @param {Record<string,string>} map  old full key → new key
  * @param {(fullKey:string) => {has:boolean, value?:any}} read  stored value of a full key
@@ -161,6 +201,7 @@ const CLIENT_MARKER = `${MODULE_ID}.clientMigration`;
 /** This browser's client settings, once. */
 export async function migrateClient() {
   try { if (globalThis.localStorage?.getItem(CLIENT_MARKER) === MIGRATION_VERSION) return 0; } catch { return 0; }
+  // (Re-runs after a version bump; keys already set are left alone.)
   const n = await applySettings(planSettings(CLIENT_SETTINGS, clientReader()));
   try { globalThis.localStorage?.setItem(CLIENT_MARKER, MIGRATION_VERSION); } catch { /* not remembered */ }
   return n;
@@ -175,9 +216,11 @@ export async function migrateWorld({ force = false } = {}) {
   if (!game.user.isGM) return counts;
   const isActiveGM = game.users?.activeGM ? game.users.activeGM.isSelf ?? game.users.activeGM.id === game.user.id : true;
   if (!isActiveGM) return counts;
-  if (!force && game.settings.get(MODULE_ID, "migration") === MIGRATION_VERSION) return counts;
+  const done = force ? 0 : Number(game.settings.get(MODULE_ID, "migration")) || 0;
+  if (done >= Number(MIGRATION_VERSION)) return counts;
+  counts.directional = 0;
 
-  for (const scene of game.scenes ?? []) {
+  if (done < 1) for (const scene of game.scenes ?? []) {
     const plan = planScene({ flags: scene.flags, lights: scene.lights, tokens: scene.tokens });
     try {
       if (plan.scene) { await scene.update(plan.scene); counts.scenes++; }
@@ -194,10 +237,28 @@ export async function migrateWorld({ force = false } = {}) {
     try { await actor.update(u); counts.actors++; }
     catch (err) { counts.errors++; console.error(`${MODULE_ID} | migration | actor ${actor.id} (${actor.name})`, err); }
   }
-  counts.settings = await applySettings(planSettings(WORLD_SETTINGS, worldReader()));
+  if (done < 1) counts.settings = await applySettings(planSettings(WORLD_SETTINGS, worldReader()));
 
-  if (!counts.errors) await game.settings.set(MODULE_ID, "migration", MIGRATION_VERSION);
-  const moved = counts.scenes + counts.lights + counts.tokens + counts.actors + counts.settings;
+  // Version 2: suns → directional lights (only with the Directional feature on).
+  let v2 = featureOn("directional");
+  if (v2) for (const scene of game.scenes ?? []) {
+    const rect = scene.dimensions?.sceneRect ?? { x: 0, y: 0, width: scene.width ?? 0, height: scene.height ?? 0 };
+    const id = globalThis.foundry?.utils?.randomID?.() ?? null;
+    const plan = planDirectionalFromSun(scene.flags, rect, Number(scene.grid?.distance) || 5, id);
+    if (!plan) continue;
+    try {
+      await scene.createEmbeddedDocuments("AmbientLight", [plan.light], { keepId: true });
+      await scene.update(plan.mark);
+      counts.directional++;
+    } catch (err) {
+      counts.errors++;
+      console.error(`${MODULE_ID} | migration | sun → directional, scene ${scene.id} (${scene.name})`, err);
+    }
+  }
+
+  const reached = counts.errors ? done : v2 ? Number(MIGRATION_VERSION) : Math.max(done, 1);
+  if (reached > done) await game.settings.set(MODULE_ID, "migration", String(reached));
+  const moved = counts.scenes + counts.lights + counts.tokens + counts.actors + counts.settings + counts.directional;
   if (moved || counts.errors) {
     const msg = game.i18n.format(counts.errors ? "PENUMBRA.Migration.Errors" : "PENUMBRA.Migration.Done", counts);
     (counts.errors ? ui.notifications?.warn : ui.notifications?.info)?.call(ui.notifications, msg);

@@ -1,100 +1,128 @@
 # Penumbra (merged module) — notes
 
-**Module id:** `penumbra` · **Version:** 0.1.0 · **Target:** Foundry v14 only · **Status:** Soft Shadows (0.7.5), Spot (0.3.4) and Sun (0.3.2) merged into one module per the README's merge plan, plus a new compact Ambient Light panel. All tests pass in Node / headless Chromium / PIXI 7.4; **not yet run in Foundry.**
+**Module id:** `penumbra` · **Version:** 0.2.0 · **Target:** Foundry v14 only · **Status:** 0.2.0 replaces the Sun with **directional lights** (placeables, any number, rotation = direction, altitude, optional orbit) and gives **spotlights and directional lights the same soft shadows** as ordinary lights (finite Wall Height shadows included). The light panel gets a **Light type** switch. All tests pass in Node / headless Chromium / PIXI 7.4; **not yet run in Foundry** (0.1.0 neither).
 
 Terms (shared with heightmap-elevation and slow-doors): **Wall** = WallDocument (persisted). **Edge** = canvas.edges entry (client-local). **Segment** = plain `{ax, ay, bx, by}` geometry. **Sense** = move/sight/light/sound values.
 
-Feature design and history stay in the standalone NOTES (`soft-shadows/NOTES.md`, `spot/NOTES.md`, `sun/NOTES.md`). This file covers the merge and what's new.
+Feature design and history before the merge stay in the standalone NOTES (`soft-shadows/NOTES.md`, `spot/NOTES.md`, `sun/NOTES.md`). This file covers the merged module.
 
 ## Layout
 ```
-penumbra/                      (the folder must be named "penumbra" in Foundry's modules dir)
-  module.json                  id penumbra; one esmodule; styles; conflicts with the 3 standalone ids
-  scripts/penumbra.js          entry: registers settings, starts features whose master toggle is on, builds the API, runs the migration
-  scripts/shared.js            MODULE_ID, legacy ids, logger, readFlag (with legacy fallback), wrapPath, isPenumbraSource, pxPerUnit
-  scripts/soft-shadows.js      + soft-geometry.js (pure, unchanged)
-  scripts/spot.js              + spot-geometry.js (pure, unchanged)
-  scripts/sun.js
-  scripts/light-config.js      the compact Ambient Light panel and the settings-window headings
-  scripts/migration.js         one-time copy of the standalone modules' flags and settings
+penumbra/                       (the folder must be named "penumbra" in Foundry's modules dir)
+  module.json                   id penumbra; one esmodule; styles; conflicts with the 3 standalone ids
+  scripts/penumbra.js           entry: registers settings, starts features whose master toggle is on, builds the API, runs the migration
+  scripts/shared.js             MODULE_ID, legacy ids, logger, readFlag (legacy fallback), wrapPath, lightKind, softHooks, pxPerUnit
+  scripts/carrier.js            Ambient Lights as carriers: hide radius circle / resize handle, draw our marker (Spot, Directional)
+  scripts/soft-shadows.js       + soft-geometry.js (pure)
+  scripts/spot.js               + spot-geometry.js (pure)
+  scripts/directional.js        + directional-geometry.js (pure; the Sun's parallel shadows)
+  scripts/light-config.js       the compact Ambient Light panel, Light type switch, settings-window headings
+  scripts/migration.js          one-time copies from the standalone modules; v2: suns → directional lights
   styles/penumbra.css
-  lang/en.json                 the three lang files concatenated + new keys (shared PENUMBRA.* namespace)
-  test/                        see Tests
+  lang/en.json
+  test/                         see Tests
 ```
-Features don't import each other. `light-config.js` imports Soft Shadows and Spot only for their sheet-section builders and `isActive()`.
+Features don't import each other; they meet through `shared.js` (`lightKind`, `softHooks`). `light-config.js` imports all three for their sheet sections and conversions.
 
 ## Settings (all under `penumbra.`)
-| Key | Scope | Was |
+| Key | Scope | Notes |
 |---|---|---|
-| `lightConfig.compact` | client | new |
-| `softShadows.enabled` | world, master, reloads | new |
-| `softShadows.thisClient` | client (Shift+Alt+S) | `penumbra-soft-shadows.enabled` |
-| `softShadows.defaultOn` / `lightSize` / `shadowStrength` | world | same names in `penumbra-soft-shadows` |
-| `softShadows.debug` | client | `penumbra-soft-shadows.debug` |
-| `spot.enabled` | world, master, reloads | new |
-| `spot.visualize` (hidden) / `spot.debug` | client | `penumbra-spot.*` |
-| `sun.enabled` | world, master, reloads | new |
-| `sun.updateStep` / `updateInterval` / `debug` | client | `penumbra-sun.*` |
-| `sun.shadowShape` | world | `penumbra-sun.shadowShape` |
-| `migration` (hidden) | world | new: migration version done |
+| `lightConfig.compact` | client | compact light panel |
+| `softShadows.enabled` | world, master, reloads | |
+| `softShadows.thisClient` | client (Shift+Alt+S) | was `penumbra-soft-shadows.enabled` |
+| `softShadows.defaultOn` / `lightSize` / `shadowStrength` | world | defaults for lights |
+| `softShadows.directionalSize` | world | **new**: default angular size of directional lights (°, default 1) |
+| `softShadows.debug` | client | |
+| `spot.enabled` | world, master, reloads | |
+| `spot.visualize` (hidden) / `spot.debug` | client | |
+| `directional.enabled` | world, master, reloads | **new** (replaces `sun.enabled`) |
+| `directional.updateStep` / `updateInterval` / `debug` | client | orbit throttle (were the sun's) |
+| `migration` (hidden) | world | migration version done ("2") |
 
-A feature whose master toggle is off installs nothing: no patches, hooks, keys, controls, API, or sheet section. The scene-level "Sun enabled for this scene" (in the Sun dialog) is separate and unchanged.
-
-Keybindings: `penumbra.softShadowsToggle`, `penumbra.spotRaise`, `penumbra.spotLower` (users who rebound the old ones need to rebind).
-
-The core settings window gets one collapsible heading per feature (Penumbra / Soft Shadows / Spotlights / Sun). A settings window with a tab per feature (decided earlier) is still to do; the headings are the cheap version.
+Gone: `sun.*` (the Sun dialog, its scene-control button, `sun.shadowShape` — directional lights are always parallel). Keybindings: `penumbra.softShadowsToggle`, `penumbra.spotRaise`, `penumbra.spotLower`.
 
 ## Flags
-| Where | Now | Was (still read as a fallback) |
+| Where | Key | Was (still read) |
 |---|---|---|
-| Scene | `flags.penumbra.sun` | `flags["penumbra-sun"].sun`, `.config` |
-| Ambient Light, Token, prototype token | `flags.penumbra.shadows` | `flags["penumbra-soft-shadows"].shadows` |
-| Ambient Light | `flags.penumbra.spot` | `flags["penumbra-spot"].spot` |
+| Ambient Light, Token, prototype token | `flags.penumbra.shadows` = `{mode, size, darkness}` | `flags["penumbra-soft-shadows"].shadows` |
+| Ambient Light | `flags.penumbra.spot` = `{role, targetId, cone, …}` | `flags["penumbra-spot"].spot` |
+| Ambient Light | `flags.penumbra.directional` = `{altitude, orbit, speed, dayLength, epoch, worldEpoch}` | new |
+| Scene | `flags.penumbra.sun` (kept, read only by the migration; gets `directionalId`) | `flags["penumbra-sun"].sun` / `.config` |
 
-Reads go through the raw `doc.flags` object (`readFlag` in shared.js): `getFlag` throws for a scope whose module isn't active. `flags.penumbra.spot = null` means "not a spotlight" and wins over the old flag (how "Make ordinary light" clears it).
+A null flag means "not that kind" and wins over the standalone module's (how converting back to an ordinary light clears it). `lightKind(doc)` in shared.js: `"directional"`, `"spot"`, `"target"` or `"point"`. `shadows.size` is in grid units, or degrees (angular radius) on a directional light.
+
+## Directional lights (`directional.js`) — new in 0.2.0
+- **Placeable:** an Ambient Light with `flags.penumbra.directional`. Any number per scene (sun, moons, an off-screen lava field). Create one from the Lighting controls (**Add directional light**, sun icon), or turn any light into one with the panel's Light type switch.
+- **Direction = the light's Rotation**, same convention as an emission cone: 0 = the light travels south (down), clockwise on screen. Shift + mouse wheel (core's rotate) turns it; so does the sheet's Rotation field. Its position only places its icon.
+- **Icon:** an arrow pointing the way the light travels, filled with the light's tint (white with no tint), plus a yellow arc showing the altitude (a half circle at 90°). Radius circle and resize handle hidden (carrier.js, shared with Spot).
+- **Altitude** (1–90°, default 45): a wall with a Wall Height top casts a shadow `height ÷ tan(altitude)` long; a hanging wall's band starts at `bottom ÷ tan` and ends at `top ÷ tan`. 90° is high noon (finite walls cast almost nothing). Walls with no top cast full shadows at any altitude, as for every light. **Altitude needs Soft Shadows on for the light** (the mask draws finite shadows); with soft shadows off, the hard parallel shape treats every wall as full height.
+- **Orbit** (optional): off / real time (° per real minute) / world time (in-game hours per full turn), from the Rotation saved at `epoch` / `worldEpoch`. Each client follows its own clock; nothing is written while it turns. A `preUpdateAmbientLight` hook re-anchors the clock on the changing client whenever the rotation or orbit settings change (keeping the light where it currently is). One ticker callback runs only while some light orbits in real time; moves are throttled by `directional.updateStep` / `updateInterval`. The arrow turns with it.
+- **Light source:** `DirectionalLightSource` swapped in by wrapping `AmbientLight#initializeLightSource` (as Spot does; the two wrappers chain cleanly). `_getLightSourceData` places the source in the scene padding upstream (as the Sun did: Foundry's sweep then considers every edge, and one-way walls are judged from the right side), radius covering the scene, uniform light (bright = dim, attenuation 0). `_createShapes` replaces the sweep polygon with the parallel lit area (`parallelLitPolygon`, the Sun's code unchanged), then calls `softHooks.finishShapes`. Edge changes need nothing special any more: Foundry re-initializes placeables' sources itself.
+- **Ignored core fields** (dimmed on the sheet with a note): dim/bright radius, emission angle, attenuation, elevation. Colour, intensity, luminosity, animation apply.
+- **Scene levels:** the light belongs to its document's levels, like any light (the Sun was pinned to the viewed level).
+
+## Soft shadows for Penumbra's own lights — new in 0.2.0
+Soft Shadows no longer skips Spot and Directional. Their source classes set `static penumbraFinishesShapes = true`: Soft Shadows' `_createShapes` wrapper then leaves their shapes alone, and they call `softHooks.finishShapes(this)` themselves after building their hard shape (pool clip / parallel area). `finishShapes` keeps the hard shape for its walls and gives the light its wide lit shape and its detection shape. A small protocol on the source tunes the rest:
+- `_penumbraSoftSpec(base, cfg)` → overrides of `{x, y, bulb, range, radius, heights {z, floor}, rect, maxTexels, lit, detect, hull, skipBounds}` (see `softSpec`).
+- `_penumbraClipShape(points)` → the lit and detection shapes clipped (Spot: to the pool).
+- `static penumbraPotential = {key, glsl, uniforms}` + `_penumbraPotentialUniforms()` → how strongly the light lights a point, for the shadow overlay (default: full to the bright radius, then fading).
+- `static penumbraSizeUnit = "deg"` → bulb size is an angle (default `softShadows.directionalSize`).
+
+**Spot:** bulb at the light (its elevation), floor at the target's elevation, so walls lower than the light cast finite shadows on the pool's floor. Lit area and detection = bulb reach ∩ pool. Overlay potential = the beam itself (the spot GLSL), so shadows fade with the cone's penumbra/dropoff and nothing darkens outside the beam. The Soft Shadows section now shows on spotlights (bulb size, darkness).
+
+**Directional:** a bulb `100 × scene diagonal` px away in the light's direction (far enough that shadows don't visibly fan: under 0.6°), radius `D·tan(angular size)`, height `D·tan(altitude)` above the light's level base. The mask covers the scene rect (≤ 2048 texels per side), lit area = the scene, detection = the hard parallel shape, overlay potential flat (sunlight everywhere). Scene bounds are ignored (the bulb is outside the scene; the scene's boundary would otherwise make a closed room the light is outside of). Closed buildings of full-height walls are dark inside (as they should be); walls with Wall Height tops don't close rooms.
+- **Coverage for far lights:** a fan from a bulb a million px away would cover the whole mask for every wall, so far lights use per-wall coverage polygons computed on the CPU (`wallHull`: hull of both wall ends and the two extreme rays from each, `buildHullBuffers`) and a second vertex shader (`WEDGE_VERT_HULL`). Rebuilt only when the light moves or walls change.
+- **Light shaders and the mask rect:** the light's own shaders now get `penumbraRect` (where the mask sits in their vUvs square); `(0,0,1,1)` for ordinary lights. A directional light's square is ~2–3× the scene; its mask covers just the scene.
+- **Precision fix:** the "point in front of the wall" tolerance was `1e-4 × distance to the light` — 100 px for a light a million px away, which dropped walls near the point. Now capped at 0.03 px (unchanged for ordinary lights). Checked in float64 (CPU) and float32 (GPU).
+- **Cost:** each wall's coverage spans the scene behind it, so a big map's sun mask is heavier than a point light's. It's redrawn only when the light moves (orbit throttle) or walls change. Watch `ms=` in the debug log.
+
+## Light panel (`light-config.js`)
+As in 0.1.0 (compact one-column layout, collapsible sections remembered per client, hints as tooltips, refit), plus:
+- **Light type** section: Point / Spotlight / Directional as one row of buttons (only kinds whose feature is on). Clicking converts the light at once and re-renders the sheet: Spotlight adds a target two squares east on the floor and raises the light to ≥ 6 squares; Directional adds the flags (keeps rotation and colour); Point clears them (and deletes an unused target). Converting between Spotlight and Directional goes through Point. A spotlight target shows a note instead.
+- Then the type's section (**Spotlight** beam settings or **Directional**: altitude slider, orbit, speed, day length; orbit rows dim by mode), then **Soft Shadows** (for every kind but targets; size labelled "Angular size" in ° on directional lights).
+- Dimmed core fields with notes per kind; on a directional light the Rotation row's tooltip explains it is the direction. Everything (dimming, notes, title, button) goes back to core's when the light becomes ordinary again. The emission-angle note on Soft Shadows only applies to ordinary lights.
+- One implementation of the title/button rename for all kinds.
 
 ## Migration (`migration.js`)
-On `ready`, the active GM copies old flags (scenes, their lights and tokens, actors' prototype tokens) and the four world settings; every client copies its own client settings once (marker in localStorage). Copies only, nothing deleted; a value already under the new key is never overwritten. The world setting `migration` = "1" marks it done (not set if anything failed, so it retries next load). `api.migrate()` forces a re-run. The GM gets one notification with counts, and a permanent warning if any standalone module is still active (both patch the same classes).
-
-Not migrated: compendium content; Sun's legacy `.config` removal on save (no longer needed).
+- **v1** (as 0.1.0): copies standalone flags and settings.
+- **v2**: each scene whose sun was enabled gets a directional light at the scene centre: rotation = sun angle − 270, orbit mode/speed/day length/clock anchors, colour, tint intensity, luminosity carried over, altitude 45°. The scene's sun flags stay and get `directionalId`, so it happens once. Runs only with the Directional feature on (otherwise the version stays 1 and it waits). Client settings: the sun's update step / interval / debug (standalone or 0.1.0 keys) → `directional.*`.
+- World notification counts the converted suns.
 
 ## API
-`game.modules.get("penumbra").api` → `{ softShadows, spot, sun, migrate }`, each feature's object as before (only present when the feature is on). Spot gains `makeSpotlight(light)` and `makeOrdinary(light)`; `setTarget` now writes the whole spot object so a light still on old flags keeps its role.
-
-## Fixes that came with the merge
-- **Spotlights were being softened.** Soft Shadows skipped "Penumbra's own" sources by `sourceId` prefix `penumbra-`, but a spotlight's sourceId is its Ambient Light's, so Soft Shadows patched spotlights too (mask shaders under the spot shaders, and its circle shape wrapped around the pool clip). Now `SunLightSource` and `SpotLightSource` carry `static penumbraOwn = true` and `isPenumbraSource` checks it. Matches what the README always said ("skipped for now").
-- One libWrapper package id (`penumbra`) for all wrappers.
-
-## Ambient Light panel (`light-config.js`) — new
-Modelled on Slow Doors' `wall-config.js`, done to the rendered DOM (after every render hook, before paint) so core's fields, saving and preview stay core's and other modules' injected sections survive.
-- **Compact layout** (client setting, on by default): core's tabs become stacked collapsible sections, each headed by the tab's own label and icon; the tab nav is hidden. Advanced starts collapsed. Fieldset legends and h2–h4 headers collapse too; hints become (?) tooltips; window refits on every open/close. Collapsed state per client in localStorage (`penumbra.lightConfig.collapsed`).
-- **Penumbra sections** (GM only) right after Basic: **Soft Shadows** (mode, bulb size, darkness; size/darkness dim when off; whole section dims with a note for emission cones or lights walls don't block, following the form live) and **Spotlight** (beam settings on a source; a note on a target; **Make spotlight** / **Make ordinary light** buttons that create/delete the target at once).
-- Spot sources hide the Soft Shadows section and dim the core fields a spotlight ignores (dim/bright radius, emission angle, attenuation, rotation) with a tooltip note; targets dim all their `config.*` fields. Window title and submit button say Spotlight / Spotlight target, restored when it's ordinary again.
-- Re-renders: headers are re-found and re-placed (Foundry may replace a tab part's element), sections are kept (unsaved input survives) unless the spot role changed.
-- Compact off: core's tabbed sheet, Penumbra's sections at the end of the Basic tab.
-- Token sheet: the Soft Shadows section in the Light tab, same builder and style (the rest of the token sheet untouched).
-- Fields are named after the flags (`flags.penumbra.shadows.*`, `flags.penumbra.spot.*`); the spot section also carries hidden `role` and `targetId` so a save never leaves a partial spot object.
-
-Assumptions about v14's AmbientLightConfig markup (generic enough to tolerate differences, but unverified): tab links are `[data-tab]` inside a `nav` (`.tabs`, `.sheet-tabs` or `[data-group]`), tab parts are `.tab[data-tab]` (data-group matching), rows are `.form-group` with a `label`, emission angle is `config.angle`, walls is a `walls` checkbox, the Basic tab is `data-tab="basic"`.
+`game.modules.get("penumbra").api` → `{ softShadows, spot, directional, migrate }`.
+- `directional`: `create(options)`, `makeDirectional(light, options)`, `makeOrdinary(light)`, `getRotation(light)`, `diagnose(light?)`.
+- `spot` as 0.1.0 (`makeSpotlight` / `makeOrdinary` also exported for the panel).
+- `softShadows.diagnose()` adds `spec` and `maskRect`.
 
 ## Tests (`test/`, run `sh test/run-all.sh` from the module folder)
 Needs Node 22; browser tests need Playwright (`PLAYWRIGHT_PATH`), and `npm install` here for pixi.js@7, clipper-lib@6.4.2, earcut.
-- `entry.test.mjs [off]`: settings keys and order, master toggles gate patches/keys/tools/API, one light-sheet hook, standalone-module warning, migration runs.
-- `migration.test.mjs`: planners and migrateWorld/migrateClient on a mock world (copies, no overwrite, null stays ordinary, JSON-parsed settings, once only, players don't write).
-- `soft-geometry`, `soft-shader`, `soft-pixi` (now also: Penumbra's own sources left alone, legacy flags read, new flag paths, sheet dims size/darkness when off), `spot-geometry`, `spot-shader`, `spot-mock [configure|layers|none]` (now also: make/unmake spotlight, legacy flags, setTarget keeps role).
-- `light-config.test.mjs [shot.png]`: the panel on a v14-style sheet with the real CSS: order, tabs shown/collapsed, tooltips, collapse memory, part re-render, form data, soft relevance, spotlight conversion both ways, dimmed fields, target, compact off, players, settings headings.
+- `entry.test.mjs [off]`: settings keys, master toggles, soft hook registered, API, migration version.
+- `migration.test.mjs`: v1 copies; v2 planner (rotation mapping, carried fields, once only); from version 1 with Directional off then on.
+- `soft-geometry.test.mjs`: + directional scenes (pillar/wall/building; low walls at 45°; steep 80° sun, big disc) vs 3D brute-force rays; shadow length h/tan(altitude); no fanning.
+- `soft-shader.test.mjs [out.png]`: + the directional scenes through the hull vertex shader in WebGL2 (float32) vs CPU.
+- `soft-pixi.test.mjs`: + a spotlight-like source (hook, pool clip of lit/detection shapes, spec heights, custom overlay potential) and a directional-like source (mask over its rect, hull coverage, PIXI = CPU, penumbraRect mapping, parallel shadow).
+- `spot-mock.test.mjs [configure|layers|none]`: + soft hook after the pool clip, `_penumbraClipShape`, spec heights, potential.
+- `directional-mock.test.mjs`: class swap, data rewrite, rotation → direction (0 / 90 / 180), parallel shape, soft spec, tinted arrow pointing the right way, real-time orbit (ticker, re-anchoring on speed change), world-time orbit, convert both ways.
+- `light-config.test.mjs [shot.png]`: + Light type buttons, Point → Spotlight → Directional → Point, sections per kind, angular size label, dimmed fields and Rotation note, orbit rows, target note.
 
-## Test checklist (0.1.0, in Foundry)
-Disable the three standalone modules, install the `penumbra` folder, return to Setup, enable Penumbra, launch the world. Test with slow-doors, heightmap-elevation, Wall Height and GALC active.
-1. As GM: one notification with counts (if the world used the standalone modules), no "still active" warning. Settings: Penumbra rows grouped under four headings; values match what you had.
-2. Existing soft-shadow lights, spotlights and the scene's sun look as before.
-3. Open an Ambient Light sheet: one column (Basic, Soft Shadows, Spotlight, Light Animation, Advanced collapsed). Every heading collapses and the window refits; state is remembered on reopen. If tabs are still tabs or a section is missing, send a screenshot and the sheet's HTML (right-click → Inspect, copy the form element).
-4. Soft Shadows edits preview live; Save keeps them; close without saving reverts. Set Emission Angle 90: section dims with the note.
-5. Make spotlight: a target appears two squares east, the light rises, the sheet becomes "Spotlight" with beam settings and the radius/angle/rotation rows dimmed. Beam edits preview live (open question from Spot: does the sheet preview pick up flag fields?). Make ordinary light: target gone, sheet back to normal. (The buttons re-render the sheet themselves after the write.)
-6. Token sheet, Light tab: Soft Shadows section at the end.
-7. Turn Spotlights off (world setting, reloads): no Add spotlight / Visualize tools, no Spotlight section, spotlights render as ordinary lights.
-8. `game.modules.get("penumbra").api` has softShadows, spot, sun, migrate.
+## Test checklist (0.2.0, in Foundry)
+Replace the `penumbra` folder, return to Setup, confirm 0.2.0, launch. Test with slow-doors, heightmap-elevation, Wall Height and GALC active. Dark scene, global illumination off (the shadow overlay is off while it's on).
+1. A scene that had the Sun: one notification ("… suns turned into directional lights"); a directional light at the scene centre with an arrow; shadows as before (now soft, 1°). `api.directional.diagnose()` if not.
+2. **Arrow and rotation:** select it, Shift + mouse wheel: arrow and shadows turn together; the arrow points the way the light travels (shadows fall on that side). Change its colour: the arrow follows. If Shift + wheel doesn't rotate lights in v14, the sheet's Rotation field does; tell me and I'll add a handle.
+3. **Altitude:** give walls Wall Height tops, slide Altitude (sheet, live preview?): shadows shorten towards 90°. Walls without tops stay full.
+4. **Orbit:** Real time, speed 30: the light turns, arrow follows, no document writes (check another client sees the same). Change the speed while it turns: it carries on from where it is. World time: advance the clock.
+5. **Several directional lights:** two (a sun and a blue moon), different directions: two sets of shadows, each tinted.
+6. **Spotlight soft shadows:** Soft Shadows section on a spotlight; bulb size softens the pool's wall shadows; walls lower than the light cast finite shadows on the target's floor; nothing darkens outside the beam.
+7. **Light type switch** on an ordinary light: Spotlight (target appears), Directional (target goes, arrow appears), Point (back to normal: radius circle and handle back).
+8. Performance: a big map with a directional light, Soft Shadows debug on: note `ms=` and how long a move takes.
 
 ## Open questions
-- Settings window with a tab per feature (earlier decision) vs. the headings now in place.
-- Retire the standalone folders once the merged module is confirmed in Foundry.
+- Does Shift + mouse wheel rotate Ambient Lights in v14 (core's `rotatableObjects`)? If not, a rotation handle on the arrow.
+- Does the sheet preview flag fields live (altitude, beam)? (Open since Spot.)
+- Directional mask cost on big maps; if heavy: lower `maxTexels`, or skip walls whose shadow is entirely inside another's.
+- Settings window with a tab per feature vs the headings now in place.
+
+## Roadmap
+- **Calendar moons:** tag a directional light with a moon (or the sun) from a calendar module (e.g. Simple Calendar's moons) so its orbit, and maybe colour/phase, follow the calendar. The orbit settings are where it would plug in (a fourth mode, "calendar").
+- Altitude following the time of day (sun arc), not only the direction.
+- Hard (non-soft) finite parallel shadows, so altitude works with Soft Shadows off (the Sun's "keyhole" design in `sun/NOTES.md`).

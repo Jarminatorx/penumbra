@@ -77,3 +77,18 @@ legend.pn-collapsed .pn-chev,
   border-bottom: 1px solid var(--color-border-light-2, rgba(128,128,128,0.45)); cursor: pointer; user-select: none;
 }
 .form-group.pn-collapsed { display: none !important; }
+
+/* ---------- Light type: a segmented row of buttons ---------- */
+.pn-section .pn-seg { display: flex; gap: 0; margin: 0.15rem 0 0.1rem; }
+.pn-section .pn-seg button {
+  flex: 1 1 0; height: 26px; line-height: 24px; margin: 0; padding: 0 0.4rem; border-radius: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pn-section .pn-seg button:first-child { border-radius: 4px 0 0 4px; }
+.pn-section .pn-seg button:last-child { border-radius: 0 4px 4px 0; }
+.pn-section .pn-seg button + button { margin-left: -1px; }
+.pn-section .pn-seg button i { margin-right: 0.35em; }
+.pn-section .pn-seg button.pn-active {
+  background: var(--color-warm-2, #c9593f); color: var(--color-light-1, #fff);
+  border-color: var(--color-warm-1, #ee9b3a); cursor: default;
+}

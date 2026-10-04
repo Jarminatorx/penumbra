@@ -7,8 +7,8 @@
 // prints an ASCII map of them.
 import { createRequire } from "node:module";
 import {
-  buildWallGraph, locateLight, maskVisibility, buildBuffers, injectMask,
-  WEDGE_VERT, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
+  buildWallGraph, locateLight, maskVisibility, buildBuffers, buildHullBuffers, injectMask,
+  WEDGE_VERT, WEDGE_VERT_HULL, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
 } from "../scripts/soft-geometry.js";
 import { scenes } from "./soft-scenes.mjs";
 
@@ -33,7 +33,11 @@ for (const scene of scenes()) {
   const buffers = buildBuffers(graph, earcut);
   for (const light of scene.lights) {
     const loc = locateLight(graph, light.x, light.y);
-    const rect = [light.x - light.range, light.y - light.range, 2 * light.range, 2 * light.range];
+    // Far (directional) lights: the mask covers the view, coverage from wall hulls.
+    const v = scene.view;
+    const rect = light.far ? [v.x0, v.y0, v.x1 - v.x0, v.y1 - v.y0]
+      : [light.x - light.range, light.y - light.range, 2 * light.range, 2 * light.range];
+    const wedge = light.far ? buildHullBuffers(graph, light, rect) : buffers.wedge;
     const ref = new Float32Array(N * N);
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       ref[j * N + i] = maskVisibility(graph, light, loc, rect[0] + (i + 0.5) / N * rect[2], rect[1] + (j + 0.5) / N * rect[3]);
@@ -43,7 +47,8 @@ for (const scene of scenes()) {
     jobs.push({
       name: `${scene.name} R=${light.r}`, light, rect, ref: [...ref],
       cFace: loc.face, skip, walls: scene.walls,
-      wedge: { aSegment: [...buffers.wedge.aSegment], aInfo: [...buffers.wedge.aInfo], aFaces: [...buffers.wedge.aFaces], aBounds: [...buffers.wedge.aBounds], index: [...buffers.wedge.index] },
+      far: !!light.far,
+      wedge: { aSegment: [...wedge.aSegment], aInfo: [...wedge.aInfo], aFaces: [...wedge.aFaces], aBounds: [...wedge.aBounds], aPos: wedge.aPos ? [...wedge.aPos] : null, index: [...wedge.index] },
       fill: { aPos: [...buffers.fill.aPos], aFace: [...buffers.fill.aFace], index: [...buffers.fill.index] }
     });
   }
@@ -63,7 +68,7 @@ const results = await page.evaluate(([jobs, N, src]) => {
     gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) errors.push(gl.getProgramInfoLog(p));
     return p;
   };
-  const wedgeP = compile(src.wv, src.wf), fillP = compile(src.fv, src.ff);
+  const wedgeP = compile(src.wv, src.wf), hullP = compile(src.wvh, src.wf), fillP = compile(src.fv, src.ff);
   if (errors.length) return { errors };
   // PIXI's render-texture projection: texel (0, 0) top-left, y down, clip y = 2y/h - 1.
   const proj = new Float32Array([2 / N, 0, 0, 0, 2 / N, 0, -1, -1, 1]);
@@ -101,12 +106,14 @@ const results = await page.evaluate(([jobs, N, src]) => {
       gl.blendFunc(gl.ONE, gl.ONE); drawFill(-1);                                              // PIXI ADD
     }
     gl.blendFunc(gl.ONE, gl.ONE);
-    disableAll(); common(wedgeP, job);
-    gl.uniform4f(gl.getUniformLocation(wedgeP, "uLight"), job.light.x, job.light.y, job.light.r, job.light.range);
-    gl.uniform1f(gl.getUniformLocation(wedgeP, "uCFace"), job.cFace);
-    gl.uniform1f(gl.getUniformLocation(wedgeP, "uLightZ"), job.light.z ?? 1e30);
-    gl.uniform1f(gl.getUniformLocation(wedgeP, "uFloor"), job.light.floor ?? 0);
-    attr(wedgeP, "aSegment", job.wedge.aSegment, 4); attr(wedgeP, "aInfo", job.wedge.aInfo, 4); attr(wedgeP, "aFaces", job.wedge.aFaces, 2); attr(wedgeP, "aBounds", job.wedge.aBounds, 4);
+    const wp = job.far ? hullP : wedgeP;
+    disableAll(); common(wp, job);
+    gl.uniform4f(gl.getUniformLocation(wp, "uLight"), job.light.x, job.light.y, job.light.r, job.light.range);
+    gl.uniform1f(gl.getUniformLocation(wp, "uCFace"), job.cFace);
+    gl.uniform1f(gl.getUniformLocation(wp, "uLightZ"), job.light.z ?? 1e30);
+    gl.uniform1f(gl.getUniformLocation(wp, "uFloor"), job.light.floor ?? 0);
+    attr(wp, "aSegment", job.wedge.aSegment, 4); attr(wp, "aInfo", job.wedge.aInfo, 4); attr(wp, "aFaces", job.wedge.aFaces, 2); attr(wp, "aBounds", job.wedge.aBounds, 4);
+    if (job.far) attr(wp, "aPos", job.wedge.aPos, 2);
     const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(job.wedge.index), gl.STATIC_DRAW);
     gl.drawElements(gl.TRIANGLES, job.wedge.index.length, gl.UNSIGNED_SHORT, 0);
@@ -120,7 +127,7 @@ const results = await page.evaluate(([jobs, N, src]) => {
     out.push(vis);
   }
   return { errors, out };
-}, [jobs.map(j => ({ ...j, ref: undefined, walls: undefined })), N, { wv: WEDGE_VERT, wf: WEDGE_FRAG, fv: FILL_VERT, ff: FILL_FRAG }]);
+}, [jobs.map(j => ({ ...j, ref: undefined, walls: undefined })), N, { wv: WEDGE_VERT, wvh: WEDGE_VERT_HULL, wf: WEDGE_FRAG, fv: FILL_VERT, ff: FILL_FRAG }]);
 
 if (results.errors?.length) fail(`GLSL: ${results.errors.join("\n")}`);
 else {
@@ -162,7 +169,7 @@ else {
         const img = ctx.createImageData(N, N);
         for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
           const x = p.rect[0] + (i + 0.5) / N * p.rect[2], y = p.rect[1] + (j + 0.5) / N * p.rect[3];
-          const d = Math.hypot(x - p.light.x, y - p.light.y) / p.light.range;
+          const d = p.light.far ? 0 : Math.hypot(x - p.light.x, y - p.light.y) / p.light.range;
           const fall = Math.max(0, 1 - d * d);                     // a plain light falloff, for looks
           const v = 255 * p.vis[j * N + i] * fall, o = (j * N + i) * 4;
           img.data[o] = 18 + v * 0.93; img.data[o + 1] = 18 + v * 0.88; img.data[o + 2] = 22 + v * 0.78; img.data[o + 3] = 255;

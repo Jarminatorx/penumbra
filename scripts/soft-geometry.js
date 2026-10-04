@@ -98,7 +98,8 @@ export function segmentOcclusion(px, py, light, ax, ay, bx, by, topA = Infinity,
   const R = Math.max(1e-4, Math.min(light.r, 0.999 * segDist(cx, cy, ax, ay, bx, by)));
   const ta = (ax - px) * dirX + (ay - py) * dirY;
   const tb = (bx - px) * dirX + (by - py) * dirY;
-  const eps = 1e-4 * D;
+  // Capped: for a light far away (directional) 1e-4·D would skip walls right next to the point.
+  const eps = 1e-4 * Math.min(D, 300);
   // Keep only the part of the segment in front of the point (positive depth);
   // the wall's own line (below) decides which bulb points are behind it.
   let u0 = 0, u1 = 1;
@@ -575,6 +576,70 @@ export function buildBuffers(graph, triangulate) {
   };
 }
 
+/** Convex hull (monotone chain) of [x, y] points, counter-clockwise in math terms. */
+function convexHull(points) {
+  const pts = [...points].sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  if (pts.length < 3) return pts;
+  const crossO = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower = [], upper = [];
+  for (const p of pts) {
+    while (lower.length >= 2 && crossO(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+    lower.push(p);
+  }
+  for (let i = pts.length - 1; i >= 0; i--) {
+    const p = pts[i];
+    while (upper.length >= 2 && crossO(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+    upper.push(p);
+  }
+  return lower.slice(0, -1).concat(upper.slice(0, -1));
+}
+
+/**
+ * Coverage polygon of one wall for a light far away (directional): every
+ * point where the wall can hide part of the bulb lies behind it, on a ray
+ * from a point of the wall pointing away from some bulb point. Those rays
+ * leave each end within asin(R / distance) of the direction from the light's
+ * centre; the hull of both ends and both extreme rays from each end (out to
+ * `far` px) holds them all, whatever the wall's orientation.
+ * @returns {number[][]} up to 6 [x, y] corners, convex.
+ */
+export function wallHull(light, ax, ay, bx, by, far) {
+  const dist = segDist(light.x, light.y, ax, ay, bx, by);
+  const h = Math.asin(Math.min(1, light.r / Math.max(dist, 1e-3))) + 0.003;
+  const pts = [[ax, ay], [bx, by]];
+  for (const [ex, ey] of pts.slice()) {
+    const t = Math.atan2(ey - light.y, ex - light.x);
+    for (const s of [-h, h]) pts.push([ex + far * Math.cos(t + s), ey + far * Math.sin(t + s)]);
+  }
+  return convexHull(pts);
+}
+
+/**
+ * Wedge buffers for a far light (WEDGE_VERT_HULL): the same per-wall data as
+ * buildBuffers, plus aPos, each wall's coverage polygon as a fan of 4
+ * triangles over 6 corners (repeated corners make empty triangles).
+ * @param {{x:number, y:number, r:number}} light  far light: centre and bulb radius (px)
+ * @param {number[]} rect  the mask's world rect [x, y, w, h]
+ */
+export function buildHullBuffers(graph, light, rect) {
+  const base = buildBuffers(graph, () => []).wedge;
+  const n = graph.edges.length, V = 6;
+  const aPos = new Float32Array(n * V * 2);
+  const corners = [[rect[0], rect[1]], [rect[0] + rect[2], rect[1]], [rect[0], rect[1] + rect[3]], [rect[0] + rect[2], rect[1] + rect[3]]];
+  graph.edges.forEach((e, i) => {
+    // Far enough to pass every corner of the mask from either end of the wall.
+    let far = Math.hypot(e.bx - e.ax, e.by - e.ay);
+    for (const [cx, cy] of corners) far = Math.max(far, Math.hypot(cx - e.ax, cy - e.ay), Math.hypot(cx - e.bx, cy - e.by));
+    const hull = wallHull(light, e.ax, e.ay, e.bx, e.by, 2 * far + 10);
+    for (let k = 0; k < V; k++) {
+      const p = hull[Math.min(k, hull.length - 1)];
+      aPos[(i * V + k) * 2] = p[0];
+      aPos[(i * V + k) * 2 + 1] = p[1];
+    }
+  });
+  return { ...base, aPos };
+}
+
 /* -------------------------------------------- */
 /*  Shaders                                     */
 /* -------------------------------------------- */
@@ -595,17 +660,23 @@ float segDist(vec2 p, vec2 a, vec2 b) {
 `;
 
 /**
- * Wedge pass: one fan per wall from the light's centre, wide enough to cover
- * every point where the wall can hide part of the disc.
+ * Wedge pass vertex shader, in two flavours:
+ * - fan (point lights): one fan per wall from the light's centre, wide enough
+ *   to cover every point where the wall can hide part of the disc;
+ * - hull (lights far away, e.g. directional): each wall's coverage polygon is
+ *   computed on the CPU (buildHullBuffers) and passed in aPos; a fan from a
+ *   light a million px away would cover the whole mask for every wall.
  * projectionMatrix maps mask texels to clip space (PIXI's render-texture one:
  * texel row 0 at clip y = −1, so gl_FragCoord.y counts texels from the rect's top).
  */
-export const WEDGE_VERT = `#version 300 es
+function wedgeVert(hull) {
+  return `#version 300 es
 precision highp float;
 in vec4 aSegment;          // ax, ay, bx, by (world px)
 in vec4 aInfo;             // corner 0..5, weight, oneWay, unused
 in vec2 aFaces;            // left face, right face
 in vec4 aBounds;           // wall top at a, b; bottom at a, b: elevation px (|v| ≥ NO_TOP = none)
+${hull ? "in vec2 aPos;              // this corner of the wall's coverage polygon (world px)" : ""}
 uniform mat3 projectionMatrix;
 uniform vec4 uRect;        // mask rect in world px: x, y, w, h
 uniform vec2 uSize;        // mask size in texels
@@ -630,7 +701,7 @@ void main() {
     else if (aFaces.y == uCFace) mode = -1.0;
     else use = false;
   }
-  // Coverage: a fan from the light's centre over every direction in which the
+${hull ? `  vec2 p = aPos;` : `  // Coverage: a fan from the light's centre over every direction in which the
   // wall can hide part of the bulb (its angular span from the centre, widened
   // on both sides by the bulb's half-angle at the wall's nearest point), out
   // to 2 × range. Vertex 0 is the centre, 1..5 are spread over the span on
@@ -649,7 +720,7 @@ void main() {
   if (k > 0.5) {
     float t = t0 + span * (k - 1.0) / 4.0;
     p = c + 2.0 * uLight.w * vec2(cos(t), sin(t));
-  }
+  }`}
   if (!use) p = a;
   vSeg = aSegment;
   vBounds = aBounds;
@@ -659,6 +730,11 @@ void main() {
   gl_Position = vec4((projectionMatrix * vec3(local, 1.0)).xy, 0.0, 1.0);
 }
 `;
+}
+
+export const WEDGE_VERT = wedgeVert(false);
+/** Wedge pass for far lights: coverage polygons from buildHullBuffers (aPos). */
+export const WEDGE_VERT_HULL = wedgeVert(true);
 
 export const WEDGE_FRAG = `#version 300 es
 precision highp float;
@@ -751,7 +827,7 @@ void main() {
     vec2 dir = d / D, n = vec2(-dir.y, dir.x);
     float R = max(1e-4, min(uLight.z, 0.999 * segDist(c, a, b)));
     float ta = dot(a - p, dir), tb = dot(b - p, dir), dt = tb - ta;
-    float eps = 1e-4 * D;
+    float eps = 1e-4 * min(D, 300.0);
     float u0 = 0.0, u1 = 1.0;
     if (abs(dt) < 1e-9) {
       if (ta < eps || ta > D + R) u1 = -1.0;
@@ -865,9 +941,12 @@ export function injectMask(src) {
   const glsl = `
 uniform sampler2D penumbraMask;
 uniform float penumbraEnabled;
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
 float penumbraVisibility(vec2 uv) {
   if (penumbraEnabled < 0.5) return 1.0;
-  vec4 m = ${tex}(penumbraMask, uv);
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = ${tex}(penumbraMask, q);
   return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
 }
 `;

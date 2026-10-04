@@ -1,0 +1,700 @@
+/**
+ * Penumbra – Directional (replaces Penumbra – Sun)
+ *
+ * A directional light: light arriving from one direction across the whole
+ * scene, with truly parallel shadows. A sun, moons, an off-screen lava field.
+ * Any number per scene.
+ *
+ * Placeable
+ * - Modules can't add placeable types, so a directional light is an Ambient
+ *   Light with flags.penumbra.directional = { altitude, orbit, speed,
+ *   dayLength, epoch, worldEpoch }. A null flag = not directional.
+ * - Its Rotation is its direction (0 = light travelling south, like an
+ *   emission cone's rotation), so the usual controls turn it (Shift + mouse
+ *   wheel, the sheet). Its position only places its icon: an arrow pointing
+ *   the way the light travels, filled with the light's tint.
+ * - Altitude: degrees above the horizon (90 = straight down, high noon). A
+ *   wall with a Wall Height top casts a shadow height / tan(altitude) long
+ *   (needs Soft Shadows on for this light: the mask draws it). Walls without
+ *   a top cast full shadows.
+ * - Orbit (optional): real time (degrees per real minute) or world time (a
+ *   full turn per N in-game hours), from the Rotation saved at `epoch`. Each
+ *   client derives the current direction from its own clock; nothing is
+ *   written while it turns. Saving a change re-anchors the clock.
+ * - Colour, intensity, luminosity, animation: the light's own core fields.
+ *   Radius, emission angle, attenuation and elevation are ignored.
+ *
+ * Light source
+ * - DirectionalLightSource (a PointLightSource subclass) is swapped in by
+ *   wrapping AmbientLight#initializeLightSource (as Spot does). Its data is
+ *   rewritten: placed in the scene padding upstream of the scene (so
+ *   Foundry's sweep sees every edge, with one-way walls judged from the right
+ *   side), radius covering the scene, uniform light.
+ * - _createShapes lets the sweep run and replaces the polygon with the
+ *   parallel lit area (directional-geometry.js); everything downstream
+ *   (meshes, vision, detection) reads source.shape. Then Soft Shadows (if on)
+ *   softens it: a bulb far away in the light's direction, its size an angle.
+ *
+ * Targets Foundry v14 only.
+ */
+
+import { parallelLitPolygon } from "./directional-geometry.js";
+import { MODULE_ID, makeLogger, flagField, wrapPath, pxPerUnit, softHooks, lightKind } from "./shared.js";
+import { peelLight, unpeelLight } from "./carrier.js";
+
+const FEATURE = "directional";
+const FLAG_KEY = "directional";
+const S = k => `${FEATURE}.${k}`;
+
+/** Settings stored on the light (flags.penumbra.directional). */
+export const DEFAULTS = {
+  altitude: 45,          // degrees above the horizon (1–90)
+  orbit: "off",          // "off" | "realtime" | "worldtime"
+  speed: 6,              // degrees per real minute (realtime)
+  dayLength: 24,         // world-time hours per full turn (worldtime)
+  epoch: 0,              // realtime: Date.now() when the Rotation was saved
+  worldEpoch: 0          // worldtime: game.time.worldTime when the Rotation was saved
+};
+
+/** How far away the soft-shadow bulb sits, in scene diagonals (far enough that shadows don't visibly fan). */
+const BULB_DISTANCE = 100;
+/** Steepest altitude used for shadows (tan 90° is infinite). */
+const MAX_ALTITUDE = 89;
+
+let debug = false;
+const { log } = makeLogger("directional", () => debug);
+const L = key => game.i18n.localize(`PENUMBRA.Directional.${key}`);
+
+/* -------------------------------------------- */
+/*  Flags and direction                         */
+/* -------------------------------------------- */
+
+/** The directional flags object (merged with defaults), or null. */
+export function dirFlags(doc) {
+  const f = doc?.flags?.[MODULE_ID]?.[FLAG_KEY];
+  return f && typeof f === "object" ? { ...DEFAULTS, ...f } : null;
+}
+export const isDirectional = doc => lightKind(doc) === "directional";
+
+const norm = a => ((a % 360) + 360) % 360;
+
+/**
+ * The light's current rotation (degrees, 0 = travelling south), on this
+ * client's clock: its saved Rotation, plus how far it has orbited since.
+ */
+export function currentRotation(doc, f = dirFlags(doc)) {
+  let a = Number(doc?.rotation) || 0;
+  if (f?.orbit === "realtime") {
+    a += (Number(f.speed) || 0) * (Date.now() - (f.epoch || Date.now())) / 60000;
+  } else if (f?.orbit === "worldtime" && Number(f.dayLength) > 0) {
+    a += 360 * ((game.time.worldTime - (f.worldEpoch ?? 0)) / 3600) / Number(f.dayLength);
+  }
+  return norm(a);
+}
+
+/**
+ * Screen angle (degrees, 0 = east, 90 = south) pointing from the scene towards
+ * the light: opposite to where it travels. Rotation 0 travels south (90°).
+ */
+export const toLightAngle = rotation => norm(rotation + 270);
+
+/**
+ * Where the light source sits for a direction (`angleDeg` = towards the light): on a ray from the scene centre,
+ * as far out as the canvas (scene + padding) allows, scaled by `distance`.
+ * The source must stay inside the canvas rectangle, because the shadow sweep
+ * treats the canvas edge as a boundary.
+ */
+function sunPosition(angleDeg, distance) {
+  const d = canvas.dimensions;
+  const scene = d.sceneRect;
+  const outer = d.rect;
+  const cx = scene.x + scene.width / 2;
+  const cy = scene.y + scene.height / 2;
+  const rad = Math.toRadians(angleDeg);
+  const dx = Math.cos(rad), dy = Math.sin(rad);
+
+  // Distance from centre to the canvas edge along this ray.
+  const margin = d.size * 0.5;
+  const tx = dx > 0 ? (outer.right - margin - cx) / dx : dx < 0 ? (outer.x + margin - cx) / dx : Infinity;
+  const ty = dy > 0 ? (outer.bottom - margin - cy) / dy : dy < 0 ? (outer.y + margin - cy) / dy : Infinity;
+  const maxT = Math.max(0, Math.min(tx, ty));
+
+  // Never put the sun inside the scene itself unless distance is ~0:
+  // interpolate between the scene edge and the canvas edge.
+  const sx = dx > 0 ? (scene.right - cx) / dx : dx < 0 ? (scene.x - cx) / dx : Infinity;
+  const sy = dy > 0 ? (scene.bottom - cy) / dy : dy < 0 ? (scene.y - cy) / dy : Infinity;
+  const sceneT = Math.min(Math.max(0, Math.min(sx, sy)), maxT);
+
+  const t = sceneT + (maxT - sceneT) * Math.clamp(distance, 0, 1);
+  return { x: cx + dx * t, y: cy + dy * t };
+}
+
+/** Radius that reaches the furthest scene corner from (x, y). */
+function coverRadius(x, y) {
+  const r = canvas.dimensions.sceneRect;
+  const corners = [[r.x, r.y], [r.right, r.y], [r.x, r.bottom], [r.right, r.bottom]];
+  const far = Math.max(...corners.map(([px, py]) => Math.hypot(px - x, py - y)));
+  return far + canvas.dimensions.size;
+}
+
+
+/* -------------------------------------------- */
+/*  Edges                                       */
+/* -------------------------------------------- */
+
+/**
+ * Convert the edges that should shade a directional light into segments for
+ * parallelLitPolygon. Prefers the edge set Foundry's own sweep chose for this
+ * source (so door states, one-way edges, darkness sources and any module that
+ * mutates canvas.edges — Slow Doors included — are already accounted for),
+ * falling back to reading the source level's edges directly.
+ *
+ * @returns {{segments: object[], used: object[], from: "sweep"|"canvas"}}
+ *   `used` holds the edge behind each segment (for the debug log).
+ */
+function collectSegments(shape, angleDeg, levelEdges = canvas.edges) {
+  const SENSE = CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES ?? {};
+  const NONE = SENSE.NONE ?? 0, LIMITED = SENSE.LIMITED ?? 10, DISTANCE = SENSE.DISTANCE ?? 40;
+  const rad = Math.toRadians(angleDeg);
+  const sx = Math.cos(rad), sy = Math.sin(rad);      // towards the sun
+
+  const toSegment = (edge, checkDirection) => {
+    if (!edge?.a || !edge?.b) return null;
+    if (/bound/i.test(edge.type ?? "")) return null;   // canvas / scene / sweep boundaries
+    const light = edge.light ?? NONE;                  // the edge's light sense
+    if (light === NONE || light === DISTANCE) return null;  // a distant sun passes "distance" senses
+    if (checkDirection && edge.direction && typeof edge.orientPoint === "function") {
+      // One-way edges: skip those facing away from the sun (same test as the sweep).
+      const mx = (edge.a.x + edge.b.x) / 2, my = (edge.a.y + edge.b.y) / 2;
+      const side = edge.orientPoint({ x: mx + sx * 1e7, y: my + sy * 1e7 });
+      if (side === edge.direction) return null;
+    }
+    return { ax: edge.a.x, ay: edge.a.y, bx: edge.b.x, by: edge.b.y, limited: light === LIMITED };
+  };
+  const pick = (items, checkDirection) => {
+    const segments = [], used = [];
+    for (const item of items) {
+      const edge = Array.isArray(item) ? item[1] : item;
+      const seg = toSegment(edge, checkDirection);
+      if (seg) { segments.push(seg); used.push(edge); }
+    }
+    return { segments, used };
+  };
+
+  const sweepEdges = shape?.edges;
+  // In v14 each Level has its own edges; canvas.edges is only the viewed level's.
+  const canvasEdges = () => (levelEdges?.values ? [...levelEdges.values()] : []);
+  if (sweepEdges && typeof sweepEdges[Symbol.iterator] === "function") {
+    const r = pick(sweepEdges, false);
+    // An empty sweep set while the canvas has blocking edges means the sweep
+    // didn't keep its edges; use the canvas instead.
+    if (r.segments.length || !pick(canvasEdges(), false).segments.length) return { ...r, from: "sweep" };
+  }
+  return { ...pick(canvasEdges(), true), from: "canvas" };
+}
+
+/** Debug only: how many of the level's edges would shade a directional light at this angle. */
+function collectSegmentsFromCanvasCount(angleDeg, levelEdges) {
+  return collectSegments(null, angleDeg, levelEdges).segments.length;
+}
+
+/**
+ * One-line summary of the edges behind a shape, for the debug log. "synthetic"
+ * edges have no WallDocument behind them (e.g. Slow Doors' animated door edges);
+ * their ids are listed so they can be matched against Slow Doors' own log.
+ */
+function describeEdges(used) {
+  const synthetic = used.filter(e => !e?.object?.document);
+  const doors = used.filter(e => (e?.object?.document?.door ?? 0) > 0).length;
+  const ids = synthetic.slice(0, 6).map(e => e?.id ?? "?").join(",");
+  const more = synthetic.length > 6 ? ",…" : "";
+  return `segments=${used.length} doors=${doors} synthetic=${synthetic.length}${synthetic.length ? ` [${ids}${more}]` : ""}`;
+}
+
+
+/* -------------------------------------------- */
+/*  Light source                                */
+/* -------------------------------------------- */
+
+/** Flat points of the scene rectangle. */
+function sceneRectPoints() {
+  const r = canvas.dimensions.sceneRect;
+  return [r.x, r.y, r.x + r.width, r.y, r.x + r.width, r.y + r.height, r.x, r.y + r.height];
+}
+
+/** Base elevation of a light's level (0 if unknown). */
+function levelBase(source) {
+  const lvl = source?.level ?? canvas.level ?? null;
+  return Number(lvl?.elevation?.bottom ?? lvl?.bottom ?? lvl?.elevation ?? 0) || 0;
+}
+
+/** For Soft Shadows: a flat potential (sunlight lights the whole scene evenly). */
+const FLAT_POTENTIAL = { key: "flat", glsl: "float penumbraPotential(vec2 uv) { return 1.0; }\n", uniforms: {} };
+
+let DirectionalLightSource = null;
+
+function getSourceClass() {
+  if (DirectionalLightSource) return DirectionalLightSource;
+  const Base = CONFIG.Canvas.lightSourceClass ?? foundry.canvas.sources.PointLightSource;
+  DirectionalLightSource = class DirectionalLightSource extends Base {
+    /** Soft Shadows: we call softHooks.finishShapes after building the parallel shape. */
+    static penumbraFinishesShapes = true;
+    /** Soft Shadows: the bulb size is an angle (degrees). */
+    static penumbraSizeUnit = "deg";
+    /** Soft Shadows overlay: uniform light over the scene. */
+    static penumbraPotential = FLAT_POTENTIAL;
+
+    /** The normal sweep (its edge set is reused), then the parallel lit area, then soft shadows (if on). */
+    _createShapes() {
+      super._createShapes();
+      const dir = this.object?._penumbraDir;
+      if (this.shape && dir) {
+        try {
+          const t0 = performance.now();
+          const levelEdges = this.level?.edges ?? canvas.edges;
+          const { segments, used, from } = collectSegments(this.shape, dir.toLight, levelEdges);
+          replaceShapePoints(this.shape, parallelLitPolygon(canvas.dimensions.sceneRect, dir.toLight, segments));
+          this._penumbraSegments = segments;
+          if (debug) {
+            const canvasCount = from === "sweep" ? ` canvas=${collectSegmentsFromCanvasCount(dir.toLight, levelEdges)}` : "";
+            log(`reshape light=${this.object?.id} toLight=${dir.toLight.toFixed(1)} altitude=${dir.altitude} level=${this.level?.id ?? "none"} edges=${from} ${describeEdges(used)}${canvasCount} ms=${(performance.now() - t0).toFixed(1)}`);
+          }
+        } catch (err) {
+          // Keep the swept shape rather than breaking the light.
+          console.error(`${MODULE_ID} | directional | failed to build the parallel shape`, err);
+        }
+      }
+      softHooks.finishShapes?.(this);
+    }
+
+    /** Always rebuild: the direction can change (orbit) while the light's data stays the same. */
+    _couldShapesChange() {
+      return true;
+    }
+
+    /**
+     * Soft Shadows: a bulb far upstream (BULB_DISTANCE scene diagonals), its
+     * radius from the angular size, its height from the altitude; the mask
+     * covers the scene; the light lights the whole scene.
+     */
+    _penumbraSoftSpec(base, cfg) {
+      const dir = this.object?._penumbraDir;
+      if (!dir) return {};
+      const r = canvas.dimensions.sceneRect;
+      const diag = Math.hypot(r.width, r.height);
+      const D = BULB_DISTANCE * diag;
+      const t = dir.toLight * Math.PI / 180;
+      const cx = r.x + r.width / 2, cy = r.y + r.height / 2;
+      const alt = Math.min(MAX_ALTITUDE, Math.max(1, Number(dir.altitude) || DEFAULTS.altitude));
+      const floor = levelBase(this);
+      const size = Math.min(10, Math.max(0, Number(cfg.size) || 0));
+      return {
+        x: cx + D * Math.cos(t), y: cy + D * Math.sin(t),
+        bulb: D * Math.tan(size * Math.PI / 180),
+        range: D + 2 * diag,
+        heights: { z: floor + D * Math.tan(alt * Math.PI / 180) / pxPerUnit(), floor, elev: floor, on: true, isToken: false, tokenHeight: null, levelBase: floor },
+        rect: [r.x, r.y, r.width, r.height], maxTexels: 2048,
+        lit: sceneRectPoints(), detect: "hard", hull: true, skipBounds: true
+      };
+    }
+  };
+  return DirectionalLightSource;
+}
+
+/** Swap a source polygon's points in place (keeps its class, origin and config). */
+function replaceShapePoints(shape, points) {
+  shape.points = points;
+  if ("_isPositive" in shape) shape._isPositive = undefined;
+  if ("bounds" in shape) shape.bounds = shape.getBounds();
+}
+
+/* -------------------------------------------- */
+/*  Settings and AmbientLight wrappers          */
+/* -------------------------------------------- */
+
+export function registerSettings() {
+  game.settings.register(MODULE_ID, S("enabled"), {
+    name: "PENUMBRA.Directional.Feature.Name",
+    hint: "PENUMBRA.Directional.Feature.Hint",
+    scope: "world", config: true, type: Boolean, default: true, requiresReload: true
+  });
+  game.settings.register(MODULE_ID, S("updateStep"), {
+    name: "PENUMBRA.Directional.UpdateStep.Name",
+    hint: "PENUMBRA.Directional.UpdateStep.Hint",
+    scope: "client", config: true, type: Number, default: 0.5,
+    range: { min: 0.1, max: 5, step: 0.1 }
+  });
+  game.settings.register(MODULE_ID, S("updateInterval"), {
+    name: "PENUMBRA.Directional.UpdateInterval.Name",
+    hint: "PENUMBRA.Directional.UpdateInterval.Hint",
+    scope: "client", config: true, type: Number, default: 100,
+    range: { min: 16, max: 2000, step: 16 }
+  });
+  game.settings.register(MODULE_ID, S("debug"), {
+    name: "PENUMBRA.Directional.Debug.Name",
+    hint: "PENUMBRA.Directional.Debug.Hint",
+    scope: "client", config: true, type: Boolean, default: false,
+    onChange: value => { debug = value; if (active) refreshAllMarks(); }
+  });
+}
+
+let active = false;
+export const isActive = () => active;
+
+/** The feature is on for this world: install everything (called during init). */
+export function init() {
+  debug = game.settings.get(MODULE_ID, S("debug"));
+  const P = "foundry.canvas.placeables.AmbientLight.prototype";
+  const missing = path => console.error(`${MODULE_ID} | directional | can't patch ${path}: not found`);
+
+  // Directional lights get a DirectionalLightSource; anything else gets the normal class.
+  wrapPath(`${P}.initializeLightSource`, function (wrapped, ...args) {
+    const want = isDirectional(this.document) && !this.document.config?.negative;
+    const has = DirectionalLightSource && this.lightSource instanceof DirectionalLightSource;
+    if (this.lightSource && want !== has) {
+      try { this.lightSource.destroy(); } catch (err) { console.error(MODULE_ID, err); }
+      try { this.lightSource = undefined; } catch { /* read-only in this version */ }
+    }
+    if (!want) return wrapped(...args);
+    const prev = CONFIG.Canvas.lightSourceClass;
+    CONFIG.Canvas.lightSourceClass = getSourceClass();
+    try {
+      return wrapped(...args);
+    } finally {
+      CONFIG.Canvas.lightSourceClass = prev;
+      const src = this.lightSource;
+      if (src && !(src instanceof DirectionalLightSource)) log(`light=${this.id} did not get a DirectionalLightSource (class swap failed)`);
+    }
+  }, missing);
+
+  // Directional lights: rewrite the light data around the direction.
+  wrapPath(`${P}._getLightSourceData`, function (wrapped, ...args) {
+    const data = wrapped(...args);
+    const doc = this.document;
+    if (!isDirectional(doc) || doc.config?.negative) {
+      this._penumbraDir = null;
+      return data;
+    }
+    const f = dirFlags(doc);
+    const rotation = currentRotation(doc, f);
+    const toLight = toLightAngle(rotation);
+    this._penumbraDir = { rotation, toLight, altitude: Number(f.altitude) || DEFAULTS.altitude };
+    const { x, y } = sunPosition(toLight, 1);
+    const radius = coverRadius(x, y);
+    // Bright to the full radius with no falloff: uniform light over the scene.
+    return { ...data, x, y, bright: radius, dim: radius, attenuation: 0, angle: 360, rotation: 0, walls: true };
+  }, missing);
+
+  installHooks();
+  active = true;
+}
+
+/* -------------------------------------------- */
+/*  Canvas: arrow, orbit                        */
+/* -------------------------------------------- */
+
+/** All directional light placeables (saved and dragged previews). */
+function directionalLights() {
+  const layer = canvas.lighting;
+  if (!layer) return [];
+  return [...(layer.placeables ?? []), ...(layer.preview?.children ?? [])].filter(l => isDirectional(l.document));
+}
+
+/** The light's tint as a number (white when it has none). */
+function tintOf(doc) {
+  const c = doc.config?.color;
+  if (c === null || c === undefined || c === "") return 0xffffff;
+  const n = typeof c === "string" ? Number.parseInt(c.replace("#", ""), 16) : Number(c);
+  return Number.isFinite(n) ? n : 0xffffff;
+}
+
+/**
+ * Hide the radius circle and resize handle, and draw the arrow: pointing the
+ * way the light travels, filled with its tint. Debug: also the parallel
+ * shape's outline and the walls it used.
+ */
+function markLight(light) {
+  try {
+    const doc = light.document;
+    const rotation = light._penumbraDir?.rotation ?? currentRotation(doc);
+    const g = (canvas.dimensions?.size ?? 100);
+    peelLight(light, (m, cx, cy) => {
+      const t = rotation * Math.PI / 180;
+      const cos = Math.cos(t), sin = Math.sin(t);
+      // Arrow pointing +y (south) at rotation 0: a shaft and a head, ~0.9 grid long.
+      const shape = [[-0.09, -0.45], [0.09, -0.45], [0.09, 0.05], [0.24, 0.05], [0, 0.45], [-0.24, 0.05], [-0.09, 0.05]];
+      const pts = shape.flatMap(([px, py]) => [cx + g * (px * cos - py * sin), cy + g * (px * sin + py * cos)]);
+      m.lineStyle(Math.max(2, g / 30), 0x000000, 0.85).beginFill(tintOf(doc), 0.95).drawPolygon(pts).endFill();
+      // Altitude as a small arc: a sliver of a circle, full at 90°.
+      const alt = Math.min(90, Math.max(0, Number(dirFlags(doc)?.altitude) || 0));
+      m.lineStyle(Math.max(2, g / 25), 0xffe600, 0.9).arc(cx, cy, g * 0.55, -Math.PI / 2, -Math.PI / 2 + (alt / 90) * Math.PI);
+      const segs = debug ? light.lightSource?._penumbraSegments : null;
+      if (segs && light.lightSource?.shape?.points) {
+        const w = Math.max(2, g / 20);
+        m.lineStyle(w, 0xff8800, 1).drawPolygon(light.lightSource.shape.points.map((v, i) => v - (i % 2 ? doc.y - cy : doc.x - cx)));
+        for (const s of segs) m.lineStyle(s.limited ? w : w * 1.5, 0x00d0ff, 1)
+          .moveTo(s.ax - doc.x + cx, s.ay - doc.y + cy).lineTo(s.bx - doc.x + cx, s.by - doc.y + cy);
+      }
+    });
+  } catch (err) {
+    console.error(`${MODULE_ID} | directional | failed to draw a directional light's arrow`, err);
+  }
+}
+
+function refreshAllMarks() {
+  for (const light of directionalLights()) markLight(light);
+}
+
+/*
+ * Orbit: one ticker callback while any light orbits in real time. A light
+ * moves once it has turned at least the update step and the update interval
+ * has passed (each move recomputes its shadows).
+ */
+const orbit = { ticker: null, last: new Map() };
+
+function orbiting(mode) {
+  return directionalLights().filter(l => !l.isPreview && dirFlags(l.document)?.orbit === mode);
+}
+
+function moveLights(lights, force) {
+  const now = performance.now();
+  const step = game.settings.get(MODULE_ID, S("updateStep"));
+  const interval = game.settings.get(MODULE_ID, S("updateInterval"));
+  let n = 0;
+  for (const light of lights) {
+    const prev = orbit.last.get(light.id) ?? { rotation: light._penumbraDir?.rotation ?? 0, at: -Infinity };
+    if (!force && now - prev.at < interval) continue;
+    const rotation = currentRotation(light.document);
+    const delta = Math.abs(((rotation - prev.rotation + 540) % 360) - 180);
+    if (delta < step && !force) continue;
+    orbit.last.set(light.id, { rotation, at: now });
+    try { light.initializeLightSource(); markLight(light); n++; }
+    catch (err) { console.error(`${MODULE_ID} | directional | failed to move light ${light.id}`, err); }
+  }
+  if (n) canvas.perception.update({ refreshLighting: true, refreshVision: true });
+  return n;
+}
+
+function syncOrbitTicker() {
+  const want = canvas?.ready && orbiting("realtime").length > 0;
+  const ticker = canvas?.app?.ticker;
+  if (want && !orbit.ticker && ticker) {
+    orbit.ticker = () => moveLights(orbiting("realtime"), false);
+    ticker.add(orbit.ticker);
+  } else if (!want && orbit.ticker) {
+    ticker?.remove(orbit.ticker);
+    orbit.ticker = null;
+  }
+}
+
+function installHooks() {
+  Hooks.on("drawAmbientLight", light => { if (isDirectional(light.document)) markLight(light); });
+  Hooks.on("refreshAmbientLight", light => { if (isDirectional(light.document)) markLight(light); });
+
+  Hooks.on("updateAmbientLight", (doc, changes) => {
+    const touched = foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.${FLAG_KEY}`)
+      || foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.-=${FLAG_KEY}`);
+    const light = doc.object;
+    if (light) {
+      // Flags-only updates (altitude, orbit, conversion) don't re-initialize the light.
+      if (touched) {
+        light.initializeLightSource();
+        canvas.perception.update({ refreshLighting: true, refreshVision: true });
+      }
+      if (isDirectional(doc)) markLight(light);
+      else if (touched && lightKind(doc) === "point") unpeelLight(light);
+      orbit.last.delete(doc.id);
+    }
+    syncOrbitTicker();
+  });
+
+  /*
+   * Orbiting lights: re-anchor the clock whenever the direction or the orbit
+   * settings change, so the light carries on from where it is. Runs on the
+   * client making the change (changes are already diffed).
+   */
+  Hooks.on("preUpdateAmbientLight", (doc, changes) => {
+    const incoming = foundry.utils.getProperty(changes, `flags.${MODULE_ID}.${FLAG_KEY}`);
+    if (!isDirectional(doc) && !incoming) return;
+    const before = dirFlags(doc) ?? DEFAULTS;
+    const after = { ...before, ...(incoming ?? {}) };
+    const orbitChanged = ["orbit", "speed", "dayLength"].some(k => incoming && k in incoming && incoming[k] !== before[k]);
+    if (!("rotation" in changes) && !orbitChanged) return;
+    if (!("rotation" in changes) && before.orbit !== "off") {
+      // Keep the light where it is now (not where it was at the last anchor).
+      changes.rotation = Math.round(currentRotation(doc, before) * 100) / 100;
+    }
+    if (after.orbit !== "off" || before.orbit !== "off") {
+      foundry.utils.setProperty(changes, `flags.${MODULE_ID}.${FLAG_KEY}.epoch`, Date.now());
+      foundry.utils.setProperty(changes, `flags.${MODULE_ID}.${FLAG_KEY}.worldEpoch`, game.time.worldTime);
+    }
+  });
+
+  Hooks.on("updateWorldTime", () => { if (canvas?.ready) moveLights(orbiting("worldtime"), false); });
+  Hooks.on("createAmbientLight", () => syncOrbitTicker());
+  Hooks.on("deleteAmbientLight", doc => { orbit.last.delete(doc.id); syncOrbitTicker(); });
+  Hooks.on("canvasReady", () => { orbit.last.clear(); syncOrbitTicker(); });
+  Hooks.on("canvasTearDown", () => {
+    canvas?.app?.ticker?.remove(orbit.ticker);
+    orbit.ticker = null;
+    orbit.last.clear();
+  });
+
+  Hooks.on("getSceneControlButtons", controls => {
+    if (!game.user.isGM || !controls?.lighting?.tools) return;
+    controls.lighting.tools["penumbra-directional-add"] = {
+      name: "penumbra-directional-add",
+      title: "PENUMBRA.Directional.Tools.Add",
+      icon: "fa-solid fa-sun",
+      button: true,
+      order: 100,
+      onChange: () => createDirectional().catch(err => {
+        console.error(`${MODULE_ID} | directional | failed to create a directional light`, err);
+        ui.notifications.error(L("Error"));
+      })
+    };
+  });
+}
+
+/* -------------------------------------------- */
+/*  Creating and converting                     */
+/* -------------------------------------------- */
+
+/** The flags for a new directional light (clock anchored now). */
+function newFlags(options = {}) {
+  const f = {};
+  for (const k of ["altitude", "orbit", "speed", "dayLength"]) f[k] = options[k] ?? DEFAULTS[k];
+  f.epoch = options.epoch ?? Date.now();
+  f.worldEpoch = options.worldEpoch ?? game.time?.worldTime ?? 0;
+  return f;
+}
+
+/**
+ * Create a directional light at the centre of the view (or options.x, y).
+ * Options: rotation, altitude, orbit, speed, dayLength, color, alpha, luminosity.
+ */
+export async function createDirectional(options = {}) {
+  if (!game.user.isGM) {
+    console.warn(`${MODULE_ID} | directional | createDirectional is GM only`);
+    return null;
+  }
+  const scene = options.scene ?? canvas.scene;
+  const view = canvas.stage?.pivot ?? { x: 0, y: 0 };
+  const unit = Number(scene.grid?.distance) || 5;
+  const data = {
+    name: L("Name"),
+    x: Math.round(options.x ?? view.x), y: Math.round(options.y ?? view.y),
+    rotation: norm(options.rotation ?? 45), walls: true, vision: false,
+    // Radius is only a placeholder (non-zero so the light is enabled): it covers the scene itself.
+    config: { bright: unit, dim: 2 * unit, color: options.color ?? "#fff1d0", alpha: options.alpha ?? 0.15, luminosity: options.luminosity ?? 0.5 },
+    flags: { [MODULE_ID]: { [FLAG_KEY]: newFlags(options) } }
+  };
+  const level = canvas.level?.id;
+  let created;
+  try {
+    created = await scene.createEmbeddedDocuments("AmbientLight", [level && scene === canvas.scene ? { ...data, levels: [level] } : data]);
+  } catch (err) {
+    if (!level) throw err;
+    created = await scene.createEmbeddedDocuments("AmbientLight", [data]);
+  }
+  if (scene === canvas.scene) {
+    if (canvas.lighting && !canvas.lighting.active) canvas.lighting.activate();
+    canvas.lighting?.get(created[0]?.id)?.control({ releaseOthers: true });
+  }
+  return created[0];
+}
+
+/** Turn an ordinary Ambient Light into a directional light (keeps its rotation, colour, animation). */
+export async function makeDirectional(lightDoc, options = {}) {
+  const doc = lightDoc?.document ?? lightDoc;
+  if (!game.user.isGM || !doc || lightKind(doc) !== "point") return null;
+  await doc.update({ [flagField(FLAG_KEY)]: newFlags(options) });
+  return doc;
+}
+
+/** Turn a directional light back into an ordinary light (flags null). */
+export async function makeOrdinary(lightDoc) {
+  const doc = lightDoc?.document ?? lightDoc;
+  if (!game.user.isGM || !isDirectional(doc)) return;
+  await doc.update({ [flagField(FLAG_KEY)]: null });
+}
+
+/* -------------------------------------------- */
+/*  Light config sheet                          */
+/* -------------------------------------------- */
+
+/** Core Ambient Light fields a directional light ignores (dimmed on its sheet). */
+export const IGNORED_FIELDS = ["config.bright", "config.dim", "config.angle", "config.attenuation", "elevation"];
+
+/**
+ * The Directional section of a directional light's Ambient Light sheet, in the
+ * compact Penumbra style (see light-config.js): altitude and orbit. Fields are
+ * named after the flags, so the sheet saves and previews them like its own;
+ * the clock anchors are hidden fields so a save keeps them (preUpdate re-anchors).
+ * @param {object} ui  helpers from light-config.js ({ row, select, number, range })
+ */
+export function buildSheetSection(doc, ui) {
+  const f = dirFlags(doc) ?? DEFAULTS;
+  const name = k => flagField(`${FLAG_KEY}.${k}`);
+  const fieldset = document.createElement("fieldset");
+  fieldset.className = "pn-section pn-directional";
+  fieldset.dataset.pnKey = "pn:directional";
+  fieldset.innerHTML = `<legend><i class="fa-solid fa-sun pn-icon"></i>${L("Section")}</legend>
+    <input type="hidden" name="${name("epoch")}" value="${Number(f.epoch) || 0}">
+    <input type="hidden" name="${name("worldEpoch")}" value="${Number(f.worldEpoch) || 0}">
+    <div class="pn-grid">
+      ${ui.row(L("Altitude"), L("AltitudeHint"), ui.range(name("altitude"), f.altitude, 1, 90, 1, "°"))}
+      ${ui.row(L("Orbit"), L("OrbitHint"), ui.select(name("orbit"), f.orbit, [["off", L("OrbitOff")], ["realtime", L("OrbitRealtime")], ["worldtime", L("OrbitWorldtime")]]))}
+      ${ui.row(L("Speed"), L("SpeedHint"), ui.number(name("speed"), f.speed, { step: 0.1, unit: L("SpeedUnit") }), { cls: "pn-orbit-realtime" })}
+      ${ui.row(L("DayLength"), L("DayLengthHint"), ui.number(name("dayLength"), f.dayLength, { min: 0.01, step: 0.01, unit: L("DayLengthUnit") }), { cls: "pn-orbit-worldtime" })}
+    </div>
+    <p class="pn-note">${L("SheetHint")}</p>`;
+  // Dim the orbit rows that don't apply to the chosen mode.
+  const mode = fieldset.querySelector(`[name="${name("orbit")}"]`);
+  const sync = () => {
+    fieldset.querySelector(".pn-orbit-realtime")?.classList.toggle("pn-na", mode.value !== "realtime");
+    fieldset.querySelector(".pn-orbit-worldtime")?.classList.toggle("pn-na", mode.value !== "worldtime");
+  };
+  mode.addEventListener("change", sync);
+  sync();
+  return fieldset;
+}
+
+
+/* -------------------------------------------- */
+/*  API                                         */
+/* -------------------------------------------- */
+
+/** Console helper: a directional light's state. Prints a JSON line to copy. */
+function diagnose(light) {
+  light ??= canvas.lighting?.controlled?.find(l => isDirectional(l.document)) ?? directionalLights()[0];
+  if (!light) return console.log(`${MODULE_ID} | directional | no directional light found`);
+  const src = light.lightSource;
+  const out = {
+    light: light.id, flags: dirFlags(light.document), rotation: light.document.rotation,
+    current: light._penumbraDir ?? null,
+    sourceClass: src?.constructor?.name ?? "none",
+    isDirectionalSource: !!(DirectionalLightSource && src instanceof DirectionalLightSource),
+    source: src ? { x: Math.round(src.data?.x), y: Math.round(src.data?.y), radius: Math.round(src.radius ?? 0), shapePoints: (src.shape?.points?.length ?? 0) / 2, segments: src._penumbraSegments?.length ?? null } : null,
+    orbitTicker: !!orbit.ticker
+  };
+  console.log(`${MODULE_ID} | directional | diagnose`, out);
+  console.log(JSON.stringify(out));
+  return out;
+}
+
+/** The feature's API: game.modules.get("penumbra").api.directional. */
+export function ready() {
+  return {
+    /** Create a directional light. Options: x, y, rotation, altitude, orbit, speed, dayLength, color, alpha, luminosity. */
+    create: createDirectional,
+    /** Turn an Ambient Light (placeable or document) into a directional light. */
+    makeDirectional,
+    /** Turn a directional light back into an ordinary light. */
+    makeOrdinary,
+    /** A directional light's current rotation on this client (0 = travelling south). */
+    getRotation: light => currentRotation(light?.document ?? light),
+    /** Print and return the state of the selected (or first) directional light. */
+    diagnose
+  };
+}
