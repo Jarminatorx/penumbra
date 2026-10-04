@@ -348,6 +348,22 @@ const result = await page.evaluate(async () => {
     out.rtRestored = renderer.renderTexture.current === probe;
     renderer.renderTexture.bind(null);
   }
+  // Visualize (per light): its hard shape, detection shape and bulb drawn on the interface.
+  {
+    const shared = await import("http://t/scripts/shared.js");
+    window.game.user ??= {}; window.game.user.isGM = true;
+    src.object = { document: { id: "V1", x: 20, y: 100, flags: {} } };
+    const before = canvas.interface.children.length;
+    shared.setVisualized("V1", true);
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const added = canvas.interface.children.length - before;
+    const gfx = canvas.interface.children.at(-1)?.children?.[0];
+    out.viz = { added, drawn: (gfx?.geometry?.graphicsData?.length ?? 0) };
+    shared.setVisualized("V1", false);
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    out.viz.cleared = canvas.interface.children.length === before;
+    delete src.object;
+  }
   // Live preview: a settings form edit applies before Save; closing drops it.
   {
     const form = document.createElement("form");
@@ -416,6 +432,7 @@ const result = await page.evaluate(async () => {
     dirWalls.forEach(([ax, ay, bx, by], i) => canvas.edges.set(`d${i}`, { id: `d${i}`, type: "wall", a: { x: ax, y: ay }, b: { x: bx, y: by }, light: 20, direction: 0 }));
     const D = 1e5, t = 200 * Math.PI / 180, R = D * Math.tan(Math.PI / 180);
     const far = { x: D * Math.cos(t), y: D * Math.sin(t), r: R, range: D + 2000 };
+    let follow = false;
     const rectD = [-400, -300, 800, 600];
     class DirLike extends Base {
       static penumbraFinishesShapes = true;
@@ -424,7 +441,7 @@ const result = await page.evaluate(async () => {
       _createShapes() { super._createShapes(); softHooks.finishShapes?.(this); }
       _penumbraSoftSpec() {
         return { x: far.x, y: far.y, bulb: R, range: far.range, heights: { z: null, floor: 0 }, rect: rectD, maxTexels: 400,
-          lit: [-400, -300, 400, -300, 400, 300, -400, 300], detect: "hard", hull: true, skipBounds: true };
+          lit: [-400, -300, 400, -300, 400, 300, -400, 300], detect: "hard", hull: true, skipBounds: true, followView: follow };
       }
     }
     const dl = new DirLike({ sourceId: "AmbientLight.dirlike" });
@@ -454,6 +471,41 @@ const result = await page.evaluate(async () => {
       shadowEast: (() => { const x = 150, y = 70, i = Math.floor((x - rectD[0]) / rectD[2] * mrt.width), j = Math.floor((y - rectD[1]) / rectD[3] * mrt.height); return mp[(j * mrt.width + i) * 4] / 255; })(),
       litWest: (() => { const x = -300, y = -30, i = Math.floor((x - rectD[0]) / rectD[2] * mrt.width), j = Math.floor((y - rectD[1]) / rectD[3] * mrt.height); return mp[(j * mrt.width + i) * 4] / 255; })()
     };
+    // followView: the mask covers only what's in view (+ margin) at screen density,
+    // and is redrawn when a pan leaves it; still matches the CPU reference.
+    {
+      follow = true;
+      canvas.effects.lightSources.set(dl.sourceId, dl);
+      const sw = canvas.app.renderer.screen.width, sh = canvas.app.renderer.screen.height;
+      canvas.stage = { scale: { x: 4, y: 4 }, pivot: { x: -300, y: -200 } };
+      dl.initialize({ x: -1200, y: -300, bright: 2000, dim: 2000, walls: true, angle: 360, disabled: false });
+      dl.draw();
+      api.flush();
+      const s1 = api.diagnose(dl).spec.rect;
+      const m1 = api.maskFor(dl);
+      canvas.stage.pivot = { x: 150, y: 70 };
+      Hooks.callAll("canvasPan");
+      await new Promise(r => setTimeout(r, 250));
+      api.flush();
+      const s2 = api.diagnose(dl).spec.rect;
+      const m2 = api.maskFor(dl);
+      const mp2 = canvas.app.renderer.extract.pixels(m2);
+      let sum2 = 0, n2 = 0, big2 = 0;
+      for (let j = 0; j < m2.height; j += 2) for (let i = 0; i < m2.width; i += 2) {
+        const x = s2[0] + (i + 0.5) / m2.width * s2[2], y = s2[1] + (j + 0.5) / m2.height * s2[3];
+        const e = Math.abs(geo.combineMask(mp2[(j * m2.width + i) * 4] / 255, mp2[(j * m2.width + i) * 4 + 1] / 255) - geo.maskVisibility(g, far, loc, x, y));
+        sum2 += e; n2++; if (e > 0.05) big2++;
+      }
+      const ill2 = dl.layers.illumination.shader.uniforms.penumbraRect;
+      out.follow = {
+        view1: s1, size1: [m1.width, m1.height], view2: s2, size2: [m2.width, m2.height], mean: sum2 / n2, bigFrac: big2 / n2,
+        expectW: Math.round(sw / 4 * 1.7), expectH: Math.round(sh / 4 * 1.7),
+        rect: [...ill2].map(v => +v.toFixed(4)), expectRect: [(s2[0] + 3200) / 4000, (s2[1] + 2300) / 4000, s2[2] / 4000, s2[3] / 4000].map(v => +v.toFixed(4))
+      };
+      delete canvas.stage;
+      canvas.effects.lightSources.delete(dl.sourceId);
+      follow = false;
+    }
     dl.destroy();
     canvas.edges.clear();
     for (const [k, v] of saved) canvas.edges.set(k, v);
@@ -461,6 +513,10 @@ const result = await page.evaluate(async () => {
     api.flush();
   }
   src.destroy();
+  // No softened light left: the overlay is dropped, nothing composed or drawn.
+  canvas.effects.lightSources.delete(src.sourceId);
+  api.flush();
+  out.idle = { texture: api.overlay().texture, meshVisible: !!canvas.interface.children.find(c => c.visible && c.shader?.uniforms?.uStrength > 0) };
   out.releasedOnDestroy = rt.destroyed === true || rt.baseTexture == null;
   return out;
 });
@@ -471,6 +527,7 @@ const expect = (ok, msg) => { console.log(`${ok ? "ok  " : "FAIL"} ${msg}`); if 
 const errors = logs.filter(l => /PAGEERROR|error/i.test(l));
 if (errors.length) console.log(errors.join("\n"));
 expect(!errors.length, "no page errors");
+expect(result.idle && result.idle.texture == null && !result.idle.meshVisible, `no softened lights: no overlay texture, nothing drawn (${JSON.stringify(result.idle)})`);
 expect(result.shapeIsCircle && /detect union 9/.test(result.shape.info ?? "") && result.shape.areas.detect > result.shape.areas.hard,
   `source.shape = the light's circle (same class/edges); detection shape = bulb reach (${JSON.stringify(result.shape)})`);
 expect(result.detectPenumbra === true && result.detectFar === false && result.restored, "testInsideLight uses the bulb's reach, and the circle is restored after");
@@ -493,6 +550,7 @@ expect(result.mask.mean < 0.003 && result.mask.bigFrac < 0.003,
   `PIXI-rendered mask matches CPU reference (${result.mask.N}² texels, mean ${result.mask.mean.toFixed(4)}, off >0.05: ${(result.mask.bigFrac * 100).toFixed(2)}%)`);
 expect(result.shadowAbovePillar > 0.95 && result.litBelowLight < 0.05, "orientation: pillar shadow up, open floor down");
 expect(result.edgesFrom === "polygon" && result.belowWindowLit < 0.05, `walls taken from Foundry's polygon (${result.edgesFrom}); a wall Foundry ignores casts no shadow`);
+expect(result.viz?.added === 1 && result.viz.drawn >= 3 && result.viz.cleared, `Visualize: this light's shapes and bulb drawn, then cleared (${JSON.stringify(result.viz)})`);
 expect(result.deferred && result.tickerDrew && result.rtRestored, "masks drawn from the ticker, not inside initialize; render target restored");
 expect(result.finite?.near > 0.95 && result.finite.mid > 0.6 && result.finite.beyond < 0.05 && result.finite.heights?.low === 1 && result.finite.heights?.finite === 1
   && result.finite.wall?.bounds === "flags.wall-height" && result.finite.wall?.top === 10,
@@ -515,6 +573,17 @@ expect(result.dirLike?.size?.join() === "400,300" && result.dirLike.mean < 0.003
   `directional-like source: mask over its rect (${result.dirLike?.size}), hull coverage, PIXI = CPU (mean ${result.dirLike?.mean?.toFixed(4)}, off >0.05: ${((result.dirLike?.bigFrac ?? 1) * 100).toFixed(2)}%)`);
 expect(result.dirLike?.shadowEast > 0.95 && result.dirLike.litWest < 0.05 && result.dirLike.lit && result.dirLike.detectHard,
   `directional-like: parallel shadow east of the pillar, lit area = its rect, detection = its hard shape (${JSON.stringify(result.dirLike && [result.dirLike.shadowEast, result.dirLike.litWest])})`);
+{
+  const f = result.follow ?? {};
+  const inside = r => r && r[0] >= -400 && r[1] >= -300 && r[0] + r[2] <= 400.01 && r[1] + r[3] <= 300.01;
+  expect(f.view1 && Math.abs(f.view1[2] - Math.min(f.expectW, 400 - Math.max(-400, -300 - f.expectW / 2))) < 2 && inside(f.view1) && f.view1[2] < 800,
+    `followView: mask narrowed to the view + margin, inside the rect (${JSON.stringify(f.view1)}, ${f.size1})`);
+  expect(f.size1 && Math.abs(f.size1[0] - Math.max(16, f.view1[2])) <= 1,
+    `followView: one texel per scene px (never more), not spread over the whole rect (${f.size1} texels for ${f.view1?.map(Math.round)})`);
+  expect(f.view2 && f.view2[0] > f.view1[0] && inside(f.view2) && f.mean < 0.004 && f.bigFrac < 0.005,
+    `followView: a pan past the margin redraws it there, still = CPU (${JSON.stringify(f.view2?.map(Math.round))}, mean ${f.mean?.toFixed(4)}, off ${((f.bigFrac ?? 1) * 100).toFixed(2)}%)`);
+  expect(f.rect && f.rect.every((v, i) => Math.abs(v - f.expectRect[i]) < 3e-4), `followView: light shaders follow the new mask rect (${JSON.stringify(f.rect)})`);
+}
 expect(JSON.stringify(result.dirLike?.rect) === JSON.stringify(result.dirLike?.expectRect),
   `light shaders map their vUvs to the mask rect (penumbraRect ${JSON.stringify(result.dirLike?.rect)})`);
 expect(result.view && result.view.scale === 2 && Math.abs(result.view.rect[2] - result.view.expectW) <= 1 && result.view.texW === Math.ceil(result.view.rect[2] * 2) && result.view.atCentre.g > 0.8,

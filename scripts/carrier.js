@@ -67,9 +67,10 @@ export function lightHandles(light) {
  * Tidy a carrier light: hide its radius circle and every handle that isn't at
  * its centre, then let `draw(g, cx, cy)` draw our marker into a Graphics owned
  * by the light (cx, cy = the light's position in that Graphics). No `draw`:
- * remove the marker.
+ * remove the marker. options.grab: radius (world px) around the centre that
+ * grabs the light (the centre handle's hit area; default: the handle's own).
  */
-export function peelLight(light, draw = null) {
+export function peelLight(light, draw = null, options = {}) {
   hideAround(light.field, light.controlIcon);
   const doc = light.document;
   const near = (canvas.dimensions?.size ?? 100) / 4;
@@ -77,7 +78,10 @@ export function peelLight(light, draw = null) {
     const p = worldPos(h);
     const offCentre = Math.hypot(p.x - doc.x, p.y - doc.y) > near;
     if (offCentre) { h.visible = false; h.eventMode = "none"; h._penumbraHidden = true; }
-    else if (h._penumbraHidden) { h.visible = true; h.eventMode = "static"; h._penumbraHidden = false; }
+    else {
+      if (h._penumbraHidden) { h.visible = true; h.eventMode = "static"; h._penumbraHidden = false; }
+      setGrab(h, draw ? options.grab : null);
+    }
   }
   if (!draw) {
     if (light._penumbraMark) { light._penumbraMark.destroy(); light._penumbraMark = null; }
@@ -96,6 +100,23 @@ export function peelLight(light, draw = null) {
   draw(m, doc.x - lp.x, doc.y - lp.y);
 }
 
+/** Give a handle a circular hit area of `radius` world px (null: put its own back). */
+function setGrab(handle, radius) {
+  if (!("_penumbraHitArea" in handle)) {
+    if (!radius) return;
+    handle._penumbraHitArea = handle.hitArea ?? null;
+  }
+  if (!radius) {
+    handle.hitArea = handle._penumbraHitArea;
+    delete handle._penumbraHitArea;
+    return;
+  }
+  // hitArea is in the handle's own coordinates: world px over its scale relative to the stage.
+  const stageScale = Math.abs(canvas.stage?.worldTransform?.a || 1);
+  const own = Math.abs(handle.worldTransform?.a || stageScale);
+  handle.hitArea = new PIXI.Circle(0, 0, radius * stageScale / own);
+}
+
 /**
  * Put back what peelLight hid, for a light that became ordinary again:
  * handles we hid, and the radius circle (core redraws it on refresh).
@@ -103,7 +124,16 @@ export function peelLight(light, draw = null) {
 export function unpeelLight(light) {
   for (const h of lightHandles(light)) {
     if (h._penumbraHidden) { h.visible = true; h.eventMode = "static"; h._penumbraHidden = false; }
+    setGrab(h, null);
   }
   if (light.field) { light.field.visible = true; light.field.eventMode = "auto"; }
   if (light._penumbraMark) { light._penumbraMark.destroy(); light._penumbraMark = null; }
+}
+
+/** A light's tint as a number (white when it has none). */
+export function tintOf(doc) {
+  const c = doc?.config?.color;
+  if (c === null || c === undefined || c === "") return 0xffffff;
+  const n = typeof c === "string" ? Number.parseInt(c.replace("#", ""), 16) : Number(c);
+  return Number.isFinite(n) ? n : 0xffffff;
 }

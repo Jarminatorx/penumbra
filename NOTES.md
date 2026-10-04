@@ -1,10 +1,37 @@
 # Penumbra (merged module) — notes
 
-**Module id:** `penumbra` · **Version:** 0.2.2 · **Target:** Foundry v14 only · **Status:** 0.2.2 adds startup diagnostics (Directional still reported missing in 0.2.1). 0.2.1 fixes Directional not starting with libWrapper active and makes soft shadows sharper (see "0.2.1"). 0.2.0 replaced the Sun with **directional lights** (placeables, any number, rotation = direction, altitude, optional orbit) and gives **spotlights and directional lights the same soft shadows** as ordinary lights (finite Wall Height shadows included). The light panel gets a **Light type** switch. All tests pass in Node / headless Chromium / PIXI 7.4; **not yet run in Foundry** (0.1.0 neither).
+**Module id:** `penumbra` · **Version:** 0.3.0 · **Target:** Foundry v14 only · **Status:** 0.3.0 works through the first round of notes from testing in v14 (see "0.3.0"). 0.2.2 added startup diagnostics (Directional still reported missing in 0.2.1). 0.2.1 fixes Directional not starting with libWrapper active and makes soft shadows sharper (see "0.2.1"). 0.2.0 replaced the Sun with **directional lights** (placeables, any number, rotation = direction, altitude, optional orbit) and gives **spotlights and directional lights the same soft shadows** as ordinary lights (finite Wall Height shadows included). The light panel gets a **Light type** switch. All tests pass in Node / headless Chromium / PIXI 7.4; **not yet run in Foundry** (0.1.0 neither).
 
 Terms (shared with heightmap-elevation and slow-doors): **Wall** = WallDocument (persisted). **Edge** = canvas.edges entry (client-local). **Segment** = plain `{ax, ay, bx, by}` geometry. **Sense** = move/sight/light/sound values.
 
 Feature design and history before the merge stay in the standalone NOTES (`soft-shadows/NOTES.md`, `spot/NOTES.md`, `sun/NOTES.md`). This file covers the merged module.
+
+## 0.3.0 (first round of notes from v14)
+The missing Directional light in 0.2.x was the world toggle `directional.enabled` being off (shown by 0.2.2's startup line), not a bug.
+
+**Directional lights**
+- **Sharp shadows on big scenes.** The mask covered the whole scene (≤ 2048 texels: ~4 px per texel on a big map, "ropy"). New spec option `followView` (soft-shadows.js): the mask covers only the part of the scene in view plus 35 % of the screen each side, at about screen density (≤ 1 texel per scene px, ≤ the quality cap), and is redrawn when a pan leaves it or the zoom changes by more than ×1.3 (throttled to every 100 ms while panning). Outside its mask a light is unshadowed, so the margin covers ordinary pans. Directional lights use it.
+- **Rotate with the mouse wheel:** Ctrl + wheel 15° steps, Shift + wheel 45° (snapping), on the selected directional lights or the hovered one. Core doesn't rotate Ambient Lights; caught on `window` in the capture phase so the canvas doesn't zoom. Plain wheel still zooms.
+- **Q / E change the altitude** (5° a press, 1–90°) of selected directional lights; every other selected light (ordinary, spotlight, target) goes up / down one grid distance. Keys `penumbra.lightRaise` / `lightLower` (light-config.js) replace Spot's `spotRaise` / `spotLower`.
+- **Easier to grab:** the arrow (and a spotlight's triangle / target crosshair) grab the light: carrier.js gives the centre handle a circular hit area (`peelLight(light, draw, { grab })`, put back for ordinary lights).
+- New lights: core's default colour / intensity (no tint), as for a new ordinary light; named and numbered like core's: "Directional light (12)".
+
+**Spotlights**
+- **Canvas icon:** a triangle in the light's tint, its tip at the light and its wide side towards the target (a disc when the target is straight below); follows a dragged target.
+- **Add spotlight tool:** press where the light goes, drag to where it points, release (target there; a click without a drag aims it four squares east). Esc / right click cancels. Pointer events are caught before the canvas, so core doesn't start its own light drag.
+- **Targets can follow a token** (target sheet: *Follows token*, or drop a token / actor onto that section): live while the token is dragged or animates (all clients, `refreshToken`), saved by the GM when the move is saved (`updateToken`); stops when the token is deleted. Flag `flags.penumbra.spot.follow`.
+- Names "Spotlight (12)" / "Spotlight target (13)"; no tint by default.
+
+**Light panel**
+- Core's **tabs are back** (Basic / Light Animation / Advanced Options). Penumbra's sections sit beside the Basic tab (Light type and the type's section above it, Soft Shadows below), shown only while Basic is (`:has()` rule), and survive re-renders of the Basic part. Window refits on tab change. Compact setting now only means tooltips / tight spacing / collapsible fieldsets.
+- **Tagger duplicates** removed (newest copy of a repeated fieldset kept), as in Slow Doors.
+- **Spotlight target sheet:** only name, x, y, elevation (levels) and Follow; all other rows, fieldsets and tabs hidden (back when it stops being a target).
+- **Titles keep the light's numbered name:** a title showing the name is left alone; otherwise "Ambient Light" in it becomes the kind. Converting a light renames a default name ("Ambient Light (5)" → "Spotlight (5)"); names you chose are kept.
+- **Live changes:** x, y, elevation, rotation, and the Spotlight / Directional fields save as they change (`render: false`, sliders at most every 120 ms). Core previews the rest; Soft Shadows previews its own.
+- **Visualize per light:** a button in the Light type row (this client, not saved) replaces the global *Visualize spotlights* tool: spotlight pool and aim (spot.js), directional parallel walls (directional.js), and for every softened light its hard shape (orange), detection shape (green) and bulb (yellow), or a note why it's left hard (soft-shadows.js). Hook `penumbraVisualize`.
+
+**Performance**
+- No softened light in view: the shadow overlay isn't composed or drawn and its texture is freed. (Lights with soft shadows off already skip masks, shapes and detection; their shaders keep the mask code but with it switched off, one branch per pixel.)
 
 ## 0.2.2 (Directional still missing in 0.2.1)
 - Startup line in the console on every load: `penumbra <version> | softShadows on | spot on | directional on|off|FAILED (reason)`. Confirms which code the browser actually loaded (a cached 0.2.0 would show its own failure).
@@ -92,7 +119,7 @@ Soft Shadows no longer skips Spot and Directional. Their source classes set `sta
 - **Cost:** each wall's coverage spans the scene behind it, so a big map's sun mask is heavier than a point light's. It's redrawn only when the light moves (orbit throttle) or walls change. Watch `ms=` in the debug log.
 
 ## Light panel (`light-config.js`)
-As in 0.1.0 (compact one-column layout, collapsible sections remembered per client, hints as tooltips, refit), plus:
+Core's tabs since 0.3.0 (see "0.3.0"; 0.1.0–0.2.x stacked them in one column); collapsible sections remembered per client, hints as tooltips, refit, plus:
 - **Light type** section: Point / Spotlight / Directional as one row of buttons (only kinds whose feature is on). Clicking converts the light at once and re-renders the sheet: Spotlight adds a target two squares east on the floor and raises the light to ≥ 6 squares; Directional adds the flags (keeps rotation and colour); Point clears them (and deletes an unused target). Converting between Spotlight and Directional goes through Point. A spotlight target shows a note instead.
 - Then the type's section (**Spotlight** beam settings or **Directional**: altitude slider, orbit, speed, day length; orbit rows dim by mode), then **Soft Shadows** (for every kind but targets; size labelled "Angular size" in ° on directional lights).
 - Dimmed core fields with notes per kind; on a directional light the Rotation row's tooltip explains it is the direction. Everything (dimming, notes, title, button) goes back to core's when the light becomes ordinary again. The emission-angle note on Soft Shadows only applies to ordinary lights.
@@ -118,10 +145,13 @@ Needs Node 22; browser tests need Playwright (`PLAYWRIGHT_PATH`), and `npm insta
 - `soft-pixi.test.mjs`: + the overlay following a zoomed view at screen density; a spotlight-like source (hook, pool clip of lit/detection shapes, spec heights, custom overlay potential) and a directional-like source (mask over its rect, hull coverage, PIXI = CPU, penumbraRect mapping, parallel shadow).
 - `spot-mock.test.mjs [configure|layers|none]`: + soft hook after the pool clip, `_penumbraClipShape`, spec heights, mask rect = the pool, potential.
 - `directional-mock.test.mjs`: class swap, data rewrite, rotation → direction (0 / 90 / 180), parallel shape, soft spec, tinted arrow pointing the right way, real-time orbit (ticker, re-anchoring on speed change), world-time orbit, convert both ways.
+- 0.3.0 additions: `entry broken`; directional-mock: names, default colour, Q/E altitude, wheel rotation (snap, swallow, hover), grab area; spot-mock: triangle icon, grab, per-light visualize, click-drag placement and Esc, follow a token (live, saved, token deleted); soft-pixi: followView mask (narrowed, density, refit after a pan = CPU, shader rect), idle overlay freed, Visualize drawing; light-config: tabs and section placement, tab refit, Tagger once, live x, Visualize button, minimal target sheet, titles.
 - `light-config.test.mjs [shot.png]`: + Light type buttons, Point → Spotlight → Directional → Point, sections per kind, angular size label, dimmed fields and Rotation note, orbit rows, target note.
 
-## Test checklist (0.2.2, in Foundry)
-Replace the `penumbra` folder, return to Setup, confirm 0.2.2, launch, hard-refresh (Ctrl+F5). Console (F12): the `penumbra 0.2.2 | …` line, all three on; no "failed to start" lines. Lighting controls: **Add directional light** (arrow-to-ground icon) next to Add spotlight. Spotlight shadows: compare with 0.2.0's screenshot; try Soft shadow quality High. Test with slow-doors, heightmap-elevation, Wall Height and GALC active. Dark scene, global illumination off (the shadow overlay is off while it's on).
+## Test checklist (0.3.0, in Foundry)
+New in 0.3.0: Ctrl/Shift + wheel on a selected directional light; Q / E on directional (altitude) and other lights (elevation); grabbing by the arrow / triangle; big-scene directional shadows sharp at any zoom, and while panning far; Add spotlight by click-drag-release; target *Follows token* (drag the token, and as a player with the GM online); tabs back, Tagger once, target sheet minimal, titles with (n); Visualize per light; live x/y/elevation/rotation in the sheet.
+
+Earlier checklist (0.2.2): replace the `penumbra` folder, return to Setup, confirm the version, launch, hard-refresh (Ctrl+F5). Console (F12): the `penumbra <version> | …` line, all three on; no "failed to start" lines. Lighting controls: **Add directional light** (arrow-to-ground icon) next to Add spotlight. Spotlight shadows: compare with 0.2.0's screenshot; try Soft shadow quality High. Test with slow-doors, heightmap-elevation, Wall Height and GALC active. Dark scene, global illumination off (the shadow overlay is off while it's on).
 1. A scene that had the Sun: one notification ("… suns turned into directional lights"); a directional light at the scene centre with an arrow; shadows as before (now soft, 1°). `api.directional.diagnose()` if not.
 2. **Arrow and rotation:** select it, Shift + mouse wheel: arrow and shadows turn together; the arrow points the way the light travels (shadows fall on that side). Change its colour: the arrow follows. If Shift + wheel doesn't rotate lights in v14, the sheet's Rotation field does; tell me and I'll add a handle.
 3. **Altitude:** give walls Wall Height tops, slide Altitude (sheet, live preview?): shadows shorten towards 90°. Walls without tops stay full.
@@ -132,12 +162,13 @@ Replace the `penumbra` folder, return to Setup, confirm 0.2.2, launch, hard-refr
 8. Performance: a big map with a directional light, Soft Shadows debug on: note `ms=` and how long a move takes.
 
 ## Open questions
-- Does Shift + mouse wheel rotate Ambient Lights in v14 (core's `rotatableObjects`)? If not, a rotation handle on the arrow.
-- Does the sheet preview flag fields live (altitude, beam)? (Open since Spot.)
+- WASD for lights: does core move selected lights with W/A/S/D (or only the arrow keys) in v14? (Asked.)
+- Live changes save at once (no undo by closing the sheet): fine, as in Slow Doors?
 - Directional mask cost on big maps; if heavy: lower `maxTexels`, or skip walls whose shadow is entirely inside another's.
 - Settings window with a tab per feature vs the headings now in place.
 
 ## Roadmap
+- From the first notes, still to do: WASD for lights (pending the question above); realtime preview of module settings beyond Soft Shadows'; a performance preset beyond the quality setting if needed.
 - **Calendar moons:** tag a directional light with a moon (or the sun) from a calendar module (e.g. Simple Calendar's moons) so its orbit, and maybe colour/phase, follow the calendar. The orbit settings are where it would plug in (a fourth mode, "calendar").
 - Altitude following the time of day (sun arc), not only the direction.
 - Hard (non-soft) finite parallel shadows, so altitude works with Soft Shadows off (the Sun's "keyhole" design in `sun/NOTES.md`).

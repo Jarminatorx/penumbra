@@ -46,7 +46,7 @@ window.game = {
     get: (m, k) => settings[k], set: (m, k, v) => { settings[k] = v; }
   },
   keybindings: { register() {} },
-  i18n: { localize: k => k.split(".").pop(), format: (k, d) => k.split(".").pop() + " " + Object.values(d ?? {}).join(" ") },
+  i18n: { localize: k => (k === "DOCUMENT.AmbientLight" ? "Ambient Light" : k.split(".").pop()), format: (k, d) => k.split(".").pop() + " " + Object.values(d ?? {}).join(" ") },
   user: { isGM: true },
   modules: { get: () => ({}) }
 };
@@ -76,6 +76,7 @@ const SHEET = `
     <a data-action="tab" data-group="sheet" data-tab="advanced"><i class="fa-solid fa-cogs"></i><span>Advanced Options</span></a>
   </nav>
   <div class="tab active" data-group="sheet" data-tab="basic" data-application-part="basic">
+    <div class="form-group"><label>Name</label><div class="form-fields"><input type="text" name="name" value=""></div></div>
     <div class="form-group"><label>X</label><div class="form-fields"><input type="number" name="x" value="1000"></div></div>
     <div class="form-group"><label>Y</label><div class="form-fields"><input type="number" name="y" value="1000"></div></div>
     <div class="form-group"><label>Elevation</label><div class="form-fields"><input type="number" name="elevation" value="10"></div></div>
@@ -126,13 +127,13 @@ const result = await page.evaluate(async (SHEET) => {
   // A light document, its scene, and a sheet app.
   const lights = new Map();
   const scene = {
-    grid: { distance: 5, units: "ft" }, lights: { get: id => lights.get(id), has: id => lights.has(id), some: f => [...lights.values()].some(f) },
+    grid: { distance: 5, units: "ft" }, tokens: Object.assign([{ id: "tok1", name: "Hero" }], { get: id => (id === "tok1" ? { id, name: "Hero" } : undefined) }), lights: { get: id => lights.get(id), has: id => lights.has(id), some: f => [...lights.values()].some(f) },
     async createEmbeddedDocuments(type, docs) { return docs.map(d => { const doc = { ...d, id: d._id, parent: scene, flags: d.flags ?? {} }; lights.set(doc.id, doc); return doc; }); },
     async deleteEmbeddedDocuments(type, ids) { ids.forEach(id => lights.delete(id)); }
   };
   const mkDoc = (id, flags = {}) => {
     const doc = { id, uuid: "Scene.s.AmbientLight." + id, documentName: "AmbientLight", name: "", x: 1000, y: 1000, elevation: 10, rotation: 0, flags, parent: scene };
-    doc.update = async u => { for (const [p, v] of Object.entries(u)) { const ks = p.split("."); let o = doc; for (const k of ks.slice(0, -1)) o = (o[k] ??= {}); o[ks.at(-1)] = v; } };
+    doc.update = async (u, o) => { doc.lastOptions = o; for (const [p, v] of Object.entries(u)) { const ks = p.split("."); let o = doc; for (const k of ks.slice(0, -1)) o = (o[k] ??= {}); o[ks.at(-1)] = v; } };
     lights.set(id, doc);
     return doc;
   };
@@ -151,9 +152,14 @@ const result = await page.evaluate(async (SHEET) => {
   const shown = el => !!el && getComputedStyle(el).display !== "none";
   const order = el => [...el.querySelector(".window-content").children]
     .filter(c => shown(c) || c.classList.contains("tab"))
-    .map(c => c.classList.contains("pn-tab-head") ? "H:" + c.textContent.trim()
-      : c.classList.contains("pn-section") ? "S:" + c.dataset.pnKey
+    .map(c => c.classList.contains("pn-section") ? "S:" + c.dataset.pnKey
       : c.dataset.tab ? "T:" + c.dataset.tab : c.tagName.toLowerCase());
+  // A tab click (core's tab switching, faked).
+  const showTab = (el, t) => {
+    for (const x of el.querySelectorAll("[data-tab]")) x.classList.toggle("active", x.dataset.tab === t);
+    el.querySelector(`nav [data-tab="${t}"]`).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  };
+  const frame = () => new Promise(r => requestAnimationFrame(() => r()));
 
   /* 1. An ordinary light, compact layout. */
   localStorage.clear();
@@ -162,23 +168,42 @@ const result = await page.evaluate(async (SHEET) => {
   await render(app);
   const el = app.element;
   out.compact = el.classList.contains("pn-compact");
-  out.navHidden = !shown(el.querySelector("nav.tabs"));
+  out.navShown = shown(el.querySelector("nav.tabs"));
   out.order = order(el);
   out.tabsShown = ["basic", "animation", "advanced"].map(t => shown(el.querySelector(`.tab[data-tab="${t}"]`)));
-  out.heads = [...el.querySelectorAll(".pn-tab-head")].map(h => [h.textContent.trim(), !!h.querySelector(".fa-lightbulb, .fa-play, .fa-cogs"), !!h.querySelector(".pn-chev")]);
   out.hint = { hidden: !shown(el.querySelector('[name="config.angle"]').closest(".form-group").querySelector("p.hint")),
     tooltip: el.querySelector('[name="config.angle"]').closest(".form-group").querySelector("label").dataset.tooltip };
   out.softFields = [...el.querySelectorAll(".pn-soft-shadows [name]")].map(f => f.name);
-  out.type = [...el.querySelectorAll(".pn-type button")].map(b => [b.dataset.pnKind, b.classList.contains("pn-active")]);
+  out.type = [...el.querySelectorAll(".pn-type .pn-seg button")].map(b => [b.dataset.pnKind, b.classList.contains("pn-active")]);
+  {
+    const shared = await import("http://t/scripts/shared.js");
+    const seen = [];
+    Hooks.on("penumbraVisualize", (id, on) => seen.push([id, on]));
+    const vb = el.querySelector(".pn-type .pn-visualize");
+    vb.click();
+    const onNow = shared.visualized.has("L1") && vb.classList.contains("pn-active");
+    vb.click();
+    out.visualize = { button: !!vb, onNow, offAgain: !shared.visualized.has("L1") && !vb.classList.contains("pn-active"), hooks: JSON.stringify(seen) };
+  }
   out.fieldsetCollapsible = !!el.querySelector('.tab[data-tab="animation"] fieldset > legend .pn-chev');
   out.refits = app.positions;
 
-  // Collapse Basic by clicking its head; remembered per client.
-  el.querySelector('.pn-tab-head[data-pn-for="sheet:basic"]').click();
-  out.basicCollapsed = !shown(el.querySelector('.tab[data-tab="basic"]'));
+  // Another tab: Penumbra's sections hide with Basic, and the window refits.
+  const before = app.positions;
+  showTab(el, "animation");
+  await frame();
+  out.animationTab = { sections: [...el.querySelectorAll(".pn-section")].map(shown), animation: shown(el.querySelector('.tab[data-tab="animation"]')), refit: app.positions > before };
+  showTab(el, "basic");
+
+  // Collapse Soft Shadows by its legend; remembered per client.
+  el.querySelector(".pn-soft-shadows > legend").click();
+  out.softCollapsed = el.querySelector(".pn-soft-shadows").classList.contains("pn-collapsed");
   out.stored = JSON.parse(localStorage.getItem("penumbra.lightConfig.collapsed") ?? "{}");
+  el.querySelector(".pn-soft-shadows > legend").click();
 
   // Foundry re-renders the Basic part: a new element replaces the old one.
+  // Tagger-like: another module appends its fieldset on every render.
+  const tagger = () => { const fs = document.createElement("fieldset"); fs.innerHTML = '<legend>Tagger</legend><div class="form-group"><label>Tags</label><input name="flags.tagger.tags"></div>'; el.querySelector('.tab[data-tab="basic"]').append(fs); };
   const fresh = document.createElement("div");
   fresh.innerHTML = SHEET;
   const newBasic = fresh.querySelector('.tab[data-tab="basic"]');
@@ -187,19 +212,35 @@ const result = await page.evaluate(async (SHEET) => {
   oldBasic.replaceWith(newBasic);
   // Unsaved edit in the soft section survives re-renders.
   el.querySelector('[name="flags.penumbra.shadows.size"]').value = "1.25";
+  tagger();
+  await render(app);
+  tagger();
+  await render(app);
+  tagger();
   await render(app);
   out.afterRerender = {
-    heads: el.querySelectorAll(".pn-tab-head").length,
     sections: el.querySelectorAll(".pn-section").length,
-    basicStillCollapsed: !shown(el.querySelector('.tab[data-tab="basic"]')),
     order: order(el),
-    keptEdit: el.querySelector('[name="flags.penumbra.shadows.size"]').value
+    keptEdit: el.querySelector('[name="flags.penumbra.shadows.size"]').value,
+    taggers: [...el.querySelectorAll("fieldset > legend")].filter(l => l.textContent.trim() === "Tagger").length
   };
-  el.querySelector('.pn-tab-head[data-pn-for="sheet:basic"]').click();   // open it again
 
   // The form saves Penumbra's fields along with core's.
   const fd = new FormData(el);
   out.formData = { mode: fd.get("flags.penumbra.shadows.mode"), size: fd.get("flags.penumbra.shadows.size"), dim: fd.get("config.dim") };
+
+  // Position applies live: saved as it changes, without re-rendering the sheet.
+  {
+    const xi = el.querySelector('[name="x"]');
+    xi.value = "1234"; xi.dispatchEvent(new Event("change", { bubbles: true }));
+    await tick();
+    const dimEl = el.querySelector('[name="config.dim"]');
+    const renders = app.renders;
+    out.live = { x: doc.x, render: doc.lastOptions?.render, rerendered: app.renders !== renders };
+    dimEl.value = "45"; dimEl.dispatchEvent(new Event("change", { bubbles: true }));
+    await tick();
+    out.live.dimUntouched = doc.config?.dim === undefined;
+  }
 
   // Soft shadows don't apply to emission cones or lights walls don't block.
   const angle = el.querySelector('[name="config.angle"]');
@@ -267,12 +308,27 @@ const result = await page.evaluate(async (SHEET) => {
   const tdoc = mkDoc("T1", { penumbra: { spot: { role: "target" } } });
   const tapp = mkApp(tdoc, 560);
   await render(tapp);
+  const te = tapp.element;
   out.target = {
-    note: !!tapp.element.querySelector(".pn-type .pn-note"), buttons: tapp.element.querySelectorAll(".pn-type button").length,
-    soft: !!tapp.element.querySelector(".pn-soft-shadows"), spot: !!tapp.element.querySelector(".pn-spot"),
-    dimmed: [...tapp.element.querySelectorAll(".form-group.pn-na [name]")].map(f => f.name).sort(),
-    title: tapp.element.querySelector(".window-title").textContent
+    sections: [...te.querySelectorAll(".pn-section")].map(x => x.dataset.pnKey),
+    followOptions: [...te.querySelectorAll('.pn-target select[name="flags.penumbra.spot.follow"] option')].map(o => o.value),
+    shownFields: [...te.querySelectorAll("[name]")].filter(f => shown(f.closest(".form-group") ?? f) && shown(f.closest(".tab") ?? f) && shown(f.closest("fieldset") ?? f)).map(f => f.name),
+    nav: shown(te.querySelector("nav.tabs")), otherTabs: ["animation", "advanced"].map(t => shown(te.querySelector(`.tab[data-tab="${t}"]`))),
+    title: te.querySelector(".window-title").textContent
   };
+  // It stops being a target: everything comes back.
+  tdoc.flags = {};
+  await render(tapp);
+  tdoc.name = "TargetName (7)";
+  te.querySelector(".window-title").textContent = "Ambient Light: TargetName (7)";
+  delete te.querySelector(".window-title").dataset.pnCore;
+  tdoc.flags = { penumbra: { spot: { role: "target" } } };
+  await render(tapp);
+  out.target.titleWithName = te.querySelector(".window-title").textContent;
+  tdoc.flags = {};
+  await render(tapp);
+  out.target.restored = te.querySelectorAll(".pn-target-hide").length === 0 && shown(te.querySelector("nav.tabs"));
+  tapp.element.remove();
   // A directional light, freshly opened (for the screenshot).
   const ddoc = mkDoc("D1", { penumbra: { directional: { altitude: 60, orbit: "worldtime", speed: 6, dayLength: 24, epoch: 0, worldEpoch: 0 } } });
   ddoc.rotation = 135;
@@ -287,7 +343,7 @@ const result = await page.evaluate(async (SHEET) => {
   await render(papp);
   const pb = papp.element.querySelector('.tab[data-tab="basic"]');
   out.plain = { compact: papp.element.classList.contains("pn-compact"), nav: shown(papp.element.querySelector("nav.tabs")),
-    inBasic: [...pb.querySelectorAll(":scope > .pn-section")].map(s => s.dataset.pnKey), animationHidden: !shown(papp.element.querySelector('.tab[data-tab="animation"]')) };
+    order: order(papp.element), hintShown: shown(papp.element.querySelector('[name="config.angle"]').closest(".form-group").querySelector("p.hint")) };
   game.settings.set("penumbra", "lightConfig.compact", true);
 
   /* 7. Players get the compact layout but no Penumbra sections. */
@@ -324,20 +380,23 @@ const errors = logs.filter(l => /PAGEERROR|error/i.test(l));
 if (errors.length) console.log(errors.join("\n"));
 const r = result;
 expect(!errors.length, "no page errors");
-expect(r.compact && r.navHidden, "compact: tab nav hidden");
-expect(JSON.stringify(r.order) === JSON.stringify(["H:Basic Configuration", "T:basic", "S:pn:type", "S:pn:shadows", "H:Light Animation", "T:animation", "H:Advanced Options", "T:advanced", "footer"]),
-  `one column: Basic, then Penumbra's sections, then the other tabs (${r.order.join(" | ")})`);
-expect(JSON.stringify(r.tabsShown) === "[true,true,false]", `all tabs shown, Advanced collapsed by default (${r.tabsShown})`);
-expect(r.heads.every(([t, icon, chev]) => t && icon && chev), "tab headings carry the tab's label, icon and a chevron");
+expect(r.compact && r.navShown, "core's tabs stay tabs (nav shown)");
+expect(JSON.stringify(r.order) === JSON.stringify(["nav", "S:pn:type", "T:basic", "S:pn:shadows", "T:animation", "T:advanced", "footer"]),
+  `Light type above the Basic tab, Soft Shadows below it (${r.order.join(" | ")})`);
+expect(JSON.stringify(r.tabsShown) === "[true,false,false]", `one tab shown at a time (${r.tabsShown})`);
 expect(r.hint.hidden && /angle of emission/.test(r.hint.tooltip ?? ""), "core hints become (?) tooltips");
 expect(JSON.stringify(r.softFields) === JSON.stringify(["flags.penumbra.shadows.mode", "flags.penumbra.shadows.size", "flags.penumbra.shadows.darkness"]), `Soft Shadows fields named after flags.penumbra.shadows (${r.softFields})`);
 expect(JSON.stringify(r.type) === '[["point",true],["spot",false],["directional",false]]', `Light type: Point / Spotlight / Directional, Point active (${JSON.stringify(r.type)})`);
 expect(r.fieldsetCollapsible, "core fieldsets collapse by their legend");
+expect(r.visualize.button && r.visualize.onNow && r.visualize.offAgain && r.visualize.hooks === '[["L1",true],["L1",false]]', `per-light Visualize button toggles this light only (${JSON.stringify(r.visualize)})`);
 expect(r.refits > 0, "window refitted after layout");
-expect(r.basicCollapsed && r.stored["tab:basic"] === true, "clicking a heading collapses its section and remembers it");
-expect(r.afterRerender.heads === 3 && r.afterRerender.sections === 2 && r.afterRerender.basicStillCollapsed && r.afterRerender.order[1] === "T:basic" && r.afterRerender.keptEdit === "1.25",
-  `re-render of a part: headings re-placed not duplicated, state kept, sections not rebuilt (${JSON.stringify(r.afterRerender)})`);
+expect(r.animationTab.animation && r.animationTab.sections.every(v => !v) && r.animationTab.refit, `Light Animation tab: Penumbra's sections hide with Basic, window refits (${JSON.stringify(r.animationTab)})`);
+expect(r.softCollapsed && r.stored["pn:shadows"] === true, "a section's legend collapses it, remembered");
+expect(r.afterRerender.sections === 2 && JSON.stringify(r.afterRerender.order) === JSON.stringify(r.order) && r.afterRerender.keptEdit === "1.25",
+  `re-render of the Basic part: sections kept in place, not rebuilt (unsaved input kept) (${JSON.stringify(r.afterRerender)})`);
+expect(r.afterRerender.taggers === 1, `a module's section added on every render (Tagger) appears once (${r.afterRerender.taggers})`);
 expect(r.formData.mode === "default" && r.formData.size === "1.25" && r.formData.dim === "40", `the form submits Penumbra's fields with core's (${JSON.stringify(r.formData)})`);
+expect(r.live.x === 1234 && r.live.render === false && !r.live.rerendered && r.live.dimUntouched, `x/y/elevation/rotation apply live (saved, no re-render); other core fields left to core (${JSON.stringify(r.live)})`);
 expect(r.coneDims && r.wallsOffDims && r.backOn, "Soft Shadows dimmed with a note for emission cones and lights walls don't block, live");
 expect(r.converted.role === "source" && r.converted.target === "target" && r.converted.elevation >= 30 && r.converted.rerendered,
   `Spotlight button: light becomes a source, target created, raised, sheet re-rendered (${JSON.stringify(r.converted)})`);
@@ -347,7 +406,7 @@ expect(["role", "targetId", "cone", "penumbra", "dropoff", "falloff", "range", "
 expect(JSON.stringify(r.spotSheet.dimmed) === JSON.stringify(["config.angle", "config.attenuation", "config.bright", "config.dim", "rotation"]) && /IgnoredBySpot/.test(r.spotSheet.note),
   `fields a spotlight ignores are dimmed with a note (${r.spotSheet.dimmed})`);
 expect(r.spotSheet.coneIgnored, "a spotlight's Soft Shadows don't dim for an emission angle (it's ignored)");
-expect(r.spotSheet.title === "SourceName" && /UpdateButton/.test(r.spotSheet.button), "sheet title and button renamed for spotlights");
+expect(r.spotSheet.title === "SourceName Configuration" && /UpdateButton/.test(r.spotSheet.button), `sheet title and button follow the kind (${r.spotSheet.title})`);
 expect(r.readout === "55°", `slider readout follows the slider (${r.readout})`);
 expect(r.spotForm.role === "source" && r.spotForm.targetId && r.spotForm.cone === "55", "the form keeps role and target with the beam (safe for lights on the standalone module's flags)");
 expect(r.dirSheet.spotFlags === null && r.dirSheet.targetDeleted && r.dirSheet.dirFlags?.altitude === 45 && r.dirSheet.active === "directional",
@@ -358,15 +417,17 @@ expect(JSON.stringify(r.dirSheet.order.filter(x => x.startsWith("S:"))) === '["S
 expect(r.dirSheet.softSizeUnit === "°" && r.dirSheet.softSizeLabel?.startsWith("AngularSize"), `Soft Shadows size is an angle for directional lights (${r.dirSheet.softSizeLabel}, ${r.dirSheet.softSizeUnit})`);
 expect(JSON.stringify(r.dirSheet.dimmed) === JSON.stringify(["config.angle", "config.attenuation", "config.bright", "config.dim", "elevation"]) && /RotationIsDirection/.test(r.dirSheet.rotationNote),
   `directional: radius, angle, attenuation, elevation dimmed; Rotation explained as its direction (${r.dirSheet.dimmed})`);
-expect(r.dirSheet.title === "Name", `directional sheet title (${r.dirSheet.title})`);
+expect(r.dirSheet.title === "Name Configuration", `directional sheet title (${r.dirSheet.title})`);
 expect(JSON.stringify(r.dirSheet.orbitRows) === "[false,true]", `orbit rows dim by mode (real time: speed on, day length dimmed) (${r.dirSheet.orbitRows})`);
 expect(r.unconverted.flags === null && r.unconverted.active === "point" && JSON.stringify(r.unconverted.sections) === '["pn:type","pn:shadows"]' && r.unconverted.dimmed === 0
   && !/RotationIsDirection/.test(r.unconverted.rotationNote) && r.unconverted.title === "Ambient Light Configuration" && r.unconverted.button === "Update Light Source",
   `Point button: flags null, sheet back to core's (no dimming, notes, renames) (${JSON.stringify(r.unconverted)})`);
-expect(r.target.note && r.target.buttons === 0 && !r.target.soft && !r.target.spot && r.target.dimmed.length === 8 && r.target.dimmed.every(n => n.startsWith("config.")) && r.target.title === "TargetName",
-  `spotlight target: a note instead of the type buttons, no other sections, its light fields dimmed (${r.target.dimmed.length})`);
-expect(!r.plain.compact && r.plain.nav && JSON.stringify(r.plain.inBasic) === '["pn:type","pn:shadows"]' && r.plain.animationHidden,
-  `compact off: core's tabs, Penumbra's sections at the end of Basic (${JSON.stringify(r.plain)})`);
+expect(JSON.stringify(r.target.sections) === '["pn:target"]' && JSON.stringify(r.target.followOptions) === '["","tok1"]' && JSON.stringify(r.target.shownFields) === '["flags.penumbra.spot.follow","name","x","y","elevation"]' && !r.target.nav && r.target.otherTabs.every(v => !v),
+  `spotlight target: only name, position, elevation and what it follows; no tabs (${JSON.stringify(r.target)})`);
+expect(r.target.title === "TargetName Configuration" && r.target.titleWithName === "Ambient Light: TargetName (7)", `target title: kind, or left alone when it shows the light's numbered name (${r.target.title} / ${r.target.titleWithName})`);
+expect(r.target.restored, "no longer a target: the rest of the sheet is back");
+expect(!r.plain.compact && r.plain.nav && JSON.stringify(r.plain.order) === JSON.stringify(["nav", "S:pn:type", "T:basic", "S:pn:shadows", "T:animation", "T:advanced", "footer"]) && r.plain.hintShown,
+  `compact off: same sections, core's own hints and spacing (${JSON.stringify(r.plain)})`);
 expect(r.player.compact && r.player.sections === 0, "players: compact layout, no Penumbra sections");
 expect(JSON.stringify(r.settings.heads) === JSON.stringify(["General", "SoftShadows", "Spot", "Directional"]) && r.settings.dirCollapsed,
   `settings window: one collapsible heading per feature (${r.settings.heads})`);

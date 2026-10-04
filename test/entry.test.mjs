@@ -97,10 +97,10 @@ check(typeof softHooks.finishShapes === "function", "Soft Shadows registered its
 if (OFF) {
   check(AmbientLight.prototype.initializeLightSource === original.al, "spot off: AmbientLight not patched");
   check(!(hooks.getSceneControlButtons ?? []).length, "spot and directional off: no Lighting tools");
-  check(keybindings["penumbra.spotRaise"]?.onDown() === false, "spot off: its keys are registered (init only) but inert");
+  check(keybindings["penumbra.softShadowsToggle"] && keybindings["penumbra.lightRaise"]?.onDown() === false, "features off: keys registered (init only); Q/E pass on with nothing selected");
 } else {
   check(AmbientLight.prototype.initializeLightSource !== original.al, "Spot patched AmbientLight");
-  check(!!keybindings["penumbra.spotRaise"] && !!keybindings["penumbra.softShadowsToggle"], "keybindings under the merged module");
+  check(!!keybindings["penumbra.lightRaise"] && !!keybindings["penumbra.softShadowsToggle"], "keybindings under the merged module");
   check((hooks.getSceneControlButtons ?? []).length === (BROKEN ? 1 : 2), BROKEN ? "broken: only Spot adds its tools" : "Spot and Directional add their Lighting tools");
 }
 check((hooks.renderAmbientLightConfig ?? []).length === 1, "one light-sheet hook (the compact panel), not one per feature");

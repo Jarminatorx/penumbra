@@ -18,7 +18,7 @@
  * - The source emits the spotlight (its colour, intensity, luminosity and
  *   animation come from its own light config). The target emits nothing.
  * - Several sources may point at one target.
- * - Q / E raise and lower the elevation of selected spotlight parts.
+ * - Q / E (light-config.js) raise and lower selected lights, spotlight parts included.
  * - Any Ambient Light can be made a spotlight from its sheet (a target is
  *   created for it), and turned back into an ordinary light.
  *
@@ -49,8 +49,8 @@
  */
 
 import { spotGeometry, clipConvex } from "./spot-geometry.js";
-import { MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind } from "./shared.js";
-import { within, worldPos, lightHandles, peelLight, unpeelLight } from "./carrier.js";
+import { MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized } from "./shared.js";
+import { within, worldPos, lightHandles, peelLight, unpeelLight, tintOf } from "./carrier.js";
 
 const FEATURE = "spot";
 const LEGACY_ID = LEGACY_IDS.spot;
@@ -477,36 +477,16 @@ export function registerSettings() {
     hint: "PENUMBRA.Spot.Feature.Hint",
     scope: "world", config: true, type: Boolean, default: true, requiresReload: true
   });
+  // No longer used (Visualize is per light now, from its sheet); kept so the
+  // migration from the standalone module has somewhere to write.
   game.settings.register(MODULE_ID, S("visualize"), {
-    scope: "client", config: false, type: Boolean, default: false,
-    onChange: () => scheduleOverlay()
+    scope: "client", config: false, type: Boolean, default: false
   });
   game.settings.register(MODULE_ID, S("debug"), {
     name: "PENUMBRA.Spot.Debug.Name",
     hint: "PENUMBRA.Spot.Debug.Hint",
     scope: "client", config: true, type: Boolean, default: false,
     onChange: value => { debug = value; }
-  });
-
-  // Keybindings can only be registered during init; inert while the feature is off.
-  // Q / E: lower / raise selected spotlight parts. Only acts on spotlight
-  // lights; otherwise passes the key on to anything else bound to it.
-  const precedence = CONST.KEYBINDING_PRECEDENCE?.PRIORITY;
-  game.keybindings.register(MODULE_ID, "spotRaise", {
-    name: "PENUMBRA.Spot.Keys.Raise.Name",
-    hint: "PENUMBRA.Spot.Keys.Raise.Hint",
-    editable: [{ key: "KeyE" }],
-    repeat: true,
-    precedence,
-    onDown: () => active && nudgeElevation(+1)
-  });
-  game.keybindings.register(MODULE_ID, "spotLower", {
-    name: "PENUMBRA.Spot.Keys.Lower.Name",
-    hint: "PENUMBRA.Spot.Keys.Lower.Hint",
-    editable: [{ key: "KeyQ" }],
-    repeat: true,
-    precedence,
-    onDown: () => active && nudgeElevation(-1)
   });
 }
 
@@ -604,7 +584,7 @@ function flushReaim() {
   let n = 0;
   for (const id of pendingTargets) {
     for (const light of sourcesFor(id)) {
-      try { light.initializeLightSource(); n++; }
+      try { light.initializeLightSource(); peelAmbientLight(light); n++; }
       catch (err) { console.error(`${MODULE_ID} | spot | failed to re-aim light ${light.id}`, err); }
     }
   }
@@ -615,16 +595,39 @@ function flushReaim() {
 
 /**
  * Spotlight parts don't use the light's radius: hide its field (the radius
- * circle) and the resize handle (carrier.js). Targets get a crosshair.
+ * circle) and the resize handle (carrier.js). Targets get a crosshair; a
+ * source gets a triangle in its tint, its tip at the light and its wide side
+ * towards the target (a disc when the target is straight below it).
  */
 function peelAmbientLight(light) {
   try {
-    const r = (canvas.dimensions?.size ?? 100) * 0.3;
-    peelLight(light, isTarget(light.document) ? (m, cx, cy) => {
-      m.lineStyle(Math.max(2, r / 8), 0x00d0ff, 1).drawCircle(cx, cy, r * 0.7)
-        .moveTo(cx - r * 1.3, cy).lineTo(cx - r * 0.35, cy).moveTo(cx + r * 0.35, cy).lineTo(cx + r * 1.3, cy)
-        .moveTo(cx, cy - r * 1.3).lineTo(cx, cy - r * 0.35).moveTo(cx, cy + r * 0.35).lineTo(cx, cy + r * 1.3);
-    } : null);
+    const g = canvas.dimensions?.size ?? 100;
+    const r = g * 0.3;
+    const doc = light.document;
+    let draw;
+    if (isTarget(doc)) {
+      draw = (m, cx, cy) => {
+        m.lineStyle(Math.max(2, r / 8), 0x00d0ff, 1).drawCircle(cx, cy, r * 0.7)
+          .moveTo(cx - r * 1.3, cy).lineTo(cx - r * 0.35, cy).moveTo(cx + r * 0.35, cy).lineTo(cx + r * 1.3, cy)
+          .moveTo(cx, cy - r * 1.3).lineTo(cx, cy - r * 0.35).moveTo(cx, cy + r * 0.35).lineTo(cx, cy + r * 1.3);
+      };
+    } else {
+      const t = targetPosition(spotFlags(doc).targetId);
+      const dx = t ? t.x - doc.x : 0, dy = t ? t.y - doc.y : 0, d = Math.hypot(dx, dy);
+      draw = (m, cx, cy) => {
+        m.lineStyle(Math.max(2, g / 30), 0x000000, 0.85).beginFill(tintOf(doc), 0.95);
+        if (d < g * 0.05) m.drawCircle(cx, cy, g * 0.22);
+        else {
+          // Tip at the light, 0.75 grid long, 0.6 wide at its far end.
+          const ux = dx / d, uy = dy / d, len = g * 0.75, half = g * 0.3;
+          const bx = cx + ux * len, by = cy + uy * len;
+          m.drawPolygon([cx, cy, bx - uy * half, by + ux * half, bx + uy * half, by - ux * half]);
+        }
+        m.endFill();
+      };
+    }
+    // The whole marker grabs the light, not just its centre dot.
+    peelLight(light, draw, { grab: isTarget(doc) ? r * 1.3 : g * 0.45 });
   } catch (err) {
     console.error(`${MODULE_ID} | spot | failed to tidy a spotlight's light controls`, err);
   }
@@ -685,6 +688,10 @@ function installHooks() {
     deleteTargetIfUnused(doc.parent, spotFlags(doc).targetId, doc.id);
   });
 
+  Hooks.on("penumbraVisualize", () => scheduleOverlay());
+  installFollowHooks();
+  Hooks.on("canvasTearDown", () => endPlacement());
+
   Hooks.on("getSceneControlButtons", controls => {
     if (!game.user.isGM || !controls?.lighting?.tools) return;
     controls.lighting.tools["penumbra-spot-add"] = {
@@ -693,21 +700,97 @@ function installHooks() {
       icon: "fa-solid fa-bullseye",
       button: true,
       order: 101,
-      onChange: () => createSpotlight().catch(err => {
-        console.error(`${MODULE_ID} | spot | failed to create a spotlight`, err);
-        ui.notifications.error(L("Error"));
-      })
-    };
-    controls.lighting.tools["penumbra-spot-visualize"] = {
-      name: "penumbra-spot-visualize",
-      title: "PENUMBRA.Spot.Tools.Visualize",
-      icon: "fa-solid fa-draw-polygon",
-      toggle: true,
-      active: game.settings.get(MODULE_ID, S("visualize")),
-      order: 102,
-      onChange: (event, active) => game.settings.set(MODULE_ID, S("visualize"), !!active)
+      onChange: () => armPlacement()
     };
   });
+}
+
+/* -------------------------------------------- */
+/*  Placing a spotlight: click, drag, release   */
+/* -------------------------------------------- */
+
+/*
+ * After the Add spotlight tool: press on the canvas where the light goes,
+ * drag to where it points, release (target there). A click without a drag
+ * aims it four squares east. Escape or right click cancels. Pointer events
+ * are caught (capture phase, on window) before the canvas sees them, so core
+ * doesn't start its own light drag.
+ */
+const placing = { armed: false, start: null, preview: null, abort: null };
+
+function clientToCanvas(ev) {
+  if (typeof canvas.canvasCoordinatesFromClient === "function") return canvas.canvasCoordinatesFromClient({ x: ev.clientX, y: ev.clientY });
+  const view = canvas.app.view, r = view.getBoundingClientRect();
+  const p = { x: (ev.clientX - r.left) * (canvas.app.renderer.screen.width / r.width), y: (ev.clientY - r.top) * (canvas.app.renderer.screen.height / r.height) };
+  return canvas.stage.worldTransform.applyInverse(p);
+}
+
+function drawPlacement(a, b) {
+  let g = placing.preview;
+  if (!g || g.destroyed) {
+    g = placing.preview = new PIXI.Graphics();
+    g.eventMode = "none";
+    canvas.interface?.addChild(g);
+  }
+  const size = canvas.dimensions.size, w = Math.max(2, size / 25);
+  g.clear();
+  const d = Math.hypot(b.x - a.x, b.y - a.y);
+  if (d > size * 0.25) {
+    const ux = (b.x - a.x) / d, uy = (b.y - a.y) / d, len = size * 0.75, half = size * 0.3;
+    g.lineStyle(w * 0.6, 0x00d0ff, 0.9).moveTo(a.x, a.y).lineTo(b.x, b.y);
+    g.lineStyle(w * 0.6, 0x000000, 0.85).beginFill(0xffffff, 0.9)
+      .drawPolygon([a.x, a.y, a.x + ux * len - uy * half, a.y + uy * len + ux * half, a.x + ux * len + uy * half, a.y + uy * len - ux * half]).endFill();
+    g.lineStyle(w * 0.75, 0x00d0ff, 1).drawCircle(b.x, b.y, size * 0.2);
+  } else {
+    g.lineStyle(w * 0.6, 0x000000, 0.85).beginFill(0xffffff, 0.9).drawCircle(a.x, a.y, size * 0.2).endFill();
+  }
+}
+
+function endPlacement() {
+  placing.abort?.abort();
+  placing.preview?.parent?.removeChild(placing.preview);
+  placing.preview?.destroy();
+  Object.assign(placing, { armed: false, start: null, preview: null, abort: null });
+}
+
+/** Arm click-drag-release placement (GM, Lighting layer). */
+export function armPlacement() {
+  if (!game.user.isGM || !canvas?.ready) return;
+  endPlacement();
+  if (canvas.lighting && !canvas.lighting.active) canvas.lighting.activate();
+  placing.armed = true;
+  const abort = placing.abort = new AbortController();
+  const opts = { capture: true, signal: abort.signal };
+  const onCanvas = ev => ev.target === canvas.app?.view;
+  const swallow = ev => { ev.preventDefault(); ev.stopImmediatePropagation(); };
+  globalThis.addEventListener("pointerdown", ev => {
+    if (!onCanvas(ev)) return;
+    swallow(ev);
+    if (ev.button !== 0) { endPlacement(); return; }
+    placing.start = clientToCanvas(ev);
+    drawPlacement(placing.start, placing.start);
+  }, opts);
+  globalThis.addEventListener("pointermove", ev => {
+    if (!placing.start) return;
+    swallow(ev);
+    drawPlacement(placing.start, clientToCanvas(ev));
+  }, opts);
+  globalThis.addEventListener("pointerup", ev => {
+    if (!placing.start) return;
+    swallow(ev);
+    const a = placing.start, b = clientToCanvas(ev);
+    endPlacement();
+    const g = canvas.dimensions.size;
+    const dragged = Math.hypot(b.x - a.x, b.y - a.y) > g * 0.25;
+    const target = dragged ? b : { x: a.x + 4 * g, y: a.y };
+    createSpotlight({ x: a.x, y: a.y, targetX: target.x, targetY: target.y }).catch(err => {
+      console.error(`${MODULE_ID} | spot | failed to create a spotlight`, err);
+      ui.notifications.error(L("Error"));
+    });
+  }, opts);
+  globalThis.addEventListener("keydown", ev => { if (ev.key === "Escape") { swallow(ev); endPlacement(); } }, opts);
+  globalThis.addEventListener("contextmenu", ev => { if (onCanvas(ev)) { swallow(ev); endPlacement(); } }, opts);
+  ui.notifications?.info(L("PlaceHint"));
 }
 
 /** Delete a target light unless a source other than `exceptId` still points at it. */
@@ -715,20 +798,6 @@ function deleteTargetIfUnused(scene, targetId, exceptId) {
   if (!targetId || !scene?.lights?.has(targetId)) return;
   const stillUsed = scene.lights.some(l => l.id !== exceptId && isSource(l) && spotFlags(l).targetId === targetId);
   if (!stillUsed) scene.deleteEmbeddedDocuments("AmbientLight", [targetId]).catch(err => console.error(MODULE_ID, err));
-}
-
-/* -------------------------------------------- */
-/*  Q / E elevation                             */
-/* -------------------------------------------- */
-
-function nudgeElevation(direction) {
-  if (!canvas?.ready || !canvas.lighting?.active) return false;
-  const docs = (canvas.lighting.controlled ?? []).map(l => l.document).filter(isSpotPart);
-  if (!docs.length) return false;
-  const step = Number(canvas.scene.grid.distance) || 1;
-  const updates = docs.map(d => ({ _id: d.id, elevation: Math.round(((Number(d.elevation) || 0) + direction * step) * 100) / 100 }));
-  canvas.scene.updateEmbeddedDocuments("AmbientLight", updates).catch(err => console.error(MODULE_ID, err));
-  return true;
 }
 
 /* -------------------------------------------- */
@@ -756,9 +825,9 @@ async function createLights(scene, docs) {
 }
 
 /** A target light's data. */
-function targetData(id, x, y, elevation, unit) {
+function targetData(id, x, y, elevation, unit, name = L("TargetName")) {
   return {
-    _id: id, name: L("TargetName"), x, y, elevation, walls: false, vision: false,
+    _id: id, name, x, y, elevation, walls: false, vision: false,
     // Non-zero radius so the placeable has a normal size; it emits nothing.
     config: { bright: 0, dim: unit },
     flags: { [MODULE_ID]: { [FLAG_KEY]: { role: "target" } } }
@@ -785,14 +854,20 @@ async function createSpotlight(options = {}) {
   const sz = options.elevation ?? tz + 12 * unit;
 
   const sourceId = foundry.utils.randomID(), targetId = foundry.utils.randomID();
+  // Numbered like core's lights: "Spotlight (12)", "Spotlight target (13)".
+  const sourceName = numberedName(scene, L("SourceName"));
+  const targetName = numberedName(scene, L("TargetName"), [sourceName]);
+  // Colour, intensity and the rest: core's defaults, as for any new light
+  // (options.color etc. override). Radius is only a placeholder: the
+  // spotlight sizes itself to its pool.
+  const config = { bright: unit, dim: 2 * unit };
+  for (const k of ["color", "alpha", "luminosity"]) if (options[k] !== undefined) config[k] = options[k];
   const docs = [
     {
-      _id: sourceId, name: L("SourceName"), x: sx, y: sy, elevation: sz, walls: true, vision: false,
-      // Radius here is only a placeholder: the spotlight sizes itself to its pool.
-      config: { bright: unit, dim: 2 * unit, color: "#fff6e0", alpha: 0.25, luminosity: 0.5 },
+      _id: sourceId, name: sourceName, x: sx, y: sy, elevation: sz, walls: true, vision: false, config,
       flags: { [MODULE_ID]: { [FLAG_KEY]: { role: "source", targetId, ...beamFrom(options) } } }
     },
-    targetData(targetId, tx, ty, tz, unit)
+    targetData(targetId, tx, ty, tz, unit, targetName)
   ];
   const created = await createLights(scene, docs);
   if (canvas.lighting && !canvas.lighting.active) canvas.lighting.activate();
@@ -813,10 +888,13 @@ export async function makeSpotlight(lightDoc, options = {}) {
   const unit = Number(scene?.grid?.distance) || 5;
   const floor = options.targetElevation ?? 0;
   const targetId = foundry.utils.randomID();
-  await createLights(scene, [targetData(targetId, Math.round(options.targetX ?? doc.x + 2 * g), Math.round(options.targetY ?? doc.y), floor, unit)]);
+  await createLights(scene, [targetData(targetId, Math.round(options.targetX ?? doc.x + 2 * g), Math.round(options.targetY ?? doc.y), floor, unit,
+    numberedName(scene, L("TargetName")))]);
   const elevation = Math.max(Number(doc.elevation) || 0, floor + 6 * unit);
+  const name = renamedFor(doc, "spot");
   await doc.update({
     elevation,
+    ...(name ? { name } : {}),
     [flagField(FLAG_KEY)]: { role: "source", targetId, ...beamFrom(options) }
   });
   return scene.lights.get(targetId) ?? null;
@@ -831,7 +909,8 @@ export async function makeOrdinary(lightDoc) {
   const doc = lightDoc?.document ?? lightDoc;
   if (!game.user.isGM || !isSource(doc)) return;
   const targetId = spotFlags(doc).targetId;
-  await doc.update({ [flagField(FLAG_KEY)]: null });
+  const name = renamedFor(doc, "point");
+  await doc.update({ ...(name ? { name } : {}), [flagField(FLAG_KEY)]: null });
   deleteTargetIfUnused(doc.parent, targetId, doc.id);
 }
 
@@ -873,7 +952,7 @@ function makeText(text, size, color) {
  */
 function drawOverlay() {
   clearOverlay();
-  if (!canvas?.ready || !game.user.isGM || !game.settings.get(MODULE_ID, S("visualize"))) return;
+  if (!canvas?.ready || !game.user.isGM || !visualized.size) return;
   const layer = canvas.lighting;
   if (!layer) return;
   const root = new PIXI.Container();
@@ -887,7 +966,8 @@ function drawOverlay() {
   const k = pxPerUnit();
   const fmt = v => `${Math.round(v * 10) / 10} ${units}`.trim();
 
-  const sources = [...(layer.placeables ?? []), ...(layer.preview?.children ?? [])].filter(l => isSource(l.document));
+  // Visualized sources (per light, from the sheet); a dragged preview follows its light.
+  const sources = [...(layer.placeables ?? []), ...(layer.preview?.children ?? [])].filter(l => isSource(l.document) && visualized.has(l.document.id));
   for (const light of sources) {
     const doc = light.document;
     const spot = light._penumbraSpot ?? computeSpot(doc);
@@ -980,6 +1060,119 @@ export function buildSheetSection(doc, ui) {
   return fieldset;
 }
 
+/**
+ * A target's sheet section: which token (if any) it follows. Following, the
+ * target sits under the token's centre at its elevation, moving with it live
+ * (drags and movement animation) and saved when the token's move is saved.
+ * Also takes a token dropped onto it (from the Token HUD / sidebar drag data).
+ */
+export function buildTargetSection(doc, ui) {
+  const fieldset = document.createElement("fieldset");
+  fieldset.className = "pn-section pn-target";
+  fieldset.dataset.pnKey = "pn:target";
+  const current = spotFlags(doc)?.follow ?? "";
+  const tokens = [...(doc.parent?.tokens ?? [])].map(t => [t.id, t.name || t.id]).sort((a, b) => a[1].localeCompare(b[1]));
+  if (current && !tokens.some(([id]) => id === current)) tokens.unshift([current, L("FollowMissing")]);
+  fieldset.innerHTML = `<legend><i class="fa-solid fa-person-walking-arrow-right pn-icon"></i>${L("Follow")}</legend>
+    <div class="pn-grid">
+      ${ui.row(L("FollowToken"), L("FollowHint"), ui.select(flagField(`${FLAG_KEY}.follow`), current, [["", L("FollowNone")], ...tokens]))}
+    </div>
+    <p class="pn-note pn-drop-note"><i class="fa-solid fa-hand-pointer"></i>${L("FollowDrop")}</p>`;
+  const select = fieldset.querySelector("select");
+  const apply = async id => {
+    select.value = id ?? "";
+    await doc.update({ [flagField(`${FLAG_KEY}.follow`)]: id || null });
+    if (id) snapToToken(doc);
+  };
+  select.addEventListener("change", ev => { ev.stopPropagation(); apply(select.value).catch(err => console.error(MODULE_ID, err)); });
+  fieldset.addEventListener("dragover", ev => ev.preventDefault());
+  fieldset.addEventListener("drop", ev => {
+    ev.preventDefault();
+    let data;
+    try { data = JSON.parse(ev.dataTransfer?.getData("text/plain") || "{}"); } catch { return; }
+    const id = tokenIdFromDrop(data, doc.parent);
+    if (!id) return ui.notifyError?.(L("FollowDropBad"));
+    if (!select.querySelector(`option[value="${id}"]`)) select.insertAdjacentHTML("beforeend", `<option value="${id}">${doc.parent.tokens.get(id)?.name ?? id}</option>`);
+    apply(id).catch(err => console.error(MODULE_ID, err));
+  });
+  return fieldset;
+}
+
+/** A token id in `scene` from drag data: a Token (uuid or id), or an Actor with exactly one token here. */
+function tokenIdFromDrop(data, scene) {
+  if (!scene?.tokens) return null;
+  if (data?.type === "Token") {
+    const id = data.uuid ? String(data.uuid).split(".").pop() : data.id ?? data._id;
+    return scene.tokens.get(id) ? id : null;
+  }
+  if (data?.type === "Actor") {
+    const actorId = data.uuid ? String(data.uuid).split(".").pop() : data.id;
+    const mine = [...scene.tokens].filter(t => t.actorId === actorId);
+    return mine.length === 1 ? mine[0].id : null;
+  }
+  return null;
+}
+
+/* Following: targets under tokens. */
+
+/** Where a token is now: its placeable while it moves (drag preview, animation), else its document. */
+function tokenSpot(token, tokenDoc) {
+  const d = tokenDoc ?? token?.document;
+  const size = canvas.dimensions?.size ?? 100;
+  const w = token?.w ?? (Number(d?.width) || 1) * size, h = token?.h ?? (Number(d?.height) || 1) * size;
+  const x = Number.isFinite(token?.x) ? token.x : d.x, y = Number.isFinite(token?.y) ? token.y : d.y;
+  return { x: Math.round(x + w / 2), y: Math.round(y + h / 2), elevation: Number(d?.elevation) || 0 };
+}
+
+/** Targets following this token id. */
+function followersOf(tokenId) {
+  return [...(canvas.scene?.lights ?? [])].filter(l => isTarget(l) && spotFlags(l)?.follow === tokenId);
+}
+
+const snapTimers = new Map();
+
+/** Save a following target's position under its token (GM; debounced per target). */
+function snapToToken(targetDoc, token = null) {
+  if (!game.user.isGM) return;
+  const tokenDoc = canvas.scene?.tokens?.get(spotFlags(targetDoc)?.follow);
+  if (!tokenDoc) return;
+  clearTimeout(snapTimers.get(targetDoc.id));
+  snapTimers.set(targetDoc.id, setTimeout(() => {
+    snapTimers.delete(targetDoc.id);
+    const p = tokenSpot(token ?? tokenDoc.object, tokenDoc);
+    // The saved document's position, not the animation's.
+    const at = token ? p : { ...tokenSpot(null, tokenDoc), elevation: Number(tokenDoc.elevation) || 0 };
+    if (at.x === targetDoc.x && at.y === targetDoc.y && at.elevation === (Number(targetDoc.elevation) || 0)) return;
+    targetDoc.update({ x: at.x, y: at.y, elevation: at.elevation }).catch(err => console.error(MODULE_ID, err));
+  }, 150));
+}
+
+function installFollowHooks() {
+  // Live: while a token is dragged or animates, its targets (and their lights) follow on every client.
+  Hooks.on("refreshToken", token => {
+    const id = token.document?.id;
+    if (!id) return;
+    const followers = followersOf(id);
+    if (!followers.length) return;
+    const p = tokenSpot(token);
+    for (const t of followers) {
+      // Refreshes come for many reasons (hover, targeting…): re-aim only on a move.
+      const was = targetPosition(t.id);
+      if (was && was.x === p.x && was.y === p.y && was.elevation === p.elevation) continue;
+      livePos.set(t.id, p);
+      reaimFor(t.id);
+    }
+  });
+  // Saved: the GM moves the target documents with the token.
+  Hooks.on("updateToken", (tokenDoc, changes) => {
+    if (!("x" in changes || "y" in changes || "elevation" in changes || "width" in changes || "height" in changes)) return;
+    for (const t of followersOf(tokenDoc.id)) snapToToken(t);
+  });
+  Hooks.on("deleteToken", tokenDoc => {
+    if (!game.user.isGM) return;
+    for (const t of followersOf(tokenDoc.id)) t.update({ [flagField(`${FLAG_KEY}.follow`)]: null }).catch(err => console.error(MODULE_ID, err));
+  });
+}
 
 /* -------------------------------------------- */
 /*  API                                         */

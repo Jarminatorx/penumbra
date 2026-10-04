@@ -17,7 +17,8 @@ const hooks = {};
 globalThis.Hooks = {
   on: (n, f) => (hooks[n] ??= []).push(f),
   once: (n, f) => (hooks[n] ??= []).push(f),
-  call: (n, ...a) => (hooks[n] ?? []).forEach(f => f(...a))
+  call: (n, ...a) => (hooks[n] ?? []).forEach(f => f(...a)),
+  callAll: (n, ...a) => (hooks[n] ?? []).forEach(f => f(...a))
 };
 Math.clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 const settings = {}, keybindings = {};
@@ -34,12 +35,20 @@ globalThis.game = {
 };
 globalThis.CONST = { KEYBINDING_PRECEDENCE: { PRIORITY: 0 } };
 globalThis.ui = { notifications: { error() {}, info() {}, warn() {} } };
+const winListeners = [];
+globalThis.addEventListener = (type, fn, opts) => {
+  const entry = { type, fn, opts };
+  winListeners.push(entry);
+  opts?.signal?.addEventListener?.("abort", () => winListeners.splice(winListeners.indexOf(entry), 1));
+};
+const fire = (type, ev) => { for (const l of [...winListeners]) if (l.type === type) l.fn(ev); };
 
 class Chain { constructor() { return new Proxy(this, { get: (t, p, r) => p in t ? t[p] : () => r }); } }
-class Container { constructor() { this.children = []; this.x = 0; this.y = 0; this.position = { set() {} }; } addChild(c) { this.children.push(c); c.parent = this; } removeChild() {} destroy() {} }
+class Container { constructor() { this.children = []; this.x = 0; this.y = 0; this.position = { set() {} }; } addChild(c) { this.children.push(c); c.parent = this; } removeChild(c) { this.children = this.children.filter(x => x !== c); } destroy() {} }
 globalThis.PIXI = {
+  Circle: class { constructor(x, y, r) { Object.assign(this, { x, y, radius: r }); } },
   Container,
-  Graphics: class extends Chain {},
+  Graphics: class extends Chain { calls = []; destroyed = false; parent = null; drawPolygon(p) { this.calls.push(["drawPolygon", p]); return this; } clear() { this.calls = []; return this; } },
   Text: class { constructor(t) { this.text = t; this.anchor = { set() {} }; this.position = { set() {} }; } }
 };
 
@@ -123,7 +132,8 @@ const flush = () => { while (tickerQueue.length) tickerQueue.shift()(); };
 const lights = new Map();
 const lightsColl = {
   get: id => lights.get(id), has: id => lights.has(id),
-  some: f => [...lights.values()].some(f), values: () => lights.values()
+  some: f => [...lights.values()].some(f), values: () => lights.values(),
+  [Symbol.iterator]: () => lights.values(), get size() { return lights.size; }
 };
 const updates = [];
 const scene = {
@@ -174,7 +184,10 @@ spot.registerSettings();
 spot.init();
 const api = spot.ready();
 check(!!api?.createSpotlight && !!api.makeSpotlight && !!api.makeOrdinary, "api built");
-check(!!keybindings.spotRaise && !!keybindings.spotLower, "Q/E keybindings registered");
+// Q / E live in light-config.js now (all lights; altitude for directional ones).
+const lightConfig = await import("../scripts/light-config.js");
+lightConfig.registerSettings();
+check(!!keybindings.lightRaise && !!keybindings.lightLower, "Q/E keybindings registered");
 check("spot.enabled" in settings && settings["spot.enabled"].scope === "world" && settings["spot.enabled"].requiresReload, "master toggle spot.enabled (world, reload)");
 
 const [srcDoc, tgtDoc] = await api.createSpotlight();
@@ -209,6 +222,16 @@ check(src.field.visible === false, "source radius circle hidden");
 check(src.resizeHandle.visible === false && src.resizeHandle.eventMode === "none", "resize handle (off centre) hidden");
 check(src.moveHandle.visible === true && src.moveHandle.eventMode === "static", "move handle (centre) kept, still draggable");
 check(tgt.field.visible === false && tgt.moveHandle.visible === true && !!tgt._penumbraMark, "target circle hidden, move handle kept, crosshair added");
+{
+  // The source's marker: a triangle, tip at the light, wide side towards the target.
+  const poly = src._penumbraMark?.calls?.find(c => c[0] === "drawPolygon")?.[1];
+  const sd = src.document, td = tgt.document;
+  const mid = poly && [(poly[2] + poly[4]) / 2, (poly[3] + poly[5]) / 2];
+  const toT = [td.x - sd.x, td.y - sd.y], toMid = mid && [mid[0] - poly[0], mid[1] - poly[1]];
+  const cos = toMid && (toT[0] * toMid[0] + toT[1] * toMid[1]) / Math.hypot(...toT) / Math.hypot(...toMid);
+  check(!!poly && poly.length === 6 && cos > 0.999, `source marker: a triangle pointing its wide side at the target (cos ${cos?.toFixed(4)})`);
+  check(src.moveHandle.hitArea?.radius > 0 && tgt.moveHandle.hitArea?.radius > 0, "markers grab their light (centre handles' hit area grown)");
+}
 check(srcDoc.flags.penumbra.spot.targetId === tgtDoc.id && !srcDoc.flags["penumbra-spot"], "source linked to target under flags.penumbra.spot");
 
 const spotState = src._penumbraSpot;
@@ -270,11 +293,11 @@ check(src.lightSource.data.bright === 0, "pool dim sets bright 0");
 // Q / E
 canvas.lighting.controlled = [src, tgt];
 const before = srcDoc.elevation;
-const handled = keybindings.spotRaise.onDown();
+const handled = keybindings.lightRaise.onDown();
 await new Promise(r => setTimeout(r, 0));
 check(handled === true && srcDoc.elevation === before + 5 && tgtDoc.elevation === 5, "E raises source and target by one grid distance");
 canvas.lighting.controlled = [];
-check(keybindings.spotLower.onDown() === false, "Q passes through when no spotlight part is selected");
+check(keybindings.lightLower.onDown() === false, "Q passes through when no light is selected");
 
 // Target drag: a preview clone moves; the source re-aims before the drop.
 const cloneDoc = { ...tgtDoc, x: tgtDoc.x + 300 };
@@ -293,10 +316,67 @@ check(src._penumbraSpot.geom === null && src.lightSource.data.disabled === true,
 await scene.updateEmbeddedDocuments("AmbientLight", [{ _id: tgtDoc.id, elevation: 0 }]);
 flush();
 
-// Visualize overlay draws without errors.
-await game.settings.set("penumbra", "spot.visualize", true);
+// Visualize (per light): nothing drawn until this light is visualized.
+const shared = await import("../scripts/shared.js");
 flush();
-check(canvas.interface.children.length > 0, "visualize overlay drawn");
+check(canvas.interface.children.length === 0, "no light visualized: no overlay");
+shared.setVisualized(srcDoc.id, true);
+flush();
+check(canvas.interface.children.length > 0, "visualizing this spotlight draws its overlay");
+shared.setVisualized(srcDoc.id, false);
+flush();
+check(canvas.interface.children.length === 0, "and switching it off clears it");
+
+// Add spotlight tool: press (light), drag, release (target); the canvas never sees those events.
+{
+  const view = {};
+  canvas.app.view = view;
+  canvas.canvasCoordinatesFromClient = p => ({ x: p.x, y: p.y });
+  const ev = o => ({ target: view, button: 0, stopped: 0, preventDefault() {}, stopImmediatePropagation() { this.stopped++; }, ...o });
+  const n0 = lights.size;
+  spot.armPlacement();
+  const down = ev({ clientX: 500, clientY: 600 });
+  fire("pointerdown", down);
+  fire("pointermove", ev({ clientX: 700, clientY: 650 }));
+  const preview = canvas.interface.children.length;
+  const up = ev({ clientX: 900, clientY: 600 });
+  fire("pointerup", up);
+  await new Promise(r => setTimeout(r, 0));
+  const made = [...lights.values()].slice(n0);
+  const src = made.find(d => d.flags.penumbra.spot.role === "source"), tgt = made.find(d => d.flags.penumbra.spot.role === "target");
+  check(down.stopped && up.stopped && preview > 0 && src?.x === 500 && src.y === 600 && tgt?.x === 900 && tgt.y === 600 && src.flags.penumbra.spot.targetId === tgt.id,
+    `placement: light where pressed, target where released (${src?.x},${src?.y} → ${tgt?.x},${tgt?.y}), events swallowed, preview drawn`);
+  check(canvas.interface.children.length === 0 && !winListeners.length, `placement over: preview and listeners gone (${canvas.interface.children.length} ${canvas.interface.children[0]?.constructor?.name}, ${winListeners.map(l => l.type)})`);
+  check(/^SourceName \(\d+\)$|^PENUMBRA.Spot.SourceName \(\d+\)$/.test(src?.name ?? "") && src.config.color === undefined, `named and numbered like core's lights, no tint by default (${src?.name})`);
+  spot.armPlacement();
+  fire("keydown", ev({ key: "Escape" }));
+  const n1 = lights.size;
+  fire("pointerdown", ev({ clientX: 1, clientY: 1 }));
+  fire("pointerup", ev({ clientX: 1, clientY: 1 }));
+  await new Promise(r => setTimeout(r, 0));
+  check(lights.size === n1 && !winListeners.length, "Escape cancels placement");
+  await scene.deleteEmbeddedDocuments("AmbientLight", [src.id]);
+}
+
+// A target can follow a token: live while the token moves, saved after.
+{
+  const tokDoc = { id: "tok1", name: "Hero", x: 1200, y: 800, width: 1, height: 1, elevation: 15 };
+  scene.tokens = Object.assign([tokDoc], { get: id => (id === "tok1" ? tokDoc : undefined) });
+  await tgtDoc.update({ "flags.penumbra.spot.follow": "tok1" });
+  const reaimsBefore = perception;
+  // The token is dragged: a preview placeable moves; the target and its light follow live.
+  Hooks.call("refreshToken", { document: tokDoc, x: 1400, y: 900, w: 100, h: 100 });
+  flush();
+  check(src._penumbraSpot?.target?.x === 1450 && src._penumbraSpot.target.y === 950 && perception > reaimsBefore, `live: the spotlight aims at the moving token (${src._penumbraSpot?.target?.x}, ${src._penumbraSpot?.target?.y})`);
+  // The move is saved: the GM moves the target document under it.
+  tokDoc.x = 1400; tokDoc.y = 900;
+  Hooks.call("updateToken", tokDoc, { x: 1400, y: 900 });
+  await new Promise(r => setTimeout(r, 200));
+  check(tgtDoc.x === 1450 && tgtDoc.y === 950 && tgtDoc.elevation === 15, `saved: target under the token, at its elevation (${tgtDoc.x}, ${tgtDoc.y}, ${tgtDoc.elevation})`);
+  Hooks.call("deleteToken", tokDoc);
+  await new Promise(r => setTimeout(r, 0));
+  check(!tgtDoc.flags.penumbra.spot.follow, "token deleted: the target stops following");
+}
 
 // Deleting the source deletes its unshared target.
 await scene.deleteEmbeddedDocuments("AmbientLight", [srcDoc.id]);

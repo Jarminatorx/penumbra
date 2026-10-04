@@ -161,3 +161,68 @@ export function pxPerUnit() {
   const d = canvas.dimensions;
   return d.distancePixels ?? (d.size / (d.distance || 1));
 }
+
+/* -------------------------------------------- */
+/*  Light names: "Spotlight (12)", like core    */
+/* -------------------------------------------- */
+
+/** Labels light names start with: core's ("Ambient Light") and Penumbra's kinds. */
+export function lightLabels() {
+  const L = k => game.i18n.localize(k);
+  const core = globalThis.CONFIG?.AmbientLight?.documentClass?.metadata?.label;
+  return {
+    point: L(core ?? "DOCUMENT.AmbientLight"),
+    spot: L("PENUMBRA.Spot.SourceName"),
+    target: L("PENUMBRA.Spot.TargetName"),
+    directional: L("PENUMBRA.Directional.Name")
+  };
+}
+
+/**
+ * A new light's name the way core numbers them: "<label> (n)", n = the
+ * number of lights in the scene + 1, raised past any name already taken.
+ * `extra`: names about to be created alongside (so two new lights differ).
+ */
+export function numberedName(scene, label, extra = []) {
+  const lights = scene?.lights;
+  const all = lights?.contents ?? (typeof lights?.[Symbol.iterator] === "function" ? [...lights] : []);
+  const taken = new Set(all.map(l => l?.name).concat(extra));
+  let n = (scene?.lights?.size ?? 0) + 1 + extra.length;
+  while (taken.has(`${label} (${n})`)) n++;
+  return `${label} (${n})`;
+}
+
+/**
+ * A light's name after it becomes another kind: a default name ("Ambient
+ * Light (5)", "Spotlight", empty) takes the new kind's label and keeps its
+ * number; a name the user chose is kept (null = leave as is).
+ */
+export function renamedFor(doc, kind) {
+  const labels = lightLabels();
+  const label = labels[kind];
+  if (!label) return null;
+  const name = String(doc?.name ?? "").trim();
+  const known = Object.values(labels);
+  const m = name.match(/^(.*) \((\d+)\)$/);
+  if (m && known.includes(m[1])) return m[1] === label ? null : `${label} (${m[2]})`;
+  if (!name || known.includes(name)) return numberedName(doc.parent, label);
+  return null;
+}
+
+/* -------------------------------------------- */
+/*  Visualize, per light (this client only)     */
+/* -------------------------------------------- */
+
+/**
+ * Ids of the Ambient Lights whose workings are drawn on the canvas (each
+ * feature draws its own: spot pool and aim, directional parallel shape and
+ * walls, soft-shadow shapes and bulb). Not saved; GM only.
+ */
+export const visualized = new Set();
+
+/** Switch a light's visualization on or off; features redraw on the "penumbraVisualize" hook. */
+export function setVisualized(id, on) {
+  if (!id) return;
+  if (on) visualized.add(id); else visualized.delete(id);
+  Hooks.callAll("penumbraVisualize", id, !!on);
+}

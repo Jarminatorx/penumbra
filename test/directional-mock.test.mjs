@@ -44,7 +44,10 @@ class Graphics {
   destroy() { this.destroyed = true; }
 }
 class Container { constructor() { this.children = []; this.x = 0; this.y = 0; } addChild(c) { this.children.push(c); c.parent = this; return c; } }
-globalThis.PIXI = { Graphics, Container };
+class Circle { constructor(x, y, r) { Object.assign(this, { x, y, radius: r }); } }
+globalThis.PIXI = { Graphics, Container, Circle };
+const windowListeners = {};
+globalThis.addEventListener = (type, fn, opts) => { (windowListeners[type] ??= []).push({ fn, opts }); };
 
 class PointLightSource {
   constructor({ object } = {}) { this.object = object; }
@@ -94,7 +97,10 @@ globalThis.foundry = {
 const lights = new Map();
 const scene = {
   grid: { distance: 5, units: "ft" },
-  lights: { get: id => lights.get(id) },
+  lights: { get: id => lights.get(id), get size() { return lights.size; }, get contents() { return [...lights.values()]; } },
+  async updateEmbeddedDocuments(type, updates) {
+    for (const { _id, ...u } of updates) await lights.get(_id).update(u);
+  },
   async createEmbeddedDocuments(type, docs) {
     return docs.map(d => {
       const doc = { ...d, id: d._id ?? foundry.utils.randomID(), parent: scene, flags: d.flags ?? {} };
@@ -152,8 +158,16 @@ check(settings["directional.enabled"]?.scope === "world" && settings["directiona
 
 let hookCalls = 0;
 softHooks.finishShapes = () => { hookCalls++; };
-const doc = await api.create({ rotation: 0, altitude: 60 });
+const doc = await api.create({ rotation: 0, altitude: 60, color: "#fff1d0" });
 const light = doc.object, src = light.lightSource;
+check(doc.name === "PENUMBRA.Directional.Name (1)", `named like core's lights, numbered (${doc.name})`);
+{
+  const plain = await api.create({});
+  check(plain.config.color === undefined && plain.config.alpha === undefined && plain.config.luminosity === undefined && plain.name === "PENUMBRA.Directional.Name (2)",
+    `no colour given: core's defaults (no tint), like a new ordinary light (${JSON.stringify(plain.config)})`);
+  lights.delete(plain.id);
+  canvas.lighting.placeables = canvas.lighting.placeables.filter(l => l.document !== plain);
+}
 check(src?.constructor?.name === "DirectionalLightSource" && src.constructor.penumbraFinishesShapes && src.constructor.penumbraSizeUnit === "deg", "a DirectionalLightSource (finishes its own shapes; size in degrees)");
 check(CONFIG.Canvas.lightSourceClass === PointLightSource, "CONFIG light class restored");
 check(doc.flags.penumbra.directional.altitude === 60 && doc.flags.penumbra.directional.orbit === "off", "flags.penumbra.directional on the light");
@@ -232,6 +246,62 @@ check(light.lightSource.data.x > 1000, `rotation 90: light comes from the east (
   await api.makeDirectional(doc, { altitude: 30 });
   check(light.lightSource?.constructor?.name === "DirectionalLightSource" && doc.flags.penumbra.directional.altitude === 30 && !!light._penumbraMark, "makeDirectional: directional again");
   check(dir.dirFlags({ flags: { penumbra: { directional: null } } }) === null && !dir.isDirectional({ flags: {} }), "dirFlags / isDirectional on non-directional lights");
+}
+
+// Q / E: altitude in 5° steps, 1–90.
+{
+  const a0 = doc.flags.penumbra.directional.altitude;
+  check(dir.nudgeAltitude([doc], 5) === true, "nudgeAltitude handles a directional light");
+  await new Promise(r => setTimeout(r, 0));
+  check(doc.flags.penumbra.directional.altitude === a0 + 5, `E: altitude +5° (${a0} → ${doc.flags.penumbra.directional.altitude})`);
+  for (let i = 0; i < 30; i++) dir.nudgeAltitude([doc], 5);
+  await new Promise(r => setTimeout(r, 0));
+  check(doc.flags.penumbra.directional.altitude === 90, "altitude stops at 90°");
+  check(dir.nudgeAltitude([{ flags: {} }], 5) === false, "nudgeAltitude ignores ordinary lights");
+}
+
+// Ctrl / Shift + wheel: rotate the selected directional light, snapping; the canvas never sees the event.
+{
+  const wheel = windowListeners.wheel?.[0];
+  check(!!wheel && wheel.opts?.capture === true && wheel.opts.passive === false, "wheel listener: window, capture phase, not passive");
+  const view = {};
+  canvas.app.view = view;
+  const ev = o => ({ target: view, deltaY: 100, ctrlKey: false, shiftKey: false, metaKey: false, prevented: 0, stopped: 0,
+    preventDefault() { this.prevented++; }, stopImmediatePropagation() { this.stopped++; }, ...o });
+  await doc.update({ rotation: 10, [`flags.penumbra.directional.orbit`]: "off" });
+  canvas.lighting.controlled = [light];
+  const e1 = ev({ ctrlKey: true });
+  wheel.fn(e1);
+  await new Promise(r => setTimeout(r, 0));
+  check(e1.prevented && e1.stopped && doc.rotation === 15, `Ctrl+wheel: next 15° step (10 → ${doc.rotation}), event swallowed`);
+  wheel.fn(ev({ shiftKey: true, deltaY: -100 }));
+  await new Promise(r => setTimeout(r, 0));
+  check(doc.rotation === 0, `Shift+wheel up: previous 45° step (15 → ${doc.rotation})`);
+  const e3 = ev({});
+  wheel.fn(e3);
+  check(!e3.prevented && doc.rotation === 0, "plain wheel: left to the canvas (zoom)");
+  canvas.lighting.controlled = [];
+  const e4 = ev({ ctrlKey: true });
+  wheel.fn(e4);
+  check(!e4.prevented, "nothing selected or hovered: left to core");
+  light.hover = true;
+  wheel.fn(ev({ ctrlKey: true }));
+  await new Promise(r => setTimeout(r, 0));
+  check(doc.rotation === 15, "a hovered directional light turns too");
+  light.hover = false;
+}
+
+// The whole arrow grabs the light: the centre handle's hit area grows; an ordinary light gets its own back.
+{
+  const handle = { x: doc.x, y: doc.y, eventMode: "static", visible: true, hitArea: "own" };
+  const far = { x: doc.x + 400, y: doc.y, eventMode: "static", visible: true };
+  light.controls = { children: [handle, far] };
+  Hooks.call("refreshAmbientLight", light);
+  check(handle.hitArea instanceof Circle && handle.hitArea.radius === 60 && far.visible === false, `centre handle hit area: ${handle.hitArea?.radius}px circle; resize handle hidden`);
+  await api.makeOrdinary(doc);
+  check(handle.hitArea === "own" && far.visible === true, "ordinary again: handle's own hit area back");
+  await api.makeDirectional(doc);
+  light.controls = null;
 }
 
 const d = api.diagnose(light);

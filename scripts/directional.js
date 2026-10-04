@@ -39,8 +39,8 @@
  */
 
 import { parallelLitPolygon } from "./directional-geometry.js";
-import { MODULE_ID, makeLogger, flagField, wrapPath, pxPerUnit, softHooks, lightKind } from "./shared.js";
-import { peelLight, unpeelLight } from "./carrier.js";
+import { MODULE_ID, makeLogger, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized } from "./shared.js";
+import { peelLight, unpeelLight, tintOf } from "./carrier.js";
 
 const FEATURE = "directional";
 const FLAG_KEY = "directional";
@@ -294,7 +294,9 @@ function getSourceClass() {
         range: D + 2 * diag,
         heights: { z: floor + D * Math.tan(alt * Math.PI / 180) / pxPerUnit(), floor, elev: floor, on: true, isToken: false, tokenHeight: null, levelBase: floor },
         rect: [r.x, r.y, r.width, r.height],
-        lit: sceneRectPoints(), detect: "hard", hull: true, skipBounds: true
+        lit: sceneRectPoints(), detect: "hard", hull: true, skipBounds: true,
+        // The mask follows the view: a scene-wide one is blurry ("ropy") on big scenes.
+        followView: true
       };
     }
   };
@@ -393,6 +395,47 @@ export function init() {
 /*  Canvas: arrow, orbit                        */
 /* -------------------------------------------- */
 
+/**
+ * Q / E on directional lights: altitude down / up by `step` degrees (1–90).
+ * Returns true if any selected light was a directional light.
+ */
+export function nudgeAltitude(docs, step) {
+  const dirs = docs.filter(isDirectional);
+  if (!dirs.length) return false;
+  const updates = dirs.map(d => ({
+    _id: d.id,
+    [`flags.${MODULE_ID}.${FLAG_KEY}.altitude`]: Math.min(90, Math.max(1, Math.round((Number(dirFlags(d)?.altitude) || DEFAULTS.altitude) + step)))
+  }));
+  canvas.scene.updateEmbeddedDocuments("AmbientLight", updates).catch(err => console.error(MODULE_ID, err));
+  return true;
+}
+
+/*
+ * Mouse wheel over the canvas with Ctrl (15°) or Shift (45°): rotate the
+ * selected directional lights (or the hovered one). Core doesn't rotate
+ * Ambient Lights; caught before the canvas sees it, so the view doesn't zoom.
+ */
+function onWheel(event) {
+  if (!(event.ctrlKey || event.metaKey || event.shiftKey) || !canvas?.ready || !canvas.lighting?.active) return;
+  if (event.target !== canvas.app?.view) return;
+  let lights = (canvas.lighting.controlled ?? []).filter(l => isDirectional(l.document));
+  if (!lights.length) lights = (canvas.lighting.placeables ?? []).filter(l => l.hover && isDirectional(l.document));
+  if (!lights.length) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  const delta = event.deltaY || event.deltaX;
+  if (!delta) return;
+  const snap = event.shiftKey ? 45 : 15;
+  const dir = Math.sign(delta);
+  const updates = lights.map(l => {
+    const r = currentRotation(l.document);
+    // Snap to the step in the direction turned (from an off-step angle, to the next step).
+    const next = dir > 0 ? Math.floor(r / snap + 1e-6) * snap + snap : Math.ceil(r / snap - 1e-6) * snap - snap;
+    return { _id: l.id, rotation: norm(next) };
+  });
+  canvas.scene.updateEmbeddedDocuments("AmbientLight", updates).catch(err => console.error(MODULE_ID, err));
+}
+
 /** All directional light placeables (saved and dragged previews). */
 function directionalLights() {
   const layer = canvas.lighting;
@@ -400,13 +443,6 @@ function directionalLights() {
   return [...(layer.placeables ?? []), ...(layer.preview?.children ?? [])].filter(l => isDirectional(l.document));
 }
 
-/** The light's tint as a number (white when it has none). */
-function tintOf(doc) {
-  const c = doc.config?.color;
-  if (c === null || c === undefined || c === "") return 0xffffff;
-  const n = typeof c === "string" ? Number.parseInt(c.replace("#", ""), 16) : Number(c);
-  return Number.isFinite(n) ? n : 0xffffff;
-}
 
 /**
  * Hide the radius circle and resize handle, and draw the arrow: pointing the
@@ -418,6 +454,7 @@ function markLight(light) {
     const doc = light.document;
     const rotation = light._penumbraDir?.rotation ?? currentRotation(doc);
     const g = (canvas.dimensions?.size ?? 100);
+    // The whole arrow and altitude arc grab the light, not just its centre dot.
     peelLight(light, (m, cx, cy) => {
       const t = rotation * Math.PI / 180;
       const cos = Math.cos(t), sin = Math.sin(t);
@@ -428,14 +465,14 @@ function markLight(light) {
       // Altitude as a small arc: a sliver of a circle, full at 90°.
       const alt = Math.min(90, Math.max(0, Number(dirFlags(doc)?.altitude) || 0));
       m.lineStyle(Math.max(2, g / 25), 0xffe600, 0.9).arc(cx, cy, g * 0.55, -Math.PI / 2, -Math.PI / 2 + (alt / 90) * Math.PI);
-      const segs = debug ? light.lightSource?._penumbraSegments : null;
+      const segs = debug || visualized.has(doc.id) ? light.lightSource?._penumbraSegments : null;
       if (segs && light.lightSource?.shape?.points) {
         const w = Math.max(2, g / 20);
         m.lineStyle(w, 0xff8800, 1).drawPolygon(light.lightSource.shape.points.map((v, i) => v - (i % 2 ? doc.y - cy : doc.x - cx)));
         for (const s of segs) m.lineStyle(s.limited ? w : w * 1.5, 0x00d0ff, 1)
           .moveTo(s.ax - doc.x + cx, s.ay - doc.y + cy).lineTo(s.bx - doc.x + cx, s.by - doc.y + cy);
       }
-    });
+    }, { grab: g * 0.6 });
   } catch (err) {
     console.error(`${MODULE_ID} | directional | failed to draw a directional light's arrow`, err);
   }
@@ -540,6 +577,11 @@ function installHooks() {
     orbit.last.clear();
   });
 
+  Hooks.on("penumbraVisualize", id => { const l = canvas.lighting?.get?.(id); if (l && isDirectional(l.document)) markLight(l); });
+
+  // Capture phase on window: runs before the canvas's own wheel handler (zoom).
+  globalThis.addEventListener?.("wheel", onWheel, { capture: true, passive: false });
+
   Hooks.on("getSceneControlButtons", controls => {
     if (!game.user.isGM || !controls?.lighting?.tools) return;
     controls.lighting.tools["penumbra-directional-add"] = {
@@ -583,11 +625,12 @@ export async function createDirectional(options = {}) {
   const view = canvas.stage?.pivot ?? { x: 0, y: 0 };
   const unit = Number(scene.grid?.distance) || 5;
   const data = {
-    name: L("Name"),
+    name: numberedName(scene, L("Name")),
     x: Math.round(options.x ?? view.x), y: Math.round(options.y ?? view.y),
     rotation: norm(options.rotation ?? 45), walls: true, vision: false,
     // Radius is only a placeholder (non-zero so the light is enabled): it covers the scene itself.
-    config: { bright: unit, dim: 2 * unit, color: options.color ?? "#fff1d0", alpha: options.alpha ?? 0.15, luminosity: options.luminosity ?? 0.5 },
+    // Colour, intensity and the rest: core's defaults, as for any new light.
+    config: { bright: unit, dim: 2 * unit, ...Object.fromEntries(["color", "alpha", "luminosity"].filter(k => options[k] !== undefined).map(k => [k, options[k]])) },
     flags: { [MODULE_ID]: { [FLAG_KEY]: newFlags(options) } }
   };
   const level = canvas.level?.id;
@@ -609,7 +652,8 @@ export async function createDirectional(options = {}) {
 export async function makeDirectional(lightDoc, options = {}) {
   const doc = lightDoc?.document ?? lightDoc;
   if (!game.user.isGM || !doc || lightKind(doc) !== "point") return null;
-  await doc.update({ [flagField(FLAG_KEY)]: newFlags(options) });
+  const name = renamedFor(doc, "directional");
+  await doc.update({ ...(name ? { name } : {}), [flagField(FLAG_KEY)]: newFlags(options) });
   return doc;
 }
 
@@ -617,7 +661,8 @@ export async function makeDirectional(lightDoc, options = {}) {
 export async function makeOrdinary(lightDoc) {
   const doc = lightDoc?.document ?? lightDoc;
   if (!game.user.isGM || !isDirectional(doc)) return;
-  await doc.update({ [flagField(FLAG_KEY)]: null });
+  const name = renamedFor(doc, "point");
+  await doc.update({ ...(name ? { name } : {}), [flagField(FLAG_KEY)]: null });
 }
 
 /* -------------------------------------------- */

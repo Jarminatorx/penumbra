@@ -49,7 +49,7 @@ import {
   WEDGE_VERT, WEDGE_VERT_HULL, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
 } from "./soft-geometry.js";
 import {
-  MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind
+  MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, visualized
 } from "./shared.js";
 
 const FEATURE = "softShadows";
@@ -170,6 +170,9 @@ export const isActive = () => active;
 
 function installHooks() {
   Hooks.on("canvasTearDown", () => {
+    clearViz();
+    clearTimeout(viewTimer);
+    viewTimer = null;
     stopDrawTicker();
     destroyOverlay();
     for (const cache of wallCaches.values()) destroyCache(cache);
@@ -205,9 +208,10 @@ function installHooks() {
     });
   }
 
-  Hooks.on("lightingRefresh", () => { overlayState.dirty = true; });
+  Hooks.on("lightingRefresh", () => { overlayState.dirty = true; if (visualized.size) scheduleViz(); });
+  Hooks.on("penumbraVisualize", () => scheduleViz());
   // The overlay follows the view (see overlayView).
-  Hooks.on("canvasPan", () => { overlayState.dirty = true; });
+  Hooks.on("canvasPan", () => { overlayState.dirty = true; scheduleViewRefit(); });
   Hooks.on("canvasReady", () => {
     overlayState.dirty = true;
     const ticker = canvas?.app?.ticker;
@@ -555,6 +559,10 @@ function finishShapes(source) {
  * - lit: flat points of the lit shape (default: the light's circle)
  * - detect: "reach" (union of sweeps from the bulb's rim) | "hard"
  * - hull: coverage from wall hulls (far lights); skipBounds: ignore scene bounds
+ * - followView: the mask covers only the part of rect in view (plus a margin),
+ *   at about screen density, and is redrawn when the view leaves it or the
+ *   zoom changes (directional lights: rect is the whole scene, far too big
+ *   for one sharp texture)
  */
 function softSpec(source) {
   const cfg = lightConfig(source);
@@ -567,7 +575,153 @@ function softSpec(source) {
     lit: null, detect: "reach", hull: false, skipBounds: false
   };
   if (typeof source._penumbraSoftSpec !== "function") return base;
-  return { ...base, ...source._penumbraSoftSpec(base, cfg) };
+  const spec = { ...base, ...source._penumbraSoftSpec(base, cfg) };
+  return spec.followView ? fitToView(spec) : spec;
+}
+
+/* -------------------------------------------- */
+/*  Visualize (per light, GM, this client)      */
+/* -------------------------------------------- */
+
+/*
+ * For each visualized light Soft Shadows works on: its hard shape (where its
+ * light reaches with no penumbra; orange), its detection shape (where tokens
+ * count as lit; green), its bulb (yellow, when it's near enough to draw) and,
+ * for ordinary lights, its radius (dim white). Lights it leaves hard get a
+ * note saying why.
+ */
+const viz = { container: null, scheduled: false };
+
+function clearViz() {
+  viz.container?.parent?.removeChild(viz.container);
+  viz.container?.destroy({ children: true });
+  viz.container = null;
+}
+
+function scheduleViz() {
+  if (viz.scheduled || !canvas?.app?.ticker) return;
+  viz.scheduled = true;
+  canvas.app.ticker.addOnce(() => {
+    viz.scheduled = false;
+    try { drawViz(); } catch (err) { console.error(`${MODULE_ID} | soft-shadows | visualize failed`, err); }
+  });
+}
+
+function whyHard(source) {
+  if (!setting("thisClient")) return "SoftOffClient";
+  const d = source.data ?? {};
+  if (!d.walls) return "SoftNoWalls";
+  if ((d.angle ?? 360) < 360) return "SoftCone";
+  if (!lightConfig(source).on) return "SoftOff";
+  return "SoftNone";
+}
+
+function drawViz() {
+  clearViz();
+  if (!canvas?.ready || !game.user?.isGM || !visualized.size) return;
+  const root = new PIXI.Container();
+  root.eventMode = "none";
+  const g = new PIXI.Graphics();
+  root.addChild(g);
+  const size = canvas.dimensions.size, w = Math.max(2, size / 25);
+  const L = k => game.i18n.localize(`PENUMBRA.SoftShadows.Visualize.${k}`);
+  for (const source of canvas.effects?.lightSources?.values?.() ?? []) {
+    const id = source?.object?.document?.id;
+    if (!id || !visualized.has(id) || source.object?.isPreview) continue;
+    const st = source[KEY];
+    const kind = lightKind(source.object.document);
+    if (!st?.on) {
+      const note = foundry.canvas?.containers?.PreciseText ?? PIXI.Text;
+      const doc = source.object.document;
+      const t = new note(L(whyHard(source)), { fontSize: Math.max(12, size / 5), fill: 0xff9090, stroke: 0x000000, strokeThickness: 3 });
+      t.anchor?.set?.(0.5, 0);
+      t.position.set(doc.x, doc.y + size * 0.55);
+      root.addChild(t);
+      continue;
+    }
+    if (kind === "point") g.lineStyle(w * 0.5, 0xffffff, 0.35).drawCircle(source.data.x, source.data.y, sourceRadius(source));
+    if (st.hardShape?.points?.length) g.lineStyle(w, 0xff8800, 0.95).drawPolygon(st.hardShape.points);
+    if (st.detectShape && st.detectShape !== st.hardShape && st.detectShape.points?.length) g.lineStyle(w * 0.6, 0x40ff80, 0.9).drawPolygon(st.detectShape.points);
+    const spec = st.spec;
+    if (spec && Math.hypot(spec.x - source.data.x, spec.y - source.data.y) < 2 * size && spec.bulb > 0) {
+      g.lineStyle(w * 0.6, 0xffe600, 1).beginFill(0xffe600, 0.25).drawCircle(spec.x, spec.y, spec.bulb).endFill();
+    }
+  }
+  if (canvas.interface) canvas.interface.addChild(root);
+  viz.container = root;
+}
+
+/* -------------------------------------------- */
+/*  View-fitted masks (followView)              */
+/* -------------------------------------------- */
+
+const VIEW_MARGIN = 0.35;   // of the screen, each side
+const ZOOM_SLACK = 1.3;     // redraw when the zoom changes by more than this factor
+
+/** The world rect in view (margin as a fraction of the screen each side), zoom and density; null without a view. */
+function viewRect(margin = 0) {
+  const stage = canvas?.stage, renderer = canvas?.app?.renderer, screen = renderer?.screen;
+  const zoom = stage?.scale?.x;
+  if (!(zoom > 0) || !screen?.width || !stage.pivot) return null;
+  const w = screen.width / zoom, h = screen.height / zoom;
+  return {
+    x: stage.pivot.x - w * (0.5 + margin), y: stage.pivot.y - h * (0.5 + margin),
+    width: w * (1 + 2 * margin), height: h * (1 + 2 * margin),
+    zoom, density: zoom * (renderer.resolution || 1)
+  };
+}
+
+function intersect([ax, ay, aw, ah], r) {
+  const x0 = Math.max(ax, r.x), y0 = Math.max(ay, r.y);
+  const x1 = Math.min(ax + aw, r.x + r.width), y1 = Math.min(ay + ah, r.y + r.height);
+  return x1 > x0 && y1 > y0 ? [x0, y0, x1 - x0, y1 - y0] : null;
+}
+
+/** Narrow a followView spec's rect to the view; keeps the full rect as spec.fullRect. */
+function fitToView(spec) {
+  const v = viewRect(VIEW_MARGIN);
+  if (!v) return spec;
+  const fullRect = spec.rect;
+  const rect = intersect(fullRect, v);
+  // Nothing of it in view: a coarse mask of the whole thing (redrawn once it's in view).
+  if (!rect) return { ...spec, fullRect, view: { zoom: v.zoom, rect: null } };
+  const want = Math.ceil(Math.max(rect[2], rect[3]) * v.density);
+  return { ...spec, fullRect, rect, maxTexels: Math.max(256, Math.min(spec.maxTexels, want)), view: { zoom: v.zoom, rect } };
+}
+
+/** Whether a followView mask no longer fits the view (moved out of it, or zoom changed). */
+function viewStale(spec) {
+  const v = viewRect(0);
+  if (!v || !spec?.view) return false;
+  const ratio = v.zoom / spec.view.zoom;
+  if (ratio > ZOOM_SLACK || ratio < 1 / ZOOM_SLACK) return true;
+  const needed = intersect(spec.fullRect, v);
+  if (!needed) return false;
+  if (!spec.view.rect) return true;
+  const [x, y, w, h] = spec.view.rect, eps = 1;
+  return needed[0] < x - eps || needed[1] < y - eps || needed[0] + needed[2] > x + w + eps || needed[1] + needed[3] > y + h + eps;
+}
+
+let viewTimer = null;
+
+/**
+ * During and after a pan / zoom: redraw followView masks that no longer fit
+ * the view. Throttled (not debounced), so a long drag doesn't run past the
+ * mask's margin (outside its mask a light is unshadowed).
+ */
+function scheduleViewRefit() {
+  if (viewTimer) return;
+  viewTimer = setTimeout(() => {
+    viewTimer = null;
+    for (const source of canvas?.effects?.lightSources?.values?.() ?? []) {
+      const st = source?.[KEY];
+      if (!st?.on || !st.spec?.followView || !viewStale(st.spec)) continue;
+      try {
+        st.spec = softSpec(source);
+        updateMask(source);
+      } catch (err) { fail(source, err); }
+    }
+  }, 100);
 }
 
 /* -------------------------------------------- */
@@ -1362,8 +1516,14 @@ function destroyOverlay() {
 }
 
 function composeOverlay(renderer) {
-  if (!overlayWanted()) {
+  // No softened light in the scene: nothing to compose, nothing drawn (no
+  // cost from lights whose soft shadows are off).
+  const anySoft = overlayWanted() && [...(canvas.effects?.lightSources?.values?.() ?? [])]
+    .some(src => src?.[KEY]?.on && src.active !== false && !src.data?.disabled);
+  if (!anySoft) {
     if (overlayState.mesh) overlayState.mesh.visible = false;
+    overlayState.lights = 0;
+    if (overlayState.rt && !overlayState.rt.destroyed) { overlayState.rt.destroy(true); overlayState.rt = null; }
     return;
   }
   const { R, scale } = overlayView();
