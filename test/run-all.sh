@@ -8,6 +8,7 @@ run() { echo "== $*"; node "$@" > /tmp/penumbra-test.log 2>&1 || { cat /tmp/penu
 run test/entry.test.mjs
 run test/entry.test.mjs off
 run test/entry.test.mjs libwrapper
+run test/entry.test.mjs broken
 run test/migration.test.mjs
 run test/soft-geometry.test.mjs
 run test/spot-geometry.test.mjs

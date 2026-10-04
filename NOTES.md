@@ -1,10 +1,17 @@
 # Penumbra (merged module) — notes
 
-**Module id:** `penumbra` · **Version:** 0.2.1 · **Target:** Foundry v14 only · **Status:** 0.2.1 fixes Directional not starting with libWrapper active and makes soft shadows sharper (see "0.2.1"). 0.2.0 replaced the Sun with **directional lights** (placeables, any number, rotation = direction, altitude, optional orbit) and gives **spotlights and directional lights the same soft shadows** as ordinary lights (finite Wall Height shadows included). The light panel gets a **Light type** switch. All tests pass in Node / headless Chromium / PIXI 7.4; **not yet run in Foundry** (0.1.0 neither).
+**Module id:** `penumbra` · **Version:** 0.2.2 · **Target:** Foundry v14 only · **Status:** 0.2.2 adds startup diagnostics (Directional still reported missing in 0.2.1). 0.2.1 fixes Directional not starting with libWrapper active and makes soft shadows sharper (see "0.2.1"). 0.2.0 replaced the Sun with **directional lights** (placeables, any number, rotation = direction, altitude, optional orbit) and gives **spotlights and directional lights the same soft shadows** as ordinary lights (finite Wall Height shadows included). The light panel gets a **Light type** switch. All tests pass in Node / headless Chromium / PIXI 7.4; **not yet run in Foundry** (0.1.0 neither).
 
 Terms (shared with heightmap-elevation and slow-doors): **Wall** = WallDocument (persisted). **Edge** = canvas.edges entry (client-local). **Segment** = plain `{ax, ay, bx, by}` geometry. **Sense** = move/sight/light/sound values.
 
 Feature design and history before the merge stay in the standalone NOTES (`soft-shadows/NOTES.md`, `spot/NOTES.md`, `sun/NOTES.md`). This file covers the merged module.
+
+## 0.2.2 (Directional still missing in 0.2.1)
+- Startup line in the console on every load: `penumbra <version> | softShadows on | spot on | directional on|off|FAILED (reason)`. Confirms which code the browser actually loaded (a cached 0.2.0 would show its own failure).
+- `game.modules.get("penumbra").api.status()` exists from `init` (even if `ready` breaks): `{ version, features: { name: { on, active, error } } }`.
+- A feature switched on that fails to start now raises a lasting GM error notification, not just a console line.
+- Keybindings (Shift+Alt+S, Q/E) are registered in `registerSettings` (keybindings are init-only) and are inert while their feature is off.
+- Test: `entry.test.mjs broken` (Directional throws while starting → status, notification).
 
 ## 0.2.1 (from testing 0.2.0 in v14)
 - **No "Add directional light" tool** (and no Directional on the Light type switch): with libWrapper active, Directional failed to start. libWrapper allows one wrapper per method per package, and Spot and Directional both wrap `AmbientLight#initializeLightSource` / `#_getLightSourceData` under the id `penumbra`; the second registration threw (caught as "directional failed to start" in the console). `wrapPath` (shared.js) now registers one wrapper per method and runs every feature's handler in turn. `entry.test.mjs libwrapper` uses a strict libWrapper stand-in and fails on 0.2.0 with exactly that error. The migration's sun → directional step now waits for Directional to actually be running (0.2.0 would have created the lights even though the feature failed).
@@ -113,8 +120,8 @@ Needs Node 22; browser tests need Playwright (`PLAYWRIGHT_PATH`), and `npm insta
 - `directional-mock.test.mjs`: class swap, data rewrite, rotation → direction (0 / 90 / 180), parallel shape, soft spec, tinted arrow pointing the right way, real-time orbit (ticker, re-anchoring on speed change), world-time orbit, convert both ways.
 - `light-config.test.mjs [shot.png]`: + Light type buttons, Point → Spotlight → Directional → Point, sections per kind, angular size label, dimmed fields and Rotation note, orbit rows, target note.
 
-## Test checklist (0.2.1, in Foundry)
-Replace the `penumbra` folder, return to Setup, confirm 0.2.1, launch. Console (F12): no "failed to start" lines. Lighting controls: **Add directional light** (arrow-to-ground icon) next to Add spotlight. Spotlight shadows: compare with 0.2.0's screenshot; try Soft shadow quality High. Test with slow-doors, heightmap-elevation, Wall Height and GALC active. Dark scene, global illumination off (the shadow overlay is off while it's on).
+## Test checklist (0.2.2, in Foundry)
+Replace the `penumbra` folder, return to Setup, confirm 0.2.2, launch, hard-refresh (Ctrl+F5). Console (F12): the `penumbra 0.2.2 | …` line, all three on; no "failed to start" lines. Lighting controls: **Add directional light** (arrow-to-ground icon) next to Add spotlight. Spotlight shadows: compare with 0.2.0's screenshot; try Soft shadow quality High. Test with slow-doors, heightmap-elevation, Wall Height and GALC active. Dark scene, global illumination off (the shadow overlay is off while it's on).
 1. A scene that had the Sun: one notification ("… suns turned into directional lights"); a directional light at the scene centre with an arrow; shadows as before (now soft, 1°). `api.directional.diagnose()` if not.
 2. **Arrow and rotation:** select it, Shift + mouse wheel: arrow and shadows turn together; the arrow points the way the light travels (shadows fall on that side). Change its colour: the arrow follows. If Shift + wheel doesn't rotate lights in v14, the sheet's Rotation field does; tell me and I'll add a handle.
 3. **Altitude:** give walls Wall Height tops, slide Altitude (sheet, live preview?): shadows shorten towards 90°. Walls without tops stay full.

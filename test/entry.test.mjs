@@ -7,6 +7,8 @@
 const OFF = process.argv[2] === "off";
 // "libwrapper": a strict stand-in for libWrapper, which refuses a second wrapper from the same package on the same method.
 const LIBWRAPPER = process.argv[2] === "libwrapper";
+// "broken": Directional throws while starting; the GM must hear about it.
+const BROKEN = process.argv[2] === "broken";
 let fails = 0;
 const check = (ok, msg) => { if (!ok) { fails++; console.log("FAIL", msg); } else console.log("ok  ", msg); };
 
@@ -17,13 +19,13 @@ globalThis.Hooks = {
 };
 const registered = {}, keybindings = {}, warnings = [];
 const stored = OFF ? { "penumbra.spot.enabled": false, "penumbra.directional.enabled": false } : {};
-const mod = { id: "penumbra", active: true };
+const mod = { id: "penumbra", active: true, version: "test" };
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 globalThis.game = {
   user: { isGM: true, id: "gm" }, time: { worldTime: 0 }, users: { activeGM: { isSelf: true } }, scenes: [], actors: [],
   settings: {
     register: (m, k, o) => { registered[`${m}.${k}`] = o; },
-    get: (m, k) => (`${m}.${k}` in stored ? stored[`${m}.${k}`] : registered[`${m}.${k}`]?.default),
+    get: (m, k) => { if (BROKEN && k === "directional.debug") throw new Error("boom"); return (`${m}.${k}` in stored ? stored[`${m}.${k}`] : registered[`${m}.${k}`]?.default); },
     set: async (m, k, v) => { stored[`${m}.${k}`] = v; },
     storage: { get: () => ({ getSetting: () => null }) }
   },
@@ -31,7 +33,8 @@ globalThis.game = {
   i18n: { localize: k => k, format: (k, d) => `${k} ${JSON.stringify(d)}` },
   modules: { get: id => (id === "penumbra" ? mod : id === "penumbra-sun" ? { active: true } : undefined) }
 };
-globalThis.ui = { notifications: { warn: (m, o) => warnings.push([m, o]), info() {}, error() {} } };
+const errorsShown = [];
+globalThis.ui = { notifications: { warn: (m, o) => warnings.push([m, o]), info() {}, error: (m, o) => errorsShown.push([m, o]) } };
 globalThis.CONST = { KEYBINDING_PRECEDENCE: { PRIORITY: 0 } };
 class PointLightSource { _createShapes() {} _configureShaders() { return {}; } _updateGeometry() {} _drawMesh() {} _updateCommonUniforms() {} initialize() {} destroy() {} }
 class AmbientLight { initializeLightSource() {} _getLightSourceData() { const d = this.document ?? {}; return { x: d.x, y: d.y, bright: 20, dim: 40 }; } _isLightSourceDisabled() { return false; } }
@@ -54,12 +57,16 @@ if (LIBWRAPPER) {
   };
 }
 const errors = [];
-const origError = console.error;
+const origError = console.error, origInfo = console.info;
+const infos = [];
+console.info = (...a) => infos.push(a.join(" "));
 console.error = (...a) => { errors.push(a.map(String).join(" ")); };
 await import("../scripts/penumbra.js");
 await Hooks.callAll("init");
-console.error = origError;
-check(!errors.some(e => /failed to start/.test(e)), `no feature failed to start (${errors.filter(e => /failed to start/.test(e)).join("; ")})`);
+console.error = origError; console.info = origInfo;
+check(infos.some(l => /^penumbra test \| softShadows on \| spot (on|off)/.test(l)), `startup line in the console (${infos.find(l => l.startsWith("penumbra "))})`);
+if (BROKEN) check(errors.some(e => /directional failed to start/.test(e)), "broken: the failure is logged");
+else check(!errors.some(e => /failed to start/.test(e)), `no feature failed to start (${errors.filter(e => /failed to start/.test(e)).join("; ")})`);
 if (LIBWRAPPER) {
   const targets = lwRegistered.map(r => r.target);
   check(targets.filter(t => t.endsWith("AmbientLight.prototype.initializeLightSource")).length === 1, "libWrapper: one wrapper for AmbientLight#initializeLightSource, shared by Spot and Directional");
@@ -89,16 +96,27 @@ const { softHooks } = await import("../scripts/shared.js");
 check(typeof softHooks.finishShapes === "function", "Soft Shadows registered its finishShapes hook for Spot and Directional");
 if (OFF) {
   check(AmbientLight.prototype.initializeLightSource === original.al, "spot off: AmbientLight not patched");
-  check(!keybindings["penumbra.spotRaise"] && !(hooks.getSceneControlButtons ?? []).length, "spot and directional off: no keys, no Lighting tools");
+  check(!(hooks.getSceneControlButtons ?? []).length, "spot and directional off: no Lighting tools");
+  check(keybindings["penumbra.spotRaise"]?.onDown() === false, "spot off: its keys are registered (init only) but inert");
 } else {
   check(AmbientLight.prototype.initializeLightSource !== original.al, "Spot patched AmbientLight");
   check(!!keybindings["penumbra.spotRaise"] && !!keybindings["penumbra.softShadowsToggle"], "keybindings under the merged module");
-  check((hooks.getSceneControlButtons ?? []).length === 2, "Spot and Directional add their Lighting tools");
+  check((hooks.getSceneControlButtons ?? []).length === (BROKEN ? 1 : 2), BROKEN ? "broken: only Spot adds its tools" : "Spot and Directional add their Lighting tools");
 }
 check((hooks.renderAmbientLightConfig ?? []).length === 1, "one light-sheet hook (the compact panel), not one per feature");
 
 await Hooks.callAll("ready");
 const api = mod.api ?? {};
+const st = api.status?.();
+if (BROKEN) {
+  check(st?.features.directional.active === false && st.features.directional.error === "boom" && st.features.spot.active, "broken: api.status() names the failed feature and why");
+  check(errorsShown.some(([m, o]) => m.includes("FeatureFailed") && m.includes("directional (boom)") && o?.permanent), "broken: the GM gets a lasting error notification");
+  console.log(fails ? `${fails} FAILED` : "entry checks passed (broken feature)");
+  process.exit(fails ? 1 : 0);
+}
+check(st && st.version === "test" && ["softShadows", "spot", "directional"].every(f => st.features[f]?.active === !(OFF && f !== "softShadows")),
+  `api.status(): each feature's state (${JSON.stringify(st?.features)})`);
+check(!errorsShown.length, "no failure notification when everything that's on started");
 check(typeof api.migrate === "function" && typeof api.softShadows?.diagnose === "function", "api: migrate and softShadows");
 check(OFF ? !api.spot && !api.directional : typeof api.spot?.createSpotlight === "function" && typeof api.directional?.create === "function",
   OFF ? "api: no spot / directional when they're off" : "api: spot and directional");

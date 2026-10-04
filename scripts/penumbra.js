@@ -15,7 +15,8 @@
  * Each feature has a world master toggle (<feature>.enabled, reload to apply);
  * a feature that's off installs nothing (no patches, no hooks, no controls).
  *
- * API: game.modules.get("penumbra").api = { softShadows, spot, directional, migrate }.
+ * API: game.modules.get("penumbra").api = { status, softShadows, spot, directional, migrate }.
+ * api.status() is there from init: which features are on, started, or failed (and why).
  */
 
 import { MODULE_ID, LEGACY_IDS, featureOn } from "./shared.js";
@@ -27,7 +28,24 @@ import { migrateWorld, migrateClient } from "./migration.js";
 
 const FEATURES = { softShadows, spot, directional };
 
+/**
+ * What started and what didn't, for api.status() and the startup line in the
+ * console: { version, features: { name: { on, active, error } } }.
+ */
+const status = { version: null, features: {} };
+
+function report() {
+  const parts = Object.entries(status.features).map(([name, f]) =>
+    `${name} ${f.active ? "on" : f.error ? `FAILED (${f.error})` : f.on ? "not started" : "off (world setting)"}`);
+  return `${MODULE_ID} ${status.version ?? "?"} | ${parts.join(" | ")}`;
+}
+
 Hooks.once("init", () => {
+  const mod = game.modules.get(MODULE_ID);
+  status.version = mod?.version ?? null;
+  // Available from the start, so a broken feature can still be diagnosed.
+  if (mod) mod.api = { status: () => structuredClone(status) };
+
   lightConfig.registerSettings();
   game.settings.register(MODULE_ID, "migration", {
     scope: "world", config: false, type: String, default: ""
@@ -35,20 +53,37 @@ Hooks.once("init", () => {
   for (const feature of Object.values(FEATURES)) feature.registerSettings();
 
   for (const [name, feature] of Object.entries(FEATURES)) {
-    if (!featureOn(name)) continue;
+    const entry = status.features[name] = { on: featureOn(name), active: false, error: null };
+    if (!entry.on) continue;
     try { feature.init(); }
-    catch (err) { console.error(`${MODULE_ID} | ${name} failed to start`, err); }
+    catch (err) {
+      entry.error = err?.message ?? String(err);
+      console.error(`${MODULE_ID} | ${name} failed to start`, err);
+    }
+    entry.active = feature.isActive();
   }
   lightConfig.init();
+  console.info(report());
 });
 
 Hooks.once("ready", async () => {
   const mod = game.modules.get(MODULE_ID);
   if (mod) {
-    mod.api = { migrate: options => migrateWorld({ directional: directional.isActive(), ...options, force: true }) };
+    mod.api = {
+      status: () => structuredClone(status),
+      migrate: options => migrateWorld({ directional: directional.isActive(), ...options, force: true })
+    };
     for (const [name, feature] of Object.entries(FEATURES)) {
       if (feature.isActive()) mod.api[name] = feature.ready();
     }
+  }
+
+  // A feature that's switched on but didn't start: tell the GM, not just the console.
+  const failed = Object.entries(status.features).filter(([, f]) => f.on && !f.active);
+  if (failed.length && game.user.isGM) {
+    ui.notifications.error(game.i18n.format("PENUMBRA.FeatureFailed", {
+      features: failed.map(([name, f]) => `${name}${f.error ? ` (${f.error})` : ""}`).join(", ")
+    }), { permanent: true });
   }
 
   // The standalone modules patch the same classes: running both doubles everything.

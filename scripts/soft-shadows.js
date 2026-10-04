@@ -141,20 +141,21 @@ export function registerSettings() {
     scope: "client", config: true, type: Boolean, default: false,
     onChange: value => { debug = value; reinit(); }
   });
+  // Keybindings can only be registered during init; inert while the feature is off.
+  game.keybindings.register(MODULE_ID, "softShadowsToggle", {
+    name: "PENUMBRA.SoftShadows.Toggle",
+    editable: [{ key: "KeyS", modifiers: ["Shift", "Alt"] }],
+    onDown: () => {
+      if (!active) return false;
+      game.settings.set(MODULE_ID, S("thisClient"), !game.settings.get(MODULE_ID, S("thisClient")));
+      return true;
+    }
+  });
 }
 
 /** The feature is on for this world: install everything (called during init). */
 export function init() {
   debug = game.settings.get(MODULE_ID, S("debug"));
-
-  game.keybindings.register(MODULE_ID, "softShadowsToggle", {
-    name: "PENUMBRA.SoftShadows.Toggle",
-    editable: [{ key: "KeyS", modifiers: ["Shift", "Alt"] }],
-    onDown: () => {
-      game.settings.set(MODULE_ID, S("thisClient"), !game.settings.get(MODULE_ID, S("thisClient")));
-      return true;
-    }
-  });
 
   patchLightSource();
   patchDetection();

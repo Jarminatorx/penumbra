@@ -116,5 +116,6 @@
   "PENUMBRA.Directional.UpdateInterval.Name": "Minimum time between orbit updates (ms)",
   "PENUMBRA.Directional.UpdateInterval.Hint": "Caps how often an orbiting light's shadows are recomputed.",
   "PENUMBRA.Directional.Debug.Name": "Directional debug mode",
-  "PENUMBRA.Directional.Debug.Hint": "This client only. Logs each directional light's reshape to the console (F12) and draws its lit shape in orange and the walls it used in blue."
+  "PENUMBRA.Directional.Debug.Hint": "This client only. Logs each directional light's reshape to the console (F12) and draws its lit shape in orange and the walls it used in blue.",
+  "PENUMBRA.FeatureFailed": "Penumbra: some features are switched on but failed to start: {features}. The browser console (F12) has the details."
 }

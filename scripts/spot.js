@@ -487,15 +487,8 @@ export function registerSettings() {
     scope: "client", config: true, type: Boolean, default: false,
     onChange: value => { debug = value; }
   });
-}
 
-let active = false;
-export const isActive = () => active;
-
-/** The feature is on for this world: install everything (called during init). */
-export function init() {
-  debug = game.settings.get(MODULE_ID, S("debug"));
-
+  // Keybindings can only be registered during init; inert while the feature is off.
   // Q / E: lower / raise selected spotlight parts. Only acts on spotlight
   // lights; otherwise passes the key on to anything else bound to it.
   const precedence = CONST.KEYBINDING_PRECEDENCE?.PRIORITY;
@@ -505,7 +498,7 @@ export function init() {
     editable: [{ key: "KeyE" }],
     repeat: true,
     precedence,
-    onDown: () => nudgeElevation(+1)
+    onDown: () => active && nudgeElevation(+1)
   });
   game.keybindings.register(MODULE_ID, "spotLower", {
     name: "PENUMBRA.Spot.Keys.Lower.Name",
@@ -513,8 +506,16 @@ export function init() {
     editable: [{ key: "KeyQ" }],
     repeat: true,
     precedence,
-    onDown: () => nudgeElevation(-1)
+    onDown: () => active && nudgeElevation(-1)
   });
+}
+
+let active = false;
+export const isActive = () => active;
+
+/** The feature is on for this world: install everything (called during init). */
+export function init() {
+  debug = game.settings.get(MODULE_ID, S("debug"));
 
   const P = "foundry.canvas.placeables.AmbientLight.prototype";
   const missing = path => console.error(`${MODULE_ID} | spot | can't patch ${path}: not found`);
