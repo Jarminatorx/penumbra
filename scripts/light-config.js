@@ -3,8 +3,9 @@
  *
  * Core's tabbed sheet (Basic, Light Animation, Advanced Options), tightened in
  * the style of Slow Doors' wall panel (wall-config.js):
- * - Penumbra's sections go with the Basic tab: Light type and the type's own
- *   section above it, Soft Shadows below it, shown while Basic is;
+ * - Penumbra's sections live in the Basic tab, in a core light's order: Light
+ *   type (a plain row), Name, core's rows, the type's own section after Light
+ *   Appearance, Soft Shadows last;
  * - every fieldset legend and h2–h4 header collapses its section; collapsed
  *   state is remembered per client;
  * - hints become (?) tooltips; tight spacing;
@@ -21,15 +22,16 @@
  * - Soft Shadows: per-light mode, bulb size (an angle for directional
  *   lights), darkness (flags.penumbra.shadows); dimmed with a note when the
  *   light can't be softened (emission cone, or walls off).
- * Core fields a type ignores are dimmed with a note (a spotlight: radius,
- * emission angle, rotation; a directional light: radius, emission angle,
- * elevation; its Rotation is its direction). A spotlight target shows only
+ * Core fields a type ignores are hidden (a spotlight: radius, emission
+ * angle, rotation; a directional light: radius, emission angle, elevation;
+ * its Rotation is its direction, said in its tooltip). A spotlight target shows only
  * its name, position, elevation (and levels): nothing else applies to it.
  *
  * Core fields are left as core's: same names, same saving, same preview. The
  * Penumbra fields are named after their flags, so the sheet saves them too.
- * Position, elevation, rotation and the Spotlight / Directional fields apply
- * live (saved as they change).
+ * Every field applies live (saved as it changes); a Preview switch by the
+ * submit button shows the light as it was (changed fields in red); closing
+ * without saving puts it back.
  * Everything is done to the rendered DOM after every render hook (ours and
  * other modules'), before the browser paints.
  *
@@ -265,7 +267,11 @@ function setNote(group, text) {
   if (!label.querySelector(":scope > .pn-help")) label.insertAdjacentHTML("beforeend", HELP);
 }
 
-/** Dim (never hide) the core rows this kind of light ignores, with a note; undo it for the rest. */
+/**
+ * Hide the core rows this kind of light ignores (a spotlight's radius,
+ * emission angle, rotation…; a directional light's radius, elevation…); show
+ * them again for the rest. (0.3.x dimmed them with a note.)
+ */
 function markIgnored(root, doc, kind = effectiveKind(doc)) {
   const rowOf = name => root.querySelector(`[name="${name}"]`)?.closest(".form-group");
   const want = new Map();   // row -> note
@@ -282,14 +288,22 @@ function markIgnored(root, doc, kind = effectiveKind(doc)) {
   }
   for (const g of root.querySelectorAll("[data-pn-ignored]")) {
     if (want.has(g)) continue;
-    g.classList.remove("pn-na");
+    g.classList.remove("pn-na", "pn-hidden-row");
     delete g.dataset.pnIgnored;
     setNote(g, null);
   }
   for (const [g, note] of want) {
-    g.classList.add("pn-na");
+    // A target's rows are hidden by minimalTargetSheet; others are hidden here.
+    g.classList.add(kind === "target" ? "pn-na" : "pn-hidden-row");
     g.dataset.pnIgnored = "1";
     setNote(g, note);
+  }
+  // A fieldset left with nothing to show goes too.
+  for (const fs of root.querySelectorAll("fieldset.pn-emptied")) fs.classList.remove("pn-emptied");
+  if (kind === "spot" || kind === "directional") {
+    for (const fs of root.querySelectorAll("fieldset:not(.pn-section)")) {
+      if (fs.querySelector(".form-group") && !fs.querySelector(".form-group:not(.pn-hidden-row)")) fs.classList.add("pn-emptied");
+    }
   }
   // A directional light's Rotation is its direction: say so (not dimmed).
   const rot = rowOf("rotation");
@@ -385,41 +399,155 @@ function renameSheet(app, root, kind) {
 }
 
 /* -------------------------------------------- */
-/*  Live changes                                */
+/*  Live changes and Preview                    */
 /* -------------------------------------------- */
 
 /*
- * Position, elevation and rotation, and the Spotlight / Directional fields,
- * apply as you change them: saved straight away (render: false, so the sheet
- * isn't rebuilt), like Slow Doors' live wall panel. Core previews most other
- * fields itself; Soft Shadows previews its own until saved.
+ * Every field in the light sheet applies as you change it: written to the
+ * light straight away (render: false, so the sheet isn't rebuilt; marked
+ * penumbraSheet). A Preview switch beside the submit button (on each time the
+ * sheet opens) puts the light back the way it was when the sheet opened while
+ * it's off, and marks the fields changed since in red; on again, the sheet's
+ * values come back. Closing without saving puts the light back too (like
+ * core's preview); saving keeps the sheet's values.
+ * Changes made elsewhere while the sheet is open (dragging the light, Q / E,
+ * another user) count as the starting point, not as the sheet's changes.
  */
-const LIVE_CORE = new Set(["x", "y", "elevation", "rotation"]);
-const LIVE_FLAGS = /^flags\.penumbra\.(spot\.(cone|penumbra|dropoff|falloff|range|pool)|directional\.(altitude|orbit|speed|dayLength))$/;
+const sessions = new Map();   // app -> { doc, snapshot, preview, submitted, root }
 
-function liveValue(el) {
-  if (el.type === "checkbox") return el.checked;
-  if (el.type === "number" || el.type === "range") return el.value === "" ? null : Number(el.value);
-  return el.value;
+const clone = o => { try { return structuredClone(o); } catch { return JSON.parse(JSON.stringify(o ?? null)); } };
+/** The light's saved data (its source; a plain copy of its own fields when it has none). */
+function docSource(doc) {
+  const src = doc?._source ?? (typeof doc?.toObject === "function" ? doc.toObject() : null);
+  if (src) return clone(src);
+  const o = {};
+  for (const [k, v] of Object.entries(doc ?? {})) if (typeof v !== "function" && !["parent", "object", "apps"].includes(k)) o[k] = v;
+  return clone(o);
+}
+const getPath = (o, path) => path.split(".").reduce((a, k) => (a == null ? undefined : a[k]), o);
+const setPath = (o, path, v) => { const ks = path.split("."); let x = o; for (const k of ks.slice(0, -1)) x = (x[k] ??= {}); x[ks.at(-1)] = v; };
+const blank = v => v === null || v === undefined || v === "";
+const same = (a, b) => (blank(a) && blank(b)) || a === b || (typeof a === "number" && typeof b === "number" && Math.abs(a - b) < 1e-9);
+
+/** Fields the sheet writes live: every named field but hidden bookkeeping and the target's Follow (it saves itself). */
+function liveFields(root) {
+  return [...root.querySelectorAll("[name]")].filter(el =>
+    el.tagName !== "BUTTON" && el.type !== "submit" && el.type !== "hidden" && !el.disabled
+    && !el.closest(".pn-target") && el.getAttribute("name"));
 }
 
-function watchLiveChanges(app, root, doc) {
+/** A field's value, typed like the light's current value (numbers, booleans, blanks as null). */
+function fieldValue(el, like) {
+  if (el.type === "checkbox") return !!el.checked;
+  let v = el.value;
+  if (Array.isArray(v)) return v;
+  if (typeof v === "number") return v;
+  if (v === "" || v === undefined) return null;
+  if (typeof like === "number" || el.type === "number" || el.type === "range" || el.tagName === "RANGE-PICKER") {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+  if (typeof like === "boolean") return v === "true" || v === true;
+  return v;
+}
+
+function writeLight(doc, changes) {
+  if (!Object.keys(changes).length || !game.user.isGM) return Promise.resolve();
+  return doc.update(changes, { render: false, penumbraSheet: true }).catch(err => console.error(`${MODULE_ID} | light config | live change failed`, err));
+}
+
+/** Paths where the sheet differs from the light as it was when the sheet opened. */
+function sheetChanges(session) {
+  const out = {};
+  for (const el of liveFields(session.root)) {
+    const name = el.getAttribute("name");
+    const was = getPath(session.snapshot, name);
+    const now = fieldValue(el, was);
+    if (!same(now, was)) out[name] = { now, was, el };
+  }
+  return out;
+}
+
+function markChanged(session) {
+  for (const el of session.root.querySelectorAll(".pn-changed")) el.classList.remove("pn-changed");
+  if (session.preview) return;
+  for (const { el } of Object.values(sheetChanges(session))) {
+    el.classList.add("pn-changed");
+    el.closest(".form-group, .pn-row")?.classList.add("pn-changed");
+  }
+}
+
+function setPreview(session, on) {
+  session.preview = on;
+  const changes = sheetChanges(session);
+  const write = {};
+  for (const [name, c] of Object.entries(changes)) write[name] = on ? c.now : (c.was ?? null);
+  writeLight(session.doc, write);
+  softShadows.setSheetPreview?.(session.doc, on);
+  markChanged(session);
+}
+
+/** The Preview switch, beside the submit button. */
+function addPreviewSwitch(app, root, session) {
+  const button = root.querySelector('button[type="submit"]');
+  if (!button || root.querySelector(".pn-preview")) {
+    const box = root.querySelector(".pn-preview input");
+    if (box) box.checked = session.preview;
+    return;
+  }
+  const label = document.createElement("label");
+  label.className = "pn-preview";
+  label.dataset.tooltip = game.i18n.localize("PENUMBRA.LightConfig.PreviewHint");
+  label.innerHTML = `<input type="checkbox" checked> ${game.i18n.localize("PENUMBRA.LightConfig.Preview")}`;
+  button.parentElement?.classList.add("pn-footer-row");
+  button.before(label);
+  const box = label.querySelector("input");
+  box.checked = session.preview;
+  box.addEventListener("change", ev => { ev.stopPropagation(); setPreview(session, box.checked); });
+}
+
+function startSession(app, root, doc) {
+  let session = sessions.get(app);
+  if (!session) {
+    session = { doc, snapshot: docSource(doc), preview: true, submitted: false, root };
+    sessions.set(app, session);
+  }
+  session.root = root;
+  // Fields the light has no value for yet (a flag never set): their value as
+  // the sheet shows it is the starting point (so "Default" isn't a change).
+  for (const el of liveFields(root)) {
+    const name = el.getAttribute("name");
+    if (getPath(session.snapshot, name) === undefined) setPath(session.snapshot, name, fieldValue(el));
+  }
+  addPreviewSwitch(app, root, session);
+  watchLiveChanges(app, root, session);
+  markChanged(session);
+  return session;
+}
+
+/** After a committed change (type switch): the light as it is now is the new starting point. */
+function rebase(app) {
+  const s = sessions.get(app);
+  if (s) s.snapshot = docSource(s.doc);
+}
+
+function watchLiveChanges(app, root, session) {
   root._pnLiveWatch?.abort();
   const watch = root._pnLiveWatch = new AbortController();
   const timers = new Map();
   const push = el => {
     const name = el.getAttribute("name");
-    const value = liveValue(el);
-    if (value === null || (typeof value === "number" && !Number.isFinite(value))) return;
-    const current = foundry.utils.getProperty?.(doc, name) ?? foundry.utils.getProperty?.(doc._source ?? {}, name);
-    if (current === value) return;
-    doc.update({ [name]: value }, { render: false }).catch(err => console.error(`${MODULE_ID} | light config | live change failed`, err));
+    const value = fieldValue(el, getPath(session.snapshot, name));
+    if (!session.preview) { markChanged(session); return; }
+    if (typeof value === "number" && !Number.isFinite(value)) return;
+    const current = getPath(docSource(session.doc), name);
+    if (same(current, value)) return;
+    writeLight(session.doc, { [name]: value });
   };
   const onEvent = ev => {
-    const el = ev.target;
-    const name = el?.getAttribute?.("name");
-    if (!name || el.disabled || el.readOnly || !game.user.isGM) return;
-    if (!LIVE_CORE.has(name) && !LIVE_FLAGS.test(name)) return;
+    const el = ev.target?.closest?.("[name]");
+    if (!el || !liveFields(root).includes(el) || el.readOnly || !game.user.isGM) return;
+    const name = el.getAttribute("name");
     // Sliders and typing: at most every 120 ms; a change commits at once.
     clearTimeout(timers.get(name));
     if (ev.type === "change") { timers.delete(name); push(el); }
@@ -427,6 +555,34 @@ function watchLiveChanges(app, root, doc) {
   };
   root.addEventListener("input", onEvent, { signal: watch.signal });
   root.addEventListener("change", onEvent, { signal: watch.signal });
+  root.addEventListener("submit", () => { session.submitted = true; }, { signal: watch.signal, capture: true });
+  root.querySelector('button[type="submit"]')?.addEventListener("click", () => { session.submitted = true; }, { signal: watch.signal });
+}
+
+/** Changes from outside the sheet become part of its starting point. */
+function onLightUpdate(doc, changes, options) {
+  if (options?.penumbraSheet) return;
+  for (const session of sessions.values()) {
+    if (session.doc !== doc && session.doc?.id !== doc?.id) continue;
+    const flat = foundry.utils?.flattenObject ? foundry.utils.flattenObject(changes) : changes;
+    for (const [path, v] of Object.entries(flat)) if (path !== "_id") setPath(session.snapshot, path, clone(v));
+  }
+}
+
+/** Closing without saving: the light goes back to how it was when the sheet opened. */
+function onSheetClose(app) {
+  const session = sessions.get(app);
+  if (!session) return;
+  sessions.delete(app);
+  if (session.submitted || !game.user.isGM) return;
+  const now = docSource(session.doc);
+  const revert = {};
+  for (const el of liveFields(session.root)) {
+    const name = el.getAttribute("name");
+    const was = getPath(session.snapshot, name);
+    if (!same(getPath(now, name), was)) revert[name] = was ?? null;
+  }
+  writeLight(session.doc, revert);
 }
 
 /* -------------------------------------------- */
@@ -450,14 +606,10 @@ export async function convertLight(doc, to) {
  */
 function buildTypeSection(app, doc, kind) {
   const L = k => game.i18n.localize(`PENUMBRA.LightConfig.${k}`);
-  const fieldset = document.createElement("fieldset");
-  fieldset.className = "pn-section pn-type";
-  fieldset.dataset.pnKey = "pn:type";
-  const head = `<legend><i class="fa-solid fa-lightbulb pn-icon"></i>${L("Type")}</legend>`;
-  if (kind === "target") {
-    fieldset.innerHTML = `${head}<p class="pn-note">${game.i18n.localize("PENUMBRA.Spot.TargetSheetHint")}</p>`;
-    return fieldset;
-  }
+  // A plain row (no legend, not collapsible): the first thing in the sheet.
+  const fieldset = document.createElement("div");
+  fieldset.className = "pn-section pn-type pn-plain";
+  fieldset.dataset.pnKey = "pn:type";   // no legend, so finish() doesn't make it collapsible
   const kinds = [["point", "fa-solid fa-lightbulb", L("TypePoint"), L("TypePointHint")]];
   if (spot.isActive()) kinds.push(["spot", "penumbra-icon penumbra-icon-spot", L("TypeSpot"), L("TypeSpotHint")]);
   if (directional.isActive()) kinds.push(["directional", "penumbra-icon penumbra-icon-directional", L("TypeDirectional"), L("TypeDirectionalHint")]);
@@ -466,7 +618,7 @@ function buildTypeSection(app, doc, kind) {
   // Visualize: this light's workings drawn on the canvas (this client, not saved).
   const on = visualized.has(doc.id);
   const viz = `<button type="button" class="pn-visualize${on ? " pn-active" : ""}" aria-pressed="${on}" data-tooltip="${escapeAttr(L("VisualizeHint"))}"><i class="fa-solid fa-draw-polygon"></i>${L("Visualize")}</button>`;
-  fieldset.innerHTML = `${head}<div class="pn-type-row">${seg}${viz}</div>`;
+  fieldset.innerHTML = `<div class="pn-type-row"><span class="pn-type-label">${L("Type")}</span>${seg}${viz}</div>`;
   fieldset.querySelector(".pn-visualize").addEventListener("click", ev => {
     ev.preventDefault();
     const b = ev.currentTarget;
@@ -482,6 +634,7 @@ function buildTypeSection(app, doc, kind) {
     for (const b of fieldset.querySelectorAll("button")) b.disabled = true;
     try {
       await convertLight(doc, button.dataset.pnKind);
+      rebase(app);
       app.render?.();
     } catch (err) {
       console.error(`${MODULE_ID} | light config | failed to change the light's type`, err);
@@ -512,12 +665,53 @@ function penumbraSections(app, root, doc) {
     if (!el) { el = build(); el.dataset.pnKind = kind; sectionUI.finish(app, root, el); }
     out.push(el);
   };
-  keep("fieldset.pn-type", kind !== "target", () => buildTypeSection(app, doc, kind));
+  keep(".pn-type", kind !== "target", () => buildTypeSection(app, doc, kind));
   keep("fieldset.pn-spot", kind === "spot", () => spot.buildSheetSection(doc, sectionUI));
   keep("fieldset.pn-target", kind === "target", () => spot.buildTargetSection(doc, sectionUI));
   keep("fieldset.pn-directional", kind === "directional", () => directional.buildSheetSection(doc, sectionUI));
   keep("fieldset.pn-soft-shadows", softShadows.isActive() && kind !== "target", () => softShadows.buildSheetSection(doc, sectionUI));
   return out;
+}
+
+/** The fieldset holding core's light appearance (colour, intensity…), or null. */
+function appearanceFieldset(host) {
+  const color = host.querySelector('[name="config.color"]');
+  const fs = color?.closest("fieldset");
+  if (fs && host.contains(fs) && !fs.classList.contains("pn-section")) return fs;
+  return [...host.querySelectorAll("fieldset > legend")].find(l => /appearance/i.test(titleOf(l)))?.parentElement ?? null;
+}
+
+function placeSections(content, form, basic, sections) {
+  const host = basic ?? form;
+  const footer = basic ? null : form.querySelector(":scope > footer, .form-footer");
+  const type = sections.find(s => s.classList.contains("pn-type"));
+  const soft = sections.find(s => s.classList.contains("pn-soft-shadows"));
+  const own = sections.filter(s => s !== type && s !== soft);
+  // Light type at the very top (after a header, without tabs).
+  if (type) {
+    const first = basic ? basic.firstElementChild : form.querySelector(":scope > :not(header)");
+    if (first !== type) host.insertBefore(type, first ?? null);
+  }
+  // The Name row right under it.
+  const nameRow = host.querySelector('[name="name"]')?.closest(".form-group");
+  if (nameRow) {
+    const after = type ?? null;
+    if (after ? after.nextElementSibling !== nameRow : host.firstElementChild !== nameRow) {
+      if (after) after.after(nameRow); else host.prepend(nameRow);
+    }
+  }
+  // The type's own section after Light Appearance (else at the end).
+  let anchor = appearanceFieldset(host);
+  for (const s of own) {
+    if (anchor) { if (anchor.nextElementSibling !== s) anchor.after(s); }
+    else if (footer) footer.before(s); else host.append(s);
+    anchor = s;
+  }
+  // Soft Shadows last.
+  if (soft) {
+    if (footer) { if (footer.previousElementSibling !== soft) footer.before(soft); }
+    else if (host.lastElementChild !== soft) host.append(soft);
+  }
 }
 
 function onRender(app, element) {
@@ -536,24 +730,12 @@ function onRender(app, element) {
       const sections = penumbraSections(app, root, doc);
       const kind = effectiveKind(doc);
 
-      // With the Basic tab: Light type and the type's own section just before
-      // it, Soft Shadows just after, shown only while Basic is (CSS, .pn-in-basic).
-      // Siblings rather than children, so a re-render of the Basic part
-      // doesn't take them (and unsaved input) with it.
-      const top = sections.filter(s => !s.classList.contains("pn-soft-shadows"));
-      const end = sections.filter(s => s.classList.contains("pn-soft-shadows"));
-      for (const s of sections) s.classList.toggle("pn-in-basic", !!basic);
-      if (basic) {
-        for (const s of top) if (s.nextElementSibling !== (top[top.indexOf(s) + 1] ?? basic)) basic.before(s);
-        let after = basic;
-        for (const s of end) { if (after.nextElementSibling !== s) after.after(s); after = s; }
-      } else {
-        // No tabs: at the top of the form and before its footer.
-        const footer = form.querySelector(":scope > footer, .form-footer");
-        const first = form.querySelector(":scope > :not(header)") ?? null;
-        for (const s of top) form.insertBefore(s, first);
-        for (const s of end) footer ? footer.before(s) : form.append(s);
-      }
+      // In the Basic tab (or the form, without tabs), in the order of a core
+      // light: Light type first, then the light's Name, core's rows, the
+      // type's own section (Spotlight / Directional / Follow) after Light
+      // Appearance, Soft Shadows last. A re-render of the Basic part drops
+      // them; they're rebuilt from the document (their fields save live).
+      placeSections(content, form, basic, sections);
 
       root.classList.toggle("pn-compact", compact);
       if (compact) {
@@ -566,7 +748,7 @@ function onRender(app, element) {
       const soft = sections.find(s => s.classList.contains("pn-soft-shadows"));
       if (soft) watchSoftRelevance(root, soft, kind);
       renameSheet(app, root, kind);
-      watchLiveChanges(app, root, doc);
+      startSession(app, root, doc);
       // Tabs differ in height: fit the window to the one shown.
       if (!root.dataset.pnTabRefit) {
         root.dataset.pnTabRefit = "1";
@@ -733,8 +915,10 @@ export function init() {
   Hooks.on("refreshAmbientLight", onRefreshForDrag);
   softShadows.setSheetUI(sectionUI);
   Hooks.on("renderAmbientLightConfig", onRender);
+  Hooks.on("closeAmbientLightConfig", onSheetClose);
+  Hooks.on("updateAmbientLight", onLightUpdate);
   Hooks.on("renderSettingsConfig", groupSettings);
 }
 
 /** For tests: the render handler and settings grouper. */
-export const _test = { onRender, groupSettings, markIgnored, effectiveKind, nudgeLights, removeDuplicateSections };
+export const _test = { onRender, groupSettings, markIgnored, effectiveKind, nudgeLights, removeDuplicateSections, sessions, onSheetClose };

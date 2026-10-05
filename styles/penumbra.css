@@ -62,8 +62,23 @@ legend.pn-collapsed .pn-chev,
 .application.pn-compact .form-group .form-fields { gap: 0.3rem; }
 .application.pn-compact p.hint.pn-hint-tip { display: none; }
 
-/* Penumbra's sections sit beside the Basic tab (not in it) and show with it. */
-:has(> .tab[data-tab="basic"]:not(.active)) > .pn-section.pn-in-basic { display: none !important; }
+/* Rows a light type ignores (a spotlight's radius, emission angle…), and fieldsets left empty. */
+.pn-hidden-row, fieldset.pn-emptied { display: none !important; }
+
+/* Light type: a plain row at the top, no box, not collapsible. */
+.pn-section.pn-plain { border: none; padding: 0; margin: 0.1rem 0 0.2rem; }
+.pn-type-label { flex: 0 0 auto; font-weight: 600; margin-right: 0.2rem; white-space: nowrap; }
+
+/* Preview switch beside the submit button; with it off, fields changed since opening glow red. */
+.pn-preview { display: inline-flex; align-items: center; gap: 0.3rem; flex: 0 0 auto; white-space: nowrap; margin: 0 0.5rem 0 0; cursor: pointer; }
+.pn-preview input { margin: 0; }
+.pn-footer-row { display: flex; align-items: center; gap: 0.4rem; }
+.pn-footer-row > button[type="submit"] { flex: 1; }
+.pn-changed :is(input, select, textarea, color-picker, range-picker, multi-select),
+:is(input, select, textarea, color-picker, range-picker).pn-changed {
+  outline: 2px solid #e04040 !important; outline-offset: 1px; background-color: rgba(224, 64, 64, 0.15) !important;
+}
+.form-group.pn-changed > label, .pn-row.pn-changed > .pn-label { color: #ff7070; }
 
 /* ---------- A spotlight target's sheet: name, position, elevation only ---------- */
 .pn-target-hide { display: none !important; }
@@ -106,4 +121,8 @@ legend.pn-collapsed .pn-chev,
   -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
 }
 .penumbra-icon-spot::before { -webkit-mask-image: url("../icons/spot.svg"); mask-image: url("../icons/spot.svg"); }
+/* Bigger in the scene controls (toolbar), to match Font Awesome's visual weight there. */
+#scene-controls .penumbra-icon::before, #controls .penumbra-icon::before, .scene-control .penumbra-icon::before, button.tool.penumbra-icon::before {
+  width: 1.4em; height: 1.4em; vertical-align: -0.3em;
+}
 .penumbra-icon-directional::before { -webkit-mask-image: url("../icons/directional.svg"); mask-image: url("../icons/directional.svg"); }

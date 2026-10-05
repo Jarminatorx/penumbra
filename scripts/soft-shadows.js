@@ -205,6 +205,7 @@ function installHooks() {
   Hooks.on("renderTokenConfig", (app, element) => injectTokenSheet(app, element));
   for (const hook of ["closeAmbientLightConfig", "closeTokenConfig"]) {
     Hooks.on(hook, app => {
+      if (app?.document) previewOff.delete(app.document.uuid);
       if (app?.document && sheetPreview.delete(app.document.uuid)) refreshLights();
     });
   }
@@ -360,11 +361,27 @@ export function buildSheetSection(doc, ui) {
     const on = mode.value === "on" || (mode.value === "default" && !!setting("defaultOn"));
     for (const r of fieldset.querySelectorAll(".pn-needs-on")) r.classList.toggle("pn-na", !on);
   };
-  const onEdit = () => { sync(); sheetPreview.set(doc.uuid, readSheet(fieldset)); refreshLights(); };
+  const onEdit = () => {
+    sync();
+    if (previewOff.has(doc.uuid)) return;   // the sheet's Preview is off: show the saved values
+    sheetPreview.set(doc.uuid, readSheet(fieldset));
+    refreshLights();
+  };
   fieldset.addEventListener("input", onEdit);
   fieldset.addEventListener("change", onEdit);
   sync();
   return fieldset;
+}
+
+/** Sheets whose Preview switch is off (light-config.js): no live preview from them. */
+const previewOff = new Set();
+
+/** The light sheet's Preview switch: off drops this sheet's live preview (the saved values show). */
+export function setSheetPreview(doc, on) {
+  if (!doc?.uuid) return;
+  if (on) previewOff.delete(doc.uuid);
+  else { previewOff.add(doc.uuid); sheetPreview.delete(doc.uuid); }
+  refreshLights();
 }
 
 /** Read our fields from a sheet section (for the live preview). */
