@@ -2,10 +2,11 @@
  * Penumbra: Ambient Lights as carriers for Penumbra's own light types.
  *
  * Modules can't add placeable types, so spotlights and directional lights are
- * Ambient Lights. Their radius circle and resize handle mean nothing for
- * them; this hides those (keeping the centre handle, through which v14 lights
- * are dragged) and draws a marker of our own at the light (a target's
- * crosshair, a directional light's arrow).
+ * Ambient Lights. Their radius circle, selection outline, resize handle and
+ * radius ruler mean nothing for them; this hides those (keeping the centre
+ * handle, through which v14 lights are dragged) and draws a marker of our own
+ * at the light (a target's crosshair, a spotlight's beam, a directional
+ * light's arrow).
  *
  * v14 findings (Spot 0.3.3/0.3.4 diagnose): `controlIcon` is null; the light's
  * children are drawn in canvas coordinates; `light.controls` holds an outline
@@ -54,7 +55,8 @@ export function lightHandles(light) {
   const found = [];
   const walk = (o, depth) => {
     for (const c of o.children ?? []) {
-      if (c.eventMode === "static" || c.eventMode === "dynamic" || c._penumbraHidden) found.push(c);
+      const mode = c._penumbraHidden ? c._penumbraWas?.eventMode : c.eventMode;
+      if (mode === "static" || mode === "dynamic") found.push(c);
       else if (depth < 3) walk(c, depth + 1);
     }
   };
@@ -63,26 +65,69 @@ export function lightHandles(light) {
   return (controls.children ?? []).filter(c => c.eventMode === "passive").flatMap(c => c.children ?? []);
 }
 
+/** Hide a control bit for good: core may set `visible` again on hover or selection, never `renderable`. */
+function hideBit(obj) {
+  if (!obj._penumbraHidden) obj._penumbraWas = { visible: obj.visible, renderable: obj.renderable, eventMode: obj.eventMode };
+  obj.visible = false;
+  obj.renderable = false;
+  obj.eventMode = "none";
+  obj._penumbraHidden = true;
+}
+
+function showBit(obj) {
+  if (!obj._penumbraHidden) return;
+  const was = obj._penumbraWas ?? {};
+  obj.visible = was.visible ?? true;
+  obj.renderable = was.renderable ?? true;
+  obj.eventMode = was.eventMode ?? "static";
+  obj._penumbraHidden = false;
+  delete obj._penumbraWas;
+}
+
+/** Everything under `root` except `keep` and the containers it sits in: hidden (outline, resize handle, radius ruler and its label…). */
+function hideAllBut(root, keep) {
+  for (const child of root?.children ?? []) {
+    if (child === keep) { showBit(child); continue; }
+    if (child === root._penumbraMark) continue;
+    if (keep && within(child, keep)) { showBit(child); hideAllBut(child, keep); }
+    else hideBit(child);
+  }
+}
+
+function showAll(root) {
+  for (const child of root?.children ?? []) { showBit(child); showAll(child); }
+}
+
+/** The move handle: the light's handle nearest its centre (null if none is near it). */
+function centreHandle(light) {
+  const doc = light.document;
+  const near = (canvas.dimensions?.size ?? 100) / 4;
+  let best = null, bestD = Infinity;
+  for (const h of lightHandles(light)) {
+    const p = worldPos(h);
+    const d = Math.hypot(p.x - doc.x, p.y - doc.y);
+    if (d < bestD) { best = h; bestD = d; }
+  }
+  return bestD <= near ? best : null;
+}
+
 /**
- * Tidy a carrier light: hide its radius circle and every handle that isn't at
- * its centre, then let `draw(g, cx, cy)` draw our marker into a Graphics owned
- * by the light (cx, cy = the light's position in that Graphics). No `draw`:
- * remove the marker. options.grab: radius (world px) around the centre that
- * grabs the light (the centre handle's hit area; default: the handle's own).
+ * Tidy a carrier light: hide its radius circle and all of its controls but
+ * the move handle at its centre (the selection outline, the resize handle,
+ * the radius ruler and its label), then let `draw(g, cx, cy)` draw our
+ * marker into a Graphics owned by the light (cx, cy = the light's position in
+ * that Graphics). No `draw`: remove the marker. options.grab: radius (world
+ * px) around the centre that grabs the light (the centre handle's hit area;
+ * default: the handle's own). options.at: draw the marker there instead of at
+ * the light (a target following a token, before its move is saved).
  */
 export function peelLight(light, draw = null, options = {}) {
   hideAround(light.field, light.controlIcon);
   const doc = light.document;
-  const near = (canvas.dimensions?.size ?? 100) / 4;
-  for (const h of lightHandles(light)) {
-    const p = worldPos(h);
-    const offCentre = Math.hypot(p.x - doc.x, p.y - doc.y) > near;
-    if (offCentre) { h.visible = false; h.eventMode = "none"; h._penumbraHidden = true; }
-    else {
-      if (h._penumbraHidden) { h.visible = true; h.eventMode = "static"; h._penumbraHidden = false; }
-      setGrab(h, draw ? options.grab : null);
-    }
-  }
+  const centre = centreHandle(light);
+  // No handle at the centre (unexpected markup): leave the controls alone rather than hide the only way to drag it.
+  if (light.controls && centre) hideAllBut(light.controls, centre);
+  if (centre) setGrab(centre, draw ? options.grab : null);
   if (!draw) {
     if (light._penumbraMark) { light._penumbraMark.destroy(); light._penumbraMark = null; }
     return;
@@ -96,8 +141,9 @@ export function peelLight(light, draw = null, options = {}) {
   }
   // The light's children are drawn in canvas coordinates: draw at the document position.
   const lp = worldPos(light);
+  const at = options.at ?? doc;
   m.clear();
-  draw(m, doc.x - lp.x, doc.y - lp.y);
+  draw(m, at.x - lp.x, at.y - lp.y);
 }
 
 /** Give a handle a circular hit area of `radius` world px (null: put its own back). */
@@ -122,10 +168,8 @@ function setGrab(handle, radius) {
  * handles we hid, and the radius circle (core redraws it on refresh).
  */
 export function unpeelLight(light) {
-  for (const h of lightHandles(light)) {
-    if (h._penumbraHidden) { h.visible = true; h.eventMode = "static"; h._penumbraHidden = false; }
-    setGrab(h, null);
-  }
+  for (const h of lightHandles(light)) { showBit(h); setGrab(h, null); }
+  if (light.controls) showAll(light.controls);
   if (light.field) { light.field.visible = true; light.field.eventMode = "auto"; }
   if (light._penumbraMark) { light._penumbraMark.destroy(); light._penumbraMark = null; }
 }

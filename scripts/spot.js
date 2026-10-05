@@ -599,6 +599,16 @@ function flushReaim() {
  * source gets a triangle in its tint, its tip at the light and its wide side
  * towards the target (a disc when the target is straight below it).
  */
+/** A pie slice: tip at (x, y), pointing at `angle`, `len` long, ±`half` radians, its far side an arc. */
+function beamPoints(x, y, angle, len, half, steps = 12) {
+  const pts = [x, y];
+  for (let i = 0; i <= steps; i++) {
+    const t = angle - half + (2 * half * i) / steps;
+    pts.push(x + len * Math.cos(t), y + len * Math.sin(t));
+  }
+  return pts;
+}
+
 function peelAmbientLight(light) {
   try {
     const g = canvas.dimensions?.size ?? 100;
@@ -618,16 +628,16 @@ function peelAmbientLight(light) {
         m.lineStyle(Math.max(2, g / 30), 0x000000, 0.85).beginFill(tintOf(doc), 0.95);
         if (d < g * 0.05) m.drawCircle(cx, cy, g * 0.22);
         else {
-          // Tip at the light, 0.75 grid long, 0.6 wide at its far end.
-          const ux = dx / d, uy = dy / d, len = g * 0.75, half = g * 0.3;
-          const bx = cx + ux * len, by = cy + uy * len;
-          m.drawPolygon([cx, cy, bx - uy * half, by + ux * half, bx + uy * half, by - ux * half]);
+          // A beam: tip at the light, 0.75 grid long, its far side an arc facing the target.
+          m.drawPolygon(beamPoints(cx, cy, Math.atan2(dy, dx), g * 0.75, Math.atan2(0.3, 0.75)));
         }
         m.endFill();
       };
     }
+    // A following target's marker sits under its token while the move isn't saved yet.
+    const live = isTarget(doc) && !light.isPreview && spotFlags(doc)?.follow && !draggingTargets.has(doc.id) ? livePos.get(doc.id) : null;
     // The whole marker grabs the light, not just its centre dot.
-    peelLight(light, draw, { grab: isTarget(doc) ? r * 1.3 : g * 0.45 });
+    peelLight(light, draw, { grab: isTarget(doc) ? r * 1.3 : g * 0.45, at: live ?? undefined });
   } catch (err) {
     console.error(`${MODULE_ID} | spot | failed to tidy a spotlight's light controls`, err);
   }
@@ -641,6 +651,7 @@ function installHooks() {
     if (!isSpotPart(doc)) return;
     peelAmbientLight(light);
     if (light.isPreview && isTarget(doc) && (flags?.refreshPosition || flags?.refreshElevation || flags?.refreshState)) {
+      draggingTargets.add(doc.id);
       livePos.set(doc.id, { x: doc.x, y: doc.y, elevation: Number(doc.elevation) || 0 });
       reaimFor(doc.id);
     }
@@ -648,6 +659,7 @@ function installHooks() {
   });
 
   Hooks.on("destroyAmbientLight", light => {
+    if (light.isPreview) draggingTargets.delete(light.document?.id);
     if (light.isPreview && livePos.has(light.document?.id)) {
       livePos.delete(light.document.id);
       reaimFor(light.document.id);
@@ -655,10 +667,16 @@ function installHooks() {
     scheduleOverlay();
   });
 
-  Hooks.on("updateAmbientLight", (doc, changes) => {
+  Hooks.on("updateAmbientLight", (doc, changes, options, userId) => {
     if (isTarget(doc)) {
-      livePos.delete(doc.id);
-      if ("x" in changes || "y" in changes || "elevation" in changes) reaimFor(doc.id);
+      const moved = "x" in changes || "y" in changes || "elevation" in changes;
+      if (moved) livePos.delete(doc.id);
+      if (moved) reaimFor(doc.id);
+      // Moved by hand while following a token: it stops following (it stays where it was put).
+      if (moved && !options?.penumbraSnap && userId === game.user.id && spotFlags(doc)?.follow && game.user.isGM) {
+        doc.update({ [flagField(`${FLAG_KEY}.follow`)]: null }).catch(err => console.error(MODULE_ID, err));
+        ui.notifications?.info(L("FollowStopped"));
+      }
     }
     // Flags-only updates (beam settings, re-linking, conversion) don't re-initialize the light.
     if ((foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.${FLAG_KEY}`)
@@ -675,7 +693,7 @@ function installHooks() {
 
   Hooks.on("createAmbientLight", () => scheduleOverlay());
   Hooks.on("canvasReady", () => { livePos.clear(); scheduleOverlay(); });
-  Hooks.on("canvasTearDown", () => { livePos.clear(); clearOverlay(); });
+  Hooks.on("canvasTearDown", () => { livePos.clear(); draggingTargets.clear(); clearOverlay(); });
 
   /*
    * Deleting a source also deletes its target, unless another source still
@@ -739,7 +757,7 @@ function drawPlacement(a, b) {
     const ux = (b.x - a.x) / d, uy = (b.y - a.y) / d, len = size * 0.75, half = size * 0.3;
     g.lineStyle(w * 0.6, 0x00d0ff, 0.9).moveTo(a.x, a.y).lineTo(b.x, b.y);
     g.lineStyle(w * 0.6, 0x000000, 0.85).beginFill(0xffffff, 0.9)
-      .drawPolygon([a.x, a.y, a.x + ux * len - uy * half, a.y + uy * len + ux * half, a.x + ux * len + uy * half, a.y + uy * len - ux * half]).endFill();
+      .drawPolygon(beamPoints(a.x, a.y, Math.atan2(uy, ux), len, Math.atan2(half, len))).endFill();
     g.lineStyle(w * 0.75, 0x00d0ff, 1).drawCircle(b.x, b.y, size * 0.2);
   } else {
     g.lineStyle(w * 0.6, 0x000000, 0.85).beginFill(0xffffff, 0.9).drawCircle(a.x, a.y, size * 0.2).endFill();
@@ -1130,25 +1148,41 @@ function followersOf(tokenId) {
 }
 
 const snapTimers = new Map();
+/** Targets being dragged by hand right now (a token's moves don't pull them meanwhile). */
+const draggingTargets = new Set();
 
-/** Save a following target's position under its token (GM; debounced per target). */
-function snapToToken(targetDoc, token = null) {
+/**
+ * Save a following target's position under its token (GM; debounced per
+ * target, so a moving token's animation ends in one write, where it stopped).
+ * Marked penumbraSnap: a move of ours, not the user's (see updateAmbientLight).
+ */
+function snapToToken(targetDoc) {
   if (!game.user.isGM) return;
-  const tokenDoc = canvas.scene?.tokens?.get(spotFlags(targetDoc)?.follow);
-  if (!tokenDoc) return;
   clearTimeout(snapTimers.get(targetDoc.id));
   snapTimers.set(targetDoc.id, setTimeout(() => {
     snapTimers.delete(targetDoc.id);
-    const p = tokenSpot(token ?? tokenDoc.object, tokenDoc);
-    // The saved document's position, not the animation's.
-    const at = token ? p : { ...tokenSpot(null, tokenDoc), elevation: Number(tokenDoc.elevation) || 0 };
-    if (at.x === targetDoc.x && at.y === targetDoc.y && at.elevation === (Number(targetDoc.elevation) || 0)) return;
-    targetDoc.update({ x: at.x, y: at.y, elevation: at.elevation }).catch(err => console.error(MODULE_ID, err));
+    const tokenDoc = canvas.scene?.tokens?.get(spotFlags(targetDoc)?.follow);
+    if (!tokenDoc || draggingTargets.has(targetDoc.id) || !canvas.scene?.lights?.get(targetDoc.id)) return;
+    const at = tokenSpot(tokenDoc.object ?? null, tokenDoc);
+    if (at.x === targetDoc.x && at.y === targetDoc.y && at.elevation === (Number(targetDoc.elevation) || 0)) {
+      // Already there: drop any stale live position (a cancelled drag).
+      if (livePos.has(targetDoc.id)) resyncTarget(targetDoc);
+      return;
+    }
+    targetDoc.update({ x: at.x, y: at.y, elevation: at.elevation }, { penumbraSnap: true }).catch(err => console.error(MODULE_ID, err));
   }, 150));
 }
 
+/** Forget a target's live position and re-aim at its saved one. */
+function resyncTarget(targetDoc) {
+  livePos.delete(targetDoc.id);
+  reaimFor(targetDoc.id);
+  if (targetDoc.object) peelAmbientLight(targetDoc.object);
+}
+
 function installFollowHooks() {
-  // Live: while a token is dragged or animates, its targets (and their lights) follow on every client.
+  // Live: while a token is dragged or animates, its targets (marker and light)
+  // follow on every client; the GM saves where it ends up.
   Hooks.on("refreshToken", token => {
     const id = token.document?.id;
     if (!id) return;
@@ -1156,14 +1190,31 @@ function installFollowHooks() {
     if (!followers.length) return;
     const p = tokenSpot(token);
     for (const t of followers) {
-      // Refreshes come for many reasons (hover, targeting…): re-aim only on a move.
+      if (draggingTargets.has(t.id)) continue;
+      // Refreshes come for many reasons (hover, targeting…): act only on a move.
       const was = targetPosition(t.id);
       if (was && was.x === p.x && was.y === p.y && was.elevation === p.elevation) continue;
       livePos.set(t.id, p);
       reaimFor(t.id);
+      if (t.object) peelAmbientLight(t.object);
+      // A drag preview isn't where the token is yet: save only real moves (animation).
+      if (!token.isPreview) snapToToken(t);
     }
   });
-  // Saved: the GM moves the target documents with the token.
+  // A token drag that ends without a move (cancelled): back to where the token really is.
+  Hooks.on("destroyToken", token => {
+    if (!token.isPreview || !token.document?.id) return;
+    for (const t of followersOf(token.document.id)) {
+      const real = canvas.scene?.tokens?.get(token.document.id);
+      if (!real) continue;
+      const p = tokenSpot(real.object ?? null, real);
+      livePos.set(t.id, p);
+      reaimFor(t.id);
+      if (t.object) peelAmbientLight(t.object);
+      snapToToken(t);
+    }
+  });
+  // A saved token move (also covers moves this client didn't animate).
   Hooks.on("updateToken", (tokenDoc, changes) => {
     if (!("x" in changes || "y" in changes || "elevation" in changes || "width" in changes || "height" in changes)) return;
     for (const t of followersOf(tokenDoc.id)) snapToToken(t);

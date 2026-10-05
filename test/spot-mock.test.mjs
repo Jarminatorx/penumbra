@@ -205,12 +205,14 @@ const rig = light => {
   const d = light.document;
   light.field = new Container(); light.field.visible = true;
   light.controls = new Container();
-  const outline = new Container(); outline.eventMode = "none";
+  const outline = new Container(); outline.eventMode = "none"; outline.visible = true; light.outline = outline;
+  // The radius ruler (dashed line) and its "10 ft" label, beside the handles.
+  const ruler = new Container(); ruler.visible = true; light.ruler = ruler;
   const handles = new Container(); handles.eventMode = "passive";
   const mk = (x, y) => { const h = new Container(); h.x = x; h.y = y; h.visible = true; h.eventMode = "static"; return h; };
   light.moveHandle = mk(d.x, d.y);
   light.resizeHandle = mk(d.x + 200, d.y);
-  handles.addChild(light.moveHandle); handles.addChild(light.resizeHandle);
+  handles.addChild(light.moveHandle); handles.addChild(light.resizeHandle); handles.addChild(ruler);
   light.controls.addChild(outline); light.controls.addChild(handles);
   light.children = [];
   light.addChild = c => { light.children.push(c); c.parent = light; };
@@ -221,15 +223,21 @@ Hooks.call("refreshAmbientLight", tgt, {});
 check(src.field.visible === false, "source radius circle hidden");
 check(src.resizeHandle.visible === false && src.resizeHandle.eventMode === "none", "resize handle (off centre) hidden");
 check(src.moveHandle.visible === true && src.moveHandle.eventMode === "static", "move handle (centre) kept, still draggable");
+check(src.outline.visible === false && src.outline.renderable === false && src.ruler.visible === false && src.ruler.renderable === false,
+  "selection outline and radius ruler hidden too (renderable off, so core showing them again on hover doesn't bring them back)");
+src.outline.visible = true;   // core re-shows it on selection…
+check(src.outline.renderable === false, "…still not drawn");
 check(tgt.field.visible === false && tgt.moveHandle.visible === true && !!tgt._penumbraMark, "target circle hidden, move handle kept, crosshair added");
 {
-  // The source's marker: a triangle, tip at the light, wide side towards the target.
+  // The source's marker: a beam (pie slice), tip at the light, its arc facing the target.
   const poly = src._penumbraMark?.calls?.find(c => c[0] === "drawPolygon")?.[1];
   const sd = src.document, td = tgt.document;
-  const mid = poly && [(poly[2] + poly[4]) / 2, (poly[3] + poly[5]) / 2];
+  const n = poly ? poly.length / 2 : 0, midI = 1 + Math.floor((n - 1) / 2);
+  const mid = poly && [poly[2 * midI], poly[2 * midI + 1]];
   const toT = [td.x - sd.x, td.y - sd.y], toMid = mid && [mid[0] - poly[0], mid[1] - poly[1]];
   const cos = toMid && (toT[0] * toMid[0] + toT[1] * toMid[1]) / Math.hypot(...toT) / Math.hypot(...toMid);
-  check(!!poly && poly.length === 6 && cos > 0.999, `source marker: a triangle pointing its wide side at the target (cos ${cos?.toFixed(4)})`);
+  const radii = poly ? Array.from({ length: n - 1 }, (_, i) => Math.hypot(poly[2 * i + 2] - poly[0], poly[2 * i + 3] - poly[1])) : [];
+  check(n > 6 && cos > 0.999 && Math.max(...radii) - Math.min(...radii) < 1e-6, `source marker: a beam, tip at the light, arc (all points one radius out) facing the target (cos ${cos?.toFixed(4)}, ${n} points)`);
   check(src.moveHandle.hitArea?.radius > 0 && tgt.moveHandle.hitArea?.radius > 0, "markers grab their light (centre handles' hit area grown)");
 }
 check(srcDoc.flags.penumbra.spot.targetId === tgtDoc.id && !srcDoc.flags["penumbra-spot"], "source linked to target under flags.penumbra.spot");
@@ -365,14 +373,42 @@ check(canvas.interface.children.length === 0, "and switching it off clears it");
   await tgtDoc.update({ "flags.penumbra.spot.follow": "tok1" });
   const reaimsBefore = perception;
   // The token is dragged: a preview placeable moves; the target and its light follow live.
-  Hooks.call("refreshToken", { document: tokDoc, x: 1400, y: 900, w: 100, h: 100 });
+  const tokObj = { document: tokDoc, x: 1400, y: 900, w: 100, h: 100 };
+  tokDoc.object = tokObj;   // the token animating towards (1400, 900)
+  Hooks.call("refreshToken", tokObj);
   flush();
   check(src._penumbraSpot?.target?.x === 1450 && src._penumbraSpot.target.y === 950 && perception > reaimsBefore, `live: the spotlight aims at the moving token (${src._penumbraSpot?.target?.x}, ${src._penumbraSpot?.target?.y})`);
+  check(tgt._penumbraMark && tgtDoc.x !== 1450, "live: the target's crosshair redrawn (at the token) before the move is saved");
+  // Saved by the GM from the refreshes alone (one write after the movement settles), even without updateToken.
+  await new Promise(r => setTimeout(r, 200));
+  check(tgtDoc.x === 1450 && tgtDoc.y === 950, `saved after the token stops, from its refreshes (${tgtDoc.x}, ${tgtDoc.y})`);
+  // A drag preview moves (not saved), then the drag is cancelled: back to the token.
+  Hooks.call("refreshToken", { document: tokDoc, x: 2000, y: 2000, w: 100, h: 100, isPreview: true });
+  flush();
+  check(src._penumbraSpot?.target?.x === 2050, "a token's drag preview pulls the target live");
+  await new Promise(r => setTimeout(r, 200));
+  check(tgtDoc.x === 1450, "…but isn't saved");
+  Hooks.call("destroyToken", { document: tokDoc, isPreview: true });
+  flush();
+  check(src._penumbraSpot?.target?.x === 1450, `drag cancelled: aimed back at the token (${src._penumbraSpot?.target?.x})`);
+  tokDoc.x = 1200; tokDoc.y = 800; tokObj.x = 1200; tokObj.y = 800;
   // The move is saved: the GM moves the target document under it.
-  tokDoc.x = 1400; tokDoc.y = 900;
+  tokDoc.x = 1400; tokDoc.y = 900; tokObj.x = 1400; tokObj.y = 900;
   Hooks.call("updateToken", tokDoc, { x: 1400, y: 900 });
   await new Promise(r => setTimeout(r, 200));
   check(tgtDoc.x === 1450 && tgtDoc.y === 950 && tgtDoc.elevation === 15, `saved: target under the token, at its elevation (${tgtDoc.x}, ${tgtDoc.y}, ${tgtDoc.elevation})`);
+  // Dragging the target by hand: the token doesn't pull it meanwhile, and dropping it stops the following.
+  const clone = new AmbientLight({ ...tgtDoc, x: 300, y: 300 }, true);
+  Hooks.call("refreshAmbientLight", clone, { refreshPosition: true });
+  Hooks.call("refreshToken", { document: tokDoc, x: 1700, y: 1700, w: 100, h: 100 });
+  flush();
+  check(src._penumbraSpot?.target?.x === 300, `while the target is dragged, a token move doesn't pull it (${src._penumbraSpot?.target?.x})`);
+  Hooks.call("destroyAmbientLight", clone);
+  tgtDoc.x = 300; tgtDoc.y = 300;
+  Hooks.call("updateAmbientLight", tgtDoc, { x: 300, y: 300 }, {}, "u1");
+  await new Promise(r => setTimeout(r, 0));
+  check(!tgtDoc.flags.penumbra.spot.follow, "dropped somewhere by hand: it stops following");
+  await tgtDoc.update({ "flags.penumbra.spot.follow": "tok1" });
   Hooks.call("deleteToken", tokDoc);
   await new Promise(r => setTimeout(r, 0));
   check(!tgtDoc.flags.penumbra.spot.follow, "token deleted: the target stops following");

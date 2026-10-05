@@ -1,10 +1,18 @@
 # Penumbra (merged module) — notes
 
-**Module id:** `penumbra` · **Version:** 0.3.0 · **Target:** Foundry v14 only · **Status:** 0.3.0 works through the first round of notes from testing in v14 (see "0.3.0"). 0.2.2 added startup diagnostics (Directional still reported missing in 0.2.1). 0.2.1 fixes Directional not starting with libWrapper active and makes soft shadows sharper (see "0.2.1"). 0.2.0 replaced the Sun with **directional lights** (placeables, any number, rotation = direction, altitude, optional orbit) and gives **spotlights and directional lights the same soft shadows** as ordinary lights (finite Wall Height shadows included). The light panel gets a **Light type** switch. All tests pass in Node / headless Chromium / PIXI 7.4; **not yet run in Foundry** (0.1.0 neither).
+**Module id:** `penumbra` · **Version:** 0.3.1 · **Target:** Foundry v14 only · **Status:** 0.3.1 tidies spotlight / directional controls and fixes token following (see "0.3.1"). 0.3.0 worked through the first round of notes from testing in v14 (see "0.3.0"). 0.2.2 added startup diagnostics (Directional still reported missing in 0.2.1). 0.2.1 fixes Directional not starting with libWrapper active and makes soft shadows sharper (see "0.2.1"). 0.2.0 replaced the Sun with **directional lights** (placeables, any number, rotation = direction, altitude, optional orbit) and gives **spotlights and directional lights the same soft shadows** as ordinary lights (finite Wall Height shadows included). The light panel gets a **Light type** switch. All tests pass in Node / headless Chromium / PIXI 7.4; **not yet run in Foundry** (0.1.0 neither).
 
 Terms (shared with heightmap-elevation and slow-doors): **Wall** = WallDocument (persisted). **Edge** = canvas.edges entry (client-local). **Segment** = plain `{ax, ay, bx, by}` geometry. **Sense** = move/sight/light/sound values.
 
 Feature design and history before the merge stay in the standalone NOTES (`soft-shadows/NOTES.md`, `spot/NOTES.md`, `sun/NOTES.md`). This file covers the merged module.
+
+## 0.3.1 (from testing 0.3.0)
+- **No circle, resize handle or "10 ft" ruler** on spotlights, targets and directional lights: carrier.js now hides everything in `light.controls` except the move handle at the centre (the handle nearest the light's position), with `renderable = false` as well as `visible = false` so core showing them again on hover / selection doesn't bring them back. If no handle sits at the centre (unexpected markup) the controls are left alone rather than hide the only way to drag the light. Put back when the light becomes ordinary.
+- **Spotlight icon:** a beam (pie slice) instead of a triangle: tip at the light, its far side an arc facing the target. Same shape in the click-drag placement preview.
+- **Following a token, fixed:**
+  - the target's crosshair now moves with the token live (drawn at the live position until the move is saved), not just the light;
+  - the GM saves the target's position when the token's animation settles (from the token's refreshes, debounced) and on `updateToken`; a token's drag preview pulls the target live but isn't saved, and a cancelled token drag puts it back;
+  - while you drag the target yourself, token moves don't pull it (that tug-of-war made the light jump about); dropping it somewhere by hand **stops it following** (notification), so it stays where you put it. Our own saves are marked `penumbraSnap` so they don't count as a hand move.
 
 ## 0.3.0 (first round of notes from v14)
 The missing Directional light in 0.2.x was the world toggle `directional.enabled` being off (shown by 0.2.2's startup line), not a bug.

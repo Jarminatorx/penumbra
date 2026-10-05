@@ -127,9 +127,10 @@
   "PENUMBRA.Spot.PlaceHint": "Spotlight: press where the light goes, drag to where it points, release. Esc cancels.",
   "PENUMBRA.Spot.Follow": "Follow",
   "PENUMBRA.Spot.FollowToken": "Follows token",
-  "PENUMBRA.Spot.FollowHint": "The target sits under this token and moves with it (live while it's dragged or moves), so the spotlight tracks it.",
+  "PENUMBRA.Spot.FollowHint": "The target sits under this token and moves with it (live while it's dragged or moves), so the spotlight tracks it. Moving the target by hand stops it following.",
   "PENUMBRA.Spot.FollowNone": "Nothing (stays put)",
   "PENUMBRA.Spot.FollowMissing": "(token not in this scene)",
   "PENUMBRA.Spot.FollowDrop": "Or drop a token or actor here.",
-  "PENUMBRA.Spot.FollowDropBad": "Drop a token from this scene (or an actor with exactly one token here)."
+  "PENUMBRA.Spot.FollowDropBad": "Drop a token from this scene (or an actor with exactly one token here).",
+  "PENUMBRA.Spot.FollowStopped": "Spotlight target moved by hand: it no longer follows its token."
 }
