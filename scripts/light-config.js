@@ -37,10 +37,11 @@
  * and hints (Penumbra's sections are still there).
  */
 
-import { MODULE_ID, lightKind, lightLabels, visualized, setVisualized } from "./shared.js";
+import { MODULE_ID, lightKind, lightLabels, visualized, setVisualized, wrapPath } from "./shared.js";
 import * as softShadows from "./soft-shadows.js";
 import * as spot from "./spot.js";
 import * as directional from "./directional.js";
+import { describeTree } from "./carrier.js";
 
 const UI = {
   STORE_KEY: `${MODULE_ID}.lightConfig.collapsed`,
@@ -458,8 +459,8 @@ function buildTypeSection(app, doc, kind) {
     return fieldset;
   }
   const kinds = [["point", "fa-solid fa-lightbulb", L("TypePoint"), L("TypePointHint")]];
-  if (spot.isActive()) kinds.push(["spot", "fa-solid fa-bullseye", L("TypeSpot"), L("TypeSpotHint")]);
-  if (directional.isActive()) kinds.push(["directional", "fa-solid fa-sun", L("TypeDirectional"), L("TypeDirectionalHint")]);
+  if (spot.isActive()) kinds.push(["spot", "penumbra-icon penumbra-icon-spot", L("TypeSpot"), L("TypeSpotHint")]);
+  if (directional.isActive()) kinds.push(["directional", "penumbra-icon penumbra-icon-directional", L("TypeDirectional"), L("TypeDirectionalHint")]);
   const seg = kinds.length > 1 ? `<div class="pn-seg" role="group">${kinds.map(([k, icon, label, hint]) =>
     `<button type="button" data-pn-kind="${k}" class="${k === kind ? "pn-active" : ""}" aria-pressed="${k === kind}" data-tooltip="${escapeAttr(hint)}"><i class="${icon}"></i>${label}</button>`).join("")}</div>` : "";
   // Visualize: this light's workings drawn on the canvas (this client, not saved).
@@ -629,6 +630,18 @@ export function registerSettings() {
     scope: "client", config: true, type: Boolean, default: true
   });
 
+  game.settings.register(MODULE_ID, "lightConfig.dragSnap", {
+    name: "PENUMBRA.LightConfig.DragSnap.Name",
+    hint: "PENUMBRA.LightConfig.DragSnap.Hint",
+    scope: "client", config: true, type: String, default: "fine",
+    choices: {
+      core: "PENUMBRA.LightConfig.DragSnap.Core",
+      fine: "PENUMBRA.LightConfig.DragSnap.Fine",
+      finer: "PENUMBRA.LightConfig.DragSnap.Finer",
+      free: "PENUMBRA.LightConfig.DragSnap.Free"
+    }
+  });
+
   // Q / E on the Lighting layer (keybindings are init-only, so registered here):
   // directional lights change altitude, every other light its elevation.
   const precedence = CONST.KEYBINDING_PRECEDENCE?.PRIORITY;
@@ -673,7 +686,51 @@ function nudgeLights(direction) {
   return true;
 }
 
+/**
+ * Snapping while dragging lights: core snaps to grid corners and centres
+ * (half a square); "fine" adds the points between (a quarter square),
+ * "finer" an eighth, "free" none (whole pixels). Shadows move in smaller
+ * steps. Shift still drags freely, as in core.
+ */
+function snapLights() {
+  wrapPath("foundry.canvas.layers.LightingLayer.prototype.getSnappedPoint", function (wrapped, point, ...args) {
+    const mode = game.settings.get(MODULE_ID, "lightConfig.dragSnap");
+    if (mode === "core" || !point) return wrapped(point, ...args);
+    if (mode === "free") return { x: Math.round(point.x), y: Math.round(point.y) };
+    const M = CONST.GRID_SNAPPING_MODES, grid = canvas.grid;
+    if (!M || !grid || grid.isGridless || typeof grid.getSnappedPoint !== "function") return wrapped(point, ...args);
+    return grid.getSnappedPoint(point, { mode: M.CENTER | M.VERTEX | M.CORNER | M.SIDE_MIDPOINT, resolution: mode === "finer" ? 4 : 2 });
+  }, path => console.warn(`${MODULE_ID} | light config | can't patch ${path}: lights snap as in core`));
+}
+
+/*
+ * Troubleshooting the circle seen while dragging a spotlight / directional
+ * light: api.debugDrag() arms a one-shot report of the next dragged light
+ * preview (its display tree), and of the layer's other drag bits.
+ */
+let dragWatch = false;
+export function debugDrag() {
+  dragWatch = true;
+  console.log(`${MODULE_ID} | drag report armed: drag a spotlight or directional light now`);
+}
+
+function onRefreshForDrag(light) {
+  if (!dragWatch || !light?.isPreview || lightKind(light.document) === "point") return;
+  dragWatch = false;
+  const report = {
+    light: light.document?.id, kind: lightKind(light.document),
+    radius: { bright: light.document?.config?.bright, dim: light.document?.config?.dim },
+    preview: describeTree(light, 4),
+    previewLayer: describeTree(canvas.lighting?.preview, 1),
+    original: describeTree(canvas.lighting?.get?.(light.document?.id), 2)
+  };
+  console.log(`${MODULE_ID} | drag report`, report);
+  console.log(JSON.stringify(report));
+}
+
 export function init() {
+  snapLights();
+  Hooks.on("refreshAmbientLight", onRefreshForDrag);
   softShadows.setSheetUI(sectionUI);
   Hooks.on("renderAmbientLightConfig", onRender);
   Hooks.on("renderSettingsConfig", groupSettings);

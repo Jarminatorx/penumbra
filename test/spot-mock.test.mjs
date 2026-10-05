@@ -239,6 +239,17 @@ check(tgt.field.visible === false && tgt.moveHandle.visible === true && !!tgt._p
   const radii = poly ? Array.from({ length: n - 1 }, (_, i) => Math.hypot(poly[2 * i + 2] - poly[0], poly[2 * i + 3] - poly[1])) : [];
   check(n > 6 && cos > 0.999 && Math.max(...radii) - Math.min(...radii) < 1e-6, `source marker: a beam, tip at the light, arc (all points one radius out) facing the target (cos ${cos?.toFixed(4)}, ${n} points)`);
   check(src.moveHandle.hitArea?.radius > 0 && tgt.moveHandle.hitArea?.radius > 0, "markers grab their light (centre handles' hit area grown)");
+  // The whole beam grabs the spotlight: a point near the beam's far end (handle coords = world here).
+  const ident = { a: 1, apply: p => ({ x: p.x, y: p.y }), applyInverse: p => ({ x: p.x, y: p.y }) };
+  src.moveHandle.worldTransform = { a: 1, apply: p => ({ x: p.x + sd.x, y: p.y + sd.y }) };
+  canvas.stage.worldTransform = ident;
+  Hooks.call("refreshAmbientLight", src, {});
+  const ux = toT[0] / Math.hypot(...toT), uy = toT[1] / Math.hypot(...toT);
+  const far = [ux * 70, uy * 70], behind = [-ux * 70, -uy * 70];
+  check(src.moveHandle.hitArea.contains(...far) && !src.moveHandle.hitArea.contains(...behind),
+    "the whole beam grabs the spotlight (a point near its far end does, one behind the light doesn't)");
+  check(src._penumbraMark.alpha === 0.75 && tgt._penumbraMark.alpha === 0.75, "markers at 75 % opacity");
+  delete canvas.stage.worldTransform;
 }
 check(srcDoc.flags.penumbra.spot.targetId === tgtDoc.id && !srcDoc.flags["penumbra-spot"], "source linked to target under flags.penumbra.spot");
 

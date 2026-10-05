@@ -108,7 +108,7 @@ page.on("pageerror", e => logs.push(`PAGEERROR ${e.message}`));
 await page.route("http://t/**", route => {
   const url = new URL(route.request().url());
   if (url.pathname === "/") return route.fulfill({ body: page_html, contentType: "text/html" });
-  const type = url.pathname.endsWith(".css") ? "text/css" : "text/javascript";
+  const type = url.pathname.endsWith(".css") ? "text/css" : url.pathname.endsWith(".svg") ? "image/svg+xml" : "text/javascript";
   return route.fulfill({ path: path.join(root, url.pathname), contentType: type });
 });
 await page.goto("http://t/");

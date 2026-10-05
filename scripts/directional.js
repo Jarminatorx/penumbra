@@ -39,7 +39,7 @@
  */
 
 import { parallelLitPolygon } from "./directional-geometry.js";
-import { MODULE_ID, makeLogger, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized } from "./shared.js";
+import { MODULE_ID, makeLogger, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized, stashRadius, restoreRadius } from "./shared.js";
 import { peelLight, unpeelLight, tintOf } from "./carrier.js";
 
 const FEATURE = "directional";
@@ -587,8 +587,8 @@ function installHooks() {
     controls.lighting.tools["penumbra-directional-add"] = {
       name: "penumbra-directional-add",
       title: "PENUMBRA.Directional.Tools.Add",
-      // Not fa-sun: core's Day tool uses it.
-      icon: "fa-solid fa-arrows-down-to-line",
+      // Our own icon (icons/directional.svg, as a CSS mask): an arrow under the sky.
+      icon: "penumbra-icon penumbra-icon-directional",
       button: true,
       order: 100,
       onChange: () => createDirectional().catch(err => {
@@ -653,7 +653,7 @@ export async function makeDirectional(lightDoc, options = {}) {
   const doc = lightDoc?.document ?? lightDoc;
   if (!game.user.isGM || !doc || lightKind(doc) !== "point") return null;
   const name = renamedFor(doc, "directional");
-  await doc.update({ ...(name ? { name } : {}), [flagField(FLAG_KEY)]: newFlags(options) });
+  await doc.update({ ...(name ? { name } : {}), ...stashRadius(doc), [flagField(FLAG_KEY)]: newFlags(options) });
   return doc;
 }
 
@@ -662,7 +662,7 @@ export async function makeOrdinary(lightDoc) {
   const doc = lightDoc?.document ?? lightDoc;
   if (!game.user.isGM || !isDirectional(doc)) return;
   const name = renamedFor(doc, "point");
-  await doc.update({ ...(name ? { name } : {}), [flagField(FLAG_KEY)]: null });
+  await doc.update({ ...(name ? { name } : {}), ...restoreRadius(doc), [flagField(FLAG_KEY)]: null });
 }
 
 /* -------------------------------------------- */
@@ -685,7 +685,7 @@ export function buildSheetSection(doc, ui) {
   const fieldset = document.createElement("fieldset");
   fieldset.className = "pn-section pn-directional";
   fieldset.dataset.pnKey = "pn:directional";
-  fieldset.innerHTML = `<legend><i class="fa-solid fa-sun pn-icon"></i>${L("Section")}</legend>
+  fieldset.innerHTML = `<legend><i class="penumbra-icon penumbra-icon-directional pn-icon"></i>${L("Section")}</legend>
     <input type="hidden" name="${name("epoch")}" value="${Number(f.epoch) || 0}">
     <input type="hidden" name="${name("worldEpoch")}" value="${Number(f.worldEpoch) || 0}">
     <div class="pn-grid">

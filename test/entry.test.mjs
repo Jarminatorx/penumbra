@@ -35,13 +35,14 @@ globalThis.game = {
 };
 const errorsShown = [];
 globalThis.ui = { notifications: { warn: (m, o) => warnings.push([m, o]), info() {}, error: (m, o) => errorsShown.push([m, o]) } };
-globalThis.CONST = { KEYBINDING_PRECEDENCE: { PRIORITY: 0 } };
+globalThis.CONST = { KEYBINDING_PRECEDENCE: { PRIORITY: 0 }, GRID_SNAPPING_MODES: { CENTER: 1, VERTEX: 2, CORNER: 4, SIDE_MIDPOINT: 8 } };
 class PointLightSource { _createShapes() {} _configureShaders() { return {}; } _updateGeometry() {} _drawMesh() {} _updateCommonUniforms() {} initialize() {} destroy() {} }
 class AmbientLight { initializeLightSource() {} _getLightSourceData() { const d = this.document ?? {}; return { x: d.x, y: d.y, bright: 20, dim: 40 }; } _isLightSourceDisabled() { return false; } }
 Math.clamp = (v, a, b) => Math.min(Math.max(v, a), b); Math.toRadians = d => d * Math.PI / 180;
 globalThis.canvas = { scene: { lights: { get: () => null } }, level: null, dimensions: { size: 100, distance: 5, distancePixels: 20, sceneRect: { x: 0, y: 0, width: 1000, height: 1000, right: 1000, bottom: 1000 }, rect: { x: -500, y: -500, width: 2000, height: 2000, right: 1500, bottom: 1500 } } };
 const original = { pls: PointLightSource.prototype.initialize, al: AmbientLight.prototype.initializeLightSource };
-globalThis.foundry = { canvas: { sources: { PointLightSource }, placeables: { AmbientLight }, groups: {} }, utils: { hasProperty: () => false } };
+class LightingLayer { getSnappedPoint(p) { return { x: Math.round(p.x / 50) * 50, y: Math.round(p.y / 50) * 50, core: true }; } }
+globalThis.foundry = { canvas: { sources: { PointLightSource }, placeables: { AmbientLight }, groups: {}, layers: { LightingLayer } }, utils: { hasProperty: () => false } };
 
 const lwRegistered = [];
 if (LIBWRAPPER) {
@@ -81,10 +82,27 @@ if (LIBWRAPPER) {
   check(plainData.x === 100 && !plainData.disabled, "an ordinary light passes through both untouched");
 }
 
+// Dragging lights snaps finer than core (default "fine": resolution 2), or as core, or not at all.
+{
+  const snapCalls = [];
+  canvas.grid = { isGridless: false, getSnappedPoint: (p, o) => { snapCalls.push(o); return { x: p.x, y: p.y, fine: o.resolution }; } };
+  const layer = new LightingLayer();
+  const fine = layer.getSnappedPoint({ x: 123.4, y: 77.7 });
+  stored["penumbra.lightConfig.dragSnap"] = "core";
+  const core = layer.getSnappedPoint({ x: 123.4, y: 77.7 });
+  stored["penumbra.lightConfig.dragSnap"] = "free";
+  const free = layer.getSnappedPoint({ x: 123.4, y: 77.7 });
+  stored["penumbra.lightConfig.dragSnap"] = "finer";
+  const finer = layer.getSnappedPoint({ x: 123.4, y: 77.7 });
+  delete stored["penumbra.lightConfig.dragSnap"];
+  check(fine.fine === 2 && snapCalls[0].mode === 15 && core.core && free.x === 123 && free.y === 78 && finer.fine === 4,
+    `light drag snapping: fine by default, finer, as core, or free (${JSON.stringify([fine, core, free, finer])})`);
+}
+
 const keys = Object.keys(registered);
 const expected = [
-  "penumbra.lightConfig.compact", "penumbra.migration",
-  "penumbra.softShadows.enabled", "penumbra.softShadows.thisClient", "penumbra.softShadows.defaultOn", "penumbra.softShadows.lightSize", "penumbra.softShadows.directionalSize", "penumbra.softShadows.shadowStrength", "penumbra.softShadows.quality", "penumbra.softShadows.debug",
+  "penumbra.lightConfig.compact", "penumbra.lightConfig.dragSnap", "penumbra.migration",
+  "penumbra.softShadows.enabled", "penumbra.softShadows.thisClient", "penumbra.softShadows.defaultOn", "penumbra.softShadows.lightSize", "penumbra.softShadows.directionalSize", "penumbra.softShadows.wallHeight", "penumbra.softShadows.shadowStrength", "penumbra.softShadows.quality", "penumbra.softShadows.debug",
   "penumbra.spot.enabled", "penumbra.spot.visualize", "penumbra.spot.debug",
   "penumbra.directional.enabled", "penumbra.directional.updateStep", "penumbra.directional.updateInterval", "penumbra.directional.debug"
 ];

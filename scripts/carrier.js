@@ -14,6 +14,9 @@
  * handle (at the radius).
  */
 
+/** Opacity of our markers on the canvas (arrow, beam, crosshair). */
+export const MARK_ALPHA = 0.75;
+
 /** True if `node` is `ancestor` or sits somewhere inside it. */
 export function within(ancestor, node) {
   for (let n = node; n; n = n.parent) if (n === ancestor) return true;
@@ -24,14 +27,17 @@ export function within(ancestor, node) {
 export function hideAround(obj, icon) {
   if (!obj) return;
   if (!icon || !within(obj, icon)) {
+    // renderable too: core sets `visible` again in places (while dragging, the
+    // preview's radius circle), never `renderable`.
     obj.visible = false;
+    obj.renderable = false;
     obj.eventMode = "none";
     return;
   }
   for (const child of obj.children ?? []) {
     if (child === icon) continue;
     if (within(child, icon)) hideAround(child, icon);
-    else { child.visible = false; child.eventMode = "none"; }
+    else { child.visible = false; child.renderable = false; child.eventMode = "none"; }
   }
 }
 
@@ -116,9 +122,10 @@ function centreHandle(light) {
  * the move handle at its centre (the selection outline, the resize handle,
  * the radius ruler and its label), then let `draw(g, cx, cy)` draw our
  * marker into a Graphics owned by the light (cx, cy = the light's position in
- * that Graphics). No `draw`: remove the marker. options.grab: radius (world
- * px) around the centre that grabs the light (the centre handle's hit area;
- * default: the handle's own). options.at: draw the marker there instead of at
+ * that Graphics). No `draw`: remove the marker. options.grab: what grabs the
+ * light (the centre handle's hit area; default: the handle's own): a radius
+ * (world px) around the centre, or { radius, polygon } with a flat polygon in
+ * world coordinates as well (a spotlight's beam). options.at: draw the marker there instead of at
  * the light (a target following a token, before its move is saved).
  */
 export function peelLight(light, draw = null, options = {}) {
@@ -142,12 +149,15 @@ export function peelLight(light, draw = null, options = {}) {
   // The light's children are drawn in canvas coordinates: draw at the document position.
   const lp = worldPos(light);
   const at = options.at ?? doc;
+  // Markers at 75 % so the scene shows through.
+  m.alpha = MARK_ALPHA;
   m.clear();
   draw(m, at.x - lp.x, at.y - lp.y);
 }
 
 /** Give a handle a circular hit area of `radius` world px (null: put its own back). */
-function setGrab(handle, radius) {
+function setGrab(handle, grab) {
+  const radius = typeof grab === "number" ? grab : grab?.radius;
   if (!("_penumbraHitArea" in handle)) {
     if (!radius) return;
     handle._penumbraHitArea = handle.hitArea ?? null;
@@ -160,7 +170,32 @@ function setGrab(handle, radius) {
   // hitArea is in the handle's own coordinates: world px over its scale relative to the stage.
   const stageScale = Math.abs(canvas.stage?.worldTransform?.a || 1);
   const own = Math.abs(handle.worldTransform?.a || stageScale);
-  handle.hitArea = new PIXI.Circle(0, 0, radius * stageScale / own);
+  const r = radius * stageScale / own;
+  if (!grab?.polygon) { handle.hitArea = new PIXI.Circle(0, 0, r); return; }
+  // A circle around the centre, plus a shape in world coordinates (a spotlight's beam):
+  // hit points are taken from the handle's coordinates to the world's to test it.
+  const poly = grab.polygon;
+  handle.hitArea = {
+    radius: r,
+    contains(x, y) {
+      if (x * x + y * y <= r * r) return true;
+      const wt = handle.worldTransform, st = canvas.stage?.worldTransform;
+      if (!wt || !st) return false;
+      const g = wt.apply({ x, y });
+      const w = st.applyInverse(g);
+      return pointInPolygon(poly, w.x, w.y);
+    }
+  };
+}
+
+/** Even-odd test of (x, y) in a flat [x0, y0, x1, y1, …] polygon. */
+export function pointInPolygon(pts, x, y) {
+  let c = false;
+  for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) {
+    const xi = pts[i], yi = pts[i + 1], xj = pts[j], yj = pts[j + 1];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
+  }
+  return c;
 }
 
 /**
@@ -170,7 +205,7 @@ function setGrab(handle, radius) {
 export function unpeelLight(light) {
   for (const h of lightHandles(light)) { showBit(h); setGrab(h, null); }
   if (light.controls) showAll(light.controls);
-  if (light.field) { light.field.visible = true; light.field.eventMode = "auto"; }
+  if (light.field) { light.field.visible = true; light.field.renderable = true; light.field.eventMode = "auto"; }
   if (light._penumbraMark) { light._penumbraMark.destroy(); light._penumbraMark = null; }
 }
 
@@ -180,4 +215,20 @@ export function tintOf(doc) {
   if (c === null || c === undefined || c === "") return 0xffffff;
   const n = typeof c === "string" ? Number.parseInt(c.replace("#", ""), 16) : Number(c);
   return Number.isFinite(n) ? n : 0xffffff;
+}
+
+/**
+ * A display object's tree, for troubleshooting from the console: class,
+ * name, visible / renderable, eventMode, position and size, ours or hidden by
+ * us, to `depth` levels.
+ */
+export function describeTree(obj, depth = 3) {
+  if (!obj) return null;
+  let bounds = null;
+  try { const b = obj.getLocalBounds?.(); if (b) bounds = [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)]; } catch { /* not drawable */ }
+  return {
+    cls: obj.constructor?.name, name: obj.name ?? null, visible: obj.visible, renderable: obj.renderable, eventMode: obj.eventMode,
+    x: Math.round(obj.x ?? 0), y: Math.round(obj.y ?? 0), bounds, hiddenByUs: !!obj._penumbraHidden,
+    children: depth > 0 ? (obj.children ?? []).map(c => describeTree(c, depth - 1)) : (obj.children?.length ?? 0)
+  };
 }

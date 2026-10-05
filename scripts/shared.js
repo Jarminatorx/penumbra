@@ -226,3 +226,32 @@ export function setVisualized(id, on) {
   if (on) visualized.add(id); else visualized.delete(id);
   Hooks.callAll("penumbraVisualize", id, !!on);
 }
+
+/* -------------------------------------------- */
+/*  A light's own radius, kept while it's ours  */
+/* -------------------------------------------- */
+
+/*
+ * Spotlights and directional lights don't use the light's radius (core still
+ * draws it in places, e.g. while dragging), so converting one sets a small
+ * placeholder radius and keeps the ordinary light's own in
+ * flags.penumbra.pointRadius; turning it back into an ordinary light puts it
+ * back.
+ */
+
+/** Update data for a light becoming a spotlight or directional light. */
+export function stashRadius(doc) {
+  const unit = Number(doc?.parent?.grid?.distance) || 5;
+  const kept = doc?.flags?.[MODULE_ID]?.pointRadius;
+  return {
+    "config.bright": unit, "config.dim": 2 * unit,
+    ...(kept ? {} : { [`flags.${MODULE_ID}.pointRadius`]: { bright: Number(doc?.config?.bright) || 0, dim: Number(doc?.config?.dim) || 0 } })
+  };
+}
+
+/** Update data for a light becoming ordinary again. */
+export function restoreRadius(doc) {
+  const kept = doc?.flags?.[MODULE_ID]?.pointRadius;
+  if (!kept) return {};
+  return { "config.bright": Number(kept.bright) || 0, "config.dim": Number(kept.dim) || 0, [`flags.${MODULE_ID}.pointRadius`]: null };
+}

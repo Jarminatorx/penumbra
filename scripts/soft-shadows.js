@@ -117,6 +117,13 @@ export function registerSettings() {
     range: { min: 0, max: 10, step: 0.1 },
     onChange: reinit
   });
+  game.settings.register(MODULE_ID, S("wallHeight"), {
+    name: "PENUMBRA.SoftShadows.WallHeight.Name",
+    hint: "PENUMBRA.SoftShadows.WallHeight.Hint",
+    scope: "world", config: true, type: Number, default: 0,
+    range: { min: 0, max: 60, step: 1 },
+    onChange: reinit
+  });
   game.settings.register(MODULE_ID, S("shadowStrength"), {
     name: "PENUMBRA.SoftShadows.ShadowStrength.Name",
     hint: "PENUMBRA.SoftShadows.ShadowStrength.Hint",
@@ -232,7 +239,7 @@ function installHooks() {
  * usual); closing without saving drops the preview and puts the saved values
  * back.
  */
-const PREVIEW_KEYS = new Set(["thisClient", "defaultOn", "lightSize", "directionalSize", "shadowStrength", "debug"].map(S));
+const PREVIEW_KEYS = new Set(["thisClient", "defaultOn", "lightSize", "directionalSize", "wallHeight", "shadowStrength", "debug"].map(S));
 let previewScheduled = false;
 
 function schedulePreviewRefresh() {
@@ -262,7 +269,7 @@ function onSettingsInput(event) {
   const key = name.slice(MODULE_ID.length + 1);
   if (!PREVIEW_KEYS.has(key)) return;
   let value = fieldValue(el);
-  if (key === S("lightSize") || key === S("directionalSize")) value = Math.max(0, Number(value) || 0);
+  if (key === S("lightSize") || key === S("directionalSize") || key === S("wallHeight")) value = Math.max(0, Number(value) || 0);
   if (preview.get(key) === value) return;
   preview.set(key, value);
   schedulePreviewRefresh();
@@ -958,9 +965,22 @@ function wallDocument(edge) {
  * 2. Wall Height's API (`WallHeight.getSourceElevationBounds(wall)`, else its
  *    Top/Bottom getters). On v14 it returned no values for a wall whose flags
  *    held them, so it's only a fallback.
- * v14 core has no wall height.
+ * v14 core has no wall height. A wall with no top gets the world's default
+ * wall height (softShadows.wallHeight, if > 0) above its bottom, or above
+ * `floor` (the light's floor) when it has no bottom either.
  */
-function wallBounds(edge) {
+function wallBounds(edge, floor = 0) {
+  const b = rawWallBounds(edge);
+  // Walls with no top of their own: the world's default wall height, if set
+  // (0 = as tall as the sky, as core treats them). Real walls only.
+  if (b.top === Infinity && b.doc && !/bound|outer|inner/i.test(edge?.type ?? "")) {
+    const h = Number(setting("wallHeight")) || 0;
+    if (h > 0) return { ...b, top: (Number.isFinite(b.bottom) ? b.bottom : floor) + h, from: `${b.from} + default height` };
+  }
+  return b;
+}
+
+function rawWallBounds(edge) {
   const doc = wallDocument(edge);
   const num = v => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
   const result = (bottom, top, from) => ({
@@ -1060,7 +1080,7 @@ function lightEdges(source, heights, spec) {
     const x = spec.x, y = spec.y, r = spec.range;
     for (const e of level.values()) {
       if (!e?.a || !e?.b || have.has(e.id ?? `${e.a.x},${e.a.y},${e.b.x},${e.b.y}`)) continue;
-      const { top, bottom } = wallBounds(e);
+      const { top, bottom } = wallBounds(e, heights.floor);
       if (!(top < heights.z || bottom > heights.floor) || !(bottom < heights.z) || isOpenDoor(e)) continue;
       if (segDist(x, y, e.a.x, e.a.y, e.b.x, e.b.y) >= r) continue;
       edges.push(e);
@@ -1091,7 +1111,7 @@ function edgesToSegments(edges, from, heights, skipBounds = false) {
     if (from !== "polygon" && light === DISTANCE) continue;
     let topA = Infinity, topB = Infinity, botA = -Infinity, botB = -Infinity;
     if (heights?.z != null) {
-      const { bottom, top } = wallBounds(edge);
+      const { bottom, top } = wallBounds(edge, heights.floor);
       if (bottom >= heights.z) continue;                   // entirely above the light
       if (top < heights.z) topA = topB = top * k;          // the bulb is above it: finite shadow
       if (bottom > heights.floor) botA = botB = bottom * k; // hanging: light passes under it
@@ -1117,7 +1137,7 @@ function wallReport(source, edges, heights, spec) {
   for (const e of (source.level?.edges ?? canvas.edges)?.values?.() ?? []) {
     if (!e?.a || !e?.b || /outer|inner/i.test(e.type ?? "")) continue;
     if (segDist(x, y, e.a.x, e.a.y, e.b.x, e.b.y) >= r) continue;
-    const b = wallBounds(e);
+    const b = wallBounds(e, heights.floor);
     const inUse = used.has(e) || [...used].some(u => u.id != null && u.id === e.id);
     const kind = !inUse ? "unused" : heights.z == null ? "full (light height off)"
       : b.bottom >= heights.z ? "above light" : (b.top < heights.z ? "finite top" : "full top") + (b.bottom > heights.floor ? ", hanging" : "");

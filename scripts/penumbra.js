@@ -71,6 +71,7 @@ Hooks.once("ready", async () => {
   if (mod) {
     mod.api = {
       status: () => structuredClone(status),
+      debugDrag: () => lightConfig.debugDrag(),
       migrate: options => migrateWorld({ directional: directional.isActive(), ...options, force: true })
     };
     for (const [name, feature] of Object.entries(FEATURES)) {

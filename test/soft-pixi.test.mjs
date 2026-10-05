@@ -225,6 +225,23 @@ const result = await page.evaluate(async () => {
     const dg = api.diagnose(hl);
     out.finite = { near: occ(20, 240), mid: occ(20, 280), beyond: occ(20, 330), heights: dg.heights, wall: dg.walls?.find(w => w.id === "wall.lowW") };
     hl.destroy();
+    // The same wall with no height of its own: infinite by default; with a
+    // default wall height of 10 ft, the same finite shadow.
+    delete lowDoc.flags["wall-height"];
+    canvas.edges.get("wall.lowW").skip = false;   // a full-height wall: in Foundry's own sweep
+    const run = h => {
+      game.settings.set("penumbra", "softShadows.wallHeight", h);
+      const l = new foundry.canvas.sources.PointLightSource({ sourceId: "AmbientLight.high2" });
+      l.initialize({ x: 20, y: 100, bright: 300, dim: 450, walls: true, angle: 360, disabled: false, elevation: 20 });
+      api.flush();
+      const rt2 = api.maskFor(l), px2 = canvas.app.renderer.extract.pixels(rt2);
+      const o = (x, y) => px2[(Math.floor((y - mrect[1]) / mrect[3] * M) * M + Math.floor((x - mrect[0]) / mrect[2] * M)) * 4] / 255;
+      const r = { near: o(20, 240), beyond: o(20, 330), wall: api.diagnose(l).walls?.find(w => w.id === "wall.lowW") };
+      l.destroy();
+      return r;
+    };
+    out.defaultHeight = { off: run(0), ten: run(10) };
+    game.settings.set("penumbra", "softShadows.wallHeight", 0);
     canvas.edges.delete("wall.lowW");
     delete canvas.walls;
     delete window.WallHeight;
@@ -555,6 +572,11 @@ expect(result.deferred && result.tickerDrew && result.rtRestored, "masks drawn f
 expect(result.finite?.near > 0.95 && result.finite.mid > 0.6 && result.finite.beyond < 0.05 && result.finite.heights?.low === 1 && result.finite.heights?.finite === 1
   && result.finite.wall?.bounds === "flags.wall-height" && result.finite.wall?.top === 10,
   `finite shadow (v14 wall: id "wall.<id>", no object, flags; API returns nulls): a 10 ft wall under a 20 ft light shades ~100 px behind it, then light (${JSON.stringify(result.finite)})`);
+{
+  const d = result.defaultHeight ?? {};
+  expect(d.off?.near > 0.95 && d.off.beyond > 0.95 && d.ten?.near > 0.95 && d.ten.beyond < 0.05 && d.ten.wall?.top === 10 && /default height/.test(d.ten.wall?.bounds ?? ""),
+    `default wall height: a wall with no height of its own is endless at 0 (as core), 10 ft high at 10, so a 20 ft light's shadow ends (${JSON.stringify(d)})`);
+}
 expect(result.token?.near > 0.95 && result.token.beyond < 0.05 && result.token.heights?.z === 5 && result.token.heights?.tokenHeight === 5 && result.token.wall?.kind === "finite top",
   `token light at the top of the token (5 ft): a 2 ft wall casts a short shadow (${JSON.stringify(result.token)})`);
 expect(result.sheet?.section && result.sheet.before === true && result.sheet.previewOff && result.sheet.dimmedWhenOff && result.sheet.previewSize === 1.5 && result.sheet.afterClose?.mode === "default",

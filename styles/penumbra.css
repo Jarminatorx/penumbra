@@ -96,3 +96,14 @@ legend.pn-collapsed .pn-chev,
 .pn-type-row > .pn-visualize { flex: 0 0 auto; width: auto; padding: 0 0.6rem; height: 26px; line-height: 24px; margin: 0; white-space: nowrap; }
 .pn-type-row > .pn-visualize i { margin-right: 0.35em; }
 .pn-type-row > .pn-visualize.pn-active { background: var(--color-warm-2, #c9593f); color: #fff; }
+
+/* ---------- Penumbra's own icons (toolbar, sheet): SVG masks in the text colour ---------- */
+.penumbra-icon::before {
+  content: "" !important; display: inline-block; width: 1em; height: 1em; vertical-align: -0.125em;
+  background-color: currentColor;
+  -webkit-mask-position: center; mask-position: center;
+  -webkit-mask-size: contain; mask-size: contain;
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+}
+.penumbra-icon-spot::before { -webkit-mask-image: url("../icons/spot.svg"); mask-image: url("../icons/spot.svg"); }
+.penumbra-icon-directional::before { -webkit-mask-image: url("../icons/directional.svg"); mask-image: url("../icons/directional.svg"); }

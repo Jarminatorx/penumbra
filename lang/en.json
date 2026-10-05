@@ -132,5 +132,13 @@
   "PENUMBRA.Spot.FollowMissing": "(token not in this scene)",
   "PENUMBRA.Spot.FollowDrop": "Or drop a token or actor here.",
   "PENUMBRA.Spot.FollowDropBad": "Drop a token from this scene (or an actor with exactly one token here).",
-  "PENUMBRA.Spot.FollowStopped": "Spotlight target moved by hand: it no longer follows its token."
+  "PENUMBRA.Spot.FollowStopped": "Spotlight target moved by hand: it no longer follows its token.",
+  "PENUMBRA.LightConfig.DragSnap.Name": "Light snapping while dragging",
+  "PENUMBRA.LightConfig.DragSnap.Hint": "How finely lights snap to the grid when you drag them: finer steps make shadows move more smoothly. Hold Shift to drag freely.",
+  "PENUMBRA.LightConfig.DragSnap.Core": "As core (corners and centres)",
+  "PENUMBRA.LightConfig.DragSnap.Fine": "Fine (quarter square)",
+  "PENUMBRA.LightConfig.DragSnap.Finer": "Finer (eighth square)",
+  "PENUMBRA.LightConfig.DragSnap.Free": "Free (no snapping)",
+  "PENUMBRA.SoftShadows.WallHeight.Name": "Default wall height",
+  "PENUMBRA.SoftShadows.WallHeight.Hint": "Height (scene units) for walls that have none of their own (no Wall Height top). 0 = as tall as the sky, as in core: their shadows reach the end of the light whatever its height. Set it (e.g. 10) and every wall casts a shadow that depends on the light's elevation: shorter as the light goes up. Drawing only: what tokens can see still treats walls as full height unless Wall Height says otherwise."
 }

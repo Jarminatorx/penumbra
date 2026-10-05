@@ -49,7 +49,7 @@
  */
 
 import { spotGeometry, clipConvex } from "./spot-geometry.js";
-import { MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized } from "./shared.js";
+import { MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized, stashRadius, restoreRadius } from "./shared.js";
 import { within, worldPos, lightHandles, peelLight, unpeelLight, tintOf } from "./carrier.js";
 
 const FEATURE = "spot";
@@ -614,7 +614,7 @@ function peelAmbientLight(light) {
     const g = canvas.dimensions?.size ?? 100;
     const r = g * 0.3;
     const doc = light.document;
-    let draw;
+    let draw, beamGrab = null;
     if (isTarget(doc)) {
       draw = (m, cx, cy) => {
         m.lineStyle(Math.max(2, r / 8), 0x00d0ff, 1).drawCircle(cx, cy, r * 0.7)
@@ -624,6 +624,8 @@ function peelAmbientLight(light) {
     } else {
       const t = targetPosition(spotFlags(doc).targetId);
       const dx = t ? t.x - doc.x : 0, dy = t ? t.y - doc.y : 0, d = Math.hypot(dx, dy);
+      // The whole beam grabs the light (world coordinates), with a little slack.
+      if (d >= g * 0.05) beamGrab = beamPoints(doc.x, doc.y, Math.atan2(dy, dx), g * 0.85, Math.atan2(0.36, 0.75));
       draw = (m, cx, cy) => {
         m.lineStyle(Math.max(2, g / 30), 0x000000, 0.85).beginFill(tintOf(doc), 0.95);
         if (d < g * 0.05) m.drawCircle(cx, cy, g * 0.22);
@@ -637,7 +639,8 @@ function peelAmbientLight(light) {
     // A following target's marker sits under its token while the move isn't saved yet.
     const live = isTarget(doc) && !light.isPreview && spotFlags(doc)?.follow && !draggingTargets.has(doc.id) ? livePos.get(doc.id) : null;
     // The whole marker grabs the light, not just its centre dot.
-    peelLight(light, draw, { grab: isTarget(doc) ? r * 1.3 : g * 0.45, at: live ?? undefined });
+    const grab = isTarget(doc) ? r * 1.3 : beamGrab ? { radius: g * 0.3, polygon: beamGrab } : g * 0.3;
+    peelLight(light, draw, { grab, at: live ?? undefined });
   } catch (err) {
     console.error(`${MODULE_ID} | spot | failed to tidy a spotlight's light controls`, err);
   }
@@ -715,7 +718,7 @@ function installHooks() {
     controls.lighting.tools["penumbra-spot-add"] = {
       name: "penumbra-spot-add",
       title: "PENUMBRA.Spot.Tools.Add",
-      icon: "fa-solid fa-bullseye",
+      icon: "penumbra-icon penumbra-icon-spot",
       button: true,
       order: 101,
       onChange: () => armPlacement()
@@ -913,6 +916,7 @@ export async function makeSpotlight(lightDoc, options = {}) {
   await doc.update({
     elevation,
     ...(name ? { name } : {}),
+    ...stashRadius(doc),
     [flagField(FLAG_KEY)]: { role: "source", targetId, ...beamFrom(options) }
   });
   return scene.lights.get(targetId) ?? null;
@@ -928,7 +932,7 @@ export async function makeOrdinary(lightDoc) {
   if (!game.user.isGM || !isSource(doc)) return;
   const targetId = spotFlags(doc).targetId;
   const name = renamedFor(doc, "point");
-  await doc.update({ ...(name ? { name } : {}), [flagField(FLAG_KEY)]: null });
+  await doc.update({ ...(name ? { name } : {}), ...restoreRadius(doc), [flagField(FLAG_KEY)]: null });
   deleteTargetIfUnused(doc.parent, targetId, doc.id);
 }
 
@@ -1063,7 +1067,7 @@ export function buildSheetSection(doc, ui) {
   const cfg = beamConfig(doc);
   const name = key => flagField(`${FLAG_KEY}.${key}`);
   const units = canvas.scene?.grid?.units || "";
-  fieldset.innerHTML = `<legend><i class="fa-solid fa-bullseye pn-icon"></i>${L("Section")}</legend>
+  fieldset.innerHTML = `<legend><i class="penumbra-icon penumbra-icon-spot pn-icon"></i>${L("Section")}</legend>
     <input type="hidden" name="${name("role")}" value="source">
     <input type="hidden" name="${name("targetId")}" value="${cfg.targetId ?? ""}">
     <div class="pn-grid">

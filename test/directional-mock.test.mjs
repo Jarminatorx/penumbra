@@ -243,9 +243,16 @@ check(light.lightSource.data.x > 1000, `rotation 90: light comes from the east (
   await api.makeOrdinary(doc);
   check(doc.flags.penumbra.directional === null && light.lightSource?.constructor?.name === "PointLightSource" && !light._penumbraMark && light.field.visible === true,
     "makeOrdinary: flags null, ordinary light source, arrow gone, radius circle back");
+  doc.config.bright = 30; doc.config.dim = 60;   // made big while ordinary
   await api.makeDirectional(doc, { altitude: 30 });
+  check(doc.config.dim === 10 && doc.config.bright === 5 && doc.flags.penumbra.pointRadius?.dim === 60, `directional again: placeholder radius, the light's own kept (${doc.config.bright}/${doc.config.dim})`);
   check(light.lightSource?.constructor?.name === "DirectionalLightSource" && doc.flags.penumbra.directional.altitude === 30 && !!light._penumbraMark, "makeDirectional: directional again");
-  check(dir.dirFlags({ flags: { penumbra: { directional: null } } }) === null && !dir.isDirectional({ flags: {} }), "dirFlags / isDirectional on non-directional lights");
+  {
+  await api.makeOrdinary(doc);
+  check(doc.config.dim === 60 && doc.config.bright === 30 && doc.flags.penumbra.pointRadius === null, `ordinary again: its own radius back (${doc.config.bright}/${doc.config.dim})`);
+  await api.makeDirectional(doc, { altitude: 30 });
+}
+check(dir.dirFlags({ flags: { penumbra: { directional: null } } }) === null && !dir.isDirectional({ flags: {} }), "dirFlags / isDirectional on non-directional lights");
 }
 
 // Q / E: altitude in 5° steps, 1–90.
