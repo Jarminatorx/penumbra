@@ -250,7 +250,8 @@ check(light.lightSource.data.x > 1000, `rotation 90: light comes from the east (
   {
   await api.makeOrdinary(doc);
   check(doc.config.dim === 60 && doc.config.bright === 30 && doc.flags.penumbra.pointRadius === null, `ordinary again: its own radius back (${doc.config.bright}/${doc.config.dim})`);
-  await api.makeDirectional(doc, { altitude: 30 });
+  await api.makeDirectional(doc);
+  check(doc.flags.penumbra.directional.altitude === 30 && doc.flags.penumbra.directionalKept === null, `directional again: its altitude back (${doc.flags.penumbra.directional.altitude})`);
 }
 check(dir.dirFlags({ flags: { penumbra: { directional: null } } }) === null && !dir.isDirectional({ flags: {} }), "dirFlags / isDirectional on non-directional lights");
 }

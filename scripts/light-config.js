@@ -121,8 +121,8 @@ function makeCollapsible(app, head, getBoxes, key) {
 /* -------------------------------------------- */
 
 /**
- * Helpers the feature sections build their rows with. Rows sit in a 3-column
- * grid: label (hint as tooltip) | control | readout or unit.
+ * Helpers the feature sections build their rows with. Rows sit in a 2-column
+ * grid: label (hint as tooltip) | control (with its unit right after it).
  */
 /** Slider ↔ number box pairs (sectionUI.range): each follows the other; the box's events carry the change. */
 function linkSliders(root) {
@@ -162,8 +162,10 @@ export const sectionUI = {
   },
   number(name, value, { min, max, step, placeholder, unit } = {}) {
     const attr = (k, v) => (v === undefined || v === null ? "" : ` ${k}="${escapeAttr(v)}"`);
-    return `<input type="number" name="${name}" value="${escapeAttr(value)}"${attr("min", min)}${attr("max", max)}${attr("step", step)}${attr("placeholder", placeholder)}>
-      <span class="pn-unit">${unit ?? ""}</span>`;
+    return `<div class="pn-field">
+        <input type="number" name="${name}" value="${escapeAttr(value)}"${attr("min", min)}${attr("max", max)}${attr("step", step)}${attr("placeholder", placeholder)}>
+        ${unit ? `<span class="pn-unit">${unit}</span>` : ""}
+      </div>`;
   },
   /**
    * A slider and a number box, linked: slide or type. The number box carries
@@ -177,8 +179,8 @@ export const sectionUI = {
     return `<div class="pn-slide">
         <input type="range" class="pn-slider" value="${escapeAttr(slideTo)}" min="${min}" max="${max}" step="${step}" data-pn-for="${escapeAttr(name)}">
         <input type="number" class="pn-slide-num" name="${name}" value="${blankVal ? "" : escapeAttr(value)}" min="${min}" max="${max}" step="${step}"${ph}>
-      </div>
-      <span class="pn-unit">${suffix}</span>`;
+        ${suffix ? `<span class="pn-unit">${suffix}</span>` : ""}
+      </div>`;
   },
   button(cls, icon, label, hint) {
     return `<button type="button" class="${cls}"${hint ? ` data-tooltip="${escapeAttr(hint)}"` : ""}><i class="${icon}"></i>${label}</button>`;

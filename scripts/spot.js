@@ -907,32 +907,55 @@ export async function makeSpotlight(lightDoc, options = {}) {
   const scene = doc.parent;
   const g = canvas.dimensions?.size ?? 100;
   const unit = Number(scene?.grid?.distance) || 5;
-  const floor = options.targetElevation ?? 0;
+  // Was it a spotlight before? Its beam, and its target where it was (relative to the light), come back.
+  const kept = doc.flags?.[MODULE_ID]?.[KEPT_KEY] ?? null;
+  const floor = options.targetElevation ?? kept?.target?.elevation ?? 0;
+  const tx = options.targetX ?? (kept?.target ? doc.x + kept.target.dx : doc.x + 2 * g);
+  const ty = options.targetY ?? (kept?.target ? doc.y + kept.target.dy : doc.y);
   const targetId = foundry.utils.randomID();
-  await createLights(scene, [targetData(targetId, Math.round(options.targetX ?? doc.x + 2 * g), Math.round(options.targetY ?? doc.y), floor, unit,
-    numberedName(scene, L("TargetName")))]);
-  const elevation = Math.max(Number(doc.elevation) || 0, floor + 6 * unit);
+  const target = targetData(targetId, Math.round(tx), Math.round(ty), floor, unit, numberedName(scene, L("TargetName")));
+  if (kept?.target?.follow) target.flags[MODULE_ID][FLAG_KEY].follow = kept.target.follow;
+  await createLights(scene, [target]);
+  const elevation = kept ? (Number(doc.elevation) || 0) : Math.max(Number(doc.elevation) || 0, floor + 6 * unit);
   const name = renamedFor(doc, "spot");
   await doc.update({
     elevation,
     ...(name ? { name } : {}),
     ...stashRadius(doc),
-    [flagField(FLAG_KEY)]: { role: "source", targetId, ...beamFrom(options) }
+    [flagField(FLAG_KEY)]: { role: "source", targetId, ...beamFrom({ ...(kept?.beam ?? {}), ...options }) },
+    ...(kept ? { [flagField(KEPT_KEY)]: null } : {})
   });
   return scene.lights.get(targetId) ?? null;
 }
 
+/*
+ * A spotlight turned into another kind keeps what it was in
+ * flags.penumbra.spotKept: { beam, target: { dx, dy, elevation, follow } }
+ * (the target's place relative to the light), so turning it back into a
+ * spotlight restores its beam and puts its target back.
+ */
+const KEPT_KEY = "spotKept";
+
 /**
  * Turn a spotlight back into an ordinary light: its spot flags become null
- * (so the standalone module's old flags, if any, aren't read either), and its
- * target is deleted unless another spotlight points at it.
+ * (so the standalone module's old flags, if any, aren't read either), what
+ * it was is kept (spotKept), and its target is deleted unless another
+ * spotlight points at it.
  */
 export async function makeOrdinary(lightDoc) {
   const doc = lightDoc?.document ?? lightDoc;
   if (!game.user.isGM || !isSource(doc)) return;
-  const targetId = spotFlags(doc).targetId;
+  const f = spotFlags(doc);
+  const targetId = f.targetId;
+  const t = doc.parent?.lights?.get(targetId);
+  const beam = {};
+  for (const k of Object.keys(BEAM_DEFAULTS)) if (f[k] !== undefined) beam[k] = f[k];
+  const kept = {
+    beam,
+    target: t ? { dx: t.x - doc.x, dy: t.y - doc.y, elevation: Number(t.elevation) || 0, follow: spotFlags(t)?.follow ?? null } : null
+  };
   const name = renamedFor(doc, "point");
-  await doc.update({ ...(name ? { name } : {}), ...restoreRadius(doc), [flagField(FLAG_KEY)]: null });
+  await doc.update({ ...(name ? { name } : {}), ...restoreRadius(doc), [flagField(FLAG_KEY)]: null, [flagField(KEPT_KEY)]: kept });
   deleteTargetIfUnused(doc.parent, targetId, doc.id);
 }
 
@@ -1077,8 +1100,7 @@ export function buildSheetSection(doc, ui) {
       ${ui.row(L("Falloff"), L("FalloffHint"), ui.range(name("falloff"), cfg.falloff, 0, 1, 0.05))}
       ${ui.row(L("Range"), L("RangeHint"), ui.number(name("range"), cfg.range, { min: 1, step: "any", unit: units }))}
       ${ui.row(L("Pool"), L("PoolHint"), ui.select(name("pool"), cfg.pool === "dim" ? "dim" : "bright", [["bright", L("PoolBright")], ["dim", L("PoolDim")]]))}
-    </div>
-    <p class="pn-note">${L("SourceSheetHint")}</p>`;
+    </div>`;
   return fieldset;
 }
 

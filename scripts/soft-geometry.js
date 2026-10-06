@@ -940,14 +940,16 @@ export function injectMask(src) {
   const tex = es3 ? "texture" : "texture2D";
   const glsl = `
 uniform sampler2D penumbraMask;
-uniform float penumbraEnabled;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
 uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
 float penumbraVisibility(vec2 uv) {
   if (penumbraEnabled < 0.5) return 1.0;
   vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
   if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
   vec4 m = ${tex}(penumbraMask, q);
-  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+  float vis = (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
+  return mix(1.0, vis, clamp(2.0 - penumbraEnabled, 0.0, 1.0));
 }
 `;
   return `${src.slice(0, mainIdx)}${glsl}\n${src.slice(mainIdx, close)}\n  ${out} *= penumbraVisibility(vUvs);\n${src.slice(close)}`;

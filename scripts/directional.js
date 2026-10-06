@@ -653,7 +653,13 @@ export async function makeDirectional(lightDoc, options = {}) {
   const doc = lightDoc?.document ?? lightDoc;
   if (!game.user.isGM || !doc || lightKind(doc) !== "point") return null;
   const name = renamedFor(doc, "directional");
-  await doc.update({ ...(name ? { name } : {}), ...stashRadius(doc), [flagField(FLAG_KEY)]: newFlags(options) });
+  // Was it a directional light before? Its altitude and orbit come back (flags.penumbra.directionalKept).
+  const kept = doc.flags?.[MODULE_ID]?.directionalKept ?? null;
+  await doc.update({
+    ...(name ? { name } : {}), ...stashRadius(doc),
+    [flagField(FLAG_KEY)]: newFlags({ ...(kept ?? {}), ...options }),
+    ...(kept ? { [flagField("directionalKept")]: null } : {})
+  });
   return doc;
 }
 
@@ -662,7 +668,9 @@ export async function makeOrdinary(lightDoc) {
   const doc = lightDoc?.document ?? lightDoc;
   if (!game.user.isGM || !isDirectional(doc)) return;
   const name = renamedFor(doc, "point");
-  await doc.update({ ...(name ? { name } : {}), ...restoreRadius(doc), [flagField(FLAG_KEY)]: null });
+  const f = dirFlags(doc) ?? {};
+  const kept = Object.fromEntries(["altitude", "orbit", "speed", "dayLength"].filter(k => f[k] !== undefined).map(k => [k, f[k]]));
+  await doc.update({ ...(name ? { name } : {}), ...restoreRadius(doc), [flagField(FLAG_KEY)]: null, [flagField("directionalKept")]: kept });
 }
 
 /* -------------------------------------------- */
@@ -693,8 +701,7 @@ export function buildSheetSection(doc, ui) {
       ${ui.row(L("Orbit"), L("OrbitHint"), ui.select(name("orbit"), f.orbit, [["off", L("OrbitOff")], ["realtime", L("OrbitRealtime")], ["worldtime", L("OrbitWorldtime")]]))}
       ${ui.row(L("Speed"), L("SpeedHint"), ui.number(name("speed"), f.speed, { step: 0.1, unit: L("SpeedUnit") }), { cls: "pn-orbit-realtime" })}
       ${ui.row(L("DayLength"), L("DayLengthHint"), ui.number(name("dayLength"), f.dayLength, { min: 0.01, step: 0.01, unit: L("DayLengthUnit") }), { cls: "pn-orbit-worldtime" })}
-    </div>
-    <p class="pn-note">${L("SheetHint")}</p>`;
+    </div>`;
   // Dim the orbit rows that don't apply to the chosen mode.
   const mode = fieldset.querySelector(`[name="${name("orbit")}"]`);
   const sync = () => {

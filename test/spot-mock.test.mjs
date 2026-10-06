@@ -440,12 +440,25 @@ check(!lights.has(tgtDoc.id), "deleting the source deletes its target");
     "makeSpotlight: creates a target and links the light to it");
   check(plain.elevation >= 30 && plain.object.lightSource?.constructor?.name === "SpotLightSource" && !!plain.object._penumbraSpot?.geom,
     `makeSpotlight: light raised (${plain.elevation}) and re-initialized as a spotlight with a pool`);
+  // Tune it, move its target, then turn it ordinary and back: beam and target come back.
+  await plain.update({ "flags.penumbra.spot.cone": 55, "flags.penumbra.spot.dropoff": 7 });
+  await target.update({ x: 1650, y: 1320, elevation: 15 });
   await api.makeOrdinary(plain);
   await new Promise(r => setTimeout(r, 0));
   flush();
   check(plain.flags.penumbra.spot === null && !spot.isSpotPart(plain) && !lights.has(target.id),
     "makeOrdinary: flags cleared (null), target deleted");
   check(plain.object.lightSource?.constructor?.name !== "SpotLightSource", "makeOrdinary: back to an ordinary light source");
+  const kept = plain.flags.penumbra.spotKept;
+  check(kept?.beam?.cone === 55 && kept.target?.dx === 650 && kept.target.dy === 320 && kept.target.elevation === 15, `what it was is kept (${JSON.stringify(kept)})`);
+  const elev = plain.elevation;
+  const t2 = await api.makeSpotlight(plain);
+  flush();
+  const f2 = plain.flags.penumbra.spot;
+  check(f2.cone === 55 && f2.dropoff === 7 && t2.x === 1650 && t2.y === 1320 && t2.elevation === 15 && plain.elevation === elev && plain.flags.penumbra.spotKept === null,
+    `a spotlight again: its beam and its target's place back (${f2.cone}, ${t2.x},${t2.y},${t2.elevation})`);
+  await api.makeOrdinary(plain);
+  await new Promise(r => setTimeout(r, 0));
 }
 
 // The standalone module's flags still work until migrated; null on the new key wins.

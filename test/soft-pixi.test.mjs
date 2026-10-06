@@ -173,7 +173,7 @@ const result = await page.evaluate(async () => {
   out.meshIsLitShape = src.meshShape === src.shape;
   const u = src.layers.illumination.shader.uniforms;
   out.enabled = u.penumbraEnabled;
-  out.allLayers = Object.values(src.layers).every(l => l.shader.uniforms.penumbraEnabled === 1 && l.shader.uniforms.penumbraMask === u.penumbraMask);
+  out.allLayers = Object.values(src.layers).every(l => l.shader.uniforms.penumbraEnabled >= 1 && l.shader.uniforms.penumbraMask === u.penumbraMask);
   out.derivedName = src.layers.illumination.shader.constructor.name;
   out.injected = src.layers.illumination.shader.src.includes("fragColor *= penumbraVisibility(vUvs)");
   const rt = u.penumbraMask;
@@ -423,7 +423,7 @@ const result = await page.evaluate(async () => {
     const P = sp.shape.points;
     let inBox = true;
     for (let i = 0; i < P.length; i += 2) if (P[i] < -150.01 || P[i] > 150.01 || P[i + 1] < -0.01 || P[i + 1] > 400.01) inBox = false;
-    out.spotLike = { softened: d.softened, masked: !!api.maskFor(sp), shaders: Object.values(sp.layers).every(l => l.shader.uniforms.penumbraEnabled === 1),
+    out.spotLike = { softened: d.softened, masked: !!api.maskFor(sp), shaders: Object.values(sp.layers).every(l => l.shader.uniforms.penumbraEnabled >= 1),
       litInPool: inBox && P.length > 8, detectInPool: d.areas.detect > 0 && d.areas.detect <= 300 * 400 + 1, heights: d.spec?.heights };
     // Overlay: alone in its area, the custom potential (0.5) × darkness, and nothing outside the pool.
     canvas.effects.lightSources.clear();
@@ -560,9 +560,9 @@ expect(result.meshIsLitShape, "render mesh built from the light's shape");
 }
 expect(result.overlay?.umbraWithCone?.r > 0.95, "another (unsoftened) light lights this light's umbra: lights merge with MAX");
 expect(result.previewValue === 1.5 && result.previewRefreshed && result.previewCleared, "settings preview (penumbra.softShadows.*): applied on input, refreshed, dropped on close");
-expect(result.enabled === 1 && result.maskIsRT && result.allLayers, "all three layer shaders (built at draw time) get the mask and are enabled");
+expect(Math.abs(result.enabled - (2 - 0.85)) < 1e-6 && result.maskIsRT && result.allLayers, `all three layer shaders (built at draw time) get the mask and are enabled; penumbraEnabled carries the shadow darkness (2 − 0.85: ${result.enabled})`);
 expect(result.injected && result.derivedName === "PenumbraSoftFakeIllumination", `v14 _createFragmentShader patched (${result.derivedName})`);
-expect(result.layersMode.every(x => x === "1,true,true,true"), `draw-time swap when _configureShaders is bypassed (${result.layersMode.join(" | ")})`);
+expect(result.layersMode.every(x => x === "1.15,true,true,true"), `draw-time swap when _configureShaders is bypassed (${result.layersMode.join(" | ")})`);
 expect(result.mask.mean < 0.003 && result.mask.bigFrac < 0.003,
   `PIXI-rendered mask matches CPU reference (${result.mask.N}² texels, mean ${result.mask.mean.toFixed(4)}, off >0.05: ${(result.mask.bigFrac * 100).toFixed(2)}%)`);
 expect(result.shadowAbovePillar > 0.95 && result.litBelowLight < 0.05, "orientation: pillar shadow up, open floor down");

@@ -1689,7 +1689,8 @@ function applyMaskUniforms(source, shaders = layerShaders(source)) {
   for (const sh of shaders) {
     const u = sh?.uniforms;
     if (!u || !("penumbraEnabled" in u)) continue;
-    u.penumbraEnabled = on ? 1 : 0;
+    // Encodes the shadow darkness too (see injectMask): 2 - darkness, 1 = fully dark.
+    u.penumbraEnabled = on ? 2 - lightConfig(source).darkness : 0;
     u.penumbraMask = on ? st.rt : PIXI.Texture.WHITE;
     u.penumbraRect = on && st.uvRect ? st.uvRect : new Float32Array([0, 0, 1, 1]);
   }
