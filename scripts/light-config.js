@@ -124,6 +124,31 @@ function makeCollapsible(app, head, getBoxes, key) {
  * Helpers the feature sections build their rows with. Rows sit in a 3-column
  * grid: label (hint as tooltip) | control | readout or unit.
  */
+/** Slider ↔ number box pairs (sectionUI.range): each follows the other; the box's events carry the change. */
+function linkSliders(root) {
+  if (root._pnSliders) return;
+  root._pnSliders = true;
+  const pair = el => {
+    const wrap = el.closest?.(".pn-slide");
+    return wrap ? { slider: wrap.querySelector(".pn-slider"), box: wrap.querySelector(".pn-slide-num") } : null;
+  };
+  const relay = ev => {
+    const p = pair(ev.target);
+    if (!p?.slider || !p.box) return;
+    if (ev.target === p.slider) {
+      p.box.value = p.slider.value;
+      ev.stopPropagation();
+      p.box.dispatchEvent(new Event(ev.type, { bubbles: true }));
+    } else if (ev.target === p.box && p.box.value !== "") {
+      p.slider.value = p.box.value;
+    } else if (ev.target === p.box && p.box.placeholder !== "") {
+      p.slider.value = p.box.placeholder;   // blank: back to the default
+    }
+  };
+  root.addEventListener("input", relay, true);
+  root.addEventListener("change", relay, true);
+}
+
 export const sectionUI = {
   row(label, hint, control, { cls = "" } = {}) {
     return `<div class="pn-row ${cls}">
@@ -140,9 +165,20 @@ export const sectionUI = {
     return `<input type="number" name="${name}" value="${escapeAttr(value)}"${attr("min", min)}${attr("max", max)}${attr("step", step)}${attr("placeholder", placeholder)}>
       <span class="pn-unit">${unit ?? ""}</span>`;
   },
-  range(name, value, min, max, step, suffix = "") {
-    return `<input type="range" name="${name}" value="${escapeAttr(value)}" min="${min}" max="${max}" step="${step}" data-pn-suffix="${escapeAttr(suffix)}">
-      <output class="pn-readout">${escapeAttr(value)}${suffix}</output>`;
+  /**
+   * A slider and a number box, linked: slide or type. The number box carries
+   * the field's name (it's what saves; blank = the default, shown as its
+   * placeholder); the slider just drives it. suffix: the unit after them.
+   */
+  range(name, value, min, max, step, suffix = "", { placeholder } = {}) {
+    const blankVal = value === null || value === undefined || value === "";
+    const slideTo = blankVal ? (placeholder ?? min) : value;
+    const ph = placeholder === undefined || placeholder === null ? "" : ` placeholder="${escapeAttr(placeholder)}"`;
+    return `<div class="pn-slide">
+        <input type="range" class="pn-slider" value="${escapeAttr(slideTo)}" min="${min}" max="${max}" step="${step}" data-pn-for="${escapeAttr(name)}">
+        <input type="number" class="pn-slide-num" name="${name}" value="${blankVal ? "" : escapeAttr(value)}" min="${min}" max="${max}" step="${step}"${ph}>
+      </div>
+      <span class="pn-unit">${suffix}</span>`;
   },
   button(cls, icon, label, hint) {
     return `<button type="button" class="${cls}"${hint ? ` data-tooltip="${escapeAttr(hint)}"` : ""}><i class="${icon}"></i>${label}</button>`;
@@ -152,12 +188,7 @@ export const sectionUI = {
   finish(app, root, section) {
     const legend = section.querySelector(":scope > legend");
     if (legend && section.dataset.pnKey) makeCollapsible(app, legend, () => [section], section.dataset.pnKey);
-    section.addEventListener("input", ev => {
-      const el = ev.target;
-      if (el?.type !== "range") return;
-      const out = el.nextElementSibling;
-      if (out?.tagName === "OUTPUT") out.textContent = `${el.value}${el.dataset.pnSuffix ?? ""}`;
-    });
+    linkSliders(section);
   }
 };
 
@@ -427,19 +458,32 @@ function docSource(doc) {
 const getPath = (o, path) => path.split(".").reduce((a, k) => (a == null ? undefined : a[k]), o);
 const setPath = (o, path, v) => { const ks = path.split("."); let x = o; for (const k of ks.slice(0, -1)) x = (x[k] ??= {}); x[ks.at(-1)] = v; };
 const blank = v => v === null || v === undefined || v === "";
-const same = (a, b) => (blank(a) && blank(b)) || a === b || (typeof a === "number" && typeof b === "number" && Math.abs(a - b) < 1e-9);
+const asList = v => (Array.isArray(v) ? v : v instanceof Set ? [...v] : null);
+function same(a, b) {
+  const la = asList(a), lb = asList(b);
+  if (la || lb) {
+    // Lists (levels): same members, in any order; an empty list is blank.
+    const x = (la ?? (blank(a) ? [] : [a])).map(String).sort(), y = (lb ?? (blank(b) ? [] : [b])).map(String).sort();
+    return x.length === y.length && x.every((v, i) => v === y[i]);
+  }
+  return (blank(a) && blank(b)) || a === b || (typeof a === "number" && typeof b === "number" && Math.abs(a - b) < 1e-9);
+}
 
 /** Fields the sheet writes live: every named field but hidden bookkeeping and the target's Follow (it saves itself). */
 function liveFields(root) {
   return [...root.querySelectorAll("[name]")].filter(el =>
     el.tagName !== "BUTTON" && el.type !== "submit" && el.type !== "hidden" && !el.disabled
-    && !el.closest(".pn-target") && el.getAttribute("name"));
+    && !el.closest(".pn-target") && el.getAttribute("name")
+    // Parts inside Foundry's own form elements (multi-select…): the element itself carries the value.
+    && !el.parentElement?.closest("multi-select, multi-checkbox, range-picker, color-picker, string-tags, document-tags"));
 }
 
 /** A field's value, typed like the light's current value (numbers, booleans, blanks as null). */
 function fieldValue(el, like) {
   if (el.type === "checkbox") return !!el.checked;
+  if (el.tagName === "SELECT" && el.multiple) return [...el.selectedOptions].map(o => o.value);
   let v = el.value;
+  if (v instanceof Set) return [...v];
   if (Array.isArray(v)) return v;
   if (typeof v === "number") return v;
   if (v === "" || v === undefined) return null;
@@ -910,7 +954,26 @@ function onRefreshForDrag(light) {
   console.log(JSON.stringify(report));
 }
 
+/*
+ * Core's own preview (v14 PlaceableConfig, option `preview`) draws a copy of
+ * the light while its sheet is open and hides the real one: the light can't
+ * be dragged, and a spotlight's copy doesn't follow its target. The sheet
+ * writes every change to the light itself instead (see Live changes), so
+ * core's preview is switched off and the real light stays on the canvas.
+ */
+function replaceCorePreview() {
+  const cls = foundry.applications?.sheets?.AmbientLightConfig;
+  if (cls?.DEFAULT_OPTIONS && typeof cls.DEFAULT_OPTIONS === "object") cls.DEFAULT_OPTIONS.preview = false;
+  if (cls?.prototype && typeof cls.prototype._initializePreview === "function") {
+    wrapPath("foundry.applications.sheets.AmbientLightConfig.prototype._initializePreview", function (wrapped, ...args) {
+      if (game.user?.isGM) return undefined;   // GMs: live changes on the light itself
+      return wrapped(...args);
+    });
+  }
+}
+
 export function init() {
+  replaceCorePreview();
   snapLights();
   Hooks.on("refreshAmbientLight", onRefreshForDrag);
   softShadows.setSheetUI(sectionUI);

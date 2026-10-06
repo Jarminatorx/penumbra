@@ -350,8 +350,8 @@ export function buildSheetSection(doc, ui) {
     <div class="pn-grid">
       ${ui.row(L("Mode"), L("ModeHint"), ui.select(flagField(`${FLAG_KEY}.mode`), f.mode ?? "default",
         [["default", `${L("Default")} (${dOn})`], ["on", L("On")], ["off", L("Off")]]))}
-      ${ui.row(size.label, size.hint, ui.number(flagField(`${FLAG_KEY}.size`), val(f.size), { min: 0, max: size.max, step: size.step, placeholder: size.placeholder, unit: size.unit }), { cls: "pn-needs-on" })}
-      ${ui.row(L("Darkness"), L("DarknessHint"), ui.number(flagField(`${FLAG_KEY}.darkness`), val(f.darkness), { min: 0, max: 1, step: 0.05, placeholder: setting("shadowStrength") }), { cls: "pn-needs-on" })}
+      ${ui.row(size.label, size.hint, ui.range(flagField(`${FLAG_KEY}.size`), val(f.size), 0, size.max, size.step, size.unit, { placeholder: size.placeholder }), { cls: "pn-needs-on" })}
+      ${ui.row(L("Darkness"), L("DarknessHint"), ui.range(flagField(`${FLAG_KEY}.darkness`), val(f.darkness), 0, 1, 0.05, "", { placeholder: setting("shadowStrength") }), { cls: "pn-needs-on" })}
     </div>
     <p class="pn-note pn-cone-note" hidden><i class="fa-solid fa-circle-info"></i>${L("ConeNote")}</p>`;
 

@@ -55,7 +55,11 @@ window.CONST = { KEYBINDING_PRECEDENCE: { PRIORITY: 0 } };
 class PointLightSource { _createShapes() {} _configureShaders() { return {}; } _updateGeometry() {} _drawMesh() {} _updateCommonUniforms() {} initialize() {} destroy() {} }
 class AmbientLight { initializeLightSource() {} _getLightSourceData() { return {}; } _isLightSourceDisabled() { return false; } }
 let idn = 0;
+let corePreviewCalls = 0;
+class AmbientLightConfig { static DEFAULT_OPTIONS = { preview: true }; _initializePreview() { corePreviewCalls++; return "core"; } }
+window.__corePreview = () => corePreviewCalls;
 window.foundry = {
+  applications: { sheets: { AmbientLightConfig } },
   canvas: { sources: { PointLightSource }, placeables: { AmbientLight } },
   utils: { hasProperty: () => false, randomID: () => "rid" + (++idn) }
 };
@@ -89,6 +93,7 @@ const SHEET = `
       <div class="form-group"><label>Light Color</label><div class="form-fields"><input type="color" name="config.color" value="#ffeecc"></div></div>
       <div class="form-group"><label>Color Intensity</label><div class="form-fields"><input type="number" name="config.alpha" value="0.5"></div></div>
     </fieldset>
+    <div class="form-group"><label>Levels</label><div class="form-fields"><select name="levels" multiple><option value="lvA" selected>Ground</option><option value="lvB">Upper</option></select></div></div>
     <div class="form-group"><label>Negative</label><div class="form-fields"><input type="checkbox" name="config.negative"></div></div>
   </div>
   <div class="tab" data-group="sheet" data-tab="animation" data-application-part="animation">
@@ -126,6 +131,10 @@ const result = await page.evaluate(async (SHEET) => {
   for (const m of [lc, soft, spot, dir]) m.registerSettings();
   soft.init(); spot.init(); dir.init(); lc.init();
   const out = {};
+  {
+    const ALC = foundry.applications.sheets.AmbientLightConfig;
+    out.corePreview = { option: ALC.DEFAULT_OPTIONS.preview, init: new ALC()._initializePreview(), calls: window.__corePreview() };
+  }
   const tick = () => new Promise(r => setTimeout(r, 0));
 
   // A light document, its scene, and a sheet app.
@@ -136,7 +145,7 @@ const result = await page.evaluate(async (SHEET) => {
     async deleteEmbeddedDocuments(type, ids) { ids.forEach(id => lights.delete(id)); }
   };
   const mkDoc = (id, flags = {}) => {
-    const doc = { id, uuid: "Scene.s.AmbientLight." + id, documentName: "AmbientLight", name: "", x: 1000, y: 1000, elevation: 10, rotation: 0, flags, parent: scene };
+    const doc = { id, uuid: "Scene.s.AmbientLight." + id, documentName: "AmbientLight", name: "", x: 1000, y: 1000, elevation: 10, rotation: 0, levels: ["lvA"], flags, parent: scene };
     doc.update = async (u, o) => { doc.lastOptions = o; for (const [p, v] of Object.entries(u)) { const ks = p.split("."); let o = doc; for (const k of ks.slice(0, -1)) o = (o[k] ??= {}); o[ks.at(-1)] = v; } };
     lights.set(id, doc);
     return doc;
@@ -317,9 +326,21 @@ const result = await page.evaluate(async (SHEET) => {
   out.spotSheet.coneIgnored = !el.querySelector(".pn-soft-shadows").classList.contains("pn-na-section");
   angle.value = "360"; angle.dispatchEvent(new Event("change", { bubbles: true }));
   // Slider readout follows the slider.
+  // Slider and number box are linked: slide → box (and the box's live save); type → slider.
   const cone = el.querySelector('[name="flags.penumbra.spot.cone"]');
+  const coneSlider = cone.closest(".pn-slide").querySelector(".pn-slider");
+  coneSlider.value = "55"; coneSlider.dispatchEvent(new Event("input", { bubbles: true }));
+  coneSlider.dispatchEvent(new Event("change", { bubbles: true }));
+  await tick();
+  out.readout = { box: cone.value, saved: doc.flags.penumbra.spot.cone };
+  cone.value = "40"; cone.dispatchEvent(new Event("input", { bubbles: true }));
+  out.readout.slider = coneSlider.value;
   cone.value = "55"; cone.dispatchEvent(new Event("input", { bubbles: true }));
-  out.readout = cone.nextElementSibling.textContent;
+  out.readout.unit = cone.closest(".pn-row").querySelector(".pn-unit")?.textContent.trim();
+  out.readout.sliderNamed = coneSlider.hasAttribute("name");
+  // Soft Shadows size: blank = default (placeholder), the slider showing the default.
+  const sz = el.querySelector('.pn-soft-shadows [name="flags.penumbra.shadows.size"]');
+  out.readout.softBlank = { box: sz.value, placeholder: sz.placeholder, slider: sz.closest(".pn-slide")?.querySelector(".pn-slider")?.value };
   const fd2 = new FormData(el);
   out.spotForm = { role: fd2.get("flags.penumbra.spot.role"), targetId: fd2.get("flags.penumbra.spot.targetId") === doc.flags.penumbra.spot.targetId, cone: fd2.get("flags.penumbra.spot.cone") };
 
@@ -330,7 +351,7 @@ const result = await page.evaluate(async (SHEET) => {
     spotFlags: doc.flags.penumbra.spot, targetDeleted: !lights.has(targetId), dirFlags: doc.flags.penumbra.directional,
     active: kinds(), order: basicOrder(el),
     fields: [...el.querySelectorAll(".pn-directional [name]")].map(f => f.name),
-    softSizeUnit: el.querySelector('.pn-soft-shadows [name="flags.penumbra.shadows.size"]')?.nextElementSibling?.textContent.trim(),
+    softSizeUnit: el.querySelector('.pn-soft-shadows [name="flags.penumbra.shadows.size"]')?.closest(".pn-row")?.querySelector(".pn-unit")?.textContent.trim(),
     softSizeLabel: el.querySelector('.pn-soft-shadows [name="flags.penumbra.shadows.size"]')?.closest(".pn-row")?.querySelector(".pn-label")?.textContent.trim(),
     dimmed: [...el.querySelectorAll(".form-group.pn-hidden-row [name]")].map(f => f.name).sort(),
     rotationNote: el.querySelector('[name="rotation"]').closest(".form-group").querySelector("label").dataset.tooltip ?? "",
@@ -424,9 +445,11 @@ const errors = logs.filter(l => /PAGEERROR|error/i.test(l));
 if (errors.length) console.log(errors.join("\n"));
 const r = result;
 expect(!errors.length, "no page errors");
+expect(r.corePreview.option === false && r.corePreview.init === undefined && r.corePreview.calls === 0,
+  `core's own sheet preview (a hidden copy of the light) is off for GMs: the real light stays on the canvas, draggable (${JSON.stringify(r.corePreview)})`);
 expect(r.compact && r.navShown, "core's tabs stay tabs (nav shown)");
 expect(JSON.stringify(r.order) === JSON.stringify(["nav", "T:basic", "T:animation", "T:advanced", "footer"]), `Penumbra's sections live inside the Basic tab (${r.order.join(" | ")})`);
-expect(JSON.stringify(r.basicOrder) === '["S:pn:type","G:name","G:x","G:y","G:elevation","G:walls","G:config.dim","G:config.bright","G:config.angle","G:rotation","F:Light Appearance","G:config.negative","S:pn:shadows"]',
+expect(JSON.stringify(r.basicOrder) === '["S:pn:type","G:name","G:x","G:y","G:elevation","G:walls","G:config.dim","G:config.bright","G:config.angle","G:rotation","F:Light Appearance","G:levels","G:config.negative","S:pn:shadows"]',
   `Basic tab in a core light's order: Light type, Name, core rows, Light Appearance, Soft Shadows last (${r.basicOrder.join(" | ")})`);
 expect(r.typePlain, "Light type is a plain row (no legend, not collapsible)");
 expect(JSON.stringify(r.tabsShown) === "[true,false,false]", `one tab shown at a time (${r.tabsShown})`);
@@ -456,18 +479,19 @@ expect(r.live.x === 1234 && r.live.render === false && !r.live.rerendered && r.l
 expect(r.coneDims && r.wallsOffDims && r.backOn, "Soft Shadows dimmed with a note for emission cones and lights walls don't block, live");
 expect(r.converted.role === "source" && r.converted.target === "target" && r.converted.elevation >= 30 && r.converted.rerendered,
   `Spotlight button: light becomes a source, target created, raised, sheet re-rendered (${JSON.stringify(r.converted)})`);
-expect(r.spotSheet.active === "spot" && r.spotSheet.soft && JSON.stringify(r.spotSheet.order) === '["S:pn:type","G:name","G:x","G:y","G:elevation","G:walls","F:Light Appearance","S:pn:spot","G:config.negative","F:Tagger","S:pn:shadows"]',
+expect(r.spotSheet.active === "spot" && r.spotSheet.soft && JSON.stringify(r.spotSheet.order) === '["S:pn:type","G:name","G:x","G:y","G:elevation","G:walls","F:Light Appearance","S:pn:spot","G:levels","G:config.negative","F:Tagger","S:pn:shadows"]',
   `spotlight sheet: Light type, Name, the rows that apply, Light Appearance, then Spotlight, Soft Shadows last (${r.spotSheet.order.join(" | ")})`);
 expect(["role", "targetId", "cone", "penumbra", "dropoff", "falloff", "range", "pool"].every(k => r.spotSheet.beam.includes(`flags.penumbra.spot.${k}`)), `beam fields (${r.spotSheet.beam})`);
 expect(JSON.stringify(r.spotSheet.dimmed) === JSON.stringify(["config.angle", "config.attenuation", "config.bright", "config.dim", "rotation"]) && /IgnoredBySpot/.test(r.spotSheet.note),
   `fields a spotlight ignores are hidden (${r.spotSheet.dimmed})`);
 expect(r.spotSheet.coneIgnored, "a spotlight's Soft Shadows don't dim for an emission angle (it's ignored)");
 expect(r.spotSheet.title === "SourceName Configuration" && /UpdateButton/.test(r.spotSheet.button), `sheet title and button follow the kind (${r.spotSheet.title})`);
-expect(r.readout === "55°", `slider readout follows the slider (${r.readout})`);
+expect(r.readout.box === "55" && r.readout.saved === 55 && r.readout.slider === "40" && r.readout.unit === "°" && !r.readout.sliderNamed,
+  `slider and number box linked both ways; the box saves (live); unit after them (${JSON.stringify(r.readout)})`);
 expect(r.spotForm.role === "source" && r.spotForm.targetId && r.spotForm.cone === "55", "the form keeps role and target with the beam (safe for lights on the standalone module's flags)");
 expect(r.dirSheet.spotFlags === null && r.dirSheet.targetDeleted && r.dirSheet.dirFlags?.altitude === 45 && r.dirSheet.active === "directional",
   `Directional button on a spotlight: spot flags null, target deleted, directional flags set (${JSON.stringify(r.dirSheet.dirFlags)})`);
-expect(JSON.stringify(r.dirSheet.order) === '["S:pn:type","G:name","G:x","G:y","G:walls","G:rotation","F:Light Appearance","S:pn:directional","G:config.negative","F:Tagger","S:pn:shadows"]'
+expect(JSON.stringify(r.dirSheet.order) === '["S:pn:type","G:name","G:x","G:y","G:walls","G:rotation","F:Light Appearance","S:pn:directional","G:levels","G:config.negative","F:Tagger","S:pn:shadows"]'
   && ["altitude", "orbit", "speed", "dayLength", "epoch", "worldEpoch"].every(k => r.dirSheet.fields.includes(`flags.penumbra.directional.${k}`)),
   `directional sheet: Light type, Directional (altitude, orbit, speed, day length; clock anchors kept), Soft Shadows (${r.dirSheet.fields})`);
 expect(r.dirSheet.softSizeUnit === "°" && r.dirSheet.softSizeLabel?.startsWith("AngularSize"), `Soft Shadows size is an angle for directional lights (${r.dirSheet.softSizeLabel}, ${r.dirSheet.softSizeUnit})`);
@@ -478,7 +502,7 @@ expect(JSON.stringify(r.dirSheet.orbitRows) === "[false,true]", `orbit rows dim 
 expect(r.unconverted.flags === null && r.unconverted.active === "point" && JSON.stringify(r.unconverted.sections) === '["pn:type","pn:shadows"]' && r.unconverted.dimmed === 0
   && !/RotationIsDirection/.test(r.unconverted.rotationNote) && r.unconverted.title === "Ambient Light Configuration" && r.unconverted.button === "Update Light Source",
   `Point button: flags null, sheet back to core's (no dimming, notes, renames) (${JSON.stringify(r.unconverted)})`);
-expect(JSON.stringify(r.target.sections) === '["pn:target"]' && JSON.stringify(r.target.followOptions) === '["","tok1"]' && JSON.stringify(r.target.shownFields) === '["name","x","y","elevation","flags.penumbra.spot.follow"]' && !r.target.nav && r.target.otherTabs.every(v => !v),
+expect(JSON.stringify(r.target.sections) === '["pn:target"]' && JSON.stringify(r.target.followOptions) === '["","tok1"]' && JSON.stringify(r.target.shownFields) === '["name","x","y","elevation","flags.penumbra.spot.follow","levels"]' && !r.target.nav && r.target.otherTabs.every(v => !v),
   `spotlight target: only name, position, elevation and what it follows; no tabs (${JSON.stringify(r.target)})`);
 expect(r.target.title === "TargetName Configuration" && r.target.titleWithName === "Ambient Light: TargetName (7)", `target title: kind, or left alone when it shows the light's numbered name (${r.target.title} / ${r.target.titleWithName})`);
 expect(r.target.restored, "no longer a target: the rest of the sheet is back");
