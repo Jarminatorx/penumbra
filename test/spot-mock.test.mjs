@@ -256,7 +256,7 @@ check(srcDoc.flags.penumbra.spot.targetId === tgtDoc.id && !srcDoc.flags["penumb
 const spotState = src._penumbraSpot;
 check(!!spotState?.geom, "pool computed");
 check(src.lightSource.data.elevation === 0, "source elevation set to target floor");
-check(Math.abs(src.lightSource.data.dim - (spotState.geom.radius + 50)) < 1e-6, "radius covers the pool");
+check(src.lightSource.data.dim >= spotState.geom.radius + 50 && src.lightSource.data.dim <= 2 * (spotState.geom.radius + 50) && src.lightSource.data.dim % 50 === 0, `radius covers the pool (steady: half-square steps, at most twice what's needed) (${src.lightSource.data.dim}, ${spotState.geom.radius + 50})`);
 check(src.lightSource.shape.points.length !== 128, "shape clipped to the pool");
 
 // Soft Shadows protocol: finishShapes runs after the pool clip; the pool clips
@@ -322,8 +322,24 @@ check(keybindings.lightLower.onDown() === false, "Q passes through when no light
 const cloneDoc = { ...tgtDoc, x: tgtDoc.x + 300 };
 const clone = new AmbientLight(cloneDoc, true);
 Hooks.call("refreshAmbientLight", clone, { refreshPosition: true });
+check(src._penumbraSpot.target.x === tgtDoc.x + 300, "source follows a dragged target live, at once (in the render-flag pass, not a frame later)");
+{
+  // Small steps: the light keeps its radius (its geometry isn't rebuilt each frame).
+  const r0 = src.lightSource.data.dim, radii = new Set();
+  for (let i = 1; i <= 10; i++) {
+    clone.document.x = tgtDoc.x + 300 + i * 7; clone.document.y = tgtDoc.y + i * 3;
+    Hooks.call("refreshAmbientLight", clone, { refreshPosition: true });
+    radii.add(src.lightSource.data.dim);
+  }
+  check(radii.size === 1 && radii.has(r0), `dragging a target in small steps keeps the light's radius (${[...radii]})`);
+  // A refresh without a move doesn't re-aim.
+  const before = src._penumbraSpot;
+  Hooks.call("refreshAmbientLight", clone, { refreshState: true });
+  check(src._penumbraSpot === before, "a refresh without a move doesn't re-aim");
+  clone.document.x = tgtDoc.x + 300; clone.document.y = tgtDoc.y;
+  Hooks.call("refreshAmbientLight", clone, { refreshPosition: true });
+}
 flush();
-check(src._penumbraSpot.target.x === tgtDoc.x + 300, "source follows a dragged target live");
 Hooks.call("destroyAmbientLight", clone);
 flush();
 check(src._penumbraSpot.target.x === tgtDoc.x, "source returns when the drag is cancelled");

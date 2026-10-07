@@ -493,6 +493,23 @@ export function registerSettings() {
 let active = false;
 export const isActive = () => active;
 
+/**
+ * The light's radius only has to cover the pool, but a new radius rebuilds
+ * the light's geometry, so while a target is dragged it changed every frame.
+ * Keep the last radius while it still covers the pool and isn't over twice
+ * what's needed; otherwise take what's needed plus a quarter, rounded up to
+ * half a grid square. The beam's shader works in units of the radius and the
+ * light is clipped to the pool, so a larger radius looks the same.
+ */
+function steadyRadius(light, needed) {
+  const prev = light._penumbraRadius;
+  if (prev && needed <= prev && needed >= prev / 2) return prev;
+  const step = (canvas.dimensions?.size ?? 100) / 2;
+  const r = Math.ceil((needed * 1.25) / step) * step;
+  try { light._penumbraRadius = r; } catch { /* sealed */ }
+  return r;
+}
+
 /** The feature is on for this world: install everything (called during init). */
 export function init() {
   debug = game.settings.get(MODULE_ID, S("debug"));
@@ -533,7 +550,7 @@ export function init() {
     const spot = computeSpot(doc);
     this._penumbraSpot = spot;
     if (!spot.geom) return { ...data, disabled: true };
-    const radius = spot.geom.radius + canvas.dimensions.size / 2;
+    const radius = steadyRadius(this, spot.geom.radius + canvas.dimensions.size / 2);
     return {
       ...data,
       bright: spot.cfg.pool === "dim" ? 0 : radius,
@@ -568,12 +585,22 @@ function sourcesFor(targetId) {
   return all.filter(l => isSource(l.document) && spotFlags(l.document).targetId === targetId);
 }
 
-/* Re-aim queue: at most one pass per canvas ticker frame. */
+/*
+ * Re-aim queue: at most one pass per canvas ticker frame.
+ *
+ * `now`: re-aim at once. Used from refresh hooks (a dragged target, a moving
+ * token), which run while the canvas applies its render flags, before
+ * perception and the render. Queued for the ticker instead, the re-aim ran
+ * after perception had been applied for that frame: the light's source was
+ * rebuilt but lighting refreshed a frame later, every frame of the drag, so
+ * the pool flickered and its shadows jumped.
+ */
 const pendingTargets = new Set();
 let reaimScheduled = false;
 
-function reaimFor(targetId) {
+function reaimFor(targetId, now = false) {
   pendingTargets.add(targetId);
+  if (now) { flushReaim(); return; }
   if (reaimScheduled || !canvas?.app?.ticker) return;
   reaimScheduled = true;
   canvas.app.ticker.addOnce(flushReaim);
@@ -581,6 +608,7 @@ function reaimFor(targetId) {
 
 function flushReaim() {
   reaimScheduled = false;
+  if (!pendingTargets.size) return;
   let n = 0;
   for (const id of pendingTargets) {
     for (const light of sourcesFor(id)) {
@@ -655,8 +683,13 @@ function installHooks() {
     peelAmbientLight(light);
     if (light.isPreview && isTarget(doc) && (flags?.refreshPosition || flags?.refreshElevation || flags?.refreshState)) {
       draggingTargets.add(doc.id);
-      livePos.set(doc.id, { x: doc.x, y: doc.y, elevation: Number(doc.elevation) || 0 });
-      reaimFor(doc.id);
+      const p = { x: doc.x, y: doc.y, elevation: Number(doc.elevation) || 0 };
+      const was = livePos.get(doc.id);
+      // Refreshes come for other reasons too (hover, state): re-aim only on a move.
+      if (!was || was.x !== p.x || was.y !== p.y || was.elevation !== p.elevation) {
+        livePos.set(doc.id, p);
+        reaimFor(doc.id, true);
+      }
     }
     scheduleOverlay();
   });
@@ -1221,7 +1254,7 @@ function installFollowHooks() {
       const was = targetPosition(t.id);
       if (was && was.x === p.x && was.y === p.y && was.elevation === p.elevation) continue;
       livePos.set(t.id, p);
-      reaimFor(t.id);
+      reaimFor(t.id, true);
       if (t.object) peelAmbientLight(t.object);
       // A drag preview isn't where the token is yet: save only real moves (animation).
       if (!token.isPreview) snapToToken(t);
