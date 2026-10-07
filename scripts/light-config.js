@@ -530,6 +530,8 @@ function setPreview(session, on) {
   for (const [name, c] of Object.entries(changes)) write[name] = on ? c.now : (c.was ?? null);
   writeLight(session.doc, write);
   softShadows.setSheetPreview?.(session.doc, on);
+  // Features that preview from the sheet's fields themselves (Volumetrics) show the saved values meanwhile.
+  Hooks.callAll("penumbraSheetPreview", session.doc, on);
   markChanged(session);
 }
 
@@ -817,7 +819,8 @@ const SETTING_GROUPS = [
   ["lightConfig", "PENUMBRA.Settings.General"],
   ["softShadows", "PENUMBRA.Settings.SoftShadows"],
   ["spot", "PENUMBRA.Settings.Spot"],
-  ["directional", "PENUMBRA.Settings.Directional"]
+  ["directional", "PENUMBRA.Settings.Directional"],
+  ["volumes", "PENUMBRA.Settings.Volumes"]
 ];
 
 /** Penumbra's rows in the core settings window, grouped under a collapsible heading per feature. */

@@ -633,12 +633,15 @@ export async function createDirectional(options = {}) {
     config: { bright: unit, dim: 2 * unit, ...Object.fromEntries(["color", "alpha", "luminosity"].filter(k => options[k] !== undefined).map(k => [k, options[k]])) },
     flags: { [MODULE_ID]: { [FLAG_KEY]: newFlags(options) } }
   };
-  const level = canvas.level?.id;
+  // On every level by default: an empty levels list means "every level" in v14
+  // (CanvasDocument#includedInLevel), so a sun lights each floor with that
+  // floor's walls, without a copy per level. options.levels: a list to limit it.
+  const levels = Array.isArray(options.levels) ? options.levels : [];
   let created;
   try {
-    created = await scene.createEmbeddedDocuments("AmbientLight", [level && scene === canvas.scene ? { ...data, levels: [level] } : data]);
+    created = await scene.createEmbeddedDocuments("AmbientLight", [canvas.level ? { ...data, levels } : data]);
   } catch (err) {
-    if (!level) throw err;
+    if (!canvas.level) throw err;
     created = await scene.createEmbeddedDocuments("AmbientLight", [data]);
   }
   if (scene === canvas.scene) {
@@ -701,6 +704,7 @@ export function buildSheetSection(doc, ui) {
       ${ui.row(L("Orbit"), L("OrbitHint"), ui.select(name("orbit"), f.orbit, [["off", L("OrbitOff")], ["realtime", L("OrbitRealtime")], ["worldtime", L("OrbitWorldtime")]]))}
       ${ui.row(L("Speed"), L("SpeedHint"), ui.number(name("speed"), f.speed, { step: 0.1, unit: L("SpeedUnit") }), { cls: "pn-orbit-realtime" })}
       ${ui.row(L("DayLength"), L("DayLengthHint"), ui.number(name("dayLength"), f.dayLength, { min: 0.01, step: 0.01, unit: L("DayLengthUnit") }), { cls: "pn-orbit-worldtime" })}
+      ${hasLevels(doc) ? ui.row(L("AllLevels"), L("AllLevelsHint"), `<input type="checkbox" class="pn-all-levels" ${onAllLevels(doc) ? "checked" : ""}>`) : ""}
     </div>`;
   // Dim the orbit rows that don't apply to the chosen mode.
   const mode = fieldset.querySelector(`[name="${name("orbit")}"]`);
@@ -710,7 +714,26 @@ export function buildSheetSection(doc, ui) {
   };
   mode.addEventListener("change", sync);
   sync();
+  // All levels: an empty levels list (every level), or just the level being viewed. Saved at once.
+  fieldset.querySelector(".pn-all-levels")?.addEventListener("change", ev => {
+    ev.stopPropagation();
+    const all = ev.currentTarget.checked;
+    const levels = all ? [] : [canvas.level?.id].filter(Boolean);
+    doc.update({ levels }).catch(err => console.error(`${MODULE_ID} | directional | failed to change the light's levels`, err));
+  });
   return fieldset;
+}
+
+/** Does this light's scene use levels (the document has a levels list)? */
+function hasLevels(doc) {
+  const l = doc?.levels;
+  return Array.isArray(l) || l instanceof Set;
+}
+
+/** On every level: no levels listed (v14: an empty list means every level). */
+export function onAllLevels(doc) {
+  const l = doc?.levels;
+  return !l || (l.size ?? l.length ?? 0) === 0;
 }
 
 

@@ -1,0 +1,370 @@
+/**
+ * Volumetrics (scripts/volumes.js, merged from penumbra-volumes 0.5.0) in
+ * headless Chromium with PIXI 7 and a small Foundry stand-in (game, canvas,
+ * Hooks):
+ * - settings (volumes.*) + keybinding registered, API built
+ * - one mesh per light with volumes on (point, spot, directional), none for
+ *   lights with volumes off or spotlight targets; Spotlights / Directional not
+ *   running → drawn as point lights; the standalone module's flags still read
+ * - each mesh is masked and draws light inside its mask, nothing outside
+ * - the light sheet gets a Volumetrics tab; edits draw live; the sheet's
+ *   Preview switch (off) shows the saved values; closing reverts
+ * - drags (clones, proxies), quality levels, invisible elements skipped,
+ *   this-client toggle, tear down
+ *
+ *   PLAYWRIGHT_PATH=… node test/volume-pixi.test.mjs [shot.png]
+ */
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+import { createRequire } from "node:module";
+
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH ?? "playwright");
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const shot = process.argv[2];
+
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1200, height: 600 } });
+page.on("console", m => { if (m.type() === "error") console.log("browser error:", m.text()); });
+page.on("pageerror", e => console.log("page error:", e.message));
+await page.route("http://test/**", route => {
+  const path = new URL(route.request().url()).pathname;
+  const file = path === "/pixi.js" ? join(root, "node_modules/pixi.js/dist/pixi.min.js") : join(root, path);
+  if (path === "/") return route.fulfill({ contentType: "text/html", body: "<!doctype html><body></body>" });
+  route.fulfill({ contentType: path.endsWith(".js") ? "text/javascript" : "text/plain", body: readFileSync(file) });
+});
+await page.goto("http://test/");
+await page.addScriptTag({ url: "http://test/pixi.js" });
+
+const result = await page.evaluate(async () => {
+  const checks = [];
+  const check = (name, ok, info) => checks.push({ name, ok: !!ok, info });
+
+  // ---- Foundry stand-in ----
+  const hooks = {};
+  globalThis.Hooks = {
+    on: (k, f) => (hooks[k] ??= []).push(f),
+    once: (k, f) => (hooks[k] ??= []).push(f),
+    callAll: (k, ...a) => (hooks[k] ?? []).forEach(f => f(...a))
+  };
+  const settings = new Map(), registered = {};
+  const keybindings = {};
+  globalThis.foundry = {
+    utils: {
+      hasProperty: (o, p) => p.split(".").reduce((x, k) => (x && k in x ? x[k] : undefined), o) !== undefined
+    }
+  };
+  // Like Foundry: the module's flat dotted keys resolve by name.
+  const lang = await (await fetch("http://test/lang/en.json")).json();
+  globalThis.game = {
+    i18n: { localize: k => (typeof lang[k] === "string" ? lang[k] : k) },
+    settings: {
+      register: (m, k, d) => { registered[k] = d; settings.set(k, d.default); },
+      get: (m, k) => settings.get(k),
+      set: async (m, k, v) => { settings.set(k, v); registered[k]?.onChange?.(v); }
+    },
+    keybindings: { register: (m, k, d) => { keybindings[k] = d; } },
+    modules: new Map([["penumbra", { active: true, version: "test", api: {} }]]),
+    user: { isGM: true }
+  };
+
+  const app = new PIXI.Application({ width: 1200, height: 600, backgroundColor: 0x15171c, antialias: false, preserveDrawingBuffer: true });
+  document.body.appendChild(app.view);
+  const stage = app.stage;
+  const iface = new PIXI.Container();
+  const floor = new PIXI.Graphics();
+  floor.beginFill(0x15171c).drawRect(0, 0, 1200, 600).endFill();
+  stage.addChild(floor, iface);
+
+  const circle = (cx, cy, r, k = 48) => Array.from({ length: k }, (_, i) => [cx + r * Math.cos(i / k * 2 * Math.PI), cy + r * Math.sin(i / k * 2 * Math.PI)]).flat();
+  const mkLight = (id, x, y, flags, shape, extra = {}) => {
+    const doc = { id, name: id, x, y, rotation: 0, hidden: false, config: { color: "#ffaa55", alpha: 0.6 }, flags, ...extra.doc };
+    const light = { id, document: doc, lightSource: { active: true, x, y, radius: extra.radius ?? 150, shape: { points: shape } }, ...extra.light };
+    doc.object = light;
+    return light;
+  };
+  const vol = (extra = {}) => ({ enabled: true, falloff: "linear", rays: { brightness: 1.6 }, motes: { brightness: 1.2 }, mist: { brightness: 1.2 }, ...extra });
+  const on = (more = {}) => ({ penumbra: { volumes: vol(), ...more } });
+  const lights = [
+    mkLight("point", 200, 300, on(), circle(200, 300, 150), { radius: 150 }),
+    mkLight("off", 200, 300, { penumbra: { volumes: { enabled: false } } }, circle(200, 300, 150)),
+    mkLight("plain", 200, 300, {}, circle(200, 300, 150)),
+    mkLight("spot", 450, 80, on({ spot: { role: "source", targetId: "target" } }), circle(700, 400, 90), { light: { _penumbraSpot: { target: { x: 700, y: 400 }, geom: { frame: { h: 300 }, inner: 0.25, outer: 0.35 } } } }),
+    mkLight("target", 700, 400, on({ spot: { role: "target" } }), circle(700, 400, 50)),
+    mkLight("dir", 1000, 300, on({ directional: { altitude: 45 } }), [900, 0, 1200, 0, 1200, 600, 900, 600], { doc: { rotation: -45 }, light: { _penumbraDir: { rotation: -45 } } }),
+    // A light still on the standalone module's flags: read until migrated.
+    mkLight("legacy", 400, 520, { "penumbra-volumes": { volume: vol() } }, circle(400, 520, 60), { radius: 60 })
+  ];
+  const sceneLights = new Map(lights.map(l => [l.id, l.document]));
+  globalThis.canvas = {
+    ready: true, app, stage, interface: iface,
+    dimensions: { size: 100, distance: 5, distancePixels: 20, sceneRect: { x: 0, y: 0, width: 1200, height: 600 } },
+    lighting: { placeables: lights, preview: new PIXI.Container() },
+    scene: { lights: sceneLights },
+    environment: { darknessLevel: 1 },
+    visibility: { tokenVision: false }
+  };
+
+  // A pessimistic <range-picker>: its inner slider's events don't leave it, and
+  // its own value only commits on release. The tab must still follow the slider.
+  customElements.define("range-picker", class extends HTMLElement {
+    connectedCallback() {
+      if (this._r) return;
+      const r = this._r = document.createElement("input");
+      r.type = "range";
+      for (const a of ["min", "max", "step", "value"]) if (this.hasAttribute(a)) r.setAttribute(a, this.getAttribute(a));
+      r.addEventListener("input", e => e.stopPropagation());
+      r.addEventListener("change", e => { e.stopPropagation(); this._v = r.value; });
+      this.append(r);
+    }
+    get value() { return this._v ?? this.getAttribute("value"); }
+    set value(v) { this._v = String(v); if (this._r) this._r.value = String(v); }
+  });
+
+  const shared = await import("http://test/scripts/shared.js");
+  const V = await import("http://test/scripts/volumes.js");
+  V.registerSettings();
+  V.init();
+  shared.running.add("spot"); shared.running.add("directional"); shared.running.add("volumes");
+  const api = V.ready();
+  check("settings (volumes.*)", ["enabled", "thisClient", "strength", "quality", "daylight", "defaultOn", "debug"].every(k => `volumes.${k}` in registered)
+    && registered["volumes.enabled"].scope === "world" && registered["volumes.enabled"].requiresReload, Object.keys(registered));
+  check("keybinding (Shift+Alt+V)", !!keybindings.volumesToggle);
+  check("api", typeof api?.refresh === "function" && typeof api.getVolume === "function" && V.isActive());
+
+  Hooks.callAll("canvasReady");
+  const rootC = iface.children[0];
+  check("root at the bottom of the interface", rootC?.name === "penumbra-volumes");
+  for (let i = 0; i < 3; i++) app.ticker.update(performance.now() + i * 500);
+  app.render();
+  const ids = api.diagnose().lights.filter(l => l.drawn).map(l => l.id).sort();
+  check("one mesh per light with volumes (the standalone module's flags still read)", JSON.stringify(ids) === JSON.stringify(["dir", "legacy", "point", "spot"]), ids);
+  check("each light's layer masked by its full-resolution shape", rootC.children.every(h => h.children[1]?.mask === h.children[0]));
+  check("default quality: medium (soft part in a half-resolution texture + full-resolution motes)", registered["volumes.quality"].default === "medium"
+    && rootC.children.every(h => h.children[1].children.length === 2 && h.children[1].children[0].texture && h.children[1].children[1].shader.program.fragmentSrc.includes("#define PART_MOTES 1")));
+
+  // Pixels: inside each light vs a dark spot outside every mask.
+  const gl = app.renderer.gl;
+  const px = (x, y, r = 30) => {
+    const buf = new Uint8Array(4 * (2 * r) * (2 * r));
+    gl.readPixels(x - r, 600 - y - r, 2 * r, 2 * r, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+    let s = 0; for (let i = 0; i < buf.length; i += 4) s += (buf[i] + buf[i + 1] + buf[i + 2]) / 3;
+    return s / (buf.length / 4);
+  };
+  const bg = px(600, 560);
+  const pointV = px(230, 300), spotV = px(640, 330), dirV = px(1050, 300);
+  check("dark outside masks", bg < 26, bg);
+  check("point light draws", pointV > bg + 4, pointV);
+  check("spot beam draws", spotV > bg + 4, spotV);
+  check("directional draws", dirV > bg + 4, dirV);
+
+  // Spotlights and Directional not running: those lights are drawn as point lights.
+  shared.running.delete("spot"); shared.running.delete("directional");
+  api.refresh();
+  const kinds = api.diagnose().lights.filter(l => l.drawn).map(l => l.kind);
+  check("spot / directional off: still drawn, as points", kinds.length === 4 && kinds.every(k => k === "point"), kinds);
+  shared.running.add("spot"); shared.running.add("directional");
+  api.refresh();
+
+  const uniformsOf = h => h.children[1].children.find(c => c.shader).shader.uniforms;
+  const tick = (n = 1) => { for (let i = 0; i < n; i++) app.ticker.update(performance.now() + 16 * (i + 1)); };
+  const diag = id => api.diagnose().lights.find(l => l.id === id && l.drawn);
+
+  // ---- Light sheet: a stand-in for core's AppV2 AmbientLightConfig (tabs, changeTab) ----
+  const navHTML = `<a data-action="tab" data-group="sheet" data-tab="basic" class="active"><i class="fa-solid fa-lightbulb"></i> <span>Basic</span></a>
+    <a data-action="tab" data-group="sheet" data-tab="animation"><i class="fa-solid fa-play"></i> <span>Light Animation</span></a>
+    <a data-action="tab" data-group="sheet" data-tab="advanced"><i class="fa-solid fa-cogs"></i> <span>Advanced</span></a>`;
+  const el = document.createElement("form");
+  el.innerHTML = `<div class="window-content"><nav class="sheet-tabs tabs">${navHTML}</nav>
+    <section class="tab active" data-group="sheet" data-tab="basic"><div class="form-group"><input name="config.color" value="#ffaa55"><input name="config.alpha" type="number" value="0.6"></div></section>
+    <section class="tab" data-group="sheet" data-tab="animation"><div class="form-group">core anim</div></section>
+    <section class="tab" data-group="sheet" data-tab="advanced"></section>
+    <footer class="form-footer"><button>Update</button></footer></div>`;
+  document.body.appendChild(el);
+  const sheet = {
+    document: lights[2].document, element: el, tabGroups: { sheet: "basic" }, setPosition() {},
+    changeTab(tab, group) {
+      for (const t of el.querySelectorAll(`.tabs > [data-group="${group}"]`)) t.classList.toggle("active", t.dataset.tab === tab);
+      for (const t of el.querySelectorAll(`.tab[data-group="${group}"]`)) t.classList.toggle("active", t.dataset.tab === tab);
+      this.tabGroups[group] = tab;
+    }
+  };
+  el.addEventListener("click", ev => { const a = ev.target.closest("[data-action=tab]"); if (a) sheet.changeTab(a.dataset.tab, a.dataset.group); });
+  Hooks.callAll("renderAmbientLightConfig", sheet, el);
+  const navs = [...el.querySelectorAll("nav > [data-tab]")].map(a => a.dataset.tab);
+  check("Volumetrics tab next to Light Animation", JSON.stringify(navs) === JSON.stringify(["basic", "animation", "volumes", "advanced"]), navs);
+  const sec = el.querySelector(".pv-tab");
+  check("tab section after the animation section, in the form", sec?.previousElementSibling?.dataset.tab === "animation" && sec.dataset.group === "sheet" && el.contains(sec));
+  const F = n => sec.querySelector(`[name="flags.penumbra.volumes.${n}"]`);
+  check("fields named after flags.penumbra.volumes: overall, falloff, distance, source blur / glow, 3 x 4 per element",
+    F("enabled") && F("brightness") && F("falloff")?.options.length === 6 && F("distance") && F("sourceBlur") && F("sourceGlow")
+    && ["rays", "motes", "mist"].every(k => ["brightness", "density", "scale", "drift"].every(f => F(`${k}.${f}`))));
+  const text = el.querySelector(".pv-tab").textContent + el.querySelector('nav [data-tab="volumes"]').textContent
+    + [...el.querySelectorAll(".pv-tab [data-tooltip], .pv-tab option, .pv-tab [placeholder]")].map(n => (n.dataset.tooltip ?? "") + n.textContent + (n.placeholder ?? "")).join(" ");
+  check("all labels translated (no raw keys)", !/PENUMBRA|Volumes\./.test(text), text.match(/\S*PENUMBRA\S*/g));
+  check("tab titled Volumetrics", el.querySelector('nav [data-tab="volumes"]').textContent.trim() === "Volumetrics");
+  el.querySelector('nav [data-tab="volumes"]').click();
+  check("clicking the tab shows it (core's changeTab)", sec.classList.contains("active") && sheet.tabGroups.sheet === "volumes");
+
+  // ---- Real time: edits draw on the next frame, no Update, no hooks ----
+  check("plain light: off by default", !F("enabled").checked);
+  F("enabled").checked = true; F("enabled").dispatchEvent(new Event("change", { bubbles: true }));
+  tick();
+  check("live: enabling draws at once", !!diag("plain"));
+  F("falloff").value = "inverseSquare"; F("falloff").dispatchEvent(new Event("change", { bubbles: true }));
+  F("distance").value = "10"; F("distance").dispatchEvent(new Event("input", { bubbles: true }));
+  tick();
+  check("live: falloff and distance (10 units = 200 px)", diag("plain")?.falloff === 5 && diag("plain")?.distance === 200, diag("plain"));
+  for (const k of ["rays", "motes", "mist"]) { F(`${k}.brightness`).value = "0"; F(`${k}.brightness`).dispatchEvent(new Event("input", { bubbles: true })); }
+  tick();
+  check("live: all three elements at 0 hides it", !diag("plain"));
+  F("rays.brightness").value = "2"; F("rays.brightness").dispatchEvent(new Event("input", { bubbles: true }));
+  tick();
+  check("live: per-element value reaches the light", diag("plain")?.volume.rays.brightness === 2 && diag("plain")?.volume.mist.brightness === 0);
+
+  // A slider moved with no events at all reaching us (the range-picker keeps them): read every frame.
+  const rp = F("mist.brightness");
+  check("sliders are core range-pickers here", rp.tagName === "RANGE-PICKER" && !!rp.querySelector("input[type=range]"));
+  rp.querySelector("input[type=range]").value = "1.5";
+  tick();
+  check("live: a slider still being dragged (no events, value not committed) is drawn", diag("plain")?.volume.mist.brightness === 1.5, diag("plain")?.volume.mist);
+
+  // An element too faint to see is sent as 0 (its noise is skipped).
+  rp.querySelector("input[type=range]").value = "0.005";
+  tick();
+  const fu = rootC.children.map(uniformsOf).find(u => u.uKind === 0 && Math.abs(u.uRays[0] - 2) < 1e-6);
+  check("an invisible element (brightness 0.005) is skipped in the shader", fu && fu.uMist[0] === 0, fu && [...fu.uMist]);
+  rp.querySelector("input[type=range]").value = "1.5";
+
+  F("sourceBlur").value = "1.5"; F("rays.density").value = "2.5"; F("motes.scale").value = "6";
+  tick();
+  const pu = rootC.children.map(uniformsOf).find(u => u.uKind === 0 && Math.abs(u.uRays[0] - 2) < 1e-6);
+  check("live: source blur (px), density 2.5 and scale 6 reach the shader", pu && Math.round(pu.uBlur) === 150 && Math.abs(pu.uRays[1] - 2.5) < 1e-6 && Math.abs(pu.uMotes[2] - 6) < 1e-6, pu && { blur: pu.uBlur, rays: [...pu.uRays], motes: [...pu.uMotes] });
+  check("tint fields per element, fan row dimmed off directional", ["rays", "motes", "mist"].every(k => F(`${k}.tint`)) && F("fan")?.closest(".form-group").classList.contains("pv-na"));
+  F("mist.tint").value = "#0000ff"; tick();
+  const tu = rootC.children.map(uniformsOf).find(u => u.uKind === 0 && Math.abs(u.uRays[0] - 2) < 1e-6);
+  check("live: mist tint reaches the shader, rays keep the light's colour", tu && [...tu.uTintF].join() === "0,0,1,1" && tu.uTintR[3] === 0, tu && { f: [...tu.uTintF], r: [...tu.uTintR] });
+  F("mist.tint").value = ""; tick();
+  el.querySelector('[name="config.color"]').value = "#00ff00";
+  tick();
+  check("live: the sheet's unsaved colour is drawn", JSON.stringify(diag("plain")?.color) === "[0,255,0]", diag("plain")?.color);
+
+  // The sheet's Preview switch off (light-config.js): the light shows its saved values (here: volumes off).
+  Hooks.callAll("penumbraSheetPreview", lights[2].document, false);
+  tick();
+  check("Preview off: drawn from the saved values (this light: no volumes saved)", !diag("plain"));
+  Hooks.callAll("penumbraSheetPreview", lights[2].document, true);
+  tick();
+  check("Preview on: the sheet's values again", !!diag("plain") && JSON.stringify(diag("plain")?.color) === "[0,255,0]");
+  el.querySelector('[name="config.color"]').value = "#ffaa55";
+
+  // A partial re-render (core replaces the nav part): tab comes back, section and unsaved values kept.
+  el.querySelector("nav").innerHTML = navHTML.replace('class="active"', "");
+  Hooks.callAll("renderAmbientLightConfig", sheet, el);
+  check("re-render keeps one tab, still active, unsaved values kept",
+    el.querySelectorAll('nav [data-tab="volumes"]').length === 1 && el.querySelector('nav [data-tab="volumes"]').classList.contains("active")
+    && el.querySelectorAll(".pv-tab").length === 1 && String(F("rays.brightness").value) === "2");
+
+  sheet.changeTab("basic", "sheet");
+  check("switching back hides the tab", !sec.classList.contains("active"));
+  Hooks.callAll("closeAmbientLightConfig", sheet);
+  tick();
+  check("closing without saving reverts", !diag("plain") && !api.diagnose().openSheets.length);
+  el.remove();
+
+  const tel = document.createElement("form");
+  tel.innerHTML = `<nav class="tabs">${navHTML}</nav><section class="tab" data-group="sheet" data-tab="animation"></section>`;
+  Hooks.callAll("renderAmbientLightConfig", { document: lights[4].document, tabGroups: {} }, tel);
+  check("no tab on spotlight targets", !tel.querySelector(".pv-tab, nav [data-tab=volumes]"));
+
+  // ---- Dragging: core's drag clone (with _original) is drawn while the original's light is off ----
+  const spot = lights[3];
+  const before = diag("spot").origin;
+  const clone = mkLight(null, 520, 140, spot.document.flags, circle(760, 440, 90), { light: { isPreview: true, _original: spot, _penumbraSpot: { target: { x: 760, y: 440 } } } });
+  clone.document.id = null;
+  spot.lightSource.active = false;
+  canvas.lighting.preview.addChild(Object.assign(new PIXI.Container(), clone));
+  tick();
+  check("drag: the volume follows the clone", JSON.stringify(diag("spot")?.origin) === "[520,140]", { before, now: diag("spot") });
+  canvas.lighting.preview.removeChildren();
+  spot.lightSource.active = true;
+  tick();
+  check("drop: back to the saved light", JSON.stringify(diag("spot")?.origin) === JSON.stringify(before));
+
+  // A drag clone with no light of its own: drawn as a proxy, the saved light's shape moved to the clone.
+  const point = lights[0];
+  const ghost = Object.assign(new PIXI.Container(), { document: { ...point.document, x: 260, y: 330 }, isPreview: true, _original: point, lightSource: null });
+  canvas.lighting.preview.addChild(ghost);
+  tick();
+  const pd = diag("point");
+  check("drag without a preview light: proxy at the clone's place", pd?.from === "proxy" && JSON.stringify(pd.origin) === "[260,330]", pd);
+  canvas.lighting.preview.removeChildren(); tick();
+  check("proxy gone after the drop", diag("point")?.from === "saved" && JSON.stringify(diag("point")?.origin) === "[200,300]", diag("point"));
+
+  // Saved update turning a light off (flags changed in place, as updateSource does).
+  lights[0].document.flags.penumbra.volumes.enabled = false;
+  tick();
+  check("saved change applies", !diag("point"));
+  lights[0].document.flags.penumbra.volumes.enabled = true;
+  tick(2); app.render();
+
+  // Daylight: dimmer.
+  canvas.environment.darknessLevel = 0;
+  app.ticker.update(performance.now() + 3000); app.render();
+  const dayV = px(230, 300);
+  check("daylight dims volumes", dayV < pointV, { dayV, pointV });
+  canvas.environment.darknessLevel = 1;
+  app.ticker.update(performance.now() + 3500); app.render();
+
+  // This-client toggle (setting and Shift+Alt+V).
+  await game.settings.set("penumbra", "volumes.thisClient", false);
+  app.ticker.update(performance.now() + 4000);
+  check("client toggle hides", rootC.visible === false);
+  keybindings.volumesToggle.onDown();
+  app.ticker.update(performance.now() + 4500); app.render();
+  check("Shift+Alt+V shows it again", rootC.visible === true && settings.get("volumes.thisClient") === true);
+
+  // ---- Quality levels: a light cut by a straight wall stays sharp at every level ----
+  const half = []; for (let i = 0; i <= 32; i++) { const a = Math.PI / 2 + Math.PI * i / 32; half.push(480 + 90 * Math.cos(a), 300 + 90 * Math.sin(a)); }
+  lights.splice(0, lights.length, ...lights.filter(l => l.id !== "legacy"));
+  const wallLight = mkLight("wall", 440, 300, { penumbra: { volumes: { enabled: true, falloff: "constant", sourceGlow: 0,
+    rays: { brightness: 0 }, motes: { brightness: 0 }, mist: { brightness: 3, density: 3, scale: 3 } } } }, half, { radius: 90 });
+  // Alone, so nothing else overlaps the wall line.
+  const saved = [...lights];
+  lights.splice(0, lights.length, wallLight);
+  const edge = () => { app.render(); return { inside: px(477, 300, 1), outside: px(483, 300, 1), bg: px(360, 420, 1) }; };
+  for (const q of ["high", "medium", "low"]) {
+    await game.settings.set("penumbra", "volumes.quality", q);
+    tick(2);
+    const e = edge(), dl = api.diagnose().lights;
+    const w = dl.find(l => l.id === "wall" && l.drawn);
+    check(`${q}: wall cut sharp at full resolution (inside ${e.inside.toFixed(0)}, outside ${e.outside.toFixed(0)}, bg ${e.bg.toFixed(0)})`,
+      e.inside > e.bg + 8 && Math.abs(e.outside - e.bg) < 2, e);
+    if (q === "high") check("high: one full-resolution mesh, no texture", w.texture === null);
+    else {
+      const [lo, hi] = q === "medium" ? [80, 112] : [48, 64];
+      check(`${q}: soft part in a ${q === "medium" ? "half" : "quarter"}-resolution texture (${w.texture})`, w.texture && w.texture[0] >= lo && w.texture[0] <= hi, w.texture);
+    }
+  }
+  lights.splice(0, lights.length, ...saved);
+  await game.settings.set("penumbra", "volumes.quality", "medium");
+  tick(2);
+
+  const dataUrl = app.view.toDataURL("image/png");
+  Hooks.callAll("canvasTearDown");
+  check("tear down", iface.children.length === 0);
+  return { checks, dataUrl };
+});
+
+if (shot) {
+  const { writeFileSync } = await import("node:fs");
+  writeFileSync(shot, Buffer.from(result.dataUrl.split(",")[1], "base64"));
+}
+await browser.close();
+let failed = 0;
+for (const c of result.checks) {
+  if (!c.ok) failed++;
+  console.log(`${c.ok ? "ok" : "FAIL"} - ${c.name}${c.ok ? "" : ` ${JSON.stringify(c.info)}`}`);
+}
+console.log(failed ? `volume pixi: ${failed} FAILED` : `volume pixi: ${result.checks.length} passed`);
+process.exit(failed ? 1 : 0);

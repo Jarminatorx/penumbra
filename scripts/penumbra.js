@@ -9,24 +9,27 @@
  * - spot (spot.js): a 3D spotlight faked in 2D, aimed at a target light.
  * - directional (directional.js): directional lights (suns, moons) with
  *   parallel shadows; replaces the Sun.
+ * - volumes (volumes.js): volumetrics (rays, motes, mist) around lights; merged
+ *   from the standalone penumbra-volumes.
  * - light-config.js: the compact Ambient Light panel with Penumbra's per-light options.
  * - migration.js: copies the standalone modules' flags and settings, once.
  *
  * Each feature has a world master toggle (<feature>.enabled, reload to apply);
  * a feature that's off installs nothing (no patches, no hooks, no controls).
  *
- * API: game.modules.get("penumbra").api = { status, softShadows, spot, directional, migrate }.
+ * API: game.modules.get("penumbra").api = { status, softShadows, spot, directional, volumes, migrate, debugDrag }.
  * api.status() is there from init: which features are on, started, or failed (and why).
  */
 
-import { MODULE_ID, LEGACY_IDS, featureOn } from "./shared.js";
+import { MODULE_ID, LEGACY_IDS, featureOn, running } from "./shared.js";
 import * as softShadows from "./soft-shadows.js";
 import * as spot from "./spot.js";
 import * as directional from "./directional.js";
+import * as volumes from "./volumes.js";
 import * as lightConfig from "./light-config.js";
-import { migrateWorld, migrateClient } from "./migration.js";
+import { migrateWorld, migrateClient, migrateVolumes } from "./migration.js";
 
-const FEATURES = { softShadows, spot, directional };
+const FEATURES = { softShadows, spot, directional, volumes };
 
 /**
  * What started and what didn't, for api.status() and the startup line in the
@@ -50,6 +53,9 @@ Hooks.once("init", () => {
   game.settings.register(MODULE_ID, "migration", {
     scope: "world", config: false, type: String, default: ""
   });
+  game.settings.register(MODULE_ID, "migrationVolumes", {
+    scope: "world", config: false, type: String, default: ""
+  });
   for (const feature of Object.values(FEATURES)) feature.registerSettings();
 
   for (const [name, feature] of Object.entries(FEATURES)) {
@@ -61,6 +67,7 @@ Hooks.once("init", () => {
       console.error(`${MODULE_ID} | ${name} failed to start`, err);
     }
     entry.active = feature.isActive();
+    if (entry.active) running.add(name);
   }
   lightConfig.init();
   console.info(report());
@@ -97,4 +104,6 @@ Hooks.once("ready", async () => {
   catch (err) { console.error(`${MODULE_ID} | migration | client settings`, err); }
   try { await migrateWorld({ directional: directional.isActive() }); }
   catch (err) { console.error(`${MODULE_ID} | migration | world`, err); }
+  try { await migrateVolumes(); }
+  catch (err) { console.error(`${MODULE_ID} | migration | volumetrics`, err); }
 });

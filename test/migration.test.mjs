@@ -45,7 +45,10 @@ const scenes = [
      mkDoc("l4", { "penumbra-soft-shadows": { shadows: { mode: "on" } }, penumbra: { shadows: { mode: "off" } } }),
      // Made ordinary after merging (null): the old spot flags must not come back.
      mkDoc("l5", { "penumbra-spot": { spot: { role: "source", targetId: "x" } }, penumbra: { spot: null } }),
-     mkDoc("l6", {})],
+     mkDoc("l6", {}),
+     // Volumetrics (merged later): copied by its own step.
+     mkDoc("l7", { "penumbra-volumes": { volume: { enabled: true, rays: { brightness: 2 } } } }),
+     mkDoc("l8", { "penumbra-volumes": { volume: { enabled: true } }, penumbra: { volumes: { enabled: false } } })],
     [mkDoc("t1", { "penumbra-soft-shadows": { shadows: { mode: "on", size: 1 } } }), mkDoc("t2", {})]),
   // Pre-0.3.1 sun flag location.
   mkScene("s2", { "penumbra-sun": { config: { enabled: true, angle: 90 } } }, [], []),
@@ -81,6 +84,9 @@ worldDocs.set("penumbra.softShadows.shadowStrength", { key: "penumbra.softShadow
 store.set("penumbra-soft-shadows.enabled", "false");
 store.set("penumbra-sun.updateStep", "2");
 store.set("penumbra-spot.debug", "true");
+store.set("penumbra-volumes.enabled", "false");
+store.set("penumbra-volumes.quality", "\"low\"");
+worldDocs.set("penumbra-volumes.daylight", { key: "penumbra-volumes.daylight", value: "0.6" });
 
 /* ---------- pure planners ---------- */
 const m = await import("../scripts/migration.js");
@@ -144,9 +150,22 @@ check(JSON.stringify(updated) === JSON.stringify(before) && again.scenes === 0 &
 }
 
 const n = await m.migrateClient();
-check(n === 3 && settings.get("penumbra.softShadows.thisClient") === false && settings.get("penumbra.directional.updateStep") === 2 && settings.get("penumbra.spot.debug") === true,
-  `client settings copied (${n})`);
+check(n === 5 && settings.get("penumbra.softShadows.thisClient") === false && settings.get("penumbra.directional.updateStep") === 2 && settings.get("penumbra.spot.debug") === true
+  && settings.get("penumbra.volumes.thisClient") === false && settings.get("penumbra.volumes.quality") === "low",
+  `client settings copied, Volumetrics' too (${n})`);
 check(await m.migrateClient() === 0, "client migration runs once per browser");
+
+// Volumetrics: its own step (whatever the main version), once.
+{
+  const plan = m.planVolumes({ lights: scenes[0].lights });
+  check(plan.length === 1 && plan[0]._id === "l7" && plan[0]["flags.penumbra.volumes"].rays.brightness === 2, `planVolumes: old volume flags copied, new ones kept (${JSON.stringify(plan)})`);
+  const v = await m.migrateVolumes();
+  const l7 = scenes[0].lights.find(l => l.id === "l7"), l8 = scenes[0].lights.find(l => l.id === "l8");
+  check(v.lights === 1 && v.settings === 1 && l7.flags.penumbra.volumes.enabled === true && l8.flags.penumbra.volumes.enabled === false
+    && settings.get("penumbra.volumes.daylight") === 0.6 && settings.get("penumbra.migrationVolumes") === "1", `migrateVolumes: flags and world settings (${JSON.stringify(v)})`);
+  const again2 = await m.migrateVolumes();
+  check(again2.lights === 0 && again2.settings === 0, "migrateVolumes runs once");
+}
 
 // Players don't migrate world data.
 game.user.isGM = false;

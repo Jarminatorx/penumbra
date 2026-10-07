@@ -357,6 +357,12 @@ const result = await page.evaluate(async (SHEET) => {
     rotationNote: el.querySelector('[name="rotation"]').closest(".form-group").querySelector("label").dataset.tooltip ?? "",
     title: el.querySelector(".window-title").textContent
   };
+  // All levels: unticked for a light on one level; ticking empties its levels list (every level).
+  const allLv = el.querySelector(".pn-directional .pn-all-levels");
+  out.dirSheet.allLevels = { shown: !!allLv, checked: allLv?.checked };
+  allLv.checked = true; allLv.dispatchEvent(new Event("change", { bubbles: true }));
+  await tick();
+  out.dirSheet.allLevels.after = JSON.stringify(doc.levels);
   // Orbit rows dim by mode.
   const orbitSel = el.querySelector('[name="flags.penumbra.directional.orbit"]');
   orbitSel.value = "realtime"; orbitSel.dispatchEvent(new Event("change", { bubbles: true }));
@@ -497,6 +503,7 @@ expect(JSON.stringify(r.dirSheet.order) === '["S:pn:type","G:name","G:x","G:y","
 expect(r.dirSheet.softSizeUnit === "°" && r.dirSheet.softSizeLabel?.startsWith("AngularSize"), `Soft Shadows size is an angle for directional lights (${r.dirSheet.softSizeLabel}, ${r.dirSheet.softSizeUnit})`);
 expect(JSON.stringify(r.dirSheet.dimmed) === JSON.stringify(["config.angle", "config.attenuation", "config.bright", "config.dim", "elevation"]) && /RotationIsDirection/.test(r.dirSheet.rotationNote),
   `directional: radius, angle, attenuation, elevation hidden; Rotation explained as its direction (${r.dirSheet.dimmed})`);
+expect(r.dirSheet.allLevels.shown && r.dirSheet.allLevels.checked === false && r.dirSheet.allLevels.after === "[]", `directional: All levels box; ticking it empties the light's levels (every level) (${JSON.stringify(r.dirSheet.allLevels)})`);
 expect(r.dirSheet.title === "Name Configuration", `directional sheet title (${r.dirSheet.title})`);
 expect(JSON.stringify(r.dirSheet.orbitRows) === "[false,true]", `orbit rows dim by mode (real time: speed on, day length dimmed) (${r.dirSheet.orbitRows})`);
 expect(r.unconverted.flags === null && r.unconverted.active === "point" && JSON.stringify(r.unconverted.sections) === '["pn:type","pn:shadows"]' && r.unconverted.dimmed === 0

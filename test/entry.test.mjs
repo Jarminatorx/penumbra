@@ -101,13 +101,14 @@ if (LIBWRAPPER) {
 
 const keys = Object.keys(registered);
 const expected = [
-  "penumbra.lightConfig.compact", "penumbra.lightConfig.dragSnap", "penumbra.migration",
+  "penumbra.lightConfig.compact", "penumbra.lightConfig.dragSnap", "penumbra.migration", "penumbra.migrationVolumes",
   "penumbra.softShadows.enabled", "penumbra.softShadows.thisClient", "penumbra.softShadows.defaultOn", "penumbra.softShadows.lightSize", "penumbra.softShadows.directionalSize", "penumbra.softShadows.wallHeight", "penumbra.softShadows.shadowStrength", "penumbra.softShadows.quality", "penumbra.softShadows.debug",
   "penumbra.spot.enabled", "penumbra.spot.visualize", "penumbra.spot.debug",
-  "penumbra.directional.enabled", "penumbra.directional.updateStep", "penumbra.directional.updateInterval", "penumbra.directional.debug"
+  "penumbra.directional.enabled", "penumbra.directional.updateStep", "penumbra.directional.updateInterval", "penumbra.directional.debug",
+  "penumbra.volumes.enabled", "penumbra.volumes.thisClient", "penumbra.volumes.strength", "penumbra.volumes.quality", "penumbra.volumes.daylight", "penumbra.volumes.defaultOn", "penumbra.volumes.debug"
 ];
 check(JSON.stringify(keys) === JSON.stringify(expected), `settings registered, feature-prefixed, in display order (${keys.length})`);
-check(["softShadows", "spot", "directional"].every(f => registered[`penumbra.${f}.enabled`].scope === "world" && registered[`penumbra.${f}.enabled`].requiresReload === true),
+check(["softShadows", "spot", "directional", "volumes"].every(f => registered[`penumbra.${f}.enabled`].scope === "world" && registered[`penumbra.${f}.enabled`].requiresReload === true),
   "a world master toggle per feature, applied on reload");
 check(PointLightSource.prototype.initialize !== original.pls, "Soft Shadows patched PointLightSource");
 const { softHooks } = await import("../scripts/shared.js");
@@ -121,7 +122,8 @@ if (OFF) {
   check(!!keybindings["penumbra.lightRaise"] && !!keybindings["penumbra.softShadowsToggle"], "keybindings under the merged module");
   check((hooks.getSceneControlButtons ?? []).length === (BROKEN ? 1 : 2), BROKEN ? "broken: only Spot adds its tools" : "Spot and Directional add their Lighting tools");
 }
-check((hooks.renderAmbientLightConfig ?? []).length === 1, "one light-sheet hook (the compact panel), not one per feature");
+check((hooks.renderAmbientLightConfig ?? []).length === 2, "light-sheet hooks: the panel and the Volumetrics tab");
+check(!!keybindings["penumbra.volumesToggle"], "Volumetrics' Shift+Alt+V under the merged module");
 
 await Hooks.callAll("ready");
 const api = mod.api ?? {};
@@ -132,10 +134,10 @@ if (BROKEN) {
   console.log(fails ? `${fails} FAILED` : "entry checks passed (broken feature)");
   process.exit(fails ? 1 : 0);
 }
-check(st && st.version === "test" && ["softShadows", "spot", "directional"].every(f => st.features[f]?.active === !(OFF && f !== "softShadows")),
+check(st && st.version === "test" && ["softShadows", "spot", "directional", "volumes"].every(f => st.features[f]?.active === !(OFF && (f === "spot" || f === "directional"))),
   `api.status(): each feature's state (${JSON.stringify(st?.features)})`);
 check(!errorsShown.length, "no failure notification when everything that's on started");
-check(typeof api.migrate === "function" && typeof api.softShadows?.diagnose === "function", "api: migrate and softShadows");
+check(typeof api.migrate === "function" && typeof api.softShadows?.diagnose === "function" && typeof api.volumes?.getVolume === "function", "api: migrate, softShadows, volumes");
 check(OFF ? !api.spot && !api.directional : typeof api.spot?.createSpotlight === "function" && typeof api.directional?.create === "function",
   OFF ? "api: no spot / directional when they're off" : "api: spot and directional");
 check(warnings.some(([m, o]) => m.includes("StillActive") && m.includes("penumbra-sun") && o?.permanent), "GM warned that a standalone module is still active");

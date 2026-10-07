@@ -19,6 +19,12 @@
  * colour and luminosity (scene centre, altitude 45°); the scene's sun flags
  * are kept and marked with the new light's id, so it's done once.
  *
+ * Volumetrics (merged in 0.4.0, its own step, recorded in the world setting
+ * "migrationVolumes" so it runs whatever version the world is at):
+ * flags["penumbra-volumes"].volume → flags.penumbra.volumes on Ambient Lights;
+ * world settings penumbra-volumes.{daylight, defaultOn} → penumbra.volumes.*;
+ * client settings enabled (→ volumes.thisClient), strength, quality, debug.
+ *
  * Data is migrated once per world by the active GM, then the world setting
  * "migration" records the version. Until then, every feature also reads the
  * old flags directly (shared.js readFlag), so nothing looks different meanwhile.
@@ -38,6 +44,12 @@ export const WORLD_SETTINGS = {
   [`${LEGACY_IDS.softShadows}.shadowStrength`]: "softShadows.shadowStrength"
 };
 
+/** Volumetrics' world settings (its own step, see migrateVolumes). */
+export const VOLUME_WORLD_SETTINGS = {
+  [`${LEGACY_IDS.volumes}.daylight`]: "volumes.daylight",
+  [`${LEGACY_IDS.volumes}.defaultOn`]: "volumes.defaultOn"
+};
+
 /** Client settings: old full key → new key (under MODULE_ID). */
 export const CLIENT_SETTINGS = {
   [`${LEGACY_IDS.softShadows}.enabled`]: "softShadows.thisClient",
@@ -50,7 +62,11 @@ export const CLIENT_SETTINGS = {
   // Penumbra 0.1.0 had the sun as a feature of its own.
   [`${MODULE_ID}.sun.updateStep`]: "directional.updateStep",
   [`${MODULE_ID}.sun.updateInterval`]: "directional.updateInterval",
-  [`${MODULE_ID}.sun.debug`]: "directional.debug"
+  [`${MODULE_ID}.sun.debug`]: "directional.debug",
+  [`${LEGACY_IDS.volumes}.enabled`]: "volumes.thisClient",
+  [`${LEGACY_IDS.volumes}.strength`]: "volumes.strength",
+  [`${LEGACY_IDS.volumes}.quality`]: "volumes.quality",
+  [`${LEGACY_IDS.volumes}.debug`]: "volumes.debug"
 };
 
 const clone = v => (v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : v);
@@ -81,6 +97,17 @@ const LIGHT_MAP = [
   { key: "spot", from: [[LEGACY_IDS.spot, "spot"]] }
 ];
 const TOKEN_MAP = [{ key: "shadows", from: [[LEGACY_IDS.softShadows, "shadows"]] }];
+const VOLUME_MAP = [{ key: "volumes", from: [[LEGACY_IDS.volumes, "volume"]] }];
+
+/** Volumetrics' light flag copies for one scene: update objects (with _id). Pure. */
+export function planVolumes(scene) {
+  const out = [];
+  for (const l of scene.lights ?? []) {
+    const u = toUpdate(planFlags(l.flags, VOLUME_MAP), l._id ?? l.id);
+    if (u) out.push(u);
+  }
+  return out;
+}
 
 /** Turn [{path, value}] into one update object, optionally with an _id. */
 function toUpdate(changes, id) {
@@ -197,14 +224,41 @@ async function applySettings(copies) {
 }
 
 const CLIENT_MARKER = `${MODULE_ID}.clientMigration`;
+/** What this browser's client settings were last migrated for (re-runs when it changes; set keys are left alone). */
+const CLIENT_STAMP = `${MIGRATION_VERSION}+volumes`;
 
 /** This browser's client settings, once. */
 export async function migrateClient() {
-  try { if (globalThis.localStorage?.getItem(CLIENT_MARKER) === MIGRATION_VERSION) return 0; } catch { return 0; }
-  // (Re-runs after a version bump; keys already set are left alone.)
+  try { if (globalThis.localStorage?.getItem(CLIENT_MARKER) === CLIENT_STAMP) return 0; } catch { return 0; }
   const n = await applySettings(planSettings(CLIENT_SETTINGS, clientReader()));
-  try { globalThis.localStorage?.setItem(CLIENT_MARKER, MIGRATION_VERSION); } catch { /* not remembered */ }
+  try { globalThis.localStorage?.setItem(CLIENT_MARKER, CLIENT_STAMP); } catch { /* not remembered */ }
   return n;
+}
+
+/**
+ * Volumetrics' flags and world settings, once per world (active GM), whatever
+ * the main migration's version (it was merged later). Returns counts.
+ */
+export async function migrateVolumes({ force = false } = {}) {
+  const counts = { lights: 0, settings: 0, errors: 0 };
+  if (!game.user.isGM) return counts;
+  const isActiveGM = game.users?.activeGM ? game.users.activeGM.isSelf ?? game.users.activeGM.id === game.user.id : true;
+  if (!isActiveGM) return counts;
+  if (!force && game.settings.get(MODULE_ID, "migrationVolumes")) return counts;
+  for (const scene of game.scenes ?? []) {
+    const updates = planVolumes({ lights: scene.lights });
+    if (!updates.length) continue;
+    try { await scene.updateEmbeddedDocuments("AmbientLight", updates); counts.lights += updates.length; }
+    catch (err) { counts.errors++; console.error(`${MODULE_ID} | migration | volumetrics, scene ${scene.id} (${scene.name})`, err); }
+  }
+  counts.settings = await applySettings(planSettings(VOLUME_WORLD_SETTINGS, worldReader()));
+  if (!counts.errors) await game.settings.set(MODULE_ID, "migrationVolumes", "1");
+  if (counts.lights || counts.settings || counts.errors) {
+    const msg = game.i18n.format(counts.errors ? "PENUMBRA.Migration.VolumesErrors" : "PENUMBRA.Migration.VolumesDone", counts);
+    (counts.errors ? ui.notifications?.warn : ui.notifications?.info)?.call(ui.notifications, msg);
+  }
+  console.log(`${MODULE_ID} | migration | volumetrics ${JSON.stringify(counts)}`);
+  return counts;
 }
 
 /**

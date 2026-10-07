@@ -312,6 +312,17 @@ check(dir.dirFlags({ flags: { penumbra: { directional: null } } }) === null && !
   light.controls = null;
 }
 
+// New directional lights light every level (an empty levels list, v14's "every level").
+{
+  canvas.level = { id: "lvl1" };
+  const sun = await api.create({});
+  check(Array.isArray(sun.levels) && sun.levels.length === 0 && dir.onAllLevels(sun), `a new directional light is on every level (levels ${JSON.stringify(sun.levels)})`);
+  check(!dir.onAllLevels({ levels: ["lvl1"] }) && dir.onAllLevels({ levels: [] }), "onAllLevels: empty list = every level");
+  canvas.level = null;
+  lights.delete(sun.id);
+  canvas.lighting.placeables = canvas.lighting.placeables.filter(l => l.document !== sun);
+}
+
 const d = api.diagnose(light);
 check(d.isDirectionalSource && d.source.segments === 1, "diagnose reports the source and the walls it used");
 

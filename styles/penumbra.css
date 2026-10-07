@@ -140,3 +140,17 @@ legend.pn-collapsed .pn-chev,
   width: 1.4em; height: 1.4em; vertical-align: -0.3em;
 }
 .penumbra-icon-directional::before { -webkit-mask-image: url("../icons/directional.svg"); mask-image: url("../icons/directional.svg"); }
+
+/* ---------- Volumetrics tab (merged from Penumbra Volumetrics), kept compact ---------- */
+.pv-tab .pv-group { padding: 0.25em 0; }
+.pv-tab .pv-group + .pv-group { border-top: 1px solid var(--color-border-light-2, rgba(255, 255, 255, 0.12)); }
+.pv-tab .pv-row { margin: 0; padding: 0; min-height: 0; align-items: center; }
+.pv-tab .pv-row + .pv-row { margin-top: 2px; }
+.pv-tab .pv-row > label { flex: 0 0 38%; max-width: 38%; display: flex; align-items: center; gap: 0.35em; line-height: 1.2; white-space: nowrap; }
+.pv-tab .pv-row > .form-fields { flex: 1; gap: 0.5em; }
+.pv-tab .pv-help { font-size: 0.8em; opacity: 0.55; cursor: help; }
+.pv-tab .pv-help:hover { opacity: 1; }
+.pv-tab .form-fields input[type="range"] { flex: 1; }
+.pv-tab .pv-value { min-width: 2.6em; text-align: right; font-variant-numeric: tabular-nums; opacity: 0.8; }
+.pv-tab .form-fields .units { opacity: 0.7; }
+.pv-tab .pv-na, .pv-tab .pv-off { opacity: 0.45; }

@@ -23,11 +23,19 @@ export const MODULE_ID = "penumbra";
 export const LEGACY_IDS = {
   softShadows: "penumbra-soft-shadows",
   spot: "penumbra-spot",
-  sun: "penumbra-sun"
+  sun: "penumbra-sun",
+  volumes: "penumbra-volumes"
 };
 
 /** Features, in the order they appear in settings and on the light sheet. */
-export const FEATURES = ["softShadows", "spot", "directional"];
+export const FEATURES = ["softShadows", "spot", "directional", "volumes"];
+
+/**
+ * Features that started on this client (filled by penumbra.js at init). For a
+ * feature that must not import another but behaves differently when it runs
+ * (Volumetrics draws a spotlight as a beam only while Spotlights run).
+ */
+export const running = new Set();
 
 /* -------------------------------------------- */
 /*  Settings                                    */
