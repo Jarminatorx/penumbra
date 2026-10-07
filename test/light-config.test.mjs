@@ -56,7 +56,17 @@ class PointLightSource { _createShapes() {} _configureShaders() { return {}; } _
 class AmbientLight { initializeLightSource() {} _getLightSourceData() { return {}; } _isLightSourceDisabled() { return false; } }
 let idn = 0;
 let corePreviewCalls = 0;
-class AmbientLightConfig { static DEFAULT_OPTIONS = { preview: true }; _initializePreview() { corePreviewCalls++; return "core"; } }
+class AmbientLightConfig {
+  static DEFAULT_OPTIONS = { preview: true };
+  constructor(document) { this.document = document; this._preview = null; }
+  async _initializePreview() { corePreviewCalls++; this._preview = { copy: true }; }
+  async _createPreview() { corePreviewCalls++; return { copy: true }; }
+  _previewChanges() { corePreviewCalls++; }
+  _resetPreview() { corePreviewCalls++; }
+  _destroyPreview() { corePreviewCalls++; }
+  // Like core's: reads the preview's parent (null preview = the 0.4.0 crash).
+  async _prepareContext() { await this._initializePreview(); return { model: this._preview, scene: this._preview.parent }; }
+}
 window.__corePreview = () => corePreviewCalls;
 window.foundry = {
   applications: { sheets: { AmbientLightConfig } },
@@ -133,7 +143,13 @@ const result = await page.evaluate(async (SHEET) => {
   const out = {};
   {
     const ALC = foundry.applications.sheets.AmbientLightConfig;
-    out.corePreview = { option: ALC.DEFAULT_OPTIONS.preview, init: new ALC()._initializePreview(), calls: window.__corePreview() };
+    const doc = { id: "pv", parent: { id: "scene" } };
+    const app = new ALC(doc);
+    let ctx = null, error = null;
+    try { ctx = await app._prepareContext({ isFirstRender: true }); } catch (e) { error = String(e); }
+    const created = await app._createPreview();
+    app._previewChanges({ x: 5 }); app._resetPreview(); app._destroyPreview();
+    out.corePreview = { option: ALC.DEFAULT_OPTIONS.preview, error, model: ctx?.model === doc, scene: ctx?.scene?.id, created: created === doc, calls: window.__corePreview() };
   }
   const tick = () => new Promise(r => setTimeout(r, 0));
 
@@ -451,8 +467,8 @@ const errors = logs.filter(l => /PAGEERROR|error/i.test(l));
 if (errors.length) console.log(errors.join("\n"));
 const r = result;
 expect(!errors.length, "no page errors");
-expect(r.corePreview.option === false && r.corePreview.init === undefined && r.corePreview.calls === 0,
-  `core's own sheet preview (a hidden copy of the light) is off for GMs: the real light stays on the canvas, draggable (${JSON.stringify(r.corePreview)})`);
+expect(r.corePreview.option === false && !r.corePreview.error && r.corePreview.model && r.corePreview.scene === "scene" && r.corePreview.created && r.corePreview.calls === 0,
+  `core's own sheet preview (a hidden copy of the light) is off for GMs: the sheet's preview is the real light (core's _prepareContext gets a model), none of core's preview steps touch it (${JSON.stringify(r.corePreview)})`);
 expect(r.compact && r.navShown, "core's tabs stay tabs (nav shown)");
 expect(JSON.stringify(r.order) === JSON.stringify(["nav", "T:basic", "T:animation", "T:advanced", "footer"]), `Penumbra's sections live inside the Basic tab (${r.order.join(" | ")})`);
 expect(JSON.stringify(r.basicOrder) === '["S:pn:type","G:name","G:x","G:y","G:elevation","G:walls","G:config.dim","G:config.bright","G:config.angle","G:rotation","F:Light Appearance","G:levels","G:config.negative","S:pn:shadows"]',

@@ -45,7 +45,7 @@
  */
 
 import {
-  buildWallGraph, locateLight, buildBuffers, buildHullBuffers, injectMask, segDist,
+  buildWallGraph, locateLight, buildBuffers, buildHullBuffers, injectMask, segDist, stableMaskRect,
   WEDGE_VERT, WEDGE_VERT_HULL, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
 } from "./soft-geometry.js";
 import {
@@ -1271,13 +1271,18 @@ function updateMask(source) {
   const loc = locateLight(cache.graph, x, y);
 
   // The mask covers spec.rect (an ordinary light: its bounding square, the
-  // same square vUvs spans). About one texel per scene pixel, capped.
-  const [rx, ry, rw, rh] = spec.rect;
-  const scale = Math.min(1, spec.maxTexels / Math.max(rw, rh));
-  const tw = Math.max(16, Math.ceil(rw * scale)), th = Math.max(16, Math.ceil(rh * scale));
+  // same square vUvs spans), grown to a rect on a stable texel grid (see
+  // stableMaskRect: a spotlight's pool moving with its target used to shift
+  // and rescale the texels every frame, so its shadows shimmered and jumped).
+  // About one texel per scene pixel, capped.
+  const fitted = stableMaskRect(spec.rect, spec.maxTexels, st.texelSize);
+  st.texelSize = fitted.size;
+  const maskRect = fitted.rect;
+  const [rx, ry, rw, rh] = maskRect;
+  const { tw, th } = fitted;
   if (!st.rt || st.rt.destroyed) st.rt = PIXI.RenderTexture.create({ width: tw, height: th, resolution: 1 });
   else if (st.rt.width !== tw || st.rt.height !== th) st.rt.resize(tw, th);
-  const rect = new Float32Array(spec.rect);
+  const rect = new Float32Array(maskRect);
   const texels = new Float32Array([tw, th]);
   // Where the mask sits in the light's own vUvs (its bounding square).
   const r = sourceRadius(source), sx = source.data.x - r, sy = source.data.y - r;
@@ -1286,11 +1291,11 @@ function updateMask(source) {
   // Far lights: per-light coverage polygons (cached while light and walls stay put).
   let hull = null;
   if (spec.hull) {
-    const key = `${cache.sig}|${x.toFixed(1)},${y.toFixed(1)},${bulb.toFixed(2)}|${spec.rect.map(v => v.toFixed(1)).join(",")}`;
+    const key = `${cache.sig}|${x.toFixed(1)},${y.toFixed(1)},${bulb.toFixed(2)}|${maskRect.map(v => v.toFixed(1)).join(",")}`;
     if (st.hull?.key !== key || st.hull.cache !== cache) {
       st.hull?.mesh?.destroy();
       st.hull?.geometry?.destroy();
-      const b = buildHullBuffers(cache.graph, { x, y, r: bulb }, spec.rect);
+      const b = buildHullBuffers(cache.graph, { x, y, r: bulb }, maskRect);
       let mesh = null, geometry = null;
       if (cache.graph.edges.length) {
         geometry = new PIXI.Geometry()
@@ -1928,6 +1933,8 @@ export function ready() {
     refresh: () => canvas.perception.update({ initializeLighting: true }),
     /** The mask texture of a light source (debugging). */
     maskFor: source => source?.[KEY]?.rt ?? null,
+    /** The world rect [x, y, w, h] a light source's mask covers (its texels on a stable grid, so a little larger than asked). */
+    maskRect: source => (source?.[KEY]?.rect ? [...source[KEY].rect] : null),
     /** The wall graph (segments and closed faces) a light source's mask was drawn from (debugging). */
     graph: source => source?.[KEY]?.cache?.graph ?? null,
     /** A light source's effective Penumbra config: { mode, on, size, darkness }. */

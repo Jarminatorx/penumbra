@@ -40,6 +40,40 @@
 const cross = (ax, ay, bx, by) => ax * by - ay * bx;
 
 /** Distance from (px, py) to the segment a–b. */
+/**
+ * A mask rect that stays put while the area it must cover moves or changes
+ * size a little (a spotlight's pool as its target is dragged, a light being
+ * dragged). The texel size (world px per texel) comes in steps (1, 1.25, 1.5,
+ * 1.75 × 2^n: exact in floating point) and is kept from last time while it
+ * still gives between ~70 % and 100 % of the cap; the rect's corner snaps to
+ * that texel grid and its texel counts round up to multiples of 64. So the
+ * texels sit on the same world positions frame to frame (no shimmering or
+ * jumping shadow edges), and the texture is rarely resized.
+ * @param {number[]} want   [x, y, w, h] world px the mask must cover
+ * @param {number} maxTexels  largest texture side
+ * @param {number} [prevSize] texel size used last time
+ * @returns {{ rect: number[], size: number, tw: number, th: number }}
+ */
+export function stableMaskRect(want, maxTexels, prevSize) {
+  const [x, y, w, h] = want;
+  const side = Math.max(w, h, 1);
+  const cap = Math.max(16, maxTexels);
+  const fits = s => side / s <= cap;
+  let size;
+  if (prevSize > 0 && fits(prevSize) && (prevSize === 1 || side / prevSize >= 0.7 * cap)) size = prevSize;
+  else {
+    size = null;
+    for (let e = 1; size === null; e *= 2) {
+      for (const m of [1, 1.25, 1.5, 1.75]) if (fits(m * e)) { size = m * e; break; }
+    }
+  }
+  const eps = 1e-6;
+  const x0 = Math.floor(x / size + eps) * size, y0 = Math.floor(y / size + eps) * size;
+  const nx = Math.ceil((x + w - x0) / size - eps), ny = Math.ceil((y + h - y0) / size - eps);
+  const tw = Math.max(64, Math.ceil(nx / 64) * 64), th = Math.max(64, Math.ceil(ny / 64) * 64);
+  return { rect: [x0, y0, tw * size, th * size], size, tw, th };
+}
+
 export function segDist(px, py, ax, ay, bx, by) {
   const ex = bx - ax, ey = by - ay;
   const l2 = ex * ex + ey * ey;

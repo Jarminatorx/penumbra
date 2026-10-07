@@ -101,7 +101,8 @@ const chains = new Map();
 
 /**
  * Wrap a method by dotted path (libWrapper when available, a plain wrapper
- * otherwise). `fn(wrapped, ...args)` must always call `wrapped`.
+ * otherwise). `fn(wrapped, ...args)` must always call `wrapped`, unless `type`
+ * is "MIXED" (libWrapper's type for wrappers that may replace the call).
  *
  * libWrapper allows one wrapper per method per package, and Spot and
  * Directional both wrap AmbientLight#initializeLightSource and
@@ -110,7 +111,7 @@ const chains = new Map();
  * one calling the original.
  * @returns {boolean} whether the method was found and wrapped.
  */
-export function wrapPath(path, fn, onMissing) {
+export function wrapPath(path, fn, onMissing, type = "WRAPPER") {
   const known = chains.get(path);
   if (known) { known.push(fn); return true; }
   const parts = path.split(".");
@@ -128,7 +129,7 @@ export function wrapPath(path, fn, onMissing) {
     return step(0, ...args);
   };
   if (globalThis.libWrapper) {
-    libWrapper.register(MODULE_ID, path, dispatch, "WRAPPER");
+    libWrapper.register(MODULE_ID, path, dispatch, type);
     return true;
   }
   const original = owner[method];

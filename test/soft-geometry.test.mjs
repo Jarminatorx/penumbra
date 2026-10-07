@@ -2,7 +2,7 @@
 // Compares the mask maths (what the GPU computes) with brute-force ray casting
 // against a sampled light disc, on scenes built to stress the hard cases.
 import {
-  buildWallGraph, locateLight, maskVisibility, bruteVisibility, segmentOcclusion, pointInPolygon
+  buildWallGraph, locateLight, maskVisibility, bruteVisibility, segmentOcclusion, pointInPolygon, stableMaskRect
 } from "../scripts/soft-geometry.js";
 import { scenes, box, ring, directional } from "./soft-scenes.mjs";
 
@@ -152,6 +152,30 @@ for (const scene of scenes()) {
     if (!scene.allowOverDark) check(overDark === 0, `${scene.name}: ${overDark} points lit in truth but dark in ours`);
     check(mean < (scene.meanTol ?? 0.01), `${scene.name}: mean error ${mean}`);
   }
+}
+
+// Mask rect for a moving area (a spotlight's pool as its target is dragged):
+// covers what's asked, texels on one world grid, texture rarely resized.
+{
+  let prev, sizes = new Set(), dims = new Set(), offGrid = 0, uncovered = 0, overCap = 0;
+  for (let i = 0; i < 200; i++) {
+    const want = [rnd(-500, 500), rnd(-500, 500), 2600 + i * 2.3, 1500 + i * 1.7];
+    const m = stableMaskRect(want, 2048, prev);
+    prev = m.size; sizes.add(m.size); dims.add(`${m.tw}x${m.th}`);
+    const [x, y, w, h] = m.rect;
+    if (Math.abs(x / m.size - Math.round(x / m.size)) > 1e-6 || Math.abs(y / m.size - Math.round(y / m.size)) > 1e-6) offGrid++;
+    if (x > want[0] || y > want[1] || x + w < want[0] + want[2] || y + h < want[1] + want[3]) uncovered++;
+    if (m.tw > 2048 + 63 || m.th > 2048 + 63 || Math.abs(w - m.tw * m.size) > 1e-6) overCap++;
+  }
+  check(offGrid === 0, `stable mask rect: ${offGrid} rects off their texel grid`);
+  check(uncovered === 0, `stable mask rect: ${uncovered} rects don't cover the area`);
+  check(overCap === 0, `stable mask rect: ${overCap} textures over the cap / size mismatch`);
+  check(sizes.size <= 2, `stable mask rect: texel size kept while the area grows a little (${[...sizes]})`);
+  check(dims.size <= 12, `stable mask rect: texture rarely resized over 200 frames (${dims.size} sizes)`);
+  const small = stableMaskRect([0.4, 10.7, 200, 100], 2048);
+  check(small.size === 1 && small.rect[0] === 0 && small.rect[1] === 10, `stable mask rect: small areas one texel per px on whole px (${JSON.stringify(small)})`);
+  const again = stableMaskRect(small.rect, 2048, small.size);
+  check(JSON.stringify(again.rect) === JSON.stringify(small.rect), "stable mask rect: a fitted rect fits as itself");
 }
 
 console.log(fails ? `${fails} FAILED` : "all geometry checks passed");

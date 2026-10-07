@@ -963,17 +963,33 @@ function onRefreshForDrag(light) {
  * Core's own preview (v14 PlaceableConfig, option `preview`) draws a copy of
  * the light while its sheet is open and hides the real one: the light can't
  * be dragged, and a spotlight's copy doesn't follow its target. The sheet
- * writes every change to the light itself instead (see Live changes), so
- * core's preview is switched off and the real light stays on the canvas.
+ * writes every change to the light itself instead (see Live changes), so for
+ * GMs the sheet's "preview" is the light's own document: core's
+ * _prepareContext reads `this._preview` (model, parent…) so it can't be left
+ * null (0.3.4–0.4.0 skipped _initializePreview and crashed there), and the
+ * steps that would change or destroy the preview (_createPreview,
+ * _previewChanges, _resetPreview, _destroyPreview) do nothing while it is the
+ * real document: they'd edit it locally (updateSource, so a later
+ * doc.update would see no change and not save) or destroy the real light.
+ * These wrappers may skip core, hence libWrapper type MIXED.
  */
+const LIVE = Symbol("penumbraLiveSheet");
 function replaceCorePreview() {
   const cls = foundry.applications?.sheets?.AmbientLightConfig;
   if (cls?.DEFAULT_OPTIONS && typeof cls.DEFAULT_OPTIONS === "object") cls.DEFAULT_OPTIONS.preview = false;
-  if (cls?.prototype && typeof cls.prototype._initializePreview === "function") {
-    wrapPath("foundry.applications.sheets.AmbientLightConfig.prototype._initializePreview", function (wrapped, ...args) {
-      if (game.user?.isGM) return undefined;   // GMs: live changes on the light itself
+  const base = "foundry.applications.sheets.AmbientLightConfig.prototype.";
+  if (typeof cls?.prototype?._initializePreview !== "function") return;
+  wrapPath(base + "_initializePreview", async function (wrapped, ...args) {
+    if (!game.user?.isGM || !this.document) return wrapped(...args);
+    this[LIVE] = true;
+    this._preview = this.document;   // GMs: live changes on the light itself
+  }, undefined, "MIXED");
+  for (const name of ["_createPreview", "_previewChanges", "_resetPreview", "_destroyPreview"]) {
+    if (typeof cls.prototype[name] !== "function") continue;
+    wrapPath(base + name, function (wrapped, ...args) {
+      if (this[LIVE]) return name === "_createPreview" ? this.document : undefined;
       return wrapped(...args);
-    });
+    }, undefined, "MIXED");
   }
 }
 

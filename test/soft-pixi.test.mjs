@@ -180,15 +180,15 @@ const result = await page.evaluate(async () => {
   out.maskIsRT = rt instanceof PIXI.RenderTexture;
   // Read the mask back, top row first (as displayed).
   const px = canvas.app.renderer.extract.pixels(rt);
-  const N = rt.width;
-  const r = 450, rect = [20 - r, 100 - r, 2 * r, 2 * r];
+  const N = rt.width, NH = rt.height;
+  const r = 450, rect = api.maskRect(src);
   const segs = walls.map(([ax, ay, bx, by], i) => ({ ax, ay, bx, by, weight: i === 8 ? 0.5 : 1, oneWay: 0 }));
   const graph = geo.buildWallGraph(segs);
   const loc = geo.locateLight(graph, 20, 100);
   const light = { x: 20, y: 100, r: 25, range: 450 };
   let sum = 0, big = 0, n = 0, max = 0;
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const x = rect[0] + (i + 0.5) / N * rect[2], y = rect[1] + (j + 0.5) / N * rect[3];
+  for (let j = 0; j < NH; j++) for (let i = 0; i < N; i++) {
+    const x = rect[0] + (i + 0.5) / N * rect[2], y = rect[1] + (j + 0.5) / NH * rect[3];
     if (Math.hypot(x - 20, y - 100) > r) continue;
     const o = (j * N + i) * 4;
     const gpu = geo.combineMask(px[o] / 255, px[o + 1] / 255);
@@ -198,7 +198,7 @@ const result = await page.evaluate(async () => {
   }
   out.mask = { N, mean: sum / n, max, bigFrac: big / n, face: loc.face };
   // A spot check of orientation: the pillar's shadow is above the light (smaller y).
-  const at = (x, y) => { const i = Math.floor((x - rect[0]) / rect[2] * N), j = Math.floor((y - rect[1]) / rect[3] * N); return px[(j * N + i) * 4] / 255; };
+  const at = (x, y) => { const i = Math.floor((x - rect[0]) / rect[2] * N), j = Math.floor((y - rect[1]) / rect[3] * NH); return px[(j * N + i) * 4] / 255; };
   out.shadowAbovePillar = at(0, -300);
   out.belowWindowLit = at(20, 250);
   out.edgesFrom = api.diagnose(src).edgesFrom;
@@ -219,9 +219,9 @@ const result = await page.evaluate(async () => {
     const hl = new foundry.canvas.sources.PointLightSource({ sourceId: "AmbientLight.high" });
     hl.initialize({ x: 20, y: 100, bright: 300, dim: 450, walls: true, angle: 360, disabled: false, elevation: 20 });
     api.flush();
-    const mrt = api.maskFor(hl), M = mrt.width, mp = canvas.app.renderer.extract.pixels(mrt);
-    const rr = 450, mrect = [20 - rr, 100 - rr, 2 * rr, 2 * rr];
-    const occ = (x, y) => mp[(Math.floor((y - mrect[1]) / mrect[3] * M) * M + Math.floor((x - mrect[0]) / mrect[2] * M)) * 4] / 255;
+    const mrt = api.maskFor(hl), M = mrt.width, MH = mrt.height, mp = canvas.app.renderer.extract.pixels(mrt);
+    const mrect = api.maskRect(hl);
+    const occ = (x, y) => mp[(Math.floor((y - mrect[1]) / mrect[3] * MH) * M + Math.floor((x - mrect[0]) / mrect[2] * M)) * 4] / 255;
     const dg = api.diagnose(hl);
     out.finite = { near: occ(20, 240), mid: occ(20, 280), beyond: occ(20, 330), heights: dg.heights, wall: dg.walls?.find(w => w.id === "wall.lowW") };
     hl.destroy();
@@ -235,7 +235,7 @@ const result = await page.evaluate(async () => {
       l.initialize({ x: 20, y: 100, bright: 300, dim: 450, walls: true, angle: 360, disabled: false, elevation: 20 });
       api.flush();
       const rt2 = api.maskFor(l), px2 = canvas.app.renderer.extract.pixels(rt2);
-      const o = (x, y) => px2[(Math.floor((y - mrect[1]) / mrect[3] * M) * M + Math.floor((x - mrect[0]) / mrect[2] * M)) * 4] / 255;
+      const o = (x, y) => px2[(Math.floor((y - mrect[1]) / mrect[3] * MH) * M + Math.floor((x - mrect[0]) / mrect[2] * M)) * 4] / 255;
       const r = { near: o(20, 240), beyond: o(20, 330), wall: api.diagnose(l).walls?.find(w => w.id === "wall.lowW") };
       l.destroy();
       return r;
@@ -261,9 +261,9 @@ const result = await page.evaluate(async () => {
     hl.object = { document: { documentName: "AmbientLight", uuid: "Scene.s.AmbientLight.hang", elevation: 20, flags: {} } };
     hl.initialize({ x: 20, y: 100, bright: 300, dim: 450, walls: true, angle: 360, disabled: false, elevation: 0 });
     api.flush();
-    const mrt = api.maskFor(hl), M = mrt.width, mp = canvas.app.renderer.extract.pixels(mrt);
-    const rr = 450, mrect = [20 - rr, 100 - rr, 2 * rr, 2 * rr];
-    const occ = (x, y) => mp[(Math.floor((y - mrect[1]) / mrect[3] * M) * M + Math.floor((x - mrect[0]) / mrect[2] * M)) * 4] / 255;
+    const mrt = api.maskFor(hl), M = mrt.width, MH = mrt.height, mp = canvas.app.renderer.extract.pixels(mrt);
+    const mrect = api.maskRect(hl);
+    const occ = (x, y) => mp[(Math.floor((y - mrect[1]) / mrect[3] * MH) * M + Math.floor((x - mrect[0]) / mrect[2] * M)) * 4] / 255;
     const d = api.diagnose(hl);
     out.hang = { under: occ(20, 215), beyond: occ(20, 330), z: d.heights?.z, wall: d.walls?.find(w => w.id === "wall.hangW") };
     hl.destroy();
@@ -281,9 +281,9 @@ const result = await page.evaluate(async () => {
     tok.object = { document: { documentName: "Token", uuid: "Scene.s.Token.t1", elevation: 0, width: 1, height: 1, flags: {} } };
     tok.initialize({ x: 20, y: 100, bright: 300, dim: 450, walls: true, angle: 360, disabled: false, elevation: 0 });
     api.flush();
-    const mrt = api.maskFor(tok), M = mrt.width, mp = canvas.app.renderer.extract.pixels(mrt);
-    const rr = 450, mrect = [20 - rr, 100 - rr, 2 * rr, 2 * rr];
-    const occ = (x, y) => mp[(Math.floor((y - mrect[1]) / mrect[3] * M) * M + Math.floor((x - mrect[0]) / mrect[2] * M)) * 4] / 255;
+    const mrt = api.maskFor(tok), M = mrt.width, MH = mrt.height, mp = canvas.app.renderer.extract.pixels(mrt);
+    const mrect = api.maskRect(tok);
+    const occ = (x, y) => mp[(Math.floor((y - mrect[1]) / mrect[3] * MH) * M + Math.floor((x - mrect[0]) / mrect[2] * M)) * 4] / 255;
     const d = api.diagnose(tok);
     out.token = { near: occ(20, 230), beyond: occ(20, 300), heights: d.heights, wall: d.walls?.find(w => w.id === "low2") };
     // Sheet: the Penumbra section appears in the token's Light tab and previews live.
@@ -466,13 +466,13 @@ const result = await page.evaluate(async () => {
     dl.initialize({ x: -1200, y: -300, bright: 2000, dim: 2000, walls: true, angle: 360, disabled: false });
     dl.draw();
     api.flush();
-    const mrt = api.maskFor(dl);
+    const mrt = api.maskFor(dl), mr = api.maskRect(dl);
     const mp = canvas.app.renderer.extract.pixels(mrt);
     const segs = dirWalls.map(([ax, ay, bx, by]) => ({ ax, ay, bx, by }));
     const g = geo.buildWallGraph(segs), loc = geo.locateLight(g, far.x, far.y);
     let sum = 0, big = 0, n = 0;
     for (let j = 0; j < mrt.height; j += 2) for (let i = 0; i < mrt.width; i += 2) {
-      const x = rectD[0] + (i + 0.5) / mrt.width * rectD[2], y = rectD[1] + (j + 0.5) / mrt.height * rectD[3];
+      const x = mr[0] + (i + 0.5) / mrt.width * mr[2], y = mr[1] + (j + 0.5) / mrt.height * mr[3];
       const o = (j * mrt.width + i) * 4;
       const e = Math.abs(geo.combineMask(mp[o] / 255, mp[o + 1] / 255) - geo.maskVisibility(g, far, loc, x, y));
       sum += e; n++; if (e > 0.05) big++;
@@ -483,10 +483,10 @@ const result = await page.evaluate(async () => {
       size: [mrt.width, mrt.height], mean: sum / n, bigFrac: big / n,
       lit: dl.shape.points.length === 8, detectHard: dd.areas.detect === dd.areas.hard,
       // The light's own shaders map their vUvs (its 4000 px square at (-3200, -2300)) to the mask rect.
-      rect: [...ill.penumbraRect].map(v => +v.toFixed(4)), expectRect: [(-400 + 3200) / 4000, (-300 + 2300) / 4000, 800 / 4000, 600 / 4000].map(v => +v.toFixed(4)),
+      rect: [...ill.penumbraRect].map(v => +v.toFixed(4)), expectRect: [(mr[0] + 3200) / 4000, (mr[1] + 2300) / 4000, mr[2] / 4000, mr[3] / 4000].map(v => +v.toFixed(4)), maskRect: mr,
       // Shadow of the pillar lies east-south-east of it (the light comes from west-north-west).
-      shadowEast: (() => { const x = 150, y = 70, i = Math.floor((x - rectD[0]) / rectD[2] * mrt.width), j = Math.floor((y - rectD[1]) / rectD[3] * mrt.height); return mp[(j * mrt.width + i) * 4] / 255; })(),
-      litWest: (() => { const x = -300, y = -30, i = Math.floor((x - rectD[0]) / rectD[2] * mrt.width), j = Math.floor((y - rectD[1]) / rectD[3] * mrt.height); return mp[(j * mrt.width + i) * 4] / 255; })()
+      shadowEast: (() => { const x = 150, y = 70, i = Math.floor((x - mr[0]) / mr[2] * mrt.width), j = Math.floor((y - mr[1]) / mr[3] * mrt.height); return mp[(j * mrt.width + i) * 4] / 255; })(),
+      litWest: (() => { const x = -300, y = -30, i = Math.floor((x - mr[0]) / mr[2] * mrt.width), j = Math.floor((y - mr[1]) / mr[3] * mrt.height); return mp[(j * mrt.width + i) * 4] / 255; })()
     };
     // followView: the mask covers only what's in view (+ margin) at screen density,
     // and is redrawn when a pan leaves it; still matches the CPU reference.
@@ -499,25 +499,25 @@ const result = await page.evaluate(async () => {
       dl.draw();
       api.flush();
       const s1 = api.diagnose(dl).spec.rect;
-      const m1 = api.maskFor(dl);
+      const m1 = api.maskFor(dl), mr1 = api.maskRect(dl);
       canvas.stage.pivot = { x: 150, y: 70 };
       Hooks.callAll("canvasPan");
       await new Promise(r => setTimeout(r, 250));
       api.flush();
       const s2 = api.diagnose(dl).spec.rect;
-      const m2 = api.maskFor(dl);
+      const m2 = api.maskFor(dl), mr2 = api.maskRect(dl);
       const mp2 = canvas.app.renderer.extract.pixels(m2);
       let sum2 = 0, n2 = 0, big2 = 0;
       for (let j = 0; j < m2.height; j += 2) for (let i = 0; i < m2.width; i += 2) {
-        const x = s2[0] + (i + 0.5) / m2.width * s2[2], y = s2[1] + (j + 0.5) / m2.height * s2[3];
+        const x = mr2[0] + (i + 0.5) / m2.width * mr2[2], y = mr2[1] + (j + 0.5) / m2.height * mr2[3];
         const e = Math.abs(geo.combineMask(mp2[(j * m2.width + i) * 4] / 255, mp2[(j * m2.width + i) * 4 + 1] / 255) - geo.maskVisibility(g, far, loc, x, y));
         sum2 += e; n2++; if (e > 0.05) big2++;
       }
       const ill2 = dl.layers.illumination.shader.uniforms.penumbraRect;
       out.follow = {
-        view1: s1, size1: [m1.width, m1.height], view2: s2, size2: [m2.width, m2.height], mean: sum2 / n2, bigFrac: big2 / n2,
+        view1: s1, mask1: mr1, size1: [m1.width, m1.height], view2: s2, size2: [m2.width, m2.height], mean: sum2 / n2, bigFrac: big2 / n2,
         expectW: Math.round(sw / 4 * 1.7), expectH: Math.round(sh / 4 * 1.7),
-        rect: [...ill2].map(v => +v.toFixed(4)), expectRect: [(s2[0] + 3200) / 4000, (s2[1] + 2300) / 4000, s2[2] / 4000, s2[3] / 4000].map(v => +v.toFixed(4))
+        rect: [...ill2].map(v => +v.toFixed(4)), expectRect: [(mr2[0] + 3200) / 4000, (mr2[1] + 2300) / 4000, mr2[2] / 4000, mr2[3] / 4000].map(v => +v.toFixed(4))
       };
       delete canvas.stage;
       canvas.effects.lightSources.delete(dl.sourceId);
@@ -591,7 +591,7 @@ expect(result.spotLike?.softened && result.spotLike.masked && result.spotLike.sh
   `spotlight-like source: softened through the hook, lit and detection shapes clipped to its pool, heights from its spec (${JSON.stringify(result.spotLike)})`);
 expect(Math.abs(result.spotLike?.potential - 0.85 * 0.5) < 0.02 && result.spotLike.outsidePool === 0,
   `overlay uses the source's own potential (0.5 × darkness in its beam, 0 where it says the beam doesn't reach) (${result.spotLike?.potential}, ${result.spotLike?.outsidePool})`);
-expect(result.dirLike?.size?.join() === "400,300" && result.dirLike.mean < 0.003 && result.dirLike.bigFrac < 0.003,
+expect(result.dirLike?.size?.[0] <= 400 + 63 && result.dirLike.size[0] / result.dirLike.maskRect[2] === 0.5 && result.dirLike.maskRect[0] <= -400 && result.dirLike.maskRect[0] + result.dirLike.maskRect[2] >= 400 && result.dirLike.mean < 0.003 && result.dirLike.bigFrac < 0.003,
   `directional-like source: mask over its rect (${result.dirLike?.size}), hull coverage, PIXI = CPU (mean ${result.dirLike?.mean?.toFixed(4)}, off >0.05: ${((result.dirLike?.bigFrac ?? 1) * 100).toFixed(2)}%)`);
 expect(result.dirLike?.shadowEast > 0.95 && result.dirLike.litWest < 0.05 && result.dirLike.lit && result.dirLike.detectHard,
   `directional-like: parallel shadow east of the pillar, lit area = its rect, detection = its hard shape (${JSON.stringify(result.dirLike && [result.dirLike.shadowEast, result.dirLike.litWest])})`);
@@ -600,8 +600,9 @@ expect(result.dirLike?.shadowEast > 0.95 && result.dirLike.litWest < 0.05 && res
   const inside = r => r && r[0] >= -400 && r[1] >= -300 && r[0] + r[2] <= 400.01 && r[1] + r[3] <= 300.01;
   expect(f.view1 && Math.abs(f.view1[2] - Math.min(f.expectW, 400 - Math.max(-400, -300 - f.expectW / 2))) < 2 && inside(f.view1) && f.view1[2] < 800,
     `followView: mask narrowed to the view + margin, inside the rect (${JSON.stringify(f.view1)}, ${f.size1})`);
-  expect(f.size1 && Math.abs(f.size1[0] - Math.max(16, f.view1[2])) <= 1,
-    `followView: one texel per scene px (never more), not spread over the whole rect (${f.size1} texels for ${f.view1?.map(Math.round)})`);
+  const covers = (m, v) => m && v && m[0] <= v[0] && m[1] <= v[1] && m[0] + m[2] >= v[0] + v[2] && m[1] + m[3] >= v[1] + v[3];
+  expect(f.size1 && Math.abs(f.size1[0] - f.mask1[2]) < 1e-6 && covers(f.mask1, f.view1) && f.size1[0] <= 64,
+    `followView: one texel per scene px (never more), covering the view, not spread over the whole rect (${f.size1} texels for ${f.view1?.map(Math.round)} → ${f.mask1})`);
   expect(f.view2 && f.view2[0] > f.view1[0] && inside(f.view2) && f.mean < 0.004 && f.bigFrac < 0.005,
     `followView: a pan past the margin redraws it there, still = CPU (${JSON.stringify(f.view2?.map(Math.round))}, mean ${f.mean?.toFixed(4)}, off ${((f.bigFrac ?? 1) * 100).toFixed(2)}%)`);
   expect(f.rect && f.rect.every((v, i) => Math.abs(v - f.expectRect[i]) < 3e-4), `followView: light shaders follow the new mask rect (${JSON.stringify(f.rect)})`);
