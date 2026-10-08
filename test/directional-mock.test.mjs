@@ -70,6 +70,7 @@ let inits = 0;
 class AmbientLight {
   constructor(doc) { this.document = doc; this.id = doc.id; doc.object = this; this.children = []; this.field = new Container(); this.field.visible = true; }
   get isPreview() { return false; }
+  _getTooltipText() { return `${this.document.elevation ?? 0} ft`; }
   addChild(c) { this.children.push(c); c.parent = this; return c; }
   initializeLightSource() {
     inits++;
@@ -310,6 +311,15 @@ check(dir.dirFlags({ flags: { penumbra: { directional: null } } }) === null && !
   check(handle.hitArea === "own" && far.visible === true, "ordinary again: handle's own hit area back");
   await api.makeDirectional(doc);
   light.controls = null;
+}
+
+// Core's tooltip: a directional light shows its altitude, not its elevation; other lights keep core's.
+{
+  const sun = canvas.lighting.placeables.find(l => dir.isDirectional?.(l.document) ?? l.document.flags?.penumbra?.directional);
+  const plain = new AmbientLight({ id: "plainTip", elevation: 20, flags: {}, config: {} });
+  const alt = sun?.document?.flags?.penumbra?.directional?.altitude;
+  check(sun && sun._getTooltipText() === `${Math.round(alt)}°`, `directional tooltip shows the altitude (${sun?._getTooltipText()}, altitude ${alt})`);
+  check(plain._getTooltipText() === "20 ft", `other lights keep core's elevation tooltip (${plain._getTooltipText()})`);
 }
 
 // New directional lights light every level (an empty levels list, v14's "every level").

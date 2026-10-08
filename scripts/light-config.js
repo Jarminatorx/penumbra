@@ -164,7 +164,7 @@ export const sectionUI = {
     const attr = (k, v) => (v === undefined || v === null ? "" : ` ${k}="${escapeAttr(v)}"`);
     return `<div class="pn-field">
         <input type="number" name="${name}" value="${escapeAttr(value)}"${attr("min", min)}${attr("max", max)}${attr("step", step)}${attr("placeholder", placeholder)}>
-        ${unit ? `<span class="pn-unit">${unit}</span>` : ""}
+        <span class="pn-unit">${unit ?? ""}</span>
       </div>`;
   },
   /**
@@ -179,7 +179,7 @@ export const sectionUI = {
     return `<div class="pn-slide">
         <input type="range" class="pn-slider" value="${escapeAttr(slideTo)}" min="${min}" max="${max}" step="${step}" data-pn-for="${escapeAttr(name)}">
         <input type="number" class="pn-slide-num" name="${name}" value="${blankVal ? "" : escapeAttr(value)}" min="${min}" max="${max}" step="${step}"${ph}>
-        ${suffix ? `<span class="pn-unit">${suffix}</span>` : ""}
+        <span class="pn-unit">${suffix ?? ""}</span>
       </div>`;
   },
   button(cls, icon, label, hint) {

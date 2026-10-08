@@ -17,7 +17,11 @@
 .pn-section .pn-slide > .pn-slider { flex: 1; min-width: 0; margin: 0; }
 .pn-section .pn-slide > .pn-slide-num { flex: 0 0 4.2em; width: 4.2em; height: 24px; text-align: right; }
 .pn-section .pn-field > input { flex: 1; min-width: 0; height: 24px; }
-.pn-section .pn-slide > .pn-unit, .pn-section .pn-field > .pn-unit { flex: 0 0 auto; min-width: 0.8em; text-align: left; }
+/* Every number box ends at the same place: units sit in a fixed column wide
+   enough for the longest ("grid"), empty where there's none; core's number
+   boxes in the light sheet stop short by the same amount (below). */
+:root { --pn-unit-w: 1.9rem; }
+.pn-section .pn-slide > .pn-unit, .pn-section .pn-field > .pn-unit { flex: 0 0 var(--pn-unit-w); width: var(--pn-unit-w); text-align: left; overflow: visible; }
 .pn-section .pn-readout, .pn-section .pn-unit { white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 0.9em; opacity: 0.75; }
 .pn-section .pn-note { margin: 0.15rem 0 0; font-size: 0.9em; opacity: 0.75; line-height: 1.3; }
 .pn-section .pn-note i { margin-right: 0.35em; }
@@ -72,6 +76,8 @@ legend.pn-collapsed .pn-chev,
 .application.pn-compact .window-content :is(fieldset, .form-group, .pn-section, .tab) { flex-shrink: 0; }
 .application.pn-compact .form-group > label { line-height: var(--input-height, 26px); }
 .application.pn-compact .form-group .form-fields { gap: 0.3rem; }
+.application.pn-compact .form-group .form-fields > input[type="number"],
+.application.pn-compact .form-group .form-fields range-picker > input[type="number"] { margin-right: calc(var(--pn-unit-w) + 0.4rem); }
 .application.pn-compact p.hint.pn-hint-tip { display: none; }
 
 /* Rows a light type ignores (a spotlight's radius, emission angle…), and fieldsets left empty. */

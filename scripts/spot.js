@@ -729,7 +729,7 @@ function installHooks() {
 
   Hooks.on("createAmbientLight", () => scheduleOverlay());
   Hooks.on("canvasReady", () => { livePos.clear(); scheduleOverlay(); });
-  Hooks.on("canvasTearDown", () => { livePos.clear(); draggingTargets.clear(); clearOverlay(); });
+  Hooks.on("canvasTearDown", () => { livePos.clear(); draggingTargets.clear(); draggedTokens.clear(); clearOverlay(); });
 
   /*
    * Deleting a source also deletes its target, unless another source still
@@ -1209,6 +1209,8 @@ function followersOf(tokenId) {
 const snapTimers = new Map();
 /** Targets being dragged by hand right now (a token's moves don't pull them meanwhile). */
 const draggingTargets = new Set();
+/** Tokens being dragged (a preview exists): their followers follow the preview only. */
+const draggedTokens = new Set();
 
 /**
  * Save a following target's position under its token (GM; debounced per
@@ -1247,6 +1249,11 @@ function installFollowHooks() {
     if (!id) return;
     const followers = followersOf(id);
     if (!followers.length) return;
+    // While a token is dragged (its preview moving with the ruler), the real
+    // token still refreshes (hover, state…) where it stands; following both
+    // made the light jump between them. Only the preview counts meanwhile.
+    if (token.isPreview) draggedTokens.add(id);
+    else if (draggedTokens.has(id)) return;
     const p = tokenSpot(token);
     for (const t of followers) {
       if (draggingTargets.has(t.id)) continue;
@@ -1263,6 +1270,7 @@ function installFollowHooks() {
   // A token drag that ends without a move (cancelled): back to where the token really is.
   Hooks.on("destroyToken", token => {
     if (!token.isPreview || !token.document?.id) return;
+    draggedTokens.delete(token.document.id);
     for (const t of followersOf(token.document.id)) {
       const real = canvas.scene?.tokens?.get(token.document.id);
       if (!real) continue;

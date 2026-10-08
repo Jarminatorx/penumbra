@@ -387,6 +387,12 @@ export function init() {
     return { ...data, x, y, bright: radius, dim: radius, attenuation: 0, angle: 360, rotation: 0, walls: true };
   }, missing);
 
+  // Core's tooltip shows a light's elevation; a directional light's is meaningless: its altitude instead.
+  wrapPath(`${P}._getTooltipText`, function (wrapped, ...args) {
+    const text = wrapped(...args);   // always chain (libWrapper requires it)
+    return isDirectional(this.document) ? altitudeText(this.document) : text;
+  }, () => log("no AmbientLight#_getTooltipText in this version: tooltip left as core's"));
+
   installHooks();
   active = true;
 }
@@ -444,6 +450,12 @@ function directionalLights() {
 }
 
 
+/** Altitude, 0–90°. */
+function altitudeOf(doc) {
+  return Math.min(90, Math.max(0, Number(dirFlags(doc)?.altitude) || 0));
+}
+const altitudeText = doc => `${Math.round(altitudeOf(doc))}°`;
+
 /**
  * Hide the radius circle and resize handle, and draw the arrow: pointing the
  * way the light travels, filled with its tint. Debug: also the parallel
@@ -463,7 +475,7 @@ function markLight(light) {
       const pts = shape.flatMap(([px, py]) => [cx + g * (px * cos - py * sin), cy + g * (px * sin + py * cos)]);
       m.lineStyle(Math.max(2, g / 30), 0x000000, 0.85).beginFill(tintOf(doc), 0.95).drawPolygon(pts).endFill();
       // Altitude as a small arc: a sliver of a circle, full at 90°.
-      const alt = Math.min(90, Math.max(0, Number(dirFlags(doc)?.altitude) || 0));
+      const alt = altitudeOf(doc);
       m.lineStyle(Math.max(2, g / 25), 0xffe600, 0.9).arc(cx, cy, g * 0.55, -Math.PI / 2, -Math.PI / 2 + (alt / 90) * Math.PI);
       const segs = debug || visualized.has(doc.id) ? light.lightSource?._penumbraSegments : null;
       if (segs && light.lightSource?.shape?.points) {
@@ -473,6 +485,8 @@ function markLight(light) {
           .moveTo(s.ax - doc.x + cx, s.ay - doc.y + cy).lineTo(s.bx - doc.x + cx, s.by - doc.y + cy);
       }
     }, { grab: g * 0.6 });
+    // Core's tooltip (the light's elevation, meaningless here) shows the altitude instead.
+    if (light.tooltip && !light.tooltip.destroyed) light.tooltip.text = altitudeText(doc);
   } catch (err) {
     console.error(`${MODULE_ID} | directional | failed to draw a directional light's arrow`, err);
   }
@@ -704,7 +718,6 @@ export function buildSheetSection(doc, ui) {
       ${ui.row(L("Orbit"), L("OrbitHint"), ui.select(name("orbit"), f.orbit, [["off", L("OrbitOff")], ["realtime", L("OrbitRealtime")], ["worldtime", L("OrbitWorldtime")]]))}
       ${ui.row(L("Speed"), L("SpeedHint"), ui.number(name("speed"), f.speed, { step: 0.1, unit: L("SpeedUnit") }), { cls: "pn-orbit-realtime" })}
       ${ui.row(L("DayLength"), L("DayLengthHint"), ui.number(name("dayLength"), f.dayLength, { min: 0.01, step: 0.01, unit: L("DayLengthUnit") }), { cls: "pn-orbit-worldtime" })}
-      ${hasLevels(doc) ? ui.row(L("AllLevels"), L("AllLevelsHint"), `<input type="checkbox" class="pn-all-levels" ${onAllLevels(doc) ? "checked" : ""}>`) : ""}
     </div>`;
   // Dim the orbit rows that don't apply to the chosen mode.
   const mode = fieldset.querySelector(`[name="${name("orbit")}"]`);
@@ -714,20 +727,7 @@ export function buildSheetSection(doc, ui) {
   };
   mode.addEventListener("change", sync);
   sync();
-  // All levels: an empty levels list (every level), or just the level being viewed. Saved at once.
-  fieldset.querySelector(".pn-all-levels")?.addEventListener("change", ev => {
-    ev.stopPropagation();
-    const all = ev.currentTarget.checked;
-    const levels = all ? [] : [canvas.level?.id].filter(Boolean);
-    doc.update({ levels }).catch(err => console.error(`${MODULE_ID} | directional | failed to change the light's levels`, err));
-  });
   return fieldset;
-}
-
-/** Does this light's scene use levels (the document has a levels list)? */
-function hasLevels(doc) {
-  const l = doc?.levels;
-  return Array.isArray(l) || l instanceof Set;
 }
 
 /** On every level: no levels listed (v14: an empty list means every level). */

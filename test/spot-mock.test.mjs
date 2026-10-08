@@ -318,6 +318,21 @@ check(handled === true && srcDoc.elevation === before + 5 && tgtDoc.elevation ==
 canvas.lighting.controlled = [];
 check(keybindings.lightLower.onDown() === false, "Q passes through when no light is selected");
 
+// A dragged spotlight's copy: core draws its radius circle and "10 ft" label as children of the light
+// itself (v14, from debugDrag): hidden, but not the elevation tooltip or our marker.
+{
+  class PreciseText {}
+  const copy = new AmbientLight({ ...srcDoc }, true);
+  copy.controls = src.controls;
+  const circle = { visible: true, renderable: true, eventMode: "none" };
+  const label = { visible: true, renderable: true, eventMode: "none", children: [new PreciseText()] };
+  const tooltip = Object.assign(new PreciseText(), { visible: true, renderable: true });
+  copy.children = [circle, label, tooltip];
+  Hooks.call("refreshAmbientLight", copy, { refreshPosition: true });
+  check(circle.renderable === false && label.renderable === false, "drag copy: radius circle and its label hidden");
+  check(tooltip.renderable === true && copy._penumbraMark && copy._penumbraMark.renderable !== false, "drag copy: tooltip and marker kept");
+}
+
 // Target drag: a preview clone moves; the source re-aims before the drop.
 const cloneDoc = { ...tgtDoc, x: tgtDoc.x + 300 };
 const clone = new AmbientLight(cloneDoc, true);
@@ -413,6 +428,11 @@ check(canvas.interface.children.length === 0, "and switching it off clears it");
   Hooks.call("refreshToken", { document: tokDoc, x: 2000, y: 2000, w: 100, h: 100, isPreview: true });
   flush();
   check(src._penumbraSpot?.target?.x === 2050, "a token's drag preview pulls the target live");
+  // Meanwhile the real token refreshes where it stands (hover…): the light stays with the preview.
+  Hooks.call("refreshToken", tokObj);
+  check(src._penumbraSpot?.target?.x === 2050, `while a token is dragged, its real placeable's refreshes don't pull the light back (${src._penumbraSpot?.target?.x})`);
+  Hooks.call("refreshToken", { document: tokDoc, x: 2100, y: 2000, w: 100, h: 100, isPreview: true });
+  check(src._penumbraSpot?.target?.x === 2150, "and the preview keeps pulling it, at once");
   await new Promise(r => setTimeout(r, 200));
   check(tgtDoc.x === 1450, "…but isn't saved");
   Hooks.call("destroyToken", { document: tokDoc, isPreview: true });

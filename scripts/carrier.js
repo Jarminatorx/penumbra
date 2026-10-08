@@ -71,6 +71,13 @@ export function lightHandles(light) {
   return (controls.children ?? []).filter(c => c.eventMode === "passive").flatMap(c => c.children ?? []);
 }
 
+/** The light's own tooltip (its elevation; a directional light's altitude): core's PreciseText child. */
+function isTooltip(light, c) {
+  if (light.tooltip && c === light.tooltip) return true;
+  const PT = globalThis.foundry?.canvas?.containers?.PreciseText;
+  return (PT && c instanceof PT) || c?.constructor?.name === "PreciseText";
+}
+
 /** Hide a control bit for good: core may set `visible` again on hover or selection, never `renderable`. */
 function hideBit(obj) {
   if (!obj._penumbraHidden) obj._penumbraWas = { visible: obj.visible, renderable: obj.renderable, eventMode: obj.eventMode };
@@ -134,6 +141,13 @@ export function peelLight(light, draw = null, options = {}) {
   const centre = centreHandle(light);
   // No handle at the centre (unexpected markup): leave the controls alone rather than hide the only way to drag it.
   if (light.controls && centre) hideAllBut(light.controls, centre);
+  // A drag copy draws the radius circle and its "10 ft" label as children of
+  // the light itself, not in its controls (seen with debugDrag in v14): hide
+  // every other child too, keeping the controls, our marker and the tooltip.
+  if (centre) for (const c of light.children ?? []) {
+    if (c === light.controls || c === light.field || c === light._penumbraMark || isTooltip(light, c)) continue;
+    hideBit(c);
+  }
   if (centre) setGrab(centre, draw ? options.grab : null);
   if (!draw) {
     if (light._penumbraMark) { light._penumbraMark.destroy(); light._penumbraMark = null; }
@@ -204,6 +218,7 @@ export function pointInPolygon(pts, x, y) {
  */
 export function unpeelLight(light) {
   for (const h of lightHandles(light)) { showBit(h); setGrab(h, null); }
+  for (const c of light.children ?? []) showBit(c);
   if (light.controls) showAll(light.controls);
   if (light.field) { light.field.visible = true; light.field.renderable = true; light.field.eventMode = "auto"; }
   if (light._penumbraMark) { light._penumbraMark.destroy(); light._penumbraMark = null; }
