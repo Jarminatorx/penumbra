@@ -1,0 +1,314 @@
+{
+  "name": "Penumbra – Bounce test",
+  "about": "One row of rooms, windows on their south walls facing open ground, lit by one directional light through windows, for bounce / fill light. Grid 100 px = 5 ft, padding 0, so wall coordinates are grid squares × 100. Room walls are 1000 ft tall (roofed: the sun only gets in through windows, even with a Default wall height); courtyard walls are 10 ft (open to the sky).",
+  "grid": {
+    "size": 100,
+    "distance": 5,
+    "units": "ft"
+  },
+  "squares": [
+    78,
+    22
+  ],
+  "darkness": 0.75,
+  "sun": {
+    "x": 39,
+    "y": 20.5,
+    "rotation": 180,
+    "altitude": 35
+  },
+  "roomTop": 1000,
+  "courtTop": 10,
+  "rooms": [
+    {
+      "id": "A",
+      "label": "A  Window room",
+      "floor": "#7a5a3c",
+      "rug": [
+        4,
+        5.5,
+        8,
+        8.5,
+        "#8c2f2f"
+      ],
+      "outline": [
+        [
+          2,
+          4
+        ],
+        [
+          10,
+          4
+        ],
+        [
+          10,
+          10
+        ],
+        [
+          2,
+          10
+        ]
+      ],
+      "windows": [
+        [
+          [
+            5,
+            10
+          ],
+          [
+            7,
+            10
+          ]
+        ]
+      ],
+      "expect": "Classic: a patch under the window; the whole room lifts a little, warm red from the rug."
+    },
+    {
+      "id": "B",
+      "label": "B  Slit hall",
+      "floor": "#6f6f6a",
+      "outline": [
+        [
+          13,
+          3
+        ],
+        [
+          25,
+          3
+        ],
+        [
+          25,
+          11
+        ],
+        [
+          13,
+          11
+        ]
+      ],
+      "windows": [
+        [
+          [
+            18.5,
+            11
+          ],
+          [
+            19.5,
+            11
+          ]
+        ]
+      ],
+      "expect": "Big room, one narrow window: only a faint lift."
+    },
+    {
+      "id": "C",
+      "label": "C  Glass wall",
+      "floor": "#4f6a86",
+      "outline": [
+        [
+          28,
+          4
+        ],
+        [
+          34,
+          4
+        ],
+        [
+          34,
+          10
+        ],
+        [
+          28,
+          10
+        ]
+      ],
+      "windows": [
+        [
+          [
+            28,
+            10
+          ],
+          [
+            30,
+            10
+          ]
+        ],
+        [
+          [
+            30,
+            10
+          ],
+          [
+            32,
+            10
+          ]
+        ],
+        [
+          [
+            32,
+            10
+          ],
+          [
+            34,
+            10
+          ]
+        ]
+      ],
+      "expect": "Whole south wall is glass: a strong lift, cool blue from the tiles."
+    },
+    {
+      "id": "D",
+      "label": "D  L-shaped room",
+      "floor": "#8a6b45",
+      "outline": [
+        [
+          37,
+          3
+        ],
+        [
+          41,
+          3
+        ],
+        [
+          41,
+          11
+        ],
+        [
+          47,
+          11
+        ],
+        [
+          47,
+          15
+        ],
+        [
+          37,
+          15
+        ]
+      ],
+      "windows": [
+        [
+          [
+            43,
+            15
+          ],
+          [
+            45,
+            15
+          ]
+        ]
+      ],
+      "expect": "Sun in the lower arm; the arm going north is around the corner: the lift should fade (soft) or stop cleanly (even) there, no hard seam."
+    },
+    {
+      "id": "E",
+      "label": "E  Room + corridor",
+      "floor": "#9a9480",
+      "outline": [
+        [
+          50,
+          5
+        ],
+        [
+          56,
+          5
+        ],
+        [
+          56,
+          11
+        ],
+        [
+          50,
+          11
+        ]
+      ],
+      "windows": [
+        [
+          [
+            52,
+            11
+          ],
+          [
+            54,
+            11
+          ]
+        ]
+      ],
+      "doors": [
+        [
+          [
+            56,
+            7
+          ],
+          [
+            56,
+            9
+          ],
+          "open"
+        ]
+      ],
+      "corridor": {
+        "floor": "#5c5a55",
+        "walls": [
+          [
+            [
+              56,
+              7
+            ],
+            [
+              64,
+              7
+            ]
+          ],
+          [
+            [
+              56,
+              9
+            ],
+            [
+              64,
+              9
+            ]
+          ],
+          [
+            [
+              64,
+              7
+            ],
+            [
+              64,
+              9
+            ]
+          ]
+        ]
+      },
+      "expect": "Lift in the room; a little spills through the open door into the corridor. Close the door: the corridor goes dark."
+    },
+    {
+      "id": "F",
+      "label": "F  Courtyard",
+      "floor": "#b9a77a",
+      "court": true,
+      "outline": [
+        [
+          67,
+          3
+        ],
+        [
+          75,
+          3
+        ],
+        [
+          75,
+          13
+        ],
+        [
+          67,
+          13
+        ]
+      ],
+      "windows": [],
+      "expect": "Open to the sky (10 ft walls, needs Default wall height or these walls' own height): lit like outdoors; no bounce wanted (or a little?)."
+    }
+  ],
+  "outside": "#56604a"
+}
