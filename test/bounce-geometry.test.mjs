@@ -164,6 +164,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   // Whole areas (the sun softened: the light fades by the sun's mask): one per sunny area with shade.
   const whole = geo.planBounce({ ...(() => { const p = planScene(); return { lit: p.lit, rooms: p.rooms }; })(), Clipper, cfg: { ...geo.DEFAULTS }, minPiece: g * g / 2, wholeRooms: true });
   check(whole.length === 5 && whole.every(b => b.piece === b.room), `whole areas: one each for A, B, D, E, F, covering the area (${whole.length})`);
+  // Merging: two lights in one area make one entry; raw lifts combine like layers of light.
+  const e = (region, raw, tint, toe = 0, emitter = "x") => ({ whole: true, region, raw, lift: raw, toe, tint, bulb: 10, litArea: 1, emitter });
+  const m = geo.mergeByRoom([e(1, 0.5, [1, 0, 0], 0.2, "a"), e(1, 0.5, [0, 0, 1], 0.4, "b"), e(2, 0.3, [1, 1, 1], 0, "c")]);
+  check(m.length === 2 && Math.abs(m[0].raw - 0.75) < 1e-9 && m[0].toe === 0.4 && Math.abs(m[0].lift - (0.4 + 0.6 * 0.75)) < 1e-9, `merge: 1 − (1 − ½)(1 − ½) = ¾, the highest toe (${m[0].raw}, ${m[0].lift})`);
+  check(Math.abs(m[0].tint[0] - 0.5) < 1e-9 && Math.abs(m[0].tint[2] - 0.5) < 1e-9 && JSON.stringify(m[0].emitters) === '["a","b"]', "merge: tint weighted by each light's share, both lights listed");
+  const parts = geo.mergeByRoom([{ ...e(1, 0.5, [1, 1, 1]), whole: false }, { ...e(1, 0.5, [1, 1, 1]), whole: false }]);
+  check(parts.length === 2, "shaded parts (an unsoftened sun) pass through unmerged");
   // Regions are kept between plans (walls unchanged): no new sweeps.
   const regions = [];
   planScene({ regions });

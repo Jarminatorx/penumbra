@@ -475,7 +475,7 @@ expect(r.corePreview.option === false && !r.corePreview.error && r.corePreview.m
   `core's own sheet preview (a hidden copy of the light) is off for GMs: the sheet's preview is the real light (core's _prepareContext gets a model), none of core's preview steps touch it (${JSON.stringify(r.corePreview)})`);
 expect(r.compact && r.navShown, "core's tabs stay tabs (nav shown)");
 expect(JSON.stringify(r.order) === JSON.stringify(["nav", "T:basic", "T:animation", "T:advanced", "footer"]), `Penumbra's sections live inside the Basic tab (${r.order.join(" | ")})`);
-expect(JSON.stringify(r.basicOrder) === '["S:pn:type","G:name","G:x","G:y","G:elevation","G:walls","G:config.dim","G:config.bright","G:config.angle","G:rotation","F:Light Appearance","G:levels","G:config.negative","S:pn:shadows"]',
+expect(JSON.stringify(r.basicOrder) === '["S:pn:type","G:name","G:x","G:y","G:elevation","G:walls","G:config.dim","G:config.bright","G:config.angle","G:rotation","F:Light Appearance","S:pn:bounce","G:levels","G:config.negative","S:pn:shadows"]',
   `Basic tab in a core light's order: Light type, Name, core rows, Light Appearance, Soft Shadows last (${r.basicOrder.join(" | ")})`);
 expect(r.typePlain, "Light type is a plain row (no legend, not collapsible)");
 expect(JSON.stringify(r.tabsShown) === "[true,false,false]", `one tab shown at a time (${r.tabsShown})`);
@@ -487,7 +487,7 @@ expect(r.visualize.button && r.visualize.onNow && r.visualize.offAgain && r.visu
 expect(r.refits > 0, "window refitted after layout");
 expect(r.animationTab.animation && r.animationTab.sections.every(v => !v) && r.animationTab.refit, `Light Animation tab: Penumbra's sections hide with Basic, window refits (${JSON.stringify(r.animationTab)})`);
 expect(r.softCollapsed && r.stored["pn:shadows"] === true, "a section's legend collapses it, remembered");
-expect(r.afterRerender.sections === 2 && JSON.stringify(r.afterRerender.basicOrder) === JSON.stringify([...r.basicOrder.slice(0, -1), "F:Tagger", "S:pn:shadows"]),
+expect(r.afterRerender.sections === 3 && JSON.stringify(r.afterRerender.basicOrder) === JSON.stringify([...r.basicOrder.slice(0, -1), "F:Tagger", "S:pn:shadows"]),
   `re-render of the Basic part: sections rebuilt in place (${JSON.stringify(r.afterRerender)})`);
 expect(r.afterRerender.taggers === 1, `a module's section added on every render (Tagger) appears once (${r.afterRerender.taggers})`);
 expect(r.formData.mode === "default" && r.formData.dim === "40", `the form submits Penumbra's fields with core's (${JSON.stringify(r.formData)})`);
@@ -505,7 +505,7 @@ expect(r.live.x === 1234 && r.live.render === false && !r.live.rerendered && r.l
 expect(r.coneDims && r.wallsOffDims && r.backOn, "Soft Shadows dimmed with a note for emission cones and lights walls don't block, live");
 expect(r.converted.role === "source" && r.converted.target === "target" && r.converted.elevation >= 30 && r.converted.rerendered,
   `Spotlight button: light becomes a source, target created, raised, sheet re-rendered (${JSON.stringify(r.converted)})`);
-expect(r.spotSheet.active === "spot" && r.spotSheet.soft && JSON.stringify(r.spotSheet.order) === '["S:pn:type","G:name","G:x","G:y","G:elevation","G:walls","F:Light Appearance","S:pn:spot","G:levels","G:config.negative","F:Tagger","S:pn:shadows"]',
+expect(r.spotSheet.active === "spot" && r.spotSheet.soft && JSON.stringify(r.spotSheet.order) === '["S:pn:type","G:name","G:x","G:y","G:elevation","G:walls","F:Light Appearance","S:pn:spot","S:pn:bounce","G:levels","G:config.negative","F:Tagger","S:pn:shadows"]',
   `spotlight sheet: Light type, Name, the rows that apply, Light Appearance, then Spotlight, Soft Shadows last (${r.spotSheet.order.join(" | ")})`);
 expect(["role", "targetId", "cone", "penumbra", "dropoff", "falloff", "range", "pool"].every(k => r.spotSheet.beam.includes(`flags.penumbra.spot.${k}`)), `beam fields (${r.spotSheet.beam})`);
 expect(JSON.stringify(r.spotSheet.dimmed) === JSON.stringify(["config.angle", "config.attenuation", "config.bright", "config.dim", "rotation"]) && /IgnoredBySpot/.test(r.spotSheet.note),
@@ -529,7 +529,7 @@ expect(r.dirSheet.allLevels === false, "directional: no All levels box of its ow
 expect(r.dirSheet.unitCols === true, "number boxes end in a unit column (empty when there's no unit), so they line up");
 expect(r.dirSheet.title === "Name Configuration", `directional sheet title (${r.dirSheet.title})`);
 expect(JSON.stringify(r.dirSheet.orbitRows) === "[false,true]", `orbit rows dim by mode (real time: speed on, day length dimmed) (${r.dirSheet.orbitRows})`);
-expect(r.unconverted.flags === null && r.unconverted.active === "point" && JSON.stringify(r.unconverted.sections) === '["pn:type","pn:shadows"]' && r.unconverted.dimmed === 0
+expect(r.unconverted.flags === null && r.unconverted.active === "point" && JSON.stringify(r.unconverted.sections) === '["pn:type","pn:bounce","pn:shadows"]' && r.unconverted.dimmed === 0
   && !/RotationIsDirection/.test(r.unconverted.rotationNote) && r.unconverted.title === "Ambient Light Configuration" && r.unconverted.button === "Update Light Source",
   `Point button: flags null, sheet back to core's (no dimming, notes, renames) (${JSON.stringify(r.unconverted)})`);
 expect(JSON.stringify(r.target.sections) === '["pn:target"]' && JSON.stringify(r.target.followOptions) === '["","tok1"]' && JSON.stringify(r.target.shownFields) === '["name","x","y","elevation","flags.penumbra.spot.follow","levels"]' && !r.target.nav && r.target.otherTabs.every(v => !v),

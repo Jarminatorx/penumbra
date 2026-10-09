@@ -163,7 +163,7 @@ export function lightKind(doc) {
  * finishShapes(source): set by Soft Shadows when it's on. Spot and Directional
  * call it at the end of their own _createShapes.
  */
-export const softHooks = { finishShapes: null, wallBounds: null, maskOf: null };
+export const softHooks = { finishShapes: null, wallBounds: null, maskOf: null, hardShapeOf: null };
 
 /** Pixels per scene distance unit (e.g. per foot). */
 export function pxPerUnit() {

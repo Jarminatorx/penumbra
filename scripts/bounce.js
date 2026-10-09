@@ -39,8 +39,16 @@ const L = k => game.i18n.localize(`PENUMBRA.Bounce.${k}`);
 
 /** How far an enclosed area may reach (grid squares) before it counts as outdoors. */
 const ROOM_REACH = 40;
-/** Rebuild at most this often (ms): an orbiting sun re-initializes many times a second. */
-const THROTTLE = 200;
+/**
+ * Rebuild at most this often (ms): moving token lights, an orbiting sun and a
+ * Slow Doors door sliding all ask many times a second. Follows Soft Shadows'
+ * quality (low 1024 → 330 ms, medium → 160, high 4096 → 80).
+ */
+function throttle() {
+  let q = 2048;
+  try { q = Number(game.settings.get(MODULE_ID, "softShadows.quality")) || 2048; } catch { /* Soft Shadows not registered */ }
+  return q >= 4096 ? 80 : q <= 1024 ? 330 : 160;
+}
 
 let active = false;
 let debug = false;
@@ -48,9 +56,23 @@ const { log } = makeLogger("bounce", () => debug);
 
 export const isActive = () => active;
 
-/** A light's bounce config (defaults filled in). */
+/** The world's bounce defaults (module settings), for anything a light doesn't set itself. */
+function worldDefaults() {
+  const get = k => { try { return game.settings.get(MODULE_ID, S(k)); } catch { return undefined; } };
+  const out = { ...geo.DEFAULTS };
+  for (const k of ["strength", "floorBlend", "saturation", "toe"]) {
+    const v = Number(get(k));
+    if (Number.isFinite(v)) out[k] = v;
+  }
+  return out;
+}
+
+/** A light's bounce config: its own values over the world's defaults. */
 export function bounceFlags(doc) {
-  return { ...geo.DEFAULTS, ...(readFlag(doc, FLAG_KEY) ?? {}) };
+  const own = readFlag(doc, FLAG_KEY) ?? {};
+  const out = worldDefaults();
+  for (const [k, v] of Object.entries(own)) if (v !== null && v !== undefined && v !== "") out[k] = v;
+  return out;
 }
 
 /* -------------------------------------------- */
@@ -63,6 +85,22 @@ export function registerSettings() {
     hint: "PENUMBRA.Bounce.Feature.Hint",
     scope: "world", config: true, type: Boolean, default: false, requiresReload: true
   });
+  game.settings.register(MODULE_ID, S("tokens"), {
+    name: "PENUMBRA.Bounce.Tokens.Name",
+    hint: "PENUMBRA.Bounce.Tokens.Hint",
+    scope: "world", config: true, type: Boolean, default: false,
+    onChange: () => { if (active) schedule(); }
+  });
+  const range = (k, def, max, step) => game.settings.register(MODULE_ID, S(k), {
+    name: `PENUMBRA.Bounce.Default${k[0].toUpperCase()}${k.slice(1)}.Name`,
+    hint: `PENUMBRA.Bounce.Default${k[0].toUpperCase()}${k.slice(1)}.Hint`,
+    scope: "world", config: true, type: Number, default: def, range: { min: 0, max, step },
+    onChange: () => { if (active) schedule(); }
+  });
+  range("strength", geo.DEFAULTS.strength, 2, 0.05);
+  range("toe", geo.DEFAULTS.toe, 1, 0.01);
+  range("floorBlend", geo.DEFAULTS.floorBlend, 1, 0.05);
+  range("saturation", geo.DEFAULTS.saturation, 3, 0.05);
   game.settings.register(MODULE_ID, S("debug"), {
     name: "PENUMBRA.Bounce.Debug.Name",
     hint: "PENUMBRA.Bounce.Debug.Hint",
@@ -381,14 +419,14 @@ function floorAt(polys) {
 /*  Planning and building                       */
 /* -------------------------------------------- */
 
-const state = { sources: new Map(), plans: [], timer: null, last: 0, gfx: null, regions: [], regionsKey: null };
+const state = { sources: new Map(), plans: [], merged: [], timer: null, last: 0, gfx: null, regions: [], regionsKey: null, full: true };
 
-/** Sweeps depend only on walls: forget them when walls (or the scene / level) change. */
-function forgetRegions() { state.regions = []; state.regionsKey = null; }
+/** Sweeps depend only on walls: forget them when walls (or the scene / level) change. Bounce lights are rebuilt from scratch then. */
+function forgetRegions() { state.regions = []; state.regionsKey = null; state.full = true; }
 
 function schedule() {
   if (!active || state.timer) return;
-  const wait = Math.max(0, THROTTLE - (Date.now() - state.last));
+  const wait = Math.max(0, throttle() - (Date.now() - state.last));
   state.timer = setTimeout(() => {
     state.timer = null;
     state.last = Date.now();
@@ -397,7 +435,7 @@ function schedule() {
 }
 
 function colorOf(doc) {
-  const c = doc?.config?.color;
+  const c = doc?.config?.color ?? doc?.light?.color;
   if (c === null || c === undefined || c === "") return [1, 1, 1];
   const n = typeof c === "number" ? c : typeof c === "string" ? Number.parseInt(c.replace("#", ""), 16) : Number(c);
   if (!Number.isFinite(n)) return [1, 1, 1];
@@ -434,75 +472,173 @@ function roomFrom(p, radius) {
   return poly?.points ? [...poly.points] : null;
 }
 
+function destroySource(src) {
+  try { src.destroy(); } catch (err) { console.error(MODULE_ID, err); }
+  canvas.effects?.lightSources?.delete?.(src.sourceId);
+}
+
 function clearSources() {
   canvas?.app?.ticker?.remove?.(followSun);
-  for (const src of state.sources.values()) {
-    try { src.destroy(); } catch (err) { console.error(MODULE_ID, err); }
-    canvas.effects?.lightSources?.delete?.(src.sourceId);
-  }
+  for (const src of state.sources.values()) destroySource(src);
   state.sources.clear();
 }
 
-/** Directional lights with Bounce on: the dragged copy of a light rather than the light itself, while it's dragged. */
-function bounceLights() {
-  const byId = new Map();
-  const layer = canvas.lighting;
-  for (const light of [...(layer?.placeables ?? []), ...(layer?.preview?.children ?? [])]) {
-    const doc = light?.document;
-    if (!doc || lightKind(doc) !== "directional" || doc.hidden || !bounceFlags(doc).on || !light._penumbraDir) continue;
-    if (!byId.has(doc.id) || light.isPreview) byId.set(doc.id, light);
+const OURS = `${MODULE_ID}.bounce.`;
+
+/**
+ * The lights that bounce, on the level being viewed, as emitters:
+ * { key, kind, doc, source, light } (kind "sun" | "spot" | "point" | "token").
+ * - Ambient lights with Bounce on (their own flag): directional ones (the sun
+ *   model), spotlights (their pool), point lights.
+ * - Token lights, when the world's "Token lights bounce" is on.
+ * A dragged light counts as its copy (core hides the light itself meanwhile).
+ */
+function emitters() {
+  const tokens = !!(() => { try { return game.settings.get(MODULE_ID, S("tokens")); } catch { return false; } })();
+  const byKey = new Map();
+  for (const source of canvas.effects?.lightSources?.values?.() ?? []) {
+    if (!source || String(source.sourceId ?? "").startsWith(OURS)) continue;
+    if (source.isGlobal || /global/i.test(source.constructor?.name ?? "")) continue;
+    if (source.active === false || source.data?.disabled) continue;
+    const light = source.object, doc = light?.document;
+    if (!doc) continue;
+    let kind = null;
+    if (doc.documentName === "Token") kind = tokens && !doc.hidden ? "token" : null;
+    else if (doc.documentName === "AmbientLight" && !doc.hidden && bounceFlags(doc).on) {
+      const k = lightKind(doc);
+      kind = k === "directional" ? (light._penumbraDir ? "sun" : null) : k === "spot" ? "spot" : k === "point" ? "point" : null;
+    }
+    if (!kind) continue;
+    const key = `${doc.documentName}.${doc.id}`;
+    if (!byKey.has(key) || light.isPreview) byKey.set(key, { key, kind, doc, source, light });
   }
-  return [...byId.values()];
+  return [...byKey.values()];
+}
+
+/** Bounding box of flat polygons: [x0, y0, x1, y1]. */
+function bboxOf(polys) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of polys) for (let i = 0; i < p.length; i += 2) {
+    x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]);
+  }
+  return [x0, y0, x1, y1];
+}
+const segInBox = (s, [x0, y0, x1, y1], pad) => Math.max(s.ax, s.bx) >= x0 - pad && Math.min(s.ax, s.bx) <= x1 + pad && Math.max(s.ay, s.by) >= y0 - pad && Math.min(s.ay, s.by) <= y1 + pad;
+
+/** A circle as a flat polygon. */
+function circle(x, y, r, n = 48) {
+  const out = [];
+  for (let i = 0; i < n; i++) { const t = 2 * Math.PI * i / n; out.push(x + r * Math.cos(t), y + r * Math.sin(t)); }
+  return out;
+}
+
+/**
+ * What one emitter contributes: where its light lands (lit), the enclosed
+ * areas that holds, and its plan (whole areas, or shaded parts for an
+ * unsoftened sun). Lamps and token lights: their own lit area as Foundry's
+ * walls cut it, its bright part counting fully and its dim ring half.
+ */
+function planEmitter(e, ctx) {
+  const { g, radius, rect, floorElev, walls, pxPerUnit, Clipper } = ctx;
+  const cfg = e.kind === "token" ? worldDefaults() : bounceFlags(e.doc);
+  const conf = { strength: num(cfg.strength, geo.DEFAULTS.strength), floorBlend: num(cfg.floorBlend, 1), saturation: num(cfg.saturation, 1), toe: num(cfg.toe, geo.DEFAULTS.toe) };
+  const lightColor = colorOf(e.doc);
+  let lit, litWalled = null, fade = false, moveWalls = walls.move;
+  if (e.kind === "sun") {
+    const dir = e.light._penumbraDir;
+    lit = geo.sunLitArea({ rect, toLight: dir.toLight, altitude: Number(dir.altitude) || 45, floor: floorElev, pxPerUnit, segments: walls.light, parallelLit: parallelLitPolygon, Clipper });
+    // Every wall full height: the sun only through openings (what's missing came over walls, from the open sky).
+    litWalled = [parallelLitPolygon(rect, dir.toLight, walls.light)];
+    fade = !!softHooks.maskOf?.(e.source);
+  } else {
+    const hard = softHooks.hardShapeOf?.(e.source) ?? e.source.shape?.points;
+    if (!(hard?.length >= 6)) return null;
+    lit = [[...hard]];
+    // Only the walls near this light matter for cutting its lit area apart.
+    const box = bboxOf(lit);
+    moveWalls = walls.move.filter(s => segInBox(s, box, g));
+    // A lamp's dim ring counts half: scale its strength by how much of its lit area is bright.
+    if (e.kind !== "spot") {
+      const d = e.source.data ?? {}, bright = Number(d.bright) || 0;
+      const total = geo.polysArea(lit);
+      const brightArea = bright > 0 ? geo.polysArea(geo.clip("intersection", lit, [circle(d.x, d.y, bright)], Clipper)) : 0;
+      if (total > 0) conf.strength *= 0.5 + 0.5 * Math.min(1, brightArea / total);
+    }
+  }
+  const rooms = geo.sunnyRooms({ lit, walls: moveWalls, regions: state.regions, roomFrom: p => roomFrom(p, radius), radius, sceneRect: rect, minArea: g * g / 8, Clipper });
+  // Lamps, spotlights and softened suns: one bounce light per area (merged with other lights there).
+  const whole = e.kind !== "sun" || fade;
+  const plan = geo.planBounce({ lit, litWalled, rooms, floorAt, Clipper, minPiece: g * g / 2, lightColor, wholeRooms: whole, cfg: conf });
+  for (const b of plan) { b.fade = e.kind === "sun" && fade; b.sun = e.kind === "sun" ? e.source : null; b.emitter = e.key; }
+  return { emitter: e.key, kind: e.kind, plan, lit, rooms };
 }
 
 const levelBottom = () => Number(canvas.level?.elevation?.bottom ?? 0) || 0;
 
 function rebuild() {
-  clearSources();
+  const full = state.full;
+  state.full = false;
+  if (full) clearSources();
   state.plans = [];
-  if (!canvas?.ready || !canvas.lighting) { drawDebug(); return; }
+  state.merged = [];
+  if (!canvas?.ready || !canvas.lighting) { clearSources(); drawDebug(); return; }
   const key = `${canvas.scene?.id}|${canvas.level?.id ?? ""}`;
-  if (state.regionsKey !== key) { state.regions = []; state.regionsKey = key; }
+  if (state.regionsKey !== key) { state.regions = []; state.regionsKey = key; clearSources(); }
   loadFloor();
-  const g = canvas.dimensions.size;
-  const radius = ROOM_REACH * g;
-  const rect = canvas.dimensions.sceneRect;
-  const floorElev = levelBottom();
   const Clipper = globalThis.ClipperLib;
-  const lights = bounceLights();
-  if (!lights.length || !Clipper) { drawDebug(); return; }
-  const walls = wallSegments(floorElev);
-  const pxPerUnit = g / (Number(canvas.dimensions.distance) || 5);
-  for (const light of lights) {
-    const doc = light.document, dir = light._penumbraDir, cfg = bounceFlags(doc);
-    const t0 = performance.now();
-    const before = state.regions.length;
-    const lit = geo.sunLitArea({ rect, toLight: dir.toLight, altitude: Number(dir.altitude) || 45, floor: floorElev, pxPerUnit, segments: walls.light, parallelLit: parallelLitPolygon, Clipper });
-    const rooms = geo.sunnyRooms({ lit, walls: walls.move, regions: state.regions, roomFrom: p => roomFrom(p, radius), radius, sceneRect: rect, minArea: g * g / 8, Clipper });
-    // The sun softened: one bounce light per area, fading where the sun is (its mask: soft edges match).
-    // Not softened: one per shaded part, clipped to it (hard edges, as the sun's).
-    const fade = !!softHooks.maskOf?.(light.lightSource);
-    // Every wall full height: the sun only through openings (what's missing from it came over walls, from the open sky).
-    const litWalled = [parallelLitPolygon(rect, dir.toLight, walls.light)];
-    const plan = geo.planBounce({
-      lit, litWalled, rooms, floorAt, Clipper, minPiece: g * g / 2, lightColor: colorOf(doc), wholeRooms: fade,
-      cfg: { strength: num(cfg.strength, geo.DEFAULTS.strength), floorBlend: num(cfg.floorBlend, 1), saturation: num(cfg.saturation, 1), toe: num(cfg.toe, geo.DEFAULTS.toe) }
-    });
-    for (const b of plan) { b.fade = fade; b.sun = light.lightSource; }
-    state.plans.push({ light: doc.id, plan, lit, rooms });
-    log(`light=${doc.id}${light.isPreview ? " (dragged)" : ""} walls=${walls.light.length}/${walls.move.length} areas=${rooms.length} parts=${plan.length} sweeps=${state.regions.length - before} ${rooms.map(r => r.poly.length / 2).join(",")} ms=${(performance.now() - t0).toFixed(1)}`);
-    plan.forEach((b, i) => addSource(light, b, i));
+  const list = Clipper ? emitters() : [];
+  if (!list.length) { clearSources(); finish(); return; }
+  const g = canvas.dimensions.size;
+  const floorElev = levelBottom();
+  const ctx = {
+    g, radius: ROOM_REACH * g, rect: canvas.dimensions.sceneRect, floorElev, Clipper,
+    walls: wallSegments(floorElev), pxPerUnit: g / (Number(canvas.dimensions.distance) || 5)
+  };
+  const t0 = performance.now();
+  const before = state.regions.length;
+  for (const e of list) {
+    try {
+      const p = planEmitter(e, ctx);
+      if (p) state.plans.push(p);
+    } catch (err) { console.error(`${MODULE_ID} | bounce | failed to plan ${e.key}`, err); }
   }
+  state.merged = geo.mergeByRoom(state.plans.flatMap(p => p.plan));
+  // Keep the bounce lights whose area is the same; only their lift and tint change (no new sweep, no new shadows).
+  const want = new Map(state.merged.map((b, i) => [b.whole ? `${OURS}area.${b.region}` : `${OURS}part.${b.emitters[0]}.${i}`, b]));
+  let kept = 0, made = 0;
+  for (const [id, src] of state.sources) {
+    const b = want.get(id);
+    if (b && b.whole && src._penumbraBounce?.room === b.room) continue;
+    destroySource(src);
+    state.sources.delete(id);
+  }
+  for (const [id, b] of want) {
+    const src = state.sources.get(id);
+    if (src) { updateSource(src, b); kept++; }
+    else { addSource(id, b); made++; }
+  }
+  log(`emitters=${list.length} (${list.map(e => e.kind).join(",")}) areas=${state.merged.length} kept=${kept} new=${made} sweeps=${state.regions.length - before}${full ? " (full)" : ""} ms=${(performance.now() - t0).toFixed(1)}`);
+  if (made) canvas.perception.update({ refreshLighting: true, refreshVision: true });
+  finish();
+}
+
+function finish() {
+  canvas?.app?.ticker?.remove?.(followSun);
   if ([...state.sources.values()].some(s => s._penumbraBounce?.fade)) canvas.app?.ticker?.add?.(followSun);
-  canvas.perception.update({ refreshLighting: true, refreshVision: true });
   drawDebug();
 }
 
 const num = (v, d) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? d : Number(v));
 
-function addSource(light, b, i) {
+/** Same area, new numbers (a light moved in it, the sun moved): uniforms only, no new sweep or shadows. */
+function updateSource(src, b) {
+  src._penumbraBounce = b;
+  src._penumbraSun = b.sun;
+  setLift(src);
+}
+
+function addSource(sourceId, b) {
   const Cls = getSourceClass();
-  const sourceId = `${MODULE_ID}.bounce.${light.document.id}.${i}`;
   const src = new Cls({ sourceId });
   src._penumbraBounce = b;
   src._penumbraSun = b.sun;
@@ -524,7 +660,7 @@ function addSource(light, b, i) {
 /* -------------------------------------------- */
 
 function drawDebug() {
-  const want = debug || state.plans.some(p => visualized.has(p.light));
+  const want = debug || state.plans.some(p => visualized.has(p.emitter.split(".")[1]));
   if (!want || !canvas?.interface) {
     state.gfx?.parent?.removeChild(state.gfx);
     state.gfx?.destroy();
@@ -534,18 +670,16 @@ function drawDebug() {
   if (!state.gfx || state.gfx.destroyed) { state.gfx = new PIXI.Graphics(); state.gfx.eventMode = "none"; canvas.interface.addChild(state.gfx); }
   const gx = state.gfx.clear();
   const w = Math.max(2, canvas.dimensions.size / 25);
-  for (const { light, plan } of state.plans) {
-    if (!debug && !visualized.has(light)) continue;
-    const drawn = new Set();
-    for (const b of plan) {
-      if (!drawn.has(b.room)) {
-        drawn.add(b.room);
-        gx.lineStyle(w, 0x00d0ff, 0.9).drawPolygon(b.room);
-        if (b.patch) gx.lineStyle(w, 0xffe600, 0.9).drawPolygon(b.patch);
-      }
-      gx.lineStyle(0).beginFill(toHex(b.tint), 0.3).drawPolygon(b.piece).endFill();
-      gx.beginFill(0xffffff, 0.9).drawCircle(b.origin.x, b.origin.y, w * 2).endFill();
-    }
+  const shown = b => debug || b.emitters.some(k => visualized.has(k.split(".")[1]));
+  for (const b of state.merged) {
+    if (!shown(b)) continue;
+    gx.lineStyle(w, 0x00d0ff, 0.9).drawPolygon(b.room);
+    gx.lineStyle(0).beginFill(toHex(b.tint), 0.25).drawPolygon(b.piece).endFill();
+    gx.beginFill(0xffffff, 0.9).drawCircle(b.origin.x, b.origin.y, w * 2).endFill();
+  }
+  for (const p of state.plans) {
+    if (!debug && !visualized.has(p.emitter.split(".")[1])) continue;
+    for (const b of p.plan) if (b.patch) gx.lineStyle(w, 0xffe600, 0.9).drawPolygon(b.patch);
   }
 }
 
@@ -582,21 +716,31 @@ export function buildSheetSection(doc, ui) {
 export function init() {
   debug = game.settings.get(MODULE_ID, S("debug"));
   const P = "foundry.canvas.placeables.AmbientLight.prototype";
-  // A directional light re-initialized (moved, orbiting, edited): plan again (throttled).
+  // A light re-initialized (moved, orbiting, dragged, edited): plan again (throttled).
   wrapPath(`${P}.initializeLightSource`, function (wrapped, ...args) {
     const out = wrapped(...args);
-    if (lightKind(this.document) === "directional") schedule();
+    if (lightKind(this.document) === "directional" || bounceFlags(this.document).on || state.sources.size) schedule();
     return out;
   }, path => console.error(`${MODULE_ID} | bounce | can't patch ${path}: not found`));
   Hooks.on("canvasReady", () => { floor.src = null; forgetRegions(); schedule(); });
-  Hooks.on("canvasTearDown", () => { clearTimeout(state.timer); state.timer = null; clearSources(); state.plans = []; forgetRegions(); drawDebug(); });
+  Hooks.on("canvasTearDown", () => { clearTimeout(state.timer); state.timer = null; clearSources(); state.plans = []; state.merged = []; forgetRegions(); drawDebug(); });
   for (const h of ["createWall", "updateWall", "deleteWall"]) Hooks.on(h, () => { forgetRegions(); schedule(); });
-  Hooks.on("deleteAmbientLight", () => schedule());
-  // A dragged directional light's copy goes away on drop / cancel.
-  Hooks.on("destroyAmbientLight", light => { if (light?.isPreview && lightKind(light.document) === "directional") schedule(); });
+  // Slow Doors (with its hook): a door's edges change while it slides; re-check at the throttle's pace.
+  Hooks.on("slowDoors.edgesChanged", () => { forgetRegions(); schedule(); });
+  for (const h of ["createAmbientLight", "deleteAmbientLight"]) Hooks.on(h, () => schedule());
+  Hooks.on("destroyAmbientLight", light => { if (light?.isPreview) schedule(); });
   Hooks.on("updateAmbientLight", (doc, changes) => {
-    if (lightKind(doc) === "directional" || foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.${FLAG_KEY}`)) schedule();
+    if (lightKind(doc) === "directional" || bounceFlags(doc).on || foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.${FLAG_KEY}`)) schedule();
   });
+  // Token lights: they move with their token (when the world's "Token lights bounce" is on).
+  const tokenLit = t => { const l = t?.document?.light; return !!l && ((Number(l.dim) || 0) > 0 || (Number(l.bright) || 0) > 0); };
+  const tokensOn = () => { try { return game.settings.get(MODULE_ID, S("tokens")); } catch { return false; } };
+  Hooks.on("refreshToken", (token, flags) => {
+    if (!tokensOn() || !tokenLit(token)) return;
+    if (!flags || flags.refreshPosition || flags.refreshElevation || flags.refreshState) schedule();
+  });
+  Hooks.on("updateToken", doc => { if (tokensOn() && (doc.light || state.sources.size)) schedule(); });
+  for (const h of ["createToken", "deleteToken"]) Hooks.on(h, () => { if (tokensOn()) schedule(); });
   Hooks.on("penumbraVisualize", () => drawDebug());
   active = true;
 }
@@ -605,22 +749,22 @@ export function ready() {
   return {
     /** Plan and build again now (normally automatic). */
     refresh: () => { clearTimeout(state.timer); state.timer = null; rebuild(); },
-    /** What was built: per light, its enclosed areas (size, sun share, lift, floor and tint colours) and how many shaded parts got light. */
+    /** What was built: the lights that bounce, and per enclosed area its size, lift, colours and which lights feed it. */
     diagnose: () => {
       const hex = c => (c ? `#${toHex(c).toString(16).padStart(6, "0")}` : null);
       const g = canvas.dimensions?.size ?? 100;
-      const out = state.plans.map(({ light, plan, rooms }) => ({
-        light, areas: rooms.length,
-        rooms: [...new Set(plan.map(b => b.room))].map(room => {
-          const parts = plan.filter(b => b.room === room), b = parts[0];
-          const c = geo.polygonCentroid(room);
+      const report = {
+        sources: state.sources.size, regions: state.regions.length, updateMs: throttle(),
+        floor: { src: floor.src, sampled: !!floor.data, error: floor.error }, shaderFailures: { ...shaderFailures },
+        lights: state.plans.map(p => ({ light: p.emitter, kind: p.kind, areas: p.rooms.length })),
+        areas: state.merged.map(b => {
+          const c = geo.polygonCentroid(b.room);
           return {
             at: [Math.round(c.x / g), Math.round(c.y / g)], squares: Math.round(b.roomArea / (g * g)), sunShare: +(b.litArea / b.roomArea).toFixed(3),
-            lift: +b.lift.toFixed(3), openToSky: +(b.open ?? 0).toFixed(2), albedo: +b.albedo.toFixed(2), floor: hex(b.floor), tint: hex(b.tint), shadedParts: parts.length
+            lift: +b.lift.toFixed(3), openToSky: +(b.open ?? 0).toFixed(2), floor: hex(b.floor), tint: hex(b.tint), lights: b.emitters, whole: b.whole
           };
         })
-      }));
-      const report = { sources: state.sources.size, regions: state.regions.length, floor: { src: floor.src, sampled: !!floor.data, error: floor.error }, shaderFailures: { ...shaderFailures }, lights: out };
+      };
       console.log(`${MODULE_ID} | bounce`, report);
       return report;
     },

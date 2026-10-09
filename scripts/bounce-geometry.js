@@ -268,7 +268,7 @@ export function sunnyRooms({ lit, walls, regions, roomFrom, radius, sceneRect, m
       sweeps++;
       const poly = roomFrom(p);
       if (!(poly?.length >= 6)) continue;
-      region = { poly, enclosed: isEnclosed(poly, p, radius, sceneRect), area: polygonArea(poly) };
+      region = { id: regions.length, poly, enclosed: isEnclosed(poly, p, radius, sceneRect), area: polygonArea(poly) };
       regions.push(region);
     }
     if (region.enclosed) found.add(region);
@@ -345,6 +345,7 @@ export function planBounce({ lit, litWalled = null, rooms, floorAt, cfg, lightCo
     // Sun that only gets in because walls are low (missing from the lit area with every wall full height) came from above.
     const throughOpenings = litWalled ? polysArea(clip("intersection", litWalled, [r.poly], Clipper)) : litArea;
     const open = Math.min(1, Math.max(0, 1 - throughOpenings / litArea));
+    const raw = liftAmount({ litArea, roomArea, albedo, strength: cfg.strength, toe: 0, open });
     const lift = liftAmount({ litArea, roomArea, albedo, strength: cfg.strength, toe: cfg.toe, open });
     if (lift < minLift) continue;
     const tint = bounceTint(floor, lightColor, cfg);
@@ -358,7 +359,7 @@ export function planBounce({ lit, litWalled = null, rooms, floorAt, cfg, lightCo
       const origin = interiorPoint(r.poly);
       let reach = 0;
       for (let i = 0; i < r.poly.length; i += 2) reach = Math.max(reach, Math.hypot(r.poly[i] - origin.x, r.poly[i + 1] - origin.y));
-      out.push({ room: r.poly, piece: r.poly, holes: [], origin, radius: reach, bulb, lift, tint, floor, albedo, litArea, roomArea, patch, open });
+      out.push({ region: r.id, whole: true, room: r.poly, piece: r.poly, holes: [], origin, radius: reach, bulb, lift, raw, toe: cfg.toe ?? 0, tint, floor, albedo, litArea, roomArea, patch, open });
       continue;
     }
     for (const s of shade) {
@@ -366,8 +367,47 @@ export function planBounce({ lit, litWalled = null, rooms, floorAt, cfg, lightCo
       const origin = interiorPoint(s.outer, s.holes);
       let reach = 0;
       for (let i = 0; i < s.outer.length; i += 2) reach = Math.max(reach, Math.hypot(s.outer[i] - origin.x, s.outer[i + 1] - origin.y));
-      out.push({ room: r.poly, piece: s.outer, holes: s.holes, origin, radius: reach, bulb, lift, tint, floor, albedo, litArea, roomArea, patch, open });
+      out.push({ region: r.id, whole: false, room: r.poly, piece: s.outer, holes: s.holes, origin, radius: reach, bulb, lift, raw, toe: cfg.toe ?? 0, tint, floor, albedo, litArea, roomArea, patch, open });
     }
+  }
+  return out;
+}
+
+/**
+ * Several lights bouncing in the same area make ONE bounce light there.
+ * Whole-area entries (from planBounce with wholeRooms) of the same region
+ * merge: raw lifts combine like light through layers (1 − Π(1 − raw)), the
+ * area's toe is the highest asked for, the tint is the raw-weighted mix, the
+ * bulb the biggest, and `sun` the first entry that fades by a sun's mask.
+ * Shaded-part entries (a sun with no soft shadows) pass through as they are.
+ * `emitters` lists where each merged entry came from.
+ */
+export function mergeByRoom(entries) {
+  const out = [], byRegion = new Map();
+  for (const e of entries) {
+    if (!e.whole) { out.push({ ...e, emitters: [e.emitter].filter(Boolean) }); continue; }
+    let m = byRegion.get(e.region);
+    if (!m) {
+      m = { ...e, tint: [0, 0, 0], tintWeight: 0, keepDark: 1, emitters: [] };
+      byRegion.set(e.region, m);
+      out.push(m);
+    }
+    const raw = Math.min(1, Math.max(0, e.raw ?? 0));
+    m.keepDark *= 1 - raw;
+    m.toe = Math.max(m.toe ?? 0, e.toe ?? 0);
+    m.bulb = Math.max(m.bulb, e.bulb);
+    m.litArea = Math.max(m.litArea, e.litArea);
+    const w = Math.max(raw, 1e-6);
+    for (let i = 0; i < 3; i++) m.tint[i] += e.tint[i] * w;
+    m.tintWeight += w;
+    if (e.fade && !m.fade) { m.fade = true; m.sun = e.sun; }
+    if (e.emitter) m.emitters.push(e.emitter);
+  }
+  for (const m of byRegion.values()) {
+    m.raw = 1 - m.keepDark;
+    m.lift = m.toe + (1 - m.toe) * m.raw;
+    m.tint = m.tint.map(c => Math.min(1, c / (m.tintWeight || 1)));
+    delete m.keepDark; delete m.tintWeight;
   }
   return out;
 }

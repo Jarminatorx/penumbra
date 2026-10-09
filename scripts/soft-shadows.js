@@ -171,6 +171,8 @@ export function init() {
   // For Bounce: a wall's bottom / top (Wall Height, the default wall height),
   // and a light's mask (where its own light reaches, softly).
   softHooks.wallBounds = wallBounds;
+  // A light's lit area as Foundry's walls cut it (the drawn shape is widened to the whole circle when softened).
+  softHooks.hardShapeOf = source => source?.[KEY]?.hardShape?.points ?? null;
   softHooks.maskOf = source => {
     const st = source?.[KEY];
     return st?.on && st.rt && !st.rt.destroyed && st.rect ? { texture: st.rt, rect: st.rect } : null;
