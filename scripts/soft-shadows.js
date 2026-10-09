@@ -992,6 +992,39 @@ function wallDocument(edge) {
  * `floor` (the light's floor) when it has no bottom either.
  */
 function wallBounds(edge, floor = 0) {
+  const own = edgeHeightBounds(edge);
+  if (own) {
+    // An open top: as tall as the wall the edge belongs to (its own top, or the default wall height).
+    const top = Number.isFinite(own.top) ? own.top : docWallBounds(edge, floor).top;
+    return { bottom: own.bottom, top, from: "edge.heightBounds", doc: true };
+  }
+  return docWallBounds(edge, floor);
+}
+
+/**
+ * An edge's own heights (Slow Doors 1.22+: the open part of a rising,
+ * sinking, garage or iris door while it moves, and the wall above an open
+ * doorway): `edge.heightBounds = { bottom, top }`, absolute elevations in
+ * scene units, top Infinity = as tall as the wall behind it. Such edges stop
+ * light only, belong to the door's Wall, and are kept out of Foundry's sweeps
+ * (so they're never in a source's polygon edges: lightEdges adds them).
+ * Null for any other edge.
+ */
+function edgeHeightBounds(edge) {
+  const hb = edge?.heightBounds;
+  if (!hb || typeof hb !== "object") return null;
+  const bottom = Number(hb.bottom), top = hb.top === undefined || hb.top === null ? Infinity : Number(hb.top);
+  if (!Number.isFinite(bottom) || Number.isNaN(top)) return null;
+  return { bottom, top };
+}
+
+/** Does a light with no height of its own stop at this edge? Only if it's as tall as its wall (else, like an open door, light passes). */
+function blocksHeightless(own, floor = 0) {
+  return own.bottom <= floor + 1e-6 && !Number.isFinite(own.top);
+}
+
+/** A wall's bounds from its document (the previous wallBounds). */
+function docWallBounds(edge, floor = 0) {
   const b = rawWallBounds(edge);
   // Walls with no top of their own: the world's default wall height, if set
   // (0 = as tall as the sky, as core treats them). Real walls only.
@@ -1043,6 +1076,8 @@ function rawWallBounds(edge) {
 
 /** True if an edge belongs to an open door (skipped: light passes). */
 function isOpenDoor(edge) {
+  // Slow Doors' doorway edges belong to an open (or opening) door but aren't its own edge: never skipped.
+  if (edgeHeightBounds(edge)) return false;
   const doc = wallDocument(edge);
   const OPEN = CONST.WALL_DOOR_STATES?.OPEN ?? 1;
   return !!doc?.door && doc.ds === OPEN;
@@ -1109,6 +1144,21 @@ function lightEdges(source, heights, spec) {
       low++;
     }
   }
+  // Slow Doors' doorway edges (edge.heightBounds) are kept out of Foundry's
+  // sweeps, so they're never polygon edges: add those in range, whatever the
+  // light's height. A light with no height stops only at those as tall as
+  // their wall (the rest let its light through, like an open door).
+  if (from === "polygon" && level?.values) {
+    const have = new Set(edges);
+    for (const e of level.values()) {
+      const own = edgeHeightBounds(e);
+      if (!own || have.has(e) || !e?.a || !e?.b) continue;
+      if (heights?.z == null && !blocksHeightless(own, heights?.floor ?? 0)) continue;
+      if (segDist(spec.x, spec.y, e.a.x, e.a.y, e.b.x, e.b.y) >= spec.range) continue;
+      edges.push(e);
+      low++;
+    }
+  }
   return { from, edges, low };
 }
 
@@ -1131,6 +1181,8 @@ function edgesToSegments(edges, from, heights, skipBounds = false) {
     const light = edge.light ?? NONE;
     if (light === NONE) continue;
     if (from !== "polygon" && light === DISTANCE) continue;
+    const own = edgeHeightBounds(edge);
+    if (own && heights?.z == null && !blocksHeightless(own, heights?.floor ?? 0)) continue;
     let topA = Infinity, topB = Infinity, botA = -Infinity, botB = -Infinity;
     if (heights?.z != null) {
       const { bottom, top } = wallBounds(edge, heights.floor);
@@ -1932,6 +1984,9 @@ function diagnose(source) {
 }
 
 /** The feature's API: game.modules.get("penumbra").api.softShadows. */
+/** Internals for the Node tests (test/soft-heights.test.mjs). */
+export const _test = { wallBounds, edgeHeightBounds, isOpenDoor, lightEdges, edgesToSegments };
+
 export function ready() {
   return {
     /** Re-initialize all lights (e.g. after changing settings from a macro). */

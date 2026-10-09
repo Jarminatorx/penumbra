@@ -11,6 +11,7 @@ run test/entry.test.mjs libwrapper
 run test/entry.test.mjs broken
 run test/migration.test.mjs
 run test/soft-geometry.test.mjs
+run test/soft-heights.test.mjs
 run test/spot-geometry.test.mjs
 for m in configure layers none; do run test/spot-mock.test.mjs $m; done
 run test/directional-mock.test.mjs

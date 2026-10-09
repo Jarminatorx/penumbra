@@ -1,0 +1,91 @@
+// Node checks for Soft Shadows' wall heights with Slow Doors' doorway edges
+// (edge.heightBounds, Slow Doors 1.22+), and Directional / Bounce skipping or
+// using them. Run: node test/soft-heights.test.mjs
+let fails = 0, passes = 0;
+const check = (ok, msg) => { if (ok) passes++; else { fails++; console.log("FAIL", msg); } };
+
+const settings = new Map([["softShadows.wallHeight", 0]]);
+globalThis.game = { settings: { get: (m, k) => settings.get(k), register() {} }, i18n: { localize: k => k }, user: { isGM: true } };
+globalThis.CONST = {
+  EDGE_SENSE_TYPES: { NONE: 0, LIMITED: 10, NORMAL: 20, PROXIMITY: 30, DISTANCE: 40 },
+  WALL_DOOR_STATES: { CLOSED: 0, OPEN: 1 }, WALL_DOOR_TYPES: { NONE: 0, DOOR: 1 }
+};
+
+// Walls: a plain one, an open door, a door with Wall Height flags (12 ft).
+const wall = (id, extra = {}) => ({ id, door: 0, ds: 0, flags: {}, ...extra });
+const docs = {
+  plain: wall("plain"),
+  door: wall("door", { door: 1, ds: 1 }),
+  tall: wall("tall", { door: 1, ds: 1, flags: { "wall-height": { bottom: 0, top: 12 } } })
+};
+const placeable = d => ({ document: d });
+const edge = (id, doc, ax, ay, bx, by, extra = {}) => ({ id, type: "wall", a: { x: ax, y: ay }, b: { x: bx, y: by }, light: 20, move: 20, object: placeable(doc), ...extra });
+
+const plainEdge = edge("wall.plain", docs.plain, 0, 0, 100, 0);
+const doorEdge = edge("wall.door", docs.door, 200, 0, 300, 0, { light: 0, move: 0 });            // the open door's own edge (passes)
+const rising = edge("sd.rise", docs.door, 200, 0, 300, 0, { move: 0, heightBounds: { bottom: 4, top: Infinity } });
+const sinkLow = edge("sd.sinkLow", docs.door, 200, 10, 300, 10, { move: 0, heightBounds: { bottom: 0, top: 4 } });
+const above = edge("sd.above", docs.tall, 400, 0, 500, 0, { move: 0, heightBounds: { bottom: 8, top: null } });
+const full = edge("sd.full", docs.door, 200, 20, 300, 20, { move: 0, heightBounds: { bottom: 0, top: Infinity } });
+const far = edge("sd.far", docs.door, 5000, 0, 5100, 0, { move: 0, heightBounds: { bottom: 0, top: Infinity } });
+
+const levelEdges = new Map([plainEdge, doorEdge, rising, sinkLow, above, full, far].map(e => [e.id, e]));
+globalThis.canvas = {
+  dimensions: { size: 100, distance: 5 },
+  edges: levelEdges,
+  walls: { get: id => (docs[id] ? placeable(docs[id]) : null) },
+  scene: { walls: { get: id => docs[id] ?? null } }
+};
+
+const soft = await import("../scripts/soft-shadows.js");
+const { wallBounds, edgeHeightBounds, isOpenDoor, lightEdges, edgesToSegments } = soft._test;
+
+// 1. wallBounds: the edge's own heights first; an open top takes the wall's own top.
+check(edgeHeightBounds(plainEdge) === null && edgeHeightBounds(rising)?.bottom === 4, "edgeHeightBounds: only edges that carry heightBounds");
+check(edgeHeightBounds(above)?.top === Infinity, "heightBounds top null → open (Infinity)");
+check(edgeHeightBounds({ heightBounds: { bottom: "x", top: 4 } }) === null, "heightBounds with a bad bottom is ignored");
+let b = wallBounds(rising, 0);
+check(b.bottom === 4 && b.top === Infinity && b.from === "edge.heightBounds", `rising door, no default height: bottom 4, top open (${JSON.stringify(b)})`);
+b = wallBounds(sinkLow, 0);
+check(b.bottom === 0 && b.top === 4, "sinking door: its own finite top");
+b = wallBounds(above, 0);
+check(b.bottom === 8 && b.top === 12, `the wall above a doorway: top from the door's Wall Height flags (${JSON.stringify(b)})`);
+settings.set("softShadows.wallHeight", 10);
+b = wallBounds(rising, 0);
+check(b.bottom === 4 && b.top === 10, `rising door with a 10 ft default wall height: top 10 (${JSON.stringify(b)})`);
+check(wallBounds(plainEdge, 0).top === 10 && wallBounds(plainEdge, 0).from.includes("default height"), "a plain wall still gets the default height");
+settings.set("softShadows.wallHeight", 0);
+check(wallBounds(plainEdge, 0).top === Infinity && wallBounds(plainEdge, 0).from !== "edge.heightBounds", "a plain wall without heightBounds: unchanged");
+
+// 2. isOpenDoor: the door's own edge yes, its doorway edges no.
+check(isOpenDoor(doorEdge) === true, "the open door's own edge is an open door (skipped)");
+check(isOpenDoor(rising) === false && isOpenDoor(above) === false, "Slow Doors' doorway edges of an open door aren't (they block)");
+
+// 3. lightEdges: the doorway edges are added from the level (they're never polygon edges).
+const source = { shape: { edges: new Set([plainEdge]) }, level: { edges: levelEdges } };
+const spec = { x: 250, y: 100, range: 600 };
+const ids = r => r.edges.map(e => e.id).sort();
+let r = lightEdges(source, { z: 20, floor: 0 }, spec);
+check(r.from === "polygon" && ["sd.above", "sd.full", "sd.rise", "sd.sinkLow"].every(id => ids(r).includes(id)) && !ids(r).includes("sd.far") && !ids(r).includes("wall.door"),
+  `light with a height: every doorway edge in range added, not the far one, not the open door's own edge (${ids(r)})`);
+check(new Set(ids(r)).size === r.edges.length, "no edge added twice");
+r = lightEdges(source, { z: null, floor: 0 }, spec);
+check(JSON.stringify(ids(r)) === JSON.stringify(["sd.full", "wall.plain"]), `light with no height: only doorway edges as tall as their wall (${ids(r)})`);
+
+// 4. edgesToSegments: rising door lets light under it, sinking door has a finite top.
+const k = 100 / 5;
+const seg = (e, heights, from = "polygon") => edgesToSegments([e], from, heights)[0];
+let s = seg(rising, { z: 20, floor: 0 });
+check(s && s.botA === 4 * k && s.topA === Infinity, `rising door: light passes under it (botA ${s?.botA}, topA ${s?.topA})`);
+s = seg(sinkLow, { z: 20, floor: 0 });
+check(s && s.topA === 4 * k && s.botA === -Infinity, `sinking door: a finite top (topA ${s?.topA})`);
+check(seg(rising, { z: null, floor: 0 }, "level") === undefined && seg(full, { z: null, floor: 0 }, "level") !== undefined,
+  "edges from the level, light with no height: a partial doorway edge passes light, a full one stops it");
+
+// 5. Directional: not a full-height wall in its parallel shape (Soft Shadows' mask draws its shadow).
+const fs = await import("node:fs");
+const dirSrc = fs.readFileSync(new URL("../scripts/directional.js", import.meta.url), "utf8");
+check(/if \(edge\.heightBounds\) return null;/.test(dirSrc), "directional: doorway edges left out of the parallel lit shape");
+
+console.log(fails ? `soft heights: ${fails} FAILED` : `soft heights: ${passes} passed`);
+process.exit(fails ? 1 : 0);

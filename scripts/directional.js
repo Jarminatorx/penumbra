@@ -161,6 +161,8 @@ function collectSegments(shape, angleDeg, levelEdges = canvas.edges) {
   const toSegment = (edge, checkDirection) => {
     if (!edge?.a || !edge?.b) return null;
     if (/bound/i.test(edge.type ?? "")) return null;   // canvas / scene / sweep boundaries
+    // Slow Doors' doorway edges (edge.heightBounds) aren't full-height walls: Soft Shadows' mask draws their finite shadows.
+    if (edge.heightBounds) return null;
     const light = edge.light ?? NONE;                  // the edge's light sense
     if (light === NONE || light === DISTANCE) return null;  // a distant sun passes "distance" senses
     if (checkDirection && edge.direction && typeof edge.orientPoint === "function") {
