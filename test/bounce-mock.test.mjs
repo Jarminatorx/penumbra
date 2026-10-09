@@ -115,6 +115,9 @@ const api = bounce.ready();
 const frag = api._test.injectLift("uniform float x;\nvoid main() {\n  if (x > 0.0) { gl_FragColor = vec4(x); }\n  gl_FragColor = vec4(1.0);\n}\n");
 check(frag.includes("uniform float bounceLift;") && /gl_FragColor \*= bounceLift;\n}\n$/.test(frag), "shader: output scaled by bounceLift at the end of main()");
 check(api._test.injectLift("void main() { fragColor = vec4(1.0); }") === null, "shader: unknown output left alone");
+const withUv = api._test.injectLift("varying vec2 vUvs;\nvoid main() {\n  gl_FragColor = vec4(vUvs, 0.0, 1.0);\n}\n");
+check(withUv.includes("gl_FragColor *= bounceLift * bounceShade(vUvs);") && withUv.includes("texture2D(bounceSunMask"), "shader: fades where the sun's mask says the sun is");
+check(api._test.injectLift("#version 300 es\nin vec2 vUvs;\nout vec4 fragColor;\nvoid main() { fragColor = vec4(1.0); }").includes("texture(bounceSunMask"), "shader: GLSL 3 samples with texture()");
 check(api._test.injectLift("out vec4 fragColor;\nvoid main() { fragColor = vec4(1.0); }").includes("fragColor *= bounceLift;"), "shader: GLSL 3 output");
 
 // Built on canvasReady (throttled).
@@ -186,6 +189,23 @@ check(d.lights[0].areas === 6 && d.lights[0].rooms.length === 5 && d.lights[0].r
 sunDoc.flags.penumbra.bounce.toe = 0.3;
 api.refresh();
 check([...canvas.effects.lightSources.values()].every(s => s._penumbraBounce.lift >= 0.3), "toe: every bounce at least that bright");
+
+// The sun softened (its mask available): one bounce light per area, the whole area, fading by the sun's mask.
+const sunMask = { texture: { id: "sunMaskTex" }, rect: new Float32Array([0, 0, W, H]) };
+softHooks.maskOf = src => (src === sun.lightSource ? sunMask : null);
+sunDoc.flags.penumbra.bounce.toe = 0;
+api.refresh();
+const faded = [...canvas.effects.lightSources.values()];
+check(faded.length === 5, `sun softened: one bounce light per sunny area that has shade (A, B, D, E, F) (${faded.length})`);
+const u = faded[0].layers.illumination.shader.uniforms;
+const r0 = faded[0].radius, x0 = faded[0].data.x - r0, y0 = faded[0].data.y - r0;
+check(u.bounceSunOn === 1 && u.bounceSunMask === sunMask.texture && Math.abs(u.bounceSunRect[0] - (0 - x0) / (2 * r0)) < 1e-6 && Math.abs(u.bounceSunRect[2] - W / (2 * r0)) < 1e-6,
+  "the sun's mask and its rect (in the bounce light's own uvs) reach the shaders");
+check(faded.every(s => inBox(s.shape.points, s._penumbraBounce.room)), "each covers its whole area (the sun patch fades out in the shader)");
+sunMask.rect = new Float32Array([100, 0, W, H]);   // the view moved: Soft Shadows redrew the sun's mask elsewhere
+api._test.followSun();
+check(Math.abs(u.bounceSunRect[0] - (100 - x0) / (2 * r0)) < 1e-6, "follows the sun's mask when it moves (every frame)");
+softHooks.maskOf = null;
 
 // Teardown clears.
 Hooks.callAll("canvasTearDown", canvas);

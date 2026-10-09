@@ -168,8 +168,13 @@ export function init() {
   patchDetection();
   installHooks();
   softHooks.finishShapes = finishShapes;
-  // For Bounce: a wall's bottom / top (Wall Height, the default wall height).
+  // For Bounce: a wall's bottom / top (Wall Height, the default wall height),
+  // and a light's mask (where its own light reaches, softly).
   softHooks.wallBounds = wallBounds;
+  softHooks.maskOf = source => {
+    const st = source?.[KEY];
+    return st?.on && st.rt && !st.rt.destroyed && st.rect ? { texture: st.rt, rect: st.rect } : null;
+  };
   active = true;
 }
 
@@ -1515,7 +1520,12 @@ void main() {
   vec4 m = texture2D(uMask, vUv);
   float vis = (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
   float potential = uDarkness * clamp(pot, 0.0, 1.0);
+#ifdef PENUMBRA_LIFT_ONLY
+  // A light that only ever lifts (Bounce): it never counts as missing light.
+  gl_FragColor = vec4(potential * vis, potential * vis, 0.0, 1.0);
+#else
   gl_FragColor = vec4(potential * vis, potential, 0.0, 1.0);
+#endif
 }
 `;
 

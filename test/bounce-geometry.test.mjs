@@ -152,6 +152,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   check(redPlan[0].tint[0] > redPlan[0].tint[1], "a red floor gives a red bounce");
   check(redPlan[0].lift < by.A[0].lift, "a dark red floor bounces less than the default (mid grey)");
   check(planScene({ cfg: { strength: 0 } }).plan.length === 0, "strength 0: no bounce lights at all");
+  // Whole areas (the sun softened: the light fades by the sun's mask): one per sunny area with shade.
+  const whole = geo.planBounce({ ...(() => { const p = planScene(); return { lit: p.lit, rooms: p.rooms }; })(), Clipper, cfg: { ...geo.DEFAULTS }, minPiece: g * g / 2, wholeRooms: true });
+  check(whole.length === 5 && whole.every(b => b.piece === b.room), `whole areas: one each for A, B, D, E, F, covering the area (${whole.length})`);
   // Regions are kept between plans (walls unchanged): no new sweeps.
   const regions = [];
   planScene({ regions });

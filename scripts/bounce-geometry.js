@@ -320,10 +320,12 @@ export function bounceTint(floor, light = [1, 1, 1], { floorBlend = 1, saturatio
  * - floorAt(polys): [r, g, b] 0–1 of the floor under them (or null)
  * - cfg: { strength, floorBlend, saturation, toe }, lightColor [r, g, b]
  * - minPiece: shaded parts smaller than this (px²) get no light of their own
- * Returns one entry per shaded part that gets bounce:
+ * - wholeRooms: one entry per area, its whole outline (the light fades where
+ *   the sun is by itself, from the sun's soft mask) instead of one per shaded part
+ * Returns one entry per shaded part (or area) that gets bounce:
  * { room, piece, holes, origin, radius, bulb, lift, tint, floor, albedo, litArea, roomArea, patch }.
  */
-export function planBounce({ lit, rooms, floorAt, cfg, lightColor = [1, 1, 1], Clipper, minPiece = 0, minLift = 0.005 }) {
+export function planBounce({ lit, rooms, floorAt, cfg, lightColor = [1, 1, 1], Clipper, minPiece = 0, minLift = 0.005, wholeRooms = false }) {
   const out = [];
   for (const r of rooms) {
     const sunny = clip("intersection", lit, [r.poly], Clipper);
@@ -340,6 +342,14 @@ export function planBounce({ lit, rooms, floorAt, cfg, lightColor = [1, 1, 1], C
     const patchPieces = pieces(sunny);
     const patch = patchPieces.length ? patchPieces.reduce((a, b) => (b.area > a.area ? b : a)).outer : null;
     const bulb = Math.sqrt(litArea / Math.PI);
+    if (wholeRooms) {
+      if (!shade.some(s => s.area >= minPiece)) continue;   // all sun: nothing to lift
+      const origin = interiorPoint(r.poly);
+      let reach = 0;
+      for (let i = 0; i < r.poly.length; i += 2) reach = Math.max(reach, Math.hypot(r.poly[i] - origin.x, r.poly[i + 1] - origin.y));
+      out.push({ room: r.poly, piece: r.poly, holes: [], origin, radius: reach, bulb, lift, tint, floor, albedo, litArea, roomArea, patch });
+      continue;
+    }
     for (const s of shade) {
       if (s.area < minPiece) continue;
       const origin = interiorPoint(s.outer, s.holes);

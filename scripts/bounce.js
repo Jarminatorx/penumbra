@@ -75,9 +75,31 @@ export function registerSettings() {
 /*  Shaders: scale the light down to the lift   */
 /* -------------------------------------------- */
 
-const BOUNCE_GLSL = "\nuniform float bounceLift;\n";
+/*
+ * Each layer's output is scaled by bounceLift × bounceShade(vUvs): the lift,
+ * and where the sun itself is (its Soft Shadows mask: bounceSunMask over
+ * bounceSunRect, in this light's own vUvs) the bounce fades out by as much,
+ * so it meets the sun's soft edges smoothly and the sun patch isn't lit twice.
+ * bounceSunOn 0 (the sun isn't softened): no fade (the light is clipped to
+ * the shade instead).
+ */
+const bounceGlsl = tex => `
+uniform float bounceLift;
+uniform sampler2D bounceSunMask;
+uniform vec4 bounceSunRect;
+uniform float bounceSunOn;
+float bounceShade(vec2 uv) {
+  if (bounceSunOn < 0.5) return 1.0;
+  vec2 q = (uv - bounceSunRect.xy) / bounceSunRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = ${tex}(bounceSunMask, q);
+  float sun = (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+  return 1.0 - sun;
+}
+`;
+const BOUNCE_UNIFORMS = () => ({ bounceLift: 0, bounceSunMask: globalThis.PIXI?.Texture?.WHITE ?? null, bounceSunRect: new Float32Array([0, 0, 1, 1]), bounceSunOn: 0 });
 
-/** Declare bounceLift before main() and scale the output by it at the end of main(). */
+/** Declare the bounce uniforms before main() and scale the output at the end of main(). */
 function injectLift(src) {
   if (typeof src !== "string") return null;
   const mainIdx = src.search(/void\s+main\s*\(\s*(?:void)?\s*\)\s*\{/);
@@ -89,13 +111,15 @@ function injectLift(src) {
     else if (src[i] === "}" && --depth === 0) { close = i; break; }
   }
   if (close < 0) return null;
+  const es3 = /#version\s+300\s+es/.test(src);
   let out = "gl_FragColor";
-  if (!src.includes("gl_FragColor")) {
+  if (es3 || !src.includes("gl_FragColor")) {
     const m = src.match(/out\s+(?:(?:highp|mediump|lowp)\s+)?vec4\s+(\w+)\s*;/);
     if (!m) return null;
     out = m[1];
   }
-  return `${src.slice(0, mainIdx)}${BOUNCE_GLSL}${src.slice(mainIdx, close)}\n  ${out} *= bounceLift;\n${src.slice(close)}`;
+  const shade = src.includes("vUvs") ? " * bounceShade(vUvs)" : "";
+  return `${src.slice(0, mainIdx)}${bounceGlsl(es3 ? "texture" : "texture2D")}${src.slice(mainIdx, close)}\n  ${out} *= bounceLift${shade};\n${src.slice(close)}`;
 }
 
 const liftShaders = new Map();
@@ -114,12 +138,12 @@ function liftShaderFor(Base) {
         ? class extends Base {
           static penumbraBounce = true;
           static _createFragmentShader(...args) { const out = super._createFragmentShader(...args); return injectLift(out) ?? out; }
-          static get defaultUniforms() { return { ...(super.defaultUniforms ?? {}), bounceLift: 0 }; }
+          static get defaultUniforms() { return { ...(super.defaultUniforms ?? {}), ...BOUNCE_UNIFORMS() }; }
         }
         : class extends Base {
           static penumbraBounce = true;
           static fragmentShader = frag;
-          static get defaultUniforms() { return { ...(super.defaultUniforms ?? {}), bounceLift: 0 }; }
+          static get defaultUniforms() { return { ...(super.defaultUniforms ?? {}), ...BOUNCE_UNIFORMS() }; }
         };
       Object.defineProperty(Derived, "name", { value: `PenumbraBounce${Base.name || "Shader"}` });
     } else shaderFailures[Base.name] = "unexpected fragment source";
@@ -131,10 +155,36 @@ function liftShaderFor(Base) {
   return Derived;
 }
 
+/** The sun's mask in this bounce light's vUvs (null: not softened, no fade). */
+function sunMaskFor(src) {
+  const mask = src._penumbraSun ? softHooks.maskOf?.(src._penumbraSun) : null;
+  if (!mask) return null;
+  const r = src.radius || src.data?.dim || 1, x0 = src.data.x - r, y0 = src.data.y - r;
+  const [rx, ry, rw, rh] = mask.rect;
+  return { texture: mask.texture, rect: [(rx - x0) / (2 * r), (ry - y0) / (2 * r), rw / (2 * r), rh / (2 * r)] };
+}
+
 function setLift(src, shaders) {
   const lift = src._penumbraBounce?.lift ?? 0;
+  const sun = src._penumbraBounce?.fade ? sunMaskFor(src) : null;
   const list = shaders ?? Object.values(src.layers ?? {}).map(l => l?.shader ?? l?.mesh?.shader).filter(Boolean);
-  for (const s of list) if (s?.uniforms && "bounceLift" in s.uniforms) s.uniforms.bounceLift = lift;
+  for (const s of list) {
+    const u = s?.uniforms;
+    if (!u || !("bounceLift" in u)) continue;
+    u.bounceLift = lift;
+    if (!("bounceSunOn" in u)) continue;
+    u.bounceSunOn = sun ? 1 : 0;
+    if (sun) {
+      u.bounceSunMask = sun.texture;
+      if (u.bounceSunRect instanceof Float32Array) u.bounceSunRect.set(sun.rect);
+      else u.bounceSunRect = new Float32Array(sun.rect);
+    }
+  }
+}
+
+/** The sun's mask moves with the view (Soft Shadows redraws it on pans): follow it every frame while bounce lights exist. */
+function followSun() {
+  for (const src of state.sources.values()) if (src._penumbraBounce?.fade) { try { setLift(src); } catch { /* gone */ } }
 }
 
 /* -------------------------------------------- */
@@ -144,6 +194,7 @@ function setLift(src, shaders) {
 const BOUNCE_POTENTIAL = {
   key: "bounce",
   glsl: `
+#define PENUMBRA_LIFT_ONLY
 uniform float uLift;
 float penumbraPotential(vec2 uv) {
   if (length(uv * 2.0 - 1.0) > 1.0) return -1.0;
@@ -162,9 +213,10 @@ function getSourceClass() {
     /** Soft Shadows: we call finishShapes after clipping to the room. */
     static penumbraFinishesShapes = true;
     /**
-     * Soft Shadows' shadow overlay: a bounce light "would give" only its lift
-     * (not a full light), so where it reaches, the sun's shadow overlay is
-     * lifted by the same share as the lighting, no more.
+     * Soft Shadows' shadow overlay: a bounce light gives its lift where it
+     * reaches and never counts as missing light (lift only: no dark circles
+     * where it's blocked), so the sun's shadow overlay is lifted by the same
+     * share as the lighting, no more.
      */
     static penumbraPotential = BOUNCE_POTENTIAL;
     _penumbraPotentialUniforms() { return { uLift: this._penumbraBounce?.lift ?? 0 }; }
@@ -355,6 +407,7 @@ function roomFrom(p, radius) {
 }
 
 function clearSources() {
+  canvas?.app?.ticker?.remove?.(followSun);
   for (const src of state.sources.values()) {
     try { src.destroy(); } catch (err) { console.error(MODULE_ID, err); }
     canvas.effects?.lightSources?.delete?.(src.sourceId);
@@ -398,14 +451,19 @@ function rebuild() {
     const before = state.regions.length;
     const lit = geo.sunLitArea({ rect, toLight: dir.toLight, altitude: Number(dir.altitude) || 45, floor: floorElev, pxPerUnit, segments: walls.light, parallelLit: parallelLitPolygon, Clipper });
     const rooms = geo.sunnyRooms({ lit, walls: walls.move, regions: state.regions, roomFrom: p => roomFrom(p, radius), radius, sceneRect: rect, minArea: g * g / 8, Clipper });
+    // The sun softened: one bounce light per area, fading where the sun is (its mask: soft edges match).
+    // Not softened: one per shaded part, clipped to it (hard edges, as the sun's).
+    const fade = !!softHooks.maskOf?.(light.lightSource);
     const plan = geo.planBounce({
-      lit, rooms, floorAt, Clipper, minPiece: g * g / 2, lightColor: colorOf(doc),
+      lit, rooms, floorAt, Clipper, minPiece: g * g / 2, lightColor: colorOf(doc), wholeRooms: fade,
       cfg: { strength: num(cfg.strength, 1), floorBlend: num(cfg.floorBlend, 1), saturation: num(cfg.saturation, 1), toe: num(cfg.toe, 0) }
     });
+    for (const b of plan) { b.fade = fade; b.sun = light.lightSource; }
     state.plans.push({ light: doc.id, plan, lit, rooms });
     log(`light=${doc.id}${light.isPreview ? " (dragged)" : ""} walls=${walls.light.length}/${walls.move.length} areas=${rooms.length} parts=${plan.length} sweeps=${state.regions.length - before} ${rooms.map(r => r.poly.length / 2).join(",")} ms=${(performance.now() - t0).toFixed(1)}`);
     plan.forEach((b, i) => addSource(light, b, i));
   }
+  if ([...state.sources.values()].some(s => s._penumbraBounce?.fade)) canvas.app?.ticker?.add?.(followSun);
   canvas.perception.update({ refreshLighting: true, refreshVision: true });
   drawDebug();
 }
@@ -417,6 +475,7 @@ function addSource(light, b, i) {
   const sourceId = `${MODULE_ID}.bounce.${light.document.id}.${i}`;
   const src = new Cls({ sourceId });
   src._penumbraBounce = b;
+  src._penumbraSun = b.sun;
   const r = Math.max(b.radius + canvas.dimensions.size / 2, 1);
   src.initialize({
     x: b.origin.x, y: b.origin.y, elevation: levelBottom(),
@@ -535,6 +594,6 @@ export function ready() {
       console.log(`${MODULE_ID} | bounce`, report);
       return report;
     },
-    _test: { injectLift, planBounce: geo.planBounce, state }
+    _test: { injectLift, planBounce: geo.planBounce, state, followSun }
   };
 }
