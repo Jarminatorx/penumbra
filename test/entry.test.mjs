@@ -105,9 +105,11 @@ const expected = [
   "penumbra.softShadows.enabled", "penumbra.softShadows.thisClient", "penumbra.softShadows.defaultOn", "penumbra.softShadows.lightSize", "penumbra.softShadows.directionalSize", "penumbra.softShadows.wallHeight", "penumbra.softShadows.shadowStrength", "penumbra.softShadows.quality", "penumbra.softShadows.debug",
   "penumbra.spot.enabled", "penumbra.spot.visualize", "penumbra.spot.debug",
   "penumbra.directional.enabled", "penumbra.directional.updateStep", "penumbra.directional.updateInterval", "penumbra.directional.debug",
-  "penumbra.volumes.enabled", "penumbra.volumes.thisClient", "penumbra.volumes.strength", "penumbra.volumes.quality", "penumbra.volumes.daylight", "penumbra.volumes.defaultOn", "penumbra.volumes.debug"
+  "penumbra.volumes.enabled", "penumbra.volumes.thisClient", "penumbra.volumes.strength", "penumbra.volumes.quality", "penumbra.volumes.daylight", "penumbra.volumes.defaultOn", "penumbra.volumes.debug",
+  "penumbra.bounce.enabled", "penumbra.bounce.debug"
 ];
 check(JSON.stringify(keys) === JSON.stringify(expected), `settings registered, feature-prefixed, in display order (${keys.length})`);
+check(registered["penumbra.bounce.enabled"].default === false && registered["penumbra.bounce.enabled"].requiresReload === true, "Bounce (experimental): world toggle, off by default");
 check(["softShadows", "spot", "directional", "volumes"].every(f => registered[`penumbra.${f}.enabled`].scope === "world" && registered[`penumbra.${f}.enabled`].requiresReload === true),
   "a world master toggle per feature, applied on reload");
 check(PointLightSource.prototype.initialize !== original.pls, "Soft Shadows patched PointLightSource");

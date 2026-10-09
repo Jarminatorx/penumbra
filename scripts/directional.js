@@ -253,7 +253,10 @@ function getSourceClass() {
           const t0 = performance.now();
           const levelEdges = this.level?.edges ?? canvas.edges;
           const { segments, used, from } = collectSegments(this.shape, dir.toLight, levelEdges);
-          replaceShapePoints(this.shape, parallelLitPolygon(canvas.dimensions.sceneRect, dir.toLight, segments));
+          const lit = parallelLitPolygon(canvas.dimensions.sceneRect, dir.toLight, segments);
+          replaceShapePoints(this.shape, lit);
+          // Kept for Bounce: Soft Shadows may replace the shape with the whole scene.
+          this._penumbraLit = lit;
           this._penumbraSegments = segments;
           if (debug) {
             const canvasCount = from === "sweep" ? ` canvas=${collectSegmentsFromCanvasCount(dir.toLight, levelEdges)}` : "";

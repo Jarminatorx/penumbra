@@ -21,5 +21,7 @@ run test/light-config.test.mjs
 run test/volume-geometry.test.mjs
 run test/volume-render.mjs
 run test/volume-pixi.test.mjs
+run test/bounce-geometry.test.mjs
+run test/bounce-mock.test.mjs
 [ $fail = 0 ] && echo "ALL PASSED" || echo "SOME FAILED"
 exit $fail

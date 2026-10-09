@@ -28,7 +28,7 @@ export const LEGACY_IDS = {
 };
 
 /** Features, in the order they appear in settings and on the light sheet. */
-export const FEATURES = ["softShadows", "spot", "directional", "volumes"];
+export const FEATURES = ["softShadows", "spot", "directional", "volumes", "bounce"];
 
 /**
  * Features that started on this client (filled by penumbra.js at init). For a

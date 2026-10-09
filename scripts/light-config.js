@@ -43,6 +43,7 @@ import { MODULE_ID, lightKind, lightLabels, visualized, setVisualized, wrapPath 
 import * as softShadows from "./soft-shadows.js";
 import * as spot from "./spot.js";
 import * as directional from "./directional.js";
+import * as bounce from "./bounce.js";
 import { describeTree } from "./carrier.js";
 
 const UI = {
@@ -717,6 +718,7 @@ function penumbraSections(app, root, doc) {
   keep("fieldset.pn-spot", kind === "spot", () => spot.buildSheetSection(doc, sectionUI));
   keep("fieldset.pn-target", kind === "target", () => spot.buildTargetSection(doc, sectionUI));
   keep("fieldset.pn-directional", kind === "directional", () => directional.buildSheetSection(doc, sectionUI));
+  keep("fieldset.pn-bounce", kind === "directional" && bounce.isActive(), () => bounce.buildSheetSection(doc, sectionUI));
   keep("fieldset.pn-soft-shadows", softShadows.isActive() && kind !== "target", () => softShadows.buildSheetSection(doc, sectionUI));
   return out;
 }
@@ -820,7 +822,8 @@ const SETTING_GROUPS = [
   ["softShadows", "PENUMBRA.Settings.SoftShadows"],
   ["spot", "PENUMBRA.Settings.Spot"],
   ["directional", "PENUMBRA.Settings.Directional"],
-  ["volumes", "PENUMBRA.Settings.Volumes"]
+  ["volumes", "PENUMBRA.Settings.Volumes"],
+  ["bounce", "PENUMBRA.Settings.Bounce"]
 ];
 
 /** Penumbra's rows in the core settings window, grouped under a collapsible heading per feature. */

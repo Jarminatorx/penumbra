@@ -138,8 +138,9 @@ const result = await page.evaluate(async (SHEET) => {
   const spot = await import("http://t/scripts/spot.js");
   const dir = await import("http://t/scripts/directional.js");
   const lc = await import("http://t/scripts/light-config.js");
-  for (const m of [lc, soft, spot, dir]) m.registerSettings();
-  soft.init(); spot.init(); dir.init(); lc.init();
+  const bnc = await import("http://t/scripts/bounce.js");
+  for (const m of [lc, soft, spot, dir, bnc]) m.registerSettings();
+  soft.init(); spot.init(); dir.init(); bnc.init(); lc.init();
   const out = {};
   {
     const ALC = foundry.applications.sheets.AmbientLightConfig;
@@ -375,6 +376,12 @@ const result = await page.evaluate(async (SHEET) => {
   };
   // No All levels box of its own (core's Levels row does it); every number box has a unit column.
   out.dirSheet.allLevels = !!el.querySelector(".pn-all-levels");
+  const bOn = el.querySelector('[name="flags.penumbra.bounce.on"]');
+  out.dirSheet.bounce = { on: bOn?.checked, fields: [...el.querySelectorAll(".pn-bounce [name]")].map(f => f.name), dimmed: el.querySelector(".pn-bounce .pn-row:nth-child(2)")?.classList.contains("pn-na") };
+  bOn.checked = true; bOn.dispatchEvent(new Event("change", { bubbles: true }));
+  await tick();
+  out.dirSheet.bounce.saved = doc.flags.penumbra?.bounce?.on;
+  out.dirSheet.bounce.undimmed = !el.querySelector(".pn-bounce .pn-row:nth-child(2)")?.classList.contains("pn-na");
   out.dirSheet.unitCols = [...el.querySelectorAll(".pn-directional .pn-slide, .pn-directional .pn-field")].every(f => f.lastElementChild?.classList.contains("pn-unit"));
   // Orbit rows dim by mode.
   const orbitSel = el.querySelector('[name="flags.penumbra.directional.orbit"]');
@@ -510,12 +517,14 @@ expect(r.readout.box === "55" && r.readout.saved === 55 && r.readout.slider === 
 expect(r.spotForm.role === "source" && r.spotForm.targetId && r.spotForm.cone === "55", "the form keeps role and target with the beam (safe for lights on the standalone module's flags)");
 expect(r.dirSheet.spotFlags === null && r.dirSheet.targetDeleted && r.dirSheet.dirFlags?.altitude === 45 && r.dirSheet.active === "directional",
   `Directional button on a spotlight: spot flags null, target deleted, directional flags set (${JSON.stringify(r.dirSheet.dirFlags)})`);
-expect(JSON.stringify(r.dirSheet.order) === '["S:pn:type","G:name","G:x","G:y","G:walls","G:rotation","F:Light Appearance","S:pn:directional","G:levels","G:config.negative","F:Tagger","S:pn:shadows"]'
+expect(JSON.stringify(r.dirSheet.order) === '["S:pn:type","G:name","G:x","G:y","G:walls","G:rotation","F:Light Appearance","S:pn:directional","S:pn:bounce","G:levels","G:config.negative","F:Tagger","S:pn:shadows"]'
   && ["altitude", "orbit", "speed", "dayLength", "epoch", "worldEpoch"].every(k => r.dirSheet.fields.includes(`flags.penumbra.directional.${k}`)),
   `directional sheet: Light type, Directional (altitude, orbit, speed, day length; clock anchors kept), Soft Shadows (${r.dirSheet.fields})`);
 expect(r.dirSheet.softSizeUnit === "°" && r.dirSheet.softSizeLabel?.startsWith("AngularSize"), `Soft Shadows size is an angle for directional lights (${r.dirSheet.softSizeLabel}, ${r.dirSheet.softSizeUnit})`);
 expect(JSON.stringify(r.dirSheet.dimmed) === JSON.stringify(["config.angle", "config.attenuation", "config.bright", "config.dim", "elevation"]) && /RotationIsDirection/.test(r.dirSheet.rotationNote),
   `directional: radius, angle, attenuation, elevation hidden; Rotation explained as its direction (${r.dirSheet.dimmed})`);
+expect(r.dirSheet.bounce.on === false && JSON.stringify(r.dirSheet.bounce.fields) === '["flags.penumbra.bounce.on","flags.penumbra.bounce.strength","flags.penumbra.bounce.tint"]' && r.dirSheet.bounce.dimmed && r.dirSheet.bounce.saved === true && r.dirSheet.bounce.undimmed,
+  `directional: Bounce section (off by default, fields named after its flags, rows dimmed until ticked, saved live) (${JSON.stringify(r.dirSheet.bounce)})`);
 expect(r.dirSheet.allLevels === false, "directional: no All levels box of its own (core's Levels row: empty = every level)");
 expect(r.dirSheet.unitCols === true, "number boxes end in a unit column (empty when there's no unit), so they line up");
 expect(r.dirSheet.title === "Name Configuration", `directional sheet title (${r.dirSheet.title})`);

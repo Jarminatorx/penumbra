@@ -26,10 +26,11 @@ import * as softShadows from "./soft-shadows.js";
 import * as spot from "./spot.js";
 import * as directional from "./directional.js";
 import * as volumes from "./volumes.js";
+import * as bounce from "./bounce.js";
 import * as lightConfig from "./light-config.js";
 import { migrateWorld, migrateClient, migrateVolumes } from "./migration.js";
 
-const FEATURES = { softShadows, spot, directional, volumes };
+const FEATURES = { softShadows, spot, directional, volumes, bounce };
 
 /**
  * What started and what didn't, for api.status() and the startup line in the

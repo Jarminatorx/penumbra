@@ -215,5 +215,19 @@
   "PENUMBRA.Volumes.FanOnlyDirectional": "Directional lights only.",
   "PENUMBRA.Settings.Volumes": "Volumetrics",
   "PENUMBRA.Migration.VolumesDone": "Penumbra: Volumetrics settings copied from Penumbra Volumetrics ({lights} lights, {settings} settings). You can disable the old module.",
-  "PENUMBRA.Migration.VolumesErrors": "Penumbra: copying Volumetrics settings had {errors} errors (see the console); it will try again next time."
+  "PENUMBRA.Migration.VolumesErrors": "Penumbra: copying Volumetrics settings had {errors} errors (see the console); it will try again next time.",
+  "PENUMBRA.Settings.Bounce": "Bounce light (experimental)",
+  "PENUMBRA.Bounce.Feature.Name": "Bounce light (experimental)",
+  "PENUMBRA.Bounce.Feature.Hint": "Sunlight coming in through a window or open door lifts the room it lands in, tinted by the floor. Per directional light (its Bounce section). Off: no cost at all. Reloads.",
+  "PENUMBRA.Bounce.Debug.Name": "Bounce debug mode",
+  "PENUMBRA.Bounce.Debug.Hint": "This client only. Draws each lit room (blue), its sun patch (yellow) and the bounce light's centre, and logs each rebuild to the console (F12).",
+  "PENUMBRA.Bounce.Section": "Bounce (experimental)",
+  "PENUMBRA.Bounce.On": "Bounce",
+  "PENUMBRA.Bounce.OnHint": "Light this light lets in through windows and open doors lifts the rooms it lands in. Outdoors and rooms it doesn't reach aren't affected.",
+  "PENUMBRA.Bounce.Strength": "Strength",
+  "PENUMBRA.Bounce.StrengthHint": "How much a room lifts: at 1, half the room (or more) in sun on a white floor gets the light's full brightness back; less sun and darker floors lift less. Up to 2 to push it.",
+  "PENUMBRA.Bounce.Tint": "Tint",
+  "PENUMBRA.Bounce.TintHint": "Floor: the bounce takes the colour of the floor under the sun patch (from the scene's background). Light: the light's own colour.",
+  "PENUMBRA.Bounce.TintFloor": "Floor",
+  "PENUMBRA.Bounce.TintLight": "Light"
 }
