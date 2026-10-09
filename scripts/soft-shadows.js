@@ -114,7 +114,7 @@ export function registerSettings() {
     name: "PENUMBRA.SoftShadows.DirectionalSize.Name",
     hint: "PENUMBRA.SoftShadows.DirectionalSize.Hint",
     scope: "world", config: true, type: Number, default: 1,
-    range: { min: 0, max: 10, step: 0.1 },
+    range: { min: 0, max: 20, step: 0.1 },
     onChange: reinit
   });
   game.settings.register(MODULE_ID, S("wallHeight"), {
@@ -168,6 +168,8 @@ export function init() {
   patchDetection();
   installHooks();
   softHooks.finishShapes = finishShapes;
+  // For Bounce: a wall's bottom / top (Wall Height, the default wall height).
+  softHooks.wallBounds = wallBounds;
   active = true;
 }
 
@@ -318,12 +320,15 @@ function lightConfig(source) {
   const sizeDefault = angularSize(source) ? "directionalSize" : "lightSize";
   const mode = ["on", "off"].includes(f.mode) ? f.mode : "default";
   const num = (v, dflt) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? dflt : Number(v));
-  return {
+  const cfg = {
     mode,
     on: mode === "on" || (mode === "default" && !!setting("defaultOn")),
     size: Math.max(0, num(f.size, Number(setting(sizeDefault)) || 0)),
     darkness: Math.min(1, Math.max(0, num(f.darkness, Number(setting("shadowStrength")) || 0)))
   };
+  // A source may fix some of it (Bounce: its walls always stop it fully).
+  const own = typeof source?._penumbraSoftOverrides === "function" ? source._penumbraSoftOverrides(cfg) : null;
+  return own ? { ...cfg, ...own } : cfg;
 }
 
 /**
@@ -339,7 +344,7 @@ export function buildSheetSection(doc, ui) {
   const dOn = setting("defaultOn") ? L("On") : L("Off");
   const angular = lightKind(doc) === "directional";
   const size = angular
-    ? { label: L("AngularSize"), hint: L("AngularSizeHint"), max: 10, step: 0.1, placeholder: setting("directionalSize"), unit: "°" }
+    ? { label: L("AngularSize"), hint: L("AngularSizeHint"), max: 20, step: 0.1, placeholder: setting("directionalSize"), unit: "°" }
     : { label: L("Size"), hint: L("SizeHint"), max: 4, step: 0.05, placeholder: setting("lightSize"), unit: L("SizeUnit") };
   const val = v => (v === null || v === undefined ? "" : v);
   const fieldset = document.createElement("fieldset");

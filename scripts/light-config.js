@@ -928,11 +928,13 @@ function nudgeLights(direction) {
  */
 function snapLights() {
   wrapPath("foundry.canvas.layers.LightingLayer.prototype.getSnappedPoint", function (wrapped, point, ...args) {
+    // Always chain (libWrapper requires it; pasting lights calls this too), then refine.
+    const core = wrapped(point, ...args);
     const mode = game.settings.get(MODULE_ID, "lightConfig.dragSnap");
-    if (mode === "core" || !point) return wrapped(point, ...args);
+    if (mode === "core" || !point) return core;
     if (mode === "free") return { x: Math.round(point.x), y: Math.round(point.y) };
     const M = CONST.GRID_SNAPPING_MODES, grid = canvas.grid;
-    if (!M || !grid || grid.isGridless || typeof grid.getSnappedPoint !== "function") return wrapped(point, ...args);
+    if (!M || !grid || grid.isGridless || typeof grid.getSnappedPoint !== "function") return core;
     return grid.getSnappedPoint(point, { mode: M.CENTER | M.VERTEX | M.CORNER | M.SIDE_MIDPOINT, resolution: mode === "finer" ? 4 : 2 });
   }, path => console.warn(`${MODULE_ID} | light config | can't patch ${path}: lights snap as in core`));
 }

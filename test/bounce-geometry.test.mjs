@@ -28,8 +28,10 @@ export function sceneWalls(layout = L, { doorOpen = true } = {}) {
     const t0 = Math.min(t(p), t(q)), t1 = Math.max(t(p), t(q));
     return t1 > 1e-6 && t0 < 1 - 1e-6 ? [Math.max(0, t0), Math.min(1, t1)] : null;
   };
-  const add = (a, b, kind, id) => walls.push({ ax: a[0] * g, ay: a[1] * g, bx: b[0] * g, by: b[1] * g, kind, id });
+  let top = Infinity;
+  const add = (a, b, kind, id) => walls.push({ ax: a[0] * g, ay: a[1] * g, bx: b[0] * g, by: b[1] * g, kind, id, bottom: 0, top });
   for (const r of layout.rooms) {
+    top = r.court ? layout.courtTop : layout.roomTop;
     const openings = [...(r.windows ?? []).map(w => [w[0], w[1], "window"]), ...(r.doors ?? []).map(d => [d[0], d[1], doorOpen && d[2] === "open" ? "open" : "door"])];
     for (let i = 0; i < r.outline.length; i++) {
       const a = r.outline[i], b = r.outline[(i + 1) % r.outline.length];
@@ -65,9 +67,10 @@ export function raySweep(o, segs, radius, rays = 1440) {
   return pts;
 }
 
-/** Plan the bounce for the test scene's sun. */
-export function planScene({ layout = L, doorOpen = true, strength = 0.5, tint = "floor", floorAt = null } = {}) {
+/** Plan the bounce for the test scene's sun (as bounce.js does, with stand-ins for Foundry). */
+export function planScene({ layout = L, doorOpen = true, cfg = {}, floorAt = null, regions = [] } = {}) {
   const g = layout.grid.size, W = layout.squares[0] * g, H = layout.squares[1] * g;
+  const rect = { x: 0, y: 0, width: W, height: H };
   const walls = sceneWalls(layout, { doorOpen });
   // Sun: rotation = travel direction (0 = south); toLight angle (0 = east, 90 = south) is the opposite way.
   const rot = layout.sun.rotation * Math.PI / 180;
@@ -75,15 +78,11 @@ export function planScene({ layout = L, doorOpen = true, strength = 0.5, tint = 
   const toLight = (Math.atan2(-travel.y, -travel.x) * 180) / Math.PI;
   const blocksLight = walls.filter(w => w.kind === "wall" || w.kind === "door");
   const blocksMove = walls.filter(w => w.kind !== "open");
-  const lit = parallelLitPolygon({ x: 0, y: 0, width: W, height: H }, toLight, blocksLight);
-  const openings = walls.filter(w => w.kind === "window" || w.kind === "open");
+  const lit = geo.sunLitArea({ rect, toLight, altitude: layout.sun.altitude, floor: 0, pxPerUnit: g / layout.grid.distance, segments: blocksLight, parallelLit: parallelLitPolygon, Clipper });
   const radius = 40 * g;
-  const plan = geo.planBounce({
-    lit, travel, openings, radius, Clipper, cfg: { strength, tint },
-    roomFrom: p => raySweep(p, blocksMove, radius),
-    floorAt
-  });
-  return { plan, lit, walls, travel, W, H };
+  const rooms = geo.sunnyRooms({ lit, walls: blocksMove, regions, roomFrom: p => raySweep(p, blocksMove, radius), radius, sceneRect: rect, minArea: g * g / 8, Clipper });
+  const plan = geo.planBounce({ lit, rooms, floorAt, Clipper, cfg: { ...geo.DEFAULTS, on: true, ...cfg }, minPiece: g * g / 2 });
+  return { plan, lit, rooms, walls, travel, W, H, regions };
 }
 
 /** The room (by layout id) a planned bounce lights. */
@@ -97,38 +96,68 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   check(geo.polygonArea([0, 0, 10, 0, 10, 10, 0, 10]) === 100, "area");
   const c = geo.polygonCentroid([0, 0, 10, 0, 10, 10, 0, 10]);
   check(c.x === 5 && c.y === 5, "centroid");
+  const sq = [0, 0, 100, 0, 100, 100, 0, 100];
   check(geo.isEnclosed(raySweep({ x: 50, y: 50 }, [], 500), { x: 50, y: 50 }, 500) === false, "open ground isn't enclosed");
   const box = [{ ax: 0, ay: 0, bx: 100, by: 0 }, { ax: 100, ay: 0, bx: 100, by: 100 }, { ax: 100, ay: 100, bx: 0, by: 100 }, { ax: 0, ay: 100, bx: 0, by: 0 }];
   check(geo.isEnclosed(raySweep({ x: 50, y: 50 }, box, 500), { x: 50, y: 50 }, 500) === true, "a closed box is enclosed");
+  check(geo.isEnclosed(raySweep({ x: 50, y: 50 }, box, 500), { x: 50, y: 50 }, 500, { x: 0, y: 0, width: 100, height: 100 }) === false, "…unless it's the scene's own edge");
+  const ring = geo.pieces(geo.clip("difference", [sq], [[25, 25, 75, 25, 75, 75, 25, 75]], Clipper));
+  check(ring.length === 1 && ring[0].holes.length === 1 && Math.abs(ring[0].area - 7500) < 1, "pieces: a ring is one piece with a hole");
+  const ip = geo.interiorPoint(ring[0].outer, ring[0].holes);
+  check(!geo.pointInPolygon([25, 25, 75, 25, 75, 75, 25, 75], ip.x, ip.y) && geo.pointInPolygon(sq, ip.x, ip.y), `interior point avoids the hole (${ip.x.toFixed(0)}, ${ip.y.toFixed(0)})`);
   check(geo.liftAmount({ litArea: 0, roomArea: 100 }) === 0, "no sun, no lift");
   check(geo.liftAmount({ litArea: 50, roomArea: 100, albedo: 1, strength: 1 }) === 1, "half the room in sun, white floor: full strength");
-  const t = geo.bounceTint([0.5, 0.2, 0.2], [1, 1, 1], "floor");
-  check(t[0] === 1 && t[1] < 1 && t[1] > 0.4, `floor tint keeps the hue, not the darkness (${t.map(v => v.toFixed(2))})`);
-  check(JSON.stringify(geo.bounceTint([0.5, 0.2, 0.2], [1, 0.9, 0.8], "light")) === "[1,0.9,0.8]", "tint 'light': the light's colour");
+  const lo = geo.liftAmount({ litArea: 5, roomArea: 100, albedo: 0.3, strength: 1 });
+  check(Math.abs(geo.liftAmount({ litArea: 5, roomArea: 100, albedo: 0.3, strength: 1, toe: 0.2 }) - (0.2 + 0.8 * lo)) < 1e-12, "toe raises the low end: toe + (1 − toe) × lift");
+  check(geo.liftAmount({ litArea: 5, roomArea: 100, strength: 5 }) > geo.liftAmount({ litArea: 5, roomArea: 100, strength: 1 }), "strength above 1 pushes a faint room up");
+  const red = [0.5, 0.2, 0.2];
+  const t1 = geo.bounceTint(red, [1, 1, 1], { floorBlend: 1, saturation: 1 });
+  check(t1[0] === 1 && t1[1] < 0.5, `floor tint: the floor's hue, not its darkness (${t1.map(v => v.toFixed(2))})`);
+  check(JSON.stringify(geo.bounceTint(red, [1, 0.9, 0.8], { floorBlend: 0 })) === "[1,0.9,0.8]", "floor blend 0: the light's colour");
+  const half = geo.bounceTint(red, [1, 1, 1], { floorBlend: 0.5 });
+  check(half[1] > t1[1] && half[1] < 1, "floor blend 0.5: halfway");
+  const sat0 = geo.bounceTint(red, [1, 1, 1], { saturation: 0 }), sat2 = geo.bounceTint(red, [1, 1, 1], { saturation: 2 });
+  check(sat0.every(v => Math.abs(v - 1) < 1e-9) && sat2[1] < t1[1], `saturation 0: grey (white light); 2: stronger (${sat2.map(v => v.toFixed(2))})`);
+  // Shadow bands: a 10 ft wall, sun at 45°, 20 px per ft: 200 px long.
+  const band = geo.shadowBand({ ax: 0, ay: 0, bx: 100, by: 0 }, { x: 0, y: 1 }, 0, 200);
+  check(Math.abs(geo.polygonArea(band) - 20000) < 1e-6, "a wall's shadow band");
+  const litLow = geo.sunLitArea({ rect: { x: -500, y: -500, width: 1000, height: 1000 }, toLight: -90, altitude: 45, floor: 0, pxPerUnit: 20,
+    segments: [{ ax: 0, ay: 0, bx: 100, by: 0, bottom: 0, top: 10 }], parallelLit: parallelLitPolygon, Clipper });
+  check(!geo.pointInPolygons(litLow, 50, 100) && geo.pointInPolygons(litLow, 50, 300) && geo.pointInPolygons(litLow, 50, -100),
+    "a 10 ft wall in a 45° sun shades 200 px behind it, then sun again");
 
   // The test scene.
-  const { plan } = planScene();
-  const by = Object.fromEntries(plan.map(b => [roomOf(b), b]));
-  const summary = plan.map(b => `${roomOf(b)}: lift ${b.lift.toFixed(3)} sun ${(b.litArea / b.roomArea * 100).toFixed(0)}% openings ${b.openings.length}`);
-  console.log(summary.join("\n"));
-  check(JSON.stringify(Object.keys(by).sort()) === '["A","B","C","D","E"]', `bounce in rooms A–E, not in the courtyard or outdoors (${Object.keys(by)})`);
-  check(by.C?.openings.length === 3, "glass wall: its three panes make one room");
-  check(by.B.lift < by.A.lift && by.A.lift < by.C.lift, "lift grows with how much sun gets in: slit hall < window room < glass wall");
+  const { plan, rooms, lit } = planScene();
+  const by = {};
+  for (const b of plan) (by[roomOf(b)] ??= []).push(b);
+  console.log(Object.entries(by).map(([k, v]) => `${k}: lift ${v[0].lift.toFixed(3)} sun ${(v[0].litArea / v[0].roomArea * 100).toFixed(0)}% shaded parts ${v.length}`).join("\n"));
+  check(rooms.length === 6, `six enclosed areas hold sun: A–F (courtyard too) (${rooms.length})`);
+  check(JSON.stringify(Object.keys(by).sort()) === '["A","B","D","E","F"]', `bounce in A, B, D, E and the courtyard; the glass room is all sun, nothing left to lift (${Object.keys(by)})`);
+  check(by.A.length === 2, "window room: the shade either side of the sun strip, each its own bounce light");
+  check(plan.every(b => geo.polysArea(geo.clip("intersection", lit, [b.piece], Clipper)) < b.roomArea * 0.002), "no bounce where the sun already is");
+  check(by.B[0].lift < by.A[0].lift, "slit hall lifts less than the window room");
   const g = L.grid.size;
-  const inRoom = (b, id) => { const r = L.rooms.find(x => x.id === id); return b.room.every((v, i) => i % 2 ? true : geo.pointInPolygon(r.outline.flatMap(([x, y]) => [x * g, y * g]), (b.room[i] - (b.room[i] - b.origin.x) * 0.01), (b.room[i + 1] - (b.room[i + 1] - b.origin.y) * 0.01))); };
-  check(inRoom(by.A, "A"), "window room: its room stops at its walls and window (no leak outside)");
+  const inRoom = (b, id) => { const r = L.rooms.find(x => x.id === id).outline.flatMap(([x, y]) => [x * g, y * g]); return geo.polysArea(geo.clip("difference", [b.piece], [r], Clipper)) < 1; };
+  check(by.A.every(b => inRoom(b, "A")), "window room: its bounce stays inside it");
+  // The courtyard: the sun comes over its 10 ft walls; the band behind the south wall is shaded.
+  check(by.F.every(b => inRoom(b, "F")) && by.F[0].litArea / by.F[0].roomArea > 0.5, "courtyard: mostly sunny, its shaded band gets bounce");
   // E: the open door lets the room reach into the corridor; closed, it doesn't.
-  const corridorX = 56.5 * g;   // seen from the patch: a wedge of the corridor past the door
-  check(by.E.room.some((v, i) => i % 2 === 0 && v > corridorX), "room + corridor: an open door lets the lift into the corridor");
-  const closed = Object.fromEntries(planScene({ doorOpen: false }).plan.map(b => [roomOf(b), b]));
-  check(closed.E && !closed.E.room.some((v, i) => i % 2 === 0 && v > corridorX), "door closed: the corridor isn't part of the room");
-  check(closed.E.lift > by.E.lift, "door closed: a smaller room, so a little more lift");
+  const corridorX = 56.5 * g;   // seen from the sun patch: a wedge of the corridor past the door
+  check(by.E.some(b => b.room.some((v, i) => i % 2 === 0 && v > corridorX)), "room + corridor: an open door lets the lift into the corridor");
+  const closedPlan = planScene({ doorOpen: false }).plan.filter(b => roomOf(b) === "E");
+  check(closedPlan.length && !closedPlan.some(b => b.room.some((v, i) => i % 2 === 0 && v > corridorX)), "door closed: the corridor isn't part of the room");
+  check(closedPlan[0].lift > by.E[0].lift, "door closed: a smaller room, so a little more lift");
   // Floor tint: the red rug in A.
-  const red = planScene({ floorAt: () => [0.55, 0.18, 0.18] }).plan.find(b => roomOf(b) === "A");
-  check(red.tint[0] > red.tint[1] && red.tint[0] > red.tint[2], "a red floor gives a red bounce");
-  check(red.lift < by.A.lift, "a dark red floor bounces less than the default (mid grey)");
-  // Strength 0: nothing.
-  check(planScene({ strength: 0 }).plan.length === 0, "strength 0: no bounce lights at all");
+  const redPlan = planScene({ floorAt: () => [0.55, 0.18, 0.18] }).plan.filter(b => roomOf(b) === "A");
+  check(redPlan[0].tint[0] > redPlan[0].tint[1], "a red floor gives a red bounce");
+  check(redPlan[0].lift < by.A[0].lift, "a dark red floor bounces less than the default (mid grey)");
+  check(planScene({ cfg: { strength: 0 } }).plan.length === 0, "strength 0: no bounce lights at all");
+  // Regions are kept between plans (walls unchanged): no new sweeps.
+  const regions = [];
+  planScene({ regions });
+  const n = regions.length;
+  planScene({ regions });
+  check(n > 0 && regions.length === n, `regions reused while walls stay put (${n})`);
 
   console.log(fails ? `bounce geometry: ${fails} FAILED` : `bounce geometry: ${passes} passed`);
   process.exit(fails ? 1 : 0);

@@ -523,7 +523,7 @@ expect(JSON.stringify(r.dirSheet.order) === '["S:pn:type","G:name","G:x","G:y","
 expect(r.dirSheet.softSizeUnit === "°" && r.dirSheet.softSizeLabel?.startsWith("AngularSize"), `Soft Shadows size is an angle for directional lights (${r.dirSheet.softSizeLabel}, ${r.dirSheet.softSizeUnit})`);
 expect(JSON.stringify(r.dirSheet.dimmed) === JSON.stringify(["config.angle", "config.attenuation", "config.bright", "config.dim", "elevation"]) && /RotationIsDirection/.test(r.dirSheet.rotationNote),
   `directional: radius, angle, attenuation, elevation hidden; Rotation explained as its direction (${r.dirSheet.dimmed})`);
-expect(r.dirSheet.bounce.on === false && JSON.stringify(r.dirSheet.bounce.fields) === '["flags.penumbra.bounce.on","flags.penumbra.bounce.strength","flags.penumbra.bounce.tint"]' && r.dirSheet.bounce.dimmed && r.dirSheet.bounce.saved === true && r.dirSheet.bounce.undimmed,
+expect(r.dirSheet.bounce.on === false && JSON.stringify(r.dirSheet.bounce.fields) === '["flags.penumbra.bounce.on","flags.penumbra.bounce.strength","flags.penumbra.bounce.floorBlend","flags.penumbra.bounce.saturation","flags.penumbra.bounce.toe"]' && r.dirSheet.bounce.dimmed && r.dirSheet.bounce.saved === true && r.dirSheet.bounce.undimmed,
   `directional: Bounce section (off by default, fields named after its flags, rows dimmed until ticked, saved live) (${JSON.stringify(r.dirSheet.bounce)})`);
 expect(r.dirSheet.allLevels === false, "directional: no All levels box of its own (core's Levels row: empty = every level)");
 expect(r.dirSheet.unitCols === true, "number boxes end in a unit column (empty when there's no unit), so they line up");

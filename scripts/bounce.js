@@ -1,40 +1,43 @@
 /**
- * Penumbra – Bounce (experimental): sunlight coming in through a window lifts
- * the room it lands in.
+ * Penumbra – Bounce (experimental): where sunlight lands inside an enclosed
+ * area (a room it gets into through a window or open door, a courtyard it
+ * gets into over low walls), the rest of that area is lifted a little.
  *
  * For each directional light with Bounce on (flags.penumbra.bounce), on the
- * level being viewed:
- * - its lit area (the parallel shape Directional builds, source._penumbraLit)
- *   and the walls that let light through but not people (windows) or are open
- *   doors give the openings the sun comes in by;
- * - the room behind each one is Foundry's own movement sweep from just inside
- *   it (windows stop it, open doors don't), kept only if it closes (outdoors
- *   reaches the sweep's limit);
- * - lit share of the room × floor brightness × Strength = the lift; the
- *   floor's colour under the sun patch (sampled from the scene background) tints it
- *   (bounce-geometry.js planBounce);
- * - each room gets one client-side light source: centred on the sun patch,
- *   reaching the whole room, clipped to it, flat, scaled down to the lift in
- *   its shaders, and softened by Soft Shadows with a bulb the size of the patch
- *   (so it fades round corners instead of stopping on a line). It's a real
- *   light source, so it counts for vision.
- * Rebuilt (throttled) when the light re-initializes (moves, orbits, sheet
- * edits), walls change or the canvas is drawn; nothing per frame otherwise.
+ * level being viewed (the maths is in bounce-geometry.js):
+ * - where the sun lands: the walls that stop light, with their heights (Soft
+ *   Shadows' wall bounds: Wall Height, the default wall height), each lower
+ *   wall casting a band height ÷ tan(altitude) long;
+ * - that lit area cut at every wall that stops movement, each piece looked up
+ *   in Foundry's movement sweep from inside it; sweeps that close (not reaching
+ *   their limit or the scene's edge) are enclosed areas. Sweeps are kept until
+ *   walls change (they don't depend on the sun);
+ * - per enclosed area with sun: lift (sunlit share, floor brightness under the
+ *   sun, Strength, Toe) and tint (floor colour under the sun, Floor colour
+ *   blend, Saturation); its parts NOT in sun each get one client-side light
+ *   source: flat, clipped to that part, scaled down to the lift in its shaders,
+ *   walls always stopping it fully, softened by Soft Shadows with a bulb the
+ *   size of the sun patch. Real light sources, so they count for vision.
+ * Rebuilt (throttled) when a directional light re-initializes (moves, orbits,
+ * is dragged, sheet edits), walls change or the canvas is drawn; nothing per
+ * frame otherwise.
  *
  * Settings: bounce.enabled (world master toggle, off by default while
- * experimental), bounce.debug (client: log, draw rooms and patches).
- * Doesn't import other features: reads Directional's data off the source.
+ * experimental), bounce.debug (client: log, draw areas and patches).
+ * Doesn't import other features: reads Directional's direction off the
+ * placeable and wall heights through softHooks.
  */
 
 import { MODULE_ID, makeLogger, readFlag, flagField, wrapPath, lightKind, softHooks, visualized } from "./shared.js";
 import * as geo from "./bounce-geometry.js";
+import { parallelLitPolygon } from "./directional-geometry.js";
 
 const FEATURE = "bounce";
 const FLAG_KEY = "bounce";
 const S = k => `${FEATURE}.${k}`;
 const L = k => game.i18n.localize(`PENUMBRA.Bounce.${k}`);
 
-/** How far a room may reach from its window (grid squares) before it counts as outdoors. */
+/** How far an enclosed area may reach (grid squares) before it counts as outdoors. */
 const ROOM_REACH = 40;
 /** Rebuild at most this often (ms): an orbiting sun re-initializes many times a second. */
 const THROTTLE = 200;
@@ -180,23 +183,26 @@ function getSourceClass() {
       return shaders;
     }
 
-    /** Foundry's sweep from the patch, clipped to the room; then soft shadows (if on). */
+    /** Foundry's sweep, clipped to its shaded part of the area; then soft shadows (if on). */
     _createShapes() {
       super._createShapes();
-      const room = this._penumbraBounce?.room;
-      if (this.shape?.points && room) {
-        const clipped = geo.largest(geo.intersect(this.shape.points, room, globalThis.ClipperLib));
+      const part = this._penumbraBounce?.piece;
+      if (this.shape?.points && part) {
+        const clipped = largestOf(geo.clip("intersection", [this.shape.points], [part], globalThis.ClipperLib));
         replaceShapePoints(this.shape, clipped ?? [this.x, this.y, this.x + 0.5, this.y, this.x, this.y + 0.5]);
       }
       softHooks.finishShapes?.(this);
     }
 
-    /** Soft Shadows: lit area and detection stop at the room too. */
+    /** Soft Shadows: lit area and detection stop at its part of the area too. */
     _penumbraClipShape(flat) {
-      const room = this._penumbraBounce?.room;
-      if (!room) return flat;
-      return geo.largest(geo.intersect(flat, room, globalThis.ClipperLib)) ?? flat;
+      const part = this._penumbraBounce?.piece;
+      if (!part) return flat;
+      return largestOf(geo.clip("intersection", [flat], [part], globalThis.ClipperLib)) ?? flat;
     }
+
+    /** Soft Shadows: walls always stop a bounce light fully (whatever the shadow darkness). */
+    _penumbraSoftOverrides() { return { darkness: 1 }; }
 
     /** Soft Shadows: a bulb the size of the sun patch, so the lift fades round corners. */
     _penumbraSoftSpec(base) {
@@ -216,6 +222,12 @@ function getSourceClass() {
     }
   };
   return BounceLightSource;
+}
+
+/** The biggest outer ring of a Clipper result (null if none). */
+function largestOf(polys) {
+  const ps = geo.pieces(polys);
+  return ps.length ? ps.reduce((a, b) => (b.area > a.area ? b : a)).outer : null;
 }
 
 function replaceShapePoints(shape, points) {
@@ -263,20 +275,20 @@ function loadFloor() {
   });
 }
 
-/** Average floor colour [r, g, b] (0–1) over a flat polygon (null if unknown). */
-function floorAt(patch) {
-  if (!floor.data) return null;
+/** Average floor colour [r, g, b] (0–1) over polygons (with holes; null if unknown). */
+function floorAt(polys) {
+  if (!floor.data || !polys?.length) return null;
   const r = canvas.dimensions.sceneRect;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (let i = 0; i < patch.length; i += 2) {
+  for (const patch of polys) for (let i = 0; i < patch.length; i += 2) {
     x0 = Math.min(x0, patch[i]); x1 = Math.max(x1, patch[i]); y0 = Math.min(y0, patch[i + 1]); y1 = Math.max(y1, patch[i + 1]);
   }
   const sum = [0, 0, 0];
   let n = 0;
-  const N = 8;
+  const N = 12;
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const x = x0 + (i + 0.5) / N * (x1 - x0), y = y0 + (j + 0.5) / N * (y1 - y0);
-    if (!geo.pointInPolygon(patch, x, y)) continue;
+    if (!geo.pointInPolygons(polys, x, y)) continue;
     const u = Math.floor((x - r.x) / r.width * floor.w), v = Math.floor((y - r.y) / r.height * floor.h);
     if (u < 0 || v < 0 || u >= floor.w || v >= floor.h) continue;
     const o = (v * floor.w + u) * 4;
@@ -289,7 +301,10 @@ function floorAt(patch) {
 /*  Planning and building                       */
 /* -------------------------------------------- */
 
-const state = { sources: new Map(), plans: [], timer: null, last: 0, gfx: null };
+const state = { sources: new Map(), plans: [], timer: null, last: 0, gfx: null, regions: [], regionsKey: null };
+
+/** Sweeps depend only on walls: forget them when walls (or the scene / level) change. */
+function forgetRegions() { state.regions = []; state.regionsKey = null; }
 
 function schedule() {
   if (!active || state.timer) return;
@@ -310,21 +325,26 @@ function colorOf(doc) {
 }
 const toHex = ([r, g, b]) => (Math.round(r * 255) << 16) | (Math.round(g * 255) << 8) | Math.round(b * 255);
 
-/** Walls the sun may come in through, on the level being viewed: windows and open doors. */
-function openingSegments() {
-  const S = CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES, M = CONST.WALL_MOVEMENT_TYPES ?? S, D = CONST.WALL_DOOR_TYPES, DS = CONST.WALL_DOOR_STATES;
-  const out = [];
-  for (const wall of canvas.walls?.placeables ?? []) {
-    const d = wall.document;
-    if (typeof d.includedInLevel === "function" && canvas.level && !d.includedInLevel(canvas.level)) continue;
-    const door = (d.door ?? D.NONE) !== D.NONE;
-    const window = !door && d.light === S.NONE && d.move !== M.NONE;
-    const openDoor = door && d.ds === DS.OPEN;
-    if (!window && !openDoor) continue;
-    const [ax, ay, bx, by] = d.c;
-    out.push({ ax, ay, bx, by, id: d.id });
+/**
+ * The level's walls as segments: those that stop light (with their bottom /
+ * top elevations) and those that stop movement. Boundaries and darkness edges
+ * aren't walls here. Open doors stop neither (their edge senses are none).
+ */
+function wallSegments(floorElev) {
+  const S = CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES;
+  const NONE = S.NONE ?? 0, DISTANCE = S.DISTANCE ?? 40;
+  const light = [], move = [];
+  for (const edge of canvas.edges?.values?.() ?? []) {
+    if (!edge?.a || !edge?.b || /bound|darkness/i.test(edge.type ?? "")) continue;
+    const seg = { ax: edge.a.x, ay: edge.a.y, bx: edge.b.x, by: edge.b.y };
+    if ((edge.move ?? NONE) !== NONE) move.push(seg);
+    const l = edge.light ?? NONE;
+    if (l === NONE || l === DISTANCE) continue;
+    let b = { bottom: -Infinity, top: Infinity };
+    try { b = softHooks.wallBounds?.(edge, floorElev) ?? b; } catch { /* keep full height */ }
+    light.push({ ...seg, bottom: b.bottom, top: b.top });
   }
-  return out;
+  return { light, move };
 }
 
 function roomFrom(p, radius) {
@@ -342,48 +362,66 @@ function clearSources() {
   state.sources.clear();
 }
 
+/** Directional lights with Bounce on: the dragged copy of a light rather than the light itself, while it's dragged. */
+function bounceLights() {
+  const byId = new Map();
+  const layer = canvas.lighting;
+  for (const light of [...(layer?.placeables ?? []), ...(layer?.preview?.children ?? [])]) {
+    const doc = light?.document;
+    if (!doc || lightKind(doc) !== "directional" || doc.hidden || !bounceFlags(doc).on || !light._penumbraDir) continue;
+    if (!byId.has(doc.id) || light.isPreview) byId.set(doc.id, light);
+  }
+  return [...byId.values()];
+}
+
+const levelBottom = () => Number(canvas.level?.elevation?.bottom ?? 0) || 0;
+
 function rebuild() {
   clearSources();
   state.plans = [];
   if (!canvas?.ready || !canvas.lighting) { drawDebug(); return; }
+  const key = `${canvas.scene?.id}|${canvas.level?.id ?? ""}`;
+  if (state.regionsKey !== key) { state.regions = []; state.regionsKey = key; }
   loadFloor();
   const g = canvas.dimensions.size;
   const radius = ROOM_REACH * g;
-  const openings = openingSegments();
-  for (const light of canvas.lighting.placeables ?? []) {
-    const doc = light.document;
-    if (lightKind(doc) !== "directional" || doc.hidden) continue;
-    const cfg = bounceFlags(doc);
-    if (!cfg.on) continue;
-    const src = light.lightSource, dir = light._penumbraDir;
-    const lit = src?._penumbraLit;
-    if (!src || src.active === false || !lit?.length || !dir) { log(`light=${light.id} no lit area yet`); continue; }
-    const t = dir.toLight * Math.PI / 180;
-    const travel = { x: -Math.cos(t), y: -Math.sin(t) };
+  const rect = canvas.dimensions.sceneRect;
+  const floorElev = levelBottom();
+  const Clipper = globalThis.ClipperLib;
+  const lights = bounceLights();
+  if (!lights.length || !Clipper) { drawDebug(); return; }
+  const walls = wallSegments(floorElev);
+  const pxPerUnit = g / (Number(canvas.dimensions.distance) || 5);
+  for (const light of lights) {
+    const doc = light.document, dir = light._penumbraDir, cfg = bounceFlags(doc);
     const t0 = performance.now();
+    const before = state.regions.length;
+    const lit = geo.sunLitArea({ rect, toLight: dir.toLight, altitude: Number(dir.altitude) || 45, floor: floorElev, pxPerUnit, segments: walls.light, parallelLit: parallelLitPolygon, Clipper });
+    const rooms = geo.sunnyRooms({ lit, walls: walls.move, regions: state.regions, roomFrom: p => roomFrom(p, radius), radius, sceneRect: rect, minArea: g * g / 8, Clipper });
     const plan = geo.planBounce({
-      lit, travel, openings, radius, Clipper: globalThis.ClipperLib,
-      roomFrom: p => roomFrom(p, radius), floorAt,
-      cfg: { strength: Number(cfg.strength) || 0, tint: cfg.tint }, lightColor: colorOf(doc)
+      lit, rooms, floorAt, Clipper, minPiece: g * g / 2, lightColor: colorOf(doc),
+      cfg: { strength: num(cfg.strength, 1), floorBlend: num(cfg.floorBlend, 1), saturation: num(cfg.saturation, 1), toe: num(cfg.toe, 0) }
     });
-    state.plans.push({ light: light.id, plan });
-    log(`light=${light.id} openings=${openings.length} rooms=${plan.length} ${plan.map(b => `lift=${b.lift.toFixed(3)} sun=${(100 * b.litArea / b.roomArea).toFixed(0)}%`).join(" ")} ms=${(performance.now() - t0).toFixed(1)}`);
+    state.plans.push({ light: doc.id, plan, lit, rooms });
+    log(`light=${doc.id}${light.isPreview ? " (dragged)" : ""} walls=${walls.light.length}/${walls.move.length} areas=${rooms.length} parts=${plan.length} sweeps=${state.regions.length - before} ${rooms.map(r => r.poly.length / 2).join(",")} ms=${(performance.now() - t0).toFixed(1)}`);
     plan.forEach((b, i) => addSource(light, b, i));
   }
   canvas.perception.update({ refreshLighting: true, refreshVision: true });
   drawDebug();
 }
 
+const num = (v, d) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? d : Number(v));
+
 function addSource(light, b, i) {
   const Cls = getSourceClass();
-  const sourceId = `${MODULE_ID}.bounce.${light.id}.${i}`;
+  const sourceId = `${MODULE_ID}.bounce.${light.document.id}.${i}`;
   const src = new Cls({ sourceId });
   src._penumbraBounce = b;
   const r = Math.max(b.radius + canvas.dimensions.size / 2, 1);
   src.initialize({
-    x: b.origin.x, y: b.origin.y, elevation: Number(light.lightSource?.data?.elevation) || 0,
+    x: b.origin.x, y: b.origin.y, elevation: levelBottom(),
     bright: r, dim: r, attenuation: 0, angle: 360, rotation: 0,
-    color: toHex(b.tint), alpha: 0.5, luminosity: 0.5,
+    color: toHex(b.tint), alpha: 0.8, luminosity: 0.5,
     walls: true, vision: false, disabled: false
   });
   setLift(src);
@@ -409,10 +447,15 @@ function drawDebug() {
   const w = Math.max(2, canvas.dimensions.size / 25);
   for (const { light, plan } of state.plans) {
     if (!debug && !visualized.has(light)) continue;
+    const drawn = new Set();
     for (const b of plan) {
-      gx.lineStyle(w, 0x00d0ff, 0.9).drawPolygon(b.room);
-      gx.lineStyle(w, 0xffe600, 0.9).beginFill(toHex(b.tint), 0.25).drawPolygon(b.patch).endFill();
-      gx.lineStyle(0).beginFill(0xffffff, 0.9).drawCircle(b.origin.x, b.origin.y, w * 2).endFill();
+      if (!drawn.has(b.room)) {
+        drawn.add(b.room);
+        gx.lineStyle(w, 0x00d0ff, 0.9).drawPolygon(b.room);
+        if (b.patch) gx.lineStyle(w, 0xffe600, 0.9).drawPolygon(b.patch);
+      }
+      gx.lineStyle(0).beginFill(toHex(b.tint), 0.3).drawPolygon(b.piece).endFill();
+      gx.beginFill(0xffffff, 0.9).drawCircle(b.origin.x, b.origin.y, w * 2).endFill();
     }
   }
 }
@@ -431,8 +474,10 @@ export function buildSheetSection(doc, ui) {
   fieldset.innerHTML = `<legend><i class="fa-solid fa-sun pn-icon"></i>${L("Section")}</legend>
     <div class="pn-grid">
       ${ui.row(L("On"), L("OnHint"), `<input type="checkbox" name="${name("on")}" ${f.on ? "checked" : ""}>`)}
-      ${ui.row(L("Strength"), L("StrengthHint"), ui.range(name("strength"), f.strength, 0, 2, 0.05, ""))}
-      ${ui.row(L("Tint"), L("TintHint"), ui.select(name("tint"), f.tint, [["floor", L("TintFloor")], ["light", L("TintLight")]]))}
+      ${ui.row(L("Strength"), L("StrengthHint"), ui.range(name("strength"), f.strength, 0, 5, 0.05, ""))}
+      ${ui.row(L("FloorBlend"), L("FloorBlendHint"), ui.range(name("floorBlend"), f.floorBlend, 0, 1, 0.05, ""))}
+      ${ui.row(L("Saturation"), L("SaturationHint"), ui.range(name("saturation"), f.saturation, 0, 3, 0.05, ""))}
+      ${ui.row(L("Toe"), L("ToeHint"), ui.range(name("toe"), f.toe, 0, 0.5, 0.01, ""))}
     </div>`;
   const box = fieldset.querySelector(`[name="${name("on")}"]`);
   const sync = () => fieldset.querySelectorAll(".pn-row:not(:first-child)").forEach(r => r.classList.toggle("pn-na", !box.checked));
@@ -451,12 +496,15 @@ export function init() {
   // A directional light re-initialized (moved, orbiting, edited): plan again (throttled).
   wrapPath(`${P}.initializeLightSource`, function (wrapped, ...args) {
     const out = wrapped(...args);
-    if (!this.isPreview && lightKind(this.document) === "directional") schedule();
+    if (lightKind(this.document) === "directional") schedule();
     return out;
   }, path => console.error(`${MODULE_ID} | bounce | can't patch ${path}: not found`));
-  Hooks.on("canvasReady", () => { floor.src = null; schedule(); });
-  Hooks.on("canvasTearDown", () => { clearTimeout(state.timer); state.timer = null; clearSources(); state.plans = []; drawDebug(); });
-  for (const h of ["createWall", "updateWall", "deleteWall", "deleteAmbientLight"]) Hooks.on(h, () => schedule());
+  Hooks.on("canvasReady", () => { floor.src = null; forgetRegions(); schedule(); });
+  Hooks.on("canvasTearDown", () => { clearTimeout(state.timer); state.timer = null; clearSources(); state.plans = []; forgetRegions(); drawDebug(); });
+  for (const h of ["createWall", "updateWall", "deleteWall"]) Hooks.on(h, () => { forgetRegions(); schedule(); });
+  Hooks.on("deleteAmbientLight", () => schedule());
+  // A dragged directional light's copy goes away on drop / cancel.
+  Hooks.on("destroyAmbientLight", light => { if (light?.isPreview && lightKind(light.document) === "directional") schedule(); });
   Hooks.on("updateAmbientLight", (doc, changes) => {
     if (lightKind(doc) === "directional" || foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.${FLAG_KEY}`)) schedule();
   });
@@ -468,16 +516,22 @@ export function ready() {
   return {
     /** Plan and build again now (normally automatic). */
     refresh: () => { clearTimeout(state.timer); state.timer = null; rebuild(); },
-    /** What was built: per light, its rooms with lift, sun share, tint and the windows it came in by. */
+    /** What was built: per light, its enclosed areas (size, sun share, lift, floor and tint colours) and how many shaded parts got light. */
     diagnose: () => {
-      const out = state.plans.map(({ light, plan }) => ({
-        light, rooms: plan.map(b => ({
-          lift: +b.lift.toFixed(3), sunShare: +(b.litArea / b.roomArea).toFixed(3), albedo: +b.albedo.toFixed(2),
-          tint: `#${toHex(b.tint).toString(16).padStart(6, "0")}`, floor: b.floor ? `#${toHex(b.floor).toString(16).padStart(6, "0")}` : null,
-          origin: [Math.round(b.origin.x), Math.round(b.origin.y)], openings: b.openings
-        }))
+      const hex = c => (c ? `#${toHex(c).toString(16).padStart(6, "0")}` : null);
+      const g = canvas.dimensions?.size ?? 100;
+      const out = state.plans.map(({ light, plan, rooms }) => ({
+        light, areas: rooms.length,
+        rooms: [...new Set(plan.map(b => b.room))].map(room => {
+          const parts = plan.filter(b => b.room === room), b = parts[0];
+          const c = geo.polygonCentroid(room);
+          return {
+            at: [Math.round(c.x / g), Math.round(c.y / g)], squares: Math.round(b.roomArea / (g * g)), sunShare: +(b.litArea / b.roomArea).toFixed(3),
+            lift: +b.lift.toFixed(3), albedo: +b.albedo.toFixed(2), floor: hex(b.floor), tint: hex(b.tint), shadedParts: parts.length
+          };
+        })
       }));
-      const report = { sources: state.sources.size, floor: { src: floor.src, sampled: !!floor.data }, shaderFailures: { ...shaderFailures }, lights: out };
+      const report = { sources: state.sources.size, regions: state.regions.length, floor: { src: floor.src, sampled: !!floor.data }, shaderFailures: { ...shaderFailures }, lights: out };
       console.log(`${MODULE_ID} | bounce`, report);
       return report;
     },

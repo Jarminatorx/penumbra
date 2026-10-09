@@ -290,7 +290,7 @@ function getSourceClass() {
       const cx = r.x + r.width / 2, cy = r.y + r.height / 2;
       const alt = Math.min(MAX_ALTITUDE, Math.max(1, Number(dir.altitude) || DEFAULTS.altitude));
       const floor = levelBase(this);
-      const size = Math.min(10, Math.max(0, Number(cfg.size) || 0));
+      const size = Math.min(20, Math.max(0, Number(cfg.size) || 0));
       return {
         x: cx + D * Math.cos(t), y: cy + D * Math.sin(t),
         bulb: D * Math.tan(size * Math.PI / 180),

@@ -5,15 +5,28 @@
  * ClipperLib global) is passed in where it's needed. Node-tested
  * (test/bounce-geometry.test.mjs).
  *
- * The idea (see NOTES "Bounce"): sunlight that comes in through an opening
- * (a window, an open door) lands on the floor; that patch lights the room it's
- * in a little. "The room" is what can be reached from just inside the opening
- * without crossing a wall (a movement sweep: windows stop it, open doors
- * don't). The lift grows with the share of the room the sun covers and with
- * how light the floor is, and is tinted by the floor.
+ * The idea (see NOTES "Bounce"): where sunlight lands inside an enclosed area
+ * (a room it gets into through a window or open door, a courtyard it gets into
+ * over low walls), that patch lights the rest of the area a little.
+ * 1. Where the sun lands (sunLitArea): Directional's parallel lit area for
+ *    the walls that reach the sky, minus each lower wall's shadow band (its
+ *    height ÷ tan(altitude) long).
+ * 2. The lit area is cut along every wall, so each piece lies on one side of
+ *    each wall, and each piece is looked up in "regions": Foundry's movement
+ *    sweep from a point inside it. A region that closes (doesn't reach the
+ *    sweep's limit or the scene's edge) is an enclosed area; the rest is
+ *    outdoors. Regions only depend on walls, so they're kept until walls change.
+ * 3. Per enclosed area: the lift (its sunlit share, the floor's brightness,
+ *    Strength, Toe) and tint (the floor's colour under the sun, Floor blend,
+ *    Saturation), and the parts of it NOT in sun get it (the sun patch keeps
+ *    its own light, not sun + bounce).
  */
 
-export const DEFAULTS = { on: false, strength: 1, tint: "floor" };
+export const DEFAULTS = { on: false, strength: 1, floorBlend: 1, saturation: 1, toe: 0 };
+
+/* -------------------------------------------- */
+/*  Polygons                                    */
+/* -------------------------------------------- */
 
 /** Polygon area (absolute), flat [x0, y0, x1, y1, …]. */
 export function polygonArea(flat) {
@@ -43,46 +56,226 @@ export function pointInPolygon(flat, x, y) {
   return inside;
 }
 
+/** Even-odd over several polygons (outer rings and their holes, as Clipper returns them). */
+export function pointInPolygons(polys, x, y) {
+  let inside = false;
+  for (const p of polys ?? []) if (pointInPolygon(p, x, y)) inside = !inside;
+  return inside;
+}
+
+function segDist(px, py, ax, ay, bx, by) {
+  const ex = bx - ax, ey = by - ay, l2 = ex * ex + ey * ey;
+  const t = l2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * ex + (py - ay) * ey) / l2)) : 0;
+  return Math.hypot(px - ax - t * ex, py - ay - t * ey);
+}
+
+/** Distance from a point to a polygon's outline. */
+export function edgeDistance(flat, x, y) {
+  let d = Infinity;
+  for (let i = 0, j = flat.length - 2; i < flat.length; j = i, i += 2) d = Math.min(d, segDist(x, y, flat[j], flat[j + 1], flat[i], flat[i + 1]));
+  return d;
+}
+
 /**
- * Openings the light comes in through. `openings`: segments {ax, ay, bx, by,
- * id}; `travel`: unit vector of the light's travel; `isLit(x, y)`: is that
- * point in the light's lit area. An opening counts if it isn't (nearly)
- * parallel to the light and the light is on both sides of it, i.e. passes.
- * @returns {{id, inner: {x, y}, outer: {x, y}, width: number}[]}  inner: just past it, in the light's direction.
+ * A point well inside a polygon (holes, if any, given as the rest of `polys`):
+ * its centroid when that's inside and not hugging an edge, else the sample
+ * point furthest from every edge.
  */
-export function litOpenings(openings, travel, isLit, { eps = 4, minFacing = 0.15 } = {}) {
+export function interiorPoint(flat, holes = []) {
+  const polys = [flat, ...holes];
+  const inside = (x, y) => pointInPolygons(polys, x, y);
+  const clearance = (x, y) => Math.min(...polys.map(p => edgeDistance(p, x, y)));
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < flat.length; i += 2) {
+    x0 = Math.min(x0, flat[i]); x1 = Math.max(x1, flat[i]); y0 = Math.min(y0, flat[i + 1]); y1 = Math.max(y1, flat[i + 1]);
+  }
+  const c = polygonCentroid(flat);
+  const size = Math.min(x1 - x0, y1 - y0);
+  if (inside(c.x, c.y) && clearance(c.x, c.y) >= 0.2 * size) return c;
+  let best = inside(c.x, c.y) ? { ...c, d: clearance(c.x, c.y) } : null;
+  const N = 12;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = x0 + (i + 0.5) / N * (x1 - x0), y = y0 + (j + 0.5) / N * (y1 - y0);
+    if (!inside(x, y)) continue;
+    const d = clearance(x, y);
+    if (!best || d > best.d) best = { x, y, d };
+  }
+  return best ? { x: best.x, y: best.y } : { x: flat[0], y: flat[1] };
+}
+
+/* -------------------------------------------- */
+/*  Clipper                                     */
+/* -------------------------------------------- */
+
+const SC = 100;   // Clipper works in integers: 0.01 px
+
+function toPath(flat, Clipper) {
+  const p = [];
+  for (let i = 0; i + 1 < flat.length; i += 2) p.push({ X: Math.round(flat[i] * SC), Y: Math.round(flat[i + 1] * SC) });
+  return p;
+}
+
+/**
+ * A Clipper boolean of two sets of flat polygons ("intersection",
+ * "difference", "union"). Subjects and clips are each filled non-zero, with
+ * their outlines oriented as given (so a set from Clipper keeps its holes).
+ * Returns flat polygons: outer rings and holes, for even-odd use.
+ */
+export function clip(op, subjects, clips, Clipper, { clipFill = "evenodd" } = {}) {
+  if (!Clipper) return [];
+  const types = { intersection: Clipper.ClipType.ctIntersection, difference: Clipper.ClipType.ctDifference, union: Clipper.ClipType.ctUnion };
+  const c = new Clipper.Clipper();
+  const EO = Clipper.PolyFillType.pftEvenOdd, NZ = Clipper.PolyFillType.pftNonZero;
+  // Shapes filled non-zero are simple outlines: wind them all the same way, so overlaps add up.
+  const orient = p => { if (!Clipper.Clipper.Orientation(p)) p.reverse(); return p; };
+  const subs = (subjects ?? []).filter(f => f?.length >= 6).map(f => toPath(f, Clipper)).map(p => (op === "union" ? orient(p) : p));
+  const cls = (clips ?? []).filter(f => f?.length >= 6).map(f => toPath(f, Clipper)).map(p => (clipFill === "nonzero" ? orient(p) : p));
+  if (!subs.length) return [];
+  c.AddPaths(subs, Clipper.PolyType.ptSubject, true);
+  if (cls.length) c.AddPaths(cls, Clipper.PolyType.ptClip, true);
+  const sol = new Clipper.Paths();
+  // Union: overlapping shapes merge (non-zero). Otherwise outer rings and holes (even-odd).
+  c.Execute(types[op], sol, op === "union" ? NZ : EO, op === "union" || clipFill === "nonzero" ? NZ : EO);
+  return sol.map(p => p.flatMap(q => [q.X / SC, q.Y / SC])).filter(f => f.length >= 6);
+}
+
+/** Area of a set of polygons with holes (even-odd: holes subtract). */
+export function polysArea(polys) {
+  let a = 0;
+  for (const p of polys ?? []) {
+    let s = 0;
+    for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) s += p[j] * p[i + 1] - p[i] * p[j + 1];
+    a += s / 2;
+  }
+  return Math.abs(a);
+}
+
+/**
+ * Split a Clipper result (outer rings and holes) into separate pieces: each
+ * outer ring with the holes inside it. Orientation tells them apart.
+ */
+export function pieces(polys) {
+  const signed = p => { let s = 0; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) s += p[j] * p[i + 1] - p[i] * p[j + 1]; return s / 2; };
+  if (!polys?.length) return [];
+  const withArea = polys.map(p => ({ p, a: signed(p) }));
+  // The orientation of the biggest ring is "outer".
+  const outerSign = Math.sign(withArea.reduce((m, x) => (Math.abs(x.a) > Math.abs(m.a) ? x : m)).a) || 1;
+  const outers = withArea.filter(x => Math.sign(x.a) === outerSign).map(x => ({ outer: x.p, area: Math.abs(x.a), holes: [] }));
+  for (const h of withArea.filter(x => Math.sign(x.a) !== outerSign)) {
+    const host = outers.filter(o => pointInPolygon(o.outer, h.p[0], h.p[1])).sort((a, b) => a.area - b.area)[0];
+    if (host) { host.holes.push(h.p); host.area -= Math.abs(h.a); }
+  }
+  return outers;
+}
+
+/* -------------------------------------------- */
+/*  1. Where the sun lands                      */
+/* -------------------------------------------- */
+
+/** The band a wall's shadow covers on the floor: from where its bottom's shadow falls to where its top's does. */
+export function shadowBand(seg, travel, near, far) {
+  const { ax, ay, bx, by } = seg;
+  return [ax + travel.x * near, ay + travel.y * near, bx + travel.x * near, by + travel.y * near,
+    bx + travel.x * far, by + travel.y * far, ax + travel.x * far, ay + travel.y * far];
+}
+
+/**
+ * Where the sun lands on the floor, as polygons with holes.
+ * - rect: the scene rectangle; toLight: degrees (0 = east, 90 = south), the way to the sun;
+ *   altitude: degrees above the horizon; floor: the floor's elevation (scene units);
+ *   pxPerUnit: pixels per scene unit.
+ * - segments: walls that stop light {ax, ay, bx, by, bottom, top} (elevations;
+ *   ±Infinity for none); walls that reach the sky go to `parallelLit`
+ *   (Directional's parallelLitPolygon), lower ones cast a band.
+ */
+export function sunLitArea({ rect, toLight, altitude, floor = 0, pxPerUnit, segments, parallelLit, Clipper }) {
+  const t = toLight * Math.PI / 180;
+  const travel = { x: -Math.cos(t), y: -Math.sin(t) };
+  const tanAlt = Math.tan(Math.min(89.9, Math.max(0.1, altitude)) * Math.PI / 180);
+  const tall = [], bands = [];
+  for (const s of segments) {
+    const bottom = Number.isFinite(s.bottom) ? s.bottom : -Infinity, top = Number.isFinite(s.top) ? s.top : Infinity;
+    if (top <= floor) continue;                                  // below the floor: no shadow here
+    const near = Math.max(0, bottom - floor) * pxPerUnit / tanAlt;
+    if (top === Infinity && near === 0) { tall.push(s); continue; }
+    const far = top === Infinity ? Math.hypot(rect.width, rect.height) * 2 : (top - floor) * pxPerUnit / tanAlt;
+    if (far > near + 0.5) bands.push(shadowBand(s, travel, near, far));
+  }
+  const base = parallelLit(rect, toLight, tall);
+  if (!bands.length) return [base];
+  return clip("difference", [base], clip("union", bands, [], Clipper), Clipper);
+}
+
+/** Thin rectangles along walls (to cut the lit area apart at every wall). */
+export function wallCuts(segments, width = 1.5) {
   const out = [];
-  for (const o of openings) {
-    const ex = o.bx - o.ax, ey = o.by - o.ay, len = Math.hypot(ex, ey);
+  for (const s of segments) {
+    const ex = s.bx - s.ax, ey = s.by - s.ay, len = Math.hypot(ex, ey);
     if (!(len > 1e-6)) continue;
-    let nx = -ey / len, ny = ex / len;
-    const facing = nx * travel.x + ny * travel.y;
-    if (Math.abs(facing) < minFacing) continue;
-    if (facing < 0) { nx = -nx; ny = -ny; }
-    const mx = (o.ax + o.bx) / 2, my = (o.ay + o.by) / 2;
-    const inner = { x: mx + nx * eps, y: my + ny * eps }, outer = { x: mx - nx * eps, y: my - ny * eps };
-    if (isLit(outer.x, outer.y) && isLit(inner.x, inner.y)) out.push({ id: o.id, inner, outer, width: len });
+    const nx = -ey / len * width / 2, ny = ex / len * width / 2;
+    const ux = ex / len * width / 2, uy = ey / len * width / 2;   // a little past each end
+    out.push([s.ax - ux + nx, s.ay - uy + ny, s.bx + ux + nx, s.by + uy + ny, s.bx + ux - nx, s.by + uy - ny, s.ax - ux - nx, s.ay - uy - ny]);
   }
   return out;
 }
 
+/* -------------------------------------------- */
+/*  2. Enclosed areas                           */
+/* -------------------------------------------- */
+
 /**
- * Is a sweep polygon closed off (a room) rather than open (outdoors)? A sweep
- * limited to `radius` that reaches its limit along a good part of its outline
- * isn't enclosed. Measured as the share of the outline's length lying on the
- * limit circle.
+ * Is a sweep polygon closed off (a room, a courtyard) rather than outdoors? It
+ * isn't if it runs into the sweep's limit along more than `maxOpen` of its
+ * outline, or along the scene's edge (the scene's border isn't a wall).
  */
-export function isEnclosed(flat, origin, radius, { tol = 0.01, maxOpen = 0.1 } = {}) {
+export function isEnclosed(flat, origin, radius, sceneRect = null, { tol = 0.01, maxOpen = 0.1, edgeTol = 2 } = {}) {
   if (!(flat?.length >= 6) || !(radius > 0)) return false;
-  let onLimit = 0, total = 0;
+  let open = 0, total = 0;
   const atLimit = (x, y) => Math.abs(Math.hypot(x - origin.x, y - origin.y) - radius) <= radius * tol;
+  const onEdge = (x, y) => sceneRect && (Math.abs(x - sceneRect.x) <= edgeTol || Math.abs(y - sceneRect.y) <= edgeTol
+    || Math.abs(x - sceneRect.x - sceneRect.width) <= edgeTol || Math.abs(y - sceneRect.y - sceneRect.height) <= edgeTol);
   for (let i = 0, j = flat.length - 2; i < flat.length; j = i, i += 2) {
     const len = Math.hypot(flat[i] - flat[j], flat[i + 1] - flat[j + 1]);
     total += len;
-    if (atLimit(flat[i], flat[i + 1]) && atLimit(flat[j], flat[j + 1])) onLimit += len;
+    const lim = atLimit(flat[i], flat[i + 1]) && atLimit(flat[j], flat[j + 1]);
+    const edge = onEdge(flat[i], flat[i + 1]) && onEdge(flat[j], flat[j + 1]);
+    if (lim || edge) open += len;
   }
-  return total > 0 && onLimit / total <= maxOpen;
+  return total > 0 && open / total <= maxOpen;
 }
+
+/**
+ * The enclosed areas the sun gets into. `lit`: polygons from sunLitArea;
+ * `walls`: segments that stop movement (the cuts); `regions`: known sweep
+ * results [{ poly, enclosed }] (kept between calls while walls stay put,
+ * extended here); `roomFrom(point)`: a flat sweep polygon.
+ * Returns the enclosed regions that hold sun.
+ */
+export function sunnyRooms({ lit, walls, regions, roomFrom, radius, sceneRect, minArea = 0, Clipper, maxSweeps = 200 }) {
+  // The cuts overlap where walls meet: non-zero.
+  const cut = clip("difference", lit, wallCuts(walls), Clipper, { clipFill: "nonzero" });
+  const found = new Set();
+  let sweeps = 0;
+  for (const piece of pieces(cut)) {
+    if (piece.area < minArea) continue;
+    const p = interiorPoint(piece.outer, piece.holes);
+    let region = regions.find(r => pointInPolygon(r.poly, p.x, p.y));
+    if (!region) {
+      if (sweeps >= maxSweeps) break;
+      sweeps++;
+      const poly = roomFrom(p);
+      if (!(poly?.length >= 6)) continue;
+      region = { poly, enclosed: isEnclosed(poly, p, radius, sceneRect), area: polygonArea(poly) };
+      regions.push(region);
+    }
+    if (region.enclosed) found.add(region);
+  }
+  return [...found];
+}
+
+/* -------------------------------------------- */
+/*  3. Lift and tint                            */
+/* -------------------------------------------- */
 
 /** Relative luminance of an [r, g, b] colour (0–1). */
 export function luminance([r, g, b]) {
@@ -90,105 +283,70 @@ export function luminance([r, g, b]) {
 }
 
 /**
- * How much a room is lifted (0–1, a share of the light's own brightness).
- * Half the room in sun (or more) gives the full `strength`; a light floor
- * bounces more than a dark one.
+ * How much an area is lifted (0–1, a share of the light's own brightness).
+ * Half the area in sun (or more) gives the full `strength`; a light floor
+ * bounces more than a dark one. `toe` raises the low end: at least this much
+ * wherever there's any bounce (toe + (1 − toe) × lift).
  */
-export function liftAmount({ litArea, roomArea, albedo = 0.5, strength = DEFAULTS.strength }) {
-  if (!(roomArea > 0) || !(litArea > 0)) return 0;
+export function liftAmount({ litArea, roomArea, albedo = 0.5, strength = DEFAULTS.strength, toe = 0 }) {
+  if (!(roomArea > 0) || !(litArea > 0) || !(strength > 0)) return 0;
   const share = Math.min(1, litArea / roomArea);
-  const lift = strength * Math.min(1, 2 * share) * (0.35 + 0.65 * Math.min(1, Math.max(0, albedo)));
-  return Math.min(1, Math.max(0, lift));
+  const raw = Math.min(1, strength * Math.min(1, 2 * share) * (0.35 + 0.65 * Math.min(1, Math.max(0, albedo))));
+  const t = Math.min(1, Math.max(0, toe));
+  return t + (1 - t) * raw;
 }
 
 /**
- * The bounce's colour: the light's colour, through the floor's hue (its
- * brightness normalised, so a dark floor tints but doesn't darken; how much
- * comes from albedo), partly desaturated so it stays a tint. mode "light":
- * the light's colour only.
+ * The bounce's colour: the light's colour times the floor's hue (its
+ * brightness taken out, so a dark floor tints without darkening), with the
+ * hue's saturation scaled by `saturation` (0 grey, 1 as the floor, more:
+ * stronger), blended in by `floorBlend` (0 the light's colour only, 1 the
+ * floor's hue fully).
  */
-export function bounceTint(floor, light = [1, 1, 1], mode = "floor", { saturation = 0.6 } = {}) {
-  if (mode !== "floor" || !floor) return [...light];
+export function bounceTint(floor, light = [1, 1, 1], { floorBlend = 1, saturation = 1 } = {}) {
+  if (!floor || !(floorBlend > 0)) return [...light];
   const m = Math.max(floor[0], floor[1], floor[2], 1e-3);
-  return floor.map((c, i) => (1 - saturation + saturation * (c / m)) * light[i]);
+  const hue = floor.map(c => c / m);
+  const grey = (hue[0] + hue[1] + hue[2]) / 3;
+  const sat = hue.map(c => Math.max(0, grey + (c - grey) * saturation));
+  const top = Math.max(sat[0], sat[1], sat[2], 1e-3);
+  const b = Math.min(1, Math.max(0, floorBlend));
+  return sat.map((c, i) => Math.min(1, (1 - b + b * (c / top)) * light[i]));
 }
 
 /**
- * Intersection of two flat polygons, as a list of flat polygons (Clipper;
- * 0.01 px precision). Empty if they don't overlap or Clipper is missing.
+ * Plan the bounce for one light, from the enclosed areas it gets into.
+ * - lit: polygons from sunLitArea; rooms: from sunnyRooms
+ * - floorAt(polys): [r, g, b] 0–1 of the floor under them (or null)
+ * - cfg: { strength, floorBlend, saturation, toe }, lightColor [r, g, b]
+ * - minPiece: shaded parts smaller than this (px²) get no light of their own
+ * Returns one entry per shaded part that gets bounce:
+ * { room, piece, holes, origin, radius, bulb, lift, tint, floor, albedo, litArea, roomArea, patch }.
  */
-export function intersect(a, b, Clipper) {
-  if (!Clipper || !(a?.length >= 6) || !(b?.length >= 6)) return [];
-  const SC = 100;
-  const toPath = flat => {
-    const p = [];
-    for (let i = 0; i + 1 < flat.length; i += 2) p.push({ X: Math.round(flat[i] * SC), Y: Math.round(flat[i + 1] * SC) });
-    if (!Clipper.Clipper.Orientation(p)) p.reverse();
-    return p;
-  };
-  const NZ = Clipper.PolyFillType.pftNonZero;
-  const c = new Clipper.Clipper();
-  c.AddPath(toPath(a), Clipper.PolyType.ptSubject, true);
-  c.AddPath(toPath(b), Clipper.PolyType.ptClip, true);
-  const sol = new Clipper.Paths();
-  c.Execute(Clipper.ClipType.ctIntersection, sol, NZ, NZ);
-  return sol.map(p => p.flatMap(q => [q.X / SC, q.Y / SC])).filter(f => f.length >= 6);
-}
-
-/** The largest of several flat polygons (null if none). */
-export function largest(polys) {
-  let best = null, area = 0;
-  for (const p of polys ?? []) {
-    const a = polygonArea(p);
-    if (a > area) { best = p; area = a; }
-  }
-  return best;
-}
-
-/**
- * Plan the bounce for one light. Inputs are plain data (the Foundry side
- * gathers them):
- * - lit: flat polygon the light reaches; travel: unit vector of its travel
- * - openings: segments the light may pass through (windows, open doors)
- * - roomFrom(point): the sweep polygon (flat) from a point, limited to `radius`
- * - floorAt(flatPolygon): [r, g, b] 0–1 of the floor under it (or null)
- * - cfg: { strength, tint }, lightColor [r, g, b]
- * Returns one entry per room the light gets into:
- * { room, patch, origin, litArea, roomArea, albedo, lift, tint, radius, openings }.
- */
-export function planBounce({ lit, travel, openings, roomFrom, radius, floorAt, cfg, lightColor = [1, 1, 1], Clipper, minLift = 0.01 }) {
-  const isLit = (x, y) => pointInPolygon(lit, x, y);
-  const rooms = [];
-  for (const o of litOpenings(openings, travel, isLit)) {
-    const known = rooms.find(r => pointInPolygon(r.room, o.inner.x, o.inner.y));
-    if (known) { known.openings.push(o.id); continue; }
-    const room = roomFrom(o.inner);
-    if (!(room?.length >= 6)) continue;
-    const entry = { room, openings: [o.id], enclosed: isEnclosed(room, o.inner, radius) };
-    rooms.push(entry);
-  }
+export function planBounce({ lit, rooms, floorAt, cfg, lightColor = [1, 1, 1], Clipper, minPiece = 0, minLift = 0.005 }) {
   const out = [];
   for (const r of rooms) {
-    if (!r.enclosed) continue;
-    const pieces = intersect(lit, r.room, Clipper);
-    const litArea = pieces.reduce((s, p) => s + polygonArea(p), 0);
-    const roomArea = polygonArea(r.room);
-    const patch = largest(pieces);
-    if (!patch) continue;
-    const floor = floorAt?.(patch) ?? null;
+    const sunny = clip("intersection", lit, [r.poly], Clipper);
+    const litArea = polysArea(sunny);
+    const roomArea = polygonArea(r.poly);
+    if (!(litArea > 0)) continue;
+    const floor = floorAt?.(sunny) ?? null;
     const albedo = floor ? luminance(floor) : 0.5;
-    const lift = liftAmount({ litArea, roomArea, albedo, strength: cfg.strength });
+    const lift = liftAmount({ litArea, roomArea, albedo, strength: cfg.strength, toe: cfg.toe });
     if (lift < minLift) continue;
-    const origin = polygonCentroid(patch);
-    if (!pointInPolygon(r.room, origin.x, origin.y)) { origin.x = patch[0]; origin.y = patch[1]; }
-    let reach = 0;
-    for (let i = 0; i < r.room.length; i += 2) reach = Math.max(reach, Math.hypot(r.room[i] - origin.x, r.room[i + 1] - origin.y));
-    out.push({
-      room: r.room, patch, origin, litArea, roomArea, albedo, lift,
-      tint: bounceTint(floor, lightColor, cfg.tint), floor, radius: reach, openings: r.openings,
-      // Soft edges: a bulb about the size of the patch.
-      bulb: Math.sqrt(litArea / Math.PI)
-    });
+    const tint = bounceTint(floor, lightColor, cfg);
+    // The sun patch keeps its own light: only the shaded parts get bounce.
+    const shade = pieces(clip("difference", [r.poly], lit, Clipper));
+    const patchPieces = pieces(sunny);
+    const patch = patchPieces.length ? patchPieces.reduce((a, b) => (b.area > a.area ? b : a)).outer : null;
+    const bulb = Math.sqrt(litArea / Math.PI);
+    for (const s of shade) {
+      if (s.area < minPiece) continue;
+      const origin = interiorPoint(s.outer, s.holes);
+      let reach = 0;
+      for (let i = 0; i < s.outer.length; i += 2) reach = Math.max(reach, Math.hypot(s.outer[i] - origin.x, s.outer[i + 1] - origin.y));
+      out.push({ room: r.poly, piece: s.outer, holes: s.holes, origin, radius: reach, bulb, lift, tint, floor, albedo, litArea, roomArea, patch });
+    }
   }
   return out;
 }

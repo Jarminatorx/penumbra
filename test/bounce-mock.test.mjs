@@ -5,8 +5,8 @@
 // own parallelLitPolygon), hooks and settings.
 import { createRequire } from "node:module";
 import { L, sceneWalls, raySweep } from "./bounce-geometry.test.mjs";
-import { parallelLitPolygon } from "../scripts/directional-geometry.js";
 import * as geo from "../scripts/bounce-geometry.js";
+import { softHooks } from "../scripts/shared.js";
 
 const require = createRequire(import.meta.url);
 globalThis.ClipperLib = require("clipper-lib");
@@ -74,29 +74,29 @@ globalThis.foundry = {
 const g = L.grid.size, W = L.squares[0] * g, H = L.squares[1] * g;
 let doorOpen = true;
 const walls = () => sceneWalls(L, { doorOpen });
-const docsOf = () => walls().map((w, i) => ({
-  document: {
-    id: `w${i}`, c: [w.ax, w.ay, w.bx, w.by],
-    door: w.kind === "open" || w.kind === "door" ? 1 : 0, ds: w.kind === "open" ? 1 : 0,
-    light: w.kind === "window" || w.kind === "open" ? 0 : 20, move: w.kind === "open" ? 0 : 20
-  }
-}));
+// As Foundry's canvas.edges: senses per edge (open doors pass everything; windows pass light and sight).
+const edges = () => new Map(walls().map((w, i) => [`w${i}`, {
+  id: `w${i}`, type: "wall", a: { x: w.ax, y: w.ay }, b: { x: w.bx, y: w.by },
+  light: w.kind === "window" || w.kind === "open" ? 0 : 20, move: w.kind === "open" ? 0 : 20, _top: w.top
+}]));
+// Soft Shadows' wall bounds (Wall Height flags): room walls 1000 ft, courtyard 10 ft.
+softHooks.wallBounds = edge => ({ bottom: 0, top: edge._top });
 const rot = L.sun.rotation * Math.PI / 180;
 const travel = { x: -Math.sin(rot), y: Math.cos(rot) };
 const toLight = Math.atan2(-travel.y, -travel.x) * 180 / Math.PI;
-const sunLit = () => parallelLitPolygon({ x: 0, y: 0, width: W, height: H }, toLight, walls().filter(w => w.kind === "wall" || w.kind === "door"));
 
-const sunDoc = { id: "sun", hidden: false, config: { color: "#fff2d0" }, flags: { penumbra: { directional: { altitude: 35 }, bounce: { on: true, strength: 0.5, tint: "floor" } } } };
-const sun = Object.assign(new AmbientLight(), { id: "sun", document: sunDoc, isPreview: false, _penumbraDir: { toLight } });
-sun.lightSource = { active: true, data: { elevation: 0 }, _penumbraLit: sunLit() };
+const sunDoc = { id: "sun", hidden: false, config: { color: "#fff2d0" }, flags: { penumbra: { directional: { altitude: 35 }, bounce: { on: true, strength: 1 } } } };
+const sun = Object.assign(new AmbientLight(), { id: "sun", document: sunDoc, isPreview: false, _penumbraDir: { toLight, altitude: L.sun.altitude } });
+sun.lightSource = { active: true, data: { elevation: 0 } };
 const lamp = Object.assign(new AmbientLight(), { id: "lamp", document: { id: "lamp", flags: {}, config: {} }, isPreview: false });
+const layerPreview = { children: [] };
 
 let perception = 0;
 globalThis.canvas = {
-  ready: true, dimensions: { size: g, sceneRect: { x: 0, y: 0, width: W, height: H } },
-  scene: { background: { src: null } }, level: null,
-  get walls() { return { placeables: docsOf() }; },
-  lighting: { placeables: [sun, lamp] },
+  ready: true, dimensions: { size: g, distance: L.grid.distance, sceneRect: { x: 0, y: 0, width: W, height: H } },
+  scene: { id: "s", background: { src: null } }, level: null,
+  get edges() { return edges(); },
+  lighting: { placeables: [sun, lamp], preview: layerPreview },
   effects: { lightSources: new Map() },
   perception: { update: () => { perception++; } }
 };
@@ -121,7 +121,8 @@ check(api._test.injectLift("out vec4 fragColor;\nvoid main() { fragColor = vec4(
 Hooks.callAll("canvasReady", canvas);
 await wait(260);
 const srcs = [...canvas.effects.lightSources.values()];
-check(srcs.length === 5, `one bounce light per lit room (A–E) (${srcs.length})`);
+// A, B, D, E: the shade either side of the sun strip; F (courtyard): its shaded band; C: all sun, nothing to lift.
+check(srcs.length === 9, `one bounce light per shaded part of each sunny area (${srcs.length})`);
 check(srcs.every(s => s.sourceId.startsWith("penumbra.bounce.sun.")), "ids: penumbra.bounce.<light>.<n>");
 check(perception > 0, "lighting and vision refreshed");
 const lifts = srcs.map(s => s.layers.illumination.shader.uniforms.bounceLift);
@@ -134,7 +135,8 @@ const inBox = (pts, room) => {
   for (let i = 0; i < pts.length; i += 2) if (pts[i] < x0 - 1 || pts[i] > x1 + 1 || pts[i + 1] < y0 - 1 || pts[i + 1] > y1 + 1) return false;
   return true;
 };
-check(srcs.every(s => inBox(s.shape.points, s._penumbraBounce.room)), "each bounce light's shape is clipped to its room");
+check(srcs.every(s => inBox(s.shape.points, s._penumbraBounce.piece)), "each bounce light's shape is clipped to its shaded part");
+check(srcs.every(s => s._penumbraSoftOverrides().darkness === 1), "walls stop bounce lights fully, whatever the shadow darkness");
 check(srcs.every(s => s._penumbraSoftSpec({ radius: s.radius }).bulb > 0), "Soft Shadows gets a bulb the size of the sun patch");
 check(srcs.every(s => s.constructor.penumbraPotential?.key === "bounce" && s._penumbraPotentialUniforms().uLift === s._penumbraBounce.lift),
   "Soft Shadows' overlay: a bounce light would give only its lift (so it lifts the sun's shadow overlay by that much)");
@@ -147,16 +149,26 @@ const before = srcs[0];
 sun.initializeLightSource(); sun.initializeLightSource(); sun.initializeLightSource();
 await wait(260);
 const after = [...canvas.effects.lightSources.values()];
-check(before.destroyed && after.length === 5 && after[0] !== before, "a re-initialized sun rebuilds its bounce (old lights removed)");
+check(before.destroyed && after.length === 9 && after[0] !== before, "a re-initialized sun rebuilds its bounce (old lights removed)");
+
+// Dragging the sun: its copy carries on (the light itself is hidden meanwhile).
+const copy = Object.assign(new AmbientLight(), { id: "sun", document: sunDoc, isPreview: true, _penumbraDir: { toLight, altitude: L.sun.altitude } });
+sun._penumbraDir = null;   // as while core hides it
+layerPreview.children.push(copy);
+copy.initializeLightSource();
+await wait(260);
+check(canvas.effects.lightSources.size === 9, `while the sun is dragged, bounce stays (from its copy) (${canvas.effects.lightSources.size})`);
+layerPreview.children.length = 0;
+sun._penumbraDir = { toLight, altitude: L.sun.altitude };
 
 // Close E's door: a smaller room, a little more lift there.
 const eLift = () => [...canvas.effects.lightSources.values()].map(s => s._penumbraBounce).find(b => b.origin.x > 50 * g && b.origin.x < 56 * g)?.lift;
 const open = eLift();
-doorOpen = false; sun.lightSource._penumbraLit = sunLit();
+doorOpen = false;
 Hooks.callAll("updateWall", {}, { ds: 0 });
 await wait(260);
 check(eLift() > open, `closing the door rebuilds: room E alone lifts a bit more (${open?.toFixed(3)} → ${eLift()?.toFixed(3)})`);
-doorOpen = true; sun.lightSource._penumbraLit = sunLit();
+doorOpen = true;
 
 // Bounce off on the light: nothing.
 sunDoc.flags.penumbra.bounce.on = false;
@@ -165,9 +177,15 @@ await wait(260);
 check(canvas.effects.lightSources.size === 0, "Bounce unticked: its lights are gone");
 sunDoc.flags.penumbra.bounce.on = true;
 api.refresh();
-check(canvas.effects.lightSources.size === 5, "api.refresh() builds at once");
+Hooks.callAll("updateWall", {}, { ds: 1 });
+api.refresh();
+check(canvas.effects.lightSources.size === 9, "api.refresh() builds at once");
 const d = api.diagnose();
-check(d.lights[0].rooms.length === 5 && d.lights[0].rooms.every(r => r.lift > 0 && r.sunShare > 0), "diagnose lists rooms with lift and sun share");
+check(d.lights[0].areas === 6 && d.lights[0].rooms.length === 5 && d.lights[0].rooms.every(r => r.lift > 0 && r.sunShare > 0), `diagnose lists areas with lift and sun share (${JSON.stringify(d.lights[0].rooms.map(r => r.at))})`);
+// Toe and strength reach the lift.
+sunDoc.flags.penumbra.bounce.toe = 0.3;
+api.refresh();
+check([...canvas.effects.lightSources.values()].every(s => s._penumbraBounce.lift >= 0.3), "toe: every bounce at least that bright");
 
 // Teardown clears.
 Hooks.callAll("canvasTearDown", canvas);
