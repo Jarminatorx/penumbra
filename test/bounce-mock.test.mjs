@@ -30,10 +30,14 @@ globalThis.game = {
   },
   i18n: { localize: k => k }, user: { isGM: true }
 };
-globalThis.CONST = {
-  WALL_SENSE_TYPES: { NONE: 0, LIMITED: 10, NORMAL: 20 }, WALL_MOVEMENT_TYPES: { NONE: 0, NORMAL: 20 },
+// v14: EDGE_SENSE_TYPES (WALL_SENSE_TYPES is a deprecated alias that warns when read).
+const CONST_ = {
+  EDGE_SENSE_TYPES: { NONE: 0, LIMITED: 10, NORMAL: 20 }, WALL_MOVEMENT_TYPES: { NONE: 0, NORMAL: 20 },
   WALL_DOOR_TYPES: { NONE: 0, DOOR: 1 }, WALL_DOOR_STATES: { CLOSED: 0, OPEN: 1 }
 };
+let deprecatedReads = 0;
+Object.defineProperty(CONST_, "WALL_SENSE_TYPES", { get() { deprecatedReads++; return CONST_.EDGE_SENSE_TYPES; } });
+globalThis.CONST = CONST_;
 
 // Light sources: initialize → shapes (a circle of the light's radius) → layers with a shader.
 class PointLightSource {
@@ -169,5 +173,6 @@ check(d.lights[0].rooms.length === 5 && d.lights[0].rooms.every(r => r.lift > 0 
 Hooks.callAll("canvasTearDown", canvas);
 check(canvas.effects.lightSources.size === 0, "canvas tear-down removes the bounce lights");
 
+check(deprecatedReads === 0, `no deprecated CONST.WALL_SENSE_TYPES reads (${deprecatedReads})`);
 console.log(fails ? `bounce mock: ${fails} FAILED` : `bounce mock: ${passes} passed`);
 process.exit(fails ? 1 : 0);

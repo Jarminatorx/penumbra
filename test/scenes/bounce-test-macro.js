@@ -22,7 +22,7 @@
 
   // Walls: each room's outline, with its windows (light and sight pass, movement doesn't)
   // and doors cut out of the solid sides.
-  const S = CONST.WALL_SENSE_TYPES, M = CONST.WALL_MOVEMENT_TYPES ?? S;
+  const S = CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES, M = CONST.WALL_MOVEMENT_TYPES ?? S;
   const px = ([x, y]) => [x * g, y * g];
   const onSide = (a, b, [p, q]) => {
     const cross = (u, v, w) => (v[0] - u[0]) * (w[1] - u[1]) - (v[1] - u[1]) * (w[0] - u[0]);

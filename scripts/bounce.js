@@ -312,7 +312,7 @@ const toHex = ([r, g, b]) => (Math.round(r * 255) << 16) | (Math.round(g * 255) 
 
 /** Walls the sun may come in through, on the level being viewed: windows and open doors. */
 function openingSegments() {
-  const S = CONST.WALL_SENSE_TYPES, M = CONST.WALL_MOVEMENT_TYPES ?? S, D = CONST.WALL_DOOR_TYPES, DS = CONST.WALL_DOOR_STATES;
+  const S = CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES, M = CONST.WALL_MOVEMENT_TYPES ?? S, D = CONST.WALL_DOOR_TYPES, DS = CONST.WALL_DOOR_STATES;
   const out = [];
   for (const wall of canvas.walls?.placeables ?? []) {
     const d = wall.document;
