@@ -225,11 +225,11 @@
   "PENUMBRA.Bounce.On": "Bounce",
   "PENUMBRA.Bounce.OnHint": "Where this light lands inside an enclosed area (a room, a courtyard), the shaded rest of that area is lifted. Outdoors isn't, and the sunlit patch keeps its own light.",
   "PENUMBRA.Bounce.Strength": "Strength",
-  "PENUMBRA.Bounce.StrengthHint": "How much an area lifts. At 1, an area half in sun (or more) on a white floor gets the light's full brightness back; less sun and darker floors lift less. Above 1 pushes faint areas up (never past the light itself).",
+  "PENUMBRA.Bounce.StrengthHint": "How much an area lifts (1: the middle). Areas with more sun, lighter floors and a roof lift more; sun that comes in over low walls (a courtyard) bounces half as much, the rest escapes to the sky. Never past the light itself.",
   "PENUMBRA.Bounce.FloorBlend": "Floor colour",
-  "PENUMBRA.Bounce.FloorBlendHint": "0: the bounce is the light's own colour. 1: it takes the colour of the floor under the sun (from the scene's background).",
+  "PENUMBRA.Bounce.FloorBlendHint": "0: the bounce is the light's own colour. 1: it takes the colour of the floor under the sun (read from the scene's background image; api.bounce.diagnose() shows what it read).",
   "PENUMBRA.Bounce.Saturation": "Saturation",
   "PENUMBRA.Bounce.SaturationHint": "How strongly the floor's colour shows: 0 grey, 1 as the floor, more for a stronger tint.",
   "PENUMBRA.Bounce.Toe": "Toe",
-  "PENUMBRA.Bounce.ToeHint": "Raises the darkest bounce: every area that gets any bounce gets at least this much (toe + (1 − toe) × lift)."
+  "PENUMBRA.Bounce.ToeHint": "Raises the darkest bounce: every area that gets any bounce gets at least this share (toe + (1 − toe) × lift). 0.5: the middle."
 }

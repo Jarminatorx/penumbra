@@ -81,7 +81,8 @@ export function planScene({ layout = L, doorOpen = true, cfg = {}, floorAt = nul
   const lit = geo.sunLitArea({ rect, toLight, altitude: layout.sun.altitude, floor: 0, pxPerUnit: g / layout.grid.distance, segments: blocksLight, parallelLit: parallelLitPolygon, Clipper });
   const radius = 40 * g;
   const rooms = geo.sunnyRooms({ lit, walls: blocksMove, regions, roomFrom: p => raySweep(p, blocksMove, radius), radius, sceneRect: rect, minArea: g * g / 8, Clipper });
-  const plan = geo.planBounce({ lit, rooms, floorAt, Clipper, cfg: { ...geo.DEFAULTS, on: true, ...cfg }, minPiece: g * g / 2 });
+  const litWalled = [parallelLitPolygon(rect, toLight, blocksLight)];
+  const plan = geo.planBounce({ lit, litWalled, rooms, floorAt, Clipper, cfg: { ...geo.DEFAULTS, on: true, ...cfg }, minPiece: g * g / 2 });
   return { plan, lit, rooms, walls, travel, W, H, regions };
 }
 
@@ -141,6 +142,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   check(by.A.every(b => inRoom(b, "A")), "window room: its bounce stays inside it");
   // The courtyard: the sun comes over its 10 ft walls; the band behind the south wall is shaded.
   check(by.F.every(b => inRoom(b, "F")) && by.F[0].litArea / by.F[0].roomArea > 0.5, "courtyard: mostly sunny, its shaded band gets bounce");
+  // Open to the sky: the courtyard's sun came over its walls, the rooms' through openings.
+  check(by.F[0].open > 0.95 && ["A", "B", "D", "E"].every(k => by[k][0].open < 0.05), `courtyard open to the sky, rooms not (${["A", "B", "D", "E", "F"].map(k => by[k][0].open.toFixed(2))})`);
+  // Courtyard washes out at about twice the Strength a room does: raw lift (no toe) per Strength.
+  const raw = (k, st) => planScene({ cfg: { strength: st, toe: 0 } }).plan.find(b => roomOf(b) === k)?.lift ?? 0;
+  const satAt = k => { for (let st = 0.1; st <= 6; st += 0.1) if (raw(k, st) >= 0.999) return st; return Infinity; };
+  const fSat = satAt("F"), aSat = satAt("A");
+  console.log(`saturates at strength: courtyard ${fSat.toFixed(1)}, window room ${aSat.toFixed(1)}`);
+  check(fSat > 2.5, `the courtyard needs a high Strength to wash out (${fSat.toFixed(1)})`);
   // E: the open door lets the room reach into the corridor; closed, it doesn't.
   const corridorX = 56.5 * g;   // seen from the sun patch: a wedge of the corridor past the door
   check(by.E.some(b => b.room.some((v, i) => i % 2 === 0 && v > corridorX)), "room + corridor: an open door lets the lift into the corridor");

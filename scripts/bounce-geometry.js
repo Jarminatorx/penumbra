@@ -22,7 +22,10 @@
  *    its own light, not sun + bounce).
  */
 
-export const DEFAULTS = { on: false, strength: 1, floorBlend: 1, saturation: 1, toe: 0 };
+export const DEFAULTS = { on: false, strength: 1, floorBlend: 1, saturation: 1, toe: 0.5 };
+
+/** Sun landing in an area open to the sky (over its walls, not through openings): this share of its bounce escapes upwards. */
+export const SKY_LOSS = 0.5;
 
 /* -------------------------------------------- */
 /*  Polygons                                    */
@@ -285,13 +288,16 @@ export function luminance([r, g, b]) {
 /**
  * How much an area is lifted (0–1, a share of the light's own brightness).
  * Half the area in sun (or more) gives the full `strength`; a light floor
- * bounces more than a dark one. `toe` raises the low end: at least this much
+ * bounces more than a dark one; `open` (0–1): the share of the sun that came
+ * in from above (over the walls) rather than through openings, of which
+ * SKY_LOSS escapes back up (a courtyard keeps less than a roofed room). `toe` raises the low end: at least this much
  * wherever there's any bounce (toe + (1 − toe) × lift).
  */
-export function liftAmount({ litArea, roomArea, albedo = 0.5, strength = DEFAULTS.strength, toe = 0 }) {
+export function liftAmount({ litArea, roomArea, albedo = 0.5, strength = DEFAULTS.strength, toe = 0, open = 0 }) {
   if (!(roomArea > 0) || !(litArea > 0) || !(strength > 0)) return 0;
   const share = Math.min(1, litArea / roomArea);
-  const raw = Math.min(1, strength * Math.min(1, 2 * share) * (0.35 + 0.65 * Math.min(1, Math.max(0, albedo))));
+  const sky = 1 - SKY_LOSS * Math.min(1, Math.max(0, open));
+  const raw = Math.min(1, strength * Math.min(1, 2 * share) * (0.35 + 0.65 * Math.min(1, Math.max(0, albedo))) * sky);
   const t = Math.min(1, Math.max(0, toe));
   return t + (1 - t) * raw;
 }
@@ -317,6 +323,8 @@ export function bounceTint(floor, light = [1, 1, 1], { floorBlend = 1, saturatio
 /**
  * Plan the bounce for one light, from the enclosed areas it gets into.
  * - lit: polygons from sunLitArea; rooms: from sunnyRooms
+ * - litWalled: the lit area with every wall full height (sun only through
+ *   openings), to tell sun from above (open to the sky) from sun through openings
  * - floorAt(polys): [r, g, b] 0–1 of the floor under them (or null)
  * - cfg: { strength, floorBlend, saturation, toe }, lightColor [r, g, b]
  * - minPiece: shaded parts smaller than this (px²) get no light of their own
@@ -325,7 +333,7 @@ export function bounceTint(floor, light = [1, 1, 1], { floorBlend = 1, saturatio
  * Returns one entry per shaded part (or area) that gets bounce:
  * { room, piece, holes, origin, radius, bulb, lift, tint, floor, albedo, litArea, roomArea, patch }.
  */
-export function planBounce({ lit, rooms, floorAt, cfg, lightColor = [1, 1, 1], Clipper, minPiece = 0, minLift = 0.005, wholeRooms = false }) {
+export function planBounce({ lit, litWalled = null, rooms, floorAt, cfg, lightColor = [1, 1, 1], Clipper, minPiece = 0, minLift = 0.005, wholeRooms = false }) {
   const out = [];
   for (const r of rooms) {
     const sunny = clip("intersection", lit, [r.poly], Clipper);
@@ -334,7 +342,10 @@ export function planBounce({ lit, rooms, floorAt, cfg, lightColor = [1, 1, 1], C
     if (!(litArea > 0)) continue;
     const floor = floorAt?.(sunny) ?? null;
     const albedo = floor ? luminance(floor) : 0.5;
-    const lift = liftAmount({ litArea, roomArea, albedo, strength: cfg.strength, toe: cfg.toe });
+    // Sun that only gets in because walls are low (missing from the lit area with every wall full height) came from above.
+    const throughOpenings = litWalled ? polysArea(clip("intersection", litWalled, [r.poly], Clipper)) : litArea;
+    const open = Math.min(1, Math.max(0, 1 - throughOpenings / litArea));
+    const lift = liftAmount({ litArea, roomArea, albedo, strength: cfg.strength, toe: cfg.toe, open });
     if (lift < minLift) continue;
     const tint = bounceTint(floor, lightColor, cfg);
     // The sun patch keeps its own light: only the shaded parts get bounce.
@@ -347,7 +358,7 @@ export function planBounce({ lit, rooms, floorAt, cfg, lightColor = [1, 1, 1], C
       const origin = interiorPoint(r.poly);
       let reach = 0;
       for (let i = 0; i < r.poly.length; i += 2) reach = Math.max(reach, Math.hypot(r.poly[i] - origin.x, r.poly[i + 1] - origin.y));
-      out.push({ room: r.poly, piece: r.poly, holes: [], origin, radius: reach, bulb, lift, tint, floor, albedo, litArea, roomArea, patch });
+      out.push({ room: r.poly, piece: r.poly, holes: [], origin, radius: reach, bulb, lift, tint, floor, albedo, litArea, roomArea, patch, open });
       continue;
     }
     for (const s of shade) {
@@ -355,7 +366,7 @@ export function planBounce({ lit, rooms, floorAt, cfg, lightColor = [1, 1, 1], C
       const origin = interiorPoint(s.outer, s.holes);
       let reach = 0;
       for (let i = 0; i < s.outer.length; i += 2) reach = Math.max(reach, Math.hypot(s.outer[i] - origin.x, s.outer[i + 1] - origin.y));
-      out.push({ room: r.poly, piece: s.outer, holes: s.holes, origin, radius: reach, bulb, lift, tint, floor, albedo, litArea, roomArea, patch });
+      out.push({ room: r.poly, piece: s.outer, holes: s.holes, origin, radius: reach, bulb, lift, tint, floor, albedo, litArea, roomArea, patch, open });
     }
   }
   return out;

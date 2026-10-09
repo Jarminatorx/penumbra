@@ -84,6 +84,7 @@ export function registerSettings() {
  */
 const bounceGlsl = tex => `
 uniform float bounceLift;
+uniform vec3 bounceTint;
 uniform sampler2D bounceSunMask;
 uniform vec4 bounceSunRect;
 uniform float bounceSunOn;
@@ -96,7 +97,7 @@ float bounceShade(vec2 uv) {
   return 1.0 - sun;
 }
 `;
-const BOUNCE_UNIFORMS = () => ({ bounceLift: 0, bounceSunMask: globalThis.PIXI?.Texture?.WHITE ?? null, bounceSunRect: new Float32Array([0, 0, 1, 1]), bounceSunOn: 0 });
+const BOUNCE_UNIFORMS = () => ({ bounceLift: 0, bounceTint: new Float32Array([1, 1, 1]), bounceSunMask: globalThis.PIXI?.Texture?.WHITE ?? null, bounceSunRect: new Float32Array([0, 0, 1, 1]), bounceSunOn: 0 });
 
 /** Declare the bounce uniforms before main() and scale the output at the end of main(). */
 function injectLift(src) {
@@ -118,7 +119,7 @@ function injectLift(src) {
     out = m[1];
   }
   const shade = src.includes("vUvs") ? " * bounceShade(vUvs)" : "";
-  return `${src.slice(0, mainIdx)}${bounceGlsl(es3 ? "texture" : "texture2D")}${src.slice(mainIdx, close)}\n  ${out} *= bounceLift${shade};\n${src.slice(close)}`;
+  return `${src.slice(0, mainIdx)}${bounceGlsl(es3 ? "texture" : "texture2D")}${src.slice(mainIdx, close)}\n  ${out}.rgb *= bounceTint;\n  ${out} *= bounceLift${shade};\n${src.slice(close)}`;
 }
 
 const liftShaders = new Map();
@@ -192,6 +193,11 @@ function setLift(src, shaders) {
     if (!u || !("bounceLift" in u)) continue;
     const brightness = layerOf(src, s) === "illumination";
     u.bounceLift = brightness ? lift : Math.min(1, lift * COLOR_BOOST);
+    // The brightness itself takes the tint (the floor's colour): Foundry's colour layer alone is too subtle.
+    if ("bounceTint" in u) {
+      const t = brightness ? (src._penumbraBounce?.tint ?? [1, 1, 1]) : [1, 1, 1];
+      if (u.bounceTint instanceof Float32Array) u.bounceTint.set(t); else u.bounceTint = new Float32Array(t);
+    }
     if (!("bounceSunOn" in u)) continue;
     u.bounceSunOn = sun && !brightness ? 1 : 0;
     if (sun) {
@@ -312,18 +318,20 @@ function replaceShapePoints(shape, points) {
 /*  Floor colour                                */
 /* -------------------------------------------- */
 
-const floor = { src: null, loading: null, data: null, w: 0, h: 0 };
+const floor = { src: null, loading: null, data: null, w: 0, h: 0, error: null };
 
+/** The viewed level's background image (v14 keeps backgrounds per level; the scene's own is a shim). */
 function backgroundSrc() {
-  return canvas.level?.background?.src ?? canvas.scene?.background?.src ?? null;
+  const lvl = canvas.level ?? canvas.scene?.initialLevel ?? canvas.scene?.firstLevel;
+  return lvl?.background?.src || canvas.scene?.background?.src || null;
 }
 
 /** Load the scene's background into a small pixel buffer (once per image). */
 function loadFloor() {
   const src = backgroundSrc();
-  if (!src) { floor.src = null; floor.data = null; return; }
-  if (floor.src === src && (floor.data || floor.loading)) return;
-  floor.src = src; floor.data = null;
+  if (!src) { Object.assign(floor, { src: null, data: null, error: "no background image" }); return; }
+  if (floor.src === src && (floor.data || floor.loading || floor.error)) return;
+  Object.assign(floor, { src, data: null, error: null });
   floor.loading = new Promise(resolve => {
     const img = new Image();
     img.crossOrigin = "anonymous";
@@ -337,12 +345,12 @@ function loadFloor() {
         ctx.drawImage(img, 0, 0, w, h);
         if (floor.src === src) Object.assign(floor, { data: ctx.getImageData(0, 0, w, h).data, w, h });
         log(`floor image ${src} sampled at ${w}x${h}`);
-      } catch (err) { log(`floor image unreadable: ${err.message}`); }
+      } catch (err) { floor.error = `unreadable: ${err.message}`; log(`floor image ${floor.error}`); }
       floor.loading = null;
       schedule();
       resolve();
     };
-    img.onerror = () => { log(`floor image failed to load: ${src}`); floor.loading = null; resolve(); };
+    img.onerror = () => { floor.error = "failed to load"; log(`floor image failed to load: ${src}`); floor.loading = null; resolve(); };
     img.src = src;
   });
 }
@@ -474,9 +482,11 @@ function rebuild() {
     // The sun softened: one bounce light per area, fading where the sun is (its mask: soft edges match).
     // Not softened: one per shaded part, clipped to it (hard edges, as the sun's).
     const fade = !!softHooks.maskOf?.(light.lightSource);
+    // Every wall full height: the sun only through openings (what's missing from it came over walls, from the open sky).
+    const litWalled = [parallelLitPolygon(rect, dir.toLight, walls.light)];
     const plan = geo.planBounce({
-      lit, rooms, floorAt, Clipper, minPiece: g * g / 2, lightColor: colorOf(doc), wholeRooms: fade,
-      cfg: { strength: num(cfg.strength, 1), floorBlend: num(cfg.floorBlend, 1), saturation: num(cfg.saturation, 1), toe: num(cfg.toe, 0) }
+      lit, litWalled, rooms, floorAt, Clipper, minPiece: g * g / 2, lightColor: colorOf(doc), wholeRooms: fade,
+      cfg: { strength: num(cfg.strength, geo.DEFAULTS.strength), floorBlend: num(cfg.floorBlend, 1), saturation: num(cfg.saturation, 1), toe: num(cfg.toe, geo.DEFAULTS.toe) }
     });
     for (const b of plan) { b.fade = fade; b.sun = light.lightSource; }
     state.plans.push({ light: doc.id, plan, lit, rooms });
@@ -553,10 +563,10 @@ export function buildSheetSection(doc, ui) {
   fieldset.innerHTML = `<legend><i class="fa-solid fa-sun pn-icon"></i>${L("Section")}</legend>
     <div class="pn-grid">
       ${ui.row(L("On"), L("OnHint"), `<input type="checkbox" name="${name("on")}" ${f.on ? "checked" : ""}>`)}
-      ${ui.row(L("Strength"), L("StrengthHint"), ui.range(name("strength"), f.strength, 0, 5, 0.05, ""))}
+      ${ui.row(L("Strength"), L("StrengthHint"), ui.range(name("strength"), f.strength, 0, 2, 0.05, ""))}
       ${ui.row(L("FloorBlend"), L("FloorBlendHint"), ui.range(name("floorBlend"), f.floorBlend, 0, 1, 0.05, ""))}
       ${ui.row(L("Saturation"), L("SaturationHint"), ui.range(name("saturation"), f.saturation, 0, 3, 0.05, ""))}
-      ${ui.row(L("Toe"), L("ToeHint"), ui.range(name("toe"), f.toe, 0, 0.5, 0.01, ""))}
+      ${ui.row(L("Toe"), L("ToeHint"), ui.range(name("toe"), f.toe, 0, 1, 0.01, ""))}
     </div>`;
   const box = fieldset.querySelector(`[name="${name("on")}"]`);
   const sync = () => fieldset.querySelectorAll(".pn-row:not(:first-child)").forEach(r => r.classList.toggle("pn-na", !box.checked));
@@ -606,11 +616,11 @@ export function ready() {
           const c = geo.polygonCentroid(room);
           return {
             at: [Math.round(c.x / g), Math.round(c.y / g)], squares: Math.round(b.roomArea / (g * g)), sunShare: +(b.litArea / b.roomArea).toFixed(3),
-            lift: +b.lift.toFixed(3), albedo: +b.albedo.toFixed(2), floor: hex(b.floor), tint: hex(b.tint), shadedParts: parts.length
+            lift: +b.lift.toFixed(3), openToSky: +(b.open ?? 0).toFixed(2), albedo: +b.albedo.toFixed(2), floor: hex(b.floor), tint: hex(b.tint), shadedParts: parts.length
           };
         })
       }));
-      const report = { sources: state.sources.size, regions: state.regions.length, floor: { src: floor.src, sampled: !!floor.data }, shaderFailures: { ...shaderFailures }, lights: out };
+      const report = { sources: state.sources.size, regions: state.regions.length, floor: { src: floor.src, sampled: !!floor.data, error: floor.error }, shaderFailures: { ...shaderFailures }, lights: out };
       console.log(`${MODULE_ID} | bounce`, report);
       return report;
     },
