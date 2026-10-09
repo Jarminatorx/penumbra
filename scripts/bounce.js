@@ -76,12 +76,11 @@ export function registerSettings() {
 /* -------------------------------------------- */
 
 /*
- * Each layer's output is scaled by bounceLift × bounceShade(vUvs): the lift,
- * and where the sun itself is (its Soft Shadows mask: bounceSunMask over
+ * Each layer's output is scaled by bounceLift × bounceShade(vUvs): its share
+ * of the lift (see setLift), and, for the layers Foundry adds up (colour),
+ * where the sun itself is (its Soft Shadows mask: bounceSunMask over
  * bounceSunRect, in this light's own vUvs) the bounce fades out by as much,
- * so it meets the sun's soft edges smoothly and the sun patch isn't lit twice.
- * bounceSunOn 0 (the sun isn't softened): no fade (the light is clipped to
- * the shade instead).
+ * so the sun patch isn't tinted twice. bounceSunOn 0: no fade.
  */
 const bounceGlsl = tex => `
 uniform float bounceLift;
@@ -164,6 +163,26 @@ function sunMaskFor(src) {
   return { texture: mask.texture, rect: [(rx - x0) / (2 * r), (ry - y0) / (2 * r), rw / (2 * r), rh / (2 * r)] };
 }
 
+/**
+ * How much of the light each layer gives (the shaders' bounceLift), and
+ * whether it fades where the sun is (bounceSunOn):
+ * - illumination (brightness): the lift, over the whole area, sun and penumbra
+ *   included. Foundry takes the brightest light per point, so the sun patch
+ *   isn't lit twice; fading it here left a dark valley mid-penumbra (where
+ *   sun and bounce were both at half).
+ * - coloration (the tint): Foundry adds these up, so here the bounce fades
+ *   where the sun is (no double tint in the sun patch; adding, the fade is
+ *   smooth). Stronger than the lift (COLOR_BOOST), or the tint barely shows.
+ * - background: as the coloration.
+ */
+const COLOR_BOOST = 2.5;
+
+/** Which layer of a source a shader belongs to ("illumination", "coloration", "background"). */
+function layerOf(src, shader) {
+  for (const [k, l] of Object.entries(src.layers ?? {})) if (l?.shader === shader || l?.mesh?.shader === shader) return k;
+  return null;
+}
+
 function setLift(src, shaders) {
   const lift = src._penumbraBounce?.lift ?? 0;
   const sun = src._penumbraBounce?.fade ? sunMaskFor(src) : null;
@@ -171,9 +190,10 @@ function setLift(src, shaders) {
   for (const s of list) {
     const u = s?.uniforms;
     if (!u || !("bounceLift" in u)) continue;
-    u.bounceLift = lift;
+    const brightness = layerOf(src, s) === "illumination";
+    u.bounceLift = brightness ? lift : Math.min(1, lift * COLOR_BOOST);
     if (!("bounceSunOn" in u)) continue;
-    u.bounceSunOn = sun ? 1 : 0;
+    u.bounceSunOn = sun && !brightness ? 1 : 0;
     if (sun) {
       u.bounceSunMask = sun.texture;
       if (u.bounceSunRect instanceof Float32Array) u.bounceSunRect.set(sun.rect);
@@ -480,7 +500,7 @@ function addSource(light, b, i) {
   src.initialize({
     x: b.origin.x, y: b.origin.y, elevation: levelBottom(),
     bright: r, dim: r, attenuation: 0, angle: 360, rotation: 0,
-    color: toHex(b.tint), alpha: 0.8, luminosity: 0.5,
+    color: toHex(b.tint), alpha: 1, luminosity: 0.5,
     walls: true, vision: false, disabled: false
   });
   setLift(src);

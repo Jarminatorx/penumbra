@@ -129,7 +129,8 @@ check(srcs.length === 9, `one bounce light per shaded part of each sunny area ($
 check(srcs.every(s => s.sourceId.startsWith("penumbra.bounce.sun.")), "ids: penumbra.bounce.<light>.<n>");
 check(perception > 0, "lighting and vision refreshed");
 const lifts = srcs.map(s => s.layers.illumination.shader.uniforms.bounceLift);
-check(lifts.every((v, i) => Math.abs(v - srcs[i]._penumbraBounce.lift) < 1e-9 && v > 0 && v < 1), `every layer's bounceLift = its room's lift (${lifts.map(v => v.toFixed(3))})`);
+check(lifts.every((v, i) => Math.abs(v - srcs[i]._penumbraBounce.lift) < 1e-9 && v > 0 && v < 1), `brightness: bounceLift = its room's lift (${lifts.map(v => v.toFixed(3))})`);
+check(srcs.every(s => Math.abs(s.layers.coloration.shader.uniforms.bounceLift - Math.min(1, s._penumbraBounce.lift * 2.5)) < 1e-9), "colour: a stronger share, so the tint shows");
 check(srcs.every(s => s.data.attenuation === 0 && s.data.walls === true && s.data.bright === s.data.dim), "flat light, walls on");
 // The shape stops at the room.
 const inBox = (pts, room) => {
@@ -197,7 +198,9 @@ sunDoc.flags.penumbra.bounce.toe = 0;
 api.refresh();
 const faded = [...canvas.effects.lightSources.values()];
 check(faded.length === 5, `sun softened: one bounce light per sunny area that has shade (A, B, D, E, F) (${faded.length})`);
-const u = faded[0].layers.illumination.shader.uniforms;
+const u = faded[0].layers.coloration.shader.uniforms;
+check(faded.every(s => s.layers.illumination.shader.uniforms.bounceSunOn === 0 && s.layers.coloration.shader.uniforms.bounceSunOn === 1),
+  "brightness lifts the whole area, sun and penumbra included (no dark valley: Foundry takes the brighter); only the colour fades where the sun is");
 const r0 = faded[0].radius, x0 = faded[0].data.x - r0, y0 = faded[0].data.y - r0;
 check(u.bounceSunOn === 1 && u.bounceSunMask === sunMask.texture && Math.abs(u.bounceSunRect[0] - (0 - x0) / (2 * r0)) < 1e-6 && Math.abs(u.bounceSunRect[2] - W / (2 * r0)) < 1e-6,
   "the sun's mask and its rect (in the bounce light's own uvs) reach the shaders");
