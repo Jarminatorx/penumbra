@@ -260,7 +260,7 @@ function sunMaskFor(src) {
  *   smooth). Stronger than the lift (COLOR_BOOST), or the tint barely shows.
  * - background: as the coloration.
  */
-const COLOR_BOOST = 2.5;
+const COLOR_BOOST = 3;
 
 /** Which layer of a source a shader belongs to ("illumination", "coloration", "background"). */
 function layerOf(src, shader) {
@@ -752,7 +752,7 @@ export function buildSheetSection(doc, ui) {
       ${ui.row(L("On"), L("OnHint"), ui.select(name("mode"), f.mode, [["default", byDefault], ["on", L("ModeOn")], ["off", L("ModeOff")]]))}
       ${ui.row(L("Override"), L("OverrideHint"), `<input type="checkbox" name="${name("override")}" ${f.override ? "checked" : ""}>`, { cls: "pn-bounce-override" })}
       ${ui.row(L("Strength"), L("StrengthHint"), ui.range(name("strength"), f.strength, 0, 2, 0.05, ""), { cls: "pn-bounce-look" })}
-      ${ui.row(L("FloorBlend"), L("FloorBlendHint"), ui.range(name("floorBlend"), f.floorBlend, 0, 1, 0.05, ""), { cls: "pn-bounce-look" })}
+      ${ui.row(L("FloorBlend"), L("FloorBlendHint"), ui.range(name("floorBlend"), f.floorBlend, 0, 1, 0.05, "", { ends: [L("ColourLight"), L("ColourFloor")] }), { cls: "pn-bounce-look" })}
       ${ui.row(L("Saturation"), L("SaturationHint"), ui.range(name("saturation"), f.saturation, 0, 3, 0.05, ""), { cls: "pn-bounce-look" })}
       ${ui.row(L("Toe"), L("ToeHint"), ui.range(name("toe"), f.toe, 0, 1, 0.01, ""), { cls: "pn-bounce-look" })}
     </div>`;

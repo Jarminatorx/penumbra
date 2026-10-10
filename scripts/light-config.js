@@ -173,12 +173,14 @@ export const sectionUI = {
    * the field's name (it's what saves; blank = the default, shown as its
    * placeholder); the slider just drives it. suffix: the unit after them.
    */
-  range(name, value, min, max, step, suffix = "", { placeholder } = {}) {
+  range(name, value, min, max, step, suffix = "", { placeholder, ends } = {}) {
     const blankVal = value === null || value === undefined || value === "";
     const slideTo = blankVal ? (placeholder ?? min) : value;
     const ph = placeholder === undefined || placeholder === null ? "" : ` placeholder="${escapeAttr(placeholder)}"`;
-    return `<div class="pn-slide">
-        <input type="range" class="pn-slider" value="${escapeAttr(slideTo)}" min="${min}" max="${max}" step="${step}" data-pn-for="${escapeAttr(name)}">
+    // ends: [left, right] words either side of the slider (a blend between two things).
+    const end = i => (ends ? `<span class="pn-end">${ends[i]}</span>` : "");
+    return `<div class="pn-slide${ends ? " pn-ends" : ""}">
+        ${end(0)}<input type="range" class="pn-slider" value="${escapeAttr(slideTo)}" min="${min}" max="${max}" step="${step}" data-pn-for="${escapeAttr(name)}">${end(1)}
         <input type="number" class="pn-slide-num" name="${name}" value="${blankVal ? "" : escapeAttr(value)}" min="${min}" max="${max}" step="${step}"${ph}>
         <span class="pn-unit">${suffix ?? ""}</span>
       </div>`;

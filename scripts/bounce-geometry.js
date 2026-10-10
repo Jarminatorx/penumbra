@@ -302,22 +302,40 @@ export function liftAmount({ litArea, roomArea, albedo = 0.5, strength = DEFAULT
   return t + (1 - t) * raw;
 }
 
+/** HSV of an rgb (0–1): [hue 0–1, saturation, value]. */
+function toHsv([r, g, b]) {
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  let h = 0;
+  if (d > 1e-9) {
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h = (h / 6 + 1) % 1;
+  }
+  return [h, max > 0 ? d / max : 0, max];
+}
+function fromHsv(h, s, v) {
+  const f = n => { const k = (n + h * 6) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); };
+  return [f(5), f(3), f(1)];
+}
+const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
 /**
- * The bounce's colour: the light's colour times the floor's hue (its
- * brightness taken out, so a dark floor tints without darkening), with the
- * hue's saturation scaled by `saturation` (0 grey, 1 as the floor, more:
- * stronger), blended in by `floorBlend` (0 the light's colour only, 1 the
- * floor's hue fully).
+ * The bounce's colour (multiplies its brightness; also its colour layer).
+ * Faked on purpose: real floors are dull (saturation 0.1–0.3), which bounced
+ * honestly barely shows. So only the floor's hue is kept, at saturation
+ * √(floor's) × Saturation (a dull floor still tints clearly; 2–3 pushes to the
+ * pure hue), faded out on near-grey floors (no random hue from noise), at full
+ * value (its darkness is the albedo's job). floorBlend: 0 the light's colour,
+ * 1 the floor's (times the light's).
  */
 export function bounceTint(floor, light = [1, 1, 1], { floorBlend = 1, saturation = 1 } = {}) {
-  if (!floor || !(floorBlend > 0)) return [...light];
-  const m = Math.max(floor[0], floor[1], floor[2], 1e-3);
-  const hue = floor.map(c => c / m);
-  const grey = (hue[0] + hue[1] + hue[2]) / 3;
-  const sat = hue.map(c => Math.max(0, grey + (c - grey) * saturation));
-  const top = Math.max(sat[0], sat[1], sat[2], 1e-3);
-  const b = Math.min(1, Math.max(0, floorBlend));
-  return sat.map((c, i) => Math.min(1, (1 - b + b * (c / top)) * light[i]));
+  const b = Math.min(1, Math.max(0, Number(floorBlend) || 0));
+  if (!floor || !(b > 0)) return [...light];
+  const [h, s] = toHsv(floor);
+  const S = Math.min(1, Math.sqrt(s) * Math.max(0, saturation) * smoothstep(0.02, 0.08, s));
+  const f = fromHsv(h, S, 1);
+  return f.map((c, i) => Math.min(1, (1 - b + b * c) * light[i]));
 }
 
 /**

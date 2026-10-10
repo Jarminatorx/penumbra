@@ -451,7 +451,9 @@ function sync() {
     const doc = light.document;
     const kind = kindOf(doc);
     if (lightKind(doc) === "target") continue; // target markers never get a volume
-    const vol = volumeOf(doc);
+    let vol;
+    try { vol = volumeOf(doc); }
+    catch (err) { logOnce(`vol-${id}`, `light ${id}: bad volume settings (${err.message})`); continue; }
     if (!isVisible(vol)) continue;
     const src = light.lightSource;
     const points = src?.shape?.points ?? null;
@@ -537,8 +539,18 @@ function tick() {
     state.quality = q;
     state.dirty = true;
   }
-  pollSheets();
-  sync();
+  try {
+    pollSheets();
+    sync();
+  } catch (err) {
+    // Never silently: once per session in the console (and to the GM), then keep trying each frame.
+    if (!state.failed) {
+      state.failed = true;
+      console.error(`${MODULE_ID} | volumes | drawing failed`, err);
+      if (game.user?.isGM) ui.notifications?.error(L("DrawError"));
+    }
+    return;
+  }
   if (!state.entries.size) return;
   const Q = QUALITY[q];
   const time = ((performance.now() - state.t0) / 1000) % 3600;
@@ -1035,7 +1047,9 @@ function describeLight(id, objs, chosen) {
     rebuilds: state.rebuilds.get(id) ?? 0,
     texture: e?.rt && e.sprite?.visible ? [e.rt.width, e.rt.height] : null,
     samples: e?.beam ? e.samples : null,
-    volume: volumeOf((chosen ?? objs[0])?.document)
+    volume: volumeOf((chosen ?? objs[0])?.document),
+    stored: storedVolume((chosen ?? objs[0])?.document) ?? null,
+    usesDefaults: usesDefaults(rawVolume((chosen ?? objs[0])?.document))
   };
 }
 
@@ -1048,10 +1062,14 @@ function snapshot() {
     byId.get(id).push(o);
   }
   const chosen = candidates();
-  const ids = new Set([...state.entries.keys(), ...sheets.keys(), ...previews.map(idOf).filter(Boolean)]);
+  const ids = new Set([...state.entries.keys(), ...sheets.keys(), ...previews.map(idOf).filter(Boolean),
+    ...saved.filter(o => storedVolume(o.document)).map(idOf).filter(Boolean)]);
   return {
     version: game.modules.get(MODULE_ID)?.version,
     enabled: setting("thisClient"),
+    failed: !!state.failed,
+    defaultOn: setting("defaultOn"),
+    worldLook: worldLook(), sceneLook: sceneLookOf(canvas?.scene),
     root: !!state.root,
     parent: state.root?.parent?.constructor?.name ?? null,
     visionFilter: !!state.root?.filters?.length,
