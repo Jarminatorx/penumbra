@@ -56,22 +56,61 @@ const { log } = makeLogger("bounce", () => debug);
 
 export const isActive = () => active;
 
-/** The world's bounce defaults (module settings), for anything a light doesn't set itself. */
-function worldDefaults() {
-  const get = k => { try { return game.settings.get(MODULE_ID, S(k)); } catch { return undefined; } };
-  const out = { ...geo.DEFAULTS };
-  for (const k of ["strength", "floorBlend", "saturation", "toe"]) {
-    const v = Number(get(k));
-    if (Number.isFinite(v)) out[k] = v;
+/*
+ * Settings, three levels (each fills in what the one above leaves blank):
+ * - world (module settings): the look (strength, toe, floor colour,
+ *   saturation) and which kinds of light bounce (directional, spotlights,
+ *   point lights, token lights);
+ * - scene (flags.penumbra.bounce on the Scene, from its config sheet): any
+ *   of the same, blank = the world's;
+ * - light (flags.penumbra.bounce on the light): mode "default" (as its kind
+ *   does in this scene) / "on" / "off", and, with `override` ticked, its own look.
+ */
+const LOOK = ["strength", "floorBlend", "saturation", "toe"];
+const KINDS = { directional: "directional", spot: "spot", point: "point", token: "tokens" };
+const worldGet = k => { try { return game.settings.get(MODULE_ID, S(k)); } catch { return undefined; } };
+const sceneBounce = () => canvas?.scene?.flags?.[MODULE_ID]?.[FLAG_KEY] ?? {};
+const given = v => v !== null && v !== undefined && v !== "";
+
+/** The look for this scene: the world's, with the scene's values over it. */
+function sceneLook() {
+  const out = { ...geo.DEFAULTS }, sc = sceneBounce();
+  for (const k of LOOK) {
+    const w = Number(worldGet(k));
+    if (Number.isFinite(w)) out[k] = w;
+    if (given(sc[k]) && Number.isFinite(Number(sc[k]))) out[k] = Number(sc[k]);
   }
   return out;
 }
 
-/** A light's bounce config: its own values over the world's defaults. */
+/** Does this kind of light ("directional", "spot", "point", "token") bounce in this scene, by default? */
+function kindBounces(kind) {
+  const key = KINDS[kind];
+  if (!key) return false;
+  const sc = sceneBounce()[key];
+  if (sc === true || sc === "on") return true;
+  if (sc === false || sc === "off") return false;
+  return !!worldGet(key);
+}
+
+/** A light's own bounce mode: "default" | "on" | "off" (an old `on` checkbox counts as on / off). */
+function modeOf(own) {
+  if (["on", "off", "default"].includes(own?.mode)) return own.mode;
+  if (own?.on === true) return "on";
+  if (own?.on === false) return "off";
+  return "default";
+}
+
+/** A light's bounce config, resolved: { on, mode, override, strength, floorBlend, saturation, toe }. */
 export function bounceFlags(doc) {
   const own = readFlag(doc, FLAG_KEY) ?? {};
-  const out = worldDefaults();
-  for (const [k, v] of Object.entries(own)) if (v !== null && v !== undefined && v !== "") out[k] = v;
+  const out = sceneLook();
+  const mode = modeOf(own);
+  const k = lightKind(doc);
+  out.mode = mode;
+  out.override = !!own.override;
+  out.on = mode === "on" || (mode === "default" && kindBounces(k === "target" ? null : k));
+  if (out.override) for (const key of LOOK) if (given(own[key]) && Number.isFinite(Number(own[key]))) out[key] = Number(own[key]);
   return out;
 }
 
@@ -85,6 +124,13 @@ export function registerSettings() {
     hint: "PENUMBRA.Bounce.Feature.Hint",
     scope: "world", config: true, type: Boolean, default: false, requiresReload: true
   });
+  for (const [k, def] of [["directional", true], ["spot", true], ["point", false]]) {
+    game.settings.register(MODULE_ID, S(k), {
+      name: `PENUMBRA.Bounce.Kinds.${k}.Name`, hint: `PENUMBRA.Bounce.Kinds.${k}.Hint`,
+      scope: "world", config: true, type: Boolean, default: def,
+      onChange: () => { if (active) schedule(); }
+    });
+  }
   game.settings.register(MODULE_ID, S("tokens"), {
     name: "PENUMBRA.Bounce.Tokens.Name",
     hint: "PENUMBRA.Bounce.Tokens.Hint",
@@ -494,7 +540,7 @@ const OURS = `${MODULE_ID}.bounce.`;
  * A dragged light counts as its copy (core hides the light itself meanwhile).
  */
 function emitters() {
-  const tokens = !!(() => { try { return game.settings.get(MODULE_ID, S("tokens")); } catch { return false; } })();
+  const tokens = kindBounces("token");
   const byKey = new Map();
   for (const source of canvas.effects?.lightSources?.values?.() ?? []) {
     if (!source || String(source.sourceId ?? "").startsWith(OURS)) continue;
@@ -540,7 +586,7 @@ function circle(x, y, r, n = 48) {
  */
 function planEmitter(e, ctx) {
   const { g, radius, rect, floorElev, walls, pxPerUnit, Clipper } = ctx;
-  const cfg = e.kind === "token" ? worldDefaults() : bounceFlags(e.doc);
+  const cfg = e.kind === "token" ? sceneLook() : bounceFlags(e.doc);
   const conf = { strength: num(cfg.strength, geo.DEFAULTS.strength), floorBlend: num(cfg.floorBlend, 1), saturation: num(cfg.saturation, 1), toe: num(cfg.toe, geo.DEFAULTS.toe) };
   const lightColor = colorOf(e.doc);
   let lit, litWalled = null, fade = false, moveWalls = walls.move;
@@ -687,26 +733,69 @@ function drawDebug() {
 /*  Sheet section (directional lights)          */
 /* -------------------------------------------- */
 
-/** The Bounce section of a directional light's sheet. Fields named after the flags: live, previewed, reverted like the rest. */
+/**
+ * The Bounce section of a light's sheet: Bounce (default for its kind in this
+ * scene / on / off) and "Override look"; the look's sliders show the values
+ * in use and are only editable (and saved) with Override ticked. Fields named
+ * after the flags: live, previewed, reverted like the rest.
+ */
 export function buildSheetSection(doc, ui) {
   const f = bounceFlags(doc);
   const name = k => flagField(`${FLAG_KEY}.${k}`);
+  const kind = lightKind(doc);
+  const byDefault = kindBounces(kind) ? L("ModeDefaultOn") : L("ModeDefaultOff");
   const fieldset = document.createElement("fieldset");
   fieldset.className = "pn-section pn-bounce";
   fieldset.dataset.pnKey = "pn:bounce";
   fieldset.innerHTML = `<legend><i class="fa-solid fa-sun pn-icon"></i>${L("Section")}</legend>
     <div class="pn-grid">
-      ${ui.row(L("On"), L("OnHint"), `<input type="checkbox" name="${name("on")}" ${f.on ? "checked" : ""}>`)}
-      ${ui.row(L("Strength"), L("StrengthHint"), ui.range(name("strength"), f.strength, 0, 2, 0.05, ""))}
-      ${ui.row(L("FloorBlend"), L("FloorBlendHint"), ui.range(name("floorBlend"), f.floorBlend, 0, 1, 0.05, ""))}
-      ${ui.row(L("Saturation"), L("SaturationHint"), ui.range(name("saturation"), f.saturation, 0, 3, 0.05, ""))}
-      ${ui.row(L("Toe"), L("ToeHint"), ui.range(name("toe"), f.toe, 0, 1, 0.01, ""))}
+      ${ui.row(L("On"), L("OnHint"), ui.select(name("mode"), f.mode, [["default", byDefault], ["on", L("ModeOn")], ["off", L("ModeOff")]]))}
+      ${ui.row(L("Override"), L("OverrideHint"), `<input type="checkbox" name="${name("override")}" ${f.override ? "checked" : ""}>`, { cls: "pn-bounce-override" })}
+      ${ui.row(L("Strength"), L("StrengthHint"), ui.range(name("strength"), f.strength, 0, 2, 0.05, ""), { cls: "pn-bounce-look" })}
+      ${ui.row(L("FloorBlend"), L("FloorBlendHint"), ui.range(name("floorBlend"), f.floorBlend, 0, 1, 0.05, ""), { cls: "pn-bounce-look" })}
+      ${ui.row(L("Saturation"), L("SaturationHint"), ui.range(name("saturation"), f.saturation, 0, 3, 0.05, ""), { cls: "pn-bounce-look" })}
+      ${ui.row(L("Toe"), L("ToeHint"), ui.range(name("toe"), f.toe, 0, 1, 0.01, ""), { cls: "pn-bounce-look" })}
     </div>`;
-  const box = fieldset.querySelector(`[name="${name("on")}"]`);
-  const sync = () => fieldset.querySelectorAll(".pn-row:not(:first-child)").forEach(r => r.classList.toggle("pn-na", !box.checked));
-  box.addEventListener("change", sync);
+  const mode = fieldset.querySelector(`[name="${name("mode")}"]`);
+  const over = fieldset.querySelector(`[name="${name("override")}"]`);
+  const sync = () => {
+    const on = mode.value === "on" || (mode.value === "default" && kindBounces(kind));
+    fieldset.querySelector(".pn-bounce-override")?.classList.toggle("pn-na", !on);
+    for (const r of fieldset.querySelectorAll(".pn-bounce-look")) {
+      r.classList.toggle("pn-na", !on || !over.checked);
+      // Without Override the sliders only show the scene's / world's values: not editable, not saved.
+      for (const el of r.querySelectorAll("input, select")) el.disabled = !over.checked;
+    }
+  };
+  mode.addEventListener("change", sync);
+  over.addEventListener("change", sync);
   sync();
   return fieldset;
+}
+
+/** The Bounce part of a scene's config sheet: which kinds bounce here, and the look, each blank = the world's. */
+export function buildSceneSection(scene, ui) {
+  const sc = scene?.flags?.[MODULE_ID]?.[FLAG_KEY] ?? {};
+  const name = k => flagField(`${FLAG_KEY}.${k}`);
+  const world = k => worldGet(k);
+  const triState = (key, label, hint) => {
+    const v = sc[key] === true || sc[key] === "on" ? "on" : sc[key] === false || sc[key] === "off" ? "off" : "";
+    const w = world(key) ? L("ModeOn") : L("ModeOff");
+    return ui.row(label, hint, ui.select(name(key), v, [["", `${L("SceneWorld")} (${w})`], ["on", L("ModeOn")], ["off", L("ModeOff")]]));
+  };
+  const look = (key, label, hint, max, step) => ui.row(label, hint, ui.number(name(key), given(sc[key]) ? sc[key] : "", { min: 0, max, step, placeholder: world(key) }));
+  const box = document.createElement("div");
+  box.className = "pn-grid pn-scene-bounce";
+  box.innerHTML = `
+    ${triState("directional", L("Kinds.directional.Name"), L("SceneKindHint"))}
+    ${triState("spot", L("Kinds.spot.Name"), L("SceneKindHint"))}
+    ${triState("point", L("Kinds.point.Name"), L("SceneKindHint"))}
+    ${triState("tokens", L("Tokens.Name"), L("SceneKindHint"))}
+    ${look("strength", L("Strength"), L("SceneLookHint"), 2, 0.05)}
+    ${look("toe", L("Toe"), L("SceneLookHint"), 1, 0.01)}
+    ${look("floorBlend", L("FloorBlend"), L("SceneLookHint"), 1, 0.05)}
+    ${look("saturation", L("Saturation"), L("SceneLookHint"), 3, 0.05)}`;
+  return box;
 }
 
 /* -------------------------------------------- */
@@ -734,13 +823,17 @@ export function init() {
   });
   // Token lights: they move with their token (when the world's "Token lights bounce" is on).
   const tokenLit = t => { const l = t?.document?.light; return !!l && ((Number(l.dim) || 0) > 0 || (Number(l.bright) || 0) > 0); };
-  const tokensOn = () => { try { return game.settings.get(MODULE_ID, S("tokens")); } catch { return false; } };
+  const tokensOn = () => kindBounces("token");
   Hooks.on("refreshToken", (token, flags) => {
     if (!tokensOn() || !tokenLit(token)) return;
     if (!flags || flags.refreshPosition || flags.refreshElevation || flags.refreshState) schedule();
   });
   Hooks.on("updateToken", doc => { if (tokensOn() && (doc.light || state.sources.size)) schedule(); });
   for (const h of ["createToken", "deleteToken"]) Hooks.on(h, () => { if (tokensOn()) schedule(); });
+  // The scene's own bounce settings (its config sheet).
+  Hooks.on("updateScene", (scene, changes) => {
+    if (scene === canvas?.scene && foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.${FLAG_KEY}`)) schedule();
+  });
   Hooks.on("penumbraVisualize", () => drawDebug());
   active = true;
 }

@@ -12,6 +12,7 @@
  * - volumes (volumes.js): volumetrics (rays, motes, mist) around lights; merged
  *   from the standalone penumbra-volumes.
  * - light-config.js: the compact Ambient Light panel with Penumbra's per-light options.
+ * - scene-config.js: per-scene overrides (Bounce, Volumetrics) in the Scene config.
  * - migration.js: copies the standalone modules' flags and settings, once.
  *
  * Each feature has a world master toggle (<feature>.enabled, reload to apply);
@@ -28,6 +29,7 @@ import * as directional from "./directional.js";
 import * as volumes from "./volumes.js";
 import * as bounce from "./bounce.js";
 import * as lightConfig from "./light-config.js";
+import * as sceneConfig from "./scene-config.js";
 import { migrateWorld, migrateClient, migrateVolumes } from "./migration.js";
 
 const FEATURES = { softShadows, spot, directional, volumes, bounce };
@@ -71,6 +73,7 @@ Hooks.once("init", () => {
     if (entry.active) running.add(name);
   }
   lightConfig.init();
+  sceneConfig.init();
   console.info(report());
 });
 

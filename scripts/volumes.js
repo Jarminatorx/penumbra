@@ -83,9 +83,35 @@ function rawVolume(doc) {
   return live ? merge(saved, live) : saved;
 }
 
+/*
+ * Defaults: a light that uses defaults (the Volumetrics tab's "Use defaults",
+ * the default for any light without a look of its own) is drawn with the
+ * scene's look (flags.penumbra.volumesLook) or else the world's (setting
+ * volumes.look), and only its own Enabled. Otherwise it's drawn with its own.
+ */
+const SCENE_LOOK = "volumesLook";
+const OWN_ONLY = new Set(["enabled", "useDefaults"]);
+/** A look: everything but Enabled / Use defaults. */
+function lookOnly(raw) {
+  const out = {};
+  for (const [k, v] of Object.entries(raw ?? {})) if (!OWN_ONLY.has(k)) out[k] = v;
+  return out;
+}
+const hasLook = raw => !!raw && Object.entries(raw).some(([k, v]) => !OWN_ONLY.has(k) && v !== null && v !== undefined);
+const worldLook = () => { try { return game.settings.get(MODULE_ID, S("look")) ?? {}; } catch { return {}; } };
+const sceneLookOf = scene => scene?.flags?.[MODULE_ID]?.[SCENE_LOOK] ?? null;
+/** The look lights using defaults get in this scene (raw, not normalized). */
+function defaultLook(scene = canvas?.scene) {
+  return merge(lookOnly(worldLook()), lookOnly(sceneLookOf(scene)));
+}
+/** Does this light (unsaved edits first) use the defaults? */
+const usesDefaults = raw => (typeof raw?.useDefaults === "boolean" ? raw.useDefaults : !hasLook(raw));
+
 /** A light's volume settings (unsaved sheet edits first). */
 function volumeOf(doc) {
-  return normalizeVolume(rawVolume(doc), setting("defaultOn"));
+  const raw = rawVolume(doc);
+  const flags = usesDefaults(raw) ? { ...defaultLook(), enabled: raw?.enabled } : raw;
+  return normalizeVolume(flags, setting("defaultOn"));
 }
 
 /**
@@ -656,9 +682,16 @@ function buildTab(doc, group) {
   const directional = kind === "directional";
   const na = directional ? "pv-na" : "";
   const falloffHint = directional ? L("FalloffDirectional") : L("FalloffHint");
+  const defaults = usesDefaults(rawVolume(doc));
+  section.classList.toggle("pv-defaults", defaults);
   section.innerHTML = `
     <div class="pv-group">
       ${row(L("Enabled"), L("EnabledHint"), `<input type="checkbox" name="${field("enabled")}" ${v.enabled ? "checked" : ""}>`)}
+      ${row(L("UseDefaults"), L("UseDefaultsHint"), `<input type="checkbox" name="${field("useDefaults")}" ${defaults ? "checked" : ""}>`)}
+      <div class="pv-actions">
+        <button type="button" class="pv-save-world" data-tooltip="${L("SaveWorldHint")}"><i class="fa-solid fa-globe"></i>${L("SaveWorld")}</button>
+        <button type="button" class="pv-save-scene" data-tooltip="${L("SaveSceneHint")}"><i class="fa-solid fa-map"></i>${L("SaveScene")}</button>
+      </div>
     </div>
     <div class="pv-group pv-body">
       ${row(L("Brightness"), L("BrightnessHint"), slider(field("brightness"), v.brightness, 0, 5, 0.05))}
@@ -691,12 +724,13 @@ function liveValue(el) {
   return el.value;
 }
 
-/** Read the tab's fields into a nested object (what a save would write). */
-function readTab(section) {
+/** Read the tab's fields into a nested object (what a save would write; disabled fields aren't saved). */
+function readTab(section, { all = false } = {}) {
   const out = {};
   for (const input of section.querySelectorAll("[name]")) {
     const name = input.getAttribute("name");
     if (!name?.startsWith(field(""))) continue;
+    if (input.disabled && !all) continue;
     const path = name.slice(field("").length).split(".");
     const raw = liveValue(input);
     let value;
@@ -744,8 +778,95 @@ function pollSheets() {
   }
 }
 
+/** Show a look in the tab's fields (Use defaults ticked / unticked). */
+function fillTab(section, v) {
+  for (const input of section.querySelectorAll("[name]")) {
+    const name = input.getAttribute("name");
+    if (!name?.startsWith(field(""))) continue;
+    const path = name.slice(field("").length).split(".");
+    if (OWN_ONLY.has(path[0])) continue;
+    let value = v;
+    for (const k of path) value = value?.[k];
+    const text = value === null || value === undefined ? "" : String(value);
+    input.value = text;
+    if (input.tagName?.toLowerCase() === "color-picker") {
+      const t = input.querySelector('input[type="text"]'); if (t) t.value = text;
+    } else if (input.tagName?.toLowerCase() === "range-picker") {
+      for (const i of input.querySelectorAll("input")) i.value = text;
+    }
+    const sw = section.querySelector(`.pv-tint-swatch[data-pv-for="${name}"]`);
+    if (sw) sw.value = text || "#ffffff";
+  }
+}
+
+/** Use defaults: the look's fields show the defaults and can't be edited (nor are they saved). */
+function lockLook(section, locked) {
+  section.classList.toggle("pv-defaults", locked);
+  for (const b of section.querySelectorAll(".pv-body")) {
+    for (const el of b.querySelectorAll("[name], input, select")) el.disabled = locked;
+  }
+}
+
+/** Save the tab's look as the world's / this scene's default (GM). */
+async function saveDefault(section, doc, where) {
+  const look = lookOnly(readTab(section, { all: true }));
+  try {
+    if (where === "world") await game.settings.set(MODULE_ID, S("look"), look);
+    else {
+      const scene = doc?.parent ?? canvas?.scene;
+      if (!scene) return;
+      await scene.unsetFlag(MODULE_ID, SCENE_LOOK);
+      await scene.setFlag(MODULE_ID, SCENE_LOOK, look);
+    }
+    ui.notifications?.info(L(where === "world" ? "SavedWorld" : "SavedScene"));
+  } catch (err) {
+    console.error(`${MODULE_ID} | volumes | couldn't save the default look`, err);
+    ui.notifications?.error(L("SaveFailed"));
+  }
+  scheduleSync();
+}
+
+/**
+ * The Volumetrics part of a scene's config sheet: whether this scene has its
+ * own default look (saved from a light's tab) and a button to drop it (back to
+ * the world's). The button acts at once; nothing here is a form field.
+ */
+export function buildSceneSection(scene, ui) {
+  const box = document.createElement("div");
+  box.className = "pn-grid pn-scene-volumes";
+  const paint = () => {
+    const own = hasLook(sceneLookOf(scene));
+    box.innerHTML = ui.row(L("SceneLook"), L("SceneLookHint"),
+      `<div class="pn-field"><span class="pn-scene-state">${L(own ? "SceneLookOwn" : "SceneLookWorld")}</span>
+       ${own ? ui.button("pn-scene-clear", "fa-solid fa-eraser", L("SceneLookClear"), L("SceneLookClearHint")) : ""}</div>`);
+    box.querySelector(".pn-scene-clear")?.addEventListener("click", async () => {
+      try { await scene.unsetFlag(MODULE_ID, SCENE_LOOK); } catch (err) { console.error(`${MODULE_ID} | volumes | couldn't clear the scene's look`, err); }
+      paint();
+    });
+  };
+  paint();
+  return box;
+}
+
 /** Live: every edit in the tab is drawn at once (this client). */
 function wireTab(section, doc) {
+  const useDefaults = section.querySelector(`[name="${field("useDefaults")}"]`);
+  if (useDefaults) {
+    lockLook(section, useDefaults.checked);
+    useDefaults.addEventListener("change", () => {
+      if (useDefaults.checked) {
+        section._pvOwn = readTab(section, { all: true });
+        fillTab(section, normalizeVolume({ ...defaultLook(doc?.parent ?? canvas?.scene), enabled: true }));
+      } else {
+        const stored = storedVolume(doc);
+        const own = section._pvOwn ?? (hasLook(stored) ? normalizeVolume(stored, true) : null);
+        if (own) fillTab(section, own);   // else: start from the defaults shown
+      }
+      lockLook(section, useDefaults.checked);
+    }, true);   // before sync (below) reads the tab
+  }
+  section.querySelector(".pv-save-world")?.addEventListener("click", () => saveDefault(section, doc, "world"));
+  section.querySelector(".pv-save-scene")?.addEventListener("click", () => saveDefault(section, doc, "scene"));
   for (const sw of section.querySelectorAll(".pv-tint-swatch")) {
     const text = section.querySelector(`[name="${sw.dataset.pvFor}"]`);
     sw.addEventListener("input", () => { text.value = sw.value; text.dispatchEvent(new Event("change", { bubbles: true })); });
@@ -842,6 +963,8 @@ export function registerSettings() {
     low: "PENUMBRA.Volumes.Settings.quality.Low" } });
   reg("daylight", { scope: "world", type: Number, default: 0.3, range: { min: 0, max: 1, step: 0.05 } });
   reg("defaultOn", { scope: "world", type: Boolean, default: false, onChange: scheduleSync });
+  // The look lights using defaults get (Volumetrics tab → Save as world default).
+  game.settings.register(MODULE_ID, S("look"), { scope: "world", config: false, type: Object, default: {}, onChange: scheduleSync });
   reg("debug", { scope: "client", type: Boolean, default: false, onChange: v => { debug = v; } });
 
   // Keybindings can only be registered during init; inert while the feature is off.
@@ -850,7 +973,9 @@ export function registerSettings() {
     editable: [{ key: "KeyV", modifiers: ["Shift", "Alt"] }],
     onDown: () => {
       if (!active) return false;
-      game.settings.set(MODULE_ID, S("thisClient"), !setting("thisClient"));
+      const on = !setting("thisClient");
+      game.settings.set(MODULE_ID, S("thisClient"), on);
+      ui.notifications?.info(L(on ? "ToggledOn" : "ToggledOff"));
       return true;
     }
   });
@@ -1005,4 +1130,4 @@ export function ready() {
 }
 
 /** For tests. */
-export const _test = { state, overrides, previewOff, sheets };
+export const _test = { state, overrides, previewOff, sheets, volumeOf, defaultLook, usesDefaults, readTab, fillTab };

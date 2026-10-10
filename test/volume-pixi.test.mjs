@@ -67,6 +67,8 @@ const result = await page.evaluate(async () => {
     modules: new Map([["penumbra", { active: true, version: "test", api: {} }]]),
     user: { isGM: true }
   };
+  const toasts = [];
+  globalThis.ui = { notifications: { info: m => toasts.push(m), error: m => toasts.push(m), warn: m => toasts.push(m) } };
 
   const app = new PIXI.Application({ width: 1200, height: 600, backgroundColor: 0x15171c, antialias: false, preserveDrawingBuffer: true });
   document.body.appendChild(app.view);
@@ -127,7 +129,7 @@ const result = await page.evaluate(async () => {
   V.init();
   shared.running.add("spot"); shared.running.add("directional"); shared.running.add("volumes");
   const api = V.ready();
-  check("settings (volumes.*)", ["enabled", "thisClient", "strength", "quality", "daylight", "defaultOn", "debug"].every(k => `volumes.${k}` in registered)
+  check("settings (volumes.*)", ["enabled", "thisClient", "strength", "quality", "daylight", "defaultOn", "look", "debug"].every(k => `volumes.${k}` in registered)
     && registered["volumes.enabled"].scope === "world" && registered["volumes.enabled"].requiresReload, Object.keys(registered));
   check("keybinding (Shift+Alt+V)", !!keybindings.volumesToggle);
   check("api", typeof api?.refresh === "function" && typeof api.getVolume === "function" && V.isActive());
@@ -211,6 +213,12 @@ const result = await page.evaluate(async () => {
   F("enabled").checked = true; F("enabled").dispatchEvent(new Event("change", { bubbles: true }));
   tick();
   check("live: enabling draws at once", !!diag("plain"));
+  // A light with no look of its own uses the defaults: the look's fields show them, locked.
+  check("Use defaults: ticked for a light without its own look, look locked", F("useDefaults")?.checked && F("brightness").disabled && F("rays.brightness").disabled
+    && sec.classList.contains("pv-defaults") && !F("enabled").disabled);
+  F("useDefaults").checked = false; F("useDefaults").dispatchEvent(new Event("change", { bubbles: true }));
+  check("Use defaults off: the look's fields are its own (editable), starting from the defaults", !F("brightness").disabled && !F("rays.brightness").disabled && !sec.classList.contains("pv-defaults")
+    && String(F("rays.brightness").value) === String(diag("plain")?.volume.rays.brightness));
   F("falloff").value = "inverseSquare"; F("falloff").dispatchEvent(new Event("change", { bubbles: true }));
   F("distance").value = "10"; F("distance").dispatchEvent(new Event("input", { bubbles: true }));
   tick();
@@ -272,6 +280,59 @@ const result = await page.evaluate(async () => {
   check("closing without saving reverts", !diag("plain") && !api.diagnose().openSheets.length);
   el.remove();
 
+  // ---- Defaults: world look → scene look → light (Use defaults / own look) ----
+  const T = V._test;
+  const mkDoc = (flags, parent = canvas.scene) => ({ id: "d" + Math.random(), flags, parent });
+  const usesDef = mkDoc({ penumbra: { volumes: { enabled: true } } });
+  const own = mkDoc({ penumbra: { volumes: { enabled: true, brightness: 3, rays: { brightness: 0.5 } } } });
+  const forced = mkDoc({ penumbra: { volumes: { enabled: true, useDefaults: true, brightness: 3 } } });
+  await game.settings.set("penumbra", "volumes.look", { brightness: 2, mist: { brightness: 4 } });
+  check("world look: a light without its own look takes it (Enabled stays its own)", T.volumeOf(usesDef).brightness === 2 && T.volumeOf(usesDef).mist.brightness === 4 && T.volumeOf(usesDef).enabled === true);
+  check("a light with its own look keeps it", T.volumeOf(own).brightness === 3 && T.volumeOf(own).mist.brightness !== 4);
+  check("Use defaults ticked on a light with its own look: the defaults win", T.volumeOf(forced).brightness === 2);
+  canvas.scene.flags = { penumbra: { volumesLook: { brightness: 1.25 } } };
+  check("scene look over the world's (per key)", T.volumeOf(usesDef).brightness === 1.25 && T.volumeOf(usesDef).mist.brightness === 4);
+  canvas.scene.flags = {};
+  const offDef = mkDoc({ penumbra: { volumes: { enabled: false } } });
+  check("a light using defaults that's off stays off", T.volumeOf(offDef).enabled === false);
+
+  // Save as world / scene default from a tab.
+  const el2 = document.createElement("form");
+  el2.innerHTML = el.innerHTML.replace(/<section class="tab pv-tab[\s\S]*?<\/section>/, "");
+  el2.querySelectorAll(".pv-tab, .pv-nav").forEach(n => n.remove());
+  document.body.appendChild(el2);
+  const ownLight = mkLight("ownsheet", 300, 300, { penumbra: { volumes: { enabled: true, brightness: 3.5, motes: { brightness: 0.7 } } } }, circle(300, 300, 50));
+  const sceneFlags = {};
+  ownLight.document.parent = { flags: sceneFlags,
+    setFlag: async (m, k, v) => { (sceneFlags[m] ??= {})[k] = structuredClone(v); },
+    unsetFlag: async (m, k) => { delete sceneFlags[m]?.[k]; } };
+  Hooks.callAll("renderAmbientLightConfig", { document: ownLight.document, tabGroups: {} }, el2);
+  const sec2 = el2.querySelector(".pv-tab");
+  check("a light with its own look: Use defaults unticked, look editable", !sec2.querySelector('[name="flags.penumbra.volumes.useDefaults"]').checked && !sec2.querySelector('[name="flags.penumbra.volumes.brightness"]').disabled);
+  sec2.querySelector(".pv-save-world").click();
+  await new Promise(r => setTimeout(r, 0));
+  const wl = settings.get("volumes.look");
+  check("Save as world default: the tab's look (not Enabled / Use defaults)", wl.brightness === 3.5 && wl.motes?.brightness === 0.7 && !("enabled" in wl) && !("useDefaults" in wl) && toasts.length > 0, wl);
+  sec2.querySelector(".pv-save-scene").click();
+  await new Promise(r => setTimeout(r, 0));
+  check("Save as scene default: on the light's scene", sceneFlags.penumbra?.volumesLook?.brightness === 3.5);
+  const ub = sec2.querySelector('[name="flags.penumbra.volumes.useDefaults"]');
+  sec2.querySelector('[name="flags.penumbra.volumes.brightness"]').value = "0.4";
+  ub.checked = true; ub.dispatchEvent(new Event("change", { bubbles: true }));
+  check("ticking Use defaults shows the defaults, locked", sec2.querySelector('[name="flags.penumbra.volumes.brightness"]').disabled && Number(sec2.querySelector('[name="flags.penumbra.volumes.brightness"]').value) === 3.5);
+  ub.checked = false; ub.dispatchEvent(new Event("change", { bubbles: true }));
+  check("unticking brings back what the light had in the tab", Number(sec2.querySelector('[name="flags.penumbra.volumes.brightness"]').value) === 0.4);
+
+  // Scene config part: shows whether the scene has its own look; Clear drops it.
+  const sceneBox = V.buildSceneSection(ownLight.document.parent, { row: (l, h, c) => `<div class="pn-row">${l}${c}</div>`, button: (cls, i, l) => `<button type="button" class="${cls}">${l}</button>` });
+  check("scene part: this scene's own look, with a button to drop it", !!sceneBox.querySelector(".pn-scene-clear"));
+  sceneBox.querySelector(".pn-scene-clear").click();
+  await new Promise(r => setTimeout(r, 0));
+  check("Clear drops the scene's look", !sceneFlags.penumbra?.volumesLook && !sceneBox.querySelector(".pn-scene-clear"));
+  Hooks.callAll("closeAmbientLightConfig", { document: ownLight.document });
+  el2.remove();
+  await game.settings.set("penumbra", "volumes.look", {});
+
   const tel = document.createElement("form");
   tel.innerHTML = `<nav class="tabs">${navHTML}</nav><section class="tab" data-group="sheet" data-tab="animation"></section>`;
   Hooks.callAll("renderAmbientLightConfig", { document: lights[4].document, tabGroups: {} }, tel);
@@ -322,7 +383,7 @@ const result = await page.evaluate(async () => {
   check("client toggle hides", rootC.visible === false);
   keybindings.volumesToggle.onDown();
   app.ticker.update(performance.now() + 4500); app.render();
-  check("Shift+Alt+V shows it again", rootC.visible === true && settings.get("volumes.thisClient") === true);
+  check("Shift+Alt+V shows it again, with a notice", rootC.visible === true && settings.get("volumes.thisClient") === true && /Volumetrics on/.test(toasts.at(-1) ?? ""), toasts);
 
   // ---- Quality levels: a light cut by a straight wall stays sharp at every level ----
   const half = []; for (let i = 0; i <= 32; i++) { const a = Math.PI / 2 + Math.PI * i / 32; half.push(480 + 90 * Math.cos(a), 300 + 90 * Math.sin(a)); }

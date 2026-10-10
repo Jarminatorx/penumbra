@@ -196,11 +196,30 @@ api.refresh();
 check(ours().length === 9, "api.refresh() builds at once");
 let d = api.diagnose();
 check(d.lights.length === 1 && d.lights[0].areas === 6 && d.areas.length === 9 && d.areas.every(r => r.lift > 0 && r.sunShare > 0), `diagnose: lights, areas with lift and sun share (${d.areas.length})`);
-sunDoc.flags.penumbra.bounce.toe = 0.3;
+// A light's own look only counts with Override ticked.
+sunDoc.flags.penumbra.bounce.toe = 0.9;
 api.refresh();
-check(ours().every(s => s._penumbraBounce.lift >= 0.3), "toe: every bounce at least that bright");
-sunDoc.flags.penumbra.bounce.toe = null;   // back to the world's default
-check(bounce.bounceFlags(sunDoc).toe === geo.DEFAULTS.toe, "a value a light doesn't set comes from the world's default");
+check(ours().some(s => s._penumbraBounce.lift < 0.9), "a light's own toe without Override: ignored (the scene's / world's look)");
+sunDoc.flags.penumbra.bounce.override = true;
+api.refresh();
+check(ours().every(s => s._penumbraBounce.lift >= 0.9), "with Override: the light's own toe (every bounce at least that bright)");
+sunDoc.flags.penumbra.bounce.toe = null;   // back to the scene's / world's
+check(bounce.bounceFlags(sunDoc).toe === geo.DEFAULTS.toe, "a value an overriding light doesn't set comes from the world's default");
+sunDoc.flags.penumbra.bounce.override = false;
+
+// World → scene → light: which kinds bounce, and the look.
+const plainSun = { ...sunDoc, flags: { penumbra: { directional: { altitude: 35 } } } };
+const plainLamp = { ...lampDoc, flags: {} };
+check(bounce.bounceFlags(plainSun).on === true && bounce.bounceFlags(plainLamp).on === false, "world defaults: directional lights bounce, point lights don't");
+check(bounce.bounceFlags({ ...plainLamp, flags: { penumbra: { bounce: { mode: "on" } } } }).on === true
+  && bounce.bounceFlags({ ...plainSun, flags: { penumbra: { directional: { altitude: 35 }, bounce: { mode: "off" } } } }).on === false, "a light's On / Off beats the default");
+canvas.scene.flags = { penumbra: { bounce: { point: "on", directional: "off", strength: 0.4, toe: "" } } };
+check(bounce.bounceFlags(plainLamp).on === true && bounce.bounceFlags(plainSun).on === false, "scene: kinds switched on / off in this scene");
+check(bounce.bounceFlags(plainLamp).strength === 0.4 && bounce.bounceFlags(plainLamp).toe === geo.DEFAULTS.toe, "scene look: a value it sets wins, a blank one is the world's");
+await game.settings.set("penumbra", "bounce.toe", 0.2);
+check(bounce.bounceFlags(plainLamp).toe === 0.2, "world look: used where the scene is blank");
+await game.settings.set("penumbra", "bounce.toe", geo.DEFAULTS.toe);
+canvas.scene.flags = {};
 
 // The sun softened (its mask available): one bounce light per area, the whole area, fading by the sun's mask.
 const sunMask = { texture: { id: "sunMaskTex" }, rect: new Float32Array([0, 0, W, H]) };

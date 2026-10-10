@@ -376,12 +376,22 @@ const result = await page.evaluate(async (SHEET) => {
   };
   // No All levels box of its own (core's Levels row does it); every number box has a unit column.
   out.dirSheet.allLevels = !!el.querySelector(".pn-all-levels");
-  const bOn = el.querySelector('[name="flags.penumbra.bounce.on"]');
-  out.dirSheet.bounce = { on: bOn?.checked, fields: [...el.querySelectorAll(".pn-bounce [name]")].map(f => f.name), dimmed: el.querySelector(".pn-bounce .pn-row:nth-child(2)")?.classList.contains("pn-na") };
-  bOn.checked = true; bOn.dispatchEvent(new Event("change", { bubbles: true }));
+  const bMode = el.querySelector('[name="flags.penumbra.bounce.mode"]');
+  const bOver = el.querySelector('[name="flags.penumbra.bounce.override"]');
+  const lookRows = () => [...el.querySelectorAll(".pn-bounce .pn-bounce-look")];
+  out.dirSheet.bounce = {
+    mode: bMode?.value, modeLabel: bMode?.selectedOptions?.[0]?.textContent, override: bOver?.checked,
+    fields: [...el.querySelectorAll(".pn-bounce [name]")].map(f => f.name),
+    lookLocked: lookRows().every(r => r.classList.contains("pn-na") && [...r.querySelectorAll("input")].every(i => i.disabled))
+  };
+  bOver.checked = true; bOver.dispatchEvent(new Event("change", { bubbles: true }));
   await tick();
-  out.dirSheet.bounce.saved = doc.flags.penumbra?.bounce?.on;
-  out.dirSheet.bounce.undimmed = !el.querySelector(".pn-bounce .pn-row:nth-child(2)")?.classList.contains("pn-na");
+  out.dirSheet.bounce.savedOverride = doc.flags.penumbra?.bounce?.override;
+  out.dirSheet.bounce.lookOpen = lookRows().every(r => !r.classList.contains("pn-na") && [...r.querySelectorAll("input")].every(i => !i.disabled));
+  bMode.value = "off"; bMode.dispatchEvent(new Event("change", { bubbles: true }));
+  await tick();
+  out.dirSheet.bounce.savedMode = doc.flags.penumbra?.bounce?.mode;
+  out.dirSheet.bounce.offDims = el.querySelector(".pn-bounce .pn-bounce-override")?.classList.contains("pn-na") && lookRows().every(r => r.classList.contains("pn-na"));
   out.dirSheet.unitCols = [...el.querySelectorAll(".pn-directional .pn-slide, .pn-directional .pn-field")].every(f => f.lastElementChild?.classList.contains("pn-unit"));
   // Orbit rows dim by mode.
   const orbitSel = el.querySelector('[name="flags.penumbra.directional.orbit"]');
@@ -458,6 +468,25 @@ const result = await page.evaluate(async (SHEET) => {
   out.settings.dirCollapsed = [...sform.querySelectorAll('[data-setting-id^="penumbra.directional."]')].every(r => !shown(r))
     && shown(sform.querySelector('[data-setting-id="penumbra.spot.enabled"]'));
   sform.remove();
+  // Scene config: Penumbra's per-scene overrides in the darkness field's tab.
+  {
+    const sc = await import("http://t/scripts/scene-config.js");
+    const form = document.createElement("form");
+    form.innerHTML = `<section class="tab" data-tab="basics"></section><section class="tab" data-tab="environment"><div class="form-group"><input name="environment.darknessLevel" type="range"></div></section><footer class="form-footer"></footer>`;
+    document.body.appendChild(form);
+    const sceneDoc = { id: "sc", flags: { penumbra: { bounce: { point: "on", strength: 0.7 } } } };
+    sc._test.onRenderSceneConfig({ document: sceneDoc }, form);
+    sc._test.onRenderSceneConfig({ document: sceneDoc }, form);   // a re-render: still one
+    const fs = form.querySelectorAll("fieldset.pn-scene");
+    const f = n => form.querySelector(`[name="flags.penumbra.bounce.${n}"]`);
+    out.sceneCfg = {
+      count: fs.length, inTab: fs[0]?.closest(".tab")?.dataset.tab,
+      fields: [...form.querySelectorAll(".pn-scene [name]")].map(e => e.name),
+      point: f("point")?.value, dir: f("directional")?.value, dirWorld: f("directional")?.options[0]?.textContent,
+      strength: f("strength")?.value, toe: f("toe")?.value, toePh: f("toe")?.placeholder
+    };
+    form.remove();
+  }
   return out;
 }, SHEET);
 
@@ -523,8 +552,10 @@ expect(JSON.stringify(r.dirSheet.order) === '["S:pn:type","G:name","G:x","G:y","
 expect(r.dirSheet.softSizeUnit === "°" && r.dirSheet.softSizeLabel?.startsWith("AngularSize"), `Soft Shadows size is an angle for directional lights (${r.dirSheet.softSizeLabel}, ${r.dirSheet.softSizeUnit})`);
 expect(JSON.stringify(r.dirSheet.dimmed) === JSON.stringify(["config.angle", "config.attenuation", "config.bright", "config.dim", "elevation"]) && /RotationIsDirection/.test(r.dirSheet.rotationNote),
   `directional: radius, angle, attenuation, elevation hidden; Rotation explained as its direction (${r.dirSheet.dimmed})`);
-expect(r.dirSheet.bounce.on === false && JSON.stringify(r.dirSheet.bounce.fields) === '["flags.penumbra.bounce.on","flags.penumbra.bounce.strength","flags.penumbra.bounce.floorBlend","flags.penumbra.bounce.saturation","flags.penumbra.bounce.toe"]' && r.dirSheet.bounce.dimmed && r.dirSheet.bounce.saved === true && r.dirSheet.bounce.undimmed,
-  `directional: Bounce section (off by default, fields named after its flags, rows dimmed until ticked, saved live) (${JSON.stringify(r.dirSheet.bounce)})`);
+const B = r.dirSheet.bounce;
+expect(B.mode === "default" && /on/i.test(B.modeLabel ?? "") && B.override === false && B.lookLocked && B.savedOverride === true && B.lookOpen && B.savedMode === "off" && B.offDims
+  && JSON.stringify(B.fields) === '["flags.penumbra.bounce.mode","flags.penumbra.bounce.override","flags.penumbra.bounce.strength","flags.penumbra.bounce.floorBlend","flags.penumbra.bounce.saturation","flags.penumbra.bounce.toe"]',
+  `directional: Bounce section (Default = on for directional lights; look locked until Own look is ticked; saved live; Off dims the rest) (${JSON.stringify(B)})`);
 expect(r.dirSheet.allLevels === false, "directional: no All levels box of its own (core's Levels row: empty = every level)");
 expect(r.dirSheet.unitCols === true, "number boxes end in a unit column (empty when there's no unit), so they line up");
 expect(r.dirSheet.title === "Name Configuration", `directional sheet title (${r.dirSheet.title})`);
@@ -541,5 +572,9 @@ expect(!r.plain.compact && r.plain.nav && JSON.stringify(r.plain.order) === JSON
 expect(r.player.compact && r.player.sections === 0, "players: compact layout, no Penumbra sections");
 expect(JSON.stringify(r.settings.heads) === JSON.stringify(["General", "SoftShadows", "Spot", "Directional"]) && r.settings.dirCollapsed,
   `settings window: one collapsible heading per feature (${r.settings.heads})`);
+const SC = r.sceneCfg;
+expect(SC.count === 1 && SC.inTab === "environment" && SC.point === "on" && SC.dir === "" && /World/.test(SC.dirWorld) && SC.strength === "0.7" && SC.toe === "" && SC.toePh === "0.5"
+  && JSON.stringify(SC.fields) === '["flags.penumbra.bounce.directional","flags.penumbra.bounce.spot","flags.penumbra.bounce.point","flags.penumbra.bounce.tokens","flags.penumbra.bounce.strength","flags.penumbra.bounce.toe","flags.penumbra.bounce.floorBlend","flags.penumbra.bounce.saturation"]',
+  `scene config: Bounce overrides in the darkness tab, once; blank = the world's (shown) (${JSON.stringify(SC)})`);
 console.log(fails ? `${fails} FAILED` : "light config checks passed");
 process.exit(fails ? 1 : 0);

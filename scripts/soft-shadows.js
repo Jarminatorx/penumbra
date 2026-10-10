@@ -154,7 +154,9 @@ export function registerSettings() {
     editable: [{ key: "KeyS", modifiers: ["Shift", "Alt"] }],
     onDown: () => {
       if (!active) return false;
-      game.settings.set(MODULE_ID, S("thisClient"), !game.settings.get(MODULE_ID, S("thisClient")));
+      const on = !game.settings.get(MODULE_ID, S("thisClient"));
+      game.settings.set(MODULE_ID, S("thisClient"), on);
+      ui.notifications?.info(game.i18n.localize(`PENUMBRA.SoftShadows.Toggled${on ? "On" : "Off"}`));
       return true;
     }
   });

@@ -105,8 +105,8 @@ const expected = [
   "penumbra.softShadows.enabled", "penumbra.softShadows.thisClient", "penumbra.softShadows.defaultOn", "penumbra.softShadows.lightSize", "penumbra.softShadows.directionalSize", "penumbra.softShadows.wallHeight", "penumbra.softShadows.shadowStrength", "penumbra.softShadows.quality", "penumbra.softShadows.debug",
   "penumbra.spot.enabled", "penumbra.spot.visualize", "penumbra.spot.debug",
   "penumbra.directional.enabled", "penumbra.directional.updateStep", "penumbra.directional.updateInterval", "penumbra.directional.debug",
-  "penumbra.volumes.enabled", "penumbra.volumes.thisClient", "penumbra.volumes.strength", "penumbra.volumes.quality", "penumbra.volumes.daylight", "penumbra.volumes.defaultOn", "penumbra.volumes.debug",
-  "penumbra.bounce.enabled", "penumbra.bounce.tokens", "penumbra.bounce.strength", "penumbra.bounce.toe", "penumbra.bounce.floorBlend", "penumbra.bounce.saturation", "penumbra.bounce.debug"
+  "penumbra.volumes.enabled", "penumbra.volumes.thisClient", "penumbra.volumes.strength", "penumbra.volumes.quality", "penumbra.volumes.daylight", "penumbra.volumes.defaultOn", "penumbra.volumes.look", "penumbra.volumes.debug",
+  "penumbra.bounce.enabled", "penumbra.bounce.directional", "penumbra.bounce.spot", "penumbra.bounce.point", "penumbra.bounce.tokens", "penumbra.bounce.strength", "penumbra.bounce.toe", "penumbra.bounce.floorBlend", "penumbra.bounce.saturation", "penumbra.bounce.debug"
 ];
 check(JSON.stringify(keys) === JSON.stringify(expected), `settings registered, feature-prefixed, in display order (${keys.length})`);
 check(registered["penumbra.bounce.enabled"].default === false && registered["penumbra.bounce.enabled"].requiresReload === true, "Bounce (experimental): world toggle, off by default");
@@ -125,6 +125,7 @@ if (OFF) {
   check((hooks.getSceneControlButtons ?? []).length === (BROKEN ? 1 : 2), BROKEN ? "broken: only Spot adds its tools" : "Spot and Directional add their Lighting tools");
 }
 check((hooks.renderAmbientLightConfig ?? []).length === 2, "light-sheet hooks: the panel and the Volumetrics tab");
+check((hooks.renderSceneConfig ?? []).length === 1, "scene-config hook: Penumbra's per-scene overrides");
 check(!!keybindings["penumbra.volumesToggle"], "Volumetrics' Shift+Alt+V under the merged module");
 
 await Hooks.callAll("ready");
