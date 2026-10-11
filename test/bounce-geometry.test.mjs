@@ -178,6 +178,27 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   planScene({ regions });
   check(n > 0 && regions.length === n, `regions reused while walls stay put (${n})`);
 
+  // Form: room edges, patch circles, occlusion and glow.
+  const sweepish = [0, 0, 50, 0, 100, 0.3, 100, 50, 100, 100, 50, 100.2, 0, 100, 0, 0.5];
+  const edges = geo.roomEdges(sweepish);
+  check(edges.length === 4, `room edges: collinear runs joined, tiny edges dropped (${edges.length})`);
+  const many = []; for (let i = 0; i < 80; i++) { const t = 2 * Math.PI * i / 80; many.push(500 * Math.cos(t), 500 * Math.sin(t)); }
+  check(geo.roomEdges(many).length === geo.MAX_WALLS, "room edges: at most MAX_WALLS");
+  const pcs = geo.pieces([[0, 0, 100, 0, 100, 100, 0, 100], [300, 0, 350, 0, 350, 50, 300, 50]]);
+  const pc = geo.patchCircles(pcs, 0.5);
+  check(pc.length === 2 && pc[0].w === 1 && pc[1].w < 0.5 && Math.abs(pc[0].x - 50) < 1e-6 && Math.abs(pc[0].r - Math.sqrt(10000 / Math.PI)) < 1e-6,
+    "patch circles: centroid, disc radius, weight by share (strongest 1)");
+  const room = [0, 0, 400, 0, 400, 400, 0, 400];
+  const formOpts = { walls: geo.roomEdges(room), patches: [{ x: 200, y: 200, r: 20, w: 1 }], aoReach: 50, glowReach: 150, lift: 0.5 };
+  const mid = geo.formAt(200, 260, formOpts), wallFoot = geo.formAt(200, 399, formOpts), corner = geo.formAt(1, 1, formOpts);
+  check(mid > 1 && wallFoot < mid && corner < wallFoot, `form: brighter near the patch, darker at a wall, darker still in a corner (${mid.toFixed(2)}, ${wallFoot.toFixed(2)}, ${corner.toFixed(2)})`);
+  check(geo.formAt(200, 210, { ...formOpts, lift: 0.95 }) <= 1 / 0.95 + 1e-9, "form: never lifts past full light");
+  check(geo.formAt(200, 200, { walls: [], patches: [], aoReach: 0, glowReach: 0 }) === 1, "form: nothing known, no change");
+  const merged = geo.mergeByRoom([
+    { whole: true, region: 1, raw: 0.5, toe: 0, tint: [1, 1, 1], bulb: 1, litArea: 1, emitter: "a", patches: [{ x: 0, y: 0, r: 5, w: 1 }] },
+    { whole: true, region: 1, raw: 0.2, toe: 0, tint: [1, 1, 1], bulb: 1, litArea: 1, emitter: "b", patches: [{ x: 9, y: 9, r: 5, w: 0.4 }] }
+  ]);
+  check(merged.length === 1 && merged[0].patches.length === 2 && merged[0].patches[0].w === 1, "merged area: every light's patches, strongest first");
   console.log(fails ? `bounce geometry: ${fails} FAILED` : `bounce geometry: ${passes} passed`);
   process.exit(fails ? 1 : 0);
 }

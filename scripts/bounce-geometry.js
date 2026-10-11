@@ -371,13 +371,14 @@ export function planBounce({ lit, litWalled = null, rooms, floorAt, cfg, lightCo
     const shade = pieces(clip("difference", [r.poly], lit, Clipper));
     const patchPieces = pieces(sunny);
     const patch = patchPieces.length ? patchPieces.reduce((a, b) => (b.area > a.area ? b : a)).outer : null;
+    const patches = patchCircles(patchPieces, raw);
     const bulb = Math.sqrt(litArea / Math.PI);
     if (wholeRooms) {
       if (!shade.some(s => s.area >= minPiece)) continue;   // all sun: nothing to lift
       const origin = interiorPoint(r.poly);
       let reach = 0;
       for (let i = 0; i < r.poly.length; i += 2) reach = Math.max(reach, Math.hypot(r.poly[i] - origin.x, r.poly[i + 1] - origin.y));
-      out.push({ region: r.id, whole: true, room: r.poly, piece: r.poly, holes: [], origin, radius: reach, bulb, lift, raw, toe: cfg.toe ?? 0, tint, floor, albedo, litArea, roomArea, patch, open });
+      out.push({ region: r.id, whole: true, room: r.poly, piece: r.poly, holes: [], origin, radius: reach, bulb, lift, raw, toe: cfg.toe ?? 0, tint, floor, albedo, litArea, roomArea, patch, patches, open });
       continue;
     }
     for (const s of shade) {
@@ -385,7 +386,7 @@ export function planBounce({ lit, litWalled = null, rooms, floorAt, cfg, lightCo
       const origin = interiorPoint(s.outer, s.holes);
       let reach = 0;
       for (let i = 0; i < s.outer.length; i += 2) reach = Math.max(reach, Math.hypot(s.outer[i] - origin.x, s.outer[i + 1] - origin.y));
-      out.push({ region: r.id, whole: false, room: r.poly, piece: s.outer, holes: s.holes, origin, radius: reach, bulb, lift, raw, toe: cfg.toe ?? 0, tint, floor, albedo, litArea, roomArea, patch, open });
+      out.push({ region: r.id, whole: false, room: r.poly, piece: s.outer, holes: s.holes, origin, radius: reach, bulb, lift, raw, toe: cfg.toe ?? 0, tint, floor, albedo, litArea, roomArea, patch, patches, open });
     }
   }
   return out;
@@ -406,7 +407,7 @@ export function mergeByRoom(entries) {
     if (!e.whole) { out.push({ ...e, emitters: [e.emitter].filter(Boolean) }); continue; }
     let m = byRegion.get(e.region);
     if (!m) {
-      m = { ...e, tint: [0, 0, 0], tintWeight: 0, keepDark: 1, emitters: [] };
+      m = { ...e, tint: [0, 0, 0], tintWeight: 0, keepDark: 1, emitters: [], patches: [] };
       byRegion.set(e.region, m);
       out.push(m);
     }
@@ -420,12 +421,103 @@ export function mergeByRoom(entries) {
     m.tintWeight += w;
     if (e.fade && !m.fade) { m.fade = true; m.sun = e.sun; }
     if (e.emitter) m.emitters.push(e.emitter);
+    m.patches.push(...(e.patches ?? []));
   }
   for (const m of byRegion.values()) {
     m.raw = 1 - m.keepDark;
     m.lift = m.toe + (1 - m.toe) * m.raw;
     m.tint = m.tint.map(c => Math.min(1, c / (m.tintWeight || 1)));
     delete m.keepDark; delete m.tintWeight;
+    m.patches = strongest(m.patches);
   }
   return out;
+}
+
+/* -------------------------------------------- */
+/*  The bounce's form: wall occlusion, glow     */
+/* -------------------------------------------- */
+
+/** Most patches / walls a bounce light's shader takes (uniform arrays). */
+export const MAX_PATCHES = 4;
+export const MAX_WALLS = 24;
+
+/** The strongest patches (by weight), at most MAX_PATCHES, the strongest scaled to weight 1. */
+function strongest(list) {
+  const top = [...list].sort((a, b) => b.w - a.w).slice(0, MAX_PATCHES);
+  const w = top[0]?.w || 1;
+  return top.map(p => ({ ...p, w: p.w / w }));
+}
+
+/**
+ * Where light lands in an area, as circles for the glow: each lit piece's
+ * centroid and the radius of a disc of its area, weighted by its share of the
+ * lit area times the bounce it gives (so a merged area's brighter lights glow
+ * more).
+ */
+export function patchCircles(patchPieces, raw = 1) {
+  const total = patchPieces.reduce((a, p) => a + p.area, 0) || 1;
+  return strongest(patchPieces.map(p => {
+    const c = polygonCentroid(p.outer);
+    return { x: c.x, y: c.y, r: Math.sqrt(p.area / Math.PI), w: (p.area / total) * Math.max(raw, 1e-6) };
+  }));
+}
+
+/**
+ * An area's outline as wall segments [ax, ay, bx, by] for the occlusion:
+ * tiny edges dropped, runs of nearly collinear edges joined (an outline from
+ * a sweep has many), at most MAX_WALLS (the longest kept).
+ */
+export function roomEdges(poly, { minLength = 1, maxTurn = 0.05 } = {}) {
+  const pts = [];
+  for (let i = 0; i < poly.length; i += 2) {
+    const p = { x: poly[i], y: poly[i + 1] };
+    const last = pts[pts.length - 1];
+    if (!last || Math.hypot(p.x - last.x, p.y - last.y) >= minLength) pts.push(p);
+  }
+  if (pts.length > 2 && Math.hypot(pts[0].x - pts.at(-1).x, pts[0].y - pts.at(-1).y) < minLength) pts.pop();
+  if (pts.length < 3) return [];
+  // Drop vertices where the outline barely turns.
+  const keep = [];
+  const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const a = pts[(i - 1 + n) % n], b = pts[i], c = pts[(i + 1) % n];
+    const t1 = Math.atan2(b.y - a.y, b.x - a.x), t2 = Math.atan2(c.y - b.y, c.x - b.x);
+    let turn = Math.abs(t2 - t1) % (2 * Math.PI);
+    if (turn > Math.PI) turn = 2 * Math.PI - turn;
+    if (turn > maxTurn) keep.push(b);
+  }
+  const v = keep.length >= 3 ? keep : pts;
+  const segs = v.map((p, i) => { const q = v[(i + 1) % v.length]; return [p.x, p.y, q.x, q.y]; });
+  if (segs.length <= MAX_WALLS) return segs;
+  return segs.map(s => ({ s, l: Math.hypot(s[2] - s[0], s[3] - s[1]) })).sort((a, b) => b.l - a.l).slice(0, MAX_WALLS).map(o => o.s);
+}
+
+/** Occlusion and glow constants (no user inputs). */
+export const FORM = {
+  aoDepth: 0.35,      // each wall within reach takes this much off at its foot (a corner: two walls)
+  aoReach: 1,         // grid squares
+  glowLow: 0.75,      // far from any patch, the lift × this
+  glowHigh: 1.3,      // at a patch's edge, the lift × this (never past full light)
+  glowMin: 2, glowMax: 8, glowShare: 0.5   // glow reach: half the area's reach, 2–8 grid squares
+};
+
+/**
+ * The bounce's form at a point (the same maths as the shader; for tests):
+ * wall occlusion × glow near the patches, capped so lift × form ≤ 1.
+ */
+export function formAt(x, y, { walls = [], patches = [], aoReach, glowReach, lift = 1 }) {
+  let occ = 1;
+  if (aoReach > 0) for (const [ax, ay, bx, by] of walls) {
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1e-9;
+    const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / l2));
+    const d = Math.hypot(x - ax - dx * t, y - ay - dy * t);
+    occ *= 1 - FORM.aoDepth * (1 - smoothstep(0, aoReach, d));
+  }
+  let glow = 1;
+  if (patches.length && glowReach > 0) {
+    let g = 0;
+    for (const p of patches) g = Math.max(g, p.w * (1 - smoothstep(0, glowReach, Math.max(0, Math.hypot(x - p.x, y - p.y) - p.r))));
+    glow = FORM.glowLow + (FORM.glowHigh - FORM.glowLow) * g;
+  }
+  return Math.min(occ * glow, 1 / Math.max(lift, 1e-3));
 }

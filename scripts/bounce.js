@@ -166,7 +166,52 @@ export function registerSettings() {
  * bounceSunRect, in this light's own vUvs) the bounce fades out by as much,
  * so the sun patch isn't tinted twice. bounceSunOn 0: no fade.
  */
+/*
+ * The bounce's form (bounceForm(vUvs), same maths as geo.formAt): darker at
+ * the foot of the area's walls (occlusion; corners get two walls' worth), and
+ * brighter near where the light lands (glow), dimmer far from it. All in this
+ * light's own vUvs: walls as segments (a.xy, b.xy), patches as circles
+ * (centre.xy, radius, weight), bounceFormReach = (occlusion reach, glow reach).
+ */
+const FORM_GLSL = `
+uniform vec4 bounceWalls[${geo.MAX_WALLS}];
+uniform float bounceWallCount;
+uniform vec4 bouncePatches[${geo.MAX_PATCHES}];
+uniform float bouncePatchCount;
+uniform vec2 bounceFormReach;
+float bounceForm(vec2 uv, float lift) {
+  float occ = 1.0;
+  if (bounceFormReach.x > 0.0) {
+    for (int i = 0; i < ${geo.MAX_WALLS}; i++) {
+      if (float(i) >= bounceWallCount) break;
+      vec4 w = bounceWalls[i];
+      vec2 ab = w.zw - w.xy;
+      float t = clamp(dot(uv - w.xy, ab) / max(dot(ab, ab), 1e-9), 0.0, 1.0);
+      float d = length(uv - w.xy - ab * t);
+      occ *= 1.0 - ${geo.FORM.aoDepth.toFixed(3)} * (1.0 - smoothstep(0.0, bounceFormReach.x, d));
+    }
+  }
+  float glow = 1.0;
+  if (bouncePatchCount > 0.5 && bounceFormReach.y > 0.0) {
+    float g = 0.0;
+    for (int i = 0; i < ${geo.MAX_PATCHES}; i++) {
+      if (float(i) >= bouncePatchCount) break;
+      vec4 p = bouncePatches[i];
+      g = max(g, p.w * (1.0 - smoothstep(0.0, bounceFormReach.y, max(0.0, length(uv - p.xy) - p.z))));
+    }
+    glow = ${geo.FORM.glowLow.toFixed(3)} + ${(geo.FORM.glowHigh - geo.FORM.glowLow).toFixed(3)} * g;
+  }
+  return min(occ * glow, 1.0 / max(lift, 1e-3));
+}
+`;
+const FORM_UNIFORMS = () => ({
+  bounceWalls: new Float32Array(4 * geo.MAX_WALLS), bounceWallCount: 0,
+  bouncePatches: new Float32Array(4 * geo.MAX_PATCHES), bouncePatchCount: 0,
+  bounceFormReach: new Float32Array([0, 0])
+});
+
 const bounceGlsl = tex => `
+${FORM_GLSL}
 uniform float bounceLift;
 uniform vec3 bounceTint;
 uniform sampler2D bounceSunMask;
@@ -181,7 +226,7 @@ float bounceShade(vec2 uv) {
   return 1.0 - sun;
 }
 `;
-const BOUNCE_UNIFORMS = () => ({ bounceLift: 0, bounceTint: new Float32Array([1, 1, 1]), bounceSunMask: globalThis.PIXI?.Texture?.WHITE ?? null, bounceSunRect: new Float32Array([0, 0, 1, 1]), bounceSunOn: 0 });
+const BOUNCE_UNIFORMS = () => ({ ...FORM_UNIFORMS(), bounceLift: 0, bounceTint: new Float32Array([1, 1, 1]), bounceSunMask: globalThis.PIXI?.Texture?.WHITE ?? null, bounceSunRect: new Float32Array([0, 0, 1, 1]), bounceSunOn: 0 });
 
 /** Declare the bounce uniforms before main() and scale the output at the end of main(). */
 function injectLift(src) {
@@ -202,7 +247,7 @@ function injectLift(src) {
     if (!m) return null;
     out = m[1];
   }
-  const shade = src.includes("vUvs") ? " * bounceShade(vUvs)" : "";
+  const shade = src.includes("vUvs") ? " * bounceShade(vUvs) * bounceForm(vUvs, bounceLift)" : "";
   return `${src.slice(0, mainIdx)}${bounceGlsl(es3 ? "texture" : "texture2D")}${src.slice(mainIdx, close)}\n  ${out}.rgb *= bounceTint;\n  ${out} *= bounceLift${shade};\n${src.slice(close)}`;
 }
 
@@ -268,8 +313,38 @@ function layerOf(src, shader) {
   return null;
 }
 
+/**
+ * This light's form uniforms (walls of its area, patches, reaches) in its own
+ * vUvs; cached on the source until its plan or position changes.
+ */
+function formFor(src) {
+  const b = src._penumbraBounce;
+  const r = src.radius || src.data?.dim || 1, x0 = (src.data?.x ?? 0) - r, y0 = (src.data?.y ?? 0) - r, k = 1 / (2 * r);
+  const key = `${b?.room?.length}|${b?.patches?.map(p => `${p.x | 0},${p.y | 0},${p.r | 0},${p.w.toFixed(2)}`).join(";")}|${x0}|${y0}|${r}`;
+  if (src._penumbraForm?.key === key) return src._penumbraForm;
+  const g = canvas?.dimensions?.size || 100;
+  const walls = b?.room ? geo.roomEdges(b.room) : [];
+  const W = new Float32Array(4 * geo.MAX_WALLS);
+  walls.forEach(([ax, ay, bx, by], i) => W.set([(ax - x0) * k, (ay - y0) * k, (bx - x0) * k, (by - y0) * k], 4 * i));
+  const patches = b?.patches ?? [];
+  const P = new Float32Array(4 * geo.MAX_PATCHES);
+  patches.forEach((p, i) => P.set([(p.x - x0) * k, (p.y - y0) * k, p.r * k, p.w], 4 * i));
+  let reach = 0;
+  const o = b?.origin ?? { x: src.data?.x ?? 0, y: src.data?.y ?? 0 };
+  for (let i = 0; i < (b?.room?.length ?? 0); i += 2) reach = Math.max(reach, Math.hypot(b.room[i] - o.x, b.room[i + 1] - o.y));
+  const F = geo.FORM;
+  const glowReach = Math.min(F.glowMax * g, Math.max(F.glowMin * g, F.glowShare * reach));
+  src._penumbraForm = {
+    key, bounceWalls: W, bounceWallCount: walls.length, bouncePatches: P, bouncePatchCount: patches.length,
+    bounceFormReach: new Float32Array([F.aoReach * g * k, glowReach * k])
+  };
+  return src._penumbraForm;
+}
+const FORM_KEYS = ["bounceWalls", "bounceWallCount", "bouncePatches", "bouncePatchCount", "bounceFormReach"];
+
 function setLift(src, shaders) {
   const lift = src._penumbraBounce?.lift ?? 0;
+  const form = formFor(src);
   const sun = src._penumbraBounce?.fade ? sunMaskFor(src) : null;
   const list = shaders ?? Object.values(src.layers ?? {}).map(l => l?.shader ?? l?.mesh?.shader).filter(Boolean);
   for (const s of list) {
@@ -277,6 +352,7 @@ function setLift(src, shaders) {
     if (!u || !("bounceLift" in u)) continue;
     const brightness = layerOf(src, s) === "illumination";
     u.bounceLift = brightness ? lift : Math.min(1, lift * COLOR_BOOST);
+    if ("bounceWalls" in u) for (const k of FORM_KEYS) u[k] = form[k];
     // The brightness itself takes the tint (the floor's colour): Foundry's colour layer alone is too subtle.
     if ("bounceTint" in u) {
       const t = brightness ? (src._penumbraBounce?.tint ?? [1, 1, 1]) : [1, 1, 1];
@@ -305,13 +381,14 @@ const BOUNCE_POTENTIAL = {
   key: "bounce",
   glsl: `
 #define PENUMBRA_LIFT_ONLY
+${FORM_GLSL}
 uniform float uLift;
 float penumbraPotential(vec2 uv) {
   if (length(uv * 2.0 - 1.0) > 1.0) return -1.0;
-  return uLift;
+  return uLift * bounceForm(uv, uLift);
 }
 `,
-  uniforms: { uLift: 0 }
+  uniforms: { uLift: 0, ...FORM_UNIFORMS() }
 };
 
 let BounceLightSource = null;
@@ -329,7 +406,12 @@ function getSourceClass() {
      * share as the lighting, no more.
      */
     static penumbraPotential = BOUNCE_POTENTIAL;
-    _penumbraPotentialUniforms() { return { uLift: this._penumbraBounce?.lift ?? 0 }; }
+    _penumbraPotentialUniforms() {
+      const form = formFor(this);
+      const out = { uLift: this._penumbraBounce?.lift ?? 0 };
+      for (const k of FORM_KEYS) out[k] = form[k];
+      return out;
+    }
 
     static get _layers() {
       const layers = super._layers;

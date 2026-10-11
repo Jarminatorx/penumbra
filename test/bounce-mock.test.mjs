@@ -122,7 +122,8 @@ const frag = api._test.injectLift("uniform float x;\nvoid main() {\n  if (x > 0.
 check(frag.includes("uniform float bounceLift;") && /gl_FragColor \*= bounceLift;\n}\n$/.test(frag), "shader: output scaled by bounceLift at the end of main()");
 check(api._test.injectLift("void main() { fragColor = vec4(1.0); }") === null, "shader: unknown output left alone");
 const withUv = api._test.injectLift("varying vec2 vUvs;\nvoid main() {\n  gl_FragColor = vec4(vUvs, 0.0, 1.0);\n}\n");
-check(withUv.includes("gl_FragColor *= bounceLift * bounceShade(vUvs);") && withUv.includes("texture2D(bounceSunMask"), "shader: fades where the sun's mask says the sun is");
+check(withUv.includes("gl_FragColor *= bounceLift * bounceShade(vUvs) * bounceForm(vUvs, bounceLift);") && withUv.includes("texture2D(bounceSunMask"), "shader: fades where the sun's mask says the sun is, shaped by walls and patches");
+check(withUv.includes("uniform vec4 bounceWalls[24];") && withUv.includes("uniform vec4 bouncePatches[4];"), "shader: wall and patch uniform arrays");
 check(api._test.injectLift("#version 300 es\nin vec2 vUvs;\nout vec4 fragColor;\nvoid main() { fragColor = vec4(1.0); }").includes("texture(bounceSunMask"), "shader: GLSL 3 samples with texture()");
 check(api._test.injectLift("out vec4 fragColor;\nvoid main() { fragColor = vec4(1.0); }").includes("fragColor *= bounceLift;"), "shader: GLSL 3 output");
 
@@ -220,6 +221,18 @@ await game.settings.set("penumbra", "bounce.toe", 0.2);
 check(bounce.bounceFlags(plainLamp).toe === 0.2, "world look: used where the scene is blank");
 await game.settings.set("penumbra", "bounce.toe", geo.DEFAULTS.toe);
 canvas.scene.flags = {};
+
+// Form: each bounce light knows its area's walls and where light lands, in its own uvs.
+{
+  const src = ours()[0];
+  const u = src.layers.illumination.shader.uniforms;
+  const pu = src._penumbraPotentialUniforms();
+  check(u.bounceWallCount >= 4 && u.bounceWallCount <= geo.MAX_WALLS,
+    `form: the area's walls reach the shader (${u.bounceWallCount} walls)`);
+  check(u.bouncePatchCount >= 1 && u.bouncePatches[3] === 1 && u.bounceFormReach[0] > 0 && u.bounceFormReach[1] > u.bounceFormReach[0],
+    `form: patches (the strongest weight 1) and reaches (${u.bouncePatchCount} patches, reach ${[...u.bounceFormReach].map(v => v.toFixed(3))})`);
+  check(pu.bounceWalls === u.bounceWalls && pu.uLift === src._penumbraBounce.lift, "form: the shadow overlay's potential gets the same form");
+}
 
 // The sun softened (its mask available): one bounce light per area, the whole area, fading by the sun's mask.
 const sunMask = { texture: { id: "sunMaskTex" }, rect: new Float32Array([0, 0, W, H]) };
