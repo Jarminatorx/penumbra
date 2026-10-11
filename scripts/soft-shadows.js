@@ -49,7 +49,7 @@ import {
   WEDGE_VERT, WEDGE_VERT_HULL, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
 } from "./soft-geometry.js";
 import {
-  MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, visualized
+  MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, visualized, quality, debugOn
 } from "./shared.js";
 
 const FEATURE = "softShadows";
@@ -96,13 +96,6 @@ export function registerSettings() {
     scope: "client", config: true, type: Boolean, default: true,
     onChange: reinit
   });
-  // Defaults for lights; each light can override them on its sheet.
-  game.settings.register(MODULE_ID, S("defaultOn"), {
-    name: "PENUMBRA.SoftShadows.DefaultOn.Name",
-    hint: "PENUMBRA.SoftShadows.DefaultOn.Hint",
-    scope: "world", config: true, type: Boolean, default: true,
-    onChange: reinit
-  });
   game.settings.register(MODULE_ID, S("lightSize"), {
     name: "PENUMBRA.SoftShadows.LightSize.Name",
     hint: "PENUMBRA.SoftShadows.LightSize.Hint",
@@ -131,23 +124,6 @@ export function registerSettings() {
     range: { min: 0, max: 1, step: 0.05 },
     onChange: () => { overlayState.dirty = true; }
   });
-  game.settings.register(MODULE_ID, S("quality"), {
-    name: "PENUMBRA.SoftShadows.Quality.Name",
-    hint: "PENUMBRA.SoftShadows.Quality.Hint",
-    scope: "client", config: true, type: String, default: "2048",
-    choices: {
-      1024: "PENUMBRA.SoftShadows.Quality.Low",
-      2048: "PENUMBRA.SoftShadows.Quality.Medium",
-      4096: "PENUMBRA.SoftShadows.Quality.High"
-    },
-    onChange: () => { overlayState.dirty = true; reinit(); }
-  });
-  game.settings.register(MODULE_ID, S("debug"), {
-    name: "PENUMBRA.SoftShadows.Debug.Name",
-    hint: "PENUMBRA.SoftShadows.Debug.Hint",
-    scope: "client", config: true, type: Boolean, default: false,
-    onChange: value => { debug = value; reinit(); }
-  });
   // Keybindings can only be registered during init; inert while the feature is off.
   game.keybindings.register(MODULE_ID, "softShadowsToggle", {
     name: "PENUMBRA.SoftShadows.Toggle",
@@ -164,7 +140,9 @@ export function registerSettings() {
 
 /** The feature is on for this world: install everything (called during init). */
 export function init() {
-  debug = game.settings.get(MODULE_ID, S("debug"));
+  debug = debugOn();
+  Hooks.on("penumbraDebug", v => { debug = v; reinit(); });
+  Hooks.on("penumbraQuality", () => { overlayState.dirty = true; reinit(); });
 
   patchLightSource();
   patchDetection();
@@ -251,7 +229,7 @@ function installHooks() {
  * usual); closing without saving drops the preview and puts the saved values
  * back.
  */
-const PREVIEW_KEYS = new Set(["thisClient", "defaultOn", "lightSize", "directionalSize", "wallHeight", "shadowStrength", "debug"].map(S));
+const PREVIEW_KEYS = new Set(["thisClient", "lightSize", "directionalSize", "wallHeight", "shadowStrength"].map(S));
 let previewScheduled = false;
 
 function schedulePreviewRefresh() {
@@ -259,7 +237,6 @@ function schedulePreviewRefresh() {
   previewScheduled = true;
   requestAnimationFrame(() => {
     previewScheduled = false;
-    debug = !!setting("debug");
     overlayState.dirty = true;
     if (canvas?.ready) canvas.perception.update({ initializeLighting: true, refreshLighting: true, refreshVision: true });
   });
@@ -331,7 +308,7 @@ function lightConfig(source) {
   const num = (v, dflt) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? dflt : Number(v));
   const cfg = {
     mode,
-    on: mode === "on" || (mode === "default" && !!setting("defaultOn")),
+    on: mode !== "off",
     size: Math.max(0, num(f.size, Number(setting(sizeDefault)) || 0)),
     darkness: Math.min(1, Math.max(0, num(f.darkness, Number(setting("shadowStrength")) || 0)))
   };
@@ -350,7 +327,6 @@ function lightConfig(source) {
 export function buildSheetSection(doc, ui) {
   const f = storedFlags(doc) ?? {};
   const L = k => game.i18n.localize(`PENUMBRA.SoftShadows.Sheet.${k}`);
-  const dOn = setting("defaultOn") ? L("On") : L("Off");
   const angular = lightKind(doc) === "directional";
   const size = angular
     ? { label: L("AngularSize"), hint: L("AngularSizeHint"), max: 20, step: 0.1, placeholder: setting("directionalSize"), unit: "°" }
@@ -362,8 +338,8 @@ export function buildSheetSection(doc, ui) {
   fieldset.innerHTML = `
     <legend><i class="fa-solid fa-circle-half-stroke pn-icon"></i>${L("Legend")}</legend>
     <div class="pn-grid">
-      ${ui.row(L("Mode"), L("ModeHint"), ui.select(flagField(`${FLAG_KEY}.mode`), f.mode ?? "default",
-        [["default", `${L("Default")} (${dOn})`], ["on", L("On")], ["off", L("Off")]]))}
+      ${ui.row(L("Mode"), L("ModeHint"), ui.select(flagField(`${FLAG_KEY}.mode`), f.mode === "off" ? "off" : "default",
+        [["default", L("On")], ["off", L("Off")]]))}
       ${ui.row(size.label, size.hint, ui.range(flagField(`${FLAG_KEY}.size`), val(f.size), 0, size.max, size.step, size.unit, { placeholder: size.placeholder }), { cls: "pn-needs-on" })}
       ${ui.row(L("Darkness"), L("DarknessHint"), ui.range(flagField(`${FLAG_KEY}.darkness`), val(f.darkness), 0, 1, 0.05, "", { placeholder: setting("shadowStrength") }), { cls: "pn-needs-on" })}
     </div>
@@ -372,7 +348,7 @@ export function buildSheetSection(doc, ui) {
   // Live preview while the sheet is open; dim the size / darkness rows when off.
   const mode = fieldset.querySelector("select");
   const sync = () => {
-    const on = mode.value === "on" || (mode.value === "default" && !!setting("defaultOn"));
+    const on = mode.value !== "off";
     for (const r of fieldset.querySelectorAll(".pn-needs-on")) r.classList.toggle("pn-na", !on);
   };
   const onEdit = () => {
@@ -779,8 +755,7 @@ const SHAPE_SAMPLES = 8;
  * big lights, spotlights over a wide area especially, came out blocky.)
  */
 function maskMaxTexels() {
-  const q = Number(setting("quality"));
-  return [1024, 2048, 4096].includes(q) ? q : 2048;
+  return quality().softMask;
 }
 
 function polyArea(pts) {

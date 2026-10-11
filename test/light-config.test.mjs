@@ -1,3 +1,4 @@
+import fs from "node:fs";
 // The compact Ambient Light panel (scripts/light-config.js) in headless
 // Chromium, with the module's real CSS, against a v14-style AmbientLightConfig
 // (ApplicationV2: the app element is the form; tab parts with data-group /
@@ -128,7 +129,9 @@ await page.route("http://t/**", route => {
   const url = new URL(route.request().url());
   if (url.pathname === "/") return route.fulfill({ body: page_html, contentType: "text/html" });
   const type = url.pathname.endsWith(".css") ? "text/css" : url.pathname.endsWith(".svg") ? "image/svg+xml" : "text/javascript";
-  return route.fulfill({ path: path.join(root, url.pathname), contentType: type });
+  const file = path.join(root, url.pathname);
+  if (!fs.existsSync(file)) return route.fulfill({ status: 404, body: "" });
+  return route.fulfill({ path: file, contentType: type });
 });
 await page.goto("http://t/");
 await page.waitForFunction(() => window.__ready);
@@ -382,12 +385,12 @@ const result = await page.evaluate(async (SHEET) => {
   out.dirSheet.bounce = {
     mode: bMode?.value, modeLabel: bMode?.selectedOptions?.[0]?.textContent, override: bOver?.checked,
     fields: [...el.querySelectorAll(".pn-bounce [name]")].map(f => f.name),
-    lookLocked: lookRows().every(r => r.classList.contains("pn-na") && [...r.querySelectorAll("input")].every(i => i.disabled))
+    lookLocked: lookRows().every(r => r.hidden && [...r.querySelectorAll("input")].every(i => i.disabled))
   };
   bOver.checked = true; bOver.dispatchEvent(new Event("change", { bubbles: true }));
   await tick();
   out.dirSheet.bounce.savedOverride = doc.flags.penumbra?.bounce?.override;
-  out.dirSheet.bounce.lookOpen = lookRows().every(r => !r.classList.contains("pn-na") && [...r.querySelectorAll("input")].every(i => !i.disabled));
+  out.dirSheet.bounce.lookOpen = lookRows().every(r => !r.hidden && !r.classList.contains("pn-na") && [...r.querySelectorAll("input")].every(i => !i.disabled));
   bMode.value = "off"; bMode.dispatchEvent(new Event("change", { bubbles: true }));
   await tick();
   out.dirSheet.bounce.savedMode = doc.flags.penumbra?.bounce?.mode;
@@ -487,6 +490,50 @@ const result = await page.evaluate(async (SHEET) => {
     };
     form.remove();
   }
+  // Presets and Macro rows (under Light type).
+  {
+    let storedPresets = null;
+    window.fetch = (orig => async (u, o) => (String(u).includes("penumbra-presets/presets.json")
+      ? (storedPresets ? new Response(storedPresets, { status: 200 }) : new Response("", { status: 404 })) : orig(u, o)))(window.fetch);
+    foundry.applications.apps = { FilePicker: { implementation: { createDirectory: async () => {}, upload: async (src, dir, file) => { storedPresets = await file.text(); return { path: `${dir}/${file.name}` }; } } } };
+    foundry.utils.saveDataToFile = () => {};
+    window.fromUuidSync = uuid => (uuid === "Macro.m1" ? { name: "My macro", img: "icons/x.png" } : null);
+    window.fromUuid = async uuid => (uuid === "Macro.m1" ? { name: "My macro", execute: async scope => { window.__ranFor = scope.light.id; } } : null);
+    const pdoc = mkDoc("preset1", {});
+    pdoc.config = { color: "#000000", dim: 3, bright: 1, animation: { type: "fog" } };
+    pdoc.unsetFlag = async (m, k) => { delete pdoc.flags[m]?.[k]; };
+    const papp = mkApp(pdoc, 0);
+    await render(papp);
+    await tick(); await tick();
+    const pel = papp.element;
+    const select = pel.querySelector(".pn-type .pn-preset-row select");
+    out.presets = {
+      rows: !!select && !!pel.querySelector(".pn-type .pn-macro-row .pn-macro-slot"),
+      options: [...(select?.querySelectorAll("optgroup option") ?? [])].map(o => o.textContent),
+      named: !!pel.querySelector(".pn-preset-row [name], .pn-macro-row [name]")
+    };
+    select.value = "b:torch";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    for (let i = 0; i < 5; i++) await tick();
+    out.presets.applied = { dim: pdoc.config.dim, bright: pdoc.config.bright, anim: pdoc.config.animation?.type, color: pdoc.config.color, vol: pdoc.flags.penumbra?.volumes?.enabled, motes: pdoc.flags.penumbra?.volumes?.motes?.brightness, preset: pdoc.flags.penumbra?.preset, size: pdoc.flags.penumbra?.shadows?.size };
+    // Save as (your preset), in the Data folder.
+    const p = await import("http://t/scripts/presets.js");
+    p._test.reset();
+    await p._test.storePresets([p.capture(pdoc, "My torch")]);
+    const mine = await p.userPresets({ fresh: true });
+    out.presets.saved = { names: mine.map(x => x.name), dim: mine[0]?.config?.dim, kind: mine[0]?.kind, file: !!storedPresets };
+    // Macro slot: drop a macro, run it.
+    const slotRow = pel.querySelector(".pn-macro-row");
+    const dt = new DataTransfer();
+    dt.setData("text/plain", JSON.stringify({ type: "Macro", uuid: "Macro.m1" }));
+    slotRow.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
+    for (let i = 0; i < 3; i++) await tick();
+    out.presets.macro = { flag: pdoc.flags.penumbra?.macro, shown: pel.querySelector(".pn-macro-slot")?.textContent.trim() };
+    pel.querySelector(".pn-macro-run")?.click();
+    for (let i = 0; i < 3; i++) await tick();
+    out.presets.macro.ran = window.__ranFor;
+    papp.element.remove();
+  }
   return out;
 }, SHEET);
 
@@ -554,8 +601,8 @@ expect(JSON.stringify(r.dirSheet.dimmed) === JSON.stringify(["config.angle", "co
   `directional: radius, angle, attenuation, elevation hidden; Rotation explained as its direction (${r.dirSheet.dimmed})`);
 const B = r.dirSheet.bounce;
 expect(B.mode === "default" && /on/i.test(B.modeLabel ?? "") && B.override === false && B.lookLocked && B.savedOverride === true && B.lookOpen && B.savedMode === "off" && B.offDims
-  && JSON.stringify(B.fields) === '["flags.penumbra.bounce.mode","flags.penumbra.bounce.override","flags.penumbra.bounce.strength","flags.penumbra.bounce.floorBlend","flags.penumbra.bounce.saturation","flags.penumbra.bounce.toe"]',
-  `directional: Bounce section (Default = on for directional lights; look locked until Own look is ticked; saved live; Off dims the rest) (${JSON.stringify(B)})`);
+  && JSON.stringify(B.fields) === '["flags.penumbra.bounce.mode","flags.penumbra.bounce.override","flags.penumbra.bounce.strength","flags.penumbra.bounce.floorBlend","flags.penumbra.bounce.toe"]',
+  `directional: Bounce section (Default = on for directional lights; look hidden until Customize is ticked; saved live; Off dims the rest) (${JSON.stringify(B)})`);
 expect(r.dirSheet.allLevels === false, "directional: no All levels box of its own (core's Levels row: empty = every level)");
 expect(r.dirSheet.unitCols === true, "number boxes end in a unit column (empty when there's no unit), so they line up");
 expect(r.dirSheet.title === "Name Configuration", `directional sheet title (${r.dirSheet.title})`);
@@ -574,7 +621,16 @@ expect(JSON.stringify(r.settings.heads) === JSON.stringify(["General", "SoftShad
   `settings window: one collapsible heading per feature (${r.settings.heads})`);
 const SC = r.sceneCfg;
 expect(SC.count === 1 && SC.inTab === "environment" && SC.point === "on" && SC.dir === "" && /World/.test(SC.dirWorld) && SC.strength === "0.7" && SC.toe === "" && SC.toePh === "0.5"
-  && JSON.stringify(SC.fields) === '["flags.penumbra.bounce.directional","flags.penumbra.bounce.spot","flags.penumbra.bounce.point","flags.penumbra.bounce.tokens","flags.penumbra.bounce.strength","flags.penumbra.bounce.toe","flags.penumbra.bounce.floorBlend","flags.penumbra.bounce.saturation"]',
+  && JSON.stringify(SC.fields) === '["flags.penumbra.bounce.directional","flags.penumbra.bounce.spot","flags.penumbra.bounce.point","flags.penumbra.bounce.tokens","flags.penumbra.bounce.strength","flags.penumbra.bounce.toe","flags.penumbra.bounce.floorBlend"]',
   `scene config: Bounce overrides in the darkness tab, once; blank = the world's (shown) (${JSON.stringify(SC)})`);
+const PR = r.presets;
+expect(PR.rows && !PR.named && ["Candle", "Torch", "Campfire", "Magic glow", "Disco ball"].every(n => PR.options.includes(n)),
+  `presets: a Preset row and a Macro slot under Light type, not form fields; the built-ins listed (${PR.options})`);
+expect(PR.applied.dim === 40 && PR.applied.bright === 20 && PR.applied.anim === "torch" && PR.applied.color === "#ff9b3d" && PR.applied.vol === true && PR.applied.motes === 0.5 && PR.applied.preset === "Torch" && PR.applied.size === 0.25,
+  `presets: choosing Torch applies Foundry's settings (radii in grid squares × 5 ft) and Penumbra's (${JSON.stringify(PR.applied)})`);
+expect(JSON.stringify(PR.saved.names) === '["My torch"]' && PR.saved.dim === 40 && PR.saved.kind === "point" && PR.saved.file,
+  `presets: a light saved as your preset, in the Data folder file (${JSON.stringify(PR.saved)})`);
+expect(PR.macro.flag === "Macro.m1" && /My macro/.test(PR.macro.shown) && PR.macro.ran === "preset1",
+  `macro slot: a dropped macro is kept and run for this light (${JSON.stringify(PR.macro)})`);
 console.log(fails ? `${fails} FAILED` : "light config checks passed");
 process.exit(fails ? 1 : 0);

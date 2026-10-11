@@ -51,6 +51,69 @@ export function featureOn(feature) {
 }
 
 /* -------------------------------------------- */
+/*  General settings: Quality, Debug            */
+/* -------------------------------------------- */
+
+/**
+ * One quality setting for the whole module (this client), driving every
+ * feature's cost: Soft Shadows' mask resolution cap, Volumetrics' resolution /
+ * beam samples / noise layers, how often Bounce rebuilds and how finely a
+ * directional light's orbit steps. "auto" follows Foundry's own Performance
+ * Mode (Low → 2, Medium → 3, High → 4, Maximum → 5), so the two never fight;
+ * 1 (Lowest) only when chosen.
+ */
+export const QUALITY_LEVELS = {
+  1: { softMask: 1024, volumes: { resolution: 0.25, maxSamples: 4, octaves: 2 }, bounceMs: 400, orbitStep: 2, orbitMs: 500, motionMs: 100 },
+  2: { softMask: 1536, volumes: { resolution: 0.25, maxSamples: 8, octaves: 3 }, bounceMs: 250, orbitStep: 1, orbitMs: 250, motionMs: 66 },
+  3: { softMask: 2048, volumes: { resolution: 0.5, maxSamples: 8, octaves: 3 }, bounceMs: 160, orbitStep: 0.5, orbitMs: 100, motionMs: 33 },
+  4: { softMask: 3072, volumes: { resolution: 0.5, maxSamples: 16, octaves: 3 }, bounceMs: 110, orbitStep: 0.25, orbitMs: 50, motionMs: 16 },
+  5: { softMask: 4096, volumes: { resolution: 1, maxSamples: 16, octaves: 3 }, bounceMs: 70, orbitStep: 0.1, orbitMs: 16, motionMs: 0 }
+};
+const FROM_PERFORMANCE_MODE = { 0: 2, 1: 3, 2: 4, 3: 5 };
+
+/** This client's quality level, 1–5. */
+export function qualityLevel() {
+  let v = "auto";
+  try { v = getSetting("general.quality"); } catch { /* not registered (tests) */ }
+  const n = Number(v);
+  if (n >= 1 && n <= 5) return Math.round(n);
+  let mode = null;
+  try { mode = game.settings.get("core", "performanceMode"); } catch { /* none */ }
+  return FROM_PERFORMANCE_MODE[mode] ?? 3;
+}
+/** The current level's numbers. */
+export const quality = () => QUALITY_LEVELS[qualityLevel()];
+
+/** Is debug mode on (this client, every feature)? */
+export function debugOn() {
+  try { return !!getSetting("general.debug"); } catch { return false; }
+}
+
+/**
+ * Register the general settings (penumbra.js, during init). Changes are
+ * announced with hooks the features listen to: penumbraQuality, penumbraDebug.
+ */
+export function registerGeneralSettings() {
+  game.settings.register(MODULE_ID, "general.quality", {
+    name: "PENUMBRA.General.Quality.Name",
+    hint: "PENUMBRA.General.Quality.Hint",
+    scope: "client", config: true, type: String, default: "auto",
+    choices: {
+      auto: "PENUMBRA.General.Quality.Auto",
+      1: "PENUMBRA.General.Quality.L1", 2: "PENUMBRA.General.Quality.L2", 3: "PENUMBRA.General.Quality.L3",
+      4: "PENUMBRA.General.Quality.L4", 5: "PENUMBRA.General.Quality.L5"
+    },
+    onChange: () => Hooks.callAll("penumbraQuality", qualityLevel())
+  });
+  game.settings.register(MODULE_ID, "general.debug", {
+    name: "PENUMBRA.General.Debug.Name",
+    hint: "PENUMBRA.General.Debug.Hint",
+    scope: "client", config: true, type: Boolean, default: false,
+    onChange: v => Hooks.callAll("penumbraDebug", !!v)
+  });
+}
+
+/* -------------------------------------------- */
 /*  Logging                                     */
 /* -------------------------------------------- */
 

@@ -41,6 +41,8 @@
 
 import { MODULE_ID, lightKind, lightLabels, visualized, setVisualized, wrapPath } from "./shared.js";
 import * as softShadows from "./soft-shadows.js";
+import * as presets from "./presets.js";
+import * as macros from "./macros.js";
 import * as spot from "./spot.js";
 import * as directional from "./directional.js";
 import * as bounce from "./bounce.js";
@@ -670,6 +672,10 @@ function buildTypeSection(app, doc, kind) {
   const on = visualized.has(doc.id);
   const viz = `<button type="button" class="pn-visualize${on ? " pn-active" : ""}" aria-pressed="${on}" data-tooltip="${escapeAttr(L("VisualizeHint"))}"><i class="fa-solid fa-draw-polygon"></i>${L("Visualize")}</button>`;
   fieldset.innerHTML = `<div class="pn-type-row"><span class="pn-type-label">${L("Type")}</span>${seg}${viz}</div>`;
+  // Preset and Macro rows under it (tools for the whole light; they write at once).
+  const available = k => k === "point" || (k === "spot" && spot.isActive()) || (k === "directional" && directional.isActive());
+  fieldset.append(presets.buildRow(doc, { convert: convertLight, available, rerender: () => { rebase(app); app.render?.(); } }));
+  fieldset.append(macros.buildRow(doc));
   fieldset.querySelector(".pn-visualize").addEventListener("click", ev => {
     ev.preventDefault();
     const b = ev.currentTarget;
@@ -820,7 +826,7 @@ function onRender(app, element) {
 /* -------------------------------------------- */
 
 const SETTING_GROUPS = [
-  ["lightConfig", "PENUMBRA.Settings.General"],
+  ["general", "PENUMBRA.Settings.General"],
   ["softShadows", "PENUMBRA.Settings.SoftShadows"],
   ["spot", "PENUMBRA.Settings.Spot"],
   ["directional", "PENUMBRA.Settings.Directional"],
@@ -836,7 +842,8 @@ function groupSettings(app, element) {
   const rows = new Map();   // feature -> [form-group]
   for (const el of root.querySelectorAll(`[name^="${MODULE_ID}."], [data-setting-id^="${MODULE_ID}."]`)) {
     const id = el.dataset?.settingId ?? el.getAttribute("name");
-    const feature = id.slice(MODULE_ID.length + 1).split(".")[0];
+    let feature = id.slice(MODULE_ID.length + 1).split(".")[0];
+    if (feature === "lightConfig") feature = "general";   // the light panel's settings sit with the general ones
     const row = el.dataset?.settingId ? el : rowOf(el);
     if (!row) continue;
     if (!rows.has(feature)) rows.set(feature, []);

@@ -125,11 +125,12 @@ const result = await page.evaluate(async () => {
 
   const shared = await import("http://test/scripts/shared.js");
   const V = await import("http://test/scripts/volumes.js");
+  shared.registerGeneralSettings();
   V.registerSettings();
   V.init();
   shared.running.add("spot"); shared.running.add("directional"); shared.running.add("volumes");
   const api = V.ready();
-  check("settings (volumes.*)", ["enabled", "thisClient", "strength", "quality", "daylight", "defaultOn", "look", "debug"].every(k => `volumes.${k}` in registered)
+  check("settings (volumes.*)", ["enabled", "thisClient", "daylight", "defaultOn", "look"].every(k => `volumes.${k}` in registered) && !("volumes.quality" in registered) && "general.quality" in registered
     && registered["volumes.enabled"].scope === "world" && registered["volumes.enabled"].requiresReload, Object.keys(registered));
   check("keybinding (Shift+Alt+V)", !!keybindings.volumesToggle);
   check("api", typeof api?.refresh === "function" && typeof api.getVolume === "function" && V.isActive());
@@ -142,7 +143,7 @@ const result = await page.evaluate(async () => {
   const ids = api.diagnose().lights.filter(l => l.drawn).map(l => l.id).sort();
   check("one mesh per light with volumes (the standalone module's flags still read)", JSON.stringify(ids) === JSON.stringify(["dir", "legacy", "point", "spot"]), ids);
   check("each light's layer masked by its full-resolution shape", rootC.children.every(h => h.children[1]?.mask === h.children[0]));
-  check("default quality: medium (soft part in a half-resolution texture + full-resolution motes)", registered["volumes.quality"].default === "medium"
+  check("default quality: medium (soft part in a half-resolution texture + full-resolution motes)", registered["general.quality"].default === "auto" && shared.qualityLevel() === 3
     && rootC.children.every(h => h.children[1].children.length === 2 && h.children[1].children[0].texture && h.children[1].children[1].shader.program.fragmentSrc.includes("#define PART_MOTES 1")));
 
   // Pixels: inside each light vs a dark spot outside every mask.
@@ -394,8 +395,9 @@ const result = await page.evaluate(async () => {
   const saved = [...lights];
   lights.splice(0, lights.length, wallLight);
   const edge = () => { app.render(); return { inside: px(477, 300, 1), outside: px(483, 300, 1), bg: px(360, 420, 1) }; };
+  const LEVEL = { high: "5", medium: "3", low: "1" };
   for (const q of ["high", "medium", "low"]) {
-    await game.settings.set("penumbra", "volumes.quality", q);
+    await game.settings.set("penumbra", "general.quality", LEVEL[q]);
     tick(2);
     const e = edge(), dl = api.diagnose().lights;
     const w = dl.find(l => l.id === "wall" && l.drawn);
@@ -408,7 +410,7 @@ const result = await page.evaluate(async () => {
     }
   }
   lights.splice(0, lights.length, ...saved);
-  await game.settings.set("penumbra", "volumes.quality", "medium");
+  await game.settings.set("penumbra", "general.quality", "auto");
   tick(2);
 
   const dataUrl = app.view.toDataURL("image/png");

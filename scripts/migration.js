@@ -39,7 +39,6 @@ export const MIGRATION_VERSION = "2";
 
 /** World settings: old full key → new key (under MODULE_ID). */
 export const WORLD_SETTINGS = {
-  [`${LEGACY_IDS.softShadows}.defaultOn`]: "softShadows.defaultOn",
   [`${LEGACY_IDS.softShadows}.lightSize`]: "softShadows.lightSize",
   [`${LEGACY_IDS.softShadows}.shadowStrength`]: "softShadows.shadowStrength"
 };
@@ -53,20 +52,8 @@ export const VOLUME_WORLD_SETTINGS = {
 /** Client settings: old full key → new key (under MODULE_ID). */
 export const CLIENT_SETTINGS = {
   [`${LEGACY_IDS.softShadows}.enabled`]: "softShadows.thisClient",
-  [`${LEGACY_IDS.softShadows}.debug`]: "softShadows.debug",
   [`${LEGACY_IDS.spot}.visualize`]: "spot.visualize",
-  [`${LEGACY_IDS.spot}.debug`]: "spot.debug",
-  [`${LEGACY_IDS.sun}.updateStep`]: "directional.updateStep",
-  [`${LEGACY_IDS.sun}.updateInterval`]: "directional.updateInterval",
-  [`${LEGACY_IDS.sun}.debug`]: "directional.debug",
-  // Penumbra 0.1.0 had the sun as a feature of its own.
-  [`${MODULE_ID}.sun.updateStep`]: "directional.updateStep",
-  [`${MODULE_ID}.sun.updateInterval`]: "directional.updateInterval",
-  [`${MODULE_ID}.sun.debug`]: "directional.debug",
-  [`${LEGACY_IDS.volumes}.enabled`]: "volumes.thisClient",
-  [`${LEGACY_IDS.volumes}.strength`]: "volumes.strength",
-  [`${LEGACY_IDS.volumes}.quality`]: "volumes.quality",
-  [`${LEGACY_IDS.volumes}.debug`]: "volumes.debug"
+  [`${LEGACY_IDS.volumes}.enabled`]: "volumes.thisClient"
 };
 
 const clone = v => (v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : v);

@@ -39,7 +39,7 @@
  */
 
 import { parallelLitPolygon } from "./directional-geometry.js";
-import { MODULE_ID, makeLogger, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized, stashRadius, restoreRadius } from "./shared.js";
+import { MODULE_ID, makeLogger, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized, stashRadius, restoreRadius, quality, debugOn } from "./shared.js";
 import { peelLight, unpeelLight, tintOf } from "./carrier.js";
 
 const FEATURE = "directional";
@@ -325,24 +325,6 @@ export function registerSettings() {
     hint: "PENUMBRA.Directional.Feature.Hint",
     scope: "world", config: true, type: Boolean, default: true, requiresReload: true
   });
-  game.settings.register(MODULE_ID, S("updateStep"), {
-    name: "PENUMBRA.Directional.UpdateStep.Name",
-    hint: "PENUMBRA.Directional.UpdateStep.Hint",
-    scope: "client", config: true, type: Number, default: 0.5,
-    range: { min: 0.1, max: 5, step: 0.1 }
-  });
-  game.settings.register(MODULE_ID, S("updateInterval"), {
-    name: "PENUMBRA.Directional.UpdateInterval.Name",
-    hint: "PENUMBRA.Directional.UpdateInterval.Hint",
-    scope: "client", config: true, type: Number, default: 100,
-    range: { min: 16, max: 2000, step: 16 }
-  });
-  game.settings.register(MODULE_ID, S("debug"), {
-    name: "PENUMBRA.Directional.Debug.Name",
-    hint: "PENUMBRA.Directional.Debug.Hint",
-    scope: "client", config: true, type: Boolean, default: false,
-    onChange: value => { debug = value; if (active) refreshAllMarks(); }
-  });
 }
 
 let active = false;
@@ -350,7 +332,8 @@ export const isActive = () => active;
 
 /** The feature is on for this world: install everything (called during init). */
 export function init() {
-  debug = game.settings.get(MODULE_ID, S("debug"));
+  debug = debugOn();
+  Hooks.on("penumbraDebug", v => { debug = v; if (active) refreshAllMarks(); });
   const P = "foundry.canvas.placeables.AmbientLight.prototype";
   const missing = path => console.error(`${MODULE_ID} | directional | can't patch ${path}: not found`);
 
@@ -514,8 +497,7 @@ function orbiting(mode) {
 
 function moveLights(lights, force) {
   const now = performance.now();
-  const step = game.settings.get(MODULE_ID, S("updateStep"));
-  const interval = game.settings.get(MODULE_ID, S("updateInterval"));
+  const { orbitStep: step, orbitMs: interval } = quality();
   let n = 0;
   for (const light of lights) {
     const prev = orbit.last.get(light.id) ?? { rotation: light._penumbraDir?.rotation ?? 0, at: -Infinity };

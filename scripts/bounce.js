@@ -28,7 +28,7 @@
  * placeable and wall heights through softHooks.
  */
 
-import { MODULE_ID, makeLogger, readFlag, flagField, wrapPath, lightKind, softHooks, visualized } from "./shared.js";
+import { MODULE_ID, makeLogger, readFlag, flagField, wrapPath, lightKind, softHooks, visualized, quality, debugOn } from "./shared.js";
 import * as geo from "./bounce-geometry.js";
 import { parallelLitPolygon } from "./directional-geometry.js";
 
@@ -41,14 +41,10 @@ const L = k => game.i18n.localize(`PENUMBRA.Bounce.${k}`);
 const ROOM_REACH = 40;
 /**
  * Rebuild at most this often (ms): moving token lights, an orbiting sun and a
- * Slow Doors door sliding all ask many times a second. Follows Soft Shadows'
- * quality (low 1024 → 330 ms, medium → 160, high 4096 → 80).
+ * Slow Doors door sliding all ask many times a second. Follows the Quality
+ * setting (400 ms at Lowest to 70 ms at Highest).
  */
-function throttle() {
-  let q = 2048;
-  try { q = Number(game.settings.get(MODULE_ID, "softShadows.quality")) || 2048; } catch { /* Soft Shadows not registered */ }
-  return q >= 4096 ? 80 : q <= 1024 ? 330 : 160;
-}
+const throttle = () => quality().bounceMs;
 
 let active = false;
 let debug = false;
@@ -66,7 +62,7 @@ export const isActive = () => active;
  * - light (flags.penumbra.bounce on the light): mode "default" (as its kind
  *   does in this scene) / "on" / "off", and, with `override` ticked, its own look.
  */
-const LOOK = ["strength", "floorBlend", "saturation", "toe"];
+const LOOK = ["strength", "floorBlend", "toe"];
 const KINDS = { directional: "directional", spot: "spot", point: "point", token: "tokens" };
 const worldGet = k => { try { return game.settings.get(MODULE_ID, S(k)); } catch { return undefined; } };
 const sceneBounce = () => canvas?.scene?.flags?.[MODULE_ID]?.[FLAG_KEY] ?? {};
@@ -101,7 +97,7 @@ function modeOf(own) {
   return "default";
 }
 
-/** A light's bounce config, resolved: { on, mode, override, strength, floorBlend, saturation, toe }. */
+/** A light's bounce config, resolved: { on, mode, override, strength, floorBlend, toe }. */
 export function bounceFlags(doc) {
   const own = readFlag(doc, FLAG_KEY) ?? {};
   const out = sceneLook();
@@ -146,13 +142,6 @@ export function registerSettings() {
   range("strength", geo.DEFAULTS.strength, 2, 0.05);
   range("toe", geo.DEFAULTS.toe, 1, 0.01);
   range("floorBlend", geo.DEFAULTS.floorBlend, 1, 0.05);
-  range("saturation", geo.DEFAULTS.saturation, 3, 0.05);
-  game.settings.register(MODULE_ID, S("debug"), {
-    name: "PENUMBRA.Bounce.Debug.Name",
-    hint: "PENUMBRA.Bounce.Debug.Hint",
-    scope: "client", config: true, type: Boolean, default: false,
-    onChange: value => { debug = value; if (active) schedule(); }
-  });
 }
 
 /* -------------------------------------------- */
@@ -669,7 +658,7 @@ function circle(x, y, r, n = 48) {
 function planEmitter(e, ctx) {
   const { g, radius, rect, floorElev, walls, pxPerUnit, Clipper } = ctx;
   const cfg = e.kind === "token" ? sceneLook() : bounceFlags(e.doc);
-  const conf = { strength: num(cfg.strength, geo.DEFAULTS.strength), floorBlend: num(cfg.floorBlend, 1), saturation: num(cfg.saturation, 1), toe: num(cfg.toe, geo.DEFAULTS.toe) };
+  const conf = { strength: num(cfg.strength, geo.DEFAULTS.strength), floorBlend: num(cfg.floorBlend, 1), toe: num(cfg.toe, geo.DEFAULTS.toe) };
   const lightColor = colorOf(e.doc);
   let lit, litWalled = null, fade = false, moveWalls = walls.move;
   if (e.kind === "sun") {
@@ -835,7 +824,6 @@ export function buildSheetSection(doc, ui) {
       ${ui.row(L("Override"), L("OverrideHint"), `<input type="checkbox" name="${name("override")}" ${f.override ? "checked" : ""}>`, { cls: "pn-bounce-override" })}
       ${ui.row(L("Strength"), L("StrengthHint"), ui.range(name("strength"), f.strength, 0, 2, 0.05, ""), { cls: "pn-bounce-look" })}
       ${ui.row(L("FloorBlend"), L("FloorBlendHint"), ui.range(name("floorBlend"), f.floorBlend, 0, 1, 0.05, "", { ends: [L("ColourLight"), L("ColourFloor")] }), { cls: "pn-bounce-look" })}
-      ${ui.row(L("Saturation"), L("SaturationHint"), ui.range(name("saturation"), f.saturation, 0, 3, 0.05, ""), { cls: "pn-bounce-look" })}
       ${ui.row(L("Toe"), L("ToeHint"), ui.range(name("toe"), f.toe, 0, 1, 0.01, ""), { cls: "pn-bounce-look" })}
     </div>`;
   const mode = fieldset.querySelector(`[name="${name("mode")}"]`);
@@ -844,8 +832,9 @@ export function buildSheetSection(doc, ui) {
     const on = mode.value === "on" || (mode.value === "default" && kindBounces(kind));
     fieldset.querySelector(".pn-bounce-override")?.classList.toggle("pn-na", !on);
     for (const r of fieldset.querySelectorAll(".pn-bounce-look")) {
-      r.classList.toggle("pn-na", !on || !over.checked);
-      // Without Override the sliders only show the scene's / world's values: not editable, not saved.
+      // Without Customize the sliders are hidden (the scene's / world's look applies): not saved either.
+      r.hidden = !over.checked;
+      r.classList.toggle("pn-na", !on);
       for (const el of r.querySelectorAll("input, select")) el.disabled = !over.checked;
     }
   };
@@ -876,7 +865,7 @@ export function buildSceneSection(scene, ui) {
     ${look("strength", L("Strength"), L("SceneLookHint"), 2, 0.05)}
     ${look("toe", L("Toe"), L("SceneLookHint"), 1, 0.01)}
     ${look("floorBlend", L("FloorBlend"), L("SceneLookHint"), 1, 0.05)}
-    ${look("saturation", L("Saturation"), L("SceneLookHint"), 3, 0.05)}`;
+`;
   return box;
 }
 
@@ -885,7 +874,8 @@ export function buildSceneSection(scene, ui) {
 /* -------------------------------------------- */
 
 export function init() {
-  debug = game.settings.get(MODULE_ID, S("debug"));
+  debug = debugOn();
+  Hooks.on("penumbraDebug", v => { debug = v; if (active) schedule(); });
   const P = "foundry.canvas.placeables.AmbientLight.prototype";
   // A light re-initialized (moved, orbiting, dragged, edited): plan again (throttled).
   wrapPath(`${P}.initializeLightSource`, function (wrapped, ...args) {

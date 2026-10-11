@@ -22,7 +22,7 @@
  * api.status() is there from init: which features are on, started, or failed (and why).
  */
 
-import { MODULE_ID, LEGACY_IDS, featureOn, running } from "./shared.js";
+import { MODULE_ID, LEGACY_IDS, featureOn, running, registerGeneralSettings } from "./shared.js";
 import * as softShadows from "./soft-shadows.js";
 import * as spot from "./spot.js";
 import * as directional from "./directional.js";
@@ -30,6 +30,8 @@ import * as volumes from "./volumes.js";
 import * as bounce from "./bounce.js";
 import * as lightConfig from "./light-config.js";
 import * as sceneConfig from "./scene-config.js";
+import * as presets from "./presets.js";
+import * as macros from "./macros.js";
 import { migrateWorld, migrateClient, migrateVolumes } from "./migration.js";
 
 const FEATURES = { softShadows, spot, directional, volumes, bounce };
@@ -52,6 +54,7 @@ Hooks.once("init", () => {
   // Available from the start, so a broken feature can still be diagnosed.
   if (mod) mod.api = { status: () => structuredClone(status) };
 
+  registerGeneralSettings();
   lightConfig.registerSettings();
   game.settings.register(MODULE_ID, "migration", {
     scope: "world", config: false, type: String, default: ""
@@ -74,6 +77,8 @@ Hooks.once("init", () => {
   }
   lightConfig.init();
   sceneConfig.init();
+  // Foundry's Performance Mode changing moves "auto" quality too.
+  Hooks.on("clientSettingChanged", key => { if (key === "core.performanceMode") Hooks.callAll("penumbraQuality"); });
   console.info(report());
 });
 
@@ -83,7 +88,9 @@ Hooks.once("ready", async () => {
     mod.api = {
       status: () => structuredClone(status),
       debugDrag: () => lightConfig.debugDrag(),
-      migrate: options => migrateWorld({ directional: directional.isActive(), ...options, force: true })
+      migrate: options => migrateWorld({ directional: directional.isActive(), ...options, force: true }),
+      presets: { builtins: presets.BUILTINS, list: () => presets.userPresets({ fresh: true }), capture: presets.capture, apply: (doc, preset) => presets.applyPreset(doc?.document ?? doc, preset, { convert: lightConfig.convertLight }) },
+      macros: { run: macros.run, installExamples: macros.installExamples, examples: macros.EXAMPLES }
     };
     for (const [name, feature] of Object.entries(FEATURES)) {
       if (feature.isActive()) mod.api[name] = feature.ready();

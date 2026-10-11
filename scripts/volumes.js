@@ -35,7 +35,7 @@
 
 import { VERTEX, fragmentSource, defaultUniforms } from "./volume-shader.js";
 import { DEFAULTS, ELEMENTS, FALLOFF, normalizeVolume, isVisible, volumeFrame, intersectRect, sceneAlpha, falloffDistance, beamNorm, tintRGB, fanApex, beamSamples, motesWide, QUALITY } from "./volume-geometry.js";
-import { MODULE_ID, LEGACY_IDS, readFlag, lightKind, running, pxPerUnit } from "./shared.js";
+import { MODULE_ID, LEGACY_IDS, readFlag, lightKind, running, pxPerUnit, quality, qualityLevel, debugOn } from "./shared.js";
 
 const FEATURE = "volumes";
 const FLAG_KEY = "volumes";
@@ -166,13 +166,14 @@ const state = {
 
 /** This client's quality level. */
 function qualityKey() {
-  const q = setting("quality");
-  return q in QUALITY ? q : "medium";
+  return String(qualityLevel());
 }
+/** The numbers for a quality key (the general Quality setting's volumetrics part). */
+const Qof = () => quality().volumes;
 
 /** Shaders are compiled once per part and quality (PIXI caches programs by source). */
 function makeShader(part, q) {
-  return PIXI.Shader.from(VERTEX, fragmentSource({ part, maxSamples: QUALITY[q].maxSamples }), defaultUniforms());
+  return PIXI.Shader.from(VERTEX, fragmentSource({ part, maxSamples: Qof().maxSamples }), defaultUniforms());
 }
 
 function scheduleSync() { state.dirty = true; }
@@ -189,7 +190,7 @@ function scheduleSync() { state.dirty = true; }
  */
 function makeEntry() {
   const q = qualityKey();
-  const reduced = QUALITY[q].resolution < 1;
+  const reduced = Qof().resolution < 1;
   const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(12), 2);
   const mesh = new PIXI.Mesh(geometry, makeShader(reduced ? "soft" : "all", q));
   mesh.blendMode = PIXI.BLEND_MODES.ADD;
@@ -552,13 +553,13 @@ function tick() {
     return;
   }
   if (!state.entries.size) return;
-  const Q = QUALITY[q];
+  const Q = Qof();
   const time = ((performance.now() - state.t0) / 1000) % 3600;
   const zoom = canvas.stage?.scale?.x || 1;
   const res = canvas.app?.renderer?.resolution || 1;
   const px = 1 / zoom;
   const darkness = canvas.environment?.darknessLevel ?? canvas.darknessLevel ?? 1;
-  const base = sceneAlpha(darkness, setting("daylight"), setting("strength"));
+  const base = sceneAlpha(darkness, setting("daylight"), 1);
   const view = viewRect();
   const density = zoom * res * Q.resolution;   // texture px per scene px for the soft part
   let softPx = 0, motesPx = 0;
@@ -968,16 +969,10 @@ export function registerSettings() {
   });
   reg("enabled", { scope: "world", type: Boolean, default: true, requiresReload: true });
   reg("thisClient", { scope: "client", type: Boolean, default: true, onChange: scheduleSync });
-  reg("strength", { scope: "client", type: Number, default: 1, range: { min: 0, max: 2, step: 0.05 } });
-  reg("quality", { scope: "client", type: String, default: "medium", onChange: scheduleSync, choices: {
-    high: "PENUMBRA.Volumes.Settings.quality.High",
-    medium: "PENUMBRA.Volumes.Settings.quality.Medium",
-    low: "PENUMBRA.Volumes.Settings.quality.Low" } });
   reg("daylight", { scope: "world", type: Number, default: 0.3, range: { min: 0, max: 1, step: 0.05 } });
   reg("defaultOn", { scope: "world", type: Boolean, default: false, onChange: scheduleSync });
   // The look lights using defaults get (Volumetrics tab → Save as world default).
   game.settings.register(MODULE_ID, S("look"), { scope: "world", config: false, type: Object, default: {}, onChange: scheduleSync });
-  reg("debug", { scope: "client", type: Boolean, default: false, onChange: v => { debug = v; } });
 
   // Keybindings can only be registered during init; inert while the feature is off.
   game.keybindings.register(MODULE_ID, "volumesToggle", {
@@ -1004,7 +999,9 @@ function onLightChange(doc, changes) {
 
 /** The feature is on for this world: install everything (called during init). */
 export function init() {
-  debug = setting("debug");
+  debug = debugOn();
+  Hooks.on("penumbraDebug", v => { debug = v; });
+  Hooks.on("penumbraQuality", scheduleSync);
   Hooks.on("canvasReady", drawRoot);
   Hooks.on("canvasTearDown", () => { tearDown(); overrides.clear(); coreLive.clear(); sheets.clear(); proxies.clear(); previewOff.clear(); stopWatch(); });
   Hooks.on("sightRefresh", () => applyVisionFilter());

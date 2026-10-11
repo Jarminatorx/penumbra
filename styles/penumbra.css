@@ -174,3 +174,18 @@ legend.pn-collapsed .pn-chev,
 .pv-tab.pv-defaults .pv-actions { display: none; }
 .pv-tab.pv-defaults .pv-body { opacity: 0.45; }
 .pn-section .pn-slide > .pn-end { flex: 0 0 auto; font-size: 0.85em; opacity: 0.7; white-space: nowrap; }
+.pn-section .pn-row[hidden] { display: none; }
+
+/* Light sheet: Preset and Macro rows (under Light type) */
+.pn-preset-row, .pn-macro-row { display: flex; gap: 0.3rem; align-items: center; margin-top: 0.25rem; }
+.pn-preset-row .pn-type-label, .pn-macro-row .pn-type-label { min-width: 4.2em; }
+.pn-preset-row > select { flex: 1; min-width: 0; height: 26px; }
+.pn-icon-btn { flex: 0 0 26px; width: 26px; height: 26px; line-height: 24px; padding: 0; margin: 0; text-align: center; }
+.pn-icon-btn i { margin: 0; }
+.pn-macro-slot { flex: 1; min-width: 0; height: 26px; display: flex; align-items: center; gap: 0.35rem; padding: 0 0.4rem;
+  border: 1px dashed var(--color-border-light-2, #888); border-radius: 4px; overflow: hidden; white-space: nowrap; }
+.pn-macro-slot.pn-has { border-style: solid; }
+.pn-macro-slot img { width: 20px; height: 20px; border: none; flex: 0 0 20px; }
+.pn-macro-slot span { overflow: hidden; text-overflow: ellipsis; }
+.pn-macro-slot .pn-empty, .pn-macro-slot .pn-missing { opacity: 0.6; font-style: italic; }
+.pn-macro-row.pn-drop .pn-macro-slot { border-color: var(--color-warm-2, #c9593f); background: rgba(201, 89, 63, 0.12); }

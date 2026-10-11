@@ -14,7 +14,7 @@ const check = (ok, msg) => { if (!ok) { fails++; console.log("FAIL", msg); } els
 
 const hooks = {};
 globalThis.Hooks = {
-  on: (n, f) => (hooks[n] ??= []).push(f), once: (n, f) => (hooks[n] ??= []).push(f),
+  on: (n, f) => { if (BROKEN && n === "penumbraDebug" && /refreshAllMarks/.test(String(f))) throw new Error("boom"); (hooks[n] ??= []).push(f); }, once: (n, f) => (hooks[n] ??= []).push(f),
   callAll: async (n, ...a) => { for (const f of hooks[n] ?? []) await f(...a); }
 };
 const registered = {}, keybindings = {}, warnings = [];
@@ -25,7 +25,7 @@ globalThis.game = {
   user: { isGM: true, id: "gm" }, time: { worldTime: 0 }, users: { activeGM: { isSelf: true } }, scenes: [], actors: [],
   settings: {
     register: (m, k, o) => { registered[`${m}.${k}`] = o; },
-    get: (m, k) => { if (BROKEN && k === "directional.debug") throw new Error("boom"); return (`${m}.${k}` in stored ? stored[`${m}.${k}`] : registered[`${m}.${k}`]?.default); },
+    get: (m, k) => { return (`${m}.${k}` in stored ? stored[`${m}.${k}`] : registered[`${m}.${k}`]?.default); },
     set: async (m, k, v) => { stored[`${m}.${k}`] = v; },
     storage: { get: () => ({ getSetting: () => null }) }
   },
@@ -101,12 +101,13 @@ if (LIBWRAPPER) {
 
 const keys = Object.keys(registered);
 const expected = [
+  "penumbra.general.quality", "penumbra.general.debug",
   "penumbra.lightConfig.compact", "penumbra.lightConfig.dragSnap", "penumbra.migration", "penumbra.migrationVolumes",
-  "penumbra.softShadows.enabled", "penumbra.softShadows.thisClient", "penumbra.softShadows.defaultOn", "penumbra.softShadows.lightSize", "penumbra.softShadows.directionalSize", "penumbra.softShadows.wallHeight", "penumbra.softShadows.shadowStrength", "penumbra.softShadows.quality", "penumbra.softShadows.debug",
-  "penumbra.spot.enabled", "penumbra.spot.visualize", "penumbra.spot.debug",
-  "penumbra.directional.enabled", "penumbra.directional.updateStep", "penumbra.directional.updateInterval", "penumbra.directional.debug",
-  "penumbra.volumes.enabled", "penumbra.volumes.thisClient", "penumbra.volumes.strength", "penumbra.volumes.quality", "penumbra.volumes.daylight", "penumbra.volumes.defaultOn", "penumbra.volumes.look", "penumbra.volumes.debug",
-  "penumbra.bounce.enabled", "penumbra.bounce.directional", "penumbra.bounce.spot", "penumbra.bounce.point", "penumbra.bounce.tokens", "penumbra.bounce.strength", "penumbra.bounce.toe", "penumbra.bounce.floorBlend", "penumbra.bounce.saturation", "penumbra.bounce.debug"
+  "penumbra.softShadows.enabled", "penumbra.softShadows.thisClient", "penumbra.softShadows.lightSize", "penumbra.softShadows.directionalSize", "penumbra.softShadows.wallHeight", "penumbra.softShadows.shadowStrength",
+  "penumbra.spot.enabled", "penumbra.spot.visualize",
+  "penumbra.directional.enabled",
+  "penumbra.volumes.enabled", "penumbra.volumes.thisClient", "penumbra.volumes.daylight", "penumbra.volumes.defaultOn", "penumbra.volumes.look",
+  "penumbra.bounce.enabled", "penumbra.bounce.directional", "penumbra.bounce.spot", "penumbra.bounce.point", "penumbra.bounce.tokens", "penumbra.bounce.strength", "penumbra.bounce.toe", "penumbra.bounce.floorBlend"
 ];
 check(JSON.stringify(keys) === JSON.stringify(expected), `settings registered, feature-prefixed, in display order (${keys.length})`);
 check(registered["penumbra.bounce.enabled"].default === false && registered["penumbra.bounce.enabled"].requiresReload === true, "Bounce (experimental): world toggle, off by default");

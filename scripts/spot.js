@@ -49,7 +49,7 @@
  */
 
 import { spotGeometry, clipConvex } from "./spot-geometry.js";
-import { MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized, stashRadius, restoreRadius } from "./shared.js";
+import { MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized, stashRadius, restoreRadius, debugOn, quality } from "./shared.js";
 import { within, worldPos, lightHandles, peelLight, unpeelLight, tintOf } from "./carrier.js";
 
 const FEATURE = "spot";
@@ -105,14 +105,34 @@ function targetPosition(targetId) {
   return { x: doc.x, y: doc.y, elevation: Number(doc.elevation) || 0 };
 }
 
+/*
+ * Sweep (a siren): flags.penumbra.spot.sweep = { speed (° per second; negative
+ * turns the other way), epoch (Date.now() when it started) }. The beam turns
+ * round the light at the target's distance, on every client from the flag and
+ * its own clock: no document writes while it turns. Null: still.
+ */
+export function sweepAngle(sweep, now = Date.now()) {
+  const speed = Number(sweep?.speed) || 0;
+  if (!speed) return 0;
+  return ((speed * (now - (Number(sweep.epoch) || 0))) / 1000) * Math.PI / 180;
+}
+/** The target point turned round the light by the sweep. */
+function swept(doc, target, sweep) {
+  const a = sweepAngle(sweep);
+  if (!a) return target;
+  const dx = target.x - doc.x, dy = target.y - doc.y, c = Math.cos(a), s = Math.sin(a);
+  return { ...target, x: doc.x + dx * c - dy * s, y: doc.y + dx * s + dy * c };
+}
+
 /**
  * Everything a source light needs: its beam config, target position and pool
  * geometry (px). `reason` explains a missing pool.
  */
 function computeSpot(doc) {
   const cfg = beamConfig(doc);
-  const target = targetPosition(cfg.targetId);
-  if (!target) return { cfg, target: null, geom: null, reason: "noTarget" };
+  const at = targetPosition(cfg.targetId);
+  if (!at) return { cfg, target: null, geom: null, reason: "noTarget" };
+  const target = cfg.sweep ? swept(doc, at, cfg.sweep) : at;
   const k = pxPerUnit();
   const geom = spotGeometry({
     lx: doc.x, ly: doc.y, lz: (Number(doc.elevation) || 0) * k,
@@ -482,12 +502,6 @@ export function registerSettings() {
   game.settings.register(MODULE_ID, S("visualize"), {
     scope: "client", config: false, type: Boolean, default: false
   });
-  game.settings.register(MODULE_ID, S("debug"), {
-    name: "PENUMBRA.Spot.Debug.Name",
-    hint: "PENUMBRA.Spot.Debug.Hint",
-    scope: "client", config: true, type: Boolean, default: false,
-    onChange: value => { debug = value; }
-  });
 }
 
 let active = false;
@@ -512,7 +526,8 @@ function steadyRadius(light, needed) {
 
 /** The feature is on for this world: install everything (called during init). */
 export function init() {
-  debug = game.settings.get(MODULE_ID, S("debug"));
+  debug = debugOn();
+  Hooks.on("penumbraDebug", v => { debug = v; });
 
   const P = "foundry.canvas.placeables.AmbientLight.prototype";
   const missing = path => console.error(`${MODULE_ID} | spot | can't patch ${path}: not found`);
@@ -621,6 +636,37 @@ function flushReaim() {
   scheduleOverlay();
 }
 
+/*
+ * Sweeping spotlights: one ticker callback while any exists, re-aiming them at
+ * the Quality setting's motion pace (every frame at Highest).
+ */
+const sweep = { ticker: null, last: 0 };
+function sweepingLights() {
+  return (canvas.lighting?.placeables ?? []).filter(l => !l.isPreview && isSource(l.document) && Number(spotFlags(l.document)?.sweep?.speed));
+}
+function sweepTick() {
+  const now = performance.now();
+  if (now - sweep.last < quality().motionMs) return;
+  sweep.last = now;
+  const lights = sweepingLights();
+  if (!lights.length) { stopSweeps(); return; }
+  for (const light of lights) {
+    try { light.initializeLightSource(); peelAmbientLight(light); }
+    catch (err) { console.error(`${MODULE_ID} | spot | failed to sweep light ${light.id}`, err); }
+  }
+  canvas.perception.update({ refreshLighting: true, refreshVision: true });
+  scheduleOverlay();
+}
+function updateSweeps() {
+  if (sweepingLights().length) {
+    if (!sweep.ticker && canvas?.app?.ticker) { sweep.ticker = sweepTick; canvas.app.ticker.add(sweep.ticker); }
+  } else stopSweeps();
+}
+function stopSweeps() {
+  if (sweep.ticker) canvas?.app?.ticker?.remove?.(sweep.ticker);
+  sweep.ticker = null;
+}
+
 /**
  * Spotlight parts don't use the light's radius: hide its field (the radius
  * circle) and the resize handle (carrier.js). Targets get a crosshair; a
@@ -650,7 +696,8 @@ function peelAmbientLight(light) {
           .moveTo(cx, cy - r * 1.3).lineTo(cx, cy - r * 0.35).moveTo(cx, cy + r * 0.35).lineTo(cx, cy + r * 1.3);
       };
     } else {
-      const t = targetPosition(spotFlags(doc).targetId);
+      const t0 = targetPosition(spotFlags(doc).targetId), sw = spotFlags(doc).sweep;
+      const t = t0 && sw ? swept(doc, t0, sw) : t0;
       const dx = t ? t.x - doc.x : 0, dy = t ? t.y - doc.y : 0, d = Math.hypot(dx, dy);
       // The whole beam grabs the light (world coordinates), with a little slack.
       if (d >= g * 0.05) beamGrab = beamPoints(doc.x, doc.y, Math.atan2(dy, dx), g * 0.85, Math.atan2(0.36, 0.75));
@@ -727,9 +774,11 @@ function installHooks() {
     scheduleOverlay();
   });
 
-  Hooks.on("createAmbientLight", () => scheduleOverlay());
-  Hooks.on("canvasReady", () => { livePos.clear(); scheduleOverlay(); });
-  Hooks.on("canvasTearDown", () => { livePos.clear(); draggingTargets.clear(); draggedTokens.clear(); clearOverlay(); });
+  Hooks.on("createAmbientLight", () => { scheduleOverlay(); updateSweeps(); });
+  Hooks.on("updateAmbientLight", () => updateSweeps());
+  Hooks.on("deleteAmbientLight", () => updateSweeps());
+  Hooks.on("canvasReady", () => { livePos.clear(); scheduleOverlay(); updateSweeps(); });
+  Hooks.on("canvasTearDown", () => { livePos.clear(); draggingTargets.clear(); draggedTokens.clear(); clearOverlay(); stopSweeps(); });
 
   /*
    * Deleting a source also deletes its target, unless another source still

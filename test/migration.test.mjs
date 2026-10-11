@@ -119,7 +119,7 @@ check(scenes[0].lights[1].flags.penumbra.spot.role === "source" && scenes[0].lig
 check(scenes[0].lights[3].flags.penumbra.shadows.mode === "off", "existing merged-module flags not overwritten");
 check(scenes[0].lights[4].flags.penumbra.spot === null, "a light made ordinary (null) stays ordinary");
 check(actors[0].prototypeToken.flags.penumbra.shadows.mode === "off", "actor prototype token migrated");
-check(settings.get("penumbra.softShadows.lightSize") === 1.5 && settings.get("penumbra.softShadows.defaultOn") === false && !settings.has("penumbra.sun.shadowShape"),
+check(settings.get("penumbra.softShadows.lightSize") === 1.5 && !settings.has("penumbra.softShadows.defaultOn") && !settings.has("penumbra.sun.shadowShape"),
   "world settings copied (JSON parsed); the sun's shadow shape is gone");
 {
   const l1 = createdLights.find(l => l.scene === "s1"), l2 = createdLights.find(l => l.scene === "s2");
@@ -150,8 +150,8 @@ check(JSON.stringify(updated) === JSON.stringify(before) && again.scenes === 0 &
 }
 
 const n = await m.migrateClient();
-check(n === 5 && settings.get("penumbra.softShadows.thisClient") === false && settings.get("penumbra.directional.updateStep") === 2 && settings.get("penumbra.spot.debug") === true
-  && settings.get("penumbra.volumes.thisClient") === false && settings.get("penumbra.volumes.quality") === "low",
+check(n === 2 && settings.get("penumbra.softShadows.thisClient") === false && !settings.has("penumbra.directional.updateStep") && !settings.has("penumbra.spot.debug")
+  && settings.get("penumbra.volumes.thisClient") === false && !settings.has("penumbra.volumes.quality"),
   `client settings copied, Volumetrics' too (${n})`);
 check(await m.migrateClient() === 0, "client migration runs once per browser");
 

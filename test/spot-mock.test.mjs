@@ -253,6 +253,19 @@ check(tgt.field.visible === false && tgt.moveHandle.visible === true && !!tgt._p
 }
 check(srcDoc.flags.penumbra.spot.targetId === tgtDoc.id && !srcDoc.flags["penumbra-spot"], "source linked to target under flags.penumbra.spot");
 
+// Sweep (a siren): the beam turns round the light from the flag and the clock, no document writes.
+{
+  const now = Date.now();
+  check(Math.abs(spot.sweepAngle({ speed: 180, epoch: now - 500 }, now) - Math.PI / 2) < 1e-9 && spot.sweepAngle(null) === 0, "sweep: 180°/s for half a second is a quarter turn");
+  const before = { ...src._penumbraSpot.target };
+  srcDoc.flags.penumbra.spot.sweep = { speed: 180, epoch: Date.now() - 1000 };
+  src.initializeLightSource();
+  const t = src._penumbraSpot.target;
+  check(Math.abs(t.x - (2 * srcDoc.x - before.x)) < 2 && Math.abs(t.y - (2 * srcDoc.y - before.y)) < 2 && tgtDoc.x === before.x,
+    `sweep: after a second at 180°/s the beam points the other way; the target itself stays put (${Math.round(t.x)}, ${Math.round(t.y)})`);
+  srcDoc.flags.penumbra.spot.sweep = null;
+  src.initializeLightSource();
+}
 const spotState = src._penumbraSpot;
 check(!!spotState?.geom, "pool computed");
 check(src.lightSource.data.elevation === 0, "source elevation set to target floor");
