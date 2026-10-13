@@ -532,6 +532,78 @@ const result = await page.evaluate(async (SHEET) => {
     pel.querySelector(".pn-macro-run")?.click();
     for (let i = 0; i < 3; i++) await tick();
     out.presets.macro.ran = window.__ranFor;
+    // Field menu (right-click a row).
+    {
+      const menuOf = async target => {
+        target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 100, clientY: 100 }));
+        for (let i = 0; i < 4; i++) await tick();
+        const m = document.querySelector(".pn-field-menu");
+        return m ? { info: m.querySelector(".pn-menu-info")?.textContent, items: [...m.querySelectorAll("button")].map(b => ({ t: b.textContent.trim(), off: b.disabled, b })) } : null;
+      };
+      const pick = (menu, key) => menu.items.find(i => i.t.startsWith(key));
+      const dim = pel.querySelector('[name="config.dim"]');
+      pdoc.flags.penumbra.preset = "Torch";
+      dim.value = "55"; dim.dispatchEvent(new Event("change", { bubbles: true }));
+      await tick();
+      const m1 = await menuOf(dim.closest(".form-group"));
+      out.menu = {
+        opened: !!m1, info: m1?.info, written: pdoc.config.dim,
+        prevOn: m1 && !pick(m1, "ResetPrevious").off, defaultOn: m1 && !pick(m1, "ResetDefault ").off,
+        presetOn: m1 && !pick(m1, "ResetPreset ").off, updateOff: m1 && pick(m1, "UpdatePreset").off, worldOff: m1 && pick(m1, "SetWorld").off
+      };
+      pick(m1, "ResetPreset ").b.click();
+      for (let i = 0; i < 3; i++) await tick();
+      out.menu.afterPreset = { field: dim.value, doc: pdoc.config.dim, closed: !document.querySelector(".pn-field-menu") };
+      // Preview off: a change is marked red; Reset to previous clears it.
+      const prev = pel.querySelector(".pn-preview input");
+      prev.checked = false; prev.dispatchEvent(new Event("change", { bubbles: true }));
+      await tick();
+      dim.value = "12"; dim.dispatchEvent(new Event("change", { bubbles: true }));
+      await tick();
+      out.menu.red = dim.closest(".form-group").classList.contains("pn-changed");
+      const m2 = await menuOf(dim);
+      pick(m2, "ResetPrevious").b.click();
+      for (let i = 0; i < 3; i++) await tick();
+      out.menu.redAfter = dim.closest(".form-group").classList.contains("pn-changed");
+      out.menu.fieldAfter = dim.value;
+      prev.checked = true; prev.dispatchEvent(new Event("change", { bubbles: true }));
+      await tick();
+      // Your preset: Update preset with this value writes that one field.
+      pdoc.flags.penumbra.preset = "My torch";
+      dim.value = "33"; dim.dispatchEvent(new Event("change", { bubbles: true }));
+      await tick();
+      const m3 = await menuOf(dim.closest(".form-group"));
+      out.menu.updateOn = !pick(m3, "UpdatePreset").off;
+      pick(m3, "UpdatePreset").b.click();
+      for (let i = 0; i < 4; i++) await tick();
+      out.menu.presetDim = (await p.userPresets({ fresh: true })).find(x => x.name === "My torch")?.config?.dim;
+      // A Penumbra field with a world default: Set as world default; copy / paste.
+      const size = pel.querySelector('[name="flags.penumbra.shadows.size"]');
+      size.value = "0.7"; size.dispatchEvent(new Event("change", { bubbles: true }));
+      await tick();
+      const m4 = await menuOf(size);
+      out.menu.sizeDefault = pick(m4, "ResetDefault ")?.t;
+      pick(m4, "SetWorld").b.click();
+      for (let i = 0; i < 3; i++) await tick();
+      out.menu.worldSize = game.settings.get("penumbra", "softShadows.lightSize");
+      const m5 = await menuOf(size);
+      pick(m5, "Copy").b.click();
+      const m6 = await menuOf(size);
+      pick(m6, "ResetDefault ").b.click();
+      for (let i = 0; i < 3; i++) await tick();
+      out.menu.sizeBlank = size.value;
+      const m7 = await menuOf(size);
+      out.menu.pasteOn = !pick(m7, "Paste").off;
+      pick(m7, "Paste").b.click();
+      for (let i = 0; i < 3; i++) await tick();
+      out.menu.pasted = size.value;
+      // A section heading: reset the whole section.
+      const legend = pel.querySelector("fieldset.pn-soft-shadows > legend");
+      const m8 = await menuOf(legend);
+      out.menu.section = m8?.items.map(i => i.t);
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      document.querySelectorAll(".pn-field-menu").forEach(n => n.remove());
+    }
     papp.element.remove();
   }
   return out;
@@ -632,5 +704,14 @@ expect(JSON.stringify(PR.saved.names) === '["My torch"]' && PR.saved.dim === 40 
   `presets: a light saved as your preset, in the Data folder file (${JSON.stringify(PR.saved)})`);
 expect(PR.macro.flag === "Macro.m1" && /My macro/.test(PR.macro.shown) && PR.macro.ran === "preset1",
   `macro slot: a dropped macro is kept and run for this light (${JSON.stringify(PR.macro)})`);
+const MN = r.menu;
+expect(MN.opened && MN.written === 55 && MN.prevOn && MN.defaultOn && MN.presetOn && MN.updateOff && MN.worldOff && /FromLight/.test(MN.info),
+  `field menu: right-click a row; previous / default / preset resets offered, a built-in preset can't be updated, no world default for a core field (${JSON.stringify(MN)})`);
+expect(MN.afterPreset.field === "40" && MN.afterPreset.doc === 40 && MN.afterPreset.closed, "field menu: Reset to preset value puts the preset's value back (and writes it live)");
+expect(MN.red && !MN.redAfter && MN.fieldAfter === "40", "field menu: with Preview off, Reset to previous value clears the red mark");
+expect(MN.updateOn && MN.presetDim === 33, "field menu: Update preset with this value writes that field into your preset");
+expect(/ResetDefault/.test(MN.sizeDefault ?? "") && MN.worldSize === 0.7 && MN.sizeBlank === "" && MN.pasteOn && MN.pasted === "0.7",
+  "field menu: a field with a world default resets to blank (the default), Set as world default writes the setting, copy / paste");
+expect(MN.section?.length === 2, "field menu: right-click a section heading to reset the whole section");
 console.log(fails ? `${fails} FAILED` : "light config checks passed");
 process.exit(fails ? 1 : 0);

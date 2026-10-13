@@ -43,6 +43,7 @@ import { MODULE_ID, lightKind, lightLabels, visualized, setVisualized, wrapPath 
 import * as softShadows from "./soft-shadows.js";
 import * as presets from "./presets.js";
 import * as macros from "./macros.js";
+import * as fieldMenu from "./field-menu.js";
 import * as spot from "./spot.js";
 import * as directional from "./directional.js";
 import * as bounce from "./bounce.js";
@@ -574,6 +575,7 @@ function startSession(app, root, doc) {
   }
   addPreviewSwitch(app, root, session);
   watchLiveChanges(app, root, session);
+  fieldMenu.attach(root, { session, liveFields, fieldValue, getPath, same });
   markChanged(session);
   return session;
 }

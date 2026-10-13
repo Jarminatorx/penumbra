@@ -58,7 +58,7 @@ const FLAG_KEY = "spot";
 const S = k => `${FEATURE}.${k}`;
 
 /** Beam settings stored on the source light (flags.penumbra.spot). */
-const BEAM_DEFAULTS = {
+export const BEAM_DEFAULTS = {
   cone: 30,          // full cone angle, degrees
   penumbra: 6,       // degrees outside (+) or inside (−) the cone edge
   dropoff: 2,        // cos^dropoff towards the edge (0 = flat)

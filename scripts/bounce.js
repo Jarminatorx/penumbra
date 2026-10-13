@@ -69,7 +69,7 @@ const sceneBounce = () => canvas?.scene?.flags?.[MODULE_ID]?.[FLAG_KEY] ?? {};
 const given = v => v !== null && v !== undefined && v !== "";
 
 /** The look for this scene: the world's, with the scene's values over it. */
-function sceneLook() {
+export function sceneLook() {
   const out = { ...geo.DEFAULTS }, sc = sceneBounce();
   for (const k of LOOK) {
     const w = Number(worldGet(k));

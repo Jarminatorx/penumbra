@@ -137,6 +137,54 @@ export async function applyPreset(doc, preset, { convert, available = () => true
 }
 
 /* -------------------------------------------- */
+/*  One field of a preset (the field menu)      */
+/* -------------------------------------------- */
+
+/**
+ * Where a light sheet field lives in a preset: "config.dim" → ["config", "dim"],
+ * "flags.penumbra.spot.cone" → ["flags", "spot", "cone"], "walls" → ["walls"];
+ * null for what a preset never holds (position, name, a spotlight's target…).
+ */
+export function presetPath(field) {
+  if (field.startsWith("config.")) return field.split(".");
+  if (field === "walls" || field === "vision") return [field];
+  const pre = `flags.${MODULE_ID}.`;
+  if (!field.startsWith(pre)) return null;
+  const rest = field.slice(pre.length).split(".");
+  if (!["shadows", "volumes", "bounce", "spot", "directional"].includes(rest[0])) return null;
+  if ((rest[0] === "spot" && ["role", "targetId", "follow", "sweep"].includes(rest[1])) || (rest[0] === "directional" && /epoch/i.test(rest[1] ?? ""))) return null;
+  return ["flags", ...rest];
+}
+const dig = (o, path) => path.reduce((a, k) => (a == null ? undefined : a[k]), o);
+
+/** A preset's value for a sheet field, as the light would get it (undefined: the preset doesn't set it). */
+export function presetValue(preset, field) {
+  const path = presetPath(field);
+  if (!preset || !path) return undefined;
+  if (path[0] === "config") return dig(presetConfig(preset), path.slice(1));
+  return dig(preset, path);
+}
+
+export const isBuiltin = name => BUILTINS.some(p => p.name === name);
+/** A preset by name (yours first, then the built-ins). */
+export async function findPreset(name) {
+  if (!name) return null;
+  return (await userPresets()).find(p => p.name === name) ?? BUILTINS.find(p => p.name === name) ?? null;
+}
+
+/** Write one field's value into your preset of that name (not a built-in). */
+export async function updatePresetValue(name, field, value) {
+  const path = presetPath(field);
+  const preset = clone((await userPresets()).find(p => p.name === name));
+  if (!preset || !path) return false;
+  let o = preset;
+  for (const k of path.slice(0, -1)) o = (o[k] && typeof o[k] === "object") ? o[k] : (o[k] = {});
+  o[path.at(-1)] = clone(value);
+  await storePresets([preset]);
+  return true;
+}
+
+/* -------------------------------------------- */
 /*  Your presets (Data/penumbra-presets)        */
 /* -------------------------------------------- */
 
