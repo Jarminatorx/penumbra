@@ -366,6 +366,9 @@ Earlier checklist (0.2.2): replace the `penumbra` folder, return to Setup, confi
 - Settings window with a tab per feature vs the headings now in place.
 
 ## Roadmap
+Next (after the current testing round):
+- **Directional lights stop at the scene's edge:** light and parallel shadows clipped to `canvas.dimensions.sceneRect`, so the padding looks like Foundry's usual padding (no sun streaks across it); smaller masks too. No setting.
+
 Agreed order (after 0.7.0):
 1. ~~Bounce: wall occlusion + a glow near the sun patch~~ (0.8.0).
 2. ~~Light presets~~ (0.9.0).
