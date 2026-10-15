@@ -102,6 +102,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const box = [{ ax: 0, ay: 0, bx: 100, by: 0 }, { ax: 100, ay: 0, bx: 100, by: 100 }, { ax: 100, ay: 100, bx: 0, by: 100 }, { ax: 0, ay: 100, bx: 0, by: 0 }];
   check(geo.isEnclosed(raySweep({ x: 50, y: 50 }, box, 500), { x: 50, y: 50 }, 500) === true, "a closed box is enclosed");
   check(geo.isEnclosed(raySweep({ x: 50, y: 50 }, box, 500), { x: 50, y: 50 }, 500, { x: 0, y: 0, width: 100, height: 100 }) === false, "…unless it's the scene's own edge");
+  // Foundry's sweep bounded by the canvas's outer edge (the padding), not the scene's: still open ground.
+  const outer = [[-60, -60, 160, -60], [160, -60, 160, 160], [160, 160, -60, 160], [-60, 160, -60, -60]].map(([ax, ay, bx, by]) => ({ ax, ay, bx, by }));
+  check(geo.isEnclosed(raySweep({ x: 50, y: 50 }, outer, 500), { x: 50, y: 50 }, 500, { x: 0, y: 0, width: 100, height: 100 }) === false, "…or the padding beyond it (a sweep stopped by the canvas's outer edge)");
   const ring = geo.pieces(geo.clip("difference", [sq], [[25, 25, 75, 25, 75, 75, 25, 75]], Clipper));
   check(ring.length === 1 && ring[0].holes.length === 1 && Math.abs(ring[0].area - 7500) < 1, "pieces: a ring is one piece with a hole");
   const ip = geo.interiorPoint(ring[0].outer, ring[0].holes);

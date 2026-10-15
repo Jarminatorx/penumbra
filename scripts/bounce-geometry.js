@@ -235,8 +235,10 @@ export function isEnclosed(flat, origin, radius, sceneRect = null, { tol = 0.01,
   if (!(flat?.length >= 6) || !(radius > 0)) return false;
   let open = 0, total = 0;
   const atLimit = (x, y) => Math.abs(Math.hypot(x - origin.x, y - origin.y) - radius) <= radius * tol;
-  const onEdge = (x, y) => sceneRect && (Math.abs(x - sceneRect.x) <= edgeTol || Math.abs(y - sceneRect.y) <= edgeTol
-    || Math.abs(x - sceneRect.x - sceneRect.width) <= edgeTol || Math.abs(y - sceneRect.y - sceneRect.height) <= edgeTol);
+  // On the scene's edge, or beyond it (in the padding: Foundry's movement sweep can stop at the canvas's
+  // outer edge instead): open ground, not a wall.
+  const onEdge = (x, y) => sceneRect && (x <= sceneRect.x + edgeTol || y <= sceneRect.y + edgeTol
+    || x >= sceneRect.x + sceneRect.width - edgeTol || y >= sceneRect.y + sceneRect.height - edgeTol);
   for (let i = 0, j = flat.length - 2; i < flat.length; j = i, i += 2) {
     const len = Math.hypot(flat[i] - flat[j], flat[i + 1] - flat[j + 1]);
     total += len;
