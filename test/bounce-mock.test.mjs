@@ -110,6 +110,9 @@ globalThis.CONFIG = {
   Canvas: { polygonBackends: { move: { create: (o, cfg) => ({ points: raySweep(o, walls().filter(w => w.kind !== "open"), cfg.radius, 720) }) } } }
 };
 
+// Scene#background is a deprecated shim in v14 (it warns): Bounce must never read it.
+let sceneBackgroundReads = 0;
+Object.defineProperty(canvas.scene, "background", { get() { sceneBackgroundReads++; return { src: null }; } });
 const bounce = await import("../scripts/bounce.js");
 bounce.registerSettings();
 check(registered["bounce.enabled"]?.default === false && registered["bounce.enabled"].scope === "world" && registered["bounce.enabled"].requiresReload,
@@ -299,6 +302,8 @@ check(ours().find(s => s._penumbraBounce.emitters.includes("Token.tok")) === b1,
 d = api.diagnose();
 check(d.lights.some(l => l.kind === "token") && d.lights.some(l => l.kind === "point") && d.lights.some(l => l.kind === "sun"), "diagnose lists the sun, the lamp and the torch");
 softHooks.maskOf = null;
+
+check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (${sceneBackgroundReads} reads)`);
 
 // Teardown clears.
 Hooks.callAll("canvasTearDown", canvas);

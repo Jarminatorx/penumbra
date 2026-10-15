@@ -478,7 +478,8 @@ const floor = { src: null, loading: null, data: null, w: 0, h: 0, error: null };
 /** The viewed level's background image (v14 keeps backgrounds per level; the scene's own is a shim). */
 function backgroundSrc() {
   const lvl = canvas.level ?? canvas.scene?.initialLevel ?? canvas.scene?.firstLevel;
-  return lvl?.background?.src || canvas.scene?.background?.src || null;
+  // Never Scene#background: deprecated in v14 (a shim that warns), and a level always has its own.
+  return lvl?.background?.src || null;
 }
 
 /** Load the scene's background into a small pixel buffer (once per image). */
