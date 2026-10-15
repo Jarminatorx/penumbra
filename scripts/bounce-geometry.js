@@ -417,6 +417,8 @@ export function mergeByRoom(entries) {
     m.keepDark *= 1 - raw;
     m.toe = Math.max(m.toe ?? 0, e.toe ?? 0);
     m.bulb = Math.max(m.bulb, e.bulb);
+    m.cap = Math.max(m.cap ?? 0, e.cap ?? 0) || undefined;
+    m.alpha = Math.max(m.alpha ?? 0, e.alpha ?? 0) || undefined;
     m.litArea = Math.max(m.litArea, e.litArea);
     const w = Math.max(raw, 1e-6);
     for (let i = 0; i < 3; i++) m.tint[i] += e.tint[i] * w;
@@ -498,8 +500,11 @@ export function roomEdges(poly, { minLength = 1, maxTurn = 0.05 } = {}) {
 export const FORM = {
   aoDepth: 0.35,      // each wall within reach takes this much off at its foot (a corner: two walls)
   aoReach: 1,         // grid squares
-  glowLow: 0.75,      // far from any patch, the lift × this
-  glowHigh: 1.3,      // at a patch's edge, the lift × this (never past full light)
+  glowLow: 0.85,      // far from any patch, the lift × this
+  glowHigh: 1.1,      // at a patch's edge, the lift × this (never past the cap)
+  capBright: 0.6,     // the bounce never gets brighter than this share of full light (sun, a bright spotlight pool)
+  capDim: 0.35,       // … of a dim light (a dim pool, a lamp's or a torch's light, mostly its dim ring)
+  sunKeep: 0.2,       // the bounce's colour still adds this share inside the sun patch (the patch itself glows a little)
   glowMin: 2, glowMax: 8, glowShare: 0.5   // glow reach: half the area's reach, 2–8 grid squares
 };
 
@@ -507,7 +512,7 @@ export const FORM = {
  * The bounce's form at a point (the same maths as the shader; for tests):
  * wall occlusion × glow near the patches, capped so lift × form ≤ 1.
  */
-export function formAt(x, y, { walls = [], patches = [], aoReach, glowReach, lift = 1 }) {
+export function formAt(x, y, { walls = [], patches = [], aoReach, glowReach, lift = 1, cap = 1 }) {
   let occ = 1;
   if (aoReach > 0) for (const [ax, ay, bx, by] of walls) {
     const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1e-9;
@@ -521,5 +526,5 @@ export function formAt(x, y, { walls = [], patches = [], aoReach, glowReach, lif
     for (const p of patches) g = Math.max(g, p.w * (1 - smoothstep(0, glowReach, Math.max(0, Math.hypot(x - p.x, y - p.y) - p.r))));
     glow = FORM.glowLow + (FORM.glowHigh - FORM.glowLow) * g;
   }
-  return Math.min(occ * glow, 1 / Math.max(lift, 1e-3));
+  return Math.min(occ * glow, cap / Math.max(lift, 1e-3));
 }

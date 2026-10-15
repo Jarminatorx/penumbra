@@ -196,6 +196,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const mid = geo.formAt(200, 260, formOpts), wallFoot = geo.formAt(200, 399, formOpts), corner = geo.formAt(1, 1, formOpts);
   check(mid > 1 && wallFoot < mid && corner < wallFoot, `form: brighter near the patch, darker at a wall, darker still in a corner (${mid.toFixed(2)}, ${wallFoot.toFixed(2)}, ${corner.toFixed(2)})`);
   check(geo.formAt(200, 210, { ...formOpts, lift: 0.95 }) <= 1 / 0.95 + 1e-9, "form: never lifts past full light");
+  check([[200, 210], [200, 260], [5, 5]].every(([x, y]) => 0.5 * geo.formAt(x, y, { ...formOpts, lift: 0.5, cap: 0.4 }) <= 0.4 + 1e-9), "form: never past the light's cap (a share of full light)");
   check(geo.formAt(200, 200, { walls: [], patches: [], aoReach: 0, glowReach: 0 }) === 1, "form: nothing known, no change");
   const merged = geo.mergeByRoom([
     { whole: true, region: 1, raw: 0.5, toe: 0, tint: [1, 1, 1], bulb: 1, litArea: 1, emitter: "a", patches: [{ x: 0, y: 0, r: 5, w: 1 }] },

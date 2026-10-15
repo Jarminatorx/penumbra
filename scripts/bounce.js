@@ -160,14 +160,15 @@ export function registerSettings() {
  * the foot of the area's walls (occlusion; corners get two walls' worth), and
  * brighter near where the light lands (glow), dimmer far from it. All in this
  * light's own vUvs: walls as segments (a.xy, b.xy), patches as circles
- * (centre.xy, radius, weight), bounceFormReach = (occlusion reach, glow reach).
+ * (centre.xy, radius, weight), bounceFormReach = (occlusion reach, glow reach,
+ * cap: the most of full light the bounce may reach).
  */
 const FORM_GLSL = `
 uniform vec4 bounceWalls[${geo.MAX_WALLS}];
 uniform float bounceWallCount;
 uniform vec4 bouncePatches[${geo.MAX_PATCHES}];
 uniform float bouncePatchCount;
-uniform vec2 bounceFormReach;
+uniform vec3 bounceFormReach;
 float bounceForm(vec2 uv, float lift) {
   float occ = 1.0;
   if (bounceFormReach.x > 0.0) {
@@ -190,13 +191,13 @@ float bounceForm(vec2 uv, float lift) {
     }
     glow = ${geo.FORM.glowLow.toFixed(3)} + ${(geo.FORM.glowHigh - geo.FORM.glowLow).toFixed(3)} * g;
   }
-  return min(occ * glow, 1.0 / max(lift, 1e-3));
+  return min(occ * glow, bounceFormReach.z / max(lift, 1e-3));
 }
 `;
 const FORM_UNIFORMS = () => ({
   bounceWalls: new Float32Array(4 * geo.MAX_WALLS), bounceWallCount: 0,
   bouncePatches: new Float32Array(4 * geo.MAX_PATCHES), bouncePatchCount: 0,
-  bounceFormReach: new Float32Array([0, 0])
+  bounceFormReach: new Float32Array([0, 0, 1])
 });
 
 const bounceGlsl = tex => `
@@ -212,7 +213,7 @@ float bounceShade(vec2 uv) {
   if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
   vec4 m = ${tex}(bounceSunMask, q);
   float sun = (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
-  return 1.0 - sun;
+  return 1.0 - ${(1 - geo.FORM.sunKeep).toFixed(3)} * sun;
 }
 `;
 const BOUNCE_UNIFORMS = () => ({ ...FORM_UNIFORMS(), bounceLift: 0, bounceTint: new Float32Array([1, 1, 1]), bounceSunMask: globalThis.PIXI?.Texture?.WHITE ?? null, bounceSunRect: new Float32Array([0, 0, 1, 1]), bounceSunOn: 0 });
@@ -291,10 +292,11 @@ function sunMaskFor(src) {
  *   sun and bounce were both at half).
  * - coloration (the tint): Foundry adds these up, so here the bounce fades
  *   where the sun is (no double tint in the sun patch; adding, the fade is
- *   smooth). Stronger than the lift (COLOR_BOOST), or the tint barely shows.
+ *   smooth), keeping a little inside it (FORM.sunKeep: the patch glows a
+ *   touch). At the lights' own colour intensity (their Intensity / alpha):
+ *   adding it at full strength washed rooms out past their own light.
  * - background: as the coloration.
  */
-const COLOR_BOOST = 3;
 
 /** Which layer of a source a shader belongs to ("illumination", "coloration", "background"). */
 function layerOf(src, shader) {
@@ -309,7 +311,7 @@ function layerOf(src, shader) {
 function formFor(src) {
   const b = src._penumbraBounce;
   const r = src.radius || src.data?.dim || 1, x0 = (src.data?.x ?? 0) - r, y0 = (src.data?.y ?? 0) - r, k = 1 / (2 * r);
-  const key = `${b?.room?.length}|${b?.patches?.map(p => `${p.x | 0},${p.y | 0},${p.r | 0},${p.w.toFixed(2)}`).join(";")}|${x0}|${y0}|${r}`;
+  const key = `${b?.cap}|${b?.room?.length}|${b?.patches?.map(p => `${p.x | 0},${p.y | 0},${p.r | 0},${p.w.toFixed(2)}`).join(";")}|${x0}|${y0}|${r}`;
   if (src._penumbraForm?.key === key) return src._penumbraForm;
   const g = canvas?.dimensions?.size || 100;
   const walls = b?.room ? geo.roomEdges(b.room) : [];
@@ -325,14 +327,20 @@ function formFor(src) {
   const glowReach = Math.min(F.glowMax * g, Math.max(F.glowMin * g, F.glowShare * reach));
   src._penumbraForm = {
     key, bounceWalls: W, bounceWallCount: walls.length, bouncePatches: P, bouncePatchCount: patches.length,
-    bounceFormReach: new Float32Array([F.aoReach * g * k, glowReach * k])
+    bounceFormReach: new Float32Array([F.aoReach * g * k, glowReach * k, Number(b?.cap) || F.capBright])
   };
   return src._penumbraForm;
 }
 const FORM_KEYS = ["bounceWalls", "bounceWallCount", "bouncePatches", "bouncePatchCount", "bounceFormReach"];
 
+/** The lift as drawn: the planned lift (0–1) scaled to the light's cap (never past that share of full light). */
+function drawnLift(src) {
+  const b = src._penumbraBounce;
+  return (b?.lift ?? 0) * (Number(b?.cap) || geo.FORM.capBright);
+}
+
 function setLift(src, shaders) {
-  const lift = src._penumbraBounce?.lift ?? 0;
+  const lift = drawnLift(src);
   const form = formFor(src);
   const sun = src._penumbraBounce?.fade ? sunMaskFor(src) : null;
   const list = shaders ?? Object.values(src.layers ?? {}).map(l => l?.shader ?? l?.mesh?.shader).filter(Boolean);
@@ -340,7 +348,7 @@ function setLift(src, shaders) {
     const u = s?.uniforms;
     if (!u || !("bounceLift" in u)) continue;
     const brightness = layerOf(src, s) === "illumination";
-    u.bounceLift = brightness ? lift : Math.min(1, lift * COLOR_BOOST);
+    u.bounceLift = brightness ? lift : Math.min(1, lift * (Number(src._penumbraBounce?.alpha) || 0.5));
     if ("bounceWalls" in u) for (const k of FORM_KEYS) u[k] = form[k];
     // The brightness itself takes the tint (the floor's colour): Foundry's colour layer alone is too subtle.
     if ("bounceTint" in u) {
@@ -397,7 +405,7 @@ function getSourceClass() {
     static penumbraPotential = BOUNCE_POTENTIAL;
     _penumbraPotentialUniforms() {
       const form = formFor(this);
-      const out = { uLift: this._penumbraBounce?.lift ?? 0 };
+      const out = { uLift: drawnLift(this) };
       for (const k of FORM_KEYS) out[k] = form[k];
       return out;
     }
@@ -687,7 +695,11 @@ function planEmitter(e, ctx) {
   // Lamps, spotlights and softened suns: one bounce light per area (merged with other lights there).
   const whole = e.kind !== "sun" || fade;
   const plan = geo.planBounce({ lit, litWalled, rooms, floorAt, Clipper, minPiece: g * g / 2, lightColor, wholeRooms: whole, cfg: conf });
-  for (const b of plan) { b.fade = e.kind === "sun" && fade; b.sun = e.kind === "sun" ? e.source : null; b.emitter = e.key; }
+  // The most it may lift (a share of full light: a bright source more than a dim one), and its colour intensity.
+  const dimSource = e.kind === "point" || e.kind === "token" || (e.kind === "spot" && e.source?.data?.bright === 0);
+  const cap = dimSource ? geo.FORM.capDim : geo.FORM.capBright;
+  const alpha = Math.min(1, Math.max(0, Number(e.doc?.config?.alpha ?? e.doc?.light?.alpha ?? 0.5)));
+  for (const b of plan) { b.fade = e.kind === "sun" && fade; b.sun = e.kind === "sun" ? e.source : null; b.emitter = e.key; b.cap = cap; b.alpha = alpha; }
   return { emitter: e.key, kind: e.kind, plan, lit, rooms };
 }
 

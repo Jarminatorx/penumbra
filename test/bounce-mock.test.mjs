@@ -141,8 +141,12 @@ check(srcs.length === 9, `sun not softened: one bounce light per shaded part of 
 check(srcs.every(s => s.sourceId.startsWith("penumbra.bounce.part.AmbientLight.sun.")), `ids: penumbra.bounce.part.<light>.<n> (${srcs[0]?.sourceId})`);
 check(perception > 0, "lighting and vision refreshed");
 const lifts = srcs.map(s => s.layers.illumination.shader.uniforms.bounceLift);
-check(lifts.every((v, i) => Math.abs(v - srcs[i]._penumbraBounce.lift) < 1e-9 && v > 0 && v < 1), `brightness: bounceLift = its room's lift (${lifts.map(v => v.toFixed(3))})`);
-check(srcs.every(s => Math.abs(s.layers.coloration.shader.uniforms.bounceLift - Math.min(1, s._penumbraBounce.lift * 2.5)) < 1e-9), "colour: a stronger share, so the tint shows");
+const drawn = s => s._penumbraBounce.lift * s._penumbraBounce.cap;
+check(srcs.every(s => s._penumbraBounce.cap === geo.FORM.capBright), "the sun's bounce: capped at the bright share of full light");
+check(lifts.every((v, i) => Math.abs(v - drawn(srcs[i])) < 1e-9 && v > 0 && v <= geo.FORM.capBright), `brightness: bounceLift = its room's lift × the cap, never past it (${lifts.map(v => v.toFixed(3))})`);
+check(srcs.every(s => Math.abs(s.layers.coloration.shader.uniforms.bounceLift - drawn(s) * s._penumbraBounce.alpha) < 1e-9 && s._penumbraBounce.alpha === 0.5),
+  "colour: the drawn lift at the light's own colour intensity (no boost: it washed rooms out)");
+check(srcs.every(s => Math.abs(s.layers.illumination.shader.uniforms.bounceFormReach[2] - geo.FORM.capBright) < 1e-6), "the shader's form is capped at the same share");
 check(srcs.every(s => s.data.attenuation === 0 && s.data.walls === true && s.data.bright === s.data.dim), "flat light, walls on");
 // The shape stops at the room.
 const inBox = (pts, room) => {
@@ -154,7 +158,7 @@ const inBox = (pts, room) => {
 check(srcs.every(s => inBox(s.shape.points, s._penumbraBounce.piece)), "each bounce light's shape is clipped to its shaded part");
 check(srcs.every(s => s._penumbraSoftOverrides().darkness === 1), "walls stop bounce lights fully, whatever the shadow darkness");
 check(srcs.every(s => s._penumbraSoftSpec({ radius: s.radius }).bulb > 0), "Soft Shadows gets a bulb the size of the sun patch");
-check(srcs.every(s => s.constructor.penumbraPotential?.key === "bounce" && s._penumbraPotentialUniforms().uLift === s._penumbraBounce.lift),
+check(srcs.every(s => s.constructor.penumbraPotential?.key === "bounce" && Math.abs(s._penumbraPotentialUniforms().uLift - drawn(s)) < 1e-9),
   "Soft Shadows' overlay: a bounce light would give only its lift (so it lifts the sun's shadow overlay by that much)");
 const t0 = srcs[0].data.color;
 check(t0 === 0xfff2d0, `no floor image: tinted with the light's colour (${t0.toString(16)})`);
@@ -234,7 +238,7 @@ canvas.scene.flags = {};
     `form: the area's walls reach the shader (${u.bounceWallCount} walls)`);
   check(u.bouncePatchCount >= 1 && u.bouncePatches[3] === 1 && u.bounceFormReach[0] > 0 && u.bounceFormReach[1] > u.bounceFormReach[0],
     `form: patches (the strongest weight 1) and reaches (${u.bouncePatchCount} patches, reach ${[...u.bounceFormReach].map(v => v.toFixed(3))})`);
-  check(pu.bounceWalls === u.bounceWalls && pu.uLift === src._penumbraBounce.lift, "form: the shadow overlay's potential gets the same form");
+  check(pu.bounceWalls === u.bounceWalls && Math.abs(pu.uLift - src._penumbraBounce.lift * src._penumbraBounce.cap) < 1e-9, "form: the shadow overlay's potential gets the same form");
 }
 
 // The sun softened (its mask available): one bounce light per area, the whole area, fading by the sun's mask.
