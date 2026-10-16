@@ -1463,7 +1463,7 @@ function updateMask(source) {
   // stableMaskRect: a spotlight's pool moving with its target used to shift
   // and rescale the texels every frame, so its shadows shimmered and jumped).
   // About one texel per scene pixel, capped.
-  const fitted = stableMaskRect(spec.rect, spec.maxTexels, st.texelSize);
+  const fitted = stableMaskRect(spec.rect, spec.maxTexels, st.texelSize, quality().maskTexel ?? 1);
   st.texelSize = fitted.size;
   const maskRect = fitted.rect;
   const [rx, ry, rw, rh] = maskRect;
@@ -1679,7 +1679,8 @@ function flushDraws() {
  * would give it with no walls ("potential": 1 near the light, fading to 0 at
  * its radius). Lights are merged with a MAX blend, so a point in one light's
  * shadow but lit by another is lit. Lights we don't soften (emission cones,
- * Penumbra's own, walls off) count as fully lit inside their own shape. The
+ * walls off) count as fully lit inside their own shape; Bounce lights lift
+ * their area by their share, and their feeding lights' shadow covers it. The
  * overlay darkens the canvas by G − R: the light that's missing (each light's
  * potential scaled by its own shadow darkness).
  * Shadows fade out where the light casting them fades, nothing outside every
@@ -1739,12 +1740,7 @@ void main() {
   vec4 m = texture2D(uMask, vUv);
   float vis = (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
   float potential = uDarkness * clamp(pot, 0.0, 1.0);
-#ifdef PENUMBRA_LIFT_ONLY
-  // A light that only ever lifts (Bounce): it never counts as missing light.
-  gl_FragColor = vec4(potential * vis, potential * vis, 0.0, 1.0);
-#else
   gl_FragColor = vec4(potential * vis, potential, 0.0, 1.0);
-#endif
 }
 `;
 
@@ -1899,7 +1895,7 @@ function composeOverlay(renderer) {
       // Bounce: lifts its area by a share (R), never counts as missing light itself. The lights it
       // bounces count as missing over its whole area, evenly (G = their shadow darkness): a spotlight's
       // shadow otherwise darkened only the part of the room inside its beam, so the room outside the
-      // beam came out brighter than inside. (A sun's potential covers everything: unchanged.)
+      // beam came out brighter than inside. (A directional light's potential covers the scene: unchanged.)
       const lift = Math.max(0, Math.min(1, Number(src._penumbraLift?.()) || 0));
       let shade = 0;
       for (const f of src._penumbraFeeds?.() ?? []) if (f && !f.destroyed && f[KEY]?.on) shade = Math.max(shade, lightConfig(f).darkness);
@@ -1978,6 +1974,8 @@ function drawMask(renderer, source) {
     renderer.render(dw, { renderTexture: st.rt, clear: false });
   }
   st.drawnKey = job.key;
+  // Bounce's halo reads this mask: tell it (instead of it re-syncing every frame).
+  try { softHooks.onMaskDrawn?.(source); } catch (err) { console.error(`${MODULE_ID} | soft-shadows | mask listener failed`, err); }
   perf.draws++;
 }
 

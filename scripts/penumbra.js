@@ -7,8 +7,8 @@
  * - softShadows (soft-shadows.js): real penumbrae and finite wall shadows,
  *   for ordinary lights, spotlights and directional lights.
  * - spot (spot.js): a 3D spotlight faked in 2D, aimed at a target light.
- * - directional (directional.js): directional lights (suns, moons) with
- *   parallel shadows; replaces the Sun.
+ * - directional (directional.js): directional lights (daylight, moonlight)
+ *   with parallel shadows; replaces the old Sun feature.
  * - volumes (volumes.js): volumetrics (rays, motes, mist) around lights; merged
  *   from the standalone penumbra-volumes.
  * - light-config.js: the compact Ambient Light panel with Penumbra's per-light options.

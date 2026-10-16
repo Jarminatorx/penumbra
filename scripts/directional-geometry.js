@@ -8,10 +8,10 @@
  */
 
 /**
- * The lit area for a light arriving from one direction (a sun at infinity).
+ * The lit area for a light arriving from one direction (a light at infinity).
  *
- * Work in sun-aligned coordinates: u runs along the light (increasing away from
- * the sun), v runs across it. Along each line v = const, the scene is lit from
+ * Work in light-aligned coordinates: u runs along the light (increasing away from
+ * it), v runs across it. Along each line v = const, the scene is lit from
  * where the line enters the scene up to the first segment that blocks it, and
  * dark after that. So the lit area is {entry(v) ≤ u ≤ min(exit(v), block(v))} —
  * one polygon with no holes. Between "breakpoints" in v (segment endpoints,
@@ -26,11 +26,11 @@
  * PURE: no Foundry globals (not even Math.clamp / Math.toRadians), no DOM, no
  * canvas. Inputs are plain numbers and segments, output a flat point array. Keep
  * it that way: it is meant to move to a shared geometry file used by penumbra
- * and heightmap-elevation (the sun-aligned sweep is the same shape of problem
+ * and heightmap-elevation (the light-aligned sweep is the same shape of problem
  * as a heightmap line-of-sight / shadow raycast). See NOTES.md "Directional".
  *
  * @param {{x:number, y:number, width:number, height:number}} rect  Scene rectangle.
- * @param {number} angleDeg  Sun angle (0 = east, 90 = south).
+ * @param {number} angleDeg  Light angle (0 = east, 90 = south).
  * @param {{ax:number, ay:number, bx:number, by:number, limited:boolean}[]} segments
  * @param {object} [options]
  * @param {number} [options.sliver=0.5]  Minimum lit depth kept where a line is
@@ -136,7 +136,7 @@ export function parallelLitPolygon(rect, angleDeg, segments, { sliver = 0.5 } = 
     }
   }
 
-  // Lower chain forwards, upper chain backwards, back to sun space.
+  // Lower chain forwards, upper chain backwards, back to scene space.
   const ring = [...lower, ...upper.reverse()].map(([u, v]) => [u * dx + v * nx, u * dy + v * ny]);
 
   // Drop repeated and collinear points.

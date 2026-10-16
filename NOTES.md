@@ -6,6 +6,17 @@ Terms (shared with heightmap-elevation and slow-doors): **Wall** = WallDocument 
 
 Feature design and history before the merge stay in the standalone NOTES (`soft-shadows/NOTES.md`, `spot/NOTES.md`, `sun/NOTES.md`). This file covers the merged module.
 
+## 0.13.0 (optimizations; "sun" retired; directional lights stop at the scene's edge)
+Naming: "sun" is no longer used for Penumbra's lights. It's "directional light" (or just "light" where any kind applies) in the interface, code and these notes from here on. Old notes below keep their wording; data keys from the standalone Sun module (`penumbra-sun`, `flags.penumbra.sun`) stay for the migration.
+- **Bounce form baked into a texture.** The wall darkening and the glow near the light patch were worked out per pixel, per layer, every frame (up to 24 walls and 4 patches in a loop). Now `geo.bakeForm` computes them once per bounce light on the CPU into a small texture over its bounding square (4 texels per grid square, 16–128 a side, smoothed): R = form ÷ 2, G = the halo's fade near walls. The shader reads one texel; the cap is applied there (`bounceCap`). Re-baked only when the area, its patches or the light's position change. Uniform arrays (`bounceWalls`, `bouncePatches`, `bounceFormReach`) are gone.
+- **Cheaper halo.** 8 mask reads per pixel (4 at the inner radius, 4 diagonal at the outer, weighted 0.6) instead of 16, and only at Quality 3+.
+- **Halo follows the mask on events, not every frame.** Soft Shadows calls `softHooks.onMaskDrawn(source)` after it draws a mask; Bounce re-syncs the halo of the bounce lights fed by that directional light then (pans, zooms, walls moving, orbit steps). The per-frame ticker is gone.
+- **Half-resolution shadow masks at Quality 1–3** (`maskTexel: 2` in the quality table; `stableMaskRect` takes a minimum texel size). A quarter of the texels to draw and keep; the edges are soft anyway.
+- **Bounce paced for orbiting directional lights.** An orbiting light's re-inits replan at `orbitBounceMs` (4 s at Quality 1 down to 1 s at 5) instead of the bounce pace; any other change (a light moved) still replans at the usual pace (`schedule(gap)`: a faster request replaces a slower one).
+- **Directional lights stop at the scene's edge.** Their light and parallel lit area already stopped at the scene rect, but Soft Shadows' overlay potential was flat over the whole mask (which follows the view), so the padding got the light's shadows (streaks, darkening). The potential (`flat-scene`) now discards outside the scene rect (`uSceneUv` from `_penumbraPotentialUniforms`): the padding looks like Foundry's usual padding.
+- **Cleanup:** removed the unused colour-sharing with the directional light (`sunShare`, `bounceSunOn`/`SunAlpha`/`SunDark`, `FORM.sunKeep`), the lift-only branch of the compose shader, leftovers of bounce lights' soft shadows; renamed `sunLitArea` → `directionalLitArea`, `sunnyRooms` → `litRooms`, bounce kind "sun" → "directional", `b.sun` → `b.dirSource`, diagnose `sunShare` → `litShare`. Test scene layout key `sun` → `directional`.
+- Tests: bounce-geometry (baked form = formAt at texel centres, halo wall fade), bounce-mock (one texture read, no loops, 8 halo reads; form texture shared by layers and kept; halo off at Quality 2; halo follows only its own light's mask redraws; orbit pacing), soft-geometry (minimum texel size), soft-pixi (mask texel 1 or 2), directional-mock (potential stops at the scene's edge).
+
 ## 0.12.1 (from testing 0.12.0)
 - **Bounce from a spotlight: the room outside the beam came out brighter than inside it.** The shadow overlay darkens by G − R (missing light). A spotlight's potential (G) only covers its beam, so inside the beam its shadow darkened the bounce (G = potential, R = lift) and outside it nothing did. A sun's flat potential covers everything, so its bounce rooms were even. Now a bounce light also writes its feeding lights' shadow darkness as G over its whole area (`_penumbraFeeds()`, `b.feed` / merged `feeds`; only lights that are softened), so a room is darkened evenly, as with the sun. Look change: bounce from spot and point lights is a little darker outside their beam / range.
 - Tests: soft-pixi (a bounce area outside its light's range gets that light's darkness, lifted by its share), bounce-mock (each bounce light knows its feeding lights).
@@ -422,15 +433,16 @@ Earlier checklist (0.2.2): replace the `penumbra` folder, return to Setup, confi
 - Settings window with a tab per feature vs the headings now in place.
 
 ## Roadmap
-Next (after the current testing round):
-- **Directional lights stop at the scene's edge:** light and parallel shadows clipped to `canvas.dimensions.sceneRect`, so the padding looks like Foundry's usual padding (no sun streaks across it); smaller masks too. No setting.
+Next:
+- ~~Directional lights stop at the scene's edge~~ (0.13.0).
+- **Hold off-screen lights** (optimization 6 from the 0.12 list): a light whose shadows are entirely off-screen waits to redraw until it's in view. Wanted soon; riskier (lights entering the view must catch up at once).
 
 Agreed order (after 0.7.0):
-1. ~~Bounce: wall occlusion + a glow near the sun patch~~ (0.8.0).
+1. ~~Bounce: wall occlusion + a glow near the light patch~~ (0.8.0).
 2. ~~Light presets~~ (0.9.0).
 3. **Token linking, generalised:** any light follows a token (Penumbra's own follow, not clashing with Mass Edit: defer to it if it links the light), plus an API.
 4. **Macros and motions:** a macro slot per light and three examples done (0.9.0); more motions later as needed.
-5. **Heightmap integration (lower priority, heightmap-elevation is WIP):** hillshading, sun shadows from terrain, terrain-aware wall shadows, lamp shadows from terrain, valley mist. Interface: a height texture, `heightAt(x, y)` and a change hook; needs heightmap-elevation's code when the time comes.
+5. **Heightmap integration (lower priority, heightmap-elevation is WIP):** hillshading, directional light shadows from terrain, terrain-aware wall shadows, lamp shadows from terrain, valley mist. Interface: a height texture, `heightAt(x, y)` and a change hook; needs heightmap-elevation's code when the time comes.
 
 Older ideas:
 - From the first notes, still to do: WASD for lights (pending the question above); realtime preview of module settings beyond Soft Shadows'; a performance preset beyond the quality setting if needed.

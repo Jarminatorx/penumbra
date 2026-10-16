@@ -1,6 +1,6 @@
 {
   "name": "Penumbra – Bounce test",
-  "about": "One row of rooms, windows on their south walls facing open ground, lit by one directional light through windows, for bounce / fill light. Grid 100 px = 5 ft, padding 0, so wall coordinates are grid squares × 100. Room walls are 1000 ft tall (roofed: the sun only gets in through windows, even with a Default wall height); courtyard walls are 10 ft (open to the sky).",
+  "about": "One row of rooms, windows on their south walls facing open ground, lit by one directional light through windows, for bounce / fill light. Grid 100 px = 5 ft, padding 0, so wall coordinates are grid squares × 100. Room walls are 1000 ft tall (roofed: the directional light only gets in through windows, even with a Default wall height); courtyard walls are 10 ft (open to the sky).",
   "grid": {
     "size": 100,
     "distance": 5,
@@ -11,7 +11,7 @@
     22
   ],
   "darkness": 0.75,
-  "sun": {
+  "directional": {
     "x": 39,
     "y": 20.5,
     "rotation": 180,
@@ -197,7 +197,7 @@
           ]
         ]
       ],
-      "expect": "Sun in the lower arm; the arm going north is around the corner: the lift should fade (soft) or stop cleanly (even) there, no hard seam."
+      "expect": "Light in the lower arm; the arm going north is around the corner: the lift should fade (soft) or stop cleanly (even) there, no hard seam."
     },
     {
       "id": "E",

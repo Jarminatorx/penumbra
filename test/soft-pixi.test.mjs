@@ -633,8 +633,8 @@ expect(result.dirLike?.shadowEast > 0.95 && result.dirLike.litWest < 0.05 && res
   expect(f.view1 && Math.abs(f.view1[2] - Math.min(f.expectW, 400 - Math.max(-400, -300 - f.expectW / 2))) < 2 && inside(f.view1) && f.view1[2] < 800,
     `followView: mask narrowed to the view + margin, inside the rect (${JSON.stringify(f.view1)}, ${f.size1})`);
   const covers = (m, v) => m && v && m[0] <= v[0] && m[1] <= v[1] && m[0] + m[2] >= v[0] + v[2] && m[1] + m[3] >= v[1] + v[3];
-  expect(f.size1 && Math.abs(f.size1[0] - f.mask1[2]) < 1e-6 && covers(f.mask1, f.view1) && f.size1[0] <= 64,
-    `followView: one texel per scene px (never more), covering the view, not spread over the whole rect (${f.size1} texels for ${f.view1?.map(Math.round)} → ${f.mask1})`);
+  expect(f.size1 && [1, 2].some(t => Math.abs(f.size1[0] * t - f.mask1[2]) < 1e-6) && covers(f.mask1, f.view1) && f.size1[0] <= 64,
+    `followView: one texel per scene px, or per 2 px at Quality 1–3 (never more), covering the view, not spread over the whole rect (${f.size1} texels for ${f.view1?.map(Math.round)} → ${f.mask1})`);
   expect(f.view2 && f.view2[0] > f.view1[0] && inside(f.view2) && f.mean < 0.004 && f.bigFrac < 0.005,
     `followView: a pan past the margin redraws it there, still = CPU (${JSON.stringify(f.view2?.map(Math.round))}, mean ${f.mean?.toFixed(4)}, off ${((f.bigFrac ?? 1) * 100).toFixed(2)}%)`);
   expect(f.rect && f.rect.every((v, i) => Math.abs(v - f.expectRect[i]) < 3e-4), `followView: light shaders follow the new mask rect (${JSON.stringify(f.rect)})`);

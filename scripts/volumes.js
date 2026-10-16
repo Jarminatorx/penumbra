@@ -429,7 +429,7 @@ function build(e, light, kind, vol) {
     uGrid: canvas.dimensions.size || 100,
     uSeed: seedOf(idOf(light))
   });
-  // The light's intensity, overall brightness; a whole-scene sun is dialled down.
+  // The light's intensity, overall brightness; a whole-scene directional light is dialled down.
   const live = coreLive.get(doc.id)?.alpha;
   const alpha = Number.isFinite(Number(live)) && live !== "" && live !== undefined ? Number(live) : Number(doc.config?.alpha ?? 0.5);
   const intensity = Math.min(1.5, 0.35 + alpha * 1.3);

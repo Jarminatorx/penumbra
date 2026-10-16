@@ -176,6 +176,9 @@ for (const scene of scenes()) {
   check(small.size === 1 && small.rect[0] === 0 && small.rect[1] === 10, `stable mask rect: small areas one texel per px on whole px (${JSON.stringify(small)})`);
   const again = stableMaskRect(small.rect, 2048, small.size);
   check(JSON.stringify(again.rect) === JSON.stringify(small.rect), "stable mask rect: a fitted rect fits as itself");
+  const half = stableMaskRect([0.4, 10.7, 200, 100], 2048, 1, 2);
+  check(half.size === 2 && half.rect[2] === half.tw * 2, `stable mask rect: a minimum texel size of 2 (Quality 1–3) halves the resolution, even after a 1 px size (${JSON.stringify(half)})`);
+  check(stableMaskRect([0, 0, 8000, 8000], 1024, 0, 2).size >= 8, "stable mask rect: the cap still wins over the minimum");
 }
 
 console.log(fails ? `${fails} FAILED` : "all geometry checks passed");

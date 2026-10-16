@@ -51,16 +51,19 @@ const cross = (ax, ay, bx, by) => ax * by - ay * bx;
  * jumping shadow edges), and the texture is rarely resized.
  * @param {number[]} want   [x, y, w, h] world px the mask must cover
  * @param {number} maxTexels  largest texture side
+ * @param {number} [prevSize]  last texel size (kept while it still fits)
+ * @param {number} [minSize]  smallest texel size, px (2: half resolution, Quality 1–3)
  * @param {number} [prevSize] texel size used last time
  * @returns {{ rect: number[], size: number, tw: number, th: number }}
  */
-export function stableMaskRect(want, maxTexels, prevSize) {
+export function stableMaskRect(want, maxTexels, prevSize, minSize = 1) {
   const [x, y, w, h] = want;
   const side = Math.max(w, h, 1);
   const cap = Math.max(16, maxTexels);
-  const fits = s => side / s <= cap;
+  const least = Math.max(1, minSize);
+  const fits = s => s >= least && side / s <= cap;
   let size;
-  if (prevSize > 0 && fits(prevSize) && (prevSize === 1 || side / prevSize >= 0.7 * cap)) size = prevSize;
+  if (prevSize > 0 && fits(prevSize) && (prevSize === least || side / prevSize >= 0.7 * cap)) size = prevSize;
   else {
     size = null;
     for (let e = 1; size === null; e *= 2) {

@@ -64,13 +64,19 @@ class PointLightSource {
 }
 class Illum { static _createFragmentShader() { return "uniform float x;\nvoid main() {\n  gl_FragColor = vec4(1.0);\n}\n"; } static get defaultUniforms() { return { x: 0 }; } }
 
+// PIXI: just enough for the baked form texture.
+globalThis.PIXI = {
+  Texture: { WHITE: { id: "white" }, fromBuffer: (data, width, height, opts) => ({ data, width, height, opts, baseTexture: {}, destroy() { this.destroyed = true; this.baseTexture.destroyed = true; } }) },
+  SCALE_MODES: { LINEAR: 1 }, WRAP_MODES: { CLAMP: 33071 }
+};
+
 class AmbientLight { initializeLightSource() { this.inits = (this.inits ?? 0) + 1; } }
 globalThis.foundry = {
   canvas: { sources: { PointLightSource }, placeables: { AmbientLight } },
   utils: { hasProperty: (o, p) => p.split(".").reduce((a, k) => (a == null ? undefined : a[k]), o) !== undefined }
 };
 
-// The scene: walls (as the macro builds them), the sun's lit area, the movement sweep.
+// The scene: walls (as the macro builds them), the directional light's lit area, the movement sweep.
 const g = L.grid.size, W = L.squares[0] * g, H = L.squares[1] * g;
 let doorOpen = true;
 const walls = () => sceneWalls(L, { doorOpen });
@@ -81,15 +87,15 @@ const edges = () => new Map(walls().map((w, i) => [`w${i}`, {
 }]));
 // Soft Shadows' wall bounds (Wall Height flags): room walls 1000 ft, courtyard 10 ft.
 softHooks.wallBounds = edge => ({ bottom: 0, top: edge._top });
-const rot = L.sun.rotation * Math.PI / 180;
+const rot = L.directional.rotation * Math.PI / 180;
 const travel = { x: -Math.sin(rot), y: Math.cos(rot) };
 const toLight = Math.atan2(-travel.y, -travel.x) * 180 / Math.PI;
 
-const sunDoc = { id: "sun", documentName: "AmbientLight", hidden: false, config: { color: "#fff2d0" }, flags: { penumbra: { directional: { altitude: 35 }, bounce: { on: true, strength: 1 } } } };
-const sun = Object.assign(new AmbientLight(), { id: "sun", document: sunDoc, isPreview: false, _penumbraDir: { toLight, altitude: L.sun.altitude } });
-sun.lightSource = { sourceId: "AmbientLight.sun", object: sun, active: true, data: { elevation: 0 } };
+const dirDoc = { id: "dir", documentName: "AmbientLight", hidden: false, config: { color: "#fff2d0" }, flags: { penumbra: { directional: { altitude: 35 }, bounce: { on: true, strength: 1 } } } };
+const dirLight = Object.assign(new AmbientLight(), { id: "dir", document: dirDoc, isPreview: false, _penumbraDir: { toLight, altitude: L.directional.altitude } });
+dirLight.lightSource = { sourceId: "AmbientLight.dir", object: dirLight, active: true, data: { elevation: 0 } };
 const layerPreview = { children: [] };
-// A lamp (point light) in room A, off to the side of the sun strip; its lit area: a sweep that light walls stop.
+// A lamp (point light) in room A, off to the side of the directional light strip; its lit area: a sweep that light walls stop.
 const lightWalls = () => walls().filter(w => w.kind === "wall" || w.kind === "door");
 const lampDoc = { id: "lamp", documentName: "AmbientLight", hidden: false, config: { color: "#ffaa55" }, flags: { penumbra: { bounce: { on: false } } } };
 const lamp = Object.assign(new AmbientLight(), { id: "lamp", document: lampDoc, isPreview: false });
@@ -101,9 +107,9 @@ globalThis.canvas = {
   ready: true, dimensions: { size: g, distance: L.grid.distance, sceneRect: { x: 0, y: 0, width: W, height: H } },
   scene: { id: "s", background: { src: null } }, level: null,
   get edges() { return edges(); },
-  lighting: { placeables: [sun, lamp], preview: layerPreview },
+  lighting: { placeables: [dirLight, lamp], preview: layerPreview },
   app: { ticker: { add() {}, remove() {} } },
-  effects: { lightSources: new Map([["AmbientLight.sun", sun.lightSource]]) },
+  effects: { lightSources: new Map([["AmbientLight.dir", dirLight.lightSource]]) },
   perception: { update: () => { perception++; } }
 };
 globalThis.CONFIG = {
@@ -125,9 +131,10 @@ const frag = api._test.injectLift("uniform float x;\nvoid main() {\n  if (x > 0.
 check(frag.includes("uniform float bounceLift;") && /gl_FragColor \*= bounceLift;\n}\n$/.test(frag), "shader: output scaled by bounceLift at the end of main()");
 check(api._test.injectLift("void main() { fragColor = vec4(1.0); }") === null, "shader: unknown output left alone");
 const withUv = api._test.injectLift("varying vec2 vUvs;\nvoid main() {\n  gl_FragColor = vec4(vUvs, 0.0, 1.0);\n}\n");
-check(withUv.includes("gl_FragColor *= bounceFactor(vUvs);") && withUv.includes("texture2D(bounceSunMask") && withUv.includes("bounceNearSun"), "shader: lift × form, a halo near the sun patch, shared with the sun's colour (from its mask)");
-check(withUv.includes("uniform vec4 bounceWalls[24];") && withUv.includes("uniform vec4 bouncePatches[4];"), "shader: wall and patch uniform arrays");
-check(api._test.injectLift("#version 300 es\nin vec2 vUvs;\nout vec4 fragColor;\nvoid main() { fragColor = vec4(1.0); }").includes("texture(bounceSunMask"), "shader: GLSL 3 samples with texture()");
+check(withUv.includes("gl_FragColor *= bounceFactor(vUvs);") && withUv.includes("texture2D(bounceFormTex, uv)") && withUv.includes("texture2D(bounceLightMask") && withUv.includes("bounceNearLit"),
+  "shader: lift × the baked form (one texture read), a halo near the light patch (from its mask)");
+check(!/for \(int/.test(withUv) && !withUv.includes("bounceWalls") && (withUv.match(/bounceLitAt\(uv/g) ?? []).length === 8, "shader: no loops over walls or patches; the halo reads the mask 8 times");
+check(api._test.injectLift("#version 300 es\nin vec2 vUvs;\nout vec4 fragColor;\nvoid main() { fragColor = vec4(1.0); }").includes("texture(bounceFormTex"), "shader: GLSL 3 samples with texture()");
 check(api._test.injectLift("out vec4 fragColor;\nvoid main() { fragColor = vec4(1.0); }").includes("fragColor *= bounceLift;"), "shader: GLSL 3 output");
 
 const ours = () => [...canvas.effects.lightSources.values()].filter(s => String(s.sourceId).startsWith("penumbra.bounce."));
@@ -136,17 +143,17 @@ const ours = () => [...canvas.effects.lightSources.values()].filter(s => String(
 Hooks.callAll("canvasReady", canvas);
 await wait(400);
 const srcs = ours();
-// A, B, D, E: the shade either side of the sun strip; F (courtyard): its shaded band; C: all sun, nothing to lift.
-check(srcs.length === 9, `sun not softened: one bounce light per shaded part of each sunny area (${srcs.length})`);
-check(srcs.every(s => s.sourceId.startsWith("penumbra.bounce.part.AmbientLight.sun.")), `ids: penumbra.bounce.part.<light>.<n> (${srcs[0]?.sourceId})`);
+// A, B, D, E: the shade either side of the directional light strip; F (courtyard): its shaded band; C: all light, nothing to lift.
+check(srcs.length === 9, `light not softened: one bounce light per shaded part of each lit area (${srcs.length})`);
+check(srcs.every(s => s.sourceId.startsWith("penumbra.bounce.part.AmbientLight.dir.")), `ids: penumbra.bounce.part.<light>.<n> (${srcs[0]?.sourceId})`);
 check(perception > 0, "lighting and vision refreshed");
 const lifts = srcs.map(s => s.layers.illumination.shader.uniforms.bounceLift);
 const drawn = s => s._penumbraBounce.lift * s._penumbraBounce.cap;
-check(srcs.every(s => s._penumbraBounce.cap === geo.FORM.capBright), "the sun's bounce: capped at the bright share of full light");
+check(srcs.every(s => s._penumbraBounce.cap === geo.FORM.capBright), "the directional light's bounce: capped at the bright share of full light");
 check(lifts.every((v, i) => Math.abs(v - drawn(srcs[i])) < 1e-9 && v > 0 && v <= geo.FORM.capBright), `brightness: bounceLift = its room's lift × the cap, never past it (${lifts.map(v => v.toFixed(3))})`);
 check(srcs.every(s => Math.abs(s.layers.coloration.shader.uniforms.bounceLift - drawn(s) * s._penumbraBounce.alpha) < 1e-9 && s._penumbraBounce.alpha === 0.5),
   "colour: the drawn lift at the light's own colour intensity (no boost: it washed rooms out)");
-check(srcs.every(s => Math.abs(s.layers.illumination.shader.uniforms.bounceFormReach[2] - geo.FORM.capBright) < 1e-6), "the shader's form is capped at the same share");
+check(srcs.every(s => s.layers.illumination.shader.uniforms.bounceCap === geo.FORM.capBright), "the shader caps the form at the same share");
 check(srcs.every(s => s.data.attenuation === 0 && s.data.walls === false && s.data.bright === s.data.dim), "flat light, no wall sweep (diffuse: it fills its area)");
 // The shape stops at the room.
 const inBox = (pts, room) => {
@@ -157,28 +164,28 @@ const inBox = (pts, room) => {
 };
 check(srcs.every(s => inBox(s.shape.points, s._penumbraBounce.piece)), "each bounce light's shape is clipped to its shaded part");
 check(srcs.every(s => s.constructor.penumbraLiftOnly === true && Math.abs(s._penumbraLift() - drawn(s)) < 1e-9),
-  "Soft Shadows' overlay: a bounce light gives only its lift (so it lifts the sun's shadow overlay by that much)");
-check(srcs.every(s => s._penumbraFeeds().length === 1 && s._penumbraFeeds()[0] === sun.lightSource), "each bounce light knows the lights it bounces (their shadow covers its area evenly)");
+  "Soft Shadows' overlay: a bounce light gives only its lift (so it lifts the directional light's shadow overlay by that much)");
+check(srcs.every(s => s._penumbraFeeds().length === 1 && s._penumbraFeeds()[0] === dirLight.lightSource), "each bounce light knows the lights it bounces (their shadow covers its area evenly)");
 check(srcs.every(s => typeof s._penumbraSoftSpec !== "function" && !s.constructor.penumbraFinishesShapes), "no Soft Shadows mask of its own (walls moving cost it nothing)");
 const t0 = srcs[0].data.color;
 check(t0 === 0xfff2d0, `no floor image: tinted with the light's colour (${t0.toString(16)})`);
 
 // A directional light re-initializing (orbit, move) rebuilds, throttled.
 const before = srcs[0];
-sun.initializeLightSource(); sun.initializeLightSource(); sun.initializeLightSource();
+dirLight.initializeLightSource(); dirLight.initializeLightSource(); dirLight.initializeLightSource();
 await wait(400);
-check(!before.destroyed && ours().length === 9 && ours().includes(before), "a re-initialized sun that didn't move: plans again, keeps its shaded parts (same shapes)");
+check(!before.destroyed && ours().length === 9 && ours().includes(before), "a re-initialized light that didn't move: plans again, keeps its shaded parts (same shapes)");
 
-// Dragging the sun: its copy carries on (the light itself is hidden meanwhile).
-const copy = Object.assign(new AmbientLight(), { id: "sun", document: sunDoc, isPreview: true, _penumbraDir: { toLight, altitude: L.sun.altitude } });
-copy.lightSource = { sourceId: "AmbientLight.sun.preview", object: copy, active: true, data: {} };
-sun._penumbraDir = null;   // as while core hides it
+// Dragging the directional light: its copy carries on (the light itself is hidden meanwhile).
+const copy = Object.assign(new AmbientLight(), { id: "dir", document: dirDoc, isPreview: true, _penumbraDir: { toLight, altitude: L.directional.altitude } });
+copy.lightSource = { sourceId: "AmbientLight.dir.preview", object: copy, active: true, data: {} };
+dirLight._penumbraDir = null;   // as while core hides it
 canvas.effects.lightSources.set(copy.lightSource.sourceId, copy.lightSource);
 copy.initializeLightSource();
 await wait(400);
-check(ours().length === 9, `while the sun is dragged, bounce stays (from its copy) (${ours().length})`);
+check(ours().length === 9, `while the directional light is dragged, bounce stays (from its copy) (${ours().length})`);
 canvas.effects.lightSources.delete(copy.lightSource.sourceId);
-sun._penumbraDir = { toLight, altitude: L.sun.altitude };
+dirLight._penumbraDir = { toLight, altitude: L.directional.altitude };
 
 // Close E's door: a smaller room, a little more lift there.
 const eLift = () => ours().map(s => s._penumbraBounce).find(b => b.origin.x > 50 * g && b.origin.x < 56 * g)?.lift;
@@ -206,7 +213,7 @@ doorOpen = true;
   let movedAt = performance.now();
   softHooks.edgesMovedAt = () => movedAt;
   const regionsObj = api._test.state.regions;
-  for (let i = 0; i < 6; i++) { movedAt = performance.now(); sun.initializeLightSource(); await wait(60); }
+  for (let i = 0; i < 6; i++) { movedAt = performance.now(); dirLight.initializeLightSource(); await wait(60); }
   check(api._test.state.regions === regionsObj, "edges moving (seen by Soft Shadows): no planning while they move");
   await wait(700);
   check(api._test.state.regions !== regionsObj, "…planned again once they've been still for a moment");
@@ -214,88 +221,99 @@ doorOpen = true;
 }
 
 // Bounce off on the light: nothing.
-sunDoc.flags.penumbra.bounce.on = false;
-Hooks.callAll("updateAmbientLight", sunDoc, { flags: { penumbra: { bounce: { on: false } } } });
+dirDoc.flags.penumbra.bounce.on = false;
+Hooks.callAll("updateAmbientLight", dirDoc, { flags: { penumbra: { bounce: { on: false } } } });
 await wait(400);
 check(ours().length === 0, "Bounce unticked: its lights are gone");
-sunDoc.flags.penumbra.bounce.on = true;
+dirDoc.flags.penumbra.bounce.on = true;
 api.refresh();
 check(ours().length === 9, "api.refresh() builds at once");
 let d = api.diagnose();
-check(d.lights.length === 1 && d.lights[0].areas === 6 && d.areas.length === 9 && d.areas.every(r => r.lift > 0 && r.sunShare > 0), `diagnose: lights, areas with lift and sun share (${d.areas.length})`);
+check(d.lights.length === 1 && d.lights[0].areas === 6 && d.areas.length === 9 && d.areas.every(r => r.lift > 0 && r.litShare > 0), `diagnose: lights, areas with lift and light share (${d.areas.length})`);
 // A light's own look only counts with Override ticked.
-sunDoc.flags.penumbra.bounce.toe = 0.9;
+dirDoc.flags.penumbra.bounce.toe = 0.9;
 api.refresh();
 check(ours().some(s => s._penumbraBounce.lift < 0.9), "a light's own toe without Override: ignored (the scene's / world's look)");
-sunDoc.flags.penumbra.bounce.override = true;
+dirDoc.flags.penumbra.bounce.override = true;
 api.refresh();
 check(ours().every(s => s._penumbraBounce.lift >= 0.9), "with Override: the light's own toe (every bounce at least that bright)");
-sunDoc.flags.penumbra.bounce.toe = null;   // back to the scene's / world's
-check(bounce.bounceFlags(sunDoc).toe === geo.DEFAULTS.toe, "a value an overriding light doesn't set comes from the world's default");
-sunDoc.flags.penumbra.bounce.override = false;
+dirDoc.flags.penumbra.bounce.toe = null;   // back to the scene's / world's
+check(bounce.bounceFlags(dirDoc).toe === geo.DEFAULTS.toe, "a value an overriding light doesn't set comes from the world's default");
+dirDoc.flags.penumbra.bounce.override = false;
 
 // World → scene → light: which kinds bounce, and the look.
-const plainSun = { ...sunDoc, flags: { penumbra: { directional: { altitude: 35 } } } };
+const plainDir = { ...dirDoc, flags: { penumbra: { directional: { altitude: 35 } } } };
 const plainLamp = { ...lampDoc, flags: {} };
-check(bounce.bounceFlags(plainSun).on === true && bounce.bounceFlags(plainLamp).on === false, "world defaults: directional lights bounce, point lights don't");
+check(bounce.bounceFlags(plainDir).on === true && bounce.bounceFlags(plainLamp).on === false, "world defaults: directional lights bounce, point lights don't");
 check(bounce.bounceFlags({ ...plainLamp, flags: { penumbra: { bounce: { mode: "on" } } } }).on === true
-  && bounce.bounceFlags({ ...plainSun, flags: { penumbra: { directional: { altitude: 35 }, bounce: { mode: "off" } } } }).on === false, "a light's On / Off beats the default");
+  && bounce.bounceFlags({ ...plainDir, flags: { penumbra: { directional: { altitude: 35 }, bounce: { mode: "off" } } } }).on === false, "a light's On / Off beats the default");
 canvas.scene.flags = { penumbra: { bounce: { point: "on", directional: "off", strength: 0.4, toe: "" } } };
-check(bounce.bounceFlags(plainLamp).on === true && bounce.bounceFlags(plainSun).on === false, "scene: kinds switched on / off in this scene");
+check(bounce.bounceFlags(plainLamp).on === true && bounce.bounceFlags(plainDir).on === false, "scene: kinds switched on / off in this scene");
 check(bounce.bounceFlags(plainLamp).strength === 0.4 && bounce.bounceFlags(plainLamp).toe === geo.DEFAULTS.toe, "scene look: a value it sets wins, a blank one is the world's");
 await game.settings.set("penumbra", "bounce.toe", 0.2);
 check(bounce.bounceFlags(plainLamp).toe === 0.2, "world look: used where the scene is blank");
 await game.settings.set("penumbra", "bounce.toe", geo.DEFAULTS.toe);
 canvas.scene.flags = {};
 
-// Form: each bounce light knows its area's walls and where light lands, in its own uvs.
+// Form: baked once per bounce light into a small texture over its bounding square (walls darker, glow near the patch).
 {
   const src = ours()[0];
-  const u = src.layers.illumination.shader.uniforms;
-  check(u.bounceWallCount >= 4 && u.bounceWallCount <= geo.MAX_WALLS,
-    `form: the area's walls reach the shader (${u.bounceWallCount} walls)`);
-  check(u.bouncePatchCount >= 1 && u.bouncePatches[3] === 1 && u.bounceFormReach[0] > 0 && u.bounceFormReach[1] > u.bounceFormReach[0],
-    `form: patches (the strongest weight 1) and reaches (${u.bouncePatchCount} patches, reach ${[...u.bounceFormReach].map(v => v.toFixed(3))})`);
+  const u = src.layers.illumination.shader.uniforms, tex = u.bounceFormTex;
+  const n = tex?.width;
+  check(tex?.data instanceof Uint8Array && n >= 16 && n <= 128 && tex.height === n && tex.opts?.scaleMode === 1,
+    `form: a small smoothed texture (${n}×${tex?.height})`);
+  check(ours().every(s => s.layers.coloration.shader.uniforms.bounceFormTex === s.layers.illumination.shader.uniforms.bounceFormTex), "form: one texture per bounce light, every layer reads it");
+  let lo = 255, hi = 0; for (let i = 0; i < tex.data.length; i += 4) { lo = Math.min(lo, tex.data[i]); hi = Math.max(hi, tex.data[i]); }
+  check(hi - lo > 20, `form: shaded by walls and patches, not flat (${lo}–${hi})`);
+  const before = tex;
+  src._penumbraBounce = { ...src._penumbraBounce };   // same plan: same key
+  api._test.followMasks();
+  check(src.layers.illumination.shader.uniforms.bounceFormTex === before && !before.destroyed, "form: baked once, kept while the area and patches stay the same");
 }
 
-// The sun softened (its mask available): one bounce light per area, the whole area, fading by the sun's mask.
-const sunMask = { texture: { id: "sunMaskTex" }, rect: new Float32Array([0, 0, W, H]) };
-softHooks.maskOf = src => (src === sun.lightSource ? sunMask : null);
+// The directional light softened (its mask available): one bounce light per area, the whole area, fading by the directional light's mask.
+const dirMask = { texture: { id: "dirMaskTex" }, rect: new Float32Array([0, 0, W, H]) };
+softHooks.maskOf = src => (src === dirLight.lightSource ? dirMask : null);
 api.refresh();
 const faded = ours();
-check(faded.length === 5, `sun softened: one bounce light per sunny area that has shade (A, B, D, E, F) (${faded.length})`);
+check(faded.length === 5, `light softened: one bounce light per lit area that has shade (A, B, D, E, F) (${faded.length})`);
 const u = faded[0].layers.coloration.shader.uniforms;
 check(faded.every(s => s.layers.illumination.shader.uniforms.bounceHalo > 0 && s.layers.coloration.shader.uniforms.bounceHalo === 0
-  && s.layers.illumination.shader.uniforms.bounceHaloR > 0 && s.layers.coloration.shader.uniforms.bounceSunAlpha === 0.5),
-  "a halo round the sun patch in the brightness (from its mask), not the colour; the colour shares with the sun's");
-check(faded.every(s => { const b = s.layers.background.shader.uniforms, i = s.layers.illumination.shader.uniforms; return b.bounceSunOn === 0 && b.bounceLift === i.bounceLift && b.bounceHalo === i.bounceHalo; }),
-  "the background layer (brightest light wins, like the brightness): its full lift and the halo, no share with the sun (that left a dark band)");
-check(faded.every(s => s.layers.illumination.shader.uniforms.bounceSunOn === 0 && s.layers.coloration.shader.uniforms.bounceSunOn === 0),
-  "the whole area lifted, sun and penumbra included; no layer fades by the sun (the colour share left a dark border)");
+  && s.layers.illumination.shader.uniforms.bounceHaloR > 0),
+  "a halo round the light patch in the brightness (from the directional light's mask), not the colour");
+check(faded.every(s => { const b = s.layers.background.shader.uniforms, i = s.layers.illumination.shader.uniforms; return b.bounceLift === i.bounceLift && b.bounceHalo === i.bounceHalo; }),
+  "the background layer (brightest light wins, like the brightness): its full lift and the halo");
 const r0 = faded[0].radius, x0 = faded[0].data.x - r0, y0 = faded[0].data.y - r0;
-check(u.bounceSunMask === sunMask.texture && Math.abs(u.bounceSunRect[0] - (0 - x0) / (2 * r0)) < 1e-6 && Math.abs(u.bounceSunRect[2] - W / (2 * r0)) < 1e-6,
-  "the sun's mask and its rect (in the bounce light's own uvs) reach the shaders (for the halo)");
+check(u.bounceLightMask === dirMask.texture && Math.abs(u.bounceLightRect[0] - (0 - x0) / (2 * r0)) < 1e-6 && Math.abs(u.bounceLightRect[2] - W / (2 * r0)) < 1e-6,
+  "the directional light's mask and its rect (in the bounce light's own uvs) reach the shaders (for the halo)");
 check(faded.every(s => inBox(s.shape.points, s._penumbraBounce.room)), "each covers its whole area");
-sunMask.rect = new Float32Array([100, 0, W, H]);
-api._test.followSun();
-check(Math.abs(u.bounceSunRect[0] - (100 - x0) / (2 * r0)) < 1e-6, "follows the sun's mask when it moves (every frame)");
-// The sun moving a little (same areas): the same bounce lights, new numbers only.
+dirMask.rect = new Float32Array([100, 0, W, H]);
+softHooks.onMaskDrawn?.({ other: true });
+check(Math.abs(u.bounceLightRect[0] - (0 - x0) / (2 * r0)) < 1e-6, "another light's mask redrawn: the halo left alone");
+softHooks.onMaskDrawn?.(dirLight.lightSource);
+check(Math.abs(u.bounceLightRect[0] - (100 - x0) / (2 * r0)) < 1e-6, "follows the directional light's mask when Soft Shadows redraws it (not every frame)");
+await game.settings.set("penumbra", "general.quality", 2);
+api._test.followMasks();
+check(faded.every(s => s.layers.illumination.shader.uniforms.bounceHalo === 0), "Quality 1–2: no halo (it reads the mask 8 times a pixel)");
+await game.settings.set("penumbra", "general.quality", "auto");
+api._test.followMasks();
+// The directional light moving a little (same areas): the same bounce lights, new numbers only.
 const keep = new Set(faded);
-sun.initializeLightSource();
+dirLight.initializeLightSource();
 await wait(400);
 check(ours().length === 5 && ours().every(s => keep.has(s)), "same areas: the same bounce lights are kept (no new sweeps or shadows), only their numbers change");
 
-// A lamp in room A, Bounce on: merged with the sun's bounce there into ONE light.
+// A lamp in room A, Bounce on: merged with the directional light's bounce there into ONE light.
 const roomA = () => ours().find(s => s._penumbraBounce.origin.x < 10 * g);
-const aSun = roomA()._penumbraBounce.lift;
+const aDir = roomA()._penumbraBounce.lift;
 lampDoc.flags.penumbra.bounce.on = true;
 canvas.effects.lightSources.set("AmbientLight.lamp", lamp.lightSource);
 Hooks.callAll("updateAmbientLight", lampDoc, { flags: { penumbra: { bounce: { on: true } } } });
 await wait(400);
 const a1 = roomA();
 check(ours().length === 5 && a1._penumbraBounce.emitters.length === 2 && a1._penumbraBounce.emitters.includes("AmbientLight.lamp"),
-  `a lamp in a sunny room: one bounce light there, fed by both (${a1?._penumbraBounce.emitters})`);
-check(a1._penumbraBounce.lift > aSun && keep.has(a1), `more light in the room: more lift, same bounce light (${aSun.toFixed(3)} → ${a1._penumbraBounce.lift.toFixed(3)})`);
+  `a lamp in a lit room: one bounce light there, fed by both (${a1?._penumbraBounce.emitters})`);
+check(a1._penumbraBounce.lift > aDir && keep.has(a1), `more light in the room: more lift, same bounce light (${aDir.toFixed(3)} → ${a1._penumbraBounce.lift.toFixed(3)})`);
 check(a1.layers.illumination.shader.uniforms.bounceTint[2] < a1.layers.illumination.shader.uniforms.bounceTint[0], "the lamp's warm colour mixes into the tint");
 // The lamp moves within the room: same bounce light, new numbers.
 lampAt(3.5 * g, 5.5 * g);
@@ -303,11 +321,11 @@ canvas.effects.lightSources.set("AmbientLight.lamp", lamp.lightSource);
 lamp.initializeLightSource();
 await wait(400);
 check(roomA() === a1, "a lamp moving inside its room: the same bounce light (numbers only)");
-// Only the lamp (no sun bounce): the room still lifts, from the lamp alone.
-sunDoc.flags.penumbra.bounce.on = false;
+// Only the lamp (no light bounce): the room still lifts, from the lamp alone.
+dirDoc.flags.penumbra.bounce.on = false;
 api.refresh();
 check(ours().length === 1 && ours()[0]._penumbraBounce.emitters.join() === "AmbientLight.lamp", `the lamp alone lifts its room (${ours().map(s => s._penumbraBounce.emitters)})`);
-sunDoc.flags.penumbra.bounce.on = true;
+dirDoc.flags.penumbra.bounce.on = true;
 
 // Token lights: when the world says so, with the world's defaults; a torch-bearer in room B.
 const tokDoc = { id: "tok", documentName: "Token", hidden: false, light: { dim: 6, bright: 3, color: "#ff8800" } };
@@ -326,10 +344,22 @@ Hooks.callAll("refreshToken", tok, { refreshPosition: true });
 await wait(400);
 check(ours().find(s => s._penumbraBounce.emitters.includes("Token.tok")) === b1, "the token walking within the hall: the same bounce light (numbers only)");
 d = api.diagnose();
-check(d.lights.some(l => l.kind === "token") && d.lights.some(l => l.kind === "point") && d.lights.some(l => l.kind === "sun"), "diagnose lists the sun, the lamp and the torch");
+check(d.lights.some(l => l.kind === "token") && d.lights.some(l => l.kind === "point") && d.lights.some(l => l.kind === "directional"), "diagnose lists the directional light, the lamp and the torch");
 softHooks.maskOf = null;
 
 check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (${sceneBackgroundReads} reads)`);
+
+// An orbiting directional light: its bounce catches up in steps (orbitBounceMs), not at every orbit step.
+{
+  await wait(500);
+  dirDoc.flags.penumbra.directional.orbit = "realtime";
+  const last = api._test.state.last;
+  for (let i = 0; i < 5; i++) { dirLight.initializeLightSource(); await wait(100); }
+  check(api._test.state.last === last, "orbiting: no replanning at each orbit step (the bounce Quality pace would have replanned)");
+  await wait(2200);
+  check(api._test.state.last !== last, "…it catches up after orbitBounceMs (2 s at Quality 3)");
+  dirDoc.flags.penumbra.directional.orbit = "off";
+}
 
 // Teardown clears.
 Hooks.callAll("canvasTearDown", canvas);

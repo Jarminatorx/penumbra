@@ -1,21 +1,24 @@
 /**
- * Penumbra – Bounce (experimental): where sunlight lands inside an enclosed
- * area (a room it gets into through a window or open door, a courtyard it
- * gets into over low walls), the rest of that area is lifted a little.
+ * Penumbra – Bounce (experimental): where light lands inside an enclosed area
+ * (a room a directional light gets into through a window or open door, a
+ * courtyard it gets into over low walls, a spotlight's pool, a lamp's glow),
+ * the rest of that area is lifted a little.
  *
- * For each directional light with Bounce on (flags.penumbra.bounce), on the
- * level being viewed (the maths is in bounce-geometry.js):
- * - where the sun lands: the walls that stop light, with their heights (Soft
- *   Shadows' wall bounds: Wall Height, the default wall height), each lower
- *   wall casting a band height ÷ tan(altitude) long;
+ * For each light with Bounce on, on the level being viewed (the maths is in
+ * bounce-geometry.js):
+ * - where it lands: a directional light's parallel lit area, with lower walls
+ *   (Soft Shadows' wall bounds: Wall Height, the default wall height) each
+ *   casting a band height ÷ tan(altitude) long; other lights' own lit area;
  * - that lit area cut at every wall that stops movement, each piece looked up
  *   in Foundry's movement sweep from inside it; sweeps that close (not reaching
  *   their limit or the scene's edge) are enclosed areas. Sweeps are kept until
- *   walls change (they don't depend on the sun);
- * - per enclosed area with sun: lift (sunlit share, floor brightness under the
- *   sun, Strength, Toe) and tint (floor colour under the sun, Floor colour
- *   blend, Saturation); its parts NOT in sun each get one client-side light
- *   source: flat, clipped to that part, scaled down to the lift in its shaders.
+ *   walls change;
+ * - per enclosed area: lift (lit share, floor brightness under the light,
+ *   Strength, Lift) and tint (floor colour, Floor colour blend); one
+ *   client-side light source per area (or per unlit part, for a directional
+ *   light without soft shadows), several lights in one area merged: flat,
+ *   clipped to its part, scaled down to the lift in its shaders, with its form
+ *   (wall darkening, glow near the patch) baked into a small texture.
  *   Diffuse: no wall sweep and no Soft Shadows mask of its own (it fills its
  *   part, round corners too). Real light sources, so they count for vision.
  * Rebuilt (throttled) when a light re-initializes (moves, orbits, is dragged,
@@ -28,7 +31,7 @@
  * placeable and wall heights through softHooks.
  */
 
-import { MODULE_ID, makeLogger, readFlag, flagField, wrapPath, lightKind, softHooks, visualized, quality, debugOn } from "./shared.js";
+import { MODULE_ID, makeLogger, readFlag, flagField, wrapPath, lightKind, softHooks, visualized, quality, qualityLevel, debugOn } from "./shared.js";
 import * as geo from "./bounce-geometry.js";
 import { parallelLitPolygon } from "./directional-geometry.js";
 
@@ -40,11 +43,14 @@ const L = k => game.i18n.localize(`PENUMBRA.Bounce.${k}`);
 /** How far an enclosed area may reach (grid squares) before it counts as outdoors. */
 const ROOM_REACH = 40;
 /**
- * Rebuild at most this often (ms): moving token lights, an orbiting sun and a
- * Slow Doors door sliding all ask many times a second. Follows the Quality
- * setting (400 ms at Lowest to 70 ms at Highest).
+ * Rebuild at most this often (ms): moving lights ask many times a second.
+ * Follows the Quality setting (400 ms at Lowest to 70 ms at Highest). An
+ * orbiting directional light only every orbitBounceMs (1–4 s): its patches
+ * creep, and the bounce catches up in steps.
  */
 const throttle = () => quality().bounceMs;
+const orbitThrottle = () => quality().orbitBounceMs ?? 2000;
+const isOrbiting = doc => { const o = doc?.flags?.[MODULE_ID]?.directional?.orbit; return !!o && o !== "off"; };
 
 let active = false;
 let debug = false;
@@ -149,115 +155,50 @@ export function registerSettings() {
 /* -------------------------------------------- */
 
 /*
- * Each layer's output is scaled by bounceFactor(vUvs) (bounceLift × form, halo, sun share): its share
- * of the lift (see setLift), and, for the layers Foundry adds up (colour),
- * where the sun itself is (its Soft Shadows mask: bounceSunMask over
- * bounceSunRect, in this light's own vUvs) the bounce fades out by as much,
- * so the sun patch isn't tinted twice. bounceSunOn 0: no fade.
- */
-/*
- * The bounce's form (bounceForm(vUvs), same maths as geo.formAt): darker at
- * the foot of the area's walls (occlusion; corners get two walls' worth), and
- * brighter near where the light lands (glow), dimmer far from it. All in this
- * light's own vUvs: walls as segments (a.xy, b.xy), patches as circles
- * (centre.xy, radius, weight), bounceFormReach = (occlusion reach, glow reach,
- * cap: the most of full light the bounce may reach).
- */
-const FORM_GLSL = `
-uniform vec4 bounceWalls[${geo.MAX_WALLS}];
-uniform float bounceWallCount;
-uniform vec4 bouncePatches[${geo.MAX_PATCHES}];
-uniform float bouncePatchCount;
-uniform vec3 bounceFormReach;
-float bounceFormD(vec2 uv, float lift, out float dWall) {
-  float occ = 1.0;
-  dWall = 1e9;
-  if (bounceFormReach.x > 0.0) {
-    for (int i = 0; i < ${geo.MAX_WALLS}; i++) {
-      if (float(i) >= bounceWallCount) break;
-      vec4 w = bounceWalls[i];
-      vec2 ab = w.zw - w.xy;
-      float t = clamp(dot(uv - w.xy, ab) / max(dot(ab, ab), 1e-9), 0.0, 1.0);
-      float d = length(uv - w.xy - ab * t);
-      dWall = min(dWall, d);
-      occ *= 1.0 - ${geo.FORM.aoDepth.toFixed(3)} * (1.0 - smoothstep(0.0, bounceFormReach.x, d));
-    }
-  }
-  float glow = 1.0;
-  if (bouncePatchCount > 0.5 && bounceFormReach.y > 0.0) {
-    float g = 0.0;
-    for (int i = 0; i < ${geo.MAX_PATCHES}; i++) {
-      if (float(i) >= bouncePatchCount) break;
-      vec4 p = bouncePatches[i];
-      g = max(g, p.w * (1.0 - smoothstep(0.0, bounceFormReach.y, max(0.0, length(uv - p.xy) - p.z))));
-    }
-    glow = ${geo.FORM.glowLow.toFixed(3)} + ${(geo.FORM.glowHigh - geo.FORM.glowLow).toFixed(3)} * g;
-  }
-  return min(occ * glow, bounceFormReach.z / max(lift, 1e-3));
-}
-float bounceForm(vec2 uv, float lift) { float d; return bounceFormD(uv, lift, d); }
-`;
-const FORM_UNIFORMS = () => ({
-  bounceWalls: new Float32Array(4 * geo.MAX_WALLS), bounceWallCount: 0,
-  bouncePatches: new Float32Array(4 * geo.MAX_PATCHES), bouncePatchCount: 0,
-  bounceFormReach: new Float32Array([0, 0, 1])
-});
-
-/*
- * Where the bounce meets the sun patch (lights softened by Soft Shadows):
- * - Colour (added up by Foundry): the bounce adds only what the sun's own
- *   colour doesn't already give there, max(sun, bounce) instead of a fade by
- *   the mask (that fade dipped below both in the outer penumbra: a dark line
- *   round the patch once Strength went up). A little stays inside the patch
- *   (FORM.sunKeep: it glows a touch).
- * - Brightness (brightest light wins): a halo just outside the patch, from how
- *   much sun the mask shows within ~a square around the point (16 taps), so it
- *   follows the patch's real shape; faded next to the area's walls (sun beyond
- *   them mustn't leak in). Capped (bounceHaloCap).
+ * Each layer's output is scaled by bounceFactor(vUvs): the layer's share of
+ * the lift (see setLift) × the area's form, plus the halo.
+ * - Form (geo.bakeForm, baked once per bounce light into a small texture over
+ *   its bounding square, the same square vUvs spans): darker at the foot of
+ *   the area's walls (occlusion; corners get two walls' worth), brighter near
+ *   where the light lands (glow). R = form ÷ 2, capped here so lift × form
+ *   never passes the cap (the most of full light the bounce may reach).
+ * - Halo (brightness layers, a directional light softened by Soft Shadows,
+ *   Quality 3+): just outside where the light lands, from how much light its
+ *   mask shows within ~a square around the point (8 taps), so it follows the
+ *   patch's real shape; faded next to the area's walls (G of the form texture:
+ *   light beyond them mustn't leak in). Capped (bounceHaloCap).
  */
 const bounceGlsl = tex => `
-${FORM_GLSL}
 uniform float bounceLift;
 uniform vec3 bounceTint;
-uniform sampler2D bounceSunMask;
-uniform vec4 bounceSunRect;
-uniform float bounceSunOn;      // colour layers: share with the sun's colour
-uniform float bounceSunAlpha;   // the sun's colour intensity
-uniform float bounceSunDark;    // the sun's shadow darkness
+uniform sampler2D bounceFormTex;
+uniform float bounceCap;
+uniform sampler2D bounceLightMask;
+uniform vec4 bounceLightRect;
 uniform float bounceHalo;       // brightness: halo gain (0 = none)
 uniform float bounceHaloCap;
 uniform float bounceHaloR;      // inner tap radius, this light's uvs
-float bounceSunAt(vec2 uv) {
-  vec2 q = (uv - bounceSunRect.xy) / bounceSunRect.zw;
+float bounceLitAt(vec2 uv) {
+  vec2 q = (uv - bounceLightRect.xy) / bounceLightRect.zw;
   if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 0.0;
-  vec4 m = ${tex}(bounceSunMask, q);
+  vec4 m = ${tex}(bounceLightMask, q);
   return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
 }
-float bounceNearSun(vec2 uv) {
-  float s = 0.0;
-  for (int i = 0; i < 8; i++) {
-    float a = float(i) * 0.785398 + 0.3927;
-    vec2 d = vec2(cos(a), sin(a)) * bounceHaloR;
-    s += bounceSunAt(uv + d) + 0.6 * bounceSunAt(uv + 2.0 * d);
-  }
-  return s / 12.8;
+float bounceNearLit(vec2 uv) {
+  float r = bounceHaloR, d = 1.4142 * bounceHaloR;
+  float s = bounceLitAt(uv + vec2(r, 0.0)) + bounceLitAt(uv - vec2(r, 0.0)) + bounceLitAt(uv + vec2(0.0, r)) + bounceLitAt(uv - vec2(0.0, r));
+  s += 0.6 * (bounceLitAt(uv + vec2(d, d)) + bounceLitAt(uv - vec2(d, d)) + bounceLitAt(uv + vec2(d, -d)) + bounceLitAt(uv - vec2(d, -d)));
+  return s / 6.4;
 }
 float bounceFactor(vec2 uv) {
-  float dWall;
-  float x = bounceLift * bounceFormD(uv, bounceLift, dWall);
-  if (bounceHalo > 0.0) {
-    float fade = bounceFormReach.x > 0.0 ? smoothstep(0.15 * bounceFormReach.x, bounceFormReach.x, dWall) : 1.0;
-    x = max(x, min(bounceHaloCap, x + bounceHalo * bounceNearSun(uv) * fade));
-  }
-  if (bounceSunOn > 0.5) {
-    float sun = 1.0 - bounceSunDark * (1.0 - bounceSunAt(uv));
-    x *= max(${geo.FORM.sunKeep.toFixed(3)}, 1.0 - bounceSunAlpha * sun / max(x, 1e-3));
-  }
+  vec4 f = ${tex}(bounceFormTex, uv);
+  float x = bounceLift * min(2.0 * f.r, bounceCap / max(bounceLift, 1e-3));
+  if (bounceHalo > 0.0) x = max(x, min(bounceHaloCap, x + bounceHalo * bounceNearLit(uv) * f.g));
   return x;
 }
 `;
-const BOUNCE_UNIFORMS = () => ({ ...FORM_UNIFORMS(), bounceLift: 0, bounceTint: new Float32Array([1, 1, 1]), bounceSunMask: globalThis.PIXI?.Texture?.WHITE ?? null,
-  bounceSunRect: new Float32Array([0, 0, 1, 1]), bounceSunOn: 0, bounceSunAlpha: 0.5, bounceSunDark: 1, bounceHalo: 0, bounceHaloCap: 0.8, bounceHaloR: 0.01 });
+const BOUNCE_UNIFORMS = () => ({ bounceLift: 0, bounceTint: new Float32Array([1, 1, 1]), bounceFormTex: globalThis.PIXI?.Texture?.WHITE ?? null, bounceCap: 1,
+  bounceLightMask: globalThis.PIXI?.Texture?.WHITE ?? null, bounceLightRect: new Float32Array([0, 0, 1, 1]), bounceHalo: 0, bounceHaloCap: 0.8, bounceHaloR: 0.01 });
 
 /** Declare the bounce uniforms before main() and scale the output at the end of main(). */
 function injectLift(src) {
@@ -315,29 +256,16 @@ function liftShaderFor(Base) {
   return Derived;
 }
 
-/** The sun's mask in this bounce light's vUvs (null: not softened, no fade). */
-function sunMaskFor(src) {
-  const mask = src._penumbraSun ? softHooks.maskOf?.(src._penumbraSun) : null;
+/** The directional light's mask in this bounce light's vUvs (null: not softened, or no halo at this Quality). */
+function lightMaskFor(src) {
+  const mask = src._penumbraFrom && haloOn() ? softHooks.maskOf?.(src._penumbraFrom) : null;
   if (!mask) return null;
   const r = src.radius || src.data?.dim || 1, x0 = src.data.x - r, y0 = src.data.y - r;
   const [rx, ry, rw, rh] = mask.rect;
-  return { texture: mask.texture, rect: [(rx - x0) / (2 * r), (ry - y0) / (2 * r), rw / (2 * r), rh / (2 * r)], darkness: mask.darkness };
+  return { texture: mask.texture, rect: [(rx - x0) / (2 * r), (ry - y0) / (2 * r), rw / (2 * r), rh / (2 * r)] };
 }
-
-/**
- * How much of the light each layer gives (the shaders' bounceLift), and
- * whether it fades where the sun is (bounceSunOn):
- * - illumination (brightness): the lift, over the whole area, sun and penumbra
- *   included. Foundry takes the brightest light per point, so the sun patch
- *   isn't lit twice; fading it here left a dark valley mid-penumbra (where
- *   sun and bounce were both at half).
- * - coloration (the tint): Foundry adds these up, so here the bounce fades
- *   where the sun is (no double tint in the sun patch; adding, the fade is
- *   smooth), keeping a little inside it (FORM.sunKeep: the patch glows a
- *   touch). At the lights' own colour intensity (their Intensity / alpha):
- *   adding it at full strength washed rooms out past their own light.
- * - background: as the coloration.
- */
+/** The halo costs 8 mask reads per pixel: Quality 3 and up. */
+const haloOn = () => qualityLevel() >= 3;
 
 /** Which layer of a source a shader belongs to ("illumination", "coloration", "background"). */
 function layerOf(src, shader) {
@@ -345,34 +273,35 @@ function layerOf(src, shader) {
   return null;
 }
 
+/** Texels per grid square of a bounce light's form texture (it's soft: occlusion reaches a square). */
+const FORM_TEXELS_PER_SQUARE = 4;
+
 /**
- * This light's form uniforms (walls of its area, patches, reaches) in its own
- * vUvs; cached on the source until its plan or position changes.
+ * This light's form texture (geo.bakeForm over its bounding square), baked
+ * once and kept until its plan or position changes.
  */
 function formFor(src) {
   const b = src._penumbraBounce;
-  const r = src.radius || src.data?.dim || 1, x0 = (src.data?.x ?? 0) - r, y0 = (src.data?.y ?? 0) - r, k = 1 / (2 * r);
-  const key = `${b?.cap}|${b?.room?.length}|${b?.patches?.map(p => `${p.x | 0},${p.y | 0},${p.r | 0},${p.w.toFixed(2)}`).join(";")}|${x0}|${y0}|${r}`;
-  if (src._penumbraForm?.key === key) return src._penumbraForm;
+  const r = src.radius || src.data?.dim || 1, x0 = (src.data?.x ?? 0) - r, y0 = (src.data?.y ?? 0) - r;
+  const key = `${b?.sig}|${b?.patches?.map(p => `${p.x | 0},${p.y | 0},${p.r | 0},${p.w.toFixed(2)}`).join(";")}|${x0}|${y0}|${r}`;
+  if (src._penumbraForm?.key === key && !src._penumbraForm.texture?.baseTexture?.destroyed) return src._penumbraForm;
+  src._penumbraForm?.texture?.destroy?.(true);
   const g = canvas?.dimensions?.size || 100;
-  const walls = b?.room ? geo.roomEdges(b.room) : [];
-  const W = new Float32Array(4 * geo.MAX_WALLS);
-  walls.forEach(([ax, ay, bx, by], i) => W.set([(ax - x0) * k, (ay - y0) * k, (bx - x0) * k, (by - y0) * k], 4 * i));
-  const patches = b?.patches ?? [];
-  const P = new Float32Array(4 * geo.MAX_PATCHES);
-  patches.forEach((p, i) => P.set([(p.x - x0) * k, (p.y - y0) * k, p.r * k, p.w], 4 * i));
   let reach = 0;
   const o = b?.origin ?? { x: src.data?.x ?? 0, y: src.data?.y ?? 0 };
   for (let i = 0; i < (b?.room?.length ?? 0); i += 2) reach = Math.max(reach, Math.hypot(b.room[i] - o.x, b.room[i + 1] - o.y));
   const F = geo.FORM;
-  const glowReach = Math.min(F.glowMax * g, Math.max(F.glowMin * g, F.glowShare * reach));
-  src._penumbraForm = {
-    key, bounceWalls: W, bounceWallCount: walls.length, bouncePatches: P, bouncePatchCount: patches.length,
-    bounceFormReach: new Float32Array([F.aoReach * g * k, glowReach * k, Number(b?.cap) || F.capBright])
-  };
+  const n = Math.max(16, Math.min(128, Math.ceil((2 * r / g) * FORM_TEXELS_PER_SQUARE)));
+  const data = geo.bakeForm({
+    n, x0, y0, span: 2 * r, walls: b?.room ? geo.roomEdges(b.room) : [], patches: b?.patches ?? [],
+    aoReach: F.aoReach * g, glowReach: Math.min(F.glowMax * g, Math.max(F.glowMin * g, F.glowShare * reach))
+  });
+  let texture = null;
+  try { texture = PIXI.Texture.fromBuffer(data, n, n, { scaleMode: PIXI.SCALE_MODES.LINEAR, wrapMode: PIXI.WRAP_MODES.CLAMP }); }
+  catch (err) { console.error(`${MODULE_ID} | bounce | form texture failed`, err); }
+  src._penumbraForm = { key, texture, n };
   return src._penumbraForm;
 }
-const FORM_KEYS = ["bounceWalls", "bounceWallCount", "bouncePatches", "bouncePatchCount", "bounceFormReach"];
 
 /** The lift as drawn: the planned lift (0–1) scaled to the light's cap (never past that share of full light). */
 function drawnLift(src) {
@@ -380,51 +309,56 @@ function drawnLift(src) {
   return (b?.lift ?? 0) * (Number(b?.cap) || geo.FORM.capBright);
 }
 
+/*
+ * Each layer's share: the illumination and background layers (Foundry takes
+ * the brightest light per point there) get the lift, the halo and the tint
+ * (the floor's colour: Foundry's colour layer alone is too subtle); the
+ * coloration (added up) gets the lift at the light's own colour intensity
+ * (at full strength it washed rooms out past their own light).
+ */
 function setLift(src, shaders) {
   const lift = drawnLift(src);
   const form = formFor(src);
-  const sun = src._penumbraBounce?.fade ? sunMaskFor(src) : null;
+  const b = src._penumbraBounce;
+  const mask = b?.fade ? lightMaskFor(src) : null;
+  const cap = Number(b?.cap) || geo.FORM.capBright;
   const list = shaders ?? Object.values(src.layers ?? {}).map(l => l?.shader ?? l?.mesh?.shader).filter(Boolean);
   for (const s of list) {
     const u = s?.uniforms;
     if (!u || !("bounceLift" in u)) continue;
-    // Foundry takes the brightest light per point in the illumination and background layers, and adds up
-    // (screens) the coloration: only the colour shares with the sun's; the other two keep their lift (a fade
-    // there left a dark band round the patch, where neither light was at full).
     const layer = layerOf(src, s);
     const brightness = layer === "illumination";
     const maxBlended = brightness || layer === "background";
-    u.bounceLift = maxBlended ? lift : Math.min(1, lift * (Number(src._penumbraBounce?.alpha) || 0.5));
-    if ("bounceWalls" in u) for (const k of FORM_KEYS) u[k] = form[k];
-    // The brightness itself takes the tint (the floor's colour): Foundry's colour layer alone is too subtle.
+    u.bounceLift = maxBlended ? lift : Math.min(1, lift * (Number(b?.alpha) || 0.5));
+    u.bounceCap = cap;
+    if (form.texture) u.bounceFormTex = form.texture;
     if ("bounceTint" in u) {
-      const t = brightness ? (src._penumbraBounce?.tint ?? [1, 1, 1]) : [1, 1, 1];
+      const t = brightness ? (b?.tint ?? [1, 1, 1]) : [1, 1, 1];
       if (u.bounceTint instanceof Float32Array) u.bounceTint.set(t); else u.bounceTint = new Float32Array(t);
     }
-    if (!("bounceSunOn" in u)) continue;
-    // No share with the sun's colour any more: Foundry's colour layer doesn't add up the simple way that share
-    // assumed, and it still left a dark border with directional lights (spotlights, which never shared, had none).
-    u.bounceSunOn = 0;
-    const b = src._penumbraBounce;
-    const bright = (Number(b?.cap) || geo.FORM.capBright) >= geo.FORM.capBright;
-    // Halo: brightness only, where the sun's mask is there to show the patch.
-    u.bounceHalo = sun && maxBlended ? lift * geo.FORM.haloGain : 0;
-    u.bounceHaloCap = bright ? geo.FORM.haloCapBright : geo.FORM.haloCapDim;
-    if (sun) {
-      u.bounceSunMask = sun.texture;
-      if (u.bounceSunRect instanceof Float32Array) u.bounceSunRect.set(sun.rect);
-      else u.bounceSunRect = new Float32Array(sun.rect);
-      u.bounceSunDark = sun.darkness ?? 1;
-      u.bounceSunAlpha = Number(b?.sunAlpha) || 0.5;
+    if (!("bounceHalo" in u)) continue;
+    u.bounceHalo = mask && maxBlended ? lift * geo.FORM.haloGain : 0;
+    u.bounceHaloCap = cap >= geo.FORM.capBright ? geo.FORM.haloCapBright : geo.FORM.haloCapDim;
+    if (mask) {
+      u.bounceLightMask = mask.texture;
+      if (u.bounceLightRect instanceof Float32Array) u.bounceLightRect.set(mask.rect);
+      else u.bounceLightRect = new Float32Array(mask.rect);
       const r = src.radius || src.data?.dim || 1;
       u.bounceHaloR = geo.FORM.haloReach * (canvas?.dimensions?.size || 100) / (2 * r);
     }
   }
 }
 
-/** The sun's mask moves with the view (Soft Shadows redraws it on pans): follow it every frame while bounce lights exist. */
-function followSun() {
-  for (const src of state.sources.values()) if (src._penumbraBounce?.fade) { try { setLift(src); } catch { /* gone */ } }
+/*
+ * The directional light's mask moves with the view (Soft Shadows redraws it
+ * on pans, zooms, walls moving, orbit steps): the halo follows it when Soft
+ * Shadows says it redrew one (the "penumbraMaskDrawn" hook), not every frame.
+ */
+function followMasks(source) {
+  for (const src of state.sources.values()) {
+    if (!src._penumbraBounce?.fade || (source && src._penumbraFrom !== source)) continue;
+    try { setLift(src); } catch { /* gone */ }
+  }
 }
 
 /* -------------------------------------------- */
@@ -447,7 +381,7 @@ function getSourceClass() {
     /** Soft Shadows' shadow overlay: lifts its area by this share (never counts as missing light). */
     static penumbraLiftOnly = true;
     _penumbraLift() { return drawnLift(this); }
-    /** The lights it bounces (their shadow overlay covers its whole area evenly, as a sun's does). */
+    /** The lights it bounces (their shadow overlay covers its whole area evenly, as a directional light's does). */
     _penumbraFeeds() { return this._penumbraBounce?.feeds ?? []; }
 
     static get _layers() {
@@ -598,17 +532,23 @@ function waitForWalls() {
     state.settleTimer = null;
     if (wallsBusyFor() > 0) { waitForWalls(); return; }
     state.movingUntil = 0;
-    state.wallsDirty = false;
     forgetRegions();
     schedule();
   }, Math.max(16, wallsBusyFor()) + 20);
 }
 
-function schedule() {
-  if (!active || state.timer) return;
+function schedule(gap = throttle()) {
+  if (!active) return;
+  if (state.timer) {
+    // A faster request wins (a light moved while an orbit step waits).
+    if (gap >= state.timerGap) return;
+    clearTimeout(state.timer);
+    state.timer = null;
+  }
   // Walls moving: nothing until they settle (then the sweeps are redone once).
-  if (wallsBusyFor() > 0) { state.wallsDirty = true; waitForWalls(); return; }
-  const wait = Math.max(0, throttle() - (Date.now() - state.last));
+  if (wallsBusyFor() > 0) { waitForWalls(); return; }
+  const wait = Math.max(0, gap - (Date.now() - state.last));
+  state.timerGap = gap;
   state.timer = setTimeout(() => {
     state.timer = null;
     state.last = Date.now();
@@ -655,12 +595,12 @@ function roomFrom(p, radius) {
 }
 
 function destroySource(src) {
+  try { src._penumbraForm?.texture?.destroy?.(true); src._penumbraForm = null; } catch { /* already gone */ }
   try { src.destroy(); } catch (err) { console.error(MODULE_ID, err); }
   canvas.effects?.lightSources?.delete?.(src.sourceId);
 }
 
 function clearSources() {
-  canvas?.app?.ticker?.remove?.(followSun);
   for (const src of state.sources.values()) destroySource(src);
   state.sources.clear();
 }
@@ -669,9 +609,9 @@ const OURS = `${MODULE_ID}.bounce.`;
 
 /**
  * The lights that bounce, on the level being viewed, as emitters:
- * { key, kind, doc, source, light } (kind "sun" | "spot" | "point" | "token").
- * - Ambient lights with Bounce on (their own flag): directional ones (the sun
- *   model), spotlights (their pool), point lights.
+ * { key, kind, doc, source, light } (kind "directional" | "spot" | "point" | "token").
+ * - Ambient lights with Bounce on (their own flag): directional ones (their
+ *   parallel lit area), spotlights (their pool), point lights.
  * - Token lights, when the world's "Token lights bounce" is on.
  * A dragged light counts as its copy (core hides the light itself meanwhile).
  */
@@ -688,7 +628,7 @@ function emitters() {
     if (doc.documentName === "Token") kind = tokens && !doc.hidden ? "token" : null;
     else if (doc.documentName === "AmbientLight" && !doc.hidden && bounceFlags(doc).on) {
       const k = lightKind(doc);
-      kind = k === "directional" ? (light._penumbraDir ? "sun" : null) : k === "spot" ? "spot" : k === "point" ? "point" : null;
+      kind = k === "directional" ? (light._penumbraDir ? "directional" : null) : k === "spot" ? "spot" : k === "point" ? "point" : null;
     }
     if (!kind) continue;
     const key = `${doc.documentName}.${doc.id}`;
@@ -723,8 +663,8 @@ function circle(x, y, r, n = 48) {
 
 /**
  * What one emitter contributes: where its light lands (lit), the enclosed
- * areas that holds, and its plan (whole areas, or shaded parts for an
- * unsoftened sun). Lamps and token lights: their own lit area as Foundry's
+ * areas that holds, and its plan (whole areas, or shaded parts for a
+ * directional light without soft shadows). Lamps and token lights: their own lit area as Foundry's
  * walls cut it, its bright part counting fully and its dim ring half.
  */
 function planEmitter(e, ctx) {
@@ -733,10 +673,10 @@ function planEmitter(e, ctx) {
   const conf = { strength: num(cfg.strength, geo.DEFAULTS.strength), floorBlend: num(cfg.floorBlend, 1), toe: num(cfg.toe, geo.DEFAULTS.toe) };
   const lightColor = colorOf(e.doc);
   let lit, litWalled = null, fade = false, moveWalls = walls.move;
-  if (e.kind === "sun") {
+  if (e.kind === "directional") {
     const dir = e.light._penumbraDir;
-    lit = geo.sunLitArea({ rect, toLight: dir.toLight, altitude: Number(dir.altitude) || 45, floor: floorElev, pxPerUnit, segments: walls.light, parallelLit: parallelLitPolygon, Clipper });
-    // Every wall full height: the sun only through openings (what's missing came over walls, from the open sky).
+    lit = geo.directionalLitArea({ rect, toLight: dir.toLight, altitude: Number(dir.altitude) || 45, floor: floorElev, pxPerUnit, segments: walls.light, parallelLit: parallelLitPolygon, Clipper });
+    // Every wall full height: light only through openings (what's missing came over walls, from the open sky).
     litWalled = [parallelLitPolygon(rect, dir.toLight, walls.light)];
     fade = !!softHooks.maskOf?.(e.source);
   } else {
@@ -754,15 +694,15 @@ function planEmitter(e, ctx) {
       if (total > 0) conf.strength *= 0.5 + 0.5 * Math.min(1, brightArea / total);
     }
   }
-  const rooms = geo.sunnyRooms({ lit, walls: moveWalls, regions: state.regions, roomFrom: p => roomFrom(p, radius), radius, sceneRect: rect, minArea: g * g / 8, Clipper });
-  // Lamps, spotlights and softened suns: one bounce light per area (merged with other lights there).
-  const whole = e.kind !== "sun" || fade;
+  const rooms = geo.litRooms({ lit, walls: moveWalls, regions: state.regions, roomFrom: p => roomFrom(p, radius), radius, sceneRect: rect, minArea: g * g / 8, Clipper });
+  // Lamps, spotlights and softened directional lights: one bounce light per area (merged with other lights there).
+  const whole = e.kind !== "directional" || fade;
   const plan = geo.planBounce({ lit, litWalled, rooms, floorAt, Clipper, minPiece: g * g / 2, lightColor, wholeRooms: whole, cfg: conf });
   // The most it may lift (a share of full light: a bright source more than a dim one), and its colour intensity.
   const dimSource = e.kind === "point" || e.kind === "token" || (e.kind === "spot" && e.source?.data?.bright === 0);
   const cap = dimSource ? geo.FORM.capDim : geo.FORM.capBright;
   const alpha = Math.min(1, Math.max(0, Number(e.doc?.config?.alpha ?? e.doc?.light?.alpha ?? 0.5)));
-  for (const b of plan) { b.fade = e.kind === "sun" && fade; b.sun = e.kind === "sun" ? e.source : null; b.sunAlpha = e.kind === "sun" ? alpha : undefined; b.emitter = e.key; b.feed = e.source; b.cap = cap; b.alpha = alpha; }
+  for (const b of plan) { b.fade = e.kind === "directional" && fade; b.dirSource = b.fade ? e.source : null; b.emitter = e.key; b.feed = e.source; b.cap = cap; b.alpha = alpha; }
   return { emitter: e.key, kind: e.kind, plan, lit, rooms };
 }
 
@@ -821,17 +761,15 @@ function rebuild() {
 }
 
 function finish() {
-  canvas?.app?.ticker?.remove?.(followSun);
-  if ([...state.sources.values()].some(s => s._penumbraBounce?.fade)) canvas.app?.ticker?.add?.(followSun);
   drawDebug();
 }
 
 const num = (v, d) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? d : Number(v));
 
-/** Same area, new numbers (a light moved in it, the sun moved): uniforms only, no new sweep or shadows. */
+/** Same area, new numbers (a light moved in it): uniforms only, no new sweep or shadows. */
 function updateSource(src, b) {
   src._penumbraBounce = b;
-  src._penumbraSun = b.sun;
+  src._penumbraFrom = b.dirSource;
   setLift(src);
 }
 
@@ -839,7 +777,7 @@ function addSource(sourceId, b) {
   const Cls = getSourceClass();
   const src = new Cls({ sourceId });
   src._penumbraBounce = b;
-  src._penumbraSun = b.sun;
+  src._penumbraFrom = b.dirSource;
   const r = Math.max(b.radius + canvas.dimensions.size / 2, 1);
   src.initialize({
     x: b.origin.x, y: b.origin.y, elevation: levelBottom(),
@@ -854,7 +792,7 @@ function addSource(sourceId, b) {
 }
 
 /* -------------------------------------------- */
-/*  Debug drawing (rooms, sun patches)          */
+/*  Debug drawing (rooms, light patches)        */
 /* -------------------------------------------- */
 
 function drawDebug() {
@@ -961,7 +899,9 @@ export function init() {
   // A light re-initialized (moved, orbiting, dragged, edited): plan again (throttled).
   wrapPath(`${P}.initializeLightSource`, function (wrapped, ...args) {
     const out = wrapped(...args);
-    if (lightKind(this.document) === "directional" || bounceFlags(this.document).on || state.sources.size) schedule();
+    const doc = this.document;
+    if (lightKind(doc) === "directional" && isOrbiting(doc) && !this.isPreview) schedule(orbitThrottle());
+    else if (lightKind(doc) === "directional" || bounceFlags(doc).on || state.sources.size) schedule();
     return out;
   }, path => console.error(`${MODULE_ID} | bounce | can't patch ${path}: not found`));
   Hooks.on("canvasReady", () => { floor.src = null; forgetRegions(); state.regionsKey = null; schedule(); });
@@ -988,6 +928,9 @@ export function init() {
     if (scene === canvas?.scene && foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.${FLAG_KEY}`)) schedule();
   });
   Hooks.on("penumbraVisualize", () => drawDebug());
+  // The halo follows a directional light's mask whenever Soft Shadows redraws it.
+  softHooks.onMaskDrawn = source => { if (state.sources.size) followMasks(source); };
+  Hooks.on("penumbraQuality", () => { if (active) followMasks(); });
   active = true;
 }
 
@@ -1006,7 +949,7 @@ export function ready() {
         areas: state.merged.map(b => {
           const c = geo.polygonCentroid(b.room);
           return {
-            at: [Math.round(c.x / g), Math.round(c.y / g)], squares: Math.round(b.roomArea / (g * g)), sunShare: +(b.litArea / b.roomArea).toFixed(3),
+            at: [Math.round(c.x / g), Math.round(c.y / g)], squares: Math.round(b.roomArea / (g * g)), litShare: +(b.litArea / b.roomArea).toFixed(3),
             lift: +b.lift.toFixed(3), openToSky: +(b.open ?? 0).toFixed(2), floor: hex(b.floor), tint: hex(b.tint), lights: b.emitters, whole: b.whole
           };
         })
@@ -1014,6 +957,6 @@ export function ready() {
       console.log(`${MODULE_ID} | bounce`, report);
       return report;
     },
-    _test: { injectLift, planBounce: geo.planBounce, state, followSun }
+    _test: { injectLift, planBounce: geo.planBounce, state, followMasks }
   };
 }

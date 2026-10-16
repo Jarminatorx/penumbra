@@ -5,10 +5,11 @@
  * ClipperLib global) is passed in where it's needed. Node-tested
  * (test/bounce-geometry.test.mjs).
  *
- * The idea (see NOTES "Bounce"): where sunlight lands inside an enclosed area
- * (a room it gets into through a window or open door, a courtyard it gets into
- * over low walls), that patch lights the rest of the area a little.
- * 1. Where the sun lands (sunLitArea): Directional's parallel lit area for
+ * The idea (see NOTES "Bounce"): where light lands inside an enclosed area
+ * (a room a directional light gets into through a window or open door, a
+ * courtyard it gets into over low walls, a spotlight's pool, a lamp's glow),
+ * that patch lights the rest of the area a little.
+ * 1. Where a directional light lands (directionalLitArea): its parallel lit area for
  *    the walls that reach the sky, minus each lower wall's shadow band (its
  *    height ÷ tan(altitude) long).
  * 2. The lit area is cut along every wall, so each piece lies on one side of
@@ -16,15 +17,15 @@
  *    sweep from a point inside it. A region that closes (doesn't reach the
  *    sweep's limit or the scene's edge) is an enclosed area; the rest is
  *    outdoors. Regions only depend on walls, so they're kept until walls change.
- * 3. Per enclosed area: the lift (its sunlit share, the floor's brightness,
- *    Strength, Toe) and tint (the floor's colour under the sun, Floor blend,
- *    Saturation), and the parts of it NOT in sun get it (the sun patch keeps
- *    its own light, not sun + bounce).
+ * 3. Per enclosed area: the lift (its lit share, the floor's brightness,
+ *    Strength, Lift) and tint (the floor's colour under the light, Floor
+ *    blend), and the parts of it NOT lit get it (the light patch keeps its
+ *    own light, not light + bounce).
  */
 
 export const DEFAULTS = { on: false, strength: 1, floorBlend: 1, saturation: 1, toe: 0.5 };
 
-/** Sun landing in an area open to the sky (over its walls, not through openings): this share of its bounce escapes upwards. */
+/** Directional light landing in an area open to the sky (over its walls, not through openings): this share of its bounce escapes upwards. */
 export const SKY_LOSS = 0.5;
 
 /* -------------------------------------------- */
@@ -172,7 +173,7 @@ export function pieces(polys) {
 }
 
 /* -------------------------------------------- */
-/*  1. Where the sun lands                      */
+/*  1. Where a directional light lands          */
 /* -------------------------------------------- */
 
 /** The band a wall's shadow covers on the floor: from where its bottom's shadow falls to where its top's does. */
@@ -183,15 +184,15 @@ export function shadowBand(seg, travel, near, far) {
 }
 
 /**
- * Where the sun lands on the floor, as polygons with holes.
- * - rect: the scene rectangle; toLight: degrees (0 = east, 90 = south), the way to the sun;
+ * Where a directional light lands on the floor, as polygons with holes.
+ * - rect: the scene rectangle; toLight: degrees (0 = east, 90 = south), the way to the light;
  *   altitude: degrees above the horizon; floor: the floor's elevation (scene units);
  *   pxPerUnit: pixels per scene unit.
  * - segments: walls that stop light {ax, ay, bx, by, bottom, top} (elevations;
  *   ±Infinity for none); walls that reach the sky go to `parallelLit`
  *   (Directional's parallelLitPolygon), lower ones cast a band.
  */
-export function sunLitArea({ rect, toLight, altitude, floor = 0, pxPerUnit, segments, parallelLit, Clipper }) {
+export function directionalLitArea({ rect, toLight, altitude, floor = 0, pxPerUnit, segments, parallelLit, Clipper }) {
   const t = toLight * Math.PI / 180;
   const travel = { x: -Math.cos(t), y: -Math.sin(t) };
   const tanAlt = Math.tan(Math.min(89.9, Math.max(0.1, altitude)) * Math.PI / 180);
@@ -250,13 +251,13 @@ export function isEnclosed(flat, origin, radius, sceneRect = null, { tol = 0.01,
 }
 
 /**
- * The enclosed areas the sun gets into. `lit`: polygons from sunLitArea;
+ * The enclosed areas a light gets into. `lit`: polygons from directionalLitArea;
  * `walls`: segments that stop movement (the cuts); `regions`: known sweep
  * results [{ poly, enclosed }] (kept between calls while walls stay put,
  * extended here); `roomFrom(point)`: a flat sweep polygon.
- * Returns the enclosed regions that hold sun.
+ * Returns the enclosed regions that hold some of its light.
  */
-export function sunnyRooms({ lit, walls, regions, roomFrom, radius, sceneRect, minArea = 0, Clipper, maxSweeps = 200 }) {
+export function litRooms({ lit, walls, regions, roomFrom, radius, sceneRect, minArea = 0, Clipper, maxSweeps = 200 }) {
   // The cuts overlap where walls meet: non-zero.
   const cut = clip("difference", lit, wallCuts(walls), Clipper, { clipFill: "nonzero" });
   const found = new Set();
@@ -289,8 +290,8 @@ export function luminance([r, g, b]) {
 
 /**
  * How much an area is lifted (0–1, a share of the light's own brightness).
- * Half the area in sun (or more) gives the full `strength`; a light floor
- * bounces more than a dark one; `open` (0–1): the share of the sun that came
+ * Half the area lit (or more) gives the full `strength`; a light floor
+ * bounces more than a dark one; `open` (0–1): the share of the light that came
  * in from above (over the walls) rather than through openings, of which
  * SKY_LOSS escapes back up (a courtyard keeps less than a roofed room). `toe` raises the low end: at least this much
  * wherever there's any bounce (toe + (1 − toe) × lift).
@@ -342,41 +343,41 @@ export function bounceTint(floor, light = [1, 1, 1], { floorBlend = 1, saturatio
 
 /**
  * Plan the bounce for one light, from the enclosed areas it gets into.
- * - lit: polygons from sunLitArea; rooms: from sunnyRooms
- * - litWalled: the lit area with every wall full height (sun only through
- *   openings), to tell sun from above (open to the sky) from sun through openings
+ * - lit: polygons from directionalLitArea; rooms: from litRooms
+ * - litWalled: the lit area with every wall full height (light only
+ *   through openings), to tell light from above (open to the sky) from light through openings
  * - floorAt(polys): [r, g, b] 0–1 of the floor under them (or null)
  * - cfg: { strength, floorBlend, saturation, toe }, lightColor [r, g, b]
  * - minPiece: shaded parts smaller than this (px²) get no light of their own
  * - wholeRooms: one entry per area, its whole outline (the light fades where
- *   the sun is by itself, from the sun's soft mask) instead of one per shaded part
+ *   the light is by itself) instead of one per shaded part
  * Returns one entry per shaded part (or area) that gets bounce:
  * { room, piece, holes, origin, radius, bulb, lift, tint, floor, albedo, litArea, roomArea, patch }.
  */
 export function planBounce({ lit, litWalled = null, rooms, floorAt, cfg, lightColor = [1, 1, 1], Clipper, minPiece = 0, minLift = 0.005, wholeRooms = false }) {
   const out = [];
   for (const r of rooms) {
-    const sunny = clip("intersection", lit, [r.poly], Clipper);
-    const litArea = polysArea(sunny);
+    const litHere = clip("intersection", lit, [r.poly], Clipper);
+    const litArea = polysArea(litHere);
     const roomArea = polygonArea(r.poly);
     if (!(litArea > 0)) continue;
-    const floor = floorAt?.(sunny) ?? null;
+    const floor = floorAt?.(litHere) ?? null;
     const albedo = floor ? luminance(floor) : 0.5;
-    // Sun that only gets in because walls are low (missing from the lit area with every wall full height) came from above.
+    // Light that only gets in because walls are low (missing from the lit area with every wall full height) came from above.
     const throughOpenings = litWalled ? polysArea(clip("intersection", litWalled, [r.poly], Clipper)) : litArea;
     const open = Math.min(1, Math.max(0, 1 - throughOpenings / litArea));
     const raw = liftAmount({ litArea, roomArea, albedo, strength: cfg.strength, toe: 0, open });
     const lift = liftAmount({ litArea, roomArea, albedo, strength: cfg.strength, toe: cfg.toe, open });
     if (lift < minLift) continue;
     const tint = bounceTint(floor, lightColor, cfg);
-    // The sun patch keeps its own light: only the shaded parts get bounce.
+    // The light patch keeps its own light: only the shaded parts get bounce.
     const shade = pieces(clip("difference", [r.poly], lit, Clipper));
-    const patchPieces = pieces(sunny);
+    const patchPieces = pieces(litHere);
     const patch = patchPieces.length ? patchPieces.reduce((a, b) => (b.area > a.area ? b : a)).outer : null;
     const patches = patchCircles(patchPieces, raw);
     const bulb = Math.sqrt(litArea / Math.PI);
     if (wholeRooms) {
-      if (!shade.some(s => s.area >= minPiece)) continue;   // all sun: nothing to lift
+      if (!shade.some(s => s.area >= minPiece)) continue;   // all lit: nothing to lift
       const origin = interiorPoint(r.poly);
       let reach = 0;
       for (let i = 0; i < r.poly.length; i += 2) reach = Math.max(reach, Math.hypot(r.poly[i] - origin.x, r.poly[i + 1] - origin.y));
@@ -399,8 +400,9 @@ export function planBounce({ lit, litWalled = null, rooms, floorAt, cfg, lightCo
  * Whole-area entries (from planBounce with wholeRooms) of the same region
  * merge: raw lifts combine like light through layers (1 − Π(1 − raw)), the
  * area's toe is the highest asked for, the tint is the raw-weighted mix, the
- * bulb the biggest, and `sun` the first entry that fades by a sun's mask.
- * Shaded-part entries (a sun with no soft shadows) pass through as they are.
+ * bulb the biggest, and `dirSource` the first directional light softened by
+ * Soft Shadows (its mask draws the halo). Shaded-part entries (a directional
+ * light with no soft shadows) pass through as they are.
  * `emitters` lists where each merged entry came from.
  */
 export function mergeByRoom(entries) {
@@ -423,7 +425,7 @@ export function mergeByRoom(entries) {
     const w = Math.max(raw, 1e-6);
     for (let i = 0; i < 3; i++) m.tint[i] += e.tint[i] * w;
     m.tintWeight += w;
-    if (e.fade && !m.fade) { m.fade = true; m.sun = e.sun; m.sunAlpha = e.sunAlpha; }
+    if (e.fade && !m.fade) { m.fade = true; m.dirSource = e.dirSource; }
     if (e.emitter) m.emitters.push(e.emitter);
     if (e.feed && !m.feeds.includes(e.feed)) m.feeds.push(e.feed);
     m.patches.push(...(e.patches ?? []));
@@ -503,10 +505,9 @@ export const FORM = {
   aoReach: 1,         // grid squares
   glowLow: 0.85,      // far from any patch, the lift × this
   glowHigh: 1.1,      // at a patch's edge, the lift × this (never past the cap)
-  capBright: 0.6,     // the bounce never gets brighter than this share of full light (sun, a bright spotlight pool)
+  capBright: 0.6,     // the bounce never gets brighter than this share of full light (a directional light, a bright spotlight pool)
   capDim: 0.35,       // … of a dim light (a dim pool, a lamp's or a torch's light, mostly its dim ring)
-  sunKeep: 0.2,       // the bounce's colour still adds this share of itself inside the sun patch (the patch itself glows a little)
-  haloGain: 0.8,      // halo just outside a sun patch: + the drawn lift × this × how much sun is near (0–1)
+  haloGain: 0.8,      // halo just outside a directional light's patch: + the drawn lift × this × how much light is near (0–1)
   haloReach: 0.4,     // grid squares: inner ring of taps (outer ring at twice that)
   haloCapBright: 0.8, // the halo never past this share of full light (bright sources)…
   haloCapDim: 0.5,    // … (dim ones)
@@ -534,15 +535,43 @@ export function formAt(x, y, { walls = [], patches = [], aoReach, glowReach, lif
   return Math.min(occ * glow, cap / Math.max(lift, 1e-3));
 }
 
+
 /**
- * The bounce's colour where it meets the sun's (the shader's bounceFactor, for
- * tests): the bounce adds only what the sun's own colour doesn't already give
- * (keeping FORM.sunKeep of itself). x: the bounce's colour lift here; sunVis:
- * the sun's mask visibility (1 = sun); sunAlpha / dark: the sun's colour
- * intensity and shadow darkness. Sun + bounce = max(sun + keep × x, x): never
- * a dip between them.
+ * The form baked into a small texture, once per bounce light (its bounding
+ * square, n × n texels, RGBA bytes; texel centres): R = occlusion × glow ÷ 2
+ * (uncapped: the shader caps by the light's lift), G = how far the halo may
+ * reach there (0 at a wall, 1 from 15% of aoReach … aoReach away), so the
+ * shader samples one texel instead of looping over every wall and patch.
+ * x0, y0, span: the square in px; walls [[ax, ay, bx, by]], patches {x, y, r, w}
+ * and reaches in px too.
  */
-export function sunShare(x, sunVis, sunAlpha = 0.5, dark = 1) {
-  const sun = 1 - dark * (1 - sunVis);
-  return x * Math.max(FORM.sunKeep, 1 - (sunAlpha * sun) / Math.max(x, 1e-3));
+export function bakeForm({ n, x0, y0, span, walls = [], patches = [], aoReach, glowReach }) {
+  const out = new Uint8Array(n * n * 4);
+  const step = span / n;
+  for (let j = 0; j < n; j++) {
+    const y = y0 + (j + 0.5) * step;
+    for (let i = 0; i < n; i++) {
+      const x = x0 + (i + 0.5) * step;
+      let occ = 1, dWall = Infinity;
+      if (aoReach > 0) for (const [ax, ay, bx, by] of walls) {
+        const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1e-9;
+        const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / l2));
+        const d = Math.hypot(x - ax - dx * t, y - ay - dy * t);
+        if (d < dWall) dWall = d;
+        occ *= 1 - FORM.aoDepth * (1 - smoothstep(0, aoReach, d));
+      }
+      let glow = 1;
+      if (patches.length && glowReach > 0) {
+        let g = 0;
+        for (const p of patches) g = Math.max(g, p.w * (1 - smoothstep(0, glowReach, Math.max(0, Math.hypot(x - p.x, y - p.y) - p.r))));
+        glow = FORM.glowLow + (FORM.glowHigh - FORM.glowLow) * g;
+      }
+      const fade = aoReach > 0 ? smoothstep(0.15 * aoReach, aoReach, dWall) : 1;
+      const o = (j * n + i) * 4;
+      out[o] = Math.round(Math.min(1, occ * glow / 2) * 255);
+      out[o + 1] = Math.round(fade * 255);
+      out[o + 3] = 255;
+    }
+  }
+  return out;
 }

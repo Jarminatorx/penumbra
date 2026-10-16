@@ -1,7 +1,7 @@
 // Penumbra – Bounce test scene. Paste into a Script macro and run it as GM.
 // Builds the scene from modules/penumbra/test/scenes/bounce-test.json (the
 // same layout Penumbra's headless tests use): floor image, walls, windows, an
-// open door, and one directional light (the sun, from the south).
+// open door, and one directional light (the directional light, from the south).
 // Needs Penumbra with Directional on. Run it again for a fresh copy.
 (async () => {
   const base = "modules/penumbra/test/scenes/";
@@ -60,7 +60,7 @@
   }
   await scene.createEmbeddedDocuments("Wall", walls);
 
-  // The sun: a directional light from the south (travelling north), 35° up.
-  await api.directional.create({ x: L.sun.x * g, y: L.sun.y * g, rotation: L.sun.rotation, altitude: L.sun.altitude });
-  ui.notifications.info(`${L.name}: ${walls.length} walls, one sun. Room walls are roofed (1000 ft), the courtyard's are 10 ft.`);
+  // The directional light: a directional light from the south (travelling north), 35° up.
+  await api.directional.create({ x: L.directional.x * g, y: L.directional.y * g, rotation: L.directional.rotation, altitude: L.directional.altitude });
+  ui.notifications.info(`${L.name}: ${walls.length} walls, one light. Room walls are roofed (1000 ft), the courtyard's are 10 ft.`);
 })();

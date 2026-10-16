@@ -188,7 +188,14 @@ check(hookCalls >= 1, "Soft Shadows hook called after the parallel shape");
   const D = 100 * diag;
   check(Math.abs(spec.heights.z * 20 - D * Math.tan(60 * Math.PI / 180)) < 1 && spec.heights.floor === 0, "soft spec: height = distance·tan(altitude)");
   check(spec.hull && spec.skipBounds && spec.detect === "hard" && JSON.stringify(spec.rect) === "[0,0,1000,1000]" && spec.lit.length === 8, "soft spec: mask over the scene, hull coverage, scene bounds skipped, lit area = the scene");
-  check(src.constructor.penumbraPotential?.key === "flat", "overlay potential: flat (lights the whole scene)");
+  check(src.constructor.penumbraPotential?.key === "flat-scene", "overlay potential: flat over the scene");
+  {
+    const u = src._penumbraPotentialUniforms().uSceneUv, R = src.radius || Math.max(src.data.bright ?? 0, src.data.dim ?? 0);
+    const x0 = src.data.x - R, y0 = src.data.y - R;
+    check(Math.abs(x0 + u[0] * 2 * R) < 1e-3 && Math.abs(y0 + u[1] * 2 * R) < 1e-3 && Math.abs(u[2] * 2 * R - 1000) < 1e-3 && Math.abs(u[3] * 2 * R - 1000) < 1e-3,
+      `…stopping at the scene's edge: the padding gets no light and no shadow from it (scene in its uvs ${[...u].map(v => v.toFixed(3))})`);
+    check(/q\.x < 0\.0 \|\| q\.y < 0\.0 \|\| q\.x > 1\.0 \|\| q\.y > 1\.0\) return -1\.0/.test(src.constructor.penumbraPotential.glsl), "…outside the scene the potential discards");
+  }
 }
 
 // Rotation 180: travels north; shadow north of the wall.

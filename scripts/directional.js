@@ -2,7 +2,7 @@
  * Penumbra – Directional (replaces Penumbra – Sun)
  *
  * A directional light: light arriving from one direction across the whole
- * scene, with truly parallel shadows. A sun, moons, an off-screen lava field.
+ * scene, with truly parallel shadows: daylight, moonlight, an off-screen lava field.
  * Any number per scene.
  *
  * Placeable
@@ -104,7 +104,7 @@ export const toLightAngle = rotation => norm(rotation + 270);
  * The source must stay inside the canvas rectangle, because the shadow sweep
  * treats the canvas edge as a boundary.
  */
-function sunPosition(angleDeg, distance) {
+function lightPosition(angleDeg, distance) {
   const d = canvas.dimensions;
   const scene = d.sceneRect;
   const outer = d.rect;
@@ -119,7 +119,7 @@ function sunPosition(angleDeg, distance) {
   const ty = dy > 0 ? (outer.bottom - margin - cy) / dy : dy < 0 ? (outer.y + margin - cy) / dy : Infinity;
   const maxT = Math.max(0, Math.min(tx, ty));
 
-  // Never put the sun inside the scene itself unless distance is ~0:
+  // Never put the light inside the scene itself unless distance is ~0:
   // interpolate between the scene edge and the canvas edge.
   const sx = dx > 0 ? (scene.right - cx) / dx : dx < 0 ? (scene.x - cx) / dx : Infinity;
   const sy = dy > 0 ? (scene.bottom - cy) / dy : dy < 0 ? (scene.y - cy) / dy : Infinity;
@@ -156,7 +156,7 @@ function collectSegments(shape, angleDeg, levelEdges = canvas.edges) {
   const SENSE = CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES ?? {};
   const NONE = SENSE.NONE ?? 0, LIMITED = SENSE.LIMITED ?? 10, DISTANCE = SENSE.DISTANCE ?? 40;
   const rad = Math.toRadians(angleDeg);
-  const sx = Math.cos(rad), sy = Math.sin(rad);      // towards the sun
+  const sx = Math.cos(rad), sy = Math.sin(rad);      // towards the light
 
   const toSegment = (edge, checkDirection) => {
     if (!edge?.a || !edge?.b) return null;
@@ -164,9 +164,9 @@ function collectSegments(shape, angleDeg, levelEdges = canvas.edges) {
     // Slow Doors' doorway edges (edge.heightBounds) aren't full-height walls: Soft Shadows' mask draws their finite shadows.
     if (edge.heightBounds) return null;
     const light = edge.light ?? NONE;                  // the edge's light sense
-    if (light === NONE || light === DISTANCE) return null;  // a distant sun passes "distance" senses
+    if (light === NONE || light === DISTANCE) return null;  // a distant light passes "distance" senses
     if (checkDirection && edge.direction && typeof edge.orientPoint === "function") {
-      // One-way edges: skip those facing away from the sun (same test as the sweep).
+      // One-way edges: skip those facing away from the light (same test as the sweep).
       const mx = (edge.a.x + edge.b.x) / 2, my = (edge.a.y + edge.b.y) / 2;
       const side = edge.orientPoint({ x: mx + sx * 1e7, y: my + sy * 1e7 });
       if (side === edge.direction) return null;
@@ -230,8 +230,24 @@ function levelBase(source) {
   return Number(lvl?.elevation?.bottom ?? lvl?.bottom ?? lvl?.elevation ?? 0) || 0;
 }
 
-/** For Soft Shadows: a flat potential (sunlight lights the whole scene evenly). */
-const FLAT_POTENTIAL = { key: "flat", glsl: "float penumbraPotential(vec2 uv) { return 1.0; }\n", uniforms: {} };
+/**
+ * For Soft Shadows' overlay: a flat potential (a directional light lights the
+ * whole scene evenly) that stops at the scene's edge: the padding gets nothing
+ * from it (no light, no parallel shadows), as with Foundry's own lights.
+ * uSceneUv: the scene rect in the light's bounding square (vUvs convention).
+ */
+const FLAT_POTENTIAL = {
+  key: "flat-scene",
+  glsl: `
+uniform vec4 uSceneUv;
+float penumbraPotential(vec2 uv) {
+  vec2 q = (uv - uSceneUv.xy) / uSceneUv.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return -1.0;
+  return 1.0;
+}
+`,
+  uniforms: { uSceneUv: new Float32Array([0, 0, 1, 1]) }
+};
 
 let DirectionalLightSource = null;
 
@@ -270,6 +286,13 @@ function getSourceClass() {
         }
       }
       softHooks.finishShapes?.(this);
+    }
+
+    /** Soft Shadows' overlay: the scene rect in this light's bounding square. */
+    _penumbraPotentialUniforms() {
+      const d = this.data ?? {}, R = this.radius || Math.max(d.bright ?? 0, d.dim ?? 0) || 1;
+      const r = canvas.dimensions.sceneRect, x0 = (d.x ?? 0) - R, y0 = (d.y ?? 0) - R;
+      return { uSceneUv: new Float32Array([(r.x - x0) / (2 * R), (r.y - y0) / (2 * R), r.width / (2 * R), r.height / (2 * R)]) };
     }
 
     /** Always rebuild: the direction can change (orbit) while the light's data stays the same. */
@@ -369,7 +392,7 @@ export function init() {
     const rotation = currentRotation(doc, f);
     const toLight = toLightAngle(rotation);
     this._penumbraDir = { rotation, toLight, altitude: Number(f.altitude) || DEFAULTS.altitude };
-    const { x, y } = sunPosition(toLight, 1);
+    const { x, y } = lightPosition(toLight, 1);
     const radius = coverRadius(x, y);
     // Bright to the full radius with no falloff: uniform light over the scene.
     return { ...data, x, y, bright: radius, dim: radius, attenuation: 0, angle: 360, rotation: 0, walls: true };
@@ -635,7 +658,7 @@ export async function createDirectional(options = {}) {
     flags: { [MODULE_ID]: { [FLAG_KEY]: newFlags(options) } }
   };
   // On every level by default: an empty levels list means "every level" in v14
-  // (CanvasDocument#includedInLevel), so a sun lights each floor with that
+  // (CanvasDocument#includedInLevel), so a directional light lights each floor with that
   // floor's walls, without a copy per level. options.levels: a list to limit it.
   const levels = Array.isArray(options.levels) ? options.levels : [];
   let created;
