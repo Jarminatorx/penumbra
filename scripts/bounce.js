@@ -388,8 +388,13 @@ function setLift(src, shaders) {
   for (const s of list) {
     const u = s?.uniforms;
     if (!u || !("bounceLift" in u)) continue;
-    const brightness = layerOf(src, s) === "illumination";
-    u.bounceLift = brightness ? lift : Math.min(1, lift * (Number(src._penumbraBounce?.alpha) || 0.5));
+    // Foundry takes the brightest light per point in the illumination and background layers, and adds up
+    // (screens) the coloration: only the colour shares with the sun's; the other two keep their lift (a fade
+    // there left a dark band round the patch, where neither light was at full).
+    const layer = layerOf(src, s);
+    const brightness = layer === "illumination";
+    const maxBlended = brightness || layer === "background";
+    u.bounceLift = maxBlended ? lift : Math.min(1, lift * (Number(src._penumbraBounce?.alpha) || 0.5));
     if ("bounceWalls" in u) for (const k of FORM_KEYS) u[k] = form[k];
     // The brightness itself takes the tint (the floor's colour): Foundry's colour layer alone is too subtle.
     if ("bounceTint" in u) {
@@ -397,11 +402,11 @@ function setLift(src, shaders) {
       if (u.bounceTint instanceof Float32Array) u.bounceTint.set(t); else u.bounceTint = new Float32Array(t);
     }
     if (!("bounceSunOn" in u)) continue;
-    u.bounceSunOn = sun && !brightness ? 1 : 0;
+    u.bounceSunOn = sun && !maxBlended ? 1 : 0;
     const b = src._penumbraBounce;
     const bright = (Number(b?.cap) || geo.FORM.capBright) >= geo.FORM.capBright;
     // Halo: brightness only, where the sun's mask is there to show the patch.
-    u.bounceHalo = sun && brightness ? lift * geo.FORM.haloGain : 0;
+    u.bounceHalo = sun && maxBlended ? lift * geo.FORM.haloGain : 0;
     u.bounceHaloCap = bright ? geo.FORM.haloCapBright : geo.FORM.haloCapDim;
     if (sun) {
       u.bounceSunMask = sun.texture;

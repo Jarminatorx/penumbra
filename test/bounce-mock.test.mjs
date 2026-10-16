@@ -251,6 +251,8 @@ const u = faded[0].layers.coloration.shader.uniforms;
 check(faded.every(s => s.layers.illumination.shader.uniforms.bounceHalo > 0 && s.layers.coloration.shader.uniforms.bounceHalo === 0
   && s.layers.illumination.shader.uniforms.bounceHaloR > 0 && s.layers.coloration.shader.uniforms.bounceSunAlpha === 0.5),
   "a halo round the sun patch in the brightness (from its mask), not the colour; the colour shares with the sun's");
+check(faded.every(s => { const b = s.layers.background.shader.uniforms, i = s.layers.illumination.shader.uniforms; return b.bounceSunOn === 0 && b.bounceLift === i.bounceLift && b.bounceHalo === i.bounceHalo; }),
+  "the background layer (brightest light wins, like the brightness): its full lift and the halo, no share with the sun (that left a dark band)");
 check(faded.every(s => s.layers.illumination.shader.uniforms.bounceSunOn === 0 && s.layers.coloration.shader.uniforms.bounceSunOn === 1),
   "brightness lifts the whole area, sun and penumbra included; only the colour fades where the sun is");
 const r0 = faded[0].radius, x0 = faded[0].data.x - r0, y0 = faded[0].data.y - r0;
