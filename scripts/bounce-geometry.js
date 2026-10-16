@@ -290,7 +290,7 @@ export function luminance([r, g, b]) {
 
 /**
  * How much an area is lifted (0–1, a share of the light's own brightness).
- * Half the area lit (or more) gives the full `strength`; a light floor
+ * Half the area lit (or more) gives the full `strength` (planBounce passes 1 and scales the result by Strength); a light floor
  * bounces more than a dark one; `open` (0–1): the share of the light that came
  * in from above (over the walls) rather than through openings, of which
  * SKY_LOSS escapes back up (a courtyard keeps less than a roofed room). `toe` raises the low end: at least this much
@@ -366,8 +366,11 @@ export function planBounce({ lit, litWalled = null, rooms, floorAt, cfg, lightCo
     // Light that only gets in because walls are low (missing from the lit area with every wall full height) came from above.
     const throughOpenings = litWalled ? polysArea(clip("intersection", litWalled, [r.poly], Clipper)) : litArea;
     const open = Math.min(1, Math.max(0, 1 - throughOpenings / litArea));
-    const raw = liftAmount({ litArea, roomArea, albedo, strength: cfg.strength, toe: 0, open });
-    const lift = liftAmount({ litArea, roomArea, albedo, strength: cfg.strength, toe: cfg.toe, open });
+    // Strength scales the result (after Lift), so the slider does what it says: 0.5 half the bounce, 2 double (up
+    // to the light's cap). Inside the lift maths it only moved the top half (Lift sets the floor) and saturated.
+    const strength = Math.max(0, Number(cfg.strength ?? DEFAULTS.strength) || 0);
+    const raw = liftAmount({ litArea, roomArea, albedo, strength: 1, toe: 0, open });
+    const lift = Math.min(1, strength * liftAmount({ litArea, roomArea, albedo, strength: 1, toe: cfg.toe, open }));
     if (lift < minLift) continue;
     const tint = bounceTint(floor, lightColor, cfg);
     // The light patch keeps its own light: only the shaded parts get bounce.
@@ -381,7 +384,7 @@ export function planBounce({ lit, litWalled = null, rooms, floorAt, cfg, lightCo
       const origin = interiorPoint(r.poly);
       let reach = 0;
       for (let i = 0; i < r.poly.length; i += 2) reach = Math.max(reach, Math.hypot(r.poly[i] - origin.x, r.poly[i + 1] - origin.y));
-      out.push({ region: r.id, whole: true, room: r.poly, piece: r.poly, holes: [], origin, radius: reach, bulb, lift, raw, toe: cfg.toe ?? 0, tint, floor, albedo, litArea, roomArea, patch, patches, open });
+      out.push({ region: r.id, whole: true, room: r.poly, piece: r.poly, holes: [], origin, radius: reach, bulb, lift, raw, strength, toe: cfg.toe ?? 0, tint, floor, albedo, litArea, roomArea, patch, patches, open });
       continue;
     }
     for (const s of shade) {
@@ -389,7 +392,7 @@ export function planBounce({ lit, litWalled = null, rooms, floorAt, cfg, lightCo
       const origin = interiorPoint(s.outer, s.holes);
       let reach = 0;
       for (let i = 0; i < s.outer.length; i += 2) reach = Math.max(reach, Math.hypot(s.outer[i] - origin.x, s.outer[i + 1] - origin.y));
-      out.push({ region: r.id, whole: false, room: r.poly, piece: s.outer, holes: s.holes, origin, radius: reach, bulb, lift, raw, toe: cfg.toe ?? 0, tint, floor, albedo, litArea, roomArea, patch, patches, open });
+      out.push({ region: r.id, whole: false, room: r.poly, piece: s.outer, holes: s.holes, origin, radius: reach, bulb, lift, raw, strength, toe: cfg.toe ?? 0, tint, floor, albedo, litArea, roomArea, patch, patches, open });
     }
   }
   return out;
@@ -418,6 +421,7 @@ export function mergeByRoom(entries) {
     const raw = Math.min(1, Math.max(0, e.raw ?? 0));
     m.keepDark *= 1 - raw;
     m.toe = Math.max(m.toe ?? 0, e.toe ?? 0);
+    m.strengthMax = Math.max(m.strengthMax ?? 0, e.strength ?? 1);
     m.bulb = Math.max(m.bulb, e.bulb);
     m.cap = Math.max(m.cap ?? 0, e.cap ?? 0) || undefined;
     m.alpha = Math.max(m.alpha ?? 0, e.alpha ?? 0) || undefined;
@@ -432,7 +436,9 @@ export function mergeByRoom(entries) {
   }
   for (const m of byRegion.values()) {
     m.raw = 1 - m.keepDark;
-    m.lift = m.toe + (1 - m.toe) * m.raw;
+    m.strength = m.strengthMax ?? 1;
+    m.lift = Math.min(1, m.strength * (m.toe + (1 - m.toe) * m.raw));
+    delete m.strengthMax;
     m.tint = m.tint.map(c => Math.min(1, c / (m.tintWeight || 1)));
     delete m.keepDark; delete m.tintWeight;
     m.patches = strongest(m.patches);

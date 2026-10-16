@@ -197,7 +197,7 @@
   "PENUMBRA.Bounce.On": "Bounce",
   "PENUMBRA.Bounce.OnHint": "Default: as this kind of light does in this scene (Scene config → Penumbra), or else in the world's settings. On / Off: this light always / never bounces. Where it lands inside an enclosed area (a room, a courtyard), the rest of that area is lifted; outdoors isn't.",
   "PENUMBRA.Bounce.Strength": "Strength",
-  "PENUMBRA.Bounce.StrengthHint": "How much an area lifts (1: the middle). Areas with more light landing in them, lighter floors and a roof lift more; light that comes in over low walls (a courtyard) bounces half as much, the rest escapes to the sky. Never past the light itself.",
+  "PENUMBRA.Bounce.StrengthHint": "Scales the bounce: 0.5 half as much, 2 twice as much (never past a share of the light itself). How much an area gets also depends on how much light lands in it, the floor (lighter bounces more) and a roof (light that comes in over low walls bounces half as much).",
   "PENUMBRA.Bounce.FloorBlend": "Colour",
   "PENUMBRA.Bounce.FloorBlendHint": "Light: the bounce is the light's own colour. Floor: it takes the colour of the floor where the light lands (read from the scene's background image; api.bounce.diagnose() shows what it read).",
   "PENUMBRA.Bounce.Toe": "Lift",

@@ -215,6 +215,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     { whole: true, region: 1, raw: 0.2, toe: 0, tint: [1, 1, 1], bulb: 1, litArea: 1, emitter: "b", patches: [{ x: 9, y: 9, r: 5, w: 0.4 }] }
   ]);
   check(merged.length === 1 && merged[0].patches.length === 2 && merged[0].patches[0].w === 1, "merged area: every light's patches, strongest first");
+  {
+    const one = (strength, raw = 0.4) => geo.mergeByRoom([{ whole: true, region: 7, raw, toe: 0.5, strength, tint: [1, 1, 1], bulb: 1, litArea: 1, emitter: "a", patches: [] }])[0].lift;
+    check(Math.abs(one(1) - 0.7) < 1e-9 && Math.abs(one(0.5) - 0.35) < 1e-9 && one(2) === 1 && one(0) === 0,
+      `Strength scales the bounce after Lift: 0.5 halves it, 2 doubles it up to full (${[one(0.5), one(1), one(2)].map(v => v.toFixed(2))})`);
+  }
   console.log(fails ? `bounce geometry: ${fails} FAILED` : `bounce geometry: ${passes} passed`);
   process.exit(fails ? 1 : 0);
 }

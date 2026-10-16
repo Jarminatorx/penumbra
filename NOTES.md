@@ -6,6 +6,10 @@ Terms (shared with heightmap-elevation and slow-doors): **Wall** = WallDocument 
 
 Feature design and history before the merge stay in the standalone NOTES (`soft-shadows/NOTES.md`, `spot/NOTES.md`, `sun/NOTES.md`). This file covers the merged module.
 
+## 0.13.2 (from testing: Strength barely did anything)
+- **Strength scales the bounce directly.** It used to sit inside the lift maths, before Lift (the floor: lift + (1 − lift) × raw), so with Lift 0.5 it only moved the top half, and `min(1, …)` saturated it. Now each light's lift = min(1, Strength × (Lift + (1 − Lift) × raw)), raw worked out at strength 1; merged areas use the strongest Strength among their lights. 0.5 is half the bounce, 2 twice (up to the light's cap). Look change: the default (1) is unchanged; other values now differ a lot more.
+- Test: bounce-geometry (0.5 halves, 2 doubles up to full, 0 none).
+
 ## 0.13.1 (adaptive strips for finite shadows)
 - The soft edge is exact (a disc-coverage formula per texel, only inside the penumbra wedges), so smaller bulbs already cost less: there are no blur steps. The one fixed cost was finite shadows (walls below the light, hanging walls, and the rare light right at a wall), whose disc area was integrated in 24 strips per texel whatever the edge's size. Now the strips follow the edge: about one per texel of its width on the mask (the bulb's image through the wall, `2R · max(1, dp/dl)`, stretched by how much taller the light is than the wall, up to ×8), from 4 up to the Quality cap (`finiteSteps`: 8 / 12 / 16 / 24 / 24, uniform `uMaxSteps`; unset = 24). A narrow edge can't show finer steps than its texels.
 - Test: soft-shader runs every finite-shadow scene again at 8 strips against the CPU reference (24): worst texel off by under 0.03, mean ≤ 0.0005.
