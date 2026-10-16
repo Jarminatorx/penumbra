@@ -303,10 +303,10 @@ function formFor(src) {
   return src._penumbraForm;
 }
 
-/** The lift as drawn: the planned lift (0–1) scaled to the light's cap (never past that share of full light). */
+/** The lift as drawn: a share of full light, from the planned lift and the light's cap (geo.drawnShare). */
 function drawnLift(src) {
   const b = src._penumbraBounce;
-  return (b?.lift ?? 0) * (Number(b?.cap) || geo.FORM.capBright);
+  return geo.drawnShare(b?.lift ?? 0, Number(b?.cap) || geo.FORM.capBright);
 }
 
 /*
@@ -330,7 +330,8 @@ function setLift(src, shaders) {
     const brightness = layer === "illumination";
     const maxBlended = brightness || layer === "background";
     u.bounceLift = maxBlended ? lift : Math.min(1, lift * (Number(b?.alpha) || 0.5));
-    u.bounceCap = cap;
+    // The form (glow near the patch) may go a little past the drawn lift, never past the most a bounce may be.
+    u.bounceCap = Math.min(geo.DRAWN_MAX, Math.max(cap, lift * geo.FORM.glowHigh));
     if (form.texture) u.bounceFormTex = form.texture;
     if ("bounceTint" in u) {
       const t = brightness ? (b?.tint ?? [1, 1, 1]) : [1, 1, 1];

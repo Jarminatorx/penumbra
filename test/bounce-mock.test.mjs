@@ -148,12 +148,12 @@ check(srcs.length === 9, `light not softened: one bounce light per shaded part o
 check(srcs.every(s => s.sourceId.startsWith("penumbra.bounce.part.AmbientLight.dir.")), `ids: penumbra.bounce.part.<light>.<n> (${srcs[0]?.sourceId})`);
 check(perception > 0, "lighting and vision refreshed");
 const lifts = srcs.map(s => s.layers.illumination.shader.uniforms.bounceLift);
-const drawn = s => s._penumbraBounce.lift * s._penumbraBounce.cap;
+const drawn = s => geo.drawnShare(s._penumbraBounce.lift, s._penumbraBounce.cap);
 check(srcs.every(s => s._penumbraBounce.cap === geo.FORM.capBright), "the directional light's bounce: capped at the bright share of full light");
-check(lifts.every((v, i) => Math.abs(v - drawn(srcs[i])) < 1e-9 && v > 0 && v <= geo.FORM.capBright), `brightness: bounceLift = its room's lift × the cap, never past it (${lifts.map(v => v.toFixed(3))})`);
+check(lifts.every((v, i) => Math.abs(v - drawn(srcs[i])) < 1e-9 && v > 0 && v <= geo.DRAWN_MAX), `brightness: bounceLift = drawnShare(lift, cap), never past DRAWN_MAX (${lifts.map(v => v.toFixed(3))})`);
 check(srcs.every(s => Math.abs(s.layers.coloration.shader.uniforms.bounceLift - drawn(s) * s._penumbraBounce.alpha) < 1e-9 && s._penumbraBounce.alpha === 0.5),
   "colour: the drawn lift at the light's own colour intensity (no boost: it washed rooms out)");
-check(srcs.every(s => s.layers.illumination.shader.uniforms.bounceCap === geo.FORM.capBright), "the shader caps the form at the same share");
+check(srcs.every(s => { const u = s.layers.illumination.shader.uniforms; return u.bounceCap >= geo.FORM.capBright && u.bounceCap <= geo.DRAWN_MAX; }), "the shader caps the form (the cap, or a touch above the drawn lift; never past DRAWN_MAX)");
 check(srcs.every(s => s.data.attenuation === 0 && s.data.walls === false && s.data.bright === s.data.dim), "flat light, no wall sweep (diffuse: it fills its area)");
 // The shape stops at the room.
 const inBox = (pts, room) => {

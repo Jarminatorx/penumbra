@@ -6,6 +6,11 @@ Terms (shared with heightmap-elevation and slow-doors): **Wall** = WallDocument 
 
 Feature design and history before the merge stay in the standalone NOTES (`soft-shadows/NOTES.md`, `spot/NOTES.md`, `sun/NOTES.md`). This file covers the merged module.
 
+## 0.13.3 (from testing 0.13.2: Strength stopped at 1, Lift did nothing)
+- 0.13.2 clamped the lift at 1 (min(1, Strength × …)), and the drawn bounce was lift × cap: past about Strength 1.3 everything sat at the clamp, so neither Strength nor Lift changed anything. Now the lift is unclamped (Strength × (Lift + (1 − Lift) × raw), 0 … ~2) and drawn through a soft ceiling, `geo.drawnShare(lift, cap) = min(0.95, cap × 2v / (v + 1))`: lift 1 gives the cap, more keeps adding, ever less, towards twice the cap; never past 0.95 of full light (`DRAWN_MAX`). The shader's form ceiling follows (`bounceCap` = the cap, or the drawn lift × glowHigh, up to DRAWN_MAX).
+- Look change: the default (Strength 1, Lift 0.5) is a little brighter (a 1/3-lit room: 0.48 of full light instead of 0.40); Strength 2 / Lift 1 reaches 0.8.
+- Tests: bounce-geometry (no flat top: more Strength always adds, Lift matters at Strength 2, never past DRAWN_MAX), bounce-mock (drawn = drawnShare).
+
 ## 0.13.2 (from testing: Strength barely did anything)
 - **Strength scales the bounce directly.** It used to sit inside the lift maths, before Lift (the floor: lift + (1 − lift) × raw), so with Lift 0.5 it only moved the top half, and `min(1, …)` saturated it. Now each light's lift = min(1, Strength × (Lift + (1 − Lift) × raw)), raw worked out at strength 1; merged areas use the strongest Strength among their lights. 0.5 is half the bounce, 2 twice (up to the light's cap). Look change: the default (1) is unchanged; other values now differ a lot more.
 - Test: bounce-geometry (0.5 halves, 2 doubles up to full, 0 none).

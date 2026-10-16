@@ -217,8 +217,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   check(merged.length === 1 && merged[0].patches.length === 2 && merged[0].patches[0].w === 1, "merged area: every light's patches, strongest first");
   {
     const one = (strength, raw = 0.4) => geo.mergeByRoom([{ whole: true, region: 7, raw, toe: 0.5, strength, tint: [1, 1, 1], bulb: 1, litArea: 1, emitter: "a", patches: [] }])[0].lift;
-    check(Math.abs(one(1) - 0.7) < 1e-9 && Math.abs(one(0.5) - 0.35) < 1e-9 && one(2) === 1 && one(0) === 0,
-      `Strength scales the bounce after Lift: 0.5 halves it, 2 doubles it up to full (${[one(0.5), one(1), one(2)].map(v => v.toFixed(2))})`);
+    check(Math.abs(one(1) - 0.7) < 1e-9 && Math.abs(one(0.5) - 0.35) < 1e-9 && Math.abs(one(2) - 1.4) < 1e-9 && one(0) === 0,
+      `Strength scales the bounce after Lift: 0.5 halves it, 2 doubles it (${[one(0.5), one(1), one(2)].map(v => v.toFixed(2))})`);
+    const d = v => geo.drawnShare(v, geo.FORM.capBright);
+    check(d(0) === 0 && Math.abs(d(1) - geo.FORM.capBright) < 1e-9 && d(0.5) < d(1) && d(1) < d(1.5) && d(1.5) < d(2) && d(2) < d(3) && d(10) <= geo.DRAWN_MAX,
+      `drawn: lift 1 = the cap, more keeps adding (no flat top), never past ${geo.DRAWN_MAX} (${[0.5, 1, 1.5, 2, 3].map(v => d(v).toFixed(3))})`);
+    const lifted = toe => geo.drawnShare(2 * (toe + (1 - toe) * 0.4), geo.FORM.capBright);
+    check(lifted(0) < lifted(0.5) && lifted(0.5) < lifted(1), `Lift still matters at Strength 2 (${[0, 0.5, 1].map(lifted).map(v => v.toFixed(3))})`);
   }
   console.log(fails ? `bounce geometry: ${fails} FAILED` : `bounce geometry: ${passes} passed`);
   process.exit(fails ? 1 : 0);

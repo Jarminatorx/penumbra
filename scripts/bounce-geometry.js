@@ -370,7 +370,7 @@ export function planBounce({ lit, litWalled = null, rooms, floorAt, cfg, lightCo
     // to the light's cap). Inside the lift maths it only moved the top half (Lift sets the floor) and saturated.
     const strength = Math.max(0, Number(cfg.strength ?? DEFAULTS.strength) || 0);
     const raw = liftAmount({ litArea, roomArea, albedo, strength: 1, toe: 0, open });
-    const lift = Math.min(1, strength * liftAmount({ litArea, roomArea, albedo, strength: 1, toe: cfg.toe, open }));
+    const lift = strength * liftAmount({ litArea, roomArea, albedo, strength: 1, toe: cfg.toe, open });
     if (lift < minLift) continue;
     const tint = bounceTint(floor, lightColor, cfg);
     // The light patch keeps its own light: only the shaded parts get bounce.
@@ -437,7 +437,7 @@ export function mergeByRoom(entries) {
   for (const m of byRegion.values()) {
     m.raw = 1 - m.keepDark;
     m.strength = m.strengthMax ?? 1;
-    m.lift = Math.min(1, m.strength * (m.toe + (1 - m.toe) * m.raw));
+    m.lift = m.strength * (m.toe + (1 - m.toe) * m.raw);
     delete m.strengthMax;
     m.tint = m.tint.map(c => Math.min(1, c / (m.tintWeight || 1)));
     delete m.keepDark; delete m.tintWeight;
@@ -519,6 +519,19 @@ export const FORM = {
   haloCapDim: 0.5,    // … (dim ones)
   glowMin: 2, glowMax: 8, glowShare: 0.5   // glow reach: half the area's reach, 2–8 grid squares
 };
+
+/**
+ * How bright a bounce is drawn (a share of full light) from its lift
+ * (Strength × (Lift + (1 − Lift) × raw), so 0 … ~2) and its light's cap:
+ * cap × 2v / (v + 1), so lift 1 gives the cap, and more keeps adding, ever
+ * less, towards twice the cap; never past DRAWN_MAX of full light. A hard
+ * clamp made Strength and Lift stop doing anything once it was reached.
+ */
+export const DRAWN_MAX = 0.95;
+export function drawnShare(lift, cap) {
+  const v = Math.max(0, Number(lift) || 0);
+  return Math.min(DRAWN_MAX, cap * 2 * v / (v + 1));
+}
 
 /**
  * The bounce's form at a point (the same maths as the shader; for tests):
