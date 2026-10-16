@@ -1896,11 +1896,16 @@ function composeOverlay(renderer) {
       renderer.render(mesh, { renderTexture: rt, clear: false });
       n++;
     } else if (src.constructor.penumbraLiftOnly) {
-      // Lifts its area by a share, never counts as missing light (Bounce): R = G = that share.
+      // Bounce: lifts its area by a share (R), never counts as missing light itself. The lights it
+      // bounces count as missing over its whole area, evenly (G = their shadow darkness): a spotlight's
+      // shadow otherwise darkened only the part of the room inside its beam, so the room outside the
+      // beam came out brighter than inside. (A sun's potential covers everything: unchanged.)
       const lift = Math.max(0, Math.min(1, Number(src._penumbraLift?.()) || 0));
-      if (lift > 0 && src.shape?.points?.length >= 6) {
-        const v = Math.round(lift * 255);
-        g.beginFill((v << 16) | (v << 8), 1).drawPolygon(src.shape.points).endFill();
+      let shade = 0;
+      for (const f of src._penumbraFeeds?.() ?? []) if (f && !f.destroyed && f[KEY]?.on) shade = Math.max(shade, lightConfig(f).darkness);
+      if ((lift > 0 || shade > 0) && src.shape?.points?.length >= 6) {
+        const r = Math.round(lift * 255), gv = Math.round(Math.max(lift, Math.min(1, shade)) * 255);
+        g.beginFill((r << 16) | (gv << 8), 1).drawPolygon(src.shape.points).endFill();
         hardN++;
       }
     } else if (src.shape?.points?.length >= 6) {

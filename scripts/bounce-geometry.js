@@ -406,10 +406,10 @@ export function planBounce({ lit, litWalled = null, rooms, floorAt, cfg, lightCo
 export function mergeByRoom(entries) {
   const out = [], byRegion = new Map();
   for (const e of entries) {
-    if (!e.whole) { out.push({ ...e, emitters: [e.emitter].filter(Boolean) }); continue; }
+    if (!e.whole) { out.push({ ...e, emitters: [e.emitter].filter(Boolean), feeds: [e.feed].filter(Boolean) }); continue; }
     let m = byRegion.get(e.region);
     if (!m) {
-      m = { ...e, tint: [0, 0, 0], tintWeight: 0, keepDark: 1, emitters: [], patches: [] };
+      m = { ...e, tint: [0, 0, 0], tintWeight: 0, keepDark: 1, emitters: [], feeds: [], patches: [] };
       byRegion.set(e.region, m);
       out.push(m);
     }
@@ -425,6 +425,7 @@ export function mergeByRoom(entries) {
     m.tintWeight += w;
     if (e.fade && !m.fade) { m.fade = true; m.sun = e.sun; m.sunAlpha = e.sunAlpha; }
     if (e.emitter) m.emitters.push(e.emitter);
+    if (e.feed && !m.feeds.includes(e.feed)) m.feeds.push(e.feed);
     m.patches.push(...(e.patches ?? []));
   }
   for (const m of byRegion.values()) {

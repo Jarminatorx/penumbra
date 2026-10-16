@@ -340,6 +340,17 @@ const result = await page.evaluate(async () => {
     out.overlay.umbraWithLift = { r: +(px3[o2] / 255).toFixed(3), g: +(px3[o2 + 1] / 255).toFixed(3), soft: !!lift.penumbraSoft?.on };
     canvas.effects.lightSources.delete(lift.sourceId);
     lift.destroy();
+    // A bounce area outside the light it bounces: that light's shadow darkness covers it evenly (G), lifted by its share (R).
+    class Fed extends LiftOnly { _penumbraFeeds() { return [src]; } }
+    const fed = new Fed({ sourceId: "penumbra.bounce.area.fed" });
+    fed.initialize({ x: -500, y: 100, bright: 40, dim: 40, walls: false, angle: 360, disabled: false });
+    canvas.effects.lightSources.set(fed.sourceId, fed);
+    api.flush();
+    const px4 = canvas.app.renderer.extract.pixels(texture);
+    const o4 = (Math.floor((100 - rect[1]) * scale) * W + Math.floor((-500 - rect[0]) * scale)) * 4;
+    out.overlay.fedOutside = { r: +(px4[o4] / 255).toFixed(3), g: +(px4[o4 + 1] / 255).toFixed(3), darkness: api.config?.(src)?.darkness ?? null };
+    canvas.effects.lightSources.delete(fed.sourceId);
+    fed.destroy();
     api.flush();
   }
   // The overlay follows the view: zoomed in ×2 on (20, 100), the overlay
@@ -578,6 +589,8 @@ expect(result.overlay?.umbraWithCone?.r > 0.95, "another (unsoftened) light ligh
 { const w = result.overlay?.umbraWithLift ?? {}, base = result.overlay?.umbra ?? {};
   expect(Math.abs(w.r - Math.max(base.r, 0.4)) < 0.02 && Math.abs(w.g - Math.max(base.g, 0.4)) < 0.02,
     `a lift-only light (Bounce) lifts the umbra by its share, light and range alike (${JSON.stringify(w)}, umbra ${JSON.stringify(base)})`); }
+{ const f = result.overlay?.fedOutside ?? {};
+  expect(Math.abs(f.r - 0.4) < 0.02 && f.g > 0.5, `a bounce area outside its light's range: that light's shadow covers it evenly, lifted by its share (${JSON.stringify(f)})`); }
 expect(result.previewValue === 1.5 && result.previewRefreshed && result.previewCleared, "settings preview (penumbra.softShadows.*): applied on input, refreshed, dropped on close");
 expect(Math.abs(result.enabled - (2 - 0.85)) < 1e-6 && result.maskIsRT && result.allLayers, `all three layer shaders (built at draw time) get the mask and are enabled; penumbraEnabled carries the shadow darkness (2 − 0.85: ${result.enabled})`);
 expect(result.injected && result.derivedName === "PenumbraSoftFakeIllumination", `v14 _createFragmentShader patched (${result.derivedName})`);

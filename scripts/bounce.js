@@ -447,6 +447,8 @@ function getSourceClass() {
     /** Soft Shadows' shadow overlay: lifts its area by this share (never counts as missing light). */
     static penumbraLiftOnly = true;
     _penumbraLift() { return drawnLift(this); }
+    /** The lights it bounces (their shadow overlay covers its whole area evenly, as a sun's does). */
+    _penumbraFeeds() { return this._penumbraBounce?.feeds ?? []; }
 
     static get _layers() {
       const layers = super._layers;
@@ -760,7 +762,7 @@ function planEmitter(e, ctx) {
   const dimSource = e.kind === "point" || e.kind === "token" || (e.kind === "spot" && e.source?.data?.bright === 0);
   const cap = dimSource ? geo.FORM.capDim : geo.FORM.capBright;
   const alpha = Math.min(1, Math.max(0, Number(e.doc?.config?.alpha ?? e.doc?.light?.alpha ?? 0.5)));
-  for (const b of plan) { b.fade = e.kind === "sun" && fade; b.sun = e.kind === "sun" ? e.source : null; b.sunAlpha = e.kind === "sun" ? alpha : undefined; b.emitter = e.key; b.cap = cap; b.alpha = alpha; }
+  for (const b of plan) { b.fade = e.kind === "sun" && fade; b.sun = e.kind === "sun" ? e.source : null; b.sunAlpha = e.kind === "sun" ? alpha : undefined; b.emitter = e.key; b.feed = e.source; b.cap = cap; b.alpha = alpha; }
   return { emitter: e.key, kind: e.kind, plan, lit, rooms };
 }
 

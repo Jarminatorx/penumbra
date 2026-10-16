@@ -158,6 +158,7 @@ const inBox = (pts, room) => {
 check(srcs.every(s => inBox(s.shape.points, s._penumbraBounce.piece)), "each bounce light's shape is clipped to its shaded part");
 check(srcs.every(s => s.constructor.penumbraLiftOnly === true && Math.abs(s._penumbraLift() - drawn(s)) < 1e-9),
   "Soft Shadows' overlay: a bounce light gives only its lift (so it lifts the sun's shadow overlay by that much)");
+check(srcs.every(s => s._penumbraFeeds().length === 1 && s._penumbraFeeds()[0] === sun.lightSource), "each bounce light knows the lights it bounces (their shadow covers its area evenly)");
 check(srcs.every(s => typeof s._penumbraSoftSpec !== "function" && !s.constructor.penumbraFinishesShapes), "no Soft Shadows mask of its own (walls moving cost it nothing)");
 const t0 = srcs[0].data.color;
 check(t0 === 0xfff2d0, `no floor image: tinted with the light's colour (${t0.toString(16)})`);
