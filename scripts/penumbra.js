@@ -52,7 +52,8 @@ Hooks.once("init", () => {
   const mod = game.modules.get(MODULE_ID);
   status.version = mod?.version ?? null;
   // Available from the start, so a broken feature can still be diagnosed.
-  if (mod) mod.api = { status: () => structuredClone(status) };
+  // handlesMovingEdges: Soft Shadows copes with edges that change every frame itself (door modules needn't throttle for it).
+  if (mod) mod.api = { status: () => structuredClone(status), handlesMovingEdges: true };
 
   registerGeneralSettings();
   lightConfig.registerSettings();
@@ -87,6 +88,7 @@ Hooks.once("ready", async () => {
   if (mod) {
     mod.api = {
       status: () => structuredClone(status),
+      handlesMovingEdges: true,
       debugDrag: () => lightConfig.debugDrag(),
       migrate: options => migrateWorld({ directional: directional.isActive(), ...options, force: true }),
       presets: { builtins: presets.BUILTINS, list: () => presets.userPresets({ fresh: true }), capture: presets.capture, apply: (doc, preset) => presets.applyPreset(doc?.document ?? doc, preset, { convert: lightConfig.convertLight }) },

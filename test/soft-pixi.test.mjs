@@ -354,12 +354,17 @@ const result = await page.evaluate(async () => {
   // whatever render target was bound as it found it.
   {
     const renderer = canvas.app.renderer;
-    src.initialize({ x: 20, y: 100, bright: 300, dim: 450, walls: true, angle: 360, disabled: false });
+    src.initialize({ x: 21, y: 100, bright: 300, dim: 450, walls: true, angle: 360, disabled: false });
     out.deferred = api.diagnose(src).pendingDraws === 1;
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     out.tickerDrew = api.diagnose(src).pendingDraws === 0;
     const probe = PIXI.RenderTexture.create({ width: 4, height: 4 });
     src.initialize({ x: 20, y: 100, bright: 300, dim: 450, walls: true, angle: 360, disabled: false });
+    flush();
+    // The same light again, nothing changed: its drawn mask is kept (no draw queued).
+    src.initialize({ x: 20, y: 100, bright: 300, dim: 450, walls: true, angle: 360, disabled: false });
+    out.unchangedKept = api.diagnose(src).pendingDraws === 0;
+    src.initialize({ x: 22, y: 100, bright: 300, dim: 450, walls: true, angle: 360, disabled: false });
     renderer.renderTexture.bind(probe);
     flush();
     out.rtRestored = renderer.renderTexture.current === probe;
@@ -461,6 +466,7 @@ const result = await page.evaluate(async () => {
           lit: [-400, -300, 400, -300, 400, 300, -400, 300], detect: "hard", hull: true, skipBounds: true, followView: follow };
       }
     }
+    soft._test.settleEdges();   // the walls set up so far are the scene's static walls
     const dl = new DirLike({ sourceId: "AmbientLight.dirlike" });
     // The source itself sits upstream with a radius covering the mask rect (like the real one in the padding).
     dl.initialize({ x: -1200, y: -300, bright: 2000, dim: 2000, walls: true, angle: 360, disabled: false });
@@ -568,7 +574,7 @@ expect(result.mask.mean < 0.003 && result.mask.bigFrac < 0.003,
 expect(result.shadowAbovePillar > 0.95 && result.litBelowLight < 0.05, "orientation: pillar shadow up, open floor down");
 expect(result.edgesFrom === "polygon" && result.belowWindowLit < 0.05, `walls taken from Foundry's polygon (${result.edgesFrom}); a wall Foundry ignores casts no shadow`);
 expect(result.viz?.added === 1 && result.viz.drawn >= 3 && result.viz.cleared, `Visualize: this light's shapes and bulb drawn, then cleared (${JSON.stringify(result.viz)})`);
-expect(result.deferred && result.tickerDrew && result.rtRestored, "masks drawn from the ticker, not inside initialize; render target restored");
+expect(result.deferred && result.tickerDrew && result.rtRestored && result.unchangedKept, "masks drawn from the ticker, not inside initialize; render target restored; re-initialized with nothing changed, the drawn mask is kept");
 expect(result.finite?.near > 0.95 && result.finite.mid > 0.6 && result.finite.beyond < 0.05 && result.finite.heights?.low === 1 && result.finite.heights?.finite === 1
   && result.finite.wall?.bounds === "flags.wall-height" && result.finite.wall?.top === 10,
   `finite shadow (v14 wall: id "wall.<id>", no object, flags; API returns nulls): a 10 ft wall under a 20 ft light shades ~100 px behind it, then light (${JSON.stringify(result.finite)})`);

@@ -87,5 +87,22 @@ const fs = await import("node:fs");
 const dirSrc = fs.readFileSync(new URL("../scripts/directional.js", import.meta.url), "utf8");
 check(/if \(edge\.heightBounds\) return null;/.test(dirSrc), "directional: doorway edges left out of the parallel lit shape");
 
+// 6. Moving edges (any module's): new or moved in the last 500 ms = moving; the canvas's edges at the start are static.
+{
+  const { isDynamicEdge, settleEdges } = soft._test;
+  settleEdges();
+  const t = 1e6;
+  check(isDynamicEdge(plainEdge, t) === false && isDynamicEdge(rising, t) === false, "edges present at the start are static (heightBounds alone doesn't make an edge moving)");
+  const panel = { id: "any-module.panel", a: { x: 0, y: 0 }, b: { x: 50, y: 0 }, light: 20 };
+  check(isDynamicEdge(panel, t) === true, "a new edge is moving");
+  check(isDynamicEdge(panel, t + 100) === true, "…for a while");
+  panel.b = { x: 55, y: 0 };
+  check(isDynamicEdge(panel, t + 200) === true && isDynamicEdge(panel, t + 600) === true, "an edge that moves stays moving");
+  check(isDynamicEdge(panel, t + 800) === false, "…and folds back into the static walls once it stays put (500 ms)");
+  plainEdge.b = { x: 110, y: 0 };
+  check(isDynamicEdge(plainEdge, t + 900) === true, "a static edge that moves becomes moving");
+  plainEdge.b = { x: 100, y: 0 };
+}
+
 console.log(fails ? `soft heights: ${fails} FAILED` : `soft heights: ${passes} passed`);
 process.exit(fails ? 1 : 0);

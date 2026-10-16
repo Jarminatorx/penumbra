@@ -165,6 +165,9 @@ let active = false;
 export const isActive = () => active;
 
 function installHooks() {
+  // Anything that can change what a wall does without changing its edges (heights in its flags, the default
+  // wall height): every light's static wall key goes stale.
+  for (const h of ["createWall", "updateWall", "deleteWall"]) Hooks.on(h, () => { wallEpoch++; });
   Hooks.on("canvasTearDown", () => {
     clearViz();
     clearTimeout(viewTimer);
@@ -173,6 +176,8 @@ function installHooks() {
     destroyOverlay();
     for (const cache of wallCaches.values()) destroyCache(cache);
     wallCaches.clear();
+    wallEpoch++;
+    edgeMotion.seen.clear(); edgeMotion.seeded = false;
     clearDebugSprites();
   });
 
@@ -534,7 +539,7 @@ function finishShapes(source) {
       const hard = source.shape;
       const spec = st.spec = softSpec(source);
       let detect = hard, mode = "hard";
-      if (spec.detect !== "hard") ({ shape: detect, mode } = litShape(source, hard, spec));
+      if (spec.detect !== "hard") ({ shape: detect, mode } = detectShapeFor(source, hard, spec));
       let lit = spec.lit;
       if (!lit) {
         lit = [];
@@ -551,7 +556,11 @@ function finishShapes(source) {
       st.hardShape = hard;
       st.detectShape = detect;
       source.shape = shapeLike(hard, lit);
-      st.shapeInfo = `${spec.lit ? "rect" : "circle"}, detect ${mode} ${(performance.now() - t0).toFixed(1)}ms`;
+      const ms = performance.now() - t0;
+      st.shapeInfo = `${spec.lit ? "rect" : "circle"}, detect ${mode} ${ms.toFixed(1)}ms`;
+      perf.shapes++; perf.shapeMs += ms;
+      const p = (st.perf ??= { n: 0, ms: 0, max: 0, last: 0, shapeMs: 0, shapes: 0 });
+      p.shapes++; p.shapeMs += ms;
     } catch (err) {
       st.shapeInfo = `error: ${err.message}`;
       console.error(`${MODULE_ID} | soft-shadows | failed to widen the light's shape; kept the hard one`, err);
@@ -762,6 +771,46 @@ function polyArea(pts) {
   let a = 0;
   for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) a += pts[j] * pts[i + 1] - pts[i] * pts[j + 1];
   return Math.abs(a) / 2;
+}
+
+/*
+ * The detection shape costs SHAPE_SAMPLES + 1 of Foundry's sweeps (a
+ * spotlight's re-aim or a moving door re-initializes its light every frame).
+ * So: the same hard shape and bulb as last time, the same detection shape;
+ * a new one at most every DETECT_MIN_MS, the last state always computed
+ * shortly after (trailing), so tokens' visibility catches up.
+ */
+const DETECT_MIN_MS = 100;
+function hardKey(hard, spec) {
+  const P = hard.points ?? [];
+  let h = 0;
+  for (let i = 0; i < P.length; i++) h = (h * 31 + Math.round(P[i] * 4)) | 0;
+  return `${P.length}|${h}|${Math.round(spec.x)},${Math.round(spec.y)},${Math.round(spec.bulb)},${Math.round(spec.radius)}`;
+}
+function detectShapeFor(source, hard, spec) {
+  const st = source[KEY];
+  const key = hardKey(hard, spec);
+  const dc = st.detectCache;
+  if (dc?.key === key) { perf.sweepsSkipped++; return { shape: dc.shape, mode: `${dc.mode} (kept)` }; }
+  const now = performance.now();
+  if (dc && now - dc.at < DETECT_MIN_MS) {
+    perf.sweepsSkipped++;
+    clearTimeout(st.detectTimer);
+    st.detectTimer = setTimeout(() => {
+      if (source.destroyed || st.hardShape !== hard || !st.spec) return;
+      try {
+        const out = litShape(source, hard, st.spec);
+        let detect = out.shape;
+        if (typeof source._penumbraClipShape === "function" && detect !== hard) detect = shapeLike(hard, source._penumbraClipShape(detect.points));
+        st.detectCache = { key, shape: detect, mode: out.mode, at: performance.now() };
+        st.detectShape = detect;
+      } catch (err) { console.error(`${MODULE_ID} | soft-shadows | detection shape failed`, err); }
+    }, DETECT_MIN_MS);
+    return { shape: dc.shape, mode: `${dc.mode} (throttled)` };
+  }
+  const out = litShape(source, hard, spec);
+  st.detectCache = { key, shape: out.shape, mode: out.mode, at: now };
+  return out;
 }
 
 /**
@@ -1206,6 +1255,51 @@ function wallReport(source, edges, heights, spec) {
   return out;
 }
 
+/*
+ * Static and moving walls. Edges that change frame by frame (a door module
+ * animating a door, animated walls, macros) would otherwise change every
+ * light's wall signature each frame: a whole new graph, GPU buffers and hulls
+ * (for a directional light, every wall in the scene). Nothing here is keyed on
+ * any module: an edge that was added or moved in the last MOVING_MS counts as
+ * moving. Each light keeps its static walls' cache (keyed by the edges
+ * themselves, cheap to compare) and draws its moving ones from a small graph
+ * of their own, rebuilt as they move, never touching the static cache or the
+ * shared one (whose entries they'd evict). An edge that stays put for
+ * MOVING_MS folds back into the static walls (one rebuild).
+ * The edges present when the canvas is drawn start as static.
+ */
+let wallEpoch = 0;
+const MOVING_MS = 500;
+const edgeMotion = { seen: new Map(), seeded: false, checks: 0 };
+const edgeShape = e => `${e.a.x},${e.a.y},${e.b.x},${e.b.y},${e.light ?? ""},${e.direction ?? ""}`;
+function seedEdgeMotion() {
+  edgeMotion.seen.clear();
+  for (const e of canvas?.edges?.values?.() ?? []) if (e?.a && e?.b) edgeMotion.seen.set(e.id ?? edgeShape(e), { shape: edgeShape(e), at: -Infinity, used: performance.now() });
+  edgeMotion.seeded = true;
+}
+export function isDynamicEdge(edge, now = performance.now()) {
+  if (!edge?.a || !edge?.b) return false;
+  if (!edgeMotion.seeded) seedEdgeMotion();
+  const id = edge.id ?? edgeShape(edge), shape = edgeShape(edge);
+  const rec = edgeMotion.seen.get(id);
+  if (!rec) { edgeMotion.seen.set(id, { shape, at: now, used: now }); return true; }
+  rec.used = now;
+  if (rec.shape !== shape) { rec.shape = shape; rec.at = now; return true; }
+  return now - rec.at < MOVING_MS;
+}
+/** Forget edges not seen for a while (ids of edges long gone). */
+function pruneEdgeMotion(now = performance.now()) {
+  if (++edgeMotion.checks % 500) return;
+  for (const [id, rec] of edgeMotion.seen) if (now - rec.used > 30000) edgeMotion.seen.delete(id);
+}
+
+/** A cheap, order-dependent key of an edge list (Foundry hands them in a stable order). */
+function edgeKey(edges) {
+  let out = "";
+  for (const e of edges) out += `${e.id ?? ""}:${e.a.x},${e.a.y},${e.b.x},${e.b.y},${e.light ?? ""},${e.direction ?? ""};`;
+  return out;
+}
+
 /** Content signature of a segment list (order-independent). */
 function segmentSignature(segments) {
   const keys = segments.map(s => `${Math.round(s.ax * 2)},${Math.round(s.ay * 2)},${Math.round(s.bx * 2)},${Math.round(s.by * 2)},${s.weight},${s.oneWay},${s.topA},${s.topB},${s.botA},${s.botB}`);
@@ -1222,9 +1316,11 @@ function getWallCache(segments) {
   const sig = segmentSignature(segments);
   let cache = wallCaches.get(sig);
   if (cache) {
+    perf.hits++;
     wallCaches.delete(sig); wallCaches.set(sig, cache);   // mark most recently used
     return cache;
   }
+  perf.misses++;
   while (wallCaches.size >= MAX_CACHES) {
     const [oldSig, old] = wallCaches.entries().next().value;
     if (old.users > 0 && wallCaches.size < 4 * MAX_CACHES) break;   // keep caches lights still draw from
@@ -1235,7 +1331,7 @@ function getWallCache(segments) {
   return cache;
 }
 
-function buildWallCache(segments, sig) {
+function buildWallCache(segments, sig, { dynamic = false } = {}) {
   const t0 = performance.now();
   const graph = buildWallGraph(segments);
   const buffers = buildBuffers(graph, PIXI.utils.earcut);
@@ -1264,7 +1360,9 @@ function buildWallCache(segments, sig) {
     cache.fill = makeMesh(g, cache.fillShader, PIXI.BLEND_MODES.ADD);
     cache.fillErase = makeMesh(g, cache.fillShader, PIXI.BLEND_MODES.ERASE);
   }
-  log(`walls built segments=${graph.edges.length} faces=${graph.faces.length} ms=${(performance.now() - t0).toFixed(1)}`);
+  const ms = performance.now() - t0;
+  if (dynamic) perf.dynBuilds++; else { perf.builds++; perf.buildMs += ms; }
+  if (!dynamic) log(`walls built segments=${graph.edges.length} faces=${graph.faces.length} ms=${ms.toFixed(1)}`);
   return cache;
 }
 
@@ -1300,12 +1398,34 @@ function updateMask(source) {
   if (from === "none") { logOnce("edges", "no edges for this light; left hard-edged"); setEnabled(source, false); return; }
 
   const t0 = performance.now();
-  const segments = edgesToSegments(edges, from, heights, spec.skipBounds);
-  const cache = getWallCache(segments);
+  // Static walls: the cached graph while this light's static edges (and their heights) stay the same.
+  const staticEdges = [], dynamicEdges = [];
+  const now = performance.now();
+  for (const e of edges) (isDynamicEdge(e, now) ? dynamicEdges : staticEdges).push(e);
+  pruneEdgeMotion(now);
+  const staticKey = `${wallEpoch}|${from}|${heights.z}|${heights.floor}|${spec.skipBounds}|${edgeKey(staticEdges)}`;
+  let cache, segments;
+  if (st.staticKey === staticKey && st.cache && !st.cache.destroyed) {
+    cache = st.cache;
+    segments = st.segments;
+    perf.keyHits++;
+  } else {
+    segments = edgesToSegments(staticEdges, from, heights, spec.skipBounds);
+    cache = getWallCache(segments);
+    st.staticKey = staticKey;
+    st.segments = segments;
+  }
   if (st.cache !== cache) {
     if (st.cache) st.cache.users--;
     cache.users++;
     st.cache = cache;
+  }
+  // Dynamic walls: a small graph of their own (this light's), rebuilt only when they change.
+  const dynSegments = edgesToSegments(dynamicEdges, from, heights, spec.skipBounds);
+  const dynSig = dynSegments.length ? segmentSignature(dynSegments) : null;
+  if ((st.dyn?.sig ?? null) !== dynSig) {
+    if (st.dyn) { st.dyn.hull?.mesh?.destroy(); st.dyn.hull?.geometry?.destroy(); destroyCache(st.dyn.cache); }
+    st.dyn = dynSig ? { sig: dynSig, cache: buildWallCache(dynSegments, dynSig, { dynamic: true }), hull: null } : null;
   }
   st.edgesFrom = from;
   const { x, y, bulb, range } = spec;
@@ -1321,8 +1441,8 @@ function updateMask(source) {
   const maskRect = fitted.rect;
   const [rx, ry, rw, rh] = maskRect;
   const { tw, th } = fitted;
-  if (!st.rt || st.rt.destroyed) st.rt = PIXI.RenderTexture.create({ width: tw, height: th, resolution: 1 });
-  else if (st.rt.width !== tw || st.rt.height !== th) st.rt.resize(tw, th);
+  if (!st.rt || st.rt.destroyed) { st.rt = PIXI.RenderTexture.create({ width: tw, height: th, resolution: 1 }); st.rtGen = (st.rtGen ?? 0) + 1; }
+  else if (st.rt.width !== tw || st.rt.height !== th) { st.rt.resize(tw, th); st.rtGen = (st.rtGen ?? 0) + 1; }
   const rect = new Float32Array(maskRect);
   const texels = new Float32Array([tw, th]);
   // Where the mask sits in the light's own vUvs (its bounding square).
@@ -1355,20 +1475,51 @@ function updateMask(source) {
     }
     hull = st.hull;
   }
+  // The dynamic walls' hull (far lights): rebuilt with them, or when the light / mask moves.
+  let dyn = null;
+  if (st.dyn) {
+    const dc = st.dyn.cache;
+    dyn = { cache: dc, loc: locateLight(dc.graph, x, y), hull: null };
+    if (spec.hull && dc.graph.edges.length) {
+      const key = `${st.dyn.sig}|${x.toFixed(1)},${y.toFixed(1)},${bulb.toFixed(2)}|${maskRect.map(v => v.toFixed(1)).join(",")}`;
+      if (st.dyn.hull?.key !== key) {
+        st.dyn.hull?.mesh?.destroy();
+        st.dyn.hull?.geometry?.destroy();
+        const b = buildHullBuffers(dc.graph, { x, y, r: bulb }, maskRect);
+        const geometry = new PIXI.Geometry()
+          .addAttribute("aSegment", b.aSegment, 4)
+          .addAttribute("aInfo", b.aInfo, 4)
+          .addAttribute("aFaces", b.aFaces, 2)
+          .addAttribute("aBounds", b.aBounds, 4)
+          .addAttribute("aPos", b.aPos, 2)
+          .addIndex(b.index);
+        dc.hullShader ??= PIXI.Shader.from(WEDGE_VERT_HULL, WEDGE_FRAG, {
+          uRect: new Float32Array(4), uSize: new Float32Array(2), uLight: new Float32Array(4), uCFace: 0, uLightZ: 1e30, uFloor: 0
+        });
+        st.dyn.hull = { key, mesh: makeMesh(geometry, dc.hullShader, PIXI.BLEND_MODES.ADD), geometry };
+      }
+      dyn.hull = st.dyn.hull;
+    }
+  }
 
   const k = pxPerUnit();
-  st.heights = { ...heights, low, finite: segments.filter(sg => Number.isFinite(sg.topA) || Number.isFinite(sg.botA)).length };
+  st.heights = { ...heights, low, finite: [...segments, ...dynSegments].filter(sg => Number.isFinite(sg.topA) || Number.isFinite(sg.botA)).length, dynamic: dynSegments.length };
   st.wallReport = debug || st.wantReport ? wallReport(source, edges, heights, spec) : null;
-  st.job = {
-    cache, loc, rect, texels, hull, light: new Float32Array([x, y, bulb, range]),
-    lightZ: heights.z != null ? heights.z * k : 1e30, floor: heights.floor * k
-  };
-  queueDraw(source);
+  const lightZ = heights.z != null ? heights.z * k : 1e30, floorPx = heights.floor * k;
+  // Nothing that changes the mask changed (a lighting refresh with the same walls, a tile turning): keep the drawn one.
+  const drawKey = `${cache.sig}|${dynSig}|${loc.face}|${loc.containing.join(",")}|${maskRect.join(",")}|${tw}x${th}|${x},${y},${bulb},${range}|${lightZ}|${floorPx}|${hull?.key ?? ""}|${dyn?.hull?.key ?? ""}|${st.rtGen ?? 0}`;
+  if (st.drawnKey === drawKey && !st.job) {
+    perf.unchanged++;
+  } else {
+    st.job = { cache, loc, rect, texels, hull, dyn, light: new Float32Array([x, y, bulb, range]), lightZ, floor: floorPx, key: drawKey };
+    queueDraw(source);
+  }
 
   st.rect = rect;
   // In v14 the layer shaders may not exist yet (built when meshes are drawn);
   // the _drawMesh wrapper hands them the mask then.
   const patched = setEnabled(source, true).replace(/^0\/0$/, "pending");
+  if (!st.wantReport) recordTiming(source, st, performance.now() - t0);
   drawDebugSprite(source);
   if (debug) {
     log(`mask light=${source.sourceId} x=${x.toFixed(0)} y=${y.toFixed(0)} range=${range.toFixed(0)} bulb=${bulb.toFixed(1)}`
@@ -1387,6 +1538,60 @@ function updateMask(source) {
  */
 const pendingDraws = new Set();
 let drawTickerOn = false;
+/** Mask drawing per frame, ms: past it, the remaining lights are drawn next frame (from their latest state). */
+const DRAW_BUDGET_MS = 6;
+
+/*
+ * Timing (diagnose().perf, api.perf()): per light, how long its mask update
+ * takes; overall, wall cache hits / misses, builds, draws, unchanged masks
+ * kept and draws deferred to the next frame.
+ */
+const perf = { since: performance.now(), hits: 0, misses: 0, keyHits: 0, builds: 0, buildMs: 0, dynBuilds: 0, draws: 0, unchanged: 0, deferred: 0, shapeMs: 0, shapes: 0, sweepsSkipped: 0 };
+function resetPerf() {
+  for (const k of Object.keys(perf)) perf[k] = 0;
+  perf.since = performance.now();
+  for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?.[KEY]) src[KEY].perf = null;
+}
+/** What kind of light a source is, for timing. */
+function sourceKind(source) {
+  const name = source?.constructor?.name ?? "";
+  if (/Spot/i.test(name)) return "spot";
+  if (/Directional/i.test(name)) return "directional";
+  if (/Bounce/i.test(name)) return "bounce";
+  if (source?.object?.document?.documentName === "Token") return "token";
+  return "point";
+}
+function recordTiming(source, st, ms) {
+  const p = (st.perf ??= { n: 0, ms: 0, max: 0, last: 0, shapeMs: 0, shapes: 0 });
+  p.n++; p.ms += ms; p.last = ms; p.max = Math.max(p.max, ms);
+}
+function perfReport() {
+  const secs = Math.max(0.001, (performance.now() - perf.since) / 1000);
+  const lights = [], byKind = {};
+  for (const src of canvas?.effects?.lightSources?.values?.() ?? []) {
+    const p = src?.[KEY]?.perf;
+    if (!p?.n) continue;
+    const kind = sourceKind(src);
+    lights.push({ id: src.sourceId, kind, updates: p.n, perSec: +(p.n / secs).toFixed(1), avgMs: +(p.ms / p.n).toFixed(2), lastMs: +p.last.toFixed(2), maxMs: +p.max.toFixed(2),
+      shapeAvgMs: p.shapes ? +(p.shapeMs / p.shapes).toFixed(2) : 0, walls: src[KEY].cache?.graph.edges.length ?? 0, dynamicWalls: src[KEY].dyn?.cache.graph.edges.length ?? 0,
+      mask: src[KEY].rt ? `${src[KEY].rt.width}x${src[KEY].rt.height}` : "none" });
+    const k = (byKind[kind] ??= { lights: 0, updates: 0, ms: 0, shapeMs: 0, shapes: 0 });
+    k.lights++; k.updates += p.n; k.ms += p.ms; k.shapeMs += p.shapeMs; k.shapes += p.shapes;
+  }
+  for (const k of Object.values(byKind)) {
+    k.avgMaskMs = +(k.ms / Math.max(1, k.updates)).toFixed(2);
+    k.avgShapeMs = +(k.shapeMs / Math.max(1, k.shapes)).toFixed(2);
+    delete k.ms; delete k.shapeMs;
+  }
+  const rate = v => +(v / secs).toFixed(1);
+  return {
+    seconds: +secs.toFixed(1),
+    cache: { hitsPerSec: rate(perf.hits + perf.keyHits), missesPerSec: rate(perf.misses), staticBuilds: perf.builds, avgBuildMs: perf.builds ? +(perf.buildMs / perf.builds).toFixed(2) : 0, dynamicBuilds: perf.dynBuilds, cached: wallCaches.size },
+    masks: { drawnPerSec: rate(perf.draws), unchangedPerSec: rate(perf.unchanged), deferredPerSec: rate(perf.deferred) },
+    shapes: { perSec: rate(perf.shapes), avgMs: perf.shapes ? +(perf.shapeMs / perf.shapes).toFixed(2) : 0, sweepsSkipped: perf.sweepsSkipped },
+    byKind, lights
+  };
+}
 
 function queueDraw(source) {
   pendingDraws.add(source);
@@ -1412,10 +1617,18 @@ function flushDraws() {
   pendingDraws.clear();
   if (sources.length) overlayState.dirty = true;
   const prev = renderer.renderTexture.current ?? null;
+  const t0 = performance.now();
   try {
-    for (const source of sources) {
-      try { drawMask(renderer, source); }
-      catch (err) { fail(source, err); }
+    // Never trail: past the frame budget, the rest wait for the next frame. Each light keeps only its
+    // latest job, so the states in between are dropped and shadows catch up with the walls at once.
+    for (let i = 0; i < sources.length; i++) {
+      if (i > 0 && performance.now() - t0 > DRAW_BUDGET_MS) {
+        for (const s of sources.slice(i)) pendingDraws.add(s);
+        perf.deferred += sources.length - i;
+        break;
+      }
+      try { drawMask(renderer, sources[i]); }
+      catch (err) { fail(sources[i], err); }
     }
     if (overlayState.dirty) {
       overlayState.dirty = false;
@@ -1683,7 +1896,7 @@ function composeOverlay(renderer) {
 function drawMask(renderer, source) {
   const st = source[KEY];
   const job = st?.job;
-  if (!job || !st.rt || st.rt.destroyed || job.cache.destroyed || source.destroyed || job.hull?.mesh?.destroyed) return;
+  if (!job || !st.rt || st.rt.destroyed || job.cache.destroyed || source.destroyed || job.hull?.mesh?.destroyed) { if (st) st.drawnKey = null; return; }
   st.job = null;
   const { cache, loc, rect, texels } = job;
   // Clear: dark everywhere if the light is in a closed room (its room is
@@ -1713,6 +1926,19 @@ function drawMask(renderer, source) {
     u.uFloor = job.floor;
     renderer.render(wedge, { renderTexture: st.rt, clear: false });
   }
+  // The dynamic walls (moving door panels), added on top: their own small graph, no fill.
+  const dw = job.dyn ? (job.dyn.hull ? job.dyn.hull.mesh : job.dyn.cache.wedge) : null;
+  if (dw && !dw.destroyed && !job.dyn.cache.destroyed) {
+    const u = dw.shader.uniforms;
+    u.uRect = rect; u.uSize = texels;
+    u.uLight = job.light;
+    u.uCFace = job.dyn.loc.face;
+    u.uLightZ = job.lightZ;
+    u.uFloor = job.floor;
+    renderer.render(dw, { renderTexture: st.rt, clear: false });
+  }
+  st.drawnKey = job.key;
+  perf.draws++;
 }
 
 /** Alpha must be 1 with red: PIXI premultiplies the clear colour by its alpha. */
@@ -1947,7 +2173,8 @@ function diagnose(source) {
     sweeps: (st?.sweeps ?? []).map(({ flat, ...rest }) => rest),
     spec: st?.spec ? { x: Math.round(st.spec.x), y: Math.round(st.spec.y), bulb: Math.round(st.spec.bulb), range: Math.round(st.spec.range), rect: st.spec.rect.map(Math.round), hull: st.spec.hull, detect: st.spec.detect, heights: st.spec.heights } : null,
     maskRect: st?.uvRect ? [...st.uvRect].map(v => +v.toFixed(4)) : null,
-    failures: { ...shaderFailures }, drawSwaps: shaderSwaps.count, layers: {}
+    failures: { ...shaderFailures }, drawSwaps: shaderSwaps.count, layers: {},
+    perf: perfReport()
   };
   for (const [name, layer] of Object.entries(source.layers ?? {})) {
     const sh = layer?.shader ?? layer?.mesh?.shader;
@@ -1974,7 +2201,7 @@ function diagnose(source) {
 
 /** The feature's API: game.modules.get("penumbra").api.softShadows. */
 /** Internals for the Node tests (test/soft-heights.test.mjs). */
-export const _test = { wallBounds, edgeHeightBounds, isOpenDoor, lightEdges, edgesToSegments };
+export const _test = { wallBounds, edgeHeightBounds, isOpenDoor, lightEdges, edgesToSegments, isDynamicEdge, perfReport, resetPerf, perf: () => perf, settleEdges: () => seedEdgeMotion(), stateOf: source => source?.[KEY] ?? null };
 
 export function ready() {
   return {
@@ -1993,6 +2220,9 @@ export function ready() {
     /** The shadow overlay's texture, its world rect [x, y, w, h] and texels per px (debugging). */
     overlay: () => ({ texture: overlayState.rt, rect: overlayState.rect, scale: overlayState.scale }),
     /** Print and return shader diagnostics for a light source (default: the first softened one). */
-    diagnose
+    diagnose,
+    /** Timing since the last reset: mask updates per light and per kind, wall cache hits / misses per second, draws. perf(true) resets. */
+    perf: (reset = false) => { const out = perfReport(); if (reset) resetPerf(); console.log(`${MODULE_ID} | soft-shadows | perf`, out); return out; },
+    resetPerf
   };
 }
