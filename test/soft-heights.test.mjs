@@ -72,6 +72,18 @@ check(new Set(ids(r)).size === r.edges.length, "no edge added twice");
 r = lightEdges(source, { z: null, floor: 0 }, spec);
 check(JSON.stringify(ids(r)) === JSON.stringify(["sd.full", "wall.plain"]), `light with no height: only doorway edges as tall as their wall (${ids(r)})`);
 
+// 3b. A wall exactly in line with the light (Foundry's sweep leaves it out): added back, it still casts a soft shadow.
+{
+  const { inLineWith } = soft._test;
+  const vert = { id: "wall.inline", type: "wall", light: 20, a: { x: 250, y: -300 }, b: { x: 250, y: 0 } };
+  check(inLineWith(vert, 250, 100) && !inLineWith(vert, 251, 100) && !inLineWith(vert, 250, -100), "inLineWith: on the wall's line beyond its end only (not off it, not on the wall)");
+  levelEdges.set(vert.id, vert);
+  const got = lightEdges(source, { z: null, floor: 0 }, spec);
+  check(got.edges.includes(vert), `a wall seen exactly edge-on is added (${got.edges.map(e => e.id)})`);
+  check(!lightEdges(source, { z: null, floor: 0 }, { ...spec, x: 251 }).edges.includes(vert), "…and only then (Foundry's own sweep has it otherwise)");
+  levelEdges.delete(vert.id);
+}
+
 // 4. edgesToSegments: rising door lets light under it, sinking door has a finite top.
 const k = 100 / 5;
 const seg = (e, heights, from = "polygon") => edgesToSegments([e], from, heights)[0];

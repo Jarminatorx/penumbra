@@ -15,12 +15,12 @@
  * - per enclosed area with sun: lift (sunlit share, floor brightness under the
  *   sun, Strength, Toe) and tint (floor colour under the sun, Floor colour
  *   blend, Saturation); its parts NOT in sun each get one client-side light
- *   source: flat, clipped to that part, scaled down to the lift in its shaders,
- *   walls always stopping it fully, softened by Soft Shadows with a bulb the
- *   size of the sun patch. Real light sources, so they count for vision.
- * Rebuilt (throttled) when a directional light re-initializes (moves, orbits,
- * is dragged, sheet edits), walls change or the canvas is drawn; nothing per
- * frame otherwise.
+ *   source: flat, clipped to that part, scaled down to the lift in its shaders.
+ *   Diffuse: no wall sweep and no Soft Shadows mask of its own (it fills its
+ *   part, round corners too). Real light sources, so they count for vision.
+ * Rebuilt (throttled) when a light re-initializes (moves, orbits, is dragged,
+ * sheet edits) or the canvas is drawn; while walls move, nothing until they
+ * settle. A bounce light whose area comes out the same is kept as it is.
  *
  * Settings: bounce.enabled (world master toggle, off by default while
  * experimental), bounce.debug (client: log, draw areas and patches).
@@ -431,41 +431,22 @@ function followSun() {
 /*  The bounce light source                     */
 /* -------------------------------------------- */
 
-const BOUNCE_POTENTIAL = {
-  key: "bounce",
-  glsl: `
-#define PENUMBRA_LIFT_ONLY
-${FORM_GLSL}
-uniform float uLift;
-float penumbraPotential(vec2 uv) {
-  if (length(uv * 2.0 - 1.0) > 1.0) return -1.0;
-  return uLift * bounceForm(uv, uLift);
-}
-`,
-  uniforms: { uLift: 0, ...FORM_UNIFORMS() }
-};
-
 let BounceLightSource = null;
 
+/*
+ * A bounce light is diffuse: it fills its area (wrapping round corners, as
+ * bounced light does) and needs no shadows of its own. So it never sweeps
+ * walls (walls: false; its lit area is its part of the area) and has no Soft
+ * Shadows mask: walls moving cost it nothing, and it is only replaced when its
+ * area changes, once the walls have settled.
+ */
 function getSourceClass() {
   if (BounceLightSource) return BounceLightSource;
   const Base = foundry.canvas.sources.PointLightSource;
   BounceLightSource = class BounceLightSource extends Base {
-    /** Soft Shadows: we call finishShapes after clipping to the room. */
-    static penumbraFinishesShapes = true;
-    /**
-     * Soft Shadows' shadow overlay: a bounce light gives its lift where it
-     * reaches and never counts as missing light (lift only: no dark circles
-     * where it's blocked), so the sun's shadow overlay is lifted by the same
-     * share as the lighting, no more.
-     */
-    static penumbraPotential = BOUNCE_POTENTIAL;
-    _penumbraPotentialUniforms() {
-      const form = formFor(this);
-      const out = { uLift: drawnLift(this) };
-      for (const k of FORM_KEYS) out[k] = form[k];
-      return out;
-    }
+    /** Soft Shadows' shadow overlay: lifts its area by this share (never counts as missing light). */
+    static penumbraLiftOnly = true;
+    _penumbraLift() { return drawnLift(this); }
 
     static get _layers() {
       const layers = super._layers;
@@ -481,7 +462,7 @@ function getSourceClass() {
       return shaders;
     }
 
-    /** Foundry's sweep, clipped to its shaded part of the area; then soft shadows (if on). */
+    /** Its part of the area (no wall sweep: walls: false gives the plain circle). */
     _createShapes() {
       super._createShapes();
       const part = this._penumbraBounce?.piece;
@@ -489,23 +470,6 @@ function getSourceClass() {
         const clipped = largestOf(geo.clip("intersection", [this.shape.points], [part], globalThis.ClipperLib));
         replaceShapePoints(this.shape, clipped ?? [this.x, this.y, this.x + 0.5, this.y, this.x, this.y + 0.5]);
       }
-      softHooks.finishShapes?.(this);
-    }
-
-    /** Soft Shadows: lit area and detection stop at its part of the area too. */
-    _penumbraClipShape(flat) {
-      const part = this._penumbraBounce?.piece;
-      if (!part) return flat;
-      return largestOf(geo.clip("intersection", [flat], [part], globalThis.ClipperLib)) ?? flat;
-    }
-
-    /** Soft Shadows: walls always stop a bounce light fully (whatever the shadow darkness). */
-    _penumbraSoftOverrides() { return { darkness: 1 }; }
-
-    /** Soft Shadows: a bulb the size of the sun patch, so the lift fades round corners. */
-    _penumbraSoftSpec(base) {
-      const b = this._penumbraBounce;
-      return b ? { bulb: Math.min(b.bulb, 0.95 * base.radius) } : {};
     }
 
     _updateCommonUniforms(shader, ...rest) {
@@ -602,33 +566,46 @@ function floorAt(polys) {
 /*  Planning and building                       */
 /* -------------------------------------------- */
 
-const state = { sources: new Map(), plans: [], merged: [], timer: null, last: 0, gfx: null, regions: [], regionsKey: null, full: true };
+const state = { sources: new Map(), plans: [], merged: [], timer: null, last: 0, gfx: null, regions: [], regionsKey: null };
 
-/** Sweeps depend only on walls: forget them when walls (or the scene / level) change. Bounce lights are rebuilt from scratch then. */
-function forgetRegions() { state.regions = []; state.regionsKey = null; state.full = true; }
+/** Sweeps depend only on walls: forget them when walls change. Bounce lights whose area comes out the same are kept. */
+function forgetRegions() { state.regions = []; }
 
 /*
- * Walls moving (a door sliding: Slow Doors' hook, wall updates): the bounce
- * lights stay as they are while it lasts, and areas are worked out again once
- * the walls have been still for WALLS_SETTLE_MS. Rebuilding areas every frame
- * of a door's animation (new sweeps, every bounce light replaced, each one a
- * full lighting refresh) was what made doors choppy with Bounce on.
+ * Walls moving, whatever moves them (a door module, animated walls, a macro,
+ * wall edits): the bounce lights stay exactly as they are while it lasts (no
+ * planning, no new lights, no lighting refresh), and areas are worked out
+ * again once the walls have been still for WALLS_SETTLE_MS. Two signals, both
+ * generic: wall documents changing (hooks), and Soft Shadows noticing an edge
+ * that moved or appeared (any module that changes edges in place).
  */
 const WALLS_SETTLE_MS = 300;
 function wallsMoving() {
   state.movingUntil = performance.now() + WALLS_SETTLE_MS;
-  clearTimeout(state.settleTimer);
+  waitForWalls();
+}
+/** How long until the walls count as still (0: still now). */
+function wallsBusyFor(now = performance.now()) {
+  const moved = softHooks.edgesMovedAt?.() ?? -Infinity;
+  return Math.max(0, (state.movingUntil ?? 0) - now, moved + WALLS_SETTLE_MS - now);
+}
+/** Re-check once the walls should have settled; then forget the sweeps and plan again. */
+function waitForWalls() {
+  if (state.settleTimer) return;
   state.settleTimer = setTimeout(() => {
     state.settleTimer = null;
+    if (wallsBusyFor() > 0) { waitForWalls(); return; }
     state.movingUntil = 0;
+    state.wallsDirty = false;
     forgetRegions();
     schedule();
-  }, WALLS_SETTLE_MS + 20);
+  }, Math.max(16, wallsBusyFor()) + 20);
 }
 
 function schedule() {
   if (!active || state.timer) return;
-  if (performance.now() < (state.movingUntil ?? 0)) return;   // walls moving: rebuilt once they settle
+  // Walls moving: nothing until they settle (then the sweeps are redone once).
+  if (wallsBusyFor() > 0) { state.wallsDirty = true; waitForWalls(); return; }
   const wait = Math.max(0, throttle() - (Date.now() - state.last));
   state.timer = setTimeout(() => {
     state.timer = null;
@@ -726,6 +703,13 @@ function bboxOf(polys) {
   }
   return [x0, y0, x1, y1];
 }
+/** A short signature of a flat polygon (rounded to half a pixel). */
+function polySig(p) {
+  if (!p?.length) return "0";
+  let h1 = p.length, h2 = 7;
+  for (let i = 0; i < p.length; i++) { const v = Math.round(p[i] * 2); h1 = (h1 * 31 + v) | 0; h2 = (h2 * 131 + v + i) % 2147483647; }
+  return `${p.length}:${(h1 >>> 0).toString(36)}:${h2.toString(36)}`;
+}
 const segInBox = (s, [x0, y0, x1, y1], pad) => Math.max(s.ax, s.bx) >= x0 - pad && Math.min(s.ax, s.bx) <= x1 + pad && Math.max(s.ay, s.by) >= y0 - pad && Math.min(s.ay, s.by) <= y1 + pad;
 
 /** A circle as a flat polygon. */
@@ -783,9 +767,6 @@ function planEmitter(e, ctx) {
 const levelBottom = () => Number(canvas.level?.elevation?.bottom ?? 0) || 0;
 
 function rebuild() {
-  const full = state.full;
-  state.full = false;
-  if (full) clearSources();
   state.plans = [];
   state.merged = [];
   if (!canvas?.ready || !canvas.lighting) { clearSources(); drawDebug(); return; }
@@ -811,21 +792,29 @@ function rebuild() {
   }
   state.merged = geo.mergeByRoom(state.plans.flatMap(p => p.plan));
   // Keep the bounce lights whose area is the same; only their lift and tint change (no new sweep, no new shadows).
-  const want = new Map(state.merged.map((b, i) => [b.whole ? `${OURS}area.${b.region}` : `${OURS}part.${b.emitters[0]}.${i}`, b]));
-  let kept = 0, made = 0;
+  // Keyed by the area's shape (not its index): a door that changed one room leaves the others' lights alone.
+  for (const b of state.merged) b.sig = `${polySig(b.room)}|${polySig(b.piece)}`;
+  const want = new Map();
+  for (const b of state.merged) {
+    let id = b.whole ? `${OURS}area.${b.sig}` : `${OURS}part.${b.emitters[0]}.${b.sig}`;
+    for (let n = 2; want.has(id); n++) id = `${id}~${n}`;
+    want.set(id, b);
+  }
+  let kept = 0, made = 0, removed = 0;
   for (const [id, src] of state.sources) {
     const b = want.get(id);
-    if (b && b.whole && src._penumbraBounce?.room === b.room) continue;
+    if (b && src._penumbraBounce?.sig === b.sig) continue;
     destroySource(src);
     state.sources.delete(id);
+    removed++;
   }
   for (const [id, b] of want) {
     const src = state.sources.get(id);
     if (src) { updateSource(src, b); kept++; }
     else { addSource(id, b); made++; }
   }
-  log(`emitters=${list.length} (${list.map(e => e.kind).join(",")}) areas=${state.merged.length} kept=${kept} new=${made} sweeps=${state.regions.length - before}${full ? " (full)" : ""} ms=${(performance.now() - t0).toFixed(1)}`);
-  if (made) canvas.perception.update({ refreshLighting: true, refreshVision: true });
+  log(`emitters=${list.length} (${list.map(e => e.kind).join(",")}) areas=${state.merged.length} kept=${kept} new=${made} sweeps=${state.regions.length - before} ms=${(performance.now() - t0).toFixed(1)}`);
+  if (made || removed) canvas.perception.update({ refreshLighting: true, refreshVision: true });
   finish();
 }
 
@@ -854,7 +843,7 @@ function addSource(sourceId, b) {
     x: b.origin.x, y: b.origin.y, elevation: levelBottom(),
     bright: r, dim: r, attenuation: 0, angle: 360, rotation: 0,
     color: toHex(b.tint), alpha: 1, luminosity: 0.5,
-    walls: true, vision: false, disabled: false
+    walls: false, vision: false, disabled: false
   });
   setLift(src);
   if (typeof src.add === "function") src.add();
@@ -973,8 +962,8 @@ export function init() {
     if (lightKind(this.document) === "directional" || bounceFlags(this.document).on || state.sources.size) schedule();
     return out;
   }, path => console.error(`${MODULE_ID} | bounce | can't patch ${path}: not found`));
-  Hooks.on("canvasReady", () => { floor.src = null; forgetRegions(); schedule(); });
-  Hooks.on("canvasTearDown", () => { clearTimeout(state.timer); state.timer = null; clearTimeout(state.settleTimer); state.settleTimer = null; state.movingUntil = 0; clearSources(); state.plans = []; state.merged = []; forgetRegions(); drawDebug(); });
+  Hooks.on("canvasReady", () => { floor.src = null; forgetRegions(); state.regionsKey = null; schedule(); });
+  Hooks.on("canvasTearDown", () => { clearTimeout(state.timer); state.timer = null; clearTimeout(state.settleTimer); state.settleTimer = null; state.movingUntil = 0; clearSources(); state.plans = []; state.merged = []; forgetRegions(); state.regionsKey = null; drawDebug(); });
   for (const h of ["createWall", "updateWall", "deleteWall"]) Hooks.on(h, () => wallsMoving());
   // Slow Doors (with its hook): a door's edges change while it slides; areas are re-checked once it stops.
   Hooks.on("slowDoors.edgesChanged", () => wallsMoving());

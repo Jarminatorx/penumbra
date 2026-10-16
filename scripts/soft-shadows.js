@@ -157,6 +157,8 @@ export function init() {
     const st = source?.[KEY];
     return st?.on && st.rt && !st.rt.destroyed && st.rect ? { texture: st.rt, rect: st.rect, darkness: lightConfig(source).darkness } : null;
   };
+  // For Bounce: when an edge last moved or appeared (any module, any cause), to wait for walls to settle.
+  softHooks.edgesMovedAt = () => edgeMotion.lastMoved;
   active = true;
 }
 
@@ -1177,6 +1179,21 @@ function lightEdges(source, heights, spec) {
       low++;
     }
   }
+  // Walls exactly in line with the light: Foundry's sweep leaves them out (seen
+  // edge-on they cast no hard shadow), but the bulb has width, so they cast a
+  // soft one. Without them the corner they close looked open and light wrapped
+  // round it.
+  if (from === "polygon" && level?.values) {
+    const have = new Set(edges);
+    const ids = new Set(edges.map(e => e.id).filter(id => id != null));
+    for (const e of level.values()) {
+      if (!e?.a || !e?.b || have.has(e) || (e.id != null && ids.has(e.id))) continue;
+      if (/outer|bound|inner/i.test(e.type ?? "") || isOpenDoor(e)) continue;
+      if (!inLineWith(e, spec.x, spec.y)) continue;
+      if (segDist(spec.x, spec.y, e.a.x, e.a.y, e.b.x, e.b.y) >= spec.range) continue;
+      edges.push(e);
+    }
+  }
   // Slow Doors' doorway edges (edge.heightBounds) are kept out of Foundry's
   // sweeps, so they're never polygon edges: add those in range, whatever the
   // light's height. A light with no height stops only at those as tall as
@@ -1193,6 +1210,15 @@ function lightEdges(source, heights, spec) {
     }
   }
   return { from, edges, low };
+}
+
+/** Whether a point lies on the line through an edge, beyond its ends (the edge seen exactly edge-on). */
+export function inLineWith(e, x, y, tol = 0.5) {
+  const ex = e.b.x - e.a.x, ey = e.b.y - e.a.y, L = Math.hypot(ex, ey);
+  if (!(L > 0)) return false;
+  if (Math.abs(ex * (y - e.a.y) - ey * (x - e.a.x)) / L > tol) return false;
+  const t = (ex * (x - e.a.x) + ey * (y - e.a.y)) / (L * L);
+  return t < 0 || t > 1;
 }
 
 /**
@@ -1270,10 +1296,11 @@ function wallReport(source, edges, heights, spec) {
  */
 let wallEpoch = 0;
 const MOVING_MS = 500;
-const edgeMotion = { seen: new Map(), seeded: false, checks: 0 };
+const edgeMotion = { seen: new Map(), seeded: false, checks: 0, lastMoved: -Infinity };
 const edgeShape = e => `${e.a.x},${e.a.y},${e.b.x},${e.b.y},${e.light ?? ""},${e.direction ?? ""}`;
 function seedEdgeMotion() {
   edgeMotion.seen.clear();
+  edgeMotion.lastMoved = -Infinity;
   for (const e of canvas?.edges?.values?.() ?? []) if (e?.a && e?.b) edgeMotion.seen.set(e.id ?? edgeShape(e), { shape: edgeShape(e), at: -Infinity, used: performance.now() });
   edgeMotion.seeded = true;
 }
@@ -1282,9 +1309,9 @@ export function isDynamicEdge(edge, now = performance.now()) {
   if (!edgeMotion.seeded) seedEdgeMotion();
   const id = edge.id ?? edgeShape(edge), shape = edgeShape(edge);
   const rec = edgeMotion.seen.get(id);
-  if (!rec) { edgeMotion.seen.set(id, { shape, at: now, used: now }); return true; }
+  if (!rec) { edgeMotion.seen.set(id, { shape, at: now, used: now }); edgeMotion.lastMoved = now; return true; }
   rec.used = now;
-  if (rec.shape !== shape) { rec.shape = shape; rec.at = now; return true; }
+  if (rec.shape !== shape) { rec.shape = shape; rec.at = now; edgeMotion.lastMoved = now; return true; }
   return now - rec.at < MOVING_MS;
 }
 /** Forget edges not seen for a while (ids of edges long gone). */
@@ -1868,6 +1895,14 @@ function composeOverlay(renderer) {
       } else Object.assign(u, src._penumbraPotentialUniforms?.() ?? {});
       renderer.render(mesh, { renderTexture: rt, clear: false });
       n++;
+    } else if (src.constructor.penumbraLiftOnly) {
+      // Lifts its area by a share, never counts as missing light (Bounce): R = G = that share.
+      const lift = Math.max(0, Math.min(1, Number(src._penumbraLift?.()) || 0));
+      if (lift > 0 && src.shape?.points?.length >= 6) {
+        const v = Math.round(lift * 255);
+        g.beginFill((v << 16) | (v << 8), 1).drawPolygon(src.shape.points).endFill();
+        hardN++;
+      }
     } else if (src.shape?.points?.length >= 6) {
       // Not softened: fully lit inside its own shape.
       g.beginFill(0xffff00, 1).drawPolygon(src.shape.points).endFill();
@@ -2201,7 +2236,7 @@ function diagnose(source) {
 
 /** The feature's API: game.modules.get("penumbra").api.softShadows. */
 /** Internals for the Node tests (test/soft-heights.test.mjs). */
-export const _test = { wallBounds, edgeHeightBounds, isOpenDoor, lightEdges, edgesToSegments, isDynamicEdge, perfReport, resetPerf, perf: () => perf, settleEdges: () => seedEdgeMotion(), stateOf: source => source?.[KEY] ?? null };
+export const _test = { wallBounds, edgeHeightBounds, isOpenDoor, inLineWith, lightEdges, edgesToSegments, isDynamicEdge, perfReport, resetPerf, perf: () => perf, settleEdges: () => seedEdgeMotion(), stateOf: source => source?.[KEY] ?? null };
 
 export function ready() {
   return {

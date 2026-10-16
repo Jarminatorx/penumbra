@@ -147,7 +147,7 @@ check(lifts.every((v, i) => Math.abs(v - drawn(srcs[i])) < 1e-9 && v > 0 && v <=
 check(srcs.every(s => Math.abs(s.layers.coloration.shader.uniforms.bounceLift - drawn(s) * s._penumbraBounce.alpha) < 1e-9 && s._penumbraBounce.alpha === 0.5),
   "colour: the drawn lift at the light's own colour intensity (no boost: it washed rooms out)");
 check(srcs.every(s => Math.abs(s.layers.illumination.shader.uniforms.bounceFormReach[2] - geo.FORM.capBright) < 1e-6), "the shader's form is capped at the same share");
-check(srcs.every(s => s.data.attenuation === 0 && s.data.walls === true && s.data.bright === s.data.dim), "flat light, walls on");
+check(srcs.every(s => s.data.attenuation === 0 && s.data.walls === false && s.data.bright === s.data.dim), "flat light, no wall sweep (diffuse: it fills its area)");
 // The shape stops at the room.
 const inBox = (pts, room) => {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -156,10 +156,9 @@ const inBox = (pts, room) => {
   return true;
 };
 check(srcs.every(s => inBox(s.shape.points, s._penumbraBounce.piece)), "each bounce light's shape is clipped to its shaded part");
-check(srcs.every(s => s._penumbraSoftOverrides().darkness === 1), "walls stop bounce lights fully, whatever the shadow darkness");
-check(srcs.every(s => s._penumbraSoftSpec({ radius: s.radius }).bulb > 0), "Soft Shadows gets a bulb the size of the sun patch");
-check(srcs.every(s => s.constructor.penumbraPotential?.key === "bounce" && Math.abs(s._penumbraPotentialUniforms().uLift - drawn(s)) < 1e-9),
-  "Soft Shadows' overlay: a bounce light would give only its lift (so it lifts the sun's shadow overlay by that much)");
+check(srcs.every(s => s.constructor.penumbraLiftOnly === true && Math.abs(s._penumbraLift() - drawn(s)) < 1e-9),
+  "Soft Shadows' overlay: a bounce light gives only its lift (so it lifts the sun's shadow overlay by that much)");
+check(srcs.every(s => typeof s._penumbraSoftSpec !== "function" && !s.constructor.penumbraFinishesShapes), "no Soft Shadows mask of its own (walls moving cost it nothing)");
 const t0 = srcs[0].data.color;
 check(t0 === 0xfff2d0, `no floor image: tinted with the light's colour (${t0.toString(16)})`);
 
@@ -167,7 +166,7 @@ check(t0 === 0xfff2d0, `no floor image: tinted with the light's colour (${t0.toS
 const before = srcs[0];
 sun.initializeLightSource(); sun.initializeLightSource(); sun.initializeLightSource();
 await wait(400);
-check(before.destroyed && ours().length === 9 && ours()[0] !== before, "a re-initialized sun rebuilds its shaded parts");
+check(!before.destroyed && ours().length === 9 && ours().includes(before), "a re-initialized sun that didn't move: plans again, keeps its shaded parts (same shapes)");
 
 // Dragging the sun: its copy carries on (the light itself is hidden meanwhile).
 const copy = Object.assign(new AmbientLight(), { id: "sun", document: sunDoc, isPreview: true, _penumbraDir: { toLight, altitude: L.sun.altitude } });
@@ -198,6 +197,19 @@ doorOpen = true;
     "a door sliding: the same bounce lights and areas while it moves (no rebuild every frame)");
   await wait(700);
   check(api._test.state.regions !== regionsObj, "…and the areas are worked out again once the walls are still");
+  { const keptN = ours().filter(s => before.has(s)).length;
+    check(keptN > 0 && keptN < before.size, `…replacing only the lights of the areas the door changed (kept ${keptN} of ${before.size})`); }
+}
+// Any module moving edges in place (no hook): Soft Shadows notices the edge moving, and bounce waits the same way.
+{
+  let movedAt = performance.now();
+  softHooks.edgesMovedAt = () => movedAt;
+  const regionsObj = api._test.state.regions;
+  for (let i = 0; i < 6; i++) { movedAt = performance.now(); sun.initializeLightSource(); await wait(60); }
+  check(api._test.state.regions === regionsObj, "edges moving (seen by Soft Shadows): no planning while they move");
+  await wait(700);
+  check(api._test.state.regions !== regionsObj, "…planned again once they've been still for a moment");
+  softHooks.edgesMovedAt = null;
 }
 
 // Bounce off on the light: nothing.
@@ -239,12 +251,10 @@ canvas.scene.flags = {};
 {
   const src = ours()[0];
   const u = src.layers.illumination.shader.uniforms;
-  const pu = src._penumbraPotentialUniforms();
   check(u.bounceWallCount >= 4 && u.bounceWallCount <= geo.MAX_WALLS,
     `form: the area's walls reach the shader (${u.bounceWallCount} walls)`);
   check(u.bouncePatchCount >= 1 && u.bouncePatches[3] === 1 && u.bounceFormReach[0] > 0 && u.bounceFormReach[1] > u.bounceFormReach[0],
     `form: patches (the strongest weight 1) and reaches (${u.bouncePatchCount} patches, reach ${[...u.bounceFormReach].map(v => v.toFixed(3))})`);
-  check(pu.bounceWalls === u.bounceWalls && Math.abs(pu.uLift - src._penumbraBounce.lift * src._penumbraBounce.cap) < 1e-9, "form: the shadow overlay's potential gets the same form");
 }
 
 // The sun softened (its mask available): one bounce light per area, the whole area, fading by the sun's mask.
