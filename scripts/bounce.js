@@ -402,7 +402,9 @@ function setLift(src, shaders) {
       if (u.bounceTint instanceof Float32Array) u.bounceTint.set(t); else u.bounceTint = new Float32Array(t);
     }
     if (!("bounceSunOn" in u)) continue;
-    u.bounceSunOn = sun && !maxBlended ? 1 : 0;
+    // No share with the sun's colour any more: Foundry's colour layer doesn't add up the simple way that share
+    // assumed, and it still left a dark border with directional lights (spotlights, which never shared, had none).
+    u.bounceSunOn = 0;
     const b = src._penumbraBounce;
     const bright = (Number(b?.cap) || geo.FORM.capBright) >= geo.FORM.capBright;
     // Halo: brightness only, where the sun's mask is there to show the patch.

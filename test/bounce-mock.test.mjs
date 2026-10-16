@@ -253,11 +253,11 @@ check(faded.every(s => s.layers.illumination.shader.uniforms.bounceHalo > 0 && s
   "a halo round the sun patch in the brightness (from its mask), not the colour; the colour shares with the sun's");
 check(faded.every(s => { const b = s.layers.background.shader.uniforms, i = s.layers.illumination.shader.uniforms; return b.bounceSunOn === 0 && b.bounceLift === i.bounceLift && b.bounceHalo === i.bounceHalo; }),
   "the background layer (brightest light wins, like the brightness): its full lift and the halo, no share with the sun (that left a dark band)");
-check(faded.every(s => s.layers.illumination.shader.uniforms.bounceSunOn === 0 && s.layers.coloration.shader.uniforms.bounceSunOn === 1),
-  "brightness lifts the whole area, sun and penumbra included; only the colour fades where the sun is");
+check(faded.every(s => s.layers.illumination.shader.uniforms.bounceSunOn === 0 && s.layers.coloration.shader.uniforms.bounceSunOn === 0),
+  "the whole area lifted, sun and penumbra included; no layer fades by the sun (the colour share left a dark border)");
 const r0 = faded[0].radius, x0 = faded[0].data.x - r0, y0 = faded[0].data.y - r0;
-check(u.bounceSunOn === 1 && u.bounceSunMask === sunMask.texture && Math.abs(u.bounceSunRect[0] - (0 - x0) / (2 * r0)) < 1e-6 && Math.abs(u.bounceSunRect[2] - W / (2 * r0)) < 1e-6,
-  "the sun's mask and its rect (in the bounce light's own uvs) reach the shaders");
+check(u.bounceSunMask === sunMask.texture && Math.abs(u.bounceSunRect[0] - (0 - x0) / (2 * r0)) < 1e-6 && Math.abs(u.bounceSunRect[2] - W / (2 * r0)) < 1e-6,
+  "the sun's mask and its rect (in the bounce light's own uvs) reach the shaders (for the halo)");
 check(faded.every(s => inBox(s.shape.points, s._penumbraBounce.room)), "each covers its whole area");
 sunMask.rect = new Float32Array([100, 0, W, H]);
 api._test.followSun();
