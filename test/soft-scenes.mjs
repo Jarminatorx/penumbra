@@ -151,7 +151,7 @@ export function scenes() {
       view: { x0: -600, y0: -600, x1: 600, y1: 200 }
     },
     {
-      // Directional: sun from the west-north-west, 1° disc. A closed building
+      // Directional: light from the west-north-west, 1° disc. A closed building
       // is dark inside; pillars and lone walls cast parallel shadows whose
       // penumbrae widen with distance.
       name: "directional: pillar, wall, building",
@@ -170,7 +170,7 @@ export function scenes() {
       meanTol: 0.02, allowOverDark: true
     },
     {
-      name: "directional: steep sun (80°), big disc",
+      name: "directional: steep light (80°), big disc",
       walls: [wall(-250, 0, 250, 0, { topA: 200, topB: 200 }), ...ring(0, -200, 50).map(w => ({ ...w, topA: 120, topB: 120 }))],
       lights: [directional({ x0: -400, y0: -400, x1: 400, y1: 400 }, 300, { altitude: 80, size: 4 })],
       view: { x0: -400, y0: -400, x1: 400, y1: 400 },

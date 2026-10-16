@@ -63,11 +63,11 @@ export function featureOn(feature) {
  * 1 (Lowest) only when chosen.
  */
 export const QUALITY_LEVELS = {
-  1: { softMask: 1024, maskTexel: 2, volumes: { resolution: 0.25, maxSamples: 4, octaves: 2 }, bounceMs: 400, orbitBounceMs: 4000, orbitStep: 2, orbitMs: 500, motionMs: 100 },
-  2: { softMask: 1536, maskTexel: 2, volumes: { resolution: 0.25, maxSamples: 8, octaves: 3 }, bounceMs: 250, orbitBounceMs: 3000, orbitStep: 1, orbitMs: 250, motionMs: 66 },
-  3: { softMask: 2048, maskTexel: 2, volumes: { resolution: 0.5, maxSamples: 8, octaves: 3 }, bounceMs: 160, orbitBounceMs: 2000, orbitStep: 0.5, orbitMs: 100, motionMs: 33 },
-  4: { softMask: 3072, maskTexel: 1, volumes: { resolution: 0.5, maxSamples: 16, octaves: 3 }, bounceMs: 110, orbitBounceMs: 1500, orbitStep: 0.25, orbitMs: 50, motionMs: 16 },
-  5: { softMask: 4096, maskTexel: 1, volumes: { resolution: 1, maxSamples: 16, octaves: 3 }, bounceMs: 70, orbitBounceMs: 1000, orbitStep: 0.1, orbitMs: 16, motionMs: 0 }
+  1: { finiteSteps: 8, softMask: 1024, maskTexel: 2, volumes: { resolution: 0.25, maxSamples: 4, octaves: 2 }, bounceMs: 400, orbitBounceMs: 4000, orbitStep: 2, orbitMs: 500, motionMs: 100 },
+  2: { finiteSteps: 12, softMask: 1536, maskTexel: 2, volumes: { resolution: 0.25, maxSamples: 8, octaves: 3 }, bounceMs: 250, orbitBounceMs: 3000, orbitStep: 1, orbitMs: 250, motionMs: 66 },
+  3: { finiteSteps: 16, softMask: 2048, maskTexel: 2, volumes: { resolution: 0.5, maxSamples: 8, octaves: 3 }, bounceMs: 160, orbitBounceMs: 2000, orbitStep: 0.5, orbitMs: 100, motionMs: 33 },
+  4: { finiteSteps: 24, softMask: 3072, maskTexel: 1, volumes: { resolution: 0.5, maxSamples: 16, octaves: 3 }, bounceMs: 110, orbitBounceMs: 1500, orbitStep: 0.25, orbitMs: 50, motionMs: 16 },
+  5: { finiteSteps: 24, softMask: 4096, maskTexel: 1, volumes: { resolution: 1, maxSamples: 16, octaves: 3 }, bounceMs: 70, orbitBounceMs: 1000, orbitStep: 0.1, orbitMs: 16, motionMs: 0 }
 };
 const FROM_PERFORMANCE_MODE = { 0: 2, 1: 3, 2: 4, 3: 5 };
 

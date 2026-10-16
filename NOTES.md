@@ -6,6 +6,10 @@ Terms (shared with heightmap-elevation and slow-doors): **Wall** = WallDocument 
 
 Feature design and history before the merge stay in the standalone NOTES (`soft-shadows/NOTES.md`, `spot/NOTES.md`, `sun/NOTES.md`). This file covers the merged module.
 
+## 0.13.1 (adaptive strips for finite shadows)
+- The soft edge is exact (a disc-coverage formula per texel, only inside the penumbra wedges), so smaller bulbs already cost less: there are no blur steps. The one fixed cost was finite shadows (walls below the light, hanging walls, and the rare light right at a wall), whose disc area was integrated in 24 strips per texel whatever the edge's size. Now the strips follow the edge: about one per texel of its width on the mask (the bulb's image through the wall, `2R · max(1, dp/dl)`, stretched by how much taller the light is than the wall, up to ×8), from 4 up to the Quality cap (`finiteSteps`: 8 / 12 / 16 / 24 / 24, uniform `uMaxSteps`; unset = 24). A narrow edge can't show finer steps than its texels.
+- Test: soft-shader runs every finite-shadow scene again at 8 strips against the CPU reference (24): worst texel off by under 0.03, mean ≤ 0.0005.
+
 ## 0.13.0 (optimizations; "sun" retired; directional lights stop at the scene's edge)
 Naming: "sun" is no longer used for Penumbra's lights. It's "directional light" (or just "light" where any kind applies) in the interface, code and these notes from here on. Old notes below keep their wording; data keys from the standalone Sun module (`penumbra-sun`, `flags.penumbra.sun`) stay for the migration.
 - **Bounce form baked into a texture.** The wall darkening and the glow near the light patch were worked out per pixel, per layer, every frame (up to 24 walls and 4 patches in a loop). Now `geo.bakeForm` computes them once per bounce light on the CPU into a small texture over its bounding square (4 texels per grid square, 16–128 a side, smoothed): R = form ÷ 2, G = the halo's fade near walls. The shader reads one texel; the cap is applied there (`bounceCap`). Re-baked only when the area, its patches or the light's position change. Uniform arrays (`bounceWalls`, `bouncePatches`, `bounceFormReach`) are gone.

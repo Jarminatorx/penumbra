@@ -322,22 +322,22 @@ check(dir.dirFlags({ flags: { penumbra: { directional: null } } }) === null && !
 
 // Core's tooltip: a directional light shows its altitude, not its elevation; other lights keep core's.
 {
-  const sun = canvas.lighting.placeables.find(l => dir.isDirectional?.(l.document) ?? l.document.flags?.penumbra?.directional);
+  const dirLight = canvas.lighting.placeables.find(l => dir.isDirectional?.(l.document) ?? l.document.flags?.penumbra?.directional);
   const plain = new AmbientLight({ id: "plainTip", elevation: 20, flags: {}, config: {} });
-  const alt = sun?.document?.flags?.penumbra?.directional?.altitude;
-  check(sun && sun._getTooltipText() === `${Math.round(alt)}°`, `directional tooltip shows the altitude (${sun?._getTooltipText()}, altitude ${alt})`);
+  const alt = dirLight?.document?.flags?.penumbra?.directional?.altitude;
+  check(dirLight && dirLight._getTooltipText() === `${Math.round(alt)}°`, `directional tooltip shows the altitude (${dirLight?._getTooltipText()}, altitude ${alt})`);
   check(plain._getTooltipText() === "20 ft", `other lights keep core's elevation tooltip (${plain._getTooltipText()})`);
 }
 
 // New directional lights light every level (an empty levels list, v14's "every level").
 {
   canvas.level = { id: "lvl1" };
-  const sun = await api.create({});
-  check(Array.isArray(sun.levels) && sun.levels.length === 0 && dir.onAllLevels(sun), `a new directional light is on every level (levels ${JSON.stringify(sun.levels)})`);
+  const dirLight = await api.create({});
+  check(Array.isArray(dirLight.levels) && dirLight.levels.length === 0 && dir.onAllLevels(dirLight), `a new directional light is on every level (levels ${JSON.stringify(dirLight.levels)})`);
   check(!dir.onAllLevels({ levels: ["lvl1"] }) && dir.onAllLevels({ levels: [] }), "onAllLevels: empty list = every level");
   canvas.level = null;
-  lights.delete(sun.id);
-  canvas.lighting.placeables = canvas.lighting.placeables.filter(l => l.document !== sun);
+  lights.delete(dirLight.id);
+  canvas.lighting.placeables = canvas.lighting.placeables.filter(l => l.document !== dirLight);
 }
 
 const d = api.diagnose(light);

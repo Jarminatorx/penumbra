@@ -45,7 +45,7 @@
  */
 
 import {
-  buildWallGraph, locateLight, buildBuffers, buildHullBuffers, injectMask, segDist, stableMaskRect,
+  buildWallGraph, locateLight, buildBuffers, buildHullBuffers, injectMask, segDist, stableMaskRect, FINITE_STEPS,
   WEDGE_VERT, WEDGE_VERT_HULL, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
 } from "./soft-geometry.js";
 import {
@@ -1365,7 +1365,7 @@ function buildWallCache(segments, sig, { dynamic = false } = {}) {
   const cache = { sig, graph, users: 0, wedge: null, fill: null, fillErase: null, wedgeShader: null, fillShader: null };
 
   cache.wedgeShader = PIXI.Shader.from(WEDGE_VERT, WEDGE_FRAG, {
-    uRect: new Float32Array(4), uSize: new Float32Array(2), uLight: new Float32Array(4), uCFace: 0, uLightZ: 1e30, uFloor: 0
+    uRect: new Float32Array(4), uSize: new Float32Array(2), uLight: new Float32Array(4), uCFace: 0, uLightZ: 1e30, uFloor: 0, uMaxSteps: FINITE_STEPS
   });
   cache.fillShader = PIXI.Shader.from(FILL_VERT, FILL_FRAG, {
     uRect: new Float32Array(4), uSize: new Float32Array(2), uSkip: new Float32Array(MAX_CONTAINING), uOnly: -1
@@ -1494,7 +1494,7 @@ function updateMask(source) {
           .addAttribute("aPos", b.aPos, 2)
           .addIndex(b.index);
         cache.hullShader ??= PIXI.Shader.from(WEDGE_VERT_HULL, WEDGE_FRAG, {
-          uRect: new Float32Array(4), uSize: new Float32Array(2), uLight: new Float32Array(4), uCFace: 0, uLightZ: 1e30, uFloor: 0
+          uRect: new Float32Array(4), uSize: new Float32Array(2), uLight: new Float32Array(4), uCFace: 0, uLightZ: 1e30, uFloor: 0, uMaxSteps: FINITE_STEPS
         });
         mesh = makeMesh(geometry, cache.hullShader, PIXI.BLEND_MODES.ADD);
       }
@@ -1521,7 +1521,7 @@ function updateMask(source) {
           .addAttribute("aPos", b.aPos, 2)
           .addIndex(b.index);
         dc.hullShader ??= PIXI.Shader.from(WEDGE_VERT_HULL, WEDGE_FRAG, {
-          uRect: new Float32Array(4), uSize: new Float32Array(2), uLight: new Float32Array(4), uCFace: 0, uLightZ: 1e30, uFloor: 0
+          uRect: new Float32Array(4), uSize: new Float32Array(2), uLight: new Float32Array(4), uCFace: 0, uLightZ: 1e30, uFloor: 0, uMaxSteps: FINITE_STEPS
         });
         st.dyn.hull = { key, mesh: makeMesh(geometry, dc.hullShader, PIXI.BLEND_MODES.ADD), geometry };
       }
@@ -1960,6 +1960,7 @@ function drawMask(renderer, source) {
     u.uCFace = loc.face;
     u.uLightZ = job.lightZ;
     u.uFloor = job.floor;
+    u.uMaxSteps = quality().finiteSteps ?? FINITE_STEPS;
     renderer.render(wedge, { renderTexture: st.rt, clear: false });
   }
   // The dynamic walls (moving door panels), added on top: their own small graph, no fill.
@@ -1971,6 +1972,7 @@ function drawMask(renderer, source) {
     u.uCFace = job.dyn.loc.face;
     u.uLightZ = job.lightZ;
     u.uFloor = job.floor;
+    u.uMaxSteps = quality().finiteSteps ?? FINITE_STEPS;
     renderer.render(dw, { renderTexture: st.rt, clear: false });
   }
   st.drawnKey = job.key;

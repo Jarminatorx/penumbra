@@ -51,6 +51,8 @@ for (const scene of scenes()) {
       wedge: { aSegment: [...wedge.aSegment], aInfo: [...wedge.aInfo], aFaces: [...wedge.aFaces], aBounds: [...wedge.aBounds], aPos: wedge.aPos ? [...wedge.aPos] : null, index: [...wedge.index] },
       fill: { aPos: [...buffers.fill.aPos], aFace: [...buffers.fill.aFace], index: [...buffers.fill.index] }
     });
+    // Finite shadows (a light with a height) at Quality 1's strip cap: still = the CPU reference (24 strips).
+    if (light.z != null) jobs.push({ ...jobs.at(-1), name: `${jobs.at(-1).name} [8 strips]`, maxSteps: 8 });
   }
 }
 
@@ -112,6 +114,7 @@ const results = await page.evaluate(([jobs, N, src]) => {
     gl.uniform1f(gl.getUniformLocation(wp, "uCFace"), job.cFace);
     gl.uniform1f(gl.getUniformLocation(wp, "uLightZ"), job.light.z ?? 1e30);
     gl.uniform1f(gl.getUniformLocation(wp, "uFloor"), job.light.floor ?? 0);
+    gl.uniform1f(gl.getUniformLocation(wp, "uMaxSteps"), job.maxSteps ?? 24);
     attr(wp, "aSegment", job.wedge.aSegment, 4); attr(wp, "aInfo", job.wedge.aInfo, 4); attr(wp, "aFaces", job.wedge.aFaces, 2); attr(wp, "aBounds", job.wedge.aBounds, 4);
     if (job.far) attr(wp, "aPos", job.wedge.aPos, 2);
     const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);

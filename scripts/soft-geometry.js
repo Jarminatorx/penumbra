@@ -785,6 +785,7 @@ uniform vec4 uRect;
 uniform vec2 uSize;
 uniform float uLightZ;     // light elevation, px (≥ NO_TOP: heights ignored)
 uniform float uFloor;      // floor elevation, px
+uniform float uMaxSteps;   // most strips for a finite shadow's disc area (Quality)
 ${COMMON_GLSL}
 float discCdf(float x) {
   x = clamp(x, -1.0, 1.0);
@@ -823,7 +824,7 @@ void chordEnds(vec3 w, vec3 other, inout float lo, inout float hi, inout bool no
     if (other.x + other.y * s + other.z * t >= -1e-5) { lo = min(lo, s); hi = max(hi, s); }
   }
 }
-float clippedDiscArea(vec3 w0, vec3 w1, bool hasW, vec3 Wc, bool hasT, vec3 T, bool hasB, vec3 B) {
+float clippedDiscArea(vec3 w0, vec3 w1, bool hasW, vec3 Wc, bool hasT, vec3 T, bool hasB, vec3 B, float n) {
   float lo = 1e9, hi = -1e9;
   bool none = false;
   chordEnds(w0, w1, lo, hi, none);
@@ -832,9 +833,10 @@ float clippedDiscArea(vec3 w0, vec3 w1, bool hasW, vec3 Wc, bool hasT, vec3 T, b
   if (inWedge(w0, w1, -1.0, 0.0)) lo = -1.0;
   if (inWedge(w0, w1, 1.0, 0.0)) hi = 1.0;
   if (!(hi > lo)) return 0.0;
-  float step = (hi - lo) / ${FINITE_STEPS}.0;
+  float step = (hi - lo) / n;
   float area = 0.0;
   for (int i = 0; i < ${FINITE_STEPS}; i++) {
+    if (float(i) >= n) break;
     float sg = lo + (float(i) + 0.5) * step;
     float w = sqrt(max(0.0, 1.0 - sg * sg));
     float a = -w, b = w;
@@ -855,6 +857,7 @@ void main() {
   // every wall's pentagon must see exactly the same point, or walls sharing a
   // vertex disagree about it and leave cracks in the umbra (worst with small R).
   vec2 p = uRect.xy + gl_FragCoord.xy / uSize * uRect.zw;
+  float maxSteps = uMaxSteps >= 1.0 ? min(uMaxSteps, ${FINITE_STEPS}.0) : ${FINITE_STEPS}.0;
   vec2 a = vSeg.xy, b = vSeg.zw, c = uLight.xy;
   float occ = 0.0;
   float side = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
@@ -889,7 +892,7 @@ void main() {
       bool wallCuts = okW && wallDc < 1.0;
       float fullOcc = wallDc <= -1.0 ? 0.0
         : !wallCuts ? clamp(1.0 - outside(w0) - outside(w1), 0.0, 1.0)
-        : clippedDiscArea(w0, w1, true, Wc, false, Wc, false, Wc) / 3.14159265358979;
+        : clippedDiscArea(w0, w1, true, Wc, false, Wc, false, Wc, maxSteps) / 3.14159265358979;
       // Heights (finite shadows), as segmentOcclusion in JS.
       float H = uLightZ - uFloor;
       if (uLightZ >= ${NO_TOP} || !(H > 0.0)) {
@@ -911,7 +914,14 @@ void main() {
           bool okT, okB;
           vec3 T = cutLine(kt0 * lat0 / R, (kt0 * dep0 - D) / R, kt1 * lat1 / R, (kt1 * dep1 - D) / R, -D / R, true, okT);
           vec3 B = cutLine(kb0 * lat0 / R, (kb0 * dep0 - D) / R, kb1 * lat1 / R, (kb1 * dep1 - D) / R, -D / R, false, okB);
-          occ = wallDc <= -1.0 ? 0.0 : clippedDiscArea(w0, w1, wallCuts, Wc, topLine && okT, T, botLine && okB, B) / 3.14159265358979;
+          // Strips: about one per texel of this soft edge (the bulb's image on the floor through
+          // the wall, stretched by how much taller the light is than the wall), 4 to uMaxSteps.
+          // A narrow edge can't show finer steps than its texels.
+          float dp = clamp(0.5 * (dep0 + dep1), 0.0, D), dl = max(D - dp, 1e-3);
+          float stretch = min(8.0, max(1.0, max(topLine ? max(kt0, kt1) : 1.0, botLine ? max(kb0, kb1) : 1.0)));
+          float edgeTexels = 2.0 * R * max(1.0, dp / dl) * stretch / max(uRect.z / uSize.x, 1e-3);
+          float n = clamp(ceil(edgeTexels), min(4.0, maxSteps), maxSteps);
+          occ = wallDc <= -1.0 ? 0.0 : clippedDiscArea(w0, w1, wallCuts, Wc, topLine && okT, T, botLine && okB, B, n) / 3.14159265358979;
         }
       }
     }
