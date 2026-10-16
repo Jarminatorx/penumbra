@@ -185,14 +185,20 @@ const eLift = () => ours().map(s => s._penumbraBounce).find(b => b.origin.x > 50
 const open = eLift();
 doorOpen = false;
 Hooks.callAll("updateWall", {}, { ds: 0 });
-await wait(400);
+await wait(700);
 check(eLift() > open, `closing the door rebuilds: room E alone lifts a bit more (${open?.toFixed(3)} → ${eLift()?.toFixed(3)})`);
 doorOpen = true;
-// Slow Doors' hook: a sliding door re-checks the areas.
-const regionsBefore = api._test.state.regions.length;
-Hooks.callAll("slowDoors.edgesChanged");
-check(api._test.state.regions.length === 0 || api._test.state.regions !== regionsBefore, "Slow Doors: a sliding door makes Bounce look at the walls again");
-await wait(400);
+// Slow Doors' hook: while a door slides the bounce lights stay as they are (no rebuild every frame);
+// once the walls have been still for a moment, the areas are worked out again.
+{
+  const before = new Set(ours());
+  const regionsObj = api._test.state.regions;
+  for (let i = 0; i < 6; i++) { Hooks.callAll("slowDoors.edgesChanged"); await wait(60); }
+  check(ours().length === before.size && ours().every(s => before.has(s)) && api._test.state.regions === regionsObj,
+    "a door sliding: the same bounce lights and areas while it moves (no rebuild every frame)");
+  await wait(700);
+  check(api._test.state.regions !== regionsObj, "…and the areas are worked out again once the walls are still");
+}
 
 // Bounce off on the light: nothing.
 sunDoc.flags.penumbra.bounce.on = false;

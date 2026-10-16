@@ -2,7 +2,7 @@
   "id": "penumbra",
   "title": "Penumbra",
   "description": "Improved light and shadow for Foundry VTT v14: real soft shadows (penumbrae) and finite wall shadows for every light, a 3D spotlight that aims at a target and lands as an oval pool, directional lights (suns, moons) with truly parallel shadows, an altitude, optional orbits and every level at once, and volumetrics (rays, motes and mist in the air, cut by walls). Per-light options live in a compact Ambient Light panel.",
-  "version": "0.11.3",
+  "version": "0.11.4",
   "authors": [
     {
       "name": "You"

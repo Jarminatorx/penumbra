@@ -607,8 +607,28 @@ const state = { sources: new Map(), plans: [], merged: [], timer: null, last: 0,
 /** Sweeps depend only on walls: forget them when walls (or the scene / level) change. Bounce lights are rebuilt from scratch then. */
 function forgetRegions() { state.regions = []; state.regionsKey = null; state.full = true; }
 
+/*
+ * Walls moving (a door sliding: Slow Doors' hook, wall updates): the bounce
+ * lights stay as they are while it lasts, and areas are worked out again once
+ * the walls have been still for WALLS_SETTLE_MS. Rebuilding areas every frame
+ * of a door's animation (new sweeps, every bounce light replaced, each one a
+ * full lighting refresh) was what made doors choppy with Bounce on.
+ */
+const WALLS_SETTLE_MS = 300;
+function wallsMoving() {
+  state.movingUntil = performance.now() + WALLS_SETTLE_MS;
+  clearTimeout(state.settleTimer);
+  state.settleTimer = setTimeout(() => {
+    state.settleTimer = null;
+    state.movingUntil = 0;
+    forgetRegions();
+    schedule();
+  }, WALLS_SETTLE_MS + 20);
+}
+
 function schedule() {
   if (!active || state.timer) return;
+  if (performance.now() < (state.movingUntil ?? 0)) return;   // walls moving: rebuilt once they settle
   const wait = Math.max(0, throttle() - (Date.now() - state.last));
   state.timer = setTimeout(() => {
     state.timer = null;
@@ -954,10 +974,10 @@ export function init() {
     return out;
   }, path => console.error(`${MODULE_ID} | bounce | can't patch ${path}: not found`));
   Hooks.on("canvasReady", () => { floor.src = null; forgetRegions(); schedule(); });
-  Hooks.on("canvasTearDown", () => { clearTimeout(state.timer); state.timer = null; clearSources(); state.plans = []; state.merged = []; forgetRegions(); drawDebug(); });
-  for (const h of ["createWall", "updateWall", "deleteWall"]) Hooks.on(h, () => { forgetRegions(); schedule(); });
-  // Slow Doors (with its hook): a door's edges change while it slides; re-check at the throttle's pace.
-  Hooks.on("slowDoors.edgesChanged", () => { forgetRegions(); schedule(); });
+  Hooks.on("canvasTearDown", () => { clearTimeout(state.timer); state.timer = null; clearTimeout(state.settleTimer); state.settleTimer = null; state.movingUntil = 0; clearSources(); state.plans = []; state.merged = []; forgetRegions(); drawDebug(); });
+  for (const h of ["createWall", "updateWall", "deleteWall"]) Hooks.on(h, () => wallsMoving());
+  // Slow Doors (with its hook): a door's edges change while it slides; areas are re-checked once it stops.
+  Hooks.on("slowDoors.edgesChanged", () => wallsMoving());
   for (const h of ["createAmbientLight", "deleteAmbientLight"]) Hooks.on(h, () => schedule());
   Hooks.on("destroyAmbientLight", light => { if (light?.isPreview) schedule(); });
   Hooks.on("updateAmbientLight", (doc, changes) => {
