@@ -203,6 +203,22 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     { whole: true, region: 1, raw: 0.2, toe: 0, tint: [1, 1, 1], bulb: 1, litArea: 1, emitter: "b", patches: [{ x: 9, y: 9, r: 5, w: 0.4 }] }
   ]);
   check(merged.length === 1 && merged[0].patches.length === 2 && merged[0].patches[0].w === 1, "merged area: every light's patches, strongest first");
+  // Where the bounce's colour meets the sun's: never darker in between (the old fade dipped in the outer penumbra).
+  for (const [x, alpha, dark] of [[0.3, 0.5, 0.85], [0.6, 0.5, 0.85], [0.6, 0.3, 1], [0.2, 0.8, 0.5]]) {
+    let prev = -1, ok = true;
+    for (let v = 0; v <= 1.0001; v += 0.02) {
+      const total = alpha * (1 - dark * (1 - v)) + geo.sunShare(x, v, alpha, dark);
+      if (total < prev - 1e-9) ok = false;
+      prev = total;
+    }
+    check(ok, `sun + bounce colour rises steadily from shade to sun (bounce ${x}, sun intensity ${alpha}, darkness ${dark})`);
+  }
+  // The old fade (1 − 0.8 × sun) for comparison: it dipped once the bounce was strong.
+  {
+    const x = 0.6, alpha = 0.5, dark = 0.85;
+    const old = v => alpha * (1 - dark * (1 - v)) + x * (1 - 0.8 * v);
+    check(old(0.5) < old(0), "(the old fade dipped: the dark line)");
+  }
   console.log(fails ? `bounce geometry: ${fails} FAILED` : `bounce geometry: ${passes} passed`);
   process.exit(fails ? 1 : 0);
 }

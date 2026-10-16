@@ -125,7 +125,7 @@ const frag = api._test.injectLift("uniform float x;\nvoid main() {\n  if (x > 0.
 check(frag.includes("uniform float bounceLift;") && /gl_FragColor \*= bounceLift;\n}\n$/.test(frag), "shader: output scaled by bounceLift at the end of main()");
 check(api._test.injectLift("void main() { fragColor = vec4(1.0); }") === null, "shader: unknown output left alone");
 const withUv = api._test.injectLift("varying vec2 vUvs;\nvoid main() {\n  gl_FragColor = vec4(vUvs, 0.0, 1.0);\n}\n");
-check(withUv.includes("gl_FragColor *= bounceLift * bounceShade(vUvs) * bounceForm(vUvs, bounceLift);") && withUv.includes("texture2D(bounceSunMask"), "shader: fades where the sun's mask says the sun is, shaped by walls and patches");
+check(withUv.includes("gl_FragColor *= bounceFactor(vUvs);") && withUv.includes("texture2D(bounceSunMask") && withUv.includes("bounceNearSun"), "shader: lift × form, a halo near the sun patch, shared with the sun's colour (from its mask)");
 check(withUv.includes("uniform vec4 bounceWalls[24];") && withUv.includes("uniform vec4 bouncePatches[4];"), "shader: wall and patch uniform arrays");
 check(api._test.injectLift("#version 300 es\nin vec2 vUvs;\nout vec4 fragColor;\nvoid main() { fragColor = vec4(1.0); }").includes("texture(bounceSunMask"), "shader: GLSL 3 samples with texture()");
 check(api._test.injectLift("out vec4 fragColor;\nvoid main() { fragColor = vec4(1.0); }").includes("fragColor *= bounceLift;"), "shader: GLSL 3 output");
@@ -248,6 +248,9 @@ api.refresh();
 const faded = ours();
 check(faded.length === 5, `sun softened: one bounce light per sunny area that has shade (A, B, D, E, F) (${faded.length})`);
 const u = faded[0].layers.coloration.shader.uniforms;
+check(faded.every(s => s.layers.illumination.shader.uniforms.bounceHalo > 0 && s.layers.coloration.shader.uniforms.bounceHalo === 0
+  && s.layers.illumination.shader.uniforms.bounceHaloR > 0 && s.layers.coloration.shader.uniforms.bounceSunAlpha === 0.5),
+  "a halo round the sun patch in the brightness (from its mask), not the colour; the colour shares with the sun's");
 check(faded.every(s => s.layers.illumination.shader.uniforms.bounceSunOn === 0 && s.layers.coloration.shader.uniforms.bounceSunOn === 1),
   "brightness lifts the whole area, sun and penumbra included; only the colour fades where the sun is");
 const r0 = faded[0].radius, x0 = faded[0].data.x - r0, y0 = faded[0].data.y - r0;

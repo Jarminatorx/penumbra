@@ -423,7 +423,7 @@ export function mergeByRoom(entries) {
     const w = Math.max(raw, 1e-6);
     for (let i = 0; i < 3; i++) m.tint[i] += e.tint[i] * w;
     m.tintWeight += w;
-    if (e.fade && !m.fade) { m.fade = true; m.sun = e.sun; }
+    if (e.fade && !m.fade) { m.fade = true; m.sun = e.sun; m.sunAlpha = e.sunAlpha; }
     if (e.emitter) m.emitters.push(e.emitter);
     m.patches.push(...(e.patches ?? []));
   }
@@ -504,7 +504,11 @@ export const FORM = {
   glowHigh: 1.1,      // at a patch's edge, the lift × this (never past the cap)
   capBright: 0.6,     // the bounce never gets brighter than this share of full light (sun, a bright spotlight pool)
   capDim: 0.35,       // … of a dim light (a dim pool, a lamp's or a torch's light, mostly its dim ring)
-  sunKeep: 0.2,       // the bounce's colour still adds this share inside the sun patch (the patch itself glows a little)
+  sunKeep: 0.2,       // the bounce's colour still adds this share of itself inside the sun patch (the patch itself glows a little)
+  haloGain: 0.8,      // halo just outside a sun patch: + the drawn lift × this × how much sun is near (0–1)
+  haloReach: 0.4,     // grid squares: inner ring of taps (outer ring at twice that)
+  haloCapBright: 0.8, // the halo never past this share of full light (bright sources)…
+  haloCapDim: 0.5,    // … (dim ones)
   glowMin: 2, glowMax: 8, glowShare: 0.5   // glow reach: half the area's reach, 2–8 grid squares
 };
 
@@ -527,4 +531,17 @@ export function formAt(x, y, { walls = [], patches = [], aoReach, glowReach, lif
     glow = FORM.glowLow + (FORM.glowHigh - FORM.glowLow) * g;
   }
   return Math.min(occ * glow, cap / Math.max(lift, 1e-3));
+}
+
+/**
+ * The bounce's colour where it meets the sun's (the shader's bounceFactor, for
+ * tests): the bounce adds only what the sun's own colour doesn't already give
+ * (keeping FORM.sunKeep of itself). x: the bounce's colour lift here; sunVis:
+ * the sun's mask visibility (1 = sun); sunAlpha / dark: the sun's colour
+ * intensity and shadow darkness. Sun + bounce = max(sun + keep × x, x): never
+ * a dip between them.
+ */
+export function sunShare(x, sunVis, sunAlpha = 0.5, dark = 1) {
+  const sun = 1 - dark * (1 - sunVis);
+  return x * Math.max(FORM.sunKeep, 1 - (sunAlpha * sun) / Math.max(x, 1e-3));
 }

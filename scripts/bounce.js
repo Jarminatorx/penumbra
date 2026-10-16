@@ -149,7 +149,7 @@ export function registerSettings() {
 /* -------------------------------------------- */
 
 /*
- * Each layer's output is scaled by bounceLift × bounceShade(vUvs): its share
+ * Each layer's output is scaled by bounceFactor(vUvs) (bounceLift × form, halo, sun share): its share
  * of the lift (see setLift), and, for the layers Foundry adds up (colour),
  * where the sun itself is (its Soft Shadows mask: bounceSunMask over
  * bounceSunRect, in this light's own vUvs) the bounce fades out by as much,
@@ -169,8 +169,9 @@ uniform float bounceWallCount;
 uniform vec4 bouncePatches[${geo.MAX_PATCHES}];
 uniform float bouncePatchCount;
 uniform vec3 bounceFormReach;
-float bounceForm(vec2 uv, float lift) {
+float bounceFormD(vec2 uv, float lift, out float dWall) {
   float occ = 1.0;
+  dWall = 1e9;
   if (bounceFormReach.x > 0.0) {
     for (int i = 0; i < ${geo.MAX_WALLS}; i++) {
       if (float(i) >= bounceWallCount) break;
@@ -178,6 +179,7 @@ float bounceForm(vec2 uv, float lift) {
       vec2 ab = w.zw - w.xy;
       float t = clamp(dot(uv - w.xy, ab) / max(dot(ab, ab), 1e-9), 0.0, 1.0);
       float d = length(uv - w.xy - ab * t);
+      dWall = min(dWall, d);
       occ *= 1.0 - ${geo.FORM.aoDepth.toFixed(3)} * (1.0 - smoothstep(0.0, bounceFormReach.x, d));
     }
   }
@@ -193,6 +195,7 @@ float bounceForm(vec2 uv, float lift) {
   }
   return min(occ * glow, bounceFormReach.z / max(lift, 1e-3));
 }
+float bounceForm(vec2 uv, float lift) { float d; return bounceFormD(uv, lift, d); }
 `;
 const FORM_UNIFORMS = () => ({
   bounceWalls: new Float32Array(4 * geo.MAX_WALLS), bounceWallCount: 0,
@@ -200,23 +203,61 @@ const FORM_UNIFORMS = () => ({
   bounceFormReach: new Float32Array([0, 0, 1])
 });
 
+/*
+ * Where the bounce meets the sun patch (lights softened by Soft Shadows):
+ * - Colour (added up by Foundry): the bounce adds only what the sun's own
+ *   colour doesn't already give there, max(sun, bounce) instead of a fade by
+ *   the mask (that fade dipped below both in the outer penumbra: a dark line
+ *   round the patch once Strength went up). A little stays inside the patch
+ *   (FORM.sunKeep: it glows a touch).
+ * - Brightness (brightest light wins): a halo just outside the patch, from how
+ *   much sun the mask shows within ~a square around the point (16 taps), so it
+ *   follows the patch's real shape; faded next to the area's walls (sun beyond
+ *   them mustn't leak in). Capped (bounceHaloCap).
+ */
 const bounceGlsl = tex => `
 ${FORM_GLSL}
 uniform float bounceLift;
 uniform vec3 bounceTint;
 uniform sampler2D bounceSunMask;
 uniform vec4 bounceSunRect;
-uniform float bounceSunOn;
-float bounceShade(vec2 uv) {
-  if (bounceSunOn < 0.5) return 1.0;
+uniform float bounceSunOn;      // colour layers: share with the sun's colour
+uniform float bounceSunAlpha;   // the sun's colour intensity
+uniform float bounceSunDark;    // the sun's shadow darkness
+uniform float bounceHalo;       // brightness: halo gain (0 = none)
+uniform float bounceHaloCap;
+uniform float bounceHaloR;      // inner tap radius, this light's uvs
+float bounceSunAt(vec2 uv) {
   vec2 q = (uv - bounceSunRect.xy) / bounceSunRect.zw;
-  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 0.0;
   vec4 m = ${tex}(bounceSunMask, q);
-  float sun = (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
-  return 1.0 - ${(1 - geo.FORM.sunKeep).toFixed(3)} * sun;
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
+float bounceNearSun(vec2 uv) {
+  float s = 0.0;
+  for (int i = 0; i < 8; i++) {
+    float a = float(i) * 0.785398 + 0.3927;
+    vec2 d = vec2(cos(a), sin(a)) * bounceHaloR;
+    s += bounceSunAt(uv + d) + 0.6 * bounceSunAt(uv + 2.0 * d);
+  }
+  return s / 12.8;
+}
+float bounceFactor(vec2 uv) {
+  float dWall;
+  float x = bounceLift * bounceFormD(uv, bounceLift, dWall);
+  if (bounceHalo > 0.0) {
+    float fade = bounceFormReach.x > 0.0 ? smoothstep(0.15 * bounceFormReach.x, bounceFormReach.x, dWall) : 1.0;
+    x = max(x, min(bounceHaloCap, x + bounceHalo * bounceNearSun(uv) * fade));
+  }
+  if (bounceSunOn > 0.5) {
+    float sun = 1.0 - bounceSunDark * (1.0 - bounceSunAt(uv));
+    x *= max(${geo.FORM.sunKeep.toFixed(3)}, 1.0 - bounceSunAlpha * sun / max(x, 1e-3));
+  }
+  return x;
 }
 `;
-const BOUNCE_UNIFORMS = () => ({ ...FORM_UNIFORMS(), bounceLift: 0, bounceTint: new Float32Array([1, 1, 1]), bounceSunMask: globalThis.PIXI?.Texture?.WHITE ?? null, bounceSunRect: new Float32Array([0, 0, 1, 1]), bounceSunOn: 0 });
+const BOUNCE_UNIFORMS = () => ({ ...FORM_UNIFORMS(), bounceLift: 0, bounceTint: new Float32Array([1, 1, 1]), bounceSunMask: globalThis.PIXI?.Texture?.WHITE ?? null,
+  bounceSunRect: new Float32Array([0, 0, 1, 1]), bounceSunOn: 0, bounceSunAlpha: 0.5, bounceSunDark: 1, bounceHalo: 0, bounceHaloCap: 0.8, bounceHaloR: 0.01 });
 
 /** Declare the bounce uniforms before main() and scale the output at the end of main(). */
 function injectLift(src) {
@@ -237,8 +278,8 @@ function injectLift(src) {
     if (!m) return null;
     out = m[1];
   }
-  const shade = src.includes("vUvs") ? " * bounceShade(vUvs) * bounceForm(vUvs, bounceLift)" : "";
-  return `${src.slice(0, mainIdx)}${bounceGlsl(es3 ? "texture" : "texture2D")}${src.slice(mainIdx, close)}\n  ${out}.rgb *= bounceTint;\n  ${out} *= bounceLift${shade};\n${src.slice(close)}`;
+  const factor = src.includes("vUvs") ? "bounceFactor(vUvs)" : "bounceLift";
+  return `${src.slice(0, mainIdx)}${bounceGlsl(es3 ? "texture" : "texture2D")}${src.slice(mainIdx, close)}\n  ${out}.rgb *= bounceTint;\n  ${out} *= ${factor};\n${src.slice(close)}`;
 }
 
 const liftShaders = new Map();
@@ -280,7 +321,7 @@ function sunMaskFor(src) {
   if (!mask) return null;
   const r = src.radius || src.data?.dim || 1, x0 = src.data.x - r, y0 = src.data.y - r;
   const [rx, ry, rw, rh] = mask.rect;
-  return { texture: mask.texture, rect: [(rx - x0) / (2 * r), (ry - y0) / (2 * r), rw / (2 * r), rh / (2 * r)] };
+  return { texture: mask.texture, rect: [(rx - x0) / (2 * r), (ry - y0) / (2 * r), rw / (2 * r), rh / (2 * r)], darkness: mask.darkness };
 }
 
 /**
@@ -357,10 +398,19 @@ function setLift(src, shaders) {
     }
     if (!("bounceSunOn" in u)) continue;
     u.bounceSunOn = sun && !brightness ? 1 : 0;
+    const b = src._penumbraBounce;
+    const bright = (Number(b?.cap) || geo.FORM.capBright) >= geo.FORM.capBright;
+    // Halo: brightness only, where the sun's mask is there to show the patch.
+    u.bounceHalo = sun && brightness ? lift * geo.FORM.haloGain : 0;
+    u.bounceHaloCap = bright ? geo.FORM.haloCapBright : geo.FORM.haloCapDim;
     if (sun) {
       u.bounceSunMask = sun.texture;
       if (u.bounceSunRect instanceof Float32Array) u.bounceSunRect.set(sun.rect);
       else u.bounceSunRect = new Float32Array(sun.rect);
+      u.bounceSunDark = sun.darkness ?? 1;
+      u.bounceSunAlpha = Number(b?.sunAlpha) || 0.5;
+      const r = src.radius || src.data?.dim || 1;
+      u.bounceHaloR = geo.FORM.haloReach * (canvas?.dimensions?.size || 100) / (2 * r);
     }
   }
 }
@@ -699,7 +749,7 @@ function planEmitter(e, ctx) {
   const dimSource = e.kind === "point" || e.kind === "token" || (e.kind === "spot" && e.source?.data?.bright === 0);
   const cap = dimSource ? geo.FORM.capDim : geo.FORM.capBright;
   const alpha = Math.min(1, Math.max(0, Number(e.doc?.config?.alpha ?? e.doc?.light?.alpha ?? 0.5)));
-  for (const b of plan) { b.fade = e.kind === "sun" && fade; b.sun = e.kind === "sun" ? e.source : null; b.emitter = e.key; b.cap = cap; b.alpha = alpha; }
+  for (const b of plan) { b.fade = e.kind === "sun" && fade; b.sun = e.kind === "sun" ? e.source : null; b.sunAlpha = e.kind === "sun" ? alpha : undefined; b.emitter = e.key; b.cap = cap; b.alpha = alpha; }
   return { emitter: e.key, kind: e.kind, plan, lit, rooms };
 }
 

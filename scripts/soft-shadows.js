@@ -155,7 +155,7 @@ export function init() {
   softHooks.hardShapeOf = source => source?.[KEY]?.hardShape?.points ?? null;
   softHooks.maskOf = source => {
     const st = source?.[KEY];
-    return st?.on && st.rt && !st.rt.destroyed && st.rect ? { texture: st.rt, rect: st.rect } : null;
+    return st?.on && st.rt && !st.rt.destroyed && st.rect ? { texture: st.rt, rect: st.rect, darkness: lightConfig(source).darkness } : null;
   };
   active = true;
 }
