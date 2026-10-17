@@ -1,0 +1,68 @@
+# Panel kit (v1)
+
+The compact config-panel look and behaviour shared by Penumbra (lights), Slow Doors (walls) and Heightmaps (regions). It came out of Penumbra's light panel, which is now built on it with no visible change.
+
+## How it ships: vendored
+
+- Each module keeps its own copy of this `kit/` folder, synced from one source. Users install nothing extra and every module still works on its own.
+- **Never edit a copy in one module only.** Change the source, then copy it into every module. Drift between copies is the one real risk.
+- Nothing is global. Every class, localStorage key and injected style sheet carries the module's own **prefix** (`pn` Penumbra, `sd` Slow Doors, `hm` Heightmaps). Two modules carrying different kit versions therefore never fight. That's why the CSS lives in `kit.js` (`kitCss(prefix)`) and is injected per prefix, instead of a static `.css` file.
+
+## Setup in a module
+
+```js
+// scripts/panel.js
+import { createKit } from "../kit/kit.js";
+export const kit = createKit({
+  prefix: "sd",
+  storeKey: "slow-doors.panel.collapsed",          // remembered collapse state (per client)
+  i18n: {                                          // getters: read once i18n is ready
+    get menuHint() { return game.i18n.localize("SLOWDOORS.Menu.Hint"); },
+    get menuError() { return game.i18n.localize("SLOWDOORS.Menu.Error"); }
+  }
+});
+// at init:
+kit.installStyles();
+```
+
+Remember to add `kit/` to the module's release zip.
+
+## What's in it
+
+| Part | Use |
+|---|---|
+| `kit.ui.row(label, hint, control, {cls})` | One grid row: label + (?) tooltip, then the control. |
+| `kit.ui.select(name, current, [[value, label], …])` | A select. |
+| `kit.ui.number(name, value, {min, max, step, placeholder, unit})` | A number box with its unit in a fixed column. |
+| `kit.ui.range(name, value, min, max, step, unit, {placeholder, ends})` | Slider + number box, linked. The box carries the name and saves; blank means the default (its placeholder). `ends: ["Light", "Floor"]` puts words either side of the slider. |
+| `kit.ui.button(cls, icon, label, hint)` | A button with a tooltip. |
+| `kit.ui.finish(app, root, section)` | After a section is in the window: its legend collapses it (key from `data-<prefix>-key`), and its sliders are linked. |
+| `kit.helpIcon(text)`, `kit.addHelp(label, text)` | (?) tooltips. They sit on the icon only, never the whole label. |
+| `kit.makeCollapsible(app, head, getBoxes, key)` | Any heading collapses any boxes; the state is remembered. |
+| `kit.compact.hintsToTooltips(content)` | Turns core hints into (?) tooltips. |
+| `kit.compact.makeDialogCollapsibles(app, content)` | Makes every core legend and h2–h4 heading collapsible. |
+| `kit.compact.removeDuplicateSections(root)` | Removes copies of sections that other modules add on every render (Tagger). |
+| `kit.menu.attach(root, {fields, fieldItems, sectionItems, enabled})` | Right-click menu per field row and per section heading. Shift + right-click opens the browser's own menu. Your module supplies the items. |
+| `kit.menu.open(x, y, items)`, `kit.menu.close()` | The menu itself. Items are `{info, label}` or `{label, icon, disabled, action}`. |
+| `kit.menu.copyItem(el, value, label)`, `kit.menu.pasteItem(el, {some, none}, show)` | Copy and paste between fields (this client). |
+| `kit.setFieldValue(el, v)` | Sets a field as if the user typed it, firing input and change events. |
+
+### Markup it styles
+
+- A section: `<fieldset class="<p>-section" data-<p>-key="…"><legend>…</legend><div class="<p>-grid">rows…</div></fieldset>`.
+- Rows that don't apply get `<p>-na` (dimmed, never hidden).
+- `<p>-note` for a small note under the rows, `<p>-actions` for a right-aligned button row.
+- Put `<p>-compact` on the application element to tighten a whole core sheet (spacing, 26 px controls, hidden hints).
+
+## The rule that keeps it small
+
+Something goes into the kit only once **two** panels need it. Anything about lights, walls or regions stays in its module.
+
+These parts are still in Penumbra. They're candidates to move once a second panel needs them:
+
+- **Live editing:** fields apply as you type; closing without saving puts them back; a Preview switch shows the saved state, with changed fields marked in red. In Penumbra this is tied to replacing Foundry's light preview.
+- **Penumbra's menu items:** reset to default or preset, update preset, set as world default, apply to selected lights.
+
+## Version
+
+`KIT_VERSION` is 1. If a change ever breaks markup or class names, bump it. Each module keeps working with whichever version its own copy carries.

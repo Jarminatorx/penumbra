@@ -214,6 +214,8 @@ const result = await page.evaluate(async (SHEET) => {
   out.hint = { hidden: !shown(el.querySelector('[name="config.angle"]').closest(".form-group").querySelector("p.hint")),
     tooltip: el.querySelector('[name="config.angle"]').closest(".form-group").querySelector("label .pn-help")?.dataset.tooltip };
   out.softFields = [...el.querySelectorAll(".pn-soft-shadows [name]")].map(f => f.name);
+  out.kit = { styles: !!document.getElementById("kit-styles-pn"), grid: getComputedStyle(el.querySelector(".pn-section .pn-grid") ?? document.body).display,
+    collapsedHidden: (() => { const fs = el.querySelector("fieldset.pn-section[data-pn-key]"); if (!fs) return null; fs.classList.add("pn-collapsed"); const r = [...fs.children].filter(c => c.tagName !== "LEGEND").every(c => getComputedStyle(c).display === "none"); fs.classList.remove("pn-collapsed"); return r; })() };
   out.tipsOnHelp = { labels: el.querySelectorAll(".pn-label[data-tooltip], .form-group > label[data-tooltip]").length, help: el.querySelectorAll(".pn-help[data-tooltip]").length };
   out.type = [...el.querySelectorAll(".pn-type .pn-seg button")].map(b => [b.dataset.pnKind, b.classList.contains("pn-active")]);
   {
@@ -629,6 +631,7 @@ expect(JSON.stringify(r.basicOrder) === '["S:pn:type","G:name","G:x","G:y","G:el
 expect(r.typePlain, "Light type is a plain row (no legend, not collapsible)");
 expect(JSON.stringify(r.tabsShown) === "[true,false,false]", `one tab shown at a time (${r.tabsShown})`);
 expect(r.hint.hidden && /angle of emission/.test(r.hint.tooltip ?? ""), "core hints become (?) tooltips");
+expect(r.kit?.styles && r.kit.grid === "grid" && r.kit.collapsedHidden === true, `the panel kit's styles are in (prefix pn): sections lay out as before, collapsed sections hide (${JSON.stringify(r.kit)})`);
 expect(r.tipsOnHelp?.labels === 0 && r.tipsOnHelp.help > 5, `tooltips sit on the (?) icons only, not whole labels (${JSON.stringify(r.tipsOnHelp)})`);
 expect(JSON.stringify(r.softFields) === JSON.stringify(["flags.penumbra.shadows.mode", "flags.penumbra.shadows.size", "flags.penumbra.shadows.darkness"]), `Soft Shadows fields named after flags.penumbra.shadows (${r.softFields})`);
 expect(JSON.stringify(r.type) === '[["point",true],["spot",false],["directional",false]]', `Light type: Point / Spotlight / Directional, Point active (${JSON.stringify(r.type)})`);

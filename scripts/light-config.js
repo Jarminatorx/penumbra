@@ -48,242 +48,25 @@ import * as spot from "./spot.js";
 import * as directional from "./directional.js";
 import * as bounce from "./bounce.js";
 import { describeTree } from "./carrier.js";
-
-const UI = {
-  STORE_KEY: `${MODULE_ID}.lightConfig.collapsed`,
-  COLLAPSED_BY_DEFAULT: /^$/,   // keys matching start closed (none)
-  HEADER_SELECTOR: "h2, h3, h4"
-};
-
-/* -------------------------------------------- */
-/*  Remembered collapse state (per client)      */
-/* -------------------------------------------- */
-
-function loadCollapsed() {
-  try { return JSON.parse(localStorage.getItem(UI.STORE_KEY) ?? "{}") ?? {}; }
-  catch { return {}; }
-}
-function saveCollapsed(key, collapsed) {
-  try {
-    const all = loadCollapsed();
-    all[key] = collapsed;
-    localStorage.setItem(UI.STORE_KEY, JSON.stringify(all));
-  } catch { /* storage unavailable: state just isn't remembered */ }
-}
-export function isCollapsed(key) {
-  const all = loadCollapsed();
-  return key in all ? !!all[key] : UI.COLLAPSED_BY_DEFAULT.test(key);
-}
-
-/* -------------------------------------------- */
-/*  Pieces                                      */
-/* -------------------------------------------- */
-
-const titleOf = el => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
-export const escapeAttr = s => String(s ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-const refit = app => { try { app.setPosition({ height: "auto" }); } catch { /* window closing */ } };
-const HELP = `<i class="fa-regular fa-circle-question pn-help"></i>`;
-/** A (?) icon carrying its own tooltip: tooltips show over the icon only, not the whole label (too busy). */
-const helpIcon = text => `<i class="fa-regular fa-circle-question pn-help" data-tooltip="${escapeAttr(text)}"></i>`;
-/** The (?) icon of a label (made if missing), with the label's own tooltip moved onto it. */
-function helpOf(label) {
-  let help = label.querySelector(":scope > .pn-help");
-  if (!help) { label.insertAdjacentHTML("beforeend", HELP); help = label.querySelector(":scope > .pn-help"); }
-  if (label.dataset.tooltip !== undefined) {
-    if (help.dataset.tooltip === undefined) help.dataset.tooltip = label.dataset.tooltip;
-    delete label.dataset.tooltip;
-  }
-  return help;
-}
-
-function addChevron(el) {
-  if (el.querySelector(":scope > .pn-chev")) return;
-  const i = document.createElement("i");
-  i.className = "fa-solid fa-chevron-down pn-chev";
-  el.prepend(i);
-}
-
-function addHelp(target, text) {
-  if (!target || !text) return;
-  const help = helpOf(target);
-  help.dataset.tooltip = help.dataset.tooltip ? `${help.dataset.tooltip}<br>${text}` : text;
-}
-
-/**
- * Click `head` to collapse what `getBoxes()` returns (re-queried each time, so
- * parts Foundry re-renders are found again); remembered under `key`.
- */
-function makeCollapsible(app, head, getBoxes, key) {
-  const apply = collapsed => {
-    head.classList.toggle("pn-collapsed", collapsed);
-    for (const box of getBoxes()) box?.classList.toggle("pn-collapsed", collapsed);
-  };
-  apply(isCollapsed(key));
-  if (head.dataset.pnCollapse) return apply;
-  head.dataset.pnCollapse = key;
-  addChevron(head);
-  head.addEventListener("click", ev => {
-    if (ev.target.closest(".pn-help, input, button, select, a")) return;
-    const collapsed = !isCollapsed(key);
-    saveCollapsed(key, collapsed);
-    apply(collapsed);
-    refit(app);
-  });
-  return apply;
-}
-
-/* -------------------------------------------- */
-/*  Section building blocks (also for tokens)   */
-/* -------------------------------------------- */
-
-/**
- * Helpers the feature sections build their rows with. Rows sit in a 2-column
- * grid: label (hint as tooltip) | control (with its unit right after it).
- */
-/** Slider ↔ number box pairs (sectionUI.range): each follows the other; the box's events carry the change. */
-function linkSliders(root) {
-  if (root._pnSliders) return;
-  root._pnSliders = true;
-  const pair = el => {
-    const wrap = el.closest?.(".pn-slide");
-    return wrap ? { slider: wrap.querySelector(".pn-slider"), box: wrap.querySelector(".pn-slide-num") } : null;
-  };
-  const relay = ev => {
-    const p = pair(ev.target);
-    if (!p?.slider || !p.box) return;
-    if (ev.target === p.slider) {
-      p.box.value = p.slider.value;
-      ev.stopPropagation();
-      p.box.dispatchEvent(new Event(ev.type, { bubbles: true }));
-    } else if (ev.target === p.box && p.box.value !== "") {
-      p.slider.value = p.box.value;
-    } else if (ev.target === p.box && p.box.placeholder !== "") {
-      p.slider.value = p.box.placeholder;   // blank: back to the default
-    }
-  };
-  root.addEventListener("input", relay, true);
-  root.addEventListener("change", relay, true);
-}
-
-export const sectionUI = {
-  row(label, hint, control, { cls = "" } = {}) {
-    return `<div class="pn-row ${cls}">
-      <span class="pn-label">${label}${hint ? helpIcon(hint) : ""}</span>
-      ${control}
-    </div>`;
-  },
-  select(name, current, options) {
-    return `<select class="pn-span" name="${name}">${options.map(([v, label]) =>
-      `<option value="${escapeAttr(v)}" ${String(current ?? "") === String(v) ? "selected" : ""}>${label}</option>`).join("")}</select>`;
-  },
-  number(name, value, { min, max, step, placeholder, unit } = {}) {
-    const attr = (k, v) => (v === undefined || v === null ? "" : ` ${k}="${escapeAttr(v)}"`);
-    return `<div class="pn-field">
-        <input type="number" name="${name}" value="${escapeAttr(value)}"${attr("min", min)}${attr("max", max)}${attr("step", step)}${attr("placeholder", placeholder)}>
-        <span class="pn-unit">${unit ?? ""}</span>
-      </div>`;
-  },
-  /**
-   * A slider and a number box, linked: slide or type. The number box carries
-   * the field's name (it's what saves; blank = the default, shown as its
-   * placeholder); the slider just drives it. suffix: the unit after them.
-   */
-  range(name, value, min, max, step, suffix = "", { placeholder, ends } = {}) {
-    const blankVal = value === null || value === undefined || value === "";
-    const slideTo = blankVal ? (placeholder ?? min) : value;
-    const ph = placeholder === undefined || placeholder === null ? "" : ` placeholder="${escapeAttr(placeholder)}"`;
-    // ends: [left, right] words either side of the slider (a blend between two things).
-    const end = i => (ends ? `<span class="pn-end">${ends[i]}</span>` : "");
-    return `<div class="pn-slide${ends ? " pn-ends" : ""}">
-        ${end(0)}<input type="range" class="pn-slider" value="${escapeAttr(slideTo)}" min="${min}" max="${max}" step="${step}" data-pn-for="${escapeAttr(name)}">${end(1)}
-        <input type="number" class="pn-slide-num" name="${name}" value="${blankVal ? "" : escapeAttr(value)}" min="${min}" max="${max}" step="${step}"${ph}>
-        <span class="pn-unit">${suffix ?? ""}</span>
-      </div>`;
-  },
-  button(cls, icon, label, hint) {
-    return `<button type="button" class="${cls}"${hint ? ` data-tooltip="${escapeAttr(hint)}"` : ""}><i class="${icon}"></i>${label}</button>`;
-  },
-  notifyError(msg) { ui.notifications?.error(msg); },
-  /** After a section is in the window: collapsing, live slider readouts. */
-  finish(app, root, section) {
-    const legend = section.querySelector(":scope > legend");
-    if (legend && section.dataset.pnKey) makeCollapsible(app, legend, () => [section], section.dataset.pnKey);
-    linkSliders(section);
-  }
-};
-
-/* -------------------------------------------- */
-/*  Whole-dialog compaction                     */
-/* -------------------------------------------- */
-
-function hintsToTooltips(content) {
-  for (const hint of content.querySelectorAll("p.hint:not(.pn-hint-tip)")) {
-    if (hint.closest(".pn-section")) continue;
-    const group = hint.closest(".form-group");
-    const target = group
-      ? group.querySelector(":scope > label, :scope > .form-label, label")
-      : hint.parentElement?.matches("fieldset") ? hint.parentElement.querySelector(":scope > legend") : null;
-    if (!target) continue; // leave standalone hints visible
-    addHelp(target, hint.innerHTML.trim());
-    hint.classList.add("pn-hint-tip");
-  }
-}
+import { kit } from "./panel.js";
+export { kit };
 
 /*
- * Some modules add their section on every render without removing the last
- * one (Tagger), and Foundry re-renders the sheet on many changes (the light
- * type switch included), so copies pile up. Keep only the newest copy of any
- * section whose title appears more than once among siblings; core's own
- * sections all have different titles, ours are kept in place.
+ * The look and its behaviour come from the panel kit (kit/kit.js, vendored and
+ * shared with Slow Doors and Heightmaps): section builders, (?) tooltips,
+ * collapsing (remembered per client), whole-sheet tightening, the field menu's
+ * plumbing. Everything here is about lights.
  */
-function removeDuplicateSections(root) {
-  const form = root.querySelector("form") ?? root;
-  const seen = new Map();   // title -> newest fieldset
-  const all = [...form.querySelectorAll("fieldset")].filter(fs => !fs.classList.contains("pn-section"));
-  for (const fs of all.reverse()) {   // newest (last) first
-    const legend = fs.querySelector(":scope > legend");
-    const title = titleOf(legend);
-    if (!title) continue;
-    const kept = seen.get(title);
-    if (kept && kept.parentElement === fs.parentElement) fs.remove();
-    else if (!kept) seen.set(title, fs);
-  }
-}
+export const { escapeAttr, isCollapsed } = kit;
+const { refit, addHelp, helpOf, makeCollapsible } = kit;
+const titleOf = el => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
 
-function makeDialogCollapsibles(app, content) {
-  for (const fs of content.querySelectorAll("fieldset")) {
-    if (fs.classList.contains("pn-section")) continue;
-    const legend = fs.querySelector(":scope > legend");
-    if (!legend) continue;
-    makeCollapsible(app, legend, () => [fs], `fs:${titleOf(legend)}`);
-  }
-  for (const h of content.querySelectorAll(UI.HEADER_SELECTOR)) {
-    if (h.dataset.pnCollapse || h.closest("legend, .pn-section")) continue;
-    const key = `h:${titleOf(h)}`;
-    h.classList.add("pn-section-head");
-    const following = () => headerSection(h);
-    makeCollapsible(app, h, () => [], key);
-    // Headers hide their following siblings rather than a box.
-    const apply = collapsed => { for (const el of following()) el.classList.toggle("pn-hidden-by-header", collapsed); };
-    apply(isCollapsed(key));
-    h.addEventListener("click", () => apply(isCollapsed(key)));
-  }
-}
+/** Helpers the feature sections build their rows with (the kit's builders). */
+export const sectionUI = kit.ui;
 
-/**
- * Elements belonging to a header: following siblings up to the next header of
- * the same or higher level.
- */
-function headerSection(h) {
-  const level = Number(h.tagName[1]);
-  const out = [];
-  for (let s = h.nextElementSibling; s; s = s.nextElementSibling) {
-    if (/^H[2-4]$/.test(s.tagName) && Number(s.tagName[1]) <= level) break;
-    if (s.matches("footer, .form-footer, .pn-section")) break;
-    out.push(s);
-  }
-  return out;
-}
+const hintsToTooltips = content => kit.compact.hintsToTooltips(content);
+const removeDuplicateSections = root => kit.compact.removeDuplicateSections(root);
+const makeDialogCollapsibles = (app, content) => kit.compact.makeDialogCollapsibles(app, content);
 
 /* -------------------------------------------- */
 /*  What applies to this light                  */
@@ -1020,6 +803,7 @@ function replaceCorePreview() {
 }
 
 export function init() {
+  kit.installStyles();
   replaceCorePreview();
   snapLights();
   Hooks.on("refreshAmbientLight", onRefreshForDrag);

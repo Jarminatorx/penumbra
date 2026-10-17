@@ -26,6 +26,7 @@ import * as spot from "./spot.js";
 import * as directional from "./directional.js";
 import * as bounce from "./bounce.js";
 import { DEFAULTS as VOLUME_DEFAULTS } from "./volume-geometry.js";
+import { kit } from "./panel.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.FieldMenu.${k}`);
 const F = (k, d) => game.i18n.format(`PENUMBRA.FieldMenu.${k}`, d);
@@ -34,34 +35,12 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const dig = (o, path) => path.split(".").reduce((a, k) => (a == null ? undefined : a[k]), o);
 const blank = v => v === null || v === undefined || v === "";
 
-/** Copied value (this client): { value, kind }. */
-let clipboard = null;
-
 /* -------------------------------------------- */
 /*  Fields                                      */
 /* -------------------------------------------- */
 
-const kindOf = el => (el.type === "checkbox" ? "boolean" : el.tagName === "SELECT" ? "choice" : (el.type === "number" || el.type === "range" || el.tagName === "RANGE-PICKER") ? "number" : "text");
-
-/** Show a value in a field and let the sheet react as if typed. */
-export function setFieldValue(el, v) {
-  const tag = el.tagName.toLowerCase();
-  if (el.type === "checkbox") el.checked = !!v;
-  else if (tag === "select" && el.multiple) {
-    const want = new Set((Array.isArray(v) ? v : []).map(String));
-    for (const o of el.options) o.selected = want.has(o.value);
-  } else {
-    const text = blank(v) ? "" : String(v);
-    try { el.value = text; } catch { /* read-only element */ }
-    if (tag === "range-picker") for (const i of el.querySelectorAll("input")) i.value = text;
-    if (tag === "color-picker") {
-      const t = el.querySelector('input[type="text"]'); if (t) t.value = text;
-      const c = el.querySelector('input[type="color"]'); if (c && text) c.value = text;
-    }
-  }
-  el.dispatchEvent(new Event("input", { bubbles: true }));
-  el.dispatchEvent(new Event("change", { bubbles: true }));
-}
+/** Show a value in a field and let the sheet react as if typed (the panel kit's). */
+export const setFieldValue = (el, v) => kit.setFieldValue(el, v);
 
 /** A value as the menu shows it. */
 function show(v, el) {
@@ -138,39 +117,7 @@ function otherSelected(doc, name) {
     .filter(d => d && d.id !== doc.id && (!kindNeeded || lightKind(d) === kindNeeded));
 }
 
-/* -------------------------------------------- */
-/*  The menu                                    */
-/* -------------------------------------------- */
-
-function closeMenu() {
-  document.querySelectorAll(".pn-field-menu").forEach(m => m.remove());
-}
-
-function openMenu(x, y, items) {
-  closeMenu();
-  const menu = document.createElement("nav");
-  menu.className = "pn-field-menu";
-  menu.setAttribute("role", "menu");
-  menu.innerHTML = items.map((it, i) => it.info
-    ? `<div class="pn-menu-info">${esc(it.label)}</div>`
-    : `<button type="button" role="menuitem" data-i="${i}"${it.disabled ? " disabled" : ""}><i class="${it.icon ?? "fa-solid fa-angle-right"}"></i>${esc(it.label)}</button>`).join("");
-  document.body.append(menu);
-  const r = menu.getBoundingClientRect();
-  menu.style.left = `${Math.max(4, Math.min(x, innerWidth - r.width - 4))}px`;
-  menu.style.top = `${Math.max(4, Math.min(y, innerHeight - r.height - 4))}px`;
-  menu.addEventListener("click", async ev => {
-    const b = ev.target.closest("button[data-i]");
-    if (!b || b.disabled) return;
-    closeMenu();
-    try { await items[Number(b.dataset.i)].action(); }
-    catch (err) { console.error(`${MODULE_ID} | field menu`, err); ui.notifications?.error(L("Error")); }
-  });
-  const away = ev => { if (!menu.contains(ev.target)) { closeMenu(); off(); } };
-  const key = ev => { if (ev.key === "Escape") { closeMenu(); off(); } };
-  const off = () => { document.removeEventListener("pointerdown", away, true); document.removeEventListener("keydown", key, true); };
-  setTimeout(() => { document.addEventListener("pointerdown", away, true); document.addEventListener("keydown", key, true); });
-  return menu;
-}
+const closeMenu = () => kit.menu.close();
 
 /** The menu's items for one field. */
 async function fieldItems(ctx, el) {
@@ -187,8 +134,6 @@ async function fieldItems(ctx, el) {
   const inPreset = presets.presetPath(name) !== null;
   const world = worldTarget(doc, name);
   const others = otherSelected(doc, name);
-  const pasteOk = clipboard && clipboard.kind === kindOf(el)
-    && (el.tagName !== "SELECT" || [...el.options].some(o => o.value === String(clipboard.value)));
 
   const from = preset && pv !== undefined && same(now, pv) ? F("FromPreset", { name: presetName })
     : def && same(now, def.value) ? L("FromDefault")
@@ -203,8 +148,8 @@ async function fieldItems(ctx, el) {
       action: async () => { if (await presets.updatePresetValue(presetName, name, now)) ui.notifications?.info(F("PresetUpdated", { name: presetName })); } },
     { label: L("SetWorld"), icon: "fa-solid fa-globe", disabled: !world || blank(now),
       action: async () => { await setWorldDefault(world, now); ui.notifications?.info(L("WorldSet")); } },
-    { label: L("Copy"), icon: "fa-solid fa-copy", action: () => { clipboard = { value: now, kind: kindOf(el) }; } },
-    { label: pasteOk ? F("Paste", { value: show(clipboard.value, el) }) : L("PasteNone"), icon: "fa-solid fa-paste", disabled: !pasteOk, action: () => setFieldValue(el, clipboard.value) },
+    kit.menu.copyItem(el, now, L("Copy")),
+    kit.menu.pasteItem(el, { some: v => F("Paste", { value: v }), none: L("PasteNone") }, show),
     { label: others.length ? F("ApplySelected", { n: others.length }) : L("ApplySelectedNone"), icon: "fa-solid fa-object-group", disabled: !others.length,
       action: async () => {
         await doc.parent.updateEmbeddedDocuments("AmbientLight", others.map(d => ({ _id: d.id, [name]: now })));
@@ -227,38 +172,16 @@ function sectionItems(ctx, fields) {
 }
 
 /**
- * Install the menu on a light sheet (each render; replaces the last one).
+ * Install the menu on a light sheet (each render; replaces the last one), through the panel kit.
  * ctx: { session, liveFields(root), fieldValue(el, like), getPath, same }.
  */
 export function attach(root, ctx) {
-  root._pnMenu?.abort();
-  const watch = root._pnMenu = new AbortController();
-  root.addEventListener("contextmenu", async ev => {
-    if (ev.shiftKey || !game.user?.isGM) return;   // Shift: the browser's own menu
-    const fields = ctx.liveFields(root);
-    const legend = ev.target.closest("legend, .pn-section-head");
-    if (legend) {
-      const box = legend.closest("fieldset") ?? legend.parentElement;
-      const inside = fields.filter(el => box?.contains(el));
-      if (!inside.length) return;
-      ev.preventDefault();
-      openMenu(ev.clientX, ev.clientY, sectionItems(ctx, inside));
-      return;
-    }
-    const row = ev.target.closest(".pn-row, .form-group");
-    if (!row) return;
-    const inRow = fields.filter(el => row.contains(el));
-    const el = inRow.find(f => f.contains(ev.target) || f === ev.target) ?? inRow[0];
-    if (!el) return;
-    ev.preventDefault();
-    openMenu(ev.clientX, ev.clientY, await fieldItems(ctx, el));
-  }, { signal: watch.signal });
-  // Say so in the labels' tooltips (once each).
-  for (const label of root.querySelectorAll(".pn-help[data-tooltip], .pn-label[data-tooltip], .form-group > label[data-tooltip]")) {
-    if (label.dataset.pnMenuHint) continue;
-    label.dataset.pnMenuHint = "1";
-    label.dataset.tooltip = `${label.dataset.tooltip} ${L("Hint")}`;
-  }
+  kit.menu.attach(root, {
+    fields: () => ctx.liveFields(root),
+    fieldItems: el => fieldItems(ctx, el),
+    sectionItems: fields => sectionItems(ctx, fields),
+    enabled: () => !!game.user?.isGM
+  });
 }
 
-export const _test = { defaultFor, worldTarget, closeMenu, getClipboard: () => clipboard };
+export const _test = { defaultFor, worldTarget, closeMenu, getClipboard: () => kit.menu.clipboard() };

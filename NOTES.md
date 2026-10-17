@@ -6,6 +6,11 @@ Terms (shared with heightmap-elevation and slow-doors): **Wall** = WallDocument 
 
 Feature design and history before the merge stay in the standalone NOTES (`soft-shadows/NOTES.md`, `spot/NOTES.md`, `sun/NOTES.md`). This file covers the merged module.
 
+## 0.15.2 (panel kit)
+- **The light panel's look and behaviour moved into a shared panel kit** (`kit/kit.js` + `kit/README.md`), to be vendored into Slow Doors and Heightmaps too. In it: the section builders (`kit.ui`, still exported as `sectionUI`), (?) tooltips, remembered collapsing, whole-sheet tightening (`kit.compact`), the field menu's plumbing (`kit.menu`: open / attach / copy / paste, `setFieldValue`) and the CSS (`kitCss(prefix)`, injected at init per prefix, so two modules with different kit versions never clash). Penumbra's instance is `scripts/panel.js` (prefix "pn"); `styles/penumbra.css` keeps only Penumbra's own pieces. No visible change, except that labels no longer show a help cursor (their tooltips moved to the (?) in 0.15.0). Still in Penumbra until a second panel needs them: live editing / Preview / revert on close, and Penumbra's own menu items.
+- **Visualize:** "Soft shadows OFF" just under the light's dot (queued since 0.13.4).
+- Test: light-config (kit styles injected; sections lay out and collapse as before).
+
 ## 0.15.1 (from testing: bright scenes too shadowy, bright lines with Soft Shadows off)
 - **Shadows follow the scene's darkness.** The overlay darkened a light's shadows by its full shadow darkness whatever the scene's Darkness Level, so in a bright scene (0.15) a lamp's shadow went far darker than the daylight around it (and Bounce's areas, which carry their lights' darkness, darker still). Now a light's overlay darkness is its shadow darkness × the scene's darkness level (`overlayDarkness`), except directional lights (the daylight itself: full darkness). Bounce areas use the same value. At darkness 1 nothing changes.
 - **No bright line along hard shadows (Soft Shadows off).** An unsoftened light counts as fully lit inside its shape in the overlay; the overlay is coarser than the screen and smoothed, so that fill bled past the light's hard edge into its shadow, a bright line where the shadow wasn't darkened. It's drawn inset by ¾ of an overlay texel now (`insetPolygon`, ClipperOffset).
