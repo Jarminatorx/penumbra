@@ -6,6 +6,12 @@ Terms (shared with heightmap-elevation and slow-doors): **Wall** = WallDocument 
 
 Feature design and history before the merge stay in the standalone NOTES (`soft-shadows/NOTES.md`, `spot/NOTES.md`, `sun/NOTES.md`). This file covers the merged module.
 
+## 0.13.4 (from testing: a straight edge across a spotlight's beam)
+- **Cause (Visualize showed it):** the edge was the directional light's patch through room D's window, showing in Soft Shadows' overlay. A directional light's potential covers the scene, so a roofed room counts as missing its light; a softened spotlight lighting the room counted as only darkness × potential × visibility of light (R), so the room stayed partly "missing light" outside the directional light's patch, and that patch's edge showed through the beam. With the spotlight's soft shadows off it counts as fully lit inside its shape, so the edge vanished.
+- **Now** a softened light's R is its visibility × smoothstep(0, 0.3, potential): where it reaches, a point counts as lit (as an unsoftened light's shape does), fading in over the low end of its potential so there's no hard edge where its reach ends. G (darkness × potential) is unchanged, so a light's own shadows look the same. Look change: inside any softened light's reach, other lights' shadows (a directional light's, a roofed room) no longer darken it.
+- **Visualize:** the "Soft shadows off for this light" note sat under the light's elevation label, which hid "off"; it's drawn lower now.
+- Test: soft-pixi (lit = 1 in the overlay).
+
 ## 0.13.3 (from testing 0.13.2: Strength stopped at 1, Lift did nothing)
 - 0.13.2 clamped the lift at 1 (min(1, Strength × …)), and the drawn bounce was lift × cap: past about Strength 1.3 everything sat at the clamp, so neither Strength nor Lift changed anything. Now the lift is unclamped (Strength × (Lift + (1 − Lift) × raw), 0 … ~2) and drawn through a soft ceiling, `geo.drawnShare(lift, cap) = min(0.95, cap × 2v / (v + 1))`: lift 1 gives the cap, more keeps adding, ever less, towards twice the cap; never past 0.95 of full light (`DRAWN_MAX`). The shader's form ceiling follows (`bounceCap` = the cap, or the drawn lift × glowHigh, up to DRAWN_MAX).
 - Look change: the default (Strength 1, Lift 0.5) is a little brighter (a 1/3-lit room: 0.48 of full light instead of 0.40); Strength 2 / Lift 1 reaches 0.8.

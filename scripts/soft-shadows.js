@@ -660,7 +660,8 @@ function drawViz() {
       const doc = source.object.document;
       const t = new note(L(whyHard(source)), { fontSize: Math.max(12, size / 5), fill: 0xff9090, stroke: 0x000000, strokeThickness: 3 });
       t.anchor?.set?.(0.5, 0);
-      t.position.set(doc.x, doc.y + size * 0.55);
+      // Below the light's own labels (its elevation sits just under it and hid the word "off").
+      t.position.set(doc.x, doc.y + size * 1.1);
       root.addChild(t);
       continue;
     }
@@ -1675,9 +1676,10 @@ function flushDraws() {
 
 /*
  * What a viewer sees as shadow. One scene-wide texture holds, per point,
- * R = the most light any light actually gives it, G = the most any light
- * would give it with no walls ("potential": 1 near the light, fading to 0 at
- * its radius). Lights are merged with a MAX blend, so a point in one light's
+ * R = the most light any light actually gives it (1 where a light reaches,
+ * fading in over the low end of its potential), G = the most any light would
+ * give it with no walls ("potential": 1 near the light, fading to 0 at its
+ * radius, times its shadow darkness). Lights are merged with a MAX blend, so a point in one light's
  * shadow but lit by another is lit. Lights we don't soften (emission cones,
  * walls off) count as fully lit inside their own shape; Bounce lights lift
  * their area by their share, and their feeding lights' shadow covers it. The
@@ -1740,7 +1742,11 @@ void main() {
   vec4 m = texture2D(uMask, vUv);
   float vis = (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
   float potential = uDarkness * clamp(pot, 0.0, 1.0);
-  gl_FragColor = vec4(potential * vis, potential, 0.0, 1.0);
+  // Light (R): where this light reaches it counts as lit (vis), as an unsoftened light does inside its shape,
+  // fading in over the low end of its potential (no hard edge where its reach ends). It used to be
+  // darkness × potential × vis: a lit point still counted as partly missing every other light's light, so a
+  // directional light's shadow (a roofed room) showed through a spotlight's beam, edges and all.
+  gl_FragColor = vec4(vis * smoothstep(0.0, 0.3, pot), potential, 0.0, 1.0);
 }
 `;
 

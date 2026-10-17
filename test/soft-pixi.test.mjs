@@ -582,8 +582,8 @@ expect(result.meshIsLitShape, "render mesh built from the light's shape");
   const K = 0.85;   // default shadow darkness
   const pot = d => K * (1 - (t => t * t * (3 - 2 * t))(Math.min(1, Math.max(0, (d / 450 - 300 / 450) / (1 - 300 / 450)))));
   const umbraPot = pot(Math.hypot(0 - 20, -300 - 100));
-  expect(Math.abs(o.umbra?.g - umbraPot) < 0.02 && o.umbra.r < 0.02 && Math.abs(o.lit?.r - K) < 0.02 && Math.abs(o.lit.g - K) < 0.02 && o.outside?.g === 0 && Math.abs(o.nearUmbra?.g - K) < 0.02 && o.nearUmbra.r < 0.02 && o.visible,
-    `shadow overlay texture: shadow = darkness × potential − light; full near the light, fading towards its radius, nothing outside (${JSON.stringify(o)}, expected umbra ${umbraPot.toFixed(3)})`);
+  expect(Math.abs(o.umbra?.g - umbraPot) < 0.02 && o.umbra.r < 0.02 && o.lit?.r > 0.98 && Math.abs(o.lit.g - K) < 0.02 && o.outside?.g === 0 && Math.abs(o.nearUmbra?.g - K) < 0.02 && o.nearUmbra.r < 0.02 && o.visible,
+    `shadow overlay texture: shadow = darkness × potential − light (lit = 1, so it cancels other lights' missing light); full near the light, fading towards its radius, nothing outside (${JSON.stringify(o)}, expected umbra ${umbraPot.toFixed(3)})`);
 }
 expect(result.overlay?.umbraWithCone?.r > 0.95, "another (unsoftened) light lights this light's umbra: lights merge with MAX");
 { const w = result.overlay?.umbraWithLift ?? {}, base = result.overlay?.umbra ?? {};
