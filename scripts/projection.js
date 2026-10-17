@@ -17,8 +17,9 @@
  * How: in Foundry's own fragment source (before Penumbra's other patches),
  * every use of vUvs is renamed to pnUvs, a global set at the start of main()
  * from vUvs by an affine map (uniforms pnProjA, pnProjB; pnProjOn 0 = no
- * change). Penumbra's own additions (the spot's cone, Soft Shadows' mask) are
- * injected afterwards and keep reading the real vUvs.
+ * change). Penumbra's own additions (the spot's cone, Soft Shadows' mask) keep
+ * reading the real vUvs, whether they're injected before this rewrite (a parent
+ * class patched first: their calls are put back) or after.
  */
 
 /** Grid squares from a directional light's arrow to the edge of its animation's disc. */
@@ -34,7 +35,9 @@ export function projectUvs(src) {
   const m = src.match(DECL);
   if (!m) return src;
   const at = m.index + m[0].length;
-  let rest = src.slice(at).replace(/\bvUvs\b/g, "pnUvs");
+  // Penumbra's own patches (Soft Shadows' mask, the spot's cone, Bounce) may already be in when this runs (a
+  // parent class patched first): their calls keep the real position, or the shadows would move with the pattern.
+  let rest = src.slice(at).replace(/\bvUvs\b/g, "pnUvs").replace(/\b((?:penumbra|bounce)\w*)\(\s*pnUvs\s*\)/g, "$1(vUvs)");
   const mainIdx = rest.search(/void\s+main\s*\(\s*(?:void)?\s*\)\s*\{/);
   if (mainIdx < 0) return src;
   const open = rest.indexOf("{", mainIdx) + 1;

@@ -6,6 +6,10 @@ Terms (shared with heightmap-elevation and slow-doors): **Wall** = WallDocument 
 
 Feature design and history before the merge stay in the standalone NOTES (`soft-shadows/NOTES.md`, `spot/NOTES.md`, `sun/NOTES.md`). This file covers the merged module.
 
+## 0.14.1 (from testing 0.14.0: shadows moved when an animation was switched on)
+- Soft Shadows patches the light's base shader classes before the spotlight wraps them, so the projection's rewrite saw the mask's `penumbraVisibility(vUvs)` call and renamed it too: the shadows were read at the animation's projected position (rotated and shifted with the pool frame). The rewrite now puts any Penumbra call back on the real position (`penumbra…(pnUvs)` / `bounce…(pnUvs)` → `(vUvs)`), whichever order the patches ran in.
+- Test: projection (patches injected earlier keep the real vUvs).
+
 ## 0.14.0 (projected animations)
 - **Foundry's light animations follow spotlights and directional lights** (`projection.js`). Every animation draws in the light's square (vUvs), which for a spotlight is centred below the lamp (the pool is off to one side) and for a directional light spans the scene. Now, in Foundry's own fragment source (before Penumbra's other patches), every vUvs after its declaration is renamed to `pnUvs`, a global set at the start of main() by an affine map (`pnProjA`, `pnProjB`; `pnProjOn` 0 = unchanged). Penumbra's own additions (the spot's cone, Soft Shadows' mask, Bounce) are injected afterwards and still read the real vUvs. On only while the light has an animation.
   - Spotlight: the pool (outer cone on the floor) maps to the animation's disc, aligned with the beam (`poolFrame`: the oval's middle, half length along the beam, half width across). The pattern grows, stretches and moves with the pool.

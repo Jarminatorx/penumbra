@@ -24,6 +24,12 @@ const out = projectUvs(anim);
 check(out !== anim && out.includes("vec2 pnUvs;") && out.includes("return pnUvs;") && out.includes("distance(pnUvs, vec2(0.5))"), "every vUvs after its declaration reads pnUvs");
 check(/void main\(\) \{\n  pnUvs = pnProjOn > 0\.5 \? vec2\(dot\(pnProjA\.xy, vUvs\), dot\(pnProjA\.zw, vUvs\)\) \+ pnProjB : vUvs;/.test(out), "pnUvs set from the real vUvs at the start of main()");
 check(projectUvs(out) === out, "projecting twice changes nothing");
+{
+  // Soft Shadows' mask (and the spot's cone) injected before this rewrite: their calls keep the real vUvs.
+  const masked = projectUvs("precision mediump float;\nvarying vec2 vUvs;\nfloat penumbraVisibility(vec2 uv) { return uv.x; }\nfloat penumbraSpot(vec2 uv) { return uv.y; }\nvoid main() {\n  gl_FragColor = vec4(vUvs, 0.0, 1.0);\n  gl_FragColor *= penumbraVisibility(vUvs);\n  gl_FragColor *= penumbraSpot( vUvs );\n}");
+  check(masked.includes("penumbraVisibility(vUvs)") && masked.includes("penumbraSpot(vUvs)") && masked.includes("gl_FragColor = vec4(pnUvs, 0.0, 1.0);"),
+    "patches injected earlier (mask, cone) keep the real position: shadows don't move with the animation");
+}
 check(projectUvs("void main() { gl_FragColor = vec4(1.0); }") === "void main() { gl_FragColor = vec4(1.0); }", "a shader without vUvs is left alone");
 const es3 = projectUvs("#version 300 es\nprecision mediump float;\nin vec2 vUvs;\nout vec4 c;\nvoid main() { c = vec4(vUvs, 0.0, 1.0); }");
 check(es3.includes("c = vec4(pnUvs, 0.0, 1.0);") && es3.includes("in vec2 vUvs;"), "GLSL 3 (in vec2 vUvs) too");
