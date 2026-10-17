@@ -340,6 +340,14 @@ const result = await page.evaluate(async () => {
     out.overlay.umbraWithLift = { r: +(px3[o2] / 255).toFixed(3), g: +(px3[o2 + 1] / 255).toFixed(3), soft: !!lift.penumbraSoft?.on };
     canvas.effects.lightSources.delete(lift.sourceId);
     lift.destroy();
+    // A bright scene (darkness level 0.15): a lamp's shadow only takes away what the lamp adds, so it's 15% as dark.
+    canvas.environment = { darknessLevel: 0.15 };
+    api.flush();
+    const pxD = canvas.app.renderer.extract.pixels(texture);
+    const oU = (Math.floor((-300 - rect[1]) * scale) * W + Math.floor((0 - rect[0]) * scale)) * 4;
+    out.overlay.umbraBright = { g: +(pxD[oU + 1] / 255).toFixed(3) };
+    delete canvas.environment;
+    api.flush();
     // A bounce area outside the light it bounces: that light's shadow darkness covers it evenly (G), lifted by its share (R).
     class Fed extends LiftOnly { _penumbraFeeds() { return [src]; } }
     const fed = new Fed({ sourceId: "penumbra.bounce.area.fed" });
@@ -589,6 +597,8 @@ expect(result.overlay?.umbraWithCone?.r > 0.95, "another (unsoftened) light ligh
 { const w = result.overlay?.umbraWithLift ?? {}, base = result.overlay?.umbra ?? {};
   expect(Math.abs(w.r - Math.max(base.r, 0.4)) < 0.02 && Math.abs(w.g - Math.max(base.g, 0.4)) < 0.02,
     `a lift-only light (Bounce) lifts the umbra by its share, light and range alike (${JSON.stringify(w)}, umbra ${JSON.stringify(base)})`); }
+expect(Math.abs((result.overlay?.umbraBright?.g ?? 1) - 0.15 * result.overlay?.umbra?.g) < 0.02,
+  `a bright scene (darkness 0.15): a lamp's shadows are 15% as dark (${result.overlay?.umbraBright?.g} vs ${result.overlay?.umbra?.g})`);
 { const f = result.overlay?.fedOutside ?? {};
   expect(Math.abs(f.r - 0.4) < 0.02 && f.g > 0.5, `a bounce area outside its light's range: that light's shadow covers it evenly, lifted by its share (${JSON.stringify(f)})`); }
 expect(result.previewValue === 1.5 && result.previewRefreshed && result.previewCleared, "settings preview (penumbra.softShadows.*): applied on input, refreshed, dropped on close");

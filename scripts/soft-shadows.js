@@ -1815,6 +1815,39 @@ function maxBlendMode(renderer) {
  * the whole canvas, up to 3072 texels per side. (Was always the whole canvas
  * including padding, ≤ 3072 texels: blocky on big scenes.)
  */
+/**
+ * How dark a light's shadows are in the overlay: its shadow darkness, times the
+ * scene's darkness level for lights other than directional ones. In a bright
+ * scene a lamp adds little over the ambient light, so its shadow can only take
+ * that little away (at darkness 0.15 a lamp's shadow is 15% as dark); a
+ * directional light is the daylight itself, so its shadows keep their full
+ * darkness. Bounce's areas take their feeding lights' value.
+ */
+function overlayDarkness(src) {
+  const d = lightConfig(src).darkness;
+  if (src?.constructor?.penumbraSizeUnit === "deg") return d;   // directional
+  const level = Number(canvas?.environment?.darknessLevel ?? canvas?.darknessLevel ?? 1);
+  return d * Math.min(1, Math.max(0, Number.isFinite(level) ? level : 1));
+}
+
+/** A flat polygon shrunk by `by` px (ClipperOffset); the original if that fails or nothing's left. */
+function insetPolygon(points, by) {
+  const C = globalThis.ClipperLib;
+  if (!C?.ClipperOffset || !(by > 0) || points.length < 6) return points;
+  try {
+    const S = 100, path = [];
+    for (let i = 0; i < points.length; i += 2) path.push({ X: Math.round(points[i] * S), Y: Math.round(points[i + 1] * S) });
+    const co = new C.ClipperOffset(2, 0.25 * S);
+    co.AddPath(path, C.JoinType.jtMiter, C.EndType.etClosedPolygon);
+    const out = new C.Paths();
+    co.Execute(out, -by * S);
+    if (!out.length) return points;
+    let best = out[0], area = 0;
+    for (const p of out) { const a = Math.abs(C.Clipper.Area(p)); if (a > area) { area = a; best = p; } }
+    return best.flatMap(q => [q.X / S, q.Y / S]);
+  } catch { return points; }
+}
+
 function overlayView() {
   const d = canvas.dimensions;
   const full = d.rect ?? { x: 0, y: 0, width: d.width, height: d.height };
@@ -1890,7 +1923,7 @@ function composeOverlay(renderer) {
       u.uMaskRect = st.rect;
       u.uLightRect = new Float32Array([src.data.x - r, src.data.y - r, 2 * r, 2 * r]);
       u.uMask = st.rt;
-      u.uDarkness = lightConfig(src).darkness;
+      u.uDarkness = overlayDarkness(src);
       if (potential === CIRCLE_POTENTIAL) {
         // Shadows at full strength out to the bright radius (or half the radius), then fading.
         u.uInner = Math.min(0.99, Math.max(0.5, (Number(src.data.bright) || 0) / r));
@@ -1904,15 +1937,16 @@ function composeOverlay(renderer) {
       // beam came out brighter than inside. (A directional light's potential covers the scene: unchanged.)
       const lift = Math.max(0, Math.min(1, Number(src._penumbraLift?.()) || 0));
       let shade = 0;
-      for (const f of src._penumbraFeeds?.() ?? []) if (f && !f.destroyed && f[KEY]?.on) shade = Math.max(shade, lightConfig(f).darkness);
+      for (const f of src._penumbraFeeds?.() ?? []) if (f && !f.destroyed && f[KEY]?.on) shade = Math.max(shade, overlayDarkness(f));
       if ((lift > 0 || shade > 0) && src.shape?.points?.length >= 6) {
         const r = Math.round(lift * 255), gv = Math.round(Math.max(lift, Math.min(1, shade)) * 255);
         g.beginFill((r << 16) | (gv << 8), 1).drawPolygon(src.shape.points).endFill();
         hardN++;
       }
     } else if (src.shape?.points?.length >= 6) {
-      // Not softened: fully lit inside its own shape.
-      g.beginFill(0xffff00, 1).drawPolygon(src.shape.points).endFill();
+      // Not softened: fully lit inside its own shape, drawn a little inset: the overlay is coarser than the
+      // screen and smoothed, so the full shape bled past the light's hard edge (a bright line along its shadows).
+      g.beginFill(0xffff00, 1).drawPolygon(insetPolygon(src.shape.points, 0.75 / Math.max(scale, 1e-3))).endFill();
       hardN++;
     }
   }
