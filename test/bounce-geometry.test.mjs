@@ -198,6 +198,20 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   check(geo.formAt(200, 210, { ...formOpts, lift: 0.95 }) <= 1 / 0.95 + 1e-9, "form: never lifts past full light");
   check([[200, 210], [200, 260], [5, 5]].every(([x, y]) => 0.5 * geo.formAt(x, y, { ...formOpts, lift: 0.5, cap: 0.4 }) <= 0.4 + 1e-9), "form: never past the light's cap (a share of full light)");
   check(geo.formAt(200, 200, { walls: [], patches: [], aoReach: 0, glowReach: 0 }) === 1, "form: nothing known, no change");
+  // How much light lands: area × intensity; a faint sliver of light no longer lights a room up at full Lift.
+  {
+    const sq = geo.pieces([[0, 0, 100, 0, 100, 100, 0, 100]]);
+    const half = geo.litEnergy(sq, () => 0.5, 10), ramp = geo.litEnergy(sq, x => x / 100, 10);
+    check(Math.abs(half - 5000) < 1 && Math.abs(ramp - 5000) < 60, `litEnergy: area × intensity (${half.toFixed(0)}, ramp ${ramp.toFixed(0)} of 5000)`);
+    const roomPoly = [0, 0, 1000, 0, 1000, 1000, 0, 1000], rooms1 = [{ id: 1, poly: roomPoly }];
+    const sliver = [[0, 0, 1000, 0, 1000, 60, 0, 60]];   // 6% of the room
+    const cfg1 = { strength: 1, floorBlend: 0, toe: 0.5 };
+    const faint = geo.planBounce({ lit: sliver, rooms: rooms1, cfg: cfg1, Clipper, wholeRooms: true, intensityAt: () => 0.1, sampleStep: 20 })[0];
+    const bright = geo.planBounce({ lit: sliver, rooms: rooms1, cfg: cfg1, Clipper, wholeRooms: true, intensityAt: () => 1, sampleStep: 20 })[0];
+    const full = geo.planBounce({ lit: [[0, 0, 1000, 0, 1000, 400, 0, 400]], rooms: rooms1, cfg: cfg1, Clipper, wholeRooms: true, intensityAt: () => 1, sampleStep: 20 })[0];
+    check(!faint || faint.lift < 0.05, `a faint sliver of light: next to no bounce, not a whole room at Lift (${faint?.lift?.toFixed(3) ?? "none"})`);
+    check(bright.lift > (faint?.lift ?? 0) && bright.lift < full.lift && full.lift >= 0.5, `more light, more bounce: Lift fades in with it (${[faint?.lift ?? 0, bright.lift, full.lift].map(v => v.toFixed(3))})`);
+  }
   // The baked form: the same numbers as formAt at each texel's centre (R = form ÷ 2), and the halo's wall fade in G.
   {
     const n = 32, span = 400, opts = { ...formOpts, lift: 0.01, cap: 1 };

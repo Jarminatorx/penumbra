@@ -254,7 +254,7 @@ export function attach(root, ctx) {
     openMenu(ev.clientX, ev.clientY, await fieldItems(ctx, el));
   }, { signal: watch.signal });
   // Say so in the labels' tooltips (once each).
-  for (const label of root.querySelectorAll(".pn-label[data-tooltip], .form-group > label[data-tooltip]")) {
+  for (const label of root.querySelectorAll(".pn-help[data-tooltip], .pn-label[data-tooltip], .form-group > label[data-tooltip]")) {
     if (label.dataset.pnMenuHint) continue;
     label.dataset.pnMenuHint = "1";
     label.dataset.tooltip = `${label.dataset.tooltip} ${L("Hint")}`;

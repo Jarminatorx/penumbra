@@ -13,6 +13,8 @@ const src = fs.readFileSync(new URL("../scripts/spot.js", import.meta.url), "utf
 const glsl = src.match(/const SPOT_GLSL = `([\s\S]*?)`;/)[1];
 const injectSrc = src.match(/function injectSpot\(src\) \{[\s\S]*?\n\}/)[0];
 const injectSpot = new Function("SPOT_GLSL", `${injectSrc}; return injectSpot;`)(glsl);
+// The JS mirror (Bounce weighs where light lands with it): must agree with the shader.
+const spotIntensity = new Function(`${src.match(/export function spotIntensity\(v, px, py\) \{[\s\S]*?\n\}/)[0].replace("export ", "")}; return spotIntensity;`)();
 
 // A stand-in for a Foundry light fragment shader: header, varyings, main.
 const base = `precision mediump float;
@@ -90,7 +92,9 @@ window.run = (frag, cases, N) => {
     }
     const ti = Math.floor((c.target[0] / c.r + 1) / 2 * N), tj = Math.floor((c.target[1] / c.r + 1) / 2 * N);
     targetVal = at(ti, tj);
-    out.results.push({ name: c.name, lit, litOutside, targetVal });
+    const samples = [];
+    for (let j = 4; j < N; j += 23) for (let i = 4; i < N; i += 23) samples.push([i, j, at(i, j)]);
+    out.results.push({ name: c.name, lit, litOutside, targetVal, samples });
     // Picture: pool in warm white, predicted outer pool outline in yellow, target cross.
     const pic = document.createElement("canvas"); pic.width = pic.height = N; const g2 = pic.getContext("2d");
     const img = g2.createImageData(N, N);
@@ -122,6 +126,16 @@ for (const r of res.results) {
   if (frac > 0.01) { fails++; console.log("FAIL shader pool exceeds the predicted pool"); }
   if (r.targetVal < 100) { fails++; console.log("FAIL target not lit"); }
   if (r.lit < 50) { fails++; console.log("FAIL almost nothing lit"); }
+  {
+    const c = payload.find(p => p.name === r.name);
+    let worst = 0;
+    for (const [i, j, v] of r.samples) {
+      const x = ((i + 0.5) / N * 2 - 1), y = ((j + 0.5) / N * 2 - 1);
+      worst = Math.max(worst, Math.abs(spotIntensity(c.u, x, y) - v / 255));
+    }
+    console.log(`${r.name}: JS spotIntensity vs shader, worst ${worst.toFixed(3)} over ${r.samples.length} points`);
+    if (worst > 0.02) { fails++; console.log("FAIL JS spotIntensity differs from the shader"); }
+  }
 }
 const outPath = process.argv[2];
 if (outPath && res.images.length) {

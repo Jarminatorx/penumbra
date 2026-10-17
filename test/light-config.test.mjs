@@ -212,8 +212,9 @@ const result = await page.evaluate(async (SHEET) => {
   out.typePlain = !el.querySelector(".pn-type legend") && !el.querySelector(".pn-type .pn-chev");
   out.tabsShown = ["basic", "animation", "advanced"].map(t => shown(el.querySelector(`.tab[data-tab="${t}"]`)));
   out.hint = { hidden: !shown(el.querySelector('[name="config.angle"]').closest(".form-group").querySelector("p.hint")),
-    tooltip: el.querySelector('[name="config.angle"]').closest(".form-group").querySelector("label").dataset.tooltip };
+    tooltip: el.querySelector('[name="config.angle"]').closest(".form-group").querySelector("label .pn-help")?.dataset.tooltip };
   out.softFields = [...el.querySelectorAll(".pn-soft-shadows [name]")].map(f => f.name);
+  out.tipsOnHelp = { labels: el.querySelectorAll(".pn-label[data-tooltip], .form-group > label[data-tooltip]").length, help: el.querySelectorAll(".pn-help[data-tooltip]").length };
   out.type = [...el.querySelectorAll(".pn-type .pn-seg button")].map(b => [b.dataset.pnKind, b.classList.contains("pn-active")]);
   {
     const shared = await import("http://t/scripts/shared.js");
@@ -336,7 +337,7 @@ const result = await page.evaluate(async (SHEET) => {
     soft: !!el.querySelector(".pn-soft-shadows"),
     beam: [...el.querySelectorAll(".pn-spot [name]")].map(f => f.name),
     dimmed: [...el.querySelectorAll(".form-group.pn-hidden-row [name]")].map(f => f.name).sort(),
-    note: el.querySelector('[name="config.dim"]').closest(".form-group").querySelector("label").dataset.tooltip ?? "",
+    note: el.querySelector('[name="config.dim"]').closest(".form-group").querySelector("label .pn-help")?.dataset.tooltip ?? "",
     title: el.querySelector(".window-title").textContent,
     button: el.querySelector('button[type="submit"]').textContent.trim(),
     order: basicOrder(el)
@@ -374,7 +375,7 @@ const result = await page.evaluate(async (SHEET) => {
     softSizeUnit: el.querySelector('.pn-soft-shadows [name="flags.penumbra.shadows.size"]')?.closest(".pn-row")?.querySelector(".pn-unit")?.textContent.trim(),
     softSizeLabel: el.querySelector('.pn-soft-shadows [name="flags.penumbra.shadows.size"]')?.closest(".pn-row")?.querySelector(".pn-label")?.textContent.trim(),
     dimmed: [...el.querySelectorAll(".form-group.pn-hidden-row [name]")].map(f => f.name).sort(),
-    rotationNote: el.querySelector('[name="rotation"]').closest(".form-group").querySelector("label").dataset.tooltip ?? "",
+    rotationNote: el.querySelector('[name="rotation"]').closest(".form-group").querySelector("label .pn-help")?.dataset.tooltip ?? "",
     title: el.querySelector(".window-title").textContent
   };
   // No All levels box of its own (core's Levels row does it); every number box has a unit column.
@@ -405,7 +406,7 @@ const result = await page.evaluate(async (SHEET) => {
   await clickType("point");
   out.unconverted = { flags: doc.flags.penumbra.directional, active: kinds(), sections: [...el.querySelectorAll(".pn-section")].map(f => f.dataset.pnKey),
     dimmed: el.querySelectorAll(".form-group.pn-na").length,
-    rotationNote: el.querySelector('[name="rotation"]').closest(".form-group").querySelector("label").dataset.tooltip ?? "",
+    rotationNote: el.querySelector('[name="rotation"]').closest(".form-group").querySelector("label .pn-help")?.dataset.tooltip ?? "",
     title: el.querySelector(".window-title").textContent, button: el.querySelector('button[type="submit"]').textContent.trim() };
 
   /* 5. A spotlight target: a note, its light fields dimmed. */
@@ -628,6 +629,7 @@ expect(JSON.stringify(r.basicOrder) === '["S:pn:type","G:name","G:x","G:y","G:el
 expect(r.typePlain, "Light type is a plain row (no legend, not collapsible)");
 expect(JSON.stringify(r.tabsShown) === "[true,false,false]", `one tab shown at a time (${r.tabsShown})`);
 expect(r.hint.hidden && /angle of emission/.test(r.hint.tooltip ?? ""), "core hints become (?) tooltips");
+expect(r.tipsOnHelp?.labels === 0 && r.tipsOnHelp.help > 5, `tooltips sit on the (?) icons only, not whole labels (${JSON.stringify(r.tipsOnHelp)})`);
 expect(JSON.stringify(r.softFields) === JSON.stringify(["flags.penumbra.shadows.mode", "flags.penumbra.shadows.size", "flags.penumbra.shadows.darkness"]), `Soft Shadows fields named after flags.penumbra.shadows (${r.softFields})`);
 expect(JSON.stringify(r.type) === '[["point",true],["spot",false],["directional",false]]', `Light type: Point / Spotlight / Directional, Point active (${JSON.stringify(r.type)})`);
 expect(r.fieldsetCollapsible, "core fieldsets collapse by their legend");

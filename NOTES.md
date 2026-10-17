@@ -6,6 +6,13 @@ Terms (shared with heightmap-elevation and slow-doors): **Wall** = WallDocument 
 
 Feature design and history before the merge stay in the standalone NOTES (`soft-shadows/NOTES.md`, `spot/NOTES.md`, `sun/NOTES.md`). This file covers the merged module.
 
+## 0.15.0 (from testing: bounce all or nothing, padding, sheet tooltips)
+- **Bounce weighs how much light lands, not just where.** A room was lifted by its lit share of floor, and Lift gave every room any light touched at least that much: nudging a spotlight so a sliver of its faint beam edge crossed into a room lit the whole room up. Now each light gives `intensityAt(x, y)` (0–1): a spotlight its beam in JS (`spotIntensity`, the shader's penumbraSpot; `_penumbraIntensityAt` on the source; tested against the shader), lamps and token lights 1 in their bright radius and 0.5 in the dim ring, fading over its last 15%; directional lights 1. `geo.litEnergy` samples each lit piece on a half-square grid (≤ ~1500 samples a piece) and sums area × intensity: that's the lit share now. Lift fades in with it, in full once `TOE_FULL` (15%) of the area is fully lit. The sky share (open) stays geometric. Look change: rooms that only catch a beam's edge get little or no bounce; small lit patches lift less.
+- **Bounce stops at the scene's edge** (its shape is clipped to the scene rect too, so no bounce light in the padding).
+- **Bounce off takes effect at once:** a light that feeds a bounce replans on any update of it (it was only when it was on, or its bounce flags were in the change), and a light's preview (the sheet's live preview, a drag) is the one counted even when it says off (the light it previews was used instead).
+- **Sheet tooltips on the (?) only:** labels no longer carry tooltips; each (?) icon carries its own (`helpIcon`, `helpOf`; core hints moved onto the icon too).
+- Tests: bounce-geometry (litEnergy; a faint sliver gives next to nothing; Lift fades in), bounce-mock (preview off wins; inside the scene; Lift scaled), spot-shader (JS spotIntensity = the shader within 0.002), light-config (tooltips only on icons).
+
 ## 0.14.1 (from testing 0.14.0: shadows moved when an animation was switched on)
 - Soft Shadows patches the light's base shader classes before the spotlight wraps them, so the projection's rewrite saw the mask's `penumbraVisibility(vUvs)` call and renamed it too: the shadows were read at the animation's projected position (rotated and shifted with the pool frame). The rewrite now puts any Penumbra call back on the real position (`penumbra…(pnUvs)` / `bounce…(pnUvs)` → `(vUvs)`), whichever order the patches ran in.
 - Test: projection (patches injected earlier keep the real vUvs).

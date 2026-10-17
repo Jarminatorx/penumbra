@@ -404,7 +404,12 @@ function getSourceClass() {
       super._createShapes();
       const part = this._penumbraBounce?.piece;
       if (this.shape?.points && part) {
-        const clipped = largestOf(geo.clip("intersection", [this.shape.points], [part], globalThis.ClipperLib));
+        // Its part of the area, and never into the scene's padding.
+        const r = canvas?.dimensions?.sceneRect;
+        const clips = r ? [part, [r.x, r.y, r.x + r.width, r.y, r.x + r.width, r.y + r.height, r.x, r.y + r.height]] : [part];
+        let pts = this.shape.points;
+        for (const c of clips) { if (!pts) break; pts = largestOf(geo.clip("intersection", [pts], [c], globalThis.ClipperLib)); }
+        const clipped = pts;
         replaceShapePoints(this.shape, clipped ?? [this.x, this.y, this.x + 0.5, this.y, this.x, this.y + 0.5]);
       }
     }
@@ -618,24 +623,29 @@ const OURS = `${MODULE_ID}.bounce.`;
  */
 function emitters() {
   const tokens = kindBounces("token");
+  // One source per light: its preview (a drag, the sheet's live preview) wins, even when the preview says off.
   const byKey = new Map();
   for (const source of canvas.effects?.lightSources?.values?.() ?? []) {
     if (!source || String(source.sourceId ?? "").startsWith(OURS)) continue;
     if (source.isGlobal || /global/i.test(source.constructor?.name ?? "")) continue;
-    if (source.active === false || source.data?.disabled) continue;
     const light = source.object, doc = light?.document;
     if (!doc) continue;
+    const key = `${doc.documentName}.${doc.id}`;
+    if (!byKey.has(key) || light.isPreview) byKey.set(key, { key, doc, source, light });
+  }
+  const out = [];
+  for (const e of byKey.values()) {
+    const { doc, source, light } = e;
+    if (source.active === false || source.data?.disabled) continue;
     let kind = null;
     if (doc.documentName === "Token") kind = tokens && !doc.hidden ? "token" : null;
     else if (doc.documentName === "AmbientLight" && !doc.hidden && bounceFlags(doc).on) {
       const k = lightKind(doc);
       kind = k === "directional" ? (light._penumbraDir ? "directional" : null) : k === "spot" ? "spot" : k === "point" ? "point" : null;
     }
-    if (!kind) continue;
-    const key = `${doc.documentName}.${doc.id}`;
-    if (!byKey.has(key) || light.isPreview) byKey.set(key, { key, kind, doc, source, light });
+    if (kind) out.push({ ...e, kind });
   }
-  return [...byKey.values()];
+  return out;
 }
 
 /** Bounding box of flat polygons: [x0, y0, x1, y1]. */
@@ -655,13 +665,6 @@ function polySig(p) {
 }
 const segInBox = (s, [x0, y0, x1, y1], pad) => Math.max(s.ax, s.bx) >= x0 - pad && Math.min(s.ax, s.bx) <= x1 + pad && Math.max(s.ay, s.by) >= y0 - pad && Math.min(s.ay, s.by) <= y1 + pad;
 
-/** A circle as a flat polygon. */
-function circle(x, y, r, n = 48) {
-  const out = [];
-  for (let i = 0; i < n; i++) { const t = 2 * Math.PI * i / n; out.push(x + r * Math.cos(t), y + r * Math.sin(t)); }
-  return out;
-}
-
 /**
  * What one emitter contributes: where its light lands (lit), the enclosed
  * areas that holds, and its plan (whole areas, or shaded parts for a
@@ -673,7 +676,7 @@ function planEmitter(e, ctx) {
   const cfg = e.kind === "token" ? sceneLook() : bounceFlags(e.doc);
   const conf = { strength: num(cfg.strength, geo.DEFAULTS.strength), floorBlend: num(cfg.floorBlend, 1), toe: num(cfg.toe, geo.DEFAULTS.toe) };
   const lightColor = colorOf(e.doc);
-  let lit, litWalled = null, fade = false, moveWalls = walls.move;
+  let lit, litWalled = null, fade = false, moveWalls = walls.move, intensityAt = null;
   if (e.kind === "directional") {
     const dir = e.light._penumbraDir;
     lit = geo.directionalLitArea({ rect, toLight: dir.toLight, altitude: Number(dir.altitude) || 45, floor: floorElev, pxPerUnit, segments: walls.light, parallelLit: parallelLitPolygon, Clipper });
@@ -687,18 +690,22 @@ function planEmitter(e, ctx) {
     // Only the walls near this light matter for cutting its lit area apart.
     const box = bboxOf(lit);
     moveWalls = walls.move.filter(s => segInBox(s, box, g));
-    // A lamp's dim ring counts half: scale its strength by how much of its lit area is bright.
-    if (e.kind !== "spot") {
-      const d = e.source.data ?? {}, bright = Number(d.bright) || 0;
-      const total = geo.polysArea(lit);
-      const brightArea = bright > 0 ? geo.polysArea(geo.clip("intersection", lit, [circle(d.x, d.y, bright)], Clipper)) : 0;
-      if (total > 0) conf.strength *= 0.5 + 0.5 * Math.min(1, brightArea / total);
+    // How much light lands where: a spotlight's beam (cone, dropoff, falloff), a lamp's bright part fully and
+    // its dim ring half, fading at its edge.
+    if (e.kind === "spot" && typeof e.source._penumbraIntensityAt === "function") intensityAt = (x, y) => e.source._penumbraIntensityAt(x, y);
+    else {
+      const d = e.source.data ?? {}, bright = Math.max(0, Number(d.bright) || 0), dim = Math.max(bright, Number(d.dim) || 0);
+      intensityAt = (x, y) => {
+        const r = Math.hypot(x - d.x, y - d.y);
+        if (r <= bright) return 1;
+        return r >= dim ? 0 : 0.5 * (1 - Math.max(0, (r - 0.85 * dim) / (0.15 * dim)));
+      };
     }
   }
   const rooms = geo.litRooms({ lit, walls: moveWalls, regions: state.regions, roomFrom: p => roomFrom(p, radius), radius, sceneRect: rect, minArea: g * g / 8, Clipper });
   // Lamps, spotlights and softened directional lights: one bounce light per area (merged with other lights there).
   const whole = e.kind !== "directional" || fade;
-  const plan = geo.planBounce({ lit, litWalled, rooms, floorAt, Clipper, minPiece: g * g / 2, lightColor, wholeRooms: whole, cfg: conf });
+  const plan = geo.planBounce({ lit, litWalled, rooms, floorAt, Clipper, minPiece: g * g / 2, lightColor, wholeRooms: whole, cfg: conf, intensityAt, sampleStep: g / 2 });
   // The most it may lift (a share of full light: a bright source more than a dim one), and its colour intensity.
   const dimSource = e.kind === "point" || e.kind === "token" || (e.kind === "spot" && e.source?.data?.bright === 0);
   const cap = dimSource ? geo.FORM.capDim : geo.FORM.capBright;
@@ -913,7 +920,8 @@ export function init() {
   for (const h of ["createAmbientLight", "deleteAmbientLight"]) Hooks.on(h, () => schedule());
   Hooks.on("destroyAmbientLight", light => { if (light?.isPreview) schedule(); });
   Hooks.on("updateAmbientLight", (doc, changes) => {
-    if (lightKind(doc) === "directional" || bounceFlags(doc).on || foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.${FLAG_KEY}`)) schedule();
+    const feeds = state.plans.some(p => p.emitter === `AmbientLight.${doc.id}`);
+    if (feeds || lightKind(doc) === "directional" || bounceFlags(doc).on || foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.${FLAG_KEY}`)) schedule();
   });
   // Token lights: they move with their token (when the world's "Token lights bounce" is on).
   const tokenLit = t => { const l = t?.document?.light; return !!l && ((Number(l.dim) || 0) > 0 || (Number(l.bright) || 0) > 0); };

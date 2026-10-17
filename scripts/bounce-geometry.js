@@ -341,6 +341,36 @@ export function bounceTint(floor, light = [1, 1, 1], { floorBlend = 1, saturatio
   return f.map((c, i) => Math.min(1, (1 - b + b * c) * light[i]));
 }
 
+/** Share of an area that must be lit (fully) for Lift to apply in full; less lit, Lift scales down. */
+export const TOE_FULL = 0.15;
+
+/**
+ * The light landing on some pieces, as an area of full light (px²): each piece
+ * sampled on a grid (`step` px; coarser for big pieces, at most ~1500 samples
+ * a piece), each sample weighted by intensityAt(x, y) (0–1).
+ */
+export function litEnergy(list, intensityAt, step = 0) {
+  let total = 0;
+  for (const pc of list) {
+    if (!(pc.area > 0)) continue;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < pc.outer.length; i += 2) { x0 = Math.min(x0, pc.outer[i]); x1 = Math.max(x1, pc.outer[i]); y0 = Math.min(y0, pc.outer[i + 1]); y1 = Math.max(y1, pc.outer[i + 1]); }
+    let s = Math.max(step || 0, Math.sqrt(pc.area / 1500), 1e-6);
+    // Small pieces: at least ~16 samples.
+    s = Math.min(s, Math.sqrt(pc.area / 16));
+    let sum = 0, n = 0;
+    for (let y = y0 + s / 2; y < y1; y += s) for (let x = x0 + s / 2; x < x1; x += s) {
+      if (!pointInPolygon(pc.outer, x, y) || pc.holes.some(h => pointInPolygon(h, x, y))) continue;
+      n++;
+      sum += Math.min(1, Math.max(0, Number(intensityAt(x, y)) || 0));
+    }
+    // The piece's true area times the mean intensity of its samples (no samples: its centre's).
+    if (n) total += pc.area * sum / n;
+    else { const c = interiorPoint(pc.outer, pc.holes); total += pc.area * Math.min(1, Math.max(0, Number(intensityAt(c.x, c.y)) || 0)); }
+  }
+  return total;
+}
+
 /**
  * Plan the bounce for one light, from the enclosed areas it gets into.
  * - lit: polygons from directionalLitArea; rooms: from litRooms
@@ -354,28 +384,34 @@ export function bounceTint(floor, light = [1, 1, 1], { floorBlend = 1, saturatio
  * Returns one entry per shaded part (or area) that gets bounce:
  * { room, piece, holes, origin, radius, bulb, lift, tint, floor, albedo, litArea, roomArea, patch }.
  */
-export function planBounce({ lit, litWalled = null, rooms, floorAt, cfg, lightColor = [1, 1, 1], Clipper, minPiece = 0, minLift = 0.005, wholeRooms = false }) {
+export function planBounce({ lit, litWalled = null, rooms, floorAt, cfg, lightColor = [1, 1, 1], Clipper, minPiece = 0, minLift = 0.005, wholeRooms = false, intensityAt = null, sampleStep = 0 }) {
   const out = [];
   for (const r of rooms) {
     const litHere = clip("intersection", lit, [r.poly], Clipper);
-    const litArea = polysArea(litHere);
+    const litPieces = pieces(litHere);
+    // How much light lands, not just where: a spotlight's faint beam edge or a lamp's dim ring counts for less.
+    const litArea = intensityAt ? litEnergy(litPieces, intensityAt, sampleStep) : polysArea(litHere);
     const roomArea = polygonArea(r.poly);
     if (!(litArea > 0)) continue;
     const floor = floorAt?.(litHere) ?? null;
     const albedo = floor ? luminance(floor) : 0.5;
     // Light that only gets in because walls are low (missing from the lit area with every wall full height) came from above.
-    const throughOpenings = litWalled ? polysArea(clip("intersection", litWalled, [r.poly], Clipper)) : litArea;
-    const open = Math.min(1, Math.max(0, 1 - throughOpenings / litArea));
+    const litShape = intensityAt ? polysArea(litHere) : litArea;
+    const throughOpenings = litWalled ? polysArea(clip("intersection", litWalled, [r.poly], Clipper)) : litShape;
+    const open = Math.min(1, Math.max(0, 1 - throughOpenings / Math.max(litShape, 1e-9)));
     // Strength scales the result (after Lift), so the slider does what it says: 0.5 half the bounce, 2 double (up
     // to the light's cap). Inside the lift maths it only moved the top half (Lift sets the floor) and saturated.
     const strength = Math.max(0, Number(cfg.strength ?? DEFAULTS.strength) || 0);
+    // Lift (the least an area gets once light lands in it) fades in with how much lands: a sliver of faint
+    // light no longer lights a whole room up at once (Lift's full share from TOE_FULL of the area lit).
+    const toe = (cfg.toe ?? 0) * Math.min(1, litArea / (TOE_FULL * roomArea));
     const raw = liftAmount({ litArea, roomArea, albedo, strength: 1, toe: 0, open });
-    const lift = strength * liftAmount({ litArea, roomArea, albedo, strength: 1, toe: cfg.toe, open });
+    const lift = strength * liftAmount({ litArea, roomArea, albedo, strength: 1, toe, open });
     if (lift < minLift) continue;
     const tint = bounceTint(floor, lightColor, cfg);
     // The light patch keeps its own light: only the shaded parts get bounce.
     const shade = pieces(clip("difference", [r.poly], lit, Clipper));
-    const patchPieces = pieces(litHere);
+    const patchPieces = litPieces;
     const patch = patchPieces.length ? patchPieces.reduce((a, b) => (b.area > a.area ? b : a)).outer : null;
     const patches = patchCircles(patchPieces, raw);
     const bulb = Math.sqrt(litArea / Math.PI);
@@ -384,7 +420,7 @@ export function planBounce({ lit, litWalled = null, rooms, floorAt, cfg, lightCo
       const origin = interiorPoint(r.poly);
       let reach = 0;
       for (let i = 0; i < r.poly.length; i += 2) reach = Math.max(reach, Math.hypot(r.poly[i] - origin.x, r.poly[i + 1] - origin.y));
-      out.push({ region: r.id, whole: true, room: r.poly, piece: r.poly, holes: [], origin, radius: reach, bulb, lift, raw, strength, toe: cfg.toe ?? 0, tint, floor, albedo, litArea, roomArea, patch, patches, open });
+      out.push({ region: r.id, whole: true, room: r.poly, piece: r.poly, holes: [], origin, radius: reach, bulb, lift, raw, strength, toe, tint, floor, albedo, litArea, roomArea, patch, patches, open });
       continue;
     }
     for (const s of shade) {
@@ -392,7 +428,7 @@ export function planBounce({ lit, litWalled = null, rooms, floorAt, cfg, lightCo
       const origin = interiorPoint(s.outer, s.holes);
       let reach = 0;
       for (let i = 0; i < s.outer.length; i += 2) reach = Math.max(reach, Math.hypot(s.outer[i] - origin.x, s.outer[i + 1] - origin.y));
-      out.push({ region: r.id, whole: false, room: r.poly, piece: s.outer, holes: s.holes, origin, radius: reach, bulb, lift, raw, strength, toe: cfg.toe ?? 0, tint, floor, albedo, litArea, roomArea, patch, patches, open });
+      out.push({ region: r.id, whole: false, room: r.poly, piece: s.outer, holes: s.holes, origin, radius: reach, bulb, lift, raw, strength, toe, tint, floor, albedo, litArea, roomArea, patch, patches, open });
     }
   }
   return out;

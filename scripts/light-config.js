@@ -83,6 +83,18 @@ const titleOf = el => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
 export const escapeAttr = s => String(s ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const refit = app => { try { app.setPosition({ height: "auto" }); } catch { /* window closing */ } };
 const HELP = `<i class="fa-regular fa-circle-question pn-help"></i>`;
+/** A (?) icon carrying its own tooltip: tooltips show over the icon only, not the whole label (too busy). */
+const helpIcon = text => `<i class="fa-regular fa-circle-question pn-help" data-tooltip="${escapeAttr(text)}"></i>`;
+/** The (?) icon of a label (made if missing), with the label's own tooltip moved onto it. */
+function helpOf(label) {
+  let help = label.querySelector(":scope > .pn-help");
+  if (!help) { label.insertAdjacentHTML("beforeend", HELP); help = label.querySelector(":scope > .pn-help"); }
+  if (label.dataset.tooltip !== undefined) {
+    if (help.dataset.tooltip === undefined) help.dataset.tooltip = label.dataset.tooltip;
+    delete label.dataset.tooltip;
+  }
+  return help;
+}
 
 function addChevron(el) {
   if (el.querySelector(":scope > .pn-chev")) return;
@@ -93,8 +105,8 @@ function addChevron(el) {
 
 function addHelp(target, text) {
   if (!target || !text) return;
-  target.dataset.tooltip = target.dataset.tooltip ? `${target.dataset.tooltip}<br>${text}` : text;
-  if (!target.querySelector(":scope > .pn-help")) target.insertAdjacentHTML("beforeend", HELP);
+  const help = helpOf(target);
+  help.dataset.tooltip = help.dataset.tooltip ? `${help.dataset.tooltip}<br>${text}` : text;
 }
 
 /**
@@ -156,7 +168,7 @@ function linkSliders(root) {
 export const sectionUI = {
   row(label, hint, control, { cls = "" } = {}) {
     return `<div class="pn-row ${cls}">
-      <span class="pn-label"${hint ? ` data-tooltip="${escapeAttr(hint)}"` : ""}>${label}${hint ? HELP : ""}</span>
+      <span class="pn-label">${label}${hint ? helpIcon(hint) : ""}</span>
       ${control}
     </div>`;
   },
@@ -296,14 +308,12 @@ function effectiveKind(doc) {
 function setNote(group, text) {
   const label = group?.querySelector(":scope > label, label");
   if (!label) return;
-  if (label.dataset.pnTipCore === undefined) label.dataset.pnTipCore = label.dataset.tooltip ?? "";
+  const icon = label.querySelector(":scope > .pn-help");
+  if (label.dataset.pnTipCore === undefined) label.dataset.pnTipCore = label.dataset.tooltip ?? icon?.dataset.tooltip ?? "";
   const core = label.dataset.pnTipCore;
-  if (!text) {
-    if (core) label.dataset.tooltip = core; else delete label.dataset.tooltip;
-    return;
-  }
-  label.dataset.tooltip = core ? `${core}<br><em>${text}</em>` : `<em>${text}</em>`;
-  if (!label.querySelector(":scope > .pn-help")) label.insertAdjacentHTML("beforeend", HELP);
+  delete label.dataset.tooltip;
+  if (!text && !core) { if (icon) delete icon.dataset.tooltip; return; }
+  helpOf(label).dataset.tooltip = !text ? core : core ? `${core}<br><em>${text}</em>` : `<em>${text}</em>`;
 }
 
 /**

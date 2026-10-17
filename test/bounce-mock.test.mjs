@@ -185,7 +185,21 @@ copy.initializeLightSource();
 await wait(400);
 check(ours().length === 9, `while the directional light is dragged, bounce stays (from its copy) (${ours().length})`);
 canvas.effects.lightSources.delete(copy.lightSource.sourceId);
+
 dirLight._penumbraDir = { toLight, altitude: L.directional.altitude };
+// A preview that says Bounce off (the sheet's live preview, a drag) wins over the light it previews.
+{
+  const offDoc = { ...dirDoc, flags: { penumbra: { directional: { altitude: 35 }, bounce: { mode: "off" } } } };
+  const prev = Object.assign(new AmbientLight(), { id: "dir", document: offDoc, isPreview: true, _penumbraDir: { toLight, altitude: L.directional.altitude } });
+  prev.lightSource = { sourceId: "AmbientLight.dir.preview", object: prev, active: true, data: {} };
+  canvas.effects.lightSources.set(prev.lightSource.sourceId, prev.lightSource);
+  api.refresh();
+  check(ours().length === 0, `a preview with Bounce off: its bounce goes at once (the light itself doesn't count meanwhile) (${ours().length})`);
+  canvas.effects.lightSources.delete(prev.lightSource.sourceId);
+  api.refresh();
+}
+check(ours().every(s => { for (let i = 0; i < s.shape.points.length; i += 2) { const x = s.shape.points[i], y = s.shape.points[i + 1]; if (x < -0.5 || y < -0.5 || x > W + 0.5 || y > H + 0.5) return false; } return true; }),
+  "bounce lights stop at the scene's edge (never into the padding)");
 
 // Close E's door: a smaller room, a little more lift there.
 const eLift = () => ours().map(s => s._penumbraBounce).find(b => b.origin.x > 50 * g && b.origin.x < 56 * g)?.lift;
@@ -236,7 +250,8 @@ api.refresh();
 check(ours().some(s => s._penumbraBounce.lift < 0.9), "a light's own toe without Override: ignored (the scene's / world's look)");
 dirDoc.flags.penumbra.bounce.override = true;
 api.refresh();
-check(ours().every(s => s._penumbraBounce.lift >= 0.9), "with Override: the light's own toe (every bounce at least that bright)");
+check(ours().every(s => { const b = s._penumbraBounce; return b.lift >= 0.9 * Math.min(1, b.litArea / (geo.TOE_FULL * b.roomArea)) - 1e-9; }) && ours().some(s => s._penumbraBounce.lift >= 0.9),
+  "with Override: the light's own Lift (each bounce at least that, scaled by how much of its area is lit up to TOE_FULL)");
 dirDoc.flags.penumbra.bounce.toe = null;   // back to the scene's / world's
 check(bounce.bounceFlags(dirDoc).toe === geo.DEFAULTS.toe, "a value an overriding light doesn't set comes from the world's default");
 dirDoc.flags.penumbra.bounce.override = false;

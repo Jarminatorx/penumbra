@@ -181,6 +181,21 @@ float penumbraSpot(vec2 uv) {
 }
 `;
 
+/** penumbraSpot (SPOT_GLSL) in JS, at a floor point (px, py) in units of the source radius from the source. */
+export function spotIntensity(v, px, py) {
+  const [lx, ly, lz] = v.spotLight, [ax, ay, az] = v.spotAxis;
+  const dx = px - lx, dy = py - ly, dz = -lz;
+  const len = Math.max(Math.hypot(dx, dy, dz), 1e-6);
+  const c = (dx * ax + dy * ay + dz * az) / len;
+  const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a || 1e-9))); return t * t * (3 - 2 * t); };
+  let f = ss(v.spotCosOuter, v.spotCosInner, c);
+  f *= Math.pow(Math.max(c, 1e-4), v.spotDropoff);
+  const phys = Math.pow(v.spotTargetDist / len, 3);
+  f *= 1 + (phys - 1) * v.spotFalloff;
+  f *= 1 - ss(0.9 * v.spotRange, v.spotRange, Math.hypot(px, py));
+  return Math.min(1, Math.max(0, f));
+}
+
 const SPOT_UNIFORMS = {
   spotEnabled: 0,
   spotLight: [0, 0, 1],
@@ -419,6 +434,13 @@ function getSourceClass() {
     }
 
     _penumbraPotentialUniforms() { return spotUniformValues(this); }
+
+    /** How strongly the beam lights a floor point (0–1): penumbraSpot in JS (for Bounce: how much light lands where). */
+    _penumbraIntensityAt(x, y) {
+      const v = spotUniformValues(this);
+      if (!v.spotEnabled) return 1;
+      return spotIntensity(v, (x - this.data.x) / (this.radius || this.data?.dim || 1), (y - this.data.y) / (this.radius || this.data?.dim || 1));
+    }
 
     _clipToPool() {
       const spot = this.object?._penumbraSpot;
