@@ -461,6 +461,12 @@ Earlier checklist (0.2.2): replace the `penumbra` folder, return to Setup, confi
 ## Roadmap
 Next:
 - ~~Directional lights stop at the scene's edge~~ (0.13.0).
+- **Gobos (image cookies), near future, after the current testing round.** A light can take an image (FilePicker field) that tints / blocks its light, read through the projection from 0.14 (`pnUvs`-style frame).
+  - Images shrunk once on load to a Quality cap (256 at 1 … 1024 at 5), one shared texture per path; mipmaps, with a blurrier level further from the light (projected patterns soften with distance).
+  - Order: spotlight first (true projector: the image fills the pool, stretches with tilt; affine now, perspective-correct later), then point light (lantern / lampshade wrap: angle round the light), then directional (stained glass set in a window wall, thrown across the floor along the light's direction and altitude; a first version on the floor round the arrow).
+  - Motion: rotate (degrees per second) and drift (direction + speed), client-side from an epoch like the spot sweep (no updates while it moves).
+  - Volumetrics tinted by the gobo: one extra texture read per beam sample (4–16 by Quality); can sample once per ray at Quality 1–2.
+  - Later: video gobos (drive-in theatre). Foundry already plays video textures (tiles); one texture upload per frame, cost by the video's size (recommend ≤ 480p, warn above), start time synced from an epoch flag so every client sees the same frame; optional linked ambient sound.
 - **Hold off-screen lights** (optimization 6 from the 0.12 list): a light whose shadows are entirely off-screen waits to redraw until it's in view. Wanted soon; riskier (lights entering the view must catch up at once).
 
 Agreed order (after 0.7.0):
