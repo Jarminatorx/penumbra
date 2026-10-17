@@ -311,6 +311,20 @@ check(Object.values(src.lightSource.layers).every(l => l.mesh.shader === l.shade
 check(shaders.every(s => s.uniforms.spotEnabled === 1), "spot uniforms reach shaders created after initialize");
 check(Math.abs(shaders[0].uniforms.spotCosInner - Math.cos(spotState.geom.inner)) < 1e-9, "cone uniform matches geometry");
 check(shaders[0].uniforms.spotDropoff === 2, "dropoff uniform set");
+check(shaders.every(s => s.uniforms.pnProjOn === 0) && shaders.every(s => /pnUvs = pnProjOn/.test(s.fragment) || !s.fragment.includes("varying vec2 vUvs")), "no animation: no projection (the animation-ready rewrite is in, switched off)");
+{
+  // Animated: the animation is drawn across the pool (its middle → the animation's centre, aligned with the beam).
+  const ls = src.lightSource;
+  ls.data.animation = { type: "pulse", speed: 5, intensity: 5 };
+  const v = ls._penumbraPotentialUniforms();
+  const P = src._penumbraSpot.geom.outerPts, r = ls.radius;
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const [x, y] of P) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  const u = ((x0 + x1) / 2 - (ls.data.x - r)) / (2 * r), w = ((y0 + y1) / 2 - (ls.data.y - r)) / (2 * r);
+  const pu = v.pnProjA[0] * u + v.pnProjA[1] * w + v.pnProjB[0], pw = v.pnProjA[2] * u + v.pnProjA[3] * w + v.pnProjB[1];
+  check(v.pnProjOn === 1 && Math.abs(pu - 0.5) < 0.05 && Math.abs(pw - 0.5) < 0.05, `animated: the pool's middle is the animation's centre (${pu.toFixed(3)}, ${pw.toFixed(3)})`);
+  ls.data.animation = { type: null };
+}
 
 const diag = api.diagnose(src);
 check(diag.shader === "on" && diag.layers.illumination?.fragHas?.vUvs === true, "diagnose reports patched layers and fragment details");

@@ -51,6 +51,7 @@
 import { spotGeometry, clipConvex } from "./spot-geometry.js";
 import { MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized, stashRadius, restoreRadius, debugOn, quality } from "./shared.js";
 import { within, worldPos, lightHandles, peelLight, unpeelLight, tintOf } from "./carrier.js";
+import { projectUvs, projMap, poolFrame, isAnimated, PROJ_UNIFORMS } from "./projection.js";
 
 const FEATURE = "spot";
 const LEGACY_ID = LEGACY_IDS.spot;
@@ -241,7 +242,7 @@ function spotShaderFor(Base) {
   let Derived = Base;
   try {
     const { via, src } = baseFragment(Base);
-    const frag = injectSpot(src);
+    const frag = injectSpot(projectUvs(src));
     if (frag) {
       const name = `PenumbraSpot${Base.name || "Shader"}`;
       const cls = via === "_createFragmentShader"
@@ -249,14 +250,14 @@ function spotShaderFor(Base) {
           static penumbraSpot = true;
           static _createFragmentShader(...args) {
             const out = super._createFragmentShader(...args);
-            return injectSpot(out) ?? out;
+            return injectSpot(projectUvs(out)) ?? out;
           }
-          static get defaultUniforms() { return { ...(super.defaultUniforms ?? {}), ...SPOT_UNIFORMS }; }
+          static get defaultUniforms() { return { ...(super.defaultUniforms ?? {}), ...SPOT_UNIFORMS, ...PROJ_UNIFORMS() }; }
         }
         : class extends Base {
           static penumbraSpot = true;
           static fragmentShader = frag;
-          static get defaultUniforms() { return { ...(super.defaultUniforms ?? {}), ...SPOT_UNIFORMS }; }
+          static get defaultUniforms() { return { ...(super.defaultUniforms ?? {}), ...SPOT_UNIFORMS, ...PROJ_UNIFORMS() }; }
         };
       Object.defineProperty(cls, "name", { value: name });
       Derived = cls;
@@ -295,8 +296,13 @@ function spotUniformValues(src) {
   const spot = src.object?._penumbraSpot;
   const g = spot?.geom;
   const r = src.radius || src.data?.dim || 1;
-  if (!g) return { spotEnabled: 0 };
+  if (!g) return { spotEnabled: 0, pnProjOn: 0 };
+  // An animation is drawn across the pool (see projection.js), not round the point below the lamp.
+  const frame = isAnimated(src) && g.outerPts?.length >= 3 && spot.target
+    ? poolFrame(g.outerPts, src.data.x, src.data.y, spot.target.x, spot.target.y) : null;
+  const proj = frame ? { pnProjOn: 1, ...projMap({ x: src.data.x, y: src.data.y, r }, frame) } : { pnProjOn: 0 };
   return {
+    ...proj,
     spotEnabled: 1,
     spotLight: new Float32Array([0, 0, g.frame.h / r]),
     spotAxis: new Float32Array(g.frame.axis),

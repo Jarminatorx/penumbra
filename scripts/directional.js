@@ -38,6 +38,7 @@
  * Targets Foundry v14 only.
  */
 
+import { projectedShaderFor, projMap, applyProjection, isAnimated, PATTERN_SQUARES } from "./projection.js";
 import { parallelLitPolygon } from "./directional-geometry.js";
 import { MODULE_ID, makeLogger, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized, stashRadius, restoreRadius, quality, debugOn } from "./shared.js";
 import { peelLight, unpeelLight, tintOf } from "./carrier.js";
@@ -261,6 +262,45 @@ function getSourceClass() {
     static penumbraSizeUnit = "deg";
     /** Soft Shadows overlay: uniform light over the scene. */
     static penumbraPotential = FLAT_POTENTIAL;
+
+    /** Layer table (v14: each layer's defaultShader): projected variants, so an animation can be drawn round the arrow. */
+    static get _layers() {
+      const layers = super._layers;
+      if (!layers || typeof layers !== "object") return layers;
+      const out = {};
+      for (const [k, v] of Object.entries(layers)) out[k] = v?.defaultShader ? { ...v, defaultShader: projectedShaderFor(v.defaultShader) } : v;
+      return out;
+    }
+
+    _configureShaders() {
+      const shaders = super._configureShaders();
+      for (const k of Object.keys(shaders ?? {})) shaders[k] = projectedShaderFor(shaders[k]);
+      return shaders;
+    }
+
+    /**
+     * An animation is drawn on a disc of PATTERN_SQUARES grid squares round the
+     * light's arrow, turned with its direction (projection.js), instead of being
+     * stretched over the whole scene.
+     */
+    _penumbraProjection() {
+      const dir = this.object?._penumbraDir, doc = this.object?.document;
+      if (!dir || !doc || !isAnimated(this)) return { pnProjOn: 0 };
+      const R = this.radius || Math.max(this.data?.bright ?? 0, this.data?.dim ?? 0) || 1;
+      const t = dir.toLight * Math.PI / 180, size = PATTERN_SQUARES * (canvas?.dimensions?.size || 100);
+      return { pnProjOn: 1, ...projMap({ x: this.data.x, y: this.data.y, r: R }, { cx: doc.x, cy: doc.y, ux: -Math.cos(t), uy: -Math.sin(t), a: size, b: size }) };
+    }
+
+    _updateCommonUniforms(shader, ...rest) {
+      super._updateCommonUniforms(shader, ...rest);
+      try { applyProjection(this, this._penumbraProjection()); } catch { /* not ready */ }
+    }
+
+    _drawMesh(layerId, ...rest) {
+      const mesh = super._drawMesh(layerId, ...rest);
+      try { applyProjection(this, this._penumbraProjection()); } catch { /* not ready */ }
+      return mesh;
+    }
 
     /** The normal sweep (its edge set is reused), then the parallel lit area, then soft shadows (if on). */
     _createShapes() {

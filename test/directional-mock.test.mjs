@@ -190,6 +190,19 @@ check(hookCalls >= 1, "Soft Shadows hook called after the parallel shape");
   check(spec.hull && spec.skipBounds && spec.detect === "hard" && JSON.stringify(spec.rect) === "[0,0,1000,1000]" && spec.lit.length === 8, "soft spec: mask over the scene, hull coverage, scene bounds skipped, lit area = the scene");
   check(src.constructor.penumbraPotential?.key === "flat-scene", "overlay potential: flat over the scene");
   {
+    // Animated: the animation is drawn on a disc of PATTERN_SQUARES round the arrow, not stretched over the scene.
+    check(src._penumbraProjection().pnProjOn === 0, "no animation: no projection");
+    src.data.animation = { type: "wave" };
+    const v = src._penumbraProjection(), R = src.radius || Math.max(src.data.bright ?? 0, src.data.dim ?? 0);
+    const doc = src.object.document, u = (doc.x - (src.data.x - R)) / (2 * R), w = (doc.y - (src.data.y - R)) / (2 * R);
+    const pu = v.pnProjA[0] * u + v.pnProjA[1] * w + v.pnProjB[0], pw = v.pnProjA[2] * u + v.pnProjA[3] * w + v.pnProjB[1];
+    const scale = Math.hypot(v.pnProjA[0], v.pnProjA[1]) / (2 * R);   // projected units per px
+    const g = canvas.dimensions.size;
+    check(v.pnProjOn === 1 && Math.abs(pu - 0.5) < 1e-6 && Math.abs(pw - 0.5) < 1e-6 && Math.abs(scale - 0.5 / (8 * g)) < 1e-9,
+      `animated: centred on the arrow, ${8} grid squares to the disc's edge (${pu.toFixed(3)}, ${pw.toFixed(3)}, ${(0.5 / scale / g).toFixed(2)} squares)`);
+    src.data.animation = { type: null };
+  }
+  {
     const u = src._penumbraPotentialUniforms().uSceneUv, R = src.radius || Math.max(src.data.bright ?? 0, src.data.dim ?? 0);
     const x0 = src.data.x - R, y0 = src.data.y - R;
     check(Math.abs(x0 + u[0] * 2 * R) < 1e-3 && Math.abs(y0 + u[1] * 2 * R) < 1e-3 && Math.abs(u[2] * 2 * R - 1000) < 1e-3 && Math.abs(u[3] * 2 * R - 1000) < 1e-3,
