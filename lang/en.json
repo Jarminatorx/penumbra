@@ -101,7 +101,7 @@
   "PENUMBRA.SoftShadows.Visualize.SoftOffClient": "Soft shadows are off on this client",
   "PENUMBRA.SoftShadows.Visualize.SoftNoWalls": "Hard light: walls don't block it",
   "PENUMBRA.SoftShadows.Visualize.SoftCone": "Hard light: emission cones aren't softened",
-  "PENUMBRA.SoftShadows.Visualize.SoftOff": "Soft shadows off for this light",
+  "PENUMBRA.SoftShadows.Visualize.SoftOff": "Soft shadows OFF",
   "PENUMBRA.SoftShadows.Visualize.SoftNone": "Not softened (no bulb size or no radius)",
   "PENUMBRA.LightConfig.Visualize": "Visualize",
   "PENUMBRA.LightConfig.VisualizeHint": "Draw how this light works on the canvas, for you only: its hard shape (orange), where tokens count as lit (green), its bulb (yellow); a spotlight's pool and aim; a directional light's walls. Not saved.",

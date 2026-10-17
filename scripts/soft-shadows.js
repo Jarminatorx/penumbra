@@ -658,10 +658,10 @@ function drawViz() {
     if (!st?.on) {
       const note = foundry.canvas?.containers?.PreciseText ?? PIXI.Text;
       const doc = source.object.document;
-      const t = new note(L(whyHard(source)), { fontSize: Math.max(12, size / 5), fill: 0xff9090, stroke: 0x000000, strokeThickness: 3 });
+      const t = new note(L(whyHard(source)), { fontSize: Math.max(12, size / 6), fill: 0xff9090, stroke: 0x000000, strokeThickness: 3 });
       t.anchor?.set?.(0.5, 0);
-      // Below the light's own labels (its elevation sits just under it and hid the word "off").
-      t.position.set(doc.x, doc.y + size * 1.1);
+      // Just under the light's dot, above its elevation label (other spots got covered by labels and outlines).
+      t.position.set(doc.x, doc.y + size * 0.18);
       root.addChild(t);
       continue;
     }
