@@ -2234,7 +2234,9 @@ function diagnose(source) {
   source ??= canvas.lighting?.controlled?.[0]?.lightSource
     ?? all.filter(s => s?.[KEY]?.on).sort((a, b) => (b[KEY].cache?.graph.edges.length ?? 0) - (a[KEY].cache?.graph.edges.length ?? 0))[0]
     ?? all[0];
-  if (!source) return console.log(`${MODULE_ID} | soft-shadows | no light source found`);
+  // A placeable (canvas.lighting.controlled[0]) works too: its light source.
+  if (source && !source.data && "lightSource" in source) source = source.lightSource;
+  if (!source?.data) return console.log(`${MODULE_ID} | soft-shadows | no light source found (light off or out of reach?)`);
   const st = source[KEY];
   const out = {
     source: source.sourceId, class: source.constructor?.name, softened: shouldSoften(source),
