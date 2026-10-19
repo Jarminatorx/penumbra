@@ -528,6 +528,36 @@ function penumbraSections(app, root, doc) {
   return out;
 }
 
+/**
+ * A Brightness row in Light Appearance, under Color Intensity: a stand-in for
+ * core's Luminosity (Advanced tab), which is the light's basic brightness but
+ * buried. It has no name of its own (the form saves core's field only): moving
+ * it sets core's field as if typed (so the sheet previews and saves it live),
+ * and it follows core's field when that changes.
+ */
+function addBrightnessRow(host) {
+  const real = host.closest("form, .window-content, .application")?.querySelector('[name="config.luminosity"]')
+    ?? host.querySelector('[name="config.luminosity"]');
+  const appearance = appearanceFieldset(host);
+  if (!real || !appearance || appearance.querySelector(".pn-brightness")) return;
+  const after = appearance.querySelector('[name="config.alpha"]')?.closest(".form-group");
+  const L = k => game.i18n.localize(`PENUMBRA.Sheet.${k}`);
+  const row = document.createElement("div");
+  row.className = "form-group pn-brightness";
+  const v = Number(real.value ?? 0.5);
+  row.innerHTML = `<label>${L("Brightness")}</label>
+    <div class="form-fields"><input type="range" min="-1" max="1" step="0.05" value="${v}"><input type="number" min="-1" max="1" step="0.05" value="${v}" style="flex:0 0 4em"></div>
+    <p class="hint">${L("BrightnessHint")}</p>`;
+  if (after) after.after(row); else appearance.append(row);
+  const [slider, box] = row.querySelectorAll("input");
+  const push = val => { slider.value = val; box.value = val; kit.setFieldValue(real, Number(val)); };
+  slider.addEventListener("input", () => push(slider.value));
+  box.addEventListener("change", () => push(box.value));
+  const pull = () => { const x = Number(real.value); if (Number.isFinite(x)) { slider.value = x; box.value = x; } };
+  real.addEventListener("input", pull);
+  real.addEventListener("change", pull);
+}
+
 /** The fieldset holding core's light appearance (colour, intensity…), or null. */
 function appearanceFieldset(host) {
   const color = host.querySelector('[name="config.color"]');
@@ -591,6 +621,7 @@ function onRender(app, element) {
       // Appearance, Soft Shadows last. A re-render of the Basic part drops
       // them; they're rebuilt from the document (their fields save live).
       placeSections(content, form, basic, sections);
+      if (kind !== "target") addBrightnessRow(basic ?? form);
 
       root.classList.toggle("pn-compact", compact);
       if (compact) {

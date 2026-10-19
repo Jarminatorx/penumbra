@@ -364,6 +364,16 @@ const result = await page.evaluate(async (SHEET) => {
   // Soft Shadows size: blank = default (placeholder), the slider showing the default.
   const sz = el.querySelector('.pn-soft-shadows [name="flags.penumbra.shadows.size"]');
   out.readout.softBlank = { box: sz.value, placeholder: sz.placeholder, slider: sz.closest(".pn-slide")?.querySelector(".pn-slider")?.value };
+  // Brightness: a stand-in for core's Luminosity in Light Appearance, under Color Intensity; no name of its own.
+  {
+    const row = el.querySelector(".pn-brightness"), lum = el.querySelector('[name="config.luminosity"]');
+    const slider = row?.querySelector('input[type="range"]');
+    out.brightness = { found: !!row, afterAlpha: row?.previousElementSibling?.querySelector('[name="config.alpha"]') != null, named: !!row?.querySelector("[name]") };
+    if (slider) { slider.value = "0.8"; slider.dispatchEvent(new Event("input", { bubbles: true })); await tick(); }
+    out.brightness.real = lum?.value;
+    if (lum) { lum.value = "0.3"; lum.dispatchEvent(new Event("change", { bubbles: true })); }
+    out.brightness.follows = slider?.value;
+  }
   const fd2 = new FormData(el);
   out.spotForm = { role: fd2.get("flags.penumbra.spot.role"), targetId: fd2.get("flags.penumbra.spot.targetId") === doc.flags.penumbra.spot.targetId, cone: fd2.get("flags.penumbra.spot.cone") };
 
@@ -667,6 +677,8 @@ expect(r.spotSheet.coneIgnored, "a spotlight's Soft Shadows don't dim for an emi
 expect(r.spotSheet.title === "SourceName Configuration" && /UpdateButton/.test(r.spotSheet.button), `sheet title and button follow the kind (${r.spotSheet.title})`);
 expect(r.readout.box === "55" && r.readout.saved === 55 && r.readout.slider === "40" && r.readout.unit === "°" && !r.readout.sliderNamed,
   `slider and number box linked both ways; the box saves (live); unit after them (${JSON.stringify(r.readout)})`);
+expect(r.brightness?.found && r.brightness.afterAlpha && !r.brightness.named && r.brightness.real === "0.8" && r.brightness.follows === "0.3",
+  `Brightness row under Color Intensity drives core's Luminosity both ways, with no field of its own (${JSON.stringify(r.brightness)})`);
 expect(r.spotForm.role === "source" && r.spotForm.targetId && r.spotForm.cone === "55", "the form keeps role and target with the beam (safe for lights on the standalone module's flags)");
 expect(r.dirSheet.spotFlags === null && r.dirSheet.targetDeleted && r.dirSheet.dirFlags?.altitude === 45 && r.dirSheet.active === "directional",
   `Directional button on a spotlight: spot flags null, target deleted, directional flags set (${JSON.stringify(r.dirSheet.dirFlags)})`);
