@@ -32,6 +32,7 @@ import * as lightConfig from "./light-config.js";
 import * as sceneConfig from "./scene-config.js";
 import * as presets from "./presets.js";
 import * as macros from "./macros.js";
+import * as elevated from "./elevated.js";
 import { migrateWorld, migrateClient, migrateVolumes } from "./migration.js";
 
 const FEATURES = { softShadows, spot, directional, volumes, bounce };
@@ -76,6 +77,7 @@ Hooks.once("init", () => {
     entry.active = feature.isActive();
     if (entry.active) running.add(name);
   }
+  try { elevated.init(); } catch (err) { console.error(`${MODULE_ID} | elevated lights failed to start`, err); }
   lightConfig.init();
   sceneConfig.init();
   // Foundry's Performance Mode changing moves "auto" quality too.

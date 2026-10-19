@@ -18,6 +18,7 @@ run test/directional-mock.test.mjs
 run test/soft-shader.test.mjs
 run test/spot-shader.test.mjs
 run test/projection.test.mjs
+run test/elevated.test.mjs
 run test/soft-pixi.test.mjs
 run test/light-config.test.mjs
 run test/volume-geometry.test.mjs
