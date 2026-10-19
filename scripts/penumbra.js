@@ -34,6 +34,7 @@ import * as presets from "./presets.js";
 import * as macros from "./macros.js";
 import * as elevated from "./elevated.js";
 import * as motion from "./motion.js";
+import * as live from "./live.js";
 import { migrateWorld, migrateClient, migrateVolumes } from "./migration.js";
 
 const FEATURES = { softShadows, spot, directional, volumes, bounce };
@@ -80,6 +81,7 @@ Hooks.once("init", () => {
   }
   try { elevated.init(); } catch (err) { console.error(`${MODULE_ID} | elevated lights failed to start`, err); }
   try { motion.init(); } catch (err) { console.error(`${MODULE_ID} | motions failed to start`, err); }
+  try { live.init(); } catch (err) { console.error(`${MODULE_ID} | live changes failed to start`, err); }
   lightConfig.init();
   sceneConfig.init();
   // Foundry's Performance Mode changing moves "auto" quality too.
@@ -97,7 +99,8 @@ Hooks.once("ready", async () => {
       migrate: options => migrateWorld({ directional: directional.isActive(), ...options, force: true }),
       presets: { builtins: presets.BUILTINS, list: () => presets.userPresets({ fresh: true }), capture: presets.capture, apply: (doc, preset) => presets.applyPreset(doc?.document ?? doc, preset, { convert: lightConfig.convertLight }) },
       macros: { run: macros.run, installExamples: macros.installExamples, examples: macros.EXAMPLES },
-      motion: motion.api
+      motion: motion.api,
+      live: live.api
     };
     for (const [name, feature] of Object.entries(FEATURES)) {
       if (feature.isActive()) mod.api[name] = feature.ready();

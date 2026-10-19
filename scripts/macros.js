@@ -4,7 +4,7 @@
  * - Drop a Macro on the slot (flags.penumbra.macro = its uuid); ▶ runs it with
  *   `scope.light` = this light's document (a script macro also gets `light`
  *   as a variable). ✕ clears the slot.
- * - Examples: ready-made macros (Siren sweep, Search, Scan, Pendulum, Breathe, Pulse, Aim at target),
+ * - Examples: ready-made macros (Siren sweep, Search, Scan, Pendulum, Breathe, Flash, Pulse, Aim at target),
  *   created on request in a "Penumbra" macro folder, to use as they are or to
  *   copy from. Run from the hotbar they act on the selected lights.
  * - API: api.macros.run(light), api.macros.installExamples().
@@ -64,6 +64,16 @@ for (const doc of lights) await game.modules.get("penumbra").api.motion.toggle(d
     command: `// Penumbra example: the light's shadow softness and volumetric glow rise and fall together. Run again to stop.
 ${LIGHTS}
 for (const doc of lights) await game.modules.get("penumbra").api.motion.toggle(doc, "breathe", { period: 3, depth: 0.4 });`
+  },
+  {
+    name: "Penumbra: Flash",
+    img: "icons/svg/lightning.svg",
+    command: `// Penumbra example: a live change. The light flares bright white with wide soft shadows for 0.4 s on
+// every client, then goes back, without saving the light (no server write, no rebuild storm).
+// api.live(lights, changes, { duration }) takes the same changes as an update; api.live.clear(lights) puts them back.
+${LIGHTS}
+const live = game.modules.get("penumbra").api.live;
+live(lights, { "config.color": "#ffffff", "config.alpha": 1, "flags.penumbra.shadows.size": 2 }, { duration: 400 });`
   },
   {
     name: "Penumbra: Pulse",
