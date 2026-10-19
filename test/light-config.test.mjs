@@ -658,7 +658,7 @@ expect(r.live.x === 1234 && r.live.render === false && !r.live.rerendered && r.l
 expect(r.coneDims && r.wallsOffDims && r.backOn, "Soft Shadows dimmed with a note for emission cones and lights walls don't block, live");
 expect(r.converted.role === "source" && r.converted.target === "target" && r.converted.elevation >= 30 && r.converted.rerendered,
   `Spotlight button: light becomes a source, target created, raised, sheet re-rendered (${JSON.stringify(r.converted)})`);
-expect(r.spotSheet.active === "spot" && r.spotSheet.soft && JSON.stringify(r.spotSheet.order) === '["S:pn:type","G:name","G:x","G:y","G:elevation","G:walls","F:Light Appearance","S:pn:spot","S:pn:bounce","G:levels","G:config.negative","F:Tagger","S:pn:shadows"]',
+expect(r.spotSheet.active === "spot" && r.spotSheet.soft && JSON.stringify(r.spotSheet.order) === '["S:pn:type","G:name","G:x","G:y","G:elevation","G:walls","F:Light Appearance","S:pn:spot","S:pn:gobo","S:pn:bounce","G:levels","G:config.negative","F:Tagger","S:pn:shadows"]',
   `spotlight sheet: Light type, Name, the rows that apply, Light Appearance, then Spotlight, Soft Shadows last (${r.spotSheet.order.join(" | ")})`);
 expect(["role", "targetId", "cone", "penumbra", "dropoff", "falloff", "range", "pool"].every(k => r.spotSheet.beam.includes(`flags.penumbra.spot.${k}`)), `beam fields (${r.spotSheet.beam})`);
 expect(JSON.stringify(r.spotSheet.dimmed) === JSON.stringify(["config.angle", "config.attenuation", "config.bright", "config.dim", "rotation"]) && /IgnoredBySpot/.test(r.spotSheet.note),
@@ -670,7 +670,7 @@ expect(r.readout.box === "55" && r.readout.saved === 55 && r.readout.slider === 
 expect(r.spotForm.role === "source" && r.spotForm.targetId && r.spotForm.cone === "55", "the form keeps role and target with the beam (safe for lights on the standalone module's flags)");
 expect(r.dirSheet.spotFlags === null && r.dirSheet.targetDeleted && r.dirSheet.dirFlags?.altitude === 45 && r.dirSheet.active === "directional",
   `Directional button on a spotlight: spot flags null, target deleted, directional flags set (${JSON.stringify(r.dirSheet.dirFlags)})`);
-expect(JSON.stringify(r.dirSheet.order) === '["S:pn:type","G:name","G:x","G:y","G:walls","G:rotation","F:Light Appearance","S:pn:directional","S:pn:bounce","G:levels","G:config.negative","F:Tagger","S:pn:shadows"]'
+expect(JSON.stringify(r.dirSheet.order) === '["S:pn:type","G:name","G:x","G:y","G:walls","G:rotation","F:Light Appearance","S:pn:directional","S:pn:gobo","S:pn:bounce","G:levels","G:config.negative","F:Tagger","S:pn:shadows"]'
   && ["altitude", "orbit", "speed", "dayLength", "epoch", "worldEpoch"].every(k => r.dirSheet.fields.includes(`flags.penumbra.directional.${k}`)),
   `directional sheet: Light type, Directional (altitude, orbit, speed, day length; clock anchors kept), Soft Shadows (${r.dirSheet.fields})`);
 expect(r.dirSheet.softSizeUnit === "°" && r.dirSheet.softSizeLabel?.startsWith("AngularSize"), `Soft Shadows size is an angle for directional lights (${r.dirSheet.softSizeLabel}, ${r.dirSheet.softSizeUnit})`);

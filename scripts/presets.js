@@ -62,7 +62,7 @@ export const BUILTINS = [
     flags: { shadows: { size: 0.15 }, volumes: vol({ rays: { brightness: 1.2, density: 1, scale: 0.6, drift: 3, tint: null }, motes: { brightness: 1.5, density: 0.8, scale: 0.8, drift: 2, tint: null } }), bounce: null } },
   { id: "church", name: "Church light", kind: "directional",
     config: { color: "#fff1d6", alpha: 0.5, animation: { type: null, speed: 5, intensity: 5, reverse: false } },
-    flags: { directional: { altitude: 55, orbit: "off" }, shadows: { size: 1.5 }, volumes: vol({ rays: { brightness: 2, density: 0.6, scale: 1, drift: 0.5, tint: null }, motes: { brightness: 1, density: 0.5, scale: 1, drift: 0.5, tint: null }, mist: { brightness: 0.4, density: 0.4, scale: 3, drift: 0.5, tint: null } }), bounce: { mode: "on" } } }
+    flags: { directional: { altitude: 55, orbit: "off" }, gobo: { image: "stained", path: "", scale: 6, strength: 1 }, shadows: { size: 1.5 }, volumes: vol({ rays: { brightness: 2, density: 0.6, scale: 1, drift: 0.5, tint: null }, motes: { brightness: 1, density: 0.5, scale: 1, drift: 0.5, tint: null }, mist: { brightness: 0.4, density: 0.4, scale: 3, drift: 0.5, tint: null } }), bounce: { mode: "on" } } }
 ];
 
 /* -------------------------------------------- */
@@ -72,7 +72,7 @@ export const BUILTINS = [
 const clone = o => (o === undefined ? undefined : JSON.parse(JSON.stringify(o ?? null)));
 const without = (o, keys) => { if (!o || typeof o !== "object") return o ?? null; const out = { ...o }; for (const k of keys) delete out[k]; return out; };
 /** Penumbra's per-light flags a preset carries (besides spot / directional). */
-const FEATURE_FLAGS = ["shadows", "volumes", "bounce", "macro"];
+const FEATURE_FLAGS = ["shadows", "volumes", "bounce", "macro", "gobo"];
 
 /** A light as a preset (everything but where it is, its name and a spotlight's target). */
 export function capture(doc, name) {
@@ -151,7 +151,7 @@ export function presetPath(field) {
   const pre = `flags.${MODULE_ID}.`;
   if (!field.startsWith(pre)) return null;
   const rest = field.slice(pre.length).split(".");
-  if (!["shadows", "volumes", "bounce", "spot", "directional"].includes(rest[0])) return null;
+  if (!["shadows", "volumes", "bounce", "spot", "directional", "gobo"].includes(rest[0])) return null;
   if ((rest[0] === "spot" && ["role", "targetId", "follow", "sweep"].includes(rest[1])) || (rest[0] === "directional" && /epoch/i.test(rest[1] ?? ""))) return null;
   return ["flags", ...rest];
 }

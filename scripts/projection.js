@@ -25,7 +25,11 @@
 /** Grid squares from a directional light's arrow to the edge of its animation's disc. */
 export const PATTERN_SQUARES = 8;
 
-export const PROJ_UNIFORMS = () => ({ pnProjOn: 0, pnProjA: new Float32Array([1, 0, 0, 1]), pnProjB: new Float32Array([0, 0]) });
+export const PROJ_UNIFORMS = () => ({
+  pnProjOn: 0, pnProjA: new Float32Array([1, 0, 0, 1]), pnProjB: new Float32Array([0, 0]),
+  // Gobo (gobo.js): an image the light shines through. Off by default.
+  pnGoboOn: 0, pnGobo: globalThis.PIXI?.Texture?.WHITE ?? null, pnGoboA: new Float32Array([1, 0, 0, 1]), pnGoboB: new Float32Array([0, 0]), pnGoboTile: 0
+});
 
 const DECL = /\b(?:varying|in)\s+(?:(?:highp|mediump|lowp)\s+)?vec2\s+vUvs\s*;/;
 
@@ -49,6 +53,53 @@ uniform vec2 pnProjB;
 vec2 pnUvs;
 ${rest}`;
 }
+
+/**
+ * Gobo: the light's output multiplied by an image, placed by an affine map from
+ * the light's real vUvs (pnGoboA, pnGoboB → image uv). pnGoboTile 1: the image
+ * repeats (its texture wraps); 0: one image, nothing outside it (a slide in a
+ * projector). pnGoboOn: 0 off, else how strongly the image tints (0–1).
+ * Appended at the end of main(), like Soft Shadows' mask: it reads vUvs, so it
+ * never moves with a projected animation. Unchanged if the source doesn't look
+ * as expected, or already has it.
+ */
+export function injectGobo(src) {
+  if (typeof src !== "string" || src.includes("penumbraGobo") || !DECL.test(src)) return src;
+  const mainIdx = src.search(/void\s+main\s*\(\s*(?:void)?\s*\)\s*\{/);
+  if (mainIdx < 0) return src;
+  const open = src.indexOf("{", mainIdx);
+  let depth = 0, close = -1;
+  for (let i = open; i < src.length; i++) {
+    if (src[i] === "{") depth++;
+    else if (src[i] === "}" && --depth === 0) { close = i; break; }
+  }
+  if (close < 0) return src;
+  const es3 = /#version\s+300\s+es/.test(src);
+  let out = "gl_FragColor";
+  if (es3 || !src.includes("gl_FragColor")) {
+    const m = src.match(/out\s+(?:(?:highp|mediump|lowp)\s+)?vec4\s+(\w+)\s*;/);
+    if (!m) return src;
+    out = m[1];
+  }
+  const tex = es3 ? "texture" : "texture2D";
+  const glsl = `
+uniform float pnGoboOn;
+uniform sampler2D pnGobo;
+uniform vec4 pnGoboA;
+uniform vec2 pnGoboB;
+uniform float pnGoboTile;
+vec3 penumbraGobo(vec2 uv) {
+  if (pnGoboOn <= 0.0) return vec3(1.0);
+  vec2 g = vec2(dot(pnGoboA.xy, uv), dot(pnGoboA.zw, uv)) + pnGoboB;
+  if (pnGoboTile < 0.5 && (g.x < 0.0 || g.y < 0.0 || g.x > 1.0 || g.y > 1.0)) return vec3(1.0 - pnGoboOn);
+  return mix(vec3(1.0), ${tex}(pnGobo, g).rgb, pnGoboOn);
+}
+`;
+  return `${src.slice(0, mainIdx)}${glsl}\n${src.slice(mainIdx, close)}\n  ${out}.rgb *= penumbraGobo(vUvs);\n${src.slice(close)}`;
+}
+
+/** Foundry's fragment source with its animation projected and a gobo slot. */
+export const projectSource = src => injectGobo(projectUvs(src));
 
 /**
  * The affine map from a light's square (centre x, y, radius r: vUvs) to a
@@ -92,12 +143,12 @@ export function projectedShaderFor(Base) {
   try {
     const viaCreate = typeof Base._createFragmentShader === "function";
     const src = viaCreate ? Base._createFragmentShader() : Base.fragmentShader;
-    const frag = projectUvs(src);
+    const frag = projectSource(src);
     if (frag !== src) {
       Derived = viaCreate
         ? class extends Base {
           static penumbraProjected = true;
-          static _createFragmentShader(...args) { return projectUvs(super._createFragmentShader(...args)); }
+          static _createFragmentShader(...args) { return projectSource(super._createFragmentShader(...args)); }
           static get defaultUniforms() { return { ...(super.defaultUniforms ?? {}), ...PROJ_UNIFORMS() }; }
         }
         : class extends Base {
@@ -123,5 +174,11 @@ export function applyProjection(src, values) {
     u.pnProjOn = v.pnProjOn ?? 0;
     if (v.pnProjA) { if (u.pnProjA instanceof Float32Array) u.pnProjA.set(v.pnProjA); else u.pnProjA = new Float32Array(v.pnProjA); }
     if (v.pnProjB) { if (u.pnProjB instanceof Float32Array) u.pnProjB.set(v.pnProjB); else u.pnProjB = new Float32Array(v.pnProjB); }
+    if ("pnGoboOn" in u) {
+      u.pnGoboOn = v.pnGoboOn ?? 0;
+      if (v.pnGobo) u.pnGobo = v.pnGobo;
+      u.pnGoboTile = v.pnGoboTile ?? 0;
+      for (const k of ["pnGoboA", "pnGoboB"]) if (v[k]) { if (u[k] instanceof Float32Array) u[k].set(v[k]); else u[k] = new Float32Array(v[k]); }
+    }
   }
 }

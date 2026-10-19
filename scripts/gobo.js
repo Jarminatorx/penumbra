@@ -1,0 +1,269 @@
+/**
+ * Gobos: an image the light shines through (a stained-glass window, a window's
+ * panes, leaves), multiplied into the light where it lands.
+ *
+ * flags.penumbra.gobo = {
+ *   image: "none" | "stained" | "window" | "leaves" | "custom",
+ *   path:  a custom image (any web image Foundry can load; downsized to GOBO_MAX),
+ *   scale: grid squares one copy of the image covers (directional lights),
+ *   strength: 0–1 (0 no effect, 1 the image's full colour)
+ * }
+ *
+ * - Directional light: the image repeats over the scene, its copies `scale`
+ *   squares wide, stretched along the light's direction as the light gets
+ *   lower (a window's pattern lengthens with a low light). The light only
+ *   reaches the floor through openings, so each patch of light shows it.
+ * - Spotlight: one image across the pool (a slide in a projector), turned and
+ *   stretched with the beam; outside the image, dark.
+ * - Built-ins are drawn at start-up in a canvas (seamless, the same on every
+ *   client): no image files to ship or load.
+ *
+ * Shader side: projection.js (injectGobo); this file only picks the texture
+ * and the map.
+ */
+import { MODULE_ID } from "./shared.js";
+import { projMap } from "./projection.js";
+
+export const GOBO_MAX = 1024;
+export const GOBO_DEFAULTS = { image: "none", path: "", scale: 6, strength: 1 };
+export const BUILTIN_GOBOS = ["stained", "window", "leaves"];
+
+/** A light's gobo settings, or null when it has none. */
+export function goboConfig(doc) {
+  const g = doc?.flags?.[MODULE_ID]?.gobo;
+  if (!g || typeof g !== "object") return null;
+  const cfg = { ...GOBO_DEFAULTS, ...g };
+  if (!cfg.image || cfg.image === "none") return null;
+  if (cfg.image === "custom" && !cfg.path) return null;
+  cfg.scale = Math.max(0.25, Number(cfg.scale) || GOBO_DEFAULTS.scale);
+  cfg.strength = Math.min(1, Math.max(0, Number(cfg.strength ?? 1)));
+  if (!(cfg.strength > 0)) return null;
+  return cfg;
+}
+
+/* -------------------------------------------- */
+/*  Built-in images                             */
+/* -------------------------------------------- */
+
+/** Small seeded RNG (mulberry32): the same image on every client. */
+function rng(seed) {
+  return () => {
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * A built-in gobo as RGBA pixels (size × size), seamless (it repeats without
+ * a join). Exported for tests.
+ */
+export function builtinPixels(name, size = 256) {
+  const px = new Uint8ClampedArray(size * size * 4);
+  const put = (i, r, g, b) => { px[i] = r; px[i + 1] = g; px[i + 2] = b; px[i + 3] = 255; };
+  const rand = rng(name.length * 7919 + name.charCodeAt(0));
+  if (name === "stained") {
+    // Voronoi cells of jewel colours, lead between them; distances wrap round (seamless).
+    const palette = [[220, 40, 40], [40, 80, 220], [235, 190, 40], [40, 170, 80], [150, 50, 200], [235, 120, 30], [60, 190, 210]];
+    const n = 28, seeds = [];
+    for (let i = 0; i < n; i++) {
+      const c = palette[Math.floor(rand() * palette.length)];
+      const k = 0.8 + 0.25 * rand();
+      seeds.push({ x: rand() * size, y: rand() * size, c: c.map(v => Math.min(255, v * k)) });
+    }
+    const lead = size * 0.012;
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      let d1 = Infinity, d2 = Infinity, best = null;
+      for (const s of seeds) {
+        let dx = Math.abs(x - s.x), dy = Math.abs(y - s.y);
+        dx = Math.min(dx, size - dx); dy = Math.min(dy, size - dy);
+        const d = Math.hypot(dx, dy);
+        if (d < d1) { d2 = d1; d1 = d; best = s; } else if (d < d2) d2 = d;
+      }
+      const i = (y * size + x) * 4;
+      if (d2 - d1 < lead) put(i, 18, 14, 10);
+      else { const shade = 0.88 + 0.12 * Math.min(1, (d2 - d1) / (size * 0.08)); put(i, best.c[0] * shade, best.c[1] * shade, best.c[2] * shade); }
+    }
+  } else if (name === "window") {
+    // Four panes and a frame: clear glass, dark wood (a mullion and transom through the middle).
+    const bar = Math.round(size * 0.06);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const edge = x < bar / 2 || x >= size - bar / 2 || y < bar / 2 || y >= size - bar / 2;
+      const mid = Math.abs(x - size / 2) < bar / 2 || Math.abs(y - size / 2) < bar / 2;
+      const i = (y * size + x) * 4;
+      if (edge || mid) put(i, 10, 10, 10); else put(i, 255, 252, 240);
+    }
+  } else if (name === "leaves") {
+    // Dappled light through a canopy: soft bright gaps in dark leaf cover (wrapping blobs).
+    const blobs = [];
+    for (let i = 0; i < 160; i++) {
+      // Irregular gaps: clusters of overlapping, stretched blobs.
+      const cx = rand() * size, cy = rand() * size;
+      for (let k = 0; k < 3; k++) blobs.push({ x: cx + (rand() - 0.5) * size * 0.06, y: cy + (rand() - 0.5) * size * 0.06, r: size * (0.012 + 0.035 * rand() * rand()), sx: 0.6 + 0.8 * rand() });
+    }
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      let v = 0;
+      for (const b of blobs) {
+        let dx = Math.abs(x - b.x), dy = Math.abs(y - b.y);
+        dx = Math.min(dx, size - dx); dy = Math.min(dy, size - dy);
+        const t = 1 - Math.hypot(dx * b.sx, dy / b.sx) / b.r;
+        if (t > 0) v = Math.max(v, Math.min(1, t * 3));
+      }
+      const l = 0.18 + 0.82 * v;
+      put((y * size + x) * 4, 255 * l, 250 * l, 225 * l);
+    }
+  } else {
+    for (let i = 0; i < px.length; i += 4) put(i, 255, 255, 255);
+  }
+  return px;
+}
+
+/* -------------------------------------------- */
+/*  Textures                                    */
+/* -------------------------------------------- */
+
+const textures = new Map();   // key → { texture, loading }
+
+function repeat(texture) {
+  const base = texture?.baseTexture;
+  if (base) { base.wrapMode = PIXI.WRAP_MODES.REPEAT; base.mipmap = PIXI.MIPMAP_MODES?.OFF ?? 0; base.update?.(); }
+  return texture;
+}
+
+function canvasTexture(draw, w, h) {
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  draw(c.getContext("2d"));
+  return repeat(PIXI.Texture.from(c));
+}
+
+/** Once an image has loaded: lighting again, so lights pick it up. */
+function refreshLights() {
+  try { canvas?.perception?.update?.({ initializeLighting: true }); } catch { /* no canvas */ }
+}
+
+async function loadCustom(path) {
+  const loader = foundry?.canvas?.loadTexture ?? globalThis.loadTexture;
+  let tex = loader ? await loader(path) : await PIXI.Assets.load(path);
+  const src = tex?.baseTexture?.resource?.source;
+  const w = tex?.width ?? 0, h = tex?.height ?? 0;
+  if (!tex || !(w > 0)) throw new Error(`could not load ${path}`);
+  // Downsized past GOBO_MAX (a gobo is soft light; a huge image costs memory for nothing). Our own copy either way,
+  // so its wrap mode doesn't change Foundry's cached texture.
+  const k = Math.min(1, GOBO_MAX / Math.max(w, h));
+  const W = Math.max(1, Math.round(w * k)), H = Math.max(1, Math.round(h * k));
+  if (src) return canvasTexture(ctx => ctx.drawImage(src, 0, 0, W, H), W, H);
+  return repeat(tex);
+}
+
+/** The texture for a gobo config, or null while it loads (lights refresh when it arrives). */
+export function goboTexture(cfg) {
+  if (!cfg || !globalThis.PIXI) return null;
+  const key = cfg.image === "custom" ? `custom:${cfg.path}` : cfg.image;
+  const known = textures.get(key);
+  if (known) return known.texture;
+  if (BUILTIN_GOBOS.includes(cfg.image)) {
+    const size = 256, px = builtinPixels(cfg.image, size);
+    const texture = canvasTexture(ctx => ctx.putImageData(new ImageData(px, size, size), 0, 0), size, size);
+    textures.set(key, { texture });
+    return texture;
+  }
+  if (cfg.image === "custom") {
+    const entry = { texture: null, loading: true };
+    textures.set(key, entry);
+    loadCustom(cfg.path).then(t => { entry.texture = t; entry.loading = false; refreshLights(); })
+      .catch(err => {
+        entry.loading = false;
+        console.error(`${MODULE_ID} | gobo | couldn't load ${cfg.path}`, err);
+        ui?.notifications?.warn?.(game.i18n.format("PENUMBRA.Gobo.LoadError", { path: cfg.path }));
+      });
+  }
+  return null;
+}
+
+/* -------------------------------------------- */
+/*  Placement                                   */
+/* -------------------------------------------- */
+
+/**
+ * A directional light's gobo frame: centred on the scene, one copy `scale`
+ * squares across, stretched along the light's direction by 1 / sin(altitude)
+ * (at most ×3) – a window's pattern lengthens as the light gets lower.
+ */
+export function directionalGoboFrame(doc, dir) {
+  const cfg = goboConfig(doc);
+  const g = canvas?.dimensions?.size ?? 100, r = canvas?.dimensions?.sceneRect ?? { x: 0, y: 0, width: 0, height: 0 };
+  const t = (Number(dir?.toLight) || 0) * Math.PI / 180;
+  const alt = Math.min(90, Math.max(1, Number(dir?.altitude) || 45)) * Math.PI / 180;
+  const stretch = Math.min(3, 1 / Math.sin(alt));
+  const half = (cfg?.scale ?? GOBO_DEFAULTS.scale) * g / 2;
+  return { cx: r.x + r.width / 2, cy: r.y + r.height / 2, ux: Math.cos(t), uy: Math.sin(t), a: half * stretch, b: half };
+}
+
+/**
+ * Uniform values for a light's gobo: `L` the light's square (x, y, r: what its
+ * vUvs spans), `frame` where one copy of the image goes (projection.js frame:
+ * centre, axis, half extents), `tile` repeat it or not.
+ */
+export function goboValues(doc, L, frame, { tile = false } = {}) {
+  const cfg = goboConfig(doc);
+  if (!cfg || !frame) return { pnGoboOn: 0 };
+  const texture = goboTexture(cfg);
+  if (!texture) return { pnGoboOn: 0 };
+  const m = projMap(L, frame);
+  return { pnGoboOn: cfg.strength, pnGobo: texture, pnGoboA: m.pnProjA, pnGoboB: m.pnProjB, pnGoboTile: tile ? 1 : 0 };
+}
+
+/* -------------------------------------------- */
+/*  Light sheet                                 */
+/* -------------------------------------------- */
+
+const L = k => game.i18n.localize(`PENUMBRA.Gobo.${k}`);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+/**
+ * The Gobo section (spotlights and directional lights). Fields are named after
+ * the flags, so the sheet previews and saves them like its own.
+ * @param {object} ui  light-config's section helpers (row, select, range)
+ */
+export function buildSheetSection(doc, ui, kind) {
+  const g = { ...GOBO_DEFAULTS, ...(doc.flags?.[MODULE_ID]?.gobo ?? {}) };
+  const name = k => `flags.${MODULE_ID}.gobo.${k}`;
+  const fieldset = document.createElement("fieldset");
+  fieldset.className = "pn-section pn-gobo";
+  fieldset.dataset.pnKey = "pn:gobo";
+  const choices = [["none", L("None")], ["stained", L("Stained")], ["window", L("Window")], ["leaves", L("Leaves")], ["custom", L("Custom")]];
+  const pathControl = `<div class="pn-gobo-path" style="display:flex;gap:4px;align-items:center;width:100%">
+    <input type="text" name="${name("path")}" value="${esc(g.path)}" placeholder="${esc(L("PathPlaceholder"))}" style="flex:1">
+    <button type="button" class="pn-gobo-browse" data-tooltip="${esc(L("Browse"))}" style="flex:0 0 auto;width:28px"><i class="fas fa-file-import"></i></button></div>`;
+  fieldset.innerHTML = `<legend><i class="fas fa-shapes pn-icon"></i>${L("Section")}</legend>
+    <div class="pn-grid">
+      ${ui.row(L("Image"), L("ImageHint"), ui.select(name("image"), g.image, choices))}
+      ${ui.row(L("Path"), L("PathHint"), pathControl, { cls: "pn-gobo-custom" })}
+      ${kind === "directional" ? ui.row(L("Scale"), L("ScaleHint"), ui.range(name("scale"), g.scale, 1, 40, 0.5, L("ScaleUnit"))) : ""}
+      ${ui.row(L("Strength"), L("StrengthHint"), ui.range(name("strength"), g.strength, 0, 1, 0.05))}
+    </div>`;
+  const image = fieldset.querySelector(`[name="${name("image")}"]`);
+  const path = fieldset.querySelector(`[name="${name("path")}"]`);
+  const sync = () => {
+    fieldset.querySelector(".pn-gobo-custom")?.classList.toggle("pn-na", image.value !== "custom");
+    for (const el of fieldset.querySelectorAll(".pn-grid > :not(:first-child)")) if (!el.classList.contains("pn-gobo-custom")) el.classList.toggle("pn-na", image.value === "none");
+  };
+  image.addEventListener("change", sync);
+  sync();
+  fieldset.querySelector(".pn-gobo-browse")?.addEventListener("click", () => {
+    const FP = foundry?.applications?.apps?.FilePicker?.implementation ?? globalThis.FilePicker;
+    if (!FP) return;
+    new FP({
+      type: "image", current: path.value,
+      callback: p => {
+        path.value = p;
+        if (image.value !== "custom") { image.value = "custom"; image.dispatchEvent(new Event("change", { bubbles: true })); }
+        path.dispatchEvent(new Event("input", { bubbles: true }));
+        path.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    }).browse?.(path.value);
+  });
+  return fieldset;
+}

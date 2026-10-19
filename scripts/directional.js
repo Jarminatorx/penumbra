@@ -39,6 +39,7 @@
  */
 
 import { projectedShaderFor, projMap, applyProjection, isAnimated, PATTERN_SQUARES } from "./projection.js";
+import { goboValues, directionalGoboFrame } from "./gobo.js";
 import { parallelLitPolygon } from "./directional-geometry.js";
 import { MODULE_ID, makeLogger, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized, stashRadius, restoreRadius, quality, debugOn } from "./shared.js";
 import { peelLight, unpeelLight, tintOf } from "./carrier.js";
@@ -285,10 +286,14 @@ function getSourceClass() {
      */
     _penumbraProjection() {
       const dir = this.object?._penumbraDir, doc = this.object?.document;
-      if (!dir || !doc || !isAnimated(this)) return { pnProjOn: 0 };
+      if (!dir || !doc) return { pnProjOn: 0, pnGoboOn: 0 };
       const R = this.radius || Math.max(this.data?.bright ?? 0, this.data?.dim ?? 0) || 1;
+      const L = { x: this.data.x, y: this.data.y, r: R };
+      // A gobo repeats over the scene (a window's pattern on every patch of light), stretched along the light's direction.
+      const gobo = goboValues(doc, L, directionalGoboFrame(doc, dir), { tile: true });
+      if (!isAnimated(this)) return { pnProjOn: 0, ...gobo };
       const t = dir.toLight * Math.PI / 180, size = PATTERN_SQUARES * (canvas?.dimensions?.size || 100);
-      return { pnProjOn: 1, ...projMap({ x: this.data.x, y: this.data.y, r: R }, { cx: doc.x, cy: doc.y, ux: -Math.cos(t), uy: -Math.sin(t), a: size, b: size }) };
+      return { pnProjOn: 1, ...projMap(L, { cx: doc.x, cy: doc.y, ux: -Math.cos(t), uy: -Math.sin(t), a: size, b: size }), ...gobo };
     }
 
     _updateCommonUniforms(shader, ...rest) {
