@@ -637,7 +637,12 @@ function whyHard(source) {
   const d = source.data ?? {};
   if (!d.walls) return "SoftNoWalls";
   if ((d.angle ?? 360) < 360) return "SoftCone";
-  if (!lightConfig(source).on) return "SoftOff";
+  if (d.disabled) return "SoftDisabled";
+  const cfg = lightConfig(source);
+  if (!cfg.on) return "SoftOff";
+  if (!(cfg.size > 0)) return "SoftNoSize";
+  if (!(sourceRadius(source) > 0)) return "SoftNoRadius";
+  if (String(source[KEY]?.shapeInfo ?? "").startsWith("error")) return "SoftError";
   return "SoftNone";
 }
 

@@ -105,6 +105,20 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   // Foundry's sweep bounded by the canvas's outer edge (the padding), not the scene's: still open ground.
   const outer = [[-60, -60, 160, -60], [160, -60, 160, 160], [160, 160, -60, 160], [-60, 160, -60, -60]].map(([ax, ay, bx, by]) => ({ ax, ay, bx, by }));
   check(geo.isEnclosed(raySweep({ x: 50, y: 50 }, outer, 500), { x: 50, y: 50 }, 500, { x: 0, y: 0, width: 100, height: 100 }) === false, "…or the padding beyond it (a sweep stopped by the canvas's outer edge)");
+  {
+    // A closed hall 900 long, reach 500: a sweep from its middle closes, from one end it doesn't. The answer must
+    // not depend on where the sweep started (Bounce flipped a whole cave on and off as a spotlight moved a little).
+    const hall = [[0, 0, 900, 0], [900, 0, 900, 100], [900, 100, 0, 100], [0, 100, 0, 0]].map(([ax, ay, bx, by]) => ({ ax, ay, bx, by }));
+    const answer = x => {
+      const lit = [[x - 20, 30, x + 20, 30, x + 20, 70, x - 20, 70]];
+      return geo.litRooms({ lit, walls: [], regions: [], roomFrom: p => raySweep(p, hall, 500), radius: 500, sceneRect: null, Clipper }).length;
+    };
+    check(answer(450) === answer(50) && answer(450) === 0, `a hall wider than the reach is open from anywhere (middle ${answer(450)}, end ${answer(50)})`);
+    check(geo.polyDiameter([0, 0, 300, 0, 300, 400, 0, 400, 150, 200]) === 500, "widest span");
+    const room = [[0, 0, 300, 0], [300, 0, 300, 300], [300, 300, 0, 300], [0, 300, 0, 0]].map(([ax, ay, bx, by]) => ({ ax, ay, bx, by }));
+    const sliver = [[10, 10, 290, 10, 290, 11, 10, 11]];
+    check(geo.litRooms({ lit: sliver, walls: [], regions: [], roomFrom: p => raySweep(p, room, 500), radius: 500, sceneRect: null, minArea: 100 / 64, Clipper }).length === 1, "a sliver of light still finds its room");
+  }
   const ring = geo.pieces(geo.clip("difference", [sq], [[25, 25, 75, 25, 75, 75, 25, 75]], Clipper));
   check(ring.length === 1 && ring[0].holes.length === 1 && Math.abs(ring[0].area - 7500) < 1, "pieces: a ring is one piece with a hole");
   const ip = geo.interiorPoint(ring[0].outer, ring[0].holes);

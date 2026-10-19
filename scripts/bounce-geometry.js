@@ -250,6 +250,22 @@ export function isEnclosed(flat, origin, radius, sceneRect = null, { tol = 0.01,
   return total > 0 && open / total <= maxOpen;
 }
 
+/** The widest span of a flat polygon (its convex hull's diameter). */
+export function polyDiameter(flat) {
+  const pts = [];
+  for (let i = 0; i + 1 < flat.length; i += 2) pts.push([flat[i], flat[i + 1]]);
+  if (pts.length < 2) return 0;
+  pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], hi = [];
+  for (const q of pts) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (let i = pts.length - 1; i >= 0; i--) { const q = pts[i]; while (hi.length >= 2 && cross(hi[hi.length - 2], hi[hi.length - 1], q) <= 0) hi.pop(); hi.push(q); }
+  const hull = lo.slice(0, -1).concat(hi.slice(0, -1));
+  let d = 0;
+  for (let i = 0; i < hull.length; i++) for (let j = i + 1; j < hull.length; j++) d = Math.max(d, Math.hypot(hull[i][0] - hull[j][0], hull[i][1] - hull[j][1]));
+  return d || Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]);
+}
+
 /**
  * The enclosed areas a light gets into. `lit`: polygons from directionalLitArea;
  * `walls`: segments that stop movement (the cuts); `regions`: known sweep
@@ -262,7 +278,9 @@ export function litRooms({ lit, walls, regions, roomFrom, radius, sceneRect, min
   const cut = clip("difference", lit, wallCuts(walls), Clipper, { clipFill: "nonzero" });
   const found = new Set();
   let sweeps = 0;
-  for (const piece of pieces(cut)) {
+  // Biggest pieces first: a light cut into slivers (a steep spotlight through rough walls) still finds its area
+  // from its slivers (minArea is small), and the sweep budget goes to the pieces that matter.
+  for (const piece of pieces(cut).sort((a, b) => b.area - a.area)) {
     if (piece.area < minArea) continue;
     const p = interiorPoint(piece.outer, piece.holes);
     let region = regions.find(r => pointInPolygon(r.poly, p.x, p.y));
@@ -271,7 +289,11 @@ export function litRooms({ lit, walls, regions, roomFrom, radius, sceneRect, min
       sweeps++;
       const poly = roomFrom(p);
       if (!(poly?.length >= 6)) continue;
-      region = { id: regions.length, poly, enclosed: isEnclosed(poly, p, radius, sceneRect), area: polygonArea(poly) };
+      // Enclosed must not depend on where the sweep started: a closed sweep from near one end of a long area
+      // and an open one from the other end used to flip the whole area on and off as a light moved a little.
+      // An area counts as enclosed only if it fits the sweep's reach from ANY point inside it (its widest
+      // span ≤ the reach), so every sweep inside it closes and every light there sees the same answer.
+      region = { id: regions.length, poly, enclosed: isEnclosed(poly, p, radius, sceneRect) && polyDiameter(poly) <= radius * 0.98, area: polygonArea(poly) };
       regions.push(region);
     }
     if (region.enclosed) found.add(region);

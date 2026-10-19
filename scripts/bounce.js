@@ -702,7 +702,7 @@ function planEmitter(e, ctx) {
       };
     }
   }
-  const rooms = geo.litRooms({ lit, walls: moveWalls, regions: state.regions, roomFrom: p => roomFrom(p, radius), radius, sceneRect: rect, minArea: g * g / 8, Clipper });
+  const rooms = geo.litRooms({ lit, walls: moveWalls, regions: state.regions, roomFrom: p => roomFrom(p, radius), radius, sceneRect: rect, minArea: g * g / 64, Clipper });
   // Lamps, spotlights and softened directional lights: one bounce light per area (merged with other lights there).
   const whole = e.kind !== "directional" || fade;
   const plan = geo.planBounce({ lit, litWalled, rooms, floorAt, Clipper, minPiece: g * g / 2, lightColor, wholeRooms: whole, cfg: conf, intensityAt, sampleStep: g / 2 });
