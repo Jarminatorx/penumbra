@@ -1405,6 +1405,30 @@ function makeMesh(geometry, shader, blendMode) {
   return new PIXI.Mesh(geometry, shader, state, PIXI.DRAW_MODES.TRIANGLES);
 }
 
+/*
+ * Moving walls' graphs, shared between lights: a door swinging in front of
+ * five lights is the same few segments for each of them (the signature covers
+ * the segments and their heights), so it's built once per frame, not five times.
+ */
+const dynCaches = new Map();
+function acquireDynCache(segments, sig) {
+  let cache = dynCaches.get(sig);
+  if (!cache || cache.destroyed) {
+    cache = buildWallCache(segments, sig, { dynamic: true });
+    dynCaches.set(sig, cache);
+  } else perf.dynShared = (perf.dynShared ?? 0) + 1;
+  cache.users++;
+  return cache;
+}
+function releaseDynCache(cache) {
+  if (!cache) return;
+  cache.users--;
+  if (cache.users <= 0) {
+    if (dynCaches.get(cache.sig) === cache) dynCaches.delete(cache.sig);
+    destroyCache(cache);
+  }
+}
+
 function destroyCache(cache) {
   cache.destroyed = true;
   const geoms = new Set([cache.wedge?.geometry, cache.fill?.geometry].filter(Boolean));
@@ -1457,8 +1481,8 @@ function updateMask(source) {
   const dynSegments = edgesToSegments(dynamicEdges, from, heights, spec.skipBounds);
   const dynSig = dynSegments.length ? segmentSignature(dynSegments) : null;
   if ((st.dyn?.sig ?? null) !== dynSig) {
-    if (st.dyn) { st.dyn.hull?.mesh?.destroy(); st.dyn.hull?.geometry?.destroy(); destroyCache(st.dyn.cache); }
-    st.dyn = dynSig ? { sig: dynSig, cache: buildWallCache(dynSegments, dynSig, { dynamic: true }), hull: null } : null;
+    if (st.dyn) { st.dyn.hull?.mesh?.destroy(); st.dyn.hull?.geometry?.destroy(); releaseDynCache(st.dyn.cache); }
+    st.dyn = dynSig ? { sig: dynSig, cache: acquireDynCache(dynSegments, dynSig), hull: null } : null;
   }
   st.edgesFrom = from;
   const { x, y, bulb, range } = spec;
@@ -1544,7 +1568,9 @@ function updateMask(source) {
   if (st.drawnKey === drawKey && !st.job) {
     perf.unchanged++;
   } else {
-    st.job = { cache, loc, rect, texels, hull, dyn, light: new Float32Array([x, y, bulb, range]), lightZ, floor: floorPx, key: drawKey };
+    // The static part alone: while only moving walls change, it's copied from its own texture, not redrawn.
+    const baseKey = `${cache.sig}|${loc.face}|${loc.containing.join(",")}|${maskRect.join(",")}|${tw}x${th}|${x},${y},${bulb},${range}|${lightZ}|${floorPx}|${hull?.key ?? ""}|${st.rtGen ?? 0}`;
+    st.job = { cache, loc, rect, texels, hull, dyn, light: new Float32Array([x, y, bulb, range]), lightZ, floor: floorPx, key: drawKey, baseKey };
     queueDraw(source);
   }
 
@@ -1980,37 +2006,31 @@ function drawMask(renderer, source) {
   if (!job || !st.rt || st.rt.destroyed || job.cache.destroyed || source.destroyed || job.hull?.mesh?.destroyed) { if (st) st.drawnKey = null; return; }
   st.job = null;
   const { cache, loc, rect, texels } = job;
-  // Clear: dark everywhere if the light is in a closed room (its room is
-  // erased back to clear below), otherwise clear.
-  setClearColor(st.rt, loc.face ? 1 : 0);
-  renderer.render(getEmptyStage(), { renderTexture: st.rt, clear: true });
-  if (cache.fill) {
-    const u = cache.fillShader.uniforms;
-    u.uRect = rect; u.uSize = texels;
-    const skip = new Float32Array(MAX_CONTAINING).fill(-1);
-    loc.containing.slice(0, MAX_CONTAINING).forEach((id, i) => { skip[i] = id; });
-    u.uSkip = skip;
-    if (loc.face) {
-      u.uOnly = loc.face;
-      renderer.render(cache.fillErase, { renderTexture: st.rt, clear: false });
-    }
-    u.uOnly = -1;
-    renderer.render(cache.fill, { renderTexture: st.rt, clear: false });
-  }
-  const wedge = job.hull ? job.hull.mesh : cache.wedge;
-  if (wedge) {
-    const u = wedge.shader.uniforms;
-    u.uRect = rect; u.uSize = texels;
-    u.uLight = job.light;
-    u.uCFace = loc.face;
-    u.uLightZ = job.lightZ;
-    u.uFloor = job.floor;
-    u.uMaxSteps = quality().finiteSteps ?? FINITE_STEPS;
-    renderer.render(wedge, { renderTexture: st.rt, clear: false });
+  const dw = job.dyn ? (job.dyn.hull ? job.dyn.hull.mesh : job.dyn.cache.wedge) : null;
+  const hasDyn = !!(dw && !dw.destroyed && !job.dyn.cache.destroyed);
+  // Moving walls (a door swinging): the static walls are drawn once into a base texture and copied each
+  // frame, then only the moving ones are drawn on top. Redrawing every static wedge (with its finite-height
+  // strips) for every light near the door, every frame, was the lag on opening and closing doors.
+  if (hasDyn) {
+    const tw = st.rt.width, th = st.rt.height;
+    if (!st.baseRt || st.baseRt.destroyed) { st.baseRt = PIXI.RenderTexture.create({ width: tw, height: th, resolution: 1 }); st.baseKey = null; }
+    else if (st.baseRt.width !== tw || st.baseRt.height !== th) { st.baseRt.resize(tw, th); st.baseKey = null; }
+    if (st.baseKey !== job.baseKey) {
+      drawStatic(renderer, st.baseRt, job);
+      st.baseKey = job.baseKey;
+      perf.baseDraws = (perf.baseDraws ?? 0) + 1;
+    } else perf.baseCopies = (perf.baseCopies ?? 0) + 1;
+    const copy = (st.baseSprite ??= new PIXI.Sprite());
+    copy.texture = st.baseRt;
+    copy.blendMode = PIXI.BLEND_MODES.NONE ?? PIXI.BLEND_MODES.NORMAL;
+    setClearColor(st.rt, 0);
+    renderer.render(copy, { renderTexture: st.rt, clear: true });
+  } else {
+    if (st.baseRt) { st.baseRt.destroy(true); st.baseRt = null; st.baseKey = null; }
+    drawStatic(renderer, st.rt, job);
   }
   // The dynamic walls (moving door panels), added on top: their own small graph, no fill.
-  const dw = job.dyn ? (job.dyn.hull ? job.dyn.hull.mesh : job.dyn.cache.wedge) : null;
-  if (dw && !dw.destroyed && !job.dyn.cache.destroyed) {
+  if (hasDyn) {
     const u = dw.shader.uniforms;
     u.uRect = rect; u.uSize = texels;
     u.uLight = job.light;
@@ -2021,9 +2041,43 @@ function drawMask(renderer, source) {
     renderer.render(dw, { renderTexture: st.rt, clear: false });
   }
   st.drawnKey = job.key;
+  st.drawnAt = performance.now();
   // Bounce's halo reads this mask: tell it (instead of it re-syncing every frame).
   try { softHooks.onMaskDrawn?.(source); } catch (err) { console.error(`${MODULE_ID} | soft-shadows | mask listener failed`, err); }
   perf.draws++;
+}
+
+/** The static walls of a mask job into a render texture: clear, room fill, wedges. */
+function drawStatic(renderer, target, job) {
+  const { cache, loc, rect, texels } = job;
+  // Clear: dark everywhere if the light is in a closed room (its room is
+  // erased back to clear below), otherwise clear.
+  setClearColor(target, loc.face ? 1 : 0);
+  renderer.render(getEmptyStage(), { renderTexture: target, clear: true });
+  if (cache.fill) {
+    const u = cache.fillShader.uniforms;
+    u.uRect = rect; u.uSize = texels;
+    const skip = new Float32Array(MAX_CONTAINING).fill(-1);
+    loc.containing.slice(0, MAX_CONTAINING).forEach((id, i) => { skip[i] = id; });
+    u.uSkip = skip;
+    if (loc.face) {
+      u.uOnly = loc.face;
+      renderer.render(cache.fillErase, { renderTexture: target, clear: false });
+    }
+    u.uOnly = -1;
+    renderer.render(cache.fill, { renderTexture: target, clear: false });
+  }
+  const wedge = job.hull ? job.hull.mesh : cache.wedge;
+  if (wedge) {
+    const u = wedge.shader.uniforms;
+    u.uRect = rect; u.uSize = texels;
+    u.uLight = job.light;
+    u.uCFace = loc.face;
+    u.uLightZ = job.lightZ;
+    u.uFloor = job.floor;
+    u.uMaxSteps = quality().finiteSteps ?? FINITE_STEPS;
+    renderer.render(wedge, { renderTexture: target, clear: false });
+  }
 }
 
 /** Alpha must be 1 with red: PIXI premultiplies the clear colour by its alpha. */
@@ -2099,6 +2153,10 @@ function releaseMask(source) {
   const st = source[KEY];
   st?.rt?.destroy(true);
   if (st) st.rt = null;
+  st?.baseRt?.destroy(true);
+  st?.baseSprite?.destroy();
+  if (st) { st.baseRt = null; st.baseSprite = null; st.baseKey = null; }
+  if (st?.dyn) { st.dyn.hull?.mesh?.destroy(); st.dyn.hull?.geometry?.destroy(); releaseDynCache(st.dyn.cache); st.dyn = null; }
   if (st?.cache) { st.cache.users--; st.cache = null; }
   if (st?.hull) { st.hull.mesh?.destroy(); st.hull.geometry?.destroy(); st.hull = null; }
   pendingDraws.delete(source);

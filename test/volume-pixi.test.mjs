@@ -143,7 +143,7 @@ const result = await page.evaluate(async () => {
   const ids = api.diagnose().lights.filter(l => l.drawn).map(l => l.id).sort();
   check("one mesh per light with volumes (the standalone module's flags still read)", JSON.stringify(ids) === JSON.stringify(["dir", "legacy", "point", "spot"]), ids);
   check("each light's layer masked by its full-resolution shape", rootC.children.every(h => h.children[1]?.mask === h.children[0]));
-  check("default quality: medium (soft part in a half-resolution texture + full-resolution motes)", registered["general.quality"].default === "auto" && shared.qualityLevel() === 3
+  check("default quality: medium (soft part in a reduced-resolution texture + full-resolution motes)", registered["general.quality"].default === "auto" && shared.qualityLevel() === 3
     && rootC.children.every(h => h.children[1].children.length === 2 && h.children[1].children[0].texture && h.children[1].children[1].shader.program.fragmentSrc.includes("#define PART_MOTES 1")));
 
   // Pixels: inside each light vs a dark spot outside every mask.
@@ -403,11 +403,9 @@ const result = await page.evaluate(async () => {
     const w = dl.find(l => l.id === "wall" && l.drawn);
     check(`${q}: wall cut sharp at full resolution (inside ${e.inside.toFixed(0)}, outside ${e.outside.toFixed(0)}, bg ${e.bg.toFixed(0)})`,
       e.inside > e.bg + 8 && Math.abs(e.outside - e.bg) < 2, e);
-    if (q === "high") check("high: one full-resolution mesh, no texture", w.texture === null);
-    else {
-      const [lo, hi] = q === "medium" ? [80, 112] : [48, 64];
-      check(`${q}: soft part in a ${q === "medium" ? "half" : "quarter"}-resolution texture (${w.texture})`, w.texture && w.texture[0] >= lo && w.texture[0] <= hi, w.texture);
-    }
+    // 0.17.0: the top level renders at half resolution, medium and low at a quarter.
+    const [lo, hi] = q === "high" ? [80, 112] : [48, 64];
+    check(`${q}: soft part in a ${q === "high" ? "half" : "quarter"}-resolution texture (${w.texture})`, w.texture && w.texture[0] >= lo && w.texture[0] <= hi, w.texture);
   }
   lights.splice(0, lights.length, ...saved);
   await game.settings.set("penumbra", "general.quality", "auto");

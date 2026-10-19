@@ -564,6 +564,34 @@ const result = await page.evaluate(async () => {
     canvas.effects.lightSources.set(src.sourceId, src);
     api.flush();
   }
+  {
+    // A door swinging (a new, then moving edge): the static walls are drawn once into a base texture and
+    // copied; only the door is drawn each frame. The result must match drawing everything from scratch.
+    soft._test.settleEdges();
+    const P = soft._test.perf();
+    const light = new foundry.canvas.sources.PointLightSource({ sourceId: "AmbientLight.door" });
+    const init = () => { light.initialize({ x: 20, y: 100, bright: 300, dim: 450, walls: true, angle: 360, disabled: false }); api.flush(); };
+    const grab = () => [...canvas.app.renderer.extract.pixels(api.maskFor(light))];
+    const door = ax => canvas.edges.set("door", { id: "door", type: "wall", a: { x: ax, y: 250 }, b: { x: ax + 120, y: 250 }, light: 20, direction: 0 });
+    init();
+    door(-60); init();
+    const b0 = P.baseDraws ?? 0, c0 = P.baseCopies ?? 0;
+    door(-50); init();
+    const moving = grab();
+    const st = soft._test.stateOf(light);
+    out.door = { baseDraws: (P.baseDraws ?? 0) - b0, baseCopies: (P.baseCopies ?? 0) - c0, hasBase: !!st.baseRt, dyn: !!st.dyn };
+    soft._test.settleEdges();   // the door has stopped: it's a static wall now
+    init();
+    const still = grab();
+    let diff = 0;
+    for (let i = 0; i < still.length; i++) diff = Math.max(diff, Math.abs(still[i] - moving[i]));
+    out.door.diff = diff;
+    out.door.baseFreed = !st.baseRt;
+    light.destroy();
+    canvas.edges.delete("door");
+    soft._test.settleEdges();
+    api.flush();
+  }
   src.destroy();
   // No softened light left: the overlay is dropped, nothing composed or drawn.
   canvas.effects.lightSources.delete(src.sourceId);
@@ -579,6 +607,9 @@ const expect = (ok, msg) => { console.log(`${ok ? "ok  " : "FAIL"} ${msg}`); if 
 const errors = logs.filter(l => /PAGEERROR|error/i.test(l));
 if (errors.length) console.log(errors.join("\n"));
 expect(!errors.length, "no page errors");
+{ const d = result.door ?? {};
+  expect(d.baseCopies >= 1 && d.baseDraws === 0 && d.hasBase && d.dyn, `door moving: static walls copied from the base texture, not redrawn (${JSON.stringify(d)})`);
+  expect(d.diff <= 2 && d.baseFreed, `copied base + moving door = the same mask as drawing it all (max diff ${d.diff}); base freed once the door stops`); }
 expect(result.idle && result.idle.texture == null && !result.idle.meshVisible, `no softened lights: no overlay texture, nothing drawn (${JSON.stringify(result.idle)})`);
 expect(result.shapeIsCircle && /detect union 9/.test(result.shape.info ?? "") && result.shape.areas.detect > result.shape.areas.hard,
   `source.shape = the light's circle (same class/edges); detection shape = bulb reach (${JSON.stringify(result.shape)})`);

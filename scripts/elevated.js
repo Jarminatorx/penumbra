@@ -14,8 +14,8 @@
  *
  * Point lights placed by the GM only: spotlights and directional lights have
  * their own 3D; token lights are carried at the token's own height (a torch
- * at hand), so they're left alone. Lights on the floor (elevation at or below
- * their level's bottom) are unchanged.
+ * at hand), so they're left alone. Lights on the floor are unchanged; lights
+ * below it work the same as above (walls run down forever).
  */
 import { MODULE_ID, wrapPath, lightKind } from "./shared.js";
 
@@ -31,18 +31,22 @@ const bottomOf = l => {
   return Number.isFinite(v) ? v : null;
 };
 
-/** The bottom of the level a light sits on: its listed levels (the lowest), else the level in view, else 0. */
+/**
+ * The floor a light shines on: the bottom of its listed levels (the lowest);
+ * a light on every level, the scene's lowest level (the same answer whichever
+ * level is in view); no levels, 0.
+ */
 export function floorElevation(doc) {
+  const lowest = list => {
+    let base = null;
+    for (const l of list) { const b = bottomOf(l); if (b != null) base = base == null ? b : Math.min(base, b); }
+    return base;
+  };
+  const ids = doc?.levels, levels = canvas?.scene?.levels;
   let base = null;
-  const ids = doc?.levels;
-  if (ids && (ids.size ?? ids.length ?? 0) > 0) {
-    for (const id of ids) {
-      const b = bottomOf(canvas?.scene?.levels?.get?.(id));
-      if (b != null) base = base == null ? b : Math.min(base, b);
-    }
-  }
-  if (base == null) base = bottomOf(canvas?.level) ?? 0;
-  return base;
+  if (ids && (ids.size ?? ids.length ?? 0) > 0) base = lowest([...ids].map(id => levels?.get?.(id)));
+  if (base == null && levels) base = lowest(typeof levels.values === "function" ? [...levels.values()] : []);
+  return base ?? 0;
 }
 
 /** Grid distance units → pixels. */
@@ -52,7 +56,8 @@ const pxPerUnit = () => (canvas?.dimensions?.size ?? 100) / (canvas?.dimensions?
 export function elevatedData(doc, data, floor = floorElevation(doc)) {
   if (!doc || !data || doc.config?.negative || lightKind(doc) !== "point") return data;
   const elev = Number(doc.elevation) || 0;
-  const h = (elev - Math.min(elev, floor)) * pxPerUnit();
+  // Below the floor too (walls run down forever): the floor gets what reaches up to it.
+  const h = Math.abs(elev - floor) * pxPerUnit();
   if (!(h > 0)) return data;
   const r = floorRadii({ dim: Number(data.dim) || 0, bright: Number(data.bright) || 0 }, h);
   const out = { ...data, dim: r.dim, bright: Math.min(r.bright, r.dim) };
