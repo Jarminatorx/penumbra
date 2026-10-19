@@ -34,6 +34,8 @@
  */
 
 export const KIT_VERSION = 1;
+/** Revision within a version (look and behaviour tweaks, no markup changes): tells copies apart. */
+export const KIT_REVISION = "1.2";
 
 const escapeAttr = s => String(s ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const escapeHtml = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -47,8 +49,9 @@ const blank = v => v === null || v === undefined || v === "";
  * - collapsedByDefault: keys matching start closed (default: none).
  * - headerSelector: core headings that collapse what follows them.
  * - i18n: { menuError, menuHint } texts (already localized) for the menu.
+ * - tooltipDelay: ms before a (?) icon's tooltip shows (Foundry's own is 500).
  */
-export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, headerSelector = "h2, h3, h4", i18n = {} } = {}) {
+export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, headerSelector = "h2, h3, h4", i18n = {}, tooltipDelay = 150 } = {}) {
   const P = prefix;
   const c = name => `${P}-${name}`;
   const HELP = `<i class="fa-regular fa-circle-question ${c("help")}"></i>`;
@@ -185,8 +188,21 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
       const key = section.dataset[`${P}Key`];
       if (legend && key) makeCollapsible(app, legend, () => [section], key);
       linkSliders(section);
+      matchLabelColour(app?.element ?? root, section);
     }
   };
+
+  /**
+   * Our row labels take the colour of Foundry's own field labels in the same
+   * window (off-white in the dark theme), whatever the theme says it is.
+   */
+  function matchLabelColour(win, section) {
+    try {
+      const core = win?.querySelector?.(`.form-group > label:not(.${c("label")})`);
+      const colour = core && globalThis.getComputedStyle ? getComputedStyle(core).color : "";
+      if (colour) section.style.setProperty(`--${P}-label-colour`, colour);
+    } catch { /* no window yet: the theme's label colour applies */ }
+  }
 
   /* ---------- whole core sheet ---------- */
   const compact = {
@@ -202,6 +218,21 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
         addHelp(target, hint.innerHTML.trim());
         hint.classList.add(c("hint-tip"));
       }
+    },
+    /**
+     * The window's footer (submit button and its switches) stays at the
+     * bottom of the window while the rest scrolls under it. It takes the
+     * window's own background when that's solid enough to hide what scrolls
+     * behind it.
+     */
+    pinFooter(root) {
+      const win = root?.closest?.(".application") ?? root;
+      if (!win?.classList) return;
+      win.classList.add(c("pinned-footer"));
+      try {
+        const bg = getComputedStyle(win).backgroundColor;
+        if (alphaOf(bg) >= 0.9) win.style.setProperty(`--${P}-footer-bg`, bg);
+      } catch { /* the default background applies */ }
     },
     /**
      * Some modules add their section on every render without removing the last
@@ -220,10 +251,15 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
         else if (!kept) seen.set(title, fs);
       }
     },
-    /** Every core fieldset legend and h2–h4 heading collapses its part (keys fs:<title>, h:<title>). */
-    makeDialogCollapsibles(app, content) {
+    /**
+     * Every core fieldset legend and h2–h4 heading collapses its part (keys
+     * fs:<title>, h:<title>). skip(fieldset): leave one alone; by default a
+     * fieldset with a single row of fields (Tagger), which has nothing to fold.
+     */
+    makeDialogCollapsibles(app, content, { skip = singleRow } = {}) {
       for (const fs of content.querySelectorAll("fieldset")) {
         if (fs.classList.contains(c("section"))) continue;
+        if (skip?.(fs)) continue;
         const legend = fs.querySelector(":scope > legend");
         if (legend) makeCollapsible(app, legend, () => [fs], `fs:${titleOf(legend)}`);
       }
@@ -239,6 +275,16 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
       }
     }
   };
+  /** "rgb(r, g, b)" / "rgba(r, g, b, a)" → its alpha (1 when none). */
+  const alphaOf = col => { const m = /rgba?\(([^)]+)\)/.exec(col ?? ""); const p = m ? m[1].split(/[ ,/]+/).filter(Boolean) : []; return p.length >= 4 ? Number(p[3]) : m ? 1 : 0; };
+
+  /** A fieldset holding at most one row of fields (its other children hold no controls). */
+  function singleRow(fs) {
+    const controls = "input, select, textarea, button, multi-select, multi-checkbox, range-picker, color-picker, file-picker, string-tags, document-tags";
+    const rows = [...fs.children].filter(ch => ch.tagName !== "LEGEND" && (ch.matches(controls) || ch.querySelector(controls)));
+    return rows.length <= 1;
+  }
+
   /** A heading's part: following siblings up to the next heading of the same or higher level. */
   function headerPart(h) {
     const level = Number(h.tagName[1]);
@@ -355,16 +401,45 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
     clipboard: () => clipboard
   };
 
-  /* ---------- styles ---------- */
+  /* ---------- styles and tooltip timing ---------- */
+  /** Once, at init: the kit's CSS for this prefix, and quicker (?) tooltips. */
   function installStyles() {
     if (typeof document === "undefined") return;
+    installTooltips();
     const id = `kit-styles-${P}`;
     if (document.getElementById(id)) return;
     const style = document.createElement("style");
     style.id = id;
     style.dataset.kitVersion = String(KIT_VERSION);
+    style.dataset.kitRevision = KIT_REVISION;
     style.textContent = kitCss(P);
     document.head.append(style);
+  }
+
+  /**
+   * (?) icons show their tooltip after tooltipDelay ms instead of Foundry's
+   * 500: Foundry's own tooltip, opened early (game.tooltip.activate); it still
+   * closes it as usual. Only this prefix's icons; every other tooltip keeps
+   * Foundry's timing.
+   */
+  function installTooltips() {
+    const flag = `_${P}KitTips`;
+    if (document[flag]) return;
+    document[flag] = true;
+    let timer = null;
+    document.addEventListener("pointerover", ev => {
+      const el = ev.target?.closest?.(`.${c("help")}[data-tooltip]`);
+      if (!el) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const tips = globalThis.game?.tooltip;
+        if (!tips || !el.isConnected || !el.matches(":hover") || tips.element === el) return;
+        try { tips.activate(el); } catch { /* Foundry shows it at its own pace */ }
+      }, tooltipDelay);
+    });
+    document.addEventListener("pointerout", ev => {
+      if (ev.target?.closest?.(`.${c("help")}`)) clearTimeout(timer);
+    });
   }
 
   return {
@@ -380,21 +455,22 @@ export function kitCss(p) {
   const s = `.${p}-section`;
   const app = `.application.${p}-compact`;
   return `
-/* Panel kit v${KIT_VERSION} (${p}) */
+/* Panel kit v${KIT_VERSION} (rev ${KIT_REVISION}) (${p}) */
 ${s} { margin: 0.5rem 0 0; padding: 0.2rem 0.6rem 0.4rem; gap: 0.25rem; flex-shrink: 0; display: flex; flex-direction: column; }
-${s} > legend { font-size: var(--font-size-13, 13px); font-weight: 600; padding: 0 0.3rem; line-height: 1.4; cursor: pointer; user-select: none; }
+${s} > legend { font-size: var(--${p}-title-size); font-weight: 600; padding: 0 0.3rem; margin-left: var(--${p}-title-indent); line-height: 1.4; cursor: pointer; user-select: none; }
 ${s} .${p}-icon { margin-right: 0.35em; opacity: 0.8; }
-${s} .${p}-grid { display: grid; grid-template-columns: minmax(8em, 38%) 1fr; align-items: center; gap: 2px 0.5rem; }
-${s} .${p}-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; transition: opacity 120ms; }
-${s} .${p}-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-${s} .${p}-row > select.${p}-span { height: 24px; }
-${s} .${p}-row > input[type="number"] { height: 24px; }
+${s} .${p}-grid { display: grid; grid-template-columns: minmax(8em, 38%) 1fr; align-items: center; gap: var(--${p}-row-gap) 0.5rem; }
+${s} .${p}-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; min-height: var(--${p}-ctl-h); transition: opacity 120ms; }
+${s} .${p}-label { line-height: var(--${p}-ctl-h); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: capitalize; color: var(--${p}-label-colour, var(--color-form-label, inherit)); }
+${s} .${p}-row > select.${p}-span { height: var(--${p}-ctl-h); }
+${s} .${p}-row > :is(input:not([type="checkbox"]):not([type="range"]), select) { height: var(--${p}-ctl-h); padding-block: 0; }
 ${s} .${p}-row > input[type="range"] { width: 100%; margin: 0; }
 ${s} .${p}-slide, ${s} .${p}-field { display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
 ${s} .${p}-slide > .${p}-slider { flex: 1; min-width: 0; margin: 0; }
-${s} .${p}-slide > .${p}-slide-num { flex: 0 0 4.2em; width: 4.2em; height: 24px; text-align: right; }
-${s} .${p}-field > input { flex: 1; min-width: 0; height: 24px; }
-:root { --${p}-unit-w: 1.9rem; }
+${s} .${p}-slide > .${p}-slide-num { flex: 0 0 4.2em; width: 4.2em; height: var(--${p}-ctl-h); padding-block: 0; text-align: right; }
+${s} .${p}-field > input { flex: 1; min-width: 0; height: var(--${p}-ctl-h); padding-block: 0; }
+${s} .${p}-slide > .${p}-slider { height: var(--${p}-ctl-h); }
+:root { --${p}-unit-w: 1.9rem; --${p}-ctl-h: 22px; --${p}-row-gap: 3px; --${p}-title-size: calc(var(--font-size-14, 14px) + 1px); --${p}-title-indent: 0.9em; }
 ${s} .${p}-slide > .${p}-unit, ${s} .${p}-field > .${p}-unit { flex: 0 0 var(--${p}-unit-w); width: var(--${p}-unit-w); text-align: left; overflow: visible; }
 ${s} .${p}-readout, ${s} .${p}-unit { white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 0.9em; opacity: 0.75; }
 ${s} .${p}-slide > .${p}-end { flex: 0 0 auto; font-size: 0.85em; opacity: 0.7; white-space: nowrap; }
@@ -402,7 +478,7 @@ ${s} .${p}-row[hidden] { display: none; }
 ${s} .${p}-note { margin: 0.15rem 0 0; font-size: 0.9em; opacity: 0.75; line-height: 1.3; }
 ${s} .${p}-note i { margin-right: 0.35em; }
 ${s} .${p}-actions { display: flex; justify-content: flex-end; gap: 0.4rem; margin-top: 0.2rem; }
-${s} .${p}-actions button { flex: 0 0 auto; width: auto; height: 26px; line-height: 24px; padding: 0 0.6rem; margin: 0; }
+${s} .${p}-actions button { flex: 0 0 auto; width: auto; height: var(--${p}-ctl-h); line-height: calc(var(--${p}-ctl-h) - 2px); padding: 0 0.6rem; margin: 0; }
 ${s} .${p}-actions button i { margin-right: 0.35em; }
 ${s}.${p}-na-section .${p}-grid { opacity: 0.45; }
 .${p}-na { opacity: 0.4; }
@@ -419,21 +495,33 @@ ${app} .window-content { padding: 0.5rem 0.75rem; gap: 0.4rem; overflow-y: auto;
 ${app} .window-content > form, ${app} .standard-form, ${app} .window-content > .standard-form > * { gap: 0.4rem; }
 ${app} .tab.active { gap: 0.3rem; }
 ${app} fieldset { margin: 0.5rem 0 0; padding: 0.2rem 0.6rem 0.4rem; gap: 0.2rem; }
-${app} fieldset > legend, ${app} .${p}-section-head { font-size: var(--font-size-13, 13px); font-weight: 600; padding: 0 0.3rem; margin: 0; line-height: 1.4; cursor: pointer; user-select: none; }
-${app} .window-content :is(h2, h3, h4).${p}-section-head { font-size: var(--font-size-14, 14px); font-family: inherit; margin: 0.35rem 0 0.1rem; padding: 0 0 1px; border-bottom-width: 1px; line-height: 1.4; }
+${app} fieldset > legend, ${app} .${p}-section-head { font-size: var(--${p}-title-size); font-weight: 600; padding: 0 0.3rem; margin: 0; line-height: 1.4; cursor: pointer; user-select: none; }
+${app} fieldset > legend { margin-left: var(--${p}-title-indent); }
+${app} fieldset > legend:not([data-${p}-collapse]) { cursor: default; }
+${app} .window-content :is(h2, h3, h4).${p}-section-head { font-size: var(--${p}-title-size); font-family: inherit; margin: 0.35rem 0 0.1rem; padding: 0 0 1px; border-bottom-width: 1px; line-height: 1.4; }
 ${app} .window-content p { margin: 0; }
 ${app} fieldset.${p}-collapsed { padding-bottom: 0; border-bottom-color: transparent; border-left-color: transparent; border-right-color: transparent; }
 ${app} fieldset.${p}-collapsed > :not(legend), ${app} .${p}-hidden-by-header { display: none !important; }
 ${app} .form-group { margin: 0; padding: 0; gap: 0.5rem; line-height: 1.2; min-height: 0; transition: opacity 120ms; }
-${app} { --input-height: 26px; }
-${app} .window-content :is(.tab.active, fieldset) { row-gap: 2px; gap: 2px; }
+${app} { --input-height: var(--${p}-ctl-h); }
+${app} .window-content :is(.tab.active, fieldset) { row-gap: var(--${p}-row-gap); gap: var(--${p}-row-gap); }
 ${app} .window-content .tab.active > * + .form-group, ${app} fieldset > .form-group + .form-group { margin-top: 0; }
 ${app} .form-group :is(input:not([type="checkbox"]):not([type="range"]), select:not([multiple])) { height: var(--input-height); }
+${app} .form-group :is(input:not([type="checkbox"]):not([type="range"]), select:not([multiple])) { padding-block: 0; }
+${app} .form-group { min-height: var(--input-height); }
 ${app} .window-content :is(fieldset, .form-group, ${s}, .tab) { flex-shrink: 0; }
-${app} .form-group > label { line-height: var(--input-height, 26px); }
+${app} .form-group > label { line-height: var(--input-height); }
 ${app} .form-group .form-fields { gap: 0.3rem; }
 ${app} .form-group .form-fields > input[type="number"], ${app} .form-group .form-fields range-picker > input[type="number"] { margin-right: calc(var(--${p}-unit-w) + 0.4rem); }
 ${app} p.hint.${p}-hint-tip { display: none; }
+
+/* Pinned footer (compact.pinFooter): the submit row stays at the bottom while the rest scrolls under it. */
+.application.${p}-pinned-footer .window-content > :is(footer, .form-footer) {
+  position: sticky; bottom: 0; z-index: 2; flex-shrink: 0;
+  margin: 0 -0.75rem -0.5rem; padding: 0.4rem 0.75rem 0.5rem;
+  background: var(--${p}-footer-bg, var(--color-cool-5, #1d1f24));
+  border-top: 1px solid var(--color-border-light-2, rgba(128, 128, 128, 0.35));
+}
 
 .${p}-field-menu { position: fixed; z-index: 10000; min-width: 15rem; max-width: 24rem; padding: 0.25rem 0;
   background: var(--color-cool-5, #1d1f24); color: var(--color-text-light-highlight, #f0f0e0);

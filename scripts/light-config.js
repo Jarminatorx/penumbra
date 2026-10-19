@@ -468,10 +468,9 @@ function buildTypeSection(app, doc, kind) {
   const on = visualized.has(doc.id);
   const viz = `<button type="button" class="pn-visualize${on ? " pn-active" : ""}" aria-pressed="${on}" data-tooltip="${escapeAttr(L("VisualizeHint"))}"><i class="fa-solid fa-draw-polygon"></i>${L("Visualize")}</button>`;
   fieldset.innerHTML = `<div class="pn-type-row"><span class="pn-type-label">${L("Type")}</span>${seg}${viz}</div>`;
-  // Preset and Macro rows under it (tools for the whole light; they write at once).
+  // The Preset row under it (a tool for the whole light; it writes at once). The Macro row is its own section, last.
   const available = k => k === "point" || (k === "spot" && spot.isActive()) || (k === "directional" && directional.isActive());
   fieldset.append(presets.buildRow(doc, { convert: convertLight, available, rerender: () => { rebase(app); app.render?.(); } }));
-  fieldset.append(macros.buildRow(doc));
   fieldset.querySelector(".pn-visualize").addEventListener("click", ev => {
     ev.preventDefault();
     const b = ev.currentTarget;
@@ -525,6 +524,7 @@ function penumbraSections(app, root, doc) {
   keep("fieldset.pn-gobo", kind === "directional" || kind === "spot", () => gobo.buildSheetSection(doc, sectionUI, kind));
   keep("fieldset.pn-bounce", ["directional", "spot", "point"].includes(kind) && bounce.isActive(), () => bounce.buildSheetSection(doc, sectionUI));
   keep("fieldset.pn-soft-shadows", softShadows.isActive() && kind !== "target", () => softShadows.buildSheetSection(doc, sectionUI));
+  keep(".pn-macro-section", kind !== "target", () => buildMacroSection(doc));
   return out;
 }
 
@@ -558,6 +558,38 @@ function addBrightnessRow(host) {
   real.addEventListener("change", pull);
 }
 
+/** The Macro row as its own plain section (placed last, just above other modules' sections). */
+function buildMacroSection(doc) {
+  const box = document.createElement("div");
+  box.className = "pn-section pn-plain pn-macro-section";
+  box.dataset.pnKey = "pn:macro";
+  box.append(macros.buildRow(doc));
+  return box;
+}
+
+/**
+ * Core's Name row inside the Light type section, right after the type row
+ * (so the top reads Light type → Name → Preset). Core re-renders its Name row:
+ * the one without our class is the newest and is kept; stale copies we moved
+ * earlier are removed.
+ */
+function nestNameRow(host, typeSection) {
+  if (!host) return;
+  if (!typeSection) {
+    // No Light type section (a spotlight's target): the Name row first.
+    const row = host.querySelector('[name="name"]')?.closest(".form-group");
+    if (row && host.firstElementChild !== row) host.prepend(row);
+    return;
+  }
+  const rows = [...host.querySelectorAll('[name="name"]')].map(i => i.closest(".form-group")).filter(Boolean);
+  const keepRow = rows.find(r => !r.classList.contains("pn-name-row")) ?? rows[0];
+  if (!keepRow) return;
+  for (const r of rows) if (r !== keepRow && r.classList.contains("pn-name-row")) r.remove();
+  keepRow.classList.add("pn-name-row");
+  const typeRow = typeSection.querySelector(".pn-type-row");
+  if (typeRow && typeRow.nextElementSibling !== keepRow) typeRow.after(keepRow);
+}
+
 /** The fieldset holding core's light appearance (colour, intensity…), or null. */
 function appearanceFieldset(host) {
   const color = host.querySelector('[name="config.color"]');
@@ -571,20 +603,14 @@ function placeSections(content, form, basic, sections) {
   const footer = basic ? null : form.querySelector(":scope > footer, .form-footer");
   const type = sections.find(s => s.classList.contains("pn-type"));
   const soft = sections.find(s => s.classList.contains("pn-soft-shadows"));
-  const own = sections.filter(s => s !== type && s !== soft);
+  const macro = sections.find(s => s.classList.contains("pn-macro-section"));
+  const own = sections.filter(s => s !== type && s !== soft && s !== macro);
   // Light type at the very top (after a header, without tabs).
   if (type) {
     const first = basic ? basic.firstElementChild : form.querySelector(":scope > :not(header)");
     if (first !== type) host.insertBefore(type, first ?? null);
   }
-  // The Name row right under it.
-  const nameRow = host.querySelector('[name="name"]')?.closest(".form-group");
-  if (nameRow) {
-    const after = type ?? null;
-    if (after ? after.nextElementSibling !== nameRow : host.firstElementChild !== nameRow) {
-      if (after) after.after(nameRow); else host.prepend(nameRow);
-    }
-  }
+  // (The Name row goes inside the Light type section: nestNameRow, once hints are tooltips.)
   // The type's own section after Light Appearance (else at the end).
   let anchor = appearanceFieldset(host);
   for (const s of own) {
@@ -592,10 +618,10 @@ function placeSections(content, form, basic, sections) {
     else if (footer) footer.before(s); else host.append(s);
     anchor = s;
   }
-  // Soft Shadows last.
-  if (soft) {
-    if (footer) { if (footer.previousElementSibling !== soft) footer.before(soft); }
-    else if (host.lastElementChild !== soft) host.append(soft);
+  // Soft Shadows, then the Macro row last (just above other modules' sections, e.g. Tagger, which come after ours).
+  for (const s of [soft, macro].filter(Boolean)) {
+    if (footer) { if (footer.previousElementSibling !== s) footer.before(s); }
+    else if (host.lastElementChild !== s) host.append(s);
   }
 }
 
@@ -627,7 +653,9 @@ function onRender(app, element) {
       if (compact) {
         hintsToTooltips(content);
         makeDialogCollapsibles(app, content);
+        kit.compact.pinFooter(root);   // Preview and Update always in view
       }
+      nestNameRow(basic ?? form, sections.find(s => s.classList.contains("pn-type")));
 
       markIgnored(root, doc, kind);
       minimalTargetSheet(app, root, kind);

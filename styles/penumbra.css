@@ -13,7 +13,7 @@
 
 /* Light type: a plain row at the top, no box, not collapsible. */
 .pn-section.pn-plain { border: none; padding: 0; margin: 0.1rem 0 0.2rem; }
-.pn-type-label { flex: 0 0 auto; font-weight: 600; margin-right: 0.2rem; white-space: nowrap; }
+.pn-type-label { flex: 0 0 auto; font-weight: 600; margin-right: 0.2rem; white-space: nowrap; text-transform: capitalize; }
 
 /* Preview switch beside the submit button; with it off, fields changed since opening glow red. */
 .pn-preview { display: inline-flex; align-items: center; gap: 0.3rem; flex: 0 0 auto; white-space: nowrap; margin: 0 0.5rem 0 0; cursor: pointer; }
@@ -115,3 +115,13 @@
 .pn-macro-slot span { overflow: hidden; text-overflow: ellipsis; }
 .pn-macro-slot .pn-empty, .pn-macro-slot .pn-missing { opacity: 0.6; font-style: italic; }
 .pn-macro-row.pn-drop .pn-macro-slot { border-color: var(--color-warm-2, #c9593f); background: rgba(201, 89, 63, 0.12); }
+/* Panel kit 1.2: top rows and Macro row at the kit's box height, a little tighter (after the older rules, so they win). */
+.pn-section.pn-type > .form-group.pn-name-row { display: flex; align-items: center; gap: 0.3rem; margin: 0; padding: 0; }
+.pn-type > .pn-name-row > label { flex: 0 0 auto; min-width: 4.2em; margin-right: 0.2rem; font-weight: 600; color: inherit; line-height: normal; white-space: nowrap; }
+.pn-type > .pn-name-row > .form-fields { flex: 1; min-width: 0; }
+.pn-section.pn-macro-section { margin-top: 0.5rem; }
+.pn-macro-section > .pn-macro-row { margin-top: 0; }
+.pn-section.pn-type { gap: 5px; }
+.pn-section.pn-type > .pn-preset-row { margin-top: 0; }
+.pn-preset-row > select, .pn-type > .pn-name-row input, .pn-macro-slot { height: var(--pn-ctl-h); }
+.pn-icon-btn { flex-basis: var(--pn-ctl-h); width: var(--pn-ctl-h); height: var(--pn-ctl-h); line-height: calc(var(--pn-ctl-h) - 2px); }
