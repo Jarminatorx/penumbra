@@ -9,7 +9,7 @@
  * - A preset is everything about a light: its type (point / spotlight /
  *   directional), Foundry's own settings (colour, radius, animation, advanced…)
  *   and Penumbra's (soft shadows, spotlight beam and sweep, directional
- *   altitude and orbit, volumetrics, bounce, macro). Never its position,
+ *   altitude and orbit, volumetrics, bounce, gobo, motions, macro). Never its position,
  *   elevation, rotation, name or a spotlight's target.
  * - Applying writes at once (like the rest of the sheet's live fields).
  * - Import / Export: your presets as a JSON file.
@@ -52,8 +52,8 @@ export const BUILTINS = [
     config: { color: "#ff8a2a", alpha: 0.5, dim: 6, bright: 3, animation: { type: "flame", speed: 3, intensity: 5, reverse: false } },
     flags: { shadows: { size: 0.6 }, volumes: vol({ sourceGlow: 1, motes: { brightness: 1.2, density: 0.6, scale: 0.7, drift: 3, tint: "#ffb060" }, mist: { brightness: 0.6, density: 0.5, scale: 2, drift: 1.5, tint: null } }), bounce: null } },
   { id: "magic", name: "Magic glow", kind: "point", grid: true,
-    config: { color: "#9a6bff", alpha: 0.6, dim: 4, bright: 1.5, luminosity: 0.6, animation: { type: "pulse", speed: 3, intensity: 3, reverse: false } },
-    flags: { shadows: { size: 0.3 }, volumes: vol({ falloff: "smooth", mist: { brightness: 1.2, density: 0.7, scale: 1, drift: 1.5, tint: "#b48cff" }, motes: { brightness: 0.8, density: 0.5, scale: 0.6, drift: 2, tint: "#e0d0ff" } }), bounce: null } },
+    config: { color: "#9a6bff", alpha: 0.6, dim: 4, bright: 1.5, luminosity: 0.6, animation: { type: null, speed: 5, intensity: 5, reverse: false } },
+    flags: { motion: { breathe: { period: 3, depth: 0.5 } }, shadows: { size: 0.3 }, volumes: vol({ falloff: "smooth", mist: { brightness: 1.2, density: 0.7, scale: 1, drift: 1.5, tint: "#b48cff" }, motes: { brightness: 0.8, density: 0.5, scale: 0.6, drift: 2, tint: "#e0d0ff" } }), bounce: null } },
   { id: "siren", name: "Siren", kind: "spot", grid: true,
     config: { color: "#ff2020", alpha: 0.7, animation: { type: null, speed: 5, intensity: 5, reverse: false } },
     flags: { spot: { cone: 35, penumbra: 8, dropoff: 2, falloff: 0.5, pool: "bright", sweep: { speed: 180 } }, shadows: { size: 0.2 }, volumes: vol({ rays: { brightness: 1.5, density: 0.5, scale: 1, drift: 1, tint: null } }), bounce: null } },
@@ -72,7 +72,7 @@ export const BUILTINS = [
 const clone = o => (o === undefined ? undefined : JSON.parse(JSON.stringify(o ?? null)));
 const without = (o, keys) => { if (!o || typeof o !== "object") return o ?? null; const out = { ...o }; for (const k of keys) delete out[k]; return out; };
 /** Penumbra's per-light flags a preset carries (besides spot / directional). */
-const FEATURE_FLAGS = ["shadows", "volumes", "bounce", "macro", "gobo"];
+const FEATURE_FLAGS = ["shadows", "volumes", "bounce", "macro", "gobo", "motion"];
 
 /** A light as a preset (everything but where it is, its name and a spotlight's target). */
 export function capture(doc, name) {
@@ -84,6 +84,7 @@ export function capture(doc, name) {
   if (kind === "spot") flags.spot = without(clone(f.spot), ["role", "targetId"]);
   if (flags.spot?.sweep) flags.spot.sweep = without(flags.spot.sweep, ["epoch"]);
   if (kind === "directional") flags.directional = without(clone(f.directional), ["epoch", "worldEpoch"]);
+  if (flags.motion) for (const [k, v] of Object.entries(flags.motion)) flags.motion[k] = v ? without(v, ["epoch"]) : null;
   return { name, kind: kind === "target" ? "point" : kind, config: clone(src.config ?? {}), walls: src.walls, vision: src.vision, flags };
 }
 
@@ -120,6 +121,9 @@ export async function applyPreset(doc, preset, { convert, available = () => true
   if (typeof preset.walls === "boolean") update.walls = preset.walls;
   if (typeof preset.vision === "boolean") update.vision = preset.vision;
   for (const k of FEATURE_FLAGS) if (preset.flags?.[k]) update[`flags.${MODULE_ID}.${k}`] = clone(preset.flags[k]);
+  // Motions start now (motion.js).
+  const motion = update[`flags.${MODULE_ID}.motion`];
+  if (motion) for (const v of Object.values(motion)) if (v && typeof v === "object") v.epoch = Date.now();
   const kind = lightKind(doc);
   // Spotlights and directional lights size themselves (pool, whole scene): their radius isn't the preset's.
   if (kind !== "point") { delete update.config.dim; delete update.config.bright; }

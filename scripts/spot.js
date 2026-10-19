@@ -53,6 +53,7 @@ import { MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPer
 import { within, worldPos, lightHandles, peelLight, unpeelLight, tintOf } from "./carrier.js";
 import { projectSource, projMap, poolFrame, isAnimated, PROJ_UNIFORMS } from "./projection.js";
 import { goboValues } from "./gobo.js";
+import { lampOffset, aimFor, hasMotion } from "./motion.js";
 
 const FEATURE = "spot";
 const LEGACY_ID = LEGACY_IDS.spot;
@@ -134,16 +135,20 @@ function computeSpot(doc) {
   const cfg = beamConfig(doc);
   const at = targetPosition(cfg.targetId);
   if (!at) return { cfg, target: null, geom: null, reason: "noTarget" };
-  const target = cfg.sweep ? swept(doc, at, cfg.sweep) : at;
+  // Motions (motion.js): the lamp swings (pendulum), the aim turns (scan) and wanders (search).
+  const off = lampOffset(doc);
+  const lamp = { x: doc.x + off.x, y: doc.y + off.y };
+  const turned = cfg.sweep ? swept(lamp, at, cfg.sweep) : at;
+  const target = aimFor(doc, turned, lamp.x, lamp.y);
   const k = pxPerUnit();
   const geom = spotGeometry({
-    lx: doc.x, ly: doc.y, lz: (Number(doc.elevation) || 0) * k,
+    lx: lamp.x, ly: lamp.y, lz: (Number(doc.elevation) || 0) * k,
     tx: target.x, ty: target.y, tz: target.elevation * k,
     cone: Number(cfg.cone) || BEAM_DEFAULTS.cone,
     penumbra: Number(cfg.penumbra) || 0,
     range: Math.max(1, Number(cfg.range) || BEAM_DEFAULTS.range) * k
   });
-  return { cfg, target, geom, reason: geom ? null : "below" };
+  return { cfg, target, lamp, geom, reason: geom ? null : "below" };
 }
 
 /* -------------------------------------------- */
@@ -605,6 +610,7 @@ export function init() {
     const radius = Math.min(steadyRadius(this, spot.geom.radius + canvas.dimensions.size / 2), maxR);
     return {
       ...data,
+      ...(spot.lamp ? { x: spot.lamp.x, y: spot.lamp.y } : {}),
       bright: spot.cfg.pool === "dim" ? 0 : radius,
       dim: radius,
       attenuation: 0,
@@ -679,7 +685,7 @@ function flushReaim() {
  */
 const sweep = { ticker: null, last: 0 };
 function sweepingLights() {
-  return (canvas.lighting?.placeables ?? []).filter(l => !l.isPreview && isSource(l.document) && Number(spotFlags(l.document)?.sweep?.speed));
+  return (canvas.lighting?.placeables ?? []).filter(l => !l.isPreview && isSource(l.document) && (Number(spotFlags(l.document)?.sweep?.speed) || hasMotion(l.document)));
 }
 function sweepTick() {
   const now = performance.now();

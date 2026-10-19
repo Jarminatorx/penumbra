@@ -36,6 +36,7 @@
 import { VERTEX, fragmentSource, defaultUniforms } from "./volume-shader.js";
 import { DEFAULTS, ELEMENTS, FALLOFF, normalizeVolume, isVisible, volumeFrame, intersectRect, sceneAlpha, falloffDistance, beamNorm, tintRGB, fanApex, beamSamples, motesWide, QUALITY } from "./volume-geometry.js";
 import { MODULE_ID, LEGACY_IDS, readFlag, lightKind, running, pxPerUnit, quality, qualityLevel, debugOn } from "./shared.js";
+import { scalesFor } from "./motion.js";
 
 const FEATURE = "volumes";
 const FLAG_KEY = "volumes";
@@ -262,11 +263,13 @@ function lightData(light, kind) {
     // (shape) stays where the target is.
     const g = spot?.geom;
     let beam = null;
+    // The lamp where a pendulum motion has it (spot.lamp), else the document.
+    const lx = spot?.lamp?.x ?? doc.x, ly = spot?.lamp?.y ?? doc.y;
     if (g?.frame?.h > 0) {
-      const h = g.frame.h, dx = t.x - doc.x, dy = t.y - doc.y, len = Math.hypot(dx, dy, h);
+      const h = g.frame.h, dx = t.x - lx, dy = t.y - ly, len = Math.hypot(dx, dy, h);
       beam = { h, axis: [dx / len, dy / len, -h / len], inner: g.inner, outer: g.outer, dropoff: Number(spot.cfg?.dropoff) || 0, dist: len };
     }
-    return { x: doc.x, y: doc.y, target: { x: t.x, y: t.y }, shape, beam };
+    return { x: lx, y: ly, target: { x: t.x, y: t.y }, shape, beam };
   }
   if (shift) {
     shape = shape.map((v, i) => v + (i % 2 ? shift.dy : shift.dx));
@@ -379,6 +382,7 @@ const INVISIBLE = 0.01;
 /** (Re)build one light's quad, mask and uniforms. Returns false if there's nothing to draw. */
 function build(e, light, kind, vol) {
   const doc = light.document;
+  e.doc = doc;
   let frame = null;
   try {
     const data = lightData(light, kind);
@@ -566,7 +570,7 @@ function tick() {
   for (const e of state.entries.values()) {
     // Beam samples from how long the beam looks where it's drawn (hysteresis: no flicker while zooming).
     if (e.beam) e.samples = beamSamples(e.beam.dist * density, Q.maxSamples, e.samples);
-    setUniforms(e, { uTime: time, uPx: px, uOctaves: Q.octaves, uSamples: e.samples ?? Q.maxSamples, uAlpha: base * (e.intensity ?? 1) });
+    setUniforms(e, { uTime: time, uPx: px, uOctaves: Q.octaves, uSamples: e.samples ?? Q.maxSamples, uAlpha: base * (e.intensity ?? 1) * scalesFor(e.doc).glow });
     const onScreen = view ? intersectRect(e.rect, view) : e.rect;
     const screenPx = onScreen ? onScreen[2] * onScreen[3] * (zoom * res) ** 2 : 0;
     if (e.reduced) {

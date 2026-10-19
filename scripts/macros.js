@@ -4,7 +4,7 @@
  * - Drop a Macro on the slot (flags.penumbra.macro = its uuid); ▶ runs it with
  *   `scope.light` = this light's document (a script macro also gets `light`
  *   as a variable). ✕ clears the slot.
- * - Examples: three ready-made macros (Siren sweep, Pulse, Aim at target),
+ * - Examples: ready-made macros (Siren sweep, Search, Scan, Pendulum, Breathe, Pulse, Aim at target),
  *   created on request in a "Penumbra" macro folder, to use as they are or to
  *   copy from. Run from the hotbar they act on the selected lights.
  * - API: api.macros.run(light), api.macros.installExamples().
@@ -34,6 +34,36 @@ for (const doc of lights) {
   if (spot?.role !== "source") { ui.notifications.warn(\`\${doc.name}: not a spotlight\`); continue; }
   await doc.update({ "flags.penumbra.spot.sweep": spot.sweep ? null : { speed: SPEED, epoch: Date.now() } });
 }`
+  },
+  {
+    name: "Penumbra: Search",
+    img: "icons/svg/eye.svg",
+    command: `// Penumbra example: a spotlight's aim wanders round its target, like a guard scanning a yard. Run again to stop.
+// Every client moves it from the light's flag and its own clock: no updates while it moves.
+${LIGHTS}
+for (const doc of lights) await game.modules.get("penumbra").api.motion.toggle(doc, "search", { radius: 2, speed: 0.15 });`
+  },
+  {
+    name: "Penumbra: Scan",
+    img: "icons/svg/clockwork.svg",
+    command: `// Penumbra example: a spotlight swings back and forth (90°, resting at each end). Run again to stop.
+${LIGHTS}
+for (const doc of lights) await game.modules.get("penumbra").api.motion.toggle(doc, "scan", { arc: 90, speed: 30 });`
+  },
+  {
+    name: "Penumbra: Pendulum",
+    img: "icons/svg/light.svg",
+    command: `// Penumbra example: the lamp swings on a 5-unit rope, its shadows swinging with it (point lights and spotlights).
+// The period comes from the rope's length. ellipse 0: a line, 1: a circle. Run again to stop.
+${LIGHTS}
+for (const doc of lights) await game.modules.get("penumbra").api.motion.toggle(doc, "pendulum", { length: 5, swing: 15, direction: 0, ellipse: 0.2 });`
+  },
+  {
+    name: "Penumbra: Breathe",
+    img: "icons/svg/daze.svg",
+    command: `// Penumbra example: the light's shadow softness and volumetric glow rise and fall together. Run again to stop.
+${LIGHTS}
+for (const doc of lights) await game.modules.get("penumbra").api.motion.toggle(doc, "breathe", { period: 3, depth: 0.4 });`
   },
   {
     name: "Penumbra: Pulse",

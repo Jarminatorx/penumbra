@@ -281,6 +281,20 @@ check(src.lightSource.shape.points.length !== 128, "shape clipped to the pool");
   src._penumbraRadius = undefined;
   check(d.dim === 300 && d.bright === 300, `radius capped at maxR (${d.dim})`);
 }
+{
+  // Motions (motion.js): a pendulum moves the lamp (source x, y and the pool's apex); a scan turns the aim.
+  const doc = src.document, keep = doc.flags.penumbra.motion;
+  const base = src._getLightSourceData();
+  doc.flags.penumbra.motion = { pendulum: { length: 5, swing: 30, direction: 0, ellipse: 1, epoch: Date.now() } };
+  const swung = src._getLightSourceData();
+  check(Math.abs(swung.y - base.y) > 1 && src._penumbraSpot.lamp && Math.abs(src._penumbraSpot.lamp.y - doc.y) > 1, `pendulum: the spotlight's lamp moves (${base.y} → ${swung.y.toFixed(1)})`);
+  doc.flags.penumbra.motion = { scan: { arc: 90, speed: 30, epoch: Date.now() - 1500 } };
+  src._getLightSourceData();
+  const t = src._penumbraSpot.target, tgt = canvas.scene.lights.get(doc.flags.penumbra.spot.targetId);
+  check(Math.hypot(t.x - tgt.x, t.y - tgt.y) > 1, `scan: the aim turns away from the target (${t.x.toFixed(0)},${t.y.toFixed(0)} vs ${tgt.x},${tgt.y})`);
+  doc.flags.penumbra.motion = keep;
+  src._getLightSourceData();
+}
 
 // Soft Shadows protocol: finishShapes runs after the pool clip; the pool clips
 // the lit / detection shapes; the bulb sits at the light's height over the target's floor.

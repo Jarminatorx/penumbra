@@ -44,6 +44,7 @@
  * Targets Foundry v14 only.
  */
 
+import { scalesFor } from "./motion.js";
 import {
   buildWallGraph, locateLight, buildBuffers, buildHullBuffers, injectMask, segDist, stableMaskRect, FINITE_STEPS,
   WEDGE_VERT, WEDGE_VERT_HULL, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
@@ -316,7 +317,8 @@ function lightConfig(source) {
   const cfg = {
     mode,
     on: mode !== "off",
-    size: Math.max(0, num(f.size, Number(setting(sizeDefault)) || 0)),
+    // × breathe (motion.js): the penumbra widens and tightens.
+    size: Math.max(0, num(f.size, Number(setting(sizeDefault)) || 0)) * (doc ? scalesFor(doc).bulb : 1),
     darkness: Math.min(1, Math.max(0, num(f.darkness, Number(setting("shadowStrength")) || 0)))
   };
   // A source may fix some of it (Bounce: its walls always stop it fully).
