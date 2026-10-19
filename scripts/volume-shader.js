@@ -48,10 +48,19 @@ void main() {
  * `maxSamples` caps the spotlight beam's samples (loops need a constant bound
  * in GLSL ES 1.0, so each quality compiles its own variant).
  */
+/**
+ * Fake depth (baked in, subtle): lit air has thickness, so a thin or faint
+ * part of a volume (a point light's outer ring, a spotlight beam's edges where
+ * its column of air is short) reads a little denser than its 2D falloff says.
+ * Cheap: v + DEPTH_BOOST × v × (1 − v) on the light's air value (0 and 1 stay
+ * put; the middle rises most). Directional lights: none (their air is flat).
+ */
+export const DEPTH_BOOST = 0.6;
+
 export function fragmentSource({ part = "all", maxSamples = 16 } = {}) {
   const soft = part === "all" || part === "soft" ? 1 : 0;
   const motes = part === "all" || part === "motes" ? 1 : 0;
-  return `#define PART_SOFT ${soft}\n#define PART_MOTES ${motes}\n#define MAX_SAMPLES ${Math.max(1, Math.round(maxSamples))}\n${FRAGMENT_BODY}`;
+  return `#define PART_SOFT ${soft}\n#define PART_MOTES ${motes}\n#define MAX_SAMPLES ${Math.max(1, Math.round(maxSamples))}\n#define DEPTH_BOOST ${DEPTH_BOOST.toFixed(3)}\n${FRAGMENT_BODY}`;
 }
 
 const FRAGMENT_BODY = `
@@ -213,16 +222,17 @@ float streaks(float x, float along, float wrapN, float t) {
 
 // How strongly the air here is lit (0–1): falloff from a point light, the
 // beam column of a spotlight, flat for a directional light.
+float depthBoost(float v) { return v + DEPTH_BOOST * v * (1.0 - v); }
 float lightFall(vec2 d, float r) {
-  if (uKind < 0.5) return falloff(r / uDistance) * step(r, uLength);
+  if (uKind < 0.5) return depthBoost(falloff(r / uDistance)) * step(r, uLength);
   if (uKind < 1.5) {
-    if (uBeamOn > 0.5) return beamColumn(d);
+    if (uBeamOn > 0.5) return depthBoost(beamColumn(d));
     // No 3D cone (Penumbra's spot data missing): the beam's outline, softened.
     float along = dot(d, uAxis), across = dot(d, vec2(-uAxis.y, uAxis.x));
     float ang = atan(across, max(along, 1e-3));
     float u = along / uLength;
     float edge = 1.0 - smoothstep(0.55, 1.0, abs(ang) / uSpread);
-    return edge * step(0.0, along) * falloff(along / uDistance) * (1.0 - smoothstep(0.9, 1.15, u));
+    return depthBoost(edge * step(0.0, along) * falloff(along / uDistance) * (1.0 - smoothstep(0.9, 1.15, u)));
   }
   return 0.7;
 }
