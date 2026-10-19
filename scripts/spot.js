@@ -593,7 +593,11 @@ export function init() {
     const spot = computeSpot(doc);
     this._penumbraSpot = spot;
     if (!spot.geom) return { ...data, disabled: true };
-    const radius = steadyRadius(this, spot.geom.radius + canvas.dimensions.size / 2);
+    // Never past the canvas's diagonal (maxR): Foundry caps a light's sweep there, so a longer radius left the
+    // light's mesh and Penumbra's maths on two different scales (shadows drawn shrunk toward the lamp, seen with
+    // long pools at steep tilts). Nothing is lost: from a lamp on the canvas, maxR reaches all of it.
+    const maxR = canvas.dimensions?.maxR || Infinity;
+    const radius = Math.min(steadyRadius(this, spot.geom.radius + canvas.dimensions.size / 2), maxR);
     return {
       ...data,
       bright: spot.cfg.pool === "dim" ? 0 : radius,

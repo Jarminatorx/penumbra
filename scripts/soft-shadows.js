@@ -2254,7 +2254,7 @@ function diagnose(source) {
       detect: Math.round(polyArea(st?.detectShape?.points ?? [])),
       circle: Math.round(Math.PI * sourceRadius(source) ** 2)
     },
-    center: [Math.round(source.data?.x), Math.round(source.data?.y)], radius: Math.round(sourceRadius(source)), bulb: Math.round(bulbRadius(source)),
+    center: [Math.round(source.data?.x), Math.round(source.data?.y)], radius: Math.round(sourceRadius(source)), sweepRadius: Math.round(st?.hardShape?.config?.radius ?? source.shape?.config?.radius ?? NaN), maxR: Math.round(canvas.dimensions?.maxR ?? NaN), bulb: Math.round(bulbRadius(source)),
     sweeps: (st?.sweeps ?? []).map(({ flat, ...rest }) => rest),
     spec: st?.spec ? { x: Math.round(st.spec.x), y: Math.round(st.spec.y), bulb: Math.round(st.spec.bulb), range: Math.round(st.spec.range), rect: st.spec.rect.map(Math.round), hull: st.spec.hull, detect: st.spec.detect, heights: st.spec.heights } : null,
     maskRect: st?.uvRect ? [...st.uvRect].map(v => +v.toFixed(4)) : null,

@@ -271,6 +271,16 @@ check(!!spotState?.geom, "pool computed");
 check(src.lightSource.data.elevation === 0, "source elevation set to target floor");
 check(src.lightSource.data.dim >= spotState.geom.radius + 50 && src.lightSource.data.dim <= 2 * (spotState.geom.radius + 50) && src.lightSource.data.dim % 50 === 0, `radius covers the pool (steady: half-square steps, at most twice what's needed) (${src.lightSource.data.dim}, ${spotState.geom.radius + 50})`);
 check(src.lightSource.shape.points.length !== 128, "shape clipped to the pool");
+{
+  // Foundry caps a sweep at the canvas's diagonal (maxR): the radius must not pass it, or the mesh and the mask disagree in scale.
+  const keep = canvas.dimensions.maxR;
+  canvas.dimensions.maxR = 300;
+  src._penumbraRadius = undefined;
+  const d = src._getLightSourceData();
+  canvas.dimensions.maxR = keep;
+  src._penumbraRadius = undefined;
+  check(d.dim === 300 && d.bright === 300, `radius capped at maxR (${d.dim})`);
+}
 
 // Soft Shadows protocol: finishShapes runs after the pool clip; the pool clips
 // the lit / detection shapes; the bulb sits at the light's height over the target's floor.
