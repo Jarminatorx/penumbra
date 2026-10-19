@@ -18,7 +18,7 @@ globalThis.Hooks = {
   callAll: async (n, ...a) => { for (const f of hooks[n] ?? []) await f(...a); }
 };
 const registered = {}, keybindings = {}, warnings = [];
-const stored = OFF ? { "penumbra.spot.enabled": false, "penumbra.directional.enabled": false } : {};
+const stored = OFF ? { "penumbra.spot.enabled": false, "penumbra.directional.enabled": false, "penumbra.bounce.enabled": false } : {};
 const mod = { id: "penumbra", active: true, version: "test" };
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 globalThis.game = {
@@ -110,7 +110,7 @@ const expected = [
   "penumbra.bounce.enabled", "penumbra.bounce.directional", "penumbra.bounce.spot", "penumbra.bounce.point", "penumbra.bounce.tokens", "penumbra.bounce.strength", "penumbra.bounce.toe", "penumbra.bounce.floorBlend"
 ];
 check(JSON.stringify(keys) === JSON.stringify(expected), `settings registered, feature-prefixed, in display order (${keys.length})`);
-check(registered["penumbra.bounce.enabled"].default === false && registered["penumbra.bounce.enabled"].requiresReload === true, "Bounce (experimental): world toggle, off by default");
+check(registered["penumbra.bounce.enabled"].default === true && registered["penumbra.bounce.enabled"].requiresReload === true, "Bounce: world toggle, on by default (out of experimental)");
 check(["softShadows", "spot", "directional", "volumes"].every(f => registered[`penumbra.${f}.enabled`].scope === "world" && registered[`penumbra.${f}.enabled`].requiresReload === true),
   "a world master toggle per feature, applied on reload");
 check(PointLightSource.prototype.initialize !== original.pls, "Soft Shadows patched PointLightSource");

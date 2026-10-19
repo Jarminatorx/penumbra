@@ -67,7 +67,8 @@ export const BEAM_DEFAULTS = {
   dropoff: 2,        // cos^dropoff towards the edge (0 = flat)
   falloff: 0.5,      // 0 = even pool, 1 = physical (near side brighter)
   range: 300,        // scene units from the point below the light
-  pool: "bright"     // "bright" | "dim"
+  pool: "bright",    // legacy: "bright" | "dim" (read when `dim` isn't set)
+  dim: null          // true: the pool counts as dim light (game rules: vision, stealth); null = from `pool`
 };
 
 /** Live positions of targets being dragged (preview clones), by target id. */
@@ -93,6 +94,9 @@ export function spotFlags(doc) {
 export const isSource = doc => spotFlags(doc)?.role === "source";
 export const isTarget = doc => spotFlags(doc)?.role === "target";
 export const isSpotPart = doc => isSource(doc) || isTarget(doc);
+
+/** Does the pool count as dim light? The checkbox (`dim`), else the old "Pool light" select (`pool`). */
+export const isDim = cfg => (typeof cfg?.dim === "boolean" ? cfg.dim : cfg?.pool === "dim");
 
 function beamConfig(doc) {
   return { ...BEAM_DEFAULTS, ...(spotFlags(doc) ?? {}) };
@@ -611,7 +615,7 @@ export function init() {
     return {
       ...data,
       ...(spot.lamp ? { x: spot.lamp.x, y: spot.lamp.y } : {}),
-      bright: spot.cfg.pool === "dim" ? 0 : radius,
+      bright: isDim(spot.cfg) ? 0 : radius,
       dim: radius,
       attenuation: 0,
       angle: 360,
@@ -1224,7 +1228,7 @@ export function buildSheetSection(doc, ui) {
       ${ui.row(L("Dropoff"), L("DropoffHint"), ui.range(name("dropoff"), cfg.dropoff, 0, 30, 0.5))}
       ${ui.row(L("Falloff"), L("FalloffHint"), ui.range(name("falloff"), cfg.falloff, 0, 1, 0.05))}
       ${ui.row(L("Range"), L("RangeHint"), ui.number(name("range"), cfg.range, { min: 1, step: "any", unit: units }))}
-      ${ui.row(L("Pool"), L("PoolHint"), ui.select(name("pool"), cfg.pool === "dim" ? "dim" : "bright", [["bright", L("PoolBright")], ["dim", L("PoolDim")]]))}
+      ${ui.row(L("Dim"), L("DimHint"), `<input type="checkbox" name="${name("dim")}" ${isDim(cfg) ? "checked" : ""}>`)}
     </div>`;
   return fieldset;
 }

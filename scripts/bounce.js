@@ -1,5 +1,5 @@
 /**
- * Penumbra – Bounce (experimental): where light lands inside an enclosed area
+ * Penumbra – Bounce: where light lands inside an enclosed area
  * (a room a directional light gets into through a window or open door, a
  * courtyard it gets into over low walls, a spotlight's pool, a lamp's glow),
  * the rest of that area is lifted a little.
@@ -25,8 +25,8 @@
  * sheet edits) or the canvas is drawn; while walls move, nothing until they
  * settle. A bounce light whose area comes out the same is kept as it is.
  *
- * Settings: bounce.enabled (world master toggle, off by default while
- * experimental), bounce.debug (client: log, draw areas and patches).
+ * Settings: bounce.enabled (world master toggle,
+ * on by default), bounce.debug (client: log, draw areas and patches).
  * Doesn't import other features: reads Directional's direction off the
  * placeable and wall heights through softHooks.
  */
@@ -111,6 +111,8 @@ export function bounceFlags(doc) {
   const k = lightKind(doc);
   out.mode = mode;
   out.override = !!own.override;
+  // Counts as dim light (game rules: vision, stealth): on unless switched off.
+  out.dim = own.dim !== false;
   out.on = mode === "on" || (mode === "default" && kindBounces(k === "target" ? null : k));
   if (out.override) for (const key of LOOK) if (given(own[key]) && Number.isFinite(Number(own[key]))) out[key] = Number(own[key]);
   return out;
@@ -124,7 +126,7 @@ export function registerSettings() {
   game.settings.register(MODULE_ID, S("enabled"), {
     name: "PENUMBRA.Bounce.Feature.Name",
     hint: "PENUMBRA.Bounce.Feature.Hint",
-    scope: "world", config: true, type: Boolean, default: false, requiresReload: true
+    scope: "world", config: true, type: Boolean, default: true, requiresReload: true
   });
   for (const [k, def] of [["directional", true], ["spot", true], ["point", false]]) {
     game.settings.register(MODULE_ID, S(k), {
@@ -329,6 +331,8 @@ function setLift(src, shaders) {
     const layer = layerOf(src, s);
     const brightness = layer === "illumination";
     const maxBlended = brightness || layer === "background";
+    // Drawn as bright light whatever it counts as for the rules (Dim light): the lift sets how bright it looks.
+    if ("ratio" in u) u.ratio = 1;
     u.bounceLift = maxBlended ? lift : Math.min(1, lift * (Number(b?.alpha) || 0.5));
     // The form (glow near the patch) may go a little past the drawn lift, never past the most a bounce may be.
     u.bounceCap = Math.min(geo.DRAWN_MAX, Math.max(cap, lift * geo.FORM.glowHigh));
@@ -778,7 +782,27 @@ const num = (v, d) => (v === null || v === undefined || v === "" || !Number.isFi
 function updateSource(src, b) {
   src._penumbraBounce = b;
   src._penumbraFrom = b.dirSource;
+  const dim = areaDim(b);
+  if (dim !== src._penumbraDim) {
+    src._penumbraDim = dim;
+    const r = Math.max(b.radius + canvas.dimensions.size / 2, 1);
+    try { src.initialize({ bright: dim ? 0 : r, dim: r }); } catch (err) { console.error(`${MODULE_ID} | bounce`, err); }
+  }
   setLift(src);
+}
+
+/**
+ * Does a bounce area count as dim light (game rules)? Yes if any light feeding
+ * it says so (each light's Dim light box, on by default; token lights: yes).
+ */
+function areaDim(b) {
+  for (const key of b.emitters ?? []) {
+    const [type, id] = String(key).split(".");
+    if (type !== "AmbientLight") return true;
+    const doc = canvas.scene?.lights?.get(id);
+    if (!doc || bounceFlags(doc).dim) return true;
+  }
+  return false;
 }
 
 function addSource(sourceId, b) {
@@ -787,9 +811,10 @@ function addSource(sourceId, b) {
   src._penumbraBounce = b;
   src._penumbraFrom = b.dirSource;
   const r = Math.max(b.radius + canvas.dimensions.size / 2, 1);
+  src._penumbraDim = areaDim(b);
   src.initialize({
     x: b.origin.x, y: b.origin.y, elevation: levelBottom(),
-    bright: r, dim: r, attenuation: 0, angle: 360, rotation: 0,
+    bright: src._penumbraDim ? 0 : r, dim: r, attenuation: 0, angle: 360, rotation: 0,
     color: toHex(b.tint), alpha: 1, luminosity: 0.5,
     walls: false, vision: false, disabled: false
   });
@@ -848,6 +873,7 @@ export function buildSheetSection(doc, ui) {
   fieldset.innerHTML = `<legend><i class="fa-solid fa-sun pn-icon"></i>${L("Section")}</legend>
     <div class="pn-grid">
       ${ui.row(L("On"), L("OnHint"), ui.select(name("mode"), f.mode, [["default", byDefault], ["on", L("ModeOn")], ["off", L("ModeOff")]]))}
+      ${ui.row(L("Dim"), L("DimHint"), `<input type="checkbox" name="${name("dim")}" ${f.dim ? "checked" : ""}>`, { cls: "pn-bounce-dim" })}
       ${ui.row(L("Override"), L("OverrideHint"), `<input type="checkbox" name="${name("override")}" ${f.override ? "checked" : ""}>`, { cls: "pn-bounce-override" })}
       ${ui.row(L("Strength"), L("StrengthHint"), ui.range(name("strength"), f.strength, 0, 2, 0.05, ""), { cls: "pn-bounce-look" })}
       ${ui.row(L("FloorBlend"), L("FloorBlendHint"), ui.range(name("floorBlend"), f.floorBlend, 0, 1, 0.05, "", { ends: [L("ColourLight"), L("ColourFloor")] }), { cls: "pn-bounce-look" })}
@@ -858,6 +884,7 @@ export function buildSheetSection(doc, ui) {
   const sync = () => {
     const on = mode.value === "on" || (mode.value === "default" && kindBounces(kind));
     fieldset.querySelector(".pn-bounce-override")?.classList.toggle("pn-na", !on);
+    fieldset.querySelector(".pn-bounce-dim")?.classList.toggle("pn-na", !on);
     for (const r of fieldset.querySelectorAll(".pn-bounce-look")) {
       // Without Customize the sliders are hidden (the scene's / world's look applies): not saved either.
       r.hidden = !over.checked;

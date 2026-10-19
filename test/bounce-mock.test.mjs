@@ -121,8 +121,8 @@ let sceneBackgroundReads = 0;
 Object.defineProperty(canvas.scene, "background", { get() { sceneBackgroundReads++; return { src: null }; } });
 const bounce = await import("../scripts/bounce.js");
 bounce.registerSettings();
-check(registered["bounce.enabled"]?.default === false && registered["bounce.enabled"].scope === "world" && registered["bounce.enabled"].requiresReload,
-  "world master toggle, off by default (experimental), reloads");
+check(registered["bounce.enabled"]?.default === true && registered["bounce.enabled"].scope === "world" && registered["bounce.enabled"].requiresReload,
+  "world master toggle, on by default, reloads");
 bounce.init();
 const api = bounce.ready();
 
@@ -154,7 +154,8 @@ check(lifts.every((v, i) => Math.abs(v - drawn(srcs[i])) < 1e-9 && v > 0 && v <=
 check(srcs.every(s => Math.abs(s.layers.coloration.shader.uniforms.bounceLift - drawn(s) * s._penumbraBounce.alpha) < 1e-9 && s._penumbraBounce.alpha === 0.5),
   "colour: the drawn lift at the light's own colour intensity (no boost: it washed rooms out)");
 check(srcs.every(s => { const u = s.layers.illumination.shader.uniforms; return u.bounceCap >= geo.FORM.capBright && u.bounceCap <= geo.DRAWN_MAX; }), "the shader caps the form (the cap, or a touch above the drawn lift; never past DRAWN_MAX)");
-check(srcs.every(s => s.data.attenuation === 0 && s.data.walls === false && s.data.bright === s.data.dim), "flat light, no wall sweep (diffuse: it fills its area)");
+check(srcs.every(s => s.data.attenuation === 0 && s.data.walls === false && s.data.dim > 0), "flat light, no wall sweep (diffuse: it fills its area)");
+check(srcs.every(s => s.data.bright === 0 && s._penumbraDim === true), "counts as dim light by default (game rules)");
 // The shape stops at the room.
 const inBox = (pts, room) => {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;

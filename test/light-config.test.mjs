@@ -670,7 +670,7 @@ expect(r.converted.role === "source" && r.converted.target === "target" && r.con
   `Spotlight button: light becomes a source, target created, raised, sheet re-rendered (${JSON.stringify(r.converted)})`);
 expect(r.spotSheet.active === "spot" && r.spotSheet.soft && JSON.stringify(r.spotSheet.order) === '["S:pn:type","G:name","G:x","G:y","G:elevation","G:walls","F:Light Appearance","S:pn:spot","S:pn:gobo","S:pn:bounce","G:levels","G:config.negative","F:Tagger","S:pn:shadows"]',
   `spotlight sheet: Light type, Name, the rows that apply, Light Appearance, then Spotlight, Soft Shadows last (${r.spotSheet.order.join(" | ")})`);
-expect(["role", "targetId", "cone", "penumbra", "dropoff", "falloff", "range", "pool"].every(k => r.spotSheet.beam.includes(`flags.penumbra.spot.${k}`)), `beam fields (${r.spotSheet.beam})`);
+expect(["role", "targetId", "cone", "penumbra", "dropoff", "falloff", "range", "dim"].every(k => r.spotSheet.beam.includes(`flags.penumbra.spot.${k}`)), `beam fields (${r.spotSheet.beam})`);
 expect(JSON.stringify(r.spotSheet.dimmed) === JSON.stringify(["config.angle", "config.attenuation", "config.bright", "config.dim", "rotation"]) && /IgnoredBySpot/.test(r.spotSheet.note),
   `fields a spotlight ignores are hidden (${r.spotSheet.dimmed})`);
 expect(r.spotSheet.coneIgnored, "a spotlight's Soft Shadows don't dim for an emission angle (it's ignored)");
@@ -690,7 +690,7 @@ expect(JSON.stringify(r.dirSheet.dimmed) === JSON.stringify(["config.angle", "co
   `directional: radius, angle, attenuation, elevation hidden; Rotation explained as its direction (${r.dirSheet.dimmed})`);
 const B = r.dirSheet.bounce;
 expect(B.mode === "default" && /on/i.test(B.modeLabel ?? "") && B.override === false && B.lookLocked && B.savedOverride === true && B.lookOpen && B.savedMode === "off" && B.offDims
-  && JSON.stringify(B.fields) === '["flags.penumbra.bounce.mode","flags.penumbra.bounce.override","flags.penumbra.bounce.strength","flags.penumbra.bounce.floorBlend","flags.penumbra.bounce.toe"]',
+  && JSON.stringify(B.fields) === '["flags.penumbra.bounce.mode","flags.penumbra.bounce.dim","flags.penumbra.bounce.override","flags.penumbra.bounce.strength","flags.penumbra.bounce.floorBlend","flags.penumbra.bounce.toe"]',
   `directional: Bounce section (Default = on for directional lights; look hidden until Customize is ticked; saved live; Off dims the rest) (${JSON.stringify(B)})`);
 expect(r.dirSheet.allLevels === false, "directional: no All levels box of its own (core's Levels row: empty = every level)");
 expect(r.dirSheet.unitCols === true, "number boxes end in a unit column (empty when there's no unit), so they line up");
