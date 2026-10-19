@@ -75,10 +75,11 @@ const near = (a, b, e = 1e-6) => Math.abs(a - b) < e;
   globalThis.foundry = { canvas: { placeables: { AmbientLight: { prototype: { _getLightSourceData() { return {}; } } } } } };
   M.init();
   const doc = { id: "L1", name: "Lamp", flags: {} };
-  for (let i = 0; i < 15; i++) hooks.updateAmbientLight.forEach(f => f(doc));
-  for (let i = 0; i < 15; i++) hooks.updateAmbientLight.forEach(f => f(doc));
+  for (let i = 0; i < 30; i++) hooks.updateAmbientLight.forEach(f => f({ id: "L2", name: "Sheet" }, {}, { penumbraSheet: true }));
+  for (let i = 0; i < 15; i++) hooks.updateAmbientLight.forEach(f => f(doc, {}, {}));
+  for (let i = 0; i < 15; i++) hooks.updateAmbientLight.forEach(f => f(doc, {}, {}));
   console.warn = warn;
-  check(warns.length === 1 && /saved 12 times/.test(warns[0]) && notes.length === 1, `storm: one console warning and one notification (${warns.length}, ${notes.length})`);
+  check(warns.length === 1 && /saved 12 times/.test(warns[0]) && notes.length === 1, `storm: one console warning and one notification; the light sheet's live saves don't count (${warns.length}, ${notes.length})`);
 }
 console.log(fails ? `motion: ${fails} FAILED` : `motion: ${passes} passed`);
 process.exit(fails ? 1 : 0);

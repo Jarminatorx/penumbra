@@ -299,6 +299,8 @@ function fieldValue(el, like) {
 
 function writeLight(doc, changes) {
   if (!Object.keys(changes).length || !game.user.isGM) return Promise.resolve();
+  // The light is gone (deleted, or a stand-in copy the sheet outlived): nothing to write.
+  if (doc.parent && !doc.parent.lights?.get?.(doc.id)) return Promise.resolve();
   return doc.update(changes, { render: false, penumbraSheet: true }).catch(err => console.error(`${MODULE_ID} | light config | live change failed`, err));
 }
 

@@ -198,6 +198,15 @@ let cache = null;
 export async function userPresets({ fresh = false } = {}) {
   if (cache && !fresh) return cache;
   try {
+    // Look before fetching: a world with no presets of its own yet has no file, and a 404 is
+    // logged by the browser however it's caught. (Browsing needs the File Browser permission;
+    // without it, just try the fetch.)
+    const FP = filePicker();
+    if (FP?.browse) {
+      let listed = null;
+      try { listed = await FP.browse("data", DIR); } catch { listed = { files: [] }; }
+      if (!(listed?.files ?? []).some(f => decodeURIComponent(String(f)).endsWith(`/${FILE}`) || String(f) === FILE)) { cache = []; return cache; }
+    }
     const res = await fetch(`${DIR}/${FILE}?v=${Date.now()}`, { cache: "no-store" });
     const json = res.ok ? await res.json() : null;
     cache = Array.isArray(json?.presets) ? json.presets.filter(p => p && typeof p.name === "string") : [];

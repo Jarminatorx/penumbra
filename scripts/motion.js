@@ -208,7 +208,8 @@ export function init() {
   }, path => console.error(`${MODULE_ID} | motion | can't patch ${path}: not found`));
   Hooks.on("canvasReady", update);
   Hooks.on("createAmbientLight", () => setTimeout(update, 0));
-  Hooks.on("updateAmbientLight", doc => { setTimeout(update, 0); watchStorm(doc); });
+  // The light sheet saves as you drag its sliders (penumbraSheet): that's the GM editing, not a storm.
+  Hooks.on("updateAmbientLight", (doc, changes, options) => { setTimeout(update, 0); if (!options?.penumbraSheet) watchStorm(doc); });
   Hooks.on("deleteAmbientLight", () => setTimeout(update, 0));
 }
 

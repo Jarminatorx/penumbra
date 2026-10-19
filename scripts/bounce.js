@@ -986,11 +986,13 @@ export function ready() {
           const c = geo.polygonCentroid(b.room);
           return {
             at: [Math.round(c.x / g), Math.round(c.y / g)], squares: Math.round(b.roomArea / (g * g)), litShare: +(b.litArea / b.roomArea).toFixed(3),
-            lift: +b.lift.toFixed(3), openToSky: +(b.open ?? 0).toFixed(2), floor: hex(b.floor), tint: hex(b.tint), lights: b.emitters, whole: b.whole
+            lift: +b.lift.toFixed(3), raw: +(b.raw ?? 0).toFixed(3), toe: +(b.toe ?? 0).toFixed(3), strength: +(b.strengthMax ?? b.strength ?? 1).toFixed(2),
+            patches: (b.patches ?? []).length, dim: b.dim ?? null, openToSky: +(b.open ?? 0).toFixed(2), floor: hex(b.floor), tint: hex(b.tint), lights: b.emitters, whole: b.whole
           };
         })
       };
-      console.log(`${MODULE_ID} | bounce`, report);
+      // One line to copy (the object view collapses in the console).
+      console.log(`${MODULE_ID} | bounce | diagnose ${JSON.stringify(report)}`);
       return report;
     },
     _test: { injectLift, planBounce: geo.planBounce, state, followMasks }
