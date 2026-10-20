@@ -374,7 +374,7 @@ function wallShareWeight(flat, walls, tol, lo, hi, origin, near = Infinity) {
  * outdoors beyond). The view is cut to a disc round where it was seen from,
  * reaching a little past the furthest wall that closes it in.
  */
-function trimEscapes(poly, q, walls, Clipper) {
+function trimEscapes(poly, q, walls, Clipper, doorways = []) {
   let far = 0;
   const onWall = (x, y) => walls.some(w => {
     const ex = w.bx - w.ax, ey = w.by - w.ay, L2 = ex * ex + ey * ey;
@@ -398,9 +398,15 @@ function trimEscapes(poly, q, walls, Clipper) {
   for (const e of seen) { acc += e.a; if (acc >= half) { median = e.d; break; } }
   const R = Math.min(far * 1.1, Math.max(median * 4, 1)), disc = [];
   for (let k = 0; k < 48; k++) { const t = 2 * Math.PI * k / 48; disc.push(q.x + R * Math.cos(t), q.y + R * Math.sin(t)); }
-  const parts = pieces(clip("intersection", [poly], [disc], Clipper));
+  let cut = clip("intersection", [poly], [disc], Clipper);
+  // Doorways too (open or closed): what's seen through one is the next room or the outdoors, not this area
+  // (a thin stick of bounce stuck out of an open door at every angle).
+  if (doorways.length) cut = clip("difference", cut, wallCuts(doorways, 3), Clipper, { clipFill: "nonzero" });
+  const parts = pieces(cut);
   if (!parts.length) return null;
-  return (parts.find(pt => pointInPolygon(pt.outer, q.x, q.y)) ?? parts.reduce((a, b) => (b.area > a.area ? b : a))).outer;
+  const keep = (parts.find(pt => pointInPolygon(pt.outer, q.x, q.y)) ?? parts.reduce((a, b) => (b.area > a.area ? b : a))).outer;
+  // The bounce fades out towards the disc's edge (no hard circle where an area was cut short).
+  return { poly: keep, fade: { x: q.x, y: q.y, r: R } };
 }
 
 /** Points to look from for a lit piece: its interior point, then a quarter and three quarters along its length (inside it). */
@@ -444,7 +450,7 @@ export function polyDiameter(flat) {
  * extended here); `roomFrom(point)`: a flat sweep polygon.
  * Returns the enclosed regions that hold some of its light.
  */
-export function litRooms({ lit, walls, regions, roomFrom, radius, sceneRect, minArea = 0, Clipper, maxSweeps = 200, allWalls = null }) {
+export function litRooms({ lit, walls, regions, roomFrom, radius, sceneRect, minArea = 0, Clipper, maxSweeps = 200, allWalls = null, doorways = null }) {
   // The cuts overlap where walls meet: non-zero.
   const cut = clip("difference", lit, wallCuts(walls), Clipper, { clipFill: "nonzero" });
   const found = new Set();
@@ -462,7 +468,10 @@ export function litRooms({ lit, walls, regions, roomFrom, radius, sceneRect, min
       if (!best || weight > best.weight) best = { poly, weight, q };
       if (weight > 0.98) break;
     }
-    if (best && allWalls?.length) best.poly = trimEscapes(best.poly, best.q, allWalls, Clipper) ?? best.poly;
+    if (best && allWalls?.length) {
+      const t = trimEscapes(best.poly, best.q, allWalls, Clipper, doorways ?? []);
+      if (t) { best.poly = t.poly; best.fade = t.fade; }
+    }
     return best;
   };
   // Biggest pieces first: a light cut into slivers (a steep spotlight through rough walls) still finds its area
@@ -481,7 +490,7 @@ export function litRooms({ lit, walls, regions, roomFrom, radius, sceneRect, min
       region.from.add(pieceKey(piece));
       const fresh = sweepBest(piece, p);
       if (fresh && fresh.weight > region.weight + 0.05) {
-        region = { id: regions.length, poly: fresh.poly, weight: fresh.weight, enclosed: fresh.weight > 0.02, area: polygonArea(fresh.poly) };
+        region = { id: regions.length, poly: fresh.poly, weight: fresh.weight, fade: fresh.fade ?? null, enclosed: fresh.weight > 0.02, area: polygonArea(fresh.poly) };
         regions.push(region);
       }
     }
@@ -495,7 +504,7 @@ export function litRooms({ lit, walls, regions, roomFrom, radius, sceneRect, min
       // (bounce off at some rotations, on at others); further along it, the same room is seen as a room.
       const best = sweepBest(piece, p);
       if (!best) continue;
-      region = { id: regions.length, poly: best.poly, weight: best.weight, enclosed: best.weight > 0.02, area: polygonArea(best.poly) };
+      region = { id: regions.length, poly: best.poly, weight: best.weight, fade: best.fade ?? null, enclosed: best.weight > 0.02, area: polygonArea(best.poly) };
       regions.push(region);
     }
     if (region.enclosed) found.add(region);
@@ -646,7 +655,7 @@ export function planBounce({ lit, litWalled = null, rooms, floorAt, cfg, lightCo
       const origin = interiorPoint(r.poly);
       let reach = 0;
       for (let i = 0; i < r.poly.length; i += 2) reach = Math.max(reach, Math.hypot(r.poly[i] - origin.x, r.poly[i + 1] - origin.y));
-      out.push({ region: r.id, weight: wgt, whole: true, room: r.poly, piece: r.poly, holes: [], origin, radius: reach, bulb, lift, raw, strength, toe, tint, floor, albedo, litArea, roomArea, patch, patches, open });
+      out.push({ region: r.id, weight: wgt, fade: r.fade ?? null, whole: true, room: r.poly, piece: r.poly, holes: [], origin, radius: reach, bulb, lift, raw, strength, toe, tint, floor, albedo, litArea, roomArea, patch, patches, open });
       continue;
     }
     for (const s of shade) {
@@ -654,7 +663,7 @@ export function planBounce({ lit, litWalled = null, rooms, floorAt, cfg, lightCo
       const origin = interiorPoint(s.outer, s.holes);
       let reach = 0;
       for (let i = 0; i < s.outer.length; i += 2) reach = Math.max(reach, Math.hypot(s.outer[i] - origin.x, s.outer[i + 1] - origin.y));
-      out.push({ region: r.id, weight: wgt, whole: false, room: r.poly, piece: s.outer, holes: s.holes, origin, radius: reach, bulb, lift, raw, strength, toe, tint, floor, albedo, litArea, roomArea, patch, patches, open });
+      out.push({ region: r.id, weight: wgt, fade: r.fade ?? null, whole: false, room: r.poly, piece: s.outer, holes: s.holes, origin, radius: reach, bulb, lift, raw, strength, toe, tint, floor, albedo, litArea, roomArea, patch, patches, open });
     }
   }
   return out;
@@ -827,7 +836,7 @@ export function formAt(x, y, { walls = [], patches = [], aoReach, glowReach, lif
  * x0, y0, span: the square in px; walls [[ax, ay, bx, by]], patches {x, y, r, w}
  * and reaches in px too.
  */
-export function bakeForm({ n, x0, y0, span, walls = [], patches = [], aoReach, glowReach, deep = true }) {
+export function bakeForm({ n, x0, y0, span, walls = [], patches = [], aoReach, glowReach, deep = true, fade = null }) {
   const out = new Uint8Array(n * n * 4);
   const step = span / n;
   const vis = deep && patches.length && walls.length ? patchVisibility({ n, x0, y0, span, walls, patches }) : null;
@@ -852,6 +861,8 @@ export function bakeForm({ n, x0, y0, span, walls = [], patches = [], aoReach, g
       const fade = aoReach > 0 ? smoothstep(0.15 * aoReach, aoReach, dWall) : 1;
       // Deep in: how much of where the light lands is in sight from here (a second, large-scale occlusion).
       if (vis) occ *= FORM.deepMin + (1 - FORM.deepMin) * vis(x, y);
+      // An area cut short (trimEscapes): fade to nothing towards the cut.
+      if (fade?.r > 0) occ *= 1 - smoothstep(0.6 * fade.r, fade.r, Math.hypot(x - fade.x, y - fade.y));
       const o = (j * n + i) * 4;
       out[o] = Math.round(Math.min(1, occ * glow / 2) * 255);
       out[o + 1] = Math.round(fade * 255);

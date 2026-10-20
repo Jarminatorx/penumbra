@@ -292,7 +292,7 @@ const FORM_TEXELS_PER_SQUARE = 4;
 function formFor(src) {
   const b = src._penumbraBounce;
   const r = src.radius || src.data?.dim || 1, x0 = (src.data?.x ?? 0) - r, y0 = (src.data?.y ?? 0) - r;
-  const key = `${b?.sig}|${b?.patches?.map(p => `${p.x | 0},${p.y | 0},${p.r | 0},${p.w.toFixed(2)}`).join(";")}|${x0}|${y0}|${r}`;
+  const key = `${b?.sig}|${b?.patches?.map(p => `${p.x | 0},${p.y | 0},${p.r | 0},${p.w.toFixed(2)}`).join(";")}|${x0}|${y0}|${r}|${b?.fade ? `${b.fade.x | 0},${b.fade.y | 0},${b.fade.r | 0}` : ""}`;
   if (src._penumbraForm?.key === key && !src._penumbraForm.texture?.baseTexture?.destroyed) return src._penumbraForm;
   src._penumbraForm?.texture?.destroy?.(true);
   const g = canvas?.dimensions?.size || 100;
@@ -302,7 +302,7 @@ function formFor(src) {
   const F = geo.FORM;
   const n = Math.max(16, Math.min(128, Math.ceil((2 * r / g) * FORM_TEXELS_PER_SQUARE)));
   const data = geo.bakeForm({
-    n, x0, y0, span: 2 * r, walls: b?.room ? geo.roomEdges(b.room) : [], patches: b?.patches ?? [],
+    n, x0, y0, span: 2 * r, walls: b?.room ? geo.roomEdges(b.room) : [], patches: b?.patches ?? [], fade: b?.fade ?? null,
     aoReach: F.aoReach * g, glowReach: Math.min(F.glowMax * g, Math.max(F.glowMin * g, F.glowShare * reach))
   });
   let texture = null;
@@ -740,7 +740,7 @@ function planEmitter(e, ctx) {
       };
     }
   }
-  const rooms = geo.litRooms({ lit, walls: [...moveWalls, ...(walls.doorways ?? [])], regions: state.regions, roomFrom: p => roomFrom(p, radius), radius, sceneRect: rect, minArea: g * g / 64, Clipper, allWalls: lightSegs });
+  const rooms = geo.litRooms({ lit, walls: [...moveWalls, ...(walls.doorways ?? [])], regions: state.regions, roomFrom: p => roomFrom(p, radius), radius, sceneRect: rect, minArea: g * g / 64, Clipper, allWalls: lightSegs, doorways: walls.doorways ?? [] });
   // Lamps, spotlights and softened directional lights: one bounce light per area (merged with other lights there).
   const whole = e.kind !== "directional" || fade;
   const plan = geo.planBounce({ lit, litWalled, rooms, floorAt, Clipper, minPiece: g * g / 2, lightColor, wholeRooms: whole, cfg: conf, intensityAt, sampleStep: g / 2 });

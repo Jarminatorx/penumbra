@@ -94,7 +94,7 @@ export function planLight(light, regions) {
     lit = [raySweep(c, lightFull, dim, 720)];
     intensityAt = (x, y) => { const r = Math.hypot(x - c.x, y - c.y); return r <= bright ? 1 : r >= dim ? 0 : 0.5 * (1 - Math.max(0, (r - 0.85 * dim) / (0.15 * dim))); };
   }
-  const rooms = geo.litRooms({ lit, walls: [...unionSegs, ...doorways], regions, roomFrom, radius: REACH, sceneRect: rect, minArea: g * g / 64, Clipper, allWalls: unionSegs });
+  const rooms = geo.litRooms({ lit, walls: [...unionSegs, ...doorways], regions, roomFrom, radius: REACH, sceneRect: rect, minArea: g * g / 64, Clipper, allWalls: unionSegs, doorways });
   const plan = geo.planBounce({ lit, litWalled, rooms, Clipper, cfg: { ...geo.DEFAULTS, on: true }, minPiece: g * g / 2, wholeRooms: true, intensityAt, sampleStep: g / 2 });
   return { lit, rooms, plan };
 }
