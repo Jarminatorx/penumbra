@@ -28,7 +28,8 @@ export const PATTERN_SQUARES = 8;
 export const PROJ_UNIFORMS = () => ({
   pnProjOn: 0, pnProjA: new Float32Array([1, 0, 0, 1]), pnProjB: new Float32Array([0, 0]),
   // Gobo (gobo.js): an image the light shines through. Off by default.
-  pnGoboOn: 0, pnGobo: globalThis.PIXI?.Texture?.WHITE ?? null, pnGoboA: new Float32Array([1, 0, 0, 1]), pnGoboB: new Float32Array([0, 0]), pnGoboTile: 0
+  pnGoboOn: 0, pnGobo: globalThis.PIXI?.Texture?.WHITE ?? null, pnGoboA: new Float32Array([1, 0, 0, 1]), pnGoboB: new Float32Array([0, 0]), pnGoboTile: 0,
+  pnGoboFx: new Float32Array([0, 1])   // blur (mip levels), brightness gain
 });
 
 const DECL = /\b(?:varying|in)\s+(?:(?:highp|mediump|lowp)\s+)?vec2\s+vUvs\s*;/;
@@ -58,7 +59,8 @@ ${rest}`;
  * Gobo: the light's output multiplied by an image, placed by an affine map from
  * the light's real vUvs (pnGoboA, pnGoboB → image uv). pnGoboTile 1: the image
  * repeats (its texture wraps); 0: one image, nothing outside it (a slide in a
- * projector). pnGoboOn: 0 off, else how strongly the image tints (0–1).
+ * projector, its edge softened by the blur). pnGoboOn: 0 off, else how strongly the image tints (0–1).
+ * pnGoboFx: (blur as a mip bias, brightness gain).
  * Appended at the end of main(), like Soft Shadows' mask: it reads vUvs, so it
  * never moves with a projected animation. Unchanged if the source doesn't look
  * as expected, or already has it.
@@ -88,11 +90,18 @@ uniform sampler2D pnGobo;
 uniform vec4 pnGoboA;
 uniform vec2 pnGoboB;
 uniform float pnGoboTile;
+uniform vec2 pnGoboFx;
 vec3 penumbraGobo(vec2 uv) {
   if (pnGoboOn <= 0.0) return vec3(1.0);
   vec2 g = vec2(dot(pnGoboA.xy, uv), dot(pnGoboA.zw, uv)) + pnGoboB;
-  if (pnGoboTile < 0.5 && (g.x < 0.0 || g.y < 0.0 || g.x > 1.0 || g.y > 1.0)) return vec3(1.0 - pnGoboOn);
-  return mix(vec3(1.0), ${tex}(pnGobo, g).rgb, pnGoboOn);
+  // Blur: a blurrier mip level (bias); a single slide's edge softens with it.
+  vec3 c = ${tex}(pnGobo, g, pnGoboFx.x).rgb;
+  if (pnGoboTile < 0.5) {
+    vec2 o = max(-g, g - 1.0);
+    float soft = 0.002 + 0.04 * pnGoboFx.x;
+    c *= 1.0 - smoothstep(0.0, soft, max(o.x, o.y));
+  }
+  return mix(vec3(1.0), c, pnGoboOn) * mix(1.0, pnGoboFx.y, pnGoboOn);
 }
 `;
   return `${src.slice(0, mainIdx)}${glsl}\n${src.slice(mainIdx, close)}\n  ${out}.rgb *= penumbraGobo(vUvs);\n${src.slice(close)}`;
@@ -178,6 +187,7 @@ export function applyProjection(src, values) {
       u.pnGoboOn = v.pnGoboOn ?? 0;
       if (v.pnGobo) u.pnGobo = v.pnGobo;
       u.pnGoboTile = v.pnGoboTile ?? 0;
+      if ("pnGoboFx" in u) { const fx = v.pnGoboFx ?? [0, 1]; if (u.pnGoboFx instanceof Float32Array) u.pnGoboFx.set(fx); else u.pnGoboFx = new Float32Array(fx); }
       for (const k of ["pnGoboA", "pnGoboB"]) if (v[k]) { if (u[k] instanceof Float32Array) u[k].set(v[k]); else u[k] = new Float32Array(v[k]); }
     }
   }

@@ -76,7 +76,6 @@ export function defaultFor(doc, name, el) {
     case "directional": return key in directional.DEFAULTS && !/epoch/i.test(key) ? { value: directional.DEFAULTS[key] } : null;
     case "bounce": {
       if (key === "mode") return { value: "default" };
-      if (key === "override") return { value: false };
       const look = bounce.sceneLook?.();
       return look && key in look ? { value: look[key] } : null;
     }

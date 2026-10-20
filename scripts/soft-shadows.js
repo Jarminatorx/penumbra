@@ -167,7 +167,58 @@ export function init() {
 let active = false;
 export const isActive = () => active;
 
+/* -------------------------------------------- */
+/*  Bulb ring: a dotted circle at a point light's bulb size                     */
+/* -------------------------------------------- */
+
+const RING = Symbol(`${MODULE_ID}.bulbRing`);
+
+/** A point light's bulb radius in px (0: no soft shadows, or not a plain point light). */
+export function bulbRadiusOf(light) {
+  const doc = light?.document, source = light?.lightSource;
+  if (!active || !doc || !source || lightKind(doc) !== "point" || light.isPreview) return 0;
+  const cfg = lightConfig(source);
+  if (!cfg.on || !(cfg.size > 0)) return 0;
+  return Math.min(cfg.size * canvas.dimensions.size, 0.95 * sourceRadius(source));
+}
+
+/**
+ * The ring on the light (always on: point lights are hard to see): dashes about
+ * 10 px long, redrawn only when the radius changes.
+ */
+function drawBulbRing(light) {
+  try {
+    if (!light || light.destroyed) return;
+    const r = bulbRadiusOf(light);
+    let g = light[RING];
+    if (!(r > 1)) { if (g && !g.destroyed) g.visible = false; return; }
+    if (!g || g.destroyed) {
+      g = light[RING] = new PIXI.Graphics();
+      g.eventMode = "none";
+      light.addChildAt?.(g, 0) ?? light.addChild(g);
+    }
+    g.visible = true;
+    const key = Math.round(r * 2);
+    if (g._pnKey === key) return;
+    g._pnKey = key;
+    g.clear();
+    const n = Math.max(12, Math.round((2 * Math.PI * r) / 16)) * 2;
+    for (const [w, c, a] of [[3, 0x000000, 0.45], [1.5, 0xffffff, 0.85]]) {
+      g.lineStyle({ width: w, color: c, alpha: a, cap: "round" });
+      for (let i = 0; i < n; i += 2) {
+        const t0 = (i / n) * 2 * Math.PI, t1 = ((i + 1) / n) * 2 * Math.PI;
+        g.moveTo(r * Math.cos(t0), r * Math.sin(t0));
+        g.arc(0, 0, r, t0, t1);
+      }
+    }
+  } catch (err) { console.warn(`${MODULE_ID} | soft-shadows | bulb ring`, err); }
+}
+
 function installHooks() {
+  // A dotted ring at a point light's bulb size (follows the sheet's live preview through lighting refreshes).
+  Hooks.on("drawAmbientLight", drawBulbRing);
+  Hooks.on("refreshAmbientLight", drawBulbRing);
+  Hooks.on("lightingRefresh", () => { for (const l of canvas?.lighting?.placeables ?? []) drawBulbRing(l); });
   // Anything that can change what a wall does without changing its edges (heights in its flags, the default
   // wall height): every light's static wall key goes stale.
   for (const h of ["createWall", "updateWall", "deleteWall"]) Hooks.on(h, () => { wallEpoch++; });

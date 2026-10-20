@@ -213,6 +213,13 @@ const result = await page.evaluate(async (SHEET) => {
   out.basicOrder = basicOrder(el);
   { const t = el.querySelector(".pn-type"), n = t?.querySelector(":scope > .pn-name-row");
     out.nameNested = !!n && n.previousElementSibling?.classList.contains("pn-type-row") && n.nextElementSibling?.classList.contains("pn-preset-row") && el.querySelectorAll('[name="name"]').length === 1; }
+  { const sl = el.querySelector(".pn-elev-slider"), box = el.querySelector('input[name="elevation"]');
+    const at10 = sl ? Number(sl.value) : null;
+    if (sl) { sl.value = "0.5"; sl.dispatchEvent(new Event("input", { bubbles: true })); }
+    const mid = Number(box.value);
+    if (sl) { box.value = "1000"; box.dispatchEvent(new Event("change", { bubbles: true })); }
+    out.elevSlider = { present: !!sl, at10, mid, pinned: sl ? Number(sl.value) : null };
+    box.value = "10"; box.dispatchEvent(new Event("change", { bubbles: true })); }
   out.typePlain = !el.querySelector(".pn-type legend") && !el.querySelector(".pn-type .pn-chev");
   out.tabsShown = ["basic", "animation", "advanced"].map(t => shown(el.querySelector(`.tab[data-tab="${t}"]`)));
   out.hint = { hidden: !shown(el.querySelector('[name="config.angle"]').closest(".form-group").querySelector("p.hint")),
@@ -418,21 +425,19 @@ const result = await page.evaluate(async (SHEET) => {
   // No All levels box of its own (core's Levels row does it); every number box has a unit column.
   out.dirSheet.allLevels = !!el.querySelector(".pn-all-levels");
   const bMode = el.querySelector('[name="flags.penumbra.bounce.mode"]');
-  const bOver = el.querySelector('[name="flags.penumbra.bounce.override"]');
   const lookRows = () => [...el.querySelectorAll(".pn-bounce .pn-bounce-look")];
+  const toeBox = el.querySelector('.pn-bounce [name="flags.penumbra.bounce.toe"]');
   out.dirSheet.bounce = {
-    mode: bMode?.value, modeLabel: bMode?.selectedOptions?.[0]?.textContent, override: bOver?.checked,
+    mode: bMode?.value, modeLabel: bMode?.selectedOptions?.[0]?.textContent,
+    noCustomize: !el.querySelector('.pn-bounce input[type="checkbox"][name="flags.penumbra.bounce.override"]'),
     fields: [...el.querySelectorAll(".pn-bounce [name]")].map(f => f.name),
-    lookLocked: lookRows().every(r => r.hidden && [...r.querySelectorAll("input")].every(i => i.disabled))
+    lookOpen: lookRows().every(r => !r.hidden && !r.classList.contains("pn-na") && [...r.querySelectorAll("input")].every(i => !i.disabled)),
+    toeBlank: toeBox?.value === "" && toeBox?.placeholder !== ""
   };
-  bOver.checked = true; bOver.dispatchEvent(new Event("change", { bubbles: true }));
-  await tick();
-  out.dirSheet.bounce.savedOverride = doc.flags.penumbra?.bounce?.override;
-  out.dirSheet.bounce.lookOpen = lookRows().every(r => !r.hidden && !r.classList.contains("pn-na") && [...r.querySelectorAll("input")].every(i => !i.disabled));
   bMode.value = "off"; bMode.dispatchEvent(new Event("change", { bubbles: true }));
   await tick();
   out.dirSheet.bounce.savedMode = doc.flags.penumbra?.bounce?.mode;
-  out.dirSheet.bounce.offDims = el.querySelector(".pn-bounce .pn-bounce-override")?.classList.contains("pn-na") && lookRows().every(r => r.classList.contains("pn-na"));
+  out.dirSheet.bounce.offDims = lookRows().every(r => r.classList.contains("pn-na"));
   out.dirSheet.unitCols = [...el.querySelectorAll(".pn-directional .pn-slide, .pn-directional .pn-field")].every(f => f.lastElementChild?.classList.contains("pn-unit"));
   // Orbit rows dim by mode.
   const orbitSel = el.querySelector('[name="flags.penumbra.directional.orbit"]');
@@ -662,6 +667,8 @@ expect(r.corePreview.option === false && !r.corePreview.error && r.corePreview.m
 expect(r.compact && r.navShown, "core's tabs stay tabs (nav shown)");
 expect(r.pinned && r.kitRevision === "1.2", `panel kit 1.2 installed; footer pinned in a compact sheet (${r.pinned}, rev ${r.kitRevision})`);
 expect(JSON.stringify(r.order) === JSON.stringify(["nav", "T:basic", "T:animation", "T:advanced", "footer"]), `Penumbra's sections live inside the Basic tab (${r.order.join(" | ")})`);
+expect(r.elevSlider.present && r.elevSlider.at10 > 0.15 && r.elevSlider.at10 < 0.5 && Math.abs(r.elevSlider.mid - 5 * 5) < 1e-9 && r.elevSlider.pinned === 1,
+  `Elevation: a weighted slider beside core's box (10 ft a little way in, halfway = 5 squares, past the end pinned) (${JSON.stringify(r.elevSlider)})`);
 expect(JSON.stringify(r.basicOrder) === '["S:pn:type","G:x","G:y","G:elevation","G:walls","G:config.dim","G:config.bright","G:config.angle","G:rotation","F:Light Appearance","S:pn:bounce","G:levels","G:config.negative","S:pn:shadows","S:pn:macro"]' && r.nameNested,
   `Basic tab in a core light's order: Light type (Name nested in it), core rows, Light Appearance, Soft Shadows, Macro last (${r.basicOrder.join(" | ")}; name nested ${r.nameNested})`);
 expect(r.typePlain, "Light type is a plain row (no legend, not collapsible)");
@@ -694,8 +701,8 @@ expect(r.live.x === 1234 && r.live.render === false && !r.live.rerendered && r.l
 expect(r.coneDims && r.wallsOffDims && r.backOn, "Soft Shadows dimmed with a note for emission cones and lights walls don't block, live");
 expect(r.converted.role === "source" && r.converted.target === "target" && r.converted.elevation >= 30 && r.converted.rerendered,
   `Spotlight button: light becomes a source, target created, raised, sheet re-rendered (${JSON.stringify(r.converted)})`);
-expect(r.spotSheet.active === "spot" && r.spotSheet.soft && JSON.stringify(r.spotSheet.order) === '["S:pn:type","G:x","G:y","G:elevation","G:walls","F:Light Appearance","S:pn:spot","S:pn:gobo","S:pn:bounce","G:levels","G:config.negative","F:Tagger","S:pn:shadows","S:pn:macro"]',
-  `spotlight sheet: Light type, Name, the rows that apply, Light Appearance, then Spotlight, Soft Shadows last (${r.spotSheet.order.join(" | ")})`);
+expect(r.spotSheet.active === "spot" && r.spotSheet.soft && JSON.stringify(r.spotSheet.order) === '["S:pn:type","G:x","G:y","G:elevation","G:walls","F:Light Appearance","S:pn:spot","S:pn:bounce","G:levels","G:config.negative","F:Tagger","S:pn:shadows","S:pn:gobo","S:pn:macro"]',
+  `spotlight sheet: Light type, Name, the rows that apply, Light Appearance, then Spotlight, Soft Shadows, Gobo, Macro last (${r.spotSheet.order.join(" | ")})`);
 expect(["role", "targetId", "cone", "penumbra", "dropoff", "falloff", "range", "dim"].every(k => r.spotSheet.beam.includes(`flags.penumbra.spot.${k}`)), `beam fields (${r.spotSheet.beam})`);
 expect(JSON.stringify(r.spotSheet.dimmed) === JSON.stringify(["config.angle", "config.attenuation", "config.bright", "config.dim", "rotation"]) && /IgnoredBySpot/.test(r.spotSheet.note),
   `fields a spotlight ignores are hidden (${r.spotSheet.dimmed})`);
@@ -710,16 +717,16 @@ expect(r.drag?.savedWhileDragging === 0 && r.drag.local === 3 && r.drag.rebuilt 
 expect(r.spotForm.role === "source" && r.spotForm.targetId && r.spotForm.cone === "55", "the form keeps role and target with the beam (safe for lights on the standalone module's flags)");
 expect(r.dirSheet.spotFlags === null && r.dirSheet.targetDeleted && r.dirSheet.dirFlags?.altitude === 45 && r.dirSheet.active === "directional",
   `Directional button on a spotlight: spot flags null, target deleted, directional flags set (${JSON.stringify(r.dirSheet.dirFlags)})`);
-expect(JSON.stringify(r.dirSheet.order) === '["S:pn:type","G:x","G:y","G:walls","G:rotation","F:Light Appearance","S:pn:directional","S:pn:gobo","S:pn:bounce","G:levels","G:config.negative","F:Tagger","S:pn:shadows","S:pn:macro"]'
+expect(JSON.stringify(r.dirSheet.order) === '["S:pn:type","G:x","G:y","G:walls","G:rotation","F:Light Appearance","S:pn:directional","S:pn:bounce","G:levels","G:config.negative","F:Tagger","S:pn:shadows","S:pn:gobo","S:pn:macro"]'
   && ["altitude", "orbit", "speed", "dayLength", "epoch", "worldEpoch"].every(k => r.dirSheet.fields.includes(`flags.penumbra.directional.${k}`)),
   `directional sheet: Light type, Directional (altitude, orbit, speed, day length; clock anchors kept), Soft Shadows (${r.dirSheet.fields})`);
 expect(r.dirSheet.softSizeUnit === "°" && r.dirSheet.softSizeLabel?.startsWith("AngularSize"), `Soft Shadows size is an angle for directional lights (${r.dirSheet.softSizeLabel}, ${r.dirSheet.softSizeUnit})`);
 expect(JSON.stringify(r.dirSheet.dimmed) === JSON.stringify(["config.angle", "config.attenuation", "config.bright", "config.dim", "elevation"]) && /RotationIsDirection/.test(r.dirSheet.rotationNote),
   `directional: radius, angle, attenuation, elevation hidden; Rotation explained as its direction (${r.dirSheet.dimmed})`);
 const B = r.dirSheet.bounce;
-expect(B.mode === "default" && /on/i.test(B.modeLabel ?? "") && B.override === false && B.lookLocked && B.savedOverride === true && B.lookOpen && B.savedMode === "off" && B.offDims
-  && JSON.stringify(B.fields) === '["flags.penumbra.bounce.mode","flags.penumbra.bounce.dim","flags.penumbra.bounce.override","flags.penumbra.bounce.strength","flags.penumbra.bounce.floorBlend","flags.penumbra.bounce.toe"]',
-  `directional: Bounce section (Default = on for directional lights; look hidden until Customize is ticked; saved live; Off dims the rest) (${JSON.stringify(B)})`);
+expect(B.mode === "default" && /on/i.test(B.modeLabel ?? "") && B.noCustomize && B.lookOpen && B.toeBlank && B.savedMode === "off" && B.offDims
+  && JSON.stringify(B.fields) === '["flags.penumbra.bounce.override","flags.penumbra.bounce.mode","flags.penumbra.bounce.dim","flags.penumbra.bounce.strength","flags.penumbra.bounce.floorBlend","flags.penumbra.bounce.toe"]',
+  `directional: Bounce section (Default = on for directional lights; no Customize: the look always shown, blank = the scene's / world's; saved live; Off dims the rest) (${JSON.stringify(B)})`);
 expect(r.dirSheet.allLevels === false, "directional: no All levels box of its own (core's Levels row: empty = every level)");
 expect(r.dirSheet.unitCols === true, "number boxes end in a unit column (empty when there's no unit), so they line up");
 expect(r.dirSheet.title === "Name Configuration", `directional sheet title (${r.dirSheet.title})`);

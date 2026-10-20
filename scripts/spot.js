@@ -52,7 +52,7 @@ import { spotGeometry, clipConvex } from "./spot-geometry.js";
 import { MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized, stashRadius, restoreRadius, debugOn, quality } from "./shared.js";
 import { within, worldPos, lightHandles, peelLight, unpeelLight, tintOf } from "./carrier.js";
 import { projectSource, projMap, poolFrame, isAnimated, PROJ_UNIFORMS } from "./projection.js";
-import { goboValues } from "./gobo.js";
+import { goboValues, zoomFrame } from "./gobo.js";
 import { lampOffset, aimFor, hasMotion } from "./motion.js";
 
 const FEATURE = "spot";
@@ -328,7 +328,7 @@ function spotUniformValues(src) {
   const proj = frame ? { pnProjOn: 1, ...projMap({ x: src.data.x, y: src.data.y, r }, frame) } : { pnProjOn: 0 };
   // A gobo is one image across the pool (a slide in a projector), turned with the beam.
   const goboFrame = g.outerPts?.length >= 3 && spot.target ? (frame ?? poolFrame(g.outerPts, src.data.x, src.data.y, spot.target.x, spot.target.y)) : null;
-  const gobo = goboFrame ? goboValues(src.object?.document, { x: src.data.x, y: src.data.y, r }, goboFrame, { tile: false }) : { pnGoboOn: 0 };
+  const gobo = goboFrame ? goboValues(src.object?.document, { x: src.data.x, y: src.data.y, r }, zoomFrame(src.object?.document, goboFrame), { tile: false }) : { pnGoboOn: 0 };
   return {
     ...proj,
     ...gobo,

@@ -432,6 +432,22 @@ const result = await page.evaluate(async () => {
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     out.previewCleared = !("lightSize" in api.diagnose(src).preview);
   }
+  // Bulb ring: a dotted circle on a point light at its bulb size (none with soft shadows off for it).
+  {
+    const light = new PIXI.Container();
+    light.document = { documentName: "AmbientLight", id: "ring", uuid: "Scene.s.AmbientLight.ring", flags: {} };
+    light.lightSource = src;
+    const keepObj = src.object;
+    src.object = light;
+    Hooks.callAll("drawAmbientLight", light);
+    const g = light.children.find(c => c instanceof PIXI.Graphics);
+    const b = g?.getLocalBounds();
+    out.ring = { drawn: !!g && g.visible && g.geometry.graphicsData.length > 0, w: b?.width ?? 0, size: game.settings.get("penumbra", "softShadows.lightSize") };
+    light.document.flags = { penumbra: { shadows: { mode: "off" } } };
+    Hooks.callAll("refreshAmbientLight", light);
+    out.ring.hiddenWhenOff = !g.visible;
+    src.object = keepObj;
+  }
   // Penumbra's own light types go through the hook (softHooks.finishShapes)
   // and the protocol: a spotlight-like source clipped to a pool, with its own
   // overlay potential; a directional-like source with a bulb far away.
@@ -685,5 +701,7 @@ expect(JSON.stringify(result.dirLike?.rect) === JSON.stringify(result.dirLike?.e
 expect(result.view && result.view.scale === 2 && Math.abs(result.view.rect[2] - result.view.expectW) <= 1 && result.view.texW === Math.ceil(result.view.rect[2] * 2) && result.view.atCentre.g > 0.8,
   `overlay follows the view: rect = what's on screen + margin, 2 texels per px when zoomed ×2 (${JSON.stringify(result.view)})`);
 expect(result.releasedOnDestroy, "mask texture freed on destroy");
+expect(result.ring?.drawn && Math.abs(result.ring.w - 2 * result.ring.size * 100) < 6 && result.ring.hiddenWhenOff,
+  `bulb ring: a dotted circle at the bulb size on a point light, hidden with soft shadows off for it (${JSON.stringify(result.ring)})`);
 console.log(fails ? `${fails} FAILED` : "pixi integration checks passed");
 process.exit(fails ? 1 : 0);

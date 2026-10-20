@@ -73,7 +73,7 @@ export const isActive = () => active;
  * - scene (flags.penumbra.bounce on the Scene, from its config sheet): any
  *   of the same, blank = the world's;
  * - light (flags.penumbra.bounce on the light): mode "default" (as its kind
- *   does in this scene) / "on" / "off", and, with `override` ticked, its own look.
+ *   does in this scene) / "on" / "off", and its own look (each blank: the scene's / world's).
  */
 const LOOK = ["strength", "floorBlend", "toe"];
 const KINDS = { directional: "directional", spot: "spot", point: "point", token: "tokens" };
@@ -117,7 +117,9 @@ export function bounceFlags(doc) {
   const mode = modeOf(own);
   const k = lightKind(doc);
   out.mode = mode;
-  out.override = !!own.override;
+  // A light's own look applies whenever given (blank: the scene's / world's). Before 0.24.0 a Customize box
+  // had to be ticked; a light that had it unticked keeps ignoring the values it had saved then.
+  out.override = !(own.override === false || own.override === "false");
   // Counts as dim light (game rules: vision, stealth): on unless switched off.
   out.dim = own.dim !== false;
   out.on = mode === "on" || (mode === "default" && kindBounces(k === "target" ? null : k));
@@ -895,42 +897,38 @@ function drawDebug() {
 
 /**
  * The Bounce section of a light's sheet: Bounce (default for its kind in this
- * scene / on / off) and "Override look"; the look's sliders show the values
- * in use and are only editable (and saved) with Override ticked. Fields named
+ * scene / on / off), Dim light, and the look (Strength, Colour, Lift), each
+ * blank = the scene's / world's (shown as the placeholder). Fields named
  * after the flags: live, previewed, reverted like the rest.
  */
 export function buildSheetSection(doc, ui) {
   const f = bounceFlags(doc);
+  const own = readFlag(doc, FLAG_KEY) ?? {};
+  const look = sceneLook();
   const name = k => flagField(`${FLAG_KEY}.${k}`);
   const kind = lightKind(doc);
   const byDefault = kindBounces(kind) ? L("ModeDefaultOn") : L("ModeDefaultOff");
+  // Blank: the scene's / world's look (its value greyed). Values saved under an unticked Customize (before
+  // 0.24.0) show blank; the hidden override field clears that state on the next save.
+  const ownVal = k => (f.override && given(own[k]) ? own[k] : "");
   const fieldset = document.createElement("fieldset");
   fieldset.className = "pn-section pn-bounce";
   fieldset.dataset.pnKey = "pn:bounce";
   fieldset.innerHTML = `<legend><i class="fa-solid fa-sun pn-icon"></i>${L("Section")}</legend>
+    <input type="hidden" name="${name("override")}" value="true">
     <div class="pn-grid">
       ${ui.row(L("On"), L("OnHint"), ui.select(name("mode"), f.mode, [["default", byDefault], ["on", L("ModeOn")], ["off", L("ModeOff")]]))}
       ${ui.row(L("Dim"), L("DimHint"), `<input type="checkbox" name="${name("dim")}" ${f.dim ? "checked" : ""}>`, { cls: "pn-bounce-dim" })}
-      ${ui.row(L("Override"), L("OverrideHint"), `<input type="checkbox" name="${name("override")}" ${f.override ? "checked" : ""}>`, { cls: "pn-bounce-override" })}
-      ${ui.row(L("Strength"), L("StrengthHint"), ui.range(name("strength"), f.strength, 0, 2, 0.05, ""), { cls: "pn-bounce-look" })}
-      ${ui.row(L("FloorBlend"), L("FloorBlendHint"), ui.range(name("floorBlend"), f.floorBlend, 0, 1, 0.05, "", { ends: [L("ColourLight"), L("ColourFloor")] }), { cls: "pn-bounce-look" })}
-      ${ui.row(L("Toe"), L("ToeHint"), ui.range(name("toe"), f.toe, 0, 1, 0.01, ""), { cls: "pn-bounce-look" })}
+      ${ui.row(L("Strength"), L("StrengthHint"), ui.range(name("strength"), ownVal("strength"), 0, 2, 0.05, "", { placeholder: look.strength }), { cls: "pn-bounce-look" })}
+      ${ui.row(L("FloorBlend"), L("FloorBlendHint"), ui.range(name("floorBlend"), ownVal("floorBlend"), 0, 1, 0.05, "", { placeholder: look.floorBlend, ends: [L("ColourLight"), L("ColourFloor")] }), { cls: "pn-bounce-look" })}
+      ${ui.row(L("Toe"), L("ToeHint"), ui.range(name("toe"), ownVal("toe"), 0, 1, 0.01, "", { placeholder: look.toe }), { cls: "pn-bounce-look" })}
     </div>`;
   const mode = fieldset.querySelector(`[name="${name("mode")}"]`);
-  const over = fieldset.querySelector(`[name="${name("override")}"]`);
   const sync = () => {
     const on = mode.value === "on" || (mode.value === "default" && kindBounces(kind));
-    fieldset.querySelector(".pn-bounce-override")?.classList.toggle("pn-na", !on);
-    fieldset.querySelector(".pn-bounce-dim")?.classList.toggle("pn-na", !on);
-    for (const r of fieldset.querySelectorAll(".pn-bounce-look")) {
-      // Without Customize the sliders are hidden (the scene's / world's look applies): not saved either.
-      r.hidden = !over.checked;
-      r.classList.toggle("pn-na", !on);
-      for (const el of r.querySelectorAll("input, select")) el.disabled = !over.checked;
-    }
+    for (const r of fieldset.querySelectorAll(".pn-bounce-dim, .pn-bounce-look")) r.classList.toggle("pn-na", !on);
   };
   mode.addEventListener("change", sync);
-  over.addEventListener("change", sync);
   sync();
   return fieldset;
 }

@@ -248,17 +248,17 @@ api.refresh();
 check(ours().length === 9, "api.refresh() builds at once");
 let d = api.diagnose();
 check(d.lights.length === 1 && d.lights[0].areas === 6 && d.areas.length === 9 && d.areas.every(r => r.lift > 0 && r.litShare > 0), `diagnose: lights, areas with lift and light share (${d.areas.length})`);
-// A light's own look only counts with Override ticked.
+// A light's own look counts whenever given (0.24.0: no Customize box); a light saved with Customize unticked ignores it.
 dirDoc.flags.penumbra.bounce.toe = 0.9;
+dirDoc.flags.penumbra.bounce.override = false;
 api.refresh();
-check(ours().some(s => s._penumbraBounce.lift < 0.9), "a light's own toe without Override: ignored (the scene's / world's look)");
-dirDoc.flags.penumbra.bounce.override = true;
+check(ours().some(s => s._penumbraBounce.lift < 0.9), "a light's own toe saved under an unticked Customize (before 0.24.0): ignored (the scene's / world's look)");
+delete dirDoc.flags.penumbra.bounce.override;
 api.refresh();
 check(ours().every(s => { const b = s._penumbraBounce; return b.lift >= (b.weight ?? 1) * 0.9 * Math.min(1, b.litArea / (geo.TOE_FULL * b.roomArea)) - 1e-9; }) && ours().some(s => s._penumbraBounce.lift >= 0.9 * (s._penumbraBounce.weight ?? 1)),
-  "with Override: the light's own Lift (each bounce at least that, scaled by how much of its area is lit up to TOE_FULL, and by how enclosed it is)");
+  "a light's own Lift applies (each bounce at least that, scaled by how much of its area is lit up to TOE_FULL, and by how enclosed it is)");
 dirDoc.flags.penumbra.bounce.toe = null;   // back to the scene's / world's
-check(bounce.bounceFlags(dirDoc).toe === geo.DEFAULTS.toe, "a value an overriding light doesn't set comes from the world's default");
-dirDoc.flags.penumbra.bounce.override = false;
+check(bounce.bounceFlags(dirDoc).toe === geo.DEFAULTS.toe, "a value a light doesn't set comes from the world's default");
 
 // World → scene → light: which kinds bounce, and the look.
 const plainDir = { ...dirDoc, flags: { penumbra: { directional: { altitude: 35 } } } };

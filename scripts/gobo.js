@@ -6,6 +6,10 @@
  *   image: "none" | "stained" | "window" | "leaves" | "custom",
  *   path:  a custom image (any web image Foundry can load; downsized to GOBO_MAX),
  *   scale: grid squares one copy of the image covers (directional lights),
+ *   zoom:  the image's size across a spotlight's pool (1 fills it; 2 twice as big, cropped),
+ *   tile:  a spotlight's image repeats past its frame (directional lights always repeat),
+ *   blur:  0–1, a cheap out-of-focus look (a blurrier mip level, not a blur pass),
+ *   gain:  brightness of the light coming through (0.25–3; a dark gobo eats light),
  *   strength: 0–1 (0 no effect, 1 the image's full colour)
  * }
  *
@@ -25,7 +29,9 @@ import { MODULE_ID } from "./shared.js";
 import { projMap } from "./projection.js";
 
 export const GOBO_MAX = 1024;
-export const GOBO_DEFAULTS = { image: "none", path: "", scale: 6, strength: 1 };
+export const GOBO_DEFAULTS = { image: "none", path: "", scale: 6, zoom: 1, tile: false, blur: 0, gain: 1, strength: 1 };
+/** Mip levels the Blur slider spans (1: the blurriest it gets, 1/2^BLUR_LEVELS of the image's resolution). */
+export const BLUR_LEVELS = 5;
 export const BUILTIN_GOBOS = ["stained", "window", "leaves"];
 
 /** A light's gobo settings, or null when it has none. */
@@ -37,6 +43,11 @@ export function goboConfig(doc) {
   if (cfg.image === "custom" && !cfg.path) return null;
   cfg.scale = Math.max(0.25, Number(cfg.scale) || GOBO_DEFAULTS.scale);
   cfg.strength = Math.min(1, Math.max(0, Number(cfg.strength ?? 1)));
+  cfg.zoom = Math.min(8, Math.max(0.1, Number(cfg.zoom) || 1));
+  cfg.tile = cfg.tile === true || cfg.tile === "true";
+  cfg.blur = Math.min(1, Math.max(0, Number(cfg.blur) || 0));
+  const gain = Number(cfg.gain);
+  cfg.gain = Number.isFinite(gain) ? Math.min(3, Math.max(0, gain)) : 1;
   if (!(cfg.strength > 0)) return null;
   return cfg;
 }
@@ -125,11 +136,14 @@ export function builtinPixels(name, size = 256) {
 
 const textures = new Map();   // key → { texture, loading }
 
+/** Repeating, with mipmaps (Blur reads a blurrier level; also no shimmer when the image is small on screen). */
 function repeat(texture) {
   const base = texture?.baseTexture;
-  if (base) { base.wrapMode = PIXI.WRAP_MODES.REPEAT; base.mipmap = PIXI.MIPMAP_MODES?.OFF ?? 0; base.update?.(); }
+  if (base) { base.wrapMode = PIXI.WRAP_MODES.REPEAT; base.mipmap = PIXI.MIPMAP_MODES?.ON ?? 1; base.update?.(); }
   return texture;
 }
+/** The nearest power of two (mipmaps and repeat on any GPU). */
+const pow2 = v => 2 ** Math.max(0, Math.round(Math.log2(Math.max(1, v))));
 
 function canvasTexture(draw, w, h) {
   const c = document.createElement("canvas");
@@ -152,7 +166,8 @@ async function loadCustom(path) {
   // Downsized past GOBO_MAX (a gobo is soft light; a huge image costs memory for nothing). Our own copy either way,
   // so its wrap mode doesn't change Foundry's cached texture.
   const k = Math.min(1, GOBO_MAX / Math.max(w, h));
-  const W = Math.max(1, Math.round(w * k)), H = Math.max(1, Math.round(h * k));
+  // Power-of-two sides (mipmaps for Blur; a slight stretch of a light pattern doesn't show).
+  const W = Math.min(GOBO_MAX, pow2(w * k)), H = Math.min(GOBO_MAX, pow2(h * k));
   if (src) return canvasTexture(ctx => ctx.drawImage(src, 0, 0, W, H), W, H);
   return repeat(tex);
 }
@@ -212,7 +227,15 @@ export function goboValues(doc, L, frame, { tile = false } = {}) {
   const texture = goboTexture(cfg);
   if (!texture) return { pnGoboOn: 0 };
   const m = projMap(L, frame);
-  return { pnGoboOn: cfg.strength, pnGobo: texture, pnGoboA: m.pnProjA, pnGoboB: m.pnProjB, pnGoboTile: tile ? 1 : 0 };
+  return { pnGoboOn: cfg.strength, pnGobo: texture, pnGoboA: m.pnProjA, pnGoboB: m.pnProjB, pnGoboTile: tile || cfg.tile ? 1 : 0,
+    pnGoboFx: new Float32Array([cfg.blur * BLUR_LEVELS, cfg.gain]) };
+}
+
+/** A spotlight's pool frame scaled by its gobo's Zoom (2: the image twice as big, cropped by the pool). */
+export function zoomFrame(doc, frame) {
+  const cfg = goboConfig(doc);
+  if (!frame || !cfg || cfg.zoom === 1) return frame;
+  return { ...frame, a: frame.a * cfg.zoom, b: frame.b * cfg.zoom };
 }
 
 /* -------------------------------------------- */
@@ -241,7 +264,11 @@ export function buildSheetSection(doc, ui, kind) {
     <div class="pn-grid">
       ${ui.row(L("Image"), L("ImageHint"), ui.select(name("image"), g.image, choices))}
       ${ui.row(L("Path"), L("PathHint"), pathControl, { cls: "pn-gobo-custom" })}
-      ${kind === "directional" ? ui.row(L("Scale"), L("ScaleHint"), ui.range(name("scale"), g.scale, 1, 40, 0.5, L("ScaleUnit"))) : ""}
+      ${kind === "directional" ? ui.row(L("Scale"), L("ScaleHint"), ui.range(name("scale"), g.scale, 1, 40, 0.5, L("ScaleUnit")))
+        : ui.row(L("Scale"), L("ZoomHint"), ui.range(name("zoom"), g.zoom, 0.25, 4, 0.05, "×"))}
+      ${kind === "directional" ? "" : ui.row(L("Tile"), L("TileHint"), `<input type="checkbox" name="${name("tile")}" ${g.tile === true || g.tile === "true" ? "checked" : ""}>`)}
+      ${ui.row(L("Blur"), L("BlurHint"), ui.range(name("blur"), g.blur, 0, 1, 0.05))}
+      ${ui.row(L("Brightness"), L("BrightnessHint"), ui.range(name("gain"), g.gain, 0, 3, 0.05))}
       ${ui.row(L("Strength"), L("StrengthHint"), ui.range(name("strength"), g.strength, 0, 1, 0.05))}
     </div>`;
   const image = fieldset.querySelector(`[name="${name("image")}"]`);

@@ -592,6 +592,48 @@ function addBrightnessRow(host) {
   real.addEventListener("change", pull);
 }
 
+/**
+ * A weighted slider for an open-ended value (Nuke-style): most of the travel
+ * covers the useful low range. `min` at the left end, 0 at `zeroAt` of the
+ * way, `mid` at the halfway point, `max` at the right end; a curve on each
+ * side of 0. Values past either end pin the slider there (the box takes any).
+ */
+export function weightedScale({ min, max, mid, zeroAt = 0.15 }) {
+  const u = (0.5 - zeroAt) / (1 - zeroAt);
+  const k = Math.log(mid / max) / Math.log(u);
+  const kn = 1.5;
+  return {
+    value: p => (p >= zeroAt ? max * ((p - zeroAt) / (1 - zeroAt)) ** k : min * ((zeroAt - p) / zeroAt) ** kn),
+    position: v => (v >= 0 ? zeroAt + (1 - zeroAt) * Math.min(1, v / max) ** (1 / k) : zeroAt - zeroAt * Math.min(1, v / min) ** (1 / kn))
+  };
+}
+
+/** A tidy step for a weighted value: finer near 0. */
+const tidy = v => { const a = Math.abs(v), st = a < 10 ? 0.5 : a < 50 ? 1 : 5; return Math.round(v / st) * st; };
+
+/**
+ * Light Placement's Elevation gets a weighted slider beside core's box (which
+ * still saves and takes any value): about -10 to 40 grid squares (-50 to 200
+ * ft on a 5 ft grid), half the travel on 0–5 squares.
+ */
+function addElevationSlider(host) {
+  const real = host.querySelector('input[name="elevation"]');
+  const fields = real?.closest(".form-fields") ?? real?.parentElement;
+  if (!real || !fields || fields.querySelector(".pn-elev-slider")) return;
+  const d = canvas?.dimensions?.distance || 5;
+  const sc = weightedScale({ min: -10 * d, max: 40 * d, mid: 5 * d });
+  const slider = document.createElement("input");
+  Object.assign(slider, { type: "range", min: 0, max: 1, step: 0.001, className: "pn-elev-slider" });
+  slider.style.flex = "1";
+  fields.insertBefore(slider, real);
+  real.style.flex = "0 0 4em";
+  const pull = () => { const x = Number(real.value); slider.value = sc.position(Number.isFinite(x) ? x : 0); };
+  slider.addEventListener("input", () => kit.setFieldValue(real, tidy(sc.value(Number(slider.value)))));
+  real.addEventListener("input", pull);
+  real.addEventListener("change", pull);
+  pull();
+}
+
 /** The Macro row as its own plain section (placed last, just above other modules' sections). */
 function buildMacroSection(doc) {
   const box = document.createElement("div");
@@ -638,7 +680,8 @@ function placeSections(content, form, basic, sections) {
   const type = sections.find(s => s.classList.contains("pn-type"));
   const soft = sections.find(s => s.classList.contains("pn-soft-shadows"));
   const macro = sections.find(s => s.classList.contains("pn-macro-section"));
-  const own = sections.filter(s => s !== type && s !== soft && s !== macro);
+  const goboSection = sections.find(s => s.classList.contains("pn-gobo"));
+  const own = sections.filter(s => s !== type && s !== soft && s !== macro && s !== goboSection);
   // Light type at the very top (after a header, without tabs).
   if (type) {
     const first = basic ? basic.firstElementChild : form.querySelector(":scope > :not(header)");
@@ -652,8 +695,8 @@ function placeSections(content, form, basic, sections) {
     else if (footer) footer.before(s); else host.append(s);
     anchor = s;
   }
-  // Soft Shadows, then the Macro row last (just above other modules' sections, e.g. Tagger, which come after ours).
-  for (const s of [soft, macro].filter(Boolean)) {
+  // Soft Shadows, Gobo, then the Macro row last (just above other modules' sections, e.g. Tagger, which come after ours).
+  for (const s of [soft, goboSection, macro].filter(Boolean)) {
     if (footer) { if (footer.previousElementSibling !== s) footer.before(s); }
     else if (host.lastElementChild !== s) host.append(s);
   }
@@ -682,6 +725,7 @@ function onRender(app, element) {
       // them; they're rebuilt from the document (their fields save live).
       placeSections(content, form, basic, sections);
       if (kind !== "target") addBrightnessRow(basic ?? form);
+      addElevationSlider(basic ?? form);
 
       root.classList.toggle("pn-compact", compact);
       if (compact) {
