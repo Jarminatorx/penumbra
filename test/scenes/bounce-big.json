@@ -1,0 +1,627 @@
+{
+ "name": "Penumbra – Bounce big test",
+ "about": "A large awkward scene: a cave with a grate and doors, a turned room, an L-shaped room (a deep alcove), a courtyard, a long hall with slits, a room with low walls, a sealed room, pillars and freestanding walls outside. Room walls are roofed (1000 ft); the courtyard's are 10 ft; 'low' sides are 5 ft.",
+ "grid": {
+  "size": 100,
+  "distance": 5,
+  "units": "ft"
+ },
+ "squares": [
+  72,
+  48
+ ],
+ "darkness": 0.8,
+ "roomTop": 1000,
+ "courtTop": 10,
+ "lowTop": 5,
+ "rooms": [
+  {
+   "id": "cave",
+   "outline": [
+    [
+     26.46,
+     12.9
+    ],
+    [
+     23.32,
+     17.13
+    ],
+    [
+     21.34,
+     21.39
+    ],
+    [
+     18.55,
+     23.57
+    ],
+    [
+     13.49,
+     22.8
+    ],
+    [
+     9.8,
+     21.18
+    ],
+    [
+     8.51,
+     17.01
+    ],
+    [
+     6.25,
+     14.26
+    ],
+    [
+     9.48,
+     10.52
+    ],
+    [
+     10.73,
+     6.85
+    ],
+    [
+     14.63,
+     3.99
+    ],
+    [
+     17.31,
+     5.05
+    ],
+    [
+     22.68,
+     7
+    ],
+    [
+     24.48,
+     10.23
+    ]
+   ],
+   "openings": [
+    {
+     "side": 1,
+     "t": [
+      0.2,
+      0.8
+     ],
+     "kind": "grate",
+     "at": [
+      [
+       22.92,
+       17.98
+      ],
+      [
+       21.74,
+       20.54
+      ]
+     ]
+    },
+    {
+     "side": 5,
+     "t": [
+      0.35,
+      0.65
+     ],
+     "kind": "closed",
+     "at": [
+      [
+       9.35,
+       19.72
+      ],
+      [
+       8.96,
+       18.47
+      ]
+     ]
+    },
+    {
+     "side": 9,
+     "t": [
+      0.4,
+      0.7
+     ],
+     "kind": "open",
+     "at": [
+      [
+       12.29,
+       5.71
+      ],
+      [
+       13.46,
+       4.85
+      ]
+     ]
+    }
+   ],
+   "expect": "Lit only through the grate (stripes) and the open door: a gentle lift, steady as the light turns; nothing leaks out of the closed door."
+  },
+  {
+   "id": "angled",
+   "outline": [
+    [
+     36.8,
+     5.54
+    ],
+    [
+     47.2,
+     11.54
+    ],
+    [
+     43.2,
+     18.46
+    ],
+    [
+     32.8,
+     12.46
+    ]
+   ],
+   "openings": [
+    {
+     "side": 0,
+     "t": [
+      0.3,
+      0.45
+     ],
+     "kind": "window",
+     "at": [
+      [
+       39.92,
+       7.34
+      ],
+      [
+       41.48,
+       8.24
+      ]
+     ]
+    },
+    {
+     "side": 2,
+     "t": [
+      0.55,
+      0.7
+     ],
+     "kind": "window",
+     "at": [
+      [
+       37.48,
+       15.16
+      ],
+      [
+       35.92,
+       14.26
+      ]
+     ]
+    },
+    {
+     "side": 3,
+     "t": [
+      0.4,
+      0.6
+     ],
+     "kind": "closed",
+     "at": [
+      [
+       34.4,
+       9.69
+      ],
+      [
+       35.2,
+       8.31
+      ]
+     ]
+    }
+   ],
+   "expect": "Turned 30°: windows on two sides; bounce steady."
+  },
+  {
+   "id": "L",
+   "outline": [
+    [
+     50,
+     24
+    ],
+    [
+     66,
+     24
+    ],
+    [
+     66,
+     30
+    ],
+    [
+     56,
+     30
+    ],
+    [
+     56,
+     42
+    ],
+    [
+     50,
+     42
+    ]
+   ],
+   "openings": [
+    {
+     "side": 1,
+     "t": [
+      0.3,
+      0.7
+     ],
+     "kind": "window",
+     "at": [
+      [
+       66,
+       25.8
+      ],
+      [
+       66,
+       28.2
+      ]
+     ]
+    }
+   ],
+   "expect": "Lit at the east end only: the far arm (south) round the corner gets less (deep in)."
+  },
+  {
+   "id": "court",
+   "court": true,
+   "outline": [
+    [
+     24,
+     29
+    ],
+    [
+     36,
+     29
+    ],
+    [
+     36,
+     39
+    ],
+    [
+     24,
+     39
+    ]
+   ],
+   "openings": [
+    {
+     "side": 2,
+     "t": [
+      0.4,
+      0.6
+     ],
+     "kind": "open",
+     "at": [
+      [
+       31.2,
+       39
+      ],
+      [
+       28.8,
+       39
+      ]
+     ]
+    }
+   ],
+   "pillars": [
+    [
+     30,
+     34,
+     1.2
+    ]
+   ],
+   "expect": "Open to the sky: lit from above; some lift (less than a roofed room)."
+  },
+  {
+   "id": "hall",
+   "outline": [
+    [
+     2,
+     36
+    ],
+    [
+     18,
+     36
+    ],
+    [
+     18,
+     40
+    ],
+    [
+     2,
+     40
+    ]
+   ],
+   "openings": [
+    {
+     "side": 0,
+     "t": [
+      0.15,
+      0.2
+     ],
+     "kind": "window",
+     "at": [
+      [
+       4.4,
+       36
+      ],
+      [
+       5.2,
+       36
+      ]
+     ]
+    },
+    {
+     "side": 0,
+     "t": [
+      0.45,
+      0.5
+     ],
+     "kind": "window",
+     "at": [
+      [
+       9.2,
+       36
+      ],
+      [
+       10,
+       36
+      ]
+     ]
+    },
+    {
+     "side": 0,
+     "t": [
+      0.75,
+      0.8
+     ],
+     "kind": "window",
+     "at": [
+      [
+       14,
+       36
+      ],
+      [
+       14.8,
+       36
+      ]
+     ]
+    },
+    {
+     "side": 1,
+     "t": [
+      0.2,
+      0.8
+     ],
+     "kind": "open",
+     "at": [
+      [
+       18,
+       36.8
+      ],
+      [
+       18,
+       39.2
+      ]
+     ]
+    },
+    {
+     "side": 3,
+     "t": [
+      0.2,
+      0.8
+     ],
+     "kind": "open",
+     "at": [
+      [
+       2,
+       39.2
+      ],
+      [
+       2,
+       36.8
+      ]
+     ]
+    }
+   ],
+   "expect": "Slits and open ends: patches under the slits, a little lift."
+  },
+  {
+   "id": "low",
+   "outline": [
+    [
+     51,
+     2.5
+    ],
+    [
+     61,
+     2.5
+    ],
+    [
+     61,
+     9.5
+    ],
+    [
+     51,
+     9.5
+    ]
+   ],
+   "openings": [
+    {
+     "side": 2,
+     "t": [
+      0,
+      1
+     ],
+     "kind": "low",
+     "at": [
+      [
+       61,
+       9.5
+      ],
+      [
+       51,
+       9.5
+      ]
+     ]
+    }
+   ],
+   "expect": "One low side: light comes over it; the room counts as a room."
+  },
+  {
+   "id": "sealed",
+   "outline": [
+    [
+     65,
+     37
+    ],
+    [
+     71,
+     37
+    ],
+    [
+     71,
+     43
+    ],
+    [
+     65,
+     43
+    ]
+   ],
+   "openings": [
+    {
+     "side": 0,
+     "t": [
+      0.4,
+      0.6
+     ],
+     "kind": "closed",
+     "at": [
+      [
+       67.4,
+       37
+      ],
+      [
+       68.6,
+       37
+      ]
+     ]
+    }
+   ],
+   "expect": "Sealed (a closed door): no bounce from outside lights, ever."
+  }
+ ],
+ "outside": {
+  "pillars": [
+   [
+    46,
+    36,
+    0.6
+   ],
+   [
+    44,
+    40,
+    0.6
+   ],
+   [
+    62,
+    16,
+    0.8
+   ],
+   [
+    26,
+    4,
+    0.6
+   ],
+   [
+    6,
+    28,
+    0.7
+   ]
+  ],
+  "walls": [
+   [
+    [
+     34,
+     22
+    ],
+    [
+     44,
+     26
+    ]
+   ],
+   [
+    [
+     60,
+     44
+    ],
+    [
+     70,
+     34
+    ]
+   ],
+   [
+    [
+     2,
+     2
+    ],
+    [
+     8,
+     6
+    ]
+   ]
+  ]
+ },
+ "lights": {
+  "directional": {
+   "x": 36,
+   "y": 46,
+   "rotation": 180,
+   "altitude": 45
+  },
+  "spot": {
+   "x": 18,
+   "y": 8,
+   "elevation": 30,
+   "target": [
+    14,
+    16
+   ],
+   "cone": 36,
+   "penumbra": 10
+  },
+  "points": [
+   {
+    "id": "alcove",
+    "x": 63,
+    "y": 27,
+    "elevation": 5,
+    "dim": 6,
+    "bright": 2
+   },
+   {
+    "id": "above",
+    "x": 30,
+    "y": 34,
+    "elevation": 50,
+    "dim": 12,
+    "bright": 6
+   },
+   {
+    "id": "hall",
+    "x": 10,
+    "y": 38,
+    "elevation": 5,
+    "dim": 5,
+    "bright": 2
+   },
+   {
+    "id": "sealed",
+    "x": 68,
+    "y": 40,
+    "elevation": 5,
+    "dim": 2.5,
+    "bright": 1
+   }
+  ]
+ }
+}

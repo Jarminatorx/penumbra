@@ -23,7 +23,7 @@
  *    own light, not light + bounce).
  */
 
-export const DEFAULTS = { on: false, strength: 1, floorBlend: 1, saturation: 1, toe: 0.5 };
+export const DEFAULTS = { on: false, strength: 0.6, floorBlend: 1, saturation: 1, toe: 0.3 };
 
 /** Directional light landing in an area open to the sky (over its walls, not through openings): this share of its bounce escapes upwards. */
 export const SKY_LOSS = 0.5;
@@ -257,12 +257,12 @@ export function isEnclosed(flat, origin, radius, sceneRect = null, { tol = 0.01,
  * open ground 0. A weight, not a yes / no: an area seen from a slightly
  * different point changes its bounce a little, never on / off.
  */
-export function enclosureWeight(flat, origin, radius, sceneRect = null, { tol = 0.01, edgeTol = 2, lo = 0.6, hi = 0.92, walls = null, wallTol = 2 } = {}) {
+export function enclosureWeight(flat, origin, radius, sceneRect = null, { tol = 0.01, edgeTol = 2, lo = 0.6, hi = 0.92, walls = null, wallTol = 2, angLo = 0.85, angHi = 0.97, near = radius * 0.4 } = {}) {
   if (!(flat?.length >= 6) || !(radius > 0)) return 0;
   // With the walls known, only outline that lies on a wall counts as wall: a sightline polygon's other sides
   // are rays past a wall's corner (shadow edges), open air that used to count as wall (open ground beside a
   // few walls came out "enclosed").
-  if (walls?.length) return wallShareWeight(flat, walls, wallTol, lo, hi);
+  if (walls?.length) return wallShareWeight(flat, walls, wallTol, angLo, angHi, origin, near);
   let open = 0, total = 0;
   const atLimit = (x, y) => Math.abs(Math.hypot(x - origin.x, y - origin.y) - radius) <= radius * tol;
   const onEdge = (x, y) => sceneRect && (x <= sceneRect.x + edgeTol || y <= sceneRect.y + edgeTol
@@ -278,8 +278,67 @@ export function enclosureWeight(flat, origin, radius, sceneRect = null, { tol = 
   return t * t * (3 - 2 * t);
 }
 
-/** Share of a polygon's outline lying on walls (segment midpoints within `tol` of one), eased lo → hi. */
-function wallShareWeight(flat, walls, tol, lo, hi) {
+/**
+ * How much of where light lands (the patches) is in sight from each point of
+ * an area, 0–1, past the area's outline (walls: [ax, ay, bx, by]): five points
+ * per patch (its centre and four round it, for soft edges), weighted by the
+ * patch. Worked out on a coarse grid (at most 48 × 48), smoothed, and read
+ * back bilinearly. Returns vis(x, y).
+ */
+export function patchVisibility({ n, x0, y0, span, walls, patches }) {
+  const m = Math.max(8, Math.min(48, n));
+  const step = span / m;
+  const pts = [];
+  for (const p of patches) {
+    const r = Math.max(1, p.r * 0.6);
+    for (const [dx, dy] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) pts.push({ x: p.x + dx, y: p.y + dy, w: p.w / 5 });
+  }
+  const wsum = pts.reduce((a, q) => a + q.w, 0) || 1;
+  const crosses = (ax, ay, bx, by, [cx, cy, dx, dy]) => {
+    const d = (bx - ax) * (dy - cy) - (by - ay) * (dx - cx);
+    if (Math.abs(d) < 1e-9) return false;
+    const t = ((cx - ax) * (dy - cy) - (cy - ay) * (dx - cx)) / d;
+    const u = ((cx - ax) * (by - ay) - (cy - ay) * (bx - ax)) / d;
+    return t > 1e-4 && t < 1 - 1e-4 && u > 1e-4 && u < 1 - 1e-4;
+  };
+  let grid = new Float32Array(m * m);
+  for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
+    const x = x0 + (i + 0.5) * step, y = y0 + (j + 0.5) * step;
+    let seen = 0;
+    for (const q of pts) if (!walls.some(w => crosses(x, y, q.x, q.y, w))) seen += q.w;
+    grid[j * m + i] = seen / wsum;
+  }
+  // One box blur: no hard edge where a corner hides the patch.
+  const blurred = new Float32Array(m * m);
+  for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
+    let s = 0, c = 0;
+    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+      const ii = i + a, jj = j + b;
+      if (ii < 0 || jj < 0 || ii >= m || jj >= m) continue;
+      s += grid[jj * m + ii]; c++;
+    }
+    blurred[j * m + i] = s / c;
+  }
+  grid = blurred;
+  return (x, y) => {
+    const fx = Math.min(m - 1, Math.max(0, (x - x0) / step - 0.5)), fy = Math.min(m - 1, Math.max(0, (y - y0) / step - 0.5));
+    const i = Math.floor(fx), j = Math.floor(fy), i1 = Math.min(m - 1, i + 1), j1 = Math.min(m - 1, j + 1);
+    const tx = fx - i, ty = fy - j;
+    const g = (a, b) => grid[b * m + a];
+    return (g(i, j) * (1 - tx) + g(i1, j) * tx) * (1 - ty) + (g(i, j1) * (1 - tx) + g(i1, j1) * tx) * ty;
+  };
+}
+
+/**
+ * How much of the view round `origin` is closed by walls within `near` of it:
+ * the angle each outline edge spans as seen from the origin, counted when the
+ * edge lies on a wall (its midpoint within `tol` of one) no further than
+ * `near`; as a share of the full turn, eased lo → hi. An angle, not a length:
+ * a view escaping through an open door is a narrow wedge whose long ray sides
+ * span almost no angle (by length they outweighed the whole cave and it came
+ * out open); walls far off don't close anything in.
+ */
+function wallShareWeight(flat, walls, tol, lo, hi, origin, near = Infinity) {
   // Walls bucketed on a coarse grid: a sweep outline has hundreds of segments, a scene hundreds of walls.
   const cell = 200, buckets = new Map();
   const key = (i, j) => `${i},${j}`;
@@ -288,7 +347,7 @@ function wallShareWeight(flat, walls, tol, lo, hi) {
     const j0 = Math.floor((Math.min(w.ay, w.by) - tol) / cell), j1 = Math.floor((Math.max(w.ay, w.by) + tol) / cell);
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = key(i, j); let b = buckets.get(k); if (!b) buckets.set(k, b = []); b.push(w); }
   }
-  const near = (x, y) => {
+  const onWall = (x, y) => {
     for (const w of buckets.get(key(Math.floor(x / cell), Math.floor(y / cell))) ?? []) {
       const ex = w.bx - w.ax, ey = w.by - w.ay, L2 = ex * ex + ey * ey;
       const t = L2 > 0 ? Math.max(0, Math.min(1, ((x - w.ax) * ex + (y - w.ay) * ey) / L2)) : 0;
@@ -296,15 +355,70 @@ function wallShareWeight(flat, walls, tol, lo, hi) {
     }
     return false;
   };
-  let onWall = 0, total = 0;
+  let closed = 0;
   for (let i = 0, j = flat.length - 2; i < flat.length; j = i, i += 2) {
-    const len = Math.hypot(flat[i] - flat[j], flat[i + 1] - flat[j + 1]);
-    total += len;
-    if (len > 0 && near((flat[i] + flat[j]) / 2, (flat[i + 1] + flat[j + 1]) / 2)) onWall += len;
+    const ax = flat[j] - origin.x, ay = flat[j + 1] - origin.y, bx = flat[i] - origin.x, by = flat[i + 1] - origin.y;
+    const ang = Math.abs(Math.atan2(ax * by - ay * bx, ax * bx + ay * by));
+    if (!(ang > 0)) continue;
+    const mx = (flat[i] + flat[j]) / 2, my = (flat[i + 1] + flat[j + 1]) / 2;
+    if (Math.hypot(mx - origin.x, my - origin.y) <= near && onWall(mx, my)) closed += ang;
   }
-  if (!(total > 0)) return 0;
-  const t = Math.min(1, Math.max(0, (onWall / total - lo) / (hi - lo)));
+  const share = Math.min(1, closed / (2 * Math.PI));
+  const t = Math.min(1, Math.max(0, (share - lo) / (hi - lo)));
   return t * t * (3 - 2 * t);
+}
+
+/**
+ * A view's escapes trimmed: what's in sight through an open door or a gap
+ * runs on in a long wedge (light spills through, but the area isn't the
+ * outdoors beyond). The view is cut to a disc round where it was seen from,
+ * reaching a little past the furthest wall that closes it in.
+ */
+function trimEscapes(poly, q, walls, Clipper) {
+  let far = 0;
+  const onWall = (x, y) => walls.some(w => {
+    const ex = w.bx - w.ax, ey = w.by - w.ay, L2 = ex * ex + ey * ey;
+    const t = L2 > 0 ? Math.max(0, Math.min(1, ((x - w.ax) * ex + (y - w.ay) * ey) / L2)) : 0;
+    return Math.hypot(x - (w.ax + t * ex), y - (w.ay + t * ey)) <= 2;
+  });
+  // Also the typical distance to the walls that close it in (angle-weighted median): a view that's mostly
+  // close walls plus a few far ones through gaps is cut near the close ones.
+  const seen = [];
+  for (let i = 0, j = poly.length - 2; i < poly.length; j = i, i += 2) {
+    const mx = (poly[i] + poly[j]) / 2, my = (poly[i + 1] + poly[j + 1]) / 2;
+    if (!onWall(mx, my)) continue;
+    far = Math.max(far, Math.hypot(poly[i] - q.x, poly[i + 1] - q.y), Math.hypot(poly[j] - q.x, poly[j + 1] - q.y));
+    const ax = poly[j] - q.x, ay = poly[j + 1] - q.y, bx = poly[i] - q.x, by = poly[i + 1] - q.y;
+    seen.push({ d: Math.hypot(mx - q.x, my - q.y), a: Math.abs(Math.atan2(ax * by - ay * bx, ax * bx + ay * by)) });
+  }
+  if (!(far > 0)) return null;
+  seen.sort((a, b) => a.d - b.d);
+  const half = seen.reduce((t, e) => t + e.a, 0) / 2;
+  let acc = 0, median = far;
+  for (const e of seen) { acc += e.a; if (acc >= half) { median = e.d; break; } }
+  const R = Math.min(far * 1.1, Math.max(median * 4, 1)), disc = [];
+  for (let k = 0; k < 48; k++) { const t = 2 * Math.PI * k / 48; disc.push(q.x + R * Math.cos(t), q.y + R * Math.sin(t)); }
+  const parts = pieces(clip("intersection", [poly], [disc], Clipper));
+  if (!parts.length) return null;
+  return (parts.find(pt => pointInPolygon(pt.outer, q.x, q.y)) ?? parts.reduce((a, b) => (b.area > a.area ? b : a))).outer;
+}
+
+/** Points to look from for a lit piece: its interior point, then a quarter and three quarters along its length (inside it). */
+function samplePoints(piece, first) {
+  const out = [first];
+  const f = piece.outer;
+  let a = null, b = null, d = 0;
+  // Its longest span (vertices; a piece has few).
+  for (let i = 0; i < f.length; i += 2) for (let j = i + 2; j < f.length; j += 2) {
+    const dd = Math.hypot(f[i] - f[j], f[i + 1] - f[j + 1]);
+    if (dd > d) { d = dd; a = [f[i], f[i + 1]]; b = [f[j], f[j + 1]]; }
+  }
+  if (!a) return out;
+  for (const t of [0.25, 0.75]) {
+    const x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t;
+    if (pointInPolygon(f, x, y) && !(piece.holes ?? []).some(h => pointInPolygon(h, x, y))) out.push({ x, y });
+  }
+  return out;
 }
 
 /** The widest span of a flat polygon (its convex hull's diameter). */
@@ -335,22 +449,53 @@ export function litRooms({ lit, walls, regions, roomFrom, radius, sceneRect, min
   const cut = clip("difference", lit, wallCuts(walls), Clipper, { clipFill: "nonzero" });
   const found = new Set();
   let sweeps = 0;
+  const pieceKey = q => `${Math.round(q.area)}|${q.outer.slice(0, 4).map(v => Math.round(v)).join(",")}`;
+  /** The most enclosed view from up to three points along a piece (or null). */
+  const sweepBest = (piece, p) => {
+    let best = null;
+    for (const q of samplePoints(piece, p)) {
+      if (sweeps >= maxSweeps) break;
+      sweeps++;
+      const poly = roomFrom(q);
+      if (!(poly?.length >= 6)) continue;
+      const weight = enclosureWeight(poly, q, radius, sceneRect, { walls: allWalls });
+      if (!best || weight > best.weight) best = { poly, weight, q };
+      if (weight > 0.98) break;
+    }
+    if (best && allWalls?.length) best.poly = trimEscapes(best.poly, best.q, allWalls, Clipper) ?? best.poly;
+    return best;
+  };
   // Biggest pieces first: a light cut into slivers (a steep spotlight through rough walls) still finds its area
   // from its slivers (minArea is small), and the sweep budget goes to the pieces that matter.
   for (const piece of pieces(cut).sort((a, b) => b.area - a.area)) {
     if (piece.area < minArea) continue;
     const p = interiorPoint(piece.outer, piece.holes);
-    let region = regions.find(r => pointInPolygon(r.poly, p.x, p.y));
+    // Of the known areas holding this piece, the most enclosed (areas overlap: each is what's in sight from
+    // its own point).
+    let region = null;
+    for (const r of regions) if (pointInPolygon(r.poly, p.x, p.y) && (!region || r.weight > region.weight)) region = r;
+    // A known area that isn't clearly enclosed may just be someone else's view reaching in here (open ground
+    // seen through a courtyard's gate covers the courtyard): look from this piece too, keep the better.
+    if (region && region.weight < 0.9 && !region.from?.has(pieceKey(piece))) {
+      region.from ??= new Set();
+      region.from.add(pieceKey(piece));
+      const fresh = sweepBest(piece, p);
+      if (fresh && fresh.weight > region.weight + 0.05) {
+        region = { id: regions.length, poly: fresh.poly, weight: fresh.weight, enclosed: fresh.weight > 0.02, area: polygonArea(fresh.poly) };
+        regions.push(region);
+      }
+    }
     if (!region) {
       if (sweeps >= maxSweeps) break;
-      sweeps++;
-      const poly = roomFrom(p);
-      if (!(poly?.length >= 6)) continue;
       // How enclosed, as a weight (enclosureWeight): the sweep is a sightline polygon, so it depends on where
       // it starts; a yes / no flipped whole areas on and off as a light moved (0.15.2), and capping areas by
       // size (0.15.3) left big caves dark. A weight changes the bounce gradually instead.
-      const weight = enclosureWeight(poly, p, radius, sceneRect, { walls: allWalls });
-      region = { id: regions.length, poly, weight, enclosed: weight > 0.02, area: polygonArea(poly) };
+      // Up to three points along the piece, the most enclosed view kept: a thin stripe of light through a
+      // grate starts right at its gaps, where the view escapes through them and the area came out open
+      // (bounce off at some rotations, on at others); further along it, the same room is seen as a room.
+      const best = sweepBest(piece, p);
+      if (!best) continue;
+      region = { id: regions.length, poly: best.poly, weight: best.weight, enclosed: best.weight > 0.02, area: polygonArea(best.poly) };
       regions.push(region);
     }
     if (region.enclosed) found.add(region);
@@ -634,7 +779,8 @@ export const FORM = {
   haloReach: 0.4,     // grid squares: inner ring of taps (outer ring at twice that)
   haloCapBright: 0.8, // the halo never past this share of full light (bright sources)…
   haloCapDim: 0.5,    // … (dim ones)
-  glowMin: 2, glowMax: 8, glowShare: 0.5   // glow reach: half the area's reach, 2–8 grid squares
+  glowMin: 2, glowMax: 8, glowShare: 0.5,  // glow reach: half the area's reach, 2–8 grid squares
+  deepMin: 0.35       // parts of an area out of sight of where the light lands (round a corner, deep in an alcove): the lift × this
 };
 
 /**
@@ -681,9 +827,10 @@ export function formAt(x, y, { walls = [], patches = [], aoReach, glowReach, lif
  * x0, y0, span: the square in px; walls [[ax, ay, bx, by]], patches {x, y, r, w}
  * and reaches in px too.
  */
-export function bakeForm({ n, x0, y0, span, walls = [], patches = [], aoReach, glowReach }) {
+export function bakeForm({ n, x0, y0, span, walls = [], patches = [], aoReach, glowReach, deep = true }) {
   const out = new Uint8Array(n * n * 4);
   const step = span / n;
+  const vis = deep && patches.length && walls.length ? patchVisibility({ n, x0, y0, span, walls, patches }) : null;
   for (let j = 0; j < n; j++) {
     const y = y0 + (j + 0.5) * step;
     for (let i = 0; i < n; i++) {
@@ -703,6 +850,8 @@ export function bakeForm({ n, x0, y0, span, walls = [], patches = [], aoReach, g
         glow = FORM.glowLow + (FORM.glowHigh - FORM.glowLow) * g;
       }
       const fade = aoReach > 0 ? smoothstep(0.15 * aoReach, aoReach, dWall) : 1;
+      // Deep in: how much of where the light lands is in sight from here (a second, large-scale occlusion).
+      if (vis) occ *= FORM.deepMin + (1 - FORM.deepMin) * vis(x, y);
       const o = (j * n + i) * 4;
       out[o] = Math.round(Math.min(1, occ * glow / 2) * 255);
       out[o + 1] = Math.round(fade * 255);

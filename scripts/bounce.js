@@ -603,7 +603,14 @@ function wallSegments(floorElev) {
     try { b = softHooks.wallBounds?.(edge, floorElev) ?? b; } catch { /* keep full height */ }
     light.push({ ...seg, bottom: b.bottom, top: b.top });
   }
-  return { light, move };
+  // Doorways, whatever their state: lit areas are cut at them too, so light through a courtyard's open
+  // gate and the courtyard's own light are two pieces (one big piece was looked at from outside only).
+  const doorways = [];
+  for (const w of canvas.scene?.walls ?? []) {
+    if (!(Number(w.door) > 0) || !Array.isArray(w.c) || w.c.length < 4) continue;
+    doorways.push({ ax: w.c[0], ay: w.c[1], bx: w.c[2], by: w.c[3] });
+  }
+  return { light, move, doorways };
 }
 
 /**
@@ -733,7 +740,7 @@ function planEmitter(e, ctx) {
       };
     }
   }
-  const rooms = geo.litRooms({ lit, walls: moveWalls, regions: state.regions, roomFrom: p => roomFrom(p, radius), radius, sceneRect: rect, minArea: g * g / 64, Clipper, allWalls: lightSegs });
+  const rooms = geo.litRooms({ lit, walls: [...moveWalls, ...(walls.doorways ?? [])], regions: state.regions, roomFrom: p => roomFrom(p, radius), radius, sceneRect: rect, minArea: g * g / 64, Clipper, allWalls: lightSegs });
   // Lamps, spotlights and softened directional lights: one bounce light per area (merged with other lights there).
   const whole = e.kind !== "directional" || fade;
   const plan = geo.planBounce({ lit, litWalled, rooms, floorAt, Clipper, minPiece: g * g / 2, lightColor, wholeRooms: whole, cfg: conf, intensityAt, sampleStep: g / 2 });

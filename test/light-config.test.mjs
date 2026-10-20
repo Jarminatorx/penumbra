@@ -737,7 +737,7 @@ expect(r.player.compact && r.player.sections === 0, "players: compact layout, no
 expect(JSON.stringify(r.settings.heads) === JSON.stringify(["General", "SoftShadows", "Spot", "Directional"]) && r.settings.dirCollapsed,
   `settings window: one collapsible heading per feature (${r.settings.heads})`);
 const SC = r.sceneCfg;
-expect(SC.count === 1 && SC.inTab === "environment" && SC.point === "on" && SC.dir === "" && /World/.test(SC.dirWorld) && SC.strength === "0.7" && SC.toe === "" && SC.toePh === "0.5"
+expect(SC.count === 1 && SC.inTab === "environment" && SC.point === "on" && SC.dir === "" && /World/.test(SC.dirWorld) && SC.strength === "0.7" && SC.toe === "" && SC.toePh === "0.3"
   && JSON.stringify(SC.fields) === '["flags.penumbra.bounce.directional","flags.penumbra.bounce.spot","flags.penumbra.bounce.point","flags.penumbra.bounce.tokens","flags.penumbra.bounce.strength","flags.penumbra.bounce.toe","flags.penumbra.bounce.floorBlend"]',
   `scene config: Bounce overrides in the darkness tab, once; blank = the world's (shown) (${JSON.stringify(SC)})`);
 const PR = r.presets;

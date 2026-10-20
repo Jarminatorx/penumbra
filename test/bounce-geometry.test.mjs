@@ -125,7 +125,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     const sweepFew = raySweep({ x: 150, y: 200 }, few, 500);
     const wRays = geo.enclosureWeight(sweepFew, { x: 150, y: 200 }, 500, null, { walls: few });
     const box = [[0, 0, 300, 0], [300, 0, 300, 300], [300, 300, 0, 300], [0, 300, 0, 0]].map(([ax, ay, bx, by]) => ({ ax, ay, bx, by }));
-    const wBox = geo.enclosureWeight(raySweep({ x: 150, y: 150 }, box, 500), { x: 150, y: 150 }, 500, null, { walls: box });
+    const wBox = geo.enclosureWeight(raySweep({ x: 150, y: 150 }, box, 1000), { x: 150, y: 150 }, 1000, null, { walls: box });
     check(wRays === 0 && wBox > 0.99, `with walls known: open ground beside a few walls none, a closed room full (${wRays.toFixed(2)}, ${wBox.toFixed(2)})`);
     check(geo.polyDiameter([0, 0, 300, 0, 300, 400, 0, 400, 150, 200]) === 500, "widest span");
     const room = [[0, 0, 300, 0], [300, 0, 300, 300], [300, 300, 0, 300], [0, 300, 0, 0]].map(([ax, ay, bx, by]) => ({ ax, ay, bx, by }));
@@ -249,6 +249,15 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       worst = Math.max(worst, Math.abs(tex[(j * n + i) * 4] / 255 * 2 - geo.formAt(x, y, opts)));
     }
     check(tex.length === n * n * 4 && worst < 0.01, `baked form = formAt at texel centres (worst ${worst.toFixed(4)})`);
+    // Deep in: an L-shaped room lit in one arm; round the corner (out of sight of the patch) gets less.
+    const L = [0, 0, 400, 0, 400, 100, 100, 100, 100, 400, 0, 400];
+    const edges = geo.roomEdges(L);
+    const vis = geo.patchVisibility({ n: 40, x0: 0, y0: 0, span: 400, walls: edges, patches: [{ x: 350, y: 50, r: 20, w: 1 }] });
+    const seen = vis(200, 50), hidden = vis(50, 350);
+    const deepTex = geo.bakeForm({ n: 40, x0: 0, y0: 0, span: 400, walls: edges, patches: [{ x: 350, y: 50, r: 20, w: 1 }], aoReach: 0, glowReach: 0 });
+    const at = (x, y) => deepTex[(Math.floor(y / 10) * 40 + Math.floor(x / 10)) * 4] / 255 * 2;
+    check(seen > 0.9 && hidden < 0.1 && at(50, 350) < 0.5 * at(200, 50) + 1e-6,
+      `deep in: round a corner from where the light lands gets less (in sight ${seen.toFixed(2)}, hidden ${hidden.toFixed(2)}; form ${at(200, 50).toFixed(2)} vs ${at(50, 350).toFixed(2)})`);
     check(tex[(16 * n + 0) * 4 + 1] < 20 && tex[(16 * n + 16) * 4 + 1] === 255, "baked form: the halo fades to nothing at a wall, full mid-room");
   }
   const merged = geo.mergeByRoom([
