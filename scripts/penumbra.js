@@ -36,6 +36,7 @@ import * as elevated from "./elevated.js";
 import * as motion from "./motion.js";
 import * as live from "./live.js";
 import * as follow from "./follow.js";
+import { installPointGobos } from "./gobo.js";
 import { migrateWorld, migrateClient, migrateVolumes } from "./migration.js";
 
 const FEATURES = { softShadows, spot, directional, volumes, bounce };
@@ -84,6 +85,7 @@ Hooks.once("init", () => {
   try { motion.init(); } catch (err) { console.error(`${MODULE_ID} | motions failed to start`, err); }
   try { live.init(); } catch (err) { console.error(`${MODULE_ID} | live changes failed to start`, err); }
   try { follow.init(); } catch (err) { console.error(`${MODULE_ID} | follow failed to start`, err); }
+  try { installPointGobos(); } catch (err) { console.error(`${MODULE_ID} | point-light gobos failed to start`, err); }
   installSettingsPreview();
   lightConfig.init();
   sceneConfig.init();

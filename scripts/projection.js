@@ -29,8 +29,16 @@ export const PROJ_UNIFORMS = () => ({
   pnProjOn: 0, pnProjA: new Float32Array([1, 0, 0, 1]), pnProjB: new Float32Array([0, 0]),
   // Gobo (gobo.js): an image the light shines through. Off by default.
   pnGoboOn: 0, pnGobo: globalThis.PIXI?.Texture?.WHITE ?? null, pnGoboA: new Float32Array([1, 0, 0, 1]), pnGoboB: new Float32Array([0, 0]), pnGoboTile: 0,
-  pnGoboFx: new Float32Array([0, 1])   // blur (0-1), brightness (0-4)
+  pnGoboFx: new Float32Array([0, 1]),   // blur (0-1), brightness (0-4)
+  pnGoboMode: 0, pnGoboPolar: new Float32Array([8, 1]), pnGoboMove: new Float32Array([0, 0])
 });
+
+/** The gobo uniforms alone (point lights' shaders, Volumetrics). */
+export const GOBO_UNIFORMS = () => {
+  const u = PROJ_UNIFORMS();
+  for (const k of ["pnProjOn", "pnProjA", "pnProjB"]) delete u[k];
+  return u;
+};
 
 const DECL = /\b(?:varying|in)\s+(?:(?:highp|mediump|lowp)\s+)?vec2\s+vUvs\s*;/;
 
@@ -53,6 +61,78 @@ uniform vec4 pnProjA;
 uniform vec2 pnProjB;
 vec2 pnUvs;
 ${rest}`;
+}
+
+/**
+ * The gobo's GLSL (uniforms and functions), shared by the lights' shaders
+ * (injectGobo) and Volumetrics (which tints its air by the same image).
+ * - pnGoboMode 0: through a frame, an affine map from the light's square
+ *   (pnGoboA, pnGoboB; spin and drift move the frame, gobo.js). 1: round the
+ *   light (point lights, a lantern): angle → across the image, `copies` times
+ *   round; distance → up it, `radial` image heights per light radius;
+ *   pnGoboMove shifts it (spin: turns, drift: outwards).
+ * - Round the light the image has no mipmaps (the angle's seam would pick the
+ *   blurriest level along a line), and fades out right at the light (copies
+ *   crowd together there).
+ */
+export function goboGlsl(tex) {
+  return `
+uniform float pnGoboOn;
+uniform sampler2D pnGobo;
+uniform vec4 pnGoboA;
+uniform vec2 pnGoboB;
+uniform float pnGoboTile;
+uniform vec2 pnGoboFx;     // blur (0-1), brightness (0-4)
+uniform float pnGoboMode;  // 0 through a frame, 1 round the light
+uniform vec2 pnGoboPolar;  // round the light: copies round, image heights per light radius
+uniform vec2 pnGoboMove;   // round the light: spin (turns of one copy), drift (image heights)
+float pnGoboNoise() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); }
+// Image coordinates at a point of the light's square (0-1 across it).
+vec2 pnGoboUv(vec2 uv) {
+  if (pnGoboMode > 0.5) {
+    vec2 c = (uv - 0.5) * 2.0;
+    return vec2(atan(c.y, c.x) / 6.2831853 * pnGoboPolar.x + pnGoboMove.x, length(c) * pnGoboPolar.y - pnGoboMove.y);
+  }
+  return vec2(dot(pnGoboA.xy, uv), dot(pnGoboA.zw, uv)) + pnGoboB;
+}
+// The image as a filter (Strength), no brightness: Volumetrics' tint.
+vec3 pnGoboColour(vec2 g) {
+  vec3 c = ${tex}(pnGobo, g).rgb;
+  if (pnGoboTile < 0.5 && (g.x < 0.0 || g.y < 0.0 || g.x > 1.0 || g.y > 1.0)) c = vec3(0.0);
+  return mix(vec3(1.0), c, pnGoboOn);
+}
+// One tap: the image (dark outside a single slide), as a filter (Strength), then Brightness: up to 1 it
+// scales the light through; past 1 it scales on and washes towards white (all white at 4). Per tap, so
+// Blur softens the result: dark lines blur as well as colours (a bright filter clamps; blurring before
+// brightening left the lead lines sharp).
+vec3 pnGoboTap(vec2 g, float bias) {
+  vec3 c = ${tex}(pnGobo, g, bias).rgb;
+  if (pnGoboTile < 0.5 && (g.x < 0.0 || g.y < 0.0 || g.x > 1.0 || g.y > 1.0)) c = vec3(0.0);
+  vec3 f = mix(vec3(1.0), c, pnGoboOn);
+  float b = pnGoboFx.y;
+  return b <= 1.0 ? f * b : mix(min(f * b, vec3(1.0)), vec3(1.0), clamp((b - 1.0) / 3.0, 0.0, 1.0));
+}
+// The light's filter at a point of its square; lit: how much of the light gets there unshadowed (Soft
+// Shadows), so what a shadow lets through stays plain light.
+vec3 penumbraGobo(vec2 uv, float lit) {
+  if (pnGoboOn <= 0.0) return vec3(1.0);
+  vec2 g = pnGoboUv(uv);
+  // Blur: a disc of taps (turned per pixel by a fixed noise, so it reads as smooth), radius up to 6% of the
+  // image, plus a blurrier mip level for an image small on screen. Always a little: no stair-steps.
+  float r = 0.0015 + 0.06 * pnGoboFx.x;
+  float bias = 3.0 * pnGoboFx.x;
+  float a = 6.2832 * pnGoboNoise();
+  vec3 f = pnGoboTap(g, bias) * 0.2;
+  for (int i = 0; i < 6; i++) {
+    float t = a + float(i) * 1.0472;
+    float rr = r * (i == 0 || i == 2 || i == 4 ? 1.0 : 0.55);
+    f += pnGoboTap(g + rr * vec2(cos(t), sin(t)), bias) * (0.8 / 6.0);
+  }
+  // Round the light: plain right at the bulb.
+  if (pnGoboMode > 0.5) f = mix(vec3(1.0), f, smoothstep(0.02, 0.12, length(uv - 0.5) * 2.0));
+  return mix(vec3(1.0), f, clamp(lit, 0.0, 1.0));
+}
+`;
 }
 
 /**
@@ -84,44 +164,7 @@ export function injectGobo(src) {
     out = m[1];
   }
   const tex = es3 ? "texture" : "texture2D";
-  const glsl = `
-uniform float pnGoboOn;
-uniform sampler2D pnGobo;
-uniform vec4 pnGoboA;
-uniform vec2 pnGoboB;
-uniform float pnGoboTile;
-uniform vec2 pnGoboFx;   // blur (0-1), brightness (0-4)
-float pnGoboNoise() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); }
-// One tap: the image (dark outside a single slide), as a filter (Strength), then Brightness: up to 1 it
-// scales the light through; past 1 it scales on and washes towards white (all white at 4). Per tap, so
-// Blur softens the result: dark lines blur as well as colours (a bright filter clamps; blurring before
-// brightening left the lead lines sharp).
-vec3 pnGoboTap(vec2 g, float bias) {
-  vec3 c = ${tex}(pnGobo, g, bias).rgb;
-  if (pnGoboTile < 0.5 && (g.x < 0.0 || g.y < 0.0 || g.x > 1.0 || g.y > 1.0)) c = vec3(0.0);
-  vec3 f = mix(vec3(1.0), c, pnGoboOn);
-  float b = pnGoboFx.y;
-  return b <= 1.0 ? f * b : mix(min(f * b, vec3(1.0)), vec3(1.0), clamp((b - 1.0) / 3.0, 0.0, 1.0));
-}
-// The light's filter at a point of its square; lit: how much of the light gets there unshadowed (Soft
-// Shadows), so what a shadow lets through stays plain light.
-vec3 penumbraGobo(vec2 uv, float lit) {
-  if (pnGoboOn <= 0.0) return vec3(1.0);
-  vec2 g = vec2(dot(pnGoboA.xy, uv), dot(pnGoboA.zw, uv)) + pnGoboB;
-  // Blur: a disc of taps (turned per pixel by a fixed noise, so it reads as smooth), radius up to 6% of the
-  // image, plus a blurrier mip level for an image small on screen. Always a little: no stair-steps.
-  float r = 0.0015 + 0.06 * pnGoboFx.x;
-  float bias = 3.0 * pnGoboFx.x;
-  float a = 6.2832 * pnGoboNoise();
-  vec3 f = pnGoboTap(g, bias) * 0.2;
-  for (int i = 0; i < 6; i++) {
-    float t = a + float(i) * 1.0472;
-    float rr = r * (i == 0 || i == 2 || i == 4 ? 1.0 : 0.55);
-    f += pnGoboTap(g + rr * vec2(cos(t), sin(t)), bias) * (0.8 / 6.0);
-  }
-  return mix(vec3(1.0), f, clamp(lit, 0.0, 1.0));
-}
-`;
+  const glsl = goboGlsl(tex);
   return `${src.slice(0, mainIdx)}${glsl}\n${src.slice(mainIdx, close)}\n#ifdef PENUMBRA_SOFT\n  ${out}.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));\n#else\n  ${out}.rgb *= penumbraGobo(vUvs, 1.0);\n#endif\n${src.slice(close)}`;
 }
 
@@ -192,6 +235,37 @@ export function projectedShaderFor(Base) {
   return Derived;
 }
 
+/** Gobo-only variants of shader classes (point lights: gobo.js), built once per class. */
+const goboCache = new Map();
+export function goboShaderFor(Base) {
+  if (!Base || Base.penumbraGobo || Base.penumbraProjected) return Base;
+  if (goboCache.has(Base)) return goboCache.get(Base);
+  let Derived = Base;
+  try {
+    const viaCreate = typeof Base._createFragmentShader === "function";
+    const src = viaCreate ? Base._createFragmentShader() : Base.fragmentShader;
+    const frag = injectGobo(src);
+    if (frag !== src) {
+      Derived = viaCreate
+        ? class extends Base {
+          static penumbraGobo = true;
+          static _createFragmentShader(...args) { return injectGobo(super._createFragmentShader(...args)); }
+          static get defaultUniforms() { return { ...(super.defaultUniforms ?? {}), ...GOBO_UNIFORMS() }; }
+        }
+        : class extends Base {
+          static penumbraGobo = true;
+          static fragmentShader = frag;
+          static get defaultUniforms() { return { ...(super.defaultUniforms ?? {}), ...GOBO_UNIFORMS() }; }
+        };
+      Object.defineProperty(Derived, "name", { value: `PenumbraGobo${Base.name || "Shader"}` });
+    }
+  } catch (err) {
+    console.error("penumbra | gobo | failed to patch", Base?.name, err);
+  }
+  goboCache.set(Base, Derived);
+  return Derived;
+}
+
 /** Push projection values into a source's layer shaders (off: identity). */
 export function applyProjection(src, values) {
   const v = values ?? { pnProjOn: 0 };
@@ -201,12 +275,23 @@ export function applyProjection(src, values) {
     u.pnProjOn = v.pnProjOn ?? 0;
     if (v.pnProjA) { if (u.pnProjA instanceof Float32Array) u.pnProjA.set(v.pnProjA); else u.pnProjA = new Float32Array(v.pnProjA); }
     if (v.pnProjB) { if (u.pnProjB instanceof Float32Array) u.pnProjB.set(v.pnProjB); else u.pnProjB = new Float32Array(v.pnProjB); }
-    if ("pnGoboOn" in u) {
-      u.pnGoboOn = v.pnGoboOn ?? 0;
-      if (v.pnGobo) u.pnGobo = v.pnGobo;
-      u.pnGoboTile = v.pnGoboTile ?? 0;
-      if ("pnGoboFx" in u) { const fx = v.pnGoboFx ?? [0, 1]; if (u.pnGoboFx instanceof Float32Array) u.pnGoboFx.set(fx); else u.pnGoboFx = new Float32Array(fx); }
-      for (const k of ["pnGoboA", "pnGoboB"]) if (v[k]) { if (u[k] instanceof Float32Array) u[k].set(v[k]); else u[k] = new Float32Array(v[k]); }
-    }
+    setGoboUniforms(u, v);
   }
+}
+
+/** Write gobo values into a shader's uniforms (those it has). */
+export function setGoboUniforms(u, v) {
+  if (!u || !("pnGoboOn" in u)) return;
+  u.pnGoboOn = v.pnGoboOn ?? 0;
+  if (v.pnGobo) u.pnGobo = v.pnGobo;
+  u.pnGoboTile = v.pnGoboTile ?? 0;
+  if ("pnGoboMode" in u) u.pnGoboMode = v.pnGoboMode ?? 0;
+  const vec = (k, d) => {
+    if (!(k in u)) return;
+    const val = v[k] ?? d;
+    if (!val) return;
+    if (u[k] instanceof Float32Array && u[k].length === val.length) u[k].set(val); else u[k] = new Float32Array(val);
+  };
+  vec("pnGoboFx", [0, 1]); vec("pnGoboPolar", [8, 1]); vec("pnGoboMove", [0, 0]);
+  vec("pnGoboA", null); vec("pnGoboB", null);
 }

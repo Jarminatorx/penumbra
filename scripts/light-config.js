@@ -556,7 +556,7 @@ function penumbraSections(app, root, doc) {
   keep("fieldset.pn-spot", kind === "spot", () => spot.buildSheetSection(doc, sectionUI));
   keep("fieldset.pn-target", kind === "target", () => spot.buildTargetSection(doc, sectionUI));
   keep("fieldset.pn-directional", kind === "directional", () => directional.buildSheetSection(doc, sectionUI));
-  keep("fieldset.pn-gobo", kind === "directional" || kind === "spot", () => gobo.buildSheetSection(doc, sectionUI, kind));
+  keep("fieldset.pn-gobo", kind === "directional" || kind === "spot" || kind === "point", () => gobo.buildSheetSection(doc, sectionUI, kind));
   keep("fieldset.pn-bounce", ["directional", "spot", "point"].includes(kind) && bounce.isActive(), () => bounce.buildSheetSection(doc, sectionUI));
   keep("fieldset.pn-soft-shadows", softShadows.isActive() && kind !== "target", () => softShadows.buildSheetSection(doc, sectionUI));
   keep(".pn-macro-section", kind !== "target", () => buildMacroSection(doc));

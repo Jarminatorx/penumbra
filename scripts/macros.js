@@ -4,7 +4,7 @@
  * - Drop a Macro on the slot (flags.penumbra.macro = its uuid); ▶ runs it with
  *   `scope.light` = this light's document (a script macro also gets `light`
  *   as a variable). ✕ clears the slot.
- * - Examples: ready-made macros (Siren sweep, Search, Scan, Pendulum, Breathe, Flash, Pulse, Aim at target),
+ * - Examples: ready-made macros (Siren sweep, Search, Scan, Pendulum, Breathe, Flash, Pulse, Gobo spin, Gobo drift, Aim at target),
  *   created on request in a "Penumbra" macro folder, to use as they are or to
  *   copy from. Run from the hotbar they act on the selected lights.
  * - API: api.macros.run(light), api.macros.installExamples().
@@ -92,6 +92,31 @@ for (const doc of lights) {
 }`
   },
   {
+    name: "Penumbra: Gobo spin",
+    img: "icons/svg/windmill.svg",
+    command: `// Penumbra example: the light's gobo turns (a mirror ball, a rotating lantern). Run again to stop.
+// Every client turns it from its own clock: no updates while it turns.
+${LIGHTS}
+const SPEED = 30;   // degrees per second (negative: the other way)
+for (const doc of lights) {
+  if (!doc.flags.penumbra?.gobo?.image || doc.flags.penumbra.gobo.image === "none") { ui.notifications.warn(\`\${doc.name || "Light"}: no gobo\`); continue; }
+  await doc.update({ "flags.penumbra.gobo.spin": Number(doc.flags.penumbra.gobo.spin) ? 0 : SPEED });
+}`
+  },
+  {
+    name: "Penumbra: Gobo drift",
+    img: "icons/svg/wind.svg",
+    command: `// Penumbra example: the light's gobo slides (leaves in a breeze, clouds; round a lamp it runs outwards). Run again to stop.
+// A spotlight's needs Tile on. Every client moves it from its own clock.
+${LIGHTS}
+const SPEED = 0.3, DIRECTION = 45;   // grid squares per second, towards (degrees: 0 east, 90 south)
+for (const doc of lights) {
+  if (!doc.flags.penumbra?.gobo?.image || doc.flags.penumbra.gobo.image === "none") { ui.notifications.warn(\`\${doc.name || "Light"}: no gobo\`); continue; }
+  const on = Number(doc.flags.penumbra.gobo.drift);
+  await doc.update({ "flags.penumbra.gobo.drift": on ? 0 : SPEED, "flags.penumbra.gobo.driftAngle": DIRECTION });
+}`
+  },
+  {
     name: "Penumbra: Aim at target",
     img: "icons/svg/target.svg",
     command: `// Penumbra example: aim a spotlight at your targeted token (hover a token, press T) and follow it.
@@ -107,6 +132,22 @@ for (const doc of lights) {
 }`
   }
 ];
+
+/**
+ * One example macro (by name), created in the "Penumbra" folder if it isn't
+ * there yet; its uuid. Presets use it to fill a light's Macro slot. GM.
+ */
+export async function exampleUuid(name) {
+  const ex = EXAMPLES.find(e => e.name === name);
+  if (!ex || !game.user?.isGM) return null;
+  let macro = game.macros?.find(m => m.name === name);
+  if (!macro) {
+    let folder = game.folders?.find(f => f.type === "Macro" && f.name === "Penumbra");
+    if (!folder) folder = await Folder.create({ name: "Penumbra", type: "Macro" });
+    macro = await Macro.create({ name: ex.name, type: "script", img: ex.img, command: ex.command, folder: folder?.id });
+  }
+  return macro?.uuid ?? null;
+}
 
 /** Create the example macros in a "Penumbra" folder (missing ones only). GM. */
 export async function installExamples() {

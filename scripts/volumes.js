@@ -573,6 +573,7 @@ function tick() {
     // Beam samples from how long the beam looks where it's drawn (hysteresis: no flicker while zooming).
     if (e.beam) e.samples = beamSamples(e.beam.dist * density, Q.maxSamples, e.samples);
     setUniforms(e, { uTime: time, uPx: px, uOctaves: Q.octaves, uSamples: e.samples ?? Q.maxSamples, uAlpha: base * (e.intensity ?? 1) * scalesFor(e.doc).glow });
+    goboTint(e);
     const onScreen = view ? intersectRect(e.rect, view) : e.rect;
     const screenPx = onScreen ? onScreen[2] * onScreen[3] * (zoom * res) ** 2 : 0;
     if (e.reduced) {
@@ -584,6 +585,28 @@ function tick() {
   }
   const st = state.stats;
   st.frames++; st.cpuMs += performance.now() - t0; st.softPx += softPx; st.motesPx += motesPx;
+}
+
+/**
+ * The light's gobo tints its air: its gobo uniforms (image, map, spin and drift
+ * as the light has them this frame) copied from its own shader, with its
+ * square. Nothing when it has none.
+ */
+function goboTint(e) {
+  const src = e.obj?.lightSource;
+  const layer = src?.layers?.illumination;
+  const lu = (layer?.shader ?? layer?.mesh?.shader)?.uniforms;
+  if (!lu || !(lu.pnGoboOn > 0) || !lu.pnGobo) {
+    if (e.goboOn) { setUniforms(e, { pnGoboOn: 0 }); e.goboOn = false; }
+    return;
+  }
+  const r = src.radius || src.data?.dim || 1;
+  e.goboRect ??= new Float32Array(3);
+  e.goboRect[0] = (src.data?.x ?? 0) - r; e.goboRect[1] = (src.data?.y ?? 0) - r; e.goboRect[2] = 2 * r;
+  const v = { pnGoboOn: lu.pnGoboOn, pnGobo: lu.pnGobo, pnGoboTile: lu.pnGoboTile ?? 0, pnGoboMode: lu.pnGoboMode ?? 0, uGoboRect: e.goboRect };
+  for (const k of ["pnGoboA", "pnGoboB", "pnGoboPolar", "pnGoboMove"]) if (lu[k]) v[k] = lu[k];
+  setUniforms(e, v);
+  e.goboOn = true;
 }
 
 /**

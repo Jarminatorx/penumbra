@@ -2,7 +2,12 @@
  * Light presets: a dropdown at the top of the light sheet.
  *
  * - Built-ins ship with the module (read-only): candle, torch, campfire,
- *   magic glow, siren, disco ball, church light.
+ *   magic glow, siren, disco ball, church light, lantern, canopy.
+ * - A built-in's moving part is a Penumbra flag (a sweep, a motion, a gobo's
+ *   spin or drift), not a Foundry animation, and `macro` names the example
+ *   macro that switches it on / off: applying fills the light's Macro slot
+ *   with it (created in the "Penumbra" macro folder if missing). Fire keeps
+ *   Foundry's flame and torch animations (what they're for).
  * - Your own presets live in the Data folder, outside the module
  *   (penumbra-presets/presets.json): they survive module updates and are
  *   shared by every world. GMs write them (File Browser upload permission).
@@ -16,6 +21,7 @@
  */
 
 import { MODULE_ID, lightKind } from "./shared.js";
+import { exampleUuid } from "./macros.js";
 
 const DIR = "penumbra-presets";
 const FILE = "presets.json";
@@ -51,18 +57,24 @@ export const BUILTINS = [
   { id: "campfire", name: "Campfire", kind: "point", grid: true,
     config: { color: "#ff8a2a", alpha: 0.5, dim: 6, bright: 3, animation: { type: "flame", speed: 3, intensity: 5, reverse: false } },
     flags: { shadows: { bulb: 1.2 }, volumes: vol({ sourceGlow: 1, motes: { brightness: 1.2, density: 0.6, scale: 0.7, drift: 3, tint: "#ffb060" }, mist: { brightness: 0.6, density: 0.5, scale: 2, drift: 1.5, tint: null } }), bounce: null } },
-  { id: "magic", name: "Magic glow", kind: "point", grid: true,
+  { id: "magic", name: "Magic glow", kind: "point", grid: true, macro: "Penumbra: Breathe",
     config: { color: "#9a6bff", alpha: 0.6, dim: 4, bright: 1.5, luminosity: 0.6, animation: { type: null, speed: 5, intensity: 5, reverse: false } },
     flags: { motion: { breathe: { period: 3, depth: 0.5 } }, shadows: { bulb: 0.6 }, volumes: vol({ falloff: "smooth", mist: { brightness: 1.2, density: 0.7, scale: 1, drift: 1.5, tint: "#b48cff" }, motes: { brightness: 0.8, density: 0.5, scale: 0.6, drift: 2, tint: "#e0d0ff" } }), bounce: null } },
-  { id: "siren", name: "Siren", kind: "spot", grid: true,
+  { id: "siren", name: "Siren", kind: "spot", grid: true, macro: "Penumbra: Siren sweep",
     config: { color: "#ff2020", alpha: 0.7, animation: { type: null, speed: 5, intensity: 5, reverse: false } },
     flags: { spot: { cone: 35, penumbra: 8, dropoff: 2, falloff: 0.5, pool: "bright", sweep: { speed: 180 } }, shadows: { bulb: 0.4 }, volumes: vol({ rays: { brightness: 1.5, density: 0.5, scale: 1, drift: 1, tint: null } }), bounce: null } },
-  { id: "disco", name: "Disco ball", kind: "point", grid: true,
-    config: { color: "#ffffff", alpha: 0.6, dim: 8, bright: 3, animation: { type: "rainbowswirl", speed: 5, intensity: 5, reverse: false } },
-    flags: { shadows: { bulb: 0.3 }, volumes: vol({ rays: { brightness: 1.2, density: 1, scale: 0.6, drift: 3, tint: null }, motes: { brightness: 1.5, density: 0.8, scale: 0.8, drift: 2, tint: null } }), bounce: null } },
+  { id: "disco", name: "Disco ball", kind: "point", grid: true, macro: "Penumbra: Gobo spin",
+    config: { color: "#ffffff", alpha: 0.6, dim: 8, bright: 3, animation: { type: null, speed: 5, intensity: 5, reverse: false } },
+    flags: { gobo: { image: "dots", projection: "around", copies: 3, spin: 20, blur: 0.1, gain: 1.8, strength: 1 }, shadows: { bulb: 0.3 }, volumes: vol({ rays: { brightness: 1.2, density: 1, scale: 0.6, drift: 3, tint: null }, motes: { brightness: 1.5, density: 0.8, scale: 0.8, drift: 2, tint: null } }), bounce: null } },
   { id: "church", name: "Church light", kind: "directional",
     config: { color: "#fff1d6", alpha: 0.5, animation: { type: null, speed: 5, intensity: 5, reverse: false } },
-    flags: { directional: { altitude: 55, orbit: "off" }, gobo: { image: "stained", path: "", scale: 6, strength: 1 }, shadows: { size: 1.5 }, volumes: vol({ rays: { brightness: 2, density: 0.6, scale: 1, drift: 0.5, tint: null }, motes: { brightness: 1, density: 0.5, scale: 1, drift: 0.5, tint: null }, mist: { brightness: 0.4, density: 0.4, scale: 3, drift: 0.5, tint: null } }), bounce: { mode: "on" } } }
+    flags: { directional: { altitude: 55, orbit: "off" }, gobo: { image: "stained", path: "", scale: 6, strength: 1 }, shadows: { size: 1.5 }, volumes: vol({ rays: { brightness: 2, density: 0.6, scale: 1, drift: 0.5, tint: null }, motes: { brightness: 1, density: 0.5, scale: 1, drift: 0.5, tint: null }, mist: { brightness: 0.4, density: 0.4, scale: 3, drift: 0.5, tint: null } }), bounce: { mode: "on" } } },
+  { id: "lantern", name: "Stained lantern", kind: "point", grid: true, macro: "Penumbra: Gobo spin",
+    config: { color: "#ffd9a0", alpha: 0.5, dim: 6, bright: 2, animation: { type: "torch", speed: 2, intensity: 2, reverse: false } },
+    flags: { gobo: { image: "stained", projection: "around", copies: 6, blur: 0.15, gain: 1.6, strength: 0.9 }, shadows: { bulb: 0.4 }, volumes: vol({ mist: { brightness: 0.5, density: 0.5, scale: 1.5, drift: 1, tint: null } }), bounce: null } },
+  { id: "canopy", name: "Forest canopy", kind: "directional", macro: "Penumbra: Gobo drift",
+    config: { color: "#fff6dc", alpha: 0.5, animation: { type: null, speed: 5, intensity: 5, reverse: false } },
+    flags: { directional: { altitude: 65, orbit: "off" }, gobo: { image: "leaves", scale: 8, drift: 0.15, driftAngle: 30, blur: 0.3, strength: 0.9 }, shadows: { size: 1 }, volumes: vol({ rays: { brightness: 1.2, density: 0.5, scale: 1, drift: 0.5, tint: null }, motes: { brightness: 0.6, density: 0.4, scale: 1, drift: 0.5, tint: null } }), bounce: { mode: "on" } } }
 ];
 
 /* -------------------------------------------- */
@@ -121,6 +133,11 @@ export async function applyPreset(doc, preset, { convert, available = () => true
   if (typeof preset.walls === "boolean") update.walls = preset.walls;
   if (typeof preset.vision === "boolean") update.vision = preset.vision;
   for (const k of FEATURE_FLAGS) if (preset.flags?.[k]) update[`flags.${MODULE_ID}.${k}`] = clone(preset.flags[k]);
+  // A built-in's example macro in the Macro slot (it switches the moving part on / off).
+  if (preset.macro) {
+    try { const uuid = await exampleUuid(preset.macro); if (uuid) update[`flags.${MODULE_ID}.macro`] = uuid; }
+    catch (err) { console.error(`${MODULE_ID} | presets | example macro ${preset.macro}`, err); }
+  }
   // Motions start now (motion.js).
   const motion = update[`flags.${MODULE_ID}.motion`];
   if (motion) for (const v of Object.values(motion)) if (v && typeof v === "object") v.epoch = Date.now();

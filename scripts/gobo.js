@@ -10,7 +10,12 @@
  *   tile:  a spotlight's image repeats past its frame (directional lights always repeat),
  *   blur:  0–1, out of focus (a few taps in the shader, plus a blurrier mip level),
  *   gain:  brightness of the light coming through (0–4: past 1 it washes towards white, all white at 4),
- *   strength: 0–1 (0 no effect, 1 the image's full colour)
+ *   strength: 0–1 (0 no effect, 1 the image's full colour),
+ *   projection: point lights: "around" (a lantern: the image wrapped round the light, `copies` times) |
+ *               "flat" (an overhead lamp through a grille: the image `scale` squares wide, repeating, centred on it),
+ *   copies: round the light (point lights, around),
+ *   spin:  degrees per second (turns the image: round the light, or the frame round its middle),
+ *   drift: grid squares per second the image slides (driftAngle: towards, degrees; round the light: outwards),
  * }
  *
  * - Directional light: the image repeats over the scene, its copies `scale`
@@ -19,18 +24,24 @@
  *   reaches the floor through openings, so each patch of light shows it.
  * - Spotlight: one image across the pool (a slide in a projector), turned and
  *   stretched with the beam; outside the image, dark.
+ * - Point light: round it (a lantern, `copies` times round, plain right at the
+ *   bulb) or flat (repeating, centred on it). Its shaders get the gobo here
+ *   (installPointGobos), as Spot and Directional do in their own classes.
+ * - Spin and drift: every client moves the image from its own clock (no
+ *   updates while it moves), one uniform write per moving light per frame.
+ *   Drift needs a repeating image (a single slide stays put).
  * - Built-ins are drawn at start-up in a canvas (seamless, the same on every
  *   client): no image files to ship or load.
  *
  * Shader side: projection.js (injectGobo); this file only picks the texture
  * and the map.
  */
-import { MODULE_ID } from "./shared.js";
-import { projMap } from "./projection.js";
+import { MODULE_ID, lightKind, wrapPath } from "./shared.js";
+import { projMap, goboShaderFor, setGoboUniforms } from "./projection.js";
 
 export const GOBO_MAX = 1024;
-export const GOBO_DEFAULTS = { image: "none", path: "", scale: 6, zoom: 1, tile: false, blur: 0, gain: 1, strength: 1 };
-export const BUILTIN_GOBOS = ["stained", "window", "leaves"];
+export const GOBO_DEFAULTS = { image: "none", path: "", scale: 6, zoom: 1, tile: false, blur: 0, gain: 1, strength: 1, projection: "around", copies: 6, spin: 0, drift: 0, driftAngle: 0 };
+export const BUILTIN_GOBOS = ["stained", "window", "leaves", "dots"];
 
 /** A light's gobo settings, or null when it has none. */
 export function goboConfig(doc) {
@@ -46,6 +57,11 @@ export function goboConfig(doc) {
   cfg.blur = Math.min(1, Math.max(0, Number(cfg.blur) || 0));
   const gain = Number(cfg.gain);
   cfg.gain = Number.isFinite(gain) ? Math.min(4, Math.max(0, gain)) : 1;
+  cfg.projection = cfg.projection === "flat" ? "flat" : "around";
+  cfg.copies = Math.min(48, Math.max(1, Math.round(Number(cfg.copies) || GOBO_DEFAULTS.copies)));
+  cfg.spin = Number(cfg.spin) || 0;
+  cfg.drift = Number(cfg.drift) || 0;
+  cfg.driftAngle = Number(cfg.driftAngle) || 0;
   if (!(cfg.strength > 0)) return null;
   return cfg;
 }
@@ -126,6 +142,24 @@ export function builtinPixels(name, size = 256) {
       const l = 0.18 + 0.82 * v;
       put((y * size + x) * 4, 255 * l, 250 * l, 225 * l);
     }
+  } else if (name === "dots") {
+    // A mirror ball's reflections: small soft bright spots on black, a few tinted (wrapping).
+    for (let i = 0; i < px.length; i += 4) put(i, 0, 0, 0);
+    const spots = [];
+    for (let i = 0; i < 90; i++) {
+      const t = rand();
+      spots.push({ x: rand() * size, y: rand() * size, r: size * (0.008 + 0.012 * rand()), c: t < 0.7 ? [255, 255, 255] : t < 0.8 ? [255, 120, 200] : t < 0.9 ? [120, 200, 255] : [255, 230, 120] });
+    }
+    for (const sp of spots) {
+      const R = Math.ceil(sp.r * 1.6);
+      for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+        const v = Math.max(0, 1 - Math.hypot(dx, dy) / (sp.r * 1.6));
+        if (!(v > 0)) continue;
+        const x = ((Math.round(sp.x) + dx) % size + size) % size, y = ((Math.round(sp.y) + dy) % size + size) % size;
+        const i = (y * size + x) * 4, k = Math.min(1, v * 1.8);
+        put(i, Math.max(px[i], sp.c[0] * k), Math.max(px[i + 1], sp.c[1] * k), Math.max(px[i + 2], sp.c[2] * k));
+      }
+    }
   } else {
     for (let i = 0; i < px.length; i += 4) put(i, 255, 255, 255);
   }
@@ -138,11 +172,20 @@ export function builtinPixels(name, size = 256) {
 
 const textures = new Map();   // key → { texture, loading }
 
-/** Repeating, with mipmaps (Blur reads a blurrier level; also no shimmer when the image is small on screen). */
-function repeat(texture) {
+/**
+ * Repeating, with mipmaps (Blur reads a blurrier level; also no shimmer when the image is small on screen), or
+ * without (round a point light: the angle's seam would pick the blurriest level along a line).
+ */
+function repeat(texture, mip = true) {
   const base = texture?.baseTexture;
-  if (base) { base.wrapMode = PIXI.WRAP_MODES.REPEAT; base.mipmap = PIXI.MIPMAP_MODES?.ON ?? 1; base.update?.(); }
+  if (base) { base.wrapMode = PIXI.WRAP_MODES.REPEAT; base.mipmap = mip ? (PIXI.MIPMAP_MODES?.ON ?? 1) : (PIXI.MIPMAP_MODES?.OFF ?? 0); base.update?.(); }
   return texture;
+}
+/** Its own texture of the same pixels (a separate base texture: mipmaps are per base texture). */
+function twin(texture, mip) {
+  const src = texture?.baseTexture?.resource?.source;
+  if (!src || !PIXI.BaseTexture) return texture;
+  return repeat(new PIXI.Texture(new PIXI.BaseTexture(src)), mip);
 }
 /** The nearest power of two (mipmaps and repeat on any GPU). */
 const pow2 = v => 2 ** Math.max(0, Math.round(Math.log2(Math.max(1, v))));
@@ -206,12 +249,14 @@ export function goboTint(doc) {
   return mean.map(v => 1 + (v / top - 1) * cfg.strength);
 }
 
-/** The texture for a gobo config, or null while it loads (lights refresh when it arrives). */
-export function goboTexture(cfg) {
+/** The texture for a gobo config, or null while it loads (lights refresh when it arrives). mip false: no mipmaps. */
+export function goboTexture(cfg, mip = true) {
   if (!cfg || !globalThis.PIXI) return null;
   const key = cfg.image === "custom" ? `custom:${cfg.path}` : cfg.image;
   const known = textures.get(key);
+  if (known && !mip) return known.texture ? (known.flat ??= twin(known.texture, false)) : null;
   if (known) return known.texture;
+  if (!mip) { goboTexture(cfg, true); return textures.get(key)?.texture ? goboTexture(cfg, false) : null; }
   if (BUILTIN_GOBOS.includes(cfg.image)) {
     // Sharp-edged ones at 512 (less blocky blown up); the soft leaves are fine at 256.
     const size = cfg.image === "leaves" ? 256 : 512, px = builtinPixels(cfg.image, size);
@@ -268,16 +313,150 @@ export function directionalGoboFrame(doc, dir) {
 /**
  * Uniform values for a light's gobo: `L` the light's square (x, y, r: what its
  * vUvs spans), `frame` where one copy of the image goes (projection.js frame:
- * centre, axis, half extents), `tile` repeat it or not.
+ * centre, axis, half extents), `tile` repeat it or not. `source`: the light
+ * source, so a spinning / drifting image is moved each frame (animate).
  */
-export function goboValues(doc, L, frame, { tile = false } = {}) {
+export function goboValues(doc, L, frame, { tile = false, source = null } = {}) {
   const cfg = goboConfig(doc);
-  if (!cfg || !frame) return { pnGoboOn: 0 };
+  if (!cfg || !frame) { if (source) animated.delete(source); return { pnGoboOn: 0 }; }
   const texture = goboTexture(cfg);
   if (!texture) return { pnGoboOn: 0 };
+  const tiled = tile || cfg.tile;
   const m = projMap(L, frame);
-  return { pnGoboOn: cfg.strength, pnGobo: texture, pnGoboA: m.pnProjA, pnGoboB: m.pnProjB, pnGoboTile: tile || cfg.tile ? 1 : 0,
-    pnGoboFx: new Float32Array([cfg.blur, cfg.gain]) };
+  if (source) {
+    if (cfg.spin || (cfg.drift && tiled)) animated.set(source, { cfg, L, frame, tiled, polar: false });
+    else animated.delete(source);
+  }
+  return { pnGoboOn: cfg.strength, pnGobo: texture, pnGoboA: m.pnProjA, pnGoboB: m.pnProjB, pnGoboTile: tiled ? 1 : 0,
+    pnGoboFx: new Float32Array([cfg.blur, cfg.gain]), pnGoboMode: 0 };
+}
+
+/** A point light's gobo: round it (a lantern) or flat (centred on it, repeating). */
+export function pointGoboValues(doc, source) {
+  const cfg = goboConfig(doc);
+  const r = source?.radius || source?.data?.dim || 1;
+  const L = { x: source?.data?.x ?? doc.x, y: source?.data?.y ?? doc.y, r };
+  if (!cfg) { animated.delete(source); return { pnGoboOn: 0 }; }
+  if (cfg.projection === "flat") {
+    const half = cfg.scale * (canvas?.dimensions?.size ?? 100) / 2;
+    return goboValues(doc, L, { cx: L.x, cy: L.y, ux: 1, uy: 0, a: half, b: half }, { tile: true, source });
+  }
+  const texture = goboTexture(cfg, false);
+  if (!texture) return { pnGoboOn: 0 };
+  // One image height from the bulb to the light's edge.
+  const polar = new Float32Array([cfg.copies, 1]);
+  if (cfg.spin || cfg.drift) animated.set(source, { cfg, L, polar: true });
+  else animated.delete(source);
+  return { pnGoboOn: cfg.strength, pnGobo: texture, pnGoboTile: 1, pnGoboFx: new Float32Array([cfg.blur, cfg.gain]),
+    pnGoboMode: 1, pnGoboPolar: polar, pnGoboMove: new Float32Array(polarMove(cfg, L, nowSeconds())) };
+}
+
+/* -------------------------------------------- */
+/*  Spin and drift                              */
+/* -------------------------------------------- */
+
+/** Moving gobos: light source → what moves it. */
+const animated = new Map();
+const nowSeconds = () => Date.now() / 1000;
+
+/** Round the light: [spin in copies' widths, drift outwards in image heights], each wrapped to 0–1. */
+function polarMove(cfg, L, t) {
+  const turn = ((cfg.spin * t / 360) * cfg.copies) % 1;
+  const out = ((cfg.drift * (canvas?.dimensions?.size ?? 100) * t) / Math.max(1, L.r)) % 1;
+  return [turn, out];
+}
+
+/**
+ * A frame turned by spin and slid by drift at time t (seconds): the frame's
+ * axes turn round its middle; the slide (world px) is wrapped to one copy of
+ * the image along each axis, so numbers stay small.
+ */
+export function movedFrame(frame, cfg, t, tiled = true, grid = canvas?.dimensions?.size ?? 100) {
+  const ang = (cfg.spin || 0) * t * Math.PI / 180;
+  const c = Math.cos(ang), s = Math.sin(ang);
+  const ux = frame.ux * c - frame.uy * s, uy = frame.ux * s + frame.uy * c;
+  let cx = frame.cx, cy = frame.cy;
+  if (tiled && cfg.drift) {
+    const d = cfg.drift * grid * t, da = (cfg.driftAngle || 0) * Math.PI / 180;
+    const dx = Math.cos(da) * d, dy = Math.sin(da) * d;
+    const vx = -uy, vy = ux;
+    const along = ((dx * ux + dy * uy) % (2 * frame.a)), across = ((dx * vx + dy * vy) % (2 * frame.b));
+    cx += along * ux + across * vx; cy += along * uy + across * vy;
+  }
+  return { ...frame, ux, uy, cx, cy };
+}
+
+/** Each frame: move the moving gobos (their light's layer shaders). */
+function animate() {
+  if (!animated.size) return;
+  const t = nowSeconds();
+  for (const [src, a] of animated) {
+    if (!src || src.destroyed || !src.layers) { animated.delete(src); continue; }
+    let v;
+    if (a.polar) v = { pnGoboMove: polarMove(a.cfg, a.L, t) };
+    else { const m = projMap(a.L, movedFrame(a.frame, a.cfg, t, a.tiled)); v = { pnGoboA: m.pnProjA, pnGoboB: m.pnProjB }; }
+    for (const layer of Object.values(src.layers)) {
+      const u = (layer?.shader ?? layer?.mesh?.shader)?.uniforms;
+      if (!u || !("pnGoboOn" in u) || !(u.pnGoboOn > 0)) continue;
+      for (const [k, val] of Object.entries(v)) { if (u[k] instanceof Float32Array) u[k].set(val); else u[k] = new Float32Array(val); }
+    }
+  }
+}
+
+/* -------------------------------------------- */
+/*  Point lights                                */
+/* -------------------------------------------- */
+
+const isPointLight = src => {
+  const doc = src?.object?.document;
+  return doc?.documentName === "AmbientLight" && lightKind(doc) === "point";
+};
+
+/**
+ * Point lights' shaders get the gobo (off unless the light has one: one
+ * uniform test per pixel), and their uniforms from pointGoboValues. Spot and
+ * Directional set their own (their classes inject it already). Also starts
+ * the spin / drift ticker.
+ */
+export function installPointGobos() {
+  const P = "foundry.canvas.sources.PointLightSource.prototype";
+  wrapPath(`${P}._configureShaders`, function (wrapped, ...args) {
+    const shaders = wrapped(...args);
+    for (const k of Object.keys(shaders ?? {})) shaders[k] = goboShaderFor(shaders[k]);
+    return shaders;
+  });
+  // v14 creates layer shaders when it draws the meshes: make sure each can take a gobo.
+  wrapPath(`${P}._drawMesh`, function (wrapped, layerId, ...args) {
+    const mesh = wrapped(layerId, ...args);
+    try {
+      const sh = mesh?.shader;
+      if (sh?.uniforms && !("pnGoboOn" in sh.uniforms)) {
+        const Cls = goboShaderFor(sh.constructor);
+        if (Cls !== sh.constructor && typeof Cls.create === "function") {
+          const ns = Cls.create();
+          for (const [k, v] of Object.entries(sh.uniforms)) if (k in ns.uniforms) ns.uniforms[k] = v;
+          mesh.shader = ns;
+          const layer = typeof layerId === "string" ? this.layers?.[layerId] : null;
+          if (layer && "shader" in layer) layer.shader = ns;
+        }
+      }
+      if (isPointLight(this) && mesh?.shader?.uniforms) setGoboUniforms(mesh.shader.uniforms, pointGoboValues(this.object.document, this));
+    } catch (err) { console.error(`${MODULE_ID} | gobo | point light mesh`, err); }
+    return mesh;
+  });
+  wrapPath(`${P}._updateCommonUniforms`, function (wrapped, shader, ...args) {
+    const out = wrapped(shader, ...args);
+    try { if (isPointLight(this) && shader?.uniforms && "pnGoboOn" in shader.uniforms) setGoboUniforms(shader.uniforms, pointGoboValues(this.object.document, this)); }
+    catch (err) { console.error(`${MODULE_ID} | gobo | point light uniforms`, err); }
+    return out;
+  });
+  // Flag changes don't re-initialize a light on their own.
+  Hooks.on("updateAmbientLight", (doc, changes) => {
+    if (foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.gobo`) || foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.-=gobo`)) doc.object?.initializeLightSource?.();
+  });
+  Hooks.on("canvasTearDown", () => animated.clear());
+  const ticker = globalThis.PIXI?.Ticker?.shared;
+  ticker?.add?.(animate);
 }
 
 /** A spotlight's pool frame scaled by its gobo's Zoom (2: the image twice as big, cropped by the pool). */
@@ -295,7 +474,7 @@ const L = k => game.i18n.localize(`PENUMBRA.Gobo.${k}`);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 /**
- * The Gobo section (spotlights and directional lights). Fields are named after
+ * The Gobo section (point lights, spotlights and directional lights). Fields are named after
  * the flags, so the sheet previews and saves them like its own.
  * @param {object} ui  light-config's section helpers (row, select, range)
  */
@@ -305,27 +484,47 @@ export function buildSheetSection(doc, ui, kind) {
   const fieldset = document.createElement("fieldset");
   fieldset.className = "pn-section pn-gobo";
   fieldset.dataset.pnKey = "pn:gobo";
-  const choices = [["none", L("None")], ["stained", L("Stained")], ["window", L("Window")], ["leaves", L("Leaves")], ["custom", L("Custom")]];
+  const choices = [["none", L("None")], ["stained", L("Stained")], ["window", L("Window")], ["leaves", L("Leaves")], ["dots", L("Dots")], ["custom", L("Custom")]];
   const pathControl = `<div class="pn-gobo-path" style="display:flex;gap:4px;align-items:center;width:100%">
     <input type="text" name="${name("path")}" value="${esc(g.path)}" placeholder="${esc(L("PathPlaceholder"))}" style="flex:1">
     <button type="button" class="pn-gobo-browse" data-tooltip="${esc(L("Browse"))}" style="flex:0 0 auto;width:28px"><i class="fas fa-file-import"></i></button></div>`;
+  const point = kind === "point";
+  // Scale: directional and flat point lights in squares per copy; a spotlight's across its pool.
+  const scaleRow = kind === "spot" ? ui.row(L("Scale"), L("ZoomHint"), ui.range(name("zoom"), g.zoom, 0.25, 4, 0.05, "×"))
+    : ui.row(L("Scale"), L("ScaleHint"), ui.range(name("scale"), g.scale, 1, 40, 0.5, L("ScaleUnit")), { cls: point ? "pn-gobo-flat" : "" });
   fieldset.innerHTML = `<legend><i class="fas fa-shapes pn-icon"></i>${L("Section")}</legend>
     <div class="pn-grid">
       ${ui.row(L("Image"), L("ImageHint"), ui.select(name("image"), g.image, choices))}
       ${ui.row(L("Path"), L("PathHint"), pathControl, { cls: "pn-gobo-custom" })}
-      ${kind === "directional" ? ui.row(L("Scale"), L("ScaleHint"), ui.range(name("scale"), g.scale, 1, 40, 0.5, L("ScaleUnit")))
-        : ui.row(L("Scale"), L("ZoomHint"), ui.range(name("zoom"), g.zoom, 0.25, 4, 0.05, "×"))}
-      ${kind === "directional" ? "" : ui.row(L("Tile"), L("TileHint"), `<input type="checkbox" name="${name("tile")}" ${g.tile === true || g.tile === "true" ? "checked" : ""}>`)}
+      ${point ? ui.row(L("Projection"), L("ProjectionHint"), ui.select(name("projection"), g.projection === "flat" ? "flat" : "around", [["around", L("Around")], ["flat", L("Flat")]])) : ""}
+      ${point ? ui.row(L("Copies"), L("CopiesHint"), ui.range(name("copies"), g.copies, 1, 24, 1, "×"), { cls: "pn-gobo-around" }) : ""}
+      ${scaleRow}
+      ${kind === "spot" ? ui.row(L("Tile"), L("TileHint"), `<input type="checkbox" name="${name("tile")}" ${g.tile === true || g.tile === "true" ? "checked" : ""}>`) : ""}
+      ${ui.row(L("Spin"), L("SpinHint"), ui.range(name("spin"), g.spin, -180, 180, 1, "°/s"))}
+      ${ui.row(L("Drift"), L("DriftHint"), ui.range(name("drift"), g.drift, 0, 4, 0.05, L("DriftUnit")), { cls: "pn-gobo-drift" })}
+      ${ui.row(L("DriftAngle"), L("DriftAngleHint"), ui.range(name("driftAngle"), g.driftAngle, 0, 360, 5, "°"), { cls: "pn-gobo-drift-angle" })}
       ${ui.row(L("Blur"), L("BlurHint"), ui.range(name("blur"), g.blur, 0, 1, 0.05))}
       ${ui.row(L("Brightness"), L("BrightnessHint"), ui.range(name("gain"), g.gain, 0, 4, 0.05))}
       ${ui.row(L("Strength"), L("StrengthHint"), ui.range(name("strength"), g.strength, 0, 1, 0.05))}
     </div>`;
   const image = fieldset.querySelector(`[name="${name("image")}"]`);
   const path = fieldset.querySelector(`[name="${name("path")}"]`);
+  const projection = fieldset.querySelector(`[name="${name("projection")}"]`);
+  const tile = fieldset.querySelector(`[name="${name("tile")}"]`);
   const sync = () => {
     fieldset.querySelector(".pn-gobo-custom")?.classList.toggle("pn-na", image.value !== "custom");
     for (const el of fieldset.querySelectorAll(".pn-grid > :not(:first-child)")) if (!el.classList.contains("pn-gobo-custom")) el.classList.toggle("pn-na", image.value === "none");
+    if (image.value === "none") return;
+    const around = point && projection?.value !== "flat";
+    fieldset.querySelector(".pn-gobo-around")?.classList.toggle("pn-na", !around);
+    fieldset.querySelector(".pn-gobo-flat")?.classList.toggle("pn-na", around);
+    // Drift slides a repeating image (a single slide stays put); round a lamp it runs outwards (no direction).
+    const repeats = kind !== "spot" || !!tile?.checked;
+    fieldset.querySelector(".pn-gobo-drift")?.classList.toggle("pn-na", !repeats);
+    fieldset.querySelector(".pn-gobo-drift-angle")?.classList.toggle("pn-na", !repeats || around);
   };
+  projection?.addEventListener("change", sync);
+  tile?.addEventListener("change", sync);
   image.addEventListener("change", sync);
   sync();
   fieldset.querySelector(".pn-gobo-browse")?.addEventListener("click", () => {

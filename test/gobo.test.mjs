@@ -3,7 +3,7 @@
 // Run: node test/gobo.test.mjs   (PLAYWRIGHT_PATH to override)
 import { createRequire } from "node:module";
 globalThis.canvas = { dimensions: { size: 100, sceneRect: { x: 0, y: 0, width: 2000, height: 1000 } } };
-const { goboConfig, builtinPixels, directionalGoboFrame, zoomFrame } = await import("../scripts/gobo.js");
+const { goboConfig, builtinPixels, directionalGoboFrame, zoomFrame, movedFrame, pointGoboValues } = await import("../scripts/gobo.js");
 const { injectGobo, projectSource, projMap, projectUvs } = await import("../scripts/projection.js");
 const { injectMask } = await import("../scripts/soft-geometry.js");
 const require = createRequire(import.meta.url);
@@ -39,6 +39,23 @@ const zf = zoomFrame(doc({ image: "window", zoom: 2 }), { cx: 0, cy: 0, ux: 1, u
 check(zf.a === 20 && zf.b === 10, "spotlight Scale 2: the image's frame twice as big");
 const dflt = goboConfig(doc({ image: "window" }));
 check(dflt.zoom === 1 && dflt.tile === false && dflt.blur === 0 && dflt.gain === 1, "defaults: as before (fills the pool once, sharp, brightness 1)");
+
+// Point lights, spin and drift.
+{
+  const c = goboConfig(doc({ image: "dots", projection: "flat", copies: 7.6, spin: 30, drift: 1, driftAngle: 90 }));
+  check(c.projection === "flat" && c.copies === 8 && c.spin === 30 && c.drift === 1 && goboConfig(doc({ image: "dots" })).projection === "around", "point-light settings: projection (around by default), copies (whole), spin, drift");
+  const dots = builtinPixels("dots", 64);
+  let bright = 0, dark = 0;
+  for (let i = 0; i < dots.length; i += 4) { if (dots[i] > 200) bright++; else if (dots[i] < 10) dark++; }
+  check(bright > 0 && dark > bright * 5, `mirror-ball dots: bright spots on black (${bright} bright, ${dark} dark texels)`);
+  const fr = { cx: 0, cy: 0, ux: 1, uy: 0, a: 50, b: 50 };
+  const turned = movedFrame(fr, { spin: 90, drift: 0 }, 1, true, 100);
+  check(Math.abs(turned.ux) < 1e-9 && Math.abs(turned.uy - 1) < 1e-9 && turned.cx === 0, `spin: 90°/s turns the frame a quarter in 1 s (${turned.ux.toFixed(3)}, ${turned.uy.toFixed(3)})`);
+  const slid = movedFrame(fr, { spin: 0, drift: 0.25, driftAngle: 0 }, 1, true, 100);
+  const wrapped = movedFrame(fr, { spin: 0, drift: 1.25, driftAngle: 0 }, 1, true, 100);
+  const still = movedFrame(fr, { spin: 0, drift: 1, driftAngle: 0 }, 1, false, 100);
+  check(Math.abs(slid.cx - 25) < 1e-9 && Math.abs(wrapped.cx - 25) < 1e-9 && still.cx === 0, `drift: slides (wrapped to one copy: ${slid.cx}, ${wrapped.cx}); a single slide stays put`);
+}
 
 const frag = `precision mediump float;
 varying vec2 vUvs;
@@ -97,6 +114,30 @@ const run = (tile, fx = [0, 1], fs = out, mask = null) => page.evaluate(([fs, A,
 const at = (res, wx, wy) => { const i = Math.floor((wx + 100) / 200 * 64), j = Math.floor((wy + 100) / 200 * 64), o = (j * 64 + i) * 4; return [res.px[o], res.px[o + 1], res.px[o + 2]]; };
 const tiled = await run(1), single = await run(0), dimmer = await run(1, [0, 0.5]), blurred = await run(1, [1, 1]);
 const brighter = await run(1, [0, 2]), white = await run(1, [0, 4]);
+// Round the light (a lantern): a red / blue image, 2 copies round: quarters alternate by angle; plain at the bulb.
+const polar = await page.evaluate(([fs]) => {
+  const N = 64, cv = document.createElement("canvas"); cv.width = cv.height = N;
+  const gl = cv.getContext("webgl", { preserveDrawingBuffer: true });
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return gl.getShaderParameter(o, gl.COMPILE_STATUS) ? [o, null] : [o, gl.getShaderInfoLog(o)]; };
+  const [v] = sh(gl.VERTEX_SHADER, "attribute vec2 aPos; varying vec2 vUvs; void main() { vUvs = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }");
+  const [f, fe] = sh(gl.FRAGMENT_SHADER, fs);
+  if (fe) return { error: fe };
+  const p = gl.createProgram(); gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p); gl.useProgram(p);
+  const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(p, "aPos"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  // Left half red, right half blue (any height).
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 2, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 0, 0, 255, 0, 0, 255, 255]));
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+  const U = n => gl.getUniformLocation(p, n);
+  gl.uniform1i(U("pnGobo"), 0); gl.uniform1f(U("pnGoboOn"), 1); gl.uniform1f(U("pnGoboTile"), 1); gl.uniform2fv(U("pnGoboFx"), [0, 1]);
+  gl.uniform1f(U("pnGoboMode"), 1); gl.uniform2fv(U("pnGoboPolar"), [2, 1]); gl.uniform2fv(U("pnGoboMove"), [0, 0]);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  const px = new Uint8Array(N * N * 4); gl.readPixels(0, 0, N, N, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  return { px: [...px] };
+}, [out]);
 // With Soft Shadows (either patch first): in a shadow (darkness 0.8), what gets through is plain light, not the image.
 const softFirst = injectGobo(injectMask(frag)), goboFirst = injectMask(injectGobo(frag));
 const shadowA = await run(1, [0, 3], softFirst, { r: 255, enabled: 1.2 }), shadowB = await run(1, [0, 3], goboFirst, { r: 255, enabled: 1.2 });
@@ -118,6 +159,12 @@ else {
   const sa = at(shadowA, -12, -12), sb = at(shadowB, -12, -12), ls = at(litSoft, -12, -12);
   check([sa, sb].every(p => p.every(v => Math.abs(v - 51) < 6)), `in a shadow: plain light (0.2 of it), no image or brightness, either patch first (${sa} / ${sb})`);
   check(isRed(ls), `lit, with Soft Shadows: the image (${ls})`);
+  if (polar.error) check(false, `GLSL (round the light): ${polar.error}`);
+  else {
+    // Angle from the light's centre (world 0,0): 0–90° first copy's left half (red), 90–180° its right half (blue)...
+    const p1 = at(polar, 60, 20), p2 = at(polar, -20, 60), p3 = at(polar, -60, -20), p4 = at(polar, 20, -60), c = at(polar, 0, 0);
+    check(isRed(p1) && isBlue(p2) && isRed(p3) && isBlue(p4) && c.every(x => x > 200), `round the light: the image twice round, by angle; plain at the bulb (${[p1, p2, p3, p4, c].map(q => q.join(",")).join(" | ")})`);
+  }
 }
 console.log(fails ? `gobo: ${fails} FAILED` : `gobo: ${passes} passed`);
 process.exit(fails ? 1 : 0);

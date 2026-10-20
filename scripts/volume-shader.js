@@ -30,6 +30,8 @@
  * An element at brightness 0 skips its noise entirely.
  */
 
+import { goboGlsl, GOBO_UNIFORMS } from "./projection.js";
+
 export const VERTEX = `
 precision highp float;
 attribute vec2 aVertexPosition;
@@ -99,6 +101,8 @@ uniform float uOctaves;   // noise layers for mist (2 or 3)
 uniform float uSamples;   // spot: beam samples for this light (<= MAX_SAMPLES)
 uniform float uMoteWide;  // 1 when motes can spill into neighbouring cells
 uniform float uSeed;      // per light, so lights don't look alike
+uniform vec3 uGoboRect;   // the light's square (x, y, size): its gobo (copied from the light) tints the air
+${goboGlsl("texture2D")}
 
 float hash12(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -333,6 +337,8 @@ void main() {
   }
 #endif
 
+  // Through a gobo: the air takes the image's colours (one texture read; the light's own map, spin and drift).
+  if (pnGoboOn > 0.0) col *= pnGoboColour(pnGoboUv((vWorld - uGoboRect.xy) / uGoboRect.z));
   col = clamp(col * uAlpha, 0.0, 1.0);
   gl_FragColor = vec4(col, max(col.r, max(col.g, col.b)));
 }
@@ -348,6 +354,7 @@ export function defaultUniforms() {
     uKind: 0, uOrigin: new Float32Array([0, 0]), uAxis: new Float32Array([1, 0]),
     uLength: 100, uSpread: 0.3, uBeamOn: 0, uBeamAxis: new Float32Array([0, 0, -1]), uBeamH: 1, uBeamCos: new Float32Array([0.95, 0.9]), uBeamDrop: 0, uBeamNorm: 1, uBlur: 50, uGlow: 0.5, uTintR: new Float32Array([1, 1, 1, 0]), uTintM: new Float32Array([1, 1, 1, 0]), uTintF: new Float32Array([1, 1, 1, 0]), uFanApex: new Float32Array([0, 0]), uFanDist: 0, uFalloff: 3, uDistance: 100, uColor: new Float32Array([1, 1, 1]),
     uRays: new Float32Array([1, 0.5, 1, 1]), uMotes: new Float32Array([0.8, 0.5, 1, 1]), uMist: new Float32Array([0.7, 0.5, 1, 1]),
-    uGrid: 100, uTime: 0, uAlpha: 1, uPx: 1, uOctaves: 3, uSeed: 0, uSamples: 8, uMoteWide: 1
+    uGrid: 100, uTime: 0, uAlpha: 1, uPx: 1, uOctaves: 3, uSeed: 0, uSamples: 8, uMoteWide: 1,
+    uGoboRect: new Float32Array([0, 0, 1]), ...GOBO_UNIFORMS()
   };
 }
