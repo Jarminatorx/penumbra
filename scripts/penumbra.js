@@ -22,7 +22,7 @@
  * api.status() is there from init: which features are on, started, or failed (and why).
  */
 
-import { MODULE_ID, LEGACY_IDS, featureOn, running, registerGeneralSettings } from "./shared.js";
+import { MODULE_ID, LEGACY_IDS, featureOn, running, registerGeneralSettings, installSettingsPreview } from "./shared.js";
 import * as softShadows from "./soft-shadows.js";
 import * as spot from "./spot.js";
 import * as directional from "./directional.js";
@@ -84,6 +84,7 @@ Hooks.once("init", () => {
   try { motion.init(); } catch (err) { console.error(`${MODULE_ID} | motions failed to start`, err); }
   try { live.init(); } catch (err) { console.error(`${MODULE_ID} | live changes failed to start`, err); }
   try { follow.init(); } catch (err) { console.error(`${MODULE_ID} | follow failed to start`, err); }
+  installSettingsPreview();
   lightConfig.init();
   sceneConfig.init();
   // Foundry's Performance Mode changing moves "auto" quality too.

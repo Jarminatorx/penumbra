@@ -158,6 +158,16 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       }
       prev = now;
     }
+    // Areas never creep (0.25.0: merged areas kept growing out onto open ground, persistent bright patches).
+    const first = new Map(), crept = [];
+    for (let rot = 0; rot < 360; rot += 3) {
+      planLight({ kind: "directional", rotation: rot, altitude: B.lights.directional.altitude }, regions);
+      for (const r of regions) {
+        if (!first.has(r.id)) first.set(r.id, r.area);
+        else if (r.area > 1.4 * first.get(r.id)) crept.push(`#${r.id} ${(first.get(r.id) / g / g).toFixed(0)}→${(r.area / g / g).toFixed(0)} sq at ${rot}°`);
+      }
+    }
+    check(crept.length === 0, `known areas don't creep as the light turns round (${crept.length}: ${crept.slice(0, 5).join("; ")})`);
     check(jumps.length === 0, `directional light turned 1° at a time (40°–130°): each room's bounce area keeps its shape (${jumps.length}: ${jumps.slice(0, 6).join("; ")})`);
   }
 

@@ -92,6 +92,17 @@ uniform vec2 pnGoboB;
 uniform float pnGoboTile;
 uniform vec2 pnGoboFx;   // blur (0-1), brightness (0-4)
 float pnGoboNoise() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); }
+// One tap: the image (dark outside a single slide), as a filter (Strength), then Brightness: up to 1 it
+// scales the light through; past 1 it scales on and washes towards white (all white at 4). Per tap, so
+// Blur softens the result: dark lines blur as well as colours (a bright filter clamps; blurring before
+// brightening left the lead lines sharp).
+vec3 pnGoboTap(vec2 g, float bias) {
+  vec3 c = ${tex}(pnGobo, g, bias).rgb;
+  if (pnGoboTile < 0.5 && (g.x < 0.0 || g.y < 0.0 || g.x > 1.0 || g.y > 1.0)) c = vec3(0.0);
+  vec3 f = mix(vec3(1.0), c, pnGoboOn);
+  float b = pnGoboFx.y;
+  return b <= 1.0 ? f * b : mix(min(f * b, vec3(1.0)), vec3(1.0), clamp((b - 1.0) / 3.0, 0.0, 1.0));
+}
 // The light's filter at a point of its square; lit: how much of the light gets there unshadowed (Soft
 // Shadows), so what a shadow lets through stays plain light.
 vec3 penumbraGobo(vec2 uv, float lit) {
@@ -102,21 +113,12 @@ vec3 penumbraGobo(vec2 uv, float lit) {
   float r = 0.0015 + 0.06 * pnGoboFx.x;
   float bias = 3.0 * pnGoboFx.x;
   float a = 6.2832 * pnGoboNoise();
-  vec3 c = ${tex}(pnGobo, g, bias).rgb * 0.2;
+  vec3 f = pnGoboTap(g, bias) * 0.2;
   for (int i = 0; i < 6; i++) {
     float t = a + float(i) * 1.0472;
     float rr = r * (i == 0 || i == 2 || i == 4 ? 1.0 : 0.55);
-    c += ${tex}(pnGobo, g + rr * vec2(cos(t), sin(t)), bias).rgb * (0.8 / 6.0);
+    f += pnGoboTap(g + rr * vec2(cos(t), sin(t)), bias) * (0.8 / 6.0);
   }
-  if (pnGoboTile < 0.5) {
-    vec2 o = max(-g, g - 1.0);
-    c *= 1.0 - smoothstep(0.0, max(0.002, r), max(o.x, o.y));
-  }
-  vec3 f = mix(vec3(1.0), c, pnGoboOn);
-  // Brightness: up to 1 it scales the light through; past 1 it scales on and then washes towards white
-  // (all white at 4).
-  float b = pnGoboFx.y;
-  f = b <= 1.0 ? f * b : mix(min(f * b, vec3(1.0)), vec3(1.0), clamp((b - 1.0) / 3.0, 0.0, 1.0));
   return mix(vec3(1.0), f, clamp(lit, 0.0, 1.0));
 }
 `;

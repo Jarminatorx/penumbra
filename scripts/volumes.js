@@ -35,7 +35,7 @@
 
 import { VERTEX, fragmentSource, defaultUniforms } from "./volume-shader.js";
 import { DEFAULTS, ELEMENTS, FALLOFF, normalizeVolume, isVisible, volumeFrame, intersectRect, sceneAlpha, falloffDistance, beamNorm, tintRGB, fanApex, beamSamples, motesWide, QUALITY } from "./volume-geometry.js";
-import { MODULE_ID, LEGACY_IDS, readFlag, lightKind, running, pxPerUnit, quality, qualityLevel, debugOn } from "./shared.js";
+import { MODULE_ID, LEGACY_IDS, readFlag, lightKind, running, pxPerUnit, quality, qualityLevel, debugOn, previewedSetting, liveSwitch } from "./shared.js";
 import { scalesFor } from "./motion.js";
 
 const FEATURE = "volumes";
@@ -46,7 +46,8 @@ const LEGACY_KEY = "volume";
 const S = k => `${FEATURE}.${k}`;
 
 const L = key => game.i18n.localize(`PENUMBRA.Volumes.${key}`);
-const setting = key => game.settings.get(MODULE_ID, S(key));
+// The settings window's unsaved value first (live preview).
+const setting = key => previewedSetting(S(key));
 
 let debug = false;
 const logged = new Set();
@@ -532,7 +533,8 @@ function renderSoft(e, view, density) {
 /** Per frame: catch changes, then time, zoom, darkness, beam samples; draw the low-resolution parts. */
 function tick() {
   if (!state.root) return;
-  const on = setting("thisClient");
+  // Volumetrics switched off (world, live once started) or off for this client.
+  const on = setting("thisClient") && setting("enabled") !== false;
   state.root.visible = on;
   if (!on) return;
   const t0 = performance.now();
@@ -1005,6 +1007,9 @@ function onLightChange(doc, changes) {
 export function init() {
   debug = debugOn();
   Hooks.on("penumbraDebug", v => { debug = v; });
+  // Live: the settings window's unsaved values, and the world switch without a reload (it hides / shows).
+  Hooks.on("penumbraSettingsPreview", key => { if (!key || key.startsWith(`${FEATURE}.`)) scheduleSync(); });
+  liveSwitch(FEATURE, scheduleSync);
   Hooks.on("penumbraQuality", scheduleSync);
   Hooks.on("canvasReady", drawRoot);
   Hooks.on("canvasTearDown", () => { tearDown(); overrides.clear(); coreLive.clear(); sheets.clear(); proxies.clear(); previewOff.clear(); stopWatch(); });

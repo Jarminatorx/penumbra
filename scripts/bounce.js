@@ -31,7 +31,7 @@
  * placeable and wall heights through softHooks.
  */
 
-import { MODULE_ID, makeLogger, readFlag, flagField, wrapPath, lightKind, softHooks, visualized, quality, qualityLevel, debugOn, isInteracting } from "./shared.js";
+import { MODULE_ID, makeLogger, readFlag, flagField, wrapPath, lightKind, softHooks, visualized, quality, qualityLevel, debugOn, isInteracting, previewedSetting, liveSwitch } from "./shared.js";
 import * as geo from "./bounce-geometry.js";
 import { parallelLitPolygon } from "./directional-geometry.js";
 import { goboTint } from "./gobo.js";
@@ -78,7 +78,8 @@ export const isActive = () => active;
  */
 const LOOK = ["strength", "floorBlend", "toe"];
 const KINDS = { directional: "directional", spot: "spot", point: "point", token: "tokens" };
-const worldGet = k => { try { return game.settings.get(MODULE_ID, S(k)); } catch { return undefined; } };
+// The settings window's unsaved value first (live preview).
+const worldGet = k => { try { return previewedSetting(S(k)); } catch { return undefined; } };
 const sceneBounce = () => canvas?.scene?.flags?.[MODULE_ID]?.[FLAG_KEY] ?? {};
 const given = v => v !== null && v !== undefined && v !== "";
 
@@ -766,6 +767,13 @@ function rebuild() {
   state.plans = [];
   state.merged = [];
   if (!canvas?.ready || !canvas.lighting) { clearSources(); drawDebug(); return; }
+  // Switched off (live once started: no reload).
+  if (worldGet("enabled") === false) {
+    const had = state.sources.size;
+    clearSources(); finish();
+    if (had) canvas.perception.update({ refreshLighting: true, refreshVision: true });
+    return;
+  }
   const key = `${canvas.scene?.id}|${canvas.level?.id ?? ""}`;
   if (state.regionsKey !== key) { state.regions = []; state.regionsKey = key; clearSources(); }
   loadFloor();
@@ -1002,6 +1010,9 @@ export function init() {
     if (scene === canvas?.scene && foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.${FLAG_KEY}`)) schedule();
   });
   Hooks.on("penumbraVisualize", () => drawDebug());
+  // Live: the settings window's unsaved values, and the world switch without a reload.
+  Hooks.on("penumbraSettingsPreview", key => { if (!key || key.startsWith(`${FEATURE}.`)) schedule(0); });
+  liveSwitch(FEATURE, () => schedule(0));
   // The halo follows a directional light's mask whenever Soft Shadows redraws it.
   softHooks.onMaskDrawn = source => { if (state.sources.size) followMasks(source); };
   Hooks.on("penumbraQuality", () => { if (active) followMasks(); });

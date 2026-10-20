@@ -171,7 +171,8 @@ export const isActive = () => active;
 /*  Bulb ring: a dotted circle at a point light's bulb size                     */
 /* -------------------------------------------- */
 
-const RING = Symbol(`${MODULE_ID}.bulbRing`);
+let ringGfx = null;
+let ringFrame = 0;
 
 /** A point light's bulb radius in px (0: no soft shadows, or not a plain point light). */
 export function bulbRadiusOf(light) {
@@ -183,43 +184,46 @@ export function bulbRadiusOf(light) {
 }
 
 /**
- * The ring on the light (always on: point lights are hard to see): dashes about
- * 10 px long, redrawn only when the radius changes.
+ * Bulb rings: a dotted circle at each point light's bulb size, GM only, while
+ * the Lighting layer is active (where lights show). One Graphics on the
+ * interface layer, in scene coordinates (not inside each light's own display
+ * object, whose layout Foundry owns), redrawn at most once a frame.
  */
-function drawBulbRing(light) {
-  try {
-    if (!light || light.destroyed) return;
-    const r = bulbRadiusOf(light);
-    let g = light[RING];
-    if (!(r > 1)) { if (g && !g.destroyed) g.visible = false; return; }
-    if (!g || g.destroyed) {
-      g = light[RING] = new PIXI.Graphics();
-      g.eventMode = "none";
-    }
-    // On top (a bulb smaller than the light's icon would hide under it), and kept on top.
-    if (g.parent !== light || light.children.at(-1) !== g) light.addChild(g);
-    g.visible = true;
-    const key = Math.round(r * 2);
-    if (g._pnKey === key) return;
-    g._pnKey = key;
-    g.clear();
-    const n = Math.max(12, Math.round((2 * Math.PI * r) / 16)) * 2;
-    for (const [w, c, a] of [[3, 0x000000, 0.45], [1.5, 0xffffff, 0.85]]) {
-      g.lineStyle({ width: w, color: c, alpha: a, cap: "round" });
-      for (let i = 0; i < n; i += 2) {
-        const t0 = (i / n) * 2 * Math.PI, t1 = ((i + 1) / n) * 2 * Math.PI;
-        g.moveTo(r * Math.cos(t0), r * Math.sin(t0));
-        g.arc(0, 0, r, t0, t1);
+function drawBulbRings() {
+  if (ringFrame) return;
+  ringFrame = requestAnimationFrame(() => {
+    ringFrame = 0;
+    try {
+      const host = canvas?.interface ?? canvas?.controls;
+      if (!canvas?.ready || !host) return;
+      if (!ringGfx || ringGfx.destroyed) { ringGfx = new PIXI.Graphics(); ringGfx.eventMode = "none"; }
+      if (ringGfx.parent !== host) host.addChild(ringGfx);
+      ringGfx.clear();
+      const layer = canvas.lighting;
+      ringGfx.visible = !!(game.user?.isGM && layer?.active);
+      if (!ringGfx.visible) return;
+      for (const light of layer.placeables ?? []) {
+        const r = bulbRadiusOf(light);
+        if (!(r > 1) || light.document?.hidden) continue;
+        const cx = light.document.x, cy = light.document.y;
+        const n = Math.max(12, Math.round((2 * Math.PI * r) / 16)) * 2;
+        for (const [w, c, a] of [[3, 0x000000, 0.45], [1.5, 0xffffff, 0.9]]) {
+          ringGfx.lineStyle({ width: w, color: c, alpha: a, cap: "round" });
+          for (let i = 0; i < n; i += 2) {
+            const t0 = (i / n) * 2 * Math.PI, t1 = ((i + 1) / n) * 2 * Math.PI;
+            ringGfx.moveTo(cx + r * Math.cos(t0), cy + r * Math.sin(t0));
+            ringGfx.arc(cx, cy, r, t0, t1);
+          }
+        }
       }
-    }
-  } catch (err) { console.warn(`${MODULE_ID} | soft-shadows | bulb ring`, err); }
+    } catch (err) { console.warn(`${MODULE_ID} | soft-shadows | bulb rings`, err); }
+  });
 }
 
 function installHooks() {
-  // A dotted ring at a point light's bulb size (follows the sheet's live preview through lighting refreshes).
-  Hooks.on("drawAmbientLight", drawBulbRing);
-  Hooks.on("refreshAmbientLight", drawBulbRing);
-  Hooks.on("lightingRefresh", () => { for (const l of canvas?.lighting?.placeables ?? []) drawBulbRing(l); });
+  // Dotted rings at point lights' bulb sizes (follow the sheet's live preview through lighting refreshes).
+  for (const h of ["drawAmbientLight", "refreshAmbientLight", "deleteAmbientLight", "lightingRefresh", "canvasReady", "activateLightingLayer", "deactivateLightingLayer", "activateCanvasLayer"]) Hooks.on(h, drawBulbRings);
+  Hooks.on("canvasTearDown", () => { ringGfx?.destroy(); ringGfx = null; });
   // Anything that can change what a wall does without changing its edges (heights in its flags, the default
   // wall height): every light's static wall key goes stale.
   for (const h of ["createWall", "updateWall", "deleteWall"]) Hooks.on(h, () => { wallEpoch++; });

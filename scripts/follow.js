@@ -57,6 +57,9 @@ function placeLocally(doc, p) {
 }
 
 const saveTimers = new Map();
+const offsetTimers = new Map();
+/** How long after the last hand move the new offset is written (ms). */
+export const OFFSET_WAIT = 400;
 /** Save a following light's position under its token (GM; debounced, so an animation ends in one write). */
 function save(doc) {
   if (!game.user.isGM) return;
@@ -73,6 +76,8 @@ function save(doc) {
 
 /** Tokens being dragged (a preview exists): their followers follow the preview only. */
 const dragged = new Set();
+/** Where each token (real or preview) was at its last refresh. */
+const lastAt = new Map();
 
 function followToken(token) {
   const id = token.document?.id;
@@ -82,6 +87,11 @@ function followToken(token) {
   if (token.isPreview) dragged.add(id);
   else if (dragged.has(id)) return;
   const at = tokenSpot(token);
+  // Refreshes come for many reasons (hover, targeting…): act only when the token moved. Otherwise a hand
+  // move of the light (its offset not written yet) was snapped back to the old offset.
+  const key = `${token.isPreview ? "p" : "r"}:${id}`, was = lastAt.get(key);
+  lastAt.set(key, at);
+  if (was && was.x === at.x && was.y === at.y && was.elevation === at.elevation) return;
   let moved = false;
   for (const doc of lights) moved = placeLocally(doc, followPosition(followOf(doc), at)) || moved;
   if (!moved) return;
@@ -142,6 +152,7 @@ export function init() {
     if (!token.isPreview || !token.document?.id) return;
     const id = token.document.id;
     dragged.delete(id);
+    lastAt.delete(`p:${id}`);
     const real = canvas.scene?.tokens?.get(id);
     if (!real) return;
     for (const doc of followersOf(id)) { placeLocally(doc, followPosition(followOf(doc), tokenSpot(real.object ?? null, real))); save(doc); }
@@ -155,15 +166,21 @@ export function init() {
     if (!game.user.isGM) return;
     for (const doc of followersOf(tokenDoc.id)) doc.update({ [flagField(FLAG)]: null }).catch(err => console.error(MODULE_ID, err));
   });
-  // Moved by hand while following: keep following at the new offset.
+  // Moved by hand while following: keep following at the new offset. Written once the moves stop (a slider
+  // dragged on the sheet sends a stream of them; a write each made it stutter).
   Hooks.on("updateAmbientLight", (doc, changes, options, userId) => {
     if (options?.penumbraFollow || userId !== game.user.id || !game.user.isGM) return;
     if (!("x" in changes || "y" in changes || "elevation" in changes)) return;
-    const f = followOf(doc), tokenDoc = canvas.scene?.tokens?.get(f?.token);
-    if (!f || !tokenDoc) return;
-    const at = tokenSpot(tokenDoc.object ?? null, tokenDoc);
-    const next = { ...f, dx: Math.round(doc.x - at.x), dy: Math.round(doc.y - at.y), dz: Math.round(((Number(doc.elevation) || 0) - at.elevation) * 100) / 100 };
-    if (next.dx === f.dx && next.dy === f.dy && next.dz === f.dz) return;
-    doc.update({ [flagField(FLAG)]: next }, { penumbraFollow: true }).catch(err => console.error(MODULE_ID, err));
+    if (!followOf(doc)) return;
+    clearTimeout(offsetTimers.get(doc.id));
+    offsetTimers.set(doc.id, setTimeout(() => {
+      offsetTimers.delete(doc.id);
+      const f = followOf(doc), tokenDoc = canvas.scene?.tokens?.get(f?.token);
+      if (!f || !tokenDoc) return;
+      const at = tokenSpot(tokenDoc.object ?? null, tokenDoc);
+      const next = { ...f, dx: Math.round(doc.x - at.x), dy: Math.round(doc.y - at.y), dz: Math.round(((Number(doc.elevation) || 0) - at.elevation) * 100) / 100 };
+      if (next.dx === f.dx && next.dy === f.dy && next.dz === f.dz) return;
+      doc.update({ [flagField(FLAG)]: next }, { penumbraFollow: true, render: false }).catch(err => console.error(MODULE_ID, err));
+    }, OFFSET_WAIT));
   });
 }

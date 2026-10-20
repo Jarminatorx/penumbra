@@ -451,6 +451,11 @@ export function polyDiameter(flat) {
  * extended here); `roomFrom(point)`: a flat sweep polygon.
  * Returns the enclosed regions that hold some of its light.
  */
+/** Areas this enclosed or more are filled in from extra points and merged (fillShadows, addRegion). */
+const FILL_MIN = 0.9;
+/** The most a fill or a merge may grow an area by. */
+const GROW_MAX = 1.35;
+
 export function litRooms({ lit, walls, regions, roomFrom, radius, sceneRect, minArea = 0, Clipper, maxSweeps = 200, allWalls = null, doorways = null, fill = 4 }) {
   // The cuts overlap where walls meet: non-zero.
   const cut = clip("difference", lit, wallCuts(walls), Clipper, { clipFill: "nonzero" });
@@ -473,7 +478,9 @@ export function litRooms({ lit, walls, regions, roomFrom, radius, sceneRect, min
       const t = trimEscapes(best.poly, best.q, allWalls, Clipper, doorways ?? []);
       if (t) { best.poly = t.poly; best.fade = t.fade; }
     }
-    if (best && fill > 0) fillShadows(best);
+    // Only clearly enclosed areas (a room, a courtyard): a half-open one filled from more points ran on
+    // outdoors through its gaps (0.25.0: big bright patches on open ground).
+    if (best && fill > 0 && best.weight >= FILL_MIN) fillShadows(best);
     return best;
   };
   /**
@@ -514,7 +521,8 @@ export function litRooms({ lit, walls, regions, roomFrom, radius, sceneRect, min
     if (!add.length) return;
     const parts = pieces(clip("union", [f, ...add.map(a => a.poly)], [], Clipper, { clipFill: "nonzero" }));
     const keep = parts.find(pt => pointInPolygon(pt.outer, q.x, q.y));
-    if (!keep) return;
+    // Filling in wedges adds a little; much more is a view escaping.
+    if (!keep || polygonArea(keep.outer) > GROW_MAX * polygonArea(f)) return;
     best.poly = keep.outer;
     if (best.fade) best.fade = { x: q.x, y: q.y, r };
   };
@@ -526,13 +534,15 @@ export function litRooms({ lit, walls, regions, roomFrom, radius, sceneRect, min
   const addRegion = best => {
     const area = polygonArea(best.poly);
     for (const r of regions) {
-      if (Math.abs(r.weight - best.weight) > 0.15) continue;
+      if (r.weight < FILL_MIN || best.weight < FILL_MIN) continue;
       const both = polysArea(clip("intersection", [r.poly], [best.poly], Clipper));
       if (both < 0.6 * Math.min(r.area, area)) continue;
       const q = interiorPoint(r.poly);
       const parts = pieces(clip("union", [r.poly, best.poly], [], Clipper, { clipFill: "nonzero" }));
       const keep = parts.find(pt => pointInPolygon(pt.outer, q.x, q.y)) ?? parts[0];
       if (!keep) return r;
+      // Never creeping: a merge that grows a known area much is two different areas.
+      if (polygonArea(keep.outer) > GROW_MAX * Math.max(r.area, area)) continue;
       r.poly = keep.outer;
       r.area = polygonArea(r.poly);
       r.weight = Math.max(r.weight, best.weight);

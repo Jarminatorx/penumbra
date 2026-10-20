@@ -6,7 +6,7 @@
 import { createRequire } from "node:module";
 import { L, sceneWalls, raySweep } from "./bounce-geometry.test.mjs";
 import * as geo from "../scripts/bounce-geometry.js";
-import { softHooks } from "../scripts/shared.js";
+import { softHooks, installSettingsPreview } from "../scripts/shared.js";
 
 const require = createRequire(import.meta.url);
 globalThis.ClipperLib = require("clipper-lib");
@@ -26,7 +26,8 @@ const settings = new Map(), registered = {};
 globalThis.game = {
   settings: {
     register: (m, k, cfg) => { registered[k] = cfg; settings.set(k, cfg.default); },
-    get: (m, k) => settings.get(k), set: async (m, k, v) => settings.set(k, v)
+    get: (m, k) => settings.get(k), set: async (m, k, v) => settings.set(k, v),
+    settings: { get: key => registered[key.replace(/^penumbra\./, "")] }
   },
   i18n: { localize: k => k }, user: { isGM: true }
 };
@@ -378,6 +379,25 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
   await wait(2200);
   check(api._test.state.last !== last, "…it catches up after orbitBounceMs (2 s at Quality 3)");
   dirDoc.flags.penumbra.directional.orbit = "off";
+}
+
+// Settings window: Bounce switched off there shows at once (before Save), and comes back when it closes unsaved;
+// once started, the switch needs no reload.
+{
+  installSettingsPreview();
+  const handlers = [];
+  const root = { dataset: {}, addEventListener: (t, f) => handlers.push(f) };
+  Hooks.callAll("renderSettingsConfig", {}, root);
+  const box = { type: "checkbox", checked: false, getAttribute: () => "penumbra.bounce.enabled" };
+  box.closest = () => box;
+  const before = ours().length;
+  handlers[0]({ target: box });
+  await wait(300);
+  const during = ours().length;
+  Hooks.callAll("closeSettingsConfig", {});
+  await wait(300);
+  check(before > 0 && during === 0 && ours().length === before, `settings window: Bounce off previews live, back when closed unsaved (${before} → ${during} → ${ours().length})`);
+  check(registered["bounce.enabled"].requiresReload === false && typeof registered["bounce.enabled"].onChange === "function", "started: the Bounce switch needs no reload");
 }
 
 // Teardown clears.

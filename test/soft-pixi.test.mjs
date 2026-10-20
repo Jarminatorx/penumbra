@@ -432,20 +432,31 @@ const result = await page.evaluate(async () => {
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     out.previewCleared = !("lightSize" in api.diagnose(src).preview);
   }
-  // Bulb ring: a dotted circle on a point light at its bulb size (none with soft shadows off for it).
+  // Bulb rings: a dotted circle at each point light's bulb size, on the interface layer (Lighting layer active).
   {
     const light = new PIXI.Container();
-    light.document = { documentName: "AmbientLight", id: "ring", uuid: "Scene.s.AmbientLight.ring", flags: {} };
+    light.document = { documentName: "AmbientLight", id: "ring", uuid: "Scene.s.AmbientLight.ring", flags: {}, x: 20, y: 100 };
     light.lightSource = src;
     const keepObj = src.object;
     src.object = light;
-    Hooks.callAll("drawAmbientLight", light);
-    const g = light.children.find(c => c instanceof PIXI.Graphics);
+    const keep = { iface: canvas.interface, lighting: canvas.lighting, gm: game.user };
+    canvas.interface = new PIXI.Container();
+    canvas.lighting = { active: true, placeables: [light] };
+    game.user = { isGM: true };
+    Hooks.callAll("refreshAmbientLight", light);
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const g = canvas.interface.children.find(c => c instanceof PIXI.Graphics);
     const b = g?.getLocalBounds();
-    out.ring = { drawn: !!g && g.visible && g.geometry.graphicsData.length > 0, w: b?.width ?? 0, size: game.settings.get("penumbra", "softShadows.lightSize") };
+    out.ring = { drawn: !!g && g.visible && g.geometry.graphicsData.length > 0, w: b?.width ?? 0, cx: b ? b.x + b.width / 2 : null, size: game.settings.get("penumbra", "softShadows.lightSize") };
     light.document.flags = { penumbra: { shadows: { mode: "off" } } };
     Hooks.callAll("refreshAmbientLight", light);
-    out.ring.hiddenWhenOff = !g.visible;
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    out.ring.goneWhenOff = g.geometry.graphicsData.length === 0;
+    canvas.lighting.active = false;
+    Hooks.callAll("deactivateLightingLayer");
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    out.ring.hiddenOffLayer = !g.visible;
+    canvas.interface = keep.iface; canvas.lighting = keep.lighting; game.user = keep.gm;
     src.object = keepObj;
   }
   // Penumbra's own light types go through the hook (softHooks.finishShapes)
@@ -701,7 +712,7 @@ expect(JSON.stringify(result.dirLike?.rect) === JSON.stringify(result.dirLike?.e
 expect(result.view && result.view.scale === 2 && Math.abs(result.view.rect[2] - result.view.expectW) <= 1 && result.view.texW === Math.ceil(result.view.rect[2] * 2) && result.view.atCentre.g > 0.8,
   `overlay follows the view: rect = what's on screen + margin, 2 texels per px when zoomed ×2 (${JSON.stringify(result.view)})`);
 expect(result.releasedOnDestroy, "mask texture freed on destroy");
-expect(result.ring?.drawn && Math.abs(result.ring.w - 2 * result.ring.size * 100) < 6 && result.ring.hiddenWhenOff,
-  `bulb ring: a dotted circle at the bulb size on a point light, hidden with soft shadows off for it (${JSON.stringify(result.ring)})`);
+expect(result.ring?.drawn && Math.abs(result.ring.w - 2 * result.ring.size * 100) < 6 && Math.abs(result.ring.cx - 20) < 2 && result.ring.goneWhenOff && result.ring.hiddenOffLayer,
+  `bulb rings: a dotted circle at the bulb size round a point light (scene coordinates), none with soft shadows off for it, hidden off the Lighting layer (${JSON.stringify(result.ring)})`);
 console.log(fails ? `${fails} FAILED` : "pixi integration checks passed");
 process.exit(fails ? 1 : 0);

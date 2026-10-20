@@ -118,6 +118,67 @@ export function debugOn() {
   try { return !!getSetting("general.debug"); } catch { return false; }
 }
 
+/* -------------------------------------------- */
+/*  Settings window: live preview               */
+/* -------------------------------------------- */
+
+/**
+ * Unsaved values from the open settings window, by key ("volumes.thisClient"),
+ * for the features that preview live (Volumetrics, Bounce; Soft Shadows has its
+ * own). Cleared when the window closes; saving applies them as usual.
+ */
+const settingsPreview = new Map();
+const PREVIEW_PREFIXES = ["volumes.", "bounce."];
+
+/** A setting's value, the settings window's unsaved one first. */
+export function previewedSetting(key) {
+  if (settingsPreview.has(key)) return settingsPreview.get(key);
+  return game.settings.get(MODULE_ID, key);
+}
+
+/**
+ * Watch the settings window: each change to a previewable field is kept and
+ * announced (penumbraSettingsPreview, with the key); closing it drops them all
+ * (announced with null).
+ */
+export function installSettingsPreview() {
+  Hooks.on("renderSettingsConfig", (app, element) => {
+    const root = typeof element?.addEventListener === "function" ? element : element?.[0];
+    if (!root?.dataset || root.dataset.penumbraPreview) return;
+    root.dataset.penumbraPreview = "1";
+    const onInput = ev => {
+      const el = ev.target?.closest?.("[name]");
+      const name = el?.getAttribute?.("name") ?? "";
+      if (!name.startsWith(`${MODULE_ID}.`)) return;
+      const key = name.slice(MODULE_ID.length + 1);
+      if (!PREVIEW_PREFIXES.some(p => key.startsWith(p))) return;
+      let v = el.type === "checkbox" ? !!el.checked : el.value;
+      if (typeof v === "string" && v !== "" && Number.isFinite(Number(v)) && el.type !== "text" && el.tagName !== "SELECT") v = Number(v);
+      if (settingsPreview.get(key) === v) return;
+      settingsPreview.set(key, v);
+      Hooks.callAll("penumbraSettingsPreview", key);
+    };
+    root.addEventListener("input", onInput);
+    root.addEventListener("change", onInput);
+  });
+  Hooks.on("closeSettingsConfig", () => {
+    if (!settingsPreview.size) return;
+    settingsPreview.clear();
+    Hooks.callAll("penumbraSettingsPreview", null);
+  });
+}
+
+/**
+ * A running feature's on/off switch takes effect without a reload (it hides /
+ * shows what it draws); a feature that didn't start still needs one to start.
+ */
+export function liveSwitch(feature, onChange) {
+  const cfg = game.settings.settings?.get?.(`${MODULE_ID}.${feature}.enabled`);
+  if (!cfg) return;
+  cfg.requiresReload = false;
+  cfg.onChange = onChange;
+}
+
 /**
  * Register the general settings (penumbra.js, during init). Changes are
  * announced with hooks the features listen to: penumbraQuality, penumbraDebug.

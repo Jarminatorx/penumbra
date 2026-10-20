@@ -63,8 +63,20 @@ check(lamp.x === 1250 && lamp.y === 1050, `cancelled drag: back under the token 
 
 // Moved by hand: keeps following at the new offset.
 writes.length = 0;
+await lamp.update({ x: 1330, y: 1050 });
 await lamp.update({ x: 1350, y: 1050 });
+check(writes.length === 2, `hand moves: no offset write while they keep coming (${writes.length})`);
+await wait(follow.OFFSET_WAIT + 50);
+check(writes.length === 3, `then one offset write (${writes.length})`);
 const g = follow.followOf(lamp);
+// A token refresh that isn't a move (hover) doesn't pull a hand-moved light back.
+{
+  await lamp.update({ x: 1400, y: 1050 });
+  Hooks.callAll("refreshToken", placeable);
+  check(lamp.x === 1400, `a token refresh without a move leaves a hand-moved light alone (${lamp.x})`);
+  await lamp.update({ x: 1350, y: 1050 });
+  await wait(follow.OFFSET_WAIT + 50);
+}
 check(g?.token === "tok" && g.dx === 100 && g.dy === 0, `moved by hand: still following, beside it (${JSON.stringify(g)})`);
 placeable.x = 1300; token.x = 1300;
 Hooks.callAll("refreshToken", placeable);
