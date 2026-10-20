@@ -378,6 +378,27 @@ const result = await page.evaluate(async (SHEET) => {
     if (lum) { lum.value = "0.3"; lum.dispatchEvent(new Event("change", { bubbles: true })); }
     out.brightness.follows = slider?.value;
   }
+  // Dragging a slider: shown on this client only (local copy rebuilt, no save); released: one save, sent whatever the diff says.
+  {
+    const ups = [];
+    const realUpdate = doc.update;
+    doc.update = async (u, o) => { ups.push([u, o]); return realUpdate(u, o); };
+    let rebuilt = 0;
+    const realObject = doc.object;
+    doc.object = { initializeLightSource: () => rebuilt++, renderFlags: { set() {} } };
+    doc.updateSource = ch => { const walk = (t, o) => { for (const [k, v] of Object.entries(o)) { if (v && typeof v === "object" && !Array.isArray(v)) walk(t[k] ??= {}, v); else t[k] = v; } }; walk(doc, ch); };
+    foundry.utils.expandObject = o => { const out = {}; for (const [k, v] of Object.entries(o)) { const ps = k.split("."); let t = out; ps.slice(0, -1).forEach(q => { t = t[q] ??= {}; }); t[ps.at(-1)] = v; } return out; };
+    const box = el.querySelector('[name="flags.penumbra.spot.dropoff"]');
+    box.value = "3"; box.dispatchEvent(new Event("input", { bubbles: true }));
+    await new Promise(r => setTimeout(r, 80));
+    out.drag = { savedWhileDragging: ups.length, local: doc.flags.penumbra.spot.dropoff, rebuilt };
+    box.dispatchEvent(new Event("change", { bubbles: true }));
+    await tick();
+    out.drag.savedOnRelease = ups.length;
+    out.drag.diff = ups[0]?.[1]?.diff;
+    out.drag.value = ups[0]?.[0]?.["flags.penumbra.spot.dropoff"];
+    doc.update = realUpdate; doc.object = realObject; delete doc.updateSource; delete foundry.utils.expandObject;
+  }
   const fd2 = new FormData(el);
   out.spotForm = { role: fd2.get("flags.penumbra.spot.role"), targetId: fd2.get("flags.penumbra.spot.targetId") === doc.flags.penumbra.spot.targetId, cone: fd2.get("flags.penumbra.spot.cone") };
 
@@ -684,6 +705,8 @@ expect(r.readout.box === "55" && r.readout.saved === 55 && r.readout.slider === 
   `slider and number box linked both ways; the box saves (live); unit after them (${JSON.stringify(r.readout)})`);
 expect(r.brightness?.found && r.brightness.afterAlpha && !r.brightness.named && r.brightness.real === "0.8" && r.brightness.follows === "0.3",
   `Brightness row under Color Intensity drives core's Luminosity both ways, with no field of its own (${JSON.stringify(r.brightness)})`);
+expect(r.drag?.savedWhileDragging === 0 && r.drag.local === 3 && r.drag.rebuilt >= 1 && r.drag.savedOnRelease === 1 && r.drag.diff === false && r.drag.value === 3,
+  `dragging: this client only (no save), released: one save (${JSON.stringify(r.drag)})`);
 expect(r.spotForm.role === "source" && r.spotForm.targetId && r.spotForm.cone === "55", "the form keeps role and target with the beam (safe for lights on the standalone module's flags)");
 expect(r.dirSheet.spotFlags === null && r.dirSheet.targetDeleted && r.dirSheet.dirFlags?.altitude === 45 && r.dirSheet.active === "directional",
   `Directional button on a spotlight: spot flags null, target deleted, directional flags set (${JSON.stringify(r.dirSheet.dirFlags)})`);

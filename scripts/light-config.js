@@ -297,11 +297,32 @@ function fieldValue(el, like) {
   return v;
 }
 
-function writeLight(doc, changes) {
+function writeLight(doc, changes, options = {}) {
   if (!Object.keys(changes).length || !game.user.isGM) return Promise.resolve();
   // The light is gone (deleted, or a stand-in copy the sheet outlived): nothing to write.
   if (doc.parent && !doc.parent.lights?.get?.(doc.id)) return Promise.resolve();
-  return doc.update(changes, { render: false, penumbraSheet: true }).catch(err => console.error(`${MODULE_ID} | light config | live change failed`, err));
+  return doc.update(changes, { render: false, penumbraSheet: true, ...options }).catch(err => console.error(`${MODULE_ID} | light config | live change failed`, err));
+}
+
+/**
+ * While a slider is dragged (or a box typed in): the light changes on this
+ * client only (its local copy, rebuilt), with no save. The save comes once,
+ * on release (change). Saving every step went to the server and rebuilt the
+ * light (and Bounce) on every client each time: the canvas lagged behind the
+ * slider. Returns false when it can't (no local copy to change): then it saves.
+ */
+function previewLocally(session, name, value) {
+  const doc = session.doc;
+  if (typeof doc?.updateSource !== "function" || !doc.object || !foundry.utils?.expandObject) return false;
+  try { doc.updateSource(foundry.utils.expandObject({ [name]: value })); }
+  catch { return false; }
+  session.local.add(name);
+  try {
+    doc.object.initializeLightSource?.();
+    doc.object.renderFlags?.set?.({ refresh: true });
+    canvas.perception?.update?.({ refreshLighting: true, refreshVision: true });
+  } catch (err) { console.error(`${MODULE_ID} | light config | preview failed`, err); }
+  return true;
 }
 
 /** Paths where the sheet differs from the light as it was when the sheet opened. */
@@ -386,23 +407,28 @@ function watchLiveChanges(app, root, session) {
   root._pnLiveWatch?.abort();
   const watch = root._pnLiveWatch = new AbortController();
   const timers = new Map();
-  const push = el => {
+  session.local ??= new Set();
+  const push = (el, commit) => {
     const name = el.getAttribute("name");
     const value = fieldValue(el, getPath(session.snapshot, name));
     if (!session.preview) { markChanged(session); return; }
     if (typeof value === "number" && !Number.isFinite(value)) return;
     const current = getPath(docSource(session.doc), name);
-    if (same(current, value)) return;
-    writeLight(session.doc, { [name]: value });
+    // Dragging: this client only, no save (see previewLocally).
+    if (!commit) { if (!same(current, value) && previewLocally(session, name, value)) return; if (same(current, value)) return; }
+    // Released: save. A field shown locally already matches the local copy, so send it whatever the diff says.
+    const wasLocal = session.local.delete(name);
+    if (same(current, value) && !wasLocal) return;
+    writeLight(session.doc, { [name]: value }, wasLocal ? { diff: false } : {});
   };
   const onEvent = ev => {
     const el = ev.target?.closest?.("[name]");
     if (!el || !liveFields(root).includes(el) || el.readOnly || !game.user.isGM) return;
     const name = el.getAttribute("name");
-    // Sliders and typing: at most every 120 ms; a change commits at once.
+    // Sliders and typing: shown on this client at most every 40 ms; a change (release) saves.
     clearTimeout(timers.get(name));
-    if (ev.type === "change") { timers.delete(name); push(el); }
-    else timers.set(name, setTimeout(() => { timers.delete(name); push(el); }, 120));
+    if (ev.type === "change") { timers.delete(name); push(el, true); }
+    else timers.set(name, setTimeout(() => { timers.delete(name); push(el, false); }, 40));
   };
   root.addEventListener("input", onEvent, { signal: watch.signal });
   root.addEventListener("change", onEvent, { signal: watch.signal });

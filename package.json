@@ -1,6 +1,6 @@
 {
   "name": "penumbra",
-  "version": "0.21.2",
+  "version": "0.21.3",
   "description": "Penumbra (Foundry VTT module): test dependencies only",
   "scripts": {
     "test": "sh test/run-all.sh"

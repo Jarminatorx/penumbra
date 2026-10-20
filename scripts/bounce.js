@@ -40,8 +40,16 @@ const FLAG_KEY = "bounce";
 const S = k => `${FEATURE}.${k}`;
 const L = k => game.i18n.localize(`PENUMBRA.Bounce.${k}`);
 
-/** How far an enclosed area may reach (grid squares) before it counts as outdoors. */
-const ROOM_REACH = 40;
+/*
+ * Enclosed areas: the movement sweep from a point in the light has no reach
+ * limit (the whole canvas), so it finds the whole connected area, whichever
+ * point it starts from: an area is enclosed unless it reaches the scene's
+ * edge. (0.15.3 capped sweeps at 40 squares and called anything wider open:
+ * stable, but a big cave with its corridors never bounced. 0.21.3: no cap.)
+ * Sweeps are cached while walls stay put; a big area just gets a smaller lift
+ * (lift follows how much of it is lit).
+ */
+const roomReach = () => canvas.dimensions?.maxR ?? Math.hypot(canvas.dimensions?.width ?? 1e4, canvas.dimensions?.height ?? 1e4);
 /**
  * Rebuild at most this often (ms): moving lights ask many times a second.
  * Follows the Quality setting (400 ms at Lowest to 70 ms at Highest). An
@@ -733,7 +741,7 @@ function rebuild() {
   const g = canvas.dimensions.size;
   const floorElev = levelBottom();
   const ctx = {
-    g, radius: ROOM_REACH * g, rect: canvas.dimensions.sceneRect, floorElev, Clipper,
+    g, radius: roomReach(), rect: canvas.dimensions.sceneRect, floorElev, Clipper,
     walls: wallSegments(floorElev), pxPerUnit: g / (Number(canvas.dimensions.distance) || 5)
   };
   const t0 = performance.now();
@@ -987,7 +995,7 @@ export function ready() {
           return {
             at: [Math.round(c.x / g), Math.round(c.y / g)], squares: Math.round(b.roomArea / (g * g)), litShare: +(b.litArea / b.roomArea).toFixed(3),
             lift: +b.lift.toFixed(3), raw: +(b.raw ?? 0).toFixed(3), toe: +(b.toe ?? 0).toFixed(3), strength: +(b.strengthMax ?? b.strength ?? 1).toFixed(2),
-            patches: (b.patches ?? []).length, dim: b.dim ?? null, openToSky: +(b.open ?? 0).toFixed(2), floor: hex(b.floor), tint: hex(b.tint), lights: b.emitters, whole: b.whole
+            patches: (b.patches ?? []).length, dim: areaDim(b), openToSky: +(b.open ?? 0).toFixed(2), floor: hex(b.floor), tint: hex(b.tint), lights: b.emitters, whole: b.whole
           };
         })
       };
