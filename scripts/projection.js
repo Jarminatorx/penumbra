@@ -29,7 +29,7 @@ export const PROJ_UNIFORMS = () => ({
   pnProjOn: 0, pnProjA: new Float32Array([1, 0, 0, 1]), pnProjB: new Float32Array([0, 0]),
   // Gobo (gobo.js): an image the light shines through. Off by default.
   pnGoboOn: 0, pnGobo: globalThis.PIXI?.Texture?.WHITE ?? null, pnGoboA: new Float32Array([1, 0, 0, 1]), pnGoboB: new Float32Array([0, 0]), pnGoboTile: 0,
-  pnGoboFx: new Float32Array([0, 1])   // blur (mip levels), brightness gain
+  pnGoboFx: new Float32Array([0, 1])   // blur (0-1), brightness (0-4)
 });
 
 const DECL = /\b(?:varying|in)\s+(?:(?:highp|mediump|lowp)\s+)?vec2\s+vUvs\s*;/;
@@ -42,7 +42,7 @@ export function projectUvs(src) {
   const at = m.index + m[0].length;
   // Penumbra's own patches (Soft Shadows' mask, the spot's cone, Bounce) may already be in when this runs (a
   // parent class patched first): their calls keep the real position, or the shadows would move with the pattern.
-  let rest = src.slice(at).replace(/\bvUvs\b/g, "pnUvs").replace(/\b((?:penumbra|bounce)\w*)\(\s*pnUvs\s*\)/g, "$1(vUvs)");
+  let rest = src.slice(at).replace(/\bvUvs\b/g, "pnUvs").replace(/\b((?:penumbra|bounce)\w*)\(\s*pnUvs\s*(?=[,)])/g, "$1(vUvs");
   const mainIdx = rest.search(/void\s+main\s*\(\s*(?:void)?\s*\)\s*\{/);
   if (mainIdx < 0) return src;
   const open = rest.indexOf("{", mainIdx) + 1;
@@ -60,7 +60,7 @@ ${rest}`;
  * the light's real vUvs (pnGoboA, pnGoboB → image uv). pnGoboTile 1: the image
  * repeats (its texture wraps); 0: one image, nothing outside it (a slide in a
  * projector, its edge softened by the blur). pnGoboOn: 0 off, else how strongly the image tints (0–1).
- * pnGoboFx: (blur as a mip bias, brightness gain).
+ * pnGoboFx: (blur 0-1, brightness 0-4). Only the lit part is coloured (PENUMBRA_SOFT: penumbraLit).
  * Appended at the end of main(), like Soft Shadows' mask: it reads vUvs, so it
  * never moves with a projected animation. Unchanged if the source doesn't look
  * as expected, or already has it.
@@ -90,21 +90,37 @@ uniform sampler2D pnGobo;
 uniform vec4 pnGoboA;
 uniform vec2 pnGoboB;
 uniform float pnGoboTile;
-uniform vec2 pnGoboFx;
-vec3 penumbraGobo(vec2 uv) {
+uniform vec2 pnGoboFx;   // blur (0-1), brightness (0-4)
+float pnGoboNoise() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); }
+// The light's filter at a point of its square; lit: how much of the light gets there unshadowed (Soft
+// Shadows), so what a shadow lets through stays plain light.
+vec3 penumbraGobo(vec2 uv, float lit) {
   if (pnGoboOn <= 0.0) return vec3(1.0);
   vec2 g = vec2(dot(pnGoboA.xy, uv), dot(pnGoboA.zw, uv)) + pnGoboB;
-  // Blur: a blurrier mip level (bias); a single slide's edge softens with it.
-  vec3 c = ${tex}(pnGobo, g, pnGoboFx.x).rgb;
+  // Blur: a disc of taps (turned per pixel by a fixed noise, so it reads as smooth), radius up to 6% of the
+  // image, plus a blurrier mip level for an image small on screen. Always a little: no stair-steps.
+  float r = 0.0015 + 0.06 * pnGoboFx.x;
+  float bias = 3.0 * pnGoboFx.x;
+  float a = 6.2832 * pnGoboNoise();
+  vec3 c = ${tex}(pnGobo, g, bias).rgb * 0.2;
+  for (int i = 0; i < 6; i++) {
+    float t = a + float(i) * 1.0472;
+    float rr = r * (i == 0 || i == 2 || i == 4 ? 1.0 : 0.55);
+    c += ${tex}(pnGobo, g + rr * vec2(cos(t), sin(t)), bias).rgb * (0.8 / 6.0);
+  }
   if (pnGoboTile < 0.5) {
     vec2 o = max(-g, g - 1.0);
-    float soft = 0.002 + 0.04 * pnGoboFx.x;
-    c *= 1.0 - smoothstep(0.0, soft, max(o.x, o.y));
+    c *= 1.0 - smoothstep(0.0, max(0.002, r), max(o.x, o.y));
   }
-  return mix(vec3(1.0), c, pnGoboOn) * mix(1.0, pnGoboFx.y, pnGoboOn);
+  vec3 f = mix(vec3(1.0), c, pnGoboOn);
+  // Brightness: up to 1 it scales the light through; past 1 it scales on and then washes towards white
+  // (all white at 4).
+  float b = pnGoboFx.y;
+  f = b <= 1.0 ? f * b : mix(min(f * b, vec3(1.0)), vec3(1.0), clamp((b - 1.0) / 3.0, 0.0, 1.0));
+  return mix(vec3(1.0), f, clamp(lit, 0.0, 1.0));
 }
 `;
-  return `${src.slice(0, mainIdx)}${glsl}\n${src.slice(mainIdx, close)}\n  ${out}.rgb *= penumbraGobo(vUvs);\n${src.slice(close)}`;
+  return `${src.slice(0, mainIdx)}${glsl}\n${src.slice(mainIdx, close)}\n#ifdef PENUMBRA_SOFT\n  ${out}.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));\n#else\n  ${out}.rgb *= penumbraGobo(vUvs, 1.0);\n#endif\n${src.slice(close)}`;
 }
 
 /** Foundry's fragment source with its animation projected and a gobo slot. */

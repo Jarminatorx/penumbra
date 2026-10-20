@@ -47,6 +47,7 @@ import * as fieldMenu from "./field-menu.js";
 import * as spot from "./spot.js";
 import * as directional from "./directional.js";
 import * as gobo from "./gobo.js";
+import * as follow from "./follow.js";
 import * as bounce from "./bounce.js";
 import { describeTree } from "./carrier.js";
 import { kit } from "./panel.js";
@@ -613,19 +614,26 @@ const tidy = v => { const a = Math.abs(v), st = a < 10 ? 0.5 : a < 50 ? 1 : 5; r
 
 /**
  * Light Placement's Elevation gets a weighted slider beside core's box (which
- * still saves and takes any value): about -10 to 40 grid squares (-50 to 200
- * ft on a 5 ft grid), half the travel on 0–5 squares.
+ * still saves and takes any value): -10 to 100 grid squares (-50 to 500 ft
+ * on a 5 ft grid), half the travel on 0–5 squares. Its row spans like core's
+ * slider rows (core's Elevation row is a narrow one).
  */
 function addElevationSlider(host) {
   const real = host.querySelector('input[name="elevation"]');
   const fields = real?.closest(".form-fields") ?? real?.parentElement;
   if (!real || !fields || fields.querySelector(".pn-elev-slider")) return;
   const d = canvas?.dimensions?.distance || 5;
-  const sc = weightedScale({ min: -10 * d, max: 40 * d, mid: 5 * d });
+  const sc = weightedScale({ min: -10 * d, max: 100 * d, mid: 5 * d });
   const slider = document.createElement("input");
   Object.assign(slider, { type: "range", min: 0, max: 1, step: 0.001, className: "pn-elev-slider" });
   slider.style.flex = "1";
+  slider.style.minWidth = "0";
   fields.insertBefore(slider, real);
+  // Core's slider rows (Emission Angle…) give their fields more room than Elevation's row: match them.
+  const ref = [...host.querySelectorAll("range-picker, input[type=range]")].map(e => e.closest(".form-fields")).find(f => f && f !== fields);
+  const group = fields.closest(".form-group");
+  group?.classList.remove("slim");
+  fields.style.flex = (ref && getComputedStyle(ref).flex) || "3";
   real.style.flex = "0 0 4em";
   const pull = () => { const x = Number(real.value); slider.value = sc.position(Number.isFinite(x) ? x : 0); };
   slider.addEventListener("input", () => kit.setFieldValue(real, tidy(sc.value(Number(slider.value)))));
@@ -681,7 +689,9 @@ function placeSections(content, form, basic, sections) {
   const soft = sections.find(s => s.classList.contains("pn-soft-shadows"));
   const macro = sections.find(s => s.classList.contains("pn-macro-section"));
   const goboSection = sections.find(s => s.classList.contains("pn-gobo"));
-  const own = sections.filter(s => s !== type && s !== soft && s !== macro && s !== goboSection);
+  const bounceSection = sections.find(s => s.classList.contains("pn-bounce"));
+  const tail = [soft, bounceSection, goboSection, macro].filter(Boolean);
+  const own = sections.filter(s => s !== type && !tail.includes(s));
   // Light type at the very top (after a header, without tabs).
   if (type) {
     const first = basic ? basic.firstElementChild : form.querySelector(":scope > :not(header)");
@@ -695,8 +705,8 @@ function placeSections(content, form, basic, sections) {
     else if (footer) footer.before(s); else host.append(s);
     anchor = s;
   }
-  // Soft Shadows, Gobo, then the Macro row last (just above other modules' sections, e.g. Tagger, which come after ours).
-  for (const s of [soft, goboSection, macro].filter(Boolean)) {
+  // Soft Shadows, Bounce, Gobo, then the Macro row last (just above other modules' sections, e.g. Tagger, which come after ours).
+  for (const s of tail) {
     if (footer) { if (footer.previousElementSibling !== s) footer.before(s); }
     else if (host.lastElementChild !== s) host.append(s);
   }
@@ -726,6 +736,7 @@ function onRender(app, element) {
       placeSections(content, form, basic, sections);
       if (kind !== "target") addBrightnessRow(basic ?? form);
       addElevationSlider(basic ?? form);
+      if (game.user.isGM) follow.addSheetRow(basic ?? form, doc);
 
       root.classList.toggle("pn-compact", compact);
       if (compact) {

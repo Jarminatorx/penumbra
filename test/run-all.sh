@@ -22,6 +22,7 @@ run test/elevated.test.mjs
 run test/gobo.test.mjs
 run test/motion.test.mjs
 run test/live.test.mjs
+run test/follow.test.mjs
 run test/bounce-big.test.mjs
 run test/soft-pixi.test.mjs
 run test/light-config.test.mjs

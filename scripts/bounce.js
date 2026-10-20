@@ -34,6 +34,7 @@
 import { MODULE_ID, makeLogger, readFlag, flagField, wrapPath, lightKind, softHooks, visualized, quality, qualityLevel, debugOn, isInteracting } from "./shared.js";
 import * as geo from "./bounce-geometry.js";
 import { parallelLitPolygon } from "./directional-geometry.js";
+import { goboTint } from "./gobo.js";
 
 const FEATURE = "bounce";
 const FLAG_KEY = "bounce";
@@ -716,7 +717,9 @@ function planEmitter(e, ctx) {
   const { g, radius, rect, floorElev, walls, pxPerUnit, Clipper } = ctx;
   const cfg = e.kind === "token" ? sceneLook() : bounceFlags(e.doc);
   const conf = { strength: num(cfg.strength, geo.DEFAULTS.strength), floorBlend: num(cfg.floorBlend, 1), toe: num(cfg.toe, geo.DEFAULTS.toe) };
-  const lightColor = colorOf(e.doc);
+  // A gobo's mean colour tints it (the Light end of Colour: light through stained glass bounces coloured).
+  const tint = goboTint(e.doc);
+  const lightColor = colorOf(e.doc).map((v, i) => v * tint[i]);
   // Areas are cut and found with the walls that stop light or movement (see roomFrom).
   const lightSegs = walls.lightSegs ??= [...walls.move, ...walls.light.map(({ ax, ay, bx, by }) => ({ ax, ay, bx, by }))];
   let lit, litWalled = null, fade = false, moveWalls = lightSegs, intensityAt = null;

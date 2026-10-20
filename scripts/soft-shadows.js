@@ -195,8 +195,9 @@ function drawBulbRing(light) {
     if (!g || g.destroyed) {
       g = light[RING] = new PIXI.Graphics();
       g.eventMode = "none";
-      light.addChildAt?.(g, 0) ?? light.addChild(g);
     }
+    // On top (a bulb smaller than the light's icon would hide under it), and kept on top.
+    if (g.parent !== light || light.children.at(-1) !== g) light.addChild(g);
     g.visible = true;
     const key = Math.round(r * 2);
     if (g._pnKey === key) return;

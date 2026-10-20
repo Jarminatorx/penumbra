@@ -35,6 +35,7 @@ import * as macros from "./macros.js";
 import * as elevated from "./elevated.js";
 import * as motion from "./motion.js";
 import * as live from "./live.js";
+import * as follow from "./follow.js";
 import { migrateWorld, migrateClient, migrateVolumes } from "./migration.js";
 
 const FEATURES = { softShadows, spot, directional, volumes, bounce };
@@ -82,6 +83,7 @@ Hooks.once("init", () => {
   try { elevated.init(); } catch (err) { console.error(`${MODULE_ID} | elevated lights failed to start`, err); }
   try { motion.init(); } catch (err) { console.error(`${MODULE_ID} | motions failed to start`, err); }
   try { live.init(); } catch (err) { console.error(`${MODULE_ID} | live changes failed to start`, err); }
+  try { follow.init(); } catch (err) { console.error(`${MODULE_ID} | follow failed to start`, err); }
   lightConfig.init();
   sceneConfig.init();
   // Foundry's Performance Mode changing moves "auto" quality too.

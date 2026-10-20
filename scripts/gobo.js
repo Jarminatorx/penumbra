@@ -8,8 +8,8 @@
  *   scale: grid squares one copy of the image covers (directional lights),
  *   zoom:  the image's size across a spotlight's pool (1 fills it; 2 twice as big, cropped),
  *   tile:  a spotlight's image repeats past its frame (directional lights always repeat),
- *   blur:  0–1, a cheap out-of-focus look (a blurrier mip level, not a blur pass),
- *   gain:  brightness of the light coming through (0.25–3; a dark gobo eats light),
+ *   blur:  0–1, out of focus (a few taps in the shader, plus a blurrier mip level),
+ *   gain:  brightness of the light coming through (0–4: past 1 it washes towards white, all white at 4),
  *   strength: 0–1 (0 no effect, 1 the image's full colour)
  * }
  *
@@ -30,8 +30,6 @@ import { projMap } from "./projection.js";
 
 export const GOBO_MAX = 1024;
 export const GOBO_DEFAULTS = { image: "none", path: "", scale: 6, zoom: 1, tile: false, blur: 0, gain: 1, strength: 1 };
-/** Mip levels the Blur slider spans (1: the blurriest it gets, 1/2^BLUR_LEVELS of the image's resolution). */
-export const BLUR_LEVELS = 5;
 export const BUILTIN_GOBOS = ["stained", "window", "leaves"];
 
 /** A light's gobo settings, or null when it has none. */
@@ -47,7 +45,7 @@ export function goboConfig(doc) {
   cfg.tile = cfg.tile === true || cfg.tile === "true";
   cfg.blur = Math.min(1, Math.max(0, Number(cfg.blur) || 0));
   const gain = Number(cfg.gain);
-  cfg.gain = Number.isFinite(gain) ? Math.min(3, Math.max(0, gain)) : 1;
+  cfg.gain = Number.isFinite(gain) ? Math.min(4, Math.max(0, gain)) : 1;
   if (!(cfg.strength > 0)) return null;
   return cfg;
 }
@@ -93,17 +91,21 @@ export function builtinPixels(name, size = 256) {
         if (d < d1) { d2 = d1; d1 = d; best = s; } else if (d < d2) d2 = d;
       }
       const i = (y * size + x) * 4;
-      if (d2 - d1 < lead) put(i, 18, 14, 10);
-      else { const shade = 0.88 + 0.12 * Math.min(1, (d2 - d1) / (size * 0.08)); put(i, best.c[0] * shade, best.c[1] * shade, best.c[2] * shade); }
+      // Anti-aliased lead (a pixel's worth of blend): no stair-steps when the image is blown up.
+      const glass = Math.min(1, Math.max(0, (d2 - d1 - lead) / 1.5 + 0.5));
+      const shade = 0.88 + 0.12 * Math.min(1, (d2 - d1) / (size * 0.08));
+      put(i, 18 + (best.c[0] * shade - 18) * glass, 14 + (best.c[1] * shade - 14) * glass, 10 + (best.c[2] * shade - 10) * glass);
     }
   } else if (name === "window") {
     // Four panes and a frame: clear glass, dark wood (a mullion and transom through the middle).
     const bar = Math.round(size * 0.06);
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-      const edge = x < bar / 2 || x >= size - bar / 2 || y < bar / 2 || y >= size - bar / 2;
-      const mid = Math.abs(x - size / 2) < bar / 2 || Math.abs(y - size / 2) < bar / 2;
-      const i = (y * size + x) * 4;
-      if (edge || mid) put(i, 10, 10, 10); else put(i, 255, 252, 240);
+      // Distance (px) into the glass from the nearest bar; blended over a pixel (anti-aliased).
+      const cx = x + 0.5, cy = y + 0.5;
+      const dEdge = Math.min(cx, size - cx, cy, size - cy) - bar / 2;
+      const dMid = Math.min(Math.abs(cx - size / 2), Math.abs(cy - size / 2)) - bar / 2;
+      const glass = Math.min(1, Math.max(0, Math.min(dEdge, dMid) + 0.5));
+      put((y * size + x) * 4, 10 + 245 * glass, 10 + 242 * glass, 10 + 230 * glass);
     }
   } else if (name === "leaves") {
     // Dappled light through a canopy: soft bright gaps in dark leaf cover (wrapping blobs).
@@ -172,6 +174,38 @@ async function loadCustom(path) {
   return repeat(tex);
 }
 
+/* -------------------------------------------- */
+/*  Average colour (Bounce)                     */
+/* -------------------------------------------- */
+
+const averages = new Map();   // texture key → [r, g, b] (0–1)
+
+/** The mean colour of RGBA pixels (sampled on a coarse grid: cheap). */
+export function meanColour(px, w, h, step = 4) {
+  let r = 0, g = 0, b = 0, n = 0;
+  for (let y = 0; y < h; y += step) for (let x = 0; x < w; x += step) {
+    const i = (y * w + x) * 4;
+    r += px[i]; g += px[i + 1]; b += px[i + 2]; n++;
+  }
+  return n ? [r / n / 255, g / n / 255, b / n / 255] : [1, 1, 1];
+}
+
+/**
+ * The colour a gobo gives a light's bounce: the image's mean hue (its brightest
+ * channel scaled to 1, so the bounce isn't dimmed twice), by Strength. Light
+ * through stained glass bounces off the floor in a mix of its colours. White
+ * while a custom image loads.
+ */
+export function goboTint(doc) {
+  const cfg = goboConfig(doc);
+  if (!cfg) return [1, 1, 1];
+  goboTexture(cfg);
+  const mean = averages.get(cfg.image === "custom" ? `custom:${cfg.path}` : cfg.image);
+  if (!mean) return [1, 1, 1];
+  const top = Math.max(...mean, 1e-6);
+  return mean.map(v => 1 + (v / top - 1) * cfg.strength);
+}
+
 /** The texture for a gobo config, or null while it loads (lights refresh when it arrives). */
 export function goboTexture(cfg) {
   if (!cfg || !globalThis.PIXI) return null;
@@ -179,15 +213,30 @@ export function goboTexture(cfg) {
   const known = textures.get(key);
   if (known) return known.texture;
   if (BUILTIN_GOBOS.includes(cfg.image)) {
-    const size = 256, px = builtinPixels(cfg.image, size);
+    // Sharp-edged ones at 512 (less blocky blown up); the soft leaves are fine at 256.
+    const size = cfg.image === "leaves" ? 256 : 512, px = builtinPixels(cfg.image, size);
     const texture = canvasTexture(ctx => ctx.putImageData(new ImageData(px, size, size), 0, 0), size, size);
     textures.set(key, { texture });
+    averages.set(key, meanColour(px, size, size));
     return texture;
   }
   if (cfg.image === "custom") {
     const entry = { texture: null, loading: true };
     textures.set(key, entry);
-    loadCustom(cfg.path).then(t => { entry.texture = t; entry.loading = false; refreshLights(); })
+    loadCustom(cfg.path).then(t => {
+      entry.texture = t; entry.loading = false;
+      try {
+        // Its mean colour, from a 32 × 32 copy.
+        const src = t?.baseTexture?.resource?.source;
+        if (src) {
+          const c = document.createElement("canvas"); c.width = c.height = 32;
+          const ctx = c.getContext("2d", { willReadFrequently: true });
+          ctx.drawImage(src, 0, 0, 32, 32);
+          averages.set(key, meanColour(ctx.getImageData(0, 0, 32, 32).data, 32, 32, 1));
+        }
+      } catch { /* a tainted image: no tint */ }
+      refreshLights();
+    })
       .catch(err => {
         entry.loading = false;
         console.error(`${MODULE_ID} | gobo | couldn't load ${cfg.path}`, err);
@@ -228,7 +277,7 @@ export function goboValues(doc, L, frame, { tile = false } = {}) {
   if (!texture) return { pnGoboOn: 0 };
   const m = projMap(L, frame);
   return { pnGoboOn: cfg.strength, pnGobo: texture, pnGoboA: m.pnProjA, pnGoboB: m.pnProjB, pnGoboTile: tile || cfg.tile ? 1 : 0,
-    pnGoboFx: new Float32Array([cfg.blur * BLUR_LEVELS, cfg.gain]) };
+    pnGoboFx: new Float32Array([cfg.blur, cfg.gain]) };
 }
 
 /** A spotlight's pool frame scaled by its gobo's Zoom (2: the image twice as big, cropped by the pool). */
@@ -268,7 +317,7 @@ export function buildSheetSection(doc, ui, kind) {
         : ui.row(L("Scale"), L("ZoomHint"), ui.range(name("zoom"), g.zoom, 0.25, 4, 0.05, "×"))}
       ${kind === "directional" ? "" : ui.row(L("Tile"), L("TileHint"), `<input type="checkbox" name="${name("tile")}" ${g.tile === true || g.tile === "true" ? "checked" : ""}>`)}
       ${ui.row(L("Blur"), L("BlurHint"), ui.range(name("blur"), g.blur, 0, 1, 0.05))}
-      ${ui.row(L("Brightness"), L("BrightnessHint"), ui.range(name("gain"), g.gain, 0, 3, 0.05))}
+      ${ui.row(L("Brightness"), L("BrightnessHint"), ui.range(name("gain"), g.gain, 0, 4, 0.05))}
       ${ui.row(L("Strength"), L("StrengthHint"), ui.range(name("strength"), g.strength, 0, 1, 0.05))}
     </div>`;
   const image = fieldset.querySelector(`[name="${name("image")}"]`);
