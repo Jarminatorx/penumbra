@@ -31,7 +31,7 @@
  * placeable and wall heights through softHooks.
  */
 
-import { MODULE_ID, makeLogger, readFlag, flagField, wrapPath, lightKind, softHooks, visualized, quality, qualityLevel, debugOn } from "./shared.js";
+import { MODULE_ID, makeLogger, readFlag, flagField, wrapPath, lightKind, softHooks, visualized, quality, qualityLevel, debugOn, isInteracting } from "./shared.js";
 import * as geo from "./bounce-geometry.js";
 import { parallelLitPolygon } from "./directional-geometry.js";
 
@@ -41,15 +41,14 @@ const S = k => `${FEATURE}.${k}`;
 const L = k => game.i18n.localize(`PENUMBRA.Bounce.${k}`);
 
 /*
- * Enclosed areas: the movement sweep from a point in the light has no reach
- * limit (the whole canvas), so it finds the whole connected area, whichever
- * point it starts from: an area is enclosed unless it reaches the scene's
- * edge. (0.15.3 capped sweeps at 40 squares and called anything wider open:
- * stable, but a big cave with its corridors never bounced. 0.21.3: no cap.)
- * Sweeps are cached while walls stay put; a big area just gets a smaller lift
- * (lift follows how much of it is lit).
+ * Enclosed areas: a movement sweep (a sightline polygon, walls that stop
+ * movement) from a point in the light, out to ROOM_REACH squares. How
+ * enclosed it is (bounce-geometry enclosureWeight: the share of its outline
+ * that's wall) scales its bounce: rooms and caves full, open ground none,
+ * gradually in between.
  */
-const roomReach = () => canvas.dimensions?.maxR ?? Math.hypot(canvas.dimensions?.width ?? 1e4, canvas.dimensions?.height ?? 1e4);
+const ROOM_REACH = 40;
+const roomReach = () => ROOM_REACH * (canvas.dimensions?.size ?? 100);
 /**
  * Rebuild at most this often (ms): moving lights ask many times a second.
  * Follows the Quality setting (400 ms at Lowest to 70 ms at Highest). An
@@ -565,6 +564,8 @@ function schedule(gap = throttle()) {
   }
   // Walls moving: nothing until they settle (then the sweeps are redone once).
   if (wallsBusyFor() > 0) { waitForWalls(); return; }
+  // A light being dragged on its sheet (shared.js): plan once it stops.
+  if (isInteracting()) { if (!state.interactWait) { state.interactWait = true; Hooks.once("penumbraInteractionEnd", () => { state.interactWait = false; schedule(); }); } return; }
   const wait = Math.max(0, gap - (Date.now() - state.last));
   state.timerGap = gap;
   state.timer = setTimeout(() => {
@@ -995,7 +996,7 @@ export function ready() {
           return {
             at: [Math.round(c.x / g), Math.round(c.y / g)], squares: Math.round(b.roomArea / (g * g)), litShare: +(b.litArea / b.roomArea).toFixed(3),
             lift: +b.lift.toFixed(3), raw: +(b.raw ?? 0).toFixed(3), toe: +(b.toe ?? 0).toFixed(3), strength: +(b.strengthMax ?? b.strength ?? 1).toFixed(2),
-            patches: (b.patches ?? []).length, dim: areaDim(b), openToSky: +(b.open ?? 0).toFixed(2), floor: hex(b.floor), tint: hex(b.tint), lights: b.emitters, whole: b.whole
+            patches: (b.patches ?? []).length, dim: areaDim(b), enclosed: +(state.regions.find(r => r.id === b.region)?.weight ?? 1).toFixed(2), openToSky: +(b.open ?? 0).toFixed(2), floor: hex(b.floor), tint: hex(b.tint), lights: b.emitters, whole: b.whole
           };
         })
       };

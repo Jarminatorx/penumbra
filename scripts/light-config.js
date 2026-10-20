@@ -39,7 +39,7 @@
  * and hints (Penumbra's sections are still there).
  */
 
-import { MODULE_ID, lightKind, lightLabels, visualized, setVisualized, wrapPath } from "./shared.js";
+import { MODULE_ID, lightKind, lightLabels, visualized, setVisualized, wrapPath, markInteracting } from "./shared.js";
 import * as softShadows from "./soft-shadows.js";
 import * as presets from "./presets.js";
 import * as macros from "./macros.js";
@@ -317,6 +317,12 @@ function previewLocally(session, name, value) {
   try { doc.updateSource(foundry.utils.expandObject({ [name]: value })); }
   catch { return false; }
   session.local.add(name);
+  // Cheaper while dragging (shared.js): coarser masks, Bounce waits; full quality once it stops.
+  session.settle ??= () => {
+    try { doc.object?.initializeLightSource?.(); canvas.perception?.update?.({ refreshLighting: true, refreshVision: true }); }
+    catch (err) { console.error(`${MODULE_ID} | light config | redraw failed`, err); }
+  };
+  markInteracting(session.settle);
   try {
     doc.object.initializeLightSource?.();
     doc.object.renderFlags?.set?.({ refresh: true });

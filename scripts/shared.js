@@ -82,8 +82,36 @@ export function qualityLevel() {
   try { mode = game.settings.get("core", "performanceMode"); } catch { /* none */ }
   return FROM_PERFORMANCE_MODE[mode] ?? 3;
 }
-/** The current level's numbers. */
-export const quality = () => QUALITY_LEVELS[qualityLevel()];
+/*
+ * Interacting: while the GM drags a light sheet slider (or anything else that
+ * rebuilds lights many times a second), Penumbra works cheaper: soft-shadow
+ * masks coarser with fewer finite-height strips, and Bounce waits until it
+ * stops. INTERACT_MS after the last step, everything is redrawn at full
+ * quality once (settle listeners).
+ */
+export const INTERACT_MS = 350;
+const interaction = { until: 0, timer: null, settle: new Set() };
+export const isInteracting = (now = Date.now()) => now < interaction.until;
+/** Mark a step of an interaction; `onSettle` runs once it's over (deduplicated by identity). */
+export function markInteracting(onSettle) {
+  interaction.until = Date.now() + INTERACT_MS;
+  if (onSettle) interaction.settle.add(onSettle);
+  clearTimeout(interaction.timer);
+  interaction.timer = setTimeout(() => {
+    interaction.timer = null;
+    const fns = [...interaction.settle];
+    interaction.settle.clear();
+    for (const fn of fns) { try { fn(); } catch (err) { console.error(`${MODULE_ID} | interaction settle`, err); } }
+    try { Hooks.callAll("penumbraInteractionEnd"); } catch { /* no hooks (tests) */ }
+  }, INTERACT_MS + 10);
+}
+
+/** The current level's numbers (cheaper while interacting). */
+export const quality = () => {
+  const q = QUALITY_LEVELS[qualityLevel()];
+  if (!isInteracting()) return q;
+  return { ...q, finiteSteps: Math.min(q.finiteSteps, 6), softMask: Math.min(q.softMask, 1024), maskTexel: Math.max(q.maskTexel ?? 1, 2) };
+};
 
 /** Is debug mode on (this client, every feature)? */
 export function debugOn() {

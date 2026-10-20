@@ -250,6 +250,30 @@ export function isEnclosed(flat, origin, radius, sceneRect = null, { tol = 0.01,
   return total > 0 && open / total <= maxOpen;
 }
 
+/**
+ * How enclosed a sweep polygon is, 0–1: the share of its outline that's wall
+ * (not the sweep's limit, not the scene's edge), eased: a room or courtyard
+ * ≈ 1, a cave with an open door (a wedge of sightline escaping) a little less,
+ * open ground 0. A weight, not a yes / no: an area seen from a slightly
+ * different point changes its bounce a little, never on / off.
+ */
+export function enclosureWeight(flat, origin, radius, sceneRect = null, { tol = 0.01, edgeTol = 2, lo = 0.6, hi = 0.92 } = {}) {
+  if (!(flat?.length >= 6) || !(radius > 0)) return 0;
+  let open = 0, total = 0;
+  const atLimit = (x, y) => Math.abs(Math.hypot(x - origin.x, y - origin.y) - radius) <= radius * tol;
+  const onEdge = (x, y) => sceneRect && (x <= sceneRect.x + edgeTol || y <= sceneRect.y + edgeTol
+    || x >= sceneRect.x + sceneRect.width - edgeTol || y >= sceneRect.y + sceneRect.height - edgeTol);
+  for (let i = 0, j = flat.length - 2; i < flat.length; j = i, i += 2) {
+    const len = Math.hypot(flat[i] - flat[j], flat[i + 1] - flat[j + 1]);
+    total += len;
+    if ((atLimit(flat[i], flat[i + 1]) && atLimit(flat[j], flat[j + 1])) || (onEdge(flat[i], flat[i + 1]) && onEdge(flat[j], flat[j + 1]))) open += len;
+  }
+  if (!(total > 0)) return 0;
+  const w = 1 - open / total;
+  const t = Math.min(1, Math.max(0, (w - lo) / (hi - lo)));
+  return t * t * (3 - 2 * t);
+}
+
 /** The widest span of a flat polygon (its convex hull's diameter). */
 export function polyDiameter(flat) {
   const pts = [];
@@ -289,11 +313,11 @@ export function litRooms({ lit, walls, regions, roomFrom, radius, sceneRect, min
       sweeps++;
       const poly = roomFrom(p);
       if (!(poly?.length >= 6)) continue;
-      // Enclosed must not depend on where the sweep started: a closed sweep from near one end of a long area
-      // and an open one from the other end used to flip the whole area on and off as a light moved a little.
-      // An area counts as enclosed only if it fits the sweep's reach from ANY point inside it (its widest
-      // span ≤ the reach), so every sweep inside it closes and every light there sees the same answer.
-      region = { id: regions.length, poly, enclosed: isEnclosed(poly, p, radius, sceneRect) && polyDiameter(poly) <= radius * 0.98, area: polygonArea(poly) };
+      // How enclosed, as a weight (enclosureWeight): the sweep is a sightline polygon, so it depends on where
+      // it starts; a yes / no flipped whole areas on and off as a light moved (0.15.2), and capping areas by
+      // size (0.15.3) left big caves dark. A weight changes the bounce gradually instead.
+      const weight = enclosureWeight(poly, p, radius, sceneRect);
+      region = { id: regions.length, poly, weight, enclosed: weight > 0.02, area: polygonArea(poly) };
       regions.push(region);
     }
     if (region.enclosed) found.add(region);
@@ -427,8 +451,10 @@ export function planBounce({ lit, litWalled = null, rooms, floorAt, cfg, lightCo
     // Lift (the least an area gets once light lands in it) fades in with how much lands: a sliver of faint
     // light no longer lights a whole room up at once (Lift's full share from TOE_FULL of the area lit).
     const toe = (cfg.toe ?? 0) * Math.min(1, litArea / (TOE_FULL * roomArea));
-    const raw = liftAmount({ litArea, roomArea, albedo, strength: 1, toe: 0, open });
-    const lift = strength * liftAmount({ litArea, roomArea, albedo, strength: 1, toe, open });
+    // × how enclosed the area is (enclosureWeight; 1 when not given).
+    const wgt = Math.min(1, Math.max(0, r.weight ?? 1));
+    const raw = wgt * liftAmount({ litArea, roomArea, albedo, strength: 1, toe: 0, open });
+    const lift = wgt * strength * liftAmount({ litArea, roomArea, albedo, strength: 1, toe, open });
     if (lift < minLift) continue;
     const tint = bounceTint(floor, lightColor, cfg);
     // The light patch keeps its own light: only the shaded parts get bounce.

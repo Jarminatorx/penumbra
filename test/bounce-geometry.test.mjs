@@ -109,11 +109,17 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     // A closed hall 900 long, reach 500: a sweep from its middle closes, from one end it doesn't. The answer must
     // not depend on where the sweep started (Bounce flipped a whole cave on and off as a spotlight moved a little).
     const hall = [[0, 0, 900, 0], [900, 0, 900, 100], [900, 100, 0, 100], [0, 100, 0, 0]].map(([ax, ay, bx, by]) => ({ ax, ay, bx, by }));
-    const answer = x => {
+    const weight = x => {
       const lit = [[x - 20, 30, x + 20, 30, x + 20, 70, x - 20, 70]];
-      return geo.litRooms({ lit, walls: [], regions: [], roomFrom: p => raySweep(p, hall, 500), radius: 500, sceneRect: null, Clipper }).length;
+      return geo.litRooms({ lit, walls: [], regions: [], roomFrom: p => raySweep(p, hall, 500), radius: 500, sceneRect: null, Clipper })[0]?.weight ?? 0;
     };
-    check(answer(450) === answer(50) && answer(450) === 0, `a hall wider than the reach is open from anywhere (middle ${answer(450)}, end ${answer(50)})`);
+    check(weight(450) > 0.9 && weight(50) > 0.8 && Math.abs(weight(450) - weight(50)) < 0.2,
+      `a long closed hall bounces from anywhere, about equally: no on / off (middle ${weight(450).toFixed(2)}, end ${weight(50).toFixed(2)})`);
+    // Open ground (no walls near): no bounce; three walls of a room (one side open): partly.
+    const sq = [[0, 0, 300, 0], [300, 0, 300, 300], [300, 300, 0, 300]].map(([ax, ay, bx, by]) => ({ ax, ay, bx, by }));
+    const w3 = geo.enclosureWeight(raySweep({ x: 150, y: 150 }, sq, 500), { x: 150, y: 150 }, 500);
+    const w0 = geo.enclosureWeight(raySweep({ x: 150, y: 150 }, [], 500), { x: 150, y: 150 }, 500);
+    check(w0 === 0 && w3 < 0.5, `open ground: none; a room with one side open: little (${w0}, ${w3.toFixed(2)})`);
     check(geo.polyDiameter([0, 0, 300, 0, 300, 400, 0, 400, 150, 200]) === 500, "widest span");
     const room = [[0, 0, 300, 0], [300, 0, 300, 300], [300, 300, 0, 300], [0, 300, 0, 0]].map(([ax, ay, bx, by]) => ({ ax, ay, bx, by }));
     const sliver = [[10, 10, 290, 10, 290, 11, 10, 11]];
