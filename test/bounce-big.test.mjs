@@ -141,6 +141,26 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   check(perStep < 1500, `planning time per step: ${perStep.toFixed(0)} ms (ray-cast stand-ins; Foundry's sweeps are faster)`);
   console.log(`rooms lift by angle (every 30°):\n${series.filter(s => s.rot % 30 === 0).map(s => `${String(s.rot).padStart(3)}° ` + Object.entries(s.rooms).map(([k, v]) => `${k} ${v.lift.toFixed(2)}/${(100 * v.litShare).toFixed(0)}%`).join("  ")).join("\n")}`);
 
+  // 1b. Degree by degree (the courtyard's bounce jumped between 65° and 66°: different views of it, each
+  // with a hard wedge behind the pillar on a different side): a room's bounce area keeps its shape.
+  {
+    const jumps = [];
+    let prev = null;
+    for (let rot = 40; rot <= 130; rot++) {
+      const { plan } = planLight({ kind: "directional", rotation: rot, altitude: B.lights.directional.altitude }, regions);
+      const now = {};
+      for (const b of plan) { const id = roomOfPoint(b.origin.x, b.origin.y); if (id !== "outside") now[id] = b.piece; }
+      if (prev) for (const [id, poly] of Object.entries(now)) {
+        if (!prev[id]) continue;
+        const a = geo.polygonArea(poly), b = geo.polygonArea(prev[id]);
+        const both = geo.polysArea(geo.clip("intersection", [poly], [prev[id]], Clipper));
+        if (both < 0.9 * Math.max(a, b)) jumps.push(`${id} ${rot - 1}°→${rot}° overlap ${(both / Math.max(a, b)).toFixed(2)}`);
+      }
+      prev = now;
+    }
+    check(jumps.length === 0, `directional light turned 1° at a time (40°–130°): each room's bounce area keeps its shape (${jumps.length}: ${jumps.slice(0, 6).join("; ")})`);
+  }
+
   // 2. The sealed room's own lamp: bounce only inside it.
   {
     const p = B.lights.points.find(q => q.id === "sealed");

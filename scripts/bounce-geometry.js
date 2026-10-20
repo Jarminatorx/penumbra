@@ -211,13 +211,13 @@ export function directionalLitArea({ rect, toLight, altitude, floor = 0, pxPerUn
 }
 
 /** Thin rectangles along walls (to cut the lit area apart at every wall). */
-export function wallCuts(segments, width = 1.5) {
+export function wallCuts(segments, width = 1.5, extend = 0) {
   const out = [];
   for (const s of segments) {
     const ex = s.bx - s.ax, ey = s.by - s.ay, len = Math.hypot(ex, ey);
     if (!(len > 1e-6)) continue;
     const nx = -ey / len * width / 2, ny = ex / len * width / 2;
-    const ux = ex / len * width / 2, uy = ey / len * width / 2;   // a little past each end
+    const ux = ex / len * (width / 2 + extend), uy = ey / len * (width / 2 + extend);   // a little past each end
     out.push([s.ax - ux + nx, s.ay - uy + ny, s.bx + ux + nx, s.by + uy + ny, s.bx + ux - nx, s.by + uy - ny, s.ax - ux - nx, s.ay - uy - ny]);
   }
   return out;
@@ -401,7 +401,8 @@ function trimEscapes(poly, q, walls, Clipper, doorways = []) {
   let cut = clip("intersection", [poly], [disc], Clipper);
   // Doorways too (open or closed): what's seen through one is the next room or the outdoors, not this area
   // (a thin stick of bounce stuck out of an open door at every angle).
-  if (doorways.length) cut = clip("difference", cut, wallCuts(doorways, 3), Clipper, { clipFill: "nonzero" });
+  // Well past the jambs: a view through a door that grazes a jamb otherwise stays joined at a point.
+  if (doorways.length) cut = clip("difference", cut, wallCuts(doorways, 3, 24), Clipper, { clipFill: "nonzero" });
   const parts = pieces(cut);
   if (!parts.length) return null;
   const keep = (parts.find(pt => pointInPolygon(pt.outer, q.x, q.y)) ?? parts.reduce((a, b) => (b.area > a.area ? b : a))).outer;
@@ -450,7 +451,7 @@ export function polyDiameter(flat) {
  * extended here); `roomFrom(point)`: a flat sweep polygon.
  * Returns the enclosed regions that hold some of its light.
  */
-export function litRooms({ lit, walls, regions, roomFrom, radius, sceneRect, minArea = 0, Clipper, maxSweeps = 200, allWalls = null, doorways = null }) {
+export function litRooms({ lit, walls, regions, roomFrom, radius, sceneRect, minArea = 0, Clipper, maxSweeps = 200, allWalls = null, doorways = null, fill = 4 }) {
   // The cuts overlap where walls meet: non-zero.
   const cut = clip("difference", lit, wallCuts(walls), Clipper, { clipFill: "nonzero" });
   const found = new Set();
@@ -472,7 +473,79 @@ export function litRooms({ lit, walls, regions, roomFrom, radius, sceneRect, min
       const t = trimEscapes(best.poly, best.q, allWalls, Clipper, doorways ?? []);
       if (t) { best.poly = t.poly; best.fade = t.fade; }
     }
+    if (best && fill > 0) fillShadows(best);
     return best;
+  };
+  /**
+   * The area filled in from a few more points inside it: a sightline from one point has hard wedges
+   * behind every pillar, and which point a light's stripe picked flipped them from side to side as it
+   * turned (a courtyard's bounce jumped between 65° and 66°). Views from points spread over the area,
+   * each trimmed the same way, are added (those about as enclosed).
+   */
+  const fillShadows = best => {
+    const f = best.poly, q = best.q, minSep = radius / 40;
+    let cx = 0, cy = 0, n = 0;
+    for (let i = 0; i < f.length; i += 2) { cx += f[i]; cy += f[i + 1]; n++; }
+    const pts = [{ x: cx / n, y: cy / n }];
+    // Halfway to the furthest corner in each diagonal direction.
+    for (const [dx, dy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      let bi = -1, bd = 0;
+      for (let i = 0; i < f.length; i += 2) { const d = (f[i] - q.x) * dx + (f[i + 1] - q.y) * dy; if (d > bd) { bd = d; bi = i; } }
+      if (bi >= 0) pts.push({ x: (q.x + f[bi]) / 2, y: (q.y + f[bi + 1]) / 2 });
+    }
+    const add = [];
+    let r = best.fade?.r ?? 0;
+    for (const p of pts.slice(0, fill)) {
+      if (sweeps >= maxSweeps) break;
+      if (Math.hypot(p.x - q.x, p.y - q.y) < minSep || !pointInPolygon(f, p.x, p.y)) continue;
+      if (add.some(a => Math.hypot(a.x - p.x, a.y - p.y) < minSep)) continue;
+      sweeps++;
+      let poly = roomFrom(p);
+      if (!(poly?.length >= 6)) continue;
+      if (enclosureWeight(poly, p, radius, sceneRect, { walls: allWalls }) < best.weight - 0.15) continue;
+      if (allWalls?.length) {
+        const t = trimEscapes(poly, p, allWalls, Clipper, doorways ?? []);
+        if (!t) continue;
+        poly = t.poly;
+        r = Math.max(r, t.fade.r + Math.hypot(p.x - q.x, p.y - q.y));
+      }
+      add.push({ x: p.x, y: p.y, poly });
+    }
+    if (!add.length) return;
+    const parts = pieces(clip("union", [f, ...add.map(a => a.poly)], [], Clipper, { clipFill: "nonzero" }));
+    const keep = parts.find(pt => pointInPolygon(pt.outer, q.x, q.y));
+    if (!keep) return;
+    best.poly = keep.outer;
+    if (best.fade) best.fade = { x: q.x, y: q.y, r };
+  };
+  /**
+   * A found area kept, or merged into a known one it mostly overlaps (about as enclosed): the same
+   * courtyard seen from different points came out as several areas, each missing a different wedge,
+   * and lights took one or another as they turned. Merged, it converges on one area.
+   */
+  const addRegion = best => {
+    const area = polygonArea(best.poly);
+    for (const r of regions) {
+      if (Math.abs(r.weight - best.weight) > 0.15) continue;
+      const both = polysArea(clip("intersection", [r.poly], [best.poly], Clipper));
+      if (both < 0.6 * Math.min(r.area, area)) continue;
+      const q = interiorPoint(r.poly);
+      const parts = pieces(clip("union", [r.poly, best.poly], [], Clipper, { clipFill: "nonzero" }));
+      const keep = parts.find(pt => pointInPolygon(pt.outer, q.x, q.y)) ?? parts[0];
+      if (!keep) return r;
+      r.poly = keep.outer;
+      r.area = polygonArea(r.poly);
+      r.weight = Math.max(r.weight, best.weight);
+      r.enclosed = r.weight > 0.02;
+      if (r.fade && best.fade) {
+        const d = Math.hypot(best.fade.x - r.fade.x, best.fade.y - r.fade.y);
+        r.fade = { x: r.fade.x, y: r.fade.y, r: Math.max(r.fade.r, best.fade.r + d) };
+      } else r.fade = r.fade ?? best.fade ?? null;
+      return r;
+    }
+    const region = { id: regions.length, poly: best.poly, weight: best.weight, fade: best.fade ?? null, enclosed: best.weight > 0.02, area };
+    regions.push(region);
+    return region;
   };
   // Biggest pieces first: a light cut into slivers (a steep spotlight through rough walls) still finds its area
   // from its slivers (minArea is small), and the sweep budget goes to the pieces that matter.
@@ -489,10 +562,7 @@ export function litRooms({ lit, walls, regions, roomFrom, radius, sceneRect, min
       region.from ??= new Set();
       region.from.add(pieceKey(piece));
       const fresh = sweepBest(piece, p);
-      if (fresh && fresh.weight > region.weight + 0.05) {
-        region = { id: regions.length, poly: fresh.poly, weight: fresh.weight, fade: fresh.fade ?? null, enclosed: fresh.weight > 0.02, area: polygonArea(fresh.poly) };
-        regions.push(region);
-      }
+      if (fresh && fresh.weight > region.weight + 0.05) region = addRegion(fresh);
     }
     if (!region) {
       if (sweeps >= maxSweeps) break;
@@ -504,8 +574,7 @@ export function litRooms({ lit, walls, regions, roomFrom, radius, sceneRect, min
       // (bounce off at some rotations, on at others); further along it, the same room is seen as a room.
       const best = sweepBest(piece, p);
       if (!best) continue;
-      region = { id: regions.length, poly: best.poly, weight: best.weight, fade: best.fade ?? null, enclosed: best.weight > 0.02, area: polygonArea(best.poly) };
-      regions.push(region);
+      region = addRegion(best);
     }
     if (region.enclosed) found.add(region);
   }

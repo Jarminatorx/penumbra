@@ -67,7 +67,7 @@ const layout = {
     spot: { x: 18, y: 8, elevation: 30, target: [14, 16], cone: 36, penumbra: 10 },
     points: [
       { id: "alcove", x: 63, y: 27, elevation: 5, dim: 6, bright: 2 },
-      { id: "above", x: 30, y: 34, elevation: 50, dim: 12, bright: 6 },
+      { id: "above", x: 27, y: 32, elevation: 50, dim: 12, bright: 6 },
       { id: "hall", x: 10, y: 38, elevation: 5, dim: 5, bright: 2 },
       { id: "sealed", x: 68, y: 40, elevation: 5, dim: 2.5, bright: 1 }
     ]
