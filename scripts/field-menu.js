@@ -91,7 +91,8 @@ export function defaultFor(doc, name, el) {
 
 /** The world setting a field's value can become (string key, or { look: path } for the volumetrics look). */
 export function worldTarget(doc, name) {
-  if (name === `${FLAGS}shadows.size`) return lightKind(doc) === "directional" ? "softShadows.directionalSize" : "softShadows.lightSize";
+  if (name === `${FLAGS}shadows.size`) return lightKind(doc) === "directional" ? "softShadows.directionalSize" : null;
+  if (name === `${FLAGS}shadows.bulb`) return "softShadows.bulbSize";
   if (name === `${FLAGS}shadows.darkness`) return "softShadows.shadowStrength";
   const m = name.match(/^flags\.penumbra\.bounce\.(strength|toe|floorBlend)$/);
   if (m) return `bounce.${m[1]}`;

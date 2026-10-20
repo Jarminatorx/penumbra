@@ -407,7 +407,7 @@ function trimEscapes(poly, q, walls, Clipper, doorways = []) {
   if (!parts.length) return null;
   const keep = (parts.find(pt => pointInPolygon(pt.outer, q.x, q.y)) ?? parts.reduce((a, b) => (b.area > a.area ? b : a))).outer;
   // The bounce fades out towards the disc's edge (no hard circle where an area was cut short).
-  return { poly: keep, fade: { x: q.x, y: q.y, r: R } };
+  return { poly: keep, disc: { x: q.x, y: q.y, r: R } };
 }
 
 /** Points to look from for a lit piece: its interior point, then a quarter and three quarters along its length (inside it). */
@@ -476,7 +476,7 @@ export function litRooms({ lit, walls, regions, roomFrom, radius, sceneRect, min
     }
     if (best && allWalls?.length) {
       const t = trimEscapes(best.poly, best.q, allWalls, Clipper, doorways ?? []);
-      if (t) { best.poly = t.poly; best.fade = t.fade; }
+      if (t) { best.poly = t.poly; best.disc = t.disc; }
     }
     // Only clearly enclosed areas (a room, a courtyard): a half-open one filled from more points ran on
     // outdoors through its gaps (0.25.0: big bright patches on open ground).
@@ -501,7 +501,7 @@ export function litRooms({ lit, walls, regions, roomFrom, radius, sceneRect, min
       if (bi >= 0) pts.push({ x: (q.x + f[bi]) / 2, y: (q.y + f[bi + 1]) / 2 });
     }
     const add = [];
-    let r = best.fade?.r ?? 0;
+    let r = best.disc?.r ?? 0;
     for (const p of pts.slice(0, fill)) {
       if (sweeps >= maxSweeps) break;
       if (Math.hypot(p.x - q.x, p.y - q.y) < minSep || !pointInPolygon(f, p.x, p.y)) continue;
@@ -514,7 +514,7 @@ export function litRooms({ lit, walls, regions, roomFrom, radius, sceneRect, min
         const t = trimEscapes(poly, p, allWalls, Clipper, doorways ?? []);
         if (!t) continue;
         poly = t.poly;
-        r = Math.max(r, t.fade.r + Math.hypot(p.x - q.x, p.y - q.y));
+        r = Math.max(r, t.disc.r + Math.hypot(p.x - q.x, p.y - q.y));
       }
       add.push({ x: p.x, y: p.y, poly });
     }
@@ -524,7 +524,7 @@ export function litRooms({ lit, walls, regions, roomFrom, radius, sceneRect, min
     // Filling in wedges adds a little; much more is a view escaping.
     if (!keep || polygonArea(keep.outer) > GROW_MAX * polygonArea(f)) return;
     best.poly = keep.outer;
-    if (best.fade) best.fade = { x: q.x, y: q.y, r };
+    if (best.disc) best.disc = { x: q.x, y: q.y, r };
   };
   /**
    * A found area kept, or merged into a known one it mostly overlaps (about as enclosed): the same
@@ -547,13 +547,13 @@ export function litRooms({ lit, walls, regions, roomFrom, radius, sceneRect, min
       r.area = polygonArea(r.poly);
       r.weight = Math.max(r.weight, best.weight);
       r.enclosed = r.weight > 0.02;
-      if (r.fade && best.fade) {
-        const d = Math.hypot(best.fade.x - r.fade.x, best.fade.y - r.fade.y);
-        r.fade = { x: r.fade.x, y: r.fade.y, r: Math.max(r.fade.r, best.fade.r + d) };
-      } else r.fade = r.fade ?? best.fade ?? null;
+      if (r.disc && best.disc) {
+        const d = Math.hypot(best.disc.x - r.disc.x, best.disc.y - r.disc.y);
+        r.disc = { x: r.disc.x, y: r.disc.y, r: Math.max(r.disc.r, best.disc.r + d) };
+      } else r.disc = r.disc ?? best.disc ?? null;
       return r;
     }
-    const region = { id: regions.length, poly: best.poly, weight: best.weight, fade: best.fade ?? null, enclosed: best.weight > 0.02, area };
+    const region = { id: regions.length, poly: best.poly, weight: best.weight, disc: best.disc ?? null, enclosed: best.weight > 0.02, area };
     regions.push(region);
     return region;
   };
@@ -734,7 +734,7 @@ export function planBounce({ lit, litWalled = null, rooms, floorAt, cfg, lightCo
       const origin = interiorPoint(r.poly);
       let reach = 0;
       for (let i = 0; i < r.poly.length; i += 2) reach = Math.max(reach, Math.hypot(r.poly[i] - origin.x, r.poly[i + 1] - origin.y));
-      out.push({ region: r.id, weight: wgt, fade: r.fade ?? null, whole: true, room: r.poly, piece: r.poly, holes: [], origin, radius: reach, bulb, lift, raw, strength, toe, tint, floor, albedo, litArea, roomArea, patch, patches, open });
+      out.push({ region: r.id, weight: wgt, disc: r.disc ?? null, whole: true, room: r.poly, piece: r.poly, holes: [], origin, radius: reach, bulb, lift, raw, strength, toe, tint, floor, albedo, litArea, roomArea, patch, patches, open });
       continue;
     }
     for (const s of shade) {
@@ -742,7 +742,7 @@ export function planBounce({ lit, litWalled = null, rooms, floorAt, cfg, lightCo
       const origin = interiorPoint(s.outer, s.holes);
       let reach = 0;
       for (let i = 0; i < s.outer.length; i += 2) reach = Math.max(reach, Math.hypot(s.outer[i] - origin.x, s.outer[i + 1] - origin.y));
-      out.push({ region: r.id, weight: wgt, fade: r.fade ?? null, whole: false, room: r.poly, piece: s.outer, holes: s.holes, origin, radius: reach, bulb, lift, raw, strength, toe, tint, floor, albedo, litArea, roomArea, patch, patches, open });
+      out.push({ region: r.id, weight: wgt, disc: r.disc ?? null, whole: false, room: r.poly, piece: s.outer, holes: s.holes, origin, radius: reach, bulb, lift, raw, strength, toe, tint, floor, albedo, litArea, roomArea, patch, patches, open });
     }
   }
   return out;
@@ -915,7 +915,7 @@ export function formAt(x, y, { walls = [], patches = [], aoReach, glowReach, lif
  * x0, y0, span: the square in px; walls [[ax, ay, bx, by]], patches {x, y, r, w}
  * and reaches in px too.
  */
-export function bakeForm({ n, x0, y0, span, walls = [], patches = [], aoReach, glowReach, deep = true, fade = null }) {
+export function bakeForm({ n, x0, y0, span, walls = [], patches = [], aoReach, glowReach, deep = true, disc = null }) {
   const out = new Uint8Array(n * n * 4);
   const step = span / n;
   const vis = deep && patches.length && walls.length ? patchVisibility({ n, x0, y0, span, walls, patches }) : null;
@@ -941,12 +941,153 @@ export function bakeForm({ n, x0, y0, span, walls = [], patches = [], aoReach, g
       // Deep in: how much of where the light lands is in sight from here (a second, large-scale occlusion).
       if (vis) occ *= FORM.deepMin + (1 - FORM.deepMin) * vis(x, y);
       // An area cut short (trimEscapes): fade to nothing towards the cut.
-      if (fade?.r > 0) occ *= 1 - smoothstep(0.6 * fade.r, fade.r, Math.hypot(x - fade.x, y - fade.y));
+      if (disc?.r > 0) occ *= 1 - smoothstep(0.6 * disc.r, disc.r, Math.hypot(x - disc.x, y - disc.y));
       const o = (j * n + i) * 4;
       out[o] = Math.round(Math.min(1, occ * glow / 2) * 255);
       out[o + 1] = Math.round(fade * 255);
       out[o + 3] = 255;
     }
+  }
+  return out;
+}
+
+/* -------------------------------------------- */
+/*  Outdoor bounce (spill)                      */
+/* -------------------------------------------- */
+
+/**
+ * Outdoor bounce: bright ground and lit wall faces throw a little light into
+ * the shade beside them (an artist's fake, not a simulation). One field over
+ * a square (the bounce light's own square), as values 0–1:
+ * - seeds: lit ground (1) and lit wall faces (their strength, a cell in front);
+ * - spread: each cell takes the most of its neighbours' value × exp(-step /
+ *   reach) (a chamfer pass forward and back, twice), never through a wall
+ *   (walls are cells that hold nothing and pass nothing on);
+ * - zero inside `zero` (enclosed areas: their own bounce lights them), then a
+ *   3 × 3 blur.
+ * lit, zero: flat polygons (even-odd, holes allowed); barriers: segments;
+ * faces: [{ ax, ay, bx, by, nx, ny, s }] (n: unit normal towards the light).
+ */
+export function spillField({ n, x0, y0, span, lit = [], barriers = [], zero = [], faces = [], reach }) {
+  const c = span / n, N = n * n;
+  const v = new Float32Array(N), blocked = new Uint8Array(N);
+  // Even-odd scanline fill of polygons into a mask.
+  const fill = (polys, mark) => {
+    const edges = [];
+    for (const f of polys) for (let i = 0, j = f.length - 2; i < f.length; j = i, i += 2) edges.push([f[j], f[j + 1], f[i], f[i + 1]]);
+    for (let r = 0; r < n; r++) {
+      const y = y0 + (r + 0.5) * c, xs = [];
+      for (const [ax, ay, bx, by] of edges) if ((ay <= y) !== (by <= y)) xs.push(ax + (y - ay) / (by - ay) * (bx - ax));
+      xs.sort((a, b) => a - b);
+      for (let k = 0; k + 1 < xs.length; k += 2) {
+        const i0 = Math.max(0, Math.ceil((xs[k] - x0) / c - 0.5)), i1 = Math.min(n - 1, Math.floor((xs[k + 1] - x0) / c - 0.5));
+        for (let i = i0; i <= i1; i++) mark(r * n + i);
+      }
+    }
+  };
+  // Walls: every cell a segment passes through (stepped finely: no gaps to leak through, diagonals too).
+  for (const s of barriers) {
+    const len = Math.hypot(s.bx - s.ax, s.by - s.ay), steps = Math.max(1, Math.ceil(len / (c / 3)));
+    let pi = -1, pj = -1;
+    for (let t = 0; t <= steps; t++) {
+      const x = s.ax + (s.bx - s.ax) * t / steps, y = s.ay + (s.by - s.ay) * t / steps;
+      const i = Math.floor((x - x0) / c), j = Math.floor((y - y0) / c);
+      if (i < 0 || j < 0 || i >= n || j >= n) { pi = -1; continue; }
+      blocked[j * n + i] = 1;
+      // A diagonal step: block one of the corner cells too (4-connected line).
+      if (pi >= 0 && pi !== i && pj !== j && pi >= 0 && pj >= 0 && pj < n) blocked[pj * n + i] = 1;
+      pi = i; pj = j;
+    }
+  }
+  fill(lit, k => { if (!blocked[k]) v[k] = 1; });
+  for (const f of faces) {
+    const len = Math.hypot(f.bx - f.ax, f.by - f.ay), steps = Math.max(1, Math.ceil(len / (c / 2)));
+    for (let t = 0; t <= steps; t++) {
+      const x = f.ax + (f.bx - f.ax) * t / steps + f.nx * 0.75 * c, y = f.ay + (f.by - f.ay) * t / steps + f.ny * 0.75 * c;
+      const i = Math.floor((x - x0) / c), j = Math.floor((y - y0) / c);
+      if (i < 0 || j < 0 || i >= n || j >= n) continue;
+      const k = j * n + i;
+      if (!blocked[k] && f.s > v[k]) v[k] = f.s;
+    }
+  }
+  const k1 = Math.exp(-c / Math.max(1e-6, reach)), k2 = k1 ** Math.SQRT2;
+  const take = (k, kk, m) => { if (!blocked[kk]) { const w = v[kk] * m; if (w > v[k]) v[k] = w; } };
+  for (let pass = 0; pass < 2; pass++) {
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const k = j * n + i;
+      if (blocked[k]) continue;
+      if (i > 0) take(k, k - 1, k1);
+      if (j > 0) { take(k, k - n, k1); if (i > 0) take(k, k - n - 1, k2); if (i < n - 1) take(k, k - n + 1, k2); }
+    }
+    for (let j = n - 1; j >= 0; j--) for (let i = n - 1; i >= 0; i--) {
+      const k = j * n + i;
+      if (blocked[k]) continue;
+      if (i < n - 1) take(k, k + 1, k1);
+      if (j < n - 1) { take(k, k + n, k1); if (i < n - 1) take(k, k + n + 1, k2); if (i > 0) take(k, k + n - 1, k2); }
+    }
+  }
+  if (zero.length) fill(zero, k => { v[k] = 0; });
+  // A little blur (walls stay where they are: a wall cell borrows from its neighbours so no dark line).
+  const out = new Float32Array(N);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    let s = 0, w = 0;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      const a = i + di, b = j + dj;
+      if (a < 0 || b < 0 || a >= n || b >= n) continue;
+      const kk = b * n + a;
+      if (blocked[kk]) continue;
+      s += v[kk]; w++;
+    }
+    out[j * n + i] = w ? s / w : 0;
+  }
+  return out;
+}
+
+/**
+ * Which wall faces a directional light lights, and how strongly they throw
+ * light back: faces turned to the light, sampled at two heights (a little off
+ * the ground, and up to 15 ft), each lit unless another wall stands between it
+ * and the light at that height. Strength: the share of samples lit × how tall
+ * the face is (a 15 ft face full, a low one less).
+ * walls: [{ ax, ay, bx, by, bottom, top }] (elevation units), toLight in
+ * degrees, altitude in degrees, floor: the ground's elevation.
+ */
+export function litFaces({ walls, toLight, altitude, floor = 0, pxPerUnit, minLength = 4 }) {
+  const t = toLight * Math.PI / 180, Lx = Math.cos(t), Ly = Math.sin(t);
+  const rise = Math.tan(Math.max(1, Math.min(89, altitude)) * Math.PI / 180) / pxPerUnit;   // height gained per px towards the light
+  const far = 4000;
+  const cross = (ax, ay, bx, by) => ax * by - ay * bx;
+  const out = [];
+  for (const w of walls) {
+    const ex = w.bx - w.ax, ey = w.by - w.ay, len = Math.hypot(ex, ey);
+    if (len < minLength) continue;
+    let nx = -ey / len, ny = ex / len;
+    if (nx * Lx + ny * Ly < 0) { nx = -nx; ny = -ny; }
+    const facing = nx * Lx + ny * Ly;
+    if (facing < 0.05) continue;
+    const top = Math.min(Number.isFinite(w.top) ? w.top - floor : Infinity, 15);
+    if (!(top > 0)) continue;
+    const heights = [Math.min(2, top / 2), top];
+    let lit = 0, tries = 0;
+    for (const u of [0.25, 0.5, 0.75]) for (const h of heights) {
+      tries++;
+      const px = w.ax + ex * u + nx, py = w.ay + ey * u + ny;
+      let blocked = false;
+      for (const o of walls) {
+        if (o === w) continue;
+        // Ray p + d·L against segment o.
+        const sx = o.bx - o.ax, sy = o.by - o.ay, den = cross(Lx, Ly, sx, sy);
+        if (Math.abs(den) < 1e-9) continue;
+        const qx = o.ax - px, qy = o.ay - py;
+        const d = cross(qx, qy, sx, sy) / den, s = cross(qx, qy, Lx, Ly) / den;
+        if (d <= 0 || d > far || s < 0 || s > 1) continue;
+        const at = floor + h + d * rise;
+        if (at >= (o.bottom ?? -Infinity) && at <= (o.top ?? Infinity)) { blocked = true; break; }
+      }
+      if (!blocked) lit++;
+    }
+    if (!lit) continue;
+    out.push({ ax: w.ax, ay: w.ay, bx: w.bx, by: w.by, nx, ny, s: (lit / tries) * (0.5 + 0.5 * Math.min(1, top / 15)) * Math.min(1, 0.4 + facing) });
   }
   return out;
 }

@@ -127,6 +127,9 @@ const bounce = await import("../scripts/bounce.js");
 bounce.registerSettings();
 check(registered["bounce.enabled"]?.default === true && registered["bounce.enabled"].scope === "world" && registered["bounce.enabled"].requiresReload,
   "world master toggle, on by default, reloads");
+// Outdoor bounce off for the counts below (its own checks at the end).
+check(registered["bounce.outdoor"]?.default === true && registered["bounce.outdoor"].scope === "world", "Outdoor bounce: a world setting, on by default");
+settings.set("bounce.outdoor", false);
 bounce.init();
 const api = bounce.ready();
 
@@ -379,6 +382,25 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
   await wait(2200);
   check(api._test.state.last !== last, "…it catches up after orbitBounceMs (2 s at Quality 3)");
   dirDoc.flags.penumbra.directional.orbit = "off";
+}
+
+// Outdoor bounce: one more bounce light per directional light, over the scene, its form the spill field (and
+// Soft Shadows' overlay lifted by that field).
+{
+  const before = ours().length;
+  await game.settings.set("penumbra", "bounce.outdoor", true);
+  api.refresh();
+  const spill = ours().filter(s => s._penumbraBounce?.spill);
+  const one = spill[0];
+  const form = one ? one.constructor.prototype._penumbraOverlay.call(one) : null;
+  const f = one?._penumbraForm;
+  const vals = f?.texture?.data ? [...f.texture.data].filter((_, i) => i % 4 === 0) : [];
+  check(spill.length === 1 && ours().length === before + 1 && f?.n >= 16 && vals.some(v => v > 0) && vals.some(v => v === 0) && Math.max(...vals) <= 128,
+    `outdoor bounce: one scene-wide bounce light for the directional light, its form the spill field (${spill.length}, n ${f?.n}, max ${Math.max(...vals)})`);
+  check(form?.texture && form.span > 0, "outdoor bounce: Soft Shadows' overlay gets its field");
+  await game.settings.set("penumbra", "bounce.outdoor", false);
+  api.refresh();
+  check(ours().length === before, "outdoor bounce off: gone");
 }
 
 // Settings window: Bounce switched off there shows at once (before Save), and comes back when it closes unsaved;

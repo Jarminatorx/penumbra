@@ -288,13 +288,13 @@ const result = await page.evaluate(async (SHEET) => {
     await tick();
     const renders = app.renders;
     out.live = { x: doc.x, render: doc.lastOptions?.render, rerendered: app.renders !== renders };
-    const size = el.querySelector('[name="flags.penumbra.shadows.size"]');
+    const size = el.querySelector('[name="flags.penumbra.shadows.bulb"]');
     size.value = "1.25"; size.dispatchEvent(new Event("change", { bubbles: true }));
     const dimEl = el.querySelector('[name="config.dim"]');
     dimEl.value = "45"; dimEl.dispatchEvent(new Event("change", { bubbles: true }));
     await tick();
     out.live.dim = doc.config?.dim;
-    out.live.size = doc.flags?.penumbra?.shadows?.size;
+    out.live.size = doc.flags?.penumbra?.shadows?.bulb;
   }
 
   // Preview off: the light goes back to how it was at opening; changed fields marked red. On: back again.
@@ -304,7 +304,7 @@ const result = await page.evaluate(async (SHEET) => {
     out.preview = { exists: !!box, checked: box?.checked, besideSubmit: box?.closest(".pn-preview")?.nextElementSibling?.type === "submit" && footer.contains(box) };
     box.checked = false; box.dispatchEvent(new Event("change", { bubbles: true }));
     await tick();
-    out.preview.off = { x: doc.x, dim: doc.config?.dim ?? null, size: doc.flags?.penumbra?.shadows?.size ?? null,
+    out.preview.off = { x: doc.x, dim: doc.config?.dim ?? null, size: doc.flags?.penumbra?.shadows?.bulb ?? null,
       red: [...el.querySelectorAll("input.pn-changed, select.pn-changed")].map(i => i.name).sort() };
     // Editing while off: only marks it.
     const yi = el.querySelector('[name="y"]');
@@ -317,7 +317,7 @@ const result = await page.evaluate(async (SHEET) => {
     // Closing without saving: back to how it was at opening.
     lc._test.onSheetClose(app);
     await tick();
-    out.preview.closed = { x: doc.x, y: doc.y, dim: doc.config?.dim ?? null, size: doc.flags?.penumbra?.shadows?.size ?? null };
+    out.preview.closed = { x: doc.x, y: doc.y, dim: doc.config?.dim ?? null, size: doc.flags?.penumbra?.shadows?.bulb ?? null };
     // Open again (a new session): a move made elsewhere isn't the sheet's to undo.
     await render(app);
     await doc.update({ x: 1500 });
@@ -374,7 +374,7 @@ const result = await page.evaluate(async (SHEET) => {
   out.readout.unit = cone.closest(".pn-row").querySelector(".pn-unit")?.textContent.trim();
   out.readout.sliderNamed = coneSlider.hasAttribute("name");
   // Soft Shadows size: blank = default (placeholder), the slider showing the default.
-  const sz = el.querySelector('.pn-soft-shadows [name="flags.penumbra.shadows.size"]');
+  const sz = el.querySelector('.pn-soft-shadows [name="flags.penumbra.shadows.bulb"]');
   out.readout.softBlank = { box: sz.value, placeholder: sz.placeholder, slider: sz.closest(".pn-slide")?.querySelector(".pn-slider")?.value };
   // Brightness: a stand-in for core's Luminosity in Light Appearance, under Color Intensity; no name of its own.
   {
@@ -559,7 +559,7 @@ const result = await page.evaluate(async (SHEET) => {
     select.value = "b:torch";
     select.dispatchEvent(new Event("change", { bubbles: true }));
     for (let i = 0; i < 5; i++) await tick();
-    out.presets.applied = { dim: pdoc.config.dim, bright: pdoc.config.bright, anim: pdoc.config.animation?.type, color: pdoc.config.color, vol: pdoc.flags.penumbra?.volumes?.enabled, motes: pdoc.flags.penumbra?.volumes?.motes?.brightness, preset: pdoc.flags.penumbra?.preset, size: pdoc.flags.penumbra?.shadows?.size };
+    out.presets.applied = { dim: pdoc.config.dim, bright: pdoc.config.bright, anim: pdoc.config.animation?.type, color: pdoc.config.color, vol: pdoc.flags.penumbra?.volumes?.enabled, motes: pdoc.flags.penumbra?.volumes?.motes?.brightness, preset: pdoc.flags.penumbra?.preset, size: pdoc.flags.penumbra?.shadows?.bulb };
     // Save as (your preset), in the Data folder.
     const p = await import("http://t/scripts/presets.js");
     p._test.reset();
@@ -622,14 +622,14 @@ const result = await page.evaluate(async (SHEET) => {
       for (let i = 0; i < 4; i++) await tick();
       out.menu.presetDim = (await p.userPresets({ fresh: true })).find(x => x.name === "My torch")?.config?.dim;
       // A Penumbra field with a world default: Set as world default; copy / paste.
-      const size = pel.querySelector('[name="flags.penumbra.shadows.size"]');
+      const size = pel.querySelector('[name="flags.penumbra.shadows.bulb"]');
       size.value = "0.7"; size.dispatchEvent(new Event("change", { bubbles: true }));
       await tick();
       const m4 = await menuOf(size);
       out.menu.sizeDefault = pick(m4, "ResetDefault ")?.t;
       pick(m4, "SetWorld").b.click();
       for (let i = 0; i < 3; i++) await tick();
-      out.menu.worldSize = game.settings.get("penumbra", "softShadows.lightSize");
+      out.menu.worldSize = game.settings.get("penumbra", "softShadows.bulbSize");
       const m5 = await menuOf(size);
       pick(m5, "Copy").b.click();
       const m6 = await menuOf(size);
@@ -677,7 +677,7 @@ expect(JSON.stringify(r.tabsShown) === "[true,false,false]", `one tab shown at a
 expect(r.hint.hidden && /angle of emission/.test(r.hint.tooltip ?? ""), "core hints become (?) tooltips");
 expect(r.kit?.styles && r.kit.grid === "grid" && r.kit.collapsedHidden === true, `the panel kit's styles are in (prefix pn): sections lay out as before, collapsed sections hide (${JSON.stringify(r.kit)})`);
 expect(r.tipsOnHelp?.labels === 0 && r.tipsOnHelp.help > 5, `tooltips sit on the (?) icons only, not whole labels (${JSON.stringify(r.tipsOnHelp)})`);
-expect(JSON.stringify(r.softFields) === JSON.stringify(["flags.penumbra.shadows.mode", "flags.penumbra.shadows.size", "flags.penumbra.shadows.darkness"]), `Soft Shadows fields named after flags.penumbra.shadows (${r.softFields})`);
+expect(JSON.stringify(r.softFields) === JSON.stringify(["flags.penumbra.shadows.mode", "flags.penumbra.shadows.bulb", "flags.penumbra.shadows.darkness"]), `Soft Shadows fields named after flags.penumbra.shadows (${r.softFields})`);
 expect(JSON.stringify(r.type) === '[["point",true],["spot",false],["directional",false]]', `Light type: Point / Spotlight / Directional, Point active (${JSON.stringify(r.type)})`);
 expect(r.fieldsetCollapsible, "core fieldsets collapse by their legend");
 expect(r.visualize.button && r.visualize.onNow && r.visualize.offAgain && r.visualize.hooks === '[["L1",true],["L1",false]]', `per-light Visualize button toggles this light only (${JSON.stringify(r.visualize)})`);
@@ -692,7 +692,7 @@ expect(r.live.x === 1234 && r.live.render === false && !r.live.rerendered && r.l
 {
   const p = r.preview ?? {};
   expect(p.exists && p.checked && p.besideSubmit, `Preview switch beside the submit button, on at opening (${JSON.stringify(p)})`);
-  expect(p.off?.x === 1000 && p.off.dim === 40 && p.off.size === null && JSON.stringify(p.off.red) === '["config.dim","flags.penumbra.shadows.size","x"]',
+  expect(p.off?.x === 1000 && p.off.dim === 40 && p.off.size === null && JSON.stringify(p.off.red) === '["config.dim","flags.penumbra.shadows.bulb","x"]',
     `Preview off: the light as it was at opening, changed fields in red (${JSON.stringify(p.off)})`);
   expect(p.editedOff?.y === 1000 && p.editedOff.red, "editing with Preview off only marks the field");
   expect(p.on?.x === 1234 && p.on.y === 1111 && p.on.dim === 45 && p.on.red === 0, `Preview on again: the sheet's values back, no red (${JSON.stringify(p.on)})`);
@@ -751,7 +751,7 @@ expect(SC.count === 1 && SC.inTab === "environment" && SC.point === "on" && SC.d
 const PR = r.presets;
 expect(PR.rows && !PR.named && ["Candle", "Torch", "Campfire", "Magic glow", "Disco ball"].every(n => PR.options.includes(n)),
   `presets: a Preset row under Light type and the Macro slot in its own section, not form fields; the built-ins listed (${PR.options})`);
-expect(PR.applied.dim === 40 && PR.applied.bright === 20 && PR.applied.anim === "torch" && PR.applied.color === "#ff9b3d" && PR.applied.vol === true && PR.applied.motes === 0.5 && PR.applied.preset === "Torch" && PR.applied.size === 0.25,
+expect(PR.applied.dim === 40 && PR.applied.bright === 20 && PR.applied.anim === "torch" && PR.applied.color === "#ff9b3d" && PR.applied.vol === true && PR.applied.motes === 0.5 && PR.applied.preset === "Torch" && PR.applied.size === 0.5,
   `presets: choosing Torch applies Foundry's settings (radii in grid squares × 5 ft) and Penumbra's (${JSON.stringify(PR.applied)})`);
 expect(JSON.stringify(PR.saved.names) === '["My torch"]' && PR.saved.dim === 40 && PR.saved.kind === "point" && PR.saved.file,
   `presets: a light saved as your preset, in the Data folder file (${JSON.stringify(PR.saved)})`);

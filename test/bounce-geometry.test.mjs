@@ -275,6 +275,45 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     const lifted = toe => geo.drawnShare(2 * (toe + (1 - toe) * 0.4), geo.FORM.capBright);
     check(lifted(0) < lifted(0.5) && lifted(0.5) < lifted(1), `Lift still matters at Strength 2 (${[0, 0.5, 1].map(lifted).map(v => v.toFixed(3))})`);
   }
+  {
+    // An area cut short (trimEscapes' disc): its form fades out towards the disc's edge (0.23.1's fix never
+    // applied: a local shadowed the option, and bounce.js reused the field's name for the halo).
+    const at = (tex, n, i, j) => tex[(j * n + i) * 4];
+    const plain = geo.bakeForm({ n: 20, x0: 0, y0: 0, span: 400, walls: [], patches: [], aoReach: 0, glowReach: 0 });
+    const cut = geo.bakeForm({ n: 20, x0: 0, y0: 0, span: 400, walls: [], patches: [], aoReach: 0, glowReach: 0, disc: { x: 0, y: 0, r: 300 } });
+    check(at(cut, 20, 1, 1) === at(plain, 20, 1, 1) && at(cut, 20, 19, 19) === 0 && at(cut, 20, 11, 0) < at(plain, 20, 11, 0),
+      `form fades to nothing towards a trim disc's edge (${at(cut, 20, 1, 1)} / ${at(cut, 20, 11, 0)} / ${at(cut, 20, 19, 19)})`);
+  }
+  {
+    // Outdoor bounce: lit ground spills into the shade beside it, fading; never through a wall; nothing in
+    // enclosed areas; a lit wall face spills too.
+    const n = 40, span = 400, c = span / n;   // 10 px cells
+    const at = (f, x, y) => f[Math.floor(y / c) * n + Math.floor(x / c)];
+    const lit = [[0, 0, 100, 0, 100, 400, 0, 400]];   // lit: x < 100
+    const plain = geo.spillField({ n, x0: 0, y0: 0, span, lit, reach: 30 });
+    check(at(plain, 50, 200) > 0.9 && at(plain, 115, 200) > at(plain, 145, 200) && at(plain, 145, 200) > at(plain, 200, 200) && at(plain, 300, 200) < 0.02,
+      `spill: full on lit ground, fading into the shade (${[50, 115, 145, 200, 300].map(x => at(plain, x, 200).toFixed(2))})`);
+    const walled = geo.spillField({ n, x0: 0, y0: 0, span, lit, reach: 30, barriers: [{ ax: 150, ay: -10, bx: 150, by: 410 }] });
+    check(at(walled, 135, 200) > 0.2 && at(walled, 165, 200) < 0.02, `spill stops at a wall (${at(walled, 135, 200).toFixed(2)} / ${at(walled, 165, 200).toFixed(2)})`);
+    const diag = geo.spillField({ n, x0: 0, y0: 0, span, lit, reach: 60, barriers: [{ ax: 120, ay: -10, bx: 330, by: 410 }] });
+    check(at(diag, 300, 100) < 0.02, `…a diagonal wall too (no leak between its cells: ${at(diag, 300, 100).toFixed(3)})`);
+    const zeroed = geo.spillField({ n, x0: 0, y0: 0, span, lit, reach: 30, zero: [[100, 100, 300, 100, 300, 300, 100, 300]] });
+    check(at(zeroed, 120, 200) === 0 && at(zeroed, 120, 50) > 0.3, "nothing inside an enclosed area (its own bounce lights it)");
+    const face = geo.spillField({ n, x0: 0, y0: 0, span, lit: [], reach: 30, faces: [{ ax: 200, ay: 100, bx: 200, by: 300, nx: -1, ny: 0, s: 0.8 }] });
+    check(at(face, 185, 200) > 0.5 && at(face, 150, 200) > 0.05 && at(face, 150, 200) < at(face, 185, 200) && at(face, 185, 0) < 0.05,
+      `a lit wall face spills in front of it (${[185, 150].map(x => at(face, x, 200).toFixed(2))})`);
+    // Lit faces: turned to the light and not behind a taller wall.
+    const W = [
+      { ax: 300, ay: 0, bx: 300, by: 200, bottom: 0, top: 10 },    // faces the light (light to the west: toLight 180°)
+      { ax: 200, ay: 300, bx: 200, by: 500, bottom: 0, top: 10 },  // faces it too, but behind a tall wall
+      { ax: 150, ay: 280, bx: 150, by: 520, bottom: 0, top: 100 }, // the tall wall (its west face lit)
+      { ax: 400, ay: 600, bx: 600, by: 600, bottom: 0, top: 10 }   // edge-on: not turned to the light
+    ];
+    const F = geo.litFaces({ walls: W, toLight: 180, altitude: 45, floor: 0, pxPerUnit: 20 });
+    const has = w => F.some(f => f.ax === w.ax && f.ay === w.ay);
+    check(has(W[0]) && !has(W[1]) && has(W[2]) && !has(W[3]) && F.every(f => f.nx < 0 && f.s > 0 && f.s <= 1),
+      `lit faces: turned to the light, not shadowed by a taller wall (${F.map(f => `${f.ax},${f.ay} s${f.s.toFixed(2)}`).join("; ")})`);
+  }
   console.log(fails ? `bounce geometry: ${fails} FAILED` : `bounce geometry: ${passes} passed`);
   process.exit(fails ? 1 : 0);
 }

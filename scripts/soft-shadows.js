@@ -97,13 +97,17 @@ export function registerSettings() {
     scope: "client", config: true, type: Boolean, default: true,
     onChange: reinit
   });
-  game.settings.register(MODULE_ID, S("lightSize"), {
+  // The default bulb's diameter (0.27.0). lightSize (a radius, before) stays registered, hidden: a world
+  // that changed it gets its diameter once (ready()).
+  game.settings.register(MODULE_ID, S("bulbSize"), {
     name: "PENUMBRA.SoftShadows.LightSize.Name",
     hint: "PENUMBRA.SoftShadows.LightSize.Hint",
-    scope: "world", config: true, type: Number, default: 0.25,
-    range: { min: 0, max: 4, step: 0.05 },
+    scope: "world", config: true, type: Number, default: 0.5,
+    range: { min: 0, max: 8, step: 0.05 },
     onChange: reinit
   });
+  game.settings.register(MODULE_ID, S("lightSize"), { scope: "world", config: false, type: Number, default: 0.25 });
+  game.settings.register(MODULE_ID, S("bulbMigrated"), { scope: "world", config: false, type: Boolean, default: false });
   game.settings.register(MODULE_ID, S("directionalSize"), {
     name: "PENUMBRA.SoftShadows.DirectionalSize.Name",
     hint: "PENUMBRA.SoftShadows.DirectionalSize.Hint",
@@ -293,7 +297,7 @@ function installHooks() {
  * usual); closing without saving drops the preview and puts the saved values
  * back.
  */
-const PREVIEW_KEYS = new Set(["thisClient", "lightSize", "directionalSize", "wallHeight", "shadowStrength"].map(S));
+const PREVIEW_KEYS = new Set(["thisClient", "bulbSize", "directionalSize", "wallHeight", "shadowStrength"].map(S));
 let previewScheduled = false;
 
 function schedulePreviewRefresh() {
@@ -322,7 +326,7 @@ function onSettingsInput(event) {
   const key = name.slice(MODULE_ID.length + 1);
   if (!PREVIEW_KEYS.has(key)) return;
   let value = fieldValue(el);
-  if (key === S("lightSize") || key === S("directionalSize") || key === S("wallHeight")) value = Math.max(0, Number(value) || 0);
+  if (key === S("bulbSize") || key === S("directionalSize") || key === S("wallHeight")) value = Math.max(0, Number(value) || 0);
   if (preview.get(key) === value) return;
   preview.set(key, value);
   schedulePreviewRefresh();
@@ -364,17 +368,25 @@ function angularSize(source) {
  * This light's effective config: { on, size, darkness, mode }. size is in grid
  * units, or in degrees (angular radius) for directional lights.
  */
+/** A point light's bulb radius (grid units) from its flags: its diameter halved, an older radius, or the world's. */
+function bulbFromFlags(f) {
+  const n = v => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
+  return n(f?.bulb) !== null ? n(f.bulb) / 2 : n(f?.size) !== null ? n(f.size) : (Number(setting("bulbSize")) || 0) / 2;
+}
+
 function lightConfig(source) {
   const doc = lightDocument(source);
   const f = (doc && (sheetPreview.get(doc.uuid) ?? storedFlags(doc))) ?? {};
-  const sizeDefault = angularSize(source) ? "directionalSize" : "lightSize";
+  const angular = angularSize(source);
   const mode = ["on", "off"].includes(f.mode) ? f.mode : "default";
   const num = (v, dflt) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? dflt : Number(v));
   const cfg = {
     mode,
     on: mode !== "off",
     // × breathe (motion.js): the penumbra widens and tightens.
-    size: Math.max(0, num(f.size, Number(setting(sizeDefault)) || 0)) * (doc ? scalesFor(doc).bulb : 1),
+    // Bulb: a radius from here on. Point lights and spotlights give a diameter (`bulb`, 0.27.0; an older
+    // `size` was a radius); directional lights an angle (`size`, degrees).
+    size: Math.max(0, angular ? num(f.size, Number(setting("directionalSize")) || 0) : bulbFromFlags(f)) * (doc ? scalesFor(doc).bulb : 1),
     darkness: Math.min(1, Math.max(0, num(f.darkness, Number(setting("shadowStrength")) || 0)))
   };
   // A source may fix some of it (Bounce: its walls always stop it fully).
@@ -395,7 +407,10 @@ export function buildSheetSection(doc, ui) {
   const angular = lightKind(doc) === "directional";
   const size = angular
     ? { label: L("AngularSize"), hint: L("AngularSizeHint"), max: 20, step: 0.1, placeholder: setting("directionalSize"), unit: "°" }
-    : { label: L("Size"), hint: L("SizeHint"), max: 4, step: 0.05, placeholder: setting("lightSize"), unit: L("SizeUnit") };
+    : { label: L("Size"), hint: L("SizeHint"), max: 8, step: 0.05, placeholder: setting("bulbSize"), unit: L("SizeUnit") };
+  // Point lights: a diameter (an older radius shows doubled; saving writes the diameter).
+  const sizeKey = angular ? "size" : "bulb";
+  const sizeVal = angular ? f.size : (f.bulb ?? (f.size === null || f.size === undefined || f.size === "" ? null : Number(f.size) * 2));
   const val = v => (v === null || v === undefined ? "" : v);
   const fieldset = document.createElement("fieldset");
   fieldset.className = "pn-section pn-soft-shadows";
@@ -405,7 +420,7 @@ export function buildSheetSection(doc, ui) {
     <div class="pn-grid">
       ${ui.row(L("Mode"), L("ModeHint"), ui.select(flagField(`${FLAG_KEY}.mode`), f.mode === "off" ? "off" : "default",
         [["default", L("On")], ["off", L("Off")]]))}
-      ${ui.row(size.label, size.hint, ui.range(flagField(`${FLAG_KEY}.size`), val(f.size), 0, size.max, size.step, size.unit, { placeholder: size.placeholder }), { cls: "pn-needs-on" })}
+      ${ui.row(size.label, size.hint, ui.range(flagField(`${FLAG_KEY}.${sizeKey}`), val(sizeVal), 0, size.max, size.step, size.unit, { placeholder: size.placeholder }), { cls: "pn-needs-on" })}
       ${ui.row(L("Darkness"), L("DarknessHint"), ui.range(flagField(`${FLAG_KEY}.darkness`), val(f.darkness), 0, 1, 0.05, "", { placeholder: setting("shadowStrength") }), { cls: "pn-needs-on" })}
     </div>
     <p class="pn-note pn-cone-note" hidden><i class="fa-solid fa-circle-info"></i>${L("ConeNote")}</p>`;
@@ -443,7 +458,7 @@ export function setSheetPreview(doc, on) {
 function readSheet(root) {
   const get = k => root.querySelector(`[name="${flagField(`${FLAG_KEY}.${k}`)}"]`);
   const num = el => (el && el.value !== "" && Number.isFinite(Number(el.value)) ? Number(el.value) : null);
-  return { mode: get("mode")?.value ?? "default", size: num(get("size")), darkness: num(get("darkness")) };
+  return { mode: get("mode")?.value ?? "default", size: num(get("size")), bulb: num(get("bulb")), darkness: num(get("darkness")) };
 }
 
 function refreshLights() {
@@ -1995,6 +2010,8 @@ function composeOverlay(renderer) {
 
   const g = overlayState.hard;
   g.clear();
+  // Sprites from last time (outdoor bounce's field): off again.
+  for (const sp of g.removeChildren()) sp.visible = false;
   g.blendMode = blend;
   g.position.set(-R.x * scale, -R.y * scale);
   g.scale.set(scale, scale);
@@ -2019,6 +2036,22 @@ function composeOverlay(renderer) {
       } else Object.assign(u, src._penumbraPotentialUniforms?.() ?? {});
       renderer.render(mesh, { renderTexture: rt, clear: false });
       n++;
+    } else if (src.constructor.penumbraLiftOnly && typeof src._penumbraOverlay === "function" && src._penumbraOverlay()) {
+      // Outdoor bounce: lifts by its field (a texture, R = G = its value), not evenly over its area.
+      const o = src._penumbraOverlay();
+      const lift = Math.max(0, Math.min(1, Number(src._penumbraLift?.()) || 0));
+      if (lift > 0 && o.texture && !o.texture.baseTexture?.destroyed) {
+        const sp = src._penumbraOverlaySprite ??= new PIXI.Sprite(o.texture);
+        sp.texture = o.texture;
+        sp.visible = true;
+        sp.blendMode = blend;
+        sp.position.set(o.x, o.y);
+        sp.width = sp.height = o.span;
+        const v = Math.round(lift * 255);
+        sp.tint = (v << 16) | (v << 8) | v;
+        g.addChild(sp);
+        hardN++;
+      }
     } else if (src.constructor.penumbraLiftOnly) {
       // Bounce: lifts its area by a share (R), never counts as missing light itself. The lights it
       // bounces count as missing over its whole area, evenly (G = their shadow darkness): a spotlight's
@@ -2406,7 +2439,19 @@ function diagnose(source) {
 /** Internals for the Node tests (test/soft-heights.test.mjs). */
 export const _test = { wallBounds, edgeHeightBounds, isOpenDoor, inLineWith, lightEdges, edgesToSegments, isDynamicEdge, perfReport, resetPerf, perf: () => perf, settleEdges: () => seedEdgeMotion(), stateOf: source => source?.[KEY] ?? null };
 
+/** A world that changed the old default bulb (a radius) gets it as a diameter, once (active GM). */
+function migrateBulb() {
+  try {
+    if (!game.user?.isGM || game.settings.get(MODULE_ID, S("bulbMigrated"))) return;
+    const old = Number(game.settings.get(MODULE_ID, S("lightSize")));
+    const tasks = [game.settings.set(MODULE_ID, S("bulbMigrated"), true)];
+    if (Number.isFinite(old) && old !== 0.25 && Number(game.settings.get(MODULE_ID, S("bulbSize"))) === 0.5) tasks.push(game.settings.set(MODULE_ID, S("bulbSize"), old * 2));
+    Promise.all(tasks).catch(err => console.error(`${MODULE_ID} | soft-shadows | bulb size migration`, err));
+  } catch { /* settings not ready */ }
+}
+
 export function ready() {
+  migrateBulb();
   return {
     /** Re-initialize all lights (e.g. after changing settings from a macro). */
     refresh: () => canvas.perception.update({ initializeLighting: true }),

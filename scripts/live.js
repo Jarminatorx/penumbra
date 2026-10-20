@@ -5,7 +5,7 @@
  * no database write, no undo history, no update hooks, so no rebuild storm.
  *
  * - `changes`: the same shape as a document update ({ "config.alpha": 0.9 },
- *   { config: { color: "#ff0000" } }, { "flags.penumbra.shadows.size": 2 },
+ *   { config: { color: "#ff0000" } }, { "flags.penumbra.shadows.bulb": 4 },
  *   { x, y }…), applied to each client's local copy of the light
  *   (updateSource) and the light rebuilt.
  * - The GM's call is sent to everyone (a module socket message); other

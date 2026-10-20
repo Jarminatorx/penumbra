@@ -158,6 +158,12 @@ export function registerSettings() {
     scope: "world", config: true, type: Number, default: def, range: { min: 0, max, step },
     onChange: () => { if (active) schedule(); }
   });
+  // Outdoor bounce (directional lights): bright ground and lit wall faces spill a little light into the shade beside them.
+  game.settings.register(MODULE_ID, S("outdoor"), {
+    name: "PENUMBRA.Bounce.Outdoor.Name", hint: "PENUMBRA.Bounce.Outdoor.Hint",
+    scope: "world", config: true, type: Boolean, default: true,
+    onChange: () => { if (active) schedule(); }
+  });
   range("strength", geo.DEFAULTS.strength, 2, 0.05);
   range("toe", geo.DEFAULTS.toe, 1, 0.01);
   range("floorBlend", geo.DEFAULTS.floorBlend, 1, 0.05);
@@ -299,7 +305,8 @@ const FORM_TEXELS_PER_SQUARE = 4;
 function formFor(src) {
   const b = src._penumbraBounce;
   const r = src.radius || src.data?.dim || 1, x0 = (src.data?.x ?? 0) - r, y0 = (src.data?.y ?? 0) - r;
-  const key = `${b?.sig}|${b?.patches?.map(p => `${p.x | 0},${p.y | 0},${p.r | 0},${p.w.toFixed(2)}`).join(";")}|${x0}|${y0}|${r}|${b?.fade ? `${b.fade.x | 0},${b.fade.y | 0},${b.fade.r | 0}` : ""}`;
+  if (b?.spill) return spillFormFor(src, b, r, x0, y0);
+  const key = `${b?.sig}|${b?.patches?.map(p => `${p.x | 0},${p.y | 0},${p.r | 0},${p.w.toFixed(2)}`).join(";")}|${x0}|${y0}|${r}|${b?.disc ? `${b.disc.x | 0},${b.disc.y | 0},${b.disc.r | 0}` : ""}`;
   if (src._penumbraForm?.key === key && !src._penumbraForm.texture?.baseTexture?.destroyed) return src._penumbraForm;
   src._penumbraForm?.texture?.destroy?.(true);
   const g = canvas?.dimensions?.size || 100;
@@ -309,13 +316,42 @@ function formFor(src) {
   const F = geo.FORM;
   const n = Math.max(16, Math.min(128, Math.ceil((2 * r / g) * FORM_TEXELS_PER_SQUARE)));
   const data = geo.bakeForm({
-    n, x0, y0, span: 2 * r, walls: b?.room ? geo.roomEdges(b.room) : [], patches: b?.patches ?? [], fade: b?.fade ?? null,
+    n, x0, y0, span: 2 * r, walls: b?.room ? geo.roomEdges(b.room) : [], patches: b?.patches ?? [], disc: b?.disc ?? null,
     aoReach: F.aoReach * g, glowReach: Math.min(F.glowMax * g, Math.max(F.glowMin * g, F.glowShare * reach))
   });
   let texture = null;
   try { texture = PIXI.Texture.fromBuffer(data, n, n, { scaleMode: PIXI.SCALE_MODES.LINEAR, wrapMode: PIXI.WRAP_MODES.CLAMP }); }
   catch (err) { console.error(`${MODULE_ID} | bounce | form texture failed`, err); }
   src._penumbraForm = { key, texture, n };
+  return src._penumbraForm;
+}
+
+/** Texels per grid square of the outdoor bounce's field (its reach is about a square). */
+const SPILL_TEXELS_PER_SQUARE = 3;
+const SPILL_MAX_TEXELS = 384;
+
+/** The outdoor bounce's form: its field (geo.spillField) over its square, R = value ÷ 2 (as the shader reads it). */
+function spillFormFor(src, b, r, x0, y0) {
+  const key = `spill|${b.spill.key}|${x0 | 0}|${y0 | 0}|${r | 0}`;
+  if (src._penumbraForm?.key === key && !src._penumbraForm.texture?.baseTexture?.destroyed) return src._penumbraForm;
+  src._penumbraForm?.texture?.destroy?.(true);
+  src._penumbraForm?.overlay?.destroy?.(true);
+  const g = canvas?.dimensions?.size || 100;
+  const n = Math.max(16, Math.min(SPILL_MAX_TEXELS, Math.ceil((2 * r / g) * SPILL_TEXELS_PER_SQUARE)));
+  const t0 = performance.now();
+  const field = geo.spillField({ n, x0, y0, span: 2 * r, lit: b.spill.lit, barriers: b.spill.barriers, zero: b.spill.zero, faces: b.spill.faces, reach: b.spill.reach });
+  const data = new Uint8Array(n * n * 4);
+  for (let k = 0; k < n * n; k++) { data[k * 4] = Math.round(Math.min(1, field[k]) * 127.5); data[k * 4 + 1] = 0; data[k * 4 + 3] = 255; }
+  // For Soft Shadows' overlay: R = G = the value (scaled by the lift as it's drawn).
+  const over = new Uint8Array(n * n * 4);
+  for (let k = 0; k < n * n; k++) { const v = Math.round(Math.min(1, field[k]) * 255); over[k * 4] = v; over[k * 4 + 1] = v; over[k * 4 + 3] = 255; }
+  let texture = null, overlay = null;
+  try {
+    texture = PIXI.Texture.fromBuffer(data, n, n, { scaleMode: PIXI.SCALE_MODES.LINEAR, wrapMode: PIXI.WRAP_MODES.CLAMP });
+    overlay = PIXI.Texture.fromBuffer(over, n, n, { scaleMode: PIXI.SCALE_MODES.LINEAR, wrapMode: PIXI.WRAP_MODES.CLAMP });
+  } catch (err) { console.error(`${MODULE_ID} | bounce | outdoor form failed`, err); }
+  state.spillMs = performance.now() - t0;
+  src._penumbraForm = { key, texture, overlay, n };
   return src._penumbraForm;
 }
 
@@ -400,6 +436,12 @@ function getSourceClass() {
     /** Soft Shadows' shadow overlay: lifts its area by this share (never counts as missing light). */
     static penumbraLiftOnly = true;
     _penumbraLift() { return drawnLift(this); }
+    /** Outdoor bounce: Soft Shadows' overlay is lifted by its field, not evenly (null for other bounce lights). */
+    _penumbraOverlay() {
+      if (!this._penumbraBounce?.spill) return null;
+      const f = formFor(this), r = this.radius || this.data?.dim || 1;
+      return f?.overlay ? { texture: f.overlay, x: (this.data?.x ?? 0) - r, y: (this.data?.y ?? 0) - r, span: 2 * r } : null;
+    }
     /** The lights it bounces (their shadow overlay covers its whole area evenly, as a directional light's does). */
     _penumbraFeeds() { return this._penumbraBounce?.feeds ?? []; }
 
@@ -644,7 +686,8 @@ function roomFrom(p, radius) {
 }
 
 function destroySource(src) {
-  try { src._penumbraForm?.texture?.destroy?.(true); src._penumbraForm = null; } catch { /* already gone */ }
+  try { src._penumbraForm?.texture?.destroy?.(true); src._penumbraForm?.overlay?.destroy?.(true); src._penumbraForm = null; } catch { /* already gone */ }
+  try { src._penumbraOverlaySprite?.destroy?.(); } catch { /* already gone */ }
   try { src.destroy(); } catch (err) { console.error(MODULE_ID, err); }
   canvas.effects?.lightSources?.delete?.(src.sourceId);
 }
@@ -758,7 +801,40 @@ function planEmitter(e, ctx) {
   const cap = dimSource ? geo.FORM.capDim : geo.FORM.capBright;
   const alpha = Math.min(1, Math.max(0, Number(e.doc?.config?.alpha ?? e.doc?.light?.alpha ?? 0.5)));
   for (const b of plan) { b.fade = e.kind === "directional" && fade; b.dirSource = b.fade ? e.source : null; b.emitter = e.key; b.feed = e.source; b.cap = cap; b.alpha = alpha; }
+  if (e.kind === "directional" && worldGet("outdoor") !== false) {
+    const spill = spillEntry(e, ctx, lit, conf, lightColor, plan, lightSegs);
+    if (spill) { spill.emitter = e.key; spill.feed = e.source; spill.cap = cap; spill.alpha = alpha; plan.push(spill); }
+  }
   return { emitter: e.key, kind: e.kind, plan, lit, rooms };
+}
+
+/** How far outdoor bounce reaches into the shade (grid squares, the e-folding distance), and how strong it is (× Strength). */
+export const SPILL = { reach: 1.1, gain: 0.45 };
+
+/**
+ * A directional light's outdoor bounce: one bounce light over the whole scene
+ * whose form is the spill field (geo.spillField): bright ground and lit wall
+ * faces (geo.litFaces) throw a little light into the shade next to them, never
+ * through walls, nothing inside enclosed areas (their own bounce does that).
+ * The field is worked out when the light's form is baked (once per plan).
+ */
+function spillEntry(e, ctx, lit, conf, lightColor, plan, lightSegs) {
+  const { g, rect, floorElev, walls, pxPerUnit } = ctx;
+  const dir = e.light._penumbraDir;
+  const faces = geo.litFaces({ walls: walls.light, toLight: dir.toLight, altitude: Number(dir.altitude) || 45, floor: floorElev, pxPerUnit });
+  const zero = state.regions.filter(r => r.weight >= 0.5).map(r => r.poly);
+  const piece = [rect.x, rect.y, rect.x + rect.width, rect.y, rect.x + rect.width, rect.y + rect.height, rect.x, rect.y + rect.height];
+  const origin = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+  const radius = Math.hypot(rect.width, rect.height) / 2;
+  const tint = plan.find(b => b.tint)?.tint ?? geo.bounceTint(null, lightColor, conf);
+  const lift = conf.strength * SPILL.gain;
+  if (!(lift > 0.005)) return null;
+  const key = [polySig(lit.flat()), faces.length, polySig(faces.flatMap(f => [f.ax, f.ay, f.s * 100])), polySig(zero.flat()), lightSegs.length].join("|");
+  return {
+    region: `spill.${e.key}`, whole: false, spill: { lit, barriers: lightSegs, zero, faces, reach: SPILL.reach * g, key },
+    room: piece, piece, holes: [], origin, radius, bulb: 0, lift, raw: lift, strength: conf.strength, toe: 0, tint,
+    floor: null, albedo: 0.5, litArea: 0, roomArea: rect.width * rect.height, patch: null, patches: [], open: 1, weight: 1, disc: null
+  };
 }
 
 const levelBottom = () => Number(canvas.level?.elevation?.bottom ?? 0) || 0;

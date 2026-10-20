@@ -103,11 +103,11 @@ const keys = Object.keys(registered);
 const expected = [
   "penumbra.general.quality", "penumbra.general.debug",
   "penumbra.lightConfig.compact", "penumbra.lightConfig.dragSnap", "penumbra.migration", "penumbra.migrationVolumes",
-  "penumbra.softShadows.enabled", "penumbra.softShadows.thisClient", "penumbra.softShadows.lightSize", "penumbra.softShadows.directionalSize", "penumbra.softShadows.wallHeight", "penumbra.softShadows.shadowStrength",
+  "penumbra.softShadows.enabled", "penumbra.softShadows.thisClient", "penumbra.softShadows.bulbSize", "penumbra.softShadows.lightSize", "penumbra.softShadows.bulbMigrated", "penumbra.softShadows.directionalSize", "penumbra.softShadows.wallHeight", "penumbra.softShadows.shadowStrength",
   "penumbra.spot.enabled", "penumbra.spot.visualize",
   "penumbra.directional.enabled",
   "penumbra.volumes.enabled", "penumbra.volumes.thisClient", "penumbra.volumes.daylight", "penumbra.volumes.defaultOn", "penumbra.volumes.look",
-  "penumbra.bounce.enabled", "penumbra.bounce.directional", "penumbra.bounce.spot", "penumbra.bounce.point", "penumbra.bounce.tokens", "penumbra.bounce.strength", "penumbra.bounce.toe", "penumbra.bounce.floorBlend"
+  "penumbra.bounce.enabled", "penumbra.bounce.directional", "penumbra.bounce.spot", "penumbra.bounce.point", "penumbra.bounce.tokens", "penumbra.bounce.outdoor", "penumbra.bounce.strength", "penumbra.bounce.toe", "penumbra.bounce.floorBlend"
 ];
 check(JSON.stringify(keys) === JSON.stringify(expected), `settings registered, feature-prefixed, in display order (${keys.length})`);
 check(registered["penumbra.bounce.enabled"].default === true && registered["penumbra.bounce.enabled"].requiresReload === true, "Bounce: world toggle, on by default (out of experimental)");

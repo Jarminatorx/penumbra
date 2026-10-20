@@ -73,7 +73,7 @@ for (const doc of lights) await game.modules.get("penumbra").api.motion.toggle(d
 // api.live(lights, changes, { duration }) takes the same changes as an update; api.live.clear(lights) puts them back.
 ${LIGHTS}
 const live = game.modules.get("penumbra").api.live;
-live(lights, { "config.color": "#ffffff", "config.alpha": 1, "flags.penumbra.shadows.size": 2 }, { duration: 400 });`
+live(lights, { "config.color": "#ffffff", "config.alpha": 1, "flags.penumbra.shadows.bulb": 4 }, { duration: 400 });`
   },
   {
     name: "Penumbra: Pulse",

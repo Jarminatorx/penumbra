@@ -297,8 +297,8 @@ const result = await page.evaluate(async () => {
     sel.dispatchEvent(new Event("change", { bubbles: true }));
     out.sheet.previewOff = api.config(tok).on === false;
     out.sheet.dimmedWhenOff = form.querySelectorAll(".pn-needs-on.pn-na").length === 2;
-    const size = form.querySelector('input[name="flags.penumbra.shadows.size"]');
-    sel.value = "on"; size.value = "1.5";
+    const size = form.querySelector('input[name="flags.penumbra.shadows.bulb"]');
+    sel.value = "on"; size.value = "3";
     size.dispatchEvent(new Event("input", { bubbles: true }));
     out.sheet.previewSize = api.config(tok).size;
     Hooks.callAll("closeTokenConfig", { document: tok.object.document });
@@ -308,6 +308,10 @@ const result = await page.evaluate(async () => {
     out.sheet.legacy = api.config(tok);
     tok.object.document.flags.penumbra = { shadows: { mode: "off" } };
     out.sheet.ownWins = api.config(tok);
+    tok.object.document.flags.penumbra = { shadows: { bulb: 1 } };
+    out.sheet.bulbDiameter = api.config(tok).size;
+    tok.object.document.flags.penumbra = { shadows: { size: 1 } };
+    out.sheet.oldRadius = api.config(tok).size;
     tok.destroy();
     canvas.edges.delete("low2");
     api.flush();
@@ -418,7 +422,7 @@ const result = await page.evaluate(async () => {
   // Live preview: a settings form edit applies before Save; closing drops it.
   {
     const form = document.createElement("form");
-    form.innerHTML = '<input type="range" name="penumbra.softShadows.lightSize" min="0" max="2" step="0.05" value="0.25"><input type="checkbox" name="penumbra.softShadows.debug">';
+    form.innerHTML = '<input type="range" name="penumbra.softShadows.bulbSize" min="0" max="2" step="0.05" value="0.25"><input type="checkbox" name="penumbra.softShadows.debug">';
     document.body.appendChild(form);
     Hooks.callAll("renderSettingsConfig", {}, form);
     const n0 = canvas.perception.calls.length;
@@ -426,11 +430,11 @@ const result = await page.evaluate(async () => {
     range.value = "1.5";
     range.dispatchEvent(new Event("input", { bubbles: true }));
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-    out.previewValue = api.diagnose(src).preview.lightSize;
+    out.previewValue = api.diagnose(src).preview.bulbSize;
     out.previewRefreshed = canvas.perception.calls.slice(n0).some(c => c.initializeLighting);
     Hooks.callAll("closeSettingsConfig", {});
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-    out.previewCleared = !("lightSize" in api.diagnose(src).preview);
+    out.previewCleared = !("bulbSize" in api.diagnose(src).preview);
   }
   // Bulb rings: a dotted circle at each point light's bulb size, on the interface layer (Lighting layer active).
   {
@@ -447,7 +451,7 @@ const result = await page.evaluate(async () => {
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     const g = canvas.interface.children.find(c => c instanceof PIXI.Graphics);
     const b = g?.getLocalBounds();
-    out.ring = { drawn: !!g && g.visible && g.geometry.graphicsData.length > 0, w: b?.width ?? 0, cx: b ? b.x + b.width / 2 : null, size: game.settings.get("penumbra", "softShadows.lightSize") };
+    out.ring = { drawn: !!g && g.visible && g.geometry.graphicsData.length > 0, w: b?.width ?? 0, cx: b ? b.x + b.width / 2 : null, size: game.settings.get("penumbra", "softShadows.bulbSize") / 2 };
     light.document.flags = { penumbra: { shadows: { mode: "off" } } };
     Hooks.callAll("refreshAmbientLight", light);
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -712,6 +716,7 @@ expect(JSON.stringify(result.dirLike?.rect) === JSON.stringify(result.dirLike?.e
 expect(result.view && result.view.scale === 2 && Math.abs(result.view.rect[2] - result.view.expectW) <= 1 && result.view.texW === Math.ceil(result.view.rect[2] * 2) && result.view.atCentre.g > 0.8,
   `overlay follows the view: rect = what's on screen + margin, 2 texels per px when zoomed ×2 (${JSON.stringify(result.view)})`);
 expect(result.releasedOnDestroy, "mask texture freed on destroy");
+expect(result.sheet?.bulbDiameter === 0.5 && result.sheet.oldRadius === 1, `bulb size is a diameter (0.27.0); an older radius still reads as one (${result.sheet?.bulbDiameter}, ${result.sheet?.oldRadius})`);
 expect(result.ring?.drawn && Math.abs(result.ring.w - 2 * result.ring.size * 100) < 6 && Math.abs(result.ring.cx - 20) < 2 && result.ring.goneWhenOff && result.ring.hiddenOffLayer,
   `bulb rings: a dotted circle at the bulb size round a point light (scene coordinates), none with soft shadows off for it, hidden off the Lighting layer (${JSON.stringify(result.ring)})`);
 console.log(fails ? `${fails} FAILED` : "pixi integration checks passed");
