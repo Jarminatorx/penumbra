@@ -199,6 +199,9 @@ float bounceNearLit(vec2 uv) {
   s += 0.6 * (bounceLitAt(uv + vec2(d, d)) + bounceLitAt(uv - vec2(d, d)) + bounceLitAt(uv + vec2(d, -d)) + bounceLitAt(uv - vec2(d, -d)));
   return s / 6.4;
 }
+// Dither: a fixed per-pixel noise (interleaved gradient noise) of about one 8-bit step, so a dark, wide
+// gradient doesn't break into contour bands.
+float bounceDither() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5; }
 float bounceFactor(vec2 uv) {
   vec4 f = ${tex}(bounceFormTex, uv);
   float x = bounceLift * min(2.0 * f.r, bounceCap / max(bounceLift, 1e-3));
@@ -229,7 +232,7 @@ function injectLift(src) {
     out = m[1];
   }
   const factor = src.includes("vUvs") ? "bounceFactor(vUvs)" : "bounceLift";
-  return `${src.slice(0, mainIdx)}${bounceGlsl(es3 ? "texture" : "texture2D")}${src.slice(mainIdx, close)}\n  ${out}.rgb *= bounceTint;\n  ${out} *= ${factor};\n${src.slice(close)}`;
+  return `${src.slice(0, mainIdx)}${bounceGlsl(es3 ? "texture" : "texture2D")}${src.slice(mainIdx, close)}\n  ${out}.rgb *= bounceTint;\n  ${out} *= ${factor};\n  ${out}.rgb = max(${out}.rgb + bounceDither() * (1.5 / 255.0) * min(1.0, ${out}.a * 64.0), 0.0);\n${src.slice(close)}`;
 }
 
 const liftShaders = new Map();
