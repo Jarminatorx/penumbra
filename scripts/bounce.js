@@ -41,11 +41,11 @@ const S = k => `${FEATURE}.${k}`;
 const L = k => game.i18n.localize(`PENUMBRA.Bounce.${k}`);
 
 /*
- * Enclosed areas: a movement sweep (a sightline polygon, walls that stop
- * movement) from a point in the light, out to ROOM_REACH squares. How
- * enclosed it is (bounce-geometry enclosureWeight: the share of its outline
- * that's wall) scales its bounce: rooms and caves full, open ground none,
- * gradually in between.
+ * Enclosed areas: a light sweep (a sightline polygon, walls that stop light)
+ * from a point in the light, out to ROOM_REACH squares. How enclosed it is
+ * (bounce-geometry enclosureWeight: the share of its outline lying on walls)
+ * scales its bounce: rooms and caves full, open ground none, gradually in
+ * between.
  */
 const ROOM_REACH = 40;
 const roomReach = () => ROOM_REACH * (canvas.dimensions?.size ?? 100);
@@ -606,11 +606,27 @@ function wallSegments(floorElev) {
   return { light, move };
 }
 
+/**
+ * An area: what's in sight from a point, stopped by walls that stop light OR
+ * movement (the two sweeps from the same point, intersected: seen past both
+ * kinds of wall). Movement alone leaked through closed doors (door modules
+ * like Slow Doors keep a door's light-blocking panel as its own edge); light
+ * alone leaked out of windows, so a room with windows never counted as one.
+ */
 function roomFrom(p, radius) {
-  const Backend = CONFIG.Canvas.polygonBackends?.move;
-  if (!Backend) return null;
-  const poly = Backend.create({ x: p.x, y: p.y }, { type: "move", radius });
-  return poly?.points ? [...poly.points] : null;
+  const B = CONFIG.Canvas.polygonBackends ?? {};
+  const sweep = (Backend, type) => {
+    if (!Backend) return null;
+    const poly = Backend.create({ x: p.x, y: p.y }, { type, radius });
+    return poly?.points?.length >= 6 ? [...poly.points] : null;
+  };
+  const move = sweep(B.move, "move"), light = sweep(B.light ?? B.sight, "light");
+  if (!move || !light) return move ?? light;
+  const Clipper = globalThis.ClipperLib;
+  if (!Clipper) return move;
+  const parts = geo.pieces(geo.clip("intersection", [move], [light], Clipper));
+  if (!parts.length) return null;
+  return (parts.find(q => geo.pointInPolygon(q.outer, p.x, p.y)) ?? parts.reduce((a, b) => (b.area > a.area ? b : a))).outer;
 }
 
 function destroySource(src) {
@@ -689,7 +705,9 @@ function planEmitter(e, ctx) {
   const cfg = e.kind === "token" ? sceneLook() : bounceFlags(e.doc);
   const conf = { strength: num(cfg.strength, geo.DEFAULTS.strength), floorBlend: num(cfg.floorBlend, 1), toe: num(cfg.toe, geo.DEFAULTS.toe) };
   const lightColor = colorOf(e.doc);
-  let lit, litWalled = null, fade = false, moveWalls = walls.move, intensityAt = null;
+  // Areas are cut and found with the walls that stop light or movement (see roomFrom).
+  const lightSegs = walls.lightSegs ??= [...walls.move, ...walls.light.map(({ ax, ay, bx, by }) => ({ ax, ay, bx, by }))];
+  let lit, litWalled = null, fade = false, moveWalls = lightSegs, intensityAt = null;
   if (e.kind === "directional") {
     const dir = e.light._penumbraDir;
     lit = geo.directionalLitArea({ rect, toLight: dir.toLight, altitude: Number(dir.altitude) || 45, floor: floorElev, pxPerUnit, segments: walls.light, parallelLit: parallelLitPolygon, Clipper });
@@ -702,7 +720,7 @@ function planEmitter(e, ctx) {
     lit = [[...hard]];
     // Only the walls near this light matter for cutting its lit area apart.
     const box = bboxOf(lit);
-    moveWalls = walls.move.filter(s => segInBox(s, box, g));
+    moveWalls = lightSegs.filter(s => segInBox(s, box, g));
     // How much light lands where: a spotlight's beam (cone, dropoff, falloff), a lamp's bright part fully and
     // its dim ring half, fading at its edge.
     if (e.kind === "spot" && typeof e.source._penumbraIntensityAt === "function") intensityAt = (x, y) => e.source._penumbraIntensityAt(x, y);
@@ -715,7 +733,7 @@ function planEmitter(e, ctx) {
       };
     }
   }
-  const rooms = geo.litRooms({ lit, walls: moveWalls, regions: state.regions, roomFrom: p => roomFrom(p, radius), radius, sceneRect: rect, minArea: g * g / 64, Clipper });
+  const rooms = geo.litRooms({ lit, walls: moveWalls, regions: state.regions, roomFrom: p => roomFrom(p, radius), radius, sceneRect: rect, minArea: g * g / 64, Clipper, allWalls: lightSegs });
   // Lamps, spotlights and softened directional lights: one bounce light per area (merged with other lights there).
   const whole = e.kind !== "directional" || fade;
   const plan = geo.planBounce({ lit, litWalled, rooms, floorAt, Clipper, minPiece: g * g / 2, lightColor, wholeRooms: whole, cfg: conf, intensityAt, sampleStep: g / 2 });

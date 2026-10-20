@@ -257,8 +257,12 @@ export function isEnclosed(flat, origin, radius, sceneRect = null, { tol = 0.01,
  * open ground 0. A weight, not a yes / no: an area seen from a slightly
  * different point changes its bounce a little, never on / off.
  */
-export function enclosureWeight(flat, origin, radius, sceneRect = null, { tol = 0.01, edgeTol = 2, lo = 0.6, hi = 0.92 } = {}) {
+export function enclosureWeight(flat, origin, radius, sceneRect = null, { tol = 0.01, edgeTol = 2, lo = 0.6, hi = 0.92, walls = null, wallTol = 2 } = {}) {
   if (!(flat?.length >= 6) || !(radius > 0)) return 0;
+  // With the walls known, only outline that lies on a wall counts as wall: a sightline polygon's other sides
+  // are rays past a wall's corner (shadow edges), open air that used to count as wall (open ground beside a
+  // few walls came out "enclosed").
+  if (walls?.length) return wallShareWeight(flat, walls, wallTol, lo, hi);
   let open = 0, total = 0;
   const atLimit = (x, y) => Math.abs(Math.hypot(x - origin.x, y - origin.y) - radius) <= radius * tol;
   const onEdge = (x, y) => sceneRect && (x <= sceneRect.x + edgeTol || y <= sceneRect.y + edgeTol
@@ -271,6 +275,35 @@ export function enclosureWeight(flat, origin, radius, sceneRect = null, { tol = 
   if (!(total > 0)) return 0;
   const w = 1 - open / total;
   const t = Math.min(1, Math.max(0, (w - lo) / (hi - lo)));
+  return t * t * (3 - 2 * t);
+}
+
+/** Share of a polygon's outline lying on walls (segment midpoints within `tol` of one), eased lo → hi. */
+function wallShareWeight(flat, walls, tol, lo, hi) {
+  // Walls bucketed on a coarse grid: a sweep outline has hundreds of segments, a scene hundreds of walls.
+  const cell = 200, buckets = new Map();
+  const key = (i, j) => `${i},${j}`;
+  for (const w of walls) {
+    const i0 = Math.floor((Math.min(w.ax, w.bx) - tol) / cell), i1 = Math.floor((Math.max(w.ax, w.bx) + tol) / cell);
+    const j0 = Math.floor((Math.min(w.ay, w.by) - tol) / cell), j1 = Math.floor((Math.max(w.ay, w.by) + tol) / cell);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = key(i, j); let b = buckets.get(k); if (!b) buckets.set(k, b = []); b.push(w); }
+  }
+  const near = (x, y) => {
+    for (const w of buckets.get(key(Math.floor(x / cell), Math.floor(y / cell))) ?? []) {
+      const ex = w.bx - w.ax, ey = w.by - w.ay, L2 = ex * ex + ey * ey;
+      const t = L2 > 0 ? Math.max(0, Math.min(1, ((x - w.ax) * ex + (y - w.ay) * ey) / L2)) : 0;
+      if (Math.hypot(x - (w.ax + t * ex), y - (w.ay + t * ey)) <= tol) return true;
+    }
+    return false;
+  };
+  let onWall = 0, total = 0;
+  for (let i = 0, j = flat.length - 2; i < flat.length; j = i, i += 2) {
+    const len = Math.hypot(flat[i] - flat[j], flat[i + 1] - flat[j + 1]);
+    total += len;
+    if (len > 0 && near((flat[i] + flat[j]) / 2, (flat[i + 1] + flat[j + 1]) / 2)) onWall += len;
+  }
+  if (!(total > 0)) return 0;
+  const t = Math.min(1, Math.max(0, (onWall / total - lo) / (hi - lo)));
   return t * t * (3 - 2 * t);
 }
 
@@ -297,7 +330,7 @@ export function polyDiameter(flat) {
  * extended here); `roomFrom(point)`: a flat sweep polygon.
  * Returns the enclosed regions that hold some of its light.
  */
-export function litRooms({ lit, walls, regions, roomFrom, radius, sceneRect, minArea = 0, Clipper, maxSweeps = 200 }) {
+export function litRooms({ lit, walls, regions, roomFrom, radius, sceneRect, minArea = 0, Clipper, maxSweeps = 200, allWalls = null }) {
   // The cuts overlap where walls meet: non-zero.
   const cut = clip("difference", lit, wallCuts(walls), Clipper, { clipFill: "nonzero" });
   const found = new Set();
@@ -316,7 +349,7 @@ export function litRooms({ lit, walls, regions, roomFrom, radius, sceneRect, min
       // How enclosed, as a weight (enclosureWeight): the sweep is a sightline polygon, so it depends on where
       // it starts; a yes / no flipped whole areas on and off as a light moved (0.15.2), and capping areas by
       // size (0.15.3) left big caves dark. A weight changes the bounce gradually instead.
-      const weight = enclosureWeight(poly, p, radius, sceneRect);
+      const weight = enclosureWeight(poly, p, radius, sceneRect, { walls: allWalls });
       region = { id: regions.length, poly, weight, enclosed: weight > 0.02, area: polygonArea(poly) };
       regions.push(region);
     }
@@ -468,7 +501,7 @@ export function planBounce({ lit, litWalled = null, rooms, floorAt, cfg, lightCo
       const origin = interiorPoint(r.poly);
       let reach = 0;
       for (let i = 0; i < r.poly.length; i += 2) reach = Math.max(reach, Math.hypot(r.poly[i] - origin.x, r.poly[i + 1] - origin.y));
-      out.push({ region: r.id, whole: true, room: r.poly, piece: r.poly, holes: [], origin, radius: reach, bulb, lift, raw, strength, toe, tint, floor, albedo, litArea, roomArea, patch, patches, open });
+      out.push({ region: r.id, weight: wgt, whole: true, room: r.poly, piece: r.poly, holes: [], origin, radius: reach, bulb, lift, raw, strength, toe, tint, floor, albedo, litArea, roomArea, patch, patches, open });
       continue;
     }
     for (const s of shade) {
@@ -476,7 +509,7 @@ export function planBounce({ lit, litWalled = null, rooms, floorAt, cfg, lightCo
       const origin = interiorPoint(s.outer, s.holes);
       let reach = 0;
       for (let i = 0; i < s.outer.length; i += 2) reach = Math.max(reach, Math.hypot(s.outer[i] - origin.x, s.outer[i + 1] - origin.y));
-      out.push({ region: r.id, whole: false, room: r.poly, piece: s.outer, holes: s.holes, origin, radius: reach, bulb, lift, raw, strength, toe, tint, floor, albedo, litArea, roomArea, patch, patches, open });
+      out.push({ region: r.id, weight: wgt, whole: false, room: r.poly, piece: s.outer, holes: s.holes, origin, radius: reach, bulb, lift, raw, strength, toe, tint, floor, albedo, litArea, roomArea, patch, patches, open });
     }
   }
   return out;

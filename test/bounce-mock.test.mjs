@@ -113,7 +113,10 @@ globalThis.canvas = {
   perception: { update: () => { perception++; } }
 };
 globalThis.CONFIG = {
-  Canvas: { polygonBackends: { move: { create: (o, cfg) => ({ points: raySweep(o, walls().filter(w => w.kind !== "open"), cfg.radius, 720) }) } } }
+  Canvas: { polygonBackends: {
+    move: { create: (o, cfg) => ({ points: raySweep(o, walls().filter(w => w.kind !== "open"), cfg.radius, 720) }) },
+    light: { create: (o, cfg) => ({ points: raySweep(o, lightWalls(), cfg.radius, 720) }) }
+  } }
 };
 
 // Scene#background is a deprecated shim in v14 (it warns): Bounce must never read it.
@@ -251,8 +254,8 @@ api.refresh();
 check(ours().some(s => s._penumbraBounce.lift < 0.9), "a light's own toe without Override: ignored (the scene's / world's look)");
 dirDoc.flags.penumbra.bounce.override = true;
 api.refresh();
-check(ours().every(s => { const b = s._penumbraBounce; return b.lift >= 0.9 * Math.min(1, b.litArea / (geo.TOE_FULL * b.roomArea)) - 1e-9; }) && ours().some(s => s._penumbraBounce.lift >= 0.9),
-  "with Override: the light's own Lift (each bounce at least that, scaled by how much of its area is lit up to TOE_FULL)");
+check(ours().every(s => { const b = s._penumbraBounce; return b.lift >= (b.weight ?? 1) * 0.9 * Math.min(1, b.litArea / (geo.TOE_FULL * b.roomArea)) - 1e-9; }) && ours().some(s => s._penumbraBounce.lift >= 0.9 * (s._penumbraBounce.weight ?? 1)),
+  "with Override: the light's own Lift (each bounce at least that, scaled by how much of its area is lit up to TOE_FULL, and by how enclosed it is)");
 dirDoc.flags.penumbra.bounce.toe = null;   // back to the scene's / world's
 check(bounce.bounceFlags(dirDoc).toe === geo.DEFAULTS.toe, "a value an overriding light doesn't set comes from the world's default");
 dirDoc.flags.penumbra.bounce.override = false;

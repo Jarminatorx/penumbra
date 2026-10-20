@@ -120,6 +120,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     const w3 = geo.enclosureWeight(raySweep({ x: 150, y: 150 }, sq, 500), { x: 150, y: 150 }, 500);
     const w0 = geo.enclosureWeight(raySweep({ x: 150, y: 150 }, [], 500), { x: 150, y: 150 }, 500);
     check(w0 === 0 && w3 < 0.5, `open ground: none; a room with one side open: little (${w0}, ${w3.toFixed(2)})`);
+    // Open ground beside a few walls: the sightline polygon's sides past their corners are rays, not walls.
+    const few = [[100, 100, 200, 100], [250, 300, 250, 400]].map(([ax, ay, bx, by]) => ({ ax, ay, bx, by }));
+    const sweepFew = raySweep({ x: 150, y: 200 }, few, 500);
+    const wRays = geo.enclosureWeight(sweepFew, { x: 150, y: 200 }, 500, null, { walls: few });
+    const box = [[0, 0, 300, 0], [300, 0, 300, 300], [300, 300, 0, 300], [0, 300, 0, 0]].map(([ax, ay, bx, by]) => ({ ax, ay, bx, by }));
+    const wBox = geo.enclosureWeight(raySweep({ x: 150, y: 150 }, box, 500), { x: 150, y: 150 }, 500, null, { walls: box });
+    check(wRays === 0 && wBox > 0.99, `with walls known: open ground beside a few walls none, a closed room full (${wRays.toFixed(2)}, ${wBox.toFixed(2)})`);
     check(geo.polyDiameter([0, 0, 300, 0, 300, 400, 0, 400, 150, 200]) === 500, "widest span");
     const room = [[0, 0, 300, 0], [300, 0, 300, 300], [300, 300, 0, 300], [0, 300, 0, 0]].map(([ax, ay, bx, by]) => ({ ax, ay, bx, by }));
     const sliver = [[10, 10, 290, 10, 290, 11, 10, 11]];
