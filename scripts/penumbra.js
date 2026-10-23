@@ -84,7 +84,7 @@ Hooks.once("init", () => {
   try { elevated.init(); } catch (err) { console.error(`${MODULE_ID} | elevated lights failed to start`, err); }
   try { motion.init(); } catch (err) { console.error(`${MODULE_ID} | motions failed to start`, err); }
   try { live.init(); } catch (err) { console.error(`${MODULE_ID} | live changes failed to start`, err); }
-  try { follow.init(); } catch (err) { console.error(`${MODULE_ID} | follow failed to start`, err); }
+  try { follow.init({ menu: lightConfig.kit.menu }); } catch (err) { console.error(`${MODULE_ID} | follow failed to start`, err); }
   try { installPointGobos(); } catch (err) { console.error(`${MODULE_ID} | point-light gobos failed to start`, err); }
   installSettingsPreview();
   lightConfig.init();
@@ -105,7 +105,8 @@ Hooks.once("ready", async () => {
       presets: { builtins: presets.BUILTINS, list: () => presets.userPresets({ fresh: true }), capture: presets.capture, apply: (doc, preset) => presets.applyPreset(doc?.document ?? doc, preset, { convert: lightConfig.convertLight }) },
       macros: { run: macros.run, installExamples: macros.installExamples, examples: macros.EXAMPLES },
       motion: motion.api,
-      live: live.api
+      live: live.api,
+      follow: follow.api
     };
     for (const [name, feature] of Object.entries(FEATURES)) {
       if (feature.isActive()) mod.api[name] = feature.ready();

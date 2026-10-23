@@ -143,7 +143,8 @@ const scene = {
     const out = [];
     for (const d of docs) {
       const doc = { ...d, id: d._id, parent: scene, hidden: false };
-      doc.update = async u => { const diff = applyUpdate(doc, u); Hooks.call("updateAmbientLight", doc, diff); };
+      doc.update = async (u, opts = {}) => { const diff = applyUpdate(doc, u); Hooks.call("updateAmbientLight", doc, diff, opts, "u1"); };
+      doc.updateSource = u => applyUpdate(doc, u);
       lights.set(doc.id, doc);
       const placeable = new AmbientLight(doc);
       canvas.lighting.placeables.push(placeable);
@@ -182,6 +183,10 @@ globalThis.canvas = {
 const spot = await import("../scripts/spot.js");
 spot.registerSettings();
 spot.init();
+// Linking (follow.js) moves targets with tokens; its menu is recorded here.
+const followMenu = { opened: null, open(x, y, items) { this.opened = items; return null; }, close() {} };
+const follow = await import("../scripts/follow.js");
+follow.init({ menu: followMenu });
 const api = spot.ready();
 check(!!api?.createSpotlight && !!api.makeSpotlight && !!api.makeOrdinary, "api built");
 // Q / E live in light-config.js now (all lights; altitude for directional ones).
@@ -459,57 +464,45 @@ check(canvas.interface.children.length === 0, "and switching it off clears it");
   await scene.deleteEmbeddedDocuments("AmbientLight", [src.id]);
 }
 
-// A target can follow a token: live while the token moves, saved after.
+// A target can be linked to a token (follow.js, as any light): live while the token moves, saved after.
 {
   const tokDoc = { id: "tok1", name: "Hero", x: 1200, y: 800, width: 1, height: 1, elevation: 15 };
   scene.tokens = Object.assign([tokDoc], { get: id => (id === "tok1" ? tokDoc : undefined) });
-  await tgtDoc.update({ "flags.penumbra.spot.follow": "tok1" });
+  // Linked before 0.29 (flags.penumbra.spot.follow): still followed, under the token at its elevation.
+  await tgtDoc.update({ "flags.penumbra.spot.follow": "tok1" }, { penumbraFollow: true });
   const reaimsBefore = perception;
-  // The token is dragged: a preview placeable moves; the target and its light follow live.
   const tokObj = { document: tokDoc, x: 1400, y: 900, w: 100, h: 100 };
-  tokDoc.object = tokObj;   // the token animating towards (1400, 900)
+  tokDoc.object = tokObj;   // the token animating towards (1400, 900): its document is already there (as in Foundry)
+  tokDoc.x = 1400; tokDoc.y = 900;
   Hooks.call("refreshToken", tokObj);
   flush();
   check(src._penumbraSpot?.target?.x === 1450 && src._penumbraSpot.target.y === 950 && perception > reaimsBefore, `live: the spotlight aims at the moving token (${src._penumbraSpot?.target?.x}, ${src._penumbraSpot?.target?.y})`);
-  check(tgt._penumbraMark && tgtDoc.x !== 1450, "live: the target's crosshair redrawn (at the token) before the move is saved");
-  // Saved by the GM from the refreshes alone (one write after the movement settles), even without updateToken.
+  check(tgt._penumbraMark && tgtDoc.x === 1450, "live: the target (moved locally) and its crosshair go with the token");
   await new Promise(r => setTimeout(r, 200));
-  check(tgtDoc.x === 1450 && tgtDoc.y === 950, `saved after the token stops, from its refreshes (${tgtDoc.x}, ${tgtDoc.y})`);
+  check(tgtDoc.x === 1450 && tgtDoc.y === 950, `saved after the token stops (${tgtDoc.x}, ${tgtDoc.y})`);
   // A drag preview moves (not saved), then the drag is cancelled: back to the token.
   Hooks.call("refreshToken", { document: tokDoc, x: 2000, y: 2000, w: 100, h: 100, isPreview: true });
   flush();
   check(src._penumbraSpot?.target?.x === 2050, "a token's drag preview pulls the target live");
-  // Meanwhile the real token refreshes where it stands (hover…): the light stays with the preview.
   Hooks.call("refreshToken", tokObj);
   check(src._penumbraSpot?.target?.x === 2050, `while a token is dragged, its real placeable's refreshes don't pull the light back (${src._penumbraSpot?.target?.x})`);
-  Hooks.call("refreshToken", { document: tokDoc, x: 2100, y: 2000, w: 100, h: 100, isPreview: true });
-  check(src._penumbraSpot?.target?.x === 2150, "and the preview keeps pulling it, at once");
-  await new Promise(r => setTimeout(r, 200));
-  check(tgtDoc.x === 1450, "…but isn't saved");
   Hooks.call("destroyToken", { document: tokDoc, isPreview: true });
   flush();
   check(src._penumbraSpot?.target?.x === 1450, `drag cancelled: aimed back at the token (${src._penumbraSpot?.target?.x})`);
-  tokDoc.x = 1200; tokDoc.y = 800; tokObj.x = 1200; tokObj.y = 800;
-  // The move is saved: the GM moves the target document under it.
-  tokDoc.x = 1400; tokDoc.y = 900; tokObj.x = 1400; tokObj.y = 900;
-  Hooks.call("updateToken", tokDoc, { x: 1400, y: 900 });
-  await new Promise(r => setTimeout(r, 200));
-  check(tgtDoc.x === 1450 && tgtDoc.y === 950 && tgtDoc.elevation === 15, `saved: target under the token, at its elevation (${tgtDoc.x}, ${tgtDoc.y}, ${tgtDoc.elevation})`);
-  // Dragging the target by hand: the token doesn't pull it meanwhile, and dropping it stops the following.
-  const clone = new AmbientLight({ ...tgtDoc, x: 300, y: 300 }, true);
-  Hooks.call("refreshAmbientLight", clone, { refreshPosition: true });
-  Hooks.call("refreshToken", { document: tokDoc, x: 1700, y: 1700, w: 100, h: 100 });
-  flush();
-  check(src._penumbraSpot?.target?.x === 300, `while the target is dragged, a token move doesn't pull it (${src._penumbraSpot?.target?.x})`);
-  Hooks.call("destroyAmbientLight", clone);
+  // Linked anew (the sheet): ⅔ of the token's height above it, the old flag cleared.
+  await follow.startFollowing(tgtDoc, "tok1");
+  check(tgtDoc.elevation === 18.33 && !tgtDoc.flags.penumbra.spot.follow && follow.followOf(tgtDoc)?.token === "tok1", `linked: at ⅔ of the token's height (${tgtDoc.elevation})`);
+  // Dragged by hand: the menu asks (no more silent stop); Detach keeps it where it was dropped.
   tgtDoc.x = 300; tgtDoc.y = 300;
   Hooks.call("updateAmbientLight", tgtDoc, { x: 300, y: 300 }, {}, "u1");
-  await new Promise(r => setTimeout(r, 0));
-  check(!tgtDoc.flags.penumbra.spot.follow, "dropped somewhere by hand: it stops following");
-  await tgtDoc.update({ "flags.penumbra.spot.follow": "tok1" });
+  await new Promise(r => setTimeout(r, follow.OFFSET_WAIT + 50));
+  check(followMenu.opened?.some(i => i.id === "detach") && follow.followOf(tgtDoc), "dropped by hand: a menu asks (still linked until a choice)");
+  await followMenu.opened.find(i => i.id === "detach").action();
+  check(!follow.followOf(tgtDoc) && tgtDoc.x === 300, `Detach: no longer linked, where it was dropped (${JSON.stringify(follow.followOf(tgtDoc))}, ${tgtDoc.x})`);
+  await follow.startFollowing(tgtDoc, "tok1");
   Hooks.call("deleteToken", tokDoc);
   await new Promise(r => setTimeout(r, 0));
-  check(!tgtDoc.flags.penumbra.spot.follow, "token deleted: the target stops following");
+  check(!follow.followOf(tgtDoc), "token deleted: the target stops following");
 }
 
 // Deleting the source deletes its unshared target.

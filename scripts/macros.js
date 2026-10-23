@@ -128,7 +128,7 @@ for (const doc of lights) {
   const id = doc.flags.penumbra?.spot?.targetId;
   const target = id ? doc.parent.lights.get(id) : null;
   if (!target) { ui.notifications.warn(\`\${doc.name}: not a spotlight\`); continue; }
-  await target.update({ x: token.center.x, y: token.center.y, "flags.penumbra.spot.follow": token.id }, { penumbraSnap: true });
+  await game.modules.get("penumbra").api.follow.link(target, token);
 }`
   }
 ];

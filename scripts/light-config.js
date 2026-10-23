@@ -172,7 +172,7 @@ function watchSoftRelevance(root, section, kind) {
 const TARGET_FIELDS = new Set(["name", "x", "y", "elevation", "levels"]);
 
 /**
- * A spotlight target: only its name, position, elevation and levels; the
+ * A spotlight target: only its name, position, elevation, its link to a token and levels; the
  * other rows, fieldsets and tabs are hidden (and shown again if it stops
  * being a target).
  */
@@ -183,7 +183,7 @@ function minimalTargetSheet(app, root, kind) {
   if (!on) return;
   const content = root.querySelector(".window-content") ?? root;
   for (const group of content.querySelectorAll(".form-group")) {
-    if (group.closest(".pn-section")) continue;
+    if (group.closest(".pn-section") || group.classList.contains("pn-follow-row")) continue;
     const names = [...group.querySelectorAll("[name]")].map(f => f.getAttribute("name").replace(/\.\d+$/, ""));
     if (!names.some(n => TARGET_FIELDS.has(n))) group.classList.add("pn-target-hide");
   }
@@ -554,7 +554,8 @@ function penumbraSections(app, root, doc) {
   };
   keep(".pn-type", kind !== "target", () => buildTypeSection(app, doc, kind));
   keep("fieldset.pn-spot", kind === "spot", () => spot.buildSheetSection(doc, sectionUI));
-  keep("fieldset.pn-target", kind === "target", () => spot.buildTargetSection(doc, sectionUI));
+  // (A target's link to a token is the Follow row in Light Placement, as for other lights: follow.js.)
+  root.querySelector("fieldset.pn-target")?.remove();
   keep("fieldset.pn-directional", kind === "directional", () => directional.buildSheetSection(doc, sectionUI));
   keep("fieldset.pn-gobo", kind === "directional" || kind === "spot" || kind === "point", () => gobo.buildSheetSection(doc, sectionUI, kind));
   keep("fieldset.pn-bounce", ["directional", "spot", "point"].includes(kind) && bounce.isActive(), () => bounce.buildSheetSection(doc, sectionUI));
@@ -581,16 +582,30 @@ function addBrightnessRow(host) {
   row.className = "form-group pn-brightness";
   const v = Number(real.value ?? 0.5);
   row.innerHTML = `<label>${L("Brightness")}</label>
-    <div class="form-fields"><input type="range" min="-1" max="1" step="0.05" value="${v}"><input type="number" min="-1" max="1" step="0.05" value="${v}" style="flex:0 0 4em"></div>
+    <div class="form-fields"><input type="range" min="0" max="1" step="0.05" value="${Math.max(0, v)}"><input type="number" min="0" max="1" step="0.05" value="${Math.max(0, v)}" style="flex:0 0 4em"></div>
     <p class="hint">${L("BrightnessHint")}</p>`;
   if (after) after.after(row); else appearance.append(row);
   const [slider, box] = row.querySelectorAll("input");
-  const push = val => { slider.value = val; box.value = val; kit.setFieldValue(real, Number(val)); };
+  const push = val => { const x = Math.min(1, Math.max(0, Number(val) || 0)); slider.value = x; box.value = x; kit.setFieldValue(real, x); };
   slider.addEventListener("input", () => push(slider.value));
   box.addEventListener("change", () => push(box.value));
-  const pull = () => { const x = Number(real.value); if (Number.isFinite(x)) { slider.value = x; box.value = x; } };
+  const pull = () => { const x = Number(real.value); if (Number.isFinite(x)) { slider.value = Math.max(0, x); box.value = Math.max(0, x); } };
   real.addEventListener("input", pull);
   real.addEventListener("change", pull);
+}
+
+/**
+ * Core's "Reset Advanced Options" button goes: it reset through core's preview,
+ * which the live sheet replaces, so it did nothing. Each field's right-click
+ * menu resets that field; a section heading's resets the section.
+ */
+function removeAdvancedReset(content) {
+  const adv = content.querySelector('.tab[data-tab="advanced"]');
+  if (!adv) return;
+  for (const b of adv.querySelectorAll("button")) {
+    if (b.type === "submit") continue;
+    if (/reset/i.test(b.dataset.action ?? "") || /reset/i.test(b.textContent ?? "")) b.remove();
+  }
 }
 
 /**
@@ -734,6 +749,7 @@ function onRender(app, element) {
       // Appearance, Soft Shadows last. A re-render of the Basic part drops
       // them; they're rebuilt from the document (their fields save live).
       placeSections(content, form, basic, sections);
+      removeAdvancedReset(content);
       if (kind !== "target") addBrightnessRow(basic ?? form);
       addElevationSlider(basic ?? form);
       if (game.user.isGM) follow.addSheetRow(basic ?? form, doc);

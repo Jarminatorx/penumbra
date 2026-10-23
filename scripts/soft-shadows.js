@@ -180,11 +180,22 @@ let ringFrame = 0;
 
 /** A point light's bulb radius in px (0: no soft shadows, or not a plain point light). */
 export function bulbRadiusOf(light) {
-  const doc = light?.document, source = light?.lightSource;
-  if (!active || !doc || !source || lightKind(doc) !== "point" || light.isPreview) return 0;
+  const doc = light?.document;
+  if (!active || !doc || lightKind(doc) !== "point" || light.isPreview) return 0;
+  // A light that's off may have no source: its settings are read from the document all the same.
+  const source = light.lightSource ?? { object: light, data: { bright: doc.config?.bright, dim: doc.config?.dim } };
   const cfg = lightConfig(source);
   if (!cfg.on || !(cfg.size > 0)) return 0;
-  return Math.min(cfg.size * canvas.dimensions.size, 0.95 * sourceRadius(source));
+  const d = canvas.dimensions, radius = source.radius || Math.max(Number(doc.config?.bright) || 0, Number(doc.config?.dim) || 0) * (d.size / (d.distance || 1));
+  return radius > 0 ? Math.min(cfg.size * d.size, 0.95 * radius) : cfg.size * d.size;
+}
+
+/** Is this light switched off (hidden, i.e. core's "off"), or outside its darkness range? */
+function lightOff(light) {
+  const doc = light?.document;
+  if (doc?.hidden) return true;
+  const src = light?.lightSource;
+  return !!(src && (src.active === false || src.data?.disabled));
 }
 
 /**
@@ -208,10 +219,12 @@ function drawBulbRings() {
       if (!ringGfx.visible) return;
       for (const light of layer.placeables ?? []) {
         const r = bulbRadiusOf(light);
-        if (!(r > 1) || light.document?.hidden) continue;
+        if (!(r > 1)) continue;
         const cx = light.document.x, cy = light.document.y;
         const n = Math.max(12, Math.round((2 * Math.PI * r) / 16)) * 2;
-        for (const [w, c, a] of [[3, 0x000000, 0.45], [1.5, 0xffffff, 0.9]]) {
+        // A light that's off keeps its ring, in a dim red-grey (where its bulb is, without the glow).
+        const fg = lightOff(light) ? [1.5, 0xc08080, 0.6] : [1.5, 0xffffff, 0.9];
+        for (const [w, c, a] of [[3, 0x000000, 0.45], fg]) {
           ringGfx.lineStyle({ width: w, color: c, alpha: a, cap: "round" });
           for (let i = 0; i < n; i += 2) {
             const t0 = (i / n) * 2 * Math.PI, t1 = ((i + 1) / n) * 2 * Math.PI;

@@ -30,7 +30,7 @@ export const PROJ_UNIFORMS = () => ({
   // Gobo (gobo.js): an image the light shines through. Off by default.
   pnGoboOn: 0, pnGobo: globalThis.PIXI?.Texture?.WHITE ?? null, pnGoboA: new Float32Array([1, 0, 0, 1]), pnGoboB: new Float32Array([0, 0]), pnGoboTile: 0,
   pnGoboFx: new Float32Array([0, 1]),   // blur (0-1), brightness (0-4)
-  pnGoboMode: 0, pnGoboPolar: new Float32Array([8, 1]), pnGoboMove: new Float32Array([0, 0])
+  pnGoboMode: 0, pnGoboPolar: new Float32Array([8, 0]), pnGoboMove: new Float32Array([0, 0]), pnGoboMean: new Float32Array([1, 1, 1])
 });
 
 /** The gobo uniforms alone (point lights' shaders, Volumetrics). */
@@ -71,9 +71,9 @@ ${rest}`;
  *   light (point lights, a lantern): angle → across the image, `copies` times
  *   round; distance → up it, `radial` image heights per light radius;
  *   pnGoboMove shifts it (spin: turns, drift: outwards).
- * - Round the light the image has no mipmaps (the angle's seam would pick the
- *   blurriest level along a line), and fades out right at the light (copies
- *   crowd together there).
+ * - Round the light (Omni) the image has no mipmaps (the angle's seam would
+ *   pick the blurriest level along a line), and turns to its mean colour right
+ *   at the light (copies crowd together there).
  */
 export function goboGlsl(tex) {
   return `
@@ -82,54 +82,39 @@ uniform sampler2D pnGobo;
 uniform vec4 pnGoboA;
 uniform vec2 pnGoboB;
 uniform float pnGoboTile;
-uniform vec2 pnGoboFx;     // blur (0-1), brightness (0-4)
-uniform float pnGoboMode;  // 0 through a frame, 1 round the light
-uniform vec2 pnGoboPolar;  // round the light: copies round, image heights per light radius
-uniform vec2 pnGoboMove;   // round the light: spin (turns of one copy), drift (image heights)
-float pnGoboNoise() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); }
+uniform vec2 pnGoboFx;     // (unused: Blur is baked into the image), brightness (0-4)
+uniform float pnGoboMode;  // 0 through a frame, 1 round the light (Omni)
+uniform vec2 pnGoboPolar;  // Omni: copies round, perspective k (the light's reach / its height: edges stretched)
+uniform vec2 pnGoboMove;   // Omni: spin (turns of one copy), drift (image heights)
+uniform vec3 pnGoboMean;   // Omni: the image's mean colour, right at the bulb (where the copies crowd)
+// Omni: distance from the bulb (0-1 of the radius) to image height, as for a lamp whose radius is k times
+// its height: atan, so the image stretches towards the edge like light thrown at a slant (k ~0: even).
+float pnGoboRadial(float d) { float k = pnGoboPolar.y; return k > 0.01 ? atan(k * d) / atan(k) : d; }
 // Image coordinates at a point of the light's square (0-1 across it).
 vec2 pnGoboUv(vec2 uv) {
   if (pnGoboMode > 0.5) {
     vec2 c = (uv - 0.5) * 2.0;
-    return vec2(atan(c.y, c.x) / 6.2831853 * pnGoboPolar.x + pnGoboMove.x, length(c) * pnGoboPolar.y - pnGoboMove.y);
+    return vec2(atan(c.y, c.x) / 6.2831853 * pnGoboPolar.x + pnGoboMove.x, pnGoboRadial(length(c)) - pnGoboMove.y);
   }
   return vec2(dot(pnGoboA.xy, uv), dot(pnGoboA.zw, uv)) + pnGoboB;
 }
+float pnGoboInside(vec2 g) { return pnGoboTile < 0.5 && (g.x < 0.0 || g.y < 0.0 || g.x > 1.0 || g.y > 1.0) ? 0.0 : 1.0; }
 // The image as a filter (Strength), no brightness: Volumetrics' tint.
 vec3 pnGoboColour(vec2 g) {
-  vec3 c = ${tex}(pnGobo, g).rgb;
-  if (pnGoboTile < 0.5 && (g.x < 0.0 || g.y < 0.0 || g.x > 1.0 || g.y > 1.0)) c = vec3(0.0);
-  return mix(vec3(1.0), c, pnGoboOn);
-}
-// One tap: the image (dark outside a single slide), as a filter (Strength), then Brightness: up to 1 it
-// scales the light through; past 1 it scales on and washes towards white (all white at 4). Per tap, so
-// Blur softens the result: dark lines blur as well as colours (a bright filter clamps; blurring before
-// brightening left the lead lines sharp).
-vec3 pnGoboTap(vec2 g, float bias) {
-  vec3 c = ${tex}(pnGobo, g, bias).rgb;
-  if (pnGoboTile < 0.5 && (g.x < 0.0 || g.y < 0.0 || g.x > 1.0 || g.y > 1.0)) c = vec3(0.0);
-  vec3 f = mix(vec3(1.0), c, pnGoboOn);
-  float b = pnGoboFx.y;
-  return b <= 1.0 ? f * b : mix(min(f * b, vec3(1.0)), vec3(1.0), clamp((b - 1.0) / 3.0, 0.0, 1.0));
+  return mix(vec3(1.0), ${tex}(pnGobo, g).rgb * pnGoboInside(g), pnGoboOn);
 }
 // The light's filter at a point of its square; lit: how much of the light gets there unshadowed (Soft
-// Shadows), so what a shadow lets through stays plain light.
+// Shadows), so what a shadow lets through stays plain light. One texture read: Blur, Saturation and
+// Contrast are baked into the image (gobo.js). Brightness acts on the image (up to 1 it scales it; past 1
+// it washes towards white, all white at 4), then Strength mixes it in (0: no gobo at all).
 vec3 penumbraGobo(vec2 uv, float lit) {
   if (pnGoboOn <= 0.0) return vec3(1.0);
   vec2 g = pnGoboUv(uv);
-  // Blur: a disc of taps (turned per pixel by a fixed noise, so it reads as smooth), radius up to 6% of the
-  // image, plus a blurrier mip level for an image small on screen. Always a little: no stair-steps.
-  float r = 0.0015 + 0.06 * pnGoboFx.x;
-  float bias = 3.0 * pnGoboFx.x;
-  float a = 6.2832 * pnGoboNoise();
-  vec3 f = pnGoboTap(g, bias) * 0.2;
-  for (int i = 0; i < 6; i++) {
-    float t = a + float(i) * 1.0472;
-    float rr = r * (i == 0 || i == 2 || i == 4 ? 1.0 : 0.55);
-    f += pnGoboTap(g + rr * vec2(cos(t), sin(t)), bias) * (0.8 / 6.0);
-  }
-  // Round the light: plain right at the bulb.
-  if (pnGoboMode > 0.5) f = mix(vec3(1.0), f, smoothstep(0.02, 0.12, length(uv - 0.5) * 2.0));
+  vec3 c = ${tex}(pnGobo, g).rgb;
+  if (pnGoboMode > 0.5) c = mix(pnGoboMean, c, smoothstep(0.03, 0.2, length(uv - 0.5) * 2.0));
+  float b = pnGoboFx.y;
+  vec3 img = (b <= 1.0 ? c * b : mix(min(c * b, vec3(1.0)), vec3(1.0), clamp((b - 1.0) / 3.0, 0.0, 1.0))) * pnGoboInside(g);
+  vec3 f = mix(vec3(1.0), img, pnGoboOn);
   return mix(vec3(1.0), f, clamp(lit, 0.0, 1.0));
 }
 `;
@@ -292,6 +277,6 @@ export function setGoboUniforms(u, v) {
     if (!val) return;
     if (u[k] instanceof Float32Array && u[k].length === val.length) u[k].set(val); else u[k] = new Float32Array(val);
   };
-  vec("pnGoboFx", [0, 1]); vec("pnGoboPolar", [8, 1]); vec("pnGoboMove", [0, 0]);
+  vec("pnGoboFx", [0, 1]); vec("pnGoboPolar", [8, 0]); vec("pnGoboMove", [0, 0]); vec("pnGoboMean", [1, 1, 1]);
   vec("pnGoboA", null); vec("pnGoboB", null);
 }

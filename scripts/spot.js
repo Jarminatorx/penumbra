@@ -54,6 +54,7 @@ import { within, worldPos, lightHandles, peelLight, unpeelLight, tintOf } from "
 import { projectSource, projMap, poolFrame, isAnimated, PROJ_UNIFORMS } from "./projection.js";
 import { goboValues, zoomFrame } from "./gobo.js";
 import { lampOffset, aimFor, hasMotion } from "./motion.js";
+import { followOf } from "./follow.js";
 
 const FEATURE = "spot";
 const LEGACY_ID = LEGACY_IDS.spot;
@@ -758,11 +759,10 @@ function peelAmbientLight(light) {
         m.endFill();
       };
     }
-    // A following target's marker sits under its token while the move isn't saved yet.
-    const live = isTarget(doc) && !light.isPreview && spotFlags(doc)?.follow && !draggingTargets.has(doc.id) ? livePos.get(doc.id) : null;
-    // The whole marker grabs the light, not just its centre dot.
+    // The whole marker grabs the light, not just its centre dot. (A linked target moves its document locally
+    // while its token moves, follow.js, so the marker is simply where the target is.)
     const grab = isTarget(doc) ? r * 1.3 : beamGrab ? { radius: g * 0.3, polygon: beamGrab } : g * 0.3;
-    peelLight(light, draw, { grab, at: live ?? undefined });
+    peelLight(light, draw, { grab });
   } catch (err) {
     console.error(`${MODULE_ID} | spot | failed to tidy a spotlight's light controls`, err);
   }
@@ -802,11 +802,6 @@ function installHooks() {
       const moved = "x" in changes || "y" in changes || "elevation" in changes;
       if (moved) livePos.delete(doc.id);
       if (moved) reaimFor(doc.id);
-      // Moved by hand while following a token: it stops following (it stays where it was put).
-      if (moved && !options?.penumbraSnap && userId === game.user.id && spotFlags(doc)?.follow && game.user.isGM) {
-        doc.update({ [flagField(`${FLAG_KEY}.follow`)]: null }).catch(err => console.error(MODULE_ID, err));
-        ui.notifications?.info(L("FollowStopped"));
-      }
     }
     // Flags-only updates (beam settings, re-linking, conversion) don't re-initialize the light.
     if ((foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.${FLAG_KEY}`)
@@ -825,7 +820,14 @@ function installHooks() {
   Hooks.on("updateAmbientLight", () => updateSweeps());
   Hooks.on("deleteAmbientLight", () => updateSweeps());
   Hooks.on("canvasReady", () => { livePos.clear(); scheduleOverlay(); updateSweeps(); });
-  Hooks.on("canvasTearDown", () => { livePos.clear(); draggingTargets.clear(); draggedTokens.clear(); clearOverlay(); stopSweeps(); });
+  Hooks.on("canvasTearDown", () => { livePos.clear(); draggingTargets.clear(); clearOverlay(); stopSweeps(); });
+  // A linked target moved with its token (follow.js moves its document locally): re-aim its spotlights at once.
+  Hooks.on("penumbraFollowMoved", doc => {
+    if (!isTarget(doc)) return;
+    livePos.delete(doc.id);
+    reaimFor(doc.id, true);
+    if (doc.object) peelAmbientLight(doc.object);
+  });
 
   /*
    * Deleting a source also deletes its target, unless another source still
@@ -839,7 +841,6 @@ function installHooks() {
   });
 
   Hooks.on("penumbraVisualize", () => scheduleOverlay());
-  installFollowHooks();
   Hooks.on("canvasTearDown", () => endPlacement());
 
   Hooks.on("getSceneControlButtons", controls => {
@@ -1043,7 +1044,7 @@ export async function makeSpotlight(lightDoc, options = {}) {
   const ty = options.targetY ?? (kept?.target ? doc.y + kept.target.dy : doc.y);
   const targetId = foundry.utils.randomID();
   const target = targetData(targetId, Math.round(tx), Math.round(ty), floor, unit, numberedName(scene, L("TargetName")));
-  if (kept?.target?.follow) target.flags[MODULE_ID][FLAG_KEY].follow = kept.target.follow;
+  if (kept?.target?.follow) target.flags[MODULE_ID].follow = typeof kept.target.follow === "string" ? { token: kept.target.follow, dx: 0, dy: 0, dz: 0 } : kept.target.follow;
   await createLights(scene, [target]);
   const elevation = kept ? (Number(doc.elevation) || 0) : Math.max(Number(doc.elevation) || 0, floor + 6 * unit);
   const name = renamedFor(doc, "spot");
@@ -1081,7 +1082,7 @@ export async function makeOrdinary(lightDoc) {
   for (const k of Object.keys(BEAM_DEFAULTS)) if (f[k] !== undefined) beam[k] = f[k];
   const kept = {
     beam,
-    target: t ? { dx: t.x - doc.x, dy: t.y - doc.y, elevation: Number(t.elevation) || 0, follow: spotFlags(t)?.follow ?? null } : null
+    target: t ? { dx: t.x - doc.x, dy: t.y - doc.y, elevation: Number(t.elevation) || 0, follow: followOf(t) ? (({ legacy, ...f }) => f)(followOf(t)) : null } : null
   };
   const name = renamedFor(doc, "point");
   await doc.update({ ...(name ? { name } : {}), ...restoreRadius(doc), [flagField(FLAG_KEY)]: null, [flagField(KEPT_KEY)]: kept });
@@ -1233,160 +1234,8 @@ export function buildSheetSection(doc, ui) {
   return fieldset;
 }
 
-/**
- * A target's sheet section: which token (if any) it follows. Following, the
- * target sits under the token's centre at its elevation, moving with it live
- * (drags and movement animation) and saved when the token's move is saved.
- * Also takes a token dropped onto it (from the Token HUD / sidebar drag data).
- */
-export function buildTargetSection(doc, ui) {
-  const fieldset = document.createElement("fieldset");
-  fieldset.className = "pn-section pn-target";
-  fieldset.dataset.pnKey = "pn:target";
-  const current = spotFlags(doc)?.follow ?? "";
-  const tokens = [...(doc.parent?.tokens ?? [])].map(t => [t.id, t.name || t.id]).sort((a, b) => a[1].localeCompare(b[1]));
-  if (current && !tokens.some(([id]) => id === current)) tokens.unshift([current, L("FollowMissing")]);
-  fieldset.innerHTML = `<legend><i class="fa-solid fa-person-walking-arrow-right pn-icon"></i>${L("Follow")}</legend>
-    <div class="pn-grid">
-      ${ui.row(L("FollowToken"), L("FollowHint"), ui.select(flagField(`${FLAG_KEY}.follow`), current, [["", L("FollowNone")], ...tokens]))}
-    </div>
-    <p class="pn-note pn-drop-note"><i class="fa-solid fa-hand-pointer"></i>${L("FollowDrop")}</p>`;
-  const select = fieldset.querySelector("select");
-  const apply = async id => {
-    select.value = id ?? "";
-    await doc.update({ [flagField(`${FLAG_KEY}.follow`)]: id || null });
-    if (id) snapToToken(doc);
-  };
-  select.addEventListener("change", ev => { ev.stopPropagation(); apply(select.value).catch(err => console.error(MODULE_ID, err)); });
-  fieldset.addEventListener("dragover", ev => ev.preventDefault());
-  fieldset.addEventListener("drop", ev => {
-    ev.preventDefault();
-    let data;
-    try { data = JSON.parse(ev.dataTransfer?.getData("text/plain") || "{}"); } catch { return; }
-    const id = tokenIdFromDrop(data, doc.parent);
-    if (!id) return ui.notifyError?.(L("FollowDropBad"));
-    if (!select.querySelector(`option[value="${id}"]`)) select.insertAdjacentHTML("beforeend", `<option value="${id}">${doc.parent.tokens.get(id)?.name ?? id}</option>`);
-    apply(id).catch(err => console.error(MODULE_ID, err));
-  });
-  return fieldset;
-}
-
-/** A token id in `scene` from drag data: a Token (uuid or id), or an Actor with exactly one token here. */
-function tokenIdFromDrop(data, scene) {
-  if (!scene?.tokens) return null;
-  if (data?.type === "Token") {
-    const id = data.uuid ? String(data.uuid).split(".").pop() : data.id ?? data._id;
-    return scene.tokens.get(id) ? id : null;
-  }
-  if (data?.type === "Actor") {
-    const actorId = data.uuid ? String(data.uuid).split(".").pop() : data.id;
-    const mine = [...scene.tokens].filter(t => t.actorId === actorId);
-    return mine.length === 1 ? mine[0].id : null;
-  }
-  return null;
-}
-
-/* Following: targets under tokens. */
-
-/** Where a token is now: its placeable while it moves (drag preview, animation), else its document. */
-function tokenSpot(token, tokenDoc) {
-  const d = tokenDoc ?? token?.document;
-  const size = canvas.dimensions?.size ?? 100;
-  const w = token?.w ?? (Number(d?.width) || 1) * size, h = token?.h ?? (Number(d?.height) || 1) * size;
-  const x = Number.isFinite(token?.x) ? token.x : d.x, y = Number.isFinite(token?.y) ? token.y : d.y;
-  return { x: Math.round(x + w / 2), y: Math.round(y + h / 2), elevation: Number(d?.elevation) || 0 };
-}
-
-/** Targets following this token id. */
-function followersOf(tokenId) {
-  return [...(canvas.scene?.lights ?? [])].filter(l => isTarget(l) && spotFlags(l)?.follow === tokenId);
-}
-
-const snapTimers = new Map();
 /** Targets being dragged by hand right now (a token's moves don't pull them meanwhile). */
 const draggingTargets = new Set();
-/** Tokens being dragged (a preview exists): their followers follow the preview only. */
-const draggedTokens = new Set();
-
-/**
- * Save a following target's position under its token (GM; debounced per
- * target, so a moving token's animation ends in one write, where it stopped).
- * Marked penumbraSnap: a move of ours, not the user's (see updateAmbientLight).
- */
-function snapToToken(targetDoc) {
-  if (!game.user.isGM) return;
-  clearTimeout(snapTimers.get(targetDoc.id));
-  snapTimers.set(targetDoc.id, setTimeout(() => {
-    snapTimers.delete(targetDoc.id);
-    const tokenDoc = canvas.scene?.tokens?.get(spotFlags(targetDoc)?.follow);
-    if (!tokenDoc || draggingTargets.has(targetDoc.id) || !canvas.scene?.lights?.get(targetDoc.id)) return;
-    const at = tokenSpot(tokenDoc.object ?? null, tokenDoc);
-    if (at.x === targetDoc.x && at.y === targetDoc.y && at.elevation === (Number(targetDoc.elevation) || 0)) {
-      // Already there: drop any stale live position (a cancelled drag).
-      if (livePos.has(targetDoc.id)) resyncTarget(targetDoc);
-      return;
-    }
-    targetDoc.update({ x: at.x, y: at.y, elevation: at.elevation }, { penumbraSnap: true }).catch(err => console.error(MODULE_ID, err));
-  }, 150));
-}
-
-/** Forget a target's live position and re-aim at its saved one. */
-function resyncTarget(targetDoc) {
-  livePos.delete(targetDoc.id);
-  reaimFor(targetDoc.id);
-  if (targetDoc.object) peelAmbientLight(targetDoc.object);
-}
-
-function installFollowHooks() {
-  // Live: while a token is dragged or animates, its targets (marker and light)
-  // follow on every client; the GM saves where it ends up.
-  Hooks.on("refreshToken", token => {
-    const id = token.document?.id;
-    if (!id) return;
-    const followers = followersOf(id);
-    if (!followers.length) return;
-    // While a token is dragged (its preview moving with the ruler), the real
-    // token still refreshes (hover, state…) where it stands; following both
-    // made the light jump between them. Only the preview counts meanwhile.
-    if (token.isPreview) draggedTokens.add(id);
-    else if (draggedTokens.has(id)) return;
-    const p = tokenSpot(token);
-    for (const t of followers) {
-      if (draggingTargets.has(t.id)) continue;
-      // Refreshes come for many reasons (hover, targeting…): act only on a move.
-      const was = targetPosition(t.id);
-      if (was && was.x === p.x && was.y === p.y && was.elevation === p.elevation) continue;
-      livePos.set(t.id, p);
-      reaimFor(t.id, true);
-      if (t.object) peelAmbientLight(t.object);
-      // A drag preview isn't where the token is yet: save only real moves (animation).
-      if (!token.isPreview) snapToToken(t);
-    }
-  });
-  // A token drag that ends without a move (cancelled): back to where the token really is.
-  Hooks.on("destroyToken", token => {
-    if (!token.isPreview || !token.document?.id) return;
-    draggedTokens.delete(token.document.id);
-    for (const t of followersOf(token.document.id)) {
-      const real = canvas.scene?.tokens?.get(token.document.id);
-      if (!real) continue;
-      const p = tokenSpot(real.object ?? null, real);
-      livePos.set(t.id, p);
-      reaimFor(t.id);
-      if (t.object) peelAmbientLight(t.object);
-      snapToToken(t);
-    }
-  });
-  // A saved token move (also covers moves this client didn't animate).
-  Hooks.on("updateToken", (tokenDoc, changes) => {
-    if (!("x" in changes || "y" in changes || "elevation" in changes || "width" in changes || "height" in changes)) return;
-    for (const t of followersOf(tokenDoc.id)) snapToToken(t);
-  });
-  Hooks.on("deleteToken", tokenDoc => {
-    if (!game.user.isGM) return;
-    for (const t of followersOf(tokenDoc.id)) t.update({ [flagField(`${FLAG_KEY}.follow`)]: null }).catch(err => console.error(MODULE_ID, err));
-  });
-}
 
 /* -------------------------------------------- */
 /*  API                                         */

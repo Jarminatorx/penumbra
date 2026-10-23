@@ -51,18 +51,21 @@ void main() {
  * in GLSL ES 1.0, so each quality compiles its own variant).
  */
 /**
- * Fake depth (baked in, subtle): lit air has thickness, so a thin or faint
- * part of a volume (a point light's outer ring, a spotlight beam's edges where
- * its column of air is short) reads a little denser than its 2D falloff says.
- * Cheap: v + DEPTH_BOOST × v × (1 − v) on the light's air value (0 and 1 stay
- * put; the middle rises most). Directional lights: none (their air is flat).
+ * A dense core (0.29.0, replacing 0.18.1's fake depth, which lifted the thin
+ * edges and so flattened the beam): lit air seen from above is thickest along
+ * a beam's middle and near a lamp, so a smooth body of light is added there,
+ * CORE_BODY × the air value² (faint at the edges, solid in the core) × the
+ * stronger of the rays' and mist's brightness. No noise in it: it reads as the
+ * beam's own body under the rays and mist. Spotlights only: a point light's
+ * falloff curve already gives it a core (with Constant falloff a body would be
+ * a flat disc), and directional lights' air is flat.
  */
-export const DEPTH_BOOST = 0.6;
+export const CORE_BODY = 0.4;
 
 export function fragmentSource({ part = "all", maxSamples = 16 } = {}) {
   const soft = part === "all" || part === "soft" ? 1 : 0;
   const motes = part === "all" || part === "motes" ? 1 : 0;
-  return `#define PART_SOFT ${soft}\n#define PART_MOTES ${motes}\n#define MAX_SAMPLES ${Math.max(1, Math.round(maxSamples))}\n#define DEPTH_BOOST ${DEPTH_BOOST.toFixed(3)}\n${FRAGMENT_BODY}`;
+  return `#define PART_SOFT ${soft}\n#define PART_MOTES ${motes}\n#define MAX_SAMPLES ${Math.max(1, Math.round(maxSamples))}\n#define CORE_BODY ${CORE_BODY.toFixed(3)}\n${FRAGMENT_BODY}`;
 }
 
 const FRAGMENT_BODY = `
@@ -226,17 +229,16 @@ float streaks(float x, float along, float wrapN, float t) {
 
 // How strongly the air here is lit (0–1): falloff from a point light, the
 // beam column of a spotlight, flat for a directional light.
-float depthBoost(float v) { return v + DEPTH_BOOST * v * (1.0 - v); }
 float lightFall(vec2 d, float r) {
-  if (uKind < 0.5) return depthBoost(falloff(r / uDistance)) * step(r, uLength);
+  if (uKind < 0.5) return falloff(r / uDistance) * step(r, uLength);
   if (uKind < 1.5) {
-    if (uBeamOn > 0.5) return depthBoost(beamColumn(d));
+    if (uBeamOn > 0.5) return beamColumn(d);
     // No 3D cone (Penumbra's spot data missing): the beam's outline, softened.
     float along = dot(d, uAxis), across = dot(d, vec2(-uAxis.y, uAxis.x));
     float ang = atan(across, max(along, 1e-3));
     float u = along / uLength;
     float edge = 1.0 - smoothstep(0.55, 1.0, abs(ang) / uSpread);
-    return depthBoost(edge * step(0.0, along) * falloff(along / uDistance) * (1.0 - smoothstep(0.9, 1.15, u)));
+    return edge * step(0.0, along) * falloff(along / uDistance) * (1.0 - smoothstep(0.9, 1.15, u));
   }
   return 0.7;
 }
@@ -334,6 +336,8 @@ void main() {
     col += mix(uColor, uTintR.rgb, uTintR.w) * (uRays.x * rays * fall * 0.3)
          + mix(uColor, uTintF.rgb, uTintF.w) * (uMist.x * mist * fall * 0.35)
          + uColor * (glow * 0.5);
+    // The core's smooth body (CORE_BODY): solid along a beam's middle and near its lamp, faint at the edges.
+    if (uKind > 0.5 && uKind < 1.5) col += uColor * (CORE_BODY * fall * fall * clamp(max(uRays.x, uMist.x), 0.0, 2.0));
   }
 #endif
 

@@ -36,7 +36,10 @@ function pointShape() {
 // Spot: light low in the panel's corner at 300 px up, aimed at the middle; cone 50° + 8° penumbra.
 // VARIANT=mist: the spotlight low and throwing far, mist only. VARIANT=motes / mistscale: other bottom rows.
 const VARIANT = process.env.VARIANT ?? "";
-const SPOT = VARIANT === "mist"
+// VARIANT=beam: a narrow beam from high up (30 ft), default volumetrics: the beam's core.
+const SPOT = VARIANT === "beam"
+  ? { x: 720, y: 560, h: 600, tx: 950, ty: 260, inner: 9 * Math.PI / 180, outer: 13 * Math.PI / 180 }
+  : VARIANT === "mist"
   ? { x: 1140, y: 560, h: 330, tx: 830, ty: 230, inner: 12 * Math.PI / 180, outer: 18 * Math.PI / 180 }
   : { x: 1130, y: 560, h: 300, tx: 880, ty: 300, inner: 25 * Math.PI / 180, outer: 33 * Math.PI / 180 };
 function spotBeam() {
@@ -71,7 +74,7 @@ function dirShape() {
 const lights = [
   { frame: volumeFrame("point", { x: 300, y: 300, radius: 280, shape: pointShape() }), color: [1, 0.72, 0.4], seed: 0.13 },
   { frame: volumeFrame("spot", { x: SPOT.x, y: SPOT.y, target: { x: SPOT.tx, y: SPOT.ty }, shape: poolShape(), beam: spotBeam() }), color: [1, 0.97, 0.9], seed: 0.57,
-    vol: VARIANT === "mist"
+    vol: VARIANT === "beam" ? {} : VARIANT === "mist"
       ? { rays: { brightness: 0 }, motes: { brightness: 0 }, mist: { brightness: 1.65, scale: 0.25, drift: 0.3, density: Number(process.env.MIST_DENSITY ?? 0.5) } }
       : { rays: { brightness: 1.9, scale: Number(process.env.RAY_SCALE ?? 0.25), density: Number(process.env.RAY_DENSITY ?? 0.5), drift: 0.3 }, motes: { brightness: 0.7, density: 0.45, scale: 0.25, drift: 0.3 }, mist: { brightness: 1.65, scale: 0.25, drift: 0.3 } } },
   { frame: volumeFrame("directional", { rotation: -45, sceneRect: [1200, 0, 600, 600], shape: dirShape(), icon: [1500, 300] }), color: [1, 0.95, 0.8], seed: 0.91,

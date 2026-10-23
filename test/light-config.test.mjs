@@ -116,6 +116,7 @@ const SHEET = `
   <div class="tab" data-group="sheet" data-tab="advanced" data-application-part="advanced">
     <div class="form-group"><label>Attenuation</label><div class="form-fields"><input type="number" name="config.attenuation" value="0.5"></div><p class="hint">How quickly the light fades.</p></div>
     <div class="form-group"><label>Luminosity</label><div class="form-fields"><input type="number" name="config.luminosity" value="0.5"></div></div>
+    <button type="button" data-action="resetDefaults"><i class="fa-solid fa-undo"></i> Reset Advanced Options</button>
   </div>
   <footer class="form-footer" data-application-part="footer"><button type="submit"><i class="fa-solid fa-floppy-disk"></i> Update Light Source</button></footer>
 </section>`;
@@ -385,6 +386,14 @@ const result = await page.evaluate(async (SHEET) => {
     out.brightness.real = lum?.value;
     if (lum) { lum.value = "0.3"; lum.dispatchEvent(new Event("change", { bubbles: true })); }
     out.brightness.follows = slider?.value;
+    // Not below 0 (0 is off).
+    out.brightness.min = slider?.min;
+    const box = row?.querySelector('input[type="number"]');
+    if (box) { box.value = "-0.5"; box.dispatchEvent(new Event("change", { bubbles: true })); await tick(); }
+    out.brightness.clamped = lum?.value;
+    // Core's Reset Advanced Options button is gone (it did nothing with the live sheet).
+    out.brightness.resetGone = !el.querySelector('[data-action="resetDefaults"]');
+    if (lum) { lum.value = "0.5"; lum.dispatchEvent(new Event("change", { bubbles: true })); }
   }
   // Dragging a slider: shown on this client only (local copy rebuilt, no save); released: one save, sent whatever the diff says.
   {
@@ -459,7 +468,8 @@ const result = await page.evaluate(async (SHEET) => {
   const te = tapp.element;
   out.target = {
     sections: [...te.querySelectorAll(".pn-section")].map(x => x.dataset.pnKey),
-    followOptions: [...te.querySelectorAll('.pn-target select[name="flags.penumbra.spot.follow"] option')].map(o => o.value),
+    followOptions: [...te.querySelectorAll(".pn-follow-row select option")].map(o => o.value),
+    followShown: shown(te.querySelector(".pn-follow-row")),
     shownFields: [...te.querySelectorAll("[name]")].filter(f => shown(f.closest(".form-group") ?? f) && shown(f.closest(".tab") ?? f) && shown(f.closest("fieldset") ?? f)).map(f => f.name),
     nav: shown(te.querySelector("nav.tabs")), otherTabs: ["animation", "advanced"].map(t => shown(te.querySelector(`.tab[data-tab="${t}"]`))),
     title: te.querySelector(".window-title").textContent
@@ -711,8 +721,8 @@ expect(r.spotSheet.coneIgnored, "a spotlight's Soft Shadows don't dim for an emi
 expect(r.spotSheet.title === "SourceName Configuration" && /UpdateButton/.test(r.spotSheet.button), `sheet title and button follow the kind (${r.spotSheet.title})`);
 expect(r.readout.box === "55" && r.readout.saved === 55 && r.readout.slider === "40" && r.readout.unit === "°" && !r.readout.sliderNamed,
   `slider and number box linked both ways; the box saves (live); unit after them (${JSON.stringify(r.readout)})`);
-expect(r.brightness?.found && r.brightness.afterAlpha && !r.brightness.named && r.brightness.real === "0.8" && r.brightness.follows === "0.3",
-  `Brightness row under Color Intensity drives core's Luminosity both ways, with no field of its own (${JSON.stringify(r.brightness)})`);
+expect(r.brightness?.found && r.brightness.afterAlpha && !r.brightness.named && r.brightness.real === "0.8" && r.brightness.follows === "0.3" && r.brightness.min === "0" && r.brightness.clamped === "0" && r.brightness.resetGone,
+  `Brightness row under Color Intensity drives core's Luminosity both ways, with no field of its own, never below 0; no Reset Advanced Options button (${JSON.stringify(r.brightness)})`);
 expect(r.drag?.savedWhileDragging === 0 && r.drag.local === 3 && r.drag.rebuilt >= 1 && r.drag.savedOnRelease === 1 && r.drag.diff === false && r.drag.value === 3,
   `dragging: this client only (no save), released: one save (${JSON.stringify(r.drag)})`);
 expect(r.spotForm.role === "source" && r.spotForm.targetId && r.spotForm.cone === "55", "the form keeps role and target with the beam (safe for lights on the standalone module's flags)");
@@ -735,8 +745,8 @@ expect(JSON.stringify(r.dirSheet.orbitRows) === "[false,true]", `orbit rows dim 
 expect(r.unconverted.flags === null && r.unconverted.active === "point" && JSON.stringify(r.unconverted.sections) === '["pn:type","pn:shadows","pn:bounce","pn:gobo","pn:macro"]' && r.unconverted.dimmed === 0
   && !/RotationIsDirection/.test(r.unconverted.rotationNote) && r.unconverted.title === "Ambient Light Configuration" && r.unconverted.button === "Update Light Source",
   `Point button: flags null, sheet back to core's (no dimming, notes, renames) (${JSON.stringify(r.unconverted)})`);
-expect(JSON.stringify(r.target.sections) === '["pn:target"]' && JSON.stringify(r.target.followOptions) === '["","tok1"]' && JSON.stringify(r.target.shownFields) === '["name","x","y","elevation","flags.penumbra.spot.follow","levels"]' && !r.target.nav && r.target.otherTabs.every(v => !v),
-  `spotlight target: only name, position, elevation and what it follows; no tabs (${JSON.stringify(r.target)})`);
+expect(JSON.stringify(r.target.sections) === '[]' && JSON.stringify(r.target.followOptions) === '["","tok1"]' && r.target.followShown && JSON.stringify(r.target.shownFields) === '["name","x","y","elevation","levels"]' && !r.target.nav && r.target.otherTabs.every(v => !v),
+  `spotlight target: only name, position, elevation and its link to a token (the Linked To row, as other lights); no tabs (${JSON.stringify(r.target)})`);
 expect(r.target.title === "TargetName Configuration" && r.target.titleWithName === "Ambient Light: TargetName (7)", `target title: kind, or left alone when it shows the light's numbered name (${r.target.title} / ${r.target.titleWithName})`);
 expect(r.target.restored, "no longer a target: the rest of the sheet is back");
 expect(!r.plain.compact && r.plain.nav && JSON.stringify(r.plain.order) === JSON.stringify(["nav", "T:basic", "T:animation", "T:advanced", "footer"]) && r.plain.hintShown,

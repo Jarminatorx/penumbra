@@ -800,12 +800,30 @@ function planEmitter(e, ctx) {
   const dimSource = e.kind === "point" || e.kind === "token" || (e.kind === "spot" && e.source?.data?.bright === 0);
   const cap = dimSource ? geo.FORM.capDim : geo.FORM.capBright;
   const alpha = Math.min(1, Math.max(0, Number(e.doc?.config?.alpha ?? e.doc?.light?.alpha ?? 0.5)));
+  // The light's Brightness (Luminosity): bounce in proportion, none at 0 (0.5, Foundry's default, as before).
+  const gain = brightnessGain(e.doc);
+  if (!(gain > 0)) return { emitter: e.key, kind: e.kind, plan: [], lit, rooms };
+  for (const b of plan) scaleEntry(b, gain);
   for (const b of plan) { b.fade = e.kind === "directional" && fade; b.dirSource = b.fade ? e.source : null; b.emitter = e.key; b.feed = e.source; b.cap = cap; b.alpha = alpha; }
   if (e.kind === "directional" && worldGet("outdoor") !== false) {
     const spill = spillEntry(e, ctx, lit, conf, lightColor, plan, lightSegs);
-    if (spill) { spill.emitter = e.key; spill.feed = e.source; spill.cap = cap; spill.alpha = alpha; plan.push(spill); }
+    if (spill) { scaleEntry(spill, gain); spill.emitter = e.key; spill.feed = e.source; spill.cap = cap; spill.alpha = alpha; plan.push(spill); }
   }
   return { emitter: e.key, kind: e.kind, plan, lit, rooms };
+}
+
+/** A light's Brightness (Foundry's Luminosity) as a bounce factor: 0 → none, 0.5 (the default) → 1, 1 → 2. */
+export function brightnessGain(doc) {
+  const lum = Number(doc?.config?.luminosity ?? doc?.light?.luminosity ?? 0.5);
+  return Number.isFinite(lum) ? Math.min(2, Math.max(0, lum / 0.5)) : 1;
+}
+
+/** Scale a planned bounce entry by a light's brightness (before areas merge: their sums stay right). */
+function scaleEntry(b, gain) {
+  if (gain === 1) return;
+  if (Number.isFinite(b.raw)) b.raw = Math.min(1, b.raw * gain);
+  if (Number.isFinite(b.toe)) b.toe *= gain;
+  if (Number.isFinite(b.lift)) b.lift *= gain;
 }
 
 /** How far outdoor bounce reaches into the shade (grid squares, the e-folding distance), and how strong it is (× Strength). */

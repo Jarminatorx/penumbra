@@ -452,6 +452,12 @@ const result = await page.evaluate(async () => {
     const g = canvas.interface.children.find(c => c instanceof PIXI.Graphics);
     const b = g?.getLocalBounds();
     out.ring = { drawn: !!g && g.visible && g.geometry.graphicsData.length > 0, w: b?.width ?? 0, cx: b ? b.x + b.width / 2 : null, size: game.settings.get("penumbra", "softShadows.bulbSize") / 2 };
+    // Switched off (hidden), with no source: the ring stays, at the same size.
+    light.lightSource = null; light.document.hidden = true; light.document.config = { bright: 0, dim: 30 };
+    Hooks.callAll("refreshAmbientLight", light);
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    { const b2 = g.getLocalBounds(); out.ring.whenOff = g.geometry.graphicsData.length > 0 ? b2.width : 0; }
+    light.lightSource = src; delete light.document.hidden;
     light.document.flags = { penumbra: { shadows: { mode: "off" } } };
     Hooks.callAll("refreshAmbientLight", light);
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -717,7 +723,7 @@ expect(result.view && result.view.scale === 2 && Math.abs(result.view.rect[2] - 
   `overlay follows the view: rect = what's on screen + margin, 2 texels per px when zoomed ×2 (${JSON.stringify(result.view)})`);
 expect(result.releasedOnDestroy, "mask texture freed on destroy");
 expect(result.sheet?.bulbDiameter === 0.5 && result.sheet.oldRadius === 1, `bulb size is a diameter (0.27.0); an older radius still reads as one (${result.sheet?.bulbDiameter}, ${result.sheet?.oldRadius})`);
-expect(result.ring?.drawn && Math.abs(result.ring.w - 2 * result.ring.size * 100) < 6 && Math.abs(result.ring.cx - 20) < 2 && result.ring.goneWhenOff && result.ring.hiddenOffLayer,
-  `bulb rings: a dotted circle at the bulb size round a point light (scene coordinates), none with soft shadows off for it, hidden off the Lighting layer (${JSON.stringify(result.ring)})`);
+expect(result.ring?.drawn && Math.abs(result.ring.w - 2 * result.ring.size * 100) < 6 && Math.abs(result.ring.cx - 20) < 2 && result.ring.goneWhenOff && result.ring.hiddenOffLayer && Math.abs(result.ring.whenOff - result.ring.w) < 2,
+  `bulb rings: a dotted circle at the bulb size round a point light (scene coordinates), kept when the light is off, none with soft shadows off for it, hidden off the Lighting layer (${JSON.stringify(result.ring)})`);
 console.log(fails ? `${fails} FAILED` : "pixi integration checks passed");
 process.exit(fails ? 1 : 0);

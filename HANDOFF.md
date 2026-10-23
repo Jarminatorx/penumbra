@@ -1,4 +1,4 @@
-# Penumbra handoff (0.28.1, 2026-10-23)
+# Penumbra handoff (0.29.0, 2026-10-23)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -24,10 +24,10 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 ## Restoring the code in a new session
 
-- **`penumbra-0.28.1-repo.bundle`** is a git bundle with the whole history (78 commits):
-  - `git clone penumbra-0.28.1-repo.bundle penumbra`
-- **`penumbra-0.28.1.zip`** is the release zip. It also holds the tests and test scenes.
-- **`penumbra-tests-0.28.1.zip`** holds the tests plus what they need to run: `scripts/`, `kit/`, `lang/`, `styles/`, `module.json`, `package.json` and `package-lock.json`.
+- **`penumbra-0.29.0-repo.bundle`** is a git bundle with the whole history (80 commits):
+  - `git clone penumbra-0.29.0-repo.bundle penumbra`
+- **`penumbra-0.29.0.zip`** is the release zip. It also holds the tests and test scenes.
+- **`penumbra-tests-0.29.0.zip`** holds the tests plus what they need to run: `scripts/`, `kit/`, `lang/`, `styles/`, `module.json`, `package.json` and `package-lock.json`.
 - The Project holds every file as well, under `penumbra/main/…`.
 
 ## Tests
@@ -41,7 +41,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
   - `test/scenes/bounce-big.json` is written by `make-bounce-big.mjs`.
   - `test/bounce-big.test.mjs` checks it (rotation flips, 1° steps, no creep, sealed room, lamp walk, L-room depth) and writes a contact-sheet PNG.
   - `test/scenes/bounce-big-macro.js` builds the scene in Foundry. Paste it into a script macro and run it as GM. It needs Directional and Spotlights on.
-- None of the 0.24–0.28 features has been confirmed in Foundry yet beyond what the user reported.
+- None of the 0.24–0.29 features has been confirmed in Foundry yet beyond what the user reported.
 
 ## Release workflow (every change)
 
@@ -53,7 +53,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 4. Commit, ending with:
    ```
    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-   Claude-Session: https://claude.ai/code/session_016jrrJuToPg3GGCCVra24sk
+   Claude-Session: https://claude.ai/code/session_01MCvHX49Gr2hj7eQF37TN4P
    ```
    (A new chat gets its own session line from its system reminder.)
 5. From the repo root, build the zip:
@@ -93,19 +93,22 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
   - The trim-disc fade field is called `disc`. Don't reuse `fade`, which means the halo.
 - `volumes.js`, `volume-shader.js`, `volume-geometry.js`: Volumetrics.
   - It is tinted by the gobo: each frame it copies the light's own gobo uniforms.
+  - Spotlight beams have a dense core (`CORE_BODY` in volume-shader.js).
 - `gobo.js` and `projection.js`: gobos.
-  - Built-in images: stained, window, leaves, dots.
-  - Point lights get "around" (polar, `copies`, no-mipmap texture) or "flat".
-  - Spin and drift run on a PIXI ticker (`animate`, `movedFrame`).
-  - The shared GLSL is `goboGlsl`. Brightness is applied per tap. Only the lit part is coloured (`PENUMBRA_SOFT` / `penumbraLit`).
+  - Built-in images: stained, window, leaves, dots, grid (a numbered test card).
+  - Each light shows a prepared copy (`preparePixels`: Saturation, Contrast and a box Blur baked in on the CPU, shared, at most 24 kept): one texture read per pixel.
+  - Point lights get "omni" (polar, `copies`, perspective stretch `omniStretch`, mean colour at the bulb, no-mipmap texture) or "flat".
+  - Spin and drift run on a PIXI ticker (`animate`, `movedFrame`: drift along the image itself, turning round the frame's middle; a directional light's frame is centred on its arrow).
+  - The shared GLSL is `goboGlsl`. Brightness acts on the image, then Strength mixes it in. Only the lit part is coloured (`PENUMBRA_SOFT` / `penumbraLit`).
 - `light-config.js`: the light sheet.
   - Live editing and the Preview switch.
   - Sheet order: Light type/Name/Preset, core rows, the type's own section, then Soft Shadows → Bounce → Gobo → Macro.
   - The Brightness row and the weighted Elevation slider (`weightedScale`: −10 … 100 squares, halfway = 5) are built here.
-- `follow.js`: point lights and spotlight lamps follow a token.
-  - Stored as `flags.penumbra.follow = { token, dx, dy, dz }`.
-  - It moves live and the GM saves the result.
-  - Moving the light by hand keeps the follow and sets a new offset (written after 400 ms).
+- `follow.js`: linking point lights, spotlight lamps and targets to a token (all the same since 0.29).
+  - Stored as `flags.penumbra.follow = { token, dx, dy, dz, was }`; a new link sits at ⅔ of the token's height. A target's pre-0.29 `flags.penumbra.spot.follow` is still read.
+  - It moves live (the document locally; `penumbraFollowMoved` re-aims spotlights) and the GM saves the result.
+  - Dragged by hand: a menu (kit menu, passed in `init({ menu })`) asks: keep linked here, link to the token dropped on, detach (keep / back to `was` / 0), cancel. Sheet and Q / E moves keep the link at the new offset.
+  - `api.follow`.
 - `presets.js`: built-in and user presets.
   - User presets live in `Data/penumbra-presets/presets.json`.
   - A built-in's `macro` names an example macro, which goes into the light's Macro slot.
@@ -116,7 +119,11 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 **Waiting on the user:**
 
-- **Gobo blur:** still needs tweaking. The user will send details.
+- **Next from the user:** a set of Bounce notes (likely a lot of work, on their own), calendar support, and a new idea, holograms (built from the existing tools).
+- **0.29.0 needs a first look in Foundry:** the linking menu, gobo blur (box, baked in), Omni's stretch, spin + drift, the spotlight core density (`CORE_BODY` 0.4), Bounce following Brightness, the pinned tab bar, the Swamp glow and Lava field presets.
+- **Link offsets turning with the token (discussed, not built):** store link offsets relative to the token's facing so they turn with it (a torch beam: lamp on the token, target linked a few squares ahead). Players adjusting offsets through the GM (a token HUD pad).
+- **Gobo warps (proposed):** animated distortion of a still image for caustics, heat shimmer, clouds and flicker (cheaper than video).
+- **Fake object shadows (near future):** a profile card per tree or statue, projected from each light (affine for directional lights), blended with the tile's own alpha offset by height for lights high overhead. Discussed; not started.
 - **Bounce in the user's busy scene** (extra brightening, persistent bright spots):
   - Likely fixed by 0.26.0 (no creep) and 0.27.0 (the trim-disc fade really applied).
   - Not yet confirmed. If it persists, ask for a scene export (JSON) to load into the tests.
@@ -135,7 +142,6 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 **Known rough spots:**
 
 - **Hall with wide open ends:** it bounces only at some angles.
-- **Follow behaves two ways:** a spotlight target stops following when moved by hand, but a light that follows keeps its new offset.
 - **Live settings:** only Volumetrics and Bounce preview live and have on/off switches that need no reload. Soft Shadows has its own live preview, but its switch, and those of Directional and Spotlights, still need a reload.
 
 **On hold:**

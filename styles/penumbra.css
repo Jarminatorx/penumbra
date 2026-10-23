@@ -125,3 +125,10 @@
 .pn-section.pn-type > .pn-preset-row { margin-top: 0; }
 .pn-preset-row > select, .pn-type > .pn-name-row input, .pn-macro-slot { height: var(--pn-ctl-h); }
 .pn-icon-btn { flex-basis: var(--pn-ctl-h); width: var(--pn-ctl-h); height: var(--pn-ctl-h); line-height: calc(var(--pn-ctl-h) - 2px); }
+/* Light sheet: the tab bar (Basic Configuration, Light Animation, Volumetrics, Advanced Options) stays at the top while the rest scrolls under it. */
+.application.pn-pinned-footer .window-content > :is(nav.tabs, nav.sheet-tabs),
+.application.pn-pinned-footer .window-content > form > :is(nav.tabs, nav.sheet-tabs) {
+  position: sticky; top: 0; z-index: 2; flex-shrink: 0;
+  margin-left: -0.75rem; margin-right: -0.75rem; padding-left: 0.75rem; padding-right: 0.75rem;
+  background: var(--pn-footer-bg, var(--color-cool-5, #1d1f24));
+}

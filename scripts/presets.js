@@ -2,7 +2,8 @@
  * Light presets: a dropdown at the top of the light sheet.
  *
  * - Built-ins ship with the module (read-only): candle, torch, campfire,
- *   magic glow, siren, disco ball, church light, lantern, canopy.
+ *   magic glow, siren, disco ball, church light, lantern, canopy, swamp glow,
+ *   lava field.
  * - A built-in's moving part is a Penumbra flag (a sweep, a motion, a gobo's
  *   spin or drift), not a Foundry animation, and `macro` names the example
  *   macro that switches it on / off: applying fills the light's Macro slot
@@ -65,16 +66,26 @@ export const BUILTINS = [
     flags: { spot: { cone: 35, penumbra: 8, dropoff: 2, falloff: 0.5, pool: "bright", sweep: { speed: 180 } }, shadows: { bulb: 0.4 }, volumes: vol({ rays: { brightness: 1.5, density: 0.5, scale: 1, drift: 1, tint: null } }), bounce: null } },
   { id: "disco", name: "Disco ball", kind: "point", grid: true, macro: "Penumbra: Gobo spin",
     config: { color: "#ffffff", alpha: 0.6, dim: 8, bright: 3, animation: { type: null, speed: 5, intensity: 5, reverse: false } },
-    flags: { gobo: { image: "dots", projection: "around", copies: 3, spin: 20, blur: 0.1, gain: 1.8, strength: 1 }, shadows: { bulb: 0.3 }, volumes: vol({ rays: { brightness: 1.2, density: 1, scale: 0.6, drift: 3, tint: null }, motes: { brightness: 1.5, density: 0.8, scale: 0.8, drift: 2, tint: null } }), bounce: null } },
+    flags: { gobo: { image: "dots", projection: "omni", copies: 3, spin: 20, blur: 0.1, gain: 1.8, strength: 1 }, shadows: { bulb: 0.3 }, volumes: vol({ rays: { brightness: 1.2, density: 1, scale: 0.6, drift: 3, tint: null }, motes: { brightness: 1.5, density: 0.8, scale: 0.8, drift: 2, tint: null } }), bounce: null } },
   { id: "church", name: "Church light", kind: "directional",
     config: { color: "#fff1d6", alpha: 0.5, animation: { type: null, speed: 5, intensity: 5, reverse: false } },
     flags: { directional: { altitude: 55, orbit: "off" }, gobo: { image: "stained", path: "", scale: 6, strength: 1 }, shadows: { size: 1.5 }, volumes: vol({ rays: { brightness: 2, density: 0.6, scale: 1, drift: 0.5, tint: null }, motes: { brightness: 1, density: 0.5, scale: 1, drift: 0.5, tint: null }, mist: { brightness: 0.4, density: 0.4, scale: 3, drift: 0.5, tint: null } }), bounce: { mode: "on" } } },
   { id: "lantern", name: "Stained lantern", kind: "point", grid: true, macro: "Penumbra: Gobo spin",
     config: { color: "#ffd9a0", alpha: 0.5, dim: 6, bright: 2, animation: { type: "torch", speed: 2, intensity: 2, reverse: false } },
-    flags: { gobo: { image: "stained", projection: "around", copies: 6, blur: 0.15, gain: 1.6, strength: 0.9 }, shadows: { bulb: 0.4 }, volumes: vol({ mist: { brightness: 0.5, density: 0.5, scale: 1.5, drift: 1, tint: null } }), bounce: null } },
+    flags: { gobo: { image: "stained", projection: "omni", copies: 6, blur: 0.15, gain: 1.6, strength: 0.9 }, shadows: { bulb: 0.4 }, volumes: vol({ mist: { brightness: 0.5, density: 0.5, scale: 1.5, drift: 1, tint: null } }), bounce: null } },
   { id: "canopy", name: "Forest canopy", kind: "directional", macro: "Penumbra: Gobo drift",
     config: { color: "#fff6dc", alpha: 0.5, animation: { type: null, speed: 5, intensity: 5, reverse: false } },
-    flags: { directional: { altitude: 65, orbit: "off" }, gobo: { image: "leaves", scale: 8, drift: 0.15, driftAngle: 30, blur: 0.3, strength: 0.9 }, shadows: { size: 1 }, volumes: vol({ rays: { brightness: 1.2, density: 0.5, scale: 1, drift: 0.5, tint: null }, motes: { brightness: 0.6, density: 0.4, scale: 1, drift: 0.5, tint: null } }), bounce: { mode: "on" } } }
+    flags: { directional: { altitude: 65, orbit: "off" }, gobo: { image: "leaves", scale: 8, drift: 0.15, driftAngle: 30, blur: 0.3, strength: 0.9 }, shadows: { size: 1 }, volumes: vol({ rays: { brightness: 1.2, density: 0.5, scale: 1, drift: 0.5, tint: null }, motes: { brightness: 0.6, density: 0.4, scale: 1, drift: 0.5, tint: null } }), bounce: { mode: "on" } } },
+  // Murky green light low over the water through hanging growth: thick tinted mist, a few drifting will-o'-wisps, a slow breath.
+  { id: "swamp", name: "Swamp glow", kind: "directional", macro: "Penumbra: Breathe",
+    config: { color: "#9ad85a", alpha: 0.45, luminosity: 0.45, saturation: 0.2, animation: { type: null, speed: 5, intensity: 5, reverse: false } },
+    flags: { directional: { altitude: 30, orbit: "off" }, motion: { breathe: { period: 7, depth: 0.25 } }, gobo: { image: "leaves", scale: 10, drift: 0.05, driftAngle: 200, blur: 0.5, strength: 0.6 }, shadows: { size: 3 },
+      volumes: vol({ falloff: "smooth", mist: { brightness: 1.1, density: 0.8, scale: 3, drift: 0.4, tint: "#6f9e48" }, motes: { brightness: 0.9, density: 0.25, scale: 1.2, drift: 0.6, tint: "#d8ff8a" }, rays: { brightness: 0.4, density: 0.4, scale: 1.5, drift: 0.3, tint: null } }), bounce: { mode: "on" } } },
+  // An off-screen lava field: hot red-orange light from low on the horizon, very soft shadows (a wide source), a slow pulse, embers in the air.
+  { id: "lava", name: "Lava field", kind: "directional", macro: "Penumbra: Breathe",
+    config: { color: "#ff5a1e", alpha: 0.65, luminosity: 0.6, saturation: 0.3, animation: { type: null, speed: 5, intensity: 5, reverse: false } },
+    flags: { directional: { altitude: 12, orbit: "off" }, motion: { breathe: { period: 4, depth: 0.35 } }, shadows: { size: 6 },
+      volumes: vol({ mist: { brightness: 0.7, density: 0.5, scale: 2.5, drift: 1.2, tint: "#ff7a30" }, motes: { brightness: 1.4, density: 0.5, scale: 0.6, drift: 3, tint: "#ffb050" } }), bounce: { mode: "on" } } }
 ];
 
 /* -------------------------------------------- */

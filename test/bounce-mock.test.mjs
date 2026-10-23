@@ -206,6 +206,21 @@ dirLight._penumbraDir = { toLight, altitude: L.directional.altitude };
   canvas.effects.lightSources.delete(prev.lightSource.sourceId);
   api.refresh();
 }
+// The light's Brightness (Luminosity): bounce in proportion (0.5, the default, as is); none at 0.
+{
+  const sorted = () => ours().map(s => s._penumbraBounce.lift).sort((a, b) => a - b);
+  const lift0 = sorted(), keep = dirDoc.config;
+  dirDoc.config = { ...(keep ?? {}), luminosity: 0.25 };
+  api.refresh();
+  const half = sorted();
+  check(half.length === lift0.length && half.every((v, i) => Math.abs(v - lift0[i] * 0.5) < 1e-9), `Brightness 0.25: half the bounce (${lift0.map(v => v.toFixed(3))} → ${half.map(v => v.toFixed(3))})`);
+  dirDoc.config = { ...(keep ?? {}), luminosity: 0 };
+  api.refresh();
+  check(ours().length === 0, `Brightness 0: no bounce (${ours().length})`);
+  dirDoc.config = keep;
+  api.refresh();
+  check(ours().length === lift0.length, "back to its Brightness: the bounce comes back");
+}
 check(ours().every(s => { for (let i = 0; i < s.shape.points.length; i += 2) { const x = s.shape.points[i], y = s.shape.points[i + 1]; if (x < -0.5 || y < -0.5 || x > W + 0.5 || y > H + 0.5) return false; } return true; }),
   "bounce lights stop at the scene's edge (never into the padding)");
 

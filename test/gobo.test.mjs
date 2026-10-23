@@ -3,7 +3,7 @@
 // Run: node test/gobo.test.mjs   (PLAYWRIGHT_PATH to override)
 import { createRequire } from "node:module";
 globalThis.canvas = { dimensions: { size: 100, sceneRect: { x: 0, y: 0, width: 2000, height: 1000 } } };
-const { goboConfig, builtinPixels, directionalGoboFrame, zoomFrame, movedFrame, pointGoboValues } = await import("../scripts/gobo.js");
+const { goboConfig, builtinPixels, directionalGoboFrame, zoomFrame, movedFrame, pointGoboValues, preparePixels, blurFraction, omniStretch } = await import("../scripts/gobo.js");
 const { injectGobo, projectSource, projMap, projectUvs } = await import("../scripts/projection.js");
 const { injectMask } = await import("../scripts/soft-geometry.js");
 const require = createRequire(import.meta.url);
@@ -30,7 +30,9 @@ for (const name of ["stained", "window", "leaves"]) {
 }
 
 const f = directionalGoboFrame(doc({ image: "stained", scale: 4 }), { toLight: 0, altitude: 30 });
-check(f.cx === 1000 && f.cy === 500 && Math.abs(f.b - 200) < 1e-9 && Math.abs(f.a - 400) < 1e-9 && f.ux === 1, `directional frame: scene centre, 4 squares, ×2 along the light at 30° (${JSON.stringify(f)})`);
+check(f.cx === 1000 && f.cy === 500 && Math.abs(f.b - 200) < 1e-9 && Math.abs(f.a - 400) < 1e-9 && f.ux === 1, `directional frame: scene centre (no position), 4 squares, ×2 along the light at 30° (${JSON.stringify(f)})`);
+{ const fa = directionalGoboFrame({ x: 300, y: 700, flags: { penumbra: { gobo: { image: "stained" } } } }, { toLight: 0, altitude: 45 });
+  check(fa.cx === 300 && fa.cy === 700, "directional frame: centred on the light's arrow (spin turns round it)"); }
 check(Math.abs(directionalGoboFrame(doc({ image: "stained", scale: 4 }), { toLight: 0, altitude: 5 }).a - 600) < 1e-9, "low light: stretch capped at ×3");
 
 const cfg = goboConfig(doc({ image: "window", zoom: 2, tile: true, blur: 3, gain: "1.5" }));
@@ -43,7 +45,7 @@ check(dflt.zoom === 1 && dflt.tile === false && dflt.blur === 0 && dflt.gain ===
 // Point lights, spin and drift.
 {
   const c = goboConfig(doc({ image: "dots", projection: "flat", copies: 7.6, spin: 30, drift: 1, driftAngle: 90 }));
-  check(c.projection === "flat" && c.copies === 8 && c.spin === 30 && c.drift === 1 && goboConfig(doc({ image: "dots" })).projection === "around", "point-light settings: projection (around by default), copies (whole), spin, drift");
+  check(c.projection === "flat" && c.copies === 8 && c.spin === 30 && c.drift === 1 && goboConfig(doc({ image: "dots" })).projection === "omni" && goboConfig(doc({ image: "dots", projection: "around" })).projection === "omni", "point-light settings: projection (Omni by default; an old \"around\" reads as Omni), copies (whole), spin, drift");
   const dots = builtinPixels("dots", 64);
   let bright = 0, dark = 0;
   for (let i = 0; i < dots.length; i += 4) { if (dots[i] > 200) bright++; else if (dots[i] < 10) dark++; }
@@ -55,6 +57,43 @@ check(dflt.zoom === 1 && dflt.tile === false && dflt.blur === 0 && dflt.gain ===
   const wrapped = movedFrame(fr, { spin: 0, drift: 1.25, driftAngle: 0 }, 1, true, 100);
   const still = movedFrame(fr, { spin: 0, drift: 1, driftAngle: 0 }, 1, false, 100);
   check(Math.abs(slid.cx - 25) < 1e-9 && Math.abs(wrapped.cx - 25) < 1e-9 && still.cx === 0, `drift: slides (wrapped to one copy: ${slid.cx}, ${wrapped.cx}); a single slide stays put`);
+  // Spin and drift together, long after start: the frame's middle stays within a copy of where it was (it
+  // swirls; 0.28 drifted the pivot far off, so everything nearby raced round it).
+  let far = 0;
+  for (let t = 1000; t < 1010; t += 0.37) { const m = movedFrame(fr, { spin: 20, drift: 1, driftAngle: 30 }, t, true, 100); far = Math.max(far, Math.hypot(m.cx, m.cy)); }
+  check(far <= Math.hypot(100, 100) + 1e-6, `spin + drift: the middle stays within one copy (furthest ${far.toFixed(1)} px)`);
+  // Omni's stretch: a lamp low over the floor (reach ÷ height) stretches the image towards the edge more.
+  check(omniStretch(600, 5, 20) === 6 && omniStretch(600, 50, 20) < 1 && omniStretch(600, 0, 20) === 3 && omniStretch(6000, 1, 20) === 8, "Omni stretch: the light's reach over its height (3 without a height, at most 8)");
+}
+
+// The grid test card: 8 × 8 coloured cells, white numbers (cell 1 top left), dark lines.
+{
+  const N = 512, px = builtinPixels("grid", N), cs = N / 8;
+  const at = (x, y) => { const i = (y * N + x) * 4; return [px[i], px[i + 1], px[i + 2]]; };
+  let white1 = 0, white64 = 0;
+  for (let y = 0; y < cs; y++) for (let x = 0; x < cs; x++) { if (at(x, y).every(v => v === 255)) white1++; if (at(N - cs + x, N - cs + y).every(v => v === 255)) white64++; }
+  const hueA = at(cs + 5, 5), hueB = at(4 * cs + 5, 5), line = at(0, 10);
+  check(white1 > 20 && white64 > white1 && line.every(v => v < 30) && Math.abs(hueA[0] - hueB[0]) + Math.abs(hueA[2] - hueB[2]) > 60,
+    `grid: numbered cells (white digits: ${white1} in 1, ${white64} in 64), dark lines, a hue per column (${hueA} / ${hueB})`);
+}
+
+// Blur, saturation and contrast are baked into the image (one texture read per pixel).
+{
+  const N = 64, px = new Uint8ClampedArray(N * N * 4);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = (y * N + x) * 4, red = (x < N / 2) === (y < N / 2); px[i] = red ? 255 : 0; px[i + 2] = red ? 0 : 255; px[i + 3] = 255; }
+  const sharp = preparePixels(px, N, N, { frac: blurFraction(0) });
+  const soft = preparePixels(px, N, N, { frac: blurFraction(1) });
+  const mid = (o, x, y) => { const s = o.w / N, i = (Math.floor(y * s) * o.w + Math.floor(x * s)) * 4; return [o.px[i], o.px[i + 1], o.px[i + 2]]; };
+  const a = mid(sharp, 16, 16), b = mid(soft, 16, 16);
+  check(a[0] > 240 && a[2] < 15, `blur 0: the image as it is (${a})`);
+  check(b[0] > 90 && b[0] < 200 && b[2] > 50 && b[2] < 170 && soft.w <= 128, `blur 1: the colours run together (${b}), on a small copy (${soft.w} px)`);
+  const wrapEdge = mid(preparePixels(px, N, N, { frac: 0.1, wrap: true }), 0, 16), slideEdge = mid(preparePixels(px, N, N, { frac: 0.1, wrap: false }), 0, 16);
+  check(wrapEdge[2] > 40 && slideEdge[2] < wrapEdge[2] && slideEdge[0] < wrapEdge[0], `blur at the edge: a repeating image blends with the far side (${wrapEdge}); a slide fades into black (${slideEdge})`);
+  const grey = preparePixels(px, N, N, { saturation: -1 }), g = mid(grey, 16, 16);
+  check(Math.abs(g[0] - g[1]) < 3 && Math.abs(g[1] - g[2]) < 3, `Saturation -1: a grey image (${g})`);
+  const flat = mid(preparePixels(px, N, N, { contrast: -1 }), 16, 16);
+  check(flat.every(v => Math.abs(v - 128) < 3), `Contrast -1: flat grey (${flat})`);
+  check(blurFraction(0) > 0 && blurFraction(0) < 0.002 && Math.abs(blurFraction(1) - 0.3015) < 1e-9 && blurFraction(0.5) < 0.15, "blur fraction: a touch at 0, 30% of the image at 1, finer low down");
 }
 
 const frag = `precision mediump float;
@@ -112,7 +151,7 @@ const run = (tile, fx = [0, 1], fs = out, mask = null) => page.evaluate(([fs, A,
 }, [fs, [...M.pnProjA], [...M.pnProjB], tile, fx, mask]);
 // Light square: 200 px over 64 texels. World (wx, wy) → texel.
 const at = (res, wx, wy) => { const i = Math.floor((wx + 100) / 200 * 64), j = Math.floor((wy + 100) / 200 * 64), o = (j * 64 + i) * 4; return [res.px[o], res.px[o + 1], res.px[o + 2]]; };
-const tiled = await run(1), single = await run(0), dimmer = await run(1, [0, 0.5]), blurred = await run(1, [1, 1]);
+const tiled = await run(1), single = await run(0), dimmer = await run(1, [0, 0.5]), singleBright = await run(0, [0, 4]);
 const brighter = await run(1, [0, 2]), white = await run(1, [0, 4]);
 // Round the light (a lantern): a red / blue image, 2 copies round: quarters alternate by angle; plain at the bulb.
 const polar = await page.evaluate(([fs]) => {
@@ -134,6 +173,7 @@ const polar = await page.evaluate(([fs]) => {
   const U = n => gl.getUniformLocation(p, n);
   gl.uniform1i(U("pnGobo"), 0); gl.uniform1f(U("pnGoboOn"), 1); gl.uniform1f(U("pnGoboTile"), 1); gl.uniform2fv(U("pnGoboFx"), [0, 1]);
   gl.uniform1f(U("pnGoboMode"), 1); gl.uniform2fv(U("pnGoboPolar"), [2, 1]); gl.uniform2fv(U("pnGoboMove"), [0, 0]);
+  gl.uniform3fv(U("pnGoboMean"), [0.5, 0.0, 0.5]);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   const px = new Uint8Array(N * N * 4); gl.readPixels(0, 0, N, N, gl.RGBA, gl.UNSIGNED_BYTE, px);
   return { px: [...px] };
@@ -150,9 +190,9 @@ else {
   check(isRed(at(tiled, -12, -12)) && isBlue(at(tiled, 12, -12)), `inside the copy: the image (${at(tiled, -12, -12)} / ${at(tiled, 12, -12)})`);
   check(isRed(at(tiled, -62, -12)) && isRed(at(tiled, 38, 38)), `tiled: it repeats every 50 px (${at(tiled, -62, -12)}, ${at(tiled, 38, 38)})`);
   check(isRed(at(single, -12, -12)) && isDark(at(single, -62, -12)) && isDark(at(single, 60, 60)), `single (spotlight): dark outside the image (${at(single, -62, -12)})`);
-  const d = at(dimmer, -12, -12), bl = at(blurred, -12, -12);
+  const d = at(dimmer, -12, -12), sb4 = at(singleBright, -62, -12);
   check(Math.abs(d[0] - 128) < 8 && d[2] < 20, `Brightness 0.5: half the light through the image (${d})`);
-  check(bl[0] > 90 && bl[0] < 170 && bl[2] > 90 && bl[2] < 170, `Blur: a blurrier level of the image (red and blue mixed: ${bl})`);
+  check(isDark(sb4), `Brightness 4 on a single slide: still dark outside it (${sb4})`);
   const b2 = at(brighter, -12, -12), w4 = at(white, -12, -12);
   check(b2[0] > 250 && b2[1] > 70 && b2[1] < 100, `Brightness 2: red at full and washing towards white (${b2})`);
   check(w4.every(v => v > 250), `Brightness 4: all white (${w4})`);
@@ -163,7 +203,7 @@ else {
   else {
     // Angle from the light's centre (world 0,0): 0–90° first copy's left half (red), 90–180° its right half (blue)...
     const p1 = at(polar, 60, 20), p2 = at(polar, -20, 60), p3 = at(polar, -60, -20), p4 = at(polar, 20, -60), c = at(polar, 0, 0);
-    check(isRed(p1) && isBlue(p2) && isRed(p3) && isBlue(p4) && c.every(x => x > 200), `round the light: the image twice round, by angle; plain at the bulb (${[p1, p2, p3, p4, c].map(q => q.join(",")).join(" | ")})`);
+    check(isRed(p1) && isBlue(p2) && isRed(p3) && isBlue(p4) && Math.abs(c[0] - 128) < 12 && c[1] < 12 && Math.abs(c[2] - 128) < 12, `Omni: the image twice round, by angle; its mean colour at the bulb (no plain hole) (${[p1, p2, p3, p4, c].map(q => q.join(",")).join(" | ")})`);
   }
 }
 console.log(fails ? `gobo: ${fails} FAILED` : `gobo: ${passes} passed`);
