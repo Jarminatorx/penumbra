@@ -35,7 +35,7 @@
 
 export const KIT_VERSION = 1;
 /** Revision within a version (look and behaviour tweaks, no markup changes): tells copies apart. */
-export const KIT_REVISION = "1.2";
+export const KIT_REVISION = "1.3";
 
 const escapeAttr = s => String(s ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const escapeHtml = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -456,21 +456,22 @@ export function kitCss(p) {
   const app = `.application.${p}-compact`;
   return `
 /* Panel kit v${KIT_VERSION} (rev ${KIT_REVISION}) (${p}) */
-${s} { margin: 0.5rem 0 0; padding: 0.2rem 0.6rem 0.4rem; gap: 0.25rem; flex-shrink: 0; display: flex; flex-direction: column; }
-${s} > legend { font-size: var(--${p}-title-size); font-weight: 600; padding: 0 0.3rem; margin-left: var(--${p}-title-indent); line-height: 1.4; cursor: pointer; user-select: none; }
+${s} { margin: var(--${p}-section-margin) 0 0; padding: 0.2rem 0.6rem 0.4rem; gap: 0.25rem; flex-shrink: 0; display: flex; flex-direction: column; }
+${s} > legend { font-size: var(--${p}-title-size); font-weight: 600; padding: 0 0.3rem; margin-left: var(--${p}-title-indent); line-height: var(--${p}-title-lh); cursor: pointer; user-select: none; }
 ${s} .${p}-icon { margin-right: 0.35em; opacity: 0.8; }
-${s} .${p}-grid { display: grid; grid-template-columns: minmax(8em, 38%) 1fr; align-items: center; gap: var(--${p}-row-gap) 0.5rem; }
+${s} .${p}-grid { display: grid; grid-template-columns: var(--${p}-label-w) minmax(0, 1fr); align-items: center; gap: var(--${p}-row-gap) 0.5rem; }
 ${s} .${p}-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; min-height: var(--${p}-ctl-h); transition: opacity 120ms; }
 ${s} .${p}-label { line-height: var(--${p}-ctl-h); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: capitalize; color: var(--${p}-label-colour, var(--color-form-label, inherit)); }
 ${s} .${p}-row > select.${p}-span { height: var(--${p}-ctl-h); }
 ${s} .${p}-row > :is(input:not([type="checkbox"]):not([type="range"]), select) { height: var(--${p}-ctl-h); padding-block: 0; }
 ${s} .${p}-row > input[type="range"] { width: 100%; margin: 0; }
+${s} .${p}-row > input[type="checkbox"] { justify-self: start; margin: 0; }
 ${s} .${p}-slide, ${s} .${p}-field { display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
 ${s} .${p}-slide > .${p}-slider { flex: 1; min-width: 0; margin: 0; }
 ${s} .${p}-slide > .${p}-slide-num { flex: 0 0 4.2em; width: 4.2em; height: var(--${p}-ctl-h); padding-block: 0; text-align: right; }
 ${s} .${p}-field > input { flex: 1; min-width: 0; height: var(--${p}-ctl-h); padding-block: 0; }
 ${s} .${p}-slide > .${p}-slider { height: var(--${p}-ctl-h); }
-:root { --${p}-unit-w: 1.9rem; --${p}-ctl-h: 22px; --${p}-row-gap: 3px; --${p}-title-size: calc(var(--font-size-14, 14px) + 1px); --${p}-title-indent: 0.9em; }
+:root { --${p}-unit-w: 1.9rem; --${p}-ctl-h: 22px; --${p}-row-gap: 3px; --${p}-label-w: 45%; --${p}-section-gap: 4px; --${p}-section-margin: 0px; --${p}-title-lh: 1.2; --${p}-title-size: calc(var(--font-size-14, 14px) + 1px); --${p}-title-indent: 0.9em; }
 ${s} .${p}-slide > .${p}-unit, ${s} .${p}-field > .${p}-unit { flex: 0 0 var(--${p}-unit-w); width: var(--${p}-unit-w); text-align: left; overflow: visible; }
 ${s} .${p}-readout, ${s} .${p}-unit { white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 0.9em; opacity: 0.75; }
 ${s} .${p}-slide > .${p}-end { flex: 0 0 auto; font-size: 0.85em; opacity: 0.7; white-space: nowrap; }
@@ -491,11 +492,10 @@ ${s}:first-child { margin-top: 0.1rem; }
 .${p}-help { font-size: 0.8em; margin-left: 0.3em; opacity: 0.55; cursor: help; }
 .${p}-help:hover { opacity: 1; }
 
-${app} .window-content { padding: 0.5rem 0.75rem; gap: 0.4rem; overflow-y: auto; }
-${app} .window-content > form, ${app} .standard-form, ${app} .window-content > .standard-form > * { gap: 0.4rem; }
-${app} .tab.active { gap: 0.3rem; }
-${app} fieldset { margin: 0.5rem 0 0; padding: 0.2rem 0.6rem 0.4rem; gap: 0.2rem; }
-${app} fieldset > legend, ${app} .${p}-section-head { font-size: var(--${p}-title-size); font-weight: 600; padding: 0 0.3rem; margin: 0; line-height: 1.4; cursor: pointer; user-select: none; }
+${app} .window-content { padding: 0.5rem 0.75rem; gap: var(--${p}-section-gap); overflow-y: auto; }
+${app} .window-content > form, ${app} .standard-form, ${app} .window-content > .standard-form > * { gap: var(--${p}-section-gap); }
+${app} fieldset { margin: var(--${p}-section-margin) 0 0; padding: 0.2rem 0.6rem 0.4rem; gap: 0.2rem; }
+${app} fieldset > legend, ${app} .${p}-section-head { font-size: var(--${p}-title-size); font-weight: 600; padding: 0 0.3rem; margin: 0; line-height: var(--${p}-title-lh); cursor: pointer; user-select: none; }
 ${app} fieldset > legend { margin-left: var(--${p}-title-indent); }
 ${app} fieldset > legend:not([data-${p}-collapse]) { cursor: default; }
 ${app} .window-content :is(h2, h3, h4).${p}-section-head { font-size: var(--${p}-title-size); font-family: inherit; margin: 0.35rem 0 0.1rem; padding: 0 0 1px; border-bottom-width: 1px; line-height: 1.4; }
@@ -504,7 +504,8 @@ ${app} fieldset.${p}-collapsed { padding-bottom: 0; border-bottom-color: transpa
 ${app} fieldset.${p}-collapsed > :not(legend), ${app} .${p}-hidden-by-header { display: none !important; }
 ${app} .form-group { margin: 0; padding: 0; gap: 0.5rem; line-height: 1.2; min-height: 0; transition: opacity 120ms; }
 ${app} { --input-height: var(--${p}-ctl-h); }
-${app} .window-content :is(.tab.active, fieldset) { row-gap: var(--${p}-row-gap); gap: var(--${p}-row-gap); }
+${app} .window-content .tab.active { row-gap: var(--${p}-section-gap); gap: var(--${p}-section-gap); }
+${app} .window-content fieldset { row-gap: var(--${p}-row-gap); gap: var(--${p}-row-gap); }
 ${app} .window-content .tab.active > * + .form-group, ${app} fieldset > .form-group + .form-group { margin-top: 0; }
 ${app} .form-group :is(input:not([type="checkbox"]):not([type="range"]), select:not([multiple])) { height: var(--input-height); }
 ${app} .form-group :is(input:not([type="checkbox"]):not([type="range"]), select:not([multiple])) { padding-block: 0; }
@@ -512,6 +513,13 @@ ${app} .form-group { min-height: var(--input-height); }
 ${app} .window-content :is(fieldset, .form-group, ${s}, .tab) { flex-shrink: 0; }
 ${app} .form-group > label { line-height: var(--input-height); }
 ${app} .form-group .form-fields { gap: 0.3rem; }
+/* One control column: Foundry's labels take the kit's label width, so its boxes, sliders and tick boxes start where the kit's do. */
+${app} .form-group:not(.stacked) > label { flex: 0 0 var(--${p}-label-w); max-width: var(--${p}-label-w); min-width: 0; }
+${app} .form-group:not(.stacked) > .form-fields { flex: 1 1 0; min-width: 0; }
+${app} .form-group:not(.stacked) > .form-fields:has(> input[type="checkbox"]:only-child) { justify-content: flex-start; }
+${app} .form-group:not(.stacked) > .form-fields > input[type="checkbox"]:only-child,
+${app} .form-group:not(.stacked) > input[type="checkbox"] { flex: 0 0 auto; margin: 0; }
+${app} .form-group:not(.stacked) > label + input[type="checkbox"] { margin-right: auto; }
 ${app} .form-group .form-fields > input[type="number"], ${app} .form-group .form-fields range-picker > input[type="number"] { margin-right: calc(var(--${p}-unit-w) + 0.4rem); }
 ${app} p.hint.${p}-hint-tip { display: none; }
 

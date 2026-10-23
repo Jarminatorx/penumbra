@@ -666,7 +666,7 @@ expect(!errors.length, "no page errors");
 expect(r.corePreview.option === false && !r.corePreview.error && r.corePreview.model && r.corePreview.scene === "scene" && r.corePreview.created && r.corePreview.calls === 0,
   `core's own sheet preview (a hidden copy of the light) is off for GMs: the sheet's preview is the real light (core's _prepareContext gets a model), none of core's preview steps touch it (${JSON.stringify(r.corePreview)})`);
 expect(r.compact && r.navShown, "core's tabs stay tabs (nav shown)");
-expect(r.pinned && r.kitRevision === "1.2", `panel kit 1.2 installed; footer pinned in a compact sheet (${r.pinned}, rev ${r.kitRevision})`);
+expect(r.pinned && r.kitRevision === "1.3", `panel kit 1.3 installed; footer pinned in a compact sheet (${r.pinned}, rev ${r.kitRevision})`);
 expect(JSON.stringify(r.order) === JSON.stringify(["nav", "T:basic", "T:animation", "T:advanced", "footer"]), `Penumbra's sections live inside the Basic tab (${r.order.join(" | ")})`);
 expect(r.elevSlider.present && r.elevSlider.at10 > 0.15 && r.elevSlider.at10 < 0.5 && Math.abs(r.elevSlider.mid - 5 * 5) < 1e-9 && r.elevSlider.pinned === 1,
   `Elevation: a weighted slider beside core's box (10 ft a little way in, halfway = 5 squares, past the end pinned) (${JSON.stringify(r.elevSlider)})`);

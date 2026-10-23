@@ -40,7 +40,7 @@ For the chat that maintains the module. You've been handed a new `kit/` folder (
   .pn-section.pn-type > .form-group.pn-name-row { display: flex; align-items: center; gap: 0.3rem; margin: 0; padding: 0; }
   .pn-type > .pn-name-row > label { flex: 0 0 auto; min-width: 4.2em; margin-right: 0.2rem; font-weight: 600; color: inherit; line-height: normal; white-space: nowrap; }
   .pn-type > .pn-name-row > .form-fields { flex: 1; min-width: 0; }
-  .pn-section.pn-macro-section { margin-top: 0.5rem; }
+  .pn-section.pn-macro-section { margin-top: 0.15rem; }
   .pn-macro-section > .pn-macro-row { margin-top: 0; }
   .pn-section.pn-type { gap: 5px; }
   .pn-section.pn-type > .pn-preset-row { margin-top: 0; }
@@ -48,6 +48,8 @@ For the chat that maintains the module. You've been handed a new `kit/` folder (
   .pn-icon-btn { flex-basis: var(--pn-ctl-h); width: var(--pn-ctl-h); height: var(--pn-ctl-h); line-height: calc(var(--pn-ctl-h) - 2px); }
   ```
   (They go after the older `.pn-preset-row`, `.pn-icon-btn` and `.pn-macro-slot` rules, so they win.)
+- [ ] Kit 1.3: `styles/penumbra.css`'s `.pn-section.pn-plain` rule has `margin: 0 0 0.1rem;` (was `0.1rem 0 0.2rem`), and `.pn-section.pn-macro-section` has `margin-top: 0.15rem;` (was `0.5rem`): the top rows and the Macro row sit as close to the sections as the sections now sit to each other.
+- [ ] Kit 1.3: nothing in Penumbra overrides Foundry's row widths inside the light sheet's sections. `addElevationSlider` copies its `.form-fields` flex from a core slider row (that's right: it picks up the kit's column); Brightness and Follow need nothing. The Volumetrics tab's own `.pv-row` 38% label width is separate and can stay.
 
 ## Heightmaps (prefix `hm`)
 
