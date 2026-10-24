@@ -1087,6 +1087,11 @@ export function init() {
   for (const h of ["createAmbientLight", "deleteAmbientLight"]) Hooks.on(h, () => schedule());
   Hooks.on("destroyAmbientLight", light => { if (light?.isPreview) schedule(); });
   Hooks.on("updateAmbientLight", (doc, changes) => {
+    // Gobo settings that don't change its colour (size, spin, drift, blur…): nothing to replan.
+    const flat = foundry.utils.flattenObject?.(changes) ?? changes;
+    const keys = Object.keys(flat).filter(k => k !== "_id");
+    const goboKey = `flags.${MODULE_ID}.gobo.`;
+    if (keys.length && keys.every(k => k.startsWith(goboKey) && !["image", "path", "strength"].includes(k.slice(goboKey.length)))) return;
     const feeds = state.plans.some(p => p.emitter === `AmbientLight.${doc.id}`);
     if (feeds || lightKind(doc) === "directional" || bounceFlags(doc).on || foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.${FLAG_KEY}`)) schedule();
   });

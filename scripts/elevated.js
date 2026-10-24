@@ -9,8 +9,9 @@
  * gets the floor radii instead of the sphere's, so everything downstream (its
  * shape, Foundry's falloff, animations, Soft Shadows, Bounce, Volumetrics,
  * what's in light for vision) follows, and an elevated light is cheaper, not
- * dearer. The falloff in between stays Foundry's (by floor distance), which
- * is close enough.
+ * dearer. The falloff in between stays Foundry's (by floor distance), with
+ * the light's Attenuation raised as it rises (ELEVATED_FALLOFF): the edges of
+ * a high lamp's pool are dimmer.
  *
  * Point lights placed by the GM only: spotlights and directional lights have
  * their own 3D; token lights are carried at the token's own height (a torch
@@ -18,6 +19,9 @@
  * below it work the same as above (walls run down forever).
  */
 import { MODULE_ID, wrapPath, lightKind } from "./shared.js";
+
+/** How far an elevated light's Attenuation moves towards 1 as it rises (its edges dimmer, loosely as a lamp's). */
+export const ELEVATED_FALLOFF = 0.6;
 
 /** A light's floor radii from its sphere radii and its height above the floor. */
 export function floorRadii({ dim = 0, bright = 0 }, h) {
@@ -61,6 +65,14 @@ export function elevatedData(doc, data, floor = floorElevation(doc)) {
   if (!(h > 0)) return data;
   const r = floorRadii({ dim: Number(data.dim) || 0, bright: Number(data.bright) || 0 }, h);
   const out = { ...data, dim: r.dim, bright: Math.min(r.bright, r.dim) };
+  // Its edges dimmer the higher it hangs (light reaching them comes in at a slant, from further away): its own
+  // Attenuation (Advanced Options, now Light Grading) moved towards 1 by up to ELEVATED_FALLOFF of the way, as the
+  // height nears the sphere's radius. On the floor, unchanged.
+  const att = Number(data.attenuation);
+  if (Number.isFinite(att) && Number(data.dim) > 0) {
+    const s = ELEVATED_FALLOFF * Math.min(1, h / Number(data.dim));
+    out.attenuation = att + (1 - att) * s;
+  }
   // Out of the floor's reach: nothing to light.
   if (!(r.dim > 0)) out.disabled = true;
   return out;

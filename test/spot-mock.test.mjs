@@ -454,6 +454,7 @@ check(canvas.interface.children.length === 0, "and switching it off clears it");
     `placement: light where pressed, target where released (${src?.x},${src?.y} → ${tgt?.x},${tgt?.y}), events swallowed, preview drawn`);
   check(canvas.interface.children.length === 0 && !winListeners.length, `placement over: preview and listeners gone (${canvas.interface.children.length} ${canvas.interface.children[0]?.constructor?.name}, ${winListeners.map(l => l.type)})`);
   check(/^SourceName \(\d+\)$|^PENUMBRA.Spot.SourceName \(\d+\)$/.test(src?.name ?? "") && src.config.color === undefined, `named and numbered like core's lights, no tint by default (${src?.name})`);
+  check(src?.name?.match(/\((\d+)\)$/)?.[1] === tgt?.name?.match(/\((\d+)\)$/)?.[1] && /Target/i.test(tgt?.name ?? ""), `the spotlight and its target share a number (${src?.name} / ${tgt?.name})`);
   spot.armPlacement();
   fire("keydown", ev({ key: "Escape" }));
   const n1 = lights.size;

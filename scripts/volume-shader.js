@@ -54,18 +54,20 @@ void main() {
  * A dense core (0.29.0, replacing 0.18.1's fake depth, which lifted the thin
  * edges and so flattened the beam): lit air seen from above is thickest along
  * a beam's middle and near a lamp, so a smooth body of light is added there,
- * CORE_BODY × the air value² (faint at the edges, solid in the core) × the
+ * CORE_BODY × the air value³ (faint at the edges, solid in the core) × the
  * stronger of the rays' and mist's brightness. No noise in it: it reads as the
  * beam's own body under the rays and mist. Spotlights only: a point light's
  * falloff curve already gives it a core (with Constant falloff a body would be
  * a flat disc), and directional lights' air is flat.
  */
-export const CORE_BODY = 0.4;
+export const CORE_BODY = 0.9;
+/** A spotlight's rays and mist follow the air value to this power: thinner at the beam's edges, the core kept. */
+export const CORE_EDGE = 1.8;
 
 export function fragmentSource({ part = "all", maxSamples = 16 } = {}) {
   const soft = part === "all" || part === "soft" ? 1 : 0;
   const motes = part === "all" || part === "motes" ? 1 : 0;
-  return `#define PART_SOFT ${soft}\n#define PART_MOTES ${motes}\n#define MAX_SAMPLES ${Math.max(1, Math.round(maxSamples))}\n#define CORE_BODY ${CORE_BODY.toFixed(3)}\n${FRAGMENT_BODY}`;
+  return `#define PART_SOFT ${soft}\n#define PART_MOTES ${motes}\n#define MAX_SAMPLES ${Math.max(1, Math.round(maxSamples))}\n#define CORE_BODY ${CORE_BODY.toFixed(3)}\n#define CORE_EDGE ${CORE_EDGE.toFixed(3)}\n${FRAGMENT_BODY}`;
 }
 
 const FRAGMENT_BODY = `
@@ -279,7 +281,10 @@ void main() {
 #endif
 
 #if PART_SOFT
-  float fall = lightFall(d, r);
+  float air = lightFall(d, r);
+  // A spotlight's beam: rays and mist thinner towards its edges (CORE_EDGE), its body solid in the core (CORE_BODY).
+  bool beam = uKind > 0.5 && uKind < 1.5;
+  float fall = beam && air > 0.0 ? pow(air, CORE_EDGE) : air;
   // Source glow: a soft hot spot at the light (spot: only in front of it, within the beam's angle).
   float glow = 0.0;
   if (uGlow > 0.0 && uKind < 1.5) {
@@ -337,7 +342,7 @@ void main() {
          + mix(uColor, uTintF.rgb, uTintF.w) * (uMist.x * mist * fall * 0.35)
          + uColor * (glow * 0.5);
     // The core's smooth body (CORE_BODY): solid along a beam's middle and near its lamp, faint at the edges.
-    if (uKind > 0.5 && uKind < 1.5) col += uColor * (CORE_BODY * fall * fall * clamp(max(uRays.x, uMist.x), 0.0, 2.0));
+    if (beam) col += uColor * (CORE_BODY * air * air * air * clamp(max(uRays.x, uMist.x), 0.0, 2.0));
   }
 #endif
 

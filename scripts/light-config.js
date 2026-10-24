@@ -136,7 +136,7 @@ function markIgnored(root, doc, kind = effectiveKind(doc)) {
   for (const fs of root.querySelectorAll("fieldset.pn-emptied")) fs.classList.remove("pn-emptied");
   if (kind === "spot" || kind === "directional") {
     for (const fs of root.querySelectorAll("fieldset:not(.pn-section)")) {
-      if (fs.querySelector(".form-group") && !fs.querySelector(".form-group:not(.pn-hidden-row)")) fs.classList.add("pn-emptied");
+      if (fs.querySelector(".form-group") && !fs.querySelector(".form-group:not(.pn-hidden-row):not(.pn-grading-hidden)")) fs.classList.add("pn-emptied");
     }
   }
   // A directional light's Rotation is its direction: say so (not dimmed).
@@ -318,6 +318,8 @@ function previewLocally(session, name, value) {
   try { doc.updateSource(foundry.utils.expandObject({ [name]: value })); }
   catch { return false; }
   session.local.add(name);
+  // A gobo setting changes only the image's uniforms: written again, no rebuild (no flicker, nothing else redone).
+  if (name.startsWith(`flags.${MODULE_ID}.gobo.`)) { gobo.refreshGobo(doc); return true; }
   // Cheaper while dragging (shared.js): coarser masks, Bounce waits; full quality once it stops.
   session.settle ??= () => {
     try { doc.object?.initializeLightSource?.(); canvas.perception?.update?.({ refreshLighting: true, refreshVision: true }); }
@@ -697,7 +699,84 @@ function appearanceFieldset(host) {
   return [...host.querySelectorAll("fieldset > legend")].find(l => /appearance/i.test(titleOf(l)))?.parentElement ?? null;
 }
 
-function placeSections(content, form, basic, sections) {
+/**
+ * Core's Advanced Options, in the Basic tab as "Light Grading" right after
+ * Light Appearance (with a note: formerly Advanced Options); the Advanced tab
+ * itself is hidden. Its rows are moved, not copied: whenever core renders its
+ * Advanced part again (fresh rows in the tab), they replace the ones moved
+ * before. Core's Luminosity row stays hidden there: the Brightness row in
+ * Light Appearance stands in for it.
+ */
+function moveGrading(app, content, basic) {
+  const adv = content.querySelector('.tab[data-tab="advanced"]');
+  if (!adv || !basic) return null;
+  // Kept on the app too: a re-render of the Basic part alone drops it, and its rows aren't in the tab any more.
+  let fs = basic.querySelector("fieldset.pn-grading") ?? app._pnGrading ?? null;
+  const fresh = [...adv.children].filter(el => !el.classList.contains("pn-grading"));
+  if (!fs) {
+    fs = document.createElement("fieldset");
+    fs.className = "pn-grading";
+    fs.innerHTML = `<legend>${game.i18n.localize("PENUMBRA.LightConfig.Grading")}</legend><p class="pn-grading-note">${game.i18n.localize("PENUMBRA.LightConfig.GradingNote")}</p>`;
+  }
+  if (fresh.length) {
+    for (const el of [...fs.children]) if (el.tagName !== "LEGEND" && !el.classList.contains("pn-grading-note")) el.remove();
+    // Core's own fieldsets inside the tab: their rows come out (one section, not one inside another).
+    for (const el of fresh) {
+      if (el.tagName === "FIELDSET") { for (const c of [...el.children]) if (c.tagName !== "LEGEND") fs.append(c); el.remove(); }
+      else fs.append(el);
+    }
+  }
+  app._pnGrading = fs;
+  fs.querySelector('[name="config.luminosity"]')?.closest(".form-group")?.classList.add("pn-grading-hidden");
+  // The Advanced tab and its nav entry go (back to Basic if it was showing).
+  const group = adv.dataset.group ?? "sheet";
+  for (const nav of content.querySelectorAll('[data-tab="advanced"]')) if (!nav.classList.contains("tab")) nav.classList.add("pn-hidden-tab");
+  adv.classList.add("pn-hidden-tab");
+  if (adv.classList.contains("active")) { try { app.changeTab?.("basic", group); } catch { /* older API */ } }
+  return fs;
+}
+
+/**
+ * The Gobo tab, after Volumetrics (or Light Animation): its section moves
+ * there, out of the Basic tab. Like the Volumetrics tab, the section isn't one
+ * of core's parts (re-renders keep it) and its nav entry is a copy of Light
+ * Animation's, so core's tabs switch to it. No tabs: it stays in the Basic tab.
+ */
+function placeGoboTab(app, content, goboSection) {
+  const animSection = content.querySelector('.tab[data-tab="animation"]');
+  const animNav = [...content.querySelectorAll('[data-tab="animation"]')].find(el => el !== animSection && !el.classList.contains("tab"));
+  let tab = content.querySelector(".tab.pn-gobo-tab");
+  if (!goboSection) { tab?.remove(); content.querySelector(".pn-gobo-nav")?.remove(); return false; }
+  if (!animSection || !animNav) return false;
+  const group = animSection.dataset.group ?? "sheet";
+  if (!tab) {
+    tab = document.createElement("section");
+    tab.className = "tab pn-gobo-tab";
+    tab.dataset.tab = "gobo";
+    tab.dataset.group = group;
+  }
+  const after = content.querySelector(".tab.pv-tab") ?? animSection;
+  if (after.nextElementSibling !== tab) after.after(tab);
+  if (goboSection.parentElement !== tab) tab.append(goboSection);
+  if (!content.querySelector(".pn-gobo-nav")) {
+    const a = animNav.cloneNode(false);
+    a.classList.remove("active");
+    a.classList.add("pn-gobo-nav");
+    a.dataset.tab = "gobo";
+    a.dataset.group = group;
+    if (a.hasAttribute("aria-selected")) a.setAttribute("aria-selected", "false");
+    a.removeAttribute("data-tooltip");
+    if (!a.dataset.action && a.tagName !== "A") a.dataset.action = "tab";
+    a.innerHTML = `<i class="fa-solid fa-shapes" inert></i> <span>${game.i18n.localize("PENUMBRA.Gobo.Section")}</span>`;
+    (content.querySelector('.pv-nav[data-tab="volumes"]') ?? animNav).after(a);
+  }
+  const active = app.tabGroups?.[group] === "gobo";
+  content.querySelector(".pn-gobo-nav")?.classList.toggle("active", active);
+  tab.classList.toggle("active", active);
+  return true;
+}
+
+function placeSections(content, form, basic, sections, grading = null, app = null) {
   const host = basic ?? form;
   const footer = basic ? null : form.querySelector(":scope > footer, .form-footer");
   const type = sections.find(s => s.classList.contains("pn-type"));
@@ -705,16 +784,19 @@ function placeSections(content, form, basic, sections) {
   const macro = sections.find(s => s.classList.contains("pn-macro-section"));
   const goboSection = sections.find(s => s.classList.contains("pn-gobo"));
   const bounceSection = sections.find(s => s.classList.contains("pn-bounce"));
-  const tail = [soft, bounceSection, goboSection, macro].filter(Boolean);
-  const own = sections.filter(s => s !== type && !tail.includes(s));
+  const goboTabbed = app ? placeGoboTab(app, content, goboSection) : false;
+  const tail = [soft, bounceSection, goboTabbed ? null : goboSection, macro].filter(Boolean);
+  const own = sections.filter(s => s !== type && !tail.includes(s) && !(goboTabbed && s === goboSection));
   // Light type at the very top (after a header, without tabs).
   if (type) {
     const first = basic ? basic.firstElementChild : form.querySelector(":scope > :not(header)");
     if (first !== type) host.insertBefore(type, first ?? null);
   }
   // (The Name row goes inside the Light type section: nestNameRow, once hints are tooltips.)
-  // The type's own section after Light Appearance (else at the end).
+  // Light Grading right after Light Appearance, then the type's own section (else at the end).
   let anchor = appearanceFieldset(host);
+  if (grading && anchor) { if (anchor.nextElementSibling !== grading) anchor.after(grading); anchor = grading; }
+  else if (grading && grading.parentElement !== host) host.append(grading);
   for (const s of own) {
     if (anchor) { if (anchor.nextElementSibling !== s) anchor.after(s); }
     else if (footer) footer.before(s); else host.append(s);
@@ -748,8 +830,9 @@ function onRender(app, element) {
       // type's own section (Spotlight / Directional / Follow) after Light
       // Appearance, Soft Shadows last. A re-render of the Basic part drops
       // them; they're rebuilt from the document (their fields save live).
-      placeSections(content, form, basic, sections);
       removeAdvancedReset(content);
+      const grading = kind !== "target" ? moveGrading(app, content, basic) : null;
+      placeSections(content, form, basic, sections, grading, app);
       if (kind !== "target") addBrightnessRow(basic ?? form);
       addElevationSlider(basic ?? form);
       if (game.user.isGM) follow.addSheetRow(basic ?? form, doc);

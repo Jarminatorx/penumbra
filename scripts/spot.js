@@ -49,7 +49,7 @@
  */
 
 import { spotGeometry, clipConvex } from "./spot-geometry.js";
-import { MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized, stashRadius, restoreRadius, debugOn, quality } from "./shared.js";
+import { MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, pairedNumber, renamedFor, visualized, stashRadius, restoreRadius, debugOn, quality } from "./shared.js";
 import { within, worldPos, lightHandles, peelLight, unpeelLight, tintOf } from "./carrier.js";
 import { projectSource, projMap, poolFrame, isAnimated, PROJ_UNIFORMS } from "./projection.js";
 import { goboValues, zoomFrame } from "./gobo.js";
@@ -1005,9 +1005,9 @@ async function createSpotlight(options = {}) {
   const sz = options.elevation ?? tz + 12 * unit;
 
   const sourceId = foundry.utils.randomID(), targetId = foundry.utils.randomID();
-  // Numbered like core's lights: "Spotlight (12)", "Spotlight target (13)".
-  const sourceName = numberedName(scene, L("SourceName"));
-  const targetName = numberedName(scene, L("TargetName"), [sourceName]);
+  // Numbered like core's lights, a spotlight and its target with the same number: "Spotlight (12)", "Spotlight target (12)".
+  const n = pairedNumber(scene, [L("SourceName"), L("TargetName")]);
+  const sourceName = `${L("SourceName")} (${n})`, targetName = `${L("TargetName")} (${n})`;
   // Colour, intensity and the rest: core's defaults, as for any new light
   // (options.color etc. override). Radius is only a placeholder: the
   // spotlight sizes itself to its pool.
@@ -1043,11 +1043,17 @@ export async function makeSpotlight(lightDoc, options = {}) {
   const tx = options.targetX ?? (kept?.target ? doc.x + kept.target.dx : doc.x + 2 * g);
   const ty = options.targetY ?? (kept?.target ? doc.y + kept.target.dy : doc.y);
   const targetId = foundry.utils.randomID();
-  const target = targetData(targetId, Math.round(tx), Math.round(ty), floor, unit, numberedName(scene, L("TargetName")));
+  // The target takes the spotlight's number: a default name ("Ambient Light (5)") becomes "Spotlight (n)" with
+  // n free for both; a name the user chose keeps it, and the target takes its number if it has one.
+  let name = renamedFor(doc, "spot");
+  const numOf = v => Number(String(v ?? "").match(/\((\d+)\)\s*$/)?.[1]);
+  let n;
+  if (name) { n = pairedNumber(scene, [L("SourceName"), L("TargetName")], numOf(name)); name = `${L("SourceName")} (${n})`; }
+  else n = pairedNumber(scene, [L("TargetName")], numOf(doc.name));
+  const target = targetData(targetId, Math.round(tx), Math.round(ty), floor, unit, `${L("TargetName")} (${n})`);
   if (kept?.target?.follow) target.flags[MODULE_ID].follow = typeof kept.target.follow === "string" ? { token: kept.target.follow, dx: 0, dy: 0, dz: 0 } : kept.target.follow;
   await createLights(scene, [target]);
   const elevation = kept ? (Number(doc.elevation) || 0) : Math.max(Number(doc.elevation) || 0, floor + 6 * unit);
-  const name = renamedFor(doc, "spot");
   await doc.update({
     elevation,
     ...(name ? { name } : {}),

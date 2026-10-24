@@ -355,6 +355,19 @@ export function numberedName(scene, label, extra = []) {
 }
 
 /**
+ * One number free for every label (a spotlight and its target: "Spotlight (12)"
+ * and "Spotlight target (12)"), starting at `prefer` (else after the scene's lights).
+ */
+export function pairedNumber(scene, labels, prefer = null) {
+  const lights = scene?.lights;
+  const all = lights?.contents ?? (typeof lights?.[Symbol.iterator] === "function" ? [...lights] : []);
+  const taken = new Set(all.map(l => l?.name));
+  let n = Number.isFinite(prefer) && prefer > 0 ? prefer : (scene?.lights?.size ?? 0) + 1;
+  while (labels.some(l => taken.has(`${l} (${n})`))) n++;
+  return n;
+}
+
+/**
  * A light's name after it becomes another kind: a default name ("Ambient
  * Light (5)", "Spotlight", empty) takes the new kind's label and keeps its
  * number; a name the user chose is kept (null = leave as is).

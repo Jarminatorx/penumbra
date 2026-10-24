@@ -16,6 +16,11 @@ check(near(d30.dim, 800) && d30.bright === 0 && !d30.disabled, `30 ft up: 40 ft 
 const d15 = elevatedData(doc(15), data);
 check(near(d15.dim, 20 * Math.sqrt(2500 - 225)) && near(d15.bright, 20 * Math.sqrt(625 - 225)), "15 ft up: both radii shrink");
 check(elevatedData(doc(0), data) === data, "elevation 0: data untouched");
+{
+  const a = { ...data, attenuation: 0.5 };
+  const low = elevatedData(doc(5), a).attenuation, high = elevatedData(doc(30), a).attenuation;
+  check(low > 0.5 && high > low && high <= 1 && elevatedData(doc(0), a).attenuation === 0.5, `higher up, its edges dimmer: Attenuation raised with height (${low.toFixed(3)}, ${high.toFixed(3)})`);
+}
 check(elevatedData(doc(-150), data).disabled === true && near(elevatedData(doc(-30), data).dim, 800), "below the floor: the same as above (the screenshot at -100)");
 check(elevatedData(doc(25, { levels: new Set(["up"]) }), data).dim > 990, "on an upper level (bottom 20): only 5 ft up");
 check(floorElevation(doc(0, { levels: new Set(["up", "down"]) })) === 0, "several levels: the lowest bottom");

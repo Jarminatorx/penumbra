@@ -661,13 +661,28 @@ export function installPointGobos() {
     catch (err) { console.error(`${MODULE_ID} | gobo | point light uniforms`, err); }
     return out;
   });
-  // Flag changes don't re-initialize a light on their own.
+  // Flag changes don't re-initialize a light on their own: its gobo uniforms are written again (no rebuild).
   Hooks.on("updateAmbientLight", (doc, changes) => {
-    if (foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.gobo`) || foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.-=gobo`)) doc.object?.initializeLightSource?.();
+    if (foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.gobo`) || foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.-=gobo`)) refreshGobo(doc);
   });
   Hooks.on("canvasTearDown", () => { animated.clear(); inUse.clear(); });
   const ticker = globalThis.PIXI?.Ticker?.shared;
   ticker?.add?.(animate);
+}
+
+/**
+ * A light's gobo changed (its sheet, a flag): write its shaders' uniforms again
+ * through Foundry's own uniform update (which every kind of light hooks), with
+ * no rebuild of the light. Rebuilding on every slider step (shape, masks, Bounce
+ * planning) made the image flicker before it settled. Falls back to a rebuild
+ * if the light has no shaders yet.
+ */
+export function refreshGobo(doc) {
+  const light = doc?.object, src = light?.lightSource;
+  const shaders = Object.values(src?.layers ?? {}).map(l => l?.shader ?? l?.mesh?.shader).filter(sh => sh?.uniforms);
+  if (!src || !shaders.length || typeof src._updateCommonUniforms !== "function") { light?.initializeLightSource?.(); return; }
+  try { for (const sh of shaders) src._updateCommonUniforms(sh); }
+  catch (err) { console.error(`${MODULE_ID} | gobo | refresh`, err); light.initializeLightSource?.(); }
 }
 
 /** A spotlight's pool frame scaled by its gobo's Zoom (2: the image twice as big, cropped by the pool). */
