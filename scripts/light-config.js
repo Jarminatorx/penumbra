@@ -39,7 +39,7 @@
  * and hints (Penumbra's sections are still there).
  */
 
-import { MODULE_ID, lightKind, lightLabels, visualized, setVisualized, wrapPath, markInteracting } from "./shared.js";
+import { MODULE_ID, lightKind, lightLabels, visualized, setVisualized, wrapPath, markInteracting, lookOnlyChange } from "./shared.js";
 import * as softShadows from "./soft-shadows.js";
 import * as presets from "./presets.js";
 import * as macros from "./macros.js";
@@ -305,6 +305,9 @@ function writeLight(doc, changes, options = {}) {
   return doc.update(changes, { render: false, penumbraSheet: true, ...options }).catch(err => console.error(`${MODULE_ID} | light config | live change failed`, err));
 }
 
+/** Fields that change only how a light looks, not where it reaches or its shadows. */
+const LOOK_ONLY = new RegExp(`^(config\\.(color|alpha|luminosity|saturation|contrast|shadows|coloration|attenuation)$|config\\.(animation|darkness)\\.|flags\\.${MODULE_ID}\\.volumes\\.)`);
+
 /**
  * While a slider is dragged (or a box typed in): the light changes on this
  * client only (its local copy, rebuilt), with no save. The save comes once,
@@ -320,6 +323,19 @@ function previewLocally(session, name, value) {
   session.local.add(name);
   // A gobo setting changes only the image's uniforms: written again, no rebuild (no flicker, nothing else redone).
   if (name.startsWith(`flags.${MODULE_ID}.gobo.`)) { gobo.refreshGobo(doc); return true; }
+  // A setting that changes only how the light looks (colour, brightness, Light Grading, animation, volumetrics):
+  // rebuilt at full quality (no drag-quality shadow masks, which then snapped back: the flicker), and Bounce
+  // waits for the save.
+  if (LOOK_ONLY.test(name)) {
+    try {
+      lookOnlyChange(() => {
+        doc.object.initializeLightSource?.();
+        doc.object.renderFlags?.set?.({ refresh: true });
+        canvas.perception?.update?.({ refreshLighting: true });
+      });
+    } catch (err) { console.error(`${MODULE_ID} | light config | preview failed`, err); }
+    return true;
+  }
   // Cheaper while dragging (shared.js): coarser masks, Bounce waits; full quality once it stops.
   session.settle ??= () => {
     try { doc.object?.initializeLightSource?.(); canvas.perception?.update?.({ refreshLighting: true, refreshVision: true }); }
@@ -669,6 +685,23 @@ function buildMacroSection(doc) {
 }
 
 /**
+ * The head of the sheet stays put while the rest scrolls under it: the Light
+ * type section (type, Name, Preset) and the tab bar under it (both sticky; the
+ * tab bar sits below the type section's height, kept up to date as it changes).
+ */
+function pinHead(root, typeSection) {
+  const win = root.closest?.(".application") ?? root;
+  if (!typeSection || !typeSection.parentElement?.querySelector(":scope > nav")) { win.style?.removeProperty?.("--pn-head-h"); typeSection?.classList.remove("pn-head"); return; }
+  typeSection.classList.add("pn-head");
+  const set = () => win.style.setProperty("--pn-head-h", `${typeSection.offsetHeight}px`);
+  set();
+  if (typeof ResizeObserver !== "undefined" && typeSection._pnHeadWatch !== win) {
+    typeSection._pnHeadWatch = win;
+    new ResizeObserver(set).observe(typeSection);
+  }
+}
+
+/**
  * Core's Name row inside the Light type section, right after the type row
  * (so the top reads Light type → Name → Preset). Core re-renders its Name row:
  * the one without our class is the newest and is kept; stale copies we moved
@@ -682,7 +715,7 @@ function nestNameRow(host, typeSection) {
     if (row && host.firstElementChild !== row) host.prepend(row);
     return;
   }
-  const rows = [...host.querySelectorAll('[name="name"]')].map(i => i.closest(".form-group")).filter(Boolean);
+  const rows = [...new Set([...host.querySelectorAll('[name="name"]'), ...typeSection.querySelectorAll('[name="name"]')])].map(i => i.closest(".form-group")).filter(Boolean);
   const keepRow = rows.find(r => !r.classList.contains("pn-name-row")) ?? rows[0];
   if (!keepRow) return;
   for (const r of rows) if (r !== keepRow && r.classList.contains("pn-name-row")) r.remove();
@@ -787,8 +820,11 @@ function placeSections(content, form, basic, sections, grading = null, app = nul
   const goboTabbed = app ? placeGoboTab(app, content, goboSection) : false;
   const tail = [soft, bounceSection, goboTabbed ? null : goboSection, macro].filter(Boolean);
   const own = sections.filter(s => s !== type && !tail.includes(s) && !(goboTabbed && s === goboSection));
-  // Light type at the very top (after a header, without tabs).
-  if (type) {
+  // Light type (with Name and Preset) at the very top: above the tab bar, so it's there on every tab and stays
+  // pinned with it (pinHead); without tabs, first in the form (after a header).
+  const nav = basic ? [...content.querySelectorAll("nav.tabs, nav.sheet-tabs")].find(n => !n.closest(".tab")) : null;
+  if (type && nav) { if (nav.previousElementSibling !== type) nav.before(type); }
+  else if (type) {
     const first = basic ? basic.firstElementChild : form.querySelector(":scope > :not(header)");
     if (first !== type) host.insertBefore(type, first ?? null);
   }
@@ -843,7 +879,9 @@ function onRender(app, element) {
         makeDialogCollapsibles(app, content);
         kit.compact.pinFooter(root);   // Preview and Update always in view
       }
-      nestNameRow(basic ?? form, sections.find(s => s.classList.contains("pn-type")));
+      const typeSection = sections.find(s => s.classList.contains("pn-type"));
+      nestNameRow(basic ?? form, typeSection);
+      if (compact) pinHead(root, typeSection);
 
       markIgnored(root, doc, kind);
       minimalTargetSheet(app, root, kind);

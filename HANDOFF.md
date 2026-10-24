@@ -1,4 +1,4 @@
-# Penumbra handoff (0.30.0, 2026-10-23)
+# Penumbra handoff (0.31.0, 2026-10-24)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -24,10 +24,10 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 ## Restoring the code in a new session
 
-- **`penumbra-0.30.0-repo.bundle`** is a git bundle with the whole history (81 commits):
-  - `git clone penumbra-0.30.0-repo.bundle penumbra`
-- **`penumbra-0.30.0.zip`** is the release zip. It also holds the tests and test scenes.
-- **`penumbra-tests-0.30.0.zip`** holds the tests plus what they need to run: `scripts/`, `kit/`, `lang/`, `styles/`, `module.json`, `package.json` and `package-lock.json`.
+- **`penumbra-0.31.0-repo.bundle`** is a git bundle with the whole history (82 commits):
+  - `git clone penumbra-0.31.0-repo.bundle penumbra`
+- **`penumbra-0.31.0.zip`** is the release zip. It also holds the tests and test scenes.
+- **`penumbra-tests-0.31.0.zip`** holds the tests plus what they need to run: `scripts/`, `kit/`, `lang/`, `styles/`, `module.json`, `package.json` and `package-lock.json`.
 - The Project holds every file as well, under `penumbra/main/…`.
 
 ## Tests
@@ -41,7 +41,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
   - `test/scenes/bounce-big.json` is written by `make-bounce-big.mjs`.
   - `test/bounce-big.test.mjs` checks it (rotation flips, 1° steps, no creep, sealed room, lamp walk, L-room depth) and writes a contact-sheet PNG.
   - `test/scenes/bounce-big-macro.js` builds the scene in Foundry. Paste it into a script macro and run it as GM. It needs Directional and Spotlights on.
-- None of the 0.24–0.30 features has been confirmed in Foundry yet beyond what the user reported.
+- None of the 0.24–0.31 features has been confirmed in Foundry yet beyond what the user reported.
 
 ## Release workflow (every change)
 
@@ -102,7 +102,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
   - The shared GLSL is `goboGlsl`. Brightness acts on the image, then Strength mixes it in. Only the lit part is coloured (`PENUMBRA_SOFT` / `penumbraLit`).
 - `light-config.js`: the light sheet.
   - Live editing and the Preview switch.
-  - Sheet order: Light type/Name/Preset, core rows, Light Appearance, Light Grading (core's Advanced Options moved in, `moveGrading`), the type's own section, then Soft Shadows → Bounce → Macro. Gobo has its own tab (`placeGoboTab`); the Advanced tab is hidden.
+  - Sheet order: Light type/Name/Preset above the tab bar (pinned with it in a compact sheet, `pinHead`), then in Basic: core rows, Light Appearance, Light Grading (core's Advanced Options moved in, `moveGrading`), the type's own section, then Soft Shadows → Bounce → Macro. Gobo has its own tab (`placeGoboTab`); the Advanced tab is hidden.
   - The Brightness row and the weighted Elevation slider (`weightedScale`: −10 … 100 squares, halfway = 5) are built here.
 - `follow.js`: linking point lights, spotlight lamps and targets to a token (all the same since 0.29).
   - Stored as `flags.penumbra.follow = { token, dx, dy, dz, was }`; a new link sits at ⅔ of the token's height. A target's pre-0.29 `flags.penumbra.spot.follow` is still read.
@@ -121,7 +121,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 - **Next from the user:** a set of Bounce notes (likely a lot of work, on their own), calendar support, and a new idea, holograms (built from the existing tools).
 - **0.29.0 confirmed by the user:** linking menu, gobo blur, Omni's warp, spin and drift, Light Grading values (then in Advanced Options).
-- **0.30.0 needs a first look in Foundry:** Light Grading in Basic, the Gobo tab, no gobo flicker on sliders (`refreshGobo`), the beam core (`CORE_BODY` 0.9, `CORE_EDGE` 1.8), elevated lights' edge falloff (`ELEVATED_FALLOFF` 0.6), paired spotlight names; still unseen: Bounce following Brightness, the pinned tab bar, Swamp glow and Lava field.
+- **0.30.0 confirmed by the user:** Light Grading in Basic (good where it is), elevated lights' edge falloff, Swamp glow and Lava field (macros may get tweaked), the pinned tab bar.
+- **0.31.0 needs a first look in Foundry:** no flicker on look-only sliders (`LOOK_ONLY`, `lookOnlyChange`) and on gobo sliders; the spotlight air graded core to edge (`CORE_GRADE`); Light type / Name / Preset pinned above the tabs; still unseen: the Gobo tab, paired spotlight names, Bounce following Brightness. If sliders still flicker, find which part redraws (Soft Shadows mask, Bounce, the light's own rebuild) before changing more.
 - **Link offsets turning with the token (discussed, not built):** store link offsets relative to the token's facing so they turn with it (a torch beam: lamp on the token, target linked a few squares ahead). Players adjusting offsets through the GM (a token HUD pad).
 - **Gobo warps (proposed):** animated distortion of a still image for caustics, heat shimmer, clouds and flicker (cheaper than video).
 - **Fake object shadows (near future):** a profile card per tree or statue, projected from each light (affine for directional lights), blended with the tile's own alpha offset by height for lights high overhead. Discussed; not started.

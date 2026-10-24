@@ -63,11 +63,18 @@ void main() {
 export const CORE_BODY = 0.9;
 /** A spotlight's rays and mist follow the air value to this power: thinner at the beam's edges, the core kept. */
 export const CORE_EDGE = 1.8;
+/**
+ * And a beam's air is graded across it (0.31): its edges at CORE_GRADE[0] and
+ * its core at CORE_GRADE[1] of the brightness set. From the user's look: with
+ * mist alone at 0.7 (the default), the core as mist 1.3 looked, the edges as
+ * mist 0.5 did (1.3 / 0.7, 0.5 / 0.7).
+ */
+export const CORE_GRADE = [0.5 / 0.7, 1.3 / 0.7];
 
 export function fragmentSource({ part = "all", maxSamples = 16 } = {}) {
   const soft = part === "all" || part === "soft" ? 1 : 0;
   const motes = part === "all" || part === "motes" ? 1 : 0;
-  return `#define PART_SOFT ${soft}\n#define PART_MOTES ${motes}\n#define MAX_SAMPLES ${Math.max(1, Math.round(maxSamples))}\n#define CORE_BODY ${CORE_BODY.toFixed(3)}\n#define CORE_EDGE ${CORE_EDGE.toFixed(3)}\n${FRAGMENT_BODY}`;
+  return `#define PART_SOFT ${soft}\n#define PART_MOTES ${motes}\n#define MAX_SAMPLES ${Math.max(1, Math.round(maxSamples))}\n#define CORE_BODY ${CORE_BODY.toFixed(3)}\n#define CORE_EDGE ${CORE_EDGE.toFixed(3)}\n#define CORE_GRADE vec2(${CORE_GRADE.map(v => v.toFixed(4)).join(", ")})\n${FRAGMENT_BODY}`;
 }
 
 const FRAGMENT_BODY = `
@@ -285,6 +292,7 @@ void main() {
   // A spotlight's beam: rays and mist thinner towards its edges (CORE_EDGE), its body solid in the core (CORE_BODY).
   bool beam = uKind > 0.5 && uKind < 1.5;
   float fall = beam && air > 0.0 ? pow(air, CORE_EDGE) : air;
+  float grade = beam ? mix(CORE_GRADE.x, CORE_GRADE.y, smoothstep(0.15, 0.75, air)) : 1.0;
   // Source glow: a soft hot spot at the light (spot: only in front of it, within the beam's angle).
   float glow = 0.0;
   if (uGlow > 0.0 && uKind < 1.5) {
@@ -338,11 +346,11 @@ void main() {
       float contrast = 2.4 * clamp(uLength * 1.5 / (SF * 3.5), 0.2, 1.0);
       mist = clamp(cov + (m - 0.5) * contrast, 0.0, 1.0);
     }
-    col += mix(uColor, uTintR.rgb, uTintR.w) * (uRays.x * rays * fall * 0.3)
-         + mix(uColor, uTintF.rgb, uTintF.w) * (uMist.x * mist * fall * 0.35)
+    col += mix(uColor, uTintR.rgb, uTintR.w) * (uRays.x * rays * fall * grade * 0.3)
+         + mix(uColor, uTintF.rgb, uTintF.w) * (uMist.x * mist * fall * grade * 0.35)
          + uColor * (glow * 0.5);
     // The core's smooth body (CORE_BODY): solid along a beam's middle and near its lamp, faint at the edges.
-    if (beam) col += uColor * (CORE_BODY * air * air * air * clamp(max(uRays.x, uMist.x), 0.0, 2.0));
+    if (beam) col += uColor * (CORE_BODY * air * air * air * grade * clamp(max(uRays.x, uMist.x), 0.0, 2.0));
   }
 #endif
 

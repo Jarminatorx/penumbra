@@ -31,7 +31,7 @@
  * placeable and wall heights through softHooks.
  */
 
-import { MODULE_ID, makeLogger, readFlag, flagField, wrapPath, lightKind, softHooks, visualized, quality, qualityLevel, debugOn, isInteracting, previewedSetting, liveSwitch } from "./shared.js";
+import { MODULE_ID, makeLogger, readFlag, flagField, wrapPath, lightKind, softHooks, visualized, quality, qualityLevel, debugOn, isInteracting, isLookOnly, previewedSetting, liveSwitch } from "./shared.js";
 import * as geo from "./bounce-geometry.js";
 import { parallelLitPolygon } from "./directional-geometry.js";
 import { goboTint } from "./gobo.js";
@@ -1075,6 +1075,8 @@ export function init() {
   wrapPath(`${P}.initializeLightSource`, function (wrapped, ...args) {
     const out = wrapped(...args);
     const doc = this.document;
+    // A light sheet slider that changes only the light's look (grading, colour…): the save replans, once.
+    if (isLookOnly()) return out;
     if (lightKind(doc) === "directional" && isOrbiting(doc) && !this.isPreview) schedule(orbitThrottle());
     else if (lightKind(doc) === "directional" || bounceFlags(doc).on || state.sources.size) schedule();
     return out;

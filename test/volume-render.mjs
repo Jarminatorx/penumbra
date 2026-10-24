@@ -74,7 +74,7 @@ function dirShape() {
 const lights = [
   { frame: volumeFrame("point", { x: 300, y: 300, radius: 280, shape: pointShape() }), color: [1, 0.72, 0.4], seed: 0.13 },
   { frame: volumeFrame("spot", { x: SPOT.x, y: SPOT.y, target: { x: SPOT.tx, y: SPOT.ty }, shape: poolShape(), beam: spotBeam() }), color: [1, 0.97, 0.9], seed: 0.57,
-    vol: VARIANT === "beam" ? {} : VARIANT === "mist"
+    vol: VARIANT === "beam" ? JSON.parse(process.env.BEAM_VOL ?? "{}") : VARIANT === "mist"
       ? { rays: { brightness: 0 }, motes: { brightness: 0 }, mist: { brightness: 1.65, scale: 0.25, drift: 0.3, density: Number(process.env.MIST_DENSITY ?? 0.5) } }
       : { rays: { brightness: 1.9, scale: Number(process.env.RAY_SCALE ?? 0.25), density: Number(process.env.RAY_DENSITY ?? 0.5), drift: 0.3 }, motes: { brightness: 0.7, density: 0.45, scale: 0.25, drift: 0.3 }, mist: { brightness: 1.65, scale: 0.25, drift: 0.3 } } },
   { frame: volumeFrame("directional", { rotation: -45, sceneRect: [1200, 0, 600, 600], shape: dirShape(), icon: [1500, 300] }), color: [1, 0.95, 0.8], seed: 0.91,

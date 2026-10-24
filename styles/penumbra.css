@@ -135,3 +135,12 @@
 /* Light Grading (core's Advanced Options, in the Basic tab): the Advanced tab hidden, a quiet note under the title. */
 .pn-hidden-tab, .pn-grading-hidden { display: none !important; }
 fieldset.pn-grading > .pn-grading-note { margin: -0.1rem 0 0.15rem; font-size: var(--font-size-11, 11px); font-style: italic; opacity: 0.55; }
+/* The sheet's head pinned: Light type, Name and Preset above the tab bar, both staying put while the rest scrolls. */
+.application.pn-pinned-footer .window-content > .pn-section.pn-type.pn-head,
+.application.pn-pinned-footer .window-content > form > .pn-section.pn-type.pn-head {
+  position: sticky; top: 0; z-index: 3;
+  margin-left: -0.75rem; margin-right: -0.75rem; padding: 0.3rem 0.75rem 0.25rem;
+  background: var(--pn-footer-bg, var(--color-cool-5, #1d1f24));
+}
+.application.pn-pinned-footer .window-content > :is(nav.tabs, nav.sheet-tabs),
+.application.pn-pinned-footer .window-content > form > :is(nav.tabs, nav.sheet-tabs) { top: var(--pn-head-h, 0px); }

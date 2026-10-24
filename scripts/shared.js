@@ -92,6 +92,19 @@ export function qualityLevel() {
 export const INTERACT_MS = 350;
 const interaction = { until: 0, timer: null, settle: new Set() };
 export const isInteracting = (now = Date.now()) => now < interaction.until;
+/**
+ * A change that only alters how a light looks (its colour, brightness, grading,
+ * animation), not where it reaches or what shadows it: while `fn` runs, the
+ * light's rebuild is that (isLookOnly): Bounce doesn't replan for it (its save
+ * still does, once).
+ */
+let lookOnly = 0;
+export const isLookOnly = () => lookOnly > 0;
+export function lookOnlyChange(fn) {
+  lookOnly++;
+  try { return fn(); } finally { lookOnly--; }
+}
+
 /** Mark a step of an interaction; `onSettle` runs once it's over (deduplicated by identity). */
 export function markInteracting(onSettle) {
   interaction.until = Date.now() + INTERACT_MS;
