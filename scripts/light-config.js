@@ -686,19 +686,27 @@ function buildMacroSection(doc) {
 
 /**
  * The head of the sheet stays put while the rest scrolls under it: the Light
- * type section (type, Name, Preset) and the tab bar under it (both sticky; the
- * tab bar sits below the type section's height, kept up to date as it changes).
+ * type section (type, Name, Preset) and the tab bar, together in one sticky
+ * box (two sticky boxes moved a pixel against each other while scrolling). It
+ * reaches over the window's top padding (no gap above it where the content
+ * showed through), in whole pixels. Core re-renders its tab bar in place, so
+ * the bar stays in the box.
  */
 function pinHead(root, typeSection) {
+  const content = root.querySelector(".window-content") ?? root;
+  const nav = typeSection?.nextElementSibling?.matches?.("nav") ? typeSection.nextElementSibling
+    : [...content.querySelectorAll("nav.tabs, nav.sheet-tabs")].find(n => !n.closest(".tab"));
+  let head = content.querySelector(".pn-sheet-head");
+  if (!typeSection || !nav) { if (head) { head.before(...head.children); head.remove(); } return; }
+  if (!head) { head = document.createElement("div"); head.className = "pn-sheet-head"; }
+  if (!head.isConnected) nav.parentElement.insertBefore(head, typeSection.parentElement === nav.parentElement ? typeSection : nav);
+  if (typeSection.parentElement !== head) head.prepend(typeSection);
+  if (nav.parentElement !== head) head.append(nav);
+  // The scroll box's own padding, in whole pixels: the head covers it.
+  const cs = getComputedStyle(content);
   const win = root.closest?.(".application") ?? root;
-  if (!typeSection || !typeSection.parentElement?.querySelector(":scope > nav")) { win.style?.removeProperty?.("--pn-head-h"); typeSection?.classList.remove("pn-head"); return; }
-  typeSection.classList.add("pn-head");
-  const set = () => win.style.setProperty("--pn-head-h", `${typeSection.offsetHeight}px`);
-  set();
-  if (typeof ResizeObserver !== "undefined" && typeSection._pnHeadWatch !== win) {
-    typeSection._pnHeadWatch = win;
-    new ResizeObserver(set).observe(typeSection);
-  }
+  win.style.setProperty("--pn-pad-top", `${Math.round(parseFloat(cs.paddingTop) || 0)}px`);
+  win.style.setProperty("--pn-pad-x", `${Math.round(parseFloat(cs.paddingLeft) || 0)}px`);
 }
 
 /**
@@ -823,7 +831,7 @@ function placeSections(content, form, basic, sections, grading = null, app = nul
   // Light type (with Name and Preset) at the very top: above the tab bar, so it's there on every tab and stays
   // pinned with it (pinHead); without tabs, first in the form (after a header).
   const nav = basic ? [...content.querySelectorAll("nav.tabs, nav.sheet-tabs")].find(n => !n.closest(".tab")) : null;
-  if (type && nav) { if (nav.previousElementSibling !== type) nav.before(type); }
+  if (type && nav) { if (nav.previousElementSibling !== type && type.parentElement !== nav.parentElement) nav.before(type); }
   else if (type) {
     const first = basic ? basic.firstElementChild : form.querySelector(":scope > :not(header)");
     if (first !== type) host.insertBefore(type, first ?? null);

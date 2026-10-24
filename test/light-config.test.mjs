@@ -213,6 +213,10 @@ const result = await page.evaluate(async (SHEET) => {
   out.navShown = shown(el.querySelector("nav.tabs"));
   out.order = order(el);
   out.basicOrder = basicOrder(el);
+  { const h = el.querySelector(".window-content > .pn-sheet-head");
+    const nl = h?.querySelector(".pn-name-row input"), ps = h?.querySelector(".pn-preset-row > select");
+    out.head = { type: !!h?.querySelector(":scope > .pn-type"), nav: !!h?.querySelector(":scope > nav"), sticky: h ? getComputedStyle(h).position === "sticky" : false,
+      nameLeft: !!nl && !!ps && Math.abs(nl.getBoundingClientRect().left - ps.getBoundingClientRect().left) < 3, gutter: getComputedStyle(el.querySelector(".window-content")).scrollbarGutter }; }
   {
     const fs = el.querySelector('.tab[data-tab="basic"] fieldset.pn-grading');
     out.grading = { inBasic: !!fs, note: fs?.querySelector(".pn-grading-note")?.textContent, attenuation: !!fs?.querySelector('[name="config.attenuation"]'),
@@ -686,7 +690,7 @@ expect(r.compact && r.navShown, "core's tabs stay tabs (nav shown)");
 expect(r.grading.inBasic && /GradingNote/.test(r.grading.note) && r.grading.attenuation && r.grading.advTabHidden && r.grading.advNavHidden && r.grading.goboTab && r.grading.goboNav,
   `Advanced Options become Light Grading in the Basic tab (with its note; the Advanced tab hidden); the Gobo has its own tab (${JSON.stringify(r.grading)})`);
 expect(r.pinned && r.kitRevision === "1.3", `panel kit 1.3 installed; footer pinned in a compact sheet (${r.pinned}, rev ${r.kitRevision})`);
-expect(JSON.stringify(r.order) === JSON.stringify(["S:pn:type", "nav", "T:basic", "T:animation", "T:gobo", "T:advanced", "footer"]), `Light type above the tab bar; Penumbra's other sections inside the Basic tab, the Gobo in its own tab (${r.order.join(" | ")})`);
+expect(JSON.stringify(r.order) === JSON.stringify(["div", "T:basic", "T:animation", "T:gobo", "T:advanced", "footer"]) && r.head.type && r.head.nav && r.head.sticky && r.head.nameLeft, `Light type and the tab bar in one pinned head (${JSON.stringify(r.head)}); Penumbra's other sections inside the Basic tab, the Gobo in its own tab (${r.order.join(" | ")})`);
 expect(r.elevSlider.present && r.elevSlider.at10 > 0.15 && r.elevSlider.at10 < 0.5 && Math.abs(r.elevSlider.mid - 5 * 5) < 1e-9 && r.elevSlider.pinned === 1,
   `Elevation: a weighted slider beside core's box (10 ft a little way in, halfway = 5 squares, past the end pinned) (${JSON.stringify(r.elevSlider)})`);
 expect(JSON.stringify(r.basicOrder) === '["G:x","G:y","G:elevation","G:pn:follow","G:walls","G:config.dim","G:config.bright","G:config.angle","G:rotation","F:Light Appearance","F:Grading","G:levels","G:config.negative","S:pn:shadows","S:pn:bounce","S:pn:macro"]' && r.nameNested,

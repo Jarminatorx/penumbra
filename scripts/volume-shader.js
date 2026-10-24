@@ -54,7 +54,7 @@ void main() {
  * A dense core (0.29.0, replacing 0.18.1's fake depth, which lifted the thin
  * edges and so flattened the beam): lit air seen from above is thickest along
  * a beam's middle and near a lamp, so a smooth body of light is added there,
- * CORE_BODY × the air value³ (faint at the edges, solid in the core) × the
+ * CORE_BODY × the core's weight (CORE_AXIS, CORE_NEAR) × the air value × the
  * stronger of the rays' and mist's brightness. No noise in it: it reads as the
  * beam's own body under the rays and mist. Spotlights only: a point light's
  * falloff curve already gives it a core (with Constant falloff a body would be
@@ -65,16 +65,24 @@ export const CORE_BODY = 0.9;
 export const CORE_EDGE = 1.8;
 /**
  * And a beam's air is graded across it (0.31): its edges at CORE_GRADE[0] and
- * its core at CORE_GRADE[1] of the brightness set. From the user's look: with
+ * its core (where CORE_AXIS and CORE_NEAR put it) at CORE_GRADE[1] of the brightness set. From the user's look: with
  * mist alone at 0.7 (the default), the core as mist 1.3 looked, the edges as
  * mist 0.5 did (1.3 / 0.7, 0.5 / 0.7).
  */
 export const CORE_GRADE = [0.5 / 0.7, 1.3 / 0.7];
+/**
+ * Where a beam's core is (0.32.0, from the user's sketch): along its axis
+ * (fading to the edges by CORE_AXIS of its half-angle) and near its lamp
+ * (fading along it as exp(−CORE_NEAR × distance / reach)), not just where the
+ * air is thick (a wide pool's whole middle).
+ */
+export const CORE_AXIS = 0.5;
+export const CORE_NEAR = 2.0;
 
 export function fragmentSource({ part = "all", maxSamples = 16 } = {}) {
   const soft = part === "all" || part === "soft" ? 1 : 0;
   const motes = part === "all" || part === "motes" ? 1 : 0;
-  return `#define PART_SOFT ${soft}\n#define PART_MOTES ${motes}\n#define MAX_SAMPLES ${Math.max(1, Math.round(maxSamples))}\n#define CORE_BODY ${CORE_BODY.toFixed(3)}\n#define CORE_EDGE ${CORE_EDGE.toFixed(3)}\n#define CORE_GRADE vec2(${CORE_GRADE.map(v => v.toFixed(4)).join(", ")})\n${FRAGMENT_BODY}`;
+  return `#define PART_SOFT ${soft}\n#define PART_MOTES ${motes}\n#define MAX_SAMPLES ${Math.max(1, Math.round(maxSamples))}\n#define CORE_BODY ${CORE_BODY.toFixed(3)}\n#define CORE_EDGE ${CORE_EDGE.toFixed(3)}\n#define CORE_GRADE vec2(${CORE_GRADE.map(v => v.toFixed(4)).join(", ")})\n#define CORE_AXIS ${CORE_AXIS.toFixed(3)}\n#define CORE_NEAR ${CORE_NEAR.toFixed(3)}\n${FRAGMENT_BODY}`;
 }
 
 const FRAGMENT_BODY = `
@@ -292,7 +300,14 @@ void main() {
   // A spotlight's beam: rays and mist thinner towards its edges (CORE_EDGE), its body solid in the core (CORE_BODY).
   bool beam = uKind > 0.5 && uKind < 1.5;
   float fall = beam && air > 0.0 ? pow(air, CORE_EDGE) : air;
-  float grade = beam ? mix(CORE_GRADE.x, CORE_GRADE.y, smoothstep(0.15, 0.75, air)) : 1.0;
+  // Its core: along the beam's axis and near its lamp.
+  float coreW = 0.0;
+  if (beam) {
+    float al = dot(d, uAxis), ac = dot(d, vec2(-uAxis.y, uAxis.x));
+    float ax = abs(atan(ac, max(al, 1e-3))) / max(uSpread, 1e-3);
+    coreW = (1.0 - smoothstep(0.0, CORE_AXIS, ax)) * exp(-CORE_NEAR * max(al, 0.0) / max(uLength, 1.0));
+  }
+  float grade = beam ? mix(CORE_GRADE.x, CORE_GRADE.y, coreW) : 1.0;
   // Source glow: a soft hot spot at the light (spot: only in front of it, within the beam's angle).
   float glow = 0.0;
   if (uGlow > 0.0 && uKind < 1.5) {
@@ -350,7 +365,7 @@ void main() {
          + mix(uColor, uTintF.rgb, uTintF.w) * (uMist.x * mist * fall * grade * 0.35)
          + uColor * (glow * 0.5);
     // The core's smooth body (CORE_BODY): solid along a beam's middle and near its lamp, faint at the edges.
-    if (beam) col += uColor * (CORE_BODY * air * air * air * grade * clamp(max(uRays.x, uMist.x), 0.0, 2.0));
+    if (beam) col += uColor * (CORE_BODY * coreW * air * clamp(max(uRays.x, uMist.x), 0.0, 2.0));
   }
 #endif
 

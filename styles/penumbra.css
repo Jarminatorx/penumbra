@@ -128,19 +128,28 @@
 /* Light sheet: the tab bar (Basic Configuration, Light Animation, Volumetrics, Advanced Options) stays at the top while the rest scrolls under it. */
 .application.pn-pinned-footer .window-content > :is(nav.tabs, nav.sheet-tabs),
 .application.pn-pinned-footer .window-content > form > :is(nav.tabs, nav.sheet-tabs) {
-  position: sticky; top: 0; z-index: 2; flex-shrink: 0;
-  margin-left: -0.75rem; margin-right: -0.75rem; padding-left: 0.75rem; padding-right: 0.75rem;
+  position: sticky; top: calc(-1 * var(--pn-pad-top, 0px)); z-index: 2; flex-shrink: 0;
+  margin-left: calc(-1 * var(--pn-pad-x, 12px)); margin-right: calc(-1 * var(--pn-pad-x, 12px)); padding-left: var(--pn-pad-x, 12px); padding-right: var(--pn-pad-x, 12px);
   background: var(--pn-footer-bg, var(--color-cool-5, #1d1f24));
 }
 /* Light Grading (core's Advanced Options, in the Basic tab): the Advanced tab hidden, a quiet note under the title. */
 .pn-hidden-tab, .pn-grading-hidden { display: none !important; }
 fieldset.pn-grading > .pn-grading-note { margin: -0.1rem 0 0.15rem; font-size: var(--font-size-11, 11px); font-style: italic; opacity: 0.55; }
-/* The sheet's head pinned: Light type, Name and Preset above the tab bar, both staying put while the rest scrolls. */
-.application.pn-pinned-footer .window-content > .pn-section.pn-type.pn-head,
-.application.pn-pinned-footer .window-content > form > .pn-section.pn-type.pn-head {
-  position: sticky; top: 0; z-index: 3;
-  margin-left: -0.75rem; margin-right: -0.75rem; padding: 0.3rem 0.75rem 0.25rem;
+/* The sheet's head pinned: Light type, Name and Preset, and the tab bar under them, in one sticky box over the window's
+   top padding (whole pixels: no gap above, no jitter while scrolling). */
+.application.pn-compact .window-content > .pn-sheet-head,
+.application.pn-compact .window-content > form > .pn-sheet-head {
+  position: sticky; top: calc(-1 * var(--pn-pad-top, 0px)); z-index: 3; flex-shrink: 0;
+  display: flex; flex-direction: column; gap: 4px;
+  margin: calc(-1 * var(--pn-pad-top, 0px)) calc(-1 * var(--pn-pad-x, 0px)) 0; padding: var(--pn-pad-top, 0px) var(--pn-pad-x, 0px) 0;
   background: var(--pn-footer-bg, var(--color-cool-5, #1d1f24));
 }
-.application.pn-pinned-footer .window-content > :is(nav.tabs, nav.sheet-tabs),
-.application.pn-pinned-footer .window-content > form > :is(nav.tabs, nav.sheet-tabs) { top: var(--pn-head-h, 0px); }
+.application.pn-compact .pn-sheet-head > nav { position: static; margin: 0; }
+.application.pn-compact .pn-sheet-head > .pn-section.pn-type { margin: 0; }
+/* No pop when a scroll bar appears: its room is always kept. */
+.application.pn-compact .window-content { scrollbar-gutter: stable; }
+/* The first title under the tab bar clear of its line (a legend sits half above its box). */
+.application.pn-compact .window-content > :is(.tab, form > .tab) { padding-top: 6px; }
+/* The Name row like the Preset row under it: its box starts at the same place (not Foundry's label column). */
+.application.pn-compact .pn-section.pn-type > .form-group.pn-name-row:not(.stacked) > label { flex: 0 0 auto; max-width: none; min-width: 4.2em; }
+.application.pn-compact .pn-section.pn-type > .form-group.pn-name-row > .form-fields { flex: 1 1 auto; max-width: none; }

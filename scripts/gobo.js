@@ -515,18 +515,30 @@ export function directionalGoboFrame(doc, dir) {
  */
 export function goboValues(doc, L, frame, { tile = false, source = null } = {}) {
   const cfg = goboConfig(doc);
-  if (!cfg || !frame) { if (source) { animated.delete(source); inUse.delete(source); } return { pnGoboOn: 0 }; }
+  if (!cfg) { if (source) { animated.delete(source); inUse.delete(source); lastGood.delete(source); } return { pnGoboOn: 0 }; }
+  // The light still has a gobo but its frame or image isn't there this time (a step of a drag, an image
+  // reloading): keep what it showed (switching it off for a frame was a flicker).
+  if (!frame) return keep(source);
   const tiled = tile || cfg.tile;
   const texture = goboTexture(cfg, true, { slide: !tiled, source });
-  if (!texture) return { pnGoboOn: 0 };
-  const m = projMap(L, frame);
+  if (!texture) return keep(source);
+  const moving = !!(cfg.spin || (cfg.drift && tiled));
+  // Spinning / drifting: placed where it is now, as the ticker places it each frame. Placed at its start (the
+  // frame unmoved), every uniform update in between (a slider, a drag) showed it jump back for a frame.
+  const m = projMap(L, moving ? movedFrame(frame, cfg, nowSeconds(), tiled) : frame);
   if (source) {
-    if (cfg.spin || (cfg.drift && tiled)) animated.set(source, { cfg, L, frame, tiled, polar: false });
+    if (moving) animated.set(source, { cfg, L, frame, tiled, polar: false });
     else animated.delete(source);
   }
-  return { pnGoboOn: cfg.strength, pnGobo: texture, pnGoboA: m.pnProjA, pnGoboB: m.pnProjB, pnGoboTile: tiled ? 1 : 0,
+  const out = { pnGoboOn: cfg.strength, pnGobo: texture, pnGoboA: m.pnProjA, pnGoboB: m.pnProjB, pnGoboTile: tiled ? 1 : 0,
     pnGoboFx: new Float32Array([cfg.blur, cfg.gain]), pnGoboMode: 0 };
+  if (source) lastGood.set(source, out);
+  return out;
 }
+
+/** The gobo values a light source last showed (kept through a step with no frame or image). */
+const lastGood = new WeakMap();
+const keep = source => (source && lastGood.get(source)) || { pnGoboOn: 0 };
 
 /**
  * Omni's perspective: the light's reach over its height above the floor (a
@@ -544,19 +556,21 @@ export function pointGoboValues(doc, source) {
   const cfg = goboConfig(doc);
   const r = source?.radius || source?.data?.dim || 1;
   const L = { x: source?.data?.x ?? doc.x, y: source?.data?.y ?? doc.y, r };
-  if (!cfg) { animated.delete(source); inUse.delete(source); return { pnGoboOn: 0 }; }
+  if (!cfg) { animated.delete(source); inUse.delete(source); if (source) lastGood.delete(source); return { pnGoboOn: 0 }; }
   if (cfg.projection === "flat") {
     const half = cfg.scale * (canvas?.dimensions?.size ?? 100) / 2;
     return goboValues(doc, L, { cx: L.x, cy: L.y, ux: 1, uy: 0, a: half, b: half }, { tile: true, source });
   }
   const prep = preparedOf(cfg, false, false, source);
-  if (!prep?.texture) return { pnGoboOn: 0 };
+  if (!prep?.texture) return keep(source);
   // One image height from the bulb to the light's edge, stretched towards the edge by the light's height.
   const polar = new Float32Array([cfg.copies, omniStretch(r, source?.data?.elevation ?? doc.elevation)]);
   if (cfg.spin || cfg.drift) animated.set(source, { cfg, L, polar: true });
   else animated.delete(source);
-  return { pnGoboOn: cfg.strength, pnGobo: prep.texture, pnGoboTile: 1, pnGoboFx: new Float32Array([cfg.blur, cfg.gain]),
+  const out = { pnGoboOn: cfg.strength, pnGobo: prep.texture, pnGoboTile: 1, pnGoboFx: new Float32Array([cfg.blur, cfg.gain]),
     pnGoboMode: 1, pnGoboPolar: polar, pnGoboMove: new Float32Array(polarMove(cfg, L, nowSeconds())), pnGoboMean: new Float32Array(prep.mean ?? [1, 1, 1]) };
+  if (source) lastGood.set(source, out);
+  return out;
 }
 
 /* -------------------------------------------- */
@@ -667,7 +681,8 @@ export function installPointGobos() {
   });
   Hooks.on("canvasTearDown", () => { animated.clear(); inUse.clear(); });
   const ticker = globalThis.PIXI?.Ticker?.shared;
-  ticker?.add?.(animate);
+  // Before the canvas renders (high priority): a frame never shows a moving gobo where it was.
+  ticker?.add?.(animate, null, globalThis.PIXI?.UPDATE_PRIORITY?.HIGH ?? 25);
 }
 
 /**
