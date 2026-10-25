@@ -1,0 +1,308 @@
+/**
+ * Bounce as a light field (prototype, 0.33): bounced light spreads over a
+ * coarse grid on the GPU, held in by walls, instead of rooms being worked out
+ * on the CPU.
+ *
+ * Three small render textures over the scene rect, `texelsPerSquare` texels
+ * per grid square (at most `maxSide` texels a side):
+ * - emission E: where light lands and how much (each light's lit shape, its
+ *   falloff, its colour), added up;
+ * - walls W: light-blocking walls drawn as lines (1 = blocks, a low wall
+ *   less), redrawn whenever edges change (doors moving: every frame);
+ * - the field M, ping-ponged: each pass every texel takes
+ *     M = (1 − a) · E · albedo + a · average of its open neighbours' M
+ *   Walls are left out of the average (light reflects off them); past the
+ *   scene's edge counts as dark (light leaks out of open ground). A closed
+ *   room fills up to about the average light landing in it; open ground
+ *   thins out within `reach` squares of where light lands; a half-open space
+ *   comes out between. No rooms, no thresholds: everything is continuous,
+ *   so a light turning a degree or a door opening a little changes the field
+ *   a little.
+ * The field is kept between updates (warm start): a change flows in over a
+ * few frames instead of being solved from scratch.
+ *
+ * Pure PIXI 7 (no Foundry): bounce.js feeds it lights and walls and draws it.
+ */
+
+export const FIELD = {
+  texelsPerSquare: 2,   // two per square: a one-square doorway stays open between its jambs
+  maxSide: 256,         // texels on the longest side at most (big scenes get coarser texels)
+  reach: 3,             // squares: how far bounced light spreads from where it lands (e-folding)
+  passes: 48,           // passes per update (the field carries on from where it was)
+  wallWidth: 1.2        // texels: thick enough that light never slips diagonally through a wall line, thin enough that
+                        // a one-square doorway (two texels) stays open between its jambs
+};
+
+const VERT = `
+precision highp float;
+attribute vec2 aVertexPosition;
+attribute vec2 aTextureCoord;
+uniform mat3 projectionMatrix;
+uniform mat3 translationMatrix;
+varying vec2 vUv;
+varying vec2 vWorld;
+void main() {
+  vUv = aTextureCoord;
+  vWorld = aVertexPosition;
+  gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0);
+}`;
+
+/** Where one light lands: flat (directional) or a lamp's falloff (bright to dim, softened at its edge). */
+const EMIT_FRAG = `
+precision highp float;
+varying vec2 vWorld;
+uniform float uKind;     // 0 flat, 1 lamp
+uniform vec2 uCenter;
+uniform vec2 uRadii;     // bright, dim (px)
+uniform vec3 uColor;     // colour × intensity
+void main() {
+  float k = 1.0;
+  if (uKind > 0.5) {
+    float r = length(vWorld - uCenter);
+    k = r <= uRadii.x ? 1.0 : 0.5 * (1.0 - smoothstep(0.85 * uRadii.y, uRadii.y, r));
+    if (r > uRadii.y) k = 0.0;
+  }
+  gl_FragColor = vec4(uColor * k, 1.0);
+}`;
+
+/** One pass of the spread (see above). */
+const STEP_FRAG = `
+precision highp float;
+varying vec2 vUv;
+uniform sampler2D uM;
+uniform sampler2D uE;
+uniform sampler2D uW;
+uniform vec2 uTexel;
+uniform float uA;
+uniform vec3 uAlbedo;
+uniform sampler2D uFloor;    // the floor's colours over the scene rect (white without one)
+uniform float uFloorMix;     // 0: a plain grey floor (uAlbedo); 1: the floor's own colours
+float openAt(vec2 q) {
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return -1.0;
+  return 1.0 - texture2D(uW, q).r;
+}
+void main() {
+  float self = 1.0 - texture2D(uW, vUv).r;
+  vec3 s = vec3(0.0);
+  float n = 0.0;
+  for (int i = 0; i < 4; i++) {
+    vec2 d = i == 0 ? vec2(1.0, 0.0) : i == 1 ? vec2(-1.0, 0.0) : i == 2 ? vec2(0.0, 1.0) : vec2(0.0, -1.0);
+    vec2 q = vUv + d * uTexel;
+    float o = openAt(q);
+    if (o < 0.0) { n += 1.0; continue; }        // past the scene's edge: dark (light leaks out)
+    s += o * texture2D(uM, q).rgb;
+    n += o;                                       // a wall isn't counted at all: light reflects off it
+  }
+  vec3 avg = n > 0.0 ? s / n : vec3(0.0);
+  vec3 e = texture2D(uE, vUv).rgb * mix(uAlbedo, texture2D(uFloor, vUv).rgb, uFloorMix);
+  gl_FragColor = vec4(self * ((1.0 - uA) * e + uA * avg), 1.0);
+}`;
+
+/** The field as a lift for Soft Shadows' overlay: R = G = its brightness × uK (8-bit). */
+const LUM_FRAG = `
+precision highp float;
+varying vec2 vUv;
+uniform sampler2D uM;
+uniform float uK;
+void main() {
+  vec3 m = texture2D(uM, vUv).rgb;
+  float v = min(1.0, max(m.r, max(m.g, m.b)) * uK);
+  gl_FragColor = vec4(v, v, 0.0, 1.0);
+}`;
+
+/**
+ * The field drawn as light (Bounce's mesh in Foundry's illumination layer):
+ * from the scene's darkness colour (uDark) towards its brightest (uBright) by
+ * the field's brightness × uGain (at most uCap), in the field's hue (uHue: how
+ * much of it). Blended like a light (the brightest wins), so where light
+ * lands directly the bounce doesn't show; where it doesn't, it lifts.
+ */
+const LIGHT_FRAG = `
+precision highp float;
+varying vec2 vUv;
+uniform sampler2D uField;
+uniform vec3 uDark;
+uniform vec3 uBright;
+uniform float uGain;
+uniform float uCap;
+uniform float uHue;
+void main() {
+  vec3 m = max(texture2D(uField, vUv).rgb * uGain, vec3(0.0));
+  float peak = max(m.r, max(m.g, m.b));
+  float b = min(peak, uCap);
+  vec3 hue = peak > 1e-4 ? m / peak : vec3(1.0);
+  // Dither (about one 8-bit step): a dark, wide gradient doesn't band.
+  float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
+  vec3 c = mix(uDark, uBright * mix(vec3(1.0), hue, uHue), b) + n / 255.0;
+  gl_FragColor = vec4(max(c, vec3(0.0)), 1.0);
+}`;
+
+/** A shader for the field drawn as light (see LIGHT_FRAG); quad with aVertexPosition (world) and aTextureCoord. */
+export function fieldLightShader(uniforms = {}) {
+  return PIXI.Shader.from(VERT, LIGHT_FRAG, {
+    uField: PIXI.Texture.WHITE, uDark: new Float32Array([0, 0, 0]), uBright: new Float32Array([1, 1, 1]), uGain: 3, uCap: 0.8, uHue: 0.6, ...uniforms
+  });
+}
+
+/** The spread's step weight for a reach of `reachTexels` (e-folding length of the 4-neighbour average). */
+export function stepWeight(reachTexels) {
+  const L2 = Math.max(0.25, reachTexels) ** 2;
+  // a / (4 (1 − a)) = L²  →  a = 4L² / (1 + 4L²)
+  return (4 * L2) / (1 + 4 * L2);
+}
+
+/** The grid for a scene rect: texels across and down, and world px per texel. */
+export function fieldGrid(rect, gridSize, { texelsPerSquare = FIELD.texelsPerSquare, maxSide = FIELD.maxSide } = {}) {
+  let px = gridSize / texelsPerSquare;
+  const longest = Math.max(rect.width, rect.height);
+  if (longest / px > maxSide) px = longest / maxSide;
+  return { w: Math.max(1, Math.ceil(rect.width / px)), h: Math.max(1, Math.ceil(rect.height / px)), px };
+}
+
+export class BounceField {
+  /**
+   * @param {PIXI.Renderer} renderer
+   * @param {{x,y,width,height}} rect  the scene rect (world px)
+   * @param {number} gridSize          px per grid square
+   */
+  constructor(renderer, rect, gridSize, options = {}) {
+    this.renderer = renderer;
+    this.rect = rect;
+    this.opts = { ...FIELD, ...options };
+    const { w, h, px } = fieldGrid(rect, gridSize, this.opts);
+    this.w = w; this.h = h; this.px = px;
+    this.reachTexels = (this.opts.reach * gridSize) / px;
+    const type = this.floatType();
+    const make = t => PIXI.RenderTexture.create({ width: w, height: h, scaleMode: PIXI.SCALE_MODES.LINEAR, ...(t ? { type: t } : {}) });
+    this.E = make(type);
+    this.W = make(null);
+    this.M = [make(type), make(type)];
+    this.cur = 0;
+    this.precise = !!type;
+    // World → texture: everything drawn into the textures sits in this container.
+    this.world = new PIXI.Container();
+    this.world.scale.set(1 / px);
+    this.world.position.set(-rect.x / px, -rect.y / px);
+    this.quad = new PIXI.Geometry()
+      .addAttribute("aVertexPosition", new Float32Array([0, 0, w, 0, w, h, 0, h]), 2)
+      .addAttribute("aTextureCoord", new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2)
+      .addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
+    this.stepShader = PIXI.Shader.from(VERT, STEP_FRAG, {
+      uM: this.M[0], uE: this.E, uW: this.W, uTexel: new Float32Array([1 / w, 1 / h]),
+      uA: stepWeight(this.reachTexels), uAlbedo: new Float32Array([0.5, 0.5, 0.5]),
+      uFloor: PIXI.Texture.WHITE, uFloorMix: 0
+    });
+    this.stepMesh = new PIXI.Mesh(this.quad, this.stepShader);
+    this.emitProgram = PIXI.Program.from(VERT, EMIT_FRAG);
+    this.lum = make(null);
+    this.lumShader = PIXI.Shader.from(VERT, LUM_FRAG, { uM: this.M[0], uK: 1 });
+    this.lumMesh = new PIXI.Mesh(this.quad, this.lumShader);
+    this.clear();
+  }
+
+  /** Half floats where the GPU can draw into them (the field goes past 1 and wants fine steps), else 8-bit. */
+  floatType() {
+    const r = this.renderer, ext = r?.context?.extensions ?? {};
+    if (r?.context?.webGLVersion === 2 && (ext.colorBufferFloat || r.gl?.getExtension?.("EXT_color_buffer_float"))) return PIXI.TYPES.HALF_FLOAT;
+    return null;
+  }
+
+  clear() {
+    const empty = new PIXI.Container();
+    for (const t of [this.E, this.W, ...this.M, this.lum].filter(Boolean)) this.renderer.render(empty, { renderTexture: t, clear: true });
+  }
+
+  /** The floor's colour (0–1 each): how much of the light landing on it bounces, and in what colour. */
+  setAlbedo(rgb) { this.stepShader.uniforms.uAlbedo = new Float32Array(rgb); }
+
+  /** The floor's own colours (a texture over the scene rect, or null), mixed in by `mix` (0–1). */
+  setFloor(texture, mix = 1) {
+    this.stepShader.uniforms.uFloor = texture ?? PIXI.Texture.WHITE;
+    this.stepShader.uniforms.uFloorMix = texture ? Math.min(1, Math.max(0, mix)) : 0;
+  }
+
+  /** How far bounced light spreads (squares). */
+  setReach(squares, gridSize) {
+    this.reachTexels = (squares * gridSize) / this.px;
+    this.stepShader.uniforms.uA = stepWeight(this.reachTexels);
+  }
+
+  /**
+   * Walls that block light: [{ ax, ay, bx, by, block = 1 }] (block 0–1: a low
+   * wall lets some bounce over it). Redraw whenever edges change.
+   */
+  setWalls(segments) {
+    const g = new PIXI.Graphics();
+    const width = this.opts.wallWidth * this.px;
+    for (const s of segments) {
+      const b = Math.min(1, Math.max(0, s.block ?? 1));
+      if (!(b > 0)) continue;
+      g.lineStyle({ width, color: 0xffffff, alpha: b, cap: PIXI.LINE_CAP.BUTT });
+      g.moveTo(s.ax, s.ay).lineTo(s.bx, s.by);
+    }
+    this.world.removeChildren();
+    this.world.addChild(g);
+    this.renderer.render(this.world, { renderTexture: this.W, clear: true });
+    this.world.removeChildren();
+    g.destroy();
+  }
+
+  /**
+   * Where light lands: [{ polygons: [flat px arrays], kind: "flat" | "lamp",
+   * x, y, bright, dim (px), color: [r, g, b] (× intensity) }]. Added up.
+   */
+  setEmission(lights) {
+    const meshes = [];
+    for (const l of lights) {
+      for (const poly of l.polygons ?? []) {
+        if (!(poly?.length >= 6)) continue;
+        const idx = PIXI.utils.earcut(poly);
+        if (!idx.length) continue;
+        const uvs = new Float32Array(poly.length);
+        const geom = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(poly), 2)
+          .addAttribute("aTextureCoord", uvs, 2).addIndex(new Uint16Array(idx));
+        const shader = new PIXI.Shader(this.emitProgram, {
+          uKind: l.kind === "lamp" ? 1 : 0, uCenter: new Float32Array([l.x ?? 0, l.y ?? 0]),
+          uRadii: new Float32Array([l.bright ?? 0, l.dim ?? 0]), uColor: new Float32Array(l.color ?? [1, 1, 1])
+        });
+        const mesh = new PIXI.Mesh(geom, shader);
+        mesh.blendMode = PIXI.BLEND_MODES.ADD;
+        meshes.push(mesh);
+      }
+    }
+    this.world.removeChildren();
+    if (meshes.length) this.world.addChild(...meshes);
+    this.renderer.render(this.world, { renderTexture: this.E, clear: true });
+    this.world.removeChildren();
+    for (const m of meshes) m.destroy({ children: true });
+  }
+
+  /** Spread for `n` passes (from where the field was). */
+  step(n = this.opts.passes) {
+    for (let i = 0; i < n; i++) {
+      const from = this.M[this.cur], to = this.M[1 - this.cur];
+      this.stepShader.uniforms.uM = from;
+      this.renderer.render(this.stepMesh, { renderTexture: to, clear: false });
+      this.cur = 1 - this.cur;
+    }
+    return this.texture;
+  }
+
+  /** The field's brightness × k into `lum` (R = G, 8-bit): what Soft Shadows' overlay is lifted by. */
+  resolve(k = 1) {
+    this.lumShader.uniforms.uM = this.texture;
+    this.lumShader.uniforms.uK = k;
+    this.renderer.render(this.lumMesh, { renderTexture: this.lum, clear: false });
+    return this.lum;
+  }
+
+  /** The field (world mapping: this.rect, w × h texels). */
+  get texture() { return this.M[this.cur]; }
+
+  destroy() {
+    for (const t of [this.E, this.W, ...this.M, this.lum]) t.destroy(true);
+    this.stepMesh.destroy();
+    this.lumMesh.destroy();
+    this.quad.destroy();
+  }
+}

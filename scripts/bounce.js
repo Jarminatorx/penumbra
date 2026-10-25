@@ -35,6 +35,7 @@ import { MODULE_ID, makeLogger, readFlag, flagField, wrapPath, lightKind, softHo
 import * as geo from "./bounce-geometry.js";
 import { parallelLitPolygon } from "./directional-geometry.js";
 import { goboTint } from "./gobo.js";
+import { BounceField, fieldLightShader } from "./bounce-field.js";
 
 const FEATURE = "bounce";
 const FLAG_KEY = "bounce";
@@ -157,6 +158,17 @@ export function registerSettings() {
     hint: `PENUMBRA.Bounce.Default${k[0].toUpperCase()}${k.slice(1)}.Hint`,
     scope: "world", config: true, type: Number, default: def, range: { min: 0, max, step },
     onChange: () => { if (active) schedule(); }
+  });
+  // How bounce is worked out: a light field on the GPU (0.33, live with doors and turning lights) or the room planner.
+  game.settings.register(MODULE_ID, S("method"), {
+    name: "PENUMBRA.Bounce.Method.Name", hint: "PENUMBRA.Bounce.Method.Hint",
+    scope: "world", config: true, type: String, default: "field",
+    choices: { field: "PENUMBRA.Bounce.Method.Field", rooms: "PENUMBRA.Bounce.Method.Rooms" },
+    onChange: () => {
+      if (!active) return;
+      if (fieldMode()) { markFieldDirty(); state.plans = []; state.merged = []; }
+      else { if (fieldState.mesh) fieldState.mesh.visible = false; schedule(0); }
+    }
   });
   // Outdoor bounce (directional lights): bright ground and lit wall faces spill a little light into the shade beside them.
   game.settings.register(MODULE_ID, S("outdoor"), {
@@ -583,6 +595,8 @@ function forgetRegions() { state.regions = []; }
  */
 const WALLS_SETTLE_MS = 300;
 function wallsMoving() {
+  // The field follows walls live (no waiting for them to settle).
+  if (fieldMode()) { markFieldDirty(); return; }
   state.movingUntil = performance.now() + WALLS_SETTLE_MS;
   waitForWalls();
 }
@@ -605,6 +619,8 @@ function waitForWalls() {
 
 function schedule(gap = throttle()) {
   if (!active) return;
+  // Field mode: fed again on the next frame (it's cheap; nothing is planned).
+  if (fieldMode()) { markFieldDirty(); return; }
   if (state.timer) {
     // A faster request wins (a light moved while an orbit step waits).
     if (gap >= state.timerGap) return;
@@ -857,6 +873,169 @@ function spillEntry(e, ctx, lit, conf, lightColor, plan, lightSegs) {
 
 const levelBottom = () => Number(canvas.level?.elevation?.bottom ?? 0) || 0;
 
+/* -------------------------------------------- */
+/*  Field mode (0.33): bounce as a light field  */
+/* -------------------------------------------- */
+
+/*
+ * World setting "Bounce method": "field" (default) or "rooms" (the planner
+ * above, as before 0.33).
+ *
+ * The field (bounce-field.js) spreads the light landing on the floor over a
+ * coarse grid on the GPU, held in by the walls that stop light: closed rooms
+ * fill, open ground thins, doors let it through as they open. No rooms are
+ * worked out, so nothing switches on or off: a light turning a degree or a
+ * door moving a little changes the bounce a little, live.
+ * - Fed each frame something changed (a light re-initialized, a wall or edge
+ *   moved): every bouncing light's lit shape (directional: its parallel lit
+ *   area; lamps: their falloff), its colour × Strength × Brightness, and the
+ *   light-blocking walls (a low wall lets half through). Then it spreads for
+ *   a while (a few passes a frame) and stops: a still scene costs nothing.
+ * - Drawn as one mesh in Foundry's illumination layer (the lights' own
+ *   container, blended like a light: the brightest wins), not as a light
+ *   source: it lights nothing for the game's rules (vision, dim light; a
+ *   scene-wide source would have counted as dim light everywhere). The rules
+ *   side may come later.
+ * - Soft Shadows' overlay is lifted by the field too (softHooks.extraLifts).
+ */
+export const FIELD_LOOK = { gain: 3, cap: 0.8, hue: 0.6, settleUpdates: 40, lowWallFt: 10 };
+const fieldState = { field: null, key: null, dirty: true, settle: 0, mesh: null, floorTex: null, floorSrc: null, ms: 0, updates: 0, lights: 0, container: null, missing: null };
+export const fieldMode = () => worldGet("method") !== "rooms";
+const fieldPasses = () => [16, 16, 24, 32, 48, 64][qualityLevel()] ?? 32;
+
+/** Something the field depends on changed: fed again on the next frame. */
+function markFieldDirty() {
+  fieldState.dirty = true;
+  if (state.sources.size) { clearSources(); try { canvas.perception?.update?.({ refreshLighting: true }); } catch { /* no canvas */ } }
+}
+
+function ensureField() {
+  const r = canvas?.app?.renderer, rect = canvas?.dimensions?.sceneRect, g = canvas?.dimensions?.size;
+  if (!r || !rect || !g || !globalThis.PIXI) return null;
+  const key = `${canvas.scene?.id}|${canvas.level?.id ?? ""}|${rect.x},${rect.y},${rect.width},${rect.height}|${g}`;
+  if (fieldState.field && fieldState.key === key) return fieldState.field;
+  destroyField();
+  try {
+    fieldState.field = new BounceField(r, { x: rect.x, y: rect.y, width: rect.width, height: rect.height }, g);
+    fieldState.key = key;
+  } catch (err) { console.error(`${MODULE_ID} | bounce | field failed to start`, err); fieldState.field = null; }
+  fieldState.dirty = true;
+  return fieldState.field;
+}
+
+function destroyField() {
+  try { fieldState.mesh?.destroy({ children: true }); } catch { /* gone */ }
+  try { fieldState.field?.destroy(); } catch { /* gone */ }
+  try { fieldState.floorTex?.destroy(true); } catch { /* gone */ }
+  Object.assign(fieldState, { mesh: null, field: null, floorTex: null, floorSrc: null, key: null, container: null });
+}
+
+/** What each bouncing light gives the field: its lit shape, falloff and colour × Strength × Brightness. */
+function fieldLights() {
+  const out = [];
+  for (const e of emitters()) {
+    const cfg = e.kind === "token" ? sceneLook() : bounceFlags(e.doc);
+    const k = num(cfg.strength, geo.DEFAULTS.strength) * brightnessGain(e.doc);
+    if (!(k > 0)) continue;
+    const tint = goboTint(e.doc);
+    const color = colorOf(e.doc).map((v, i) => v * tint[i] * k);
+    if (e.kind === "directional") {
+      // Its parallel lit area (Directional keeps it on the source; else worked out here, every wall full height).
+      let pts = e.source._penumbraLit ?? null;
+      if (!(pts?.length >= 6) && e.light?._penumbraDir && canvas.dimensions?.sceneRect) {
+        try { pts = parallelLitPolygon(canvas.dimensions.sceneRect, e.light._penumbraDir.toLight, wallSegments(levelBottom()).light); } catch { pts = null; }
+      }
+      if (pts?.length >= 6) out.push({ kind: "flat", polygons: [pts], color });
+      continue;
+    }
+    const hard = softHooks.hardShapeOf?.(e.source) ?? e.source.shape?.points;
+    if (!(hard?.length >= 6)) continue;
+    const d = e.source.data ?? {};
+    if (e.kind === "spot") out.push({ kind: "flat", polygons: [hard], color: color.map(v => v * 0.8) });
+    else out.push({ kind: "lamp", polygons: [hard], x: d.x, y: d.y, bright: Number(d.bright) || 0, dim: Math.max(Number(d.dim) || 0, Number(d.bright) || 0), color });
+  }
+  return out;
+}
+
+/** The light-blocking walls for the field: a wall lower than FIELD_LOOK.lowWallFt above the floor lets half through. */
+function fieldWalls(floorElev) {
+  const { light } = wallSegments(floorElev);
+  const low = FIELD_LOOK.lowWallFt;
+  return light.map(s => ({ ax: s.ax, ay: s.ay, bx: s.bx, by: s.by, block: Number.isFinite(s.top) && s.top - floorElev < low ? 0.5 : 1 }));
+}
+
+/** The floor's colours as a texture over the scene rect (the same small copy the room planner samples). */
+function fieldFloor(f) {
+  loadFloor();
+  if (!floor.data) { f.setFloor(null); return; }
+  if (fieldState.floorSrc !== floor.src || !fieldState.floorTex) {
+    try { fieldState.floorTex?.destroy(true); } catch { /* gone */ }
+    fieldState.floorTex = PIXI.Texture.fromBuffer(new Uint8Array(floor.data.buffer.slice(0)), floor.w, floor.h, { scaleMode: PIXI.SCALE_MODES.LINEAR });
+    fieldState.floorSrc = floor.src;
+  }
+  f.setFloor(fieldState.floorTex, num(sceneLook().floorBlend, 1));
+}
+
+const colorRGB = c => (Array.isArray(c?.rgb) ? c.rgb : typeof c === "number" ? [(c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255] : null);
+
+/** The field's mesh in Foundry's illumination layer (where lights draw), over the scene rect. */
+function fieldMesh(f) {
+  const container = canvas.effects?.illumination?.lights ?? null;
+  if (!container) { fieldState.missing = "no canvas.effects.illumination.lights"; return null; }
+  fieldState.missing = null;
+  if (!fieldState.mesh || fieldState.mesh.destroyed) {
+    const r = f.rect;
+    const geom = new PIXI.Geometry()
+      .addAttribute("aVertexPosition", new Float32Array([r.x, r.y, r.x + r.width, r.y, r.x + r.width, r.y + r.height, r.x, r.y + r.height]), 2)
+      .addAttribute("aTextureCoord", new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2)
+      .addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
+    const shader = fieldLightShader({ uField: f.texture, uGain: FIELD_LOOK.gain, uCap: FIELD_LOOK.cap, uHue: FIELD_LOOK.hue });
+    fieldState.mesh = new PIXI.Mesh(geom, shader);
+    fieldState.mesh.eventMode = "none";
+    fieldState.mesh.blendMode = PIXI.BLEND_MODES.MAX_COLOR ?? PIXI.BLEND_MODES.SCREEN;
+    fieldState.mesh.name = `${MODULE_ID}-bounce-field`;
+  }
+  if (fieldState.mesh.parent !== container) container.addChild(fieldState.mesh);
+  fieldState.container = container;
+  return fieldState.mesh;
+}
+
+/** Each frame: feed the field if something changed, spread it while it settles, keep its mesh up to date. */
+function fieldTick() {
+  if (!active || !canvas?.ready) return;
+  const on = fieldMode() && worldGet("enabled") !== false;
+  if (!on) { if (fieldState.mesh) fieldState.mesh.visible = false; return; }
+  const f = ensureField();
+  if (!f) return;
+  const t0 = performance.now();
+  if (fieldState.dirty) {
+    fieldState.dirty = false;
+    try {
+      const lights = fieldLights();
+      fieldState.lights = lights.length;
+      f.setEmission(lights);
+      f.setWalls(fieldWalls(levelBottom()));
+      fieldFloor(f);
+      fieldState.settle = FIELD_LOOK.settleUpdates;
+    } catch (err) { console.error(`${MODULE_ID} | bounce | field feed failed`, err); }
+  }
+  if (fieldState.settle > 0) {
+    f.step(fieldPasses());
+    f.resolve(FIELD_LOOK.gain);
+    fieldState.settle--;
+    fieldState.updates++;
+  }
+  const mesh = fieldMesh(f);
+  if (mesh) {
+    const u = mesh.shader.uniforms;
+    u.uField = f.texture;
+    const dark = colorRGB(canvas.colors?.ambientDarkness) ?? [0, 0, 0], bright = colorRGB(canvas.colors?.ambientBrightest) ?? [1, 1, 1];
+    u.uDark.set(dark); u.uBright.set(bright);
+    mesh.visible = fieldState.lights > 0 || fieldState.settle > 0;
+  }
+  fieldState.ms = performance.now() - t0;
+}
+
 function rebuild() {
   state.plans = [];
   state.merged = [];
@@ -1082,7 +1261,15 @@ export function init() {
     return out;
   }, path => console.error(`${MODULE_ID} | bounce | can't patch ${path}: not found`));
   Hooks.on("canvasReady", () => { floor.src = null; forgetRegions(); state.regionsKey = null; schedule(); });
-  Hooks.on("canvasTearDown", () => { clearTimeout(state.timer); state.timer = null; clearTimeout(state.settleTimer); state.settleTimer = null; state.movingUntil = 0; clearSources(); state.plans = []; state.merged = []; forgetRegions(); state.regionsKey = null; drawDebug(); });
+  Hooks.on("canvasTearDown", () => { clearTimeout(state.timer); state.timer = null; clearTimeout(state.settleTimer); state.settleTimer = null; state.movingUntil = 0; clearSources(); state.plans = []; state.merged = []; forgetRegions(); state.regionsKey = null; drawDebug(); destroyField(); });
+  // Field mode: fed and spread each frame something changed (cheap on the GPU; nothing when the scene is still).
+  globalThis.PIXI?.Ticker?.shared?.add?.(fieldTick, null, globalThis.PIXI?.UPDATE_PRIORITY?.LOW ?? -25);
+  // Soft Shadows' overlay is lifted by the field, as it was by bounce lights.
+  softHooks.extraLifts = () => {
+    const f = fieldState.field;
+    if (!fieldMode() || !f || !fieldState.mesh?.visible) return [];
+    return [{ texture: f.lum, x: f.rect.x, y: f.rect.y, width: f.rect.width, height: f.rect.height }];
+  };
   for (const h of ["createWall", "updateWall", "deleteWall"]) Hooks.on(h, () => wallsMoving());
   // Slow Doors (with its hook): a door's edges change while it slides; areas are re-checked once it stops.
   Hooks.on("slowDoors.edgesChanged", () => wallsMoving());
@@ -1131,6 +1318,8 @@ export function ready() {
       const report = {
         sources: state.sources.size, regions: state.regions.length, updateMs: throttle(),
         floor: { src: floor.src, sampled: !!floor.data, error: floor.error }, shaderFailures: { ...shaderFailures },
+        method: fieldMode() ? "field" : "rooms",
+        field: fieldState.field ? { texels: [fieldState.field.w, fieldState.field.h], pxPerTexel: fieldState.field.px, halfFloat: fieldState.field.precise, lights: fieldState.lights, updates: fieldState.updates, settling: fieldState.settle, lastMs: +fieldState.ms.toFixed(2), drawnIn: fieldState.container ? "illumination" : fieldState.missing } : null,
         lights: state.plans.map(p => ({ light: p.emitter, kind: p.kind, areas: p.rooms.length })),
         areas: state.merged.map(b => {
           const c = geo.polygonCentroid(b.room);
@@ -1148,3 +1337,6 @@ export function ready() {
     _test: { injectLift, planBounce: geo.planBounce, state, followMasks }
   };
 }
+
+/** For tests: the field mode's inputs and state. */
+export const _field = { fieldLights, fieldWalls, fieldState, markFieldDirty, fieldTick };

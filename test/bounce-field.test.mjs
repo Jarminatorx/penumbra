@@ -1,0 +1,294 @@
+// Bounce as a light field (scripts/bounce-field.js, prototype): the big test scene (test/scenes/bounce-big.json)
+// in headless Chromium with PIXI 7. Lit areas and walls come from the same stand-ins bounce-big.test.mjs uses.
+// Checks: a sealed room gets nothing from outside; the directional light turned 1° at a time changes each
+// room's bounce only a little (no pops); a door opening lets light through bit by bit; a lamp walked through
+// the L room changes the bounce smoothly; a closed room fills, open ground thins; the cost per pass.
+// Writes a contact sheet (same angles as bounce-big's, for comparison) and a door sequence.
+// Run: node test/bounce-field.test.mjs [out.png]
+import fs from "node:fs";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+import * as geo from "../scripts/bounce-geometry.js";
+import { parallelLitPolygon } from "../scripts/directional-geometry.js";
+import { raySweep } from "./bounce-geometry.test.mjs";
+import { bigWalls } from "./bounce-big.test.mjs";
+
+const require = createRequire(import.meta.url);
+const Clipper = require("clipper-lib");
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, "..");
+const B = JSON.parse(fs.readFileSync(join(here, "scenes/bounce-big.json"), "utf8"));
+let fails = 0, passes = 0;
+const check = (ok, msg) => { if (ok) passes++; else { fails++; console.log("FAIL", msg); } };
+const out = process.argv[2] ?? "/tmp/penumbra-bounce-field.png";
+
+const g = B.grid.size, W = B.squares[0] * g, H = B.squares[1] * g, ppu = g / B.grid.distance;
+const rect = { x: 0, y: 0, width: W, height: H };
+const walls = bigWalls();
+const seg = ({ ax, ay, bx, by }) => ({ ax, ay, bx, by });
+const lightWithTop = walls.filter(w => w.kind === "wall" || w.kind === "closed" || w.kind === "low");
+const lightFull = walls.filter(w => w.kind === "wall" || w.kind === "closed").map(seg);
+// What the field sees: walls that block light (a low wall lets half the bounce over it).
+const fieldWalls = (list = walls) => list.filter(w => w.kind !== "open" && w.kind !== "window").map(w => ({ ...seg(w), block: w.kind === "low" ? 0.5 : 1 }));
+
+function directionalLit(rotation) {
+  const rot = rotation * Math.PI / 180, travel = { x: -Math.sin(rot), y: Math.cos(rot) };
+  const toLight = Math.atan2(-travel.y, -travel.x) * 180 / Math.PI;
+  return geo.directionalLitArea({ rect, toLight, altitude: B.lights.directional.altitude, floor: 0, pxPerUnit: ppu, segments: lightWithTop, parallelLit: parallelLitPolygon, Clipper });
+}
+const lamp = (p, segs = lightFull) => ({ kind: "lamp", polygons: [raySweep({ x: p.x * g, y: p.y * g }, segs, p.dim * g, 720)], x: p.x * g, y: p.y * g, bright: p.bright * g, dim: p.dim * g, color: [1, 0.85, 0.6] });
+const sun = rotation => ({ kind: "flat", polygons: directionalLit(rotation), color: [1, 0.97, 0.9] });
+
+// Rooms as texel masks (for per-room means), on the field's grid.
+const roomPoly = id => B.rooms.find(r => r.id === id).outline.flatMap(([x, y]) => [x * g, y * g]);
+
+// ---- Browser ----
+const { chromium } = require(process.env.PLAYWRIGHT_PATH ?? "playwright");
+const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const page = await browser.newPage();
+page.on("pageerror", e => console.log("page error:", e.message));
+await page.route("http://test/**", route => {
+  const path = new URL(route.request().url()).pathname;
+  if (path === "/") return route.fulfill({ contentType: "text/html", body: "<!doctype html><body></body>" });
+  const file = path === "/pixi.js" ? join(root, "node_modules/pixi.js/dist/pixi.min.js") : join(root, path);
+  route.fulfill({ contentType: "text/javascript", body: fs.readFileSync(file) });
+});
+await page.goto("http://test/");
+await page.addScriptTag({ url: "http://test/pixi.js" });
+await page.evaluate(async ({ W, H, g }) => {
+  const { BounceField, FIELD, fieldLightShader: FL } = await import("http://test/scripts/bounce-field.js");
+  const app = new PIXI.Application({ width: 16, height: 16, preserveDrawingBuffer: true });
+  const r = app.renderer;
+  const field = new BounceField(r, { x: 0, y: 0, width: W, height: H }, g);
+  // Read the field back (8-bit, × 2: it stays under about half the light landing).
+  const READ = PIXI.Shader.from(`precision highp float; attribute vec2 aVertexPosition; attribute vec2 aTextureCoord; uniform mat3 projectionMatrix; uniform mat3 translationMatrix; varying vec2 vUv;
+    void main() { vUv = aTextureCoord; gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0); }`,
+    `precision highp float; varying vec2 vUv; uniform sampler2D uT; uniform float uK; void main() { gl_FragColor = vec4(min(texture2D(uT, vUv).rgb * uK, vec3(1.0)), 1.0); }`, { uT: field.texture, uK: 2 });
+  const readRT = PIXI.RenderTexture.create({ width: field.w, height: field.h });
+  const readMesh = new PIXI.Mesh(field.quad, READ);
+  globalThis.T = {
+    field, FIELD, w: field.w, h: field.h, px: field.px, precise: field.precise,
+    read(tex = field.texture, k = 2) {
+      READ.uniforms.uT = tex; READ.uniforms.uK = k;
+      r.render(readMesh, { renderTexture: readRT, clear: true });
+      const px = r.extract.pixels(readRT);
+      const v = new Float32Array(field.w * field.h);
+      for (let i = 0; i < v.length; i++) v[i] = (px[i * 4] * 0.2126 + px[i * 4 + 1] * 0.7152 + px[i * 4 + 2] * 0.0722) / 255 / k;
+      return [...v];
+    },
+    run(lights, walls, n) {
+      if (walls) field.setWalls(walls);
+      if (lights) field.setEmission(lights);
+      const t0 = performance.now();
+      field.step(n);
+      r.gl.finish();
+      return performance.now() - t0;
+    },
+    reset() { field.clear(); },
+    // How it would look: a grey floor under the lighting, the direct light from E (where light lands), the
+    // bounce drawn as Bounce draws it (fieldLightShader; brightest wins), a dark night ambient.
+    look(scale = 0.1) {
+      if (!this.lookMesh) {
+        const sh = PIXI.Shader.from(`precision highp float; attribute vec2 aVertexPosition; attribute vec2 aTextureCoord; uniform mat3 projectionMatrix; uniform mat3 translationMatrix; varying vec2 vUv;
+          void main() { vUv = aTextureCoord; gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0); }`,
+          `precision highp float; varying vec2 vUv; uniform sampler2D uE; uniform sampler2D uL; uniform vec2 uSize;
+          void main() {
+            vec3 e = texture2D(uE, vUv).rgb; float direct = min(1.0, max(e.r, max(e.g, e.b)));
+            vec3 dark = vec3(0.06, 0.07, 0.1);
+            vec3 lit = max(mix(dark, vec3(1.0, 0.97, 0.9), direct), texture2D(uL, vUv).rgb);
+            vec2 c = floor(vUv * uSize); float chk = mod(c.x + c.y, 2.0) < 0.5 ? 0.62 : 0.56;
+            gl_FragColor = vec4(lit * vec3(chk, chk * 0.97, chk * 0.92), 1.0);
+          }`, { uE: field.E, uL: PIXI.Texture.WHITE, uSize: new Float32Array([W / g, H / g]) });
+        this.lightRT = PIXI.RenderTexture.create({ width: field.w, height: field.h });
+        this.lightShader = FL({ uDark: new Float32Array([0.06, 0.07, 0.1]), uBright: new Float32Array([1, 1, 1]) });
+        this.lightMesh = new PIXI.Mesh(field.quad, this.lightShader);
+        this.lookMesh = new PIXI.Mesh(new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2).addAttribute("aTextureCoord", new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2).addIndex(new Uint16Array([0, 1, 2, 0, 2, 3])), sh);
+      }
+      this.lightShader.uniforms.uField = field.texture;
+      r.render(this.lightMesh, { renderTexture: this.lightRT, clear: true });
+      const w = Math.round(W * scale), h = Math.round(H * scale);
+      this.lookMesh.scale.set(w, h);
+      this.lookMesh.shader.uniforms.uL = this.lightRT;
+      const rt = PIXI.RenderTexture.create({ width: w, height: h });
+      r.render(this.lookMesh, { renderTexture: rt, clear: true });
+      const px = r.extract.pixels(rt); rt.destroy(true);
+      const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+      cv.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(px), w, h), 0, 0);
+      return cv.toDataURL("image/png");
+    }
+  };
+}, { W, H, g });
+const info = await page.evaluate(() => ({ w: T.w, h: T.h, px: T.px, precise: T.precise }));
+console.log(`field: ${info.w} × ${info.h} texels (${info.px} px each), ${info.precise ? "half float" : "8-bit"}`);
+
+const masks = {};
+for (const r of B.rooms) {
+  const poly = roomPoly(r.id), m = [];
+  for (let j = 0; j < info.h; j++) for (let i = 0; i < info.w; i++) if (geo.pointInPolygon(poly, (i + 0.5) * info.px, (j + 0.5) * info.px)) m.push(j * info.w + i);
+  masks[r.id] = m;
+}
+const mean = (v, idx) => idx.reduce((a, i) => a + v[i], 0) / Math.max(1, idx.length);
+const roomMeans = v => Object.fromEntries(Object.entries(masks).map(([k, idx]) => [k, mean(v, idx)]));
+const run = (lights, ws, n) => page.evaluate(([l, w, n]) => T.run(l, w, n), [lights, ws, n]);
+const read = () => page.evaluate(() => T.read());
+const reset = () => page.evaluate(() => T.reset());
+const SETTLE = 1500, FRAME = 200;
+const looks = [];
+const look = async label => looks.push({ label, png: await page.evaluate(() => T.look()) });
+
+// 1. The directional light at the contact sheet's angles (settled from dark each time).
+const sheet = [];
+let msPerPass = 0;
+for (let rot = 0; rot < 360; rot += 45) {
+  await reset();
+  const ms = await run([sun(rot)], fieldWalls(), SETTLE);
+  msPerPass = Math.max(msPerPass, ms / SETTLE);
+  sheet.push({ label: `${rot}°`, lit: directionalLit(rot), v: await read() });
+  if (rot % 90 === 45) await look(`directional ${rot}°`);
+}
+console.log(`cost: ${(msPerPass * 1000).toFixed(0)} µs per pass here (software GL; a GPU is far faster); ${FRAME} passes per update = ${(msPerPass * FRAME).toFixed(1)} ms`);
+
+// 2. Sealed room: nothing from outside at any of those angles.
+const sealed = Math.max(...sheet.map(s => mean(s.v, masks.sealed)));
+check(sealed < 0.002, `sealed room: no bounce from the directional light (max mean ${sealed.toFixed(4)})`);
+
+// 3. Turned 1° at a time (40°–130°), carrying on from the last field (as in play): each room changes a little.
+{
+  await reset();
+  await run([sun(40)], fieldWalls(), SETTLE);
+  // How much light lands in each room (its lit area), per degree.
+  const litIn = rot => {
+    const lit = directionalLit(rot), o = {};
+    for (const r of B.rooms) o[r.id] = geo.clip("intersection", lit, [roomPoly(r.id)], Clipper).reduce((a, q) => a + Math.abs(geo.polygonArea(q)), 0) / (g * g);
+    return o;
+  };
+  let prev = roomMeans(await read()), prevLit = litIn(40);
+  const jumps = [], series = [];
+  for (let rot = 41; rot <= 130; rot++) {
+    await run([sun(rot)], null, FRAME);
+    const now = roomMeans(await read()), lit = litIn(rot);
+    series.push(now);
+    for (const [id, v] of Object.entries(now)) {
+      const p = prev[id], top = Math.max(v, p);
+      // A jump: the room's bounce changing by much more than the light landing in it did (light pouring in
+      // along a slit hall as the angle lines up is the light changing, not the bounce popping).
+      const dl = Math.abs(lit[id] - prevLit[id]) / Math.max(lit[id], prevLit[id], 0.5);
+      if (top > 0.01 && Math.abs(v - p) > 0.01 && Math.abs(v - p) / top > dl + 0.15) jumps.push(`${id} ${rot - 1}°→${rot}° ${p.toFixed(3)}→${v.toFixed(3)} (light ${prevLit[id].toFixed(1)}→${lit[id].toFixed(1)} sq)`);
+    }
+    prev = now; prevLit = lit;
+  }
+  check(jumps.length === 0, `directional light turned 1° at a time: each room's bounce changes no more than the light landing in it (+15%) (${jumps.length}: ${jumps.slice(0, 6).join("; ")})`);
+  console.log(`rooms by angle (every 15°):\n${series.filter((_, i) => (i + 41) % 15 === 0).map((s, i) => `${String(45 + i * 15).padStart(3)}° ${Object.entries(s).map(([k, v]) => `${k} ${v.toFixed(3)}`).join("  ")}`).join("\n")}`);
+}
+
+// 4. A door opening: the cave lit inside by its lamp; its closed door swung open bit by bit (the door's wall
+//    shortened from the hinge). Light outside the door grows step by step, starting from none.
+{
+  // The sealed room's lamp, a little stronger and nearer its door (so light reaches the doorway).
+  const lampIn = { ...B.lights.points.find(p => p.id === "sealed"), y: 39, dim: 4, bright: 1.5 };
+  // The sealed room's own door (the closed door nearest its lamp).
+  let doorIdx = -1, best = Infinity;
+  walls.forEach((w, k) => { if (w.kind !== "closed") return; const d = Math.hypot((w.ax + w.bx) / 2 - lampIn.x * g, (w.ay + w.by) / 2 - lampIn.y * g); if (d < best) { best = d; doorIdx = k; } });
+  const door = walls[doorIdx];
+  // Just outside the door: a few texels off its middle, on the side away from the lamp.
+  const mx = (door.ax + door.bx) / 2, my = (door.ay + door.by) / 2;
+  const nx = -(door.by - door.ay), ny = door.bx - door.ax, nl = Math.hypot(nx, ny);
+  const side = Math.sign((lampIn.x * g - mx) * nx + (lampIn.y * g - my) * ny) || 1;
+  const ox = mx - side * nx / nl * 2 * g, oy = my - side * ny / nl * 2 * g;
+  const at = v => { const i = Math.floor(ox / info.px), j = Math.floor(oy / info.px); let s = 0, n = 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { s += v[(j + dj) * info.w + i + di]; n++; } return s / n; };
+  const steps = [0, 0.25, 0.5, 0.75, 1], outside = [], frames = [];
+  await reset();
+  for (const open of steps) {
+    const ws = walls.map((w, k) => (k !== doorIdx ? w : { ...w, bx: w.ax + (w.bx - w.ax) * (1 - open), by: w.ay + (w.by - w.ay) * (1 - open) }));
+    const segs = ws.filter(w => w.kind === "wall" || w.kind === "closed").map(seg);
+    await run([lamp(lampIn, segs)], fieldWalls(ws), open === 0 ? SETTLE : FRAME * 3);
+    const v = await read();
+    outside.push(at(v));
+    frames.push({ label: `door ${Math.round(open * 100)}%`, lit: [], v, walls: ws });
+    if (open === 0 || open === 0.5 || open === 1) await look(`door ${Math.round(open * 100)}%`);
+  }
+  const rising = outside.every((v, i) => i === 0 || v >= outside[i - 1] - 1e-4);
+  check(outside[0] < 0.003 && outside.at(-1) > 0.005 && rising, `a door opening: no light outside while shut, more as it opens (${outside.map(v => v.toFixed(3)).join(" → ")})`);
+  sheet.push(...frames);
+}
+
+// 5. A lamp walked through the L room into its far arm: the room's bounce changes smoothly.
+{
+  const path = [[63, 27], [60, 27], [57, 27], [53, 28], [53, 31], [53, 34], [53, 37], [53, 40]];
+  await reset();
+  const ls = [];
+  for (const [x, y] of path) {
+    await run([lamp({ x, y, dim: 6, bright: 2 })], fieldWalls(), ls.length ? FRAME * 2 : SETTLE);
+    ls.push(mean(await read(), masks.L));
+    if (ls.length === 1 || ls.length === path.length) await look(`lamp in the L room (${ls.length === 1 ? "east" : "far arm"})`);
+  }
+  const jumps = ls.slice(1).map((v, i) => Math.abs(v - ls[i]) / Math.max(v, ls[i], 1e-6));
+  check(ls.every(v => v > 0.001) && Math.max(...jumps) < 0.35, `lamp walked through the L room: bounce all the way, no jumps (${ls.map(v => v.toFixed(3)).join(" → ")})`);
+}
+
+// 6. Enclosure without rooms: the same patch of light fills a closed room more than open ground.
+{
+  const patch = (cx, cy) => ({ kind: "flat", polygons: [[cx - g, cy - g, cx + g, cy - g, cx + g, cy + g, cx - g, cy + g]], color: [1, 1, 1] });
+  const sealedRoom = B.rooms.find(r => r.id === "sealed").outline;
+  const sx = sealedRoom.reduce((a, p) => a + p[0], 0) / sealedRoom.length * g, sy = sealedRoom.reduce((a, p) => a + p[1], 0) / sealedRoom.length * g;
+  const ring = (v, cx, cy, d) => { let s = 0, n = 0; for (let a = 0; a < 16; a++) { const x = cx + d * Math.cos(a / 16 * 2 * Math.PI), y = cy + d * Math.sin(a / 16 * 2 * Math.PI); s += v[Math.floor(y / info.px) * info.w + Math.floor(x / info.px)]; n++; } return s / n; };
+  await reset(); await run([patch(sx, sy)], fieldWalls(), SETTLE);
+  const inRoom = ring(await read(), sx, sy, 2 * g);
+  const ox = 8 * g, oy = 44 * g;   // open ground, south-west
+  await reset(); await run([patch(ox, oy)], fieldWalls(), SETTLE);
+  const open = ring(await read(), ox, oy, 2 * g);
+  check(inRoom > 1.5 * open && open > 0, `a closed room fills, open ground thins: 2 squares from the same patch (room ${inRoom.toFixed(3)}, open ${open.toFixed(3)})`);
+}
+// How it would look (night, a grey floor): the looks above, in a sheet.
+{
+  const lookOut = out.replace(/\.png$/, "-look.png");
+  const png = await page.evaluate(async looks => {
+    const imgs = await Promise.all(looks.map(l => new Promise(res => { const i = new Image(); i.onload = () => res(i); i.src = l.png; })));
+    const w = imgs[0].width, h = imgs[0].height, cols = 3;
+    const cv = document.createElement("canvas"); cv.width = cols * w; cv.height = Math.ceil(imgs.length / cols) * (h + 18);
+    const c = cv.getContext("2d"); c.fillStyle = "#111"; c.fillRect(0, 0, cv.width, cv.height);
+    imgs.forEach((im, k) => { const x = (k % cols) * w, y = Math.floor(k / cols) * (h + 18) + 18; c.drawImage(im, x, y); c.fillStyle = "#ddd"; c.font = "13px sans-serif"; c.fillText(looks[k].label, x + 4, y - 4); });
+    return cv.toDataURL("image/png");
+  }, looks);
+  fs.writeFileSync(lookOut, Buffer.from(png.split(",")[1], "base64"));
+  console.log(`look sheet: ${lookOut}`);
+}
+await browser.close();
+
+// Contact sheet: lit areas yellow, the field blue (as bounce-big's sheet: areas blue by lift).
+try {
+  const b2 = await chromium.launch();
+  const p2 = await b2.newPage();
+  const png = await p2.evaluate(({ frames, walls, W, H, w, h, px }) => {
+    const sc = 0.12, cols = 4, fw = W * sc, fh = H * sc;
+    const cv = document.createElement("canvas"); cv.width = cols * fw; cv.height = Math.ceil(frames.length / cols) * (fh + 18);
+    const c = cv.getContext("2d");
+    c.fillStyle = "#111"; c.fillRect(0, 0, cv.width, cv.height);
+    frames.forEach((f, k) => {
+      const ox = (k % cols) * fw, oy = Math.floor(k / cols) * (fh + 18) + 18;
+      // The field as an image, smoothly stretched.
+      const fc = document.createElement("canvas"); fc.width = w; fc.height = h;
+      const id = fc.getContext("2d").createImageData(w, h);
+      for (let i = 0; i < w * h; i++) { const v = Math.min(1, f.v[i] * 2.2); id.data[i * 4] = 34 + 46 * v; id.data[i * 4 + 1] = 34 + 126 * v; id.data[i * 4 + 2] = 34 + 221 * v; id.data[i * 4 + 3] = 255; }
+      fc.getContext("2d").putImageData(id, 0, 0);
+      c.save(); c.translate(ox, oy); c.scale(sc, sc);
+      c.imageSmoothingEnabled = true; c.drawImage(fc, 0, 0, w * px, h * px);
+      const path = p => { c.beginPath(); for (let i = 0; i < p.length; i += 2) (i ? c.lineTo : c.moveTo).call(c, p[i], p[i + 1]); c.closePath(); };
+      c.fillStyle = "rgba(255,200,80,0.45)"; for (const p of f.lit) { path(p); c.fill("evenodd"); }
+      for (const wl of f.walls ?? walls) {
+        c.strokeStyle = { wall: "#eee", window: "#5cf", open: "#5f5", closed: "#f55", low: "#fa0" }[wl.kind] ?? "#eee";
+        c.lineWidth = 18; c.beginPath(); c.moveTo(wl.ax, wl.ay); c.lineTo(wl.bx, wl.by); c.stroke();
+      }
+      c.restore();
+      c.fillStyle = "#ddd"; c.font = "13px sans-serif"; c.fillText(f.label, ox + 4, oy - 4);
+    });
+    return cv.toDataURL("image/png");
+  }, { frames: sheet, walls, W, H, w: info.w, h: info.h, px: info.px });
+  await b2.close();
+  fs.writeFileSync(out, Buffer.from(png.split(",")[1], "base64"));
+  console.log(`contact sheet: ${out}`);
+} catch (err) { console.log(`no contact sheet (${err.message})`); }
+
+console.log(fails ? `bounce field: ${fails} FAILED` : `bounce field: ${passes} passed`);
+process.exit(fails ? 1 : 0);

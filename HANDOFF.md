@@ -1,4 +1,4 @@
-# Penumbra handoff (0.32.1, 2026-10-24)
+# Penumbra handoff (0.33.0, 2026-10-25)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -24,10 +24,10 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 ## Restoring the code in a new session
 
-- **`penumbra-0.32.1-repo.bundle`** is a git bundle with the whole history (84 commits):
-  - `git clone penumbra-0.32.1-repo.bundle penumbra`
-- **`penumbra-0.32.1.zip`** is the release zip. It also holds the tests and test scenes.
-- **`penumbra-tests-0.32.1.zip`** holds the tests plus what they need to run: `scripts/`, `kit/`, `lang/`, `styles/`, `module.json`, `package.json` and `package-lock.json`.
+- **`penumbra-0.33.0-repo.bundle`** is a git bundle with the whole history (86 commits):
+  - `git clone penumbra-0.33.0-repo.bundle penumbra`
+- **`penumbra-0.33.0.zip`** is the release zip. It also holds the tests and test scenes.
+- **`penumbra-tests-0.33.0.zip`** holds the tests plus what they need to run: `scripts/`, `kit/`, `lang/`, `styles/`, `module.json`, `package.json` and `package-lock.json`.
 - The Project holds every file as well, under `penumbra/main/…`.
 
 ## Tests
@@ -41,7 +41,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
   - `test/scenes/bounce-big.json` is written by `make-bounce-big.mjs`.
   - `test/bounce-big.test.mjs` checks it (rotation flips, 1° steps, no creep, sealed room, lamp walk, L-room depth) and writes a contact-sheet PNG.
   - `test/scenes/bounce-big-macro.js` builds the scene in Foundry. Paste it into a script macro and run it as GM. It needs Directional and Spotlights on.
-- None of the 0.24–0.32 features has been confirmed in Foundry yet beyond what the user reported.
+- None of the 0.24–0.33 features has been confirmed in Foundry yet beyond what the user reported.
 
 ## Release workflow (every change)
 
@@ -84,7 +84,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
   - Bulb rings are drawn on the interface layer.
 - `spot.js`, `spot-geometry.js`: spotlights (lamp plus target, sweep, the target's own Follow).
 - `directional.js`, `directional-geometry.js`: directional lights (rotation, altitude, orbit).
-- `bounce.js`, `bounce-geometry.js`: Bounce, in this order:
+- `bounce-field.js`: Bounce's light field (0.33, the default method): emission, walls and a spread on small GPU textures (`BounceField`), drawn by `fieldLightShader`. In bounce.js the field mode (`fieldTick` on the PIXI ticker, `fieldLights`, `fieldWalls`, `fieldMesh` in `canvas.effects.illumination.lights`); `schedule()` and `wallsMoving()` just mark it dirty. Visual only (no rules). Tuning: `FIELD` (bounce-field.js: texels per square, reach, passes, wall width) and `FIELD_LOOK` (bounce.js: gain, cap, hue, settle frames, low-wall height).
+- `bounce.js`, `bounce-geometry.js`: Bounce's Rooms method (classic), in this order:
   - lit area → pieces → `litRooms` (regions)
   - `fillShadows` and `addRegion` (only for weight ≥ 0.9, growth at most 1.35×)
   - `trimEscapes` (disc and doorway cuts)
@@ -120,6 +121,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 **Shared with Slow Doors (and Heightmaps):** the Project's `shared/edge-conventions.md` (revision 1) is the common text for terms, data on edges, handshakes, hooks, shared rules and Foundry v14 findings. Penumbra follows it. Next agreed step: read `edge.lightFilter = { color, transmission, diffusion }` (an optional per-light filter mask, drawn only with a filtered edge in reach; diffusion widens the source beyond), then set `api.handlesLightFilters = true`. Waiting on the user to agree the shape with the Slow Doors chat.
 
 **Waiting on the user:**
+
+- **Bounce light field (0.33.0):** a first look in Foundry. Does it draw (`api.bounce.diagnose().field.drawnIn` should say "illumination")? Then tune strength (`FIELD_LOOK.gain` 3, `cap` 0.8), reach (3 squares) and colour. Still to do: Lift in field mode, spotlight beam falloff, the game-rules side (later), maybe a world setting for reach.
 
 - **Next from the user:** a set of Bounce notes (likely a lot of work, on their own), calendar support, and a new idea, holograms (built from the existing tools).
 - **0.29.0 confirmed by the user:** linking menu, gobo blur, Omni's warp, spin and drift, Light Grading values (then in Advanced Options).

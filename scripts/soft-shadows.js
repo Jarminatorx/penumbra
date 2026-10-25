@@ -2085,6 +2085,18 @@ function composeOverlay(renderer) {
       hardN++;
     }
   }
+  // Lifts that aren't light sources (Bounce's field): a texture over a rect, R = G = how much it lifts.
+  overlayState.extra ??= [];
+  let ex = 0;
+  for (const x of softHooks.extraLifts?.() ?? []) {
+    if (!x?.texture || x.texture.baseTexture?.destroyed) continue;
+    const sp = overlayState.extra[ex] ??= new PIXI.Sprite(x.texture);
+    ex++;
+    sp.texture = x.texture; sp.visible = true; sp.blendMode = blend; sp.tint = 0xffffff;
+    sp.position.set(x.x, x.y); sp.width = x.width; sp.height = x.height;
+    g.addChild(sp);
+    hardN++;
+  }
   if (hardN) renderer.render(g, { renderTexture: rt, clear: false });
   overlayState.lights = n;
 

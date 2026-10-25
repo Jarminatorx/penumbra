@@ -130,6 +130,10 @@ check(registered["bounce.enabled"]?.default === true && registered["bounce.enabl
 // Outdoor bounce off for the counts below (its own checks at the end).
 check(registered["bounce.outdoor"]?.default === true && registered["bounce.outdoor"].scope === "world", "Outdoor bounce: a world setting, on by default");
 settings.set("bounce.outdoor", false);
+// Bounce method: the light field by default (0.33); the checks below are the room planner's (bounce-field.test.mjs
+// covers the field on the GPU; its wiring is checked at the end).
+check(registered["bounce.method"]?.default === "field" && registered["bounce.method"].scope === "world" && "rooms" in (registered["bounce.method"].choices ?? {}), "Bounce method: a world setting, the light field by default, rooms kept");
+settings.set("bounce.method", "rooms");
 bounce.init();
 const api = bounce.ready();
 
@@ -435,6 +439,37 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
   await wait(300);
   check(before > 0 && during === 0 && ours().length === before, `settings window: Bounce off previews live, back when closed unsaved (${before} → ${during} → ${ours().length})`);
   check(registered["bounce.enabled"].requiresReload === false && typeof registered["bounce.enabled"].onChange === "function", "started: the Bounce switch needs no reload");
+}
+
+// Field mode (0.33): switching to it drops the room planner's lights; the field's inputs come from the same lights
+// and walls (its GPU side: bounce-field.test.mjs).
+{
+  const before = ours().length;
+  await game.settings.set("penumbra", "bounce.method", "field");
+  registered["bounce.method"].onChange?.("field");
+  const after = ours().length;
+  const lights = bounce._field.fieldLights();
+  const dirL = lights.find(l => l.kind === "flat");
+  const lamps = lights.filter(l => l.kind === "lamp");
+  check(before > 0 && after === 0, `field mode: the room planner's bounce lights go (${before} → ${after})`);
+  check(dirL && dirL.polygons[0].length >= 6 && dirL.color.every(v => v > 0) && lamps.every(l => l.dim >= l.bright && l.polygons[0].length >= 6),
+    `field mode: each bouncing light gives its lit shape and colour × Strength (${lights.map(l => l.kind).join(", ")})`);
+  const ws = bounce._field.fieldWalls(0);
+  check(ws.length > 0 && ws.every(w => w.block === 1 || w.block === 0.5), `field mode: the light-blocking walls (${ws.length}), a low one letting half through`);
+  // Brightness 0: that light gives nothing.
+  const keep = dirDoc.config;
+  dirDoc.config = { ...(keep ?? {}), luminosity: 0 };
+  check(!bounce._field.fieldLights().some(l => l.kind === "flat"), "field mode: a light at Brightness 0 gives no bounce");
+  dirDoc.config = keep;
+  // A light changing marks the field to be fed again (no planning, no waiting for walls).
+  bounce._field.fieldState.dirty = false;
+  dirLight.initializeLightSource();
+  Hooks.callAll("slowDoors.edgesChanged");
+  check(bounce._field.fieldState.dirty === true && ours().length === 0, "field mode: a light re-initialized or an edge moving marks the field dirty at once");
+  await game.settings.set("penumbra", "bounce.method", "rooms");
+  registered["bounce.method"].onChange?.("rooms");
+  await wait(400);
+  check(ours().length > 0, "back to rooms: the planner's lights come back");
 }
 
 // Teardown clears.
