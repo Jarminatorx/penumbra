@@ -411,6 +411,15 @@ const result = await page.evaluate(async () => {
   await game.settings.set("penumbra", "general.quality", "auto");
   tick(2);
 
+  // The view rect follows a pan at once (stage position / scale / pivot), not a frame late (worldTransform).
+  {
+    const keep = { px: stage.pivot.x, py: stage.pivot.y, sx: stage.scale.x, sy: stage.scale.y, x: stage.position.x, y: stage.position.y };
+    stage.pivot.set(keep.px + 300, keep.py + 100); stage.scale.set(2, 2);   // panned and zoomed, not rendered yet
+    const vr = V._test.viewRect(), scr = app.renderer.screen;
+    const want = [keep.px + 300 - keep.x / 2, keep.py + 100 - keep.y / 2, scr.width / 2, scr.height / 2];
+    check("view rect: the view now, not the last rendered frame", vr && vr.every((v, i) => Math.abs(v - want[i]) < 1e-6), { vr, want });
+    stage.pivot.set(keep.px, keep.py); stage.scale.set(keep.sx, keep.sy);
+  }
   const dataUrl = app.view.toDataURL("image/png");
   Hooks.callAll("canvasTearDown");
   check("tear down", iface.children.length === 0);

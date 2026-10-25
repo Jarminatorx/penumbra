@@ -35,7 +35,7 @@
 
 import { VERTEX, fragmentSource, defaultUniforms } from "./volume-shader.js";
 import { DEFAULTS, ELEMENTS, FALLOFF, normalizeVolume, isVisible, volumeFrame, intersectRect, sceneAlpha, falloffDistance, beamNorm, tintRGB, fanApex, beamSamples, motesWide, QUALITY } from "./volume-geometry.js";
-import { MODULE_ID, LEGACY_IDS, readFlag, lightKind, running, pxPerUnit, quality, qualityLevel, debugOn, previewedSetting, liveSwitch } from "./shared.js";
+import { MODULE_ID, LEGACY_IDS, readFlag, lightKind, running, pxPerUnit, quality, qualityLevel, debugOn, previewedSetting, liveSwitch, viewTransform } from "./shared.js";
 import { scalesFor } from "./motion.js";
 
 const FEATURE = "volumes";
@@ -494,10 +494,12 @@ function visibleRect() {
 /** The part of the scene on screen, in scene coordinates [x, y, w, h]. */
 function viewRect() {
   const scr = canvas.app?.renderer?.screen;
-  const m = canvas.stage?.worldTransform;
-  if (!scr || !m) return null;
-  const a = m.applyInverse(new PIXI.Point(0, 0)), b = m.applyInverse(new PIXI.Point(scr.width, scr.height));
-  return [Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y)];
+  // The view now (stage position, scale, pivot), not worldTransform: it lags a frame behind a pan, and the
+  // reduced-resolution rays and mist trailed by a frame at the screen's edge.
+  const t = viewTransform();
+  if (!scr || !t) return null;
+  const x0 = -t.tx / t.a, y0 = -t.ty / t.d, x1 = (scr.width - t.tx) / t.a, y1 = (scr.height - t.ty) / t.d;
+  return [Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)];
 }
 
 const RT_MAX = 2048;
@@ -1177,4 +1179,4 @@ export function ready() {
 }
 
 /** For tests. */
-export const _test = { state, overrides, previewOff, sheets, volumeOf, defaultLook, usesDefaults, readTab, fillTab };
+export const _test = { state, overrides, previewOff, sheets, volumeOf, defaultLook, usesDefaults, readTab, fillTab, viewRect };

@@ -1,4 +1,4 @@
-# Penumbra handoff (0.32.0, 2026-10-24)
+# Penumbra handoff (0.32.1, 2026-10-24)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -24,10 +24,10 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 ## Restoring the code in a new session
 
-- **`penumbra-0.32.0-repo.bundle`** is a git bundle with the whole history (83 commits):
-  - `git clone penumbra-0.32.0-repo.bundle penumbra`
-- **`penumbra-0.32.0.zip`** is the release zip. It also holds the tests and test scenes.
-- **`penumbra-tests-0.32.0.zip`** holds the tests plus what they need to run: `scripts/`, `kit/`, `lang/`, `styles/`, `module.json`, `package.json` and `package-lock.json`.
+- **`penumbra-0.32.1-repo.bundle`** is a git bundle with the whole history (84 commits):
+  - `git clone penumbra-0.32.1-repo.bundle penumbra`
+- **`penumbra-0.32.1.zip`** is the release zip. It also holds the tests and test scenes.
+- **`penumbra-tests-0.32.1.zip`** holds the tests plus what they need to run: `scripts/`, `kit/`, `lang/`, `styles/`, `module.json`, `package.json` and `package-lock.json`.
 - The Project holds every file as well, under `penumbra/main/…`.
 
 ## Tests
@@ -116,6 +116,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 - `motion.js`, `live.js`, `elevated.js`, `field-menu.js` (the right-click menu), `scene-config.js`, `migration.js`, `panel.js` (`createKit`, prefix `pn`).
 
 ## Outstanding
+
+**Shared with Slow Doors (and Heightmaps):** the Project's `shared/edge-conventions.md` (revision 1) is the common text for terms, data on edges, handshakes, hooks, shared rules and Foundry v14 findings. Penumbra follows it. Next agreed step: read `edge.lightFilter = { color, transmission, diffusion }` (an optional per-light filter mask, drawn only with a filtered edge in reach; diffusion widens the source beyond), then set `api.handlesLightFilters = true`. Waiting on the user to agree the shape with the Slow Doors chat.
 
 **Waiting on the user:**
 
