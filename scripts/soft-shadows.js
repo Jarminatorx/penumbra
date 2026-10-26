@@ -1301,6 +1301,9 @@ function lightEdges(source, heights, spec) {
     for (const e of level.values()) {
       const own = edgeHeightBounds(e);
       if (!own || have.has(e) || !e?.a || !e?.b) continue;
+      // Edges that let light through (Slow Doors 1.42+ places glass pieces that block nothing, carrying
+      // edge.lightFilter): not shadows. Before 0.34.2 every heightBounds edge was taken as stopping light.
+      if ((e.light ?? 0) === (SENSE().NONE ?? 0)) continue;
       if (heights?.z == null && !blocksHeightless(own, heights?.floor ?? 0)) continue;
       if (segDist(spec.x, spec.y, e.a.x, e.a.y, e.b.x, e.b.y) >= spec.range) continue;
       edges.push(e);

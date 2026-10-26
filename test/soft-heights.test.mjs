@@ -29,7 +29,9 @@ const above = edge("sd.above", docs.tall, 400, 0, 500, 0, { move: 0, heightBound
 const full = edge("sd.full", docs.door, 200, 20, 300, 20, { move: 0, heightBounds: { bottom: 0, top: Infinity } });
 const far = edge("sd.far", docs.door, 5000, 0, 5100, 0, { move: 0, heightBounds: { bottom: 0, top: Infinity } });
 
-const levelEdges = new Map([plainEdge, doorEdge, rising, sinkLow, above, full, far].map(e => [e.id, e]));
+// Slow Doors 1.42+: a glass piece that blocks nothing (light NONE), carrying a light filter: never a shadow.
+const glass = edge("sd.glass", docs.door, 200, 30, 300, 30, { move: 0, light: 0, heightBounds: { bottom: 0, top: Infinity }, lightFilter: { color: "#80c0ff", transmission: 1, diffusion: 0 } });
+const levelEdges = new Map([plainEdge, doorEdge, rising, sinkLow, above, full, far, glass].map(e => [e.id, e]));
 globalThis.canvas = {
   dimensions: { size: 100, distance: 5 },
   edges: levelEdges,
@@ -69,6 +71,7 @@ let r = lightEdges(source, { z: 20, floor: 0 }, spec);
 check(r.from === "polygon" && ["sd.above", "sd.full", "sd.rise", "sd.sinkLow"].every(id => ids(r).includes(id)) && !ids(r).includes("sd.far") && !ids(r).includes("wall.door"),
   `light with a height: every doorway edge in range added, not the far one, not the open door's own edge (${ids(r)})`);
 check(new Set(ids(r)).size === r.edges.length, "no edge added twice");
+check(!ids(r).includes("sd.glass"), "glass pieces that let light through (light NONE) cast no shadow");
 r = lightEdges(source, { z: null, floor: 0 }, spec);
 check(JSON.stringify(ids(r)) === JSON.stringify(["sd.full", "wall.plain"]), `light with no height: only doorway edges as tall as their wall (${ids(r)})`);
 
