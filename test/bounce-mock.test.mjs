@@ -466,6 +466,21 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
   dirLight.initializeLightSource();
   Hooks.callAll("slowDoors.edgesChanged");
   check(bounce._field.fieldState.dirty === true && ours().length === 0, "field mode: a light re-initialized or an edge moving marks the field dirty at once");
+  // Foundry empties the illumination container on every lighting refresh: the field's mesh goes straight back in
+  // (else that frame is drawn without the bounce: a flicker whenever any light changes, even one that's off).
+  {
+    const fs = bounce._field.fieldState, keepFs = { field: fs.field, mesh: fs.mesh };
+    const container = { children: [], addChild(c) { c.parent?.children && (c.parent.children = c.parent.children.filter(x => x !== c)); c.parent = this; this.children.push(c); }, removeChildren() { for (const c of this.children) c.parent = null; this.children = []; } };
+    canvas.effects.illumination = { lights: container };
+    fs.field = { rect: { x: 0, y: 0, width: 10, height: 10 } };
+    fs.mesh = { destroyed: false, parent: null };
+    container.addChild(fs.mesh);
+    container.removeChildren();
+    Hooks.callAll("lightingRefresh");
+    check(fs.mesh.parent === container && container.children.includes(fs.mesh), "field mode: after Foundry refreshes lighting, the field's mesh is back in the illumination layer at once");
+    Object.assign(fs, keepFs);
+    delete canvas.effects.illumination;
+  }
   await game.settings.set("penumbra", "bounce.method", "rooms");
   registered["bounce.method"].onChange?.("rooms");
   await wait(400);

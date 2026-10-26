@@ -903,6 +903,9 @@ const fieldState = { field: null, key: null, dirty: true, settle: 0, mesh: null,
 export const fieldMode = () => worldGet("method") !== "rooms";
 const fieldPasses = () => [16, 16, 24, 32, 48, 64][qualityLevel()] ?? 32;
 
+/** The ticker fieldTick runs on (the canvas's, from canvasReady to teardown). */
+const fieldTicker = { on: null, remove() { try { this.on?.remove?.(fieldTick); } catch { /* gone */ } this.on = null; } };
+
 /** Something the field depends on changed: fed again on the next frame. */
 function markFieldDirty() {
   fieldState.dirty = true;
@@ -1261,9 +1264,19 @@ export function init() {
     return out;
   }, path => console.error(`${MODULE_ID} | bounce | can't patch ${path}: not found`));
   Hooks.on("canvasReady", () => { floor.src = null; forgetRegions(); state.regionsKey = null; schedule(); });
-  Hooks.on("canvasTearDown", () => { clearTimeout(state.timer); state.timer = null; clearTimeout(state.settleTimer); state.settleTimer = null; state.movingUntil = 0; clearSources(); state.plans = []; state.merged = []; forgetRegions(); state.regionsKey = null; drawDebug(); destroyField(); });
+  Hooks.on("canvasTearDown", () => { fieldTicker.remove(); clearTimeout(state.timer); state.timer = null; clearTimeout(state.settleTimer); state.settleTimer = null; state.movingUntil = 0; clearSources(); state.plans = []; state.merged = []; forgetRegions(); state.regionsKey = null; drawDebug(); destroyField(); });
   // Field mode: fed and spread each frame something changed (cheap on the GPU; nothing when the scene is still).
-  globalThis.PIXI?.Ticker?.shared?.add?.(fieldTick, null, globalThis.PIXI?.UPDATE_PRIORITY?.LOW ?? -25);
+  // On the canvas's own ticker, just before it draws (LOW + 1: after Foundry's perception updates, before the
+  // render at LOW), so a frame never shows the field a step behind what was fed.
+  Hooks.on("canvasReady", () => {
+    fieldTicker.remove();
+    fieldTicker.on = canvas?.app?.ticker ?? globalThis.PIXI?.Ticker?.shared ?? null;
+    fieldTicker.on?.add?.(fieldTick, null, (globalThis.PIXI?.UPDATE_PRIORITY?.LOW ?? -25) + 1);
+  });
+  // Foundry empties the illumination layer's container each time it refreshes lighting (any light moved,
+  // switched, edited) and puts its lights back: the field's mesh goes straight back in, or that frame was
+  // drawn without the bounce (a flicker everywhere it shows; twice for a light switched off and on).
+  Hooks.on("lightingRefresh", () => { if (fieldState.field && fieldMode()) fieldMesh(fieldState.field); });
   // Soft Shadows' overlay is lifted by the field, as it was by bounce lights.
   softHooks.extraLifts = () => {
     const f = fieldState.field;

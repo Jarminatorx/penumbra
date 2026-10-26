@@ -1,4 +1,4 @@
-# Penumbra handoff (0.33.0, 2026-10-25)
+# Penumbra handoff (0.33.1, 2026-10-25)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -24,10 +24,10 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 ## Restoring the code in a new session
 
-- **`penumbra-0.33.0-repo.bundle`** is a git bundle with the whole history (86 commits):
-  - `git clone penumbra-0.33.0-repo.bundle penumbra`
-- **`penumbra-0.33.0.zip`** is the release zip. It also holds the tests and test scenes.
-- **`penumbra-tests-0.33.0.zip`** holds the tests plus what they need to run: `scripts/`, `kit/`, `lang/`, `styles/`, `module.json`, `package.json` and `package-lock.json`.
+- **`penumbra-0.33.1-repo.bundle`** is a git bundle with the whole history (87 commits):
+  - `git clone penumbra-0.33.1-repo.bundle penumbra`
+- **`penumbra-0.33.1.zip`** is the release zip. It also holds the tests and test scenes.
+- **`penumbra-tests-0.33.1.zip`** holds the tests plus what they need to run: `scripts/`, `kit/`, `lang/`, `styles/`, `module.json`, `package.json` and `package-lock.json`.
 - The Project holds every file as well, under `penumbra/main/…`.
 
 ## Tests
