@@ -164,6 +164,12 @@ export function init() {
   };
   // For Bounce: when an edge last moved or appeared (any module, any cause), to wait for walls to settle.
   softHooks.edgesMovedAt = () => edgeMotion.lastMoved;
+  // Something that lifts the overlay (Bounce's field) changed: composed again on the next frame.
+  softHooks.liftsChanged = () => {
+    overlayState.dirty = true;
+    const ticker = canvas?.app?.ticker;
+    if (!drawTickerOn && ticker) { ticker.add(flushDraws, null, (PIXI.UPDATE_PRIORITY?.LOW ?? -25) + 1); drawTickerOn = true; }
+  };
   active = true;
 }
 

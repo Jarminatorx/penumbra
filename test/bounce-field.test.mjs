@@ -106,6 +106,8 @@ await page.evaluate(async ({ W, H, g }) => {
         this.lookMesh = new PIXI.Mesh(new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2).addAttribute("aTextureCoord", new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2).addIndex(new Uint16Array([0, 1, 2, 0, 2, 3])), sh);
       }
       this.lightShader.uniforms.uField = field.texture;
+      this.lightShader.uniforms.uNear = field.near;
+      this.lightShader.uniforms.uNearGain = globalThis.NEAR_GAIN ?? 3;
       r.render(this.lightMesh, { renderTexture: this.lightRT, clear: true });
       const w = Math.round(W * scale), h = Math.round(H * scale);
       this.lookMesh.scale.set(w, h);

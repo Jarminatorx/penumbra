@@ -898,7 +898,7 @@ const levelBottom = () => Number(canvas.level?.elevation?.bottom ?? 0) || 0;
  *   side may come later.
  * - Soft Shadows' overlay is lifted by the field too (softHooks.extraLifts).
  */
-export const FIELD_LOOK = { gain: 3, cap: 0.8, hue: 0.6, settleUpdates: 40, lowWallFt: 10 };
+export const FIELD_LOOK = { gain: 3, nearGain: 3, cap: 0.8, hue: 0.6, settleUpdates: 40, lowWallFt: 10 };
 const fieldState = { field: null, key: null, dirty: true, settle: 0, mesh: null, floorTex: null, floorSrc: null, ms: 0, updates: 0, lights: 0, container: null, missing: null };
 export const fieldMode = () => worldGet("method") !== "rooms";
 const fieldPasses = () => [16, 16, 24, 32, 48, 64][qualityLevel()] ?? 32;
@@ -992,7 +992,7 @@ function fieldMesh(f) {
       .addAttribute("aVertexPosition", new Float32Array([r.x, r.y, r.x + r.width, r.y, r.x + r.width, r.y + r.height, r.x, r.y + r.height]), 2)
       .addAttribute("aTextureCoord", new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2)
       .addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
-    const shader = fieldLightShader({ uField: f.texture, uGain: FIELD_LOOK.gain, uCap: FIELD_LOOK.cap, uHue: FIELD_LOOK.hue });
+    const shader = fieldLightShader({ uField: f.texture, uNear: f.near, uNearGain: FIELD_LOOK.nearGain, uGain: FIELD_LOOK.gain, uCap: FIELD_LOOK.cap, uHue: FIELD_LOOK.hue });
     fieldState.mesh = new PIXI.Mesh(geom, shader);
     fieldState.mesh.eventMode = "none";
     fieldState.mesh.blendMode = PIXI.BLEND_MODES.MAX_COLOR ?? PIXI.BLEND_MODES.SCREEN;
@@ -1024,14 +1024,17 @@ function fieldTick() {
   }
   if (fieldState.settle > 0) {
     f.step(fieldPasses());
-    f.resolve(FIELD_LOOK.gain);
+    f.resolve(FIELD_LOOK.gain, FIELD_LOOK.nearGain);
     fieldState.settle--;
     fieldState.updates++;
+    // Soft Shadows' overlay is lifted by the field: composed again as it settles (every 4th update, and the last).
+    if (fieldState.settle % 4 === 0) softHooks.liftsChanged?.();
   }
   const mesh = fieldMesh(f);
   if (mesh) {
     const u = mesh.shader.uniforms;
     u.uField = f.texture;
+    u.uNear = f.near;
     const dark = colorRGB(canvas.colors?.ambientDarkness) ?? [0, 0, 0], bright = colorRGB(canvas.colors?.ambientBrightest) ?? [1, 1, 1];
     u.uDark.set(dark); u.uBright.set(bright);
     mesh.visible = fieldState.lights > 0 || fieldState.settle > 0;

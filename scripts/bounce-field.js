@@ -28,6 +28,9 @@ export const FIELD = {
   texelsPerSquare: 2,   // two per square: a one-square doorway stays open between its jambs
   maxSide: 256,         // texels on the longest side at most (big scenes get coarser texels)
   reach: 3,             // squares: how far bounced light spreads from where it lands (e-folding)
+  nearReach: 1,         // squares: the glow just round where light lands (a second, short field: the brightest
+                        // bounce comes off the floor right next to a hot spot)
+  nearPasses: 24,       // passes per update for the short field at most (it settles in about a dozen)
   passes: 48,           // passes per update (the field carries on from where it was)
   wallWidth: 1.2        // texels: thick enough that light never slips diagonally through a wall line, thin enough that
                         // a one-square doorway (two texels) stays open between its jambs
@@ -103,10 +106,12 @@ const LUM_FRAG = `
 precision highp float;
 varying vec2 vUv;
 uniform sampler2D uM;
+uniform sampler2D uNear;
 uniform float uK;
+uniform float uNearK;
 void main() {
-  vec3 m = texture2D(uM, vUv).rgb;
-  float v = min(1.0, max(m.r, max(m.g, m.b)) * uK);
+  vec3 m = texture2D(uM, vUv).rgb * uK + texture2D(uNear, vUv).rgb * uNearK;
+  float v = min(1.0, max(m.r, max(m.g, m.b)));
   gl_FragColor = vec4(v, v, 0.0, 1.0);
 }`;
 
@@ -123,11 +128,13 @@ varying vec2 vUv;
 uniform sampler2D uField;
 uniform vec3 uDark;
 uniform vec3 uBright;
+uniform sampler2D uNear;
 uniform float uGain;
+uniform float uNearGain;
 uniform float uCap;
 uniform float uHue;
 void main() {
-  vec3 m = max(texture2D(uField, vUv).rgb * uGain, vec3(0.0));
+  vec3 m = max(texture2D(uField, vUv).rgb * uGain + texture2D(uNear, vUv).rgb * uNearGain, vec3(0.0));
   float peak = max(m.r, max(m.g, m.b));
   float b = min(peak, uCap);
   vec3 hue = peak > 1e-4 ? m / peak : vec3(1.0);
@@ -140,7 +147,7 @@ void main() {
 /** A shader for the field drawn as light (see LIGHT_FRAG); quad with aVertexPosition (world) and aTextureCoord. */
 export function fieldLightShader(uniforms = {}) {
   return PIXI.Shader.from(VERT, LIGHT_FRAG, {
-    uField: PIXI.Texture.WHITE, uDark: new Float32Array([0, 0, 0]), uBright: new Float32Array([1, 1, 1]), uGain: 3, uCap: 0.8, uHue: 0.6, ...uniforms
+    uField: PIXI.Texture.WHITE, uNear: PIXI.Texture.WHITE, uNearGain: 0, uDark: new Float32Array([0, 0, 0]), uBright: new Float32Array([1, 1, 1]), uGain: 3, uCap: 0.8, uHue: 0.6, ...uniforms
   });
 }
 
@@ -177,7 +184,9 @@ export class BounceField {
     this.E = make(type);
     this.W = make(null);
     this.M = [make(type), make(type)];
+    this.N = [make(type), make(type)];   // the short field (glow next to where light lands)
     this.cur = 0;
+    this.ncur = 0;
     this.precise = !!type;
     // World → texture: everything drawn into the textures sits in this container.
     this.world = new PIXI.Container();
@@ -193,9 +202,12 @@ export class BounceField {
       uFloor: PIXI.Texture.WHITE, uFloorMix: 0
     });
     this.stepMesh = new PIXI.Mesh(this.quad, this.stepShader);
+    this.nearShader = new PIXI.Shader(this.stepShader.program, { ...this.stepShader.uniforms, uM: this.N[0],
+      uA: stepWeight((this.opts.nearReach * gridSize) / px) });
+    this.nearMesh = new PIXI.Mesh(this.quad, this.nearShader);
     this.emitProgram = PIXI.Program.from(VERT, EMIT_FRAG);
     this.lum = make(null);
-    this.lumShader = PIXI.Shader.from(VERT, LUM_FRAG, { uM: this.M[0], uK: 1 });
+    this.lumShader = PIXI.Shader.from(VERT, LUM_FRAG, { uM: this.M[0], uNear: this.N[0], uK: 1, uNearK: 0 });
     this.lumMesh = new PIXI.Mesh(this.quad, this.lumShader);
     this.clear();
   }
@@ -209,16 +221,18 @@ export class BounceField {
 
   clear() {
     const empty = new PIXI.Container();
-    for (const t of [this.E, this.W, ...this.M, this.lum].filter(Boolean)) this.renderer.render(empty, { renderTexture: t, clear: true });
+    for (const t of [this.E, this.W, ...this.M, ...this.N, this.lum].filter(Boolean)) this.renderer.render(empty, { renderTexture: t, clear: true });
   }
 
   /** The floor's colour (0–1 each): how much of the light landing on it bounces, and in what colour. */
-  setAlbedo(rgb) { this.stepShader.uniforms.uAlbedo = new Float32Array(rgb); }
+  setAlbedo(rgb) { this.stepShader.uniforms.uAlbedo = this.nearShader.uniforms.uAlbedo = new Float32Array(rgb); }
 
   /** The floor's own colours (a texture over the scene rect, or null), mixed in by `mix` (0–1). */
   setFloor(texture, mix = 1) {
-    this.stepShader.uniforms.uFloor = texture ?? PIXI.Texture.WHITE;
-    this.stepShader.uniforms.uFloorMix = texture ? Math.min(1, Math.max(0, mix)) : 0;
+    for (const sh of [this.stepShader, this.nearShader]) {
+      sh.uniforms.uFloor = texture ?? PIXI.Texture.WHITE;
+      sh.uniforms.uFloorMix = texture ? Math.min(1, Math.max(0, mix)) : 0;
+    }
   }
 
   /** How far bounced light spreads (squares). */
@@ -277,7 +291,7 @@ export class BounceField {
     for (const m of meshes) m.destroy({ children: true });
   }
 
-  /** Spread for `n` passes (from where the field was). */
+  /** Spread for `n` passes (from where the field was); the short field for up to nearPasses of them. */
   step(n = this.opts.passes) {
     for (let i = 0; i < n; i++) {
       const from = this.M[this.cur], to = this.M[1 - this.cur];
@@ -285,13 +299,22 @@ export class BounceField {
       this.renderer.render(this.stepMesh, { renderTexture: to, clear: false });
       this.cur = 1 - this.cur;
     }
+    const nn = Math.min(n, this.opts.nearPasses);
+    for (let i = 0; i < nn; i++) {
+      const from = this.N[this.ncur], to = this.N[1 - this.ncur];
+      this.nearShader.uniforms.uM = from;
+      this.renderer.render(this.nearMesh, { renderTexture: to, clear: false });
+      this.ncur = 1 - this.ncur;
+    }
     return this.texture;
   }
 
   /** The field's brightness × k into `lum` (R = G, 8-bit): what Soft Shadows' overlay is lifted by. */
-  resolve(k = 1) {
+  resolve(k = 1, nearK = 0) {
     this.lumShader.uniforms.uM = this.texture;
+    this.lumShader.uniforms.uNear = this.near;
     this.lumShader.uniforms.uK = k;
+    this.lumShader.uniforms.uNearK = nearK;
     this.renderer.render(this.lumMesh, { renderTexture: this.lum, clear: false });
     return this.lum;
   }
@@ -299,9 +322,13 @@ export class BounceField {
   /** The field (world mapping: this.rect, w × h texels). */
   get texture() { return this.M[this.cur]; }
 
+  /** The short field: the glow right next to where light lands (same mapping). */
+  get near() { return this.N[this.ncur]; }
+
   destroy() {
-    for (const t of [this.E, this.W, ...this.M, this.lum]) t.destroy(true);
+    for (const t of [this.E, this.W, ...this.M, ...this.N, this.lum]) t.destroy(true);
     this.stepMesh.destroy();
+    this.nearMesh.destroy();
     this.lumMesh.destroy();
     this.quad.destroy();
   }
