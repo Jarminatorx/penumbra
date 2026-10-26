@@ -203,6 +203,8 @@ export function directionalLitArea({ rect, toLight, altitude, floor = 0, pxPerUn
     const near = Math.max(0, bottom - floor) * pxPerUnit / tanAlt;
     if (top === Infinity && near === 0) { tall.push(s); continue; }
     const far = top === Infinity ? Math.hypot(rect.width, rect.height) * 2 : (top - floor) * pxPerUnit / tanAlt;
+    // Standing on the floor and casting past the scene's far side: as good as a full-height wall (cheaper).
+    if (near === 0 && far >= Math.hypot(rect.width, rect.height)) { tall.push(s); continue; }
     if (far > near + 0.5) bands.push(shadowBand(s, travel, near, far));
   }
   const base = parallelLit(rect, toLight, tall);

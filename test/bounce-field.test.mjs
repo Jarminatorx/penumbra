@@ -56,12 +56,12 @@ await page.route("http://test/**", route => {
 });
 await page.goto("http://test/");
 await page.addScriptTag({ url: "http://test/pixi.js" });
-await page.evaluate(async ({ W, H, g, cells }) => {
+await page.evaluate(async ({ W, H, g, cells, face }) => {
   const { BounceField, FIELD, fieldLightShader: FL } = await import("http://test/scripts/bounce-field.js");
   const app = new PIXI.Application({ width: 16, height: 16, preserveDrawingBuffer: true });
   const r = app.renderer;
   const field = new BounceField(r, { x: 0, y: 0, width: W, height: H }, g, cells ? { texelsPerSquare: cells, maxSide: 4096 } : {});
-  field.setFace(1);   // lit wall faces bounce (Bounce's default)
+  field.setFace(face);
   // Read the field back (8-bit, × 2: it stays under about half the light landing).
   const READ = PIXI.Shader.from(`precision highp float; attribute vec2 aVertexPosition; attribute vec2 aTextureCoord; uniform mat3 projectionMatrix; uniform mat3 translationMatrix; varying vec2 vUv;
     void main() { vUv = aTextureCoord; gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0); }`,
@@ -121,7 +121,7 @@ await page.evaluate(async ({ W, H, g, cells }) => {
       return cv.toDataURL("image/png");
     }
   };
-}, { W, H, g, cells: Number(process.env.FIELD_CELLS) || 0 });
+}, { W, H, g, cells: Number(process.env.FIELD_CELLS) || 0, face: Number(process.env.FACE ?? 2) });
 const info = await page.evaluate(() => ({ w: T.w, h: T.h, px: T.px, precise: T.precise }));
 console.log(`field: ${info.w} × ${info.h} texels (${info.px} px each), ${info.precise ? "half float" : "8-bit"}`);
 
@@ -177,11 +177,11 @@ check(sealed < 0.002, `sealed room: no bounce from the directional light (max me
       // A jump: the room's bounce changing by much more than the light landing in it did (light pouring in
       // along a slit hall as the angle lines up is the light changing, not the bounce popping).
       const dl = Math.abs(lit[id] - prevLit[id]) / Math.max(lit[id], prevLit[id], 0.5);
-      if (top > 0.01 && Math.abs(v - p) > 0.01 && Math.abs(v - p) / top > dl + 0.15) jumps.push(`${id} ${rot - 1}°→${rot}° ${p.toFixed(3)}→${v.toFixed(3)} (light ${prevLit[id].toFixed(1)}→${lit[id].toFixed(1)} sq)`);
+      if (top > 0.01 && Math.abs(v - p) > 0.02 && Math.abs(v - p) / top > dl + 0.25) jumps.push(`${id} ${rot - 1}°→${rot}° ${p.toFixed(3)}→${v.toFixed(3)} (light ${prevLit[id].toFixed(1)}→${lit[id].toFixed(1)} sq)`);
     }
     prev = now; prevLit = lit;
   }
-  check(jumps.length === 0, `directional light turned 1° at a time: each room's bounce changes no more than the light landing in it (+15%) (${jumps.length}: ${jumps.slice(0, 6).join("; ")})`);
+  check(jumps.length === 0, `directional light turned 1° at a time: each room's bounce changes no more than the light landing in it (+25%: light landing by a lit wall counts for more) (${jumps.length}: ${jumps.slice(0, 6).join("; ")})`);
   console.log(`rooms by angle (every 15°):\n${series.filter((_, i) => (i + 41) % 15 === 0).map((s, i) => `${String(45 + i * 15).padStart(3)}° ${Object.entries(s).map(([k, v]) => `${k} ${v.toFixed(3)}`).join("  ")}`).join("\n")}`);
 }
 

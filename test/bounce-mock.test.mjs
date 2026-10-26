@@ -6,6 +6,7 @@
 import { createRequire } from "node:module";
 import { L, sceneWalls, raySweep } from "./bounce-geometry.test.mjs";
 import * as geo from "../scripts/bounce-geometry.js";
+import { parallelLitPolygon } from "../scripts/directional-geometry.js";
 import { softHooks, installSettingsPreview } from "../scripts/shared.js";
 
 const require = createRequire(import.meta.url);
@@ -484,7 +485,7 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
   // Tuning sliders: defaults are the built-in look; a changed one is used and marks the field dirty.
   {
     const L0 = bounce._field.fieldLook();
-    check(L0.gain === 3 && L0.nearGain === 1 && L0.reach === 3 && L0.nearReach === 1.4 && L0.cap === 0.75 && L0.hue === 0.7 && L0.face === 1,
+    check(L0.gain === 3 && L0.nearGain === 1 && L0.reach === 3 && L0.nearReach === 1.4 && L0.cap === 0.75 && L0.hue === 0.7 && L0.face === 2,
       `field look: defaults are the user's tuning (${JSON.stringify(L0)})`);
     await game.settings.set("penumbra", "bounce.toe", 0.5);
     await game.settings.set("penumbra", "bounce.spread", 2);
@@ -496,6 +497,17 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
     await game.settings.set("penumbra", "bounce.toe", geo.DEFAULTS.toe);
     check(bounce.wallBlock(8) === 1 && bounce.wallBlock(2) === 0.5 && bounce.wallBlock(Infinity) === 1 && bounce.wallBlock(5.5) > 0.5 && bounce.wallBlock(5.5) < 1,
       "field walls: an 8 ft door blocks all the bounce (no pop when its own wall comes back), a 2 ft wall half, smoothly between");
+    check(bounce.gapOpen(0) === 0 && Math.abs(bounce.gapOpen(0.1) - 0.12) < 0.01 && bounce.gapOpen(7) === 1 && bounce.gapOpen(6) > 0.9,
+      "field walls: a raised wall lets bounce under it by its gap (none at 0, about 12% at 0.1 ft, all at 7 ft)");
+    {
+      // A raised wall: where a directional light lands changes smoothly with the gap under it (no pop at 0).
+      const rect = { x: 0, y: 0, width: 1000, height: 1000 };
+      const area = bottom => geo.directionalLitArea({ rect, toLight: 0, altitude: 45, floor: 0, pxPerUnit: 20,
+        segments: [{ ax: 500, ay: 100, bx: 500, by: 900, bottom, top: Infinity }], parallelLit: parallelLitPolygon, Clipper: globalThis.ClipperLib })
+        .reduce((a, q) => a + Math.abs(geo.polygonArea(q)), 0);
+      const a0 = area(0), a01 = area(0.1), a6 = area(6);
+      check(a01 - a0 < 0.01 * a0 && a6 > a01, `directional lit area: a 0.1 ft gap under a wall lets a sliver through, 6 ft more (${a0.toFixed(0)}, ${a01.toFixed(0)}, ${a6.toFixed(0)})`);
+    }
     const res = bounce._field.fieldRes();
     check(res.cells >= 2 && res.cells <= 4 && res.maxSide === Math.round(res.cells * 320), `field resolution from Quality (${JSON.stringify(res)})`);
     bounce._field.fieldState.dirty = false;

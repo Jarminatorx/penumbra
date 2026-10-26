@@ -908,12 +908,12 @@ const levelBottom = () => Number(canvas.level?.elevation?.bottom ?? 0) || 0;
  * - Soft Shadows' overlay is lifted by the field too (softHooks.extraLifts).
  */
 // Defaults from the user's tuning in Foundry (0.33.4): fill 3 / 3 squares, glow 1 / 1.4 squares, limit 0.75, colour 0.7.
-export const FIELD_LOOK = { gain: 3, nearGain: 1, cap: 0.75, hue: 0.7, reach: 3, nearReach: 1.4, face: 1, settleUpdates: 40 };
+export const FIELD_LOOK = { gain: 3, nearGain: 1, cap: 0.75, hue: 0.7, reach: 3, nearReach: 1.4, face: 2, settleUpdates: 40 };
 /** The tuning values (hidden world settings): [key, default, min, max, step], and which FIELD_LOOK value each sets. */
 const FIELD_SLIDERS = [
   ["fieldGain", 3, 0, 10, 0.1], ["fieldReach", 3, 0.5, 12, 0.25],
   ["glowGain", 1, 0, 12, 0.1], ["glowReach", 1.4, 0.25, 4, 0.05],
-  ["fieldCap", 0.75, 0.1, 1, 0.05], ["fieldHue", 0.7, 0, 2, 0.05], ["fieldFace", 1, 0, 6, 0.1]
+  ["fieldCap", 0.75, 0.1, 1, 0.05], ["fieldHue", 0.7, 0, 2, 0.05], ["fieldFace", 2, 0, 8, 0.1]
 ];
 const SLIDER_LOOK = { fieldGain: "gain", fieldReach: "reach", glowGain: "nearGain", glowReach: "nearReach", fieldCap: "cap", fieldHue: "hue", fieldFace: "face" };
 /**
@@ -986,19 +986,22 @@ function fieldLights() {
     const color = colorOf(e.doc).map((v, i) => v * tint[i] * k);
     const floorMix = num(cfg.floorBlend, 1);
     if (e.kind === "directional") {
-      // Its parallel lit area (Directional keeps it on the source; else worked out here, every wall full height).
-      let pts = e.source._penumbraLit ?? null;
-      if (!(pts?.length >= 6) && e.light?._penumbraDir && canvas.dimensions?.sceneRect) {
-        try { pts = parallelLitPolygon(canvas.dimensions.sceneRect, e.light._penumbraDir.toLight, wallSegments(levelBottom()).light); } catch { pts = null; }
-      }
-      if (pts?.length >= 6) out.push({ kind: "flat", polygons: [pts], color, floorMix });
+      // Where it lands with every wall's height: light passes under a raised wall and over a low one or a
+      // sliding door's panel (the parallel lit area Directional keeps counts only walls standing on the floor,
+      // so a raised wall or a closing door let all of it through until its own wall came back).
+      const polys = fieldDirectionalLit(e) ?? (e.source._penumbraLit?.length >= 6 ? [e.source._penumbraLit] : null);
+      if (polys?.length) out.push({ kind: "flat", polygons: polys, color, floorMix });
       continue;
     }
     const hard = softHooks.hardShapeOf?.(e.source) ?? e.source.shape?.points;
     if (!(hard?.length >= 6)) continue;
     const d = e.source.data ?? {};
-    if (e.kind === "spot") out.push({ kind: "flat", polygons: [hard], color: color.map(v => v * 0.8), floorMix });
-    else out.push({ kind: "lamp", polygons: [hard], x: d.x, y: d.y, bright: Number(d.bright) || 0, dim: Math.max(Number(d.dim) || 0, Number(d.bright) || 0), color, floorMix });
+    // Soft Shadows' mask, when the light has one: finite-height walls (raised walls, a sliding door's panels),
+    // which Foundry's own shape leaves out, shadow its emission too, softly (a closing door dims it gradually).
+    let mask = null;
+    try { const m = softHooks.maskOf?.(e.source); if (m?.texture && m.rect?.length === 4) mask = { texture: m.texture, rect: [...m.rect] }; } catch { /* none */ }
+    if (e.kind === "spot") out.push({ kind: "flat", polygons: [hard], color: color.map(v => v * 0.8), floorMix, mask });
+    else out.push({ kind: "lamp", polygons: [hard], x: d.x, y: d.y, bright: Number(d.bright) || 0, dim: Math.max(Number(d.dim) || 0, Number(d.bright) || 0), color, floorMix, mask });
   }
   return out;
 }
@@ -1014,10 +1017,45 @@ export function wallBlock(heightFt) {
   return 0.5 + 0.5 * t * t * (3 - 2 * t);
 }
 
-/** The light-blocking walls for the field (a low wall lets some bounce over it: wallBlock). */
+/**
+ * How much of the bounce gets under a raised wall, by the gap's height: √(gap ÷ 7 ft), so a hairline gap lets a
+ * little through (0.1 ft: about 12%), a 6 ft one nearly all, none at 0. (Before 0.34.1 a raised wall blocked
+ * the bounce fully whatever its gap.)
+ */
+export function gapOpen(gapFt) {
+  if (!(gapFt > 0)) return 0;
+  return Math.sqrt(Math.min(1, gapFt / 7));
+}
+
+/** The light-blocking walls for the field (a low wall lets some bounce over it, a raised one under it). */
 function fieldWalls(floorElev) {
   const { light } = wallSegments(floorElev);
-  return light.map(s => ({ ax: s.ax, ay: s.ay, bx: s.bx, by: s.by, block: wallBlock(s.top - floorElev) }));
+  return light.map(s => ({ ax: s.ax, ay: s.ay, bx: s.bx, by: s.by,
+    block: wallBlock(s.top - floorElev) * (1 - gapOpen((Number.isFinite(s.bottom) ? s.bottom : floorElev) - floorElev)) }));
+}
+
+/** Where a directional light lands, every wall's height counted (geo.directionalLitArea), kept while nothing changes. */
+const dirLitCache = new Map();
+function fieldDirectionalLit(e) {
+  const dir = e.light?._penumbraDir, rect = canvas.dimensions?.sceneRect;
+  if (!dir || !rect) return null;
+  const floorElev = levelBottom();
+  const segs = wallSegments(floorElev).light;
+  const altitude = Number(dir.altitude) || 45;
+  let h = 0;
+  for (const s of segs) h = (h * 31 + s.ax * 7 + s.ay * 13 + s.bx * 17 + s.by * 19 + (Number.isFinite(s.bottom) ? s.bottom : -1) * 23 + (Number.isFinite(s.top) ? s.top : -2) * 29) % 1e9;
+  const key = `${dir.toLight}|${altitude}|${floorElev}|${segs.length}|${h}`;
+  const hit = dirLitCache.get(e.key ?? e.source?.sourceId);
+  if (hit?.key === key) return hit.polys;
+  let polys = null;
+  try {
+    const pxPerUnit = canvas.dimensions.size / canvas.dimensions.distance;
+    polys = geo.directionalLitArea({ rect, toLight: dir.toLight, altitude, floor: floorElev, pxPerUnit, segments: segs, parallelLit: parallelLitPolygon, Clipper: globalThis.ClipperLib })
+      .filter(p => p?.length >= 6);
+  } catch (err) { console.warn(`${MODULE_ID} | bounce | field: directional lit area failed`, err); polys = null; }
+  if (dirLitCache.size > 16) dirLitCache.clear();
+  dirLitCache.set(e.key ?? e.source?.sourceId, { key, polys });
+  return polys;
 }
 
 /** The floor's colours as a texture over the scene rect (the same small copy the room planner samples). */
@@ -1380,7 +1418,11 @@ export function init() {
   Hooks.on("penumbraSettingsPreview", key => { if (!key || key.startsWith(`${FEATURE}.`)) schedule(0); });
   liveSwitch(FEATURE, () => schedule(0));
   // The halo follows a directional light's mask whenever Soft Shadows redraws it.
-  softHooks.onMaskDrawn = source => { if (state.sources.size) followMasks(source); };
+  softHooks.onMaskDrawn = source => {
+    // The field's emission reads lights' masks: fed again once one is redrawn (a door moving: every frame).
+    if (fieldMode() && fieldState.field) fieldState.dirty = true;
+    if (state.sources.size) followMasks(source);
+  };
   Hooks.on("penumbraQuality", () => { if (active) followMasks(); });
   active = true;
 }
