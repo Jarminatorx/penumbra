@@ -61,6 +61,7 @@ await page.evaluate(async ({ W, H, g, cells }) => {
   const app = new PIXI.Application({ width: 16, height: 16, preserveDrawingBuffer: true });
   const r = app.renderer;
   const field = new BounceField(r, { x: 0, y: 0, width: W, height: H }, g, cells ? { texelsPerSquare: cells, maxSide: 4096 } : {});
+  field.setFace(1);   // lit wall faces bounce (Bounce's default)
   // Read the field back (8-bit, × 2: it stays under about half the light landing).
   const READ = PIXI.Shader.from(`precision highp float; attribute vec2 aVertexPosition; attribute vec2 aTextureCoord; uniform mat3 projectionMatrix; uniform mat3 translationMatrix; varying vec2 vUv;
     void main() { vUv = aTextureCoord; gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0); }`,
@@ -105,8 +106,8 @@ await page.evaluate(async ({ W, H, g, cells }) => {
         this.lightMesh = new PIXI.Mesh(field.quad, this.lightShader);
         this.lookMesh = new PIXI.Mesh(new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2).addAttribute("aTextureCoord", new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2).addIndex(new Uint16Array([0, 1, 2, 0, 2, 3])), sh);
       }
-      this.lightShader.uniforms.uField = field.texture;
-      this.lightShader.uniforms.uNear = field.near;
+      this.lightShader.uniforms.uField = field.drawn;
+      this.lightShader.uniforms.uNear = field.drawnNear;
       this.lightShader.uniforms.uNearGain = globalThis.NEAR_GAIN ?? 3;
       r.render(this.lightMesh, { renderTexture: this.lightRT, clear: true });
       const w = Math.round(W * scale), h = Math.round(H * scale);

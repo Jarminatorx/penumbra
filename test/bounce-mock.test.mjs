@@ -484,7 +484,20 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
   // Tuning sliders: defaults are the built-in look; a changed one is used and marks the field dirty.
   {
     const L0 = bounce._field.fieldLook();
-    check(L0.gain === 3 && L0.nearGain === 3 && L0.reach === 3 && L0.nearReach === 1 && L0.cap === 0.8 && L0.hue === 0.6, `field sliders: defaults are the built-in look (${JSON.stringify(L0)})`);
+    check(L0.gain === 3 && L0.nearGain === 1 && L0.reach === 3 && L0.nearReach === 1.4 && L0.cap === 0.75 && L0.hue === 0.7 && L0.face === 1,
+      `field look: defaults are the user's tuning (${JSON.stringify(L0)})`);
+    await game.settings.set("penumbra", "bounce.toe", 0.5);
+    await game.settings.set("penumbra", "bounce.spread", 2);
+    const L1 = bounce._field.fieldLook();
+    check(L1.liftExp === 1 && L1.reach === 6 && Math.abs(L1.nearReach - 2.8) < 1e-9, `field look: Lift 0.5 leaves it as is; Spread 2 doubles both reaches (${JSON.stringify(L1)})`);
+    await game.settings.set("penumbra", "bounce.toe", 1);
+    check(bounce._field.fieldLook().liftExp === 0.5, "field look: Lift 1 raises the dim bounce (exponent 0.5)");
+    await game.settings.set("penumbra", "bounce.spread", 1);
+    await game.settings.set("penumbra", "bounce.toe", geo.DEFAULTS.toe);
+    check(bounce.wallBlock(8) === 1 && bounce.wallBlock(2) === 0.5 && bounce.wallBlock(Infinity) === 1 && bounce.wallBlock(5.5) > 0.5 && bounce.wallBlock(5.5) < 1,
+      "field walls: an 8 ft door blocks all the bounce (no pop when its own wall comes back), a 2 ft wall half, smoothly between");
+    const res = bounce._field.fieldRes();
+    check(res.cells >= 2 && res.cells <= 4 && res.maxSide === Math.round(res.cells * 320), `field resolution from Quality (${JSON.stringify(res)})`);
     bounce._field.fieldState.dirty = false;
     await game.settings.set("penumbra", "bounce.glowGain", 6);
     registered["bounce.glowGain"].onChange?.(6);

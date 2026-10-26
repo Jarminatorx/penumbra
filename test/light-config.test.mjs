@@ -748,9 +748,10 @@ expect(r.dirSheet.softSizeUnit === "°" && r.dirSheet.softSizeLabel?.startsWith(
 expect(JSON.stringify(r.dirSheet.dimmed) === JSON.stringify(["config.angle", "config.attenuation", "config.bright", "config.dim", "elevation"]) && /RotationIsDirection/.test(r.dirSheet.rotationNote),
   `directional: radius, angle, attenuation, elevation hidden; Rotation explained as its direction (${r.dirSheet.dimmed})`);
 const B = r.dirSheet.bounce;
-expect(B.mode === "default" && /on/i.test(B.modeLabel ?? "") && B.noCustomize && B.lookOpen && B.toeBlank && B.savedMode === "off" && B.offDims
-  && JSON.stringify(B.fields) === '["flags.penumbra.bounce.override","flags.penumbra.bounce.mode","flags.penumbra.bounce.dim","flags.penumbra.bounce.strength","flags.penumbra.bounce.floorBlend","flags.penumbra.bounce.toe"]',
-  `directional: Bounce section (Default = on for directional lights; no Customize: the look always shown, blank = the scene's / world's; saved live; Off dims the rest) (${JSON.stringify(B)})`);
+// Light field (the default method): no Lift of its own (the scene's / world's Lift applies to the whole field).
+expect(B.mode === "default" && /on/i.test(B.modeLabel ?? "") && B.noCustomize && B.lookOpen && B.savedMode === "off" && B.offDims
+  && JSON.stringify(B.fields) === '["flags.penumbra.bounce.override","flags.penumbra.bounce.mode","flags.penumbra.bounce.dim","flags.penumbra.bounce.strength","flags.penumbra.bounce.floorBlend"]',
+  `directional: Bounce section (Default = on for directional lights; no Customize: the look always shown, blank = the scene's / world's; saved live; Off dims the rest; light field: no Lift of its own) (${JSON.stringify(B)})`);
 expect(r.dirSheet.allLevels === false, "directional: no All levels box of its own (core's Levels row: empty = every level)");
 expect(r.dirSheet.unitCols === true, "number boxes end in a unit column (empty when there's no unit), so they line up");
 expect(r.dirSheet.title === "Name Configuration", `directional sheet title (${r.dirSheet.title})`);
@@ -769,7 +770,7 @@ expect(JSON.stringify(r.settings.heads) === JSON.stringify(["General", "SoftShad
   `settings window: one collapsible heading per feature (${r.settings.heads})`);
 const SC = r.sceneCfg;
 expect(SC.count === 1 && SC.inTab === "environment" && SC.point === "on" && SC.dir === "" && /World/.test(SC.dirWorld) && SC.strength === "0.7" && SC.toe === "" && SC.toePh === "0.3"
-  && JSON.stringify(SC.fields) === '["flags.penumbra.bounce.directional","flags.penumbra.bounce.spot","flags.penumbra.bounce.point","flags.penumbra.bounce.tokens","flags.penumbra.bounce.strength","flags.penumbra.bounce.toe","flags.penumbra.bounce.floorBlend"]',
+  && JSON.stringify(SC.fields) === '["flags.penumbra.bounce.directional","flags.penumbra.bounce.spot","flags.penumbra.bounce.point","flags.penumbra.bounce.tokens","flags.penumbra.bounce.strength","flags.penumbra.bounce.toe","flags.penumbra.bounce.floorBlend","flags.penumbra.bounce.spread"]',
   `scene config: Bounce overrides in the darkness tab, once; blank = the world's (shown) (${JSON.stringify(SC)})`);
 const PR = r.presets;
 expect(PR.rows && !PR.named && ["Candle", "Torch", "Campfire", "Magic glow", "Disco ball"].every(n => PR.options.includes(n)),
