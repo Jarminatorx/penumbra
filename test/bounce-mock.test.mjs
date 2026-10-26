@@ -481,6 +481,16 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
     Object.assign(fs, keepFs);
     delete canvas.effects.illumination;
   }
+  // Tuning sliders: defaults are the built-in look; a changed one is used and marks the field dirty.
+  {
+    const L0 = bounce._field.fieldLook();
+    check(L0.gain === 3 && L0.nearGain === 3 && L0.reach === 3 && L0.nearReach === 1 && L0.cap === 0.8 && L0.hue === 0.6, `field sliders: defaults are the built-in look (${JSON.stringify(L0)})`);
+    bounce._field.fieldState.dirty = false;
+    await game.settings.set("penumbra", "bounce.glowGain", 6);
+    registered["bounce.glowGain"].onChange?.(6);
+    check(bounce._field.fieldLook().nearGain === 6 && bounce._field.fieldState.dirty, "field sliders: a change is used and refeeds the field");
+    await game.settings.set("penumbra", "bounce.glowGain", 3);
+  }
   await game.settings.set("penumbra", "bounce.method", "rooms");
   registered["bounce.method"].onChange?.("rooms");
   await wait(400);

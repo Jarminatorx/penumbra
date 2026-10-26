@@ -170,6 +170,12 @@ export function registerSettings() {
       else { if (fieldState.mesh) fieldState.mesh.visible = false; schedule(0); }
     }
   });
+  // Light field look (tuning sliders, 0.33.3): read each frame, previewed live from the settings window.
+  for (const [k, def, min, max, step] of FIELD_SLIDERS) game.settings.register(MODULE_ID, S(k), {
+    name: `PENUMBRA.Bounce.Field.${k}.Name`, hint: `PENUMBRA.Bounce.Field.${k}.Hint`,
+    scope: "world", config: true, type: Number, default: def, range: { min, max, step },
+    onChange: () => { if (active) markFieldDirty(); }
+  });
   // Outdoor bounce (directional lights): bright ground and lit wall faces spill a little light into the shade beside them.
   game.settings.register(MODULE_ID, S("outdoor"), {
     name: "PENUMBRA.Bounce.Outdoor.Name", hint: "PENUMBRA.Bounce.Outdoor.Hint",
@@ -898,7 +904,20 @@ const levelBottom = () => Number(canvas.level?.elevation?.bottom ?? 0) || 0;
  *   side may come later.
  * - Soft Shadows' overlay is lifted by the field too (softHooks.extraLifts).
  */
-export const FIELD_LOOK = { gain: 3, nearGain: 3, cap: 0.8, hue: 0.6, settleUpdates: 40, lowWallFt: 10 };
+export const FIELD_LOOK = { gain: 3, nearGain: 3, cap: 0.8, hue: 0.6, reach: 3, nearReach: 1, settleUpdates: 40, lowWallFt: 10 };
+/** The tuning sliders (world settings): [key, default, min, max, step], and which FIELD_LOOK value each sets. */
+const FIELD_SLIDERS = [
+  ["fieldGain", 3, 0, 10, 0.1], ["fieldReach", 3, 0.5, 12, 0.25],
+  ["glowGain", 3, 0, 12, 0.1], ["glowReach", 1, 0.25, 4, 0.05],
+  ["fieldCap", 0.8, 0.1, 1, 0.05], ["fieldHue", 0.6, 0, 2, 0.05]
+];
+const SLIDER_LOOK = { fieldGain: "gain", fieldReach: "reach", glowGain: "nearGain", glowReach: "nearReach", fieldCap: "cap", fieldHue: "hue" };
+/** The field's look now: FIELD_LOOK with the sliders' values (the settings window's unsaved ones first). */
+function fieldLook() {
+  const out = { ...FIELD_LOOK };
+  for (const [k] of FIELD_SLIDERS) { const v = Number(worldGet(k)); if (Number.isFinite(v)) out[SLIDER_LOOK[k]] = v; }
+  return out;
+}
 const fieldState = { field: null, key: null, dirty: true, settle: 0, mesh: null, floorTex: null, floorSrc: null, ms: 0, updates: 0, lights: 0, container: null, missing: null };
 export const fieldMode = () => worldGet("method") !== "rooms";
 const fieldPasses = () => [16, 16, 24, 32, 48, 64][qualityLevel()] ?? 32;
@@ -1011,9 +1030,13 @@ function fieldTick() {
   const f = ensureField();
   if (!f) return;
   const t0 = performance.now();
+  const look = fieldLook();
   if (fieldState.dirty) {
     fieldState.dirty = false;
     try {
+      const g = canvas.dimensions?.size ?? 100;
+      f.setReach(look.reach, g);
+      f.setNearReach(look.nearReach, g);
       const lights = fieldLights();
       fieldState.lights = lights.length;
       f.setEmission(lights);
@@ -1024,7 +1047,7 @@ function fieldTick() {
   }
   if (fieldState.settle > 0) {
     f.step(fieldPasses());
-    f.resolve(FIELD_LOOK.gain, FIELD_LOOK.nearGain);
+    f.resolve(look.gain, look.nearGain);
     fieldState.settle--;
     fieldState.updates++;
     // Soft Shadows' overlay is lifted by the field: composed again as it settles (every 4th update, and the last).
@@ -1035,6 +1058,7 @@ function fieldTick() {
     const u = mesh.shader.uniforms;
     u.uField = f.texture;
     u.uNear = f.near;
+    u.uGain = look.gain; u.uNearGain = look.nearGain; u.uCap = look.cap; u.uHue = look.hue;
     const dark = colorRGB(canvas.colors?.ambientDarkness) ?? [0, 0, 0], bright = colorRGB(canvas.colors?.ambientBrightest) ?? [1, 1, 1];
     u.uDark.set(dark); u.uBright.set(bright);
     mesh.visible = fieldState.lights > 0 || fieldState.settle > 0;
@@ -1355,4 +1379,4 @@ export function ready() {
 }
 
 /** For tests: the field mode's inputs and state. */
-export const _field = { fieldLights, fieldWalls, fieldState, markFieldDirty, fieldTick };
+export const _field = { fieldLights, fieldWalls, fieldState, markFieldDirty, fieldTick, fieldLook };

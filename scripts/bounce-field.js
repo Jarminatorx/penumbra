@@ -241,6 +241,11 @@ export class BounceField {
     this.stepShader.uniforms.uA = stepWeight(this.reachTexels);
   }
 
+  /** How far the short field (the glow next to where light lands) spreads (squares). */
+  setNearReach(squares, gridSize) {
+    this.nearShader.uniforms.uA = stepWeight((squares * gridSize) / this.px);
+  }
+
   /**
    * Walls that block light: [{ ax, ay, bx, by, block = 1 }] (block 0–1: a low
    * wall lets some bounce over it). Redraw whenever edges change.
