@@ -56,11 +56,11 @@ await page.route("http://test/**", route => {
 });
 await page.goto("http://test/");
 await page.addScriptTag({ url: "http://test/pixi.js" });
-await page.evaluate(async ({ W, H, g }) => {
+await page.evaluate(async ({ W, H, g, cells }) => {
   const { BounceField, FIELD, fieldLightShader: FL } = await import("http://test/scripts/bounce-field.js");
   const app = new PIXI.Application({ width: 16, height: 16, preserveDrawingBuffer: true });
   const r = app.renderer;
-  const field = new BounceField(r, { x: 0, y: 0, width: W, height: H }, g);
+  const field = new BounceField(r, { x: 0, y: 0, width: W, height: H }, g, cells ? { texelsPerSquare: cells, maxSide: 4096 } : {});
   // Read the field back (8-bit, × 2: it stays under about half the light landing).
   const READ = PIXI.Shader.from(`precision highp float; attribute vec2 aVertexPosition; attribute vec2 aTextureCoord; uniform mat3 projectionMatrix; uniform mat3 translationMatrix; varying vec2 vUv;
     void main() { vUv = aTextureCoord; gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0); }`,
@@ -120,7 +120,7 @@ await page.evaluate(async ({ W, H, g }) => {
       return cv.toDataURL("image/png");
     }
   };
-}, { W, H, g });
+}, { W, H, g, cells: Number(process.env.FIELD_CELLS) || 0 });
 const info = await page.evaluate(() => ({ w: T.w, h: T.h, px: T.px, precise: T.precise }));
 console.log(`field: ${info.w} × ${info.h} texels (${info.px} px each), ${info.precise ? "half float" : "8-bit"}`);
 

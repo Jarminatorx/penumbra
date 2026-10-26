@@ -904,14 +904,16 @@ const levelBottom = () => Number(canvas.level?.elevation?.bottom ?? 0) || 0;
  *   side may come later.
  * - Soft Shadows' overlay is lifted by the field too (softHooks.extraLifts).
  */
-export const FIELD_LOOK = { gain: 3, nearGain: 3, cap: 0.8, hue: 0.6, reach: 3, nearReach: 1, settleUpdates: 40, lowWallFt: 10 };
+export const FIELD_LOOK = { gain: 3, nearGain: 3, cap: 0.8, hue: 0.6, reach: 3, nearReach: 1, cells: 2, maxSide: 256, settleUpdates: 40, lowWallFt: 10 };
 /** The tuning sliders (world settings): [key, default, min, max, step], and which FIELD_LOOK value each sets. */
 const FIELD_SLIDERS = [
   ["fieldGain", 3, 0, 10, 0.1], ["fieldReach", 3, 0.5, 12, 0.25],
   ["glowGain", 3, 0, 12, 0.1], ["glowReach", 1, 0.25, 4, 0.05],
-  ["fieldCap", 0.8, 0.1, 1, 0.05], ["fieldHue", 0.6, 0, 2, 0.05]
+  ["fieldCap", 0.8, 0.1, 1, 0.05], ["fieldHue", 0.6, 0, 2, 0.05],
+  // Resolution (0.33.4): cells per grid square, and the most cells on the scene's longest side. A change rebuilds the field.
+  ["fieldCells", 2, 0.5, 6, 0.5], ["fieldMaxSide", 256, 64, 2048, 64]
 ];
-const SLIDER_LOOK = { fieldGain: "gain", fieldReach: "reach", glowGain: "nearGain", glowReach: "nearReach", fieldCap: "cap", fieldHue: "hue" };
+const SLIDER_LOOK = { fieldGain: "gain", fieldReach: "reach", glowGain: "nearGain", glowReach: "nearReach", fieldCap: "cap", fieldHue: "hue", fieldCells: "cells", fieldMaxSide: "maxSide" };
 /** The field's look now: FIELD_LOOK with the sliders' values (the settings window's unsaved ones first). */
 function fieldLook() {
   const out = { ...FIELD_LOOK };
@@ -934,11 +936,13 @@ function markFieldDirty() {
 function ensureField() {
   const r = canvas?.app?.renderer, rect = canvas?.dimensions?.sceneRect, g = canvas?.dimensions?.size;
   if (!r || !rect || !g || !globalThis.PIXI) return null;
-  const key = `${canvas.scene?.id}|${canvas.level?.id ?? ""}|${rect.x},${rect.y},${rect.width},${rect.height}|${g}`;
+  const look = fieldLook();
+  const cells = Math.min(8, Math.max(0.25, num(look.cells, 2))), maxSide = Math.min(4096, Math.max(16, Math.round(num(look.maxSide, 256))));
+  const key = `${canvas.scene?.id}|${canvas.level?.id ?? ""}|${rect.x},${rect.y},${rect.width},${rect.height}|${g}|${cells}|${maxSide}`;
   if (fieldState.field && fieldState.key === key) return fieldState.field;
   destroyField();
   try {
-    fieldState.field = new BounceField(r, { x: rect.x, y: rect.y, width: rect.width, height: rect.height }, g);
+    fieldState.field = new BounceField(r, { x: rect.x, y: rect.y, width: rect.width, height: rect.height }, g, { texelsPerSquare: cells, maxSide });
     fieldState.key = key;
   } catch (err) { console.error(`${MODULE_ID} | bounce | field failed to start`, err); fieldState.field = null; }
   fieldState.dirty = true;
@@ -1042,7 +1046,9 @@ function fieldTick() {
       f.setEmission(lights);
       f.setWalls(fieldWalls(levelBottom()));
       fieldFloor(f);
-      fieldState.settle = FIELD_LOOK.settleUpdates;
+      // Finer cells take more passes to spread as far ((cells ÷ 2)² as many): settle for longer, not more per frame.
+      const perSquare = (canvas.dimensions?.size ?? 100) / f.px;
+      fieldState.settle = Math.round(FIELD_LOOK.settleUpdates * Math.min(10, Math.max(1, (perSquare / 2) ** 2)));
     } catch (err) { console.error(`${MODULE_ID} | bounce | field feed failed`, err); }
   }
   if (fieldState.settle > 0) {
