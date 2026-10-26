@@ -122,8 +122,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 **Waiting on the user:**
 
-- **Bounce light field (0.33.0):** a first look in Foundry. Does it draw (`api.bounce.diagnose().field.drawnIn` should say "illumination")? Then tune strength (`FIELD_LOOK.gain` 3, `cap` 0.8), reach (3 squares) and colour. Still to do: Lift in field mode, spotlight beam falloff, the game-rules side (later), maybe a world setting for reach.
-
+- **Bounce light field (0.33–0.34):** confirmed by the user in Foundry: draws, no flicker, much faster than Rooms, works with Slow Doors. Tuned defaults are the user's (0.34.0). Still to confirm in Foundry (0.34.1–0.34.3): no pop as a door closes (point lights with Soft Shadows on; a light with Soft Shadows off still ignores raised walls and door panels), a raised wall's gap letting bounce under it by its height, more bounce along lit walls (`bounce.fieldFace` 2), glass casting no shadow (0.34.2), Quality 1–5 resolution and its settle speed. Later: the game-rules side (bounce counting as dim light), spotlight beam falloff in the field.
+- **Defaults and tooltips spreadsheet:** `penumbra-defaults.xlsx` (settings, light defaults, scene, the light field's values, every tooltip). Rebuilt for 0.34.3 from the module itself (a throwaway script registering the settings like test/entry.test.mjs, plus the DEFAULTS objects and lang/en.json).
 - **Next from the user:** a set of Bounce notes (likely a lot of work, on their own), calendar support, and a new idea, holograms (built from the existing tools).
 - **0.29.0 confirmed by the user:** linking menu, gobo blur, Omni's warp, spin and drift, Light Grading values (then in Advanced Options).
 - **0.30.0 confirmed by the user:** Light Grading in Basic (good where it is), elevated lights' edge falloff, Swamp glow and Lava field (macros may get tweaked), the pinned tab bar.
