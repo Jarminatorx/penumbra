@@ -1,4 +1,4 @@
-# Penumbra handoff (0.34.6, 2026-10-26)
+# Penumbra handoff (0.34.7, 2026-10-26)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -24,9 +24,9 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 ## Restoring the code in a new session
 
-- **`penumbra-0.34.6-repo.bundle`** is a git bundle with the whole history (99 commits):
-  - `git clone penumbra-0.34.6-repo.bundle penumbra`
-- **`penumbra-0.34.6.zip`** is the release zip. It also holds the tests and test scenes.
+- **`penumbra-0.34.7-repo.bundle`** is a git bundle with the whole history (100 commits):
+  - `git clone penumbra-0.34.7-repo.bundle penumbra`
+- **`penumbra-0.34.7.zip`** is the release zip. It also holds the tests and test scenes.
 - **`penumbra-tests-0.34.3.zip`** holds the tests plus what they need to run: `scripts/`, `kit/`, `lang/`, `styles/`, `module.json`, `package.json` and `package-lock.json`.
 - The Project holds every file as well, under `penumbra/main/…`.
 
@@ -122,7 +122,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 **Waiting on the user:**
 
-- **Bounce light field (0.33–0.34):** confirmed by the user in Foundry: draws, no flicker, much faster than Rooms, works with Slow Doors, closing doors fade (0.34.1, "the best ever"), raised walls' gaps, glass, Quality levels. Open: lit walls (the dark edge at a wall's foot should be lifted as a band along the wall; 0.34.4's version spread into a soft ball; 0.34.6 draws it as its own unspread layer; temporary sliders Lit Walls / Lit Walls Reach). Lights without Soft Shadows now stop at Slow Doors' door panels (0.34.5): needs a look in Foundry. Later: bounce as dim light, spotlight beam falloff in the field.
+- **Bounce light field (0.33–0.34):** confirmed by the user in Foundry: draws, no flicker, much faster than Rooms, works with Slow Doors, closing doors fade (0.34.1, "the best ever"), raised walls' gaps, glass, Quality levels. Open: lit walls (the dark edge at a wall's foot should be lifted as a band along the wall; 0.34.4's version spread into a soft ball; 0.34.6 draws it as its own unspread layer, 0.34.7 smooths it (no teeth on slanted walls); temporary sliders Lit Walls / Lit Walls Reach). Lights without Soft Shadows now stop at Slow Doors' door panels (0.34.5): needs a look in Foundry. Later: bounce as dim light, spotlight beam falloff in the field.
 - **Defaults and tooltips spreadsheet:** `penumbra-defaults.xlsx` (settings, light defaults, scene, the light field's values, every tooltip). Rebuilt for 0.34.3 from the module itself (a throwaway script registering the settings like test/entry.test.mjs, plus the DEFAULTS objects and lang/en.json).
 - **Next from the user:** a set of Bounce notes (likely a lot of work, on their own), calendar support, and a new idea, holograms (built from the existing tools).
 - **0.29.0 confirmed by the user:** linking menu, gobo blur, Omni's warp, spin and drift, Light Grading values (then in Advanced Options).
