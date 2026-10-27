@@ -1085,7 +1085,7 @@ function fieldMesh(f) {
       .addAttribute("aVertexPosition", new Float32Array([r.x, r.y, r.x + r.width, r.y, r.x + r.width, r.y + r.height, r.x, r.y + r.height]), 2)
       .addAttribute("aTextureCoord", new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2)
       .addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
-    const shader = fieldLightShader({ uField: f.drawn, uNear: f.drawnNear, uNearGain: FIELD_LOOK.nearGain, uGain: FIELD_LOOK.gain, uCap: FIELD_LOOK.cap, uHue: FIELD_LOOK.hue });
+    const shader = fieldLightShader({ uField: f.drawn, uNear: f.drawnNear, uWalls: f.walls, uNearGain: FIELD_LOOK.nearGain, uGain: FIELD_LOOK.gain, uCap: FIELD_LOOK.cap, uHue: FIELD_LOOK.hue });
     fieldState.mesh = new PIXI.Mesh(geom, shader);
     fieldState.mesh.eventMode = "none";
     fieldState.mesh.blendMode = PIXI.BLEND_MODES.MAX_COLOR ?? PIXI.BLEND_MODES.SCREEN;
@@ -1135,6 +1135,7 @@ function fieldTick() {
     const u = mesh.shader.uniforms;
     u.uField = f.drawn;
     u.uNear = f.drawnNear;
+    u.uWalls = f.walls;
     u.uGain = look.gain; u.uNearGain = look.nearGain; u.uCap = look.cap; u.uHue = look.hue; u.uLiftExp = look.liftExp;
     const dark = colorRGB(canvas.colors?.ambientDarkness) ?? [0, 0, 0], bright = colorRGB(canvas.colors?.ambientBrightest) ?? [1, 1, 1];
     u.uDark.set(dark); u.uBright.set(bright);

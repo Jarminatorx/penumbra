@@ -108,6 +108,7 @@ await page.evaluate(async ({ W, H, g, cells, face }) => {
       }
       this.lightShader.uniforms.uField = field.drawn;
       this.lightShader.uniforms.uNear = field.drawnNear;
+      this.lightShader.uniforms.uWalls = field.walls;
       this.lightShader.uniforms.uNearGain = globalThis.NEAR_GAIN ?? 3;
       r.render(this.lightMesh, { renderTexture: this.lightRT, clear: true });
       const w = Math.round(W * scale), h = Math.round(H * scale);
