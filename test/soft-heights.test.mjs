@@ -100,7 +100,8 @@ check(seg(rising, { z: null, floor: 0 }, "level") === undefined && seg(full, { z
 // 5. Directional: not a full-height wall in its parallel shape (Soft Shadows' mask draws its shadow).
 const fs = await import("node:fs");
 const dirSrc = fs.readFileSync(new URL("../scripts/directional.js", import.meta.url), "utf8");
-check(/if \(edge\.heightBounds\) return null;/.test(dirSrc), "directional: doorway edges left out of the parallel lit shape");
+check(/if \(edge\.heightBounds\) \{[\s\S]{0,200}if \(!heightEdges \|\| edge\.lightFilter/.test(dirSrc) && /heightEdges: !soft/.test(dirSrc),
+  "directional: doorway edges left out of the parallel lit shape when softened; without soft shadows those on the floor count as walls (glass never)");
 
 // 6. Moving edges (any module's): new or moved in the last 500 ms = moving; the canvas's edges at the start are static.
 {
@@ -117,6 +118,26 @@ check(/if \(edge\.heightBounds\) return null;/.test(dirSrc), "directional: doorw
   plainEdge.b = { x: 110, y: 0 };
   check(isDynamicEdge(plainEdge, t + 900) === true, "a static edge that moves becomes moving");
   plainEdge.b = { x: 100, y: 0 };
+}
+
+// 5. Lights without soft shadows: Slow Doors' door panels (heightBounds, kept out of Foundry's sweep) cut the
+//    hard shape, so a moving door shadows them too.
+{
+  const { createRequire } = await import("node:module");
+  const Clipper = createRequire(import.meta.url)("clipper-lib");
+  globalThis.CONST ??= {};
+  const near = soft.heightBlockers([plainEdge, rising, sinkLow, above, full, far, glass], 0, 250, -100, 600).map(e => e.id);
+  check(JSON.stringify(near.sort()) === JSON.stringify(["sd.full", "sd.sinkLow"]),
+    `door panels standing on the floor, in range, not glass, not raised (${near})`);
+  // A square light 1000 px wide round (0, 0); a panel 100 px to its right, 200 px long: a wedge is cut out behind it.
+  const sq = [-500, -500, 500, -500, 500, 500, -500, 500];
+  const panel = { a: { x: 100, y: -100 }, b: { x: 100, y: 100 } };
+  const cut = soft.cutPolygon(sq, 0, 0, [panel], 1000, Clipper);
+  const area = p => { let a = 0; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) a += p[j] * p[i + 1] - p[i] * p[j + 1]; return Math.abs(a / 2); };
+  const inside = (p, x, y) => { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) { const [xi, yi, xj, yj] = [p[i], p[i + 1], p[j], p[j + 1]]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+  check(Math.abs(area(cut) - (1e6 - (200 + 1000) / 2 * 400)) < 2e3 && !inside(cut, 300, 0) && inside(cut, -300, 0) && inside(cut, 50, 0),
+    `the hard shape loses the wedge behind the panel (area ${area(cut).toFixed(0)}; behind it lit: ${inside(cut, 300, 0)})`);
+  check(soft.cutPolygon(sq, 0, 0, [], 1000, Clipper) === sq, "no panels: the shape is left as it is");
 }
 
 console.log(fails ? `soft heights: ${fails} FAILED` : `soft heights: ${passes} passed`);

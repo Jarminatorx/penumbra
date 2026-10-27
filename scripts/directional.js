@@ -154,7 +154,7 @@ function coverRadius(x, y) {
  * @returns {{segments: object[], used: object[], from: "sweep"|"canvas"}}
  *   `used` holds the edge behind each segment (for the debug log).
  */
-function collectSegments(shape, angleDeg, levelEdges = canvas.edges) {
+function collectSegments(shape, angleDeg, levelEdges = canvas.edges, { heightEdges = false, floor = 0 } = {}) {
   const SENSE = CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES ?? {};
   const NONE = SENSE.NONE ?? 0, LIMITED = SENSE.LIMITED ?? 10, DISTANCE = SENSE.DISTANCE ?? 40;
   const rad = Math.toRadians(angleDeg);
@@ -163,8 +163,13 @@ function collectSegments(shape, angleDeg, levelEdges = canvas.edges) {
   const toSegment = (edge, checkDirection) => {
     if (!edge?.a || !edge?.b) return null;
     if (/bound/i.test(edge.type ?? "")) return null;   // canvas / scene / sweep boundaries
-    // Slow Doors' doorway edges (edge.heightBounds) aren't full-height walls: Soft Shadows' mask draws their finite shadows.
-    if (edge.heightBounds) return null;
+    // Slow Doors' doorway edges (edge.heightBounds) aren't full-height walls: Soft Shadows' mask draws their finite
+    // shadows. Without soft shadows (heightEdges), those standing on the floor count as walls (a moving door's
+    // panels: else it cast nothing until its own wall came back); raised ones and glass still pass.
+    if (edge.heightBounds) {
+      const b = Number(edge.heightBounds.bottom);
+      if (!heightEdges || edge.lightFilter || !(Number.isFinite(b) && b <= floor + 0.01)) return null;
+    }
     const light = edge.light ?? NONE;                  // the edge's light sense
     if (light === NONE || light === DISTANCE) return null;  // a distant light passes "distance" senses
     if (checkDirection && edge.direction && typeof edge.orientPoint === "function") {
@@ -186,10 +191,13 @@ function collectSegments(shape, angleDeg, levelEdges = canvas.edges) {
   };
 
   const sweepEdges = shape?.edges;
+  // Height-carrying edges are never in the sweep (Slow Doors keeps them out): added from the level when wanted.
+  const extra = [];
+  if (heightEdges && levelEdges?.values) for (const e of levelEdges.values()) if (e?.heightBounds && !sweepEdges?.has?.(e)) extra.push(e);
   // In v14 each Level has its own edges; canvas.edges is only the viewed level's.
   const canvasEdges = () => (levelEdges?.values ? [...levelEdges.values()] : []);
   if (sweepEdges && typeof sweepEdges[Symbol.iterator] === "function") {
-    const r = pick(sweepEdges, false);
+    const r = pick([...sweepEdges, ...extra], false);
     // An empty sweep set while the canvas has blocking edges means the sweep
     // didn't keep its edges; use the canvas instead.
     if (r.segments.length || !pick(canvasEdges(), false).segments.length) return { ...r, from: "sweep" };
@@ -315,7 +323,8 @@ function getSourceClass() {
         try {
           const t0 = performance.now();
           const levelEdges = this.level?.edges ?? canvas.edges;
-          const { segments, used, from } = collectSegments(this.shape, dir.toLight, levelEdges);
+          const soft = softHooks.isSoft?.(this) ?? false;
+          const { segments, used, from } = collectSegments(this.shape, dir.toLight, levelEdges, { heightEdges: !soft, floor: levelBase(this) });
           const lit = parallelLitPolygon(canvas.dimensions.sceneRect, dir.toLight, segments);
           replaceShapePoints(this.shape, lit);
           // Kept for Bounce: Soft Shadows may replace the shape with the whole scene.
