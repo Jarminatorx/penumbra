@@ -72,6 +72,25 @@ export const BEAM_DEFAULTS = {
   dim: null          // true: the pool counts as dim light (game rules: vision, stealth); null = from `pool`
 };
 
+/** A spotlight's name before a rename (preUpdate → update), by id. */
+const oldNames = new Map();
+
+/**
+ * A target's new name after its spotlight was renamed from `before` to `after`, or null to leave it: only a
+ * target still named after its spotlight (or the default "Spotlight target (n)") follows. "Name (10)" →
+ * "Name target (10)"; the number is the spotlight's, else the target's own.
+ */
+export function targetNameFor(before, after, current) {
+  const parse = n => { const m = String(n ?? "").trim().match(/^(.*?)\s*\((\d+)\)\s*$/); return m ? { base: m[1].trim(), num: m[2] } : { base: String(n ?? "").trim(), num: null }; };
+  const word = L("TargetName").replace(/^\S+\s*/, "") || "target";   // "Spotlight target" → "target"
+  const make = (base, num) => `${base} ${word}${num ? ` (${num})` : ""}`.trim();
+  const b = parse(before), a = parse(after), t = parse(current);
+  const auto = new Set([make(b.base, b.num), make(b.base, t.num), `${L("TargetName")}${t.num ? ` (${t.num})` : ""}`]);
+  if (!auto.has(String(current ?? "").trim()) || !a.base) return null;
+  const next = make(a.base, a.num ?? t.num);
+  return next === String(current).trim() ? null : next;
+}
+
 /** Live positions of targets being dragged (preview clones), by target id. */
 const livePos = new Map();
 
@@ -797,7 +816,19 @@ function installHooks() {
     scheduleOverlay();
   });
 
+  // Renaming a spotlight renames its target to match, while the target still has the name it was given
+  // with it ("Spotlight (10)" → "Spotlight test (10)": "Spotlight target (10)" → "Spotlight test target (10)").
+  Hooks.on("preUpdateAmbientLight", (doc, changes) => {
+    if ("name" in (changes ?? {}) && isSource(doc)) oldNames.set(doc.id, doc.name ?? "");
+  });
   Hooks.on("updateAmbientLight", (doc, changes, options, userId) => {
+    if ("name" in (changes ?? {}) && oldNames.has(doc.id)) {
+      const before = oldNames.get(doc.id);
+      oldNames.delete(doc.id);
+      const target = canvas.scene?.lights?.get(spotFlags(doc)?.targetId);
+      const name = target && userId === game.user?.id ? targetNameFor(before, doc.name, target.name) : null;
+      if (name) target.update({ name }).catch(err => console.error(`${MODULE_ID} | spot | renaming the target failed`, err));
+    }
     if (isTarget(doc)) {
       const moved = "x" in changes || "y" in changes || "elevation" in changes;
       if (moved) livePos.delete(doc.id);

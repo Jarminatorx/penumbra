@@ -455,6 +455,15 @@ check(canvas.interface.children.length === 0, "and switching it off clears it");
   check(canvas.interface.children.length === 0 && !winListeners.length, `placement over: preview and listeners gone (${canvas.interface.children.length} ${canvas.interface.children[0]?.constructor?.name}, ${winListeners.map(l => l.type)})`);
   check(/^SourceName \(\d+\)$|^PENUMBRA.Spot.SourceName \(\d+\)$/.test(src?.name ?? "") && src.config.color === undefined, `named and numbered like core's lights, no tint by default (${src?.name})`);
   check(src?.name?.match(/\((\d+)\)$/)?.[1] === tgt?.name?.match(/\((\d+)\)$/)?.[1] && /Target/i.test(tgt?.name ?? ""), `the spotlight and its target share a number (${src?.name} / ${tgt?.name})`);
+  {
+    // Renaming a spotlight renames its target while the target keeps its given name.
+    const T = "PENUMBRA.Spot.TargetName", S = "PENUMBRA.Spot.SourceName";
+    const tn = spot.targetNameFor;
+    check(tn(`${S} (10)`, "Spotlight test(10)", `${T} (10)`) === "Spotlight test target (10)", `renamed spotlight: its target follows (${tn(`${S} (10)`, "Spotlight test(10)", `${T} (10)`)})`);
+    check(tn("Spotlight test (10)", "Searchlight (10)", "Spotlight test target (10)") === "Searchlight target (10)", "renamed again: follows again");
+    check(tn("Spotlight test (10)", "Searchlight (10)", "Guard tower") === null, "a target with a name of its own is left alone");
+    check(tn("Lamp", "Beacon", "Lamp target (3)") === "Beacon target (3)", "no number on the spotlight: the target keeps its own");
+  }
   spot.armPlacement();
   fire("keydown", ev({ key: "Escape" }));
   const n1 = lights.size;

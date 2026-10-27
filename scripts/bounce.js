@@ -174,7 +174,7 @@ export function registerSettings() {
   // cover it). Kept as hidden world settings to dial in from the console: game.settings.set("penumbra", "bounce.glowGain", 2).
   for (const [k, def, min, max, step] of FIELD_SLIDERS) game.settings.register(MODULE_ID, S(k), {
     name: `PENUMBRA.Bounce.Field.${k}.Name`, hint: `PENUMBRA.Bounce.Field.${k}.Hint`,
-    scope: "world", config: false, type: Number, default: def, range: { min, max, step },
+    scope: "world", config: SHOWN_SLIDERS.has(k), type: Number, default: def, range: { min, max, step },
     onChange: () => { if (active) markFieldDirty(); }
   });
   // Outdoor bounce (directional lights): bright ground and lit wall faces spill a little light into the shade beside them.
@@ -908,14 +908,16 @@ const levelBottom = () => Number(canvas.level?.elevation?.bottom ?? 0) || 0;
  * - Soft Shadows' overlay is lifted by the field too (softHooks.extraLifts).
  */
 // Defaults from the user's tuning in Foundry (0.33.4): fill 3 / 3 squares, glow 1 / 1.4 squares, limit 0.75, colour 0.7.
-export const FIELD_LOOK = { gain: 3, nearGain: 1, cap: 0.75, hue: 0.7, reach: 3, nearReach: 1.4, face: 2, settleUpdates: 40 };
+export const FIELD_LOOK = { gain: 3, nearGain: 1, cap: 0.75, hue: 0.7, reach: 3, nearReach: 1.4, face: 2, faceReach: 1, settleUpdates: 40 };
 /** The tuning values (hidden world settings): [key, default, min, max, step], and which FIELD_LOOK value each sets. */
 const FIELD_SLIDERS = [
   ["fieldGain", 3, 0, 10, 0.1], ["fieldReach", 3, 0.5, 12, 0.25],
   ["glowGain", 1, 0, 12, 0.1], ["glowReach", 1.4, 0.25, 4, 0.05],
-  ["fieldCap", 0.75, 0.1, 1, 0.05], ["fieldHue", 0.7, 0, 2, 0.05], ["fieldFace", 2, 0, 8, 0.1]
+  ["fieldCap", 0.75, 0.1, 1, 0.05], ["fieldHue", 0.7, 0, 2, 0.05], ["fieldFace", 2, 0, 12, 0.1], ["fieldFaceReach", 1, 0.25, 4, 0.25]
 ];
-const SLIDER_LOOK = { fieldGain: "gain", fieldReach: "reach", glowGain: "nearGain", glowReach: "nearReach", fieldCap: "cap", fieldHue: "hue", fieldFace: "face" };
+const SLIDER_LOOK = { fieldGain: "gain", fieldReach: "reach", glowGain: "nearGain", glowReach: "nearReach", fieldCap: "cap", fieldHue: "hue", fieldFace: "face", fieldFaceReach: "faceReach" };
+/** Tuning sliders shown in the settings window for now (the rest stay hidden). */
+const SHOWN_SLIDERS = new Set(["fieldFace", "fieldFaceReach"]);
 /**
  * Resolution and speed by Quality (1–5): cells per grid square (finer: bounce follows thin walls, gaps and
  * pillars more closely), the most cells on the scene's longest side (cells × 320), and passes per frame while
@@ -1109,7 +1111,7 @@ function fieldTick() {
       const g = canvas.dimensions?.size ?? 100;
       f.setReach(look.reach, g);
       f.setNearReach(look.nearReach, g);
-      f.setFace(look.face);
+      f.setFace(look.face, look.faceReach);
       fieldFloor(f);
       const lights = fieldLights();
       fieldState.lights = lights.length;

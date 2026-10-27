@@ -485,7 +485,7 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
   // Tuning sliders: defaults are the built-in look; a changed one is used and marks the field dirty.
   {
     const L0 = bounce._field.fieldLook();
-    check(L0.gain === 3 && L0.nearGain === 1 && L0.reach === 3 && L0.nearReach === 1.4 && L0.cap === 0.75 && L0.hue === 0.7 && L0.face === 2,
+    check(L0.gain === 3 && L0.nearGain === 1 && L0.reach === 3 && L0.nearReach === 1.4 && L0.cap === 0.75 && L0.hue === 0.7 && L0.face === 2 && L0.faceReach === 1,
       `field look: defaults are the user's tuning (${JSON.stringify(L0)})`);
     await game.settings.set("penumbra", "bounce.toe", 0.5);
     await game.settings.set("penumbra", "bounce.spread", 2);

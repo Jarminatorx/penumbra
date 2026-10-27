@@ -118,22 +118,24 @@ uniform sampler2D uE;
 uniform sampler2D uW;
 uniform vec2 uTexel;
 uniform float uFace;
+uniform float uSteps;   // how far to look, in cells (the reach in squares × cells a square; at most 16)
 void main() {
   vec3 e = texture2D(uE, vUv).rgb;
   float self = 1.0 - texture2D(uW, vUv).r;
   if (uFace <= 0.0 || self < 0.5) { gl_FragColor = vec4(e, 1.0); return; }
-  // Walk out 2 cells in 8 directions, stopping at a wall: light only counts from this side of it.
+  // Walk out uSteps cells in 8 directions, stopping at a wall: light only counts from this side of it.
   float walls = 0.0;
   vec3 near = e;
   float cnt = 1.0;
   for (int k = 0; k < 8; k++) {
     float a = float(k) * 0.7853982;
     vec2 d = vec2(floor(cos(a) + 0.5), floor(sin(a) + 0.5));
-    for (int st = 1; st <= 2; st++) {
+    for (int st = 1; st <= 16; st++) {
+      if (float(st) > uSteps) break;
       vec2 q = vUv + d * float(st) * uTexel;
       if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) break;
       float w = texture2D(uW, q).r;
-      if (w > 0.2) { walls = max(walls, w * (st == 1 ? 1.0 : 0.5)); break; }
+      if (w > 0.2) { walls = max(walls, w * (1.0 - (float(st) - 1.0) / max(uSteps, 1.0))); break; }
       near += texture2D(uE, q).rgb;
       cnt += 1.0;
     }
@@ -283,7 +285,7 @@ export class BounceField {
     this.emitProgram = PIXI.Program.from(VERT, EMIT_FRAG);
     this.albedo = new Float32Array([0.5, 0.5, 0.5]);
     this.floor = PIXI.Texture.WHITE;
-    this.faceShader = PIXI.Shader.from(VERT, FACE_FRAG, { uE: this.E, uW: this.W, uTexel: new Float32Array([1 / w, 1 / h]), uFace: 0 });
+    this.faceShader = PIXI.Shader.from(VERT, FACE_FRAG, { uE: this.E, uW: this.W, uTexel: new Float32Array([1 / w, 1 / h]), uFace: 0, uSteps: 2 });
     this.faceMesh = new PIXI.Mesh(this.quad, this.faceShader);
     this.D = [make(type), make(type)];   // the two fields as drawn (DISP_FRAG): far, near
     this.dispShader = PIXI.Shader.from(VERT, DISP_FRAG, { uM: this.M[0], uW: this.W, uTexel: new Float32Array([1 / w, 1 / h]) });
@@ -315,10 +317,14 @@ export class BounceField {
    */
   setFloor(texture) { this.floor = texture ?? null; }
 
-  /** Lit wall faces: how much light a lit wall bounces onto the floor in front of it (0 = none). */
-  setFace(k) {
+  /**
+   * Lit wall faces: how much light a lit wall bounces onto the floor in front of it (0 = none), and how far
+   * out from the wall (squares; the same at any resolution, at most 16 cells).
+   */
+  setFace(k, reachSquares = 1) {
     const perSquare = this.gridSize / this.px;
-    this.faceShader.uniforms.uFace = Math.max(0, k) * perSquare / 2;
+    this.faceShader.uniforms.uFace = Math.max(0, k);
+    this.faceShader.uniforms.uSteps = Math.min(16, Math.max(1, Math.round(reachSquares * perSquare)));
     this.face();
   }
 

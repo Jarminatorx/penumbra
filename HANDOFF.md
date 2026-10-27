@@ -1,4 +1,4 @@
-# Penumbra handoff (0.34.3, 2026-10-25)
+# Penumbra handoff (0.34.4, 2026-10-26)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -24,9 +24,9 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 ## Restoring the code in a new session
 
-- **`penumbra-0.34.3-repo.bundle`** is a git bundle with the whole history (95 commits):
-  - `git clone penumbra-0.34.3-repo.bundle penumbra`
-- **`penumbra-0.34.3.zip`** is the release zip. It also holds the tests and test scenes.
+- **`penumbra-0.34.4-repo.bundle`** is a git bundle with the whole history (97 commits):
+  - `git clone penumbra-0.34.4-repo.bundle penumbra`
+- **`penumbra-0.34.4.zip`** is the release zip. It also holds the tests and test scenes.
 - **`penumbra-tests-0.34.3.zip`** holds the tests plus what they need to run: `scripts/`, `kit/`, `lang/`, `styles/`, `module.json`, `package.json` and `package-lock.json`.
 - The Project holds every file as well, under `penumbra/main/…`.
 
@@ -122,13 +122,13 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 **Waiting on the user:**
 
-- **Bounce light field (0.33–0.34):** confirmed by the user in Foundry: draws, no flicker, much faster than Rooms, works with Slow Doors. Tuned defaults are the user's (0.34.0). Still to confirm in Foundry (0.34.1–0.34.3): no pop as a door closes (point lights with Soft Shadows on; a light with Soft Shadows off still ignores raised walls and door panels), a raised wall's gap letting bounce under it by its height, more bounce along lit walls (`bounce.fieldFace` 2), glass casting no shadow (0.34.2), Quality 1–5 resolution and its settle speed. Later: the game-rules side (bounce counting as dim light), spotlight beam falloff in the field.
+- **Bounce light field (0.33–0.34):** confirmed by the user in Foundry: draws, no flicker, much faster than Rooms, works with Slow Doors, closing doors fade (0.34.1, "the best ever"), raised walls' gaps, glass, Quality levels. Open: lit walls (the dark edge at a wall's foot under a wide directional light should be lifted; temporary sliders Lit Walls / Lit Walls Reach in 0.34.4). Proposed and not yet answered: lights without Soft Shadows should count Slow Doors' height-carrying door copies (they're kept out of Foundry's sweeps, so with Soft Shadows off a moving door casts nothing). Later: bounce as dim light, spotlight beam falloff in the field.
 - **Defaults and tooltips spreadsheet:** `penumbra-defaults.xlsx` (settings, light defaults, scene, the light field's values, every tooltip). Rebuilt for 0.34.3 from the module itself (a throwaway script registering the settings like test/entry.test.mjs, plus the DEFAULTS objects and lang/en.json).
 - **Next from the user:** a set of Bounce notes (likely a lot of work, on their own), calendar support, and a new idea, holograms (built from the existing tools).
 - **0.29.0 confirmed by the user:** linking menu, gobo blur, Omni's warp, spin and drift, Light Grading values (then in Advanced Options).
 - **0.30.0 confirmed by the user:** Light Grading in Basic (good where it is), elevated lights' edge falloff, Swamp glow and Lava field (macros may get tweaked), the pinned tab bar.
 - **0.31.0 from the user:** slider flicker was only the gobo (fixed in 0.32: moving gobos were placed unmoved by every uniform update); the pinned head wanted tidying (done in 0.32).
-- **0.32.0 needs a first look in Foundry:** no gobo flicker on sliders / Repeat / dragging; the beam core along the axis by the lamp (`CORE_AXIS`, `CORE_NEAR`); the one-box pinned head (no gap, no jitter, no pop when the scroll bar comes); still unseen: the Gobo tab, paired spotlight names, Bounce following Brightness.
+- **0.32.0 needs a first look in Foundry:** no gobo flicker on sliders / Repeat / dragging; the beam core along the axis by the lamp (`CORE_AXIS`, `CORE_NEAR`); the one-box pinned head (no gap, no jitter, no pop when the scroll bar comes); the Gobo tab works (needs design work later), paired names work (renames followed since 0.34.4), Bounce follows Brightness. Still to check: macros and presets. The user wants new icons for all light types at some point.
 - **Link offsets turning with the token (discussed, not built):** store link offsets relative to the token's facing so they turn with it (a torch beam: lamp on the token, target linked a few squares ahead). Players adjusting offsets through the GM (a token HUD pad).
 - **Gobo warps (proposed):** animated distortion of a still image for caustics, heat shimmer, clouds and flicker (cheaper than video).
 - **Fake object shadows: branched to the "Wall Mural" chat (2026-10-26); see `wall-mural/HANDOFF.md` in the Project.** Summary: one alpha card per tile (profile image or the tile's own, height, width, base point) that turns to face each light: directional = the image stretched 35 ÷ tan(altitude); point / spot = corners projected from the lamp, capped at its reach; overhead = the tile's top-down alpha offset by height. Drawn into each nearby light's soft-shadow mask (no walls: Foundry never sees it). Two profiles (front / side) only for long objects. A basin can already be a few short Wall Height walls.
