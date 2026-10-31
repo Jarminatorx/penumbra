@@ -1,4 +1,4 @@
-# Penumbra handoff (0.35.0, 2026-10-30)
+# Penumbra handoff (0.36.0, 2026-10-31)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -31,14 +31,15 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 ## Restoring the code in a new session
 
-- **`penumbra-0.35.0-repo.bundle`** is a git bundle with the whole history:
-  - `git clone penumbra-0.35.0-repo.bundle penumbra`
-- **`penumbra-0.35.0.zip`** is the release zip. It also holds the tests and test scenes.
+- **`penumbra-0.36.0-repo.bundle`** is a git bundle with the whole history:
+  - `git clone penumbra-0.36.0-repo.bundle penumbra`
+- **`penumbra-0.36.0.zip`** is the release zip. It also holds the tests and test scenes.
 - The release zip runs its own tests (`bash test/run-all.sh`; `npm install` first for Playwright / PIXI if needed).
 - The Project holds every file as well, under `penumbra/main/…`.
 
 ## Tests
 
+- **Performance:** `node test/perf-bench.mjs` times the light field on a 144 × 96-square scene at each Quality (software GL: compare versions and parts, not frame times). Not part of run-all.
 - **Setup:**
   - `npm install` (devDeps: clipper-lib, earcut, pixi.js@7).
   - Playwright with Chromium is needed for the browser tests. It is pre-installed in the cloud workspace; set PLAYWRIGHT_PATH to override.
@@ -95,7 +96,9 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
   - emission E, walls W, the fill M (a spread: rooms fill, shade near where light lands lifts; drawn brightest-wins);
   - lit walls F (0.35, `WALLS_FRAG`): each cell looks out to the first wall in a ring of directions; a face counts by the light at its foot on this side × h² ÷ (h² + d²). Alpha marks cells clear of the wall line; drawing near a wall steps away from it (`WALLS_GLSL`). Added in the illumination layer and again in the coloration layer (lit ground brightens).
   - In bounce.js the field mode: `fieldTick` on the PIXI ticker, `fieldLights`, `fieldWalls`, `fieldMesh` (three meshes: fill and lit walls in `canvas.effects.illumination.lights`, lit walls' colour in `canvas.effects.coloration`, kept last); `schedule()` and `wallsMoving()` just mark it dirty. Visual only (no rules).
-  - Tuning: `FIELD` (bounce-field.js: texels per square, reach, passes, wall width, directions, span) and `FIELD_LOOK` (bounce.js: fill gain, cap, hue, reach, lit walls face / faceHeight / color, settle frames). `test/bounce-look.mjs` renders the user's test scene to compare with their Maya references.
+  - Tuning: `FIELD` (bounce-field.js: texels per square, reach, passes, wall width, directions, span, step, blur, keep), `FIELD_LOOK` (bounce.js: fill gain, cap, hue, reach, lit walls face / faceHeight / color) and `FIELD_QUALITY` (bounce.js: cells, passes, directions, feedMs pacing, keep, settle updates). `test/bounce-look.mjs` renders the user's test scene to compare with their Maya references.
+  - Drawing by walls (0.36): `fillSide` / `awayFromWall` (WALLS_GLSL) take each point's own side of a wall, judged from a thin, twice-as-fine copy of the wall lines (`lines`).
+  - Pacing (0.36): `markFieldDirty(walls)`; fed at most every `feedMs`; lit walls at most every other feed; walls redrawn only on wall / edge changes; masks re-feed only for `maskUsers`.
 - `bounce.js`, `bounce-geometry.js`: Bounce's Rooms method (classic), in this order:
   - lit area → pieces → `litRooms` (regions)
   - `fillShadows` and `addRegion` (only for weight ≥ 0.9, growth at most 1.35×)
@@ -130,6 +133,12 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 ## Outstanding
 
 **Shared with Slow Doors (and Heightmaps):** the Project's `shared/edge-conventions.md` (revision 2) is the common text for terms, data on edges, handshakes, hooks, shared rules and Foundry v14 findings. Penumbra follows it. **Next feature:** read `edge.lightFilter = { color, transmission, diffusion }` (Slow Doors 1.42 writes it): a per-light filter mask, drawn only with a filtered edge in reach, colour × transmission; diffusion widens the source beyond. Then set `api.handlesLightFilters = true`. Glass already casts no shadow (0.34.2); a glass-mural door carries no filter (the murals module tints it).
+
+**Performance (0.36.0):** measured and trimmed (see NOTES "0.36.0"). Needs a look in Foundry on a big scene: Quality levels, panning, a drag or door with Bounce on, an orbit. To keep in mind for the Heightmap integration:
+- Terrain input should arrive as a texture plus a change hook (as planned), worked out on the GPU and redone only when the heightmap or the light changes. The light field already shows the cost of redoing work every frame.
+- Directional lights' terrain shadows belong in their existing mask (one more pass when the light or terrain changes), not a separate per-frame pass.
+- Pace anything driven by heights moving (raising terrain live) the way the field is paced (`feedMs`).
+- Quality should set the terrain's resolution, never what a player can make out (shared rule 1).
 
 **Waiting on the user:**
 

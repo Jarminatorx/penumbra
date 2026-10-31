@@ -467,6 +467,28 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
   dirLight.initializeLightSource();
   Hooks.callAll("slowDoors.edgesChanged");
   check(bounce._field.fieldState.dirty === true && ours().length === 0, "field mode: a light re-initialized or an edge moving marks the field dirty at once");
+  // 0.36: a light changing leaves the walls (not drawn again); a wall or edge changing draws them again. A redrawn
+  // mask marks the field only for lights whose emission reads it (lamps, spotlights), not a directional light's.
+  {
+    const fs = bounce._field.fieldState;
+    fs.dirty = false; fs.wallsDirty = false;
+    dirLight.initializeLightSource();
+    const lightOnly = fs.dirty && !fs.wallsDirty;
+    fs.dirty = false; fs.wallsDirty = false;
+    Hooks.callAll("slowDoors.edgesChanged");
+    const walls = fs.dirty && fs.wallsDirty;
+    fs.dirty = false;
+    const keepField = fs.field;
+    fs.field ??= { stub: true };
+    fs.maskUsers = new Set(["AmbientLight.lamp"]);
+    softHooks.onMaskDrawn?.(dirLight.lightSource);
+    const dirMask = fs.dirty;
+    softHooks.onMaskDrawn?.({ sourceId: "AmbientLight.lamp" });
+    const lampMask = fs.dirty;
+    check(lightOnly && walls && !dirMask && lampMask, `field mode: lights alone don't redraw the walls; edges do; only lamps' and spotlights' masks refeed it (${JSON.stringify({ lightOnly, walls, dirMask, lampMask })})`);
+    fs.maskUsers = new Set();
+    fs.field = keepField;
+  }
   // Foundry empties the illumination container on every lighting refresh: the field's mesh goes straight back in
   // (else that frame is drawn without the bounce: a flicker whenever any light changes, even one that's off).
   {

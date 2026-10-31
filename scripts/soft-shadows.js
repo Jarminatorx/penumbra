@@ -297,7 +297,7 @@ function installHooks() {
   Hooks.on("lightingRefresh", () => { overlayState.dirty = true; if (visualized.size) scheduleViz(); });
   Hooks.on("penumbraVisualize", () => scheduleViz());
   // The overlay follows the view (see overlayView).
-  Hooks.on("canvasPan", () => { overlayState.dirty = true; scheduleViewRefit(); });
+  Hooks.on("canvasPan", () => { if (!overlayFits()) overlayState.dirty = true; scheduleViewRefit(); });
   Hooks.on("canvasReady", () => {
     overlayState.dirty = true;
     const ticker = canvas?.app?.ticker;
@@ -2050,7 +2050,12 @@ function insetPolygon(points, by) {
   } catch { return points; }
 }
 
-function overlayView() {
+/**
+ * The overlay's rect and density: what's on screen plus a margin, at a share of the screen's density by Quality
+ * (`overlay` in the quality table: 0.36 drew it at full density, up to 4096 a side; shadows are soft, so a coarser
+ * overlay, smoothly stretched, looks the same: a quarter of the texels at 0.5). `margin` false: the screen alone.
+ */
+function overlayView({ margin = true } = {}) {
   const d = canvas.dimensions;
   const full = d.rect ?? { x: 0, y: 0, width: d.width, height: d.height };
   const stage = canvas.stage, renderer = canvas.app?.renderer, screen = renderer?.screen;
@@ -2058,12 +2063,25 @@ function overlayView() {
   if (!(zoom > 0) || !screen?.width || !stage.pivot) {
     return { R: full, scale: Math.min(1, 3072 / Math.max(full.width, full.height)) };
   }
-  const w = screen.width / zoom, h = screen.height / zoom, m = 0.25;
+  const w = screen.width / zoom, h = screen.height / zoom, m = margin ? OVERLAY_MARGIN : 0;
   const x0 = Math.max(full.x, stage.pivot.x - w * (0.5 + m)), y0 = Math.max(full.y, stage.pivot.y - h * (0.5 + m));
   const x1 = Math.min(full.x + full.width, stage.pivot.x + w * (0.5 + m)), y1 = Math.min(full.y + full.height, stage.pivot.y + h * (0.5 + m));
   const R = { x: x0, y: y0, width: Math.max(1, x1 - x0), height: Math.max(1, y1 - y0) };
-  const density = zoom * (renderer.resolution || 1);
-  return { R, scale: Math.min(density, 4096 / Math.max(R.width, R.height)) };
+  const density = zoom * (renderer.resolution || 1) * (quality().overlay ?? 1);
+  return { R, scale: Math.min(density, OVERLAY_MAX_SIDE / Math.max(R.width, R.height)) };
+}
+const OVERLAY_MARGIN = 0.3, OVERLAY_MAX_SIDE = 3072;
+
+/**
+ * Does the overlay as composed still serve this view? Panning within its margin, at about the same zoom, needs
+ * nothing redrawn: it's placed in world coordinates (0.36: every pan step composed it again, every light).
+ */
+function overlayFits() {
+  const r = overlayState.rect;
+  if (!r || !overlayState.rt || overlayState.rt.destroyed) return false;
+  const { R, scale } = overlayView({ margin: false });
+  const ratio = scale / (overlayState.scale || 1);
+  return ratio > 0.8 && ratio < 1.25 && R.x >= r[0] - 0.5 && R.y >= r[1] - 0.5 && R.x + R.width <= r[0] + r[2] + 0.5 && R.y + R.height <= r[1] + r[3] + 0.5;
 }
 
 function overlayWanted() {
@@ -2582,6 +2600,8 @@ export function ready() {
     config: source => lightConfig(source),
     /** Draw any pending masks and the shadow overlay now (normally done just before each canvas render). */
     flush: () => { overlayState.dirty = true; flushDraws(); },
+    /** Would the overlay be composed again on the next frame (tests)? */
+    overlayDirty: () => overlayState.dirty,
     /** The shadow overlay's texture, its world rect [x, y, w, h] and texels per px (debugging). */
     overlay: () => ({ texture: overlayState.rt, rect: overlayState.rect, scale: overlayState.scale }),
     /** Print and return shader diagnostics for a light source (default: the first softened one). */

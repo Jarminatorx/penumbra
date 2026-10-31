@@ -55,7 +55,7 @@ const look = { gain: 1, cap: 0.75, hue: 0.7, reach: 3, face: 1.25, faceHeight: 1
 for (const [k, e] of [["face", "FACE"], ["faceHeight", "HEIGHT"], ["gain", "FILL"], ["reach", "REACH"], ["color", "COLOR"]]) if (env(e) !== undefined) look[k] = env(e);
 console.log("look:", JSON.stringify(look));
 
-const pngs = await page.evaluate(async ({ W, H, g, lit, walls, shapes, panels, look, cells }) => {
+const pngs = await page.evaluate(async ({ W, H, g, lit, walls, shapes, panels, look, cells, dirs, blur, debug }) => {
   const { BounceField, fieldLightShader } = await import("http://test/scripts/bounce-field.js");
   const app = new PIXI.Application({ width: 16, height: 16, preserveDrawingBuffer: true });
   const r = app.renderer;
@@ -80,16 +80,17 @@ const pngs = await page.evaluate(async ({ W, H, g, lit, walls, shapes, panels, l
   // Foundry: lights brightest-wins into the illumination (the fill too), lit walls added; × the floor.
   const comp = PIXI.Shader.from(`precision highp float; attribute vec2 aVertexPosition; attribute vec2 aTextureCoord; uniform mat3 projectionMatrix; uniform mat3 translationMatrix; varying vec2 vUv;
     void main() { vUv = aTextureCoord; gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0); }`,
-    `precision highp float; varying vec2 vUv; uniform sampler2D uD; uniform sampler2D uF; uniform sampler2D uL; uniform sampler2D uR; uniform sampler2D uC; uniform vec3 uDark; uniform vec3 uFloor;
+    `precision highp float; varying vec2 vUv; uniform sampler2D uD; uniform sampler2D uF; uniform sampler2D uL; uniform sampler2D uR; uniform sampler2D uC; uniform vec3 uDark; uniform vec3 uFloor; uniform float uDebug;
     void main() {
       float d = texture2D(uD, vUv).r;
       vec3 il = max(mix(uDark, vec3(1.0), d), texture2D(uF, vUv).rgb) + texture2D(uL, vUv).rgb;
       vec3 c = min(min(il, vec3(1.0)) * uFloor + texture2D(uC, vUv).rgb, vec3(1.0));
       if (texture2D(uR, vUv).r > 0.5) c = vec3(0.0);
+      if (uDebug > 0.5) c = texture2D(uF, vUv).rgb;
       gl_FragColor = vec4(c, 1.0);
-    }`, { uD: direct, uF: fillRT, uL: wallRT, uC: colRT, uR: roofRT, uDark: new Float32Array(dark), uFloor: new Float32Array([0.62, 0.62, 0.62]) });
+    }`, { uD: direct, uF: fillRT, uL: wallRT, uC: colRT, uR: roofRT, uDebug: debug, uDark: new Float32Array(dark), uFloor: new Float32Array([0.62, 0.62, 0.62]) });
   const compMesh = new PIXI.Mesh(quad, comp);
-  const field = new BounceField(r, { x: 0, y: 0, width: W, height: H }, g, { texelsPerSquare: cells, maxSide: 4096 });
+  const field = new BounceField(r, { x: 0, y: 0, width: W, height: H }, g, { texelsPerSquare: cells, maxSide: 4096, ...(blur ? { wallBlur: blur } : {}) });
   field.setWalls(walls.map(s => ({ ...s, block: 1 })));
   const res = [];
   for (const p of panels) {
@@ -99,11 +100,11 @@ const pngs = await page.evaluate(async ({ W, H, g, lit, walls, shapes, panels, l
     field.clear();
     field.setWalls(walls.map(s => ({ ...s, block: 1 })));
     field.setReach(look.reach, g);
-    field.setWallGlow((p.face ?? look.face) * (k ? 1 : 0), look.faceHeight, 24);
+    field.setWallGlow((p.face ?? look.face) * (k ? 1 : 0), look.faceHeight, dirs);
     field.setEmission([{ kind: "flat", polygons: lit, color: [k, k, k] }]);
     field.step(800);
     for (const [sh, rt, gain] of [[fillShader, fillRT, p.fill ?? look.gain], [wallShader, wallRT, 1], [colShader, colRT, look.color]]) {
-      Object.assign(sh.uniforms, { uField: field.drawn, uWalls: field.walls, uWallMask: field.wallMask, uFieldTexel: field.texel, uGain: gain, uCap: look.cap, uHue: look.hue, uLiftExp: 1 });
+      Object.assign(sh.uniforms, { uField: field.drawn, uWalls: field.walls, uWallMask: field.wallMask, uFieldTexel: field.texel, uLines: field.lines, uLineTexel: field.lineTexel, uGain: gain, uCap: look.cap, uHue: look.hue, uLiftExp: 1 });
       r.render(new PIXI.Mesh(quad, sh), { renderTexture: rt, clear: true });
     }
     comp.uniforms.uFloor = new Float32Array(tint.map(v => 0.62 * v));
@@ -120,7 +121,7 @@ const pngs = await page.evaluate(async ({ W, H, g, lit, walls, shapes, panels, l
   const c = cv.getContext("2d"); c.fillStyle = "#111"; c.fillRect(0, 0, cv.width, cv.height);
   imgs.forEach((im, k) => { const x = (k % 2) * w, y = Math.floor(k / 2) * (h + 20) + 20; c.drawImage(im, x, y); c.fillStyle = "#ddd"; c.font = "14px sans-serif"; c.fillText(panels[k].label, x + 6, y - 5); });
   return cv.toDataURL("image/png");
-}, { W, H, g, lit, walls, shapes, panels, look, cells: env("CELLS") ?? 4 });
+}, { W, H, g, lit, walls, shapes, panels, look, cells: env("CELLS") ?? 2, dirs: env("DIRS") ?? 12, blur: env("BLUR") ?? 0, debug: env("DEBUGFILL") ?? 0 });
 fs.writeFileSync(out, Buffer.from(pngs.split(",")[1], "base64"));
 console.log(`look sheet: ${out}`);
 await browser.close();

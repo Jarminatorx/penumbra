@@ -350,10 +350,12 @@ const result = await page.evaluate(async () => {
   clone.document.id = null;
   spot.lightSource.active = false;
   canvas.lighting.preview.addChild(Object.assign(new PIXI.Container(), clone));
+  Hooks.callAll("refreshAmbientLight", clone);   // as Foundry does for a drag clone
   tick();
   check("drag: the volume follows the clone", JSON.stringify(diag("spot")?.origin) === "[520,140]", { before, now: diag("spot") });
   canvas.lighting.preview.removeChildren();
   spot.lightSource.active = true;
+  Hooks.callAll("destroyAmbientLight", clone); Hooks.callAll("lightingRefresh");
   tick();
   check("drop: back to the saved light", JSON.stringify(diag("spot")?.origin) === JSON.stringify(before));
 
@@ -361,17 +363,20 @@ const result = await page.evaluate(async () => {
   const point = lights[0];
   const ghost = Object.assign(new PIXI.Container(), { document: { ...point.document, x: 260, y: 330 }, isPreview: true, _original: point, lightSource: null });
   canvas.lighting.preview.addChild(ghost);
+  Hooks.callAll("refreshAmbientLight", ghost);
   tick();
   const pd = diag("point");
   check("drag without a preview light: proxy at the clone's place", pd?.from === "proxy" && JSON.stringify(pd.origin) === "[260,330]", pd);
-  canvas.lighting.preview.removeChildren(); tick();
+  canvas.lighting.preview.removeChildren(); Hooks.callAll("destroyAmbientLight", ghost); tick();
   check("proxy gone after the drop", diag("point")?.from === "saved" && JSON.stringify(diag("point")?.origin) === "[200,300]", diag("point"));
 
   // Saved update turning a light off (flags changed in place, as updateSource does).
   lights[0].document.flags.penumbra.volumes.enabled = false;
+  Hooks.callAll("updateAmbientLight", lights[0].document, { flags: { penumbra: { volumes: { enabled: false } } } });
   tick();
   check("saved change applies", !diag("point"));
   lights[0].document.flags.penumbra.volumes.enabled = true;
+  Hooks.callAll("updateAmbientLight", lights[0].document, { flags: { penumbra: { volumes: { enabled: true } } } });
   tick(2); app.render();
 
   // Daylight: dimmer.

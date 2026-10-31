@@ -628,8 +628,8 @@ function waitForWalls() {
 
 function schedule(gap = throttle()) {
   if (!active) return;
-  // Field mode: fed again on the next frame (it's cheap; nothing is planned).
-  if (fieldMode()) { markFieldDirty(); return; }
+  // Field mode: fed again on the next frame (nothing is planned); a light changing leaves the walls as they are.
+  if (fieldMode()) { markFieldDirty(false); return; }
   if (state.timer) {
     // A faster request wins (a light moved while an orbit step waits).
     if (gap >= state.timerGap) return;
@@ -911,7 +911,7 @@ const levelBottom = () => Number(canvas.level?.elevation?.bottom ?? 0) || 0;
 // it was most of the blobby brightening); lit walls glow onto the floor in front of them (face), as if walls were
 // faceHeight squares tall (the glow halves that far out), added to the light and, × color, to its colour layer.
 // The 0.33–0.34 short glow field (nearGain, nearReach) is gone: lit walls replace it.
-export const FIELD_LOOK = { gain: 1, cap: 0.75, hue: 0.7, reach: 3, face: 1.25, faceHeight: 1, color: 0.5, settleUpdates: 40 };
+export const FIELD_LOOK = { gain: 1, cap: 0.75, hue: 0.7, reach: 3, face: 1.25, faceHeight: 1, color: 0.5 };
 /**
  * The tuning values (hidden world settings): [key, default, min, max, step], and which FIELD_LOOK value each
  * sets. Keys whose meaning changed in 0.35 are new keys, so values dialled in for the old method don't carry over
@@ -930,11 +930,16 @@ const SHOWN_SLIDERS = new Set(["fieldFill", "wallGlow", "wallGlowHeight"]);
  * pillars more closely), the most cells on the scene's longest side (cells × 320), and passes per frame while
  * it settles. Bounce is drawn only (it never decides what anyone can see), so Quality may sharpen it.
  */
-export const FIELD_QUALITY = { cells: [2, 2.5, 3, 3.5, 4], passes: [16, 20, 24, 28, 32], wallDirs: [8, 12, 16, 20, 24], sidePerCell: 320 };
+// 0.36 (performance pass, measured on a 144 × 96-square scene): cells 2, 2.5, 3, 3.5, 4 → 2, 2, 2, 2.5, 3. The
+// fill's work grows with cells⁴ (cells² texels, each settling over (cells ÷ 2)² as many updates), lit walls' with
+// cells³ × directions: Quality 3 is now about 9× cheaper, Quality 5 about 6×. The gentle fade the finer fields
+// gave (they settled slowly) comes from `keep` instead. Updates while things keep changing (a drag, a door, an
+// orbit) are paced by feedMs, and lit walls by twice that (always worked out once things stop).
+export const FIELD_QUALITY = { cells: [2, 2, 2, 2.5, 3], passes: [12, 16, 20, 24, 28], wallDirs: [8, 10, 12, 14, 16], feedMs: [100, 80, 66, 50, 33], keep: 0.85, sidePerCell: 320, settleUpdates: 45 };
 function fieldRes() {
   const q = Math.min(5, Math.max(1, qualityLevel() || 3)) - 1;
   const cells = FIELD_QUALITY.cells[q];
-  return { cells, maxSide: Math.round(cells * FIELD_QUALITY.sidePerCell), passes: FIELD_QUALITY.passes[q], wallDirs: FIELD_QUALITY.wallDirs[q] };
+  return { cells, maxSide: Math.round(cells * FIELD_QUALITY.sidePerCell), passes: FIELD_QUALITY.passes[q], wallDirs: FIELD_QUALITY.wallDirs[q], feedMs: FIELD_QUALITY.feedMs[q] };
 }
 /**
  * The field's look now: FIELD_LOOK with the tuning values (the settings window's unsaved ones first), the
@@ -949,16 +954,20 @@ function fieldLook() {
   out.liftExp = 2 ** (1 - 2 * Math.min(1, Math.max(0, num(look.toe, 0.5))));
   return out;
 }
-const fieldState = { field: null, key: null, dirty: true, settle: 0, mesh: null, wallMesh: null, colourMesh: null, floorTex: null, floorSrc: null, ms: 0, updates: 0, lights: 0, container: null, colourIn: null, missing: null };
+const fieldState = { field: null, key: null, dirty: true, wallsDirty: true, look: null, fedAt: -Infinity, litAt: -Infinity, maskUsers: new Set(), settle: 0, mesh: null, wallMesh: null, colourMesh: null, floorTex: null, floorSrc: null, ms: 0, updates: 0, lights: 0, container: null, colourIn: null, missing: null };
 export const fieldMode = () => worldGet("method") !== "rooms";
-const fieldPasses = () => fieldRes().passes;
 
 /** The ticker fieldTick runs on (the canvas's, from canvasReady to teardown). */
 const fieldTicker = { on: null, remove() { try { this.on?.remove?.(fieldTick); } catch { /* gone */ } this.on = null; } };
 
-/** Something the field depends on changed: fed again on the next frame. */
-function markFieldDirty() {
+/**
+ * Something the field depends on changed: fed again on the next frame (paced while changes keep coming).
+ * `walls`: the walls changed too (drawn again); lights, masks and settings alone leave them.
+ */
+function markFieldDirty(walls = true) {
   fieldState.dirty = true;
+  if (walls) fieldState.wallsDirty = true;
+  fieldState.look = null;
   if (state.sources.size) { clearSources(); try { canvas.perception?.update?.({ refreshLighting: true }); } catch { /* no canvas */ } }
 }
 
@@ -972,8 +981,9 @@ function ensureField() {
   try {
     fieldState.field = new BounceField(r, { x: rect.x, y: rect.y, width: rect.width, height: rect.height }, g, { texelsPerSquare: cells, maxSide });
     fieldState.key = key;
+    fieldState.field.setKeep(FIELD_QUALITY.keep);
   } catch (err) { console.error(`${MODULE_ID} | bounce | field failed to start`, err); fieldState.field = null; }
-  fieldState.dirty = true;
+  fieldState.dirty = true; fieldState.wallsDirty = true;
   return fieldState.field;
 }
 
@@ -1009,8 +1019,9 @@ function fieldLights() {
     // which Foundry's own shape leaves out, shadow its emission too, softly (a closing door dims it gradually).
     let mask = null;
     try { const m = softHooks.maskOf?.(e.source); if (m?.texture && m.rect?.length === 4) mask = { texture: m.texture, rect: [...m.rect] }; } catch { /* none */ }
-    if (e.kind === "spot") out.push({ kind: "flat", polygons: [hard], color: color.map(v => v * 0.8), floorMix, mask });
-    else out.push({ kind: "lamp", polygons: [hard], x: d.x, y: d.y, bright: Number(d.bright) || 0, dim: Math.max(Number(d.dim) || 0, Number(d.bright) || 0), color, floorMix, mask });
+    const sourceId = e.source?.sourceId;
+    if (e.kind === "spot") out.push({ kind: "flat", polygons: [hard], color: color.map(v => v * 0.8), floorMix, mask, sourceId });
+    else out.push({ kind: "lamp", polygons: [hard], x: d.x, y: d.y, bright: Number(d.bright) || 0, dim: Math.max(Number(d.dim) || 0, Number(d.bright) || 0), color, floorMix, mask, sourceId });
   }
   return out;
 }
@@ -1097,7 +1108,7 @@ function fieldMesh(f) {
       .addAttribute("aVertexPosition", new Float32Array([r.x, r.y, r.x + r.width, r.y, r.x + r.width, r.y + r.height, r.x, r.y + r.height]), 2)
       .addAttribute("aTextureCoord", new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2)
       .addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
-    const m = new PIXI.Mesh(geom, fieldLightShader({ uPart: part, uField: f.drawn, uWalls: f.walls, uWallMask: f.wallMask, uFieldTexel: f.texel, uGain: FIELD_LOOK.gain, uCap: FIELD_LOOK.cap, uHue: FIELD_LOOK.hue }));
+    const m = new PIXI.Mesh(geom, fieldLightShader({ uPart: part, uField: f.drawn, uWalls: f.walls, uWallMask: f.wallMask, uFieldTexel: f.texel, uLines: f.lines, uLineTexel: f.lineTexel, uGain: FIELD_LOOK.gain, uCap: FIELD_LOOK.cap, uHue: FIELD_LOOK.hue }));
     m.eventMode = "none";
     m.blendMode = blend;
     m.name = `${MODULE_ID}-bounce-${name}`;
@@ -1126,30 +1137,42 @@ function fieldTick() {
   const f = ensureField();
   if (!f) return;
   const t0 = performance.now();
-  const look = fieldLook();
-  if (fieldState.dirty) {
+  // The look (settings, the scene's Lift and Spread) only changes with something that marks the field dirty.
+  const look = fieldState.look ??= fieldLook();
+  const res = fieldRes();
+  // Paced: while changes keep coming (a drag, a door sliding, an orbit), fed at most every feedMs.
+  if (fieldState.dirty && t0 - fieldState.fedAt >= res.feedMs) {
     fieldState.dirty = false;
+    fieldState.fedAt = t0;
     try {
       const g = canvas.dimensions?.size ?? 100;
       f.setReach(look.reach, g);
-      f.setWallGlow(look.face, look.faceHeight, fieldRes().wallDirs);
+      f.setWallGlow(look.face, look.faceHeight, res.wallDirs);
       fieldFloor(f);
       const lights = fieldLights();
       fieldState.lights = lights.length;
+      fieldState.maskUsers = new Set(lights.filter(l => l.mask).map(l => l.sourceId));
       f.setEmission(lights);
-      f.setWalls(fieldWalls(levelBottom()));
+      // Walls only when they changed (a light moving leaves them; they're a Graphics of every wall to build).
+      if (fieldState.wallsDirty) { fieldState.wallsDirty = false; f.setWalls(fieldWalls(levelBottom())); }
       // Finer cells take more passes to spread as far ((cells ÷ 2)² as many): settle for longer, not more per frame.
       const perSquare = (canvas.dimensions?.size ?? 100) / f.px;
-      fieldState.settle = Math.round(FIELD_LOOK.settleUpdates * Math.min(10, Math.max(1, (perSquare / 2) ** 2)));
+      fieldState.settle = Math.round(FIELD_QUALITY.settleUpdates * Math.min(10, Math.max(1, (perSquare / 2) ** 2)));
     } catch (err) { console.error(`${MODULE_ID} | bounce | field feed failed`, err); }
   }
+  // Lit walls (the heaviest pass) at most every other feed while changes keep coming, and always once they stop.
+  if (f.wallsStale && (!fieldState.dirty || t0 - fieldState.litAt >= 2 * res.feedMs)) {
+    fieldState.litAt = t0;
+    try { f.litWalls(); } catch (err) { console.error(`${MODULE_ID} | bounce | lit walls failed`, err); }
+    if (!fieldState.settle) softHooks.liftsChanged?.();
+  }
   if (fieldState.settle > 0) {
-    f.step(fieldPasses());
+    f.step(res.passes);
     f.resolve(look.gain, look.cap, look.liftExp);
     fieldState.settle--;
     fieldState.updates++;
-    // Soft Shadows' overlay is lifted by the field: composed again as it settles (every 4th update, and the last).
-    if (fieldState.settle % 4 === 0) softHooks.liftsChanged?.();
+    // Soft Shadows' overlay is lifted by the field: composed again as it settles (every 8th update, and the last).
+    if (fieldState.settle % 8 === 0) softHooks.liftsChanged?.();
   }
   const mesh = fieldMesh(f);
   if (mesh) {
@@ -1157,7 +1180,7 @@ function fieldTick() {
     const show = fieldState.lights > 0 || fieldState.settle > 0;
     for (const m of [fieldState.mesh, fieldState.wallMesh, fieldState.colourMesh]) {
       const u = m.shader.uniforms;
-      u.uField = f.drawn; u.uWalls = f.walls; u.uWallMask = f.wallMask; u.uFieldTexel = f.texel;
+      u.uField = f.drawn; u.uWalls = f.wallsTexture; u.uWallMask = f.wallMask; u.uFieldTexel = f.texel; u.uLines = f.lines; u.uLineTexel = f.lineTexel;
       u.uGain = m === fieldState.colourMesh ? look.color : look.gain;
       u.uCap = look.cap; u.uHue = look.hue; u.uLiftExp = look.liftExp;
       u.uDark.set(dark); u.uBright.set(bright);
@@ -1456,13 +1479,18 @@ export function init() {
   });
   Hooks.on("penumbraVisualize", () => drawDebug());
   Hooks.on("renderSettingsConfig", roomsOnlySettings);
+  // Soft Shadows' Default Wall Height sets how much bounce a wall stops: the field's walls are drawn again.
+  const wallHeightKey = key => /softShadows\.wallHeight$/.test(String(key ?? ""));
+  Hooks.on("updateSetting", setting => { if (fieldMode() && wallHeightKey(setting?.key)) markFieldDirty(true); });
+  Hooks.on("penumbraSettingsPreview", key => { if (fieldMode() && (key === null || wallHeightKey(key))) markFieldDirty(true); });
   // Live: the settings window's unsaved values, and the world switch without a reload.
   Hooks.on("penumbraSettingsPreview", key => { if (!key || key.startsWith(`${FEATURE}.`)) schedule(0); });
   liveSwitch(FEATURE, () => schedule(0));
   // The halo follows a directional light's mask whenever Soft Shadows redraws it.
   softHooks.onMaskDrawn = source => {
-    // The field's emission reads lights' masks: fed again once one is redrawn (a door moving: every frame).
-    if (fieldMode() && fieldState.field) fieldState.dirty = true;
+    // The field's emission reads lamps' and spotlights' masks: fed again once one of those is redrawn (a door
+    // moving: every frame). Other lights' masks (a directional light's, a light that doesn't bounce) change nothing.
+    if (fieldMode() && fieldState.field && fieldState.maskUsers.has(source?.sourceId)) markFieldDirty(false);
     if (state.sources.size) followMasks(source);
   };
   Hooks.on("penumbraQuality", () => { if (active) followMasks(); });

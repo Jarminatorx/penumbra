@@ -179,6 +179,10 @@ function makeShader(part, q) {
 }
 
 function scheduleSync() { state.dirty = true; }
+/** Something about the lights may have changed: they're looked over on the next frame (0.36: every frame). */
+function checkLights() { state.check = true; }
+/** Looked over anyway this often (ms), in case a change came by a way no hook reports. */
+const CHECK_MS = 500;
 
 /**
  * One light's display objects:
@@ -475,7 +479,7 @@ function sync() {
       if (fresh) destroyEntry(e);
       continue;
     }
-    Object.assign(e, { key, points, pointCount: points?.length, obj: light });
+    Object.assign(e, { key, points, pointCount: points?.length, obj: light, drawnOnce: false });
     state.entries.set(id, e);
     seen.add(id);
   }
@@ -550,7 +554,14 @@ function tick() {
   }
   try {
     pollSheets();
-    sync();
+    // Looked over only when something may have changed (a light refreshed, created, updated, a sheet open for
+    // live editing), or every CHECK_MS: going over every light every frame (its settings, a key of its state)
+    // cost in big scenes.
+    if (state.dirty || state.check || sheets.size || t0 - (state.syncedAt ?? -Infinity) >= CHECK_MS) {
+      state.check = false;
+      state.syncedAt = t0;
+      sync();
+    }
   } catch (err) {
     // Never silently: once per session in the console (and to the GM), then keep trying each frame.
     if (!state.failed) {
@@ -570,8 +581,14 @@ function tick() {
   const base = sceneAlpha(darkness, setting("daylight"), 1);
   const view = viewRect();
   const density = zoom * res * Q.resolution;   // texture px per scene px for the soft part
-  let softPx = 0, motesPx = 0;
-  for (const e of state.entries.values()) {
+  // The soft part (rays, mist, glow; low resolution) every `every` frames, the lights taking turns; at once when
+  // the view moves, a light is (re)built or its sheet is open. Its noise drifts slowly, so 30 or 20 updates a
+  // second look the same; the motes stay at full rate.
+  const every = Math.max(1, Q.every ?? 1);
+  const viewKey = `${view ? view.map(v => Math.round(v)).join(",") : ""}|${density.toFixed(4)}`;
+  state.frame = (state.frame ?? 0) + 1;
+  let softPx = 0, motesPx = 0, turn = 0;
+  for (const [id, e] of state.entries) {
     // Beam samples from how long the beam looks where it's drawn (hysteresis: no flicker while zooming).
     if (e.beam) e.samples = beamSamples(e.beam.dist * density, Q.maxSamples, e.samples);
     setUniforms(e, { uTime: time, uPx: px, uOctaves: Q.octaves, uSamples: e.samples ?? Q.maxSamples, uAlpha: base * (e.intensity ?? 1) * scalesFor(e.doc).glow });
@@ -579,7 +596,13 @@ function tick() {
     const onScreen = view ? intersectRect(e.rect, view) : e.rect;
     const screenPx = onScreen ? onScreen[2] * onScreen[3] * (zoom * res) ** 2 : 0;
     if (e.reduced) {
-      softPx += renderSoft(e, view, density);
+      const due = every === 1 || !e.drawnOnce || e.viewKey !== viewKey || sheets.has(id) || (state.frame + turn) % every === 0;
+      turn++;
+      if (due) {
+        softPx += renderSoft(e, view, density);
+        e.viewKey = viewKey;
+        e.drawnOnce = true;
+      }
       motesPx += screenPx;
     } else {
       softPx += screenPx;
@@ -1041,10 +1064,12 @@ export function init() {
   Hooks.on("canvasReady", drawRoot);
   Hooks.on("canvasTearDown", () => { tearDown(); overrides.clear(); coreLive.clear(); sheets.clear(); proxies.clear(); previewOff.clear(); stopWatch(); });
   Hooks.on("sightRefresh", () => applyVisionFilter());
-  Hooks.on("updateAmbientLight", onLightChange);
+  Hooks.on("updateAmbientLight", (...args) => { checkLights(); onLightChange(...args); });
+  for (const h of ["lightingRefresh", "refreshAmbientLight", "createAmbientLight", "deleteAmbientLight", "destroyAmbientLight", "penumbraLive", "penumbraSheetPreview"]) Hooks.on(h, checkLights);
   Hooks.on("updateScene", (scene) => { if (scene === canvas.scene) scheduleSync(); });
   Hooks.on("renderAmbientLightConfig", onRenderLightConfig);
   Hooks.on("closeAmbientLightConfig", app => {
+    checkLights();
     const id = (app.document ?? app.object)?.id;
     if (id) { overrides.delete(id); coreLive.delete(id); sheets.delete(id); previewOff.delete(id); }
   });

@@ -378,8 +378,18 @@ const result = await page.evaluate(async () => {
     const W = canvas.app.renderer.screen.width / 2, H = canvas.app.renderer.screen.height / 2;
     const px = canvas.app.renderer.extract.pixels(texture);
     const o = (Math.floor((250 - rect[1]) * scale) * texture.width + Math.floor((20 - rect[0]) * scale)) * 4;
-    out.view = { rect: [...rect].map(Math.round), scale, expectW: Math.round(W * 1.5), texW: texture.width, lit: +(px[o] / 255).toFixed(3), screen: [W * 2, H * 2] };
-    // (250 is outside a 32-px view: check a point inside instead.)
+    out.view = { rect: [...rect].map(Math.round), scale, expectW: Math.round(W * 1.6), texW: texture.width, lit: +(px[o] / 255).toFixed(3), screen: [W * 2, H * 2] };
+
+    // Panning a little (within the margin): nothing to compose; far, or zooming: composed again.
+    {
+      const pan = (x, y, z = 2) => { flushDraws0(); canvas.stage = { scale: { x: z, y: z }, pivot: { x, y } }; Hooks.callAll("canvasPan"); return api.overlayDirty(); };
+      function flushDraws0() { api.flush(); }
+      const small = pan(22, 101);
+      const far = pan(220, 101);
+      const zoom = pan(220, 101, 3);
+      out.panFit = { small, far, zoom };
+      canvas.stage = { scale: { x: 2, y: 2 }, pivot: { x: 20, y: 100 } }; Hooks.callAll("canvasPan"); api.flush();
+    }    // (250 is outside a 32-px view: check a point inside instead.)
     const o2 = (Math.floor((100 - rect[1]) * scale) * texture.width + Math.floor((20 - rect[0]) * scale)) * 4;
     out.view.atCentre = { r: +(px[o2] / 255).toFixed(3), g: +(px[o2 + 1] / 255).toFixed(3) };
     delete canvas.stage;
@@ -725,8 +735,10 @@ expect(result.dirLike?.shadowEast > 0.95 && result.dirLike.litWest < 0.05 && res
 }
 expect(JSON.stringify(result.dirLike?.rect) === JSON.stringify(result.dirLike?.expectRect),
   `light shaders map their vUvs to the mask rect (penumbraRect ${JSON.stringify(result.dirLike?.rect)})`);
-expect(result.view && result.view.scale === 2 && Math.abs(result.view.rect[2] - result.view.expectW) <= 1 && result.view.texW === Math.ceil(result.view.rect[2] * 2) && result.view.atCentre.g > 0.8,
-  `overlay follows the view: rect = what's on screen + margin, 2 texels per px when zoomed ×2 (${JSON.stringify(result.view)})`);
+expect(result.view && result.view.scale >= 1 && result.view.scale <= 1.5 && Math.abs(result.view.rect[2] - result.view.expectW) <= 1 && Math.abs(result.view.texW - result.view.rect[2] * result.view.scale) <= 2 && result.view.atCentre.g > 0.8,
+  `overlay follows the view: rect = what's on screen + a 30% margin, at half to ¾ of the screen's density by Quality (zoomed ×2: 1–1.5 texels per px) (${JSON.stringify(result.view)})`);
+{ const p = result.panFit ?? {};
+  expect(p.small === false && p.far === true && p.zoom === true, `the overlay isn't composed again for a pan within its margin; it is past it, or for a zoom (${JSON.stringify(p)})`); }
 expect(result.releasedOnDestroy, "mask texture freed on destroy");
 expect(result.sheet?.bulbDiameter === 0.5 && result.sheet.oldRadius === 1, `bulb size is a diameter (0.27.0); an older radius still reads as one (${result.sheet?.bulbDiameter}, ${result.sheet?.oldRadius})`);
 expect(result.ring?.drawn && Math.abs(result.ring.w - 2 * result.ring.size * 100) < 6 && Math.abs(result.ring.cx - 20) < 2 && result.ring.goneWhenOff && result.ring.hiddenOffLayer && Math.abs(result.ring.whenOff - result.ring.w) < 2,

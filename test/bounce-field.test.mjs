@@ -110,6 +110,8 @@ await page.evaluate(async ({ W, H, g, cells, face }) => {
       this.lightShader.uniforms.uWalls = field.walls;
       this.lightShader.uniforms.uWallMask = field.wallMask;
       this.lightShader.uniforms.uFieldTexel = field.texel;
+      this.lightShader.uniforms.uLines = field.lines;
+      this.lightShader.uniforms.uLineTexel = field.lineTexel;
       r.render(this.lightMesh, { renderTexture: this.lightRT, clear: true });
       const w = Math.round(W * scale), h = Math.round(H * scale);
       this.lookMesh.scale.set(w, h);
@@ -263,7 +265,7 @@ check(sealed < 0.002, `sealed room: no bounce from the directional light (max me
     f2.setEmission([{ kind: "flat", polygons: [lit], color: [1, 1, 1] }]);
     f2.setWallGlow(1.25, 1, 24);
     // Read lit walls as drawn (÷ smoothed openness): part 2 with gain 1, no hue = the glow's brightness.
-    const sh = T.FL({ uPart: 2, uGain: 1, uHue: 0, uWalls: f2.walls, uWallMask: f2.wallMask, uFieldTexel: f2.texel });
+    const sh = T.FL({ uPart: 2, uGain: 1, uHue: 0, uWalls: f2.walls, uWallMask: f2.wallMask, uFieldTexel: f2.texel, uLines: f2.lines, uLineTexel: f2.lineTexel });
     const S = 0.2, w = 24 * g * S, h = 24 * g * S;
     const quad = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array([0, 0, w, 0, w, h, 0, h]), 2)
       .addAttribute("aTextureCoord", new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2).addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
