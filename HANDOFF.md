@@ -31,7 +31,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 ## Restoring the code in a new session
 
-- **`penumbra-0.34.7-repo.bundle`** is a git bundle with the whole history (101 commits):
+- **`penumbra-0.34.7-repo.bundle`** is a git bundle with the whole history (102 commits, the last two handoff-only):
   - `git clone penumbra-0.34.7-repo.bundle penumbra`
 - **`penumbra-0.34.7.zip`** is the release zip. It also holds the tests and test scenes.
 - The release zip runs its own tests (`bash test/run-all.sh`; `npm install` first for Playwright / PIXI if needed).
