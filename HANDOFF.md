@@ -1,4 +1,4 @@
-# Penumbra handoff (0.34.7, 2026-10-26)
+# Penumbra handoff (0.34.7, 2026-10-30)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -22,12 +22,19 @@ On top of those it has:
 
 It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
+## Related work (other chats and Project folders)
+
+- **Slow Doors** (door animation, glass with Tint and Frost): its own chat; not in this Project. Its source isn't here. Shared rules live in `shared/edge-conventions.md` (revision 2, plus a 2026-10-30 Slow Doors note: `api.doorPieces(door)`, and a glass-mural door carries no `lightFilter`). Slow Doors 1.42.0 writes `edge.lightFilter` and fires `slowDoors.edgesChanged`.
+- **Wall Murals** (`penumbra-wall-murals`, the "Wall Mural" chat): fake object shadows, images on walls. Handoff `wall-mural/HANDOFF.md`, code under `penumbra-wall-murals/` in this Project.
+- **Panel kit** (the shared UI kit, its own "UI kit" chat): `panel-kit/` in this Project (`kit.js`, `README.md`, `INSTALL.md`, `NEXT.md`). Vendored into Penumbra as `kit/` with prefix `pn`; never edited here.
+- **Heightmap Elevation** (`heightmap-elevation`): the user's next module after Penumbra; Penumbra should light it later (2.5D).
+
 ## Restoring the code in a new session
 
 - **`penumbra-0.34.7-repo.bundle`** is a git bundle with the whole history (100 commits):
   - `git clone penumbra-0.34.7-repo.bundle penumbra`
 - **`penumbra-0.34.7.zip`** is the release zip. It also holds the tests and test scenes.
-- **`penumbra-tests-0.34.3.zip`** holds the tests plus what they need to run: `scripts/`, `kit/`, `lang/`, `styles/`, `module.json`, `package.json` and `package-lock.json`.
+- The release zip runs its own tests (`bash test/run-all.sh`; `npm install` first for Playwright / PIXI if needed).
 - The Project holds every file as well, under `penumbra/main/…`.
 
 ## Tests
@@ -118,7 +125,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 ## Outstanding
 
-**Shared with Slow Doors (and Heightmaps):** the Project's `shared/edge-conventions.md` (revision 1) is the common text for terms, data on edges, handshakes, hooks, shared rules and Foundry v14 findings. Penumbra follows it. Next agreed step: read `edge.lightFilter = { color, transmission, diffusion }` (an optional per-light filter mask, drawn only with a filtered edge in reach; diffusion widens the source beyond), then set `api.handlesLightFilters = true`. Waiting on the user to agree the shape with the Slow Doors chat.
+**Shared with Slow Doors (and Heightmaps):** the Project's `shared/edge-conventions.md` (revision 2) is the common text for terms, data on edges, handshakes, hooks, shared rules and Foundry v14 findings. Penumbra follows it. **Next feature:** read `edge.lightFilter = { color, transmission, diffusion }` (Slow Doors 1.42 writes it): a per-light filter mask, drawn only with a filtered edge in reach, colour × transmission; diffusion widens the source beyond. Then set `api.handlesLightFilters = true`. Glass already casts no shadow (0.34.2); a glass-mural door carries no filter (the murals module tints it).
 
 **Waiting on the user:**
 
