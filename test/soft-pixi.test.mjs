@@ -324,6 +324,9 @@ const result = await page.evaluate(async () => {
     const W = texture.width;
     const at = (x, y) => { const i = Math.floor((x - rect[0]) * scale), j = Math.floor((y - rect[1]) * scale), o = (j * W + i) * 4; return { r: +(px[o] / 255).toFixed(3), g: +(px[o + 1] / 255).toFixed(3) }; };
     out.overlay = { umbra: at(0, -300), nearUmbra: at(0, -180), lit: at(20, 250), outside: at(-500, 100), visible: !!canvas.interface.children.find(c => c.visible && c.shader?.uniforms?.uStrength > 0) };
+    // Under Volumetrics (zIndex −1000) whichever way the interface sorts: shadows darken the floor, not the air.
+    const ov = canvas.interface.children.find(c => c.name === "penumbra-shadow-overlay");
+    out.overlay.order = { found: !!ov, z: ov?.zIndex, sort: ov?.sort, elevation: ov?.elevation, sortLayer: ov?.sortLayer };
     // A second, unsoftened light (an emission cone) over the umbra lights it: MAX merge.
     const cone = new foundry.canvas.sources.PointLightSource({ sourceId: "AmbientLight.cone" });
     cone.initialize({ x: 0, y: -300, bright: 50, dim: 100, walls: true, angle: 90, disabled: false });
@@ -662,6 +665,9 @@ expect(result.meshIsLitShape, "render mesh built from the light's shape");
     `shadow overlay texture: shadow = darkness × potential − light (lit = 1, so it cancels other lights' missing light); full near the light, fading towards its radius, nothing outside (${JSON.stringify(o)}, expected umbra ${umbraPot.toFixed(3)})`);
 }
 expect(result.overlay?.umbraWithCone?.r > 0.95, "another (unsoftened) light lights this light's umbra: lights merge with MAX");
+{ const o = result.overlay?.order ?? {};
+  expect(o.found && [o.z, o.sort, o.elevation, o.sortLayer].every(v => v < -1000),
+    `the shadow overlay sorts under Volumetrics (−1000) in the interface: it darkens the floor, not the air above it (${JSON.stringify(o)})`); }
 { const w = result.overlay?.umbraWithLift ?? {}, base = result.overlay?.umbra ?? {};
   expect(Math.abs(w.r - Math.max(base.r, 0.4)) < 0.02 && Math.abs(w.g - Math.max(base.g, 0.4)) < 0.02,
     `a lift-only light (Bounce) lifts the umbra by its share, light and range alike (${JSON.stringify(w)}, umbra ${JSON.stringify(base)})`); }

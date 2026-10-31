@@ -1,4 +1,4 @@
-# Penumbra handoff (0.34.7, 2026-10-30)
+# Penumbra handoff (0.35.0, 2026-10-30)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -31,9 +31,9 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 ## Restoring the code in a new session
 
-- **`penumbra-0.34.7-repo.bundle`** is a git bundle with the whole history (102 commits, the last two handoff-only):
-  - `git clone penumbra-0.34.7-repo.bundle penumbra`
-- **`penumbra-0.34.7.zip`** is the release zip. It also holds the tests and test scenes.
+- **`penumbra-0.35.0-repo.bundle`** is a git bundle with the whole history:
+  - `git clone penumbra-0.35.0-repo.bundle penumbra`
+- **`penumbra-0.35.0.zip`** is the release zip. It also holds the tests and test scenes.
 - The release zip runs its own tests (`bash test/run-all.sh`; `npm install` first for Playwright / PIXI if needed).
 - The Project holds every file as well, under `penumbra/main/…`.
 
@@ -91,7 +91,11 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
   - Bulb rings are drawn on the interface layer.
 - `spot.js`, `spot-geometry.js`: spotlights (lamp plus target, sweep, the target's own Follow).
 - `directional.js`, `directional-geometry.js`: directional lights (rotation, altitude, orbit).
-- `bounce-field.js`: Bounce's light field (0.33, the default method): emission, walls and a spread on small GPU textures (`BounceField`), drawn by `fieldLightShader`. In bounce.js the field mode (`fieldTick` on the PIXI ticker, `fieldLights`, `fieldWalls`, `fieldMesh` in `canvas.effects.illumination.lights`); `schedule()` and `wallsMoving()` just mark it dirty. Visual only (no rules). Tuning: `FIELD` (bounce-field.js: texels per square, reach, passes, wall width) and `FIELD_LOOK` (bounce.js: gain, cap, hue, settle frames, low-wall height).
+- `bounce-field.js`: Bounce's light field (0.33, the default method) on small GPU textures (`BounceField`), drawn by `fieldLightShader`:
+  - emission E, walls W, the fill M (a spread: rooms fill, shade near where light lands lifts; drawn brightest-wins);
+  - lit walls F (0.35, `WALLS_FRAG`): each cell looks out to the first wall in a ring of directions; a face counts by the light at its foot on this side × h² ÷ (h² + d²). Alpha marks cells clear of the wall line; drawing near a wall steps away from it (`WALLS_GLSL`). Added in the illumination layer and again in the coloration layer (lit ground brightens).
+  - In bounce.js the field mode: `fieldTick` on the PIXI ticker, `fieldLights`, `fieldWalls`, `fieldMesh` (three meshes: fill and lit walls in `canvas.effects.illumination.lights`, lit walls' colour in `canvas.effects.coloration`, kept last); `schedule()` and `wallsMoving()` just mark it dirty. Visual only (no rules).
+  - Tuning: `FIELD` (bounce-field.js: texels per square, reach, passes, wall width, directions, span) and `FIELD_LOOK` (bounce.js: fill gain, cap, hue, reach, lit walls face / faceHeight / color, settle frames). `test/bounce-look.mjs` renders the user's test scene to compare with their Maya references.
 - `bounce.js`, `bounce-geometry.js`: Bounce's Rooms method (classic), in this order:
   - lit area → pieces → `litRooms` (regions)
   - `fillShadows` and `addRegion` (only for weight ≥ 0.9, growth at most 1.35×)
@@ -129,7 +133,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 **Waiting on the user:**
 
-- **Bounce light field (0.33–0.34):** confirmed by the user in Foundry: draws, no flicker, much faster than Rooms, works with Slow Doors, closing doors fade (0.34.1, "the best ever"), raised walls' gaps, glass, Quality levels. Open: lit walls (the dark edge at a wall's foot should be lifted as a band along the wall; 0.34.4's version spread into a soft ball; 0.34.6 draws it as its own unspread layer, 0.34.7 smooths it (no teeth on slanted walls); temporary sliders Lit Walls / Lit Walls Reach). Lights without Soft Shadows now stop at Slow Doors' door panels (0.34.5): needs a look in Foundry. Later: bounce as dim light, spotlight beam falloff in the field.
+- **Bounce light field (0.33–0.34):** confirmed by the user in Foundry: draws, no flicker, much faster than Rooms, works with Slow Doors, closing doors fade (0.34.1, "the best ever"), raised walls' gaps, glass, Quality levels. Lit walls rebuilt in 0.35.0 from the user's Maya references (a band on the ground in front of lit faces, lit or in shade; added, so it shows on lit ground; no gap at a wall's foot, no teeth, nothing through a wall); fill down to 1. **Needs a look in Foundry**, especially that the coloration layer is `canvas.effects.coloration` in v14 (`api.bounce.diagnose().field.litWallsColourIn`). Temporary sliders Fill, Lit Walls, Lit Walls Height (new keys: old tuning doesn't carry over). Volumetrics no longer dimmed by Soft Shadows' overlay (0.35.0): needs a look. Lights without Soft Shadows now stop at Slow Doors' door panels (0.34.5): needs a look in Foundry. Later: bounce as dim light, spotlight beam falloff in the field.
 - **Defaults and tooltips spreadsheet:** `penumbra-defaults.xlsx` (settings, light defaults, scene, the light field's values, every tooltip). Rebuilt for 0.34.3 from the module itself (a throwaway script registering the settings like test/entry.test.mjs, plus the DEFAULTS objects and lang/en.json).
 - **Next from the user:** a set of Bounce notes (likely a lot of work, on their own), calendar support, and a new idea, holograms (built from the existing tools).
 - **0.29.0 confirmed by the user:** linking menu, gobo blur, Omni's warp, spin and drift, Light Grading values (then in Advanced Options).

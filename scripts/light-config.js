@@ -675,6 +675,52 @@ function addElevationSlider(host) {
   pull();
 }
 
+/**
+ * Default Wall Height in the settings window: a weighted slider (0 to 200 scene units, 15 at halfway: most of
+ * the travel on ordinary wall heights) and a box beside it that reads "Infinite" at 0 (walls as tall as the sky,
+ * as in core). Typing a number, "inf" or nothing there sets it. Core's own box stays in the form, hidden, and
+ * still saves (its input and change events drive the live preview as before).
+ */
+export const WALL_HEIGHT_SCALE = { min: 0, max: 200, mid: 15 };
+export function wallHeightText(v, infinite = "Infinite") {
+  const x = Number(v);
+  return !(x > 0) ? infinite : String(Math.round(x * 100) / 100);
+}
+export function parseWallHeight(text) {
+  const t = String(text ?? "").trim().toLowerCase();
+  if (!t || t.startsWith("inf") || t === "∞") return 0;
+  const x = Number(t.replace(/[^\d.]/g, ""));
+  return Number.isFinite(x) && x > 0 ? x : 0;
+}
+function addWallHeightSlider(root) {
+  const real = root.querySelector(`input[name="${MODULE_ID}.softShadows.wallHeight"]`);
+  const fields = real?.closest(".form-fields") ?? real?.parentElement;
+  if (!real || !fields || fields.querySelector(".pn-wallh-slider")) return;
+  const { max, mid } = WALL_HEIGHT_SCALE;
+  // 0 at the left end (zeroAt 0): the weighted curve from there.
+  const k = Math.log(mid / max) / Math.log(0.5);
+  const value = p => max * Math.max(0, p) ** k, position = v => Math.min(1, Math.max(0, v) / max) ** (1 / k);
+  const infinite = game.i18n.localize("PENUMBRA.SoftShadows.WallHeight.Infinite");
+  const slider = document.createElement("input");
+  Object.assign(slider, { type: "range", min: 0, max: 1, step: 0.001, className: "pn-wallh-slider" });
+  slider.style.flex = "1"; slider.style.minWidth = "0";
+  const box = document.createElement("input");
+  Object.assign(box, { type: "text", className: "pn-wallh-box" });
+  box.style.flex = "0 0 5.5em"; box.style.textAlign = "right";
+  real.hidden = true;
+  fields.style.display = "flex"; fields.style.alignItems = "center"; fields.style.gap = "0.4em";
+  fields.insertBefore(slider, real);
+  fields.insertBefore(box, real);
+  const units = canvas?.scene?.grid?.units || game.system?.grid?.units || "";
+  if (units) { const u = document.createElement("span"); u.className = "pn-wallh-units"; u.textContent = units; fields.append(u); }
+  const set = v => { real.value = String(v); real.dispatchEvent(new Event("input", { bubbles: true })); real.dispatchEvent(new Event("change", { bubbles: true })); };
+  const pull = () => { const x = Number(real.value) || 0; slider.value = position(x); if (document.activeElement !== box) box.value = wallHeightText(x, infinite); };
+  slider.addEventListener("input", () => { set(tidy(value(Number(slider.value)))); box.value = wallHeightText(real.value, infinite); });
+  box.addEventListener("change", () => { set(parseWallHeight(box.value)); pull(); box.value = wallHeightText(real.value, infinite); });
+  box.addEventListener("focus", () => box.select());
+  pull();
+}
+
 /** The Macro row as its own plain section (placed last, just above other modules' sections). */
 function buildMacroSection(doc) {
   const box = document.createElement("div");
@@ -928,6 +974,7 @@ const SETTING_GROUPS = [
 function groupSettings(app, element) {
   const root = element instanceof HTMLElement ? element : element?.[0];
   if (!root) return;
+  try { addWallHeightSlider(root); } catch (err) { console.error(`${MODULE_ID} | wall height slider`, err); }
   const rowOf = el => el.closest(".form-group");
   const rows = new Map();   // feature -> [form-group]
   for (const el of root.querySelectorAll(`[name^="${MODULE_ID}."], [data-setting-id^="${MODULE_ID}."]`)) {

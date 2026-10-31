@@ -171,7 +171,7 @@ export function registerSettings() {
     }
   });
   // Light field look (tuning, 0.33.3; out of the settings window since 0.34: Strength, Colour, Lift and Spread
-  // cover it). Kept as hidden world settings to dial in from the console: game.settings.set("penumbra", "bounce.glowGain", 2).
+  // cover it). Kept as hidden world settings to dial in from the console: game.settings.set("penumbra", "bounce.wallGlowColour", 0.8).
   for (const [k, def, min, max, step] of FIELD_SLIDERS) game.settings.register(MODULE_ID, S(k), {
     name: `PENUMBRA.Bounce.Field.${k}.Name`, hint: `PENUMBRA.Bounce.Field.${k}.Hint`,
     scope: "world", config: SHOWN_SLIDERS.has(k), type: Number, default: def, range: { min, max, step },
@@ -907,27 +907,34 @@ const levelBottom = () => Number(canvas.level?.elevation?.bottom ?? 0) || 0;
  *   side may come later.
  * - Soft Shadows' overlay is lifted by the field too (softHooks.extraLifts).
  */
-// Defaults from the user's tuning in Foundry (0.33.4): fill 3 / 3 squares, glow 1 / 1.4 squares, limit 0.75, colour 0.7.
-export const FIELD_LOOK = { gain: 3, nearGain: 1, cap: 0.75, hue: 0.7, reach: 3, nearReach: 1.4, face: 2, faceReach: 1, settleUpdates: 40 };
-/** The tuning values (hidden world settings): [key, default, min, max, step], and which FIELD_LOOK value each sets. */
+// 0.35: judged against the user's Maya renders (test/bounce-look.mjs). The fill only lifts the shade (gain 1, was 3:
+// it was most of the blobby brightening); lit walls glow onto the floor in front of them (face), as if walls were
+// faceHeight squares tall (the glow halves that far out), added to the light and, × color, to its colour layer.
+// The 0.33–0.34 short glow field (nearGain, nearReach) is gone: lit walls replace it.
+export const FIELD_LOOK = { gain: 1, cap: 0.75, hue: 0.7, reach: 3, face: 1.25, faceHeight: 1, color: 0.5, settleUpdates: 40 };
+/**
+ * The tuning values (hidden world settings): [key, default, min, max, step], and which FIELD_LOOK value each
+ * sets. Keys whose meaning changed in 0.35 are new keys, so values dialled in for the old method don't carry over
+ * (fieldGain → fieldFill, fieldFace → wallGlow, fieldFaceReach → wallGlowHeight; glowGain, glowReach dropped).
+ */
 const FIELD_SLIDERS = [
-  ["fieldGain", 3, 0, 10, 0.1], ["fieldReach", 3, 0.5, 12, 0.25],
-  ["glowGain", 1, 0, 12, 0.1], ["glowReach", 1.4, 0.25, 4, 0.05],
-  ["fieldCap", 0.75, 0.1, 1, 0.05], ["fieldHue", 0.7, 0, 2, 0.05], ["fieldFace", 2, 0, 12, 0.1], ["fieldFaceReach", 1, 0.25, 4, 0.25]
+  ["fieldFill", 1, 0, 6, 0.05], ["fieldReach", 3, 0.5, 12, 0.25],
+  ["fieldCap", 0.75, 0.1, 1, 0.05], ["fieldHue", 0.7, 0, 2, 0.05],
+  ["wallGlow", 1.25, 0, 6, 0.05], ["wallGlowHeight", 1, 0.25, 4, 0.05], ["wallGlowColour", 0.5, 0, 2, 0.05]
 ];
-const SLIDER_LOOK = { fieldGain: "gain", fieldReach: "reach", glowGain: "nearGain", glowReach: "nearReach", fieldCap: "cap", fieldHue: "hue", fieldFace: "face", fieldFaceReach: "faceReach" };
+const SLIDER_LOOK = { fieldFill: "gain", fieldReach: "reach", fieldCap: "cap", fieldHue: "hue", wallGlow: "face", wallGlowHeight: "faceHeight", wallGlowColour: "color" };
 /** Tuning sliders shown in the settings window for now (the rest stay hidden). */
-const SHOWN_SLIDERS = new Set(["fieldFace", "fieldFaceReach"]);
+const SHOWN_SLIDERS = new Set(["fieldFill", "wallGlow", "wallGlowHeight"]);
 /**
  * Resolution and speed by Quality (1–5): cells per grid square (finer: bounce follows thin walls, gaps and
  * pillars more closely), the most cells on the scene's longest side (cells × 320), and passes per frame while
  * it settles. Bounce is drawn only (it never decides what anyone can see), so Quality may sharpen it.
  */
-export const FIELD_QUALITY = { cells: [2, 2.5, 3, 3.5, 4], passes: [16, 20, 24, 28, 32], sidePerCell: 320 };
+export const FIELD_QUALITY = { cells: [2, 2.5, 3, 3.5, 4], passes: [16, 20, 24, 28, 32], wallDirs: [8, 12, 16, 20, 24], sidePerCell: 320 };
 function fieldRes() {
   const q = Math.min(5, Math.max(1, qualityLevel() || 3)) - 1;
   const cells = FIELD_QUALITY.cells[q];
-  return { cells, maxSide: Math.round(cells * FIELD_QUALITY.sidePerCell), passes: FIELD_QUALITY.passes[q] };
+  return { cells, maxSide: Math.round(cells * FIELD_QUALITY.sidePerCell), passes: FIELD_QUALITY.passes[q], wallDirs: FIELD_QUALITY.wallDirs[q] };
 }
 /**
  * The field's look now: FIELD_LOOK with the tuning values (the settings window's unsaved ones first), the
@@ -938,11 +945,11 @@ function fieldLook() {
   for (const [k] of FIELD_SLIDERS) { const v = Number(worldGet(k)); if (Number.isFinite(v)) out[SLIDER_LOOK[k]] = v; }
   const look = sceneLook();
   const spread = Math.max(0.2, num(look.spread, 1));
-  out.reach *= spread; out.nearReach *= spread;
+  out.reach *= spread; out.faceHeight *= spread;
   out.liftExp = 2 ** (1 - 2 * Math.min(1, Math.max(0, num(look.toe, 0.5))));
   return out;
 }
-const fieldState = { field: null, key: null, dirty: true, settle: 0, mesh: null, floorTex: null, floorSrc: null, ms: 0, updates: 0, lights: 0, container: null, missing: null };
+const fieldState = { field: null, key: null, dirty: true, settle: 0, mesh: null, wallMesh: null, colourMesh: null, floorTex: null, floorSrc: null, ms: 0, updates: 0, lights: 0, container: null, colourIn: null, missing: null };
 export const fieldMode = () => worldGet("method") !== "rooms";
 const fieldPasses = () => fieldRes().passes;
 
@@ -971,10 +978,10 @@ function ensureField() {
 }
 
 function destroyField() {
-  try { fieldState.mesh?.destroy({ children: true }); } catch { /* gone */ }
+  for (const k of ["mesh", "wallMesh", "colourMesh"]) { try { fieldState[k]?.destroy({ children: true }); } catch { /* gone */ } }
   try { fieldState.field?.destroy(); } catch { /* gone */ }
   try { fieldState.floorTex?.destroy(true); } catch { /* gone */ }
-  Object.assign(fieldState, { mesh: null, field: null, floorTex: null, floorSrc: null, key: null, container: null });
+  Object.assign(fieldState, { mesh: null, wallMesh: null, colourMesh: null, field: null, floorTex: null, floorSrc: null, key: null, container: null, colourIn: null });
 }
 
 /** What each bouncing light gives the field: its lit shape, falloff and colour × Strength × Brightness. */
@@ -1074,25 +1081,40 @@ function fieldFloor(f) {
 
 const colorRGB = c => (Array.isArray(c?.rgb) ? c.rgb : typeof c === "number" ? [(c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255] : null);
 
-/** The field's mesh in Foundry's illumination layer (where lights draw), over the scene rect. */
+/**
+ * The bounce's meshes, over the scene rect: the fill and lit walls in Foundry's illumination layer (where lights
+ * draw: the fill brightest-wins, lit walls added after the lights), and lit walls again in the coloration layer
+ * (added: Foundry's illumination stops at full light, so this is what brightens lit ground by a wall in full light).
+ * Foundry empties both containers on every lighting refresh; the meshes go back in, last, each frame.
+ */
 function fieldMesh(f) {
   const container = canvas.effects?.illumination?.lights ?? null;
   if (!container) { fieldState.missing = "no canvas.effects.illumination.lights"; return null; }
   fieldState.missing = null;
-  if (!fieldState.mesh || fieldState.mesh.destroyed) {
+  const make = (part, blend, name) => {
     const r = f.rect;
     const geom = new PIXI.Geometry()
       .addAttribute("aVertexPosition", new Float32Array([r.x, r.y, r.x + r.width, r.y, r.x + r.width, r.y + r.height, r.x, r.y + r.height]), 2)
       .addAttribute("aTextureCoord", new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2)
       .addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
-    const shader = fieldLightShader({ uField: f.drawn, uNear: f.drawnNear, uWalls: f.walls, uWallMask: f.wallMask, uNearGain: FIELD_LOOK.nearGain, uGain: FIELD_LOOK.gain, uCap: FIELD_LOOK.cap, uHue: FIELD_LOOK.hue });
-    fieldState.mesh = new PIXI.Mesh(geom, shader);
-    fieldState.mesh.eventMode = "none";
-    fieldState.mesh.blendMode = PIXI.BLEND_MODES.MAX_COLOR ?? PIXI.BLEND_MODES.SCREEN;
-    fieldState.mesh.name = `${MODULE_ID}-bounce-field`;
-  }
-  if (fieldState.mesh.parent !== container) container.addChild(fieldState.mesh);
+    const m = new PIXI.Mesh(geom, fieldLightShader({ uPart: part, uField: f.drawn, uWalls: f.walls, uWallMask: f.wallMask, uFieldTexel: f.texel, uGain: FIELD_LOOK.gain, uCap: FIELD_LOOK.cap, uHue: FIELD_LOOK.hue }));
+    m.eventMode = "none";
+    m.blendMode = blend;
+    m.name = `${MODULE_ID}-bounce-${name}`;
+    return m;
+  };
+  const B = PIXI.BLEND_MODES;
+  if (!fieldState.mesh || fieldState.mesh.destroyed) fieldState.mesh = make(0, B.MAX_COLOR ?? B.SCREEN, "field");
+  if (!fieldState.wallMesh || fieldState.wallMesh.destroyed) fieldState.wallMesh = make(1, B.ADD, "walls");
+  if (!fieldState.colourMesh || fieldState.colourMesh.destroyed) fieldState.colourMesh = make(2, B.SCREEN, "walls-colour");
+  // Last in their containers: lit walls are added on top of the lights (a light added after them would otherwise
+  // take the brightest of it and the glow, and the glow would vanish there).
+  const last = (c, ...ms) => { if (!c?.addChild) return; for (const m of ms) if (m.parent !== c || c.children.at(-1) !== ms.at(-1)) { c.addChild(...ms); break; } };
+  last(container, fieldState.mesh, fieldState.wallMesh);
+  const colour = canvas.effects?.coloration?.lights ?? canvas.effects?.coloration ?? null;
+  last(colour, fieldState.colourMesh);
   fieldState.container = container;
+  fieldState.colourIn = colour ? "coloration" : null;
   return fieldState.mesh;
 }
 
@@ -1110,8 +1132,7 @@ function fieldTick() {
     try {
       const g = canvas.dimensions?.size ?? 100;
       f.setReach(look.reach, g);
-      f.setNearReach(look.nearReach, g);
-      f.setFace(look.face, look.faceReach);
+      f.setWallGlow(look.face, look.faceHeight, fieldRes().wallDirs);
       fieldFloor(f);
       const lights = fieldLights();
       fieldState.lights = lights.length;
@@ -1124,7 +1145,7 @@ function fieldTick() {
   }
   if (fieldState.settle > 0) {
     f.step(fieldPasses());
-    f.resolve(look.gain, look.nearGain, look.liftExp);
+    f.resolve(look.gain, look.cap, look.liftExp);
     fieldState.settle--;
     fieldState.updates++;
     // Soft Shadows' overlay is lifted by the field: composed again as it settles (every 4th update, and the last).
@@ -1132,14 +1153,17 @@ function fieldTick() {
   }
   const mesh = fieldMesh(f);
   if (mesh) {
-    const u = mesh.shader.uniforms;
-    u.uField = f.drawn;
-    u.uNear = f.drawnNear;
-    u.uWalls = f.walls; u.uWallMask = f.wallMask;
-    u.uGain = look.gain; u.uNearGain = look.nearGain; u.uCap = look.cap; u.uHue = look.hue; u.uLiftExp = look.liftExp;
     const dark = colorRGB(canvas.colors?.ambientDarkness) ?? [0, 0, 0], bright = colorRGB(canvas.colors?.ambientBrightest) ?? [1, 1, 1];
-    u.uDark.set(dark); u.uBright.set(bright);
-    mesh.visible = fieldState.lights > 0 || fieldState.settle > 0;
+    const show = fieldState.lights > 0 || fieldState.settle > 0;
+    for (const m of [fieldState.mesh, fieldState.wallMesh, fieldState.colourMesh]) {
+      const u = m.shader.uniforms;
+      u.uField = f.drawn; u.uWalls = f.walls; u.uWallMask = f.wallMask; u.uFieldTexel = f.texel;
+      u.uGain = m === fieldState.colourMesh ? look.color : look.gain;
+      u.uCap = look.cap; u.uHue = look.hue; u.uLiftExp = look.liftExp;
+      u.uDark.set(dark); u.uBright.set(bright);
+      // Lit walls off: their meshes aren't drawn at all.
+      m.visible = show && (m === fieldState.mesh || look.face > 0);
+    }
   }
   fieldState.ms = performance.now() - t0;
 }
@@ -1293,6 +1317,20 @@ function drawDebug() {
  * blank = the scene's / world's (shown as the placeholder). Fields named
  * after the flags: live, previewed, reverted like the rest.
  */
+/**
+ * The settings window: Rooms-only settings (Outdoor bounce) hidden while the light field is the method, shown
+ * again as soon as Rooms is picked (before saving).
+ */
+function roomsOnlySettings(app, element) {
+  const root = typeof element?.querySelector === "function" ? element : element?.[0];
+  const method = root?.querySelector?.(`[name="${MODULE_ID}.${S("method")}"]`);
+  const rows = [S("outdoor")].map(k => root?.querySelector?.(`[name="${MODULE_ID}.${k}"]`)?.closest(".form-group")).filter(Boolean);
+  if (!method || !rows.length) return;
+  const sync = () => { for (const r of rows) r.hidden = method.value !== "rooms"; };
+  method.addEventListener("change", sync);
+  sync();
+}
+
 export function buildSheetSection(doc, ui) {
   const f = bounceFlags(doc);
   const own = readFlag(doc, FLAG_KEY) ?? {};
@@ -1310,7 +1348,7 @@ export function buildSheetSection(doc, ui) {
     <input type="hidden" name="${name("override")}" value="true">
     <div class="pn-grid">
       ${ui.row(L("On"), L("OnHint"), ui.select(name("mode"), f.mode, [["default", byDefault], ["on", L("ModeOn")], ["off", L("ModeOff")]]))}
-      ${ui.row(L("Dim"), L("DimHint"), `<input type="checkbox" name="${name("dim")}" ${f.dim ? "checked" : ""}>`, { cls: "pn-bounce-dim" })}
+      ${fieldMode() ? "" : ui.row(L("Dim"), L("DimHint"), `<input type="checkbox" name="${name("dim")}" ${f.dim ? "checked" : ""}>`, { cls: "pn-bounce-dim" })}
       ${ui.row(L("Strength"), L("StrengthHint"), ui.range(name("strength"), ownVal("strength"), 0, 2, 0.05, "", { placeholder: look.strength }), { cls: "pn-bounce-look" })}
       ${ui.row(L("FloorBlend"), L("FloorBlendHint"), ui.range(name("floorBlend"), ownVal("floorBlend"), 0, 1, 0.05, "", { placeholder: look.floorBlend, ends: [L("ColourLight"), L("ColourFloor")] }), { cls: "pn-bounce-look" })}
       ${fieldMode() ? "" : ui.row(L("Toe"), L("ToeHint"), ui.range(name("toe"), ownVal("toe"), 0, 1, 0.01, "", { placeholder: look.toe }), { cls: "pn-bounce-look" })}
@@ -1417,6 +1455,7 @@ export function init() {
     if (scene === canvas?.scene && foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.${FLAG_KEY}`)) schedule();
   });
   Hooks.on("penumbraVisualize", () => drawDebug());
+  Hooks.on("renderSettingsConfig", roomsOnlySettings);
   // Live: the settings window's unsaved values, and the world switch without a reload.
   Hooks.on("penumbraSettingsPreview", key => { if (!key || key.startsWith(`${FEATURE}.`)) schedule(0); });
   liveSwitch(FEATURE, () => schedule(0));
@@ -1442,7 +1481,7 @@ export function ready() {
         sources: state.sources.size, regions: state.regions.length, updateMs: throttle(),
         floor: { src: floor.src, sampled: !!floor.data, error: floor.error }, shaderFailures: { ...shaderFailures },
         method: fieldMode() ? "field" : "rooms",
-        field: fieldState.field ? { texels: [fieldState.field.w, fieldState.field.h], pxPerTexel: fieldState.field.px, halfFloat: fieldState.field.precise, lights: fieldState.lights, updates: fieldState.updates, settling: fieldState.settle, lastMs: +fieldState.ms.toFixed(2), drawnIn: fieldState.container ? "illumination" : fieldState.missing } : null,
+        field: fieldState.field ? { texels: [fieldState.field.w, fieldState.field.h], pxPerTexel: fieldState.field.px, halfFloat: fieldState.field.precise, lights: fieldState.lights, updates: fieldState.updates, settling: fieldState.settle, lastMs: +fieldState.ms.toFixed(2), drawnIn: fieldState.container ? "illumination" : fieldState.missing, litWallsColourIn: fieldState.colourIn, look: fieldLook() } : null,
         lights: state.plans.map(p => ({ light: p.emitter, kind: p.kind, areas: p.rooms.length })),
         areas: state.merged.map(b => {
           const c = geo.polygonCentroid(b.room);

@@ -118,8 +118,8 @@ export function registerSettings() {
   game.settings.register(MODULE_ID, S("wallHeight"), {
     name: "PENUMBRA.SoftShadows.WallHeight.Name",
     hint: "PENUMBRA.SoftShadows.WallHeight.Hint",
+    // No range: the settings window shows a weighted slider and an "Infinite" box for it (light-config.js).
     scope: "world", config: true, type: Number, default: 0,
-    range: { min: 0, max: 60, step: 1 },
     onChange: reinit
   });
   game.settings.register(MODULE_ID, S("shadowStrength"), {
@@ -2080,6 +2080,9 @@ function destroyOverlay() {
   Object.assign(overlayState, { rt: null, mesh: null, compose: null, hard: null, blend: null, rect: null, lights: 0 });
 }
 
+/** The shadow overlay's name in canvas.interface (Volumetrics goes just above it). */
+export const OVERLAY_NAME = `${MODULE_ID}-shadow-overlay`;
+
 function composeOverlay(renderer) {
   // No softened light in the scene: nothing to compose, nothing drawn (no
   // cost from lights whose soft shadows are off).
@@ -2191,6 +2194,10 @@ function composeOverlay(renderer) {
     const shader = PIXI.Shader.from(OVERLAY_VERT, OVERLAY_FRAG, { uRect: new Float32Array(4), uTex: rt, uStrength: 0 });
     overlayState.mesh = new PIXI.Mesh(unitQuad(), shader, PIXI.State.for2d(), PIXI.DRAW_MODES.TRIANGLES);
     overlayState.mesh.eventMode = "none";
+    overlayState.mesh.name = OVERLAY_NAME;
+    // Under Volumetrics (zIndex −1000, Penumbra's sorting keys): the overlay darkens the floor in shadow, never the
+    // air above it (a spotlight's beam dimmed wherever another light's shadow fell, with global light off).
+    overlayState.mesh.zIndex = overlayState.mesh.sort = overlayState.mesh.elevation = overlayState.mesh.sortLayer = -2000;
   }
   const mesh = overlayState.mesh;
   if (mesh.parent !== canvas.interface && canvas.interface) canvas.interface.addChildAt(mesh, 0);

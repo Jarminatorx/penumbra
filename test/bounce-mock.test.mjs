@@ -470,27 +470,37 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
   // Foundry empties the illumination container on every lighting refresh: the field's mesh goes straight back in
   // (else that frame is drawn without the bounce: a flicker whenever any light changes, even one that's off).
   {
-    const fs = bounce._field.fieldState, keepFs = { field: fs.field, mesh: fs.mesh };
-    const container = { children: [], addChild(c) { c.parent?.children && (c.parent.children = c.parent.children.filter(x => x !== c)); c.parent = this; this.children.push(c); }, removeChildren() { for (const c of this.children) c.parent = null; this.children = []; } };
+    const fs = bounce._field.fieldState, keepFs = { field: fs.field, mesh: fs.mesh, wallMesh: fs.wallMesh, colourMesh: fs.colourMesh };
+    const box = () => ({ children: [], addChild(...cs) { for (const c of cs) { c.parent?.children && (c.parent.children = c.parent.children.filter(x => x !== c)); c.parent = this; this.children.push(c); } }, removeChildren() { for (const c of this.children) c.parent = null; this.children = []; } });
+    const container = box(), coloration = box();
     canvas.effects.illumination = { lights: container };
+    canvas.effects.coloration = coloration;
     fs.field = { rect: { x: 0, y: 0, width: 10, height: 10 } };
-    fs.mesh = { destroyed: false, parent: null };
+    fs.mesh = { destroyed: false, parent: null, name: "fill" };
+    fs.wallMesh = { destroyed: false, parent: null, name: "walls" };
+    fs.colourMesh = { destroyed: false, parent: null, name: "walls-colour" };
     container.addChild(fs.mesh);
-    container.removeChildren();
+    container.removeChildren(); coloration.removeChildren();
     Hooks.callAll("lightingRefresh");
     check(fs.mesh.parent === container && container.children.includes(fs.mesh), "field mode: after Foundry refreshes lighting, the field's mesh is back in the illumination layer at once");
+    // A light added after them: lit walls go back on top (they're added to the lights, not brightest-wins).
+    const lamp = { name: "a light" };
+    container.addChild(lamp);
+    Hooks.callAll("lightingRefresh");
+    check(container.children.at(-1) === fs.wallMesh && coloration.children.includes(fs.colourMesh),
+      `field mode: lit walls last in the illumination layer, and in the colour layer (${container.children.map(c => c.name).join(", ")} | ${coloration.children.map(c => c.name).join(", ")})`);
     Object.assign(fs, keepFs);
-    delete canvas.effects.illumination;
+    delete canvas.effects.illumination; delete canvas.effects.coloration;
   }
   // Tuning sliders: defaults are the built-in look; a changed one is used and marks the field dirty.
   {
     const L0 = bounce._field.fieldLook();
-    check(L0.gain === 3 && L0.nearGain === 1 && L0.reach === 3 && L0.nearReach === 1.4 && L0.cap === 0.75 && L0.hue === 0.7 && L0.face === 2 && L0.faceReach === 1,
-      `field look: defaults are the user's tuning (${JSON.stringify(L0)})`);
+    check(L0.gain === 1 && L0.reach === 3 && L0.cap === 0.75 && L0.hue === 0.7 && L0.face === 1.25 && L0.faceHeight === 1 && L0.color === 0.5 && !("nearGain" in L0),
+      `field look: 0.35 defaults (fill 1, lit walls 1.25, 1 square tall, 0.5 on lit ground; no short glow field) (${JSON.stringify(L0)})`);
     await game.settings.set("penumbra", "bounce.toe", 0.5);
     await game.settings.set("penumbra", "bounce.spread", 2);
     const L1 = bounce._field.fieldLook();
-    check(L1.liftExp === 1 && L1.reach === 6 && Math.abs(L1.nearReach - 2.8) < 1e-9, `field look: Lift 0.5 leaves it as is; Spread 2 doubles both reaches (${JSON.stringify(L1)})`);
+    check(L1.liftExp === 1 && L1.reach === 6 && L1.faceHeight === 2, `field look: Lift 0.5 leaves it as is; Spread 2 doubles the fill's reach and the lit walls' height (${JSON.stringify(L1)})`);
     await game.settings.set("penumbra", "bounce.toe", 1);
     check(bounce._field.fieldLook().liftExp === 0.5, "field look: Lift 1 raises the dim bounce (exponent 0.5)");
     await game.settings.set("penumbra", "bounce.spread", 1);
@@ -509,12 +519,13 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
       check(a01 - a0 < 0.01 * a0 && a6 > a01, `directional lit area: a 0.1 ft gap under a wall lets a sliver through, 6 ft more (${a0.toFixed(0)}, ${a01.toFixed(0)}, ${a6.toFixed(0)})`);
     }
     const res = bounce._field.fieldRes();
-    check(res.cells >= 2 && res.cells <= 4 && res.maxSide === Math.round(res.cells * 320), `field resolution from Quality (${JSON.stringify(res)})`);
+    check(res.cells >= 2 && res.cells <= 4 && res.maxSide === Math.round(res.cells * 320) && res.wallDirs >= 8 && res.wallDirs <= 24, `field resolution from Quality (${JSON.stringify(res)})`);
     bounce._field.fieldState.dirty = false;
-    await game.settings.set("penumbra", "bounce.glowGain", 6);
-    registered["bounce.glowGain"].onChange?.(6);
-    check(bounce._field.fieldLook().nearGain === 6 && bounce._field.fieldState.dirty, "field sliders: a change is used and refeeds the field");
-    await game.settings.set("penumbra", "bounce.glowGain", 3);
+    await game.settings.set("penumbra", "bounce.wallGlow", 3);
+    registered["bounce.wallGlow"].onChange?.(3);
+    check(bounce._field.fieldLook().face === 3 && bounce._field.fieldState.dirty, "field sliders: a change is used and refeeds the field");
+    await game.settings.set("penumbra", "bounce.wallGlow", 1.25);
+    check(!registered["bounce.glowGain"] && !registered["bounce.fieldGain"] && !registered["bounce.fieldFace"], "field sliders: the 0.33–0.34 keys are gone (values dialled in for the old method don't carry over)");
   }
   await game.settings.set("penumbra", "bounce.method", "rooms");
   registered["bounce.method"].onChange?.("rooms");

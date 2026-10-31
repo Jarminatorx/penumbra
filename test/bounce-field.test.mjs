@@ -61,7 +61,7 @@ await page.evaluate(async ({ W, H, g, cells, face }) => {
   const app = new PIXI.Application({ width: 16, height: 16, preserveDrawingBuffer: true });
   const r = app.renderer;
   const field = new BounceField(r, { x: 0, y: 0, width: W, height: H }, g, cells ? { texelsPerSquare: cells, maxSide: 4096 } : {});
-  field.setFace(face, 1);
+  field.setWallGlow(face, 1);
   // Read the field back (8-bit, × 2: it stays under about half the light landing).
   const READ = PIXI.Shader.from(`precision highp float; attribute vec2 aVertexPosition; attribute vec2 aTextureCoord; uniform mat3 projectionMatrix; uniform mat3 translationMatrix; varying vec2 vUv;
     void main() { vUv = aTextureCoord; gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0); }`,
@@ -69,7 +69,7 @@ await page.evaluate(async ({ W, H, g, cells, face }) => {
   const readRT = PIXI.RenderTexture.create({ width: field.w, height: field.h });
   const readMesh = new PIXI.Mesh(field.quad, READ);
   globalThis.T = {
-    field, FIELD, w: field.w, h: field.h, px: field.px, precise: field.precise,
+    field, FIELD, FL, w: field.w, h: field.h, px: field.px, precise: field.precise,
     read(tex = field.texture, k = 2) {
       READ.uniforms.uT = tex; READ.uniforms.uK = k;
       r.render(readMesh, { renderTexture: readRT, clear: true });
@@ -107,10 +107,9 @@ await page.evaluate(async ({ W, H, g, cells, face }) => {
         this.lookMesh = new PIXI.Mesh(new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2).addAttribute("aTextureCoord", new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2).addIndex(new Uint16Array([0, 1, 2, 0, 2, 3])), sh);
       }
       this.lightShader.uniforms.uField = field.drawn;
-      this.lightShader.uniforms.uNear = field.drawnNear;
       this.lightShader.uniforms.uWalls = field.walls;
       this.lightShader.uniforms.uWallMask = field.wallMask;
-      this.lightShader.uniforms.uNearGain = globalThis.NEAR_GAIN ?? 3;
+      this.lightShader.uniforms.uFieldTexel = field.texel;
       r.render(this.lightMesh, { renderTexture: this.lightRT, clear: true });
       const w = Math.round(W * scale), h = Math.round(H * scale);
       this.lookMesh.scale.set(w, h);
@@ -123,7 +122,7 @@ await page.evaluate(async ({ W, H, g, cells, face }) => {
       return cv.toDataURL("image/png");
     }
   };
-}, { W, H, g, cells: Number(process.env.FIELD_CELLS) || 0, face: Number(process.env.FACE ?? 2) });
+}, { W, H, g, cells: Number(process.env.FIELD_CELLS) || 0, face: Number(process.env.FACE ?? 1.25) });
 const info = await page.evaluate(() => ({ w: T.w, h: T.h, px: T.px, precise: T.precise }));
 console.log(`field: ${info.w} × ${info.h} texels (${info.px} px each), ${info.precise ? "half float" : "8-bit"}`);
 
@@ -244,6 +243,51 @@ check(sealed < 0.002, `sealed room: no bounce from the directional light (max me
   await reset(); await run([patch(ox, oy)], fieldWalls(), SETTLE);
   const open = ring(await read(), ox, oy, 2 * g);
   check(inRoom > 1.5 * open && open > 0, `a closed room fills, open ground thins: 2 squares from the same patch (room ${inRoom.toFixed(3)}, open ${open.toFixed(3)})`);
+}
+// 7. Lit walls (0.35): a long slanted wall, light landing on one side of it only (and a strip of shade beside it).
+//    The glow is on the lit side, fading out from the wall; nothing on the dark side; even along the wall (no teeth
+//    from its stair-steps); the strip of shade at its foot is lifted by the wall's lit face beyond it.
+{
+  const res = await page.evaluate(({ g, dbg }) => { globalThis.DEBUG_DARK = dbg;
+    const r = T.field.renderer, f2 = new T.field.constructor(r, { x: 0, y: 0, width: 24 * g, height: 24 * g }, g, { texelsPerSquare: 4, maxSide: 4096 });
+    // The wall: from (4, 20) to (20, 6) squares (about 41° off level).
+    const A = [4 * g, 20 * g], Bp = [20 * g, 6 * g];
+    f2.setWalls([{ ax: A[0], ay: A[1], bx: Bp[0], by: Bp[1], block: 1 }]);
+    // Light on its south-east side only (a big polygon bounded by the wall), less a strip at its foot a square deep
+    // and about 0.65 squares along (a 5 ft pillar's shadow reaching the wall).
+    const t0 = 0.3, t1 = 0.33, P = t => [A[0] + (Bp[0] - A[0]) * t, A[1] + (Bp[1] - A[1]) * t];
+    const nx = (Bp[1] - A[1]), ny = -(Bp[0] - A[0]), nl = Math.hypot(nx, ny), n = [nx / nl, ny / nl];   // the lit side's normal
+    const far = 30 * g, off = (p, d) => [p[0] + n[0] * d, p[1] + n[1] * d];
+    const s0 = P(t0), s1 = P(t1);
+    const lit = [A, s0, off(s0, g), off(s1, g), s1, Bp, off(Bp, far), off(A, far)].flat();
+    f2.setEmission([{ kind: "flat", polygons: [lit], color: [1, 1, 1] }]);
+    f2.setWallGlow(1.25, 1, 24);
+    // Read lit walls as drawn (÷ smoothed openness): part 2 with gain 1, no hue = the glow's brightness.
+    const sh = T.FL({ uPart: 2, uGain: 1, uHue: 0, uWalls: f2.walls, uWallMask: f2.wallMask, uFieldTexel: f2.texel });
+    const S = 0.2, w = 24 * g * S, h = 24 * g * S;
+    const quad = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array([0, 0, w, 0, w, h, 0, h]), 2)
+      .addAttribute("aTextureCoord", new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2).addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
+    const rt = PIXI.RenderTexture.create({ width: w, height: h });
+    r.render(new PIXI.Mesh(quad, sh), { renderTexture: rt, clear: true });
+    const px = r.extract.pixels(rt);
+    const at = (x, y) => { const i = Math.floor(y * S) * w + Math.floor(x * S); return px[i * 4] / 255; };
+    const along = (t, d) => { const p = P(t); return at(p[0] + n[0] * d, p[1] + n[1] * d); };
+    const prof = [0.15, 0.5, 1, 2, 4].map(d => along(0.7, d * g));
+    const darkList = [0.2, 0.4, 0.6, 0.8].flatMap(t => [0.15, 0.5, 1].map(d => along(t, -d * g))); if (globalThis.DEBUG_DARK) console.log(JSON.stringify(darkList)); const dark = Math.max(...darkList);
+    const line = []; for (let t = 0.45; t <= 0.85; t += 0.005) line.push(along(t, 0.4 * g));
+    const mean = line.reduce((a, b) => a + b, 0) / line.length, sd = Math.sqrt(line.reduce((a, b) => a + (b - mean) ** 2, 0) / line.length);
+    const strip = along((t0 + t1) / 2, 0.5 * g);
+    f2.destroy(); rt.destroy(true);
+    return { prof, dark, darkList, mean, cv: sd / Math.max(mean, 1e-6), strip };
+  }, { g, dbg: !!process.env.DEBUG_DARK });
+  if (process.env.DEBUG_DARK) console.log(JSON.stringify(res.darkList.map(v => +v.toFixed(3))));
+  console.log(`lit walls: out from the wall (0.15, 0.5, 1, 2, 4 squares) ${res.prof.map(v => v.toFixed(3)).join(" ")}; dark side max ${res.dark.toFixed(3)}; along the wall ${res.mean.toFixed(3)} ± ${(res.cv * 100).toFixed(1)}%; shade strip ${res.strip.toFixed(3)}`);
+  // No dip at the foot (the dark gap between a wall and its glow): brightest there, never rising outward.
+  check(res.prof[0] > 0.25 && res.prof[0] >= 0.98 * Math.max(...res.prof) && res.prof.every((v, i) => i === 0 || v <= res.prof[i - 1] + 1e-3) && res.prof[4] < 0.25 * res.prof[0],
+    `lit walls: a glow on the lit side, brightest right at the wall's foot (no gap), fading out (${res.prof.map(v => v.toFixed(3)).join(" → ")})`);
+  check(res.dark < 0.01, `lit walls: nothing on the wall's dark side (max ${res.dark.toFixed(3)})`);
+  check(res.cv < 0.06, `lit walls: even along a slanted wall, no teeth (± ${(res.cv * 100).toFixed(1)}%)`);
+  check(res.strip > 0.3 * res.mean, `lit walls: a strip of shade at a lit wall's foot is lifted by the lit face beside it (${res.strip.toFixed(3)} vs ${res.mean.toFixed(3)} in the open)`);
 }
 // How it would look (night, a grey floor): the looks above, in a sheet.
 {
