@@ -1,4 +1,4 @@
-# Penumbra handoff (0.36.0, 2026-10-31)
+# Penumbra handoff (0.37.0, 2026-11-03)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -25,17 +25,17 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 ## Related work (other chats and Project folders)
 
 - **Slow Doors** (door animation, glass with Tint and Frost): its own chat; not in this Project. Its source isn't here. Shared rules live in `shared/edge-conventions.md` (revision 2, plus a 2026-10-30 Slow Doors note: `api.doorPieces(door)`, and a glass-mural door carries no `lightFilter`). Slow Doors 1.42.0 writes `edge.lightFilter` and fires `slowDoors.edgesChanged`.
-- **Wall Murals** (`penumbra-wall-murals`, the "Wall Mural" chat): fake object shadows, images on walls. Handoff `wall-mural/HANDOFF.md`, code under `penumbra-wall-murals/` in this Project.
+- **Wall Murals** (`penumbra-wall-murals`, the "Wall Mural" chat): fake object shadows, images on walls. Handoff `wall-mural/HANDOFF.md`, code under `penumbra-wall-murals/` in this Project. Since 0.37.0 Soft Shadows' overlay reads its `api.shadowMaskFor(source)` (premultiplied, format `penumbra-mural-v1`) and recomposes on `penumbraWallMurals.maskChanged` (`muralMaskFor`, `wakeOverlay` in soft-shadows.js; the request is `penumbra-wall-murals/docs/PENUMBRA-HOOK.md`). Bounce and Volumetrics reading the same mask is parked.
 - **Panel kit** (the shared UI kit, its own "UI kit" chat): `panel-kit/` in this Project (`kit.js`, `README.md`, `INSTALL.md`, `NEXT.md`). Vendored into Penumbra as `kit/` with prefix `pn`; never edited here.
 - **Heightmap Elevation** (`heightmap-elevation`): the user's next module after Penumbra; Penumbra should light it later (2.5D).
 
 ## Restoring the code in a new session
 
-- **`penumbra-0.36.0-repo.bundle`** is a git bundle with the whole history:
-  - `git clone penumbra-0.36.0-repo.bundle penumbra`
-- **`penumbra-0.36.0.zip`** is the release zip. It also holds the tests and test scenes.
+- **`penumbra-0.37.0-repo.bundle`** is a git bundle with the whole history:
+  - `git clone penumbra-0.37.0-repo.bundle penumbra`
+- **`penumbra-0.37.0.zip`** is the release zip. It also holds the tests and test scenes.
 - The release zip runs its own tests (`bash test/run-all.sh`; `npm install` first for Playwright / PIXI if needed).
-- The Project holds every file as well, under `penumbra/main/…`.
+- The Project holds every file as well, under `penumbra/main/…`. It is no substitute for the bundle: `project_read` returns every doc inline (no local file), so restoring from it means retyping every file.
 
 ## Tests
 
@@ -66,6 +66,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
    (A new chat gets its own session line from its system reminder.)
 5. From the repo root, build the zip:
    `zip -qr ../penumbra-X.zip NOTES.md scripts kit test package-lock.json styles icons module.json package.json lang`
+   and the bundle: `git bundle create ../penumbra-X-repo.bundle --all`. Send both: the bundle is how the next chat restores the repo with its history.
 6. Use `project_write` with `local_path` for every changed file (`penumbra/main/<path>`), then send the zip to the user.
 
 ## The user's standing preferences
@@ -133,6 +134,10 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 ## Outstanding
 
 **Shared with Slow Doors (and Heightmaps):** the Project's `shared/edge-conventions.md` (revision 2) is the common text for terms, data on edges, handshakes, hooks, shared rules and Foundry v14 findings. Penumbra follows it. **Next feature:** read `edge.lightFilter = { color, transmission, diffusion }` (Slow Doors 1.42 writes it): a per-light filter mask, drawn only with a filtered edge in reach, colour × transmission; diffusion widens the source beyond. Then set `api.handlesLightFilters = true`. Glass already casts no shadow (0.34.2); a glass-mural door carries no filter (the murals module tints it).
+
+**Wall Murals' shadows (0.37.0):** needs a look in Foundry: scene darkness 0.5, a light behind a mural (Opacity 1, Colour 0) beside an ordinary wall: the shadows match; Opacity 0.5 gives about half. `api.softShadows.diagnose(light).overlay.muralMask`.
+
+**Calendar (waiting):** `calendar/` in the Project, standalone `penumbra-calendar` 0.2.0, with merge steps and a directional.js patch in `calendar/HANDOFF.md`. Not merged until the user has tested the add-on in Foundry. Its patch touches directional.js only.
 
 **Performance (0.36.0):** measured and trimmed (see NOTES "0.36.0"). Needs a look in Foundry on a big scene: Quality levels, panning, a drag or door with Bounce on, an orbit. To keep in mind for the Heightmap integration:
 - Terrain input should arrive as a texture plus a change hook (as planned), worked out on the GPU and redone only when the heightmap or the light changes. The light field already shows the cost of redoing work every frame.

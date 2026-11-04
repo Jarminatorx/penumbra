@@ -367,6 +367,44 @@ const result = await page.evaluate(async () => {
     canvas.effects.lightSources.delete(fed.sourceId);
     fed.destroy();
     api.flush();
+    // Wall Murals (0.11 API, a stand-in): its shadow mask for this light counts as missing light in the overlay.
+    // Premultiplied rgb = T × A, A = 1 − solid ÷ 2; over [0, 230, 40, 40], round the lit point (20, 250).
+    const muralTex = (color, alpha) => {
+      const t = PIXI.RenderTexture.create({ width: 8, height: 8 });
+      const g = new PIXI.Graphics().beginFill(color, alpha).drawRect(0, 0, 8, 8).endFill();
+      canvas.app.renderer.render(g, { renderTexture: t, clear: true });
+      g.destroy();
+      return t;
+    };
+    const get0 = game.modules.get;
+    let mural = null, calls = 0;
+    game.modules.get = id => id === "penumbra-wall-murals"
+      ? { active: true, api: { shadowMaskFor: s => { calls++; if (mural === "throw") throw new Error("boom"); return s === src ? mural : null; } } }
+      : get0(id);
+    const sample = () => {
+      api.flush();
+      const p = canvas.app.renderer.extract.pixels(texture);
+      const o = (x, y) => (Math.floor((y - rect[1]) * scale) * W + Math.floor((x - rect[0]) * scale)) * 4;
+      return { r: +(p[o(20, 250)] / 255).toFixed(3), g: +(p[o(20, 250) + 1] / 255).toFixed(3), outsideR: +(p[o(60, 250)] / 255).toFixed(3) };
+    };
+    const rectM = new Float32Array([0, 230, 40, 40]);
+    out.mural = { none: sample() };
+    const texs = { opaque: muralTex(0x000000, 1), glass: muralTex(0x808080, 1), half: muralTex(0xffffff, 0.75), clear: muralTex(0xffffff, 1) };
+    for (const [k, t] of Object.entries(texs)) { mural = { texture: t, rect: rectM, format: "penumbra-mural-v1" }; out.mural[k] = sample(); }
+    mural = { texture: texs.opaque, rect: [0, 230, 40, 40] };   // a plain array, no format: still read
+    out.mural.plainRect = sample();
+    mural = { texture: texs.opaque, rect: rectM, format: "penumbra-mural-v9" };
+    out.mural.otherFormat = sample();
+    mural = "throw";
+    out.mural.throws = sample();
+    mural = null;
+    api.flush();
+    Hooks.callAll("penumbraWallMurals.maskChanged", src);
+    out.mural.hookDirties = api.overlayDirty();
+    out.mural.calls = calls;
+    game.modules.get = get0;
+    for (const t of Object.values(texs)) t.destroy(true);
+    api.flush();
   }
   // The overlay follows the view: zoomed in ×2 on (20, 100), the overlay
   // covers what's on screen (+ a margin) at 2 texels per scene px.
@@ -683,6 +721,16 @@ expect(result.overlay?.umbraWithCone?.r > 0.95, "another (unsoftened) light ligh
     `a lift-only light (Bounce) lifts the umbra by its share, light and range alike (${JSON.stringify(w)}, umbra ${JSON.stringify(base)})`); }
 expect(Math.abs((result.overlay?.umbraBright?.g ?? 1) - 0.15 * result.overlay?.umbra?.g) < 0.02,
   `a bright scene (darkness 0.15): a lamp's shadows are 15% as dark (${result.overlay?.umbraBright?.g} vs ${result.overlay?.umbra?.g})`);
+{ const m = result.mural ?? {}, base = m.none?.r ?? 0, near = (a, b) => Math.abs(a - b) < 0.03;
+  const J = JSON.stringify(m);
+  expect(base > 0.95 && near(m.clear?.r, base), `Wall Murals: a clear mask (white, alpha 1) changes nothing (${J})`);
+  expect(m.opaque?.r < 0.03 && near(m.opaque?.g, m.none?.g) && near(m.opaque?.outsideR, base),
+    `Wall Murals: an opaque mural's shadow counts as missing light, as a wall's does (light 0, range kept); nothing outside its rect (${J})`);
+  expect(near(m.glass?.r, 0.5 * base) && near(m.half?.r, 0.5 * base),
+    `Wall Murals: half the light passing (T 0.5) or half solid (alpha 0.75) gives half the shadow (${J})`);
+  expect(m.plainRect?.r < 0.03, `Wall Murals: a plain-array rect is read too (${J})`);
+  expect(near(m.otherFormat?.r, base) && near(m.throws?.r, base), `Wall Murals: an unknown format or a failing API is ignored, never a crash (${J})`);
+  expect(m.hookDirties === true && m.calls > 0, `Wall Murals: penumbraWallMurals.maskChanged composes the overlay again (${J})`); }
 { const f = result.overlay?.fedOutside ?? {};
   expect(Math.abs(f.r - 0.4) < 0.02 && f.g > 0.5, `a bounce area outside its light's range: that light's shadow covers it evenly, lifted by its share (${JSON.stringify(f)})`); }
 expect(result.previewValue === 1.5 && result.previewRefreshed && result.previewCleared, "settings preview (penumbra.softShadows.*): applied on input, refreshed, dropped on close");

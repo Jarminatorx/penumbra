@@ -167,11 +167,7 @@ export function init() {
   // For Bounce: when an edge last moved or appeared (any module, any cause), to wait for walls to settle.
   softHooks.edgesMovedAt = () => edgeMotion.lastMoved;
   // Something that lifts the overlay (Bounce's field) changed: composed again on the next frame.
-  softHooks.liftsChanged = () => {
-    overlayState.dirty = true;
-    const ticker = canvas?.app?.ticker;
-    if (!drawTickerOn && ticker) { ticker.add(flushDraws, null, (PIXI.UPDATE_PRIORITY?.LOW ?? -25) + 1); drawTickerOn = true; }
-  };
+  softHooks.liftsChanged = wakeOverlay;
   active = true;
 }
 
@@ -245,7 +241,46 @@ function drawBulbRings() {
   });
 }
 
+/** Compose the shadow overlay again on the next frame (and make sure the draw ticker runs). */
+function wakeOverlay() {
+  overlayState.dirty = true;
+  const ticker = canvas?.app?.ticker;
+  if (!drawTickerOn && ticker) { ticker.add(flushDraws, null, (PIXI.UPDATE_PRIORITY?.LOW ?? -25) + 1); drawTickerOn = true; }
+}
+
+/*
+ * Wall Murals (penumbra-wall-murals 0.11+): its murals darken a light in the light's own shader, so the overlay
+ * hears about them here, or a mural's shadow came out lighter than a wall's beside it whenever the scene's
+ * darkness was below 1. Read live each time (shared conventions: handshakes are never cached).
+ * `shadowMaskFor(source)` → { texture, rect: [x, y, w, h] world px, format: "penumbra-mural-v1" } or null:
+ * premultiplied, rgb = T × A, T the share of each channel that passes, A = 1 − solid ÷ 2.
+ */
+const MURALS_ID = "penumbra-wall-murals", MURAL_FORMAT = "penumbra-mural-v1";
+let muralWarned = false;
+function muralWarn(why, err) {
+  if (muralWarned) return;
+  muralWarned = true;
+  console.warn(`${MODULE_ID} | soft-shadows | Wall Murals' shadow mask not used: ${why}`, err ?? "");
+}
+export function muralMaskFor(source) {
+  try {
+    const mod = game.modules?.get?.(MURALS_ID);
+    if (!mod || mod.active === false) return null;
+    const api = mod.api, fn = api?.shadowMaskFor;
+    if (typeof fn !== "function") return null;
+    const m = fn.call(api, source);
+    if (!m) return null;
+    if (m.format !== undefined && m.format !== MURAL_FORMAT) { muralWarn(`unknown format "${m.format}"`); return null; }
+    const t = m.texture, r = m.rect;
+    if (!t || t.destroyed || t.baseTexture?.destroyed) return null;
+    if (!(r?.length >= 4) || !(r[2] > 0 && r[3] > 0)) return null;
+    return { texture: t, rect: r instanceof Float32Array ? r : new Float32Array([r[0], r[1], r[2], r[3]]) };
+  } catch (err) { muralWarn("shadowMaskFor failed", err); return null; }
+}
+
 function installHooks() {
+  // A light's mural shadow was redrawn or switched off: compose the overlay again.
+  Hooks.on("penumbraWallMurals.maskChanged", wakeOverlay);
   // Dotted rings at point lights' bulb sizes (follow the sheet's live preview through lighting refreshes).
   for (const h of ["drawAmbientLight", "refreshAmbientLight", "deleteAmbientLight", "lightingRefresh", "canvasReady", "activateLightingLayer", "deactivateLightingLayer", "activateCanvasLayer"]) Hooks.on(h, drawBulbRings);
   Hooks.on("canvasTearDown", () => { ringGfx?.destroy(); ringGfx = null; });
@@ -1937,12 +1972,26 @@ varying vec2 vWorld;
 uniform sampler2D uMask;
 uniform vec4 uLightRect;   // light's bounding square, world px
 uniform float uDarkness;   // this light's shadow darkness
+uniform sampler2D uMural;  // Wall Murals' shadow for this light (premultiplied: rgb = T × A, A = 1 − solid ÷ 2)
+uniform vec4 uMuralRect;   // world px
+uniform float uMuralOn;
 ${potential.glsl}
 void main() {
   float pot = penumbraPotential((vWorld - uLightRect.xy) / uLightRect.zw);
   if (pot < 0.0) discard;
   vec4 m = texture2D(uMask, vUv);
   float vis = (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+  if (uMuralOn > 0.5) {
+    vec2 mu = (vWorld - uMuralRect.xy) / uMuralRect.zw;
+    if (all(greaterThanEqual(mu, vec2(0.0))) && all(lessThanEqual(mu, vec2(1.0)))) {
+      vec4 mm = texture2D(uMural, mu);
+      vec3 T = mm.a > 0.0 ? mm.rgb / mm.a : vec3(0.0);
+      float solid = clamp(2.0 * (1.0 - mm.a), 0.0, 1.0);
+      // The mean of what passes, not its luminance: the light layer already tints coloured glass; the overlay
+      // only needs how much light is missing.
+      vis *= dot(T, vec3(1.0 / 3.0)) * (1.0 - solid);
+    }
+  }
   float potential = uDarkness * clamp(pot, 0.0, 1.0);
   // Light (R): where this light reaches it counts as lit (vis), as an unsoftened light does inside its shape,
   // fading in over the low end of its potential (no hard edge where its reach ends). It used to be
@@ -1959,7 +2008,8 @@ function composeMesh(potential, blend) {
   if (mesh && !mesh.destroyed) return mesh;
   const shader = PIXI.Shader.from(COMPOSE_VERT, composeFrag(potential), {
     uMaskRect: new Float32Array(4), uLightRect: new Float32Array(4), uRect: new Float32Array(4), uScale: 1,
-    uMask: PIXI.Texture.WHITE, uDarkness: 1, ...(potential.uniforms ?? {})
+    uMask: PIXI.Texture.WHITE, uDarkness: 1,
+    uMural: PIXI.Texture.WHITE, uMuralRect: new Float32Array([0, 0, 1, 1]), uMuralOn: 0, ...(potential.uniforms ?? {})
   });
   const state = PIXI.State.for2d();
   state.blendMode = blend;
@@ -2149,6 +2199,10 @@ function composeOverlay(renderer) {
       u.uLightRect = new Float32Array([src.data.x - r, src.data.y - r, 2 * r, 2 * r]);
       u.uMask = st.rt;
       u.uDarkness = overlayDarkness(src);
+      const mural = muralMaskFor(src);
+      u.uMural = mural?.texture ?? PIXI.Texture.WHITE;
+      u.uMuralRect = mural?.rect ?? new Float32Array([0, 0, 1, 1]);
+      u.uMuralOn = mural ? 1 : 0;
       if (potential === CIRCLE_POTENTIAL) {
         // Shadows at full strength out to the bright radius (or half the radius), then fading.
         u.uInner = Math.min(0.99, Math.max(0.5, (Number(src.data.bright) || 0) / r));
@@ -2533,7 +2587,7 @@ function diagnose(source) {
     heights: st?.heights ?? null, pxPerUnit: pxPerUnit(),
     walls: (() => { if (st) { st.wantReport = true; try { updateMask(source); } finally { st.wantReport = false; } } return st?.wallReport ?? null; })(),
     wallHeightModule: !!game.modules.get?.("wall-height")?.active,
-    overlay: { wanted: overlayWanted(), softLights: overlayState.lights, size: overlayState.rt ? `${overlayState.rt.width}x${overlayState.rt.height}` : "none", globalLight: !!canvas.environment?.globalLightSource?.active },
+    overlay: { wanted: overlayWanted(), softLights: overlayState.lights, muralMask: !!muralMaskFor(source), size: overlayState.rt ? `${overlayState.rt.width}x${overlayState.rt.height}` : "none", globalLight: !!canvas.environment?.globalLightSource?.active },
     areas: {
       hard: Math.round(polyArea(st?.hardShape?.points ?? source.shape?.points ?? [])),
       shape: Math.round(polyArea(source.shape?.points ?? [])),
