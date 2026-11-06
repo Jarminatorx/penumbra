@@ -42,7 +42,7 @@ import { projectedShaderFor, projMap, applyProjection, isAnimated, PATTERN_SQUAR
 import { goboValues, directionalGoboFrame } from "./gobo.js";
 import { parallelLitPolygon } from "./directional-geometry.js";
 import { MODULE_ID, makeLogger, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized, stashRadius, restoreRadius, quality, debugOn } from "./shared.js";
-import { peelLight, unpeelLight, tintOf } from "./carrier.js";
+import { peelLight, unpeelLight, placeIcon } from "./carrier.js";
 
 const FEATURE = "directional";
 const FLAG_KEY = "directional";
@@ -533,13 +533,7 @@ function markLight(light) {
     const g = (canvas.dimensions?.size ?? 100);
     // The whole arrow and altitude arc grab the light, not just its centre dot.
     peelLight(light, (m, cx, cy) => {
-      const t = rotation * Math.PI / 180;
-      const cos = Math.cos(t), sin = Math.sin(t);
-      // Arrow pointing +y (south) at rotation 0: a shaft and a head, ~0.9 grid long.
-      const shape = [[-0.09, -0.45], [0.09, -0.45], [0.09, 0.05], [0.24, 0.05], [0, 0.45], [-0.24, 0.05], [-0.09, 0.05]];
-      const pts = shape.flatMap(([px, py]) => [cx + g * (px * cos - py * sin), cy + g * (px * sin + py * cos)]);
-      m.lineStyle(Math.max(2, g / 30), 0x000000, 0.85).beginFill(tintOf(doc), 0.95).drawPolygon(pts).endFill();
-      // Altitude as a small arc: a sliver of a circle, full at 90°.
+      // Altitude as a small arc: a sliver of a circle, full at 90°. (The arrows are the light's icon, 0.38.)
       const alt = altitudeOf(doc);
       m.lineStyle(Math.max(2, g / 25), 0xffe600, 0.9).arc(cx, cy, g * 0.55, -Math.PI / 2, -Math.PI / 2 + (alt / 90) * Math.PI);
       const segs = debug || visualized.has(doc.id) ? light.lightSource?._penumbraSegments : null;
@@ -550,6 +544,8 @@ function markLight(light) {
           .moveTo(s.ax - doc.x + cx, s.ay - doc.y + cy).lineTo(s.bx - doc.x + cx, s.by - doc.y + cy);
       }
     }, { grab: g * 0.6 });
+    // The icon: arrows pointing the way the light travels (unturned they point down: rotation 0, south).
+    placeIcon(light, "directional", { rotation: rotation * Math.PI / 180 });
     // Core's tooltip (the light's elevation, meaningless here) shows the altitude instead.
     if (light.tooltip && !light.tooltip.destroyed) light.tooltip.text = altitudeText(doc);
   } catch (err) {

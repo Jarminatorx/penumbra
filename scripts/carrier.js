@@ -14,8 +14,98 @@
  * handle (at the radius).
  */
 
-/** Opacity of our markers on the canvas (arrow, beam, crosshair). */
+import { MODULE_ID, lightKind, running } from "./shared.js";
+
+/** Opacity of our markers on the canvas (the altitude arc, a target's crosshair). */
 export const MARK_ALPHA = 0.75;
+
+/*
+ * Light icons (0.38): a picture per light type, drawn under the light's controls so core's centre dot (orange when
+ * selected, grey otherwise) stays on top. Each picture's centre is the light's position (a spotlight's cone tip,
+ * the middle of a directional light's arrows). A spotlight's cone points at its target, a directional light's
+ * arrows the way it travels (both point down, +y, unturned).
+ */
+export const ICON_ALPHA = 0.85;        // at rest
+export const ICON_DRAG_ALPHA = 0.3;    // a drag copy, so what's under it shows
+export const ICON_SQUARES = 0.85;      // the picture's side, in grid squares
+const ICON_FILES = { point: "light-point.webp", spot: "light-spot.webp", directional: "light-directional.webp" };
+const iconTextures = new Map();
+
+/** The texture for a light type's icon (loaded once; a sprite shows it once it arrives). */
+export function iconTexture(kind) {
+  const file = ICON_FILES[kind];
+  if (!file || !globalThis.PIXI?.Texture?.from) return null;
+  let t = iconTextures.get(kind);
+  if (!t || t.baseTexture?.destroyed) {
+    t = PIXI.Texture.from(`modules/${MODULE_ID}/icons/${file}`);
+    iconTextures.set(kind, t);
+  }
+  return t;
+}
+
+/** Put a display object just under the light's controls (core's centre dot stays on top). */
+function underControls(light, obj) {
+  const kids = light.children ?? [];
+  const ci = light.controls ? kids.indexOf(light.controls) : -1;
+  const at = kids.indexOf(obj);
+  if (ci < 0) { if (at < 0) light.addChild(obj); return; }
+  if (at >= 0 && at < ci) return;
+  if (typeof light.addChildAt === "function") light.addChildAt(obj, at >= 0 ? ci - 1 : ci);
+  else { if (at >= 0) kids.splice(at, 1); kids.splice(kids.indexOf(light.controls), 0, obj); obj.parent = light; }
+}
+
+/**
+ * Show a light type's icon on a light: `kind` "point" | "spot" | "directional", turned by `rotation` (radians,
+ * clockwise on screen; 0 points down), at `at` (default the light's position). A drag copy shows it faint.
+ */
+export function placeIcon(light, kind, { rotation = 0, at = null } = {}) {
+  const texture = iconTexture(kind);
+  if (!texture || !light || light.destroyed || typeof PIXI?.Sprite !== "function") return null;
+  let s = light._penumbraIcon;
+  if (!s || s.destroyed) {
+    s = new PIXI.Sprite(texture);
+    s.eventMode = "none";
+    s.anchor?.set?.(0.5, 0.5);
+    light._penumbraIcon = s;
+  }
+  s.texture = texture;
+  s._penumbraKind = kind;
+  underControls(light, s);
+  // A marker (the altitude arc, a crosshair) sits over the icon, under the controls.
+  if (light._penumbraMark && !light._penumbraMark.destroyed) underControls(light, light._penumbraMark);
+  const g = canvas.dimensions?.size ?? 100, lp = worldPos(light), p = at ?? light.document;
+  s.position.set(p.x - lp.x, p.y - lp.y);
+  s.width = s.height = g * ICON_SQUARES;
+  s.rotation = rotation;
+  s.alpha = light.isPreview ? ICON_DRAG_ALPHA : ICON_ALPHA;
+  s.visible = s.renderable = true;
+  return s;
+}
+
+/** Take a light's icon away (a spotlight's target has none). */
+export function removeIcon(light) {
+  if (light?._penumbraIcon) { light._penumbraIcon.destroy(); light._penumbraIcon = null; }
+}
+
+/**
+ * Point lights' icons: every Ambient Light that's a point light to Penumbra, or a spotlight / directional light
+ * whose feature isn't running (Foundry draws it as a point light then). A target with Spotlights off too.
+ * Spotlights and directional lights place their own (spot.js, directional.js).
+ */
+export function installLightIcons() {
+  const own = doc => {
+    const kind = lightKind(doc);
+    if (kind === "spot" || kind === "target") return !running.has("spot");
+    if (kind === "directional") return !running.has("directional");
+    return true;
+  };
+  const place = light => {
+    try { if (light?.document && own(light.document)) placeIcon(light, "point"); }
+    catch (err) { console.error(`${MODULE_ID} | light icon`, err); }
+  };
+  Hooks.on("drawAmbientLight", place);
+  Hooks.on("refreshAmbientLight", place);
+}
 
 /** True if `node` is `ancestor` or sits somewhere inside it. */
 export function within(ancestor, node) {
@@ -145,7 +235,7 @@ export function peelLight(light, draw = null, options = {}) {
   // the light itself, not in its controls (seen with debugDrag in v14): hide
   // every other child too, keeping the controls, our marker and the tooltip.
   if (centre) for (const c of light.children ?? []) {
-    if (c === light.controls || c === light.field || c === light._penumbraMark || isTooltip(light, c)) continue;
+    if (c === light.controls || c === light.field || c === light._penumbraMark || c === light._penumbraIcon || isTooltip(light, c)) continue;
     hideBit(c);
   }
   if (centre) setGrab(centre, draw ? options.grab : null);
@@ -157,9 +247,10 @@ export function peelLight(light, draw = null, options = {}) {
   if (!m || m.destroyed) {
     m = new PIXI.Graphics();
     m.eventMode = "none";
-    light.addChild(m);
     light._penumbraMark = m;
   }
+  // Under the controls: core's centre dot is drawn over our marker and icon.
+  underControls(light, m);
   // The light's children are drawn in canvas coordinates: draw at the document position.
   const lp = worldPos(light);
   const at = options.at ?? doc;
@@ -222,6 +313,8 @@ export function unpeelLight(light) {
   if (light.controls) showAll(light.controls);
   if (light.field) { light.field.visible = true; light.field.renderable = true; light.field.eventMode = "auto"; }
   if (light._penumbraMark) { light._penumbraMark.destroy(); light._penumbraMark = null; }
+  // An ordinary light again: the point light's icon (the hooks place it on its next refresh too).
+  if (light._penumbraIcon && light._penumbraIcon._penumbraKind !== "point") placeIcon(light, "point");
 }
 
 /** A light's tint as a number (white when it has none). */

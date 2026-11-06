@@ -160,6 +160,16 @@ export function init() {
   softHooks.hardShapeOf = source => source?.[KEY]?.hardShape?.points ?? null;
   // For Directional: is this light softened (else it counts door panels with heights itself)?
   softHooks.isSoft = source => { try { return shouldSoften(source); } catch { return false; } };
+  // For gobos (0.38): a softened light's bulb, as set (no Breathe): { px } (a radius) for lamps and spotlights,
+  // { deg } (an angular radius) for directional lights. Null when its shadows aren't soft.
+  softHooks.bulbOf = source => {
+    try {
+      if (!source?.data || !shouldSoften(source)) return null;
+      const cfg = lightConfig(source, { still: true });
+      if (angularSize(source)) return { deg: cfg.size };
+      return { px: Math.min(cfg.size * canvas.dimensions.size, 0.95 * sourceRadius(source)) };
+    } catch { return null; }
+  };
   softHooks.maskOf = source => {
     const st = source?.[KEY];
     return st?.on && st.rt && !st.rt.destroyed && st.rect ? { texture: st.rt, rect: st.rect, darkness: lightConfig(source).darkness } : null;
@@ -182,16 +192,47 @@ export const isActive = () => active;
 let ringGfx = null;
 let ringFrame = 0;
 
-/** A point light's bulb radius in px (0: no soft shadows, or not a plain point light). */
+/**
+ * A directional light's ring (0.38): its angular size shown as the soft edge of a shadow this many squares behind
+ * a wall (ring diameter = 2 × squares × tan(angular radius)). 1° is 0.35 squares across, 10° 3.5.
+ */
+export const DIRECTIONAL_RING_SQUARES = 10;
+
+/**
+ * A light's bulb ring radius in px (0: no soft shadows, or a spotlight's target). Point lights and spotlights:
+ * their bulb (a point light's capped at 0.95 of its radius, as its shadows are); directional lights: see
+ * DIRECTIONAL_RING_SQUARES. A drag copy counts too (its ring follows the drag).
+ */
 export function bulbRadiusOf(light) {
   const doc = light?.document;
-  if (!active || !doc || lightKind(doc) !== "point" || light.isPreview) return 0;
+  if (!active || !doc) return 0;
+  const kind = lightKind(doc);
+  if (kind === "target") return 0;
   // A light that's off may have no source: its settings are read from the document all the same.
   const source = light.lightSource ?? { object: light, data: { bright: doc.config?.bright, dim: doc.config?.dim } };
   const cfg = lightConfig(source);
   if (!cfg.on || !(cfg.size > 0)) return 0;
-  const d = canvas.dimensions, radius = source.radius || Math.max(Number(doc.config?.bright) || 0, Number(doc.config?.dim) || 0) * (d.size / (d.distance || 1));
+  const d = canvas.dimensions;
+  if (kind === "directional") return DIRECTIONAL_RING_SQUARES * d.size * Math.tan(Math.min(cfg.size, 80) * Math.PI / 180);
+  if (kind === "spot") return cfg.size * d.size;
+  const radius = source.radius || Math.max(Number(doc.config?.bright) || 0, Number(doc.config?.dim) || 0) * (d.size / (d.distance || 1));
   return radius > 0 ? Math.min(cfg.size * d.size, 0.95 * radius) : cfg.size * d.size;
+}
+
+/** How strongly a light's ring shows: full while it's selected or dragged, else this. */
+export const RING_UNSELECTED = 0.3;
+
+/**
+ * The lights whose rings are drawn, with where and how strongly: each saved light, except that a light being
+ * dragged shows its ring on its drag copy (which moves) instead.
+ */
+function ringLights(layer) {
+  const previews = (layer.preview?.children ?? []).filter(l => l?.document && !l.destroyed);
+  const dragged = new Set(previews.map(l => l.document.id));
+  const out = [];
+  for (const light of layer.placeables ?? []) if (!dragged.has(light.document?.id)) out.push({ light, strength: light.controlled ? 1 : RING_UNSELECTED });
+  for (const light of previews) out.push({ light, strength: 1 });
+  return out;
 }
 
 /** Is this light switched off (hidden, i.e. core's "off"), or outside its darkness range? */
@@ -221,7 +262,7 @@ function drawBulbRings() {
       const layer = canvas.lighting;
       ringGfx.visible = !!(game.user?.isGM && layer?.active);
       if (!ringGfx.visible) return;
-      for (const light of layer.placeables ?? []) {
+      for (const { light, strength } of ringLights(layer)) {
         const r = bulbRadiusOf(light);
         if (!(r > 1)) continue;
         const cx = light.document.x, cy = light.document.y;
@@ -229,7 +270,7 @@ function drawBulbRings() {
         // A light that's off keeps its ring, in a dim red-grey (where its bulb is, without the glow).
         const fg = lightOff(light) ? [1.5, 0xc08080, 0.6] : [1.5, 0xffffff, 0.9];
         for (const [w, c, a] of [[3, 0x000000, 0.45], fg]) {
-          ringGfx.lineStyle({ width: w, color: c, alpha: a, cap: "round" });
+          ringGfx.lineStyle({ width: w, color: c, alpha: a * strength, cap: "round" });
           for (let i = 0; i < n; i += 2) {
             const t0 = (i / n) * 2 * Math.PI, t1 = ((i + 1) / n) * 2 * Math.PI;
             ringGfx.moveTo(cx + r * Math.cos(t0), cy + r * Math.sin(t0));
@@ -282,7 +323,7 @@ function installHooks() {
   // A light's mural shadow was redrawn or switched off: compose the overlay again.
   Hooks.on("penumbraWallMurals.maskChanged", wakeOverlay);
   // Dotted rings at point lights' bulb sizes (follow the sheet's live preview through lighting refreshes).
-  for (const h of ["drawAmbientLight", "refreshAmbientLight", "deleteAmbientLight", "lightingRefresh", "canvasReady", "activateLightingLayer", "deactivateLightingLayer", "activateCanvasLayer"]) Hooks.on(h, drawBulbRings);
+  for (const h of ["drawAmbientLight", "refreshAmbientLight", "deleteAmbientLight", "controlAmbientLight", "lightingRefresh", "canvasReady", "activateLightingLayer", "deactivateLightingLayer", "activateCanvasLayer"]) Hooks.on(h, drawBulbRings);
   Hooks.on("canvasTearDown", () => { ringGfx?.destroy(); ringGfx = null; });
   // Anything that can change what a wall does without changing its edges (heights in its flags, the default
   // wall height): every light's static wall key goes stale.
@@ -430,7 +471,8 @@ function bulbFromFlags(f) {
   return n(f?.bulb) !== null ? n(f.bulb) / 2 : n(f?.size) !== null ? n(f.size) : (Number(setting("bulbSize")) || 0) / 2;
 }
 
-function lightConfig(source) {
+/** still: without Breathe's swing (a gobo's blur follows the bulb as set, not every step of a breath). */
+function lightConfig(source, { still = false } = {}) {
   const doc = lightDocument(source);
   const f = (doc && (sheetPreview.get(doc.uuid) ?? storedFlags(doc))) ?? {};
   const angular = angularSize(source);
@@ -442,7 +484,7 @@ function lightConfig(source) {
     // × breathe (motion.js): the penumbra widens and tightens.
     // Bulb: a radius from here on. Point lights and spotlights give a diameter (`bulb`, 0.27.0; an older
     // `size` was a radius); directional lights an angle (`size`, degrees).
-    size: Math.max(0, angular ? num(f.size, Number(setting("directionalSize")) || 0) : bulbFromFlags(f)) * (doc ? scalesFor(doc).bulb : 1),
+    size: Math.max(0, angular ? num(f.size, Number(setting("directionalSize")) || 0) : bulbFromFlags(f)) * (doc && !still ? scalesFor(doc).bulb : 1),
     darkness: Math.min(1, Math.max(0, num(f.darkness, Number(setting("shadowStrength")) || 0)))
   };
   // A source may fix some of it (Bounce: its walls always stop it fully).

@@ -50,7 +50,7 @@
 
 import { spotGeometry, clipConvex } from "./spot-geometry.js";
 import { MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, pairedNumber, renamedFor, visualized, stashRadius, restoreRadius, debugOn, quality } from "./shared.js";
-import { within, worldPos, lightHandles, peelLight, unpeelLight, tintOf } from "./carrier.js";
+import { within, worldPos, lightHandles, peelLight, unpeelLight, placeIcon, removeIcon } from "./carrier.js";
 import { projectSource, projMap, poolFrame, isAnimated, PROJ_UNIFORMS } from "./projection.js";
 import { goboValues, zoomFrame } from "./gobo.js";
 import { lampOffset, aimFor, hasMotion } from "./motion.js";
@@ -755,7 +755,7 @@ function peelAmbientLight(light) {
     const g = canvas.dimensions?.size ?? 100;
     const r = g * 0.3;
     const doc = light.document;
-    let draw, beamGrab = null;
+    let draw, beamGrab = null, spin = 0;
     if (isTarget(doc)) {
       draw = (m, cx, cy) => {
         m.lineStyle(Math.max(2, r / 8), 0x00d0ff, 1).drawCircle(cx, cy, r * 0.7)
@@ -766,22 +766,20 @@ function peelAmbientLight(light) {
       const t0 = targetPosition(spotFlags(doc).targetId), sw = spotFlags(doc).sweep;
       const t = t0 && sw ? swept(doc, t0, sw) : t0;
       const dx = t ? t.x - doc.x : 0, dy = t ? t.y - doc.y : 0, d = Math.hypot(dx, dy);
-      // The whole beam grabs the light (world coordinates), with a little slack.
-      if (d >= g * 0.05) beamGrab = beamPoints(doc.x, doc.y, Math.atan2(dy, dx), g * 0.85, Math.atan2(0.36, 0.75));
-      draw = (m, cx, cy) => {
-        m.lineStyle(Math.max(2, g / 30), 0x000000, 0.85).beginFill(tintOf(doc), 0.95);
-        if (d < g * 0.05) m.drawCircle(cx, cy, g * 0.22);
-        else {
-          // A beam: tip at the light, 0.75 grid long, its far side an arc facing the target.
-          m.drawPolygon(beamPoints(cx, cy, Math.atan2(dy, dx), g * 0.75, Math.atan2(0.3, 0.75)));
-        }
-        m.endFill();
-      };
+      // The whole cone grabs the light (world coordinates), with a little slack: the icon's cone is about 0.45 grid
+      // long from its tip and 0.35 wide at its end.
+      if (d >= g * 0.05) beamGrab = beamPoints(doc.x, doc.y, Math.atan2(dy, dx), g * 0.55, Math.atan2(0.22, 0.45));
+      // The cone is the light's icon (0.38); the marker itself draws nothing (it keeps the grab).
+      draw = () => {};
+      // Unturned, the icon's cone points down; turned to the target (straight below it: pointing down).
+      spin = d >= g * 0.05 ? Math.atan2(dy, dx) - Math.PI / 2 : 0;
     }
     // The whole marker grabs the light, not just its centre dot. (A linked target moves its document locally
     // while its token moves, follow.js, so the marker is simply where the target is.)
     const grab = isTarget(doc) ? r * 1.3 : beamGrab ? { radius: g * 0.3, polygon: beamGrab } : g * 0.3;
     peelLight(light, draw, { grab });
+    if (isTarget(doc)) removeIcon(light);
+    else placeIcon(light, "spot", { rotation: spin });
   } catch (err) {
     console.error(`${MODULE_ID} | spot | failed to tidy a spotlight's light controls`, err);
   }

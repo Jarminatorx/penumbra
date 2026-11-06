@@ -503,6 +503,32 @@ const result = await page.evaluate(async () => {
     const g = canvas.interface.children.find(c => c instanceof PIXI.Graphics);
     const b = g?.getLocalBounds();
     out.ring = { drawn: !!g && g.visible && g.geometry.graphicsData.length > 0, w: b?.width ?? 0, cx: b ? b.x + b.width / 2 : null, size: game.settings.get("penumbra", "softShadows.bulbSize") / 2 };
+    // 0.38: faint (×0.3) unless selected; a dragged light's ring on its drag copy; spotlights and directional lights too.
+    {
+      const frames = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const peak = () => Math.max(0, ...g.geometry.graphicsData.map(d => d.lineStyle?.alpha ?? 0));
+      const box = () => { const bb = g.getLocalBounds(); return { w: +bb.width.toFixed(1), cx: +(bb.x + bb.width / 2).toFixed(1), n: g.geometry.graphicsData.length }; };
+      out.ring.unselected = +peak().toFixed(3);
+      light.controlled = true; Hooks.callAll("controlAmbientLight", light, true); await frames();
+      out.ring.selected = +peak().toFixed(3);
+      const copy = new PIXI.Container();
+      copy.document = { ...light.document, x: 220 }; copy.isPreview = true;
+      canvas.lighting.preview = { children: [copy] };
+      Hooks.callAll("refreshAmbientLight", copy); await frames();
+      out.ring.drag = { ...box(), peak: +peak().toFixed(3) };
+      delete canvas.lighting.preview; light.controlled = false;
+      light.document.flags = { penumbra: { spot: { role: "source" }, shadows: { bulb: 1 } } };
+      Hooks.callAll("refreshAmbientLight", light); await frames();
+      out.ring.spot = box();
+      light.document.flags = { penumbra: { directional: { altitude: 45 }, shadows: { size: 2 } } };
+      Hooks.callAll("refreshAmbientLight", light); await frames();
+      out.ring.directional = box();
+      light.document.flags = { penumbra: { spot: { role: "target" } } };
+      Hooks.callAll("refreshAmbientLight", light); await frames();
+      out.ring.target = box().n;
+      light.document.flags = {};
+      Hooks.callAll("refreshAmbientLight", light); await frames();
+    }
     // Switched off (hidden), with no source: the ring stays, at the same size.
     light.lightSource = null; light.document.hidden = true; light.document.config = { bright: 0, dim: 30 };
     Hooks.callAll("refreshAmbientLight", light);
@@ -791,5 +817,13 @@ expect(result.releasedOnDestroy, "mask texture freed on destroy");
 expect(result.sheet?.bulbDiameter === 0.5 && result.sheet.oldRadius === 1, `bulb size is a diameter (0.27.0); an older radius still reads as one (${result.sheet?.bulbDiameter}, ${result.sheet?.oldRadius})`);
 expect(result.ring?.drawn && Math.abs(result.ring.w - 2 * result.ring.size * 100) < 6 && Math.abs(result.ring.cx - 20) < 2 && result.ring.goneWhenOff && result.ring.hiddenOffLayer && Math.abs(result.ring.whenOff - result.ring.w) < 2,
   `bulb rings: a dotted circle at the bulb size round a point light (scene coordinates), kept when the light is off, none with soft shadows off for it, hidden off the Lighting layer (${JSON.stringify(result.ring)})`);
+{ const r = result.ring ?? {}, J = JSON.stringify(r);
+  expect(Math.abs(r.unselected - 0.27) < 0.01 && Math.abs(r.selected - 0.9) < 0.01, `bulb rings at 30% unless the light is selected (${J})`);
+  expect(Math.abs(r.drag?.cx - 220) < 2 && Math.abs(r.drag?.w - r.w) < 2 && Math.abs(r.drag?.peak - 0.9) < 0.01,
+    `a dragged light's ring follows its drag copy (only the copy's is drawn, at full strength) (${J})`);
+  expect(Math.abs(r.spot?.w - 103) < 4 && Math.abs(r.spot?.cx - 20) < 2, `a spotlight gets a ring at its bulb (1 square across) (${J})`);
+  const dirW = 2 * 10 * 100 * Math.tan(2 * Math.PI / 180) + 3;
+  expect(Math.abs(r.directional?.w - dirW) < 4, `a directional light's ring: its angular size as a shadow's soft edge 10 squares behind a wall (${dirW.toFixed(1)} px) (${J})`);
+  expect(r.target === 0, `a spotlight's target has no ring (${J})`); }
 console.log(fails ? `${fails} FAILED` : "pixi integration checks passed");
 process.exit(fails ? 1 : 0);

@@ -72,8 +72,8 @@ ${rest}`;
  *   round; distance → up it, `radial` image heights per light radius;
  *   pnGoboMove shifts it (spin: turns, drift: outwards).
  * - Round the light (Omni) the image has no mipmaps (the angle's seam would
- *   pick the blurriest level along a line), and turns to its mean colour right
- *   at the light (copies crowd together there).
+ *   pick the blurriest level along a line). Near the light, where the copies
+ *   crowd together, it blends into the image laid flat, centred on the light.
  */
 export function goboGlsl(tex) {
   return `
@@ -86,7 +86,7 @@ uniform vec2 pnGoboFx;     // (unused: Blur is baked into the image), brightness
 uniform float pnGoboMode;  // 0 through a frame, 1 round the light (Omni)
 uniform vec2 pnGoboPolar;  // Omni: copies round, perspective k (the light's reach / its height: edges stretched)
 uniform vec2 pnGoboMove;   // Omni: spin (turns of one copy), drift (image heights)
-uniform vec3 pnGoboMean;   // Omni: the image's mean colour, right at the bulb (where the copies crowd)
+uniform vec3 pnGoboMean;   // Omni: the image's mean colour (kept for readers; the core shows the image laid flat since 0.38)
 // Omni: distance from the bulb (0-1 of the radius) to image height, as for a lamp whose radius is k times
 // its height: atan, so the image stretches towards the edge like light thrown at a slant (k ~0: even).
 float pnGoboRadial(float d) { float k = pnGoboPolar.y; return k > 0.01 ? atan(k * d) / atan(k) : d; }
@@ -111,7 +111,19 @@ vec3 penumbraGobo(vec2 uv, float lit) {
   if (pnGoboOn <= 0.0) return vec3(1.0);
   vec2 g = pnGoboUv(uv);
   vec3 c = ${tex}(pnGobo, g).rgb;
-  if (pnGoboMode > 0.5) c = mix(pnGoboMean, c, smoothstep(0.03, 0.2, length(uv - 0.5) * 2.0));
+  if (pnGoboMode > 0.5) {
+    // Omni's core (0.38): the copies crowd together at the bulb, so near it the image is also laid flat, centred
+    // on the bulb (one image across the light's radius, turning with Spin), and the two blend: the pattern runs
+    // through the core instead of a plain disc of its mean colour (which read as a white hot spot).
+    float d = length(uv - 0.5) * 2.0;
+    float w = smoothstep(0.06, 0.32, d);
+    if (w < 1.0) {
+      float a = 6.2831853 * pnGoboMove.x / max(pnGoboPolar.x, 1.0);
+      vec2 q = (uv - 0.5) * 2.0;
+      vec2 lay = vec2(cos(a) * q.x + sin(a) * q.y, -sin(a) * q.x + cos(a) * q.y) + 0.5;
+      c = mix(${tex}(pnGobo, lay).rgb, c, w);
+    }
+  }
   float b = pnGoboFx.y;
   vec3 img = (b <= 1.0 ? c * b : mix(min(c * b, vec3(1.0)), vec3(1.0), clamp((b - 1.0) / 3.0, 0.0, 1.0))) * pnGoboInside(g);
   vec3 f = mix(vec3(1.0), img, pnGoboOn);

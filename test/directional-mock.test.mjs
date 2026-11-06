@@ -45,7 +45,9 @@ class Graphics {
 }
 class Container { constructor() { this.children = []; this.x = 0; this.y = 0; } addChild(c) { this.children.push(c); c.parent = this; return c; } }
 class Circle { constructor(x, y, r) { Object.assign(this, { x, y, radius: r }); } }
-globalThis.PIXI = { Graphics, Container, Circle };
+class Sprite { constructor(t) { this.texture = t; this.anchor = { set() {} }; this.position = { x: 0, y: 0, set(x, y) { this.x = x; this.y = y; } }; this.rotation = 0; this.alpha = 1; } destroy() { this.destroyed = true; } }
+const Texture = { from: path => ({ path }) };
+globalThis.PIXI = { Graphics, Container, Circle, Sprite, Texture };
 const windowListeners = {};
 globalThis.addEventListener = (type, fn, opts) => { (windowListeners[type] ??= []).push({ fn, opts }); };
 
@@ -218,17 +220,16 @@ check(!inside(light.lightSource.shape.points, 500, 300) && inside(light.lightSou
 await doc.update({ rotation: 90 });
 check(light.lightSource.data.x > 1000, `rotation 90: light comes from the east (source x ${Math.round(light.lightSource.data.x)})`);
 
-// The arrow: radius circle hidden, a marker filled with the tint, pointing the way the light travels.
+// The icon (0.38): the arrows picture, turned the way the light travels; the altitude arc kept in the marker.
 {
-  const m = light._penumbraMark;
-  const poly = m?.calls.find(c => c[0] === "drawPolygon")?.[1];
-  const fill = m?.calls.find(c => c[0] === "beginFill")?.[1];
-  // Rotation 90 → travelling west: the tip (last-but-two point pair, the head) is west of the light.
-  let minX = Infinity; for (let i = 0; i < (poly?.length ?? 0); i += 2) minX = Math.min(minX, poly[i]);
-  check(light.field.visible === false && !!poly && fill === 0xfff1d0 && minX < 500 - 40, `arrow drawn in the tint (${fill?.toString(16)}), pointing west at rotation 90`);
-  await doc.update({ "config.color": "#3366ff" });
+  const ic = light._penumbraIcon, m = light._penumbraMark;
+  check(light.field.visible === false && ic && /light-directional\.webp$/.test(ic.texture?.path) && Math.abs(ic.rotation - Math.PI / 2) < 1e-9 && ic.alpha === 0.85,
+    `arrows icon at 85%, turned to rotation 90 (travelling west) (${ic?.texture?.path}, ${ic?.rotation})`);
+  check(m?.calls.some(c => c[0] === "arc") && !m.calls.some(c => c[0] === "drawPolygon"), "altitude arc kept; the drawn arrow is gone");
+  await doc.update({ rotation: 180 });
   Hooks.call("refreshAmbientLight", light);
-  check(light._penumbraMark.calls.find(c => c[0] === "beginFill")?.[1] === 0x3366ff, "arrow follows the light's tint");
+  check(Math.abs(light._penumbraIcon.rotation - Math.PI) < 1e-9, "the icon turns with the light");
+  await doc.update({ rotation: 90 });
 }
 
 // Orbit, real time: speed 60°/min, anchored 30 s ago → 30° further on.
@@ -264,6 +265,7 @@ check(light.lightSource.data.x > 1000, `rotation 90: light comes from the east (
   await api.makeOrdinary(doc);
   check(doc.flags.penumbra.directional === null && light.lightSource?.constructor?.name === "PointLightSource" && !light._penumbraMark && light.field.visible === true,
     "makeOrdinary: flags null, ordinary light source, arrow gone, radius circle back");
+  check(/light-point\.webp$/.test(light._penumbraIcon?.texture?.path) && light._penumbraIcon.rotation === 0, `makeOrdinary: the point light's icon (${light._penumbraIcon?.texture?.path})`);
   doc.config.bright = 30; doc.config.dim = 60;   // made big while ordinary
   await api.makeDirectional(doc, { altitude: 30 });
   check(doc.config.dim === 10 && doc.config.bright === 5 && doc.flags.penumbra.pointRadius?.dim === 60, `directional again: placeholder radius, the light's own kept (${doc.config.bright}/${doc.config.dim})`);

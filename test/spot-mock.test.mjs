@@ -45,7 +45,10 @@ const fire = (type, ev) => { for (const l of [...winListeners]) if (l.type === t
 
 class Chain { constructor() { return new Proxy(this, { get: (t, p, r) => p in t ? t[p] : () => r }); } }
 class Container { constructor() { this.children = []; this.x = 0; this.y = 0; this.position = { set() {} }; } addChild(c) { this.children.push(c); c.parent = this; } removeChild(c) { this.children = this.children.filter(x => x !== c); } destroy() {} }
+class Sprite { constructor(t) { this.texture = t; this.anchor = { set() {} }; this.position = { x: 0, y: 0, set(x, y) { this.x = x; this.y = y; } }; this.rotation = 0; this.alpha = 1; } destroy() { this.destroyed = true; } }
+const Texture = { from: path => ({ path }) };
 globalThis.PIXI = {
+  Sprite, Texture,
   Circle: class { constructor(x, y, r) { Object.assign(this, { x, y, radius: r }); } },
   Container,
   Graphics: class extends Chain { calls = []; destroyed = false; parent = null; drawPolygon(p) { this.calls.push(["drawPolygon", p]); return this; } clear() { this.calls = []; return this; } },
@@ -219,7 +222,8 @@ const rig = light => {
   light.resizeHandle = mk(d.x + 200, d.y);
   handles.addChild(light.moveHandle); handles.addChild(light.resizeHandle); handles.addChild(ruler);
   light.controls.addChild(outline); light.controls.addChild(handles);
-  light.children = [];
+  // Core's controls are a child of the light: our icon and marker go under them (its centre dot on top).
+  light.children = [light.controls];
   light.addChild = c => { light.children.push(c); c.parent = light; };
 };
 rig(src); rig(tgt);
@@ -234,15 +238,16 @@ src.outline.visible = true;   // core re-shows it on selection…
 check(src.outline.renderable === false, "…still not drawn");
 check(tgt.field.visible === false && tgt.moveHandle.visible === true && !!tgt._penumbraMark, "target circle hidden, move handle kept, crosshair added");
 {
-  // The source's marker: a beam (pie slice), tip at the light, its arc facing the target.
-  const poly = src._penumbraMark?.calls?.find(c => c[0] === "drawPolygon")?.[1];
+  // The source's icon (0.38): the cone picture, its tip at the light, turned to point at the target (unturned it points down).
   const sd = src.document, td = tgt.document;
-  const n = poly ? poly.length / 2 : 0, midI = 1 + Math.floor((n - 1) / 2);
-  const mid = poly && [poly[2 * midI], poly[2 * midI + 1]];
-  const toT = [td.x - sd.x, td.y - sd.y], toMid = mid && [mid[0] - poly[0], mid[1] - poly[1]];
-  const cos = toMid && (toT[0] * toMid[0] + toT[1] * toMid[1]) / Math.hypot(...toT) / Math.hypot(...toMid);
-  const radii = poly ? Array.from({ length: n - 1 }, (_, i) => Math.hypot(poly[2 * i + 2] - poly[0], poly[2 * i + 3] - poly[1])) : [];
-  check(n > 6 && cos > 0.999 && Math.max(...radii) - Math.min(...radii) < 1e-6, `source marker: a beam, tip at the light, arc (all points one radius out) facing the target (cos ${cos?.toFixed(4)}, ${n} points)`);
+  const toT = [td.x - sd.x, td.y - sd.y];
+  const ic = src._penumbraIcon, want = Math.atan2(toT[1], toT[0]) - Math.PI / 2;
+  check(ic && /light-spot\.webp$/.test(ic.texture?.path) && Math.abs(ic.rotation - want) < 1e-9 && ic.alpha === 0.85
+    && Math.abs(ic.position.x - (sd.x - (src.x ?? 0))) < 1e-6 && Math.abs(ic.position.y - (sd.y - (src.y ?? 0))) < 1e-6,
+    `source icon: the cone picture at the light, at 85%, pointing at the target (${ic?.texture?.path}, ${ic?.rotation?.toFixed(3)} vs ${want.toFixed(3)})`);
+  check(src.children.indexOf(ic) < src.children.indexOf(src.controls) && src.children.indexOf(src._penumbraMark) < src.children.indexOf(src.controls),
+    "icon and marker under the light's controls (core's centre dot drawn over them)");
+  check(!tgt._penumbraIcon, "a target has no icon (its crosshair only)");
   check(src.moveHandle.hitArea?.radius > 0 && tgt.moveHandle.hitArea?.radius > 0, "markers grab their light (centre handles' hit area grown)");
   // The whole beam grabs the spotlight: a point near the beam's far end (handle coords = world here).
   const ident = { a: 1, apply: p => ({ x: p.x, y: p.y }), applyInverse: p => ({ x: p.x, y: p.y }) };
@@ -250,9 +255,9 @@ check(tgt.field.visible === false && tgt.moveHandle.visible === true && !!tgt._p
   canvas.stage.worldTransform = ident;
   Hooks.call("refreshAmbientLight", src, {});
   const ux = toT[0] / Math.hypot(...toT), uy = toT[1] / Math.hypot(...toT);
-  const far = [ux * 70, uy * 70], behind = [-ux * 70, -uy * 70];
+  const far = [ux * 45, uy * 45], behind = [-ux * 45, -uy * 45];
   check(src.moveHandle.hitArea.contains(...far) && !src.moveHandle.hitArea.contains(...behind),
-    "the whole beam grabs the spotlight (a point near its far end does, one behind the light doesn't)");
+    "the whole cone grabs the spotlight (a point near its far end does, one behind the light doesn't)");
   check(src._penumbraMark.alpha === 0.75 && tgt._penumbraMark.alpha === 0.75, "markers at 75 % opacity");
   delete canvas.stage.worldTransform;
 }

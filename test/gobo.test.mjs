@@ -3,7 +3,7 @@
 // Run: node test/gobo.test.mjs   (PLAYWRIGHT_PATH to override)
 import { createRequire } from "node:module";
 globalThis.canvas = { dimensions: { size: 100, sceneRect: { x: 0, y: 0, width: 2000, height: 1000 } } };
-const { goboConfig, builtinPixels, directionalGoboFrame, zoomFrame, movedFrame, pointGoboValues, preparePixels, blurFraction, omniStretch } = await import("../scripts/gobo.js");
+const { goboConfig, builtinPixels, directionalGoboFrame, zoomFrame, movedFrame, pointGoboValues, preparePixels, blurFraction, omniStretch, bulbSoften, BULB_BLUR } = await import("../scripts/gobo.js");
 const { injectGobo, projectSource, projMap, projectUvs } = await import("../scripts/projection.js");
 const { injectMask } = await import("../scripts/soft-geometry.js");
 const require = createRequire(import.meta.url);
@@ -62,6 +62,13 @@ check(dflt.zoom === 1 && dflt.tile === false && dflt.blur === 0 && dflt.gain ===
   let far = 0;
   for (let t = 1000; t < 1010; t += 0.37) { const m = movedFrame(fr, { spin: 20, drift: 1, driftAngle: 30 }, t, true, 100); far = Math.max(far, Math.hypot(m.cx, m.cy)); }
   check(far <= Math.hypot(100, 100) + 1e-6, `spin + drift: the middle stays within one copy (furthest ${far.toFixed(1)} px)`);
+  // The bulb's blur (0.38): a share of the shadows' soft edge over the image's size on the floor, stepped.
+  { const lamp = bulbSoften({ px: 25 }, 600, 100), big = bulbSoften({ px: 100 }, 600, 100), near = bulbSoften({ px: 26 }, 600, 100);
+    const dir1 = bulbSoften({ deg: 1 }, 600, 100), dir10 = bulbSoften({ deg: 10 }, 600, 100);
+    check(bulbSoften(null, 600) === 0 && bulbSoften({ px: 0 }, 600) === 0 && bulbSoften({ px: 25 }, 0) === 0, "bulb blur: none without soft shadows, a bulb or an image size");
+    check(Math.abs(lamp / (BULB_BLUR * 50 / 600) - 1) < 0.1 && big > 3 * lamp && near === lamp && bulbSoften({ px: 5000 }, 600) === 0.3,
+      `bulb blur: a lamp's grows with its bulb, in steps (a nudge keeps the same image), at most 0.3 (${lamp.toFixed(4)}, ${big.toFixed(4)})`);
+    check(dir1 > 0 && dir1 < 0.01 && dir10 > 8 * dir1, `bulb blur: a directional light's grows with its angular size (${dir1.toFixed(4)}, ${dir10.toFixed(4)})`); }
   // Omni's stretch: a lamp low over the floor (reach ÷ height) stretches the image towards the edge more.
   check(omniStretch(600, 5, 20) === 6 && omniStretch(600, 50, 20) < 1 && omniStretch(600, 0, 20) === 3 && omniStretch(6000, 1, 20) === 8, "Omni stretch: the light's reach over its height (3 without a height, at most 8)");
 }
@@ -202,8 +209,10 @@ else {
   if (polar.error) check(false, `GLSL (round the light): ${polar.error}`);
   else {
     // Angle from the light's centre (world 0,0): 0–90° first copy's left half (red), 90–180° its right half (blue)...
-    const p1 = at(polar, 60, 20), p2 = at(polar, -20, 60), p3 = at(polar, -60, -20), p4 = at(polar, 20, -60), c = at(polar, 0, 0);
-    check(isRed(p1) && isBlue(p2) && isRed(p3) && isBlue(p4) && Math.abs(c[0] - 128) < 12 && c[1] < 12 && Math.abs(c[2] - 128) < 12, `Omni: the image twice round, by angle; its mean colour at the bulb (no plain hole) (${[p1, p2, p3, p4, c].map(q => q.join(",")).join(" | ")})`);
+    const p1 = at(polar, 60, 20), p2 = at(polar, -20, 60), p3 = at(polar, -60, -20), p4 = at(polar, 20, -60);
+    // The core (0.38): the image laid flat, centred on the bulb: red just left of it, blue just right (not a plain disc).
+    const cl = at(polar, -5, 0), cr = at(polar, 5, 0);
+    check(isRed(p1) && isBlue(p2) && isRed(p3) && isBlue(p4) && isRed(cl) && isBlue(cr), `Omni: the image twice round, by angle; through the core, the image laid flat (no plain disc) (${[p1, p2, p3, p4, cl, cr].map(q => q.join(",")).join(" | ")})`);
   }
 }
 console.log(fails ? `gobo: ${fails} FAILED` : `gobo: ${passes} passed`);

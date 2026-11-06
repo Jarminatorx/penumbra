@@ -41,7 +41,7 @@
  * Shader side: projection.js (injectGobo); this file only picks the texture
  * and the map.
  */
-import { MODULE_ID, lightKind, wrapPath } from "./shared.js";
+import { MODULE_ID, lightKind, wrapPath, softHooks } from "./shared.js";
 import { projMap, goboShaderFor, setGoboUniforms } from "./projection.js";
 
 export const GOBO_MAX = 1024;
@@ -431,16 +431,40 @@ function prune() {
  * mip false: no mipmaps (Omni); slide: blurred into black at its edges (a
  * single slide), else round them. `source`: the light showing it (kept while shown).
  */
-export function goboTexture(cfg, mip = true, { slide = false, source = null } = {}) {
-  return preparedOf(cfg, mip, slide, source)?.texture ?? null;
+export function goboTexture(cfg, mip = true, { slide = false, source = null, soften = 0 } = {}) {
+  return preparedOf(cfg, mip, slide, source, soften)?.texture ?? null;
 }
 
-function preparedOf(cfg, mip, slide, source) {
+/*
+ * The bulb's blur (0.38): a light with a big bulb (Soft Shadows' Bulb Size, or a directional light's angular size)
+ * casts a softer pattern, as it casts softer shadows. A share of the blur its shadows get, over the image's size
+ * on the floor, is added to the gobo's own Blur (in quadrature, as two blurs add). Directional lights: their
+ * shadow's soft edge DIRECTIONAL_DEPTH squares from what casts it (a window a couple of squares up).
+ */
+export const BULB_BLUR = 0.35;
+export const DIRECTIONAL_DEPTH = 3;
+
+/**
+ * How much of the image the bulb blurs (a share of its width, as blurFraction), for an image `spanPx` across on
+ * the floor. Stepped (about 18% apart), so a slider or a breath doesn't prepare a new image every step. 0 when the
+ * light's shadows aren't soft.
+ */
+export function bulbSoften(bulb, spanPx, grid = canvas?.dimensions?.size ?? 100) {
+  if (!bulb || !(spanPx > 0)) return 0;
+  const width = bulb.deg != null ? 2 * DIRECTIONAL_DEPTH * grid * Math.tan(Math.min(80, Math.max(0, bulb.deg)) * Math.PI / 180) : 2 * Math.max(0, bulb.px || 0);
+  const f = BULB_BLUR * width / spanPx;
+  if (!(f >= 0.002)) return 0;
+  return Math.min(0.3, Math.exp(Math.round(Math.log(f) * 6) / 6));
+}
+const softenOf = (source, spanPx) => { try { return bulbSoften(softHooks.bulbOf?.(source), spanPx); } catch { return 0; } };
+
+function preparedOf(cfg, mip, slide, source, soften = 0) {
   if (!cfg || !globalThis.PIXI) return null;
   const img = imageOf(cfg);
   if (!img?.texture) return null;
   if (!img.px) return { texture: mip ? img.texture : (img.flat ??= twin(img.texture, false)), mean: averages.get(cfg.image === "custom" ? `custom:${cfg.path}` : cfg.image) ?? [1, 1, 1] };
-  const frac = blurFraction(cfg.blur);
+  // The gobo's own Blur and its bulb's (0.38), added as two blurs add.
+  const frac = Math.min(0.3, Math.hypot(blurFraction(cfg.blur), soften || 0));
   const key = [cfg.image === "custom" ? `custom:${cfg.path}` : cfg.image, frac.toFixed(4), cfg.saturation || 0, cfg.contrast || 0, mip ? 1 : 0, slide ? 0 : 1].join("|");
   let e = prepared.get(key);
   if (!e) {
@@ -520,7 +544,8 @@ export function goboValues(doc, L, frame, { tile = false, source = null } = {}) 
   // reloading): keep what it showed (switching it off for a frame was a flicker).
   if (!frame) return keep(source);
   const tiled = tile || cfg.tile;
-  const texture = goboTexture(cfg, true, { slide: !tiled, source });
+  // The image's size on the floor: the frame's narrower side.
+  const texture = goboTexture(cfg, true, { slide: !tiled, source, soften: softenOf(source, 2 * Math.min(Math.abs(frame.a), Math.abs(frame.b))) });
   if (!texture) return keep(source);
   const moving = !!(cfg.spin || (cfg.drift && tiled));
   // Spinning / drifting: placed where it is now, as the ticker places it each frame. Placed at its start (the
@@ -561,7 +586,8 @@ export function pointGoboValues(doc, source) {
     const half = cfg.scale * (canvas?.dimensions?.size ?? 100) / 2;
     return goboValues(doc, L, { cx: L.x, cy: L.y, ux: 1, uy: 0, a: half, b: half }, { tile: true, source });
   }
-  const prep = preparedOf(cfg, false, false, source);
+  // Round the light, one image height runs from the bulb to the light's edge.
+  const prep = preparedOf(cfg, false, false, source, softenOf(source, r));
   if (!prep?.texture) return keep(source);
   // One image height from the bulb to the light's edge, stretched towards the edge by the light's height.
   const polar = new Float32Array([cfg.copies, omniStretch(r, source?.data?.elevation ?? doc.elevation)]);
@@ -581,9 +607,11 @@ export function pointGoboValues(doc, source) {
 const animated = new Map();
 const nowSeconds = () => Date.now() / 1000;
 
-/** Round the light: [spin in copies' widths, drift outwards in image heights], each wrapped to 0–1. */
+/** Round the light: [spin in copies' widths (wrapped to a whole turn), drift outwards in image heights (wrapped to 0–1)]. */
 function polarMove(cfg, L, t) {
-  const turn = ((cfg.spin * t / 360) * cfg.copies) % 1;
+  // Wrapped to a whole turn (copies widths), not one copy: Omni's flat core turns by it too (0.38), and a core
+  // wrapped every copy would jump.
+  const turn = ((cfg.spin * t / 360) * cfg.copies) % Math.max(1, cfg.copies);
   const out = ((cfg.drift * (canvas?.dimensions?.size ?? 100) * t) / Math.max(1, L.r)) % 1;
   return [turn, out];
 }

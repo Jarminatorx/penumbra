@@ -1,4 +1,4 @@
-# Penumbra handoff (0.37.0, 2026-11-03)
+# Penumbra handoff (0.38.0, 2026-11-06)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -31,9 +31,9 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 ## Restoring the code in a new session
 
-- **`penumbra-0.37.0-repo.bundle`** is a git bundle with the whole history:
-  - `git clone penumbra-0.37.0-repo.bundle penumbra`
-- **`penumbra-0.37.0.zip`** is the release zip. It also holds the tests and test scenes.
+- **`penumbra-0.38.0-repo.bundle`** is a git bundle with the whole history:
+  - `git clone penumbra-0.38.0-repo.bundle penumbra`
+- **`penumbra-0.38.0.zip`** is the release zip. It also holds the tests and test scenes.
 - The release zip runs its own tests (`bash test/run-all.sh`; `npm install` first for Playwright / PIXI if needed).
 - The Project holds every file as well, under `penumbra/main/…`. It is no substitute for the bundle: `project_read` returns every doc inline (no local file), so restoring from it means retyping every file.
 
@@ -56,7 +56,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 1. Run `bash test/run-all.sh`.
 2. In `NOTES.md`, add a section at the top and update the `**Version:**` line.
    - Mention look changes.
-   - Never use the term "sun".
+   - Never use "sun" as another word for a directional light: a directional light is much more than a sun. "Sun" is fine for an actual sun (the calendar's daytime body, next to its moons).
 3. Bump `module.json` and `package.json`.
 4. Commit, ending with:
    ```
@@ -120,6 +120,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
   - Live editing and the Preview switch.
   - Sheet order: Light type/Name/Preset above the tab bar (both in one sticky `.pn-sheet-head` in a compact sheet, `pinHead`), then in Basic: core rows, Light Appearance, Light Grading (core's Advanced Options moved in, `moveGrading`), the type's own section, then Soft Shadows → Bounce → Macro. Gobo has its own tab (`placeGoboTab`); the Advanced tab is hidden.
   - The Brightness row and the weighted Elevation slider (`weightedScale`: −10 … 100 squares, halfway = 5) are built here.
+- `carrier.js`: Ambient Lights as carriers for spotlights and directional lights (radius circle and controls hidden, a marker drawn), and every light's icon (0.38: `placeIcon`, `installLightIcons`, pictures in `icons/light-*.webp`, 85% / 30% while dragged, under the controls so core's centre dot stays on top).
 - `follow.js`: linking point lights, spotlight lamps and targets to a token (all the same since 0.29).
   - Stored as `flags.penumbra.follow = { token, dx, dy, dz, was }`; a new link sits at ⅔ of the token's height. A target's pre-0.29 `flags.penumbra.spot.follow` is still read.
   - It moves live (the document locally; `penumbraFollowMoved` re-aims spotlights) and the GM saves the result.
@@ -134,6 +135,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 ## Outstanding
 
 **Shared with Slow Doors (and Heightmaps):** the Project's `shared/edge-conventions.md` (revision 2) is the common text for terms, data on edges, handshakes, hooks, shared rules and Foundry v14 findings. Penumbra follows it. **Next feature:** read `edge.lightFilter = { color, transmission, diffusion }` (Slow Doors 1.42 writes it): a per-light filter mask, drawn only with a filtered edge in reach, colour × transmission; diffusion widens the source beyond. Then set `api.handlesLightFilters = true`. Glass already casts no shadow (0.34.2); a glass-mural door carries no filter (the murals module tints it).
+
+**Light icons, rings and gobos (0.38.0):** needs a look in Foundry: the icons' size and placing, 30% while dragged, core's dot over them; rings at 30% unless selected, on spotlights and directional lights (a directional ring is its soft edge 10 squares behind a wall, `DIRECTIONAL_RING_SQUARES`: a choice to confirm), following a drag; Omni gobos with no white core; gobo blur from the bulb (`BULB_BLUR`, `DIRECTIONAL_DEPTH` in gobo.js).
 
 **Wall Murals' shadows (0.37.0):** needs a look in Foundry: scene darkness 0.5, a light behind a mural (Opacity 1, Colour 0) beside an ordinary wall: the shadows match; Opacity 0.5 gives about half. `api.softShadows.diagnose(light).overlay.muralMask`.
 
