@@ -766,9 +766,9 @@ function peelAmbientLight(light) {
       const t0 = targetPosition(spotFlags(doc).targetId), sw = spotFlags(doc).sweep;
       const t = t0 && sw ? swept(doc, t0, sw) : t0;
       const dx = t ? t.x - doc.x : 0, dy = t ? t.y - doc.y : 0, d = Math.hypot(dx, dy);
-      // The whole cone grabs the light (world coordinates), with a little slack: the icon's cone is about 0.45 grid
-      // long from its tip and 0.35 wide at its end.
-      if (d >= g * 0.05) beamGrab = beamPoints(doc.x, doc.y, Math.atan2(dy, dx), g * 0.55, Math.atan2(0.22, 0.45));
+      // The whole cone grabs the light (world coordinates), with a little slack: the icon's cone (1.7 squares across,
+      // 0.39) is about 0.85 grid long from its tip and 0.7 wide at its end.
+      if (d >= g * 0.05) beamGrab = beamPoints(doc.x, doc.y, Math.atan2(dy, dx), g * 1.05, Math.atan2(0.42, 0.85));
       // The cone is the light's icon (0.38); the marker itself draws nothing (it keeps the grab).
       draw = () => {};
       // Unturned, the icon's cone points down; turned to the target (straight below it: pointing down).

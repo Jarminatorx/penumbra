@@ -161,7 +161,7 @@ const at = (res, wx, wy) => { const i = Math.floor((wx + 100) / 200 * 64), j = M
 const tiled = await run(1), single = await run(0), dimmer = await run(1, [0, 0.5]), singleBright = await run(0, [0, 4]);
 const brighter = await run(1, [0, 2]), white = await run(1, [0, 4]);
 // Round the light (a lantern): a red / blue image, 2 copies round: quarters alternate by angle; plain at the bulb.
-const polar = await page.evaluate(([fs]) => {
+const polarRun = opts => page.evaluate(([fs, opts]) => {
   const N = 64, cv = document.createElement("canvas"); cv.width = cv.height = N;
   const gl = cv.getContext("webgl", { preserveDrawingBuffer: true });
   const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return gl.getShaderParameter(o, gl.COMPILE_STATUS) ? [o, null] : [o, gl.getShaderInfoLog(o)]; };
@@ -181,10 +181,22 @@ const polar = await page.evaluate(([fs]) => {
   gl.uniform1i(U("pnGobo"), 0); gl.uniform1f(U("pnGoboOn"), 1); gl.uniform1f(U("pnGoboTile"), 1); gl.uniform2fv(U("pnGoboFx"), [0, 1]);
   gl.uniform1f(U("pnGoboMode"), 1); gl.uniform2fv(U("pnGoboPolar"), [2, 1]); gl.uniform2fv(U("pnGoboMove"), [0, 0]);
   gl.uniform3fv(U("pnGoboMean"), [0.5, 0.0, 0.5]);
+  // 0.39: a softer copy towards the edge (here plain green, to see it mixed in) and the lift near the light.
+  if (opts.far) {
+    gl.activeTexture(gl.TEXTURE1);
+    const ft = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, ft);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 255, 0, 255]));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.uniform1i(U("pnGoboFar"), 1); gl.uniform1f(U("pnGoboFarOn"), 1);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+  gl.uniform1f(U("pnGoboNear"), opts.near ?? 0);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   const px = new Uint8Array(N * N * 4); gl.readPixels(0, 0, N, N, gl.RGBA, gl.UNSIGNED_BYTE, px);
   return { px: [...px] };
-}, [out]);
+}, [out, opts]);
+const polar = await polarRun({});
+const polarFar = await polarRun({ far: true, near: 0.4 });
 // With Soft Shadows (either patch first): in a shadow (darkness 0.8), what gets through is plain light, not the image.
 const softFirst = injectGobo(injectMask(frag)), goboFirst = injectMask(injectGobo(frag));
 const shadowA = await run(1, [0, 3], softFirst, { r: 255, enabled: 1.2 }), shadowB = await run(1, [0, 3], goboFirst, { r: 255, enabled: 1.2 });
@@ -213,6 +225,13 @@ else {
     // The core (0.38): the image laid flat, centred on the bulb: red just left of it, blue just right (not a plain disc).
     const cl = at(polar, -5, 0), cr = at(polar, 5, 0);
     check(isRed(p1) && isBlue(p2) && isRed(p3) && isBlue(p4) && isRed(cl) && isBlue(cr), `Omni: the image twice round, by angle; through the core, the image laid flat (no plain disc) (${[p1, p2, p3, p4, cl, cr].map(q => q.join(",")).join(" | ")})`);
+    // 0.39: towards the edge the softer copy takes over; near the light the image is lifted.
+    const fEdge = at(polarFar, 88, 30), fMid = at(polarFar, 45, 15), fCore = at(polarFar, -5, 0);
+    check(fEdge[1] > 200 && fEdge[0] < 60 && fMid[1] > 80 && fMid[1] < 200 && fCore[1] < 60,
+      `near and far images: the far one (green here) at the light's edge, half-mixed halfway, barely at the core (${[fEdge, fMid, fCore].map(q => q.join(",")).join(" | ")})`);
+    const lift = at(polarFar, -5, 0), plain = cl;
+    check(lift[0] >= plain[0] && lift.slice(0, 3).reduce((a, b) => a + b) > plain.slice(0, 3).reduce((a, b) => a + b) + 30,
+      `brighter near the light (${lift} vs ${plain})`);
   }
 }
 console.log(fails ? `gobo: ${fails} FAILED` : `gobo: ${passes} passed`);

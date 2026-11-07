@@ -471,6 +471,9 @@ function bulbFromFlags(f) {
   return n(f?.bulb) !== null ? n(f.bulb) / 2 : n(f?.size) !== null ? n(f.size) : (Number(setting("bulbSize")) || 0) / 2;
 }
 
+/** The smallest bulb (0.39): a radius in grid units (lamps, spotlights), an angular radius (directional lights). */
+export const MIN_BULB = 0.01, MIN_BULB_DEG = 0.02;
+
 /** still: without Breathe's swing (a gobo's blur follows the bulb as set, not every step of a breath). */
 function lightConfig(source, { still = false } = {}) {
   const doc = lightDocument(source);
@@ -484,7 +487,9 @@ function lightConfig(source, { still = false } = {}) {
     // × breathe (motion.js): the penumbra widens and tightens.
     // Bulb: a radius from here on. Point lights and spotlights give a diameter (`bulb`, 0.27.0; an older
     // `size` was a radius); directional lights an angle (`size`, degrees).
-    size: Math.max(0, angular ? num(f.size, Number(setting("directionalSize")) || 0) : bulbFromFlags(f)) * (doc && !still ? scalesFor(doc).bulb : 1),
+    // At least a tiny bulb (0.39): 0 used to switch the light's soft shadows off (back to Foundry's hard ones, which
+    // the overlay doesn't darken); now it's the sharpest soft shadow, a touch sharper than the smallest step.
+    size: Math.max(angular ? MIN_BULB_DEG : MIN_BULB, Math.max(0, angular ? num(f.size, Number(setting("directionalSize")) || 0) : bulbFromFlags(f)) * (doc && !still ? scalesFor(doc).bulb : 1)),
     darkness: Math.min(1, Math.max(0, num(f.darkness, Number(setting("shadowStrength")) || 0)))
   };
   // A source may fix some of it (Bounce: its walls always stop it fully).
@@ -2668,7 +2673,7 @@ function diagnose(source) {
 
 /** The feature's API: game.modules.get("penumbra").api.softShadows. */
 /** Internals for the Node tests (test/soft-heights.test.mjs). */
-export const _test = { wallBounds, edgeHeightBounds, isOpenDoor, inLineWith, lightEdges, edgesToSegments, isDynamicEdge, perfReport, resetPerf, perf: () => perf, settleEdges: () => seedEdgeMotion(), stateOf: source => source?.[KEY] ?? null };
+export const _test = { lightConfig, wallBounds, edgeHeightBounds, isOpenDoor, inLineWith, lightEdges, edgesToSegments, isDynamicEdge, perfReport, resetPerf, perf: () => perf, settleEdges: () => seedEdgeMotion(), stateOf: source => source?.[KEY] ?? null };
 
 /** A world that changed the old default bulb (a radius) gets it as a diameter, once (active GM). */
 function migrateBulb() {

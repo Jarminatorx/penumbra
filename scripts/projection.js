@@ -30,7 +30,9 @@ export const PROJ_UNIFORMS = () => ({
   // Gobo (gobo.js): an image the light shines through. Off by default.
   pnGoboOn: 0, pnGobo: globalThis.PIXI?.Texture?.WHITE ?? null, pnGoboA: new Float32Array([1, 0, 0, 1]), pnGoboB: new Float32Array([0, 0]), pnGoboTile: 0,
   pnGoboFx: new Float32Array([0, 1]),   // blur (0-1), brightness (0-4)
-  pnGoboMode: 0, pnGoboPolar: new Float32Array([8, 0]), pnGoboMove: new Float32Array([0, 0]), pnGoboMean: new Float32Array([1, 1, 1])
+  pnGoboMode: 0, pnGoboPolar: new Float32Array([8, 0]), pnGoboMove: new Float32Array([0, 0]), pnGoboMean: new Float32Array([1, 1, 1]),
+  // 0.39: a softer copy towards the light's edge (mixed in by distance), and a brightness lift near the light.
+  pnGoboFar: globalThis.PIXI?.Texture?.WHITE ?? null, pnGoboFarOn: 0, pnGoboNear: 0
 });
 
 /** The gobo uniforms alone (point lights' shaders, Volumetrics). */
@@ -87,6 +89,9 @@ uniform float pnGoboMode;  // 0 through a frame, 1 round the light (Omni)
 uniform vec2 pnGoboPolar;  // Omni: copies round, perspective k (the light's reach / its height: edges stretched)
 uniform vec2 pnGoboMove;   // Omni: spin (turns of one copy), drift (image heights)
 uniform vec3 pnGoboMean;   // Omni: the image's mean colour (kept for readers; the core shows the image laid flat since 0.38)
+uniform sampler2D pnGoboFar;  // 0.39: the image blurred more, for the light's edge (a lamp's or spotlight's bulb)
+uniform float pnGoboFarOn;
+uniform float pnGoboNear;     // 0.39: brightness lift at the light (× 1 + this), fading out by half its radius
 // Omni: distance from the bulb (0-1 of the radius) to image height, as for a lamp whose radius is k times
 // its height: atan, so the image stretches towards the edge like light thrown at a slant (k ~0: even).
 float pnGoboRadial(float d) { float k = pnGoboPolar.y; return k > 0.01 ? atan(k * d) / atan(k) : d; }
@@ -107,10 +112,18 @@ vec3 pnGoboColour(vec2 g) {
 // Shadows), so what a shadow lets through stays plain light. One texture read: Blur, Saturation and
 // Contrast are baked into the image (gobo.js). Brightness acts on the image (up to 1 it scales it; past 1
 // it washes towards white, all white at 4), then Strength mixes it in (0: no gobo at all).
+// The image at g, d (0-1) of the light's radius from it: sharper near the light, the softer copy towards its edge
+// (0.39, as a shadow's penumbra widens with distance).
+vec3 pnGoboTap(vec2 g, float d) {
+  vec3 c = ${tex}(pnGobo, g).rgb;
+  if (pnGoboFarOn > 0.5) c = mix(c, ${tex}(pnGoboFar, g).rgb, clamp(d, 0.0, 1.0));
+  return c;
+}
 vec3 penumbraGobo(vec2 uv, float lit) {
   if (pnGoboOn <= 0.0) return vec3(1.0);
   vec2 g = pnGoboUv(uv);
-  vec3 c = ${tex}(pnGobo, g).rgb;
+  float dist = length(uv - 0.5) * 2.0;
+  vec3 c = pnGoboTap(g, dist);
   if (pnGoboMode > 0.5) {
     // Omni's core (0.38): the copies crowd together at the bulb, so near it the image is also laid flat, centred
     // on the bulb (one image across the light's radius, turning with Spin), and the two blend: the pattern runs
@@ -121,10 +134,10 @@ vec3 penumbraGobo(vec2 uv, float lit) {
       float a = 6.2831853 * pnGoboMove.x / max(pnGoboPolar.x, 1.0);
       vec2 q = (uv - 0.5) * 2.0;
       vec2 lay = vec2(cos(a) * q.x + sin(a) * q.y, -sin(a) * q.x + cos(a) * q.y) + 0.5;
-      c = mix(${tex}(pnGobo, lay).rgb, c, w);
+      c = mix(pnGoboTap(lay, d), c, w);
     }
   }
-  float b = pnGoboFx.y;
+  float b = pnGoboFx.y * (1.0 + pnGoboNear * (1.0 - smoothstep(0.0, 0.5, dist)));
   vec3 img = (b <= 1.0 ? c * b : mix(min(c * b, vec3(1.0)), vec3(1.0), clamp((b - 1.0) / 3.0, 0.0, 1.0))) * pnGoboInside(g);
   vec3 f = mix(vec3(1.0), img, pnGoboOn);
   return mix(vec3(1.0), f, clamp(lit, 0.0, 1.0));
@@ -281,6 +294,8 @@ export function setGoboUniforms(u, v) {
   if (!u || !("pnGoboOn" in u)) return;
   u.pnGoboOn = v.pnGoboOn ?? 0;
   if (v.pnGobo) u.pnGobo = v.pnGobo;
+  if ("pnGoboFarOn" in u) { u.pnGoboFarOn = v.pnGoboFar ? (v.pnGoboFarOn ?? 1) : 0; if (v.pnGoboFar) u.pnGoboFar = v.pnGoboFar; }
+  if ("pnGoboNear" in u) u.pnGoboNear = v.pnGoboNear ?? 0;
   u.pnGoboTile = v.pnGoboTile ?? 0;
   if ("pnGoboMode" in u) u.pnGoboMode = v.pnGoboMode ?? 0;
   const vec = (k, d) => {

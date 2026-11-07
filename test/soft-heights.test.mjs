@@ -140,5 +140,16 @@ check(/if \(edge\.heightBounds\) \{[\s\S]{0,200}if \(!heightEdges \|\| edge\.lig
   check(soft.cutPolygon(sq, 0, 0, [], 1000, Clipper) === sq, "no panels: the shape is left as it is");
 }
 
+// 0.39: Bulb Size 0 is the smallest bulb, not soft shadows off.
+{
+  const { lightConfig } = soft._test;
+  settings.set("softShadows.bulbSize", 0.5); settings.set("softShadows.directionalSize", 1); settings.set("softShadows.shadowStrength", 0.85);
+  const src = flags => ({ data: {}, object: { document: { documentName: "AmbientLight", uuid: "x", flags: { penumbra: flags } } } });
+  const zero = lightConfig(src({ shadows: { bulb: 0 } })), small = lightConfig(src({ shadows: { bulb: 0.05 } }));
+  const dir0 = lightConfig(src({ directional: { altitude: 45 }, shadows: { size: 0 } }));
+  check(zero.on && zero.size === soft.MIN_BULB && zero.size > 0 && zero.size < small.size, `Bulb Size 0: the smallest bulb, still soft, sharper than 0.05 (${zero.size} vs ${small.size})`);
+  check(dir0.on && dir0.size === soft.MIN_BULB_DEG, `a directional light's angular size 0: the smallest disc (${dir0.size})`);
+}
+
 console.log(fails ? `soft heights: ${fails} FAILED` : `soft heights: ${passes} passed`);
 process.exit(fails ? 1 : 0);

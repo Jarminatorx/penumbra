@@ -14,7 +14,7 @@
  * handle (at the radius).
  */
 
-import { MODULE_ID, lightKind, running } from "./shared.js";
+import { MODULE_ID, lightKind, running, wrapPath } from "./shared.js";
 
 /** Opacity of our markers on the canvas (the altitude arc, a target's crosshair). */
 export const MARK_ALPHA = 0.75;
@@ -27,7 +27,7 @@ export const MARK_ALPHA = 0.75;
  */
 export const ICON_ALPHA = 0.85;        // at rest
 export const ICON_DRAG_ALPHA = 0.3;    // a drag copy, so what's under it shows
-export const ICON_SQUARES = 0.85;      // the picture's side, in grid squares
+export const ICON_SQUARES = { point: 0.85, spot: 1.7, directional: 0.85 };   // the picture's side, in grid squares
 const ICON_FILES = { point: "light-point.webp", spot: "light-spot.webp", directional: "light-directional.webp" };
 const iconTextures = new Map();
 
@@ -75,7 +75,7 @@ export function placeIcon(light, kind, { rotation = 0, at = null } = {}) {
   if (light._penumbraMark && !light._penumbraMark.destroyed) underControls(light, light._penumbraMark);
   const g = canvas.dimensions?.size ?? 100, lp = worldPos(light), p = at ?? light.document;
   s.position.set(p.x - lp.x, p.y - lp.y);
-  s.width = s.height = g * ICON_SQUARES;
+  s.width = s.height = g * (ICON_SQUARES[kind] ?? 0.85);
   s.rotation = rotation;
   s.alpha = light.isPreview ? ICON_DRAG_ALPHA : ICON_ALPHA;
   s.visible = s.renderable = true;
@@ -105,6 +105,26 @@ export function installLightIcons() {
   };
   Hooks.on("drawAmbientLight", place);
   Hooks.on("refreshAmbientLight", place);
+  // A spotlight's or directional light's drag copy: unrendered until Penumbra has tidied it (peelLight), so core's
+  // radius circle never shows for a frame while the copy is still drawing (0.39). Safety net: shown anyway after
+  // 250 ms if nothing tidied it.
+  wrapPath("foundry.canvas.placeables.AmbientLight.prototype.clone", function (wrapped, ...args) {
+    const copy = wrapped(...args);
+    try {
+      if (copy && isCarrierKind(lightKind(this.document))) {
+        copy.renderable = false;
+        copy._penumbraUntidied = true;
+        setTimeout(() => { if (copy._penumbraUntidied && !copy.destroyed) { copy._penumbraUntidied = false; copy.renderable = true; } }, 250);
+      }
+    } catch (err) { console.error(`${MODULE_ID} | light icon (drag copy)`, err); }
+    return copy;
+  }, () => console.warn(`${MODULE_ID} | AmbientLight#clone not found: a drag copy may flash its radius circle`));
+}
+
+/** Spotlights (and their targets) and directional lights while their feature runs: Penumbra draws their markers. */
+export function isCarrierKind(kind) {
+  if (kind === "spot" || kind === "target") return running.has("spot");
+  return kind === "directional" && running.has("directional");
 }
 
 /** True if `node` is `ancestor` or sits somewhere inside it. */
@@ -227,6 +247,8 @@ function centreHandle(light) {
  */
 export function peelLight(light, draw = null, options = {}) {
   hideAround(light.field, light.controlIcon);
+  // A drag copy is kept unrendered until it's been tidied (installLightIcons' clone wrapper): this is that point.
+  if (light._penumbraUntidied) { light._penumbraUntidied = false; light.renderable = true; }
   const doc = light.document;
   const centre = centreHandle(light);
   // No handle at the centre (unexpected markup): leave the controls alone rather than hide the only way to drag it.
@@ -234,7 +256,9 @@ export function peelLight(light, draw = null, options = {}) {
   // A drag copy draws the radius circle and its "10 ft" label as children of
   // the light itself, not in its controls (seen with debugDrag in v14): hide
   // every other child too, keeping the controls, our marker and the tooltip.
-  if (centre) for (const c of light.children ?? []) {
+  // Not waiting for the centre handle (0.39): on a drag copy's first frame its controls may not be laid out yet,
+  // and the radius circle showed for that frame (a flash as a drag started).
+  for (const c of light.children ?? []) {
     if (c === light.controls || c === light.field || c === light._penumbraMark || c === light._penumbraIcon || isTooltip(light, c)) continue;
     hideBit(c);
   }

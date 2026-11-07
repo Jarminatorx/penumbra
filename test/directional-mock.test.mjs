@@ -86,6 +86,8 @@ class AmbientLight {
   }
   _isLightSourceDisabled() { return !(this.document.config.dim > 0); }
   control() {}
+  // A drag copy: a fresh object over a copy of the document, with core's radius circle as a child of its own.
+  clone() { const c = new AmbientLight({ ...this.document }); c.radiusCircle = c.addChild(new Container()); return c; }
 }
 globalThis.CONFIG = { Canvas: { lightSourceClass: PointLightSource } };
 
@@ -230,6 +232,16 @@ check(light.lightSource.data.x > 1000, `rotation 90: light comes from the east (
   Hooks.call("refreshAmbientLight", light);
   check(Math.abs(light._penumbraIcon.rotation - Math.PI) < 1e-9, "the icon turns with the light");
   await doc.update({ rotation: 90 });
+  // 0.39: a drag copy is kept unrendered until tidied, and its radius circle is hidden even before its controls
+  // are laid out (the one-frame flash as a drag started).
+  const shared = await import("../scripts/shared.js"), carrier = await import("../scripts/carrier.js");
+  shared.running.add("directional");
+  carrier.installLightIcons();
+  const copy = light.clone();
+  const hiddenAtFirst = copy.renderable === false;
+  Hooks.call("drawAmbientLight", copy);
+  check(hiddenAtFirst && copy.renderable === true && copy.radiusCircle.visible === false && copy._penumbraIcon,
+    `drag copy: unrendered until tidied, then shown with its radius circle hidden (${hiddenAtFirst}, ${copy.renderable}, ${copy.radiusCircle.visible})`);
 }
 
 // Orbit, real time: speed 60°/min, anchored 30 s ago → 30° further on.

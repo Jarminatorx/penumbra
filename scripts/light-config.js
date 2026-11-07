@@ -142,6 +142,24 @@ function markIgnored(root, doc, kind = effectiveKind(doc)) {
   // A directional light's Rotation is its direction: say so (not dimmed).
   const rot = rowOf("rotation");
   if (rot && !want.has(rot)) setNote(rot, kind === "directional" ? L("RotationIsDirection") : null);
+  // A point light's Rotation only turns its emission angle: greyed while that's a full circle (0.39), following
+  // the Emission Angle field as it changes.
+  root._pnRotWatch?.abort();
+  if (rot && !want.has(rot)) {
+    const angleEl = root.querySelector('[name="config.angle"]');
+    const update = () => {
+      const full = kind === "point" && (!angleEl || angleEl.value === "" || !(Number(angleEl.value) < 360));
+      rot.classList.toggle("pn-na", full);
+      if (kind === "point") setNote(rot, full ? L("RotationNeedsCone") : null);
+    };
+    update();
+    if (kind === "point" && angleEl) {
+      const watch = root._pnRotWatch = new AbortController();
+      const on = ev => { if (ev.target?.name === "config.angle") update(); };
+      root.addEventListener("input", on, { signal: watch.signal });
+      root.addEventListener("change", on, { signal: watch.signal });
+    }
+  }
 }
 
 /**

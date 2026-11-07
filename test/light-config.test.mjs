@@ -344,9 +344,13 @@ const result = await page.evaluate(async (SHEET) => {
 
   // Soft shadows don't apply to emission cones or lights walls don't block.
   const angle = el.querySelector('[name="config.angle"]');
+  const rotRow = () => el.querySelector('[name="rotation"]')?.closest(".form-group");
+  out.rotation = { exists: !!rotRow(), full: rotRow()?.classList.contains("pn-na") };
   angle.value = "90"; angle.dispatchEvent(new Event("change", { bubbles: true }));
   out.coneDims = el.querySelector(".pn-soft-shadows").classList.contains("pn-na-section") && shown(el.querySelector(".pn-cone-note"));
+  out.rotation.cone = rotRow()?.classList.contains("pn-na");
   angle.value = "360"; angle.dispatchEvent(new Event("change", { bubbles: true }));
+  out.rotation.back = rotRow()?.classList.contains("pn-na");
   const walls = el.querySelector('[name="walls"]');
   walls.checked = false; walls.dispatchEvent(new Event("change", { bubbles: true }));
   out.wallsOffDims = el.querySelector(".pn-soft-shadows").classList.contains("pn-na-section");
@@ -468,7 +472,8 @@ const result = await page.evaluate(async (SHEET) => {
   /* 4. Directional → Point: everything back to core. */
   await clickType("point");
   out.unconverted = { flags: doc.flags.penumbra.directional, active: kinds(), sections: [...el.querySelectorAll(".pn-section")].map(f => f.dataset.pnKey),
-    dimmed: el.querySelectorAll(".form-group.pn-na").length,
+    // A point light's Rotation is greyed while its emission angle is a full circle (0.39): only that one.
+    dimmed: [...el.querySelectorAll(".form-group.pn-na [name]")].map(f => f.name).join(),
     rotationNote: el.querySelector('[name="rotation"]').closest(".form-group").querySelector("label .pn-help")?.dataset.tooltip ?? "",
     title: el.querySelector(".window-title").textContent, button: el.querySelector('button[type="submit"]').textContent.trim() };
 
@@ -749,6 +754,7 @@ expect(r.live.x === 1234 && r.live.render === false && !r.live.rerendered && r.l
   expect(p.outsideKept === 1500, `a move made elsewhere while the sheet is open isn't undone by closing it (${p.outsideKept})`);
 }
 expect(r.coneDims && r.wallsOffDims && r.backOn, "Soft Shadows dimmed with a note for emission cones and lights walls don't block, live");
+expect(!r.rotation?.exists || (r.rotation.full === true && r.rotation.cone === false && r.rotation.back === true), `a point light's Rotation greyed while its emission angle is a full circle, live (${JSON.stringify(r.rotation)})`);
 expect(r.converted.role === "source" && r.converted.target === "target" && r.converted.elevation >= 30 && r.converted.rerendered,
   `Spotlight button: light becomes a source, target created, raised, sheet re-rendered (${JSON.stringify(r.converted)})`);
 expect(r.spotSheet.active === "spot" && r.spotSheet.soft && JSON.stringify(r.spotSheet.order) === '["G:x","G:y","G:elevation","G:pn:follow","G:walls","F:Light Appearance","S:pn:spot","G:levels","G:config.negative","F:Tagger","S:pn:shadows","S:pn:bounce","S:pn:macro"]',
@@ -782,9 +788,9 @@ expect(r.dirSheet.allLevels === false, "directional: no All levels box of its ow
 expect(r.dirSheet.unitCols === true, "number boxes end in a unit column (empty when there's no unit), so they line up");
 expect(r.dirSheet.title === "Name Configuration", `directional sheet title (${r.dirSheet.title})`);
 expect(JSON.stringify(r.dirSheet.orbitRows) === "[false,true]", `orbit rows dim by mode (real time: speed on, day length dimmed) (${r.dirSheet.orbitRows})`);
-expect(r.unconverted.flags === null && r.unconverted.active === "point" && JSON.stringify(r.unconverted.sections) === '["pn:type","pn:shadows","pn:bounce","pn:macro","pn:gobo"]' && r.unconverted.dimmed === 0
-  && !/RotationIsDirection/.test(r.unconverted.rotationNote) && r.unconverted.title === "Ambient Light Configuration" && r.unconverted.button === "Update Light Source",
-  `Point button: flags null, sheet back to core's (no dimming, notes, renames) (${JSON.stringify(r.unconverted)})`);
+expect(r.unconverted.flags === null && r.unconverted.active === "point" && JSON.stringify(r.unconverted.sections) === '["pn:type","pn:shadows","pn:bounce","pn:macro","pn:gobo"]' && r.unconverted.dimmed === "rotation"
+  && !/RotationIsDirection/.test(r.unconverted.rotationNote) && /RotationNeedsCone/.test(r.unconverted.rotationNote) && r.unconverted.title === "Ambient Light Configuration" && r.unconverted.button === "Update Light Source",
+  `Point button: flags null, sheet back to core's (only Rotation greyed, as on any full-circle point light; no renames) (${JSON.stringify(r.unconverted)})`);
 expect(JSON.stringify(r.target.sections) === '[]' && JSON.stringify(r.target.followOptions) === '["","tok1"]' && r.target.followShown && JSON.stringify(r.target.shownFields) === '["name","x","y","elevation","levels"]' && !r.target.nav && r.target.otherTabs.every(v => !v),
   `spotlight target: only name, position, elevation and its link to a token (the Linked To row, as other lights); no tabs (${JSON.stringify(r.target)})`);
 expect(r.target.title === "TargetName Configuration" && r.target.titleWithName === "Ambient Light: TargetName (7)", `target title: kind, or left alone when it shows the light's numbered name (${r.target.title} / ${r.target.titleWithName})`);

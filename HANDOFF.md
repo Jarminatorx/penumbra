@@ -1,4 +1,4 @@
-# Penumbra handoff (0.38.0, 2026-11-06)
+# Penumbra handoff (0.39.0, 2026-11-06)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -31,9 +31,9 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 ## Restoring the code in a new session
 
-- **`penumbra-0.38.0-repo.bundle`** is a git bundle with the whole history:
-  - `git clone penumbra-0.38.0-repo.bundle penumbra`
-- **`penumbra-0.38.0.zip`** is the release zip. It also holds the tests and test scenes.
+- **`penumbra-0.39.0-repo.bundle`** is a git bundle with the whole history:
+  - `git clone penumbra-0.39.0-repo.bundle penumbra`
+- **`penumbra-0.39.0.zip`** is the release zip. It also holds the tests and test scenes.
 - The release zip runs its own tests (`bash test/run-all.sh`; `npm install` first for Playwright / PIXI if needed).
 - The Project holds every file as well, under `penumbra/main/…`. It is no substitute for the bundle: `project_read` returns every doc inline (no local file), so restoring from it means retyping every file.
 
@@ -136,7 +136,9 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 **Shared with Slow Doors (and Heightmaps):** the Project's `shared/edge-conventions.md` (revision 2) is the common text for terms, data on edges, handshakes, hooks, shared rules and Foundry v14 findings. Penumbra follows it. **Next feature:** read `edge.lightFilter = { color, transmission, diffusion }` (Slow Doors 1.42 writes it): a per-light filter mask, drawn only with a filtered edge in reach, colour × transmission; diffusion widens the source beyond. Then set `api.handlesLightFilters = true`. Glass already casts no shadow (0.34.2); a glass-mural door carries no filter (the murals module tints it).
 
-**Light icons, rings and gobos (0.38.0):** needs a look in Foundry: the icons' size and placing, 30% while dragged, core's dot over them; rings at 30% unless selected, on spotlights and directional lights (a directional ring is its soft edge 10 squares behind a wall, `DIRECTIONAL_RING_SQUARES`: a choice to confirm), following a drag; Omni gobos with no white core; gobo blur from the bulb (`BULB_BLUR`, `DIRECTIONAL_DEPTH` in gobo.js).
+**0.39.0:** needs a look in Foundry: no radius-circle flash when a spotlight or directional light starts to move (fixed blind: the drag copy is kept unrendered until tidied); the point icon centred, the spotlight icon twice the size; gobos sharper near the light and softer at its edge (`BULB_BLUR_NEAR` / `BULB_BLUR_FAR` in gobo.js) and brighter by the light (`GOBO_NEAR_GAIN`; "near the surface" read as near the light); Rotation greyed on full-circle point lights; Bulb Size 0 casting sharp soft shadows.
+
+**Light icons, rings and gobos (0.38.0):** confirmed by the user in Foundry: icons, rings (30% unselected, on every type, the directional ring's scale), the ring following a drag, gobos (no white core).
 
 **Wall Murals' shadows (0.37.0):** needs a look in Foundry: scene darkness 0.5, a light behind a mural (Opacity 1, Colour 0) beside an ordinary wall: the shadows match; Opacity 0.5 gives about half. `api.softShadows.diagnose(light).overlay.muralMask`.
 

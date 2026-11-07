@@ -6,6 +6,7 @@
   "PENUMBRA.LightConfig.Compact.Name": "Compact light panel",
   "PENUMBRA.LightConfig.Compact.Hint": "This client only. The Ambient Light sheet as one column of collapsible sections, with hints as (?) tooltips and Penumbra's options after Basic. Off: core's tabbed sheet, Penumbra's options at the end of the Basic tab.",
   "PENUMBRA.LightConfig.IgnoredBySpot": "A spotlight ignores this: its pool sets its size.",
+  "PENUMBRA.LightConfig.RotationNeedsCone": "Rotation turns the light's emission angle: with a full circle (360°) it changes nothing.",
   "PENUMBRA.LightConfig.IgnoredByTarget": "A spotlight target gives off no light: only its position and elevation matter.",
   "PENUMBRA.LightConfig.IgnoredByDirectional": "A directional light ignores this: it lights the whole scene from its direction (Rotation) and Altitude.",
   "PENUMBRA.LightConfig.RotationIsDirection": "For a directional light this is its direction: 0 = the light travels south (down). Turn it on the canvas with Shift + mouse wheel.",

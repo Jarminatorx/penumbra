@@ -242,7 +242,7 @@ check(tgt.field.visible === false && tgt.moveHandle.visible === true && !!tgt._p
   const sd = src.document, td = tgt.document;
   const toT = [td.x - sd.x, td.y - sd.y];
   const ic = src._penumbraIcon, want = Math.atan2(toT[1], toT[0]) - Math.PI / 2;
-  check(ic && /light-spot\.webp$/.test(ic.texture?.path) && Math.abs(ic.rotation - want) < 1e-9 && ic.alpha === 0.85
+  check(ic && /light-spot\.webp$/.test(ic.texture?.path) && Math.abs(ic.rotation - want) < 1e-9 && ic.alpha === 0.85 && ic.width === 170
     && Math.abs(ic.position.x - (sd.x - (src.x ?? 0))) < 1e-6 && Math.abs(ic.position.y - (sd.y - (src.y ?? 0))) < 1e-6,
     `source icon: the cone picture at the light, at 85%, pointing at the target (${ic?.texture?.path}, ${ic?.rotation?.toFixed(3)} vs ${want.toFixed(3)})`);
   check(src.children.indexOf(ic) < src.children.indexOf(src.controls) && src.children.indexOf(src._penumbraMark) < src.children.indexOf(src.controls),
@@ -255,7 +255,7 @@ check(tgt.field.visible === false && tgt.moveHandle.visible === true && !!tgt._p
   canvas.stage.worldTransform = ident;
   Hooks.call("refreshAmbientLight", src, {});
   const ux = toT[0] / Math.hypot(...toT), uy = toT[1] / Math.hypot(...toT);
-  const far = [ux * 45, uy * 45], behind = [-ux * 45, -uy * 45];
+  const far = [ux * 90, uy * 90], behind = [-ux * 90, -uy * 90];
   check(src.moveHandle.hitArea.contains(...far) && !src.moveHandle.hitArea.contains(...behind),
     "the whole cone grabs the spotlight (a point near its far end does, one behind the light doesn't)");
   check(src._penumbraMark.alpha === 0.75 && tgt._penumbraMark.alpha === 0.75, "markers at 75 % opacity");
