@@ -1,6 +1,6 @@
-# Panel kit (v1, revision 1.3)
+# Panel kit (v1, revision 1.6)
 
-The compact config-panel look and behaviour shared by Penumbra (lights), Slow Doors (walls) and Heightmaps (regions). It came out of Penumbra's light panel, which is now built on it with no visible change.
+The compact config-panel look and behaviour shared by Penumbra (lights, `pn`), Slow Doors (walls, `sd`), Penumbra – Wall Murals (walls, `pwm`) and Heightmaps (regions, `hm`). It came out of Penumbra's light panel, which is now built on it with no visible change.
 
 ## How it ships: vendored
 
@@ -38,7 +38,16 @@ Remember to add `kit/` to the module's release zip.
 | `kit.ui.row(label, hint, control, {cls})` | One grid row: label + (?) tooltip, then the control. |
 | `kit.ui.select(name, current, [[value, label], …])` | A select. |
 | `kit.ui.number(name, value, {min, max, step, placeholder, unit})` | A number box with its unit in a fixed column. |
-| `kit.ui.range(name, value, min, max, step, unit, {placeholder, ends})` | Slider + number box, linked. The box carries the name and saves; blank means the default (its placeholder). `ends: ["Light", "Floor"]` puts words either side of the slider. |
+| `kit.ui.range(name, value, min, max, step, unit, {placeholder, ends, rest})` | Slider + number box, linked. The box carries the name and saves; blank means the default (its placeholder). `ends: ["Light", "Floor"]` puts words either side of the slider. `rest`: where the slider sits while the box is blank (for a default that isn't one number, e.g. "Auto"); without it a numeric placeholder, otherwise the slider stays put. |
+| `kit.ui.range(…, {curve, zeroAt, end, snap})` | A **weighted** slider in a kit row (any of those options makes it one). See *Weighted slider* below. Wired by `ui.finish`. |
+| `kit.ui.range(…, {scale: 100})` | A 0–1 field shown as 0–100 % (any scale): the box and slider work in shown units (min, max, step, placeholder, rest too), the named field keeps the value. |
+| `kit.ui.legend(title, {icon, hint, toggle: {name, checked, hint}})` | A section's legend; `toggle` puts an on/off box in it instead of an "Enabled" row. Off dims the section's body (`<p>-off`). See *Sections* below. |
+| `kit.ui.sub(key, title, rows, {hint, note, types, cls, grid})` | A sub-group inside a section: a title line (title, (?) hint, muted note on the right) and its own rows. Collapses from its title, remembered under `key`. `grid: false`: the body goes in as it is (not grid rows). |
+| `kit.followSelect(root, scope, select, {hide})` | Dims (or hides) every `[data-<p>-types="a,b"]` sub-group or row in `scope` unless the select's value is one of them, and follows the select. Returns its update function. |
+| `kit.handOver(subOrSection, note)` | Another module has taken these settings over: rows dimmed but usable, an italic note under the title ("Glass from the Mural section"). `null` hands them back. |
+| `kit.fieldValue(el)` | A field's value typed for saving: checkbox → boolean; select → value or null; text, `<file-picker>`, colour, textarea, `[data-<p>-text]` → text or null when empty; number, range → number or null; a multiple select → its values. |
+| `kit.keepScroll(app, root)` | Keeps the sheet's scroll position through re-renders. Call on every render. See *Sections* below. |
+| `kit.settings.compact(root, {module, short, skip})` | This module's rows in Foundry's Game Settings, one compact line each: description behind a (?), a short description after it. See *Game Settings* below. |
 | `kit.ui.button(cls, icon, label, hint)` | A button with a tooltip. |
 | `kit.ui.finish(app, root, section)` | After a section is in the window: its legend collapses it (key from `data-<prefix>-key`), and its sliders are linked. |
 | `kit.helpIcon(text)`, `kit.addHelp(label, text)` | (?) tooltips. They sit on the icon only, never the whole label. |
@@ -46,16 +55,81 @@ Remember to add `kit/` to the module's release zip.
 | `kit.compact.hintsToTooltips(content)` | Turns core hints into (?) tooltips. |
 | `kit.compact.makeDialogCollapsibles(app, content, {skip})` | Makes every core legend and h2–h4 heading collapsible. A fieldset with one row of fields (Tagger) is left alone; `skip(fieldset)` overrides that. |
 | `kit.compact.pinFooter(root)` | The window's footer (submit button and switches beside it) stays at the bottom while the rest scrolls under it. |
+| `kit.compact.pinTop(root, elements)` | The counterpart: `elements` (in that order) go into one sticky block first in the form, which stays at the top. Call it on every render with the current elements; anything else in the block (a stale copy) is removed; `[]` unpins. The tab bar can go in. |
+| `kit.footerSwitch(root, {key, label, hint, checked, onChange})` | A labelled checkbox beside the submit button (Preview, Loop). Same switch per `key` on every render; `onChange(checked, event)` is the module's; its change event doesn't reach the sheet. Returns `{label, box}`. |
+| `kit.weighted(input, options)` | A weighted slider on a field the kit doesn't own (a Foundry row, the settings window). Returns a handle. |
+| `kit.weightedOf(input)` | The handle of a weighted field (`{slider, box, input, setRange(min, max), refresh()}`). |
+| `kit.weightedScale({min, max, mid, zeroAt, below})`, `kit.snapNear0` | The curve and the near-0 steps on their own (also exported from `kit.js`). |
+| `kit.wireWeighted(root)` | Wires weighted rows built with `ui.range` (`ui.finish` already does). |
 | `kit.compact.removeDuplicateSections(root)` | Removes copies of sections that other modules add on every render (Tagger). |
 | `kit.menu.attach(root, {fields, fieldItems, sectionItems, enabled})` | Right-click menu per field row and per section heading. Shift + right-click opens the browser's own menu. Your module supplies the items. |
 | `kit.menu.open(x, y, items)`, `kit.menu.close()` | The menu itself. Items are `{info, label}` or `{label, icon, disabled, action}`. |
 | `kit.menu.copyItem(el, value, label)`, `kit.menu.pasteItem(el, {some, none}, show)` | Copy and paste between fields (this client). |
 | `kit.setFieldValue(el, v)` | Sets a field as if the user typed it, firing input and change events. |
 
+### Weighted slider
+
+For open-ended values where most of the travel should go on the useful low range (heights, elevations). Two ways in, the same options:
+
+```js
+// A kit row: the named field is a hidden number input beside the slider and box.
+kit.ui.row(L("Top"), L("TopHint"), kit.ui.range(name("top"), f.top ?? "", 0, maxTop, 0.5, units,
+  { curve: { mid: maxTop / 4 }, end: { at: "max", value: null, label: L("NoTop") } }))
+// A Foundry row (or the settings window): its own input stays, hidden, and still saves.
+const h = kit.weighted(root.querySelector('input[name="elevation"]'),
+  { min: -10 * d, max: 100 * d, curve: { mid: 5 * d }, zeroAt: 0.15, snap: "near0" });
+h.setRange(lo, hi);   // a live range (Door Top follows Door Bottom)
+```
+
+- `min`, `max` (ui.range's own arguments): the slider's ends. The box takes any value; past either end the slider pins there.
+- `curve: { mid }`: the value at halfway. Exponent k = log((mid − min) ÷ (max − min)) ÷ log 0.5, value = min + (max − min) · p^k. A p² curve is `mid` at a quarter of the range. No curve: linear.
+- `zeroAt` (a range below 0): 0 sits at that part of the travel (0.15); above it the curve runs 0 → max with `mid` still at halfway, below it a gentler one (`curve.below`, 1.5) down to min.
+- `end: { at: "min" | "max", value, label }`: that end means "none". The slider there gives `value` (null = blank); the box shows `label` for it and reads blank or any word ("inf", "∞", "none", the label) back as it. Wall Top: `{ at: "max", value: null, label }`; Default Wall Height: `{ at: "min", value: 0, label: "Infinite" }`.
+- `snap`: a function, `"near0"` (0.5 under 10, 1 under 50, 5 above), or a step; else `step`. Typed values aren't snapped.
+- `placeholder`, `rest` (no `end`): shown / where the slider sits while the field is blank.
+- `units` (kit.weighted): text after the box, in the unit column.
+
+Every change is set on the field with **input** while dragging and **change** on release or a typed value, as if typed there, so the module's own saving and previewing see it. Throttling saves while dragging stays in the module (it belongs with live editing). `linkSliders` leaves weighted rows alone (classes `<p>-wslide`, `<p>-wslider`, `<p>-wbox`, `<p>-wvalue`). `kit.weighted` removes `slim` from its Foundry row, so the slider spans like Foundry's slider rows.
+
+### Sections: sub-groups, an on/off legend, handing over, scroll
+
+```js
+section.innerHTML = kit.ui.legend(L("Legend"), { icon: "fas fa-hourglass-half", toggle: { name: name("enabled"), checked: effective.enabled } })
+  + kit.ui.sub("sd:bars", L("Bars"), rows, { hint: L("BarsHint"), note: L("BarsTypes"), types: "swing,slide" })
+  + kit.ui.sub("sd:glass", L("Glass"), glassRows, { hint: L("GlassHint") });
+kit.ui.finish(app, root, section);                                   // legend + sub-groups collapse, the box dims, sliders wired
+kit.followSelect(root, section, 'select[name="animation.type"]');   // types: dim what doesn't apply
+kit.handOver(section.querySelector('[data-sd-key="sd:glass"]'), muralHasGlass ? L("GlassFromMural") : null);
+kit.keepScroll(app, root);                                           // last, on every render
+```
+
+- **The legend's box is a named field.** Foundry's sheets submit every named field, so give it the *effective* value (the item's own setting, else the world default): a wrong default shown there gets saved.
+- **A sub-group that doesn't apply is dimmed once, as a whole** (`<p>-na` on the sub-group; rows inside it aren't dimmed again).
+- **Handed over, not hidden:** when the other module hands control back (its box unticked), the rows are right there.
+- **keepScroll** remembers each scroller in the window (by a stable key: its path of tag, first class and `data-tab`) when the *user* scrolls it (a scroll within 600 ms of a wheel, key, pointer or touch), puts back any scroll the user didn't make, and restores the positions after each render. One keeper per window, shared by every module (and kit version) working in it, so Slow Doors and Wall Murals in the same wall window don't fight.
+- A pinned top block (`compact.pinTop`) also carries a shadow in the window colour over the scroller's top padding, for a scroller whose padding the kit didn't measure.
+
+### Game Settings
+
+Foundry's Game Settings window is shared by every module, so the kit touches only this module's rows (fields named `<module>.<key>`), never the window or another module's page.
+
+```js
+Hooks.on("renderSettingsConfig", (app, element) => {
+  const root = element instanceof HTMLElement ? element : element?.[0];
+  kit.settings.compact(root, { module: MODULE_ID });
+});
+```
+
+- **One line per setting:** title, (?) with the full description, then an optional **short description** in the description's own colour and font.
+- **The short description** is the setting's name key with `.Short` for `.Name`: `PENUMBRA.Bounce.Feature.Name` → `PENUMBRA.Bounce.Feature.Short` ("Light landing on the floor"). No such key: just the (?). Or pass `short` (a map by key, or `(id, row) => text`).
+- **Rows closer together** on a page that holds only this module's rows (its own category), boxes and selects at the kit's height.
+- `skip(id, row)` leaves a row as Foundry has it. Safe on every render.
+
 ### Markup it styles
 
 - A section: `<fieldset class="<p>-section" data-<p>-key="…"><legend>…</legend><div class="<p>-grid">rows…</div></fieldset>`.
 - Rows that don't apply get `<p>-na` (dimmed, never hidden).
+- A sub-group: `<div class="<p>-sub" data-<p>-key="…" data-<p>-types="…"><div class="<p>-sub-head">title (?) <span class="<p>-sub-note">…</span></div><div class="<p>-grid">rows…</div></div>` (`ui.sub` builds it).
 - `<p>-note` for a small note under the rows, `<p>-actions` for a right-aligned button row.
 - Put `<p>-compact` on the application element to tighten a whole core sheet: spacing, the kit's box height, hidden hints, and Foundry's rows on the kit's control column (tick boxes at its start).
 
@@ -69,12 +143,17 @@ Something goes into the kit only once **two** panels need it. Anything about lig
 
 These parts are still in Penumbra. They're candidates to move once a second panel needs them:
 
-- **Live editing:** fields apply as you type; closing without saving puts them back; a Preview switch shows the saved state, with changed fields marked in red. In Penumbra this is tied to replacing Foundry's light preview.
+- **Live editing:** fields apply as you type (saves throttled while dragging); closing without saving puts them back; Preview shows the saved state, with changed fields marked in red. In Penumbra this is tied to replacing Foundry's light preview. (The Preview *switch* itself is the kit's `footerSwitch`; what it does stays here.)
 - **Penumbra's menu items:** reset to default or preset, update preset, set as world default, apply to selected lights.
+
+And in Slow Doors, waiting for a second panel: the macro entry list (rows of select + checkboxes + remove, and an add button). Penumbra has one macro slot per light; it could become the one-slot case of a list.
 
 ## Version
 
 Revisions (`KIT_REVISION`, also on the injected style sheet as `data-kit-revision`):
+- 1.6 (2026-11-11): `settings.compact`: a module's Game Settings rows as compact lines (description behind a (?), a short `.Short` description after it, rows closer together), its own rows only.
+- 1.5 (2026-11-11): from Slow Doors 1.47.12 and Wall Murals: `ui.sub` sub-groups (collapsible, a muted note), `followSelect` (data-<p>-types, dimmed once as a whole), `handOver`, `ui.legend` with an on/off box (`<p>-off`), `fieldValue` (text and `<file-picker>` fields save text or null), `ui.range`'s `scale` (0–1 shown as %), `keepScroll`; `pinTop` adds a window-coloured shadow over the scroller's top padding.
+- 1.4 (2026-10-31): weighted slider (`ui.range` with `curve` / `zeroAt` / `end` / `snap`, `kit.weighted`, `setRange`); `ui.range`'s `rest`, and a word as placeholder no longer moves the slider; `compact.pinTop`; `footerSwitch`; pinned parts reach over the scroller's padding in whole pixels (pinFooter too: content no longer shows below the footer) and keep the scroll bar's room.
 - 1.3 (2026-10-20): sections about a third as far apart (4px, no extra margin, shorter titles); one control column at 45% for kit rows and Foundry's rows alike, Foundry's tick boxes moved from the far right into it.
 - 1.2 (2026-10-18): one height for every box and select (22px; core's too, through --input-height) and one gap between rows (3px); 1.1's 19px number boxes were too small.
 - 1.1 (2026-10-18): number boxes 19px (core's in compact sheets too); titles a point larger and indented; labels in core's label colour, every word capitalised; (?) tooltips after 150 ms; one-row fieldsets not collapsible; `compact.pinFooter`.

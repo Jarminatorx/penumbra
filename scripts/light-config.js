@@ -401,23 +401,11 @@ function setPreview(session, on) {
   markChanged(session);
 }
 
-/** The Preview switch, beside the submit button. */
+/** The Preview switch, beside the submit button (the kit's footer switch, kit 1.4). */
 function addPreviewSwitch(app, root, session) {
-  const button = root.querySelector('button[type="submit"]');
-  if (!button || root.querySelector(".pn-preview")) {
-    const box = root.querySelector(".pn-preview input");
-    if (box) box.checked = session.preview;
-    return;
-  }
-  const label = document.createElement("label");
-  label.className = "pn-preview";
-  label.dataset.tooltip = game.i18n.localize("PENUMBRA.LightConfig.PreviewHint");
-  label.innerHTML = `<input type="checkbox" checked> ${game.i18n.localize("PENUMBRA.LightConfig.Preview")}`;
-  button.parentElement?.classList.add("pn-footer-row");
-  button.before(label);
-  const box = label.querySelector("input");
-  box.checked = session.preview;
-  box.addEventListener("change", ev => { ev.stopPropagation(); setPreview(session, box.checked); });
+  kit.footerSwitch(root, { key: "preview", label: game.i18n.localize("PENUMBRA.LightConfig.Preview"),
+    hint: game.i18n.localize("PENUMBRA.LightConfig.PreviewHint"), checked: session.preview,
+    onChange: on => setPreview(session, on) });
 }
 
 function startSession(app, root, doc) {
@@ -644,101 +632,6 @@ function removeAdvancedReset(content) {
   }
 }
 
-/**
- * A weighted slider for an open-ended value (Nuke-style): most of the travel
- * covers the useful low range. `min` at the left end, 0 at `zeroAt` of the
- * way, `mid` at the halfway point, `max` at the right end; a curve on each
- * side of 0. Values past either end pin the slider there (the box takes any).
- */
-export function weightedScale({ min, max, mid, zeroAt = 0.15 }) {
-  const u = (0.5 - zeroAt) / (1 - zeroAt);
-  const k = Math.log(mid / max) / Math.log(u);
-  const kn = 1.5;
-  return {
-    value: p => (p >= zeroAt ? max * ((p - zeroAt) / (1 - zeroAt)) ** k : min * ((zeroAt - p) / zeroAt) ** kn),
-    position: v => (v >= 0 ? zeroAt + (1 - zeroAt) * Math.min(1, v / max) ** (1 / k) : zeroAt - zeroAt * Math.min(1, v / min) ** (1 / kn))
-  };
-}
-
-/** A tidy step for a weighted value: finer near 0. */
-const tidy = v => { const a = Math.abs(v), st = a < 10 ? 0.5 : a < 50 ? 1 : 5; return Math.round(v / st) * st; };
-
-/**
- * Light Placement's Elevation gets a weighted slider beside core's box (which
- * still saves and takes any value): -10 to 100 grid squares (-50 to 500 ft
- * on a 5 ft grid), half the travel on 0–5 squares. Its row spans like core's
- * slider rows (core's Elevation row is a narrow one).
- */
-function addElevationSlider(host) {
-  const real = host.querySelector('input[name="elevation"]');
-  const fields = real?.closest(".form-fields") ?? real?.parentElement;
-  if (!real || !fields || fields.querySelector(".pn-elev-slider")) return;
-  const d = canvas?.dimensions?.distance || 5;
-  const sc = weightedScale({ min: -10 * d, max: 100 * d, mid: 5 * d });
-  const slider = document.createElement("input");
-  Object.assign(slider, { type: "range", min: 0, max: 1, step: 0.001, className: "pn-elev-slider" });
-  slider.style.flex = "1";
-  slider.style.minWidth = "0";
-  fields.insertBefore(slider, real);
-  // Core's slider rows (Emission Angle…) give their fields more room than Elevation's row: match them.
-  const ref = [...host.querySelectorAll("range-picker, input[type=range]")].map(e => e.closest(".form-fields")).find(f => f && f !== fields);
-  const group = fields.closest(".form-group");
-  group?.classList.remove("slim");
-  fields.style.flex = (ref && getComputedStyle(ref).flex) || "3";
-  real.style.flex = "0 0 4em";
-  const pull = () => { const x = Number(real.value); slider.value = sc.position(Number.isFinite(x) ? x : 0); };
-  slider.addEventListener("input", () => kit.setFieldValue(real, tidy(sc.value(Number(slider.value)))));
-  real.addEventListener("input", pull);
-  real.addEventListener("change", pull);
-  pull();
-}
-
-/**
- * Default Wall Height in the settings window: a weighted slider (0 to 200 scene units, 15 at halfway: most of
- * the travel on ordinary wall heights) and a box beside it that reads "Infinite" at 0 (walls as tall as the sky,
- * as in core). Typing a number, "inf" or nothing there sets it. Core's own box stays in the form, hidden, and
- * still saves (its input and change events drive the live preview as before).
- */
-export const WALL_HEIGHT_SCALE = { min: 0, max: 200, mid: 15 };
-export function wallHeightText(v, infinite = "Infinite") {
-  const x = Number(v);
-  return !(x > 0) ? infinite : String(Math.round(x * 100) / 100);
-}
-export function parseWallHeight(text) {
-  const t = String(text ?? "").trim().toLowerCase();
-  if (!t || t.startsWith("inf") || t === "∞") return 0;
-  const x = Number(t.replace(/[^\d.]/g, ""));
-  return Number.isFinite(x) && x > 0 ? x : 0;
-}
-function addWallHeightSlider(root) {
-  const real = root.querySelector(`input[name="${MODULE_ID}.softShadows.wallHeight"]`);
-  const fields = real?.closest(".form-fields") ?? real?.parentElement;
-  if (!real || !fields || fields.querySelector(".pn-wallh-slider")) return;
-  const { max, mid } = WALL_HEIGHT_SCALE;
-  // 0 at the left end (zeroAt 0): the weighted curve from there.
-  const k = Math.log(mid / max) / Math.log(0.5);
-  const value = p => max * Math.max(0, p) ** k, position = v => Math.min(1, Math.max(0, v) / max) ** (1 / k);
-  const infinite = game.i18n.localize("PENUMBRA.SoftShadows.WallHeight.Infinite");
-  const slider = document.createElement("input");
-  Object.assign(slider, { type: "range", min: 0, max: 1, step: 0.001, className: "pn-wallh-slider" });
-  slider.style.flex = "1"; slider.style.minWidth = "0";
-  const box = document.createElement("input");
-  Object.assign(box, { type: "text", className: "pn-wallh-box" });
-  box.style.flex = "0 0 5.5em"; box.style.textAlign = "right";
-  real.hidden = true;
-  fields.style.display = "flex"; fields.style.alignItems = "center"; fields.style.gap = "0.4em";
-  fields.insertBefore(slider, real);
-  fields.insertBefore(box, real);
-  const units = canvas?.scene?.grid?.units || game.system?.grid?.units || "";
-  if (units) { const u = document.createElement("span"); u.className = "pn-wallh-units"; u.textContent = units; fields.append(u); }
-  const set = v => { real.value = String(v); real.dispatchEvent(new Event("input", { bubbles: true })); real.dispatchEvent(new Event("change", { bubbles: true })); };
-  const pull = () => { const x = Number(real.value) || 0; slider.value = position(x); if (document.activeElement !== box) box.value = wallHeightText(x, infinite); };
-  slider.addEventListener("input", () => { set(tidy(value(Number(slider.value)))); box.value = wallHeightText(real.value, infinite); });
-  box.addEventListener("change", () => { set(parseWallHeight(box.value)); pull(); box.value = wallHeightText(real.value, infinite); });
-  box.addEventListener("focus", () => box.select());
-  pull();
-}
-
 /** The Macro row as its own plain section (placed last, just above other modules' sections). */
 function buildMacroSection(doc) {
   const box = document.createElement("div");
@@ -746,31 +639,6 @@ function buildMacroSection(doc) {
   box.dataset.pnKey = "pn:macro";
   box.append(macros.buildRow(doc));
   return box;
-}
-
-/**
- * The head of the sheet stays put while the rest scrolls under it: the Light
- * type section (type, Name, Preset) and the tab bar, together in one sticky
- * box (two sticky boxes moved a pixel against each other while scrolling). It
- * reaches over the window's top padding (no gap above it where the content
- * showed through), in whole pixels. Core re-renders its tab bar in place, so
- * the bar stays in the box.
- */
-function pinHead(root, typeSection) {
-  const content = root.querySelector(".window-content") ?? root;
-  const nav = typeSection?.nextElementSibling?.matches?.("nav") ? typeSection.nextElementSibling
-    : [...content.querySelectorAll("nav.tabs, nav.sheet-tabs")].find(n => !n.closest(".tab"));
-  let head = content.querySelector(".pn-sheet-head");
-  if (!typeSection || !nav) { if (head) { head.before(...head.children); head.remove(); } return; }
-  if (!head) { head = document.createElement("div"); head.className = "pn-sheet-head"; }
-  if (!head.isConnected) nav.parentElement.insertBefore(head, typeSection.parentElement === nav.parentElement ? typeSection : nav);
-  if (typeSection.parentElement !== head) head.prepend(typeSection);
-  if (nav.parentElement !== head) head.append(nav);
-  // The scroll box's own padding, in whole pixels: the head covers it.
-  const cs = getComputedStyle(content);
-  const win = root.closest?.(".application") ?? root;
-  win.style.setProperty("--pn-pad-top", `${Math.round(parseFloat(cs.paddingTop) || 0)}px`);
-  win.style.setProperty("--pn-pad-x", `${Math.round(parseFloat(cs.paddingLeft) || 0)}px`);
 }
 
 /**
@@ -893,7 +761,7 @@ function placeSections(content, form, basic, sections, grading = null, app = nul
   const tail = [soft, bounceSection, goboTabbed ? null : goboSection, macro].filter(Boolean);
   const own = sections.filter(s => s !== type && !tail.includes(s) && !(goboTabbed && s === goboSection));
   // Light type (with Name and Preset) at the very top: above the tab bar, so it's there on every tab and stays
-  // pinned with it (pinHead); without tabs, first in the form (after a header).
+  // pinned with it (kit.compact.pinTop); without tabs, first in the form (after a header).
   const nav = basic ? [...content.querySelectorAll("nav.tabs, nav.sheet-tabs")].find(n => !n.closest(".tab")) : null;
   if (type && nav) { if (nav.previousElementSibling !== type && type.parentElement !== nav.parentElement) nav.before(type); }
   else if (type) {
@@ -942,7 +810,10 @@ function onRender(app, element) {
       const grading = kind !== "target" ? moveGrading(app, content, basic) : null;
       placeSections(content, form, basic, sections, grading, app);
       if (kind !== "target") addBrightnessRow(basic ?? form);
-      addElevationSlider(basic ?? form);
+      // Elevation on the kit's weighted slider (kit 1.4): -10 to 100 squares, 5 at halfway, 0 at 15% of the travel.
+      const elevation = (basic ?? form).querySelector('input[name="elevation"]');
+      const d = canvas?.dimensions?.distance || 5;
+      if (elevation) kit.weighted(elevation, { min: -10 * d, max: 100 * d, curve: { mid: 5 * d }, zeroAt: 0.15, snap: "near0" });
       if (game.user.isGM) follow.addSheetRow(basic ?? form, doc);
 
       root.classList.toggle("pn-compact", compact);
@@ -953,7 +824,9 @@ function onRender(app, element) {
       }
       const typeSection = sections.find(s => s.classList.contains("pn-type"));
       nestNameRow(basic ?? form, typeSection);
-      if (compact) pinHead(root, typeSection);
+      // One pinned block at the top: the Light type section (type, Name, Preset) and the tab bar (kit 1.4).
+      const nav = [...content.querySelectorAll("nav.tabs, nav.sheet-tabs")].find(n => !n.closest(".tab"));
+      if (compact) kit.compact.pinTop(root, typeSection && nav ? [typeSection, nav] : []);
 
       markIgnored(root, doc, kind);
       minimalTargetSheet(app, root, kind);
@@ -968,6 +841,8 @@ function onRender(app, element) {
           if (ev.target.closest?.("nav [data-tab]")) requestAnimationFrame(() => refit(app));
         });
       }
+      // The sheet keeps its scroll position across re-renders (a type change, a preset): kit 1.5.
+      kit.keepScroll(app, root);
       refit(app);
     } catch (err) {
       console.error(`${MODULE_ID} | light config | failed to lay out the light sheet`, err);
@@ -992,7 +867,13 @@ const SETTING_GROUPS = [
 function groupSettings(app, element) {
   const root = element instanceof HTMLElement ? element : element?.[0];
   if (!root) return;
-  try { addWallHeightSlider(root); } catch (err) { console.error(`${MODULE_ID} | wall height slider`, err); }
+  // Default Wall Height on the kit's weighted slider (kit 1.4): 0 to 200, 15 at halfway, "Infinite" at 0.
+  try {
+    const wallHeight = root.querySelector(`input[name="${MODULE_ID}.softShadows.wallHeight"]`);
+    if (wallHeight) kit.weighted(wallHeight, { min: 0, max: 200, curve: { mid: 15 }, snap: "near0",
+      end: { at: "min", value: 0, label: game.i18n.localize("PENUMBRA.SoftShadows.WallHeight.Infinite") },
+      units: canvas?.scene?.grid?.units || game.system?.grid?.units || "" });
+  } catch (err) { console.error(`${MODULE_ID} | wall height slider`, err); }
   const rowOf = el => el.closest(".form-group");
   const rows = new Map();   // feature -> [form-group]
   for (const el of root.querySelectorAll(`[name^="${MODULE_ID}."], [data-setting-id^="${MODULE_ID}."]`)) {
@@ -1015,6 +896,9 @@ function groupSettings(app, element) {
     const key = `set:${feature}`;
     makeCollapsible(app, head, () => list, key);
   }
+  // Penumbra's rows as compact lines, their descriptions behind a (?) (kit 1.6). The headings and the Default Wall
+  // Height slider stay as they are.
+  try { kit.settings.compact(root, { module: MODULE_ID }); } catch (err) { console.error(`${MODULE_ID} | compact settings`, err); }
 }
 
 /* -------------------------------------------- */

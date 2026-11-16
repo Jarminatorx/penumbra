@@ -213,7 +213,7 @@ const result = await page.evaluate(async (SHEET) => {
   out.navShown = shown(el.querySelector("nav.tabs"));
   out.order = order(el);
   out.basicOrder = basicOrder(el);
-  { const h = el.querySelector(".window-content > .pn-sheet-head");
+  { const h = el.querySelector(".window-content > .pn-pin-top");
     const nl = h?.querySelector(".pn-name-row input"), ps = h?.querySelector(".pn-preset-row > select");
     out.head = { type: !!h?.querySelector(":scope > .pn-type"), nav: !!h?.querySelector(":scope > nav"), sticky: h ? getComputedStyle(h).position === "sticky" : false,
       nameLeft: !!nl && !!ps && Math.abs(nl.getBoundingClientRect().left - ps.getBoundingClientRect().left) < 3, gutter: getComputedStyle(el.querySelector(".window-content")).scrollbarGutter }; }
@@ -226,7 +226,7 @@ const result = await page.evaluate(async (SHEET) => {
   }
   { const t = el.querySelector(".pn-type"), n = t?.querySelector(":scope > .pn-name-row");
     out.nameNested = !!n && n.previousElementSibling?.classList.contains("pn-type-row") && n.nextElementSibling?.classList.contains("pn-preset-row") && el.querySelectorAll('[name="name"]').length === 1; }
-  { const sl = el.querySelector(".pn-elev-slider"), box = el.querySelector('input[name="elevation"]');
+  { const sl = el.querySelector('input[name="elevation"]')?.closest(".form-fields")?.querySelector(".pn-wslider"), box = el.querySelector('input[name="elevation"]');
     const at10 = sl ? Number(sl.value) : null;
     if (sl) { sl.value = "0.5"; sl.dispatchEvent(new Event("input", { bubbles: true })); }
     const mid = Number(box.value);
@@ -311,9 +311,9 @@ const result = await page.evaluate(async (SHEET) => {
 
   // Preview off: the light goes back to how it was at opening; changed fields marked red. On: back again.
   {
-    const box = el.querySelector(".pn-preview input");
+    const box = el.querySelector('.pn-footer-switch[data-pn-switch="preview"] input');
     const footer = el.querySelector("footer");
-    out.preview = { exists: !!box, checked: box?.checked, besideSubmit: box?.closest(".pn-preview")?.nextElementSibling?.type === "submit" && footer.contains(box) };
+    out.preview = { exists: !!box, checked: box?.checked, besideSubmit: box?.closest(".pn-footer-switch")?.nextElementSibling?.type === "submit" && footer.contains(box) };
     box.checked = false; box.dispatchEvent(new Event("change", { bubbles: true }));
     await tick();
     out.preview.off = { x: doc.x, dim: doc.config?.dim ?? null, size: doc.flags?.penumbra?.shadows?.bulb ?? null,
@@ -486,7 +486,8 @@ const result = await page.evaluate(async (SHEET) => {
     sections: [...te.querySelectorAll(".pn-section")].map(x => x.dataset.pnKey),
     followOptions: [...te.querySelectorAll(".pn-follow-row select option")].map(o => o.value),
     followShown: shown(te.querySelector(".pn-follow-row")),
-    shownFields: [...te.querySelectorAll("[name]")].filter(f => shown(f.closest(".form-group") ?? f) && shown(f.closest(".tab") ?? f) && shown(f.closest("fieldset") ?? f)).map(f => f.name),
+    // A field counts as shown when its row is (kit 1.4: a weighted field's own input is hidden behind the kit's box).
+    shownFields: [...te.querySelectorAll("[name]")].filter(f => { const row = f.closest(".form-group") ?? f; return shown(row) && shown(f.closest(".tab") ?? row) && shown(f.closest("fieldset") ?? row); }).map(f => f.name),
     nav: shown(te.querySelector("nav.tabs")), otherTabs: ["animation", "advanced"].map(t => shown(te.querySelector(`.tab[data-tab="${t}"]`))),
     title: te.querySelector(".window-title").textContent
   };
@@ -548,10 +549,11 @@ const result = await page.evaluate(async (SHEET) => {
     document.body.append(f);
     const changes = [];
     const real = f.querySelector('[name="penumbra.softShadows.wallHeight"]');
-    real.addEventListener("change", () => changes.push(Number(real.value)));
+    // The kit's slider fires input while dragging and change on release; a typed value fires both.
+    real.addEventListener("input", () => changes.push(Number(real.value)));
     Hooks.callAll("renderSettingsConfig", { setPosition() {} }, f);
     Hooks.callAll("renderSettingsConfig", { setPosition() {} }, f);   // twice: one slider
-    const slider = f.querySelectorAll(".pn-wallh-slider"), box = f.querySelector(".pn-wallh-box");
+    const slider = f.querySelectorAll(".pn-wslider"), box = f.querySelector(".pn-wbox");
     const w = { sliders: slider.length, hidden: real.hidden, at0: box?.value, sliderAt0: Number(slider[0]?.value) };
     slider[0].value = 0.5; slider[0].dispatchEvent(new Event("input", { bubbles: true }));
     w.half = Number(real.value); w.boxHalf = box.value;
@@ -564,6 +566,7 @@ const result = await page.evaluate(async (SHEET) => {
     box.value = ""; box.dispatchEvent(new Event("change", { bubbles: true }));
     w.blank = Number(real.value);
     w.changes = changes.length;
+    w.compact = f.querySelector(".form-group").classList.contains("pn-setting");   // kit 1.6: Penumbra's rows as compact lines
     out.wallHeight = w;
     f.remove();
   }
@@ -651,7 +654,7 @@ const result = await page.evaluate(async (SHEET) => {
       for (let i = 0; i < 3; i++) await tick();
       out.menu.afterPreset = { field: dim.value, doc: pdoc.config.dim, closed: !document.querySelector(".pn-field-menu") };
       // Preview off: a change is marked red; Reset to previous clears it.
-      const prev = pel.querySelector(".pn-preview input");
+      const prev = pel.querySelector('.pn-footer-switch[data-pn-switch="preview"] input');
       prev.checked = false; prev.dispatchEvent(new Event("change", { bubbles: true }));
       await tick();
       dim.value = "12"; dim.dispatchEvent(new Event("change", { bubbles: true }));
@@ -720,7 +723,7 @@ expect(r.corePreview.option === false && !r.corePreview.error && r.corePreview.m
 expect(r.compact && r.navShown, "core's tabs stay tabs (nav shown)");
 expect(r.grading.inBasic && /GradingNote/.test(r.grading.note) && r.grading.attenuation && r.grading.advTabHidden && r.grading.advNavHidden && r.grading.goboTab && r.grading.goboNav,
   `Advanced Options become Light Grading in the Basic tab (with its note; the Advanced tab hidden); the Gobo has its own tab (${JSON.stringify(r.grading)})`);
-expect(r.pinned && r.kitRevision === "1.3", `panel kit 1.3 installed; footer pinned in a compact sheet (${r.pinned}, rev ${r.kitRevision})`);
+expect(r.pinned && r.kitRevision === "1.6", `panel kit 1.6 installed; footer pinned in a compact sheet (${r.pinned}, rev ${r.kitRevision})`);
 expect(JSON.stringify(r.order) === JSON.stringify(["div", "T:basic", "T:animation", "T:gobo", "T:advanced", "footer"]) && r.head.type && r.head.nav && r.head.sticky && r.head.nameLeft, `Light type and the tab bar in one pinned head (${JSON.stringify(r.head)}); Penumbra's other sections inside the Basic tab, the Gobo in its own tab (${r.order.join(" | ")})`);
 expect(r.elevSlider.present && r.elevSlider.at10 > 0.15 && r.elevSlider.at10 < 0.5 && Math.abs(r.elevSlider.mid - 5 * 5) < 1e-9 && r.elevSlider.pinned === 1,
   `Elevation: a weighted slider beside core's box (10 ft a little way in, halfway = 5 squares, past the end pinned) (${JSON.stringify(r.elevSlider)})`);
@@ -807,6 +810,7 @@ expect(JSON.stringify(r.settings.heads) === JSON.stringify(["General", "SoftShad
     `default wall height: one weighted slider, core's box hidden, 0 reads Infinite (${JSON.stringify(w)})`);
   expect(w.half === 15 && w.boxHalf === "15" && w.quarter > 0 && w.quarter < 3 && w.typed === 12 && w.sliderTyped > 0.4 && w.sliderTyped < 0.5,
     `default wall height: halfway is 15, most of the travel on ordinary heights; a typed value moves the slider (${JSON.stringify(w)})`);
+  expect(w.compact, `Game Settings: Penumbra's rows made compact by the kit (${JSON.stringify(w)})`);
   expect(w.inf === 0 && w.boxInf === "Infinite" && w.blank === 0 && w.changes >= 5,
     `default wall height: "inf" or nothing sets 0 (Infinite), each change goes through core's box (${JSON.stringify(w)})`);
 }const SC = r.sceneCfg;

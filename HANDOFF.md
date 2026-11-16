@@ -1,4 +1,4 @@
-# Penumbra handoff (0.39.0, 2026-11-06)
+# Penumbra handoff (0.40.0, 2026-11-15)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -31,9 +31,9 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 ## Restoring the code in a new session
 
-- **`penumbra-0.39.0-repo.bundle`** is a git bundle with the whole history:
-  - `git clone penumbra-0.39.0-repo.bundle penumbra`
-- **`penumbra-0.39.0.zip`** is the release zip. It also holds the tests and test scenes.
+- **`penumbra-0.40.0-repo.bundle`** is a git bundle with the whole history:
+  - `git clone penumbra-0.40.0-repo.bundle penumbra`
+- **`penumbra-0.40.0.zip`** is the release zip. It also holds the tests and test scenes.
 - The release zip runs its own tests (`bash test/run-all.sh`; `npm install` first for Playwright / PIXI if needed).
 - The Project holds every file as well, under `penumbra/main/…`. It is no substitute for the bundle: `project_read` returns every doc inline (no local file), so restoring from it means retyping every file.
 
@@ -118,8 +118,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
   - The shared GLSL is `goboGlsl`. Brightness acts on the image, then Strength mixes it in. Only the lit part is coloured (`PENUMBRA_SOFT` / `penumbraLit`).
 - `light-config.js`: the light sheet.
   - Live editing and the Preview switch.
-  - Sheet order: Light type/Name/Preset above the tab bar (both in one sticky `.pn-sheet-head` in a compact sheet, `pinHead`), then in Basic: core rows, Light Appearance, Light Grading (core's Advanced Options moved in, `moveGrading`), the type's own section, then Soft Shadows → Bounce → Macro. Gobo has its own tab (`placeGoboTab`); the Advanced tab is hidden.
-  - The Brightness row and the weighted Elevation slider (`weightedScale`: −10 … 100 squares, halfway = 5) are built here.
+  - Sheet order: Light type/Name/Preset above the tab bar (both in one pinned block `.pn-pin-top` in a compact sheet, `kit.compact.pinTop`), then in Basic: core rows, Light Appearance, Light Grading (core's Advanced Options moved in, `moveGrading`), the type's own section, then Soft Shadows → Bounce → Macro. Gobo has its own tab (`placeGoboTab`); the Advanced tab is hidden.
+  - The Brightness row is built here; Elevation and Default Wall Height use the kit's weighted slider (`kit.weighted`: −10 … 100 squares, halfway = 5; 0 … 200, halfway 15, "Infinite" at 0). The Preview switch is the kit's footer switch; `kit.keepScroll` keeps the sheet's scroll; Game Settings rows go through `kit.settings.compact` (short descriptions are `.Short` keys in lang/en.json).
 - `carrier.js`: Ambient Lights as carriers for spotlights and directional lights (radius circle and controls hidden, a marker drawn), and every light's icon (0.38: `placeIcon`, `installLightIcons`, pictures in `icons/light-*.webp`, 85% / 30% while dragged, under the controls so core's centre dot stays on top).
 - `follow.js`: linking point lights, spotlight lamps and targets to a token (all the same since 0.29).
   - Stored as `flags.penumbra.follow = { token, dx, dy, dz, was }`; a new link sits at ⅔ of the token's height. A target's pre-0.29 `flags.penumbra.spot.follow` is still read.
@@ -135,6 +135,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 ## Outstanding
 
 **Shared with Slow Doors (and Heightmaps):** the Project's `shared/edge-conventions.md` (revision 2) is the common text for terms, data on edges, handshakes, hooks, shared rules and Foundry v14 findings. Penumbra follows it. **Next feature:** read `edge.lightFilter = { color, transmission, diffusion }` (Slow Doors 1.42 writes it): a per-light filter mask, drawn only with a filtered edge in reach, colour × transmission; diffusion widens the source beyond. Then set `api.handlesLightFilters = true`. Glass already casts no shadow (0.34.2); a glass-mural door carries no filter (the murals module tints it).
+
+**Panel kit 1.6 (0.40.0):** installed (Penumbra was on 1.3). Needs a look in Foundry: Elevation and Default Wall Height on the kit's weighted slider, the pinned head (`.pn-pin-top`), the Preview footer switch, the sheet keeping its scroll, Game Settings as compact lines with short descriptions.
 
 **0.39.0:** needs a look in Foundry: no radius-circle flash when a spotlight or directional light starts to move (fixed blind: the drag copy is kept unrendered until tidied); the point icon centred, the spotlight icon twice the size; gobos sharper near the light and softer at its edge (`BULB_BLUR_NEAR` / `BULB_BLUR_FAR` in gobo.js) and brighter by the light (`GOBO_NEAR_GAIN`; "near the surface" read as near the light); Rotation greyed on full-circle point lights; Bulb Size 0 casting sharp soft shadows.
 
@@ -175,7 +177,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
   - the bulb ring (rebuilt in 0.26)
   - point-light gobos, spin and drift, and the volumetric tint (0.28)
   - the preset macros
-  - kit 1.3, including the Elevation slider's row width
+  - panel kit 1.6 (0.40.0)
 
 **Known rough spots:**
 
@@ -185,7 +187,6 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 **On hold:**
 
 - An Apply button beside Update (Update keeps "save and close"; the X cancels).
-- Moving the weighted slider into the panel kit, which only happens once another module needs it.
 
 **Not started:**
 

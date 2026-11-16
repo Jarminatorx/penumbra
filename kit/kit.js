@@ -25,6 +25,15 @@
  * - menu.*: a right-click menu per field / section (Shift + right-click: the
  *   browser's own), the items supplied by the module; setFieldValue(el, v)
  *   sets a field as if typed; copyItem / pasteItem between fields.
+ * - Weighted slider: ui.range(…, { curve, zeroAt, end, snap }) in kit rows,
+ *   kit.weighted(input, …) on a Foundry row; weightedScale(), snapNear0.
+ * - compact.pinTop(root, elements) / compact.pinFooter(root): a sticky block
+ *   at the top, the submit row at the bottom. footerSwitch(root, …): a
+ *   labelled checkbox beside the submit button.
+ * - ui.sub (sub-groups), ui.legend (with an on/off box), handOver,
+ *   followSelect, fieldValue (typed values for saving), keepScroll.
+ * - settings.compact(root, { module }): this module's Game Settings rows,
+ *   one compact line each (description behind a (?), a short one after it).
  *
  * Class names: `${prefix}-section`, `${prefix}-row`, `${prefix}-label`,
  * `${prefix}-help`, `${prefix}-chev`, `${prefix}-collapsed`, `${prefix}-slide`,
@@ -35,12 +44,50 @@
 
 export const KIT_VERSION = 1;
 /** Revision within a version (look and behaviour tweaks, no markup changes): tells copies apart. */
-export const KIT_REVISION = "1.3";
+export const KIT_REVISION = "1.6";
 
 const escapeAttr = s => String(s ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const escapeHtml = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const titleOf = el => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
 const blank = v => v === null || v === undefined || v === "";
+/** A number, or text that reads as one ("Auto", "" and booleans don't). */
+const isNum = v => !blank(v) && typeof v !== "boolean" && Number.isFinite(Number(v));
+const roundTo = (v, st) => Math.round(Math.round(v / st) * st * 1e6) / 1e6;
+
+/**
+ * A weighted slider's scale: slider position p (0 at the left end, 1 at the
+ * right) ↔ value. Most of the travel can go on the useful low range.
+ * - min, max: the values at the ends.
+ * - mid: the value at halfway (none: linear). Exponent k = log((mid − min) ÷
+ *   (max − min)) ÷ log 0.5; value = min + (max − min) · p^k. (A p² curve is mid
+ *   at a quarter of the range.)
+ * - zeroAt (with min < 0 < max): 0 sits at that part of the travel; above it
+ *   the curve runs from 0 to max (mid still at halfway), below it a gentler one
+ *   (exponent `below`, 1.5) from 0 down to min.
+ * Values past either end give the end's position (the slider pins).
+ */
+export function weightedScale({ min = 0, max = 1, mid, zeroAt, below = 1.5 } = {}) {
+  const lo = Number(min), hi = Number(max);
+  const clamp01 = p => Math.min(1, Math.max(0, p));
+  if (zeroAt > 0 && zeroAt < 0.5 && lo < 0 && hi > 0) {
+    const z = zeroAt, u = (0.5 - z) / (1 - z);
+    const k = isNum(mid) && mid > 0 && mid < hi ? Math.log(mid / hi) / Math.log(u) : 1;
+    return {
+      value: p => { p = clamp01(p); return p >= z ? hi * ((p - z) / (1 - z)) ** k : lo * ((z - p) / z) ** below; },
+      position: v => (v >= 0 ? z + (1 - z) * Math.min(1, v / hi) ** (1 / k) : z - z * Math.min(1, v / lo) ** (1 / below))
+    };
+  }
+  const span = hi - lo;
+  const frac = isNum(mid) && span > 0 ? (mid - lo) / span : 0.5;
+  const k = frac > 0 && frac < 1 ? Math.log(frac) / Math.log(0.5) : 1;
+  return {
+    value: p => lo + span * clamp01(p) ** k,
+    position: v => (span > 0 ? clamp01((v - lo) / span) ** (1 / k) : 0)
+  };
+}
+
+/** Steps finer near 0: 0.5 under 10, 1 under 50, 5 above (`snap: "near0"`). */
+export const snapNear0 = v => { const a = Math.abs(v), st = a < 10 ? 0.5 : a < 50 ? 1 : 5; return roundTo(v, st); };
 
 /**
  * A kit for one module.
@@ -134,8 +181,12 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
         p.box.dispatchEvent(new Event(ev.type, { bubbles: true }));
       } else if (ev.target === p.box && p.box.value !== "") {
         p.slider.value = p.box.value;
-      } else if (ev.target === p.box && p.box.placeholder !== "") {
-        p.slider.value = p.box.placeholder;   // blank: back to the default
+      } else if (ev.target === p.box) {
+        // Blank: the slider goes to the default if it knows where that is (the
+        // row's `rest`, or a placeholder that's a number); otherwise it stays.
+        const rest = p.slider.dataset[`${P}Rest`];
+        if (isNum(rest)) p.slider.value = rest;
+        else if (isNum(p.box.placeholder)) p.slider.value = p.box.placeholder;
       }
     };
     root.addEventListener("input", relay, true);
@@ -165,17 +216,57 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
      * A slider and a number box, linked: slide or type. The number box carries
      * the field's name (it's what saves; blank = the default, shown as its
      * placeholder); the slider just drives it. suffix: the unit after them.
-     * ends: [left, right] words either side of the slider (a blend of two things).
+     * - ends: [left, right] words either side of the slider (a blend of two things).
+     * - rest: where the slider sits while the box is blank (a default that
+     *   isn't one number, e.g. "Auto"). Without it, a numeric placeholder;
+     *   otherwise the slider stays where it is.
+     * - curve: { mid } / zeroAt / end / snap: a weighted slider instead (see
+     *   kit.weighted): the box takes any value and the slider pins past its
+     *   ends. Wired by ui.finish (or kit.wireWeighted).
+     * - scale: the box shows the value × scale, the field keeps the value (a
+     *   0–1 flag shown as 0–100 %: scale 100). min, max, step, placeholder and
+     *   rest are as shown; `value` is the field's. Built as a weighted row
+     *   (linear unless `curve`).
      */
-    range(name, value, min, max, step, suffix = "", { placeholder, ends } = {}) {
+    range(name, value, min, max, step, suffix = "", { placeholder, ends, rest, curve, zeroAt, end: noneEnd, snap, scale } = {}) {
+      if (curve || zeroAt !== undefined || noneEnd || snap || (isNum(scale) && Number(scale) !== 1)) {
+        return weightedMarkup(name, value, { min, max, step, units: suffix, placeholder, rest, curve, zeroAt, end: noneEnd, snap, scale });
+      }
       const blankVal = blank(value);
-      const slideTo = blankVal ? (placeholder ?? min) : value;
+      const slideTo = blankVal ? (isNum(rest) ? rest : isNum(placeholder) ? placeholder : min) : value;
       const ph = placeholder === undefined || placeholder === null ? "" : ` placeholder="${escapeAttr(placeholder)}"`;
+      const restAttr = isNum(rest) ? ` data-${P}-rest="${escapeAttr(rest)}"` : "";
       const end = i => (ends ? `<span class="${c("end")}">${ends[i]}</span>` : "");
       return `<div class="${c("slide")}${ends ? ` ${c("ends")}` : ""}">
-        ${end(0)}<input type="range" class="${c("slider")}" value="${escapeAttr(slideTo)}" min="${min}" max="${max}" step="${step}" data-${P}-for="${escapeAttr(name)}">${end(1)}
+        ${end(0)}<input type="range" class="${c("slider")}" value="${escapeAttr(slideTo)}" min="${min}" max="${max}" step="${step}" data-${P}-for="${escapeAttr(name)}"${restAttr}>${end(1)}
         <input type="number" class="${c("slide-num")}" name="${name}" value="${blankVal ? "" : escapeAttr(value)}" min="${min}" max="${max}" step="${step}"${ph}>
         <span class="${c("unit")}">${suffix ?? ""}</span>
+      </div>`;
+    },
+    /**
+     * A section's legend: icon, title, an optional (?) hint, and an optional
+     * on/off box in it (toggle: { name, checked, hint }) in place of an
+     * "Enabled" row. Off dims the section's body (<p>-off; ui.finish wires it).
+     * The box is a named field, and Foundry's sheets submit every named field:
+     * give it the *effective* value (the item's own setting, else the world
+     * default), or saving writes the wrong one.
+     */
+    legend(title, { icon = "", hint = "", toggle = null } = {}) {
+      const box = toggle ? `<input type="checkbox" class="${c("legend-toggle")}"${toggle.name ? ` name="${escapeAttr(toggle.name)}"` : ""}${toggle.checked ? " checked" : ""}${toggle.hint ? ` data-tooltip="${escapeAttr(toggle.hint)}"` : ""}>` : "";
+      return `<legend>${icon ? `<i class="${icon} ${c("icon")}"></i>` : ""}<span class="${c("legend-title")}">${title}</span>${hint ? helpIcon(hint) : ""}${box}</legend>`;
+    },
+    /**
+     * A sub-group inside a section: a title line (title, optional (?) hint,
+     * optional muted note on the right), then its own grid of rows. It
+     * collapses from its title (remembered under `key`; ui.finish wires it).
+     * types: "a,b": kit.followSelect dims (or hides) it unless a select's value
+     * is one of them. A sub-group that doesn't apply is dimmed once, as a whole.
+     * grid: false puts `rows` in as they are (a body that isn't grid rows).
+     */
+    sub(key, title, rows, { hint = "", note = "", types = "", cls = "", grid = true } = {}) {
+      return `<div class="${c("sub")}${cls ? ` ${cls}` : ""}" data-${P}-key="${escapeAttr(key)}"${types ? ` data-${P}-types="${escapeAttr(types)}"` : ""}>
+        <div class="${c("sub-head")}"><span class="${c("sub-title")}">${title}</span>${hint ? helpIcon(hint) : ""}${note ? `<span class="${c("sub-note")}">${note}</span>` : ""}</div>
+        ${grid ? `<div class="${c("grid")}">${rows}</div>` : rows}
       </div>`;
     },
     button(cls, icon, label, hint) {
@@ -187,10 +278,361 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
       const legend = section.querySelector(":scope > legend");
       const key = section.dataset[`${P}Key`];
       if (legend && key) makeCollapsible(app, legend, () => [section], key);
+      // Sub-groups collapse from their title line.
+      for (const sub of section.querySelectorAll(`.${c("sub")}`)) {
+        const head = sub.querySelector(`:scope > .${c("sub-head")}`), subKey = sub.dataset[`${P}Key`];
+        if (head && subKey) makeCollapsible(app, head, () => [sub], subKey);
+      }
+      // The legend's on/off box: off dims the body.
+      const toggle = legend?.querySelector(`:scope > .${c("legend-toggle")}`);
+      if (toggle && !toggle[`_${P}Toggle`]) {
+        toggle[`_${P}Toggle`] = true;
+        const sync = () => section.classList.toggle(c("off"), !toggle.checked);
+        toggle.addEventListener("change", sync);
+        sync();
+      }
       linkSliders(section);
+      wireWeighted(section);
       matchLabelColour(app?.element ?? root, section);
     }
   };
+
+  /* ---------- weighted slider ---------- */
+  const WKEY = Symbol(`${P}Weighted`);
+  const snapFns = new Map();   // snap functions of rows built as markup (ui.range), until wired
+  let snapIds = 0;
+
+  /** ui.range's weighted row: slider, box (text: it may show a word), the named field (hidden), unit. */
+  function weightedMarkup(name, value, { snap, ...cfg }) {
+    if (typeof snap === "function") { cfg.snapId = `s${++snapIds}`; snapFns.set(cfg.snapId, snap); }
+    else if (snap !== undefined) cfg.snap = snap;
+    return `<div class="${c("wslide")}" data-${P}-weighted="${escapeAttr(JSON.stringify(cfg))}">
+        <input type="range" class="${c("wslider")}" min="0" max="1" step="0.001" value="0">
+        <input type="text" inputmode="decimal" class="${c("wbox")}" value="">
+        <input type="number" class="${c("wvalue")}" name="${name}" value="${blank(value) ? "" : escapeAttr(value)}" hidden>
+        <span class="${c("unit")}">${cfg.units ?? ""}</span>
+      </div>`;
+  }
+
+  /** Wire the weighted rows ui.range built inside root (ui.finish does this). */
+  function wireWeighted(root) {
+    for (const wrap of root?.querySelectorAll?.(`[data-${P}-weighted]`) ?? []) {
+      const real = wrap.querySelector(`.${c("wvalue")}`);
+      if (!real || real[WKEY]) continue;
+      let cfg = {};
+      try { cfg = JSON.parse(wrap.dataset[`${P}Weighted`] || "{}"); } catch { /* defaults */ }
+      if (cfg.snapId) { cfg.snap = snapFns.get(cfg.snapId); snapFns.delete(cfg.snapId); }
+      weighted(real, { ...cfg, slider: wrap.querySelector(`.${c("wslider")}`), box: wrap.querySelector(`.${c("wbox")}`) });
+    }
+  }
+
+  /**
+   * A weighted slider on a field: kit.weighted(input, options) on a field the
+   * kit doesn't own (a Foundry row), or built by ui.range(…, { curve, … }).
+   * The field stays the one that saves: it's hidden, a slider and a box go
+   * beside it, and every change is set on it with input (while dragging) and
+   * change (on release, or a typed value) events, as if typed there.
+   * Options:
+   * - min, max: the slider's ends (values past them are fine: the box takes
+   *   any value, the slider pins).
+   * - curve: { mid, below }: the value at halfway; below: the exponent under 0
+   *   with zeroAt (1.5). zeroAt: where 0 sits, for a range below 0.
+   * - end: { at: "min" | "max", value, label }: that end means "none". The
+   *   slider there gives `value` (null: blank); the box shows `label` for it,
+   *   and reads blank or any word ("inf", "∞", "none", the label) as it.
+   * - snap: a function, "near0" (0.5 / 1 / 5), or a step; else `step`.
+   * - placeholder: shown in the box while the field is blank (no `end`);
+   *   rest: where the slider sits then (else a numeric placeholder; else it stays).
+   * - units: text after the box (kit.weighted).
+   * - scale: the box and slider show the value × scale; the field keeps the
+   *   value (min, max, step, end, placeholder, rest are in shown units).
+   * Returns a handle: { slider, box, input, setRange(min, max), refresh() };
+   * kit.weightedOf(input) finds it later. Saving (and throttling saves while
+   * dragging) stays with the module, on the field's own events.
+   */
+  function weighted(real, opts = {}) {
+    if (!real) return null;
+    if (real[WKEY]) return real[WKEY];
+    const doc = real.ownerDocument ?? document;
+    let { slider, box } = opts;
+    if (!slider || !box) {
+      slider = doc.createElement("input");
+      Object.assign(slider, { type: "range", className: c("wslider") });
+      box = doc.createElement("input");
+      Object.assign(box, { type: "text", className: c("wbox") });
+      box.setAttribute("inputmode", "decimal");
+      real.before(slider, box);
+      const unit = doc.createElement("span");
+      unit.className = `${c("unit")} ${c("wunit")}`;
+      unit.textContent = opts.units ?? "";
+      real.after(unit);
+      real.hidden = true;
+      real.parentElement?.classList.add(c("weighted-fields"));
+      const group = real.closest(".form-group");
+      group?.classList.remove("slim");   // a narrow Foundry row (Elevation) spans like its slider rows
+      group?.classList.add(c("weighted-row"));
+    }
+    slider.min = "0"; slider.max = "1"; slider.step = "0.001";
+    const st = { min: Number(opts.min ?? (real.min || 0)), max: Number(opts.max ?? (real.max || 100)) };
+    // scale: the box and slider work in shown units (0–100 %), the field keeps shown ÷ scale (0–1).
+    const factor = isNum(opts.scale) && Number(opts.scale) !== 0 ? Number(opts.scale) : 1;
+    const shown = raw => (blank(raw) ? "" : isNum(raw) ? roundTo(Number(raw) * factor, 1e-9) : raw);
+    const end = opts.end ? { at: opts.end.at === "max" ? "max" : "min", value: opts.end.value ?? null, label: opts.end.label ?? "" } : null;
+    if (end?.label && end.label.length > 4) box.classList.add(c("wbox-wide"));
+    if (!end && !blank(opts.placeholder)) box.placeholder = String(opts.placeholder);
+    const snap = typeof opts.snap === "function" ? opts.snap
+      : opts.snap === "near0" ? snapNear0
+      : isNum(opts.snap) ? (v => roundTo(v, Number(opts.snap)))
+      : isNum(opts.step) ? (v => roundTo(v, Number(opts.step)))
+      : (v => roundTo(v, 1e-4));
+    let scale;
+    const rebuild = () => { scale = weightedScale({ min: st.min, max: st.max, mid: opts.curve?.mid, zeroAt: opts.zeroAt, below: opts.curve?.below ?? 1.5 }); };
+    const isEnd = v => !!end && (blank(end.value) ? blank(v) : isNum(v) && Number(v) === Number(end.value));
+    const format = v => (isEnd(v) ? end.label : blank(v) ? "" : String(roundTo(Number(v), 1e-6)));
+    const parse = text => {
+      const t = String(text ?? "").trim().replace(/\s*%$/, "");
+      if (t === "") return end ? end.value : "";
+      if (isNum(t)) return Number(t);
+      return end ? end.value : undefined;   // a word: the "none" end; otherwise not a value
+    };
+    const position = v => {
+      if (isEnd(v)) return end.at === "max" ? 1 : 0;
+      if (!isNum(v)) return null;
+      const p = scale.position(Number(v));
+      return Number.isFinite(p) ? p : null;
+    };
+    const valueAt = p => (end && (end.at === "max" ? p >= 1 : p <= 0) ? end.value : snap(scale.value(p)));
+    let busy = false;
+    const fire = type => { busy = true; try { real.dispatchEvent(new Event(type, { bubbles: true })); } finally { busy = false; } };
+    const write = (v, commit) => { real.value = blank(v) ? "" : String(roundTo(Number(v) / factor, 1e-9)); fire("input"); if (commit) fire("change"); };
+    const pull = () => {
+      const v = shown(real.value);
+      let p = position(v);
+      if (p === null && blank(v)) p = !blank(opts.rest) ? position(opts.rest) : isNum(opts.placeholder) ? position(opts.placeholder) : null;
+      if (p !== null) slider.value = String(p);
+      if (doc.activeElement !== box) box.value = format(v);
+    };
+    slider.addEventListener("input", () => { const v = valueAt(Number(slider.value)); box.value = format(v); write(v, false); });
+    slider.addEventListener("change", () => fire("change"));
+    box.addEventListener("focus", () => box.select?.());
+    box.addEventListener("change", () => {
+      const v = parse(box.value);
+      if (v !== undefined) write(v, true);
+      box.value = format(shown(real.value));
+      pull();
+    });
+    const follow = () => { if (!busy) pull(); };
+    real.addEventListener("input", follow);
+    real.addEventListener("change", follow);
+    rebuild();
+    pull();
+    const handle = {
+      slider, box, input: real,
+      /** A new range (e.g. Door Top follows Door Bottom); the slider moves to match. */
+      setRange(min, max) { if (isNum(min)) st.min = Number(min); if (isNum(max)) st.max = Number(max); rebuild(); pull(); },
+      /** Show the field's value again (after setting it from code without events). */
+      refresh: pull,
+      valueAt, position
+    };
+    real[WKEY] = slider[WKEY] = box[WKEY] = handle;
+    return handle;
+  }
+  const weightedOf = el => el?.[WKEY] ?? null;
+
+  /**
+   * A sub-group (or section) whose settings another module has taken over:
+   * its rows stay visible and usable but dimmed, with an italic note under
+   * its title saying who owns them now ("Glass from the Mural section").
+   * Not hidden: when the other module hands control back, the rows are right
+   * there. note null / "": back to normal.
+   */
+  function handOver(el, note) {
+    if (!el?.classList) return;
+    const on = !blank(note);
+    el.classList.toggle(c("handed"), on);
+    let line = el.querySelector(`:scope > .${c("handed-note")}`);
+    if (!on) { line?.remove(); return; }
+    if (!line) {
+      line = document.createElement("p");
+      line.className = c("handed-note");
+      const head = el.querySelector(`:scope > .${c("sub-head")}, :scope > legend`);
+      if (head) head.after(line); else el.prepend(line);
+    }
+    line.textContent = note;
+  }
+
+  /**
+   * Dim (or, hide: true, hide) every [data-<p>-types="a,b"] inside `scope`
+   * (sub-groups and rows) unless the select's value is one of its types, and
+   * follow the select as it changes (Slow Doors: the door type). select: an
+   * element, a selector in root, or a function returning it. Call on every
+   * render; returns the update function (call it after other changes).
+   */
+  function followSelect(root, scope, select, { hide = false } = {}) {
+    if (!root || !scope) return () => {};
+    const find = typeof select === "function" ? select : typeof select === "string" ? () => root.querySelector(select) : () => select;
+    const update = () => {
+      const v = String(find()?.value ?? "");
+      for (const el of scope.querySelectorAll(`[data-${P}-types]`)) {
+        const off = !el.dataset[`${P}Types`].split(",").map(t => t.trim()).includes(v);
+        if (hide) el.hidden = off; else el.classList.toggle(c("na"), off);
+      }
+    };
+    const flag = `_${P}Follow`;
+    scope[flag]?.abort();
+    const watch = scope[flag] = new AbortController();
+    const on = ev => { if (ev.target === find()) update(); };
+    root.addEventListener("change", on, { signal: watch.signal });
+    root.addEventListener("input", on, { signal: watch.signal });
+    update();
+    return update;
+  }
+
+  /**
+   * A field's value for saving, typed: checkbox → true / false; a multiple
+   * select → its values; select → its value (empty: null); text, a
+   * <file-picker>, a colour, a textarea or a [data-<p>-text] field → its text
+   * (empty: null); number, range, range-picker → a number (empty: null); a
+   * hidden field → a number when it reads as one, else its text (empty: null).
+   * A scaled slider (ui.range's scale) already keeps the unscaled value.
+   */
+  function fieldValue(el) {
+    if (!el) return undefined;
+    const tag = el.tagName;
+    if (el.type === "checkbox") return !!el.checked;
+    if (tag === "SELECT" && el.multiple) return [...el.selectedOptions].map(o => o.value);
+    const raw = el.value;
+    if (Array.isArray(raw)) return raw;
+    if (raw instanceof Set) return [...raw];
+    const text = () => { const t = String(raw ?? "").trim(); return t === "" ? null : t; };
+    if (tag === "SELECT") return raw === "" ? null : raw;
+    if (tag === "FILE-PICKER" || tag === "COLOR-PICKER" || tag === "TEXTAREA" || el.type === "text" || el.type === "color" || el.matches?.(`[data-${P}-text]`)) return text();
+    if (el.type === "number" || el.type === "range" || tag === "RANGE-PICKER") return isNum(raw) ? Number(raw) : null;
+    if (el.type === "hidden") return isNum(raw) ? Number(raw) : text();
+    return text();
+  }
+
+  /**
+   * Keep a sheet's scroll position. Foundry re-renders a sheet on document
+   * updates and it jumps to the top. Call on every render (after the module's
+   * own layout): every scroller in the window is remembered by a stable key
+   * when the user scrolls it (wheel, keys, pointer, touch: a scroll within
+   * 600 ms of one), any scroll the user didn't make is put back, and the
+   * positions are restored after each render. One keeper per window, shared
+   * by every module (and kit version) working in it.
+   */
+  const SCROLL = "__panelKitScroll1";
+  const USER_MS = 600;
+  function keepScroll(app, root) {
+    const win = app?.element ?? root?.closest?.(".application") ?? root;
+    if (!win?.querySelectorAll) return;
+    const st = app?.[SCROLL] ?? win[SCROLL] ?? { saved: new Map(), userAt: -Infinity };
+    if (app) app[SCROLL] = st;
+    win[SCROLL] = st;
+    if (!win[`${SCROLL}On`]) {
+      win[`${SCROLL}On`] = true;
+      const now = () => globalThis.performance?.now?.() ?? Date.now();
+      const mark = () => { st.userAt = now(); };
+      for (const type of ["wheel", "keydown", "pointerdown", "touchstart"]) win.addEventListener(type, mark, { capture: true, passive: true });
+      win.addEventListener("scroll", ev => {
+        const el = ev.target;
+        if (!el?.querySelectorAll || st.restoring) return;
+        const key = scrollKey(win, el);
+        if (now() - st.userAt < USER_MS) st.saved.set(key, el.scrollTop);
+        else if (st.saved.has(key) && Math.abs(el.scrollTop - st.saved.get(key)) > 1) el.scrollTop = st.saved.get(key);
+      }, { capture: true, passive: true });
+    }
+    const restore = () => {
+      if (!st.saved.size) return;
+      st.restoring = true;
+      try {
+        for (const el of [win, ...win.querySelectorAll("*")]) {
+          if (el.scrollHeight <= el.clientHeight) continue;
+          const top = st.saved.get(scrollKey(win, el));
+          if (top !== undefined && Math.abs(el.scrollTop - top) > 1) el.scrollTop = top;
+        }
+      } finally { st.restoring = false; }
+    };
+    restore();
+    globalThis.requestAnimationFrame?.(restore);
+  }
+  /* ---------- Game Settings: this module's own rows ---------- */
+  /**
+   * Foundry's Game Settings window is shared by every module: the kit touches
+   * only this module's rows (their fields named `<module>.<key>`), never the
+   * window or anyone else's. Each row becomes one compact line, like the panels:
+   * - its description goes behind a (?) after the title;
+   * - a short description can stay after the (?), in the description's own
+   *   colour and font: the setting's name key with `.Short` for `.Name`
+   *   (PENUMBRA.Bounce.Feature.Name → PENUMBRA.Bounce.Feature.Short), when that
+   *   key exists; or `short` (a map by key, or (id, row) => text);
+   * - rows sit closer together on a page that holds only this module's rows;
+   * - boxes and selects take the kit's height.
+   * Call it in the module's renderSettingsConfig hook (safe on every render).
+   * skip(id, row): leave a row as Foundry has it. Returns the rows.
+   */
+  const settings = {
+    compact(root, { module, short = "auto", skip = null } = {}) {
+      if (!root?.querySelectorAll || !module) return [];
+      const rows = new Set();
+      for (const el of root.querySelectorAll(`[name^="${module}."], [data-setting-id^="${module}."]`)) {
+        const row = el.matches?.(".form-group") ? el : el.closest(".form-group");
+        if (row && root.contains(row)) rows.add(row);
+      }
+      for (const row of rows) {
+        const id = row.dataset.settingId ?? row.querySelector(`[name^="${module}."]`)?.getAttribute("name") ?? "";
+        if (skip?.(id, row)) { rows.delete(row); continue; }
+        row.classList.add(c("setting"));
+        const label = row.querySelector(":scope > label");
+        const hint = row.querySelector(":scope > p.hint, :scope > .form-fields + p.hint, p.hint");
+        if (!label || label.querySelector(`.${c("setting-short")}`) || hint?.classList.contains(c("hint-tip"))) continue;
+        const text = shortFor(module, id, row, short);
+        if (hint) { addHelp(label, hint.innerHTML.trim()); hint.classList.add(c("hint-tip")); }
+        if (text) {
+          const span = document.createElement("span");
+          span.className = c("setting-short");
+          span.textContent = text;
+          // The description's own look (Foundry's hint: colour, font, size).
+          try {
+            const cs = hint ? getComputedStyle(hint) : null;
+            if (cs?.color) span.style.color = cs.color;
+            if (cs?.fontFamily) span.style.fontFamily = cs.fontFamily;
+            if (cs?.fontSize) span.style.fontSize = cs.fontSize;
+            if (cs?.fontStyle) span.style.fontStyle = cs.fontStyle;
+          } catch { /* the kit's defaults */ }
+          label.append(span);
+        }
+      }
+      // A page holding only this module's rows (its own category): rows closer together.
+      for (const parent of new Set([...rows].map(r => r.parentElement).filter(Boolean))) {
+        const groups = [...parent.querySelectorAll(":scope > .form-group")];
+        parent.classList.toggle(c("settings-page"), groups.length > 0 && groups.every(g => rows.has(g)));
+      }
+      return [...rows];
+    }
+  };
+  /** A setting's short description: `short` (map or function), else its name key's `.Short` twin. */
+  function shortFor(module, id, row, short) {
+    const key = id.startsWith(`${module}.`) ? id.slice(module.length + 1) : id;
+    if (typeof short === "function") return short(id, row) || "";
+    if (short && typeof short === "object") return short[id] ?? short[key] ?? "";
+    if (short !== "auto") return "";
+    const i18n = globalThis.game?.i18n;
+    const name = globalThis.game?.settings?.settings?.get?.(id)?.name;
+    if (!i18n || typeof name !== "string" || !name.endsWith(".Name")) return "";
+    const k = `${name.slice(0, -5)}.Short`;
+    const has = typeof i18n.has === "function" ? i18n.has(k, false) : i18n.localize(k) !== k;
+    return has ? i18n.localize(k) : "";
+  }
+
+  /** A scroller's key: its path from the window (tag, first class, data-tab), so a re-rendered copy finds it again. */
+  function scrollKey(win, el) {
+    const parts = [];
+    for (let e = el; e && e !== win && parts.length < 6; e = e.parentElement) {
+      parts.unshift(`${e.tagName}${e.classList?.[0] ? `.${e.classList[0]}` : ""}${e.dataset?.tab ? `[${e.dataset.tab}]` : ""}`);
+    }
+    return parts.join(">") || "window";
+  }
 
   /**
    * Our row labels take the colour of Foundry's own field labels in the same
@@ -229,10 +671,44 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
       const win = root?.closest?.(".application") ?? root;
       if (!win?.classList) return;
       win.classList.add(c("pinned-footer"));
-      try {
-        const bg = getComputedStyle(win).backgroundColor;
-        if (alphaOf(bg) >= 0.9) win.style.setProperty(`--${P}-footer-bg`, bg);
-      } catch { /* the default background applies */ }
+      measurePadding(win);
+      matchWindowBg(win);
+    },
+    /**
+     * The counterpart to pinFooter: `elements` (in that order) go into one
+     * sticky block, first in the form, that stays at the top while the rest
+     * scrolls under it (Penumbra: Light type, Name, Preset and the tab bar;
+     * Slow Doors: Name, Wall Coordinates, Levels). One block, not several
+     * sticky boxes (they moved a pixel against each other). The tab bar can go
+     * in: Foundry re-renders it in place, so it stays there.
+     * Call it on every render with the current elements: anything else left in
+     * the block (a stale copy from an earlier render) is removed. No elements:
+     * the block's contents go back where it was, and it's removed.
+     * The block reaches over the scroller's (.window-content's) top and side
+     * padding, in whole pixels, so nothing shows through above it; the
+     * scroller keeps its scroll bar's room (scrollbar-gutter: stable), so
+     * nothing jumps when a scroll bar appears.
+     */
+    pinTop(root, elements = []) {
+      const win = root?.closest?.(".application") ?? root;
+      const content = win?.querySelector?.(".window-content") ?? root;
+      if (!content) return null;
+      const host = content.querySelector(":scope > form") ?? content;
+      const els = [...(elements ?? [])].filter(Boolean);
+      let block = host.querySelector(`:scope > .${c("pin-top")}`);
+      if (!els.length) {
+        if (block) { block.before(...block.children); block.remove(); }
+        win.classList?.remove(c("pinned-top"));
+        return null;
+      }
+      if (!block) { block = document.createElement("div"); block.className = c("pin-top"); }
+      if (host.firstElementChild !== block) host.prepend(block);
+      els.forEach((el, i) => { if (block.children[i] !== el) block.insertBefore(el, block.children[i] ?? null); });
+      for (const ch of [...block.children]) if (!els.includes(ch)) ch.remove();
+      win.classList?.add(c("pinned-top"));
+      measurePadding(win);
+      matchWindowBg(win);
+      return block;
     },
     /**
      * Some modules add their section on every render without removing the last
@@ -277,6 +753,60 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
   };
   /** "rgb(r, g, b)" / "rgba(r, g, b, a)" → its alpha (1 when none). */
   const alphaOf = col => { const m = /rgba?\(([^)]+)\)/.exec(col ?? ""); const p = m ? m[1].split(/[ ,/]+/).filter(Boolean) : []; return p.length >= 4 ? Number(p[3]) : m ? 1 : 0; };
+  /**
+   * The scroller's (.window-content's) padding, in whole pixels, for the pinned
+   * parts to reach over: a sticky box stops at the scroller's content edge, so
+   * without this the content shows through the padding above the top block
+   * and below the footer. Read from the scroller itself, not the block's parent.
+   */
+  function measurePadding(win) {
+    const content = win?.querySelector?.(".window-content");
+    if (!content) return;
+    try {
+      const cs = getComputedStyle(content);
+      const px = v => `${Math.round(parseFloat(v) || 0)}px`;
+      win.style.setProperty(`--${P}-pad-top`, px(cs.paddingTop));
+      win.style.setProperty(`--${P}-pad-bottom`, px(cs.paddingBottom));
+      win.style.setProperty(`--${P}-pad-x`, px(cs.paddingLeft));
+    } catch { /* no layout yet: the CSS defaults apply */ }
+  }
+
+  /** Pinned parts take the window's own background, when it's solid enough to hide what scrolls behind them. */
+  function matchWindowBg(win) {
+    try {
+      const bg = getComputedStyle(win).backgroundColor;
+      if (alphaOf(bg) >= 0.9) { win.style.setProperty(`--${P}-window-bg`, bg); win.style.setProperty(`--${P}-footer-bg`, bg); }
+    } catch { /* the default background applies */ }
+  }
+
+  /**
+   * A labelled checkbox beside the window's submit button (Penumbra's
+   * Preview, Slow Doors' Loop). The kit only places and labels it; what it
+   * does is the module's onChange(checked, event). Safe to call on every
+   * render: the same switch (by key) is kept, its label, tooltip and handler
+   * updated, and `checked` set when given. Its change event doesn't reach the
+   * sheet's own handlers. Returns { label, box } (hide it with label.hidden).
+   */
+  function footerSwitch(root, { key = "switch", label, hint, checked, onChange } = {}) {
+    const button = root?.querySelector?.('button[type="submit"]');
+    if (!button) return null;
+    let wrap = root.querySelector(`.${c("footer-switch")}[data-${P}-switch="${key}"]`);
+    if (!wrap) {
+      wrap = document.createElement("label");
+      wrap.className = c("footer-switch");
+      wrap.dataset[`${P}Switch`] = key;
+      wrap.innerHTML = `<input type="checkbox"><span></span>`;
+      wrap.querySelector("input").addEventListener("change", ev => { ev.stopPropagation(); wrap._kitOnChange?.(ev.currentTarget.checked, ev); });
+      button.parentElement?.classList.add(c("footer-row"));
+      button.before(wrap);
+    }
+    if (label !== undefined) wrap.querySelector("span").textContent = label;
+    if (hint) wrap.dataset.tooltip = hint;
+    const box = wrap.querySelector("input");
+    if (checked !== undefined) box.checked = !!checked;
+    if (onChange) wrap._kitOnChange = onChange;
+    return { label: wrap, box };
+  }
 
   /** A fieldset holding at most one row of fields (its other children hold no controls). */
   function singleRow(fs) {
@@ -446,6 +976,8 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
     version: KIT_VERSION, prefix: P, cls: c,
     escapeAttr, escapeHtml, refit, helpIcon, helpOf, addHelp, addChevron,
     isCollapsed, saveCollapsed, makeCollapsible, linkSliders,
+    weighted, weightedOf, wireWeighted, weightedScale, snapNear0, footerSwitch,
+    handOver, followSelect, fieldValue, keepScroll, settings,
     ui, compact, menu, setFieldValue, kindOf, installStyles
   };
 }
@@ -488,8 +1020,32 @@ ${s}.${p}-collapsed > :not(legend) { display: none !important; }
 ${s}:first-child { margin-top: 0.1rem; }
 
 .${p}-chev { font-size: 0.7em; margin-right: 0.35em; transition: transform 120ms; vertical-align: 0.1em; }
-.${p}-collapsed > legend .${p}-chev, legend.${p}-collapsed .${p}-chev, .${p}-section-head.${p}-collapsed .${p}-chev { transform: rotate(-90deg); }
+.${p}-collapsed > legend .${p}-chev, legend.${p}-collapsed .${p}-chev, .${p}-section-head.${p}-collapsed .${p}-chev, .${p}-sub-head.${p}-collapsed .${p}-chev { transform: rotate(-90deg); }
+/* Sub-groups (ui.sub), the legend's on/off box (ui.legend), handed-over parts (handOver). */
+${s} .${p}-sub { margin-top: 0.15rem; display: flex; flex-direction: column; gap: var(--${p}-row-gap); transition: opacity 120ms; }
+${s} .${p}-sub[hidden] { display: none !important; }
+${s} .${p}-sub-head { display: flex; align-items: baseline; gap: 0.3em; font-size: var(--font-size-12, 12px); font-weight: 600; margin: 0.2rem 0 0; padding-bottom: 1px; border-bottom: 1px solid var(--color-border-light-2, rgba(128, 128, 128, 0.35)); cursor: pointer; user-select: none; }
+${s} .${p}-sub-head > .${p}-help { margin-left: 0; }
+${s} .${p}-sub-note { margin-left: auto; font-weight: 400; font-size: 0.92em; opacity: 0.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+${s} .${p}-sub.${p}-collapsed > :not(.${p}-sub-head) { display: none !important; }
+${s} .${p}-sub.${p}-na .${p}-row.${p}-na, ${s} .${p}-sub.${p}-na .${p}-sub.${p}-na { opacity: 1; }   /* dimmed once, as a whole */
+${s} > legend:has(> .${p}-legend-toggle) { display: flex; align-items: center; gap: 0.35em; }
+${s} > legend > .${p}-legend-toggle { margin: 0; flex: 0 0 auto; }
+${s}.${p}-off > :not(legend) { opacity: 0.45; transition: opacity 120ms; }
+.${p}-handed > .${p}-grid { opacity: 0.45; }
+.${p}-handed-note { margin: 0.1rem 0 0; font-size: 0.9em; font-style: italic; opacity: 0.75; line-height: 1.3; }
 .${p}-help { font-size: 0.8em; margin-left: 0.3em; opacity: 0.55; cursor: help; }
+
+/* Game Settings (settings.compact): this module's rows, one compact line each. */
+.form-group.${p}-setting { margin: 0; padding: 0; min-height: var(--${p}-ctl-h); gap: 0.5rem; align-items: center; }
+.form-group.${p}-setting > label { display: flex; align-items: baseline; min-width: 0; line-height: var(--${p}-ctl-h); white-space: nowrap; overflow: hidden; }
+.form-group.${p}-setting > label > .${p}-help { flex: 0 0 auto; }
+.${p}-setting-short { flex: 0 1 auto; min-width: 0; margin-left: 0.6em; font-weight: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.form-group.${p}-setting p.hint.${p}-hint-tip { display: none; }
+.form-group.${p}-setting :is(input:not([type="checkbox"]):not([type="range"]), select:not([multiple])) { height: var(--${p}-ctl-h); padding-block: 0; }
+/* (Doubled class: Foundry's own page rules, e.g. section.category, are more specific than one.) */
+.${p}-settings-page.${p}-settings-page { row-gap: var(--${p}-row-gap); gap: var(--${p}-row-gap); }
+.${p}-settings-page.${p}-settings-page > .form-group.${p}-setting { margin-block: 0; }
 .${p}-help:hover { opacity: 1; }
 
 ${app} .window-content { padding: 0.5rem 0.75rem; gap: var(--${p}-section-gap); overflow-y: auto; }
@@ -525,11 +1081,41 @@ ${app} p.hint.${p}-hint-tip { display: none; }
 
 /* Pinned footer (compact.pinFooter): the submit row stays at the bottom while the rest scrolls under it. */
 .application.${p}-pinned-footer .window-content > :is(footer, .form-footer) {
-  position: sticky; bottom: 0; z-index: 2; flex-shrink: 0;
-  margin: 0 -0.75rem -0.5rem; padding: 0.4rem 0.75rem 0.5rem;
-  background: var(--${p}-footer-bg, var(--color-cool-5, #1d1f24));
+  position: sticky; bottom: calc(-1 * var(--${p}-pad-bottom, 8px)); z-index: 2; flex-shrink: 0;
+  margin: 0 calc(-1 * var(--${p}-pad-x, 12px)) calc(-1 * var(--${p}-pad-bottom, 8px));
+  padding: 0.4rem var(--${p}-pad-x, 12px) var(--${p}-pad-bottom, 8px);
+  background: var(--${p}-window-bg, var(--${p}-footer-bg, var(--color-cool-5, #1d1f24)));
   border-top: 1px solid var(--color-border-light-2, rgba(128, 128, 128, 0.35));
 }
+/* Pinned top block (compact.pinTop): one sticky block over the scroller's top and side padding, in whole pixels. */
+.application.${p}-pinned-top .${p}-pin-top {
+  position: sticky; top: calc(-1 * var(--${p}-pad-top, 0px)); z-index: 3; flex-shrink: 0;
+  display: flex; flex-direction: column; gap: var(--${p}-section-gap);
+  margin: calc(-1 * var(--${p}-pad-top, 0px)) calc(-1 * var(--${p}-pad-x, 0px)) 0;
+  padding: var(--${p}-pad-top, 0px) var(--${p}-pad-x, 0px) 0;
+  background: var(--${p}-window-bg, var(--${p}-footer-bg, var(--color-cool-5, #1d1f24)));
+  /* Belt and braces over the scroller's top padding (a scroller whose padding wasn't measured): a shadow in the window colour. */
+  box-shadow: 0 calc(-1 * var(--${p}-pad-top, 8px)) 0 0 var(--${p}-window-bg, var(--${p}-footer-bg, var(--color-cool-5, #1d1f24)));
+}
+.application.${p}-pinned-top .${p}-pin-top > :is(nav, fieldset, .form-group, .${p}-section) { position: static; margin: 0; }
+/* The scroll bar's room is always kept: no narrowing (and no jump of pinned parts) when one appears. */
+.application:is(.${p}-pinned-top, .${p}-pinned-footer) .window-content { scrollbar-gutter: stable; }
+
+/* Footer switch (footerSwitch): a labelled checkbox beside the submit button. */
+.${p}-footer-row { display: flex; align-items: center; gap: 0.4rem; }
+.${p}-footer-row > button[type="submit"] { flex: 1; }
+.${p}-footer-switch { display: inline-flex; align-items: center; gap: 0.3rem; flex: 0 0 auto; white-space: nowrap; margin: 0 0.5rem 0 0; cursor: pointer; }
+.${p}-footer-switch input { margin: 0; }
+.${p}-footer-switch[hidden] { display: none; }
+
+/* Weighted slider (ui.range with curve / zeroAt / end, and kit.weighted on a Foundry row). */
+.${p}-wslide, .${p}-weighted-fields { display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
+/* (Parent + element in the selectors: Foundry's own .form-fields input rules would otherwise stretch the box.) */
+:is(.${p}-wslide, .${p}-weighted-fields) > input.${p}-wslider { flex: 1; min-width: 0; margin: 0; height: var(--${p}-ctl-h); }
+:is(.${p}-wslide, .${p}-weighted-fields) > input.${p}-wbox { flex: 0 0 4.2em; width: 4.2em; min-width: 0; height: var(--${p}-ctl-h); padding-block: 0; text-align: right; }
+:is(.${p}-wslide, .${p}-weighted-fields) > input.${p}-wbox.${p}-wbox-wide { flex-basis: 5.5em; width: 5.5em; }
+.${p}-wslide > .${p}-unit, .${p}-weighted-fields > .${p}-wunit { flex: 0 0 var(--${p}-unit-w); width: var(--${p}-unit-w); text-align: left; overflow: visible; white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 0.9em; opacity: 0.75; }
+.${p}-wvalue[hidden], .${p}-weighted-fields > input[hidden] { display: none !important; }
 
 .${p}-field-menu { position: fixed; z-index: 10000; min-width: 15rem; max-width: 24rem; padding: 0.25rem 0;
   background: var(--color-cool-5, #1d1f24); color: var(--color-text-light-highlight, #f0f0e0);

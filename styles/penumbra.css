@@ -15,11 +15,7 @@
 .pn-section.pn-plain { border: none; padding: 0; margin: 0 0 0.1rem; }
 .pn-type-label { flex: 0 0 auto; font-weight: 600; margin-right: 0.2rem; white-space: nowrap; text-transform: capitalize; }
 
-/* Preview switch beside the submit button; with it off, fields changed since opening glow red. */
-.pn-preview { display: inline-flex; align-items: center; gap: 0.3rem; flex: 0 0 auto; white-space: nowrap; margin: 0 0.5rem 0 0; cursor: pointer; }
-.pn-preview input { margin: 0; }
-.pn-footer-row { display: flex; align-items: center; gap: 0.4rem; }
-.pn-footer-row > button[type="submit"] { flex: 1; }
+/* With the Preview switch (the kit's footer switch) off, fields changed since opening glow red. */
 /* Changed fields: the value boxes and menus, not sliders. */
 .pn-changed :is(input:not([type="range"]):not([type="checkbox"]), select, textarea, color-picker, multi-select),
 :is(input:not([type="range"]):not([type="checkbox"]), select, textarea, color-picker).pn-changed {
@@ -125,29 +121,9 @@
 .pn-section.pn-type > .pn-preset-row { margin-top: 0; }
 .pn-preset-row > select, .pn-type > .pn-name-row input, .pn-macro-slot { height: var(--pn-ctl-h); }
 .pn-icon-btn { flex-basis: var(--pn-ctl-h); width: var(--pn-ctl-h); height: var(--pn-ctl-h); line-height: calc(var(--pn-ctl-h) - 2px); }
-/* Light sheet: the tab bar (Basic Configuration, Light Animation, Volumetrics, Advanced Options) stays at the top while the rest scrolls under it. */
-.application.pn-pinned-footer .window-content > :is(nav.tabs, nav.sheet-tabs),
-.application.pn-pinned-footer .window-content > form > :is(nav.tabs, nav.sheet-tabs) {
-  position: sticky; top: calc(-1 * var(--pn-pad-top, 0px)); z-index: 2; flex-shrink: 0;
-  margin-left: calc(-1 * var(--pn-pad-x, 12px)); margin-right: calc(-1 * var(--pn-pad-x, 12px)); padding-left: var(--pn-pad-x, 12px); padding-right: var(--pn-pad-x, 12px);
-  background: var(--pn-footer-bg, var(--color-cool-5, #1d1f24));
-}
 /* Light Grading (core's Advanced Options, in the Basic tab): the Advanced tab hidden, a quiet note under the title. */
 .pn-hidden-tab, .pn-grading-hidden { display: none !important; }
 fieldset.pn-grading > .pn-grading-note { margin: -0.1rem 0 0.15rem; font-size: var(--font-size-11, 11px); font-style: italic; opacity: 0.55; }
-/* The sheet's head pinned: Light type, Name and Preset, and the tab bar under them, in one sticky box over the window's
-   top padding (whole pixels: no gap above, no jitter while scrolling). */
-.application.pn-compact .window-content > .pn-sheet-head,
-.application.pn-compact .window-content > form > .pn-sheet-head {
-  position: sticky; top: calc(-1 * var(--pn-pad-top, 0px)); z-index: 3; flex-shrink: 0;
-  display: flex; flex-direction: column; gap: 4px;
-  margin: calc(-1 * var(--pn-pad-top, 0px)) calc(-1 * var(--pn-pad-x, 0px)) 0; padding: var(--pn-pad-top, 0px) var(--pn-pad-x, 0px) 0;
-  background: var(--pn-footer-bg, var(--color-cool-5, #1d1f24));
-}
-.application.pn-compact .pn-sheet-head > nav { position: static; margin: 0; }
-.application.pn-compact .pn-sheet-head > .pn-section.pn-type { margin: 0; }
-/* No pop when a scroll bar appears: its room is always kept. */
-.application.pn-compact .window-content { scrollbar-gutter: stable; }
 /* The first title under the tab bar clear of its line (a legend sits half above its box). */
 .application.pn-compact .window-content > :is(.tab, form > .tab) { padding-top: 6px; }
 /* The Name row like the Preset row under it: its box starts at the same place (not Foundry's label column). */
