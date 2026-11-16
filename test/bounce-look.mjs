@@ -25,13 +25,22 @@ const shapes = [
   box([[15.3, 11.0], [15.9, 11.0], [15.9, 11.5], [15.3, 11.5]]),    // the 5 ft pillar
   box([[11.6, 14.9], [16.2, 14.9], [16.2, 19.5], [11.6, 19.5]])     // the lower room
 ];
-const walls = shapes.flatMap(p => p.map((a, i) => { const b = p[(i + 1) % p.length]; return { ax: a[0], ay: a[1], bx: b[0], by: b[1] }; }));
+// OPEN=1 (0.41): roofs off, and openings in the east walls of the upright and lower rooms (light comes in, as in
+// the user's scene), to judge how rooms fill.
+const open = !!Number(process.env.OPEN ?? 0);
+const gaps = open ? [[0, 1, 5.6 * g, 6.9 * g], [3, 1, 16.0 * g, 18.4 * g]] : [];   // [shape, edge, from y, to y]
+const walls = shapes.flatMap((p, si) => p.flatMap((a, i) => {
+  const b = p[(i + 1) % p.length];
+  const gap = gaps.find(([s, e]) => s === si && e === i);
+  if (!gap) return [{ ax: a[0], ay: a[1], bx: b[0], by: b[1] }];
+  return [{ ax: a[0], ay: a[1], bx: b[0], by: gap[2] }, { ax: a[0], ay: gap[3], bx: b[0], by: b[1] }];
+}));
 const rect = { x: 0, y: 0, width: W, height: H };
 const lit = geo.directionalLitArea({ rect, toLight: 45, altitude: 45, floor: 0, pxPerUnit: g / 5, segments: walls, parallelLit: parallelLitPolygon, Clipper });
 
 const env = k => (process.env[k] !== undefined ? Number(process.env[k]) : undefined);
 const panels = [
-  { label: "Bounce off", face: 0, fill: 0 },
+  { label: "Bounce off", face: 0, fill: 0, room: 0 },
   { label: "Defaults (Strength 1)", strength: 1 },
   { label: "Strength 2", strength: 2 },
   { label: "Strength 2, red floor", strength: 2, tint: [1, 0.25, 0.2] }
@@ -51,11 +60,11 @@ await page.route("http://test/**", route => {
 await page.goto("http://test/");
 await page.addScriptTag({ url: "http://test/pixi.js" });
 // The light field's defaults (bounce.js FIELD_LOOK; kept in step by hand).
-const look = { gain: 1, cap: 0.75, hue: 0.7, reach: 3, face: 1.25, faceHeight: 1, color: 0.5 };
-for (const [k, e] of [["face", "FACE"], ["faceHeight", "HEIGHT"], ["gain", "FILL"], ["reach", "REACH"], ["color", "COLOR"]]) if (env(e) !== undefined) look[k] = env(e);
+const look = { gain: 1, cap: 0.75, hue: 0.7, reach: 3, face: 1.25, faceHeight: 1, color: 0.5, room: 1.5, roomReach: 14 };
+for (const [k, e] of [["face", "FACE"], ["faceHeight", "HEIGHT"], ["gain", "FILL"], ["reach", "REACH"], ["color", "COLOR"], ["room", "ROOM"], ["roomReach", "ROOMREACH"]]) if (env(e) !== undefined) look[k] = env(e);
 console.log("look:", JSON.stringify(look));
 
-const pngs = await page.evaluate(async ({ W, H, g, lit, walls, shapes, panels, look, cells, dirs, blur, debug }) => {
+const pngs = await page.evaluate(async ({ W, H, g, lit, walls, shapes, panels, look, open, cells, dirs, blur, debug }) => {
   const { BounceField, fieldLightShader } = await import("http://test/scripts/bounce-field.js");
   const app = new PIXI.Application({ width: 16, height: 16, preserveDrawingBuffer: true });
   const r = app.renderer;
@@ -80,15 +89,15 @@ const pngs = await page.evaluate(async ({ W, H, g, lit, walls, shapes, panels, l
   // Foundry: lights brightest-wins into the illumination (the fill too), lit walls added; × the floor.
   const comp = PIXI.Shader.from(`precision highp float; attribute vec2 aVertexPosition; attribute vec2 aTextureCoord; uniform mat3 projectionMatrix; uniform mat3 translationMatrix; varying vec2 vUv;
     void main() { vUv = aTextureCoord; gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0); }`,
-    `precision highp float; varying vec2 vUv; uniform sampler2D uD; uniform sampler2D uF; uniform sampler2D uL; uniform sampler2D uR; uniform sampler2D uC; uniform vec3 uDark; uniform vec3 uFloor; uniform float uDebug;
+    `precision highp float; varying vec2 vUv; uniform sampler2D uD; uniform sampler2D uF; uniform sampler2D uL; uniform sampler2D uR; uniform sampler2D uC; uniform vec3 uDark; uniform vec3 uFloor; uniform float uDebug; uniform float uOpen;
     void main() {
       float d = texture2D(uD, vUv).r;
       vec3 il = max(mix(uDark, vec3(1.0), d), texture2D(uF, vUv).rgb) + texture2D(uL, vUv).rgb;
       vec3 c = min(min(il, vec3(1.0)) * uFloor + texture2D(uC, vUv).rgb, vec3(1.0));
-      if (texture2D(uR, vUv).r > 0.5) c = vec3(0.0);
+      if (texture2D(uR, vUv).r > 0.5 && uOpen < 0.5) c = vec3(0.0);
       if (uDebug > 0.5) c = texture2D(uF, vUv).rgb;
       gl_FragColor = vec4(c, 1.0);
-    }`, { uD: direct, uF: fillRT, uL: wallRT, uC: colRT, uR: roofRT, uDebug: debug, uDark: new Float32Array(dark), uFloor: new Float32Array([0.62, 0.62, 0.62]) });
+    }`, { uD: direct, uF: fillRT, uL: wallRT, uC: colRT, uR: roofRT, uDebug: debug, uOpen: open ? 1 : 0, uDark: new Float32Array(dark), uFloor: new Float32Array([0.62, 0.62, 0.62]) });
   const compMesh = new PIXI.Mesh(quad, comp);
   const field = new BounceField(r, { x: 0, y: 0, width: W, height: H }, g, { texelsPerSquare: cells, maxSide: 4096, ...(blur ? { wallBlur: blur } : {}) });
   field.setWalls(walls.map(s => ({ ...s, block: 1 })));
@@ -100,11 +109,12 @@ const pngs = await page.evaluate(async ({ W, H, g, lit, walls, shapes, panels, l
     field.clear();
     field.setWalls(walls.map(s => ({ ...s, block: 1 })));
     field.setReach(look.reach, g);
+    field.setRoomReach(look.roomReach);
     field.setWallGlow((p.face ?? look.face) * (k ? 1 : 0), look.faceHeight, dirs);
     field.setEmission([{ kind: "flat", polygons: lit, color: [k, k, k] }]);
     field.step(800);
     for (const [sh, rt, gain] of [[fillShader, fillRT, p.fill ?? look.gain], [wallShader, wallRT, 1], [colShader, colRT, look.color]]) {
-      Object.assign(sh.uniforms, { uField: field.drawn, uWalls: field.walls, uWallMask: field.wallMask, uFieldTexel: field.texel, uLines: field.lines, uLineTexel: field.lineTexel, uGain: gain, uCap: look.cap, uHue: look.hue, uLiftExp: 1 });
+      Object.assign(sh.uniforms, { uField: field.drawn, uWalls: field.walls, uWallMask: field.wallMask, uFieldTexel: field.texel, uLines: field.lines, uLineTexel: field.lineTexel, uFar: field.far, uRoom: p.room ?? look.room, uGain: gain, uCap: look.cap, uHue: look.hue, uLiftExp: 1 });
       r.render(new PIXI.Mesh(quad, sh), { renderTexture: rt, clear: true });
     }
     comp.uniforms.uFloor = new Float32Array(tint.map(v => 0.62 * v));
@@ -121,7 +131,7 @@ const pngs = await page.evaluate(async ({ W, H, g, lit, walls, shapes, panels, l
   const c = cv.getContext("2d"); c.fillStyle = "#111"; c.fillRect(0, 0, cv.width, cv.height);
   imgs.forEach((im, k) => { const x = (k % 2) * w, y = Math.floor(k / 2) * (h + 20) + 20; c.drawImage(im, x, y); c.fillStyle = "#ddd"; c.font = "14px sans-serif"; c.fillText(panels[k].label, x + 6, y - 5); });
   return cv.toDataURL("image/png");
-}, { W, H, g, lit, walls, shapes, panels, look, cells: env("CELLS") ?? 2, dirs: env("DIRS") ?? 12, blur: env("BLUR") ?? 0, debug: env("DEBUGFILL") ?? 0 });
+}, { W, H, g, lit, walls, shapes, panels, look, open, cells: env("CELLS") ?? 2, dirs: env("DIRS") ?? 12, blur: env("BLUR") ?? 0, debug: env("DEBUGFILL") ?? 0 });
 fs.writeFileSync(out, Buffer.from(pngs.split(",")[1], "base64"));
 console.log(`look sheet: ${out}`);
 await browser.close();

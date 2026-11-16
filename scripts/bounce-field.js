@@ -33,7 +33,16 @@ export const FIELD = {
   wallStep: 1,          // lit walls: cells per step of each look (0.36: was ½; a wall line is wider than a cell, so
                         // a whole-cell step can't skip one, and the crossing is placed between the last two steps)
   wallBlur: 4,          // lit walls: passes of the small blur after (evens out the per-cell turn; cheap next to the walk)
-  keep: 0               // the fill as drawn keeps this much of the last frame's each update (a gentle fade)
+  keep: 0,              // the fill as drawn keeps this much of the last frame's each update (a gentle fade)
+  // The room layer (0.41): the same spread on a grid `farScale` times coarser, where light only fades slowly in
+  // enclosed places (walls all round within `encRadius` squares): a closed room fills evenly, as Rooms (classic)
+  // did, and open ground keeps the near fill's short reach. Drawn × how enclosed a place is, added to the fill.
+  farScale: 2,          // far cells are this many near cells across
+  roomReach: 14,        // squares: how far the room layer spreads where it's enclosed (e-folding)
+  openReach: 2.5,       // squares: and where it's open
+  encRadius: 14,        // squares: how far each look goes when working out how enclosed a place is
+  encDirs: 16,          // directions looked in for it
+  farPasses: 4          // room-layer passes per fill pass (its cells are a quarter as many: about as cheap)
 };
 
 const VERT = `
@@ -209,6 +218,89 @@ void main() {
 }`;
 
 /**
+ * The room layer's spread (0.41): STEP_FRAG with a weight per cell, by how enclosed it is (uC: 1 = walls all
+ * round): enclosed cells pass light on almost without loss (a closed room fills evenly), open ones fade it fast.
+ */
+const FAR_STEP_FRAG = STEP_FRAG
+  .replace("uniform float uA;", "uniform float uAOpen;\nuniform float uARoom;\nuniform sampler2D uC;")
+  .replace("void main() {", "void main() {\n  float enc = texture2D(uC, vUv).r;\n  float uA = mix(uAOpen, uARoom, enc * enc);");
+
+/**
+ * How enclosed each far cell is (0.41): uDirs looks, each up to uLen cells, for a wall (> 0.5). R = the share of
+ * looks that found one, weighted to the nearer walls a little (a wall at the end of a look counts half).
+ */
+const ENC_FRAG = `
+precision highp float;
+varying vec2 vUv;
+uniform sampler2D uW;
+uniform vec2 uTexel;
+uniform float uLen;
+uniform float uDirs;
+void main() {
+  float hit = 0.0;
+  for (int k = 0; k < 32; k++) {
+    if (float(k) >= uDirs) break;
+    float a = (float(k) + 0.5) * 6.2831853 / uDirs;
+    vec2 d = vec2(cos(a), sin(a));
+    for (int st = 1; st <= 96; st++) {
+      float t = float(st) * 0.5;
+      if (t > uLen) break;
+      vec2 q = vUv + d * t * uTexel;
+      if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) break;
+      if (texture2D(uW, q).r > 0.5) { hit += 1.0 - 0.5 * t / uLen; break; }
+    }
+  }
+  gl_FragColor = vec4(vec3(clamp(hit / uDirs, 0.0, 1.0)), 1.0);
+}`;
+
+/**
+ * The room layer brought to the fill's grid (0.41), wall-aware: each near cell takes the far cells round it (4 × 4,
+ * a wide tent) it can see, the way there clear of walls (the near walls, sampled along it), leaving out far cells
+ * that are mostly wall themselves (they hold both sides' average). Nothing seen: the plain sample. So the coarse
+ * layer never bleeds through a wall: no halo outside a lit room, no blocks inside a dark one.
+ */
+const UPS_FRAG = `
+precision highp float;
+varying vec2 vUv;
+uniform sampler2D uFar;
+uniform sampler2D uFarW;
+uniform sampler2D uW;
+uniform vec2 uFarTexel;
+uniform vec2 uFarUv;     // near uv → far uv
+void main() {
+  if (texture2D(uW, vUv).r > 0.6) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+  vec2 fu = vUv * uFarUv;
+  vec2 base = fu / uFarTexel - 0.5;
+  vec2 i0 = floor(base);
+  vec3 s = vec3(0.0);
+  float n = 0.0;
+  for (int j = -1; j <= 2; j++) for (int i = -1; i <= 2; i++) {
+    vec2 cell = i0 + vec2(float(i), float(j));
+    vec2 d = base - cell;
+    float k = max(0.0, 1.6 - abs(d.x)) * max(0.0, 1.6 - abs(d.y));
+    if (k <= 0.0) continue;
+    vec2 cu = (cell + 0.5) * uFarTexel;
+    if (cu.x < 0.0 || cu.y < 0.0 || cu.x > 1.0 || cu.y > 1.0) continue;
+    k *= 1.0 - smoothstep(0.3, 0.7, texture2D(uFarW, cu).r);
+    if (k <= 0.0) continue;
+    vec2 to = cu / uFarUv;
+    float block = 0.0;
+    for (int t = 1; t <= 6; t++) block = max(block, texture2D(uW, mix(vUv, to, float(t) / 6.0)).r);
+    k *= 1.0 - smoothstep(0.25, 0.5, block);
+    s += k * texture2D(uFar, cu).rgb;
+    n += k;
+  }
+  gl_FragColor = vec4(n > 1e-3 ? s / n : texture2D(uFar, fu).rgb, 1.0);
+}`;
+
+/** A copy, sampled at the target's cell centres (the far grid from the near one: a 2 × 2 average). */
+const COPY_FRAG = `
+precision highp float;
+varying vec2 vUv;
+uniform sampler2D uT;
+void main() { gl_FragColor = vec4(texture2D(uT, vUv).rgb, 1.0); }`;
+
+/**
  * The fill as drawn (display only, never fed back): a texel under a wall line is dark in the fill (it blocks),
  * and the fill is drawn smoothed, so every wall had a dark fringe on both sides, like ambient occlusion. Here a
  * wall texel takes its open neighbours' average (8 around), and a partly covered one its own value unscaled,
@@ -223,7 +315,8 @@ uniform sampler2D uPrev;   // the fill as drawn last update
 uniform float uKeep;       // how much of it stays (a gentle fade; 0 = none)
 uniform vec2 uTexel;
 vec3 shown();
-void main() { gl_FragColor = vec4(mix(shown(), texture2D(uPrev, vUv).rgb, uKeep), 1.0); }
+uniform sampler2D uEnc;     // the room layer: × how enclosed (white for the fill)
+void main() { gl_FragColor = vec4(mix(shown() * texture2D(uEnc, vUv).r, texture2D(uPrev, vUv).rgb, uKeep), 1.0); }
 vec3 shown() {
   float self = 1.0 - texture2D(uW, vUv).r;
   vec3 m = texture2D(uM, vUv).rgb;
@@ -285,7 +378,7 @@ vec3 litWalls(sampler2D t, sampler2D w, vec2 uv) {
 // The fill as drawn, from this point's own side of a wall (0.36): a cell under a wall line holds the average of
 // both sides (DISP_FRAG), and drawn smoothly that spread a half-dark band about a cell out from every wall with a
 // dark room behind it. By a wall, step away from it (down its slope) to the first open cell and take that.
-vec3 fillSide(sampler2D m, sampler2D w, vec2 uv) {
+vec3 fillSide(sampler2D m, sampler2D w, vec2 uv, vec2 texel) {
   vec3 direct = texture2D(m, uv).rgb;
   // Blended in by how much wall is here (smooth, no switch to show as a pattern along a slanted wall).
   float t = smoothstep(0.0, 0.3, texture2D(w, uv).r);
@@ -293,9 +386,19 @@ vec3 fillSide(sampler2D m, sampler2D w, vec2 uv) {
   vec2 dir = awayFromWall(uv);
   if (dot(dir, dir) == 0.0) return direct;
   // One step out, past the wall line (1.2 cells wide) even from its middle.
-  vec3 side = texture2D(m, uv + dir * 1.2 * uFieldTexel).rgb;
+  vec3 side = texture2D(m, uv + dir * 1.2 * texel).rgb;
   return mix(direct, side, t);
-}`;
+}
+// The room layer (0.41), read by the same rule.
+uniform sampler2D uFar;   // the room layer, brought to the fill's grid (UPS_FRAG)
+uniform float uRoom;
+vec3 fillAll(sampler2D m, sampler2D w, vec2 uv) {
+  vec3 near = fillSide(m, w, uv, uFieldTexel);
+  return uRoom > 0.0 ? near + uRoom * fillSide(uFar, w, uv, uFieldTexel) : near;
+}
+// A soft knee (0.41; was a hard stop at the cap): turning the fill up eases toward the cap, so shade keeps its
+// shape (a pillar's shadow) instead of going flat at the cap.
+float knee(float x) { return x / pow(1.0 + x * x * x * x, 0.25); }`;
 
 /** The bounce as a lift for Soft Shadows' overlay: R = G = its brightness (8-bit). */
 const LUM_FRAG = `
@@ -309,9 +412,9 @@ uniform float uCap;
 uniform float uLiftExp;
 ${WALLS_GLSL}
 void main() {
-  vec3 m = fillSide(uM, uW, vUv) * uK;
+  vec3 m = fillAll(uM, uW, vUv) * uK;
   float f = max(m.r, max(m.g, m.b));
-  f = uCap * pow(clamp(f / max(uCap, 1e-4), 0.0, 1.0), uLiftExp);
+  f = uCap * pow(knee(f / max(uCap, 1e-4)), uLiftExp);
   vec3 lw = litWalls(uWalls, uW, vUv);
   float v = min(1.0, f + max(lw.r, max(lw.g, lw.b)));
   gl_FragColor = vec4(v, v, 0.0, 1.0);
@@ -354,9 +457,9 @@ void main() {
     gl_FragColor = vec4(max(c + n, vec3(0.0)), 1.0);
     return;
   }
-  vec3 m = max(fillSide(uField, uWallMask, vUv) * uGain, vec3(0.0));
+  vec3 m = max(fillAll(uField, uWallMask, vUv) * uGain, vec3(0.0));
   float peak = max(m.r, max(m.g, m.b));
-  float b = uCap * pow(clamp(peak / max(uCap, 1e-4), 0.0, 1.0), uLiftExp);
+  float b = uCap * pow(knee(peak / max(uCap, 1e-4)), uLiftExp);
   vec3 hue = peak > 1e-4 ? m / peak : vec3(1.0);
   vec3 c = mix(uDark, uBright * mix(vec3(1.0), hue, uHue), b) + n;
   gl_FragColor = vec4(max(c, vec3(0.0)), 1.0);
@@ -367,7 +470,8 @@ export function fieldLightShader(uniforms = {}) {
   return PIXI.Shader.from(VERT, LIGHT_FRAG, {
     uField: PIXI.Texture.WHITE, uWalls: PIXI.Texture.EMPTY, uWallMask: PIXI.Texture.EMPTY, uPart: 0, uLiftExp: 1,
     uDark: new Float32Array([0, 0, 0]), uBright: new Float32Array([1, 1, 1]), uGain: 1, uCap: 0.75, uHue: 0.7,
-    uFieldTexel: new Float32Array([1 / 256, 1 / 256]), uLines: PIXI.Texture.EMPTY, uLineTexel: new Float32Array([1 / 512, 1 / 512]), ...uniforms
+    uFieldTexel: new Float32Array([1 / 256, 1 / 256]), uLines: PIXI.Texture.EMPTY, uLineTexel: new Float32Array([1 / 512, 1 / 512]),
+    uFar: PIXI.Texture.EMPTY, uRoom: 0, ...uniforms
   });
 }
 
@@ -435,7 +539,7 @@ export class BounceField {
     this.wallsMesh = new PIXI.Mesh(this.quad, this.wallsShader);
     this.softShader = PIXI.Shader.from(VERT, SOFT_FRAG, { uT: this.F, uW: this.W, uTexel: texel });
     this.softMesh = new PIXI.Mesh(this.quad, this.softShader);
-    this.dispShader = PIXI.Shader.from(VERT, DISP_FRAG, { uM: this.M[0], uW: this.W, uPrev: this.D[1], uKeep: this.opts.keep, uTexel: texel });
+    this.dispShader = PIXI.Shader.from(VERT, DISP_FRAG, { uM: this.M[0], uW: this.W, uPrev: this.D[1], uKeep: this.opts.keep, uTexel: texel, uEnc: PIXI.Texture.WHITE });
     this.dispMesh = new PIXI.Mesh(this.quad, this.dispShader);
     this.lum = make(null);
     this.texel = texel;
@@ -443,7 +547,38 @@ export class BounceField {
     // point is on (WALLS_GLSL).
     this.L = PIXI.RenderTexture.create({ width: 2 * w, height: 2 * h, scaleMode: PIXI.SCALE_MODES.LINEAR });
     this.lineTexel = new Float32Array([1 / (2 * w), 1 / (2 * h)]);
-    this.lumShader = PIXI.Shader.from(VERT, LUM_FRAG, { uM: this.D[0], uWalls: this.F, uW: this.W, uK: 1, uCap: 0.75, uLiftExp: 1, uFieldTexel: texel, uLines: this.L, uLineTexel: this.lineTexel });
+    // The room layer (0.41): its own grid, farScale near cells a side.
+    const fs = Math.max(1, this.opts.farScale);
+    this.fw = Math.max(1, Math.ceil(w / fs)); this.fh = Math.max(1, Math.ceil(h / fs)); this.fpx = px * fs;
+    const makeFar = t => PIXI.RenderTexture.create({ width: this.fw, height: this.fh, scaleMode: PIXI.SCALE_MODES.LINEAR, ...(t ? { type: t } : {}) });
+    this.FU = make(type);   // the room layer on the fill's grid (UPS_FRAG)
+    this.FE = makeFar(type); this.FW = makeFar(null); this.FC = makeFar(null); this.FG = [makeFar(type), makeFar(type)]; this.FD = makeFar(type);
+    this.fcur = 0;
+    this.farTexel = new Float32Array([1 / this.fw, 1 / this.fh]);
+    this.farUv = new Float32Array([w / (this.fw * fs), h / (this.fh * fs)]);
+    // The far grid covers fw × fs near cells (a little past the scene's edge when w isn't a multiple of fs).
+    this.farQuad = new PIXI.Geometry()
+      .addAttribute("aVertexPosition", new Float32Array([0, 0, this.fw, 0, this.fw, this.fh, 0, this.fh]), 2)
+      .addAttribute("aTextureCoord", new Float32Array([0, 0, (this.fw * fs) / w, 0, (this.fw * fs) / w, (this.fh * fs) / h, 0, (this.fh * fs) / h]), 2)
+      .addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
+    this.farUnit = new PIXI.Geometry()
+      .addAttribute("aVertexPosition", new Float32Array([0, 0, this.fw, 0, this.fw, this.fh, 0, this.fh]), 2)
+      .addAttribute("aTextureCoord", new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2)
+      .addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
+    this.copyShader = PIXI.Shader.from(VERT, COPY_FRAG, { uT: this.E });
+    this.copyMesh = new PIXI.Mesh(this.farQuad, this.copyShader);
+    this.encShader = PIXI.Shader.from(VERT, ENC_FRAG, { uW: this.FW, uTexel: this.farTexel, uLen: 14, uDirs: this.opts.encDirs });
+    this.encMesh = new PIXI.Mesh(this.farUnit, this.encShader);
+    this.farStepShader = PIXI.Shader.from(VERT, FAR_STEP_FRAG, { uM: this.FG[0], uE: this.FE, uW: this.FW, uC: this.FC, uTexel: this.farTexel, uAOpen: 0.5, uARoom: 0.99 });
+    this.farStepMesh = new PIXI.Mesh(this.farUnit, this.farStepShader);
+    this.farDispShader = PIXI.Shader.from(VERT, DISP_FRAG, { uM: this.FG[0], uW: this.FW, uPrev: this.FE, uKeep: 0, uTexel: this.farTexel, uEnc: this.FC });
+    this.farDispMesh = new PIXI.Mesh(this.farUnit, this.farDispShader);
+    this.encStale = true;
+    this.setRoomReach(this.opts.roomReach, this.opts.openReach);
+    this.lumShader = PIXI.Shader.from(VERT, LUM_FRAG, { uM: this.D[0], uWalls: this.F, uW: this.W, uK: 1, uCap: 0.75, uLiftExp: 1, uFieldTexel: texel, uLines: this.L, uLineTexel: this.lineTexel,
+      uFar: this.FU, uRoom: 0 });
+    this.upsShader = PIXI.Shader.from(VERT, UPS_FRAG, { uFar: this.FD, uFarW: this.FW, uW: this.W, uFarTexel: this.farTexel, uFarUv: this.farUv });
+    this.upsMesh = new PIXI.Mesh(this.quad, this.upsShader);
     this.lumMesh = new PIXI.Mesh(this.quad, this.lumShader);
     this.clear();
   }
@@ -457,7 +592,7 @@ export class BounceField {
 
   clear() {
     const empty = new PIXI.Container();
-    for (const t of [this.E, this.F, this.F2, this.W, this.L, ...this.M, ...(this.D ?? []), this.lum].filter(Boolean)) this.renderer.render(empty, { renderTexture: t, clear: true });
+    for (const t of [this.E, this.F, this.F2, this.W, this.L, ...this.M, ...(this.D ?? []), this.lum, this.FE, this.FW, this.FC, ...(this.FG ?? []), this.FD, this.FU].filter(Boolean)) this.renderer.render(empty, { renderTexture: t, clear: true });
   }
 
   /** The floor's colour (0–1 each): how much of the light landing on it bounces, and in what colour. */
@@ -487,6 +622,29 @@ export class BounceField {
   /** How much of the last update the fill as drawn keeps (0–0.98): a gentle fade when something changes. */
   setKeep(k) { this.dispShader.uniforms.uKeep = Math.min(0.98, Math.max(0, Number(k) || 0)); }
 
+  /**
+   * The room layer (0.41): how far it spreads where enclosed and where open (squares), and how far a look goes
+   * when working out how enclosed a place is (squares; default the room reach).
+   */
+  setRoomReach(roomSquares = this.opts.roomReach, openSquares = this.opts.openReach, lookSquares = this.opts.encRadius) {
+    const perSquare = this.gridSize / this.fpx;
+    const u = this.farStepShader.uniforms;
+    u.uARoom = stepWeight(roomSquares * perSquare);
+    u.uAOpen = stepWeight(openSquares * perSquare);
+    const len = Math.min(48, Math.max(2, lookSquares * perSquare));
+    if (this.encShader.uniforms.uLen !== len) { this.encShader.uniforms.uLen = len; this.encStale = true; }
+  }
+
+  /** How enclosed each place is, for the room layer (R, far grid; worked out when the walls change). */
+  get enclosure() { if (this.encStale) this.enclose(); return this.FC; }
+  enclose() {
+    this.encStale = false;
+    this.renderer.render(this.encMesh, { renderTexture: this.FC, clear: true });
+  }
+
+  /** The room layer as drawn: × how enclosed, on the fill's grid (same mapping as `drawn`). */
+  get far() { return this.FU; }
+
   /** How far the fill spreads (squares). */
   setReach(squares, gridSize) {
     this.reachTexels = (squares * gridSize) / this.px;
@@ -509,6 +667,21 @@ export class BounceField {
     this.world.removeChildren();
     this.world.addChild(g);
     this.renderer.render(this.world, { renderTexture: this.W, clear: true });
+    // The room layer's walls (0.41): as wide as a far cell (so light can't slip through diagonally at its scale; a
+    // one-square doorway closes there, which only keeps a room's own fill in it).
+    g.clear();
+    for (const s of segments) {
+      const b = Math.min(1, Math.max(0, s.block ?? 1));
+      if (!(b > 0)) continue;
+      g.lineStyle({ width: this.opts.wallWidth * this.fpx, color: 0xffffff, alpha: b, cap: PIXI.LINE_CAP.BUTT });
+      g.moveTo(s.ax, s.ay).lineTo(s.bx, s.by);
+    }
+    this.world.scale.set(1 / this.fpx);
+    this.world.position.set(-this.rect.x / this.fpx, -this.rect.y / this.fpx);
+    this.renderer.render(this.world, { renderTexture: this.FW, clear: true });
+    this.world.scale.set(1 / this.px);
+    this.world.position.set(-this.rect.x / this.px, -this.rect.y / this.px);
+    this.encStale = true;
     // The fine lines: the same walls, one fine cell wide, every wall that blocks at all.
     g.clear();
     for (const s of segments) {
@@ -558,6 +731,8 @@ export class BounceField {
     this.renderer.render(this.world, { renderTexture: this.E, clear: true });
     this.world.removeChildren();
     for (const m of meshes) m.destroy({ children: true });
+    // The room layer's emission: the same, on its coarser grid.
+    this.renderer.render(this.copyMesh, { renderTexture: this.FE, clear: true });
     this.wallsStale = true;
   }
 
@@ -575,6 +750,17 @@ export class BounceField {
     u.uPrev = this.D[this.dcur];
     this.dcur = 1 - this.dcur;
     this.renderer.render(this.dispMesh, { renderTexture: this.D[this.dcur], clear: false });
+    // The room layer: farPasses as many passes on its coarser grid, then drawn × how enclosed.
+    if (this.encStale) this.enclose();
+    const fu = this.farStepShader.uniforms;
+    for (let i = 0; i < n * this.opts.farPasses; i++) {
+      fu.uM = this.FG[this.fcur];
+      this.renderer.render(this.farStepMesh, { renderTexture: this.FG[1 - this.fcur], clear: false });
+      this.fcur = 1 - this.fcur;
+    }
+    this.farDispShader.uniforms.uM = this.FG[this.fcur];
+    this.renderer.render(this.farDispMesh, { renderTexture: this.FD, clear: false });
+    this.renderer.render(this.upsMesh, { renderTexture: this.FU, clear: false });
     return this.texture;
   }
 
@@ -609,9 +795,9 @@ export class BounceField {
   get lines() { return this.L; }
 
   /** The bounce's brightness into `lum` (R = G, 8-bit): what Soft Shadows' overlay is lifted by. */
-  resolve(k = 1, cap = 0.75, liftExp = 1) {
+  resolve(k = 1, cap = 0.75, liftExp = 1, room = 0) {
     const u = this.lumShader.uniforms;
-    u.uM = this.drawn; u.uK = k; u.uCap = cap; u.uLiftExp = liftExp;
+    u.uM = this.drawn; u.uK = k; u.uCap = cap; u.uLiftExp = liftExp; u.uRoom = room;
     this.renderer.render(this.lumMesh, { renderTexture: this.lum, clear: false });
     return this.lum;
   }
@@ -623,8 +809,8 @@ export class BounceField {
   get drawn() { return this.D[this.dcur]; }
 
   destroy() {
-    for (const t of [this.E, this.F, this.F2, this.W, this.L, ...this.M, ...this.D, this.lum]) t.destroy(true);
-    for (const m of [this.softMesh, this.stepMesh, this.wallsMesh, this.dispMesh, this.lumMesh]) m.destroy();
-    this.quad.destroy();
+    for (const t of [this.E, this.F, this.F2, this.W, this.L, ...this.M, ...this.D, this.lum, this.FE, this.FW, this.FC, ...this.FG, this.FD, this.FU]) t.destroy(true);
+    for (const m of [this.softMesh, this.stepMesh, this.wallsMesh, this.dispMesh, this.lumMesh, this.copyMesh, this.encMesh, this.farStepMesh, this.farDispMesh, this.upsMesh]) m.destroy();
+    this.quad.destroy(); this.farQuad.destroy(); this.farUnit.destroy();
   }
 }

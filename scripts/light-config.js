@@ -867,19 +867,25 @@ const SETTING_GROUPS = [
 function groupSettings(app, element) {
   const root = element instanceof HTMLElement ? element : element?.[0];
   if (!root) return;
-  // Default Wall Height on the kit's weighted slider (kit 1.4): 0 to 200, 15 at halfway, "Infinite" at 0.
+  // Default Wall Height on the kit's weighted slider (kit 1.4): 0 to 200, 15 at halfway, "inf" at 0. No unit: its
+  // box lines up with the other boxes (penumbra.css hides the empty unit column on this row).
   try {
     const wallHeight = root.querySelector(`input[name="${MODULE_ID}.softShadows.wallHeight"]`);
     if (wallHeight) kit.weighted(wallHeight, { min: 0, max: 200, curve: { mid: 15 }, snap: "near0",
-      end: { at: "min", value: 0, label: game.i18n.localize("PENUMBRA.SoftShadows.WallHeight.Infinite") },
-      units: canvas?.scene?.grid?.units || game.system?.grid?.units || "" });
+      end: { at: "min", value: 0, label: game.i18n.localize("PENUMBRA.SoftShadows.WallHeight.Infinite") }, units: "" });
   } catch (err) { console.error(`${MODULE_ID} | wall height slider`, err); }
+  try { combineBounceKinds(root); } catch (err) { console.error(`${MODULE_ID} | bounce kinds row`, err); }
+  // The Spotlights and Directional lights switches sit with the general settings, just above Light snapping.
+  const snapRow = root.querySelector(`[name="${MODULE_ID}.lightConfig.dragSnap"]`)?.closest(".form-group");
+  const featureRows = ["spot.enabled", "directional.enabled"].map(k => root.querySelector(`[name="${MODULE_ID}.${k}"]`)?.closest(".form-group")).filter(Boolean);
+  if (snapRow && featureRows.length) snapRow.before(...featureRows);
   const rowOf = el => el.closest(".form-group");
   const rows = new Map();   // feature -> [form-group]
   for (const el of root.querySelectorAll(`[name^="${MODULE_ID}."], [data-setting-id^="${MODULE_ID}."]`)) {
     const id = el.dataset?.settingId ?? el.getAttribute("name");
     let feature = id.slice(MODULE_ID.length + 1).split(".")[0];
-    if (feature === "lightConfig") feature = "general";   // the light panel's settings sit with the general ones
+    // The light panel's settings, and the Spotlights / Directional lights switches, sit with the general ones.
+    if (["lightConfig", "spot", "directional"].includes(feature)) feature = "general";
     const row = el.dataset?.settingId ? el : rowOf(el);
     if (!row) continue;
     if (!rows.has(feature)) rows.set(feature, []);
@@ -899,6 +905,82 @@ function groupSettings(app, element) {
   // Penumbra's rows as compact lines, their descriptions behind a (?) (kit 1.6). The headings and the Default Wall
   // Height slider stay as they are.
   try { kit.settings.compact(root, { module: MODULE_ID }); } catch (err) { console.error(`${MODULE_ID} | compact settings`, err); }
+  attachSettingsMenu(root, rows);
+}
+
+/**
+ * Directional lights bounce / Spotlights bounce / Point lights bounce, as one row of three tick boxes ("Bounce by
+ * default: Directional, Spot, Point"). The boxes themselves are moved, so the form saves them as before.
+ */
+function combineBounceKinds(root) {
+  if (root.querySelector(".pn-bounce-kinds")) return;
+  const kinds = ["directional", "spot", "point"];
+  const boxes = kinds.map(k => root.querySelector(`[name="${MODULE_ID}.bounce.${k}"]`));
+  if (boxes.some(b => !b)) return;
+  const old = boxes.map(b => b.closest(".form-group"));
+  const L = k => game.i18n.localize(`PENUMBRA.Bounce.Kinds.${k}`);
+  const row = document.createElement("div");
+  row.className = "form-group pn-bounce-kinds";
+  row.innerHTML = `<label>${L("Label")}</label><div class="form-fields"></div><p class="hint">${L("Hint")}</p>`;
+  const fields = row.querySelector(".form-fields");
+  boxes.forEach((box, i) => {
+    const lab = document.createElement("label");
+    lab.className = "pn-bounce-kind";
+    lab.append(box, ` ${L(`${kinds[i]}.Short`)}`);
+    fields.append(lab);
+  });
+  old[0]?.before(row);
+  for (const r of old) if (r && r !== row) r.remove();
+}
+
+/*
+ * Right-click a Penumbra setting in the settings window: reset it to its default. Right-click a Penumbra heading:
+ * reset that whole section. Like Foundry's own Reset Defaults (which resets every option on the page), nothing is
+ * kept until Save Changes. Shift + right-click: the browser's own menu.
+ */
+function settingDefault(name) {
+  const cfg = game.settings.settings?.get?.(name);
+  return cfg ? { cfg, value: cfg.default } : null;
+}
+function shownValue(cfg, v) {
+  if (typeof v === "boolean") return game.i18n.localize(`PENUMBRA.FieldMenu.${v ? "On" : "Off"}`);
+  if (cfg?.choices && v in cfg.choices) return game.i18n.localize(cfg.choices[v]);
+  if (cfg?.key === "softShadows.wallHeight" && !(Number(v) > 0)) return game.i18n.localize("PENUMBRA.SoftShadows.WallHeight.Infinite");
+  return String(v ?? "");
+}
+function settingNow(el) {
+  if (el.type === "checkbox") return !!el.checked;
+  const v = el.value;
+  return v !== "" && Number.isFinite(Number(v)) && typeof v === "string" ? Number(v) : v;
+}
+function attachSettingsMenu(root, rows) {
+  root._pnSettingsMenu?.abort();
+  const watch = root._pnSettingsMenu = new AbortController();
+  const fieldsIn = el => [...el.querySelectorAll(`[name^="${MODULE_ID}."]`)].filter(f => f.tagName !== "BUTTON" && settingDefault(f.getAttribute("name")));
+  const differs = f => { const d = settingDefault(f.getAttribute("name")); return String(settingNow(f)) !== String(d.value); };
+  const reset = f => { const d = settingDefault(f.getAttribute("name")); kit.setFieldValue(f, d.value); };
+  const L = k => game.i18n.localize(`PENUMBRA.SettingsMenu.${k}`);
+  root.addEventListener("contextmenu", ev => {
+    if (ev.shiftKey) return;
+    const head = ev.target.closest?.(".pn-settings-head");
+    if (head) {
+      const all = (rows.get(head.dataset.pnFeature) ?? []).flatMap(fieldsIn).filter(f => !f.disabled);
+      if (!all.length) return;
+      ev.preventDefault();
+      kit.menu.open(ev.clientX, ev.clientY, [{ label: L("SectionDefault"), icon: "fa-solid fa-rotate-left", disabled: !all.some(differs), action: () => all.forEach(reset) }]);
+      return;
+    }
+    const row = ev.target.closest?.(".form-group");
+    if (!row) return;
+    const inRow = fieldsIn(row);
+    if (!inRow.length) return;
+    // The field under the pointer (a tick box's own label in the bounce row), else the row's first.
+    const f = inRow.find(x => x === ev.target || x.contains(ev.target) || x.closest("label")?.contains(ev.target)) ?? inRow[0];
+    const d = settingDefault(f.getAttribute("name"));
+    ev.preventDefault();
+    kit.menu.open(ev.clientX, ev.clientY, [{ label: game.i18n.format("PENUMBRA.SettingsMenu.ResetDefault", { value: shownValue(d.cfg, d.value) }),
+      icon: "fa-solid fa-rotate-left", disabled: f.disabled || !differs(f), action: () => reset(f) }]);
+  }, { signal: watch.signal });
 }
 
 /* -------------------------------------------- */

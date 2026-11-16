@@ -232,16 +232,20 @@ check(light.lightSource.data.x > 1000, `rotation 90: light comes from the east (
   Hooks.call("refreshAmbientLight", light);
   check(Math.abs(light._penumbraIcon.rotation - Math.PI) < 1e-9, "the icon turns with the light");
   await doc.update({ rotation: 90 });
-  // 0.39: a drag copy is kept unrendered until tidied, and its radius circle is hidden even before its controls
-  // are laid out (the one-frame flash as a drag started).
+  // A drag copy: shown at once (0.41: 0.39's unrendered-until-tidied copy stayed invisible in Foundry), its radius
+  // circle hidden even before its controls are laid out; a part hidden before it could be told apart comes back.
   const shared = await import("../scripts/shared.js"), carrier = await import("../scripts/carrier.js");
   shared.running.add("directional");
   carrier.installLightIcons();
   const copy = light.clone();
-  const hiddenAtFirst = copy.renderable === false;
+  const shownAtFirst = copy.renderable !== false;
+  const ctl = copy.controls; copy.controls = null;
   Hooks.call("drawAmbientLight", copy);
-  check(hiddenAtFirst && copy.renderable === true && copy.radiusCircle.visible === false && copy._penumbraIcon,
-    `drag copy: unrendered until tidied, then shown with its radius circle hidden (${hiddenAtFirst}, ${copy.renderable}, ${copy.radiusCircle.visible})`);
+  const ctlHidden = ctl ? ctl.visible === false : true;
+  copy.controls = ctl;
+  Hooks.call("refreshAmbientLight", copy);
+  check(shownAtFirst && copy.radiusCircle.visible === false && copy._penumbraIcon && (!ctl || ctl.visible !== false) && ctlHidden,
+    `drag copy: rendered from the start, radius circle hidden, its controls back once known (${shownAtFirst}, ${copy.radiusCircle.visible}, ${ctlHidden}, ${ctl?.visible})`);
 }
 
 // Orbit, real time: speed 60°/min, anchored 30 s ago → 30° further on.

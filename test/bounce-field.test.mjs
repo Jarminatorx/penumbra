@@ -246,6 +246,26 @@ check(sealed < 0.002, `sealed room: no bounce from the directional light (max me
   const open = ring(await read(), ox, oy, 2 * g);
   check(inRoom > 1.5 * open && open > 0, `a closed room fills, open ground thins: 2 squares from the same patch (room ${inRoom.toFixed(3)}, open ${open.toFixed(3)})`);
 }
+// 6b. The room layer (0.41): in a closed room it fills evenly (far from the patch about as much as near it), on open
+//     ground it's next to nothing, and it never shows outside the room's walls.
+{
+  const patch = (cx, cy) => ({ kind: "flat", polygons: [[cx - g, cy - g, cx + g, cy - g, cx + g, cy + g, cx - g, cy + g]], color: [1, 1, 1] });
+  const sealedRoom = B.rooms.find(r => r.id === "sealed").outline;
+  const sx = sealedRoom.reduce((a, p) => a + p[0], 0) / sealedRoom.length * g, sy = sealedRoom.reduce((a, p) => a + p[1], 0) / sealedRoom.length * g;
+  const xs = sealedRoom.map(p => p[0] * g), ys = sealedRoom.map(p => p[1] * g);
+  const at = (v, x, y) => v[Math.floor(y / info.px) * info.w + Math.floor(x / info.px)];
+  const readFar = () => page.evaluate(() => T.read(T.field.far, 2));
+  await reset(); await run([patch(sx, sy)], fieldWalls(), SETTLE);
+  const vr = await readFar();
+  const near = at(vr, sx + 1.5 * g, sy), farIn = at(vr, Math.min(...xs) + 0.8 * g, Math.min(...ys) + 0.8 * g);
+  const outside = Math.max(at(vr, Math.min(...xs) - 0.5 * g, sy), at(vr, Math.max(...xs) + 0.5 * g, sy));
+  const ox = 8 * g, oy = 44 * g;
+  await reset(); await run([patch(ox, oy)], fieldWalls(), SETTLE);
+  const vo = await readFar();
+  const openFar = at(vo, ox + 3 * g, oy);
+  check(near > 0.01 && farIn > 0.6 * near && openFar < 0.25 * farIn && outside < 0.1 * near,
+    `room layer: a closed room fills evenly, open ground hardly, nothing through the walls (near ${near.toFixed(3)}, far corner ${farIn.toFixed(3)}, open ${openFar.toFixed(3)}, outside ${outside.toFixed(3)})`);
+}
 // 7. Lit walls (0.35): a long slanted wall, light landing on one side of it only (and a strip of shade beside it).
 //    The glow is on the lit side, fading out from the wall; nothing on the dark side; even along the wall (no teeth
 //    from its stair-steps); the strip of shade at its foot is lifted by the wall's lit face beyond it.

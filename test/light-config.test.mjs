@@ -530,17 +530,40 @@ const result = await page.evaluate(async (SHEET) => {
   game.user.isGM = true;
   napp.element.remove(); papp.element.remove();
 
-  /* 8. Settings window: a heading per feature, collapsible. */
+  /* 8. Settings window: a heading per feature, collapsible; the Spotlights / Directional lights switches with the
+     general ones, above Light snapping; the three bounce kinds as one row; right-click resets to default. */
   const sform = document.createElement("form");
   const row = id => `<div class="form-group" data-setting-id="${id}"><label>${id}</label><input name="${id}"></div>`;
-  sform.innerHTML = row("core.x") + ["penumbra.lightConfig.compact", "penumbra.softShadows.enabled", "penumbra.softShadows.lightSize", "penumbra.spot.enabled", "penumbra.directional.enabled", "penumbra.directional.updateStep"].map(row).join("");
+  const tickRow = (id, on) => `<div class="form-group" data-setting-id="${id}"><label>${id}</label><div class="form-fields"><input type="checkbox" name="${id}"${on ? " checked" : ""}></div></div>`;
+  sform.innerHTML = row("core.x") + ["penumbra.lightConfig.compact", "penumbra.lightConfig.dragSnap", "penumbra.softShadows.enabled", "penumbra.softShadows.lightSize", "penumbra.spot.enabled", "penumbra.directional.enabled"].map(row).join("")
+    + tickRow("penumbra.bounce.directional", true) + tickRow("penumbra.bounce.spot", false) + tickRow("penumbra.bounce.point", true) + row("penumbra.bounce.strength");
   document.body.append(sform);
+  game.settings.settings = new Map([["penumbra.bounce.directional", { key: "bounce.directional", default: true }], ["penumbra.bounce.spot", { key: "bounce.spot", default: true }],
+    ["penumbra.bounce.point", { key: "bounce.point", default: false }], ["penumbra.bounce.strength", { key: "bounce.strength", default: 0.5 }]]);
   Hooks.callAll("renderSettingsConfig", { setPosition() {} }, sform);
-  Hooks.callAll("renderSettingsConfig", { setPosition() {} }, sform);   // twice: no duplicate headings
-  out.settings = { heads: [...sform.querySelectorAll(".pn-settings-head")].map(h => h.textContent.trim()) };
-  sform.querySelector('.pn-settings-head[data-pn-feature="directional"]').click();
-  out.settings.dirCollapsed = [...sform.querySelectorAll('[data-setting-id^="penumbra.directional."]')].every(r => !shown(r))
-    && shown(sform.querySelector('[data-setting-id="penumbra.spot.enabled"]'));
+  Hooks.callAll("renderSettingsConfig", { setPosition() {} }, sform);   // twice: no duplicate headings or rows
+  const ids = [...sform.querySelectorAll(".form-group, .pn-settings-head")].map(e => e.dataset.settingId ?? (e.classList.contains("pn-bounce-kinds") ? "kinds" : "H:" + e.dataset.pnFeature));
+  const kindRows = sform.querySelectorAll(".pn-bounce-kinds");
+  out.settings = { heads: [...sform.querySelectorAll(".pn-settings-head")].map(h => h.textContent.trim()), ids,
+    kinds: kindRows.length, kindBoxes: [...(kindRows[0]?.querySelectorAll("input[type=checkbox]") ?? [])].map(i => [i.name.split(".").pop(), i.checked, i.closest("label").textContent.trim()]) };
+  sform.querySelector('.pn-settings-head[data-pn-feature="bounce"]').click();
+  out.settings.bounceCollapsed = !shown(kindRows[0]) && shown(sform.querySelector('[data-setting-id="penumbra.spot.enabled"]'));
+  sform.querySelector('.pn-settings-head[data-pn-feature="bounce"]').click();
+  // Right-click a tick box's label: "Reset to default (On)"; right-click the heading: the whole section.
+  const menuItems = () => [...document.querySelectorAll(".pn-field-menu [data-i], .pn-field-menu button, .pn-field-menu li")].map(b => b.textContent.trim());
+  const ctx = el => el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+  const spotBox = sform.querySelector('[name="penumbra.bounce.spot"]');
+  out.settings.rowMenuShown = !ctx(spotBox.closest("label"));
+  out.settings.rowMenu = menuItems();
+  document.querySelector(".pn-field-menu button:not([disabled]), .pn-field-menu [data-i]:not(.pn-disabled)")?.click();
+  out.settings.spotReset = spotBox.checked;
+  sform.querySelector('[name="penumbra.bounce.strength"]').value = "0.9";
+  ctx(sform.querySelector('.pn-settings-head[data-pn-feature="bounce"]'));
+  out.settings.headMenu = menuItems();
+  document.querySelector(".pn-field-menu button:not([disabled]), .pn-field-menu [data-i]:not(.pn-disabled)")?.click();
+  out.settings.sectionReset = [sform.querySelector('[name="penumbra.bounce.directional"]').checked, sform.querySelector('[name="penumbra.bounce.point"]').checked, sform.querySelector('[name="penumbra.bounce.strength"]').value];
+  document.querySelectorAll(".pn-field-menu").forEach(m => m.remove());
+  delete game.settings.settings;
   sform.remove();
   // Default wall height: a weighted slider and a box reading "Infinite" at 0; core's box hidden, still saving.
   {
@@ -801,8 +824,20 @@ expect(r.target.restored, "no longer a target: the rest of the sheet is back");
 expect(!r.plain.compact && r.plain.nav && JSON.stringify(r.plain.order) === JSON.stringify(["S:pn:type", "nav", "T:basic", "T:animation", "T:gobo", "T:advanced", "footer"]) && r.plain.hintShown,
   `compact off: same sections, core's own hints and spacing (${JSON.stringify(r.plain)})`);
 expect(r.player.compact && r.player.sections === 0, "players: compact layout, no Penumbra sections");
-expect(JSON.stringify(r.settings.heads) === JSON.stringify(["General", "SoftShadows", "Spot", "Directional"]) && r.settings.dirCollapsed,
-  `settings window: one collapsible heading per feature (${r.settings.heads})`);
+{
+  const S = r.settings;
+  expect(JSON.stringify(S.heads) === JSON.stringify(["General", "SoftShadows", "Bounce"]) && S.bounceCollapsed,
+    `settings window: one collapsible heading per feature, no Spot / Directional headings (${JSON.stringify(S)})`);
+  expect(JSON.stringify(S.ids) === JSON.stringify(["core.x", "H:general", "penumbra.lightConfig.compact", "penumbra.spot.enabled", "penumbra.directional.enabled", "penumbra.lightConfig.dragSnap",
+    "H:softShadows", "penumbra.softShadows.enabled", "penumbra.softShadows.lightSize", "H:bounce", "kinds", "penumbra.bounce.strength"]),
+    `settings window: Spotlights / Directional lights just above Light snapping; the bounce kinds as one row (${JSON.stringify(S.ids)})`);
+  expect(S.kinds === 1 && JSON.stringify(S.kindBoxes) === '[["directional",true,"Short"],["spot",false,"Short"],["point",true,"Short"]]',
+    `bounce kinds row: the three real tick boxes, kept as they were (${JSON.stringify(S.kindBoxes)})`);
+  expect(S.rowMenuShown && S.rowMenu.length === 1 && /ResetDefault On/.test(S.rowMenu[0]) && S.spotReset === true,
+    `right-click a setting: Reset to default (On); it sets the box (${JSON.stringify(S)})`);
+  expect(S.headMenu.length === 1 && /SectionDefault/.test(S.headMenu[0]) && JSON.stringify(S.sectionReset) === '[true,false,"0.5"]',
+    `right-click a heading: the whole section back to defaults (${JSON.stringify(S.sectionReset)})`);
+}
 
 {
   const w = r.wallHeight;
