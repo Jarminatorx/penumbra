@@ -918,6 +918,8 @@ export const FIELD_LOOK = { gain: 1, cap: 0.75, hue: 0.7, reach: 3, face: 1.25, 
  * Rooms 4 looked right, at the world's default Strength 0.6). Strength 0.6 now gives what 1.5 gave.
  */
 export const FIELD_EMIT = 2.5;
+/** Lamps' emission × this (0.44), so the falloff that follows Attenuation lands as much light as before at 0.5. */
+export const LAMP_EMIT = 1.33;
 /**
  * The tuning values (hidden world settings): [key, default, min, max, step], and which FIELD_LOOK value each
  * sets. Keys whose meaning changed in 0.35 are new keys, so values dialled in for the old method don't carry over
@@ -1032,7 +1034,9 @@ function fieldLights() {
     try { const m = softHooks.maskOf?.(e.source); if (m?.texture && m.rect?.length === 4) mask = { texture: m.texture, rect: [...m.rect] }; } catch { /* none */ }
     const sourceId = e.source?.sourceId;
     if (e.kind === "spot") out.push({ kind: "flat", polygons: [hard], color: color.map(v => v * 0.8), floorMix, mask, sourceId });
-    else out.push({ kind: "lamp", polygons: [hard], x: d.x, y: d.y, bright: Number(d.bright) || 0, dim: Math.max(Number(d.dim) || 0, Number(d.bright) || 0), color, floorMix, mask, sourceId });
+    // × LAMP_EMIT: 0.44's falloff (Foundry's, with Attenuation) lands about a quarter less light at Attenuation 0.5
+    // than the old model did; this keeps a lamp's bounce as strong at the default.
+    else out.push({ kind: "lamp", polygons: [hard], x: d.x, y: d.y, bright: Number(d.bright) || 0, dim: Math.max(Number(d.dim) || 0, Number(d.bright) || 0), attenuation: Number(d.attenuation ?? e.doc?.config?.attenuation ?? 0.5), color: color.map(v => v * LAMP_EMIT), floorMix, mask, sourceId });
   }
   return out;
 }
@@ -1192,7 +1196,7 @@ function fieldTick() {
     const show = fieldState.lights > 0 || fieldState.settle > 0;
     for (const m of [fieldState.mesh, fieldState.wallMesh, fieldState.colourMesh]) {
       const u = m.shader.uniforms;
-      u.uField = f.drawn; u.uFar = f.far; u.uEmit = f.emission; u.uRoom = m === fieldState.mesh ? look.room : 0; u.uWalls = f.wallsTexture; u.uWallMask = f.wallMask; u.uFieldTexel = f.texel; u.uLines = f.lines; u.uLineTexel = f.lineTexel;
+      u.uField = f.drawn; u.uFar = f.far; u.uEmit = f.emission; u.uRoom = m === fieldState.mesh ? look.room : 0; u.uWalls = f.wallsTexture; u.uWallMask = f.wallMask; u.uFieldTexel = f.texel; Object.assign(u, f.wallReading);
       u.uGain = m === fieldState.colourMesh ? look.color : look.gain;
       u.uCap = look.cap; u.uHue = look.hue; u.uLiftExp = look.liftExp;
       u.uDark.set(dark); u.uBright.set(bright);
