@@ -60,6 +60,35 @@ void main() {
   gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0);
 }`;
 
+/** The wall distance map's reading (0.44), shared by the drawing and the lit walls' strips. */
+const DMAP_GLSL = `
+uniform sampler2D uNear;
+uniform sampler2D uSegs;
+uniform vec2 uSegSize;
+uniform vec2 uFieldSize;   // the field's cells across and down
+float wallAt(vec2 uv) {
+  vec4 t = texture2D(uNear, uv);
+  return floor(t.r * 255.0 + 0.5) + 256.0 * floor(t.g * 255.0 + 0.5);
+}
+vec4 wallSeg(float id) {
+  float i = id - 1.0;
+  return texture2D(uSegs, (vec2(mod(i, uSegSize.x), floor(i / uSegSize.x)) + 0.5) / uSegSize);
+}
+float segDist(vec4 s, vec2 p) {
+  vec2 d = s.zw - s.xy;
+  float t = clamp(dot(p - s.xy, d) / max(dot(d, d), 1e-6), 0.0, 1.0);
+  return length(p - (s.xy + t * d));
+}
+float cross2(vec2 a, vec2 b) { return a.x * b.y - a.y * b.x; }
+// Does the wall cross the way from p to q (all in cells)?
+bool crosses(vec4 s, vec2 p, vec2 q) {
+  vec2 d = s.zw - s.xy, e = q - p;
+  float s1 = cross2(d, p - s.xy), s2 = cross2(d, q - s.xy);
+  float s3 = cross2(e, s.xy - p), s4 = cross2(e, s.zw - p);
+  return s1 * s2 < 0.0 && s3 * s4 < 0.0;
+}
+`;
+
 /** Where one light lands: flat (directional) or a lamp's falloff (bright to dim, softened at its edge). */
 const EMIT_FRAG = `
 precision highp float;
@@ -164,6 +193,86 @@ void main() {
   }
   if (best > 3.0) bestId = 0.0;   // only near walls matters (three cells)
   gl_FragColor = vec4(mod(bestId, 256.0) / 255.0, floor(bestId / 256.0) / 255.0, 0.0, 1.0);
+}`;
+
+/**
+ * Lit walls drawn out from each wall (0.45, the user's idea; 0.35–0.44 had every cell look out for walls in a
+ * ring of 8–16 directions: blobs from the few directions, teeth where light landed on the coarse grid). Each wall
+ * face draws a strip on its side, uLen cells deep and past its ends. Each point in it looks back at that face in
+ * uDirs directions (fixed: the hits slide along the wall as the point moves, so it's smooth), each hit counting
+ * by the light landing at the wall's foot there (read 4× as fine as the fill: a sliver of light along a wall the
+ * light grazes stays a sliver, not a staircase) × h² ÷ (h² + r²). Further out, the hits spread along the wall:
+ * the glow is an average over more of it (it blurs with distance). Nothing through another wall: this point's
+ * nearest wall (the distance map) may stand between it and the hit. Summed (added) over every face.
+ */
+const SPLAT_VERT = `
+precision highp float;
+attribute vec2 aVertexPosition;
+attribute vec4 aSeg;
+attribute vec2 aSide;   // side (±1), wall number
+uniform mat3 projectionMatrix;
+uniform mat3 translationMatrix;
+uniform vec2 uOrigin;
+uniform float uPx;
+varying vec2 vP;
+varying vec4 vSeg;
+varying vec2 vSide;
+void main() {
+  vP = (aVertexPosition - uOrigin) / uPx;
+  vSeg = aSeg;
+  vSide = aSide;
+  gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0);
+}`;
+const SPLAT_FRAG = `
+precision highp float;
+varying vec2 vP;
+varying vec4 vSeg;
+varying vec2 vSide;
+uniform sampler2D uEF;
+uniform float uFace;
+uniform float uH;
+uniform float uLen;
+uniform float uDirs;
+uniform float uLineScale;
+${DMAP_GLSL}
+void main() {
+  vec2 a = vSeg.xy, ab = vSeg.zw - vSeg.xy;
+  float L = length(ab);
+  if (L < 1e-4 || uFace <= 0.0) discard;
+  vec2 t = ab / L, n = vec2(-t.y, t.x) * vSide.x;
+  vec2 p = vP;
+  float d = dot(p - a, n);
+  if (d <= 0.0) discard;
+  float self = vSide.y;
+  float pid = wallAt(p / uFieldSize);
+  bool occ = pid > 0.5 && abs(pid - self) > 0.5;
+  vec4 ps = occ ? wallSeg(pid) : vec4(0.0);
+  // × 1.35: as tall as 0.35–0.44's glow looked (its blur carried it further out).
+  float h2 = 1.8225 * uH * uH;
+  // The face seen from here, as angles off its normal: its ends (cut to uLen away). Samples spread evenly over
+  // exactly that span (0.45: fixed directions cut off at the wall's ends drew rays).
+  float x0 = dot(a - p, t), x1 = x0 + L;
+  float reach = sqrt(max(uLen * uLen - d * d, 0.0));
+  x0 = max(x0, -reach); x1 = min(x1, reach);
+  if (x1 <= x0) discard;
+  // The span from the true distance: past a wall's end, seen end-on, it closes to nothing on both sides (no seam
+  // along the wall's line).
+  float f0 = atan(x0 / d), f1 = atan(x1 / d), df = (f1 - f0) / uDirs;
+  vec2 foot = p - n * d;
+  vec3 acc = vec3(0.0);
+  for (int k = 0; k < 32; k++) {
+    if (float(k) >= uDirs) break;
+    float f = f0 + (float(k) + 0.5) * df;
+    float x = d * tan(f);
+    // Weighed as if seen from half a wall-height further: a soft plateau at the wall's foot, not a spike (as
+    // 0.35–0.44's blurred glow was).
+    float r = sqrt(d * d / (cos(f) * cos(f)) + 0.25 * h2);
+    vec2 hit = foot + t * x;
+    if (occ && crosses(ps, p, hit)) continue;
+    vec3 light = texture2D(uEF, (hit + n * (1.5 / uLineScale)) / uFieldSize).rgb;
+    acc += light * df * h2 / (h2 + r * r);
+  }
+  gl_FragColor = vec4(uFace * acc / 6.2831853, 0.0);
 }`;
 
 /** One pass of the fill's spread (see above). */
@@ -421,6 +530,7 @@ vec3 shown() {
  * where no clear cell is near, it steps away from the wall (down the walls' gradient, so to this point's own side)
  * until it has some: the glow runs right up to the wall line, and never takes the other side's.
  */
+
 const WALLS_GLSL = `
 uniform vec2 uFieldTexel;
 uniform sampler2D uLines;   // the wall lines, thin and twice as fine (BounceField#lines): which side of a wall
@@ -445,39 +555,16 @@ vec2 awayFromWall(vec2 uv) {
 // The wall distance map (0.44): for every fine cell, which wall is nearest (uNear: its number, 1-based, in R + 256 G;
 // 0 = none within reach), and every wall's ends in field cells (uSegs). A point near a wall reads it and tests the
 // real wall, exactly: no picture of a wall to follow, so slanted walls give straight edges at any zoom.
-uniform sampler2D uNear;
-uniform sampler2D uSegs;
-uniform vec2 uSegSize;
-uniform vec2 uFieldSize;   // the field's cells across and down
-float wallAt(vec2 uv) {
-  vec4 t = texture2D(uNear, uv);
-  return floor(t.r * 255.0 + 0.5) + 256.0 * floor(t.g * 255.0 + 0.5);
-}
-vec4 wallSeg(float id) {
-  float i = id - 1.0;
-  return texture2D(uSegs, (vec2(mod(i, uSegSize.x), floor(i / uSegSize.x)) + 0.5) / uSegSize);
-}
-float segDist(vec4 s, vec2 p) {
-  vec2 d = s.zw - s.xy;
-  float t = clamp(dot(p - s.xy, d) / max(dot(d, d), 1e-6), 0.0, 1.0);
-  return length(p - (s.xy + t * d));
-}
-float cross2(vec2 a, vec2 b) { return a.x * b.y - a.y * b.x; }
-// Does the wall cross the way from p to q (all in cells)?
-bool crosses(vec4 s, vec2 p, vec2 q) {
-  vec2 d = s.zw - s.xy, e = q - p;
-  float s1 = cross2(d, p - s.xy), s2 = cross2(d, q - s.xy);
-  float s3 = cross2(e, s.xy - p), s4 = cross2(e, s.zw - p);
-  return s1 * s2 < 0.0 && s3 * s4 < 0.0;
-}
-bool nearWall(sampler2D w, vec2 uv) {
+${DMAP_GLSL}
+float wallDist(vec2 uv) {
   float id = wallAt(uv);
-  return id > 0.5 && segDist(wallSeg(id), uv * uFieldSize) < 2.6;
+  return id > 0.5 ? segDist(wallSeg(id), uv * uFieldSize) : 1e3;
 }
+bool nearWall(sampler2D w, vec2 uv) { return wallDist(uv) < 2.6; }
 // The cells round this point (a tent R cells wide) that it can see: the way to each clear of this point's nearest
 // wall and of that cell's own (exact tests against the walls' ends; a corner's two walls are each one's nearest on
 // its side), leaving out cells a wall line runs through (they hold both sides). RGB and alpha summed by weight.
-vec4 seenCells(sampler2D t, sampler2D w, vec2 uv, float R) {
+vec4 seenCells(sampler2D t, sampler2D w, vec2 uv, float R, float strict) {
   vec2 p = uv * uFieldSize;
   float pid = wallAt(uv);
   vec4 ps = pid > 0.5 ? wallSeg(pid) : vec4(0.0);
@@ -497,7 +584,7 @@ vec4 seenCells(sampler2D t, sampler2D w, vec2 uv, float R) {
       vec4 cs = wallSeg(cid);
       if (cid != pid && crosses(cs, p, c)) continue;
       // A cell a wall line runs close by holds some of the other side (the spread's walls are a cell wide).
-      k *= smoothstep(0.55, 0.95, segDist(cs, c));
+      k *= mix(1.0, smoothstep(0.55, 0.95, segDist(cs, c)), strict);
     }
     // Round a corner the way can cross a third wall, nearest to neither end: the one nearest its middle.
     float mid = wallAt(0.5 * (uv + cu));
@@ -506,34 +593,36 @@ vec4 seenCells(sampler2D t, sampler2D w, vec2 uv, float R) {
   }
   return sum;
 }
+// Lit walls as drawn (0.45): drawn out from each wall into a fine texture (SPLAT_FRAG), on its own side only, so
+// it's read as it is.
 vec3 litWalls(sampler2D t, sampler2D w, vec2 uv) {
-  vec4 c = texture2D(t, uv);
-  if (!nearWall(w, uv)) return c.a > 1e-3 ? c.rgb / c.a : vec3(0.0);
-  vec4 g = seenCells(t, w, uv, 1.5);
-  if (g.a < 0.05) g = seenCells(t, w, uv, 2.5);
-  if (g.a > 0.02) return g.rgb / g.a;
-  if (c.a > 0.9) return c.rgb / c.a;
-  vec2 dir = awayFromWall(uv);
-  if (dot(dir, dir) > 0.0) {
-    vec2 away = dir * uFieldTexel;
-    vec3 s = c.rgb; float n = c.a;
-    for (int k = 1; k <= 5; k++) {
-      if (n >= 0.9) break;
-      vec4 q = texture2D(t, uv + away * 0.6 * float(k));
-      s += q.rgb; n += q.a;
+  // Within a fine cell of a wall, read a fine cell out on this side: read smoothly, the other side's glow bled
+  // across the wall line.
+  float id = wallAt(uv);
+  if (id > 0.5) {
+    vec4 s = wallSeg(id);
+    vec2 p = uv * uFieldSize, ab = s.zw - s.xy;
+    float L = length(ab);
+    if (L > 1e-4) {
+      vec2 n = vec2(-ab.y, ab.x) / L;
+      float sd = dot(p - s.xy, n), fine = uLineTexel.x / uFieldTexel.x;
+      float along = dot(p - s.xy, ab) / (L * L);
+      if (abs(sd) < fine && along > 0.0 && along < 1.0) uv += n * sign(sd + 1e-6) * (fine - abs(sd)) / uFieldSize;
     }
-    return n > 1e-3 ? s / n : vec3(0.0);
   }
-  return c.a > 1e-3 ? c.rgb / c.a * smoothstep(0.0, 0.1, c.a) : vec3(0.0);
+  return texture2D(t, uv).rgb;
 }
 // The fill as drawn, from this point's own side of a wall: the cells it can see (0.42; 0.36–0.41 stepped once away
 // from the wall, which followed the wall's staircase).
 vec3 fillSide(sampler2D m, sampler2D w, vec2 uv, vec2 texel) {
   vec3 direct = texture2D(m, uv).rgb;
   if (!nearWall(w, uv)) return direct;
-  vec4 g = seenCells(m, w, uv, 1.5);
-  if (g.a < 0.05) g = seenCells(m, w, uv, 2.5);
-  if (g.a > 0.02) return g.rgb / g.a;
+  vec4 g = seenCells(m, w, uv, 1.5, 1.0);
+  if (g.a < 0.05) g = seenCells(m, w, uv, 2.5, 1.0);
+  // In a corner every cell near enough lies by one wall or the other (0.45): take the ones it can see anyway.
+  if (g.a < 0.02) g = seenCells(m, w, uv, 2.5, 0.0);
+  // Eased into the plain read toward the edge of where walls are looked at (no seam 2.6 cells out).
+  if (g.a > 0.02) return mix(g.rgb / g.a, direct, smoothstep(2.0, 2.6, wallDist(uv)));
   float t = smoothstep(0.0, 0.3, texture2D(w, uv).r);
   vec2 dir = awayFromWall(uv);
   if (t <= 0.0 || dot(dir, dir) == 0.0) return direct;
@@ -720,6 +809,14 @@ export class BounceField {
       .addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
     this.jumpShader = PIXI.Shader.from(VERT, JUMP_FRAG, { uPrev: this.N[0], uSegs: this.segs, uSegSize: this.segSize, uFieldSize: this.fieldSize, uTexel: this.lineTexel, uStep: 1 });
     this.jumpMesh = new PIXI.Mesh(this.nearQuad, this.jumpShader);
+    // Lit walls (0.45): where light lands, 4× as fine (EF), and the glow drawn out from the walls (F, as fine).
+    const fineMake = () => PIXI.RenderTexture.create({ width: this.lineScale * w, height: this.lineScale * h, scaleMode: PIXI.SCALE_MODES.LINEAR, ...(type ? { type } : {}) });
+    this.EF = fineMake();
+    this.F.destroy(true);
+    this.F = fineMake();
+    this.splatShader = PIXI.Shader.from(SPLAT_VERT, SPLAT_FRAG, { uEF: this.EF, uFace: 0, uH: 2, uLen: 8, uDirs: this.opts.wallDirs, uLineScale: this.lineScale,
+      uOrigin: new Float32Array([rect.x, rect.y]), uPx: px, uNear: this.N[0], uSegs: PIXI.Texture.EMPTY, uSegSize: this.segSize, uFieldSize: this.fieldSize });
+    this.splatMesh = null;
     // The room layer (0.41): its own grid, farScale near cells a side.
     const fs = Math.max(1, this.opts.farScale);
     this.fw = Math.max(1, Math.ceil(w / fs)); this.fh = Math.max(1, Math.ceil(h / fs)); this.fpx = px * fs;
@@ -773,7 +870,7 @@ export class BounceField {
 
   clear() {
     const empty = new PIXI.Container();
-    for (const t of [this.E, this.F, this.F2, this.W, this.L, ...this.M, ...(this.D ?? []), this.lum, this.FE, this.FW, this.FC, ...(this.FG ?? []), this.FD, this.FU].filter(Boolean)) this.renderer.render(empty, { renderTexture: t, clear: true });
+    for (const t of [this.E, this.EF, this.F, this.F2, this.W, this.L, ...this.M, ...(this.D ?? []), this.lum, this.FE, this.FW, this.FC, ...(this.FG ?? []), this.FD, this.FU].filter(Boolean)) this.renderer.render(empty, { renderTexture: t, clear: true });
   }
 
   /** The floor's colour (0–1 each): how much of the light landing on it bounces, and in what colour. */
@@ -791,12 +888,13 @@ export class BounceField {
    */
   setWallGlow(k, heightSquares = 1, dirs = this.opts.wallDirs) {
     const perSquare = this.gridSize / this.px;
-    const u = this.wallsShader.uniforms;
+    const u = this.splatShader.uniforms;
     u.uFace = Math.max(0, k);
     u.uH = Math.max(0.25, heightSquares * perSquare);
-    // At most 48 cells out (96 half steps).
-    u.uLen = Math.min(48, u.uH * this.opts.wallSpan);
-    u.uDirs = Math.min(32, Math.max(4, Math.round(dirs)));
+    const len = Math.min(48, u.uH * this.opts.wallSpan);
+    if (len !== u.uLen) { u.uLen = len; this.splatStale = true; }
+    // Samples over the face's span: twice the Quality's directions (16–32), the strips are only drawn near walls.
+    u.uDirs = Math.min(32, Math.max(8, Math.round(2 * dirs)));
     this.wallsStale = true;
   }
 
@@ -909,6 +1007,9 @@ export class BounceField {
     const data = new Float32Array(sw * sh * 4);
     const cx = x => (x - this.rect.x) / this.px, cy = y => (y - this.rect.y) / this.px;
     list.forEach((s, i) => data.set([cx(s.ax), cy(s.ay), cx(s.bx), cy(s.by)], i * 4));
+    // The lit walls' strips: walls that block fully, numbered as in the map (a lower wall lets light past it).
+    this.splatWalls = list.map((s, i) => ({ s, id: i + 1 })).filter(({ s }) => (s.block ?? 1) >= 0.99);
+    this.splatStale = true;
     if (this.segs !== PIXI.Texture.EMPTY) this.segs.destroy(true);
     this.segs = PIXI.Texture.fromBuffer(data, sw, sh, { format: PIXI.FORMATS.RGBA, type: PIXI.TYPES.FLOAT, scaleMode: PIXI.SCALE_MODES.NEAREST });
     this.segSize[0] = sw; this.segSize[1] = sh;
@@ -984,6 +1085,12 @@ export class BounceField {
     this.world.removeChildren();
     if (meshes.length) this.world.addChild(...meshes);
     this.renderer.render(this.world, { renderTexture: this.E, clear: true });
+    // 4× as fine, for the lit walls (0.45).
+    this.world.scale.set(this.lineScale / this.px);
+    this.world.position.set(-this.lineScale * this.rect.x / this.px, -this.lineScale * this.rect.y / this.px);
+    this.renderer.render(this.world, { renderTexture: this.EF, clear: true });
+    this.world.scale.set(1 / this.px);
+    this.world.position.set(-this.rect.x / this.px, -this.rect.y / this.px);
     this.world.removeChildren();
     for (const m of meshes) m.destroy({ children: true });
     // The room layer's emission: the same, on its coarser grid.
@@ -1027,14 +1134,45 @@ export class BounceField {
    */
   litWalls() {
     this.wallsStale = false;
-    this.renderer.render(this.wallsMesh, { renderTexture: this.F, clear: true });
-    // Pairs of passes (F → F2 → F), so the result ends in F.
-    for (let i = 0; i < Math.max(1, Math.round(this.opts.wallBlur / 2)); i++) {
-      for (const [from, to] of [[this.F, this.F2], [this.F2, this.F]]) {
-        this.softShader.uniforms.uT = from;
-        this.renderer.render(this.softMesh, { renderTexture: to, clear: true });
+    if (this.splatStale) this.buildSplat();
+    const empty = new PIXI.Container();
+    if (!this.splatMesh) { this.renderer.render(empty, { renderTexture: this.F, clear: true }); return; }
+    const u = this.splatShader.uniforms;
+    u.uNear = this.N[this.ncur]; u.uSegs = this.segs; u.uEF = this.EF;
+    this.world.removeChildren();
+    this.world.addChild(this.splatMesh);
+    this.world.scale.set(this.lineScale / this.px);
+    this.world.position.set(-this.lineScale * this.rect.x / this.px, -this.lineScale * this.rect.y / this.px);
+    this.renderer.render(this.world, { renderTexture: this.F, clear: true });
+    this.world.removeChildren();
+    this.world.scale.set(1 / this.px);
+    this.world.position.set(-this.rect.x / this.px, -this.rect.y / this.px);
+  }
+
+  /** Each wall's two strips (both sides), uLen cells out and past its ends (SPLAT_*). Built when walls or the reach change. */
+  buildSplat() {
+    this.splatStale = false;
+    if (this.splatMesh) { this.splatMesh.destroy(); this.splatGeom?.destroy(); this.splatMesh = null; this.splatGeom = null; }
+    const list = this.splatWalls ?? [];
+    if (!list.length) return;
+    const ext = (this.splatShader.uniforms.uLen + 1) * this.px;
+    const pos = [], seg = [], side = [], idx = [];
+    const cx = x => (x - this.rect.x) / this.px, cy = y => (y - this.rect.y) / this.px;
+    for (const { s, id } of list) {
+      const dx = s.bx - s.ax, dy = s.by - s.ay, len = Math.hypot(dx, dy);
+      const tx = dx / len, ty = dy / len, nx = -ty, ny = tx;
+      for (const sd of [1, -1]) {
+        const k = pos.length / 2, ox = nx * sd * ext, oy = ny * sd * ext, ex = tx * ext, ey = ty * ext;
+        pos.push(s.ax - ex, s.ay - ey, s.bx + ex, s.by + ey, s.bx + ex + ox, s.by + ey + oy, s.ax - ex + ox, s.ay - ey + oy);
+        for (let q = 0; q < 4; q++) { seg.push(cx(s.ax), cy(s.ay), cx(s.bx), cy(s.by)); side.push(sd, id); }
+        idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
       }
     }
+    this.splatGeom = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(pos), 2)
+      .addAttribute("aSeg", new Float32Array(seg), 4).addAttribute("aSide", new Float32Array(side), 2)
+      .addIndex(idx.length > 65535 ? new Uint32Array(idx) : new Uint16Array(idx));
+    this.splatMesh = new PIXI.Mesh(this.splatGeom, this.splatShader);
+    this.splatMesh.blendMode = PIXI.BLEND_MODES.ADD;
   }
 
   /** Lit walls as stored (RGB the glow, alpha which cells count; drawn as RGB ÷ alpha, see WALLS_GLSL); same mapping as the fill. */
@@ -1069,7 +1207,8 @@ export class BounceField {
   destroy() {
     for (const t of [this.E, this.F, this.F2, this.W, this.L, ...this.M, ...this.D, this.lum, this.FE, this.FW, this.FC, ...this.FG, this.FD, this.FU, ...this.N]) t.destroy(true);
     if (this.segs !== PIXI.Texture.EMPTY) this.segs.destroy(true);
-    this.jumpMesh.destroy(); this.nearQuad.destroy();
+    this.jumpMesh.destroy(); this.nearQuad.destroy(); this.EF.destroy(true);
+    if (this.splatMesh) { this.splatMesh.destroy(); this.splatGeom?.destroy(); }
     for (const m of [this.softMesh, this.stepMesh, this.wallsMesh, this.dispMesh, this.lumMesh, this.copyMesh, this.encMesh, this.farStepMesh, this.farDispMesh, this.upsMesh]) m.destroy();
     this.quad.destroy(); this.farQuad.destroy(); this.farUnit.destroy(); this.lumQuad.destroy();
   }
