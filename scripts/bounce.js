@@ -912,14 +912,19 @@ const levelBottom = () => Number(canvas.level?.elevation?.bottom ?? 0) || 0;
 // faceHeight squares tall (the glow halves that far out), added to the light and, × color, to its colour layer.
 // The 0.33–0.34 short glow field (nearGain, nearReach) is gone: lit walls replace it.
 // 0.41: the room layer (bounce-field.js): enclosed places fill evenly (as Rooms did), × room, added to the fill.
-export const FIELD_LOOK = { gain: 1, cap: 0.75, hue: 0.7, reach: 3, face: 1.25, faceHeight: 1, color: 0.5, room: 1, roomReach: 14 };
+export const FIELD_LOOK = { gain: 1, cap: 0.75, hue: 0.7, reach: 3, face: 1.25, faceHeight: 1, color: 0.5, room: 4, roomReach: 14 };
+/**
+ * The light field's emission × this (0.42, from the user's tuning in Foundry: Strength 1.5 on a directional light and
+ * Rooms 4 looked right, at the world's default Strength 0.6). Strength 0.6 now gives what 1.5 gave.
+ */
+export const FIELD_EMIT = 2.5;
 /**
  * The tuning values (hidden world settings): [key, default, min, max, step], and which FIELD_LOOK value each
  * sets. Keys whose meaning changed in 0.35 are new keys, so values dialled in for the old method don't carry over
  * (fieldGain → fieldFill, fieldFace → wallGlow, fieldFaceReach → wallGlowHeight; glowGain, glowReach dropped).
  */
 const FIELD_SLIDERS = [
-  ["fieldFill", 1, 0, 6, 0.05], ["fieldRoom", 1, 0, 4, 0.05], ["fieldReach", 3, 0.5, 12, 0.25],
+  ["fieldFill", 1, 0, 6, 0.05], ["fieldRoom", 4, 0, 12, 0.1], ["fieldReach", 3, 0.5, 12, 0.25],
   ["fieldCap", 0.75, 0.1, 1, 0.05], ["fieldHue", 0.7, 0, 2, 0.05],
   ["wallGlow", 1.25, 0, 6, 0.05], ["wallGlowHeight", 1, 0.25, 4, 0.05], ["wallGlowColour", 0.5, 0, 2, 0.05], ["fieldRoomReach", 14, 4, 40, 1]
 ];
@@ -1000,7 +1005,7 @@ function fieldLights() {
   const out = [];
   for (const e of emitters()) {
     const cfg = e.kind === "token" ? sceneLook() : bounceFlags(e.doc);
-    const k = num(cfg.strength, geo.DEFAULTS.strength) * brightnessGain(e.doc);
+    const k = FIELD_EMIT * num(cfg.strength, geo.DEFAULTS.strength) * brightnessGain(e.doc);
     if (!(k > 0)) continue;
     const tint = goboTint(e.doc);
     const color = colorOf(e.doc).map((v, i) => v * tint[i] * k);

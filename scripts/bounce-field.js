@@ -350,7 +350,7 @@ uniform vec2 uLineTexel;
 // the field's own walls texture is only as sharp as a cell, which put the side up to half a cell wrong (a dark
 // sliver outside walls, nibbled corners).
 vec2 lineSlope(vec2 uv, float k) {
-  vec2 e = k * uLineTexel;
+  vec2 e = k * 0.5 * uFieldTexel;   // k in 2×-fine texels (as tuned before 0.42), whatever the lines' own scale
   return vec2(texture2D(uLines, uv + vec2(e.x, 0.0)).r - texture2D(uLines, uv - vec2(e.x, 0.0)).r,
               texture2D(uLines, uv + vec2(0.0, e.y)).r - texture2D(uLines, uv - vec2(0.0, e.y)).r);
 }
@@ -359,8 +359,40 @@ vec2 awayFromWall(vec2 uv) {
   if (length(gr) < 0.02) gr = lineSlope(uv, 2.5);
   return length(gr) < 0.02 ? vec2(0.0) : -normalize(gr);
 }
+// Wall-aware reading (0.42): the cells round this point (3 × 3, a tent 1.5 cells wide) that it can see, the way to
+// each clear of the fine wall lines (3 samples along it), leaving out cells mostly under a wall line (they hold both
+// sides). A slanted wall drawn into whole cells is a staircase; read plainly (bilinear), that showed as teeth and
+// rounded corners along it. Only near walls (else the plain read): RGB and alpha summed by weight, as stored.
+bool nearWall(sampler2D w, vec2 uv) {
+  vec2 e = 1.2 * uFieldTexel;
+  return max(max(texture2D(w, uv).r, max(texture2D(w, uv + e).r, texture2D(w, uv - e).r)),
+             max(texture2D(w, uv + vec2(e.x, -e.y)).r, texture2D(w, uv + vec2(-e.x, e.y)).r)) > 0.01;
+}
+vec4 seenCells(sampler2D t, sampler2D w, vec2 uv, float R) {
+  vec2 base = uv / uFieldTexel - 0.5;
+  vec2 i0 = floor(base + 0.5);
+  vec4 s = vec4(0.0);
+  for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) {
+    vec2 cell = i0 + vec2(float(i), float(j));
+    vec2 d = base - cell;
+    float k = max(0.0, R - abs(d.x)) * max(0.0, R - abs(d.y));
+    if (k <= 0.0) continue;
+    vec2 cu = (cell + 0.5) * uFieldTexel;
+    k *= 1.0 - smoothstep(0.35, 0.65, texture2D(w, cu).r);
+    if (k <= 0.0) continue;
+    float block = 0.0;
+    for (int q = 1; q <= 4; q++) block = max(block, texture2D(uLines, mix(uv, cu, float(q) / 5.0)).r);
+    k *= 1.0 - smoothstep(0.15, 0.45, block);
+    s += k * texture2D(t, cu);
+  }
+  return s;
+}
 vec3 litWalls(sampler2D t, sampler2D w, vec2 uv) {
   vec4 c = texture2D(t, uv);
+  if (!nearWall(w, uv)) return c.a > 1e-3 ? c.rgb / c.a : vec3(0.0);
+  vec4 g = seenCells(t, w, uv, 1.5);
+  if (g.a < 0.05) g = seenCells(t, w, uv, 2.5);
+  if (g.a > 0.02) return g.rgb / g.a;
   if (c.a > 0.9) return c.rgb / c.a;
   vec2 dir = awayFromWall(uv);
   if (dot(dir, dir) > 0.0) {
@@ -375,19 +407,18 @@ vec3 litWalls(sampler2D t, sampler2D w, vec2 uv) {
   }
   return c.a > 1e-3 ? c.rgb / c.a * smoothstep(0.0, 0.1, c.a) : vec3(0.0);
 }
-// The fill as drawn, from this point's own side of a wall (0.36): a cell under a wall line holds the average of
-// both sides (DISP_FRAG), and drawn smoothly that spread a half-dark band about a cell out from every wall with a
-// dark room behind it. By a wall, step away from it (down its slope) to the first open cell and take that.
+// The fill as drawn, from this point's own side of a wall: the cells it can see (0.42; 0.36–0.41 stepped once away
+// from the wall, which followed the wall's staircase).
 vec3 fillSide(sampler2D m, sampler2D w, vec2 uv, vec2 texel) {
   vec3 direct = texture2D(m, uv).rgb;
-  // Blended in by how much wall is here (smooth, no switch to show as a pattern along a slanted wall).
+  if (!nearWall(w, uv)) return direct;
+  vec4 g = seenCells(m, w, uv, 1.5);
+  if (g.a < 0.05) g = seenCells(m, w, uv, 2.5);
+  if (g.a > 0.02) return g.rgb / g.a;
   float t = smoothstep(0.0, 0.3, texture2D(w, uv).r);
-  if (t <= 0.0) return direct;
   vec2 dir = awayFromWall(uv);
-  if (dot(dir, dir) == 0.0) return direct;
-  // One step out, past the wall line (1.2 cells wide) even from its middle.
-  vec3 side = texture2D(m, uv + dir * 1.2 * texel).rgb;
-  return mix(direct, side, t);
+  if (t <= 0.0 || dot(dir, dir) == 0.0) return direct;
+  return mix(direct, texture2D(m, uv + dir * 1.2 * texel).rgb, t);
 }
 // The room layer (0.41), read by the same rule.
 uniform sampler2D uFar;   // the room layer, brought to the fill's grid (UPS_FRAG)
@@ -545,8 +576,11 @@ export class BounceField {
     this.texel = texel;
     // The wall lines again, thin (one fine cell) and twice as fine: only for telling which side of a wall a drawn
     // point is on (WALLS_GLSL).
-    this.L = PIXI.RenderTexture.create({ width: 2 * w, height: 2 * h, scaleMode: PIXI.SCALE_MODES.LINEAR });
-    this.lineTexel = new Float32Array([1 / (2 * w), 1 / (2 * h)]);
+    // 0.42: up to 4× as fine (was 2×): the wall-aware reading tells sides apart by them, and a slanted line drawn
+    // 2× as fine still showed its own staircase along the bounce's edge. At most 2048 a side.
+    this.lineScale = Math.max(2, Math.min(4, Math.floor(2048 / Math.max(w, h))));
+    this.L = PIXI.RenderTexture.create({ width: this.lineScale * w, height: this.lineScale * h, scaleMode: PIXI.SCALE_MODES.LINEAR });
+    this.lineTexel = new Float32Array([1 / (this.lineScale * w), 1 / (this.lineScale * h)]);
     // The room layer (0.41): its own grid, farScale near cells a side.
     const fs = Math.max(1, this.opts.farScale);
     this.fw = Math.max(1, Math.ceil(w / fs)); this.fh = Math.max(1, Math.ceil(h / fs)); this.fpx = px * fs;
@@ -689,8 +723,8 @@ export class BounceField {
       g.lineStyle({ width: this.px / 2, color: 0xffffff, alpha: 1, cap: PIXI.LINE_CAP.BUTT });
       g.moveTo(s.ax, s.ay).lineTo(s.bx, s.by);
     }
-    this.world.scale.set(2 / this.px);
-    this.world.position.set(-2 * this.rect.x / this.px, -2 * this.rect.y / this.px);
+    this.world.scale.set(this.lineScale / this.px);
+    this.world.position.set(-this.lineScale * this.rect.x / this.px, -this.lineScale * this.rect.y / this.px);
     this.renderer.render(this.world, { renderTexture: this.L, clear: true });
     this.world.scale.set(1 / this.px);
     this.world.position.set(-this.rect.x / this.px, -this.rect.y / this.px);

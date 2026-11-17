@@ -275,7 +275,7 @@
   "PENUMBRA.Bounce.Field.wallGlow.Name": "Light Field: Lit Walls (tuning)",
   "PENUMBRA.Bounce.Field.wallGlow.Hint": "Temporary. How brightly a lit wall lights the floor in front of it, lit ground and shade alike (the bright floor at a lit wall's foot, the lift in a shadow beside one). A wall counts as lit where light lands at its foot on that side. 0 = none. Default 1.25.",
   "PENUMBRA.Bounce.Field.fieldRoom.Name": "Light Field: Rooms (tuning)",
-  "PENUMBRA.Bounce.Field.fieldRoom.Hint": "Temporary. How much light bounced round enclosed places (rooms, courtyards) fills them evenly, deep into the room, as Rooms (classic) did. Open ground gets little of it. 0 = none. Default 1.",
+  "PENUMBRA.Bounce.Field.fieldRoom.Hint": "Temporary. How much light bounced round enclosed places (rooms, courtyards) fills them evenly, deep into the room, as Rooms (classic) did. Open ground gets little of it. 0 = none. Default 4.",
   "PENUMBRA.Bounce.Field.fieldRoomReach.Name": "Light Field: Rooms Reach (squares, tuning)",
   "PENUMBRA.Bounce.Field.fieldRoomReach.Hint": "Temporary. How far that fill carries where walls are all round. Default 14.",
   "PENUMBRA.Bounce.Field.wallGlowHeight.Name": "Light Field: Lit Walls Height (squares, tuning)",

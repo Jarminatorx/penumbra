@@ -41,9 +41,9 @@ const lit = geo.directionalLitArea({ rect, toLight: 45, altitude: 45, floor: 0, 
 const env = k => (process.env[k] !== undefined ? Number(process.env[k]) : undefined);
 const panels = [
   { label: "Bounce off", face: 0, fill: 0, room: 0 },
-  { label: "Defaults (Strength 1)", strength: 1 },
-  { label: "Strength 2", strength: 2 },
-  { label: "Strength 2, red floor", strength: 2, tint: [1, 0.25, 0.2] }
+  { label: "Defaults (Strength 0.6)", strength: 0.6 },
+  { label: "Strength 1.5", strength: 1.5 },
+  { label: "Strength 1.5, red floor", strength: 1.5, tint: [1, 0.25, 0.2] }
 ];
 
 const { chromium } = require(process.env.PLAYWRIGHT_PATH ?? "playwright");
@@ -60,7 +60,7 @@ await page.route("http://test/**", route => {
 await page.goto("http://test/");
 await page.addScriptTag({ url: "http://test/pixi.js" });
 // The light field's defaults (bounce.js FIELD_LOOK; kept in step by hand).
-const look = { gain: 1, cap: 0.75, hue: 0.7, reach: 3, face: 1.25, faceHeight: 1, color: 0.5, room: 1.5, roomReach: 14 };
+const look = { gain: 1, cap: 0.75, hue: 0.7, reach: 3, face: 1.25, faceHeight: 1, color: 0.5, room: 4, roomReach: 14, emit: 2.5 };   // bounce.js FIELD_LOOK, FIELD_EMIT
 for (const [k, e] of [["face", "FACE"], ["faceHeight", "HEIGHT"], ["gain", "FILL"], ["reach", "REACH"], ["color", "COLOR"], ["room", "ROOM"], ["roomReach", "ROOMREACH"]]) if (env(e) !== undefined) look[k] = env(e);
 console.log("look:", JSON.stringify(look));
 
@@ -111,7 +111,7 @@ const pngs = await page.evaluate(async ({ W, H, g, lit, walls, shapes, panels, l
     field.setReach(look.reach, g);
     field.setRoomReach(look.roomReach);
     field.setWallGlow((p.face ?? look.face) * (k ? 1 : 0), look.faceHeight, dirs);
-    field.setEmission([{ kind: "flat", polygons: lit, color: [k, k, k] }]);
+    field.setEmission([{ kind: "flat", polygons: lit, color: [k * look.emit, k * look.emit, k * look.emit] }]);
     field.step(800);
     for (const [sh, rt, gain] of [[fillShader, fillRT, p.fill ?? look.gain], [wallShader, wallRT, 1], [colShader, colRT, look.color]]) {
       Object.assign(sh.uniforms, { uField: field.drawn, uWalls: field.walls, uWallMask: field.wallMask, uFieldTexel: field.texel, uLines: field.lines, uLineTexel: field.lineTexel, uFar: field.far, uRoom: p.room ?? look.room, uGain: gain, uCap: look.cap, uHue: look.hue, uLiftExp: 1 });
