@@ -924,13 +924,18 @@ export const FIELD_EMIT = 2.5;
  * (fieldGain → fieldFill, fieldFace → wallGlow, fieldFaceReach → wallGlowHeight; glowGain, glowReach dropped).
  */
 const FIELD_SLIDERS = [
-  ["fieldFill", 1, 0, 6, 0.05], ["fieldRoom", 4, 0, 12, 0.1], ["fieldReach", 3, 0.5, 12, 0.25],
+  ["fieldFill", 1, 0, 6, 0.05], ["roomFill", 1, 0, 3, 0.05], ["fieldReach", 3, 0.5, 12, 0.25],
   ["fieldCap", 0.75, 0.1, 1, 0.05], ["fieldHue", 0.7, 0, 2, 0.05],
-  ["wallGlow", 1.25, 0, 6, 0.05], ["wallGlowHeight", 1, 0.25, 4, 0.05], ["wallGlowColour", 0.5, 0, 2, 0.05], ["fieldRoomReach", 14, 4, 40, 1]
+  ["litWalls", 1, 0, 5, 0.05], ["wallGlowHeight", 1, 0.25, 4, 0.05], ["wallGlowColour", 0.5, 0, 2, 0.05], ["fieldRoomReach", 14, 4, 40, 1]
 ];
-const SLIDER_LOOK = { fieldFill: "gain", fieldReach: "reach", fieldCap: "cap", fieldHue: "hue", wallGlow: "face", wallGlowHeight: "faceHeight", wallGlowColour: "color", fieldRoom: "room", fieldRoomReach: "roomReach" };
+const SLIDER_LOOK = { fieldFill: "gain", fieldReach: "reach", fieldCap: "cap", fieldHue: "hue", litWalls: "face", wallGlowHeight: "faceHeight", wallGlowColour: "color", roomFill: "room", fieldRoomReach: "roomReach" };
 /** Tuning sliders shown in the settings window for now (the rest stay hidden). */
-const SHOWN_SLIDERS = new Set(["fieldFill", "fieldRoom", "wallGlow", "wallGlowHeight"]);
+const SHOWN_SLIDERS = new Set(["fieldFill", "roomFill", "litWalls", "wallGlowHeight"]);
+/**
+ * Sliders shown on a friendlier scale (0.43): 1 = the tuned default. Rooms 1 = 4 (0.42's default), Lit Walls 1 =
+ * 1.25. New keys (fieldRoom → roomFill, wallGlow → litWalls), so values saved on the old scale don't carry over.
+ */
+const SLIDER_SCALE = { roomFill: 4, litWalls: 1.25 };
 /**
  * Resolution and speed by Quality (1–5): cells per grid square (finer: bounce follows thin walls, gaps and
  * pillars more closely), the most cells on the scene's longest side (cells × 320), and passes per frame while
@@ -953,7 +958,7 @@ function fieldRes() {
  */
 function fieldLook() {
   const out = { ...FIELD_LOOK };
-  for (const [k] of FIELD_SLIDERS) { const v = Number(worldGet(k)); if (Number.isFinite(v)) out[SLIDER_LOOK[k]] = v; }
+  for (const [k] of FIELD_SLIDERS) { const v = Number(worldGet(k)); if (Number.isFinite(v)) out[SLIDER_LOOK[k]] = v * (SLIDER_SCALE[k] ?? 1); }
   const look = sceneLook();
   const spread = Math.max(0.2, num(look.spread, 1));
   out.reach *= spread; out.faceHeight *= spread; out.roomReach *= spread;
@@ -1187,7 +1192,7 @@ function fieldTick() {
     const show = fieldState.lights > 0 || fieldState.settle > 0;
     for (const m of [fieldState.mesh, fieldState.wallMesh, fieldState.colourMesh]) {
       const u = m.shader.uniforms;
-      u.uField = f.drawn; u.uFar = f.far; u.uRoom = m === fieldState.mesh ? look.room : 0; u.uWalls = f.wallsTexture; u.uWallMask = f.wallMask; u.uFieldTexel = f.texel; u.uLines = f.lines; u.uLineTexel = f.lineTexel;
+      u.uField = f.drawn; u.uFar = f.far; u.uEmit = f.emission; u.uRoom = m === fieldState.mesh ? look.room : 0; u.uWalls = f.wallsTexture; u.uWallMask = f.wallMask; u.uFieldTexel = f.texel; u.uLines = f.lines; u.uLineTexel = f.lineTexel;
       u.uGain = m === fieldState.colourMesh ? look.color : look.gain;
       u.uCap = look.cap; u.uHue = look.hue; u.uLiftExp = look.liftExp;
       u.uDark.set(dark); u.uBright.set(bright);

@@ -543,11 +543,12 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
     const res = bounce._field.fieldRes();
     check(res.cells >= 2 && res.cells <= 4 && res.maxSide === Math.round(res.cells * 320) && res.wallDirs >= 8 && res.wallDirs <= 24, `field resolution from Quality (${JSON.stringify(res)})`);
     bounce._field.fieldState.dirty = false;
-    await game.settings.set("penumbra", "bounce.wallGlow", 3);
-    registered["bounce.wallGlow"].onChange?.(3);
-    check(bounce._field.fieldLook().face === 3 && bounce._field.fieldState.dirty, "field sliders: a change is used and refeeds the field");
-    await game.settings.set("penumbra", "bounce.wallGlow", 1.25);
-    check(!registered["bounce.glowGain"] && !registered["bounce.fieldGain"] && !registered["bounce.fieldFace"], "field sliders: the 0.33–0.34 keys are gone (values dialled in for the old method don't carry over)");
+    check(bounce._field.fieldLook().face === 1.25 && bounce._field.fieldLook().room === 4, `field sliders: Lit Walls 1 = 1.25, Rooms 1 = 4 (${JSON.stringify(bounce._field.fieldLook())})`);
+    await game.settings.set("penumbra", "bounce.litWalls", 2);
+    registered["bounce.litWalls"].onChange?.(2);
+    check(bounce._field.fieldLook().face === 2.5 && bounce._field.fieldState.dirty, "field sliders: a change is used (on its scale) and refeeds the field");
+    await game.settings.set("penumbra", "bounce.litWalls", 1);
+    check(!registered["bounce.glowGain"] && !registered["bounce.fieldGain"] && !registered["bounce.fieldFace"] && !registered["bounce.wallGlow"] && !registered["bounce.fieldRoom"], "field sliders: the old keys are gone (values dialled in on an old scale don't carry over)");
   }
   await game.settings.set("penumbra", "bounce.method", "rooms");
   registered["bounce.method"].onChange?.("rooms");

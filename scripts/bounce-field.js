@@ -40,7 +40,8 @@ export const FIELD = {
   farScale: 2,          // far cells are this many near cells across
   roomReach: 14,        // squares: how far the room layer spreads where it's enclosed (e-folding)
   openReach: 2.5,       // squares: and where it's open
-  encRadius: 14,        // squares: how far each look goes when working out how enclosed a place is
+  encRadius: 30,        // squares: how far each look goes when working out how enclosed a place is (0.43: was 14,
+                        // so a big room counted as half open and a lamp's light hardly reached its far end)
   encDirs: 16,          // directions looked in for it
   farPasses: 4          // room-layer passes per fill pass (its cells are a quarter as many: about as cheap)
 };
@@ -87,6 +88,28 @@ void main() {
   }
   vec3 floorCol = texture2D(uFloor, (vWorld - uRect.xy) / uRect.zw).rgb;
   gl_FragColor = vec4(uColor * k * mix(uAlbedo, floorCol, uFloorMix), 1.0);
+}`;
+
+/** The fine wall lines, antialiased (0.43): coverage from the distance across each line (world px). */
+const LINE_VERT = `
+precision highp float;
+attribute vec2 aVertexPosition;
+attribute float aAcross;
+uniform mat3 projectionMatrix;
+uniform mat3 translationMatrix;
+varying float vAcross;
+void main() {
+  vAcross = aAcross;
+  gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0);
+}`;
+const LINE_FRAG = `
+precision highp float;
+varying float vAcross;
+uniform float uHalf;
+uniform float uFine;
+void main() {
+  float a = clamp((uHalf + 0.5 * uFine - abs(vAcross)) / uFine, 0.0, 1.0);
+  gl_FragColor = vec4(a, a, a, a);
 }`;
 
 /** One pass of the fill's spread (see above). */
@@ -474,6 +497,8 @@ uniform float uGain;
 uniform float uCap;
 uniform float uHue;
 uniform float uLiftExp;
+uniform sampler2D uEmit;     // where light lands (BounceField#emission)
+uniform float uLitShade;     // how much less lit walls add where it does (0 = as much, 1 = none on full light)
 ${WALLS_GLSL}
 void main() {
   // Dither (about one 8-bit step): a dark, wide gradient doesn't band.
@@ -485,6 +510,9 @@ void main() {
     // Illumination (uGain 1): from darkness toward the brightest. Coloration (uGain < 1): plain colour added.
     vec3 span = uPart > 1.5 ? vec3(uGain) : max(uBright - uDark, vec3(0.0));
     vec3 c = span * mix(vec3(1.0), hue, uHue) * min(peak, 1.0);
+    // Mostly on the shade (0.43): less where light already lands (a lamp's walls glowed over its own lit floor).
+    vec3 e = texture2D(uEmit, vUv).rgb;
+    c *= 1.0 - uLitShade * min(1.0, max(e.r, max(e.g, e.b)));
     gl_FragColor = vec4(max(c + n, vec3(0.0)), 1.0);
     return;
   }
@@ -502,7 +530,7 @@ export function fieldLightShader(uniforms = {}) {
     uField: PIXI.Texture.WHITE, uWalls: PIXI.Texture.EMPTY, uWallMask: PIXI.Texture.EMPTY, uPart: 0, uLiftExp: 1,
     uDark: new Float32Array([0, 0, 0]), uBright: new Float32Array([1, 1, 1]), uGain: 1, uCap: 0.75, uHue: 0.7,
     uFieldTexel: new Float32Array([1 / 256, 1 / 256]), uLines: PIXI.Texture.EMPTY, uLineTexel: new Float32Array([1 / 512, 1 / 512]),
-    uFar: PIXI.Texture.EMPTY, uRoom: 0, ...uniforms
+    uFar: PIXI.Texture.EMPTY, uRoom: 0, uEmit: PIXI.Texture.EMPTY, uLitShade: 0.7, ...uniforms
   });
 }
 
@@ -572,7 +600,7 @@ export class BounceField {
     this.softMesh = new PIXI.Mesh(this.quad, this.softShader);
     this.dispShader = PIXI.Shader.from(VERT, DISP_FRAG, { uM: this.M[0], uW: this.W, uPrev: this.D[1], uKeep: this.opts.keep, uTexel: texel, uEnc: PIXI.Texture.WHITE });
     this.dispMesh = new PIXI.Mesh(this.quad, this.dispShader);
-    this.lum = make(null);
+    this.lum = null;   // made with the fine lines (below): as fine as they are
     this.texel = texel;
     // The wall lines again, thin (one fine cell) and twice as fine: only for telling which side of a wall a drawn
     // point is on (WALLS_GLSL).
@@ -613,7 +641,15 @@ export class BounceField {
       uFar: this.FU, uRoom: 0 });
     this.upsShader = PIXI.Shader.from(VERT, UPS_FRAG, { uFar: this.FD, uFarW: this.FW, uW: this.W, uFarTexel: this.farTexel, uFarUv: this.farUv });
     this.upsMesh = new PIXI.Mesh(this.quad, this.upsShader);
-    this.lumMesh = new PIXI.Mesh(this.quad, this.lumShader);
+    // The overlay's lift as fine as the wall lines (0.43): at the field's own grid its edge along a slanted wall was
+    // a staircase in Soft Shadows' overlay, whatever the bounce's own drawing did.
+    const lw = this.lineScale * w, lh = this.lineScale * h;
+    this.lum = PIXI.RenderTexture.create({ width: lw, height: lh, scaleMode: PIXI.SCALE_MODES.LINEAR });
+    this.lumQuad = new PIXI.Geometry()
+      .addAttribute("aVertexPosition", new Float32Array([0, 0, lw, 0, lw, lh, 0, lh]), 2)
+      .addAttribute("aTextureCoord", new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2)
+      .addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
+    this.lumMesh = new PIXI.Mesh(this.lumQuad, this.lumShader);
     this.clear();
   }
 
@@ -716,16 +752,33 @@ export class BounceField {
     this.world.scale.set(1 / this.px);
     this.world.position.set(-this.rect.x / this.px, -this.rect.y / this.px);
     this.encStale = true;
-    // The fine lines: the same walls, one fine cell wide, every wall that blocks at all.
+    // The fine lines (0.43: antialiased): the same walls, a quarter square wide, every wall that blocks at all. Each a
+    // quad a fine cell wider each side, its coverage worked out from the distance across it (LINE_FRAG): drawn
+    // plainly a slanted line was a staircase of fine cells, and the bounce's edge along it came out with teeth.
     g.clear();
+    const fine = this.px / this.lineScale, half = this.px / 4, pad = half + fine;
+    const pos = [], across = [], idx = [];
     for (const s of segments) {
       if (!((s.block ?? 1) > 0)) continue;
-      g.lineStyle({ width: this.px / 2, color: 0xffffff, alpha: 1, cap: PIXI.LINE_CAP.BUTT });
-      g.moveTo(s.ax, s.ay).lineTo(s.bx, s.by);
+      const dx = s.bx - s.ax, dy = s.by - s.ay, len = Math.hypot(dx, dy);
+      if (!(len > 0)) continue;
+      const nx = -dy / len * pad, ny = dx / len * pad, k = pos.length / 2;
+      pos.push(s.ax + nx, s.ay + ny, s.bx + nx, s.by + ny, s.bx - nx, s.by - ny, s.ax - nx, s.ay - ny);
+      across.push(pad, pad, -pad, -pad);
+      idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
     }
+    let lineMesh = null, geom = null;
+    if (idx.length) {
+      geom = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(pos), 2)
+        .addAttribute("aAcross", new Float32Array(across), 1).addIndex(idx.length > 65535 ? new Uint32Array(idx) : new Uint16Array(idx));
+      lineMesh = new PIXI.Mesh(geom, PIXI.Shader.from(LINE_VERT, LINE_FRAG, { uHalf: half, uFine: fine }));
+      this.world.removeChildren();
+      this.world.addChild(lineMesh);
+    } else this.world.removeChildren();
     this.world.scale.set(this.lineScale / this.px);
     this.world.position.set(-this.lineScale * this.rect.x / this.px, -this.lineScale * this.rect.y / this.px);
     this.renderer.render(this.world, { renderTexture: this.L, clear: true });
+    if (lineMesh) { this.world.removeChildren(); lineMesh.shader.destroy?.(); lineMesh.destroy(); geom.destroy(); }
     this.world.scale.set(1 / this.px);
     this.world.position.set(-this.rect.x / this.px, -this.rect.y / this.px);
     this.world.removeChildren();
@@ -836,6 +889,9 @@ export class BounceField {
     return this.lum;
   }
 
+  /** Where light lands (E): drawing reads it to put lit walls mostly on the shade. */
+  get emission() { return this.E; }
+
   /** The fill (world mapping: this.rect, w × h texels). */
   get texture() { return this.M[this.cur]; }
 
@@ -845,6 +901,6 @@ export class BounceField {
   destroy() {
     for (const t of [this.E, this.F, this.F2, this.W, this.L, ...this.M, ...this.D, this.lum, this.FE, this.FW, this.FC, ...this.FG, this.FD, this.FU]) t.destroy(true);
     for (const m of [this.softMesh, this.stepMesh, this.wallsMesh, this.dispMesh, this.lumMesh, this.copyMesh, this.encMesh, this.farStepMesh, this.farDispMesh, this.upsMesh]) m.destroy();
-    this.quad.destroy(); this.farQuad.destroy(); this.farUnit.destroy();
+    this.quad.destroy(); this.farQuad.destroy(); this.farUnit.destroy(); this.lumQuad.destroy();
   }
 }
