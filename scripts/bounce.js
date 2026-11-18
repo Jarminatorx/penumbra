@@ -1196,7 +1196,7 @@ function fieldTick() {
     const show = fieldState.lights > 0 || fieldState.settle > 0;
     for (const m of [fieldState.mesh, fieldState.wallMesh, fieldState.colourMesh]) {
       const u = m.shader.uniforms;
-      u.uField = f.drawn; u.uFar = f.far; u.uEmit = f.emission; u.uShown = f.shown; u.uShownOn = m === fieldState.mesh ? 1 : 0; u.uRoom = m === fieldState.mesh ? look.room : 0; u.uWalls = f.wallsTexture; u.uWallMask = f.wallMask; u.uFieldTexel = f.texel; Object.assign(u, f.wallReading);
+      u.uField = f.drawn; u.uFar = f.far; u.uEmit = f.emissionFine; u.uShown = f.shown; u.uShownOn = m === fieldState.mesh ? 1 : 0; u.uRoom = m === fieldState.mesh ? look.room : 0; u.uWalls = f.wallsTexture; u.uWallMask = f.wallMask; u.uFieldTexel = f.texel; Object.assign(u, f.wallReading);
       u.uGain = m === fieldState.colourMesh ? look.color : look.gain;
       u.uCap = look.cap; u.uHue = look.hue; u.uLiftExp = look.liftExp;
       u.uDark.set(dark); u.uBright.set(bright);

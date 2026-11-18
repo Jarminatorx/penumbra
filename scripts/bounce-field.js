@@ -597,23 +597,23 @@ vec4 seenCells(sampler2D t, sampler2D w, vec2 uv, float R, float strict) {
 }
 // Lit walls as drawn (0.45): drawn out from each wall into a fine texture (SPLAT_FRAG), on its own side only, so
 // it's read as it is.
-vec3 litWalls(sampler2D t, sampler2D w, vec2 uv) {
-  // Within a fine cell of a wall, read a fine cell out on this side: read smoothly, the other side's glow bled
-  // across the wall line.
+// A point within a fine cell and a half of a wall, moved out to that distance on its own side (0.47; 0.45–0.46:
+// one fine cell, which still let the smooth read take some of the texel straddling the wall: a fine sawtooth of
+// light along a slanted wall's line).
+vec2 ownSide(vec2 uv) {
   float id = wallAt(uv);
-  if (id > 0.5) {
-    vec4 s = wallSeg(id);
-    vec2 p = uv * uFieldSize, ab = s.zw - s.xy;
-    float L = length(ab);
-    if (L > 1e-4) {
-      vec2 n = vec2(-ab.y, ab.x) / L;
-      float sd = dot(p - s.xy, n), fine = uLineTexel.x / uFieldTexel.x;
-      float along = dot(p - s.xy, ab) / (L * L);
-      if (abs(sd) < fine && along > 0.0 && along < 1.0) uv += n * sign(sd + 1e-6) * (fine - abs(sd)) / uFieldSize;
-    }
-  }
-  return texture2D(t, uv).rgb;
+  if (id < 0.5) return uv;
+  vec4 s = wallSeg(id);
+  vec2 p = uv * uFieldSize, ab = s.zw - s.xy;
+  float L = length(ab);
+  if (L < 1e-4) return uv;
+  vec2 n = vec2(-ab.y, ab.x) / L;
+  float sd = dot(p - s.xy, n), keep = 1.5 * uLineTexel.x / uFieldTexel.x;
+  float along = dot(p - s.xy, ab) / (L * L);
+  if (abs(sd) < keep && along > 0.0 && along < 1.0) uv += n * sign(sd + 1e-6) * (keep - abs(sd)) / uFieldSize;
+  return uv;
 }
+vec3 litWalls(sampler2D t, sampler2D w, vec2 uv) { return texture2D(t, ownSide(uv)).rgb; }
 // The fill as drawn, from this point's own side of a wall: the cells it can see (0.42; 0.36–0.41 stepped once away
 // from the wall, which followed the wall's staircase).
 vec3 fillSide(sampler2D m, sampler2D w, vec2 uv, vec2 texel) {
@@ -790,7 +790,7 @@ void main() {
     vec3 span = uPart > 1.5 ? vec3(uGain) : max(uBright - uDark, vec3(0.0));
     vec3 c = span * mix(vec3(1.0), hue, uHue) * min(peak, 1.0);
     // Mostly on the shade (0.43): less where light already lands (a lamp's walls glowed over its own lit floor).
-    vec3 e = texture2D(uEmit, vUv).rgb;
+    vec3 e = texture2D(uEmit, ownSide(vUv)).rgb;   // the fine copy (0.47: the coarse one stepped along a grazed wall)
     c *= 1.0 - uLitShade * min(1.0, max(e.r, max(e.g, e.b)));
     gl_FragColor = vec4(max(c + n, vec3(0.0)), 1.0);
     return;
@@ -1440,6 +1440,9 @@ export class BounceField {
 
   /** Where light lands (E): drawing reads it to put lit walls mostly on the shade. */
   get emission() { return this.E; }
+
+  /** Where light lands, as fine as the wall lines (0.45: the lit walls' foot light; 0.47: drawing too). */
+  get emissionFine() { return this.EF; }
 
   /** The fill (world mapping: this.rect, w × h texels). */
   get texture() { return this.M[this.cur]; }

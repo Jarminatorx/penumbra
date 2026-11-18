@@ -64,11 +64,11 @@ const look = { gain: 1, cap: 0.75, hue: 0.7, reach: 3, face: 1.25, faceHeight: 1
 for (const [k, e] of [["face", "FACE"], ["faceHeight", "HEIGHT"], ["gain", "FILL"], ["reach", "REACH"], ["color", "COLOR"], ["room", "ROOM"], ["roomReach", "ROOMREACH"]]) if (env(e) !== undefined) look[k] = env(e);
 console.log("look:", JSON.stringify(look));
 
-const pngs = await page.evaluate(async ({ W, H, g, lit, walls, shapes, panels, look, open, cells, dirs, blur, debug }) => {
+const pngs = await page.evaluate(async ({ scale, W, H, g, lit, walls, shapes, panels, look, open, cells, dirs, blur, debug }) => {
   const { BounceField, fieldLightShader } = await import("http://test/scripts/bounce-field.js");
   const app = new PIXI.Application({ width: 16, height: 16, preserveDrawingBuffer: true });
   const r = app.renderer;
-  const S = 0.25, w = W * S, h = H * S;   // output: 500 × 500
+  const S = scale, w = W * S, h = H * S;   // output: 500 × 500 (SCALE=… for a closer look)
   const dark = [0.05, 0.05, 0.06], bright = [1, 1, 1];
   // Direct light at output size, softened like Soft Shadows' penumbra (a blur ~ the 6° angular size).
   const direct = PIXI.RenderTexture.create({ width: w, height: h });
@@ -132,7 +132,7 @@ const pngs = await page.evaluate(async ({ W, H, g, lit, walls, shapes, panels, l
   const c = cv.getContext("2d"); c.fillStyle = "#111"; c.fillRect(0, 0, cv.width, cv.height);
   imgs.forEach((im, k) => { const x = (k % 2) * w, y = Math.floor(k / 2) * (h + 20) + 20; c.drawImage(im, x, y); c.fillStyle = "#ddd"; c.font = "14px sans-serif"; c.fillText(panels[k].label, x + 6, y - 5); });
   return cv.toDataURL("image/png");
-}, { W, H, g, lit, walls, shapes, panels, look, open, cells: env("CELLS") ?? 2, dirs: env("DIRS") ?? 12, blur: env("BLUR") ?? 0, debug: env("DEBUGFILL") ?? 0 });
+}, { W, H, g, lit, walls, shapes, panels, look, open, cells: env("CELLS") ?? 2, dirs: env("DIRS") ?? 12, blur: env("BLUR") ?? 0, debug: env("DEBUGFILL") ?? 0, scale: env("SCALE") ?? 0.25 });
 fs.writeFileSync(out, Buffer.from(pngs.split(",")[1], "base64"));
 console.log(`look sheet: ${out}`);
 await browser.close();
