@@ -16,6 +16,7 @@ run test/spot-geometry.test.mjs
 for m in configure layers none; do run test/spot-mock.test.mjs $m; done
 run test/directional-mock.test.mjs
 run test/soft-shader.test.mjs
+run test/light-blend.test.mjs
 run test/spot-shader.test.mjs
 run test/projection.test.mjs
 run test/elevated.test.mjs

@@ -50,7 +50,7 @@ import {
   WEDGE_VERT, WEDGE_VERT_HULL, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
 } from "./soft-geometry.js";
 import {
-  MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, visualized, quality, debugOn
+  MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, visualized, quality, debugOn, lightBlend, makeCompanion, placeCompanion
 } from "./shared.js";
 
 const FEATURE = "softShadows";
@@ -148,6 +148,11 @@ export function init() {
   debug = debugOn();
   Hooks.on("penumbraDebug", v => { debug = v; reinit(); });
   Hooks.on("penumbraQuality", () => { overlayState.dirty = true; reinit(); });
+  // How lights combine changed (saved, or previewed in the settings window): every light's uniforms and blend again.
+  const reblend = () => { syncCompanions(); if (canvas?.ready) canvas.perception.update({ refreshLighting: true }); };
+  Hooks.on("penumbraLightBlend", reblend);
+  Hooks.on("lightingRefresh", () => { try { syncCompanions(); } catch (err) { console.error(`${MODULE_ID} | soft-shadows | lights adding up`, err); } });
+  Hooks.on("penumbraSettingsPreview", key => { if (!key || key === "general.lightBlend") reblend(); });
 
   patchLightSource();
   patchDetection();
@@ -2464,6 +2469,27 @@ function applyMaskUniforms(source, shaders = layerShaders(source)) {
   }
 }
 
+/**
+ * Lights adding up (0.49, general.lightBlend): each light whose illumination shader took the hook (penumbraMix)
+ * gets a companion drawn just before it in the illumination layer (shared.js makeCompanion). Never the global light
+ * (the scene's daylight itself). Foundry empties and refills the layer on each lighting refresh: placed again then.
+ */
+function syncCompanions() {
+  const box = canvas?.effects?.illumination?.lights;
+  if (!box?.children) return;
+  const on = lightBlend() > 0;
+  for (const c of [...box.children]) if (c?._pnCompanion && c._pnLight && (!on || c.target?.parent !== box || c.target?.destroyed)) box.removeChild(c);
+  if (!on) return;
+  for (const src of canvas.effects?.lightSources?.values?.() ?? []) {
+    if (!src || src.isGlobal || /global/i.test(src.constructor?.name ?? "")) continue;
+    const mesh = src.layers?.illumination?.mesh;
+    if (!mesh || mesh.parent !== box || !String(mesh.shader?.program?.fragmentSrc ?? "").includes("penumbraMix(")) continue;
+    const st = (src[KEY] ??= {});
+    if (st.companion?.target !== mesh || st.companion.destroyed) { st.companion = makeCompanion(mesh, "penumbraAdd"); st.companion._pnLight = true; }
+    placeCompanion(st.companion);
+  }
+}
+
 /** Switch the mask on or off for a source. Returns "patched/layers" (for the log). */
 function setEnabled(source, on) {
   const st = (source[KEY] ??= {});
@@ -2528,7 +2554,7 @@ const shaderFailures = {};
 /** How often a mesh got its shader swapped at draw time (for diagnose()). */
 const shaderSwaps = { count: 0 };
 
-const MASK_UNIFORMS = () => ({ penumbraMask: PIXI.Texture.WHITE, penumbraEnabled: 0, penumbraRect: new Float32Array([0, 0, 1, 1]) });
+const MASK_UNIFORMS = () => ({ penumbraMask: PIXI.Texture.WHITE, penumbraEnabled: 0, penumbraRect: new Float32Array([0, 0, 1, 1]), penumbraAdd: 0 });
 
 /**
  * The fragment source a shader class builds. v14 builds it in the static

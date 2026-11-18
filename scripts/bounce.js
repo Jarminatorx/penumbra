@@ -31,7 +31,7 @@
  * placeable and wall heights through softHooks.
  */
 
-import { MODULE_ID, makeLogger, readFlag, flagField, wrapPath, lightKind, softHooks, visualized, quality, qualityLevel, debugOn, isInteracting, isLookOnly, previewedSetting, liveSwitch } from "./shared.js";
+import { MODULE_ID, makeLogger, readFlag, flagField, wrapPath, lightKind, softHooks, visualized, quality, qualityLevel, debugOn, isInteracting, isLookOnly, previewedSetting, liveSwitch, lightBlend, makeCompanion, placeCompanion } from "./shared.js";
 import * as geo from "./bounce-geometry.js";
 import { parallelLitPolygon } from "./directional-geometry.js";
 import { goboTint } from "./gobo.js";
@@ -1004,7 +1004,8 @@ function destroyField() {
   for (const k of ["mesh", "wallMesh", "colourMesh"]) { try { fieldState[k]?.destroy({ children: true }); } catch { /* gone */ } }
   try { fieldState.field?.destroy(); } catch { /* gone */ }
   try { fieldState.floorTex?.destroy(true); } catch { /* gone */ }
-  Object.assign(fieldState, { mesh: null, wallMesh: null, colourMesh: null, field: null, floorTex: null, floorSrc: null, key: null, container: null, colourIn: null });
+  try { fieldState.fillCompanion?.parent?.removeChild(fieldState.fillCompanion); } catch { /* gone */ }
+  Object.assign(fieldState, { fillCompanion: null, mesh: null, wallMesh: null, colourMesh: null, field: null, floorTex: null, floorSrc: null, key: null, container: null, colourIn: null });
 }
 
 /** What each bouncing light gives the field: its lit shape, falloff and colour × Strength × Brightness. */
@@ -1137,6 +1138,10 @@ function fieldMesh(f) {
   // take the brightest of it and the glow, and the glow would vanish there).
   const last = (c, ...ms) => { if (!c?.addChild) return; for (const m of ms) if (m.parent !== c || c.children.at(-1) !== ms.at(-1)) { c.addChild(...ms); break; } };
   last(container, fieldState.mesh, fieldState.wallMesh);
+  // Lights adding up (0.49): the fill's companion just before it (adds its share over the lights).
+  const adding = lightBlend() > 0;
+  if (adding && fieldState.fillCompanion?.target !== fieldState.mesh) { fieldState.fillCompanion?.parent?.removeChild(fieldState.fillCompanion); fieldState.fillCompanion = makeCompanion(fieldState.mesh, "uAdd"); }
+  if (fieldState.fillCompanion) placeCompanion(fieldState.fillCompanion, adding);
   const colour = canvas.effects?.coloration?.lights ?? canvas.effects?.coloration ?? null;
   last(colour, fieldState.colourMesh);
   fieldState.container = container;
@@ -1194,6 +1199,7 @@ function fieldTick() {
   if (mesh) {
     const dark = colorRGB(canvas.colors?.ambientDarkness) ?? [0, 0, 0], bright = colorRGB(canvas.colors?.ambientBrightest) ?? [1, 1, 1];
     const show = fieldState.lights > 0 || fieldState.settle > 0;
+
     for (const m of [fieldState.mesh, fieldState.wallMesh, fieldState.colourMesh]) {
       const u = m.shader.uniforms;
       u.uField = f.drawn; u.uFar = f.far; u.uEmit = f.emissionFine; u.uShown = f.shown; u.uShownOn = m === fieldState.mesh ? 1 : 0; u.uRoom = m === fieldState.mesh ? look.room : 0; u.uWalls = f.wallsTexture; u.uWallMask = f.wallMask; u.uFieldTexel = f.texel; Object.assign(u, f.wallReading);

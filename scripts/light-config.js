@@ -1065,7 +1065,7 @@ function snapLights() {
     if (mode === "free") return { x: Math.round(point.x), y: Math.round(point.y) };
     const M = CONST.GRID_SNAPPING_MODES, grid = canvas.grid;
     if (!M || !grid || grid.isGridless || typeof grid.getSnappedPoint !== "function") return core;
-    return grid.getSnappedPoint(point, { mode: M.CENTER | M.VERTEX | M.CORNER | M.SIDE_MIDPOINT, resolution: mode === "finer" ? 4 : 2 });
+    return grid.getSnappedPoint(point, fineSnap(mode));
   }, path => console.warn(`${MODULE_ID} | light config | can't patch ${path}: lights snap as in core`));
   // 0.48: core's light drag doesn't ask the layer (AmbientLight#_onDragLeftMove moves its copies with
   // \`shape.move(…, { snap })\`, which snaps on the grid itself), so the wrapper above never ran while dragging. While
@@ -1075,6 +1075,15 @@ function snapLights() {
       return withLightSnap(() => wrapped(...args));
     }, path => console.warn(`${MODULE_ID} | light config | can't patch ${path}: dragged lights snap as in core`));
   }
+}
+
+/**
+ * The grid snapping for "fine" (a quarter square) and "finer" (an eighth): the vertices of a grid 4 or 8 times as
+ * fine. (0.48 asked for centres and vertices at resolution 2: v14 snaps those to half squares, as core already did.)
+ */
+function fineSnap(mode) {
+  const M = CONST.GRID_SNAPPING_MODES;
+  return { mode: M.VERTEX, resolution: mode === "finer" ? 8 : 4 };
 }
 
 /** The grid's getSnappedPoint as the light snapping setting says, for the length of fn (then put back). */
@@ -1091,12 +1100,32 @@ export function withLightSnap(fn) {
     if (!point) return orig.call(this, point, behavior, ...rest);
     if (mode === "free") return { x: Math.round(point.x), y: Math.round(point.y) };
     if (!M) return orig.call(this, point, behavior, ...rest);
-    return orig.call(this, point, { ...(behavior ?? {}), mode: M.CENTER | M.VERTEX | M.CORNER | M.SIDE_MIDPOINT, resolution: mode === "finer" ? 4 : 2 }, ...rest);
+    return orig.call(this, point, { ...(behavior ?? {}), ...fineSnap(mode) }, ...rest);
   };
   try { return fn(); }
   finally {
     if (own) grid.getSnappedPoint = orig; else delete grid.getSnappedPoint;
     delete grid._penumbraSnapping;
+  }
+}
+
+/**
+ * The sheet's Dim and Bright follow the light's radius while it's dragged on the canvas (0.49): core's radius
+ * handle changes the drag copy's radii; the open sheet's boxes show them, written as values only (no input
+ * event, so nothing is saved by the sheet: the drop saves as core does).
+ */
+function followRadius(light) {
+  if (!sessions.size || !light?.document) return;
+  const id = light.document.id, c = light.document.config ?? {};
+  for (const s of sessions.values()) {
+    if (s.doc?.id !== id || !s.root?.isConnected) continue;
+    for (const k of ["dim", "bright"]) {
+      const v = Number(c[k]);
+      const el = s.root.querySelector(`[name="config.${k}"]`);
+      if (!el || !Number.isFinite(v) || Number(el.value) === v) continue;
+      try { el.value = v; } catch { /* read-only */ }
+      for (const i of el.querySelectorAll?.("input") ?? []) i.value = v;
+    }
   }
 }
 
@@ -1164,6 +1193,7 @@ export function init() {
   replaceCorePreview();
   snapLights();
   Hooks.on("refreshAmbientLight", onRefreshForDrag);
+  Hooks.on("refreshAmbientLight", followRadius);
   softShadows.setSheetUI(sectionUI);
   Hooks.on("renderAmbientLightConfig", onRender);
   Hooks.on("closeAmbientLightConfig", onSheetClose);

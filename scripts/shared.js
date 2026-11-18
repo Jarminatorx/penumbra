@@ -44,6 +44,59 @@ export const running = new Set();
 /** game.settings.get for this module. */
 export const getSetting = key => game.settings.get(MODULE_ID, key);
 
+/** How much lights add up (general.lightBlend, the settings window's unsaved value first): 0 core … 1 eased. */
+export function lightBlend() {
+  let v = 0;
+  try { v = Number(previewedSetting("general.lightBlend")); } catch { /* not registered (tests) */ }
+  return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0;
+}
+
+/*
+ * Lights adding up (0.49). Core draws every light into the illumination layer brightest-wins (MAX). A light's
+ * companion is drawn just before it: the light again, giving only its share above the darkness (× how much lights
+ * add up, uniform `uniform`), blended dst + src × (1 − dst), so it adds what fits over what's there. The light
+ * itself then draws as core does (MAX). A light alone looks as in core; over another, out = max(s, t + k·s·(1 − t))
+ * (as shares of the room above the darkness): 0 core, 1 eased (two half lights: three quarters). Never darker.
+ */
+const COMPANION_BLEND = 7172;
+export function companionBlendMode(renderer) {
+  const modes = renderer.state.blendModes;
+  if (!modes[COMPANION_BLEND]) {
+    const gl = renderer.gl;
+    modes[COMPANION_BLEND] = [gl.ONE_MINUS_DST_COLOR, gl.ONE, gl.ZERO, gl.ONE];
+    const pm = globalThis.PIXI?.utils?.premultiplyBlendMode;
+    if (pm) { pm[0][COMPANION_BLEND] = COMPANION_BLEND; pm[1][COMPANION_BLEND] = COMPANION_BLEND; }
+  }
+  return COMPANION_BLEND;
+}
+let Companion = null;
+/** A companion for a light's mesh (drawn through the mesh's own draw, with its uniform and blend swapped meanwhile). */
+export function makeCompanion(target, uniform) {
+  Companion ??= class extends (globalThis.PIXI?.Container ?? class {}) {
+    render(renderer) {
+      const t = this.target, k = lightBlend(), u = t?.shader?.uniforms;
+      if (!(k > 0) || !t || t.destroyed || !t.visible || !t.renderable || !(t.worldAlpha > 0) || !u || !(this.uniform in u)) return;
+      const was = u[this.uniform], blend = t.blendMode;
+      renderer.batch.flush();
+      try { u[this.uniform] = k; t.blendMode = companionBlendMode(renderer); t._render(renderer); renderer.batch.flush(); }
+      finally { u[this.uniform] = was; t.blendMode = blend; }
+    }
+  };
+  const c = new Companion();
+  c.target = target; c.uniform = uniform; c.eventMode = "none"; c._pnCompanion = true;
+  return c;
+}
+/** Put a companion just before its target in the target's container (same sort keys); out if `on` is false. */
+export function placeCompanion(c, on = true) {
+  const t = c?.target, box = t?.parent;
+  if (!on || !box || t.destroyed) { c?.parent?.removeChild(c); return; }
+  for (const k of ["zIndex", "sort", "elevation", "sortLayer"]) if (k in t && c[k] !== t[k]) { try { c[k] = t[k]; } catch { /* read-only */ } }
+  const i = box.children.indexOf(t);
+  if (box.children[i - 1] === c) return;
+  if (c.parent) c.parent.removeChild(c);
+  box.addChildAt(c, box.children.indexOf(t));
+}
+
 /** Is a feature switched on for this world (its master toggle)? */
 export function featureOn(feature) {
   try { return getSetting(`${feature}.enabled`) !== false; }
@@ -211,6 +264,14 @@ export function registerGeneralSettings() {
       4: "PENUMBRA.General.Quality.L4", 5: "PENUMBRA.General.Quality.L5"
     },
     onChange: () => Hooks.callAll("penumbraQuality", qualityLevel())
+  });
+  // Lights adding up (0.49): 0 as core (only the brightest light at each point), 1 each light's own part added
+  // over the others, eased (never past full). Drawing only: what tokens can see doesn't change.
+  game.settings.register(MODULE_ID, "general.lightBlend", {
+    name: "PENUMBRA.General.LightBlend.Name",
+    hint: "PENUMBRA.General.LightBlend.Hint",
+    scope: "world", config: true, type: Number, default: 0, range: { min: 0, max: 1, step: 0.05 },
+    onChange: () => Hooks.callAll("penumbraLightBlend", lightBlend())
   });
   game.settings.register(MODULE_ID, "general.debug", {
     name: "PENUMBRA.General.Debug.Name",

@@ -1005,5 +1005,22 @@ float penumbraVisibility(vec2 uv) {
   return mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
 }
 `;
-  return `${src.slice(0, mainIdx)}${glsl}\n${src.slice(mainIdx, close)}\n  ${out} *= penumbraVisibility(vUvs);\n${src.slice(close)}`;
+  // Lights adding up (0.49): Foundry's illumination ends with mix(darkness, light, depth) and keeps the brightest
+  // light at each point. Drawn as a light's companion (shared.js makeCompanion: penumbraAdd = how much lights add
+  // up), the light gives only its own part above the darkness, as a share of the room left above it, × that.
+  const MIX = /mix\(\s*computedBackgroundColor\s*,\s*finalColor\s*,\s*depth\s*\)/g;
+  let body = src.slice(mainIdx, close);
+  let add = "";
+  if (MIX.test(body)) {
+    body = body.replace(MIX, "penumbraMix(computedBackgroundColor, finalColor, depth)");
+    add = `
+uniform float penumbraAdd;   // 0: as core; > 0: drawn as the light's companion, its share × this
+vec3 penumbraMix(vec3 bg, vec3 c, float d) {
+  vec3 m = mix(bg, c, d);
+  if (penumbraAdd <= 0.0) return m;
+  return clamp(max(m - bg, vec3(0.0)) / max(vec3(1.0) - bg, vec3(1e-3)), 0.0, 1.0) * penumbraAdd;
+}
+`;
+  }
+  return `${src.slice(0, mainIdx)}${glsl}${add}\n${body}\n  ${out} *= penumbraVisibility(vUvs);\n${src.slice(close)}`;
 }

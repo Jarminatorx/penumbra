@@ -780,6 +780,7 @@ uniform sampler2D uEmit;     // where light lands (BounceField#emission)
 uniform sampler2D uShown;    // the fill as shown (BounceField#shown)
 uniform float uShownOn;
 uniform float uLitShade;     // how much less lit walls add where it does (0 = as much, 1 = none on full light)
+uniform float uAdd;          // lights adding up (0.49): 0 as core; > 0 drawn as the fill's companion, its share × this
 ${WALLS_GLSL}
 void main() {
   // Dither (about one 8-bit step): a dark, wide gradient doesn't band.
@@ -806,6 +807,8 @@ void main() {
   float b = uCap * pow(knee(peak / max(uCap, 1e-4)), uLiftExp);
   vec3 hue = peak > 1e-4 ? m / peak : vec3(1.0);
   vec3 c = mix(uDark, uBright * mix(vec3(1.0), hue, uHue), b) + n;
+  // Lights adding up (0.49): drawn as its companion, the fill's own share above the darkness × how much.
+  if (uAdd > 0.0) c = clamp(max(c - uDark, vec3(0.0)) / max(vec3(1.0) - uDark, vec3(1e-3)), 0.0, 1.0) * uAdd;
   gl_FragColor = vec4(max(c, vec3(0.0)), 1.0);
 }`;
 
@@ -815,7 +818,7 @@ export function fieldLightShader(uniforms = {}) {
     uField: PIXI.Texture.WHITE, uWalls: PIXI.Texture.EMPTY, uWallMask: PIXI.Texture.EMPTY, uPart: 0, uLiftExp: 1,
     uDark: new Float32Array([0, 0, 0]), uBright: new Float32Array([1, 1, 1]), uGain: 1, uCap: 0.75, uHue: 0.7,
     uFieldTexel: new Float32Array([1 / 256, 1 / 256]), uLines: PIXI.Texture.EMPTY, uLineTexel: new Float32Array([1 / 512, 1 / 512]),
-    uFar: PIXI.Texture.EMPTY, uRoom: 0, uEmit: PIXI.Texture.EMPTY, uLitShade: 0.7, uShown: PIXI.Texture.EMPTY, uShownOn: 0,
+    uFar: PIXI.Texture.EMPTY, uRoom: 0, uEmit: PIXI.Texture.EMPTY, uLitShade: 0.7, uShown: PIXI.Texture.EMPTY, uShownOn: 0, uAdd: 0,
     uNear: PIXI.Texture.EMPTY, uSegs: PIXI.Texture.EMPTY, uSegSize: new Float32Array([1, 1]), uFieldSize: new Float32Array([1, 1]), ...uniforms
   });
 }
