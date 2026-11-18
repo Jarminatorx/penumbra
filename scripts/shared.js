@@ -198,7 +198,7 @@ export function debugOn() {
  * own). Cleared when the window closes; saving applies them as usual.
  */
 const settingsPreview = new Map();
-const PREVIEW_PREFIXES = ["volumes.", "bounce."];
+const PREVIEW_PREFIXES = ["volumes.", "bounce.", "general.lightBlend"];   // 0.49.2: Lights add up too
 
 /** A setting's value, the settings window's unsaved one first. */
 export function previewedSetting(key) {

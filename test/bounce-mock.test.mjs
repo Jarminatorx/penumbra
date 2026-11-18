@@ -441,6 +441,21 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
   check(before > 0 && during === 0 && ours().length === before, `settings window: Bounce off previews live, back when closed unsaved (${before} → ${during} → ${ours().length})`);
   check(registered["bounce.enabled"].requiresReload === false && typeof registered["bounce.enabled"].onChange === "function", "started: the Bounce switch needs no reload");
 }
+// 0.49.2: Lights add up previews live from the settings window too (it's a general setting).
+{
+  const { lightBlend } = await import("../scripts/shared.js");
+  const handlers = [], heard = [];
+  Hooks.on("penumbraSettingsPreview", k => heard.push(k));
+  const root = { dataset: {}, addEventListener: (t, f) => handlers.push(f) };
+  Hooks.callAll("renderSettingsConfig", {}, root);
+  const slider = { type: "range", value: "0.6", getAttribute: () => "penumbra.general.lightBlend" };
+  slider.closest = () => slider;
+  const before = lightBlend();
+  handlers[0]({ target: slider });
+  const during = lightBlend();
+  Hooks.callAll("closeSettingsConfig", {});
+  check(before === 0 && during === 0.6 && heard.includes("general.lightBlend") && lightBlend() === 0, `settings window: Lights add up previews live (${before} → ${during} → ${lightBlend()})`);
+}
 
 // Field mode (0.33): switching to it drops the room planner's lights; the field's inputs come from the same lights
 // and walls (its GPU side: bounce-field.test.mjs).

@@ -709,12 +709,20 @@ function patchFieldOutline() {
   wrapPath("foundry.canvas.placeables.AmbientLight.prototype._refreshField", function (wrapped, ...args) {
     const src = this.lightSource, st = src?.[KEY];
     const shown = st?.detectShape ?? st?.hardShape;
-    if (!src || !shown || src.shape === shown) return wrapped(...args);
-    const wide = src.shape;
-    src.shape = shown;
-    try { return wrapped(...args); }
-    finally { src.shape = wide; }
+    let out;
+    if (!src || !shown || src.shape === shown) out = wrapped(...args);
+    else {
+      const wide = src.shape;
+      src.shape = shown;
+      try { out = wrapped(...args); }
+      finally { src.shape = wide; }
+    }
+    // Only on selected lights (0.49.2; core draws every light's outline on the Lighting layer), and on a drag copy.
+    if (!this.controlled && !this.isPreview) this.field?.clear?.();
+    return out;
   }, path => logOnce(`nopath-${path}`, `${path} not found; not wrapped`));
+  // Selecting or releasing a light draws its outline again.
+  Hooks.on("controlAmbientLight", light => { try { light?.renderFlags?.set?.({ refreshField: true }); } catch { /* gone */ } });
 }
 
 /* -------------------------------------------- */

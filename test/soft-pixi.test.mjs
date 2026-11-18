@@ -93,7 +93,7 @@ class EffectsCanvasGroup {
   lightSources = new Map();
   testInsideLight(p) { return [...this.lightSources.values()].some(s => s.shape.contains(p.x, p.y)); }
 }
-class AmbientLight { _refreshField() { this.fieldPoints = this.lightSource?.shape?.points?.length; } }
+class AmbientLight { constructor() { this.field = { cleared: 0, clear() { this.cleared++; } }; } _refreshField() { this.fieldPoints = this.lightSource?.shape?.points?.length; } }
 window.foundry = { canvas: { sources: { PointLightSource }, groups: { EffectsCanvasGroup }, placeables: { AmbientLight } }, utils: { hasProperty: () => false } };
 const app = new PIXI.Application({ width: 64, height: 64, antialias: false });
 window.canvas = {
@@ -168,7 +168,9 @@ const result = await page.evaluate(async () => {
     out.detectFar = canvas.effects.testInsideLight({ x: 20, y: 350 });       // in range, outside the reach
     out.restored = src.shape.points.length === 192;
     const al = new foundry.canvas.placeables.AmbientLight(); al.lightSource = src; al._refreshField();
-    out.outline = { points: al.fieldPoints, restored: src.shape.points.length === 192 };
+    const unselectedCleared = al.field.cleared;
+    al.controlled = true; al._refreshField();
+    out.outline = { points: al.fieldPoints, restored: src.shape.points.length === 192, unselectedCleared, selectedKept: al.field.cleared === unselectedCleared };
   }
   // A later uniform refresh must keep the mask on.
   src._updateCommonUniforms(src.layers.illumination.shader);
@@ -731,7 +733,7 @@ expect(result.idle && result.idle.texture == null && !result.idle.meshVisible, `
 expect(result.shapeIsCircle && /detect union 9/.test(result.shape.info ?? "") && result.shape.areas.detect > result.shape.areas.hard,
   `source.shape = the light's circle (same class/edges); detection shape = bulb reach (${JSON.stringify(result.shape)})`);
 expect(result.detectPenumbra === true && result.detectFar === false && result.restored, "testInsideLight uses the bulb's reach, and the circle is restored after");
-expect(result.outline?.points > 0 && result.outline.points !== 192 && result.outline.restored, `the light's outline on the Lighting layer is the shape that counts as lit, not the wide circle (${JSON.stringify(result.outline)})`);
+expect(result.outline?.points > 0 && result.outline.points !== 192 && result.outline.restored && result.outline.unselectedCleared === 1 && result.outline.selectedKept, `the light's outline on the Lighting layer is the shape that counts as lit, not the wide circle, and only on a selected light (${JSON.stringify(result.outline)})`);
 expect(result.meshIsLitShape, "render mesh built from the light's shape");
 {
   // Light at (20,100), radius 450, bright 300 → full potential to 300 px, fading to 0 at 450.
