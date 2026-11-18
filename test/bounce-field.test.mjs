@@ -256,7 +256,7 @@ check(sealed < 0.002, `sealed room: no bounce from the directional light (max me
   const readFar = () => page.evaluate(() => T.read(T.field.far, 2));
   await reset(); await run([patch(sx, sy)], fieldWalls(), SETTLE);
   const vr = await readFar();
-  const near = at(vr, sx + 1.5 * g, sy), farIn = at(vr, Math.min(...xs) + 0.8 * g, Math.min(...ys) + 0.8 * g);
+  const near = at(vr, sx + 1.5 * g, sy), farIn = at(vr, Math.max(...xs) - 0.8 * g, Math.max(...ys) - 0.8 * g)   // (its north-west corner is cut off by a slanted wall outside: a closed place of its own);
   const outside = Math.max(at(vr, Math.min(...xs) - 0.5 * g, sy), at(vr, Math.max(...xs) + 0.5 * g, sy));
   const ox = 8 * g, oy = 44 * g;
   await reset(); await run([patch(ox, oy)], fieldWalls(), SETTLE);
@@ -264,6 +264,24 @@ check(sealed < 0.002, `sealed room: no bounce from the directional light (max me
   const openFar = at(vo, ox + 3 * g, oy);
   check(near > 0.01 && farIn > 0.6 * near && openFar < 0.25 * farIn && outside < 0.1 * near,
     `room layer: a closed room fills evenly, open ground hardly, nothing through the walls (near ${near.toFixed(3)}, far corner ${farIn.toFixed(3)}, open ${openFar.toFixed(3)}, outside ${outside.toFixed(3)})`);
+}
+// 6c. A closed-off place no light reaches (0.46): a pillar a square across in a patch of light shows no bounce inside
+//     (the spread leaked some in through its walls), and the light round it is untouched.
+{
+  const cx = 30 * g, cy = 44 * g, r = 0.5 * g;
+  const pillar = [[cx - r, cy - r, cx + r, cy - r], [cx + r, cy - r, cx + r, cy + r], [cx + r, cy + r, cx - r, cy + r], [cx - r, cy + r, cx - r, cy - r]]
+    .map(([ax, ay, bx, by]) => ({ ax, ay, bx, by, block: 1 }));
+  const ring = [cx - 4 * g, cy - 4 * g, cx + 4 * g, cy - 4 * g, cx + 4 * g, cy + 4 * g, cx - 4 * g, cy + 4 * g];
+  const hole = [cx - r, cy - r, cx + r, cy - r, cx + r, cy + r, cx - r, cy + r];
+  // Light all round it, none inside: four strips round the pillar.
+  const polys = [[cx - 4 * g, cy - 4 * g, cx + 4 * g, cy - 4 * g, cx + 4 * g, cy - r, cx - 4 * g, cy - r], [cx - 4 * g, cy + r, cx + 4 * g, cy + r, cx + 4 * g, cy + 4 * g, cx - 4 * g, cy + 4 * g],
+    [cx - 4 * g, cy - r, cx - r, cy - r, cx - r, cy + r, cx - 4 * g, cy + r], [cx + r, cy - r, cx + 4 * g, cy - r, cx + 4 * g, cy + r, cx + r, cy + r]];
+  await reset();
+  await run([{ kind: "flat", polygons: polys, color: [1, 1, 1] }], [...fieldWalls(), ...pillar], SETTLE);
+  const v = await page.evaluate(() => { T.field.resolve(1, 0.75, 1, 4); return T.read(T.field.shown, 2); });
+  const at = (x, y) => v[Math.floor(y / info.px) * info.w + Math.floor(x / info.px)];
+  const inside = at(cx, cy), out = at(cx + 2 * g, cy);
+  check(inside < 0.002 && out > 0.05, `a closed-off pillar: nothing inside, the light round it kept (inside ${inside.toFixed(4)}, beside ${out.toFixed(3)})`);
 }
 // 7. Lit walls (0.35): a long slanted wall, light landing on one side of it only (and a strip of shade beside it).
 //    The glow is on the lit side, fading out from the wall; nothing on the dark side; even along the wall (no teeth

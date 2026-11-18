@@ -453,6 +453,7 @@ uniform sampler2D uFarW;
 uniform sampler2D uW;
 uniform vec2 uFarTexel;
 uniform vec2 uFarUv;     // near uv → far uv
+uniform sampler2D uDark;  // places no light reaches, closed off by walls (0.46): no room layer there either
 void main() {
   if (texture2D(uW, vUv).r > 0.6) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
   vec2 fu = vUv * uFarUv;
@@ -478,7 +479,7 @@ void main() {
     s += k * texture2D(uFar, cu).rgb;
     n += k;
   }
-  gl_FragColor = vec4(n > 1e-3 ? s / n : texture2D(uFar, fu).rgb, 1.0);
+  gl_FragColor = vec4((n > 1e-3 ? s / n : texture2D(uFar, fu).rgb) * (1.0 - texture2D(uDark, vUv).r), 1.0);
 }`;
 
 /** A copy, sampled at the target's cell centres (the far grid from the near one: a 2 × 2 average). */
@@ -504,7 +505,8 @@ uniform float uKeep;       // how much of it stays (a gentle fade; 0 = none)
 uniform vec2 uTexel;
 vec3 shown();
 uniform sampler2D uEnc;     // the room layer: × how enclosed (white for the fill)
-void main() { gl_FragColor = vec4(mix(shown() * texture2D(uEnc, vUv).r, texture2D(uPrev, vUv).rgb, uKeep), 1.0); }
+uniform sampler2D uDark;    // 1 where walls close off a place no light lands in (0.46): nothing shown there
+void main() { gl_FragColor = vec4(mix(shown() * texture2D(uEnc, vUv).r * (1.0 - texture2D(uDark, vUv).r), texture2D(uPrev, vUv).rgb, uKeep), 1.0); }
 vec3 shown() {
   float self = 1.0 - texture2D(uW, vUv).r;
   vec3 m = texture2D(uM, vUv).rgb;
@@ -640,6 +642,95 @@ vec3 fillAll(sampler2D m, sampler2D w, vec2 uv) {
 float knee(float x) { return x / pow(1.0 + x * x * x * x, 0.25); }`;
 
 /** The bounce as a lift for Soft Shadows' overlay: R = G = its brightness (8-bit). */
+/**
+ * The fill as shown (0.46): near + room × far, read wall-aware (fillAll), worked out once per update as finely as
+ * the wall lines (FS), instead of per screen pixel every frame. Then softened (BLUR_FRAG) before drawing.
+ */
+const SHOW_FRAG = `
+precision highp float;
+varying vec2 vUv;
+uniform sampler2D uM;
+uniform sampler2D uW;
+${WALLS_GLSL}
+uniform sampler2D uDarkFine;   // closed-off dark places, as fine (DARK_*): nothing shown there
+void main() { gl_FragColor = vec4(max(fillAll(uM, uW, vUv), vec3(0.0)) * (1.0 - texture2D(uDarkFine, vUv).r), 1.0); }`;
+
+/**
+ * Closed-off dark places as fine as the wall lines (0.46): a fine cell is dark if its field cell is and the way to
+ * that cell's centre crosses no wall (DARK_SEED_FRAG), then grown a fine cell at a time where no wall is crossed
+ * (DARK_GROW_FRAG). Reading cells wall-aware can reach past a tiny place's walls (a pillar a cell across); this
+ * catches every pixel in it.
+ */
+const DARK_SEED_FRAG = `
+precision highp float;
+varying vec2 vUv;
+uniform sampler2D uDarkCells;
+${DMAP_GLSL}
+void main() {
+  vec2 p = vUv * uFieldSize;
+  vec2 c = floor(p) + 0.5;
+  float dark = texture2D(uDarkCells, c / uFieldSize).r;
+  float pid = wallAt(vUv);
+  if (dark > 0.5 && pid > 0.5 && crosses(wallSeg(pid), p, c)) dark = 0.0;
+  gl_FragColor = vec4(step(0.5, dark), 0.0, 0.0, 1.0);
+}`;
+const DARK_GROW_FRAG = `
+precision highp float;
+varying vec2 vUv;
+uniform sampler2D uT;
+uniform vec2 uTexel;
+${DMAP_GLSL}
+void main() {
+  if (texture2D(uT, vUv).r > 0.5) { gl_FragColor = vec4(1.0, 0.0, 0.0, 1.0); return; }
+  vec2 p = vUv * uFieldSize;
+  float pid = wallAt(vUv);
+  vec4 ps = pid > 0.5 ? wallSeg(pid) : vec4(0.0);
+  float dark = 0.0;
+  for (int k = 0; k < 4; k++) {
+    vec2 o = k == 0 ? vec2(1.0, 0.0) : k == 1 ? vec2(-1.0, 0.0) : k == 2 ? vec2(0.0, 1.0) : vec2(0.0, -1.0);
+    vec2 q = vUv + o * uTexel;
+    if (texture2D(uT, q).r < 0.5) continue;
+    vec2 qc = q * uFieldSize;
+    if (pid > 0.5 && crosses(ps, p, qc)) continue;
+    float qid = wallAt(q);
+    if (qid > 0.5 && qid != pid && crosses(wallSeg(qid), p, qc)) continue;
+    dark = 1.0;
+  }
+  gl_FragColor = vec4(dark, 0.0, 0.0, 1.0);
+}`;
+
+/**
+ * A small blur that never crosses a wall (0.46): 7 taps along one axis, a tap left out if this point's nearest
+ * wall (the distance map) stands between them, or the tap's own. Smooths what wall-aware reading leaves (ropes
+ * along a wall the light grazes, specks in corners), with the wall edge kept sharp.
+ */
+const BLUR_FRAG = `
+precision highp float;
+varying vec2 vUv;
+uniform sampler2D uT;
+uniform vec2 uDir;      // one fine cell along the axis (uv)
+${DMAP_GLSL}
+void main() {
+  vec2 p = vUv * uFieldSize;
+  float pid = wallAt(vUv);
+  vec4 ps = pid > 0.5 ? wallSeg(pid) : vec4(0.0);
+  vec3 s = vec3(0.0);
+  float n = 0.0;
+  for (int i = -3; i <= 3; i++) {
+    int ai = i < 0 ? -i : i;
+    float k = ai == 0 ? 0.24 : ai == 1 ? 0.2 : ai == 2 ? 0.12 : 0.06;
+    vec2 q = vUv + float(i) * uDir;
+    if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) continue;
+    vec2 qc = q * uFieldSize;
+    if (pid > 0.5 && i != 0 && crosses(ps, p, qc)) continue;
+    float qid = wallAt(q);
+    if (qid > 0.5 && qid != pid && i != 0 && crosses(wallSeg(qid), p, qc)) continue;
+    s += k * texture2D(uT, q).rgb;
+    n += k;
+  }
+  gl_FragColor = vec4(n > 0.0 ? s / n : texture2D(uT, vUv).rgb, 1.0);
+}`;
+
 const LUM_FRAG = `
 precision highp float;
 varying vec2 vUv;
@@ -649,9 +740,10 @@ uniform sampler2D uW;
 uniform float uK;
 uniform float uCap;
 uniform float uLiftExp;
+uniform sampler2D uShown;
 ${WALLS_GLSL}
 void main() {
-  vec3 m = fillAll(uM, uW, vUv) * uK;
+  vec3 m = litWalls(uShown, uW, vUv) * uK;
   float f = max(m.r, max(m.g, m.b));
   f = uCap * pow(knee(f / max(uCap, 1e-4)), uLiftExp);
   vec3 lw = litWalls(uWalls, uW, vUv);
@@ -683,6 +775,8 @@ uniform float uCap;
 uniform float uHue;
 uniform float uLiftExp;
 uniform sampler2D uEmit;     // where light lands (BounceField#emission)
+uniform sampler2D uShown;    // the fill as shown (BounceField#shown)
+uniform float uShownOn;
 uniform float uLitShade;     // how much less lit walls add where it does (0 = as much, 1 = none on full light)
 ${WALLS_GLSL}
 void main() {
@@ -701,7 +795,8 @@ void main() {
     gl_FragColor = vec4(max(c + n, vec3(0.0)), 1.0);
     return;
   }
-  vec3 m = max(fillAll(uField, uWallMask, vUv) * uGain, vec3(0.0));
+  // The fill as shown (0.46: worked out once per update, finely; else read here as before).
+  vec3 m = max((uShownOn > 0.5 ? litWalls(uShown, uWallMask, vUv) : fillAll(uField, uWallMask, vUv)) * uGain, vec3(0.0));
   float peak = max(m.r, max(m.g, m.b));
   float b = uCap * pow(knee(peak / max(uCap, 1e-4)), uLiftExp);
   vec3 hue = peak > 1e-4 ? m / peak : vec3(1.0);
@@ -715,7 +810,7 @@ export function fieldLightShader(uniforms = {}) {
     uField: PIXI.Texture.WHITE, uWalls: PIXI.Texture.EMPTY, uWallMask: PIXI.Texture.EMPTY, uPart: 0, uLiftExp: 1,
     uDark: new Float32Array([0, 0, 0]), uBright: new Float32Array([1, 1, 1]), uGain: 1, uCap: 0.75, uHue: 0.7,
     uFieldTexel: new Float32Array([1 / 256, 1 / 256]), uLines: PIXI.Texture.EMPTY, uLineTexel: new Float32Array([1 / 512, 1 / 512]),
-    uFar: PIXI.Texture.EMPTY, uRoom: 0, uEmit: PIXI.Texture.EMPTY, uLitShade: 0.7,
+    uFar: PIXI.Texture.EMPTY, uRoom: 0, uEmit: PIXI.Texture.EMPTY, uLitShade: 0.7, uShown: PIXI.Texture.EMPTY, uShownOn: 0,
     uNear: PIXI.Texture.EMPTY, uSegs: PIXI.Texture.EMPTY, uSegSize: new Float32Array([1, 1]), uFieldSize: new Float32Array([1, 1]), ...uniforms
   });
 }
@@ -784,7 +879,7 @@ export class BounceField {
     this.wallsMesh = new PIXI.Mesh(this.quad, this.wallsShader);
     this.softShader = PIXI.Shader.from(VERT, SOFT_FRAG, { uT: this.F, uW: this.W, uTexel: texel });
     this.softMesh = new PIXI.Mesh(this.quad, this.softShader);
-    this.dispShader = PIXI.Shader.from(VERT, DISP_FRAG, { uM: this.M[0], uW: this.W, uPrev: this.D[1], uKeep: this.opts.keep, uTexel: texel, uEnc: PIXI.Texture.WHITE });
+    this.dispShader = PIXI.Shader.from(VERT, DISP_FRAG, { uM: this.M[0], uW: this.W, uPrev: this.D[1], uKeep: this.opts.keep, uTexel: texel, uEnc: PIXI.Texture.WHITE, uDark: PIXI.Texture.EMPTY });
     this.dispMesh = new PIXI.Mesh(this.quad, this.dispShader);
     this.lum = null;   // made with the fine lines (below): as fine as they are
     this.texel = texel;
@@ -841,13 +936,27 @@ export class BounceField {
     this.encMesh = new PIXI.Mesh(this.farUnit, this.encShader);
     this.farStepShader = PIXI.Shader.from(VERT, FAR_STEP_FRAG, { uM: this.FG[0], uE: this.FE, uW: this.FW, uC: this.FC, uTexel: this.farTexel, uAOpen: 0.5, uARoom: 0.99 });
     this.farStepMesh = new PIXI.Mesh(this.farUnit, this.farStepShader);
-    this.farDispShader = PIXI.Shader.from(VERT, DISP_FRAG, { uM: this.FG[0], uW: this.FW, uPrev: this.FE, uKeep: 0, uTexel: this.farTexel, uEnc: this.FC });
+    this.farDispShader = PIXI.Shader.from(VERT, DISP_FRAG, { uM: this.FG[0], uW: this.FW, uPrev: this.FE, uKeep: 0, uTexel: this.farTexel, uEnc: this.FC, uDark: PIXI.Texture.EMPTY });
     this.farDispMesh = new PIXI.Mesh(this.farUnit, this.farDispShader);
     this.encStale = true;
     this.setRoomReach(this.opts.roomReach, this.opts.openReach);
     this.lumShader = PIXI.Shader.from(VERT, LUM_FRAG, { uM: this.D[0], uWalls: this.F, uW: this.W, uK: 1, uCap: 0.75, uLiftExp: 1, uFieldTexel: texel, uLines: this.L, uLineTexel: this.lineTexel,
       uFar: this.FU, uRoom: 0, uNear: this.N[0], uSegs: this.segs, uSegSize: this.segSize, uFieldSize: this.fieldSize });
-    this.upsShader = PIXI.Shader.from(VERT, UPS_FRAG, { uFar: this.FD, uFarW: this.FW, uW: this.W, uFarTexel: this.farTexel, uFarUv: this.farUv });
+    this.upsShader = PIXI.Shader.from(VERT, UPS_FRAG, { uFar: this.FD, uFarW: this.FW, uW: this.W, uFarTexel: this.farTexel, uFarUv: this.farUv, uDark: PIXI.Texture.EMPTY });
+    // The fill as shown, as fine as the wall lines (0.46): SHOW_FRAG then BLUR_FRAG across and down.
+    this.FS = [fineMake(), fineMake()];
+    const fineRead = { uFieldTexel: texel, uLines: this.L, uLineTexel: this.lineTexel, uNear: this.N[0], uSegs: PIXI.Texture.EMPTY, uSegSize: this.segSize, uFieldSize: this.fieldSize };
+    this.showShader = PIXI.Shader.from(VERT, SHOW_FRAG, { uM: this.D[0], uW: this.W, uFar: this.FU, uRoom: 0, uDarkFine: PIXI.Texture.EMPTY, ...fineRead });
+    const darkTex = () => PIXI.RenderTexture.create({ width: this.lineScale * w, height: this.lineScale * h, scaleMode: PIXI.SCALE_MODES.NEAREST });
+    this.DF = [darkTex(), darkTex()];
+    this.darkSeedShader = PIXI.Shader.from(VERT, DARK_SEED_FRAG, { uDarkCells: PIXI.Texture.EMPTY, ...fineRead });
+    this.darkSeedMesh = new PIXI.Mesh(this.nearQuad, this.darkSeedShader);
+    this.darkGrowShader = PIXI.Shader.from(VERT, DARK_GROW_FRAG, { uT: this.DF[0], uTexel: this.lineTexel, ...fineRead });
+    this.darkGrowMesh = new PIXI.Mesh(this.nearQuad, this.darkGrowShader);
+    this.showMesh = new PIXI.Mesh(this.nearQuad, this.showShader);
+    this.blurShader = PIXI.Shader.from(VERT, BLUR_FRAG, { uT: this.FS[0], uDir: new Float32Array([this.lineTexel[0], 0]), ...fineRead });
+    this.blurMesh = new PIXI.Mesh(this.nearQuad, this.blurShader);
+    this.dark = null;   // the closed-off dark places (setEmission), a field-sized texture
     this.upsMesh = new PIXI.Mesh(this.quad, this.upsShader);
     // The overlay's lift as fine as the wall lines (0.43): at the field's own grid its edge along a slanted wall was
     // a staircase in Soft Shadows' overlay, whatever the bounce's own drawing did.
@@ -989,6 +1098,7 @@ export class BounceField {
     this.renderer.render(this.world, { renderTexture: this.L, clear: true });
     if (lineMesh) { this.world.removeChildren(); lineMesh.shader.destroy?.(); lineMesh.destroy(); geom.destroy(); }
     this.nearestWalls(segments);
+    this.closedPlaces(segments);
     this.world.scale.set(1 / this.px);
     this.world.position.set(-this.rect.x / this.px, -this.rect.y / this.px);
     this.world.removeChildren();
@@ -1093,6 +1203,7 @@ export class BounceField {
     this.world.position.set(-this.rect.x / this.px, -this.rect.y / this.px);
     this.world.removeChildren();
     for (const m of meshes) m.destroy({ children: true });
+    this.darkPlaces(lights);
     // The room layer's emission: the same, on its coarser grid.
     this.renderer.render(this.copyMesh, { renderTexture: this.FE, clear: true });
     this.wallsStale = true;
@@ -1189,10 +1300,142 @@ export class BounceField {
 
   /** The bounce's brightness into `lum` (R = G, 8-bit): what Soft Shadows' overlay is lifted by. */
   resolve(k = 1, cap = 0.75, liftExp = 1, room = 0) {
+    // The fill as shown, finely, then softened without crossing walls (0.46).
+    const su = this.showShader.uniforms;
+    su.uM = this.drawn; su.uFar = this.FU; su.uRoom = room; su.uNear = this.N[this.ncur]; su.uSegs = this.segs;
+    this.renderer.render(this.showMesh, { renderTexture: this.FS[0], clear: false });
+    const bu = this.blurShader.uniforms;
+    bu.uNear = this.N[this.ncur]; bu.uSegs = this.segs;
+    bu.uT = this.FS[0]; bu.uDir[0] = this.lineTexel[0]; bu.uDir[1] = 0;
+    this.renderer.render(this.blurMesh, { renderTexture: this.FS[1], clear: false });
+    bu.uT = this.FS[1]; bu.uDir[0] = 0; bu.uDir[1] = this.lineTexel[1];
+    this.renderer.render(this.blurMesh, { renderTexture: this.FS[0], clear: false });
     const u = this.lumShader.uniforms;
-    u.uM = this.drawn; u.uK = k; u.uCap = cap; u.uLiftExp = liftExp; u.uRoom = room;
+    u.uM = this.drawn; u.uK = k; u.uCap = cap; u.uLiftExp = liftExp; u.uRoom = room; u.uShown = this.FS[0];
     this.renderer.render(this.lumMesh, { renderTexture: this.lum, clear: false });
     return this.lum;
+  }
+
+  /** The fill as shown (after resolve): near + room × far, finely, softened without crossing walls. Drawn × gain. */
+  get shown() { return this.FS[0]; }
+
+  /**
+   * Places walls close off (0.46): the field's cells joined wherever the way between neighbours crosses no fully
+   * blocking wall. Worked out when walls change; which of them light reaches, when light changes (darkPlaces).
+   */
+  closedPlaces(segments) {
+    const { w, h, px, rect } = this;
+    const walls = segments.filter(s => (s.block ?? 1) >= 0.99).map(s => [(s.ax - rect.x) / px, (s.ay - rect.y) / px, (s.bx - rect.x) / px, (s.by - rect.y) / px]);
+    // Walls by the cells their box covers (cells are 1 apart, centres at i + 0.5).
+    const buckets = new Map();
+    walls.forEach((q, n) => {
+      const i0 = Math.max(0, Math.floor(Math.min(q[0], q[2]) - 1)), i1 = Math.min(w - 1, Math.floor(Math.max(q[0], q[2]) + 1));
+      const j0 = Math.max(0, Math.floor(Math.min(q[1], q[3]) - 1)), j1 = Math.min(h - 1, Math.floor(Math.max(q[1], q[3]) + 1));
+      if ((i1 - i0 + 1) * (j1 - j0 + 1) > 20000) {
+        // A long slanted wall: walk along it instead of its whole box.
+        const len = Math.hypot(q[2] - q[0], q[3] - q[1]), steps = Math.ceil(len * 2) + 1;
+        for (let k = 0; k <= steps; k++) {
+          const x = q[0] + (q[2] - q[0]) * k / steps, y = q[1] + (q[3] - q[1]) * k / steps;
+          for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+            const i = Math.floor(x) + di, j = Math.floor(y) + dj;
+            if (i < 0 || j < 0 || i >= w || j >= h) continue;
+            const key = j * w + i; if (!buckets.has(key)) buckets.set(key, new Set()); buckets.get(key).add(n);
+          }
+        }
+        return;
+      }
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const key = j * w + i; if (!buckets.has(key)) buckets.set(key, new Set()); buckets.get(key).add(n); }
+    });
+    const cr = (ax, ay, bx, by, cx, cy) => (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+    const crosses = (q, px0, py0, px1, py1) => {
+      const d1 = cr(q[0], q[1], q[2], q[3], px0, py0), d2 = cr(q[0], q[1], q[2], q[3], px1, py1);
+      const d3 = cr(px0, py0, px1, py1, q[0], q[1]), d4 = cr(px0, py0, px1, py1, q[2], q[3]);
+      return d1 * d2 <= 0 && d3 * d4 < 0;
+    };
+    const blocked = (a, b) => {
+      const ax = a % w + 0.5, ay = Math.floor(a / w) + 0.5, bx = b % w + 0.5, by = Math.floor(b / w) + 0.5;
+      const seen = new Set([...(buckets.get(a) ?? []), ...(buckets.get(b) ?? [])]);
+      for (const n of seen) if (crosses(walls[n], ax, ay, bx, by)) return true;
+      return false;
+    };
+    // Union-find over the cells.
+    const parent = new Int32Array(w * h).map((_, i) => i);
+    const find = i => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const a = j * w + i;
+      if (i + 1 < w && !blocked(a, a + 1)) { const x = find(a), y = find(a + 1); if (x !== y) parent[x] = y; }
+      if (j + 1 < h && !blocked(a, a + w)) { const x = find(a), y = find(a + w); if (x !== y) parent[x] = y; }
+    }
+    const comp = new Int32Array(w * h), members = new Map();
+    for (let a = 0; a < w * h; a++) { const r = find(a); comp[a] = r; if (!members.has(r)) members.set(r, []); members.get(r).push(a); }
+    this.places = { comp, members };
+    this.darkKey = null;
+  }
+
+  /**
+   * Which closed places no light reaches (0.46): a place is dark unless some light's lit shape covers one of its
+   * cells (the centre or a point near a corner). Dark places show no bounce at all (a pillar's core, a sealed room),
+   * where the spread, a cell or two wide at its walls, leaked some in.
+   */
+  darkPlaces(lights) {
+    if (!this.places) return;
+    const { w, h, px, rect } = this, { comp, members } = this.places;
+    const polys = [];
+    for (const l of lights) for (const poly of l.polygons ?? []) {
+      if (!(poly?.length >= 6)) continue;
+      const c = new Float64Array(poly.length);
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (let i = 0; i < poly.length; i += 2) {
+        c[i] = (poly[i] - rect.x) / px; c[i + 1] = (poly[i + 1] - rect.y) / px;
+        x0 = Math.min(x0, c[i]); x1 = Math.max(x1, c[i]); y0 = Math.min(y0, c[i + 1]); y1 = Math.max(y1, c[i + 1]);
+      }
+      polys.push({ c, x0, y0, x1, y1 });
+    }
+    const inside = (c, x, y) => {
+      let k = false;
+      for (let i = 0, j = c.length - 2; i < c.length; j = i, i += 2) {
+        if ((c[i + 1] > y) !== (c[j + 1] > y) && x < (c[j] - c[i]) * (y - c[i + 1]) / (c[j + 1] - c[i + 1]) + c[i]) k = !k;
+      }
+      return k;
+    };
+    const pts = [[0.5, 0.5], [0.15, 0.15], [0.85, 0.15], [0.15, 0.85], [0.85, 0.85]];
+    const lit = new Set();
+    for (const [root, cells] of members) {
+      // Spread out over the place (a stride), so a big lit place is found lit after a few tests.
+      const n = cells.length, stride = [7919, 7927, 7933].find(p => n % p !== 0);
+      search: for (let q = 0; q < n; q++) {
+        const a = cells[(q * stride) % n];
+        const ci = a % w, cj = Math.floor(a / w);
+        for (const p of polys) {
+          if (ci + 1 < p.x0 || ci > p.x1 || cj + 1 < p.y0 || cj > p.y1) continue;
+          for (const [ox, oy] of pts) if (inside(p.c, ci + ox, cj + oy)) { lit.add(root); break search; }
+        }
+      }
+    }
+    const data = new Uint8Array(w * h * 4);
+    let any = false;
+    for (let a = 0; a < w * h; a++) if (!lit.has(comp[a])) { data[a * 4] = 255; data[a * 4 + 3] = 255; any = true; } else data[a * 4 + 3] = 255;
+    const key = any ? [...members.keys()].filter(r => !lit.has(r)).join(",") : "";
+    if (key === this.darkKey) return;
+    this.darkKey = key;
+    this.dark?.destroy(true);
+    this.dark = any ? PIXI.Texture.fromBuffer(data, w, h, { scaleMode: PIXI.SCALE_MODES.NEAREST }) : null;
+    this.dispShader.uniforms.uDark = this.dark ?? PIXI.Texture.EMPTY;
+    this.upsShader.uniforms.uDark = this.dark ?? PIXI.Texture.EMPTY;
+    // As fine as the wall lines: seeded from the cells, grown a fine cell at a time (a cell across: lineScale + 2).
+    if (!this.dark) { this.showShader.uniforms.uDarkFine = PIXI.Texture.EMPTY; return; }
+    const ds = this.darkSeedShader.uniforms;
+    ds.uDarkCells = this.dark; ds.uNear = this.N[this.ncur]; ds.uSegs = this.segs;
+    this.renderer.render(this.darkSeedMesh, { renderTexture: this.DF[0], clear: true });
+    const dg = this.darkGrowShader.uniforms;
+    dg.uNear = this.N[this.ncur]; dg.uSegs = this.segs;
+    let cur = 0;
+    for (let i = 0; i < this.lineScale + 2; i++) {
+      dg.uT = this.DF[cur];
+      this.renderer.render(this.darkGrowMesh, { renderTexture: this.DF[1 - cur], clear: true });
+      cur = 1 - cur;
+    }
+    this.showShader.uniforms.uDarkFine = this.DF[cur];
   }
 
   /** Where light lands (E): drawing reads it to put lit walls mostly on the shade. */
@@ -1207,7 +1450,8 @@ export class BounceField {
   destroy() {
     for (const t of [this.E, this.F, this.F2, this.W, this.L, ...this.M, ...this.D, this.lum, this.FE, this.FW, this.FC, ...this.FG, this.FD, this.FU, ...this.N]) t.destroy(true);
     if (this.segs !== PIXI.Texture.EMPTY) this.segs.destroy(true);
-    this.jumpMesh.destroy(); this.nearQuad.destroy(); this.EF.destroy(true);
+    this.jumpMesh.destroy(); this.nearQuad.destroy(); this.EF.destroy(true); this.FS.forEach(t => t.destroy(true)); this.DF.forEach(t => t.destroy(true)); this.dark?.destroy(true); this.darkSeedMesh.destroy(); this.darkGrowMesh.destroy();
+    this.showMesh.destroy(); this.blurMesh.destroy();
     if (this.splatMesh) { this.splatMesh.destroy(); this.splatGeom?.destroy(); }
     for (const m of [this.softMesh, this.stepMesh, this.wallsMesh, this.dispMesh, this.lumMesh, this.copyMesh, this.encMesh, this.farStepMesh, this.farDispMesh, this.upsMesh]) m.destroy();
     this.quad.destroy(); this.farQuad.destroy(); this.farUnit.destroy(); this.lumQuad.destroy();
