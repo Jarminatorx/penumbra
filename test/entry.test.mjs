@@ -37,7 +37,7 @@ const errorsShown = [];
 globalThis.ui = { notifications: { warn: (m, o) => warnings.push([m, o]), info() {}, error: (m, o) => errorsShown.push([m, o]) } };
 globalThis.CONST = { KEYBINDING_PRECEDENCE: { PRIORITY: 0 }, GRID_SNAPPING_MODES: { CENTER: 1, VERTEX: 2, CORNER: 4, SIDE_MIDPOINT: 8 } };
 class PointLightSource { _createShapes() {} _configureShaders() { return {}; } _updateGeometry() {} _drawMesh() {} _updateCommonUniforms() {} initialize() {} destroy() {} }
-class AmbientLight { initializeLightSource() {} _getLightSourceData() { const d = this.document ?? {}; return { x: d.x, y: d.y, bright: 20, dim: 40 }; } _isLightSourceDisabled() { return false; } }
+class AmbientLight { _onDragLeftMove(e) { this.dragged = canvas.grid.getSnappedPoint({ x: e.x, y: e.y }, { mode: 3 }); } _onDragLeftDrop() {} initializeLightSource() {} _getLightSourceData() { const d = this.document ?? {}; return { x: d.x, y: d.y, bright: 20, dim: 40 }; } _isLightSourceDisabled() { return false; } }
 Math.clamp = (v, a, b) => Math.min(Math.max(v, a), b); Math.toRadians = d => d * Math.PI / 180;
 globalThis.canvas = { scene: { lights: { get: () => null } }, level: null, dimensions: { size: 100, distance: 5, distancePixels: 20, sceneRect: { x: 0, y: 0, width: 1000, height: 1000, right: 1000, bottom: 1000 }, rect: { x: -500, y: -500, width: 2000, height: 2000, right: 1500, bottom: 1500 } } };
 const original = { pls: PointLightSource.prototype.initialize, al: AmbientLight.prototype.initializeLightSource };
@@ -97,6 +97,25 @@ if (LIBWRAPPER) {
   delete stored["penumbra.lightConfig.dragSnap"];
   check(fine.fine === 2 && snapCalls[0].mode === 15 && core.core && free.x === 123 && free.y === 78 && finer.fine === 4,
     `light drag snapping: fine by default, finer, as core, or free (${JSON.stringify([fine, core, free, finer])})`);
+}
+// 0.48: core's drag snaps on the grid itself (never asks the layer): the grid's snapping is ours while a light is dragged.
+{
+  const calls = [];
+  const grid = { isGridless: false, getSnappedPoint(p, o) { calls.push(o); return { x: Math.round(p.x / 50) * 50, y: Math.round(p.y / 50) * 50, res: o.resolution ?? 1 }; } };
+  canvas.grid = grid;
+  const light = new AmbientLight();
+  light._onDragLeftMove({ x: 123.4, y: 77.7 });
+  const fine = light.dragged;
+  stored["penumbra.lightConfig.dragSnap"] = "free";
+  light._onDragLeftMove({ x: 123.4, y: 77.7 });
+  const free = light.dragged;
+  stored["penumbra.lightConfig.dragSnap"] = "core";
+  light._onDragLeftMove({ x: 123.4, y: 77.7 });
+  const core = light.dragged;
+  delete stored["penumbra.lightConfig.dragSnap"];
+  const after = grid.getSnappedPoint({ x: 123.4, y: 77.7 }, { mode: 3 });
+  check(fine.res === 2 && calls[0].mode === 15 && free.x === 123 && free.y === 78 && core.res === 1 && calls.at(-1).mode === 3 && after.res === 1 && !Object.hasOwn(grid, "_penumbraSnapping"),
+    `a dragged light snaps by the setting through the grid, put back after (${JSON.stringify([fine, free, core, after])})`);
 }
 
 const keys = Object.keys(registered);

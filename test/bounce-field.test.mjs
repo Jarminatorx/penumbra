@@ -283,6 +283,22 @@ check(sealed < 0.002, `sealed room: no bounce from the directional light (max me
   const inside = at(cx, cy), out = at(cx + 2 * g, cy);
   check(inside < 0.002 && out > 0.05, `a closed-off pillar: nothing inside, the light round it kept (inside ${inside.toFixed(4)}, beside ${out.toFixed(3)})`);
 }
+// 6d (0.48). Soft Shadows' overlay lift drawn as a mesh in world coordinates (per overlay pixel): the same as the lum texture.
+{
+  const res = await page.evaluate(() => {
+    const f = T.field, r = f.renderer;
+    const rt = PIXI.RenderTexture.create({ width: f.w, height: f.h });
+    const holder = new PIXI.Container(); holder.scale.set(1 / f.px); holder.addChild(f.liftDisplay);
+    r.render(holder, { renderTexture: rt, clear: true });
+    holder.removeChild(f.liftDisplay);
+    const a = T.read(rt, 1), b = T.read(f.lum, 1);
+    rt.destroy(true);
+    let sa = 0, sb = 0, d = 0;
+    for (let i = 0; i < a.length; i++) { sa += a[i]; sb += b[i]; d = Math.max(d, Math.abs(a[i] - b[i])); }
+    return { ma: sa / a.length, mb: sb / b.length, d };
+  });
+  check(res.mb > 0.001 && Math.abs(res.ma - res.mb) < 0.1 * res.mb, `the overlay's lift drawn per pixel matches its texture (mean ${res.ma.toFixed(4)} vs ${res.mb.toFixed(4)}, most apart ${res.d.toFixed(3)})`);
+}
 // 7. Lit walls (0.35): a long slanted wall, light landing on one side of it only (and a strip of shade beside it).
 //    The glow is on the lit side, fading out from the wall; nothing on the dark side; even along the wall (no teeth
 //    from its stair-steps); the strip of shade at its foot is lifted by the wall's lit face beyond it.

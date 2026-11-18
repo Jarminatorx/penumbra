@@ -1464,7 +1464,7 @@ export function init() {
   softHooks.extraLifts = () => {
     const f = fieldState.field;
     if (!fieldMode() || !f || !fieldState.mesh?.visible) return [];
-    return [{ texture: f.lum, x: f.rect.x, y: f.rect.y, width: f.rect.width, height: f.rect.height }];
+    return [{ texture: f.lum, display: f.liftDisplay, x: f.rect.x, y: f.rect.y, width: f.rect.width, height: f.rect.height }];
   };
   for (const h of ["createWall", "updateWall", "deleteWall"]) Hooks.on(h, () => wallsMoving());
   // Slow Doors (with its hook): a door's edges change while it slides; areas are re-checked once it stops.

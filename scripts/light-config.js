@@ -1067,6 +1067,37 @@ function snapLights() {
     if (!M || !grid || grid.isGridless || typeof grid.getSnappedPoint !== "function") return core;
     return grid.getSnappedPoint(point, { mode: M.CENTER | M.VERTEX | M.CORNER | M.SIDE_MIDPOINT, resolution: mode === "finer" ? 4 : 2 });
   }, path => console.warn(`${MODULE_ID} | light config | can't patch ${path}: lights snap as in core`));
+  // 0.48: core's light drag doesn't ask the layer (AmbientLight#_onDragLeftMove moves its copies with
+  // \`shape.move(…, { snap })\`, which snaps on the grid itself), so the wrapper above never ran while dragging. While
+  // a light is dragged or dropped, the grid's own snapping is ours (Shift: core passes snap off, nothing is asked).
+  for (const m of ["_onDragLeftMove", "_onDragLeftDrop"]) {
+    wrapPath(`foundry.canvas.placeables.AmbientLight.prototype.${m}`, function (wrapped, ...args) {
+      return withLightSnap(() => wrapped(...args));
+    }, path => console.warn(`${MODULE_ID} | light config | can't patch ${path}: dragged lights snap as in core`));
+  }
+}
+
+/** The grid's getSnappedPoint as the light snapping setting says, for the length of fn (then put back). */
+export function withLightSnap(fn) {
+  let mode = "core";
+  try { mode = game.settings.get(MODULE_ID, "lightConfig.dragSnap"); } catch { /* not registered */ }
+  const grid = canvas?.grid;
+  if (mode === "core" || !grid || grid.isGridless || typeof grid.getSnappedPoint !== "function" || grid._penumbraSnapping) return fn();
+  const own = Object.prototype.hasOwnProperty.call(grid, "getSnappedPoint");
+  const orig = grid.getSnappedPoint;
+  const M = CONST.GRID_SNAPPING_MODES;
+  grid._penumbraSnapping = true;
+  grid.getSnappedPoint = function (point, behavior, ...rest) {
+    if (!point) return orig.call(this, point, behavior, ...rest);
+    if (mode === "free") return { x: Math.round(point.x), y: Math.round(point.y) };
+    if (!M) return orig.call(this, point, behavior, ...rest);
+    return orig.call(this, point, { ...(behavior ?? {}), mode: M.CENTER | M.VERTEX | M.CORNER | M.SIDE_MIDPOINT, resolution: mode === "finer" ? 4 : 2 }, ...rest);
+  };
+  try { return fn(); }
+  finally {
+    if (own) grid.getSnappedPoint = orig; else delete grid.getSnappedPoint;
+    delete grid._penumbraSnapping;
+  }
 }
 
 /*

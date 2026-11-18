@@ -151,6 +151,7 @@ export function init() {
 
   patchLightSource();
   patchDetection();
+  patchFieldOutline();
   installHooks();
   softHooks.finishShapes = finishShapes;
   // For Bounce: a wall's bottom / top (Wall Height, the default wall height),
@@ -691,6 +692,23 @@ function patchDetection() {
     }
     try { return wrapped(...args); }
     finally { for (const [src, wide] of swapped) src.shape = wide; }
+  }, path => logOnce(`nopath-${path}`, `${path} not found; not wrapped`));
+}
+
+/**
+ * The light's outline on the Lighting layer (core draws its shape: with soft shadows that's the wide circle every
+ * shadow is drawn into, 0.48): drawn from the shape that counts as lit instead, so it shows where the shadows are,
+ * as with soft shadows off.
+ */
+function patchFieldOutline() {
+  wrapPath("foundry.canvas.placeables.AmbientLight.prototype._refreshField", function (wrapped, ...args) {
+    const src = this.lightSource, st = src?.[KEY];
+    const shown = st?.detectShape ?? st?.hardShape;
+    if (!src || !shown || src.shape === shown) return wrapped(...args);
+    const wide = src.shape;
+    src.shape = shown;
+    try { return wrapped(...args); }
+    finally { src.shape = wide; }
   }, path => logOnce(`nopath-${path}`, `${path} not found; not wrapped`));
 }
 
@@ -2296,6 +2314,13 @@ function composeOverlay(renderer) {
   overlayState.extra ??= [];
   let ex = 0;
   for (const x of softHooks.extraLifts?.() ?? []) {
+    // A display in world coordinates (0.48, Bounce's lift worked out per overlay pixel): drawn as it is.
+    if (x?.display && !x.display.destroyed) {
+      x.display.visible = true; x.display.blendMode = blend;
+      g.addChild(x.display);
+      hardN++;
+      continue;
+    }
     if (!x?.texture || x.texture.baseTexture?.destroyed) continue;
     const sp = overlayState.extra[ex] ??= new PIXI.Sprite(x.texture);
     ex++;
