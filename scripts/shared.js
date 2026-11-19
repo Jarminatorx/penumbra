@@ -51,6 +51,23 @@ export function lightBlend() {
   return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0;
 }
 
+/**
+ * A light's brightness on the curve (0.50, general.brightnessAt = L): the share of its light above the darkness
+ * it shows, × this, from its Brightness (Luminosity) v. Wanted: v^p with p so that 0.5 gives L (L 0.25: v², 1 stays
+ * full). Core already gives 2v up to 0.5 (and full above, overexposing the map past that): the factor is
+ * v^p ÷ min(1, 2v), never past 1. L = 1: 1 everywhere (core).
+ */
+export function brightnessScale(v) {
+  let L = 1;
+  try { L = Number(previewedSetting("general.brightnessAt")); } catch { /* not registered (tests) */ }
+  if (!(L > 0) || L >= 1) return 1;
+  v = Number(v);
+  if (!Number.isFinite(v)) v = 0.5;
+  if (!(v > 0)) return 0;
+  const p = Math.log(L) / Math.log(0.5);
+  return Math.min(1, Math.max(0, Math.pow(Math.min(1, v), p) / Math.min(1, 2 * v)));
+}
+
 /*
  * Lights adding up (0.49). Core draws every light into the illumination layer brightest-wins (MAX). A light's
  * companion is drawn just before it: the light again, giving only its share above the darkness (× how much lights
@@ -198,7 +215,7 @@ export function debugOn() {
  * own). Cleared when the window closes; saving applies them as usual.
  */
 const settingsPreview = new Map();
-const PREVIEW_PREFIXES = ["volumes.", "bounce.", "general.lightBlend"];   // 0.49.2: Lights add up too
+const PREVIEW_PREFIXES = ["volumes.", "bounce.", "general.lightBlend", "general.brightnessAt"];   // 0.49.2: Lights add up too; 0.50: Brightness at 0.5
 
 /** A setting's value, the settings window's unsaved one first. */
 export function previewedSetting(key) {
@@ -271,6 +288,14 @@ export function registerGeneralSettings() {
     name: "PENUMBRA.General.LightBlend.Name",
     hint: "PENUMBRA.General.LightBlend.Hint",
     scope: "world", config: true, type: Number, default: 0, range: { min: 0, max: 1, step: 0.05 },
+    onChange: () => Hooks.callAll("penumbraLightBlend", lightBlend())
+  });
+  // A light's Brightness on a curve (0.50): how bright a light at Brightness 0.5 shows the map (1 = core: full);
+  // Brightness 1 is always full. Lights start dimmer and have room to add up where they overlap.
+  game.settings.register(MODULE_ID, "general.brightnessAt", {
+    name: "PENUMBRA.General.BrightnessAt.Name",
+    hint: "PENUMBRA.General.BrightnessAt.Hint",
+    scope: "world", config: true, type: Number, default: 1, range: { min: 0.1, max: 1, step: 0.05 },
     onChange: () => Hooks.callAll("penumbraLightBlend", lightBlend())
   });
   game.settings.register(MODULE_ID, "general.debug", {

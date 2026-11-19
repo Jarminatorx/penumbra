@@ -50,7 +50,7 @@ import {
   WEDGE_VERT, WEDGE_VERT_HULL, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
 } from "./soft-geometry.js";
 import {
-  MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, visualized, quality, debugOn, lightBlend, makeCompanion, placeCompanion
+  MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, visualized, quality, debugOn, lightBlend, makeCompanion, placeCompanion, brightnessScale
 } from "./shared.js";
 
 const FEATURE = "softShadows";
@@ -149,10 +149,14 @@ export function init() {
   Hooks.on("penumbraDebug", v => { debug = v; reinit(); });
   Hooks.on("penumbraQuality", () => { overlayState.dirty = true; reinit(); });
   // How lights combine changed (saved, or previewed in the settings window): every light's uniforms and blend again.
-  const reblend = () => { syncCompanions(); if (canvas?.ready) canvas.perception.update({ refreshLighting: true }); };
+  const reblend = () => {
+    syncCompanions();
+    for (const src of canvas?.effects?.lightSources?.values?.() ?? []) { try { applyBrightness(src); } catch { /* not ours */ } }
+    if (canvas?.ready) canvas.perception.update({ refreshLighting: true });
+  };
   Hooks.on("penumbraLightBlend", reblend);
   Hooks.on("lightingRefresh", () => { try { syncCompanions(); } catch (err) { console.error(`${MODULE_ID} | soft-shadows | lights adding up`, err); } });
-  Hooks.on("penumbraSettingsPreview", key => { if (!key || key === "general.lightBlend") reblend(); });
+  Hooks.on("penumbraSettingsPreview", key => { if (!key || key === "general.lightBlend" || key === "general.brightnessAt") reblend(); });
 
   patchLightSource();
   patchDetection();
@@ -2475,6 +2479,28 @@ function applyMaskUniforms(source, shaders = layerShaders(source)) {
     u.penumbraMask = on ? st.rt : PIXI.Texture.WHITE;
     u.penumbraRect = on && st.uvRect ? st.uvRect : new Float32Array([0, 0, 1, 1]);
   }
+  applyBrightness(source, shaders);
+}
+
+/**
+ * A light's Brightness on its curve (0.50, general.brightnessAt): its illumination's part above the darkness
+ * (penumbraLevelCut, in penumbraMix) and its coloration's tint (penumbraTintCut) × brightnessScale(its Brightness). The
+ * background layer (the map brightened past 0.5) is left as core. Never the global light. An illumination shader
+ * without the hook gets the tint instead (brightest-wins keeps the darkness under it).
+ */
+function applyBrightness(source, shaders) {
+  const global = !source || source.isGlobal || /global/i.test(source.constructor?.name ?? "");
+  const doc = source?.object?.document;
+  const lum = source?.data?.luminosity ?? doc?.config?.luminosity ?? doc?.light?.luminosity ?? 0.5;
+  const k = global ? 1 : brightnessScale(lum);
+  for (const [id, layer] of Object.entries(source?.layers ?? {})) {
+    const sh = layer?.shader ?? layer?.mesh?.shader;
+    const u = sh?.uniforms;
+    if (!u || !("penumbraLevelCut" in u) || (shaders && !shaders.includes(sh))) continue;
+    const mixes = id === "illumination" && String(sh.program?.fragmentSrc ?? "").includes("penumbraMix(");
+    u.penumbraLevelCut = mixes ? 1 - k : 0;
+    u.penumbraTintCut = id === "coloration" || (id === "illumination" && !mixes) ? 1 - k : 0;
+  }
 }
 
 /**
@@ -2562,7 +2588,7 @@ const shaderFailures = {};
 /** How often a mesh got its shader swapped at draw time (for diagnose()). */
 const shaderSwaps = { count: 0 };
 
-const MASK_UNIFORMS = () => ({ penumbraMask: PIXI.Texture.WHITE, penumbraEnabled: 0, penumbraRect: new Float32Array([0, 0, 1, 1]), penumbraAdd: 0 });
+const MASK_UNIFORMS = () => ({ penumbraMask: PIXI.Texture.WHITE, penumbraEnabled: 0, penumbraRect: new Float32Array([0, 0, 1, 1]), penumbraAdd: 0, penumbraLevelCut: 0, penumbraTintCut: 0 });
 
 /**
  * The fragment source a shader class builds. v14 builds it in the static

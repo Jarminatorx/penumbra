@@ -168,6 +168,12 @@ const result = await page.evaluate(async () => {
     out.detectFar = canvas.effects.testInsideLight({ x: 20, y: 350 });       // in range, outside the reach
     out.restored = src.shape.points.length === 192;
     const al = new foundry.canvas.placeables.AmbientLight(); al.lightSource = src; al._refreshField();
+    game.settings.set("penumbra", "general.brightnessAt", 0.25);
+    for (const l of Object.values(src.layers)) src._updateCommonUniforms(l.shader);
+    out.curve = Object.fromEntries(Object.entries(src.layers).map(([k, l]) => [k, [1 - l.shader.uniforms.penumbraLevelCut, 1 - l.shader.uniforms.penumbraTintCut]]));
+    game.settings.set("penumbra", "general.brightnessAt", 1);
+    for (const l of Object.values(src.layers)) src._updateCommonUniforms(l.shader);
+    out.curveCore = Object.values(src.layers).every(l => l.shader.uniforms.penumbraLevelCut === 0 && l.shader.uniforms.penumbraTintCut === 0);
     const unselectedCleared = al.field.cleared;
     al.controlled = true; al._refreshField();
     out.outline = { points: al.fieldPoints, restored: src.shape.points.length === 192, unselectedCleared, selectedKept: al.field.cleared === unselectedCleared };
@@ -733,6 +739,9 @@ expect(result.idle && result.idle.texture == null && !result.idle.meshVisible, `
 expect(result.shapeIsCircle && /detect union 9/.test(result.shape.info ?? "") && result.shape.areas.detect > result.shape.areas.hard,
   `source.shape = the light's circle (same class/edges); detection shape = bulb reach (${JSON.stringify(result.shape)})`);
 expect(result.detectPenumbra === true && result.detectFar === false && result.restored, "testInsideLight uses the bulb's reach, and the circle is restored after");
+{ const c = result.curve ?? {};
+  expect(c.coloration?.[1] === 0.25 && c.background?.[0] === 1 && c.background?.[1] === 1 && c.illumination?.[1] === 0.25 && result.curveCore,
+    `Brightness at 0.5 = 0.25: a light at Brightness 0.5 has its tint (and, without the hook, its illumination) × 0.25; the background layer as core; 1 puts it all back (${JSON.stringify(c)})`); }
 expect(result.outline?.points > 0 && result.outline.points !== 192 && result.outline.restored && result.outline.unselectedCleared === 1 && result.outline.selectedKept, `the light's outline on the Lighting layer is the shape that counts as lit, not the wide circle, and only on a selected light (${JSON.stringify(result.outline)})`);
 expect(result.meshIsLitShape, "render mesh built from the light's shape");
 {

@@ -1015,12 +1015,15 @@ float penumbraVisibility(vec2 uv) {
     body = body.replace(MIX, "penumbraMix(computedBackgroundColor, finalColor, depth)");
     add = `
 uniform float penumbraAdd;   // 0: as core; > 0: drawn as the light's companion, its share × this
+uniform float penumbraLevelCut; // 0.50: the light's part above the darkness × (1 − this) (Brightness on its curve; 0 = core)
 vec3 penumbraMix(vec3 bg, vec3 c, float d) {
-  vec3 m = mix(bg, c, d);
+  vec3 m = bg + (mix(bg, c, d) - bg) * (1.0 - penumbraLevelCut);
   if (penumbraAdd <= 0.0) return m;
   return clamp(max(m - bg, vec3(0.0)) / max(vec3(1.0) - bg, vec3(1e-3)), 0.0, 1.0) * penumbraAdd;
 }
 `;
   }
-  return `${src.slice(0, mainIdx)}${glsl}${add}\n${body}\n  ${out} *= penumbraVisibility(vUvs);\n${src.slice(close)}`;
+  // penumbraTintCut (0.50): the coloration layer's tint × (1 − this): the light's level on the Brightness curve
+  // (0 = core: a shader built without it, unset, is left as it was).
+  return `${src.slice(0, mainIdx)}${glsl}\nuniform float penumbraTintCut;${add}\n${body}\n  ${out}.rgb *= 1.0 - penumbraTintCut;\n  ${out} *= penumbraVisibility(vUvs);\n${src.slice(close)}`;
 }

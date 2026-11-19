@@ -52,11 +52,11 @@ const res = await page.evaluate(async ({ frag }) => {
   const bg = [0.1, 0.1, 0.1];
   // How much lights add up: the setting, as the companions read it.
   globalThis.game = { settings: { get: () => globalThis.__k } };
-  const run = (k, cols) => {
+  const run = (k, cols, level = 1) => {
     globalThis.__k = k;
     const box = new PIXI.Container();
     for (const c of cols) {
-      const m = new PIXI.Mesh(quad, PIXI.Shader.from(vert, frag, { uBg: new Float32Array(bg), uCol: new Float32Array(c), uDepth: 1, penumbraAdd: 0, penumbraEnabled: 0, penumbraMask: PIXI.Texture.WHITE, penumbraRect: new Float32Array([0, 0, 1, 1]) }));
+      const m = new PIXI.Mesh(quad, PIXI.Shader.from(vert, frag, { uBg: new Float32Array(bg), uCol: new Float32Array(c), uDepth: 1, penumbraAdd: 0, penumbraLevelCut: 1 - level, penumbraTintCut: 0, penumbraEnabled: 0, penumbraMask: PIXI.Texture.WHITE, penumbraRect: new Float32Array([0, 0, 1, 1]) }));
       m.blendMode = 7171;
       box.addChild(m);
       placeCompanion(makeCompanion(m, "penumbraAdd"));
@@ -75,7 +75,8 @@ const res = await page.evaluate(async ({ frag }) => {
     core: run(0, [g(0.55), g(0.55)]), one: run(1, [g(0.55)]), oneHalf: run(0.5, [g(0.55)]),
     two: run(1, [g(0.55), g(0.55)]), twoHalf: run(0.5, [g(0.55), g(0.55)]),
     dimOverBright: run(1, [g(0.82), g(0.19)]), brightOverDim: run(1, [g(0.19), g(0.82)]),
-    colours: run(1, [[0.82, 0.37, 0.1], [0.1, 0.37, 0.82]]), none: run(1, [g(0.1), g(0.1)])
+    colours: run(1, [[0.82, 0.37, 0.1], [0.1, 0.37, 0.82]]), none: run(1, [g(0.1), g(0.1)]),
+    quarter: run(0, [g(1)], 0.25), quarterTwo: run(1, [g(1), g(1)], 0.25), half: run(1, [g(1), g(1)], 0.5)
   };
 }, { frag });
 await browser.close();
@@ -87,6 +88,8 @@ check(near(v("two"), 0.775), `1: two half lights give three quarters of the way 
 check(near(v("twoHalf"), 0.1 + 0.9 * (0.5 + 0.5 * 0.5 * 0.5)), `0.5: half way between (0.1 + 0.9 × 0.625) (${J})`);
 check(v("dimOverBright") >= 0.82 && v("brightOverDim") >= 0.82 && near(v("dimOverBright"), v("brightOverDim")), `a dim light over a bright one never darkens it, in either order (${J})`);
 { const c = res.colours.v; check(c[0] >= 0.81 && c[2] >= 0.81 && c[1] > 0.5, `colours mix: orange and blue keep their own channels and add where both have light (green 0.37 + 0.37 → ${c[1]}) (${JSON.stringify(c)})`); }
+check(near(v("quarter"), 0.1 + 0.9 * 0.25), `Brightness curve: a full light at level 0.25 shows a quarter of the way above the darkness (${J})`);
+check(near(v("quarterTwo"), 0.1 + 0.9 * (1 - 0.75 * 0.75)) && near(v("half"), 0.775), `Brightness curve with Lights add up: two lights at 0.25 give 0.44 of the way, two at half three quarters (${J})`);
 check(near(v("none"), 0.1), `a light no brighter than the darkness adds nothing (${J})`);
 check(res.two.order === "cLcL" && res.two.after === "0/7171,0/7171", `each companion just before its light; the light itself left as core (${J})`);
 console.log(fails ? `${fails} FAILED` : "light blend checks passed");
