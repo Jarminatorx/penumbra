@@ -1,4 +1,4 @@
-# Penumbra handoff (0.40.0, 2026-11-15)
+# Penumbra handoff (0.50.0, 2026-11-19)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -31,9 +31,10 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 ## Restoring the code in a new session
 
-- **`penumbra-0.40.0-repo.bundle`** is a git bundle with the whole history:
-  - `git clone penumbra-0.40.0-repo.bundle penumbra`
-- **`penumbra-0.40.0.zip`** is the release zip. It also holds the tests and test scenes.
+- **`penumbra-0.50.0-repo.bundle`** is a git bundle with the whole history:
+  - `git clone penumbra-0.50.0-repo.bundle penumbra`
+  - 0.41–0.50 were pushed to a local bare repo (`/home/claude/penumbra-remote.git`, `git push -q origin HEAD`). Push only there (or a new local one), never to GitHub.
+- **`penumbra-0.50.0.zip`** is the release zip. It also holds the tests and test scenes.
 - The release zip runs its own tests (`bash test/run-all.sh`; `npm install` first for Playwright / PIXI if needed).
 - The Project holds every file as well, under `penumbra/main/…`. It is no substitute for the bundle: `project_read` returns every doc inline (no local file), so restoring from it means retyping every file.
 
@@ -64,6 +65,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
    Claude-Session: https://claude.ai/code/session_01MCvHX49Gr2hj7eQF37TN4P
    ```
    (A new chat gets its own session line from its system reminder.)
+   Write the files to `/mnt/user-data/outputs/` (zip and bundle), push to the local remote, and SendUserFile both.
 5. From the repo root, build the zip:
    `zip -qr ../penumbra-X.zip NOTES.md scripts kit test package-lock.json styles icons module.json package.json lang`
    and the bundle: `git bundle create ../penumbra-X-repo.bundle --all`. Send both: the bundle is how the next chat restores the repo with its history.
@@ -131,6 +133,26 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
   - A built-in's `macro` names an example macro, which goes into the light's Macro slot.
 - `macros.js`: example macros (`EXAMPLES`, `exampleUuid`).
 - `motion.js`, `live.js`, `elevated.js`, `field-menu.js` (the right-click menu), `scene-config.js`, `migration.js`, `panel.js` (`createKit`, prefix `pn`).
+
+## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
+
+Full detail per version in NOTES.md. In short:
+
+- **Bounce light field, reworked** (0.41–0.48), mostly confirmed by the user in Foundry ("the scene looks fantastic", wall edges, room corners and the pillar "look great"):
+  - a room layer on a coarser grid (rooms fill evenly; `encRadius` 30), Rooms and Lit Walls sliders on a 1 = default scale, `FIELD_EMIT` 2.5, lamps' emission follows Attenuation (`LAMP_EMIT` 1.33);
+  - a wall distance map (jump flood, `nearestWalls`, `DMAP_GLSL`) so edges along slanted walls are exact;
+  - lit walls drawn out from each wall as strips (`SPLAT_*`, 0.45), read from a 4× fine emission `EF`;
+  - closed-off dark places stay black (`closedPlaces`, `darkPlaces`, fine dark mask `DF`, 0.46); the fill shown finely and softened without crossing walls (`SHOW_FRAG`, `BLUR_FRAG`);
+  - reads kept off the wall line (`ownSide`, 0.47); Soft Shadows' overlay lift drawn per pixel as a world mesh (`liftDisplay`, 0.48); lit walls eased by softened coverage (`ES`, EF's alpha = each light's share, 0.48).
+- **Settings window** (0.41): Spotlights / Directional switches above Light snapping, one "Bounce by default" row, right-click a setting or heading to reset.
+- **Drag fixes:** spot / directional icons back while dragged (0.41); light snapping really works now (0.49: core's drag snaps on the grid itself, `withLightSnap`, fine = quarter, finer = eighth). Confirmed.
+- **Light outline** on the Lighting layer: the shape that counts as lit (0.48), only on selected lights (0.49.2).
+- **The sheet's Dim / Bright follow a radius drag** (0.49, `followRadius`): not yet confirmed.
+- **Lights add up** (0.49, `general.lightBlend` 0–1): a companion draw before each light (shared.js `makeCompanion`) adds its share above the darkness, eased (`max(s, t + k·s·(1 − t))`); core's own draw untouched. Previews live (0.49.2). The user saw it work, but bright zones are already full in Foundry, so it only lifts dim parts.
+- **Brightness at 0.5** (0.50, `general.brightnessAt`, default 1 = core; the user wants about 0.25): a light's Brightness on a curve v^p (0.5 → the setting, 1 → full), so lights start dimmer and overlaps have room. Illumination share and coloration tint scaled; background layer, global light and bounce untouched (the user chose to raise bounce defaults instead if needed). **The user is about to try 0.50.0** with the light mix test scene (`test/scenes/light-mix-macro.js`, 0.49.1).
+- **Rejected by the user:** a straight "add" blend; an energy-correct ("Natural") blend drawn inside Foundry's render pass (too many potholes).
+- **Next likely:** tune Brightness at 0.5 and Lights add up in Foundry; raise the bounce default if bounce looks too strong next to the dimmer lights; perhaps a separate fill amount for Bounce.
+- **Still on the list from earlier:** Soft Shadows off (grey lines were only the light layer: nothing to fix); floating-wall shadows were confirmed better. Calendar merge only when the user says.
 
 ## Outstanding
 
