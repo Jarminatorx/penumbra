@@ -23,6 +23,7 @@
  * token, at its elevation): still read, cleared when it's linked or detached.
  */
 import { MODULE_ID, flagField, lightKind, markInteracting } from "./shared.js";
+import { tokenHeightOf as wallHeightTokenHeight } from "./compat/wall-height.js";
 
 const FLAG = "follow";
 const L = k => game.i18n.localize(`PENUMBRA.Follow.${k}`);
@@ -46,8 +47,15 @@ export function followOf(doc) {
 /** Kinds that can be linked (a directional light's position barely matters). */
 export const canFollow = doc => ["point", "spot", "target"].includes(lightKind(doc));
 
-/** A token's height (scene units): Wall Height's token height if set, else its size × the grid (as Soft Shadows reads it). */
+/**
+ * A token's height (scene units), shared with Soft Shadows: Wall Height's eye
+ * (losHeight − elevation) while Wall Height runs, as Enhanced Wall Height and
+ * Wall Height's own token light have it; else Wall Height's token-height flag
+ * if set; else its size × the grid.
+ */
 export function tokenHeight(tokenDoc) {
+  const eye = wallHeightTokenHeight(tokenDoc);
+  if (eye != null) return eye;
   const flagged = Number(tokenDoc?.flags?.["wall-height"]?.tokenHeight);
   if (flagged > 0) return flagged;
   const dist = Number(canvas?.scene?.grid?.distance ?? canvas?.dimensions?.distance) || 5;

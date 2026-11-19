@@ -48,6 +48,18 @@ const f = follow.followOf(lamp);
 check(f?.token === "tok" && f.dx === 0 && f.dy === 0 && Math.abs(f.dz - 3.33) < 1e-9 && f.was === 10 && lamp.x === 1050 && lamp.y === 1050 && Math.abs(lamp.elevation - 3.33) < 1e-9,
   `linked: on the token's centre at ⅔ of its height, its old elevation kept (${JSON.stringify(f)} at ${lamp.x},${lamp.y},${lamp.elevation})`);
 check(follow.tokenHeight(other) === 15 && follow.linkHeight(other) === 10 && follow.tokenHeight(token) === 5, "token height: Wall Height's if set, else its size × the grid");
+{
+  // 0.50.1: with Wall Height active, its eye (losHeight − elevation) wins, as Wall Height puts the token's light there too.
+  const eyed = { ...other, flags: {}, object: { losHeight: 10 + 0.89 * 5 * 2 } };
+  const g0 = game.modules;
+  game.modules = { get: id => (id === "wall-height" ? { active: true } : undefined) };
+  const withWH = follow.tokenHeight(eyed), noPlaceable = follow.tokenHeight(token);
+  game.modules = { get: () => undefined };
+  const withoutWH = follow.tokenHeight(eyed);
+  game.modules = g0;
+  check(Math.abs(withWH - 8.9) < 1e-9 && noPlaceable === 5 && withoutWH === 10,
+    `token height: Wall Height's eye (losHeight − elevation) while it runs, else the flag / size (${withWH}, ${noPlaceable}, ${withoutWH})`);
+}
 
 // The token animates: the light moves locally, then the GM saves where it ends up (once).
 writes.length = 0;

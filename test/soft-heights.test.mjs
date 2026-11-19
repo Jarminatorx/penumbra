@@ -5,7 +5,7 @@ let fails = 0, passes = 0;
 const check = (ok, msg) => { if (ok) passes++; else { fails++; console.log("FAIL", msg); } };
 
 const settings = new Map([["softShadows.wallHeight", 0]]);
-globalThis.game = { settings: { get: (m, k) => settings.get(k), register() {} }, i18n: { localize: k => k }, user: { isGM: true } };
+globalThis.game = { settings: { get: (m, k) => settings.get(k), register() {} }, i18n: { localize: k => k }, user: { isGM: true }, modules: { get: id => (id === "wall-height" ? { active: true } : undefined) } };
 globalThis.CONST = {
   EDGE_SENSE_TYPES: { NONE: 0, LIMITED: 10, NORMAL: 20, PROXIMITY: 30, DISTANCE: 40 },
   WALL_DOOR_STATES: { CLOSED: 0, OPEN: 1 }, WALL_DOOR_TYPES: { NONE: 0, DOOR: 1 }

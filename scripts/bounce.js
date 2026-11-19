@@ -36,6 +36,7 @@ import * as geo from "./bounce-geometry.js";
 import { parallelLitPolygon } from "./directional-geometry.js";
 import { goboTint } from "./gobo.js";
 import { BounceField, fieldLightShader } from "./bounce-field.js";
+import { floorOf } from "./compat/enhanced-wall-height.js";
 
 const FEATURE = "bounce";
 const FLAG_KEY = "bounce";
@@ -880,7 +881,8 @@ function spillEntry(e, ctx, lit, conf, lightColor, plan, lightSegs) {
   };
 }
 
-const levelBottom = () => Number(canvas.level?.elevation?.bottom ?? 0) || 0;
+/** The viewed level's floor (compat/enhanced-wall-height.js floorOf). */
+const levelBottom = () => floorOf(canvas.level ?? null);
 
 /* -------------------------------------------- */
 /*  Field mode (0.33): bounce as a light field  */

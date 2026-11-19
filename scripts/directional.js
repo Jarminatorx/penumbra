@@ -43,6 +43,7 @@ import { goboValues, directionalGoboFrame } from "./gobo.js";
 import { parallelLitPolygon } from "./directional-geometry.js";
 import { MODULE_ID, makeLogger, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized, stashRadius, restoreRadius, quality, debugOn } from "./shared.js";
 import { peelLight, unpeelLight, placeIcon } from "./carrier.js";
+import { floorOf } from "./compat/enhanced-wall-height.js";
 
 const FEATURE = "directional";
 const FLAG_KEY = "directional";
@@ -234,10 +235,9 @@ function sceneRectPoints() {
   return [r.x, r.y, r.x + r.width, r.y, r.x + r.width, r.y + r.height, r.x, r.y + r.height];
 }
 
-/** Base elevation of a light's level (0 if unknown). */
+/** The floor of a light's level (compat/enhanced-wall-height.js floorOf; 0 if unknown). */
 function levelBase(source) {
-  const lvl = source?.level ?? canvas.level ?? null;
-  return Number(lvl?.elevation?.bottom ?? lvl?.bottom ?? lvl?.elevation ?? 0) || 0;
+  return floorOf(source?.level ?? canvas.level ?? null);
 }
 
 /**

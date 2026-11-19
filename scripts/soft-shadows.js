@@ -45,6 +45,9 @@
  */
 
 import { scalesFor } from "./motion.js";
+import { getWallBounds, wallBoundsProvider } from "./compat/wall-bounds.js";
+import { floorOf } from "./compat/enhanced-wall-height.js";
+import { tokenHeight as tokenHeightOf } from "./follow.js";
 import {
   buildWallGraph, locateLight, buildBuffers, buildHullBuffers, injectMask, segDist, stableMaskRect, FINITE_STEPS,
   WEDGE_VERT, WEDGE_VERT_HULL, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
@@ -1301,13 +1304,12 @@ function wallDocument(edge) {
 
 /**
  * Wall bounds in elevation units: {bottom, top}, ±Infinity when unbounded,
- * and where they came from (`from`). Order:
- * 1. Flags: `flags["wall-height"].top/bottom` (where Wall Height stores them,
- *    v14 included: seen on a v14 wall), `flags.levels.rangeTop/rangeBottom`
- *    (Levels), legacy `flags.wallHeight.wallHeightTop/Bottom`.
- * 2. Wall Height's API (`WallHeight.getSourceElevationBounds(wall)`, else its
- *    Top/Bottom getters). On v14 it returned no values for a wall whose flags
- *    held them, so it's only a fallback.
+ * and where they came from (`from`), through the shared adapter
+ * (compat/wall-bounds.js, as Enhanced Wall Height reads them): Wall Height's
+ * flags while Wall Height is active, else none (walls are full height, as
+ * Foundry's own sweep has them). 0.50.1: Levels' and Wall Height's old flags,
+ * and WallHeight.getSourceElevationBounds (meant for tokens and Levels
+ * ranges, not walls), are no longer read.
  * v14 core has no wall height. A wall with no top gets the world's default
  * wall height (softShadows.wallHeight, if > 0) above its bottom, or above
  * `floor` (the light's floor) when it has no bottom either.
@@ -1363,41 +1365,9 @@ function docWallBounds(edge, floor = 0) {
 
 function rawWallBounds(edge) {
   const doc = wallDocument(edge);
-  const num = v => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
-  const result = (bottom, top, from) => ({
-    bottom: bottom ?? -Infinity, top: top ?? Infinity, from, doc: !!doc
-  });
-  if (!doc) return result(null, null, "no wall document");
-  const f = doc.flags ?? {};
-  if (f["wall-height"] && (f["wall-height"].top != null || f["wall-height"].bottom != null)) {
-    return result(num(f["wall-height"].bottom), num(f["wall-height"].top), "flags.wall-height");
-  }
-  if (f.levels && (f.levels.rangeTop != null || f.levels.rangeBottom != null)) {
-    return result(num(f.levels.rangeBottom), num(f.levels.rangeTop), "flags.levels");
-  }
-  if (f.wallHeight) return result(num(f.wallHeight.wallHeightBottom), num(f.wallHeight.wallHeightTop), "flags.wallHeight");
-  const WH = globalThis.WallHeight;
-  if (WH) {
-    // Wall Height's helpers read `arg.document.flags`: they want the Wall
-    // placeable, not its document (seen in v14). Give them the placeable, or
-    // a stand-in carrying the document.
-    const arg = wallPlaceable(edge) ?? { document: doc };
-    try {
-      if (typeof WH.getSourceElevationBounds === "function") {
-        const b = WH.getSourceElevationBounds(arg);
-        const bottom = num(Array.isArray(b) ? b[0] : b?.bottom ?? b?.elevationBottom ?? b?.min);
-        const top = num(Array.isArray(b) ? b[1] : b?.top ?? b?.elevationTop ?? b?.max);
-        if (b != null) return result(bottom, top, "WallHeight.getSourceElevationBounds");
-      }
-      if (typeof WH.getSourceElevationTop === "function" || typeof WH.getSourceElevationBottom === "function") {
-        return result(num(WH.getSourceElevationBottom?.(arg)), num(WH.getSourceElevationTop?.(arg)), "WallHeight.getSourceElevationTop/Bottom");
-      }
-    } catch (err) {
-      logOnce("wh-api", `Wall Height API failed: ${err.message}; falling back to flags`);
-    }
-  }
-
-  return result(null, null, "none found");
+  if (!doc) return { bottom: -Infinity, top: Infinity, from: "no wall document", doc: false };
+  const b = getWallBounds(doc);
+  return { bottom: b.bottom, top: b.top, from: wallBoundsProvider(), doc: true };
 }
 
 /** True if an edge belongs to an open door (skipped: light passes). */
@@ -1413,11 +1383,13 @@ function isOpenDoor(edge) {
  * The light's height setup, in elevation units: z = the bulb's elevation,
  * floor = the floor its shadows fall on.
  * - Token lights: the floor is the token's elevation, the bulb sits at the
- *   top of the token: its height from Wall Height's token height
- *   (flags["wall-height"].tokenHeight) if set, else its size × the grid
- *   distance (a 1×1 token on a 5 ft grid is 5 ft tall).
- * - Other lights: their own elevation; the floor is their level's base (0 if
- *   unknown).
+ *   top of the token: Wall Height's eye (losHeight, where Wall Height puts a
+ *   token's light too) while Wall Height runs, else Wall Height's token-height
+ *   flag if set, else its size × the grid distance (a 1×1 token on a 5 ft grid
+ *   is 5 ft tall). Shared with Follow (follow.js tokenHeight).
+ * - Other lights: their own elevation; the floor is their level's
+ *   (compat/enhanced-wall-height.js floorOf: Enhanced Wall Height's floorAt,
+ *   else its rule), 0 without a level.
  * The bulb not above the floor → z = null: walls count as full height.
  */
 function lightHeights(source) {
@@ -1426,12 +1398,10 @@ function lightHeights(source) {
   const elev = Number(ldoc?.documentName === "AmbientLight" ? ldoc.elevation : (source.data?.elevation ?? source.elevation ?? 0)) || 0;
   const tokenDoc = source.object?.document?.documentName === "Token" ? source.object.document : null;
   const lvl = source.level ?? null;
-  const levelBase = Number(lvl?.elevation?.bottom ?? lvl?.bottom ?? lvl?.elevation ?? 0) || 0;
+  const levelBase = floorOf(lvl);
   let z, floor, tokenHeight = null;
   if (tokenDoc) {
-    const flagged = Number(tokenDoc.flags?.["wall-height"]?.tokenHeight);
-    const gridDist = Number(canvas.scene?.grid?.distance ?? canvas.dimensions?.distance) || 5;
-    tokenHeight = flagged > 0 ? flagged : Math.max(Number(tokenDoc.width) || 1, Number(tokenDoc.height) || 1) * gridDist;
+    tokenHeight = tokenHeightOf(tokenDoc);
     floor = Number(tokenDoc.elevation ?? elev) || 0;
     z = floor + tokenHeight;
   } else {
