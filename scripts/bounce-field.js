@@ -1120,6 +1120,10 @@ export class BounceField {
     if (lineMesh) { this.world.removeChildren(); lineMesh.shader.destroy?.(); lineMesh.destroy(); geom.destroy(); }
     this.nearestWalls(segments);
     this.closedPlaces(segments);
+    // Which of the new places light reaches (0.50.3): the lights are fed before the walls each update, so without
+    // this a scene's walls set after its lights (on load, after any wall change) kept no dark places until a light
+    // changed: a still scene's pillar was never kept black.
+    if (this.lastLights) this.darkPlaces(this.lastLights);
     this.softEmission();
     this.world.scale.set(1 / this.px);
     this.world.position.set(-this.rect.x / this.px, -this.rect.y / this.px);
@@ -1226,6 +1230,7 @@ export class BounceField {
     this.world.removeChildren();
     for (const m of meshes) m.destroy({ children: true });
     this.softEmission();
+    this.lastLights = lights;
     this.darkPlaces(lights);
     // The room layer's emission: the same, on its coarser grid.
     this.renderer.render(this.copyMesh, { renderTexture: this.FE, clear: true });
@@ -1391,7 +1396,8 @@ export class BounceField {
     }
     const comp = new Int32Array(w * h), members = new Map();
     for (let a = 0; a < w * h; a++) { const r = find(a); comp[a] = r; if (!members.has(r)) members.set(r, []); members.get(r).push(a); }
-    this.places = { comp, members };
+    // Kept for darkPlaces: a sample point only counts for a cell if no wall stands between it and the cell's centre.
+    this.places = { comp, members, walls, buckets, crosses };
     this.darkKey = null;
   }
 
@@ -1402,7 +1408,14 @@ export class BounceField {
    */
   darkPlaces(lights) {
     if (!this.places) return;
-    const { w, h, px, rect } = this, { comp, members } = this.places;
+    const { w, h, px, rect } = this, { comp, members, walls, buckets, crosses } = this.places;
+    // A point near a corner of a cell a wall cuts through can lie on the wall's other side (a pillar whose walls
+    // don't sit on cell lines: the light outside counted for the inside, 0.50.3). It counts only from the centre's side.
+    const ownSide = (a, x, y) => {
+      const cx = a % w + 0.5, cy = Math.floor(a / w) + 0.5;
+      for (const n of buckets.get(a) ?? []) if (crosses(walls[n], cx, cy, x, y)) return false;
+      return true;
+    };
     const polys = [];
     for (const l of lights) for (const poly of l.polygons ?? []) {
       if (!(poly?.length >= 6)) continue;
@@ -1431,7 +1444,7 @@ export class BounceField {
         const ci = a % w, cj = Math.floor(a / w);
         for (const p of polys) {
           if (ci + 1 < p.x0 || ci > p.x1 || cj + 1 < p.y0 || cj > p.y1) continue;
-          for (const [ox, oy] of pts) if (inside(p.c, ci + ox, cj + oy)) { lit.add(root); break search; }
+          for (const [ox, oy] of pts) if (inside(p.c, ci + ox, cj + oy) && ownSide(a, ci + ox, cj + oy)) { lit.add(root); break search; }
         }
       }
     }

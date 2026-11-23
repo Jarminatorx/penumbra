@@ -1117,6 +1117,9 @@ export function withLightSnap(fn) {
 function followRadius(light) {
   if (!sessions.size || !light?.document) return;
   const id = light.document.id, c = light.document.config ?? {};
+  // While the light is dragged (its radius too), only its drag copy counts: the original still refreshes with its
+  // old radius, and following both made the boxes flip between the two on every mouse move (0.50.3).
+  if (!light.isPreview && (canvas?.lighting?.preview?.children ?? []).some(p => p?.document?.id === id && !p.destroyed)) return;
   for (const s of sessions.values()) {
     if (s.doc?.id !== id || !s.root?.isConnected) continue;
     for (const k of ["dim", "bright"]) {

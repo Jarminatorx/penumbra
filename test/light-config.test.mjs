@@ -309,6 +309,21 @@ const result = await page.evaluate(async (SHEET) => {
     out.live.size = doc.flags?.penumbra?.shadows?.bulb;
   }
 
+  // A radius drag: the sheet's Dim follows the drag copy only, never flipping back to the original's (0.50.3).
+  {
+    const dimEl = el.querySelector('[name="config.dim"]'), brightEl = el.querySelector('[name="config.bright"]');
+    const keep = [dimEl.value, brightEl?.value];
+    const original = { document: doc, isPreview: false };
+    const copy = { document: { id: doc.id, config: { ...doc.config, dim: 60, bright: doc.config?.bright ?? 0 } }, isPreview: true };
+    const had = canvas.lighting;
+    canvas.lighting = { ...(had ?? {}), preview: { children: [copy] } };
+    const seen = [];
+    for (let i = 0; i < 3; i++) { Hooks.callAll("refreshAmbientLight", copy); seen.push(dimEl.value); Hooks.callAll("refreshAmbientLight", original); seen.push(dimEl.value); }
+    canvas.lighting = had;
+    out.radiusDrag = seen;
+    dimEl.value = keep[0]; if (brightEl) brightEl.value = keep[1];
+  }
+
   // Preview off: the light goes back to how it was at opening; changed fields marked red. On: back again.
   {
     const box = el.querySelector('.pn-footer-switch[data-pn-switch="preview"] input');
@@ -750,6 +765,7 @@ expect(r.pinned && r.kitRevision === "1.6", `panel kit 1.6 installed; footer pin
 expect(JSON.stringify(r.order) === JSON.stringify(["div", "T:basic", "T:animation", "T:gobo", "T:advanced", "footer"]) && r.head.type && r.head.nav && r.head.sticky && r.head.nameLeft, `Light type and the tab bar in one pinned head (${JSON.stringify(r.head)}); Penumbra's other sections inside the Basic tab, the Gobo in its own tab (${r.order.join(" | ")})`);
 expect(r.elevSlider.present && r.elevSlider.at10 > 0.15 && r.elevSlider.at10 < 0.5 && Math.abs(r.elevSlider.mid - 5 * 5) < 1e-9 && r.elevSlider.pinned === 1,
   `Elevation: a weighted slider beside core's box (10 ft a little way in, halfway = 5 squares, past the end pinned) (${JSON.stringify(r.elevSlider)})`);
+expect(JSON.stringify(r.radiusDrag) === '["60","60","60","60","60","60"]', `a radius drag: the sheet's Dim follows the drag copy and doesn't flip back to the original's (${JSON.stringify(r.radiusDrag)})`);
 expect(JSON.stringify(r.basicOrder) === '["G:x","G:y","G:elevation","G:pn:follow","G:walls","G:config.dim","G:config.bright","G:config.angle","G:rotation","F:Light Appearance","F:Grading","G:levels","G:config.negative","S:pn:shadows","S:pn:bounce","S:pn:macro"]' && r.nameNested,
   `Basic tab in a core light's order: Light type (Name nested in it), core rows, Light Appearance, Soft Shadows, Bounce, Macro last (${r.basicOrder.join(" | ")}; name nested ${r.nameNested})`);
 expect(r.typePlain, "Light type is a plain row (no legend, not collapsible)");

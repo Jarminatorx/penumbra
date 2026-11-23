@@ -283,6 +283,26 @@ check(sealed < 0.002, `sealed room: no bounce from the directional light (max me
   const inside = at(cx, cy), out = at(cx + 2 * g, cy);
   check(inside < 0.002 && out > 0.05, `a closed-off pillar: nothing inside, the light round it kept (inside ${inside.toFixed(4)}, beside ${out.toFixed(3)})`);
 }
+// 6c' (0.50.3). The light mix scene's pillar (0.9 squares across, off the cell lines), its walls drawn after the lights
+//     were fed (Foundry's order: on load, after a wall change): its closed place wasn't worked out until a light changed.
+{
+  const cx = 30 * g, cy = 44.5 * g, r = 0.45 * g;
+  const pillar = [[cx - r, cy - r, cx + r, cy - r], [cx + r, cy - r, cx + r, cy + r], [cx + r, cy + r, cx - r, cy + r], [cx - r, cy + r, cx - r, cy - r]]
+    .map(([ax, ay, bx, by]) => ({ ax, ay, bx, by, block: 1 }));
+  const R = 4 * g;
+  const polys = [[cx - R, cy - R, cx + R, cy - R, cx + R, cy - r, cx - R, cy - r], [cx - R, cy + r, cx + R, cy + r, cx + R, cy + R, cx - R, cy + R],
+    [cx - R, cy - r, cx - r, cy - r, cx - r, cy + r, cx - R, cy + r], [cx + r, cy - r, cx + R, cy - r, cx + R, cy + r, cx + r, cy + r]];
+  await reset();
+  // In Foundry's order (fieldTick): the lights fed first, then the walls changed (the pillar drawn), nothing fed after.
+  await run([{ kind: "flat", polygons: polys, color: [1, 1, 1] }], fieldWalls(), 0);
+  await run(null, [...fieldWalls(), ...pillar], SETTLE);
+  const v = await page.evaluate(() => { T.field.resolve(1, 0.75, 1, 4); return T.read(T.field.shown, 2); });
+  const at = (x, y) => v[Math.floor(y / info.px) * info.w + Math.floor(x / info.px)];
+  let most = 0;
+  for (const [dx, dy] of [[0, 0], [-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]]) most = Math.max(most, at(cx + dx * g, cy + dy * g));
+  const out = at(cx + 2 * g, cy);
+  check(most < 0.002 && out > 0.05, `an off-grid pillar (0.9 squares): nothing inside, the light round it kept (inside up to ${most.toFixed(4)}, beside ${out.toFixed(3)})`);
+}
 // 6d (0.48). Soft Shadows' overlay lift drawn as a mesh in world coordinates (per overlay pixel): the same as the lum texture.
 {
   const res = await page.evaluate(() => {
