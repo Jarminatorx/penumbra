@@ -381,6 +381,26 @@ check(sealed < 0.002, `sealed room: no bounce from the directional light (max me
   check(res.places === 1 && !res.dark, `a slanted wall through a cell's centre closes off nothing (${res.places} places, dark ${res.dark})`);
   check(res.coreShown === 0 && res.coreGlow === 0, `a pillar at 2.5 cells a square stays pure black inside (fill as shown ${res.coreShown}, lit walls ${res.coreGlow}, of 255)`);
 }
+// 6g (0.50.6). A light's lit area with a hole (a finite wall's shadow out in the open: Clipper gives it as a path of
+//     its own): no light lands in the hole, and a closed place in the hole stays dark.
+{
+  const res = await page.evaluate(({ g }) => {
+    const r = T.field.renderer, W = 20 * g, H = 16 * g;
+    const f = new T.field.constructor(r, { x: 0, y: 0, width: W, height: H }, g, { texelsPerSquare: 2 });
+    const sq = (x0, y0, x1, y1) => [x0, y0, x1, y0, x1, y1, x0, y1];
+    const box = [[9.5, 7.5], [10.5, 7.5], [10.5, 8.5], [9.5, 8.5]].map(([x, y]) => [x * g, y * g]);
+    f.setWalls(box.map((a, i) => ({ ax: a[0], ay: a[1], bx: box[(i + 1) % 4][0], by: box[(i + 1) % 4][1], block: 1 })));
+    f.setEmission([{ kind: "flat", polygons: [sq(0, 0, W, H), sq(6 * g, 4 * g, 14 * g, 12 * g)], color: [1, 1, 1] }]);
+    const rt = PIXI.RenderTexture.create({ width: f.w, height: f.h });
+    r.render(new PIXI.Sprite(f.E), { renderTexture: rt, clear: true });
+    const px = r.extract.pixels(rt); rt.destroy(true);
+    const at = (x, y) => px[(Math.floor(y / f.px) * f.w + Math.floor(x / f.px)) * 4] / 255;
+    const out = { hole: at(8 * g, 6 * g), lit: at(2 * g, 2 * g), dark: (f.darkInfo ?? []).some(d => d.dark && d.cells === 4) };
+    f.destroy();
+    return out;
+  }, { g });
+  check(res.hole === 0 && res.lit > 0.9 && res.dark, `a light's hole gets no light, and a pillar in it stays dark (hole ${res.hole}, lit ${res.lit.toFixed(2)}, pillar dark ${res.dark})`);
+}
 // 6d (0.48). Soft Shadows' overlay lift drawn as a mesh in world coordinates (per overlay pixel): the same as the lum texture.
 {
   const res = await page.evaluate(() => {

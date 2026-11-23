@@ -2028,12 +2028,21 @@ uniform float uLit;        // how bright it shows (0.50.2): the light it counts 
 uniform sampler2D uMural;  // Wall Murals' shadow for this light (premultiplied: rgb = T × A, A = 1 − solid ÷ 2)
 uniform vec4 uMuralRect;   // world px
 uniform float uMuralOn;
+uniform highp vec4 uMaskRect;
+uniform highp float uScale;
 ${potential.glsl}
+float visAt(vec2 uv) {
+  vec4 m = texture2D(uMask, uv);
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
 void main() {
   float pot = penumbraPotential((vWorld - uLightRect.xy) / uLightRect.zw);
   if (pot < 0.0) discard;
-  vec4 m = texture2D(uMask, vUv);
-  float vis = (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+  // Leaning lit at a sharp shadow edge (0.50.6): this overlay is coarser than the light's own mask, so across a sharp
+  // edge it counted the light as missing a texel early, on the lit side: a thin dark line along the edge wherever
+  // another, brighter light was shadowed there too. The most light within ~half an overlay texel counts.
+  vec2 d = 0.6 / (max(uScale, 1e-6) * uMaskRect.zw);
+  float vis = max(max(visAt(vUv), visAt(vUv + vec2(d.x, 0.0))), max(max(visAt(vUv - vec2(d.x, 0.0)), visAt(vUv + vec2(0.0, d.y))), visAt(vUv - vec2(0.0, d.y))));
   if (uMuralOn > 0.5) {
     vec2 mu = (vWorld - uMuralRect.xy) / uMuralRect.zw;
     if (all(greaterThanEqual(mu, vec2(0.0))) && all(lessThanEqual(mu, vec2(1.0)))) {

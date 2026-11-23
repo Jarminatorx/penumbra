@@ -46,6 +46,8 @@ export const FIELD = {
   farPasses: 4          // room-layer passes per fill pass (its cells are a quarter as many: about as cheap)
 };
 
+import { buildWallGraph } from "./soft-geometry.js";
+
 const VERT = `
 precision highp float;
 attribute vec2 aVertexPosition;
@@ -850,6 +852,37 @@ export function fieldLightShader(uniforms = {}) {
   });
 }
 
+/** Even-odd point in polygon (flat [x, y, …]). */
+function inPoly(c, x, y) {
+  let k = false;
+  for (let i = 0, j = c.length - 2; i < c.length; j = i, i += 2) {
+    if ((c[i + 1] > y) !== (c[j + 1] > y) && x < (c[j] - c[i]) * (y - c[i + 1]) / (c[j + 1] - c[i + 1]) + c[i]) k = !k;
+  }
+  return k;
+}
+
+/**
+ * A light's lit area as outlines with their holes (0.50.6): its paths are even-odd (Clipper's difference gives a
+ * finite wall's shadow, out in the open, as a hole path of its own). Each outer path with the holes directly in it,
+ * for earcut. Drawn one by one, a hole was lit a second time; tested one by one, a point in a hole counted as lit.
+ */
+export function outlinesWithHoles(polys) {
+  const list = (polys ?? []).filter(p => p?.length >= 6);
+  if (list.length < 2) return list.map(p => ({ flat: p, holes: [] }));
+  const depth = list.map((p, i) => list.reduce((d, q, j) => d + (j !== i && inPoly(q, p[0], p[1]) ? 1 : 0), 0));
+  const out = [];
+  list.forEach((p, i) => { if (depth[i] % 2 === 0) out.push({ i, flat: [...p], holes: [] }); });
+  list.forEach((p, i) => {
+    if (depth[i] % 2 === 0) return;
+    // Its outline: the outer path at one less depth that holds it.
+    const o = out.find(o => depth[o.i] === depth[i] - 1 && inPoly(list[o.i], p[0], p[1]));
+    if (!o) return;
+    o.holes.push(o.flat.length / 2);
+    o.flat.push(...p);
+  });
+  return out;
+}
+
 /** The spread's step weight for a reach of `reachTexels` (e-folding length of the 4-neighbour average). */
 export function stepWeight(reachTexels) {
   const L2 = Math.max(0.25, reachTexels) ** 2;
@@ -1226,13 +1259,12 @@ export class BounceField {
   setEmission(lights) {
     const meshes = [];
     for (const l of lights) {
-      for (const poly of l.polygons ?? []) {
-        if (!(poly?.length >= 6)) continue;
-        const idx = PIXI.utils.earcut(poly);
+      for (const { flat: poly, holes } of outlinesWithHoles(l.polygons)) {
+        const idx = PIXI.utils.earcut(poly, holes.length ? holes : null);
         if (!idx.length) continue;
         const uvs = new Float32Array(poly.length);
         const geom = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(poly), 2)
-          .addAttribute("aTextureCoord", uvs, 2).addIndex(new Uint16Array(idx));
+          .addAttribute("aTextureCoord", uvs, 2).addIndex(poly.length / 2 > 65535 ? new Uint32Array(idx) : new Uint16Array(idx));
         const shader = new PIXI.Shader(this.emitProgram, {
           uKind: l.kind === "lamp" ? 1 : 0, uCenter: new Float32Array([l.x ?? 0, l.y ?? 0]),
           uRadii: new Float32Array([l.bright ?? 0, l.dim ?? 0]), uAtten: Number.isFinite(l.attenuation) ? l.attenuation : 0.5, uColor: new Float32Array(l.color ?? [1, 1, 1]),
@@ -1429,6 +1461,12 @@ export class BounceField {
     for (let a = 0; a < w * h; a++) { const r = find(a); comp[a] = r; if (!members.has(r)) members.set(r, []); members.get(r).push(a); }
     // Kept for darkPlaces: a sample point only counts for a cell if no wall stands between it and the cell's centre.
     this.places = { comp, members, walls, buckets, crosses };
+    // The closed shapes the fully blocking walls make (0.50.6): a dark place is drawn as its shape, exactly, into the
+    // fine dark mask (the mask grown on the GPU from the cells stepped round corners on some GPUs: dark squares
+    // outside a pillar, a grey one in its core).
+    try {
+      this.placeFaces = buildWallGraph(segments.filter(s => (s.block ?? 1) >= 0.99).map(s => ({ ax: s.ax, ay: s.ay, bx: s.bx, by: s.by }))).faces;
+    } catch { this.placeFaces = []; }
     this.darkKey = null;
   }
 
@@ -1447,26 +1485,25 @@ export class BounceField {
       for (const n of buckets.get(a) ?? []) if (crosses(walls[n], cx, cy, x, y)) return false;
       return true;
     };
+    // Each light's paths together, even-odd (0.50.6): a hole (a finite wall's shadow) isn't lit.
     const polys = [];
-    for (const l of lights) for (const poly of l.polygons ?? []) {
-      if (!(poly?.length >= 6)) continue;
-      const c = new Float64Array(poly.length);
+    lights.forEach((l, li) => {
+      const paths = [];
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-      for (let i = 0; i < poly.length; i += 2) {
-        c[i] = (poly[i] - rect.x) / px; c[i + 1] = (poly[i + 1] - rect.y) / px;
-        x0 = Math.min(x0, c[i]); x1 = Math.max(x1, c[i]); y0 = Math.min(y0, c[i + 1]); y1 = Math.max(y1, c[i + 1]);
+      for (const poly of l.polygons ?? []) {
+        if (!(poly?.length >= 6)) continue;
+        const c = new Float64Array(poly.length);
+        for (let i = 0; i < poly.length; i += 2) {
+          c[i] = (poly[i] - rect.x) / px; c[i + 1] = (poly[i + 1] - rect.y) / px;
+          x0 = Math.min(x0, c[i]); x1 = Math.max(x1, c[i]); y0 = Math.min(y0, c[i + 1]); y1 = Math.max(y1, c[i + 1]);
+        }
+        paths.push(c);
       }
-      polys.push({ c, x0, y0, x1, y1 });
-    }
-    const inside = (c, x, y) => {
-      let k = false;
-      for (let i = 0, j = c.length - 2; i < c.length; j = i, i += 2) {
-        if ((c[i + 1] > y) !== (c[j + 1] > y) && x < (c[j] - c[i]) * (y - c[i + 1]) / (c[j + 1] - c[i + 1]) + c[i]) k = !k;
-      }
-      return k;
-    };
+      if (paths.length) polys.push({ paths, x0, y0, x1, y1, li });
+    });
+    const inside = (p, x, y) => p.paths.reduce((k, c) => (inPoly(c, x, y) ? !k : k), false);
     const pts = [[0.5, 0.5], [0.15, 0.15], [0.85, 0.15], [0.15, 0.85], [0.85, 0.85]];
-    const lit = new Set();
+    const lit = new Set(), litBy = new Map();
     for (const [root, cells] of members) {
       // Spread out over the place (a stride), so a big lit place is found lit after a few tests.
       const n = cells.length, stride = [7919, 7927, 7933].find(p => n % p !== 0);
@@ -1475,7 +1512,7 @@ export class BounceField {
         const ci = a % w, cj = Math.floor(a / w);
         for (const p of polys) {
           if (ci + 1 < p.x0 || ci > p.x1 || cj + 1 < p.y0 || cj > p.y1) continue;
-          for (const [ox, oy] of pts) if (inside(p.c, ci + ox, cj + oy) && ownSide(a, ci + ox, cj + oy)) { lit.add(root); break search; }
+          for (const [ox, oy] of pts) if (inside(p, ci + ox, cj + oy) && ownSide(a, ci + ox, cj + oy)) { lit.add(root); litBy.set(root, { light: lights[p.li]?.sourceId ?? lights[p.li]?.kind ?? p.li, at: [Math.round(rect.x + (ci + ox) * px), Math.round(rect.y + (cj + oy) * px)] }); break search; }
         }
       }
     }
@@ -1489,8 +1526,43 @@ export class BounceField {
     this.dark = any ? PIXI.Texture.fromBuffer(data, w, h, { scaleMode: PIXI.SCALE_MODES.NEAREST }) : null;
     this.dispShader.uniforms.uDark = this.dark ?? PIXI.Texture.EMPTY;
     this.upsShader.uniforms.uDark = this.dark ?? PIXI.Texture.EMPTY;
-    // As fine as the wall lines: seeded from the cells, grown a fine cell at a time (a cell across: lineScale + 2).
+    // Each dark place's own shape (0.50.6): the smallest closed shape round one of its cells, about its size.
+    const faces = this.placeFaces ?? [], shapes = [];
+    let faceless = false;
+    this.darkInfo = [];
+    for (const [root, cells] of members) {
+      const isLit = lit.has(root);
+      let face = null;
+      if (!isLit || cells.length <= 64) {
+        const a = cells[0], x = rect.x + (a % w + 0.5) * px, y = rect.y + (Math.floor(a / w) + 0.5) * px;
+        for (const f of faces) {
+          if (x < f.minX || x > f.maxX || y < f.minY || y > f.maxY || (face && f.area >= face.area)) continue;
+          if (inPoly(f.points, x, y)) face = f;
+        }
+        if (face && face.area > 1.5 * cells.length * px * px + 4 * px * px) face = null;
+      }
+      if (!isLit) { if (face) shapes.push(face.points); else faceless = true; }
+      if (cells.length <= 64) this.darkInfo.push({ cells: cells.length, dark: !isLit, shape: face ? Math.round(face.area / (this.gridSize * this.gridSize) * 100) / 100 : null, litBy: litBy.get(root) ?? null });
+    }
     if (!this.dark) { this.showShader.uniforms.uDarkFine = PIXI.Texture.EMPTY; return; }
+    const drawShapes = target => {
+      const gr = new PIXI.Graphics();
+      gr.beginFill(0xffffff, 1);
+      for (const pts of shapes) gr.drawPolygon(pts);
+      gr.endFill();
+      this.world.removeChildren();
+      this.world.addChild(gr);
+      this.world.scale.set(this.lineScale / this.px);
+      this.world.position.set(-this.lineScale * this.rect.x / this.px, -this.lineScale * this.rect.y / this.px);
+      this.renderer.render(this.world, { renderTexture: target, clear: !faceless });
+      this.world.removeChildren();
+      this.world.scale.set(1 / this.px);
+      this.world.position.set(-this.rect.x / this.px, -this.rect.y / this.px);
+      gr.destroy();
+    };
+    if (!faceless) { drawShapes(this.DF[0]); this.showShader.uniforms.uDarkFine = this.DF[0]; return; }
+    // A dark place walls close off without making a shape of their own (walls crossing, not meeting): as before, seeded
+    // from the cells and grown a fine cell at a time (a cell across: lineScale + 2); the shapes on top.
     const ds = this.darkSeedShader.uniforms;
     ds.uDarkCells = this.dark; ds.uNear = this.N[this.ncur]; ds.uSegs = this.segs;
     this.renderer.render(this.darkSeedMesh, { renderTexture: this.DF[0], clear: true });
@@ -1502,6 +1574,7 @@ export class BounceField {
       this.renderer.render(this.darkGrowMesh, { renderTexture: this.DF[1 - cur], clear: true });
       cur = 1 - cur;
     }
+    if (shapes.length) drawShapes(this.DF[cur]);
     this.showShader.uniforms.uDarkFine = this.DF[cur];
   }
 
