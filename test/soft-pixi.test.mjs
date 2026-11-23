@@ -417,6 +417,22 @@ const result = await page.evaluate(async () => {
     game.modules.get = get0;
     for (const t of Object.values(texs)) t.destroy(true);
     api.flush();
+    // 0.50.2: a light's Brightness scales what it takes away in its shadows and the light it counts as giving.
+    {
+      const read = (x, y) => {
+        const ov = api.overlay();
+        if (!ov.texture || ov.texture.destroyed) return { r: 0, g: 0, none: true };
+        const p = canvas.app.renderer.extract.pixels(ov.texture), o = (Math.floor((y - ov.rect[1]) * ov.scale) * ov.texture.width + Math.floor((x - ov.rect[0]) * ov.scale)) * 4;
+        return { r: +(p[o] / 255).toFixed(3), g: +(p[o + 1] / 255).toFixed(3) };
+      };
+      const lum0 = src.data.luminosity;
+      src.data.luminosity = 0; api.flush();
+      out.overlay.zero = { shadow: read(0, -180), lit: read(20, 250), drawn: !!canvas.interface.children.find(c => c.visible && c.shader?.uniforms?.uStrength > 0) };
+      src.data.luminosity = 0.5; game.settings.set("penumbra", "general.brightnessAt", 0.25); api.flush();
+      out.overlay.quarter = { shadow: read(0, -180), lit: read(20, 250) };
+      game.settings.set("penumbra", "general.brightnessAt", 1);
+      src.data.luminosity = lum0; api.flush();
+    }
   }
   // The overlay follows the view: zoomed in ×2 on (20, 100), the overlay
   // covers what's on screen (+ a margin) at 2 texels per scene px.
@@ -763,6 +779,9 @@ expect(result.overlay?.umbraWithCone?.r > 0.95, "another (unsoftened) light ligh
     `a lift-only light (Bounce) lifts the umbra by its share, light and range alike (${JSON.stringify(w)}, umbra ${JSON.stringify(base)})`); }
 expect(Math.abs((result.overlay?.umbraBright?.g ?? 1) - 0.15 * result.overlay?.umbra?.g) < 0.02,
   `a bright scene (darkness 0.15): a lamp's shadows are 15% as dark (${result.overlay?.umbraBright?.g} vs ${result.overlay?.umbra?.g})`);
+{ const z = result.overlay?.zero ?? {}, q = result.overlay?.quarter ?? {};
+  expect(z.shadow?.g === 0 && z.lit?.r === 0 && !z.drawn, `a light at Brightness 0 casts no shadow in the overlay and lifts nothing (${JSON.stringify(z)})`);
+  expect(Math.abs(q.shadow?.g - 0.85 * 0.25) < 0.02 && Math.abs(q.lit?.r - 0.25) < 0.02, `a light showing at a quarter (Brightness at 0.5 = 0.25): a quarter of the shadow, a quarter of the light (${JSON.stringify(q)})`); }
 { const m = result.mural ?? {}, base = m.none?.r ?? 0, near = (a, b) => Math.abs(a - b) < 0.03;
   const J = JSON.stringify(m);
   expect(base > 0.95 && near(m.clear?.r, base), `Wall Murals: a clear mask (white, alpha 1) changes nothing (${J})`);

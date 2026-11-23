@@ -68,6 +68,18 @@ export function brightnessScale(v) {
   return Math.min(1, Math.max(0, Math.pow(Math.min(1, v), p) / Math.min(1, 2 * v)));
 }
 
+/**
+ * How bright a light shows (0.50.2), 0–1: core's min(1, 2v) for Brightness v, on Penumbra's curve
+ * (brightnessScale). Brightness 0 shows nothing; 0.5 shows the Brightness at 0.5 setting; 1 is full. Soft Shadows'
+ * overlay scales what a light takes away in its shadows, and the light it counts as giving, by this.
+ */
+export function lightAppears(v) {
+  v = Number(v);
+  if (!Number.isFinite(v)) v = 0.5;
+  if (!(v > 0)) return 0;
+  return Math.min(1, Math.max(0, Math.min(1, 2 * v) * brightnessScale(v)));
+}
+
 /*
  * Lights adding up (0.49). Core draws every light into the illumination layer brightest-wins (MAX). A light's
  * companion is drawn just before it: the light again, giving only its share above the darkness (× how much lights
@@ -287,7 +299,7 @@ export function registerGeneralSettings() {
   game.settings.register(MODULE_ID, "general.lightBlend", {
     name: "PENUMBRA.General.LightBlend.Name",
     hint: "PENUMBRA.General.LightBlend.Hint",
-    scope: "world", config: true, type: Number, default: 0, range: { min: 0, max: 1, step: 0.05 },
+    scope: "world", config: true, type: Number, default: 1, range: { min: 0, max: 1, step: 0.05 },
     onChange: () => Hooks.callAll("penumbraLightBlend", lightBlend())
   });
   // A light's Brightness on a curve (0.50): how bright a light at Brightness 0.5 shows the map (1 = core: full);
@@ -295,7 +307,7 @@ export function registerGeneralSettings() {
   game.settings.register(MODULE_ID, "general.brightnessAt", {
     name: "PENUMBRA.General.BrightnessAt.Name",
     hint: "PENUMBRA.General.BrightnessAt.Hint",
-    scope: "world", config: true, type: Number, default: 1, range: { min: 0.1, max: 1, step: 0.05 },
+    scope: "world", config: true, type: Number, default: 0.3, range: { min: 0.1, max: 1, step: 0.05 },
     onChange: () => Hooks.callAll("penumbraLightBlend", lightBlend())
   });
   game.settings.register(MODULE_ID, "general.debug", {

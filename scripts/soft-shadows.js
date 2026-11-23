@@ -53,7 +53,7 @@ import {
   WEDGE_VERT, WEDGE_VERT_HULL, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
 } from "./soft-geometry.js";
 import {
-  MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, visualized, quality, debugOn, lightBlend, makeCompanion, placeCompanion, brightnessScale
+  MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, visualized, quality, debugOn, lightBlend, makeCompanion, placeCompanion, brightnessScale, lightAppears
 } from "./shared.js";
 
 const FEATURE = "softShadows";
@@ -2023,7 +2023,8 @@ varying vec2 vUv;
 varying vec2 vWorld;
 uniform sampler2D uMask;
 uniform vec4 uLightRect;   // light's bounding square, world px
-uniform float uDarkness;   // this light's shadow darkness
+uniform float uDarkness;   // this light's shadow darkness (× how bright it shows)
+uniform float uLit;        // how bright it shows (0.50.2): the light it counts as giving
 uniform sampler2D uMural;  // Wall Murals' shadow for this light (premultiplied: rgb = T × A, A = 1 − solid ÷ 2)
 uniform vec4 uMuralRect;   // world px
 uniform float uMuralOn;
@@ -2049,7 +2050,7 @@ void main() {
   // fading in over the low end of its potential (no hard edge where its reach ends). It used to be
   // darkness × potential × vis: a lit point still counted as partly missing every other light's light, so a
   // directional light's shadow (a roofed room) showed through a spotlight's beam, edges and all.
-  gl_FragColor = vec4(vis * smoothstep(0.0, 0.3, pot), potential, 0.0, 1.0);
+  gl_FragColor = vec4(uLit * vis * smoothstep(0.0, 0.3, pot), potential, 0.0, 1.0);
 }
 `;
 
@@ -2060,7 +2061,7 @@ function composeMesh(potential, blend) {
   if (mesh && !mesh.destroyed) return mesh;
   const shader = PIXI.Shader.from(COMPOSE_VERT, composeFrag(potential), {
     uMaskRect: new Float32Array(4), uLightRect: new Float32Array(4), uRect: new Float32Array(4), uScale: 1,
-    uMask: PIXI.Texture.WHITE, uDarkness: 1,
+    uMask: PIXI.Texture.WHITE, uDarkness: 1, uLit: 1,
     uMural: PIXI.Texture.WHITE, uMuralRect: new Float32Array([0, 0, 1, 1]), uMuralOn: 0, ...(potential.uniforms ?? {})
   });
   const state = PIXI.State.for2d();
@@ -2128,10 +2129,21 @@ function maxBlendMode(renderer) {
  * darkness. Bounce's areas take their feeding lights' value.
  */
 function overlayDarkness(src) {
-  const d = lightConfig(src).darkness;
+  const d = lightConfig(src).darkness * appearsOf(src);
   if (src?.constructor?.penumbraSizeUnit === "deg") return d;   // directional
   const level = Number(canvas?.environment?.darknessLevel ?? canvas?.darknessLevel ?? 1);
   return d * Math.min(1, Math.max(0, Number.isFinite(level) ? level : 1));
+}
+
+/**
+ * How bright a light shows (shared.js lightAppears, from its Brightness): what it takes away in its shadows and the
+ * light it counts as giving in the overlay are scaled by it (0.50.2). A light at Brightness 0 casts no shadow and
+ * lifts no other light's shadow. Global light: full.
+ */
+function appearsOf(src) {
+  if (!src || src.isGlobal || /global/i.test(src.constructor?.name ?? "")) return 1;
+  const doc = src.object?.document;
+  return lightAppears(src.data?.luminosity ?? doc?.config?.luminosity ?? doc?.light?.luminosity ?? 0.5);
 }
 
 /** A flat polygon shrunk by `by` px (ClipperOffset); the original if that fails or nothing's left. */
@@ -2207,7 +2219,7 @@ function composeOverlay(renderer) {
   // No softened light in the scene: nothing to compose, nothing drawn (no
   // cost from lights whose soft shadows are off).
   const anySoft = overlayWanted() && [...(canvas.effects?.lightSources?.values?.() ?? [])]
-    .some(src => src?.[KEY]?.on && src.active !== false && !src.data?.disabled);
+    .some(src => src?.[KEY]?.on && src.active !== false && !src.data?.disabled && appearsOf(src) > 0.002);
   if (!anySoft) {
     if (overlayState.mesh) overlayState.mesh.visible = false;
     overlayState.lights = 0;
@@ -2241,6 +2253,9 @@ function composeOverlay(renderer) {
     if (!src || src.active === false || src.data?.disabled) continue;
     if (/global/i.test(src.constructor?.name ?? "") || src.isGlobal) continue;
     const st = src[KEY];
+    // Brightness 0 (0.50.2): shows nothing, so it casts no shadow and lifts nothing (Bounce's lights scale their own lift).
+    const shows = src.constructor.penumbraLiftOnly ? 1 : appearsOf(src);
+    if (!(shows > 0.002)) continue;
     if (st?.on && st.rt && !st.rt.destroyed && st.detectShape && st.rect) {
       const potential = src.constructor.penumbraPotential ?? CIRCLE_POTENTIAL;
       const mesh = composeMesh(potential, blend);
@@ -2251,6 +2266,7 @@ function composeOverlay(renderer) {
       u.uLightRect = new Float32Array([src.data.x - r, src.data.y - r, 2 * r, 2 * r]);
       u.uMask = st.rt;
       u.uDarkness = overlayDarkness(src);
+      u.uLit = appearsOf(src);
       const mural = muralMaskFor(src);
       u.uMural = mural?.texture ?? PIXI.Texture.WHITE;
       u.uMuralRect = mural?.rect ?? new Float32Array([0, 0, 1, 1]);
@@ -2293,7 +2309,9 @@ function composeOverlay(renderer) {
     } else if (src.shape?.points?.length >= 6) {
       // Not softened: fully lit inside its own shape, drawn a little inset: the overlay is coarser than the
       // screen and smoothed, so the full shape bled past the light's hard edge (a bright line along its shadows).
-      g.beginFill(0xffff00, 1).drawPolygon(insetPolygon(src.shape.points, 0.75 / Math.max(scale, 1e-3))).endFill();
+      // As bright as it shows (0.50.2): a dim unsoftened light lifts other lights' shadows only that much.
+      const v = Math.round(shows * 255);
+      g.beginFill((v << 16) | (v << 8), 1).drawPolygon(insetPolygon(src.shape.points, 0.75 / Math.max(scale, 1e-3))).endFill();
       hardN++;
     }
   }

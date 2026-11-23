@@ -1,4 +1,4 @@
-# Penumbra handoff (0.50.1, 2026-11-19)
+# Penumbra handoff (0.50.2, 2026-11-22)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -32,10 +32,10 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 ## Restoring the code in a new session
 
-- **`penumbra-0.50.1-repo.bundle`** is a git bundle with the whole history:
-  - `git clone penumbra-0.50.1-repo.bundle penumbra`
+- **`penumbra-0.50.2-repo.bundle`** is a git bundle with the whole history:
+  - `git clone penumbra-0.50.2-repo.bundle penumbra`
   - 0.41–0.50 were pushed to a local bare repo (`/home/claude/penumbra-remote.git`, `git push -q origin HEAD`). Push only there (or a new local one), never to GitHub.
-- **`penumbra-0.50.1.zip`** is the release zip. It also holds the tests and test scenes.
+- **`penumbra-0.50.2.zip`** is the release zip. It also holds the tests and test scenes.
 - The release zip runs its own tests (`bash test/run-all.sh`; `npm install` first for Playwright / PIXI if needed).
 - The Project holds every file as well, under `penumbra/main/…`. It is no substitute for the bundle: `project_read` returns every doc inline (no local file), so restoring from it means retyping every file.
 
@@ -138,7 +138,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 ## High priority when the user is back (2026-11-19, notes and screenshots to come)
 
 1. **Strips and Penumbra's lights:** the user checked a token behind a low wall (EWH's sight strip) with a volumetric beam / bounce light shone into the strip, and it **revealed some issues**. Details to come. Look at where Volumetrics, Bounce's meshes and Soft Shadows' overlay sit relative to the vision mask EWH cuts.
-2. **Light blending vs the Big Bounce scene:** the new blending (0.49 Lights add up, 0.50 Brightness at 0.5) makes the user's old Big Bounce scene look worse. Details to come.
+2. **The 1-square pillar should be fully black inside** (2026-11-22, light mix scene; its walls are full height). Soft Shadows fills a closed loop dark only for walls with no top (`buildWallGraph`: "walls with a top or a raised bottom never close a room"). With the world's Default Wall Height above 0 the pillar's walls get a top, so lights higher than it (the +10 ft lamp, the +25 ft spotlight, directional lights) shine in, and Bounce's closed-places test treats it the same way. Asked the user: is Default Wall Height set, and does the inside stay grey with Bounce off? Proposed fix: a closed loop counts as solid (dark inside) for any light outside it, except loops whose walls all have Wall Height tops of their own (a low garden wall).
+3. **Light blending vs the Big Bounce scene:** the new blending (0.49 Lights add up, 0.50 Brightness at 0.5) makes the user's old Big Bounce scene look worse. Details to come.
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 
@@ -155,7 +156,7 @@ Full detail per version in NOTES.md. In short:
 - **Light outline** on the Lighting layer: the shape that counts as lit (0.48), only on selected lights (0.49.2).
 - **The sheet's Dim / Bright follow a radius drag** (0.49, `followRadius`): not yet confirmed.
 - **Lights add up** (0.49, `general.lightBlend` 0–1): a companion draw before each light (shared.js `makeCompanion`) adds its share above the darkness, eased (`max(s, t + k·s·(1 − t))`); core's own draw untouched. Previews live (0.49.2). The user saw it work, but bright zones are already full in Foundry, so it only lifts dim parts.
-- **Brightness at 0.5** (0.50, `general.brightnessAt`, default 1 = core; the user wants about 0.25): a light's Brightness on a curve v^p (0.5 → the setting, 1 → full), so lights start dimmer and overlaps have room. Illumination share and coloration tint scaled; background layer, global light and bounce untouched (the user chose to raise bounce defaults instead if needed). **The user is about to try 0.50.0** with the light mix test scene (`test/scenes/light-mix-macro.js`, 0.49.1).
+- **Brightness at 0.5** (0.50, `general.brightnessAt`, default 1 = core; default 0.3 since 0.50.2): a light's Brightness on a curve v^p (0.5 → the setting, 1 → full), so lights start dimmer and overlaps have room. Illumination share and coloration tint scaled; background layer, global light and bounce untouched (the user chose to raise bounce defaults instead if needed). **The user is about to try 0.50.0** with the light mix test scene (`test/scenes/light-mix-macro.js`, 0.49.1).
 - **Rejected by the user:** a straight "add" blend; an energy-correct ("Natural") blend drawn inside Foundry's render pass (too many potholes).
 - **Next likely:** tune Brightness at 0.5 and Lights add up in Foundry; raise the bounce default if bounce looks too strong next to the dimmer lights; perhaps a separate fill amount for Bounce.
 - **Still on the list from earlier:** Soft Shadows off (grey lines were only the light layer: nothing to fix); floating-wall shadows were confirmed better. Calendar merge only when the user says.
