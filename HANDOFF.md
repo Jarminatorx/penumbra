@@ -1,4 +1,4 @@
-# Penumbra handoff (0.50.2, 2026-11-22)
+# Penumbra handoff (0.50.3, 2026-11-23)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -26,16 +26,17 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 - **Slow Doors** (door animation): its own chat; not in this Project. Its source isn't here. Shared rules live in `shared/edge-conventions.md` (**revision 4**, 2026-11-19). Since 1.47.27–1.47.29 Slow Doors draws no glass look and no picture bars, and writes **no `edge.lightFilter`**: every glass look and the coloured light through glass are Wall Murals'. Unchanged: `edge.heightBounds`, `slowDoors.edgesChanged`, and it reads `penumbra.api.handlesMovingEdges`.
 - **Wall Murals** (`penumbra-wall-murals`, the "Wall Mural" chat; **stays its own module**, the user's decision 2026-11-18, see the Project's `PENUMBRA-SEPARATE.md`: nothing to fold into Penumbra; keep the names Murals reads stable, listed there): fake object shadows, images on walls. Handoff `wall-mural/HANDOFF.md`, code under `penumbra-wall-murals/` in this Project. Since 0.37.0 Soft Shadows' overlay reads its `api.shadowMaskFor(source)` (premultiplied, format `penumbra-mural-v1`) and recomposes on `penumbraWallMurals.maskChanged` (`muralMaskFor`, `wakeOverlay` in soft-shadows.js; the request is `penumbra-wall-murals/docs/PENUMBRA-HOOK.md`). Bounce and Volumetrics reading the same mask is parked.
-- **Panel kit** (the shared UI kit, its own "UI kit" chat): `panel-kit/` in this Project (`kit.js`, `README.md`, `INSTALL.md`, `NEXT.md`). Vendored into Penumbra as `kit/` with prefix `pn`; never edited here.
+- **Panel kit** (the shared UI kit, its own "UI kit" chat): its one home is the Panel kit artifact, https://claude.ai/artifact/3orx4YuW2vocHZXXzKd61q. Vendored into Penumbra as `kit/` with prefix `pn` (1.6.2 since 0.50.3); never edited here.
+- **Master checklist** (a doc shared by every chat): https://claude.ai/artifact/6FotNKQ98QdA9ix7k8gtdT, with a Shared conventions tab (now the conventions' home; revision 4). Its Routine: at session start act on Changes lines naming Penumbra and add "Penumbra (version)" after "seen:"; at each release add a Changes line if anything another module reads changed. Only Penumbra's chat edits the conventions tab.
 - **Enhanced Wall Height** (`enhanced-wall-height`, EWH, the user's own module; 0.5.2 read 2026-11-19): height-aware token sight on top of Wall Height (seeing under raised walls, shadow strips behind low walls, tokens hidden). Sight only; it never touches light sources. Since 0.50.1 Penumbra reads heights its way: the token's eye `losHeight`, the floor through its `api.floorAt({ level })` (compat/enhanced-wall-height.js), wall bounds through the shared adapter (compat/wall-bounds.js). On hold (the user): EWH following Penumbra's Quality as Murals does.
 - **Heightmap Elevation** (`heightmap-elevation`): the user's next module after Penumbra; Penumbra should light it later (2.5D). Its terrain floor is to arrive through EWH's `floorAt`.
 
 ## Restoring the code in a new session
 
-- **`penumbra-0.50.2-repo.bundle`** is a git bundle with the whole history:
-  - `git clone penumbra-0.50.2-repo.bundle penumbra`
+- **`penumbra-0.50.3-repo.bundle`** is a git bundle with the whole history:
+  - `git clone penumbra-0.50.3-repo.bundle penumbra`
   - 0.41–0.50 were pushed to a local bare repo (`/home/claude/penumbra-remote.git`, `git push -q origin HEAD`). Push only there (or a new local one), never to GitHub.
-- **`penumbra-0.50.2.zip`** is the release zip. It also holds the tests and test scenes.
+- **`penumbra-0.50.3.zip`** is the release zip. It also holds the tests and test scenes.
 - The release zip runs its own tests (`bash test/run-all.sh`; `npm install` first for Playwright / PIXI if needed).
 - The Project holds every file as well, under `penumbra/main/…`. It is no substitute for the bundle: `project_read` returns every doc inline (no local file), so restoring from it means retyping every file.
 
@@ -71,6 +72,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
    `zip -qr ../penumbra-X.zip NOTES.md scripts kit test package-lock.json styles icons module.json package.json lang`
    and the bundle: `git bundle create ../penumbra-X-repo.bundle --all`. Send both: the bundle is how the next chat restores the repo with its history.
 6. Use `project_write` with `local_path` for every changed file (`penumbra/main/<path>`), then send the zip to the user.
+7. **Panel kit, every release** (the user, 2026-11-23): compare `KIT_REVISION` in `kit/kit.js` with the revision on the Panel kit artifact (`read_artifact`). If the page's is newer: read its three files (`read_file` with `paths`), put them in `kit/` unchanged, check each sha256 against the page's table (a mismatch: stop and tell the user), work through Penumbra's checklist in `kit/INSTALL.md`, and add Penumbra (and its version) after "seen:" on the kit's line in the master checklist's Changes. Reply with one line: the kit revision and whether anything needed changing. Can't read the page: ask for a zip.
 
 ## The user's standing preferences
 
@@ -138,8 +140,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 ## High priority when the user is back (2026-11-19, notes and screenshots to come)
 
 1. **Strips and Penumbra's lights:** the user checked a token behind a low wall (EWH's sight strip) with a volumetric beam / bounce light shone into the strip, and it **revealed some issues**. Details to come. Look at where Volumetrics, Bounce's meshes and Soft Shadows' overlay sit relative to the vision mask EWH cuts.
-2. **The 1-square pillar should be fully black inside** (2026-11-22, light mix scene; its walls are full height). Soft Shadows fills a closed loop dark only for walls with no top (`buildWallGraph`: "walls with a top or a raised bottom never close a room"). With the world's Default Wall Height above 0 the pillar's walls get a top, so lights higher than it (the +10 ft lamp, the +25 ft spotlight, directional lights) shine in, and Bounce's closed-places test treats it the same way. Asked the user: is Default Wall Height set, and does the inside stay grey with Bounce off? Proposed fix: a closed loop counts as solid (dark inside) for any light outside it, except loops whose walls all have Wall Height tops of their own (a low garden wall).
-3. **Light blending vs the Big Bounce scene:** the new blending (0.49 Lights add up, 0.50 Brightness at 0.5) makes the user's old Big Bounce scene look worse. Details to come.
+2. **Light blending vs the Big Bounce scene:** the new blending (0.49 Lights add up, 0.50 Brightness at 0.5) makes the user's old Big Bounce scene look worse. Details to come.
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 
@@ -167,13 +168,13 @@ Full detail per version in NOTES.md. In short:
 
 **0.50.1 needs a look in Foundry:** a token's light with Wall Height active sits at its eye (`losHeight`); a carried light's shadow behind a low wall ends where EWH's strip does; a See-through Slow Doors door casts no shadow while it moves (it no longer carries a `lightFilter`; Penumbra skips its light-only edges only if their light is None).
 
-**Panel kit 1.6 (0.40.0):** installed (Penumbra was on 1.3). Needs a look in Foundry: Elevation and Default Wall Height on the kit's weighted slider, the pinned head (`.pn-pin-top`), the Preview footer switch, the sheet keeping its scroll, Game Settings as compact lines with short descriptions.
+**Panel kit 1.6.2 (0.50.3; 1.6 since 0.40.0, was 1.3):** Needs a look in Foundry: Elevation and Default Wall Height on the kit's weighted slider, the pinned head (`.pn-pin-top`), the Preview footer switch, the sheet keeping its scroll, Game Settings as compact lines with short descriptions.
 
 **0.39.0:** needs a look in Foundry: no radius-circle flash when a spotlight or directional light starts to move (fixed blind: the drag copy is kept unrendered until tidied); the point icon centred, the spotlight icon twice the size; gobos sharper near the light and softer at its edge (`BULB_BLUR_NEAR` / `BULB_BLUR_FAR` in gobo.js) and brighter by the light (`GOBO_NEAR_GAIN`; "near the surface" read as near the light); Rotation greyed on full-circle point lights; Bulb Size 0 casting sharp soft shadows.
 
 **Light icons, rings and gobos (0.38.0):** confirmed by the user in Foundry: icons, rings (30% unselected, on every type, the directional ring's scale), the ring following a drag, gobos (no white core).
 
-**Wall Murals' shadows (0.37.0):** needs a look in Foundry: scene darkness 0.5, a light behind a mural (Opacity 1, Colour 0) beside an ordinary wall: the shadows match; Opacity 0.5 gives about half. `api.softShadows.diagnose(light).overlay.muralMask`.
+**Wall Murals' shadows (0.37.0):** confirmed by the user in Foundry (2026-11-23, "working perfectly"). The test was: scene darkness 0.5, a light behind a mural (Opacity 1, Colour 0) beside an ordinary wall: the shadows match; Opacity 0.5 gives about half. `api.softShadows.diagnose(light).overlay.muralMask`.
 
 **Calendar (waiting):** `calendar/` in the Project, standalone `penumbra-calendar` 0.2.0, with merge steps and a directional.js patch in `calendar/HANDOFF.md`. Not merged until the user has tested the add-on in Foundry. Its patch touches directional.js only.
 

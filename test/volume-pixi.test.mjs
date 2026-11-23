@@ -174,7 +174,9 @@ const result = await page.evaluate(async () => {
   api.refresh();
 
   const uniformsOf = h => h.children[1].children.find(c => c.shader).shader.uniforms;
-  const tick = (n = 1) => { for (let i = 0; i < n; i++) app.ticker.update(performance.now() + 16 * (i + 1)); };
+  // Each tick one frame (16 ms) on from the ticker's latest time: performance.now() + 16 could land behind a time
+  // an earlier tick had already set, and that tick then ran as no frame at all (timing-dependent failures).
+  const tick = (n = 1) => { for (let i = 0; i < n; i++) app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 16); };
   const diag = id => api.diagnose().lights.find(l => l.id === id && l.drawn);
 
   // ---- Light sheet: a stand-in for core's AppV2 AmbientLightConfig (tabs, changeTab) ----
@@ -381,7 +383,8 @@ const result = await page.evaluate(async () => {
 
   // Daylight: dimmer.
   canvas.environment.darknessLevel = 0;
-  app.ticker.update(performance.now() + 3000); app.render();
+  // Two frames: the soft part is redrawn every other frame (Quality's `every`), so one frame may show the last one.
+  app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 3000); tick(); app.render();
   const dayV = px(230, 300);
   check("daylight dims volumes", dayV < pointV, { dayV, pointV });
   canvas.environment.darknessLevel = 1;

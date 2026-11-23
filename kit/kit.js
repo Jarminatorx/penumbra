@@ -44,7 +44,7 @@
 
 export const KIT_VERSION = 1;
 /** Revision within a version (look and behaviour tweaks, no markup changes): tells copies apart. */
-export const KIT_REVISION = "1.6";
+export const KIT_REVISION = "1.6.2";
 
 const escapeAttr = s => String(s ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const escapeHtml = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -66,7 +66,7 @@ const roundTo = (v, st) => Math.round(Math.round(v / st) * st * 1e6) / 1e6;
  *   (exponent `below`, 1.5) from 0 down to min.
  * Values past either end give the end's position (the slider pins).
  */
-export function weightedScale({ min = 0, max = 1, mid, zeroAt, below = 1.5 } = {}) {
+export function weightedScale({ min = 0, max = 1, mid, zeroAt, below = 1.5, midAt = 0.5 } = {}) {
   const lo = Number(min), hi = Number(max);
   const clamp01 = p => Math.min(1, Math.max(0, p));
   if (zeroAt > 0 && zeroAt < 0.5 && lo < 0 && hi > 0) {
@@ -79,7 +79,8 @@ export function weightedScale({ min = 0, max = 1, mid, zeroAt, below = 1.5 } = {
   }
   const span = hi - lo;
   const frac = isNum(mid) && span > 0 ? (mid - lo) / span : 0.5;
-  const k = frac > 0 && frac < 1 ? Math.log(frac) / Math.log(0.5) : 1;
+  const at = midAt > 0 && midAt < 1 ? midAt : 0.5;   // where on the travel `mid` sits (0.5: halfway)
+  const k = frac > 0 && frac < 1 ? Math.log(frac) / Math.log(at) : 1;
   return {
     value: p => lo + span * clamp01(p) ** k,
     position: v => (span > 0 ? clamp01((v - lo) / span) ** (1 / k) : 0)
@@ -385,8 +386,22 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
       : isNum(opts.snap) ? (v => roundTo(v, Number(opts.snap)))
       : isNum(opts.step) ? (v => roundTo(v, Number(opts.step)))
       : (v => roundTo(v, 1e-4));
+    // A numeric "none" end (0 = Infinite) keeps a sliver of travel at its end (ZONE); the curve starts one step
+    // away from it, so the first real value sits right beside the end instead of a fifth of the way along.
+    const firstStep = opts.snap === "near0" ? 0.5 : isNum(opts.snap) ? Number(opts.snap) : isNum(opts.step) ? Number(opts.step) : 0.01;
+    const numericEnd = !!end && !blank(end.value) && isNum(end.value);
+    const ZONE = numericEnd ? 0.02 : 0;
+    const toCurve = p => (!numericEnd ? p : end.at === "min" ? (p - ZONE) / (1 - ZONE) : p / (1 - ZONE));
+    const fromCurve = q => (!numericEnd ? q : end.at === "min" ? ZONE + (1 - ZONE) * q : (1 - ZONE) * q);
     let scale;
-    const rebuild = () => { scale = weightedScale({ min: st.min, max: st.max, mid: opts.curve?.mid, zeroAt: opts.zeroAt, below: opts.curve?.below ?? 1.5 }); };
+    const rebuild = () => {
+      let lo = st.min, hi = st.max;
+      if (numericEnd && end.at === "min") lo = Math.max(lo, Number(end.value) + firstStep);
+      if (numericEnd && end.at === "max") hi = Math.min(hi, Number(end.value) - firstStep);
+      const mid = isNum(opts.curve?.mid) && opts.curve.mid > lo && opts.curve.mid < hi ? opts.curve.mid : undefined;
+      // `mid` stays at the slider's halfway mark, whatever the end's sliver takes.
+      scale = weightedScale({ min: lo, max: hi, mid, zeroAt: opts.zeroAt, below: opts.curve?.below ?? 1.5, midAt: toCurve(0.5) });
+    };
     const isEnd = v => !!end && (blank(end.value) ? blank(v) : isNum(v) && Number(v) === Number(end.value));
     const format = v => (isEnd(v) ? end.label : blank(v) ? "" : String(roundTo(Number(v), 1e-6)));
     const parse = text => {
@@ -398,10 +413,17 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
     const position = v => {
       if (isEnd(v)) return end.at === "max" ? 1 : 0;
       if (!isNum(v)) return null;
-      const p = scale.position(Number(v));
+      const p = fromCurve(scale.position(Number(v)));
       return Number.isFinite(p) ? p : null;
     };
-    const valueAt = p => (end && (end.at === "max" ? p >= 1 : p <= 0) ? end.value : snap(scale.value(p)));
+    const valueAt = p => {
+      if (end && (end.at === "max" ? p >= 1 - ZONE / 2 : p <= ZONE / 2)) return end.value;   // the end (and half its sliver)
+      const v = snap(scale.value(Math.min(1, Math.max(0, toCurve(p)))));
+      // Snapping can round a value near the "none" end back onto it (0 = Infinite), leaving a dead stretch of
+      // travel; off the end, the slider always gives a real value: at least the first step away from it.
+      if (end && !blank(end.value) && isEnd(v)) return roundTo(Number(end.value) + (end.at === "max" ? -firstStep : firstStep), 1e-9);
+      return v;
+    };
     let busy = false;
     const fire = type => { busy = true; try { real.dispatchEvent(new Event(type, { bubbles: true })); } finally { busy = false; } };
     const write = (v, commit) => { real.value = blank(v) ? "" : String(roundTo(Number(v) / factor, 1e-9)); fire("input"); if (commit) fire("change"); };
@@ -560,13 +582,16 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
   /**
    * Foundry's Game Settings window is shared by every module: the kit touches
    * only this module's rows (their fields named `<module>.<key>`), never the
-   * window or anyone else's. Each row becomes one compact line, like the panels:
-   * - its description goes behind a (?) after the title;
-   * - a short description can stay after the (?), in the description's own
-   *   colour and font: the setting's name key with `.Short` for `.Name`
-   *   (PENUMBRA.Bounce.Feature.Name → PENUMBRA.Bounce.Feature.Short), when that
-   *   key exists; or `short` (a map by key, or (id, row) => text);
-   * - rows sit closer together on a page that holds only this module's rows;
+   * window or anyone else's. Each row is a title line (title, (?), control)
+   * with one line of description under it:
+   * - that line is the short description: the setting's name key with `.Short`
+   *   for `.Name` (PENUMBRA.Bounce.Feature.Name → PENUMBRA.Bounce.Feature.Short),
+   *   when that key exists; or `short` (a map by key, or (id, row) => text);
+   *   else the description's first sentence. It keeps the description's look;
+   * - the full description goes behind a (?) after the title, whenever the line
+   *   doesn't already show all of it (or is cut short by the window's width);
+   * - spacing: --<p>-setting-line-gap (title to its line), --<p>-setting-gap
+   *   (between settings, on a page that holds only this module's rows);
    * - boxes and selects take the kit's height.
    * Call it in the module's renderSettingsConfig hook (safe on every render).
    * skip(id, row): leave a row as Foundry has it. Returns the rows.
@@ -585,23 +610,25 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
         row.classList.add(c("setting"));
         const label = row.querySelector(":scope > label");
         const hint = row.querySelector(":scope > p.hint, :scope > .form-fields + p.hint, p.hint");
-        if (!label || label.querySelector(`.${c("setting-short")}`) || hint?.classList.contains(c("hint-tip"))) continue;
-        const text = shortFor(module, id, row, short);
-        if (hint) { addHelp(label, hint.innerHTML.trim()); hint.classList.add(c("hint-tip")); }
-        if (text) {
-          const span = document.createElement("span");
-          span.className = c("setting-short");
-          span.textContent = text;
-          // The description's own look (Foundry's hint: colour, font, size).
-          try {
-            const cs = hint ? getComputedStyle(hint) : null;
-            if (cs?.color) span.style.color = cs.color;
-            if (cs?.fontFamily) span.style.fontFamily = cs.fontFamily;
-            if (cs?.fontSize) span.style.fontSize = cs.fontSize;
-            if (cs?.fontStyle) span.style.fontStyle = cs.fontStyle;
-          } catch { /* the kit's defaults */ }
-          label.append(span);
-        }
+        if (!label || row.querySelector(`:scope > .${c("setting-short")}`) || hint?.classList.contains(c("hint-tip"))) continue;
+        const full = hint?.innerHTML.trim() ?? "";
+        const fullText = (hint?.textContent ?? "").replace(/\s+/g, " ").trim();
+        const text = (shortFor(module, id, row, short) || firstSentence(fullText)).trim();
+        if (hint) hint.classList.add(c("hint-tip"));
+        if (full && text !== fullText) addHelp(label, full);
+        if (!text) continue;
+        // One line under the title, in the description's own look (it is a hint too).
+        const line = document.createElement("p");
+        line.className = `hint ${c("setting-short")}`;
+        line.textContent = text;
+        if (hint) hint.after(line); else row.append(line);
+        // Cut short by the window's width: the (?) gets the rest.
+        const check = () => {
+          if (!line.isConnected || label.querySelector(`:scope > .${c("help")}`)) return;
+          if (line.scrollWidth > line.clientWidth + 1) addHelp(label, full || escapeHtml(text));
+        };
+        check();
+        globalThis.requestAnimationFrame?.(check);
       }
       // A page holding only this module's rows (its own category): rows closer together.
       for (const parent of new Set([...rows].map(r => r.parentElement).filter(Boolean))) {
@@ -611,6 +638,11 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
       return [...rows];
     }
   };
+  /** A description's first sentence (the whole of it when it has just one). */
+  function firstSentence(t) {
+    const m = /^(.+?[.!?])(?=\s+\S)/.exec(t);
+    return m ? m[1] : t;
+  }
   /** A setting's short description: `short` (map or function), else its name key's `.Short` twin. */
   function shortFor(module, id, row, short) {
     const key = id.startsWith(`${module}.`) ? id.slice(module.length + 1) : id;
@@ -1003,7 +1035,7 @@ ${s} .${p}-slide > .${p}-slider { flex: 1; min-width: 0; margin: 0; }
 ${s} .${p}-slide > .${p}-slide-num { flex: 0 0 4.2em; width: 4.2em; height: var(--${p}-ctl-h); padding-block: 0; text-align: right; }
 ${s} .${p}-field > input { flex: 1; min-width: 0; height: var(--${p}-ctl-h); padding-block: 0; }
 ${s} .${p}-slide > .${p}-slider { height: var(--${p}-ctl-h); }
-:root { --${p}-unit-w: 1.9rem; --${p}-ctl-h: 22px; --${p}-row-gap: 3px; --${p}-label-w: 45%; --${p}-section-gap: 4px; --${p}-section-margin: 0px; --${p}-title-lh: 1.2; --${p}-title-size: calc(var(--font-size-14, 14px) + 1px); --${p}-title-indent: 0.9em; }
+:root { --${p}-unit-w: 1.9rem; --${p}-ctl-h: 22px; --${p}-row-gap: 3px; --${p}-label-w: 45%; --${p}-section-gap: 4px; --${p}-section-margin: 0px; --${p}-title-lh: 1.2; --${p}-title-size: calc(var(--font-size-14, 14px) + 1px); --${p}-title-indent: 0.9em; --${p}-setting-line-gap: 6px; --${p}-setting-gap: 14px; }
 ${s} .${p}-slide > .${p}-unit, ${s} .${p}-field > .${p}-unit { flex: 0 0 var(--${p}-unit-w); width: var(--${p}-unit-w); text-align: left; overflow: visible; }
 ${s} .${p}-readout, ${s} .${p}-unit { white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 0.9em; opacity: 0.75; }
 ${s} .${p}-slide > .${p}-end { flex: 0 0 auto; font-size: 0.85em; opacity: 0.7; white-space: nowrap; }
@@ -1036,15 +1068,15 @@ ${s}.${p}-off > :not(legend) { opacity: 0.45; transition: opacity 120ms; }
 .${p}-handed-note { margin: 0.1rem 0 0; font-size: 0.9em; font-style: italic; opacity: 0.75; line-height: 1.3; }
 .${p}-help { font-size: 0.8em; margin-left: 0.3em; opacity: 0.55; cursor: help; }
 
-/* Game Settings (settings.compact): this module's rows, one compact line each. */
-.form-group.${p}-setting { margin: 0; padding: 0; min-height: var(--${p}-ctl-h); gap: 0.5rem; align-items: center; }
-.form-group.${p}-setting > label { display: flex; align-items: baseline; min-width: 0; line-height: var(--${p}-ctl-h); white-space: nowrap; overflow: hidden; }
+/* Game Settings (settings.compact): this module's rows: a title line, one line of description under it. */
+.form-group.${p}-setting { margin: 0; padding: 0; min-height: var(--${p}-ctl-h); column-gap: 0.5rem; row-gap: 0; flex-wrap: wrap; align-items: center; }
+.form-group.${p}-setting > label { display: flex; align-items: baseline; min-width: 0; line-height: var(--${p}-ctl-h); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .form-group.${p}-setting > label > .${p}-help { flex: 0 0 auto; }
-.${p}-setting-short { flex: 0 1 auto; min-width: 0; margin-left: 0.6em; font-weight: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.form-group.${p}-setting p.hint.${p}-hint-tip { display: none; }
+.form-group.${p}-setting > p.hint.${p}-setting-short { flex: 0 0 100%; min-width: 0; margin: var(--${p}-setting-line-gap) 0 0; padding: 0; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.form-group.${p}-setting > p.hint.${p}-hint-tip { display: none; }
 .form-group.${p}-setting :is(input:not([type="checkbox"]):not([type="range"]), select:not([multiple])) { height: var(--${p}-ctl-h); padding-block: 0; }
 /* (Doubled class: Foundry's own page rules, e.g. section.category, are more specific than one.) */
-.${p}-settings-page.${p}-settings-page { row-gap: var(--${p}-row-gap); gap: var(--${p}-row-gap); }
+.${p}-settings-page.${p}-settings-page { row-gap: var(--${p}-setting-gap); gap: var(--${p}-setting-gap); }
 .${p}-settings-page.${p}-settings-page > .form-group.${p}-setting { margin-block: 0; }
 .${p}-help:hover { opacity: 1; }
 

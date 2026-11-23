@@ -1,4 +1,4 @@
-# Panel kit (v1, revision 1.6)
+# Panel kit (v1, revision 1.6.2)
 
 The compact config-panel look and behaviour shared by Penumbra (lights, `pn`), Slow Doors (walls, `sd`), Penumbra – Wall Murals (walls, `pwm`) and Heightmaps (regions, `hm`). It came out of Penumbra's light panel, which is now built on it with no visible change.
 
@@ -47,7 +47,7 @@ Remember to add `kit/` to the module's release zip.
 | `kit.handOver(subOrSection, note)` | Another module has taken these settings over: rows dimmed but usable, an italic note under the title ("Glass from the Mural section"). `null` hands them back. |
 | `kit.fieldValue(el)` | A field's value typed for saving: checkbox → boolean; select → value or null; text, `<file-picker>`, colour, textarea, `[data-<p>-text]` → text or null when empty; number, range → number or null; a multiple select → its values. |
 | `kit.keepScroll(app, root)` | Keeps the sheet's scroll position through re-renders. Call on every render. See *Sections* below. |
-| `kit.settings.compact(root, {module, short, skip})` | This module's rows in Foundry's Game Settings, one compact line each: description behind a (?), a short description after it. See *Game Settings* below. |
+| `kit.settings.compact(root, {module, short, skip})` | This module's rows in Foundry's Game Settings: a title line with one line of description under it, the full description behind a (?). See *Game Settings* below. |
 | `kit.ui.button(cls, icon, label, hint)` | A button with a tooltip. |
 | `kit.ui.finish(app, root, section)` | After a section is in the window: its legend collapses it (key from `data-<prefix>-key`), and its sliders are linked. |
 | `kit.helpIcon(text)`, `kit.addHelp(label, text)` | (?) tooltips. They sit on the icon only, never the whole label. |
@@ -120,9 +120,10 @@ Hooks.on("renderSettingsConfig", (app, element) => {
 });
 ```
 
-- **One line per setting:** title, (?) with the full description, then an optional **short description** in the description's own colour and font.
-- **The short description** is the setting's name key with `.Short` for `.Name`: `PENUMBRA.Bounce.Feature.Name` → `PENUMBRA.Bounce.Feature.Short` ("Light landing on the floor"). No such key: just the (?). Or pass `short` (a map by key, or `(id, row) => text`).
-- **Rows closer together** on a page that holds only this module's rows (its own category), boxes and selects at the kit's height.
+- **Title line, then one line of description:** title, (?) and control on the first line; one line of description under it, in the description's own colour and font (it is a `p.hint` too), cut with "…" if the window is too narrow.
+- **That line** is the setting's name key with `.Short` for `.Name`: `PENUMBRA.Bounce.Feature.Name` → `PENUMBRA.Bounce.Feature.Short` ("Light landing on the floor"). Or pass `short` (a map by key, or `(id, row) => text`). Neither: the description's first sentence.
+- **The (?)** holds the full description, and is there only when the line doesn't already show all of it (a `.Short` text, a first sentence of several, or a line cut short by the window).
+- **Spacing:** `--<p>-setting-line-gap` (title to its line: 6px, about two thirds of Foundry's), `--<p>-setting-gap` (between settings on a page holding only this module's rows: 14px). Boxes and selects at the kit's height.
 - `skip(id, row)` leaves a row as Foundry has it. Safe on every render.
 
 ### Markup it styles
@@ -135,7 +136,7 @@ Hooks.on("renderSettingsConfig", (app, element) => {
 
 ### The look, in one place
 
-CSS variables per prefix (on `:root`), so a tweak is one line: `--<p>-ctl-h` (every box, select and button in a row, kit's and Foundry's alike: 22px), `--<p>-row-gap` (between rows: 3px), `--<p>-label-w` (the label column, kit rows and Foundry's alike: 45%; every box, slider and tick box starts after it), `--<p>-section-gap` (between sections: 4px), `--<p>-section-margin` (extra space above a section: 0), `--<p>-title-lh` (section title line height: 1.2), `--<p>-title-size` (section titles: a point above the rows), `--<p>-title-indent` (0.9em), `--<p>-unit-w`. Row labels take Foundry's own label colour from the same window (`--<p>-label-colour`, set by `ui.finish`) and capitalise every word.
+CSS variables per prefix (on `:root`), so a tweak is one line: `--<p>-ctl-h` (every box, select and button in a row, kit's and Foundry's alike: 22px), `--<p>-row-gap` (between rows: 3px), `--<p>-label-w` (the label column, kit rows and Foundry's alike: 45%; every box, slider and tick box starts after it), `--<p>-section-gap` (between sections: 4px), `--<p>-section-margin` (extra space above a section: 0), `--<p>-title-lh` (section title line height: 1.2), `--<p>-title-size` (section titles: a point above the rows), `--<p>-title-indent` (0.9em), `--<p>-unit-w`, `--<p>-setting-line-gap` and `--<p>-setting-gap` (Game Settings: 6px, 14px). Row labels take Foundry's own label colour from the same window (`--<p>-label-colour`, set by `ui.finish`) and capitalise every word.
 
 ## The rule that keeps it small
 
@@ -151,6 +152,8 @@ And in Slow Doors, waiting for a second panel: the macro entry list (rows of sel
 ## Version
 
 Revisions (`KIT_REVISION`, also on the injected style sheet as `data-kit-revision`):
+- 1.6.2 (2026-11-18): Game Settings rows go back to Foundry's shape, roomier: a title line, then one line of description under it (the `.Short` text, else the description's first sentence), the gap between them about two thirds of Foundry's. The (?) after the title keeps the full description, only when the line doesn't show all of it. New look vars `--<p>-setting-line-gap`, `--<p>-setting-gap`.
+- 1.6.1 (2026-11-16): weighted slider with a numeric "none" end (Default Wall Height: 0 = Infinite): the curve starts one step from that end, so the first real value sits right beside it (0.5 ft at 2% of the travel, was 20%, with "Infinite" held for the first fifth), and `mid` stays exactly at halfway. `weightedScale` takes `midAt`.
 - 1.6 (2026-11-11): `settings.compact`: a module's Game Settings rows as compact lines (description behind a (?), a short `.Short` description after it, rows closer together), its own rows only.
 - 1.5 (2026-11-11): from Slow Doors 1.47.12 and Wall Murals: `ui.sub` sub-groups (collapsible, a muted note), `followSelect` (data-<p>-types, dimmed once as a whole), `handOver`, `ui.legend` with an on/off box (`<p>-off`), `fieldValue` (text and `<file-picker>` fields save text or null), `ui.range`'s `scale` (0–1 shown as %), `keepScroll`; `pinTop` adds a window-coloured shadow over the scroller's top padding.
 - 1.4 (2026-10-31): weighted slider (`ui.range` with `curve` / `zeroAt` / `end` / `snap`, `kit.weighted`, `setRange`); `ui.range`'s `rest`, and a word as placeholder no longer moves the slider; `compact.pinTop`; `footerSwitch`; pinned parts reach over the scroller's padding in whole pixels (pinFooter too: content no longer shows below the footer) and keep the scroll bar's room.

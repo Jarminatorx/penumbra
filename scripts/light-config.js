@@ -872,7 +872,7 @@ function groupSettings(app, element) {
   try {
     const wallHeight = root.querySelector(`input[name="${MODULE_ID}.softShadows.wallHeight"]`);
     if (wallHeight) kit.weighted(wallHeight, { min: 0, max: 200, curve: { mid: 15 }, snap: "near0",
-      end: { at: "min", value: 0, label: game.i18n.localize("PENUMBRA.SoftShadows.WallHeight.Infinite") }, units: "" });
+      end: { at: "min", value: 0, label: game.i18n.localize("PENUMBRA.SoftShadows.WallHeight.Infinite") } });
   } catch (err) { console.error(`${MODULE_ID} | wall height slider`, err); }
   try { combineBounceKinds(root); } catch (err) { console.error(`${MODULE_ID} | bounce kinds row`, err); }
   // The Spotlights and Directional lights switches sit with the general settings, just above Light snapping.

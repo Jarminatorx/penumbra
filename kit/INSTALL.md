@@ -61,7 +61,8 @@ Kit 1.5 now has the pieces Slow Doors 1.47.12 built for itself. Switch over and 
 
 ### Kit 1.6 (Slow Doors)
 
-- [ ] **Game Settings:** in a `renderSettingsConfig` hook (or Slow Doors' existing one), `kit.settings.compact(root, { module: MODULE_ID })`. Its settings' descriptions go behind a (?).
+- [ ] **Game Settings:** in a `renderSettingsConfig` hook (or Slow Doors' existing one), `kit.settings.compact(root, { module: MODULE_ID })`. Its settings get one line of description under the title, the full text behind a (?).
+- [ ] Kit 1.6.2: **Game Settings: one line of description under each title** (the `.Short` text, else the hint's first sentence). Nothing to change in code. Where a first sentence is too long for one line, add a `.Short` key for that setting in `lang/en.json` (about 60 characters).
 - [ ] For each setting that deserves one, a short description in `lang/en.json` beside its name: `SLOWDOORS.Settings.<Setting>.Short` next to `…Name` / `…Hint` (a few words, shown after the title). Settings without one just get the (?).
 
 ## Penumbra (prefix `pn`)
@@ -133,7 +134,9 @@ Kit 1.5 now has the pieces Slow Doors 1.47.12 built for itself. Switch over and 
 
 ### Kit 1.6 (Penumbra)
 
-- [ ] **Game Settings:** in `groupSettings`, after the feature headings are added: `kit.settings.compact(root, { module: MODULE_ID });`. Penumbra's rows become one line each, their descriptions behind a (?); the feature headings and the Default Wall Height slider stay as they are.
+- [ ] **Game Settings:** in `groupSettings`, after the feature headings are added: `kit.settings.compact(root, { module: MODULE_ID });`. Penumbra's rows get one line of description under the title, the full text behind a (?); the feature headings and the Default Wall Height slider stay as they are.
+- [ ] Kit 1.6.1: **Default Wall Height has no unit after its box.** In `groupSettings`, the `kit.weighted(wallHeight, { … })` call has no `units:` option (drop `units: canvas?.scene?.grid?.units || game.system?.grid?.units || ""`). Nothing else changes there: the slider now gives 0.5 right beside "Infinite" by itself.
+- [ ] Kit 1.6.2: **Game Settings: one line of description under each title.** Nothing to change in code. Check each of Penumbra's settings: its line is its `.Short` text, else the first sentence of its hint. Where that first sentence is too long for one line, or doesn't read well alone, add a `.Short` key for it (`"PENUMBRA.<…>.Short"` beside its `.Name`). Keep `.Short` texts to about 60 characters.
 - [ ] Short descriptions in `lang/en.json`, beside each setting's `.Name` / `.Hint` (a few words, shown after the title in the description's colour). For the Bounce page:
   ```json
   "PENUMBRA.Bounce.Feature.Short": "Light landing on the floor",
@@ -154,7 +157,23 @@ Already on the kit (`createKit({ prefix: "pwm", storeKey: \`${MODULE_ID}.panel.c
 ### Kit 1.6 (Wall Murals)
 
 - [ ] **Game Settings:** in a `renderSettingsConfig` hook, `kit.settings.compact(root, { module: MODULE_ID })`.
+- [ ] Kit 1.6.2: **Game Settings: one line of description under each title** (the `.Short` text, else the hint's first sentence). Nothing to change in code. Where a first sentence is too long for one line, add a `.Short` key for that setting in `lang/en.json` (about 60 characters).
 - [ ] Short descriptions in `lang/en.json` as `<the setting's name key without .Name>.Short` (only for settings registered with a name key ending in `.Name`; otherwise pass `short: { key: text }`).
+
+## Enhanced Wall Heights (prefix `ewh`)
+
+New to the kit (2026-11-16). It works in the **Wall Config window**, which Slow Doors (`sd`) and Wall Murals (`pwm`) already share, so it adds its own section and leaves the window to them.
+
+- [ ] `panel.js`: `export const kit = createKit({ prefix: "ewh", storeKey: \`${MODULE_ID}.panel.collapsed\` })`, importing `createKit` from `kit/kit.js` (the path from `panel.js`). Every class, stored key and style sheet then carries `ewh`.
+- [ ] `kit.installStyles();` once, in the `init` hook.
+- [ ] **Its section in the wall sheet** (`renderWallConfig`, GM only if it writes flags): a `fieldset.ewh-section` with `data-ewh-key="ewh:main"`, built with the kit: `kit.ui.legend(…)` (an on/off box via `toggle`, with the wall's *effective* value, if it has one), rows with `kit.ui.row` / `ui.select` / `ui.number` / `ui.range`, `kit.ui.sub(…)` for sub-groups. Heights that run from low to very high: the weighted slider (`ui.range(…, { curve: { mid }, end: { at: "max", value: null, label } })` for a top that can be "none"). Then `kit.ui.finish(app, root, section)`.
+- [ ] **Don't run the whole-window helpers on the wall sheet:** no `kit.compact.hintsToTooltips`, `makeDialogCollapsibles`, `removeDuplicateSections`, `pinTop` or `pinFooter` there. Slow Doors already does them for that window; a second module doing them too would add a second (?) and a second arrow to Foundry's rows. Only `keepScroll` is shared: call `kit.keepScroll(app, root)` at the end of the render (one keeper per window, whichever module calls it).
+- [ ] **Placement:** put the section after Foundry's own height or restriction rows, without moving anyone else's sections. Slow Doors orders its own (Door Configuration, its height section, Door Animation, Slow Doors) and Wall Murals keeps itself last; re-check on later renders (a `MutationObserver` on the form, as they do), only ever moving your own section.
+- [ ] **If Slow Doors (or Wall Height) also shows a wall's heights:** settle which module owns them. The other dims its rows with `kit.handOver(subOrSection, "<who owns them now>")`, still usable, and gets control back when that's turned off. Ask the user before taking heights over.
+- [ ] **Saving:** `kit.fieldValue(el)` types each field (checkbox → boolean, numbers → number or null, text → text or null). Throttle saves while dragging in the module, on the field's `input` events (`change` comes once, on release).
+- [ ] **Game Settings:** in a `renderSettingsConfig` hook, `kit.settings.compact(root, { module: MODULE_ID })`, and a short description beside each setting's name in `lang/en.json` (`<name key without .Name>.Short`) where one helps.
+- [ ] Kit 1.6.2: **Game Settings: one line of description under each title** (the `.Short` text, else the hint's first sentence). Nothing to change in code. Where a first sentence is too long for one line, add a `.Short` key for that setting in `lang/en.json` (about 60 characters).
+- [ ] Anything Enhanced Wall Heights builds for its own panel that another module might want too (a control, a layout): build it under the `ewh` prefix in the module, and tell the user it's a kit candidate rather than editing `kit/`.
 
 ## Heightmaps (prefix `hm`)
 
