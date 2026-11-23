@@ -618,7 +618,9 @@ vec2 ownSide(vec2 uv) {
   if (abs(sd) < keep && along > 0.0 && along < 1.0) uv += n * sign(sd + 1e-6) * (keep - abs(sd)) / uFieldSize;
   return uv;
 }
-vec3 litWalls(sampler2D t, sampler2D w, vec2 uv) { return texture2D(t, ownSide(uv)).rgb; }
+// Nothing in a closed-off dark place (0.50.4: lit walls glowed faintly inside a pillar's black core).
+uniform sampler2D uDarkFine;   // closed-off dark places, as fine as the wall lines (DARK_*)
+vec3 litWalls(sampler2D t, sampler2D w, vec2 uv) { return texture2D(t, ownSide(uv)).rgb * (1.0 - texture2D(uDarkFine, uv).r); }
 // The fill as drawn, from this point's own side of a wall: the cells it can see (0.42; 0.36–0.41 stepped once away
 // from the wall, which followed the wall's staircase).
 vec3 fillSide(sampler2D m, sampler2D w, vec2 uv, vec2 texel) {
@@ -657,7 +659,6 @@ varying vec2 vUv;
 uniform sampler2D uM;
 uniform sampler2D uW;
 ${WALLS_GLSL}
-uniform sampler2D uDarkFine;   // closed-off dark places, as fine (DARK_*): nothing shown there
 void main() { gl_FragColor = vec4(max(fillAll(uM, uW, vUv), vec3(0.0)) * (1.0 - texture2D(uDarkFine, vUv).r), 1.0); }`;
 
 /**
@@ -734,6 +735,7 @@ precision highp float;
 varying vec2 vUv;
 uniform sampler2D uT;
 uniform vec2 uDir;      // one fine cell along the axis (uv)
+uniform sampler2D uDark;  // closed-off dark places, fine (0.50.5): kept black, whatever the taps bring in
 ${DMAP_GLSL}
 void main() {
   vec2 p = vUv * uFieldSize;
@@ -750,10 +752,12 @@ void main() {
     if (pid > 0.5 && i != 0 && crosses(ps, p, qc)) continue;
     float qid = wallAt(q);
     if (qid > 0.5 && qid != pid && i != 0 && crosses(wallSeg(qid), p, qc)) continue;
+    // A tap centred on a wall line is on both sides (0.50.4: it carried the light outside a pillar into its black core).
+    if (qid > 0.5 && i != 0 && segDist(wallSeg(qid), qc) < 1e-3) continue;
     s += k * texture2D(uT, q);
     n += k;
   }
-  gl_FragColor = n > 0.0 ? s / n : texture2D(uT, vUv);
+  gl_FragColor = (n > 0.0 ? s / n : texture2D(uT, vUv)) * (1.0 - texture2D(uDark, vUv).r);
 }`;
 
 const LUM_FRAG = `
@@ -841,7 +845,7 @@ export function fieldLightShader(uniforms = {}) {
     uField: PIXI.Texture.WHITE, uWalls: PIXI.Texture.EMPTY, uWallMask: PIXI.Texture.EMPTY, uPart: 0, uLiftExp: 1,
     uDark: new Float32Array([0, 0, 0]), uBright: new Float32Array([1, 1, 1]), uGain: 1, uCap: 0.75, uHue: 0.7,
     uFieldTexel: new Float32Array([1 / 256, 1 / 256]), uLines: PIXI.Texture.EMPTY, uLineTexel: new Float32Array([1 / 512, 1 / 512]),
-    uFar: PIXI.Texture.EMPTY, uRoom: 0, uEmit: PIXI.Texture.EMPTY, uLitShade: 0.7, uShown: PIXI.Texture.EMPTY, uShownOn: 0, uAdd: 0,
+    uFar: PIXI.Texture.EMPTY, uRoom: 0, uDarkFine: PIXI.Texture.EMPTY, uEmit: PIXI.Texture.EMPTY, uLitShade: 0.7, uShown: PIXI.Texture.EMPTY, uShownOn: 0, uAdd: 0,
     uNear: PIXI.Texture.EMPTY, uSegs: PIXI.Texture.EMPTY, uSegSize: new Float32Array([1, 1]), uFieldSize: new Float32Array([1, 1]), ...uniforms
   });
 }
@@ -971,7 +975,7 @@ export class BounceField {
     this.farDispMesh = new PIXI.Mesh(this.farUnit, this.farDispShader);
     this.encStale = true;
     this.setRoomReach(this.opts.roomReach, this.opts.openReach);
-    this.lumShader = PIXI.Shader.from(VERT, LUM_FRAG, { uM: this.D[0], uWalls: this.F, uW: this.W, uK: 1, uCap: 0.75, uLiftExp: 1, uFieldTexel: texel, uLines: this.L, uLineTexel: this.lineTexel,
+    this.lumShader = PIXI.Shader.from(VERT, LUM_FRAG, { uM: this.D[0], uWalls: this.F, uW: this.W, uK: 1, uCap: 0.75, uDarkFine: PIXI.Texture.EMPTY, uLiftExp: 1, uFieldTexel: texel, uLines: this.L, uLineTexel: this.lineTexel,
       uFar: this.FU, uRoom: 0, uNear: this.N[0], uSegs: this.segs, uSegSize: this.segSize, uFieldSize: this.fieldSize });
     this.upsShader = PIXI.Shader.from(VERT, UPS_FRAG, { uFar: this.FD, uFarW: this.FW, uW: this.W, uFarTexel: this.farTexel, uFarUv: this.farUv, uDark: PIXI.Texture.EMPTY });
     // The fill as shown, as fine as the wall lines (0.46): SHOW_FRAG then BLUR_FRAG across and down.
@@ -985,7 +989,7 @@ export class BounceField {
     this.darkGrowShader = PIXI.Shader.from(VERT, DARK_GROW_FRAG, { uT: this.DF[0], uTexel: this.lineTexel, uDarkCells: PIXI.Texture.EMPTY, ...fineRead });
     this.darkGrowMesh = new PIXI.Mesh(this.nearQuad, this.darkGrowShader);
     this.showMesh = new PIXI.Mesh(this.nearQuad, this.showShader);
-    this.blurShader = PIXI.Shader.from(VERT, BLUR_FRAG, { uT: this.FS[0], uDir: new Float32Array([this.lineTexel[0], 0]), ...fineRead });
+    this.blurShader = PIXI.Shader.from(VERT, BLUR_FRAG, { uT: this.FS[0], uDir: new Float32Array([this.lineTexel[0], 0]), uDark: PIXI.Texture.EMPTY, ...fineRead });
     this.blurMesh = new PIXI.Mesh(this.nearQuad, this.blurShader);
     // Where light lands, fine and softened without crossing walls (0.48): EF is drawn without antialiasing, a
     // staircase along every shadow edge, which lit walls' shading (less glow where light lands) showed as teeth;
@@ -1211,7 +1215,7 @@ export class BounceField {
 
   /** What the drawing shaders need to read walls exactly (the wall distance map, 0.44): spread into their uniforms. */
   get wallReading() {
-    return { uNear: this.N[this.ncur], uSegs: this.segs, uSegSize: this.segSize, uFieldSize: this.fieldSize, uLines: this.L, uLineTexel: this.lineTexel };
+    return { uDarkFine: this.showShader.uniforms.uDarkFine, uNear: this.N[this.ncur], uSegs: this.segs, uSegSize: this.segSize, uFieldSize: this.fieldSize, uLines: this.L, uLineTexel: this.lineTexel };
   }
 
   /**
@@ -1356,13 +1360,13 @@ export class BounceField {
     su.uM = this.drawn; su.uFar = this.FU; su.uRoom = room; su.uNear = this.N[this.ncur]; su.uSegs = this.segs;
     this.renderer.render(this.showMesh, { renderTexture: this.FS[0], clear: false });
     const bu = this.blurShader.uniforms;
-    bu.uNear = this.N[this.ncur]; bu.uSegs = this.segs;
+    bu.uNear = this.N[this.ncur]; bu.uSegs = this.segs; bu.uDark = this.showShader.uniforms.uDarkFine;
     bu.uT = this.FS[0]; bu.uDir[0] = this.lineTexel[0]; bu.uDir[1] = 0;
     this.renderer.render(this.blurMesh, { renderTexture: this.FS[1], clear: false });
     bu.uT = this.FS[1]; bu.uDir[0] = 0; bu.uDir[1] = this.lineTexel[1];
     this.renderer.render(this.blurMesh, { renderTexture: this.FS[0], clear: false });
     const u = this.lumShader.uniforms;
-    u.uM = this.drawn; u.uK = k; u.uCap = cap; u.uLiftExp = liftExp; u.uRoom = room; u.uShown = this.FS[0];
+    u.uM = this.drawn; u.uK = k; u.uCap = cap; u.uLiftExp = liftExp; u.uRoom = room; u.uShown = this.FS[0]; u.uDarkFine = this.showShader.uniforms.uDarkFine;
     this.renderer.render(this.lumMesh, { renderTexture: this.lum, clear: false });
     return this.lum;
   }
@@ -1508,7 +1512,7 @@ export class BounceField {
   softEmission() {
     if (!this.ES) return;
     const bu = this.blurShader.uniforms;
-    bu.uNear = this.N[this.ncur]; bu.uSegs = this.segs;
+    bu.uNear = this.N[this.ncur]; bu.uSegs = this.segs; bu.uDark = PIXI.Texture.EMPTY;
     // Taps a fine cell and a half apart: about as wide as a shadow's soft edge a few squares from its wall.
     bu.uT = this.EF; bu.uDir[0] = 1.5 * this.lineTexel[0]; bu.uDir[1] = 0;
     this.renderer.render(this.blurMesh, { renderTexture: this.ES[1], clear: true });

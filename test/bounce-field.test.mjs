@@ -350,10 +350,36 @@ check(sealed < 0.002, `sealed room: no bounce from the directional light (max me
     f.setEmission([{ kind: "flat", polygons: [all], color: [1, 1, 1] }]);
     const places = f.places.members.size, dark = !!f.dark;
     f.destroy();
-    return { mid, edge, places, dark };
+    // The light mix scene's pillar at 2.5 cells a square (0.50.4 let the light round it into its core: a fine cell on its
+    // wall line blurred in), light all round it: nothing inside, in the fill as shown or the lit walls' glow.
+    const S = 24 * g, T2 = 18 * g, cx = 10 * g, cy = 5.5 * g, h = 0.45 * g;
+    const p2 = new T.field.constructor(r, { x: 0, y: 0, width: S, height: T2 }, g, { texelsPerSquare: 2.5 });
+    const sq = [[cx - h, cy - h], [cx + h, cy - h], [cx + h, cy + h], [cx - h, cy + h]];
+    p2.setWallGlow(1.25, 1);
+    p2.setWalls(sq.map((a, i) => ({ ax: a[0], ay: a[1], bx: sq[(i + 1) % 4][0], by: sq[(i + 1) % 4][1], block: 1 })));
+    p2.setEmission([{ kind: "flat", polygons: [[0, 0, S, 0, S, cy - h, 0, cy - h], [0, cy + h, S, cy + h, S, T2, 0, T2], [0, cy - h, cx - h, cy - h, cx - h, cy + h, 0, cy + h], [cx + h, cy - h, S, cy - h, S, cy + h, cx + h, cy + h]], color: [1, 1, 1] }]);
+    p2.step(400); p2.resolve(1, 0.75, 1, 4);
+    const fine = (tex, scale = 1) => {
+      const Wf = p2.lineScale * p2.w, Hf = p2.lineScale * p2.h, rt = PIXI.RenderTexture.create({ width: Wf, height: Hf });
+      r.render(new PIXI.Sprite(tex), { renderTexture: rt, clear: true });
+      const px = r.extract.pixels(rt); rt.destroy(true);
+      const fp = p2.px / p2.lineScale;
+      let most = 0;
+      for (let j = 0; j < Hf; j++) for (let i = 0; i < Wf; i++) if (Math.max(Math.abs((i + 0.5) * fp - cx), Math.abs((j + 0.5) * fp - cy)) < h - 0.05 * g) most = Math.max(most, px[(j * Wf + i) * 4] * scale);
+      return most;
+    };
+    const lw = T.FL({ uPart: 2, uGain: 1, uHue: 0, uWalls: p2.walls, uWallMask: p2.wallMask, uFieldTexel: p2.texel, ...p2.wallReading });
+    const Wf = p2.lineScale * p2.w, Hf = p2.lineScale * p2.h;
+    const quad = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array([0, 0, Wf, 0, Wf, Hf, 0, Hf]), 2).addAttribute("aTextureCoord", new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2).addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
+    const lwRT = PIXI.RenderTexture.create({ width: Wf, height: Hf });
+    r.render(new PIXI.Mesh(quad, lw), { renderTexture: lwRT, clear: true });
+    const coreShown = fine(p2.shown), coreGlow = fine(lwRT);
+    lwRT.destroy(true); p2.destroy();
+    return { mid, edge, places, dark, coreShown, coreGlow };
   }, { g });
   check(res.edge > 0.9 * res.mid && res.mid > 0.05, `light fills right up to the scene's edge (edge ${res.edge.toFixed(3)}, middle ${res.mid.toFixed(3)})`);
   check(res.places === 1 && !res.dark, `a slanted wall through a cell's centre closes off nothing (${res.places} places, dark ${res.dark})`);
+  check(res.coreShown === 0 && res.coreGlow === 0, `a pillar at 2.5 cells a square stays pure black inside (fill as shown ${res.coreShown}, lit walls ${res.coreGlow}, of 255)`);
 }
 // 6d (0.48). Soft Shadows' overlay lift drawn as a mesh in world coordinates (per overlay pixel): the same as the lum texture.
 {
