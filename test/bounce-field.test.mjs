@@ -303,6 +303,58 @@ check(sealed < 0.002, `sealed room: no bounce from the directional light (max me
   const out = at(cx + 2 * g, cy);
   check(most < 0.002 && out > 0.05, `an off-grid pillar (0.9 squares): nothing inside, the light round it kept (inside up to ${most.toFixed(4)}, beside ${out.toFixed(3)})`);
 }
+// 6c'' (0.50.4). That pillar's dark place, as fine as the wall lines: nothing past its walls (it leaked round corners: a
+//      dark blob outside the pillar in the light mix scene).
+{
+  const cx = 30 * g, cy = 44.5 * g, r = 0.45 * g;
+  const res = await page.evaluate(({ cx, cy, r, g }) => {
+    const f = T.field, rr = f.renderer, tex = f.showShader.uniforms.uDarkFine;
+    if (!tex || tex === PIXI.Texture.EMPTY) return { none: true };
+    const W = f.lineScale * f.w, H = f.lineScale * f.h, rt = PIXI.RenderTexture.create({ width: W, height: H });
+    rr.render(new PIXI.Sprite(tex), { renderTexture: rt, clear: true });
+    const px = rr.extract.pixels(rt); rt.destroy(true);
+    const fpx = f.px / f.lineScale;
+    let inside = 0, insideN = 0, outside = 0;
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const x = (i + 0.5) * fpx, y = (j + 0.5) * fpx, d = Math.max(Math.abs(x - cx), Math.abs(y - cy));
+      const dark = px[(j * W + i) * 4] > 127;
+      if (d < r - 0.1 * g) { insideN++; if (dark) inside++; }
+      else if (d > r + 0.1 * g && d < r + 1.5 * g && dark) outside++;
+    }
+    return { inside: inside / Math.max(1, insideN), outside };
+  }, { cx, cy, r, g });
+  check(!res.none && res.inside > 0.95 && res.outside === 0, `the pillar's fine dark mask stays inside its walls (inside ${((res.inside ?? 0) * 100).toFixed(0)}% dark, ${res.outside} fine cells dark outside)`);
+}
+// 6e (0.50.4). Light right up to the scene's edge: light landing everywhere on open ground fills the edge as much as the
+//     middle (the edge counted as dark: a soft dark border round the whole scene).
+// 6f (0.50.4). A slanted wall through a field cell's centre (2.5 cells a square: Quality 4) isn't a closed place of one
+//     cell (it was cut off from all four neighbours and, with no light sampled in it, shown as a dark blob by the wall).
+{
+  const res = await page.evaluate(({ g }) => {
+    const r = T.field.renderer, W = 20 * g, H = 16 * g;
+    const readFill = f => {
+      const rt = PIXI.RenderTexture.create({ width: f.w, height: f.h });
+      r.render(new PIXI.Sprite(f.drawn), { renderTexture: rt, clear: true });
+      const px = r.extract.pixels(rt); rt.destroy(true);
+      return (i, j) => px[(j * f.w + i) * 4] / 255;
+    };
+    const all = [0, 0, W, 0, W, H, 0, H];
+    const f = new T.field.constructor(r, { x: 0, y: 0, width: W, height: H }, g, { texelsPerSquare: 2.5 });
+    f.setWalls([]);
+    f.setEmission([{ kind: "flat", polygons: [all], color: [0.3, 0.3, 0.3] }]);
+    f.step(1500);
+    const at = readFill(f), mid = at(f.w >> 1, f.h >> 1), edge = Math.min(at(0, f.h >> 1), at(f.w - 1, f.h >> 1), at(f.w >> 1, 0), at(f.w >> 1, f.h - 1), at(0, 0));
+    // The wall from (2.5, 2.5) cells, slope ½: through the centre of cell (4, 3).
+    const p = f.px, wall = { ax: 2.5 * p, ay: 2.5 * p, bx: 26.5 * p, by: 14.5 * p, block: 1 };
+    f.setWalls([wall]);
+    f.setEmission([{ kind: "flat", polygons: [all], color: [1, 1, 1] }]);
+    const places = f.places.members.size, dark = !!f.dark;
+    f.destroy();
+    return { mid, edge, places, dark };
+  }, { g });
+  check(res.edge > 0.9 * res.mid && res.mid > 0.05, `light fills right up to the scene's edge (edge ${res.edge.toFixed(3)}, middle ${res.mid.toFixed(3)})`);
+  check(res.places === 1 && !res.dark, `a slanted wall through a cell's centre closes off nothing (${res.places} places, dark ${res.dark})`);
+}
 // 6d (0.48). Soft Shadows' overlay lift drawn as a mesh in world coordinates (per overlay pixel): the same as the lum texture.
 {
   const res = await page.evaluate(() => {

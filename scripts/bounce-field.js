@@ -85,7 +85,9 @@ bool crosses(vec4 s, vec2 p, vec2 q) {
   vec2 d = s.zw - s.xy, e = q - p;
   float s1 = cross2(d, p - s.xy), s2 = cross2(d, q - s.xy);
   float s3 = cross2(e, s.xy - p), s4 = cross2(e, s.zw - p);
-  return s1 * s2 < 0.0 && s3 * s4 < 0.0;
+  // A point on the wall's line counts as its + side, and a way through a wall's very end crosses it (0.50.4: a fine cell
+  // centred on a wall, or a step through a corner, let a closed place's dark mask out: a dark blob beside a pillar).
+  return (s1 >= 0.0) != (s2 >= 0.0) && s3 * s4 <= 0.0;
 }
 `;
 
@@ -298,7 +300,8 @@ void main() {
     vec2 d = i == 0 ? vec2(1.0, 0.0) : i == 1 ? vec2(-1.0, 0.0) : i == 2 ? vec2(0.0, 1.0) : vec2(0.0, -1.0);
     vec2 q = vUv + d * uTexel;
     float o = openAt(q);
-    if (o < 0.0) { n += 1.0; continue; }        // past the scene's edge: dark (light leaks out)
+    if (o < 0.0) continue;                        // past the scene's edge: left out, as a wall is (0.50.4: it counted as
+                                                  // dark, and every scene had a soft dark border a few squares wide)
     // Stored × openness: a mostly open cell (by a wall line) is read back at its full value, or every wall
     // drained the light beside it (a dark band along walls, ~0.6 squares wide at 2 cells a square). Cells half
     // covered or more stay dimmed: two straddling a wall line mustn't pass light between them.
@@ -668,12 +671,19 @@ precision highp float;
 varying vec2 vUv;
 uniform sampler2D uDarkCells;
 ${DMAP_GLSL}
+bool crossesNear(vec2 uv, vec2 p, vec2 q) {
+  vec2 qu = q / uFieldSize;
+  float a = wallAt(uv), b = wallAt(qu), m = wallAt(0.5 * (uv + qu));
+  return (a > 0.5 && crosses(wallSeg(a), p, q)) || (b > 0.5 && b != a && crosses(wallSeg(b), p, q))
+    || (m > 0.5 && m != a && m != b && crosses(wallSeg(m), p, q));
+}
 void main() {
   vec2 p = vUv * uFieldSize;
   vec2 c = floor(p) + 0.5;
   float dark = texture2D(uDarkCells, c / uFieldSize).r;
-  float pid = wallAt(vUv);
-  if (dark > 0.5 && pid > 0.5 && crosses(wallSeg(pid), p, c)) dark = 0.0;
+  // The way to the cell's centre crosses no wall: this point's nearest, the centre's, or the one nearest the way's middle
+  // (0.50.4: by a corner this point's nearest wall can be the other one, and a fine cell outside went dark).
+  if (dark > 0.5 && crossesNear(vUv, p, c)) dark = 0.0;
   gl_FragColor = vec4(step(0.5, dark), 0.0, 0.0, 1.0);
 }`;
 const DARK_GROW_FRAG = `
@@ -681,10 +691,21 @@ precision highp float;
 varying vec2 vUv;
 uniform sampler2D uT;
 uniform vec2 uTexel;
+uniform sampler2D uDarkCells;
 ${DMAP_GLSL}
 void main() {
   if (texture2D(uT, vUv).r > 0.5) { gl_FragColor = vec4(1.0, 0.0, 0.0, 1.0); return; }
   vec2 p = vUv * uFieldSize;
+  // Only within a field cell of a dark place (0.50.4): what's grown is the part of it in cells whose centre lies
+  // outside; past that, a leak (round a corner) grew into a blob.
+  vec2 cc = floor(p) + 0.5;
+  float nearDark = 0.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) nearDark = max(nearDark, texture2D(uDarkCells, (cc + vec2(float(i), float(j))) / uFieldSize).r);
+  if (nearDark < 0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+  // A fine cell centred on a wall line isn't grown into: it's on both sides, and from it the way out can run along one
+  // wall and through the end of the next (a corner), which no nearest-wall test sees.
+  float own = wallAt(vUv);
+  if (own > 0.5 && segDist(wallSeg(own), p) < 1e-3) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
   float pid = wallAt(vUv);
   vec4 ps = pid > 0.5 ? wallSeg(pid) : vec4(0.0);
   float dark = 0.0;
@@ -696,6 +717,8 @@ void main() {
     if (pid > 0.5 && crosses(ps, p, qc)) continue;
     float qid = wallAt(q);
     if (qid > 0.5 && qid != pid && crosses(wallSeg(qid), p, qc)) continue;
+    float mid = wallAt(0.5 * (vUv + q));
+    if (mid > 0.5 && mid != pid && mid != qid && crosses(wallSeg(mid), p, qc)) continue;
     dark = 1.0;
   }
   gl_FragColor = vec4(dark, 0.0, 0.0, 1.0);
@@ -959,7 +982,7 @@ export class BounceField {
     this.DF = [darkTex(), darkTex()];
     this.darkSeedShader = PIXI.Shader.from(VERT, DARK_SEED_FRAG, { uDarkCells: PIXI.Texture.EMPTY, ...fineRead });
     this.darkSeedMesh = new PIXI.Mesh(this.nearQuad, this.darkSeedShader);
-    this.darkGrowShader = PIXI.Shader.from(VERT, DARK_GROW_FRAG, { uT: this.DF[0], uTexel: this.lineTexel, ...fineRead });
+    this.darkGrowShader = PIXI.Shader.from(VERT, DARK_GROW_FRAG, { uT: this.DF[0], uTexel: this.lineTexel, uDarkCells: PIXI.Texture.EMPTY, ...fineRead });
     this.darkGrowMesh = new PIXI.Mesh(this.nearQuad, this.darkGrowShader);
     this.showMesh = new PIXI.Mesh(this.nearQuad, this.showShader);
     this.blurShader = PIXI.Shader.from(VERT, BLUR_FRAG, { uT: this.FS[0], uDir: new Float32Array([this.lineTexel[0], 0]), ...fineRead });
@@ -1375,10 +1398,14 @@ export class BounceField {
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const key = j * w + i; if (!buckets.has(key)) buckets.set(key, new Set()); buckets.get(key).add(n); }
     });
     const cr = (ax, ay, bx, by, cx, cy) => (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+    // Which side of the wall each end is on, a point on its line counting as the + side (0.50.4: `d1 * d2 <= 0` blocked
+    // every way out of a cell whose centre lies on a wall, which cut it off as a place of its own: dark blobs by slanted
+    // walls at 2.5 or 3 cells a square).
+    const side = v => (v >= 0 ? 1 : -1);
     const crosses = (q, px0, py0, px1, py1) => {
       const d1 = cr(q[0], q[1], q[2], q[3], px0, py0), d2 = cr(q[0], q[1], q[2], q[3], px1, py1);
       const d3 = cr(px0, py0, px1, py1, q[0], q[1]), d4 = cr(px0, py0, px1, py1, q[2], q[3]);
-      return d1 * d2 <= 0 && d3 * d4 < 0;
+      return side(d1) !== side(d2) && d3 * d4 < 0;
     };
     const blocked = (a, b) => {
       const ax = a % w + 0.5, ay = Math.floor(a / w) + 0.5, bx = b % w + 0.5, by = Math.floor(b / w) + 0.5;
@@ -1464,7 +1491,7 @@ export class BounceField {
     ds.uDarkCells = this.dark; ds.uNear = this.N[this.ncur]; ds.uSegs = this.segs;
     this.renderer.render(this.darkSeedMesh, { renderTexture: this.DF[0], clear: true });
     const dg = this.darkGrowShader.uniforms;
-    dg.uNear = this.N[this.ncur]; dg.uSegs = this.segs;
+    dg.uNear = this.N[this.ncur]; dg.uSegs = this.segs; dg.uDarkCells = this.dark;
     let cur = 0;
     for (let i = 0; i < this.lineScale + 2; i++) {
       dg.uT = this.DF[cur];
