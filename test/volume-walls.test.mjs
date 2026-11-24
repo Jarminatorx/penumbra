@@ -36,6 +36,12 @@ const check = (ok, msg) => { if (ok) passes++; else { fails++; console.log(`FAIL
   check(w.seg.length === 4 * MAX_WALLS && w.z.length === 2 * MAX_WALLS, `beamWalls: arrays sized for the shader`);
   check([...w.seg.slice(0, 4)].join() === "-300,150,300,150" && w.z[0] === -1e4 && w.z[1] === 1e4, `beamWalls: nearest first, relative to the lamp, a full wall ±1e4 (${[...w.seg.slice(0, 4)]}; ${w.z[0]}, ${w.z[1]})`);
   check(Math.abs(w.z[2] - -1) < 1e-6 && Math.abs(w.z[3] - -0.7) < 1e-6, `beamWalls: a low wall in the beam's units (floor −1, its top −0.7) (${w.z[2]}, ${w.z[3]})`);
+  // Only walls that cross the beam's hull count (a wall in its rect but off to the side doesn't take a slot).
+  const hull = [300, 100, 200, 500, 400, 500];
+  const side = beamWalls([{ ax: 0, ay: 120, bx: 60, by: 160, bottom: -Infinity, top: Infinity }, { ax: 250, ay: 300, bx: 350, by: 300, bottom: -Infinity, top: Infinity }], lamp, 30, [0, 0, 600, 600], MAX_WALLS, hull);
+  check(side.count === 1 && side.seg[1] === 200, `beamWalls: walls off the beam's hull are left out (${side.count})`);
+  const twice = beamWalls([walls[0], { ...walls[0] }], lamp, 30, [0, 0, 600, 600], MAX_WALLS);
+  check(twice.count === 1, `beamWalls: the same wall twice counts once (${twice.count})`);
   const many = Array.from({ length: 30 }, (_, i) => ({ ax: 0, ay: 120 + i * 10, bx: 600, by: 120 + i * 10, bottom: -Infinity, top: Infinity }));
   const m = beamWalls(many, lamp, 30, [0, 0, 600, 600], MAX_WALLS);
   check(m.count === MAX_WALLS && m.seg[1] === 20, `beamWalls: at most ${MAX_WALLS}, the nearest kept (${m.count}, first at dy ${m.seg[1]})`);

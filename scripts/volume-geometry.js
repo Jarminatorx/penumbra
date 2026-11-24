@@ -406,7 +406,8 @@ export const QUALITY = {
  * units (0 the lamp, −1 the floor; ±1e4 for none) ×n, count }. A wall entirely above the lamp is left out (light
  * goes down), as is one entirely below the floor.
  */
-export function beamWalls(walls, lamp, height, rect, max = 16) {
+export function beamWalls(walls, lamp, height, rect, max = 16, hull = null) {
+  const poly = hull?.length >= 6 ? pairs(hull) : null;
   const H = Math.max(1e-6, Number(height) || 0);
   const [rx, ry, rw, rh] = rect ?? [-Infinity, -Infinity, Infinity, Infinity];
   const out = [];
@@ -416,20 +417,55 @@ export function beamWalls(walls, lamp, height, rect, max = 16) {
     if (bottom >= lamp.z) continue;
     if (top <= lamp.z - H) continue;
     if (Math.max(w.ax, w.bx) < rx || Math.min(w.ax, w.bx) > rx + rw || Math.max(w.ay, w.by) < ry || Math.min(w.ay, w.by) > ry + rh) continue;
+    // 0.50.15: only walls that cross the beam itself (its hull); the rect round it also took in walls well off
+    // to the side, and with doors nearby (a revolving door is many edges) those filled the slots first.
+    if (poly && !segmentMeetsConvex(w.ax, w.ay, w.bx, w.by, poly)) continue;
     const dist = segDistance(lamp.x, lamp.y, w.ax, w.ay, w.bx, w.by);
     const zb = Number.isFinite(bottom) ? Math.max(-1e4, (bottom - lamp.z) / H) : -1e4;
     const zt = Number.isFinite(top) ? Math.min(1e4, (top - lamp.z) / H) : 1e4;
-    out.push({ dist, s: [w.ax - lamp.x, w.ay - lamp.y, w.bx - lamp.x, w.by - lamp.y], z: [zb, zt] });
+    out.push({ dist, id: w.id ?? null, s: [w.ax - lamp.x, w.ay - lamp.y, w.bx - lamp.x, w.by - lamp.y], z: [zb, zt] });
+  }
+  // The same edge twice (a wall and an edge on top of it): once.
+  const seen = new Set();
+  for (let i = out.length - 1; i >= 0; i--) {
+    const k = out[i].s.map(v => Math.round(v)).join(",") + "|" + out[i].z.join(",");
+    if (seen.has(k)) out.splice(i, 1); else seen.add(k);
   }
   out.sort((a, b) => a.dist - b.dist);
   const n = Math.min(out.length, max);
   const seg = new Float32Array(4 * max), z = new Float32Array(2 * max);
   for (let i = 0; i < n; i++) { seg.set(out[i].s, 4 * i); z.set(out[i].z, 2 * i); }
-  return { seg, z, count: n };
+  return { seg, z, count: n, ids: out.slice(0, n).map(o => o.id) };
 }
 
 function segDistance(px, py, ax, ay, bx, by) {
   const ex = bx - ax, ey = by - ay, L2 = ex * ex + ey * ey;
   const t = L2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * ex + (py - ay) * ey) / L2)) : 0;
   return Math.hypot(px - ax - t * ex, py - ay - t * ey);
+}
+
+/** Does segment a–b touch a convex polygon ([[x, y], …], either winding)? */
+export function segmentMeetsConvex(ax, ay, bx, by, poly) {
+  const n = poly.length;
+  if (n < 3) return true;
+  let sign = 0;
+  for (let i = 0; i < n; i++) {
+    const [x0, y0] = poly[i], [x1, y1] = poly[(i + 1) % n];
+    const cr = (x1 - x0) * (poly[(i + 2) % n][1] - y0) - (y1 - y0) * (poly[(i + 2) % n][0] - x0);
+    if (Math.abs(cr) > 1e-9) { sign = Math.sign(cr); break; }
+  }
+  if (!sign) return true;
+  const inside = (px, py) => poly.every(([x0, y0], i) => {
+    const [x1, y1] = poly[(i + 1) % n];
+    return sign * ((x1 - x0) * (py - y0) - (y1 - y0) * (px - x0)) >= -1e-6;
+  });
+  if (inside(ax, ay) || inside(bx, by)) return true;
+  const cross = (ox, oy, px, py, qx, qy) => (px - ox) * (qy - oy) - (py - oy) * (qx - ox);
+  for (let i = 0; i < n; i++) {
+    const [x0, y0] = poly[i], [x1, y1] = poly[(i + 1) % n];
+    const d1 = cross(ax, ay, bx, by, x0, y0), d2 = cross(ax, ay, bx, by, x1, y1);
+    const d3 = cross(x0, y0, x1, y1, ax, ay), d4 = cross(x0, y0, x1, y1, bx, by);
+    if (((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0))) return true;
+  }
+  return false;
 }

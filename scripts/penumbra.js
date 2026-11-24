@@ -22,7 +22,7 @@
  * api.status() is there from init: which features are on, started, or failed (and why).
  */
 
-import { MODULE_ID, LEGACY_IDS, featureOn, running, registerGeneralSettings, installSettingsPreview, filterLevel } from "./shared.js";
+import { MODULE_ID, LEGACY_IDS, featureOn, running, registerGeneralSettings, installSettingsPreview, filterLevel, lightAppears } from "./shared.js";
 import * as softShadows from "./soft-shadows.js";
 import * as spot from "./spot.js";
 import * as directional from "./directional.js";
@@ -110,6 +110,8 @@ Hooks.once("ready", async () => {
       live: live.api,
       follow: follow.api,
       // 0.50.13: how much of an image filter (gobo, mural glass) a light's background layer shows, 0–1, by its Brightness.
+      // 0.50.15: how bright a light shows, 0–1 (its Brightness on the Lighting Multiplier's curve), for Wall Murals' glass glow.
+      lightAppears: source => lightAppears(source?.data?.luminosity ?? source?.object?.document?.config?.luminosity ?? source?.document?.config?.luminosity ?? source?.config?.luminosity ?? 0.5),
       filterLevel: source => filterLevel(source?.data?.luminosity ?? source?.object?.document?.config?.luminosity ?? source?.document?.config?.luminosity ?? source?.config?.luminosity ?? 0.5)
     };
     for (const [name, feature] of Object.entries(FEATURES)) {

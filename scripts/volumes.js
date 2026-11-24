@@ -331,9 +331,9 @@ function spotWalls(light, frame) {
     let b = null;
     try { b = softHooks.wallBounds?.(edge, z - H) ?? null; } catch { /* below */ }
     if (!b) { try { b = getWallBounds(edge.object ?? edge.document ?? null); } catch { b = null; } }
-    walls.push({ ax: edge.a.x, ay: edge.a.y, bx: edge.b.x, by: edge.b.y, bottom: b?.bottom ?? -Infinity, top: b?.top ?? Infinity });
+    walls.push({ id: edge.id ?? null, ax: edge.a.x, ay: edge.a.y, bx: edge.b.x, by: edge.b.y, bottom: b?.bottom ?? -Infinity, top: b?.top ?? Infinity });
   }
-  return beamWalls(walls, lamp, H, frame.rect, 16);
+  return beamWalls(walls, lamp, H, frame.rect, 16, frame.mask);
 }
 
 /** The saved light a placeable stands for (a drag clone's original, a sheet preview's id). */
@@ -497,8 +497,8 @@ function build(e, light, kind, vol) {
   catch (err) { logOnce(`walls-${idOf(light)}`, `light ${idOf(light)}: walls in the beam not read (${err.message})`); }
   setUniforms(e, { uWallSeg: walls?.seg ?? new Float32Array(64), uWallZ: walls?.z ?? new Float32Array(32), uWallCount: walls?.count ?? 0 });
   e.walls = walls?.count ?? 0;
-  // For diagnose(): the walls fed, nearest first, as [bottom, top] in the beam's height units (0 the lamp, -1 the floor).
-  e.wallZ = walls ? Array.from({ length: walls.count }, (_, i) => [+walls.z[2 * i].toFixed(3), +walls.z[2 * i + 1].toFixed(3)]) : [];
+  // For diagnose(): the walls fed, nearest first, as [edge id, bottom, top] in the beam's height units (0 the lamp, -1 the floor).
+  e.wallZ = walls ? Array.from({ length: walls.count }, (_, i) => [walls.ids?.[i] ?? i, +walls.z[2 * i].toFixed(3), +walls.z[2 * i + 1].toFixed(3)]) : [];
   // Overall brightness (Color Intensity tints, it doesn't brighten: airColor); as Color Intensity 0.5 gave before
   // 0.50.12. A whole-scene directional light is dialled down.
   e.intensity = AIR_INTENSITY * vol.brightness * (frame.kind === 2 ? 0.6 : 1);

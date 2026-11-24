@@ -1,4 +1,4 @@
-# Penumbra handoff (0.50.14, 2026-11-24)
+# Penumbra handoff (0.50.15, 2026-11-24)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -33,10 +33,10 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 ## Restoring the code in a new session
 
-- **`penumbra-0.50.14-repo.bundle`** is a git bundle with the whole history:
-  - `git clone penumbra-0.50.14-repo.bundle penumbra`
+- **`penumbra-0.50.15-repo.bundle`** is a git bundle with the whole history:
+  - `git clone penumbra-0.50.15-repo.bundle penumbra`
   - 0.41–0.50 were pushed to a local bare repo (`/home/claude/penumbra-remote.git`, `git push -q origin HEAD`). Push only there (or a new local one), never to GitHub.
-- **`penumbra-0.50.14.zip`** is the release zip. It also holds the tests and test scenes.
+- **`penumbra-0.50.15.zip`** is the release zip. It also holds the tests and test scenes.
 - The release zip runs its own tests (`bash test/run-all.sh`; `npm install` first for Playwright / PIXI if needed).
 - The Project holds every file as well, under `penumbra/main/…`. It is no substitute for the bundle: `project_read` returns every doc inline (no local file), so restoring from it means retyping every file.
 
@@ -147,6 +147,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 5. **0.50.12 (2026-11-24):** the user checked off the light blending list (0.49–0.50: light mix, Big Bounce, Dim / Bright following a radius drag, outlines on selected lights). Spotlight outlines while lamp or target is selected; Volumetrics' air untinted with a black light colour, Color Intensity a tint amount (no longer brightness). Waiting for the user's look.
 6. **0.50.13 (2026-11-24):** from the user's gobo and mural look: a gobo showed at Brightness 0 (the background layer's map multiplied by the image); now the background layer's gobo follows Brightness (full from 0.5 up, none at 0; `pnGoboCut`, shared.js `filterLevel`), and `api.filterLevel(source)` offers the same to Wall Murals, whose glass did the same (its own shader patch; note for its chat: `wall-mural/NEXT-BRIGHTNESS-ZERO.md`). Volumetrics: walls stop a spotlight's beam in the air (per air sample against up to 16 walls with their heights; `beamWalls`, `uWallSeg`). Waiting for the user's look. The user also asked how to check the 0.50.1 heights item: steps were given in the chat (Wall Height on, a token with a light behind a low wall, EWH's sight strip vs the light's shadow; `api.softShadows.diagnose(token.light)` for the heights).
 7. **0.50.14 (2026-11-24):** user: outlines and the spotlight oval great; Colour / Intensity better. A gobo without Repeat made the beam's air vanish: now the air takes the image where its light lands (`gFloorK`). Coloured mural glass counted by its strongest channel in the overlay (was the mean: red light darkened twice). **Open:** the user saw wall heights not affecting the beam's air (0.50.13); it works in the PIXI test, so asked for `api.volumes.diagnose()`'s `beamWalls` from their scene (walls 35 / 19 ft tops, lamp 40 ft). Murals dimmer than their preview: also the Brightness at 0.5 setting (0.3) dims a Brightness-0.5 light; asked the user to compare at Brightness 1. Waiting for the user's look.
+8. **0.50.15 (2026-11-24):** the user's diagnose showed the beam's 16 wall slots taken by walls off to the side (door panels): now only walls crossing the beam's hull count. Setting renamed "Lighting Multiplier" (key `general.brightnessAt`). `api.lightAppears(source)` for Murals' glass glow (`wall-mural/NEXT-GLASS-GLOW.md`, the user's choice). **Open:** tokens draw above the volumetrics (they should be in the air); asked the user for the canvas order before moving the layer. Waiting for the user's look at the beam's walls again.
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 
