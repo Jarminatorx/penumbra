@@ -31,7 +31,7 @@
  * placeable and wall heights through softHooks.
  */
 
-import { MODULE_ID, makeLogger, readFlag, flagField, wrapPath, lightKind, softHooks, visualized, quality, qualityLevel, debugOn, isInteracting, isLookOnly, previewedSetting, liveSwitch, lightBlend, makeCompanion, placeCompanion } from "./shared.js";
+import { MODULE_ID, makeLogger, readFlag, flagField, wrapPath, lightKind, softHooks, visualized, quality, qualityLevel, debugOn, isInteracting, isLookOnly, previewedSetting, liveSwitch, lightBlend, makeCompanion, placeCompanion, brightnessScale } from "./shared.js";
 import * as geo from "./bounce-geometry.js";
 import { parallelLitPolygon } from "./directional-geometry.js";
 import { goboTint } from "./gobo.js";
@@ -841,7 +841,10 @@ function planEmitter(e, ctx) {
 /** A light's Brightness (Foundry's Luminosity) as a bounce factor: 0 → none, 0.5 (the default) → 1, 1 → 2. */
 export function brightnessGain(doc) {
   const lum = Number(doc?.config?.luminosity ?? doc?.light?.luminosity ?? 0.5);
-  return Number.isFinite(lum) ? Math.min(2, Math.max(0, lum / 0.5)) : 1;
+  if (!Number.isFinite(lum)) return brightnessScale(0.5);
+  // On Brightness at 0.5's curve too (0.50.11): a light shown dimmer bounces as much less. Without it the fill
+  // outshone the light it came from (Brightness at 0.5 below 1), and a mural's light under it was lost.
+  return Math.min(2, Math.max(0, lum / 0.5)) * brightnessScale(lum);
 }
 
 /** Scale a planned bounce entry by a light's brightness (before areas merge: their sums stay right). */
@@ -1512,6 +1515,11 @@ export function init() {
   Hooks.on("renderSettingsConfig", roomsOnlySettings);
   // Soft Shadows' Default Wall Height sets how much bounce a wall stops: the field's walls are drawn again.
   const wallHeightKey = key => /softShadows\.wallHeight$/.test(String(key ?? ""));
+  // Brightness at 0.5 scales every light's bounce (brightnessGain): fed again, saved or previewed.
+  const brightnessKey = key => /general\.brightnessAt$/.test(String(key ?? ""));
+  Hooks.on("updateSetting", setting => { if (active && brightnessKey(setting?.key)) { if (fieldMode()) markFieldDirty(false); else schedule(0); } });
+  Hooks.on("clientSettingChanged", key => { if (active && brightnessKey(key)) { if (fieldMode()) markFieldDirty(false); else schedule(0); } });
+  Hooks.on("penumbraSettingsPreview", key => { if (active && (key === null || brightnessKey(key)) && fieldMode()) markFieldDirty(false); });
   Hooks.on("updateSetting", setting => { if (fieldMode() && wallHeightKey(setting?.key)) markFieldDirty(true); });
   Hooks.on("penumbraSettingsPreview", key => { if (fieldMode() && (key === null || wallHeightKey(key))) markFieldDirty(true); });
   // Live: the settings window's unsaved values, and the world switch without a reload.

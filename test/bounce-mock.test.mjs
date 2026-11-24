@@ -225,6 +225,14 @@ dirLight._penumbraDir = { toLight, altitude: L.directional.altitude };
   dirDoc.config = keep;
   api.refresh();
   check(ours().length === lift0.length, "back to its Brightness: the bounce comes back");
+  // Brightness at 0.5 (0.50.11): a light shown at 0.3 bounces 0.3 as much (the fill never outshines it).
+  const was = settings.get("general.brightnessAt");
+  settings.set("general.brightnessAt", 0.3);
+  api.refresh();
+  const dim = sorted();
+  check(dim.length === lift0.length && dim.every((v, i) => Math.abs(v - lift0[i] * 0.3) < 1e-6), `Brightness at 0.5 = 0.3: 0.3 of the bounce (${lift0.map(v => v.toFixed(3))} → ${dim.map(v => v.toFixed(3))})`);
+  settings.set("general.brightnessAt", was);
+  api.refresh();
 }
 check(ours().every(s => { for (let i = 0; i < s.shape.points.length; i += 2) { const x = s.shape.points[i], y = s.shape.points[i + 1]; if (x < -0.5 || y < -0.5 || x > W + 0.5 || y > H + 0.5) return false; } return true; }),
   "bounce lights stop at the scene's edge (never into the padding)");
