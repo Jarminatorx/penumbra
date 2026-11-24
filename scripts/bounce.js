@@ -1036,7 +1036,14 @@ function fieldLights() {
     let mask = null;
     try { const m = softHooks.maskOf?.(e.source); if (m?.texture && m.rect?.length === 4) mask = { texture: m.texture, rect: [...m.rect] }; } catch { /* none */ }
     const sourceId = e.source?.sourceId;
-    if (e.kind === "spot") out.push({ kind: "flat", polygons: [hard], color: color.map(v => v * 0.8), floorMix, mask, sourceId });
+    if (e.kind === "spot") {
+      // Its beam (0.50.10), as the light is drawn: Soft Shadows' potential for it, over its bounding square. Without
+      // one (an older spot class), the pool flat at 0.8, as before.
+      const P = e.source.constructor?.penumbraPotential, r = e.source.radius || Math.max(Number(d.bright) || 0, Number(d.dim) || 0);
+      let potential = null;
+      try { if (P?.glsl && typeof e.source._penumbraPotentialUniforms === "function" && r > 0) potential = { key: P.key, glsl: P.glsl, uniforms: e.source._penumbraPotentialUniforms(), rect: [d.x - r, d.y - r, 2 * r, 2 * r] }; } catch { potential = null; }
+      out.push({ kind: "flat", polygons: [hard], color: potential ? color : color.map(v => v * 0.8), floorMix, mask, sourceId, potential });
+    }
     // × LAMP_EMIT: 0.44's falloff (Foundry's, with Attenuation) lands about a quarter less light at Attenuation 0.5
     // than the old model did; this keeps a lamp's bounce as strong at the default.
     else out.push({ kind: "lamp", polygons: [hard], x: d.x, y: d.y, bright: Number(d.bright) || 0, dim: Math.max(Number(d.dim) || 0, Number(d.bright) || 0), attenuation: Number(d.attenuation ?? e.doc?.config?.attenuation ?? 0.5), color: color.map(v => v * LAMP_EMIT), floorMix, mask, sourceId });

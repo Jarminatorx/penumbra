@@ -401,6 +401,26 @@ check(sealed < 0.002, `sealed room: no bounce from the directional light (max me
   }, { g });
   check(res.hole === 0 && res.lit > 0.9 && res.dark, `a light's hole gets no light, and a pillar in it stays dark (hole ${res.hole}, lit ${res.lit.toFixed(2)}, pillar dark ${res.dark})`);
 }
+// 6i (0.50.10). A light with a shape of its own inside its polygon (a spotlight's beam) lands as that shape: here a
+//     "beam" lit on the right half of its square only. The pool used to land flat out to its edge.
+{
+  const res = await page.evaluate(({ g }) => {
+    const r = T.field.renderer, W = 20 * g, H = 16 * g;
+    const f = new T.field.constructor(r, { x: 0, y: 0, width: W, height: H }, g, { texelsPerSquare: 2 });
+    f.setWalls([]);
+    const sq = (x0, y0, x1, y1) => [x0, y0, x1, y0, x1, y1, x0, y1];
+    const potential = { key: "test-half", glsl: "uniform float uHalf;\nfloat penumbraPotential(vec2 uv) { return uv.x > uHalf ? 1.0 : 0.0; }\n", uniforms: { uHalf: 0.5 }, rect: [4 * g, 4 * g, 8 * g, 8 * g] };
+    f.setEmission([{ kind: "flat", polygons: [sq(4 * g, 4 * g, 12 * g, 12 * g)], color: [1, 1, 1], potential }]);
+    const rt = PIXI.RenderTexture.create({ width: f.w, height: f.h });
+    r.render(new PIXI.Sprite(f.E), { renderTexture: rt, clear: true });
+    const px = r.extract.pixels(rt); rt.destroy(true);
+    const at = (x, y) => px[(Math.floor(y / f.px) * f.w + Math.floor(x / f.px)) * 4] / 255;
+    const out = { left: at(5 * g, 8 * g), right: at(11 * g, 8 * g), outside: at(14 * g, 8 * g) };
+    f.destroy();
+    return out;
+  }, { g });
+  check(res.left < 0.02 && res.right > 0.9 && res.outside < 0.02, `a spotlight's beam lands as its shape, not flat over its pool (${JSON.stringify(res)})`);
+}
 // 6h (0.50.7). The light mix pillar at Quality 5 (3 cells a square), light right up to its walls (the lit area's edge on
 //     them): a sample point lying on a wall found the light outside, and the core went grey (the user's diagnose).
 {

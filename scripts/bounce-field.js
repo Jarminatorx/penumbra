@@ -94,7 +94,14 @@ bool crosses(vec4 s, vec2 p, vec2 q) {
 `;
 
 /** Where one light lands: flat (directional) or a lamp's falloff (bright to dim, softened at its edge). */
-const EMIT_FRAG = `
+/**
+ * Where light lands. A light with a shape of its own inside its polygon (a spotlight's beam: its penumbra, dropoff,
+ * falloff) brings that shape as Soft Shadows' potential GLSL (0.50.10): the emission follows the light as it's
+ * drawn. A spotlight's pool used to land flat (× 0.8) out to the pool's edge, so where its soft edge had faded the
+ * bounce still counted full light there: lit walls eased off inside the soft edge and glowed just outside it (a
+ * dark ring round the pool).
+ */
+const emitFrag = (potential = null) => `
 precision highp float;
 varying vec2 vWorld;
 uniform float uKind;     // 0 flat, 1 lamp
@@ -109,8 +116,11 @@ uniform float uFloorMix;   // this light's Colour: 0 its own colour on a plain f
 uniform sampler2D uMask;   // Soft Shadows' mask for this light (R = how much of it is hidden), when it has one:
 uniform vec4 uMaskRect;    // finite-height walls (raised walls, a sliding door's panels) shadow its emission too
 uniform float uMaskOn;
+${potential ? `uniform vec4 uLightRect;   // the light's bounding square, world px (its potential's uv)
+${potential}` : ""}
 void main() {
   float k = 1.0;
+  ${potential ? "k *= clamp(penumbraPotential((vWorld - uLightRect.xy) / uLightRect.zw), 0.0, 1.0);" : ""}
   if (uMaskOn > 0.5) {
     vec2 mq = (vWorld - uMaskRect.xy) / uMaskRect.zw;
     if (mq.x >= 0.0 && mq.y >= 0.0 && mq.x <= 1.0 && mq.y <= 1.0) k *= 1.0 - clamp(texture2D(uMask, mq).r, 0.0, 1.0);
@@ -940,7 +950,8 @@ export class BounceField {
     const texel = new Float32Array([1 / w, 1 / h]);
     this.stepShader = PIXI.Shader.from(VERT, STEP_FRAG, { uM: this.M[0], uE: this.E, uW: this.W, uTexel: texel, uA: stepWeight(this.reachTexels) });
     this.stepMesh = new PIXI.Mesh(this.quad, this.stepShader);
-    this.emitProgram = PIXI.Program.from(VERT, EMIT_FRAG);
+    this.emitProgram = PIXI.Program.from(VERT, emitFrag());
+    this.emitPrograms = new Map();   // by potential key (a spotlight's beam)
     this.albedo = new Float32Array([0.5, 0.5, 0.5]);
     this.floor = PIXI.Texture.WHITE;
     this.wallsShader = PIXI.Shader.from(VERT, WALLS_FRAG, { uE: this.E, uW: this.W, uTexel: texel, uFace: 0, uH: 2, uLen: 8, uDirs: this.opts.wallDirs, uStep: this.opts.wallStep });
@@ -1265,7 +1276,14 @@ export class BounceField {
         const uvs = new Float32Array(poly.length);
         const geom = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(poly), 2)
           .addAttribute("aTextureCoord", uvs, 2).addIndex(poly.length / 2 > 65535 ? new Uint32Array(idx) : new Uint16Array(idx));
-        const shader = new PIXI.Shader(this.emitProgram, {
+        const pot = l.potential?.glsl ? l.potential : null;
+        let program = this.emitProgram;
+        if (pot) {
+          program = this.emitPrograms.get(pot.key);
+          if (!program) { program = PIXI.Program.from(VERT, emitFrag(pot.glsl)); this.emitPrograms.set(pot.key, program); }
+        }
+        const shader = new PIXI.Shader(program, {
+          ...(pot ? { ...(pot.uniforms ?? {}), uLightRect: new Float32Array(pot.rect) } : {}),
           uKind: l.kind === "lamp" ? 1 : 0, uCenter: new Float32Array([l.x ?? 0, l.y ?? 0]),
           uRadii: new Float32Array([l.bright ?? 0, l.dim ?? 0]), uAtten: Number.isFinite(l.attenuation) ? l.attenuation : 0.5, uColor: new Float32Array(l.color ?? [1, 1, 1]),
           uFloor: this.floor ?? PIXI.Texture.WHITE, uRect: new Float32Array([this.rect.x, this.rect.y, this.rect.width, this.rect.height]),
