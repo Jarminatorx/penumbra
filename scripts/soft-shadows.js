@@ -2057,7 +2057,9 @@ void main() {
   // fading in over the low end of its potential (no hard edge where its reach ends). It used to be
   // darkness × potential × vis: a lit point still counted as partly missing every other light's light, so a
   // directional light's shadow (a roofed room) showed through a spotlight's beam, edges and all.
-  gl_FragColor = vec4(uLit * vis * smoothstep(0.0, 0.3, pot), potential, 0.0, 1.0);
+  float lit = uLit * vis * smoothstep(0.0, 0.3, pot);
+  // Alpha: screened over softened lights (see maxBlendMode).
+  gl_FragColor = vec4(lit, potential, 0.0, lit);
 }
 `;
 
@@ -2095,9 +2097,11 @@ precision mediump float;
 varying vec2 vUv;
 uniform sampler2D uTex;
 uniform float uStrength;
+uniform float uAdd;        // Lights add up (0.50.9): softened lights' light eased together (alpha) instead of the brightest
 void main() {
   vec4 c = texture2D(uTex, vUv);
-  float a = uStrength * max(c.g - c.r, 0.0);
+  float lit = c.r + uAdd * max(c.a - c.r, 0.0);
+  float a = uStrength * max(c.g - lit, 0.0);
   gl_FragColor = vec4(0.0, 0.0, 0.0, a);
 }
 `;
@@ -2108,16 +2112,23 @@ function unitQuad() {
     .addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
 }
 
-/** A MAX blend mode (per channel), registered once on this renderer. */
+/**
+ * The overlay's blend modes, registered once on this renderer. RGB: MAX per channel (R = the brightest light a point
+ * gets, G = the most missing). Alpha (0.50.9): softened lights screen their light into it (1 − Π(1 − lit)), the
+ * way Lights add up eases two lights together; everything else (unsoftened lights, Bounce's lifts) leaves it as it
+ * is. Where one light's soft edge fades out as another's fades in (two lights from opposite sides, along a shared
+ * wall corner), the brightest alone dipped to half in the middle: a dark line.
+ */
 function maxBlendMode(renderer) {
   if (overlayState.blend != null) return overlayState.blend;
-  const gl = renderer.gl, id = 7171;
-  renderer.state.blendModes[id] = [gl.ONE, gl.ONE, gl.ONE, gl.ONE, gl.MAX, gl.MAX];
+  const gl = renderer.gl, soft = 7171, keep = 7172;
+  renderer.state.blendModes[soft] = [gl.ONE, gl.ONE, gl.ONE_MINUS_DST_ALPHA, gl.ONE, gl.MAX, gl.FUNC_ADD];
+  renderer.state.blendModes[keep] = [gl.ONE, gl.ONE, gl.ZERO, gl.ONE, gl.MAX, gl.FUNC_ADD];
   // Batched objects (Graphics) look blend modes up through these tables.
   const pm = PIXI.utils?.premultiplyBlendMode;
-  if (pm) { pm[0][id] = id; pm[1][id] = id; }
-  overlayState.blend = id;
-  return id;
+  if (pm) for (const id of [soft, keep]) { pm[0][id] = id; pm[1][id] = id; }
+  overlayState.blend = { soft, keep };
+  return overlayState.blend;
 }
 
 /**
@@ -2236,6 +2247,8 @@ function composeOverlay(renderer) {
   const { R, scale } = overlayView();
   const w = Math.max(1, Math.ceil(R.width * scale)), h = Math.max(1, Math.ceil(R.height * scale));
   if (!overlayState.rt || overlayState.rt.destroyed) overlayState.rt = PIXI.RenderTexture.create({ width: w, height: h, resolution: 1 });
+  // A data texture (alpha holds softened lights' light eased together, not coverage): never unpremultiplied.
+  if (overlayState.rt.baseTexture.alphaMode !== 0) overlayState.rt.baseTexture.alphaMode = 0;
   else if (overlayState.rt.width !== w || overlayState.rt.height !== h) overlayState.rt.resize(w, h);
   overlayState.rect = new Float32Array([R.x, R.y, R.width, R.height]);
   overlayState.scale = scale;
@@ -2252,7 +2265,7 @@ function composeOverlay(renderer) {
   g.clear();
   // Sprites from last time (outdoor bounce's field): off again.
   for (const sp of g.removeChildren()) sp.visible = false;
-  g.blendMode = blend;
+  g.blendMode = blend.keep;
   g.position.set(-R.x * scale, -R.y * scale);
   g.scale.set(scale, scale);
   let n = 0, hardN = 0;
@@ -2265,7 +2278,7 @@ function composeOverlay(renderer) {
     if (!(shows > 0.002)) continue;
     if (st?.on && st.rt && !st.rt.destroyed && st.detectShape && st.rect) {
       const potential = src.constructor.penumbraPotential ?? CIRCLE_POTENTIAL;
-      const mesh = composeMesh(potential, blend);
+      const mesh = composeMesh(potential, blend.soft);
       const u = mesh.shader.uniforms;
       const r = sourceRadius(src);
       u.uRect = overlayState.rect; u.uScale = scale;
@@ -2292,7 +2305,7 @@ function composeOverlay(renderer) {
         const sp = src._penumbraOverlaySprite ??= new PIXI.Sprite(o.texture);
         sp.texture = o.texture;
         sp.visible = true;
-        sp.blendMode = blend;
+        sp.blendMode = blend.keep;
         sp.position.set(o.x, o.y);
         sp.width = sp.height = o.span;
         const v = Math.round(lift * 255);
@@ -2328,7 +2341,7 @@ function composeOverlay(renderer) {
   for (const x of softHooks.extraLifts?.() ?? []) {
     // A display in world coordinates (0.48, Bounce's lift worked out per overlay pixel): drawn as it is.
     if (x?.display && !x.display.destroyed) {
-      x.display.visible = true; x.display.blendMode = blend;
+      x.display.visible = true; x.display.blendMode = blend.keep;
       g.addChild(x.display);
       hardN++;
       continue;
@@ -2336,7 +2349,7 @@ function composeOverlay(renderer) {
     if (!x?.texture || x.texture.baseTexture?.destroyed) continue;
     const sp = overlayState.extra[ex] ??= new PIXI.Sprite(x.texture);
     ex++;
-    sp.texture = x.texture; sp.visible = true; sp.blendMode = blend; sp.tint = 0xffffff;
+    sp.texture = x.texture; sp.visible = true; sp.blendMode = blend.keep; sp.tint = 0xffffff;
     sp.position.set(x.x, x.y); sp.width = x.width; sp.height = x.height;
     g.addChild(sp);
     hardN++;
@@ -2347,7 +2360,7 @@ function composeOverlay(renderer) {
   // The overlay itself: bottom of the interface group, above the scene, its
   // lighting and fog, below drawings, templates and the ruler.
   if (!overlayState.mesh || overlayState.mesh.destroyed) {
-    const shader = PIXI.Shader.from(OVERLAY_VERT, OVERLAY_FRAG, { uRect: new Float32Array(4), uTex: rt, uStrength: 0 });
+    const shader = PIXI.Shader.from(OVERLAY_VERT, OVERLAY_FRAG, { uRect: new Float32Array(4), uTex: rt, uStrength: 0, uAdd: 0 });
     overlayState.mesh = new PIXI.Mesh(unitQuad(), shader, PIXI.State.for2d(), PIXI.DRAW_MODES.TRIANGLES);
     overlayState.mesh.eventMode = "none";
     overlayState.mesh.name = OVERLAY_NAME;
@@ -2361,6 +2374,7 @@ function composeOverlay(renderer) {
   mu.uRect = overlayState.rect;
   mu.uTex = rt;
   mu.uStrength = 1;   // per-light darkness is in the composed texture
+  mu.uAdd = lightBlend();
   mesh.visible = n > 0;
 }
 

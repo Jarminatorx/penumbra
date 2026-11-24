@@ -430,6 +430,21 @@ const result = await page.evaluate(async () => {
       out.overlay.zero = { shadow: read(0, -180), lit: read(20, 250), drawn: !!canvas.interface.children.find(c => c.visible && c.shader?.uniforms?.uStrength > 0) };
       src.data.luminosity = 0.5; game.settings.set("penumbra", "general.brightnessAt", 0.25); api.flush();
       out.overlay.quarter = { shadow: read(0, -180), lit: read(20, 250) };
+      // 0.50.9: two softened lights lighting one point ease together in the alpha channel (screened), R stays the
+      // brightest; the overlay shader takes R + Lights add up × (A − R).
+      {
+        const twin = new foundry.canvas.sources.PointLightSource({ sourceId: "AmbientLight.twin" });
+        twin.initialize({ x: 20, y: 100, bright: 300, dim: 450, walls: true, angle: 360, disabled: false, luminosity: 0.5 });
+        twin.draw();
+        canvas.effects.lightSources.set(twin.sourceId, twin);
+        api.flush();
+        const ov = api.overlay(), p = canvas.app.renderer.extract.pixels(ov.texture);
+        const at = (x, y) => { const o = (Math.floor((y - ov.rect[1]) * ov.scale) * ov.texture.width + Math.floor((x - ov.rect[0]) * ov.scale)) * 4; return { r: +(p[o] / 255).toFixed(3), a: +(p[o + 3] / 255).toFixed(3) }; };
+        const mesh = canvas.interface.children.find(c => c.name === "penumbra-shadow-overlay");
+        out.overlay.twin = { lit: at(20, 250), shadow: at(0, -180), add: mesh?.shader?.uniforms?.uAdd };
+        canvas.effects.lightSources.delete(twin.sourceId);
+        twin.destroy();
+      }
       game.settings.set("penumbra", "general.brightnessAt", 1);
       src.data.luminosity = lum0; api.flush();
     }
@@ -779,6 +794,10 @@ expect(result.overlay?.umbraWithCone?.r > 0.95, "another (unsoftened) light ligh
     `a lift-only light (Bounce) lifts the umbra by its share, light and range alike (${JSON.stringify(w)}, umbra ${JSON.stringify(base)})`); }
 expect(Math.abs((result.overlay?.umbraBright?.g ?? 1) - 0.15 * result.overlay?.umbra?.g) < 0.02,
   `a bright scene (darkness 0.15): a lamp's shadows are 15% as dark (${result.overlay?.umbraBright?.g} vs ${result.overlay?.umbra?.g})`);
+{ const t = result.overlay?.twin ?? {}, q = result.overlay?.quarter?.lit?.r ?? 0;
+  const screen = 1 - (1 - q) ** 2;
+  expect(Math.abs((t.lit?.r ?? 0) - q) < 0.02 && Math.abs((t.lit?.a ?? 0) - screen) < 0.03 && (t.shadow?.a ?? 1) < 0.02 && typeof t.add === "number",
+    `two softened lights on one point: R the brightest (${q}), alpha eased together (1 − (1 − ${q})² = ${screen.toFixed(3)}); none in their shadow; the overlay reads Lights add up (${JSON.stringify(t)})`); }
 { const z = result.overlay?.zero ?? {}, q = result.overlay?.quarter ?? {};
   expect(z.shadow?.g === 0 && z.lit?.r === 0 && !z.drawn, `a light at Brightness 0 casts no shadow in the overlay and lifts nothing (${JSON.stringify(z)})`);
   expect(Math.abs(q.shadow?.g - 0.85 * 0.25) < 0.02 && Math.abs(q.lit?.r - 0.25) < 0.02, `a light showing at a quarter (Brightness at 0.5 = 0.25): a quarter of the shadow, a quarter of the light (${JSON.stringify(q)})`); }
