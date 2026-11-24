@@ -30,6 +30,7 @@ run test/soft-pixi.test.mjs
 run test/light-config.test.mjs
 run test/volume-geometry.test.mjs
 run test/volume-render.mjs
+run test/volume-walls.test.mjs
 run test/volume-pixi.test.mjs
 run test/bounce-geometry.test.mjs
 run test/bounce-mock.test.mjs

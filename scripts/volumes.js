@@ -34,8 +34,9 @@
  */
 
 import { VERTEX, fragmentSource, defaultUniforms } from "./volume-shader.js";
-import { DEFAULTS, ELEMENTS, FALLOFF, normalizeVolume, isVisible, volumeFrame, intersectRect, sceneAlpha, falloffDistance, beamNorm, tintRGB, fanApex, beamSamples, motesWide, QUALITY } from "./volume-geometry.js";
-import { MODULE_ID, LEGACY_IDS, readFlag, lightKind, running, pxPerUnit, quality, qualityLevel, debugOn, previewedSetting, liveSwitch, viewTransform } from "./shared.js";
+import { DEFAULTS, ELEMENTS, FALLOFF, normalizeVolume, isVisible, volumeFrame, intersectRect, sceneAlpha, falloffDistance, beamNorm, tintRGB, fanApex, beamSamples, motesWide, QUALITY, beamWalls } from "./volume-geometry.js";
+import { MODULE_ID, LEGACY_IDS, readFlag, lightKind, running, pxPerUnit, quality, qualityLevel, debugOn, previewedSetting, liveSwitch, viewTransform, softHooks } from "./shared.js";
+import { getWallBounds } from "./compat/wall-bounds.js";
 import { scalesFor } from "./motion.js";
 
 const FEATURE = "volumes";
@@ -303,6 +304,38 @@ function lightData(light, kind) {
   return { x: src.x ?? src.data?.x ?? doc.x, y: src.y ?? src.data?.y ?? doc.y, radius: src.radius ?? src.data?.radius, shape };
 }
 
+/**
+ * The walls that stop a spotlight's beam in the air (0.50.13, volume-shader.js uWallSeg / uWallZ): those that stop
+ * light (not open doors, not proximity walls, not one-way walls the lamp shines through), with their heights (Soft
+ * Shadows' reading: Wall Height, Slow Doors' moving parts, the default wall height; else the wall's own bounds).
+ * None for a light that isn't stopped by walls.
+ */
+function spotWalls(light, frame) {
+  const none = { seg: new Float32Array(64), z: new Float32Array(32), count: 0 };
+  const doc = light.document;
+  if (!frame?.beam || doc?.walls === false) return none;
+  const ppu = pxPerUnit() || 1;
+  const H = frame.beam.h / ppu;
+  const z = Number(doc.elevation) || 0;
+  const lamp = { x: frame.origin[0], y: frame.origin[1], z };
+  const S = CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES ?? {};
+  const NONE = S.NONE ?? 0, DISTANCE = S.DISTANCE ?? 40;
+  const walls = [];
+  for (const edge of (light.lightSource?.level?.edges ?? canvas.edges)?.values?.() ?? []) {
+    if (!edge?.a || !edge?.b || /bound|outer|inner|darkness/i.test(edge.type ?? "")) continue;
+    const l = edge.light ?? NONE;
+    if (l === NONE || l === DISTANCE) continue;
+    if (edge.direction && typeof edge.orientPoint === "function") {
+      try { if (edge.orientPoint(lamp) === edge.direction) continue; } catch { /* keep it */ }
+    }
+    let b = null;
+    try { b = softHooks.wallBounds?.(edge, z - H) ?? null; } catch { /* below */ }
+    if (!b) { try { b = getWallBounds(edge.object ?? edge.document ?? null); } catch { b = null; } }
+    walls.push({ ax: edge.a.x, ay: edge.a.y, bx: edge.b.x, by: edge.b.y, bottom: b?.bottom ?? -Infinity, top: b?.top ?? Infinity });
+  }
+  return beamWalls(walls, lamp, H, frame.rect, 16);
+}
+
 /** The saved light a placeable stands for (a drag clone's original, a sheet preview's id). */
 const idOf = light => light?._original?.document?.id ?? light?._original?.id ?? light?.document?.id ?? light?.id ?? null;
 
@@ -458,6 +491,12 @@ function build(e, light, kind, vol) {
     uGrid: canvas.dimensions.size || 100,
     uSeed: seedOf(idOf(light))
   });
+  // Walls in a spotlight's beam (0.50.13): the air the lamp can't reach behind them stays dark.
+  let walls = null;
+  try { walls = frame.kind === 1 ? spotWalls(light, frame) : null; }
+  catch (err) { logOnce(`walls-${idOf(light)}`, `light ${idOf(light)}: walls in the beam not read (${err.message})`); }
+  setUniforms(e, { uWallSeg: walls?.seg ?? new Float32Array(64), uWallZ: walls?.z ?? new Float32Array(32), uWallCount: walls?.count ?? 0 });
+  e.walls = walls?.count ?? 0;
   // Overall brightness (Color Intensity tints, it doesn't brighten: airColor); as Color Intensity 0.5 gave before
   // 0.50.12. A whole-scene directional light is dialled down.
   e.intensity = AIR_INTENSITY * vol.brightness * (frame.kind === 2 ? 0.6 : 1);

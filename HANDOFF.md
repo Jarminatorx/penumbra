@@ -1,4 +1,4 @@
-# Penumbra handoff (0.50.10, 2026-11-23)
+# Penumbra handoff (0.50.13, 2026-11-24)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -33,10 +33,10 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 ## Restoring the code in a new session
 
-- **`penumbra-0.50.10-repo.bundle`** is a git bundle with the whole history:
-  - `git clone penumbra-0.50.10-repo.bundle penumbra`
+- **`penumbra-0.50.13-repo.bundle`** is a git bundle with the whole history:
+  - `git clone penumbra-0.50.13-repo.bundle penumbra`
   - 0.41–0.50 were pushed to a local bare repo (`/home/claude/penumbra-remote.git`, `git push -q origin HEAD`). Push only there (or a new local one), never to GitHub.
-- **`penumbra-0.50.10.zip`** is the release zip. It also holds the tests and test scenes.
+- **`penumbra-0.50.13.zip`** is the release zip. It also holds the tests and test scenes.
 - The release zip runs its own tests (`bash test/run-all.sh`; `npm install` first for Playwright / PIXI if needed).
 - The Project holds every file as well, under `penumbra/main/…`. It is no substitute for the bundle: `project_read` returns every doc inline (no local file), so restoring from it means retyping every file.
 
@@ -112,7 +112,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
   - `planBounce` → `mergeByRoom` → bounce light sources with a baked form texture (`bakeForm`)
   - Outdoor bounce: `spillField` and `litFaces` make one scene-wide source per directional light; the overlay is lifted by the field.
   - The trim-disc fade field is called `disc`. Don't reuse `fade`, which means the halo.
-- `volumes.js`, `volume-shader.js`, `volume-geometry.js`: Volumetrics.
+- `volumes.js`, `volume-shader.js`, `volume-geometry.js`: Volumetrics. A spotlight's beam is stopped in the air by walls (0.50.13: `spotWalls` → `beamWalls` → `uWallSeg` / `uWallZ`, checked per air sample in `beamColumn`).
   - It is tinted by the gobo: each frame it copies the light's own gobo uniforms.
   - Spotlight beams have a dense core (`CORE_BODY` in volume-shader.js).
 - `gobo.js` and `projection.js`: gobos.
@@ -145,6 +145,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 4. **Murals test scene (2026-11-24):** a directional light's mural vanished with Bounce on: Bounce ignored Brightness at 0.5 (0.3 in the user's world), so its fill outshone the light. **0.50.11** scales bounce by that curve too. Waiting for the user's look. The mural's stair-stepped edges (at Quality 5) are Murals' mask painting, handed to the Murals chat (`wall-mural/NEXT-STEPS-EDGES.md`).
 5. **0.50.12 (2026-11-24):** the user checked off the light blending list (0.49–0.50: light mix, Big Bounce, Dim / Bright following a radius drag, outlines on selected lights). Spotlight outlines while lamp or target is selected; Volumetrics' air untinted with a black light colour, Color Intensity a tint amount (no longer brightness). Waiting for the user's look.
+6. **0.50.13 (2026-11-24):** from the user's gobo and mural look: a gobo showed at Brightness 0 (the background layer's map multiplied by the image); now the background layer's gobo follows Brightness (full from 0.5 up, none at 0; `pnGoboCut`, shared.js `filterLevel`), and `api.filterLevel(source)` offers the same to Wall Murals, whose glass did the same (its own shader patch; note for its chat: `wall-mural/NEXT-BRIGHTNESS-ZERO.md`). Volumetrics: walls stop a spotlight's beam in the air (per air sample against up to 16 walls with their heights; `beamWalls`, `uWallSeg`). Waiting for the user's look. The user also asked how to check the 0.50.1 heights item: steps were given in the chat (Wall Height on, a token with a light behind a low wall, EWH's sight strip vs the light's shadow; `api.softShadows.diagnose(token.light)` for the heights).
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 

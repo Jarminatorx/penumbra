@@ -41,7 +41,7 @@
  * Shader side: projection.js (injectGobo); this file only picks the texture
  * and the map.
  */
-import { MODULE_ID, lightKind, wrapPath, softHooks } from "./shared.js";
+import { MODULE_ID, lightKind, wrapPath, softHooks, applyFilterLevel } from "./shared.js";
 import { projMap, goboShaderFor, setGoboUniforms } from "./projection.js";
 
 export const GOBO_MAX = 1024;
@@ -729,6 +729,9 @@ export function installPointGobos() {
     const out = wrapped(shader, ...args);
     try { if (isPointLight(this) && shader?.uniforms && "pnGoboOn" in shader.uniforms) setGoboUniforms(shader.uniforms, pointGoboValues(this.object.document, this)); }
     catch (err) { console.error(`${MODULE_ID} | gobo | point light uniforms`, err); }
+    // Every kind of light (spotlights and directional lights call this first): the background layer's gobo by Brightness.
+    try { if (shader?.uniforms && "pnGoboCut" in shader.uniforms) applyFilterLevel(this, [shader]); }
+    catch (err) { console.error(`${MODULE_ID} | gobo | level`, err); }
     return out;
   });
   // Flag changes don't re-initialize a light on their own: its gobo uniforms are written again (no rebuild).

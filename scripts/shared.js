@@ -80,6 +80,39 @@ export function lightAppears(v) {
   return Math.min(1, Math.max(0, Math.min(1, 2 * v) * brightnessScale(v)));
 }
 
+/**
+ * How much of an image filter (a gobo; Wall Murals' glass, through api.filterLevel) shows in a light's background
+ * layer (0.50.13), 0–1. That layer draws the map itself under the light, so an image multiplied into it coloured the
+ * map even at Brightness 0, with no light to filter. It follows how bright the light shows (lightAppears), full from
+ * Brightness 0.5 up (so gobos look as before at 0.5 and above), fading to nothing at 0. The illumination and
+ * coloration layers keep the full image: they already fade with Brightness.
+ */
+export function filterLevel(v) {
+  const at = lightAppears(0.5);
+  return at > 1e-3 ? Math.min(1, lightAppears(v) / at) : 1;
+}
+
+/** Is this shader the background layer of a light source? */
+export function isBackgroundShader(src, shader) {
+  const bg = src?.layers?.background;
+  if (bg && (bg.shader === shader || bg.mesh?.shader === shader)) return true;
+  if (bg && (bg.shader || bg.mesh?.shader)) return false;
+  return /background/i.test(shader?.constructor?.name ?? "");
+}
+
+/** Write pnGoboCut into a source's layer shaders (or just `shaders`): the background's by its Brightness (1 − level), others 0. */
+export function applyFilterLevel(src, shaders) {
+  if (!src) return;
+  const v = src.data?.luminosity ?? src.object?.document?.config?.luminosity ?? 0.5;
+  const level = filterLevel(v);
+  const list = shaders ?? Object.values(src.layers ?? {}).map(l => l?.shader ?? l?.mesh?.shader);
+  for (const sh of list) {
+    const u = sh?.uniforms;
+    if (!u || !("pnGoboCut" in u)) continue;
+    u.pnGoboCut = isBackgroundShader(src, sh) ? 1 - level : 0;
+  }
+}
+
 /*
  * Lights adding up (0.49). Core draws every light into the illumination layer brightest-wins (MAX). A light's
  * companion is drawn just before it: the light again, giving only its share above the darkness (× how much lights

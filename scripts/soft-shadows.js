@@ -53,7 +53,7 @@ import {
   WEDGE_VERT, WEDGE_VERT_HULL, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
 } from "./soft-geometry.js";
 import {
-  MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, visualized, quality, debugOn, lightBlend, makeCompanion, placeCompanion, brightnessScale, lightAppears
+  MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, visualized, quality, debugOn, lightBlend, makeCompanion, placeCompanion, brightnessScale, lightAppears, applyFilterLevel
 } from "./shared.js";
 
 const FEATURE = "softShadows";
@@ -2543,6 +2543,8 @@ function applyBrightness(source, shaders) {
     u.penumbraLevelCut = mixes ? 1 - k : 0;
     u.penumbraTintCut = id === "coloration" || (id === "illumination" && !mixes) ? 1 - k : 0;
   }
+  // A gobo in the background layer by the same Brightness (0.50.13; also on each uniform update, gobo.js).
+  if (!global) applyFilterLevel(source, shaders);
 }
 
 /**

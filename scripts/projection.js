@@ -32,7 +32,9 @@ export const PROJ_UNIFORMS = () => ({
   pnGoboFx: new Float32Array([0, 1]),   // blur (0-1), brightness (0-4)
   pnGoboMode: 0, pnGoboPolar: new Float32Array([8, 0]), pnGoboMove: new Float32Array([0, 0]), pnGoboMean: new Float32Array([1, 1, 1]),
   // 0.39: a softer copy towards the light's edge (mixed in by distance), and a brightness lift near the light.
-  pnGoboFar: globalThis.PIXI?.Texture?.WHITE ?? null, pnGoboFarOn: 0, pnGoboNear: 0
+  pnGoboFar: globalThis.PIXI?.Texture?.WHITE ?? null, pnGoboFarOn: 0, pnGoboNear: 0,
+  // 0.50.13: how much of the gobo is held back in this layer (the background layer: by the light's Brightness, shared.js filterLevel)
+  pnGoboCut: 0
 });
 
 /** The gobo uniforms alone (point lights' shaders, Volumetrics). */
@@ -92,6 +94,7 @@ uniform vec3 pnGoboMean;   // Omni: the image's mean colour (kept for readers; t
 uniform sampler2D pnGoboFar;  // 0.39: the image blurred more, for the light's edge (a lamp's or spotlight's bulb)
 uniform float pnGoboFarOn;
 uniform float pnGoboNear;     // 0.39: brightness lift at the light (× 1 + this), fading out by half its radius
+uniform float pnGoboCut;      // 0.50.13: the gobo shows × (1 − this) here (0; the background layer: by the light's Brightness; unset = 0 = as before)
 // Omni: distance from the bulb (0-1 of the radius) to image height, as for a lamp whose radius is k times
 // its height: atan, so the image stretches towards the edge like light thrown at a slant (k ~0: even).
 float pnGoboRadial(float d) { float k = pnGoboPolar.y; return k > 0.01 ? atan(k * d) / atan(k) : d; }
@@ -139,7 +142,7 @@ vec3 penumbraGobo(vec2 uv, float lit) {
   }
   float b = pnGoboFx.y * (1.0 + pnGoboNear * (1.0 - smoothstep(0.0, 0.5, dist)));
   vec3 img = (b <= 1.0 ? c * b : mix(min(c * b, vec3(1.0)), vec3(1.0), clamp((b - 1.0) / 3.0, 0.0, 1.0))) * pnGoboInside(g);
-  vec3 f = mix(vec3(1.0), img, pnGoboOn);
+  vec3 f = mix(vec3(1.0), img, pnGoboOn * (1.0 - clamp(pnGoboCut, 0.0, 1.0)));
   return mix(vec3(1.0), f, clamp(lit, 0.0, 1.0));
 }
 `;

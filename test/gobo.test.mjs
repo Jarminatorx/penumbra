@@ -119,7 +119,7 @@ const frame = { cx: 0, cy: 0, ux: 1, uy: 0, a: 25, b: 25 };   // one copy 50 px 
 const M = projMap(L, frame);
 const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const page = await browser.newPage();
-const run = (tile, fx = [0, 1], fs = out, mask = null) => page.evaluate(([fs, A, B, tile, fx, mask]) => {
+const run = (tile, fx = [0, 1], fs = out, mask = null, cut = 0) => page.evaluate(([fs, A, B, tile, fx, mask, cut]) => {
   const N = 64, cv = document.createElement("canvas"); cv.width = cv.height = N;
   const gl = cv.getContext("webgl", { preserveDrawingBuffer: true });
   const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return gl.getShaderParameter(o, gl.COMPILE_STATUS) ? [o, null] : [o, gl.getShaderInfoLog(o)]; };
@@ -141,6 +141,7 @@ const run = (tile, fx = [0, 1], fs = out, mask = null) => page.evaluate(([fs, A,
   gl.uniform4fv(gl.getUniformLocation(p, "pnGoboA"), A);
   gl.uniform2fv(gl.getUniformLocation(p, "pnGoboB"), B);
   gl.uniform2fv(gl.getUniformLocation(p, "pnGoboFx"), fx);
+  gl.uniform1f(gl.getUniformLocation(p, "pnGoboCut"), cut);
   if (mask) {
     // Soft Shadows' mask: one texel, m.r = how shadowed; penumbraEnabled = 2 - shadow darkness.
     gl.activeTexture(gl.TEXTURE1);
@@ -155,7 +156,7 @@ const run = (tile, fx = [0, 1], fs = out, mask = null) => page.evaluate(([fs, A,
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   const px = new Uint8Array(N * N * 4); gl.readPixels(0, 0, N, N, gl.RGBA, gl.UNSIGNED_BYTE, px);
   return { px: [...px] };
-}, [fs, [...M.pnProjA], [...M.pnProjB], tile, fx, mask]);
+}, [fs, [...M.pnProjA], [...M.pnProjB], tile, fx, mask, cut]);
 // Light square: 200 px over 64 texels. World (wx, wy) → texel.
 const at = (res, wx, wy) => { const i = Math.floor((wx + 100) / 200 * 64), j = Math.floor((wy + 100) / 200 * 64), o = (j * 64 + i) * 4; return [res.px[o], res.px[o + 1], res.px[o + 2]]; };
 const tiled = await run(1), single = await run(0), dimmer = await run(1, [0, 0.5]), singleBright = await run(0, [0, 4]);
@@ -201,6 +202,8 @@ const polarFar = await polarRun({ far: true, near: 0.4 });
 const softFirst = injectGobo(injectMask(frag)), goboFirst = injectMask(injectGobo(frag));
 const shadowA = await run(1, [0, 3], softFirst, { r: 255, enabled: 1.2 }), shadowB = await run(1, [0, 3], goboFirst, { r: 255, enabled: 1.2 });
 const litSoft = await run(1, [0, 1], goboFirst, { r: 0, enabled: 1.2 });
+// 0.50.13: the background layer at Brightness 0 (pnGoboCut 1): no image at all; halfway (0.5): half of it.
+const cutAll = await run(1, [0, 1], out, null, 1), cutHalf = await run(1, [0, 1], out, null, 0.5);
 await browser.close();
 const errs = [tiled, single, shadowA, shadowB, litSoft].map(r => r.error).filter(Boolean);
 if (errs.length) check(false, `GLSL: ${errs.join(" | ")}`);
@@ -218,6 +221,9 @@ else {
   const sa = at(shadowA, -12, -12), sb = at(shadowB, -12, -12), ls = at(litSoft, -12, -12);
   check([sa, sb].every(p => p.every(v => Math.abs(v - 51) < 6)), `in a shadow: plain light (0.2 of it), no image or brightness, either patch first (${sa} / ${sb})`);
   check(isRed(ls), `lit, with Soft Shadows: the image (${ls})`);
+  const ca = at(cutAll, 12, -12), ch = at(cutHalf, 12, -12);
+  check(ca.every(v => v > 250), `pnGoboCut 1 (background layer, Brightness 0): no image, the light as it is (${ca})`);
+  check(Math.abs(ch[0] - 128) < 8 && ch[2] > 250, `pnGoboCut 0.5: half the image (${ch})`);
   if (polar.error) check(false, `GLSL (round the light): ${polar.error}`);
   else {
     // Angle from the light's centre (world 0,0): 0–90° first copy's left half (red), 90–180° its right half (blue)...
@@ -233,6 +239,19 @@ else {
     check(lift[0] >= plain[0] && lift.slice(0, 3).reduce((a, b) => a + b) > plain.slice(0, 3).reduce((a, b) => a + b) + 30,
       `brighter near the light (${lift} vs ${plain})`);
   }
+}
+// 0.50.13: the background layer's gobo by Brightness (no setting registered here: Brightness at 0.5 = core's 1).
+{
+  const { filterLevel, applyFilterLevel } = await import("../scripts/shared.js");
+  check(filterLevel(0) === 0 && filterLevel(0.5) === 1 && filterLevel(1) === 1 && Math.abs(filterLevel(0.25) - 0.5) < 1e-9,
+    `filter level: none at Brightness 0, half at 0.25, full from 0.5 (${[0, 0.25, 0.5, 1].map(filterLevel)})`);
+  const mk = name => ({ constructor: { name }, uniforms: { pnGoboCut: 0.3 } });
+  const bg = mk("X"), il = mk("Y"), co = mk("Z");
+  const src = { data: { luminosity: 0 }, layers: { background: { shader: bg }, illumination: { shader: il }, coloration: { mesh: { shader: co } } } };
+  applyFilterLevel(src);
+  check(bg.uniforms.pnGoboCut === 1 && il.uniforms.pnGoboCut === 0 && co.uniforms.pnGoboCut === 0, `Brightness 0: background layer's gobo cut, the others kept (${[bg, il, co].map(s => s.uniforms.pnGoboCut)})`);
+  src.data.luminosity = 0.5; applyFilterLevel(src, [bg]);
+  check(bg.uniforms.pnGoboCut === 0, `Brightness 0.5: the background's gobo whole (${bg.uniforms.pnGoboCut})`);
 }
 console.log(fails ? `gobo: ${fails} FAILED` : `gobo: ${passes} passed`);
 process.exit(fails ? 1 : 0);

@@ -79,10 +79,21 @@ export const CORE_GRADE = [0.5 / 0.7, 1.3 / 0.7];
 export const CORE_AXIS = 0.5;
 export const CORE_NEAR = 2.0;
 
+/**
+ * Walls in a spotlight's beam (0.50.13): the air past a wall the light can't reach is dark. The beam's hull mask
+ * (volume-geometry.js) is drawn over walls, as the beam is in the air above them, but a wall as tall as the lamp
+ * stopped none of it. Up to MAX_WALLS walls (the nearest to the lamp in the beam, volumes.js beamWalls), each its
+ * segment and its bottom and top in the beam's height units (0 the lamp, −1 the floor): each air sample the wall
+ * hides from the lamp counts for nothing. A low wall shades only the low air behind it, so the air past it fades
+ * back in with distance as light passes over it (and under a raised one). WALL_SOFT softens the cut in height.
+ */
+export const MAX_WALLS = 16;
+export const WALL_SOFT = 0.02;
+
 export function fragmentSource({ part = "all", maxSamples = 16 } = {}) {
   const soft = part === "all" || part === "soft" ? 1 : 0;
   const motes = part === "all" || part === "motes" ? 1 : 0;
-  return `#define PART_SOFT ${soft}\n#define PART_MOTES ${motes}\n#define MAX_SAMPLES ${Math.max(1, Math.round(maxSamples))}\n#define CORE_BODY ${CORE_BODY.toFixed(3)}\n#define CORE_EDGE ${CORE_EDGE.toFixed(3)}\n#define CORE_GRADE vec2(${CORE_GRADE.map(v => v.toFixed(4)).join(", ")})\n#define CORE_AXIS ${CORE_AXIS.toFixed(3)}\n#define CORE_NEAR ${CORE_NEAR.toFixed(3)}\n${FRAGMENT_BODY}`;
+  return `#define PART_SOFT ${soft}\n#define PART_MOTES ${motes}\n#define MAX_SAMPLES ${Math.max(1, Math.round(maxSamples))}\n#define MAX_WALLS ${MAX_WALLS}\n#define WALL_SOFT ${WALL_SOFT.toFixed(4)}\n#define CORE_BODY ${CORE_BODY.toFixed(3)}\n#define CORE_EDGE ${CORE_EDGE.toFixed(3)}\n#define CORE_GRADE vec2(${CORE_GRADE.map(v => v.toFixed(4)).join(", ")})\n#define CORE_AXIS ${CORE_AXIS.toFixed(3)}\n#define CORE_NEAR ${CORE_NEAR.toFixed(3)}\n${FRAGMENT_BODY}`;
 }
 
 const FRAGMENT_BODY = `
@@ -122,6 +133,9 @@ uniform float uSamples;   // spot: beam samples for this light (<= MAX_SAMPLES)
 uniform float uMoteWide;  // 1 when motes can spill into neighbouring cells
 uniform float uSeed;      // per light, so lights don't look alike
 uniform vec3 uGoboRect;   // the light's square (x, y, size): its gobo (copied from the light) tints the air
+uniform vec4 uWallSeg[MAX_WALLS];  // spot: walls in the beam, ends relative to the lamp (px)
+uniform vec2 uWallZ[MAX_WALLS];    // their bottom, top in the beam's height units (0 the lamp, -1 the floor)
+uniform float uWallCount;
 ${goboGlsl("texture2D")}
 
 float hash12(vec2 p) {
@@ -203,6 +217,23 @@ float beamColumn(vec2 d) {
   float ds = 1.0 / n;
   float delta = span.y - span.x;
   float rb = max(uBlur, 1.0) / uBeamH;
+  // Walls between the lamp and this column: each hides the air samples whose line from the lamp crosses it
+  // between its bottom and top (a range of t). Three at most per column (more is rare; the last one wins).
+  vec2 h0 = vec2(1.0, 0.0), h1 = h0, h2 = h0;
+  float nh = 0.0;
+  for (int i = 0; i < MAX_WALLS; i++) {
+    if (float(i) >= uWallCount) break;
+    vec4 w = uWallSeg[i];
+    vec2 e = w.zw - w.xy;
+    float den = d.x * e.y - d.y * e.x;
+    if (abs(den) < 1e-6) continue;
+    float f = (w.x * e.y - w.y * e.x) / den;
+    float g = (w.x * d.y - w.y * d.x) / den;
+    if (f <= 0.0 || f >= 1.0 || g < 0.0 || g > 1.0) continue;
+    vec2 iv = uWallZ[i] / f;
+    if (nh < 0.5) h0 = iv; else if (nh < 1.5) h1 = iv; else h2 = iv;
+    nh += 1.0;
+  }
   float acc = 0.0;
   for (int i = 0; i < MAX_SAMPLES; i++) {
     if (float(i) >= n) break;
@@ -214,6 +245,12 @@ float beamColumn(vec2 d) {
     float len = length(v);
     float c = dot(v, uBeamAxis) / max(len, 1e-6);
     float s = smoothstep(uBeamCos.y, uBeamCos.x, c) * pow(max(c, 1e-4), uBeamDrop) * falloff(len * uBeamH / uDistance);
+    if (nh > 0.5) {
+      float hid = smoothstep(h0.x - WALL_SOFT, h0.x + WALL_SOFT, t) * (1.0 - smoothstep(h0.y - WALL_SOFT, h0.y + WALL_SOFT, t));
+      if (nh > 1.5) hid = max(hid, smoothstep(h1.x - WALL_SOFT, h1.x + WALL_SOFT, t) * (1.0 - smoothstep(h1.y - WALL_SOFT, h1.y + WALL_SOFT, t)));
+      if (nh > 2.5) hid = max(hid, smoothstep(h2.x - WALL_SOFT, h2.x + WALL_SOFT, t) * (1.0 - smoothstep(h2.y - WALL_SOFT, h2.y + WALL_SOFT, t)));
+      s *= 1.0 - hid;
+    }
     acc += s * dt / max(len, rb);
   }
   return 1.0 - exp(-2.0 * acc / uBeamNorm);
@@ -387,6 +424,7 @@ export function defaultUniforms() {
     uLength: 100, uSpread: 0.3, uBeamOn: 0, uBeamAxis: new Float32Array([0, 0, -1]), uBeamH: 1, uBeamCos: new Float32Array([0.95, 0.9]), uBeamDrop: 0, uBeamNorm: 1, uBlur: 50, uGlow: 0.5, uTintR: new Float32Array([1, 1, 1, 0]), uTintM: new Float32Array([1, 1, 1, 0]), uTintF: new Float32Array([1, 1, 1, 0]), uFanApex: new Float32Array([0, 0]), uFanDist: 0, uFalloff: 3, uDistance: 100, uColor: new Float32Array([1, 1, 1]),
     uRays: new Float32Array([1, 0.5, 1, 1]), uMotes: new Float32Array([0.8, 0.5, 1, 1]), uMist: new Float32Array([0.7, 0.5, 1, 1]),
     uGrid: 100, uTime: 0, uAlpha: 1, uPx: 1, uOctaves: 3, uSeed: 0, uSamples: 8, uMoteWide: 1,
-    uGoboRect: new Float32Array([0, 0, 1]), ...GOBO_UNIFORMS()
+    uGoboRect: new Float32Array([0, 0, 1]), uWallSeg: new Float32Array(4 * MAX_WALLS), uWallZ: new Float32Array(2 * MAX_WALLS), uWallCount: 0,
+    ...GOBO_UNIFORMS()
   };
 }

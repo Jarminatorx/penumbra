@@ -397,3 +397,39 @@ export const QUALITY = {
   medium: { resolution: 0.5, maxSamples: 8, octaves: 3 },
   high: { resolution: 1, maxSamples: 16, octaves: 3 }
 };
+
+/**
+ * The walls a spotlight's beam is stopped by (0.50.13), for the shader (volume-shader.js MAX_WALLS): those crossing
+ * the beam's rect, nearest the lamp first, at most `max`. `walls`: { ax, ay, bx, by, bottom, top } (px; elevations
+ * in scene units, ±Infinity for none). `lamp`: { x, y, z } (z its elevation), `height`: the lamp above the floor
+ * (scene units). Returns { seg: [ax, ay, bx, by] relative to the lamp ×n, z: [bottom, top] in the beam's height
+ * units (0 the lamp, −1 the floor; ±1e4 for none) ×n, count }. A wall entirely above the lamp is left out (light
+ * goes down), as is one entirely below the floor.
+ */
+export function beamWalls(walls, lamp, height, rect, max = 16) {
+  const H = Math.max(1e-6, Number(height) || 0);
+  const [rx, ry, rw, rh] = rect ?? [-Infinity, -Infinity, Infinity, Infinity];
+  const out = [];
+  for (const w of walls ?? []) {
+    const bottom = Number.isFinite(w.bottom) ? w.bottom : -Infinity;
+    const top = Number.isFinite(w.top) ? w.top : Infinity;
+    if (bottom >= lamp.z) continue;
+    if (top <= lamp.z - H) continue;
+    if (Math.max(w.ax, w.bx) < rx || Math.min(w.ax, w.bx) > rx + rw || Math.max(w.ay, w.by) < ry || Math.min(w.ay, w.by) > ry + rh) continue;
+    const dist = segDistance(lamp.x, lamp.y, w.ax, w.ay, w.bx, w.by);
+    const zb = Number.isFinite(bottom) ? Math.max(-1e4, (bottom - lamp.z) / H) : -1e4;
+    const zt = Number.isFinite(top) ? Math.min(1e4, (top - lamp.z) / H) : 1e4;
+    out.push({ dist, s: [w.ax - lamp.x, w.ay - lamp.y, w.bx - lamp.x, w.by - lamp.y], z: [zb, zt] });
+  }
+  out.sort((a, b) => a.dist - b.dist);
+  const n = Math.min(out.length, max);
+  const seg = new Float32Array(4 * max), z = new Float32Array(2 * max);
+  for (let i = 0; i < n; i++) { seg.set(out[i].s, 4 * i); z.set(out[i].z, 2 * i); }
+  return { seg, z, count: n };
+}
+
+function segDistance(px, py, ax, ay, bx, by) {
+  const ex = bx - ax, ey = by - ay, L2 = ex * ex + ey * ey;
+  const t = L2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * ex + (py - ay) * ey) / L2)) : 0;
+  return Math.hypot(px - ax - t * ex, py - ay - t * ey);
+}
