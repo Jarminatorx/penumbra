@@ -38,7 +38,7 @@ export function room(x, y, w, h, gap) {
  */
 export function directional(view, toLight, { altitude = null, size = 1, D = 1e6 } = {}) {
   const cx = (view.x0 + view.x1) / 2, cy = (view.y0 + view.y1) / 2, t = toLight * Math.PI / 180;
-  const light = { x: cx + D * Math.cos(t), y: cy + D * Math.sin(t), r: D * Math.tan(size * Math.PI / 180), range: D + 4000, far: true };
+  const light = { x: cx + D * Math.cos(t), y: cy + D * Math.sin(t), r: D * Math.tan(size * Math.PI / 180), range: D + 4000, far: true, dir: [Math.cos(t), Math.sin(t), D] };
   if (altitude != null) Object.assign(light, { z: D * Math.tan(altitude * Math.PI / 180), floor: 0 });
   return light;
 }

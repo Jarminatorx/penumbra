@@ -128,11 +128,14 @@ const relTop = (top, floor) => (Number.isFinite(top) ? top - floor : Infinity);
  * @param {{x:number, y:number, r:number, z?:number, floor?:number}} light  r = bulb radius R
  */
 export function segmentOcclusion(px, py, light, ax, ay, bx, by, topA = Infinity, topB = Infinity, botA = -Infinity, botB = -Infinity) {
-  const cx = light.x, cy = light.y;
-  const dX = cx - px, dY = cy - py, D = Math.hypot(dX, dY);
+  const cx = light.x, cy = light.y, far = light.dir;
+  // A far light (directional, light.dir = [x, y, D]) is the same distance in the same direction from every
+  // point: parallel rays, as its hard shape (parallelLitPolygon). From its real bulb they fanned out a few px
+  // per 1000 px, and the soft edges missed the hard ones (thin dark / light lines, even at angular size 0).
+  const dX = far ? far[0] * far[2] : cx - px, dY = far ? far[1] * far[2] : cy - py, D = Math.hypot(dX, dY);
   if (D <= 1e-3) return 0;
   const dirX = dX / D, dirY = dY / D, nX = -dirY, nY = dirX;
-  const R = Math.max(1e-4, Math.min(light.r, 0.999 * segDist(cx, cy, ax, ay, bx, by)));
+  const R = Math.max(1e-4, Math.min(light.r, 0.999 * (far ? D : segDist(cx, cy, ax, ay, bx, by))));
   const ta = (ax - px) * dirX + (ay - py) * dirY;
   const tb = (bx - px) * dirX + (by - py) * dirY;
   // Capped: for a light far away (directional) 1e-4·D would skip walls right next to the point.
@@ -641,11 +644,13 @@ function convexHull(points) {
  * @returns {number[][]} up to 6 [x, y] corners, convex.
  */
 export function wallHull(light, ax, ay, bx, by, far) {
-  const dist = segDist(light.x, light.y, ax, ay, bx, by);
+  const pd = light.dir;
+  const dist = pd ? pd[2] : segDist(light.x, light.y, ax, ay, bx, by);
   const h = Math.asin(Math.min(1, light.r / Math.max(dist, 1e-3))) + 0.003;
   const pts = [[ax, ay], [bx, by]];
   for (const [ex, ey] of pts.slice()) {
-    const t = Math.atan2(ey - light.y, ex - light.x);
+    // Parallel rays (light.dir): every point's shadow runs straight away from the light.
+    const t = pd ? Math.atan2(-pd[1], -pd[0]) : Math.atan2(ey - light.y, ex - light.x);
     for (const s of [-h, h]) pts.push([ex + far * Math.cos(t + s), ey + far * Math.sin(t + s)]);
   }
   return convexHull(pts);
@@ -786,6 +791,7 @@ uniform vec2 uSize;
 uniform float uLightZ;     // light elevation, px (≥ NO_TOP: heights ignored)
 uniform float uFloor;      // floor elevation, px
 uniform float uMaxSteps;   // most strips for a finite shadow's disc area (Quality)
+uniform vec3 uFar;         // a far light: unit direction to it, its distance (z = 0: an ordinary light)
 ${COMMON_GLSL}
 float discCdf(float x) {
   x = clamp(x, -1.0, 1.0);
@@ -861,11 +867,13 @@ void main() {
   vec2 a = vSeg.xy, b = vSeg.zw, c = uLight.xy;
   float occ = 0.0;
   float side = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
-  vec2 d = c - p;
+  // A far light: parallel rays (as segmentOcclusion with light.dir).
+  bool far = uFar.z > 0.0;
+  vec2 d = far ? uFar.xy * uFar.z : c - p;
   float D = length(d);
   if ((vMode == 0.0 || side * vMode > 0.0) && D > 1e-3) {
     vec2 dir = d / D, n = vec2(-dir.y, dir.x);
-    float R = max(1e-4, min(uLight.z, 0.999 * segDist(c, a, b)));
+    float R = max(1e-4, min(uLight.z, 0.999 * (far ? D : segDist(c, a, b))));
     float ta = dot(a - p, dir), tb = dot(b - p, dir), dt = tb - ta;
     float eps = 1e-4 * min(D, 300.0);
     float u0 = 0.0, u1 = 1.0;

@@ -44,7 +44,7 @@
 
 export const KIT_VERSION = 1;
 /** Revision within a version (look and behaviour tweaks, no markup changes): tells copies apart. */
-export const KIT_REVISION = "1.6.2";
+export const KIT_REVISION = "1.6.3";
 
 const escapeAttr = s => String(s ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const escapeHtml = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -621,7 +621,7 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
         const line = document.createElement("p");
         line.className = `hint ${c("setting-short")}`;
         line.textContent = text;
-        if (hint) hint.after(line); else row.append(line);
+        row.append(line);   // a direct child of the row, wherever Foundry put its hint; the grid places it
         // Cut short by the window's width: the (?) gets the rest.
         const check = () => {
           if (!line.isConnected || label.querySelector(`:scope > .${c("help")}`)) return;
@@ -630,6 +630,8 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
         check();
         globalThis.requestAnimationFrame?.(check);
       }
+      // Foundry's own page rules shouldn't squeeze a row onto one line; if one does, say what did (once).
+      globalThis.requestAnimationFrame?.(() => overlapCheck([...rows]));
       // A page holding only this module's rows (its own category): rows closer together.
       for (const parent of new Set([...rows].map(r => r.parentElement).filter(Boolean))) {
         const groups = [...parent.querySelectorAll(":scope > .form-group")];
@@ -638,6 +640,22 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
       return [...rows];
     }
   };
+  let overlapWarned = false;
+  function overlapCheck(rows) {
+    if (overlapWarned) return;
+    for (const row of rows) {
+      const line = row.querySelector(`:scope > .${c("setting-short")}`);
+      if (!line?.isConnected) continue;
+      const r = row.getBoundingClientRect(), l = line.getBoundingClientRect();
+      if (!r.height || l.bottom <= r.bottom + 1) continue;
+      overlapWarned = true;
+      const cs = getComputedStyle(row), ps = row.parentElement ? getComputedStyle(row.parentElement) : null;
+      console.warn(`${P} | panel kit ${KIT_REVISION} | a Game Settings row is shorter than its description line; please send this to the UI chat`,
+        { id: row.dataset.settingId, rowHeight: r.height, lineBottom: l.bottom - r.top, display: cs.display, height: cs.height, maxHeight: cs.maxHeight,
+          gridRows: cs.gridTemplateRows, overflow: cs.overflow, parentDisplay: ps?.display, parentGridRows: ps?.gridTemplateRows, rowClass: row.className });
+      return;
+    }
+  }
   /** A description's first sentence (the whole of it when it has just one). */
   function firstSentence(t) {
     const m = /^(.+?[.!?])(?=\s+\S)/.exec(t);
@@ -1035,7 +1053,7 @@ ${s} .${p}-slide > .${p}-slider { flex: 1; min-width: 0; margin: 0; }
 ${s} .${p}-slide > .${p}-slide-num { flex: 0 0 4.2em; width: 4.2em; height: var(--${p}-ctl-h); padding-block: 0; text-align: right; }
 ${s} .${p}-field > input { flex: 1; min-width: 0; height: var(--${p}-ctl-h); padding-block: 0; }
 ${s} .${p}-slide > .${p}-slider { height: var(--${p}-ctl-h); }
-:root { --${p}-unit-w: 1.9rem; --${p}-ctl-h: 22px; --${p}-row-gap: 3px; --${p}-label-w: 45%; --${p}-section-gap: 4px; --${p}-section-margin: 0px; --${p}-title-lh: 1.2; --${p}-title-size: calc(var(--font-size-14, 14px) + 1px); --${p}-title-indent: 0.9em; --${p}-setting-line-gap: 6px; --${p}-setting-gap: 14px; }
+:root { --${p}-unit-w: 1.9rem; --${p}-ctl-h: 22px; --${p}-row-gap: 2px; --${p}-label-w: 45%; --${p}-section-gap: 4px; --${p}-section-margin: 0px; --${p}-title-lh: 1.2; --${p}-title-size: calc(var(--font-size-14, 14px) + 1px); --${p}-title-indent: 0.9em; --${p}-setting-line-gap: 6px; --${p}-setting-gap: 12px; --${p}-sub-indent: 0.9em; }
 ${s} .${p}-slide > .${p}-unit, ${s} .${p}-field > .${p}-unit { flex: 0 0 var(--${p}-unit-w); width: var(--${p}-unit-w); text-align: left; overflow: visible; }
 ${s} .${p}-readout, ${s} .${p}-unit { white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 0.9em; opacity: 0.75; }
 ${s} .${p}-slide > .${p}-end { flex: 0 0 auto; font-size: 0.85em; opacity: 0.7; white-space: nowrap; }
@@ -1056,24 +1074,31 @@ ${s}:first-child { margin-top: 0.1rem; }
 /* Sub-groups (ui.sub), the legend's on/off box (ui.legend), handed-over parts (handOver). */
 ${s} .${p}-sub { margin-top: 0.15rem; display: flex; flex-direction: column; gap: var(--${p}-row-gap); transition: opacity 120ms; }
 ${s} .${p}-sub[hidden] { display: none !important; }
-${s} .${p}-sub-head { display: flex; align-items: baseline; gap: 0.3em; font-size: var(--font-size-12, 12px); font-weight: 600; margin: 0.2rem 0 0; padding-bottom: 1px; border-bottom: 1px solid var(--color-border-light-2, rgba(128, 128, 128, 0.35)); cursor: pointer; user-select: none; }
+${s} .${p}-sub-head { display: flex; align-items: baseline; gap: 0.3em; font-size: var(--font-size-12, 12px); font-weight: 600; margin: 0.2rem 0 0; padding: 0 0 1px var(--${p}-sub-indent); border-bottom: 1px solid var(--color-border-light-2, rgba(128, 128, 128, 0.35)); cursor: pointer; user-select: none; }
 ${s} .${p}-sub-head > .${p}-help { margin-left: 0; }
 ${s} .${p}-sub-note { margin-left: auto; font-weight: 400; font-size: 0.92em; opacity: 0.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 ${s} .${p}-sub.${p}-collapsed > :not(.${p}-sub-head) { display: none !important; }
 ${s} .${p}-sub.${p}-na .${p}-row.${p}-na, ${s} .${p}-sub.${p}-na .${p}-sub.${p}-na { opacity: 1; }   /* dimmed once, as a whole */
 ${s} > legend:has(> .${p}-legend-toggle) { display: flex; align-items: center; gap: 0.35em; }
 ${s} > legend > .${p}-legend-toggle { margin: 0; flex: 0 0 auto; }
-${s}.${p}-off > :not(legend) { opacity: 0.45; transition: opacity 120ms; }
+${s}.${p}-off > :not(legend):not(.${p}-sub) { opacity: 0.45; transition: opacity 120ms; }
+/* A dimmed sub-group keeps its title brighter than its rows, so the title still reads at a glance. */
+${s} .${p}-sub.${p}-na, ${s}.${p}-off > .${p}-sub { opacity: 1; }
+${s} .${p}-sub.${p}-na > :not(.${p}-sub-head), ${s}.${p}-off > .${p}-sub > :not(.${p}-sub-head) { opacity: 0.4; transition: opacity 120ms; }
+${s} .${p}-sub.${p}-na > .${p}-sub-head, ${s}.${p}-off > .${p}-sub > .${p}-sub-head { opacity: 0.75; transition: opacity 120ms; }
 .${p}-handed > .${p}-grid { opacity: 0.45; }
 .${p}-handed-note { margin: 0.1rem 0 0; font-size: 0.9em; font-style: italic; opacity: 0.75; line-height: 1.3; }
 .${p}-help { font-size: 0.8em; margin-left: 0.3em; opacity: 0.55; cursor: help; }
 
-/* Game Settings (settings.compact): this module's rows: a title line, one line of description under it. */
-.form-group.${p}-setting { margin: 0; padding: 0; min-height: var(--${p}-ctl-h); column-gap: 0.5rem; row-gap: 0; flex-wrap: wrap; align-items: center; }
-.form-group.${p}-setting > label { display: flex; align-items: baseline; min-width: 0; line-height: var(--${p}-ctl-h); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Game Settings (settings.compact): this module's rows: a title line, one line of description under it.
+   The kit owns the row's layout outright (a grid, its height from its content): Foundry v14 holds its rows to one
+   line's height, so a second line spilled into the next row. Tripled class: above Foundry's own page rules. */
+.form-group.${p}-setting.${p}-setting.${p}-setting { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto; grid-auto-rows: auto; column-gap: 0.5rem; row-gap: 0; align-items: center; height: auto; max-height: none; min-height: var(--${p}-ctl-h); margin: 0; padding: 0; overflow: visible; }
+.form-group.${p}-setting.${p}-setting.${p}-setting > label { grid-column: 1; grid-row: 1; display: flex; align-items: baseline; min-width: 0; margin: 0; line-height: var(--${p}-ctl-h); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.form-group.${p}-setting.${p}-setting.${p}-setting > :not(label):not(p.hint) { grid-column: 2; grid-row: 1; min-width: 0; }
 .form-group.${p}-setting > label > .${p}-help { flex: 0 0 auto; }
-.form-group.${p}-setting > p.hint.${p}-setting-short { flex: 0 0 100%; min-width: 0; margin: var(--${p}-setting-line-gap) 0 0; padding: 0; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.form-group.${p}-setting > p.hint.${p}-hint-tip { display: none; }
+.form-group.${p}-setting.${p}-setting.${p}-setting > p.hint.${p}-setting-short { grid-column: 1 / -1; grid-row: 2; display: block; position: static; min-width: 0; height: auto; margin: var(--${p}-setting-line-gap) 0 0; padding: 0; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.form-group.${p}-setting.${p}-setting.${p}-setting > p.hint.${p}-hint-tip, .form-group.${p}-setting p.hint.${p}-hint-tip { display: none; }
 .form-group.${p}-setting :is(input:not([type="checkbox"]):not([type="range"]), select:not([multiple])) { height: var(--${p}-ctl-h); padding-block: 0; }
 /* (Doubled class: Foundry's own page rules, e.g. section.category, are more specific than one.) */
 .${p}-settings-page.${p}-settings-page { row-gap: var(--${p}-setting-gap); gap: var(--${p}-setting-gap); }

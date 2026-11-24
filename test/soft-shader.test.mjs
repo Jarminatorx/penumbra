@@ -112,6 +112,7 @@ const results = await page.evaluate(([jobs, N, src]) => {
     disableAll(); common(wp, job);
     gl.uniform4f(gl.getUniformLocation(wp, "uLight"), job.light.x, job.light.y, job.light.r, job.light.range);
     gl.uniform1f(gl.getUniformLocation(wp, "uCFace"), job.cFace);
+    gl.uniform3fv(gl.getUniformLocation(wp, "uFar"), job.light.dir ?? [0, 0, 0]);
     gl.uniform1f(gl.getUniformLocation(wp, "uLightZ"), job.light.z ?? 1e30);
     gl.uniform1f(gl.getUniformLocation(wp, "uFloor"), job.light.floor ?? 0);
     gl.uniform1f(gl.getUniformLocation(wp, "uMaxSteps"), job.maxSteps ?? 24);

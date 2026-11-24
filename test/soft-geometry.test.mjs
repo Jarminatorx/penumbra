@@ -5,6 +5,7 @@ import {
   buildWallGraph, locateLight, maskVisibility, bruteVisibility, segmentOcclusion, pointInPolygon, stableMaskRect
 } from "../scripts/soft-geometry.js";
 import { scenes, box, ring, directional } from "./soft-scenes.mjs";
+import { parallelLitPolygon } from "../scripts/directional-geometry.js";
 
 let fails = 0;
 const check = (ok, msg) => { if (!ok) { fails++; console.log("FAIL", msg); } };
@@ -179,6 +180,41 @@ for (const scene of scenes()) {
   const half = stableMaskRect([0.4, 10.7, 200, 100], 2048, 1, 2);
   check(half.size === 2 && half.rect[2] === half.tw * 2, `stable mask rect: a minimum texel size of 2 (Quality 1–3) halves the resolution, even after a 1 px size (${JSON.stringify(half)})`);
   check(stableMaskRect([0, 0, 8000, 8000], 1024, 0, 2).size >= 8, "stable mask rect: the cap still wins over the minimum");
+}
+
+// Directional lights: at a tiny angular size the mask is the hard shape (parallelLitPolygon). With rays fanning
+// out from a bulb 100 scene diagonals away, the soft edges drifted a few px per 1000 px off the hard ones: thin
+// dark and light lines along every shadow edge (light mix test, two lights at 135° / 315°).
+{
+  const g = 100, X = 300, Y = 200, rect = { x: X, y: Y, width: 2400, height: 1800 };
+  const list = [[[3, 10], [8, 10]], [[8, 10], [8, 14]], [[5, 3], [5, 5]], [[18, 9], [18, 12]], [[13, 11], [14, 11]], [[20, 2], [23, 4]]];
+  const walls = list.map(([a, b]) => ({ ax: X + a[0] * g, ay: Y + a[1] * g, bx: X + b[0] * g, by: Y + b[1] * g }));
+  const view = { x0: rect.x, y0: rect.y, x1: rect.x + rect.width, y1: rect.y + rect.height };
+  const D = 100 * Math.hypot(rect.width, rect.height);
+  const graph = buildWallGraph(walls);
+  for (const toLight of [225, 45, 200]) {
+    const light = directional(view, toLight, { size: 0.02, D });
+    const loc = locateLight(graph, light.x, light.y);
+    const pts = parallelLitPolygon(rect, toLight, walls);
+    const poly = [];
+    for (let i = 0; i < pts.length; i += 2) poly.push([pts[i], pts[i + 1]]);
+    const edgeDist = (x, y) => {
+      let m = Infinity;
+      for (let i = 0; i < poly.length; i++) {
+        const [ax, ay] = poly[i], [bx, by] = poly[(i + 1) % poly.length];
+        const ex = bx - ax, ey = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey || 1)));
+        m = Math.min(m, Math.hypot(ax + ex * t - x, ay + ey * t - y));
+      }
+      return m;
+    };
+    let bad = 0, worst = 0;
+    for (let y = rect.y + 3.5; y < rect.y + rect.height; y += 7) for (let x = rect.x + 3.5; x < rect.x + rect.width; x += 7) {
+      const hard = pointInPolygon(pts, x, y) ? 1 : 0;
+      const soft = maskVisibility(graph, light, loc, x, y) > 0.5 ? 1 : 0;
+      if (hard !== soft) { const e = edgeDist(x, y); worst = Math.max(worst, e); if (e > 1) bad++; }
+    }
+    check(bad === 0, `directional ${toLight}°: angular size ~0 mask matches the hard shape (${bad} points more than 1 px off an edge disagree, worst ${worst.toFixed(1)} px)`);
+  }
 }
 
 console.log(fails ? `${fails} FAILED` : "all geometry checks passed");

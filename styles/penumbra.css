@@ -35,7 +35,7 @@
 
 /* ---------- Settings window: a heading per Penumbra feature ---------- */
 .pn-settings-head {
-  font-size: var(--font-size-13, 13px); font-weight: 600; margin: 0.6rem 0 0.1rem; padding: 0 0 1px;
+  font-size: var(--font-size-13, 13px); font-weight: 600; margin: 0.6rem 0 0.1rem; padding: 0 0 1px var(--pn-sub-indent);
   border-bottom: 1px solid var(--color-border-light-2, rgba(128,128,128,0.45)); cursor: pointer; user-select: none;
 }
 .form-group.pn-collapsed { display: none !important; }

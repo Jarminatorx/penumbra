@@ -1629,7 +1629,7 @@ function buildWallCache(segments, sig, { dynamic = false } = {}) {
   const cache = { sig, graph, users: 0, wedge: null, fill: null, fillErase: null, wedgeShader: null, fillShader: null };
 
   cache.wedgeShader = PIXI.Shader.from(WEDGE_VERT, WEDGE_FRAG, {
-    uRect: new Float32Array(4), uSize: new Float32Array(2), uLight: new Float32Array(4), uCFace: 0, uLightZ: 1e30, uFloor: 0, uMaxSteps: FINITE_STEPS
+    uRect: new Float32Array(4), uSize: new Float32Array(2), uLight: new Float32Array(4), uFar: new Float32Array(3), uCFace: 0, uLightZ: 1e30, uFloor: 0, uMaxSteps: FINITE_STEPS
   });
   cache.fillShader = PIXI.Shader.from(FILL_VERT, FILL_FRAG, {
     uRect: new Float32Array(4), uSize: new Float32Array(2), uSkip: new Float32Array(MAX_CONTAINING), uOnly: -1
@@ -1744,6 +1744,8 @@ function updateMask(source) {
   }
   st.edgesFrom = from;
   const { x, y, bulb, range } = spec;
+  // A far light's parallel rays (see segmentOcclusion): [x, y, distance], or none.
+  const farDir = spec.hull && spec.farDir ? spec.farDir : null;
   const loc = locateLight(cache.graph, x, y);
 
   // The mask covers spec.rect (an ordinary light: its bounding square, the
@@ -1771,7 +1773,7 @@ function updateMask(source) {
     if (st.hull?.key !== key || st.hull.cache !== cache) {
       st.hull?.mesh?.destroy();
       st.hull?.geometry?.destroy();
-      const b = buildHullBuffers(cache.graph, { x, y, r: bulb }, maskRect);
+      const b = buildHullBuffers(cache.graph, { x, y, r: bulb, dir: farDir }, maskRect);
       let mesh = null, geometry = null;
       if (cache.graph.edges.length) {
         geometry = new PIXI.Geometry()
@@ -1782,7 +1784,7 @@ function updateMask(source) {
           .addAttribute("aPos", b.aPos, 2)
           .addIndex(b.index);
         cache.hullShader ??= PIXI.Shader.from(WEDGE_VERT_HULL, WEDGE_FRAG, {
-          uRect: new Float32Array(4), uSize: new Float32Array(2), uLight: new Float32Array(4), uCFace: 0, uLightZ: 1e30, uFloor: 0, uMaxSteps: FINITE_STEPS
+          uRect: new Float32Array(4), uSize: new Float32Array(2), uLight: new Float32Array(4), uFar: new Float32Array(3), uCFace: 0, uLightZ: 1e30, uFloor: 0, uMaxSteps: FINITE_STEPS
         });
         mesh = makeMesh(geometry, cache.hullShader, PIXI.BLEND_MODES.ADD);
       }
@@ -1800,7 +1802,7 @@ function updateMask(source) {
       if (st.dyn.hull?.key !== key) {
         st.dyn.hull?.mesh?.destroy();
         st.dyn.hull?.geometry?.destroy();
-        const b = buildHullBuffers(dc.graph, { x, y, r: bulb }, maskRect);
+        const b = buildHullBuffers(dc.graph, { x, y, r: bulb, dir: farDir }, maskRect);
         const geometry = new PIXI.Geometry()
           .addAttribute("aSegment", b.aSegment, 4)
           .addAttribute("aInfo", b.aInfo, 4)
@@ -1809,7 +1811,7 @@ function updateMask(source) {
           .addAttribute("aPos", b.aPos, 2)
           .addIndex(b.index);
         dc.hullShader ??= PIXI.Shader.from(WEDGE_VERT_HULL, WEDGE_FRAG, {
-          uRect: new Float32Array(4), uSize: new Float32Array(2), uLight: new Float32Array(4), uCFace: 0, uLightZ: 1e30, uFloor: 0, uMaxSteps: FINITE_STEPS
+          uRect: new Float32Array(4), uSize: new Float32Array(2), uLight: new Float32Array(4), uFar: new Float32Array(3), uCFace: 0, uLightZ: 1e30, uFloor: 0, uMaxSteps: FINITE_STEPS
         });
         st.dyn.hull = { key, mesh: makeMesh(geometry, dc.hullShader, PIXI.BLEND_MODES.ADD), geometry };
       }
@@ -1822,13 +1824,13 @@ function updateMask(source) {
   st.wallReport = debug || st.wantReport ? wallReport(source, edges, heights, spec) : null;
   const lightZ = heights.z != null ? heights.z * k : 1e30, floorPx = heights.floor * k;
   // Nothing that changes the mask changed (a lighting refresh with the same walls, a tile turning): keep the drawn one.
-  const drawKey = `${cache.sig}|${dynSig}|${loc.face}|${loc.containing.join(",")}|${maskRect.join(",")}|${tw}x${th}|${x},${y},${bulb},${range}|${lightZ}|${floorPx}|${hull?.key ?? ""}|${dyn?.hull?.key ?? ""}|${st.rtGen ?? 0}`;
+  const drawKey = `${cache.sig}|${dynSig}|${loc.face}|${loc.containing.join(",")}|${maskRect.join(",")}|${tw}x${th}|${x},${y},${bulb},${range}|${farDir?.join(",") ?? ""}|${lightZ}|${floorPx}|${hull?.key ?? ""}|${dyn?.hull?.key ?? ""}|${st.rtGen ?? 0}`;
   if (st.drawnKey === drawKey && !st.job) {
     perf.unchanged++;
   } else {
     // The static part alone: while only moving walls change, it's copied from its own texture, not redrawn.
-    const baseKey = `${cache.sig}|${loc.face}|${loc.containing.join(",")}|${maskRect.join(",")}|${tw}x${th}|${x},${y},${bulb},${range}|${lightZ}|${floorPx}|${hull?.key ?? ""}|${st.rtGen ?? 0}`;
-    st.job = { cache, loc, rect, texels, hull, dyn, light: new Float32Array([x, y, bulb, range]), lightZ, floor: floorPx, key: drawKey, baseKey };
+    const baseKey = `${cache.sig}|${loc.face}|${loc.containing.join(",")}|${maskRect.join(",")}|${tw}x${th}|${x},${y},${bulb},${range}|${farDir?.join(",") ?? ""}|${lightZ}|${floorPx}|${hull?.key ?? ""}|${st.rtGen ?? 0}`;
+    st.job = { cache, loc, rect, texels, hull, dyn, light: new Float32Array([x, y, bulb, range]), far: new Float32Array(farDir ?? [0, 0, 0]), lightZ, floor: floorPx, key: drawKey, baseKey };
     queueDraw(source);
   }
 
@@ -2396,6 +2398,7 @@ function drawMask(renderer, source) {
     const u = dw.shader.uniforms;
     u.uRect = rect; u.uSize = texels;
     u.uLight = job.light;
+    u.uFar = job.far;
     u.uCFace = job.dyn.loc.face;
     u.uLightZ = job.lightZ;
     u.uFloor = job.floor;
@@ -2434,6 +2437,7 @@ function drawStatic(renderer, target, job) {
     const u = wedge.shader.uniforms;
     u.uRect = rect; u.uSize = texels;
     u.uLight = job.light;
+    u.uFar = job.far;
     u.uCFace = loc.face;
     u.uLightZ = job.lightZ;
     u.uFloor = job.floor;

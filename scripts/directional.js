@@ -372,6 +372,8 @@ function getSourceClass() {
       const size = Math.min(20, Math.max(0, Number(cfg.size) || 0));
       return {
         x: cx + D * Math.cos(t), y: cy + D * Math.sin(t),
+        // Parallel rays, as the hard shape: the same direction and distance from every point.
+        farDir: [Math.cos(t), Math.sin(t), D],
         bulb: D * Math.tan(size * Math.PI / 180),
         range: D + 2 * diag,
         heights: { z: floor + D * Math.tan(alt * Math.PI / 180) / pxPerUnit(), floor, elev: floor, on: true, isToken: false, tokenHeight: null, levelBase: floor },
