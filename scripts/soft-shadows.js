@@ -2038,11 +2038,7 @@ float visAt(vec2 uv) {
 void main() {
   float pot = penumbraPotential((vWorld - uLightRect.xy) / uLightRect.zw);
   if (pot < 0.0) discard;
-  // Leaning lit at a sharp shadow edge (0.50.6): this overlay is coarser than the light's own mask, so across a sharp
-  // edge it counted the light as missing a texel early, on the lit side: a thin dark line along the edge wherever
-  // another, brighter light was shadowed there too. The most light within ~half an overlay texel counts.
-  vec2 d = 0.6 / (max(uScale, 1e-6) * uMaskRect.zw);
-  float vis = max(max(visAt(vUv), visAt(vUv + vec2(d.x, 0.0))), max(max(visAt(vUv - vec2(d.x, 0.0)), visAt(vUv + vec2(0.0, d.y))), visAt(vUv - vec2(0.0, d.y))));
+  float vis = visAt(vUv);
   if (uMuralOn > 0.5) {
     vec2 mu = (vWorld - uMuralRect.xy) / uMuralRect.zw;
     if (all(greaterThanEqual(mu, vec2(0.0))) && all(lessThanEqual(mu, vec2(1.0)))) {

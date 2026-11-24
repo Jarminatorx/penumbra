@@ -1480,9 +1480,16 @@ export class BounceField {
     const { w, h, px, rect } = this, { comp, members, walls, buckets, crosses } = this.places;
     // A point near a corner of a cell a wall cuts through can lie on the wall's other side (a pillar whose walls
     // don't sit on cell lines: the light outside counted for the inside, 0.50.3). It counts only from the centre's side.
+    // 0.50.7: a point on (or within a hair of) a wall counts for neither side: a lit area's edge runs along the wall,
+    // and a sample there (a pillar's wall exactly 0.85 of a cell in, at Quality 5) found the light outside lit the core.
+    const nearLine = (q, x, y) => {
+      const dx = q[2] - q[0], dy = q[3] - q[1], L2 = dx * dx + dy * dy;
+      const t = L2 > 0 ? Math.max(0, Math.min(1, ((x - q[0]) * dx + (y - q[1]) * dy) / L2)) : 0;
+      return Math.hypot(x - q[0] - t * dx, y - q[1] - t * dy) < 0.02;
+    };
     const ownSide = (a, x, y) => {
       const cx = a % w + 0.5, cy = Math.floor(a / w) + 0.5;
-      for (const n of buckets.get(a) ?? []) if (crosses(walls[n], cx, cy, x, y)) return false;
+      for (const n of buckets.get(a) ?? []) if (nearLine(walls[n], x, y) || crosses(walls[n], cx, cy, x, y)) return false;
       return true;
     };
     // Each light's paths together, even-odd (0.50.6): a hole (a finite wall's shadow) isn't lit.

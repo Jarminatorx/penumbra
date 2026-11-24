@@ -1,4 +1,4 @@
-# Penumbra handoff (0.50.6, 2026-11-23)
+# Penumbra handoff (0.50.7, 2026-11-23)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -33,10 +33,10 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 ## Restoring the code in a new session
 
-- **`penumbra-0.50.6-repo.bundle`** is a git bundle with the whole history:
-  - `git clone penumbra-0.50.6-repo.bundle penumbra`
+- **`penumbra-0.50.7-repo.bundle`** is a git bundle with the whole history:
+  - `git clone penumbra-0.50.7-repo.bundle penumbra`
   - 0.41–0.50 were pushed to a local bare repo (`/home/claude/penumbra-remote.git`, `git push -q origin HEAD`). Push only there (or a new local one), never to GitHub.
-- **`penumbra-0.50.6.zip`** is the release zip. It also holds the tests and test scenes.
+- **`penumbra-0.50.7.zip`** is the release zip. It also holds the tests and test scenes.
 - The release zip runs its own tests (`bash test/run-all.sh`; `npm install` first for Playwright / PIXI if needed).
 - The Project holds every file as well, under `penumbra/main/…`. It is no substitute for the bundle: `project_read` returns every doc inline (no local file), so restoring from it means retyping every file.
 
@@ -141,7 +141,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 1. **Strips and Penumbra's lights:** the user checked a token behind a low wall (EWH's sight strip) with a volumetric beam / bounce light shone into the strip, and it **revealed some issues**. Details to come. Look at where Volumetrics, Bounce's meshes and Soft Shadows' overlay sit relative to the vision mask EWH cuts.
 2. **Light blending vs the Big Bounce scene:** the new blending (0.49 Lights add up, 0.50 Brightness at 0.5) makes the user's old Big Bounce scene look worse. Details to come.
-3. **Light mix scene (2026-11-23, user: "really looking great"):** 0.50.4–0.50.6: the dark border at the scene's edge, the dark blobs (pillar leak, one-cell places), the pillar's core at every Quality (fine dark mask drawn from the wall graph's faces; a light's hole paths no longer lit), and the dark hairline along sharp shadow edges with two directional lights (the overlay leans lit within half a texel, the cheap option the user chose). All need a look in Foundry. If the pillar still misbehaves: `api.bounce.diagnose().field.closedPlaces` says which light lit it and where.
+3. **Light mix scene (2026-11-23, user: "really looking great"):** 0.50.4–0.50.7: the dark border at the scene's edge, the dark blobs, and the pillar's core at every Quality (fine dark mask from the wall graph's faces; a light's hole paths unlit; a sample point on a wall counts for neither side). **Open: thin dark lines along every wall's shadow side edges** (seen zoomed in, with both directional lights on; they run from wall ends along the lights' directions). Not Quality-dependent, so not the overlay's resolution: 0.50.6's lean-lit overlay didn't help and was taken back in 0.50.7. Asked the user which toggle removes them: Bounce off, Lights add up 0, soft shadows off (Shift+Alt+S), or one directional light alone. Suspect next: the hull wedge maths for a far (directional) bulb losing precision on a real GPU where a point lines up with a wall's end (soft-shader tests run in SwiftShader).
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 

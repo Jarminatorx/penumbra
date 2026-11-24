@@ -401,6 +401,27 @@ check(sealed < 0.002, `sealed room: no bounce from the directional light (max me
   }, { g });
   check(res.hole === 0 && res.lit > 0.9 && res.dark, `a light's hole gets no light, and a pillar in it stays dark (hole ${res.hole}, lit ${res.lit.toFixed(2)}, pillar dark ${res.dark})`);
 }
+// 6h (0.50.7). The light mix pillar at Quality 5 (3 cells a square), light right up to its walls (the lit area's edge on
+//     them): a sample point lying on a wall found the light outside, and the core went grey (the user's diagnose).
+{
+  const res = await page.evaluate(({ g }) => {
+    const r = T.field.renderer, W = 24 * g, H = 18 * g;
+    const f = new T.field.constructor(r, { x: 0, y: 0, width: W, height: H }, g, { texelsPerSquare: 3 });
+    const cx = 10 * g, cy = 5.5 * g, h = 0.45 * g;
+    const sq = [[cx - h, cy - h], [cx + h, cy - h], [cx + h, cy + h], [cx - h, cy + h]];
+    f.setWalls(sq.map((a, i) => ({ ax: a[0], ay: a[1], bx: sq[(i + 1) % 4][0], by: sq[(i + 1) % 4][1], block: 1 })));
+    // Lit right up to its walls, the lit edges a hair inside them (Clipper rounds to 0.01 px), each side in turn.
+    const e = 0.01, out = [];
+    for (const poly of [[0, cy + h - e, W, cy + h - e, W, H, 0, H], [0, 0, W, 0, W, cy - h + e, 0, cy - h + e], [0, 0, cx - h + e, 0, cx - h + e, H, 0, H], [cx + h - e, 0, W, 0, W, H, cx + h - e, H]]) {
+      f.setEmission([{ kind: "flat", polygons: [poly], color: [1, 1, 1] }]);
+      out.push(...(f.darkInfo ?? []).filter(d => d.cells === 6));
+    }
+    const info = out;
+    f.destroy();
+    return info;
+  }, { g });
+  check(res.length === 4 && res.every(d => d.dark), `the pillar at 3 cells a square, light right up to each wall in turn: dark inside (${JSON.stringify(res)})`);
+}
 // 6d (0.48). Soft Shadows' overlay lift drawn as a mesh in world coordinates (per overlay pixel): the same as the lum texture.
 {
   const res = await page.evaluate(() => {
