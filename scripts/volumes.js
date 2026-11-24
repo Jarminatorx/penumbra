@@ -128,20 +128,40 @@ function kindOf(doc) {
   return kind;
 }
 
-/** A light's colour as [r, g, b] 0–1 (white when untinted); an open sheet's unsaved colour first. */
-function colorOf(doc) {
+/** A light's colour as [r, g, b] 0–1 (null when untinted); an open sheet's unsaved colour first. */
+function rawColorOf(doc) {
   const live = coreLive.get(doc?.id);
   const c = live && live.color !== undefined ? live.color : doc?.config?.color;
-  if (c === null || c === undefined || c === "") return [1, 1, 1];
+  if (c === null || c === undefined || c === "") return null;
   const Color = foundry.utils?.Color;
   try {
     const col = Color ? Color.from(c) : null;
     if (col?.rgb) return [...col.rgb];
   } catch { /* fall through */ }
   const n = typeof c === "number" ? c : parseInt(String(c).replace("#", ""), 16);
-  if (!Number.isFinite(n)) return [1, 1, 1];
+  if (!Number.isFinite(n)) return null;
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 }
+
+/** A light's Color Intensity (an open sheet's unsaved value first). */
+function alphaOf(doc) {
+  const live = coreLive.get(doc?.id)?.alpha;
+  return Number.isFinite(Number(live)) && live !== "" && live !== undefined ? Number(live) : Number(doc?.config?.alpha ?? 0.5);
+}
+
+/**
+ * The air's colour, [r, g, b] 0–1 (0.50.12). As Foundry treats a light's colour: no colour or black is untinted
+ * (white light); Color Intensity is how strongly it tints, not how bright: at 0.5 (the default) and above the full
+ * colour, below it mixed towards white. Black used to make the air black (gone), and Intensity scaled its brightness.
+ */
+export function airColor(rgb, alpha = 0.5) {
+  if (!rgb || Math.max(rgb[0], rgb[1], rgb[2]) < 1 / 255) return [1, 1, 1];
+  const k = Math.min(1, Math.max(0, 2 * (Number.isFinite(alpha) ? alpha : 0.5)));
+  return rgb.map(v => 1 + (v - 1) * k);
+}
+function colorOf(doc) { return airColor(rawColorOf(doc), alphaOf(doc)); }
+
+const AIR_INTENSITY = 1;
 
 /** A light id → a number 0–1 (so neighbouring lights don't look identical). */
 function seedOf(id) {
@@ -438,11 +458,9 @@ function build(e, light, kind, vol) {
     uGrid: canvas.dimensions.size || 100,
     uSeed: seedOf(idOf(light))
   });
-  // The light's intensity, overall brightness; a whole-scene directional light is dialled down.
-  const live = coreLive.get(doc.id)?.alpha;
-  const alpha = Number.isFinite(Number(live)) && live !== "" && live !== undefined ? Number(live) : Number(doc.config?.alpha ?? 0.5);
-  const intensity = Math.min(1.5, 0.35 + alpha * 1.3);
-  e.intensity = intensity * vol.brightness * (frame.kind === 2 ? 0.6 : 1);
+  // Overall brightness (Color Intensity tints, it doesn't brighten: airColor); as Color Intensity 0.5 gave before
+  // 0.50.12. A whole-scene directional light is dialled down.
+  e.intensity = AIR_INTENSITY * vol.brightness * (frame.kind === 2 ? 0.6 : 1);
   state.rebuilds.set(idOf(light), (state.rebuilds.get(idOf(light)) ?? 0) + 1);
   log(`light=${idOf(light)}${light._pvProxy ? "(proxy)" : light.isPreview ? "(preview)" : ""} kind=${kind} rect=${[x, y, w, h].map(Math.round).join(",")} mask=${frame.mask.length / 2}`);
   return true;

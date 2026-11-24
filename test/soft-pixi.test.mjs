@@ -563,6 +563,21 @@ const result = await page.evaluate(async () => {
       light.document.flags = { penumbra: { spot: { role: "source" }, shadows: { bulb: 1 } } };
       Hooks.callAll("refreshAmbientLight", light); await frames();
       out.ring.spot = box();
+      // 0.50.12: a spotlight's outline (its shape, shadows cut in) while its lamp or its target is selected.
+      {
+        const target = { document: { id: "tgt", documentName: "AmbientLight", flags: { penumbra: { spot: { role: "target" } } } }, controlled: false };
+        light.document.flags = { penumbra: { spot: { role: "source", targetId: "tgt" }, shadows: { bulb: 1 } } };
+        canvas.lighting.placeables = [light, target];
+        const n = () => soft.spotOutlines(canvas.lighting).length;
+        const none = n();
+        target.controlled = true; const viaTarget = soft.spotOutlines(canvas.lighting);
+        target.controlled = false; light.controlled = true; const viaLamp = n();
+        light.controlled = false;
+        canvas.lighting.preview = { children: [{ document: { id: "tgt" } }] }; const viaDrag = n();
+        delete canvas.lighting.preview;
+        canvas.lighting.placeables = [light];
+        out.ring.spotOutline = { none, viaTarget: viaTarget.length, pts: viaTarget[0]?.length ?? 0, viaLamp, viaDrag };
+      }
       light.document.flags = { penumbra: { directional: { altitude: 45 }, shadows: { size: 2 } } };
       Hooks.callAll("refreshAmbientLight", light); await frames();
       out.ring.directional = box();
@@ -878,6 +893,8 @@ expect(result.ring?.drawn && Math.abs(result.ring.w - 2 * result.ring.size * 100
   expect(Math.abs(r.spot?.w - 103) < 4 && Math.abs(r.spot?.cx - 20) < 2, `a spotlight gets a ring at its bulb (1 square across) (${J})`);
   const dirW = 2 * 10 * 100 * Math.tan(2 * Math.PI / 180) + 3;
   expect(Math.abs(r.directional?.w - dirW) < 4, `a directional light's ring: its angular size as a shadow's soft edge 10 squares behind a wall (${dirW.toFixed(1)} px) (${J})`);
-  expect(r.target === 0, `a spotlight's target has no ring (${J})`); }
+  expect(r.target === 0, `a spotlight's target has no ring (${J})`);
+  const o = r.spotOutline ?? {};
+  expect(o.none === 0 && o.viaTarget === 1 && o.pts >= 6 && o.viaLamp === 1 && o.viaDrag === 1, `a spotlight's outline shows while its lamp or target is selected or its target dragged, not otherwise (${JSON.stringify(o)})`); }
 console.log(fails ? `${fails} FAILED` : "pixi integration checks passed");
 process.exit(fails ? 1 : 0);

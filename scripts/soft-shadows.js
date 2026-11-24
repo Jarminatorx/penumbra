@@ -291,8 +291,39 @@ function drawBulbRings() {
           }
         }
       }
+      drawSpotOutlines(layer);
     } catch (err) { console.warn(`${MODULE_ID} | soft-shadows | bulb rings`, err); }
   });
+}
+
+/**
+ * Spotlights' outlines (0.50.12): core's light outline (its walls cut in, as a point light's shows) for a spotlight
+ * whose lamp or target is selected or dragged: the pool's oval with the shadows in it. Core's own outline on a
+ * spotlight is hidden (it's the carrier's placeholder circle), and a target has no light of its own.
+ */
+export function spotOutlines(layer) {
+  const previews = (layer?.preview?.children ?? []).filter(l => l?.document && !l.destroyed);
+  const previewOf = new Map(previews.map(l => [l.document.id, l]));
+  const out = [];
+  for (const lamp of layer?.placeables ?? []) {
+    const doc = lamp.document;
+    if (!doc || lightKind(doc) !== "spot") continue;
+    const targetId = readFlag(doc, "spot")?.targetId;
+    const target = targetId ? layer.get?.(targetId) ?? (layer.placeables ?? []).find(l => l.document?.id === targetId) : null;
+    const copy = previewOf.get(doc.id);
+    const shown = lamp.controlled || !!copy || !!target?.controlled || previewOf.has(targetId);
+    if (!shown) continue;
+    const src = (copy ?? lamp).lightSource;
+    if (!src || src.active === false || src.data?.disabled) continue;
+    const st = src[KEY];
+    const shape = st?.detectShape ?? st?.hardShape ?? src.shape;
+    if (shape?.points?.length >= 6) out.push(shape.points);
+  }
+  return out;
+}
+function drawSpotOutlines(layer) {
+  // As core draws a selected light's outline.
+  for (const pts of spotOutlines(layer)) ringGfx.lineStyle(2, 0xeeeeee, 0.4).drawPolygon(pts);
 }
 
 /** Compose the shadow overlay again on the next frame (and make sure the draw ticker runs). */

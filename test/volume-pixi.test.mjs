@@ -134,6 +134,14 @@ const result = await page.evaluate(async () => {
     && registered["volumes.enabled"].scope === "world" && registered["volumes.enabled"].requiresReload, Object.keys(registered));
   check("keybinding (Shift+Alt+V)", !!keybindings.volumesToggle);
   check("api", typeof api?.refresh === "function" && typeof api.getVolume === "function" && V.isActive());
+  // 0.50.12: the air's colour as Foundry treats a light's colour: black or none untinted; Color Intensity tints, never dims.
+  {
+    const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-6);
+    const blue = [0, 0.48, 1];
+    check("air colour: none or black is white light", near(V.airColor(null, 0.5), [1, 1, 1]) && near(V.airColor([0, 0, 0], 0.5), [1, 1, 1]) && near(V.airColor([0, 0, 0], 1), [1, 1, 1]));
+    check("air colour: full colour at Intensity 0.5 and above, paler below", near(V.airColor(blue, 0.5), blue) && near(V.airColor(blue, 1), blue)
+      && near(V.airColor(blue, 0.25), [0.5, 0.74, 1]) && near(V.airColor(blue, 0), [1, 1, 1]), V.airColor(blue, 0.25));
+  }
 
   // Soft Shadows' overlay already in the interface: Volumetrics goes just above it (shadows darken the floor, not the air).
   const fakeOverlay = new PIXI.Container(); fakeOverlay.name = "penumbra-shadow-overlay";
