@@ -318,7 +318,7 @@ function spotWalls(light, frame) {
   const H = frame.beam.h / ppu;
   const z = Number(doc.elevation) || 0;
   const lamp = { x: frame.origin[0], y: frame.origin[1], z };
-  const S = CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES ?? {};
+  const S = globalThis.CONST?.EDGE_SENSE_TYPES ?? globalThis.CONST?.WALL_SENSE_TYPES ?? {};
   const NONE = S.NONE ?? 0, DISTANCE = S.DISTANCE ?? 40;
   const walls = [];
   for (const edge of (light.lightSource?.level?.edges ?? canvas.edges)?.values?.() ?? []) {
@@ -497,6 +497,8 @@ function build(e, light, kind, vol) {
   catch (err) { logOnce(`walls-${idOf(light)}`, `light ${idOf(light)}: walls in the beam not read (${err.message})`); }
   setUniforms(e, { uWallSeg: walls?.seg ?? new Float32Array(64), uWallZ: walls?.z ?? new Float32Array(32), uWallCount: walls?.count ?? 0 });
   e.walls = walls?.count ?? 0;
+  // For diagnose(): the walls fed, nearest first, as [bottom, top] in the beam's height units (0 the lamp, -1 the floor).
+  e.wallZ = walls ? Array.from({ length: walls.count }, (_, i) => [+walls.z[2 * i].toFixed(3), +walls.z[2 * i + 1].toFixed(3)]) : [];
   // Overall brightness (Color Intensity tints, it doesn't brighten: airColor); as Color Intensity 0.5 gave before
   // 0.50.12. A whole-scene directional light is dialled down.
   e.intensity = AIR_INTENSITY * vol.brightness * (frame.kind === 2 ? 0.6 : 1);
@@ -1162,6 +1164,7 @@ function describeLight(id, objs, chosen) {
     rebuilds: state.rebuilds.get(id) ?? 0,
     texture: e?.rt && e.sprite?.visible ? [e.rt.width, e.rt.height] : null,
     samples: e?.beam ? e.samples : null,
+    beamWalls: e?.beam ? e.wallZ ?? [] : null,
     volume: volumeOf((chosen ?? objs[0])?.document),
     stored: storedVolume((chosen ?? objs[0])?.document) ?? null,
     usesDefaults: usesDefaults(rawVolume((chosen ?? objs[0])?.document))

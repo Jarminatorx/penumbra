@@ -209,10 +209,16 @@ vec2 coneSpan(vec2 q, float c) {
 // fastest; each full in the inner cone, fading across the penumbra, times
 // cos^dropoff, the falloff by 3D distance and 1 / distance (brightest at the
 // source; capped inside the blur radius). Soft saturation.
+// Where the air in this column lands on the floor (0.50.14): the light-weighted mean depth of its samples below the
+// lamp (0-1 of the lamp's height). A point of air at depth k is on the ray to the floor point lamp + d / k, so a gobo
+// colours the air there by the image where that ray lands (the beam carries the slide's colours from the lamp on).
+float gFloorK = 1.0;
 float beamColumn(vec2 d) {
   vec2 q = d / uBeamH;
   vec2 span = coneSpan(q, uBeamCos.y);
+  gFloorK = 1.0;
   if (span.x >= span.y) return 0.0;
+  float wsum = 0.0, ksum = 0.0;
   float n = clamp(uSamples, 1.0, float(MAX_SAMPLES));
   float ds = 1.0 / n;
   float delta = span.y - span.x;
@@ -251,8 +257,11 @@ float beamColumn(vec2 d) {
       if (nh > 2.5) hid = max(hid, smoothstep(h2.x - WALL_SOFT, h2.x + WALL_SOFT, t) * (1.0 - smoothstep(h2.y - WALL_SOFT, h2.y + WALL_SOFT, t)));
       s *= 1.0 - hid;
     }
-    acc += s * dt / max(len, rb);
+    float w = s * dt / max(len, rb);
+    acc += w;
+    wsum += w; ksum += w * (-t);
   }
+  if (wsum > 0.0) gFloorK = ksum / wsum;
   return 1.0 - exp(-2.0 * acc / uBeamNorm);
 }
 
@@ -407,7 +416,12 @@ void main() {
 #endif
 
   // Through a gobo: the air takes the image's colours (one texture read; the light's own map, spin and drift).
-  if (pnGoboOn > 0.0) col *= pnGoboColour(pnGoboUv((vWorld - uGoboRect.xy) / uGoboRect.z));
+  // A spotlight's beam: its air takes the image where its light lands (gFloorK), so a single slide colours the whole
+  // beam from the lamp on (0.50.14: read where the air itself was, the beam outside the pool's frame went dark).
+  if (pnGoboOn > 0.0) {
+    vec2 gp = uKind > 0.5 && uKind < 1.5 && uBeamOn > 0.5 ? uOrigin + d / max(gFloorK, 0.02) : vWorld;
+    col *= pnGoboColour(pnGoboUv((gp - uGoboRect.xy) / uGoboRect.z));
+  }
   col = clamp(col * uAlpha, 0.0, 1.0);
   gl_FragColor = vec4(col, max(col.r, max(col.g, col.b)));
 }

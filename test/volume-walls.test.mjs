@@ -13,6 +13,7 @@
  */
 import { VERTEX, FRAGMENT, defaultUniforms, MAX_WALLS } from "../scripts/volume-shader.js";
 import { volumeFrame, normalizeVolume, falloffDistance, FALLOFF, beamNorm, beamWalls } from "../scripts/volume-geometry.js";
+import { projMap } from "../scripts/projection.js";
 import { createRequire } from "node:module";
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH ?? "playwright");
 const out = process.argv[2] ?? "/tmp/penumbra-volume-walls.png";
@@ -57,7 +58,12 @@ const base = {
   uColor: [1, 1, 1], uRays: [0, 0.5, 1, 0], uMotes: [0, 0.5, 1, 0], uMist: [2, 1, 1, 0], uGrid: 100, uTime: 3, uAlpha: 1, uPx: 1, uOctaves: 2, uSamples: 16, uSeed: 0.4, pnGoboOn: 0
 };
 const wall = (top, bottom = -1e4) => ({ uWallCount: 1, uWallSeg: [-300, 150, 300, 150, ...new Array(4 * MAX_WALLS - 4).fill(0)], uWallZ: [bottom, top, ...new Array(2 * MAX_WALLS - 2).fill(0)] });
-const cases = { none: {}, full: wall(1e4), low: wall(-0.3), raised: wall(1e4, -0.3), behind: { uWallCount: 1, uWallSeg: [-300, 700, 300, 700, ...new Array(4 * MAX_WALLS - 4).fill(0)], uWallZ: [-1e4, 1e4, ...new Array(2 * MAX_WALLS - 2).fill(0)] } };
+// 0.50.14: a single slide (no Repeat) over the pool, white inside: the beam between lamp and pool keeps its air
+// (it takes the image where its light lands; read where the air was, it went dark outside the pool's frame).
+const R = 700, M = projMap({ x: L.x, y: L.y, r: R }, { cx: 300, cy: 520, ux: 0, uy: 1, a: 280, b: 190 });
+const slide = { pnGoboOn: 1, pnGoboTile: 0, pnGoboMode: 0, pnGoboA: [...M.pnProjA], pnGoboB: [...M.pnProjB], uGoboRect: [L.x - R, L.y - R, 2 * R], whiteGobo: 1 };
+const offSlide = { ...slide, pnGoboB: [M.pnProjB[0] + 5, M.pnProjB[1]] };   // the image moved right off the pool
+const cases = { none: {}, full: wall(1e4), low: wall(-0.3), raised: wall(1e4, -0.3), slide, offSlide, behind: { uWallCount: 1, uWallSeg: [-300, 700, 300, 700, ...new Array(4 * MAX_WALLS - 4).fill(0)], uWallZ: [-1e4, 1e4, ...new Array(2 * MAX_WALLS - 2).fill(0)] } };
 
 const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const page = await browser.newPage();
@@ -81,9 +87,13 @@ const res = await page.evaluate(({ VERTEX, FRAGMENT, base, cases }) => {
     const T = info.type, a = Array.isArray(val) ? val : [val];
     if (T === gl.FLOAT) gl.uniform1fv(l, a); else if (T === gl.FLOAT_VEC2) gl.uniform2fv(l, a); else if (T === gl.FLOAT_VEC3) gl.uniform3fv(l, a); else if (T === gl.FLOAT_VEC4) gl.uniform4fv(l, a);
   };
+  // A white 1 × 1 gobo image on unit 0 (the sampler's default).
+  const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   const shots = [];
   for (const [name, c] of Object.entries(cases)) {
-    for (const [k, val] of Object.entries({ ...base, ...c })) set(k, val);
+    for (const [k, val] of Object.entries({ ...base, pnGoboOn: 0, ...c })) set(k, val);
     gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
     const px = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
@@ -107,6 +117,8 @@ else {
     `a low wall: the low air just past it shaded, coming back as the light passes over it (${["near", "mid", "far"].map(k => f2(r("low", k)))})`);
   check(r("raised", "near") > 0.2 && r("raised", "near") < 0.95 && r("raised", "far") < r("raised", "near"),
     `a raised wall: light under it close by, less further on (${["near", "mid", "far"].map(k => f2(r("raised", k)))})`);
+  check(r("slide", "before") > 0.9 && r("slide", "near") > 0.9, `a single slide (no Repeat): the beam keeps its air from the lamp on (${["before", "near", "far"].map(k => f2(r("slide", k)))})`);
+  check(r("offSlide", "before") < 0.1 && r("offSlide", "near") < 0.1, `the slide moved off the pool: the beam's air goes dark too (${["before", "near"].map(k => f2(r("offSlide", k)))})`);
   check(Math.abs(r("behind", "near") - 1) < 0.03, `a wall past this column (beyond the pool): no effect (${f2(r("behind", "near"))})`);
   // A contact sheet: none, full, low, raised side by side.
   const { writeFileSync } = await import("node:fs");

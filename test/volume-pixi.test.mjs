@@ -173,6 +173,24 @@ const result = await page.evaluate(async () => {
   check("spot beam draws", spotV > bg + 4, spotV);
   check("directional draws", dirV > bg + 4, dirV);
 
+  // 0.50.14: walls stop a spotlight's beam in the air (Foundry's edges; heights unknown here: full height).
+  {
+    globalThis.CONST ??= { EDGE_SENSE_TYPES: { NONE: 0, LIMITED: 10, NORMAL: 20, PROXIMITY: 30, DISTANCE: 40 } };
+    const nearLamp = () => px(495, 150, 12);
+    const before = { far: px(640, 330), near: nearLamp() };
+    canvas.edges = new Map([["wall.w1", { id: "wall.w1", type: "wall", light: 20, a: { x: 395, y: 319 }, b: { x: 695, y: 91 } }]]);
+    api.refresh(); app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 16); app.render();
+    const walled = { far: px(640, 330), near: nearLamp(), walls: api.diagnose().lights.find(l => l.id === "spot")?.beamWalls };
+    canvas.edges = new Map([["wall.w1", { id: "wall.w1", type: "wall", light: 0, a: { x: 395, y: 319 }, b: { x: 695, y: 91 } }]]);
+    api.refresh(); app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 16); app.render();
+    const open = px(640, 330);
+    delete canvas.edges;
+    api.refresh(); app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 16); app.render();
+    check("a wall across a spotlight's beam: the air past it dark, before it kept", walled.far < bg + 3 && before.far > bg + 4 && Math.abs(walled.near - before.near) < 3 && walled.walls?.length === 1,
+      { before, walled, bg });
+    check("a wall that lets light through doesn't stop the beam", Math.abs(open - before.far) < 3, { open, before: before.far });
+  }
+
   // Spotlights and Directional not running: those lights are drawn as point lights.
   shared.running.delete("spot"); shared.running.delete("directional");
   api.refresh();

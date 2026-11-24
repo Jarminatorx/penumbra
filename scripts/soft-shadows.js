@@ -2078,9 +2078,10 @@ void main() {
       vec4 mm = texture2D(uMural, mu);
       vec3 T = mm.a > 0.0 ? mm.rgb / mm.a : vec3(0.0);
       float solid = clamp(2.0 * (1.0 - mm.a), 0.0, 1.0);
-      // The mean of what passes, not its luminance: the light layer already tints coloured glass; the overlay
-      // only needs how much light is missing.
-      vis *= dot(T, vec3(1.0 / 3.0)) * (1.0 - solid);
+      // The strongest channel that passes (0.50.14; was the mean): the light layer already takes out what coloured
+      // glass stops, channel by channel, so the overlay counting it again (red glass: two thirds missing) darkened
+      // the coloured light a second time. Grey (smoked) glass is as before.
+      vis *= max(T.r, max(T.g, T.b)) * (1.0 - solid);
     }
   }
   float potential = uDarkness * clamp(pot, 0.0, 1.0);

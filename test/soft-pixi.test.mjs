@@ -401,7 +401,7 @@ const result = await page.evaluate(async () => {
     };
     const rectM = new Float32Array([0, 230, 40, 40]);
     out.mural = { none: sample() };
-    const texs = { opaque: muralTex(0x000000, 1), glass: muralTex(0x808080, 1), half: muralTex(0xffffff, 0.75), clear: muralTex(0xffffff, 1) };
+    const texs = { opaque: muralTex(0x000000, 1), glass: muralTex(0x808080, 1), red: muralTex(0xff0000, 1), half: muralTex(0xffffff, 0.75), clear: muralTex(0xffffff, 1) };
     for (const [k, t] of Object.entries(texs)) { mural = { texture: t, rect: rectM, format: "penumbra-mural-v1" }; out.mural[k] = sample(); }
     mural = { texture: texs.opaque, rect: [0, 230, 40, 40] };   // a plain array, no format: still read
     out.mural.plainRect = sample();
@@ -823,6 +823,7 @@ expect(Math.abs((result.overlay?.umbraBright?.g ?? 1) - 0.15 * result.overlay?.u
     `Wall Murals: an opaque mural's shadow counts as missing light, as a wall's does (light 0, range kept); nothing outside its rect (${J})`);
   expect(near(m.glass?.r, 0.5 * base) && near(m.half?.r, 0.5 * base),
     `Wall Murals: half the light passing (T 0.5) or half solid (alpha 0.75) gives half the shadow (${J})`);
+  expect(near(m.red?.r, base), `Wall Murals: coloured glass (red) isn't darkened again in the overlay (the light layer tints it) (${J})`);
   expect(m.plainRect?.r < 0.03, `Wall Murals: a plain-array rect is read too (${J})`);
   expect(near(m.otherFormat?.r, base) && near(m.throws?.r, base), `Wall Murals: an unknown format or a failing API is ignored, never a crash (${J})`);
   expect(m.hookDirties === true && m.calls > 0, `Wall Murals: penumbraWallMurals.maskChanged composes the overlay again (${J})`); }
