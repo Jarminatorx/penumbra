@@ -230,6 +230,23 @@ const result = await page.evaluate(async () => {
     tokensLayer.destroy({ children: true }); delete canvas.tokens;
     void over;
   }
+  // 0.50.20: Foundry's token layer in the interface group (it draws token parts over the art): the air goes after it.
+  {
+    const layer = new PIXI.Container(); layer.name = "TokenLayer";
+    const part = new PIXI.Graphics(); part.beginFill(0x00ff00).drawRect(200, 280, 40, 40).endFill();
+    layer.addChild(part); layer.placeables = [{ mesh: null }];
+    iface.addChild(layer);
+    canvas.tokens = layer;
+    Hooks.callAll("drawToken");
+    app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 16); app.render();
+    const order = api.diagnose().order;
+    const rootAt = iface.children.findIndex(c => c.name === "penumbra-volumes");
+    const sightAt = iface.children.findIndex(c => c.name === "penumbra-volumes-sight");
+    const p = app.renderer.extract.pixels(undefined, new PIXI.Rectangle(220, 300, 1, 1));
+    check("the token layer in the interface: the air goes after it (over token parts)", order?.after === "TokenLayer" && rootAt === iface.children.indexOf(layer) + 1
+      && (sightAt === -1 || sightAt === rootAt + 1) && p[0] > 10, { order, rootAt, sightAt, px: [...p] });
+    iface.removeChild(layer); layer.destroy({ children: true }); delete canvas.tokens;
+  }
   // The token art drawn into a texture (a group not rendered in place) that a sprite later in the interface shows:
   // the layer goes after that sprite.
   {

@@ -787,6 +787,20 @@ function placeAboveTokens() {
   state.orderDue = false;
   const root = state.root, stage = canvas.stage ?? canvas.app?.stage;
   if (!root?.parent || !stage) return;
+  // Foundry v14's token layer (in the interface group) draws a token's own parts over its art, the art's opaque
+  // pixels included: the air goes after the whole layer (0.50.20). Borders, bars and names get the air's light too.
+  const layer = canvas.tokens;
+  if (layer && layer.parent === root.parent && layer.renderable !== false) {
+    const parent = root.parent;
+    if (parent.children.indexOf(layer) > parent.children.indexOf(root)) {
+      parent.removeChild(root);
+      parent.addChildAt(root, parent.children.indexOf(layer) + 1);
+      for (const k of ["zIndex", "sort", "elevation", "sortLayer"]) if (typeof layer[k] === "number") root[k] = layer[k];
+      if (state.sight?.parent === parent) { parent.removeChild(state.sight); parent.addChildAt(state.sight, parent.children.indexOf(root) + 1); }
+    }
+    state.order = { tokens: layer.placeables?.length ?? 0, above: true, moved: true, after: nameOf(layer) };
+    return;
+  }
   const meshes = (canvas.tokens?.placeables ?? []).map(t => t?.mesh).filter(m => m && !m.destroyed);
   if (!meshes.length) { state.order = { tokens: 0 }; return; }
   const order = renderOrder(stage);

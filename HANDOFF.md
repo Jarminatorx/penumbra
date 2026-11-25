@@ -152,6 +152,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 10. **0.50.17 (2026-11-24):** Panel kit 1.6.4 installed (sha256 checked; no Penumbra checklist item). Not done: adding Penumbra after "seen:" on the kit's line in the master checklist (a Docs artifact; left for the next session).
 11. **0.50.18 (2026-11-24):** the GM with no token selected sees volumes again (mask only with a vision source, or for a player); the Volumetrics layer moves after whatever draws the token art, within the interface group (`placeAboveTokens`; diagnose `order`). Waiting for the user's look; if diagnose shows `order.moved: false` with a `mesh` chain, the token art is outside the interface group and needs another approach.
 12. **0.50.19 (2026-11-24):** Brightness 0 switches an Ambient Light off (brightness-off.js). 0.50.18's order check found the token meshes before the layer (`above: true`) yet they showed over it in Foundry: the walk now follows render textures, and diagnose has `stage` (the stage's tree) and `order.mesh` / `shownBy` / `why`. If the beam is still under tokens, read `stage` and `order` from the user's diagnose to see where v14 draws token art.
+13. **0.50.20 (2026-11-25):** the air goes after Foundry's `TokenLayer` in the interface group: v14 draws token parts there over the art (the user's checks: `canvas.tokens.renderable = false` put the air over the token; the glass view isn't involved). Waiting for the user's look.
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 
