@@ -740,6 +740,7 @@ function tick() {
   try { cut = tokenCut(view, zoom * res); } catch (err) { logOnce("tokencut", `tokens over the air: ${err.message}`); }
   for (const [id, e] of state.entries) {
     setUniforms(e, cut ?? NO_CUT);
+    setUniforms(e, state.sightU ?? NO_SIGHT);
     // Beam samples from how long the beam looks where it's drawn (hysteresis: no flicker while zooming).
     if (e.beam) e.samples = beamSamples(e.beam.dist * density, Q.maxSamples, e.samples);
     setUniforms(e, { uTime: time, uPx: px, uOctaves: Q.octaves, uSamples: e.samples ?? Q.maxSamples, uAlpha: base * (e.intensity ?? 1) * scalesFor(e.doc).glow });
@@ -808,11 +809,20 @@ function applyVisionFilter() {
   // nothing without one). The GM with no token selected sees everything, as Foundry shows it (0.50.18).
   const polys = canvas.visibility?.tokenVision ? sightPolygons() : [];
   const want = !!canvas.visibility?.tokenVision && (polys.length > 0 || !game.user?.isGM);
-  if (!want) {
-    state.root.mask = null;
-    if (state.sight) state.sight.visible = false;
+  state.root.mask = null;
+  if (state.sight) state.sight.visible = false;
+  state.sightU = NO_SIGHT;
+  if (!want) return;
+  // Foundry's own vision with every place in sight lines counted as lit (0.50.22): the air follows what a token
+  // sees, and what a wall's height hides from it (EWH's strips, Murals' eye shadow) stays dark.
+  let ok = false;
+  try { ok = renderSight(polys); } catch (err) { logOnce("sighttex", `sight for the air: ${err.message}`); }
+  if (ok) {
+    // Murals' eye shadow and other modules may redraw their part of the vision after this hook: again next frame.
+    if (!state.sightAgain) { state.sightAgain = true; requestAnimationFrame(() => { state.sightAgain = false; try { if (state.sightU !== NO_SIGHT) renderSight(sightPolygons()); } catch { /* kept */ } }); }
     return;
   }
+  // Foundry's vision parts not found: the sight lines alone (0.50.16), as a stencil mask.
   const host = state.root.parent;
   if (!state.sight || state.sight.destroyed) { state.sight = new PIXI.Graphics(); state.sight.eventMode = "none"; state.sight.name = `${MODULE_ID}-volumes-sight`; }
   const g = state.sight;
@@ -822,6 +832,57 @@ function applyVisionFilter() {
   for (const pts of polys) g.drawPolygon(pts);
   g.endFill();
   state.root.mask = g;
+}
+
+/*
+ * What the viewer sees, for the air (0.50.22, the user: "sight is sight"). Foundry draws a viewer's vision from parts
+ * (canvas.visibility.vision: `light`, masked by the lines of sight; `sight`; `darkness`), and other modules cut into
+ * it: Enhanced Wall Height's strips behind low walls, Murals' eye shadow beside it. Drawn into a small texture of the
+ * whole scene with one change: every place in the lines of sight counts as lit (a white fill first in `light`, and
+ * `light` masked by the lines of sight drawn here). So the air shows over unlit floor in sight (0.50.16), and
+ * wherever a wall's height hides the floor (the strips, the eye shadow), or darkness, the air is gone too. Redrawn on
+ * each sight refresh (and the frame after); the air's shader reads it once per pixel.
+ */
+const NO_SIGHT = { uSightOn: 0 };
+const SIGHT_MAX = 1024;   // a texel ≈ 6 px on a 6000 px scene: strips stay crisp enough at their soft edge
+function renderSight(polys) {
+  const vision = canvas.visibility?.vision;
+  const light = vision?.light, host = vision?.parent;
+  if (!light?.addChildAt || !host?.children?.length || !polys.length) return false;
+  const d = canvas.dimensions ?? {};
+  const r = d.rect ?? { x: 0, y: 0, width: d.width, height: d.height };
+  const w = Number(r.width) || 0, h = Number(r.height) || 0;
+  if (!(w > 0 && h > 0)) return false;
+  const k = Math.min(1, SIGHT_MAX / Math.max(w, h));
+  const W = Math.max(1, Math.ceil(w * k)), H = Math.max(1, Math.ceil(h * k));
+  const st = (state.seen ??= { rt: null, fill: new PIXI.Graphics(), clip: new PIXI.Graphics(), rect: new Float32Array(4) });
+  if (!st.rt || st.rt.destroyed) st.rt = PIXI.RenderTexture.create({ width: W, height: H, resolution: 1 });
+  else if (st.rt.width !== W || st.rt.height !== H) st.rt.resize(W, H, true);
+  st.fill.clear().beginFill(0xffffff, 1);
+  st.clip.clear().beginFill(0xffffff, 1);
+  for (const pts of polys) { st.fill.drawPolygon(pts); st.clip.drawPolygon(pts); }
+  st.fill.endFill(); st.clip.endFill();
+  st.fill.blendMode = PIXI.BLEND_MODES.NORMAL;   // first in `light`: nothing under it (PIXI has no MAX of its own)
+  const transform = new PIXI.Matrix(W / w, 0, 0, H / h, -(Number(r.x) || 0) * W / w, -(Number(r.y) || 0) * H / h);
+  const renderer = canvas.app.renderer;
+  const keepMask = light.mask;
+  light.addChildAt(st.fill, 0);
+  light.mask = st.clip;   // parentless: scene coordinates, as the parts are drawn here
+  try {
+    let first = true;
+    for (const part of host.children) {
+      if (!part || part.visible === false || part.renderable === false) continue;
+      renderer.render(part, { renderTexture: st.rt, clear: first, transform });
+      first = false;
+    }
+    if (first) return false;
+  } finally {
+    light.mask = keepMask;
+    light.removeChild(st.fill);
+  }
+  st.rect[0] = Number(r.x) || 0; st.rect[1] = Number(r.y) || 0; st.rect[2] = w; st.rect[3] = h;
+  state.sightU = { uSightOn: 1, uSightTex: st.rt, uSightRect: st.rect };
+  return true;
 }
 
 /**
@@ -958,6 +1019,8 @@ function tearDown() {
   state.sight?.destroy();
   state.sight = null;
   if (state.cut) { state.cut.rt?.destroy(true); state.cut.box.destroy({ children: true }); state.cut = null; }
+  if (state.seen) { state.seen.rt?.destroy(true); state.seen.fill.destroy(); state.seen.clip.destroy(); state.seen = null; }
+  state.sightU = NO_SIGHT;
 }
 
 /* -------------------------------------------- */
@@ -1406,7 +1469,7 @@ function snapshot() {
     worldLook: worldLook(), sceneLook: sceneLookOf(canvas?.scene),
     root: !!state.root,
     parent: state.root?.parent?.constructor?.name ?? null,
-    visionFilter: !!state.root?.mask, sightPolygons: state.root?.mask ? sightPolygons().length : null, order: state.order ?? null, stage: state.root ? stageTree(canvas.stage ?? canvas.app?.stage, state.root) : null,
+    visionFilter: !!state.root?.mask, sightTexture: state.sightU?.uSightOn ? `${state.seen?.rt?.width}x${state.seen?.rt?.height}` : null, sightPolygons: state.root?.mask ? sightPolygons().length : null, order: state.order ?? null, stage: state.root ? stageTree(canvas.stage ?? canvas.app?.stage, state.root) : null,
     tickerRunning: !!state.ticker,
     quality: state.quality,
     previews: previews.length,

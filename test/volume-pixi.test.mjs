@@ -293,6 +293,28 @@ const result = await page.evaluate(async () => {
     iface.removeChild(show); show.destroy(); stage.removeChild(group); group.renderTexture.destroy(true); group.destroy({ children: true }); delete canvas.tokens;
   }
 
+  // 0.50.22: Foundry's vision parts (canvas.visibility.vision): the air shows within the sight lines whether lit or not,
+  // and not where another module cut the vision (a strip behind a low wall drawn black into `light`).
+  {
+    const host = new PIXI.Container(), vision = new PIXI.Container(), light = new PIXI.Container();
+    const losMask = new PIXI.Graphics(); losMask.beginFill(0xffffff).drawRect(0, 0, 10, 10).endFill();   // Foundry's own (screen-space here): replaced while drawn
+    light.mask = losMask;
+    const strip = new PIXI.Graphics(); strip.beginFill(0x000000).drawRect(150, 250, 100, 100).endFill();
+    light.addChild(strip);
+    vision.light = light; vision.addChild(light); host.addChild(vision);
+    canvas.dimensions.rect = { x: 0, y: 0, width: 1200, height: 600 };
+    canvas.visibility = { tokenVision: true, vision };
+    canvas.effects = { visionSources: new Map([["t", { active: true, los: { points: [0, 0, 400, 0, 400, 600, 0, 600] } }]]) };
+    Hooks.callAll("sightRefresh"); app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 16); app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 16); app.render();
+    const seen = { open: px(100, 300, 8), strip: px(200, 300, 8), outside: px(640, 330, 8), tex: api.diagnose().sightTexture };
+    const restored = light.mask === losMask && light.children.length === 1;
+    canvas.visibility = { tokenVision: false }; delete canvas.effects; delete canvas.dimensions.rect;
+    Hooks.callAll("sightRefresh"); app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 16); app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 16); app.render();
+    const back = px(200, 300, 8);
+    check("sight as Foundry draws it (sight lines all lit): air over unlit floor in sight, none in a cut strip or outside sight; Foundry's parts left as they were",
+      seen.open > bg + 4 && seen.strip < bg + 3 && seen.outside < bg + 3 && seen.tex && restored && back > bg + 4, { seen, restored, back, bg });
+  }
+
   // Spotlights and Directional not running: those lights are drawn as point lights.
   shared.running.delete("spot"); shared.running.delete("directional");
   api.refresh();

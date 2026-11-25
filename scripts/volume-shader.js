@@ -129,6 +129,9 @@ uniform float uTime;      // seconds
 uniform sampler2D uTokenCut;  // 0.50.21: tokens' silhouettes; alpha = how much of the air over them goes (tokenCut)
 uniform vec4 uTokenRect;      // its rect in scene px (x, y, w, h)
 uniform float uTokenOn;
+uniform sampler2D uSightTex;  // 0.50.22: what the viewer sees, every place in its sight lines counted as lit
+uniform vec4 uSightRect;      // its rect in scene px
+uniform float uSightOn;
 uniform float uAlpha;     // overall (brightness x strength x darkness x light intensity)
 uniform float uPx;        // scene px per screen px (zoom)
 uniform float uOctaves;   // noise layers for mist (2 or 3)
@@ -426,6 +429,12 @@ void main() {
     col *= pnGoboColour(pnGoboUv((gp - uGoboRect.xy) / uGoboRect.z));
   }
   col = clamp(col * uAlpha, 0.0, 1.0);
+  // Only what the viewer sees (0.50.22): none where a wall's height hides the floor (EWH's strips, Murals' eye shadow).
+  if (uSightOn > 0.5) {
+    vec2 sq = (vWorld - uSightRect.xy) / uSightRect.zw;
+    vec3 sv = texture2D(uSightTex, clamp(sq, 0.0, 1.0)).rgb;
+    col *= max(sv.r, max(sv.g, sv.b));
+  }
   // Over a token (0.50.21): less air where it's in the air (a share of the token shows through), none where it's out
   // of a beam's height (flying over it, or under it).
   if (uTokenOn > 0.5) {
@@ -447,6 +456,7 @@ export function defaultUniforms() {
     uLength: 100, uSpread: 0.3, uBeamOn: 0, uBeamAxis: new Float32Array([0, 0, -1]), uBeamH: 1, uBeamCos: new Float32Array([0.95, 0.9]), uBeamDrop: 0, uBeamNorm: 1, uBlur: 50, uGlow: 0.5, uTintR: new Float32Array([1, 1, 1, 0]), uTintM: new Float32Array([1, 1, 1, 0]), uTintF: new Float32Array([1, 1, 1, 0]), uFanApex: new Float32Array([0, 0]), uFanDist: 0, uFalloff: 3, uDistance: 100, uColor: new Float32Array([1, 1, 1]),
     uRays: new Float32Array([1, 0.5, 1, 1]), uMotes: new Float32Array([0.8, 0.5, 1, 1]), uMist: new Float32Array([0.7, 0.5, 1, 1]),
     uGrid: 100, uTime: 0, uAlpha: 1, uPx: 1, uOctaves: 3, uSeed: 0, uSamples: 8, uMoteWide: 1,
+    uSightOn: 0, uSightTex: globalThis.PIXI?.Texture?.WHITE ?? null, uSightRect: new Float32Array([0, 0, 1, 1]),
     uTokenOn: 0, uTokenCut: globalThis.PIXI?.Texture?.WHITE ?? null, uTokenRect: new Float32Array([0, 0, 1, 1]),
     uGoboRect: new Float32Array([0, 0, 1]), uWallSeg: new Float32Array(4 * MAX_WALLS), uWallZ: new Float32Array(2 * MAX_WALLS), uWallCount: 0,
     ...GOBO_UNIFORMS()
