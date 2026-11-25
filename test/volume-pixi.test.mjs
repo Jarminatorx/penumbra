@@ -191,6 +191,22 @@ const result = await page.evaluate(async () => {
     check("a wall that lets light through doesn't stop the beam", Math.abs(open - before.far) < 3, { open, before: before.far });
   }
 
+  // 0.50.16: with token vision, volumes show within the tokens' lines of sight (not only where the floor is lit).
+  {
+    canvas.visibility.tokenVision = true;
+    canvas.effects = { visionSources: new Map([["t", { active: true, los: { points: [0, 0, 400, 0, 400, 600, 0, 600] }, shape: { points: [0, 0, 50, 0, 50, 50, 0, 50] } }]]) };
+    Hooks.callAll("sightRefresh"); app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 16); app.render();
+    const seen = { point: px(230, 300), spot: px(640, 330) };
+    canvas.effects.visionSources = new Map();
+    Hooks.callAll("sightRefresh"); app.render();
+    const blind = px(230, 300);
+    canvas.visibility.tokenVision = false; delete canvas.effects;
+    Hooks.callAll("sightRefresh"); app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 16); app.render();
+    const back = px(640, 330);
+    check("token vision: volumes show within the line of sight (wider than the vision range), not outside it", seen.point > bg + 4 && seen.spot < bg + 3, seen);
+    check("token vision with no vision source: nothing; no token vision: everything again", blind < bg + 3 && back > bg + 4, { blind, back });
+  }
+
   // Spotlights and Directional not running: those lights are drawn as point lights.
   shared.running.delete("spot"); shared.running.delete("directional");
   api.refresh();

@@ -694,21 +694,39 @@ function goboTint(e) {
 }
 
 /**
- * Keep volumes inside what the viewer can see (token vision): Foundry's
- * vision-mask filter, as weather uses. Without token vision (the GM with no
- * token selected) everything shows, as for lights.
+ * Keep volumes inside what the viewer's tokens can see (0.50.16): their lines of sight (each vision source's `los`,
+ * not limited by its vision range), as a mask. The air is lit, so a token sees a beam anywhere in its sight, as it
+ * sees a lit floor there; Foundry's vision mask (0.50.15 and before) also cut it to where the floor below was lit or
+ * in the token's own vision range, hiding most of a beam crossing unlit floor. Without token vision (the GM with no
+ * token selected) everything shows, as for lights; with token vision and no vision source, nothing does.
  */
+export function sightPolygons() {
+  const out = [];
+  for (const src of canvas.effects?.visionSources?.values?.() ?? []) {
+    if (!src || src.active === false || src.destroyed) continue;
+    const pts = src.los?.points ?? src.shape?.points;
+    if (pts?.length >= 6) out.push(pts);
+  }
+  return out;
+}
 function applyVisionFilter() {
   if (!state.root) return;
+  state.root.filters = null;
   const want = !!canvas.visibility?.tokenVision;
-  if (!want) { state.root.filters = null; return; }
-  if (!state.visionFilter) {
-    const Cls = foundry.canvas?.rendering?.filters?.VisionMaskFilter ?? globalThis.VisionMaskFilter;
-    try { state.visionFilter = Cls?.create?.() ?? null; }
-    catch (err) { console.error(`${MODULE_ID} | volumes | vision mask unavailable`, err); }
-    if (!state.visionFilter) logOnce("novision", "no VisionMaskFilter in this version: volumes are not hidden by vision");
+  if (!want) {
+    state.root.mask = null;
+    if (state.sight) state.sight.visible = false;
+    return;
   }
-  state.root.filters = state.visionFilter ? [state.visionFilter] : null;
+  const host = state.root.parent;
+  if (!state.sight || state.sight.destroyed) { state.sight = new PIXI.Graphics(); state.sight.eventMode = "none"; state.sight.name = `${MODULE_ID}-volumes-sight`; }
+  const g = state.sight;
+  if (host && g.parent !== host) host.addChildAt(g, Math.min(host.children.length, host.children.indexOf(state.root) + 1));
+  g.visible = true;
+  g.clear().beginFill(0xffffff, 1);
+  for (const pts of sightPolygons()) g.drawPolygon(pts);
+  g.endFill();
+  state.root.mask = g;
 }
 
 function drawRoot() {
@@ -738,11 +756,15 @@ function tearDown() {
   state.entries.clear();
   if (state.root) {
     state.root.filters = null;
+    state.root.mask = null;
     state.root.parent?.removeChild(state.root);
     state.root.destroy({ children: true });
   }
   state.root = null;
   state.visionFilter = null;
+  state.sight?.parent?.removeChild(state.sight);
+  state.sight?.destroy();
+  state.sight = null;
 }
 
 /* -------------------------------------------- */
@@ -1190,7 +1212,7 @@ function snapshot() {
     worldLook: worldLook(), sceneLook: sceneLookOf(canvas?.scene),
     root: !!state.root,
     parent: state.root?.parent?.constructor?.name ?? null,
-    visionFilter: !!state.root?.filters?.length,
+    visionFilter: !!state.root?.mask, sightPolygons: state.root?.mask ? sightPolygons().length : null,
     tickerRunning: !!state.ticker,
     quality: state.quality,
     previews: previews.length,
