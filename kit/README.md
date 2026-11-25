@@ -1,4 +1,4 @@
-# Panel kit (v1, revision 1.6.3)
+# Panel kit (v1, revision 1.6.4)
 
 The compact config-panel look and behaviour shared by Penumbra (lights, `pn`), Slow Doors (walls, `sd`), Penumbra – Wall Murals (walls, `pwm`) and Heightmaps (regions, `hm`). It came out of Penumbra's light panel, which is now built on it with no visible change.
 
@@ -62,9 +62,10 @@ Remember to add `kit/` to the module's release zip.
 | `kit.weightedScale({min, max, mid, zeroAt, below})`, `kit.snapNear0` | The curve and the near-0 steps on their own (also exported from `kit.js`). |
 | `kit.wireWeighted(root)` | Wires weighted rows built with `ui.range` (`ui.finish` already does). |
 | `kit.compact.removeDuplicateSections(root)` | Removes copies of sections that other modules add on every render (Tagger). |
-| `kit.menu.attach(root, {fields, fieldItems, sectionItems, enabled})` | Right-click menu per field row and per section heading. Shift + right-click opens the browser's own menu. Your module supplies the items. |
+| `kit.menu.basic(root, {enabled, fields, defaultOf, rows, labels})` | The ready-made right-click menu, one line per render: Copy, Paste and Reset to default on a row; Reset all on a section's legend or a sub-group's title. A field's default is blank when it shows its default as a placeholder (weighted and % rows too); `defaultOf(el)` overrides. `rows`: extra row selectors (`".pwm-prow"`). |
+| `kit.menu.attach(root, {fields, fieldItems, sectionItems, enabled, rows})` | Right-click menu per field row and per section heading (and sub-group title), items supplied by the module. Shift + right-click opens the browser's own menu. One menu per click: the innermost module's wins. |
 | `kit.menu.open(x, y, items)`, `kit.menu.close()` | The menu itself. Items are `{info, label}` or `{label, icon, disabled, action}`. |
-| `kit.menu.copyItem(el, value, label)`, `kit.menu.pasteItem(el, {some, none}, show)` | Copy and paste between fields (this client). |
+| `kit.menu.copyItem(el, value, label)`, `kit.menu.pasteItem(el, {some, none}, show)` | Copy and paste between fields (this client). One clipboard for every module's kit (1.6.4): copy in Slow Doors, paste in Murals. |
 | `kit.setFieldValue(el, v)` | Sets a field as if the user typed it, firing input and change events. |
 
 ### Weighted slider
@@ -105,6 +106,7 @@ kit.keepScroll(app, root);                                           // last, on
 
 - **The legend's box is a named field.** Foundry's sheets submit every named field, so give it the *effective* value (the item's own setting, else the world default): a wrong default shown there gets saved.
 - **A sub-group that doesn't apply is dimmed once** (`<p>-na` on the sub-group; rows inside it aren't dimmed again). Its title stays a little brighter than its rows (0.75 against 0.4), and so do sub-group titles in a section whose on/off box is off, so the titles still read at a glance.
+- **Another module's kit section** (a `<x>-section` with its `data-<x>-key`, any prefix or kit version) is left alone by `compact.makeDialogCollapsibles`: it collapses itself (1.6.4; before, its legend got a second arrow).
 - **Sub-group titles are indented** (`--<p>-sub-indent`, 0.9em; the line under them stays full width).
 - **Handed over, not hidden:** when the other module hands control back (its box unticked), the rows are right there.
 - **keepScroll** remembers each scroller in the window (by a stable key: its path of tag, first class and `data-tab`) when the *user* scrolls it (a scroll within 600 ms of a wheel, key, pointer or touch), puts back any scroll the user didn't make, and restores the positions after each render. One keeper per window, shared by every module (and kit version) working in it, so Slow Doors and Wall Murals in the same wall window don't fight.
@@ -124,8 +126,8 @@ Hooks.on("renderSettingsConfig", (app, element) => {
 - **Title line, then one line of description:** title, (?) and control on the first line; one line of description under it, in the description's own colour and font (it is a `p.hint` too), cut with "…" if the window is too narrow.
 - **That line** is the setting's name key with `.Short` for `.Name`: `PENUMBRA.Bounce.Feature.Name` → `PENUMBRA.Bounce.Feature.Short` ("Light landing on the floor"). Or pass `short` (a map by key, or `(id, row) => text`). Neither: the description's first sentence.
 - **The (?)** holds the full description, and is there only when the line doesn't already show all of it (a `.Short` text, a first sentence of several, or a line cut short by the window).
-- **Spacing:** `--<p>-setting-line-gap` (title to its line: 6px, about two thirds of Foundry's), `--<p>-setting-gap` (between settings on a page holding only this module's rows: 12px). Boxes and selects at the kit's height.
-- **The kit owns the row's layout** (a grid: title and control on the first line, the description line across both columns under them, the row as tall as its content), so Foundry's own rules can't squeeze it onto one line. If a row still comes out shorter than its line, the console says so once (`panel kit … a Game Settings row is shorter than its description line`) with what Foundry set: send that to the UI chat.
+- **Spacing:** `--<p>-setting-line-gap` (title to its line: 4px), `--<p>-setting-gap` (between settings on a page holding only this module's rows: 10px). Boxes and selects at the kit's height.
+- **The kit owns the row's layout** (a grid, its first line the kit's control height, not Foundry's 32px: title and control on the first line, the description line across both columns under them, the row as tall as its content), so Foundry's own rules can't squeeze it onto one line. If a row still comes out shorter than its line, the console says so once (`panel kit … a Game Settings row is shorter than its description line`) with what Foundry set: send that to the UI chat.
 - `skip(id, row)` leaves a row as Foundry has it. Safe on every render.
 
 ### Markup it styles
@@ -138,7 +140,7 @@ Hooks.on("renderSettingsConfig", (app, element) => {
 
 ### The look, in one place
 
-CSS variables per prefix (on `:root`), so a tweak is one line: `--<p>-ctl-h` (every box, select and button in a row, kit's and Foundry's alike: 22px), `--<p>-row-gap` (between rows: 2px), `--<p>-label-w` (the label column, kit rows and Foundry's alike: 45%; every box, slider and tick box starts after it), `--<p>-section-gap` (between sections: 4px), `--<p>-section-margin` (extra space above a section: 0), `--<p>-title-lh` (section title line height: 1.2), `--<p>-title-size` (section titles: a point above the rows), `--<p>-title-indent` (0.9em), `--<p>-unit-w`, `--<p>-setting-line-gap` and `--<p>-setting-gap` (Game Settings: 6px, 12px), `--<p>-sub-indent` (sub-group titles: 0.9em). Row labels take Foundry's own label colour from the same window (`--<p>-label-colour`, set by `ui.finish`) and capitalise every word.
+CSS variables per prefix (on `:root`), so a tweak is one line: `--<p>-ctl-h` (every box, select and button in a row, kit's and Foundry's alike: 22px), `--<p>-row-gap` (between rows: 2px), `--<p>-label-w` (the label column, kit rows and Foundry's alike: 45%; every box, slider and tick box starts after it), `--<p>-section-gap` (between sections: 4px), `--<p>-section-margin` (extra space above a section: 0), `--<p>-title-lh` (section title line height: 1.2), `--<p>-title-size` (section titles: a point above the rows), `--<p>-title-indent` (0.9em), `--<p>-unit-w`, `--<p>-setting-line-gap` and `--<p>-setting-gap` (Game Settings: 4px, 10px), `--<p>-sub-indent` (sub-group titles: 0.9em). Row labels take Foundry's own label colour from the same window (`--<p>-label-colour`, set by `ui.finish`) and capitalise every word.
 
 ## The rule that keeps it small
 
@@ -154,6 +156,7 @@ And in Slow Doors, waiting for a second panel: the macro entry list (rows of sel
 ## Version
 
 Revisions (`KIT_REVISION`, also on the injected style sheet as `data-kit-revision`):
+- 1.6.4 (2026-11-24): Game Settings rows tighter: their first line at the kit's control height (Foundry's 32px held it taller), title to its line 4px, settings 10px apart. `menu.basic`: a ready-made Copy / Paste / Reset menu; one clipboard for every module's kit; a sub-group's title opens the section menu; one menu per right-click. `makeDialogCollapsibles` leaves other modules' kit sections alone (the Mural legend's doubled arrow).
 - 1.6.3 (2026-11-23): Game Settings rows can no longer spill into the next row (Foundry v14 held them to one line's height): the kit lays the row out itself, as a grid as tall as its content, with a console note if a row still comes out short. A pixel tighter: rows 2px apart (was 3), settings 12px (was 14). Sub-group titles indented (`--<p>-sub-indent`); a dimmed sub-group keeps its title brighter than its rows.
 - 1.6.2 (2026-11-18): Game Settings rows go back to Foundry's shape, roomier: a title line, then one line of description under it (the `.Short` text, else the description's first sentence), the gap between them about two thirds of Foundry's. The (?) after the title keeps the full description, only when the line doesn't show all of it. New look vars `--<p>-setting-line-gap`, `--<p>-setting-gap`.
 - 1.6.1 (2026-11-16): weighted slider with a numeric "none" end (Default Wall Height: 0 = Infinite): the curve starts one step from that end, so the first real value sits right beside it (0.5 ft at 2% of the travel, was 20%, with "Infinite" held for the first fifth), and `mid` stays exactly at halfway. `weightedScale` takes `midAt`.

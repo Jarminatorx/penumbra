@@ -1,4 +1,4 @@
-# Penumbra handoff (0.50.16, 2026-11-24)
+# Penumbra handoff (0.50.17, 2026-11-24)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -26,17 +26,17 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 - **Slow Doors** (door animation): its own chat; not in this Project. Its source isn't here. Shared rules live in `shared/edge-conventions.md` (**revision 4**, 2026-11-19). Since 1.47.27–1.47.29 Slow Doors draws no glass look and no picture bars, and writes **no `edge.lightFilter`**: every glass look and the coloured light through glass are Wall Murals'. Unchanged: `edge.heightBounds`, `slowDoors.edgesChanged`, and it reads `penumbra.api.handlesMovingEdges`.
 - **Wall Murals** (`penumbra-wall-murals`, the "Wall Mural" chat; **stays its own module**, the user's decision 2026-11-18, see the Project's `PENUMBRA-SEPARATE.md`: nothing to fold into Penumbra; keep the names Murals reads stable, listed there): fake object shadows, images on walls. Handoff `wall-mural/HANDOFF.md`, code under `penumbra-wall-murals/` in this Project. Since 0.37.0 Soft Shadows' overlay reads its `api.shadowMaskFor(source)` (premultiplied, format `penumbra-mural-v1`) and recomposes on `penumbraWallMurals.maskChanged` (`muralMaskFor`, `wakeOverlay` in soft-shadows.js; the request is `penumbra-wall-murals/docs/PENUMBRA-HOOK.md`). Bounce and Volumetrics reading the same mask is parked.
-- **Panel kit** (the shared UI kit, its own "UI kit" chat): its one home is the Panel kit artifact, https://claude.ai/artifact/3orx4YuW2vocHZXXzKd61q. Vendored into Penumbra as `kit/` with prefix `pn` (1.6.2 since 0.50.3); never edited here.
+- **Panel kit** (the shared UI kit, its own "UI kit" chat): its one home is the Panel kit artifact, https://claude.ai/artifact/3orx4YuW2vocHZXXzKd61q. Vendored into Penumbra as `kit/` with prefix `pn` (1.6.4 since 0.50.17); never edited here.
 - **Master checklist** (a doc shared by every chat): https://claude.ai/artifact/6FotNKQ98QdA9ix7k8gtdT, with a Shared conventions tab (now the conventions' home; revision 4). Its Routine: at session start act on Changes lines naming Penumbra and add "Penumbra (version)" after "seen:"; at each release add a Changes line if anything another module reads changed. Only Penumbra's chat edits the conventions tab.
 - **Enhanced Wall Height** (`enhanced-wall-height`, EWH, the user's own module; 0.5.2 read 2026-11-19): height-aware token sight on top of Wall Height (seeing under raised walls, shadow strips behind low walls, tokens hidden). Sight only; it never touches light sources. Since 0.50.1 Penumbra reads heights its way: the token's eye `losHeight`, the floor through its `api.floorAt({ level })` (compat/enhanced-wall-height.js), wall bounds through the shared adapter (compat/wall-bounds.js). On hold (the user): EWH following Penumbra's Quality as Murals does.
 - **Heightmap Elevation** (`heightmap-elevation`): the user's next module after Penumbra; Penumbra should light it later (2.5D). Its terrain floor is to arrive through EWH's `floorAt`.
 
 ## Restoring the code in a new session
 
-- **`penumbra-0.50.16-repo.bundle`** is a git bundle with the whole history:
-  - `git clone penumbra-0.50.16-repo.bundle penumbra`
+- **`penumbra-0.50.17-repo.bundle`** is a git bundle with the whole history:
+  - `git clone penumbra-0.50.17-repo.bundle penumbra`
   - 0.41–0.50 were pushed to a local bare repo (`/home/claude/penumbra-remote.git`, `git push -q origin HEAD`). Push only there (or a new local one), never to GitHub.
-- **`penumbra-0.50.16.zip`** is the release zip. It also holds the tests and test scenes.
+- **`penumbra-0.50.17.zip`** is the release zip. It also holds the tests and test scenes.
 - The release zip runs its own tests (`bash test/run-all.sh`; `npm install` first for Playwright / PIXI if needed).
 - The Project holds every file as well, under `penumbra/main/…`. It is no substitute for the bundle: `project_read` returns every doc inline (no local file), so restoring from it means retyping every file.
 
@@ -149,6 +149,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 7. **0.50.14 (2026-11-24):** user: outlines and the spotlight oval great; Colour / Intensity better. A gobo without Repeat made the beam's air vanish: now the air takes the image where its light lands (`gFloorK`). Coloured mural glass counted by its strongest channel in the overlay (was the mean: red light darkened twice). **Open:** the user saw wall heights not affecting the beam's air (0.50.13); it works in the PIXI test, so asked for `api.volumes.diagnose()`'s `beamWalls` from their scene (walls 35 / 19 ft tops, lamp 40 ft). Murals dimmer than their preview: also the Brightness at 0.5 setting (0.3) dims a Brightness-0.5 light; asked the user to compare at Brightness 1. Waiting for the user's look.
 8. **0.50.15 (2026-11-24):** the user's diagnose showed the beam's 16 wall slots taken by walls off to the side (door panels): now only walls crossing the beam's hull count. Setting renamed "Lighting Multiplier" (key `general.brightnessAt`). `api.lightAppears(source)` for Murals' glass glow (`wall-mural/NEXT-GLASS-GLOW.md`, the user's choice). **Open:** tokens draw above the volumetrics (they should be in the air); asked the user for the canvas order before moving the layer. Waiting for the user's look at the beam's walls again.
 9. **0.50.16 (2026-11-24):** Volumetrics masked by the tokens' lines of sight (`sightPolygons`, vision sources' `los`) instead of Foundry's vision mask, so a beam over unlit floor is seen. The user's canvas order: volumes at the bottom of InterfaceCanvasGroup, above PrimaryCanvasGroup (token art): the air already draws over tokens. Waiting for the user's look (and on the beam's walls since 0.50.15).
+10. **0.50.17 (2026-11-24):** Panel kit 1.6.4 installed (sha256 checked; no Penumbra checklist item). Not done: adding Penumbra after "seen:" on the kit's line in the master checklist (a Docs artifact; left for the next session).
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 

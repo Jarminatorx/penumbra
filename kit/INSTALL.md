@@ -63,6 +63,7 @@ Kit 1.5 now has the pieces Slow Doors 1.47.12 built for itself. Switch over and 
 
 - [ ] **Game Settings:** in a `renderSettingsConfig` hook (or Slow Doors' existing one), `kit.settings.compact(root, { module: MODULE_ID })`. Its settings get one line of description under the title, the full text behind a (?).
 - [ ] Kit 1.6.2: **Game Settings: one line of description under each title** (the `.Short` text, else the hint's first sentence). Nothing to change in code. Where a first sentence is too long for one line, add a `.Short` key for that setting in `lang/en.json` (about 60 characters).
+- [ ] Kit 1.6.4: nothing to change. Its own right-click menu keeps working; its copied values now paste in Murals' section too (one clipboard for every module's kit), and a right-click in Murals' section opens only Murals' menu. If Slow Doors' menu items are just Copy / Paste / Reset to default, `kit.menu.basic(section, { enabled })` can replace them (optional).
 - [ ] For each setting that deserves one, a short description in `lang/en.json` beside its name: `SLOWDOORS.Settings.<Setting>.Short` next to `…Name` / `…Hint` (a few words, shown after the title). Settings without one just get the (?).
 
 ## Penumbra (prefix `pn`)
@@ -155,6 +156,11 @@ Already on the kit (`createKit({ prefix: "pwm", storeKey: \`${MODULE_ID}.panel.c
 - [ ] **Handing over (optional, the reverse of Slow Doors'):** where the mural's Glass rows should show that Slow Doors has the door's glass, `kit.handOver(glassSub, note)` (rows dimmed but usable, an italic note); `null` hands them back.
 - [ ] **Scroll:** `kit.keepScroll(app, root)` at the end of `addWallSection` (one keeper per window, shared with Slow Doors in the same wall window).
 - [ ] (Optional) `readValues` can use `kit.fieldValue(el)`. Note it returns null for empty text, where `readValues` gives "".
+- [ ] Kit 1.6.4: **Right-click menu (Copy, Paste, Reset to default), as Slow Doors has.** In `addWallSection`, right after `kit.ui.finish(app, root, section);`:
+  ```js
+  kit.menu.basic(section, { enabled: () => game.user?.isGM, rows: ".pwm-prow" });   // Placement's rows too
+  ```
+  Right-click a row: Copy, Paste, and Reset to default for fields that show their default as a placeholder. Right-click the Mural legend or a sub-group title: reset all of it. Values copied in Slow Doors paste here and back. If a field's default isn't blank-means-default (e.g. a colour), pass `defaultOf: el => …` (return undefined for no Reset item).
 
 ### Kit 1.6 (Wall Murals)
 

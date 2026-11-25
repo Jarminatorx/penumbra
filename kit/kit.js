@@ -44,7 +44,7 @@
 
 export const KIT_VERSION = 1;
 /** Revision within a version (look and behaviour tweaks, no markup changes): tells copies apart. */
-export const KIT_REVISION = "1.6.3";
+export const KIT_REVISION = "1.6.4";
 
 const escapeAttr = s => String(s ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const escapeHtml = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -784,7 +784,7 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
      */
     makeDialogCollapsibles(app, content, { skip = singleRow } = {}) {
       for (const fs of content.querySelectorAll("fieldset")) {
-        if (fs.classList.contains(c("section"))) continue;
+        if (fs.classList.contains(c("section")) || kitSectionOf(fs)) continue;
         if (skip?.(fs)) continue;
         const legend = fs.querySelector(":scope > legend");
         if (legend) makeCollapsible(app, legend, () => [fs], `fs:${titleOf(legend)}`);
@@ -801,6 +801,17 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
       }
     }
   };
+  /**
+   * A section another module built with its own copy of the kit (any prefix, any kit version): a `<x>-section`
+   * class with its `data-<x>-key`. It collapses itself; giving it a core arrow too doubled its legend's arrow.
+   */
+  function kitSectionOf(fs) {
+    for (const cls of fs.classList) {
+      const m = /^([a-z0-9]+)-section$/.exec(cls);
+      if (m && fs.hasAttribute(`data-${m[1]}-key`)) return true;
+    }
+    return false;
+  }
   /** "rgb(r, g, b)" / "rgba(r, g, b, a)" → its alpha (1 when none). */
   const alphaOf = col => { const m = /rgba?\(([^)]+)\)/.exec(col ?? ""); const p = m ? m[1].split(/[ ,/]+/).filter(Boolean) : []; return p.length >= 4 ? Number(p[3]) : m ? 1 : 0; };
   /**
@@ -899,7 +910,9 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
   }
   const kindOf = el => (el.type === "checkbox" ? "boolean" : el.tagName === "SELECT" ? "choice" : (el.type === "number" || el.type === "range" || el.tagName === "RANGE-PICKER") ? "number" : "text");
 
-  let clipboard = null;   // { value, kind }, this client
+  // { value, kind }, this client: one clipboard for every module's kit, so a value copied in one panel pastes in another.
+  const CLIP = "__panelKitClipboard1";
+  const clip = () => globalThis[CLIP] ?? null;
   const menuClass = c("field-menu");
   const menu = {
     close() { document.querySelectorAll(`.${menuClass}`).forEach(m => m.remove()); },
@@ -937,29 +950,33 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
      * - enabled(): whether to show menus at all (e.g. GM only).
      * Shift + right-click: the browser's own menu. menuHint (i18n) is added to the (?) tooltips.
      */
-    attach(root, { fields, fieldItems, sectionItems = null, enabled = () => true }) {
+    attach(root, { fields, fieldItems, sectionItems = null, enabled = () => true, rows = "" }) {
       const flag = `_${P}Menu`;
       root[flag]?.abort();
       const watch = root[flag] = new AbortController();
       root.addEventListener("contextmenu", async ev => {
         if (ev.shiftKey || !enabled()) return;
         const all = fields();
-        const legend = ev.target.closest(`legend, .${c("section-head")}`);
+        const legend = ev.target.closest(`legend, .${c("section-head")}, .${c("sub-head")}`);
         if (legend) {
           if (!sectionItems) return;
-          const box = legend.closest("fieldset") ?? legend.parentElement;
+          const box = legend.matches(`.${c("sub-head")}`) ? legend.parentElement : legend.closest("fieldset") ?? legend.parentElement;
           const inside = all.filter(el => box?.contains(el));
           if (!inside.length) return;
+          const items = await sectionItems(inside);
+          if (!items?.length) return;
           ev.preventDefault();
-          menu.open(ev.clientX, ev.clientY, await sectionItems(inside));
+          ev.stopPropagation();   // one menu: an outer module's own menu (the same window) doesn't open too
+          menu.open(ev.clientX, ev.clientY, items);
           return;
         }
-        const row = ev.target.closest(`.${c("row")}, .form-group`);
+        const row = ev.target.closest(`.${c("row")}, .form-group${rows ? `, ${rows}` : ""}`);
         if (!row) return;
         const inRow = all.filter(el => row.contains(el));
         const el = inRow.find(f => f.contains(ev.target) || f === ev.target) ?? inRow[0];
         if (!el) return;
         ev.preventDefault();
+        ev.stopPropagation();
         menu.open(ev.clientX, ev.clientY, await fieldItems(el));
       }, { signal: watch.signal });
       if (i18n.menuHint) {
@@ -971,14 +988,53 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
       }
     },
     /** A Copy item for a field (value as the panel reads it). */
-    copyItem(el, value, label) { return { label, icon: "fa-solid fa-copy", action: () => { clipboard = { value, kind: kindOf(el) }; } }; },
+    copyItem(el, value, label) { return { label, icon: "fa-solid fa-copy", action: () => { globalThis[CLIP] = { value, kind: kindOf(el) }; } }; },
     /** A Paste item: enabled when the copied value fits this field. labels: { some(valueShown), none }. */
     pasteItem(el, labels, show = v => String(v)) {
-      const ok = clipboard && clipboard.kind === kindOf(el)
-        && (el.tagName !== "SELECT" || [...el.options].some(o => o.value === String(clipboard.value)));
-      return { label: ok ? labels.some(show(clipboard.value, el)) : labels.none, icon: "fa-solid fa-paste", disabled: !ok, action: () => setFieldValue(el, clipboard.value) };
+      const cb = clip();
+      const ok = cb && cb.kind === kindOf(el)
+        && (el.tagName !== "SELECT" || [...el.options].some(o => o.value === String(cb.value)));
+      return { label: ok ? labels.some(show(cb.value, el)) : labels.none, icon: "fa-solid fa-paste", disabled: !ok, action: () => setFieldValue(el, cb.value) };
     },
-    clipboard: () => clipboard
+    clipboard: () => clip(),
+    /**
+     * The ready-made menu (kit 1.6.4): right-click a row for Copy, Paste and Reset to default; right-click a section's
+     * legend (or a sub-group's title) to reset all of it. One call per render, on the module's own section:
+     *   kit.menu.basic(section, { enabled: () => game.user.isGM });
+     * - fields(): the fields it covers (default: every named field in `root`).
+     * - defaultOf(el): the field's default, or undefined for none (default: blank, for a field that shows its default
+     *   as a placeholder, a weighted or % row included; none otherwise).
+     * - rows: extra row selectors besides kit rows and Foundry's (\".pwm-prow\").
+     * - labels: { copy, paste(valueShown), pasteNone, reset, resetSection } (English by default; i18n.menu* too).
+     * Copied values are shared by every module's kit: copy in Slow Doors, paste in Murals.
+     */
+    basic(root, { fields = null, defaultOf = null, rows = "", enabled = () => true, labels = {} } = {}) {
+      if (!root?.querySelectorAll) return;
+      const T = { copy: "Copy", paste: v => `Paste (${v})`, pasteNone: "Paste", reset: "Reset to default", resetSection: "Reset all to defaults", ...(i18n.menuLabels ?? {}), ...labels };
+      const all = fields ?? (() => [...root.querySelectorAll("[name]")].filter(el => !el.closest(`.${c("field-menu")}`) && !el.matches(`.${c("legend-toggle")}`)));
+      const dflt = defaultOf ?? (el => {
+        if (el.type === "checkbox" || el.tagName === "SELECT") return undefined;
+        const box = el.closest(`.${c("wslide")}, .${c("weighted-fields")}`)?.querySelector(`.${c("wbox")}`);
+        return el.hasAttribute?.("placeholder") || box?.placeholder ? "" : undefined;
+      });
+      const shown = el => v => (el.type === "checkbox" ? (v ? "✓" : "✗") : el.tagName === "SELECT" ? ([...el.options].find(o => o.value === String(v))?.textContent?.trim() ?? String(v)) : String(v === "" || v === null ? "—" : v));
+      const valueOf = el => (el.type === "checkbox" ? !!el.checked : el.value);
+      menu.attach(root, {
+        rows,
+        enabled,
+        fields: all,
+        fieldItems: el => {
+          const items = [menu.copyItem(el, valueOf(el), T.copy), menu.pasteItem(el, { some: T.paste, none: T.pasteNone }, shown(el))];
+          const d = dflt(el);
+          if (d !== undefined) items.push({ label: T.reset, icon: "fa-solid fa-arrow-rotate-left", disabled: String(valueOf(el)) === String(d), action: () => setFieldValue(el, d) });
+          return items;
+        },
+        sectionItems: inside => {
+          const resettable = inside.filter(el => dflt(el) !== undefined);
+          return resettable.length ? [{ label: T.resetSection, icon: "fa-solid fa-arrow-rotate-left", action: () => resettable.forEach(el => setFieldValue(el, dflt(el))) }] : [];
+        }
+      });
+    }
   };
 
   /* ---------- styles and tooltip timing ---------- */
@@ -1053,7 +1109,7 @@ ${s} .${p}-slide > .${p}-slider { flex: 1; min-width: 0; margin: 0; }
 ${s} .${p}-slide > .${p}-slide-num { flex: 0 0 4.2em; width: 4.2em; height: var(--${p}-ctl-h); padding-block: 0; text-align: right; }
 ${s} .${p}-field > input { flex: 1; min-width: 0; height: var(--${p}-ctl-h); padding-block: 0; }
 ${s} .${p}-slide > .${p}-slider { height: var(--${p}-ctl-h); }
-:root { --${p}-unit-w: 1.9rem; --${p}-ctl-h: 22px; --${p}-row-gap: 2px; --${p}-label-w: 45%; --${p}-section-gap: 4px; --${p}-section-margin: 0px; --${p}-title-lh: 1.2; --${p}-title-size: calc(var(--font-size-14, 14px) + 1px); --${p}-title-indent: 0.9em; --${p}-setting-line-gap: 6px; --${p}-setting-gap: 12px; --${p}-sub-indent: 0.9em; }
+:root { --${p}-unit-w: 1.9rem; --${p}-ctl-h: 22px; --${p}-row-gap: 2px; --${p}-label-w: 45%; --${p}-section-gap: 4px; --${p}-section-margin: 0px; --${p}-title-lh: 1.2; --${p}-title-size: calc(var(--font-size-14, 14px) + 1px); --${p}-title-indent: 0.9em; --${p}-setting-line-gap: 4px; --${p}-setting-gap: 10px; --${p}-sub-indent: 0.9em; }
 ${s} .${p}-slide > .${p}-unit, ${s} .${p}-field > .${p}-unit { flex: 0 0 var(--${p}-unit-w); width: var(--${p}-unit-w); text-align: left; overflow: visible; }
 ${s} .${p}-readout, ${s} .${p}-unit { white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 0.9em; opacity: 0.75; }
 ${s} .${p}-slide > .${p}-end { flex: 0 0 auto; font-size: 0.85em; opacity: 0.7; white-space: nowrap; }
@@ -1093,7 +1149,7 @@ ${s} .${p}-sub.${p}-na > .${p}-sub-head, ${s}.${p}-off > .${p}-sub > .${p}-sub-h
 /* Game Settings (settings.compact): this module's rows: a title line, one line of description under it.
    The kit owns the row's layout outright (a grid, its height from its content): Foundry v14 holds its rows to one
    line's height, so a second line spilled into the next row. Tripled class: above Foundry's own page rules. */
-.form-group.${p}-setting.${p}-setting.${p}-setting { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto; grid-auto-rows: auto; column-gap: 0.5rem; row-gap: 0; align-items: center; height: auto; max-height: none; min-height: var(--${p}-ctl-h); margin: 0; padding: 0; overflow: visible; }
+.form-group.${p}-setting.${p}-setting.${p}-setting { --input-height: var(--${p}-ctl-h); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto; grid-auto-rows: auto; column-gap: 0.5rem; row-gap: 0; align-items: center; height: auto; max-height: none; min-height: var(--${p}-ctl-h); margin: 0; padding: 0; overflow: visible; }
 .form-group.${p}-setting.${p}-setting.${p}-setting > label { grid-column: 1; grid-row: 1; display: flex; align-items: baseline; min-width: 0; margin: 0; line-height: var(--${p}-ctl-h); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .form-group.${p}-setting.${p}-setting.${p}-setting > :not(label):not(p.hint) { grid-column: 2; grid-row: 1; min-width: 0; }
 .form-group.${p}-setting > label > .${p}-help { flex: 0 0 auto; }
