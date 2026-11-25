@@ -458,8 +458,11 @@ function build(e, light, kind, vol) {
   buf.update();
   e.rect = [x, y, w, h];
   e.beam = frame.beam ?? null;
+  // The pool's floor (ft), for tokens' heights against the beam (tokenCut).
+  e.floorZ = Number(light._penumbraSpot?.target?.elevation ?? light._penumbraSpot?.target?.document?.elevation ?? 0) || 0;
 
   e.mask.clear().beginFill(0xffffff, 1).drawPolygon(frame.mask).endFill();
+  e.maskPts = frame.mask;
 
   const el = k => {
     const b = vol[k].brightness * vol.brightness < INVISIBLE ? 0 : vol[k].brightness;
@@ -595,6 +598,91 @@ function renderSoft(e, view, density) {
   return W * H;
 }
 
+/*
+ * Tokens in the air (0.50.21). The air is drawn over tokens (0.50.20); over each token it's lessened by its
+ * silhouette: a token in the air keeps TOKEN_SHOW of itself (the rest is the air over it: a figure in a beam, still
+ * readable), and a token out of a spotlight's beam by height (flying over it, or under it) none of the air. One
+ * small texture of the tokens' silhouettes in view (alpha = how much air goes), redrawn only when the view or a
+ * token changes; the air's shader reads it once per pixel.
+ */
+const TOKEN_SHOW = 0.15;
+/** Is (x, y) inside a flat polygon [x0, y0, x1, y1, …]? */
+function insidePolygon(pts, x, y) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) {
+    const xi = pts[i], yi = pts[i + 1], xj = pts[j], yj = pts[j + 1];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+const NO_CUT = { uTokenOn: 0 };
+/** How much of a token's height is inside a spotlight's beam, 0–1 (its centre; its elevation to its top). */
+export function beamCoverage(e, x, y, bottom, top) {
+  const b = e.beam;
+  if (!b) return 1;
+  const ppu = pxPerUnit() || 1;
+  const o = e.mesh.shader.uniforms.uOrigin;
+  const cosI = Math.cos(b.inner), cosO = Math.cos(b.outer);
+  const N = 8;
+  let sum = 0;
+  for (let i = 0; i < N; i++) {
+    const zft = bottom + (top - bottom) * (i + 0.5) / N;
+    const z = (zft - (e.floorZ ?? 0)) * ppu - b.h;   // below the lamp: negative
+    const vx = x - o[0], vy = y - o[1], len = Math.hypot(vx, vy, z) || 1;
+    const c = (vx * b.axis[0] + vy * b.axis[1] + z * b.axis[2]) / len;
+    sum += Math.min(1, Math.max(0, (c - cosO) / Math.max(cosI - cosO, 1e-4)));
+  }
+  return Math.min(1, sum / N * 1.5);   // most of a token in the beam: fully in
+}
+function tokenCut(view, scale) {
+  const tokens = canvas.tokens?.placeables ?? [];
+  if (!tokens.length || !view || !state.entries.size) return null;
+  const st = (state.cut ??= { box: new PIXI.Container(), sprites: [], rt: null, key: null, rect: new Float32Array(4) });
+  const inv = canvas.stage?.worldTransform ? canvas.stage.worldTransform.clone().invert() : new PIXI.Matrix();
+  const dist = canvas.dimensions?.distance || 5;
+  const parts = [];
+  for (const t of tokens) {
+    const m = t?.mesh;
+    if (!m || m.destroyed || !m.texture || t.visible === false || m.visible === false || m.renderable === false) continue;
+    const c = t.center ?? { x: t.x + t.w / 2, y: t.y + t.h / 2 };
+    if (!intersectRect([c.x - 1, c.y - 1, 2, 2], view)) continue;
+    const bottom = Number(t.document?.elevation) || 0;
+    const top = Number.isFinite(t.losHeight) && t.losHeight > bottom ? t.losHeight : bottom + (Number(t.document?.height) || 1) * dist;
+    let cover = 0;
+    for (const e of state.entries.values()) {
+      if (!e.rect || !intersectRect([c.x - 1, c.y - 1, 2, 2], e.rect) || (e.maskPts && !insidePolygon(e.maskPts, c.x, c.y))) continue;
+      cover = Math.max(cover, beamCoverage(e, c.x, c.y, bottom, top));
+      if (cover >= 1) break;
+    }
+    const cutBy = 1 - (1 - TOKEN_SHOW) * cover;
+    parts.push({ m, cutBy, M: inv.clone().append(m.worldTransform) });
+  }
+  if (!parts.length) return null;
+  const pad = 4;
+  const x = view[0] - pad, y = view[1] - pad, w = view[2] + 2 * pad, h = view[3] + 2 * pad;
+  const k = Math.min(0.5 * scale, 1024 / Math.max(w, h));
+  const W = roundUp(Math.max(1, Math.ceil(w * k)), 16), H = roundUp(Math.max(1, Math.ceil(h * k)), 16);
+  const key = `${x.toFixed(1)},${y.toFixed(1)},${w.toFixed(1)},${W}x${H}|` + parts.map(p => `${p.M.a.toFixed(3)},${p.M.b.toFixed(3)},${p.M.tx.toFixed(1)},${p.M.ty.toFixed(1)},${p.cutBy.toFixed(2)},${p.m.texture.baseTexture.uid}`).join(";");
+  if (!st.rt || st.rt.destroyed) st.rt = PIXI.RenderTexture.create({ width: W, height: H, resolution: 1 });
+  if (key !== st.key) {
+    st.key = key;
+    if (st.rt.width !== W || st.rt.height !== H) st.rt.resize(W, H, true);
+    while (st.sprites.length < parts.length) { const sp = new PIXI.Sprite(); st.sprites.push(sp); st.box.addChild(sp); }
+    st.sprites.forEach((sp, i) => {
+      const p = parts[i];
+      sp.visible = !!p;
+      if (!p) return;
+      sp.texture = p.m.texture;
+      sp.anchor.set(p.m.anchor?.x ?? 0, p.m.anchor?.y ?? 0);
+      sp.transform.setFromMatrix(p.M);
+      sp.alpha = p.cutBy;
+    });
+    canvas.app.renderer.render(st.box, { renderTexture: st.rt, clear: true, transform: new PIXI.Matrix(W / w, 0, 0, H / h, -x * W / w, -y * H / h) });
+    st.rect[0] = x; st.rect[1] = y; st.rect[2] = w; st.rect[3] = h;
+  }
+  return { uTokenOn: 1, uTokenCut: st.rt, uTokenRect: st.rect };
+}
+
 /** Per frame: catch changes, then time, zoom, darkness, beam samples; draw the low-resolution parts. */
 function tick() {
   if (!state.root) return;
@@ -648,7 +736,10 @@ function tick() {
   const viewKey = `${view ? view.map(v => Math.round(v)).join(",") : ""}|${density.toFixed(4)}`;
   state.frame = (state.frame ?? 0) + 1;
   let softPx = 0, motesPx = 0, turn = 0;
+  let cut = null;
+  try { cut = tokenCut(view, zoom * res); } catch (err) { logOnce("tokencut", `tokens over the air: ${err.message}`); }
   for (const [id, e] of state.entries) {
+    setUniforms(e, cut ?? NO_CUT);
     // Beam samples from how long the beam looks where it's drawn (hysteresis: no flicker while zooming).
     if (e.beam) e.samples = beamSamples(e.beam.dist * density, Q.maxSamples, e.samples);
     setUniforms(e, { uTime: time, uPx: px, uOctaves: Q.octaves, uSamples: e.samples ?? Q.maxSamples, uAlpha: base * (e.intensity ?? 1) * scalesFor(e.doc).glow });
@@ -866,6 +957,7 @@ function tearDown() {
   state.sight?.parent?.removeChild(state.sight);
   state.sight?.destroy();
   state.sight = null;
+  if (state.cut) { state.cut.rt?.destroy(true); state.cut.box.destroy({ children: true }); state.cut = null; }
 }
 
 /* -------------------------------------------- */
@@ -1390,4 +1482,4 @@ export function ready() {
 }
 
 /** For tests. */
-export const _test = { state, overrides, previewOff, sheets, volumeOf, defaultLook, usesDefaults, readTab, fillTab, viewRect };
+export const _test = { state, overrides, previewOff, sheets, volumeOf, defaultLook, usesDefaults, readTab, fillTab, viewRect, tokenCut };

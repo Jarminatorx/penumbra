@@ -247,6 +247,32 @@ const result = await page.evaluate(async () => {
       && (sightAt === -1 || sightAt === rootAt + 1) && p[0] > 10, { order, rootAt, sightAt, px: [...p] });
     iface.removeChild(layer); layer.destroy({ children: true }); delete canvas.tokens;
   }
+  // 0.50.21: over a token the air is lessened by its silhouette: 15% of a token in the air shows through; a token
+  // above a spotlight's beam has none of it. (Black tokens: the pixel is the air alone.)
+  {
+    const white = new PIXI.Graphics(); white.beginFill(0xffffff).drawRect(0, 0, 4, 4).endFill();
+    const tex = app.renderer.generateTexture(white);
+    const mk = (x, y, elevation) => {
+      const m = new PIXI.Sprite(tex); m.tint = 0x000000; m.width = m.height = 40; m.position.set(x - 20, y - 20);
+      stage.addChildAt(m, 1);
+      return { mesh: m, center: { x, y }, document: { elevation, height: 1 }, visible: true };
+    };
+    const air = (x, y) => { for (let i = 0; i < 3; i++) app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 16); app.render(); return px(x, y, 6); };
+    const tp = mk(230, 300, 0), ts = mk(640, 330, 0);
+    const full = { point: air(230, 300), spot: air(640, 330) };
+    canvas.tokens = { placeables: [tp, ts] };
+    const inAir = { point: air(230, 300), spot: air(640, 330) };
+    ts.document.elevation = 200;
+    const over = air(640, 330);
+    delete canvas.tokens;
+    const back = air(640, 330);
+    for (const t of [tp, ts]) stage.removeChild(t.mesh);
+    const r = (v, f) => v / Math.max(f, 1e-3);
+    check("a token in the air: 15% of it shows through (the air over it at ~85%)",
+      r(inAir.point, full.point) > 0.78 && r(inAir.point, full.point) < 0.92 && r(inAir.spot, full.spot) > 0.78 && r(inAir.spot, full.spot) < 0.92, { full, inAir });
+    check("a token flying above a spotlight's beam: no air over it; without tokens: the air back", r(over, full.spot) < 0.08 && Math.abs(back - full.spot) < 2, { over, back, full });
+    tex.destroy(true);
+  }
   // The token art drawn into a texture (a group not rendered in place) that a sprite later in the interface shows:
   // the layer goes after that sprite.
   {

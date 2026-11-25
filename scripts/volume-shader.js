@@ -126,6 +126,9 @@ uniform vec4 uMotes;
 uniform vec4 uMist;
 uniform float uGrid;      // px per grid square
 uniform float uTime;      // seconds
+uniform sampler2D uTokenCut;  // 0.50.21: tokens' silhouettes; alpha = how much of the air over them goes (tokenCut)
+uniform vec4 uTokenRect;      // its rect in scene px (x, y, w, h)
+uniform float uTokenOn;
 uniform float uAlpha;     // overall (brightness x strength x darkness x light intensity)
 uniform float uPx;        // scene px per screen px (zoom)
 uniform float uOctaves;   // noise layers for mist (2 or 3)
@@ -423,6 +426,12 @@ void main() {
     col *= pnGoboColour(pnGoboUv((gp - uGoboRect.xy) / uGoboRect.z));
   }
   col = clamp(col * uAlpha, 0.0, 1.0);
+  // Over a token (0.50.21): less air where it's in the air (a share of the token shows through), none where it's out
+  // of a beam's height (flying over it, or under it).
+  if (uTokenOn > 0.5) {
+    vec2 tq = (vWorld - uTokenRect.xy) / uTokenRect.zw;
+    if (tq.x > 0.0 && tq.y > 0.0 && tq.x < 1.0 && tq.y < 1.0) col *= 1.0 - texture2D(uTokenCut, tq).a;
+  }
   gl_FragColor = vec4(col, max(col.r, max(col.g, col.b)));
 }
 `;
@@ -438,6 +447,7 @@ export function defaultUniforms() {
     uLength: 100, uSpread: 0.3, uBeamOn: 0, uBeamAxis: new Float32Array([0, 0, -1]), uBeamH: 1, uBeamCos: new Float32Array([0.95, 0.9]), uBeamDrop: 0, uBeamNorm: 1, uBlur: 50, uGlow: 0.5, uTintR: new Float32Array([1, 1, 1, 0]), uTintM: new Float32Array([1, 1, 1, 0]), uTintF: new Float32Array([1, 1, 1, 0]), uFanApex: new Float32Array([0, 0]), uFanDist: 0, uFalloff: 3, uDistance: 100, uColor: new Float32Array([1, 1, 1]),
     uRays: new Float32Array([1, 0.5, 1, 1]), uMotes: new Float32Array([0.8, 0.5, 1, 1]), uMist: new Float32Array([0.7, 0.5, 1, 1]),
     uGrid: 100, uTime: 0, uAlpha: 1, uPx: 1, uOctaves: 3, uSeed: 0, uSamples: 8, uMoteWide: 1,
+    uTokenOn: 0, uTokenCut: globalThis.PIXI?.Texture?.WHITE ?? null, uTokenRect: new Float32Array([0, 0, 1, 1]),
     uGoboRect: new Float32Array([0, 0, 1]), uWallSeg: new Float32Array(4 * MAX_WALLS), uWallZ: new Float32Array(2 * MAX_WALLS), uWallCount: 0,
     ...GOBO_UNIFORMS()
   };
