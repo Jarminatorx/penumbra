@@ -199,12 +199,36 @@ const result = await page.evaluate(async () => {
     const seen = { point: px(230, 300), spot: px(640, 330) };
     canvas.effects.visionSources = new Map();
     Hooks.callAll("sightRefresh"); app.render();
+    const gmNone = px(230, 300);
+    game.user.isGM = false;
+    Hooks.callAll("sightRefresh"); app.render();
     const blind = px(230, 300);
+    game.user.isGM = true;
     canvas.visibility.tokenVision = false; delete canvas.effects;
     Hooks.callAll("sightRefresh"); app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 16); app.render();
     const back = px(640, 330);
     check("token vision: volumes show within the line of sight (wider than the vision range), not outside it", seen.point > bg + 4 && seen.spot < bg + 3, seen);
-    check("token vision with no vision source: nothing; no token vision: everything again", blind < bg + 3 && back > bg + 4, { blind, back });
+    check("token vision with no vision source: a player sees nothing, the GM (no token selected) everything; no token vision: everything again",
+      blind < bg + 3 && gmNone > bg + 4 && back > bg + 4, { blind, gmNone, back });
+  }
+
+  // 0.50.18: a token's art drawn after the Volumetrics layer (in its parent): the layer moves after it, so the air
+  // is over the token; a token layer before it leaves it where it is.
+  {
+    const tokensLayer = new PIXI.Container(); tokensLayer.name = "TokenLayer";
+    const tok = new PIXI.Graphics(); tok.beginFill(0x00ff00).drawRect(200, 280, 40, 40).endFill();
+    tokensLayer.addChild(tok);
+    iface.addChild(tokensLayer);
+    canvas.tokens = { placeables: [{ mesh: tok }] };
+    Hooks.callAll("createToken");
+    app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 16); app.render();
+    const order = api.diagnose().order;
+    const rootAt = iface.children.findIndex(c => c.name === "penumbra-volumes");
+    const over = px(220, 300), green = app.renderer.extract.pixels(undefined, new PIXI.Rectangle(220, 300, 1, 1));
+    check("a token mesh drawn after the air: the Volumetrics layer moves after it (air over the token)",
+      order?.moved && order.after === "TokenLayer" && rootAt === iface.children.indexOf(tokensLayer) + 1 && green[0] > 10, { order, rootAt, px: [...green] });
+    tokensLayer.destroy({ children: true }); delete canvas.tokens;
+    void over;
   }
 
   // Spotlights and Directional not running: those lights are drawn as point lights.

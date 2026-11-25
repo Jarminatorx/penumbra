@@ -612,6 +612,7 @@ function tick() {
     state.dirty = true;
   }
   try {
+    if (state.orderDue) placeAboveTokens();
     pollSheets();
     // Looked over only when something may have changed (a light refreshed, created, updated, a sheet open for
     // live editing), or every CHECK_MS: going over every light every frame (its settings, a key of its state)
@@ -712,7 +713,10 @@ export function sightPolygons() {
 function applyVisionFilter() {
   if (!state.root) return;
   state.root.filters = null;
-  const want = !!canvas.visibility?.tokenVision;
+  // Masked only when this client looks through tokens: token vision on and a vision source, or a player (who sees
+  // nothing without one). The GM with no token selected sees everything, as Foundry shows it (0.50.18).
+  const polys = canvas.visibility?.tokenVision ? sightPolygons() : [];
+  const want = !!canvas.visibility?.tokenVision && (polys.length > 0 || !game.user?.isGM);
   if (!want) {
     state.root.mask = null;
     if (state.sight) state.sight.visible = false;
@@ -724,9 +728,54 @@ function applyVisionFilter() {
   if (host && g.parent !== host) host.addChildAt(g, Math.min(host.children.length, host.children.indexOf(state.root) + 1));
   g.visible = true;
   g.clear().beginFill(0xffffff, 1);
-  for (const pts of sightPolygons()) g.drawPolygon(pts);
+  for (const pts of polys) g.drawPolygon(pts);
   g.endFill();
   state.root.mask = g;
+}
+
+/**
+ * Draw the air over token art (0.50.18). Where Foundry draws a token's mesh isn't fixed (the user's v14 scene drew
+ * it after the bottom of the interface group, so the beam showed under the token): walk the stage in render order,
+ * and if a token mesh comes after the Volumetrics layer, move the layer to just after the part of its own parent
+ * that holds that mesh. Only within its own parent (the interface group): a move elsewhere could put the air under
+ * the lighting's darkening, so then it's only reported (diagnose `order`). Checked once per scene and when tokens
+ * are created, not per frame.
+ */
+export function renderOrder(stage) {
+  const idx = new Map();
+  let i = 0;
+  const walk = o => {
+    idx.set(o, i++);
+    if (o.sortableChildren && o.sortDirty) o.sortChildren?.();
+    for (const c of o.children ?? []) if (c && c.visible !== false) walk(c);
+  };
+  if (stage) walk(stage);
+  return idx;
+}
+const nameOf = o => o?.name || o?.constructor?.name || "?";
+function placeAboveTokens() {
+  state.orderDue = false;
+  const root = state.root, stage = canvas.stage ?? canvas.app?.stage;
+  if (!root?.parent || !stage) return;
+  const meshes = (canvas.tokens?.placeables ?? []).map(t => t?.mesh).filter(m => m && !m.destroyed);
+  if (!meshes.length) { state.order = { tokens: 0 }; return; }
+  const idx = renderOrder(stage);
+  const at = idx.get(root) ?? -1;
+  let top = null;
+  for (const m of meshes) if (idx.has(m) && (top === null || idx.get(m) > idx.get(top))) top = m;
+  if (!top || idx.get(top) < at) { state.order = { tokens: meshes.length, above: true }; return; }
+  // The ancestor of the mesh that is a child of the layer's parent (or none: it's in another group).
+  let holder = top;
+  while (holder && holder.parent !== root.parent) holder = holder.parent;
+  const chain = []; for (let o = top; o && chain.length < 8; o = o.parent) chain.push(nameOf(o));
+  if (!holder) { state.order = { tokens: meshes.length, above: false, moved: false, mesh: chain }; return; }
+  const parent = root.parent;
+  parent.removeChild(root);
+  parent.addChildAt(root, parent.children.indexOf(holder) + 1);
+  // A sorted parent keeps it there: the same sort keys as the holder (ties keep array order).
+  for (const k of ["zIndex", "sort", "elevation", "sortLayer"]) if (typeof holder[k] === "number") root[k] = holder[k];
+  if (state.sight?.parent === parent) { parent.removeChild(state.sight); parent.addChildAt(state.sight, parent.children.indexOf(root) + 1); }
+  state.order = { tokens: meshes.length, above: true, moved: true, after: nameOf(holder), mesh: chain };
 }
 
 function drawRoot() {
@@ -742,6 +791,8 @@ function drawRoot() {
   const overlay = parent.children.findIndex(c => c?.name === `${MODULE_ID}-shadow-overlay`);
   parent.addChildAt(root, overlay + 1);
   state.root = root;
+  state.orderDue = true;
+  state.order = null;
   state.t0 = performance.now();
   state.dirty = true;
   state.quality = qualityKey();
@@ -1145,6 +1196,7 @@ export function init() {
   Hooks.on("canvasReady", drawRoot);
   Hooks.on("canvasTearDown", () => { tearDown(); overrides.clear(); coreLive.clear(); sheets.clear(); proxies.clear(); previewOff.clear(); stopWatch(); });
   Hooks.on("sightRefresh", () => applyVisionFilter());
+  for (const h of ["createToken", "drawToken"]) Hooks.on(h, () => { state.orderDue = true; });
   Hooks.on("updateAmbientLight", (...args) => { checkLights(); onLightChange(...args); });
   for (const h of ["lightingRefresh", "refreshAmbientLight", "createAmbientLight", "deleteAmbientLight", "destroyAmbientLight", "penumbraLive", "penumbraSheetPreview"]) Hooks.on(h, checkLights);
   Hooks.on("updateScene", (scene) => { if (scene === canvas.scene) scheduleSync(); });
@@ -1212,7 +1264,7 @@ function snapshot() {
     worldLook: worldLook(), sceneLook: sceneLookOf(canvas?.scene),
     root: !!state.root,
     parent: state.root?.parent?.constructor?.name ?? null,
-    visionFilter: !!state.root?.mask, sightPolygons: state.root?.mask ? sightPolygons().length : null,
+    visionFilter: !!state.root?.mask, sightPolygons: state.root?.mask ? sightPolygons().length : null, order: state.order ?? null,
     tickerRunning: !!state.ticker,
     quality: state.quality,
     previews: previews.length,
