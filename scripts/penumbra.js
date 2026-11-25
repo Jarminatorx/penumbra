@@ -33,6 +33,7 @@ import * as sceneConfig from "./scene-config.js";
 import * as presets from "./presets.js";
 import * as macros from "./macros.js";
 import * as elevated from "./elevated.js";
+import * as brightnessOff from "./brightness-off.js";
 import * as motion from "./motion.js";
 import * as live from "./live.js";
 import * as follow from "./follow.js";
@@ -83,6 +84,7 @@ Hooks.once("init", () => {
     if (entry.active) running.add(name);
   }
   try { elevated.init(); } catch (err) { console.error(`${MODULE_ID} | elevated lights failed to start`, err); }
+  try { brightnessOff.init(); } catch (err) { console.error(`${MODULE_ID} | brightness 0 failed to start`, err); }
   try { motion.init(); } catch (err) { console.error(`${MODULE_ID} | motions failed to start`, err); }
   try { live.init(); } catch (err) { console.error(`${MODULE_ID} | live changes failed to start`, err); }
   try { follow.init({ menu: lightConfig.kit.menu }); } catch (err) { console.error(`${MODULE_ID} | follow failed to start`, err); }

@@ -230,6 +230,25 @@ const result = await page.evaluate(async () => {
     tokensLayer.destroy({ children: true }); delete canvas.tokens;
     void over;
   }
+  // The token art drawn into a texture (a group not rendered in place) that a sprite later in the interface shows:
+  // the layer goes after that sprite.
+  {
+    const group = new PIXI.Container(); group.name = "PrimaryLike"; group.renderable = false;
+    const tok = new PIXI.Graphics(); tok.beginFill(0x00ff00).drawRect(200, 280, 40, 40).endFill();
+    group.addChild(tok);
+    group.renderTexture = PIXI.RenderTexture.create({ width: 1200, height: 600 });
+    stage.addChildAt(group, 0);
+    const show = new PIXI.Sprite(group.renderTexture); show.name = "ShowsPrimary";
+    iface.addChild(show);
+    canvas.tokens = { placeables: [{ mesh: tok }] };
+    Hooks.callAll("createToken");
+    app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 16);
+    const order = api.diagnose().order;
+    const rootAt = iface.children.findIndex(c => c.name === "penumbra-volumes");
+    check("token art shown through a render texture: the layer goes after what shows it",
+      order?.moved && order.after === "ShowsPrimary" && rootAt === iface.children.indexOf(show) + 1 && Array.isArray(api.diagnose().stage), order);
+    iface.removeChild(show); show.destroy(); stage.removeChild(group); group.renderTexture.destroy(true); group.destroy({ children: true }); delete canvas.tokens;
+  }
 
   // Spotlights and Directional not running: those lights are drawn as point lights.
   shared.running.delete("spot"); shared.running.delete("directional");
