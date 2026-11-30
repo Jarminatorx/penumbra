@@ -45,7 +45,7 @@ import { MODULE_ID, lightKind, wrapPath, softHooks, applyFilterLevel } from "./s
 import { projMap, goboShaderFor, setGoboUniforms } from "./projection.js";
 
 export const GOBO_MAX = 1024;
-export const GOBO_DEFAULTS = { image: "none", path: "", scale: 6, zoom: 1, tile: false, blur: 0, gain: 1, strength: 1, projection: "omni", copies: 6, spin: 0, drift: 0, driftAngle: 0 };
+export const GOBO_DEFAULTS = { image: "none", path: "", scale: 6, zoom: 1, tile: false, blur: 0, gain: 1, strength: 1, projection: "omni", copies: 6, spin: 0, drift: 0, driftAngle: 0, offsetX: 0, offsetY: 0, rotation: 0 };
 export const BUILTIN_GOBOS = ["stained", "window", "leaves", "dots", "grid"];
 
 /** A light's gobo settings, or null when it has none. */
@@ -67,6 +67,10 @@ export function goboConfig(doc) {
   cfg.spin = Number(cfg.spin) || 0;
   cfg.drift = Number(cfg.drift) || 0;
   cfg.driftAngle = Number(cfg.driftAngle) || 0;
+  // Placement (0.50.23): Offset X / Y in shares of one image (1 = a whole image's width / height), Rotation in degrees.
+  const off = v => Math.min(4, Math.max(-4, Number(v) || 0));
+  cfg.offsetX = off(cfg.offsetX); cfg.offsetY = off(cfg.offsetY);
+  cfg.rotation = ((Number(cfg.rotation) || 0) % 360 + 540) % 360 - 180;
   // The light's own Saturation and Contrast (Advanced Options) apply to the image too.
   const adj = v => Math.min(1, Math.max(-1, Number(v) || 0));
   cfg.saturation = adj(doc?.config?.saturation);
@@ -554,6 +558,20 @@ export function directionalGoboFrame(doc, dir) {
 }
 
 /**
+ * Where the image is placed in its frame (0.50.23): moved by Offset X / Y (shares of one image, along the frame's
+ * own axes: X along `u`, Y across it) and turned by Rotation round its new middle. Spin and Drift then move it from
+ * there (movedFrame). Unchanged when all three are 0.
+ */
+export function placedFrame(frame, cfg) {
+  if (!frame || !cfg || (!cfg.offsetX && !cfg.offsetY && !cfg.rotation)) return frame;
+  const vx = -frame.uy, vy = frame.ux;
+  const cx = frame.cx + cfg.offsetX * 2 * frame.a * frame.ux + cfg.offsetY * 2 * frame.b * vx;
+  const cy = frame.cy + cfg.offsetX * 2 * frame.a * frame.uy + cfg.offsetY * 2 * frame.b * vy;
+  const r = (cfg.rotation || 0) * Math.PI / 180, c = Math.cos(r), sn = Math.sin(r);
+  return { ...frame, cx, cy, ux: frame.ux * c - frame.uy * sn, uy: frame.ux * sn + frame.uy * c };
+}
+
+/**
  * Uniform values for a light's gobo: `L` the light's square (x, y, r: what its
  * vUvs spans), `frame` where one copy of the image goes (projection.js frame:
  * centre, axis, half extents), `tile` repeat it or not. `source`: the light
@@ -565,6 +583,7 @@ export function goboValues(doc, L, frame, { tile = false, source = null } = {}) 
   // The light still has a gobo but its frame or image isn't there this time (a step of a drag, an image
   // reloading): keep what it showed (switching it off for a frame was a flicker).
   if (!frame) return keep(source);
+  frame = placedFrame(frame, cfg);
   const tiled = tile || cfg.tile;
   // The image's size on the floor: the frame's narrower side. A directional light (parallel): one image. A lamp or
   // spotlight: sharper near it, softer towards its edge (two images, mixed by distance), a little brighter near it.
@@ -639,7 +658,8 @@ const nowSeconds = () => Date.now() / 1000;
 function polarMove(cfg, L, t) {
   // Wrapped to a whole turn (copies widths), not one copy: Omni's flat core turns by it too (0.38), and a core
   // wrapped every copy would jump.
-  const turn = ((cfg.spin * t / 360) * cfg.copies) % Math.max(1, cfg.copies);
+  // Rotation (0.50.23) turns it from where Spin starts.
+  const turn = (((cfg.spin * t + (cfg.rotation || 0)) / 360) * cfg.copies) % Math.max(1, cfg.copies);
   const out = ((cfg.drift * (canvas?.dimensions?.size ?? 100) * t) / Math.max(1, L.r)) % 1;
   return [turn, out];
 }
@@ -800,6 +820,9 @@ export function buildSheetSection(doc, ui, kind) {
       ${point ? ui.row(L("Copies"), L("CopiesHint"), ui.range(name("copies"), g.copies, 1, 24, 1, "×"), { cls: "pn-gobo-around" }) : ""}
       ${scaleRow}
       ${kind === "spot" ? ui.row(L("Tile"), L("TileHint"), `<input type="checkbox" name="${name("tile")}" ${g.tile === true || g.tile === "true" ? "checked" : ""}>`) : ""}
+      ${ui.row(L("OffsetX"), L("OffsetHint"), ui.range(name("offsetX"), g.offsetX, -100, 100, 1, "%", { scale: 100 }), { cls: "pn-gobo-offset" })}
+      ${ui.row(L("OffsetY"), L("OffsetHint"), ui.range(name("offsetY"), g.offsetY, -100, 100, 1, "%", { scale: 100 }), { cls: "pn-gobo-offset" })}
+      ${ui.row(L("Rotation"), L("RotationHint"), ui.range(name("rotation"), g.rotation, -180, 180, 1, "°"))}
       ${ui.row(L("Spin"), L("SpinHint"), ui.range(name("spin"), g.spin, -90, 90, 0.5, "°/s"))}
       ${ui.row(L("Drift"), L("DriftHint"), ui.range(name("drift"), g.drift, 0, 2, 0.01, L("DriftUnit")), { cls: "pn-gobo-drift" })}
       ${ui.row(L("DriftAngle"), L("DriftAngleHint"), ui.range(name("driftAngle"), g.driftAngle, 0, 360, 5, "°"), { cls: "pn-gobo-drift-angle" })}
@@ -818,6 +841,8 @@ export function buildSheetSection(doc, ui, kind) {
     const around = point && projection?.value !== "flat";   // Omni
     fieldset.querySelector(".pn-gobo-around")?.classList.toggle("pn-na", !around);
     fieldset.querySelector(".pn-gobo-flat")?.classList.toggle("pn-na", around);
+    // Round a lamp (Omni) the image has no place to move to: Rotation turns it round the light.
+    for (const el of fieldset.querySelectorAll(".pn-gobo-offset")) el.classList.toggle("pn-na", around);
     // Drift slides a repeating image (a single slide stays put); round a lamp it runs outwards (no direction).
     const repeats = kind !== "spot" || !!tile?.checked;
     fieldset.querySelector(".pn-gobo-drift")?.classList.toggle("pn-na", !repeats);

@@ -3,7 +3,7 @@
 // Run: node test/gobo.test.mjs   (PLAYWRIGHT_PATH to override)
 import { createRequire } from "node:module";
 globalThis.canvas = { dimensions: { size: 100, sceneRect: { x: 0, y: 0, width: 2000, height: 1000 } } };
-const { goboConfig, builtinPixels, directionalGoboFrame, zoomFrame, movedFrame, pointGoboValues, preparePixels, blurFraction, omniStretch, bulbSoften, BULB_BLUR } = await import("../scripts/gobo.js");
+const { goboConfig, placedFrame, builtinPixels, directionalGoboFrame, zoomFrame, movedFrame, pointGoboValues, preparePixels, blurFraction, omniStretch, bulbSoften, BULB_BLUR } = await import("../scripts/gobo.js");
 const { injectGobo, projectSource, projMap, projectUvs } = await import("../scripts/projection.js");
 const { injectMask } = await import("../scripts/soft-geometry.js");
 const require = createRequire(import.meta.url);
@@ -11,6 +11,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_PATH ?? "playwright");
 let fails = 0, passes = 0;
 const check = (ok, msg) => { if (ok) passes++; else { fails++; console.log("FAIL", msg); } };
 const doc = gobo => ({ flags: { penumbra: { gobo } } });
+const dflt0 = () => goboConfig(doc({ image: "window" }));
 
 check(goboConfig(doc(undefined)) === null && goboConfig(doc({ image: "none" })) === null && goboConfig(doc({ image: "custom", path: "" })) === null, "no image, none, or custom without a path: no gobo");
 check(goboConfig(doc({ image: "stained", strength: 0 })) === null, "strength 0: no gobo");
@@ -35,6 +36,18 @@ check(f.cx === 1000 && f.cy === 500 && Math.abs(f.b - 200) < 1e-9 && Math.abs(f.
   check(fa.cx === 300 && fa.cy === 700, "directional frame: centred on the light's arrow (spin turns round it)"); }
 check(Math.abs(directionalGoboFrame(doc({ image: "stained", scale: 4 }), { toLight: 0, altitude: 5 }).a - 600) < 1e-9, "low light: stretch capped at ×3");
 
+// 0.50.23: placement: Offset X / Y (shares of one image, along the frame's axes) and Rotation (degrees, round the new middle).
+{
+  const pc = goboConfig(doc({ image: "window", offsetX: 0.25, offsetY: -0.5, rotation: 90 }));
+  const wrap = goboConfig(doc({ image: "window", offsetX: 9, rotation: 270 }));
+  check(pc.offsetX === 0.25 && pc.offsetY === -0.5 && pc.rotation === 90 && wrap.offsetX === 4 && wrap.rotation === -90 && dflt0().offsetX === 0 && dflt0().rotation === 0,
+    `placement read: offsets clamped to ±4 images, rotation wrapped to −180–180 (${JSON.stringify([pc.offsetX, pc.offsetY, pc.rotation, wrap.offsetX, wrap.rotation])})`);
+  const f = { cx: 100, cy: 200, ux: 1, uy: 0, a: 50, b: 30 };
+  const m = placedFrame(f, pc);
+  const near = (a, b) => Math.abs(a - b) < 1e-9;
+  check(near(m.cx, 125) && near(m.cy, 170) && near(m.ux, 0) && near(m.uy, 1) && m.a === 50 && m.b === 30 && placedFrame(f, dflt0()) === f,
+    `placedFrame: moved a quarter image along X, half an image back across Y, turned 90°; unplaced: the same frame (${JSON.stringify(m)})`);
+}
 const cfg = goboConfig(doc({ image: "window", zoom: 2, tile: true, blur: 3, gain: "1.5" }));
 check(cfg.zoom === 2 && cfg.tile === true && cfg.blur === 1 && cfg.gain === 1.5 && goboConfig(doc({ image: "window", gain: 9 })).gain === 4, `Scale (spot), Tile, Blur (clamped to 1), Brightness read (${JSON.stringify(cfg)})`);
 const zf = zoomFrame(doc({ image: "window", zoom: 2 }), { cx: 0, cy: 0, ux: 1, uy: 0, a: 10, b: 5 });
