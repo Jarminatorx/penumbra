@@ -298,6 +298,7 @@ function getSourceClass() {
       const R = this.radius || Math.max(this.data?.bright ?? 0, this.data?.dim ?? 0) || 1;
       const L = { x: this.data.x, y: this.data.y, r: R };
       // A gobo repeats over the scene (a window's pattern on every patch of light), stretched along the light's direction.
+      this._pnGoboBase = { L, dir };   // for the Gobo tab's preview card (gobo-preview.js)
       const gobo = goboValues(doc, L, directionalGoboFrame(doc, dir), { tile: true, source: this });
       if (!isAnimated(this)) return { pnProjOn: 0, ...gobo };
       const t = dir.toLight * Math.PI / 180, size = PATTERN_SQUARES * (canvas?.dimensions?.size || 100);

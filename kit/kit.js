@@ -34,6 +34,10 @@
  *   followSelect, fieldValue (typed values for saving), keepScroll.
  * - settings.compact(root, { module }): this module's Game Settings rows,
  *   one compact line each (description behind a (?), a short one after it).
+ * - preview.define({ draw, handle, … }) (preview.js, 1.7.0): the in-sheet
+ *   card and the pop-out window, two views of one controller per sheet.
+ * - rows.fx(name, values, { only }) (1.8.0): the image-motion rows (fx.js's
+ *   Spin, Drift, Pulse, Swirl, Ripple, Tile), the same in every panel.
  *
  * Class names: `${prefix}-section`, `${prefix}-row`, `${prefix}-label`,
  * `${prefix}-help`, `${prefix}-chev`, `${prefix}-collapsed`, `${prefix}-slide`,
@@ -42,9 +46,12 @@
  * (on the window, for the whole-sheet tightening), `${prefix}-field-menu`.
  */
 
+import { createPreview, previewCss } from "./preview.js";
+import { FX_DEFAULTS, FX_RANGES, FX_TEXT, tileOf } from "./fx.js";
+
 export const KIT_VERSION = 1;
 /** Revision within a version (look and behaviour tweaks, no markup changes): tells copies apart. */
-export const KIT_REVISION = "1.6.5";
+export const KIT_REVISION = "1.8.0";
 
 const escapeAttr = s => String(s ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const escapeHtml = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -196,8 +203,9 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
 
   /* ---------- section builders: rows in a 2-column grid (label (?) | control + unit) ---------- */
   const ui = {
-    row(label, hint, control, { cls = "" } = {}) {
-      return `<div class="${c("row")} ${cls}">
+    row(label, hint, control, { cls = "", attrs = null } = {}) {
+      const extra = attrs ? Object.entries(attrs).filter(([, v]) => v !== null && v !== undefined && v !== false).map(([k, v]) => ` ${k}="${escapeAttr(v)}"`).join("") : "";
+      return `<div class="${c("row")} ${cls}"${extra}>
       <span class="${c("label")}">${label}${hint ? helpIcon(hint) : ""}</span>
       ${control}
     </div>`;
@@ -1106,7 +1114,7 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
     });
   }
 
-  return {
+  const kit = {
     version: KIT_VERSION, prefix: P, cls: c,
     escapeAttr, escapeHtml, refit, helpIcon, helpOf, addHelp, addChevron,
     isCollapsed, saveCollapsed, makeCollapsible, linkSliders,
@@ -1114,6 +1122,42 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
     handOver, followSelect, fieldValue, keepScroll, settings,
     ui, compact, menu, setFieldValue, kindOf, installStyles
   };
+  /**
+   * Shared row sets. rows.fx(name, values, opts): the image-motion rows (fx.js), as kit rows.
+   * - name: a field-name prefix ("flags.penumbra.gobo.") or k => the field's name;
+   * - values: the saved values by key (blank: the default, shown as the placeholder);
+   * - only: the keys to show, in that order (default: all, FX_ROW_ORDER); text: k => label / hint
+   *   (FX_TEXT's keys: "spin", "spinHint", "tile_mirror", …; English by default); hints: false for no (?);
+   * - follow: true (default): Drift and Direction carry data-<p>-types="repeat,mirror", so
+   *   kit.followSelect(root, section, '[name="<Tile's name>"]') dims them while Tile is off.
+   * Percent rows (Pulse, Swirl size, Ripple) keep 0–1 in their field; Ripple direction's far right is "Standing"
+   * (blank). Wired by ui.finish like any kit row.
+   */
+  const FX_ROW_ORDER = ["spin", "drift", "driftAngle", "pulse", "pulseSpeed", "pulseShape", "swirl", "swirlRadius", "swirlSpeed", "ripple", "rippleSize", "rippleSpeed", "rippleAngle", "tile"];
+  const rows = {
+    order: FX_ROW_ORDER,
+    fx(name, values = {}, { only = null, text = null, hints = true, follow = true } = {}) {
+      const nm = k => (typeof name === "function" ? name(k) : `${name ?? ""}${k}`);
+      const T = k => { const t = text?.(k); return t === undefined || t === null || t === "" ? (FX_TEXT[k] ?? k) : t; };
+      const raw = k => { const v = values?.[k]; return v === null || v === undefined ? "" : v; };
+      const one = k => {
+        const r = FX_RANGES[k];
+        if (!r) return "";
+        let control;
+        if (r.options) control = ui.select(nm(k), k === "tile" ? tileOf(values?.tile, values?.repeat) : (raw(k) === "" ? FX_DEFAULTS[k] : raw(k)), r.options.map(o => [o, escapeHtml(T(`${k}_${o}`))]));
+        else if (r.none) control = ui.range(nm(k), raw(k), r.min, r.max, r.step, r.unit, { end: { at: "max", value: null, label: T(`${k}_none`) } });
+        else if (r.scale) control = ui.range(nm(k), raw(k), r.min * r.scale, r.max * r.scale, r.step * r.scale, r.unit, { scale: r.scale, placeholder: Math.round(FX_DEFAULTS[k] * r.scale * 100) / 100 });
+        else control = ui.range(nm(k), raw(k), r.min, r.max, r.step, r.unit, r.mid ? { curve: { mid: r.mid }, placeholder: FX_DEFAULTS[k] } : { placeholder: FX_DEFAULTS[k] });
+        const types = follow && (k === "drift" || k === "driftAngle") ? "repeat,mirror" : null;
+        return ui.row(escapeHtml(T(k)), hints ? escapeHtml(T(`${k}Hint`)) : "", control, { cls: c(`fx-${k}`), attrs: types ? { [`data-${P}-types`]: types } : null });
+      };
+      return (only ?? FX_ROW_ORDER).map(one).join("");
+    }
+  };
+  kit.rows = rows;
+  /** The preview card and window (preview.js): kit.preview.define({ … }). */
+  kit.preview = createPreview(kit);
+  return kit;
 }
 
 /** The kit's CSS for one prefix (injected by installStyles; also handy for tests). */
@@ -1268,5 +1312,5 @@ ${app} p.hint.${p}-hint-tip { display: none; }
 .${p}-field-menu button i { width: 1rem; text-align: center; opacity: 0.8; flex: 0 0 1rem; }
 .${p}-field-menu button:hover:not([disabled]) { background: rgba(255, 255, 255, 0.1); }
 .${p}-field-menu button[disabled] { opacity: 0.35; cursor: default; }
-`;
+${previewCss(p)}`;
 }

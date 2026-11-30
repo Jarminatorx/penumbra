@@ -3,7 +3,7 @@
 // Run: node test/gobo.test.mjs   (PLAYWRIGHT_PATH to override)
 import { createRequire } from "node:module";
 globalThis.canvas = { dimensions: { size: 100, sceneRect: { x: 0, y: 0, width: 2000, height: 1000 } } };
-const { goboConfig, placedFrame, builtinPixels, directionalGoboFrame, zoomFrame, movedFrame, pointGoboValues, preparePixels, blurFraction, omniStretch, bulbSoften, BULB_BLUR } = await import("../scripts/gobo.js");
+const { goboConfig, placedFrame, motionAt, builtinPixels, directionalGoboFrame, zoomFrame, pointGoboValues, preparePixels, blurFraction, omniStretch, bulbSoften, BULB_BLUR } = await import("../scripts/gobo.js");
 const { injectGobo, projectSource, projMap, projectUvs } = await import("../scripts/projection.js");
 const { injectMask } = await import("../scripts/soft-geometry.js");
 const require = createRequire(import.meta.url);
@@ -49,11 +49,11 @@ check(Math.abs(directionalGoboFrame(doc({ image: "stained", scale: 4 }), { toLig
     `placedFrame: moved a quarter image along X, half an image back across Y, turned 90°; unplaced: the same frame (${JSON.stringify(m)})`);
 }
 const cfg = goboConfig(doc({ image: "window", zoom: 2, tile: true, blur: 3, gain: "1.5" }));
-check(cfg.zoom === 2 && cfg.tile === true && cfg.blur === 1 && cfg.gain === 1.5 && goboConfig(doc({ image: "window", gain: 9 })).gain === 4, `Scale (spot), Tile, Blur (clamped to 1), Brightness read (${JSON.stringify(cfg)})`);
+check(cfg.zoom === 2 && cfg.tile === "repeat" && cfg.blur === 1 && cfg.gain === 1.5 && goboConfig(doc({ image: "window", gain: 9 })).gain === 4, `Scale (spot), Tile, Blur (clamped to 1), Brightness read (${JSON.stringify(cfg)})`);
 const zf = zoomFrame(doc({ image: "window", zoom: 2 }), { cx: 0, cy: 0, ux: 1, uy: 0, a: 10, b: 5 });
 check(zf.a === 20 && zf.b === 10, "spotlight Scale 2: the image's frame twice as big");
 const dflt = goboConfig(doc({ image: "window" }));
-check(dflt.zoom === 1 && dflt.tile === false && dflt.blur === 0 && dflt.gain === 1, "defaults: as before (fills the pool once, sharp, brightness 1)");
+check(dflt.zoom === 1 && dflt.blur === 0 && dflt.gain === 1, "defaults: as before (fills the pool once, sharp, brightness 1)");
 
 // Point lights, spin and drift.
 {
@@ -63,18 +63,23 @@ check(dflt.zoom === 1 && dflt.tile === false && dflt.blur === 0 && dflt.gain ===
   let bright = 0, dark = 0;
   for (let i = 0; i < dots.length; i += 4) { if (dots[i] > 200) bright++; else if (dots[i] < 10) dark++; }
   check(bright > 0 && dark > bright * 5, `mirror-ball dots: bright spots on black (${bright} bright, ${dark} dark texels)`);
-  const fr = { cx: 0, cy: 0, ux: 1, uy: 0, a: 50, b: 50 };
-  const turned = movedFrame(fr, { spin: 90, drift: 0 }, 1, true, 100);
-  check(Math.abs(turned.ux) < 1e-9 && Math.abs(turned.uy - 1) < 1e-9 && turned.cx === 0, `spin: 90°/s turns the frame a quarter in 1 s (${turned.ux.toFixed(3)}, ${turned.uy.toFixed(3)})`);
-  const slid = movedFrame(fr, { spin: 0, drift: 0.25, driftAngle: 0 }, 1, true, 100);
-  const wrapped = movedFrame(fr, { spin: 0, drift: 1.25, driftAngle: 0 }, 1, true, 100);
-  const still = movedFrame(fr, { spin: 0, drift: 1, driftAngle: 0 }, 1, false, 100);
-  check(Math.abs(slid.cx - 25) < 1e-9 && Math.abs(wrapped.cx - 25) < 1e-9 && still.cx === 0, `drift: slides (wrapped to one copy: ${slid.cx}, ${wrapped.cx}); a single slide stays put`);
-  // Spin and drift together, long after start: the frame's middle stays within a copy of where it was (it
-  // swirls; 0.28 drifted the pivot far off, so everything nearby raced round it).
-  let far = 0;
-  for (let t = 1000; t < 1010; t += 0.37) { const m = movedFrame(fr, { spin: 20, drift: 1, driftAngle: 30 }, t, true, 100); far = Math.max(far, Math.hypot(m.cx, m.cy)); }
-  check(far <= Math.hypot(100, 100) + 1e-6, `spin + drift: the middle stays within one copy (furthest ${far.toFixed(1)} px)`);
+  // 0.50.25: motion from kit fx.js: Pulse, Spin and Drift as one map (motionAt), the warp's uniforms beside it.
+  const fr = { cx: 0, cy: 0, ux: 1, uy: 0, a: 50, b: 50 }, LL = { x: 0, y: 0, r: 100 };
+  const at = (look, t, tile = "repeat") => { const cfg = { fx: { ...goboConfig(doc({ image: "dots" })).fx, ...look, tile }, copies: 4, rotation: 0 }; return motionAt({ cfg, L: LL, frame: fr, polar: false }, t); };
+  const read = (u, wx, wy) => { const ux = (wx + 100) / 200, uy = (wy + 100) / 200; return [u.pnGoboA[0] * ux + u.pnGoboA[1] * uy + u.pnGoboB[0], u.pnGoboA[2] * ux + u.pnGoboA[3] * uy + u.pnGoboB[1]]; };
+  const still = read(at({}, 5), 0, 0), slid = read(at({ drift: 0.25 }, 1), 0, 0), slidOff = read(at({ drift: 0.25 }, 1, "off"), 0, 0);
+  check(Math.abs(still[0] - 0.5) < 1e-9 && Math.abs(slid[0] - 0.25) < 1e-6 && Math.abs(slidOff[0] - 0.5) < 1e-9, `drift: 0.25 sq/s slides a 1-square image a quarter in 1 s, only while it tiles (${still}, ${slid}, ${slidOff})`);
+  const spun = read(at({ spin: 90 }, 1), 25, 0);
+  check(Math.abs(spun[0] - 0.5) < 1e-6 && Math.abs(Math.abs(spun[1] - 0.5) - 0.25) < 1e-6, `spin: 90°/s turns the image a quarter about its middle in 1 s (${spun})`);
+  const pulsed = read(at({ pulse: 0.5, pulseSpeed: 0.25 }, 1), 25, 0);
+  check(Math.abs(pulsed[0] - (0.5 + 0.25 / 1.5)) < 1e-6, `pulse: the image half again as big at the top of the pulse (${pulsed})`);
+  const warp = at({ swirl: 90, ripple: 0.5 }, 0);
+  check(warp.pnGoboFxA[0] > 1.5 && warp.pnGoboFxA[2] === 0.5 && warp.pnGoboFxB[3] === 0 && at({}, 0).pnGoboFxB[3] === -1 && at({}, 0, "mirror").pnGoboFxTile === 2,
+    `the warp's uniforms: Swirl (radians), Ripple; none: skipped; mirror's tile index (${[...warp.pnGoboFxA]})`);
+  // Omni: Spin turns the copies round the light, Rotation from where it starts; Pulse and Swirl on its own map.
+  const om = motionAt({ cfg: { fx: { ...goboConfig(doc({ image: "dots" })).fx, spin: 90, pulse: 0.2, pulseSpeed: 0.25, swirl: 45 }, copies: 4, rotation: 0 }, L: LL, polar: true }, 1);
+  check(Math.abs(om.pnGoboMove[0] - 1) < 1e-6 && Math.abs(om.pnGoboOmni[0] - 1.2) < 1e-6 && Math.abs(om.pnGoboOmni[1] - Math.PI / 4) < 1e-6 && om.pnGoboFxA[0] === 0,
+    `Omni: spin in copies' widths, Pulse's scale and Swirl's twist on its own map (the warp's Swirl off) (${[...om.pnGoboMove]}, ${[...om.pnGoboOmni]})`);
   // The bulb's blur (0.38): a share of the shadows' soft edge over the image's size on the floor, stepped.
   { const lamp = bulbSoften({ px: 25 }, 600, 100), big = bulbSoften({ px: 100 }, 600, 100), near = bulbSoften({ px: 26 }, 600, 100);
     const dir1 = bulbSoften({ deg: 1 }, 600, 100), dir10 = bulbSoften({ deg: 10 }, 600, 100);
@@ -132,7 +137,7 @@ const frame = { cx: 0, cy: 0, ux: 1, uy: 0, a: 25, b: 25 };   // one copy 50 px 
 const M = projMap(L, frame);
 const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const page = await browser.newPage();
-const run = (tile, fx = [0, 1], fs = out, mask = null, cut = 0) => page.evaluate(([fs, A, B, tile, fx, mask, cut]) => {
+const run = (tile, fx = [0, 1], fs = out, mask = null, cut = 0, warp = null) => page.evaluate(([fs, A, B, tile, fx, mask, cut, warp]) => {
   const N = 64, cv = document.createElement("canvas"); cv.width = cv.height = N;
   const gl = cv.getContext("webgl", { preserveDrawingBuffer: true });
   const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return gl.getShaderParameter(o, gl.COMPILE_STATUS) ? [o, null] : [o, gl.getShaderInfoLog(o)]; };
@@ -155,6 +160,9 @@ const run = (tile, fx = [0, 1], fs = out, mask = null, cut = 0) => page.evaluate
   gl.uniform2fv(gl.getUniformLocation(p, "pnGoboB"), B);
   gl.uniform2fv(gl.getUniformLocation(p, "pnGoboFx"), fx);
   gl.uniform1f(gl.getUniformLocation(p, "pnGoboCut"), cut);
+  gl.uniform3fv(gl.getUniformLocation(p, "pnGoboOmni"), [1, 0, 0.8]);
+  const W = warp ?? { A: [0, 0.8, 0, 1], B: [0, 1, 0, -1], C: [0.5, 0.5, 1, 1] };
+  gl.uniform4fv(gl.getUniformLocation(p, "pnGoboFxA"), W.A); gl.uniform4fv(gl.getUniformLocation(p, "pnGoboFxB"), W.B); gl.uniform4fv(gl.getUniformLocation(p, "pnGoboFxC"), W.C);
   if (mask) {
     // Soft Shadows' mask: one texel, m.r = how shadowed; penumbraEnabled = 2 - shadow darkness.
     gl.activeTexture(gl.TEXTURE1);
@@ -169,7 +177,7 @@ const run = (tile, fx = [0, 1], fs = out, mask = null, cut = 0) => page.evaluate
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   const px = new Uint8Array(N * N * 4); gl.readPixels(0, 0, N, N, gl.RGBA, gl.UNSIGNED_BYTE, px);
   return { px: [...px] };
-}, [fs, [...M.pnProjA], [...M.pnProjB], tile, fx, mask, cut]);
+}, [fs, [...M.pnProjA], [...M.pnProjB], tile, fx, mask, cut, warp]);
 // Light square: 200 px over 64 texels. World (wx, wy) → texel.
 const at = (res, wx, wy) => { const i = Math.floor((wx + 100) / 200 * 64), j = Math.floor((wy + 100) / 200 * 64), o = (j * 64 + i) * 4; return [res.px[o], res.px[o + 1], res.px[o + 2]]; };
 const tiled = await run(1), single = await run(0), dimmer = await run(1, [0, 0.5]), singleBright = await run(0, [0, 4]);
@@ -217,7 +225,31 @@ const shadowA = await run(1, [0, 3], softFirst, { r: 255, enabled: 1.2 }), shado
 const litSoft = await run(1, [0, 1], goboFirst, { r: 0, enabled: 1.2 });
 // 0.50.13: the background layer at Brightness 0 (pnGoboCut 1): no image at all; halfway (0.5): half of it.
 const cutAll = await run(1, [0, 1], out, null, 1), cutHalf = await run(1, [0, 1], out, null, 0.5);
+// 0.50.25: the warp in the gobo shader against kit fx.js's CPU twin (Swirl 120°, Ripple 0.8, travelling).
+const fxm = await import("../kit/fx.js");
+const WU = fxm.fxUniforms({ swirl: 120, swirlRadius: 1, ripple: 0.8, rippleSize: 0.25, rippleAngle: 30 }, 0.7, { w: 0.5, h: 0.5 });
+const warped = await run(1, [0, 1], out, null, 0, WU);
 await browser.close();
+{
+  // Checker 2 × 2 (red top-left: texel (0,0) red, (1,0) blue, (0,1) blue, (1,1) red), repeating; nearest filtering.
+  const colourAt = q => { const i = Math.floor(((q.x % 1) + 1) % 1 * 2), j = Math.floor(((q.y % 1) + 1) % 1 * 2); return (i + j) % 2 === 0 ? "red" : "blue"; };
+  let agree = 0, n = 0;
+  for (let j = 4; j < 64; j += 6) for (let i = 4; i < 64; i += 6) {
+    const ux = (i + 0.5) / 64, uy = (j + 0.5) / 64;
+    const q = { x: M.pnProjA[0] * ux + M.pnProjA[1] * uy + M.pnProjB[0], y: M.pnProjA[2] * ux + M.pnProjA[3] * uy + M.pnProjB[1] };
+    const w = fxm.fxWarpU(q, WU);
+    // Skip samples within a hair of a checker edge (filtering may go either way there).
+    const fx2 = x => Math.abs(((x * 2) % 1 + 1) % 1 - 0.5);
+    if (fx2(w.x) > 0.46 || fx2(w.y) > 0.46) continue;
+    const o = (j * 64 + i) * 4, px = warped.px ? [warped.px[o], warped.px[o + 1], warped.px[o + 2]] : [0, 0, 0];
+    const got = px[0] > px[2] ? "red" : "blue";
+    n++; if (got === colourAt(w)) agree++;
+  }
+  let moved = 0;
+  for (let o = 0; o < 64 * 64 * 4; o += 4) if (Math.abs((warped.px?.[o] ?? 0) - (tiled.px?.[o] ?? 0)) > 100) moved++;
+  check(moved > 40, `the warp moves the image (${moved} texels changed)`);
+  check(!warped.error && n > 40 && agree === n, `the gobo shader's warp matches kit fx.js's CPU twin (${agree} of ${n} samples)${warped.error ? " " + warped.error : ""}`);
+}
 const errs = [tiled, single, shadowA, shadowB, litSoft].map(r => r.error).filter(Boolean);
 if (errs.length) check(false, `GLSL: ${errs.join(" | ")}`);
 else {

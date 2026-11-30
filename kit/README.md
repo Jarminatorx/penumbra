@@ -1,4 +1,4 @@
-# Panel kit (v1, revision 1.6.5)
+# Panel kit (v1, revision 1.8.0)
 
 The compact config-panel look and behaviour shared by Penumbra (lights, `pn`), Slow Doors (walls, `sd`), Penumbra – Wall Murals (walls, `pwm`) and Heightmaps (regions, `hm`). It came out of Penumbra's light panel, which is now built on it with no visible change.
 
@@ -29,7 +29,7 @@ kit.installStyles();
 
 `createKit` also takes `tooltipDelay` (ms before a (?) tooltip shows; default 150, Foundry's own is 500).
 
-Remember to add `kit/` to the module's release zip.
+Remember to add `kit/` to the module's release zip: all of it (`kit.js`, `preview.js` since 1.7.0, `fx.js` since 1.8.0; `kit.js` imports the other two).
 
 ## What's in it
 
@@ -67,6 +67,8 @@ Remember to add `kit/` to the module's release zip.
 | `kit.menu.open(x, y, items)`, `kit.menu.close()` | The menu itself. Items are `{info, label}` or `{label, icon, disabled, action}`. |
 | `kit.menu.copyItem(el, value, label)`, `kit.menu.pasteItem(el, {some, none}, show)` | Copy and paste between fields (this client). One clipboard for every module's kit (1.6.4): copy in Slow Doors, paste in Murals. |
 | `kit.setFieldValue(el, v)` | Sets a field as if the user typed it, firing input and change events. |
+| `kit.preview.define({ draw, handle, … })` | A preview card in a sheet section and its pop-out window, two views of one controller per open sheet (1.7.0). See *Preview card and window* below. |
+| `kit.rows.fx(name, values, { only, text, hints, follow })` | The image-motion rows (Spin, Drift, Direction, Pulse, Swirl, Ripple, Tile), the same ranges and labels in every panel (1.8.0). See *Image motion* below. |
 
 ### Weighted slider
 
@@ -130,6 +132,79 @@ Hooks.on("renderSettingsConfig", (app, element) => {
 - **The kit owns the row's layout** (a grid, its first line the kit's control height, not Foundry's 32px: title and control on the first line, the description line across both columns under them, the row as tall as its content), so Foundry's own rules can't squeeze it onto one line. If a row still comes out shorter than its line, the console says so once (`panel kit … a Game Settings row is shorter than its description line`) with what Foundry set: send that to the UI chat. The rows' spacing is `!important` (1.6.5), so nothing restyling the window later (after a click) changes it; if it still changes, the console says so once (`… Game Settings rows changed spacing after a click`), with what changed.
 - `skip(id, row)` leaves a row as Foundry has it. Safe on every render.
 
+### Preview card and window (1.7.0, `preview.js`)
+
+A card in a sheet section (a canvas the module draws, beside the module's rows) that is also a handle, and a pop-out window with a big card, a toolbar and a side panel. Both are views of one **controller** per open sheet, and the sheet stays the one source of truth: the card and the window keep no values, every change goes into the sheet's own fields by name, as if typed there. From Wall Murals 0.21.2's Placement card and preview window; Penumbra's gobos are the second user. The kit knows nothing about walls or lights.
+
+```js
+// Once, at load: what the card draws and how a gesture becomes fields.
+export const pv = kit.preview.define({
+  id: "pwm-preview", storeKey: `${MODULE_ID}.preview`,           // the window's id; per client: .position, .view
+  title: ctl => L("PreviewTitle"), label: ctl => wallName(ctl),   // window title; "Following · <label>"
+  text: { tip: L("PreviewTip"), cardTip: L("CardTip"), popOut: L("PopOut"), … },
+  views: [{ id: "mode", options: [{ value: "lit", label: L("ViewLit") }, { value: "image", label: L("ViewImage") }] },
+          { id: "eye", label: L("EyeLine"), icon: "fa-solid fa-eye", default: true },
+          { id: "snap", label: L("Snap"), icon: "fa-solid fa-magnet", default: true }],
+  toolbar: [{ id: "reset", label: L("Reset"), icon: "fa-solid fa-arrow-rotate-left", run: ctl => ctl.reset() }],
+  cardButtons: [{ id: "reset", icon: "fa-solid fa-arrow-rotate-left", hint: L("ResetPlacement"), run: ctl => ctl.reset() }],
+  panel: ctl => /* kit rows carrying the sheet's field names */,
+  draw: (canvas, ctx) => ({ inner, scale, marks, size, readout, note, moving }),
+  handle: { begin, drag, end, scale, turn, nudge }
+});
+// In the section's markup: the card column, the module's rows beside it.
+kit.ui.sub("pwm:placement", L("PlacementLegend"), pv.cardHtml({ side: placementRowsHtml }), { grid: false })
+// After the section is in the window, on every render:
+const ctl = pv.bind(app, { root: section, name: k => `flags.${MODULE_ID}.mural.${k}`, reset: ctl => resetPlacement() });
+```
+
+**The draw contract.** `draw(canvas, ctx)` sizes and draws the canvas (no text in it: text goes in marks or the readout) and returns what the kit needs:
+- `ctx`: `where` (`"card"` or `"window"`), `width` and `height` (the pixels to draw at: the window's are capped at 640 a side, 320 while something moves, then the full card 150 ms after; the card's are its column's width and `card.height`, 320), `draft`, `now` (ms, while playing; else null), `playing`, `view` (the switches; the card's come from each view's `cardDefault`, else `default`, and Snap is off unless `card: { snap: true }`), `ctl`, `guides` (what the handle last returned), `px` (display pixels per canvas pixel, window).
+- returns `inner: { x, y, w, h }` (the subject's box, canvas pixels: drags are measured against it); `scale` (canvas pixels per scene unit, so deltas come in scene units too); `marks` (SVG over the canvas: a function `({ px, W, H }) => svg` in display pixels, crisp at any size, or a string in canvas pixels); `size` (the readout on the card's bar and the window, "20 × 12 ft"), `readout` (the window's line), `note` (a warning line under the card), `moving` (it has motion: Play shows, and while playing the card redraws about 15 times a second).
+
+**The handle.** Drag, scroll, Shift + scroll and keys on either card. Each pointer move is measured in the pointer's own space: the canvas's box on screen at that move (it includes Foundry's interface scale, a CSS zoom, a scaled window) and the latest drawing (a draft redraw mid-drag changes its pixels), so the subject follows the pointer 1 : 1. The module turns the gesture into its own fields:
+- `begin(ctl, { point })` → a state (e.g. the starting offsets); `drag(ctl, e)`; `end(ctl, { state })`. `e`: `state`; this move `dx`, `dy` (scene units) and `px`, `py` (canvas pixels); since the start `tx`, `ty` (scene units) and `sx`, `sy` (shares of the subject's box); `point` and `start` (the pointer from the box's middle: `x`, `y` scene units, `sx`, `sy` shares; for turning round a centre); `scale`, `inner`, `draw` (the latest draw's result); `near` (6 screen pixels as `px`, `scene`, `x` / `y` shares: how near counts for snapping); `snap` (the Snap switch, Alt held = off), `alt`, `shift`. Return `{ snapText, guides }` to show the snap chip and pass guides to the next draw.
+- `scale(ctl, { dir, factor, snap, source })` (scroll, + / −), `turn(ctl, { dir, by, snap, source })` (Shift + scroll: 15° with Snap, 5° without, 1° with Alt; [ / ]: 1°, Shift 15°), `nudge(ctl, { x, y, shift })` (arrow keys). Leave one out and that gesture does nothing.
+- Helpers: `kit.preview.snapAxis(v, half, rotated, thr, labels)`, `snapTo(v, targets, thr)`, `turn(r, by, snap)`, `scaleStep(s, f, snap)`.
+- **Saving:** during a gesture `ctl.set` fires `input` only; `change` fires once per field when it ends (release; 300 ms after the last scroll or key). A module that saves on change saves once.
+
+**The controller** (`pv.bind` returns it; one per sheet, kept across re-renders): `field(key)` (the sheet's field, found by name anywhere in the window, another tab too), `value(key)` (`kit.fieldValue`), `num(key, dflt)` (blank: `dflt`, the bind's `defaults[key]`, the placeholder, 0), `values()`, `set(patch)` (keys → `name(key)`), `setRaw(name, value, type)`, `commit()`, `reset()`, `playing`, `changed()` (call it when something outside the fields changes the card: the document saved, a token selected), `subscribe(fn)` (`"values"`, `"bind"`, `"play"`, `"close"`), `doc`, `alive`.
+- `bind(app, impl)`: `root` (the section; the card is found in it; while it's on the page the sheet counts as open), `name(key)`, `defaults`, optional `field`, `value`, `num`, `values`, `reset(ctl)`, `live()` (false: edits outside `root` don't redraw, e.g. while the section's on box is off), `doc`, `scope`.
+- Any input or change in the sheet redraws the card (once a frame) and refreshes the window. Clicking or focusing a sheet makes it the one the window follows.
+- `pv.drop(app)` when the sheet closes (the kit also does it on Foundry's `closeApplicationV2` hook); `pv.control(app)`, `pv.active()`, `pv.onActive(fn)`, `pv.touch(ctl)`.
+
+**No drawing while hidden:** a card in a closed tab, a collapsed section or a minimised window draws nothing (it checks before each draw) and draws once when shown again (resize and intersection observers). The sheet's card doesn't play while the window shows its sheet: one animated card at a time.
+
+**The window** (`pv.open(ctl)`): an ApplicationV2 window, resizable, its place and size remembered per client; one per `define`. It follows the sheet used last unless pinned; when its sheet closes it moves to the one used before, else says no sheet is open. Toolbar: the module's buttons, Play (when the drawing moves), the view switches (on / off, or `options` as a two-way toggle; remembered per client), "Following · <label>" and the pin. The side panel is `panel(ctl)`'s kit rows (rows straight in it line up as a kit grid; `kit.ui.sub` groups collapse), wired by `kit.ui.finish`; it mirrors the sheet by field name: a change in it sets the sheet's field with the same event, the sheet's changes come back (not into a field being typed in), and a field dimmed in the sheet (`<p>-na` on its row or sub-group) or disabled there is dimmed or disabled here. `panelWired(panel, ctl)` and `panelRefresh(panel, ctl)` for the module's own extras (a link button, a note in a sub-group's title). `size: { width, height }` (820 × 520), `panelWidth` (260).
+
+**The card's layout** (`cardHtml({ side, sideGrid, tip })`): the card column (canvas, a bar with pop-out, the module's `cardButtons`, Play and the size readout, the tip, the note line) and `side` beside it (as it is; `sideGrid: true` puts kit rows in a kit grid). Below 380 px of its own width it stacks, the card on top.
+
+Classes: `<p>-pv-place`, `<p>-pv-card`, `<p>-pv-card-canvas`, `<p>-pv-card-bar`, `<p>-pv-card-size`, `<p>-pv-card-tip`, `<p>-pv-card-note`, `<p>-pv-side`; the window's `<p>-preview-app`, `<p>-pv-bar`, `<p>-pv-area`, `<p>-pv-canvas`, `<p>-pv-dims` (the marks), `<p>-pv-snap` (the chip), `<p>-pv-panel`, `<p>-pv-follow`. Buttons carry `data-<p>-pv="<id>"`.
+
+Not built yet (Murals' list): zoom and pan of the window's view (Ctrl + scroll, middle-drag).
+
+### Image motion (1.8.0, `fx.js`)
+
+The motions Penumbra's gobos and Wall Murals share, as pure maths (no Foundry, DOM or PIXI): `import * as fx from "../kit/fx.js"`. Where an image is read, and its placement (Offset, Scale, Rotation, Fit), stay each module's. Agreed in `panel-kit/FX-LIBRARY.md` (Penumbra's answers). Two halves:
+
+1. **`fxMove(look, t, size)`** (CPU, once a frame): Pulse, Spin and Drift as one affine map in image space, for the module to compose with its own placement (`map.after(ownMap)`) and send as its uniforms: nothing per pixel. `map.apply(q)`; the parts too (`scale`, `angle`, `shift`) for a module that moves its placement instead.
+2. **`FX_WARP_GLSL`** (per pixel): Swirl, then Ripple, then Tile. One uniform test skips the warp when both are 0.
+   ```glsl
+   // once in the shader: FX_WARP_GLSL, and fxUniformsGlsl("uFx") (or your own names)
+   float k; vec2 q2 = fxTile(fxWarp(q, uFxA, uFxB, uFxC, k), uFxTile);   // then read the image at q2; light × k
+   ```
+   Each frame send `fxUniforms(look, t, size, map)`'s `A`, `B`, `C` (vec4s) and `tileIndex(look.tile)`. **`fxWarpU(q, uniforms)`** is the same step for step on the CPU (tests and the preview card), and **`fxWarp(q, look, t, size)`** from a look; `fxFrame(look, t, size)` gives the map, the uniforms and `moving` at once.
+
+- **Image space** `q`: 0–1 across one copy of the image, its middle (0.5, 0.5), before tiling. `size = { w, h }`: one copy in grid squares, so speeds and Ripple's wavelength read the same on a 5 ft gobo and a 40 ft wall, and turns keep their shape on an image that isn't square. Directions as Rotation's: positive turns clockwise on screen.
+- **The order:** the module's placement, Pulse (about the middle), Spin (about it), Drift (along the image's own axes as Rotation sets them: Spin doesn't steer it; only while it tiles, wrapped to one copy, two with mirror) → Swirl → Ripple → Tile.
+- **Swirl** twists towards the *whole* image's middle, the frame's (it stays there while Drift slides the pattern through it), never each copy's. Its reach: `swirlRadius` of half the image. **Swirl speed** keeps winding it.
+- **Ripple:** `ripple` 0–1, `rippleSize` (one wave, squares), `rippleSpeed` (waves a second; 0 still), `rippleAngle` (blank: standing waves both ways; an angle: one travelling wave that way). It pushes at most `RIPPLE_AMP` (0.06) × the wavelength, and dims the troughs by up to `RIPPLE_SHIMMER` (0.25): `k`.
+- **Tile:** `"off"` (outside 0–1 is the module's Fill), `"repeat"`, `"mirror"` (every other copy flipped: no seams). `tileOf(v, repeat)` reads old booleans (`true` → repeat).
+- **Clock:** `fxTime({ now, epoch, id })`: seconds on this client's clock (default since the page loaded) plus `phaseOf(id)` so neighbours don't move in step. Keep t small: Swirl speed isn't wrapped (a wrap would jump), and after an hour of t a shader's 32-bit floats are within about 0.0005 of an image of the CPU's; never pass `Date.now()` since 1970.
+- **Helpers** for Penumbra's Omni map: `pulseScale(look, t)`, `swirlFalloff(r, radius)`. Also `fxLook(o)` (every key, clamped to `FX_RANGES`, `FX_DEFAULTS` filled), `fxMoving(o)`, `FX_KEYS`, `FX_TEXT` (English labels, hints, option names).
+- **Motion never changes what a player can make out:** sight, token tests and fog read the still image (shared rule 1).
+
+**The rows:** `kit.rows.fx(name, values, opts)` builds kit rows for every key (or `only: [...]`, in that order): sliders with `FX_RANGES`' ranges, the defaults as placeholders, Pulse / Swirl size / Ripple as % rows (the field keeps 0–1), Ripple direction's far right “Standing” (blank), Pulse shape and Tile as selects. `name`: a field-name prefix (`"flags.penumbra.gobo."`) or `k => name`. `text: k => …` for your own (localized) labels, hints and options by `FX_TEXT`'s keys (`"spin"`, `"spinHint"`, `"tile_mirror"`). Drift and Direction carry `data-<p>-types="repeat,mirror"`: `kit.followSelect(root, section, '[name="<Tile's field>"]')` dims them while Tile is off. `kit.ui.row` takes `attrs` for this (1.8.0). Wired by `ui.finish`. Rows have classes `<p>-fx-<key>`.
+
 ### Markup it styles
 
 - A section: `<fieldset class="<p>-section" data-<p>-key="…"><legend>…</legend><div class="<p>-grid">rows…</div></fieldset>`.
@@ -156,6 +231,8 @@ And in Slow Doors, waiting for a second panel: the macro entry list (rows of sel
 ## Version
 
 Revisions (`KIT_REVISION`, also on the injected style sheet as `data-kit-revision`):
+- 1.8.0 (2026-11-30): `fx.js` (new file): the image motions Penumbra's gobos and Wall Murals share. `fxMove` (Pulse, Spin, Drift as one map a frame, on the CPU), `FX_WARP_GLSL` (Swirl, then Ripple, then Tile off / repeat / mirror, per pixel; skipped when both are 0) and its CPU twin `fxWarp` (the GPU matches it: tested). Ripple has Size, Speed and Direction; Swirl and Pulse are new; Mirror tile. `kit.rows.fx`: the same motion rows in every panel. `ui.row` takes `attrs`.
+- 1.7.0 (2026-11-30): `kit.preview` (new file `preview.js`): the in-sheet preview card and its pop-out window, from Wall Murals 0.21.2, for Murals and Penumbra's gobos. One controller per sheet; fields set by name anywhere in the sheet (another tab too); the drag measured in the pointer's own space (follows 1 : 1 at any interface scale); `input` while moving, one `change` at the end; nothing drawn while hidden; the window's panel mirrors the sheet's dimming.
 - 1.6.5 (2026-11-27): Game Settings spacing holds: it no longer jumps wider after the first click (Foundry's or another module's rules took the rows back once the window was touched). Halfway between the two: title to its line 7px, settings 16px apart. A console note if a click still changes it.
 - 1.6.4 (2026-11-24): Game Settings rows tighter: their first line at the kit's control height (Foundry's 32px held it taller), title to its line 4px, settings 10px apart. `menu.basic`: a ready-made Copy / Paste / Reset menu; one clipboard for every module's kit; a sub-group's title opens the section menu; one menu per right-click. `makeDialogCollapsibles` leaves other modules' kit sections alone (the Mural legend's doubled arrow).
 - 1.6.3 (2026-11-23): Game Settings rows can no longer spill into the next row (Foundry v14 held them to one line's height): the kit lays the row out itself, as a grid as tall as its content, with a console note if a row still comes out short. A pixel tighter: rows 2px apart (was 3), settings 12px (was 14). Sub-group titles indented (`--<p>-sub-indent`); a dimmed sub-group keeps its title brighter than its rows.

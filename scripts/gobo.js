@@ -43,6 +43,18 @@
  */
 import { MODULE_ID, lightKind, wrapPath, softHooks, applyFilterLevel } from "./shared.js";
 import { projMap, goboShaderFor, setGoboUniforms } from "./projection.js";
+import * as fx from "../kit/fx.js";
+import { kit } from "./panel.js";
+import { goboPreview, setPanelRows } from "./gobo-preview.js";
+
+/** The preview card's definition (made on first use), guarded: a sheet without it still works. */
+const previewApi = () => { try { return goboPreview(); } catch (err) { console.error(`${MODULE_ID} | gobo preview`, err); return null; } };
+// The preview window's side panel: the Gobo tab's rows for the light it follows (the sheet's values).
+setPanelRows(ctl => {
+  const doc = ctl?.doc, kind = lightKind(doc);
+  const r = goboRows(kit.ui, kind === "target" ? "spot" : kind, { ...(doc?.flags?.[MODULE_ID]?.gobo ?? {}) });
+  return `<div class="pn-grid">${r.place}${r.rest}</div>${r.motion}`;
+});
 
 export const GOBO_MAX = 1024;
 export const GOBO_DEFAULTS = { image: "none", path: "", scale: 6, zoom: 1, tile: false, blur: 0, gain: 1, strength: 1, projection: "omni", copies: 6, spin: 0, drift: 0, driftAngle: 0, offsetX: 0, offsetY: 0, rotation: 0 };
@@ -58,15 +70,19 @@ export function goboConfig(doc) {
   cfg.scale = Math.max(0.25, Number(cfg.scale) || GOBO_DEFAULTS.scale);
   cfg.strength = Math.min(1, Math.max(0, Number(cfg.strength ?? 1)));
   cfg.zoom = Math.min(8, Math.max(0.1, Number(cfg.zoom) || 1));
-  cfg.tile = cfg.tile === true || cfg.tile === "true";
   cfg.blur = Math.min(1, Math.max(0, Number(cfg.blur) || 0));
   const gain = Number(cfg.gain);
   cfg.gain = Number.isFinite(gain) ? Math.min(4, Math.max(0, gain)) : 1;
   cfg.projection = cfg.projection === "flat" ? "flat" : "omni";
   cfg.copies = Math.min(48, Math.max(1, Math.round(Number(cfg.copies) || GOBO_DEFAULTS.copies)));
-  cfg.spin = Number(cfg.spin) || 0;
-  cfg.drift = Number(cfg.drift) || 0;
-  cfg.driftAngle = Number(cfg.driftAngle) || 0;
+  // Motion (0.50.25, kit fx.js): Pulse, Spin, Drift (+ Direction), Swirl, Ripple and Tile (off / repeat / mirror),
+  // clamped to fx.js's ranges. Directional lights and point lights always repeat: their Off reads as Repeat.
+  const repeats = lightKind(doc) === "directional" || lightKind(doc) === "point";
+  const look = fx.fxLook({ ...g, tile: fx.tileOf(g.tile) });
+  if (repeats && look.tile === "off") look.tile = "repeat";
+  cfg.fx = look;
+  cfg.tile = look.tile;
+  cfg.spin = look.spin; cfg.drift = look.drift; cfg.driftAngle = look.driftAngle;
   // Placement (0.50.23): Offset X / Y in shares of one image (1 = a whole image's width / height), Rotation in degrees.
   const off = v => Math.min(4, Math.max(-4, Number(v) || 0));
   cfg.offsetX = off(cfg.offsetX); cfg.offsetY = off(cfg.offsetY);
@@ -331,9 +347,10 @@ const PREPARED_MAX = 24;
  * Repeating, with mipmaps (no shimmer when the image is small on screen), or
  * without (round a point light: the angle's seam would pick the blurriest level along a line).
  */
-function repeat(texture, mip = true) {
+function repeat(texture, mip = true, mirror = false) {
   const base = texture?.baseTexture;
-  if (base) { base.wrapMode = PIXI.WRAP_MODES.REPEAT; base.mipmap = mip ? (PIXI.MIPMAP_MODES?.ON ?? 1) : (PIXI.MIPMAP_MODES?.OFF ?? 0); base.update?.(); }
+  // Mirror tile (0.50.25): the texture's own mirrored wrap (seamless, and no mipmap seam a fract() in the shader would leave).
+  if (base) { base.wrapMode = mirror ? (PIXI.WRAP_MODES.MIRRORED_REPEAT ?? PIXI.WRAP_MODES.REPEAT) : PIXI.WRAP_MODES.REPEAT; base.mipmap = mip ? (PIXI.MIPMAP_MODES?.ON ?? 1) : (PIXI.MIPMAP_MODES?.OFF ?? 0); base.update?.(); }
   return texture;
 }
 /** Its own texture of the same pixels (a separate base texture: mipmaps are per base texture). */
@@ -345,11 +362,11 @@ function twin(texture, mip) {
 /** The nearest power of two (mipmaps and repeat on any GPU). */
 const pow2 = v => 2 ** Math.max(0, Math.round(Math.log2(Math.max(1, v))));
 
-function canvasTexture(draw, w, h, mip = true) {
+function canvasTexture(draw, w, h, mip = true, mirror = false) {
   const c = document.createElement("canvas");
   c.width = w; c.height = h;
   draw(c.getContext("2d"));
-  return repeat(PIXI.Texture.from(c), mip);
+  return repeat(PIXI.Texture.from(c), mip, mirror);
 }
 
 /** Once an image has loaded: lighting again, so lights pick it up. */
@@ -414,6 +431,20 @@ function imageOf(cfg) {
     ui?.notifications?.warn?.(game.i18n.format("PENUMBRA.Gobo.LoadError", { path: cfg.path }));
   });
   return entry;
+}
+
+/** A gobo's image pixels ({ px, w, h }; null while a custom image loads, px null when it can't be read): the preview card. */
+const builtinPx = new Map();
+export function goboPixels(cfg) {
+  if (!cfg) return null;
+  // Built-ins straight from their pixels (no texture needed for the card).
+  if (BUILTIN_GOBOS.includes(cfg.image)) {
+    const size = cfg.image === "leaves" ? 256 : 512;
+    if (!builtinPx.has(cfg.image)) builtinPx.set(cfg.image, { px: builtinPixels(cfg.image, size), w: size, h: size });
+    return builtinPx.get(cfg.image);
+  }
+  const img = imageOf(cfg);
+  return img && !img.loading ? img : null;
 }
 
 /** Free the least recently used prepared copies past PREPARED_MAX that no light shows. */
@@ -490,11 +521,12 @@ function preparedOf(cfg, mip, slide, source, soften = 0, slot = 0) {
   if (!img.px) return { texture: mip ? img.texture : (img.flat ??= twin(img.texture, false)), mean: averages.get(cfg.image === "custom" ? `custom:${cfg.path}` : cfg.image) ?? [1, 1, 1] };
   // The gobo's own Blur and its bulb's (0.38), added as two blurs add.
   const frac = Math.min(0.3, Math.hypot(blurFraction(cfg.blur), soften || 0));
-  const key = [cfg.image === "custom" ? `custom:${cfg.path}` : cfg.image, frac.toFixed(4), cfg.saturation || 0, cfg.contrast || 0, mip ? 1 : 0, slide ? 0 : 1].join("|");
+  const mirror = !slide && cfg.tile === "mirror";
+  const key = [cfg.image === "custom" ? `custom:${cfg.path}` : cfg.image, frac.toFixed(4), cfg.saturation || 0, cfg.contrast || 0, mip ? 1 : 0, slide ? 0 : 1, mirror ? "m" : ""].join("|");
   let e = prepared.get(key);
   if (!e) {
     const out = preparePixels(img.px, img.w, img.h, { frac, wrap: !slide, saturation: cfg.saturation, contrast: cfg.contrast });
-    e = { texture: canvasTexture(ctx => ctx.putImageData(new ImageData(out.px, out.w, out.h), 0, 0), out.w, out.h, mip), mean: out.mean, used: 0 };
+    e = { texture: canvasTexture(ctx => ctx.putImageData(new ImageData(out.px, out.w, out.h), 0, 0), out.w, out.h, mip, mirror), mean: out.mean, used: 0 };
     prepared.set(key, e);
   }
   e.used = Date.now();
@@ -560,7 +592,7 @@ export function directionalGoboFrame(doc, dir) {
 /**
  * Where the image is placed in its frame (0.50.23): moved by Offset X / Y (shares of one image, along the frame's
  * own axes: X along `u`, Y across it) and turned by Rotation round its new middle. Spin and Drift then move it from
- * there (movedFrame). Unchanged when all three are 0.
+ * there (motionAt, kit fx.js). Unchanged when all three are 0.
  */
 export function placedFrame(frame, cfg) {
   if (!frame || !cfg || (!cfg.offsetX && !cfg.offsetY && !cfg.rotation)) return frame;
@@ -584,26 +616,58 @@ export function goboValues(doc, L, frame, { tile = false, source = null } = {}) 
   // reloading): keep what it showed (switching it off for a frame was a flicker).
   if (!frame) return keep(source);
   frame = placedFrame(frame, cfg);
-  const tiled = tile || cfg.tile;
+  if (tile && cfg.fx.tile === "off") cfg.fx = { ...cfg.fx, tile: "repeat" };
+  const tiled = cfg.fx.tile !== "off";
   // The image's size on the floor: the frame's narrower side. A directional light (parallel): one image. A lamp or
   // spotlight: sharper near it, softer towards its edge (two images, mixed by distance), a little brighter near it.
   const span = 2 * Math.min(Math.abs(frame.a), Math.abs(frame.b));
   const parallel = lightKind(doc) === "directional";
-  const nf = parallel ? { near: preparedOf(cfg, true, !tiled, source, softenOf(source, span), 0), far: null } : nearFar(cfg, true, !tiled, source, span);
+  const tcfg = { ...cfg, tile: cfg.fx.tile };
+  const nf = parallel ? { near: preparedOf(tcfg, true, !tiled, source, softenOf(source, span), 0), far: null } : nearFar(tcfg, true, !tiled, source, span);
   const texture = nf.near?.texture ?? null;
   if (!texture) return keep(source);
-  const moving = !!(cfg.spin || (cfg.drift && tiled));
-  // Spinning / drifting: placed where it is now, as the ticker places it each frame. Placed at its start (the
-  // frame unmoved), every uniform update in between (a slider, a drag) showed it jump back for a frame.
-  const m = projMap(L, moving ? movedFrame(frame, cfg, nowSeconds(), tiled) : frame);
+  const a = { cfg, L, frame, polar: false, id: doc?.id ?? null };
+  const moving = fx.fxMoving(cfg.fx);
   if (source) {
-    if (moving) animated.set(source, { cfg, L, frame, tiled, polar: false });
+    if (moving) animated.set(source, a);
     else animated.delete(source);
   }
-  const out = { pnGoboOn: cfg.strength, pnGobo: texture, pnGoboA: m.pnProjA, pnGoboB: m.pnProjB, pnGoboTile: tiled ? 1 : 0,
-    pnGoboFx: new Float32Array([cfg.blur, cfg.gain]), pnGoboMode: 0, ...nearFarUniforms(nf.far, parallel ? 0 : GOBO_NEAR_GAIN) };
+  const out = { pnGoboOn: cfg.strength, pnGobo: texture, pnGoboTile: tiled ? 1 : 0,
+    pnGoboFx: new Float32Array([cfg.blur, cfg.gain]), pnGoboMode: 0, ...nearFarUniforms(nf.far, parallel ? 0 : GOBO_NEAR_GAIN), ...motionAt(a, nowSeconds(a.id)) };
   if (source) lastGood.set(source, out);
   return out;
+}
+
+/*
+ * Motion (0.50.25, kit fx.js): Pulse, Spin and Drift as one map a frame on the CPU, composed with the gobo's own
+ * (its frame, placed by Offset and Rotation); Swirl and Ripple per pixel (the warp's uniforms). One copy's size in
+ * grid squares, so speeds and Ripple's wavelength read the same on any light.
+ */
+const gridSize = () => canvas?.dimensions?.size ?? 100;
+/** A frame's image map (light square → image) as fx.js's { a, b, c, d, tx, ty }. */
+function frameMap(L, frame) {
+  const m = projMap(L, frame);
+  return { a: m.pnProjA[0], c: m.pnProjA[1], b: m.pnProjA[2], d: m.pnProjA[3], tx: m.pnProjB[0], ty: m.pnProjB[1] };
+}
+/** The uniforms a moving (or still) gobo needs at time t. */
+export function motionAt(a, t) {
+  const g = gridSize();
+  if (a.polar) {
+    const look = a.cfg.fx, r = Math.max(1, a.L.r);
+    // Round the light: one copy is the circle's share across and the radius up.
+    const size = { w: 2 * Math.PI * r / Math.max(1, a.cfg.copies) / g, h: r / g };
+    const turn = (((look.spin * t + (a.cfg.rotation || 0)) / 360) * a.cfg.copies) % Math.max(1, a.cfg.copies);
+    const out = ((look.drift * g * t) / r) % 1;
+    const U = fx.fxUniforms({ ...look, swirl: 0, swirlSpeed: 0 }, t, size);
+    return { pnGoboMove: new Float32Array([turn, out]), pnGoboOmni: new Float32Array([fx.pulseScale(look, t), (look.swirl + look.swirlSpeed * t) * Math.PI / 180, look.swirlRadius]),
+      pnGoboFxA: new Float32Array(U.A), pnGoboFxB: new Float32Array(U.B), pnGoboFxC: new Float32Array(U.C), pnGoboFxTile: fx.tileIndex(look.tile) };
+  }
+  const size = { w: 2 * Math.abs(a.frame.a) / g, h: 2 * Math.abs(a.frame.b) / g };
+  const map = fx.fxMove(a.cfg.fx, t, size);
+  const m = map.after(frameMap(a.L, a.frame));
+  const U = fx.fxUniforms(a.cfg.fx, t, size, map);
+  return { pnGoboA: new Float32Array([m.a, m.c, m.b, m.d]), pnGoboB: new Float32Array([m.tx, m.ty]),
+    pnGoboFxA: new Float32Array(U.A), pnGoboFxB: new Float32Array(U.B), pnGoboFxC: new Float32Array(U.C), pnGoboFxTile: fx.tileIndex(a.cfg.fx.tile) };
 }
 
 /** The gobo values a light source last showed (kept through a step with no frame or image). */
@@ -637,11 +701,12 @@ export function pointGoboValues(doc, source) {
   if (!prep?.texture) return keep(source);
   // One image height from the bulb to the light's edge, stretched towards the edge by the light's height.
   const polar = new Float32Array([cfg.copies, omniStretch(r, source?.data?.elevation ?? doc.elevation)]);
-  if (cfg.spin || cfg.drift) animated.set(source, { cfg, L, polar: true });
+  const a = { cfg, L, polar: true, id: doc?.id ?? null };
+  if (fx.fxMoving(cfg.fx)) animated.set(source, a);
   else animated.delete(source);
   const out = { pnGoboOn: cfg.strength, pnGobo: prep.texture, pnGoboTile: 1, pnGoboFx: new Float32Array([cfg.blur, cfg.gain]),
-    pnGoboMode: 1, pnGoboPolar: polar, pnGoboMove: new Float32Array(polarMove(cfg, L, nowSeconds())), pnGoboMean: new Float32Array(prep.mean ?? [1, 1, 1]),
-    ...nearFarUniforms(nf.far, GOBO_NEAR_GAIN) };
+    pnGoboMode: 1, pnGoboPolar: polar, pnGoboMean: new Float32Array(prep.mean ?? [1, 1, 1]),
+    ...nearFarUniforms(nf.far, GOBO_NEAR_GAIN), ...motionAt(a, nowSeconds(a.id)) };
   if (source) lastGood.set(source, out);
   return out;
 }
@@ -652,54 +717,23 @@ export function pointGoboValues(doc, source) {
 
 /** Moving gobos: light source → what moves it. */
 const animated = new Map();
-const nowSeconds = () => Date.now() / 1000;
-
-/** Round the light: [spin in copies' widths (wrapped to a whole turn), drift outwards in image heights (wrapped to 0–1)]. */
-function polarMove(cfg, L, t) {
-  // Wrapped to a whole turn (copies widths), not one copy: Omni's flat core turns by it too (0.38), and a core
-  // wrapped every copy would jump.
-  // Rotation (0.50.23) turns it from where Spin starts.
-  const turn = (((cfg.spin * t + (cfg.rotation || 0)) / 360) * cfg.copies) % Math.max(1, cfg.copies);
-  const out = ((cfg.drift * (canvas?.dimensions?.size ?? 100) * t) / Math.max(1, L.r)) % 1;
-  return [turn, out];
-}
-
-/**
- * A frame turned by spin and slid by drift at time t (seconds). The image
- * slides along itself (drift in the frame's own axes, as they were before
- * turning) and the whole turns round the frame's middle: spin and drift
- * together swirl, and nothing far off races round (a turning frame whose
- * middle had drifted far away whipped round). The slide is wrapped to one copy
- * of the image along each axis, so numbers stay small.
- */
-export function movedFrame(frame, cfg, t, tiled = true, grid = canvas?.dimensions?.size ?? 100) {
-  const ang = (cfg.spin || 0) * t * Math.PI / 180;
-  const c = Math.cos(ang), s = Math.sin(ang);
-  const ux = frame.ux * c - frame.uy * s, uy = frame.ux * s + frame.uy * c;
-  let cx = frame.cx, cy = frame.cy;
-  if (tiled && cfg.drift) {
-    const d = cfg.drift * grid * t, da = (cfg.driftAngle || 0) * Math.PI / 180;
-    const dx = Math.cos(da) * d, dy = Math.sin(da) * d;
-    const along = (dx * frame.ux + dy * frame.uy) % (2 * frame.a), across = (dx * -frame.uy + dy * frame.ux) % (2 * frame.b);
-    const vx = -uy, vy = ux;
-    cx += along * ux + across * vx; cy += along * uy + across * vy;
-  }
-  return { ...frame, ux, uy, cx, cy };
-}
+/** Seconds on this client's clock since the page loaded, plus the light's phase (kit fx.js: neighbours out of step). */
+const nowSeconds = (id = null) => fx.fxTime({ id });
 
 /** Each frame: move the moving gobos (their light's layer shaders). */
 function animate() {
   if (!animated.size) return;
-  const t = nowSeconds();
   for (const [src, a] of animated) {
     if (!src || src.destroyed || !src.layers) { animated.delete(src); continue; }
-    let v;
-    if (a.polar) v = { pnGoboMove: polarMove(a.cfg, a.L, t) };
-    else { const m = projMap(a.L, movedFrame(a.frame, a.cfg, t, a.tiled)); v = { pnGoboA: m.pnProjA, pnGoboB: m.pnProjB }; }
+    const v = motionAt(a, nowSeconds(a.id));
     for (const layer of Object.values(src.layers)) {
       const u = (layer?.shader ?? layer?.mesh?.shader)?.uniforms;
       if (!u || !("pnGoboOn" in u) || !(u.pnGoboOn > 0)) continue;
-      for (const [k, val] of Object.entries(v)) { if (u[k] instanceof Float32Array) u[k].set(val); else u[k] = new Float32Array(val); }
+      for (const [k, val] of Object.entries(v)) {
+        if (!(k in u)) continue;
+        if (typeof val === "number") u[k] = val;
+        else if (u[k] instanceof Float32Array && u[k].length === val.length) u[k].set(val); else u[k] = new Float32Array(val);
+      }
     }
   }
 }
@@ -798,12 +832,14 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
  * the flags, so the sheet previews and saves them like its own.
  * @param {object} ui  light-config's section helpers (row, select, range)
  */
-export function buildSheetSection(doc, ui, kind) {
-  const g = { ...GOBO_DEFAULTS, ...(doc.flags?.[MODULE_ID]?.gobo ?? {}) };
+/**
+ * The Gobo section's rows (also the preview window's side panel): `place` (beside the preview card: Image, its
+ * path, Projection, Copies, Size, Tile, Offset, Rotation), `rest` (Blur, Brightness, Strength) and `motion` (kit
+ * fx.js's rows, a collapsible sub-group). values: the gobo's flags (the sheet's, for the window).
+ */
+export function goboRows(ui, kind, gIn) {
+  const g = { ...GOBO_DEFAULTS, ...(gIn ?? {}) };
   const name = k => `flags.${MODULE_ID}.gobo.${k}`;
-  const fieldset = document.createElement("fieldset");
-  fieldset.className = "pn-section pn-gobo";
-  fieldset.dataset.pnKey = "pn:gobo";
   const choices = [["none", L("None")], ["stained", L("Stained")], ["window", L("Window")], ["leaves", L("Leaves")], ["dots", L("Dots")], ["grid", L("Grid")], ["custom", L("Custom")]];
   const pathControl = `<div class="pn-gobo-path" style="display:flex;gap:4px;align-items:center;width:100%">
     <input type="text" name="${name("path")}" value="${esc(g.path)}" placeholder="${esc(L("PathPlaceholder"))}" style="flex:1">
@@ -812,45 +848,63 @@ export function buildSheetSection(doc, ui, kind) {
   // Scale: directional and flat point lights in squares per copy; a spotlight's across its pool.
   const scaleRow = kind === "spot" ? ui.row(L("Scale"), L("ZoomHint"), ui.range(name("zoom"), g.zoom, 0.25, 4, 0.05, "×"))
     : ui.row(L("Scale"), L("ScaleHint"), ui.range(name("scale"), g.scale, 1, 40, 0.5, L("ScaleUnit")), { cls: point ? "pn-gobo-flat" : "" });
-  fieldset.innerHTML = `<legend><i class="fas fa-shapes pn-icon"></i>${L("Section")}</legend>
-    <div class="pn-grid">
-      ${ui.row(L("Image"), L("ImageHint"), ui.select(name("image"), g.image, choices))}
+  // Motion (0.50.25): kit fx.js's rows, the same in every panel. Directional and point lights always repeat.
+  const tile0 = fx.tileOf(g.tile);
+  const fxValues = { ...g, tile: kind !== "spot" && tile0 === "off" ? "repeat" : tile0 };
+  const fxText = k => { const key = `PENUMBRA.Gobo.Fx.${k}`; const t = game.i18n.localize(key); return t === key ? null : t; };
+  const place = `${ui.row(L("Image"), L("ImageHint"), ui.select(name("image"), g.image, choices), { cls: "pn-gobo-image" })}
       ${ui.row(L("Path"), L("PathHint"), pathControl, { cls: "pn-gobo-custom" })}
       ${point ? ui.row(L("Projection"), L("ProjectionHint"), ui.select(name("projection"), g.projection === "flat" ? "flat" : "omni", [["omni", L("Omni")], ["flat", L("Flat")]])) : ""}
       ${point ? ui.row(L("Copies"), L("CopiesHint"), ui.range(name("copies"), g.copies, 1, 24, 1, "×"), { cls: "pn-gobo-around" }) : ""}
       ${scaleRow}
-      ${kind === "spot" ? ui.row(L("Tile"), L("TileHint"), `<input type="checkbox" name="${name("tile")}" ${g.tile === true || g.tile === "true" ? "checked" : ""}>`) : ""}
+      ${kit.rows.fx(`flags.${MODULE_ID}.gobo.`, fxValues, { only: ["tile"], text: fxText })}
       ${ui.row(L("OffsetX"), L("OffsetHint"), ui.range(name("offsetX"), g.offsetX, -100, 100, 1, "%", { scale: 100 }), { cls: "pn-gobo-offset" })}
       ${ui.row(L("OffsetY"), L("OffsetHint"), ui.range(name("offsetY"), g.offsetY, -100, 100, 1, "%", { scale: 100 }), { cls: "pn-gobo-offset" })}
-      ${ui.row(L("Rotation"), L("RotationHint"), ui.range(name("rotation"), g.rotation, -180, 180, 1, "°"))}
-      ${ui.row(L("Spin"), L("SpinHint"), ui.range(name("spin"), g.spin, -90, 90, 0.5, "°/s"))}
-      ${ui.row(L("Drift"), L("DriftHint"), ui.range(name("drift"), g.drift, 0, 2, 0.01, L("DriftUnit")), { cls: "pn-gobo-drift" })}
-      ${ui.row(L("DriftAngle"), L("DriftAngleHint"), ui.range(name("driftAngle"), g.driftAngle, 0, 360, 5, "°"), { cls: "pn-gobo-drift-angle" })}
-      ${ui.row(L("Blur"), L("BlurHint"), ui.range(name("blur"), g.blur, 0, 1, 0.05))}
+      ${ui.row(L("Rotation"), L("RotationHint"), ui.range(name("rotation"), g.rotation, -180, 180, 1, "°"))}`;
+  const rest = `${ui.row(L("Blur"), L("BlurHint"), ui.range(name("blur"), g.blur, 0, 1, 0.05))}
       ${ui.row(L("Brightness"), L("BrightnessHint"), ui.range(name("gain"), g.gain, 0, 4, 0.05))}
-      ${ui.row(L("Strength"), L("StrengthHint"), ui.range(name("strength"), g.strength, 0, 1, 0.05))}
-    </div>`;
+      ${ui.row(L("Strength"), L("StrengthHint"), ui.range(name("strength"), g.strength, 0, 1, 0.05))}`;
+  const motion = ui.sub("pn:gobo:motion", L("Motion"), kit.rows.fx(`flags.${MODULE_ID}.gobo.`, fxValues, { only: ["spin", "drift", "driftAngle", "pulse", "pulseSpeed", "pulseShape", "swirl", "swirlRadius", "swirlSpeed", "ripple", "rippleSize", "rippleSpeed", "rippleAngle"], text: fxText }), { hint: L("MotionHint"), cls: "pn-gobo-motion" });
+  return { place, rest, motion };
+}
+
+/**
+ * The Gobo section (point lights, spotlights and directional lights). Fields are named after
+ * the flags, so the sheet previews and saves them like its own. 0.50.25: the preview card (kit.preview, a GM's
+ * sheet) beside Image, Size, Offset and Rotation; bound by light-config.js on every render (gobo-preview.js).
+ * @param {object} ui  light-config's section helpers (row, select, range)
+ */
+export function buildSheetSection(doc, ui, kind) {
+  const name = k => `flags.${MODULE_ID}.gobo.${k}`;
+  const fieldset = document.createElement("fieldset");
+  fieldset.className = "pn-section pn-gobo";
+  fieldset.dataset.pnKey = "pn:gobo";
+  const point = kind === "point";
+  const rows = goboRows(ui, kind, doc.flags?.[MODULE_ID]?.gobo);
+  const card = game.user?.isGM && previewApi?.() ? ui.sub("pn:gobo:place", L("Placement"), previewApi().cardHtml({ side: rows.place, sideGrid: true }), { grid: false, cls: "pn-gobo-place" }) : `<div class="pn-grid">${rows.place}</div>`;
+  fieldset.innerHTML = `<legend><i class="fas fa-shapes pn-icon"></i>${L("Section")}</legend>
+    ${card}
+    <div class="pn-grid">${rows.rest}</div>
+    ${rows.motion}`;
   const image = fieldset.querySelector(`[name="${name("image")}"]`);
   const path = fieldset.querySelector(`[name="${name("path")}"]`);
   const projection = fieldset.querySelector(`[name="${name("projection")}"]`);
-  const tile = fieldset.querySelector(`[name="${name("tile")}"]`);
+  // Drift and its Direction dim while Tile is off (the kit's rule); then ours on top (Omni: no Direction, no Offset).
+  kit.followSelect(fieldset, fieldset, () => fieldset.querySelector(`[name="${name("tile")}"]`));
   const sync = () => {
     fieldset.querySelector(".pn-gobo-custom")?.classList.toggle("pn-na", image.value !== "custom");
-    for (const el of fieldset.querySelectorAll(".pn-grid > :not(:first-child)")) if (!el.classList.contains("pn-gobo-custom")) el.classList.toggle("pn-na", image.value === "none");
-    if (image.value === "none") return;
+    const none = image.value === "none";
+    for (const el of fieldset.querySelectorAll(".pn-row")) if (!el.classList.contains("pn-gobo-custom") && !el.classList.contains("pn-gobo-image")) el.classList.toggle("pn-na", none);
+    fieldset.querySelector(".pn-gobo-motion")?.classList.toggle("pn-na", none);
+    if (none) return;
     const around = point && projection?.value !== "flat";   // Omni
     fieldset.querySelector(".pn-gobo-around")?.classList.toggle("pn-na", !around);
     fieldset.querySelector(".pn-gobo-flat")?.classList.toggle("pn-na", around);
-    // Round a lamp (Omni) the image has no place to move to: Rotation turns it round the light.
+    // Round a lamp (Omni) the image has no place to move to: Rotation turns it round the light; it drifts outwards.
     for (const el of fieldset.querySelectorAll(".pn-gobo-offset")) el.classList.toggle("pn-na", around);
-    // Drift slides a repeating image (a single slide stays put); round a lamp it runs outwards (no direction).
-    const repeats = kind !== "spot" || !!tile?.checked;
-    fieldset.querySelector(".pn-gobo-drift")?.classList.toggle("pn-na", !repeats);
-    fieldset.querySelector(".pn-gobo-drift-angle")?.classList.toggle("pn-na", !repeats || around);
+    if (around) fieldset.querySelector(".pn-fx-driftAngle")?.classList.add("pn-na");
   };
-  projection?.addEventListener("change", sync);
-  tile?.addEventListener("change", sync);
-  image.addEventListener("change", sync);
+  fieldset.addEventListener("change", sync);
   sync();
   fieldset.querySelector(".pn-gobo-browse")?.addEventListener("click", () => {
     const FP = foundry?.applications?.apps?.FilePicker?.implementation ?? globalThis.FilePicker;

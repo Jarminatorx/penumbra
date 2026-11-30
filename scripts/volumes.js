@@ -781,7 +781,8 @@ function goboTint(e) {
   e.goboRect ??= new Float32Array(3);
   e.goboRect[0] = (src.data?.x ?? 0) - r; e.goboRect[1] = (src.data?.y ?? 0) - r; e.goboRect[2] = 2 * r;
   const v = { pnGoboOn: lu.pnGoboOn, pnGobo: lu.pnGobo, pnGoboTile: lu.pnGoboTile ?? 0, pnGoboMode: lu.pnGoboMode ?? 0, uGoboRect: e.goboRect };
-  for (const k of ["pnGoboA", "pnGoboB", "pnGoboPolar", "pnGoboMove", "pnGoboMean"]) if (lu[k]) v[k] = lu[k];
+  for (const k of ["pnGoboA", "pnGoboB", "pnGoboPolar", "pnGoboMove", "pnGoboMean", "pnGoboFxA", "pnGoboFxB", "pnGoboFxC", "pnGoboOmni"]) if (lu[k]) v[k] = lu[k];
+  if ("pnGoboFxTile" in lu) v.pnGoboFxTile = lu.pnGoboFxTile;
   setUniforms(e, v);
   e.goboOn = true;
 }

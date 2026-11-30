@@ -47,6 +47,7 @@ import * as fieldMenu from "./field-menu.js";
 import * as spot from "./spot.js";
 import * as directional from "./directional.js";
 import * as gobo from "./gobo.js";
+import { bindGoboPreview, installGoboPreview } from "./gobo-preview.js";
 import * as follow from "./follow.js";
 import * as bounce from "./bounce.js";
 import { describeTree } from "./carrier.js";
@@ -841,6 +842,9 @@ function onRender(app, element) {
           if (ev.target.closest?.("nav [data-tab]")) requestAnimationFrame(() => refit(app));
         });
       }
+      // The Gobo tab's preview card (0.50.25, kit.preview): bound on every render, wherever the section is.
+      try { const gf = root.querySelector("fieldset.pn-gobo"); if (gf?.querySelector(".pn-pv-card")) bindGoboPreview(app, gf); }
+      catch (err) { console.error(`${MODULE_ID} | light config | gobo preview`, err); }
       // The sheet keeps its scroll position across re-renders (a type change, a preset): kit 1.5.
       kit.keepScroll(app, root);
       refit(app);
@@ -1193,6 +1197,7 @@ function replaceCorePreview() {
 
 export function init() {
   kit.installStyles();
+  installGoboPreview();
   replaceCorePreview();
   snapLights();
   Hooks.on("refreshAmbientLight", onRefreshForDrag);
