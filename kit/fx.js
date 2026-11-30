@@ -1,5 +1,5 @@
 /**
- * Panel kit: image motion (fx.js, kit 1.8.0). Pure: no Foundry, no DOM, no PIXI.
+ * Panel kit: image motion (fx.js, kit 1.8.0; 1.9.0: Swirl speed turns the vortex, shares as plain numbers). Pure: no Foundry, no DOM, no PIXI.
  *
  * The motions Penumbra's gobos and Wall Murals' murals share: Pulse, Spin, Drift (+ Direction), Swirl, Ripple, and
  * Tile (off / repeat / mirror). Each module still decides where an image is read (Penumbra: a gobo's map in its light
@@ -10,8 +10,11 @@
  *    space, the same at every pixel. The module composes it with its own placement and sends the result as its
  *    uniforms, so these three cost nothing per pixel.
  * 2. FX_WARP_GLSL (per pixel): the motions that bend the image, Swirl then Ripple, on q after the module's map and
- *    before tiling, then fxTile. With both at 0, one uniform test skips the warp. fxWarp / fxWarpU are its CPU twin
+ *    before tiling, then fxTile. With both at 0, one uniform test skips the warp. fxWarpU / fxWarp are its CPU twin
  *    (tests and the preview card); GPU and CPU agree.
+ *    Swirl speed (1.9.0) turns the vortex itself: the image inside it goes round, faster towards the middle, for ever,
+ *    without winding up. That takes two readings of the image crossfaded (fxWarp2 gives both), so a module reads its
+ *    image twice only while Swirl speed is on; fxWarp alone shows the swirl still.
  *
  * Image space `q`: 0–1 across one copy of the image (x along it, y down it), its middle (0.5, 0.5), before tiling.
  * `size = { w, h }`: one copy's size in grid squares, so Drift, Ripple's wavelength and the turns read the same on a
@@ -50,13 +53,13 @@ export const FX_RANGES = Object.freeze({
   spin: { min: -360, max: 360, step: 1, unit: "°/s" },
   drift: { min: 0, max: 10, step: 0.05, unit: "sq/s", mid: 1 },
   driftAngle: { min: 0, max: 360, step: 5, unit: "°" },
-  pulse: { min: 0, max: 0.5, step: 0.01, unit: "%", scale: 100 },
+  pulse: { min: 0, max: 0.5, step: 0.01, unit: "" },
   pulseSpeed: { min: 0.05, max: 4, step: 0.05, unit: "/s", mid: 0.5 },
   pulseShape: { options: PULSE_SHAPES },
   swirl: { min: -720, max: 720, step: 5, unit: "°" },
-  swirlRadius: { min: 0.05, max: 1.5, step: 0.05, unit: "%", scale: 100 },
+  swirlRadius: { min: 0.05, max: 10, step: 0.05, unit: "×", mid: 1 },
   swirlSpeed: { min: -360, max: 360, step: 1, unit: "°/s" },
-  ripple: { min: 0, max: 1, step: 0.05, unit: "%", scale: 100 },
+  ripple: { min: 0, max: 1, step: 0.05, unit: "" },
   rippleSize: { min: 0.1, max: 10, step: 0.1, unit: "sq", mid: 1 },
   rippleSpeed: { min: 0, max: 2, step: 0.01, unit: "/s" },
   rippleAngle: { min: 0, max: 360, step: 5, unit: "°", none: true },
@@ -68,14 +71,14 @@ export const FX_TEXT = Object.freeze({
   spin: "Spin", spinHint: "Turns the image about its middle, in degrees a second (negative: the other way).",
   drift: "Drift", driftHint: "Slides the image along, in grid squares a second. Only while it tiles.",
   driftAngle: "Direction", driftAngleHint: "Which way Drift slides: 0° along the image, 90° down it (as Rotation turns it).",
-  pulse: "Pulse", pulseHint: "The image grows and shrinks about its middle by this much.",
+  pulse: "Pulse", pulseHint: "The image grows and shrinks about its middle by this share of its size (0.1: ±10%).",
   pulseSpeed: "Pulse speed", pulseSpeedHint: "Pulses a second.",
   pulseShape: "Pulse shape", pulseShapeHint: "Smooth breathing, or a heartbeat (a quick rise, a slow fall).",
   pulseShape_sine: "Breathing", pulseShape_beat: "Heartbeat",
   swirl: "Swirl", swirlHint: "Twists the image towards its middle by this many degrees (none at its edge).",
-  swirlRadius: "Swirl size", swirlRadiusHint: "How far the twist reaches, as a share of half the image.",
-  swirlSpeed: "Swirl speed", swirlSpeedHint: "Keeps winding the twist, in degrees a second: a whirlpool, a portal.",
-  ripple: "Ripple", rippleHint: "Wobbles the image like water or old glass, and dims its troughs a little.",
+  swirlRadius: "Swirl size", swirlRadiusHint: "How far the twist reaches: 1 is half the image across, 2 the whole image, more for a pattern of many copies.",
+  swirlSpeed: "Swirl speed", swirlSpeedHint: "Turns the vortex, in degrees a second (faster towards its middle): a whirlpool, a portal.",
+  ripple: "Ripple", rippleHint: "Wobbles the image like water or old glass (0–1), and dims its troughs a little.",
   rippleSize: "Ripple size", rippleSizeHint: "The length of one wave, in grid squares.",
   rippleSpeed: "Ripple speed", rippleSpeedHint: "Waves a second (0: still, like crown glass).",
   rippleAngle: "Ripple direction", rippleAngleHint: "Waves running one way (a stream, a flag), or standing (both ways) at the far right.",
@@ -147,9 +150,8 @@ export function phaseOf(id) {
 
 /**
  * Seconds for the motions: since `epoch` (ms, this client's own clock; default: since the page loaded), plus the id's
- * phase (up to `span` seconds). Keep t small: Swirl speed winds the twist without end, and a shader's 32-bit floats
- * hold it to about 0.0005 of an image after an hour of t (tested), coarser after days. Never pass Date.now() since
- * 1970 as t; Spin, Drift, Pulse and Ripple are wrapped on the CPU and don't mind.
+ * phase (up to `span` seconds). Every motion is wrapped on the CPU (1.9.0: Swirl speed too), so any t works; still,
+ * prefer this client's own clock over Date.now() since 1970 (the CPU's sums stay exact).
  */
 export function fxTime({ now = globalThis.performance?.now?.() ?? Date.now(), epoch = 0, id = null, span = 600 } = {}) {
   return (now - epoch) / 1000 + (id === null ? 0 : phaseOf(id) * span);
@@ -191,27 +193,46 @@ export function fxMove(o, t = 0, size = { w: 1, h: 1 }) {
 }
 
 /**
- * The warp's uniforms at t: three vec4s for FX_WARP_GLSL's fxWarp (and fxWarpU).
- *   A = (twist, swirlRadius, ripple, rippleSize): twist in radians at the middle (Swirl + Swirl speed × t; not
- *       wrapped, as a wrap would jump: keep t small, see fxTime);
+ * The warp's uniforms at t: four vec4s for FX_WARP_GLSL's fxWarp / fxWarp2 (and fxWarpU).
+ *   A = (twist, swirlRadius, ripple, rippleSize): twist in radians at the middle (Swirl);
  *   B = (ripple phase in radians, cos, sin of Ripple's direction, mode: −1 no warp, 0 standing waves, 1 travelling);
- *   C = (centre x, centre y, w, h): the frame's middle as fxMove reads it, and one copy's size in squares.
+ *   C = (centre x, centre y, w, h): the frame's middle as fxMove reads it, and one copy's size in squares;
+ *   D = (turn A, turn B, mix, on): Swirl speed's two readings (swirlFlow): each turns the vortex by its own angle
+ *       (radians, never more than ±30°), crossfaded by mix (0: A only, 1: B only); on 0: Swirl speed is off.
  * Pass the frame's map (fxMove's) so the twist stays on the frame's middle; without it, the image's middle.
  */
 export function fxUniforms(o, t = 0, size = { w: 1, h: 1 }, map = null) {
   const L = fxLook(o);
   const w = Number(size?.w) > 0 ? Number(size.w) : 1, h = Number(size?.h) > 0 ? Number(size.h) : 1;
-  const twist = (L.swirl + L.swirlSpeed * t) * RAD;
+  const twist = L.swirl * RAD;
   const ripple = L.ripple;
-  const on = twist !== 0 || ripple > 0;
+  const flow = swirlFlow(L, t);
+  const on = twist !== 0 || ripple > 0 || flow.on;
   const travel = L.rippleAngle !== null;
   const ra = (L.rippleAngle ?? 0) * RAD;
   const centre = map?.center ?? { x: 0.5, y: 0.5 };
   return {
     A: [twist, L.swirlRadius, ripple, L.rippleSize],
     B: [TAU * fract(L.rippleSpeed * t), Math.cos(ra), Math.sin(ra), on ? (travel ? 1 : 0) : -1],
-    C: [centre.x, centre.y, w, h]
+    C: [centre.x, centre.y, w, h],
+    D: [flow.a, flow.b, flow.mix, flow.on ? 1 : 0]
   };
+}
+
+/**
+ * Swirl speed's vortex at t (1.9.0): two readings of the swirl, each turned a little further than the twist by its
+ * own angle that grows with time and starts again from the other end; whichever is starting again is faded out, so
+ * the image keeps going round, faster towards the middle (the twist's own falloff), without ever winding up. A period
+ * is 60° of turning (0.5 to 8 s), so each reading turns at most ±30°. → { a, b (radians), mix (B's share), on }.
+ * Penumbra's Omni map can use it as it is (its twist + a, its twist + b).
+ */
+export function swirlFlow(o, t = 0) {
+  const L = o && "pulseShape" in o && "tile" in o ? o : fxLook(o);
+  const sp = L.swirlSpeed;
+  if (!sp) return { a: 0, b: 0, mix: 0, on: false };
+  const P = Math.min(8, Math.max(0.5, 60 / Math.abs(sp)));
+  const f0 = fract(t / P), f1 = fract(t / P + 0.5);
+  return { a: sp * P * (f0 - 0.5) * RAD, b: sp * P * (f1 - 0.5) * RAD, mix: 1 - Math.abs(2 * f1 - 1), on: true, period: P };
 }
 
 /** One frame's worth: the move map, the warp's uniforms, and whether anything moves. */
@@ -220,18 +241,13 @@ export function fxFrame(o, t = 0, size = { w: 1, h: 1 }) {
   return { map, uniforms: fxUniforms(o, t, size, map), moving: fxMoving(o) };
 }
 
-/**
- * The warp on the CPU, on packed uniforms, step for step as FX_WARP_GLSL's fxWarp: Swirl, then Ripple.
- * q: { x, y } after the module's map. → { x, y, k } (k: Ripple's shimmer, multiply the light by it). Tile after it.
- */
-export function fxWarpU(q, U) {
-  let x = q.x ?? q[0], y = q.y ?? q[1];
-  const [A0, A1, A2, A3] = U.A, [B0, B1, B2, B3] = U.B, [C0, C1, C2, C3] = U.C;
-  if (B3 < -0.5) return { x, y, k: 1 };
-  if (A0 !== 0) {
+/** Swirl with `twist` (radians at the middle), then Ripple, on q: the warp's one bend (as GLSL's fxBend). */
+function bend(x, y, twist, U) {
+  const [, A1, A2, A3] = U.A, [B0, B1, B2, B3] = U.B, [C0, C1, C2, C3] = U.C;
+  if (twist !== 0) {
     const vx = x - C0, vy = y - C1;
     const rho = Math.hypot(vx * 2, vy * 2) / Math.max(A1, 1e-4);
-    const ang = A0 * (1 - smooth01(rho));
+    const ang = twist * (1 - smooth01(rho));
     const cs = Math.cos(ang), sn = Math.sin(ang);
     const wx = vx * C2, wy = vy * C3;
     x = C0 + (cs * wx + sn * wy) / C2; y = C1 + (-sn * wx + cs * wy) / C3;
@@ -254,6 +270,22 @@ export function fxWarpU(q, U) {
   return { x, y, k };
 }
 
+/**
+ * The warp on the CPU, on packed uniforms, step for step as FX_WARP_GLSL's fxWarp2: Swirl, then Ripple.
+ * q: { x, y } after the module's map. → { x, y, k } (k: Ripple's shimmer, multiply the light by it), and while Swirl
+ * speed is on (flow: true) the second reading { x2, y2 } with its share `mix`: read the image at both (each tiled)
+ * and mix them by `mix`. Tile after it.
+ */
+export function fxWarpU(q, U) {
+  const x = q.x ?? q[0], y = q.y ?? q[1];
+  if (U.B[3] < -0.5) return { x, y, k: 1, x2: x, y2: y, mix: 0, flow: false };
+  const D = U.D ?? [0, 0, 0, 0];
+  const a = bend(x, y, U.A[0] + D[0], U);
+  if (!(D[3] > 0.5)) return { ...a, x2: a.x, y2: a.y, mix: 0, flow: false };
+  const b = bend(x, y, U.A[0] + D[1], U);
+  return { x: a.x, y: a.y, k: a.k + (b.k - a.k) * D[2], x2: b.x, y2: b.y, mix: D[2], flow: true };
+}
+
 /** The warp on the CPU from a look (fxWarpU with fxFrame's uniforms). */
 export function fxWarp(q, o, t = 0, size = { w: 1, h: 1 }) {
   return fxWarpU(q, fxFrame(o, t, size).uniforms);
@@ -272,19 +304,22 @@ export const tileIndex = mode => Math.max(0, TILE_MODES.indexOf(tileOf(mode)));
 
 /**
  * The warp and Tile in GLSL (ES 1.00 and 3.00 alike): include it once in a shader, call it once per sample.
- *   float k; vec2 q2 = fxTile(fxWarp(q, uFxA, uFxB, uFxC, k), uFxTile);   // k: multiply the light by it
- * Declare the uniforms yourself (any names; fxUniformsGlsl("uFx") writes them) and send fxUniforms(…).A / .B / .C
- * and tileIndex(look.tile). One uniform test skips everything when Swirl and Ripple are 0.
+ *   vec2 qB; float k; vec2 qA = fxWarp2(q, uFxA, uFxB, uFxC, uFxD, qB, k);
+ *   vec4 c = read(fxTile(qA, uFxTile));
+ *   if (uFxD.w > 0.5) c = mix(c, read(fxTile(qB, uFxTile)), uFxD.z);   // only while Swirl speed is on
+ *   // the light × k
+ * (fxWarp(q, uFxA, uFxB, uFxC, k) is the one-reading form: the swirl still.) Declare the uniforms yourself (any
+ * names; fxUniformsGlsl("uFx") writes them) and send fxUniforms(…).A / .B / .C / .D and tileIndex(look.tile). One
+ * uniform test skips everything when Swirl, Swirl speed and Ripple are 0.
  */
 export const FX_WARP_GLSL = `
 // Panel kit fx v${FX_VERSION} (fx.js): Swirl, then Ripple, then Tile. Keep in step with fxWarpU.
-vec2 fxWarp(vec2 q, vec4 fxA, vec4 fxB, vec4 fxC, out float shimmer) {
+vec2 fxBend(vec2 q, float twist, vec4 fxA, vec4 fxB, vec4 fxC, out float shimmer) {
   shimmer = 1.0;
-  if (fxB.w < -0.5) return q;
-  if (fxA.x != 0.0) {
+  if (twist != 0.0) {
     vec2 v = q - fxC.xy;
     float rho = length(v * 2.0) / max(fxA.y, 1e-4);
-    float ang = fxA.x * (1.0 - smoothstep(0.0, 1.0, rho));
+    float ang = twist * (1.0 - smoothstep(0.0, 1.0, rho));
     float cs = cos(ang), sn = sin(ang);
     vec2 w = v * fxC.zw;
     q = fxC.xy + vec2(cs * w.x + sn * w.y, -sn * w.x + cs * w.y) / fxC.zw;
@@ -306,6 +341,24 @@ vec2 fxWarp(vec2 q, vec4 fxA, vec4 fxB, vec4 fxC, out float shimmer) {
   }
   return q;
 }
+// One reading: the swirl still (Swirl speed ignored).
+vec2 fxWarp(vec2 q, vec4 fxA, vec4 fxB, vec4 fxC, out float shimmer) {
+  shimmer = 1.0;
+  if (fxB.w < -0.5) return q;
+  return fxBend(q, fxA.x, fxA, fxB, fxC, shimmer);
+}
+// Both readings (Swirl speed): read the image at the result and, while fxD.w > 0.5, at qB too; mix them by fxD.z.
+vec2 fxWarp2(vec2 q, vec4 fxA, vec4 fxB, vec4 fxC, vec4 fxD, out vec2 qB, out float shimmer) {
+  shimmer = 1.0; qB = q;
+  if (fxB.w < -0.5) return q;
+  vec2 qA = fxBend(q, fxA.x + fxD.x, fxA, fxB, fxC, shimmer);
+  qB = qA;
+  if (fxD.w < 0.5) return qA;
+  float kB;
+  qB = fxBend(q, fxA.x + fxD.y, fxA, fxB, fxC, kB);
+  shimmer = mix(shimmer, kB, fxD.z);
+  return qA;
+}
 vec2 fxTile(vec2 q, float mode) {
   if (mode > 1.5) return 1.0 - abs(mod(q, 2.0) - 1.0);
   if (mode > 0.5) return fract(q);
@@ -313,5 +366,5 @@ vec2 fxTile(vec2 q, float mode) {
 }
 `;
 
-/** Uniform declarations for the warp: uFxA, uFxB, uFxC (vec4) and uFxTile (float), under any prefix. */
-export const fxUniformsGlsl = (name = "uFx") => `uniform vec4 ${name}A;\nuniform vec4 ${name}B;\nuniform vec4 ${name}C;\nuniform float ${name}Tile;\n`;
+/** Uniform declarations for the warp: uFxA, uFxB, uFxC, uFxD (vec4) and uFxTile (float), under any prefix. */
+export const fxUniformsGlsl = (name = "uFx") => `uniform vec4 ${name}A;\nuniform vec4 ${name}B;\nuniform vec4 ${name}C;\nuniform vec4 ${name}D;\nuniform float ${name}Tile;\n`;

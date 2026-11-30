@@ -1,4 +1,4 @@
-# Penumbra handoff (0.50.17, 2026-11-24)
+# Penumbra handoff (0.50.26, 2026-11-30)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -158,6 +158,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 16. **0.50.23 (2026-11-29):** gobo Offset X / Y and Rotation (`placedFrame`), for the kit's preview card. `panel-kit/PREVIEW-SHELL.md`: Penumbra's needs written (step 2); next the UI-kit chat builds `kit.preview` (step 3), then Penumbra builds its gobo card and window on it (step 4: draw per light kind, deltas → offset / zoom / scale / rotation, snaps, marks).
 17. **0.50.24 (2026-11-29):** Panel kit 1.6.5 installed (sha256 matched; no new INSTALL item). The master checklist "seen:" entry for 1.6.4 / 1.6.5 is still not done.
 18. **0.50.25 (2026-11-30):** Panel kit 1.8.0 (kit.preview, fx.js). The gobo's motions on fx.js (moves on the CPU, warps in GLSL, Tile off / repeat / mirror, Omni's Pulse and Swirl) and its preview card and window (gobo-preview.js). All of INSTALL.md's new Penumbra items done. To check in Foundry: the card's drawing per light kind (spot pool, Omni, Flat, directional), drag / scroll / Shift + scroll on it and the window, that a drag saves once, Mirror tile, the new motions on a light and in its beam. Drift's Direction is now image-relative (fx.js). Master checklist "seen:" entries for kit 1.6.4–1.8.0 still not done.
+19. **0.50.26 (2026-11-30):** Panel kit 1.9.0, with the user's notes on the gobo card and window (`kit/INSTALL.md`, "Kit 1.9.0 (Penumbra)"), all done: the card follows a dragged light, no half-size picture in the window, overscan, the turning point, Blur / Brightness / Strength in the card, Placement on `kit.rows.placement` (Scale X / Y replace Size: blank reads the old `zoom` / `scale`; Fit; plain numbers), a Flat lamp's Tile Off, the shader tiling itself (`fxTile`, `textureGrad` in ES 3), Swirl speed's two readings, Reset to default for gobo fields. To check in Foundry: Repeat / Mirror on the canvas, Swirl speed, a Flat lamp with Tile Off, dragging a light with the Gobo tab open, the window while dragging. Checklist "seen:" entries for kit 1.6.4–1.9.0 still not done.
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 

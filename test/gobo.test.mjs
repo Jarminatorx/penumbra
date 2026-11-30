@@ -3,7 +3,7 @@
 // Run: node test/gobo.test.mjs   (PLAYWRIGHT_PATH to override)
 import { createRequire } from "node:module";
 globalThis.canvas = { dimensions: { size: 100, sceneRect: { x: 0, y: 0, width: 2000, height: 1000 } } };
-const { goboConfig, placedFrame, motionAt, builtinPixels, directionalGoboFrame, zoomFrame, pointGoboValues, preparePixels, blurFraction, omniStretch, bulbSoften, BULB_BLUR } = await import("../scripts/gobo.js");
+const { goboConfig, placedFrame, motionAt, builtinPixels, directionalGoboFrame, zoomFrame, pointGoboValues, preparePixels, blurFraction, omniStretch, bulbSoften, BULB_BLUR, scaleOf, fittedHalves, tileFor } = await import("../scripts/gobo.js");
 const { injectGobo, projectSource, projMap, projectUvs } = await import("../scripts/projection.js");
 const { injectMask } = await import("../scripts/soft-geometry.js");
 const require = createRequire(import.meta.url);
@@ -80,6 +80,21 @@ check(dflt.zoom === 1 && dflt.blur === 0 && dflt.gain === 1, "defaults: as befor
   const om = motionAt({ cfg: { fx: { ...goboConfig(doc({ image: "dots" })).fx, spin: 90, pulse: 0.2, pulseSpeed: 0.25, swirl: 45 }, copies: 4, rotation: 0 }, L: LL, polar: true }, 1);
   check(Math.abs(om.pnGoboMove[0] - 1) < 1e-6 && Math.abs(om.pnGoboOmni[0] - 1.2) < 1e-6 && Math.abs(om.pnGoboOmni[1] - Math.PI / 4) < 1e-6 && om.pnGoboFxA[0] === 0,
     `Omni: spin in copies' widths, Pulse's scale and Swirl's twist on its own map (the warp's Swirl off) (${[...om.pnGoboMove]}, ${[...om.pnGoboOmni]})`);
+  // 0.50.26: Swirl speed's two readings (pnGoboFxD; Omni: pnGoboFlow), Scale X / Y and Fit, a Flat lamp's Tile.
+  const sw = at({ swirlSpeed: 30 }, 1.3);
+  const omf = motionAt({ cfg: { fx: { ...goboConfig(doc({ image: "dots" })).fx, swirl: 30, swirlSpeed: 30 }, copies: 4, rotation: 0 }, L: LL, polar: true }, 1.3);
+  check(sw.pnGoboFxD[3] === 1 && at({}, 0).pnGoboFxD[3] === 0 && omf.pnGoboFlow[3] === 1 && omf.pnGoboFxD[3] === 0 && Math.abs(omf.pnGoboOmni[1] - Math.PI / 6) < 1e-6,
+    `Swirl speed: the frame's two readings in pnGoboFxD, Omni's in pnGoboFlow (its own twist still) (${[...sw.pnGoboFxD]}, ${[...omf.pnGoboFlow]})`);
+  const sOld = scaleOf({ scale: 8 }, "point"), sNew = scaleOf({ scale: 8, scaleX: 3, scaleY: -2 }, "point"), sSpot = scaleOf({ zoom: 2 }, "spot"), sNone = scaleOf({}, "directional");
+  check(sOld.scaleX === 8 && sOld.scaleY === 8 && sNew.scaleX === 3 && sNew.scaleY === -2 && sSpot.scaleX === 2 && sNone.scaleX === 6 && scaleOf({ scaleX: 0 }, "spot").scaleX === 1,
+    `Scale X / Y: blank reads the old Size (squares; a spotlight's Zoom), a negative one flips, 0 isn't a size (${JSON.stringify([sOld, sNew, sSpot, sNone])})`);
+  const fh = (fit, ar) => fittedHalves(40, 20, { fit, scaleX: 1, scaleY: 1 }, ar);
+  check(fh("stretch", 1).a === 40 && fh("stretch", 1).b === 20 && fh("fit", 1).a === 20 && fh("fit", 1).b === 20 && fh("cover", 1).a === 40 && fh("cover", 1).b === 40 && fh("fit", 4).a === 40 && fh("fit", 4).b === 10
+    && fittedHalves(40, 20, { fit: "stretch", scaleX: 2, scaleY: -1 }, 1).a === 80 && fittedHalves(40, 20, { fit: "stretch", scaleX: 2, scaleY: -1 }, 1).b === -20,
+    "Fit: Stretch takes the frame's shape; Fit inside it and Cover over it keep the image's; then Scale X / Y");
+  check(tileFor({ projection: "flat" }, "point") === "repeat" && tileFor({ projection: "flat", tile: "off" }, "point") === "off" && tileFor({ tile: "off" }, "point") === "repeat"
+    && tileFor({ tile: "off" }, "directional") === "repeat" && tileFor({ tile: "mirror" }, "spot") === "mirror" && tileFor({}, "spot") === "off",
+    "Tile: a Flat lamp may be Off (one image; one never set still repeats as before); Omni and directional lights always tile");
   // The bulb's blur (0.38): a share of the shadows' soft edge over the image's size on the floor, stepped.
   { const lamp = bulbSoften({ px: 25 }, 600, 100), big = bulbSoften({ px: 100 }, 600, 100), near = bulbSoften({ px: 26 }, 600, 100);
     const dir1 = bulbSoften({ deg: 1 }, 600, 100), dir10 = bulbSoften({ deg: 10 }, 600, 100);
@@ -137,7 +152,7 @@ const frame = { cx: 0, cy: 0, ux: 1, uy: 0, a: 25, b: 25 };   // one copy 50 px 
 const M = projMap(L, frame);
 const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const page = await browser.newPage();
-const run = (tile, fx = [0, 1], fs = out, mask = null, cut = 0, warp = null) => page.evaluate(([fs, A, B, tile, fx, mask, cut, warp]) => {
+const run = (tile, fx = [0, 1], fs = out, mask = null, cut = 0, warp = null, extra = {}) => page.evaluate(([fs, A, B, tile, fx, mask, cut, warp, extra]) => {
   const N = 64, cv = document.createElement("canvas"); cv.width = cv.height = N;
   const gl = cv.getContext("webgl", { preserveDrawingBuffer: true });
   const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return gl.getShaderParameter(o, gl.COMPILE_STATUS) ? [o, null] : [o, gl.getShaderInfoLog(o)]; };
@@ -152,8 +167,11 @@ const run = (tile, fx = [0, 1], fs = out, mask = null, cut = 0, warp = null) => 
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 2, 2, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 0, 0, 255, 0, 0, 255, 255, 0, 0, 255, 255, 255, 0, 0, 255]));
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+  // 0.50.26: extra.clamp: a texture that doesn't wrap by itself (the shader's fxTile must tile it).
+  const wrapMode = extra.clamp ? gl.CLAMP_TO_EDGE : gl.REPEAT;
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrapMode); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrapMode);
   gl.uniform1i(gl.getUniformLocation(p, "pnGobo"), 0);
+  gl.uniform1f(gl.getUniformLocation(p, "pnGoboFxTile"), extra.fxTile ?? 0);
   gl.uniform1f(gl.getUniformLocation(p, "pnGoboOn"), 1);
   gl.uniform1f(gl.getUniformLocation(p, "pnGoboTile"), tile);
   gl.uniform4fv(gl.getUniformLocation(p, "pnGoboA"), A);
@@ -163,6 +181,7 @@ const run = (tile, fx = [0, 1], fs = out, mask = null, cut = 0, warp = null) => 
   gl.uniform3fv(gl.getUniformLocation(p, "pnGoboOmni"), [1, 0, 0.8]);
   const W = warp ?? { A: [0, 0.8, 0, 1], B: [0, 1, 0, -1], C: [0.5, 0.5, 1, 1] };
   gl.uniform4fv(gl.getUniformLocation(p, "pnGoboFxA"), W.A); gl.uniform4fv(gl.getUniformLocation(p, "pnGoboFxB"), W.B); gl.uniform4fv(gl.getUniformLocation(p, "pnGoboFxC"), W.C);
+  gl.uniform4fv(gl.getUniformLocation(p, "pnGoboFxD"), W.D ?? [0, 0, 0, 0]);
   if (mask) {
     // Soft Shadows' mask: one texel, m.r = how shadowed; penumbraEnabled = 2 - shadow darkness.
     gl.activeTexture(gl.TEXTURE1);
@@ -177,7 +196,7 @@ const run = (tile, fx = [0, 1], fs = out, mask = null, cut = 0, warp = null) => 
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   const px = new Uint8Array(N * N * 4); gl.readPixels(0, 0, N, N, gl.RGBA, gl.UNSIGNED_BYTE, px);
   return { px: [...px] };
-}, [fs, [...M.pnProjA], [...M.pnProjB], tile, fx, mask, cut, warp]);
+}, [fs, [...M.pnProjA], [...M.pnProjB], tile, fx, mask, cut, warp, extra]);
 // Light square: 200 px over 64 texels. World (wx, wy) → texel.
 const at = (res, wx, wy) => { const i = Math.floor((wx + 100) / 200 * 64), j = Math.floor((wy + 100) / 200 * 64), o = (j * 64 + i) * 4; return [res.px[o], res.px[o + 1], res.px[o + 2]]; };
 const tiled = await run(1), single = await run(0), dimmer = await run(1, [0, 0.5]), singleBright = await run(0, [0, 4]);
@@ -229,6 +248,15 @@ const cutAll = await run(1, [0, 1], out, null, 1), cutHalf = await run(1, [0, 1]
 const fxm = await import("../kit/fx.js");
 const WU = fxm.fxUniforms({ swirl: 120, swirlRadius: 1, ripple: 0.8, rippleSize: 0.25, rippleAngle: 30 }, 0.7, { w: 0.5, h: 0.5 });
 const warped = await run(1, [0, 1], out, null, 0, WU);
+// 0.50.26: the shader tiles the image itself (Repeat and Mirror on the canvas), and Swirl speed reads it twice.
+const clampTiled = await run(1, [0, 1], out, null, 0, null, { clamp: true, fxTile: 1 });
+const clampMirror = await run(1, [0, 1], out, null, 0, null, { clamp: true, fxTile: 2 });
+const WF = fxm.fxUniforms({ swirl: 60, swirlRadius: 1.5, swirlSpeed: 40 }, 1.1, { w: 0.5, h: 0.5 });
+const flowed = await run(1, [0, 1], out, null, 0, WF, { fxTile: 1 });
+// ES 3 (Foundry's own light shaders): the gobo reads with textureGrad (no mipmap seam where it tiles) and compiles.
+const es3 = injectGobo("#version 300 es\nprecision mediump float;\nin vec2 vUvs;\nout vec4 fragColor;\nvoid main() { fragColor = vec4(1.0); }");
+const es3Log = await page.evaluate(fs => { const gl = document.createElement("canvas").getContext("webgl2"); if (!gl) return "no webgl2"; const sh = gl.createShader(gl.FRAGMENT_SHADER); gl.shaderSource(sh, fs); gl.compileShader(sh); return gl.getShaderParameter(sh, gl.COMPILE_STATUS) ? "" : gl.getShaderInfoLog(sh); }, es3);
+check(es3.includes("textureGrad") && es3Log === "", `ES 3 gobo shader: tiles in the shader with textureGrad, and compiles ${es3Log}`);
 await browser.close();
 {
   // Checker 2 × 2 (red top-left: texel (0,0) red, (1,0) blue, (0,1) blue, (1,1) red), repeating; nearest filtering.
@@ -249,6 +277,27 @@ await browser.close();
   for (let o = 0; o < 64 * 64 * 4; o += 4) if (Math.abs((warped.px?.[o] ?? 0) - (tiled.px?.[o] ?? 0)) > 100) moved++;
   check(moved > 40, `the warp moves the image (${moved} texels changed)`);
   check(!warped.error && n > 40 && agree === n, `the gobo shader's warp matches kit fx.js's CPU twin (${agree} of ${n} samples)${warped.error ? " " + warped.error : ""}`);
+}
+{
+  const red = p => p[0] > 200 && p[2] < 50, blue = p => p[2] > 200 && p[0] < 50;
+  // One copy is 50 px (texels of 25 px); with the texture clamped, only the shader's tiling can repeat it.
+  check(!clampTiled.error && red(at(clampTiled, -62, -12)) && red(at(clampTiled, 38, 38)), `Tile Repeat on a texture that doesn't wrap: the shader repeats it (${at(clampTiled, -62, -12)}, ${at(clampTiled, 38, 38)})${clampTiled.error ? " " + clampTiled.error : ""}`);
+  // Mirror: the copy to the left is flipped, so the colour runs on across the join (Repeat: the other one).
+  check(!clampMirror.error && red(at(clampMirror, -37, -12)) && red(at(clampMirror, -12, -12)) && blue(at(clampTiled, -37, -12)), `Tile Mirror on the canvas: every other copy flipped (${at(clampMirror, -37, -12)}, ${at(clampMirror, -12, -12)}; Repeat ${at(clampTiled, -37, -12)})`);
+  // Swirl speed: the shader's two readings, mixed, against fxWarpU's (x, y) and (x2, y2) by mix.
+  const colourAt = (x, y) => { const i = Math.floor(((x % 1) + 1) % 1 * 2), j = Math.floor(((y % 1) + 1) % 1 * 2); return (i + j) % 2 === 0 ? [255, 0, 0] : [0, 0, 255]; };
+  let agree = 0, n = 0;
+  for (let j = 4; j < 64; j += 6) for (let i = 4; i < 64; i += 6) {
+    const ux = (i + 0.5) / 64, uy = (j + 0.5) / 64;
+    const q = { x: M.pnProjA[0] * ux + M.pnProjA[1] * uy + M.pnProjB[0], y: M.pnProjA[2] * ux + M.pnProjA[3] * uy + M.pnProjB[1] };
+    const w = fxm.fxWarpU(q, WF);
+    const edge = x => Math.abs(((x * 2) % 1 + 1) % 1 - 0.5) > 0.44;
+    if (!w.flow || edge(w.x) || edge(w.y) || edge(w.x2) || edge(w.y2)) continue;
+    const A = colourAt(w.x, w.y), B = colourAt(w.x2, w.y2), want = A.map((v, k) => v + (B[k] - v) * w.mix);
+    const o = (j * 64 + i) * 4, got = flowed.px ? [flowed.px[o], flowed.px[o + 1], flowed.px[o + 2]] : [0, 0, 0];
+    n++; if (Math.abs(got[0] - want[0]) < 24 && Math.abs(got[2] - want[2]) < 24) agree++;
+  }
+  check(!flowed.error && WF.D[3] === 1 && n > 30 && agree >= 0.95 * n, `Swirl speed: the shader's two readings, mixed, match fx.js's (${agree} of ${n}; a sample by a seam may take another mip level in WebGL 1)${flowed.error ? " " + flowed.error : ""}`);
 }
 const errs = [tiled, single, shadowA, shadowB, litSoft].map(r => r.error).filter(Boolean);
 if (errs.length) check(false, `GLSL: ${errs.join(" | ")}`);

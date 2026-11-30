@@ -550,7 +550,16 @@ const result = await page.evaluate(async (SHEET) => {
     gp._test.handle.drag(ctl, { state: st, tx: 3, ty: -2, snap: true, point: { x: 0, y: 0 }, start: { x: 0, y: 0 }, near: { scene: 6 } });
     const snapped = [ge.querySelector('[name="flags.penumbra.gobo.offsetX"]')?.value, ge.querySelector('[name="flags.penumbra.gobo.offsetY"]')?.value];
     gp._test.handle.scale(ctl, { factor: 2, snap: false });
-    const scaled = ge.querySelector('[name="flags.penumbra.gobo.scale"]')?.value;
+    const scaled = [ge.querySelector('[name="flags.penumbra.gobo.scaleX"]')?.value, ge.querySelector('[name="flags.penumbra.gobo.scaleY"]')?.value];
+    // 0.50.26: the Placement rows (kit rows.placement: plain numbers, no %), the turning point, a dragged light.
+    const tab = ge.querySelector(".pn-gobo");
+    const placeRows = ["fit", "tile", "scale", "offset", "rotation"].every(k => tab?.querySelector(`.pn-place-${k}`));
+    const percent = [...(tab?.querySelectorAll(".pn-unit") ?? [])].some(u => u.textContent.trim() === "%");
+    const axis = res.axis;
+    const cvs = globalThis.canvas, wasLighting = cvs.lighting;
+    cvs.lighting = { ...(wasLighting ?? {}), preview: { children: [{ document: { id: "G1", x: 1500, y: 1000 }, lightSource: { radius: 300, data: { x: 1500, y: 1000, elevation: 10 } } }] } };
+    const dragged = gp._test.goboGeometry(ctl)?.L?.x;
+    cvs.lighting = wasLighting;
     // Omni: a drag round the light turns Rotation (a quarter turn here).
     const odoc = mkDoc("G2", { penumbra: { gobo: { image: "stained", projection: "omni" } } });
     odoc.object = { lightSource: { radius: 300, data: { x: 1000, y: 1000, elevation: 10 } } };
@@ -561,7 +570,7 @@ const result = await page.evaluate(async (SHEET) => {
     gp._test.handle.drag(octl, { state: ost, tx: 0, ty: 0, snap: false, start: { x: 100, y: 0 }, point: { x: 0, y: 100 }, near: { scene: 6 } });
     const omniRot = oapp.element.querySelector('[name="flags.penumbra.gobo.rotation"]')?.value;
     oapp.element.remove();
-    out.goboCard = { omniRot, card: !!ge.querySelector(".pn-gobo .pn-gobo-place .pn-pv-card canvas"), bound: !!ctl?.alive, lit, size: res.size, scale: res.scale, offX, snapped, scaled,
+    out.goboCard = { omniRot, card: !!ge.querySelector(".pn-gobo .pn-gobo-place .pn-pv-card canvas"), bound: !!ctl?.alive, lit, size: res.size, scale: res.scale, offX, snapped, scaled, placeRows, percent, axis, dragged,
       sideRows: !!ge.querySelector('.pn-gobo .pn-pv-side [name="flags.penumbra.gobo.offsetX"]') };
     gapp.element.remove();
   }
@@ -801,7 +810,7 @@ expect(r.corePreview.option === false && !r.corePreview.error && r.corePreview.m
 expect(r.compact && r.navShown, "core's tabs stay tabs (nav shown)");
 expect(r.grading.inBasic && /GradingNote/.test(r.grading.note) && r.grading.attenuation && r.grading.advTabHidden && r.grading.advNavHidden && r.grading.goboTab && r.grading.goboNav && r.grading.goboFx,
   `Advanced Options become Light Grading in the Basic tab (with its note; the Advanced tab hidden); the Gobo has its own tab (${JSON.stringify(r.grading)})`);
-expect(r.pinned && r.kitRevision === "1.8.0", `panel kit 1.8.0 installed; footer pinned in a compact sheet (${r.pinned}, rev ${r.kitRevision})`);
+expect(r.pinned && r.kitRevision === "1.9.0", `panel kit 1.9.0 installed; footer pinned in a compact sheet (${r.pinned}, rev ${r.kitRevision})`);
 expect(JSON.stringify(r.order) === JSON.stringify(["div", "T:basic", "T:animation", "T:gobo", "T:advanced", "footer"]) && r.head.type && r.head.nav && r.head.sticky && r.head.nameLeft, `Light type and the tab bar in one pinned head (${JSON.stringify(r.head)}); Penumbra's other sections inside the Basic tab, the Gobo in its own tab (${r.order.join(" | ")})`);
 expect(r.elevSlider.present && r.elevSlider.at10 > 0.15 && r.elevSlider.at10 < 0.5 && Math.abs(r.elevSlider.mid - 5 * 5) < 1e-9 && r.elevSlider.pinned === 1,
   `Elevation: a weighted slider beside core's box (10 ft a little way in, halfway = 5 squares, past the end pinned) (${JSON.stringify(r.elevSlider)})`);
@@ -884,8 +893,10 @@ expect(r.player.compact && r.player.sections === 0, "players: compact layout, no
   const G = r.goboCard ?? {};
   expect(G.card && G.bound && G.sideRows && G.lit > 50 && /SizeTile/.test(G.size ?? "") && G.scale > 0,
     `gobo preview card: in the Gobo tab beside Image / Size / Offset / Rotation, bound, drawing the gobo where the light lands (${JSON.stringify(G)})`);
-  expect(Number(G.offX) === 0.25 && Number(G.snapped?.[0]) === 0 && Number(G.snapped?.[1]) === 0 && Number(G.scaled) === 8 && Math.abs(Number(G.omniRot) - 90) < 1e-6,
-    `gobo preview card: a drag sets Offset (a quarter image), Snap puts it back on the middle, scroll doubles Size; Omni: a drag round the light turns it (${JSON.stringify(G)})`);
+  expect(Number(G.offX) === 0.25 && Number(G.snapped?.[0]) === 0 && Number(G.snapped?.[1]) === 0 && Number(G.scaled?.[0]) === 8 && Number(G.scaled?.[1]) === 8 && Math.abs(Number(G.omniRot) - 90) < 1e-6,
+    `gobo preview card: a drag sets Offset (a quarter image), Snap puts it back on the middle, scroll doubles Scale X and Y (the old Size 4 shown in them); Omni: a drag round the light turns it (${JSON.stringify(G)})`);
+  expect(G.placeRows && !G.percent && Math.abs(G.axis?.x - 100) < 1 && Math.abs(G.axis?.y - 100) < 1 && G.dragged === 1500,
+    `gobo Placement as the mural's (Fit, Tile, Scale, Offset, Rotation; no % rows); the turning point at the image's middle; while the light is dragged the card follows its drag copy (${JSON.stringify({ placeRows: G.placeRows, percent: G.percent, axis: G.axis, dragged: G.dragged })})`);
 }
 {
   const S = r.settings;

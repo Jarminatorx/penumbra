@@ -1,5 +1,6 @@
 /**
- * Panel kit: the preview card and window (kit.preview, kit 1.7.0).
+ * Panel kit: the preview card and window (kit.preview, kit 1.7.0; 1.9.0: the window's divider and menu, the turning
+ * point's mark, the note over the card, sharp drags).
  *
  * A module's sheet section shows a card (a canvas the module draws: its subject, e.g. a mural on its wall or a gobo
  * where its light lands) that is also a handle (drag, scroll, Shift + scroll, keys), and a pop-out window with a big
@@ -26,6 +27,8 @@ const SETTLE_MS = 150;   // after a draft, the full card this much later
 const COMMIT_MS = 300;   // a scroll or key gesture fires change this long after its last step
 const ANIM_MS = 66;      // playing: about 15 frames a second
 const SNAP_PX = 6;       // how near counts for snapping, in screen pixels
+const CHEAP_MS = 14;     // 1.9.0: a full draw quicker than this: drags and play stay full (no draft)
+const PANEL_MIN = 220, CARD_MIN = 200;   // the window's divider keeps both sides at least this wide
 
 const round = (v, d = 1000) => Math.round(v * d) / d;
 const blank = v => v === null || v === undefined || v === "";
@@ -71,7 +74,8 @@ const TEXT = {
   popOut: "Pop out", play: "Play", pause: "Pause", playHint: "Play the card's motion",
   following: "Following · {name}", pinned: "Pinned · {name}", pin: "Stay on this sheet", unpin: "Follow the sheet used last",
   empty: "No sheet is open.", emptyHint: "Open one and this window follows it.",
-  tip: "Drag to move · scroll to scale · Shift + scroll to turn", cardTip: "", cardLabel: "Preview"
+  tip: "Drag to move · scroll to scale · Shift + scroll to turn", cardTip: "", cardLabel: "Preview",
+  split: "Drag to share the width · double-click: as it was"
 };
 
 const store = {
@@ -94,11 +98,13 @@ export function createPreview(kit) {
     const T = { ...TEXT, ...(def.text ?? {}) };
     const say = (k, vars = {}) => { const t = typeof T[k] === "function" ? T[k](vars) : String(T[k] ?? ""); return t.replace(/\{(\w+)\}/g, (_, v) => vars[v] ?? ""); };
     const storeKey = def.storeKey ?? `${P}.preview`;
-    const POS_KEY = `${storeKey}.position`, VIEW_KEY = `${storeKey}.view`;
+    const POS_KEY = `${storeKey}.position`, VIEW_KEY = `${storeKey}.view`, SPLIT_KEY = `${storeKey}.panel`;
     const views = def.views ?? [];
     const viewDefaults = Object.fromEntries(views.map(v => [v.id, v.default ?? (v.options ? v.options[0]?.value : false)]));
     const cardView = () => ({ ...viewDefaults, ...Object.fromEntries(views.filter(v => "cardDefault" in v).map(v => [v.id, v.cardDefault])), snap: !!def.card?.snap });
     const handle = def.handle ?? {};
+    /** The panel's width: as the user left the divider, else the module's panelWidth (340). */
+    const panelWidth = () => { const v = store.get(SPLIT_KEY, {}).width; return Number.isFinite(v) && v > 0 ? v : Number(def.panelWidth) || 340; };
     const labelOf = ctl => { try { return String(def.label?.(ctl) ?? ctl?.doc?.name ?? ctl?.doc?.id ?? ""); } catch { return ""; } };
 
     /* ---------- the controller registry: one CardControl per open sheet ---------- */
@@ -249,9 +255,12 @@ export function createPreview(kit) {
         this.dragging = false; this.dirty = false; this.inView = true;
         this._frame = 0; this._draft = false; this._settle = 0; this._anim = 0; this._lastAnim = 0;
         this.draws = { full: 0, draft: 0 };
+        this.cost = 0;   // ms a full draw takes (smoothed): drafts only when drawing is slow
         this._wireHandle();
         const wake = () => { if (this.dirty && this.shown()) this.request(); };
-        if (globalThis.ResizeObserver && el.box) { this._ro = new ResizeObserver(() => { if (this.where === "window") this.request({ draft: true }); else wake(); }); this._ro.observe(el.box); }
+        // Resized (1.9.0: the card too, at its new width; only when its width changed, so its own height can't loop).
+        let lastW = -1;
+        if (globalThis.ResizeObserver && el.box) { this._ro = new ResizeObserver(() => { const w = el.box.clientWidth; if (this.where === "window") this.request({ draft: true }); else if (w !== lastW) { lastW = w; this.request(); } else wake(); }); this._ro.observe(el.box); }
         if (globalThis.IntersectionObserver && el.canvas) {
           this._io = new IntersectionObserver(ents => { this.inView = ents.some(e => e.isIntersecting); if (this.inView) wake(); });
           this._io.observe(el.canvas);
@@ -271,7 +280,7 @@ export function createPreview(kit) {
       request({ draft = false } = {}) {
         if (this.destroyed) return;
         if (!this.shown()) { this.dirty = true; return; }
-        draft = this.where === "window" && (draft || this.dragging);
+        draft = this.where === "window" && (draft || this.dragging) && this.cost >= CHEAP_MS;
         this._draft = this._frame ? this._draft && draft : draft;
         if (!this._frame) this._frame = raf(() => { this._frame = 0; this.draw(null, this._draft); });
         clearTimeout(this._settle);
@@ -283,23 +292,32 @@ export function createPreview(kit) {
         if (!ctl?.alive || !def.draw) return null;
         if (!this.shown()) { this.dirty = true; return null; }
         const box = this.el.box;
-        let width, height, s = 1;
+        let width, height, s = 1, display, frame;
         if (this.where === "window") {
           const aw = box.clientWidth, ah = box.clientHeight;
           if (aw < 24 || ah < 24) { this.dirty = true; return null; }
+          if (this.cost < CHEAP_MS) draft = false;
           s = Math.min(1, (draft ? DRAFT_MAX : FULL_MAX) / Math.max(aw, ah));
           width = Math.max(24, Math.floor(aw * s)); height = Math.max(24, Math.floor(ah * s));
+          display = { width: aw, height: ah };
+          frame = Math.round(Math.max(40, Math.min(aw, ah) * 0.08) * s);
         } else {
           const aw = box.clientWidth;
           if (aw < 24) { this.dirty = true; return null; }
           width = Math.floor(Math.min(aw, def.card?.width ?? aw)); height = Math.floor(def.card?.height ?? 320);
+          display = { width, height };
+          frame = Math.round(def.card?.frame ?? 12);
         }
         this.dirty = false;
+        // The canvas at the size asked for (a module that draws without resizing it still lands right).
+        if (cv.width !== width) cv.width = width;
+        if (cv.height !== height) cv.height = height;
+        const t0 = globalThis.performance?.now?.() ?? Date.now();
         const playing = ctl.playing;
         const t = playing ? (now ?? globalThis.performance?.now?.() ?? Date.now()) : null;
         let r;
         try {
-          r = def.draw(cv, { where: this.where, width, height, draft, now: t, playing, view: this.view(), ctl, guides: this.guides, px: 1 / s }) ?? {};
+          r = def.draw(cv, { where: this.where, width, height, draft, now: t, playing, view: this.view(), ctl, guides: this.guides, px: 1 / s, display, frame }) ?? {};
         } catch (err) { console.error(`${P} | preview draw`, err); return null; }
         // The canvas on screen: the window scales its drawing up to the area; the card keeps it, narrowed to fit.
         const cw = cv.width || width, ch = cv.height || height;
@@ -309,10 +327,12 @@ export function createPreview(kit) {
         const px = dw / cw;   // display px per canvas px
         this.last = { ...r, w: cw, h: ch, px, scale: Number(r.scale) > 0 ? Number(r.scale) : 1 };
         this.draws[draft ? "draft" : "full"]++;
+        if (!draft) { const ms = (globalThis.performance?.now?.() ?? Date.now()) - t0; this.cost = this.cost ? this.cost * 0.6 + ms * 0.4 : ms; }
         this._marks(r, px, dw, dh);
         const text = (el, v) => { if (el && el.textContent !== (v ?? "")) el.textContent = v ?? ""; };
         text(this.el.size, r.size);
         text(this.el.readout, r.readout);
+        // The note sits over the card (1.9.0): showing it moves nothing below.
         if (this.el.note) { text(this.el.note, r.note); this.el.note.hidden = !r.note; }
         if (this.el.play) { this.el.play.hidden = !r.moving; this.el.play.setAttribute("aria-pressed", String(playing)); }
         this.moving = !!r.moving;
@@ -329,9 +349,30 @@ export function createPreview(kit) {
         try { out = typeof r.marks === "function" ? String(r.marks({ px, W, H }) ?? "") : String(r.marks ?? ""); } catch (err) { console.error(`${P} | preview marks`, err); }
         // A string mark is in canvas pixels unless the module drew it with ctx.px / the function's px (display pixels).
         const vb = typeof r.marks === "function" || r.marksIn === "display" ? `0 0 ${Math.round(W)} ${Math.round(H)}` : `0 0 ${r.w ?? this.el.canvas.width} ${r.h ?? this.el.canvas.height}`;
+        out += this._axis(r, px, W, H, typeof r.marks === "function" || r.marksIn === "display");
         svg.setAttribute("width", String(Math.round(W))); svg.setAttribute("height", String(Math.round(H)));
         svg.setAttribute("viewBox", vb);
         if (svg.innerHTML !== out) svg.innerHTML = out;
+      }
+      /**
+       * The image's turning point (1.9.0: draw's `axis`, canvas pixels): a small cross where Spin and Rotation turn it;
+       * off the card, an arrow at the card's edge pointing to it. In the marks' own units.
+       */
+      _axis(r, px, W, H, inDisplay) {
+        const a = r.axis;
+        if (!a || !Number.isFinite(a.x) || !Number.isFinite(a.y)) return "";
+        const k = inDisplay ? px : 1, w = inDisplay ? W : (r.w ?? W), h = inDisplay ? H : (r.h ?? H), u = inDisplay ? 1 : 1 / px;
+        const x = a.x * k, y = a.y * k, col = "#5ad1ff", sw = 1.5 * u;
+        const m = 10 * u;
+        if (x >= 0 && y >= 0 && x <= w && y <= h) {
+          const d = 7 * u;
+          return `<g class="${c("pv-axis")}" stroke="${col}" stroke-width="${sw}" fill="none"><circle cx="${x}" cy="${y}" r="${d * 0.55}" stroke="#000" stroke-width="${sw * 2.2}" opacity="0.5"/><circle cx="${x}" cy="${y}" r="${d * 0.55}"/><line x1="${x - d}" y1="${y}" x2="${x + d}" y2="${y}"/><line x1="${x}" y1="${y - d}" x2="${x}" y2="${y + d}"/></g>`;
+        }
+        // Off the card: an arrow on the edge, towards it.
+        const cx = w / 2, cy = h / 2, dx = x - cx, dy = y - cy;
+        const f = Math.min((cx - m) / Math.max(Math.abs(dx), 1e-6), (cy - m) / Math.max(Math.abs(dy), 1e-6));
+        const ex = cx + dx * f, ey = cy + dy * f, ang = Math.atan2(dy, dx) * 180 / Math.PI, L = 9 * u;
+        return `<g class="${c("pv-axis")} ${c("pv-axis-off")}" transform="translate(${ex} ${ey}) rotate(${ang})"><path d="M ${L} 0 L ${-L * 0.6} ${-L * 0.7} L ${-L * 0.6} ${L * 0.7} Z" fill="${col}" stroke="#000" stroke-width="${u}"/></g>`;
       }
       _tick(time) {
         this._anim = 0;
@@ -475,10 +516,9 @@ export function createPreview(kit) {
       const sideHtml = side ? (sideGrid ? `<div class="${c("pv-side")} ${c("grid")}">${side}</div>` : `<div class="${c("pv-side")}">${side}</div>`) : "";
       return `<div class="${c("pv-placewrap")}"><div class="${c("pv-place")}${side ? "" : ` ${c("pv-place-solo")}`}${cls ? ` ${cls}` : ""}">
         <div class="${c("pv-card")}">
-          <div class="${c("pv-cardstage")}"><canvas class="${c("pv-card-canvas")}" tabindex="0" role="img" aria-label="${attr(say("cardLabel"))}"></canvas><svg class="${c("pv-dims")}" aria-hidden="true"></svg><div class="${c("pv-snap")}" hidden></div></div>
+          <div class="${c("pv-cardstage")}"><canvas class="${c("pv-card-canvas")}" tabindex="0" role="img" aria-label="${attr(say("cardLabel"))}"></canvas><svg class="${c("pv-dims")}" aria-hidden="true"></svg><div class="${c("pv-chip")}" hidden></div><p class="${c("pv-card-note")}" hidden></p></div>
           <div class="${c("pv-card-bar")}">${buttons}<span class="${c("pv-card-size")}"></span></div>
           ${t ? `<p class="${c("pv-card-tip")}">${esc(t)}</p>` : ""}
-          <p class="${c("pv-card-note")}" hidden></p>
         </div>${sideHtml}
       </div></div>`;
     }
@@ -508,8 +548,16 @@ export function createPreview(kit) {
       const cardEl = impl.root?.querySelector?.(`.${c("pv-card")}`);
       if (cardEl) {
         const q = s => cardEl.querySelector(s);
-        const el = { canvas: q(`.${c("pv-card-canvas")}`), box: cardEl, svg: q(`.${c("pv-dims")}`), chip: q(`.${c("pv-snap")}`), size: q(`.${c("pv-card-size")}`), note: q(`.${c("pv-card-note")}`), play: q(`[data-${P}-pv="play"]`) };
+        const el = { canvas: q(`.${c("pv-card-canvas")}`), box: cardEl, svg: q(`.${c("pv-dims")}`), chip: q(`.${c("pv-chip")}`), size: q(`.${c("pv-card-size")}`), note: q(`.${c("pv-card-note")}`), play: q(`[data-${P}-pv="play"]`) };
         ctl.card = new Stage({ where: "card", el, getCtl: () => ctl, view: cardView });
+        // Narrow: the card on top of the rows (below `card.stackBelow` px, 380), measured here (no container query).
+        const place = cardEl.closest(`.${c("pv-place")}`);
+        if (place) {
+          const below = Number(def.card?.stackBelow) || 380;
+          const fit = () => { const w = place.parentElement?.clientWidth || place.clientWidth; if (w > 0) place.classList.toggle(c("pv-narrow"), w < below); };
+          fit();
+          if (globalThis.ResizeObserver) { const ro = new ResizeObserver(fit); ro.observe(place.parentElement ?? place); ac.signal.addEventListener("abort", () => ro.disconnect()); }
+        }
         cardEl.addEventListener("click", ev => {
           const b = ev.target.closest?.(`[data-${P}-pv]`);
           if (!b || !cardEl.contains(b)) return;
@@ -599,7 +647,7 @@ export function createPreview(kit) {
           if (panel) kit.ui.finish({ element: this.element, setPosition() {} }, root, panel);
           this.stage = new Stage({
             where: "window",
-            el: { canvas: q(`.${c("pv-canvas")}`), box: q(`.${c("pv-area")}`), svg: q(`.${c("pv-dims")}`), chip: q(`.${c("pv-snap")}`), size: q(`.${c("pv-size")}`), readout: q(`.${c("pv-readout")}`), play: q(`[data-${P}-pv="play"]`) },
+            el: { canvas: q(`.${c("pv-canvas")}`), box: q(`.${c("pv-area")}`), svg: q(`.${c("pv-dims")}`), chip: q(`.${c("pv-chip")}`), note: q(`.${c("pv-note")}`), size: q(`.${c("pv-size")}`), readout: q(`.${c("pv-readout")}`), play: q(`[data-${P}-pv="play"]`) },
             getCtl: () => this.ctl, view: () => this.view, visible: () => !this.minimized
           });
           const press = (b, v) => b?.setAttribute("aria-pressed", String(!!v));
@@ -639,10 +687,59 @@ export function createPreview(kit) {
             };
             panel.addEventListener("input", onField, sig);
             panel.addEventListener("change", onField, sig);
+            // A pair's link button here works the sheet's (the sheet keeps it).
+            panel.addEventListener("click", ev => {
+              const b = ev.target.closest?.(`[data-${P}-link]`);
+              if (!b) return;
+              const src = ctl.scope?.querySelector?.(`[data-${P}-link="${cssName(b.dataset[`${P}Link`])}"]`);
+              if (src) { src.setAttribute("aria-pressed", b.getAttribute("aria-pressed")); }
+            }, sig);
+            // 1.9.0: the same right-click menu as the sheet (Copy, Paste, Reset to default), through the mirror.
+            if (def.menu !== false) {
+              const m = typeof def.menu === "object" ? def.menu : {};
+              try { kit.menu.basic(panel, { enabled: m.enabled ?? (() => globalThis.game?.user?.isGM ?? true), defaultOf: m.defaultOf ?? null, rows: m.rows ?? "", labels: m.labels ?? {} }); }
+              catch (err) { console.error(`${P} | preview menu`, err); }
+            }
+            this._wireSplit(root, sig);
             try { def.panelWired?.(panel, ctl, this); } catch (err) { console.error(`${P} | preview panel`, err); }
           }
           this._refresh();
           this.stage.request();
+        }
+
+        /** The divider between the card and the panel: drag (or arrow keys) to share the width; remembered; double-click resets. */
+        _wireSplit(root, sig) {
+          const split = root.querySelector(`.${c("pv-split")}`), body = root.querySelector(`.${c("pv-body")}`);
+          if (!split || !body) return;
+          const set = w => {
+            const max = Math.max(PANEL_MIN, body.clientWidth - CARD_MIN - 24);
+            const v = Math.round(Math.min(max, Math.max(PANEL_MIN, w)));
+            body.style.setProperty(`--${P}-pv-panel-w`, `${v}px`);
+            store.set(SPLIT_KEY, { width: v });
+            this.stage?.request({ draft: true });
+            return v;
+          };
+          let drag = null;
+          split.addEventListener("pointerdown", ev => {
+            if (ev.button !== 0) return;
+            ev.preventDefault();
+            try { split.setPointerCapture?.(ev.pointerId); } catch { /* synthetic */ }
+            const panel = root.querySelector(`.${c("pv-panel")}`);
+            drag = { x: ev.clientX, w: panel?.getBoundingClientRect().width ?? panelWidth(), k: (panel?.offsetWidth || 1) / (panel?.getBoundingClientRect().width || 1) };
+            split.classList.add(c("pv-split-on"));
+          }, sig);
+          split.addEventListener("pointermove", ev => { if (drag) set((drag.w - (ev.clientX - drag.x)) * drag.k); }, sig);
+          const end = () => { if (!drag) return; drag = null; split.classList.remove(c("pv-split-on")); this.stage?.request(); };
+          split.addEventListener("pointerup", end, sig);
+          split.addEventListener("pointercancel", end, sig);
+          split.addEventListener("dblclick", ev => { ev.preventDefault(); try { localStorage.removeItem(SPLIT_KEY); } catch { /* */ } body.style.setProperty(`--${P}-pv-panel-w`, `${panelWidth()}px`); this.stage?.request(); }, sig);
+          split.addEventListener("keydown", ev => {
+            const d = ev.key === "ArrowLeft" ? 20 : ev.key === "ArrowRight" ? -20 : 0;
+            if (!d) return;
+            ev.preventDefault();
+            const panel = root.querySelector(`.${c("pv-panel")}`);
+            set((panel?.offsetWidth ?? panelWidth()) + d * (ev.shiftKey ? 3 : 1));
+          }, sig);
         }
 
         /** The panel's fields from the sheet's (all but the one being typed in), and what's dimmed or disabled there. */
@@ -670,6 +767,10 @@ export function createPreview(kit) {
               // Dimmed in the sheet (a row or a whole sub-group that doesn't apply): dimmed here.
               const na = !!src.closest(`.${c("na")}`);
               row?.classList.toggle(c("na"), na);
+            }
+            for (const b of panel.querySelectorAll(`[data-${P}-link]`)) {
+              const src = ctl.scope?.querySelector?.(`[data-${P}-link="${cssName(b.dataset[`${P}Link`])}"]`);
+              if (src) b.setAttribute("aria-pressed", src.getAttribute("aria-pressed") ?? "false");
             }
             def.panelRefresh?.(panel, ctl, this);
           } catch (err) { console.error(`${P} | preview panel`, err); }
@@ -705,12 +806,12 @@ export function createPreview(kit) {
           <span class="${c("pv-follow")}">${esc(say(app.pinned ? "pinned" : "following", { name }))}</span>
           ${btn("pin", "", say(app.pinned ? "unpin" : "pin"), app.pinned, "fa-solid fa-thumbtack")}
         </div>
-        <div class="${c("pv-body")}${panel ? "" : ` ${c("pv-solo")}`}"${panel ? ` style="--${P}-pv-panel-w: ${Number(def.panelWidth) || 260}px"` : ""}>
+        <div class="${c("pv-body")}${panel ? "" : ` ${c("pv-solo")}`}"${panel ? ` style="--${P}-pv-panel-w: ${panelWidth()}px"` : ""}>
           <div class="${c("pv-cardcol")}">
-            <div class="${c("pv-area")}"><div class="${c("pv-stage")}"><canvas class="${c("pv-canvas")}" tabindex="0" role="img" aria-label="${attr(say("cardLabel"))}"></canvas><svg class="${c("pv-dims")}" aria-hidden="true"></svg><div class="${c("pv-snap")}" hidden></div></div></div>
+            <div class="${c("pv-area")}"><div class="${c("pv-stage")}"><canvas class="${c("pv-canvas")}" tabindex="0" role="img" aria-label="${attr(say("cardLabel"))}"></canvas><svg class="${c("pv-dims")}" aria-hidden="true"></svg><div class="${c("pv-chip")}" hidden></div></div><p class="${c("pv-note")}" hidden></p></div>
             <p class="${c("pv-line")}"><span class="${c("pv-tip")}">${esc(say("tip"))}</span><span class="${c("pv-readout")}"></span><span class="${c("pv-size")}"></span></p>
           </div>
-          ${panel ? `<div class="${c("section")} ${c("pv-panel")}">${panel}</div>` : ""}
+          ${panel ? `<div class="${c("pv-split")}" role="separator" aria-orientation="vertical" tabindex="0" data-tooltip="${attr(say("split"))}"></div><div class="${c("section")} ${c("pv-panel")}">${panel}</div>` : ""}
         </div>`;
       return root;
     }
@@ -759,10 +860,11 @@ export function createPreview(kit) {
 export function previewCss(p) {
   return `
 /* Preview card and window (kit.preview). */
-.${p}-pv-placewrap { container-type: inline-size; min-width: 0; }
+.${p}-pv-placewrap { display: block; min-width: 0; }
 .${p}-pv-place { display: grid; grid-template-columns: minmax(150px, 5fr) 7fr; gap: 10px; align-items: start; padding: 2px 0 4px; }
-.${p}-pv-place.${p}-pv-place-solo { grid-template-columns: minmax(0, 1fr); }
-@container (max-width: 380px) { .${p}-pv-place { grid-template-columns: minmax(0, 1fr); } }
+/* Narrow (1.9.0: set by the kit from the card's own width, not a container query: Murals 0.22.0 found Chromium
+   sometimes left a container with no width, so the card never drew): the card on top, the rows under it. */
+.${p}-pv-place.${p}-pv-place-solo, .${p}-pv-place.${p}-pv-narrow { grid-template-columns: minmax(0, 1fr); }
 .${p}-pv-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .${p}-pv-side { min-width: 0; }
 .${p}-pv-cardstage { position: relative; line-height: 0; align-self: center; max-width: 100%; }
@@ -775,12 +877,13 @@ export function previewCss(p) {
 .${p}-pv-card-bar button[aria-pressed="false"] { opacity: 0.45; }
 .${p}-pv-card-size { margin-left: auto; font-size: var(--font-size-12, 12px); opacity: 0.75; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .${p}-pv-card-tip { margin: 0; font-size: var(--font-size-11, 11px); opacity: 0.55; line-height: 1.3; }
-.${p}-pv-card-note { margin: 0; font-size: var(--font-size-11, 11px); line-height: 1.3; color: var(--color-level-warning, #ee9b3a); }
-.${p}-pv-card-note[hidden] { display: none; }
+.${p}-pv-card-note, .${p}-pv-note { position: absolute; left: 6px; right: 6px; bottom: 6px; margin: 0; padding: 3px 7px; border-radius: 3px; background: rgba(0, 0, 0, 0.78); color: var(--color-level-warning, #ee9b3a); font-size: var(--font-size-11, 11px); line-height: 1.3; pointer-events: none; z-index: 2; }
+.${p}-pv-card-note[hidden], .${p}-pv-note[hidden] { display: none; }
+.${p}-pv-card-canvas { min-height: 48px; }
 .${p}-pv-dims { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; font-family: var(--font-body, Signika, sans-serif); }
 .${p}-pv-dims text { font-size: 14px; font-weight: 600; dominant-baseline: central; text-anchor: middle; }
-.${p}-pv-snap { position: absolute; left: 6px; top: 6px; padding: 2px 7px; border-radius: 3px; background: rgba(0, 0, 0, 0.8); color: #fff; font-size: var(--font-size-12, 12px); line-height: 1.4; pointer-events: none; white-space: nowrap; }
-.${p}-pv-snap[hidden] { display: none; }
+.${p}-pv-chip { position: absolute; left: 6px; top: 6px; padding: 2px 7px; border-radius: 3px; background: rgba(0, 0, 0, 0.8); color: #fff; font-size: var(--font-size-12, 12px); line-height: 1.4; pointer-events: none; white-space: nowrap; z-index: 2; }
+.${p}-pv-chip[hidden] { display: none; }
 .${p}-preview-app .window-content { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 .${p}-pv { flex: 1; min-height: 0; display: flex; flex-direction: column; container-type: inline-size; }
 .${p}-pv-bar { display: flex; align-items: center; gap: 6px; padding: 6px 8px; flex-wrap: wrap; border-bottom: 1px solid var(--color-border, rgba(0,0,0,0.4)); }
@@ -793,10 +896,14 @@ export function previewCss(p) {
 .${p}-pv-seg > button:last-child { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; }
 .${p}-pv-sep { width: 1px; height: 18px; background: currentColor; opacity: 0.25; }
 .${p}-pv-follow { margin-left: auto; font-size: var(--font-size-12, 12px); opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
-.${p}-pv-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) var(--${p}-pv-panel-w, 260px); gap: 10px; padding: 8px; }
+.${p}-pv-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 8px var(--${p}-pv-panel-w, 340px); gap: 0 4px; padding: 8px; }
+.${p}-pv-split { cursor: col-resize; position: relative; touch-action: none; border-radius: 3px; }
+.${p}-pv-split::before { content: ""; position: absolute; left: 3px; top: 0; bottom: 0; width: 2px; border-radius: 1px; background: currentColor; opacity: 0.18; transition: opacity 120ms; }
+.${p}-pv-split:hover::before, .${p}-pv-split:focus-visible::before, .${p}-pv-split.${p}-pv-split-on::before { opacity: 0.6; background: var(--color-warm-2, #ee9b3a); }
+.${p}-pv-split:focus-visible { outline: none; }
 .${p}-pv-body.${p}-pv-solo { grid-template-columns: minmax(0, 1fr); }
 .${p}-pv-cardcol { display: flex; flex-direction: column; gap: 4px; min-width: 0; min-height: 0; }
-.${p}-pv-area { flex: 1; min-height: 120px; display: flex; align-items: center; justify-content: center; background: #000; border-radius: 4px; overflow: hidden; }
+.${p}-pv-area { flex: 1; min-height: 120px; display: flex; align-items: center; justify-content: center; background: #000; border-radius: 4px; overflow: hidden; position: relative; }
 .${p}-pv-stage { position: relative; line-height: 0; }
 .${p}-pv-canvas { display: block; image-rendering: pixelated; cursor: grab; touch-action: none; }
 .${p}-pv-line { display: flex; gap: 10px; align-items: baseline; margin: 0; font-size: var(--font-size-11, 11px); }
@@ -812,6 +919,7 @@ export function previewCss(p) {
 .${p}-pv-empty .${p}-pv-tip { flex: 0 0 auto; }
 @container (max-width: 560px) {
   .${p}-pv-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(160px, 1fr) auto; overflow: auto; }
+  .${p}-pv-split { display: none; }
   .${p}-section.${p}-pv-panel { overflow: visible; }
 }
 `;

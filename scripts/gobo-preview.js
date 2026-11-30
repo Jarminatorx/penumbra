@@ -16,10 +16,10 @@
 import { MODULE_ID, lightKind } from "./shared.js";
 import { kit } from "./panel.js";
 import * as fx from "../kit/fx.js";
-import { goboConfig, placedFrame, motionAt, zoomFrame, directionalGoboFrame, omniStretch, goboPixels, GOBO_DEFAULTS } from "./gobo.js";
+import { goboConfig, placedFrame, motionAt, zoomFrame, directionalGoboFrame, flatFrame, omniStretch, goboPixels, preparePixels, blurFraction, GOBO_DEFAULTS } from "./gobo.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.Gobo.Preview.${k}`);
-const KEYS = ["image", "path", "zoom", "scale", "tile", "projection", "copies", "offsetX", "offsetY", "rotation", "strength", ...fx.FX_KEYS.filter(k => k !== "tile")];
+const KEYS = ["image", "path", "zoom", "scale", "scaleX", "scaleY", "fit", "tile", "projection", "copies", "offsetX", "offsetY", "rotation", "blur", "gain", "strength", ...fx.FX_KEYS.filter(k => k !== "tile")];
 const fieldName = k => `flags.${MODULE_ID}.gobo.${k}`;
 
 /** The gobo as the sheet's fields have it now (blank fields: the saved value, else the default). */
@@ -34,92 +34,167 @@ function sheetGobo(ctl) {
   }
   return g;
 }
+
+/**
+ * The light as it is on the canvas now: while Foundry drags it, its drag copy (0.50.26: the original keeps its old
+ * place and loses its gobo frame meanwhile, so the card went blank); else the light itself.
+ */
+function onCanvas(doc) {
+  const id = doc?.id;
+  const copy = id ? (globalThis.canvas?.lighting?.preview?.children ?? []).find(p => p?.document?.id === id && !p.destroyed && p.lightSource) : null;
+  return copy ?? doc?.object ?? null;
+}
+
 /** A stand-in for the light's document with the sheet's gobo (the frame helpers read a document). */
 function liveDoc(ctl) {
   const doc = ctl?.doc;
   if (!doc) return null;
+  const at = onCanvas(doc)?.document ?? doc;
   const flags = { ...(doc.flags ?? {}), [MODULE_ID]: { ...(doc.flags?.[MODULE_ID] ?? {}), gobo: sheetGobo(ctl) } };
-  return { id: doc.id, x: doc.x, y: doc.y, elevation: doc.elevation, rotation: doc.rotation, config: doc.config, flags, documentName: "AmbientLight" };
+  return { id: doc.id, x: at.x, y: at.y, elevation: at.elevation, rotation: at.rotation, config: doc.config, flags, documentName: "AmbientLight" };
 }
+
+/** Last geometry per light, kept through a step where the light has none (a drag's first frame). */
+const lastGeo = new Map();
 
 /**
  * Where this light's gobo lands now: its kind, the light's square (L), the image's frame (placed: Offset and
- * Rotation), the area to show (scene px), the light's own outline (a pool polygon or a circle), the gobo config.
+ * Rotation), the area to show (scene px), the light's own outline (a pool polygon, a circle or a patch), the config.
  */
 export function goboGeometry(ctl) {
   const d = liveDoc(ctl);
-  const src = ctl?.doc?.object?.lightSource;
+  const geo = d ? geometryOf(d, onCanvas(ctl.doc)?.lightSource, ctl.doc?.object?.lightSource) : null;
+  if (geo) { lastGeo.set(d.id, geo); return geo; }
+  // No frame this time (the drag copy's first frame, a rebuild): what it showed last, with the sheet's gobo.
+  const was = d?.id ? lastGeo.get(d.id) : null;
   const cfg = d ? goboConfig(d) : null;
-  if (!d || !src || !cfg) return null;
+  return was && cfg ? { ...was, cfg } : null;
+}
+
+function geometryOf(d, src, fallback) {
+  const cfg = goboConfig(d);
+  if (!cfg) return null;
   const kind = lightKind(d);
-  const grid = canvas?.dimensions?.size ?? 100;
+  const baseOf = () => src?._pnGoboBase ?? fallback?._pnGoboBase ?? null;
   if (kind === "spot") {
-    const base = src._pnGoboBase;
+    const base = baseOf();
     if (!base?.frame) return null;
-    const frame = placedFrame(zoomFrame(d, base.frame), cfg);
+    const sized = zoomFrame(d, base.frame);
+    const frame = placedFrame(sized, cfg);
     const pts = base.pool ?? [];
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
     if (!Number.isFinite(x0)) return null;
-    return { kind, cfg, L: base.L, frame, polar: false, area: [x0, y0, x1 - x0, y1 - y0], outline: { poly: pts }, base: zoomFrame(d, base.frame) };
+    return { kind, cfg, L: base.L, frame, polar: false, area: [x0, y0, x1 - x0, y1 - y0], outline: { poly: pts }, base: sized };
   }
   if (kind === "directional") {
-    const base = src._pnGoboBase;
+    const base = baseOf();
     if (!base?.dir) return null;
     const f = directionalGoboFrame(d, base.dir);
-    const frame = placedFrame(f, cfg), half = 1.5 * Math.max(f.a, f.b);
-    return { kind, cfg, L: base.L, frame, polar: false, area: [f.cx - half, f.cy - half, 2 * half, 2 * half], outline: null, base: f };
+    const frame = placedFrame(f, cfg), half = 1.5 * Math.max(Math.abs(f.a), Math.abs(f.b));
+    const area = [f.cx - half, f.cy - half, 2 * half, 2 * half];
+    return { kind, cfg, L: base.L, frame, polar: false, area, outline: { rect: area }, base: f };
   }
-  const r = src.radius || src.data?.dim || 1;
-  const Lq = { x: src.data?.x ?? d.x, y: src.data?.y ?? d.y, r };
+  const s = src ?? fallback;
+  if (!s) return null;
+  const r = s.radius || s.data?.dim || 1;
+  const Lq = { x: s.data?.x ?? d.x, y: s.data?.y ?? d.y, r };
   const area = [Lq.x - r, Lq.y - r, 2 * r, 2 * r];
   if (cfg.projection === "flat") {
-    const half = cfg.scale * grid / 2, f = { cx: Lq.x, cy: Lq.y, ux: 1, uy: 0, a: half, b: half };
+    const f = flatFrame(cfg, Lq);
     return { kind: "flat", cfg, L: Lq, frame: placedFrame(f, cfg), polar: false, area, outline: { circle: [Lq.x, Lq.y, r] }, base: f };
   }
-  return { kind: "omni", cfg, L: Lq, frame: null, polar: true, area, outline: { circle: [Lq.x, Lq.y, r] }, stretch: omniStretch(r, src.data?.elevation ?? d.elevation), base: null };
+  return { kind: "omni", cfg, L: Lq, frame: null, polar: true, area, outline: { circle: [Lq.x, Lq.y, r] }, stretch: omniStretch(r, s.data?.elevation ?? d.elevation), base: null };
 }
 
 const smooth01 = x => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 - 2 * u); };
-const wrap1 = x => x - Math.floor(x);
-const mirror1 = x => 1 - Math.abs((x - 2 * Math.floor(x / 2)) - 1);
 
-/** The card's picture: the image where the light lands (ImageData, w × h, of the area). */
-function paint(geo, w, h, t, id) {
-  const img = goboPixels(geo.cfg);
+/** The image as the shader reads it (0.50.26): Blur, and the light's Saturation and Contrast, baked in (cached). */
+const blurred = new Map();
+function preparedImage(cfg) {
+  const img = goboPixels(cfg);
+  if (!img?.px) return img;
+  const frac = blurFraction(cfg.blur);
+  const key = [cfg.image === "custom" ? cfg.path : cfg.image, frac.toFixed(4), cfg.saturation || 0, cfg.contrast || 0].join("|");
+  let e = blurred.get(key);
+  if (!e) {
+    const out = preparePixels(img.px, img.w, img.h, { frac, wrap: true, saturation: cfg.saturation, contrast: cfg.contrast });
+    e = { px: out.px, w: out.w, h: out.h };
+    if (blurred.size > 8) blurred.delete(blurred.keys().next().value);
+    blurred.set(key, e);
+  }
+  return e;
+}
+
+/** The light's colour (0–1 RGB): its tint, else white. */
+function lightColour(doc) {
+  try {
+    const c = doc?.config?.color;
+    if (c === null || c === undefined || c === "") return [1, 1, 1];
+    const C = globalThis.foundry?.utils?.Color ?? globalThis.Color;
+    const rgb = C?.from?.(c)?.rgb;
+    if (rgb?.length === 3) return rgb.map(Number);
+  } catch { /* no colour */ }
+  return [1, 1, 1];
+}
+
+const tileQ = (x, mode) => (mode === 2 ? 1 - Math.abs((x - 2 * Math.floor(x / 2)) - 1) : mode === 1 ? x - Math.floor(x) : x);
+
+/**
+ * The card's picture: what the light gives where it lands, for the scene rectangle `rect` ([x, y, w, h]) at w × h
+ * pixels, as the shader does (0.50.26): the image (blurred as Blur), read twice and mixed while Swirl speed turns
+ * it, tiled, × Ripple's shimmer, by Brightness and Strength, on the light's colour.
+ */
+function paint(geo, w, h, t, id, rect = geo.area, colour = [1, 1, 1]) {
+  const img = preparedImage(geo.cfg);
   const out = new ImageData(w, h);
   if (!img?.px) return { data: out, loading: !img };
-  const [ax, ay, aw, ah] = geo.area, L0 = geo.L, R2 = 2 * L0.r;
+  const [ax, ay, aw, ah] = rect, L0 = geo.L, R2 = 2 * L0.r;
   const a = { cfg: geo.cfg, L: L0, frame: geo.frame, polar: geo.polar, id };
   const u = motionAt(a, t);
-  const U = { A: [...u.pnGoboFxA], B: [...u.pnGoboFxB], C: [...u.pnGoboFxC] };
+  const U = { A: [...u.pnGoboFxA], B: [...u.pnGoboFxB], C: [...u.pnGoboFxC], D: [...(u.pnGoboFxD ?? [0, 0, 0, 0])] };
   const tile = geo.polar ? Math.max(1, fx.tileIndex(geo.cfg.fx.tile)) : fx.tileIndex(geo.cfg.fx.tile);
   const px = img.px, iw = img.w, ih = img.h;
   const A = u.pnGoboA, B = u.pnGoboB;
   const copies = geo.cfg.copies, k = geo.stretch ?? 0;
   const radial = dd => (k > 0.01 ? Math.atan(k * dd) / Math.atan(k) : dd);
-  const om = u.pnGoboOmni, mv = u.pnGoboMove;
+  const om = u.pnGoboOmni, mv = u.pnGoboMove, flow = u.pnGoboFlow ?? [0, 0, 0, 0];
+  const gain = geo.cfg.gain, strength = geo.cfg.strength;
+  const polarAt = (uu, v, extra) => {
+    const cx = (uu - 0.5) * 2, cy = (v - 0.5) * 2, r = Math.hypot(cx, cy);
+    const tw0 = om[1] + extra;
+    const tw = tw0 ? tw0 * (1 - smooth01(r / Math.max(om[2], 1e-4))) : 0;
+    return { x: (Math.atan2(cy, cx) + tw) / (2 * Math.PI) * copies + mv[0], y: radial(r / Math.max(om[0], 0.05)) - mv[1] };
+  };
+  const read = (qx, qy, rgb) => {
+    const x = tileQ(qx, tile), y = tileQ(qy, tile);
+    const ti = (Math.min(ih - 1, Math.max(0, Math.floor(y * ih))) * iw + Math.min(iw - 1, Math.max(0, Math.floor(x * iw)))) * 4;
+    rgb[0] = px[ti] / 255; rgb[1] = px[ti + 1] / 255; rgb[2] = px[ti + 2] / 255;
+  };
+  const c1 = [0, 0, 0], c2 = [0, 0, 0];
   let o = 0;
   for (let j = 0; j < h; j++) {
     const sy = ay + (j + 0.5) / h * ah, v = (sy - (L0.y - L0.r)) / R2;
     for (let i = 0; i < w; i++, o += 4) {
       const sx = ax + (i + 0.5) / w * aw, uu = (sx - (L0.x - L0.r)) / R2;
-      let gx, gy;
-      if (geo.polar) {
-        const cx = (uu - 0.5) * 2, cy = (v - 0.5) * 2, r = Math.hypot(cx, cy);
-        const tw = om[1] ? om[1] * (1 - smooth01(r / Math.max(om[2], 1e-4))) : 0;
-        gx = (Math.atan2(cy, cx) + tw) / (2 * Math.PI) * copies + mv[0];
-        gy = radial(r / Math.max(om[0], 0.05)) - mv[1];
-      } else {
-        gx = A[0] * uu + A[1] * v + B[0]; gy = A[2] * uu + A[3] * v + B[1];
+      let g;
+      if (geo.polar) g = polarAt(uu, v, flow[3] > 0.5 ? flow[0] : 0);
+      else g = { x: A[0] * uu + A[1] * v + B[0], y: A[2] * uu + A[3] * v + B[1] };
+      const q = fx.fxWarpU(g, U);
+      const inside = tile === 0 && (q.x < 0 || q.y < 0 || q.x > 1 || q.y > 1) ? 0 : 1;
+      read(q.x, q.y, c1);
+      if (q.flow) { read(q.x2, q.y2, c2); for (let n = 0; n < 3; n++) c1[n] += (c2[n] - c1[n]) * q.mix; }
+      else if (geo.polar && flow[3] > 0.5) {
+        const g2 = polarAt(uu, v, flow[1]), q2 = fx.fxWarpU(g2, U);
+        read(q2.x, q2.y, c2); for (let n = 0; n < 3; n++) c1[n] += (c2[n] - c1[n]) * flow[2];
       }
-      const q = fx.fxWarpU({ x: gx, y: gy }, U);
-      let qx = q.x, qy = q.y;
-      if (tile === 0) { if (qx < 0 || qy < 0 || qx > 1 || qy > 1) continue; }
-      else if (tile === 2) { qx = mirror1(qx); qy = mirror1(qy); }
-      else { qx = wrap1(qx); qy = wrap1(qy); }
-      const ti = (Math.min(ih - 1, Math.floor(qy * ih)) * iw + Math.min(iw - 1, Math.floor(qx * iw))) * 4;
-      out.data[o] = px[ti] * q.k; out.data[o + 1] = px[ti + 1] * q.k; out.data[o + 2] = px[ti + 2] * q.k; out.data[o + 3] = 255;
+      for (let n = 0; n < 3; n++) {
+        let c = c1[n] * gain;
+        if (gain > 1) c = Math.min(1, c) + (1 - Math.min(1, c)) * Math.min(1, (gain - 1) / 3);
+        const f = 1 + (c * inside * q.k - 1) * strength;
+        out.data[o + n] = 255 * Math.min(1, Math.max(0, colour[n] * f));
+      }
+      out.data[o + 3] = 255;
     }
   }
   return { data: out, loading: false };
@@ -136,29 +211,27 @@ function draw(canvas, ctx) {
   g2.fillStyle = "#101114"; g2.fillRect(0, 0, W, H);
   const geo = goboGeometry(ctx.ctl);
   if (!geo) return { inner: { x: 0, y: 0, w: W, h: H }, scale: 1, note: L("NoLight") };
-  const pad = 40;
+  // The kit's margin round the light (ctx.frame, 1.9.0): the overscan, where the image shows faintly past the light.
+  const pad = Math.max(0, Math.min(Number(ctx.frame ?? 12) || 0, Math.min(W, H) / 2 - 1));
   const [ax, ay, aw, ah] = geo.area;
   const s = Math.max(1e-6, Math.min((W - 2 * pad) / aw, (H - 2 * pad) / ah));
   const ox = W / 2 - (ax + aw / 2) * s, oy = H / 2 - (ay + ah / 2) * s;
   const X = x => ox + x * s, Y = y => oy + y * s;
-  // The picture at a fraction of the canvas while something moves (cheap), at full size once it settles.
-  const res = ctx.draft ? 0.5 : 1;
-  const pw = Math.max(1, Math.round(aw * s * res)), ph = Math.max(1, Math.round(ah * s * res));
+  // The whole canvas (light and overscan), at the canvas's own size: the kit drafts when drawing is slow.
+  const view = [-ox / s, -oy / s, W / s, H / s];
   const t = ctx.now !== null && ctx.now !== undefined ? fx.fxTime({ id: ctx.ctl?.doc?.id ?? null }) : 0;
-  const pic = paint(geo, pw, ph, t, ctx.ctl?.doc?.id ?? null);
+  const pic = paint(geo, W, H, t, ctx.ctl?.doc?.id ?? null, view, lightColour(ctx.ctl?.doc));
   if (scratch) {
-    scratch.width = pw; scratch.height = ph;
+    scratch.width = W; scratch.height = H;
     scratch.getContext("2d").putImageData(pic.data, 0, 0);
-    g2.imageSmoothingEnabled = true;
     const path = new Path2D();
     if (geo.outline?.poly) geo.outline.poly.forEach(([x, y], i) => (i ? path.lineTo(X(x), Y(y)) : path.moveTo(X(x), Y(y))));
     else if (geo.outline?.circle) { const [cx, cy, r] = geo.outline.circle; path.arc(X(cx), Y(cy), r * s, 0, 2 * Math.PI); }
-    // Outside the light: the pattern faintly (where it would land with more light); inside: as it is.
-    g2.globalAlpha = geo.outline ? 0.22 : 1;
-    g2.drawImage(scratch, X(ax), Y(ay), aw * s, ah * s);
-    if (geo.outline) {
-      g2.save(); g2.clip(path); g2.globalAlpha = 1; g2.drawImage(scratch, X(ax), Y(ay), aw * s, ah * s); g2.restore();
-    }
+    else if (geo.outline?.rect) { const [x, y, w, h] = geo.outline.rect; path.rect(X(x), Y(y), w * s, h * s); }
+    // Past the light: the image faintly (where it would land with more light); in it: as it is.
+    g2.globalAlpha = 0.22;
+    g2.drawImage(scratch, 0, 0);
+    g2.save(); g2.clip(path); g2.globalAlpha = 1; g2.drawImage(scratch, 0, 0); g2.restore();
     g2.globalAlpha = 1;
   }
   if (pic.loading) setTimeout(() => ctx.ctl?.changed?.(), 300);
@@ -185,13 +258,14 @@ function draw(canvas, ctx) {
     }
     return svg;
   };
-  return { inner, scale: s, marks, size, moving: fx.fxMoving(look), note: pic.loading ? L("Loading") : (!goboPixels(geo.cfg)?.px && goboPixels(geo.cfg) ? L("Unreadable") : "") };
+  // The turning point (kit 1.9.0 marks it): the image's own middle; Omni: the light.
+  const axis = f ? { x: X(f.cx), y: Y(f.cy) } : { x: X(geo.L.x), y: Y(geo.L.y) };
+  return { inner, scale: s, marks, size, axis, moving: fx.fxMoving(look), note: pic.loading ? L("Loading") : (!goboPixels(geo.cfg)?.px && goboPixels(geo.cfg) ? L("Unreadable") : "") };
 }
 
 /* ---------- the handle: gestures → the gobo's fields ---------- */
 const round4 = v => Math.round(v * 1e4) / 1e4;
 const clampOff = v => Math.min(4, Math.max(-4, v));
-const sizeKey = geo => (geo?.kind === "spot" ? "zoom" : "scale");
 
 const handle = {
   begin(ctl) {
@@ -228,13 +302,14 @@ const handle = {
     ctl.set({ offsetX: round4(clampOff(x)), offsetY: round4(clampOff(y)) });
     return { snapText: text };
   },
+  // Scroll: Scale X and Y together, by the same factor, each keeping its sign (Snap: a spotlight's onto 1).
   scale(ctl, e) {
     const geo = goboGeometry(ctl);
-    const k = sizeKey(geo);
-    const lo = k === "zoom" ? 0.25 : 1, hi = k === "zoom" ? 4 : 40;
-    const v = ctl.num(k, k === "zoom" ? 1 : GOBO_DEFAULTS.scale);
-    const n = Math.min(hi, Math.max(lo, kit.preview.scaleStep(v, e.factor, e.snap && k === "zoom")));
-    ctl.set({ [k]: round4(n) });
+    if (!geo || geo.kind === "omni") return;
+    const spot = geo.kind === "spot", lo = spot ? 0.05 : 0.25, hi = spot ? 8 : 80;
+    const one = v => Math.sign(v || 1) * Math.min(hi, Math.max(lo, kit.preview.scaleStep(Math.abs(v), e.factor, e.snap && spot)));
+    const x = one(geo.cfg.scaleX), y = geo.cfg.scaleY === geo.cfg.scaleX ? x : one(geo.cfg.scaleY);
+    ctl.set({ scaleX: round4(x), scaleY: round4(y) });
   },
   turn(ctl, e) { ctl.set({ rotation: kit.preview.turn(ctl.num("rotation", 0), e.by, e.snap) }); },
   nudge(ctl, e) {

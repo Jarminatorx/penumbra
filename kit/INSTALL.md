@@ -171,6 +171,23 @@ The shape agreed in `panel-kit/FX-LIBRARY.md` (your answers): moves on the CPU, 
 - [ ] **The preview card** (1.7.0): draw from `fx.fxMove` and `fx.fxWarp`, `moving: fx.fxMoving(look)`.
 - [ ] Render test: the gobo shader's warp against `fx.fxWarpU` for a few looks (the kit's own test does this for the bare GLSL).
 
+### Kit 1.9.0 (Penumbra): the user's notes on the gobo card and window (2026-11-30)
+
+The kit's side (the window's divider and menu, the note over the card, the turning-point mark, sharp drags, plain numbers in the motion rows, the indented sub-settings) is done; these are Penumbra's.
+
+- [ ] **Dragging the light on the canvas blanks the card** ("The light isn't on…"): while Foundry drags a light it draws a preview copy, and `goboGeometry` finds no `_pnGoboBase` on the original. While it's dragged, read the geometry from the drag's preview copy (or keep the last geometry and move it with the light), so the card keeps showing the gobo. The note itself now sits over the card (kit), so nothing below jumps.
+- [ ] **The pop-out window shrinks and blurs while dragging:** `draw` halves its own picture on `ctx.draft` (on top of the kit's draft) and keeps a fixed 40-pixel `pad`. Remove `res` (draw the picture at the canvas's size: the kit drafts only when drawing is slow) and use `ctx.frame` for the margin.
+- [ ] **Overscan like Murals:** leave `ctx.frame` round the light's area and draw the image faintly there (as outside the pool now), so the image past the light shows on every kind.
+- [ ] **The turning point:** return `axis: { x, y }` (canvas pixels: the image's own middle, `X(frame.cx), Y(frame.cy)`; Omni: the light) from `draw`.
+- [ ] **Blur, Brightness, Strength in the card:** apply them in `paint` as the shader does (Blur: the blurred copy the shader reads; Brightness and Strength: the light's colour × them).
+- [ ] **Image and Placement as the mural's** (the user prefers Murals' layout, and plain numbers to %): the Gobo tab's Placement = Image row, then `` kit.rows.placement(`flags.${MODULE_ID}.gobo.`, gobo, { only: ["fit", "tile", "scale", "offset", "rotation"], fits: <yours>, text }) `` (add Fill and Opacity if the gobo should colour what's outside the image). That means: Size becomes **Scale X / Y** (×, linked; 1 = as Size 1 is now; the handle's scroll sets both), Offset X / Y plain shares (1 = one frame, was the % row), no % rows anywhere in the Gobo tab. Read old flags (`zoom` / `scale`, and offsets) into the new ones once.
+- [ ] **Motion's sub-settings:** nothing to do (kit.rows.fx indents them). Any other row of yours that tunes the one above it: add `pn-row-sub` to its `cls`.
+- [ ] **Point light, Flat, Tile Off:** one image, untiled (now it always repeats): with Tile off, outside the image's frame is nothing (Fill, if you take it).
+- [ ] **Tile on the canvas:** Repeat and Mirror work in the card but not on the canvas, and Swirl brings in black: the gobo shader must take the warp's result through `fxTile` before reading the image (`read(fxTile(qA, uFxTile))`), for every light kind, as `paint` does.
+- [ ] **Swirl speed** turns the vortex now (kit fx.js 1.9.0): send `fxUniforms(…).D` too and read the image twice while `D.w > 0.5` (`fxWarp2`, README); `paint` mixes `fxWarpU`'s `x2, y2` by `mix`. Omni: its twist + `swirlFlow(look, t).a` / `.b`, mixed the same way. The canvas must keep ticking while only Swirl speed is set (`fx.fxMoving` says so).
+- [ ] **Reset to default** in the Gobo tab: Penumbra's own menu resets to its own table, which lacks the fx keys (Ripple, Ripple size…) and has wrong values for some (Offset X, Blur). Use `GOBO_DEFAULTS` + `fx.FX_DEFAULTS` there, or `kit.menu.basic` (blank = the placeholder's default). The window's panel has the kit's menu by itself.
+- [ ] **The window's panel width:** the kit's divider sets it now (default 340 px, remembered); drop any `panelWidth` of your own.
+
 ## Penumbra – Wall Murals (prefix `pwm`)
 
 Already on the kit (`createKit({ prefix: "pwm", storeKey: `${MODULE_ID}.panel.collapsed` })`, `kit.installStyles()` in `injectCSS`). Kit 1.5 has the pieces `wall-sheet.js` built for itself; switch over and remove the module's own copies (until they're removed, the kit's and the module's rules both apply, and some things dim twice):
@@ -221,6 +238,16 @@ Already on the kit (`createKit({ prefix: "pwm", storeKey: `${MODULE_ID}.panel.co
 - [ ] **Rows:** the Motion sub-group's Spin, Drift, Direction and the Effects' Ripple become `` kit.rows.fx(`flags.${MODULE_ID}.mural.`, f, { only: [...], text: k => L(`Fx_${k}`) }) `` (add Swirl, Pulse, Ripple's new rows where they fit); Placement's Repeat box becomes a Tile select named `tile` with `fx.TILE_MODES` (it stays in your Placement grid; `kit.followSelect` on it dims Drift and Direction). Lang keys for the `fx.FX_TEXT` keys you show.
 - [ ] Sight, the token test and fog keep reading the still image (shared rule 1).
 - [ ] Murals' GPU-against-CPU render tests: add looks with Swirl, travelling Ripple and Mirror.
+
+### Kit 1.9.0 (Wall Murals): the user's notes on the mural window (2026-11-30)
+
+- [ ] **Placement as the gobo's:** the Placement grid's rows become `` kit.rows.placement(`flags.${MODULE_ID}.mural.`, f, { fits: ["stretch", "fit", "cover", "height"], defaults: { fillOpacity: door ? 1 : 0 }, text: k => L(`Place_${k}`) }) `` beside the card (`cardHtml({ side, sideGrid: true })`), in the sheet and the window's panel alike. **Remove** your `prow` / `.pwm-pgrid` rows, `pair()`, and the Scale link code (the kit's link does it; the handle's scroll still sets both). This brings **Mirror** (Tile: off / repeat / mirror: the 1.8.0 item).
+- [ ] **Motion in the window's panel:** a Motion sub-group (`kit.ui.sub("pwm:pv:motion", …)`) with `kit.rows.fx` (Spin, Drift, Direction, Pulse, Swirl, Ripple…), the same as the sheet's.
+- [ ] **Plain numbers, no %:** the sheet's % rows (Vivid, Frost, Ripple; `ui.range`'s `scale: 100`) become 0–1 numbers (the flags already hold 0–1: only the row changes).
+- [ ] **The pop-out window's drag:** lay `draw` out from `ctx.width`, `ctx.height` and `ctx.frame` (the margin: `frame: ctx.frame` for `drawCard`), nothing in fixed pixels, so a draft looks like the full card. The snap chip is `.pwm-pv-chip` now (it was `.pwm-pv-snap`, the same class as your Snap button: the "Snapped" text landed on the toolbar). **Remove** any `.pwm-pv-*` CSS left from 0.21.2.
+- [ ] **The turning point:** return `axis: { x, y }` from `draw` (canvas pixels: the image's own middle after Offset, where Spin and Rotation turn it).
+- [ ] Your rows that tune the one above them (Sway's Speed and Gust): `pwm-row-sub` in their `cls`.
+- [ ] **Remove** 0.22.0's `container-type: normal` on the kit card's wrapper: the kit no longer uses a container query there (it measures the card's width and stacks it below 380 px), so the card can't collapse, and with the override gone it stacks again when narrow.
 
 ## Enhanced Wall Heights (prefix `ewh`)
 

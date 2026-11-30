@@ -38,6 +38,8 @@
  *   card and the pop-out window, two views of one controller per sheet.
  * - rows.fx(name, values, { only }) (1.8.0): the image-motion rows (fx.js's
  *   Spin, Drift, Pulse, Swirl, Ripple, Tile), the same in every panel.
+ * - rows.placement(name, values, { only, fits }) and ui.pair (1.9.0): an
+ *   image's Fit, Tile, Scale X / Y (linked), Offset X / Y, Rotation, Fill.
  *
  * Class names: `${prefix}-section`, `${prefix}-row`, `${prefix}-label`,
  * `${prefix}-help`, `${prefix}-chev`, `${prefix}-collapsed`, `${prefix}-slide`,
@@ -47,11 +49,11 @@
  */
 
 import { createPreview, previewCss } from "./preview.js";
-import { FX_DEFAULTS, FX_RANGES, FX_TEXT, tileOf } from "./fx.js";
+import { FX_DEFAULTS, FX_RANGES, FX_TEXT, TILE_MODES, tileOf } from "./fx.js";
 
 export const KIT_VERSION = 1;
 /** Revision within a version (look and behaviour tweaks, no markup changes): tells copies apart. */
-export const KIT_REVISION = "1.8.0";
+export const KIT_REVISION = "1.9.0";
 
 const escapeAttr = s => String(s ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const escapeHtml = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -96,6 +98,19 @@ export function weightedScale({ min = 0, max = 1, mid, zeroAt, below = 1.5, midA
 
 /** Steps finer near 0: 0.5 under 10, 1 under 50, 5 above (`snap: "near0"`). */
 export const snapNear0 = v => { const a = Math.abs(v), st = a < 10 ? 0.5 : a < 50 ? 1 : 5; return roundTo(v, st); };
+
+/** English texts for rows.placement (a module passes its own, localized). */
+export const PLACEMENT_TEXT = Object.freeze({
+  fit: "Fit", fitHint: "How the image meets its frame: stretched to it, fitted inside it, or covering it.",
+  fit_stretch: "Stretch", fit_fit: "Fit", fit_cover: "Cover", fit_height: "Wall height from image",
+  tile: "Tile", tileHint: "Outside the image: nothing, copies of it, or copies flipped in turn (no seams).",
+  tile_off: "Off", tile_repeat: "Repeat", tile_mirror: "Mirror",
+  scale: "Scale", scaleHint: "The image's size: 1 as placed, 2 twice as big; a negative number flips it.", linkScale: "Keep X and Y the same size",
+  offset: "Offset", offsetHint: "Moves the image: 1 is one whole frame across.",
+  rotation: "Rotation", rotationHint: "Turns the image about its middle.",
+  fill: "Fill", fillHint: "Outside the image, while it doesn't tile: this colour.",
+  opacity: "Opacity", opacityHint: "How much of Fill's colour (0: clear, 1: solid)."
+});
 
 /**
  * A kit for one module.
@@ -222,6 +237,18 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
       </div>`;
     },
     /**
+     * Two number boxes on one row (X, Y), each its own named field; blank = the default (its placeholder). step
+     * "any" (a drag sets values like 0.137); the arrows step by `step`. link: a link button after them (kit 1.9.0):
+     * while it's pressed, typing in one sets the other to the same size (each keeps its own sign); pressed at first
+     * when both are equal. Wired by ui.finish.
+     */
+    pair(nameX, nameY, valueX, valueY, { placeholder = "", step = 0.05, link = false, linkHint = "", labels = ["X", "Y"] } = {}) {
+      const box = (n, v, l) => `<span class="${c("axis")}">${l}</span><input type="number" name="${escapeAttr(n)}" value="${escapeAttr(blank(v) ? "" : v)}" step="any" data-${P}-step="${escapeAttr(step)}" placeholder="${escapeAttr(placeholder)}">`;
+      const same = String(blank(valueX) ? placeholder : valueX) === String(blank(valueY) ? placeholder : valueY);
+      const btn = link ? `<button type="button" class="${c("link")}" data-${P}-link="${escapeAttr(nameX)}|${escapeAttr(nameY)}" aria-pressed="${same}"${linkHint ? ` data-tooltip="${escapeAttr(linkHint)}" aria-label="${escapeAttr(linkHint)}"` : ""}><i class="fa-solid fa-link"></i></button>` : "";
+      return `<div class="${c("pair")}">${box(nameX, valueX, labels[0])}${box(nameY, valueY, labels[1])}${btn}</div>`;
+    },
+    /**
      * A slider and a number box, linked: slide or type. The number box carries
      * the field's name (it's what saves; blank = the default, shown as its
      * placeholder); the slider just drives it. suffix: the unit after them.
@@ -302,8 +329,44 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
       }
       linkSliders(section);
       wireWeighted(section);
+      wireLinks(section);
       matchLabelColour(app?.element ?? root, section);
     }
+  };
+
+  /**
+   * ui.pair's link buttons in root (ui.finish does this): a click toggles it; typing in one box while it's pressed
+   * sets the other to the same size, keeping the other's sign, with the same event. Code that sets a field (a preview
+   * handle) sets both itself: only the user's own typing is followed.
+   */
+  function wireLinks(root) {
+    for (const btn of root?.querySelectorAll?.(`[data-${P}-link]`) ?? []) {
+      if (btn[`_${P}Link`]) continue;
+      btn[`_${P}Link`] = true;
+      const [nx, ny] = String(btn.dataset[`${P}Link`]).split("|");
+      const scope = btn.closest(`.${c("pair")}`) ?? root;
+      const find = n => scope.querySelector(`[name="${(globalThis.CSS?.escape ? CSS.escape(n) : n)}"]`);
+      btn.addEventListener("click", ev => { ev.preventDefault(); btn.setAttribute("aria-pressed", String(btn.getAttribute("aria-pressed") !== "true")); });
+      for (const [a, b] of [[nx, ny], [ny, nx]]) {
+        const ea = find(a);
+        if (!ea) continue;
+        const follow = ev => {
+          if (!ev.isTrusted || btn.getAttribute("aria-pressed") !== "true") return;
+          const eb = find(b);
+          if (!eb || blank(ea.value) || !isNum(ea.value)) return;
+          const other = isNum(eb.value) ? Number(eb.value) : isNum(eb.placeholder) ? Number(eb.placeholder) : 1;
+          eb.value = String(roundTo(Math.abs(Number(ea.value)) * (other < 0 ? -1 : 1), 1e-6));
+          eb.dispatchEvent(new Event(ev.type, { bubbles: true }));
+        };
+        ea.addEventListener("input", follow);
+        ea.addEventListener("change", follow);
+      }
+    }
+  }
+  /** Whether a pair's link is pressed (by either of its field names, or its button). */
+  const linked = nameOrBtn => {
+    const btn = typeof nameOrBtn === "string" ? document.querySelector(`[data-${P}-link^="${nameOrBtn}|"], [data-${P}-link$="|${nameOrBtn}"]`) : nameOrBtn;
+    return btn?.getAttribute?.("aria-pressed") === "true";
   };
 
   /* ---------- weighted slider ---------- */
@@ -1119,7 +1182,7 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
     escapeAttr, escapeHtml, refit, helpIcon, helpOf, addHelp, addChevron,
     isCollapsed, saveCollapsed, makeCollapsible, linkSliders,
     weighted, weightedOf, wireWeighted, weightedScale, snapNear0, footerSwitch,
-    handOver, followSelect, fieldValue, keepScroll, settings,
+    handOver, followSelect, fieldValue, keepScroll, settings, linked, wireLinks,
     ui, compact, menu, setFieldValue, kindOf, installStyles
   };
   /**
@@ -1134,6 +1197,7 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
    * (blank). Wired by ui.finish like any kit row.
    */
   const FX_ROW_ORDER = ["spin", "drift", "driftAngle", "pulse", "pulseSpeed", "pulseShape", "swirl", "swirlRadius", "swirlSpeed", "ripple", "rippleSize", "rippleSpeed", "rippleAngle", "tile"];
+  const FX_SUB = new Set(["driftAngle", "pulseSpeed", "pulseShape", "swirlRadius", "swirlSpeed", "rippleSize", "rippleSpeed", "rippleAngle"]);
   const rows = {
     order: FX_ROW_ORDER,
     fx(name, values = {}, { only = null, text = null, hints = true, follow = true } = {}) {
@@ -1149,9 +1213,39 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
         else if (r.scale) control = ui.range(nm(k), raw(k), r.min * r.scale, r.max * r.scale, r.step * r.scale, r.unit, { scale: r.scale, placeholder: Math.round(FX_DEFAULTS[k] * r.scale * 100) / 100 });
         else control = ui.range(nm(k), raw(k), r.min, r.max, r.step, r.unit, r.mid ? { curve: { mid: r.mid }, placeholder: FX_DEFAULTS[k] } : { placeholder: FX_DEFAULTS[k] });
         const types = follow && (k === "drift" || k === "driftAngle") ? "repeat,mirror" : null;
-        return ui.row(escapeHtml(T(k)), hints ? escapeHtml(T(`${k}Hint`)) : "", control, { cls: c(`fx-${k}`), attrs: types ? { [`data-${P}-types`]: types } : null });
+        // 1.9.0: a setting that tunes the one above it (Direction under Drift, Pulse speed under Pulse…) sits in a little.
+        const under = FX_SUB.has(k) ? ` ${c("row-sub")}` : "";
+        return ui.row(escapeHtml(T(k)), hints ? escapeHtml(T(`${k}Hint`)) : "", control, { cls: `${c(`fx-${k}`)}${under}`, attrs: types ? { [`data-${P}-types`]: types } : null });
       };
       return (only ?? FX_ROW_ORDER).map(one).join("");
+    },
+    /**
+     * An image's placement rows (1.9.0), the same in every panel (Wall Murals' Placement, Penumbra's gobo):
+     * Fit, Tile, Scale (X / Y, linked), Offset (X / Y), Rotation, Fill, Opacity. All plain numbers (shares, ×, °).
+     * - name, values, only, text, hints: as rows.fx (PLACEMENT_TEXT's keys: "scale", "scaleHint", "fit_cover", …);
+     * - fits: the Fit choices, in order (default stretch, fit, cover; Murals adds "height"), labels from text("fit_<k>");
+     * - defaults: { scaleX, scaleY, offsetX, offsetY, rotation, fillColor, fillOpacity } (shown as placeholders);
+     * - offsetRange: Offset's arrows' step (0.05).
+     * What each field does to the image stays the module's. Rows have classes <p>-place-<key>; Fill's two rows
+     * <p>-place-fill (dim them with <p>-na while Tile is on: the image covers everything).
+     */
+    placement(name, values = {}, { only = null, text = null, hints = true, fits = ["stretch", "fit", "cover"], defaults = {} } = {}) {
+      const nm = k => (typeof name === "function" ? name(k) : `${name ?? ""}${k}`);
+      const T = k => { const t = text?.(k); return t === undefined || t === null || t === "" ? (PLACEMENT_TEXT[k] ?? k) : t; };
+      const D = { scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0, rotation: 0, fillColor: "#000000", fillOpacity: 0, ...defaults };
+      const raw = k => { const v = values?.[k]; return v === null || v === undefined ? "" : v; };
+      const row = (k, control, cls = "") => ui.row(escapeHtml(T(k)), hints ? escapeHtml(T(`${k}Hint`)) : "", control, { cls: `${c(`place-${k}`)}${cls ? ` ${cls}` : ""}` });
+      const colour = (n, v) => (globalThis.customElements?.get?.("color-picker") ? `<color-picker name="${escapeAttr(n)}" value="${escapeAttr(v)}"></color-picker>` : `<input type="color" name="${escapeAttr(n)}" value="${escapeAttr(v)}">`);
+      const build = {
+        fit: () => row("fit", ui.select(nm("fit"), raw("fit") === "" ? fits[0] : raw("fit"), fits.map(f => [f, escapeHtml(T(`fit_${f}`))]))),
+        tile: () => row("tile", ui.select(nm("tile"), tileOf(values?.tile, values?.repeat), TILE_MODES.map(o => [o, escapeHtml(T(`tile_${o}`))]))),
+        scale: () => row("scale", ui.pair(nm("scaleX"), nm("scaleY"), raw("scaleX"), raw("scaleY"), { placeholder: D.scaleX, step: 0.05, link: true, linkHint: T("linkScale") })),
+        offset: () => row("offset", ui.pair(nm("offsetX"), nm("offsetY"), raw("offsetX"), raw("offsetY"), { placeholder: D.offsetX, step: 0.05 })),
+        rotation: () => row("rotation", ui.range(nm("rotation"), raw("rotation"), -180, 180, 1, "°", { placeholder: D.rotation })),
+        fill: () => row("fill", colour(nm("fillColor"), raw("fillColor") || D.fillColor), c("place-fill")),
+        opacity: () => row("opacity", ui.range(nm("fillOpacity"), raw("fillOpacity"), 0, 1, 0.05, "", { placeholder: D.fillOpacity }), c("place-fill"))
+      };
+      return (only ?? ["fit", "tile", "scale", "offset", "rotation", "fill", "opacity"]).map(k => build[k]?.() ?? "").join("");
     }
   };
   kit.rows = rows;
@@ -1233,6 +1327,13 @@ ${s} .${p}-sub.${p}-na > .${p}-sub-head, ${s}.${p}-off > .${p}-sub > .${p}-sub-h
 /* Between settings: on a page holding only this module's rows. (Doubled class: above Foundry's own page rules.) */
 .${p}-settings-page.${p}-settings-page { row-gap: var(--${p}-setting-gap) !important; gap: var(--${p}-setting-gap) !important; }
 .${p}-help:hover { opacity: 1; }
+/* 1.9.0: a setting that tunes the one above it sits in a little; X / Y pairs with a link button. */
+${s} .${p}-row.${p}-row-sub > .${p}-label, .${p}-row.${p}-row-sub > .${p}-label { padding-left: var(--${p}-sub-indent); }
+.${p}-pair { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.${p}-pair > input { flex: 1 1 0; min-width: 0; width: 100%; height: var(--${p}-ctl-h); padding-block: 0; text-align: center; }
+.${p}-pair > .${p}-axis { flex: 0 0 auto; opacity: 0.7; font-size: 0.9em; }
+.${p}-pair > .${p}-link { flex: 0 0 26px; width: 26px; height: var(--${p}-ctl-h); padding: 0; margin: 0; line-height: 1; }
+.${p}-pair > .${p}-link[aria-pressed="false"] { opacity: 0.45; }
 
 ${app} .window-content { padding: 0.5rem 0.75rem; gap: var(--${p}-section-gap); overflow-y: auto; }
 ${app} .window-content > form, ${app} .standard-form, ${app} .window-content > .standard-form > * { gap: var(--${p}-section-gap); }

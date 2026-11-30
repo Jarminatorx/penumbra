@@ -27,6 +27,8 @@ import * as directional from "./directional.js";
 import * as bounce from "./bounce.js";
 import { DEFAULTS as VOLUME_DEFAULTS } from "./volume-geometry.js";
 import { kit } from "./panel.js";
+import { GOBO_DEFAULTS } from "./gobo.js";
+import { FX_DEFAULTS } from "../kit/fx.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.FieldMenu.${k}`);
 const F = (k, d) => game.i18n.format(`PENUMBRA.FieldMenu.${k}`, d);
@@ -84,6 +86,13 @@ export function defaultFor(doc, name, el) {
       if (key === "enabled") return null;
       const v = dig(VOLUME_DEFAULTS, key);
       return v === undefined ? (/\.tint$/.test(key) || key === "distance" ? { value: null } : null) : { value: v };
+    }
+    case "gobo": {
+      // 0.50.26: the gobo's own table and kit fx.js's (Ripple, Swirl…); Scale X / Y blank = the light's own default.
+      if (key === "scaleX" || key === "scaleY") return { value: null };
+      if (key === "tile") return { value: lightKind(doc) === "spot" || lightKind(doc) === "target" ? "off" : "repeat" };   // a Flat lamp repeated before 0.50.26
+      const table = { ...GOBO_DEFAULTS, ...FX_DEFAULTS };
+      return key in table ? { value: table[key] } : null;
     }
     default: return null;
   }

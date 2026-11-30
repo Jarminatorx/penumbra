@@ -5,9 +5,12 @@
  * flags.penumbra.gobo = {
  *   image: "none" | "stained" | "window" | "leaves" | "dots" | "grid" | "custom",
  *   path:  a custom image (any web image Foundry can load; downsized to GOBO_MAX),
- *   scale: Size, grid squares one copy of the image covers (directional lights, flat point lights),
- *   zoom:  Size of a spotlight's image across its pool (1 fills it; 2 twice as big, cropped),
- *   tile:  Repeat: a spotlight's image repeats past its frame (directional and flat always repeat),
+ *   scaleX, scaleY: Scale (0.50.26, kit rows.placement): a spotlight's image × its pool (1 fills it); other lights'
+ *          grid squares one copy covers (6 by default). Negative flips it. Blank: the old Size (`zoom` for a
+ *          spotlight, `scale` for the others), read in their place, so older lights and presets look the same.
+ *   fit:   "stretch" (the image stretched to its frame) | "fit" (its own shape, inside the frame) | "cover" (its own
+ *          shape, covering the frame): only a custom image that isn't square looks different,
+ *   tile:  "off" | "repeat" | "mirror" (kit fx.js; directional and Omni always tile: their Off reads as Repeat),
  *   blur:  0–1, out of focus: a box blur baked into the image (up to 30% of its width), not taps per pixel,
  *   gain:  Brightness of the image (0–4: past 1 it washes towards white, all white at 4),
  *   strength: 0–1, how much of the gobo applies at all (0 none, whatever the Brightness; 1 the image as it is),
@@ -57,8 +60,58 @@ setPanelRows(ctl => {
 });
 
 export const GOBO_MAX = 1024;
-export const GOBO_DEFAULTS = { image: "none", path: "", scale: 6, zoom: 1, tile: false, blur: 0, gain: 1, strength: 1, projection: "omni", copies: 6, spin: 0, drift: 0, driftAngle: 0, offsetX: 0, offsetY: 0, rotation: 0 };
+export const GOBO_DEFAULTS = { image: "none", path: "", scale: 6, zoom: 1, scaleX: null, scaleY: null, fit: "stretch", tile: false, blur: 0, gain: 1, strength: 1, projection: "omni", copies: 6, spin: 0, drift: 0, driftAngle: 0, offsetX: 0, offsetY: 0, rotation: 0 };
 export const BUILTIN_GOBOS = ["stained", "window", "leaves", "dots", "grid"];
+
+/**
+ * A gobo's Tile on this kind of light: directional lights and Omni always tile (Off reads as Repeat); a Flat point
+ * light always did until 0.50.26, so one never set to Off (no string saved) still repeats; a spotlight as saved.
+ */
+export function tileFor(g, kind) {
+  const t = fx.tileOf(g?.tile);
+  if (kind === "directional" || (kind === "point" && g?.projection !== "flat")) return t === "off" ? "repeat" : t;
+  if (kind === "point" && typeof g?.tile !== "string") return "repeat";
+  return t;
+}
+
+/**
+ * Scale X / Y as the light shows them (0.50.26): each the field's value, else the old Size (a spotlight's `zoom`,
+ * × its pool; the others' `scale`, squares per copy). Kept off 0 (its sign flips the image).
+ */
+export function scaleOf(g, kind) {
+  const spot = kind === "spot" || kind === "target";
+  const lo = spot ? 0.05 : 0.25, hi = spot ? 8 : 80;
+  const old = spot ? Math.min(8, Math.max(0.1, Number(g?.zoom) || 1)) : Math.max(0.25, Number(g?.scale) || GOBO_DEFAULTS.scale);
+  const one = v => {
+    const n = v === null || v === undefined || v === "" ? NaN : Number(v);
+    if (!Number.isFinite(n) || n === 0) return old;
+    return Math.sign(n) * Math.min(hi, Math.max(lo, Math.abs(n)));
+  };
+  return { scaleX: one(g?.scaleX), scaleY: one(g?.scaleY) };
+}
+
+/**
+ * Half extents of one copy of the image in a frame `a` × `b` (half lengths), by Fit and the image's own shape
+ * (w / h), then Scale X / Y. Stretch: the frame's own shape.
+ */
+export function fittedHalves(a, b, cfg, aspect = 1) {
+  let x = a, y = b;
+  const ar = aspect > 0 && Number.isFinite(aspect) ? aspect : 1;
+  if (cfg?.fit === "fit" || cfg?.fit === "cover") {
+    const wide = a / b > ar;   // the frame is wider than the image
+    if ((cfg.fit === "fit") === wide) x = b * ar; else y = a / ar;
+  }
+  return { a: x * (cfg?.scaleX ?? 1), b: y * (cfg?.scaleY ?? 1) };
+}
+
+/** A gobo image's shape (width / height): 1 for the built-ins and while a custom image loads. */
+export function imageAspect(cfg) {
+  if (!cfg || cfg.image !== "custom") return 1;
+  try {
+    const ar = textures.get(`custom:${cfg.path}`)?.aspect;
+    return ar > 0 && Number.isFinite(ar) ? ar : 1;
+  } catch { return 1; }
+}
 
 /** A light's gobo settings, or null when it has none. */
 export function goboConfig(doc) {
@@ -77,9 +130,8 @@ export function goboConfig(doc) {
   cfg.copies = Math.min(48, Math.max(1, Math.round(Number(cfg.copies) || GOBO_DEFAULTS.copies)));
   // Motion (0.50.25, kit fx.js): Pulse, Spin, Drift (+ Direction), Swirl, Ripple and Tile (off / repeat / mirror),
   // clamped to fx.js's ranges. Directional lights and point lights always repeat: their Off reads as Repeat.
-  const repeats = lightKind(doc) === "directional" || lightKind(doc) === "point";
-  const look = fx.fxLook({ ...g, tile: fx.tileOf(g.tile) });
-  if (repeats && look.tile === "off") look.tile = "repeat";
+  // 0.50.26: a Flat point light may have Tile off (one image, untiled); Omni's copies always go round.
+  const look = fx.fxLook({ ...g, tile: tileFor(g, lightKind(doc)) });
   cfg.fx = look;
   cfg.tile = look.tile;
   cfg.spin = look.spin; cfg.drift = look.drift; cfg.driftAngle = look.driftAngle;
@@ -87,6 +139,9 @@ export function goboConfig(doc) {
   const off = v => Math.min(4, Math.max(-4, Number(v) || 0));
   cfg.offsetX = off(cfg.offsetX); cfg.offsetY = off(cfg.offsetY);
   cfg.rotation = ((Number(cfg.rotation) || 0) % 360 + 540) % 360 - 180;
+  // Scale X / Y (0.50.26): blank reads the old Size (a spotlight's `zoom`, the others' `scale`).
+  Object.assign(cfg, scaleOf(g, lightKind(doc)));
+  cfg.fit = ["fit", "cover"].includes(cfg.fit) ? cfg.fit : "stretch";
   // The light's own Saturation and Contrast (Advanced Options) apply to the image too.
   const adj = v => Math.min(1, Math.max(-1, Number(v) || 0));
   cfg.saturation = adj(doc?.config?.saturation);
@@ -385,14 +440,15 @@ async function loadCustom(path) {
   // light pattern doesn't show).
   const k = Math.min(1, GOBO_MAX / Math.max(w, h));
   const W = Math.min(GOBO_MAX, pow2(w * k)), H = Math.min(GOBO_MAX, pow2(h * k));
-  if (!src) return { texture: repeat(tex), px: null, w, h };
+  if (!src) return { texture: repeat(tex), px: null, w, h, aspect: w / h };
   let px = null;
   const texture = canvasTexture(ctx => {
     ctx.drawImage(src, 0, 0, W, H);
     // Its pixels, to prepare copies from (a tainted image can't be read: it's shown as it is).
     try { px = ctx.getImageData(0, 0, W, H).data; } catch { px = null; }
   }, W, H);
-  return { texture, px, w: W, h: H };
+  // Its own shape (Fit, 0.50.26): the copy is stretched to powers of two.
+  return { texture, px, w: W, h: H, aspect: w / h };
 }
 
 /** The image entry for a gobo config (built-ins at once; a custom image starts loading). */
@@ -584,9 +640,10 @@ export function directionalGoboFrame(doc, dir) {
   const t = (Number(dir?.toLight) || 0) * Math.PI / 180;
   const alt = Math.min(90, Math.max(1, Number(dir?.altitude) || 45)) * Math.PI / 180;
   const stretch = Math.min(3, 1 / Math.sin(alt));
-  const half = (cfg?.scale ?? GOBO_DEFAULTS.scale) * g / 2;
+  // One grid square, by Fit and Scale X / Y (0.50.26: Scale X / Y = the old Size in squares).
+  const h = cfg ? fittedHalves(g / 2, g / 2, cfg, imageAspect(cfg)) : { a: GOBO_DEFAULTS.scale * g / 2, b: GOBO_DEFAULTS.scale * g / 2 };
   const at = Number.isFinite(doc?.x) && Number.isFinite(doc?.y) ? { x: doc.x, y: doc.y } : { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-  return { cx: at.x, cy: at.y, ux: Math.cos(t), uy: Math.sin(t), a: half * stretch, b: half };
+  return { cx: at.x, cy: at.y, ux: Math.cos(t), uy: Math.sin(t), a: h.a * stretch, b: h.b };
 }
 
 /**
@@ -659,15 +716,18 @@ export function motionAt(a, t) {
     const turn = (((look.spin * t + (a.cfg.rotation || 0)) / 360) * a.cfg.copies) % Math.max(1, a.cfg.copies);
     const out = ((look.drift * g * t) / r) % 1;
     const U = fx.fxUniforms({ ...look, swirl: 0, swirlSpeed: 0 }, t, size);
-    return { pnGoboMove: new Float32Array([turn, out]), pnGoboOmni: new Float32Array([fx.pulseScale(look, t), (look.swirl + look.swirlSpeed * t) * Math.PI / 180, look.swirlRadius]),
-      pnGoboFxA: new Float32Array(U.A), pnGoboFxB: new Float32Array(U.B), pnGoboFxC: new Float32Array(U.C), pnGoboFxTile: fx.tileIndex(look.tile) };
+    // Swirl speed (kit fx.js 1.9.0): two turns of the twist, crossfaded, so the vortex turns for ever without winding up.
+    const flow = fx.swirlFlow(look, t);
+    return { pnGoboMove: new Float32Array([turn, out]), pnGoboOmni: new Float32Array([fx.pulseScale(look, t), look.swirl * Math.PI / 180, look.swirlRadius]),
+      pnGoboFlow: new Float32Array([flow.a, flow.b, flow.mix, flow.on ? 1 : 0]),
+      pnGoboFxA: new Float32Array(U.A), pnGoboFxB: new Float32Array(U.B), pnGoboFxC: new Float32Array(U.C), pnGoboFxD: new Float32Array(U.D), pnGoboFxTile: fx.tileIndex(look.tile) };
   }
   const size = { w: 2 * Math.abs(a.frame.a) / g, h: 2 * Math.abs(a.frame.b) / g };
   const map = fx.fxMove(a.cfg.fx, t, size);
   const m = map.after(frameMap(a.L, a.frame));
   const U = fx.fxUniforms(a.cfg.fx, t, size, map);
-  return { pnGoboA: new Float32Array([m.a, m.c, m.b, m.d]), pnGoboB: new Float32Array([m.tx, m.ty]),
-    pnGoboFxA: new Float32Array(U.A), pnGoboFxB: new Float32Array(U.B), pnGoboFxC: new Float32Array(U.C), pnGoboFxTile: fx.tileIndex(a.cfg.fx.tile) };
+  return { pnGoboA: new Float32Array([m.a, m.c, m.b, m.d]), pnGoboB: new Float32Array([m.tx, m.ty]), pnGoboFlow: new Float32Array(4),
+    pnGoboFxA: new Float32Array(U.A), pnGoboFxB: new Float32Array(U.B), pnGoboFxC: new Float32Array(U.C), pnGoboFxD: new Float32Array(U.D), pnGoboFxTile: fx.tileIndex(a.cfg.fx.tile) };
 }
 
 /** The gobo values a light source last showed (kept through a step with no frame or image). */
@@ -685,6 +745,13 @@ export function omniStretch(radiusPx, elevation, pxPerUnit = (canvas?.dimensions
   return Math.min(8, Math.max(0.25, radiusPx / h));
 }
 
+/** A Flat point light's frame: one copy, centred on the light (one grid square, by Fit and Scale X / Y). */
+export function flatFrame(cfg, L) {
+  const g = canvas?.dimensions?.size ?? 100;
+  const h = fittedHalves(g / 2, g / 2, cfg, imageAspect(cfg));
+  return { cx: L.x, cy: L.y, ux: 1, uy: 0, a: h.a, b: h.b };
+}
+
 /** A point light's gobo: Omni (round it, a lantern) or flat (centred on it, repeating). */
 export function pointGoboValues(doc, source) {
   const cfg = goboConfig(doc);
@@ -692,8 +759,7 @@ export function pointGoboValues(doc, source) {
   const L = { x: source?.data?.x ?? doc.x, y: source?.data?.y ?? doc.y, r };
   if (!cfg) { animated.delete(source); inUse.delete(source); if (source) lastGood.delete(source); return { pnGoboOn: 0 }; }
   if (cfg.projection === "flat") {
-    const half = cfg.scale * (canvas?.dimensions?.size ?? 100) / 2;
-    return goboValues(doc, L, { cx: L.x, cy: L.y, ux: 1, uy: 0, a: half, b: half }, { tile: true, source });
+    return goboValues(doc, L, flatFrame(cfg, L), { tile: false, source });
   }
   // Round the light, one image height runs from the bulb to the light's edge.
   const nf = nearFar(cfg, false, false, source, r);
@@ -813,11 +879,13 @@ export function refreshGobo(doc) {
   catch (err) { console.error(`${MODULE_ID} | gobo | refresh`, err); light.initializeLightSource?.(); }
 }
 
-/** A spotlight's pool frame scaled by its gobo's Zoom (2: the image twice as big, cropped by the pool). */
+/** A spotlight's pool frame for its image: by Fit, then Scale X / Y (2: twice as big, cropped by the pool). */
 export function zoomFrame(doc, frame) {
   const cfg = goboConfig(doc);
-  if (!frame || !cfg || cfg.zoom === 1) return frame;
-  return { ...frame, a: frame.a * cfg.zoom, b: frame.b * cfg.zoom };
+  if (!frame || !cfg) return frame;
+  // A spotlight's Scale (its own blank: the old Zoom), whatever kind the document reads as.
+  const h = fittedHalves(frame.a, frame.b, { ...cfg, ...scaleOf(doc?.flags?.[MODULE_ID]?.gobo, "spot") }, imageAspect(cfg));
+  return h.a === frame.a && h.b === frame.b ? frame : { ...frame, a: h.a, b: h.b };
 }
 
 /* -------------------------------------------- */
@@ -845,22 +913,25 @@ export function goboRows(ui, kind, gIn) {
     <input type="text" name="${name("path")}" value="${esc(g.path)}" placeholder="${esc(L("PathPlaceholder"))}" style="flex:1">
     <button type="button" class="pn-gobo-browse" data-tooltip="${esc(L("Browse"))}" style="flex:0 0 auto;width:28px"><i class="fas fa-file-import"></i></button></div>`;
   const point = kind === "point";
-  // Scale: directional and flat point lights in squares per copy; a spotlight's across its pool.
-  const scaleRow = kind === "spot" ? ui.row(L("Scale"), L("ZoomHint"), ui.range(name("zoom"), g.zoom, 0.25, 4, 0.05, "×"))
-    : ui.row(L("Scale"), L("ScaleHint"), ui.range(name("scale"), g.scale, 1, 40, 0.5, L("ScaleUnit")), { cls: point ? "pn-gobo-flat" : "" });
-  // Motion (0.50.25): kit fx.js's rows, the same in every panel. Directional and point lights always repeat.
-  const tile0 = fx.tileOf(g.tile);
-  const fxValues = { ...g, tile: kind !== "spot" && tile0 === "off" ? "repeat" : tile0 };
+  // Directional lights and Omni always tile (their Off reads as Repeat); a Flat point light and a spotlight may not.
+  const fxValues = { ...g, tile: tileFor(gIn ?? {}, kind) };
   const fxText = k => { const key = `PENUMBRA.Gobo.Fx.${k}`; const t = game.i18n.localize(key); return t === key ? null : t; };
+  // Placement (0.50.26): the kit's rows, as Wall Murals' (Fit, Tile, Scale X / Y linked, Offset X / Y, Rotation), plain
+  // numbers. Scale: a spotlight's × its pool, the others' squares per copy; blank shows the old Size.
+  const sc = scaleOf(g, kind);
+  const placeText = k => {
+    const own = k === "scaleHint" ? (kind === "spot" ? "ScaleHintSpot" : "ScaleHintSquares") : `Place.${k}`;
+    const key = `PENUMBRA.Gobo.${own}`; const t = game.i18n.localize(key); return t === key ? null : t;
+  };
+  const old = (kind === "spot" ? gIn?.zoom : gIn?.scale) != null;   // an older light's Size: shown in the boxes
+  const placement = kit.rows.placement(`flags.${MODULE_ID}.gobo.`, { ...fxValues, scaleX: g.scaleX ?? (old ? sc.scaleX : null), scaleY: g.scaleY ?? (old ? sc.scaleY : null), offsetX: g.offsetX, offsetY: g.offsetY, rotation: g.rotation, fit: g.fit },
+    { only: ["fit", "tile", "scale", "offset", "rotation"], fits: ["stretch", "fit", "cover"], text: placeText,
+      defaults: { scaleX: kind === "spot" ? 1 : GOBO_DEFAULTS.scale, scaleY: kind === "spot" ? 1 : GOBO_DEFAULTS.scale } });
   const place = `${ui.row(L("Image"), L("ImageHint"), ui.select(name("image"), g.image, choices), { cls: "pn-gobo-image" })}
-      ${ui.row(L("Path"), L("PathHint"), pathControl, { cls: "pn-gobo-custom" })}
+      ${ui.row(L("Path"), L("PathHint"), pathControl, { cls: "pn-gobo-custom pn-row-sub" })}
       ${point ? ui.row(L("Projection"), L("ProjectionHint"), ui.select(name("projection"), g.projection === "flat" ? "flat" : "omni", [["omni", L("Omni")], ["flat", L("Flat")]])) : ""}
-      ${point ? ui.row(L("Copies"), L("CopiesHint"), ui.range(name("copies"), g.copies, 1, 24, 1, "×"), { cls: "pn-gobo-around" }) : ""}
-      ${scaleRow}
-      ${kit.rows.fx(`flags.${MODULE_ID}.gobo.`, fxValues, { only: ["tile"], text: fxText })}
-      ${ui.row(L("OffsetX"), L("OffsetHint"), ui.range(name("offsetX"), g.offsetX, -100, 100, 1, "%", { scale: 100 }), { cls: "pn-gobo-offset" })}
-      ${ui.row(L("OffsetY"), L("OffsetHint"), ui.range(name("offsetY"), g.offsetY, -100, 100, 1, "%", { scale: 100 }), { cls: "pn-gobo-offset" })}
-      ${ui.row(L("Rotation"), L("RotationHint"), ui.range(name("rotation"), g.rotation, -180, 180, 1, "°"))}`;
+      ${point ? ui.row(L("Copies"), L("CopiesHint"), ui.range(name("copies"), g.copies, 1, 24, 1, "×"), { cls: "pn-gobo-around pn-row-sub" }) : ""}
+      ${placement}`;
   const rest = `${ui.row(L("Blur"), L("BlurHint"), ui.range(name("blur"), g.blur, 0, 1, 0.05))}
       ${ui.row(L("Brightness"), L("BrightnessHint"), ui.range(name("gain"), g.gain, 0, 4, 0.05))}
       ${ui.row(L("Strength"), L("StrengthHint"), ui.range(name("strength"), g.strength, 0, 1, 0.05))}`;
@@ -899,9 +970,9 @@ export function buildSheetSection(doc, ui, kind) {
     if (none) return;
     const around = point && projection?.value !== "flat";   // Omni
     fieldset.querySelector(".pn-gobo-around")?.classList.toggle("pn-na", !around);
-    fieldset.querySelector(".pn-gobo-flat")?.classList.toggle("pn-na", around);
-    // Round a lamp (Omni) the image has no place to move to: Rotation turns it round the light; it drifts outwards.
-    for (const el of fieldset.querySelectorAll(".pn-gobo-offset")) el.classList.toggle("pn-na", around);
+    // Round a lamp (Omni) the image has no place to move to, nor a frame to fit or scale to: Rotation turns it round the
+    // light; it drifts outwards.
+    for (const el of fieldset.querySelectorAll(".pn-place-offset, .pn-place-scale, .pn-place-fit")) el.classList.toggle("pn-na", around);
     if (around) fieldset.querySelector(".pn-fx-driftAngle")?.classList.add("pn-na");
   };
   fieldset.addEventListener("change", sync);
