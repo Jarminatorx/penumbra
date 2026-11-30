@@ -1,4 +1,4 @@
-# Panel kit (v1, revision 1.6.4)
+# Panel kit (v1, revision 1.6.5)
 
 The compact config-panel look and behaviour shared by Penumbra (lights, `pn`), Slow Doors (walls, `sd`), Penumbra – Wall Murals (walls, `pwm`) and Heightmaps (regions, `hm`). It came out of Penumbra's light panel, which is now built on it with no visible change.
 
@@ -126,8 +126,8 @@ Hooks.on("renderSettingsConfig", (app, element) => {
 - **Title line, then one line of description:** title, (?) and control on the first line; one line of description under it, in the description's own colour and font (it is a `p.hint` too), cut with "…" if the window is too narrow.
 - **That line** is the setting's name key with `.Short` for `.Name`: `PENUMBRA.Bounce.Feature.Name` → `PENUMBRA.Bounce.Feature.Short` ("Light landing on the floor"). Or pass `short` (a map by key, or `(id, row) => text`). Neither: the description's first sentence.
 - **The (?)** holds the full description, and is there only when the line doesn't already show all of it (a `.Short` text, a first sentence of several, or a line cut short by the window).
-- **Spacing:** `--<p>-setting-line-gap` (title to its line: 4px), `--<p>-setting-gap` (between settings on a page holding only this module's rows: 10px). Boxes and selects at the kit's height.
-- **The kit owns the row's layout** (a grid, its first line the kit's control height, not Foundry's 32px: title and control on the first line, the description line across both columns under them, the row as tall as its content), so Foundry's own rules can't squeeze it onto one line. If a row still comes out shorter than its line, the console says so once (`panel kit … a Game Settings row is shorter than its description line`) with what Foundry set: send that to the UI chat.
+- **Spacing:** `--<p>-setting-line-gap` (title to its line: 7px), `--<p>-setting-gap` (between settings on a page holding only this module's rows: 16px). Boxes and selects at the kit's height.
+- **The kit owns the row's layout** (a grid, its first line the kit's control height, not Foundry's 32px: title and control on the first line, the description line across both columns under them, the row as tall as its content), so Foundry's own rules can't squeeze it onto one line. If a row still comes out shorter than its line, the console says so once (`panel kit … a Game Settings row is shorter than its description line`) with what Foundry set: send that to the UI chat. The rows' spacing is `!important` (1.6.5), so nothing restyling the window later (after a click) changes it; if it still changes, the console says so once (`… Game Settings rows changed spacing after a click`), with what changed.
 - `skip(id, row)` leaves a row as Foundry has it. Safe on every render.
 
 ### Markup it styles
@@ -140,7 +140,7 @@ Hooks.on("renderSettingsConfig", (app, element) => {
 
 ### The look, in one place
 
-CSS variables per prefix (on `:root`), so a tweak is one line: `--<p>-ctl-h` (every box, select and button in a row, kit's and Foundry's alike: 22px), `--<p>-row-gap` (between rows: 2px), `--<p>-label-w` (the label column, kit rows and Foundry's alike: 45%; every box, slider and tick box starts after it), `--<p>-section-gap` (between sections: 4px), `--<p>-section-margin` (extra space above a section: 0), `--<p>-title-lh` (section title line height: 1.2), `--<p>-title-size` (section titles: a point above the rows), `--<p>-title-indent` (0.9em), `--<p>-unit-w`, `--<p>-setting-line-gap` and `--<p>-setting-gap` (Game Settings: 4px, 10px), `--<p>-sub-indent` (sub-group titles: 0.9em). Row labels take Foundry's own label colour from the same window (`--<p>-label-colour`, set by `ui.finish`) and capitalise every word.
+CSS variables per prefix (on `:root`), so a tweak is one line: `--<p>-ctl-h` (every box, select and button in a row, kit's and Foundry's alike: 22px), `--<p>-row-gap` (between rows: 2px), `--<p>-label-w` (the label column, kit rows and Foundry's alike: 45%; every box, slider and tick box starts after it), `--<p>-section-gap` (between sections: 4px), `--<p>-section-margin` (extra space above a section: 0), `--<p>-title-lh` (section title line height: 1.2), `--<p>-title-size` (section titles: a point above the rows), `--<p>-title-indent` (0.9em), `--<p>-unit-w`, `--<p>-setting-line-gap` and `--<p>-setting-gap` (Game Settings: 7px, 16px), `--<p>-sub-indent` (sub-group titles: 0.9em). Row labels take Foundry's own label colour from the same window (`--<p>-label-colour`, set by `ui.finish`) and capitalise every word.
 
 ## The rule that keeps it small
 
@@ -156,6 +156,7 @@ And in Slow Doors, waiting for a second panel: the macro entry list (rows of sel
 ## Version
 
 Revisions (`KIT_REVISION`, also on the injected style sheet as `data-kit-revision`):
+- 1.6.5 (2026-11-27): Game Settings spacing holds: it no longer jumps wider after the first click (Foundry's or another module's rules took the rows back once the window was touched). Halfway between the two: title to its line 7px, settings 16px apart. A console note if a click still changes it.
 - 1.6.4 (2026-11-24): Game Settings rows tighter: their first line at the kit's control height (Foundry's 32px held it taller), title to its line 4px, settings 10px apart. `menu.basic`: a ready-made Copy / Paste / Reset menu; one clipboard for every module's kit; a sub-group's title opens the section menu; one menu per right-click. `makeDialogCollapsibles` leaves other modules' kit sections alone (the Mural legend's doubled arrow).
 - 1.6.3 (2026-11-23): Game Settings rows can no longer spill into the next row (Foundry v14 held them to one line's height): the kit lays the row out itself, as a grid as tall as its content, with a console note if a row still comes out short. A pixel tighter: rows 2px apart (was 3), settings 12px (was 14). Sub-group titles indented (`--<p>-sub-indent`); a dimmed sub-group keeps its title brighter than its rows.
 - 1.6.2 (2026-11-18): Game Settings rows go back to Foundry's shape, roomier: a title line, then one line of description under it (the `.Short` text, else the description's first sentence), the gap between them about two thirds of Foundry's. The (?) after the title keeps the full description, only when the line doesn't show all of it. New look vars `--<p>-setting-line-gap`, `--<p>-setting-gap`.

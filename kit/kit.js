@@ -44,7 +44,7 @@
 
 export const KIT_VERSION = 1;
 /** Revision within a version (look and behaviour tweaks, no markup changes): tells copies apart. */
-export const KIT_REVISION = "1.6.4";
+export const KIT_REVISION = "1.6.5";
 
 const escapeAttr = s => String(s ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const escapeHtml = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -631,7 +631,7 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
         globalThis.requestAnimationFrame?.(check);
       }
       // Foundry's own page rules shouldn't squeeze a row onto one line; if one does, say what did (once).
-      globalThis.requestAnimationFrame?.(() => overlapCheck([...rows]));
+      globalThis.requestAnimationFrame?.(() => { overlapCheck([...rows]); spacingWatch(root, [...rows]); });
       // A page holding only this module's rows (its own category): rows closer together.
       for (const parent of new Set([...rows].map(r => r.parentElement).filter(Boolean))) {
         const groups = [...parent.querySelectorAll(":scope > .form-group")];
@@ -640,6 +640,34 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
       return [...rows];
     }
   };
+  /**
+   * If the rows' spacing changes after a click (something restyling the window when it's touched), say so once in
+   * the console, with what changed, for the UI chat.
+   */
+  let spacingWarned = false;
+  function spacingWatch(root, rows) {
+    const row = rows.find(r => r.isConnected && r.offsetParent !== null) ?? rows[0];
+    if (spacingWarned || !row || root[`_${P}SpacingWatch`]) return;
+    root[`_${P}SpacingWatch`] = true;
+    const snap = () => {
+      const r = rows.find(x => x.isConnected && x.offsetParent !== null);
+      if (!r) return null;
+      const cs = getComputedStyle(r), ps = r.parentElement ? getComputedStyle(r.parentElement) : null, lb = r.querySelector(":scope > label");
+      return { rowHeight: Math.round(r.getBoundingClientRect().height), margin: cs.margin, padding: cs.padding, gap: cs.gap, display: cs.display,
+        labelLine: lb ? getComputedStyle(lb).lineHeight : "", parentGap: ps?.rowGap, parentClass: r.parentElement?.className, rowClass: r.className };
+    };
+    let before = null;
+    globalThis.requestAnimationFrame?.(() => { before = snap(); });
+    root.addEventListener("click", () => setTimeout(() => {
+      if (spacingWarned || !before) return;
+      const after = snap();
+      if (!after) return;
+      const changed = Object.keys(after).filter(k => after[k] !== before[k] && k !== "rowClass");
+      if (!changed.length || (changed.length === 1 && changed[0] === "rowHeight" && Math.abs(after.rowHeight - before.rowHeight) <= 1)) return;
+      spacingWarned = true;
+      console.warn(`${P} | panel kit ${KIT_REVISION} | Game Settings rows changed spacing after a click; please send this to the UI chat`, { changed, before, after });
+    }, 120), { capture: true });
+  }
   let overlapWarned = false;
   function overlapCheck(rows) {
     if (overlapWarned) return;
@@ -1109,7 +1137,7 @@ ${s} .${p}-slide > .${p}-slider { flex: 1; min-width: 0; margin: 0; }
 ${s} .${p}-slide > .${p}-slide-num { flex: 0 0 4.2em; width: 4.2em; height: var(--${p}-ctl-h); padding-block: 0; text-align: right; }
 ${s} .${p}-field > input { flex: 1; min-width: 0; height: var(--${p}-ctl-h); padding-block: 0; }
 ${s} .${p}-slide > .${p}-slider { height: var(--${p}-ctl-h); }
-:root { --${p}-unit-w: 1.9rem; --${p}-ctl-h: 22px; --${p}-row-gap: 2px; --${p}-label-w: 45%; --${p}-section-gap: 4px; --${p}-section-margin: 0px; --${p}-title-lh: 1.2; --${p}-title-size: calc(var(--font-size-14, 14px) + 1px); --${p}-title-indent: 0.9em; --${p}-setting-line-gap: 4px; --${p}-setting-gap: 10px; --${p}-sub-indent: 0.9em; }
+:root { --${p}-unit-w: 1.9rem; --${p}-ctl-h: 22px; --${p}-row-gap: 2px; --${p}-label-w: 45%; --${p}-section-gap: 4px; --${p}-section-margin: 0px; --${p}-title-lh: 1.2; --${p}-title-size: calc(var(--font-size-14, 14px) + 1px); --${p}-title-indent: 0.9em; --${p}-setting-line-gap: 7px; --${p}-setting-gap: 16px; --${p}-sub-indent: 0.9em; }
 ${s} .${p}-slide > .${p}-unit, ${s} .${p}-field > .${p}-unit { flex: 0 0 var(--${p}-unit-w); width: var(--${p}-unit-w); text-align: left; overflow: visible; }
 ${s} .${p}-readout, ${s} .${p}-unit { white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 0.9em; opacity: 0.75; }
 ${s} .${p}-slide > .${p}-end { flex: 0 0 auto; font-size: 0.85em; opacity: 0.7; white-space: nowrap; }
@@ -1148,17 +1176,18 @@ ${s} .${p}-sub.${p}-na > .${p}-sub-head, ${s}.${p}-off > .${p}-sub > .${p}-sub-h
 
 /* Game Settings (settings.compact): this module's rows: a title line, one line of description under it.
    The kit owns the row's layout outright (a grid, its height from its content): Foundry v14 holds its rows to one
-   line's height, so a second line spilled into the next row. Tripled class: above Foundry's own page rules. */
-.form-group.${p}-setting.${p}-setting.${p}-setting { --input-height: var(--${p}-ctl-h); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto; grid-auto-rows: auto; column-gap: 0.5rem; row-gap: 0; align-items: center; height: auto; max-height: none; min-height: var(--${p}-ctl-h); margin: 0; padding: 0; overflow: visible; }
-.form-group.${p}-setting.${p}-setting.${p}-setting > label { grid-column: 1; grid-row: 1; display: flex; align-items: baseline; min-width: 0; margin: 0; line-height: var(--${p}-ctl-h); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.form-group.${p}-setting.${p}-setting.${p}-setting > :not(label):not(p.hint) { grid-column: 2; grid-row: 1; min-width: 0; }
+   line's height, so a second line spilled into the next row. Tripled class: above Foundry's own page rules.
+   1.6.5: the spacing is !important. Something in the settings window (Foundry's or another module's rules, applied
+   after the first click) took the rows back to Foundry's spacing, so the page changed as soon as it was touched. */
+.form-group.${p}-setting.${p}-setting.${p}-setting { --input-height: var(--${p}-ctl-h) !important; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto; grid-auto-rows: auto; column-gap: 0.5rem !important; row-gap: 0 !important; gap: 0 0.5rem !important; align-items: center; height: auto !important; max-height: none !important; min-height: var(--${p}-ctl-h) !important; margin: 0 !important; padding: 0 !important; overflow: visible; line-height: normal; }
+.form-group.${p}-setting.${p}-setting.${p}-setting > label { grid-column: 1; grid-row: 1; display: flex; align-items: baseline; min-width: 0; margin: 0 !important; padding: 0 !important; min-height: 0 !important; line-height: var(--${p}-ctl-h) !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.form-group.${p}-setting.${p}-setting.${p}-setting > :not(label):not(p.hint) { grid-column: 2; grid-row: 1; min-width: 0; margin-block: 0 !important; min-height: 0 !important; }
 .form-group.${p}-setting > label > .${p}-help { flex: 0 0 auto; }
-.form-group.${p}-setting.${p}-setting.${p}-setting > p.hint.${p}-setting-short { grid-column: 1 / -1; grid-row: 2; display: block; position: static; min-width: 0; height: auto; margin: var(--${p}-setting-line-gap) 0 0; padding: 0; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.form-group.${p}-setting.${p}-setting.${p}-setting > p.hint.${p}-setting-short { grid-column: 1 / -1; grid-row: 2; display: block; position: static; min-width: 0; height: auto; margin: var(--${p}-setting-line-gap) 0 0 !important; padding: 0 !important; line-height: 1.25 !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .form-group.${p}-setting.${p}-setting.${p}-setting > p.hint.${p}-hint-tip, .form-group.${p}-setting p.hint.${p}-hint-tip { display: none; }
 .form-group.${p}-setting :is(input:not([type="checkbox"]):not([type="range"]), select:not([multiple])) { height: var(--${p}-ctl-h); padding-block: 0; }
-/* (Doubled class: Foundry's own page rules, e.g. section.category, are more specific than one.) */
-.${p}-settings-page.${p}-settings-page { row-gap: var(--${p}-setting-gap); gap: var(--${p}-setting-gap); }
-.${p}-settings-page.${p}-settings-page > .form-group.${p}-setting { margin-block: 0; }
+/* Between settings: on a page holding only this module's rows. (Doubled class: above Foundry's own page rules.) */
+.${p}-settings-page.${p}-settings-page { row-gap: var(--${p}-setting-gap) !important; gap: var(--${p}-setting-gap) !important; }
 .${p}-help:hover { opacity: 1; }
 
 ${app} .window-content { padding: 0.5rem 0.75rem; gap: var(--${p}-section-gap); overflow-y: auto; }
