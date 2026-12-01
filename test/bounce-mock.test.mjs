@@ -142,6 +142,10 @@ const api = bounce.ready();
 const frag = api._test.injectLift("uniform float x;\nvoid main() {\n  if (x > 0.0) { gl_FragColor = vec4(x); }\n  gl_FragColor = vec4(1.0);\n}\n");
 check(frag.includes("uniform float bounceLift;") && /gl_FragColor \*= bounceLift;\n  gl_FragColor.rgb = max\(gl_FragColor.rgb \+ bounceDither\(\)[^\n]*\n}\n$/.test(frag), "shader: output scaled by bounceLift at the end of main(), then dithered");
 check(api._test.injectLift("void main() { fragColor = vec4(1.0); }") === null, "shader: unknown output left alone");
+{ // 0.50.27: the bounce's colour as the light shows it: Color Intensity 0 is white light, 0.5 and up the full colour.
+  const c0 = api._test.colorOf({ config: { color: "#00ff00", alpha: 0 } }), c5 = api._test.colorOf({ config: { color: "#00ff00", alpha: 0.5 } }), c2 = api._test.colorOf({ config: { color: "#00ff00", alpha: 0.25 } });
+  check(c0.every(v => v === 1) && c5[0] === 0 && c5[1] === 1 && Math.abs(c2[0] - 0.5) < 1e-9, `bounce colour follows Color Intensity (${c0}, ${c2}, ${c5})`);
+}
 const withUv = api._test.injectLift("varying vec2 vUvs;\nvoid main() {\n  gl_FragColor = vec4(vUvs, 0.0, 1.0);\n}\n");
 check(withUv.includes("gl_FragColor *= bounceFactor(vUvs);") && withUv.includes("texture2D(bounceFormTex, uv)") && withUv.includes("texture2D(bounceLightMask") && withUv.includes("bounceNearLit"),
   "shader: lift × the baked form (one texture read), a halo near the light patch (from its mask)");

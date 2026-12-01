@@ -98,6 +98,18 @@ if (LIBWRAPPER) {
   check(fine.fine === 4 && snapCalls[0].mode === 65520 && core.core && free.x === 123 && free.y === 78 && finer.fine === 8,
     `light drag snapping: fine (a quarter square) by default, finer (an eighth), as core, or free (${JSON.stringify([fine, core, free, finer])})`);
 }
+// 0.50.27: on a square grid, fine / finer snap onto the grid's lines and centres (steps from the square's middle).
+{
+  const grid = { isGridless: false, isSquare: true, size: 100, getSnappedPoint(p, o) { return { x: Math.floor(p.x / 100) * 100 + 50 + 7, y: Math.floor(p.y / 100) * 100 + 50 + 7, mode: o.mode }; } };
+  canvas.grid = grid;
+  const layer = new LightingLayer();
+  const a = layer.getSnappedPoint({ x: 207.9, y: 340 });
+  stored["penumbra.lightConfig.dragSnap"] = "finer";
+  const b = layer.getSnappedPoint({ x: 207.9, y: 340 });
+  delete stored["penumbra.lightConfig.dragSnap"];
+  // (The mock's centres are 7 px off a real grid's, so the steps land 7 px off too: they're counted from core's centre.)
+  check(a.x === 207 && a.y === 332 && b.x === 207 && b.y === 344.5, `fine / finer snap in steps from the square's middle (core's CENTER) (${JSON.stringify([a, b])})`);
+}
 // 0.48: core's drag snaps on the grid itself (never asks the layer): the grid's snapping is ours while a light is dragged.
 {
   const calls = [];

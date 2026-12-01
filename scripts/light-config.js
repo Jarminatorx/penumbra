@@ -879,6 +879,7 @@ function groupSettings(app, element) {
       end: { at: "min", value: 0, label: game.i18n.localize("PENUMBRA.SoftShadows.WallHeight.Infinite") } });
   } catch (err) { console.error(`${MODULE_ID} | wall height slider`, err); }
   try { combineBounceKinds(root); } catch (err) { console.error(`${MODULE_ID} | bounce kinds row`, err); }
+  try { watchSnapSetting(root); } catch (err) { console.error(`${MODULE_ID} | snapping setting`, err); }
   // The Spotlights and Directional lights switches sit with the general settings, just above Light snapping.
   const snapRow = root.querySelector(`[name="${MODULE_ID}.lightConfig.dragSnap"]`)?.closest(".form-group");
   const featureRows = ["spot.enabled", "directional.enabled"].map(k => root.querySelector(`[name="${MODULE_ID}.${k}"]`)?.closest(".form-group")).filter(Boolean);
@@ -1064,12 +1065,12 @@ function snapLights() {
   wrapPath("foundry.canvas.layers.LightingLayer.prototype.getSnappedPoint", function (wrapped, point, ...args) {
     // Always chain (libWrapper requires it; pasting lights calls this too), then refine.
     const core = wrapped(point, ...args);
-    const mode = game.settings.get(MODULE_ID, "lightConfig.dragSnap");
+    const mode = snapMode();
     if (mode === "core" || !point) return core;
     if (mode === "free") return { x: Math.round(point.x), y: Math.round(point.y) };
     const M = CONST.GRID_SNAPPING_MODES, grid = canvas.grid;
     if (!M || !grid || grid.isGridless || typeof grid.getSnappedPoint !== "function") return core;
-    return grid.getSnappedPoint(point, fineSnap(mode));
+    return fineAt(grid, grid._penumbraOrigSnap ?? grid.getSnappedPoint, point, mode);
   }, path => console.warn(`${MODULE_ID} | light config | can't patch ${path}: lights snap as in core`));
   // 0.48: core's light drag doesn't ask the layer (AmbientLight#_onDragLeftMove moves its copies with
   // \`shape.move(…, { snap })\`, which snaps on the grid itself), so the wrapper above never ran while dragging. While
@@ -1090,26 +1091,61 @@ function fineSnap(mode) {
   return { mode: M.VERTEX, resolution: mode === "finer" ? 8 : 4 };
 }
 
+/**
+ * A point snapped for "fine" / "finer" (0.50.27). Square grids: steps of a quarter (an eighth) of a square, counted
+ * from the middle of the square it's in (core's own CENTER snap), so the grid's lines and centres are always among
+ * them. (Core's VERTEX snap at resolution 4 also takes token-corner modes, which a light has no size for: lights
+ * landed between the lines.) Other grids: core's vertices at that resolution.
+ */
+function fineAt(grid, snap, point, mode) {
+  const M = CONST.GRID_SNAPPING_MODES;
+  const square = grid.isSquare ?? (grid.type === (CONST.GRID_TYPES?.SQUARE ?? 1));
+  const size = Number(grid.size) || 0;
+  if (!square || !(size > 0) || M?.CENTER === undefined) return snap.call(grid, point, fineSnap(mode));
+  const c = snap.call(grid, point, { mode: M.CENTER });
+  if (!Number.isFinite(c?.x) || !Number.isFinite(c?.y)) return snap.call(grid, point, fineSnap(mode));
+  const step = size / (mode === "finer" ? 8 : 4);
+  const at = (v, o) => Math.round((o + Math.round((v - o) / step) * step) * 1e4) / 1e4;
+  return { x: at(point.x, c.x), y: at(point.y, c.y) };
+}
+
+/*
+ * The snapping in the settings window applies at once (0.50.27): while the window is open, its choice is used for
+ * dragging (this client); Save Changes keeps it, closing without saving puts it back.
+ */
+let pendingSnap = null;
+function snapMode() {
+  if (pendingSnap) return pendingSnap;
+  try { return game.settings.get(MODULE_ID, "lightConfig.dragSnap"); } catch { return "core"; }
+}
+function watchSnapSetting(root) {
+  const sel = root?.querySelector?.(`[name="${MODULE_ID}.lightConfig.dragSnap"]`);
+  if (!sel || sel._pnSnapWatch) return;
+  sel._pnSnapWatch = true;
+  sel.addEventListener("change", () => { pendingSnap = sel.value || null; });
+}
+
 /** The grid's getSnappedPoint as the light snapping setting says, for the length of fn (then put back). */
 export function withLightSnap(fn) {
-  let mode = "core";
-  try { mode = game.settings.get(MODULE_ID, "lightConfig.dragSnap"); } catch { /* not registered */ }
+  const mode = snapMode();
   const grid = canvas?.grid;
   if (mode === "core" || !grid || grid.isGridless || typeof grid.getSnappedPoint !== "function" || grid._penumbraSnapping) return fn();
   const own = Object.prototype.hasOwnProperty.call(grid, "getSnappedPoint");
   const orig = grid.getSnappedPoint;
   const M = CONST.GRID_SNAPPING_MODES;
   grid._penumbraSnapping = true;
+  grid._penumbraOrigSnap = orig;
   grid.getSnappedPoint = function (point, behavior, ...rest) {
     if (!point) return orig.call(this, point, behavior, ...rest);
     if (mode === "free") return { x: Math.round(point.x), y: Math.round(point.y) };
     if (!M) return orig.call(this, point, behavior, ...rest);
-    return orig.call(this, point, { ...(behavior ?? {}), ...fineSnap(mode) }, ...rest);
+    return fineAt(this, orig, point, mode);
   };
   try { return fn(); }
   finally {
     if (own) grid.getSnappedPoint = orig; else delete grid.getSnappedPoint;
     delete grid._penumbraSnapping;
+    delete grid._penumbraOrigSnap;
   }
 }
 
@@ -1207,7 +1243,9 @@ export function init() {
   Hooks.on("closeAmbientLightConfig", onSheetClose);
   Hooks.on("updateAmbientLight", onLightUpdate);
   Hooks.on("renderSettingsConfig", groupSettings);
+  // The settings window closed (saved or not): the saved snapping applies again.
+  Hooks.on("closeSettingsConfig", () => { pendingSnap = null; });
 }
 
 /** For tests: the render handler and settings grouper. */
-export const _test = { onRender, groupSettings, markIgnored, effectiveKind, nudgeLights, removeDuplicateSections, sessions, onSheetClose };
+export const _test = { fineAt, snapMode, onRender, groupSettings, markIgnored, effectiveKind, nudgeLights, removeDuplicateSections, sessions, onSheetClose };

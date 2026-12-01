@@ -52,7 +52,7 @@ import { spotGeometry, clipConvex } from "./spot-geometry.js";
 import { MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, pairedNumber, renamedFor, visualized, stashRadius, restoreRadius, debugOn, quality } from "./shared.js";
 import { within, worldPos, lightHandles, peelLight, unpeelLight, placeIcon, removeIcon } from "./carrier.js";
 import { projectSource, projMap, poolFrame, isAnimated, PROJ_UNIFORMS } from "./projection.js";
-import { goboValues, zoomFrame } from "./gobo.js";
+import { goboValues, zoomFrame, slideFrame } from "./gobo.js";
 import { lampOffset, aimFor, hasMotion } from "./motion.js";
 import { followOf } from "./follow.js";
 
@@ -349,8 +349,11 @@ function spotUniformValues(src) {
   // A gobo is one image across the pool (a slide in a projector), turned with the beam.
   const goboFrame = g.outerPts?.length >= 3 && spot.target ? (frame ?? poolFrame(g.outerPts, src.data.x, src.data.y, spot.target.x, spot.target.y)) : null;
   // For the Gobo tab's preview card (gobo-preview.js): the pool and its frame before Size.
-  src._pnGoboBase = goboFrame ? { L: { x: src.data.x, y: src.data.y, r }, frame: goboFrame, pool: g.outerPts } : null;
-  const gobo = goboValues(src.object?.document, { x: src.data.x, y: src.data.y, r }, goboFrame ? zoomFrame(src.object?.document, goboFrame) : null, { tile: false, source: src });
+  // The slide thrown in perspective (0.50.27): its frame on the slide itself; px per unit there from the pool's width.
+  const slide = goboFrame ? slideFrame(g, { x: src.data.x, y: src.data.y, r }, poolFrame(g.outerPts, src.data.x, src.data.y, spot.target.x, spot.target.y)?.b ?? 1) : null;
+  const imgFrame = slide ?? goboFrame;
+  src._pnGoboBase = imgFrame ? { L: { x: src.data.x, y: src.data.y, r }, frame: imgFrame, pool: g.outerPts } : null;
+  const gobo = goboValues(src.object?.document, { x: src.data.x, y: src.data.y, r }, imgFrame ? zoomFrame(src.object?.document, imgFrame) : null, { tile: false, source: src });
   return {
     ...proj,
     ...gobo,

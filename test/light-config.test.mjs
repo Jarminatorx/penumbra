@@ -610,6 +610,13 @@ const result = await page.evaluate(async (SHEET) => {
   const kindRows = sform.querySelectorAll(".pn-bounce-kinds");
   out.settings = { heads: [...sform.querySelectorAll(".pn-settings-head")].map(h => h.textContent.trim()), ids,
     kinds: kindRows.length, kindBoxes: [...(kindRows[0]?.querySelectorAll("input[type=checkbox]") ?? [])].map(i => [i.name.split(".").pop(), i.checked, i.closest("label").textContent.trim()]) };
+  // 0.50.27: Light snapping applies as soon as it's chosen (this client), back to the saved one when the window closes.
+  { const snapEl = sform.querySelector('[name="penumbra.lightConfig.dragSnap"]');
+    const before = lc._test.snapMode();
+    snapEl.value = "free"; snapEl.dispatchEvent(new Event("change", { bubbles: true }));
+    const live = lc._test.snapMode();
+    Hooks.callAll("closeSettingsConfig", {});
+    out.settings.snapLive = [before, live, lc._test.snapMode()]; }
   sform.querySelector('.pn-settings-head[data-pn-feature="bounce"]').click();
   out.settings.bounceCollapsed = !shown(kindRows[0]) && shown(sform.querySelector('[data-setting-id="penumbra.spot.enabled"]'));
   sform.querySelector('.pn-settings-head[data-pn-feature="bounce"]').click();
@@ -888,6 +895,7 @@ expect(r.target.title === "TargetName Configuration" && r.target.titleWithName =
 expect(r.target.restored, "no longer a target: the rest of the sheet is back");
 expect(!r.plain.compact && r.plain.nav && JSON.stringify(r.plain.order) === JSON.stringify(["S:pn:type", "nav", "T:basic", "T:animation", "T:gobo", "T:advanced", "footer"]) && r.plain.hintShown,
   `compact off: same sections, core's own hints and spacing (${JSON.stringify(r.plain)})`);
+expect(r.settings.snapLive?.[1] === "free" && r.settings.snapLive[2] === r.settings.snapLive[0], `Light snapping applies as soon as it's picked, back to the saved one when the window closes (${r.settings.snapLive})`);
 expect(r.player.compact && r.player.sections === 0, "players: compact layout, no Penumbra sections");
 {
   const G = r.goboCard ?? {};

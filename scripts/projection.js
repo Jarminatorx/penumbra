@@ -41,7 +41,9 @@ export const PROJ_UNIFORMS = () => ({
   pnGoboFxA: new Float32Array([0, 0.8, 0, 1]), pnGoboFxB: new Float32Array([0, 1, 0, -1]), pnGoboFxC: new Float32Array([0.5, 0.5, 1, 1]), pnGoboFxTile: 0,
   pnGoboOmni: new Float32Array([1, 0, 0.8]),
   // 0.50.26 (kit fx.js 1.9.0): Swirl speed's two readings (turn A, turn B, mix, on); Omni's the same, round the light.
-  pnGoboFxD: new Float32Array([0, 0, 0, 0]), pnGoboFlow: new Float32Array([0, 0, 0, 0])
+  pnGoboFxD: new Float32Array([0, 0, 0, 0]), pnGoboFlow: new Float32Array([0, 0, 0, 0]),
+  // 0.50.27: a spotlight's slide thrown in perspective: the map's denominator w − 1 (u, v, 1 coefficients); 0: flat.
+  pnGoboP: new Float32Array([0, 0, 0])
 });
 
 /** The gobo uniforms alone (point lights' shaders, Volumetrics). */
@@ -108,6 +110,7 @@ uniform float pnGoboFarOn;
 uniform float pnGoboNear;     // 0.39: brightness lift at the light (× 1 + this), fading out by half its radius
 uniform float pnGoboCut;      // 0.50.13: the gobo shows × (1 − this) here (0; the background layer: by the light's Brightness; unset = 0 = as before)
 uniform vec3 pnGoboOmni;      // 0.50.25: Omni's Pulse scale, Swirl twist (radians at the bulb), Swirl reach (share of the radius)
+uniform vec3 pnGoboP;         // 0.50.27: a spotlight's slide in perspective: the map's w − 1 (0: an ordinary affine map)
 uniform vec4 pnGoboFlow;      // 0.50.26: Omni's Swirl speed (kit fx.js swirlFlow): turn A, turn B (radians, added to the twist), B's share, on
 ${fxUniformsGlsl("pnGoboFx")}${FX_WARP_GLSL}
 // Omni: distance from the bulb (0-1 of the radius) to image height, as for a lamp whose radius is k times
@@ -124,7 +127,9 @@ vec2 pnGoboUvT(vec2 uv, float extra) {
     float tw = tw0 != 0.0 ? tw0 * (1.0 - smoothstep(0.0, 1.0, r / max(pnGoboOmni.z, 1e-4))) : 0.0;
     return vec2((atan(c.y, c.x) + tw) / 6.2831853 * pnGoboPolar.x + pnGoboMove.x, pnGoboRadial(r / max(pnGoboOmni.x, 0.05)) - pnGoboMove.y);
   }
-  return vec2(dot(pnGoboA.xy, uv), dot(pnGoboA.zw, uv)) + pnGoboB;
+  float w = dot(pnGoboP.xy, uv) + pnGoboP.z + 1.0;
+  if (w <= 1e-5) return vec2(-64.0);   // at or past the horizon: never lit by the slide
+  return (vec2(dot(pnGoboA.xy, uv), dot(pnGoboA.zw, uv)) + pnGoboB) / w;
 }
 vec2 pnGoboUv(vec2 uv) { return pnGoboUvT(uv, pnGoboFlow.w > 0.5 ? pnGoboFlow.x : 0.0); }
 // The warp (kit fx.js: Swirl, then Ripple; fxWarp2: Swirl speed's second reading in gB); k: Ripple's shimmer.
@@ -351,6 +356,6 @@ export function setGoboUniforms(u, v) {
   vec("pnGoboFx", [0, 1]); vec("pnGoboPolar", [8, 0]); vec("pnGoboMove", [0, 0]); vec("pnGoboMean", [1, 1, 1]);
   vec("pnGoboA", null); vec("pnGoboB", null);
   vec("pnGoboFxA", [0, 0.8, 0, 1]); vec("pnGoboFxB", [0, 1, 0, -1]); vec("pnGoboFxC", [0.5, 0.5, 1, 1]); vec("pnGoboOmni", [1, 0, 0.8]);
-  vec("pnGoboFxD", [0, 0, 0, 0]); vec("pnGoboFlow", [0, 0, 0, 0]);
+  vec("pnGoboFxD", [0, 0, 0, 0]); vec("pnGoboFlow", [0, 0, 0, 0]); vec("pnGoboP", [0, 0, 0]);
   if ("pnGoboFxTile" in u) u.pnGoboFxTile = v.pnGoboFxTile ?? 0;
 }

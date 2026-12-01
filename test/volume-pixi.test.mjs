@@ -271,6 +271,19 @@ const result = await page.evaluate(async () => {
     check("a token in the air: 15% of it shows through (the air over it at ~85%)",
       r(inAir.point, full.point) > 0.78 && r(inAir.point, full.point) < 0.92 && r(inAir.spot, full.spot) > 0.78 && r(inAir.spot, full.spot) < 0.92, { full, inAir });
     check("a token flying above a spotlight's beam: no air over it; without tokens: the air back", r(over, full.spot) < 0.08 && Math.abs(back - full.spot) < 2, { over, back, full });
+    // 0.50.27: a white token in the air is lit by it (brighter than the air over a black one).
+    const tw = mk(230, 300, 0); tw.mesh.tint = 0xffffff;
+    canvas.tokens = { placeables: [tw] };
+    const litW = air(230, 300);
+    delete canvas.tokens; stage.removeChild(tw.mesh);
+    check("a token in the air is lit by it: a white one brighter than the air over a black one", litW > inAir.point + 8, { litW, black: inAir.point });
+    // Under a beam (it passes over the token's head): the air over it; in it: the same; above it: none.
+    const e = { beam: { inner: 0.2, outer: 0.3, axis: [0, 0, -1], h: 400 }, floorZ: 0, mesh: { shader: { uniforms: { uOrigin: [0, 0] } } } };
+    const ppu = shared.pxPerUnit();
+    const lampFt = 400 / ppu;
+    const under = V.beamOver(e, 60, 0, lampFt * 0.3), aside = V.beamOver(e, 400, 0, lampFt * 0.3), inside = V.beamCoverage(e, 0, 0, 0, lampFt * 0.3);
+    check("a beam over a token's head counts (beamOver), not one off to the side; straight under the lamp it's in it",
+      under > 0.5 && aside === 0 && inside > 0.9, { under, aside, inside, ppu });
     tex.destroy(true);
   }
   // The token art drawn into a texture (a group not rendered in place) that a sprite later in the interface shows:

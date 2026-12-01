@@ -616,23 +616,33 @@ function insidePolygon(pts, x, y) {
   return inside;
 }
 const NO_CUT = { uTokenOn: 0 };
-/** How much of a token's height is inside a spotlight's beam, 0–1 (its centre; its elevation to its top). */
-export function beamCoverage(e, x, y, bottom, top) {
-  const b = e.beam;
-  if (!b) return 1;
-  const ppu = pxPerUnit() || 1;
+/** How much of a spotlight's beam is at (x, y) at a height (ft), 0–1 (0 outside its cone, 1 inside its inner cone). */
+function beamAt(e, x, y, zft) {
+  const b = e.beam, ppu = pxPerUnit() || 1;
   const o = e.mesh.shader.uniforms.uOrigin;
   const cosI = Math.cos(b.inner), cosO = Math.cos(b.outer);
+  const z = (zft - (e.floorZ ?? 0)) * ppu - b.h;   // below the lamp: negative
+  const vx = x - o[0], vy = y - o[1], len = Math.hypot(vx, vy, z) || 1;
+  const c = (vx * b.axis[0] + vy * b.axis[1] + z * b.axis[2]) / len;
+  return Math.min(1, Math.max(0, (c - cosO) / Math.max(cosI - cosO, 1e-4)));
+}
+/** How much of a token's height is inside a spotlight's beam, 0–1 (its centre; its elevation to its top). */
+export function beamCoverage(e, x, y, bottom, top) {
+  if (!e.beam) return 1;
   const N = 8;
   let sum = 0;
-  for (let i = 0; i < N; i++) {
-    const zft = bottom + (top - bottom) * (i + 0.5) / N;
-    const z = (zft - (e.floorZ ?? 0)) * ppu - b.h;   // below the lamp: negative
-    const vx = x - o[0], vy = y - o[1], len = Math.hypot(vx, vy, z) || 1;
-    const c = (vx * b.axis[0] + vy * b.axis[1] + z * b.axis[2]) / len;
-    sum += Math.min(1, Math.max(0, (c - cosO) / Math.max(cosI - cosO, 1e-4)));
-  }
+  for (let i = 0; i < N; i++) sum += beamAt(e, x, y, bottom + (top - bottom) * (i + 0.5) / N);
   return Math.min(1, sum / N * 1.5);   // most of a token in the beam: fully in
+}
+/** Whether a spotlight's beam passes over a token (between its top and the lamp), 0–1 (0.50.27). */
+export function beamOver(e, x, y, top) {
+  if (!e.beam) return 0;
+  const lamp = (e.floorZ ?? 0) + e.beam.h / (pxPerUnit() || 1);
+  if (!(lamp > top)) return 0;
+  const N = 8;
+  let most = 0;
+  for (let i = 0; i < N; i++) most = Math.max(most, beamAt(e, x, y, top + (lamp - top) * (i + 0.5) / N));
+  return most;
 }
 function tokenCut(view, scale) {
   const tokens = canvas.tokens?.placeables ?? [];
@@ -648,21 +658,25 @@ function tokenCut(view, scale) {
     if (!intersectRect([c.x - 1, c.y - 1, 2, 2], view)) continue;
     const bottom = Number(t.document?.elevation) || 0;
     const top = Number.isFinite(t.losHeight) && t.losHeight > bottom ? t.losHeight : bottom + (Number(t.document?.height) || 1) * dist;
-    let cover = 0;
+    // In the beam: the air over it, and the token lit (TOKEN_LIT). Under it (the beam passes over its head): the air
+    // over it as well, unlit. Over it (flying above the beam): none of the air (0.50.27).
+    let cover = 0, over = 0;
     for (const e of state.entries.values()) {
       if (!e.rect || !intersectRect([c.x - 1, c.y - 1, 2, 2], e.rect) || (e.maskPts && !insidePolygon(e.maskPts, c.x, c.y))) continue;
       cover = Math.max(cover, beamCoverage(e, c.x, c.y, bottom, top));
+      if (cover < 1) over = Math.max(over, beamOver(e, c.x, c.y, top));
       if (cover >= 1) break;
     }
-    const cutBy = 1 - (1 - TOKEN_SHOW) * cover;
-    parts.push({ m, cutBy, M: inv.clone().append(m.worldTransform) });
+    const airOver = Math.max(cover, over);
+    const cutBy = 1 - (1 - TOKEN_SHOW) * airOver;
+    parts.push({ m, cutBy, lit: cover, M: inv.clone().append(m.worldTransform) });
   }
   if (!parts.length) return null;
   const pad = 4;
   const x = view[0] - pad, y = view[1] - pad, w = view[2] + 2 * pad, h = view[3] + 2 * pad;
   const k = Math.min(0.5 * scale, 1024 / Math.max(w, h));
   const W = roundUp(Math.max(1, Math.ceil(w * k)), 16), H = roundUp(Math.max(1, Math.ceil(h * k)), 16);
-  const key = `${x.toFixed(1)},${y.toFixed(1)},${w.toFixed(1)},${W}x${H}|` + parts.map(p => `${p.M.a.toFixed(3)},${p.M.b.toFixed(3)},${p.M.tx.toFixed(1)},${p.M.ty.toFixed(1)},${p.cutBy.toFixed(2)},${p.m.texture.baseTexture.uid}`).join(";");
+  const key = `${x.toFixed(1)},${y.toFixed(1)},${w.toFixed(1)},${W}x${H}|` + parts.map(p => `${p.M.a.toFixed(3)},${p.M.b.toFixed(3)},${p.M.tx.toFixed(1)},${p.M.ty.toFixed(1)},${p.cutBy.toFixed(2)},${p.lit.toFixed(2)},${p.m.tint},${p.m.texture.baseTexture.uid}`).join(";");
   if (!st.rt || st.rt.destroyed) st.rt = PIXI.RenderTexture.create({ width: W, height: H, resolution: 1 });
   if (key !== st.key) {
     st.key = key;
@@ -676,6 +690,12 @@ function tokenCut(view, scale) {
       sp.anchor.set(p.m.anchor?.x ?? 0, p.m.anchor?.y ?? 0);
       sp.transform.setFromMatrix(p.M);
       sp.alpha = p.cutBy;
+      // How lit it is, as a grey tint: the texture's colour × it (the shader reads it back, unpremultiplied).
+      const k = Math.min(1, Math.max(0, p.lit));
+      let own = 0xffffff;
+      try { const t = p.m.tint; own = typeof t === "number" ? t : Number(new PIXI.Color(t ?? 0xffffff).toNumber()); } catch { /* white */ }
+      const ch = sh => Math.round(((own >> sh) & 255) * k);
+      sp.tint = (ch(16) << 16) | (ch(8) << 8) | ch(0);
     });
     canvas.app.renderer.render(st.box, { renderTexture: st.rt, clear: true, transform: new PIXI.Matrix(W / w, 0, 0, H / h, -x * W / w, -y * H / h) });
     st.rect[0] = x; st.rect[1] = y; st.rect[2] = w; st.rect[3] = h;
@@ -781,7 +801,7 @@ function goboTint(e) {
   e.goboRect ??= new Float32Array(3);
   e.goboRect[0] = (src.data?.x ?? 0) - r; e.goboRect[1] = (src.data?.y ?? 0) - r; e.goboRect[2] = 2 * r;
   const v = { pnGoboOn: lu.pnGoboOn, pnGobo: lu.pnGobo, pnGoboTile: lu.pnGoboTile ?? 0, pnGoboMode: lu.pnGoboMode ?? 0, uGoboRect: e.goboRect };
-  for (const k of ["pnGoboA", "pnGoboB", "pnGoboPolar", "pnGoboMove", "pnGoboMean", "pnGoboFxA", "pnGoboFxB", "pnGoboFxC", "pnGoboFxD", "pnGoboOmni", "pnGoboFlow"]) if (lu[k]) v[k] = lu[k];
+  for (const k of ["pnGoboA", "pnGoboB", "pnGoboPolar", "pnGoboMove", "pnGoboMean", "pnGoboFxA", "pnGoboFxB", "pnGoboFxC", "pnGoboFxD", "pnGoboOmni", "pnGoboFlow", "pnGoboP"]) if (lu[k]) v[k] = lu[k];
   if ("pnGoboFxTile" in lu) v.pnGoboFxTile = lu.pnGoboFxTile;
   setUniforms(e, v);
   e.goboOn = true;

@@ -3,7 +3,7 @@
 // Run: node test/gobo.test.mjs   (PLAYWRIGHT_PATH to override)
 import { createRequire } from "node:module";
 globalThis.canvas = { dimensions: { size: 100, sceneRect: { x: 0, y: 0, width: 2000, height: 1000 } } };
-const { goboConfig, placedFrame, motionAt, builtinPixels, directionalGoboFrame, zoomFrame, pointGoboValues, preparePixels, blurFraction, omniStretch, bulbSoften, BULB_BLUR, scaleOf, fittedHalves, tileFor } = await import("../scripts/gobo.js");
+const { goboConfig, placedFrame, motionAt, builtinPixels, directionalGoboFrame, zoomFrame, pointGoboValues, preparePixels, blurFraction, omniStretch, bulbSoften, BULB_BLUR, scaleOf, fittedHalves, tileFor, slideFrame, slideToFloor } = await import("../scripts/gobo.js");
 const { injectGobo, projectSource, projMap, projectUvs } = await import("../scripts/projection.js");
 const { injectMask } = await import("../scripts/soft-geometry.js");
 const require = createRequire(import.meta.url);
@@ -95,6 +95,23 @@ check(dflt.zoom === 1 && dflt.blur === 0 && dflt.gain === 1, "defaults: as befor
   check(tileFor({ projection: "flat" }, "point") === "repeat" && tileFor({ projection: "flat", tile: "off" }, "point") === "off" && tileFor({ tile: "off" }, "point") === "repeat"
     && tileFor({ tile: "off" }, "directional") === "repeat" && tileFor({ tile: "mirror" }, "spot") === "mirror" && tileFor({}, "spot") === "off",
     "Tile: a Flat lamp may be Off (one image; one never set still repeats as before); Omni and directional lights always tile");
+  // 0.50.27: a spotlight's slide in perspective: the beam's axis lands on the image's middle, the cone's edge on the
+  // image's edge, and the pool's middle isn't the image's (the far side of a tilted pool is longer: its copies bigger).
+  {
+    const { spotGeometry } = await import("../scripts/spot-geometry.js");
+    const geom = spotGeometry({ lx: 0, ly: 0, lz: 400, tx: 600, ty: 0, tz: 0, cone: 40, penumbra: 0, range: 5000 });
+    const Lsq = { x: 0, y: 0, r: geom.radius + 50 };
+    const fr = slideFrame(geom, Lsq, 100);
+    const cfgS = { fx: { ...goboConfig(doc({ image: "dots" })).fx, tile: "off" }, copies: 4, rotation: 0 };
+    const u = motionAt({ cfg: cfgS, L: Lsq, frame: fr, polar: false }, 0);
+    const qAt = (x, y) => { const ux = (x - (Lsq.x - Lsq.r)) / (2 * Lsq.r), uy = (y - (Lsq.y - Lsq.r)) / (2 * Lsq.r), w = u.pnGoboP[0] * ux + u.pnGoboP[1] * uy + u.pnGoboP[2] + 1;
+      return [(u.pnGoboA[0] * ux + u.pnGoboA[1] * uy + u.pnGoboB[0]) / w, (u.pnGoboA[2] * ux + u.pnGoboA[3] * uy + u.pnGoboB[1]) / w]; };
+    const xs = geom.outerPts.map(p => p[0]), near = Math.min(...xs), far = Math.max(...xs);
+    const qT = qAt(600, 0), qN = qAt(near, 0), qF = qAt(far, 0), qM = qAt((near + far) / 2, 0);
+    const back = slideToFloor(fr.persp, 0, 0);
+    check(Math.abs(qT[0] - 0.5) < 1e-6 && Math.abs(qT[1] - 0.5) < 1e-6 && Math.abs(qN[0]) < 0.02 && Math.abs(qF[0] - 1) < 0.02 && qM[0] > 0.53 && Math.abs(back.x - 600) < 1e-6,
+      `spotlight slide in perspective: target at the image's middle, cone edges at its edges, the pool's middle past it: the far side stretched (${[qT, qN, qF, qM].map(q => q.map(v => v.toFixed(3)))})`);
+  }
   // The bulb's blur (0.38): a share of the shadows' soft edge over the image's size on the floor, stepped.
   { const lamp = bulbSoften({ px: 25 }, 600, 100), big = bulbSoften({ px: 100 }, 600, 100), near = bulbSoften({ px: 26 }, 600, 100);
     const dir1 = bulbSoften({ deg: 1 }, 600, 100), dir10 = bulbSoften({ deg: 10 }, 600, 100);

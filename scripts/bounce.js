@@ -35,6 +35,7 @@ import { MODULE_ID, makeLogger, readFlag, flagField, wrapPath, lightKind, softHo
 import * as geo from "./bounce-geometry.js";
 import { parallelLitPolygon } from "./directional-geometry.js";
 import { goboTint } from "./gobo.js";
+import { airColor } from "./volumes.js";
 import { BounceField, fieldLightShader } from "./bounce-field.js";
 import { floorOf } from "./compat/enhanced-wall-height.js";
 
@@ -655,7 +656,8 @@ function colorOf(doc) {
   if (c === null || c === undefined || c === "") return [1, 1, 1];
   const n = typeof c === "number" ? c : typeof c === "string" ? Number.parseInt(c.replace("#", ""), 16) : Number(c);
   if (!Number.isFinite(n)) return [1, 1, 1];
-  return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255];
+  // As the light shows it (0.50.27): Color Intensity tints it (0: white light; 0.5 and up: the full colour), as Volumetrics.
+  return airColor([(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255], Number(doc?.config?.alpha ?? doc?.light?.alpha ?? 0.5));
 }
 const toHex = ([r, g, b]) => (Math.round(r * 255) << 16) | (Math.round(g * 255) << 8) | Math.round(b * 255);
 
@@ -1563,7 +1565,7 @@ export function ready() {
       console.log(`${MODULE_ID} | bounce | diagnose ${JSON.stringify(report)}`);
       return report;
     },
-    _test: { injectLift, planBounce: geo.planBounce, state, followMasks }
+    _test: { injectLift, colorOf, planBounce: geo.planBounce, state, followMasks }
   };
 }
 

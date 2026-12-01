@@ -16,7 +16,7 @@
 import { MODULE_ID, lightKind } from "./shared.js";
 import { kit } from "./panel.js";
 import * as fx from "../kit/fx.js";
-import { goboConfig, placedFrame, motionAt, zoomFrame, directionalGoboFrame, flatFrame, omniStretch, goboPixels, preparePixels, blurFraction, GOBO_DEFAULTS } from "./gobo.js";
+import { slideToFloor, goboConfig, placedFrame, motionAt, zoomFrame, directionalGoboFrame, flatFrame, omniStretch, goboPixels, preparePixels, blurFraction, GOBO_DEFAULTS } from "./gobo.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.Gobo.Preview.${k}`);
 const KEYS = ["image", "path", "zoom", "scale", "scaleX", "scaleY", "fit", "tile", "projection", "copies", "offsetX", "offsetY", "rotation", "blur", "gain", "strength", ...fx.FX_KEYS.filter(k => k !== "tile")];
@@ -155,7 +155,7 @@ function paint(geo, w, h, t, id, rect = geo.area, colour = [1, 1, 1]) {
   const U = { A: [...u.pnGoboFxA], B: [...u.pnGoboFxB], C: [...u.pnGoboFxC], D: [...(u.pnGoboFxD ?? [0, 0, 0, 0])] };
   const tile = geo.polar ? Math.max(1, fx.tileIndex(geo.cfg.fx.tile)) : fx.tileIndex(geo.cfg.fx.tile);
   const px = img.px, iw = img.w, ih = img.h;
-  const A = u.pnGoboA, B = u.pnGoboB;
+  const A = u.pnGoboA, B = u.pnGoboB, Pw = u.pnGoboP ?? [0, 0, 0];
   const copies = geo.cfg.copies, k = geo.stretch ?? 0;
   const radial = dd => (k > 0.01 ? Math.atan(k * dd) / Math.atan(k) : dd);
   const om = u.pnGoboOmni, mv = u.pnGoboMove, flow = u.pnGoboFlow ?? [0, 0, 0, 0];
@@ -179,7 +179,11 @@ function paint(geo, w, h, t, id, rect = geo.area, colour = [1, 1, 1]) {
       const sx = ax + (i + 0.5) / w * aw, uu = (sx - (L0.x - L0.r)) / R2;
       let g;
       if (geo.polar) g = polarAt(uu, v, flow[3] > 0.5 ? flow[0] : 0);
-      else g = { x: A[0] * uu + A[1] * v + B[0], y: A[2] * uu + A[3] * v + B[1] };
+      else {
+        // A spotlight's slide in perspective (0.50.27): divided by w, as the shader does.
+        const w = Pw[0] * uu + Pw[1] * v + Pw[2] + 1;
+        g = w > 1e-5 ? { x: (A[0] * uu + A[1] * v + B[0]) / w, y: (A[2] * uu + A[3] * v + B[1]) / w } : { x: -64, y: -64 };
+      }
       const q = fx.fxWarpU(g, U);
       const inside = tile === 0 && (q.x < 0 || q.y < 0 || q.x > 1 || q.y > 1) ? 0 : 1;
       read(q.x, q.y, c1);
@@ -236,6 +240,8 @@ function draw(canvas, ctx) {
   }
   if (pic.loading) setTimeout(() => ctx.ctl?.changed?.(), 300);
   const f = geo.frame;
+  // A point of the image's frame in the scene (a spotlight's slide: thrown onto the floor).
+  const toScene = (x, y) => (f?.persp ? slideToFloor(f.persp, x, y) : { x, y });
   const inner = { x: X(ax), y: Y(ay), w: aw * s, h: ah * s };
   const grid = globalThis.canvas?.dimensions?.size ?? 100;
   const units = globalThis.canvas?.scene?.grid?.units || "";
@@ -250,16 +256,18 @@ function draw(canvas, ctx) {
     if (geo.outline?.poly) svg += `<polygon points="${geo.outline.poly.map(([x, y]) => P(x, y)).join(" ")}" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="1.2" stroke-dasharray="4 3"/>`;
     if (geo.outline?.circle) { const [cx, cy, r] = geo.outline.circle; svg += `<circle cx="${(X(cx) * px).toFixed(1)}" cy="${(Y(cy) * px).toFixed(1)}" r="${(r * s * px).toFixed(1)}" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="1.2" stroke-dasharray="4 3"/>`; }
     // Drift's way, from the image's middle (along the image's axes as Rotation turns them).
-    if (look.drift && look.tile !== "off" && f) {
-      const ang = Math.atan2(f.uy, f.ux) + look.driftAngle * Math.PI / 180, len = 0.25 * Math.min(aw, ah);
-      const x2 = f.cx + Math.cos(ang) * len, y2 = f.cy + Math.sin(ang) * len;
-      svg += `<line x1="${(X(f.cx) * px).toFixed(1)}" y1="${(Y(f.cy) * px).toFixed(1)}" x2="${(X(x2) * px).toFixed(1)}" y2="${(Y(y2) * px).toFixed(1)}" stroke="rgba(255,210,120,0.9)" stroke-width="2" marker-end="url(#pn-gobo-arrow)"/>`;
+    const p0 = f ? toScene(f.cx, f.cy) : null;
+    if (look.drift && look.tile !== "off" && f && p0) {
+      const ang = Math.atan2(f.uy, f.ux) + look.driftAngle * Math.PI / 180, len = 0.25 * Math.min(aw, ah) / (f.k ?? 1);
+      const p2 = toScene(f.cx + Math.cos(ang) * len, f.cy + Math.sin(ang) * len) ?? p0;
+      svg += `<line x1="${(X(p0.x) * px).toFixed(1)}" y1="${(Y(p0.y) * px).toFixed(1)}" x2="${(X(p2.x) * px).toFixed(1)}" y2="${(Y(p2.y) * px).toFixed(1)}" stroke="rgba(255,210,120,0.9)" stroke-width="2" marker-end="url(#pn-gobo-arrow)"/>`;
       svg = `<defs><marker id="pn-gobo-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="rgba(255,210,120,0.9)"/></marker></defs>` + svg;
     }
     return svg;
   };
   // The turning point (kit 1.9.0 marks it): the image's own middle; Omni: the light.
-  const axis = f ? { x: X(f.cx), y: Y(f.cy) } : { x: X(geo.L.x), y: Y(geo.L.y) };
+  const mid = f ? toScene(f.cx, f.cy) : null;
+  const axis = mid ? { x: X(mid.x), y: Y(mid.y) } : { x: X(geo.L.x), y: Y(geo.L.y) };
   return { inner, scale: s, marks, size, axis, moving: fx.fxMoving(look), note: pic.loading ? L("Loading") : (!goboPixels(geo.cfg)?.px && goboPixels(geo.cfg) ? L("Unreadable") : "") };
 }
 
@@ -271,7 +279,10 @@ const handle = {
   begin(ctl) {
     const geo = goboGeometry(ctl);
     const b = geo?.base ?? geo?.frame ?? { a: 1, b: 1, ux: 1, uy: 0 };
-    return { geo, ox: ctl.num("offsetX", 0), oy: ctl.num("offsetY", 0), rot: ctl.num("rotation", 0), a: Math.abs(b.a) || 1, b: Math.abs(b.b) || 1, ux: b.ux ?? 1, uy: b.uy ?? 0 };
+    // A spotlight's slide (0.50.27): its frame is on the slide; drags in scene px through its scale there and the
+    // floor direction of its axis.
+    const k = b.k ?? 1, ux = b.fdir ? b.fdir[0] : (b.ux ?? 1), uy = b.fdir ? b.fdir[1] : (b.uy ?? 0);
+    return { geo, ox: ctl.num("offsetX", 0), oy: ctl.num("offsetY", 0), rot: ctl.num("rotation", 0), a: (Math.abs(b.a) || 1) * k, b: (Math.abs(b.b) || 1) * k, ux, uy };
   },
   drag(ctl, e) {
     const S = e.state;

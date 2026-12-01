@@ -677,7 +677,7 @@ export function goboValues(doc, L, frame, { tile = false, source = null } = {}) 
   const tiled = cfg.fx.tile !== "off";
   // The image's size on the floor: the frame's narrower side. A directional light (parallel): one image. A lamp or
   // spotlight: sharper near it, softer towards its edge (two images, mixed by distance), a little brighter near it.
-  const span = 2 * Math.min(Math.abs(frame.a), Math.abs(frame.b));
+  const span = 2 * Math.min(Math.abs(frame.a), Math.abs(frame.b)) * (frame.k ?? 1);
   const parallel = lightKind(doc) === "directional";
   const tcfg = { ...cfg, tile: cfg.fx.tile };
   const nf = parallel ? { near: preparedOf(tcfg, true, !tiled, source, softenOf(source, span), 0), far: null } : nearFar(tcfg, true, !tiled, source, span);
@@ -706,6 +706,36 @@ function frameMap(L, frame) {
   const m = projMap(L, frame);
   return { a: m.pnProjA[0], c: m.pnProjA[1], b: m.pnProjA[2], d: m.pnProjA[3], tx: m.pnProjB[0], ty: m.pnProjB[1] };
 }
+/*
+ * A spotlight's slide (0.50.27): the image sits in the beam, square to it, and is thrown onto the floor: nearer the
+ * lamp its copies land smaller, further off bigger, as a real projector's. A projective map, light square → slide:
+ * the slide's coordinates (σ, the cone's edge at ±1) are the floor point's direction from the lamp across the beam
+ * over along it (tan of its angle off the axis, by the cone's). Its frame in σ: the cone's circle, radius 1; `k` is
+ * px per σ at the pool's middle (for speeds, blur and the card's drags), `fdir` the floor direction of its X axis.
+ */
+const UNIT = { x: 0.5, y: 0.5, r: 0.5 };
+export function slideFrame(geom, L, k = 1) {
+  const A = geom?.frame?.axis, h = geom?.frame?.h, n = geom?.frame?.targetDist;
+  if (!A || !(h > 0) || !(n > 0) || !L?.r) return null;
+  const tan = Math.tan(Math.min(Math.PI / 2 - 0.01, Math.max(0.005, geom.outer)));
+  let fx = A[0], fy = A[1];
+  const fl = Math.hypot(fx, fy);
+  if (fl < 1e-6) { fx = 1; fy = 0; } else { fx /= fl; fy /= fl; }
+  const V = [-fy, fx, 0];
+  const U = [A[1] * V[2] - A[2] * V[1], A[2] * V[0] - A[0] * V[2], A[0] * V[1] - A[1] * V[0]];
+  const row = (X, div) => [2 * L.r * X[0] / div, 2 * L.r * X[1] / div, (-L.r * X[0] - L.r * X[1] - h * X[2]) / div];
+  const persp = { s: row(U, tan * n), t: row(V, tan * n), w: row(A, n), lx: L.x, ly: L.y, h, A, U, V, tan };
+  return { cx: 0, cy: 0, ux: 1, uy: 0, a: 1, b: 1, k, fdir: [fx, fy], persp };
+}
+/** A point on the slide (σ) where it lands on the floor (scene px), or null (it never does: at or past the horizon). */
+export function slideToFloor(persp, x, y) {
+  const { A, U, V, tan, h, lx, ly } = persp;
+  const d = [0, 1, 2].map(i => A[i] + tan * (x * U[i] + y * V[i]));
+  if (!(d[2] < -1e-6)) return null;
+  const t = h / -d[2];
+  return { x: lx + t * d[0], y: ly + t * d[1] };
+}
+
 /** The uniforms a moving (or still) gobo needs at time t. */
 export function motionAt(a, t) {
   const g = gridSize();
@@ -722,11 +752,19 @@ export function motionAt(a, t) {
       pnGoboFlow: new Float32Array([flow.a, flow.b, flow.mix, flow.on ? 1 : 0]),
       pnGoboFxA: new Float32Array(U.A), pnGoboFxB: new Float32Array(U.B), pnGoboFxC: new Float32Array(U.C), pnGoboFxD: new Float32Array(U.D), pnGoboFxTile: fx.tileIndex(look.tile) };
   }
-  const size = { w: 2 * Math.abs(a.frame.a) / g, h: 2 * Math.abs(a.frame.b) / g };
+  const k = a.frame.k ?? 1, P = a.frame.persp;
+  const size = { w: 2 * Math.abs(a.frame.a) * k / g, h: 2 * Math.abs(a.frame.b) * k / g };
   const map = fx.fxMove(a.cfg.fx, t, size);
-  const m = map.after(frameMap(a.L, a.frame));
+  const m = map.after(frameMap(P ? UNIT : a.L, a.frame));
   const U = fx.fxUniforms(a.cfg.fx, t, size, map);
-  return { pnGoboA: new Float32Array([m.a, m.c, m.b, m.d]), pnGoboB: new Float32Array([m.tx, m.ty]), pnGoboFlow: new Float32Array(4),
+  // A spotlight's slide (0.50.27): the image map after the projective one (homogeneous: the shader divides by w).
+  let A4 = [m.a, m.c, m.b, m.d], B2 = [m.tx, m.ty], W3 = [0, 0, 0];   // w − 1 (0: flat)
+  if (P) {
+    const qx = [0, 1, 2].map(i => m.a * P.s[i] + m.c * P.t[i] + m.tx * P.w[i]);
+    const qy = [0, 1, 2].map(i => m.b * P.s[i] + m.d * P.t[i] + m.ty * P.w[i]);
+    A4 = [qx[0], qx[1], qy[0], qy[1]]; B2 = [qx[2], qy[2]]; W3 = [P.w[0], P.w[1], P.w[2] - 1];
+  }
+  return { pnGoboA: new Float32Array(A4), pnGoboB: new Float32Array(B2), pnGoboP: new Float32Array(W3), pnGoboFlow: new Float32Array(4),
     pnGoboFxA: new Float32Array(U.A), pnGoboFxB: new Float32Array(U.B), pnGoboFxC: new Float32Array(U.C), pnGoboFxD: new Float32Array(U.D), pnGoboFxTile: fx.tileIndex(a.cfg.fx.tile) };
 }
 
