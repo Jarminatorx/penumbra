@@ -571,7 +571,12 @@ const result = await page.evaluate(async (SHEET) => {
     const omniRot = oapp.element.querySelector('[name="flags.penumbra.gobo.rotation"]')?.value;
     oapp.element.remove();
     out.goboCard = { omniRot, card: !!ge.querySelector(".pn-gobo .pn-gobo-place .pn-pv-card canvas"), bound: !!ctl?.alive, lit, size: res.size, scale: res.scale, offX, snapped, scaled, placeRows, percent, axis, dragged,
-      sideRows: !!ge.querySelector('.pn-gobo .pn-pv-side [name="flags.penumbra.gobo.offsetX"]') };
+      sideRows: !!ge.querySelector('.pn-gobo .pn-pv-side [name="flags.penumbra.gobo.offsetX"]'),
+      // Kit 1.10.1: Image and Custom image in their own sub-group above Placement; kit 1.10.0: Ripple tint's row.
+      imageSub: (() => { const sub = ge.querySelector(".pn-gobo .pn-gobo-imagesub"), place = ge.querySelector(".pn-gobo .pn-gobo-place");
+        return !!(sub?.querySelector('[name="flags.penumbra.gobo.image"]') && sub.querySelector('[name="flags.penumbra.gobo.path"]') && place && (sub.compareDocumentPosition(place) & Node.DOCUMENT_POSITION_FOLLOWING)
+          && !place.querySelector('[name="flags.penumbra.gobo.image"]')); })(),
+      rippleTint: !!ge.querySelector('.pn-gobo [name="flags.penumbra.gobo.rippleTint"]') };
     gapp.element.remove();
   }
 
@@ -817,7 +822,7 @@ expect(r.corePreview.option === false && !r.corePreview.error && r.corePreview.m
 expect(r.compact && r.navShown, "core's tabs stay tabs (nav shown)");
 expect(r.grading.inBasic && /GradingNote/.test(r.grading.note) && r.grading.attenuation && r.grading.advTabHidden && r.grading.advNavHidden && r.grading.goboTab && r.grading.goboNav && r.grading.goboFx,
   `Advanced Options become Light Grading in the Basic tab (with its note; the Advanced tab hidden); the Gobo has its own tab (${JSON.stringify(r.grading)})`);
-expect(r.pinned && r.kitRevision === "1.9.0", `panel kit 1.9.0 installed; footer pinned in a compact sheet (${r.pinned}, rev ${r.kitRevision})`);
+expect(r.pinned && r.kitRevision === "1.10.1", `panel kit 1.10.1 installed; footer pinned in a compact sheet (${r.pinned}, rev ${r.kitRevision})`);
 expect(JSON.stringify(r.order) === JSON.stringify(["div", "T:basic", "T:animation", "T:gobo", "T:advanced", "footer"]) && r.head.type && r.head.nav && r.head.sticky && r.head.nameLeft, `Light type and the tab bar in one pinned head (${JSON.stringify(r.head)}); Penumbra's other sections inside the Basic tab, the Gobo in its own tab (${r.order.join(" | ")})`);
 expect(r.elevSlider.present && r.elevSlider.at10 > 0.15 && r.elevSlider.at10 < 0.5 && Math.abs(r.elevSlider.mid - 5 * 5) < 1e-9 && r.elevSlider.pinned === 1,
   `Elevation: a weighted slider beside core's box (10 ft a little way in, halfway = 5 squares, past the end pinned) (${JSON.stringify(r.elevSlider)})`);
@@ -901,8 +906,9 @@ expect(r.player.compact && r.player.sections === 0, "players: compact layout, no
   const G = r.goboCard ?? {};
   expect(G.card && G.bound && G.sideRows && G.lit > 50 && /SizeTile/.test(G.size ?? "") && G.scale > 0,
     `gobo preview card: in the Gobo tab beside Image / Size / Offset / Rotation, bound, drawing the gobo where the light lands (${JSON.stringify(G)})`);
-  expect(Number(G.offX) === 0.25 && Number(G.snapped?.[0]) === 0 && Number(G.snapped?.[1]) === 0 && Number(G.scaled?.[0]) === 8 && Number(G.scaled?.[1]) === 8 && Math.abs(Number(G.omniRot) - 90) < 1e-6,
-    `gobo preview card: a drag sets Offset (a quarter image), Snap puts it back on the middle, scroll doubles Scale X and Y (the old Size 4 shown in them); Omni: a drag round the light turns it (${JSON.stringify(G)})`);
+  expect(Number(G.offX) === 0.25 && Number(G.snapped?.[0]) === 0 && Number(G.snapped?.[1]) === 0 && Number(G.scaled?.[0]) === 1 && Number(G.scaled?.[1]) === 1 && Math.abs(Number(G.omniRot) - 90) < 1e-6,
+    `gobo preview card: a drag sets Offset (a quarter image), Snap puts it back on the middle, scroll doubles Scale X and Y (a Flat lamp's old Size 4 shown as 0.5: Scale 1 = 8 squares); Omni: a drag round the light turns it (${JSON.stringify(G)})`);
+  expect(G.imageSub && G.rippleTint, `gobo: Image and Custom image in their own sub-group above Placement (kit 1.10.1); a Ripple tint row (kit 1.10.0) (${JSON.stringify({ imageSub: G.imageSub, rippleTint: G.rippleTint })})`);
   expect(G.placeRows && !G.percent && Math.abs(G.axis?.x - 100) < 1 && Math.abs(G.axis?.y - 100) < 1 && G.dragged === 1500,
     `gobo Placement as the mural's (Fit, Tile, Scale, Offset, Rotation; no % rows); the turning point at the image's middle; while the light is dragged the card follows its drag copy (${JSON.stringify({ placeRows: G.placeRows, percent: G.percent, axis: G.axis, dragged: G.dragged })})`);
 }

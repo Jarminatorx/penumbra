@@ -63,6 +63,17 @@ export function scaleStep(s, f, snap) {
   return round(n);
 }
 
+/**
+ * Snapping to steps (1.10.0): the nearest multiple of `step` (from `origin`) within `thr` of v, or null. For a drag in
+ * shares of an image: step 0.25 (quarter images) divided by how big the image shows (its Scale), so a zoomed-in image
+ * snaps in quarters of what you see, not of a whole frame.
+ */
+export function snapGrid(v, step, thr, origin = 0) {
+  if (!(step > 0)) return null;
+  const t = origin + Math.round((v - origin) / step) * step;
+  return Math.abs(v - t) <= thr ? Math.round(t * 1e9) / 1e9 : null;
+}
+
 /** The nearest value in `targets` within `thr` of v (or null). */
 export function snapTo(v, targets, thr) {
   let best = null;
@@ -853,7 +864,7 @@ export function createPreview(kit) {
     };
   }
 
-  return { define, snapAxis, turn, scaleStep, snapTo, FULL_MAX, DRAFT_MAX };
+  return { define, snapAxis, turn, scaleStep, snapTo, snapGrid, FULL_MAX, DRAFT_MAX };
 }
 
 /** The preview's CSS for one prefix (part of kitCss). */
@@ -867,6 +878,9 @@ export function previewCss(p) {
 .${p}-pv-place.${p}-pv-place-solo, .${p}-pv-place.${p}-pv-narrow { grid-template-columns: minmax(0, 1fr); }
 .${p}-pv-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .${p}-pv-side { min-width: 0; }
+/* 1.10.1: rows beside the card: the labels' own width, the controls take the rest (the 45% label column left a wide
+   gap there). The labels' column stays as wide as the longest label, so the controls still line up. */
+.${p}-section .${p}-pv-side.${p}-grid { grid-template-columns: max-content minmax(0, 1fr); column-gap: 10px; }
 .${p}-pv-cardstage { position: relative; line-height: 0; align-self: center; max-width: 100%; }
 .${p}-pv-card-canvas { display: block; max-width: 100%; image-rendering: pixelated; border-radius: 4px; cursor: grab; touch-action: none; }
 .${p}-pv-card-canvas:active, .${p}-pv-canvas:active { cursor: grabbing; }

@@ -1,5 +1,6 @@
 /**
- * Panel kit: image motion (fx.js, kit 1.8.0; 1.9.0: Swirl speed turns the vortex, shares as plain numbers). Pure: no Foundry, no DOM, no PIXI.
+ * Panel kit: image motion (fx.js, kit 1.8.0; 1.9.0: Swirl speed turns the vortex, shares as plain numbers;
+ * 1.10.0: Ripple tint, Pulse to 2, Drift both ways). Pure: no Foundry, no DOM, no PIXI.
  *
  * The motions Penumbra's gobos and Wall Murals' murals share: Pulse, Spin, Drift (+ Direction), Swirl, Ripple, and
  * Tile (off / repeat / mirror). Each module still decides where an image is read (Penumbra: a gobo's map in its light
@@ -33,7 +34,9 @@
 export const FX_VERSION = 1;
 /** Ripple's push at Ripple 1: this many squares per square of wavelength (Murals' old look: 0.02 of an image, 3 waves across it). */
 export const RIPPLE_AMP = 0.06;
-/** How much the light dims in Ripple's troughs, at Ripple 1. */
+/** Ripple tint at 1 (1.10.0): the crests this much lighter, the troughs this much darker (×2 at Ripple tint 2). */
+export const RIPPLE_TINT = 0.12;
+/** Before 1.10.0: Ripple dimmed its troughs by this (a grid-like pattern; Ripple tint replaces it). Unused. */
 export const RIPPLE_SHIMMER = 0.25;
 export const TILE_MODES = Object.freeze(["off", "repeat", "mirror"]);
 export const PULSE_SHAPES = Object.freeze(["sine", "beat"]);
@@ -43,46 +46,48 @@ export const FX_DEFAULTS = Object.freeze({
   spin: 0, drift: 0, driftAngle: 0,
   pulse: 0, pulseSpeed: 0.5, pulseShape: "sine",
   swirl: 0, swirlRadius: 0.8, swirlSpeed: 0,
-  ripple: 0, rippleSize: 1, rippleSpeed: 0.12, rippleAngle: null,
+  ripple: 0, rippleSize: 1, rippleSpeed: 0.12, rippleAngle: null, rippleTint: 1,
   tile: "off"
 });
 export const FX_KEYS = Object.freeze(Object.keys(FX_DEFAULTS));
 
 /** Ranges for the rows and fxLook's clamps. scale: shown × this (a share shown as %). none: blank has a meaning. */
 export const FX_RANGES = Object.freeze({
-  spin: { min: -360, max: 360, step: 1, unit: "°/s" },
-  drift: { min: 0, max: 10, step: 0.05, unit: "sq/s", mid: 1 },
+  spin: { min: -360, max: 360, step: 1, unit: "°/s", mid: 30, symmetric: true },
+  drift: { min: -10, max: 10, step: 0.05, unit: "sq/s", mid: 1, symmetric: true },
   driftAngle: { min: 0, max: 360, step: 5, unit: "°" },
-  pulse: { min: 0, max: 0.5, step: 0.01, unit: "" },
+  pulse: { min: 0, max: 2, step: 0.01, unit: "", mid: 0.5 },
   pulseSpeed: { min: 0.05, max: 4, step: 0.05, unit: "/s", mid: 0.5 },
   pulseShape: { options: PULSE_SHAPES },
-  swirl: { min: -720, max: 720, step: 5, unit: "°" },
+  swirl: { min: -720, max: 720, step: 5, unit: "°", mid: 120, symmetric: true },
   swirlRadius: { min: 0.05, max: 10, step: 0.05, unit: "×", mid: 1 },
-  swirlSpeed: { min: -360, max: 360, step: 1, unit: "°/s" },
+  swirlSpeed: { min: -360, max: 360, step: 1, unit: "°/s", mid: 30, symmetric: true },
   ripple: { min: 0, max: 1, step: 0.05, unit: "" },
   rippleSize: { min: 0.1, max: 10, step: 0.1, unit: "sq", mid: 1 },
   rippleSpeed: { min: 0, max: 2, step: 0.01, unit: "/s" },
   rippleAngle: { min: 0, max: 360, step: 5, unit: "°", none: true },
+  rippleTint: { min: 0, max: 2, step: 0.05, unit: "" },
   tile: { options: TILE_MODES }
 });
 
 /** English texts for the rows (a module passes its own, localized, to kit.rows.fx). */
 export const FX_TEXT = Object.freeze({
   spin: "Spin", spinHint: "Turns the image about its middle, in degrees a second (negative: the other way).",
-  drift: "Drift", driftHint: "Slides the image along, in grid squares a second. Only while it tiles.",
+  drift: "Drift", driftHint: "Slides the image along, in grid squares a second (negative: the other way; round a lantern, inwards). Only while it tiles.",
   driftAngle: "Direction", driftAngleHint: "Which way Drift slides: 0° along the image, 90° down it (as Rotation turns it).",
-  pulse: "Pulse", pulseHint: "The image grows and shrinks about its middle by this share of its size (0.1: ±10%).",
+  pulse: "Pulse", pulseHint: "The image grows and shrinks about its middle: 0.1 by a tenth each way, 1 to twice and half its size, 2 to three times and a third.",
   pulseSpeed: "Pulse speed", pulseSpeedHint: "Pulses a second.",
   pulseShape: "Pulse shape", pulseShapeHint: "Smooth breathing, or a heartbeat (a quick rise, a slow fall).",
   pulseShape_sine: "Breathing", pulseShape_beat: "Heartbeat",
   swirl: "Swirl", swirlHint: "Twists the image towards its middle by this many degrees (none at its edge).",
   swirlRadius: "Swirl size", swirlRadiusHint: "How far the twist reaches: 1 is half the image across, 2 the whole image, more for a pattern of many copies.",
-  swirlSpeed: "Swirl speed", swirlSpeedHint: "Turns the vortex, in degrees a second (faster towards its middle): a whirlpool, a portal.",
+  swirlSpeed: "Swirl speed", swirlSpeedHint: "Turns the vortex, in degrees a second (faster towards its middle): a whirlpool, a portal. Needs Swirl.",
   ripple: "Ripple", rippleHint: "Wobbles the image like water or old glass (0–1), and dims its troughs a little.",
   rippleSize: "Ripple size", rippleSizeHint: "The length of one wave, in grid squares.",
   rippleSpeed: "Ripple speed", rippleSpeedHint: "Waves a second (0: still, like crown glass).",
   rippleAngle: "Ripple direction", rippleAngleHint: "Waves running one way (a stream, a flag), or standing (both ways) at the far right.",
   rippleAngle_none: "Standing",
+  rippleTint: "Ripple tint", rippleTintHint: "Lightens the waves' crests and darkens their troughs: 0 none, 1 a little, 2 strong.",
   tile: "Tile", tileHint: "Outside the image: nothing, copies of it, or copies flipped in turn (no seams).",
   tile_off: "Off", tile_repeat: "Repeat", tile_mirror: "Mirror"
 });
@@ -121,7 +126,7 @@ export function fxLook(o = {}) {
 /** Whether anything moves (for a preview's Play and a module's ticker). */
 export function fxMoving(o = {}) {
   const L = fxLook(o);
-  return !!(L.spin || (L.drift && L.tile !== "off") || L.pulse || L.swirlSpeed || (L.ripple && L.rippleSpeed));
+  return !!(L.spin || (L.drift && L.tile !== "off") || L.pulse || (L.swirlSpeed && L.swirl) || (L.ripple && L.rippleSpeed));
 }
 
 /** Pulse's scale at t (1: as placed). sine: smooth; beat: a quick rise, a slow fall. */
@@ -135,7 +140,8 @@ export function pulseScale(o, t = 0) {
     const v = u < k ? Math.sin(Math.PI / 2 * u / k) : ((1 - u) / (1 - k)) ** 3;
     w = 2 * v - 1;
   } else w = Math.sin(TAU * u);
-  return Math.max(0.05, 1 + L.pulse * w);
+  // 1.10.0: as a ratio, (1 + pulse)^w, so Pulse up to 2 stays sensible (3× to a third) and small ones read as before.
+  return (1 + L.pulse) ** w;
 }
 
 /** Swirl's falloff at distance r of a reach `radius` (the same units): 1 at the middle, 0 at the reach and past it, smooth. */
@@ -195,7 +201,8 @@ export function fxMove(o, t = 0, size = { w: 1, h: 1 }) {
 /**
  * The warp's uniforms at t: four vec4s for FX_WARP_GLSL's fxWarp / fxWarp2 (and fxWarpU).
  *   A = (twist, swirlRadius, ripple, rippleSize): twist in radians at the middle (Swirl);
- *   B = (ripple phase in radians, cos, sin of Ripple's direction, mode: −1 no warp, 0 standing waves, 1 travelling);
+ *   B = (ripple phase in radians, cos, sin of Ripple's direction, mode: −1 no warp; else Ripple tint (0–2) for
+ *       standing waves, 10 + Ripple tint for travelling ones);
  *   C = (centre x, centre y, w, h): the frame's middle as fxMove reads it, and one copy's size in squares;
  *   D = (turn A, turn B, mix, on): Swirl speed's two readings (swirlFlow): each turns the vortex by its own angle
  *       (radians, never more than ±30°), crossfaded by mix (0: A only, 1: B only); on 0: Swirl speed is off.
@@ -207,13 +214,13 @@ export function fxUniforms(o, t = 0, size = { w: 1, h: 1 }, map = null) {
   const twist = L.swirl * RAD;
   const ripple = L.ripple;
   const flow = swirlFlow(L, t);
-  const on = twist !== 0 || ripple > 0 || flow.on;
+  const on = twist !== 0 || ripple > 0;
   const travel = L.rippleAngle !== null;
   const ra = (L.rippleAngle ?? 0) * RAD;
   const centre = map?.center ?? { x: 0.5, y: 0.5 };
   return {
     A: [twist, L.swirlRadius, ripple, L.rippleSize],
-    B: [TAU * fract(L.rippleSpeed * t), Math.cos(ra), Math.sin(ra), on ? (travel ? 1 : 0) : -1],
+    B: [TAU * fract(L.rippleSpeed * t), Math.cos(ra), Math.sin(ra), on ? (travel ? 10 : 0) + L.rippleTint : -1],
     C: [centre.x, centre.y, w, h],
     D: [flow.a, flow.b, flow.mix, flow.on ? 1 : 0]
   };
@@ -222,15 +229,16 @@ export function fxUniforms(o, t = 0, size = { w: 1, h: 1 }, map = null) {
 /**
  * Swirl speed's vortex at t (1.9.0): two readings of the swirl, each turned a little further than the twist by its
  * own angle that grows with time and starts again from the other end; whichever is starting again is faded out, so
- * the image keeps going round, faster towards the middle (the twist's own falloff), without ever winding up. A period
- * is 60° of turning (0.5 to 8 s), so each reading turns at most ±30°. → { a, b (radians), mix (B's share), on }.
- * Penumbra's Omni map can use it as it is (its twist + a, its twist + b).
+ * the image keeps going round, faster towards the middle (the twist's own falloff), without ever winding up. 1.10.0:
+ * a period is 180° of turning (1 to 30 s), so each reading turns ±90° before it fades (was ±30°: the user saw it
+ * "snap back" every 10° or so); and nothing without Swirl (Swirl speed turns the swirl, so Swirl 0 is still).
+ * → { a, b (radians), mix (B's share), on }. Penumbra's Omni map can use it as it is (its twist + a, its twist + b).
  */
 export function swirlFlow(o, t = 0) {
   const L = o && "pulseShape" in o && "tile" in o ? o : fxLook(o);
   const sp = L.swirlSpeed;
-  if (!sp) return { a: 0, b: 0, mix: 0, on: false };
-  const P = Math.min(8, Math.max(0.5, 60 / Math.abs(sp)));
+  if (!sp || !L.swirl) return { a: 0, b: 0, mix: 0, on: false };
+  const P = Math.min(30, Math.max(1, 180 / Math.abs(sp)));
   const f0 = fract(t / P), f1 = fract(t / P + 0.5);
   return { a: sp * P * (f0 - 0.5) * RAD, b: sp * P * (f1 - 0.5) * RAD, mix: 1 - Math.abs(2 * f1 - 1), on: true, period: P };
 }
@@ -255,16 +263,18 @@ function bend(x, y, twist, U) {
   let k = 1;
   if (A2 !== 0) {
     const X = x * C2, Y = y * C3, kw = TAU / Math.max(A3, 1e-4), amp = RIPPLE_AMP * A3 * A2;
-    let dx, dy;
-    if (B3 < 0.5) {
+    // Ripple tint (1.10.0): the waves' height, light on the crests and dark in the troughs (no grid-like product).
+    const travel = B3 > 5, tint = (travel ? B3 - 10 : B3) * RIPPLE_TINT * Math.min(1, 4 * A2);
+    let dx, dy, hgt;
+    if (!travel) {
       dx = amp * Math.sin(kw * Y + B0);
       dy = amp * Math.sin(kw * (4 / 3) * X - 0.7 * B0);
-      k = 1 - RIPPLE_SHIMMER * A2 * (0.5 + 0.5 * Math.sin(kw * (5 / 3) * X + B0) * Math.sin(kw * (4 / 3) * Y - 0.7 * B0));
+      hgt = 0.5 * (Math.sin(kw * Y + B0 + 0.8 * Math.sin(kw * 0.6 * X)) + Math.sin(kw * (4 / 3) * X - 0.7 * B0 + 0.8 * Math.sin(kw * 0.7 * Y)));
     } else {
-      const wv = Math.sin(kw * (X * B1 + Y * B2) - B0);
-      dx = -B2 * amp * wv; dy = B1 * amp * wv;
-      k = 1 - RIPPLE_SHIMMER * A2 * (0.5 + 0.5 * wv);
+      hgt = Math.sin(kw * (X * B1 + Y * B2) - B0);
+      dx = -B2 * amp * hgt; dy = B1 * amp * hgt;
     }
+    k = 1 + tint * hgt;
     x += dx / C2; y += dy / C3;
   }
   return { x, y, k };
@@ -272,7 +282,8 @@ function bend(x, y, twist, U) {
 
 /**
  * The warp on the CPU, on packed uniforms, step for step as FX_WARP_GLSL's fxWarp2: Swirl, then Ripple.
- * q: { x, y } after the module's map. → { x, y, k } (k: Ripple's shimmer, multiply the light by it), and while Swirl
+ * q: { x, y } after the module's map. → { x, y, k } (k: Ripple tint, multiply the light by it: above 1 on the crests,
+ * below in the troughs), and while Swirl
  * speed is on (flow: true) the second reading { x2, y2 } with its share `mix`: read the image at both (each tiled)
  * and mix them by `mix`. Tile after it.
  */
@@ -328,15 +339,18 @@ vec2 fxBend(vec2 q, float twist, vec4 fxA, vec4 fxB, vec4 fxC, out float shimmer
     vec2 P = q * fxC.zw;
     float kw = 6.283185307179586 / max(fxA.w, 1e-4);
     float amp = ${RIPPLE_AMP.toFixed(4)} * fxA.w * fxA.z;
+    bool travel = fxB.w > 5.0;
+    float tint = (travel ? fxB.w - 10.0 : fxB.w) * ${RIPPLE_TINT.toFixed(4)} * min(1.0, 4.0 * fxA.z);
     vec2 d;
-    if (fxB.w < 0.5) {
+    float hgt;
+    if (!travel) {
       d = amp * vec2(sin(kw * P.y + fxB.x), sin(kw * (4.0 / 3.0) * P.x - 0.7 * fxB.x));
-      shimmer = 1.0 - ${RIPPLE_SHIMMER.toFixed(4)} * fxA.z * (0.5 + 0.5 * sin(kw * (5.0 / 3.0) * P.x + fxB.x) * sin(kw * (4.0 / 3.0) * P.y - 0.7 * fxB.x));
+      hgt = 0.5 * (sin(kw * P.y + fxB.x + 0.8 * sin(kw * 0.6 * P.x)) + sin(kw * (4.0 / 3.0) * P.x - 0.7 * fxB.x + 0.8 * sin(kw * 0.7 * P.y)));
     } else {
-      float wv = sin(kw * (P.x * fxB.y + P.y * fxB.z) - fxB.x);
-      d = amp * wv * vec2(-fxB.z, fxB.y);
-      shimmer = 1.0 - ${RIPPLE_SHIMMER.toFixed(4)} * fxA.z * (0.5 + 0.5 * wv);
+      hgt = sin(kw * (P.x * fxB.y + P.y * fxB.z) - fxB.x);
+      d = amp * hgt * vec2(-fxB.z, fxB.y);
     }
+    shimmer = 1.0 + tint * hgt;
     q += d / fxC.zw;
   }
   return q;

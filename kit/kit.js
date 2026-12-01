@@ -53,7 +53,7 @@ import { FX_DEFAULTS, FX_RANGES, FX_TEXT, TILE_MODES, tileOf } from "./fx.js";
 
 export const KIT_VERSION = 1;
 /** Revision within a version (look and behaviour tweaks, no markup changes): tells copies apart. */
-export const KIT_REVISION = "1.9.0";
+export const KIT_REVISION = "1.10.1";
 
 const escapeAttr = s => String(s ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const escapeHtml = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -229,10 +229,15 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
       return `<select class="${c("span")}" name="${name}">${options.map(([v, label]) =>
         `<option value="${escapeAttr(v)}" ${String(current ?? "") === String(v) ? "selected" : ""}>${label}</option>`).join("")}</select>`;
     },
+    /**
+     * A number box with its unit. 1.10.0: step "any" and no min / max on the box itself (the browser refuses to save
+     * a form holding a value off its step, silently when it's in a closed tab); the arrow keys step by `step`, and
+     * a value typed past min / max is put back inside on change.
+     */
     number(name, value, { min, max, step, placeholder, unit } = {}) {
       const attr = (k, v) => (v === undefined || v === null ? "" : ` ${k}="${escapeAttr(v)}"`);
       return `<div class="${c("field")}">
-        <input type="number" name="${name}" value="${escapeAttr(value)}"${attr("min", min)}${attr("max", max)}${attr("step", step)}${attr("placeholder", placeholder)}>
+        <input type="number" name="${name}" value="${escapeAttr(value)}" step="any"${attr(`data-${P}-min`, min)}${attr(`data-${P}-max`, max)}${attr(`data-${P}-step`, step)}${attr("placeholder", placeholder)}>
         <span class="${c("unit")}">${unit ?? ""}</span>
       </div>`;
     },
@@ -274,8 +279,8 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
       const restAttr = isNum(rest) ? ` data-${P}-rest="${escapeAttr(rest)}"` : "";
       const end = i => (ends ? `<span class="${c("end")}">${ends[i]}</span>` : "");
       return `<div class="${c("slide")}${ends ? ` ${c("ends")}` : ""}">
-        ${end(0)}<input type="range" class="${c("slider")}" value="${escapeAttr(slideTo)}" min="${min}" max="${max}" step="${step}" data-${P}-for="${escapeAttr(name)}"${restAttr}>${end(1)}
-        <input type="number" class="${c("slide-num")}" name="${name}" value="${blankVal ? "" : escapeAttr(value)}" min="${min}" max="${max}" step="${step}"${ph}>
+        ${end(0)}<input type="range" class="${c("slider")}" tabindex="-1" value="${escapeAttr(slideTo)}" min="${min}" max="${max}" step="${step}" data-${P}-for="${escapeAttr(name)}"${restAttr}>${end(1)}
+        <input type="number" class="${c("slide-num")}" name="${name}" value="${blankVal ? "" : escapeAttr(value)}" step="any" data-${P}-step="${escapeAttr(step)}"${ph}>
         <span class="${c("unit")}">${suffix ?? ""}</span>
       </div>`;
     },
@@ -330,6 +335,8 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
       linkSliders(section);
       wireWeighted(section);
       wireLinks(section);
+      wireSteps(section);
+      wireNeeds(app?.element ?? root, section);
       matchLabelColour(app?.element ?? root, section);
     }
   };
@@ -363,6 +370,60 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
       }
     }
   }
+  /**
+   * Number boxes with step "any" (1.10.0): the arrow keys step by data-<p>-step (Shift: ten), a value typed past
+   * data-<p>-min / -max is put back inside on change.
+   */
+  function wireSteps(root) {
+    if (!root || root[`_${P}Steps`]) return;
+    root[`_${P}Steps`] = true;
+    root.addEventListener("keydown", ev => {
+      const el = ev.target;
+      if ((ev.key !== "ArrowUp" && ev.key !== "ArrowDown") || el?.type !== "number" || !el.matches?.(`[data-${P}-step]`)) return;
+      const step = Number(el.dataset[`${P}Step`]) || 1;
+      const base = isNum(el.value) ? Number(el.value) : isNum(el.placeholder) ? Number(el.placeholder) : 0;
+      ev.preventDefault();
+      el.value = String(clampTo(el, roundTo(base + (ev.key === "ArrowUp" ? 1 : -1) * step * (ev.shiftKey ? 10 : 1), 1e-9)));
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    root.addEventListener("change", ev => {
+      const el = ev.target;
+      if (el?.type !== "number" || !isNum(el.value)) return;
+      const v = clampTo(el, Number(el.value));
+      if (v !== Number(el.value)) { el.value = String(v); el.dispatchEvent(new Event("input", { bubbles: true })); }
+    }, true);
+  }
+  const clampTo = (el, v) => {
+    const lo = el.dataset?.[`${P}Min`], hi = el.dataset?.[`${P}Max`];
+    if (isNum(lo)) v = Math.max(Number(lo), v);
+    if (isNum(hi)) v = Math.min(Number(hi), v);
+    return v;
+  };
+  /**
+   * Rows that only matter while another field is on (1.10.0: data-<p>-needs="<its field's name>"): Swirl size and
+   * speed while Swirl isn't 0, Ripple's while Ripple isn't… Dimmed (<p>-idle) while that field is 0, blank with a 0
+   * default, or unticked; still usable.
+   */
+  function wireNeeds(scope, section) {
+    const rows = [...(section?.querySelectorAll?.(`[data-${P}-needs]`) ?? [])];
+    if (!rows.length) return;
+    const look = scope?.querySelectorAll ? scope : section;
+    const fieldOf = n => look.querySelector(`[name="${globalThis.CSS?.escape ? CSS.escape(n) : n}"]`) ?? section.querySelector(`[name="${globalThis.CSS?.escape ? CSS.escape(n) : n}"]`);
+    const on = el => {
+      if (!el) return true;
+      if (el.type === "checkbox") return el.checked;
+      const v = isNum(el.value) ? Number(el.value) : blank(el.value) ? (isNum(el.placeholder) ? Number(el.placeholder) : (isNum(weightedOf(el)?.box?.placeholder) ? Number(weightedOf(el).box.placeholder) : 0)) : 1;
+      return v !== 0;
+    };
+    const update = () => { for (const r of rows) r.classList.toggle(c("idle"), !on(fieldOf(r.dataset[`${P}Needs`]))); };
+    const flag = `_${P}Needs`;
+    section[flag]?.abort();
+    const ac = section[flag] = new AbortController();
+    look.addEventListener("input", update, { signal: ac.signal });
+    look.addEventListener("change", update, { signal: ac.signal });
+    update();
+  }
   /** Whether a pair's link is pressed (by either of its field names, or its button). */
   const linked = nameOrBtn => {
     const btn = typeof nameOrBtn === "string" ? document.querySelector(`[data-${P}-link^="${nameOrBtn}|"], [data-${P}-link$="|${nameOrBtn}"]`) : nameOrBtn;
@@ -379,9 +440,9 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
     if (typeof snap === "function") { cfg.snapId = `s${++snapIds}`; snapFns.set(cfg.snapId, snap); }
     else if (snap !== undefined) cfg.snap = snap;
     return `<div class="${c("wslide")}" data-${P}-weighted="${escapeAttr(JSON.stringify(cfg))}">
-        <input type="range" class="${c("wslider")}" min="0" max="1" step="0.001" value="0">
+        <input type="range" class="${c("wslider")}" tabindex="-1" min="0" max="1" step="0.001" value="0">
         <input type="text" inputmode="decimal" class="${c("wbox")}" value="">
-        <input type="number" class="${c("wvalue")}" name="${name}" value="${blank(value) ? "" : escapeAttr(value)}" hidden>
+        <input type="number" class="${c("wvalue")}" name="${name}" value="${blank(value) ? "" : escapeAttr(value)}" step="any" hidden>
         <span class="${c("unit")}">${cfg.units ?? ""}</span>
       </div>`;
   }
@@ -445,7 +506,10 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
       group?.classList.add(c("weighted-row"));
     }
     slider.min = "0"; slider.max = "1"; slider.step = "0.001";
+    slider.tabIndex = -1;   // 1.10.0: Tab goes box to box (the slider is for the mouse; the box takes arrows)
     const st = { min: Number(opts.min ?? (real.min || 0)), max: Number(opts.max ?? (real.max || 100)) };
+    // The field takes any value (the box does): off-step or past-the-end values must not stop the form saving.
+    if (real.type === "number") { real.step = "any"; real.removeAttribute("min"); real.removeAttribute("max"); }
     // scale: the box and slider work in shown units (0–100 %), the field keeps shown ÷ scale (0–1).
     const factor = isNum(opts.scale) && Number(opts.scale) !== 0 ? Number(opts.scale) : 1;
     const shown = raw => (blank(raw) ? "" : isNum(raw) ? roundTo(Number(raw) * factor, 1e-9) : raw);
@@ -457,21 +521,45 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
       : isNum(opts.snap) ? (v => roundTo(v, Number(opts.snap)))
       : isNum(opts.step) ? (v => roundTo(v, Number(opts.step)))
       : (v => roundTo(v, 1e-4));
-    // A numeric "none" end (0 = Infinite) keeps a sliver of travel at its end (ZONE); the curve starts one step
-    // away from it, so the first real value sits right beside the end instead of a fifth of the way along.
+    // A numeric "none" end (0 = Infinite) keeps a sliver of travel at its end (`zone`); the curve starts one step
+    // away from it, so the first real value sits right beside the end instead of a fifth of the way along. 1.10.0:
+    // the same for a curved slider's low end when its first step would sit more than 4% along (Drift 0 → 0.05 took a
+    // fifth of the travel): 0.02 of the travel is the low end itself, the curve starts at the first step.
     const firstStep = opts.snap === "near0" ? 0.5 : isNum(opts.snap) ? Number(opts.snap) : isNum(opts.step) ? Number(opts.step) : 0.01;
     const numericEnd = !!end && !blank(end.value) && isNum(end.value);
-    const ZONE = numericEnd ? 0.02 : 0;
-    const toCurve = p => (!numericEnd ? p : end.at === "min" ? (p - ZONE) / (1 - ZONE) : p / (1 - ZONE));
-    const fromCurve = q => (!numericEnd ? q : end.at === "min" ? ZONE + (1 - ZONE) * q : (1 - ZONE) * q);
+    const Z = 0.02;
+    let zone = null;   // { at: "min" | "max", value, low } a sliver of travel that gives exactly `value`
+    const toCurve = p => (!zone ? p : zone.at === "min" ? (p - Z) / (1 - Z) : p / (1 - Z));
+    const fromCurve = q => (!zone ? q : zone.at === "min" ? Z + (1 - Z) * q : (1 - Z) * q);
+    // curve.symmetric (1.10.0): from −max to max with 0 in the middle, the same curve each way (Spin, Drift, Swirl).
+    const sym = !!opts.curve?.symmetric && st.min < 0 && st.max > 0 && !end && opts.zeroAt === undefined;
     let scale;
     const rebuild = () => {
-      let lo = st.min, hi = st.max;
-      if (numericEnd && end.at === "min") lo = Math.max(lo, Number(end.value) + firstStep);
-      if (numericEnd && end.at === "max") hi = Math.min(hi, Number(end.value) - firstStep);
-      const mid = isNum(opts.curve?.mid) && opts.curve.mid > lo && opts.curve.mid < hi ? opts.curve.mid : undefined;
-      // `mid` stays at the slider's halfway mark, whatever the end's sliver takes.
-      scale = weightedScale({ min: lo, max: hi, mid, zeroAt: opts.zeroAt, below: opts.curve?.below ?? 1.5, midAt: toCurve(0.5) });
+      if (sym) {
+        const hiAbs = Math.max(-st.min, st.max), fs = Math.min(firstStep, hiAbs / 2);
+        const mid = isNum(opts.curve?.mid) && opts.curve.mid > fs && opts.curve.mid < hiAbs ? opts.curve.mid : undefined;
+        const inner = weightedScale({ min: fs, max: hiAbs, mid, midAt: (0.5 - Z) / (1 - Z) });
+        zone = null;
+        scale = {
+          value: p => { const u = 2 * Math.min(1, Math.max(0, p)) - 1, a = Math.abs(u); return a < Z ? 0 : Math.sign(u) * inner.value((a - Z) / (1 - Z)); },
+          position: v => { const a = Math.abs(v); if (a < fs / 2) return 0.5; const q = a <= fs ? 0 : inner.position(Math.min(a, hiAbs)); return 0.5 + 0.5 * Math.sign(v) * (Z + (1 - Z) * q); }
+        };
+        return;
+      }
+      const make = () => {
+        let lo = st.min, hi = st.max;
+        if (zone?.at === "min") lo = Math.max(lo, zone.value + firstStep);
+        if (zone?.at === "max") hi = Math.min(hi, zone.value - firstStep);
+        const mid = isNum(opts.curve?.mid) && opts.curve.mid > lo && opts.curve.mid < hi ? opts.curve.mid : undefined;
+        // `mid` stays at the slider's halfway mark, whatever the sliver takes.
+        scale = weightedScale({ min: lo, max: hi, mid, zeroAt: opts.zeroAt, below: opts.curve?.below ?? 1.5, midAt: toCurve(0.5) });
+      };
+      zone = numericEnd ? { at: end.at, value: Number(end.value), low: false } : null;
+      make();
+      if (!zone && !end && opts.zeroAt === undefined && isNum(opts.curve?.mid) && scale.position(st.min + firstStep) > 0.04) {
+        zone = { at: "min", value: st.min, low: true };
+        make();
+      }
     };
     const isEnd = v => !!end && (blank(end.value) ? blank(v) : isNum(v) && Number(v) === Number(end.value));
     const format = v => (isEnd(v) ? end.label : blank(v) ? "" : String(roundTo(Number(v), 1e-6)));
@@ -484,15 +572,18 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
     const position = v => {
       if (isEnd(v)) return end.at === "max" ? 1 : 0;
       if (!isNum(v)) return null;
+      if (zone?.low && Number(v) <= zone.value + firstStep / 2) return 0;
       const p = fromCurve(scale.position(Number(v)));
       return Number.isFinite(p) ? p : null;
     };
     const valueAt = p => {
-      if (end && (end.at === "max" ? p >= 1 - ZONE / 2 : p <= ZONE / 2)) return end.value;   // the end (and half its sliver)
+      const zw = zone ? Z / 2 : 0;
+      if (end && (end.at === "max" ? p >= 1 - zw : p <= zw)) return end.value;   // the end (and half its sliver)
+      if (zone?.low && p <= zw) return zone.value;
       const v = snap(scale.value(Math.min(1, Math.max(0, toCurve(p)))));
-      // Snapping can round a value near the "none" end back onto it (0 = Infinite), leaving a dead stretch of
-      // travel; off the end, the slider always gives a real value: at least the first step away from it.
-      if (end && !blank(end.value) && isEnd(v)) return roundTo(Number(end.value) + (end.at === "max" ? -firstStep : firstStep), 1e-9);
+      // Snapping can round a value near the sliver's value back onto it (0 = Infinite), leaving a dead stretch of
+      // travel; off the sliver, the slider always gives the first step away from it at least.
+      if (zone && isNum(v) && Math.abs(Number(v) - zone.value) < 1e-9) return roundTo(zone.value + (zone.at === "max" ? -firstStep : firstStep), 1e-9);
       return v;
     };
     let busy = false;
@@ -508,6 +599,16 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
     slider.addEventListener("input", () => { const v = valueAt(Number(slider.value)); box.value = format(v); write(v, false); });
     slider.addEventListener("change", () => fire("change"));
     box.addEventListener("focus", () => box.select?.());
+    // Arrow keys on the box (1.10.0, the slider is out of the tab order): a step (Shift: ten), as typed.
+    box.addEventListener("keydown", ev => {
+      if (ev.key !== "ArrowUp" && ev.key !== "ArrowDown") return;
+      const cur = parse(box.value);
+      const base = isNum(cur) ? Number(cur) : isNum(opts.placeholder) ? Number(opts.placeholder) : st.min;
+      const st1 = isNum(opts.step) ? Number(opts.step) : firstStep;
+      const v = roundTo(base + (ev.key === "ArrowUp" ? 1 : -1) * st1 * (ev.shiftKey ? 10 : 1), 1e-9);
+      ev.preventDefault();
+      write(v, true); box.value = format(shown(real.value)); pull(); box.select?.();
+    });
     box.addEventListener("change", () => {
       const v = parse(box.value);
       if (v !== undefined) write(v, true);
@@ -1161,6 +1262,17 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
     const flag = `_${P}KitTips`;
     if (document[flag]) return;
     document[flag] = true;
+    // 1.10.0: a form the browser won't save (a value off a box's step or range) says so, once per field, instead of
+    // the Update button silently doing nothing (the box may be in a closed tab).
+    document.addEventListener("invalid", ev => {
+      const el = ev.target;
+      if (!el?.name || el[`_${P}Invalid`] === el.value) return;
+      el[`_${P}Invalid`] = el.value;
+      const row = el.closest?.(`.${c("row")}, .form-group`);
+      const label = (row?.querySelector(`.${c("label")}, label`)?.textContent ?? el.name).replace(/\s+/g, " ").trim();
+      console.warn(`${P} | panel kit ${KIT_REVISION} | the form can't be saved: "${label}" (${el.name}) holds ${el.value}, which its box won't take (${el.validationMessage}); please send this to the UI chat`);
+      try { globalThis.ui?.notifications?.warn?.(`"${label}": ${el.validationMessage} (${el.value})`); } catch { /* no notifications */ }
+    }, true);
     let timer = null;
     document.addEventListener("pointerover", ev => {
       const el = ev.target?.closest?.(`.${c("help")}[data-tooltip]`);
@@ -1196,8 +1308,9 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
    * Percent rows (Pulse, Swirl size, Ripple) keep 0–1 in their field; Ripple direction's far right is "Standing"
    * (blank). Wired by ui.finish like any kit row.
    */
-  const FX_ROW_ORDER = ["spin", "drift", "driftAngle", "pulse", "pulseSpeed", "pulseShape", "swirl", "swirlRadius", "swirlSpeed", "ripple", "rippleSize", "rippleSpeed", "rippleAngle", "tile"];
-  const FX_SUB = new Set(["driftAngle", "pulseSpeed", "pulseShape", "swirlRadius", "swirlSpeed", "rippleSize", "rippleSpeed", "rippleAngle"]);
+  const FX_ROW_ORDER = ["spin", "drift", "driftAngle", "pulse", "pulseSpeed", "pulseShape", "swirl", "swirlRadius", "swirlSpeed", "ripple", "rippleSize", "rippleSpeed", "rippleAngle", "rippleTint", "tile"];
+  const FX_NEEDS = { driftAngle: "drift", pulseSpeed: "pulse", pulseShape: "pulse", swirlRadius: "swirl", swirlSpeed: "swirl", rippleSize: "ripple", rippleSpeed: "ripple", rippleAngle: "ripple", rippleTint: "ripple" };
+  const FX_SUB = new Set(Object.keys(FX_NEEDS));
   const rows = {
     order: FX_ROW_ORDER,
     fx(name, values = {}, { only = null, text = null, hints = true, follow = true } = {}) {
@@ -1211,11 +1324,15 @@ export function createKit({ prefix = "pk", storeKey, collapsedByDefault = /^$/, 
         if (r.options) control = ui.select(nm(k), k === "tile" ? tileOf(values?.tile, values?.repeat) : (raw(k) === "" ? FX_DEFAULTS[k] : raw(k)), r.options.map(o => [o, escapeHtml(T(`${k}_${o}`))]));
         else if (r.none) control = ui.range(nm(k), raw(k), r.min, r.max, r.step, r.unit, { end: { at: "max", value: null, label: T(`${k}_none`) } });
         else if (r.scale) control = ui.range(nm(k), raw(k), r.min * r.scale, r.max * r.scale, r.step * r.scale, r.unit, { scale: r.scale, placeholder: Math.round(FX_DEFAULTS[k] * r.scale * 100) / 100 });
-        else control = ui.range(nm(k), raw(k), r.min, r.max, r.step, r.unit, r.mid ? { curve: { mid: r.mid }, placeholder: FX_DEFAULTS[k] } : { placeholder: FX_DEFAULTS[k] });
+        else control = ui.range(nm(k), raw(k), r.min, r.max, r.step, r.unit, r.mid ? { curve: { mid: r.mid, symmetric: !!r.symmetric }, placeholder: FX_DEFAULTS[k] } : { placeholder: FX_DEFAULTS[k] });
         const types = follow && (k === "drift" || k === "driftAngle") ? "repeat,mirror" : null;
-        // 1.9.0: a setting that tunes the one above it (Direction under Drift, Pulse speed under Pulse…) sits in a little.
+        // 1.9.0: a setting that tunes the one above it (Direction under Drift, Pulse speed under Pulse…) sits in a little;
+        // 1.10.0: and is dimmed while that one is 0 (data-<p>-needs; Swirl size and speed do nothing without Swirl).
         const under = FX_SUB.has(k) ? ` ${c("row-sub")}` : "";
-        return ui.row(escapeHtml(T(k)), hints ? escapeHtml(T(`${k}Hint`)) : "", control, { cls: `${c(`fx-${k}`)}${under}`, attrs: types ? { [`data-${P}-types`]: types } : null });
+        const attrs = {};
+        if (types) attrs[`data-${P}-types`] = types;
+        if (FX_NEEDS[k] && (only ?? FX_ROW_ORDER).includes(FX_NEEDS[k])) attrs[`data-${P}-needs`] = nm(FX_NEEDS[k]);
+        return ui.row(escapeHtml(T(k)), hints ? escapeHtml(T(`${k}Hint`)) : "", control, { cls: `${c(`fx-${k}`)}${under}`, attrs });
       };
       return (only ?? FX_ROW_ORDER).map(one).join("");
     },
@@ -1329,6 +1446,7 @@ ${s} .${p}-sub.${p}-na > .${p}-sub-head, ${s}.${p}-off > .${p}-sub > .${p}-sub-h
 .${p}-help:hover { opacity: 1; }
 /* 1.9.0: a setting that tunes the one above it sits in a little; X / Y pairs with a link button. */
 ${s} .${p}-row.${p}-row-sub > .${p}-label, .${p}-row.${p}-row-sub > .${p}-label { padding-left: var(--${p}-sub-indent); }
+.${p}-row.${p}-idle { opacity: 0.45; }
 .${p}-pair { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .${p}-pair > input { flex: 1 1 0; min-width: 0; width: 100%; height: var(--${p}-ctl-h); padding-block: 0; text-align: center; }
 .${p}-pair > .${p}-axis { flex: 0 0 auto; opacity: 0.7; font-size: 0.9em; }

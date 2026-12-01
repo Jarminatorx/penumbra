@@ -597,6 +597,8 @@ function penumbraSections(app, root, doc) {
  * and it follows core's field when that changes.
  */
 function addBrightnessRow(host) {
+  // Its number box takes any value (kit 1.10.0: a value off its step, e.g. 0.33 from core's slider, stops the browser
+  // saving the whole form, even with no name of its own).
   const real = host.closest("form, .window-content, .application")?.querySelector('[name="config.luminosity"]')
     ?? host.querySelector('[name="config.luminosity"]');
   const appearance = appearanceFieldset(host);
@@ -607,7 +609,7 @@ function addBrightnessRow(host) {
   row.className = "form-group pn-brightness";
   const v = Number(real.value ?? 0.5);
   row.innerHTML = `<label>${L("Brightness")}</label>
-    <div class="form-fields"><input type="range" min="0" max="1" step="0.05" value="${Math.max(0, v)}"><input type="number" min="0" max="1" step="0.05" value="${Math.max(0, v)}" style="flex:0 0 4em"></div>
+    <div class="form-fields"><input type="range" min="0" max="1" step="0.05" value="${Math.max(0, v)}"><input type="number" min="0" max="1" step="any" value="${Math.max(0, v)}" style="flex:0 0 4em"></div>
     <p class="hint">${L("BrightnessHint")}</p>`;
   if (after) after.after(row); else appearance.append(row);
   const [slider, box] = row.querySelectorAll("input");

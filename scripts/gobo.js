@@ -56,12 +56,16 @@ const previewApi = () => { try { return goboPreview(); } catch (err) { console.e
 setPanelRows(ctl => {
   const doc = ctl?.doc, kind = lightKind(doc);
   const r = goboRows(kit.ui, kind === "target" ? "spot" : kind, { ...(doc?.flags?.[MODULE_ID]?.gobo ?? {}) });
-  return `<div class="pn-grid">${r.place}${r.rest}</div>${r.motion}`;
+  return `${r.imageSub}<div class="pn-grid">${r.place}${r.rest}</div>${r.motion}`;
 });
 
 export const GOBO_MAX = 1024;
 export const GOBO_DEFAULTS = { image: "none", path: "", scale: 6, zoom: 1, scaleX: null, scaleY: null, fit: "stretch", tile: false, blur: 0, gain: 1, strength: 1, projection: "omni", copies: 6, spin: 0, drift: 0, driftAngle: 0, offsetX: 0, offsetY: 0, rotation: 0 };
 export const BUILTIN_GOBOS = ["stained", "window", "leaves", "dots", "grid"];
+/** A Flat point light's image at Scale 1, in grid squares (0.50.28, kit 1.10.0: the user's "Scale 1 = today's 8"). */
+export const FLAT_SQUARES = 8;
+/** Tile Off (0.50.28): the band past the image's edge where it fades out, × the blur's radius (its inside fades as much). */
+export const EDGE_BAND = 1.2;
 
 /**
  * A gobo's Tile on this kind of light: directional lights and Omni always tile (Off reads as Repeat); a Flat point
@@ -80,8 +84,13 @@ export function tileFor(g, kind) {
  */
 export function scaleOf(g, kind) {
   const spot = kind === "spot" || kind === "target";
-  const lo = spot ? 0.05 : 0.25, hi = spot ? 8 : 80;
-  const old = spot ? Math.min(8, Math.max(0.1, Number(g?.zoom) || 1)) : Math.max(0.25, Number(g?.scale) || GOBO_DEFAULTS.scale);
+  // A Flat point light (0.50.28, kit 1.10.0): Scale 1 = FLAT_SQUARES squares (its default); an older one's `scale`
+  // (squares) is read in those units. Directional lights keep squares.
+  const flat = kind === "point" && g?.projection === "flat";
+  const lo = spot ? 0.05 : flat ? 0.25 / FLAT_SQUARES : 0.25, hi = spot ? 8 : flat ? 80 / FLAT_SQUARES : 80;
+  const old = spot ? Math.min(8, Math.max(0.1, Number(g?.zoom) || 1))
+    : flat ? (g?.scale != null && Number(g.scale) > 0 ? Math.max(0.25, Number(g.scale)) / FLAT_SQUARES : 1)
+    : Math.max(0.25, Number(g?.scale) || GOBO_DEFAULTS.scale);
   const one = v => {
     const n = v === null || v === undefined || v === "" ? NaN : Number(v);
     if (!Number.isFinite(n) || n === 0) return old;
@@ -582,7 +591,7 @@ function preparedOf(cfg, mip, slide, source, soften = 0, slot = 0) {
   let e = prepared.get(key);
   if (!e) {
     const out = preparePixels(img.px, img.w, img.h, { frac, wrap: !slide, saturation: cfg.saturation, contrast: cfg.contrast });
-    e = { texture: canvasTexture(ctx => ctx.putImageData(new ImageData(out.px, out.w, out.h), 0, 0), out.w, out.h, mip, mirror), mean: out.mean, used: 0 };
+    e = { texture: canvasTexture(ctx => ctx.putImageData(new ImageData(out.px, out.w, out.h), 0, 0), out.w, out.h, mip, mirror), mean: out.mean, used: 0, frac };
     prepared.set(key, e);
   }
   e.used = Date.now();
@@ -689,8 +698,11 @@ export function goboValues(doc, L, frame, { tile = false, source = null } = {}) 
     if (moving) animated.set(source, a);
     else animated.delete(source);
   }
+  // Tile Off (0.50.28, kit 1.10.0): the image fades out past its edge over a band as wide as its blur (the inside
+  // fades as much: it's blurred into black), so a slide's edge is as soft as its picture.
+  const band = tiled ? 0 : EDGE_BAND * Math.max(nf.near?.frac ?? 0, nf.far?.frac ?? 0, blurFraction(cfg.blur));
   const out = { pnGoboOn: cfg.strength, pnGobo: texture, pnGoboTile: tiled ? 1 : 0,
-    pnGoboFx: new Float32Array([cfg.blur, cfg.gain]), pnGoboMode: 0, ...nearFarUniforms(nf.far, parallel ? 0 : GOBO_NEAR_GAIN), ...motionAt(a, nowSeconds(a.id)) };
+    pnGoboFx: new Float32Array([band, cfg.gain]), pnGoboMode: 0, ...nearFarUniforms(nf.far, parallel ? 0 : GOBO_NEAR_GAIN), ...motionAt(a, nowSeconds(a.id)) };
   if (source) lastGood.set(source, out);
   return out;
 }
@@ -717,7 +729,11 @@ const UNIT = { x: 0.5, y: 0.5, r: 0.5 };
 export function slideFrame(geom, L, k = 1) {
   const A = geom?.frame?.axis, h = geom?.frame?.h, n = geom?.frame?.targetDist;
   if (!A || !(h > 0) || !(n > 0) || !L?.r) return null;
-  const tan = Math.tan(Math.min(Math.PI / 2 - 0.01, Math.max(0.005, geom.outer)));
+  // The slide's edge (0.50.28, kit 1.10.0): the middle of the beam's soft edge, (inner + outer) / 2 = the cone's edge
+  // + half the Penumbra angle, so a negative Penumbra angle shrinks the image as a positive one grows it (it only
+  // grew it: `outer` is the cone's edge for any angle below 0). Cone and Penumbra angle scale it about the beam's axis.
+  const edge = Number.isFinite(geom.inner) ? (geom.inner + geom.outer) / 2 : geom.outer;
+  const tan = Math.tan(Math.min(Math.PI / 2 - 0.01, Math.max(0.005, edge)));
   let fx = A[0], fy = A[1];
   const fl = Math.hypot(fx, fy);
   if (fl < 1e-6) { fx = 1; fy = 0; } else { fx /= fl; fy /= fl; }
@@ -783,9 +799,9 @@ export function omniStretch(radiusPx, elevation, pxPerUnit = (canvas?.dimensions
   return Math.min(8, Math.max(0.25, radiusPx / h));
 }
 
-/** A Flat point light's frame: one copy, centred on the light (one grid square, by Fit and Scale X / Y). */
+/** A Flat point light's frame: one copy, centred on the light (FLAT_SQUARES grid squares at Scale 1, by Fit and Scale X / Y). */
 export function flatFrame(cfg, L) {
-  const g = canvas?.dimensions?.size ?? 100;
+  const g = (canvas?.dimensions?.size ?? 100) * FLAT_SQUARES;
   const h = fittedHalves(g / 2, g / 2, cfg, imageAspect(cfg));
   return { cx: L.x, cy: L.y, ux: 1, uy: 0, a: h.a, b: h.b };
 }
@@ -808,7 +824,7 @@ export function pointGoboValues(doc, source) {
   const a = { cfg, L, polar: true, id: doc?.id ?? null };
   if (fx.fxMoving(cfg.fx)) animated.set(source, a);
   else animated.delete(source);
-  const out = { pnGoboOn: cfg.strength, pnGobo: prep.texture, pnGoboTile: 1, pnGoboFx: new Float32Array([cfg.blur, cfg.gain]),
+  const out = { pnGoboOn: cfg.strength, pnGobo: prep.texture, pnGoboTile: 1, pnGoboFx: new Float32Array([0, cfg.gain]),
     pnGoboMode: 1, pnGoboPolar: polar, pnGoboMean: new Float32Array(prep.mean ?? [1, 1, 1]),
     ...nearFarUniforms(nf.far, GOBO_NEAR_GAIN), ...motionAt(a, nowSeconds(a.id)) };
   if (source) lastGood.set(source, out);
@@ -939,8 +955,9 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
  * @param {object} ui  light-config's section helpers (row, select, range)
  */
 /**
- * The Gobo section's rows (also the preview window's side panel): `place` (beside the preview card: Image, its
- * path, Projection, Copies, Size, Tile, Offset, Rotation), `rest` (Blur, Brightness, Strength) and `motion` (kit
+ * The Gobo section's rows (also the preview window's side panel): `image` / `imageSub` (Image and its path, their
+ * own sub-group above Placement since kit 1.10.1), `place` (beside the preview card: Projection, Copies, Fit, Tile,
+ * Scale, Offset, Rotation), `rest` (Blur, Brightness, Strength) and `motion` (kit
  * fx.js's rows, a collapsible sub-group). values: the gobo's flags (the sheet's, for the window).
  */
 export function goboRows(ui, kind, gIn) {
@@ -958,29 +975,31 @@ export function goboRows(ui, kind, gIn) {
   // numbers. Scale: a spotlight's × its pool, the others' squares per copy; blank shows the old Size.
   const sc = scaleOf(g, kind);
   const placeText = k => {
-    const own = k === "scaleHint" ? (kind === "spot" ? "ScaleHintSpot" : "ScaleHintSquares") : `Place.${k}`;
+    const own = k === "scaleHint" ? (kind === "spot" ? "ScaleHintSpot" : kind === "point" ? "ScaleHintFlat" : "ScaleHintSquares") : `Place.${k}`;
     const key = `PENUMBRA.Gobo.${own}`; const t = game.i18n.localize(key); return t === key ? null : t;
   };
   const old = (kind === "spot" ? gIn?.zoom : gIn?.scale) != null;   // an older light's Size: shown in the boxes
   const placement = kit.rows.placement(`flags.${MODULE_ID}.gobo.`, { ...fxValues, scaleX: g.scaleX ?? (old ? sc.scaleX : null), scaleY: g.scaleY ?? (old ? sc.scaleY : null), offsetX: g.offsetX, offsetY: g.offsetY, rotation: g.rotation, fit: g.fit },
     { only: ["fit", "tile", "scale", "offset", "rotation"], fits: ["stretch", "fit", "cover"], text: placeText,
-      defaults: { scaleX: kind === "spot" ? 1 : GOBO_DEFAULTS.scale, scaleY: kind === "spot" ? 1 : GOBO_DEFAULTS.scale } });
-  const place = `${ui.row(L("Image"), L("ImageHint"), ui.select(name("image"), g.image, choices), { cls: "pn-gobo-image" })}
-      ${ui.row(L("Path"), L("PathHint"), pathControl, { cls: "pn-gobo-custom pn-row-sub" })}
-      ${point ? ui.row(L("Projection"), L("ProjectionHint"), ui.select(name("projection"), g.projection === "flat" ? "flat" : "omni", [["omni", L("Omni")], ["flat", L("Flat")]])) : ""}
+      defaults: { scaleX: kind === "directional" ? GOBO_DEFAULTS.scale : 1, scaleY: kind === "directional" ? GOBO_DEFAULTS.scale : 1 } });
+  // Kit 1.10.1: Image and Custom image in their own sub-group above Placement (as the mural's Image).
+  const image = `${ui.row(L("Image"), L("ImageHint"), ui.select(name("image"), g.image, choices), { cls: "pn-gobo-image" })}
+      ${ui.row(L("Path"), L("PathHint"), pathControl, { cls: "pn-gobo-custom pn-row-sub" })}`;
+  const imageSub = ui.sub("pn:gobo:image", L("Image"), image, { cls: "pn-gobo-imagesub" });
+  const place = `${point ? ui.row(L("Projection"), L("ProjectionHint"), ui.select(name("projection"), g.projection === "flat" ? "flat" : "omni", [["omni", L("Omni")], ["flat", L("Flat")]])) : ""}
       ${point ? ui.row(L("Copies"), L("CopiesHint"), ui.range(name("copies"), g.copies, 1, 24, 1, "×"), { cls: "pn-gobo-around pn-row-sub" }) : ""}
       ${placement}`;
   const rest = `${ui.row(L("Blur"), L("BlurHint"), ui.range(name("blur"), g.blur, 0, 1, 0.05))}
       ${ui.row(L("Brightness"), L("BrightnessHint"), ui.range(name("gain"), g.gain, 0, 4, 0.05))}
       ${ui.row(L("Strength"), L("StrengthHint"), ui.range(name("strength"), g.strength, 0, 1, 0.05))}`;
-  const motion = ui.sub("pn:gobo:motion", L("Motion"), kit.rows.fx(`flags.${MODULE_ID}.gobo.`, fxValues, { only: ["spin", "drift", "driftAngle", "pulse", "pulseSpeed", "pulseShape", "swirl", "swirlRadius", "swirlSpeed", "ripple", "rippleSize", "rippleSpeed", "rippleAngle"], text: fxText }), { hint: L("MotionHint"), cls: "pn-gobo-motion" });
-  return { place, rest, motion };
+  const motion = ui.sub("pn:gobo:motion", L("Motion"), kit.rows.fx(`flags.${MODULE_ID}.gobo.`, fxValues, { only: ["spin", "drift", "driftAngle", "pulse", "pulseSpeed", "pulseShape", "swirl", "swirlRadius", "swirlSpeed", "ripple", "rippleSize", "rippleSpeed", "rippleAngle", "rippleTint"], text: fxText }), { hint: L("MotionHint"), cls: "pn-gobo-motion" });
+  return { image, imageSub, place, rest, motion };
 }
 
 /**
  * The Gobo section (point lights, spotlights and directional lights). Fields are named after
  * the flags, so the sheet previews and saves them like its own. 0.50.25: the preview card (kit.preview, a GM's
- * sheet) beside Image, Size, Offset and Rotation; bound by light-config.js on every render (gobo-preview.js).
+ * sheet) beside Projection, Scale, Offset and Rotation, under the Image sub-group; bound by light-config.js on every render (gobo-preview.js).
  * @param {object} ui  light-config's section helpers (row, select, range)
  */
 export function buildSheetSection(doc, ui, kind) {
@@ -992,6 +1011,7 @@ export function buildSheetSection(doc, ui, kind) {
   const rows = goboRows(ui, kind, doc.flags?.[MODULE_ID]?.gobo);
   const card = game.user?.isGM && previewApi?.() ? ui.sub("pn:gobo:place", L("Placement"), previewApi().cardHtml({ side: rows.place, sideGrid: true }), { grid: false, cls: "pn-gobo-place" }) : `<div class="pn-grid">${rows.place}</div>`;
   fieldset.innerHTML = `<legend><i class="fas fa-shapes pn-icon"></i>${L("Section")}</legend>
+    ${rows.imageSub}
     ${card}
     <div class="pn-grid">${rows.rest}</div>
     ${rows.motion}`;

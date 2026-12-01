@@ -8,7 +8,7 @@
  *   images wide round its arrow. Drawn on the CPU from the same maths as the shader (placedFrame, motionAt, kit
  *   fx.js's warp), from the sheet's values, so it shows what the fields say even with the sheet's Preview off.
  * - The handle: drag moves Offset X / Y (Omni: drag round the light turns Rotation); scroll: Size; Shift + scroll:
- *   Rotation; arrow keys: Offset. Snap: offsets onto 0 (and half images on a repeating pattern), Size onto 1
+ *   Rotation; arrow keys: Offset. Snap: offsets in quarter images (kit 1.10.0), Scale onto 1
  *   (spotlight), turns in steps.
  *
  * Targets Foundry v14 only.
@@ -16,7 +16,7 @@
 import { MODULE_ID, lightKind } from "./shared.js";
 import { kit } from "./panel.js";
 import * as fx from "../kit/fx.js";
-import { slideToFloor, goboConfig, placedFrame, motionAt, zoomFrame, directionalGoboFrame, flatFrame, omniStretch, goboPixels, preparePixels, blurFraction, GOBO_DEFAULTS } from "./gobo.js";
+import { slideToFloor, goboConfig, placedFrame, motionAt, zoomFrame, directionalGoboFrame, flatFrame, omniStretch, goboPixels, preparePixels, blurFraction, GOBO_DEFAULTS, FLAT_SQUARES, EDGE_BAND } from "./gobo.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.Gobo.Preview.${k}`);
 const KEYS = ["image", "path", "zoom", "scale", "scaleX", "scaleY", "fit", "tile", "projection", "copies", "offsetX", "offsetY", "rotation", "blur", "gain", "strength", ...fx.FX_KEYS.filter(k => k !== "tile")];
@@ -109,16 +109,19 @@ function geometryOf(d, src, fallback) {
 
 const smooth01 = x => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 - 2 * u); };
 
-/** The image as the shader reads it (0.50.26): Blur, and the light's Saturation and Contrast, baked in (cached). */
+/**
+ * The image as the shader reads it (0.50.26): Blur, and the light's Saturation and Contrast, baked in (cached).
+ * wrap false (Tile Off, 0.50.28): blurred into black at its edges, as the shader's single slide.
+ */
 const blurred = new Map();
-function preparedImage(cfg) {
+function preparedImage(cfg, wrap = true) {
   const img = goboPixels(cfg);
   if (!img?.px) return img;
   const frac = blurFraction(cfg.blur);
-  const key = [cfg.image === "custom" ? cfg.path : cfg.image, frac.toFixed(4), cfg.saturation || 0, cfg.contrast || 0].join("|");
+  const key = [cfg.image === "custom" ? cfg.path : cfg.image, frac.toFixed(4), cfg.saturation || 0, cfg.contrast || 0, wrap ? 1 : 0].join("|");
   let e = blurred.get(key);
   if (!e) {
-    const out = preparePixels(img.px, img.w, img.h, { frac, wrap: true, saturation: cfg.saturation, contrast: cfg.contrast });
+    const out = preparePixels(img.px, img.w, img.h, { frac, wrap, saturation: cfg.saturation, contrast: cfg.contrast });
     e = { px: out.px, w: out.w, h: out.h };
     if (blurred.size > 8) blurred.delete(blurred.keys().next().value);
     blurred.set(key, e);
@@ -146,14 +149,24 @@ const tileQ = (x, mode) => (mode === 2 ? 1 - Math.abs((x - 2 * Math.floor(x / 2)
  * it, tiled, × Ripple's shimmer, by Brightness and Strength, on the light's colour.
  */
 function paint(geo, w, h, t, id, rect = geo.area, colour = [1, 1, 1]) {
-  const img = preparedImage(geo.cfg);
+  const tile = geo.polar ? Math.max(1, fx.tileIndex(geo.cfg.fx.tile)) : fx.tileIndex(geo.cfg.fx.tile);
+  const img = preparedImage(geo.cfg, tile !== 0);
   const out = new ImageData(w, h);
   if (!img?.px) return { data: out, loading: !img };
   const [ax, ay, aw, ah] = rect, L0 = geo.L, R2 = 2 * L0.r;
   const a = { cfg: geo.cfg, L: L0, frame: geo.frame, polar: geo.polar, id };
   const u = motionAt(a, t);
   const U = { A: [...u.pnGoboFxA], B: [...u.pnGoboFxB], C: [...u.pnGoboFxC], D: [...(u.pnGoboFxD ?? [0, 0, 0, 0])] };
-  const tile = geo.polar ? Math.max(1, fx.tileIndex(geo.cfg.fx.tile)) : fx.tileIndex(geo.cfg.fx.tile);
+  // Tile Off (0.50.28): faded out past the image's edge over a band as wide as its blur (the shader's pnGoboInside).
+  const band = tile === 0 ? EDGE_BAND * blurFraction(geo.cfg.blur) : 0;
+  const insideOf = q => {
+    if (tile !== 0) return 1;
+    const d = Math.max(-q.x, q.x - 1, -q.y, q.y - 1);
+    return d <= 0 ? 1 : band > 1e-5 ? 1 - smooth01(d / band) : 0;
+  };
+  // Omni's core (0.50.28, the shader's pnGoboCore): the image laid flat at the bulb, turning as the copies do.
+  const coreK = geo.polar ? Math.sqrt(Math.max(geo.cfg.copies, 1) / 1.2566 * ((geo.stretch ?? 0) > 0.01 ? geo.stretch / Math.atan(geo.stretch) : 1)) : 0;
+  const c3 = [0, 0, 0];
   const px = img.px, iw = img.w, ih = img.h;
   const A = u.pnGoboA, B = u.pnGoboB, Pw = u.pnGoboP ?? [0, 0, 0];
   const copies = geo.cfg.copies, k = geo.stretch ?? 0;
@@ -185,12 +198,21 @@ function paint(geo, w, h, t, id, rect = geo.area, colour = [1, 1, 1]) {
         g = w > 1e-5 ? { x: (A[0] * uu + A[1] * v + B[0]) / w, y: (A[2] * uu + A[3] * v + B[1]) / w } : { x: -64, y: -64 };
       }
       const q = fx.fxWarpU(g, U);
-      const inside = tile === 0 && (q.x < 0 || q.y < 0 || q.x > 1 || q.y > 1) ? 0 : 1;
+      const inside = insideOf(q);
       read(q.x, q.y, c1);
       if (q.flow) { read(q.x2, q.y2, c2); for (let n = 0; n < 3; n++) c1[n] += (c2[n] - c1[n]) * q.mix; }
       else if (geo.polar && flow[3] > 0.5) {
         const g2 = polarAt(uu, v, flow[1]), q2 = fx.fxWarpU(g2, U);
         read(q2.x, q2.y, c2); for (let n = 0; n < 3; n++) c1[n] += (c2[n] - c1[n]) * flow[2];
+      }
+      if (geo.polar) {
+        const dd = Math.hypot(uu - 0.5, v - 0.5) * 2, wgt = smooth01((dd - 0.06) / 0.26);
+        if (wgt < 1) {
+          const ang = 2 * Math.PI * mv[0] / Math.max(copies, 1), s2 = coreK / Math.max(om[0], 0.05);
+          const qx = (uu - 0.5) * 2 * s2, qy = (v - 0.5) * 2 * s2;
+          read(Math.cos(ang) * qx - Math.sin(ang) * qy + 0.5, Math.sin(ang) * qx + Math.cos(ang) * qy + 0.5, c3);
+          for (let n = 0; n < 3; n++) c1[n] = c3[n] + (c1[n] - c3[n]) * wgt;
+        }
       }
       for (let n = 0; n < 3; n++) {
         let c = c1[n] * gain;
@@ -273,6 +295,8 @@ function draw(canvas, ctx) {
 
 /* ---------- the handle: gestures → the gobo's fields ---------- */
 const round4 = v => Math.round(v * 1e4) / 1e4;
+/** Offset snaps in quarters of the image (kit 1.10.0). */
+const SNAP_STEP = 0.25;
 const clampOff = v => Math.min(4, Math.max(-4, v));
 
 const handle = {
@@ -301,11 +325,10 @@ const handle = {
     let y = S.oy + (-e.tx * S.uy + e.ty * S.ux) / (2 * S.b);
     let text = "";
     if (e.snap) {
-      const repeating = S.geo.cfg.fx.tile !== "off";
-      const tx = repeating ? [Math.round(x * 2) / 2] : [0];
-      const ty = repeating ? [Math.round(y * 2) / 2] : [0];
+      // Quarter steps of the image as it shows (kit 1.10.0, snapGrid): Offset is already in shares of the scaled
+      // image, so a quarter is 0.25 at any Scale.
       const thx = (e.near?.scene ?? 6) / (2 * S.a), thy = (e.near?.scene ?? 6) / (2 * S.b);
-      const sx = kit.preview.snapTo(x, tx, thx), sy = kit.preview.snapTo(y, ty, thy);
+      const sx = kit.preview.snapGrid(x, SNAP_STEP, thx), sy = kit.preview.snapGrid(y, SNAP_STEP, thy);
       if (sx !== null) x = sx;
       if (sy !== null) y = sy;
       if (sx !== null || sy !== null) text = sx === 0 && sy === 0 ? L("SnapMiddle") : L("SnapGrid");
@@ -317,8 +340,10 @@ const handle = {
   scale(ctl, e) {
     const geo = goboGeometry(ctl);
     if (!geo || geo.kind === "omni") return;
-    const spot = geo.kind === "spot", lo = spot ? 0.05 : 0.25, hi = spot ? 8 : 80;
-    const one = v => Math.sign(v || 1) * Math.min(hi, Math.max(lo, kit.preview.scaleStep(Math.abs(v), e.factor, e.snap && spot)));
+    // A Flat point light's Scale is FLAT_SQUARES squares at 1 (0.50.28): snaps onto 1 as a spotlight's does.
+    const spot = geo.kind === "spot", flat = geo.kind === "flat";
+    const lo = spot ? 0.05 : flat ? 0.25 / FLAT_SQUARES : 0.25, hi = spot ? 8 : flat ? 80 / FLAT_SQUARES : 80;
+    const one = v => Math.sign(v || 1) * Math.min(hi, Math.max(lo, kit.preview.scaleStep(Math.abs(v), e.factor, e.snap && (spot || flat))));
     const x = one(geo.cfg.scaleX), y = geo.cfg.scaleY === geo.cfg.scaleX ? x : one(geo.cfg.scaleY);
     ctl.set({ scaleX: round4(x), scaleY: round4(y) });
   },

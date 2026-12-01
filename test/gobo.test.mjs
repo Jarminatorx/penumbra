@@ -3,7 +3,7 @@
 // Run: node test/gobo.test.mjs   (PLAYWRIGHT_PATH to override)
 import { createRequire } from "node:module";
 globalThis.canvas = { dimensions: { size: 100, sceneRect: { x: 0, y: 0, width: 2000, height: 1000 } } };
-const { goboConfig, placedFrame, motionAt, builtinPixels, directionalGoboFrame, zoomFrame, pointGoboValues, preparePixels, blurFraction, omniStretch, bulbSoften, BULB_BLUR, scaleOf, fittedHalves, tileFor, slideFrame, slideToFloor } = await import("../scripts/gobo.js");
+const { goboConfig, placedFrame, motionAt, builtinPixels, directionalGoboFrame, zoomFrame, pointGoboValues, preparePixels, blurFraction, omniStretch, bulbSoften, BULB_BLUR, scaleOf, fittedHalves, tileFor, slideFrame, slideToFloor, FLAT_SQUARES } = await import("../scripts/gobo.js");
 const { injectGobo, projectSource, projMap, projectUvs } = await import("../scripts/projection.js");
 const { injectMask } = await import("../scripts/soft-geometry.js");
 const require = createRequire(import.meta.url);
@@ -74,17 +74,24 @@ check(dflt.zoom === 1 && dflt.blur === 0 && dflt.gain === 1, "defaults: as befor
   const pulsed = read(at({ pulse: 0.5, pulseSpeed: 0.25 }, 1), 25, 0);
   check(Math.abs(pulsed[0] - (0.5 + 0.25 / 1.5)) < 1e-6, `pulse: the image half again as big at the top of the pulse (${pulsed})`);
   const warp = at({ swirl: 90, ripple: 0.5 }, 0);
-  check(warp.pnGoboFxA[0] > 1.5 && warp.pnGoboFxA[2] === 0.5 && warp.pnGoboFxB[3] === 0 && at({}, 0).pnGoboFxB[3] === -1 && at({}, 0, "mirror").pnGoboFxTile === 2,
-    `the warp's uniforms: Swirl (radians), Ripple; none: skipped; mirror's tile index (${[...warp.pnGoboFxA]})`);
+  check(warp.pnGoboFxA[0] > 1.5 && warp.pnGoboFxA[2] === 0.5 && warp.pnGoboFxB[3] === 1 && at({}, 0).pnGoboFxB[3] === -1 && at({}, 0, "mirror").pnGoboFxTile === 2,
+    `the warp's uniforms: Swirl (radians), Ripple (standing, Ripple tint 1 by default: kit 1.10.0); none: skipped; mirror's tile index (${[...warp.pnGoboFxA]})`);
   // Omni: Spin turns the copies round the light, Rotation from where it starts; Pulse and Swirl on its own map.
   const om = motionAt({ cfg: { fx: { ...goboConfig(doc({ image: "dots" })).fx, spin: 90, pulse: 0.2, pulseSpeed: 0.25, swirl: 45 }, copies: 4, rotation: 0 }, L: LL, polar: true }, 1);
   check(Math.abs(om.pnGoboMove[0] - 1) < 1e-6 && Math.abs(om.pnGoboOmni[0] - 1.2) < 1e-6 && Math.abs(om.pnGoboOmni[1] - Math.PI / 4) < 1e-6 && om.pnGoboFxA[0] === 0,
     `Omni: spin in copies' widths, Pulse's scale and Swirl's twist on its own map (the warp's Swirl off) (${[...om.pnGoboMove]}, ${[...om.pnGoboOmni]})`);
   // 0.50.26: Swirl speed's two readings (pnGoboFxD; Omni: pnGoboFlow), Scale X / Y and Fit, a Flat lamp's Tile.
-  const sw = at({ swirlSpeed: 30 }, 1.3);
+  const sw = at({ swirl: 30, swirlSpeed: 30 }, 1.3);   // kit 1.10.0: Swirl speed needs Swirl
   const omf = motionAt({ cfg: { fx: { ...goboConfig(doc({ image: "dots" })).fx, swirl: 30, swirlSpeed: 30 }, copies: 4, rotation: 0 }, L: LL, polar: true }, 1.3);
   check(sw.pnGoboFxD[3] === 1 && at({}, 0).pnGoboFxD[3] === 0 && omf.pnGoboFlow[3] === 1 && omf.pnGoboFxD[3] === 0 && Math.abs(omf.pnGoboOmni[1] - Math.PI / 6) < 1e-6,
     `Swirl speed: the frame's two readings in pnGoboFxD, Omni's in pnGoboFlow (its own twist still) (${[...sw.pnGoboFxD]}, ${[...omf.pnGoboFlow]})`);
+  // 0.50.28 (kit 1.10.0): a Flat point light's Scale 1 = 8 squares; an older one's `scale` read in those units.
+  { const f8 = scaleOf({ scale: 8, projection: "flat" }, "point"), f4 = scaleOf({ scale: 4, projection: "flat" }, "point"), f0 = scaleOf({ projection: "flat" }, "point"), fS = scaleOf({ projection: "flat", scaleX: 2 }, "point");
+    check(f8.scaleX === 1 && f4.scaleX === 0.5 && f0.scaleX === 1 && fS.scaleX === 2 && FLAT_SQUARES === 8,
+      `Flat point light: Scale 1 = ${FLAT_SQUARES} squares (default 1; an older Size 8 reads as 1, 4 as 0.5) (${JSON.stringify([f8, f4, f0, fS])})`); }
+  // Omni: Drift's sign goes through (negative: inwards), kit 1.10.0's −10…10.
+  { const omd = s => motionAt({ cfg: { fx: { ...goboConfig(doc({ image: "dots", drift: s })).fx }, copies: 4, rotation: 0 }, L: LL, polar: true }, 0.3).pnGoboMove[1];
+    check(omd(2) > 0 && omd(-2) < 0 && Math.abs(omd(2) + omd(-2)) < 1e-6, `Omni: Drift negative runs inwards (${omd(2)}, ${omd(-2)})`); }
   const sOld = scaleOf({ scale: 8 }, "point"), sNew = scaleOf({ scale: 8, scaleX: 3, scaleY: -2 }, "point"), sSpot = scaleOf({ zoom: 2 }, "spot"), sNone = scaleOf({}, "directional");
   check(sOld.scaleX === 8 && sOld.scaleY === 8 && sNew.scaleX === 3 && sNew.scaleY === -2 && sSpot.scaleX === 2 && sNone.scaleX === 6 && scaleOf({ scaleX: 0 }, "spot").scaleX === 1,
     `Scale X / Y: blank reads the old Size (squares; a spotlight's Zoom), a negative one flips, 0 isn't a size (${JSON.stringify([sOld, sNew, sSpot, sNone])})`);
@@ -111,6 +118,11 @@ check(dflt.zoom === 1 && dflt.blur === 0 && dflt.gain === 1, "defaults: as befor
     const back = slideToFloor(fr.persp, 0, 0);
     check(Math.abs(qT[0] - 0.5) < 1e-6 && Math.abs(qT[1] - 0.5) < 1e-6 && Math.abs(qN[0]) < 0.02 && Math.abs(qF[0] - 1) < 0.02 && qM[0] > 0.53 && Math.abs(back.x - 600) < 1e-6,
       `spotlight slide in perspective: target at the image's middle, cone edges at its edges, the pool's middle past it: the far side stretched (${[qT, qN, qF, qM].map(q => q.map(v => v.toFixed(3)))})`);
+    // 0.50.28 (kit 1.10.0): the slide's edge at the middle of the soft edge, so Penumbra angle scales it both ways.
+    const edgeAt = pen => { const gm = spotGeometry({ lx: 0, ly: 0, lz: 400, tx: 600, ty: 0, tz: 0, cone: 40, penumbra: pen, range: 5000 }); return slideFrame(gm, Lsq, 100).persp.tan; };
+    const t0 = edgeAt(0), tm = edgeAt(-8), tp = edgeAt(8), tp2 = edgeAt(4);
+    check(tm < t0 && tp > t0 && tp2 > t0 && tp2 < tp && Math.abs(Math.atan(tp) - Math.atan(t0) - 4 * Math.PI / 180) < 1e-3 && Math.abs(Math.atan(t0) - Math.atan(tm) - 4 * Math.PI / 180) < 1e-3,
+      `spotlight slide: Penumbra angle scales the image both ways, smoothly (half its angle) (${[tm, t0, tp2, tp].map(v => v.toFixed(4))})`);
   }
   // The bulb's blur (0.38): a share of the shadows' soft edge over the image's size on the floor, stepped.
   { const lamp = bulbSoften({ px: 25 }, 600, 100), big = bulbSoften({ px: 100 }, 600, 100), near = bulbSoften({ px: 26 }, 600, 100);
@@ -218,6 +230,8 @@ const run = (tile, fx = [0, 1], fs = out, mask = null, cut = 0, warp = null, ext
 const at = (res, wx, wy) => { const i = Math.floor((wx + 100) / 200 * 64), j = Math.floor((wy + 100) / 200 * 64), o = (j * 64 + i) * 4; return [res.px[o], res.px[o + 1], res.px[o + 2]]; };
 const tiled = await run(1), single = await run(0), dimmer = await run(1, [0, 0.5]), singleBright = await run(0, [0, 4]);
 const brighter = await run(1, [0, 2]), white = await run(1, [0, 4]);
+// 0.50.28 (kit 1.10.0): Tile Off fades out past the image's edge over the band in pnGoboFx.x (as wide as its blur).
+const banded = await run(0, [0.2, 1]);
 // Round the light (a lantern): a red / blue image, 2 copies round: quarters alternate by angle; plain at the bulb.
 const polarRun = opts => page.evaluate(([fs, opts]) => {
   const N = 64, cv = document.createElement("canvas"); cv.width = cv.height = N;
@@ -323,6 +337,9 @@ else {
   check(isRed(at(tiled, -12, -12)) && isBlue(at(tiled, 12, -12)), `inside the copy: the image (${at(tiled, -12, -12)} / ${at(tiled, 12, -12)})`);
   check(isRed(at(tiled, -62, -12)) && isRed(at(tiled, 38, 38)), `tiled: it repeats every 50 px (${at(tiled, -62, -12)}, ${at(tiled, 38, 38)})`);
   check(isRed(at(single, -12, -12)) && isDark(at(single, -62, -12)) && isDark(at(single, 60, 60)), `single (spotlight): dark outside the image (${at(single, -62, -12)})`);
+  { const just = at(banded, 28, -12), past = at(banded, 45, -12), sharp = at(single, 28, -12);
+    check(!banded.error && just[2] > 120 && just[2] < 250 && isDark(past) && isDark(sharp) && isRed(at(banded, -12, -12)),
+      `Tile Off: past the image's edge it fades out over the blur's band (just past: ${just}; past the band: ${past}; no band: ${sharp})`); }
   const d = at(dimmer, -12, -12), sb4 = at(singleBright, -62, -12);
   check(Math.abs(d[0] - 128) < 8 && d[2] < 20, `Brightness 0.5: half the light through the image (${d})`);
   check(isDark(sb4), `Brightness 4 on a single slide: still dark outside it (${sb4})`);

@@ -188,6 +188,26 @@ The kit's side (the window's divider and menu, the note over the card, the turni
 - [ ] **Reset to default** in the Gobo tab: Penumbra's own menu resets to its own table, which lacks the fx keys (Ripple, Ripple size…) and has wrong values for some (Offset X, Blur). Use `GOBO_DEFAULTS` + `fx.FX_DEFAULTS` there, or `kit.menu.basic` (blank = the placeholder's default). The window's panel has the kit's menu by itself.
 - [ ] **The window's panel width:** the kit's divider sets it now (default 340 px, remembered); drop any `panelWidth` of your own.
 
+### Kit 1.10.0 (Penumbra): the user's second round of gobo notes (2026-11-30)
+
+The kit's side is done (the Update button, Tab, Drift's dead zone, Pulse to 2, Drift both ways, Swirl speed needing Swirl and crossfading less often, Ripple tint, the dimmed sub-settings). These are Penumbra's:
+
+- [ ] **Update sometimes does nothing** (twice, after long play; the X then closes and the changes stick). The kit's number fields could hold values off their step, which stops the browser saving the form, silently from a closed tab: fixed in the kit (any value, 1.10.0). Check your own number inputs (built outside the kit, e.g. Copies) use `step="any"` too. If it happens again, the console has `panel kit … the form can't be saved: "<field>" …`; if it doesn't, look for an error thrown in your submit handler.
+- [ ] **A dotted line along each tile's edge** (Repeat, on the canvas): the texture read jumps mip level where `fxTile` wraps. Read with the derivatives of the unwrapped coordinates: `textureGrad(tex, fxTile(q, uFxTile), dFdx(q), dFdy(q))` (WebGL2), or a texture without mipmaps; with Repeat the texture's own REPEAT wrap (MIRRORED_REPEAT for Mirror) and the unwrapped `q` also works.
+- [ ] **Tile Off: blur the image's edge** with Blur, as its inside (a band as wide as the blur where the image fades out), in the shader and the card.
+- [ ] **Omni, Drift negative:** let Drift's sign through on the Omni map (inwards for negative; the kit's Drift row now runs −10…10).
+- [ ] **Omni: the blurred core turns the opposite way** to the tiled image, and doesn't follow Copies: turn it the same way, and scale it with Copies (roughly is fine).
+- [ ] **Point light, Flat: Scale 1 = today's 8** (the default 1). Spotlight's Scale 1 stays as it is.
+- [ ] **Spotlight Cone and Penumbra angle:** changing them should scale the gobo smoothly about a fixed point (the pool's middle / the light's axis), on the canvas and in the card; it now scales, slides, then scales again. And Penumbra angle below 1 has no effect on the gobo's size, above 1 it scales it up: make it act both ways (or not at all).
+- [ ] **Snap more often:** quarter steps, sized to the image: `kit.preview.snapGrid(x, 0.25 / scaleX, thr)` (and Y), so a zoomed-in or -out image snaps in quarters of what you see.
+- [ ] **Ripple tint:** add `"rippleTint"` to the Gobo tab's `kit.rows.fx` `only` list (a new flag `rippleTint`, default 1). The warp's `k` is now above 1 on the crests: don't clamp the light × `k` to 1 (shader and `paint`).
+- [ ] Pulse up to 2 and the dimmed sub-settings: nothing to do (kit rows, `fx.pulseScale`).
+
+### Kit 1.10.1 (Penumbra)
+
+- [ ] **An Image section above Placement** (the user, 2026-11-30): the Gobo tab's Image and Custom Image rows move out of Placement into their own sub-group above it, `kit.ui.sub("pn:gobo:image", L(…Image), <Image + Custom Image rows>)`, as the mural's Image sub-group; Placement then starts with Projection (and Copies). The same in the window's panel.
+- [ ] The rows beside the card: nothing to do if they're in `cardHtml({ side, sideGrid: true })` (their label column now fits the labels, no wide gap); rows of your own grid there: put them in `sideGrid` instead.
+
 ## Penumbra – Wall Murals (prefix `pwm`)
 
 Already on the kit (`createKit({ prefix: "pwm", storeKey: `${MODULE_ID}.panel.collapsed` })`, `kit.installStyles()` in `injectCSS`). Kit 1.5 has the pieces `wall-sheet.js` built for itself; switch over and remove the module's own copies (until they're removed, the kit's and the module's rules both apply, and some things dim twice):
@@ -248,6 +268,16 @@ Already on the kit (`createKit({ prefix: "pwm", storeKey: `${MODULE_ID}.panel.co
 - [ ] **The turning point:** return `axis: { x, y }` from `draw` (canvas pixels: the image's own middle after Offset, where Spin and Rotation turn it).
 - [ ] Your rows that tune the one above them (Sway's Speed and Gust): `pwm-row-sub` in their `cls`.
 - [ ] **Remove** 0.22.0's `container-type: normal` on the kit card's wrapper: the kit no longer uses a container query there (it measures the card's width and stacks it below 380 px), so the card can't collapse, and with the override gone it stacks again when narrow.
+
+### Kit 1.10.0 (Wall Murals)
+
+- [ ] **Ripple tint:** add `"rippleTint"` to your `kit.rows.fx` `only` list (a new flag `rippleTint`, default 1). It replaces 1.9.0's trough dimming (a grid-like pattern): the crests are up to 12% lighter, the troughs 12% darker at 1, so a mural with Ripple looks a little different. `k` can be above 1 now: don't clamp the light × `k` to 1 in the mask painter.
+- [ ] Your own number inputs (outside the kit): `step="any"` (a value off its step stops the wall sheet saving; the kit's own are fixed in 1.10.0).
+- [ ] Nothing else: Pulse up to 2, Drift both ways (negative: the other way), Swirl speed needing Swirl, the dimmed sub-settings, Tab and the sliders' dead zone come with the kit.
+
+### Kit 1.10.1 (Wall Murals)
+
+- [ ] The Placement rows beside the card: nothing to do if they're in `cardHtml({ side, sideGrid: true })` (the gap between labels and controls is gone); if they're in a grid of your own, use `sideGrid: true` instead.
 
 ## Enhanced Wall Heights (prefix `ewh`)
 

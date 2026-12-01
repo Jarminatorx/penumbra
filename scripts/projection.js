@@ -76,10 +76,15 @@ vec2 pnUvs;
 ${rest}`;
 }
 
-/** pnGoboRead in this shader's GLSL: textureGrad (ES 3) from the untiled coordinates, else a plain read. */
-const es3Read = tex => tex === "texture"
-  ? "vec3 pnGoboRead(sampler2D s, vec2 g, vec2 gd) { return textureGrad(s, fxTile(g, pnGoboFxTile), dFdx(gd), dFdy(gd)).rgb; }"
-  : `vec3 pnGoboRead(sampler2D s, vec2 g, vec2 gd) { return ${tex}(s, fxTile(g, pnGoboFxTile)).rgb; }`;
+/**
+ * pnGoboRead in this shader's GLSL: textureGrad (ES 3) from the untiled coordinates, else a plain read. Tile Off
+ * (0.50.28): read just inside the image's edge (the texture wraps, so its very edge would blend in the far side);
+ * pnGoboInside fades it out past the edge.
+ */
+const PN_GOBO_AT = "vec2 pnGoboAt(vec2 g) { return pnGoboFxTile > 0.5 ? fxTile(g, pnGoboFxTile) : pnGoboTile > 0.5 ? g : clamp(g, 0.002, 0.998); }";
+const es3Read = tex => `${PN_GOBO_AT}\n` + (tex === "texture"
+  ? "vec3 pnGoboRead(sampler2D s, vec2 g, vec2 gd) { return textureGrad(s, pnGoboAt(g), dFdx(gd), dFdy(gd)).rgb; }"
+  : `vec3 pnGoboRead(sampler2D s, vec2 g, vec2 gd) { return ${tex}(s, pnGoboAt(g)).rgb; }`);
 
 /**
  * The gobo's GLSL (uniforms and functions), shared by the lights' shaders
@@ -100,7 +105,7 @@ uniform sampler2D pnGobo;
 uniform vec4 pnGoboA;
 uniform vec2 pnGoboB;
 uniform float pnGoboTile;
-uniform vec2 pnGoboFx;     // (unused: Blur is baked into the image), brightness (0-4)
+uniform vec2 pnGoboFx;     // Tile Off: the band past the image's edge where it fades out (image units; 0.50.28), brightness (0-4)
 uniform float pnGoboMode;  // 0 through a frame, 1 round the light (Omni)
 uniform vec2 pnGoboPolar;  // Omni: copies round, perspective k (the light's reach / its height: edges stretched)
 uniform vec2 pnGoboMove;   // Omni: spin (turns of one copy), drift (image heights)
@@ -116,6 +121,9 @@ ${fxUniformsGlsl("pnGoboFx")}${FX_WARP_GLSL}
 // Omni: distance from the bulb (0-1 of the radius) to image height, as for a lamp whose radius is k times
 // its height: atan, so the image stretches towards the edge like light thrown at a slant (k ~0: even).
 float pnGoboRadial(float d) { float k = pnGoboPolar.y; return k > 0.01 ? atan(k * d) / atan(k) : d; }
+// Omni's core: images per radius laid flat, about the size of a copy round it where the two blend (a fifth of the
+// radius out: 2π·0.2 / copies across, the radial map's slope up), as the mean of the two.
+float pnGoboCore(float copies, float k) { return sqrt(max(copies, 1.0) / 1.2566 * (k > 0.01 ? k / atan(k) : 1.0)); }
 // Image coordinates at a point of the light's square (0-1 across it).
 // extra: Omni's Swirl speed turn for this reading (radians at the bulb, faded out with the twist).
 vec2 pnGoboUvT(vec2 uv, float extra) {
@@ -134,7 +142,14 @@ vec2 pnGoboUvT(vec2 uv, float extra) {
 vec2 pnGoboUv(vec2 uv) { return pnGoboUvT(uv, pnGoboFlow.w > 0.5 ? pnGoboFlow.x : 0.0); }
 // The warp (kit fx.js: Swirl, then Ripple; fxWarp2: Swirl speed's second reading in gB); k: Ripple's shimmer.
 vec2 pnGoboWarp(vec2 g, out vec2 gB, out float k) { return fxWarp2(g, pnGoboFxA, pnGoboFxB, pnGoboFxC, pnGoboFxD, gB, k); }
-float pnGoboInside(vec2 g) { return pnGoboTile < 0.5 && (g.x < 0.0 || g.y < 0.0 || g.x > 1.0 || g.y > 1.0) ? 0.0 : 1.0; }
+// Tile Off: 1 inside the image, fading out past its edge over pnGoboFx.x (as wide as its blur, 0.50.28: the inside is
+// blurred into black, so the edge is soft both ways).
+float pnGoboInside(vec2 g) {
+  if (pnGoboTile > 0.5) return 1.0;
+  float d = max(max(-g.x, g.x - 1.0), max(-g.y, g.y - 1.0));
+  if (d <= 0.0) return 1.0;
+  return pnGoboFx.x > 1e-5 ? 1.0 - smoothstep(0.0, pnGoboFx.x, d) : 0.0;
+}
 // One reading of an image at g, tiled here (kit fx.js's fxTile: Repeat and Mirror on every kind of light, 0.50.26;
 // the texture's own wrap alone didn't tile on the canvas). ES 3: the level of detail from g before tiling, so a
 // copy's edge has no mipmap seam.
@@ -175,14 +190,15 @@ vec3 penumbraGobo(vec2 uv, float lit) {
   }
   if (pnGoboMode > 0.5) {
     // Omni's core (0.38): the copies crowd together at the bulb, so near it the image is also laid flat, centred
-    // on the bulb (one image across the light's radius, turning with Spin), and the two blend: the pattern runs
-    // through the core instead of a plain disc of its mean colour (which read as a white hot spot).
+    // on the bulb (turning with Spin), and the two blend: the pattern runs through the core instead of a plain disc
+    // of its mean colour (which read as a white hot spot). 0.50.28 (kit 1.10.0): it turns the same way as the copies
+    // round it, and its images are about their size where the two blend (pnGoboCore), so it follows Copies and Pulse.
     float d = length(uv - 0.5) * 2.0;
     float w = smoothstep(0.06, 0.32, d);
     if (w < 1.0) {
       float a = 6.2831853 * pnGoboMove.x / max(pnGoboPolar.x, 1.0);
-      vec2 q = (uv - 0.5) * 2.0;
-      vec2 lay = vec2(cos(a) * q.x + sin(a) * q.y, -sin(a) * q.x + cos(a) * q.y) + 0.5;
+      vec2 q = (uv - 0.5) * 2.0 * pnGoboCore(pnGoboPolar.x, pnGoboPolar.y) / max(pnGoboOmni.x, 0.05);
+      vec2 lay = vec2(cos(a) * q.x - sin(a) * q.y, sin(a) * q.x + cos(a) * q.y) + 0.5;
       c = mix(pnGoboTap(lay, g0, d), c, w);
     }
   }
