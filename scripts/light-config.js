@@ -47,7 +47,7 @@ import * as fieldMenu from "./field-menu.js";
 import * as spot from "./spot.js";
 import * as directional from "./directional.js";
 import * as gobo from "./gobo.js";
-import { bindGoboPreview, installGoboPreview } from "./gobo-preview.js";
+import { bindGoboPreview, installGoboPreview, setPanelDefault } from "./gobo-preview.js";
 import * as follow from "./follow.js";
 import * as bounce from "./bounce.js";
 import { describeTree } from "./carrier.js";
@@ -62,6 +62,8 @@ export { kit };
  */
 export const { escapeAttr, isCollapsed } = kit;
 const { refit, addHelp, helpOf, makeCollapsible } = kit;
+// The gobo window's Reset to default: the sheet's own defaults (0.50.30).
+setPanelDefault((doc, name, el) => (name ? fieldMenu.defaultFor(doc, name, el) : null));
 const titleOf = el => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
 
 /** Helpers the feature sections build their rows with (the kit's builders). */

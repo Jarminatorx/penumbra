@@ -16,7 +16,7 @@
 import { MODULE_ID, lightKind } from "./shared.js";
 import { kit } from "./panel.js";
 import * as fx from "../kit/fx.js";
-import { slideToFloor, goboConfig, placedFrame, motionAt, zoomFrame, directionalGoboFrame, flatFrame, omniStretch, goboPixels, preparePixels, blurFraction, GOBO_DEFAULTS, FLAT_SQUARES, EDGE_BAND } from "./gobo.js";
+import { slideToFloor, goboConfig, placedFrame, motionAt, zoomFrame, directionalGoboFrame, flatFrame, omniStretch, goboPixels, preparePixels, blurFraction, coreScale, GOBO_DEFAULTS, FLAT_SQUARES, EDGE_BAND } from "./gobo.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.Gobo.Preview.${k}`);
 const KEYS = ["image", "path", "zoom", "scale", "scaleX", "scaleY", "fit", "tile", "projection", "copies", "offsetX", "offsetY", "rotation", "blur", "gain", "strength", ...fx.FX_KEYS.filter(k => k !== "tile")];
@@ -129,14 +129,20 @@ function preparedImage(cfg, wrap = true) {
   return e;
 }
 
-/** The light's colour (0–1 RGB): its tint, else white. */
-function lightColour(doc) {
+/**
+ * The light's colour (0–1 RGB): its tint by Color Intensity (0.50.30: 0 is white, as on the canvas; was the full
+ * colour whatever the intensity), else white. The sheet's fields when it has them (as typed), else the light's.
+ */
+function lightColour(doc, ctl = null) {
   try {
-    const c = doc?.config?.color;
+    const field = k => { const el = ctl?.scope?.querySelector?.(`[name="config.${k}"]`); return el ? el.value : undefined; };
+    const c = field("color") ?? doc?.config?.color;
     if (c === null || c === undefined || c === "") return [1, 1, 1];
     const C = globalThis.foundry?.utils?.Color ?? globalThis.Color;
     const rgb = C?.from?.(c)?.rgb;
-    if (rgb?.length === 3) return rgb.map(Number);
+    const raw = Number(field("alpha") ?? doc?.config?.alpha);
+    const alpha = Number.isFinite(raw) ? Math.min(1, Math.max(0, raw)) : 0.5;
+    if (rgb?.length === 3) return rgb.map(v => 1 + (Number(v) - 1) * alpha);
   } catch { /* no colour */ }
   return [1, 1, 1];
 }
@@ -148,24 +154,21 @@ const tileQ = (x, mode) => (mode === 2 ? 1 - Math.abs((x - 2 * Math.floor(x / 2)
  * pixels, as the shader does (0.50.26): the image (blurred as Blur), read twice and mixed while Swirl speed turns
  * it, tiled, × Ripple's shimmer, by Brightness and Strength, on the light's colour.
  */
-function paint(geo, w, h, t, id, rect = geo.area, colour = [1, 1, 1]) {
+function paint(geo, w, h, t, id, rect = geo.area, colour = [1, 1, 1], clock = null) {
   const tile = geo.polar ? Math.max(1, fx.tileIndex(geo.cfg.fx.tile)) : fx.tileIndex(geo.cfg.fx.tile);
   const img = preparedImage(geo.cfg, tile !== 0);
   const out = new ImageData(w, h);
   if (!img?.px) return { data: out, loading: !img };
   const [ax, ay, aw, ah] = rect, L0 = geo.L, R2 = 2 * L0.r;
-  const a = { cfg: geo.cfg, L: L0, frame: geo.frame, polar: geo.polar, id };
+  const a = { cfg: geo.cfg, L: L0, frame: geo.frame, polar: geo.polar, id: null, clock, k: geo.stretch ?? 0 };
   const u = motionAt(a, t);
   const U = { A: [...u.pnGoboFxA], B: [...u.pnGoboFxB], C: [...u.pnGoboFxC], D: [...(u.pnGoboFxD ?? [0, 0, 0, 0])] };
-  // Tile Off (0.50.28): faded out past the image's edge over a band as wide as its blur (the shader's pnGoboInside).
-  const band = tile === 0 ? EDGE_BAND * blurFraction(geo.cfg.blur) : 0;
-  const insideOf = q => {
-    if (tile !== 0) return 1;
-    const d = Math.max(-q.x, q.x - 1, -q.y, q.y - 1);
-    return d <= 0 ? 1 : band > 1e-5 ? 1 - smooth01(d / band) : 0;
-  };
-  // Omni's core (0.50.28, the shader's pnGoboCore): the image laid flat at the bulb, turning as the copies do.
-  const coreK = geo.polar ? Math.sqrt(Math.max(geo.cfg.copies, 1) / 1.2566 * ((geo.stretch ?? 0) > 0.01 ? geo.stretch / Math.atan(geo.stretch) : 1)) : 0;
+  // Tile Off (0.50.30): a soft edge as wide as its blur, centred on the image's edge (the shader's pnGoboInside).
+  const band = tile === 0 ? Math.max(0.0015, EDGE_BAND * blurFraction(geo.cfg.blur)) : 0;
+  const edge = x => smooth01((x + band) / (2 * band));
+  const insideOf = q => (tile !== 0 ? 1 : edge(q.x) * edge(1 - q.x) * edge(q.y) * edge(1 - q.y));
+  // Omni's core (the shader's pnGoboCore): the image laid flat at the bulb, turning as the copies do.
+  const coreK = geo.polar ? coreScale(geo.cfg.copies, geo.stretch ?? 0) : 0;
   const c3 = [0, 0, 0];
   const px = img.px, iw = img.w, ih = img.h;
   const A = u.pnGoboA, B = u.pnGoboB, Pw = u.pnGoboP ?? [0, 0, 0];
@@ -184,7 +187,21 @@ function paint(geo, w, h, t, id, rect = geo.area, colour = [1, 1, 1]) {
     const ti = (Math.min(ih - 1, Math.max(0, Math.floor(y * ih))) * iw + Math.min(iw - 1, Math.max(0, Math.floor(x * iw)))) * 4;
     rgb[0] = px[ti] / 255; rgb[1] = px[ti + 1] / 255; rgb[2] = px[ti + 2] / 255;
   };
-  const c1 = [0, 0, 0], c2 = [0, 0, 0];
+  const c1 = [0, 0, 0], c2 = [0, 0, 0], c4 = [0, 0, 0];
+  const cz = u.pnGoboCoreZ ?? [0, 0];
+  const coreRead = (qx, qy, rgb) => { const w2 = fx.fxWarpU({ x: qx + 0.5, y: qy + 0.5 }, U); read(w2.x, w2.y, rgb); return w2.k; };
+  const coreAt = (uu, v, dd, extra, rgb) => {
+    const tw0 = om[1] + extra;
+    const tw = tw0 ? tw0 * (1 - smooth01(dd / Math.max(om[2], 1e-4))) : 0;
+    const ang = 2 * Math.PI * mv[0] / Math.max(copies, 1) + tw, s2 = coreK / Math.max(om[0], 0.05);
+    const px0 = (uu - 0.5) * 2 * s2, py0 = (v - 0.5) * 2 * s2;
+    const qx = Math.cos(ang) * px0 - Math.sin(ang) * py0, qy = Math.sin(ang) * px0 + Math.cos(ang) * py0;
+    if (!(cz[1] > 0.5)) return coreRead(qx, qy, rgb);
+    const f0 = cz[0], f1 = (f0 + 0.5) % 1, wB = 1 - Math.abs(2 * f1 - 1);
+    const kA = coreRead(qx * 2 ** -f0, qy * 2 ** -f0, rgb), kB = coreRead(qx * 2 ** -f1, qy * 2 ** -f1, c4);
+    for (let n = 0; n < 3; n++) rgb[n] += (c4[n] - rgb[n]) * wB;
+    return kA + (kB - kA) * wB;
+  };
   let o = 0;
   for (let j = 0; j < h; j++) {
     const sy = ay + (j + 0.5) / h * ah, v = (sy - (L0.y - L0.r)) / R2;
@@ -205,19 +222,20 @@ function paint(geo, w, h, t, id, rect = geo.area, colour = [1, 1, 1]) {
         const g2 = polarAt(uu, v, flow[1]), q2 = fx.fxWarpU(g2, U);
         read(q2.x, q2.y, c2); for (let n = 0; n < 3; n++) c1[n] += (c2[n] - c1[n]) * flow[2];
       }
+      let kk = q.k;
       if (geo.polar) {
         const dd = Math.hypot(uu - 0.5, v - 0.5) * 2, wgt = smooth01((dd - 0.06) / 0.26);
         if (wgt < 1) {
-          const ang = 2 * Math.PI * mv[0] / Math.max(copies, 1), s2 = coreK / Math.max(om[0], 0.05);
-          const qx = (uu - 0.5) * 2 * s2, qy = (v - 0.5) * 2 * s2;
-          read(Math.cos(ang) * qx - Math.sin(ang) * qy + 0.5, Math.sin(ang) * qx + Math.cos(ang) * qy + 0.5, c3);
+          // 0.50.30 (the shader's pnGoboCoreAt): turned by Spin and Swirl, rippled, zoomed out with Drift.
+          const kc = coreAt(uu, v, dd, flow[3] > 0.5 ? flow[0] : 0, c3);
           for (let n = 0; n < 3; n++) c1[n] = c3[n] + (c1[n] - c3[n]) * wgt;
+          kk = kc + (kk - kc) * wgt;
         }
       }
       for (let n = 0; n < 3; n++) {
         let c = c1[n] * gain;
         if (gain > 1) c = Math.min(1, c) + (1 - Math.min(1, c)) * Math.min(1, (gain - 1) / 3);
-        const f = 1 + (c * inside * q.k - 1) * strength;
+        const f = 1 + (c * inside * kk - 1) * strength;
         out.data[o + n] = 255 * Math.min(1, Math.max(0, colour[n] * f));
       }
       out.data[o + 3] = 255;
@@ -245,8 +263,11 @@ function draw(canvas, ctx) {
   const X = x => ox + x * s, Y = y => oy + y * s;
   // The whole canvas (light and overscan), at the canvas's own size: the kit drafts when drawing is slow.
   const view = [-ox / s, -oy / s, W / s, H / s];
-  const t = ctx.now !== null && ctx.now !== undefined ? fx.fxTime({ id: ctx.ctl?.doc?.id ?? null }) : 0;
-  const pic = paint(geo, W, H, t, ctx.ctl?.doc?.id ?? null, view, lightColour(ctx.ctl?.doc));
+  // Playing: the card's own motion clocks (gobo.js motionTimes: a new speed carries on from where the image is).
+  const playing = ctx.now !== null && ctx.now !== undefined;
+  const id = ctx.ctl?.doc?.id ?? null;
+  const t = playing ? fx.fxTime({ id }) : 0;
+  const pic = paint(geo, W, H, t, id, view, lightColour(ctx.ctl?.doc, ctx.ctl), playing ? `card:${id}` : null);
   if (scratch) {
     scratch.width = W; scratch.height = H;
     scratch.getContext("2d").putImageData(pic.data, 0, 0);
@@ -357,6 +378,18 @@ const handle = {
 /** The window's side panel: the Gobo tab's rows, the same field names (gobo.js builds them). */
 var panelRows = null;   // var: set from gobo.js while this module may still be loading (no TDZ)
 export function setPanelRows(fn) { panelRows = fn; }
+/**
+ * The window's right-click Reset to default (0.50.30: it reset nothing on a select, Image among them): the sheet's own
+ * defaults (field-menu.js defaultFor, set by light-config.js), for the light the window follows.
+ */
+var panelDefault = null, panelCtl = null;
+export function setPanelDefault(fn) { panelDefault = fn; }
+const menuDefault = el => {
+  try {
+    const d = panelDefault?.(panelCtl?.doc, el.getAttribute("name"), el);
+    return d ? (d.value ?? "") : undefined;
+  } catch { return undefined; }
+};
 
 const TEXT_KEYS = ["tip", "cardTip", "popOut", "play", "pause", "playHint", "following", "pinned", "pin", "unpin", "empty", "emptyHint", "cardLabel"];
 let defined = null;
@@ -373,7 +406,8 @@ export function goboPreview() {
     title: () => L("Title"), label: ctl => ctl?.doc?.name || ctl?.doc?.id || "",
     text,
     views: [{ id: "snap", label: L("Snap"), icon: "fa-solid fa-magnet", default: true }],
-    panel: ctl => (panelRows ? panelRows(ctl) : ""),
+    panel: ctl => { panelCtl = ctl; return panelRows ? panelRows(ctl) : ""; },
+    menu: { defaultOf: menuDefault },
     draw, handle
   });
   return defined;

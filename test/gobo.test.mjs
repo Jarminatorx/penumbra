@@ -3,7 +3,7 @@
 // Run: node test/gobo.test.mjs   (PLAYWRIGHT_PATH to override)
 import { createRequire } from "node:module";
 globalThis.canvas = { dimensions: { size: 100, sceneRect: { x: 0, y: 0, width: 2000, height: 1000 } } };
-const { goboConfig, placedFrame, motionAt, builtinPixels, directionalGoboFrame, zoomFrame, pointGoboValues, preparePixels, blurFraction, omniStretch, bulbSoften, BULB_BLUR, scaleOf, fittedHalves, tileFor, slideFrame, slideToFloor, FLAT_SQUARES } = await import("../scripts/gobo.js");
+const { goboConfig, placedFrame, motionAt, builtinPixels, directionalGoboFrame, zoomFrame, pointGoboValues, preparePixels, blurFraction, omniStretch, bulbSoften, BULB_BLUR, scaleOf, fittedHalves, tileFor, slideFrame, slideToFloor, FLAT_SQUARES, coreScale } = await import("../scripts/gobo.js");
 const { injectGobo, projectSource, projMap, projectUvs } = await import("../scripts/projection.js");
 const { injectMask } = await import("../scripts/soft-geometry.js");
 const require = createRequire(import.meta.url);
@@ -85,6 +85,25 @@ check(dflt.zoom === 1 && dflt.blur === 0 && dflt.gain === 1, "defaults: as befor
   const omf = motionAt({ cfg: { fx: { ...goboConfig(doc({ image: "dots" })).fx, swirl: 30, swirlSpeed: 30 }, copies: 4, rotation: 0 }, L: LL, polar: true }, 1.3);
   check(sw.pnGoboFxD[3] === 1 && at({}, 0).pnGoboFxD[3] === 0 && omf.pnGoboFlow[3] === 1 && omf.pnGoboFxD[3] === 0 && Math.abs(omf.pnGoboOmni[1] - Math.PI / 6) < 1e-6,
     `Swirl speed: the frame's two readings in pnGoboFxD, Omni's in pnGoboFlow (its own twist still) (${[...sw.pnGoboFxD]}, ${[...omf.pnGoboFlow]})`);
+  // 0.50.30: motion clocks: a new speed carries on from where the image is (Spin 0 → 1°/s after 1000 s barely turns
+  // it; one clock since the page loaded put it 1000° round). Each motion keeps its own time.
+  { const cfgOf = look => ({ fx: { ...goboConfig(doc({ image: "dots" })).fx, ...look, tile: "repeat" }, copies: 4, rotation: 0 });
+    const mA = (look, t, clock) => motionAt({ cfg: cfgOf(look), L: LL, frame: fr, polar: false, clock }, t);
+    const p0 = read(mA({ spin: 0 }, 1000, "clk-a"), 25, 0), p1 = read(mA({ spin: 1 }, 1000.5, "clk-a"), 25, 0), p2 = read(mA({ spin: 2 }, 1001, "clk-a"), 25, 0);
+    const turned = p => Math.atan2(p[1] - 0.5, p[0] - 0.5) * 180 / Math.PI;
+    const old = read(mA({ spin: 1 }, 1000.5, null), 25, 0);
+    // Seen at 1000.5 starting: from 0 there; at 1001 it has turned 0.5° (now at 2°/s, from there).
+    const p3 = read(mA({ spin: 2 }, 1001.5, "clk-a"), 25, 0);
+    check(Math.abs(turned(p0)) < 1e-6 && Math.abs(turned(p1)) < 1e-6 && Math.abs(Math.abs(turned(p2)) - 0.5) < 1e-3 && Math.abs(Math.abs(turned(p3)) - 1.5) < 1e-3 && Math.abs(Math.abs(turned(old)) - 0.5) > 10,
+      `Spin's clock: 0 → 1°/s → 2°/s carries on (${[p0, p1, p2, p3].map(p => turned(p).toFixed(2))}°; one clock: ${turned(old).toFixed(1)}°)`);
+    const q0 = read(mA({ drift: 0.25, spin: 0 }, 50, "clk-b"), 0, 0), q1 = read(mA({ drift: 0.5, spin: 0 }, 50, "clk-b"), 0, 0);
+    check(Math.abs(q0[0] - q1[0]) < 1e-9, `Drift's clock: a new speed starts from where the image is (${q0}, ${q1})`); }
+  // 0.50.30: Omni's core finer with many copies (half the size at 24 against before); Drift zooms it (pnGoboCoreZ).
+  { const before = (c, k) => Math.sqrt(c / 1.2566 * (k / Math.atan(k)));
+    check(Math.abs(coreScale(5, 3) - before(5, 3)) < 1e-9 && Math.abs(coreScale(24, 3) / before(24, 3) - 2) < 0.05 && coreScale(3, 3) === before(3, 3),
+      `Omni's core: as before up to 5 copies, half the size at 24 (${(coreScale(24, 3) / before(24, 3)).toFixed(3)})`);
+    const z = s => motionAt({ cfg: { fx: { ...goboConfig(doc({ image: "dots", drift: s })).fx }, copies: 4, rotation: 0 }, L: LL, polar: true, k: 3 }, 0.3).pnGoboCoreZ;
+    check(z(2)[1] === 1 && z(2)[0] > 0 && z(0)[1] === 0, `Omni's core zooms out with Drift (${[...z(2)]}; none still: ${[...z(0)]})`); }
   // 0.50.28 (kit 1.10.0): a Flat point light's Scale 1 = 8 squares; an older one's `scale` read in those units.
   { const f8 = scaleOf({ scale: 8, projection: "flat" }, "point"), f4 = scaleOf({ scale: 4, projection: "flat" }, "point"), f0 = scaleOf({ projection: "flat" }, "point"), fS = scaleOf({ projection: "flat", scaleX: 2 }, "point");
     check(f8.scaleX === 1 && f4.scaleX === 0.5 && f0.scaleX === 1 && fS.scaleX === 2 && FLAT_SQUARES === 8,
@@ -157,12 +176,12 @@ check(dflt.zoom === 1 && dflt.blur === 0 && dflt.gain === 1, "defaults: as befor
   check(a[0] > 240 && a[2] < 15, `blur 0: the image as it is (${a})`);
   check(b[0] > 90 && b[0] < 200 && b[2] > 50 && b[2] < 170 && soft.w <= 128, `blur 1: the colours run together (${b}), on a small copy (${soft.w} px)`);
   const wrapEdge = mid(preparePixels(px, N, N, { frac: 0.1, wrap: true }), 0, 16), slideEdge = mid(preparePixels(px, N, N, { frac: 0.1, wrap: false }), 0, 16);
-  check(wrapEdge[2] > 40 && slideEdge[2] < wrapEdge[2] && slideEdge[0] < wrapEdge[0], `blur at the edge: a repeating image blends with the far side (${wrapEdge}); a slide fades into black (${slideEdge})`);
+  check(wrapEdge[2] > 40 && slideEdge[2] < 10 && slideEdge[0] > 240, `blur at the edge: a repeating image blends with the far side (${wrapEdge}); a slide keeps its own edge colour, no dark rim (${slideEdge})`);
   const grey = preparePixels(px, N, N, { saturation: -1 }), g = mid(grey, 16, 16);
   check(Math.abs(g[0] - g[1]) < 3 && Math.abs(g[1] - g[2]) < 3, `Saturation -1: a grey image (${g})`);
   const flat = mid(preparePixels(px, N, N, { contrast: -1 }), 16, 16);
   check(flat.every(v => Math.abs(v - 128) < 3), `Contrast -1: flat grey (${flat})`);
-  check(blurFraction(0) > 0 && blurFraction(0) < 0.002 && Math.abs(blurFraction(1) - 0.3015) < 1e-9 && blurFraction(0.5) < 0.15, "blur fraction: a touch at 0, 30% of the image at 1, finer low down");
+  check(blurFraction(0) === 0 && Math.abs(blurFraction(1) - 0.3) < 1e-9 && blurFraction(0.5) < 0.15, "blur fraction: none at 0 (0.50.30), 30% of the image at 1, finer low down");
 }
 
 const frag = `precision mediump float;
@@ -269,7 +288,7 @@ const polarRun = opts => page.evaluate(([fs, opts]) => {
 }, [out, opts]);
 const polar = await polarRun({});
 const polarFar = await polarRun({ far: true, near: 0.4 });
-// With Soft Shadows (either patch first): in a shadow (darkness 0.8), what gets through is plain light, not the image.
+// With Soft Shadows (either patch first): in a shadow (darkness 0.8), what gets through came through the image too (0.50.30).
 const softFirst = injectGobo(injectMask(frag)), goboFirst = injectMask(injectGobo(frag));
 const shadowA = await run(1, [0, 3], softFirst, { r: 255, enabled: 1.2 }), shadowB = await run(1, [0, 3], goboFirst, { r: 255, enabled: 1.2 });
 const litSoft = await run(1, [0, 1], goboFirst, { r: 0, enabled: 1.2 });
@@ -337,9 +356,10 @@ else {
   check(isRed(at(tiled, -12, -12)) && isBlue(at(tiled, 12, -12)), `inside the copy: the image (${at(tiled, -12, -12)} / ${at(tiled, 12, -12)})`);
   check(isRed(at(tiled, -62, -12)) && isRed(at(tiled, 38, 38)), `tiled: it repeats every 50 px (${at(tiled, -62, -12)}, ${at(tiled, 38, 38)})`);
   check(isRed(at(single, -12, -12)) && isDark(at(single, -62, -12)) && isDark(at(single, 60, 60)), `single (spotlight): dark outside the image (${at(single, -62, -12)})`);
-  { const just = at(banded, 28, -12), past = at(banded, 45, -12), sharp = at(single, 28, -12);
-    check(!banded.error && just[2] > 120 && just[2] < 250 && isDark(past) && isDark(sharp) && isRed(at(banded, -12, -12)),
-      `Tile Off: past the image's edge it fades out over the blur's band (just past: ${just}; past the band: ${past}; no band: ${sharp})`); }
+  // 0.50.30: the soft edge is centred on the image's edge (half at it), as wide each way as the band.
+  { const inner = at(banded, 19, -12), just = at(banded, 26, -12), past = at(banded, 45, -12), sharp = at(single, 28, -12);
+    check(!banded.error && inner[2] > 170 && just[2] > 60 && just[2] < 200 && isDark(past) && isDark(sharp) && isRed(at(banded, -12, -12)),
+      `Tile Off: a soft edge centred on the image's edge (inside: ${inner}; at it: ${just}; past the band: ${past}; no band: ${sharp})`); }
   const d = at(dimmer, -12, -12), sb4 = at(singleBright, -62, -12);
   check(Math.abs(d[0] - 128) < 8 && d[2] < 20, `Brightness 0.5: half the light through the image (${d})`);
   check(isDark(sb4), `Brightness 4 on a single slide: still dark outside it (${sb4})`);
@@ -347,7 +367,9 @@ else {
   check(b2[0] > 250 && b2[1] > 70 && b2[1] < 100, `Brightness 2: red at full and washing towards white (${b2})`);
   check(w4.every(v => v > 250), `Brightness 4: all white (${w4})`);
   const sa = at(shadowA, -12, -12), sb = at(shadowB, -12, -12), ls = at(litSoft, -12, -12);
-  check([sa, sb].every(p => p.every(v => Math.abs(v - 51) < 6)), `in a shadow: plain light (0.2 of it), no image or brightness, either patch first (${sa} / ${sb})`);
+  // 0.50.30: what a shadow lets through came through the image too (a shadow where the image is dark stays dark).
+  // Here Brightness 3 on red: (1, 0.67, 0.67) × 0.2.
+  check([sa, sb].every(p => Math.abs(p[0] - 51) < 6 && Math.abs(p[1] - 34) < 6 && Math.abs(p[2] - 34) < 6), `in a shadow: 0.2 of the light, through the image (Brightness 3 on red), either patch first (${sa} / ${sb})`);
   check(isRed(ls), `lit, with Soft Shadows: the image (${ls})`);
   const ca = at(cutAll, 12, -12), ch = at(cutHalf, 12, -12);
   check(ca.every(v => v > 250), `pnGoboCut 1 (background layer, Brightness 0): no image, the light as it is (${ca})`);

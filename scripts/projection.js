@@ -43,7 +43,11 @@ export const PROJ_UNIFORMS = () => ({
   // 0.50.26 (kit fx.js 1.9.0): Swirl speed's two readings (turn A, turn B, mix, on); Omni's the same, round the light.
   pnGoboFxD: new Float32Array([0, 0, 0, 0]), pnGoboFlow: new Float32Array([0, 0, 0, 0]),
   // 0.50.27: a spotlight's slide thrown in perspective: the map's denominator w − 1 (u, v, 1 coefficients); 0: flat.
-  pnGoboP: new Float32Array([0, 0, 0])
+  pnGoboP: new Float32Array([0, 0, 0]),
+  // 0.50.30: the texture's own wrap already tiles (or clamps) as Tile says: read it as it is (no fract: no seam line).
+  pnGoboHw: 0,
+  // 0.50.30: Omni's core zooming out with Drift (zoom phase 0-1, on).
+  pnGoboCoreZ: new Float32Array([0, 0])
 });
 
 /** The gobo uniforms alone (point lights' shaders, Volumetrics). */
@@ -77,11 +81,12 @@ ${rest}`;
 }
 
 /**
- * pnGoboRead in this shader's GLSL: textureGrad (ES 3) from the untiled coordinates, else a plain read. Tile Off
- * (0.50.28): read just inside the image's edge (the texture wraps, so its very edge would blend in the far side);
- * pnGoboInside fades it out past the edge.
+ * pnGoboRead in this shader's GLSL: textureGrad (ES 3) from the untiled coordinates, else a plain read.
+ * 0.50.30: when the texture's own wrap already does what Tile says (pnGoboHw: Repeat, Mirror, or clamped at the edge
+ * for Off), it's read as it is: no fract, so no mipmap seam where copies join (a dotted line in a WebGL 1 shader).
+ * Otherwise tiled here, or (Tile Off on a texture that wraps) read just inside the edge.
  */
-const PN_GOBO_AT = "vec2 pnGoboAt(vec2 g) { return pnGoboFxTile > 0.5 ? fxTile(g, pnGoboFxTile) : pnGoboTile > 0.5 ? g : clamp(g, 0.002, 0.998); }";
+const PN_GOBO_AT = "vec2 pnGoboAt(vec2 g) { if (pnGoboHw > 0.5) return g; return pnGoboFxTile > 0.5 ? fxTile(g, pnGoboFxTile) : pnGoboTile > 0.5 ? g : clamp(g, 0.002, 0.998); }";
 const es3Read = tex => `${PN_GOBO_AT}\n` + (tex === "texture"
   ? "vec3 pnGoboRead(sampler2D s, vec2 g, vec2 gd) { return textureGrad(s, pnGoboAt(g), dFdx(gd), dFdy(gd)).rgb; }"
   : `vec3 pnGoboRead(sampler2D s, vec2 g, vec2 gd) { return ${tex}(s, pnGoboAt(g)).rgb; }`);
@@ -105,7 +110,9 @@ uniform sampler2D pnGobo;
 uniform vec4 pnGoboA;
 uniform vec2 pnGoboB;
 uniform float pnGoboTile;
-uniform vec2 pnGoboFx;     // Tile Off: the band past the image's edge where it fades out (image units; 0.50.28), brightness (0-4)
+uniform vec2 pnGoboFx;     // Tile Off: half the width of the image's soft edge (image units; 0.50.30), brightness (0-4)
+uniform float pnGoboHw;    // 0.50.30: 1 = the texture's own wrap tiles (or clamps) as Tile says
+uniform vec2 pnGoboCoreZ;  // 0.50.30: Omni's core zoom with Drift (phase 0-1, on)
 uniform float pnGoboMode;  // 0 through a frame, 1 round the light (Omni)
 uniform vec2 pnGoboPolar;  // Omni: copies round, perspective k (the light's reach / its height: edges stretched)
 uniform vec2 pnGoboMove;   // Omni: spin (turns of one copy), drift (image heights)
@@ -123,7 +130,8 @@ ${fxUniformsGlsl("pnGoboFx")}${FX_WARP_GLSL}
 float pnGoboRadial(float d) { float k = pnGoboPolar.y; return k > 0.01 ? atan(k * d) / atan(k) : d; }
 // Omni's core: images per radius laid flat, about the size of a copy round it where the two blend (a fifth of the
 // radius out: 2π·0.2 / copies across, the radial map's slope up), as the mean of the two.
-float pnGoboCore(float copies, float k) { return sqrt(max(copies, 1.0) / 1.2566 * (k > 0.01 ? k / atan(k) : 1.0)); }
+// 0.50.30: finer still with many copies (past 5: half the size at 24).
+float pnGoboCore(float copies, float k) { return sqrt(max(copies, 1.0) / 1.2566 * (k > 0.01 ? k / atan(k) : 1.0)) * max(1.0, pow(max(copies, 1.0) / 5.0, 0.44)); }
 // Image coordinates at a point of the light's square (0-1 across it).
 // extra: Omni's Swirl speed turn for this reading (radians at the bulb, faded out with the twist).
 vec2 pnGoboUvT(vec2 uv, float extra) {
@@ -142,13 +150,13 @@ vec2 pnGoboUvT(vec2 uv, float extra) {
 vec2 pnGoboUv(vec2 uv) { return pnGoboUvT(uv, pnGoboFlow.w > 0.5 ? pnGoboFlow.x : 0.0); }
 // The warp (kit fx.js: Swirl, then Ripple; fxWarp2: Swirl speed's second reading in gB); k: Ripple's shimmer.
 vec2 pnGoboWarp(vec2 g, out vec2 gB, out float k) { return fxWarp2(g, pnGoboFxA, pnGoboFxB, pnGoboFxC, pnGoboFxD, gB, k); }
-// Tile Off: 1 inside the image, fading out past its edge over pnGoboFx.x (as wide as its blur, 0.50.28: the inside is
-// blurred into black, so the edge is soft both ways).
+// Tile Off: 1 inside the image, 0 outside, a soft edge as wide as its blur centred on the image's edge (0.50.30: the
+// image is blurred with its own edge colours, not into black, so no dark rim inside the edge).
+float pnGoboEdge(float x, float h) { return smoothstep(-h, h, x); }
 float pnGoboInside(vec2 g) {
   if (pnGoboTile > 0.5) return 1.0;
-  float d = max(max(-g.x, g.x - 1.0), max(-g.y, g.y - 1.0));
-  if (d <= 0.0) return 1.0;
-  return pnGoboFx.x > 1e-5 ? 1.0 - smoothstep(0.0, pnGoboFx.x, d) : 0.0;
+  float h = max(pnGoboFx.x, 0.0015);
+  return pnGoboEdge(g.x, h) * pnGoboEdge(1.0 - g.x, h) * pnGoboEdge(g.y, h) * pnGoboEdge(1.0 - g.y, h);
 }
 // One reading of an image at g, tiled here (kit fx.js's fxTile: Repeat and Mirror on every kind of light, 0.50.26;
 // the texture's own wrap alone didn't tile on the canvas). ES 3: the level of detail from g before tiling, so a
@@ -174,6 +182,29 @@ vec3 pnGoboTap(vec2 g, vec2 gd, float d) {
   if (pnGoboFarOn > 0.5) c = mix(c, pnGoboRead(pnGoboFar, g, gd), clamp(d, 0.0, 1.0));
   return c;
 }
+// Omni's core (0.38) at uv, d of the radius out: the image laid flat on the bulb, turned as the copies (Spin) and by
+// Swirl's twist there (extra: Swirl speed's turn), rippled, and zoomed out with Drift (0.50.30: two zooms crossfaded,
+// as the copies round it flow outwards).
+vec3 pnGoboCoreRead(vec2 q, vec2 g0, float d, out float kk) {
+  float k2; vec2 gB2;
+  vec2 g = pnGoboWarp(q + 0.5, gB2, k2);
+  kk = k2;
+  return pnGoboTap(g, g0, d);
+}
+vec3 pnGoboCoreAt(vec2 uv, vec2 g0, float d, float extra, out float kk) {
+  float tw0 = pnGoboOmni.y + extra;
+  float tw = tw0 != 0.0 ? tw0 * (1.0 - smoothstep(0.0, 1.0, d / max(pnGoboOmni.z, 1e-4))) : 0.0;
+  float a = 6.2831853 * pnGoboMove.x / max(pnGoboPolar.x, 1.0) + tw;
+  vec2 q = (uv - 0.5) * 2.0 * pnGoboCore(pnGoboPolar.x, pnGoboPolar.y) / max(pnGoboOmni.x, 0.05);
+  q = vec2(cos(a) * q.x - sin(a) * q.y, sin(a) * q.x + cos(a) * q.y);
+  if (pnGoboCoreZ.y < 0.5) return pnGoboCoreRead(q, g0, d, kk);
+  float f0 = pnGoboCoreZ.x, f1 = fract(f0 + 0.5), wB = 1.0 - abs(2.0 * f1 - 1.0);
+  float kA, kB;
+  vec3 cA = pnGoboCoreRead(q * exp2(-f0), g0, d, kA);
+  vec3 cB = pnGoboCoreRead(q * exp2(-f1), g0, d, kB);
+  kk = mix(kA, kB, wB);
+  return mix(cA, cB, wB);
+}
 vec3 penumbraGobo(vec2 uv, float lit) {
   if (pnGoboOn <= 0.0) return vec3(1.0);
   float k; vec2 gB;
@@ -193,19 +224,22 @@ vec3 penumbraGobo(vec2 uv, float lit) {
     // on the bulb (turning with Spin), and the two blend: the pattern runs through the core instead of a plain disc
     // of its mean colour (which read as a white hot spot). 0.50.28 (kit 1.10.0): it turns the same way as the copies
     // round it, and its images are about their size where the two blend (pnGoboCore), so it follows Copies and Pulse.
+    // 0.50.30: Swirl, Swirl speed, Ripple and Drift move it as they move the copies (pnGoboCoreAt).
     float d = length(uv - 0.5) * 2.0;
     float w = smoothstep(0.06, 0.32, d);
     if (w < 1.0) {
-      float a = 6.2831853 * pnGoboMove.x / max(pnGoboPolar.x, 1.0);
-      vec2 q = (uv - 0.5) * 2.0 * pnGoboCore(pnGoboPolar.x, pnGoboPolar.y) / max(pnGoboOmni.x, 0.05);
-      vec2 lay = vec2(cos(a) * q.x - sin(a) * q.y, sin(a) * q.x + cos(a) * q.y) + 0.5;
-      c = mix(pnGoboTap(lay, g0, d), c, w);
+      float kc;
+      vec3 core = pnGoboCoreAt(uv, g0, d, pnGoboFlow.w > 0.5 ? pnGoboFlow.x : 0.0, kc);
+      if (pnGoboFlow.w > 0.5) { float kc2; core = mix(core, pnGoboCoreAt(uv, g0, d, pnGoboFlow.y, kc2), pnGoboFlow.z); kc = mix(kc, kc2, pnGoboFlow.z); }
+      c = mix(core, c, w);
+      k = mix(kc, k, w);
     }
   }
   float b = pnGoboFx.y * (1.0 + pnGoboNear * (1.0 - smoothstep(0.0, 0.5, dist)));
   vec3 img = (b <= 1.0 ? c * b : mix(min(c * b, vec3(1.0)), vec3(1.0), clamp((b - 1.0) / 3.0, 0.0, 1.0))) * pnGoboInside(g) * k;
-  vec3 f = mix(vec3(1.0), img, pnGoboOn * (1.0 - clamp(pnGoboCut, 0.0, 1.0)));
-  return mix(vec3(1.0), f, clamp(lit, 0.0, 1.0));
+  // 0.50.30: the gobo applies in shadow too (what a shadow lets through came through the image as well): a shadow
+  // where the image is dark no longer shows as plain light.
+  return mix(vec3(1.0), img, pnGoboOn * (1.0 - clamp(pnGoboCut, 0.0, 1.0)));
 }
 `;
 }
@@ -372,6 +406,7 @@ export function setGoboUniforms(u, v) {
   vec("pnGoboFx", [0, 1]); vec("pnGoboPolar", [8, 0]); vec("pnGoboMove", [0, 0]); vec("pnGoboMean", [1, 1, 1]);
   vec("pnGoboA", null); vec("pnGoboB", null);
   vec("pnGoboFxA", [0, 0.8, 0, 1]); vec("pnGoboFxB", [0, 1, 0, -1]); vec("pnGoboFxC", [0.5, 0.5, 1, 1]); vec("pnGoboOmni", [1, 0, 0.8]);
-  vec("pnGoboFxD", [0, 0, 0, 0]); vec("pnGoboFlow", [0, 0, 0, 0]); vec("pnGoboP", [0, 0, 0]);
+  vec("pnGoboFxD", [0, 0, 0, 0]); vec("pnGoboFlow", [0, 0, 0, 0]); vec("pnGoboP", [0, 0, 0]); vec("pnGoboCoreZ", [0, 0]);
   if ("pnGoboFxTile" in u) u.pnGoboFxTile = v.pnGoboFxTile ?? 0;
+  if ("pnGoboHw" in u) u.pnGoboHw = v.pnGoboHw ?? 0;
 }
