@@ -53,7 +53,7 @@ import {
   WEDGE_VERT, WEDGE_VERT_HULL, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
 } from "./soft-geometry.js";
 import {
-  MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, visualized, quality, debugOn, lightBlend, makeCompanion, placeCompanion, brightnessScale, lightAppears, applyFilterLevel
+  MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, visualized, quality, debugOn, lightBlend, makeCompanion, placeCompanion, brightnessScale, lightAppears, applyFilterLevel, BLEND_IDS
 } from "./shared.js";
 
 const FEATURE = "softShadows";
@@ -2153,7 +2153,7 @@ function unitQuad() {
  */
 function maxBlendMode(renderer) {
   if (overlayState.blend != null) return overlayState.blend;
-  const gl = renderer.gl, soft = 7171, keep = 7172;
+  const gl = renderer.gl, soft = BLEND_IDS.overlaySoft, keep = BLEND_IDS.overlayKeep;   // shared.js: never the companion's
   renderer.state.blendModes[soft] = [gl.ONE, gl.ONE, gl.ONE_MINUS_DST_ALPHA, gl.ONE, gl.MAX, gl.FUNC_ADD];
   renderer.state.blendModes[keep] = [gl.ONE, gl.ONE, gl.ZERO, gl.ONE, gl.MAX, gl.FUNC_ADD];
   // Batched objects (Graphics) look blend modes up through these tables.

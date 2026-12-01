@@ -1,4 +1,4 @@
-# Penumbra handoff (0.50.28, 2026-11-30)
+# Penumbra handoff (0.50.29, 2026-12-01)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -162,6 +162,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 20. **0.50.27 (2026-11-30):** tokens under a spotlight's beam get its air (in it: lit, `TOKEN_LIT`); Bounce's colour by Color Intensity; a spotlight's gobo in perspective (`slideFrame`, `pnGoboP`); fine / finer snapping onto the grid (`fineAt`), live from the settings window. **Open: lights adding up** with a directional light (the point light's shadow vanished under it): waiting for the user's console check of the illumination layer (which lights have companions); "close to white" overlaps would be overexposure, a new look to agree. Asked whether Bounce should get a tint back.
 
 21. **0.50.28 (2026-11-30):** Panel kit 1.10.1 (sha256 matched). Its Penumbra items (INSTALL.md "Kit 1.10.0 / 1.10.1 (Penumbra)"): the Brightness row's box `step="any"` (a likely cause of Update doing nothing); a soft Tile Off edge as wide as the blur (`pnGoboInside`, `EDGE_BAND`); Omni's core turning with the copies and sized by Copies (`pnGoboCore`, now in the card too); a Flat lamp's Scale 1 = 8 squares (`FLAT_SQUARES`); the spotlight slide's edge at the soft edge's middle (Penumbra angle both ways); quarter-image snapping (`snapGrid`); Ripple tint's row; Image in its own sub-group above Placement. Already done: `textureGrad` (lights; Volumetrics is WebGL 1 and may keep a faint seam in the air), Omni's Drift sign, `sideGrid`. To check in Foundry: Update after long play, a Tile Off spotlight's edge with Blur, Omni's core with Spin and 3 / 12 copies, a Flat lamp's size, Cone / Penumbra angle on a gobo, the card's quarter snaps. **Still open (unchanged): lights adding up** with a directional light: waiting for the user's console check; "close to white" overlaps; Bounce tint; Foundry checks for 0.50.21–0.50.28; master checklist "seen:" entries for kits 1.6.4–1.10.1.
+
+22. **0.50.29 (2026-12-01):** Lights add up fixed with Soft Shadows on: the companions' blend mode (7172) was the same number as the shadow overlay's MAX mode, so companions drew brightest-wins (the user's console check showed every light with its companion; the shadow vanished under any light type, Bounce off too). Now `BLEND_IDS` in shared.js (companion 7181). To check in Foundry: the pillar shadow under a second light, overlaps brighter; Lighting Multiplier (0.3) may want retuning now that lights really add. Still open: \"close to white\" overlaps (overexposure, a new look to agree), Bounce tint, Foundry checks for 0.50.21–0.50.29, master checklist \"seen:\" entries for kits 1.6.4–1.10.1.
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 

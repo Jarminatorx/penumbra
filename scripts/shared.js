@@ -120,12 +120,18 @@ export function applyFilterLevel(src, shaders) {
  * itself then draws as core does (MAX). A light alone looks as in core; over another, out = max(s, t + k·s·(1 − t))
  * (as shares of the room above the darkness): 0 core, 1 eased (two half lights: three quarters). Never darker.
  */
-const COMPANION_BLEND = 7172;
+/**
+ * Penumbra's own blend mode numbers, in one place (0.50.29): the companion's was 7172, the same number as Soft
+ * Shadows' overlay's MAX mode, so once the overlay had drawn, every companion drew brightest-wins and Lights add up
+ * did nothing (a light's shadow vanished under any other light).
+ */
+export const BLEND_IDS = Object.freeze({ overlaySoft: 7171, overlayKeep: 7172, companion: 7181 });
+const COMPANION_BLEND = BLEND_IDS.companion;
 export function companionBlendMode(renderer) {
   const modes = renderer.state.blendModes;
-  if (!modes[COMPANION_BLEND]) {
+  if (!modes[COMPANION_BLEND] || modes[COMPANION_BLEND]._pn !== "companion") {
     const gl = renderer.gl;
-    modes[COMPANION_BLEND] = [gl.ONE_MINUS_DST_COLOR, gl.ONE, gl.ZERO, gl.ONE];
+    modes[COMPANION_BLEND] = Object.assign([gl.ONE_MINUS_DST_COLOR, gl.ONE, gl.ZERO, gl.ONE], { _pn: "companion" });
     const pm = globalThis.PIXI?.utils?.premultiplyBlendMode;
     if (pm) { pm[0][COMPANION_BLEND] = COMPANION_BLEND; pm[1][COMPANION_BLEND] = COMPANION_BLEND; }
   }
