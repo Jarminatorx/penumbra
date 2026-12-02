@@ -517,6 +517,40 @@ check(sealed < 0.002, `sealed room: no bounce from the directional light (max me
   fs.writeFileSync(lookOut, Buffer.from(png.split(",")[1], "base64"));
   console.log(`look sheet: ${lookOut}`);
 }
+// 6c''' (0.50.31). With another dark place that has no shape of its own (four walls crossing like a "#", not meeting at
+//      their ends) elsewhere, the pillar's mask is still its shape: only the shapeless place is grown (it made every
+//      pillar's mask grow from its cells: dark blobs outside pillars in the user's scene). Walls are now cut where they
+//      cross, so the "#" has a shape too.
+{
+  const cx = 30 * g, cy = 44.5 * g, r = 0.45 * g;
+  const pillar = [[cx - r, cy - r, cx + r, cy - r], [cx + r, cy - r, cx + r, cy + r], [cx + r, cy + r, cx - r, cy + r], [cx - r, cy + r, cx - r, cy - r]]
+    .map(([ax, ay, bx, by]) => ({ ax, ay, bx, by, block: 1 }));
+  const hx = 50 * g, hy = 20 * g, s = 0.6 * g, e = 1.2 * g;
+  const hash = [[hx - e, hy - s, hx + e, hy - s], [hx - e, hy + s, hx + e, hy + s], [hx - s, hy - e, hx - s, hy + e], [hx + s, hy - e, hx + s, hy + e]]
+    .map(([ax, ay, bx, by]) => ({ ax, ay, bx, by, block: 1 }));
+  const R = 4 * g;
+  const polys = [[cx - R, cy - R, cx + R, cy - R, cx + R, cy - r, cx - R, cy - r], [cx - R, cy + r, cx + R, cy + r, cx + R, cy + R, cx - R, cy + R],
+    [cx - R, cy - r, cx - r, cy - r, cx - r, cy + r, cx - R, cy + r], [cx + r, cy - r, cx + R, cy - r, cx + R, cy + r, cx + r, cy + r]];
+  await reset();
+  await run([{ kind: "flat", polygons: polys, color: [1, 1, 1] }], [...fieldWalls(), ...pillar, ...hash], SETTLE);
+  const res = await page.evaluate(({ cx, cy, r, g, hx, hy, s }) => {
+    const f = T.field, rr = f.renderer, tex = f.showShader.uniforms.uDarkFine;
+    if (!tex || tex === PIXI.Texture.EMPTY) return { none: true };
+    const W = f.lineScale * f.w, H = f.lineScale * f.h, rt = PIXI.RenderTexture.create({ width: W, height: H });
+    rr.render(new PIXI.Sprite(tex), { renderTexture: rt, clear: true });
+    const px = rr.extract.pixels(rt); rt.destroy(true);
+    const fpx = f.px / f.lineScale;
+    let outside = 0, hashDark = 0;
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const x = (i + 0.5) * fpx, y = (j + 0.5) * fpx, dark = px[(j * W + i) * 4] > 127;
+      const d = Math.max(Math.abs(x - cx), Math.abs(y - cy));
+      if (d > r + 0.1 * g && d < r + 1.5 * g && dark) outside++;
+      if (Math.max(Math.abs(x - hx), Math.abs(y - hy)) < s - 0.15 * g && dark) hashDark++;
+    }
+    return { outside, hashDark, info: (f.darkInfo ?? []).map(d => d.shape) };
+  }, { cx, cy, r, g, hx, hy, s });
+  check(!res.none && res.outside === 0 && res.hashDark > 0 && res.info.length >= 2 && res.info.every(v => v !== null), `a shapeless dark place elsewhere: the pillar's mask still stays inside (${res.outside} fine cells dark outside; the "#" middle dark: ${res.hashDark}; shapes ${JSON.stringify(res.info)})`);
+}
 await browser.close();
 
 // Contact sheet: lit areas yellow, the field blue (as bounce-big's sheet: areas blue by lift).

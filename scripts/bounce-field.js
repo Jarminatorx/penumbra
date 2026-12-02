@@ -48,6 +48,44 @@ export const FIELD = {
 
 import { buildWallGraph } from "./soft-geometry.js";
 
+/**
+ * Segments cut where they cross each other or one ends on another's middle (0.50.31), so the wall graph finds the
+ * closed shapes they make. Exported for tests.
+ */
+export function splitAtCrossings(segs, eps = 0.5) {
+  const cuts = segs.map(() => []);
+  const n = segs.length;
+  for (let i = 0; i < n; i++) {
+    const p = segs[i], rx = p.bx - p.ax, ry = p.by - p.ay;
+    const pl = Math.hypot(rx, ry);
+    if (!(pl > 0)) continue;
+    const px0 = Math.min(p.ax, p.bx) - eps, px1 = Math.max(p.ax, p.bx) + eps, py0 = Math.min(p.ay, p.by) - eps, py1 = Math.max(p.ay, p.by) + eps;
+    for (let j = i + 1; j < n; j++) {
+      const q = segs[j];
+      if (Math.max(q.ax, q.bx) < px0 || Math.min(q.ax, q.bx) > px1 || Math.max(q.ay, q.by) < py0 || Math.min(q.ay, q.by) > py1) continue;
+      const sx = q.bx - q.ax, sy = q.by - q.ay, ql = Math.hypot(sx, sy);
+      if (!(ql > 0)) continue;
+      const den = rx * sy - ry * sx;
+      if (Math.abs(den) < 1e-9) continue;   // parallel: nothing to cut
+      const wx = q.ax - p.ax, wy = q.ay - p.ay;
+      const t = (wx * sy - wy * sx) / den, u = (wx * ry - wy * rx) / den;
+      const et = eps / pl, eu = eps / ql;
+      if (t < -et || t > 1 + et || u < -eu || u > 1 + eu) continue;
+      if (t > et && t < 1 - et) cuts[i].push(t);
+      if (u > eu && u < 1 - eu) cuts[j].push(u);
+    }
+  }
+  const out = [];
+  segs.forEach((s, i) => {
+    const ts = [0, ...cuts[i].sort((a, b) => a - b), 1];
+    for (let k = 0; k + 1 < ts.length; k++) {
+      if (ts[k + 1] - ts[k] < 1e-6) continue;
+      out.push({ ax: s.ax + (s.bx - s.ax) * ts[k], ay: s.ay + (s.by - s.ay) * ts[k], bx: s.ax + (s.bx - s.ax) * ts[k + 1], by: s.ay + (s.by - s.ay) * ts[k + 1] });
+    }
+  });
+  return out;
+}
+
 const VERT = `
 precision highp float;
 attribute vec2 aVertexPosition;
@@ -1483,7 +1521,9 @@ export class BounceField {
     // fine dark mask (the mask grown on the GPU from the cells stepped round corners on some GPUs: dark squares
     // outside a pillar, a grey one in its core).
     try {
-      this.placeFaces = buildWallGraph(segments.filter(s => (s.block ?? 1) >= 0.99).map(s => ({ ax: s.ax, ay: s.ay, bx: s.bx, by: s.by }))).faces;
+      // 0.50.31: walls cut where they cross or one ends on another (a "#", a wall run past a corner): those closed
+      // places had no shape, and were grown on the GPU instead (dark blobs past a pillar's walls on some GPUs).
+      this.placeFaces = buildWallGraph(splitAtCrossings(segments.filter(s => (s.block ?? 1) >= 0.99).map(s => ({ ax: s.ax, ay: s.ay, bx: s.bx, by: s.by })))).faces;
     } catch { this.placeFaces = []; }
     this.darkKey = null;
   }
@@ -1554,6 +1594,9 @@ export class BounceField {
     // Each dark place's own shape (0.50.6): the smallest closed shape round one of its cells, about its size.
     const faces = this.placeFaces ?? [], shapes = [];
     let faceless = false;
+    // 0.50.31: only places with no shape of their own are grown on the GPU (one such place, walls crossing, made every
+    // pillar's mask grow from its cells: the dark blobs outside pillars at most Qualities).
+    const seed = new Uint8Array(w * h * 4);
     this.darkInfo = [];
     for (const [root, cells] of members) {
       const isLit = lit.has(root);
@@ -1566,7 +1609,10 @@ export class BounceField {
         }
         if (face && face.area > 1.5 * cells.length * px * px + 4 * px * px) face = null;
       }
-      if (!isLit) { if (face) shapes.push(face.points); else faceless = true; }
+      if (!isLit) {
+        if (face) shapes.push(face.points);
+        else { faceless = true; for (const a of cells) { seed[a * 4] = 255; seed[a * 4 + 3] = 255; } }
+      }
       if (cells.length <= 64) this.darkInfo.push({ cells: cells.length, dark: !isLit, shape: face ? Math.round(face.area / (this.gridSize * this.gridSize) * 100) / 100 : null, litBy: litBy.get(root) ?? null });
     }
     if (!this.dark) { this.showShader.uniforms.uDarkFine = PIXI.Texture.EMPTY; return; }
@@ -1588,11 +1634,13 @@ export class BounceField {
     if (!faceless) { drawShapes(this.DF[0]); this.showShader.uniforms.uDarkFine = this.DF[0]; return; }
     // A dark place walls close off without making a shape of their own (walls crossing, not meeting): as before, seeded
     // from the cells and grown a fine cell at a time (a cell across: lineScale + 2); the shapes on top.
+    this.darkSeed?.destroy(true);
+    this.darkSeed = PIXI.Texture.fromBuffer(seed, w, h, { scaleMode: PIXI.SCALE_MODES.NEAREST });
     const ds = this.darkSeedShader.uniforms;
-    ds.uDarkCells = this.dark; ds.uNear = this.N[this.ncur]; ds.uSegs = this.segs;
+    ds.uDarkCells = this.darkSeed; ds.uNear = this.N[this.ncur]; ds.uSegs = this.segs;
     this.renderer.render(this.darkSeedMesh, { renderTexture: this.DF[0], clear: true });
     const dg = this.darkGrowShader.uniforms;
-    dg.uNear = this.N[this.ncur]; dg.uSegs = this.segs; dg.uDarkCells = this.dark;
+    dg.uNear = this.N[this.ncur]; dg.uSegs = this.segs; dg.uDarkCells = this.darkSeed;
     let cur = 0;
     for (let i = 0; i < this.lineScale + 2; i++) {
       dg.uT = this.DF[cur];
@@ -1634,7 +1682,7 @@ export class BounceField {
   destroy() {
     for (const t of [this.E, this.F, this.F2, this.W, this.L, ...this.M, ...this.D, this.lum, this.FE, this.FW, this.FC, ...this.FG, this.FD, this.FU, ...this.N]) t.destroy(true);
     if (this.segs !== PIXI.Texture.EMPTY) this.segs.destroy(true);
-    this.jumpMesh.destroy(); this.nearQuad.destroy(); this.EF.destroy(true); this.FS.forEach(t => t.destroy(true)); this.DF.forEach(t => t.destroy(true)); this.dark?.destroy(true); this.darkSeedMesh.destroy(); this.darkGrowMesh.destroy();
+    this.jumpMesh.destroy(); this.nearQuad.destroy(); this.EF.destroy(true); this.FS.forEach(t => t.destroy(true)); this.DF.forEach(t => t.destroy(true)); this.dark?.destroy(true); this.darkSeed?.destroy(true); this.darkSeedMesh.destroy(); this.darkGrowMesh.destroy();
     this.showMesh.destroy(); this.blurMesh.destroy(); this.ES.forEach(t => t.destroy(true)); this.liftMesh.destroy(); this.liftQuad.destroy();
     if (this.splatMesh) { this.splatMesh.destroy(); this.splatGeom?.destroy(); }
     for (const m of [this.softMesh, this.stepMesh, this.wallsMesh, this.dispMesh, this.lumMesh, this.copyMesh, this.encMesh, this.farStepMesh, this.farDispMesh, this.upsMesh]) m.destroy();

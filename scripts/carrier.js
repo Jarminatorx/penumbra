@@ -108,6 +108,28 @@ export function installLightIcons() {
   // 0.39 kept a carrier light's drag copy unrendered (AmbientLight#clone wrapper) until peelLight tidied it; in
   // Foundry the copy then stayed invisible for the whole drag (0.41). Removed: the copy's radius circle is hidden
   // on its first tidy instead (peelLight, below).
+  // 0.50.31: and again just before every frame is drawn while a light is dragged: core adds the copy's radius circle
+  // between our tidies at a drag's start (the user still saw it for one frame on spotlights and directional lights).
+  const ticker = globalThis.PIXI?.Ticker?.shared;
+  ticker?.add?.(guardDragCopies, null, (globalThis.PIXI?.UPDATE_PRIORITY?.LOW ?? -25) + 1);
+}
+
+/** Drag copies of carrier lights: their radius circle and stray children hidden before the frame is drawn. */
+function guardDragCopies() {
+  const copies = globalThis.canvas?.lighting?.preview?.children;
+  if (!copies?.length) return;
+  const all = [];
+  for (const c of copies) { all.push(c); const o = c?._original ?? globalThis.canvas?.lighting?.get?.(c?.document?.id); if (o && o !== c) all.push(o); }
+  for (const light of all) {
+    try {
+      if (!light?.document || light.destroyed || !isCarrierKind(lightKind(light.document))) continue;
+      hideAround(light.field, light.controlIcon);
+      for (const c of light.children ?? []) {
+        if (c === light.controls || c === light.field || c === light._penumbraMark || c === light._penumbraIcon || isTooltip(light, c)) continue;
+        if (!c._penumbraHidden) hideBit(c);
+      }
+    } catch { /* next frame */ }
+  }
 }
 
 /** Spotlights (and their targets) and directional lights while their feature runs: Penumbra draws their markers. */

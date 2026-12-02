@@ -401,7 +401,9 @@ else {
   applyFilterLevel(src);
   check(bg.uniforms.pnGoboCut === 1 && il.uniforms.pnGoboCut === 0 && co.uniforms.pnGoboCut === 0, `Brightness 0: background layer's gobo cut, the others kept (${[bg, il, co].map(s => s.uniforms.pnGoboCut)})`);
   src.data.luminosity = 0.5; applyFilterLevel(src, [bg]);
-  check(bg.uniforms.pnGoboCut === 0, `Brightness 0.5: the background's gobo whole (${bg.uniforms.pnGoboCut})`);
+  // 0.50.31: the background layer never takes the gobo (a gobo is light: it blends with other lights, its dark parts
+  // only take away this light).
+  check(bg.uniforms.pnGoboCut === 1, `Brightness 0.5: the background layer still without the gobo (${bg.uniforms.pnGoboCut})`);
 }
 console.log(fails ? `gobo: ${fails} FAILED` : `gobo: ${passes} passed`);
 process.exit(fails ? 1 : 0);

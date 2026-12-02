@@ -1,4 +1,4 @@
-# Penumbra handoff (0.50.30, 2026-12-01)
+# Penumbra handoff (0.50.31, 2026-12-01)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -166,6 +166,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 22. **0.50.29 (2026-12-01):** Lights add up fixed with Soft Shadows on: the companions' blend mode (7172) was the same number as the shadow overlay's MAX mode, so companions drew brightest-wins (the user's console check showed every light with its companion; the shadow vanished under any light type, Bounce off too). Now `BLEND_IDS` in shared.js (companion 7181). To check in Foundry: the pillar shadow under a second light, overlaps brighter; Lighting Multiplier (0.3) may want retuning now that lights really add. Still open: \"close to white\" overlaps (overexposure, a new look to agree), Bounce tint, Foundry checks for 0.50.21–0.50.29, master checklist \"seen:\" entries for kits 1.6.4–1.10.1.
 
 23. **0.50.30 (2026-12-01):** the user's third round of gobo notes: motion clocks (`motionTimes`: Spin and the others carry on when a speed changes), the card's colour by Color Intensity, Drift dimmed with Tile Off, Blur / Brightness / Strength under Image (window matches), the window's Reset to default (`setPanelDefault`), Tile Off's edge without a dark rim (clamped blur and texture, centred soft edge), spotlight gobos unblurred by the bulb (sharp at Blur 0, any Penumbra angle; built-ins at 1024; anisotropic), no tile seam (`pnGoboHw`: the texture's own wrap), the gobo in shadows too, Omni's core (smaller with many copies; Swirl, Ripple, Drift). Asked of the Panel kit: slower Pulse speed (slide the range down), Ripple size up to 20. **Open: Bounce's dark marks beside the pillar** at most Qualities except High / Auto (the user's screenshots): not reproduced in the bounce-field test scenes; asked for `api.bounce.diagnose().field.closedPlaces` with them showing. Still open: "close to white" overlaps, Bounce tint, Lighting Multiplier retune, Foundry checks for 0.50.21–0.50.30.
+
+24. **0.50.31 (2026-12-01):** the user confirmed 0.50.30's gobo fixes. Gobos are light (background layer never takes the gobo: `pnGoboCut` 1); Bounce's blobs past pillars (walls cut where they cross, `splitAtCrossings`; only shapeless places grown); the drag flash (`guardDragCopies`); a Lights add up test scene (`test/scenes/lights-add-macro.js`). **Proposed, waiting for the user:** the bulb's blur on gobos reworked (sharp where the light points, softening with distance by Bulb Size ÷ height, sharp + soft copy crossfaded, no new controls). Still open: Bounce tint, Lighting Multiplier retune, Foundry checks.
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 

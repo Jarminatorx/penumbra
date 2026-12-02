@@ -109,7 +109,12 @@ export function applyFilterLevel(src, shaders) {
   for (const sh of list) {
     const u = sh?.uniforms;
     if (!u || !("pnGoboCut" in u)) continue;
-    u.pnGoboCut = isBackgroundShader(src, sh) ? 1 - level : 0;
+    // 0.50.31: the background layer never takes the gobo (it painted the image over the scene, other lights
+    // included: dark parts of the image darkened them, its colours laid on top). The light's own layers carry it,
+    // so a gobo is light: it blends with other lights (Lights add up, Lighting Multiplier) and its dark parts only
+    // take away this light. `level` kept for readers (api.filterLevel).
+    void level;
+    u.pnGoboCut = isBackgroundShader(src, sh) ? 1 : 0;
   }
 }
 
