@@ -52,20 +52,34 @@ export function lightBlend() {
 }
 
 /**
- * A light's brightness on the curve (0.50, general.brightnessAt = L): the share of its light above the darkness
- * it shows, × this, from its Brightness (Luminosity) v. Wanted: v^p with p so that 0.5 gives L (L 0.25: v², 1 stays
- * full). Core already gives 2v up to 0.5 (and full above, overexposing the map past that): the factor is
- * v^p ÷ min(1, 2v), never past 1. L = 1: 1 everywhere (core).
+ * A light's level (0.50.32), from its Brightness (Luminosity) v and Lighting Multiplier (general.brightnessAt = L):
+ * how much light it gives, where 1 shows the map at its own colours and above 1 overexposes it (exposure.js).
+ * Up to 0.5 as before: v^p, with 0.5 giving L (L 1: core's 2v). Above 0.5 one stop (×2) per 0.25 of Brightness:
+ * L × 4^(2v − 1), so Brightness 1 gives 4 × L (Multiplier 0.5: 2, twice the map's colours; 0.25: the map itself).
  */
-export function brightnessScale(v) {
+export function lightLevel(v) {
   let L = 1;
   try { L = Number(previewedSetting("general.brightnessAt")); } catch { /* not registered (tests) */ }
-  if (!(L > 0) || L >= 1) return 1;
+  if (!(L > 0)) L = 1;
+  L = Math.min(1, L);
+  v = Number(v);
+  if (!Number.isFinite(v)) v = 0.5;
+  v = Math.min(1, v);
+  if (!(v > 0)) return 0;
+  if (v <= 0.5) return L >= 1 ? 2 * v : Math.pow(v, Math.log(L) / Math.log(0.5));
+  return L * Math.pow(4, 2 * v - 1);
+}
+
+/**
+ * A light's brightness on the curve (0.50; 0.50.32 from lightLevel): the share of its light above the darkness it
+ * shows, × this. Core gives min(1, 2v); this makes it min(1, lightLevel(v)). Never past 1 (what's past full is
+ * Penumbra's overexposure, exposure.js).
+ */
+export function brightnessScale(v) {
   v = Number(v);
   if (!Number.isFinite(v)) v = 0.5;
   if (!(v > 0)) return 0;
-  const p = Math.log(L) / Math.log(0.5);
-  return Math.min(1, Math.max(0, Math.pow(Math.min(1, v), p) / Math.min(1, 2 * v)));
+  return Math.min(1, Math.max(0, Math.min(1, lightLevel(v)) / Math.min(1, 2 * Math.min(1, v))));
 }
 
 /**
@@ -130,7 +144,7 @@ export function applyFilterLevel(src, shaders) {
  * Shadows' overlay's MAX mode, so once the overlay had drawn, every companion drew brightest-wins and Lights add up
  * did nothing (a light's shadow vanished under any other light).
  */
-export const BLEND_IDS = Object.freeze({ overlaySoft: 7171, overlayKeep: 7172, companion: 7181 });
+export const BLEND_IDS = Object.freeze({ overlaySoft: 7171, overlayKeep: 7172, companion: 7181, exposureAdd: 7182 });
 const COMPANION_BLEND = BLEND_IDS.companion;
 export function companionBlendMode(renderer) {
   const modes = renderer.state.blendModes;

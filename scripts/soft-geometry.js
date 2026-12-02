@@ -1024,7 +1024,9 @@ float penumbraVisibility(vec2 uv) {
     add = `
 uniform float penumbraAdd;   // 0: as core; > 0: drawn as the light's companion, its share × this
 uniform float penumbraLevelCut; // 0.50: the light's part above the darkness × (1 − this) (Brightness on its curve; 0 = core)
+uniform float penumbraExpo;  // 0.50.32: > 0: drawn into the overexposure's sum (exposure.js): its shape × this, in every channel
 vec3 penumbraMix(vec3 bg, vec3 c, float d) {
+  if (penumbraExpo > 0.0) return vec3(clamp(d * max(c.r, max(c.g, c.b)), 0.0, 1.0) * penumbraExpo);
   vec3 m = bg + (mix(bg, c, d) - bg) * (1.0 - penumbraLevelCut);
   if (penumbraAdd <= 0.0) return m;
   return clamp(max(m - bg, vec3(0.0)) / max(vec3(1.0) - bg, vec3(1e-3)), 0.0, 1.0) * penumbraAdd;
@@ -1033,5 +1035,7 @@ vec3 penumbraMix(vec3 bg, vec3 c, float d) {
   }
   // penumbraTintCut (0.50): the coloration layer's tint × (1 − this): the light's level on the Brightness curve
   // (0 = core: a shader built without it, unset, is left as it was).
-  return `${src.slice(0, mainIdx)}${glsl}\nuniform float penumbraTintCut;${add}\n${body}\n  ${out}.rgb *= 1.0 - penumbraTintCut;\n  ${out} *= penumbraVisibility(vUvs);\n${src.slice(close)}`;
+  // 0.50.32: drawn into the overexposure's sum, its alpha carries the same (the sum keeps the brightest there).
+  const expo = add ? `\n  if (penumbraExpo > 0.0) ${out}.a = ${out}.r;` : "";
+  return `${src.slice(0, mainIdx)}${glsl}\nuniform float penumbraTintCut;${add}\n${body}\n  ${out}.rgb *= 1.0 - penumbraTintCut;\n  ${out} *= penumbraVisibility(vUvs);${expo}\n${src.slice(close)}`;
 }

@@ -169,6 +169,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 24. **0.50.31 (2026-12-01):** the user confirmed 0.50.30's gobo fixes. Gobos are light (background layer never takes the gobo: `pnGoboCut` 1); Bounce's blobs past pillars (walls cut where they cross, `splitAtCrossings`; only shapeless places grown); the drag flash (`guardDragCopies`); a Lights add up test scene (`test/scenes/lights-add-macro.js`). **Proposed, waiting for the user:** the bulb's blur on gobos reworked (sharp where the light points, softening with distance by Bulb Size ÷ height, sharp + soft copy crossfaded, no new controls). Still open: Bounce tint, Lighting Multiplier retune, Foundry checks.
 
+25. **0.50.32 (2026-12-01):** overexposure that adds up (the user picked "option C": overlaps spill over into overexposure). `lightLevel` (one stop per 0.25 of Brightness above 0.5, × the Multiplier), scripts/exposure.js (a half-size sum of every light's level; one screen draw in the background layer, scene × the total past 1; Foundry's own `exposure` off for the lights counted). To check in Foundry: the six-light scene blows out in the middle, the flash bomb, Brightness 0.75 at Multiplier 0.5 still matches the map, `diagnose().exposure`. Next: the gobo bulb-blur rework (already agreed in principle). Still open: Bounce tint, Foundry checks.
+
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 
 Full detail per version in NOTES.md. In short:

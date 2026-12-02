@@ -45,6 +45,7 @@
  */
 
 import { scalesFor } from "./motion.js";
+import * as exposure from "./exposure.js";
 import { getWallBounds, wallBoundsProvider } from "./compat/wall-bounds.js";
 import { floorOf } from "./compat/enhanced-wall-height.js";
 import { tokenHeight as tokenHeightOf } from "./follow.js";
@@ -162,6 +163,7 @@ export function init() {
   Hooks.on("penumbraSettingsPreview", key => { if (!key || key === "general.lightBlend" || key === "general.brightnessAt") reblend(); });
 
   patchLightSource();
+  exposure.init();
   patchDetection();
   patchFieldOutline();
   installHooks();
@@ -2633,7 +2635,7 @@ const shaderFailures = {};
 /** How often a mesh got its shader swapped at draw time (for diagnose()). */
 const shaderSwaps = { count: 0 };
 
-const MASK_UNIFORMS = () => ({ penumbraMask: PIXI.Texture.WHITE, penumbraEnabled: 0, penumbraRect: new Float32Array([0, 0, 1, 1]), penumbraAdd: 0, penumbraLevelCut: 0, penumbraTintCut: 0 });
+const MASK_UNIFORMS = () => ({ penumbraMask: PIXI.Texture.WHITE, penumbraEnabled: 0, penumbraRect: new Float32Array([0, 0, 1, 1]), penumbraAdd: 0, penumbraExpo: 0, penumbraLevelCut: 0, penumbraTintCut: 0 });
 
 /**
  * The fragment source a shader class builds. v14 builds it in the static
@@ -2775,7 +2777,7 @@ function diagnose(source) {
     sweeps: (st?.sweeps ?? []).map(({ flat, ...rest }) => rest),
     spec: st?.spec ? { x: Math.round(st.spec.x), y: Math.round(st.spec.y), bulb: Math.round(st.spec.bulb), range: Math.round(st.spec.range), rect: st.spec.rect.map(Math.round), hull: st.spec.hull, detect: st.spec.detect, heights: st.spec.heights } : null,
     maskRect: st?.uvRect ? [...st.uvRect].map(v => +v.toFixed(4)) : null,
-    failures: { ...shaderFailures }, drawSwaps: shaderSwaps.count, layers: {},
+    failures: { ...shaderFailures }, drawSwaps: shaderSwaps.count, layers: {}, exposure: exposure.diagnose(),
     perf: perfReport()
   };
   for (const [name, layer] of Object.entries(source.layers ?? {})) {

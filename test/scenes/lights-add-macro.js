@@ -1,9 +1,9 @@
-// Penumbra – Lights add up test scene (0.50.31). Paste into a Script macro and run it as GM.
+// Penumbra – Lights add up test scene (0.50.31; 0.50.32 overexposure). Paste into a Script macro and run it as GM.
 // Six plain white point lights at Brightness 0.5, in a ring, each reaching past the middle, so the middle is lit by
 // all six, the rings round it by fewer. No walls, darkness 1. Sets Lighting Multiplier 0.5 and Lights add up 1 (put
 // them back in Game Settings → Penumbra afterwards if you want them otherwise).
-// What to see: one light alone is half way (0.5); where two overlap 0.75, three 0.88, … all six 0.98: close to white,
-// never past it (Lights add up eases each light into what's left: 1 − 0.5^n).
+// What to see: one light alone is half way (0.5); where two overlap about the floor's own grey; three brighter than
+// the floor; all six blown out to white (their levels add: 6 × 0.5 = 3 times the floor's colour).
 // Run it again for a fresh copy.
 (async () => {
   if (!game.user.isGM) return ui.notifications.warn("Lights add up test: GM only.");
