@@ -182,7 +182,10 @@ export function init() {
       if (!source?.data || !shouldSoften(source)) return null;
       const cfg = lightConfig(source, { still: true });
       if (angularSize(source)) return { deg: cfg.size };
-      return { px: Math.min(cfg.size * canvas.dimensions.size, 0.95 * sourceRadius(source)) };
+      // 0.50.34: and its height above its floor (px; null without one), for how a gobo softens with distance.
+      const hz = lightHeights(source);
+      const h = hz?.z != null ? (hz.z - hz.floor) * pxPerUnit() : null;
+      return { px: Math.min(cfg.size * canvas.dimensions.size, 0.95 * sourceRadius(source)), h: h > 0 ? h : null };
     } catch { return null; }
   };
   softHooks.maskOf = source => {
@@ -2503,9 +2506,9 @@ function drawStatic(renderer, target, job) {
   }
 }
 
-/** Alpha must be 1 with red: PIXI premultiplies the clear colour by its alpha. */
+/** Alpha must be 1 with red: PIXI premultiplies the clear colour by its alpha. Dark here is sealed too (blue, 0.50.34). */
 function setClearColor(rt, red) {
-  const c = [red, 0, 0, red];
+  const c = [red, 0, red, red];
   const base = rt.baseTexture;
   if (base.clear?.setValue) base.clear.setValue(c);
   else base.clearColor = c;

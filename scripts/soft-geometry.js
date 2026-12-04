@@ -966,7 +966,8 @@ void main() {
 
 export const FILL_FRAG = `
 precision mediump float;
-void main() { gl_FragColor = vec4(1.0, 0.0, 0.0, 1.0); }
+// R: dark. B (0.50.34): sealed off (a closed room the light is outside of): no light at all, whatever its shadow darkness.
+void main() { gl_FragColor = vec4(1.0, 0.0, 1.0, 1.0); }
 `;
 
 /**
@@ -1010,7 +1011,12 @@ float penumbraLit(vec2 uv) {
 float penumbraVisibility(vec2 uv) {
   if (penumbraEnabled < 0.5) return 1.0;
   // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
-  return mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
+  // (that share is light coming round a wall; a sealed room has no way round).
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
+  return v * (1.0 - ${tex}(penumbraMask, q).b);
 }
 `;
   // Lights adding up (0.49): Foundry's illumination ends with mix(darkness, light, depth) and keeps the brightest

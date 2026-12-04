@@ -10,6 +10,15 @@ const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PATH ?? "playwright");
 let fails = 0, passes = 0;
 const check = (ok, msg) => { if (ok) passes++; else { fails++; console.log("FAIL", msg); } };
+const { lampSoften, lampMix, GOBO_BULB_SHARE } = await import("../scripts/gobo.js");
+{
+  // 0.50.34: a lamp's bulb blurs its gobo by how much further the light travels than straight down.
+  const lamp = lampSoften({ px: 50, h: 300 }, 600, 600, 100), low = lampSoften({ px: 50, h: 100 }, 600, 600, 100), none = lampSoften({ px: 50 }, 600, 600, 100);
+  const want = GOBO_BULB_SHARE * 100 * (Math.hypot(300, 600) / 300 - 1) / 600;
+  check(Math.abs(lamp.far / want - 1) < 0.1 && lamp.k === 2, `lamp gobo: the blurred image as at the light's edge (${lamp.far.toFixed(4)} ≈ ${want.toFixed(4)}), k = R ÷ h`);
+  check(low.far > lamp.far && none.far >= low.far && lampSoften(null, 600, 600).far === 0 && lampSoften({ px: 0, h: 300 }, 600, 600).far === 0, "lower lamps blur more; no bulb, no blur; no height counts as one square up");
+  check(lampMix(0, 2) === 0 && Math.abs(lampMix(1, 2) - 1) < 1e-9 && lampMix(0.25, 2) < 0.15 && lampMix(0.5, 2) < 0.5, `sharp under the lamp, growing slowly then faster (${[0.25, 0.5, 0.75].map(d => lampMix(d, 2).toFixed(2))})`);
+}
 const doc = gobo => ({ flags: { penumbra: { gobo } } });
 const dflt0 = () => goboConfig(doc({ image: "window" }));
 
@@ -383,8 +392,9 @@ else {
     check(isRed(p1) && isBlue(p2) && isRed(p3) && isBlue(p4) && isRed(cl) && isBlue(cr), `Omni: the image twice round, by angle; through the core, the image laid flat (no plain disc) (${[p1, p2, p3, p4, cl, cr].map(q => q.join(",")).join(" | ")})`);
     // 0.39: towards the edge the softer copy takes over; near the light the image is lifted.
     const fEdge = at(polarFar, 88, 30), fMid = at(polarFar, 45, 15), fCore = at(polarFar, -5, 0);
-    check(fEdge[1] > 200 && fEdge[0] < 60 && fMid[1] > 80 && fMid[1] < 200 && fCore[1] < 60,
-      `near and far images: the far one (green here) at the light's edge, half-mixed halfway, barely at the core (${[fEdge, fMid, fCore].map(q => q.join(",")).join(" | ")})`);
+    // 0.50.34: along the bulb's curve (no height given: d²), so a quarter of it halfway out.
+    check(fEdge[1] > 200 && fEdge[0] < 60 && fMid[1] > 30 && fMid[1] < 110 && fCore[1] < 60,
+      `near and far images: the far one (green here) at the light's edge, a quarter halfway, little at the core (${[fEdge, fMid, fCore].map(q => q.join(",")).join(" | ")})`);
     const lift = at(polarFar, -5, 0), plain = cl;
     check(lift[0] >= plain[0] && lift.slice(0, 3).reduce((a, b) => a + b) > plain.slice(0, 3).reduce((a, b) => a + b) + 30,
       `brighter near the light (${lift} vs ${plain})`);

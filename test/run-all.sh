@@ -18,6 +18,7 @@ run test/directional-mock.test.mjs
 run test/soft-shader.test.mjs
 run test/light-blend.test.mjs
 run test/exposure.test.mjs
+run test/sealed.test.mjs
 run test/spot-shader.test.mjs
 run test/projection.test.mjs
 run test/elevated.test.mjs
