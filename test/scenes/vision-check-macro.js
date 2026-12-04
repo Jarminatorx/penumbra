@@ -6,7 +6,8 @@
   const area = pts => { let a = 0; if (!pts) return 0; for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) a += pts[j] * pts[i + 1] - pts[i] * pts[j + 1]; return Math.round(Math.abs(a) / 2); };
   const api = game.modules.get("penumbra")?.api;
   const lights = [];
-  for (const [id, s] of canvas.effects?.lightSources ?? []) {
+  const listOf = c => { if (!c) return []; if (typeof c.entries === "function") return [...c.entries()]; if (typeof c.values === "function") return [...c.values()].map((s, i) => [s?.sourceId ?? i, s]); if (Array.isArray(c)) return c.map((s, i) => [s?.sourceId ?? i, s]); return Object.entries(c); };
+  for (const [id, s] of listOf(canvas.effects?.lightSources)) {
     const doc = s.object?.document;
     const st = Object.getOwnPropertySymbols(s).map(k => s[k]).find(v => v && "detectShape" in v);
     lights.push({
@@ -17,7 +18,7 @@
   }
   const v = canvas.visibility, vis = v?.vision;
   const kids = o => (o?.children ?? []).map(c => `${c.name || c.constructor?.name}${c.visible === false ? "(hidden)" : ""}${c.mask ? "[masked]" : ""}`);
-  const viewers = [...(canvas.effects?.visionSources ?? [])].map(([id, s]) => ({ id, active: s.active, los: area(s.los?.points), fov: area(s.fov?.points ?? s.shape?.points) }));
+  const viewers = listOf(canvas.effects?.visionSources).map(([id, s]) => ({ id, active: s.active, los: area(s.los?.points), fov: area(s.fov?.points ?? s.shape?.points) }));
   const out = {
     penumbra: game.modules.get("penumbra")?.version, user: game.user?.name, gm: game.user?.isGM,
     darkness: canvas.environment?.darknessLevel, globalLight: !!canvas.environment?.globalLightSource?.active,
