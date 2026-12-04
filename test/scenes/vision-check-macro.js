@@ -22,7 +22,7 @@
   const out = {
     penumbra: game.modules.get("penumbra")?.version, user: game.user?.name, gm: game.user?.isGM,
     darkness: canvas.environment?.darknessLevel, globalLight: !!canvas.environment?.globalLightSource?.active,
-    modules: [...game.modules].filter(m => m.active).map(m => m.id),
+    modules: [...game.modules.values()].filter(m => m.active).map(m => m.id),
     softShadowsClient: game.settings.get("penumbra", "softShadows.thisClient"),
     visionPatched: api?.softShadows ? (() => { try { return api.softShadows.diagnose?.()?.visionPatched; } catch { return "?"; } })() : "no soft shadows",
     lights, viewers,
