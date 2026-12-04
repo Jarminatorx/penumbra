@@ -1,4 +1,4 @@
-# Penumbra handoff (0.50.31, 2026-12-01)
+# Penumbra handoff (0.50.33, 2026-12-04)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -170,6 +170,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 24. **0.50.31 (2026-12-01):** the user confirmed 0.50.30's gobo fixes. Gobos are light (background layer never takes the gobo: `pnGoboCut` 1); Bounce's blobs past pillars (walls cut where they cross, `splitAtCrossings`; only shapeless places grown); the drag flash (`guardDragCopies`); a Lights add up test scene (`test/scenes/lights-add-macro.js`). **Proposed, waiting for the user:** the bulb's blur on gobos reworked (sharp where the light points, softening with distance by Bulb Size ÷ height, sharp + soft copy crossfaded, no new controls). Still open: Bounce tint, Lighting Multiplier retune, Foundry checks.
 
 25. **0.50.32 (2026-12-01):** overexposure that adds up (the user picked "option C": overlaps spill over into overexposure). `lightLevel` (one stop per 0.25 of Brightness above 0.5, × the Multiplier), scripts/exposure.js (a half-size sum of every light's level; one screen draw in the background layer, scene × the total past 1; Foundry's own `exposure` off for the lights counted). To check in Foundry: the six-light scene blows out in the middle, the flash bomb, Brightness 0.75 at Multiplier 0.5 still matches the map, `diagnose().exposure`. Next: the gobo bulb-blur rework (already agreed in principle). Still open: Bounce tint, Foundry checks.
+
+26. **0.50.33 (2026-12-04):** the user: Lights add up works; pillar fragments gone; no Bounce tint for now. Vision through walls (their images 1–9): the vision mask now draws softened lights' lit area (`detectShape`) instead of their whole circle. **Open:** seeing into the closed room from outside, and grey floor with directional-shaped shadows with all lights off: waiting for `test/scenes/vision-check-macro.js` from the seeing client, and whether Soft Shadows off (Shift+Alt+S) changes it. Lighting Multiplier default 0.5; a player's settings list without the light panel rows or headings. **Next round:** Bounce speed on EWH's 3000-wall stress scene (below 30 fps with a few lights): profile CPU vs GPU, walls per light via the edge quadtree, no work when nothing moves, field size capped in world terms when zoomed out, fps per 1/2/4/8 lights; target 60 fps.
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 

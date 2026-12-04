@@ -365,7 +365,7 @@ export function registerGeneralSettings() {
   game.settings.register(MODULE_ID, "general.brightnessAt", {
     name: "PENUMBRA.General.BrightnessAt.Name",
     hint: "PENUMBRA.General.BrightnessAt.Hint",
-    scope: "world", config: true, type: Number, default: 0.3, range: { min: 0.1, max: 1, step: 0.05 },
+    scope: "world", config: true, type: Number, default: 0.5, range: { min: 0.1, max: 1, step: 0.05 },
     onChange: () => Hooks.callAll("penumbraLightBlend", lightBlend())
   });
   game.settings.register(MODULE_ID, "general.debug", {

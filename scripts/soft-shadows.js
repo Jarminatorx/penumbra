@@ -727,7 +727,7 @@ function patchLightSource() {
  * circle: a token in a penumbra is revealed, a token in an umbra is not.
  */
 function patchDetection() {
-  wrapPath("foundry.canvas.groups.EffectsCanvasGroup.prototype.testInsideLight", function (wrapped, ...args) {
+  const withDetectShapes = function (wrapped, ...args) {
     const swapped = [];
     for (const src of canvas.effects?.lightSources?.values?.() ?? []) {
       const detect = src?.[KEY]?.detectShape;
@@ -737,8 +737,17 @@ function patchDetection() {
     }
     try { return wrapped(...args); }
     finally { for (const [src, wide] of swapped) src.shape = wide; }
-  }, path => logOnce(`nopath-${path}`, `${path} not found; not wrapped`));
+  };
+  wrapPath("foundry.canvas.groups.EffectsCanvasGroup.prototype.testInsideLight", withDetectShapes, path => logOnce(`nopath-${path}`, `${path} not found; not wrapped`));
+  // What a viewer sees as lit (0.50.33): Foundry draws each light's shape into the vision mask. A softened light's
+  // shape is its whole circle (drawn there, the mask does the shadowing), so behind walls counted as lit: a token
+  // saw a spotlight's floor through a wall. The vision mask now gets the area the bulb really reaches.
+  const V = "foundry.canvas.groups.CanvasVisibility.prototype";
+  const warn = path => console.warn(`${MODULE_ID} | soft-shadows | ${path} not found: what tokens see lit may reach past walls`);
+  visionPatched = wrapPath(`${V}.refreshVisibility`, withDetectShapes, warn);
+  wrapPath(`${V}.refresh`, withDetectShapes, path => logOnce(`nopath-${path}`, `${path} not found; not wrapped`));
 }
+let visionPatched = false;
 
 /**
  * The light's outline on the Lighting layer (core draws its shape: with soft shadows that's the wide circle every
@@ -2777,7 +2786,7 @@ function diagnose(source) {
     sweeps: (st?.sweeps ?? []).map(({ flat, ...rest }) => rest),
     spec: st?.spec ? { x: Math.round(st.spec.x), y: Math.round(st.spec.y), bulb: Math.round(st.spec.bulb), range: Math.round(st.spec.range), rect: st.spec.rect.map(Math.round), hull: st.spec.hull, detect: st.spec.detect, heights: st.spec.heights } : null,
     maskRect: st?.uvRect ? [...st.uvRect].map(v => +v.toFixed(4)) : null,
-    failures: { ...shaderFailures }, drawSwaps: shaderSwaps.count, layers: {}, exposure: exposure.diagnose(),
+    failures: { ...shaderFailures }, drawSwaps: shaderSwaps.count, layers: {}, exposure: exposure.diagnose(), visionPatched,
     perf: perfReport()
   };
   for (const [name, layer] of Object.entries(source.layers ?? {})) {

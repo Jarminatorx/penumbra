@@ -884,6 +884,13 @@ function groupSettings(app, element) {
   } catch (err) { console.error(`${MODULE_ID} | wall height slider`, err); }
   try { combineBounceKinds(root); } catch (err) { console.error(`${MODULE_ID} | bounce kinds row`, err); }
   try { watchSnapSetting(root); } catch (err) { console.error(`${MODULE_ID} | snapping setting`, err); }
+  // A player (0.50.33): the light panel's settings mean nothing to them, and their four rows (Quality, Debug, Soft
+  // shadows, Volumetrics) are one plain list, no headings.
+  if (!game.user?.isGM) {
+    for (const k of ["lightConfig.compact", "lightConfig.dragSnap"]) root.querySelector(`[name="${MODULE_ID}.${k}"]`)?.closest(".form-group")?.remove();
+    try { kit.settings.compact(root, { module: MODULE_ID }); } catch (err) { console.error(`${MODULE_ID} | compact settings`, err); }
+    return;
+  }
   // The Spotlights and Directional lights switches sit with the general settings, just above Light snapping.
   const snapRow = root.querySelector(`[name="${MODULE_ID}.lightConfig.dragSnap"]`)?.closest(".form-group");
   const featureRows = ["spot.enabled", "directional.enabled"].map(k => root.querySelector(`[name="${MODULE_ID}.${k}"]`)?.closest(".form-group")).filter(Boolean);
