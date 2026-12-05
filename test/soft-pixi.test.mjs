@@ -335,7 +335,7 @@ const result = await page.evaluate(async () => {
     const px = canvas.app.renderer.extract.pixels(texture);
     const W = texture.width;
     const at = (x, y) => { const i = Math.floor((x - rect[0]) * scale), j = Math.floor((y - rect[1]) * scale), o = (j * W + i) * 4; return { r: +(px[o] / 255).toFixed(3), g: +(px[o + 1] / 255).toFixed(3) }; };
-    out.overlay = { umbra: at(0, -300), nearUmbra: at(0, -180), lit: at(20, 250), outside: at(-500, 100), visible: !!canvas.interface.children.find(c => c.visible && c.shader?.uniforms?.uStrength > 0) };
+    out.overlay = { umbra: at(0, -300), nearUmbra: at(0, -212), inPillar: at(0, -160), lit: at(20, 250), outside: at(-500, 100), visible: !!canvas.interface.children.find(c => c.visible && c.shader?.uniforms?.uStrength > 0) };
     // Under Volumetrics (zIndex −1000) whichever way the interface sorts: shadows darken the floor, not the air.
     const ov = canvas.interface.children.find(c => c.name === "penumbra-shadow-overlay");
     out.overlay.order = { found: !!ov, z: ov?.zIndex, sort: ov?.sort, elevation: ov?.elevation, sortLayer: ov?.sortLayer };
@@ -429,7 +429,7 @@ const result = await page.evaluate(async () => {
       src.data.luminosity = 0; api.flush();
       out.overlay.zero = { shadow: read(0, -180), lit: read(20, 250), drawn: !!canvas.interface.children.find(c => c.visible && c.shader?.uniforms?.uStrength > 0) };
       src.data.luminosity = 0.5; game.settings.set("penumbra", "general.brightnessAt", 0.25); api.flush();
-      out.overlay.quarter = { shadow: read(0, -180), lit: read(20, 250) };
+      out.overlay.quarter = { shadow: read(0, -212), lit: read(20, 250) };
       // 0.50.9: two softened lights lighting one point ease together in the alpha channel (screened), R stays the
       // brightest; the overlay shader takes R + Lights add up × (A − R).
       {
@@ -797,7 +797,7 @@ expect(result.meshIsLitShape, "render mesh built from the light's shape");
   const K = 0.85;   // default shadow darkness
   const pot = d => K * (1 - (t => t * t * (3 - 2 * t))(Math.min(1, Math.max(0, (d / 450 - 300 / 450) / (1 - 300 / 450)))));
   const umbraPot = pot(Math.hypot(0 - 20, -300 - 100));
-  expect(Math.abs(o.umbra?.g - umbraPot) < 0.02 && o.umbra.r < 0.02 && o.lit?.r > 0.98 && Math.abs(o.lit.g - K) < 0.02 && o.outside?.g === 0 && Math.abs(o.nearUmbra?.g - K) < 0.02 && o.nearUmbra.r < 0.02 && o.visible,
+  expect(Math.abs(o.umbra?.g - umbraPot) < 0.02 && o.umbra.r < 0.02 && o.lit?.r > 0.98 && Math.abs(o.lit.g - K) < 0.02 && o.outside?.g === 0 && Math.abs(o.nearUmbra?.g - K) < 0.02 && o.nearUmbra.r < 0.02 && o.inPillar?.g === 0 && o.inPillar?.r === 0 && o.visible,
     `shadow overlay texture: shadow = darkness × potential − light (lit = 1, so it cancels other lights' missing light); full near the light, fading towards its radius, nothing outside (${JSON.stringify(o)}, expected umbra ${umbraPot.toFixed(3)})`);
 }
 expect(result.overlay?.umbraWithCone?.r > 0.95, "another (unsoftened) light lights this light's umbra: lights merge with MAX");

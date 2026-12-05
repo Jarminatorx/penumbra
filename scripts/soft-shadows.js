@@ -2085,6 +2085,9 @@ float visAt(vec2 uv) {
 void main() {
   float pot = penumbraPotential((vWorld - uLightRect.xy) / uLightRect.zw);
   if (pot < 0.0) discard;
+  // A closed room this light is outside of (the mask's blue, 0.50.35): not its shadow, nothing of it at all (it
+  // darkened the room's own lights in an arc as far as this light reached).
+  if (texture2D(uMask, vUv).b > 0.5) discard;
   float vis = visAt(vUv);
   if (uMuralOn > 0.5) {
     vec2 mu = (vWorld - uMuralRect.xy) / uMuralRect.zw;
@@ -2849,6 +2852,8 @@ export function ready() {
     overlayDirty: () => overlayState.dirty,
     /** The shadow overlay's texture, its world rect [x, y, w, h] and texels per px (debugging). */
     overlay: () => ({ texture: overlayState.rt, rect: overlayState.rect, scale: overlayState.scale }),
+    /** A light's bulb as gobos read it (0.50.35, for checking): { px, h } (radius, height px), { deg }, or null. */
+    bulb: source => { try { return softHooks.bulbOf?.(source?.lightSource ?? source) ?? null; } catch (err) { return String(err); } },
     /** Print and return shader diagnostics for a light source (default: the first softened one). */
     diagnose,
     /** Timing since the last reset: mask updates per light and per kind, wall cache hits / misses per second, draws. perf(true) resets. */

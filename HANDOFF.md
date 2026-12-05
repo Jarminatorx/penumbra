@@ -1,4 +1,4 @@
-# Penumbra handoff (0.50.34, 2026-12-04)
+# Penumbra handoff (0.50.35, 2026-12-04)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -174,6 +174,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 26. **0.50.33 (2026-12-04):** the user: Lights add up works; pillar fragments gone; no Bounce tint for now. Vision through walls (their images 1–9): the vision mask now draws softened lights' lit area (`detectShape`) instead of their whole circle. **Open:** seeing into the closed room from outside, and grey floor with directional-shaped shadows with all lights off: waiting for `test/scenes/vision-check-macro.js` from the seeing client, and whether Soft Shadows off (Shift+Alt+S) changes it. Lighting Multiplier default 0.5; a player's settings list without the light panel rows or headings. **Next round:** Bounce speed on EWH's 3000-wall stress scene (below 30 fps with a few lights): profile CPU vs GPU, walls per light via the edge quadtree, no work when nothing moves, field size capped in world terms when zoomed out, fps per 1/2/4/8 lights; target 60 fps.
 
 27. **0.50.34 (2026-12-04):** the user: the see-through problems were mostly their directional light's Provides Vision (now off); "Penumbra is amazing". Closed rooms a light is outside of get none of its light (the mask's blue, `penumbraVisibility`), so no faint gobo through the walls. Lamp gobos: sharp under the lamp, blurring out by √(h² + d²) ÷ h (`lampSoften`, `lampMix`, `pnGoboFarK`). To check in Foundry: the closed-room gobo gone; a lamp gobo at a few heights and bulb sizes. **Next:** Bounce speed on EWH's 3000-wall stress scene (item 26's list).
+
+28. **0.50.35 (2026-12-04):** the overlay leaves sealed rooms out for a light outside them (the arc). **Open:** lamp gobos show no bulb blur in Foundry since 0.50.34 (fine in the test): waiting for `test/scenes/gobo-check-macro.js` from the user. Then Bounce speed.
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 
