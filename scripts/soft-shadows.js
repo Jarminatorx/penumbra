@@ -50,7 +50,7 @@ import { getWallBounds, wallBoundsProvider } from "./compat/wall-bounds.js";
 import { floorOf } from "./compat/enhanced-wall-height.js";
 import { tokenHeight as tokenHeightOf } from "./follow.js";
 import {
-  buildWallGraph, locateLight, buildBuffers, buildHullBuffers, injectMask, segDist, stableMaskRect, FINITE_STEPS,
+  buildWallGraph, locateLight, buildBuffers, buildHullBuffers, injectMask, segDist, stableMaskRect, FINITE_STEPS, splitAtCrossings,
   WEDGE_VERT, WEDGE_VERT_HULL, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
 } from "./soft-geometry.js";
 import {
@@ -385,6 +385,8 @@ function installHooks() {
     destroyOverlay();
     for (const cache of wallCaches.values()) destroyCache(cache);
     wallCaches.clear();
+    for (const c of roomCaches.values()) destroyCache(c);
+    roomCaches.clear();
     wallEpoch++;
     edgeMotion.seen.clear(); edgeMotion.seeded = false;
     clearDebugSprites();
@@ -1702,6 +1704,70 @@ function buildWallCache(segments, sig, { dynamic = false } = {}) {
   return cache;
 }
 
+/*
+ * Rooms (0.50.37): which closed places seal a light out, from every wall on its level that stops it completely, not
+ * only the walls in its reach. A room bigger than a light's reach had its far side missing from the light's own wall
+ * graph, so it never counted as closed, and the light's shadow darkness let its share (and its gobo) into it, and on
+ * through the next wall. Built once per set of walls (and light height), shared by every light; walls cut where they
+ * cross or meet another's middle (splitAtCrossings), so rooms drawn with T-junctions close too. Walls that are moving
+ * (a door swinging) are left out until they settle: the room is open meanwhile.
+ */
+const roomCaches = new Map();
+const MAX_ROOM_CACHES = 8;
+function roomSegments(source, heights, spec) {
+  const level = source.level?.edges ?? canvas.edges;
+  if (!level?.values) return null;
+  const { NONE = 0, NORMAL = 20 } = SENSE();
+  const z = heights?.z, floor = heights?.floor ?? 0;
+  // Walls in the light's reach that Foundry's own sweep left out for it (a window within its proximity, a threshold):
+  // not walls for it, so not part of a room either (point lights and spotlights; a directional light's shape is its own).
+  const poly = (source[KEY]?.hardShape ?? source.shape)?.edges;
+  const known = !spec.hull && poly?.values ? new Set([...poly.values()].map(e => e.id).filter(id => id != null)) : null;
+  const segs = [], ignored = [];
+  const now = performance.now();
+  for (const e of level.values()) {
+    if (!e?.a || !e?.b || /outer|bound|inner/i.test(e.type ?? "")) continue;
+    if ((e.light ?? NONE) !== NORMAL || e.direction || isOpenDoor(e) || passesLight(e)) continue;
+    if (isDynamicEdge(e, now)) continue;
+    const own = edgeHeightBounds(e);
+    if (z != null) {
+      const { bottom, top } = wallBounds(e, floor);
+      if (!(bottom <= floor + 1e-6) || !(top >= z)) continue;   // light passes over or under it
+    } else if (own && !blocksHeightless(own, floor)) continue;
+    if (known && e.id != null && !known.has(e.id) && !own && segDist(spec.x, spec.y, e.a.x, e.a.y, e.b.x, e.b.y) < spec.range) { ignored.push(e.id); continue; }
+    segs.push({ ax: e.a.x, ay: e.a.y, bx: e.b.x, by: e.b.y });
+  }
+  return { segs, ignored };
+}
+function roomCacheFor(source, heights, spec) {
+  const got = roomSegments(source, heights, spec);
+  if (!got) return null;
+  const sig = `rooms|${segmentSignature(got.segs)}|${got.ignored.join(",")}`;
+  let c = roomCaches.get(sig);
+  if (c && !c.destroyed) { roomCaches.delete(sig); roomCaches.set(sig, c); return c; }
+  while (roomCaches.size >= MAX_ROOM_CACHES) {
+    const [k, old] = roomCaches.entries().next().value;
+    if (old.users > 0 && roomCaches.size < 4 * MAX_ROOM_CACHES) break;
+    destroyCache(old); roomCaches.delete(k);
+  }
+  const t0 = performance.now();
+  const graph = buildWallGraph(splitAtCrossings(got.segs));
+  c = { sig, graph, users: 0, wedge: null, fill: null, fillErase: null, wedgeShader: null, fillShader: null, rooms: true };
+  c.fillShader = PIXI.Shader.from(FILL_VERT, FILL_FRAG, { uRect: new Float32Array(4), uSize: new Float32Array(2), uSkip: new Float32Array(MAX_CONTAINING), uOnly: -1 });
+  if (graph.faces.length) {
+    const b = buildBuffers({ edges: [], faces: graph.faces }, PIXI.utils.earcut).fill;
+    if (b.count) {
+      const g = new PIXI.Geometry().addAttribute("aPos", b.aPos, 2).addAttribute("aFace", b.aFace, 1).addIndex(b.index);
+      c.fill = makeMesh(g, c.fillShader, PIXI.BLEND_MODES.ADD);
+      c.fillErase = makeMesh(g, c.fillShader, PIXI.BLEND_MODES.ERASE);
+    }
+  }
+  perf.roomBuilds = (perf.roomBuilds ?? 0) + 1;
+  log(`rooms built walls=${got.segs.length} faces=${graph.faces.length} ms=${(performance.now() - t0).toFixed(1)}`);
+  roomCaches.set(sig, c);
+  return c;
+}
+
 function makeMesh(geometry, shader, blendMode) {
   const state = PIXI.State.for2d();
   state.blendMode = blendMode;
@@ -1792,6 +1858,11 @@ function updateMask(source) {
   // A far light's parallel rays (see segmentOcclusion): [x, y, distance], or none.
   const farDir = spec.hull && spec.farDir ? spec.farDir : null;
   const loc = locateLight(cache.graph, x, y);
+  // Closed rooms from the whole level (0.50.37): the fill (sealed off: no light at all) comes from these.
+  let rooms = null;
+  try { rooms = roomCacheFor(source, heights, spec); } catch (err) { logOnce("rooms", `rooms failed: ${err.message}`); }
+  if (st.rooms !== rooms) { if (st.rooms) st.rooms.users--; if (rooms) rooms.users++; st.rooms = rooms; }
+  const rloc = rooms ? locateLight(rooms.graph, x, y) : loc;
 
   // The mask covers spec.rect (an ordinary light: its bounding square, the
   // same square vUvs spans), grown to a rect on a stable texel grid (see
@@ -1869,13 +1940,13 @@ function updateMask(source) {
   st.wallReport = debug || st.wantReport ? wallReport(source, edges, heights, spec) : null;
   const lightZ = heights.z != null ? heights.z * k : 1e30, floorPx = heights.floor * k;
   // Nothing that changes the mask changed (a lighting refresh with the same walls, a tile turning): keep the drawn one.
-  const drawKey = `${cache.sig}|${dynSig}|${loc.face}|${loc.containing.join(",")}|${maskRect.join(",")}|${tw}x${th}|${x},${y},${bulb},${range}|${farDir?.join(",") ?? ""}|${lightZ}|${floorPx}|${hull?.key ?? ""}|${dyn?.hull?.key ?? ""}|${st.rtGen ?? 0}`;
+  const drawKey = `${cache.sig}|${rooms?.sig ?? ""}|${rloc.face}|${rloc.containing.join(",")}|${dynSig}|${loc.face}|${loc.containing.join(",")}|${maskRect.join(",")}|${tw}x${th}|${x},${y},${bulb},${range}|${farDir?.join(",") ?? ""}|${lightZ}|${floorPx}|${hull?.key ?? ""}|${dyn?.hull?.key ?? ""}|${st.rtGen ?? 0}`;
   if (st.drawnKey === drawKey && !st.job) {
     perf.unchanged++;
   } else {
     // The static part alone: while only moving walls change, it's copied from its own texture, not redrawn.
-    const baseKey = `${cache.sig}|${loc.face}|${loc.containing.join(",")}|${maskRect.join(",")}|${tw}x${th}|${x},${y},${bulb},${range}|${farDir?.join(",") ?? ""}|${lightZ}|${floorPx}|${hull?.key ?? ""}|${st.rtGen ?? 0}`;
-    st.job = { cache, loc, rect, texels, hull, dyn, light: new Float32Array([x, y, bulb, range]), far: new Float32Array(farDir ?? [0, 0, 0]), lightZ, floor: floorPx, key: drawKey, baseKey };
+    const baseKey = `${cache.sig}|${rooms?.sig ?? ""}|${rloc.face}|${rloc.containing.join(",")}|${loc.face}|${loc.containing.join(",")}|${maskRect.join(",")}|${tw}x${th}|${x},${y},${bulb},${range}|${farDir?.join(",") ?? ""}|${lightZ}|${floorPx}|${hull?.key ?? ""}|${st.rtGen ?? 0}`;
+    st.job = { cache, loc, rooms, rloc, rect, texels, hull, dyn, light: new Float32Array([x, y, bulb, range]), far: new Float32Array(farDir ?? [0, 0, 0]), lightZ, floor: floorPx, key: drawKey, baseKey };
     queueDraw(source);
   }
 
@@ -2477,7 +2548,9 @@ function drawMask(renderer, source) {
 
 /** The static walls of a mask job into a render texture: clear, room fill, wedges. */
 function drawStatic(renderer, target, job) {
-  const { cache, loc, rect, texels } = job;
+  const { rect, texels } = job;
+  // The closed rooms (0.50.37: the whole level's, else the light's own walls').
+  const cache = job.rooms && !job.rooms.destroyed ? job.rooms : job.cache, loc = job.rooms && !job.rooms.destroyed ? job.rloc : job.loc;
   // Clear: dark everywhere if the light is in a closed room (its room is
   // erased back to clear below), otherwise clear.
   setClearColor(target, loc.face ? 1 : 0);
@@ -2495,13 +2568,13 @@ function drawStatic(renderer, target, job) {
     u.uOnly = -1;
     renderer.render(cache.fill, { renderTexture: target, clear: false });
   }
-  const wedge = job.hull ? job.hull.mesh : cache.wedge;
+  const wedge = job.hull ? job.hull.mesh : job.cache.wedge;
   if (wedge) {
     const u = wedge.shader.uniforms;
     u.uRect = rect; u.uSize = texels;
     u.uLight = job.light;
     u.uFar = job.far;
-    u.uCFace = loc.face;
+    u.uCFace = job.loc.face;
     u.uLightZ = job.lightZ;
     u.uFloor = job.floor;
     u.uMaxSteps = quality().finiteSteps ?? FINITE_STEPS;
@@ -2632,6 +2705,7 @@ function releaseMask(source) {
   if (st) { st.baseRt = null; st.baseSprite = null; st.baseKey = null; }
   if (st?.dyn) { st.dyn.hull?.mesh?.destroy(); st.dyn.hull?.geometry?.destroy(); releaseDynCache(st.dyn.cache); st.dyn = null; }
   if (st?.cache) { st.cache.users--; st.cache = null; }
+  if (st?.rooms) { st.rooms.users--; st.rooms = null; }
   if (st?.hull) { st.hull.mesh?.destroy(); st.hull.geometry?.destroy(); st.hull = null; }
   pendingDraws.delete(source);
   overlayState.dirty = true;
@@ -2773,7 +2847,7 @@ function diagnose(source) {
   const out = {
     source: source.sourceId, class: source.constructor?.name, softened: shouldSoften(source),
     maskOn: !!st?.on, maskSize: st?.rt ? `${st.rt.width}x${st.rt.height}` : "none",
-    edgesFrom: st?.edgesFrom ?? "none", walls: st?.cache?.graph.edges.length ?? 0, faces: st?.cache?.graph.faces.length ?? 0,
+    edgesFrom: st?.edgesFrom ?? "none", walls: st?.cache?.graph.edges.length ?? 0, faces: st?.cache?.graph.faces.length ?? 0, rooms: st?.rooms ? { faces: st.rooms.graph.faces.length, inside: locateLight(st.rooms.graph, source.data.x, source.data.y).face } : null,
     polygonEdges: source.shape?.edges ? (source.shape.edges.size ?? source.shape.edges.length) : "absent",
     shape: st?.shapeInfo ?? "none", hardPoints: (st?.hardShape?.points.length ?? 0) / 2, shapePoints: (source.shape?.points?.length ?? 0) / 2,
     clipper: !!globalThis.ClipperLib, preview: Object.fromEntries([...preview].map(([k, v]) => [k.replace(`${FEATURE}.`, ""), v])), pendingDraws: pendingDraws.size,

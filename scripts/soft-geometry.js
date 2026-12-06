@@ -280,6 +280,45 @@ function clippedDiscArea(planes, wedge) {
 /* -------------------------------------------- */
 
 /**
+ * Segments cut where they cross each other or one ends on another's middle (0.50.31), so the wall graph finds the
+ * closed shapes they make. Exported for tests.
+ */
+export function splitAtCrossings(segs, eps = 0.5) {
+  const cuts = segs.map(() => []);
+  const n = segs.length;
+  for (let i = 0; i < n; i++) {
+    const p = segs[i], rx = p.bx - p.ax, ry = p.by - p.ay;
+    const pl = Math.hypot(rx, ry);
+    if (!(pl > 0)) continue;
+    const px0 = Math.min(p.ax, p.bx) - eps, px1 = Math.max(p.ax, p.bx) + eps, py0 = Math.min(p.ay, p.by) - eps, py1 = Math.max(p.ay, p.by) + eps;
+    for (let j = i + 1; j < n; j++) {
+      const q = segs[j];
+      if (Math.max(q.ax, q.bx) < px0 || Math.min(q.ax, q.bx) > px1 || Math.max(q.ay, q.by) < py0 || Math.min(q.ay, q.by) > py1) continue;
+      const sx = q.bx - q.ax, sy = q.by - q.ay, ql = Math.hypot(sx, sy);
+      if (!(ql > 0)) continue;
+      const den = rx * sy - ry * sx;
+      if (Math.abs(den) < 1e-9) continue;   // parallel: nothing to cut
+      const wx = q.ax - p.ax, wy = q.ay - p.ay;
+      const t = (wx * sy - wy * sx) / den, u = (wx * ry - wy * rx) / den;
+      const et = eps / pl, eu = eps / ql;
+      if (t < -et || t > 1 + et || u < -eu || u > 1 + eu) continue;
+      if (t > et && t < 1 - et) cuts[i].push(t);
+      if (u > eu && u < 1 - eu) cuts[j].push(u);
+    }
+  }
+  const out = [];
+  segs.forEach((s, i) => {
+    const ts = [0, ...cuts[i].sort((a, b) => a - b), 1];
+    for (let k = 0; k + 1 < ts.length; k++) {
+      if (ts[k + 1] - ts[k] < 1e-6) continue;
+      out.push({ ax: s.ax + (s.bx - s.ax) * ts[k], ay: s.ay + (s.by - s.ay) * ts[k], bx: s.ax + (s.bx - s.ax) * ts[k + 1], by: s.ay + (s.by - s.ay) * ts[k + 1] });
+    }
+  });
+  return out;
+}
+
+
+/**
  * Build the planar graph of fully blocking walls and its faces.
  *
  * @param {{ax:number, ay:number, bx:number, by:number, weight?:number, oneWay?:number}[]} segments
