@@ -10,14 +10,15 @@ const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PATH ?? "playwright");
 let fails = 0, passes = 0;
 const check = (ok, msg) => { if (ok) passes++; else { fails++; console.log("FAIL", msg); } };
-const { lampSoften, lampMix, GOBO_BULB_SHARE } = await import("../scripts/gobo.js");
+const { lampBlur, lampBlurAt, GOBO_BULB_SHARE } = await import("../scripts/gobo.js");
 {
-  // 0.50.34: a lamp's bulb blurs its gobo by how much further the light travels than straight down.
-  const lamp = lampSoften({ px: 50, h: 300 }, 600, 600, 100), low = lampSoften({ px: 50, h: 100 }, 600, 600, 100), none = lampSoften({ px: 50 }, 600, 600, 100);
-  const want = GOBO_BULB_SHARE * 100 * (Math.hypot(300, 600) / 300 - 1) / 600;
-  check(Math.abs(lamp.far / want - 1) < 0.1 && lamp.k === 2, `lamp gobo: the blurred image as at the light's edge (${lamp.far.toFixed(4)} ≈ ${want.toFixed(4)}), k = R ÷ h`);
-  check(low.far > lamp.far && none.far >= low.far && lampSoften(null, 600, 600).far === 0 && lampSoften({ px: 0, h: 300 }, 600, 600).far === 0, "lower lamps blur more; no bulb, no blur; no height counts as one square up");
-  check(lampMix(0, 2) === 0 && Math.abs(lampMix(1, 2) - 1) < 1e-9 && lampMix(0.25, 2) < 0.15 && lampMix(0.5, 2) < 0.5, `sharp under the lamp, growing slowly then faster (${[0.25, 0.5, 0.75].map(d => lampMix(d, 2).toFixed(2))})`);
+  // 0.50.36: a lamp's bulb blurs its gobo by how much further the light travels than straight down, read from mipmaps.
+  const one = lampBlur({ px: 50, h: 300 }, 600, 600, 100), five = lampBlur({ px: 250, h: 300 }, 600, 600, 100), low = lampBlur({ px: 50, h: 100 }, 600, 600, 100);
+  check(Math.abs(one[0] - GOBO_BULB_SHARE * 100 / 600) < 1e-9 && one[1] === 2 && Math.abs(five[0] / one[0] - 5) < 1e-9 && low[1] === 6,
+    `lamp gobo: the blur's width grows with the bulb (5×: ${(five[0] / one[0]).toFixed(2)}×), the curve with radius ÷ height`);
+  check(lampBlurAt(one, 0) === 0 && lampBlurAt(one, 0.5) < lampBlurAt(one, 1) && lampBlurAt(low, 0.5) > lampBlurAt(one, 0.5) && lampBlurAt(five, 1) > lampBlurAt(one, 1)
+    && lampBlur(null, 600, 600)[0] === 0 && lampBlur({ px: 50 }, 600, 600, 100)[1] === 6,
+    `sharp under the lamp, blurrier outwards, more for a low lamp or a big bulb; no bulb, no blur; no height counts as one square (${[0.25, 0.5, 1].map(d => lampBlurAt(one, d).toFixed(3))})`);
 }
 const doc = gobo => ({ flags: { penumbra: { gobo } } });
 const dflt0 = () => goboConfig(doc({ image: "window" }));

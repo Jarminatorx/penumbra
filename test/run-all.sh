@@ -24,6 +24,7 @@ run test/projection.test.mjs
 run test/elevated.test.mjs
 run test/brightness-off.test.mjs
 run test/gobo.test.mjs
+run test/gobo-bulb.test.mjs
 run test/motion.test.mjs
 run test/live.test.mjs
 run test/follow.test.mjs

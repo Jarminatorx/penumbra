@@ -1,4 +1,4 @@
-# Penumbra handoff (0.50.35, 2026-12-04)
+# Penumbra handoff (0.50.36, 2026-12-06)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -176,6 +176,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 27. **0.50.34 (2026-12-04):** the user: the see-through problems were mostly their directional light's Provides Vision (now off); "Penumbra is amazing". Closed rooms a light is outside of get none of its light (the mask's blue, `penumbraVisibility`), so no faint gobo through the walls. Lamp gobos: sharp under the lamp, blurring out by √(h² + d²) ÷ h (`lampSoften`, `lampMix`, `pnGoboFarK`). To check in Foundry: the closed-room gobo gone; a lamp gobo at a few heights and bulb sizes. **Next:** Bounce speed on EWH's 3000-wall stress scene (item 26's list).
 
 28. **0.50.35 (2026-12-04):** the overlay leaves sealed rooms out for a light outside them (the arc). **Open:** lamp gobos show no bulb blur in Foundry since 0.50.34 (fine in the test): waiting for `test/scenes/gobo-check-macro.js` from the user. Then Bounce speed.
+
+29. **0.50.36 (2026-12-06):** lamp gobos blur by the bulb through mipmaps (`pnGoboReadBlur`, `lampBlur`): the user's check showed 0.50.34's blurred copy capped (no Bulb Size effect) and the crossfade hiding nothing. To check in Foundry: Bulb 1 / 3 / 5 at a couple of heights; an Omni lamp's gobo (and its air). Next: Bounce speed.
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 
