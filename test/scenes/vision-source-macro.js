@@ -1,4 +1,4 @@
-// Penumbra – how Foundry v14 draws vision (0.50.38). Run as a Script macro on a player client, with the token
+// Penumbra – how Foundry v14 draws vision (0.50.38; second version: whole classes). Run as a Script macro on a player client, with the token
 // selected and a directional light on. It saves one text file (vision-source.txt) holding the code Foundry uses to
 // build the "what can I see" mask and the shader that turns it into fog, so Penumbra's soft vision edge can be built
 // to fit them exactly. Nothing is changed.
@@ -12,6 +12,10 @@
     const d = Object.getOwnPropertyDescriptor(proto, k);
     if (typeof d?.value === "function" && /visib|refresh|draw|light|vision|commit|mask/i.test(k)) add(`CanvasVisibility#${k}`, src(d.value));
   }
+  // The whole classes (their private methods too: how lights are drawn and cached into the vision mask).
+  for (let C = canvas.visibility?.constructor, i = 0; C && C !== Object && i < 4; C = Object.getPrototypeOf(C), i++) add(`class ${C.name}`, src(C));
+  const VM = canvas.masks?.vision?.constructor;
+  if (VM) add(`class ${VM.name} (canvas.masks.vision)`, src(VM));
   const vis = canvas.visibility;
   const tree = (o, depth = 0) => {
     if (!o || depth > 4) return "";
