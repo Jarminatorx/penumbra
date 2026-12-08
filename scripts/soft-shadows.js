@@ -387,6 +387,8 @@ function installHooks() {
     wallCaches.clear();
     for (const c of roomCaches.values()) destroyCache(c);
     roomCaches.clear();
+    for (const e of softVision.meshes.values()) { try { e.mesh.destroy(); e.geometry.destroy(); } catch { /* gone with the vision */ } }
+    softVision.meshes.clear(); softVision.box = null;
     wallEpoch++;
     edgeMotion.seen.clear(); edgeMotion.seeded = false;
     clearDebugSprites();
@@ -749,8 +751,118 @@ function patchDetection() {
   // saw a spotlight's floor through a wall. The vision mask now gets the area the bulb really reaches.
   const V = "foundry.canvas.groups.CanvasVisibility.prototype";
   const warn = path => console.warn(`${MODULE_ID} | soft-shadows | ${path} not found: what tokens see lit may reach past walls`);
-  visionPatched = wrapPath(`${V}.refreshVisibility`, withDetectShapes, warn);
-  wrapPath(`${V}.refresh`, withDetectShapes, path => logOnce(`nopath-${path}`, `${path} not found; not wrapped`));
+  visionPatched = wrapPath(`${V}.refreshVisibility`, withVisionShapes, warn);
+  wrapPath(`${V}.refresh`, withVisionShapes, path => logOnce(`nopath-${path}`, `${path} not found; not wrapped`));
+}
+
+/*
+ * Soft vision edge (0.50.39). Foundry's fog shader reads how much of a point is seen as an amount (its vision
+ * texture's red: mix(fog, scene, v)), but every light draws its shape into it at full strength, so the view
+ * stopped at a line where the soft shadow ended (fog on one side, the scene at the other). A softened light now
+ * draws its lit area (detectShape: where any of its bulb reaches, the same area as before) with its own light
+ * amount from its mask instead: seeing fades out across its soft shadow into the fog. Nothing is seen that wasn't
+ * before; tokens are detected as before (testInsideLight). Only lights that don't provide vision (those draw into
+ * Foundry's mask, a cut-out) and aren't drag copies; Foundry draws nothing of their own for them (an empty shape),
+ * and the meshes sit in vision.light (MAX, under Foundry's sight mask, so walls still hide). Redrawn only with
+ * Foundry's vision (and when a light's mask is drawn again).
+ */
+const softVision = { box: null, meshes: new Map(), program: null };
+const SOFT_VISION_VERT = `
+precision highp float;
+attribute vec2 aVertexPosition;
+uniform mat3 projectionMatrix;
+uniform mat3 translationMatrix;
+varying vec2 vWorld;
+void main() {
+  vWorld = aVertexPosition;
+  gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0);
+}`;
+const SOFT_VISION_FRAG = `
+precision highp float;
+varying vec2 vWorld;
+uniform sampler2D uMask;
+uniform vec4 uRect;
+void main() {
+  vec2 q = (vWorld - uRect.xy) / uRect.zw;
+  float lit = 1.0;
+  if (q.x >= 0.0 && q.y >= 0.0 && q.x <= 1.0 && q.y <= 1.0) {
+    vec4 m = texture2D(uMask, q);
+    lit = (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0)) * (1.0 - m.b);
+  }
+  // Fully seen once half the bulb shows; fading to nothing where none of it does.
+  float v = smoothstep(0.0, 0.5, lit);
+  gl_FragColor = vec4(v, 0.0, 0.0, 1.0);
+}`;
+
+/** Does this light draw its soft amount into Foundry's vision (not its shape)? */
+function softVisionFor(src) {
+  const st = src?.[KEY];
+  return !!(st?.on && st.rt && !st.rt.destroyed && st.rect && st.detectShape?.points?.length >= 6 && !src.data?.vision && !src.isPreview && src.active !== false);
+}
+
+/** The soft vision meshes in Foundry's vision container, one per light it applies to (made, kept, dropped). */
+function syncSoftVision(vision = canvas?.visibility?.vision) {
+  const light = vision?.light;
+  if (!light || light.destroyed) return 0;
+  if (!softVision.box || softVision.box.destroyed || softVision.box.parent !== light) {
+    softVision.meshes.clear();
+    softVision.box = new PIXI.Container();
+    softVision.box.name = `${MODULE_ID}-soft-vision`;
+    const at = light.children.indexOf(light.cached);
+    if (at >= 0) light.addChildAt(softVision.box, at + 1); else light.addChild(softVision.box);
+  }
+  softVision.program ??= PIXI.Program.from(SOFT_VISION_VERT, SOFT_VISION_FRAG, "penumbra-soft-vision");
+  const blend = PIXI.BLEND_MODES.MAX_COLOR ?? PIXI.BLEND_MODES.ADD;
+  const keep = new Set();
+  for (const src of canvas.effects?.lightSources?.values?.() ?? []) {
+    if (src?.hasActiveLayer === false) continue;
+    if (!softVisionFor(src)) continue;
+    const st = src[KEY], pts = st.detectShape.points;
+    keep.add(src);
+    let e = softVision.meshes.get(src);
+    if (!e || e.mesh.destroyed || e.points !== pts) {
+      if (e) { e.mesh.destroy(); e.geometry.destroy(); }
+      const idx = PIXI.utils.earcut(pts);
+      const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(pts), 2)
+        .addIndex(pts.length / 2 > 65535 ? new Uint32Array(idx) : new Uint16Array(idx));
+      const mesh = new PIXI.Mesh(geometry, new PIXI.Shader(softVision.program, { uMask: st.rt, uRect: new Float32Array(st.rect) }));
+      mesh.blendMode = blend;
+      softVision.box.addChild(mesh);
+      e = { mesh, geometry, points: pts };
+      softVision.meshes.set(src, e);
+    }
+    const u = e.mesh.shader.uniforms;
+    u.uMask = st.rt; u.uRect = st.rect;
+  }
+  for (const [src, e] of softVision.meshes) {
+    if (keep.has(src)) continue;
+    e.mesh.destroy(); e.geometry.destroy();
+    softVision.meshes.delete(src);
+  }
+  return keep.size;
+}
+
+/** An empty shape standing in for a light's own in Foundry's vision drawing (its soft amount is drawn instead). */
+function emptyLike(shape) {
+  const e = new PIXI.Polygon([]);
+  if (shape?.surfaceExposure) e.surfaceExposure = shape.surfaceExposure;
+  return e;
+}
+
+/** Foundry's vision drawing: softened lights draw nothing of their own (their soft amount is drawn), others as before. */
+function withVisionShapes(wrapped, ...args) {
+  try { syncSoftVision(); } catch (err) { logOnce("softvision", `soft vision edge failed: ${err.message}`); for (const e of softVision.meshes.values()) e.mesh.visible = false; softVision.meshes.clear(); }
+  const swapped = [];
+  for (const src of canvas.effects?.lightSources?.values?.() ?? []) {
+    const st = src?.[KEY];
+    const detect = st?.detectShape;
+    if (!detect || src.shape === detect) continue;
+    swapped.push([src, src.shape]);
+    src.shape = softVision.meshes.has(src) ? (st.emptyShape ??= emptyLike(detect)) : detect;
+    if (src.shape !== detect && st.emptyShape.surfaceExposure !== detect.surfaceExposure) st.emptyShape.surfaceExposure = detect.surfaceExposure;
+  }
+  try { return wrapped(...args); }
+  finally { for (const [src, wide] of swapped) src.shape = wide; }
 }
 let visionPatched = false;
 
@@ -793,6 +905,7 @@ function finishShapes(source) {
   const st = (source[KEY] ??= {});
   st.hardShape = null;
   st.detectShape = null;
+  st.emptyShape = null;
   st.shapeInfo = "hard";
   st.sweeps = null;
   st.spec = null;
@@ -2547,6 +2660,8 @@ function drawMask(renderer, source) {
   st.drawnAt = performance.now();
   // Bounce's halo reads this mask: tell it (instead of it re-syncing every frame).
   try { softHooks.onMaskDrawn?.(source); } catch (err) { console.error(`${MODULE_ID} | soft-shadows | mask listener failed`, err); }
+  // Its soft vision edge reads this mask (0.50.39): Foundry's vision drawn again on the next frame.
+  if (softVision.meshes.has(source) && canvas?.masks?.vision) canvas.masks.vision.renderDirty = true;
   perf.draws++;
 }
 
@@ -2701,6 +2816,8 @@ function ensureMaskShader(source, layerId, mesh) {
 
 function releaseMask(source) {
   setEnabled(source, false);
+  const sv = softVision.meshes.get(source);
+  if (sv) { sv.mesh.destroy(); sv.geometry.destroy(); softVision.meshes.delete(source); if (canvas?.masks?.vision) canvas.masks.vision.renderDirty = true; }
   const st = source[KEY];
   st?.rt?.destroy(true);
   if (st) st.rt = null;
@@ -2898,7 +3015,7 @@ function diagnose(source) {
 
 /** The feature's API: game.modules.get("penumbra").api.softShadows. */
 /** Internals for the Node tests (test/soft-heights.test.mjs). */
-export const _test = { lightConfig, wallBounds, edgeHeightBounds, isOpenDoor, inLineWith, lightEdges, edgesToSegments, isDynamicEdge, perfReport, resetPerf, perf: () => perf, settleEdges: () => seedEdgeMotion(), stateOf: source => source?.[KEY] ?? null };
+export const _test = { syncSoftVision, withVisionShapes, softVision, lightConfig, wallBounds, edgeHeightBounds, isOpenDoor, inLineWith, lightEdges, edgesToSegments, isDynamicEdge, perfReport, resetPerf, perf: () => perf, settleEdges: () => seedEdgeMotion(), stateOf: source => source?.[KEY] ?? null };
 
 /** A world that changed the old default bulb (a radius) gets it as a diameter, once (active GM). */
 function migrateBulb() {

@@ -764,6 +764,46 @@ const result = await page.evaluate(async () => {
     soft._test.settleEdges();
     api.flush();
   }
+  // Soft vision edge (0.50.39): the light's lit amount drawn into Foundry's vision (vision.light), its own shape
+  // left empty there while Foundry draws; full where lit, none in the umbra, in between across the penumbra.
+  {
+    api.flush();
+    const light = new PIXI.Container();
+    light.cached = light.addChild(new PIXI.Sprite());
+    const vision = { light };
+    const keepVis = canvas.visibility, keepMasks = canvas.masks;
+    canvas.visibility = { vision };
+    canvas.masks = { vision: { renderDirty: false } };
+    const n = soft._test.syncSoftVision(vision);
+    let during = null;
+    soft._test.withVisionShapes(() => { during = src.shape.points.length; });
+    const W = 128, rtv = PIXI.RenderTexture.create({ width: W, height: W });
+    const x0 = -430, y0 = -350, span = 900;   // world rect drawn
+    const m = new PIXI.Matrix().translate(-x0, -y0).scale(W / span, W / span);
+    canvas.app.renderer.render(light, { renderTexture: rtv, clear: true, transform: m });
+    const px = canvas.app.renderer.extract.pixels(rtv);
+    const at = (x, y) => px[(Math.floor((y - y0) * W / span) * W + Math.floor((x - x0) * W / span)) * 4] / 255;
+    let mid = 0;
+    for (let i = 0; i < W * W; i++) { const v = px[i * 4] / 255; if (v > 0.1 && v < 0.9) mid++; }
+    const mesh0 = soft._test.softVision.box.children[0];
+    out.softVisionDbg = { vis: mesh0?.visible, bounds: mesh0 ? (b => [b.x, b.y, b.width, b.height].map(Math.round))(mesh0.getBounds()) : null, rect: [...(mesh0?.shader.uniforms.uRect ?? [])], tex: !!mesh0?.shader.uniforms.uMask?.valid, idx: mesh0?.geometry.indexBuffer.data.length, logs: null };
+    out.softVision = { meshes: n, emptyDuring: during === 0, after: src.shape.points.length, box: light.children.indexOf(soft._test.softVision.box), lit: +at(20, 100).toFixed(2), umbra: +at(0, -300).toFixed(2), mid };
+    // Three quarters of the bulb hidden (mask R 0.75): lit 0.25, seen at half (smoothstep(0, 0.5, 0.25)).
+    {
+      const q = PIXI.RenderTexture.create({ width: 4, height: 4 });
+      canvas.app.renderer.render(new PIXI.Graphics().beginFill(0xbf0000).drawRect(0, 0, 4, 4).endFill(), { renderTexture: q });
+      mesh0.shader.uniforms.uMask = q;
+      canvas.app.renderer.render(light, { renderTexture: rtv, clear: true, transform: m });
+      const p2 = canvas.app.renderer.extract.pixels(rtv);
+      out.softVision.quarter = +(p2[(Math.floor((100 - y0) * W / span) * W + Math.floor((20 - x0) * W / span)) * 4] / 255).toFixed(2);
+      q.destroy(true);
+    }
+    src.data.vision = true;
+    out.softVision.visionLight = soft._test.syncSoftVision(vision);
+    src.data.vision = false;
+    canvas.visibility = keepVis; canvas.masks = keepMasks;
+    rtv.destroy(true);
+  }
   src.destroy();
   // No softened light left: the overlay is dropped, nothing composed or drawn.
   canvas.effects.lightSources.delete(src.sourceId);
@@ -885,6 +925,9 @@ expect(result.view && result.view.scale >= 1 && result.view.scale <= 1.5 && Math
   `overlay follows the view: rect = what's on screen + a 30% margin, at half to ¾ of the screen's density by Quality (zoomed ×2: 1–1.5 texels per px) (${JSON.stringify(result.view)})`);
 { const p = result.panFit ?? {};
   expect(p.small === false && p.far === true && p.zoom === true, `the overlay isn't composed again for a pan within its margin; it is past it, or for a zoom (${JSON.stringify(p)})`); }
+{ const v = result.softVision ?? {};
+  expect(v.meshes === 1 && v.emptyDuring && v.after === 192 && v.box === 1 && v.lit > 0.95 && v.umbra < 0.05 && Math.abs(v.quarter - 0.5) < 0.05 && v.visionLight === 0,
+    `soft vision edge: the light's lit amount drawn into Foundry's vision (after its cache), its own shape empty only while Foundry draws; full where lit, half where a quarter of the bulb shows, nothing outside its lit area; not for a light that provides vision (${JSON.stringify(v)})`); }
 expect(result.releasedOnDestroy, "mask texture freed on destroy");
 expect(result.sheet?.bulbDiameter === 0.5 && result.sheet.oldRadius === 1, `bulb size is a diameter (0.27.0); an older radius still reads as one (${result.sheet?.bulbDiameter}, ${result.sheet?.oldRadius})`);
 expect(result.ring?.drawn && Math.abs(result.ring.w - 2 * result.ring.size * 100) < 6 && Math.abs(result.ring.cx - 20) < 2 && result.ring.goneWhenOff && result.ring.hiddenOffLayer && Math.abs(result.ring.whenOff - result.ring.w) < 2,
