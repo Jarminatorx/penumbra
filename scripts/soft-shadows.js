@@ -1995,7 +1995,10 @@ function updateMask(source) {
   const texels = new Float32Array([tw, th]);
   // Where the mask sits in the light's own vUvs (its bounding square).
   const r = sourceRadius(source), sx = source.data.x - r, sy = source.data.y - r;
-  st.uvRect = new Float32Array([(rx - sx) / (2 * r), (ry - sy) / (2 * r), rw / (2 * r), rh / (2 * r)]);
+  // 0.50.41: the light's layers move to a new mask rect when the mask is drawn there (drawMask), not before: a
+  // view-following mask refit on a pan was read at its new place a frame before it was drawn (shadows jumped).
+  const uvRect = new Float32Array([(rx - sx) / (2 * r), (ry - sy) / (2 * r), rw / (2 * r), rh / (2 * r)]);
+  if (!st.uvRect || !st.drawnKey) st.uvRect = uvRect;
 
   // Far lights: per-light coverage polygons (cached while light and walls stay put).
   let hull = null;
@@ -2061,7 +2064,7 @@ function updateMask(source) {
   } else {
     // The static part alone: while only moving walls change, it's copied from its own texture, not redrawn.
     const baseKey = `${cache.sig}|${rooms?.sig ?? ""}|${rloc.face}|${rloc.containing.join(",")}|${loc.face}|${loc.containing.join(",")}|${maskRect.join(",")}|${tw}x${th}|${x},${y},${bulb},${range}|${farDir?.join(",") ?? ""}|${lightZ}|${floorPx}|${hull?.key ?? ""}|${st.rtGen ?? 0}`;
-    st.job = { cache, loc, rooms, rloc, rect, texels, hull, dyn, light: new Float32Array([x, y, bulb, range]), far: new Float32Array(farDir ?? [0, 0, 0]), lightZ, floor: floorPx, key: drawKey, baseKey };
+    st.job = { uvRect, cache, loc, rooms, rloc, rect, texels, hull, dyn, light: new Float32Array([x, y, bulb, range]), far: new Float32Array(farDir ?? [0, 0, 0]), lightZ, floor: floorPx, key: drawKey, baseKey };
     queueDraw(source);
   }
 
@@ -2669,10 +2672,18 @@ function drawMask(renderer, source) {
   }
   st.drawnKey = job.key;
   st.drawnAt = performance.now();
+  if (job.uvRect && (!st.uvRect || st.uvRect.some((v, i) => v !== job.uvRect[i]))) { st.uvRect = job.uvRect; applyMaskUniforms(source); }
   // Bounce's halo reads this mask: tell it (instead of it re-syncing every frame).
   try { softHooks.onMaskDrawn?.(source); } catch (err) { console.error(`${MODULE_ID} | soft-shadows | mask listener failed`, err); }
   // Its soft vision edge reads this mask (0.50.39): Foundry's vision drawn again on the next frame.
-  if (softVision.meshes.has(source) && canvas?.masks?.vision) canvas.masks.vision.renderDirty = true;
+  // 0.50.41: and its mesh reads the mask where it now lies (a view-following mask moves on a pan or zoom: with the
+  // old rect the soft vision edge was drawn offset until Foundry next redrew its vision).
+  const sv = softVision.meshes.get(source);
+  if (sv && !sv.mesh.destroyed) {
+    const u = sv.mesh.shader.uniforms;
+    u.uMask = st.rt; u.uRect = job.rect;
+    if (canvas?.masks?.vision) canvas.masks.vision.renderDirty = true;
+  }
   perf.draws++;
 }
 
