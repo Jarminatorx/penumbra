@@ -1,4 +1,4 @@
-# Penumbra handoff (0.50.39, 2026-12-07)
+# Penumbra handoff (0.50.40, 2026-12-07)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -184,6 +184,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 31. **0.50.38 (2026-12-07):** the user's screenshots 1–7: lamps no longer darken through the overlay (the arc through an open room's wall; shadows below the darkness), a directional light's vision area is its whole soft edge (the hard line). **Open:** the map seen with no lights after a directional light is switched on and off (fog that won't reset): waiting for vision-check-macro's line while it happens. **Agreed direction (the user, 2026-12-06/07):** no light should appear to pass through walls; go slowly; Shadow Darkness's fill to come from a wall-aware spread (as Bounce's) rather than a share through walls; a full read-through of the core later (small → medium → large), with Bounce's deeper look and speed in mind.
 
 32. **0.50.39 (2026-12-07):** soft vision edge (the user: "an important fix"; no rule changes, no speed cost, Murals and other modules safe): softened lights draw their light amount into Foundry's vision instead of their shape (`syncSoftVision`, `withVisionShapes`). Built on Foundry v14's CanvasVisibility source, dumped by test/scenes/vision-source-macro.js. To check in Foundry: the player view across a directional light's soft shadows, a lamp's, fog exploration, with Wall Murals and EWH on; the fps. **Still open:** the map seen with no lights after a directional light is switched on and off (the light-off check showed nothing lit: asked whether the map showed then, and with Soft Shadows off).
+
+33. **0.50.40 (2026-12-07):** the user's map test: soft vision edge, fog, walls "seem good" (0.50.39, directional off); with the directional light on, a lamp-lit room darkened and an arc (the overlay). The user: directional lights should work like any other light. Decided: every light only adds light; the shadow overlay is off (`overlayOn`); a bright light still brightens Darkness 0 through overexposure. The user's fps: ~40 with Bounce on most lights. **Next:** Bounce speed (and drop Bounce's overlay lift work), then the review (remove the overlay code and its tests).
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 

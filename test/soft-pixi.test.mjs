@@ -124,6 +124,7 @@ const result = await page.evaluate(async () => {
   const lc = await import("http://t/scripts/light-config.js");
   soft.registerSettings();
   lc.registerSettings();
+  soft._test.setOverlay(true);   // 0.50.40: off in the module; its machinery still tested here
   soft.init();
   lc.init();
   const api = window.__api = soft.ready();

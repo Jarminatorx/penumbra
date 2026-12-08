@@ -2453,7 +2453,18 @@ function overlayFits() {
   return ratio > 0.8 && ratio < 1.25 && R.x >= r[0] - 0.5 && R.y >= r[1] - 0.5 && R.x + R.width <= r[0] + r[2] + 0.5 && R.y + R.height <= r[1] + r[3] + 0.5;
 }
 
+/*
+ * 0.50.40 (the user's call): no light darkens the scene beyond its own missing light, directional lights included
+ * (a directional light is a light like any other: a fill, a lava field, a craft overhead, not only daylight). Each
+ * light's shadow is already left out by its own layers (the mask); the overlay's darkening of everything under a
+ * directional light's shadow took other lights' light away too (darker patches in a lamp-lit room, an arc where the
+ * lamp faded). The scene's darkness is the ambient shadows fall back to; a bright light still brightens past it
+ * (overexposure, exposure.js). Off: nothing composed or drawn. Kept switchable for the tests until the review
+ * removes it (with Bounce's lift for it, `resolve`'s lum).
+ */
+let overlayOn = false;
 function overlayWanted() {
+  if (!overlayOn) return false;
   if (!canvas?.ready || !setting("thisClient")) return false;
   if (canvas.environment?.globalLightSource?.active) return false;
   return true;
@@ -3015,7 +3026,7 @@ function diagnose(source) {
 
 /** The feature's API: game.modules.get("penumbra").api.softShadows. */
 /** Internals for the Node tests (test/soft-heights.test.mjs). */
-export const _test = { syncSoftVision, withVisionShapes, softVision, lightConfig, wallBounds, edgeHeightBounds, isOpenDoor, inLineWith, lightEdges, edgesToSegments, isDynamicEdge, perfReport, resetPerf, perf: () => perf, settleEdges: () => seedEdgeMotion(), stateOf: source => source?.[KEY] ?? null };
+export const _test = { setOverlay: on => { overlayOn = !!on; }, syncSoftVision, withVisionShapes, softVision, lightConfig, wallBounds, edgeHeightBounds, isOpenDoor, inLineWith, lightEdges, edgesToSegments, isDynamicEdge, perfReport, resetPerf, perf: () => perf, settleEdges: () => seedEdgeMotion(), stateOf: source => source?.[KEY] ?? null };
 
 /** A world that changed the old default bulb (a radius) gets it as a diameter, once (active GM). */
 function migrateBulb() {
