@@ -1,4 +1,4 @@
-# Penumbra handoff (0.50.41, 2026-12-08)
+# Penumbra handoff (0.50.42, 2026-12-08)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -188,6 +188,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 33. **0.50.40 (2026-12-07):** the user's map test: soft vision edge, fog, walls "seem good" (0.50.39, directional off); with the directional light on, a lamp-lit room darkened and an arc (the overlay). The user: directional lights should work like any other light. Decided: every light only adds light; the shadow overlay is off (`overlayOn`); a bright light still brightens Darkness 0 through overexposure. The user's fps: ~40 with Bounce on most lights. **Next:** Bounce speed (and drop Bounce's overlay lift work), then the review (remove the overlay code and its tests).
 
 34. **0.50.41 (2026-12-08):** shadows offset after a pan / zoom on the client (mask rect applied before the mask was drawn; the soft vision mesh kept the old rect). **Discussed:** the user's target look is the GM view (no token) with only line of sight cut out (their mockups): unlit floor in sight shown dim, as at the scene's darkness. That is Foundry's own token Vision Range (sight within range shows unlit floor; `vision.sight`): suggested the user try a range before Penumbra changes anything; possible follow-ups: soften the edge of the vision range (as 0.50.39), a light's own falloff in the soft vision edge.
+
+35. **0.50.42 (2026-12-08):** the user tried Vision Range (it acts like a light on the token: not the look) and decided: no extra switch for showing unlit floor; keep Foundry's rule. A lamp's falloff now fades the soft vision edge too. **Bounce round (next) targets:** speed (EWH 3000-wall scene, ~40 fps in the user's test scene with Bounce on most lights) and its look: an even lift through the shade like the GM view (the user's image 3), not only near lit ground; a spotlight's gobo a bit more additive. Foundry's vision Saturation / Contrast had no visible effect: ask the user to check with Penumbra off.
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 

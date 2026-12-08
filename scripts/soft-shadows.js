@@ -782,9 +782,21 @@ precision highp float;
 varying vec2 vWorld;
 uniform sampler2D uMask;
 uniform vec4 uRect;
+uniform float uFall;     // 0.50.42: a point light's own falloff counts too (1), or not (directional, spotlights: 0)
+uniform vec2 uCenter;
+uniform vec2 uRadii;     // bright, dim (px)
+uniform float uAtten;    // its Attenuation
 void main() {
   vec2 q = (vWorld - uRect.xy) / uRect.zw;
   float lit = 1.0;
+  if (uFall > 0.5) {
+    // How much of the light is left at its edge, as Foundry draws it: Attenuation 0 a hard edge, 1 fading over the
+    // whole radius (Bounce's emission reads it the same way). Seeing fades with it, so a lamp's light fades into
+    // the fog instead of ending at a circle.
+    float d = length(vWorld - uCenter) / max(uRadii.y, 1e-3);
+    float a = clamp(uAtten, 0.02, 1.0);
+    lit *= 1.0 - smoothstep(1.0 - a, 1.0, d);
+  }
   if (q.x >= 0.0 && q.y >= 0.0 && q.x <= 1.0 && q.y <= 1.0) {
     vec4 m = texture2D(uMask, q);
     lit = (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0)) * (1.0 - m.b);
@@ -825,7 +837,7 @@ function syncSoftVision(vision = canvas?.visibility?.vision) {
       const idx = PIXI.utils.earcut(pts);
       const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(pts), 2)
         .addIndex(pts.length / 2 > 65535 ? new Uint32Array(idx) : new Uint16Array(idx));
-      const mesh = new PIXI.Mesh(geometry, new PIXI.Shader(softVision.program, { uMask: st.rt, uRect: new Float32Array(st.rect) }));
+      const mesh = new PIXI.Mesh(geometry, new PIXI.Shader(softVision.program, { uMask: st.rt, uRect: new Float32Array(st.rect), uFall: 0, uCenter: new Float32Array(2), uRadii: new Float32Array(2), uAtten: 0.5 }));
       mesh.blendMode = blend;
       softVision.box.addChild(mesh);
       e = { mesh, geometry, points: pts };
@@ -833,6 +845,16 @@ function syncSoftVision(vision = canvas?.visibility?.vision) {
     }
     const u = e.mesh.shader.uniforms;
     u.uMask = st.rt; u.uRect = st.rect;
+    // Plain point lights (an Ambient Light's or a token's): their falloff. Spotlights fade by their own beam, a
+    // directional light lights everything evenly.
+    const plain = !angularSize(src) && sourceKind(src) !== "spot" && sourceKind(src) !== "bounce";
+    u.uFall = plain ? 1 : 0;
+    if (plain) {
+      const d = src.data ?? {}, r = sourceRadius(src);
+      u.uCenter[0] = d.x; u.uCenter[1] = d.y;
+      u.uRadii[0] = Math.min(r, Number(d.bright) || 0); u.uRadii[1] = r;
+      u.uAtten = Number.isFinite(Number(d.attenuation)) ? Number(d.attenuation) : 0.5;
+    }
   }
   for (const [src, e] of softVision.meshes) {
     if (keep.has(src)) continue;

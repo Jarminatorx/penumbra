@@ -788,7 +788,7 @@ const result = await page.evaluate(async () => {
     for (let i = 0; i < W * W; i++) { const v = px[i * 4] / 255; if (v > 0.1 && v < 0.9) mid++; }
     const mesh0 = soft._test.softVision.box.children[0];
     out.softVisionDbg = { vis: mesh0?.visible, bounds: mesh0 ? (b => [b.x, b.y, b.width, b.height].map(Math.round))(mesh0.getBounds()) : null, rect: [...(mesh0?.shader.uniforms.uRect ?? [])], tex: !!mesh0?.shader.uniforms.uMask?.valid, idx: mesh0?.geometry.indexBuffer.data.length, logs: null };
-    out.softVision = { meshes: n, emptyDuring: during === 0, after: src.shape.points.length, box: light.children.indexOf(soft._test.softVision.box), lit: +at(20, 100).toFixed(2), umbra: +at(0, -300).toFixed(2), mid };
+    out.softVision = { fall: mesh0?.shader.uniforms.uFall, radii: [...(mesh0?.shader.uniforms.uRadii ?? [])], meshes: n, emptyDuring: during === 0, after: src.shape.points.length, box: light.children.indexOf(soft._test.softVision.box), lit: +at(20, 100).toFixed(2), umbra: +at(0, -300).toFixed(2), mid };
     // Three quarters of the bulb hidden (mask R 0.75): lit 0.25, seen at half (smoothstep(0, 0.5, 0.25)).
     {
       const q = PIXI.RenderTexture.create({ width: 4, height: 4 });
@@ -927,8 +927,8 @@ expect(result.view && result.view.scale >= 1 && result.view.scale <= 1.5 && Math
 { const p = result.panFit ?? {};
   expect(p.small === false && p.far === true && p.zoom === true, `the overlay isn't composed again for a pan within its margin; it is past it, or for a zoom (${JSON.stringify(p)})`); }
 { const v = result.softVision ?? {};
-  expect(v.meshes === 1 && v.emptyDuring && v.after === 192 && v.box === 1 && v.lit > 0.95 && v.umbra < 0.05 && Math.abs(v.quarter - 0.5) < 0.05 && v.visionLight === 0,
-    `soft vision edge: the light's lit amount drawn into Foundry's vision (after its cache), its own shape empty only while Foundry draws; full where lit, half where a quarter of the bulb shows, nothing outside its lit area; not for a light that provides vision (${JSON.stringify(v)})`); }
+  expect(v.meshes === 1 && v.emptyDuring && v.after === 192 && v.box === 1 && v.lit > 0.95 && v.umbra < 0.05 && Math.abs(v.quarter - 0.5) < 0.05 && v.visionLight === 0 && v.fall === 1 && v.radii[0] === 300 && v.radii[1] === 450,
+    `soft vision edge: the light's lit amount drawn into Foundry's vision (after its cache), its own shape empty only while Foundry draws; full where lit, half where a quarter of the bulb shows, nothing outside its lit area; a point light's falloff (bright 300, dim 450) fades it too; not for a light that provides vision (${JSON.stringify(v)})`); }
 expect(result.releasedOnDestroy, "mask texture freed on destroy");
 expect(result.sheet?.bulbDiameter === 0.5 && result.sheet.oldRadius === 1, `bulb size is a diameter (0.27.0); an older radius still reads as one (${result.sheet?.bulbDiameter}, ${result.sheet?.oldRadius})`);
 expect(result.ring?.drawn && Math.abs(result.ring.w - 2 * result.ring.size * 100) < 6 && Math.abs(result.ring.cx - 20) < 2 && result.ring.goneWhenOff && result.ring.hiddenOffLayer && Math.abs(result.ring.whenOff - result.ring.w) < 2,
