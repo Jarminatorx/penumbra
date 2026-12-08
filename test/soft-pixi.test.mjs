@@ -797,8 +797,10 @@ expect(result.meshIsLitShape, "render mesh built from the light's shape");
   const K = 0.85;   // default shadow darkness
   const pot = d => K * (1 - (t => t * t * (3 - 2 * t))(Math.min(1, Math.max(0, (d / 450 - 300 / 450) / (1 - 300 / 450)))));
   const umbraPot = pot(Math.hypot(0 - 20, -300 - 100));
-  expect(Math.abs(o.umbra?.g - umbraPot) < 0.02 && o.umbra.r < 0.02 && o.lit?.r > 0.98 && Math.abs(o.lit.g - K) < 0.02 && o.outside?.g === 0 && Math.abs(o.nearUmbra?.g - K) < 0.02 && o.nearUmbra.r < 0.02 && o.inPillar?.g === 0 && o.inPillar?.r === 0 && o.visible,
-    `shadow overlay texture: shadow = darkness × potential − light (lit = 1, so it cancels other lights' missing light); full near the light, fading towards its radius, nothing outside (${JSON.stringify(o)}, expected umbra ${umbraPot.toFixed(3)})`);
+  // 0.50.38: a lamp darkens nothing through the overlay (its own layers leave its shadow out); it only counts as light.
+  void umbraPot;
+  expect(o.umbra?.g < 0.02 && o.umbra.r < 0.02 && o.lit?.r > 0.98 && o.lit.g < 0.02 && o.outside?.g === 0 && o.nearUmbra?.g < 0.02 && o.nearUmbra.r < 0.02 && o.inPillar?.g === 0 && o.inPillar?.r === 0 && o.visible,
+    `shadow overlay texture: a lamp counts as light where it reaches (R) and takes nothing away (G 0: no arc through walls, never below the darkness) (${JSON.stringify(o)})`);
 }
 expect(result.overlay?.umbraWithCone?.r > 0.95, "another (unsoftened) light lights this light's umbra: lights merge with MAX");
 { const o = result.overlay?.order ?? {};
@@ -807,15 +809,15 @@ expect(result.overlay?.umbraWithCone?.r > 0.95, "another (unsoftened) light ligh
 { const w = result.overlay?.umbraWithLift ?? {}, base = result.overlay?.umbra ?? {};
   expect(Math.abs(w.r - Math.max(base.r, 0.4)) < 0.02 && Math.abs(w.g - Math.max(base.g, 0.4)) < 0.02,
     `a lift-only light (Bounce) lifts the umbra by its share, light and range alike (${JSON.stringify(w)}, umbra ${JSON.stringify(base)})`); }
-expect(Math.abs((result.overlay?.umbraBright?.g ?? 1) - 0.15 * result.overlay?.umbra?.g) < 0.02,
-  `a bright scene (darkness 0.15): a lamp's shadows are 15% as dark (${result.overlay?.umbraBright?.g} vs ${result.overlay?.umbra?.g})`);
+expect((result.overlay?.umbraBright?.g ?? 1) < 0.02,
+  `a bright scene (darkness 0.15): a lamp's shadows darken nothing through the overlay either (${result.overlay?.umbraBright?.g})`);
 { const t = result.overlay?.twin ?? {}, q = result.overlay?.quarter?.lit?.r ?? 0;
   const screen = 1 - (1 - q) ** 2;
   expect(Math.abs((t.lit?.r ?? 0) - q) < 0.02 && Math.abs((t.lit?.a ?? 0) - screen) < 0.03 && (t.shadow?.a ?? 1) < 0.02 && typeof t.add === "number",
     `two softened lights on one point: R the brightest (${q}), alpha eased together (1 − (1 − ${q})² = ${screen.toFixed(3)}); none in their shadow; the overlay reads Lights add up (${JSON.stringify(t)})`); }
 { const z = result.overlay?.zero ?? {}, q = result.overlay?.quarter ?? {};
   expect(z.shadow?.g === 0 && z.lit?.r === 0 && !z.drawn, `a light at Brightness 0 casts no shadow in the overlay and lifts nothing (${JSON.stringify(z)})`);
-  expect(Math.abs(q.shadow?.g - 0.85 * 0.25) < 0.02 && Math.abs(q.lit?.r - 0.25) < 0.02, `a light showing at a quarter (Brightness at 0.5 = 0.25): a quarter of the shadow, a quarter of the light (${JSON.stringify(q)})`); }
+  expect(q.shadow?.g < 0.02 && Math.abs(q.lit?.r - 0.25) < 0.02, `a light showing at a quarter (Brightness at 0.5 = 0.25): a quarter of the light, no shadow in the overlay (${JSON.stringify(q)})`); }
 { const m = result.mural ?? {}, base = m.none?.r ?? 0, near = (a, b) => Math.abs(a - b) < 0.03;
   const J = JSON.stringify(m);
   expect(base > 0.95 && near(m.clear?.r, base), `Wall Murals: a clear mask (white, alpha 1) changes nothing (${J})`);
@@ -828,7 +830,7 @@ expect(Math.abs((result.overlay?.umbraBright?.g ?? 1) - 0.15 * result.overlay?.u
   expect(near(m.otherFormat?.r, base) && near(m.throws?.r, base), `Wall Murals: an unknown format or a failing API is ignored, never a crash (${J})`);
   expect(m.hookDirties === true && m.calls > 0, `Wall Murals: penumbraWallMurals.maskChanged composes the overlay again (${J})`); }
 { const f = result.overlay?.fedOutside ?? {};
-  expect(Math.abs(f.r - 0.4) < 0.02 && f.g > 0.5, `a bounce area outside its light's range: that light's shadow covers it evenly, lifted by its share (${JSON.stringify(f)})`); }
+  expect(Math.abs(f.r - 0.4) < 0.02 && Math.abs(f.g - 0.4) < 0.02, `a bounce area fed by a lamp: lifted by its share, no shadow of the lamp's over it (only directional lights shade through the overlay) (${JSON.stringify(f)})`); }
 expect(result.previewValue === 1.5 && result.previewRefreshed && result.previewCleared, "settings preview (penumbra.softShadows.*): applied on input, refreshed, dropped on close");
 expect(Math.abs(result.enabled - (2 - 0.85)) < 1e-6 && result.maskIsRT && result.allLayers, `all three layer shaders (built at draw time) get the mask and are enabled; penumbraEnabled carries the shadow darkness (2 − 0.85: ${result.enabled})`);
 expect(result.injected && result.derivedName === "PenumbraSoftFakeIllumination", `v14 _createFragmentShader patched (${result.derivedName})`);
@@ -859,8 +861,8 @@ expect(result.hook, "Soft Shadows registered softHooks.finishShapes");
 expect(result.spotLike?.softened && result.spotLike.masked && result.spotLike.shaders && result.spotLike.litInPool && result.spotLike.detectInPool
   && result.spotLike.heights?.z === 30 && result.spotLike.heights?.floor === 10,
   `spotlight-like source: softened through the hook, lit and detection shapes clipped to its pool, heights from its spec (${JSON.stringify(result.spotLike)})`);
-expect(Math.abs(result.spotLike?.potential - 0.85 * 0.5) < 0.02 && result.spotLike.outsidePool === 0,
-  `overlay uses the source's own potential (0.5 × darkness in its beam, 0 where it says the beam doesn't reach) (${result.spotLike?.potential}, ${result.spotLike?.outsidePool})`);
+expect(result.spotLike?.potential < 0.02 && result.spotLike.outsidePool === 0,
+  `a spotlight-like source darkens nothing through the overlay (${result.spotLike?.potential}, ${result.spotLike?.outsidePool})`);
 expect(result.dirLike?.size?.[0] <= 400 + 63 && result.dirLike.size[0] / result.dirLike.maskRect[2] === 0.5 && result.dirLike.maskRect[0] <= -400 && result.dirLike.maskRect[0] + result.dirLike.maskRect[2] >= 400 && result.dirLike.mean < 0.003 && result.dirLike.bigFrac < 0.003,
   `directional-like source: mask over its rect (${result.dirLike?.size}), hull coverage, PIXI = CPU (mean ${result.dirLike?.mean?.toFixed(4)}, off >0.05: ${((result.dirLike?.bigFrac ?? 1) * 100).toFixed(2)}%)`);
 expect(result.dirLike?.shadowEast > 0.95 && result.dirLike.litWest < 0.05 && result.dirLike.lit && result.dirLike.detectHard,
@@ -879,7 +881,7 @@ expect(result.dirLike?.shadowEast > 0.95 && result.dirLike.litWest < 0.05 && res
 }
 expect(JSON.stringify(result.dirLike?.rect) === JSON.stringify(result.dirLike?.expectRect),
   `light shaders map their vUvs to the mask rect (penumbraRect ${JSON.stringify(result.dirLike?.rect)})`);
-expect(result.view && result.view.scale >= 1 && result.view.scale <= 1.5 && Math.abs(result.view.rect[2] - result.view.expectW) <= 1 && Math.abs(result.view.texW - result.view.rect[2] * result.view.scale) <= 2 && result.view.atCentre.g > 0.8,
+expect(result.view && result.view.scale >= 1 && result.view.scale <= 1.5 && Math.abs(result.view.rect[2] - result.view.expectW) <= 1 && Math.abs(result.view.texW - result.view.rect[2] * result.view.scale) <= 2 && result.view.atCentre.r > 0.8,
   `overlay follows the view: rect = what's on screen + a 30% margin, at half to ¾ of the screen's density by Quality (zoomed ×2: 1–1.5 texels per px) (${JSON.stringify(result.view)})`);
 { const p = result.panFit ?? {};
   expect(p.small === false && p.far === true && p.zoom === true, `the overlay isn't composed again for a pan within its margin; it is past it, or for a zoom (${JSON.stringify(p)})`); }

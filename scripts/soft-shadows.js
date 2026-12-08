@@ -803,6 +803,8 @@ function finishShapes(source) {
       const spec = st.spec = softSpec(source);
       let detect = hard, mode = "hard";
       if (spec.detect !== "hard") ({ shape: detect, mode } = detectShapeFor(source, hard, spec));
+      // A directional light's reach (0.50.38): its lit area from the edges of its disc too.
+      else if (source._penumbraReach?.length >= 6) { detect = shapeLike(hard, source._penumbraReach); mode = "reach (parallel)"; }
       let lit = spec.lit;
       if (!lit) {
         lit = [];
@@ -2267,10 +2269,12 @@ function maxBlendMode(renderer) {
  * darkness. Bounce's areas take their feeding lights' value.
  */
 function overlayDarkness(src) {
-  const d = lightConfig(src).darkness * appearsOf(src);
-  if (src?.constructor?.penumbraSizeUnit === "deg") return d;   // directional
-  const level = Number(canvas?.environment?.darknessLevel ?? canvas?.darknessLevel ?? 1);
-  return d * Math.min(1, Math.max(0, Number.isFinite(level) ? level : 1));
+  // 0.50.38: only directional lights (the daylight itself, which the scene's own brightness stands for) darken the
+  // scene in their shadows. A lamp's or spotlight's shadow is only its own light missing, which its own layers
+  // already leave out (the mask): through the overlay it also took other lights' light away (an arc in a room as far
+  // as an outside lamp reached, through its wall) and pushed its shadows below the scene's darkness.
+  if (src?.constructor?.penumbraSizeUnit !== "deg") return 0;
+  return lightConfig(src).darkness * appearsOf(src);
 }
 
 /**

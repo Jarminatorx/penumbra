@@ -1,4 +1,4 @@
-# Penumbra handoff (0.50.37, 2026-12-06)
+# Penumbra handoff (0.50.38, 2026-12-07)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -180,6 +180,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 29. **0.50.36 (2026-12-06):** lamp gobos blur by the bulb through mipmaps (`pnGoboReadBlur`, `lampBlur`): the user's check showed 0.50.34's blurred copy capped (no Bulb Size effect) and the crossfade hiding nothing. To check in Foundry: Bulb 1 / 3 / 5 at a couple of heights; an Omni lamp's gobo (and its air). Next: Bounce speed.
 
 30. **0.50.37 (2026-12-06):** the user: lights and a spotlight gobo still leak into closed rooms (and through to the outside), arc edge inside; gobo blur still not visible, deferred by the user. Sealing now uses closed rooms from the whole level's walls (`roomCacheFor` in soft-shadows.js), not just the light's reach. **Next:** Bounce speed on EWH's 3000-wall scene (CPU or GPU, quadtree gather, redone work, world-size cap, fps for 1/2/4/8 lights; 60 fps target; quality may coarsen Bounce's look but never what players can see). Then the gobo bulb blur.
+
+31. **0.50.38 (2026-12-07):** the user's screenshots 1–7: lamps no longer darken through the overlay (the arc through an open room's wall; shadows below the darkness), a directional light's vision area is its whole soft edge (the hard line). **Open:** the map seen with no lights after a directional light is switched on and off (fog that won't reset): waiting for vision-check-macro's line while it happens. **Agreed direction (the user, 2026-12-06/07):** no light should appear to pass through walls; go slowly; Shadow Darkness's fill to come from a wall-aware spread (as Bounce's) rather than a share through walls; a full read-through of the core later (small → medium → large), with Bounce's deeper look and speed in mind.
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 

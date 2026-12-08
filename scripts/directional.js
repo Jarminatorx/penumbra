@@ -330,6 +330,9 @@ function getSourceClass() {
           replaceShapePoints(this.shape, lit);
           // Kept for Bounce: Soft Shadows may replace the shape with the whole scene.
           this._penumbraLit = lit;
+          // Where some of the light reaches (0.50.38): its lit area from the edges of its disc too (± its angular size).
+          // What tokens see as lit: the hard area alone cut the vision off in the middle of every soft edge.
+          this._penumbraReach = soft ? reachPolygon(this, dir, levelEdges, lit) : null;
           this._penumbraSegments = segments;
           if (debug) {
             const canvasCount = from === "sweep" ? ` canvas=${collectSegmentsFromCanvasCount(dir.toLight, levelEdges)}` : "";
@@ -386,6 +389,37 @@ function getSourceClass() {
     }
   };
   return DirectionalLightSource;
+}
+
+/**
+ * A directional light's lit area widened to where any of its disc reaches (0.50.38): the union of its parallel lit
+ * area from the light's direction turned by ± its angular size (Soft Shadows' bulb). Kept while the light's
+ * direction, size and hard area stay the same. Null without a size or without ClipperLib.
+ */
+function reachPolygon(source, dir, levelEdges, lit) {
+  const C = globalThis.ClipperLib;
+  const deg = Number(softHooks.bulbOf?.(source)?.deg) || 0;
+  if (!C || !(deg > 0.01) || !(lit?.length >= 6)) return null;
+  let h = 0;
+  for (let i = 0; i < lit.length; i++) h = (h * 31 + Math.round(lit[i] * 4)) | 0;
+  const key = `${dir.toLight}|${deg}|${lit.length}|${h}`;
+  if (source._penumbraReachKey === key) return source._penumbraReachCached;
+  const S = 100, path = pts => { const p = []; for (let i = 0; i + 1 < pts.length; i += 2) p.push({ X: Math.round(pts[i] * S), Y: Math.round(pts[i + 1] * S) }); if (!C.Clipper.Orientation(p)) p.reverse(); return p; };
+  const paths = [path(lit)];
+  for (const a of [dir.toLight - deg, dir.toLight + deg]) {
+    const { segments } = collectSegments(source.shape, a, levelEdges, { floor: levelBase(source) });
+    const poly = parallelLitPolygon(canvas.dimensions.sceneRect, a, segments);
+    if (poly?.length >= 6) paths.push(path(poly));
+  }
+  const out = new C.Paths(), c = new C.Clipper();
+  c.AddPaths(paths, C.PolyType.ptSubject, true);
+  c.Execute(C.ClipType.ctUnion, out, C.PolyFillType.pftNonZero, C.PolyFillType.pftNonZero);
+  let best = null, area = 0;
+  for (const p of out) { const a = Math.abs(C.Clipper.Area(p)); if (a > area) { area = a; best = p; } }
+  const res = best ? best.flatMap(q => [q.X / S, q.Y / S]) : null;
+  source._penumbraReachKey = key;
+  source._penumbraReachCached = res;
+  return res;
 }
 
 /** Swap a source polygon's points in place (keeps its class, origin and config). */
