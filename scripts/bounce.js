@@ -38,6 +38,7 @@ import { goboTint } from "./gobo.js";
 import { airColor } from "./volumes.js";
 import { BounceField, fieldLightShader } from "./bounce-field.js";
 import { floorOf } from "./compat/enhanced-wall-height.js";
+import { SIMPLE, simpleAreas, simplePlan, simpleLift, simpleBuffers, SIMPLE_VERT, SIMPLE_FRAG } from "./bounce-simple.js";
 
 const FEATURE = "bounce";
 const FLAG_KEY = "bounce";
@@ -165,10 +166,11 @@ export function registerSettings() {
   game.settings.register(MODULE_ID, S("method"), {
     name: "PENUMBRA.Bounce.Method.Name", hint: "PENUMBRA.Bounce.Method.Hint",
     scope: "world", config: true, type: String, default: "field",
-    choices: { field: "PENUMBRA.Bounce.Method.Field", rooms: "PENUMBRA.Bounce.Method.Rooms" },
+    choices: { simple: "PENUMBRA.Bounce.Method.Simple", field: "PENUMBRA.Bounce.Method.Field", rooms: "PENUMBRA.Bounce.Method.Rooms" },
     onChange: () => {
       if (!active) return;
-      if (fieldMode()) { markFieldDirty(); state.plans = []; state.merged = []; }
+      if (!simpleMode()) destroySimple();
+      if (fieldMode()) { markFieldDirty(); state.plans = []; state.merged = []; clearSources(); canvas.perception?.update?.({ refreshLighting: true, refreshVision: true }); }
       else { if (fieldState.mesh) fieldState.mesh.visible = false; schedule(0); }
     }
   });
@@ -577,7 +579,7 @@ function floorAt(polys) {
 const state = { sources: new Map(), plans: [], merged: [], timer: null, last: 0, gfx: null, regions: [], regionsKey: null };
 
 /** Sweeps depend only on walls: forget them when walls change. Bounce lights whose area comes out the same are kept. */
-function forgetRegions() { state.regions = []; }
+function forgetRegions() { state.regions = []; simpleState.areas = null; }
 
 /*
  * Walls moving, whatever moves them (a door module, animated walls, a macro,
@@ -956,7 +958,9 @@ function fieldLook() {
   return out;
 }
 const fieldState = { field: null, key: null, dirty: true, wallsDirty: true, look: null, fedAt: -Infinity, litAt: -Infinity, maskUsers: new Set(), settle: 0, mesh: null, wallMesh: null, colourMesh: null, floorTex: null, floorSrc: null, ms: 0, updates: 0, lights: 0, container: null, colourIn: null, missing: null };
-export const fieldMode = () => worldGet("method") !== "rooms";
+export const fieldMode = () => { const m = worldGet("method"); return m !== "rooms" && m !== "simple"; };
+/** Bounce method "simple" (0.51): an even lift per area (bounce-simple.js). */
+export const simpleMode = () => worldGet("method") === "simple";
 
 /** The ticker fieldTick runs on (the canvas's, from canvasReady to teardown). */
 const fieldTicker = { on: null, remove() { try { this.on?.remove?.(fieldTick); } catch { /* gone */ } this.on = null; } };
@@ -1146,6 +1150,7 @@ function fieldMesh(f) {
 /** Each frame: feed the field if something changed, spread it while it settles, keep its mesh up to date. */
 function fieldTick() {
   if (!active || !canvas?.ready) return;
+  if (simpleMode()) placeSimple();
   const on = fieldMode() && worldGet("enabled") !== false;
   if (!on) { if (fieldState.mesh) fieldState.mesh.visible = false; return; }
   const f = ensureField();
@@ -1211,8 +1216,14 @@ function rebuild() {
   // Switched off (live once started: no reload).
   if (worldGet("enabled") === false) {
     const had = state.sources.size;
-    clearSources(); finish();
+    clearSources(); destroySimple(); finish();
     if (had) canvas.perception.update({ refreshLighting: true, refreshVision: true });
+    return;
+  }
+  if (simpleMode()) {
+    if (state.sources.size) { clearSources(); canvas.perception.update({ refreshLighting: true, refreshVision: true }); }
+    try { rebuildSimple(); } catch (err) { console.error(`${MODULE_ID} | bounce | simple bounce failed`, err); }
+    finish();
     return;
   }
   const key = `${canvas.scene?.id}|${canvas.level?.id ?? ""}`;
@@ -1444,7 +1455,7 @@ export function init() {
     return out;
   }, path => console.error(`${MODULE_ID} | bounce | can't patch ${path}: not found`));
   Hooks.on("canvasReady", () => { floor.src = null; forgetRegions(); state.regionsKey = null; schedule(); });
-  Hooks.on("canvasTearDown", () => { fieldTicker.remove(); clearTimeout(state.timer); state.timer = null; clearTimeout(state.settleTimer); state.settleTimer = null; state.movingUntil = 0; clearSources(); state.plans = []; state.merged = []; forgetRegions(); state.regionsKey = null; drawDebug(); destroyField(); });
+  Hooks.on("canvasTearDown", () => { fieldTicker.remove(); clearTimeout(state.timer); state.timer = null; clearTimeout(state.settleTimer); state.settleTimer = null; state.movingUntil = 0; clearSources(); state.plans = []; state.merged = []; forgetRegions(); state.regionsKey = null; drawDebug(); destroyField(); destroySimple(); });
   // Field mode: fed and spread each frame something changed (cheap on the GPU; nothing when the scene is still).
   // On the canvas's own ticker, just before it draws (LOW + 1: after Foundry's perception updates, before the
   // render at LOW), so a frame never shows the field a step behind what was fed.
@@ -1456,7 +1467,7 @@ export function init() {
   // Foundry empties the illumination layer's container each time it refreshes lighting (any light moved,
   // switched, edited) and puts its lights back: the field's mesh goes straight back in, or that frame was
   // drawn without the bounce (a flicker everywhere it shows; twice for a light switched off and on).
-  Hooks.on("lightingRefresh", () => { if (fieldState.field && fieldMode()) fieldMesh(fieldState.field); });
+  Hooks.on("lightingRefresh", () => { if (fieldState.field && fieldMode()) fieldMesh(fieldState.field); if (simpleMode()) placeSimple(); });
   for (const h of ["createWall", "updateWall", "deleteWall"]) Hooks.on(h, () => wallsMoving());
   // Slow Doors (with its hook): a door's edges change while it slides; areas are re-checked once it stops.
   Hooks.on("slowDoors.edgesChanged", () => wallsMoving());
@@ -1520,7 +1531,8 @@ export function ready() {
       const report = {
         sources: state.sources.size, regions: state.regions.length, updateMs: throttle(),
         floor: { src: floor.src, sampled: !!floor.data, error: floor.error }, shaderFailures: { ...shaderFailures },
-        method: fieldMode() ? "field" : "rooms",
+        method: simpleMode() ? "simple" : fieldMode() ? "field" : "rooms",
+        simple: simpleMode() ? { areas: simpleState.areas?.length ?? null, lifts: simpleState.entries.map(e => ({ light: e.light, lift: +e.lift.toFixed(3), share: +e.share.toFixed(3), squares: Math.round(e.squares) })), lastMs: +simpleState.ms.toFixed(1), drawn: !!simpleState.mesh?.parent } : null,
         field: fieldState.field ? { texels: [fieldState.field.w, fieldState.field.h], pxPerTexel: fieldState.field.px, halfFloat: fieldState.field.precise, lights: fieldState.lights, updates: fieldState.updates, settling: fieldState.settle, lastMs: +fieldState.ms.toFixed(2), drawnIn: fieldState.container ? "illumination" : fieldState.missing, litWallsColourIn: fieldState.colourIn, look: fieldLook(), closedPlaces: fieldState.field.darkInfo ?? [] } : null,
         lights: state.plans.map(p => ({ light: p.emitter, kind: p.kind, areas: p.rooms.length })),
         areas: state.merged.map(b => {
@@ -1540,5 +1552,106 @@ export function ready() {
   };
 }
 
+/* -------------------------------------------- */
+/*  Simple method (0.51): an even lift per area */
+/* -------------------------------------------- */
+
+const simpleState = { areas: null, key: null, entries: [], mesh: null, companion: null, ms: 0 };
+
+/** Plan every bouncing light's lifts and draw them (throttled like Rooms; areas kept until walls change). */
+function rebuildSimple() {
+  const Clipper = globalThis.ClipperLib;
+  const list = Clipper ? emitters() : [];
+  const t0 = performance.now();
+  if (!list.length) { setSimple([]); simpleState.ms = 0; return; }
+  const g = canvas.dimensions.size, rect = canvas.dimensions.sceneRect, floorElev = levelBottom();
+  const walls = wallSegments(floorElev);
+  const cutWalls = [...walls.move, ...walls.light.map(({ ax, ay, bx, by }) => ({ ax, ay, bx, by })), ...walls.doorways];
+  const key = `${canvas.scene?.id}|${canvas.level?.id ?? ""}`;
+  if (!simpleState.areas || simpleState.key !== key) { simpleState.areas = simpleAreas({ rect, walls: cutWalls, Clipper }); simpleState.key = key; }
+  const ppu = g / (Number(canvas.dimensions.distance) || 5);
+  const entries = [];
+  for (const e of list) {
+    try {
+      const cfg = e.kind === "token" ? sceneLook() : bounceFlags(e.doc);
+      const strength = num(cfg.strength, geo.DEFAULTS.strength);
+      const gain = brightnessGain(e.doc);
+      if (!(strength > 0 && gain > 0)) continue;
+      const tint = goboTint(e.doc);
+      const color = colorOf(e.doc).map((v, i) => v * tint[i]);
+      let lit, circle = null;
+      if (e.kind === "directional") {
+        const dir = e.light._penumbraDir;
+        lit = geo.directionalLitArea({ rect, toLight: dir.toLight, altitude: Number(dir.altitude) || 45, floor: floorElev, pxPerUnit: ppu, segments: walls.light, parallelLit: parallelLitPolygon, Clipper });
+      } else {
+        const hard = softHooks.hardShapeOf?.(e.source) ?? e.source.shape?.points;
+        if (!(hard?.length >= 6)) continue;
+        lit = [[...hard]];
+        const d = e.source.data ?? {};
+        const r = Math.max(Number(d.dim) || 0, Number(d.bright) || 0, Number(d.radius) || 0);
+        if (!(r > 0)) continue;
+        circle = { x: d.x, y: d.y, r };
+      }
+      for (const p of simplePlan({ areas: simpleState.areas, lit, walls: cutWalls, Clipper, circle })) {
+        const lift = simpleLift(p.share, strength, gain);
+        if (!(lift > 0.003)) continue;
+        entries.push({ light: e.key, polys: p.polys, share: p.share, lift, tint: color, fade: circle ? [circle.x, circle.y, circle.r] : [0, 0, 0], squares: (circle ? geo.polysArea(p.polys) : p.area.area) / (g * g) });
+      }
+    } catch (err) { console.error(`${MODULE_ID} | bounce | failed to plan ${e.key}`, err); }
+  }
+  setSimple(entries);
+  simpleState.ms = performance.now() - t0;
+  log(`simple: lights=${list.length} areas=${simpleState.areas.length} lifts=${entries.length} ms=${simpleState.ms.toFixed(1)}`);
+}
+
+/** The lifts as one mesh (built again each plan: a handful of triangles). */
+function setSimple(entries) {
+  simpleState.entries = entries;
+  const old = simpleState.mesh;
+  if (!entries.length) { destroySimple(); return; }
+  const b = simpleBuffers(entries, PIXI.utils.earcut);
+  if (!b.index.length) { destroySimple(); return; }
+  const geom = new PIXI.Geometry()
+    .addAttribute("aVertexPosition", b.position, 2)
+    .addAttribute("aTint", b.tint, 3)
+    .addAttribute("aLift", b.lift, 1)
+    .addAttribute("aFade", b.fade, 3)
+    .addIndex(b.index);
+  const shader = old?.shader ?? PIXI.Shader.from(SIMPLE_VERT, SIMPLE_FRAG, { uDark: new Float32Array([0, 0, 0]), uBright: new Float32Array([1, 1, 1]), uAdd: 0, uFadeFrom: SIMPLE.fadeFrom });
+  const mesh = new PIXI.Mesh(geom, shader);
+  mesh.eventMode = "none";
+  mesh.blendMode = PIXI.BLEND_MODES.MAX_COLOR ?? PIXI.BLEND_MODES.SCREEN;
+  mesh.name = `${MODULE_ID}-bounce-simple`;
+  if (old) { simpleState.companion?.parent?.removeChild(simpleState.companion); simpleState.companion = null; old.parent?.removeChild(old); old.geometry?.destroy(); old.destroy({ children: true }); }
+  simpleState.mesh = mesh;
+  placeSimple();
+}
+
+/** Into Foundry's illumination layer, last (Foundry empties it on each lighting refresh); its colours follow the scene's darkness. */
+function placeSimple() {
+  const m = simpleState.mesh;
+  if (!m || m.destroyed) return;
+  const box = canvas.effects?.illumination?.lights;
+  if (!box) return;
+  if (m.parent !== box || box.children.at(-1) !== m) box.addChild(m);
+  const u = m.shader.uniforms;
+  u.uDark.set(colorRGB(canvas.colors?.ambientDarkness) ?? [0, 0, 0]);
+  u.uBright.set(colorRGB(canvas.colors?.ambientBrightest) ?? [1, 1, 1]);
+  // Lights adding up (0.49): a companion just before it adds its share over the lights.
+  const adding = lightBlend() > 0;
+  if (adding && simpleState.companion?.target !== m) { simpleState.companion?.parent?.removeChild(simpleState.companion); simpleState.companion = makeCompanion(m, "uAdd"); }
+  if (simpleState.companion) placeCompanion(simpleState.companion, adding);
+}
+
+function destroySimple() {
+  simpleState.companion?.parent?.removeChild(simpleState.companion);
+  simpleState.companion = null;
+  const m = simpleState.mesh;
+  simpleState.mesh = null;
+  if (m && !m.destroyed) { m.parent?.removeChild(m); try { m.geometry?.destroy(); m.shader?.destroy?.(); m.destroy(); } catch { /* gone */ } }
+}
+
 /** For tests: the field mode's inputs and state. */
 export const _field = { fieldLights, fieldWalls, fieldState, markFieldDirty, fieldTick, fieldLook, fieldRes };
+/** For tests: the Simple method's state. */
+export const _simple = { simpleState, rebuildSimple, placeSimple };

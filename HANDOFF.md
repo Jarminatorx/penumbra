@@ -1,4 +1,4 @@
-# Penumbra handoff (0.50.45, 2026-12-08)
+# Penumbra handoff (0.51.0, 2026-12-09)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -196,6 +196,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 37. **0.50.44 (2026-12-08):** the user confirmed 0.50.43 (fog resets). Player view: a pale veil / dark band in a directional light's soft shadows, the lamp's hard arc, dark shapes with a spotlight. The soft vision edge threw a lamp's falloff away inside its mask (`=` for `*=`); seeing is now as much as lit (`v = lit`); spotlights' soft vision follows their beam. Waiting for the user's look (start from a dark scene, fog reset; directional, then the L lamp, then the spot). If a band remains: Foundry's fog records exploration from the same vision amount (half seen = half explored); a fix would mean feeding exploration a full amount wherever anything is seen.
 
 38. **0.50.45 (2026-12-08):** review step 1 (the user: "go ahead", nothing should look different): the shadow overlay and everything feeding it removed (Soft Shadows, Bounce's lift, Murals' shadowMaskFor read, Volumetrics' placement, its tests); default Shadow Darkness 1; small files read, shared `pxPerUnit` / `luminosityOf`. Why an off directional light keeps an active layer: `test/scenes/light-state-macro.js` for the user (0.50.43's guard stays). **Agreed plan from here:** step 2, Shadow Darkness's fill from a wall-aware spread (likely merged with Bounce's fill); step 3, Bounce speed (EWH 3000-wall scene, 60 fps target) and look (an even lift in the shade like the GM view; spotlight gobos a bit more additive), a plan discussed with the user before any rewrite; step 4, the gobo bulb blur, then calendar, holograms. For the Murals chat: Penumbra no longer reads `shadowMaskFor` / `maskChanged` (harmless to keep). Still waiting: the user's look at 0.50.44 (player view).
+
+39. **0.51.0 (2026-12-09):** the user confirmed 0.50.45 works; the look is unchanged from 0.50.44 (they now understand unlit = fog and darkness ≠ visibility). They judged Bounce's light field not worth it visually and chose a cheap **Simple** method: an even lift per wall-bounded area a light reaches, scaled by lit share (`scripts/bounce-simple.js`, a third choice in Bounce Method; Light field and Rooms untouched). Waiting for the user to try it (switch Bounce Method to Simple). If they like it: make it the only method and remove the light field and Rooms' extras (big clean-up, most of step 3); maybe count it as dim light later. Root cause of the off directional light's stale active layer found (see NOTES 0.51.0).
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 

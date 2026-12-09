@@ -578,6 +578,37 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
   check(ours().length > 0, "back to rooms: the planner's lights come back");
 }
 
+// Simple method (0.51): an even lift per area, one mesh in the illumination layer; the planner's lights go.
+{
+  const earcut = require("earcut");
+  class Geometry { constructor() { this.attrs = {}; } addAttribute(k, v, n) { this.attrs[k] = { v, n }; return this; } addIndex(i) { this.index = i; return this; } destroy() { this.destroyed = true; } }
+  class Mesh { constructor(geometry, shader) { this.geometry = geometry; this.shader = shader; } destroy() { this.destroyed = true; } }
+  Object.assign(PIXI, { Geometry, Mesh, Shader: { from: (v, f, u) => ({ uniforms: u, v, f }) }, BLEND_MODES: { MAX_COLOR: 30, SCREEN: 3, ADD: 1 }, utils: { earcut: typeof earcut === "function" ? earcut : earcut.default } });
+  const box = { children: [], addChild(m) { if (m.parent) m.parent.removeChild(m); this.children.push(m); m.parent = this; return m; }, removeChild(m) { this.children = this.children.filter(c => c !== m); m.parent = null; }, addChildAt(m, i) { if (m.parent) m.parent.removeChild(m); this.children.splice(i, 0, m); m.parent = this; } };
+  canvas.effects.illumination = { lights: box };
+  check(registered["bounce.method"].choices.simple, "Bounce method: Simple offered");
+  await game.settings.set("penumbra", "bounce.method", "simple");
+  registered["bounce.method"].onChange?.("simple");
+  await wait(400);
+  api.refresh();
+  const st = bounce._simple.simpleState;
+  check(ours().length === 0, "simple: the room planner's lights are gone");
+  check(st.areas?.length > 2 && st.entries.length > 0, `simple: areas and lifts (${st.areas?.length} areas, ${st.entries.length} lifts)`);
+  check(st.mesh && box.children.includes(st.mesh) && st.mesh.blendMode === 30, "simple: one mesh in the illumination layer, brightest wins");
+  check(st.entries.every(e => e.lift > 0 && e.lift <= 0.6 && e.share > 0 && e.share <= 1), `simple: lifts in range (${st.entries.map(e => e.lift.toFixed(2)).join(", ")})`);
+  const n = st.mesh.geometry.attrs.aVertexPosition.v.length / 2;
+  check(n > 0 && st.mesh.geometry.attrs.aLift.v.length === n && st.mesh.geometry.index.length % 3 === 0, "simple: mesh buffers line up");
+  box.children = []; st.mesh.parent = null;
+  Hooks.callAll("lightingRefresh");
+  check(box.children.includes(st.mesh), "simple: back in after Foundry empties the layer");
+  check(api.diagnose().simple?.lifts?.length === st.entries.length, "simple: diagnose reports the lifts");
+  await game.settings.set("penumbra", "bounce.method", "rooms");
+  registered["bounce.method"].onChange?.("rooms");
+  check(!st.mesh && !box.children.length, "simple off: its mesh goes");
+  await wait(400);
+  check(ours().length > 0, "back to rooms again: the planner's lights come back");
+}
+
 // Teardown clears.
 Hooks.callAll("canvasTearDown", canvas);
 check(ours().length === 0, "canvas tear-down removes the bounce lights");
