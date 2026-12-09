@@ -129,7 +129,7 @@ export function simpleBuffers(entries, triangulate) {
         tint.push(...e.tint);
         lift.push(e.lift);
         fade.push(...f4);
-        flags.push(e.near > 0 ? e.near : 0, e.see === false ? 0 : 1);
+        flags.push(e.near > 0 ? e.near : 0, e.see === false ? 0 : 1, e.areaId ?? 0);
       }
       for (const t of tri) index.push(base + t);
     }
@@ -206,7 +206,7 @@ function litCells(grid, polys) {
  * How near lit ground each cell is, around walls: 0.5 ^ (distance ÷ half), from the cells the lights land on
  * (8 neighbours, never across a wall). Returns { data: Uint8Array RGBA (R), w, h, at(x, y) }.
  */
-export function nearness(grid, lit, half) {
+export function nearness(grid, lit, half, areas = null) {
   const { w, h, right, down, cell, rect } = grid, n = w * h;
   const dist = new Float32Array(n).fill(Infinity);
   const src = litCells(grid, lit);
@@ -253,15 +253,39 @@ export function nearness(grid, lit, half) {
     }
   }
   const data = new Uint8Array(n * 4), halfCells = Math.max(1e-3, half / cell);
+  // Which area each cell's centre is in (G, B: index + 1), so the shader blends only cells of its own area (0.51.4).
+  const ids = areas ? areaCells(grid, areas) : null;
   for (let c = 0; c < n; c++) {
     const v = Number.isFinite(dist[c]) ? Math.pow(0.5, dist[c] / halfCells) : 0;
     data[c * 4] = Math.round(v * 255); data[c * 4 + 3] = 255;
+    if (ids) { data[c * 4 + 1] = ids[c] & 255; data[c * 4 + 2] = ids[c] >> 8; }
   }
   const at = (x, y) => {
     const i = Math.min(w - 1, Math.max(0, Math.floor((x - rect.x) / cell))), j = Math.min(h - 1, Math.max(0, Math.floor((y - rect.y) / cell)));
     return data[(j * w + i) * 4] / 255;
   };
   return { data, w, h, at };
+}
+
+/** Each cell's area (index + 1, 0: none), by scanlines over each area's polygons (even-odd: holes left out). */
+export function areaCells(grid, areas) {
+  const { rect, cell, w, h } = grid, out = new Uint16Array(w * h);
+  areas.forEach((a, k) => {
+    const id = Math.min(65535, k + 1);
+    const edges = [];
+    for (const p of a.polys) for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length; edges.push([p[i], p[i + 1], p[j], p[j + 1]]); }
+    const r0 = Math.max(0, Math.floor((a.bbox[1] - rect.y) / cell)), r1 = Math.min(h - 1, Math.ceil((a.bbox[3] - rect.y) / cell));
+    for (let r = r0; r <= r1; r++) {
+      const y = rect.y + (r + 0.5) * cell, xs = [];
+      for (const [ax, ay, bx, by] of edges) if ((ay > y) !== (by > y)) xs.push(ax + (y - ay) / (by - ay) * (bx - ax));
+      xs.sort((u, v) => u - v);
+      for (let q = 0; q + 1 < xs.length; q += 2) {
+        const i0 = Math.max(0, Math.ceil((xs[q] - rect.x) / cell - 0.5)), i1 = Math.min(w - 1, Math.floor((xs[q + 1] - rect.x) / cell - 0.5));
+        for (let i = i0; i <= i1; i++) out[r * w + i] = id;
+      }
+    }
+  });
+  return out;
 }
 
 /* ---- Doors (0.51.2): an open door passes some lift into the next area ---- */
@@ -345,14 +369,14 @@ attribute vec2 aVertexPosition;
 attribute vec3 aTint;
 attribute float aLift;
 attribute vec4 aFade;
-attribute vec2 aFlags;
+attribute vec3 aFlags;
 uniform mat3 projectionMatrix;
 uniform mat3 translationMatrix;
 varying vec2 vWorld;
 varying vec3 vTint;
 varying float vLift;
 varying vec4 vFade;
-varying vec2 vFlags;
+varying vec3 vFlags;
 void main() {
   vWorld = aVertexPosition; vTint = aTint; vLift = aLift; vFade = aFade; vFlags = aFlags;
   gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0);
@@ -364,14 +388,31 @@ varying vec2 vWorld;
 varying vec3 vTint;
 varying float vLift;
 varying vec4 vFade;
-varying vec2 vFlags;
-uniform sampler2D uNear;   // how near lit ground (R), over uNearRect
+varying vec3 vFlags;
+uniform sampler2D uNear;   // how near lit ground (R), each cell's area (G + 256 B), over uNearRect; NEAREST
 uniform vec4 uNearRect;
+uniform vec2 uNearSize;    // cells
+// Nearness blended from the four cells round this point, only those of this area (z: its index + 1): never
+// across a wall from the next area (0.51.4: a bright strip along walls by lit ground outside).
+float nearAt(vec2 world, float id) {
+  vec2 t = (world - uNearRect.xy) / uNearRect.zw * uNearSize - 0.5;
+  vec2 f = fract(t), b0 = floor(t);
+  float sum = 0.0, wsum = 0.0;
+  for (int k = 0; k < 4; k++) {
+    vec2 o = vec2(float(k - (k / 2) * 2), float(k / 2));
+    vec4 s = texture2D(uNear, (clamp(b0 + o, vec2(0.0), uNearSize - 1.0) + 0.5) / uNearSize);
+    float sid = floor(s.g * 255.0 + 0.5) + 256.0 * floor(s.b * 255.0 + 0.5);
+    float w = mix(1.0 - f.x, f.x, o.x) * mix(1.0 - f.y, f.y, o.y);
+    if (id < 0.5 || abs(sid - id) < 0.5) { sum += s.r * w; wsum += w; }
+  }
+  if (wsum > 1e-4) return sum / wsum;
+  return texture2D(uNear, (clamp(floor(t + 0.5), vec2(0.0), uNearSize - 1.0) + 0.5) / uNearSize).r;
+}
 float simpleLift() {
   float b = vLift;
   if (vFade.z > 0.0) b *= 1.0 - smoothstep(vFade.w, 1.0, distance(vWorld, vFade.xy) / vFade.z);
   // Reach: nearness at Spread 1, ^ (1 / the light's Spread).
-  if (vFlags.x > 0.0) b *= pow(max(texture2D(uNear, (vWorld - uNearRect.xy) / uNearRect.zw).r, 0.0), vFlags.x);
+  if (vFlags.x > 0.0) b *= pow(max(nearAt(vWorld, vFlags.z), 0.0), vFlags.x);
   return b;
 }
 uniform vec3 uDark;
@@ -395,14 +436,31 @@ varying vec2 vWorld;
 varying vec3 vTint;
 varying float vLift;
 varying vec4 vFade;
-varying vec2 vFlags;
-uniform sampler2D uNear;   // how near lit ground (R), over uNearRect
+varying vec3 vFlags;
+uniform sampler2D uNear;   // how near lit ground (R), each cell's area (G + 256 B), over uNearRect; NEAREST
 uniform vec4 uNearRect;
+uniform vec2 uNearSize;    // cells
+// Nearness blended from the four cells round this point, only those of this area (z: its index + 1): never
+// across a wall from the next area (0.51.4: a bright strip along walls by lit ground outside).
+float nearAt(vec2 world, float id) {
+  vec2 t = (world - uNearRect.xy) / uNearRect.zw * uNearSize - 0.5;
+  vec2 f = fract(t), b0 = floor(t);
+  float sum = 0.0, wsum = 0.0;
+  for (int k = 0; k < 4; k++) {
+    vec2 o = vec2(float(k - (k / 2) * 2), float(k / 2));
+    vec4 s = texture2D(uNear, (clamp(b0 + o, vec2(0.0), uNearSize - 1.0) + 0.5) / uNearSize);
+    float sid = floor(s.g * 255.0 + 0.5) + 256.0 * floor(s.b * 255.0 + 0.5);
+    float w = mix(1.0 - f.x, f.x, o.x) * mix(1.0 - f.y, f.y, o.y);
+    if (id < 0.5 || abs(sid - id) < 0.5) { sum += s.r * w; wsum += w; }
+  }
+  if (wsum > 1e-4) return sum / wsum;
+  return texture2D(uNear, (clamp(floor(t + 0.5), vec2(0.0), uNearSize - 1.0) + 0.5) / uNearSize).r;
+}
 float simpleLift() {
   float b = vLift;
   if (vFade.z > 0.0) b *= 1.0 - smoothstep(vFade.w, 1.0, distance(vWorld, vFade.xy) / vFade.z);
   // Reach: nearness at Spread 1, ^ (1 / the light's Spread).
-  if (vFlags.x > 0.0) b *= pow(max(texture2D(uNear, (vWorld - uNearRect.xy) / uNearRect.zw).r, 0.0), vFlags.x);
+  if (vFlags.x > 0.0) b *= pow(max(nearAt(vWorld, vFlags.z), 0.0), vFlags.x);
   return b;
 }
 void main() {

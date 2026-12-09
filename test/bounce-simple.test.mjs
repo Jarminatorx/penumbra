@@ -67,7 +67,7 @@ for (let i = 0; i < buf.index.length; i += 3) {
   triArea += Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2;
 }
 check(Math.abs(triArea - (outdoors.area + lpArea)) < 2000, `triangles cover the areas, holes left out: ${Math.round(triArea)}`);
-check(buf.tint.length / 3 === buf.position.length / 2 && buf.lift.length === buf.position.length / 2 && buf.fade.length / 4 === buf.lift.length && buf.flags.length / 2 === buf.lift.length, "one tint, lift, fade and flags per vertex");
+check(buf.tint.length / 3 === buf.position.length / 2 && buf.lift.length === buf.position.length / 2 && buf.fade.length / 4 === buf.lift.length && buf.flags.length / 3 === buf.lift.length, "one tint, lift, fade and flags per vertex");
 check(buf.fade[buf.fade.length - 2] === 200 && buf.fade[buf.fade.length - 1] === SIMPLE.fadeFrom && buf.fade[2] === 0, "the lamp fades, the area doesn't");
 check(buf.ranges.length === 2 && buf.ranges[0].start === 0 && buf.ranges[1].start === buf.ranges[0].count && buf.ranges[1].start + buf.ranges[1].count === buf.lift.length, "each entry's vertex range (for easing)");
 

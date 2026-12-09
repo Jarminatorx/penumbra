@@ -798,9 +798,16 @@ function syncSoftVision(vision = canvas?.visibility?.vision) {
     let e = softVision.meshes.get(src);
     if (!e || e.mesh.destroyed || e.points !== pts || e.pkey !== pkey) {
       if (e) { e.mesh.destroy(); e.geometry.destroy(); }
-      const idx = PIXI.utils.earcut(pts);
-      const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(pts), 2)
-        .addIndex(pts.length / 2 > 65535 ? new Uint32Array(idx) : new Uint16Array(idx));
+      // Pulled in off the walls it stops at (0.51.4): the shape's edge lies on the wall line, so a token seeing
+      // that wall from the far side saw it as a faint lit line round a dark room.
+      const flat = [], idx = [];
+      for (const piece of insetPieces(pts, VISION_INSET)) {
+        const base = flat.length / 2;
+        for (const t of PIXI.utils.earcut(piece)) idx.push(base + t);
+        flat.push(...piece);
+      }
+      const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(flat), 2)
+        .addIndex(flat.length / 2 > 65535 ? new Uint32Array(idx) : new Uint16Array(idx));
       const mesh = new PIXI.Mesh(geometry, new PIXI.Shader(program, { uMask: st.rt, uRect: new Float32Array(st.rect), uFall: 0, uCenter: new Float32Array(2), uRadii: new Float32Array(2), uAtten: 0.5, uPot: 0, uLightRect: new Float32Array(4), ...(pot?.uniforms ?? {}) }));
       mesh.blendMode = blend;
       softVision.box.addChild(mesh);
@@ -832,6 +839,26 @@ function syncSoftVision(vision = canvas?.visibility?.vision) {
     softVision.meshes.delete(src);
   }
   return keep.size;
+}
+
+/** How far (px) the soft vision shape is pulled in off walls. */
+const VISION_INSET = 1.5;
+
+/** A polygon pulled in by `by` px (Clipper offset): its pieces (a narrow neck may split it); itself if that fails. */
+function insetPieces(points, by) {
+  const C = globalThis.ClipperLib;
+  if (!C?.ClipperOffset || !(by > 0) || !(points?.length >= 6)) return [points];
+  try {
+    const S = 100, path = [];
+    for (let i = 0; i < points.length; i += 2) path.push({ X: Math.round(points[i] * S), Y: Math.round(points[i + 1] * S) });
+    const co = new C.ClipperOffset(2, 0.25 * S);
+    co.AddPath(path, C.JoinType.jtMiter, C.EndType.etClosedPolygon);
+    const out = new C.Paths();
+    co.Execute(out, -by * S);
+    const outer = C.Clipper.Orientation(path);
+    const pieces = out.filter(q => q.length >= 3 && C.Clipper.Orientation(q) === outer).map(q => q.flatMap(v => [v.X / S, v.Y / S]));
+    return pieces.length ? pieces : [];
+  } catch { return [points]; }
 }
 
 /** An empty shape standing in for a light's own in Foundry's vision drawing (its soft amount is drawn instead). */

@@ -1561,7 +1561,7 @@ export function ready() {
 /*  Simple method (0.51): an even lift per area */
 /* -------------------------------------------- */
 
-const simpleState = { areas: null, grid: null, key: null, entries: [], shown: new Map(), mesh: null, companion: null, see: null, near: null, nearTex: null, nearRect: new Float32Array([0, 0, 1, 1]), ranges: [], order: [], lastTick: 0, easing: false, ms: 0 };
+const simpleState = { areas: null, grid: null, key: null, entries: [], shown: new Map(), mesh: null, companion: null, see: null, near: null, nearTex: null, nearRect: new Float32Array([0, 0, 1, 1]), nearSize: new Float32Array([1, 1]), ranges: [], order: [], lastTick: 0, easing: false, ms: 0 };
 
 /**
  * The walls areas are cut at (0.51.2): the level's walls as laid out, not where a door's panel is mid-swing, so
@@ -1652,13 +1652,13 @@ function rebuildSimple() {
       for (const p of simplePlan({ areas, lit, walls: aw.walls, Clipper, circle })) {
         const lift = simpleLift(p.share, strength, gain);
         if (!(lift > 0.003)) continue;
-        entries.push({ key: `${e.key}|${areaIndex.get(p.area)}`, light: e.key, see: cfg.dim !== false, near: 1 / spreadOf(cfg), spread: spreadOf(cfg), polys: p.polys, share: p.share, lift, tint: color,
+        entries.push({ key: `${e.key}|${areaIndex.get(p.area)}`, light: e.key, see: cfg.dim !== false, near: 1 / spreadOf(cfg), spread: spreadOf(cfg), areaId: areaIndex.get(p.area) + 1, polys: p.polys, share: p.share, lift, tint: color,
           fade: circle ? [circle.x, circle.y, circle.r, SIMPLE.fadeFrom] : [0, 0, 0, 0], area: p.area, squares: (circle ? geo.polysArea(p.polys) : p.area.area) / (g * g) });
       }
     } catch (err) { console.error(`${MODULE_ID} | bounce | failed to plan ${e.key}`, err); }
   }
   // Reach: how near lit ground, around walls, at Spread 1 (each light's own Spread: that ^ (1 ÷ Spread), in the shader).
-  simpleState.near = allLit.length ? nearness(simpleState.grid, allLit, REACH.half * g) : null;
+  simpleState.near = allLit.length ? nearness(simpleState.grid, allLit, REACH.half * g, areas) : null;
   setNearTexture();
   // Open doors: some of the lift on one side glows into the area behind.
   const near = simpleState.near;
@@ -1691,8 +1691,9 @@ function setNearTexture() {
   try { simpleState.nearTex?.destroy(true); } catch { /* gone */ }
   simpleState.nearTex = null;
   if (!n || !grid) return;
-  simpleState.nearTex = PIXI.Texture.fromBuffer(n.data, n.w, n.h, { scaleMode: PIXI.SCALE_MODES.LINEAR, wrapMode: PIXI.WRAP_MODES.CLAMP });
+  simpleState.nearTex = PIXI.Texture.fromBuffer(n.data, n.w, n.h, { scaleMode: PIXI.SCALE_MODES.NEAREST, wrapMode: PIXI.WRAP_MODES.CLAMP });
   simpleState.nearRect.set([grid.rect.x, grid.rect.y, grid.w * grid.cell, grid.h * grid.cell]);
+  simpleState.nearSize.set([n.w, n.h]);
   for (const m of [simpleState.mesh, simpleState.see]) if (m && !m.destroyed) { m.shader.uniforms.uNear = simpleState.nearTex; }
 }
 
@@ -1722,12 +1723,12 @@ function buildSimple() {
     .addAttribute("aTint", b.tint, 3)
     .addAttribute("aLift", b.lift, 1)
     .addAttribute("aFade", b.fade, 4)
-    .addAttribute("aFlags", b.flags, 2)
+    .addAttribute("aFlags", b.flags, 3)
     .addIndex(b.index);
   const near = simpleState.nearTex ?? PIXI.Texture.WHITE;
   const old = simpleState.mesh, oldSee = simpleState.see;
-  const shader = old?.shader ?? PIXI.Shader.from(SIMPLE_VERT, SIMPLE_FRAG, { uDark: new Float32Array([0, 0, 0]), uBright: new Float32Array([1, 1, 1]), uAdd: 0, uNear: near, uNearRect: simpleState.nearRect });
-  const seeShader = oldSee?.shader ?? PIXI.Shader.from(SIMPLE_VERT, SIMPLE_SEE_FRAG, { uNear: near, uNearRect: simpleState.nearRect });
+  const shader = old?.shader ?? PIXI.Shader.from(SIMPLE_VERT, SIMPLE_FRAG, { uDark: new Float32Array([0, 0, 0]), uBright: new Float32Array([1, 1, 1]), uAdd: 0, uNear: near, uNearRect: simpleState.nearRect, uNearSize: simpleState.nearSize });
+  const seeShader = oldSee?.shader ?? PIXI.Shader.from(SIMPLE_VERT, SIMPLE_SEE_FRAG, { uNear: near, uNearRect: simpleState.nearRect, uNearSize: simpleState.nearSize });
   shader.uniforms.uNear = near; seeShader.uniforms.uNear = near;
   const mesh = new PIXI.Mesh(geom, shader);
   mesh.eventMode = "none";

@@ -637,7 +637,7 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
   // Dim light off on the light: drawn, not seen.
   dirDoc.flags.penumbra.bounce.dim = false;
   api.refresh();
-  const fl = st.mesh.geometry.attrs.aFlags.v, seenV = fl.filter((v, i) => i % 2 === 1 && v > 0).length, allV = fl.length / 2;
+  const fl = st.mesh.geometry.attrs.aFlags.v, seenV = fl.filter((v, i) => i % 3 === 1 && v > 0).length, allV = fl.length / 3;
   check(st.entries.some(e => e.light === "AmbientLight.dir" && e.see === false) && seenV < allV, `simple: Dim light off: that light drawn only, not seen (${seenV} of ${allV} vertices seen)`);
   delete dirDoc.flags.penumbra.bounce.dim;
   api.refresh();

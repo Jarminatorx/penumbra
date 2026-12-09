@@ -627,6 +627,12 @@ const result = await page.evaluate(async () => {
     for (let i = 0; i < W * W; i++) { const v = px[i * 4] / 255; if (v > 0.1 && v < 0.9) mid++; }
     const mesh0 = soft._test.softVision.box.children[0];
     out.softVisionDbg = { vis: mesh0?.visible, bounds: mesh0 ? (b => [b.x, b.y, b.width, b.height].map(Math.round))(mesh0.getBounds()) : null, rect: [...(mesh0?.shader.uniforms.uRect ?? [])], tex: !!mesh0?.shader.uniforms.uMask?.valid, idx: mesh0?.geometry.indexBuffer.data.length, logs: null };
+    // 0.51.4: the shape drawn is pulled in 1.5 px off its edge (walls).
+    {
+      const g0 = mesh0?.geometry.getBuffer("aVertexPosition").data ?? [], d0 = soft._test.stateOf(src)?.detectShape?.points ?? [];
+      const minX = a => { let m = Infinity; for (let i = 0; i < a.length; i += 2) m = Math.min(m, a[i]); return m; };
+      out.visionInset = +(minX(g0) - minX(d0)).toFixed(2);
+    }
     out.softVision = { fall: mesh0?.shader.uniforms.uFall, radii: [...(mesh0?.shader.uniforms.uRadii ?? [])], meshes: n, emptyDuring: during === 0, after: src.shape.points.length, box: light.children.indexOf(soft._test.softVision.box), lit: +at(20, 100).toFixed(2), umbra: +at(0, -300).toFixed(2), mid };
     // Three quarters of the bulb hidden (mask R 0.75): lit 0.25, seen at a quarter (0.50.44: as lit).
     {
@@ -736,6 +742,7 @@ expect(result.dirLike?.shadowEast > 0.95 && result.dirLike.litWest < 0.05 && res
 }
 expect(JSON.stringify(result.dirLike?.rect) === JSON.stringify(result.dirLike?.expectRect),
   `light shaders map their vUvs to the mask rect (penumbraRect ${JSON.stringify(result.dirLike?.rect)})`);
+expect(result.visionInset > 1 && result.visionInset < 2.2, `soft vision edge: drawn 1.5 px in off its edge, so a wall lit from the far side isn't seen as a line (${result.visionInset})`);
 { const v = result.softVision ?? {};
   expect(v.meshes === 1 && v.emptyDuring && v.after === 192 && v.box === 1 && v.lit > 0.95 && v.umbra < 0.05 && Math.abs(v.quarter - 0.25) < 0.05 && Math.abs(v.falloff - 0.2) < 0.08 && v.visionLight === 0 && v.offEmpty && v.fall === 1 && v.radii[0] === 300 && v.radii[1] === 450,
     `soft vision edge: the light's lit amount drawn into Foundry's vision (after its cache), its own shape empty only while Foundry draws; full where lit, seen as much as lit (a quarter of the bulb: a quarter), the lamp's falloff inside its mask too (~0.2 at 50 of 70 px, Attenuation 1), nothing outside its lit area; a point light's falloff (bright 300, dim 450) fades it too; a light that's off draws nothing; not for a light that provides vision (${JSON.stringify(v)})`); }

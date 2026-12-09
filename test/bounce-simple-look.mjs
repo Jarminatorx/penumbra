@@ -49,7 +49,8 @@ const lampColor = [1, 0.8, 0.55];
 for (const p of simplePlan({ areas, lit: lampLit, walls: cutWalls, Clipper, circle: lampAt })) entries.push({ ...p, lift: simpleLift(p.share, 0.6, 1), tint: lampColor, fade: [lampAt.x, lampAt.y, lampAt.r], near: 1 });
 // Reach and door glows (0.51.2).
 const grid = simpleGrid({ rect, walls: cutWalls, g });
-const near = nearness(grid, [...lit, ...lampLit], REACH.half * g);
+const near = nearness(grid, [...lit, ...lampLit], REACH.half * g, areas);
+for (const e of entries) e.areaId = areas.indexOf(e.area) + 1;
 const doors = walls.filter(w => w.kind === "open" || w.kind === "closed").map((w, i) => ({ id: `d${i}`, ...seg(w), open: w.kind === "open" ? 1 : 0 }));
 const liftAt = (area, x, y) => { let l = 0; for (const e of entries) if (e.area === area) l += e.lift * near.at(x, y); return l > 0 ? { lift: l, tint: sunColor } : null; };
 const glows = doorGlows({ areas, doors, liftAt, Clipper, g });
@@ -80,16 +81,16 @@ const res = await page.evaluate(async ({ W, H, S, dark, buf, lit, lampLit, lampC
   const w = Math.round(W * S), h = Math.round(H * S);
   const app = new PIXI.Application({ width: w, height: h, preserveDrawingBuffer: true, backgroundColor: 0 });
   const r = app.renderer;
-  const nearTex = PIXI.Texture.fromBuffer(new Uint8Array(near.data), near.w, near.h, { scaleMode: PIXI.SCALE_MODES.LINEAR });
+  const nearTex = PIXI.Texture.fromBuffer(new Uint8Array(near.data), near.w, near.h, { scaleMode: PIXI.SCALE_MODES.NEAREST });
   const stage = new PIXI.Container();
   stage.scale.set(S);
   const hex = c => (Math.round(c[0] * 255) << 16) | (Math.round(c[1] * 255) << 8) | Math.round(c[2] * 255);
   stage.addChild(new PIXI.Graphics().beginFill(hex(dark)).drawRect(0, 0, W, H).endFill());
   const geom = new PIXI.Geometry()
     .addAttribute("aVertexPosition", new Float32Array(buf.position), 2).addAttribute("aTint", new Float32Array(buf.tint), 3)
-    .addAttribute("aLift", new Float32Array(buf.lift), 1).addAttribute("aFade", new Float32Array(buf.fade), 4).addAttribute("aFlags", new Float32Array(buf.flags), 2)
+    .addAttribute("aLift", new Float32Array(buf.lift), 1).addAttribute("aFade", new Float32Array(buf.fade), 4).addAttribute("aFlags", new Float32Array(buf.flags), 3)
     .addIndex(buf.big ? new Uint32Array(buf.index) : new Uint16Array(buf.index));
-  const shader = PIXI.Shader.from(SIMPLE_VERT, SIMPLE_FRAG, { uDark: new Float32Array(dark), uBright: new Float32Array([1, 1, 1]), uAdd: 0, uNear: nearTex, uNearRect: new Float32Array(nearRect) });
+  const shader = PIXI.Shader.from(SIMPLE_VERT, SIMPLE_FRAG, { uDark: new Float32Array(dark), uBright: new Float32Array([1, 1, 1]), uAdd: 0, uNear: nearTex, uNearRect: new Float32Array(nearRect), uNearSize: new Float32Array([near.w, near.h]) });
   // Brightest wins, as in Foundry's illumination layer.
   const gl = r.gl;
   const mesh = new PIXI.Mesh(geom, shader);
@@ -115,7 +116,7 @@ const res = await page.evaluate(async ({ W, H, S, dark, buf, lit, lampLit, lampC
   // The seeing mesh (0.51.1): same triangles, how much is seen (red).
   const seeRT = PIXI.RenderTexture.create({ width: w, height: h });
   const seeStage = new PIXI.Container(); seeStage.scale.set(S);
-  seeStage.addChild(new PIXI.Mesh(geom, PIXI.Shader.from(SIMPLE_VERT, SIMPLE_SEE_FRAG, { uNear: nearTex, uNearRect: new Float32Array(nearRect) })));
+  seeStage.addChild(new PIXI.Mesh(geom, PIXI.Shader.from(SIMPLE_VERT, SIMPLE_SEE_FRAG, { uNear: nearTex, uNearRect: new Float32Array(nearRect), uNearSize: new Float32Array([near.w, near.h]) })));
   r.render(seeStage, { renderTexture: seeRT, clear: true });
   const seePx = r.extract.pixels(seeRT);
   let seen = 0; for (let i = 0; i < seePx.length; i += 4) if (seePx[i] > 250) seen++;
