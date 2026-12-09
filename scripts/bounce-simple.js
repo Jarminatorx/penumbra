@@ -170,3 +170,21 @@ void main() {
   if (uAdd > 0.0) c = clamp(max(c - uDark, vec3(0.0)) / max(vec3(1.0) - uDark, vec3(1e-3)), 0.0, 1.0) * uAdd;
   gl_FragColor = vec4(max(c, vec3(0.0)), 1.0);
 }`;
+
+/**
+ * Seeing (0.51.1): the same triangles drawn into Foundry's vision (its `vision.light`, brightest wins, under the
+ * sight mask so walls still hide): a lifted area counts as lit for what players see and explore, fully from a
+ * lift of 1/8 up, fading out with a lamp's lift. Only lights with Dim light on.
+ */
+export const SIMPLE_SEE_FRAG = `
+precision highp float;
+varying vec2 vWorld;
+varying vec3 vTint;
+varying float vLift;
+varying vec3 vFade;
+uniform float uFadeFrom;
+void main() {
+  float b = vLift;
+  if (vFade.z > 0.0) b *= 1.0 - smoothstep(uFadeFrom, 1.0, distance(vWorld, vFade.xy) / vFade.z);
+  gl_FragColor = vec4(clamp(b * 8.0, 0.0, 1.0), 0.0, 0.0, 1.0);
+}`;

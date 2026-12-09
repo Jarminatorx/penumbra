@@ -1,4 +1,4 @@
-# Penumbra handoff (0.51.0, 2026-12-09)
+# Penumbra handoff (0.51.1, 2026-12-09)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -198,6 +198,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 38. **0.50.45 (2026-12-08):** review step 1 (the user: "go ahead", nothing should look different): the shadow overlay and everything feeding it removed (Soft Shadows, Bounce's lift, Murals' shadowMaskFor read, Volumetrics' placement, its tests); default Shadow Darkness 1; small files read, shared `pxPerUnit` / `luminosityOf`. Why an off directional light keeps an active layer: `test/scenes/light-state-macro.js` for the user (0.50.43's guard stays). **Agreed plan from here:** step 2, Shadow Darkness's fill from a wall-aware spread (likely merged with Bounce's fill); step 3, Bounce speed (EWH 3000-wall scene, 60 fps target) and look (an even lift in the shade like the GM view; spotlight gobos a bit more additive), a plan discussed with the user before any rewrite; step 4, the gobo bulb blur, then calendar, holograms. For the Murals chat: Penumbra no longer reads `shadowMaskFor` / `maskChanged` (harmless to keep). Still waiting: the user's look at 0.50.44 (player view).
 
 39. **0.51.0 (2026-12-09):** the user confirmed 0.50.45 works; the look is unchanged from 0.50.44 (they now understand unlit = fog and darkness ≠ visibility). They judged Bounce's light field not worth it visually and chose a cheap **Simple** method: an even lift per wall-bounded area a light reaches, scaled by lit share (`scripts/bounce-simple.js`, a third choice in Bounce Method; Light field and Rooms untouched). Waiting for the user to try it (switch Bounce Method to Simple). If they like it: make it the only method and remove the light field and Rooms' extras (big clean-up, most of step 3); maybe count it as dim light later. Root cause of the off directional light's stale active layer found (see NOTES 0.51.0).
+
+40. **0.51.1 (2026-12-09):** the user saw no Simple effect in the player view: the lift wasn't seen (unlit = fog). Simple's lift is now drawn into Foundry's vision too (Dim light box per light), so players see the lifted shade. Next if wanted: tokens in lifted shade revealed (a point test against the lift areas in token visibility). Waiting for the user's look (player view and GM view).
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 

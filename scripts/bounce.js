@@ -38,7 +38,7 @@ import { goboTint } from "./gobo.js";
 import { airColor } from "./volumes.js";
 import { BounceField, fieldLightShader } from "./bounce-field.js";
 import { floorOf } from "./compat/enhanced-wall-height.js";
-import { SIMPLE, simpleAreas, simplePlan, simpleLift, simpleBuffers, SIMPLE_VERT, SIMPLE_FRAG } from "./bounce-simple.js";
+import { SIMPLE, simpleAreas, simplePlan, simpleLift, simpleBuffers, SIMPLE_VERT, SIMPLE_FRAG, SIMPLE_SEE_FRAG } from "./bounce-simple.js";
 
 const FEATURE = "bounce";
 const FLAG_KEY = "bounce";
@@ -1397,8 +1397,8 @@ export function buildSheetSection(doc, ui) {
       ${ui.row(L("On"), L("OnHint"), ui.select(name("mode"), f.mode, [["default", byDefault], ["on", L("ModeOn")], ["off", L("ModeOff")]]))}
       ${fieldMode() ? "" : ui.row(L("Dim"), L("DimHint"), `<input type="checkbox" name="${name("dim")}" ${f.dim ? "checked" : ""}>`, { cls: "pn-bounce-dim" })}
       ${ui.row(L("Strength"), L("StrengthHint"), ui.range(name("strength"), ownVal("strength"), 0, 2, 0.05, "", { placeholder: look.strength }), { cls: "pn-bounce-look" })}
-      ${ui.row(L("FloorBlend"), L("FloorBlendHint"), ui.range(name("floorBlend"), ownVal("floorBlend"), 0, 1, 0.05, "", { placeholder: look.floorBlend, ends: [L("ColourLight"), L("ColourFloor")] }), { cls: "pn-bounce-look" })}
-      ${fieldMode() ? "" : ui.row(L("Toe"), L("ToeHint"), ui.range(name("toe"), ownVal("toe"), 0, 1, 0.01, "", { placeholder: look.toe }), { cls: "pn-bounce-look" })}
+      ${simpleMode() ? "" : ui.row(L("FloorBlend"), L("FloorBlendHint"), ui.range(name("floorBlend"), ownVal("floorBlend"), 0, 1, 0.05, "", { placeholder: look.floorBlend, ends: [L("ColourLight"), L("ColourFloor")] }), { cls: "pn-bounce-look" })}
+      ${fieldMode() || simpleMode() ? "" : ui.row(L("Toe"), L("ToeHint"), ui.range(name("toe"), ownVal("toe"), 0, 1, 0.01, "", { placeholder: look.toe }), { cls: "pn-bounce-look" })}
     </div>`;
   const mode = fieldset.querySelector(`[name="${name("mode")}"]`);
   const sync = () => {
@@ -1468,6 +1468,8 @@ export function init() {
   // switched, edited) and puts its lights back: the field's mesh goes straight back in, or that frame was
   // drawn without the bounce (a flicker everywhere it shows; twice for a light switched off and on).
   Hooks.on("lightingRefresh", () => { if (fieldState.field && fieldMode()) fieldMesh(fieldState.field); if (simpleMode()) placeSimple(); });
+  // Simple's seeing mesh: back into Foundry's vision whenever it's rebuilt (a new canvas draws a new one).
+  Hooks.on("sightRefresh", () => { if (simpleMode()) placeSee(); });
   for (const h of ["createWall", "updateWall", "deleteWall"]) Hooks.on(h, () => wallsMoving());
   // Slow Doors (with its hook): a door's edges change while it slides; areas are re-checked once it stops.
   Hooks.on("slowDoors.edgesChanged", () => wallsMoving());
@@ -1532,7 +1534,7 @@ export function ready() {
         sources: state.sources.size, regions: state.regions.length, updateMs: throttle(),
         floor: { src: floor.src, sampled: !!floor.data, error: floor.error }, shaderFailures: { ...shaderFailures },
         method: simpleMode() ? "simple" : fieldMode() ? "field" : "rooms",
-        simple: simpleMode() ? { areas: simpleState.areas?.length ?? null, lifts: simpleState.entries.map(e => ({ light: e.light, lift: +e.lift.toFixed(3), share: +e.share.toFixed(3), squares: Math.round(e.squares) })), lastMs: +simpleState.ms.toFixed(1), drawn: !!simpleState.mesh?.parent } : null,
+        simple: simpleMode() ? { areas: simpleState.areas?.length ?? null, lifts: simpleState.entries.map(e => ({ light: e.light, lift: +e.lift.toFixed(3), share: +e.share.toFixed(3), squares: Math.round(e.squares) })), lastMs: +simpleState.ms.toFixed(1), drawn: !!simpleState.mesh?.parent, seen: !!simpleState.see?.parent } : null,
         field: fieldState.field ? { texels: [fieldState.field.w, fieldState.field.h], pxPerTexel: fieldState.field.px, halfFloat: fieldState.field.precise, lights: fieldState.lights, updates: fieldState.updates, settling: fieldState.settle, lastMs: +fieldState.ms.toFixed(2), drawnIn: fieldState.container ? "illumination" : fieldState.missing, litWallsColourIn: fieldState.colourIn, look: fieldLook(), closedPlaces: fieldState.field.darkInfo ?? [] } : null,
         lights: state.plans.map(p => ({ light: p.emitter, kind: p.kind, areas: p.rooms.length })),
         areas: state.merged.map(b => {
@@ -1556,7 +1558,7 @@ export function ready() {
 /*  Simple method (0.51): an even lift per area */
 /* -------------------------------------------- */
 
-const simpleState = { areas: null, key: null, entries: [], mesh: null, companion: null, ms: 0 };
+const simpleState = { areas: null, key: null, entries: [], mesh: null, companion: null, see: null, ms: 0 };
 
 /** Plan every bouncing light's lifts and draw them (throttled like Rooms; areas kept until walls change). */
 function rebuildSimple() {
@@ -1595,7 +1597,7 @@ function rebuildSimple() {
       for (const p of simplePlan({ areas: simpleState.areas, lit, walls: cutWalls, Clipper, circle })) {
         const lift = simpleLift(p.share, strength, gain);
         if (!(lift > 0.003)) continue;
-        entries.push({ light: e.key, polys: p.polys, share: p.share, lift, tint: color, fade: circle ? [circle.x, circle.y, circle.r] : [0, 0, 0], squares: (circle ? geo.polysArea(p.polys) : p.area.area) / (g * g) });
+        entries.push({ light: e.key, dim: cfg.dim !== false, polys: p.polys, share: p.share, lift, tint: color, fade: circle ? [circle.x, circle.y, circle.r] : [0, 0, 0], squares: (circle ? geo.polysArea(p.polys) : p.area.area) / (g * g) });
       }
     } catch (err) { console.error(`${MODULE_ID} | bounce | failed to plan ${e.key}`, err); }
   }
@@ -1624,13 +1626,45 @@ function setSimple(entries) {
   mesh.name = `${MODULE_ID}-bounce-simple`;
   if (old) { simpleState.companion?.parent?.removeChild(simpleState.companion); simpleState.companion = null; old.parent?.removeChild(old); old.geometry?.destroy(); old.destroy({ children: true }); }
   simpleState.mesh = mesh;
+  // Seeing (0.51.1): the lights with Dim light on, drawn again into Foundry's vision.
+  dropSee();
+  const seen = entries.filter(e => e.dim);
+  const sb = seen.length ? (seen.length === entries.length ? b : simpleBuffers(seen, PIXI.utils.earcut)) : null;
+  if (sb?.index.length) {
+    const sg = new PIXI.Geometry()
+      .addAttribute("aVertexPosition", sb.position, 2).addAttribute("aTint", sb.tint, 3)
+      .addAttribute("aLift", sb.lift, 1).addAttribute("aFade", sb.fade, 3).addIndex(sb.index);
+    const see = new PIXI.Mesh(sg, PIXI.Shader.from(SIMPLE_VERT, SIMPLE_SEE_FRAG, { uFadeFrom: SIMPLE.fadeFrom }));
+    see.eventMode = "none";
+    see.blendMode = PIXI.BLEND_MODES.MAX_COLOR ?? PIXI.BLEND_MODES.ADD;
+    see.name = `${MODULE_ID}-bounce-simple-see`;
+    simpleState.see = see;
+  }
   placeSimple();
+  // What players see and explore follows (only when the plan changed: walls, doors or lights).
+  try { canvas.perception?.update?.({ refreshVision: true }); } catch { /* no canvas */ }
+}
+
+function dropSee() {
+  const s = simpleState.see;
+  simpleState.see = null;
+  if (s && !s.destroyed) { s.parent?.removeChild(s); try { s.geometry?.destroy(); s.shader?.destroy?.(); s.destroy(); } catch { /* gone */ } }
+  if (canvas?.masks?.vision) canvas.masks.vision.renderDirty = true;
+}
+
+/** Into Foundry's vision (its lights' part, under the sight mask), once per vision Foundry builds. */
+function placeSee() {
+  const s = simpleState.see, light = canvas?.visibility?.vision?.light;
+  if (!s || s.destroyed || !light || light.destroyed || s.parent === light) return;
+  light.addChild(s);
+  if (canvas.masks?.vision) canvas.masks.vision.renderDirty = true;
 }
 
 /** Into Foundry's illumination layer, last (Foundry empties it on each lighting refresh); its colours follow the scene's darkness. */
 function placeSimple() {
   const m = simpleState.mesh;
   if (!m || m.destroyed) return;
+  placeSee();
   const box = canvas.effects?.illumination?.lights;
   if (!box) return;
   if (m.parent !== box || box.children.at(-1) !== m) box.addChild(m);
@@ -1644,6 +1678,9 @@ function placeSimple() {
 }
 
 function destroySimple() {
+  const had = !!simpleState.see;
+  dropSee();
+  if (had) try { canvas.perception?.update?.({ refreshVision: true }); } catch { /* no canvas */ }
   simpleState.companion?.parent?.removeChild(simpleState.companion);
   simpleState.companion = null;
   const m = simpleState.mesh;

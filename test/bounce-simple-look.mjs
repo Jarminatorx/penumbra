@@ -68,7 +68,7 @@ await page.goto("http://test/");
 await page.addScriptTag({ url: "http://test/pixi.js" });
 const S = 0.1, dark = [0.06, 0.07, 0.1];
 const res = await page.evaluate(async ({ W, H, S, dark, buf, lit, lampLit, lampColor, sunColor, walls }) => {
-  const { SIMPLE_VERT, SIMPLE_FRAG, SIMPLE } = await import("http://test/scripts/bounce-simple.js");
+  const { SIMPLE_VERT, SIMPLE_FRAG, SIMPLE_SEE_FRAG, SIMPLE } = await import("http://test/scripts/bounce-simple.js");
   const w = Math.round(W * S), h = Math.round(H * S);
   const app = new PIXI.Application({ width: w, height: h, preserveDrawingBuffer: true, backgroundColor: 0 });
   const r = app.renderer;
@@ -103,8 +103,15 @@ const res = await page.evaluate(async ({ W, H, S, dark, buf, lit, lampLit, lampC
   r.render(stage, { renderTexture: rt, clear: true });
   const px = r.extract.pixels(rt);
   const at = (x, y) => { const i = (Math.round(y * S) * w + Math.round(x * S)) * 4; return [px[i], px[i + 1], px[i + 2]].map(v => v / 255); };
+  // The seeing mesh (0.51.1): same triangles, how much is seen (red).
+  const seeRT = PIXI.RenderTexture.create({ width: w, height: h });
+  const seeStage = new PIXI.Container(); seeStage.scale.set(S);
+  seeStage.addChild(new PIXI.Mesh(geom, PIXI.Shader.from(SIMPLE_VERT, SIMPLE_SEE_FRAG, { uFadeFrom: SIMPLE.fadeFrom })));
+  r.render(seeStage, { renderTexture: seeRT, clear: true });
+  const seePx = r.extract.pixels(seeRT);
+  let seen = 0; for (let i = 0; i < seePx.length; i += 4) if (seePx[i] > 250) seen++;
   const canvas = r.extract.canvas(rt);
-  return { png: canvas.toDataURL("image/png"), w, h, sample: { at: null }, px: [...px], wpx: w };
+  return { png: canvas.toDataURL("image/png"), w, h, seen, px: [...px], wpx: w };
 }, { W, H, S, dark, buf: { position: [...buf.position], tint: [...buf.tint], lift: [...buf.lift], fade: [...buf.fade], index: [...buf.index], big: buf.index instanceof Uint32Array }, lit, lampLit, lampColor, sunColor, walls: cutWalls });
 await browser.close();
 check(!errors.length, `no shader or page errors (${errors.join(" | ")})`);
@@ -124,6 +131,7 @@ for (let y = 0; y < H; y += g) for (let x = 0; x < W; x += g) {
   if (at(x + g / 2, y + g / 2) > darkR + 0.05) lifted++;
 }
 check(lifted > shade * 0.3, `shade is lifted in much of the scene (${lifted} of ${shade} shaded squares)`);
+check(res.seen > res.w * res.h * 0.2, `the seeing mesh marks the lifted areas fully seen (${res.seen} px)`);
 console.log(`picture: ${out}`);
 console.log(fails ? `${fails} FAILED, ${passes} passed` : `ALL ${passes} PASSED`);
 process.exit(fails ? 1 : 0);

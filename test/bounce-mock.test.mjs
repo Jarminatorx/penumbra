@@ -586,6 +586,9 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
   Object.assign(PIXI, { Geometry, Mesh, Shader: { from: (v, f, u) => ({ uniforms: u, v, f }) }, BLEND_MODES: { MAX_COLOR: 30, SCREEN: 3, ADD: 1 }, utils: { earcut: typeof earcut === "function" ? earcut : earcut.default } });
   const box = { children: [], addChild(m) { if (m.parent) m.parent.removeChild(m); this.children.push(m); m.parent = this; return m; }, removeChild(m) { this.children = this.children.filter(c => c !== m); m.parent = null; }, addChildAt(m, i) { if (m.parent) m.parent.removeChild(m); this.children.splice(i, 0, m); m.parent = this; } };
   canvas.effects.illumination = { lights: box };
+  const seeBox = { ...box, children: [] };
+  canvas.visibility = { vision: { light: seeBox } };
+  canvas.masks = { vision: { renderDirty: false } };
   check(registered["bounce.method"].choices.simple, "Bounce method: Simple offered");
   await game.settings.set("penumbra", "bounce.method", "simple");
   registered["bounce.method"].onChange?.("simple");
@@ -598,13 +601,27 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
   check(st.entries.every(e => e.lift > 0 && e.lift <= 0.6 && e.share > 0 && e.share <= 1), `simple: lifts in range (${st.entries.map(e => e.lift.toFixed(2)).join(", ")})`);
   const n = st.mesh.geometry.attrs.aVertexPosition.v.length / 2;
   check(n > 0 && st.mesh.geometry.attrs.aLift.v.length === n && st.mesh.geometry.index.length % 3 === 0, "simple: mesh buffers line up");
+  check(st.see && seeBox.children.includes(st.see) && canvas.masks.vision.renderDirty, "simple: drawn into Foundry's vision too (players see the lifted shade)");
+  check(api.diagnose().simple?.seen === true, "simple: diagnose says it's seen");
+  // Dim light off on the light: drawn, not seen.
+  dirDoc.flags.penumbra.bounce.dim = false;
+  api.refresh();
+  const nAll = st.mesh.geometry.attrs.aLift.v.length, nSeen = st.see?.geometry.attrs.aLift.v.length ?? 0;
+  check(st.entries.some(e => !e.dim) && nSeen < nAll && st.entries.filter(e => !e.dim).every(e => e.light === "AmbientLight.dir"), `simple: Dim light off: that light drawn only, not seen (${nSeen} of ${nAll} vertices seen)`);
+  delete dirDoc.flags.penumbra.bounce.dim;
+  api.refresh();
+  check(st.see && seeBox.children.includes(st.see), "simple: Dim light back on: seen again");
+  seeBox.children = []; st.see.parent = null;
+  Hooks.callAll("sightRefresh");
+  check(seeBox.children.includes(st.see), "simple: back into a vision Foundry rebuilt");
   box.children = []; st.mesh.parent = null;
   Hooks.callAll("lightingRefresh");
   check(box.children.includes(st.mesh), "simple: back in after Foundry empties the layer");
   check(api.diagnose().simple?.lifts?.length === st.entries.length, "simple: diagnose reports the lifts");
   await game.settings.set("penumbra", "bounce.method", "rooms");
   registered["bounce.method"].onChange?.("rooms");
-  check(!st.mesh && !box.children.length, "simple off: its mesh goes");
+  check(!st.mesh && !box.children.length && !st.see && !seeBox.children.length, "simple off: its meshes go");
+  delete canvas.visibility; delete canvas.masks;
   await wait(400);
   check(ours().length > 0, "back to rooms again: the planner's lights come back");
 }
