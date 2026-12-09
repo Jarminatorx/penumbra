@@ -766,7 +766,7 @@ function patchDetection() {
  * and the meshes sit in vision.light (MAX, under Foundry's sight mask, so walls still hide). Redrawn only with
  * Foundry's vision (and when a light's mask is drawn again).
  */
-const softVision = { box: null, meshes: new Map(), program: null };
+const softVision = { box: null, meshes: new Map(), programs: new Map() };
 const SOFT_VISION_VERT = `
 precision highp float;
 attribute vec2 aVertexPosition;
@@ -777,7 +777,7 @@ void main() {
   vWorld = aVertexPosition;
   gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0);
 }`;
-const SOFT_VISION_FRAG = `
+const SOFT_VISION_FRAG = potential => `
 precision highp float;
 varying vec2 vWorld;
 uniform sampler2D uMask;
@@ -786,6 +786,9 @@ uniform float uFall;     // 0.50.42: a point light's own falloff counts too (1),
 uniform vec2 uCenter;
 uniform vec2 uRadii;     // bright, dim (px)
 uniform float uAtten;    // its Attenuation
+uniform float uPot;      // 0.50.44: a spotlight's beam counts too (its potential, as the light itself fades)
+uniform vec4 uLightRect; // the light's bounding square, world px (its potential's uv)
+${potential?.glsl ?? "float penumbraPotential(vec2 uv) { return 1.0; }"}
 void main() {
   vec2 q = (vWorld - uRect.xy) / uRect.zw;
   float lit = 1.0;
@@ -797,13 +800,15 @@ void main() {
     float a = clamp(uAtten, 0.02, 1.0);
     lit *= 1.0 - smoothstep(1.0 - a, 1.0, d);
   }
+  if (uPot > 0.5) lit *= clamp(penumbraPotential((vWorld - uLightRect.xy) / uLightRect.zw), 0.0, 1.0);
   if (q.x >= 0.0 && q.y >= 0.0 && q.x <= 1.0 && q.y <= 1.0) {
     vec4 m = texture2D(uMask, q);
-    lit = (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0)) * (1.0 - m.b);
+    // 0.50.44: times (was =, which threw the lamp's falloff away: a lamp was fully seen out to its radius, a hard arc).
+    lit *= (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0)) * (1.0 - m.b);
   }
-  // Fully seen once half the bulb shows; fading to nothing where none of it does.
-  float v = smoothstep(0.0, 0.5, lit);
-  gl_FragColor = vec4(v, 0.0, 0.0, 1.0);
+  // 0.50.44: seen as much as it's lit (was fully seen from half lit): dimly lit floor gives way to the fog, so no
+  // band of seen-but-dark floor darker than the explored fog beside it, nor a pale veil of half-explored fog.
+  gl_FragColor = vec4(clamp(lit, 0.0, 1.0), 0.0, 0.0, 1.0);
 }`;
 
 /** Does this light draw its soft amount into Foundry's vision (not its shape)? */
@@ -823,7 +828,6 @@ function syncSoftVision(vision = canvas?.visibility?.vision) {
     const at = light.children.indexOf(light.cached);
     if (at >= 0) light.addChildAt(softVision.box, at + 1); else light.addChild(softVision.box);
   }
-  softVision.program ??= PIXI.Program.from(SOFT_VISION_VERT, SOFT_VISION_FRAG, "penumbra-soft-vision");
   const blend = PIXI.BLEND_MODES.MAX_COLOR ?? PIXI.BLEND_MODES.ADD;
   const keep = new Set();
   for (const src of canvas.effects?.lightSources?.values?.() ?? []) {
@@ -831,23 +835,34 @@ function syncSoftVision(vision = canvas?.visibility?.vision) {
     if (!softVisionFor(src)) continue;
     const st = src[KEY], pts = st.detectShape.points;
     keep.add(src);
+    const kind = sourceKind(src);
+    const pot = kind === "spot" ? src.constructor.penumbraPotential : null;
+    const pkey = pot?.key ?? "none";
+    let program = softVision.programs.get(pkey);
+    if (!program) { program = PIXI.Program.from(SOFT_VISION_VERT, SOFT_VISION_FRAG(pot), `penumbra-soft-vision-${pkey}`); softVision.programs.set(pkey, program); }
     let e = softVision.meshes.get(src);
-    if (!e || e.mesh.destroyed || e.points !== pts) {
+    if (!e || e.mesh.destroyed || e.points !== pts || e.pkey !== pkey) {
       if (e) { e.mesh.destroy(); e.geometry.destroy(); }
       const idx = PIXI.utils.earcut(pts);
       const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(pts), 2)
         .addIndex(pts.length / 2 > 65535 ? new Uint32Array(idx) : new Uint16Array(idx));
-      const mesh = new PIXI.Mesh(geometry, new PIXI.Shader(softVision.program, { uMask: st.rt, uRect: new Float32Array(st.rect), uFall: 0, uCenter: new Float32Array(2), uRadii: new Float32Array(2), uAtten: 0.5 }));
+      const mesh = new PIXI.Mesh(geometry, new PIXI.Shader(program, { uMask: st.rt, uRect: new Float32Array(st.rect), uFall: 0, uCenter: new Float32Array(2), uRadii: new Float32Array(2), uAtten: 0.5, uPot: 0, uLightRect: new Float32Array(4), ...(pot?.uniforms ?? {}) }));
       mesh.blendMode = blend;
       softVision.box.addChild(mesh);
-      e = { mesh, geometry, points: pts };
+      e = { mesh, geometry, points: pts, pkey };
       softVision.meshes.set(src, e);
     }
     const u = e.mesh.shader.uniforms;
     u.uMask = st.rt; u.uRect = st.rect;
     // Plain point lights (an Ambient Light's or a token's): their falloff. Spotlights fade by their own beam, a
     // directional light lights everything evenly.
-    const plain = !angularSize(src) && sourceKind(src) !== "spot" && sourceKind(src) !== "bounce";
+    const plain = !angularSize(src) && kind !== "spot" && kind !== "bounce";
+    u.uPot = pot ? 1 : 0;
+    if (pot) {
+      const r = sourceRadius(src), d = src.data ?? {};
+      u.uLightRect[0] = d.x - r; u.uLightRect[1] = d.y - r; u.uLightRect[2] = 2 * r; u.uLightRect[3] = 2 * r;
+      try { Object.assign(u, src._penumbraPotentialUniforms?.() ?? {}); } catch { u.uPot = 0; }
+    }
     u.uFall = plain ? 1 : 0;
     if (plain) {
       const d = src.data ?? {}, r = sourceRadius(src);

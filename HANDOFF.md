@@ -1,4 +1,4 @@
-# Penumbra handoff (0.50.43, 2026-12-08)
+# Penumbra handoff (0.50.44, 2026-12-08)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -192,6 +192,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 35. **0.50.42 (2026-12-08):** the user tried Vision Range (it acts like a light on the token: not the look) and decided: no extra switch for showing unlit floor; keep Foundry's rule. A lamp's falloff now fades the soft vision edge too. **Bounce round (next) targets:** speed (EWH 3000-wall scene, ~40 fps in the user's test scene with Bounce on most lights) and its look: an even lift through the shade like the GM view (the user's image 3), not only near lit ground; a spotlight's gobo a bit more additive. Foundry's vision Saturation / Contrast had no visible effect: ask the user to check with Penumbra off.
 
 36. **0.50.43 (2026-12-08):** the map seen with no lights after a directional light is switched on and off (the user found the steps): the light, off, kept an active illumination layer and its lit shape, and Foundry's vision drew it. Lights that are off now draw nothing into vision. **Open:** the arc where a lamp (Attenuation 1) meets a directional light (GM view too; goes with the lamp off, moves with its radius; not Bounce, Volumetrics, Soft Shadows client switch, Lights add up, Multiplier; lighting-source-macro.js dump shows smooth fades in both lights' shaders): asked the user four isolation tests (directional / lamp Soft Shadows off, directional Brightness 0.25, an ordinary big point light instead) and which side changed. The user feels the directional light darkens the canvas.
+
+37. **0.50.44 (2026-12-08):** the user confirmed 0.50.43 (fog resets). Player view: a pale veil / dark band in a directional light's soft shadows, the lamp's hard arc, dark shapes with a spotlight. The soft vision edge threw a lamp's falloff away inside its mask (`=` for `*=`); seeing is now as much as lit (`v = lit`); spotlights' soft vision follows their beam. Waiting for the user's look (start from a dark scene, fog reset; directional, then the L lamp, then the spot). If a band remains: Foundry's fog records exploration from the same vision amount (half seen = half explored); a fix would mean feeding exploration a full amount wherever anything is seen.
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 

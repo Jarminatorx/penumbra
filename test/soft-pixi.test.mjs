@@ -789,7 +789,7 @@ const result = await page.evaluate(async () => {
     const mesh0 = soft._test.softVision.box.children[0];
     out.softVisionDbg = { vis: mesh0?.visible, bounds: mesh0 ? (b => [b.x, b.y, b.width, b.height].map(Math.round))(mesh0.getBounds()) : null, rect: [...(mesh0?.shader.uniforms.uRect ?? [])], tex: !!mesh0?.shader.uniforms.uMask?.valid, idx: mesh0?.geometry.indexBuffer.data.length, logs: null };
     out.softVision = { fall: mesh0?.shader.uniforms.uFall, radii: [...(mesh0?.shader.uniforms.uRadii ?? [])], meshes: n, emptyDuring: during === 0, after: src.shape.points.length, box: light.children.indexOf(soft._test.softVision.box), lit: +at(20, 100).toFixed(2), umbra: +at(0, -300).toFixed(2), mid };
-    // Three quarters of the bulb hidden (mask R 0.75): lit 0.25, seen at half (smoothstep(0, 0.5, 0.25)).
+    // Three quarters of the bulb hidden (mask R 0.75): lit 0.25, seen at a quarter (0.50.44: as lit).
     {
       const q = PIXI.RenderTexture.create({ width: 4, height: 4 });
       canvas.app.renderer.render(new PIXI.Graphics().beginFill(0xbf0000).drawRect(0, 0, 4, 4).endFill(), { renderTexture: q });
@@ -798,6 +798,17 @@ const result = await page.evaluate(async () => {
       const p2 = canvas.app.renderer.extract.pixels(rtv);
       out.softVision.quarter = +(p2[(Math.floor((100 - y0) * W / span) * W + Math.floor((20 - x0) * W / span)) * 4] / 255).toFixed(2);
       q.destroy(true);
+    }
+    // The lamp's falloff inside its mask too (0.50.44): dim radius 70, Attenuation 1, 50 px out: 1 − smoothstep(0, 1, 50/70) ≈ 0.2.
+    {
+      const u = mesh0.shader.uniforms;
+      u.uMask = src[Object.getOwnPropertySymbols(src).find(k => src[k]?.rt)]?.rt ?? u.uMask;
+      const keep = [u.uRadii[0], u.uRadii[1], u.uAtten];
+      u.uRadii[0] = 0; u.uRadii[1] = 70; u.uAtten = 1;
+      canvas.app.renderer.render(light, { renderTexture: rtv, clear: true, transform: m });
+      const p3 = canvas.app.renderer.extract.pixels(rtv);
+      out.softVision.falloff = +(p3[(Math.floor((150 - y0) * W / span) * W + Math.floor((20 - x0) * W / span)) * 4] / 255).toFixed(2);
+      u.uRadii[0] = keep[0]; u.uRadii[1] = keep[1]; u.uAtten = keep[2];
     }
     // 0.50.43: a light that's off draws nothing into Foundry's vision, whatever its layers say.
     { const off = new foundry.canvas.sources.PointLightSource({ sourceId: "AmbientLight.off" });
@@ -936,8 +947,8 @@ expect(result.view && result.view.scale >= 1 && result.view.scale <= 1.5 && Math
 { const p = result.panFit ?? {};
   expect(p.small === false && p.far === true && p.zoom === true, `the overlay isn't composed again for a pan within its margin; it is past it, or for a zoom (${JSON.stringify(p)})`); }
 { const v = result.softVision ?? {};
-  expect(v.meshes === 1 && v.emptyDuring && v.after === 192 && v.box === 1 && v.lit > 0.95 && v.umbra < 0.05 && Math.abs(v.quarter - 0.5) < 0.05 && v.visionLight === 0 && v.offEmpty && v.fall === 1 && v.radii[0] === 300 && v.radii[1] === 450,
-    `soft vision edge: the light's lit amount drawn into Foundry's vision (after its cache), its own shape empty only while Foundry draws; full where lit, half where a quarter of the bulb shows, nothing outside its lit area; a point light's falloff (bright 300, dim 450) fades it too; a light that's off draws nothing; not for a light that provides vision (${JSON.stringify(v)})`); }
+  expect(v.meshes === 1 && v.emptyDuring && v.after === 192 && v.box === 1 && v.lit > 0.95 && v.umbra < 0.05 && Math.abs(v.quarter - 0.25) < 0.05 && Math.abs(v.falloff - 0.2) < 0.08 && v.visionLight === 0 && v.offEmpty && v.fall === 1 && v.radii[0] === 300 && v.radii[1] === 450,
+    `soft vision edge: the light's lit amount drawn into Foundry's vision (after its cache), its own shape empty only while Foundry draws; full where lit, seen as much as lit (a quarter of the bulb: a quarter), the lamp's falloff inside its mask too (~0.2 at 50 of 70 px, Attenuation 1), nothing outside its lit area; a point light's falloff (bright 300, dim 450) fades it too; a light that's off draws nothing; not for a light that provides vision (${JSON.stringify(v)})`); }
 expect(result.releasedOnDestroy, "mask texture freed on destroy");
 expect(result.sheet?.bulbDiameter === 0.5 && result.sheet.oldRadius === 1, `bulb size is a diameter (0.27.0); an older radius still reads as one (${result.sheet?.bulbDiameter}, ${result.sheet?.oldRadius})`);
 expect(result.ring?.drawn && Math.abs(result.ring.w - 2 * result.ring.size * 100) < 6 && Math.abs(result.ring.cx - 20) < 2 && result.ring.goneWhenOff && result.ring.hiddenOffLayer && Math.abs(result.ring.whenOff - result.ring.w) < 2,
