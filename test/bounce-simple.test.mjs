@@ -1,6 +1,6 @@
 // Node checks for scripts/bounce-simple.js (Bounce's Simple method). Run: node test/bounce-simple.test.mjs
 import { createRequire } from "node:module";
-import { simpleAreas, simplePlan, simpleLift, simpleBuffers, circlePoly, SIMPLE } from "../scripts/bounce-simple.js";
+import { simpleAreas, simplePlan, simpleLift, simpleBuffers, circlePoly, SIMPLE, simpleGrid, nearness, doorOpenness, doorGlows, easeLifts, areaAt, DOOR } from "../scripts/bounce-simple.js";
 import * as geo from "../scripts/bounce-geometry.js";
 
 const require = createRequire(import.meta.url);
@@ -67,8 +67,49 @@ for (let i = 0; i < buf.index.length; i += 3) {
   triArea += Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2;
 }
 check(Math.abs(triArea - (outdoors.area + lpArea)) < 2000, `triangles cover the areas, holes left out: ${Math.round(triArea)}`);
-check(buf.tint.length / 3 === buf.position.length / 2 && buf.lift.length === buf.position.length / 2 && buf.fade.length / 3 === buf.lift.length, "one tint, lift and fade per vertex");
-check(buf.fade[buf.fade.length - 1] === 200 && buf.fade[2] === 0, "the lamp fades, the area doesn't");
+check(buf.tint.length / 3 === buf.position.length / 2 && buf.lift.length === buf.position.length / 2 && buf.fade.length / 4 === buf.lift.length && buf.flags.length / 2 === buf.lift.length, "one tint, lift, fade and flags per vertex");
+check(buf.fade[buf.fade.length - 2] === 200 && buf.fade[buf.fade.length - 1] === SIMPLE.fadeFrom && buf.fade[2] === 0, "the lamp fades, the area doesn't");
+check(buf.ranges.length === 2 && buf.ranges[0].start === 0 && buf.ranges[1].start === buf.ranges[0].count && buf.ranges[1].start + buf.ranges[1].count === buf.lift.length, "each entry's vertex range (for easing)");
+
+// Reach (0.51.2): nearness to lit ground, around walls. A wall from (300,0) down to (300,800) with a gap below: light
+// lands left of x 200 only. Just past the wall (x 350, y 100) is near in a straight line but far around the wall.
+{
+  const r2 = { x: 0, y: 0, width: 1000, height: 1000 };
+  const grid = simpleGrid({ rect: r2, walls: [seg(300, 0, 300, 800)], g: 100 });
+  const n = nearness(grid, [[0, 0, 200, 0, 200, 1000, 0, 1000]], 400);
+  const lit = n.at(100, 100), beside = n.at(250, 100), round = n.at(350, 100), below = n.at(350, 900);
+  check(lit > 0.97 && beside > 0.8, `lit ground and beside it: near (${lit.toFixed(2)}, ${beside.toFixed(2)})`);
+  check(round < 0.25 && below > round * 2, `past the wall: far (around it, ${round.toFixed(2)}), nearer below where it ends (${below.toFixed(2)})`);
+  check(Math.abs(n.at(700, 900) - Math.pow(0.5, 500 / 400)) < 0.12, `halves every 'half' (${n.at(700, 900).toFixed(2)})`);
+}
+
+// Doors (0.51.2): how open, from the edges lying along the doorway.
+{
+  const door = { ax: 0, ay: 0, bx: 100, by: 0 };
+  check(doorOpenness(door, []) === 1, "no edge along it: open");
+  check(doorOpenness(door, [seg(0, 0, 100, 0)]) === 0, "its own edge blocks light: shut");
+  check(Math.abs(doorOpenness(door, [seg(0, 0, 30, 0), seg(70, 1, 120, 1)]) - 0.4) < 1e-9, "two panels covering 60%: 40% open");
+  check(doorOpenness(door, [seg(0, 0, 0, 100)]) === 1, "a panel swung out of the doorway: open");
+}
+// A door glow: the doored room (dark inside) gets a glow from its doorway when the outside is lifted.
+{
+  const doors = [{ id: "d", ax: 1200, ay: 450, bx: 1200, by: 350, open: 1 }];
+  const liftAt = a => (a === outdoors ? { lift: 0.3, tint: [1, 0.9, 0.8] } : null);
+  const gl = doorGlows({ areas, doors, liftAt, Clipper, g: 100 });
+  check(gl.length === 1 && gl[0].area === doored && Math.abs(gl[0].lift - 0.3 * DOOR.pass) < 1e-9, `open door: the room behind glows (${gl.map(x => x.lift.toFixed(2))})`);
+  check(gl[0].fade[2] === 300 && gl[0].fade[0] === 1200 && gl[0].fade[3] === 0, "from the doorway's middle, reaching 3 door widths, fading from the door");
+  check(geo.polysArea(gl[0].polys) < doored.area && gl[0].polys.flat().every((v, i) => i % 2 ? true : v >= 1199), "only inside the room");
+  check(doorGlows({ areas, doors: [{ ...doors[0], open: 0.5 }], liftAt, Clipper, g: 100 })[0].lift === 0.3 * DOOR.pass * 0.5, "half open: half as much");
+  check(doorGlows({ areas, doors: [{ ...doors[0], open: 0 }], liftAt, Clipper, g: 100 }).length === 0, "shut: nothing");
+}
+// Easing: lifts glide to their targets in EASE_MS.
+{
+  const shown = new Map([["a", { cur: 0, target: 0.4, span: 0.4 }], ["b", { cur: 0.4, target: 0, span: -0.4 }]]);
+  easeLifts(shown, 150);
+  check(Math.abs(shown.get("a").cur - 0.2) < 1e-9 && Math.abs(shown.get("b").cur - 0.2) < 1e-9, "half way after half the time");
+  easeLifts(shown, 200);
+  check(shown.get("a").cur === 0.4 && shown.get("b").cur === 0 && !easeLifts(shown, 16), "there, then still");
+}
 
 // Speed: a big scene (3000 walls in a grid of small rooms with doorways).
 const big = [], N = 25, S = 100;
@@ -84,6 +125,12 @@ const areaMs = performance.now() - t0;
 t0 = performance.now();
 const bigPlan = simplePlan({ areas: bigAreas, lit: [[0, 0, 2800, 0, 2800, 1400, 0, 1400]], walls: big, Clipper });
 const planMs = performance.now() - t0;
+t0 = performance.now();
+const bigGrid = simpleGrid({ rect: bigRect, walls: big, g: 100 });
+const bigNear = nearness(bigGrid, [[0, 0, 2800, 0, 2800, 1400, 0, 1400]], 400);
+const nearMs = performance.now() - t0;
+console.log(`big reach: ${bigGrid.w}x${bigGrid.h} cells in ${nearMs.toFixed(0)} ms (${bigNear.at(1400, 2700).toFixed(2)} at the far side)`);
+check(nearMs < 1500, "big scene: reach worked out quickly");
 console.log(`big: ${big.length} walls, ${bigAreas.length} areas in ${areaMs.toFixed(0)} ms; a light over half of them in ${planMs.toFixed(0)} ms (${bigPlan.length} lifted)`);
 check(bigAreas.length > 500, `big scene: rooms found (${bigAreas.length})`);
 check(areaMs < 3000 && planMs < 3000, "big scene: worked out in seconds at most");

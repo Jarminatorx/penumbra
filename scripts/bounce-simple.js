@@ -53,7 +53,7 @@ export function simpleAreas({ rect, walls, Clipper }) {
 }
 
 /** Which area holds a point (or null). */
-function areaAt(areas, x, y) {
+export function areaAt(areas, x, y) {
   for (const a of areas) {
     if (x < a.bbox[0] || x > a.bbox[2] || y < a.bbox[1] || y > a.bbox[3]) continue;
     if (geo.pointInPolygons(a.polys, x, y)) return a;
@@ -108,12 +108,16 @@ export function simpleLift(share, strength, gain) {
 }
 
 /**
- * Triangles for the mesh: entries [{ polys, lift, tint: [r, g, b], fade: [x, y, r] (r 0: none) }] →
- * { position, tint, lift, fade, index } typed arrays. triangulate: earcut(flat, holeIndices).
+ * Triangles for the mesh: entries [{ polys, lift, tint: [r, g, b], fade: [x, y, r, from] (r 0: none), near (1: fades
+ * with distance from lit ground), see (1: counts for what players see) }] → typed arrays, and each entry's vertex
+ * range ({ start, count }, for easing its lift without rebuilding). triangulate: earcut(flat, holeIndices).
  */
 export function simpleBuffers(entries, triangulate) {
-  const pos = [], tint = [], lift = [], fade = [], index = [];
+  const pos = [], tint = [], lift = [], fade = [], flags = [], index = [], ranges = [];
   for (const e of entries) {
+    const start = pos.length / 2;
+    const f = e.fade ?? [0, 0, 0];
+    const f4 = [f[0], f[1], f[2], f[3] ?? SIMPLE.fadeFrom];
     for (const piece of geo.pieces(e.polys)) {
       const flat = [...piece.outer], holes = [];
       for (const h of piece.holes) { holes.push(flat.length / 2); flat.push(...h); }
@@ -124,16 +128,214 @@ export function simpleBuffers(entries, triangulate) {
         pos.push(flat[i], flat[i + 1]);
         tint.push(...e.tint);
         lift.push(e.lift);
-        fade.push(...(e.fade ?? [0, 0, 0]));
+        fade.push(...f4);
+        flags.push(e.near ? 1 : 0, e.see === false ? 0 : 1);
       }
       for (const t of tri) index.push(base + t);
     }
+    ranges.push({ start, count: pos.length / 2 - start });
   }
   const big = pos.length / 2 > 65535;
   return {
-    position: new Float32Array(pos), tint: new Float32Array(tint), lift: new Float32Array(lift), fade: new Float32Array(fade),
-    index: big ? new Uint32Array(index) : new Uint16Array(index)
+    position: new Float32Array(pos), tint: new Float32Array(tint), lift: new Float32Array(lift), fade: new Float32Array(fade), flags: new Float32Array(flags),
+    index: big ? new Uint32Array(index) : new Uint16Array(index), ranges
   };
+}
+
+/* ---- Reach (0.51.2): how near lit ground, measured around walls ---- */
+
+export const REACH = { half: 4, maxCells: 65536 };
+
+/**
+ * A coarse grid over the scene with the walls between its cells (cell centre to neighbour centre crossing a wall).
+ * Kept with the areas (same walls). Half a square a cell, coarser for big scenes (at most REACH.maxCells).
+ */
+export function simpleGrid({ rect, walls, g }) {
+  let cell = g / 2;
+  if ((rect.width * rect.height) / (cell * cell) > REACH.maxCells) cell = Math.sqrt((rect.width * rect.height) / REACH.maxCells);
+  const w = Math.max(1, Math.ceil(rect.width / cell)), h = Math.max(1, Math.ceil(rect.height / cell));
+  const right = new Uint8Array(w * h), down = new Uint8Array(w * h);
+  const cx = i => rect.x + (i + 0.5) * cell, cy = j => rect.y + (j + 0.5) * cell;
+  const cross = (ax, ay, bx, by, s) => {
+    const d1 = (s.bx - s.ax) * (ay - s.ay) - (s.by - s.ay) * (ax - s.ax), d2 = (s.bx - s.ax) * (by - s.ay) - (s.by - s.ay) * (bx - s.ax);
+    if ((d1 > 0) === (d2 > 0) && d1 !== 0 && d2 !== 0) return false;
+    const d3 = (bx - ax) * (s.ay - ay) - (by - ay) * (s.ax - ax), d4 = (bx - ax) * (s.by - ay) - (by - ay) * (s.bx - ax);
+    return !((d3 > 0) === (d4 > 0) && d3 !== 0 && d4 !== 0);
+  };
+  for (const s of walls) {
+    const len = Math.hypot(s.bx - s.ax, s.by - s.ay), steps = Math.max(1, Math.ceil(len / (cell / 2)));
+    const seen = new Set();
+    for (let k = 0; k <= steps; k++) {
+      const x = s.ax + (s.bx - s.ax) * k / steps, y = s.ay + (s.by - s.ay) * k / steps;
+      const ci = Math.floor((x - rect.x) / cell), cj = Math.floor((y - rect.y) / cell);
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        const i = ci + di, j = cj + dj;
+        if (i < 0 || j < 0 || i >= w || j >= h) continue;
+        const c = j * w + i;
+        if (seen.has(c)) continue;
+        seen.add(c);
+        if (i + 1 < w && cross(cx(i), cy(j), cx(i + 1), cy(j), s)) right[c] = 1;
+        if (j + 1 < h && cross(cx(i), cy(j), cx(i), cy(j + 1), s)) down[c] = 1;
+      }
+    }
+  }
+  return { rect, cell, w, h, right, down };
+}
+
+/** Cells whose centre is lit (polygons with holes, even-odd), by scanlines. */
+function litCells(grid, polys) {
+  const { rect, cell, w, h } = grid, out = new Uint8Array(w * h);
+  const edges = [];
+  for (const p of polys) for (let i = 0; i < p.length; i += 2) {
+    const j = (i + 2) % p.length;
+    edges.push([p[i], p[i + 1], p[j], p[j + 1]]);
+  }
+  for (let r = 0; r < h; r++) {
+    const y = rect.y + (r + 0.5) * cell, xs = [];
+    for (const [ax, ay, bx, by] of edges) if ((ay > y) !== (by > y)) xs.push(ax + (y - ay) / (by - ay) * (bx - ax));
+    xs.sort((a, b) => a - b);
+    for (let k = 0; k + 1 < xs.length; k += 2) {
+      const i0 = Math.max(0, Math.ceil((xs[k] - rect.x) / cell - 0.5)), i1 = Math.min(w - 1, Math.floor((xs[k + 1] - rect.x) / cell - 0.5));
+      for (let i = i0; i <= i1; i++) out[r * w + i] = 1;
+    }
+  }
+  return out;
+}
+
+/**
+ * How near lit ground each cell is, around walls: 0.5 ^ (distance ÷ half), from the cells the lights land on
+ * (8 neighbours, never across a wall). Returns { data: Uint8Array RGBA (R), w, h, at(x, y) }.
+ */
+export function nearness(grid, lit, half) {
+  const { w, h, right, down, cell, rect } = grid, n = w * h;
+  const dist = new Float32Array(n).fill(Infinity);
+  const src = litCells(grid, lit);
+  // Dijkstra (binary heap of cells).
+  let heap = new Int32Array(n * 2 + 16), key = new Float32Array(n * 2 + 16);
+  let size = 0;
+  const push = (c, d) => {
+    if (size >= heap.length) { const h2 = new Int32Array(heap.length * 2), k2 = new Float32Array(heap.length * 2); h2.set(heap); k2.set(key); heap = h2; key = k2; }
+    let i = size++; heap[i] = c; key[i] = d;
+    while (i > 0) { const p = (i - 1) >> 1; if (key[p] <= key[i]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; [key[p], key[i]] = [key[i], key[p]]; i = p; }
+  };
+  const pop = () => {
+    const c = heap[0], d = key[0];
+    size--; heap[0] = heap[size]; key[0] = key[size];
+    let i = 0;
+    for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < size && key[l] < key[m]) m = l; if (r < size && key[r] < key[m]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; [key[m], key[i]] = [key[i], key[m]]; i = m; }
+    return [c, d];
+  };
+  for (let c = 0; c < n; c++) if (src[c]) { dist[c] = 0; push(c, 0); }
+  const open = (c, di, dj) => {
+    // Can we step from c by (di, dj)? Orthogonal: no wall between; diagonal: one of the two L paths is clear.
+    const ok = (a, ddi, ddj) => {
+      if (ddi === 1) return !right[a];
+      if (ddi === -1) return (a % w) > 0 && !right[a - 1];
+      if (ddj === 1) return !down[a];
+      return a >= w && !down[a - w];
+    };
+    if (!di || !dj) return ok(c, di, dj);
+    const viaX = ok(c, di, 0) && ok(c + di, 0, dj), viaY = ok(c, 0, dj) && ok(c + dj * w, di, 0);
+    return viaX || viaY;
+  };
+  const D = Math.SQRT2;
+  while (size > 0) {
+    const [c, d] = pop();
+    if (d > dist[c]) continue;
+    const i = c % w, j = (c - i) / w;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      if (!di && !dj) continue;
+      const ni = i + di, nj = j + dj;
+      if (ni < 0 || nj < 0 || ni >= w || nj >= h) continue;
+      if (!open(c, di, dj)) continue;
+      const nc = nj * w + ni, nd = d + (di && dj ? D : 1);
+      if (nd < dist[nc]) { dist[nc] = nd; push(nc, nd); }
+    }
+  }
+  const data = new Uint8Array(n * 4), halfCells = Math.max(1e-3, half / cell);
+  for (let c = 0; c < n; c++) {
+    const v = Number.isFinite(dist[c]) ? Math.pow(0.5, dist[c] / halfCells) : 0;
+    data[c * 4] = Math.round(v * 255); data[c * 4 + 3] = 255;
+  }
+  const at = (x, y) => {
+    const i = Math.min(w - 1, Math.max(0, Math.floor((x - rect.x) / cell))), j = Math.min(h - 1, Math.max(0, Math.floor((y - rect.y) / cell)));
+    return data[(j * w + i) * 4] / 255;
+  };
+  return { data, w, h, at };
+}
+
+/* ---- Doors (0.51.2): an open door passes some lift into the next area ---- */
+
+export const DOOR = { pass: 0.4, widthReach: 3, minReach: 2, maxReach: 8 };
+
+/** How open a doorway is: the share of it not covered by light-blocking edges lying along it (a door's own edge, Slow Doors' panels). */
+export function doorOpenness(door, edges) {
+  const dx = door.bx - door.ax, dy = door.by - door.ay, len = Math.hypot(dx, dy);
+  if (!(len > 1)) return 0;
+  const ux = dx / len, uy = dy / len;
+  const spans = [];
+  for (const e of edges) {
+    const off = p => Math.abs((p[0] - door.ax) * uy - (p[1] - door.ay) * ux);
+    if (off([e.ax, e.ay]) > 3 || off([e.bx, e.by]) > 3) continue;
+    let t0 = (e.ax - door.ax) * ux + (e.ay - door.ay) * uy, t1 = (e.bx - door.ax) * ux + (e.by - door.ay) * uy;
+    if (t0 > t1) [t0, t1] = [t1, t0];
+    t0 = Math.max(0, t0); t1 = Math.min(len, t1);
+    if (t1 > t0) spans.push([t0, t1]);
+  }
+  spans.sort((a, b) => a[0] - b[0]);
+  let covered = 0, end = 0;
+  for (const [a, b] of spans) { if (b <= end) continue; covered += b - Math.max(a, end); end = b; }
+  return Math.max(0, Math.min(1, 1 - covered / len));
+}
+
+/**
+ * Door glows: for each open doorway between two areas, the lift on one side at the doorway (liftAt(area, x, y) →
+ * { lift, tint } or null)
+ * goes through into the other as a glow from the doorway, × DOOR.pass × how open it is, reaching DOOR.widthReach
+ * door widths (2 to 8 squares, × spread). One step only. Returns entries (key, polys, lift, tint, fade, door).
+ */
+export function doorGlows({ areas, doors, liftAt, Clipper, g, spread = 1 }) {
+  const out = [];
+  for (const d of doors) {
+    if (!(d.open > 0.01)) continue;
+    const mx = (d.ax + d.bx) / 2, my = (d.ay + d.by) / 2, len = Math.hypot(d.bx - d.ax, d.by - d.ay);
+    if (!(len > 1)) continue;
+    const nx = -(d.by - d.ay) / len, ny = (d.bx - d.ax) / len, off = 4;
+    const A = areaAt(areas, mx + nx * off, my + ny * off), B = areaAt(areas, mx - nx * off, my - ny * off);
+    if (!A || !B || A === B) continue;
+    const R = Math.min(DOOR.maxReach * g, Math.max(DOOR.minReach * g, len * DOOR.widthReach)) * spread;
+    for (const [from, to, side] of [[A, B, -1], [B, A, 1]]) {
+      const sx = side < 0 ? 1 : -1;
+      const L = liftAt(from, mx + nx * off * 2 * sx, my + ny * off * 2 * sx);
+      if (!(L?.lift > 0.003)) continue;
+      const lift = Math.min(SIMPLE.cap, L.lift * DOOR.pass * d.open);
+      if (!(lift > 0.003)) continue;
+      const polys = geo.clip("intersection", to.polys, [circlePoly(mx, my, R)], Clipper);
+      if (!(geo.polysArea(polys) > 1)) continue;
+      out.push({ key: `door|${d.id}|${side}`, door: d.id, polys, lift, tint: L.tint, fade: [mx, my, R, 0], near: 0, area: to });
+    }
+  }
+  return out;
+}
+
+/* ---- Easing (0.51.2): lifts glide to their new values ---- */
+
+export const EASE_MS = 300;
+
+/**
+ * Step shown lifts toward their targets: shown Map key → { cur, target }. Linear, EASE_MS for a full change
+ * (at least 1/8 of the way per second's step so tiny changes finish). Returns whether anything moved.
+ */
+export function easeLifts(shown, dt) {
+  let moved = false;
+  const step = Math.max(0, dt) / EASE_MS;
+  for (const s of shown.values()) {
+    if (s.cur === s.target) continue;
+    const d = s.target - s.cur, k = Math.max(Math.abs(s.span ?? d), 0.02) * step;
+    s.cur = Math.abs(d) <= k ? s.target : s.cur + Math.sign(d) * k;
+    moved = true;
+  }
+  return moved;
 }
 
 export const SIMPLE_VERT = `
@@ -141,15 +343,17 @@ precision highp float;
 attribute vec2 aVertexPosition;
 attribute vec3 aTint;
 attribute float aLift;
-attribute vec3 aFade;
+attribute vec4 aFade;
+attribute vec2 aFlags;
 uniform mat3 projectionMatrix;
 uniform mat3 translationMatrix;
 varying vec2 vWorld;
 varying vec3 vTint;
 varying float vLift;
-varying vec3 vFade;
+varying vec4 vFade;
+varying vec2 vFlags;
 void main() {
-  vWorld = aVertexPosition; vTint = aTint; vLift = aLift; vFade = aFade;
+  vWorld = aVertexPosition; vTint = aTint; vLift = aLift; vFade = aFade; vFlags = aFlags;
   gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0);
 }`;
 
@@ -158,14 +362,21 @@ precision highp float;
 varying vec2 vWorld;
 varying vec3 vTint;
 varying float vLift;
-varying vec3 vFade;
+varying vec4 vFade;
+varying vec2 vFlags;
+uniform sampler2D uNear;   // how near lit ground (R), over uNearRect
+uniform vec4 uNearRect;
+float simpleLift() {
+  float b = vLift;
+  if (vFade.z > 0.0) b *= 1.0 - smoothstep(vFade.w, 1.0, distance(vWorld, vFade.xy) / vFade.z);
+  if (vFlags.x > 0.5) b *= texture2D(uNear, (vWorld - uNearRect.xy) / uNearRect.zw).r;
+  return b;
+}
 uniform vec3 uDark;
 uniform vec3 uBright;
 uniform float uAdd;        // lights adding up: drawn again as the companion, its share x this
-uniform float uFadeFrom;
 void main() {
-  float b = vLift;
-  if (vFade.z > 0.0) b *= 1.0 - smoothstep(uFadeFrom, 1.0, distance(vWorld, vFade.xy) / vFade.z);
+  float b = simpleLift();
   vec3 c = mix(uDark, uBright * vTint, b);
   if (uAdd > 0.0) c = clamp(max(c - uDark, vec3(0.0)) / max(vec3(1.0) - uDark, vec3(1e-3)), 0.0, 1.0) * uAdd;
   gl_FragColor = vec4(max(c, vec3(0.0)), 1.0);
@@ -181,10 +392,17 @@ precision highp float;
 varying vec2 vWorld;
 varying vec3 vTint;
 varying float vLift;
-varying vec3 vFade;
-uniform float uFadeFrom;
-void main() {
+varying vec4 vFade;
+varying vec2 vFlags;
+uniform sampler2D uNear;   // how near lit ground (R), over uNearRect
+uniform vec4 uNearRect;
+float simpleLift() {
   float b = vLift;
-  if (vFade.z > 0.0) b *= 1.0 - smoothstep(uFadeFrom, 1.0, distance(vWorld, vFade.xy) / vFade.z);
+  if (vFade.z > 0.0) b *= 1.0 - smoothstep(vFade.w, 1.0, distance(vWorld, vFade.xy) / vFade.z);
+  if (vFlags.x > 0.5) b *= texture2D(uNear, (vWorld - uNearRect.xy) / uNearRect.zw).r;
+  return b;
+}
+void main() {
+  float b = simpleLift() * vFlags.y;
   gl_FragColor = vec4(clamp(b * 8.0, 0.0, 1.0), 0.0, 0.0, 1.0);
 }`;

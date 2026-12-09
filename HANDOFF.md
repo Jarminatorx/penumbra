@@ -1,4 +1,4 @@
-# Penumbra handoff (0.51.1, 2026-12-09)
+# Penumbra handoff (0.51.2, 2026-12-09)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -200,6 +200,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 39. **0.51.0 (2026-12-09):** the user confirmed 0.50.45 works; the look is unchanged from 0.50.44 (they now understand unlit = fog and darkness ≠ visibility). They judged Bounce's light field not worth it visually and chose a cheap **Simple** method: an even lift per wall-bounded area a light reaches, scaled by lit share (`scripts/bounce-simple.js`, a third choice in Bounce Method; Light field and Rooms untouched). Waiting for the user to try it (switch Bounce Method to Simple). If they like it: make it the only method and remove the light field and Rooms' extras (big clean-up, most of step 3); maybe count it as dim light later. Root cause of the off directional light's stale active layer found (see NOTES 0.51.0).
 
 40. **0.51.1 (2026-12-09):** the user saw no Simple effect in the player view: the lift wasn't seen (unlit = fog). Simple's lift is now drawn into Foundry's vision too (Dim light box per light), so players see the lifted shade. Next if wanted: tokens in lifted shade revealed (a point test against the lift areas in token visibility). Waiting for the user's look (player view and GM view).
+
+41. **0.51.2 (2026-12-09):** the user: Simple "looking great" (Strength 1, Dim light on). Added reach around walls, open-door glows, areas from the wall layout, live replans with easing (the user: no pop at the end of a slow door, no low-frame-rate steps). Waiting for the user's look: the door to the dark room opening slowly, the shade round the corner from lit ground, an orbit. Next if wanted: tokens in lifted shade revealed; then making Simple the only method (removing the light field and Rooms).
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 

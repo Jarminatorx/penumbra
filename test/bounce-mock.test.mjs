@@ -85,7 +85,8 @@ const walls = () => sceneWalls(L, { doorOpen });
 // As Foundry's canvas.edges: senses per edge (open doors pass everything; windows pass light and sight).
 const edges = () => new Map(walls().map((w, i) => [`w${i}`, {
   id: `w${i}`, type: "wall", a: { x: w.ax, y: w.ay }, b: { x: w.bx, y: w.by },
-  light: w.kind === "window" || w.kind === "open" ? 0 : 20, move: w.kind === "open" ? 0 : 20, _top: w.top
+  light: w.kind === "window" || w.kind === "open" ? 0 : 20, move: w.kind === "open" ? 0 : 20, _top: w.top,
+  object: { document: { door: w.kind === "door" || w.kind === "open" ? 1 : 0 } }
 }]));
 // Soft Shadows' wall bounds (Wall Height flags): room walls 1000 ft, courtyard 10 ft.
 softHooks.wallBounds = edge => ({ bottom: 0, top: edge._top });
@@ -581,11 +582,14 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
 // Simple method (0.51): an even lift per area, one mesh in the illumination layer; the planner's lights go.
 {
   const earcut = require("earcut");
-  class Geometry { constructor() { this.attrs = {}; } addAttribute(k, v, n) { this.attrs[k] = { v, n }; return this; } addIndex(i) { this.index = i; return this; } destroy() { this.destroyed = true; } }
+  class Geometry { constructor() { this.attrs = {}; } addAttribute(k, v, n) { this.attrs[k] = { v, n }; return this; } addIndex(i) { this.index = i; return this; } getBuffer(k) { const a = this.attrs[k]; return { data: a.v, update: d => { a.v = d; a.updated = true; } }; } destroy() { this.destroyed = true; } }
   class Mesh { constructor(geometry, shader) { this.geometry = geometry; this.shader = shader; } destroy() { this.destroyed = true; } }
   Object.assign(PIXI, { Geometry, Mesh, Shader: { from: (v, f, u) => ({ uniforms: u, v, f }) }, BLEND_MODES: { MAX_COLOR: 30, SCREEN: 3, ADD: 1 }, utils: { earcut: typeof earcut === "function" ? earcut : earcut.default } });
   const box = { children: [], addChild(m) { if (m.parent) m.parent.removeChild(m); this.children.push(m); m.parent = this; return m; }, removeChild(m) { this.children = this.children.filter(c => c !== m); m.parent = null; }, addChildAt(m, i) { if (m.parent) m.parent.removeChild(m); this.children.splice(i, 0, m); m.parent = this; } };
   canvas.effects.illumination = { lights: box };
+  canvas.scene.walls = walls().map((w, i) => ({ id: `w${i}`, door: w.kind === "door" || w.kind === "open" ? 1 : 0, c: [w.ax, w.ay, w.bx, w.by] }));
+  const aw = bounce._simple.areaWalls();
+  check(aw.doors.length > 0 && aw.walls.length === walls().length, `simple: areas cut at plain walls and every doorway (${aw.walls.length} walls, ${aw.doors.length} doors)`);
   const seeBox = { ...box, children: [] };
   canvas.visibility = { vision: { light: seeBox } };
   canvas.masks = { vision: { renderDirty: false } };
@@ -598,16 +602,24 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
   check(ours().length === 0, "simple: the room planner's lights are gone");
   check(st.areas?.length > 2 && st.entries.length > 0, `simple: areas and lifts (${st.areas?.length} areas, ${st.entries.length} lifts)`);
   check(st.mesh && box.children.includes(st.mesh) && st.mesh.blendMode === 30, "simple: one mesh in the illumination layer, brightest wins");
-  check(st.entries.every(e => e.lift > 0 && e.lift <= 0.6 && e.share > 0 && e.share <= 1), `simple: lifts in range (${st.entries.map(e => e.lift.toFixed(2)).join(", ")})`);
+  check(st.entries.every(e => e.lift > 0 && e.lift <= 0.6 && (e.door ? e.share === 0 : e.share > 0 && e.share <= 1)) && st.entries.some(e => e.door), `simple: lifts in range (${st.entries.map(e => e.lift.toFixed(2)).join(", ")})`);
   const n = st.mesh.geometry.attrs.aVertexPosition.v.length / 2;
   check(n > 0 && st.mesh.geometry.attrs.aLift.v.length === n && st.mesh.geometry.index.length % 3 === 0, "simple: mesh buffers line up");
-  check(st.see && seeBox.children.includes(st.see) && canvas.masks.vision.renderDirty, "simple: drawn into Foundry's vision too (players see the lifted shade)");
+  check(st.see && seeBox.children.includes(st.see) && canvas.masks.vision.renderDirty && st.see.geometry === st.mesh.geometry, "simple: drawn into Foundry's vision too, the same triangles (players see the lifted shade)");
+  // Easing: everything starts at 0 and glides to its target.
+  const shownVals = () => [...st.shown.values()];
+  check(shownVals().every(x => x.cur === 0 && x.target > 0), "simple: new lifts start from nothing");
+  for (let i = 0; i < 40; i++) { bounce._simple.simpleTick(); await wait(10); }
+  check(shownVals().every(x => x.cur === x.target), "simple: …and reach their targets");
+  check(st.mesh.geometry.attrs.aLift.v.some(v => v > 0) && st.mesh.geometry.attrs.aLift.updated, "simple: the mesh shows the eased lifts");
+  check(st.near && st.nearTex, "simple: a reach map");
+  check(api.diagnose().simple.doors.length === aw.doors.length, `simple: diagnose lists the doors and how open (${JSON.stringify(api.diagnose().simple.doors)})`);
   check(api.diagnose().simple?.seen === true, "simple: diagnose says it's seen");
   // Dim light off on the light: drawn, not seen.
   dirDoc.flags.penumbra.bounce.dim = false;
   api.refresh();
-  const nAll = st.mesh.geometry.attrs.aLift.v.length, nSeen = st.see?.geometry.attrs.aLift.v.length ?? 0;
-  check(st.entries.some(e => !e.dim) && nSeen < nAll && st.entries.filter(e => !e.dim).every(e => e.light === "AmbientLight.dir"), `simple: Dim light off: that light drawn only, not seen (${nSeen} of ${nAll} vertices seen)`);
+  const fl = st.mesh.geometry.attrs.aFlags.v, seenV = fl.filter((v, i) => i % 2 === 1 && v > 0).length, allV = fl.length / 2;
+  check(st.entries.some(e => e.light === "AmbientLight.dir" && e.see === false) && seenV < allV, `simple: Dim light off: that light drawn only, not seen (${seenV} of ${allV} vertices seen)`);
   delete dirDoc.flags.penumbra.bounce.dim;
   api.refresh();
   check(st.see && seeBox.children.includes(st.see), "simple: Dim light back on: seen again");
@@ -621,7 +633,7 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
   await game.settings.set("penumbra", "bounce.method", "rooms");
   registered["bounce.method"].onChange?.("rooms");
   check(!st.mesh && !box.children.length && !st.see && !seeBox.children.length, "simple off: its meshes go");
-  delete canvas.visibility; delete canvas.masks;
+  delete canvas.visibility; delete canvas.masks; delete canvas.scene.walls;
   await wait(400);
   check(ours().length > 0, "back to rooms again: the planner's lights come back");
 }

@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import * as geo from "../scripts/bounce-geometry.js";
 import { parallelLitPolygon } from "../scripts/directional-geometry.js";
-import { simpleAreas, simplePlan, simpleLift, simpleBuffers } from "../scripts/bounce-simple.js";
+import { simpleAreas, simplePlan, simpleLift, simpleBuffers, simpleGrid, nearness, doorGlows, areaAt, REACH } from "../scripts/bounce-simple.js";
 import { raySweep } from "./bounce-geometry.test.mjs";
 import { bigWalls } from "./bounce-big.test.mjs";
 
@@ -41,13 +41,21 @@ const areaMs = performance.now() - t0;
 t0 = performance.now();
 const lit = geo.directionalLitArea({ rect, toLight, altitude: dir.altitude, floor: 0, pxPerUnit: ppu, segments: lightWithTop, parallelLit: parallelLitPolygon, Clipper });
 const sunColor = [1, 0.95, 0.85];
-const entries = simplePlan({ areas, lit, walls: cutWalls, Clipper }).map(p => ({ ...p, lift: simpleLift(p.share, 0.6, 1), tint: sunColor, fade: [0, 0, 0] }));
+const entries = simplePlan({ areas, lit, walls: cutWalls, Clipper }).map(p => ({ ...p, lift: simpleLift(p.share, 0.6, 1), tint: sunColor, fade: [0, 0, 0, 0], near: 1 }));
 const p0 = B.lights.points[0];
 const lampAt = { x: p0.x * g, y: p0.y * g, r: p0.dim * g };
 const lampLit = [raySweep(lampAt, lightFull, lampAt.r, 720)];
 const lampColor = [1, 0.8, 0.55];
-for (const p of simplePlan({ areas, lit: lampLit, walls: cutWalls, Clipper, circle: lampAt })) entries.push({ ...p, lift: simpleLift(p.share, 0.6, 1), tint: lampColor, fade: [lampAt.x, lampAt.y, lampAt.r] });
+for (const p of simplePlan({ areas, lit: lampLit, walls: cutWalls, Clipper, circle: lampAt })) entries.push({ ...p, lift: simpleLift(p.share, 0.6, 1), tint: lampColor, fade: [lampAt.x, lampAt.y, lampAt.r], near: 1 });
+// Reach and door glows (0.51.2).
+const grid = simpleGrid({ rect, walls: cutWalls, g });
+const near = nearness(grid, [...lit, ...lampLit], REACH.half * g);
+const doors = walls.filter(w => w.kind === "open" || w.kind === "closed").map((w, i) => ({ id: `d${i}`, ...seg(w), open: w.kind === "open" ? 1 : 0 }));
+const liftAt = (area, x, y) => { let l = 0; for (const e of entries) if (e.area === area) l += e.lift * near.at(x, y); return l > 0 ? { lift: l, tint: sunColor } : null; };
+const glows = doorGlows({ areas, doors, liftAt, Clipper, g });
+entries.push(...glows);
 const planMs = performance.now() - t0;
+check(glows.length > 0, `open doors glow into the rooms behind (${glows.length})`);
 console.log(`${walls.length} walls: ${areas.length} areas in ${areaMs.toFixed(0)} ms; planned ${entries.length} lifts in ${planMs.toFixed(0)} ms`);
 check(areaMs + planMs < 1000, "areas and lifts worked out quickly");
 const buf = simpleBuffers(entries, triangulate);
@@ -67,20 +75,21 @@ await page.route("http://test/**", route => {
 await page.goto("http://test/");
 await page.addScriptTag({ url: "http://test/pixi.js" });
 const S = 0.1, dark = [0.06, 0.07, 0.1];
-const res = await page.evaluate(async ({ W, H, S, dark, buf, lit, lampLit, lampColor, sunColor, walls }) => {
+const res = await page.evaluate(async ({ W, H, S, dark, buf, lit, lampLit, lampColor, sunColor, walls, near, nearRect }) => {
   const { SIMPLE_VERT, SIMPLE_FRAG, SIMPLE_SEE_FRAG, SIMPLE } = await import("http://test/scripts/bounce-simple.js");
   const w = Math.round(W * S), h = Math.round(H * S);
   const app = new PIXI.Application({ width: w, height: h, preserveDrawingBuffer: true, backgroundColor: 0 });
   const r = app.renderer;
+  const nearTex = PIXI.Texture.fromBuffer(new Uint8Array(near.data), near.w, near.h, { scaleMode: PIXI.SCALE_MODES.LINEAR });
   const stage = new PIXI.Container();
   stage.scale.set(S);
   const hex = c => (Math.round(c[0] * 255) << 16) | (Math.round(c[1] * 255) << 8) | Math.round(c[2] * 255);
   stage.addChild(new PIXI.Graphics().beginFill(hex(dark)).drawRect(0, 0, W, H).endFill());
   const geom = new PIXI.Geometry()
     .addAttribute("aVertexPosition", new Float32Array(buf.position), 2).addAttribute("aTint", new Float32Array(buf.tint), 3)
-    .addAttribute("aLift", new Float32Array(buf.lift), 1).addAttribute("aFade", new Float32Array(buf.fade), 3)
+    .addAttribute("aLift", new Float32Array(buf.lift), 1).addAttribute("aFade", new Float32Array(buf.fade), 4).addAttribute("aFlags", new Float32Array(buf.flags), 2)
     .addIndex(buf.big ? new Uint32Array(buf.index) : new Uint16Array(buf.index));
-  const shader = PIXI.Shader.from(SIMPLE_VERT, SIMPLE_FRAG, { uDark: new Float32Array(dark), uBright: new Float32Array([1, 1, 1]), uAdd: 0, uFadeFrom: SIMPLE.fadeFrom });
+  const shader = PIXI.Shader.from(SIMPLE_VERT, SIMPLE_FRAG, { uDark: new Float32Array(dark), uBright: new Float32Array([1, 1, 1]), uAdd: 0, uNear: nearTex, uNearRect: new Float32Array(nearRect) });
   // Brightest wins, as in Foundry's illumination layer.
   const gl = r.gl;
   const mesh = new PIXI.Mesh(geom, shader);
@@ -106,13 +115,13 @@ const res = await page.evaluate(async ({ W, H, S, dark, buf, lit, lampLit, lampC
   // The seeing mesh (0.51.1): same triangles, how much is seen (red).
   const seeRT = PIXI.RenderTexture.create({ width: w, height: h });
   const seeStage = new PIXI.Container(); seeStage.scale.set(S);
-  seeStage.addChild(new PIXI.Mesh(geom, PIXI.Shader.from(SIMPLE_VERT, SIMPLE_SEE_FRAG, { uFadeFrom: SIMPLE.fadeFrom })));
+  seeStage.addChild(new PIXI.Mesh(geom, PIXI.Shader.from(SIMPLE_VERT, SIMPLE_SEE_FRAG, { uNear: nearTex, uNearRect: new Float32Array(nearRect) })));
   r.render(seeStage, { renderTexture: seeRT, clear: true });
   const seePx = r.extract.pixels(seeRT);
   let seen = 0; for (let i = 0; i < seePx.length; i += 4) if (seePx[i] > 250) seen++;
   const canvas = r.extract.canvas(rt);
   return { png: canvas.toDataURL("image/png"), w, h, seen, px: [...px], wpx: w };
-}, { W, H, S, dark, buf: { position: [...buf.position], tint: [...buf.tint], lift: [...buf.lift], fade: [...buf.fade], index: [...buf.index], big: buf.index instanceof Uint32Array }, lit, lampLit, lampColor, sunColor, walls: cutWalls });
+}, { W, H, S, dark, buf: { position: [...buf.position], tint: [...buf.tint], lift: [...buf.lift], fade: [...buf.fade], flags: [...buf.flags], index: [...buf.index], big: buf.index instanceof Uint32Array }, lit, lampLit, lampColor, sunColor, walls: cutWalls, near: { data: [...near.data], w: near.w, h: near.h }, nearRect: [rect.x, rect.y, grid.w * grid.cell, grid.h * grid.cell] });
 await browser.close();
 check(!errors.length, `no shader or page errors (${errors.join(" | ")})`);
 fs.writeFileSync(out, Buffer.from(res.png.split(",")[1], "base64"));
@@ -130,7 +139,7 @@ for (let y = 0; y < H; y += g) for (let x = 0; x < W; x += g) {
   shade++;
   if (at(x + g / 2, y + g / 2) > darkR + 0.05) lifted++;
 }
-check(lifted > shade * 0.3, `shade is lifted in much of the scene (${lifted} of ${shade} shaded squares)`);
+check(lifted > shade * 0.15, `shade is lifted in much of the scene (${lifted} of ${shade} shaded squares)`);
 check(res.seen > res.w * res.h * 0.2, `the seeing mesh marks the lifted areas fully seen (${res.seen} px)`);
 console.log(`picture: ${out}`);
 console.log(fails ? `${fails} FAILED, ${passes} passed` : `ALL ${passes} PASSED`);
