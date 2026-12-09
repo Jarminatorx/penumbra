@@ -278,7 +278,7 @@ check(sealed < 0.002, `sealed room: no bounce from the directional light (max me
     [cx - 4 * g, cy - r, cx - r, cy - r, cx - r, cy + r, cx - 4 * g, cy + r], [cx + r, cy - r, cx + 4 * g, cy - r, cx + 4 * g, cy + r, cx + r, cy + r]];
   await reset();
   await run([{ kind: "flat", polygons: polys, color: [1, 1, 1] }], [...fieldWalls(), ...pillar], SETTLE);
-  const v = await page.evaluate(() => { T.field.resolve(1, 0.75, 1, 4); return T.read(T.field.shown, 2); });
+  const v = await page.evaluate(() => { T.field.resolve(4); return T.read(T.field.shown, 2); });
   const at = (x, y) => v[Math.floor(y / info.px) * info.w + Math.floor(x / info.px)];
   const inside = at(cx, cy), out = at(cx + 2 * g, cy);
   check(inside < 0.002 && out > 0.05, `a closed-off pillar: nothing inside, the light round it kept (inside ${inside.toFixed(4)}, beside ${out.toFixed(3)})`);
@@ -296,7 +296,7 @@ check(sealed < 0.002, `sealed room: no bounce from the directional light (max me
   // In Foundry's order (fieldTick): the lights fed first, then the walls changed (the pillar drawn), nothing fed after.
   await run([{ kind: "flat", polygons: polys, color: [1, 1, 1] }], fieldWalls(), 0);
   await run(null, [...fieldWalls(), ...pillar], SETTLE);
-  const v = await page.evaluate(() => { T.field.resolve(1, 0.75, 1, 4); return T.read(T.field.shown, 2); });
+  const v = await page.evaluate(() => { T.field.resolve(4); return T.read(T.field.shown, 2); });
   const at = (x, y) => v[Math.floor(y / info.px) * info.w + Math.floor(x / info.px)];
   let most = 0;
   for (const [dx, dy] of [[0, 0], [-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]]) most = Math.max(most, at(cx + dx * g, cy + dy * g));
@@ -358,7 +358,7 @@ check(sealed < 0.002, `sealed room: no bounce from the directional light (max me
     p2.setWallGlow(1.25, 1);
     p2.setWalls(sq.map((a, i) => ({ ax: a[0], ay: a[1], bx: sq[(i + 1) % 4][0], by: sq[(i + 1) % 4][1], block: 1 })));
     p2.setEmission([{ kind: "flat", polygons: [[0, 0, S, 0, S, cy - h, 0, cy - h], [0, cy + h, S, cy + h, S, T2, 0, T2], [0, cy - h, cx - h, cy - h, cx - h, cy + h, 0, cy + h], [cx + h, cy - h, S, cy - h, S, cy + h, cx + h, cy + h]], color: [1, 1, 1] }]);
-    p2.step(400); p2.resolve(1, 0.75, 1, 4);
+    p2.step(400); p2.resolve(4);
     const fine = (tex, scale = 1) => {
       const Wf = p2.lineScale * p2.w, Hf = p2.lineScale * p2.h, rt = PIXI.RenderTexture.create({ width: Wf, height: Hf });
       r.render(new PIXI.Sprite(tex), { renderTexture: rt, clear: true });
@@ -441,22 +441,6 @@ check(sealed < 0.002, `sealed room: no bounce from the directional light (max me
     return info;
   }, { g });
   check(res.length === 4 && res.every(d => d.dark), `the pillar at 3 cells a square, light right up to each wall in turn: dark inside (${JSON.stringify(res)})`);
-}
-// 6d (0.48). Soft Shadows' overlay lift drawn as a mesh in world coordinates (per overlay pixel): the same as the lum texture.
-{
-  const res = await page.evaluate(() => {
-    const f = T.field, r = f.renderer;
-    const rt = PIXI.RenderTexture.create({ width: f.w, height: f.h });
-    const holder = new PIXI.Container(); holder.scale.set(1 / f.px); holder.addChild(f.liftDisplay);
-    r.render(holder, { renderTexture: rt, clear: true });
-    holder.removeChild(f.liftDisplay);
-    const a = T.read(rt, 1), b = T.read(f.lum, 1);
-    rt.destroy(true);
-    let sa = 0, sb = 0, d = 0;
-    for (let i = 0; i < a.length; i++) { sa += a[i]; sb += b[i]; d = Math.max(d, Math.abs(a[i] - b[i])); }
-    return { ma: sa / a.length, mb: sb / b.length, d };
-  });
-  check(res.mb > 0.001 && Math.abs(res.ma - res.mb) < 0.1 * res.mb, `the overlay's lift drawn per pixel matches its texture (mean ${res.ma.toFixed(4)} vs ${res.mb.toFixed(4)}, most apart ${res.d.toFixed(3)})`);
 }
 // 7. Lit walls (0.35): a long slanted wall, light landing on one side of it only (and a strip of shade beside it).
 //    The glow is on the lit side, fading out from the wall; nothing on the dark side; even along the wall (no teeth

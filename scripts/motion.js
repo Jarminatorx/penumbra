@@ -24,7 +24,7 @@
  * - soft-shadows.js: bulb size × breathe; volumes.js: glow × breathe.
  * Macros: api.motion.start(light, type, params), stop(light, type), toggle.
  */
-import { MODULE_ID, wrapPath, lightKind, quality } from "./shared.js";
+import { MODULE_ID, wrapPath, lightKind, quality, pxPerUnit } from "./shared.js";
 
 export const MOTION_TYPES = ["search", "scan", "pendulum", "breathe"];
 export const MOTION_DEFAULTS = {
@@ -97,8 +97,6 @@ export function breatheScales(m, now = Date.now()) {
   const w = Math.sin(2 * Math.PI * seconds(m, now) / period);   // −1 … 1
   return { bulb: Math.max(0.05, 1 + depth * w), glow: Math.max(0, 1 + 0.8 * depth * w) };
 }
-
-const pxPerUnit = () => (globalThis.canvas?.dimensions?.size ?? 100) / (globalThis.canvas?.dimensions?.distance || 5);
 
 /** The lamp's offset (px) for a document now: pendulum, else none. */
 export function lampOffset(doc, now = Date.now()) {

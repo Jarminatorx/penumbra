@@ -192,7 +192,7 @@ check(hookCalls >= 1, "Soft Shadows hook called after the parallel shape");
   const D = 100 * diag;
   check(Math.abs(spec.heights.z * 20 - D * Math.tan(60 * Math.PI / 180)) < 1 && spec.heights.floor === 0, "soft spec: height = distance·tan(altitude)");
   check(spec.hull && spec.skipBounds && spec.detect === "hard" && JSON.stringify(spec.rect) === "[0,0,1000,1000]" && spec.lit.length === 8, "soft spec: mask over the scene, hull coverage, scene bounds skipped, lit area = the scene");
-  check(src.constructor.penumbraPotential?.key === "flat-scene", "overlay potential: flat over the scene");
+  check(src.constructor.penumbraPotential?.key === "flat-scene", "potential: flat over the scene");
   {
     // Animated: the animation is drawn on a disc of PATTERN_SQUARES round the arrow, not stretched over the scene.
     check(src._penumbraProjection().pnProjOn === 0, "no animation: no projection");

@@ -31,7 +31,7 @@
  * placeable and wall heights through softHooks.
  */
 
-import { MODULE_ID, makeLogger, readFlag, flagField, wrapPath, lightKind, softHooks, visualized, quality, qualityLevel, debugOn, isInteracting, isLookOnly, previewedSetting, liveSwitch, lightBlend, makeCompanion, placeCompanion, brightnessScale } from "./shared.js";
+import { MODULE_ID, makeLogger, readFlag, flagField, wrapPath, lightKind, softHooks, visualized, quality, qualityLevel, debugOn, isInteracting, isLookOnly, previewedSetting, liveSwitch, lightBlend, makeCompanion, placeCompanion, brightnessScale, pxPerUnit } from "./shared.js";
 import * as geo from "./bounce-geometry.js";
 import { parallelLitPolygon } from "./directional-geometry.js";
 import { goboTint } from "./gobo.js";
@@ -358,23 +358,18 @@ function spillFormFor(src, b, r, x0, y0) {
   const key = `spill|${b.spill.key}|${x0 | 0}|${y0 | 0}|${r | 0}`;
   if (src._penumbraForm?.key === key && !src._penumbraForm.texture?.baseTexture?.destroyed) return src._penumbraForm;
   src._penumbraForm?.texture?.destroy?.(true);
-  src._penumbraForm?.overlay?.destroy?.(true);
   const g = canvas?.dimensions?.size || 100;
   const n = Math.max(16, Math.min(SPILL_MAX_TEXELS, Math.ceil((2 * r / g) * SPILL_TEXELS_PER_SQUARE)));
   const t0 = performance.now();
   const field = geo.spillField({ n, x0, y0, span: 2 * r, lit: b.spill.lit, barriers: b.spill.barriers, zero: b.spill.zero, faces: b.spill.faces, reach: b.spill.reach });
   const data = new Uint8Array(n * n * 4);
   for (let k = 0; k < n * n; k++) { data[k * 4] = Math.round(Math.min(1, field[k]) * 127.5); data[k * 4 + 1] = 0; data[k * 4 + 3] = 255; }
-  // For Soft Shadows' overlay: R = G = the value (scaled by the lift as it's drawn).
-  const over = new Uint8Array(n * n * 4);
-  for (let k = 0; k < n * n; k++) { const v = Math.round(Math.min(1, field[k]) * 255); over[k * 4] = v; over[k * 4 + 1] = v; over[k * 4 + 3] = 255; }
-  let texture = null, overlay = null;
+  let texture = null;
   try {
     texture = PIXI.Texture.fromBuffer(data, n, n, { scaleMode: PIXI.SCALE_MODES.LINEAR, wrapMode: PIXI.WRAP_MODES.CLAMP });
-    overlay = PIXI.Texture.fromBuffer(over, n, n, { scaleMode: PIXI.SCALE_MODES.LINEAR, wrapMode: PIXI.WRAP_MODES.CLAMP });
   } catch (err) { console.error(`${MODULE_ID} | bounce | outdoor form failed`, err); }
   state.spillMs = performance.now() - t0;
-  src._penumbraForm = { key, texture, overlay, n };
+  src._penumbraForm = { key, texture, n };
   return src._penumbraForm;
 }
 
@@ -456,18 +451,6 @@ function getSourceClass() {
   if (BounceLightSource) return BounceLightSource;
   const Base = foundry.canvas.sources.PointLightSource;
   BounceLightSource = class BounceLightSource extends Base {
-    /** Soft Shadows' shadow overlay: lifts its area by this share (never counts as missing light). */
-    static penumbraLiftOnly = true;
-    _penumbraLift() { return drawnLift(this); }
-    /** Outdoor bounce: Soft Shadows' overlay is lifted by its field, not evenly (null for other bounce lights). */
-    _penumbraOverlay() {
-      if (!this._penumbraBounce?.spill) return null;
-      const f = formFor(this), r = this.radius || this.data?.dim || 1;
-      return f?.overlay ? { texture: f.overlay, x: (this.data?.x ?? 0) - r, y: (this.data?.y ?? 0) - r, span: 2 * r } : null;
-    }
-    /** The lights it bounces (their shadow overlay covers its whole area evenly, as a directional light's does). */
-    _penumbraFeeds() { return this._penumbraBounce?.feeds ?? []; }
-
     static get _layers() {
       const layers = super._layers;
       if (!layers || typeof layers !== "object") return layers;
@@ -714,8 +697,7 @@ function roomFrom(p, radius) {
 }
 
 function destroySource(src) {
-  try { src._penumbraForm?.texture?.destroy?.(true); src._penumbraForm?.overlay?.destroy?.(true); src._penumbraForm = null; } catch { /* already gone */ }
-  try { src._penumbraOverlaySprite?.destroy?.(); } catch { /* already gone */ }
+  try { src._penumbraForm?.texture?.destroy?.(true); src._penumbraForm = null; } catch { /* already gone */ }
   try { src.destroy(); } catch (err) { console.error(MODULE_ID, err); }
   canvas.effects?.lightSources?.delete?.(src.sourceId);
 }
@@ -912,7 +894,6 @@ const levelBottom = () => floorOf(canvas.level ?? null);
  *   source: it lights nothing for the game's rules (vision, dim light; a
  *   scene-wide source would have counted as dim light everywhere). The rules
  *   side may come later.
- * - Soft Shadows' overlay is lifted by the field too (softHooks.extraLifts).
  */
 // 0.35: judged against the user's Maya renders (test/bounce-look.mjs). The fill only lifts the shade (gain 1, was 3:
 // it was most of the blobby brightening); lit walls glow onto the floor in front of them (face), as if walls were
@@ -1099,8 +1080,7 @@ function fieldDirectionalLit(e) {
   if (hit?.key === key) return hit.polys;
   let polys = null;
   try {
-    const pxPerUnit = canvas.dimensions.size / canvas.dimensions.distance;
-    polys = geo.directionalLitArea({ rect, toLight: dir.toLight, altitude, floor: floorElev, pxPerUnit, segments: segs, parallelLit: parallelLitPolygon, Clipper: globalThis.ClipperLib })
+    polys = geo.directionalLitArea({ rect, toLight: dir.toLight, altitude, floor: floorElev, pxPerUnit: pxPerUnit(), segments: segs, parallelLit: parallelLitPolygon, Clipper: globalThis.ClipperLib })
       .filter(p => p?.length >= 6);
   } catch (err) { console.warn(`${MODULE_ID} | bounce | field: directional lit area failed`, err); polys = null; }
   if (dirLitCache.size > 16) dirLitCache.clear();
@@ -1199,15 +1179,12 @@ function fieldTick() {
   if (f.wallsStale && (!fieldState.dirty || t0 - fieldState.litAt >= 2 * res.feedMs)) {
     fieldState.litAt = t0;
     try { f.litWalls(); } catch (err) { console.error(`${MODULE_ID} | bounce | lit walls failed`, err); }
-    if (!fieldState.settle) softHooks.liftsChanged?.();
   }
   if (fieldState.settle > 0) {
     f.step(res.passes);
-    f.resolve(look.gain, look.cap, look.liftExp, look.room);
+    f.resolve(look.room);
     fieldState.settle--;
     fieldState.updates++;
-    // Soft Shadows' overlay is lifted by the field: composed again as it settles (every 8th update, and the last).
-    if (fieldState.settle % 8 === 0) softHooks.liftsChanged?.();
   }
   const mesh = fieldMesh(f);
   if (mesh) {
@@ -1480,12 +1457,6 @@ export function init() {
   // switched, edited) and puts its lights back: the field's mesh goes straight back in, or that frame was
   // drawn without the bounce (a flicker everywhere it shows; twice for a light switched off and on).
   Hooks.on("lightingRefresh", () => { if (fieldState.field && fieldMode()) fieldMesh(fieldState.field); });
-  // Soft Shadows' overlay is lifted by the field, as it was by bounce lights.
-  softHooks.extraLifts = () => {
-    const f = fieldState.field;
-    if (!fieldMode() || !f || !fieldState.mesh?.visible) return [];
-    return [{ texture: f.lum, display: f.liftDisplay, x: f.rect.x, y: f.rect.y, width: f.rect.width, height: f.rect.height }];
-  };
   for (const h of ["createWall", "updateWall", "deleteWall"]) Hooks.on(h, () => wallsMoving());
   // Slow Doors (with its hook): a door's edges change while it slides; areas are re-checked once it stops.
   Hooks.on("slowDoors.edgesChanged", () => wallsMoving());

@@ -1,9 +1,8 @@
 /**
  * Penumbra: improved lights and shadows for Foundry VTT v14.
  *
- * One module, three features (each its own script, no cross-imports between
- * them; they meet through shared.js), plus the Ambient Light panel and the
- * migration:
+ * One module, five features (each its own script; they meet through shared.js),
+ * plus the Ambient Light panel and the migration:
  * - softShadows (soft-shadows.js): real penumbrae and finite wall shadows,
  *   for ordinary lights, spotlights and directional lights.
  * - spot (spot.js): a 3D spotlight faked in 2D, aimed at a target light.
@@ -11,6 +10,8 @@
  *   with parallel shadows; replaces the old Sun feature.
  * - volumes (volumes.js): volumetrics (rays, motes, mist) around lights; merged
  *   from the standalone penumbra-volumes.
+ * - bounce (bounce.js, bounce-field.js): light bouncing off lit floors and walls
+ *   into the shade.
  * - light-config.js: the compact Ambient Light panel with Penumbra's per-light options.
  * - scene-config.js: per-scene overrides (Bounce, Volumetrics) in the Scene config.
  * - migration.js: copies the standalone modules' flags and settings, once.
@@ -18,11 +19,12 @@
  * Each feature has a world master toggle (<feature>.enabled, reload to apply);
  * a feature that's off installs nothing (no patches, no hooks, no controls).
  *
- * API: game.modules.get("penumbra").api = { status, softShadows, spot, directional, volumes, migrate, debugDrag }.
+ * API: game.modules.get("penumbra").api = { status, softShadows, spot, directional, volumes, bounce, presets, macros,
+ * motion, live, follow, lightAppears, filterLevel, migrate, debugDrag }.
  * api.status() is there from init: which features are on, started, or failed (and why).
  */
 
-import { MODULE_ID, LEGACY_IDS, featureOn, running, registerGeneralSettings, installSettingsPreview, filterLevel, lightAppears } from "./shared.js";
+import { MODULE_ID, LEGACY_IDS, featureOn, running, registerGeneralSettings, installSettingsPreview, filterLevel, lightAppears, luminosityOf } from "./shared.js";
 import * as softShadows from "./soft-shadows.js";
 import * as spot from "./spot.js";
 import * as directional from "./directional.js";
@@ -113,8 +115,8 @@ Hooks.once("ready", async () => {
       follow: follow.api,
       // 0.50.13: how much of an image filter (gobo, mural glass) a light's background layer shows, 0–1, by its Brightness.
       // 0.50.15: how bright a light shows, 0–1 (its Brightness on the Lighting Multiplier's curve), for Wall Murals' glass glow.
-      lightAppears: source => lightAppears(source?.data?.luminosity ?? source?.object?.document?.config?.luminosity ?? source?.document?.config?.luminosity ?? source?.config?.luminosity ?? 0.5),
-      filterLevel: source => filterLevel(source?.data?.luminosity ?? source?.object?.document?.config?.luminosity ?? source?.document?.config?.luminosity ?? source?.config?.luminosity ?? 0.5)
+      lightAppears: source => lightAppears(luminosityOf(source)),
+      filterLevel: source => filterLevel(luminosityOf(source))
     };
     for (const [name, feature] of Object.entries(FEATURES)) {
       if (feature.isActive()) mod.api[name] = feature.ready();

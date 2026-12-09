@@ -1009,11 +1009,9 @@ function drawRoot() {
   const root = new PIXI.Container();
   root.eventMode = "none";
   root.name = `${MODULE_ID}-volumes`;
-  // Under everything else in the interface group (grid, drawings, rulers), but above Soft Shadows' overlay (its
-  // shadows darken the floor, not the air: a beam in another light's shadow was dimmed with global light off).
+  // Under everything else in the interface group (grid, drawings, rulers); placeAboveTokens moves it past the tokens.
   root.zIndex = -1000; root.sort = -1000; root.elevation = -1000; root.sortLayer = -1000;
-  const overlay = parent.children.findIndex(c => c?.name === `${MODULE_ID}-shadow-overlay`);
-  parent.addChildAt(root, overlay + 1);
+  parent.addChildAt(root, 0);
   state.root = root;
   state.orderDue = true;
   state.order = null;

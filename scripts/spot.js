@@ -378,7 +378,7 @@ function applySpotUniforms(src, shaders = layerShaders(src)) {
   }
 }
 
-/** For the soft-shadow overlay: the spotlight lights only its beam (Soft Shadows' potential protocol). */
+/** How strongly the spotlight lights a point: only its beam (the potential protocol: Bounce's emission, the soft vision edge). */
 const SPOT_POTENTIAL = {
   key: "spot",
   glsl: `${SPOT_GLSL}
@@ -410,7 +410,7 @@ function getSourceClass() {
   SpotLightSource = class SpotLightSource extends Base {
     /** Soft Shadows: we call softHooks.finishShapes after clipping to the pool. */
     static penumbraFinishesShapes = true;
-    /** Soft Shadows overlay: how strongly the beam lights a point. */
+    /** How strongly the beam lights a point. */
     static penumbraPotential = SPOT_POTENTIAL;
 
     /**

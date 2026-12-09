@@ -143,13 +143,9 @@ const result = await page.evaluate(async () => {
       && near(V.airColor(blue, 0.25), [0.5, 0.74, 1]) && near(V.airColor(blue, 0), [1, 1, 1]), V.airColor(blue, 0.25));
   }
 
-  // Soft Shadows' overlay already in the interface: Volumetrics goes just above it (shadows darken the floor, not the air).
-  const fakeOverlay = new PIXI.Container(); fakeOverlay.name = "penumbra-shadow-overlay";
-  iface.addChildAt(fakeOverlay, 0);
   Hooks.callAll("canvasReady");
-  const rootC = iface.children[1];
-  check("root at the bottom of the interface, just above Soft Shadows' overlay", rootC?.name === "penumbra-volumes" && iface.children[0] === fakeOverlay);
-  iface.removeChild(fakeOverlay);
+  const rootC = iface.children[0];
+  check("root at the bottom of the interface", rootC?.name === "penumbra-volumes");
   for (let i = 0; i < 3; i++) app.ticker.update(performance.now() + i * 500);
   app.render();
   const ids = api.diagnose().lights.filter(l => l.drawn).map(l => l.id).sort();

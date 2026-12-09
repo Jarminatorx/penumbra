@@ -37,7 +37,7 @@
   "PENUMBRA.SoftShadows.Toggle": "Toggle soft shadows",
   "PENUMBRA.SoftShadows.Error": "Penumbra – Soft Shadows hit an error on a light and left it hard-edged. See the browser console (F12) for details.",
   "PENUMBRA.SoftShadows.ShadowStrength.Name": "Default shadow darkness",
-  "PENUMBRA.SoftShadows.ShadowStrength.Hint": "How dark a light's full shadow is (1 = black) when its sheet leaves it blank. Off while global illumination is on.",
+  "PENUMBRA.SoftShadows.ShadowStrength.Hint": "How much of a light's own light its shadows keep out, when its sheet leaves it blank: 1 (the default) none gets in, 0 no shadows.",
   "PENUMBRA.SoftShadows.ShadowStrength.Short": "How much light shadows hold back",
   "PENUMBRA.SoftShadows.Sheet.Legend": "Soft Shadows",
   "PENUMBRA.SoftShadows.Sheet.Mode": "Soft shadows",

@@ -84,8 +84,8 @@ export function brightnessScale(v) {
 
 /**
  * How bright a light shows (0.50.2), 0–1: core's min(1, 2v) for Brightness v, on Penumbra's curve
- * (brightnessScale). Brightness 0 shows nothing; 0.5 shows the Brightness at 0.5 setting; 1 is full. Soft Shadows'
- * overlay scales what a light takes away in its shadows, and the light it counts as giving, by this.
+ * (brightnessScale). Brightness 0 shows nothing; 0.5 shows the Brightness at 0.5 setting; 1 is full. (Wall Murals'
+ * glass glow reads it through the API.)
  */
 export function lightAppears(v) {
   v = Number(v);
@@ -117,8 +117,7 @@ export function isBackgroundShader(src, shader) {
 /** Write pnGoboCut into a source's layer shaders (or just `shaders`): the background's by its Brightness (1 − level), others 0. */
 export function applyFilterLevel(src, shaders) {
   if (!src) return;
-  const v = src.data?.luminosity ?? src.object?.document?.config?.luminosity ?? 0.5;
-  const level = filterLevel(v);
+  const level = filterLevel(luminosityOf(src));
   const list = shaders ?? Object.values(src.layers ?? {}).map(l => l?.shader ?? l?.mesh?.shader);
   for (const sh of list) {
     const u = sh?.uniforms;
@@ -140,11 +139,10 @@ export function applyFilterLevel(src, shaders) {
  * (as shares of the room above the darkness): 0 core, 1 eased (two half lights: three quarters). Never darker.
  */
 /**
- * Penumbra's own blend mode numbers, in one place (0.50.29): the companion's was 7172, the same number as Soft
- * Shadows' overlay's MAX mode, so once the overlay had drawn, every companion drew brightest-wins and Lights add up
- * did nothing (a light's shadow vanished under any other light).
+ * Penumbra's own blend mode numbers, in one place (0.50.29: two features once picked the same number, and one
+ * drew with the other's blend). exposureAdd uses the next number too.
  */
-export const BLEND_IDS = Object.freeze({ overlaySoft: 7171, overlayKeep: 7172, companion: 7181, exposureAdd: 7182 });
+export const BLEND_IDS = Object.freeze({ companion: 7181, exposureAdd: 7182 });
 const COMPANION_BLEND = BLEND_IDS.companion;
 export function companionBlendMode(renderer) {
   const modes = renderer.state.blendModes;
@@ -204,15 +202,14 @@ export function featureOn(feature) {
  */
 export const QUALITY_LEVELS = {
   // 0.17.0: every level one step cheaper (finite-height strips, mask size and density, volumetrics at the top).
-  // 0.36.0 (performance pass): finite strips 6/8/12/16/20 → 5/6/8/12/16; the shadow overlay at a share of the
-  // screen's density (overlay); volumetrics a little cheaper from Quality 3 up, their soft part drawn every
-  // `every` frames; orbits stepped less often (orbitMs 500/250/100/50/16 → 500/300/150/100/50) and in bigger
+  // 0.36.0 (performance pass): finite strips 6/8/12/16/20 → 5/6/8/12/16; volumetrics a little cheaper from Quality 3
+  // up, their soft part drawn every `every` frames; orbits stepped less often (orbitMs 500/250/100/50/16 → 500/300/150/100/50) and in bigger
   // steps at the top. Quality 5's largest mask 3072 → 2560.
-  1: { finiteSteps: 5, softMask: 768, maskTexel: 3, overlay: 0.5, volumes: { resolution: 0.25, maxSamples: 4, octaves: 2, every: 3 }, bounceMs: 400, orbitBounceMs: 4000, orbitStep: 2, orbitMs: 500, motionMs: 100 },
-  2: { finiteSteps: 6, softMask: 1024, maskTexel: 2, overlay: 0.5, volumes: { resolution: 0.25, maxSamples: 6, octaves: 2, every: 2 }, bounceMs: 250, orbitBounceMs: 3000, orbitStep: 1, orbitMs: 300, motionMs: 66 },
-  3: { finiteSteps: 8, softMask: 1536, maskTexel: 2, overlay: 0.6, volumes: { resolution: 0.25, maxSamples: 6, octaves: 3, every: 2 }, bounceMs: 160, orbitBounceMs: 2000, orbitStep: 0.5, orbitMs: 150, motionMs: 50 },
-  4: { finiteSteps: 12, softMask: 2048, maskTexel: 2, overlay: 0.75, volumes: { resolution: 0.4, maxSamples: 8, octaves: 3, every: 2 }, bounceMs: 110, orbitBounceMs: 1500, orbitStep: 0.25, orbitMs: 100, motionMs: 33 },
-  5: { finiteSteps: 16, softMask: 2560, maskTexel: 1, overlay: 0.75, volumes: { resolution: 0.5, maxSamples: 12, octaves: 3, every: 2 }, bounceMs: 70, orbitBounceMs: 1000, orbitStep: 0.2, orbitMs: 50, motionMs: 16 }
+  1: { finiteSteps: 5, softMask: 768, maskTexel: 3, volumes: { resolution: 0.25, maxSamples: 4, octaves: 2, every: 3 }, bounceMs: 400, orbitBounceMs: 4000, orbitStep: 2, orbitMs: 500, motionMs: 100 },
+  2: { finiteSteps: 6, softMask: 1024, maskTexel: 2, volumes: { resolution: 0.25, maxSamples: 6, octaves: 2, every: 2 }, bounceMs: 250, orbitBounceMs: 3000, orbitStep: 1, orbitMs: 300, motionMs: 66 },
+  3: { finiteSteps: 8, softMask: 1536, maskTexel: 2, volumes: { resolution: 0.25, maxSamples: 6, octaves: 3, every: 2 }, bounceMs: 160, orbitBounceMs: 2000, orbitStep: 0.5, orbitMs: 150, motionMs: 50 },
+  4: { finiteSteps: 12, softMask: 2048, maskTexel: 2, volumes: { resolution: 0.4, maxSamples: 8, octaves: 3, every: 2 }, bounceMs: 110, orbitBounceMs: 1500, orbitStep: 0.25, orbitMs: 100, motionMs: 33 },
+  5: { finiteSteps: 16, softMask: 2560, maskTexel: 1, volumes: { resolution: 0.5, maxSamples: 12, octaves: 3, every: 2 }, bounceMs: 70, orbitBounceMs: 1000, orbitStep: 0.2, orbitMs: 50, motionMs: 16 }
 };
 const FROM_PERFORMANCE_MODE = { 0: 2, 1: 3, 2: 4, 3: 5 };
 
@@ -489,12 +486,20 @@ export function lightKind(doc) {
  * finishShapes(source): set by Soft Shadows when it's on. Spot and Directional
  * call it at the end of their own _createShapes.
  */
-export const softHooks = { finishShapes: null, wallBounds: null, maskOf: null, hardShapeOf: null, edgesMovedAt: null, onMaskDrawn: null, extraLifts: null, liftsChanged: null, isSoft: null, bulbOf: null };
+export const softHooks = { finishShapes: null, wallBounds: null, maskOf: null, hardShapeOf: null, edgesMovedAt: null, onMaskDrawn: null, isSoft: null, bulbOf: null };
 
-/** Pixels per scene distance unit (e.g. per foot). */
+/** Pixels per scene distance unit (e.g. per foot); 20 (100 px per 5 ft) before a canvas exists. */
 export function pxPerUnit() {
-  const d = canvas.dimensions;
-  return d.distancePixels ?? (d.size / (d.distance || 1));
+  const d = globalThis.canvas?.dimensions;
+  if (!d) return 20;
+  return d.distancePixels ?? ((d.size ?? 100) / (d.distance || 5));
+}
+
+/** A light's Brightness (core's Luminosity): from its source's data, else its document; 0.5 when neither says. */
+export function luminosityOf(source) {
+  const doc = source?.object?.document ?? source?.document;
+  const v = source?.data?.luminosity ?? doc?.config?.luminosity ?? doc?.light?.luminosity ?? source?.config?.luminosity;
+  return v ?? 0.5;
 }
 
 /* -------------------------------------------- */

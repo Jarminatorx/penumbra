@@ -24,7 +24,7 @@
  * The maths and shaders are in soft-geometry.js (pure, Node/Chromium-tested).
  *
  * Shapes: source.shape becomes the light's full circle (drawn and seen
- * everywhere in range; the mask and the shadow overlay do the shadowing);
+ * everywhere in range; the mask does the shadowing);
  * detection (testInsideLight) uses the area the bulb reaches; Foundry's hard
  * polygon is kept for its walls.
  *
@@ -35,7 +35,7 @@
  * (bulb, heights, mask rect, ...), _penumbraClipShape(points) (detection and
  * lit area clipped to a spot's pool), static penumbraPotential + 
  * _penumbraPotentialUniforms() (how strongly the light lights a point, for
- * the shadow overlay), static penumbraSizeUnit = "deg" (bulb size as an angle).
+ * Bounce's emission and the soft vision edge), static penumbraSizeUnit = "deg" (bulb size as an angle).
  *
  * Settings: softShadows.* (see registerSettings). Per light:
  *   flags.penumbra.shadows = { mode, size, darkness } on Ambient Lights and Tokens
@@ -54,7 +54,7 @@ import {
   WEDGE_VERT, WEDGE_VERT_HULL, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
 } from "./soft-geometry.js";
 import {
-  MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, visualized, quality, debugOn, lightBlend, makeCompanion, placeCompanion, brightnessScale, lightAppears, applyFilterLevel, BLEND_IDS
+  MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, visualized, quality, debugOn, lightBlend, makeCompanion, placeCompanion, brightnessScale, applyFilterLevel, luminosityOf
 } from "./shared.js";
 
 const FEATURE = "softShadows";
@@ -129,9 +129,9 @@ export function registerSettings() {
   game.settings.register(MODULE_ID, S("shadowStrength"), {
     name: "PENUMBRA.SoftShadows.ShadowStrength.Name",
     hint: "PENUMBRA.SoftShadows.ShadowStrength.Hint",
-    scope: "world", config: true, type: Number, default: 0.85,
+    scope: "world", config: true, type: Number, default: 1,
     range: { min: 0, max: 1, step: 0.05 },
-    onChange: () => { overlayState.dirty = true; }
+    onChange: reinit
   });
   // Keybindings can only be registered during init; inert while the feature is off.
   game.keybindings.register(MODULE_ID, "softShadowsToggle", {
@@ -151,7 +151,7 @@ export function registerSettings() {
 export function init() {
   debug = debugOn();
   Hooks.on("penumbraDebug", v => { debug = v; reinit(); });
-  Hooks.on("penumbraQuality", () => { overlayState.dirty = true; reinit(); });
+  Hooks.on("penumbraQuality", reinit);
   // How lights combine changed (saved, or previewed in the settings window): every light's uniforms and blend again.
   const reblend = () => {
     syncCompanions();
@@ -194,8 +194,6 @@ export function init() {
   };
   // For Bounce: when an edge last moved or appeared (any module, any cause), to wait for walls to settle.
   softHooks.edgesMovedAt = () => edgeMotion.lastMoved;
-  // Something that lifts the overlay (Bounce's field) changed: composed again on the next frame.
-  softHooks.liftsChanged = wakeOverlay;
   active = true;
 }
 
@@ -331,46 +329,7 @@ function drawSpotOutlines(layer) {
   for (const pts of spotOutlines(layer)) ringGfx.lineStyle(2, 0xeeeeee, 0.4).drawPolygon(pts);
 }
 
-/** Compose the shadow overlay again on the next frame (and make sure the draw ticker runs). */
-function wakeOverlay() {
-  overlayState.dirty = true;
-  const ticker = canvas?.app?.ticker;
-  if (!drawTickerOn && ticker) { ticker.add(flushDraws, null, (PIXI.UPDATE_PRIORITY?.LOW ?? -25) + 1); drawTickerOn = true; }
-}
-
-/*
- * Wall Murals (penumbra-wall-murals 0.11+): its murals darken a light in the light's own shader, so the overlay
- * hears about them here, or a mural's shadow came out lighter than a wall's beside it whenever the scene's
- * darkness was below 1. Read live each time (shared conventions: handshakes are never cached).
- * `shadowMaskFor(source)` → { texture, rect: [x, y, w, h] world px, format: "penumbra-mural-v1" } or null:
- * premultiplied, rgb = T × A, T the share of each channel that passes, A = 1 − solid ÷ 2.
- */
-const MURALS_ID = "penumbra-wall-murals", MURAL_FORMAT = "penumbra-mural-v1";
-let muralWarned = false;
-function muralWarn(why, err) {
-  if (muralWarned) return;
-  muralWarned = true;
-  console.warn(`${MODULE_ID} | soft-shadows | Wall Murals' shadow mask not used: ${why}`, err ?? "");
-}
-export function muralMaskFor(source) {
-  try {
-    const mod = game.modules?.get?.(MURALS_ID);
-    if (!mod || mod.active === false) return null;
-    const api = mod.api, fn = api?.shadowMaskFor;
-    if (typeof fn !== "function") return null;
-    const m = fn.call(api, source);
-    if (!m) return null;
-    if (m.format !== undefined && m.format !== MURAL_FORMAT) { muralWarn(`unknown format "${m.format}"`); return null; }
-    const t = m.texture, r = m.rect;
-    if (!t || t.destroyed || t.baseTexture?.destroyed) return null;
-    if (!(r?.length >= 4) || !(r[2] > 0 && r[3] > 0)) return null;
-    return { texture: t, rect: r instanceof Float32Array ? r : new Float32Array([r[0], r[1], r[2], r[3]]) };
-  } catch (err) { muralWarn("shadowMaskFor failed", err); return null; }
-}
-
 function installHooks() {
-  // A light's mural shadow was redrawn or switched off: compose the overlay again.
-  Hooks.on("penumbraWallMurals.maskChanged", wakeOverlay);
   // Dotted rings at point lights' bulb sizes (follow the sheet's live preview through lighting refreshes).
   for (const h of ["drawAmbientLight", "refreshAmbientLight", "deleteAmbientLight", "controlAmbientLight", "lightingRefresh", "canvasReady", "activateLightingLayer", "deactivateLightingLayer", "activateCanvasLayer"]) Hooks.on(h, drawBulbRings);
   Hooks.on("canvasTearDown", () => { ringGfx?.destroy(); ringGfx = null; });
@@ -382,7 +341,6 @@ function installHooks() {
     clearTimeout(viewTimer);
     viewTimer = null;
     stopDrawTicker();
-    destroyOverlay();
     for (const cache of wallCaches.values()) destroyCache(cache);
     wallCaches.clear();
     for (const c of roomCaches.values()) destroyCache(c);
@@ -423,12 +381,11 @@ function installHooks() {
     });
   }
 
-  Hooks.on("lightingRefresh", () => { overlayState.dirty = true; if (visualized.size) scheduleViz(); });
+  Hooks.on("lightingRefresh", () => { if (visualized.size) scheduleViz(); });
   Hooks.on("penumbraVisualize", () => scheduleViz());
-  // The overlay follows the view (see overlayView).
-  Hooks.on("canvasPan", () => { if (!overlayFits()) overlayState.dirty = true; scheduleViewRefit(); });
+  // View-following masks (directional lights) are redrawn when the view leaves them.
+  Hooks.on("canvasPan", () => scheduleViewRefit());
   Hooks.on("canvasReady", () => {
-    overlayState.dirty = true;
     const ticker = canvas?.app?.ticker;
     if (!drawTickerOn && ticker) {
       ticker.add(flushDraws, null, (PIXI.UPDATE_PRIORITY?.LOW ?? -25) + 1);
@@ -455,7 +412,6 @@ function schedulePreviewRefresh() {
   previewScheduled = true;
   requestAnimationFrame(() => {
     previewScheduled = false;
-    overlayState.dirty = true;
     if (canvas?.ready) canvas.perception.update({ initializeLighting: true, refreshLighting: true, refreshVision: true });
   });
 }
@@ -494,7 +450,7 @@ function onSettingsInput(event) {
  *   size: bulb radius in grid units, or null (default)
  *   darkness: 0..1, or null (default)
  * Lights with soft shadows off behave exactly as in core Foundry; in the
- * shadow overlay they count as fully lit inside their own (hard) shape.
+ * a viewer sees them lit inside their own (hard) shape.
  */
 const FLAG_KEY = "shadows";
 
@@ -541,7 +497,7 @@ function lightConfig(source, { still = false } = {}) {
     // Bulb: a radius from here on. Point lights and spotlights give a diameter (`bulb`, 0.27.0; an older
     // `size` was a radius); directional lights an angle (`size`, degrees).
     // At least a tiny bulb (0.39): 0 used to switch the light's soft shadows off (back to Foundry's hard ones, which
-    // the overlay doesn't darken); now it's the sharpest soft shadow, a touch sharper than the smallest step.
+    // look nothing like the soft ones); now it's the sharpest soft shadow, a touch sharper than the smallest step.
     size: Math.max(angular ? MIN_BULB_DEG : MIN_BULB, Math.max(0, angular ? num(f.size, Number(setting("directionalSize")) || 0) : bulbFromFlags(f)) * (doc && !still ? scalesFor(doc).bulb : 1)),
     darkness: Math.min(1, Math.max(0, num(f.darkness, Number(setting("shadowStrength")) || 0)))
   };
@@ -618,7 +574,6 @@ function readSheet(root) {
 }
 
 function refreshLights() {
-  overlayState.dirty = true;
   if (canvas?.ready) canvas.perception.update({ initializeLighting: true, refreshLighting: true, refreshVision: true });
 }
 
@@ -667,12 +622,12 @@ function patchLightSource() {
     return;
   }
 
-  // Shapes (overlay mode). Foundry's shape decides where the light is drawn
+  // Shapes. Foundry's shape decides where the light is drawn
   // and where observers can see; it would cut every penumbra at the hard edge
   // and turn the umbra into fog. So:
-  // - source.shape = the light's full circle: drawn and seen everywhere in
-  //   range; the mask darkens the light and the shadow overlay darkens the
-  //   scene, so the shadow seen is the soft one;
+  // - source.shape = the light's full circle: drawn everywhere in range; the
+  //   mask darkens the light in its shadows, so the shadow seen is the soft
+  //   one (what a viewer sees lit: the soft vision edge, withVisionShapes);
   // - detection (testInsideLight) = the area some part of the bulb reaches,
   //   so tokens in a penumbra are visible and tokens in an umbra are not;
   // - the hard polygon is kept for its walls (the mask's edges).
@@ -947,7 +902,7 @@ function patchFieldOutline() {
  * After the light's hard shape exists (Foundry's sweep, and for Spot /
  * Directional their own pool clip or parallel shape): keep it for its walls,
  * give the light its wide "lit" shape (drawn and seen everywhere in range; the
- * mask and the overlay do the shadowing) and its detection shape.
+ * mask does the shadowing) and its detection shape.
  */
 function finishShapes(source) {
   const st = (source[KEY] ??= {});
@@ -997,7 +952,6 @@ function finishShapes(source) {
     try { cutForHeightEdges(source); }
     catch (err) { console.error(`${MODULE_ID} | soft-shadows | failed to cut a hard light by door panels`, err); }
   }
-  overlayState.dirty = true;
 }
 
 /**
@@ -1363,7 +1317,7 @@ function litShape(source, hard, spec) {
     if (!(rim > 0.5)) continue;
     const o = { x: x + rim * Math.cos(t), y: y + rim * Math.sin(t) };
     const poly = Backend.create(o, { ...cfg });
-    // What Foundry actually swept from: its origin, size and wall count (diagnose / overlay).
+    // What Foundry actually swept from: its origin, size and wall count (diagnose).
     sweeps.push({
       asked: [Math.round(o.x), Math.round(o.y)], rim: Math.round(rim),
       origin: poly?.origin ? [Math.round(poly.origin.x), Math.round(poly.origin.y)] : null,
@@ -2213,10 +2167,9 @@ function stopDrawTicker() {
 function flushDraws() {
   const renderer = canvas?.app?.renderer;
   if (!renderer) return;
-  if (!pendingDraws.size && !overlayState.dirty) return;
+  if (!pendingDraws.size) return;
   const sources = [...pendingDraws];
   pendingDraws.clear();
-  if (sources.length) overlayState.dirty = true;
   const prev = renderer.renderTexture.current ?? null;
   const t0 = performance.now();
   try {
@@ -2231,450 +2184,11 @@ function flushDraws() {
       try { drawMask(renderer, sources[i]); }
       catch (err) { fail(sources[i], err); }
     }
-    if (overlayState.dirty) {
-      overlayState.dirty = false;
-      try { composeOverlay(renderer); }
-      catch (err) { console.error(`${MODULE_ID} | soft-shadows | shadow overlay failed`, err); }
-    }
   } finally {
     // Put back whatever was bound, unless it has been destroyed meanwhile.
     const ok = prev && !prev.destroyed && prev.baseTexture && !prev.baseTexture.destroyed;
     try { renderer.renderTexture.bind(ok ? prev : null); } catch { renderer.renderTexture.bind(null); }
   }
-}
-
-/* -------------------------------------------- */
-/*  Shadow overlay                              */
-/* -------------------------------------------- */
-
-/*
- * What a viewer sees as shadow. One scene-wide texture holds, per point,
- * R = the most light any light actually gives it (1 where a light reaches,
- * fading in over the low end of its potential), G = the most any light would
- * give it with no walls ("potential": 1 near the light, fading to 0 at its
- * radius, times its shadow darkness). Lights are merged with a MAX blend, so a point in one light's
- * shadow but lit by another is lit. Lights we don't soften (emission cones,
- * walls off) count as fully lit inside their own shape; Bounce lights lift
- * their area by their share, and their feeding lights' shadow covers it. The
- * overlay darkens the canvas by G − R: the light that's missing (each light's
- * potential scaled by its own shadow darkness).
- * Shadows fade out where the light casting them fades, nothing outside every
- * light's range (Foundry's own darkness and fog there). Off while global
- * light is on.
- */
-const overlayState = { dirty: true, rt: null, rect: null, scale: 1, mesh: null, compose: null, hard: null, blend: null, lights: 0 };
-
-const COMPOSE_VERT = `
-precision highp float;
-attribute vec2 aUv;
-uniform mat3 projectionMatrix;
-uniform vec4 uMaskRect;    // the light's mask rect, world px (the quad drawn)
-uniform vec4 uRect;        // overlay rect, world px
-uniform float uScale;      // overlay texels per world px
-varying vec2 vUv;          // in the mask
-varying vec2 vWorld;
-void main() {
-  vUv = aUv;
-  vWorld = uMaskRect.xy + aUv * uMaskRect.zw;
-  gl_Position = vec4((projectionMatrix * vec3((vWorld - uRect.xy) * uScale, 1.0)).xy, 0.0, 1.0);
-}
-`;
-
-/**
- * Potential: how strongly a light would light a point with no walls, from the
- * point's uv in the light's bounding square (vUvs convention). Negative =
- * outside the light (discarded). Default (ordinary lights): full inside
- * uInner, fading to 0 at the radius, so shadows fade out towards the edge of
- * the light's range instead of stopping at a hard circle. A source class can
- * bring its own (static penumbraPotential = { key, glsl, uniforms }).
- */
-const CIRCLE_POTENTIAL = {
-  key: "circle",
-  glsl: `
-uniform float uInner;      // fraction of the radius where the light starts fading
-float penumbraPotential(vec2 uv) {
-  float d = length(uv * 2.0 - 1.0);
-  if (d > 1.0) return -1.0;
-  return 1.0 - smoothstep(uInner, 1.0, d);
-}
-`,
-  uniforms: { uInner: 0.5 }
-};
-
-const composeFrag = potential => `
-precision mediump float;
-varying vec2 vUv;
-varying vec2 vWorld;
-uniform sampler2D uMask;
-uniform vec4 uLightRect;   // light's bounding square, world px
-uniform float uDarkness;   // this light's shadow darkness (× how bright it shows)
-uniform float uLit;        // how bright it shows (0.50.2): the light it counts as giving
-uniform sampler2D uMural;  // Wall Murals' shadow for this light (premultiplied: rgb = T × A, A = 1 − solid ÷ 2)
-uniform vec4 uMuralRect;   // world px
-uniform float uMuralOn;
-uniform highp vec4 uMaskRect;
-uniform highp float uScale;
-${potential.glsl}
-float visAt(vec2 uv) {
-  vec4 m = texture2D(uMask, uv);
-  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
-}
-void main() {
-  float pot = penumbraPotential((vWorld - uLightRect.xy) / uLightRect.zw);
-  if (pot < 0.0) discard;
-  // A closed room this light is outside of (the mask's blue, 0.50.35): not its shadow, nothing of it at all (it
-  // darkened the room's own lights in an arc as far as this light reached).
-  if (texture2D(uMask, vUv).b > 0.5) discard;
-  float vis = visAt(vUv);
-  if (uMuralOn > 0.5) {
-    vec2 mu = (vWorld - uMuralRect.xy) / uMuralRect.zw;
-    if (all(greaterThanEqual(mu, vec2(0.0))) && all(lessThanEqual(mu, vec2(1.0)))) {
-      vec4 mm = texture2D(uMural, mu);
-      vec3 T = mm.a > 0.0 ? mm.rgb / mm.a : vec3(0.0);
-      float solid = clamp(2.0 * (1.0 - mm.a), 0.0, 1.0);
-      // The strongest channel that passes (0.50.14; was the mean): the light layer already takes out what coloured
-      // glass stops, channel by channel, so the overlay counting it again (red glass: two thirds missing) darkened
-      // the coloured light a second time. Grey (smoked) glass is as before.
-      vis *= max(T.r, max(T.g, T.b)) * (1.0 - solid);
-    }
-  }
-  float potential = uDarkness * clamp(pot, 0.0, 1.0);
-  // Light (R): where this light reaches it counts as lit (vis), as an unsoftened light does inside its shape,
-  // fading in over the low end of its potential (no hard edge where its reach ends). It used to be
-  // darkness × potential × vis: a lit point still counted as partly missing every other light's light, so a
-  // directional light's shadow (a roofed room) showed through a spotlight's beam, edges and all.
-  float lit = uLit * vis * smoothstep(0.0, 0.3, pot);
-  // Alpha: screened over softened lights (see maxBlendMode).
-  gl_FragColor = vec4(lit, potential, 0.0, lit);
-}
-`;
-
-/** The compose mesh for a potential (one per kind of light), built once. */
-function composeMesh(potential, blend) {
-  overlayState.compose ??= new Map();
-  let mesh = overlayState.compose.get(potential.key);
-  if (mesh && !mesh.destroyed) return mesh;
-  const shader = PIXI.Shader.from(COMPOSE_VERT, composeFrag(potential), {
-    uMaskRect: new Float32Array(4), uLightRect: new Float32Array(4), uRect: new Float32Array(4), uScale: 1,
-    uMask: PIXI.Texture.WHITE, uDarkness: 1, uLit: 1,
-    uMural: PIXI.Texture.WHITE, uMuralRect: new Float32Array([0, 0, 1, 1]), uMuralOn: 0, ...(potential.uniforms ?? {})
-  });
-  const state = PIXI.State.for2d();
-  state.blendMode = blend;
-  mesh = new PIXI.Mesh(unitQuad(), shader, state, PIXI.DRAW_MODES.TRIANGLES);
-  overlayState.compose.set(potential.key, mesh);
-  return mesh;
-}
-const OVERLAY_VERT = `
-precision highp float;
-attribute vec2 aUv;
-uniform mat3 projectionMatrix;
-uniform mat3 translationMatrix;
-uniform vec4 uRect;
-varying vec2 vUv;
-void main() {
-  vUv = aUv;
-  vec2 world = uRect.xy + aUv * uRect.zw;
-  gl_Position = vec4((projectionMatrix * translationMatrix * vec3(world, 1.0)).xy, 0.0, 1.0);
-}
-`;
-const OVERLAY_FRAG = `
-precision mediump float;
-varying vec2 vUv;
-uniform sampler2D uTex;
-uniform float uStrength;
-uniform float uAdd;        // Lights add up (0.50.9): softened lights' light eased together (alpha) instead of the brightest
-void main() {
-  vec4 c = texture2D(uTex, vUv);
-  float lit = c.r + uAdd * max(c.a - c.r, 0.0);
-  float a = uStrength * max(c.g - lit, 0.0);
-  gl_FragColor = vec4(0.0, 0.0, 0.0, a);
-}
-`;
-
-function unitQuad() {
-  return new PIXI.Geometry()
-    .addAttribute("aUv", new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2)
-    .addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
-}
-
-/**
- * The overlay's blend modes, registered once on this renderer. RGB: MAX per channel (R = the brightest light a point
- * gets, G = the most missing). Alpha (0.50.9): softened lights screen their light into it (1 − Π(1 − lit)), the
- * way Lights add up eases two lights together; everything else (unsoftened lights, Bounce's lifts) leaves it as it
- * is. Where one light's soft edge fades out as another's fades in (two lights from opposite sides, along a shared
- * wall corner), the brightest alone dipped to half in the middle: a dark line.
- */
-function maxBlendMode(renderer) {
-  if (overlayState.blend != null) return overlayState.blend;
-  const gl = renderer.gl, soft = BLEND_IDS.overlaySoft, keep = BLEND_IDS.overlayKeep;   // shared.js: never the companion's
-  renderer.state.blendModes[soft] = [gl.ONE, gl.ONE, gl.ONE_MINUS_DST_ALPHA, gl.ONE, gl.MAX, gl.FUNC_ADD];
-  renderer.state.blendModes[keep] = [gl.ONE, gl.ONE, gl.ZERO, gl.ONE, gl.MAX, gl.FUNC_ADD];
-  // Batched objects (Graphics) look blend modes up through these tables.
-  const pm = PIXI.utils?.premultiplyBlendMode;
-  if (pm) for (const id of [soft, keep]) { pm[0][id] = id; pm[1][id] = id; }
-  overlayState.blend = { soft, keep };
-  return overlayState.blend;
-}
-
-/**
- * The overlay's world rect and texels per world px: what's on screen (plus a
- * margin, so a pan shows no edge before the next recompose), at the screen's
- * own density, within the canvas. Without a view (tests, early in a draw):
- * the whole canvas, up to 3072 texels per side. (Was always the whole canvas
- * including padding, ≤ 3072 texels: blocky on big scenes.)
- */
-/**
- * How dark a light's shadows are in the overlay: its shadow darkness, times the
- * scene's darkness level for lights other than directional ones. In a bright
- * scene a lamp adds little over the ambient light, so its shadow can only take
- * that little away (at darkness 0.15 a lamp's shadow is 15% as dark); a
- * directional light is the daylight itself, so its shadows keep their full
- * darkness. Bounce's areas take their feeding lights' value.
- */
-function overlayDarkness(src) {
-  // 0.50.38: only directional lights (the daylight itself, which the scene's own brightness stands for) darken the
-  // scene in their shadows. A lamp's or spotlight's shadow is only its own light missing, which its own layers
-  // already leave out (the mask): through the overlay it also took other lights' light away (an arc in a room as far
-  // as an outside lamp reached, through its wall) and pushed its shadows below the scene's darkness.
-  if (src?.constructor?.penumbraSizeUnit !== "deg") return 0;
-  return lightConfig(src).darkness * appearsOf(src);
-}
-
-/**
- * How bright a light shows (shared.js lightAppears, from its Brightness): what it takes away in its shadows and the
- * light it counts as giving in the overlay are scaled by it (0.50.2). A light at Brightness 0 casts no shadow and
- * lifts no other light's shadow. Global light: full.
- */
-function appearsOf(src) {
-  if (!src || src.isGlobal || /global/i.test(src.constructor?.name ?? "")) return 1;
-  const doc = src.object?.document;
-  return lightAppears(src.data?.luminosity ?? doc?.config?.luminosity ?? doc?.light?.luminosity ?? 0.5);
-}
-
-/** A flat polygon shrunk by `by` px (ClipperOffset); the original if that fails or nothing's left. */
-function insetPolygon(points, by) {
-  const C = globalThis.ClipperLib;
-  if (!C?.ClipperOffset || !(by > 0) || points.length < 6) return points;
-  try {
-    const S = 100, path = [];
-    for (let i = 0; i < points.length; i += 2) path.push({ X: Math.round(points[i] * S), Y: Math.round(points[i + 1] * S) });
-    const co = new C.ClipperOffset(2, 0.25 * S);
-    co.AddPath(path, C.JoinType.jtMiter, C.EndType.etClosedPolygon);
-    const out = new C.Paths();
-    co.Execute(out, -by * S);
-    if (!out.length) return points;
-    let best = out[0], area = 0;
-    for (const p of out) { const a = Math.abs(C.Clipper.Area(p)); if (a > area) { area = a; best = p; } }
-    return best.flatMap(q => [q.X / S, q.Y / S]);
-  } catch { return points; }
-}
-
-/**
- * The overlay's rect and density: what's on screen plus a margin, at a share of the screen's density by Quality
- * (`overlay` in the quality table: 0.36 drew it at full density, up to 4096 a side; shadows are soft, so a coarser
- * overlay, smoothly stretched, looks the same: a quarter of the texels at 0.5). `margin` false: the screen alone.
- */
-function overlayView({ margin = true } = {}) {
-  const d = canvas.dimensions;
-  const full = d.rect ?? { x: 0, y: 0, width: d.width, height: d.height };
-  const stage = canvas.stage, renderer = canvas.app?.renderer, screen = renderer?.screen;
-  const zoom = stage?.scale?.x;
-  if (!(zoom > 0) || !screen?.width || !stage.pivot) {
-    return { R: full, scale: Math.min(1, 3072 / Math.max(full.width, full.height)) };
-  }
-  const w = screen.width / zoom, h = screen.height / zoom, m = margin ? OVERLAY_MARGIN : 0;
-  const x0 = Math.max(full.x, stage.pivot.x - w * (0.5 + m)), y0 = Math.max(full.y, stage.pivot.y - h * (0.5 + m));
-  const x1 = Math.min(full.x + full.width, stage.pivot.x + w * (0.5 + m)), y1 = Math.min(full.y + full.height, stage.pivot.y + h * (0.5 + m));
-  const R = { x: x0, y: y0, width: Math.max(1, x1 - x0), height: Math.max(1, y1 - y0) };
-  const density = zoom * (renderer.resolution || 1) * (quality().overlay ?? 1);
-  return { R, scale: Math.min(density, OVERLAY_MAX_SIDE / Math.max(R.width, R.height)) };
-}
-const OVERLAY_MARGIN = 0.3, OVERLAY_MAX_SIDE = 3072;
-
-/**
- * Does the overlay as composed still serve this view? Panning within its margin, at about the same zoom, needs
- * nothing redrawn: it's placed in world coordinates (0.36: every pan step composed it again, every light).
- */
-function overlayFits() {
-  const r = overlayState.rect;
-  if (!r || !overlayState.rt || overlayState.rt.destroyed) return false;
-  const { R, scale } = overlayView({ margin: false });
-  const ratio = scale / (overlayState.scale || 1);
-  return ratio > 0.8 && ratio < 1.25 && R.x >= r[0] - 0.5 && R.y >= r[1] - 0.5 && R.x + R.width <= r[0] + r[2] + 0.5 && R.y + R.height <= r[1] + r[3] + 0.5;
-}
-
-/*
- * 0.50.40 (the user's call): no light darkens the scene beyond its own missing light, directional lights included
- * (a directional light is a light like any other: a fill, a lava field, a craft overhead, not only daylight). Each
- * light's shadow is already left out by its own layers (the mask); the overlay's darkening of everything under a
- * directional light's shadow took other lights' light away too (darker patches in a lamp-lit room, an arc where the
- * lamp faded). The scene's darkness is the ambient shadows fall back to; a bright light still brightens past it
- * (overexposure, exposure.js). Off: nothing composed or drawn. Kept switchable for the tests until the review
- * removes it (with Bounce's lift for it, `resolve`'s lum).
- */
-let overlayOn = false;
-function overlayWanted() {
-  if (!overlayOn) return false;
-  if (!canvas?.ready || !setting("thisClient")) return false;
-  if (canvas.environment?.globalLightSource?.active) return false;
-  return true;
-}
-
-function destroyOverlay() {
-  overlayState.mesh?.destroy();
-  for (const m of overlayState.compose?.values?.() ?? []) m.destroy();
-  overlayState.hard?.destroy();
-  overlayState.rt?.destroy(true);
-  Object.assign(overlayState, { rt: null, mesh: null, compose: null, hard: null, blend: null, rect: null, lights: 0 });
-}
-
-/** The shadow overlay's name in canvas.interface (Volumetrics goes just above it). */
-export const OVERLAY_NAME = `${MODULE_ID}-shadow-overlay`;
-
-function composeOverlay(renderer) {
-  // No softened light in the scene: nothing to compose, nothing drawn (no
-  // cost from lights whose soft shadows are off).
-  const anySoft = overlayWanted() && [...(canvas.effects?.lightSources?.values?.() ?? [])]
-    .some(src => src?.[KEY]?.on && src.active !== false && !src.data?.disabled && appearsOf(src) > 0.002);
-  if (!anySoft) {
-    if (overlayState.mesh) overlayState.mesh.visible = false;
-    overlayState.lights = 0;
-    if (overlayState.rt && !overlayState.rt.destroyed) { overlayState.rt.destroy(true); overlayState.rt = null; }
-    return;
-  }
-  const { R, scale } = overlayView();
-  const w = Math.max(1, Math.ceil(R.width * scale)), h = Math.max(1, Math.ceil(R.height * scale));
-  if (!overlayState.rt || overlayState.rt.destroyed) overlayState.rt = PIXI.RenderTexture.create({ width: w, height: h, resolution: 1 });
-  // A data texture (alpha holds softened lights' light eased together, not coverage): never unpremultiplied.
-  if (overlayState.rt.baseTexture.alphaMode !== 0) overlayState.rt.baseTexture.alphaMode = 0;
-  else if (overlayState.rt.width !== w || overlayState.rt.height !== h) overlayState.rt.resize(w, h);
-  overlayState.rect = new Float32Array([R.x, R.y, R.width, R.height]);
-  overlayState.scale = scale;
-  const blend = maxBlendMode(renderer);
-
-  if (!overlayState.hard) overlayState.hard = new PIXI.Graphics();
-
-  const rt = overlayState.rt;
-  setClearColor(rt, 0);
-  rt.baseTexture.clear?.setValue?.([0, 0, 0, 0]);
-  renderer.render(getEmptyStage(), { renderTexture: rt, clear: true });
-
-  const g = overlayState.hard;
-  g.clear();
-  // Sprites from last time (outdoor bounce's field): off again.
-  for (const sp of g.removeChildren()) sp.visible = false;
-  g.blendMode = blend.keep;
-  g.position.set(-R.x * scale, -R.y * scale);
-  g.scale.set(scale, scale);
-  let n = 0, hardN = 0;
-  for (const src of canvas.effects?.lightSources?.values?.() ?? []) {
-    if (!src || src.active === false || src.data?.disabled) continue;
-    if (/global/i.test(src.constructor?.name ?? "") || src.isGlobal) continue;
-    const st = src[KEY];
-    // Brightness 0 (0.50.2): shows nothing, so it casts no shadow and lifts nothing (Bounce's lights scale their own lift).
-    const shows = src.constructor.penumbraLiftOnly ? 1 : appearsOf(src);
-    if (!(shows > 0.002)) continue;
-    if (st?.on && st.rt && !st.rt.destroyed && st.detectShape && st.rect) {
-      const potential = src.constructor.penumbraPotential ?? CIRCLE_POTENTIAL;
-      const mesh = composeMesh(potential, blend.soft);
-      const u = mesh.shader.uniforms;
-      const r = sourceRadius(src);
-      u.uRect = overlayState.rect; u.uScale = scale;
-      u.uMaskRect = st.rect;
-      u.uLightRect = new Float32Array([src.data.x - r, src.data.y - r, 2 * r, 2 * r]);
-      u.uMask = st.rt;
-      u.uDarkness = overlayDarkness(src);
-      u.uLit = appearsOf(src);
-      const mural = muralMaskFor(src);
-      u.uMural = mural?.texture ?? PIXI.Texture.WHITE;
-      u.uMuralRect = mural?.rect ?? new Float32Array([0, 0, 1, 1]);
-      u.uMuralOn = mural ? 1 : 0;
-      if (potential === CIRCLE_POTENTIAL) {
-        // Shadows at full strength out to the bright radius (or half the radius), then fading.
-        u.uInner = Math.min(0.99, Math.max(0.5, (Number(src.data.bright) || 0) / r));
-      } else Object.assign(u, src._penumbraPotentialUniforms?.() ?? {});
-      renderer.render(mesh, { renderTexture: rt, clear: false });
-      n++;
-    } else if (src.constructor.penumbraLiftOnly && typeof src._penumbraOverlay === "function" && src._penumbraOverlay()) {
-      // Outdoor bounce: lifts by its field (a texture, R = G = its value), not evenly over its area.
-      const o = src._penumbraOverlay();
-      const lift = Math.max(0, Math.min(1, Number(src._penumbraLift?.()) || 0));
-      if (lift > 0 && o.texture && !o.texture.baseTexture?.destroyed) {
-        const sp = src._penumbraOverlaySprite ??= new PIXI.Sprite(o.texture);
-        sp.texture = o.texture;
-        sp.visible = true;
-        sp.blendMode = blend.keep;
-        sp.position.set(o.x, o.y);
-        sp.width = sp.height = o.span;
-        const v = Math.round(lift * 255);
-        sp.tint = (v << 16) | (v << 8) | v;
-        g.addChild(sp);
-        hardN++;
-      }
-    } else if (src.constructor.penumbraLiftOnly) {
-      // Bounce: lifts its area by a share (R), never counts as missing light itself. The lights it
-      // bounces count as missing over its whole area, evenly (G = their shadow darkness): a spotlight's
-      // shadow otherwise darkened only the part of the room inside its beam, so the room outside the
-      // beam came out brighter than inside. (A directional light's potential covers the scene: unchanged.)
-      const lift = Math.max(0, Math.min(1, Number(src._penumbraLift?.()) || 0));
-      let shade = 0;
-      for (const f of src._penumbraFeeds?.() ?? []) if (f && !f.destroyed && f[KEY]?.on) shade = Math.max(shade, overlayDarkness(f));
-      if ((lift > 0 || shade > 0) && src.shape?.points?.length >= 6) {
-        const r = Math.round(lift * 255), gv = Math.round(Math.max(lift, Math.min(1, shade)) * 255);
-        g.beginFill((r << 16) | (gv << 8), 1).drawPolygon(src.shape.points).endFill();
-        hardN++;
-      }
-    } else if (src.shape?.points?.length >= 6) {
-      // Not softened: fully lit inside its own shape, drawn a little inset: the overlay is coarser than the
-      // screen and smoothed, so the full shape bled past the light's hard edge (a bright line along its shadows).
-      // As bright as it shows (0.50.2): a dim unsoftened light lifts other lights' shadows only that much.
-      const v = Math.round(shows * 255);
-      g.beginFill((v << 16) | (v << 8), 1).drawPolygon(insetPolygon(src.shape.points, 0.75 / Math.max(scale, 1e-3))).endFill();
-      hardN++;
-    }
-  }
-  // Lifts that aren't light sources (Bounce's field): a texture over a rect, R = G = how much it lifts.
-  overlayState.extra ??= [];
-  let ex = 0;
-  for (const x of softHooks.extraLifts?.() ?? []) {
-    // A display in world coordinates (0.48, Bounce's lift worked out per overlay pixel): drawn as it is.
-    if (x?.display && !x.display.destroyed) {
-      x.display.visible = true; x.display.blendMode = blend.keep;
-      g.addChild(x.display);
-      hardN++;
-      continue;
-    }
-    if (!x?.texture || x.texture.baseTexture?.destroyed) continue;
-    const sp = overlayState.extra[ex] ??= new PIXI.Sprite(x.texture);
-    ex++;
-    sp.texture = x.texture; sp.visible = true; sp.blendMode = blend.keep; sp.tint = 0xffffff;
-    sp.position.set(x.x, x.y); sp.width = x.width; sp.height = x.height;
-    g.addChild(sp);
-    hardN++;
-  }
-  if (hardN) renderer.render(g, { renderTexture: rt, clear: false });
-  overlayState.lights = n;
-
-  // The overlay itself: bottom of the interface group, above the scene, its
-  // lighting and fog, below drawings, templates and the ruler.
-  if (!overlayState.mesh || overlayState.mesh.destroyed) {
-    const shader = PIXI.Shader.from(OVERLAY_VERT, OVERLAY_FRAG, { uRect: new Float32Array(4), uTex: rt, uStrength: 0, uAdd: 0 });
-    overlayState.mesh = new PIXI.Mesh(unitQuad(), shader, PIXI.State.for2d(), PIXI.DRAW_MODES.TRIANGLES);
-    overlayState.mesh.eventMode = "none";
-    overlayState.mesh.name = OVERLAY_NAME;
-    // Under Volumetrics (zIndex −1000, Penumbra's sorting keys): the overlay darkens the floor in shadow, never the
-    // air above it (a spotlight's beam dimmed wherever another light's shadow fell, with global light off).
-    overlayState.mesh.zIndex = overlayState.mesh.sort = overlayState.mesh.elevation = overlayState.mesh.sortLayer = -2000;
-  }
-  const mesh = overlayState.mesh;
-  if (mesh.parent !== canvas.interface && canvas.interface) canvas.interface.addChildAt(mesh, 0);
-  const mu = mesh.shader.uniforms;
-  mu.uRect = overlayState.rect;
-  mu.uTex = rt;
-  mu.uStrength = 1;   // per-light darkness is in the composed texture
-  mu.uAdd = lightBlend();
-  mesh.visible = n > 0;
 }
 
 function drawMask(renderer, source) {
@@ -2812,9 +2326,7 @@ function applyMaskUniforms(source, shaders = layerShaders(source)) {
  */
 function applyBrightness(source, shaders) {
   const global = !source || source.isGlobal || /global/i.test(source.constructor?.name ?? "");
-  const doc = source?.object?.document;
-  const lum = source?.data?.luminosity ?? doc?.config?.luminosity ?? doc?.light?.luminosity ?? 0.5;
-  const k = global ? 1 : brightnessScale(lum);
+  const k = global ? 1 : brightnessScale(luminosityOf(source));
   for (const [id, layer] of Object.entries(source?.layers ?? {})) {
     const sh = layer?.shader ?? layer?.mesh?.shader;
     const u = sh?.uniforms;
@@ -2852,7 +2364,6 @@ function syncCompanions() {
 function setEnabled(source, on) {
   const st = (source[KEY] ??= {});
   st.on = on;
-  overlayState.dirty = true;
   const shaders = layerShaders(source);
   applyMaskUniforms(source, shaders);
   const patched = shaders.filter(sh => "penumbraEnabled" in sh.uniforms).length;
@@ -2899,7 +2410,6 @@ function releaseMask(source) {
   if (st?.rooms) { st.rooms.users--; st.rooms = null; }
   if (st?.hull) { st.hull.mesh?.destroy(); st.hull.geometry?.destroy(); st.hull = null; }
   pendingDraws.delete(source);
-  overlayState.dirty = true;
   const sprite = debugSprites.get(source);
   if (sprite) { sprite.destroy(); debugSprites.delete(source); }
 }
@@ -3046,7 +2556,6 @@ function diagnose(source) {
     heights: st?.heights ?? null, pxPerUnit: pxPerUnit(),
     walls: (() => { if (st) { st.wantReport = true; try { updateMask(source); } finally { st.wantReport = false; } } return st?.wallReport ?? null; })(),
     wallHeightModule: !!game.modules.get?.("wall-height")?.active,
-    overlay: { wanted: overlayWanted(), softLights: overlayState.lights, muralMask: !!muralMaskFor(source), size: overlayState.rt ? `${overlayState.rt.width}x${overlayState.rt.height}` : "none", globalLight: !!canvas.environment?.globalLightSource?.active },
     areas: {
       hard: Math.round(polyArea(st?.hardShape?.points ?? source.shape?.points ?? [])),
       shape: Math.round(polyArea(source.shape?.points ?? [])),
@@ -3085,7 +2594,7 @@ function diagnose(source) {
 
 /** The feature's API: game.modules.get("penumbra").api.softShadows. */
 /** Internals for the Node tests (test/soft-heights.test.mjs). */
-export const _test = { setOverlay: on => { overlayOn = !!on; }, syncSoftVision, withVisionShapes, softVision, lightConfig, wallBounds, edgeHeightBounds, isOpenDoor, inLineWith, lightEdges, edgesToSegments, isDynamicEdge, perfReport, resetPerf, perf: () => perf, settleEdges: () => seedEdgeMotion(), stateOf: source => source?.[KEY] ?? null };
+export const _test = { syncSoftVision, withVisionShapes, softVision, lightConfig, wallBounds, edgeHeightBounds, isOpenDoor, inLineWith, lightEdges, edgesToSegments, isDynamicEdge, perfReport, resetPerf, perf: () => perf, settleEdges: () => seedEdgeMotion(), stateOf: source => source?.[KEY] ?? null };
 
 /** A world that changed the old default bulb (a radius) gets it as a diameter, once (active GM). */
 function migrateBulb() {
@@ -3111,12 +2620,8 @@ export function ready() {
     graph: source => source?.[KEY]?.cache?.graph ?? null,
     /** A light source's effective Penumbra config: { mode, on, size, darkness }. */
     config: source => lightConfig(source),
-    /** Draw any pending masks and the shadow overlay now (normally done just before each canvas render). */
-    flush: () => { overlayState.dirty = true; flushDraws(); },
-    /** Would the overlay be composed again on the next frame (tests)? */
-    overlayDirty: () => overlayState.dirty,
-    /** The shadow overlay's texture, its world rect [x, y, w, h] and texels per px (debugging). */
-    overlay: () => ({ texture: overlayState.rt, rect: overlayState.rect, scale: overlayState.scale }),
+    /** Draw any pending masks now (normally done just before each canvas render). */
+    flush: () => flushDraws(),
     /** A light's bulb as gobos read it (0.50.35, for checking): { px, h } (radius, height px), { deg }, or null. */
     bulb: source => { try { return softHooks.bulbOf?.(source?.lightSource ?? source) ?? null; } catch (err) { return String(err); } },
     /** Print and return shader diagnostics for a light source (default: the first softened one). */

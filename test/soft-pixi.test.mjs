@@ -124,7 +124,6 @@ const result = await page.evaluate(async () => {
   const lc = await import("http://t/scripts/light-config.js");
   soft.registerSettings();
   lc.registerSettings();
-  soft._test.setOverlay(true);   // 0.50.40: off in the module; its machinery still tested here
   soft.init();
   lc.init();
   const api = window.__api = soft.ready();
@@ -329,155 +328,6 @@ const result = await page.evaluate(async () => {
     canvas.edges.delete("low2");
     api.flush();
   }
-  // Shadow overlay: R = light, G = inside some light's range.
-  {
-    api.flush();
-    const { texture, rect, scale } = api.overlay();
-    const px = canvas.app.renderer.extract.pixels(texture);
-    const W = texture.width;
-    const at = (x, y) => { const i = Math.floor((x - rect[0]) * scale), j = Math.floor((y - rect[1]) * scale), o = (j * W + i) * 4; return { r: +(px[o] / 255).toFixed(3), g: +(px[o + 1] / 255).toFixed(3) }; };
-    out.overlay = { umbra: at(0, -300), nearUmbra: at(0, -212), inPillar: at(0, -160), lit: at(20, 250), outside: at(-500, 100), visible: !!canvas.interface.children.find(c => c.visible && c.shader?.uniforms?.uStrength > 0) };
-    // Under Volumetrics (zIndex −1000) whichever way the interface sorts: shadows darken the floor, not the air.
-    const ov = canvas.interface.children.find(c => c.name === "penumbra-shadow-overlay");
-    out.overlay.order = { found: !!ov, z: ov?.zIndex, sort: ov?.sort, elevation: ov?.elevation, sortLayer: ov?.sortLayer };
-    // A second, unsoftened light (an emission cone) over the umbra lights it: MAX merge.
-    const cone = new foundry.canvas.sources.PointLightSource({ sourceId: "AmbientLight.cone" });
-    cone.initialize({ x: 0, y: -300, bright: 50, dim: 100, walls: true, angle: 90, disabled: false });
-    canvas.effects.lightSources.set(cone.sourceId, cone);
-    api.flush();
-    const px2 = canvas.app.renderer.extract.pixels(texture);
-    const o2 = (Math.floor((-300 - rect[1]) * scale) * W + Math.floor((0 - rect[0]) * scale)) * 4;
-    out.overlay.umbraWithCone = { r: +(px2[o2] / 255).toFixed(3), g: +(px2[o2 + 1] / 255).toFixed(3) };
-    canvas.effects.lightSources.delete(cone.sourceId);
-    cone.destroy();
-    // A lift-only light (Bounce: no mask) over the umbra: lifts it by its share, never counts as missing light.
-    class LiftOnly extends foundry.canvas.sources.PointLightSource { static penumbraLiftOnly = true; _penumbraLift() { return 0.4; } }
-    const lift = new LiftOnly({ sourceId: "penumbra.bounce.area.test" });
-    lift.initialize({ x: 0, y: -300, bright: 60, dim: 60, walls: false, angle: 360, disabled: false });
-    canvas.effects.lightSources.set(lift.sourceId, lift);
-    api.flush();
-    const px3 = canvas.app.renderer.extract.pixels(texture);
-    out.overlay.umbraWithLift = { r: +(px3[o2] / 255).toFixed(3), g: +(px3[o2 + 1] / 255).toFixed(3), soft: !!lift.penumbraSoft?.on };
-    canvas.effects.lightSources.delete(lift.sourceId);
-    lift.destroy();
-    // A bright scene (darkness level 0.15): a lamp's shadow only takes away what the lamp adds, so it's 15% as dark.
-    canvas.environment = { darknessLevel: 0.15 };
-    api.flush();
-    const pxD = canvas.app.renderer.extract.pixels(texture);
-    const oU = (Math.floor((-300 - rect[1]) * scale) * W + Math.floor((0 - rect[0]) * scale)) * 4;
-    out.overlay.umbraBright = { g: +(pxD[oU + 1] / 255).toFixed(3) };
-    delete canvas.environment;
-    api.flush();
-    // A bounce area outside the light it bounces: that light's shadow darkness covers it evenly (G), lifted by its share (R).
-    class Fed extends LiftOnly { _penumbraFeeds() { return [src]; } }
-    const fed = new Fed({ sourceId: "penumbra.bounce.area.fed" });
-    fed.initialize({ x: -500, y: 100, bright: 40, dim: 40, walls: false, angle: 360, disabled: false });
-    canvas.effects.lightSources.set(fed.sourceId, fed);
-    api.flush();
-    const px4 = canvas.app.renderer.extract.pixels(texture);
-    const o4 = (Math.floor((100 - rect[1]) * scale) * W + Math.floor((-500 - rect[0]) * scale)) * 4;
-    out.overlay.fedOutside = { r: +(px4[o4] / 255).toFixed(3), g: +(px4[o4 + 1] / 255).toFixed(3), darkness: api.config?.(src)?.darkness ?? null };
-    canvas.effects.lightSources.delete(fed.sourceId);
-    fed.destroy();
-    api.flush();
-    // Wall Murals (0.11 API, a stand-in): its shadow mask for this light counts as missing light in the overlay.
-    // Premultiplied rgb = T × A, A = 1 − solid ÷ 2; over [0, 230, 40, 40], round the lit point (20, 250).
-    const muralTex = (color, alpha) => {
-      const t = PIXI.RenderTexture.create({ width: 8, height: 8 });
-      const g = new PIXI.Graphics().beginFill(color, alpha).drawRect(0, 0, 8, 8).endFill();
-      canvas.app.renderer.render(g, { renderTexture: t, clear: true });
-      g.destroy();
-      return t;
-    };
-    const get0 = game.modules.get;
-    let mural = null, calls = 0;
-    game.modules.get = id => id === "penumbra-wall-murals"
-      ? { active: true, api: { shadowMaskFor: s => { calls++; if (mural === "throw") throw new Error("boom"); return s === src ? mural : null; } } }
-      : get0(id);
-    const sample = () => {
-      api.flush();
-      const p = canvas.app.renderer.extract.pixels(texture);
-      const o = (x, y) => (Math.floor((y - rect[1]) * scale) * W + Math.floor((x - rect[0]) * scale)) * 4;
-      return { r: +(p[o(20, 250)] / 255).toFixed(3), g: +(p[o(20, 250) + 1] / 255).toFixed(3), outsideR: +(p[o(60, 250)] / 255).toFixed(3) };
-    };
-    const rectM = new Float32Array([0, 230, 40, 40]);
-    out.mural = { none: sample() };
-    const texs = { opaque: muralTex(0x000000, 1), glass: muralTex(0x808080, 1), red: muralTex(0xff0000, 1), half: muralTex(0xffffff, 0.75), clear: muralTex(0xffffff, 1) };
-    for (const [k, t] of Object.entries(texs)) { mural = { texture: t, rect: rectM, format: "penumbra-mural-v1" }; out.mural[k] = sample(); }
-    mural = { texture: texs.opaque, rect: [0, 230, 40, 40] };   // a plain array, no format: still read
-    out.mural.plainRect = sample();
-    mural = { texture: texs.opaque, rect: rectM, format: "penumbra-mural-v9" };
-    out.mural.otherFormat = sample();
-    mural = "throw";
-    out.mural.throws = sample();
-    mural = null;
-    api.flush();
-    Hooks.callAll("penumbraWallMurals.maskChanged", src);
-    out.mural.hookDirties = api.overlayDirty();
-    out.mural.calls = calls;
-    game.modules.get = get0;
-    for (const t of Object.values(texs)) t.destroy(true);
-    api.flush();
-    // 0.50.2: a light's Brightness scales what it takes away in its shadows and the light it counts as giving.
-    {
-      const read = (x, y) => {
-        const ov = api.overlay();
-        if (!ov.texture || ov.texture.destroyed) return { r: 0, g: 0, none: true };
-        const p = canvas.app.renderer.extract.pixels(ov.texture), o = (Math.floor((y - ov.rect[1]) * ov.scale) * ov.texture.width + Math.floor((x - ov.rect[0]) * ov.scale)) * 4;
-        return { r: +(p[o] / 255).toFixed(3), g: +(p[o + 1] / 255).toFixed(3) };
-      };
-      const lum0 = src.data.luminosity;
-      src.data.luminosity = 0; api.flush();
-      out.overlay.zero = { shadow: read(0, -180), lit: read(20, 250), drawn: !!canvas.interface.children.find(c => c.visible && c.shader?.uniforms?.uStrength > 0) };
-      src.data.luminosity = 0.5; game.settings.set("penumbra", "general.brightnessAt", 0.25); api.flush();
-      out.overlay.quarter = { shadow: read(0, -212), lit: read(20, 250) };
-      // 0.50.9: two softened lights lighting one point ease together in the alpha channel (screened), R stays the
-      // brightest; the overlay shader takes R + Lights add up × (A − R).
-      {
-        const twin = new foundry.canvas.sources.PointLightSource({ sourceId: "AmbientLight.twin" });
-        twin.initialize({ x: 20, y: 100, bright: 300, dim: 450, walls: true, angle: 360, disabled: false, luminosity: 0.5 });
-        twin.draw();
-        canvas.effects.lightSources.set(twin.sourceId, twin);
-        api.flush();
-        const ov = api.overlay(), p = canvas.app.renderer.extract.pixels(ov.texture);
-        const at = (x, y) => { const o = (Math.floor((y - ov.rect[1]) * ov.scale) * ov.texture.width + Math.floor((x - ov.rect[0]) * ov.scale)) * 4; return { r: +(p[o] / 255).toFixed(3), a: +(p[o + 3] / 255).toFixed(3) }; };
-        const mesh = canvas.interface.children.find(c => c.name === "penumbra-shadow-overlay");
-        out.overlay.twin = { lit: at(20, 250), shadow: at(0, -180), add: mesh?.shader?.uniforms?.uAdd };
-        canvas.effects.lightSources.delete(twin.sourceId);
-        twin.destroy();
-      }
-      game.settings.set("penumbra", "general.brightnessAt", 1);
-      src.data.luminosity = lum0; api.flush();
-    }
-  }
-  // The overlay follows the view: zoomed in ×2 on (20, 100), the overlay
-  // covers what's on screen (+ a margin) at 2 texels per scene px.
-  {
-    canvas.stage = { scale: { x: 2, y: 2 }, pivot: { x: 20, y: 100 } };
-    Hooks.callAll("canvasPan");
-    api.flush();
-    const { texture, rect, scale } = api.overlay();
-    const W = canvas.app.renderer.screen.width / 2, H = canvas.app.renderer.screen.height / 2;
-    const px = canvas.app.renderer.extract.pixels(texture);
-    const o = (Math.floor((250 - rect[1]) * scale) * texture.width + Math.floor((20 - rect[0]) * scale)) * 4;
-    out.view = { rect: [...rect].map(Math.round), scale, expectW: Math.round(W * 1.6), texW: texture.width, lit: +(px[o] / 255).toFixed(3), screen: [W * 2, H * 2] };
-
-    // Panning a little (within the margin): nothing to compose; far, or zooming: composed again.
-    {
-      const pan = (x, y, z = 2) => { flushDraws0(); canvas.stage = { scale: { x: z, y: z }, pivot: { x, y } }; Hooks.callAll("canvasPan"); return api.overlayDirty(); };
-      function flushDraws0() { api.flush(); }
-      const small = pan(22, 101);
-      const far = pan(220, 101);
-      const zoom = pan(220, 101, 3);
-      out.panFit = { small, far, zoom };
-      canvas.stage = { scale: { x: 2, y: 2 }, pivot: { x: 20, y: 100 } }; Hooks.callAll("canvasPan"); api.flush();
-    }    // (250 is outside a 32-px view: check a point inside instead.)
-    const o2 = (Math.floor((100 - rect[1]) * scale) * texture.width + Math.floor((20 - rect[0]) * scale)) * 4;
-    out.view.atCentre = { r: +(px[o2] / 255).toFixed(3), g: +(px[o2 + 1] / 255).toFixed(3) };
-    delete canvas.stage;
-    Hooks.callAll("canvasPan");
-    api.flush();
-  }
   // Mask drawing: deferred to the ticker (not inside initialize), and leaves
   // whatever render target was bound as it found it.
   {
@@ -607,7 +457,7 @@ const result = await page.evaluate(async () => {
   }
   // Penumbra's own light types go through the hook (softHooks.finishShapes)
   // and the protocol: a spotlight-like source clipped to a pool, with its own
-  // overlay potential; a directional-like source with a bulb far away.
+  // potential; a directional-like source with a bulb far away.
   {
     const { softHooks } = await import("http://t/scripts/shared.js");
     out.hook = typeof softHooks.finishShapes === "function";
@@ -632,17 +482,6 @@ const result = await page.evaluate(async () => {
     for (let i = 0; i < P.length; i += 2) if (P[i] < -150.01 || P[i] > 150.01 || P[i + 1] < -0.01 || P[i + 1] > 400.01) inBox = false;
     out.spotLike = { softened: d.softened, masked: !!api.maskFor(sp), shaders: Object.values(sp.layers).every(l => l.shader.uniforms.penumbraEnabled >= 1),
       litInPool: inBox && P.length > 8, detectInPool: d.areas.detect > 0 && d.areas.detect <= 300 * 400 + 1, heights: d.spec?.heights };
-    // Overlay: alone in its area, the custom potential (0.5) × darkness, and nothing outside the pool.
-    canvas.effects.lightSources.clear();
-    canvas.effects.lightSources.set(sp.sourceId, sp);
-    api.flush();
-    {
-      const { texture, rect, scale } = api.overlay();
-      const px = canvas.app.renderer.extract.pixels(texture), W = texture.width;
-      const at = (x, y) => { const o = (Math.floor((y - rect[1]) * scale) * W + Math.floor((x - rect[0]) * scale)) * 4; return +(px[o + 1] / 255).toFixed(3); };
-      out.spotLike.potential = at(0, 300);
-      out.spotLike.outsidePool = at(0, -100);
-    }
     canvas.effects.lightSources.clear();
     sp.destroy();
 
@@ -826,10 +665,8 @@ const result = await page.evaluate(async () => {
     rtv.destroy(true);
   }
   src.destroy();
-  // No softened light left: the overlay is dropped, nothing composed or drawn.
   canvas.effects.lightSources.delete(src.sourceId);
   api.flush();
-  out.idle = { texture: api.overlay().texture, meshVisible: !!canvas.interface.children.find(c => c.visible && c.shader?.uniforms?.uStrength > 0) };
   out.releasedOnDestroy = rt.destroyed === true || rt.baseTexture == null;
   return out;
 });
@@ -843,7 +680,6 @@ expect(!errors.length, "no page errors");
 { const d = result.door ?? {};
   expect(d.baseCopies >= 1 && d.baseDraws === 0 && d.hasBase && d.dyn, `door moving: static walls copied from the base texture, not redrawn (${JSON.stringify(d)})`);
   expect(d.diff <= 2 && d.baseFreed, `copied base + moving door = the same mask as drawing it all (max diff ${d.diff}); base freed once the door stops`); }
-expect(result.idle && result.idle.texture == null && !result.idle.meshVisible, `no softened lights: no overlay texture, nothing drawn (${JSON.stringify(result.idle)})`);
 expect(result.shapeIsCircle && /detect union 9/.test(result.shape.info ?? "") && result.shape.areas.detect > result.shape.areas.hard,
   `source.shape = the light's circle (same class/edges); detection shape = bulb reach (${JSON.stringify(result.shape)})`);
 expect(result.detectPenumbra === true && result.detectFar === false && result.restored, "testInsideLight uses the bulb's reach, and the circle is restored after");
@@ -852,50 +688,10 @@ expect(result.detectPenumbra === true && result.detectFar === false && result.re
     `Brightness at 0.5 = 0.25: a light at Brightness 0.5 has its tint (and, without the hook, its illumination) × 0.25; the background layer as core; 1 puts it all back (${JSON.stringify(c)})`); }
 expect(result.outline?.points > 0 && result.outline.points !== 192 && result.outline.restored && result.outline.unselectedCleared === 1 && result.outline.selectedKept, `the light's outline on the Lighting layer is the shape that counts as lit, not the wide circle, and only on a selected light (${JSON.stringify(result.outline)})`);
 expect(result.meshIsLitShape, "render mesh built from the light's shape");
-{
-  // Light at (20,100), radius 450, bright 300 → full potential to 300 px, fading to 0 at 450.
-  const o = result.overlay ?? {};
-  const K = 0.85;   // default shadow darkness
-  const pot = d => K * (1 - (t => t * t * (3 - 2 * t))(Math.min(1, Math.max(0, (d / 450 - 300 / 450) / (1 - 300 / 450)))));
-  const umbraPot = pot(Math.hypot(0 - 20, -300 - 100));
-  // 0.50.38: a lamp darkens nothing through the overlay (its own layers leave its shadow out); it only counts as light.
-  void umbraPot;
-  expect(o.umbra?.g < 0.02 && o.umbra.r < 0.02 && o.lit?.r > 0.98 && o.lit.g < 0.02 && o.outside?.g === 0 && o.nearUmbra?.g < 0.02 && o.nearUmbra.r < 0.02 && o.inPillar?.g === 0 && o.inPillar?.r === 0 && o.visible,
-    `shadow overlay texture: a lamp counts as light where it reaches (R) and takes nothing away (G 0: no arc through walls, never below the darkness) (${JSON.stringify(o)})`);
-}
-expect(result.overlay?.umbraWithCone?.r > 0.95, "another (unsoftened) light lights this light's umbra: lights merge with MAX");
-{ const o = result.overlay?.order ?? {};
-  expect(o.found && [o.z, o.sort, o.elevation, o.sortLayer].every(v => v < -1000),
-    `the shadow overlay sorts under Volumetrics (−1000) in the interface: it darkens the floor, not the air above it (${JSON.stringify(o)})`); }
-{ const w = result.overlay?.umbraWithLift ?? {}, base = result.overlay?.umbra ?? {};
-  expect(Math.abs(w.r - Math.max(base.r, 0.4)) < 0.02 && Math.abs(w.g - Math.max(base.g, 0.4)) < 0.02,
-    `a lift-only light (Bounce) lifts the umbra by its share, light and range alike (${JSON.stringify(w)}, umbra ${JSON.stringify(base)})`); }
-expect((result.overlay?.umbraBright?.g ?? 1) < 0.02,
-  `a bright scene (darkness 0.15): a lamp's shadows darken nothing through the overlay either (${result.overlay?.umbraBright?.g})`);
-{ const t = result.overlay?.twin ?? {}, q = result.overlay?.quarter?.lit?.r ?? 0;
-  const screen = 1 - (1 - q) ** 2;
-  expect(Math.abs((t.lit?.r ?? 0) - q) < 0.02 && Math.abs((t.lit?.a ?? 0) - screen) < 0.03 && (t.shadow?.a ?? 1) < 0.02 && typeof t.add === "number",
-    `two softened lights on one point: R the brightest (${q}), alpha eased together (1 − (1 − ${q})² = ${screen.toFixed(3)}); none in their shadow; the overlay reads Lights add up (${JSON.stringify(t)})`); }
-{ const z = result.overlay?.zero ?? {}, q = result.overlay?.quarter ?? {};
-  expect(z.shadow?.g === 0 && z.lit?.r === 0 && !z.drawn, `a light at Brightness 0 casts no shadow in the overlay and lifts nothing (${JSON.stringify(z)})`);
-  expect(q.shadow?.g < 0.02 && Math.abs(q.lit?.r - 0.25) < 0.02, `a light showing at a quarter (Brightness at 0.5 = 0.25): a quarter of the light, no shadow in the overlay (${JSON.stringify(q)})`); }
-{ const m = result.mural ?? {}, base = m.none?.r ?? 0, near = (a, b) => Math.abs(a - b) < 0.03;
-  const J = JSON.stringify(m);
-  expect(base > 0.95 && near(m.clear?.r, base), `Wall Murals: a clear mask (white, alpha 1) changes nothing (${J})`);
-  expect(m.opaque?.r < 0.03 && near(m.opaque?.g, m.none?.g) && near(m.opaque?.outsideR, base),
-    `Wall Murals: an opaque mural's shadow counts as missing light, as a wall's does (light 0, range kept); nothing outside its rect (${J})`);
-  expect(near(m.glass?.r, 0.5 * base) && near(m.half?.r, 0.5 * base),
-    `Wall Murals: half the light passing (T 0.5) or half solid (alpha 0.75) gives half the shadow (${J})`);
-  expect(near(m.red?.r, base), `Wall Murals: coloured glass (red) isn't darkened again in the overlay (the light layer tints it) (${J})`);
-  expect(m.plainRect?.r < 0.03, `Wall Murals: a plain-array rect is read too (${J})`);
-  expect(near(m.otherFormat?.r, base) && near(m.throws?.r, base), `Wall Murals: an unknown format or a failing API is ignored, never a crash (${J})`);
-  expect(m.hookDirties === true && m.calls > 0, `Wall Murals: penumbraWallMurals.maskChanged composes the overlay again (${J})`); }
-{ const f = result.overlay?.fedOutside ?? {};
-  expect(Math.abs(f.r - 0.4) < 0.02 && Math.abs(f.g - 0.4) < 0.02, `a bounce area fed by a lamp: lifted by its share, no shadow of the lamp's over it (only directional lights shade through the overlay) (${JSON.stringify(f)})`); }
 expect(result.previewValue === 1.5 && result.previewRefreshed && result.previewCleared, "settings preview (penumbra.softShadows.*): applied on input, refreshed, dropped on close");
-expect(Math.abs(result.enabled - (2 - 0.85)) < 1e-6 && result.maskIsRT && result.allLayers, `all three layer shaders (built at draw time) get the mask and are enabled; penumbraEnabled carries the shadow darkness (2 − 0.85: ${result.enabled})`);
+expect(Math.abs(result.enabled - (2 - 1)) < 1e-6 && result.maskIsRT && result.allLayers, `all three layer shaders (built at draw time) get the mask and are enabled; penumbraEnabled carries the shadow darkness (default 1 since 0.50.45: 2 − 1 = ${result.enabled})`);
 expect(result.injected && result.derivedName === "PenumbraSoftFakeIllumination", `v14 _createFragmentShader patched (${result.derivedName})`);
-expect(result.layersMode.every(x => x === "1.15,true,true,true"), `draw-time swap when _configureShaders is bypassed (${result.layersMode.join(" | ")})`);
+expect(result.layersMode.every(x => x === "1,true,true,true"), `draw-time swap when _configureShaders is bypassed (${result.layersMode.join(" | ")})`);
 expect(result.mask.mean < 0.003 && result.mask.bigFrac < 0.003,
   `PIXI-rendered mask matches CPU reference (${result.mask.N}² texels, mean ${result.mask.mean.toFixed(4)}, off >0.05: ${(result.mask.bigFrac * 100).toFixed(2)}%)`);
 expect(result.shadowAbovePillar > 0.95 && result.litBelowLight < 0.05, "orientation: pillar shadow up, open floor down");
@@ -922,8 +718,6 @@ expect(result.hook, "Soft Shadows registered softHooks.finishShapes");
 expect(result.spotLike?.softened && result.spotLike.masked && result.spotLike.shaders && result.spotLike.litInPool && result.spotLike.detectInPool
   && result.spotLike.heights?.z === 30 && result.spotLike.heights?.floor === 10,
   `spotlight-like source: softened through the hook, lit and detection shapes clipped to its pool, heights from its spec (${JSON.stringify(result.spotLike)})`);
-expect(result.spotLike?.potential < 0.02 && result.spotLike.outsidePool === 0,
-  `a spotlight-like source darkens nothing through the overlay (${result.spotLike?.potential}, ${result.spotLike?.outsidePool})`);
 expect(result.dirLike?.size?.[0] <= 400 + 63 && result.dirLike.size[0] / result.dirLike.maskRect[2] === 0.5 && result.dirLike.maskRect[0] <= -400 && result.dirLike.maskRect[0] + result.dirLike.maskRect[2] >= 400 && result.dirLike.mean < 0.003 && result.dirLike.bigFrac < 0.003,
   `directional-like source: mask over its rect (${result.dirLike?.size}), hull coverage, PIXI = CPU (mean ${result.dirLike?.mean?.toFixed(4)}, off >0.05: ${((result.dirLike?.bigFrac ?? 1) * 100).toFixed(2)}%)`);
 expect(result.dirLike?.shadowEast > 0.95 && result.dirLike.litWest < 0.05 && result.dirLike.lit && result.dirLike.detectHard,
@@ -942,10 +736,6 @@ expect(result.dirLike?.shadowEast > 0.95 && result.dirLike.litWest < 0.05 && res
 }
 expect(JSON.stringify(result.dirLike?.rect) === JSON.stringify(result.dirLike?.expectRect),
   `light shaders map their vUvs to the mask rect (penumbraRect ${JSON.stringify(result.dirLike?.rect)})`);
-expect(result.view && result.view.scale >= 1 && result.view.scale <= 1.5 && Math.abs(result.view.rect[2] - result.view.expectW) <= 1 && Math.abs(result.view.texW - result.view.rect[2] * result.view.scale) <= 2 && result.view.atCentre.r > 0.8,
-  `overlay follows the view: rect = what's on screen + a 30% margin, at half to ¾ of the screen's density by Quality (zoomed ×2: 1–1.5 texels per px) (${JSON.stringify(result.view)})`);
-{ const p = result.panFit ?? {};
-  expect(p.small === false && p.far === true && p.zoom === true, `the overlay isn't composed again for a pan within its margin; it is past it, or for a zoom (${JSON.stringify(p)})`); }
 { const v = result.softVision ?? {};
   expect(v.meshes === 1 && v.emptyDuring && v.after === 192 && v.box === 1 && v.lit > 0.95 && v.umbra < 0.05 && Math.abs(v.quarter - 0.25) < 0.05 && Math.abs(v.falloff - 0.2) < 0.08 && v.visionLight === 0 && v.offEmpty && v.fall === 1 && v.radii[0] === 300 && v.radii[1] === 450,
     `soft vision edge: the light's lit amount drawn into Foundry's vision (after its cache), its own shape empty only while Foundry draws; full where lit, seen as much as lit (a quarter of the bulb: a quarter), the lamp's falloff inside its mask too (~0.2 at 50 of 70 px, Attenuation 1), nothing outside its lit area; a point light's falloff (bright 300, dim 450) fades it too; a light that's off draws nothing; not for a light that provides vision (${JSON.stringify(v)})`); }

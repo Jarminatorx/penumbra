@@ -1,6 +1,6 @@
 // Smoke test: loads scripts/spot.js against a small mock of Foundry's light
 // pipeline and checks the wiring (class swap, data rewrite, pool clip, uniforms
-// reaching shaders created after initialize, Q/E, target drag, overlay, delete
+// reaching shaders created after initialize, Q/E, target drag, visualize, delete
 // cascade, make / unmake spotlight, the standalone module's old flags). It
 // cannot prove Foundry behaves like the mock; it catches our bugs.
 // Run: node test/spot-mock.test.mjs [configure|layers|none]
@@ -333,7 +333,7 @@ check(src.lightSource.shape.points.length !== 128, "shape clipped to the pool");
     const covers = P.every(([x, y]) => x >= rx && x <= rx + rw && y >= ry && y <= ry + rh);
     check(covers && rw * rh < 0.5 * (2 * r) ** 2, `soft spec: the mask covers just the pool (${Math.round(rw)}×${Math.round(rh)} vs the light's ${Math.round(2 * r)}² square)`);
   }
-  check(src.lightSource.constructor.penumbraPotential?.glsl.includes("penumbraPotential") && src.lightSource._penumbraPotentialUniforms().spotEnabled === 1, "overlay potential: the beam (GLSL + uniforms)");
+  check(src.lightSource.constructor.penumbraPotential?.glsl.includes("penumbraPotential") && src.lightSource._penumbraPotentialUniforms().spotEnabled === 1, "potential: the beam (GLSL + uniforms)");
 }
 
 // The 0.2.0 bug: shaders created after initialize must still get the spot uniforms.
@@ -430,10 +430,10 @@ flush();
 // Visualize (per light): nothing drawn until this light is visualized.
 const shared = await import("../scripts/shared.js");
 flush();
-check(canvas.interface.children.length === 0, "no light visualized: no overlay");
+check(canvas.interface.children.length === 0, "no light visualized: nothing drawn");
 shared.setVisualized(srcDoc.id, true);
 flush();
-check(canvas.interface.children.length > 0, "visualizing this spotlight draws its overlay");
+check(canvas.interface.children.length > 0, "visualizing this spotlight draws it");
 shared.setVisualized(srcDoc.id, false);
 flush();
 check(canvas.interface.children.length === 0, "and switching it off clears it");

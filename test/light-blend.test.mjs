@@ -45,12 +45,6 @@ const res = await page.evaluate(async ({ frag }) => {
   const app = new PIXI.Application({ width: 8, height: 8 });
   const r = app.renderer, gl = r.gl;
   r.state.blendModes[30] = [gl.ONE, gl.ONE, gl.ONE, gl.ONE, gl.MAX, gl.MAX];   // core's MAX_COLOR (30 in v14, the user's console)
-  // 0.50.29: Soft Shadows' overlay registers its own modes (soft-shadows.js maxBlendMode) on the same renderer, as in
-  // Foundry once the overlay has drawn: the companions must keep their own (they shared 7172 with the overlay's MAX).
-  const overlay = () => {
-    r.state.blendModes[BLEND_IDS.overlaySoft] = [gl.ONE, gl.ONE, gl.ONE_MINUS_DST_ALPHA, gl.ONE, gl.MAX, gl.FUNC_ADD];
-    r.state.blendModes[BLEND_IDS.overlayKeep] = [gl.ONE, gl.ONE, gl.ZERO, gl.ONE, gl.MAX, gl.FUNC_ADD];
-  };
   const vert = `precision highp float; attribute vec2 aVertexPosition; attribute vec2 aTextureCoord; uniform mat3 projectionMatrix; uniform mat3 translationMatrix; varying vec2 vUvs;
     void main() { vUvs = aTextureCoord; gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0); }`;
   const quad = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array([0, 0, 8, 0, 8, 8, 0, 8]), 2)
@@ -83,7 +77,7 @@ const res = await page.evaluate(async ({ frag }) => {
     dimOverBright: run(1, [g(0.82), g(0.19)]), brightOverDim: run(1, [g(0.19), g(0.82)]),
     colours: run(1, [[0.82, 0.37, 0.1], [0.1, 0.37, 0.82]]), none: run(1, [g(0.1), g(0.1)]),
     ids: Object.values(BLEND_IDS),
-    ...(() => { overlay(); return { overlaid: run(1, [g(0.55), g(0.55)]), shadowed: run(1, [g(0.0), g(0.55)]) }; })(),
+    shadowed: run(1, [g(0.0), g(0.55)]),
     quarter: run(0, [g(1)], 0.25), quarterTwo: run(1, [g(1), g(1)], 0.25), half: run(1, [g(1), g(1)], 0.5)
   };
 }, { frag });
@@ -100,8 +94,7 @@ check(near(v("quarter"), 0.1 + 0.9 * 0.25), `Brightness curve: a full light at l
 check(near(v("quarterTwo"), 0.1 + 0.9 * (1 - 0.75 * 0.75)) && near(v("half"), 0.775), `Brightness curve with Lights add up: two lights at 0.25 give 0.44 of the way, two at half three quarters (${J})`);
 check(near(v("none"), 0.1), `a light no brighter than the darkness adds nothing (${J})`);
 check(new Set(res.ids).size === res.ids.length, `Penumbra's blend mode numbers are all different (${res.ids})`);
-check(near(res.overlaid.v[0], 0.775) && near(res.shadowed.v[0], 0.55),
-  `with Soft Shadows' overlay modes registered (as in Foundry), lights still add up: two half lights three quarters; where one is in shadow, only the other (the shadow shows) (${res.overlaid.v[0]}, ${res.shadowed.v[0]})`);
+check(near(res.shadowed.v[0], 0.55), `where one light is in shadow, only the other shows (the shadow shows) (${res.shadowed.v[0]})`);
 check(res.two.order === "cLcL" && res.two.after === "0/30,0/30", `each companion just before its light; the light itself left as core (${J})`);
 console.log(fails ? `${fails} FAILED` : "light blend checks passed");
 process.exit(fails ? 1 : 0);

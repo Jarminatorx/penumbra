@@ -661,7 +661,6 @@ vec3 fillAll(sampler2D m, sampler2D w, vec2 uv) {
 // shape (a pillar's shadow) instead of going flat at the cap.
 float knee(float x) { return x / pow(1.0 + x * x * x * x, 0.25); }`;
 
-/** The bounce as a lift for Soft Shadows' overlay: R = G = its brightness (8-bit). */
 /**
  * The fill as shown (0.46): near + room × far, read wall-aware (fillAll), worked out once per update as finely as
  * the wall lines (FS), instead of per screen pixel every frame. Then softened (BLUR_FRAG) before drawing.
@@ -771,26 +770,6 @@ void main() {
     n += k;
   }
   gl_FragColor = (n > 0.0 ? s / n : texture2D(uT, vUv)) * (1.0 - texture2D(uDark, vUv).r);
-}`;
-
-const LUM_FRAG = `
-precision highp float;
-varying vec2 vUv;
-uniform sampler2D uM;
-uniform sampler2D uWalls;
-uniform sampler2D uW;
-uniform float uK;
-uniform float uCap;
-uniform float uLiftExp;
-uniform sampler2D uShown;
-${WALLS_GLSL}
-void main() {
-  vec3 m = litWalls(uShown, uW, vUv) * uK;
-  float f = max(m.r, max(m.g, m.b));
-  f = uCap * pow(knee(f / max(uCap, 1e-4)), uLiftExp);
-  vec3 lw = litWalls(uWalls, uW, vUv);
-  float v = min(1.0, f + max(lw.r, max(lw.g, lw.b)));
-  gl_FragColor = vec4(v, v, 0.0, 1.0);
 }`;
 
 /**
@@ -961,7 +940,6 @@ export class BounceField {
     this.softMesh = new PIXI.Mesh(this.quad, this.softShader);
     this.dispShader = PIXI.Shader.from(VERT, DISP_FRAG, { uM: this.M[0], uW: this.W, uPrev: this.D[1], uKeep: this.opts.keep, uTexel: texel, uEnc: PIXI.Texture.WHITE, uDark: PIXI.Texture.EMPTY });
     this.dispMesh = new PIXI.Mesh(this.quad, this.dispShader);
-    this.lum = null;   // made with the fine lines (below): as fine as they are
     this.texel = texel;
     // The wall lines again, thin (one fine cell) and twice as fine: only for telling which side of a wall a drawn
     // point is on (WALLS_GLSL).
@@ -1020,8 +998,6 @@ export class BounceField {
     this.farDispMesh = new PIXI.Mesh(this.farUnit, this.farDispShader);
     this.encStale = true;
     this.setRoomReach(this.opts.roomReach, this.opts.openReach);
-    this.lumShader = PIXI.Shader.from(VERT, LUM_FRAG, { uM: this.D[0], uWalls: this.F, uW: this.W, uK: 1, uCap: 0.75, uDarkFine: PIXI.Texture.EMPTY, uLiftExp: 1, uFieldTexel: texel, uLines: this.L, uLineTexel: this.lineTexel,
-      uFar: this.FU, uRoom: 0, uNear: this.N[0], uSegs: this.segs, uSegSize: this.segSize, uFieldSize: this.fieldSize });
     this.upsShader = PIXI.Shader.from(VERT, UPS_FRAG, { uFar: this.FD, uFarW: this.FW, uW: this.W, uFarTexel: this.farTexel, uFarUv: this.farUv, uDark: PIXI.Texture.EMPTY });
     // The fill as shown, as fine as the wall lines (0.46): SHOW_FRAG then BLUR_FRAG across and down.
     this.FS = [fineMake(), fineMake()];
@@ -1043,23 +1019,6 @@ export class BounceField {
     this.ES = [fineMake(), fineMake()];
     this.dark = null;   // the closed-off dark places (setEmission), a field-sized texture
     this.upsMesh = new PIXI.Mesh(this.quad, this.upsShader);
-    // The overlay's lift as fine as the wall lines (0.43): at the field's own grid its edge along a slanted wall was
-    // a staircase in Soft Shadows' overlay, whatever the bounce's own drawing did.
-    const lw = this.lineScale * w, lh = this.lineScale * h;
-    this.lum = PIXI.RenderTexture.create({ width: lw, height: lh, scaleMode: PIXI.SCALE_MODES.LINEAR });
-    this.lumQuad = new PIXI.Geometry()
-      .addAttribute("aVertexPosition", new Float32Array([0, 0, lw, 0, lw, lh, 0, lh]), 2)
-      .addAttribute("aTextureCoord", new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2)
-      .addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
-    this.lumMesh = new PIXI.Mesh(this.lumQuad, this.lumShader);
-    // The same lift drawn straight into Soft Shadows' overlay (0.48): worked out per overlay pixel, so reads stay off
-    // the wall line there too (the lum texture, read plainly, showed its texels' staircase along slanted walls).
-    this.liftQuad = new PIXI.Geometry()
-      .addAttribute("aVertexPosition", new Float32Array([rect.x, rect.y, rect.x + rect.width, rect.y, rect.x + rect.width, rect.y + rect.height, rect.x, rect.y + rect.height]), 2)
-      .addAttribute("aTextureCoord", new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2)
-      .addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
-    this.liftMesh = new PIXI.Mesh(this.liftQuad, this.lumShader);
-    this.liftMesh.eventMode = "none";
     this.clear();
   }
 
@@ -1072,7 +1031,7 @@ export class BounceField {
 
   clear() {
     const empty = new PIXI.Container();
-    for (const t of [this.E, this.EF, this.F, this.F2, this.W, this.L, ...this.M, ...(this.D ?? []), this.lum, this.FE, this.FW, this.FC, ...(this.FG ?? []), this.FD, this.FU].filter(Boolean)) this.renderer.render(empty, { renderTexture: t, clear: true });
+    for (const t of [this.E, this.EF, this.F, this.F2, this.W, this.L, ...this.M, ...(this.D ?? []), this.FE, this.FW, this.FC, ...(this.FG ?? []), this.FD, this.FU].filter(Boolean)) this.renderer.render(empty, { renderTexture: t, clear: true });
   }
 
   /** The floor's colour (0–1 each): how much of the light landing on it bounces, and in what colour. */
@@ -1254,8 +1213,6 @@ export class BounceField {
       this.renderer.render(this.jumpMesh, { renderTexture: this.N[1 - this.ncur], clear: true });
       this.ncur = 1 - this.ncur;
     }
-    const lu = this.lumShader.uniforms;
-    lu.uNear = this.N[this.ncur]; lu.uSegs = this.segs;
   }
 
   /** What the drawing shaders need to read walls exactly (the wall distance map, 0.44): spread into their uniforms. */
@@ -1404,8 +1361,8 @@ export class BounceField {
   /** The thin, fine wall lines (which side of a wall; drawing only) and their texel size. */
   get lines() { return this.L; }
 
-  /** The bounce's brightness into `lum` (R = G, 8-bit): what Soft Shadows' overlay is lifted by. */
-  resolve(k = 1, cap = 0.75, liftExp = 1, room = 0) {
+  /** The fill as shown (FS[0]), worked out once per update. */
+  resolve(room = 0) {
     // The fill as shown, finely, then softened without crossing walls (0.46).
     const su = this.showShader.uniforms;
     su.uM = this.drawn; su.uFar = this.FU; su.uRoom = room; su.uNear = this.N[this.ncur]; su.uSegs = this.segs;
@@ -1416,10 +1373,7 @@ export class BounceField {
     this.renderer.render(this.blurMesh, { renderTexture: this.FS[1], clear: false });
     bu.uT = this.FS[1]; bu.uDir[0] = 0; bu.uDir[1] = this.lineTexel[1];
     this.renderer.render(this.blurMesh, { renderTexture: this.FS[0], clear: false });
-    const u = this.lumShader.uniforms;
-    u.uM = this.drawn; u.uK = k; u.uCap = cap; u.uLiftExp = liftExp; u.uRoom = room; u.uShown = this.FS[0]; u.uDarkFine = this.showShader.uniforms.uDarkFine;
-    this.renderer.render(this.lumMesh, { renderTexture: this.lum, clear: false });
-    return this.lum;
+    return this.FS[0];
   }
 
   /** The fill as shown (after resolve): near + room × far, finely, softened without crossing walls. Drawn × gain. */
@@ -1630,9 +1584,6 @@ export class BounceField {
     this.wallsStale = true;
   }
 
-  /** The overlay's lift as a mesh in world coordinates (after resolve): drawn per pixel of whatever it's drawn into. */
-  get liftDisplay() { return this.liftMesh; }
-
   /** Where light lands, as fine as the wall lines, softened (0.45: the lit walls' foot light; 0.47: drawing too; 0.48: softened). */
   get emissionFine() { return this.ES[0]; }
 
@@ -1643,12 +1594,12 @@ export class BounceField {
   get drawn() { return this.D[this.dcur]; }
 
   destroy() {
-    for (const t of [this.E, this.F, this.F2, this.W, this.L, ...this.M, ...this.D, this.lum, this.FE, this.FW, this.FC, ...this.FG, this.FD, this.FU, ...this.N]) t.destroy(true);
+    for (const t of [this.E, this.F, this.F2, this.W, this.L, ...this.M, ...this.D, this.FE, this.FW, this.FC, ...this.FG, this.FD, this.FU, ...this.N]) t.destroy(true);
     if (this.segs !== PIXI.Texture.EMPTY) this.segs.destroy(true);
     this.jumpMesh.destroy(); this.nearQuad.destroy(); this.EF.destroy(true); this.FS.forEach(t => t.destroy(true)); this.DF.forEach(t => t.destroy(true)); this.dark?.destroy(true); this.darkSeed?.destroy(true); this.darkSeedMesh.destroy(); this.darkGrowMesh.destroy();
-    this.showMesh.destroy(); this.blurMesh.destroy(); this.ES.forEach(t => t.destroy(true)); this.liftMesh.destroy(); this.liftQuad.destroy();
+    this.showMesh.destroy(); this.blurMesh.destroy(); this.ES.forEach(t => t.destroy(true));
     if (this.splatMesh) { this.splatMesh.destroy(); this.splatGeom?.destroy(); }
-    for (const m of [this.softMesh, this.stepMesh, this.wallsMesh, this.dispMesh, this.lumMesh, this.copyMesh, this.encMesh, this.farStepMesh, this.farDispMesh, this.upsMesh]) m.destroy();
-    this.quad.destroy(); this.farQuad.destroy(); this.farUnit.destroy(); this.lumQuad.destroy();
+    for (const m of [this.softMesh, this.stepMesh, this.wallsMesh, this.dispMesh, this.copyMesh, this.encMesh, this.farStepMesh, this.farDispMesh, this.upsMesh]) m.destroy();
+    this.quad.destroy(); this.farQuad.destroy(); this.farUnit.destroy();
   }
 }

@@ -180,9 +180,7 @@ const inBox = (pts, room) => {
   return true;
 };
 check(srcs.every(s => inBox(s.shape.points, s._penumbraBounce.piece)), "each bounce light's shape is clipped to its shaded part");
-check(srcs.every(s => s.constructor.penumbraLiftOnly === true && Math.abs(s._penumbraLift() - drawn(s)) < 1e-9),
-  "Soft Shadows' overlay: a bounce light gives only its lift (so it lifts the directional light's shadow overlay by that much)");
-check(srcs.every(s => s._penumbraFeeds().length === 1 && s._penumbraFeeds()[0] === dirLight.lightSource), "each bounce light knows the lights it bounces (their shadow covers its area evenly)");
+check(srcs.every(s => s._penumbraBounce?.feeds?.length === 1 && s._penumbraBounce.feeds[0] === dirLight.lightSource), "each bounce light knows the lights it bounces");
 check(srcs.every(s => typeof s._penumbraSoftSpec !== "function" && !s.constructor.penumbraFinishesShapes), "no Soft Shadows mask of its own (walls moving cost it nothing)");
 const t0 = srcs[0].data.color;
 check(t0 === 0xfff2d0, `no floor image: tinted with the light's colour (${t0.toString(16)})`);
@@ -416,20 +414,17 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
   dirDoc.flags.penumbra.directional.orbit = "off";
 }
 
-// Outdoor bounce: one more bounce light per directional light, over the scene, its form the spill field (and
-// Soft Shadows' overlay lifted by that field).
+// Outdoor bounce: one more bounce light per directional light, over the scene, its form the spill field.
 {
   const before = ours().length;
   await game.settings.set("penumbra", "bounce.outdoor", true);
   api.refresh();
   const spill = ours().filter(s => s._penumbraBounce?.spill);
   const one = spill[0];
-  const form = one ? one.constructor.prototype._penumbraOverlay.call(one) : null;
   const f = one?._penumbraForm;
   const vals = f?.texture?.data ? [...f.texture.data].filter((_, i) => i % 4 === 0) : [];
   check(spill.length === 1 && ours().length === before + 1 && f?.n >= 16 && vals.some(v => v > 0) && vals.some(v => v === 0) && Math.max(...vals) <= 128,
     `outdoor bounce: one scene-wide bounce light for the directional light, its form the spill field (${spill.length}, n ${f?.n}, max ${Math.max(...vals)})`);
-  check(form?.texture && form.span > 0, "outdoor bounce: Soft Shadows' overlay gets its field");
   await game.settings.set("penumbra", "bounce.outdoor", false);
   api.refresh();
   check(ours().length === before, "outdoor bounce off: gone");

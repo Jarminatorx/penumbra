@@ -1,4 +1,4 @@
-# Penumbra handoff (0.50.44, 2026-12-08)
+# Penumbra handoff (0.50.45, 2026-12-08)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -93,7 +93,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
   - helpers such as `lightKind`, `wrapPath`, `flagField` and quality
   - interaction mode (`markInteracting`, `isInteracting`)
   - the settings-window live preview (`installSettingsPreview`, `previewedSetting`, `liveSwitch`)
-- `soft-shadows.js` and `soft-geometry.js`: soft-shadow masks and the shadow overlay.
+- `soft-shadows.js` and `soft-geometry.js`: soft-shadow masks and the soft vision edge (the shadow overlay was removed in 0.50.45).
   - The bulb is a diameter (`flags.penumbra.shadows.bulb`). An older `size` is read as a radius.
   - Bulb rings are drawn on the interface layer.
 - `spot.js`, `spot-geometry.js`: spotlights (lamp plus target, sweep, the target's own Follow).
@@ -194,6 +194,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 36. **0.50.43 (2026-12-08):** the map seen with no lights after a directional light is switched on and off (the user found the steps): the light, off, kept an active illumination layer and its lit shape, and Foundry's vision drew it. Lights that are off now draw nothing into vision. **Open:** the arc where a lamp (Attenuation 1) meets a directional light (GM view too; goes with the lamp off, moves with its radius; not Bounce, Volumetrics, Soft Shadows client switch, Lights add up, Multiplier; lighting-source-macro.js dump shows smooth fades in both lights' shaders): asked the user four isolation tests (directional / lamp Soft Shadows off, directional Brightness 0.25, an ordinary big point light instead) and which side changed. The user feels the directional light darkens the canvas.
 
 37. **0.50.44 (2026-12-08):** the user confirmed 0.50.43 (fog resets). Player view: a pale veil / dark band in a directional light's soft shadows, the lamp's hard arc, dark shapes with a spotlight. The soft vision edge threw a lamp's falloff away inside its mask (`=` for `*=`); seeing is now as much as lit (`v = lit`); spotlights' soft vision follows their beam. Waiting for the user's look (start from a dark scene, fog reset; directional, then the L lamp, then the spot). If a band remains: Foundry's fog records exploration from the same vision amount (half seen = half explored); a fix would mean feeding exploration a full amount wherever anything is seen.
+
+38. **0.50.45 (2026-12-08):** review step 1 (the user: "go ahead", nothing should look different): the shadow overlay and everything feeding it removed (Soft Shadows, Bounce's lift, Murals' shadowMaskFor read, Volumetrics' placement, its tests); default Shadow Darkness 1; small files read, shared `pxPerUnit` / `luminosityOf`. Why an off directional light keeps an active layer: `test/scenes/light-state-macro.js` for the user (0.50.43's guard stays). **Agreed plan from here:** step 2, Shadow Darkness's fill from a wall-aware spread (likely merged with Bounce's fill); step 3, Bounce speed (EWH 3000-wall scene, 60 fps target) and look (an even lift in the shade like the GM view; spotlight gobos a bit more additive), a plan discussed with the user before any rewrite; step 4, the gobo bulb blur, then calendar, holograms. For the Murals chat: Penumbra no longer reads `shadowMaskFor` / `maskChanged` (harmless to keep). Still waiting: the user's look at 0.50.44 (player view).
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 

@@ -113,7 +113,7 @@ const pngs = await page.evaluate(async ({ scale, W, H, g, lit, walls, shapes, pa
     field.setWallGlow((p.face ?? look.face) * (k ? 1 : 0), look.faceHeight, dirs);
     field.setEmission([{ kind: "flat", polygons: lit, color: [k * look.emit, k * look.emit, k * look.emit] }]);
     field.step(800);
-    field.resolve(1, look.cap, 1, p.room ?? look.room);
+    field.resolve(p.room ?? look.room);
     for (const [sh, rt, gain] of [[fillShader, fillRT, p.fill ?? look.gain], [wallShader, wallRT, 1], [colShader, colRT, look.color]]) {
       Object.assign(sh.uniforms, { uField: field.drawn, uWalls: field.walls, uWallMask: field.wallMask, uFieldTexel: field.texel, ...field.wallReading, uFar: field.far, uEmit: field.emissionFine, uShown: field.shown, uShownOn: sh === fillShader ? 1 : 0, uRoom: p.room ?? look.room, uGain: gain, uCap: look.cap, uHue: look.hue, uLiftExp: 1 });
       r.render(new PIXI.Mesh(quad, sh), { renderTexture: rt, clear: true });

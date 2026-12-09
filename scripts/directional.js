@@ -241,7 +241,7 @@ function levelBase(source) {
 }
 
 /**
- * For Soft Shadows' overlay: a flat potential (a directional light lights the
+ * How strongly it lights a point (the potential protocol; Bounce's emission reads it): a flat potential (a directional light lights the
  * whole scene evenly) that stops at the scene's edge: the padding gets nothing
  * from it (no light, no parallel shadows), as with Foundry's own lights.
  * uSceneUv: the scene rect in the light's bounding square (vUvs convention).
@@ -269,7 +269,7 @@ function getSourceClass() {
     static penumbraFinishesShapes = true;
     /** Soft Shadows: the bulb size is an angle (degrees). */
     static penumbraSizeUnit = "deg";
-    /** Soft Shadows overlay: uniform light over the scene. */
+    /** How strongly it lights a point: evenly over the scene. */
     static penumbraPotential = FLAT_POTENTIAL;
 
     /** Layer table (v14: each layer's defaultShader): projected variants, so an animation can be drawn round the arrow. */
@@ -346,7 +346,7 @@ function getSourceClass() {
       softHooks.finishShapes?.(this);
     }
 
-    /** Soft Shadows' overlay: the scene rect in this light's bounding square. */
+    /** Its potential's uniforms: the scene rect in this light's bounding square. */
     _penumbraPotentialUniforms() {
       const d = this.data ?? {}, R = this.radius || Math.max(d.bright ?? 0, d.dim ?? 0) || 1;
       const r = canvas.dimensions.sceneRect, x0 = (d.x ?? 0) - R, y0 = (d.y ?? 0) - R;

@@ -18,7 +18,7 @@
  * at hand), so they're left alone. Lights on the floor are unchanged; lights
  * below it work the same as above (walls run down forever).
  */
-import { MODULE_ID, wrapPath, lightKind } from "./shared.js";
+import { MODULE_ID, wrapPath, lightKind, pxPerUnit } from "./shared.js";
 import { floorOf } from "./compat/enhanced-wall-height.js";
 
 /** How far an elevated light's Attenuation moves towards 1 as it rises (its edges dimmer, loosely as a lamp's). */
@@ -52,9 +52,6 @@ export function floorElevation(doc) {
   if (base == null && levels) base = lowest(typeof levels.values === "function" ? [...levels.values()] : []);
   return base ?? 0;
 }
-
-/** Grid distance units → pixels. */
-const pxPerUnit = () => (canvas?.dimensions?.size ?? 100) / (canvas?.dimensions?.distance || 5);
 
 /** The data rewrite (exported for tests): `data` radii are in pixels, elevations in grid units. */
 export function elevatedData(doc, data, floor = floorElevation(doc)) {

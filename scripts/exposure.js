@@ -14,7 +14,7 @@
  *
  * Targets Foundry v14 only.
  */
-import { MODULE_ID, lightBlend, lightLevel, BLEND_IDS } from "./shared.js";
+import { MODULE_ID, lightBlend, lightLevel, luminosityOf, BLEND_IDS } from "./shared.js";
 
 const SMALL = 0.5;          // the sum's size, × the screen's (it's smooth: light falloff and soft shadows)
 const BYTE_SCALE = 1 / 8;   // without float targets the sum is kept ÷ 8 (levels up to 8)
@@ -166,8 +166,7 @@ function foundryLights() {
     if (!src || src.isGlobal || /global/i.test(src.constructor?.name ?? "") || src.data?.negative || src.isDarkness) continue;
     const mesh = src.layers?.illumination?.mesh;
     if (!mesh || (box && mesh.parent !== box) || !("penumbraExpo" in (mesh.shader?.uniforms ?? {}))) continue;
-    const doc = src.object?.document;
-    const level = lightLevel(src.data?.luminosity ?? doc?.config?.luminosity ?? doc?.light?.luminosity ?? 0.5);
+    const level = lightLevel(luminosityOf(src));
     if (!(level > 0)) continue;
     const bgu = src.layers?.background?.shader?.uniforms ?? src.layers?.background?.mesh?.shader?.uniforms ?? null;
     out.push({ mesh, level, background: bgu && "exposure" in bgu ? bgu : null });
