@@ -871,11 +871,22 @@ function emptyLike(shape) {
   return e;
 }
 
+let offShape = null;
+
 /** Foundry's vision drawing: softened lights draw nothing of their own (their soft amount is drawn), others as before. */
 function withVisionShapes(wrapped, ...args) {
   try { syncSoftVision(); } catch (err) { logOnce("softvision", `soft vision edge failed: ${err.message}`); for (const e of softVision.meshes.values()) e.mesh.visible = false; softVision.meshes.clear(); }
   const swapped = [];
   for (const src of canvas.effects?.lightSources?.values?.() ?? []) {
+    // 0.50.43: a light that's off draws nothing into what tokens see. Foundry draws every light whose layers are still
+    // marked active, and a directional light switched off kept its illumination layer marked active (and its shape,
+    // the scene's lit area): tokens went on seeing and exploring the whole map with no light on, until the scene was
+    // drawn again.
+    if (src && !src.isGlobal && (src.active === false || src.data?.disabled) && src.shape) {
+      swapped.push([src, src.shape]);
+      src.shape = offShape ??= new PIXI.Polygon([]);
+      continue;
+    }
     const st = src?.[KEY];
     const detect = st?.detectShape;
     if (!detect || src.shape === detect) continue;
