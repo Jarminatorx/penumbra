@@ -129,7 +129,7 @@ export function simpleBuffers(entries, triangulate) {
         tint.push(...e.tint);
         lift.push(e.lift);
         fade.push(...f4);
-        flags.push(e.near ? 1 : 0, e.see === false ? 0 : 1);
+        flags.push(e.near > 0 ? e.near : 0, e.see === false ? 0 : 1);
       }
       for (const t of tri) index.push(base + t);
     }
@@ -290,7 +290,7 @@ export function doorOpenness(door, edges) {
 
 /**
  * Door glows: for each open doorway between two areas, the lift on one side at the doorway (liftAt(area, x, y) →
- * { lift, tint } or null)
+ * { lift, tint, spread } or null)
  * goes through into the other as a glow from the doorway, × DOOR.pass × how open it is, reaching DOOR.widthReach
  * door widths (2 to 8 squares, × spread). One step only. Returns entries (key, polys, lift, tint, fade, door).
  */
@@ -303,10 +303,11 @@ export function doorGlows({ areas, doors, liftAt, Clipper, g, spread = 1 }) {
     const nx = -(d.by - d.ay) / len, ny = (d.bx - d.ax) / len, off = 4;
     const A = areaAt(areas, mx + nx * off, my + ny * off), B = areaAt(areas, mx - nx * off, my - ny * off);
     if (!A || !B || A === B) continue;
-    const R = Math.min(DOOR.maxReach * g, Math.max(DOOR.minReach * g, len * DOOR.widthReach)) * spread;
+    const R0 = Math.min(DOOR.maxReach * g, Math.max(DOOR.minReach * g, len * DOOR.widthReach));
     for (const [from, to, side] of [[A, B, -1], [B, A, 1]]) {
       const sx = side < 0 ? 1 : -1;
       const L = liftAt(from, mx + nx * off * 2 * sx, my + ny * off * 2 * sx);
+      const R = R0 * (L?.spread ?? spread);
       if (!(L?.lift > 0.003)) continue;
       const lift = Math.min(SIMPLE.cap, L.lift * DOOR.pass * d.open);
       if (!(lift > 0.003)) continue;
@@ -369,7 +370,8 @@ uniform vec4 uNearRect;
 float simpleLift() {
   float b = vLift;
   if (vFade.z > 0.0) b *= 1.0 - smoothstep(vFade.w, 1.0, distance(vWorld, vFade.xy) / vFade.z);
-  if (vFlags.x > 0.5) b *= texture2D(uNear, (vWorld - uNearRect.xy) / uNearRect.zw).r;
+  // Reach: nearness at Spread 1, ^ (1 / the light's Spread).
+  if (vFlags.x > 0.0) b *= pow(max(texture2D(uNear, (vWorld - uNearRect.xy) / uNearRect.zw).r, 0.0), vFlags.x);
   return b;
 }
 uniform vec3 uDark;
@@ -399,7 +401,8 @@ uniform vec4 uNearRect;
 float simpleLift() {
   float b = vLift;
   if (vFade.z > 0.0) b *= 1.0 - smoothstep(vFade.w, 1.0, distance(vWorld, vFade.xy) / vFade.z);
-  if (vFlags.x > 0.5) b *= texture2D(uNear, (vWorld - uNearRect.xy) / uNearRect.zw).r;
+  // Reach: nearness at Spread 1, ^ (1 / the light's Spread).
+  if (vFlags.x > 0.0) b *= pow(max(texture2D(uNear, (vWorld - uNearRect.xy) / uNearRect.zw).r, 0.0), vFlags.x);
   return b;
 }
 void main() {

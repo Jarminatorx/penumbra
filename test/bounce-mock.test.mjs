@@ -590,6 +590,19 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
   canvas.scene.walls = walls().map((w, i) => ({ id: `w${i}`, door: w.kind === "door" || w.kind === "open" ? 1 : 0, c: [w.ax, w.ay, w.bx, w.by] }));
   const aw = bounce._simple.areaWalls();
   check(aw.doors.length > 0 && aw.walls.length === walls().length, `simple: areas cut at plain walls and every doorway (${aw.walls.length} walls, ${aw.doors.length} doors)`);
+  // Edges no wall document claims (another module's): kept, unless they're a door's panel (along a doorway, or hinged at its end).
+  {
+    const d0 = aw.doors[0], keepEdges = Object.getOwnPropertyDescriptor(canvas, "edges");
+    const extra = [
+      { id: "x1", type: "wall", a: { x: d0.ax, y: d0.ay }, b: { x: (d0.ax + d0.bx) / 2, y: (d0.ay + d0.by) / 2 }, light: 20, move: 20 },
+      { id: "x2", type: "wall", a: { x: d0.ax, y: d0.ay }, b: { x: d0.ax + 30, y: d0.ay + 30 }, light: 20, move: 20 },
+      { id: "x3", type: "wall", a: { x: 5, y: 5 }, b: { x: 500, y: 5 }, light: 20, move: 20 }
+    ];
+    Object.defineProperty(canvas, "edges", { configurable: true, get() { const m = edges(); for (const e of extra) m.set(e.id, e); return m; } });
+    const a2 = bounce._simple.areaWalls();
+    check(a2.stats.doorPanels === 2 && a2.stats.other === 1 && a2.walls.length === aw.walls.length + 1, `simple: door panels don't cut areas, other modules' walls do (${JSON.stringify(a2.stats)})`);
+    Object.defineProperty(canvas, "edges", keepEdges);
+  }
   const seeBox = { ...box, children: [] };
   canvas.visibility = { vision: { light: seeBox } };
   canvas.masks = { vision: { renderDirty: false } };
@@ -613,6 +626,12 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
   check(shownVals().every(x => x.cur === x.target), "simple: …and reach their targets");
   check(st.mesh.geometry.attrs.aLift.v.some(v => v > 0) && st.mesh.geometry.attrs.aLift.updated, "simple: the mesh shows the eased lifts");
   check(st.near && st.nearTex, "simple: a reach map");
+  // A light's own Spread: its lifts reach that much further (1 ÷ Spread to the shader).
+  dirDoc.flags.penumbra.bounce.spread = 2;
+  api.refresh();
+  check(st.entries.filter(e => e.light === "AmbientLight.dir").every(e => e.near === 0.5 && e.spread === 2), "simple: a light's own Spread (its lifts fade half as fast)");
+  delete dirDoc.flags.penumbra.bounce.spread;
+  api.refresh();
   check(api.diagnose().simple.doors.length === aw.doors.length, `simple: diagnose lists the doors and how open (${JSON.stringify(api.diagnose().simple.doors)})`);
   check(api.diagnose().simple?.seen === true, "simple: diagnose says it's seen");
   // Dim light off on the light: drawn, not seen.

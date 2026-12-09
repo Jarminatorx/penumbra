@@ -386,6 +386,7 @@
   "PENUMBRA.Bounce.DefaultSpread.Hint": "Simple: how far the lift reaches from where light lands (measured around walls; it halves every 4 squares at 1), and how far an open door's glow reaches. Light field: how far bounce spreads, both the fill from where light lands and the glow out from lit walls. 1: as tuned; 2: twice as far. Closed rooms fill either way.",
   "PENUMBRA.Bounce.DefaultSpread.Short": "How far bounce spreads",
   "PENUMBRA.Bounce.Spread": "Spread",
+  "PENUMBRA.Bounce.SpreadHint": "Simple: how far this light's bounce reaches from where it lands, measured around walls (1: it halves every 4 squares; 0.5 half as far, 2 twice as far), and how far its glow through an open door reaches. Blank: the scene's, or else the world's.",
   "PENUMBRA.Bounce.ModeDefaultOn": "Default (on)",
   "PENUMBRA.Bounce.ModeDefaultOff": "Default (off)",
   "PENUMBRA.Bounce.ModeOn": "On",

@@ -1,4 +1,4 @@
-# Penumbra handoff (0.51.2, 2026-12-09)
+# Penumbra handoff (0.51.3, 2026-12-09)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -202,6 +202,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 40. **0.51.1 (2026-12-09):** the user saw no Simple effect in the player view: the lift wasn't seen (unlit = fog). Simple's lift is now drawn into Foundry's vision too (Dim light box per light), so players see the lifted shade. Next if wanted: tokens in lifted shade revealed (a point test against the lift areas in token visibility). Waiting for the user's look (player view and GM view).
 
 41. **0.51.2 (2026-12-09):** the user: Simple "looking great" (Strength 1, Dim light on). Added reach around walls, open-door glows, areas from the wall layout, live replans with easing (the user: no pop at the end of a slow door, no low-frame-rate steps). Waiting for the user's look: the door to the dark room opening slowly, the shade round the corner from lit ground, an orbit. Next if wanted: tokens in lifted shade revealed; then making Simple the only method (removing the light field and Rooms).
+
+42. **0.51.3 (2026-12-09):** the user's look at 0.51.2: works, needs finessing; the alcove by the map's outer walls lifted too much (the reach map crossed walls: `areaWalls` dropped edges it couldn't match to a wall document), black at low Spread (expected). Walls found more surely; Spread per light on the sheet (Simple). If the alcove still lifts: ask for `api.bounce.diagnose().simple.walls` and `.areas`.
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 

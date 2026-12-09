@@ -1399,6 +1399,7 @@ export function buildSheetSection(doc, ui) {
       ${ui.row(L("On"), L("OnHint"), ui.select(name("mode"), f.mode, [["default", byDefault], ["on", L("ModeOn")], ["off", L("ModeOff")]]))}
       ${fieldMode() ? "" : ui.row(L("Dim"), L("DimHint"), `<input type="checkbox" name="${name("dim")}" ${f.dim ? "checked" : ""}>`, { cls: "pn-bounce-dim" })}
       ${ui.row(L("Strength"), L("StrengthHint"), ui.range(name("strength"), ownVal("strength"), 0, 2, 0.05, "", { placeholder: look.strength }), { cls: "pn-bounce-look" })}
+      ${simpleMode() ? ui.row(L("Spread"), L("SpreadHint"), ui.range(name("spread"), ownVal("spread"), 0.1, 3, 0.05, "", { placeholder: look.spread ?? 1 }), { cls: "pn-bounce-look" }) : ""}
       ${simpleMode() ? "" : ui.row(L("FloorBlend"), L("FloorBlendHint"), ui.range(name("floorBlend"), ownVal("floorBlend"), 0, 1, 0.05, "", { placeholder: look.floorBlend, ends: [L("ColourLight"), L("ColourFloor")] }), { cls: "pn-bounce-look" })}
       ${fieldMode() || simpleMode() ? "" : ui.row(L("Toe"), L("ToeHint"), ui.range(name("toe"), ownVal("toe"), 0, 1, 0.01, "", { placeholder: look.toe }), { cls: "pn-bounce-look" })}
     </div>`;
@@ -1536,7 +1537,7 @@ export function ready() {
         sources: state.sources.size, regions: state.regions.length, updateMs: throttle(),
         floor: { src: floor.src, sampled: !!floor.data, error: floor.error }, shaderFailures: { ...shaderFailures },
         method: simpleMode() ? "simple" : fieldMode() ? "field" : "rooms",
-        simple: simpleMode() ? { areas: simpleState.areas?.length ?? null, grid: simpleState.grid ? [simpleState.grid.w, simpleState.grid.h] : null, doors: simpleState.doors ?? [], lifts: simpleState.entries.map(e => ({ light: e.light, lift: +e.lift.toFixed(3), share: +e.share.toFixed(3), squares: Math.round(e.squares) })), lastMs: +simpleState.ms.toFixed(1), drawn: !!simpleState.mesh?.parent, seen: !!simpleState.see?.parent } : null,
+        simple: simpleMode() ? { areas: simpleState.areas?.length ?? null, grid: simpleState.grid ? [simpleState.grid.w, simpleState.grid.h] : null, doors: simpleState.doors ?? [], lifts: simpleState.entries.map(e => ({ light: e.light, lift: +e.lift.toFixed(3), share: +e.share.toFixed(3), squares: Math.round(e.squares) })), lastMs: +simpleState.ms.toFixed(1), drawn: !!simpleState.mesh?.parent, seen: !!simpleState.see?.parent, walls: simpleState.wallStats ?? null } : null,
         field: fieldState.field ? { texels: [fieldState.field.w, fieldState.field.h], pxPerTexel: fieldState.field.px, halfFloat: fieldState.field.precise, lights: fieldState.lights, updates: fieldState.updates, settling: fieldState.settle, lastMs: +fieldState.ms.toFixed(2), drawnIn: fieldState.container ? "illumination" : fieldState.missing, litWallsColourIn: fieldState.colourIn, look: fieldLook(), closedPlaces: fieldState.field.darkInfo ?? [] } : null,
         lights: state.plans.map(p => ({ light: p.emitter, kind: p.kind, areas: p.rooms.length })),
         areas: state.merged.map(b => {
@@ -1570,23 +1571,40 @@ const simpleState = { areas: null, grid: null, key: null, entries: [], shown: ne
 function areaWalls() {
   const S = CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES;
   const NONE = S.NONE ?? 0;
-  const out = [];
-  const walls = canvas.scene?.walls;
+  const byId = new Map();
+  for (const w of canvas.scene?.walls ?? []) if (w?.id) byId.set(w.id, w);
+  const doors = [];
+  for (const w of byId.values()) {
+    if (!(Number(w.door) > 0) || !Array.isArray(w.c) || w.c.length < 4) continue;
+    doors.push({ id: w.id, ax: w.c[0], ay: w.c[1], bx: w.c[2], by: w.c[3] });
+  }
+  // An edge no wall document claims, lying along a doorway or hinged at one of its ends no longer than it: a
+  // door module's panel (it mustn't cut areas, or they'd change as the door moves).
+  const doorLike = e => doors.some(d => {
+    const len = Math.hypot(d.bx - d.ax, d.by - d.ay);
+    if (doorOpenness(d, [e]) < 0.999) return true;
+    const elen = Math.hypot(e.bx - e.ax, e.by - e.ay);
+    if (elen > len + 3) return false;
+    const near = (x, y, px, py) => Math.hypot(x - px, y - py) <= 3;
+    return near(e.ax, e.ay, d.ax, d.ay) || near(e.ax, e.ay, d.bx, d.by) || near(e.bx, e.by, d.ax, d.ay) || near(e.bx, e.by, d.bx, d.by);
+  });
+  const out = [], stats = { documents: 0, other: 0, doorPanels: 0 };
   for (const edge of canvas.edges?.values?.() ?? []) {
     if (!edge?.a || !edge?.b || /bound|darkness/i.test(edge.type ?? "")) continue;
-    const doc = edge.object?.document ?? walls?.get?.(edge.id) ?? null;
-    if (!doc || Number(doc.door) > 0) continue;
-    if ((edge.move ?? NONE) === NONE && (edge.light ?? NONE) === NONE) continue;
-    out.push({ ax: edge.a.x, ay: edge.a.y, bx: edge.b.x, by: edge.b.y });
+    if ((edge.move ?? NONE) === NONE && (edge.light ?? NONE) === NONE && !(edge.object?.document ?? byId.get(edge.id))) continue;
+    const seg = { ax: edge.a.x, ay: edge.a.y, bx: edge.b.x, by: edge.b.y };
+    const doc = edge.object?.document ?? byId.get(edge.id) ?? byId.get(String(edge.id ?? "").split(".").pop()) ?? null;
+    if (doc) {
+      if (Number(doc.door) > 0) continue;
+      stats.documents++;
+    } else {
+      if (doorLike(seg)) { stats.doorPanels++; continue; }
+      stats.other++;
+    }
+    out.push(seg);
   }
-  const doors = [];
-  for (const w of walls ?? []) {
-    if (!(Number(w.door) > 0) || !Array.isArray(w.c) || w.c.length < 4) continue;
-    const d = { id: w.id, ax: w.c[0], ay: w.c[1], bx: w.c[2], by: w.c[3] };
-    doors.push(d);
-    out.push({ ax: d.ax, ay: d.ay, bx: d.bx, by: d.by });
-  }
-  return { walls: out, doors };
+  for (const d of doors) out.push({ ax: d.ax, ay: d.ay, bx: d.bx, by: d.by });
+  return { walls: out, doors, stats };
 }
 
 /** Plan every bouncing light's lifts (and door glows); they ease to their new values (simpleTick). */
@@ -1602,6 +1620,7 @@ function rebuildSimple() {
     simpleState.areas = simpleAreas({ rect, walls: aw.walls, Clipper });
     simpleState.grid = simpleGrid({ rect, walls: aw.walls, g });
     simpleState.key = key;
+    simpleState.wallStats = { ...aw.stats, doors: aw.doors.length };
   }
   const areas = simpleState.areas, areaIndex = new Map(areas.map((a, i) => [a, i]));
   // Where light lands: the walls as they are now (a door's panels included).
@@ -1633,36 +1652,38 @@ function rebuildSimple() {
       for (const p of simplePlan({ areas, lit, walls: aw.walls, Clipper, circle })) {
         const lift = simpleLift(p.share, strength, gain);
         if (!(lift > 0.003)) continue;
-        entries.push({ key: `${e.key}|${areaIndex.get(p.area)}`, light: e.key, see: cfg.dim !== false, near: 1, polys: p.polys, share: p.share, lift, tint: color,
+        entries.push({ key: `${e.key}|${areaIndex.get(p.area)}`, light: e.key, see: cfg.dim !== false, near: 1 / spreadOf(cfg), spread: spreadOf(cfg), polys: p.polys, share: p.share, lift, tint: color,
           fade: circle ? [circle.x, circle.y, circle.r, SIMPLE.fadeFrom] : [0, 0, 0, 0], area: p.area, squares: (circle ? geo.polysArea(p.polys) : p.area.area) / (g * g) });
       }
     } catch (err) { console.error(`${MODULE_ID} | bounce | failed to plan ${e.key}`, err); }
   }
-  // Reach: how near lit ground, around walls (Spread scales it).
-  const spread = Math.max(0.2, num(sceneLook().spread, 1));
-  simpleState.near = allLit.length ? nearness(simpleState.grid, allLit, REACH.half * g * spread) : null;
+  // Reach: how near lit ground, around walls, at Spread 1 (each light's own Spread: that ^ (1 ÷ Spread), in the shader).
+  simpleState.near = allLit.length ? nearness(simpleState.grid, allLit, REACH.half * g) : null;
   setNearTexture();
   // Open doors: some of the lift on one side glows into the area behind.
   const near = simpleState.near;
   const liftAt = (area, x, y) => {
-    let lift = 0; const tint = [0, 0, 0];
+    let lift = 0, spread = 0; const tint = [0, 0, 0];
     for (const e of entries) {
       if (e.area !== area) continue;
       let b = e.lift;
       if (e.fade[2] > 0) { const t = Math.hypot(x - e.fade[0], y - e.fade[1]) / e.fade[2]; const f = Math.min(1, Math.max(0, (t - e.fade[3]) / (1 - e.fade[3]))); b *= 1 - f * f * (3 - 2 * f); }
-      if (near) b *= near.at(x, y);
-      lift += b; for (let k = 0; k < 3; k++) tint[k] += b * e.tint[k];
+      if (near) b *= Math.pow(near.at(x, y), e.near);
+      lift += b; spread += b * e.spread; for (let k = 0; k < 3; k++) tint[k] += b * e.tint[k];
     }
-    return lift > 0 ? { lift: Math.min(SIMPLE.cap, lift), tint: tint.map(v => v / lift) } : null;
+    return lift > 0 ? { lift: Math.min(SIMPLE.cap, lift), tint: tint.map(v => v / lift), spread: spread / lift } : null;
   };
   const lightEdges = walls.light.map(({ ax, ay, bx, by }) => ({ ax, ay, bx, by }));
   const doors = aw.doors.map(d => ({ ...d, open: doorOpenness(d, lightEdges.filter(s => segInBox(s, [Math.min(d.ax, d.bx), Math.min(d.ay, d.by), Math.max(d.ax, d.bx), Math.max(d.ay, d.by)], 4))) }));
-  const glows = doorGlows({ areas, doors, liftAt, Clipper, g, spread }).map(x => ({ ...x, light: `door.${x.door}`, see: true, share: 0, squares: geo.polysArea(x.polys) / (g * g) }));
+  const glows = doorGlows({ areas, doors, liftAt, Clipper, g }).map(x => ({ ...x, light: `door.${x.door}`, see: true, share: 0, squares: geo.polysArea(x.polys) / (g * g) }));
   simpleState.doors = doors.map(d => ({ id: d.id, open: +d.open.toFixed(2) }));
   setTargets([...entries, ...glows]);
   simpleState.ms = performance.now() - t0;
   log(`simple: lights=${list.length} areas=${areas.length} lifts=${entries.length} doors=${glows.length} ms=${simpleState.ms.toFixed(1)}`);
 }
+
+/** A light's Spread for Simple (its own, else the scene's / world's): 0.1 to 3. */
+const spreadOf = cfg => Math.min(3, Math.max(0.1, num(cfg?.spread, 1)));
 
 /** The reach map as a texture over the scene (one per plan). */
 function setNearTexture() {
