@@ -26,7 +26,8 @@ export const SIMPLE = {
   exp: 0.5,         // lit share's curve: a room lit through one small window still gets some
   cap: 0.6,         // the most one light may lift (a share of full light)
   fadeFrom: 0.5,    // lamps: full lift out to this share of their range, nothing at its edge
-  cutWidth: 1.5,    // px: how wide walls cut
+  cutWidth: 6,      // px: how wide walls cut (0.51.5: 1.5 before; a light's own mask lets a pixel or two of its light
+                    // past the wall it stops at, which the lifted shade beside the wall made visible as a line)
   extend: 2,        // px: walls cut a little past their ends (closes joints)
   minShare: 0.002,  // less of an area lit than this: no lift
   circleSides: 48
@@ -324,7 +325,7 @@ export function doorGlows({ areas, doors, liftAt, Clipper, g, spread = 1 }) {
     if (!(d.open > 0.01)) continue;
     const mx = (d.ax + d.bx) / 2, my = (d.ay + d.by) / 2, len = Math.hypot(d.bx - d.ax, d.by - d.ay);
     if (!(len > 1)) continue;
-    const nx = -(d.by - d.ay) / len, ny = (d.bx - d.ax) / len, off = 4;
+    const nx = -(d.by - d.ay) / len, ny = (d.bx - d.ax) / len, off = SIMPLE.cutWidth;
     const A = areaAt(areas, mx + nx * off, my + ny * off), B = areaAt(areas, mx - nx * off, my - ny * off);
     if (!A || !B || A === B) continue;
     const R0 = Math.min(DOOR.maxReach * g, Math.max(DOOR.minReach * g, len * DOOR.widthReach));
@@ -465,5 +466,7 @@ float simpleLift() {
 }
 void main() {
   float b = simpleLift() * vFlags.y;
-  gl_FragColor = vec4(clamp(b * 8.0, 0.0, 1.0), 0.0, 0.0, 1.0);
+  // Fully seen until the lift is almost nothing (0.51.5: from 1/8 before; Foundry's fog ends where seeing does, a
+  // hard, blobby edge in dim shade): the shade has faded to black by the time the fog takes over.
+  gl_FragColor = vec4(clamp(b * 40.0, 0.0, 1.0), 0.0, 0.0, 1.0);
 }`;

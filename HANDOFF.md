@@ -1,4 +1,4 @@
-# Penumbra handoff (0.51.4, 2026-12-09)
+# Penumbra handoff (0.51.5, 2026-12-09)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -206,6 +206,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 42. **0.51.3 (2026-12-09):** the user's look at 0.51.2: works, needs finessing; the alcove by the map's outer walls lifted too much (the reach map crossed walls: `areaWalls` dropped edges it couldn't match to a wall document), black at low Spread (expected). Walls found more surely; Spread per light on the sheet (Simple). If the alcove still lifts: ask for `api.bounce.diagnose().simple.walls` and `.areas`.
 
 43. **0.51.4 (2026-12-09):** 0.51.3 fixed the alcove; lines along walls left: Simple's reach map now blends per area, and the soft vision edge is pulled 1.5 px off walls (faint lines round the L room seen from afar with only a lamp north of it). **Open:** the open door into the dark lower-right room showed no glow: waiting for `api.bounce.diagnose().simple.doors` with the door open (is it listed, how open), and whether the room is in the token's sight.
+
+44. **0.51.5 (2026-12-09):** open doors counted as shut by Bounce (v14 keeps their edges; `isOpenDoorEdge`): the user's diagnose showed every door `open: 0`. Simple's areas cut 6 px at walls (lines along walls from lights' masks leaking a pixel or two), seeing full from a lift of 1/40 (the fog's blobby edge). Areas diagnose `walls.other` was 50 edges with no wall document (unknown source; they do cut areas). Waiting for the user's look.
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 

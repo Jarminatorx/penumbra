@@ -657,6 +657,17 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
   check(ours().length > 0, "back to rooms again: the planner's lights come back");
 }
 
+// 0.51.5: an open door's own edge (v14 keeps it, senses and all) isn't a wall; a shut one is; Slow Doors' doorway edges always are.
+{
+  const keepWalls = canvas.scene.walls;
+  const docs = { D1: { door: 1, ds: 1 }, D2: { door: 1, ds: 0 }, W1: { door: 0, ds: 0 } };
+  canvas.scene.walls = { get: id => docs[id] };
+  const e = id => ({ id: `wall.${id}`, a: { x: 0, y: 0 }, b: { x: 1, y: 0 }, light: 20 });
+  check(bounce.isOpenDoorEdge(e("D1")) && !bounce.isOpenDoorEdge(e("D2")) && !bounce.isOpenDoorEdge(e("W1")) && !bounce.isOpenDoorEdge({ ...e("D1"), heightBounds: { bottom: 0, top: 8 } }),
+    "an open door's edge is no wall (found by its id 'wall.<id>'); shut doors, walls and Slow Doors' doorway edges are");
+  canvas.scene.walls = keepWalls;
+}
+
 // Teardown clears.
 Hooks.callAll("canvasTearDown", canvas);
 check(ours().length === 0, "canvas tear-down removes the bounce lights");

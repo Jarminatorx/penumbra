@@ -653,12 +653,34 @@ const toHex = ([r, g, b]) => (Math.round(r * 255) << 16) | (Math.round(g * 255) 
  * top elevations) and those that stop movement. Boundaries and darkness edges
  * aren't walls here. Open doors stop neither (their edge senses are none).
  */
+/** The Wall document behind an edge (v14 wall edges: id "wall.<id>", often no `object`), or null. */
+function edgeWallDoc(edge) {
+  const direct = edge?.object?.document;
+  if (direct) return direct;
+  const raw = typeof edge?.id === "string" ? edge.id : "";
+  const id = raw.startsWith("wall.") ? raw.slice(5) : raw;
+  return (id && (canvas.scene?.walls?.get?.(id) ?? canvas.walls?.get?.(id)?.document)) || null;
+}
+
+/**
+ * An open door's own edge (0.51.5): v14 keeps it, with its senses, and its sweeps skip it because the door is
+ * open; Bounce counted it as a shut wall (no light through any open door, no door glows). Slow Doors' doorway
+ * edges (edge.heightBounds) are never skipped: they're the parts still in the way while it moves.
+ */
+export function isOpenDoorEdge(edge) {
+  if (edge?.heightBounds && typeof edge.heightBounds === "object") return false;
+  const doc = edgeWallDoc(edge);
+  const OPEN = CONST.WALL_DOOR_STATES?.OPEN ?? 1;
+  return !!doc && Number(doc.door) > 0 && Number(doc.ds) === OPEN;
+}
+
 function wallSegments(floorElev) {
   const S = CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES;
   const NONE = S.NONE ?? 0, DISTANCE = S.DISTANCE ?? 40;
   const light = [], move = [];
   for (const edge of canvas.edges?.values?.() ?? []) {
     if (!edge?.a || !edge?.b || /bound|darkness/i.test(edge.type ?? "")) continue;
+    if (isOpenDoorEdge(edge)) continue;
     const seg = { ax: edge.a.x, ay: edge.a.y, bx: edge.b.x, by: edge.b.y };
     if ((edge.move ?? NONE) !== NONE) move.push(seg);
     const l = edge.light ?? NONE;

@@ -26,7 +26,7 @@ check(areas.length === 3, `three areas (outdoors, two rooms): ${areas.length}`);
 const at = (x, y) => areas.find(a => geo.pointInPolygons(a.polys, x, y));
 const outdoors = at(100, 100), closed = at(600, 400), doored = at(1400, 400);
 check(outdoors && closed && doored && new Set([outdoors, closed, doored]).size === 3, "each place in its own area");
-check(Math.abs(outdoors.area - (2000 * 1000 - 2 * 400 * 400)) < 3000, `outdoors has the rooms as holes: ${Math.round(outdoors.area)}`);
+check(Math.abs(outdoors.area - (2000 * 1000 - 2 * 400 * 400)) < 15000, `outdoors has the rooms as holes: ${Math.round(outdoors.area)}`);
 
 // A wall joint left a hair open (2 px): still closed.
 const gapped = [seg(400, 200, 800, 200), seg(800, 200, 800, 600), seg(800, 600, 400, 600), seg(400, 600, 400, 202)];
