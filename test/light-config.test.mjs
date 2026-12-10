@@ -834,7 +834,7 @@ expect(JSON.stringify(r.tabsShown) === "[true,false,false]", `one tab shown at a
 expect(r.hint.hidden && /angle of emission/.test(r.hint.tooltip ?? ""), "core hints become (?) tooltips");
 expect(r.kit?.styles && r.kit.grid === "grid" && r.kit.collapsedHidden === true, `the panel kit's styles are in (prefix pn): sections lay out as before, collapsed sections hide (${JSON.stringify(r.kit)})`);
 expect(r.tipsOnHelp?.labels === 0 && r.tipsOnHelp.help > 5, `tooltips sit on the (?) icons only, not whole labels (${JSON.stringify(r.tipsOnHelp)})`);
-expect(JSON.stringify(r.softFields) === JSON.stringify(["flags.penumbra.shadows.mode", "flags.penumbra.shadows.bulb", "flags.penumbra.shadows.darkness"]), `Soft Shadows fields named after flags.penumbra.shadows (${r.softFields})`);
+expect(JSON.stringify(r.softFields) === JSON.stringify(["flags.penumbra.shadows.mode", "flags.penumbra.shadows.bulb", "flags.penumbra.shadows.tint"]), `Soft Shadows fields named after flags.penumbra.shadows (${r.softFields})`);
 expect(JSON.stringify(r.type) === '[["point",true],["spot",false],["directional",false]]', `Light type: Point / Spotlight / Directional, Point active (${JSON.stringify(r.type)})`);
 expect(r.fieldsetCollapsible, "core fieldsets collapse by their legend");
 expect(r.visualize.button && r.visualize.onNow && r.visualize.offAgain && r.visualize.hooks === '[["L1",true],["L1",false]]', `per-light Visualize button toggles this light only (${JSON.stringify(r.visualize)})`);

@@ -1,6 +1,6 @@
 // Node checks for scripts/bounce-simple.js (Bounce's Simple method). Run: node test/bounce-simple.test.mjs
 import { createRequire } from "node:module";
-import { simpleAreas, simplePlan, simpleLift, simpleBuffers, circlePoly, SIMPLE, simpleGrid, nearness, nearAtlas, planByCells, litCells, areaCells, doorOpenness, doorGlows, easeLifts, areaAt, DOOR } from "../scripts/bounce-simple.js";
+import { simpleAreas, simplePlan, simpleLift, simpleBuffers, circlePoly, SIMPLE, simpleGrid, nearness, nearAtlas, planByCells, litCells, areaCells, withinMap, tintLift, doorOpenness, doorGlows, easeLifts, areaAt, DOOR } from "../scripts/bounce-simple.js";
 import * as geo from "../scripts/bounce-geometry.js";
 
 const require = createRequire(import.meta.url);
@@ -94,6 +94,21 @@ check(buf.ranges.length === 2 && buf.ranges[0].start === 0 && buf.ranges[1].star
   check(at.cols === 1 && at.w === grid.w && at.h === 2 * grid.h && at.data[(grid.h * grid.w + 0) * 4] === b2.data[0] && at.data[0] === a.data[0], `two tiles, stacked when a row won't fit (${at.w}x${at.h}, ${at.cols} per row)`);
   const wide = nearAtlas([a.data, b2.data], grid);
   check(wide.cols === 2 && wide.w === 2 * grid.w && wide.data[grid.w * 4] === b2.data[0], "side by side when they fit");
+}
+
+// Shadow Tint (0.52.0): within a lamp's radius round walls (soft last 15%); a colour as lift and hue.
+{
+  const r2 = { x: 0, y: 0, width: 1000, height: 1000 };
+  const wall = [seg(300, 0, 300, 800)];
+  const ar = simpleAreas({ rect: r2, walls: wall, Clipper });
+  const grid = simpleGrid({ rect: r2, walls: wall, g: 100 });
+  const ids = areaCells(grid, ar);
+  const m = withinMap(grid, 150, 150, 400, ids);
+  check(m.at(150, 150) === 1 && m.at(150, 450) === 1 && m.at(150, 545) < 1 && m.at(150, 545) > 0 && m.at(150, 650) === 0, `within its radius, soft at the edge (${[m.at(150, 450), m.at(150, 545), m.at(150, 650)].map(v => v.toFixed(2))})`);
+  check(m.at(350, 150) === 0, "not through a wall (just past it, 200 px away in a straight line, 1200 round it)");
+  check(m.areas.size === 1, "the areas it reaches");
+  const t = tintLift("#336699");
+  check(Math.abs(t.lift - 0.6) < 1e-9 && Math.abs(t.tint[0] - 0.2 / 0.6) < 1e-9 && t.tint[2] === 1 && tintLift("#000000") === null && tintLift("") === null && tintLift("red") === null, "a tint colour: its brightest channel lifts, the rest is hue; black or junk none");
 }
 
 // Doors (0.51.2): how open, from the edges lying along the doorway.

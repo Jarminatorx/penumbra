@@ -38,7 +38,7 @@ import { goboTint } from "./gobo.js";
 import { airColor } from "./volumes.js";
 import { BounceField, fieldLightShader } from "./bounce-field.js";
 import { floorOf } from "./compat/enhanced-wall-height.js";
-import { SIMPLE, REACH, simpleAreas, simplePlan, planByCells, litCells, areaCells, simpleLift, simpleBuffers, simpleGrid, nearness, nearAtlas, doorOpenness, doorGlows, easeLifts, SIMPLE_VERT, SIMPLE_FRAG, SIMPLE_SEE_FRAG } from "./bounce-simple.js";
+import { SIMPLE, REACH, simpleAreas, simplePlan, planByCells, litCells, areaCells, withinMap, tintLift, simpleLift, simpleBuffers, simpleGrid, nearness, nearAtlas, doorOpenness, doorGlows, easeLifts, SIMPLE_VERT, SIMPLE_FRAG, SIMPLE_SEE_FRAG } from "./bounce-simple.js";
 
 const FEATURE = "bounce";
 const FLAG_KEY = "bounce";
@@ -743,6 +743,34 @@ const OURS = `${MODULE_ID}.bounce.`;
  * - Token lights, when the world's "Token lights bounce" is on.
  * A dragged light counts as its copy (core hides the light itself meanwhile).
  */
+/**
+ * The lights with a Shadow Tint (0.52.0), on the level being viewed, as emitters { key, kind, doc, source, light,
+ * tint }: any light (Bounce on or off for it), its preview winning, as emitters().
+ */
+function tintEmitters() {
+  if (typeof softHooks.shadowTintOf !== "function") return [];
+  const byKey = new Map();
+  for (const source of canvas.effects?.lightSources?.values?.() ?? []) {
+    if (!source || String(source.sourceId ?? "").startsWith(OURS)) continue;
+    if (source.isGlobal || /global/i.test(source.constructor?.name ?? "")) continue;
+    const light = source.object, doc = light?.document;
+    if (!doc) continue;
+    const key = `${doc.documentName}.${doc.id}`;
+    if (!byKey.has(key) || light.isPreview) byKey.set(key, { key, doc, source, light });
+  }
+  const out = [];
+  for (const e of byKey.values()) {
+    const { doc, source, light } = e;
+    if (source.active === false || source.data?.disabled || doc.hidden) continue;
+    const t = tintLift(softHooks.shadowTintOf(source));
+    if (!t) continue;
+    const kind = doc.documentName === "Token" ? "token" : lightKind(doc);
+    if (kind === "target" || (kind === "directional" && !light._penumbraDir)) continue;
+    out.push({ ...e, kind, tint: t });
+  }
+  return out;
+}
+
 function emitters() {
   const tokens = kindBounces("token");
   // One source per light: its preview (a drag, the sheet's live preview) wins, even when the preview says off.
@@ -1487,6 +1515,8 @@ export function init() {
     if (isLookOnly()) return out;
     if (lightKind(doc) === "directional" && isOrbiting(doc) && !this.isPreview) schedule(orbitThrottle());
     else if (lightKind(doc) === "directional" || bounceFlags(doc).on || state.sources.size) schedule();
+    // Shadow Tint (0.52.0): a tinted light (or one that was) replans Simple.
+    else if (simpleMode() && (softHooks.shadowTintOf?.(this.lightSource) || simpleState.tintLights?.has(`AmbientLight.${doc.id}`))) schedule();
     return out;
   }, path => console.error(`${MODULE_ID} | bounce | can't patch ${path}: not found`));
   Hooks.on("canvasReady", () => { floor.src = null; forgetRegions(); state.regionsKey = null; schedule(); });
@@ -1517,16 +1547,17 @@ export function init() {
     const goboKey = `flags.${MODULE_ID}.gobo.`;
     if (keys.length && keys.every(k => k.startsWith(goboKey) && !["image", "path", "strength"].includes(k.slice(goboKey.length)))) return;
     const feeds = state.plans.some(p => p.emitter === `AmbientLight.${doc.id}`);
-    if (feeds || lightKind(doc) === "directional" || bounceFlags(doc).on || foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.${FLAG_KEY}`)) schedule();
+    if (feeds || lightKind(doc) === "directional" || bounceFlags(doc).on || foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.${FLAG_KEY}`) || foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.shadows`)) schedule();
   });
   // Token lights: they move with their token (when the world's "Token lights bounce" is on).
   const tokenLit = t => { const l = t?.document?.light; return !!l && ((Number(l.dim) || 0) > 0 || (Number(l.bright) || 0) > 0); };
   const tokensOn = () => kindBounces("token");
+  const tokenTinted = t => simpleMode() && (!!softHooks.shadowTintOf?.(t?.light ?? t?.lightSource ?? { object: t }) || simpleState.tintLights?.has(`Token.${t?.document?.id}`));
   Hooks.on("refreshToken", (token, flags) => {
-    if (!tokensOn() || !tokenLit(token)) return;
+    if ((!tokensOn() || !tokenLit(token)) && !tokenTinted(token)) return;
     if (!flags || flags.refreshPosition || flags.refreshElevation || flags.refreshState) schedule();
   });
-  Hooks.on("updateToken", doc => { if (tokensOn() && (doc.light || state.sources.size)) schedule(); });
+  Hooks.on("updateToken", (doc, changes) => { if ((tokensOn() && (doc.light || state.sources.size)) || foundry.utils.hasProperty(changes ?? {}, `flags.${MODULE_ID}.shadows`) || tokenTinted(doc.object)) schedule(); });
   for (const h of ["createToken", "deleteToken"]) Hooks.on(h, () => { if (tokensOn()) schedule(); });
   // The scene's own bounce settings (its config sheet).
   Hooks.on("updateScene", (scene, changes) => {
@@ -1643,8 +1674,10 @@ function areaWalls() {
 function rebuildSimple() {
   const Clipper = globalThis.ClipperLib;
   const list = Clipper ? emitters() : [];
+  const tinted = Clipper ? tintEmitters() : [];
   const t0 = performance.now();
-  if (!list.length) { setTargets([]); simpleState.ms = 0; return; }
+  simpleState.tintLights = new Set(tinted.map(e => e.key));
+  if (!list.length && !tinted.length) { setTargets([]); simpleState.ms = 0; return; }
   const g = canvas.dimensions.size, rect = canvas.dimensions.sceneRect, floorElev = levelBottom();
   const aw = areaWalls();
   const key = `${canvas.scene?.id}|${canvas.level?.id ?? ""}|${rect.width}x${rect.height}|${polySig(aw.walls.flatMap(w => [w.ax, w.ay, w.bx, w.by]))}`;
@@ -1700,11 +1733,38 @@ function rebuildSimple() {
       }
     } catch (err) { console.error(`${MODULE_ID} | bounce | failed to plan ${e.key}`, err); }
   }
+  // Shadow Tint (0.52.0): a flat colour in the places a light reaches (a directional light: the areas it lands in; a
+  // lamp: within its radius, round walls). Look only (not lit for the rules), no door glows.
+  for (const e of tinted) {
+    try {
+      let tk = performance.now();
+      if (e.kind === "directional") {
+        const lit = fieldDirectionalLit(e, { stale: wallsBusyFor() > 0 }) ?? [];
+        const litC = litCells(simpleState.grid, lit);
+        for (const p of planByCells({ grid: simpleState.grid, ids: simpleState.ids, areas, litC })) {
+          const i = areaIndex.get(p.area);
+          entries.push({ key: `tint|${e.key}|${i}`, light: `tint.${e.key}`, isTint: true, dim: false, near: 0, areaId: i + 1, polys: p.polys, share: p.share, lift: e.tint.lift, tint: e.tint.tint, fade: [0, 0, 0, 0], area: p.area, squares: p.area.area / (g * g) });
+        }
+      } else {
+        const d = e.source.data ?? {};
+        const r = Math.max(Number(d.dim) || 0, Number(d.bright) || 0, Number(d.radius) || 0, e.source.radius || 0);
+        if (!(r > 0)) continue;
+        const m = withinMap(simpleState.grid, d.x, d.y, r, simpleState.ids);
+        simpleState.nearMaps.set(`tint.${e.key}`, m);
+        for (const id of m.areas) {
+          const a = areas[id - 1];
+          if (!a) continue;
+          entries.push({ key: `tint|${e.key}|${id - 1}`, light: `tint.${e.key}`, isTint: true, dim: false, near: 1, nearMap: m, areaId: id, polys: a.polys, share: 0, lift: e.tint.lift, tint: e.tint.tint, fade: [0, 0, 0, 0], area: a, squares: a.area / (g * g) });
+        }
+      }
+      tm.tint = (tm.tint ?? 0) + performance.now() - tk;
+    } catch (err) { console.error(`${MODULE_ID} | bounce | shadow tint failed for ${e.key}`, err); }
+  }
   // Open doors: some of the lift on one side glows into the area behind.
   const liftAt = (area, x, y) => {
     let lift = 0, spread = 0; const tint = [0, 0, 0];
     for (const e of entries) {
-      if (e.area !== area) continue;
+      if (e.area !== area || e.isTint) continue;
       let b = e.lift;
       if (e.fade[2] > 0) { const t = Math.hypot(x - e.fade[0], y - e.fade[1]) / e.fade[2]; const f = Math.min(1, Math.max(0, (t - e.fade[3]) / (1 - e.fade[3]))); b *= 1 - f * f * (3 - 2 * f); }
       if (e.nearMap) b *= e.nearMap.at(x, y);
@@ -1721,7 +1781,7 @@ function rebuildSimple() {
   let tb = performance.now();
   setTargets([...entries, ...glows]);
   simpleState.ms = performance.now() - t0;
-  simpleState.timing = Object.fromEntries(Object.entries({ ...tm, other: tb - t0 - tm.areas - tm.lit - tm.near - tm.plan, build: performance.now() - tb }).map(([k, v]) => [k, +v.toFixed(1)]));
+  simpleState.timing = Object.fromEntries(Object.entries({ ...tm, other: tb - t0 - tm.areas - tm.lit - tm.near - tm.plan - (tm.tint ?? 0), build: performance.now() - tb }).map(([k, v]) => [k, +v.toFixed(1)]));
   log(`simple: lights=${list.length} areas=${areas.length} lifts=${entries.length} doors=${glows.length} ms=${simpleState.ms.toFixed(1)}`);
 }
 

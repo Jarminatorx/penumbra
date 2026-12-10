@@ -222,7 +222,7 @@ export function litCells(grid, polys) {
  * How near lit ground each cell is, around walls: 0.5 ^ (distance ÷ half), from the cells the lights land on
  * (8 neighbours, never across a wall). Returns { data: Uint8Array RGBA (R), w, h, at(x, y) }.
  */
-export function nearness(grid, lit, half, areas = null, maxDist = Infinity, litC = null) {
+export function nearness(grid, lit, half, areas = null, maxDist = Infinity, litC = null, valueOf = null) {
   const { w, h, right, down, cell, rect } = grid, n = w * h;
   const dist = new Float32Array(n).fill(Infinity);
   const src = litC ?? litCells(grid, lit);
@@ -275,7 +275,8 @@ export function nearness(grid, lit, half, areas = null, maxDist = Infinity, litC
   // areas: the areas (their cells worked out here), or their cells already (areaCells).
   const ids = !areas ? null : areas instanceof Uint16Array ? areas : areaCells(grid, areas);
   for (let c = 0; c < n; c++) {
-    const v = Number.isFinite(dist[c]) ? Math.pow(0.5, dist[c] / halfCells) : 0;
+    // valueOf(distance px) → 0–1 (0.52.0: Shadow Tint's "within its radius"); else halving every `half`.
+    const v = !Number.isFinite(dist[c]) ? 0 : valueOf ? valueOf(dist[c] * cell) : Math.pow(0.5, dist[c] / halfCells);
     data[c * 4] = Math.round(v * 255); data[c * 4 + 3] = 255;
     // G: the walls on this cell's right (1) and lower (2) sides, × 64; B: its area (1–255, 0 none), so the shader
     // blends only cells it can reach without crossing a wall (0.51.6: within one area a wall with the same area on
@@ -354,6 +355,30 @@ export function planByCells({ grid, ids, areas, litC, circle = null }) {
     out.push({ polys: areas[id - 1].polys, share, area: areas[id - 1] });
   }
   return out;
+}
+
+/**
+ * Shadow Tint (0.52.0): within a radius of a point, measured round walls (the cells reachable from the point's cell
+ * within r), with a soft last 15%: { data (a reach-map tile), at, areas: Set of area ids reached }.
+ */
+export function withinMap(grid, x, y, r, ids) {
+  const src = new Uint8Array(grid.w * grid.h);
+  const i = Math.floor((x - grid.rect.x) / grid.cell), j = Math.floor((y - grid.rect.y) / grid.cell);
+  if (i >= 0 && j >= 0 && i < grid.w && j < grid.h) src[j * grid.w + i] = 1;
+  const k = d => { const t = Math.min(1, Math.max(0, (d - 0.85 * r) / (0.15 * r))); return 1 - t * t * (3 - 2 * t); };
+  const m = nearness(grid, null, 1, ids, r + grid.cell, src, k);
+  const reached = new Set();
+  for (let c = 0; c < grid.w * grid.h; c++) if (m.data[c * 4] > 0 && ids?.[c]) reached.add(ids[c]);
+  m.areas = reached;
+  return m;
+}
+
+/** A Shadow Tint colour "#rrggbb" as { lift (its brightest channel), tint (the colour at full) }, or null. */
+export function tintLift(hex) {
+  const n = /^#[0-9a-f]{6}$/i.test(hex ?? "") ? Number.parseInt(hex.slice(1), 16) : NaN;
+  if (!Number.isFinite(n)) return null;
+  const c = [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255], m = Math.max(...c);
+  return m > 0 ? { lift: m, tint: c.map(v => v / m) } : null;
 }
 
 /* ---- Doors (0.51.2): an open door passes some lift into the next area ---- */

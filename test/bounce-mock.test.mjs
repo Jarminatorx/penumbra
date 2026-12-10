@@ -692,6 +692,38 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
   check(ours().length > 0, "back to rooms again: the planner's lights come back");
 }
 
+// 0.52.0: Shadow Tint. A light's tint (through Soft Shadows' config: here a stand-in reading its flag) fills, look
+// only, where it reaches: the directional light's areas, the lamp within its radius round walls. Not lit for the rules.
+{
+  const st = bounce._simple.simpleState;
+  const box = { children: [], addChild(m) { if (m.parent) m.parent.removeChild(m); this.children.push(m); m.parent = this; return m; }, removeChild(m) { this.children = this.children.filter(c => c !== m); m.parent = null; } };
+  canvas.effects.illumination = { lights: box };
+  canvas.scene.walls = walls().map((w, i) => ({ id: `w${i}`, door: w.kind === "door" || w.kind === "open" ? 1 : 0, c: [w.ax, w.ay, w.bx, w.by] }));
+  softHooks.shadowTintOf = src => src?.object?.document?.flags?.penumbra?.shadows?.tint ?? "";
+  await game.settings.set("penumbra", "bounce.method", "simple");
+  registered["bounce.method"].onChange?.("simple");
+  lampDoc.flags.penumbra.bounce = { on: false };
+  lampDoc.flags.penumbra.shadows = { tint: "#336699" };
+  canvas.effects.lightSources.set("AmbientLight.lamp", lamp.lightSource);
+  api.refresh();
+  const lampTint = st.entries.filter(e => e.light === "tint.AmbientLight.lamp");
+  check(lampTint.length >= 1 && lampTint.every(e => e.isTint && !e.dim && Math.abs(e.lift - 0.6) < 1e-9 && e.tint[2] === 1 && e.nearMap) && st.nearMaps.has("tint.AmbientLight.lamp"),
+    `shadow tint: a lamp (Bounce off for it) fills where it reaches, its colour as lift and hue, within its radius (${lampTint.length})`);
+  const m = st.nearMaps.get("tint.AmbientLight.lamp"), x = lamp.lightSource.data.x, y = lamp.lightSource.data.y;
+  check(m.at(x, y) === 1 && !bounce._simple.simpleLitAt(x + 1, y + 1) || st.entries.some(e => !e.isTint && e.dim && e.area === lampTint[0].area), "shadow tint: look only (not lit for the rules)");
+  dirDoc.flags.penumbra.shadows = { tint: "#202020" };
+  api.refresh();
+  const dirTint = st.entries.filter(e => e.light === "tint.AmbientLight.dir");
+  check(dirTint.length > 0 && dirTint.every(e => e.near === 0 && Math.abs(e.lift - 0x20 / 255) < 1e-9), `shadow tint: a directional light's in every area it lands in, flat (${dirTint.length})`);
+  delete dirDoc.flags.penumbra.shadows; delete lampDoc.flags.penumbra.shadows;
+  api.refresh();
+  check(!st.entries.some(e => e.isTint), "shadow tint: gone when cleared");
+  await game.settings.set("penumbra", "bounce.method", "rooms");
+  registered["bounce.method"].onChange?.("rooms");
+  softHooks.shadowTintOf = null;
+  delete canvas.effects.illumination; delete canvas.scene.walls;
+}
+
 // 0.51.5: an open door's own edge (v14 keeps it, senses and all) isn't a wall; a shut one is; Slow Doors' doorway edges always are.
 {
   const keepWalls = canvas.scene.walls;

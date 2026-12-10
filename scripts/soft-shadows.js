@@ -38,7 +38,7 @@
  * Bounce's emission and the soft vision edge), static penumbraSizeUnit = "deg" (bulb size as an angle).
  *
  * Settings: softShadows.* (see registerSettings). Per light:
- *   flags.penumbra.shadows = { mode, size, darkness } on Ambient Lights and Tokens
+ *   flags.penumbra.shadows = { mode, bulb, size, tint } on Ambient Lights and Tokens
  *   (was flags["penumbra-soft-shadows"].shadows; still read as a fallback).
  *
  * Targets Foundry v14 only.
@@ -126,13 +126,9 @@ export function registerSettings() {
     scope: "world", config: true, type: Number, default: 0,
     onChange: reinit
   });
-  game.settings.register(MODULE_ID, S("shadowStrength"), {
-    name: "PENUMBRA.SoftShadows.ShadowStrength.Name",
-    hint: "PENUMBRA.SoftShadows.ShadowStrength.Hint",
-    scope: "world", config: true, type: Number, default: 1,
-    range: { min: 0, max: 1, step: 0.05 },
-    onChange: reinit
-  });
+  // Shadow Darkness is gone (0.52.0: shadows are all of a light's light kept out; Shadow Tint lifts them instead).
+  // Kept registered, hidden, for the migration from the standalone module (it writes it).
+  game.settings.register(MODULE_ID, S("shadowStrength"), { scope: "world", config: false, type: Number, default: 1 });
   // Keybindings can only be registered during init; inert while the feature is off.
   game.keybindings.register(MODULE_ID, "softShadowsToggle", {
     name: "PENUMBRA.SoftShadows.Toggle",
@@ -194,6 +190,8 @@ export function init() {
   };
   // For Bounce: when an edge last moved or appeared (any module, any cause), to wait for walls to settle.
   softHooks.edgesMovedAt = () => edgeMotion.lastMoved;
+  // For Bounce (0.52.0): a light's Shadow Tint, the sheet's live preview first ("" none).
+  softHooks.shadowTintOf = source => { try { return lightConfig(source).tint ?? ""; } catch { return ""; } };
   active = true;
 }
 
@@ -404,7 +402,7 @@ function installHooks() {
  * usual); closing without saving drops the preview and puts the saved values
  * back.
  */
-const PREVIEW_KEYS = new Set(["thisClient", "bulbSize", "directionalSize", "wallHeight", "shadowStrength"].map(S));
+const PREVIEW_KEYS = new Set(["thisClient", "bulbSize", "directionalSize", "wallHeight"].map(S));
 let previewScheduled = false;
 
 function schedulePreviewRefresh() {
@@ -445,10 +443,10 @@ function onSettingsInput(event) {
 /*
  * Each Ambient Light and each Token (for its own light) can override the
  * world defaults, in one flags object:
- *   flags.penumbra.shadows = { mode, size, darkness }
+ *   flags.penumbra.shadows = { mode, bulb, size, tint }
  *   mode: "default" (follow the world setting) | "on" | "off"
  *   size: bulb radius in grid units, or null (default)
- *   darkness: 0..1, or null (default)
+ *   tint: Shadow Tint, "#rrggbb" or "" (0.52.0; darkness, before, is no longer read)
  * Lights with soft shadows off behave exactly as in core Foundry; in the
  * a viewer sees them lit inside their own (hard) shape.
  */
@@ -483,6 +481,12 @@ function bulbFromFlags(f) {
 /** The smallest bulb (0.39): a radius in grid units (lamps, spotlights), an angular radius (directional lights). */
 export const MIN_BULB = 0.01, MIN_BULB_DEG = 0.02;
 
+/** A Shadow Tint value as "#rrggbb", or "" (none: blank, or black). */
+export function tintOf(v) {
+  const t = typeof v === "string" ? v.trim().toLowerCase() : "";
+  return /^#[0-9a-f]{6}$/.test(t) && t !== "#000000" ? t : "";
+}
+
 /** still: without Breathe's swing (a gobo's blur follows the bulb as set, not every step of a breath). */
 function lightConfig(source, { still = false } = {}) {
   const doc = lightDocument(source);
@@ -499,7 +503,10 @@ function lightConfig(source, { still = false } = {}) {
     // At least a tiny bulb (0.39): 0 used to switch the light's soft shadows off (back to Foundry's hard ones, which
     // look nothing like the soft ones); now it's the sharpest soft shadow, a touch sharper than the smallest step.
     size: Math.max(angular ? MIN_BULB_DEG : MIN_BULB, Math.max(0, angular ? num(f.size, Number(setting("directionalSize")) || 0) : bulbFromFlags(f)) * (doc && !still ? scalesFor(doc).bulb : 1)),
-    darkness: Math.min(1, Math.max(0, num(f.darkness, Number(setting("shadowStrength")) || 0)))
+    // 0.52.0: always 1 (Shadow Darkness removed: below 1 it let a light's light through walls).
+    darkness: 1,
+    // Shadow Tint (0.52.0): a colour lifting this light's shade (drawn by Bounce's Simple method), "" none.
+    tint: tintOf(f.tint)
   };
   // A source may fix some of it (Bounce: its walls always stop it fully).
   const own = typeof source?._penumbraSoftOverrides === "function" ? source._penumbraSoftOverrides(cfg) : null;
@@ -533,7 +540,7 @@ export function buildSheetSection(doc, ui) {
       ${ui.row(L("Mode"), L("ModeHint"), ui.select(flagField(`${FLAG_KEY}.mode`), f.mode === "off" ? "off" : "default",
         [["default", L("On")], ["off", L("Off")]]))}
       ${ui.row(size.label, size.hint, ui.range(flagField(`${FLAG_KEY}.${sizeKey}`), val(sizeVal), 0, size.max, size.step, size.unit, { placeholder: size.placeholder }), { cls: "pn-needs-on" })}
-      ${ui.row(L("Darkness"), L("DarknessHint"), ui.range(flagField(`${FLAG_KEY}.darkness`), val(f.darkness), 0, 1, 0.05, "", { placeholder: setting("shadowStrength") }), { cls: "pn-needs-on" })}
+      ${ui.row(L("Tint"), L("TintHint"), tintField(flagField(`${FLAG_KEY}.tint`), tintOf(f.tint), L("TintNone")))}
     </div>
     <p class="pn-note pn-cone-note" hidden><i class="fa-solid fa-circle-info"></i>${L("ConeNote")}</p>`;
 
@@ -555,6 +562,12 @@ export function buildSheetSection(doc, ui) {
   return fieldset;
 }
 
+/** Shadow Tint's colour field: core's <color-picker> when there is one (blank = none), else text and a swatch. */
+function tintField(name, value, none) {
+  if (globalThis.customElements?.get?.("color-picker")) return `<color-picker name="${name}" value="${value}" placeholder="${none}"></color-picker>`;
+  return `<input type="text" name="${name}" value="${value}" placeholder="${none}">`;
+}
+
 /** Sheets whose Preview switch is off (light-config.js): no live preview from them. */
 const previewOff = new Set();
 
@@ -570,7 +583,8 @@ export function setSheetPreview(doc, on) {
 function readSheet(root) {
   const get = k => root.querySelector(`[name="${flagField(`${FLAG_KEY}.${k}`)}"]`);
   const num = el => (el && el.value !== "" && Number.isFinite(Number(el.value)) ? Number(el.value) : null);
-  return { mode: get("mode")?.value ?? "default", size: num(get("size")), bulb: num(get("bulb")), darkness: num(get("darkness")) };
+  const tintEl = get("tint"), tintText = tintEl?.querySelector?.('input[type="text"]');
+  return { mode: get("mode")?.value ?? "default", size: num(get("size")), bulb: num(get("bulb")), tint: (tintText ? tintText.value : tintEl?.value) ?? "" };
 }
 
 function refreshLights() {

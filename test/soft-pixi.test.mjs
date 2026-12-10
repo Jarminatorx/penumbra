@@ -308,11 +308,19 @@ const result = await page.evaluate(async () => {
     sel.value = "off";
     sel.dispatchEvent(new Event("change", { bubbles: true }));
     out.sheet.previewOff = api.config(tok).on === false;
-    out.sheet.dimmedWhenOff = form.querySelectorAll(".pn-needs-on.pn-na").length === 2;
+    out.sheet.dimmedWhenOff = form.querySelectorAll(".pn-needs-on.pn-na").length === 1;
+    out.sheet.noDarkness = !form.querySelector('[name="flags.penumbra.shadows.darkness"]');
     const size = form.querySelector('input[name="flags.penumbra.shadows.bulb"]');
     sel.value = "on"; size.value = "3";
     size.dispatchEvent(new Event("input", { bubbles: true }));
     out.sheet.previewSize = api.config(tok).size;
+    // Shadow Tint (0.52.0): previewed from the sheet, black or junk is none.
+    const tintEl = form.querySelector('[name="flags.penumbra.shadows.tint"]');
+    out.sheet.tintField = !!tintEl;
+    tintEl.value = "#336699"; tintEl.dispatchEvent(new Event("input", { bubbles: true }));
+    out.sheet.tintPreview = api.config(tok).tint;
+    tintEl.value = "#000000"; tintEl.dispatchEvent(new Event("input", { bubbles: true }));
+    out.sheet.tintBlack = api.config(tok).tint;
     Hooks.callAll("closeTokenConfig", { document: tok.object.document });
     out.sheet.afterClose = api.config(tok);
     // The standalone module's per-light flags are still read until migrated.
@@ -714,9 +722,11 @@ expect(result.finite?.near > 0.95 && result.finite.mid > 0.6 && result.finite.be
 }
 expect(result.token?.near > 0.95 && result.token.beyond < 0.05 && result.token.heights?.z === 5 && result.token.heights?.tokenHeight === 5 && result.token.wall?.kind === "finite top",
   `token light at the top of the token (5 ft): a 2 ft wall casts a short shadow (${JSON.stringify(result.token)})`);
+expect(result.sheet?.tintField && result.sheet.tintPreview === "#336699" && result.sheet.tintBlack === "" && result.sheet.noDarkness && result.sheet.legacy?.darkness === 1,
+  `Shadow Tint on the sheet (previewed; black is none); Shadow Darkness gone (always 1, an old saved value ignored) (${JSON.stringify(result.sheet)})`);
 expect(result.sheet?.section && result.sheet.before === true && result.sheet.previewOff && result.sheet.dimmedWhenOff && result.sheet.previewSize === 1.5 && result.sheet.afterClose?.mode === "default",
   `per-light sheet section (flags.penumbra.shadows): in the Light tab, live preview (off dims size/darkness, size), dropped on close (${JSON.stringify(result.sheet)})`);
-expect(result.sheet?.legacy?.mode === "on" && result.sheet.legacy.size === 2 && result.sheet.legacy.darkness === 0.5 && result.sheet.ownWins?.mode === "off",
+expect(result.sheet?.legacy?.mode === "on" && result.sheet.legacy.size === 2 && result.sheet.ownWins?.mode === "off",
   `standalone module's flags["penumbra-soft-shadows"].shadows still read; flags.penumbra.shadows wins (${JSON.stringify([result.sheet?.legacy, result.sheet?.ownWins])})`);
 expect(result.hang?.under < 0.05 && result.hang.beyond > 0.95 && result.hang.z === 20 && result.hang.wall?.bounds === "wall-height" && /hanging/.test(result.hang.wall?.kind ?? ""),
   `v14 edge id "wall.<id>" → Wall → WallHeight.getWallBounds: hanging wall 8–33 ft lets light under it near the wall, shadow further out; light elevation from its document (${JSON.stringify(result.hang)})`);
