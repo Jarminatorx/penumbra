@@ -1,4 +1,4 @@
-# Penumbra handoff (0.51.9, 2026-12-09)
+# Penumbra handoff (0.51.10, 2026-12-09)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -216,6 +216,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 47. **0.51.8 (2026-12-09):** the user: 0.51.7 doors work, no bleeding, no glow edges. A light outside the walls lifted the L room: one shared reach map. Now a map per light (an atlas texture). Waiting for the user's look. Still open from before: tokens in lifted shade not revealed; making Simple the only method (removing the light field and Rooms).
 
 48. **0.51.9 (2026-12-09):** the user's 3000-wall test: Simple much faster (40+ fps; ~55 with Bounce off) but a plan took 1.2 s. Plans by grid cells, triangles kept, a directional light's lit area kept. Waiting for the user's `diagnose().simple.timing` / `lastMs` and fps. Then: the go-ahead to remove the light field and Rooms (not started; the user to say).
+
+49. **0.51.10 (2026-12-09):** the user holds removing the light field / Rooms (no speed gain, keep the code). Step 3 done: tokens in Simple's lifted shade count as lit (testInsideLight); Dim light is rules only, the look is always seen. To check in Foundry: a token in lifted shade seen by another token, hidden with that light's Dim light off; whether Foundry re-tests tokens when the bounce changes (else they update when something moves). The user tests 0.51.9's timing in the morning. Next on the list: step 4 Shadow Darkness below 1 from Simple's spread; then spotlight gobos more additive, the gobo bulb blur, calendar, holograms.
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 

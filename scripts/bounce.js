@@ -1470,6 +1470,12 @@ export function buildSceneSection(scene, ui) {
 /* -------------------------------------------- */
 
 export function init() {
+  // Tokens in Simple's lifted shade count as lit (0.51.10): Foundry asks this for each token it may show.
+  wrapPath("foundry.canvas.groups.EffectsCanvasGroup.prototype.testInsideLight", function (wrapped, point, ...rest) {
+    const lit = wrapped(point, ...rest);
+    if (lit || !active || !point) return lit;
+    try { return simpleLitAt(point.x, point.y); } catch { return lit; }
+  }, path => console.warn(`${MODULE_ID} | bounce | ${path} not found: tokens in bounce light aren't revealed`));
   debug = debugOn();
   Hooks.on("penumbraDebug", v => { debug = v; if (active) schedule(); });
   const P = "foundry.canvas.placeables.AmbientLight.prototype";
@@ -1689,7 +1695,7 @@ function rebuildSimple() {
       for (const p of plan) {
         const lift = simpleLift(p.share, strength, gain);
         if (!(lift > 0.003)) continue;
-        entries.push({ key: `${e.key}|${areaIndex.get(p.area)}`, light: e.key, see: cfg.dim !== false, near: 1, nearMap, spread: spreadOf(cfg), areaId: areaIndex.get(p.area) + 1, polys: p.polys, share: p.share, lift, tint: color,
+        entries.push({ key: `${e.key}|${areaIndex.get(p.area)}`, light: e.key, dim: cfg.dim !== false, near: 1, nearMap, spread: spreadOf(cfg), areaId: areaIndex.get(p.area) + 1, polys: p.polys, share: p.share, lift, tint: color,
           fade: [0, 0, 0, 0], area: p.area, squares: p.area.area / (g * g) });
       }
     } catch (err) { console.error(`${MODULE_ID} | bounce | failed to plan ${e.key}`, err); }
@@ -1710,7 +1716,7 @@ function rebuildSimple() {
   // raised: light passes under it) lies along the doorway too, and counted as shutting every door.
   const lightEdges = walls.light.filter(w => !(Number.isFinite(w.bottom) && w.bottom > floorElev + 0.01)).map(({ ax, ay, bx, by }) => ({ ax, ay, bx, by }));
   const doors = aw.doors.map(d => ({ ...d, open: doorOpenness(d, lightEdges.filter(s => segInBox(s, [Math.min(d.ax, d.bx), Math.min(d.ay, d.by), Math.max(d.ax, d.bx), Math.max(d.ay, d.by)], 4))) }));
-  const glows = doorGlows({ areas, doors, liftAt, Clipper, g }).map(x => ({ ...x, light: `door.${x.door}`, see: true, share: 0, squares: geo.polysArea(x.polys) / (g * g) }));
+  const glows = doorGlows({ areas, doors, liftAt, Clipper, g }).map(x => ({ ...x, light: `door.${x.door}`, dim: true, share: 0, squares: geo.polysArea(x.polys) / (g * g) }));
   simpleState.doors = doors.map(d => ({ id: d.id, open: +d.open.toFixed(2) }));
   let tb = performance.now();
   setTargets([...entries, ...glows]);
@@ -1823,6 +1829,32 @@ function simpleTick() {
   if (canvas?.masks?.vision) canvas.masks.vision.renderDirty = true;
 }
 
+/**
+ * Is this point lit by Simple's bounce, for the game's rules (0.51.10)? Tokens standing in lifted shade are seen
+ * (Foundry's light test, testInsideLight). Only lights with Dim light on count; the look doesn't depend on it.
+ * Lit where the lift is enough to be seen (as the seeing mesh: 1/80 and up, half seen).
+ */
+export const SEEN_LIFT = 1 / 80;
+function simpleLitAt(x, y) {
+  const grid = simpleState.grid, ids = simpleState.ids;
+  if (!simpleMode() || !grid || !ids || !simpleState.entries.length) return false;
+  const i = Math.floor((x - grid.rect.x) / grid.cell), j = Math.floor((y - grid.rect.y) / grid.cell);
+  if (i < 0 || j < 0 || i >= grid.w || j >= grid.h) return false;
+  const area = simpleState.areas?.[ids[j * grid.w + i] - 1];
+  if (!area) return false;
+  let b = 0;
+  for (const e of simpleState.entries) {
+    if (!e.dim || e.area !== area) continue;
+    let v = e.lift;
+    const f = e.fade;
+    if (f?.[2] > 0) { const t = Math.min(1, Math.max(0, (Math.hypot(x - f[0], y - f[1]) / f[2] - f[3]) / (1 - f[3]))); v *= 1 - t * t * (3 - 2 * t); }
+    if (e.nearMap) v *= e.nearMap.at(x, y);
+    b += v;
+    if (b >= SEEN_LIFT) return true;
+  }
+  return false;
+}
+
 /** Into Foundry's vision (its lights' part, under the sight mask), once per vision Foundry builds. */
 function placeSee() {
   const s = simpleState.see, light = canvas?.visibility?.vision?.light;
@@ -1874,4 +1906,4 @@ function resetSimple() {
 /** For tests: the field mode's inputs and state. */
 export const _field = { fieldLights, fieldWalls, fieldState, markFieldDirty, fieldTick, fieldLook, fieldRes };
 /** For tests: the Simple method's state. */
-export const _simple = { simpleState, rebuildSimple, placeSimple, simpleTick, areaWalls };
+export const _simple = { simpleState, rebuildSimple, placeSimple, simpleTick, areaWalls, simpleLitAt };

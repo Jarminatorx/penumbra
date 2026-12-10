@@ -330,7 +330,7 @@
   "PENUMBRA.Bounce.Feature.Short": "Light landing on the floor",
   "PENUMBRA.Bounce.Section": "Bounce",
   "PENUMBRA.Bounce.Dim": "Dim light",
-  "PENUMBRA.Bounce.DimHint": "Rooms and Simple methods (the light field is drawn only). Rooms: the bounce area counts as dim light for vision, stealth and light-level automation, not bright; an area fed by several lights is dim if any of them has this on. Simple: players see and explore the lifted shade (tokens standing in it aren't revealed by it yet).",
+  "PENUMBRA.Bounce.DimHint": "Rules only (the look is the same either way). On: the bounce counts as dim light for the game's rules: a token standing in it can be seen (Simple and Rooms), and for Rooms, stealth and light-level automation too. An area fed by several lights counts if any of them has this on. The light field doesn't count as light for the rules.",
   "PENUMBRA.Bounce.On": "Bounce",
   "PENUMBRA.Bounce.OnHint": "Default: as this kind of light does in this scene (Scene config → Penumbra), or else in the world's settings. On / Off: this light always / never bounces. The light landing on the floor bounces into the shade around it, held in by walls and tinted by the floor.",
   "PENUMBRA.Bounce.Method.Name": "Bounce Method",

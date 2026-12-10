@@ -74,7 +74,7 @@ globalThis.PIXI = {
 
 class AmbientLight { initializeLightSource() { this.inits = (this.inits ?? 0) + 1; } }
 globalThis.foundry = {
-  canvas: { sources: { PointLightSource }, placeables: { AmbientLight } },
+  canvas: { sources: { PointLightSource }, placeables: { AmbientLight }, groups: { EffectsCanvasGroup: class { testInsideLight() { return false; } } } },
   utils: { hasProperty: (o, p) => p.split(".").reduce((a, k) => (a == null ? undefined : a[k]), o) !== undefined }
 };
 
@@ -653,14 +653,30 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
   api.refresh();
   check(api.diagnose().simple.doors.length === aw.doors.length, `simple: diagnose lists the doors and how open (${JSON.stringify(api.diagnose().simple.doors)})`);
   check(api.diagnose().simple?.seen === true, "simple: diagnose says it's seen");
-  // Dim light off on the light: drawn, not seen.
-  dirDoc.flags.penumbra.bounce.dim = false;
-  api.refresh();
-  const fl = st.mesh.geometry.attrs.aFlags.v, seenV = fl.filter((v, i) => i % 3 === 1 && v > 0).length, allV = fl.length / 3;
-  check(st.entries.some(e => e.light === "AmbientLight.dir" && e.see === false) && seenV < allV, `simple: Dim light off: that light drawn only, not seen (${seenV} of ${allV} vertices seen)`);
-  delete dirDoc.flags.penumbra.bounce.dim;
-  api.refresh();
-  check(st.see && seeBox.children.includes(st.see), "simple: Dim light back on: seen again");
+  // 0.51.10: Dim light is rules only. A point the directional light's bounce lifts (its own lit ground, in an area it
+  // lifts) counts as lit for Foundry's light test (tokens there are seen); with Dim light off it doesn't, and the
+  // look (drawn and seen) stays the same.
+  {
+    const EG = foundry.canvas.groups.EffectsCanvasGroup, eg = new EG();
+    const grid = st.grid, ids = st.ids, map = st.nearMaps.get("AmbientLight.dir");
+    const dirAreas = new Set(st.entries.filter(e => e.light === "AmbientLight.dir").map(e => e.area));
+    let pt = null;
+    for (let c = 0; c < grid.w * grid.h && !pt; c++) if (map.data[c * 4] === 255 && dirAreas.has(st.areas[ids[c] - 1])) pt = { x: grid.rect.x + (c % grid.w + 0.5) * grid.cell, y: grid.rect.y + (Math.floor(c / grid.w) + 0.5) * grid.cell };
+    const far = { x: -1e6, y: -1e6 };
+    const litOn = !!pt && eg.testInsideLight(pt, 0), farLit = eg.testInsideLight(far, 0);
+    const flagsOn = [...st.mesh.geometry.attrs.aFlags.v];
+    dirDoc.flags.penumbra.bounce.dim = false;
+    api.refresh();
+    // (other lights may lift the same spot: count only this light's part)
+    const onlyDir = st.entries.filter(e => e.area && e.light !== "AmbientLight.dir" && e.dim).every(e => !dirAreas.has(e.area));
+    const litOff = !!pt && eg.testInsideLight(pt, 0);
+    const seenAll = (v => v.filter((x, i) => i % 4 === 1).every(x => x === 1))(st.mesh.geometry.attrs.aFlags.v);
+    check(litOn && !farLit && !litOff && seenAll && flagsOn.filter((x, i) => i % 4 === 1).every(x => x === 1),
+      `simple: tokens in bounce light count as lit (Foundry's light test), not with Dim light off; the look the same either way (${JSON.stringify({ pt: !!pt, litOn, farLit, litOff, onlyDir, seenAll })})`);
+    delete dirDoc.flags.penumbra.bounce.dim;
+    api.refresh();
+  }
+  check(st.see && seeBox.children.includes(st.see), "simple: seen (after the Dim light round)");
   seeBox.children = []; st.see.parent = null;
   Hooks.callAll("sightRefresh");
   check(seeBox.children.includes(st.see), "simple: back into a vision Foundry rebuilt");
