@@ -1,6 +1,6 @@
 // Node checks for scripts/bounce-simple.js (Bounce's Simple method). Run: node test/bounce-simple.test.mjs
 import { createRequire } from "node:module";
-import { simpleAreas, simplePlan, simpleLift, simpleBuffers, circlePoly, SIMPLE, simpleGrid, nearness, nearAtlas, doorOpenness, doorGlows, easeLifts, areaAt, DOOR } from "../scripts/bounce-simple.js";
+import { simpleAreas, simplePlan, simpleLift, simpleBuffers, circlePoly, SIMPLE, simpleGrid, nearness, nearAtlas, planByCells, litCells, areaCells, doorOpenness, doorGlows, easeLifts, areaAt, DOOR } from "../scripts/bounce-simple.js";
 import * as geo from "../scripts/bounce-geometry.js";
 
 const require = createRequire(import.meta.url);
@@ -144,6 +144,37 @@ const bigNear = nearness(bigGrid, [[0, 0, 2800, 0, 2800, 1400, 0, 1400]], 400);
 const nearMs = performance.now() - t0;
 console.log(`big reach: ${bigGrid.w}x${bigGrid.h} cells in ${nearMs.toFixed(0)} ms (${bigNear.at(1400, 2700).toFixed(2)} at the far side)`);
 check(nearMs < 1500, "big scene: reach worked out quickly");
+// 0.51.9: planning by grid cells. The same shares as the exact plan (within a cell's worth), and a whole update for
+// three lights over the big scene (areas once, then per light: lit cells, reach map, plan; triangles once) quickly.
+{
+  const grid = simpleGrid({ rect, walls, g: 50 });
+  const ids = areaCells(grid, areas);
+  const byCells = planByCells({ grid, ids, areas, litC: litCells(grid, lit) });
+  const exact = simplePlan({ areas, lit, walls, Clipper });
+  const same = exact.every(p => { const q = byCells.find(x => x.area === p.area); return q && Math.abs(q.share - p.share) < 0.05; }) && byCells.length === exact.length;
+  check(same, `cell plan matches the exact one (${exact.map(p => p.share.toFixed(3))} vs ${byCells.map(p => p.share.toFixed(3))})`);
+  const lampC = planByCells({ grid, ids, areas, litC: litCells(grid, lampLit), circle: lamp });
+  check(lampC.length === 1 && lampC[0].area === outdoors && Math.abs(lampC[0].share - 0.5625) < 0.06, `a lamp's share by cells, within its range (${lampC[0]?.share.toFixed(3)})`);
+}
+{
+  const t = {}; let t1 = performance.now();
+  const bigGridC = simpleGrid({ rect: bigRect, walls: big, g: 100 });
+  const bigIds = areaCells(bigGridC, bigAreas);
+  t.grid = performance.now() - t1;
+  const lights = [[[0, 0, 2800, 0, 2800, 1400, 0, 1400]], [circlePoly(700, 700, 500)], [circlePoly(2100, 2100, 600)]];
+  const entries = [];
+  t1 = performance.now();
+  for (const [k, l] of lights.entries()) {
+    const litC = litCells(bigGridC, l);
+    nearness(bigGridC, null, 400, bigIds, 3200, litC);
+    for (const p of planByCells({ grid: bigGridC, ids: bigIds, areas: bigAreas, litC })) entries.push({ polys: p.polys, lift: 0.2, tint: [1, 1, 1], near: 1, tile: k });
+  }
+  t.lights = performance.now() - t1;
+  t1 = performance.now(); simpleBuffers(entries, triangulate); t.firstBuild = performance.now() - t1;
+  t1 = performance.now(); simpleBuffers(entries, triangulate); t.nextBuild = performance.now() - t1;
+  console.log(`big update: ${JSON.stringify(Object.fromEntries(Object.entries(t).map(([k, v]) => [k, Math.round(v)])))} ms, ${entries.length} lifts`);
+  check(t.lights < 300 && t.nextBuild < 200, "big scene: three lights planned and built well under a second (triangles kept)");
+}
 console.log(`big: ${big.length} walls, ${bigAreas.length} areas in ${areaMs.toFixed(0)} ms; a light over half of them in ${planMs.toFixed(0)} ms (${bigPlan.length} lifted)`);
 check(bigAreas.length > 500, `big scene: rooms found (${bigAreas.length})`);
 check(areaMs < 3000 && planMs < 3000, "big scene: worked out in seconds at most");

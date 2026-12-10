@@ -38,7 +38,7 @@ import { goboTint } from "./gobo.js";
 import { airColor } from "./volumes.js";
 import { BounceField, fieldLightShader } from "./bounce-field.js";
 import { floorOf } from "./compat/enhanced-wall-height.js";
-import { SIMPLE, REACH, simpleAreas, simplePlan, simpleLift, simpleBuffers, simpleGrid, nearness, nearAtlas, doorOpenness, doorGlows, easeLifts, SIMPLE_VERT, SIMPLE_FRAG, SIMPLE_SEE_FRAG } from "./bounce-simple.js";
+import { SIMPLE, REACH, simpleAreas, simplePlan, planByCells, litCells, areaCells, simpleLift, simpleBuffers, simpleGrid, nearness, nearAtlas, doorOpenness, doorGlows, easeLifts, SIMPLE_VERT, SIMPLE_FRAG, SIMPLE_SEE_FRAG } from "./bounce-simple.js";
 
 const FEATURE = "bounce";
 const FLAG_KEY = "bounce";
@@ -594,7 +594,7 @@ function wallsMoving() {
   // The field follows walls live (no waiting for them to settle).
   if (fieldMode()) { markFieldDirty(); return; }
   // Simple (0.51.2): replanned as walls and doors move (throttled), its lifts easing between plans: no pop at the end.
-  if (simpleMode()) { schedule(); return; }
+  if (simpleMode()) { state.movingUntil = performance.now() + WALLS_SETTLE_MS; schedule(); return; }
   state.movingUntil = performance.now() + WALLS_SETTLE_MS;
   waitForWalls();
 }
@@ -1095,7 +1095,7 @@ function fieldWalls(floorElev) {
 
 /** Where a directional light lands, every wall's height counted (geo.directionalLitArea), kept while nothing changes. */
 const dirLitCache = new Map();
-function fieldDirectionalLit(e) {
+function fieldDirectionalLit(e, { stale = false } = {}) {
   const dir = e.light?._penumbraDir, rect = canvas.dimensions?.sceneRect;
   if (!dir || !rect) return null;
   const floorElev = levelBottom();
@@ -1106,13 +1106,17 @@ function fieldDirectionalLit(e) {
   const key = `${dir.toLight}|${altitude}|${floorElev}|${segs.length}|${h}`;
   const hit = dirLitCache.get(e.key ?? e.source?.sourceId);
   if (hit?.key === key) return hit.polys;
+  // Walls still moving (Simple, 0.51.9): the last one meanwhile (with thousands of walls this takes a fifth of a
+  // second), worked out again once they settle, as long as the light itself hasn't turned.
+  if (stale && hit?.polys && hit.ms > 40 && hit.dir === `${dir.toLight}|${altitude}`) { waitForWalls(); return hit.polys; }
   let polys = null;
+  const tLit = performance.now();
   try {
     polys = geo.directionalLitArea({ rect, toLight: dir.toLight, altitude, floor: floorElev, pxPerUnit: pxPerUnit(), segments: segs, parallelLit: parallelLitPolygon, Clipper: globalThis.ClipperLib })
       .filter(p => p?.length >= 6);
   } catch (err) { console.warn(`${MODULE_ID} | bounce | field: directional lit area failed`, err); polys = null; }
   if (dirLitCache.size > 16) dirLitCache.clear();
-  dirLitCache.set(e.key ?? e.source?.sourceId, { key, polys });
+  dirLitCache.set(e.key ?? e.source?.sourceId, { key, polys, dir: `${dir.toLight}|${altitude}`, ms: performance.now() - tLit });
   return polys;
 }
 
@@ -1559,7 +1563,7 @@ export function ready() {
         sources: state.sources.size, regions: state.regions.length, updateMs: throttle(),
         floor: { src: floor.src, sampled: !!floor.data, error: floor.error }, shaderFailures: { ...shaderFailures },
         method: simpleMode() ? "simple" : fieldMode() ? "field" : "rooms",
-        simple: simpleMode() ? { areas: simpleState.areas?.length ?? null, grid: simpleState.grid ? [simpleState.grid.w, simpleState.grid.h] : null, doors: simpleState.doors ?? [], lifts: simpleState.entries.map(e => ({ light: e.light, lift: +e.lift.toFixed(3), share: +e.share.toFixed(3), squares: Math.round(e.squares) })), lastMs: +simpleState.ms.toFixed(1), drawn: !!simpleState.mesh?.parent, seen: !!simpleState.see?.parent, walls: simpleState.wallStats ?? null } : null,
+        simple: simpleMode() ? { areas: simpleState.areas?.length ?? null, grid: simpleState.grid ? [simpleState.grid.w, simpleState.grid.h] : null, doors: simpleState.doors ?? [], lifts: simpleState.entries.map(e => ({ light: e.light, lift: +e.lift.toFixed(3), share: +e.share.toFixed(3), squares: Math.round(e.squares) })), lastMs: +simpleState.ms.toFixed(1), timing: simpleState.timing ?? null, drawn: !!simpleState.mesh?.parent, seen: !!simpleState.see?.parent, walls: simpleState.wallStats ?? null } : null,
         field: fieldState.field ? { texels: [fieldState.field.w, fieldState.field.h], pxPerTexel: fieldState.field.px, halfFloat: fieldState.field.precise, lights: fieldState.lights, updates: fieldState.updates, settling: fieldState.settle, lastMs: +fieldState.ms.toFixed(2), drawnIn: fieldState.container ? "illumination" : fieldState.missing, litWallsColourIn: fieldState.colourIn, look: fieldLook(), closedPlaces: fieldState.field.darkInfo ?? [] } : null,
         lights: state.plans.map(p => ({ light: p.emitter, kind: p.kind, areas: p.rooms.length })),
         areas: state.merged.map(b => {
@@ -1641,6 +1645,7 @@ function rebuildSimple() {
   if (!simpleState.areas || simpleState.key !== key) {
     simpleState.areas = simpleAreas({ rect, walls: aw.walls, Clipper });
     simpleState.grid = simpleGrid({ rect, walls: aw.walls, g });
+    simpleState.ids = areaCells(simpleState.grid, simpleState.areas);
     simpleState.key = key;
     simpleState.wallStats = { ...aw.stats, doors: aw.doors.length };
   }
@@ -1648,7 +1653,8 @@ function rebuildSimple() {
   // Where light lands: the walls as they are now (a door's panels included).
   const walls = wallSegments(floorElev);
   const ppu = g / (Number(canvas.dimensions.distance) || 5);
-  const entries = [], allLit = [];
+  const entries = [];
+  const tm = { areas: performance.now() - t0, lit: 0, plan: 0, near: 0 };
   for (const e of list) {
     try {
       const cfg = e.kind === "token" ? sceneLook() : bounceFlags(e.doc);
@@ -1658,9 +1664,10 @@ function rebuildSimple() {
       const tint = goboTint(e.doc);
       const color = colorOf(e.doc).map((v, i) => v * tint[i]);
       let lit, circle = null;
+      let tk = performance.now();
       if (e.kind === "directional") {
-        const dir = e.light._penumbraDir;
-        lit = geo.directionalLitArea({ rect, toLight: dir.toLight, altitude: Number(dir.altitude) || 45, floor: floorElev, pxPerUnit: ppu, segments: walls.light, parallelLit: parallelLitPolygon, Clipper });
+        // Kept while the light and walls stay the same (0.51.9: a lamp moving replanned it every time).
+        lit = fieldDirectionalLit(e, { stale: wallsBusyFor() > 0 }) ?? [];
       } else {
         const hard = softHooks.hardShapeOf?.(e.source) ?? e.source.shape?.points;
         if (!(hard?.length >= 6)) continue;
@@ -1670,12 +1677,16 @@ function rebuildSimple() {
         if (!(r > 0)) continue;
         circle = { x: d.x, y: d.y, r };
       }
-      allLit.push(...lit);
+      const litC = litCells(simpleState.grid, lit);
+      tm.lit += performance.now() - tk; tk = performance.now();
       // This light's own reach map (0.51.8), at its Spread, out to where it's as good as nothing (8 halvings).
       const half = REACH.half * g * spreadOf(cfg);
-      const nearMap = nearness(simpleState.grid, lit, half, areas, 8 * half);
+      const nearMap = nearness(simpleState.grid, null, half, simpleState.ids, 8 * half, litC);
       simpleState.nearMaps.set(e.key, nearMap);
-      for (const p of simplePlan({ areas, lit, walls: aw.walls, Clipper, circle })) {
+      tm.near += performance.now() - tk; tk = performance.now();
+      const plan = planByCells({ grid: simpleState.grid, ids: simpleState.ids, areas, litC, circle });
+      tm.plan += performance.now() - tk;
+      for (const p of plan) {
         const lift = simpleLift(p.share, strength, gain);
         if (!(lift > 0.003)) continue;
         entries.push({ key: `${e.key}|${areaIndex.get(p.area)}`, light: e.key, see: cfg.dim !== false, near: 1, nearMap, spread: spreadOf(cfg), areaId: areaIndex.get(p.area) + 1, polys: p.polys, share: p.share, lift, tint: color,
@@ -1701,8 +1712,10 @@ function rebuildSimple() {
   const doors = aw.doors.map(d => ({ ...d, open: doorOpenness(d, lightEdges.filter(s => segInBox(s, [Math.min(d.ax, d.bx), Math.min(d.ay, d.by), Math.max(d.ax, d.bx), Math.max(d.ay, d.by)], 4))) }));
   const glows = doorGlows({ areas, doors, liftAt, Clipper, g }).map(x => ({ ...x, light: `door.${x.door}`, see: true, share: 0, squares: geo.polysArea(x.polys) / (g * g) }));
   simpleState.doors = doors.map(d => ({ id: d.id, open: +d.open.toFixed(2) }));
+  let tb = performance.now();
   setTargets([...entries, ...glows]);
   simpleState.ms = performance.now() - t0;
+  simpleState.timing = Object.fromEntries(Object.entries({ ...tm, other: tb - t0 - tm.areas - tm.lit - tm.near - tm.plan, build: performance.now() - tb }).map(([k, v]) => [k, +v.toFixed(1)]));
   log(`simple: lights=${list.length} areas=${areas.length} lifts=${entries.length} doors=${glows.length} ms=${simpleState.ms.toFixed(1)}`);
 }
 

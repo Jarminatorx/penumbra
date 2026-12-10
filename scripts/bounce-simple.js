@@ -116,17 +116,29 @@ export function simpleLift(share, strength, gain) {
  * with distance from lit ground), see (1: counts for what players see) }] → typed arrays, and each entry's vertex
  * range ({ start, count }, for easing its lift without rebuilding). triangulate: earcut(flat, holeIndices).
  */
+/** Triangles of a set of polygons, kept with it (0.51.9: an area with thousands of holes, cut again per light per plan, was slow). */
+const triCache = new WeakMap();
+function trianglesOf(polys, triangulate) {
+  let t = triCache.get(polys);
+  if (t) return t;
+  t = [];
+  for (const piece of geo.pieces(polys)) {
+    const flat = [...piece.outer], holes = [];
+    for (const h of piece.holes) { holes.push(flat.length / 2); flat.push(...h); }
+    const tri = triangulate(flat, holes.length ? holes : null);
+    if (tri?.length) t.push({ flat, tri });
+  }
+  triCache.set(polys, t);
+  return t;
+}
+
 export function simpleBuffers(entries, triangulate) {
   const pos = [], tint = [], lift = [], fade = [], flags = [], index = [], ranges = [];
   for (const e of entries) {
     const start = pos.length / 2;
     const f = e.fade ?? [0, 0, 0];
     const f4 = [f[0], f[1], f[2], f[3] ?? SIMPLE.fadeFrom];
-    for (const piece of geo.pieces(e.polys)) {
-      const flat = [...piece.outer], holes = [];
-      for (const h of piece.holes) { holes.push(flat.length / 2); flat.push(...h); }
-      const tri = triangulate(flat, holes.length ? holes : null);
-      if (!tri?.length) continue;
+    for (const { flat, tri } of trianglesOf(e.polys, triangulate)) {
       const base = pos.length / 2;
       for (let i = 0; i < flat.length; i += 2) {
         pos.push(flat[i], flat[i + 1]);
@@ -187,7 +199,7 @@ export function simpleGrid({ rect, walls, g }) {
 }
 
 /** Cells whose centre is lit (polygons with holes, even-odd), by scanlines. */
-function litCells(grid, polys) {
+export function litCells(grid, polys) {
   const { rect, cell, w, h } = grid, out = new Uint8Array(w * h);
   const edges = [];
   for (const p of polys) for (let i = 0; i < p.length; i += 2) {
@@ -210,10 +222,10 @@ function litCells(grid, polys) {
  * How near lit ground each cell is, around walls: 0.5 ^ (distance ÷ half), from the cells the lights land on
  * (8 neighbours, never across a wall). Returns { data: Uint8Array RGBA (R), w, h, at(x, y) }.
  */
-export function nearness(grid, lit, half, areas = null, maxDist = Infinity) {
+export function nearness(grid, lit, half, areas = null, maxDist = Infinity, litC = null) {
   const { w, h, right, down, cell, rect } = grid, n = w * h;
   const dist = new Float32Array(n).fill(Infinity);
-  const src = litCells(grid, lit);
+  const src = litC ?? litCells(grid, lit);
   // Dijkstra (binary heap of cells).
   let heap = new Int32Array(n * 2 + 16), key = new Float32Array(n * 2 + 16);
   let size = 0;
@@ -260,7 +272,8 @@ export function nearness(grid, lit, half, areas = null, maxDist = Infinity) {
   }
   const data = new Uint8Array(n * 4), halfCells = Math.max(1e-3, half / cell);
   // Which area each cell's centre is in (G, B: index + 1), so the shader blends only cells of its own area (0.51.4).
-  const ids = areas ? areaCells(grid, areas) : null;
+  // areas: the areas (their cells worked out here), or their cells already (areaCells).
+  const ids = !areas ? null : areas instanceof Uint16Array ? areas : areaCells(grid, areas);
   for (let c = 0; c < n; c++) {
     const v = Number.isFinite(dist[c]) ? Math.pow(0.5, dist[c] / halfCells) : 0;
     data[c * 4] = Math.round(v * 255); data[c * 4 + 3] = 255;
@@ -311,6 +324,35 @@ export function areaCells(grid, areas) {
       }
     }
   });
+  return out;
+}
+
+/**
+ * One light's lifts from the grid (0.51.9): the cells it lights, counted per area (`ids`: areaCells), over the
+ * area's cells (a lamp: those within its range). No cutting at walls and no search for which area a piece is in:
+ * with 3000 walls that took over a second per plan. Areas smaller than a cell get none.
+ * Returns [{ polys, share, area }] as simplePlan.
+ */
+export function planByCells({ grid, ids, areas, litC, circle = null }) {
+  const n = areas.length, lit = new Float64Array(n + 1), total = new Float64Array(n + 1);
+  const { w, h, cell, rect } = grid;
+  for (let c = 0; c < w * h; c++) if (litC[c] && ids[c]) lit[ids[c]]++;
+  if (circle) {
+    const r2 = circle.r * circle.r;
+    const i0 = Math.max(0, Math.floor((circle.x - circle.r - rect.x) / cell)), i1 = Math.min(w - 1, Math.ceil((circle.x + circle.r - rect.x) / cell));
+    const j0 = Math.max(0, Math.floor((circle.y - circle.r - rect.y) / cell)), j1 = Math.min(h - 1, Math.ceil((circle.y + circle.r - rect.y) / cell));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = rect.x + (i + 0.5) * cell - circle.x, y = rect.y + (j + 0.5) * cell - circle.y;
+      if (x * x + y * y <= r2) { const id = ids[j * w + i]; if (id) total[id]++; }
+    }
+  } else for (let c = 0; c < w * h; c++) if (ids[c]) total[ids[c]]++;
+  const out = [];
+  for (let id = 1; id <= n; id++) {
+    if (!(lit[id] > 0) || !(total[id] > 0)) continue;
+    const share = Math.min(1, lit[id] / total[id]);
+    if (share < SIMPLE.minShare) continue;
+    out.push({ polys: areas[id - 1].polys, share, area: areas[id - 1] });
+  }
   return out;
 }
 
