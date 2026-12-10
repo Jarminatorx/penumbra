@@ -39,6 +39,7 @@ import * as brightnessOff from "./brightness-off.js";
 import * as motion from "./motion.js";
 import * as live from "./live.js";
 import * as follow from "./follow.js";
+import * as liveColors from "./live-colors.js";
 import { installPointGobos } from "./gobo.js";
 import { installLightIcons } from "./carrier.js";
 import { migrateWorld, migrateClient, migrateVolumes } from "./migration.js";
@@ -89,6 +90,7 @@ Hooks.once("init", () => {
   try { brightnessOff.init(); } catch (err) { console.error(`${MODULE_ID} | brightness 0 failed to start`, err); }
   try { motion.init(); } catch (err) { console.error(`${MODULE_ID} | motions failed to start`, err); }
   try { live.init(); } catch (err) { console.error(`${MODULE_ID} | live changes failed to start`, err); }
+  try { liveColors.init(); } catch (err) { console.error(`${MODULE_ID} | live colour pickers failed to start`, err); }
   try { follow.init({ menu: lightConfig.kit.menu }); } catch (err) { console.error(`${MODULE_ID} | follow failed to start`, err); }
   try { installPointGobos(); } catch (err) { console.error(`${MODULE_ID} | point-light gobos failed to start`, err); }
   try { installLightIcons(); } catch (err) { console.error(`${MODULE_ID} | light icons failed to start`, err); }

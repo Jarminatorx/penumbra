@@ -222,7 +222,7 @@ export function litCells(grid, polys) {
  * How near lit ground each cell is, around walls: 0.5 ^ (distance ÷ half), from the cells the lights land on
  * (8 neighbours, never across a wall). Returns { data: Uint8Array RGBA (R), w, h, at(x, y) }.
  */
-export function nearness(grid, lit, half, areas = null, maxDist = Infinity, litC = null, valueOf = null) {
+export function nearness(grid, lit, half, areas = null, maxDist = Infinity, litC = null, valueOf = null, seed = null) {
   const { w, h, right, down, cell, rect } = grid, n = w * h;
   const dist = new Float32Array(n).fill(Infinity);
   const src = litC ?? litCells(grid, lit);
@@ -241,7 +241,8 @@ export function nearness(grid, lit, half, areas = null, maxDist = Infinity, litC
     for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < size && key[l] < key[m]) m = l; if (r < size && key[r] < key[m]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; [key[m], key[i]] = [key[i], key[m]]; i = m; }
     return [c, d];
   };
-  for (let c = 0; c < n; c++) if (src[c]) { dist[c] = 0; push(c, 0); }
+  // seed (0.52.1): a starting distance (cells) per source cell (a lamp's straight-line distance where it sees), else 0.
+  for (let c = 0; c < n; c++) if (src[c]) { const d0 = seed ? seed[c] : 0; dist[c] = d0; push(c, d0); }
   const open = (c, di, dj) => {
     // Can we step from c by (di, dj)? Orthogonal: no wall between; diagonal: one of the two L paths is clear.
     const ok = (a, ddi, ddj) => {
@@ -361,12 +362,24 @@ export function planByCells({ grid, ids, areas, litC, circle = null }) {
  * Shadow Tint (0.52.0): within a radius of a point, measured round walls (the cells reachable from the point's cell
  * within r), with a soft last 15%: { data (a reach-map tile), at, areas: Set of area ids reached }.
  */
-export function withinMap(grid, x, y, r, ids) {
-  const src = new Uint8Array(grid.w * grid.h);
+export function withinMap(grid, x, y, r, ids, litC = null) {
+  const n = grid.w * grid.h, src = new Uint8Array(n);
   const i = Math.floor((x - grid.rect.x) / grid.cell), j = Math.floor((y - grid.rect.y) / grid.cell);
   if (i >= 0 && j >= 0 && i < grid.w && j < grid.h) src[j * grid.w + i] = 1;
+  // 0.52.1: where the light sees (its lit cells), the straight-line distance, so the edge is round; round walls the
+  // steps go on from there (an 8-way walk alone made an octagon).
+  let seed = null;
+  if (litC) {
+    seed = new Float32Array(n);
+    const c = grid.cell, ox = (x - grid.rect.x) / c - 0.5, oy = (y - grid.rect.y) / c - 0.5;
+    for (let q = 0; q < n; q++) {
+      if (!litC[q] && !src[q]) continue;
+      const qi = q % grid.w, qj = (q - qi) / grid.w;
+      src[q] = 1; seed[q] = Math.hypot(qi - ox, qj - oy);
+    }
+  }
   const k = d => { const t = Math.min(1, Math.max(0, (d - 0.85 * r) / (0.15 * r))); return 1 - t * t * (3 - 2 * t); };
-  const m = nearness(grid, null, 1, ids, r + grid.cell, src, k);
+  const m = nearness(grid, null, 1, ids, r + grid.cell, src, k, seed);
   const reached = new Set();
   for (let c = 0; c < grid.w * grid.h; c++) if (m.data[c * 4] > 0 && ids?.[c]) reached.add(ids[c]);
   m.areas = reached;

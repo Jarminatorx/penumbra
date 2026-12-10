@@ -1749,7 +1749,9 @@ function rebuildSimple() {
         const d = e.source.data ?? {};
         const r = Math.max(Number(d.dim) || 0, Number(d.bright) || 0, Number(d.radius) || 0, e.source.radius || 0);
         if (!(r > 0)) continue;
-        const m = withinMap(simpleState.grid, d.x, d.y, r, simpleState.ids);
+        const hard = softHooks.hardShapeOf?.(e.source) ?? e.source.shape?.points;
+        const litC = hard?.length >= 6 ? litCells(simpleState.grid, [[...hard]]) : null;
+        const m = withinMap(simpleState.grid, d.x, d.y, r, simpleState.ids, litC);
         simpleState.nearMaps.set(`tint.${e.key}`, m);
         for (const id of m.areas) {
           const a = areas[id - 1];

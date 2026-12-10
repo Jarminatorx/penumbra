@@ -1,4 +1,4 @@
-# Penumbra handoff (0.52.0, 2026-12-10)
+# Penumbra handoff (0.52.1, 2026-12-10)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -220,6 +220,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 49. **0.51.10 (2026-12-09):** the user holds removing the light field / Rooms (no speed gain, keep the code). Step 3 done: tokens in Simple's lifted shade count as lit (testInsideLight); Dim light is rules only, the look is always seen. To check in Foundry: a token in lifted shade seen by another token, hidden with that light's Dim light off; whether Foundry re-tests tokens when the bounce changes (else they update when something moves). The user tests 0.51.9's timing in the morning. Next on the list: step 4 Shadow Darkness below 1 from Simple's spread; then spotlight gobos more additive, the gobo bulb blur, calendar, holograms.
 
 50. **0.52.0 (2026-12-10):** Shadow Tint (the user's design: a colour per light lifting its shade, look only to start) replaces Shadow Darkness (removed). Built on Simple (needs Bounce on, Simple). Waiting for the user's look, plus their morning tests of 0.51.9 (timing) and 0.51.10 (tokens in lifted shade). Possible next: Shadow Tint revealing tokens (the user thinks a well-lifted shade hiding tokens may feel odd).
+
+51. **0.52.1 (2026-12-10):** colour pickers update live with every click, everywhere in Foundry (the user's ask; no setting). Shadow Tint fixes from the user's first look: the colour was a step behind (core's colour picker read too early), a lamp's tint was an octagon (now straight-line where it sees). The chunky edges they saw with Bounce off: probably the octagon, to check.
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 

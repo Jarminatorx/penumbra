@@ -461,7 +461,8 @@ function watchLiveChanges(app, root, session) {
     const name = el.getAttribute("name");
     // Sliders and typing: shown on this client at most every 40 ms; a change (release) saves.
     clearTimeout(timers.get(name));
-    if (ev.type === "change") { timers.delete(name); push(el, true); }
+    // A colour picker sets its own value after its parts' events (0.52.1): read it once they're done.
+    if (ev.type === "change") { timers.delete(name); if (el.tagName === "COLOR-PICKER") setTimeout(() => push(el, true), 0); else push(el, true); }
     else timers.set(name, setTimeout(() => { timers.delete(name); push(el, false); }, 40));
   };
   root.addEventListener("input", onEvent, { signal: watch.signal });

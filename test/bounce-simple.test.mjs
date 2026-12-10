@@ -194,5 +194,17 @@ console.log(`big: ${big.length} walls, ${bigAreas.length} areas in ${areaMs.toFi
 check(bigAreas.length > 500, `big scene: rooms found (${bigAreas.length})`);
 check(areaMs < 3000 && planMs < 3000, "big scene: worked out in seconds at most");
 
+// 0.52.1: a lamp's Shadow Tint is round where the lamp sees (straight-line distance), not an octagon.
+{
+  const rect = { x: 0, y: 0, width: 4000, height: 4000 };
+  const grid = simpleGrid({ rect, walls: [], g: 100 });
+  const ids = new Uint16Array(grid.w * grid.h).fill(1);
+  const m = withinMap(grid, 2000, 2000, 1000, ids, litCells(grid, [[0, 0, 4000, 0, 4000, 4000, 0, 4000]]));
+  const at = (dx, dy) => m.data[(Math.floor((2000 + dy) / grid.cell) * grid.w + Math.floor((2000 + dx) / grid.cell)) * 4];
+  const edge = a => { for (let d = 0; d < 1500; d += 10) if (at(Math.cos(a) * d, Math.sin(a) * d) < 128) return d; };
+  const es = [0, 0.39, 0.785, 1.18].map(edge);
+  check(Math.max(...es) - Math.min(...es) <= 60, `shadow tint round where the lamp sees (edge ${es.join(", ")})`);
+}
+
 console.log(fails ? `${fails} FAILED, ${passes} passed` : `ALL ${passes} PASSED`);
 process.exit(fails ? 1 : 0);

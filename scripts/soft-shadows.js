@@ -556,8 +556,10 @@ export function buildSheetSection(doc, ui) {
     sheetPreview.set(doc.uuid, readSheet(fieldset));
     refreshLights();
   };
-  fieldset.addEventListener("input", onEdit);
-  fieldset.addEventListener("change", onEdit);
+  // 0.52.1: also once the event is done, so a colour picker's own value (set after its swatch's event) is read.
+  const onEditSoon = () => { onEdit(); setTimeout(onEdit, 0); };
+  fieldset.addEventListener("input", onEditSoon);
+  fieldset.addEventListener("change", onEditSoon);
   sync();
   return fieldset;
 }
@@ -583,8 +585,12 @@ export function setSheetPreview(doc, on) {
 function readSheet(root) {
   const get = k => root.querySelector(`[name="${flagField(`${FLAG_KEY}.${k}`)}"]`);
   const num = el => (el && el.value !== "" && Number.isFinite(Number(el.value)) ? Number(el.value) : null);
-  const tintEl = get("tint"), tintText = tintEl?.querySelector?.('input[type="text"]');
-  return { mode: get("mode")?.value ?? "default", size: num(get("size")), bulb: num(get("bulb")), tint: (tintText ? tintText.value : tintEl?.value) ?? "" };
+  // Shadow Tint: core's <color-picker> (its own value; else its text box, else its swatch) or the plain text box.
+  const tintEl = get("tint");
+  const parts = tintEl?.querySelectorAll?.("input") ?? [];
+  const typed = [...parts].find(i => i.type === "text")?.value, swatch = [...parts].find(i => i.type === "color")?.value;
+  const own = typeof tintEl?.value === "string" ? tintEl.value : "";
+  return { mode: get("mode")?.value ?? "default", size: num(get("size")), bulb: num(get("bulb")), tint: own || typed || swatch || "" };
 }
 
 function refreshLights() {
