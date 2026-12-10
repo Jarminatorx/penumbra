@@ -1,6 +1,6 @@
 // Node checks for scripts/bounce-simple.js (Bounce's Simple method). Run: node test/bounce-simple.test.mjs
 import { createRequire } from "node:module";
-import { simpleAreas, simplePlan, simpleLift, simpleBuffers, circlePoly, SIMPLE, simpleGrid, nearness, doorOpenness, doorGlows, easeLifts, areaAt, DOOR } from "../scripts/bounce-simple.js";
+import { simpleAreas, simplePlan, simpleLift, simpleBuffers, circlePoly, SIMPLE, simpleGrid, nearness, nearAtlas, doorOpenness, doorGlows, easeLifts, areaAt, DOOR } from "../scripts/bounce-simple.js";
 import * as geo from "../scripts/bounce-geometry.js";
 
 const require = createRequire(import.meta.url);
@@ -68,7 +68,7 @@ for (let i = 0; i < buf.index.length; i += 3) {
   triArea += Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2;
 }
 check(Math.abs(triArea - (outdoors.area + lpArea)) < 2000, `triangles cover the areas, holes left out: ${Math.round(triArea)}`);
-check(buf.tint.length / 3 === buf.position.length / 2 && buf.lift.length === buf.position.length / 2 && buf.fade.length / 4 === buf.lift.length && buf.flags.length / 3 === buf.lift.length, "one tint, lift, fade and flags per vertex");
+check(buf.tint.length / 3 === buf.position.length / 2 && buf.lift.length === buf.position.length / 2 && buf.fade.length / 4 === buf.lift.length && buf.flags.length / 4 === buf.lift.length, "one tint, lift, fade and flags per vertex");
 check(buf.fade[buf.fade.length - 2] === 200 && buf.fade[buf.fade.length - 1] === SIMPLE.fadeFrom && buf.fade[2] === 0, "the lamp fades, the area doesn't");
 check(buf.ranges.length === 2 && buf.ranges[0].start === 0 && buf.ranges[1].start === buf.ranges[0].count && buf.ranges[1].start + buf.ranges[1].count === buf.lift.length, "each entry's vertex range (for easing)");
 
@@ -82,6 +82,18 @@ check(buf.ranges.length === 2 && buf.ranges[0].start === 0 && buf.ranges[1].star
   check(lit > 0.97 && beside > 0.8, `lit ground and beside it: near (${lit.toFixed(2)}, ${beside.toFixed(2)})`);
   check(round < 0.25 && below > round * 2, `past the wall: far (around it, ${round.toFixed(2)}), nearer below where it ends (${below.toFixed(2)})`);
   check(Math.abs(n.at(700, 900) - Math.pow(0.5, 500 / 400)) < 0.12, `halves every 'half' (${n.at(700, 900).toFixed(2)})`);
+}
+
+// Each light's own map, cut off past maxDist; the atlas packs them as tiles.
+{
+  const r2 = { x: 0, y: 0, width: 1000, height: 1000 };
+  const grid = simpleGrid({ rect: r2, walls: [], g: 100 });
+  const a = nearness(grid, [[0, 0, 100, 0, 100, 100, 0, 100]], 200, null, 400), b2 = nearness(grid, [[900, 900, 1000, 900, 1000, 1000, 900, 1000]], 200);
+  check(a.at(50, 50) > 0.9 && a.at(700, 700) === 0 && b2.at(950, 950) > 0.9 && b2.at(50, 50) > 0, `cut off past maxDist (${a.at(700, 700)}), not otherwise (${b2.at(50, 50).toFixed(3)})`);
+  const at = nearAtlas([a.data, b2.data], grid, 25);
+  check(at.cols === 1 && at.w === grid.w && at.h === 2 * grid.h && at.data[(grid.h * grid.w + 0) * 4] === b2.data[0] && at.data[0] === a.data[0], `two tiles, stacked when a row won't fit (${at.w}x${at.h}, ${at.cols} per row)`);
+  const wide = nearAtlas([a.data, b2.data], grid);
+  check(wide.cols === 2 && wide.w === 2 * grid.w && wide.data[grid.w * 4] === b2.data[0], "side by side when they fit");
 }
 
 // Doors (0.51.2): how open, from the edges lying along the doorway.

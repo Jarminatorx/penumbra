@@ -38,7 +38,7 @@ import { goboTint } from "./gobo.js";
 import { airColor } from "./volumes.js";
 import { BounceField, fieldLightShader } from "./bounce-field.js";
 import { floorOf } from "./compat/enhanced-wall-height.js";
-import { SIMPLE, REACH, simpleAreas, simplePlan, simpleLift, simpleBuffers, simpleGrid, nearness, doorOpenness, doorGlows, easeLifts, SIMPLE_VERT, SIMPLE_FRAG, SIMPLE_SEE_FRAG } from "./bounce-simple.js";
+import { SIMPLE, REACH, simpleAreas, simplePlan, simpleLift, simpleBuffers, simpleGrid, nearness, nearAtlas, doorOpenness, doorGlows, easeLifts, SIMPLE_VERT, SIMPLE_FRAG, SIMPLE_SEE_FRAG } from "./bounce-simple.js";
 
 const FEATURE = "bounce";
 const FLAG_KEY = "bounce";
@@ -1583,7 +1583,7 @@ export function ready() {
 /*  Simple method (0.51): an even lift per area */
 /* -------------------------------------------- */
 
-const simpleState = { areas: null, grid: null, key: null, entries: [], shown: new Map(), mesh: null, companion: null, see: null, near: null, nearTex: null, nearRect: new Float32Array([0, 0, 1, 1]), nearSize: new Float32Array([1, 1]), ranges: [], order: [], lastTick: 0, easing: false, ms: 0 };
+const simpleState = { areas: null, grid: null, key: null, entries: [], shown: new Map(), mesh: null, companion: null, see: null, nearMaps: new Map(), nearTex: null, nearRect: new Float32Array([0, 0, 1, 1]), nearSize: new Float32Array([1, 1]), nearAtlas: new Float32Array([1, 1, 1]), ranges: [], order: [], lastTick: 0, easing: false, ms: 0 };
 
 /**
  * The walls areas are cut at (0.51.2): the level's walls as laid out, not where a door's panel is mid-swing, so
@@ -1671,26 +1671,26 @@ function rebuildSimple() {
         circle = { x: d.x, y: d.y, r };
       }
       allLit.push(...lit);
+      // This light's own reach map (0.51.8), at its Spread, out to where it's as good as nothing (8 halvings).
+      const half = REACH.half * g * spreadOf(cfg);
+      const nearMap = nearness(simpleState.grid, lit, half, areas, 8 * half);
+      simpleState.nearMaps.set(e.key, nearMap);
       for (const p of simplePlan({ areas, lit, walls: aw.walls, Clipper, circle })) {
         const lift = simpleLift(p.share, strength, gain);
         if (!(lift > 0.003)) continue;
-        entries.push({ key: `${e.key}|${areaIndex.get(p.area)}`, light: e.key, see: cfg.dim !== false, near: 1 / spreadOf(cfg), spread: spreadOf(cfg), areaId: areaIndex.get(p.area) + 1, polys: p.polys, share: p.share, lift, tint: color,
+        entries.push({ key: `${e.key}|${areaIndex.get(p.area)}`, light: e.key, see: cfg.dim !== false, near: 1, nearMap, spread: spreadOf(cfg), areaId: areaIndex.get(p.area) + 1, polys: p.polys, share: p.share, lift, tint: color,
           fade: [0, 0, 0, 0], area: p.area, squares: p.area.area / (g * g) });
       }
     } catch (err) { console.error(`${MODULE_ID} | bounce | failed to plan ${e.key}`, err); }
   }
-  // Reach: how near lit ground, around walls, at Spread 1 (each light's own Spread: that ^ (1 ÷ Spread), in the shader).
-  simpleState.near = allLit.length ? nearness(simpleState.grid, allLit, REACH.half * g, areas) : null;
-  setNearTexture();
   // Open doors: some of the lift on one side glows into the area behind.
-  const near = simpleState.near;
   const liftAt = (area, x, y) => {
     let lift = 0, spread = 0; const tint = [0, 0, 0];
     for (const e of entries) {
       if (e.area !== area) continue;
       let b = e.lift;
       if (e.fade[2] > 0) { const t = Math.hypot(x - e.fade[0], y - e.fade[1]) / e.fade[2]; const f = Math.min(1, Math.max(0, (t - e.fade[3]) / (1 - e.fade[3]))); b *= 1 - f * f * (3 - 2 * f); }
-      if (near) b *= Math.pow(near.at(x, y), e.near);
+      if (e.nearMap) b *= e.nearMap.at(x, y);
       lift += b; spread += b * e.spread; for (let k = 0; k < 3; k++) tint[k] += b * e.tint[k];
     }
     return lift > 0 ? { lift: Math.min(SIMPLE.cap, lift), tint: tint.map(v => v / lift), spread: spread / lift } : null;
@@ -1709,16 +1709,25 @@ function rebuildSimple() {
 /** A light's Spread for Simple (its own, else the scene's / world's): 0.1 to 3. */
 const spreadOf = cfg => Math.min(3, Math.max(0.1, num(cfg?.spread, 1)));
 
-/** The reach map as a texture over the scene (one per plan). */
-function setNearTexture() {
-  const n = simpleState.near, grid = simpleState.grid;
+/**
+ * The lights' reach maps as one texture (an atlas: a tile per light still shown), built with the mesh. Each shown
+ * lift gets its light's tile (`tile`); lights no longer shown drop their maps.
+ */
+function setNearTexture(order) {
+  const grid = simpleState.grid, maps = simpleState.nearMaps;
+  const lights = [...new Set(order.map(x => x.entry.light).filter(k => maps.has(k)))];
+  for (const k of [...maps.keys()]) if (!lights.includes(k)) maps.delete(k);
   try { simpleState.nearTex?.destroy(true); } catch { /* gone */ }
   simpleState.nearTex = null;
-  if (!n || !grid) return;
-  simpleState.nearTex = PIXI.Texture.fromBuffer(n.data, n.w, n.h, { scaleMode: PIXI.SCALE_MODES.NEAREST, wrapMode: PIXI.WRAP_MODES.CLAMP });
+  const tiles = new Map(lights.map((k, i) => [k, i]));
+  if (!grid || !lights.length) return tiles;
+  const maxSide = canvas?.app?.renderer?.gl?.getParameter?.(canvas.app.renderer.gl.MAX_TEXTURE_SIZE) ?? 4096;
+  const atlas = nearAtlas(lights.map(k => maps.get(k).data), grid, maxSide);
+  simpleState.nearTex = PIXI.Texture.fromBuffer(atlas.data, atlas.w, atlas.h, { scaleMode: PIXI.SCALE_MODES.NEAREST, wrapMode: PIXI.WRAP_MODES.CLAMP });
   simpleState.nearRect.set([grid.rect.x, grid.rect.y, grid.w * grid.cell, grid.h * grid.cell]);
-  simpleState.nearSize.set([n.w, n.h]);
-  for (const m of [simpleState.mesh, simpleState.see]) if (m && !m.destroyed) { m.shader.uniforms.uNear = simpleState.nearTex; }
+  simpleState.nearSize.set([grid.w, grid.h]);
+  simpleState.nearAtlas.set([atlas.w, atlas.h, atlas.cols]);
+  return tiles;
 }
 
 /** New targets: each lift (by its key) eases from what's shown to its new value; gone ones ease out. */
@@ -1740,19 +1749,21 @@ function buildSimple() {
   const shown = simpleState.shown;
   if (!shown.size) { destroySimple(); return; }
   const order = [...shown.values()];
-  const b = simpleBuffers(order.map(s => ({ ...s.entry, lift: s.cur })), PIXI.utils.earcut);
+  const tiles = setNearTexture(order);
+  // A lift whose light has no map (a door's glow): no reach fade.
+  const b = simpleBuffers(order.map(s => ({ ...s.entry, lift: s.cur, near: tiles.has(s.entry.light) ? s.entry.near : 0, tile: tiles.get(s.entry.light) ?? 0 })), PIXI.utils.earcut);
   if (!b.index.length) { destroySimple(); return; }
   const geom = new PIXI.Geometry()
     .addAttribute("aVertexPosition", b.position, 2)
     .addAttribute("aTint", b.tint, 3)
     .addAttribute("aLift", b.lift, 1)
     .addAttribute("aFade", b.fade, 4)
-    .addAttribute("aFlags", b.flags, 3)
+    .addAttribute("aFlags", b.flags, 4)
     .addIndex(b.index);
   const near = simpleState.nearTex ?? PIXI.Texture.WHITE;
   const old = simpleState.mesh, oldSee = simpleState.see;
-  const shader = old?.shader ?? PIXI.Shader.from(SIMPLE_VERT, SIMPLE_FRAG, { uDark: new Float32Array([0, 0, 0]), uBright: new Float32Array([1, 1, 1]), uAdd: 0, uNear: near, uNearRect: simpleState.nearRect, uNearSize: simpleState.nearSize });
-  const seeShader = oldSee?.shader ?? PIXI.Shader.from(SIMPLE_VERT, SIMPLE_SEE_FRAG, { uNear: near, uNearRect: simpleState.nearRect, uNearSize: simpleState.nearSize });
+  const shader = old?.shader ?? PIXI.Shader.from(SIMPLE_VERT, SIMPLE_FRAG, { uDark: new Float32Array([0, 0, 0]), uBright: new Float32Array([1, 1, 1]), uAdd: 0, uNear: near, uNearRect: simpleState.nearRect, uNearSize: simpleState.nearSize, uNearAtlas: simpleState.nearAtlas });
+  const seeShader = oldSee?.shader ?? PIXI.Shader.from(SIMPLE_VERT, SIMPLE_SEE_FRAG, { uNear: near, uNearRect: simpleState.nearRect, uNearSize: simpleState.nearSize, uNearAtlas: simpleState.nearAtlas });
   shader.uniforms.uNear = near; seeShader.uniforms.uNear = near;
   const mesh = new PIXI.Mesh(geom, shader);
   mesh.eventMode = "none";
@@ -1844,7 +1855,7 @@ function resetSimple() {
   simpleState.entries = [];
   destroySimple();
   try { simpleState.nearTex?.destroy(true); } catch { /* gone */ }
-  simpleState.nearTex = null; simpleState.near = null;
+  simpleState.nearTex = null; simpleState.nearMaps.clear();
 }
 
 /** For tests: the field mode's inputs and state. */

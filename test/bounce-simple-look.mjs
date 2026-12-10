@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import * as geo from "../scripts/bounce-geometry.js";
 import { parallelLitPolygon } from "../scripts/directional-geometry.js";
-import { simpleAreas, simplePlan, simpleLift, simpleBuffers, simpleGrid, nearness, doorGlows, areaAt, REACH } from "../scripts/bounce-simple.js";
+import { simpleAreas, simplePlan, simpleLift, simpleBuffers, simpleGrid, nearness, nearAtlas, doorGlows, areaAt, REACH } from "../scripts/bounce-simple.js";
 import { raySweep } from "./bounce-geometry.test.mjs";
 import { bigWalls } from "./bounce-big.test.mjs";
 
@@ -88,9 +88,9 @@ const res = await page.evaluate(async ({ W, H, S, dark, buf, lit, lampLit, lampC
   stage.addChild(new PIXI.Graphics().beginFill(hex(dark)).drawRect(0, 0, W, H).endFill());
   const geom = new PIXI.Geometry()
     .addAttribute("aVertexPosition", new Float32Array(buf.position), 2).addAttribute("aTint", new Float32Array(buf.tint), 3)
-    .addAttribute("aLift", new Float32Array(buf.lift), 1).addAttribute("aFade", new Float32Array(buf.fade), 4).addAttribute("aFlags", new Float32Array(buf.flags), 3)
+    .addAttribute("aLift", new Float32Array(buf.lift), 1).addAttribute("aFade", new Float32Array(buf.fade), 4).addAttribute("aFlags", new Float32Array(buf.flags), 4)
     .addIndex(buf.big ? new Uint32Array(buf.index) : new Uint16Array(buf.index));
-  const shader = PIXI.Shader.from(SIMPLE_VERT, SIMPLE_FRAG, { uDark: new Float32Array(dark), uBright: new Float32Array([1, 1, 1]), uAdd: 0, uNear: nearTex, uNearRect: new Float32Array(nearRect), uNearSize: new Float32Array([near.w, near.h]) });
+  const shader = PIXI.Shader.from(SIMPLE_VERT, SIMPLE_FRAG, { uDark: new Float32Array(dark), uBright: new Float32Array([1, 1, 1]), uAdd: 0, uNear: nearTex, uNearRect: new Float32Array(nearRect), uNearSize: new Float32Array([near.w, near.h]), uNearAtlas: new Float32Array([near.w, near.h, 1]) });
   // Brightest wins, as in Foundry's illumination layer.
   const gl = r.gl;
   const mesh = new PIXI.Mesh(geom, shader);
@@ -116,7 +116,7 @@ const res = await page.evaluate(async ({ W, H, S, dark, buf, lit, lampLit, lampC
   // The seeing mesh (0.51.1): same triangles, how much is seen (red).
   const seeRT = PIXI.RenderTexture.create({ width: w, height: h });
   const seeStage = new PIXI.Container(); seeStage.scale.set(S);
-  seeStage.addChild(new PIXI.Mesh(geom, PIXI.Shader.from(SIMPLE_VERT, SIMPLE_SEE_FRAG, { uNear: nearTex, uNearRect: new Float32Array(nearRect), uNearSize: new Float32Array([near.w, near.h]) })));
+  seeStage.addChild(new PIXI.Mesh(geom, PIXI.Shader.from(SIMPLE_VERT, SIMPLE_SEE_FRAG, { uNear: nearTex, uNearRect: new Float32Array(nearRect), uNearSize: new Float32Array([near.w, near.h]), uNearAtlas: new Float32Array([near.w, near.h, 1]) })));
   r.render(seeStage, { renderTexture: seeRT, clear: true });
   const seePx = r.extract.pixels(seeRT);
   let seen = 0; for (let i = 0; i < seePx.length; i += 4) if (seePx[i] > 250) seen++;
@@ -131,24 +131,26 @@ const near2 = await (async () => {
   const ar = simpleAreas({ rect: R, walls: wall, Clipper });
   const gr = simpleGrid({ rect: R, walls: ar.length ? wall : wall, g: 100 });
   const nr = nearness(gr, [[0, 0, 400, 0, 400, 1000, 0, 1000]], 200, ar);
-  const ent = [{ polys: ar[0].polys, lift: 1 / 40, tint: [1, 1, 1], fade: [0, 0, 0, 0], near: 1, areaId: 1 }];
+  // As the second tile of an atlas (0.51.8: a reach map per light), the first one empty.
+  const at2 = nearAtlas([new Uint8Array(nr.data.length), nr.data], gr);
+  const ent = [{ polys: ar[0].polys, lift: 1 / 40, tint: [1, 1, 1], fade: [0, 0, 0, 0], near: 1, areaId: 1, tile: 1 }];
   const bf = simpleBuffers(ent, triangulate);
   return page.evaluate(async ({ bf, nr, rect, areas }) => {
     const { SIMPLE_VERT, SIMPLE_SEE_FRAG } = await import("http://test/scripts/bounce-simple.js");
     const r = new PIXI.Renderer({ width: 250, height: 250 });
-    const tex = PIXI.Texture.fromBuffer(new Uint8Array(nr.data), nr.w, nr.h, { scaleMode: PIXI.SCALE_MODES.NEAREST });
+    const tex = PIXI.Texture.fromBuffer(new Uint8Array(nr.data), nr.aw, nr.ah, { scaleMode: PIXI.SCALE_MODES.NEAREST });
     const geom = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(bf.position), 2).addAttribute("aTint", new Float32Array(bf.tint), 3)
-      .addAttribute("aLift", new Float32Array(bf.lift), 1).addAttribute("aFade", new Float32Array(bf.fade), 4).addAttribute("aFlags", new Float32Array(bf.flags), 2 + 1)
+      .addAttribute("aLift", new Float32Array(bf.lift), 1).addAttribute("aFade", new Float32Array(bf.fade), 4).addAttribute("aFlags", new Float32Array(bf.flags), 4)
       .addIndex(new Uint16Array(bf.index));
     const st = new PIXI.Container(); st.scale.set(0.25);
-    st.addChild(new PIXI.Mesh(geom, PIXI.Shader.from(SIMPLE_VERT, SIMPLE_SEE_FRAG, { uNear: tex, uNearRect: new Float32Array(rect), uNearSize: new Float32Array([nr.w, nr.h]) })));
+    st.addChild(new PIXI.Mesh(geom, PIXI.Shader.from(SIMPLE_VERT, SIMPLE_SEE_FRAG, { uNear: tex, uNearRect: new Float32Array(rect), uNearSize: new Float32Array([nr.w, nr.h]), uNearAtlas: new Float32Array([nr.aw, nr.ah, nr.cols]) })));
     const rt = PIXI.RenderTexture.create({ width: 250, height: 250 });
     r.render(st, { renderTexture: rt, clear: true });
     const px = r.extract.pixels(rt);
     // The seeing shader gives lift × 40, clamped: compare raw lift via a dim lift instead.
     const at = (x, y) => px[(Math.floor(y / 4) * 250 + Math.floor(x / 4)) * 4] / 255;
     return { left: at(470, 100), right: at(530, 100), rightFar: at(700, 100) };
-  }, { bf: { position: [...bf.position], tint: [...bf.tint], lift: [...bf.lift], fade: [...bf.fade], flags: [...bf.flags], index: [...bf.index] }, nr: { data: [...nr.data], w: nr.w, h: nr.h }, rect: [0, 0, gr.w * gr.cell, gr.h * gr.cell], areas: ar.length });
+  }, { bf: { position: [...bf.position], tint: [...bf.tint], lift: [...bf.lift], fade: [...bf.fade], flags: [...bf.flags], index: [...bf.index] }, nr: { data: [...at2.data], w: nr.w, h: nr.h, aw: at2.w, ah: at2.h, cols: at2.cols }, rect: [0, 0, gr.w * gr.cell, gr.h * gr.cell], areas: ar.length });
 })();
 await browser.close();
 check(!errors.length, `no shader or page errors (${errors.join(" | ")})`);

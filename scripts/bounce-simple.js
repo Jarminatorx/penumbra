@@ -133,7 +133,7 @@ export function simpleBuffers(entries, triangulate) {
         tint.push(...e.tint);
         lift.push(e.lift);
         fade.push(...f4);
-        flags.push(e.near > 0 ? e.near : 0, e.see === false ? 0 : 1, e.areaId ? ((e.areaId - 1) % 255) + 1 : 0);
+        flags.push(e.near > 0 ? e.near : 0, e.see === false ? 0 : 1, e.areaId ? ((e.areaId - 1) % 255) + 1 : 0, e.tile ?? 0);
       }
       for (const t of tri) index.push(base + t);
     }
@@ -210,7 +210,7 @@ function litCells(grid, polys) {
  * How near lit ground each cell is, around walls: 0.5 ^ (distance ÷ half), from the cells the lights land on
  * (8 neighbours, never across a wall). Returns { data: Uint8Array RGBA (R), w, h, at(x, y) }.
  */
-export function nearness(grid, lit, half, areas = null) {
+export function nearness(grid, lit, half, areas = null, maxDist = Infinity) {
   const { w, h, right, down, cell, rect } = grid, n = w * h;
   const dist = new Float32Array(n).fill(Infinity);
   const src = litCells(grid, lit);
@@ -246,6 +246,8 @@ export function nearness(grid, lit, half, areas = null) {
   while (size > 0) {
     const [c, d] = pop();
     if (d > dist[c]) continue;
+    // Past maxDist (px) it's as good as nothing: stop there (a lamp's map stays local and cheap).
+    if (d * cell > maxDist) continue;
     const i = c % w, j = (c - i) / w;
     for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
       if (!di && !dj) continue;
@@ -273,6 +275,22 @@ export function nearness(grid, lit, half, areas = null) {
     return data[(j * w + i) * 4] / 255;
   };
   return { data, w, h, at };
+}
+
+/**
+ * Each light's reach map in one texture (0.51.8): tiles of the grid's size side by side, rows of `cols`. Each lift
+ * reads its own light's tile (aFlags.w): one map for every light let a lamp's lift show wherever any light lands.
+ * maps: [data (Uint8Array RGBA, grid-sized)] → { data, w, h, cols }.
+ */
+export function nearAtlas(maps, grid, maxSide = 4096) {
+  const cols = Math.max(1, Math.min(maps.length, Math.floor(maxSide / grid.w)));
+  const rows = Math.max(1, Math.ceil(maps.length / cols));
+  const w = cols * grid.w, h = rows * grid.h, data = new Uint8Array(w * h * 4);
+  maps.forEach((m, k) => {
+    const ox = (k % cols) * grid.w, oy = Math.floor(k / cols) * grid.h;
+    for (let j = 0; j < grid.h; j++) data.set(m.subarray(j * grid.w * 4, (j + 1) * grid.w * 4), ((oy + j) * w + ox) * 4);
+  });
+  return { data, w, h, cols };
 }
 
 /** Each cell's area (index + 1, 0: none), by scanlines over each area's polygons (even-odd: holes left out). */
@@ -377,14 +395,14 @@ attribute vec2 aVertexPosition;
 attribute vec3 aTint;
 attribute float aLift;
 attribute vec4 aFade;
-attribute vec3 aFlags;
+attribute vec4 aFlags;
 uniform mat3 projectionMatrix;
 uniform mat3 translationMatrix;
 varying vec2 vWorld;
 varying vec3 vTint;
 varying float vLift;
 varying vec4 vFade;
-varying vec3 vFlags;
+varying vec4 vFlags;
 void main() {
   vWorld = aVertexPosition; vTint = aTint; vLift = aLift; vFade = aFade; vFlags = aFlags;
   gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0);
@@ -396,13 +414,17 @@ varying vec2 vWorld;
 varying vec3 vTint;
 varying float vLift;
 varying vec4 vFade;
-varying vec3 vFlags;
-uniform sampler2D uNear;   // how near lit ground (R), each cell's area (G + 256 B), over uNearRect; NEAREST
-uniform vec4 uNearRect;
-uniform vec2 uNearSize;    // cells
+varying vec4 vFlags;
+uniform sampler2D uNear;   // each light's reach map, a tile each (R near, G walls, B area); NEAREST
+uniform vec4 uNearRect;    // a tile's world rect
+uniform vec2 uNearSize;    // a tile's cells
+uniform vec3 uNearAtlas;   // the atlas's texels (w, h) and tiles per row
 // Nearness blended from the four cells round this point, only those of this area (z: its index + 1, mod 255) that
 // can be reached from the point's own cell without crossing a wall (0.51.4: per area; 0.51.6: per side of a wall).
-vec4 nearTexel(vec2 c) { return texture2D(uNear, (clamp(c, vec2(0.0), uNearSize - 1.0) + 0.5) / uNearSize); }
+vec4 nearTexel(vec2 c) {
+  float tile = vFlags.w, col = mod(tile, uNearAtlas.z), row = floor(tile / uNearAtlas.z);
+  return texture2D(uNear, (clamp(c, vec2(0.0), uNearSize - 1.0) + vec2(col, row) * uNearSize + 0.5) / uNearAtlas.xy);
+}
 float nearAt(vec2 world, float id) {
   vec2 t = (world - uNearRect.xy) / uNearRect.zw * uNearSize - 0.5;
   vec2 b0 = floor(t), f = t - b0;
@@ -433,7 +455,7 @@ float nearAt(vec2 world, float id) {
 float simpleLift() {
   float b = vLift;
   if (vFade.z > 0.0) b *= 1.0 - smoothstep(vFade.w, 1.0, distance(vWorld, vFade.xy) / vFade.z);
-  // Reach: nearness at Spread 1, ^ (1 / the light's Spread).
+  // Reach: this light's own map (its Spread already in it).
   if (vFlags.x > 0.0) b *= pow(max(nearAt(vWorld, vFlags.z), 0.0), vFlags.x);
   return b;
 }
@@ -458,13 +480,17 @@ varying vec2 vWorld;
 varying vec3 vTint;
 varying float vLift;
 varying vec4 vFade;
-varying vec3 vFlags;
-uniform sampler2D uNear;   // how near lit ground (R), each cell's area (G + 256 B), over uNearRect; NEAREST
-uniform vec4 uNearRect;
-uniform vec2 uNearSize;    // cells
+varying vec4 vFlags;
+uniform sampler2D uNear;   // each light's reach map, a tile each (R near, G walls, B area); NEAREST
+uniform vec4 uNearRect;    // a tile's world rect
+uniform vec2 uNearSize;    // a tile's cells
+uniform vec3 uNearAtlas;   // the atlas's texels (w, h) and tiles per row
 // Nearness blended from the four cells round this point, only those of this area (z: its index + 1, mod 255) that
 // can be reached from the point's own cell without crossing a wall (0.51.4: per area; 0.51.6: per side of a wall).
-vec4 nearTexel(vec2 c) { return texture2D(uNear, (clamp(c, vec2(0.0), uNearSize - 1.0) + 0.5) / uNearSize); }
+vec4 nearTexel(vec2 c) {
+  float tile = vFlags.w, col = mod(tile, uNearAtlas.z), row = floor(tile / uNearAtlas.z);
+  return texture2D(uNear, (clamp(c, vec2(0.0), uNearSize - 1.0) + vec2(col, row) * uNearSize + 0.5) / uNearAtlas.xy);
+}
 float nearAt(vec2 world, float id) {
   vec2 t = (world - uNearRect.xy) / uNearRect.zw * uNearSize - 0.5;
   vec2 b0 = floor(t), f = t - b0;
@@ -495,7 +521,7 @@ float nearAt(vec2 world, float id) {
 float simpleLift() {
   float b = vLift;
   if (vFade.z > 0.0) b *= 1.0 - smoothstep(vFade.w, 1.0, distance(vWorld, vFade.xy) / vFade.z);
-  // Reach: nearness at Spread 1, ^ (1 / the light's Spread).
+  // Reach: this light's own map (its Spread already in it).
   if (vFlags.x > 0.0) b *= pow(max(nearAt(vWorld, vFlags.z), 0.0), vFlags.x);
   return b;
 }

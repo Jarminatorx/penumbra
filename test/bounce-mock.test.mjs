@@ -625,7 +625,7 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
   for (let i = 0; i < 40; i++) { bounce._simple.simpleTick(); await wait(10); }
   check(shownVals().every(x => x.cur === x.target), "simple: …and reach their targets");
   check(st.mesh.geometry.attrs.aLift.v.some(v => v > 0) && st.mesh.geometry.attrs.aLift.updated, "simple: the mesh shows the eased lifts");
-  check(st.near && st.nearTex, "simple: a reach map");
+  check(st.nearMaps.size > 0 && st.nearTex, `simple: a reach map per light, in one texture (${st.nearMaps.size})`);
   // 0.51.7: Slow Doors' wall over an open doorway (raised, light passes under) doesn't shut the door.
   {
     const before = JSON.stringify(api.diagnose().simple.doors);
@@ -639,9 +639,16 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
     check(before === after && /"open":1/.test(after), `simple: a raised wall over a doorway leaves it open (${after})`);
   }
   // A light's own Spread: its lifts reach that much further (1 ÷ Spread to the shader).
+  const m1 = st.nearMaps.get("AmbientLight.dir");
+  const far1 = (() => { let n = 0; for (let i = 0; i < m1.data.length; i += 4) if (m1.data[i] > 0) n++; return n; })();
   dirDoc.flags.penumbra.bounce.spread = 2;
   api.refresh();
-  check(st.entries.filter(e => e.light === "AmbientLight.dir").every(e => e.near === 0.5 && e.spread === 2), "simple: a light's own Spread (its lifts fade half as fast)");
+  { const m2 = st.nearMaps.get("AmbientLight.dir"); let n = 0; for (let i = 0; i < m2.data.length; i += 4) if (m2.data[i] > 0) n++;
+    check(m2 !== m1 && n >= far1, `simple: Spread 2 reaches at least as far (${far1} → ${n} cells)`); }
+  {
+    const m2 = st.nearMaps.get("AmbientLight.dir");
+    check(st.entries.filter(e => e.light === "AmbientLight.dir").every(e => e.spread === 2 && e.nearMap === m2), "simple: a light's own Spread, in its own reach map");
+  }
   delete dirDoc.flags.penumbra.bounce.spread;
   api.refresh();
   check(api.diagnose().simple.doors.length === aw.doors.length, `simple: diagnose lists the doors and how open (${JSON.stringify(api.diagnose().simple.doors)})`);

@@ -1,4 +1,4 @@
-# Penumbra handoff (0.51.7, 2026-12-09)
+# Penumbra handoff (0.51.8, 2026-12-09)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -212,6 +212,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 45. **0.51.6 (2026-12-09):** the user's leak check: Bounce's seeing mesh carried a glow along walls, Foundry's fog memory an arc (a lamp's range through the wall). Lamps' lift covers the area (no circle), the reach map blends per wall side. The user also confirmed: open doors now pass light (a spotlight washes into the room through the open door); the overall look is good. A soft glow may remain: the light's own mask leaking a pixel or two (the 6 px cut should hide it). Next if still visible: rerun the leak check with 0.51.6.
 
 46. **0.51.7 (2026-12-09):** the user: 0.51.6 much better, the leak-check macro "a great tool". Door openness ignores Slow Doors' raised lintel edges (the directional light's bounce didn't reach the room behind an open door); walls cut 2 px again (a dark fog line along walls). If doors still show `open: 0` in `diagnose().simple.doors` with the door open: look at which edges lie along it.
+
+47. **0.51.8 (2026-12-09):** the user: 0.51.7 doors work, no bleeding, no glow edges. A light outside the walls lifted the L room: one shared reach map. Now a map per light (an atlas texture). Waiting for the user's look. Still open from before: tokens in lifted shade not revealed; making Simple the only method (removing the light field and Rooms).
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 
