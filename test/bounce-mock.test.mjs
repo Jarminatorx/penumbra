@@ -89,7 +89,7 @@ const edges = () => new Map(walls().map((w, i) => [`w${i}`, {
   object: { document: { door: w.kind === "door" || w.kind === "open" ? 1 : 0 } }
 }]));
 // Soft Shadows' wall bounds (Wall Height flags): room walls 1000 ft, courtyard 10 ft.
-softHooks.wallBounds = edge => ({ bottom: 0, top: edge._top });
+softHooks.wallBounds = edge => (edge.heightBounds ? { bottom: edge.heightBounds.bottom, top: edge.heightBounds.top ?? Infinity } : { bottom: 0, top: edge._top });
 const rot = L.directional.rotation * Math.PI / 180;
 const travel = { x: -Math.sin(rot), y: Math.cos(rot) };
 const toLight = Math.atan2(-travel.y, -travel.x) * 180 / Math.PI;
@@ -626,6 +626,18 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
   check(shownVals().every(x => x.cur === x.target), "simple: …and reach their targets");
   check(st.mesh.geometry.attrs.aLift.v.some(v => v > 0) && st.mesh.geometry.attrs.aLift.updated, "simple: the mesh shows the eased lifts");
   check(st.near && st.nearTex, "simple: a reach map");
+  // 0.51.7: Slow Doors' wall over an open doorway (raised, light passes under) doesn't shut the door.
+  {
+    const before = JSON.stringify(api.diagnose().simple.doors);
+    const keepEdges = Object.getOwnPropertyDescriptor(canvas, "edges");
+    const lintels = bounce._simple.areaWalls().doors.map((d, i) => ({ id: `lintel${i}`, type: "wall", a: { x: d.ax, y: d.ay }, b: { x: d.bx, y: d.by }, light: 20, move: 0, heightBounds: { bottom: 8, top: null } }));
+    Object.defineProperty(canvas, "edges", { configurable: true, get() { const m = edges(); for (const e of lintels) m.set(e.id, e); return m; } });
+    api.refresh();
+    const after = JSON.stringify(api.diagnose().simple.doors);
+    Object.defineProperty(canvas, "edges", keepEdges);
+    api.refresh();
+    check(before === after && /"open":1/.test(after), `simple: a raised wall over a doorway leaves it open (${after})`);
+  }
   // A light's own Spread: its lifts reach that much further (1 ÷ Spread to the shader).
   dirDoc.flags.penumbra.bounce.spread = 2;
   api.refresh();

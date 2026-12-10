@@ -1695,7 +1695,9 @@ function rebuildSimple() {
     }
     return lift > 0 ? { lift: Math.min(SIMPLE.cap, lift), tint: tint.map(v => v / lift), spread: spread / lift } : null;
   };
-  const lightEdges = walls.light.map(({ ax, ay, bx, by }) => ({ ax, ay, bx, by }));
+  // Only what stands on the floor closes a doorway (0.51.7): Slow Doors' wall over an open doorway (its lintel,
+  // raised: light passes under it) lies along the doorway too, and counted as shutting every door.
+  const lightEdges = walls.light.filter(w => !(Number.isFinite(w.bottom) && w.bottom > floorElev + 0.01)).map(({ ax, ay, bx, by }) => ({ ax, ay, bx, by }));
   const doors = aw.doors.map(d => ({ ...d, open: doorOpenness(d, lightEdges.filter(s => segInBox(s, [Math.min(d.ax, d.bx), Math.min(d.ay, d.by), Math.max(d.ax, d.bx), Math.max(d.ay, d.by)], 4))) }));
   const glows = doorGlows({ areas, doors, liftAt, Clipper, g }).map(x => ({ ...x, light: `door.${x.door}`, see: true, share: 0, squares: geo.polysArea(x.polys) / (g * g) }));
   simpleState.doors = doors.map(d => ({ id: d.id, open: +d.open.toFixed(2) }));

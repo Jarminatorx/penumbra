@@ -26,8 +26,8 @@ export const SIMPLE = {
   exp: 0.5,         // lit share's curve: a room lit through one small window still gets some
   cap: 0.6,         // the most one light may lift (a share of full light)
   fadeFrom: 0.5,    // lamps: full lift out to this share of their range, nothing at its edge
-  cutWidth: 6,      // px: how wide walls cut (0.51.5: 1.5 before; a light's own mask lets a pixel or two of its light
-                    // past the wall it stops at, which the lifted shade beside the wall made visible as a line)
+  cutWidth: 2,      // px: how wide walls cut (0.51.5's 6 left a strip along every wall never seen, so never explored:
+                    // a dark line in the fog once the token moved; the lines it hid were Bounce's own, fixed in 0.51.6)
   extend: 2,        // px: walls cut a little past their ends (closes joints)
   minShare: 0.002,  // less of an area lit than this: no lift
   circleSides: 48
