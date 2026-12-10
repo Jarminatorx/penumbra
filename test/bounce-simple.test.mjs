@@ -50,9 +50,9 @@ const lamp = { x: 1000, y: 800, r: 200 };
 const lampLit = [circlePoly(lamp.x, lamp.y, 150)];
 const lp = simplePlan({ areas, lit: lampLit, walls, Clipper, circle: lamp });
 check(lp.length === 1 && lp[0].area === outdoors, "a lamp lifts the area it's in");
-const lpArea = geo.polysArea(lp[0].polys);
-check(Math.abs(lpArea - Math.PI * 200 * 200) / (Math.PI * 200 * 200) < 0.02, `within its range only: ${Math.round(lpArea)}`);
-check(Math.abs(lp[0].share - 0.5625) < 0.03, `share = lit over its range: ${lp[0].share.toFixed(3)}`);
+const lpArea = Math.PI * 200 * 200;
+check(lp[0].polys === outdoors.polys, "the lamp's lift covers its whole area (it fades round walls by the reach map, never by a circle through them)");
+check(Math.abs(lp[0].share - 0.5625) < 0.03, `share = lit over the area in its range: ${lp[0].share.toFixed(3)}`);
 // A lamp by the closed room's wall: lit inside the room only (its shape stops at the wall), so the outside gets none.
 const inLamp = { x: 780, y: 400, r: 300 };
 const inLit = geo.clip("intersection", [circlePoly(inLamp.x, inLamp.y, 300)], [[400, 200, 800, 200, 800, 600, 400, 600]], Clipper);
@@ -60,7 +60,8 @@ const ip = simplePlan({ areas, lit: inLit, walls, Clipper, circle: inLamp });
 check(ip.length === 1 && ip[0].area === closed, "a lamp inside a room lifts only that room");
 
 // Mesh buffers: the outdoors' holes stay holes (earcut), several entries.
-const buf = simpleBuffers([{ polys: outdoors.polys, lift: 0.3, tint: [1, 0.5, 0.25] }, { polys: lp[0].polys, lift: 0.2, tint: [1, 1, 1], fade: [1000, 800, 200] }], triangulate);
+const circlePolys = [circlePoly(1000, 800, 200)];
+const buf = simpleBuffers([{ polys: outdoors.polys, lift: 0.3, tint: [1, 0.5, 0.25] }, { polys: circlePolys, lift: 0.2, tint: [1, 1, 1], fade: [1000, 800, 200] }], triangulate);
 let triArea = 0;
 for (let i = 0; i < buf.index.length; i += 3) {
   const [a, b, c] = [buf.index[i], buf.index[i + 1], buf.index[i + 2]].map(k => [buf.position[2 * k], buf.position[2 * k + 1]]);

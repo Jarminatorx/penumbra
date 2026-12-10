@@ -1675,7 +1675,7 @@ function rebuildSimple() {
         const lift = simpleLift(p.share, strength, gain);
         if (!(lift > 0.003)) continue;
         entries.push({ key: `${e.key}|${areaIndex.get(p.area)}`, light: e.key, see: cfg.dim !== false, near: 1 / spreadOf(cfg), spread: spreadOf(cfg), areaId: areaIndex.get(p.area) + 1, polys: p.polys, share: p.share, lift, tint: color,
-          fade: circle ? [circle.x, circle.y, circle.r, SIMPLE.fadeFrom] : [0, 0, 0, 0], area: p.area, squares: (circle ? geo.polysArea(p.polys) : p.area.area) / (g * g) });
+          fade: [0, 0, 0, 0], area: p.area, squares: p.area.area / (g * g) });
       }
     } catch (err) { console.error(`${MODULE_ID} | bounce | failed to plan ${e.key}`, err); }
   }

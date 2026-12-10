@@ -90,10 +90,13 @@ export function simplePlan({ areas, lit, walls, Clipper, circle = null }) {
   }
   const out = [];
   for (const [a, litArea] of litIn) {
-    let polys = a.polys, total = a.area;
+    // A lamp's share is of the area within its range; its lift covers the whole area, fading with distance from
+    // where it lands round walls (the reach map), never by a circle through them (0.51.6: its circle's edge showed
+    // through walls as an arc).
+    const polys = a.polys;
+    let total = a.area;
     if (circle) {
-      polys = geo.clip("intersection", a.polys, [circlePoly(circle.x, circle.y, circle.r)], Clipper);
-      total = geo.polysArea(polys);
+      total = geo.polysArea(geo.clip("intersection", a.polys, [circlePoly(circle.x, circle.y, circle.r)], Clipper));
       if (!(total > 1)) continue;
     }
     const share = Math.min(1, litArea / total);
@@ -130,7 +133,7 @@ export function simpleBuffers(entries, triangulate) {
         tint.push(...e.tint);
         lift.push(e.lift);
         fade.push(...f4);
-        flags.push(e.near > 0 ? e.near : 0, e.see === false ? 0 : 1, e.areaId ?? 0);
+        flags.push(e.near > 0 ? e.near : 0, e.see === false ? 0 : 1, e.areaId ? ((e.areaId - 1) % 255) + 1 : 0);
       }
       for (const t of tri) index.push(base + t);
     }
@@ -259,7 +262,11 @@ export function nearness(grid, lit, half, areas = null) {
   for (let c = 0; c < n; c++) {
     const v = Number.isFinite(dist[c]) ? Math.pow(0.5, dist[c] / halfCells) : 0;
     data[c * 4] = Math.round(v * 255); data[c * 4 + 3] = 255;
-    if (ids) { data[c * 4 + 1] = ids[c] & 255; data[c * 4 + 2] = ids[c] >> 8; }
+    // G: the walls on this cell's right (1) and lower (2) sides, × 64; B: its area (1–255, 0 none), so the shader
+    // blends only cells it can reach without crossing a wall (0.51.6: within one area a wall with the same area on
+    // both sides, joined round its end, was blended across).
+    data[c * 4 + 1] = (right[c] ? 64 : 0) + (down[c] ? 128 : 0);
+    if (ids) data[c * 4 + 2] = ids[c] ? ((ids[c] - 1) % 255) + 1 : 0;
   }
   const at = (x, y) => {
     const i = Math.min(w - 1, Math.max(0, Math.floor((x - rect.x) / cell))), j = Math.min(h - 1, Math.max(0, Math.floor((y - rect.y) / cell)));
@@ -393,21 +400,35 @@ varying vec3 vFlags;
 uniform sampler2D uNear;   // how near lit ground (R), each cell's area (G + 256 B), over uNearRect; NEAREST
 uniform vec4 uNearRect;
 uniform vec2 uNearSize;    // cells
-// Nearness blended from the four cells round this point, only those of this area (z: its index + 1): never
-// across a wall from the next area (0.51.4: a bright strip along walls by lit ground outside).
+// Nearness blended from the four cells round this point, only those of this area (z: its index + 1, mod 255) that
+// can be reached from the point's own cell without crossing a wall (0.51.4: per area; 0.51.6: per side of a wall).
+vec4 nearTexel(vec2 c) { return texture2D(uNear, (clamp(c, vec2(0.0), uNearSize - 1.0) + 0.5) / uNearSize); }
 float nearAt(vec2 world, float id) {
   vec2 t = (world - uNearRect.xy) / uNearRect.zw * uNearSize - 0.5;
-  vec2 f = fract(t), b0 = floor(t);
-  float sum = 0.0, wsum = 0.0;
-  for (int k = 0; k < 4; k++) {
-    vec2 o = vec2(float(k - (k / 2) * 2), float(k / 2));
-    vec4 s = texture2D(uNear, (clamp(b0 + o, vec2(0.0), uNearSize - 1.0) + 0.5) / uNearSize);
-    float sid = floor(s.g * 255.0 + 0.5) + 256.0 * floor(s.b * 255.0 + 0.5);
-    float w = mix(1.0 - f.x, f.x, o.x) * mix(1.0 - f.y, f.y, o.y);
-    if (id < 0.5 || abs(sid - id) < 0.5) { sum += s.r * w; wsum += w; }
+  vec2 b0 = floor(t), f = t - b0;
+  vec4 s0 = nearTexel(b0), s1 = nearTexel(b0 + vec2(1.0, 0.0)), s2 = nearTexel(b0 + vec2(0.0, 1.0)), s3 = nearTexel(b0 + vec2(1.0));
+  // Walls: G × 255 = 64 (on its right) + 128 (below).
+  float g0 = floor(s0.g * 255.0 + 0.5), g1 = floor(s1.g * 255.0 + 0.5), g2 = floor(s2.g * 255.0 + 0.5);
+  float e01 = 1.0 - step(0.5, mod(floor(g0 / 64.0), 2.0)), e23 = 1.0 - step(0.5, mod(floor(g2 / 64.0), 2.0));
+  float e02 = 1.0 - step(0.5, floor(g0 / 128.0)), e13 = 1.0 - step(0.5, floor(g1 / 128.0));
+  // Which cells the point's own cell (the nearest) reaches round the 2 x 2 block.
+  float ox = step(0.5, f.x), oy = step(0.5, f.y);
+  float c0 = (1.0 - ox) * (1.0 - oy), c1 = ox * (1.0 - oy), c2 = (1.0 - ox) * oy, c3 = ox * oy;
+  for (int k = 0; k < 2; k++) {
+    c0 = max(c0, max(c1 * e01, c2 * e02));
+    c1 = max(c1, max(c0 * e01, c3 * e13));
+    c2 = max(c2, max(c0 * e02, c3 * e23));
+    c3 = max(c3, max(c1 * e13, c2 * e23));
   }
-  if (wsum > 1e-4) return sum / wsum;
-  return texture2D(uNear, (clamp(floor(t + 0.5), vec2(0.0), uNearSize - 1.0) + 0.5) / uNearSize).r;
+  vec4 ids = floor(vec4(s0.b, s1.b, s2.b, s3.b) * 255.0 + 0.5);
+  vec4 same = id < 0.5 ? vec4(1.0) : (vec4(1.0) - step(vec4(0.5), abs(ids - id)));
+  // The own cell on the far side of a wall through it (a slanted wall): same area only.
+  float ownSame = dot(same, vec4(c0, c1, c2, c3) * vec4((1.0 - ox) * (1.0 - oy), ox * (1.0 - oy), (1.0 - ox) * oy, ox * oy));
+  vec4 use = ownSame > 0.5 ? same * vec4(c0, c1, c2, c3) : same;
+  vec4 w = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y) * use;
+  float ws = w.x + w.y + w.z + w.w;
+  if (ws > 1e-4) return dot(w, vec4(s0.r, s1.r, s2.r, s3.r)) / ws;
+  return 0.0;
 }
 float simpleLift() {
   float b = vLift;
@@ -441,21 +462,35 @@ varying vec3 vFlags;
 uniform sampler2D uNear;   // how near lit ground (R), each cell's area (G + 256 B), over uNearRect; NEAREST
 uniform vec4 uNearRect;
 uniform vec2 uNearSize;    // cells
-// Nearness blended from the four cells round this point, only those of this area (z: its index + 1): never
-// across a wall from the next area (0.51.4: a bright strip along walls by lit ground outside).
+// Nearness blended from the four cells round this point, only those of this area (z: its index + 1, mod 255) that
+// can be reached from the point's own cell without crossing a wall (0.51.4: per area; 0.51.6: per side of a wall).
+vec4 nearTexel(vec2 c) { return texture2D(uNear, (clamp(c, vec2(0.0), uNearSize - 1.0) + 0.5) / uNearSize); }
 float nearAt(vec2 world, float id) {
   vec2 t = (world - uNearRect.xy) / uNearRect.zw * uNearSize - 0.5;
-  vec2 f = fract(t), b0 = floor(t);
-  float sum = 0.0, wsum = 0.0;
-  for (int k = 0; k < 4; k++) {
-    vec2 o = vec2(float(k - (k / 2) * 2), float(k / 2));
-    vec4 s = texture2D(uNear, (clamp(b0 + o, vec2(0.0), uNearSize - 1.0) + 0.5) / uNearSize);
-    float sid = floor(s.g * 255.0 + 0.5) + 256.0 * floor(s.b * 255.0 + 0.5);
-    float w = mix(1.0 - f.x, f.x, o.x) * mix(1.0 - f.y, f.y, o.y);
-    if (id < 0.5 || abs(sid - id) < 0.5) { sum += s.r * w; wsum += w; }
+  vec2 b0 = floor(t), f = t - b0;
+  vec4 s0 = nearTexel(b0), s1 = nearTexel(b0 + vec2(1.0, 0.0)), s2 = nearTexel(b0 + vec2(0.0, 1.0)), s3 = nearTexel(b0 + vec2(1.0));
+  // Walls: G × 255 = 64 (on its right) + 128 (below).
+  float g0 = floor(s0.g * 255.0 + 0.5), g1 = floor(s1.g * 255.0 + 0.5), g2 = floor(s2.g * 255.0 + 0.5);
+  float e01 = 1.0 - step(0.5, mod(floor(g0 / 64.0), 2.0)), e23 = 1.0 - step(0.5, mod(floor(g2 / 64.0), 2.0));
+  float e02 = 1.0 - step(0.5, floor(g0 / 128.0)), e13 = 1.0 - step(0.5, floor(g1 / 128.0));
+  // Which cells the point's own cell (the nearest) reaches round the 2 x 2 block.
+  float ox = step(0.5, f.x), oy = step(0.5, f.y);
+  float c0 = (1.0 - ox) * (1.0 - oy), c1 = ox * (1.0 - oy), c2 = (1.0 - ox) * oy, c3 = ox * oy;
+  for (int k = 0; k < 2; k++) {
+    c0 = max(c0, max(c1 * e01, c2 * e02));
+    c1 = max(c1, max(c0 * e01, c3 * e13));
+    c2 = max(c2, max(c0 * e02, c3 * e23));
+    c3 = max(c3, max(c1 * e13, c2 * e23));
   }
-  if (wsum > 1e-4) return sum / wsum;
-  return texture2D(uNear, (clamp(floor(t + 0.5), vec2(0.0), uNearSize - 1.0) + 0.5) / uNearSize).r;
+  vec4 ids = floor(vec4(s0.b, s1.b, s2.b, s3.b) * 255.0 + 0.5);
+  vec4 same = id < 0.5 ? vec4(1.0) : (vec4(1.0) - step(vec4(0.5), abs(ids - id)));
+  // The own cell on the far side of a wall through it (a slanted wall): same area only.
+  float ownSame = dot(same, vec4(c0, c1, c2, c3) * vec4((1.0 - ox) * (1.0 - oy), ox * (1.0 - oy), (1.0 - ox) * oy, ox * oy));
+  vec4 use = ownSame > 0.5 ? same * vec4(c0, c1, c2, c3) : same;
+  vec4 w = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y) * use;
+  float ws = w.x + w.y + w.z + w.w;
+  if (ws > 1e-4) return dot(w, vec4(s0.r, s1.r, s2.r, s3.r)) / ws;
+  return 0.0;
 }
 float simpleLift() {
   float b = vLift;

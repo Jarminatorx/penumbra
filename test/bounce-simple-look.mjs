@@ -123,6 +123,33 @@ const res = await page.evaluate(async ({ W, H, S, dark, buf, lit, lampLit, lampC
   const canvas = r.extract.canvas(rt);
   return { png: canvas.toDataURL("image/png"), w, h, seen, px: [...px], wpx: w };
 }, { W, H, S, dark, buf: { position: [...buf.position], tint: [...buf.tint], lift: [...buf.lift], fade: [...buf.fade], flags: [...buf.flags], index: [...buf.index], big: buf.index instanceof Uint32Array }, lit, lampLit, lampColor, sunColor, walls: cutWalls, near: { data: [...near.data], w: near.w, h: near.h }, nearRect: [rect.x, rect.y, grid.w * grid.cell, grid.h * grid.cell] });
+// 0.51.6: the reach map never blends across a wall, even where the same area is on both sides (joined round the
+// wall's end). One area, a wall down the middle from the top to 800; light lands left of 400. Just right of the wall
+// the lift must be what's reached round its end (little), not half the lit side's.
+const near2 = await (async () => {
+  const R = { x: 0, y: 0, width: 1000, height: 1000 }, wall = [{ ax: 500, ay: 0, bx: 500, by: 800 }];
+  const ar = simpleAreas({ rect: R, walls: wall, Clipper });
+  const gr = simpleGrid({ rect: R, walls: ar.length ? wall : wall, g: 100 });
+  const nr = nearness(gr, [[0, 0, 400, 0, 400, 1000, 0, 1000]], 200, ar);
+  const ent = [{ polys: ar[0].polys, lift: 1 / 40, tint: [1, 1, 1], fade: [0, 0, 0, 0], near: 1, areaId: 1 }];
+  const bf = simpleBuffers(ent, triangulate);
+  return page.evaluate(async ({ bf, nr, rect, areas }) => {
+    const { SIMPLE_VERT, SIMPLE_SEE_FRAG } = await import("http://test/scripts/bounce-simple.js");
+    const r = new PIXI.Renderer({ width: 250, height: 250 });
+    const tex = PIXI.Texture.fromBuffer(new Uint8Array(nr.data), nr.w, nr.h, { scaleMode: PIXI.SCALE_MODES.NEAREST });
+    const geom = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(bf.position), 2).addAttribute("aTint", new Float32Array(bf.tint), 3)
+      .addAttribute("aLift", new Float32Array(bf.lift), 1).addAttribute("aFade", new Float32Array(bf.fade), 4).addAttribute("aFlags", new Float32Array(bf.flags), 2 + 1)
+      .addIndex(new Uint16Array(bf.index));
+    const st = new PIXI.Container(); st.scale.set(0.25);
+    st.addChild(new PIXI.Mesh(geom, PIXI.Shader.from(SIMPLE_VERT, SIMPLE_SEE_FRAG, { uNear: tex, uNearRect: new Float32Array(rect), uNearSize: new Float32Array([nr.w, nr.h]) })));
+    const rt = PIXI.RenderTexture.create({ width: 250, height: 250 });
+    r.render(st, { renderTexture: rt, clear: true });
+    const px = r.extract.pixels(rt);
+    // The seeing shader gives lift × 40, clamped: compare raw lift via a dim lift instead.
+    const at = (x, y) => px[(Math.floor(y / 4) * 250 + Math.floor(x / 4)) * 4] / 255;
+    return { left: at(470, 100), right: at(530, 100), rightFar: at(700, 100) };
+  }, { bf: { position: [...bf.position], tint: [...bf.tint], lift: [...bf.lift], fade: [...bf.fade], flags: [...bf.flags], index: [...bf.index] }, nr: { data: [...nr.data], w: nr.w, h: nr.h }, rect: [0, 0, gr.w * gr.cell, gr.h * gr.cell], areas: ar.length });
+})();
 await browser.close();
 check(!errors.length, `no shader or page errors (${errors.join(" | ")})`);
 fs.writeFileSync(out, Buffer.from(res.png.split(",")[1], "base64"));
@@ -142,6 +169,7 @@ for (let y = 0; y < H; y += g) for (let x = 0; x < W; x += g) {
 }
 check(lifted > shade * 0.15, `shade is lifted in much of the scene (${lifted} of ${shade} shaded squares)`);
 check(res.seen > res.w * res.h * 0.2, `the seeing mesh marks the lifted areas fully seen (${res.seen} px)`);
+check(near2.left > 0.6 && near2.right < 0.15, `the reach never blends across a wall with the same area round its end (just left ${near2.left?.toFixed(2)}, just right ${near2.right?.toFixed(2)})`);
 console.log(`picture: ${out}`);
 console.log(fails ? `${fails} FAILED, ${passes} passed` : `ALL ${passes} PASSED`);
 process.exit(fails ? 1 : 0);
