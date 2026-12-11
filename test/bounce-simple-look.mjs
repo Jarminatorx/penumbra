@@ -81,7 +81,7 @@ const res = await page.evaluate(async ({ W, H, S, dark, buf, lit, lampLit, lampC
   const w = Math.round(W * S), h = Math.round(H * S);
   const app = new PIXI.Application({ width: w, height: h, preserveDrawingBuffer: true, backgroundColor: 0 });
   const r = app.renderer;
-  const nearTex = PIXI.Texture.fromBuffer(new Uint8Array(near.data), near.w, near.h, { scaleMode: PIXI.SCALE_MODES.NEAREST });
+  const nearTex = PIXI.Texture.fromBuffer(new Uint8Array(near.data), near.w, near.h, { scaleMode: PIXI.SCALE_MODES.NEAREST, alphaMode: PIXI.ALPHA_MODES.NPM });
   const stage = new PIXI.Container();
   stage.scale.set(S);
   const hex = c => (Math.round(c[0] * 255) << 16) | (Math.round(c[1] * 255) << 8) | Math.round(c[2] * 255);
@@ -138,7 +138,7 @@ const near2 = await (async () => {
   return page.evaluate(async ({ bf, nr, rect, areas }) => {
     const { SIMPLE_VERT, SIMPLE_SEE_FRAG } = await import("http://test/scripts/bounce-simple.js");
     const r = new PIXI.Renderer({ width: 250, height: 250 });
-    const tex = PIXI.Texture.fromBuffer(new Uint8Array(nr.data), nr.aw, nr.ah, { scaleMode: PIXI.SCALE_MODES.NEAREST });
+    const tex = PIXI.Texture.fromBuffer(new Uint8Array(nr.data), nr.aw, nr.ah, { scaleMode: PIXI.SCALE_MODES.NEAREST, alphaMode: PIXI.ALPHA_MODES.NPM });
     const geom = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(bf.position), 2).addAttribute("aTint", new Float32Array(bf.tint), 3)
       .addAttribute("aLift", new Float32Array(bf.lift), 1).addAttribute("aFade", new Float32Array(bf.fade), 4).addAttribute("aFlags", new Float32Array(bf.flags), 4)
       .addIndex(new Uint16Array(bf.index));
@@ -152,6 +152,38 @@ const near2 = await (async () => {
     return { left: at(470, 100), right: at(530, 100), rightFar: at(700, 100) };
   }, { bf: { position: [...bf.position], tint: [...bf.tint], lift: [...bf.lift], fade: [...bf.fade], flags: [...bf.flags], index: [...bf.index] }, nr: { data: [...at2.data], w: nr.w, h: nr.h, aw: at2.w, ah: at2.h, cols: at2.cols }, rect: [0, 0, gr.w * gr.cell, gr.h * gr.cell], areas: ar.length });
 })();
+// 0.52.2: along a slanted wall with the same area round its end, no sawtooth of the other side's light: just past the
+// wall the lift is the far side's (reached round the end), just before it the lit side's.
+const slant = await (async () => {
+  const R = { x: 0, y: 0, width: 1000, height: 1000 }, wall = [{ ax: 0, ay: 300, bx: 800, by: 580 }];
+  const ar = simpleAreas({ rect: R, walls: wall, Clipper });
+  const gr = simpleGrid({ rect: R, walls: wall, g: 100 });
+  const nr = nearness(gr, [[0, 0, 1000, 0, 1000, 650, 0, 300]], 400, ar);
+  const at2 = nearAtlas([nr.data], gr);
+  const bf = simpleBuffers([{ polys: ar[0].polys, lift: 0.9 / 40, tint: [1, 1, 1], fade: [0, 0, 0, 0], near: 1, areaId: 1, tile: 0 }], triangulate);
+  return page.evaluate(async ({ bf, nr, rect }) => {
+    const { SIMPLE_VERT, SIMPLE_SEE_FRAG } = await import("http://test/scripts/bounce-simple.js");
+    const r = new PIXI.Renderer({ width: 1000, height: 1000 });
+    const tex = PIXI.Texture.fromBuffer(new Uint8Array(nr.data), nr.aw, nr.ah, { scaleMode: PIXI.SCALE_MODES.NEAREST, alphaMode: PIXI.ALPHA_MODES.NPM });
+    const geom = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(bf.position), 2).addAttribute("aTint", new Float32Array(bf.tint), 3)
+      .addAttribute("aLift", new Float32Array(bf.lift), 1).addAttribute("aFade", new Float32Array(bf.fade), 4).addAttribute("aFlags", new Float32Array(bf.flags), 4)
+      .addIndex(new Uint16Array(bf.index));
+    const st = new PIXI.Container();
+    st.addChild(new PIXI.Mesh(geom, PIXI.Shader.from(SIMPLE_VERT, SIMPLE_SEE_FRAG, { uNear: tex, uNearRect: new Float32Array(rect), uNearSize: new Float32Array([nr.w, nr.h]), uNearAtlas: new Float32Array([nr.aw, nr.ah, nr.cols]) })));
+    const rt = PIXI.RenderTexture.create({ width: 1000, height: 1000 });
+    r.render(st, { renderTexture: rt, clear: true });
+    const px = r.extract.pixels(rt);
+    // A leak shows as a strip past the wall brighter than the same column a little deeper.
+    let leak = 0, leakAt = 0, nearMin = 255;
+    const v = (x, y) => px[(Math.round(y) * 1000 + x) * 4];
+    for (let x = 60; x < 740; x += 3) {
+      const yw = 300 + 0.35 * x, deep = v(x, yw + 40);
+      for (let d = 2; d <= 30; d += 2) { const e = v(x, yw + d) - deep; if (e > leak) { leak = e; leakAt = x; } nearMin = Math.min(nearMin, v(x, yw - d)); }
+    }
+    return { leak, leakAt, nearMin };
+  }, { bf: { position: [...bf.position], tint: [...bf.tint], lift: [...bf.lift], fade: [...bf.fade], flags: [...bf.flags], index: [...bf.index] }, nr: { data: [...at2.data], w: nr.w, h: nr.h, aw: at2.w, ah: at2.h, cols: at2.cols }, rect: [0, 0, gr.w * gr.cell, gr.h * gr.cell] });
+})();
+check(slant.leak < 15 && slant.nearMin > 200, `a slanted wall: no sawtooth of the lit side's lift past it, none of the far side's before it (${JSON.stringify(slant)})`);
 await browser.close();
 check(!errors.length, `no shader or page errors (${errors.join(" | ")})`);
 fs.writeFileSync(out, Buffer.from(res.png.split(",")[1], "base64"));

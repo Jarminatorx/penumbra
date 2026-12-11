@@ -48,7 +48,7 @@
   "PENUMBRA.SoftShadows.Sheet.AngularSize": "Angular size",
   "PENUMBRA.SoftShadows.Sheet.AngularSizeHint": "Angular radius of the light's disc, in degrees. Blank = world default. About 0.27° is a small, distant disc (crisp shadows); bigger = softer shadows that widen with distance.",
   "PENUMBRA.SoftShadows.Sheet.Tint": "Shadow tint",
-  "PENUMBRA.SoftShadows.Sheet.TintHint": "Lifts this light's shade with a flat colour, as a grading trick (no other light needed): the colour is the tint, its brightness how much (black or blank: none). It fills only where this light reaches round walls (a directional light: the places it lands in; a lamp or spotlight: within its radius), never through them, and adds like a light to bounce and other lights. Look only: it doesn't reveal tokens. Needs Bounce on, with the Simple method.",
+  "PENUMBRA.SoftShadows.Sheet.TintHint": "Lifts this light's shade with a flat colour, as a grading trick (no other light needed): the colour is the tint, its brightness how much (black or blank: none). It fills only where this light reaches round walls (a directional light: the places it lands in; a lamp: within its radius; a spotlight: its beam's pool), never through them, glows a little through open doors, and adds like a light to bounce and other lights. Look only: it doesn't reveal tokens. Needs Bounce on, with the Simple method.",
   "PENUMBRA.SoftShadows.Sheet.TintNone": "None",
   "PENUMBRA.SoftShadows.Sheet.ConeNote": "Not softened: soft shadows need a full-circle light (emission angle 360°) that walls block.",
   "PENUMBRA.Spot.Feature.Name": "Spotlights",

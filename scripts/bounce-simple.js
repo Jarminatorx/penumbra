@@ -166,11 +166,18 @@ export const REACH = { half: 4, maxCells: 65536 };
  * A coarse grid over the scene with the walls between its cells (cell centre to neighbour centre crossing a wall).
  * Kept with the areas (same walls). Half a square a cell, coarser for big scenes (at most REACH.maxCells).
  */
+/** How far (cells) from a cell's middle its wall line is kept (a point blends cells up to 1.5 away, 2 in the fallback). */
+export const LINE_REACH = 2;
+
 export function simpleGrid({ rect, walls, g }) {
   let cell = g / 2;
   if ((rect.width * rect.height) / (cell * cell) > REACH.maxCells) cell = Math.sqrt((rect.width * rect.height) / REACH.maxCells);
   const w = Math.max(1, Math.ceil(rect.width / cell)), h = Math.max(1, Math.ceil(rect.height / cell));
   const right = new Uint8Array(w * h), down = new Uint8Array(w * h);
+  // 0.52.2: the nearest wall's line through each cell's neighbourhood (within LINE_REACH cells of its middle, nearest
+  // point inside the wall): its angle (0–62, 63 none) and offset from the middle, so the shader can tell which side of
+  // a slanted wall a point is on (it took the nearest cell's side: a sawtooth of the other side's light).
+  const lineAng = new Uint8Array(w * h).fill(63), lineOff = new Uint8Array(w * h).fill(255), lineD = new Float32Array(w * h).fill(Infinity);
   const cx = i => rect.x + (i + 0.5) * cell, cy = j => rect.y + (j + 0.5) * cell;
   const cross = (ax, ay, bx, by, s) => {
     const d1 = (s.bx - s.ax) * (ay - s.ay) - (s.by - s.ay) * (ax - s.ax), d2 = (s.bx - s.ax) * (by - s.ay) - (s.by - s.ay) * (bx - s.ax);
@@ -180,22 +187,42 @@ export function simpleGrid({ rect, walls, g }) {
   };
   for (const s of walls) {
     const len = Math.hypot(s.bx - s.ax, s.by - s.ay), steps = Math.max(1, Math.ceil(len / (cell / 2)));
-    const seen = new Set();
+    if (!(len > 0)) continue;
+    const ux = (s.bx - s.ax) / len, uy = (s.by - s.ay) / len;
+    // The line's normal, pointing into the half turn [0, π) (angle) and its offset from a cell's middle.
+    let nx = -uy, ny = ux;
+    if (ny < 0 || (ny === 0 && nx < 0)) { nx = -nx; ny = -ny; }
+    // Stored as one of 63 angles; the offset is measured along that stored normal, so the shader's sides agree.
+    const ang = Math.round(Math.atan2(ny, nx) / Math.PI * 63) % 63;
+    nx = Math.cos(ang / 63 * Math.PI); ny = Math.sin(ang / 63 * Math.PI);
+    const seen = new Set(), lined = new Set();
     for (let k = 0; k <= steps; k++) {
       const x = s.ax + (s.bx - s.ax) * k / steps, y = s.ay + (s.by - s.ay) * k / steps;
       const ci = Math.floor((x - rect.x) / cell), cj = Math.floor((y - rect.y) / cell);
-      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
         const i = ci + di, j = cj + dj;
         if (i < 0 || j < 0 || i >= w || j >= h) continue;
         const c = j * w + i;
-        if (seen.has(c)) continue;
-        seen.add(c);
-        if (i + 1 < w && cross(cx(i), cy(j), cx(i + 1), cy(j), s)) right[c] = 1;
-        if (j + 1 < h && cross(cx(i), cy(j), cx(i), cy(j + 1), s)) down[c] = 1;
+        if (Math.abs(di) <= 1 && Math.abs(dj) <= 1 && !seen.has(c)) {
+          seen.add(c);
+          if (i + 1 < w && cross(cx(i), cy(j), cx(i + 1), cy(j), s)) right[c] = 1;
+          if (j + 1 < h && cross(cx(i), cy(j), cx(i), cy(j + 1), s)) down[c] = 1;
+        }
+        if (lined.has(c)) continue;
+        lined.add(c);
+        const px = cx(i), py = cy(j), t = (px - s.ax) * ux + (py - s.ay) * uy;
+        if (t <= 0 || t >= len) continue;
+        // Measured from the wall's nearest point to this cell (the stored angle is a little off: from the wall's
+        // end the error grew along it).
+        const qx = s.ax + ux * t, qy = s.ay + uy * t;
+        const off = ((qx - px) * nx + (qy - py) * ny) / cell, d = Math.abs(off);
+        if (d >= LINE_REACH || d >= lineD[c]) continue;
+        lineD[c] = d; lineAng[c] = ang;
+        lineOff[c] = Math.max(0, Math.min(254, Math.round((off / LINE_REACH * 0.5 + 0.5) * 254)));
       }
     }
   }
-  return { rect, cell, w, h, right, down };
+  return { rect, cell, w, h, right, down, lineAng, lineOff };
 }
 
 /** Cells whose centre is lit (polygons with holes, even-odd), by scanlines. */
@@ -278,11 +305,13 @@ export function nearness(grid, lit, half, areas = null, maxDist = Infinity, litC
   for (let c = 0; c < n; c++) {
     // valueOf(distance px) → 0–1 (0.52.0: Shadow Tint's "within its radius"); else halving every `half`.
     const v = !Number.isFinite(dist[c]) ? 0 : valueOf ? valueOf(dist[c] * cell) : Math.pow(0.5, dist[c] / halfCells);
-    data[c * 4] = Math.round(v * 255); data[c * 4 + 3] = 255;
+    data[c * 4] = Math.round(v * 255); data[c * 4 + 3] = grid.lineOff ? grid.lineOff[c] : 255;
     // G: the walls on this cell's right (1) and lower (2) sides, × 64; B: its area (1–255, 0 none), so the shader
     // blends only cells it can reach without crossing a wall (0.51.6: within one area a wall with the same area on
     // both sides, joined round its end, was blended across).
-    data[c * 4 + 1] = (right[c] ? 64 : 0) + (down[c] ? 128 : 0);
+    // G's low 6 bits, A (0.52.2): the cell's wall line (grid.lineAng, lineOff). The texture must be uploaded as is
+    // (alphaMode NPM), or the browser scales R, G, B by A.
+    data[c * 4 + 1] = (right[c] ? 64 : 0) + (down[c] ? 128 : 0) + (grid.lineAng ? grid.lineAng[c] : 63);
     if (ids) data[c * 4 + 2] = ids[c] ? ((ids[c] - 1) % 255) + 1 : 0;
   }
   const at = (x, y) => {
@@ -362,7 +391,7 @@ export function planByCells({ grid, ids, areas, litC, circle = null }) {
  * Shadow Tint (0.52.0): within a radius of a point, measured round walls (the cells reachable from the point's cell
  * within r), with a soft last 15%: { data (a reach-map tile), at, areas: Set of area ids reached }.
  */
-export function withinMap(grid, x, y, r, ids, litC = null) {
+export function withinMap(grid, x, y, r, ids, litC = null, mask = null) {
   const n = grid.w * grid.h, src = new Uint8Array(n);
   const i = Math.floor((x - grid.rect.x) / grid.cell), j = Math.floor((y - grid.rect.y) / grid.cell);
   if (i >= 0 && j >= 0 && i < grid.w && j < grid.h) src[j * grid.w + i] = 1;
@@ -378,10 +407,14 @@ export function withinMap(grid, x, y, r, ids, litC = null) {
       src[q] = 1; seed[q] = Math.hypot(qi - ox, qj - oy);
     }
   }
-  const k = d => { const t = Math.min(1, Math.max(0, (d - 0.85 * r) / (0.15 * r))); return 1 - t * t * (3 - 2 * t); };
+  // The edge fades over the last 15% of the radius, and never less than 2 cells (0.52.2: a cell's steps showed).
+  const fw = Math.min(r, Math.max(0.15 * r, 2 * grid.cell)), f0 = r - fw;
+  const k = d => { const t = Math.min(1, Math.max(0, (d - f0) / fw)); return 1 - t * t * (3 - 2 * t); };
   const m = nearness(grid, null, 1, ids, r + grid.cell, src, k, seed);
+  // mask (0.52.2, a spotlight): 0–1 per cell, how much of it is in the beam's pool (else the whole range is filled).
+  if (mask) for (let q = 0; q < n; q++) m.data[q * 4] = Math.round(m.data[q * 4] * mask[q]);
   const reached = new Set();
-  for (let c = 0; c < grid.w * grid.h; c++) if (m.data[c * 4] > 0 && ids?.[c]) reached.add(ids[c]);
+  for (let q = 0; q < n; q++) if (m.data[q * 4] > 0 && ids?.[q]) reached.add(ids[q]);
   m.areas = reached;
   return m;
 }
@@ -505,6 +538,16 @@ vec4 nearTexel(vec2 c) {
   float tile = vFlags.w, col = mod(tile, uNearAtlas.z), row = floor(tile / uNearAtlas.z);
   return texture2D(uNear, (clamp(c, vec2(0.0), uNearSize - 1.0) + vec2(col, row) * uNearSize + 0.5) / uNearAtlas.xy);
 }
+// 1 if a point (d: the cell's middle minus the point, in cells) is on the same side of the cell's wall line as its
+// middle (or it has none). Line: G's low 6 bits its normal's angle (63 none), A its offset (±LINE_REACH cells).
+float onSide(vec4 s, vec2 d) {
+  float a = mod(floor(s.g * 255.0 + 0.5), 64.0);
+  if (a > 62.5) return 1.0;
+  float th = a / 63.0 * 3.14159265, off = (floor(s.a * 255.0 + 0.5) / 254.0 - 0.5) * 2.0 * ${LINE_REACH.toFixed(1)};
+  vec2 n = vec2(cos(th), sin(th));
+  float sp = dot(-d, n) - off, sc = -off;
+  return sp * sc >= 0.0 ? 1.0 : 0.0;
+}
 float nearAt(vec2 world, float id) {
   vec2 t = (world - uNearRect.xy) / uNearRect.zw * uNearSize - 0.5;
   vec2 b0 = floor(t), f = t - b0;
@@ -524,13 +567,27 @@ float nearAt(vec2 world, float id) {
   }
   vec4 ids = floor(vec4(s0.b, s1.b, s2.b, s3.b) * 255.0 + 0.5);
   vec4 same = id < 0.5 ? vec4(1.0) : (vec4(1.0) - step(vec4(0.5), abs(ids - id)));
-  // The own cell on the far side of a wall through it (a slanted wall): same area only.
-  float ownSame = dot(same, vec4(c0, c1, c2, c3) * vec4((1.0 - ox) * (1.0 - oy), ox * (1.0 - oy), (1.0 - ox) * oy, ox * oy));
-  vec4 use = ownSame > 0.5 ? same * vec4(c0, c1, c2, c3) : same;
+  // 0.52.2: and on this point's side of each cell's wall line (a slanted wall through the block).
+  vec4 keep = same * vec4(onSide(s0, -f), onSide(s1, vec2(1.0, 0.0) - f), onSide(s2, vec2(0.0, 1.0) - f), onSide(s3, vec2(1.0) - f));
+  // The own cell (the nearest kept one) and the cells it reaches round the block without crossing a wall.
+  vec4 nearest = vec4((1.0 - ox) * (1.0 - oy), ox * (1.0 - oy), (1.0 - ox) * oy, ox * oy);
+  float ownKept = dot(keep, nearest * vec4(c0, c1, c2, c3));
+  vec4 use = ownKept > 0.5 ? keep * vec4(c0, c1, c2, c3) : keep;
   vec4 w = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y) * use;
   float ws = w.x + w.y + w.z + w.w;
   if (ws > 1e-4) return dot(w, vec4(s0.r, s1.r, s2.r, s3.r)) / ws;
-  return 0.0;
+  // 0.52.2: none of the 4 cells is in this point's area (a thin strip along a slanted wall): the nearest of its own
+  // cells a step further out (a 4 x 4 block), by distance. It was 0 there: a sawtooth of dark steps along the wall.
+  float acc = 0.0, wsum = 0.0;
+  for (int dj = -1; dj <= 2; dj++) for (int di = -1; di <= 2; di++) {
+    vec4 s = nearTexel(b0 + vec2(float(di), float(dj)));
+    if (abs(floor(s.b * 255.0 + 0.5) - id) > 0.5 && id > 0.5) continue;
+    vec2 d = vec2(float(di), float(dj)) - f;
+    if (onSide(s, d) < 0.5) continue;
+    float k = 1.0 / (0.05 + dot(d, d));
+    acc += k * s.r; wsum += k;
+  }
+  return wsum > 0.0 ? acc / wsum : 0.0;
 }
 float simpleLift() {
   float b = vLift;
@@ -571,6 +628,16 @@ vec4 nearTexel(vec2 c) {
   float tile = vFlags.w, col = mod(tile, uNearAtlas.z), row = floor(tile / uNearAtlas.z);
   return texture2D(uNear, (clamp(c, vec2(0.0), uNearSize - 1.0) + vec2(col, row) * uNearSize + 0.5) / uNearAtlas.xy);
 }
+// 1 if a point (d: the cell's middle minus the point, in cells) is on the same side of the cell's wall line as its
+// middle (or it has none). Line: G's low 6 bits its normal's angle (63 none), A its offset (±LINE_REACH cells).
+float onSide(vec4 s, vec2 d) {
+  float a = mod(floor(s.g * 255.0 + 0.5), 64.0);
+  if (a > 62.5) return 1.0;
+  float th = a / 63.0 * 3.14159265, off = (floor(s.a * 255.0 + 0.5) / 254.0 - 0.5) * 2.0 * ${LINE_REACH.toFixed(1)};
+  vec2 n = vec2(cos(th), sin(th));
+  float sp = dot(-d, n) - off, sc = -off;
+  return sp * sc >= 0.0 ? 1.0 : 0.0;
+}
 float nearAt(vec2 world, float id) {
   vec2 t = (world - uNearRect.xy) / uNearRect.zw * uNearSize - 0.5;
   vec2 b0 = floor(t), f = t - b0;
@@ -590,13 +657,27 @@ float nearAt(vec2 world, float id) {
   }
   vec4 ids = floor(vec4(s0.b, s1.b, s2.b, s3.b) * 255.0 + 0.5);
   vec4 same = id < 0.5 ? vec4(1.0) : (vec4(1.0) - step(vec4(0.5), abs(ids - id)));
-  // The own cell on the far side of a wall through it (a slanted wall): same area only.
-  float ownSame = dot(same, vec4(c0, c1, c2, c3) * vec4((1.0 - ox) * (1.0 - oy), ox * (1.0 - oy), (1.0 - ox) * oy, ox * oy));
-  vec4 use = ownSame > 0.5 ? same * vec4(c0, c1, c2, c3) : same;
+  // 0.52.2: and on this point's side of each cell's wall line (a slanted wall through the block).
+  vec4 keep = same * vec4(onSide(s0, -f), onSide(s1, vec2(1.0, 0.0) - f), onSide(s2, vec2(0.0, 1.0) - f), onSide(s3, vec2(1.0) - f));
+  // The own cell (the nearest kept one) and the cells it reaches round the block without crossing a wall.
+  vec4 nearest = vec4((1.0 - ox) * (1.0 - oy), ox * (1.0 - oy), (1.0 - ox) * oy, ox * oy);
+  float ownKept = dot(keep, nearest * vec4(c0, c1, c2, c3));
+  vec4 use = ownKept > 0.5 ? keep * vec4(c0, c1, c2, c3) : keep;
   vec4 w = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y) * use;
   float ws = w.x + w.y + w.z + w.w;
   if (ws > 1e-4) return dot(w, vec4(s0.r, s1.r, s2.r, s3.r)) / ws;
-  return 0.0;
+  // 0.52.2: none of the 4 cells is in this point's area (a thin strip along a slanted wall): the nearest of its own
+  // cells a step further out (a 4 x 4 block), by distance. It was 0 there: a sawtooth of dark steps along the wall.
+  float acc = 0.0, wsum = 0.0;
+  for (int dj = -1; dj <= 2; dj++) for (int di = -1; di <= 2; di++) {
+    vec4 s = nearTexel(b0 + vec2(float(di), float(dj)));
+    if (abs(floor(s.b * 255.0 + 0.5) - id) > 0.5 && id > 0.5) continue;
+    vec2 d = vec2(float(di), float(dj)) - f;
+    if (onSide(s, d) < 0.5) continue;
+    float k = 1.0 / (0.05 + dot(d, d));
+    acc += k * s.r; wsum += k;
+  }
+  return wsum > 0.0 ? acc / wsum : 0.0;
 }
 float simpleLift() {
   float b = vLift;

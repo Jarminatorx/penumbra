@@ -1,4 +1,4 @@
-# Penumbra handoff (0.52.1, 2026-12-10)
+# Penumbra handoff (0.52.2, 2026-12-11)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -222,6 +222,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 50. **0.52.0 (2026-12-10):** Shadow Tint (the user's design: a colour per light lifting its shade, look only to start) replaces Shadow Darkness (removed). Built on Simple (needs Bounce on, Simple). Waiting for the user's look, plus their morning tests of 0.51.9 (timing) and 0.51.10 (tokens in lifted shade). Possible next: Shadow Tint revealing tokens (the user thinks a well-lifted shade hiding tokens may feel odd).
 
 51. **0.52.1 (2026-12-10):** colour pickers update live with every click, everywhere in Foundry (the user's ask; no setting). Shadow Tint fixes from the user's first look: the colour was a step behind (core's colour picker read too early), a lamp's tint was an octagon (now straight-line where it sees). The chunky edges they saw with Bounce off: probably the octagon, to check.
+
+52. **0.52.2 (2026-12-11):** sawtooth along slanted walls fixed (per-cell wall lines in the reach map). Shadow Tint: smoother edge, a spotlight's only in its pool, glows through open doors, row under Brightness. Black lines in fog along walls: waiting for the user's test with `api.softShadows.visionInset(0)` (fog reset, walk round): if they go, the vision trim needs another way to stop the wall glow from outside. A hard line in a low lamp's tint: asked whether a wall is there. Offered: bounce taking the tint's colour.
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 

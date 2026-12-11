@@ -625,6 +625,30 @@ function addBrightnessRow(host) {
 }
 
 /**
+ * Shadow Tint in Light Appearance, under Brightness (0.52.2; built by Soft Shadows, which still watches its field).
+ * Its field moves into a row of core's kind; a Soft Shadows section built again brings a fresh field, which replaces
+ * the one moved before.
+ */
+function placeTintRow(host, soft) {
+  const appearance = appearanceFieldset(host);
+  if (!appearance) return;
+  const name = `flags.${MODULE_ID}.shadows.tint`;
+  const field = soft?.querySelector(`[name="${name}"]`);
+  let row = appearance.querySelector(".pn-tint-moved");
+  if (!field) { if (!soft) row?.remove(); return; }
+  const L = k => game.i18n.localize(`PENUMBRA.SoftShadows.Sheet.${k}`);
+  if (!row) {
+    row = document.createElement("div");
+    row.className = "form-group pn-tint-moved";
+    row.innerHTML = `<label>${L("Tint")}</label><div class="form-fields"></div><p class="hint">${L("TintHint")}</p>`;
+  }
+  row.querySelector(".form-fields").replaceChildren(field);
+  soft.querySelector(".pn-tint-row")?.remove();
+  const after = appearance.querySelector(".pn-brightness") ?? appearance.querySelector('[name="config.alpha"]')?.closest(".form-group");
+  if (after) { if (after.nextElementSibling !== row) after.after(row); } else if (row.parentElement !== appearance) appearance.append(row);
+}
+
+/**
  * Core's "Reset Advanced Options" button goes: it reset through core's preview,
  * which the live sheet replaces, so it did nothing. Each field's right-click
  * menu resets that field; a section heading's resets the section.
@@ -816,6 +840,7 @@ function onRender(app, element) {
       const grading = kind !== "target" ? moveGrading(app, content, basic) : null;
       placeSections(content, form, basic, sections, grading, app);
       if (kind !== "target") addBrightnessRow(basic ?? form);
+      if (kind !== "target") placeTintRow(basic ?? form, sections.find(x => x.classList.contains("pn-soft-shadows")));
       // Elevation on the kit's weighted slider (kit 1.4): -10 to 100 squares, 5 at halfway, 0 at 15% of the travel.
       const elevation = (basic ?? form).querySelector('input[name="elevation"]');
       const d = canvas?.dimensions?.distance || 5;

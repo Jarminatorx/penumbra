@@ -540,7 +540,7 @@ export function buildSheetSection(doc, ui) {
       ${ui.row(L("Mode"), L("ModeHint"), ui.select(flagField(`${FLAG_KEY}.mode`), f.mode === "off" ? "off" : "default",
         [["default", L("On")], ["off", L("Off")]]))}
       ${ui.row(size.label, size.hint, ui.range(flagField(`${FLAG_KEY}.${sizeKey}`), val(sizeVal), 0, size.max, size.step, size.unit, { placeholder: size.placeholder }), { cls: "pn-needs-on" })}
-      ${ui.row(L("Tint"), L("TintHint"), tintField(flagField(`${FLAG_KEY}.tint`), tintOf(f.tint), L("TintNone")))}
+      ${ui.row(L("Tint"), L("TintHint"), tintField(flagField(`${FLAG_KEY}.tint`), tintOf(f.tint), L("TintNone")), { cls: "pn-tint-row" })}
     </div>
     <p class="pn-note pn-cone-note" hidden><i class="fa-solid fa-circle-info"></i>${L("ConeNote")}</p>`;
 
@@ -553,13 +553,17 @@ export function buildSheetSection(doc, ui) {
   const onEdit = () => {
     sync();
     if (previewOff.has(doc.uuid)) return;   // the sheet's Preview is off: show the saved values
-    sheetPreview.set(doc.uuid, readSheet(fieldset));
+    sheetPreview.set(doc.uuid, readSheet(fieldset, tintRow));
     refreshLights();
   };
+  // The Shadow Tint field: the light sheet moves it to Light Appearance (0.52.2), so it's watched where it is.
+  const tintRow = fieldset.querySelector(`[name="${flagField(`${FLAG_KEY}.tint`)}"]`);
   // 0.52.1: also once the event is done, so a colour picker's own value (set after its swatch's event) is read.
   const onEditSoon = () => { onEdit(); setTimeout(onEdit, 0); };
   fieldset.addEventListener("input", onEditSoon);
   fieldset.addEventListener("change", onEditSoon);
+  // Moved out of the section, its events no longer pass through it.
+  for (const t of ["input", "change"]) tintRow?.addEventListener(t, ev => { if (!fieldset.contains(tintRow)) onEditSoon(ev); });
   sync();
   return fieldset;
 }
@@ -582,8 +586,8 @@ export function setSheetPreview(doc, on) {
 }
 
 /** Read our fields from a sheet section (for the live preview). */
-function readSheet(root) {
-  const get = k => root.querySelector(`[name="${flagField(`${FLAG_KEY}.${k}`)}"]`);
+function readSheet(root, tintRow = null) {
+  const get = k => root.querySelector(`[name="${flagField(`${FLAG_KEY}.${k}`)}"]`) ?? (k === "tint" ? tintRow : null);
   const num = el => (el && el.value !== "" && Number.isFinite(Number(el.value)) ? Number(el.value) : null);
   // Shadow Tint: core's <color-picker> (its own value; else its text box, else its swatch) or the plain text box.
   const tintEl = get("tint");
@@ -816,7 +820,7 @@ function syncSoftVision(vision = canvas?.visibility?.vision) {
     let program = softVision.programs.get(pkey);
     if (!program) { program = PIXI.Program.from(SOFT_VISION_VERT, SOFT_VISION_FRAG(pot), `penumbra-soft-vision-${pkey}`); softVision.programs.set(pkey, program); }
     let e = softVision.meshes.get(src);
-    if (!e || e.mesh.destroyed || e.points !== pts || e.pkey !== pkey) {
+    if (!e || e.mesh.destroyed || e.points !== pts || e.pkey !== pkey || e.inset !== VISION_INSET) {
       if (e) { e.mesh.destroy(); e.geometry.destroy(); }
       // Pulled in off the walls it stops at (0.51.4): the shape's edge lies on the wall line, so a token seeing
       // that wall from the far side saw it as a faint lit line round a dark room.
@@ -831,7 +835,7 @@ function syncSoftVision(vision = canvas?.visibility?.vision) {
       const mesh = new PIXI.Mesh(geometry, new PIXI.Shader(program, { uMask: st.rt, uRect: new Float32Array(st.rect), uFall: 0, uCenter: new Float32Array(2), uRadii: new Float32Array(2), uAtten: 0.5, uPot: 0, uLightRect: new Float32Array(4), ...(pot?.uniforms ?? {}) }));
       mesh.blendMode = blend;
       softVision.box.addChild(mesh);
-      e = { mesh, geometry, points: pts, pkey };
+      e = { mesh, geometry, points: pts, pkey, inset: VISION_INSET };
       softVision.meshes.set(src, e);
     }
     const u = e.mesh.shader.uniforms;
@@ -861,8 +865,8 @@ function syncSoftVision(vision = canvas?.visibility?.vision) {
   return keep.size;
 }
 
-/** How far (px) the soft vision shape is pulled in off walls. */
-const VISION_INSET = 1.5;
+/** How far (px) the soft vision shape is pulled in off walls (0.52.2: changeable for testing, api.softShadows.visionInset). */
+let VISION_INSET = 1.5;
 
 /** A polygon pulled in by `by` px (Clipper offset): its pieces (a narrow neck may split it); itself if that fails. */
 function insetPieces(points, by) {
@@ -2675,6 +2679,8 @@ export function ready() {
     diagnose,
     /** Timing since the last reset: mask updates per light and per kind, wall cache hits / misses per second, draws. perf(true) resets. */
     perf: (reset = false) => { const out = perfReport(); if (reset) resetPerf(); console.log(`${MODULE_ID} | soft-shadows | perf`, out); return out; },
-    resetPerf
+    resetPerf,
+    /** How far (px) what tokens see of a softened light is pulled in off walls; visionInset(px) sets it (this client, until reload). */
+    visionInset: px => { if (Number.isFinite(Number(px))) { VISION_INSET = Math.max(0, Number(px)); canvas.perception.update({ refreshLighting: true, refreshVision: true }); } return VISION_INSET; }
   };
 }

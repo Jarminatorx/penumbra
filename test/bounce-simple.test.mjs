@@ -206,5 +206,20 @@ check(areaMs < 3000 && planMs < 3000, "big scene: worked out in seconds at most"
   check(Math.max(...es) - Math.min(...es) <= 60, `shadow tint round where the lamp sees (edge ${es.join(", ")})`);
 }
 
+// 0.52.2: a spotlight's tint only in its pool (mask); the edge fades over at least 2 cells.
+{
+  const rect = { x: 0, y: 0, width: 4000, height: 4000 };
+  const grid = simpleGrid({ rect, walls: [], g: 100 });
+  const ids = new Uint16Array(grid.w * grid.h).fill(1);
+  const mask = new Float32Array(grid.w * grid.h);
+  for (let q = 0; q < mask.length; q++) mask[q] = (q % grid.w) * grid.cell > 2000 ? 1 : 0;
+  const m = withinMap(grid, 2000, 2000, 1000, ids, null, mask);
+  const at = (x, y) => m.data[(Math.floor(y / grid.cell) * grid.w + Math.floor(x / grid.cell)) * 4];
+  check(at(1500, 2000) === 0 && at(2500, 2000) === 255, `spotlight tint: only in the pool (${at(1500, 2000)}, ${at(2500, 2000)})`);
+  const small = withinMap(grid, 2000, 2000, 200, ids);
+  const vals = [0, 50, 100, 150, 200].map(d => small.data[(Math.floor(2000 / grid.cell) * grid.w + Math.floor((2000 + d) / grid.cell)) * 4]);
+  check(vals.filter(v => v > 0 && v < 255).length >= 1 && vals[0] === 255, `a small lamp's tint fades over cells, not one step (${vals})`);
+}
+
 console.log(fails ? `${fails} FAILED, ${passes} passed` : `ALL ${passes} PASSED`);
 process.exit(fails ? 1 : 0);

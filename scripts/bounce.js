@@ -1751,7 +1751,9 @@ function rebuildSimple() {
         if (!(r > 0)) continue;
         const hard = softHooks.hardShapeOf?.(e.source) ?? e.source.shape?.points;
         const litC = hard?.length >= 6 ? litCells(simpleState.grid, [[...hard]]) : null;
-        const m = withinMap(simpleState.grid, d.x, d.y, r, simpleState.ids, litC);
+        // A spotlight (0.52.2): only its beam's pool (its range covered the whole map).
+        const mask = typeof e.source._penumbraPool === "function" ? poolMask(simpleState.grid, e.source, d.x, d.y, r) : null;
+        const m = withinMap(simpleState.grid, d.x, d.y, r, simpleState.ids, litC, mask);
         simpleState.nearMaps.set(`tint.${e.key}`, m);
         for (const id of m.areas) {
           const a = areas[id - 1];
@@ -1763,14 +1765,15 @@ function rebuildSimple() {
     } catch (err) { console.error(`${MODULE_ID} | bounce | shadow tint failed for ${e.key}`, err); }
   }
   // Open doors: some of the lift on one side glows into the area behind.
-  const liftAt = (area, x, y) => {
+  // tints: Shadow Tint's fills instead of the bounce (0.52.2: a tint glows through an open door too, look only).
+  const liftAt = (area, x, y, tints = false) => {
     let lift = 0, spread = 0; const tint = [0, 0, 0];
     for (const e of entries) {
-      if (e.area !== area || e.isTint) continue;
+      if (e.area !== area || !e.isTint !== !tints) continue;
       let b = e.lift;
       if (e.fade[2] > 0) { const t = Math.hypot(x - e.fade[0], y - e.fade[1]) / e.fade[2]; const f = Math.min(1, Math.max(0, (t - e.fade[3]) / (1 - e.fade[3]))); b *= 1 - f * f * (3 - 2 * f); }
       if (e.nearMap) b *= e.nearMap.at(x, y);
-      lift += b; spread += b * e.spread; for (let k = 0; k < 3; k++) tint[k] += b * e.tint[k];
+      lift += b; spread += b * (e.spread ?? 1); for (let k = 0; k < 3; k++) tint[k] += b * e.tint[k];
     }
     return lift > 0 ? { lift: Math.min(SIMPLE.cap, lift), tint: tint.map(v => v / lift), spread: spread / lift } : null;
   };
@@ -1779,12 +1782,31 @@ function rebuildSimple() {
   const lightEdges = walls.light.filter(w => !(Number.isFinite(w.bottom) && w.bottom > floorElev + 0.01)).map(({ ax, ay, bx, by }) => ({ ax, ay, bx, by }));
   const doors = aw.doors.map(d => ({ ...d, open: doorOpenness(d, lightEdges.filter(s => segInBox(s, [Math.min(d.ax, d.bx), Math.min(d.ay, d.by), Math.max(d.ax, d.bx), Math.max(d.ay, d.by)], 4))) }));
   const glows = doorGlows({ areas, doors, liftAt, Clipper, g }).map(x => ({ ...x, light: `door.${x.door}`, dim: true, share: 0, squares: geo.polysArea(x.polys) / (g * g) }));
+  if (tinted.length) {
+    for (const x of doorGlows({ areas, doors, liftAt: (a, px, py) => liftAt(a, px, py, true), Clipper, g })) {
+      glows.push({ ...x, key: `tint|${x.key}`, light: `doortint.${x.door}`, isTint: true, dim: false, share: 0, squares: geo.polysArea(x.polys) / (g * g) });
+    }
+  }
   simpleState.doors = doors.map(d => ({ id: d.id, open: +d.open.toFixed(2) }));
   let tb = performance.now();
   setTargets([...entries, ...glows]);
   simpleState.ms = performance.now() - t0;
   simpleState.timing = Object.fromEntries(Object.entries({ ...tm, other: tb - t0 - tm.areas - tm.lit - tm.near - tm.plan - (tm.tint ?? 0), build: performance.now() - tb }).map(([k, v]) => [k, +v.toFixed(1)]));
   log(`simple: lights=${list.length} areas=${areas.length} lifts=${entries.length} doors=${glows.length} ms=${simpleState.ms.toFixed(1)}`);
+}
+
+/** A spotlight's pool per grid cell (0–1, at the cells' middles; only those within r of the lamp), or null. */
+function poolMask(grid, source, x, y, r) {
+  const at = source._penumbraPool();
+  if (!at) return null;
+  const n = grid.w * grid.h, out = new Float32Array(n), c = grid.cell;
+  const i0 = Math.max(0, Math.floor((x - r - grid.rect.x) / c)), i1 = Math.min(grid.w - 1, Math.ceil((x + r - grid.rect.x) / c));
+  const j0 = Math.max(0, Math.floor((y - r - grid.rect.y) / c)), j1 = Math.min(grid.h - 1, Math.ceil((y + r - grid.rect.y) / c));
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const v = at(grid.rect.x + (i + 0.5) * c, grid.rect.y + (j + 0.5) * c);
+    out[j * grid.w + i] = Number.isFinite(v) ? v : 0;
+  }
+  return out;
 }
 
 /** A light's Spread for Simple (its own, else the scene's / world's): 0.1 to 3. */
@@ -1804,7 +1826,7 @@ function setNearTexture(order) {
   if (!grid || !lights.length) return tiles;
   const maxSide = canvas?.app?.renderer?.gl?.getParameter?.(canvas.app.renderer.gl.MAX_TEXTURE_SIZE) ?? 4096;
   const atlas = nearAtlas(lights.map(k => maps.get(k).data), grid, maxSide);
-  simpleState.nearTex = PIXI.Texture.fromBuffer(atlas.data, atlas.w, atlas.h, { scaleMode: PIXI.SCALE_MODES.NEAREST, wrapMode: PIXI.WRAP_MODES.CLAMP });
+  simpleState.nearTex = PIXI.Texture.fromBuffer(atlas.data, atlas.w, atlas.h, { scaleMode: PIXI.SCALE_MODES.NEAREST, wrapMode: PIXI.WRAP_MODES.CLAMP, alphaMode: PIXI.ALPHA_MODES?.NPM ?? 0 });
   simpleState.nearRect.set([grid.rect.x, grid.rect.y, grid.w * grid.cell, grid.h * grid.cell]);
   simpleState.nearSize.set([grid.w, grid.h]);
   simpleState.nearAtlas.set([atlas.w, atlas.h, atlas.cols]);

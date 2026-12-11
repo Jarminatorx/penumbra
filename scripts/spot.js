@@ -226,6 +226,16 @@ export function spotIntensity(v, px, py) {
   return Math.min(1, Math.max(0, f));
 }
 
+/** How much a floor point is inside the beam's pool, 0–1 (0.52.2, Shadow Tint): its edge and range only, no dropoff. */
+export function spotPool(v, px, py) {
+  const [lx, ly, lz] = v.spotLight, [ax, ay, az] = v.spotAxis;
+  const dx = px - lx, dy = py - ly, dz = -lz;
+  const len = Math.max(Math.hypot(dx, dy, dz), 1e-6);
+  const c = (dx * ax + dy * ay + dz * az) / len;
+  const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a || 1e-9))); return t * t * (3 - 2 * t); };
+  return ss(v.spotCosOuter, v.spotCosInner, c) * (1 - ss(0.9 * v.spotRange, v.spotRange, Math.hypot(px, py)));
+}
+
 const SPOT_UNIFORMS = {
   spotEnabled: 0,
   spotLight: [0, 0, 1],
@@ -479,6 +489,14 @@ function getSourceClass() {
       const v = spotUniformValues(this);
       if (!v.spotEnabled) return 1;
       return spotIntensity(v, (x - this.data.x) / (this.radius || this.data?.dim || 1), (y - this.data.y) / (this.radius || this.data?.dim || 1));
+    }
+
+    /** The beam's pool as a function (x, y) → 0–1, or null when the beam isn't aimed (Shadow Tint, 0.52.2). */
+    _penumbraPool() {
+      const v = spotUniformValues(this);
+      if (!v.spotEnabled) return null;
+      const r = this.radius || this.data?.dim || 1, cx = this.data.x, cy = this.data.y;
+      return (x, y) => spotPool(v, (x - cx) / r, (y - cy) / r);
     }
 
     _clipToPool() {
