@@ -393,30 +393,47 @@ function getSourceClass() {
 
 /**
  * A directional light's lit area widened to where any of its disc reaches (0.50.38): the union of its parallel lit
- * area from the light's direction turned by ± its angular size (Soft Shadows' bulb). Kept while the light's
- * direction, size and hard area stay the same. Null without a size or without ClipperLib.
+ * area from the light's direction turned by ± its angular size (Soft Shadows' bulb), counting only walls as tall as
+ * the sky (0.52.3). Kept while the light's direction, size and those walls stay the same. Null without ClipperLib.
  */
 function reachPolygon(source, dir, levelEdges, lit) {
   const C = globalThis.ClipperLib;
-  const deg = Number(softHooks.bulbOf?.(source)?.deg) || 0;
-  if (!C || !(deg > 0.01) || !(lit?.length >= 6)) return null;
+  const deg = Math.max(0, Number(softHooks.bulbOf?.(source)?.deg) || 0);
+  if (!C || !(lit?.length >= 6)) return null;
+  // 0.52.3: only walls as tall as the sky stop it here. A wall with a top (Wall Height) casts a finite shadow, which
+  // Soft Shadows' mask draws; counted here it cut what tokens see off in a long strip behind it, out to the scene's
+  // edge (seen only where Bounce's lift happened to show it). As Wall Height's own rule: a light above a wall's top
+  // isn't stopped by it.
+  const floor = levelBase(source);
+  const full = edge => {
+    const b = softHooks.wallBounds?.(edge, floor);
+    return !b || (b.bottom <= floor + 1e-6 && !Number.isFinite(b.top));
+  };
+  const angles = deg > 0.01 ? [dir.toLight, dir.toLight - deg, dir.toLight + deg] : [dir.toLight];
+  const sets = angles.map(a => {
+    const { segments, used } = collectSegments(source.shape, a, levelEdges, { floor });
+    return segments.filter((_, i) => full(used[i]));
+  });
   let h = 0;
-  for (let i = 0; i < lit.length; i++) h = (h * 31 + Math.round(lit[i] * 4)) | 0;
-  const key = `${dir.toLight}|${deg}|${lit.length}|${h}`;
+  for (const s of sets[0]) h = (h * 31 + Math.round(s.ax * 4 + s.ay * 7 + s.bx * 11 + s.by * 13)) | 0;
+  const key = `${dir.toLight}|${deg}|${sets[0].length}|${h}`;
   if (source._penumbraReachKey === key) return source._penumbraReachCached;
   const S = 100, path = pts => { const p = []; for (let i = 0; i + 1 < pts.length; i += 2) p.push({ X: Math.round(pts[i] * S), Y: Math.round(pts[i + 1] * S) }); if (!C.Clipper.Orientation(p)) p.reverse(); return p; };
-  const paths = [path(lit)];
-  for (const a of [dir.toLight - deg, dir.toLight + deg]) {
-    const { segments } = collectSegments(source.shape, a, levelEdges, { floor: levelBase(source) });
-    const poly = parallelLitPolygon(canvas.dimensions.sceneRect, a, segments);
+  const paths = [];
+  angles.forEach((a, i) => {
+    const poly = parallelLitPolygon(canvas.dimensions.sceneRect, a, sets[i]);
     if (poly?.length >= 6) paths.push(path(poly));
+  });
+  let res = null;
+  if (paths.length === 1) res = paths[0].flatMap(q => [q.X / S, q.Y / S]);
+  else if (paths.length) {
+    const out = new C.Paths(), c = new C.Clipper();
+    c.AddPaths(paths, C.PolyType.ptSubject, true);
+    c.Execute(C.ClipType.ctUnion, out, C.PolyFillType.pftNonZero, C.PolyFillType.pftNonZero);
+    let best = null, area = 0;
+    for (const p of out) { const a = Math.abs(C.Clipper.Area(p)); if (a > area) { area = a; best = p; } }
+    res = best ? best.flatMap(q => [q.X / S, q.Y / S]) : null;
   }
-  const out = new C.Paths(), c = new C.Clipper();
-  c.AddPaths(paths, C.PolyType.ptSubject, true);
-  c.Execute(C.ClipType.ctUnion, out, C.PolyFillType.pftNonZero, C.PolyFillType.pftNonZero);
-  let best = null, area = 0;
-  for (const p of out) { const a = Math.abs(C.Clipper.Area(p)); if (a > area) { area = a; best = p; } }
-  const res = best ? best.flatMap(q => [q.X / S, q.Y / S]) : null;
   source._penumbraReachKey = key;
   source._penumbraReachCached = res;
   return res;

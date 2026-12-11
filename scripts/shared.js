@@ -365,6 +365,13 @@ export function registerGeneralSettings() {
     scope: "world", config: true, type: Number, default: 0.5, range: { min: 0.1, max: 1, step: 0.05 },
     onChange: () => Hooks.callAll("penumbraLightBlend", lightBlend())
   });
+  // Live colour pickers (0.52.1, a setting since 0.52.3): every colour swatch in Foundry updates as you click.
+  game.settings.register(MODULE_ID, "general.liveColors", {
+    name: "PENUMBRA.General.LiveColors.Name",
+    hint: "PENUMBRA.General.LiveColors.Hint",
+    scope: "client", config: true, type: Boolean, default: true,
+    onChange: v => Hooks.callAll("penumbraLiveColors", !!v)
+  });
   game.settings.register(MODULE_ID, "general.debug", {
     name: "PENUMBRA.General.Debug.Name",
     hint: "PENUMBRA.General.Debug.Hint",

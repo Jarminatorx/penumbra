@@ -143,7 +143,7 @@ export function registerSettings() {
     hint: "PENUMBRA.Bounce.Feature.Hint",
     scope: "world", config: true, type: Boolean, default: true, requiresReload: true
   });
-  for (const [k, def] of [["directional", true], ["spot", true], ["point", false]]) {
+  for (const [k, def] of [["directional", true], ["spot", true], ["point", true]]) {
     game.settings.register(MODULE_ID, S(k), {
       name: `PENUMBRA.Bounce.Kinds.${k}.Name`, hint: `PENUMBRA.Bounce.Kinds.${k}.Hint`,
       scope: "world", config: true, type: Boolean, default: def,

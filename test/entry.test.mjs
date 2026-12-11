@@ -132,7 +132,7 @@ if (LIBWRAPPER) {
 
 const keys = Object.keys(registered);
 const expected = [
-  "penumbra.general.quality", "penumbra.general.lightBlend", "penumbra.general.brightnessAt", "penumbra.general.debug",
+  "penumbra.general.quality", "penumbra.general.lightBlend", "penumbra.general.brightnessAt", "penumbra.general.liveColors", "penumbra.general.debug",
   "penumbra.lightConfig.compact", "penumbra.lightConfig.dragSnap", "penumbra.migration", "penumbra.migrationVolumes",
   "penumbra.softShadows.enabled", "penumbra.softShadows.thisClient", "penumbra.softShadows.bulbSize", "penumbra.softShadows.lightSize", "penumbra.softShadows.bulbMigrated", "penumbra.softShadows.directionalSize", "penumbra.softShadows.wallHeight", "penumbra.softShadows.shadowStrength",
   "penumbra.spot.enabled", "penumbra.spot.visualize",

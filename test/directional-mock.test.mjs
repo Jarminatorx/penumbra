@@ -371,6 +371,29 @@ check(dir.dirFlags({ flags: { penumbra: { directional: null } } }) === null && !
   canvas.lighting.placeables = canvas.lighting.placeables.filter(l => l.document !== dirLight);
 }
 
+// 0.52.3: what tokens see (the reach) is stopped only by walls as tall as the sky. A 12 ft wall's long shadow strip,
+// out to the scene's edge, was never seen (Bounce off), though its soft shadow is short.
+{
+  const { createRequire } = await import("node:module");
+  globalThis.ClipperLib ??= createRequire(import.meta.url)("clipper-lib");
+  const was = { isSoft: softHooks.isSoft, bulbOf: softHooks.bulbOf, wallBounds: softHooks.wallBounds };
+  softHooks.isSoft = () => true;
+  softHooks.bulbOf = () => ({ deg: 1 });
+  const reachAt = async (top, size) => {
+    softHooks.wallBounds = () => ({ bottom: 0, top });
+    softHooks.bulbOf = () => ({ deg: size });
+    await doc.update({ rotation: (doc.rotation + 360) % 720 === 0 ? 360 : 0 });
+    return light.lightSource._penumbraReach;
+  };
+  for (const size of [0, 1]) {
+    const low = await reachAt(12, size), tall = await reachAt(Infinity, size);
+    check(low && inside(low, 500, 900) && inside(low, 500, 520),
+      `angular size ${size}: a 12 ft wall leaves the floor behind it seen (its finite shadow is the mask's)`);
+    check(tall && !inside(tall, 500, 900), `angular size ${size}: a wall as tall as the sky still stops it`);
+  }
+  Object.assign(softHooks, was);
+}
+
 const d = api.diagnose(light);
 check(d.isDirectionalSource && d.source.segments === 1, "diagnose reports the source and the walls it used");
 

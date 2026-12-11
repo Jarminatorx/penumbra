@@ -29,12 +29,17 @@ const r = await page.evaluate(async () => {
   await new Promise(r => setTimeout(r, 150));
   const text = document.createElement("input"); text.type = "text"; document.body.append(text);
   text.dispatchEvent(new Event("input", { bubbles: true }));
-  return { first, during, after: [...seen] };
+  const after = [...seen];
+  m.setOn(false); pick("#123456"); await new Promise(r => setTimeout(r, 100));
+  const off = seen.length - after.length;
+  m.setOn(true); pick("#654321");
+  return { first, during, after, off, back: seen.at(-1) };
 });
 await browser.close();
 let fails = 0;
 const expect = (ok, msg) => { console.log(`${ok ? "ok  " : "FAIL"} ${msg}`); if (!ok) fails++; };
 expect(JSON.stringify(r.first) === '["#ff0000"]', `a click in an open picker sends a change at once, once (${JSON.stringify(r.first)})`);
 expect(r.during === 1 && JSON.stringify(r.after) === '["#ff0000","#0000ff"]', `dragging is throttled, the last colour always sent; other inputs left alone (${JSON.stringify(r)})`);
+expect(r.off === 0 && r.back === "#654321", `the setting off: Foundry's own way (no change until the picker closes); on again: live (${r.off}, ${r.back})`);
 console.log(fails ? `${fails} FAILED` : "live colour checks passed");
 process.exit(fails ? 1 : 0);

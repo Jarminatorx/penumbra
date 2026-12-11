@@ -298,11 +298,11 @@ check(bounce.bounceFlags(dirDoc).toe === geo.DEFAULTS.toe, "a value a light does
 // World → scene → light: which kinds bounce, and the look.
 const plainDir = { ...dirDoc, flags: { penumbra: { directional: { altitude: 35 } } } };
 const plainLamp = { ...lampDoc, flags: {} };
-check(bounce.bounceFlags(plainDir).on === true && bounce.bounceFlags(plainLamp).on === false, "world defaults: directional lights bounce, point lights don't");
-check(bounce.bounceFlags({ ...plainLamp, flags: { penumbra: { bounce: { mode: "on" } } } }).on === true
+check(bounce.bounceFlags(plainDir).on === true && bounce.bounceFlags(plainLamp).on === true, "world defaults: directional lights and point lights bounce (0.52.3)");
+check(bounce.bounceFlags({ ...plainLamp, flags: { penumbra: { bounce: { mode: "off" } } } }).on === false
   && bounce.bounceFlags({ ...plainDir, flags: { penumbra: { directional: { altitude: 35 }, bounce: { mode: "off" } } } }).on === false, "a light's On / Off beats the default");
-canvas.scene.flags = { penumbra: { bounce: { point: "on", directional: "off", strength: 0.4, toe: "" } } };
-check(bounce.bounceFlags(plainLamp).on === true && bounce.bounceFlags(plainDir).on === false, "scene: kinds switched on / off in this scene");
+canvas.scene.flags = { penumbra: { bounce: { point: "off", directional: "off", strength: 0.4, toe: "" } } };
+check(bounce.bounceFlags(plainLamp).on === false && bounce.bounceFlags(plainDir).on === false, "scene: kinds switched on / off in this scene");
 check(bounce.bounceFlags(plainLamp).strength === 0.4 && bounce.bounceFlags(plainLamp).toe === geo.DEFAULTS.toe, "scene look: a value it sets wins, a blank one is the world's");
 await game.settings.set("penumbra", "bounce.toe", 0.2);
 check(bounce.bounceFlags(plainLamp).toe === 0.2, "world look: used where the scene is blank");

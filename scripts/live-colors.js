@@ -32,8 +32,14 @@ export function onColorInput(ev) {
 }
 
 let installed = false;
-export function init() {
-  if (installed || typeof document === "undefined") return;
-  installed = true;
-  document.addEventListener("input", onColorInput, true);
+/** Listening or not (the client setting general.liveColors, 0.52.3; on by default). */
+export function setOn(on) {
+  if (typeof document === "undefined" || !!on === installed) return;
+  installed = !!on;
+  if (installed) document.addEventListener("input", onColorInput, true);
+  else document.removeEventListener("input", onColorInput, true);
+}
+export function init(on = true) {
+  setOn(on);
+  globalThis.Hooks?.on?.("penumbraLiveColors", v => setOn(v));
 }
