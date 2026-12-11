@@ -767,9 +767,17 @@ uniform vec2 uRadii;     // bright, dim (px)
 uniform float uAtten;    // its Attenuation
 uniform float uPot;      // 0.50.44: a spotlight's beam counts too (its potential, as the light itself fades)
 uniform vec4 uLightRect; // the light's bounding square, world px (its potential's uv)
+uniform vec3 uToward;    // 0.52.4: towards the light: a point (z 1: a lamp's bulb) or a direction (z 0: a directional light)
+uniform float uNudge;    // one mask texel, world px
 ${potential?.glsl ?? "float penumbraPotential(vec2 uv) { return 1.0; }"}
 void main() {
-  vec2 q = (vWorld - uRect.xy) / uRect.zw;
+  // 0.52.4: the mask read one texel towards the light. Its texels straddle each wall line, so a point on the lit side
+  // read part shadow: a thin strip along every wall only partly seen, stored in the fog as a black line (changing
+  // with zoom as the fog texture is resampled). Real shadows still start at the wall.
+  vec2 dl = uToward.z > 0.5 ? uToward.xy - vWorld : uToward.xy;
+  float ln = length(dl);
+  vec2 at = ln > 1e-3 ? vWorld + dl / ln * min(uNudge, uToward.z > 0.5 ? ln : uNudge) : vWorld;
+  vec2 q = (at - uRect.xy) / uRect.zw;
   float lit = 1.0;
   if (uFall > 0.5) {
     // How much of the light is left at its edge, as Foundry draws it: Attenuation 0 a hard edge, 1 fading over the
@@ -832,7 +840,7 @@ function syncSoftVision(vision = canvas?.visibility?.vision) {
       }
       const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(flat), 2)
         .addIndex(flat.length / 2 > 65535 ? new Uint32Array(idx) : new Uint16Array(idx));
-      const mesh = new PIXI.Mesh(geometry, new PIXI.Shader(program, { uMask: st.rt, uRect: new Float32Array(st.rect), uFall: 0, uCenter: new Float32Array(2), uRadii: new Float32Array(2), uAtten: 0.5, uPot: 0, uLightRect: new Float32Array(4), ...(pot?.uniforms ?? {}) }));
+      const mesh = new PIXI.Mesh(geometry, new PIXI.Shader(program, { uMask: st.rt, uRect: new Float32Array(st.rect), uFall: 0, uCenter: new Float32Array(2), uRadii: new Float32Array(2), uAtten: 0.5, uPot: 0, uLightRect: new Float32Array(4), uToward: new Float32Array(3), uNudge: 0, ...(pot?.uniforms ?? {}) }));
       mesh.blendMode = blend;
       softVision.box.addChild(mesh);
       e = { mesh, geometry, points: pts, pkey, inset: VISION_INSET };
@@ -840,6 +848,11 @@ function syncSoftVision(vision = canvas?.visibility?.vision) {
     }
     const u = e.mesh.shader.uniforms;
     u.uMask = st.rt; u.uRect = st.rect;
+    // Towards the light (0.52.4): a directional light's direction, else its bulb.
+    const fd = st.spec?.farDir;
+    if (fd) { u.uToward[0] = fd[0]; u.uToward[1] = fd[1]; u.uToward[2] = 0; }
+    else { u.uToward[0] = Number(st.spec?.x ?? src.data?.x) || 0; u.uToward[1] = Number(st.spec?.y ?? src.data?.y) || 0; u.uToward[2] = 1; }
+    u.uNudge = VISION_NUDGE * (st.rect[2] / Math.max(1, st.rt.width || 1));
     // Plain point lights (an Ambient Light's or a token's): their falloff. Spotlights fade by their own beam, a
     // directional light lights everything evenly.
     const plain = !angularSize(src) && kind !== "spot" && kind !== "bounce";
@@ -864,6 +877,9 @@ function syncSoftVision(vision = canvas?.visibility?.vision) {
   }
   return keep.size;
 }
+
+/** How far the soft vision edge reads the mask towards the light, in mask texels (0.52.4; api.softShadows.visionNudge). */
+let VISION_NUDGE = 1;
 
 /** How far (px) the soft vision shape is pulled in off walls (0.52.2: changeable for testing, api.softShadows.visionInset). */
 let VISION_INSET = 1.5;
@@ -971,7 +987,16 @@ function finishShapes(source) {
       let detect = hard, mode = "hard";
       if (spec.detect !== "hard") ({ shape: detect, mode } = detectShapeFor(source, hard, spec));
       // A directional light's reach (0.50.38): its lit area from the edges of its disc too.
-      else if (source._penumbraReach?.length >= 6) { detect = shapeLike(hard, source._penumbraReach); mode = "reach (parallel)"; }
+      else if (source._penumbraReach?.length >= 6) {
+        detect = shapeLike(hard, source._penumbraReach); mode = "reach (parallel)";
+        // 0.52.4: a directional light's low-wall shadows aren't lit for the rules (a token in one stays hidden).
+        const holes = source._penumbraHoles;
+        if (holes?.length && typeof softHooks.inLowWallShadow === "function") {
+          const base = detect.contains.bind(detect);
+          detect.contains = (x, y) => base(x, y) && !softHooks.inLowWallShadow(holes, x, y);
+          mode += ` −${holes.length} low-wall shadows`;
+        }
+      }
       let lit = spec.lit;
       if (!lit) {
         lit = [];
@@ -2681,6 +2706,8 @@ export function ready() {
     perf: (reset = false) => { const out = perfReport(); if (reset) resetPerf(); console.log(`${MODULE_ID} | soft-shadows | perf`, out); return out; },
     resetPerf,
     /** How far (px) what tokens see of a softened light is pulled in off walls; visionInset(px) sets it (this client, until reload). */
+    /** How far (mask texels) what tokens see reads the shadow mask towards the light; visionNudge(n) sets it (this client, until reload). */
+    visionNudge: n => { if (Number.isFinite(Number(n))) { VISION_NUDGE = Math.max(0, Number(n)); canvas.perception.update({ refreshLighting: true, refreshVision: true }); } return VISION_NUDGE; },
     visionInset: px => { if (Number.isFinite(Number(px))) { VISION_INSET = Math.max(0, Number(px)); canvas.perception.update({ refreshLighting: true, refreshVision: true }); } return VISION_INSET; }
   };
 }

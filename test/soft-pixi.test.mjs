@@ -652,6 +652,20 @@ const result = await page.evaluate(async () => {
       out.softVision.quarter = +(p2[(Math.floor((100 - y0) * W / span) * W + Math.floor((20 - x0) * W / span)) * 4] / 255).toFixed(2);
       q.destroy(true);
     }
+    // 0.52.4: the mask read one texel towards the light. A mask whose texels straddle a wall line (left half shadow):
+    // a point a fifth of a texel on the lit side read part shadow (a fog line); now fully lit. Deep shadow stays dark.
+    {
+      const u = mesh0.shader.uniforms, keep = { mask: u.uMask, rect: [...u.uRect], toward: [...u.uToward], nudge: u.uNudge, fall: u.uFall };
+      const q = PIXI.RenderTexture.create({ width: 8, height: 8 });
+      canvas.app.renderer.render(new PIXI.Graphics().beginFill(0xff0000).drawRect(0, 0, 4, 8).endFill(), { renderTexture: q, clear: true });
+      u.uMask = q; u.uRect = new Float32Array([-420, -300, 800, 800]); u.uFall = 0;
+      u.uToward.set([400, 100, 1]);
+      const read = nudge => { u.uNudge = nudge; canvas.app.renderer.render(light, { renderTexture: rtv, clear: true, transform: m }); const p = canvas.app.renderer.extract.pixels(rtv); return y => x => p[(Math.floor((y - y0) * W / span) * W + Math.floor((x - x0) * W / span)) * 4] / 255; };
+      const before = read(0)(100)(0), after = read(100)(100)(0), deep = read(100)(100)(-340);
+      out.softVision.nudge = { before: +before.toFixed(2), after: +after.toFixed(2), deep: +deep.toFixed(2), set: keep.nudge > 0 && keep.toward[2] === 1 };
+      u.uMask = keep.mask; u.uRect = new Float32Array(keep.rect); u.uToward.set(keep.toward); u.uNudge = keep.nudge; u.uFall = keep.fall;
+      q.destroy(true);
+    }
     // The lamp's falloff inside its mask too (0.50.44): dim radius 70, Attenuation 1, 50 px out: 1 − smoothstep(0, 1, 50/70) ≈ 0.2.
     {
       const u = mesh0.shader.uniforms;
@@ -756,6 +770,9 @@ expect(result.visionInset > 1 && result.visionInset < 2.2, `soft vision edge: dr
 { const v = result.softVision ?? {};
   expect(v.meshes === 1 && v.emptyDuring && v.after === 192 && v.box === 1 && v.lit > 0.95 && v.umbra < 0.05 && Math.abs(v.quarter - 0.25) < 0.05 && Math.abs(v.falloff - 0.2) < 0.08 && v.visionLight === 0 && v.offEmpty && v.fall === 1 && v.radii[0] === 300 && v.radii[1] === 450,
     `soft vision edge: the light's lit amount drawn into Foundry's vision (after its cache), its own shape empty only while Foundry draws; full where lit, seen as much as lit (a quarter of the bulb: a quarter), the lamp's falloff inside its mask too (~0.2 at 50 of 70 px, Attenuation 1), nothing outside its lit area; a point light's falloff (bright 300, dim 450) fades it too; a light that's off draws nothing; not for a light that provides vision (${JSON.stringify(v)})`); }
+{ const n = result.softVision?.nudge ?? {};
+  expect(n.set && n.before < 0.9 && n.after > 0.95 && n.deep < 0.05,
+    `soft vision edge: the mask read a texel towards the light, so the lit side of a wall line is fully seen (no fog line); deep shadow stays unseen (${JSON.stringify(n)})`); }
 expect(result.releasedOnDestroy, "mask texture freed on destroy");
 expect(result.sheet?.bulbDiameter === 0.5 && result.sheet.oldRadius === 1, `bulb size is a diameter (0.27.0); an older radius still reads as one (${result.sheet?.bulbDiameter}, ${result.sheet?.oldRadius})`);
 expect(result.ring?.drawn && Math.abs(result.ring.w - 2 * result.ring.size * 100) < 6 && Math.abs(result.ring.cx - 20) < 2 && result.ring.goneWhenOff && result.ring.hiddenOffLayer && Math.abs(result.ring.whenOff - result.ring.w) < 2,

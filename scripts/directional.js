@@ -333,6 +333,8 @@ function getSourceClass() {
           // Where some of the light reaches (0.50.38): its lit area from the edges of its disc too (± its angular size).
           // What tokens see as lit: the hard area alone cut the vision off in the middle of every soft edge.
           this._penumbraReach = soft ? reachPolygon(this, dir, levelEdges, lit) : null;
+          // 0.52.4: low walls' own short shadows (from the light's direction), left out of what counts as lit.
+          this._penumbraHoles = soft ? lowWallShadows(this, dir, levelEdges) : null;
           this._penumbraSegments = segments;
           if (debug) {
             const canvasCount = from === "sweep" ? ` canvas=${collectSegmentsFromCanvasCount(dir.toLight, levelEdges)}` : "";
@@ -439,6 +441,50 @@ function reachPolygon(source, dir, levelEdges, lit) {
   return res;
 }
 
+/**
+ * The short shadows of walls that don't reach the sky (0.52.4), along the light's own direction: each a quad from
+ * the wall, height ÷ tan(altitude) long (a raised wall's starts where light passes under it), with its bounding box.
+ * What counts as lit for the rules (a token seen) leaves them out, as drawn; the reach (reachPolygon) only knows the
+ * walls as tall as the sky. A cheat: only the light's own direction, so a point in a short shadow's soft edge counts
+ * as unlit.
+ */
+function lowWallShadows(source, dir, levelEdges) {
+  const floor = levelBase(source);
+  const { segments, used } = collectSegments(source.shape, dir.toLight, levelEdges, { floor });
+  const t = dir.toLight * Math.PI / 180, tx = -Math.cos(t), ty = -Math.sin(t);
+  const alt = Math.min(MAX_ALTITUDE, Math.max(1, Number(dir.altitude) || DEFAULTS.altitude));
+  const tanAlt = Math.tan(alt * Math.PI / 180), ppu = pxPerUnit();
+  const r = canvas.dimensions.sceneRect, long = 2 * Math.hypot(r.width, r.height);
+  const out = [];
+  segments.forEach((sg, i) => {
+    const b = softHooks.wallBounds?.(used[i], floor);
+    if (!b) return;
+    const bottom = Number.isFinite(b.bottom) ? b.bottom : -Infinity, top = Number.isFinite(b.top) ? b.top : Infinity;
+    if (top <= floor || (bottom <= floor + 1e-6 && top === Infinity)) return;
+    const near = Math.max(0, bottom - floor) * ppu / tanAlt, far = top === Infinity ? long : (top - floor) * ppu / tanAlt;
+    if (!(far > near + 0.5)) return;
+    const q = [sg.ax + tx * near, sg.ay + ty * near, sg.bx + tx * near, sg.by + ty * near, sg.bx + tx * far, sg.by + ty * far, sg.ax + tx * far, sg.ay + ty * far];
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let k = 0; k < 8; k += 2) { x0 = Math.min(x0, q[k]); x1 = Math.max(x1, q[k]); y0 = Math.min(y0, q[k + 1]); y1 = Math.max(y1, q[k + 1]); }
+    out.push({ q, box: [x0, y0, x1, y1] });
+  });
+  return out.length ? out : null;
+}
+
+/** Is (x, y) in one of these low-wall shadows? */
+export function inLowWallShadow(holes, x, y) {
+  for (const { q, box } of holes ?? []) {
+    if (x < box[0] || x > box[2] || y < box[1] || y > box[3]) continue;
+    let c = false;
+    for (let i = 0, j = 6; i < 8; j = i, i += 2) {
+      const xi = q[i], yi = q[i + 1], xj = q[j], yj = q[j + 1];
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
+    }
+    if (c) return true;
+  }
+  return false;
+}
+
 /** Swap a source polygon's points in place (keeps its class, origin and config). */
 function replaceShapePoints(shape, points) {
   shape.points = points;
@@ -463,6 +509,7 @@ export const isActive = () => active;
 
 /** The feature is on for this world: install everything (called during init). */
 export function init() {
+  softHooks.inLowWallShadow = inLowWallShadow;
   debug = debugOn();
   Hooks.on("penumbraDebug", v => { debug = v; if (active) refreshAllMarks(); });
   const P = "foundry.canvas.placeables.AmbientLight.prototype";

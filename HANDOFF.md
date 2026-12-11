@@ -1,4 +1,4 @@
-# Penumbra handoff (0.52.3, 2026-12-11)
+# Penumbra handoff (0.52.4, 2026-12-11)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -226,6 +226,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 52. **0.52.2 (2026-12-11):** sawtooth along slanted walls fixed (per-cell wall lines in the reach map). Shadow Tint: smoother edge, a spotlight's only in its pool, glows through open doors, row under Brightness. Black lines in fog along walls: waiting for the user's test with `api.softShadows.visionInset(0)` (fog reset, walk round): if they go, the vision trim needs another way to stop the wall glow from outside. A hard line in a low lamp's tint: asked whether a wall is there. Offered: bounce taking the tint's colour.
 
 53. **0.52.3 (2026-12-11):** the long dark strip behind low walls (directional light, Bounce off) fixed: the seen area counts only walls as tall as the sky (`reachPolygon`). Point lights bounce by default. Live colour pickers is a client setting (`general.liveColors`). The user's 3000-wall plan: 52 ms (was 1.2 s). Discussed, not built: Shadow Tint revealing tokens (a threshold like `SEEN_LIFT`). Still open: black fog lines along walls (`visionInset(0)` test), the hard line in a low lamp's tint, bounce taking the tint's colour, fps on the 3000-wall scene, whether Foundry re-tests tokens when the bounce changes. Next after these: the gobo bulb blur. Calendar lowest; holograms low.
+
+54. **0.52.4 (2026-12-11):** tokens in a low wall's short shadow from a directional light stay hidden (`lowWallShadows`, `softHooks.inLowWallShadow`; main direction only). Black fog lines along walls: the vision shader reads the shadow mask one texel towards the light (`uToward`, `uNudge`, `api.softShadows.visionNudge`). To check in Foundry: fog reset, walk round the L room, zoom in and out (no lines); outside a lit room (no glow along its outer walls), and the same with `visionInset(0)` (if no glow, the trim can go); soft edges elsewhere unchanged; a token in a low wall's shadow hidden. The user's priorities (2026-12-11): next moving lights with keys; then gobo blur; torch-style links that follow a token's facing medium; Heightmap work above Calendar and video gobos; on hold: video gobos, more gobo motions, coloured beams through Murals, new icons, Shadow Tint revealing tokens. Outdoor bounce for spotlights: Simple may already cover it (check its strength outdoors first).
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 

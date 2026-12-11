@@ -385,6 +385,16 @@ check(dir.dirFlags({ flags: { penumbra: { directional: null } } }) === null && !
     await doc.update({ rotation: (doc.rotation + 360) % 720 === 0 ? 360 : 0 });
     return light.lightSource._penumbraReach;
   };
+  doc.flags.penumbra.directional.altitude = 45;
+  {
+    // 0.52.4: the 12 ft wall's own shadow (240 px long at 45°) isn't lit for the rules; past it is.
+    await reachAt(12, 1);
+    const holes = light.lightSource._penumbraHoles;
+    check(holes?.length === 1 && dir.inLowWallShadow(holes, 500, 600) && !dir.inLowWallShadow(holes, 500, 900) && !dir.inLowWallShadow(holes, 500, 400),
+      `a low wall's own short shadow is left out of what counts as lit (${holes?.length})`);
+    await reachAt(Infinity, 1);
+    check(!light.lightSource._penumbraHoles, "a wall as tall as the sky: no hole (the reach already stops at it)");
+  }
   for (const size of [0, 1]) {
     const low = await reachAt(12, size), tall = await reachAt(Infinity, size);
     check(low && inside(low, 500, 900) && inside(low, 500, 520),
