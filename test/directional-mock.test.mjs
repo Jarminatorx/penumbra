@@ -392,6 +392,10 @@ check(dir.dirFlags({ flags: { penumbra: { directional: null } } }) === null && !
     const holes = light.lightSource._penumbraHoles;
     check(holes?.length === 1 && dir.inLowWallShadow(holes, 500, 600) && !dir.inLowWallShadow(holes, 500, 900) && !dir.inLowWallShadow(holes, 500, 400),
       `a low wall's own short shadow is left out of what counts as lit (${holes?.length})`);
+    // 0.52.7: by eye height. 100 px behind the 12 ft wall at 45° (20 px a ft) the shadow is 7 ft tall, 200 px: 2 ft.
+    const z = (y, e) => dir.inLowWallShadow(holes, 500, y, e);
+    check(z(600, 6) && !z(600, 8) && !z(700, 6) && z(700, 1) && z(600, undefined),
+      "eye height: hidden only with its eyes under the shadow's top there (none given: anywhere in it)");
     await reachAt(Infinity, 1);
     check(!light.lightSource._penumbraHoles, "a wall as tall as the sky: no hole (the reach already stops at it)");
   }

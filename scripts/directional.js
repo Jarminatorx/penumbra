@@ -466,21 +466,35 @@ function lowWallShadows(source, dir, levelEdges) {
     const q = [sg.ax + tx * near, sg.ay + ty * near, sg.bx + tx * near, sg.by + ty * near, sg.bx + tx * far, sg.by + ty * far, sg.ax + tx * far, sg.ay + ty * far];
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (let k = 0; k < 8; k += 2) { x0 = Math.min(x0, q[k]); x1 = Math.max(x1, q[k]); y0 = Math.min(y0, q[k + 1]); y1 = Math.max(y1, q[k + 1]); }
-    out.push({ q, box: [x0, y0, x1, y1] });
+    // 0.52.7: the shadow's top falls by `slope` (elevation per px) from the wall's top, its bottom (a raised wall:
+    // light passes under) from the wall's bottom, with distance along the light (d, px from the wall's line).
+    out.push({ q, box: [x0, y0, x1, y1], ax: sg.ax, ay: sg.ay, ex: sg.bx - sg.ax, ey: sg.by - sg.ay, tx, ty, slope: tanAlt / ppu, top, bottom });
   });
   return out.length ? out : null;
 }
 
-/** Is (x, y) in one of these low-wall shadows? */
-export function inLowWallShadow(holes, x, y) {
-  for (const { q, box } of holes ?? []) {
+/**
+ * Is (x, y) in one of these low-wall shadows? With `z` (an elevation: a token's eye, 0.52.7) only if it's below the
+ * shadow's top there (and above its bottom, under a raised wall): a token whose eyes clear the shadow is lit. Without
+ * z: anywhere in its footprint on the floor.
+ */
+export function inLowWallShadow(holes, x, y, z) {
+  for (const h of holes ?? []) {
+    const { q, box } = h;
     if (x < box[0] || x > box[2] || y < box[1] || y > box[3]) continue;
     let c = false;
     for (let i = 0, j = 6; i < 8; j = i, i += 2) {
       const xi = q[i], yi = q[i + 1], xj = q[j], yj = q[j + 1];
       if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
     }
-    if (c) return true;
+    if (!c) continue;
+    if (Number.isFinite(z) && Number.isFinite(h.slope)) {
+      const den = h.ex * h.ty - h.ey * h.tx;
+      const d = Math.abs(den) > 1e-9 ? (h.ex * (y - h.ay) - h.ey * (x - h.ax)) / den : 0;
+      const ceil = h.top - d * h.slope, base = Number.isFinite(h.bottom) ? h.bottom - d * h.slope : -Infinity;
+      if (z >= ceil || z < base) continue;
+    }
+    return true;
   }
   return false;
 }

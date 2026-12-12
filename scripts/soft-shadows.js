@@ -712,8 +712,37 @@ function patchLightSource() {
  * Detection ("is this point lit?") uses the bulb's reach, not the full
  * circle: a token in a penumbra is revealed, a token in an umbra is not.
  */
+/*
+ * A directional light's low-wall shadows and tokens' eyes (0.52.7). Foundry asks "is this point lit?" for points on
+ * a token, with an elevation; the token whose footprint holds the point at that elevation gives its eye (Wall
+ * Height's losHeight, else its height, as Follow reads it): hidden only while its eyes are under the shadow's top.
+ * No such token: the elevation as given. api.softShadows.lowWallLog(true) logs each test that lands in one.
+ */
+const lightTest = { elevation: null, log: false };
+function eyeAt(x, y, elevation) {
+  if (!Number.isFinite(elevation)) return undefined;
+  for (const t of canvas?.tokens?.placeables ?? []) {
+    const d = t?.document;
+    if (!d || Math.abs((Number(d.elevation) || 0) - elevation) > 1e-6) continue;
+    const w = t.w ?? (Number(d.width) || 1) * canvas.dimensions.size, h = t.h ?? (Number(d.height) || 1) * canvas.dimensions.size;
+    if (x < d.x - 0.5 || y < d.y - 0.5 || x > d.x + w + 0.5 || y > d.y + h + 0.5) continue;
+    try { return elevation + tokenHeightOf(d); } catch { return elevation; }
+  }
+  return elevation;
+}
+function lowWallHides(holes, x, y) {
+  if (!softHooks.inLowWallShadow?.(holes, x, y)) return false;
+  const passed = lightTest.elevation, eye = eyeAt(x, y, passed);
+  const hidden = softHooks.inLowWallShadow(holes, x, y, eye);
+  if (lightTest.log) console.log(`${MODULE_ID} | soft-shadows | low-wall shadow test at ${Math.round(x)},${Math.round(y)}: elevation passed ${passed}, eye ${eye}, ${hidden ? "hidden" : "lit (eyes above the shadow)"}`);
+  return hidden;
+}
+
 function patchDetection() {
   const withDetectShapes = function (wrapped, ...args) {
+    // The elevation Foundry tests at (a point's own, or the next argument: a number or { elevation }).
+    const p = args[0], o = args[1];
+    lightTest.elevation = Number.isFinite(p?.elevation) ? p.elevation : Number.isFinite(o) ? o : Number.isFinite(o?.elevation) ? o.elevation : null;
     const swapped = [];
     for (const src of canvas.effects?.lightSources?.values?.() ?? []) {
       const detect = src?.[KEY]?.detectShape;
@@ -993,7 +1022,7 @@ function finishShapes(source) {
         const holes = source._penumbraHoles;
         if (holes?.length && typeof softHooks.inLowWallShadow === "function") {
           const base = detect.contains.bind(detect);
-          detect.contains = (x, y) => base(x, y) && !softHooks.inLowWallShadow(holes, x, y);
+          detect.contains = (x, y) => base(x, y) && !lowWallHides(holes, x, y);
           mode += ` −${holes.length} low-wall shadows`;
         }
       }
@@ -2708,6 +2737,8 @@ export function ready() {
     /** How far (px) what tokens see of a softened light is pulled in off walls; visionInset(px) sets it (this client, until reload). */
     /** How far (mask texels) what tokens see reads the shadow mask towards the light; visionNudge(n) sets it (this client, until reload). */
     visionNudge: n => { if (Number.isFinite(Number(n))) { VISION_NUDGE = Math.max(0, Number(n)); canvas.perception.update({ refreshLighting: true, refreshVision: true }); } return VISION_NUDGE; },
+    /** Log each "is this point lit?" test that lands in a directional light's low-wall shadow (elevation passed, eye used, result). */
+    lowWallLog: on => { lightTest.log = on !== false; return lightTest.log; },
     visionInset: px => { if (Number.isFinite(Number(px))) { VISION_INSET = Math.max(0, Number(px)); canvas.perception.update({ refreshLighting: true, refreshVision: true }); } return VISION_INSET; }
   };
 }
