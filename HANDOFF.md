@@ -1,4 +1,4 @@
-# Penumbra handoff (0.52.9, 2026-12-11)
+# Penumbra handoff (0.53.0, 2026-12-11)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -238,6 +238,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 58. **0.52.8 (2026-12-11):** the user's low-wall test: everything hidden but the token out of the shadow (Bounce off); with Bounce on and Dim light ticked all shown, unticked the hidden two vanish (bounce changes re-test tokens: looks fine). Foundry passes a token's mid height (elevation + 2.5 ft for 1x1), not its eye: `eyeAt` now matches the token by footprint and height span. Seen tokens were under fog (their floor in shadow): `revealEyes` draws their footprints into vision. Waiting for the user's rerun of the scene.
 
 59. **0.52.9 (2026-12-11):** the user: 0.52.8's low-wall reveal works (bounce re-tests are fine too); revealed tokens should be cut out by their alpha, not their square (as EWH's eye shadows): `revealEyes` draws each token's picture (alpha) into vision. Next: the gobo bulb blur; fps on the 3000-wall scene.
+
+- **0.53.0, gobo blur**: three controls under the gobo's Image: Pre-blur (the old Blur), Bulb blur (× the Bulb Size at the light's edge, default 1) and Core offset (sharp core = half Bright + this, scene units). Lamps and spotlights ramp from sharp at the core to the bulb's blur at the edge (gobo.js `lampBlur`, `coreRadius`; projection.js `pnGoboTap`); directional lights get Pre-blur only. Not yet tried in Foundry.
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 

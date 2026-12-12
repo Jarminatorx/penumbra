@@ -1,5 +1,5 @@
 // Gobo bulb blur (0.50.36): in an ES 3 light shader, a lamp's gobo is sharp under the lamp and blurred outwards
-// (pnGoboBulb: a coarser mipmap read by widening the footprint), more with a bigger bulb.
+// (pnGoboBulb: a coarser mipmap read by widening the footprint), more with a bigger bulb. 0.53.0: [edge blur, core].
 // Run: node test/gobo-bulb.test.mjs
 import { createRequire } from "node:module";
 import { injectGobo } from "../scripts/projection.js";
@@ -44,12 +44,13 @@ const run = bulb => page.evaluate(([fs, bulb]) => {
   const contrast = (cx, cy) => { let lo = 255, hi = 0; for (let y = cy - 8; y < cy + 8; y++) for (let x = cx - 8; x < cx + 8; x++) { const v = out[(y * N + x) * 4]; lo = Math.min(lo, v); hi = Math.max(hi, v); } return hi - lo; };
   return { centre: contrast(64, 64), mid: contrast(64 + 24, 64), edge: contrast(64 + 54, 64) };
 }, [fs, bulb]);
-const none = await run([0, 0]), small = await run([0.05, 4]), big = await run([0.25, 4]);
+const none = await run([0, 0]), small = await run([0.05, 0.3]), big = await run([0.25, 0.3]), core = await run([0.25, 0.9]);
 await browser.close();
-const J = JSON.stringify({ none, small, big });
+const J = JSON.stringify({ none, small, big, core });
 check(!none.error && !small.error && !big.error, `ES 3 gobo shader with the bulb's blur compiles and runs ${none.error ?? small.error ?? ""}`);
 check(none.centre > 200 && none.edge > 200, `no bulb: sharp everywhere (${J})`);
 check(small.centre > 200 && big.centre > 200, `sharp under the lamp, whatever the bulb (${J})`);
-check(big.edge < 0.6 * none.edge && big.edge < small.edge && big.mid < none.mid, `blurred outwards, more with a bigger bulb (${J})`);
+check(core.mid > 200 && core.centre > 200, `a wide core keeps it sharp further out (${J})`);
+check(big.edge < 0.6 * none.edge && big.edge < core.edge, `blurred towards the edge past the core (${J})`);
 console.log(fails ? `${fails} FAILED` : "gobo bulb checks passed");
 process.exit(fails ? 1 : 0);

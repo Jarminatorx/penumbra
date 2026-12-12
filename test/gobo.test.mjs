@@ -3,25 +3,32 @@
 // Run: node test/gobo.test.mjs   (PLAYWRIGHT_PATH to override)
 import { createRequire } from "node:module";
 globalThis.canvas = { dimensions: { size: 100, sceneRect: { x: 0, y: 0, width: 2000, height: 1000 } } };
-const { goboConfig, placedFrame, motionAt, builtinPixels, directionalGoboFrame, zoomFrame, pointGoboValues, preparePixels, blurFraction, omniStretch, bulbSoften, BULB_BLUR, scaleOf, fittedHalves, tileFor, slideFrame, slideToFloor, FLAT_SQUARES, coreScale } = await import("../scripts/gobo.js");
+const { goboConfig, placedFrame, motionAt, builtinPixels, directionalGoboFrame, zoomFrame, pointGoboValues, preparePixels, blurFraction, omniStretch, scaleOf, fittedHalves, tileFor, slideFrame, slideToFloor, FLAT_SQUARES, coreScale } = await import("../scripts/gobo.js");
 const { injectGobo, projectSource, projMap, projectUvs } = await import("../scripts/projection.js");
 const { injectMask } = await import("../scripts/soft-geometry.js");
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PATH ?? "playwright");
 let fails = 0, passes = 0;
 const check = (ok, msg) => { if (ok) passes++; else { fails++; console.log("FAIL", msg); } };
-const { lampBlur, lampBlurAt, GOBO_BULB_SHARE } = await import("../scripts/gobo.js");
+const { lampBlur, lampBlurAt, coreRadius, GOBO_BULB_SHARE } = await import("../scripts/gobo.js");
 {
-  // 0.50.36: a lamp's bulb blurs its gobo by how much further the light travels than straight down, read from mipmaps.
-  const one = lampBlur({ px: 50, h: 300 }, 600, 600, 100), five = lampBlur({ px: 250, h: 300 }, 600, 600, 100), low = lampBlur({ px: 50, h: 100 }, 600, 600, 100);
-  check(Math.abs(one[0] - GOBO_BULB_SHARE * 100 / 600) < 1e-9 && one[1] === 2 && Math.abs(five[0] / one[0] - 5) < 1e-9 && low[1] === 6,
-    `lamp gobo: the blur's width grows with the bulb (5×: ${(five[0] / one[0]).toFixed(2)}×), the curve with radius ÷ height`);
-  check(lampBlurAt(one, 0) === 0 && lampBlurAt(one, 0.5) < lampBlurAt(one, 1) && lampBlurAt(low, 0.5) > lampBlurAt(one, 0.5) && lampBlurAt(five, 1) > lampBlurAt(one, 1)
-    && lampBlur(null, 600, 600)[0] === 0 && lampBlur({ px: 50 }, 600, 600, 100)[1] === 6,
-    `sharp under the lamp, blurrier outwards, more for a low lamp or a big bulb; no bulb, no blur; no height counts as one square (${[0.25, 0.5, 1].map(d => lampBlurAt(one, d).toFixed(3))})`);
+  // 0.53.0: sharp out to the core, then blurred towards the edge, reaching Bulb blur × the bulb there.
+  const one = lampBlur({ px: 50 }, 600, 600, 150, 1), half = lampBlur({ px: 50 }, 600, 600, 150, 0.5), five = lampBlur({ px: 250 }, 600, 600, 150, 1);
+  check(Math.abs(one[0] - GOBO_BULB_SHARE * 100 / 600) < 1e-9 && one[1] === 0.25 && Math.abs(half[0] / one[0] - 0.5) < 1e-9 && Math.abs(five[0] / one[0] - 5) < 1e-9,
+    `bulb blur: edge blur by the bulb and Bulb blur (×0.5: ${(half[0] / one[0]).toFixed(2)}), core a share of the radius`);
+  check(lampBlurAt(one, 0) === 0 && lampBlurAt(one, 0.25) === 0 && lampBlurAt(one, 0.5) > 0 && lampBlurAt(one, 0.5) < lampBlurAt(one, 1) && Math.abs(lampBlurAt(one, 1) - one[0]) < 1e-9
+    && lampBlur(null, 600, 600)[0] === 0 && lampBlur({ px: 50 }, 600, 600, 0, 0)[0] === 0 && lampBlurAt(lampBlur({ px: 50 }, 600, 600, 900, 1), 1) === 0 && lampBlurAt(lampBlur({ px: 50 }, 600, 600, 0, 1), 0.1) > 0,
+    `bulb blur: sharp in the core, blurrier outwards; no bulb or 0×, none; a core past the edge, none; no core, blurry from the light (${[0.25, 0.5, 1].map(d => lampBlurAt(one, d).toFixed(3))})`);
+  const wasCanvas = globalThis.canvas;
+  globalThis.canvas = { dimensions: { size: 100, distance: 5 } };
+  check(coreRadius({ data: { bright: 400 } }, null, { coreOffset: 0 }) === 200 && coreRadius(null, { config: { bright: 20 } }, { coreOffset: -5 }) === 100 && coreRadius({ data: { bright: 400 } }, null, { coreOffset: -50 }) === 0,
+    "core: half the Bright radius plus Core offset (scene units), never below 0");
+  globalThis.canvas = wasCanvas;
 }
 const doc = gobo => ({ flags: { penumbra: { gobo } } });
 const dflt0 = () => goboConfig(doc({ image: "window" }));
+{ const d = goboConfig(doc({ image: "window" })), hi = goboConfig(doc({ image: "window", bulbBlur: 9, coreOffset: "-12" })), z = goboConfig(doc({ image: "window", bulbBlur: 0 }));
+  check(d.bulbBlur === 1 && d.coreOffset === 0 && hi.bulbBlur === 4 && hi.coreOffset === -12 && z.bulbBlur === 0, "Bulb blur 1 and Core offset 0 by default; Bulb blur 0–4, 0 kept"); }
 
 check(goboConfig(doc(undefined)) === null && goboConfig(doc({ image: "none" })) === null && goboConfig(doc({ image: "custom", path: "" })) === null, "no image, none, or custom without a path: no gobo");
 check(goboConfig(doc({ image: "stained", strength: 0 })) === null, "strength 0: no gobo");
@@ -153,13 +160,6 @@ check(dflt.zoom === 1 && dflt.blur === 0 && dflt.gain === 1, "defaults: as befor
     check(tm < t0 && tp > t0 && tp2 > t0 && tp2 < tp && Math.abs(Math.atan(tp) - Math.atan(t0) - 4 * Math.PI / 180) < 1e-3 && Math.abs(Math.atan(t0) - Math.atan(tm) - 4 * Math.PI / 180) < 1e-3,
       `spotlight slide: Penumbra angle scales the image both ways, smoothly (half its angle) (${[tm, t0, tp2, tp].map(v => v.toFixed(4))})`);
   }
-  // The bulb's blur (0.38): a share of the shadows' soft edge over the image's size on the floor, stepped.
-  { const lamp = bulbSoften({ px: 25 }, 600, 100), big = bulbSoften({ px: 100 }, 600, 100), near = bulbSoften({ px: 26 }, 600, 100);
-    const dir1 = bulbSoften({ deg: 1 }, 600, 100), dir10 = bulbSoften({ deg: 10 }, 600, 100);
-    check(bulbSoften(null, 600) === 0 && bulbSoften({ px: 0 }, 600) === 0 && bulbSoften({ px: 25 }, 0) === 0, "bulb blur: none without soft shadows, a bulb or an image size");
-    check(Math.abs(lamp / (BULB_BLUR * 50 / 600) - 1) < 0.1 && big > 3 * lamp && near === lamp && bulbSoften({ px: 5000 }, 600) === 0.3,
-      `bulb blur: a lamp's grows with its bulb, in steps (a nudge keeps the same image), at most 0.3 (${lamp.toFixed(4)}, ${big.toFixed(4)})`);
-    check(dir1 > 0 && dir1 < 0.01 && dir10 > 8 * dir1, `bulb blur: a directional light's grows with its angular size (${dir1.toFixed(4)}, ${dir10.toFixed(4)})`); }
   // Omni's stretch: a lamp low over the floor (reach ÷ height) stretches the image towards the edge more.
   check(omniStretch(600, 5, 20) === 6 && omniStretch(600, 50, 20) < 1 && omniStretch(600, 0, 20) === 3 && omniStretch(6000, 1, 20) === 8, "Omni stretch: the light's reach over its height (3 without a height, at most 8)");
 }

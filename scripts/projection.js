@@ -132,7 +132,7 @@ uniform vec2 pnGoboMove;   // Omni: spin (turns of one copy), drift (image heigh
 uniform vec3 pnGoboMean;   // Omni: the image's mean colour (kept for readers; the core shows the image laid flat since 0.38)
 uniform sampler2D pnGoboFar;  // 0.39: the image blurred more, for the light's edge (a lamp's or spotlight's bulb)
 uniform float pnGoboFarOn;
-uniform vec2 pnGoboBulb;     // 0.50.36: the bulb's width over the image's (image widths), the light's radius ÷ its height (0: none)
+uniform vec2 pnGoboBulb;     // 0.53.0: the bulb's blur at the light's edge (image widths; 0: none), the sharp core (0-1 of the radius)
 uniform float pnGoboFarK;     // 0.50.34: the light's radius ÷ its height: how the blurred image comes in (gobo.js lampMix)
 uniform float pnGoboNear;     // 0.39: brightness lift at the light (× 1 + this), fading out by half its radius
 uniform float pnGoboCut;      // 0.50.13: the gobo shows × (1 − this) here (0; the background layer: by the light's Brightness; unset = 0 = as before)
@@ -194,12 +194,10 @@ vec3 pnGoboColour(vec2 g) {
 // (0.39, as a shadow's penumbra widens with distance).
 vec3 pnGoboTap(vec2 g, vec2 gd, float d) {
 #ifdef PN_GOBO_BULB
-  // 0.50.36: blurred by the bulb as a real pattern in front of it is: 0 under the lamp, then
-  // bulb width × (√(1 + (k·d)²) − 1), k the light's radius ÷ its height (gobo.js lampBlur).
-  if (pnGoboBulb.x > 0.0) {
-    float x = clamp(d, 0.0, 1.0);
-    float w = min(0.5, pnGoboBulb.x * (sqrt(1.0 + pnGoboBulb.y * pnGoboBulb.y * x * x) - 1.0));
-    return pnGoboReadBlur(pnGobo, g, gd, w);
+  // 0.53.0: sharp out to the core, then blurred by the bulb towards the light's edge (gobo.js lampBlurAt).
+  if (pnGoboBulb.x > 0.0 && pnGoboBulb.y < 1.0) {
+    float t = clamp((d - pnGoboBulb.y) / max(1.0 - pnGoboBulb.y, 1e-4), 0.0, 1.0);
+    if (t > 0.0) return pnGoboReadBlur(pnGobo, g, gd, min(0.5, pnGoboBulb.x * t));
   }
 #endif
   vec3 c = pnGoboRead(pnGobo, g, gd);

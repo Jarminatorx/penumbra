@@ -61,7 +61,7 @@ setPanelRows(ctl => {
 });
 
 export const GOBO_MAX = 1024;
-export const GOBO_DEFAULTS = { image: "none", path: "", scale: 6, zoom: 1, scaleX: null, scaleY: null, fit: "stretch", tile: false, blur: 0, gain: 1, strength: 1, projection: "omni", copies: 6, spin: 0, drift: 0, driftAngle: 0, offsetX: 0, offsetY: 0, rotation: 0 };
+export const GOBO_DEFAULTS = { image: "none", path: "", scale: 6, zoom: 1, scaleX: null, scaleY: null, fit: "stretch", tile: false, blur: 0, bulbBlur: 1, coreOffset: 0, gain: 1, strength: 1, projection: "omni", copies: 6, spin: 0, drift: 0, driftAngle: 0, offsetX: 0, offsetY: 0, rotation: 0 };
 export const BUILTIN_GOBOS = ["stained", "window", "leaves", "dots", "grid"];
 /** A Flat point light's image at Scale 1, in grid squares (0.50.28, kit 1.10.0: the user's "Scale 1 = today's 8"). */
 export const FLAT_SQUARES = 8;
@@ -134,6 +134,10 @@ export function goboConfig(doc) {
   cfg.strength = Math.min(1, Math.max(0, Number(cfg.strength ?? 1)));
   cfg.zoom = Math.min(8, Math.max(0.1, Number(cfg.zoom) || 1));
   cfg.blur = Math.min(1, Math.max(0, Number(cfg.blur) || 0));
+  // 0.53.0: the bulb's blur (× the Bulb Size at the light's edge) and the sharp core's offset (scene units).
+  const bb = Number(cfg.bulbBlur);
+  cfg.bulbBlur = Number.isFinite(bb) ? Math.min(4, Math.max(0, bb)) : 1;
+  cfg.coreOffset = Math.min(500, Math.max(-500, Number(cfg.coreOffset) || 0));
   const gain = Number(cfg.gain);
   cfg.gain = Number.isFinite(gain) ? Math.min(4, Math.max(0, gain)) : 1;
   cfg.projection = cfg.projection === "flat" ? "flat" : "omni";
@@ -556,67 +560,41 @@ export function goboTexture(cfg, mip = true, { slide = false, source = null, sof
 }
 
 /*
- * The bulb's blur (0.38): a light with a big bulb (Soft Shadows' Bulb Size, or a directional light's angular size)
- * casts a softer pattern, as it casts softer shadows. A share of the blur its shadows get, over the image's size
- * on the floor, is added to the gobo's own Blur (in quadrature, as two blurs add). Directional lights: their
- * shadow's soft edge DIRECTIONAL_DEPTH squares from what casts it (a window a couple of squares up).
- * Lamps and spotlights (0.39): sharper near the light, softer towards its edge, as a shadow's penumbra widens with
- * distance. Two images (BULB_BLUR_NEAR at the light, BULB_BLUR_FAR at its edge), mixed by distance in the shader.
- * Directional light is parallel, so it keeps one (BULB_BLUR).
+ * The bulb's blur (0.53.0, the user: "roughly follow the soft shadows ... a core that is not blurry"). A lamp's or
+ * spotlight's gobo is sharp out to its core (half its Bright radius + Core offset), then blurs towards the light's
+ * edge, where the blur is Bulb blur × the Bulb Size (linear in between, as a shadow's penumbra widens). The image's
+ * own Blur (Pre-blur) is baked in before that. Directional lights: Pre-blur only. No soft shadows, no bulb blur.
+ * (0.50.36–0.52: by the lamp's height, B × (√(1 + (k·d)²) − 1), no controls.)
  */
-export const BULB_BLUR = 0.35;
-export const BULB_BLUR_NEAR = 0.2;
-export const BULB_BLUR_FAR = 0.6;
-export const DIRECTIONAL_DEPTH = 3;
 /** The gobo a little brighter near the light (0.39): × (1 + this) at the bulb, fading out by half the radius. */
 export const GOBO_NEAR_GAIN = 0.4;
-
-/**
- * How much of the image the bulb blurs (a share of its width, as blurFraction), for an image `spanPx` across on
- * the floor. Stepped (about 18% apart), so a slider or a breath doesn't prepare a new image every step. 0 when the
- * light's shadows aren't soft.
- */
-export function bulbSoften(bulb, spanPx, grid = canvas?.dimensions?.size ?? 100, share = BULB_BLUR) {
-  if (!bulb || !(spanPx > 0)) return 0;
-  const width = bulb.deg != null ? 2 * DIRECTIONAL_DEPTH * grid * Math.tan(Math.min(80, Math.max(0, bulb.deg)) * Math.PI / 180) : 2 * Math.max(0, bulb.px || 0);
-  const f = share * width / spanPx;
-  if (!(f >= 0.002)) return 0;
-  return Math.min(0.3, Math.exp(Math.round(Math.log(f) * 6) / 6));
-}
-const softenOf = (source, spanPx, share = BULB_BLUR) => { try { return bulbSoften(softHooks.bulbOf?.(source), spanPx, undefined, share); } catch { return 0; } };
-
-/*
- * A lamp's gobo and its bulb (0.50.34, the user: "the core in focus, blurry to the edges", no new controls). As a
- * real pattern in front of a bulb: sharp where the light falls straight down (under the lamp), softer further out,
- * by how much further the light travels there than straight down. The blur's width d out from under the lamp:
- *   bulb diameter × (√(h² + d²) ÷ h − 1)   (h: the lamp's height above its floor)
- * 0 under the lamp, about 0.4 × the bulb one height out, 1.2 × two heights out. Faked with two images, sharp (only
- * the gobo's own Blur) and blurred as at the light's edge, crossfaded along that same curve (pnGoboFarK, R ÷ h).
- * A lamp with no height counts as GOBO_MIN_HEIGHT squares up. (0.39–0.50.33: both images blurred, 0.2 and 0.6 of the
- * bulb, mixed straight by distance: the middle was soft too.)
- */
-export const GOBO_MIN_HEIGHT = 1;
-/** How much of that width the image's box blur takes (the box blur reads wider than a penumbra of the same width). */
+/** How much of the bulb's width the image's box blur takes (the box blur reads wider than a penumbra of the same width). */
 export const GOBO_BULB_SHARE = 0.7;
 /**
- * The bulb's blur for a lamp's gobo (0.50.36): [B, k], B the bulb's width over one image's (× GOBO_BULB_SHARE), k the
- * light's radius ÷ its height. The shader blurs each point by B × (√(1 + (k·d)²) − 1) (d: 0–1 of the radius), reading a
- * coarser mipmap. (0.50.34 crossfaded a sharp and one blurred copy: the sharp lines showed through until the blurred
- * one had all but taken over, and every Bulb Size hit the blurred copy's cap: no change with the bulb.)
+ * The bulb's blur [W, c]: W the blur at the light's edge (image widths: Bulb blur × the bulb's width over one image's
+ * × GOBO_BULB_SHARE), c the sharp core (0–1 of the radius). `corePx` the core's radius (px).
  */
-export function lampBlur(bulb, radiusPx, spanPx, grid = canvas?.dimensions?.size ?? 100) {
-  if (!bulb?.px || !(radiusPx > 0) || !(spanPx > 0)) return [0, 0];
-  const h = Math.max(bulb.h ?? 0, GOBO_MIN_HEIGHT * grid);
-  return [GOBO_BULB_SHARE * 2 * bulb.px / spanPx, radiusPx / h];
+export function lampBlur(bulb, radiusPx, spanPx, corePx = 0, mult = 1) {
+  if (!bulb?.px || !(radiusPx > 0) || !(spanPx > 0) || !(mult > 0)) return [0, 0];
+  return [mult * GOBO_BULB_SHARE * 2 * bulb.px / spanPx, Math.min(1, Math.max(0, (corePx || 0) / radiusPx))];
 }
-/** The blur (image widths) at d (0–1 of the radius) for lampBlur's [B, k]: the shader's curve. */
-export function lampBlurAt([B, k], d) { return Math.min(0.5, B * (Math.sqrt(1 + (k * d) ** 2) - 1)); }
+/** The blur (image widths) at d (0–1 of the radius) for lampBlur's [W, c]: the shader's ramp. */
+export function lampBlurAt([W, c], d) {
+  if (!(W > 0) || c >= 1) return 0;
+  return Math.min(0.5, W * Math.min(1, Math.max(0, (d - c) / (1 - c))));
+}
+/** The sharp core's radius (px): half the light's Bright radius, + Core offset (scene units). */
+export function coreRadius(source, doc, cfg) {
+  const ppu = (canvas?.dimensions?.size ?? 100) / (canvas?.dimensions?.distance || 5);
+  const bright = Number(source?.data?.bright) || (Number(doc?.config?.bright) || 0) * ppu;
+  return Math.max(0, bright / 2 + (cfg?.coreOffset || 0) * ppu);
+}
 
-/** A lamp's image (0.50.36): sharp (only the gobo's own Blur), with mipmaps; the bulb's blur is read from them. */
-function nearFar(cfg, mip, slide, source, spanPx, radiusPx) {
+/** A lamp's or spotlight's image: sharp (only Pre-blur), with mipmaps; the bulb's blur is read from them. */
+function nearFar(cfg, mip, slide, source, spanPx, radiusPx, doc = null) {
   let bulb = null;
   try { bulb = softHooks.bulbOf?.(source); } catch { /* none */ }
-  const B = lampBlur(bulb, radiusPx, spanPx);
+  const B = lampBlur(bulb, radiusPx, spanPx, coreRadius(source, doc ?? source?.object?.document, cfg), cfg.bulbBlur);
   const near = preparedOf(cfg, mip || B[0] > 0, slide, source, 0, 0);
   if (source) { const keys = inUse.get(source); if (keys?.length > 1) inUse.set(source, keys.slice(0, 1)); }
   return { near, far: null, k: 0, bulb: B };
@@ -741,9 +719,10 @@ export function goboValues(doc, L, frame, { tile = false, source = null } = {}) 
   const tcfg = { ...cfg, tile: cfg.fx.tile };
   // 0.50.30: a spotlight's slide is focused, as a projector's: its bulb doesn't blur it (only Blur does). It blurred
   // more the smaller the pool, so the Penumbra angle changed how sharp the image was.
-  const nf = frame.persp ? { near: preparedOf(tcfg, true, !tiled, source, 0, 0), far: null }
-    : parallel ? { near: preparedOf(tcfg, true, !tiled, source, softenOf(source, span), 0), far: null } : nearFar(tcfg, true, !tiled, source, span, L?.r);
-  if (frame.persp && source) { const keys = inUse.get(source); if (keys?.length > 1) inUse.set(source, keys.slice(0, 1)); }
+  // 0.53.0: a spotlight's slide blurs by its bulb as a lamp's does (sharp core, Bulb blur, Core offset); a
+  // directional light's only by Pre-blur.
+  const nf = parallel ? { near: preparedOf(tcfg, true, !tiled, source, 0, 0), far: null } : nearFar(tcfg, true, !tiled, source, span, L?.r, doc);
+  if (parallel && source) { const keys = inUse.get(source); if (keys?.length > 1) inUse.set(source, keys.slice(0, 1)); }
   const texture = nf.near?.texture ?? null;
   if (!texture) return keep(source);
   const a = { cfg, L, frame, polar: false, id: doc?.id ?? null };
@@ -924,7 +903,7 @@ export function pointGoboValues(doc, source) {
     return goboValues(doc, L, flatFrame(cfg, L), { tile: false, source });
   }
   // Round the light, one image height runs from the bulb to the light's edge.
-  const nf = nearFar(cfg, false, false, source, r, r);
+  const nf = nearFar(cfg, false, false, source, r, r, doc);
   const prep = nf.near;
   if (!prep?.texture) return keep(source);
   // One image height from the bulb to the light's edge, stretched towards the edge by the light's height.
@@ -1097,7 +1076,12 @@ export function goboRows(ui, kind, gIn) {
   const place = `${point ? ui.row(L("Projection"), L("ProjectionHint"), ui.select(name("projection"), g.projection === "flat" ? "flat" : "omni", [["omni", L("Omni")], ["flat", L("Flat")]])) : ""}
       ${point ? ui.row(L("Copies"), L("CopiesHint"), ui.range(name("copies"), g.copies, 1, 24, 1, "×"), { cls: "pn-gobo-around pn-row-sub" }) : ""}
       ${placement}`;
-  const rest = `${ui.row(L("Blur"), L("BlurHint"), ui.range(name("blur"), g.blur, 0, 1, 0.05))}
+  // 0.53.0: Pre-blur (the image's own), then the bulb's: Bulb blur and Core offset (lamps and spotlights).
+  const units = canvas?.scene?.grid?.units || "ft";
+  const bulbRows = kind === "directional" ? "" : `
+      ${ui.row(L("BulbBlur"), L("BulbBlurHint"), ui.range(name("bulbBlur"), g.bulbBlur ?? GOBO_DEFAULTS.bulbBlur, 0, 4, 0.1, "×"))}
+      ${ui.row(L("CoreOffset"), L("CoreOffsetHint"), ui.range(name("coreOffset"), g.coreOffset ?? 0, -50, 50, 1, units))}`;
+  const rest = `${ui.row(L("Blur"), L("BlurHint"), ui.range(name("blur"), g.blur, 0, 1, 0.05))}${bulbRows}
       ${ui.row(L("Brightness"), L("BrightnessHint"), ui.range(name("gain"), g.gain, 0, 4, 0.05))}
       ${ui.row(L("Strength"), L("StrengthHint"), ui.range(name("strength"), g.strength, 0, 1, 0.05))}`;
   const imageSub = ui.sub("pn:gobo:image", L("Image"), `${image}${rest}`, { cls: "pn-gobo-imagesub" });
