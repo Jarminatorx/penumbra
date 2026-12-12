@@ -1,4 +1,4 @@
-# Penumbra handoff (0.53.0, 2026-12-11)
+# Penumbra handoff (0.53.1, 2026-12-12)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -240,6 +240,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 59. **0.52.9 (2026-12-11):** the user: 0.52.8's low-wall reveal works (bounce re-tests are fine too); revealed tokens should be cut out by their alpha, not their square (as EWH's eye shadows): `revealEyes` draws each token's picture (alpha) into vision. Next: the gobo bulb blur; fps on the 3000-wall scene.
 
 - **0.53.0, gobo blur**: three controls under the gobo's Image: Pre-blur (the old Blur), Bulb blur (× the Bulb Size at the light's edge, default 1) and Core offset (sharp core = half Bright + this, scene units). Lamps and spotlights ramp from sharp at the core to the bulb's blur at the edge (gobo.js `lampBlur`, `coreRadius`; projection.js `pnGoboTap`); directional lights get Pre-blur only. Not yet tried in Foundry.
+
+- **0.53.1, demo scene**: `test/scenes/demo-macro.js` (the user's first demo): manor, garden, pergola, ruins, sealed crypt, 9 lights (one hidden), EWH tokens. Not yet run in Foundry.
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 
