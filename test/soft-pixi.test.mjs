@@ -686,6 +686,30 @@ const result = await page.evaluate(async () => {
       soft._test.withVisionShapes(() => { n2 = off.shape.points.length; });
       out.softVision.offEmpty = n2 === 0 && off.shape.points.length > 0;
       canvas.effects.lightSources.delete(off.sourceId); off.destroy(); }
+    // 0.52.9: a token whose eyes clear a low wall's shadow is drawn into vision by its picture's alpha (a round
+    // token: seen inside its circle, not in its square's corners), mirrored as its mesh is.
+    {
+      const { softHooks } = await import("http://t/scripts/shared.js");
+      const g = new PIXI.Graphics().beginFill(0xffffff).drawCircle(32, 32, 32).endFill();
+      const tex = canvas.app.renderer.generateTexture(g, { region: new PIXI.Rectangle(0, 0, 64, 64) });
+      const sprite = new PIXI.Sprite(tex);
+      sprite.anchor.set(0.5); sprite.position.set(200, 0); sprite.scale.set(-100 / 64, 100 / 64);
+      const keepTokens = canvas.tokens, keepHook = softHooks.inLowWallShadow;
+      canvas.tokens = { placeables: [{ document: { x: 150, y: -50, width: 1, height: 1, elevation: 0, flags: { "wall-height": { tokenHeight: 6 } } }, w: 100, h: 100, mesh: sprite }] };
+      softHooks.inLowWallShadow = (h, x, y, z) => (z === undefined ? true : z < 5);
+      const fake = { _penumbraHoles: [{}] };
+      fake[soft._test.KEY] = { detectShape: { contains: () => true } };
+      const corners = soft._test.tokenPictureCorners(canvas.tokens.placeables[0]);
+      soft._test.revealEyes([fake]);
+      canvas.app.renderer.render(light, { renderTexture: rtv, clear: true, transform: m });
+      const p4 = canvas.app.renderer.extract.pixels(rtv);
+      const v = (x, y) => +(p4[(Math.floor((y - y0) * W / span) * W + Math.floor((x - x0) * W / span)) * 4] / 255).toFixed(2);
+      out.reveal = { middle: v(200, 0), corner: v(156, -44), corners: corners?.map(Math.round), n: soft._test.softVision.revealed };
+      softHooks.inLowWallShadow = (h, x, y, z) => true;   // its eyes back under the shadow: gone
+      soft._test.revealEyes([fake]);
+      out.reveal.after = soft._test.softVision.revealed;
+      canvas.tokens = keepTokens; softHooks.inLowWallShadow = keepHook;
+    }
     src.data.vision = true;
     out.softVision.visionLight = soft._test.syncSoftVision(vision);
     src.data.vision = false;
@@ -773,6 +797,9 @@ expect(result.visionInset > 1 && result.visionInset < 2.2, `soft vision edge: dr
 { const n = result.softVision?.nudge ?? {};
   expect(n.set && n.before < 0.9 && n.after > 0.95 && n.deep < 0.05,
     `soft vision edge: the mask read a texel towards the light, so the lit side of a wall line is fully seen (no fog line); deep shadow stays unseen (${JSON.stringify(n)})`); }
+{ const r = result.reveal ?? {};
+  expect(r.n === 1 && r.middle > 0.95 && r.corner < 0.05 && r.corners?.[0] === 250 && r.corners?.[1] === -50 && r.after === 0,
+    `a token whose eyes clear a low wall's shadow is seen by its picture's alpha (inside its circle, not its square's corners), mirrored as its mesh; gone once its eyes are under the shadow (${JSON.stringify(r)})`); }
 expect(result.releasedOnDestroy, "mask texture freed on destroy");
 expect(result.sheet?.bulbDiameter === 0.5 && result.sheet.oldRadius === 1, `bulb size is a diameter (0.27.0); an older radius still reads as one (${result.sheet?.bulbDiameter}, ${result.sheet?.oldRadius})`);
 expect(result.ring?.drawn && Math.abs(result.ring.w - 2 * result.ring.size * 100) < 6 && Math.abs(result.ring.cx - 20) < 2 && result.ring.goneWhenOff && result.ring.hiddenOffLayer && Math.abs(result.ring.whenOff - result.ring.w) < 2,

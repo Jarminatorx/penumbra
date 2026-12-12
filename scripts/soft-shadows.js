@@ -350,7 +350,7 @@ function installHooks() {
     for (const c of roomCaches.values()) destroyCache(c);
     roomCaches.clear();
     for (const e of softVision.meshes.values()) { try { e.mesh.destroy(); e.geometry.destroy(); } catch { /* gone with the vision */ } }
-    softVision.meshes.clear(); softVision.box = null; softVision.reveal = null;
+    softVision.meshes.clear(); softVision.box = null; softVision.revealMeshes?.clear();
     wallEpoch++;
     edgeMotion.seen.clear(); edgeMotion.seeded = false;
     clearDebugSprites();
@@ -932,22 +932,52 @@ function syncSoftVision(vision = canvas?.visibility?.vision) {
  * vision: each token standing in a softened directional light's low-wall shadow (its middle on the floor) whose eye
  * is above it there, within that light's reach. Foundry's line of sight still applies (the sight mask).
  */
-function revealEyes(lights) {
-  let g = softVision.reveal;
-  if (!g || g.destroyed || g.parent !== softVision.box) {
-    g = softVision.reveal = new PIXI.Graphics();
-    g.blendMode = PIXI.BLEND_MODES.MAX_COLOR ?? PIXI.BLEND_MODES.ADD;
-    softVision.box.addChild(g);
+const REVEAL_VERT = `
+precision highp float;
+attribute vec2 aVertexPosition;
+attribute vec2 aTextureCoord;
+uniform mat3 projectionMatrix;
+uniform mat3 translationMatrix;
+varying vec2 vUv;
+void main() {
+  vUv = aTextureCoord;
+  gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0);
+}`;
+// Seen as much as the token's picture is solid (its alpha), so the token is cut out by its own shape (0.52.9).
+const REVEAL_FRAG = `
+precision mediump float;
+varying vec2 vUv;
+uniform sampler2D uSampler;
+void main() { gl_FragColor = vec4(texture2D(uSampler, vUv).a, 0.0, 0.0, 1.0); }`;
+
+/** The four corners of a token's picture (its mesh: anchor, scale, rotation, mirroring) in canvas coordinates, or null. */
+function tokenPictureCorners(t) {
+  const m = t?.mesh, tex = m?.texture;
+  if (!m || m.destroyed || !tex?.valid || !tex.orig) return null;
+  try { m.transform?.updateLocalTransform?.(); } catch { /* none */ }
+  const lt = m.transform?.localTransform ?? m.localTransform;
+  if (!lt) return null;
+  const w = tex.orig.width, h = tex.orig.height, ax = m.anchor?.x ?? 0, ay = m.anchor?.y ?? 0;
+  const out = [];
+  for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+    const p = lt.apply({ x: (u - ax) * w, y: (v - ay) * h });
+    out.push(p.x, p.y);
   }
-  g.clear();
+  return out;
+}
+
+function revealEyes(lights) {
+  const box = softVision.box;
+  softVision.revealMeshes ??= new Map();
+  const keep = new Set();
   const size = canvas.dimensions?.size ?? 100;
-  let n = 0;
+  const blend = PIXI.BLEND_MODES.MAX_COLOR ?? PIXI.BLEND_MODES.ADD;
   for (const src of lights) {
     const holes = src._penumbraHoles, detect = src[KEY]?.detectShape;
     if (!holes?.length || !detect || typeof softHooks.inLowWallShadow !== "function") continue;
     for (const t of canvas.tokens?.placeables ?? []) {
       const d = t?.document;
-      if (!d || d.hidden) continue;
+      if (!d || d.hidden || keep.has(t)) continue;
       const w = t.w ?? (Number(d.width) || 1) * size, h = t.h ?? (Number(d.height) || 1) * size;
       const cx = d.x + w / 2, cy = d.y + h / 2;
       if (!softHooks.inLowWallShadow(holes, cx, cy)) continue;
@@ -955,11 +985,34 @@ function revealEyes(lights) {
       if (softHooks.inLowWallShadow(holes, cx, cy, eye)) continue;
       lightTest.elevation = Number(d.elevation) || 0;
       if (!detect.contains(cx, cy)) continue;
-      g.beginFill(0xff0000, 1).drawRect(d.x, d.y, w, h).endFill();
-      n++;
+      // Its picture's own shape (alpha); its square if it has no picture to read.
+      const corners = tokenPictureCorners(t), tex = t.mesh?.texture;
+      const pos = new Float32Array(corners ?? [d.x, d.y, d.x + w, d.y, d.x + w, d.y + h, d.x, d.y + h]);
+      const uvs = corners && tex?._uvs?.uvsFloat32 ? new Float32Array(tex._uvs.uvsFloat32) : new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]);
+      let e = softVision.revealMeshes.get(t);
+      if (!e || e.mesh.destroyed || e.mesh.parent !== box) {
+        e?.mesh?.destroy?.();
+        softVision.revealProgram ??= PIXI.Program.from(REVEAL_VERT, REVEAL_FRAG, "penumbra-reveal-eyes");
+        const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", pos, 2).addAttribute("aTextureCoord", uvs, 2).addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
+        const mesh = new PIXI.Mesh(geometry, new PIXI.Shader(softVision.revealProgram, { uSampler: corners ? tex : PIXI.Texture.WHITE }));
+        mesh.blendMode = blend;
+        box.addChild(mesh);
+        e = { mesh };
+        softVision.revealMeshes.set(t, e);
+      } else {
+        e.mesh.geometry.getBuffer("aVertexPosition").update(pos);
+        e.mesh.geometry.getBuffer("aTextureCoord").update(uvs);
+        e.mesh.shader.uniforms.uSampler = corners ? tex : PIXI.Texture.WHITE;
+      }
+      keep.add(t);
     }
   }
-  softVision.revealed = n;
+  for (const [t, e] of softVision.revealMeshes) {
+    if (keep.has(t)) continue;
+    try { e.mesh.destroy({ children: true }); e.mesh.geometry?.destroy(); } catch { /* gone */ }
+    softVision.revealMeshes.delete(t);
+  }
+  softVision.revealed = keep.size;
 }
 
 /** How far the soft vision edge reads the mask towards the light, in mask texels (0.52.4; api.softShadows.visionNudge). */
@@ -2754,7 +2807,7 @@ function diagnose(source) {
 
 /** The feature's API: game.modules.get("penumbra").api.softShadows. */
 /** Internals for the Node tests (test/soft-heights.test.mjs). */
-export const _test = { eyeAt, syncSoftVision, withVisionShapes, softVision, lightConfig, wallBounds, edgeHeightBounds, isOpenDoor, inLineWith, lightEdges, edgesToSegments, isDynamicEdge, perfReport, resetPerf, perf: () => perf, settleEdges: () => seedEdgeMotion(), stateOf: source => source?.[KEY] ?? null };
+export const _test = { KEY, eyeAt, revealEyes, tokenPictureCorners, syncSoftVision, withVisionShapes, softVision, lightConfig, wallBounds, edgeHeightBounds, isOpenDoor, inLineWith, lightEdges, edgesToSegments, isDynamicEdge, perfReport, resetPerf, perf: () => perf, settleEdges: () => seedEdgeMotion(), stateOf: source => source?.[KEY] ?? null };
 
 /** A world that changed the old default bulb (a radius) gets it as a diameter, once (active GM). */
 function migrateBulb() {
