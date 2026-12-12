@@ -46,6 +46,7 @@ import * as macros from "./macros.js";
 import * as fieldMenu from "./field-menu.js";
 import * as spot from "./spot.js";
 import * as directional from "./directional.js";
+import * as keys from "./light-keys.js";
 import * as gobo from "./gobo.js";
 import { bindGoboPreview, installGoboPreview, setPanelDefault } from "./gobo-preview.js";
 import * as follow from "./follow.js";
@@ -1066,6 +1067,34 @@ export function registerSettings() {
     repeat: true,
     precedence,
     onDown: () => nudgeLights(-1)
+  });
+  // WASD / the arrows move the selected lights (0.52.6; core only pans with them on the Lighting layer). Alt: a whole
+  // square (directional lights: bigger turns). Shift + WASD is left to core.
+  for (const [k, dir, keys] of [["lightUp", [0, -1], ["KeyW", "ArrowUp"]], ["lightDown", [0, 1], ["KeyS", "ArrowDown"]], ["lightLeft", [-1, 0], ["KeyA", "ArrowLeft"]], ["lightRight", [1, 0], ["KeyD", "ArrowRight"]]]) {
+    game.keybindings.register(MODULE_ID, k, {
+      name: `PENUMBRA.Keys.${k}.Name`, hint: "PENUMBRA.Keys.Move.Hint",
+      editable: keys.flatMap(key => [{ key }, { key, modifiers: ["Alt"] }]),
+      repeat: true,
+      precedence,
+      onDown: context => lightMover().press(dir, !!context?.isAlt)
+    });
+  }
+}
+
+let mover = null;
+/** The key mover for the Lighting layer (light-keys.js), made on first use. */
+function lightMover() {
+  return mover ??= keys.keyMover({
+    active: () => !!(game.user?.isGM && canvas?.ready && canvas.lighting?.active),
+    controlled: () => (canvas.lighting?.controlled ?? []).map(l => l.document),
+    isDirectional: d => directional.isActive() && effectiveKind(d) === "directional",
+    altitudeOf: d => Number(d.flags?.[MODULE_ID]?.directional?.altitude) || 45,
+    rotationOf: d => { try { return directional.currentRotation(d); } catch { return Number(d.rotation) || 0; } },
+    snapMode: () => snapMode(),
+    size: () => Number(canvas.dimensions?.size) || 100,
+    snap: p => { try { return canvas.lighting.getSnappedPoint(p); } catch { return null; } },
+    flagPath: `flags.${MODULE_ID}.directional.altitude`,
+    update: updates => canvas.scene.updateEmbeddedDocuments("AmbientLight", updates).catch(err => console.error(MODULE_ID, err))
   });
 }
 

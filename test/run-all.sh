@@ -34,6 +34,7 @@ run test/bounce-big.test.mjs
 run test/soft-pixi.test.mjs
 run test/light-config.test.mjs
 run test/live-colors.test.mjs
+run test/light-keys.test.mjs
 run test/volume-geometry.test.mjs
 run test/volume-render.mjs
 run test/volume-walls.test.mjs

@@ -156,6 +156,9 @@ if (OFF) {
   check(!!keybindings["penumbra.lightRaise"] && !!keybindings["penumbra.softShadowsToggle"], "keybindings under the merged module");
   check((hooks.getSceneControlButtons ?? []).length === (BROKEN ? 1 : 2), BROKEN ? "broken: only Spot adds its tools" : "Spot and Directional add their Lighting tools");
 }
+{ const k = keybindings["penumbra.lightUp"];
+  check(k && ["lightDown", "lightLeft", "lightRight"].every(n => keybindings[`penumbra.${n}`]) && k.repeat && k.editable.some(b => b.key === "KeyW" && !b.modifiers) && k.editable.some(b => b.key === "ArrowUp" && b.modifiers?.[0] === "Alt") && !k.editable.some(b => b.modifiers?.includes("Shift")) && k.onDown({}) === false,
+    "WASD / arrows (and with Alt) registered to move lights; Shift left to core; nothing selected: the key passes on"); }
 check((hooks.renderAmbientLightConfig ?? []).length === 2, "light-sheet hooks: the panel and the Volumetrics tab");
 check((hooks.renderSceneConfig ?? []).length === 1, "scene-config hook: Penumbra's per-scene overrides");
 check(!!keybindings["penumbra.volumesToggle"], "Volumetrics' Shift+Alt+V under the merged module");
