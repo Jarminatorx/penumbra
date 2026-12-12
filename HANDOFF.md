@@ -1,4 +1,4 @@
-# Penumbra handoff (0.52.4, 2026-12-11)
+# Penumbra handoff (0.52.5, 2026-12-11)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -228,6 +228,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 53. **0.52.3 (2026-12-11):** the long dark strip behind low walls (directional light, Bounce off) fixed: the seen area counts only walls as tall as the sky (`reachPolygon`). Point lights bounce by default. Live colour pickers is a client setting (`general.liveColors`). The user's 3000-wall plan: 52 ms (was 1.2 s). Discussed, not built: Shadow Tint revealing tokens (a threshold like `SEEN_LIFT`). Still open: black fog lines along walls (`visionInset(0)` test), the hard line in a low lamp's tint, bounce taking the tint's colour, fps on the 3000-wall scene, whether Foundry re-tests tokens when the bounce changes. Next after these: the gobo bulb blur. Calendar lowest; holograms low.
 
 54. **0.52.4 (2026-12-11):** tokens in a low wall's short shadow from a directional light stay hidden (`lowWallShadows`, `softHooks.inLowWallShadow`; main direction only). Black fog lines along walls: the vision shader reads the shadow mask one texel towards the light (`uToward`, `uNudge`, `api.softShadows.visionNudge`). To check in Foundry: fog reset, walk round the L room, zoom in and out (no lines); outside a lit room (no glow along its outer walls), and the same with `visionInset(0)` (if no glow, the trim can go); soft edges elsewhere unchanged; a token in a low wall's shadow hidden. The user's priorities (2026-12-11): next moving lights with keys; then gobo blur; torch-style links that follow a token's facing medium; Heightmap work above Calendar and video gobos; on hold: video gobos, more gobo motions, coloured beams through Murals, new icons, Shadow Tint revealing tokens. Outdoor bounce for spotlights: Simple may already cover it (check its strength outdoors first).
+
+55. **0.52.5 (2026-12-11):** the user confirmed 0.52.4 in Foundry: the long strip gone, no glow along walls, live colour setting, tokens in a low wall's shadow (Bounce's Dim light on: revealed by the lift; off: hidden). The black fog lines remained (moving with pans, not only zoom; `visionInset` / `visionNudge` made no difference): the fog-line macro showed a 2 px strip never explored; cause: Simple's seeing mesh used the areas' 2 px wall cut. Now grown back to the walls (`SEE_GROW`). To check: reset fog, walk round, pan and zoom. Discussed, not built: tokens in a low wall's shadow revealed when their eye (`losHeight`) is above the shadow (first check whether Foundry's light test already gets the eye's elevation: a debug line). Next: moving lights with keys.
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 

@@ -132,13 +132,43 @@ function trianglesOf(polys, triangulate) {
   return t;
 }
 
-export function simpleBuffers(entries, triangulate) {
+/**
+ * How far what tokens see of the bounce reaches back out to the walls (0.52.5): the areas are cut cutWidth (2 px) at
+ * every wall, so a strip along each wall was never seen, never explored, and Foundry's fog kept it as a black line
+ * (thinner than a screen pixel, so it came and went as the view panned). Grown back by half the cut and half a pixel
+ * past the wall line; Foundry's line of sight still stops at the wall, so nothing beyond it is seen.
+ */
+export const SEE_GROW = SIMPLE.cutWidth / 2 + 0.5;
+const grownCache = new WeakMap();
+/** Polygons (outer rings and holes, as Clipper gives them) grown by `by` px; themselves without ClipperLib. */
+export function grownPolys(polys, by, Clipper = globalThis.ClipperLib) {
+  if (!(by > 0) || !Clipper?.ClipperOffset || !polys?.length) return polys;
+  let g = grownCache.get(polys);
+  if (g?.by === by) return g.out;
+  let out = polys;
+  try {
+    const S = 100, co = new Clipper.ClipperOffset(2, 0.25 * S);
+    const paths = polys.filter(p => p?.length >= 6).map(f => { const q = []; for (let i = 0; i + 1 < f.length; i += 2) q.push({ X: Math.round(f[i] * S), Y: Math.round(f[i + 1] * S) }); return q; });
+    // Orientation as given: pieces() takes the biggest ring's as outer; ClipperOffset wants outers positive.
+    const big = paths.reduce((m, q) => (Math.abs(Clipper.Clipper.Area(q)) > Math.abs(Clipper.Clipper.Area(m)) ? q : m), paths[0]);
+    if (big && !Clipper.Clipper.Orientation(big)) for (const q of paths) q.reverse();
+    co.AddPaths(paths, Clipper.JoinType.jtMiter, Clipper.EndType.etClosedPolygon);
+    const res = new Clipper.Paths();
+    co.Execute(res, by * S);
+    if (res.length) out = res.map(q => q.flatMap(v => [v.X / S, v.Y / S]));
+  } catch { out = polys; }
+  grownCache.set(polys, { by, out });
+  return out;
+}
+
+/** grow (px): each entry's polygons grown (the seeing mesh, SEE_GROW). */
+export function simpleBuffers(entries, triangulate, { grow = 0 } = {}) {
   const pos = [], tint = [], lift = [], fade = [], flags = [], index = [], ranges = [];
   for (const e of entries) {
     const start = pos.length / 2;
     const f = e.fade ?? [0, 0, 0];
     const f4 = [f[0], f[1], f[2], f[3] ?? SIMPLE.fadeFrom];
-    for (const { flat, tri } of trianglesOf(e.polys, triangulate)) {
+    for (const { flat, tri } of trianglesOf(grow > 0 ? grownPolys(e.polys, grow) : e.polys, triangulate)) {
       const base = pos.length / 2;
       for (let i = 0; i < flat.length; i += 2) {
         pos.push(flat[i], flat[i + 1]);

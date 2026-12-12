@@ -618,7 +618,7 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
   check(st.entries.every(e => e.lift > 0 && e.lift <= 0.6 && (e.door ? e.share === 0 : e.share > 0 && e.share <= 1)) && st.entries.some(e => e.door), `simple: lifts in range (${st.entries.map(e => e.lift.toFixed(2)).join(", ")})`);
   const n = st.mesh.geometry.attrs.aVertexPosition.v.length / 2;
   check(n > 0 && st.mesh.geometry.attrs.aLift.v.length === n && st.mesh.geometry.index.length % 3 === 0, "simple: mesh buffers line up");
-  check(st.see && seeBox.children.includes(st.see) && canvas.masks.vision.renderDirty && st.see.geometry === st.mesh.geometry, "simple: drawn into Foundry's vision too, the same triangles (players see the lifted shade)");
+  check(st.see && seeBox.children.includes(st.see) && canvas.masks.vision.renderDirty && st.see.geometry !== st.mesh.geometry && st.see.geometry.attrs.aLift.v.length > 0, "simple: drawn into Foundry's vision too, the same areas grown back to the walls (players see the lifted shade, right up to each wall)");
   // Easing: everything starts at 0 and glides to its target.
   const shownVals = () => [...st.shown.values()];
   check(shownVals().every(x => x.cur === 0 && x.target > 0), "simple: new lifts start from nothing");

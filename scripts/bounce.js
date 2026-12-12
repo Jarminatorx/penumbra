@@ -38,7 +38,7 @@ import { goboTint } from "./gobo.js";
 import { airColor } from "./volumes.js";
 import { BounceField, fieldLightShader } from "./bounce-field.js";
 import { floorOf } from "./compat/enhanced-wall-height.js";
-import { SIMPLE, REACH, simpleAreas, simplePlan, planByCells, litCells, areaCells, withinMap, tintLift, simpleLift, simpleBuffers, simpleGrid, nearness, nearAtlas, doorOpenness, doorGlows, easeLifts, SIMPLE_VERT, SIMPLE_FRAG, SIMPLE_SEE_FRAG } from "./bounce-simple.js";
+import { SIMPLE, REACH, simpleAreas, simplePlan, planByCells, litCells, areaCells, withinMap, tintLift, simpleLift, simpleBuffers, SEE_GROW, simpleGrid, nearness, nearAtlas, doorOpenness, doorGlows, easeLifts, SIMPLE_VERT, SIMPLE_FRAG, SIMPLE_SEE_FRAG } from "./bounce-simple.js";
 
 const FEATURE = "bounce";
 const FLAG_KEY = "bounce";
@@ -1854,15 +1854,20 @@ function buildSimple() {
   const order = [...shown.values()];
   const tiles = setNearTexture(order);
   // A lift whose light has no map (a door's glow): no reach fade.
-  const b = simpleBuffers(order.map(s => ({ ...s.entry, lift: s.cur, near: tiles.has(s.entry.light) ? s.entry.near : 0, tile: tiles.get(s.entry.light) ?? 0 })), PIXI.utils.earcut);
+  const list = order.map(s => ({ ...s.entry, lift: s.cur, near: tiles.has(s.entry.light) ? s.entry.near : 0, tile: tiles.get(s.entry.light) ?? 0 }));
+  const b = simpleBuffers(list, PIXI.utils.earcut);
   if (!b.index.length) { destroySimple(); return; }
-  const geom = new PIXI.Geometry()
-    .addAttribute("aVertexPosition", b.position, 2)
-    .addAttribute("aTint", b.tint, 3)
-    .addAttribute("aLift", b.lift, 1)
-    .addAttribute("aFade", b.fade, 4)
-    .addAttribute("aFlags", b.flags, 4)
-    .addIndex(b.index);
+  const geometryOf = x => new PIXI.Geometry()
+    .addAttribute("aVertexPosition", x.position, 2)
+    .addAttribute("aTint", x.tint, 3)
+    .addAttribute("aLift", x.lift, 1)
+    .addAttribute("aFade", x.fade, 4)
+    .addAttribute("aFlags", x.flags, 4)
+    .addIndex(x.index);
+  const geom = geometryOf(b);
+  // Seeing (0.52.5): the same areas grown back out to the walls (SEE_GROW), so no strip along a wall goes unseen.
+  const bs = simpleBuffers(list, PIXI.utils.earcut, { grow: SEE_GROW });
+  const seeGeom = geometryOf(bs);
   const near = simpleState.nearTex ?? PIXI.Texture.WHITE;
   const old = simpleState.mesh, oldSee = simpleState.see;
   const shader = old?.shader ?? PIXI.Shader.from(SIMPLE_VERT, SIMPLE_FRAG, { uDark: new Float32Array([0, 0, 0]), uBright: new Float32Array([1, 1, 1]), uAdd: 0, uNear: near, uNearRect: simpleState.nearRect, uNearSize: simpleState.nearSize, uNearAtlas: simpleState.nearAtlas });
@@ -1872,17 +1877,17 @@ function buildSimple() {
   mesh.eventMode = "none";
   mesh.blendMode = PIXI.BLEND_MODES.MAX_COLOR ?? PIXI.BLEND_MODES.SCREEN;
   mesh.name = `${MODULE_ID}-bounce-simple`;
-  // Seeing: the same triangles into Foundry's vision (aFlags.y: the light's Dim light box).
-  const see = new PIXI.Mesh(geom, seeShader);
+  // Seeing: into Foundry's vision (aFlags.y: the light's Dim light box).
+  const see = new PIXI.Mesh(seeGeom, seeShader);
   see.eventMode = "none";
   see.blendMode = PIXI.BLEND_MODES.MAX_COLOR ?? PIXI.BLEND_MODES.ADD;
   see.name = `${MODULE_ID}-bounce-simple-see`;
   if (old) { simpleState.companion?.parent?.removeChild(simpleState.companion); simpleState.companion = null; old.parent?.removeChild(old); }
   if (oldSee) oldSee.parent?.removeChild(oldSee);
-  const oldGeom = old?.geometry;
-  try { old?.destroy(); oldSee?.destroy(); oldGeom?.destroy(); } catch { /* gone */ }
+  const oldGeom = old?.geometry, oldSeeGeom = oldSee?.geometry;
+  try { old?.destroy(); oldSee?.destroy(); oldGeom?.destroy(); if (oldSeeGeom !== oldGeom) oldSeeGeom?.destroy(); } catch { /* gone */ }
   simpleState.mesh = mesh; simpleState.see = see;
-  simpleState.order = order; simpleState.ranges = b.ranges;
+  simpleState.order = order; simpleState.ranges = b.ranges; simpleState.seeRanges = bs.ranges;
   placeSimple();
   if (canvas?.masks?.vision) canvas.masks.vision.renderDirty = true;
   // What players see and explore follows (once per plan; easing marks the vision dirty each frame).
@@ -1906,10 +1911,15 @@ function simpleTick() {
     return;
   }
   simpleState.easing = true;
-  const buf = simpleState.mesh.geometry.getBuffer("aLift");
-  const data = buf.data;
-  simpleState.order.forEach((s, i) => { const r = simpleState.ranges[i]; if (r) data.fill(s.cur, r.start, r.start + r.count); });
-  buf.update(data);
+  const ease = (geom, ranges) => {
+    const buf = geom?.getBuffer?.("aLift");
+    if (!buf) return;
+    const data = buf.data;
+    simpleState.order.forEach((s, i) => { const r = ranges?.[i]; if (r) data.fill(s.cur, r.start, r.start + r.count); });
+    buf.update(data);
+  };
+  ease(simpleState.mesh.geometry, simpleState.ranges);
+  if (simpleState.see && !simpleState.see.destroyed) ease(simpleState.see.geometry, simpleState.seeRanges);
   if (canvas?.masks?.vision) canvas.masks.vision.renderDirty = true;
 }
 
@@ -1968,10 +1978,10 @@ function destroySimple() {
   const had = !!simpleState.see;
   simpleState.companion?.parent?.removeChild(simpleState.companion);
   simpleState.companion = null;
-  const m = simpleState.mesh, s = simpleState.see, geom = m?.geometry;
-  simpleState.mesh = null; simpleState.see = null; simpleState.order = []; simpleState.ranges = [];
+  const m = simpleState.mesh, s = simpleState.see, geom = m?.geometry, seeGeom = s?.geometry;
+  simpleState.mesh = null; simpleState.see = null; simpleState.order = []; simpleState.ranges = []; simpleState.seeRanges = [];
   for (const x of [m, s]) if (x && !x.destroyed) { x.parent?.removeChild(x); try { x.destroy(); } catch { /* gone */ } }
-  try { geom?.destroy(); } catch { /* gone */ }
+  try { geom?.destroy(); if (seeGeom !== geom) seeGeom?.destroy(); } catch { /* gone */ }
   if (had) {
     if (canvas?.masks?.vision) canvas.masks.vision.renderDirty = true;
     try { canvas.perception?.update?.({ refreshVision: true }); } catch { /* no canvas */ }

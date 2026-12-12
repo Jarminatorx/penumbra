@@ -1,6 +1,6 @@
 // Node checks for scripts/bounce-simple.js (Bounce's Simple method). Run: node test/bounce-simple.test.mjs
 import { createRequire } from "node:module";
-import { simpleAreas, simplePlan, simpleLift, simpleBuffers, circlePoly, SIMPLE, simpleGrid, nearness, nearAtlas, planByCells, litCells, areaCells, withinMap, tintLift, doorOpenness, doorGlows, easeLifts, areaAt, DOOR } from "../scripts/bounce-simple.js";
+import { simpleAreas, simplePlan, simpleLift, simpleBuffers, circlePoly, SIMPLE, simpleGrid, nearness, nearAtlas, planByCells, litCells, areaCells, withinMap, tintLift, doorOpenness, doorGlows, easeLifts, areaAt, DOOR, grownPolys, SEE_GROW } from "../scripts/bounce-simple.js";
 import * as geo from "../scripts/bounce-geometry.js";
 
 const require = createRequire(import.meta.url);
@@ -221,5 +221,19 @@ check(areaMs < 3000 && planMs < 3000, "big scene: worked out in seconds at most"
   check(vals.filter(v => v > 0 && v < 255).length >= 1 && vals[0] === 255, `a small lamp's tint fades over cells, not one step (${vals})`);
 }
 
+// 0.52.5: what tokens see reaches back out to the walls. A room cut at a wall along x = 500 (areas stop cutWidth / 2
+// short of it), with a pillar: grown by SEE_GROW, its edge passes the wall line by half a pixel; the pillar's hole shrinks.
+{
+  const C = Clipper;
+  const rect = { x: 0, y: 0, width: 1000, height: 600 };
+  const pillar = [[300, 250, 340, 250], [340, 250, 340, 290], [340, 290, 300, 290], [300, 290, 300, 250]].map(([ax, ay, bx, by]) => ({ ax, ay, bx, by }));
+  const areas = simpleAreas({ rect, walls: [{ ax: 500, ay: 0, bx: 500, by: 600 }, ...pillar], Clipper: C });
+  const left = areas.reduce((m, a) => (a.area > m.area && a.outer.every((v, i) => i % 2 || v < 600) ? a : m), { area: 0 });
+  const xs = polys => { let mx = -Infinity; for (const p of polys) for (let i = 0; i < p.length; i += 2) if (p[i] < 900) mx = Math.max(mx, p[i]); return mx; };
+  const grown = grownPolys(left.polys, SEE_GROW, C);
+  const holeArea = polys => geo.pieces(polys).reduce((a, p) => a + p.holes.reduce((b, h) => b + Math.abs(geo.polygonArea(h)), 0), 0);
+  check(xs(left.polys) < 499.5 && Math.abs(xs(grown) - 500.5) < 0.05 && holeArea(grown) < holeArea(left.polys) && holeArea(grown) > 0 && grownPolys(left.polys, SEE_GROW, C) === grown,
+    `seeing reaches the wall: cut edge ${xs(left.polys)} → ${xs(grown)}, the pillar still a hole (${holeArea(left.polys).toFixed(0)} → ${holeArea(grown).toFixed(0)}), cached`);
+}
 console.log(fails ? `${fails} FAILED, ${passes} passed` : `ALL ${passes} PASSED`);
 process.exit(fails ? 1 : 0);
