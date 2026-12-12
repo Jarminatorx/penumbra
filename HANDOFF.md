@@ -1,4 +1,4 @@
-# Penumbra handoff (0.52.7, 2026-12-11)
+# Penumbra handoff (0.52.8, 2026-12-11)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -234,6 +234,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 56. **0.52.6 (2026-12-11):** the user confirmed 0.52.5 fixed the black fog lines. Moving lights with keys, as the user chose: WASD and arrows, step by Light snapping, Alt a whole square, a spotlight's target stays, directional lights turn (left / right) and change altitude (up / down) (`scripts/light-keys.js`). To check in Foundry: a light, several, a spotlight's lamp, a directional light (orbiting too), held keys, Alt, keys with nothing selected (pans), Ctrl+Z after a key move (not checked: Penumbra saves with updateEmbeddedDocuments). Next candidates: tokens in a low wall's shadow by their eye (`losHeight`); the hard line in a low lamp's tint (asked whether a wall is there); bounce taking the tint's colour (offered); the gobo bulb blur; fps on the 3000-wall scene.
 
 57. **0.52.7 (2026-12-11):** the user: keys work perfectly; the low lamp's tint line was a wall (fine); no bounce-takes-tint (the tint through doors already tints the bounce). Tokens in a low wall's shadow judged by eye height (`lowWallHides`, `eyeAt`), with a test scene (`test/scenes/low-wall-macro.js`) including the bounce re-test check. Waiting for the user's run of it and a few `lowWallLog` lines (what elevation Foundry passes). Next after: the gobo bulb blur; fps on the 3000-wall scene.
+
+58. **0.52.8 (2026-12-11):** the user's low-wall test: everything hidden but the token out of the shadow (Bounce off); with Bounce on and Dim light ticked all shown, unticked the hidden two vanish (bounce changes re-test tokens: looks fine). Foundry passes a token's mid height (elevation + 2.5 ft for 1x1), not its eye: `eyeAt` now matches the token by footprint and height span. Seen tokens were under fog (their floor in shadow): `revealEyes` draws their footprints into vision. Waiting for the user's rerun of the scene.
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 

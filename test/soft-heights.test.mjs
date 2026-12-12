@@ -151,5 +151,16 @@ check(/if \(edge\.heightBounds\) \{[\s\S]{0,200}if \(!heightEdges \|\| edge\.lig
   check(dir0.on && dir0.size === soft.MIN_BULB_DEG, `a directional light's angular size 0: the smallest disc (${dir0.size})`);
 }
 
+// 0.52.8: the token Foundry tests a point of (at its elevation + half its height: 2.5 ft for a 1x1 token) gives its eye:
+// its elevation + its height (Wall Height's token height flag here); a flying one counts from its own elevation.
+{
+  const { eyeAt } = soft._test;
+  const tok = (x, y, elevation, h) => ({ document: { x, y, width: 1, height: 1, elevation, flags: { "wall-height": { tokenHeight: h } } } });
+  canvas.tokens = { placeables: [tok(0, 0, 0, 12), tok(200, 0, 10, 5), tok(400, 0, 0, 2)] };
+  const giant = eyeAt(50, 50, 2.5), flyer = eyeAt(250, 50, 12.5), small = eyeAt(450, 50, 2.5), none = eyeAt(900, 50, 2.5), above = eyeAt(50, 50, 40);
+  check(giant === 12 && flyer === 15 && small === 2 && none === 2.5 && above === 40,
+    `eye from the token tested at its middle: a 12 ft giant 12, flying 10 ft + 5 = 15, a 2 ft one 2; no token there or out of its span: as given (${[giant, flyer, small, none, above]})`);
+  delete canvas.tokens;
+}
 console.log(fails ? `soft heights: ${fails} FAILED` : `soft heights: ${passes} passed`);
 process.exit(fails ? 1 : 0);
