@@ -5,13 +5,18 @@
   "version": "0.53.1",
   "authors": [
     {
-      "name": "You"
+      "name": "Jarminator",
+      "url": "https://github.com/Jarminatorx"
     }
   ],
   "compatibility": {
     "minimum": "14",
     "verified": "14"
   },
+  "url": "https://github.com/Jarminatorx/penumbra",
+  "manifest": "https://github.com/Jarminatorx/penumbra/releases/latest/download/module.json",
+  "download": "https://github.com/Jarminatorx/penumbra/releases/download/0.53.1/penumbra.zip",
+  "bugs": "https://github.com/Jarminatorx/penumbra/issues",
   "socket": true,
   "esmodules": [
     "scripts/penumbra.js"
