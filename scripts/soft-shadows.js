@@ -1740,7 +1740,7 @@ function rawWallBounds(edge) {
   const doc = wallDocument(edge);
   if (!doc) return { bottom: -Infinity, top: Infinity, from: "no wall document", doc: false };
   const b = getWallBounds(doc);
-  return { bottom: b.bottom, top: b.top, from: wallBoundsProvider(), doc: true };
+  return { bottom: b.bottom, top: b.top, from: wallBoundsProvider(doc), doc: true };
 }
 
 /** True if an edge belongs to an open door (skipped: light passes). */

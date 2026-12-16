@@ -18,14 +18,24 @@ export function isActive() {
   return !!api();
 }
 
+// Wall Profile's Advanced Vision switch for the scene; off makes every wall full height.
+// A Wall Profile without heightsApply predates the switch, so its heights always apply.
+function heightsApply(scene) {
+  return call("heightsApply", scene ?? globalThis.canvas?.scene) !== false;
+}
+
+function sceneOf(wall) {
+  return (wall?.document ?? wall)?.parent ?? null;
+}
+
 // Where getWallBounds' answers come from, for diagnostics.
-export function wallBoundsProvider() {
-  return isActive() ? WALL_PROFILE_ID : "full height";
+export function wallBoundsProvider(wall) {
+  return isActive() && heightsApply(sceneOf(wall)) ? WALL_PROFILE_ID : "full height";
 }
 
 // { bottom, top } for a Wall placeable or WallDocument; ±Infinity for no limit.
 export function getWallBounds(wall) {
-  const b = wall ? call("getWallBounds", wall) : undefined;
+  const b = wall && heightsApply(sceneOf(wall)) ? call("getWallBounds", wall) : undefined;
   return {
     bottom: Number.isFinite(b?.bottom) ? b.bottom : -Infinity,
     top: Number.isFinite(b?.top) ? b.top : Infinity
