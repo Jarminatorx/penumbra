@@ -36,7 +36,7 @@
 import { VERTEX, fragmentSource, defaultUniforms } from "./volume-shader.js";
 import { DEFAULTS, ELEMENTS, FALLOFF, normalizeVolume, isVisible, volumeFrame, intersectRect, sceneAlpha, falloffDistance, beamNorm, tintRGB, fanApex, beamSamples, motesWide, QUALITY, beamWalls } from "./volume-geometry.js";
 import { MODULE_ID, LEGACY_IDS, readFlag, lightKind, running, pxPerUnit, quality, qualityLevel, debugOn, previewedSetting, liveSwitch, viewTransform, softHooks } from "./shared.js";
-import { getWallBounds } from "./compat/wall-bounds.js";
+import { getWallBounds, eyeOf } from "./compat/wall-profile.js";
 import { scalesFor } from "./motion.js";
 
 const FEATURE = "volumes";
@@ -307,7 +307,7 @@ function lightData(light, kind) {
 /**
  * The walls that stop a spotlight's beam in the air (0.50.13, volume-shader.js uWallSeg / uWallZ): those that stop
  * light (not open doors, not proximity walls, not one-way walls the lamp shines through), with their heights (Soft
- * Shadows' reading: Wall Height, Slow Doors' moving parts, the default wall height; else the wall's own bounds).
+ * Shadows' reading: Wall Profile, Slow Doors' moving parts, the default wall height; else the wall's own bounds).
  * None for a light that isn't stopped by walls.
  */
 function spotWalls(light, frame) {
@@ -657,7 +657,8 @@ function tokenCut(view, scale) {
     const c = t.center ?? { x: t.x + t.w / 2, y: t.y + t.h / 2 };
     if (!intersectRect([c.x - 1, c.y - 1, 2, 2], view)) continue;
     const bottom = Number(t.document?.elevation) || 0;
-    const top = Number.isFinite(t.losHeight) && t.losHeight > bottom ? t.losHeight : bottom + (Number(t.document?.height) || 1) * dist;
+    const eye = eyeOf(t);
+    const top = eye !== null && eye > bottom ? eye : bottom + (Number(t.document?.height) || 1) * dist;
     // In the beam: the air over it, and the token lit (TOKEN_LIT). Under it (the beam passes over its head): the air
     // over it as well, unlit. Over it (flying above the beam): none of the air (0.50.27).
     let cover = 0, over = 0;
@@ -836,7 +837,7 @@ function applyVisionFilter() {
   state.sightU = NO_SIGHT;
   if (!want) return;
   // Foundry's own vision with every place in sight lines counted as lit (0.50.22): the air follows what a token
-  // sees, and what a wall's height hides from it (EWH's strips, Murals' eye shadow) stays dark.
+  // sees, and what a wall's height hides from it (Wall Profile's strips, Murals' eye shadow) stays dark.
   let ok = false;
   try { ok = renderSight(polys); } catch (err) { logOnce("sighttex", `sight for the air: ${err.message}`); }
   if (ok) {
@@ -859,7 +860,7 @@ function applyVisionFilter() {
 /*
  * What the viewer sees, for the air (0.50.22, the user: "sight is sight"). Foundry draws a viewer's vision from parts
  * (canvas.visibility.vision: `light`, masked by the lines of sight; `sight`; `darkness`), and other modules cut into
- * it: Enhanced Wall Height's strips behind low walls, Murals' eye shadow beside it. Drawn into a small texture of the
+ * it: Wall Profile's strips behind low walls, Murals' eye shadow beside it. Drawn into a small texture of the
  * whole scene with one change: every place in the lines of sight counts as lit (a white fill first in `light`, and
  * `light` masked by the lines of sight drawn here). So the air shows over unlit floor in sight (0.50.16), and
  * wherever a wall's height hides the floor (the strips, the eye shadow), or darkness, the air is gone too. Redrawn on

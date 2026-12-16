@@ -14,7 +14,7 @@
  *   wheel, the sheet). Its position only places its icon: an arrow pointing
  *   the way the light travels, filled with the light's tint.
  * - Altitude: degrees above the horizon (90 = straight down, high noon). A
- *   wall with a Wall Height top casts a shadow height / tan(altitude) long
+ *   wall with a Wall Profile top casts a shadow height / tan(altitude) long
  *   (needs Soft Shadows on for this light: the mask draws it). Walls without
  *   a top cast full shadows.
  * - Orbit (optional): real time (degrees per real minute) or world time (a
@@ -43,7 +43,7 @@ import { goboValues, directionalGoboFrame } from "./gobo.js";
 import { parallelLitPolygon } from "./directional-geometry.js";
 import { MODULE_ID, makeLogger, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized, stashRadius, restoreRadius, quality, debugOn } from "./shared.js";
 import { peelLight, unpeelLight, placeIcon } from "./carrier.js";
-import { floorOf } from "./compat/enhanced-wall-height.js";
+import { floorOf } from "./compat/wall-profile.js";
 
 const FEATURE = "directional";
 const FLAG_KEY = "directional";
@@ -235,7 +235,7 @@ function sceneRectPoints() {
   return [r.x, r.y, r.x + r.width, r.y, r.x + r.width, r.y + r.height, r.x, r.y + r.height];
 }
 
-/** The floor of a light's level (compat/enhanced-wall-height.js floorOf; 0 if unknown). */
+/** The floor of a light's level (compat/wall-profile.js floorOf; 0 if unknown). */
 function levelBase(source) {
   return floorOf(source?.level ?? canvas.level ?? null);
 }
@@ -402,9 +402,9 @@ function reachPolygon(source, dir, levelEdges, lit) {
   const C = globalThis.ClipperLib;
   const deg = Math.max(0, Number(softHooks.bulbOf?.(source)?.deg) || 0);
   if (!C || !(lit?.length >= 6)) return null;
-  // 0.52.3: only walls as tall as the sky stop it here. A wall with a top (Wall Height) casts a finite shadow, which
+  // 0.52.3: only walls as tall as the sky stop it here. A wall with a top (Wall Profile) casts a finite shadow, which
   // Soft Shadows' mask draws; counted here it cut what tokens see off in a long strip behind it, out to the scene's
-  // edge (seen only where Bounce's lift happened to show it). As Wall Height's own rule: a light above a wall's top
+  // edge (seen only where Bounce's lift happened to show it). As Wall Profile's own rule: a light above a wall's top
   // isn't stopped by it.
   const floor = levelBase(source);
   const full = edge => {

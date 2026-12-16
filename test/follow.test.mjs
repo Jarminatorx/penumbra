@@ -5,7 +5,10 @@ const check = (ok, msg) => { if (ok) passes++; else { fails++; console.log("FAIL
 
 const hooks = {};
 globalThis.Hooks = { on: (n, f) => (hooks[n] ??= []).push(f), callAll: (n, ...a) => (hooks[n] ?? []).forEach(f => f(...a)) };
-globalThis.game = { user: { isGM: true, id: "gm" }, i18n: { localize: k => k, format: (k, d) => `${k} ${JSON.stringify(d)}` } };
+// Wall Profile's eye: the token's elevation + its test height, else its size × 5 ft.
+const wallProfile = { active: true, api: { eye: t => { const d = t.document ?? t; return d.elevation + (d.testHeight ?? 5 * Math.max(d.width, d.height)); } } };
+const withWallProfile = { get: id => (id === "wall-profile" ? wallProfile : undefined) };
+globalThis.game = { user: { isGM: true, id: "gm" }, i18n: { localize: k => k, format: (k, d) => `${k} ${JSON.stringify(d)}` }, modules: withWallProfile };
 const getProp = (o, path) => path.split(".").reduce((a, k) => a?.[k], o);
 const setProp = (o, path, v) => { const ks = path.split("."); let x = o; for (const k of ks.slice(0, -1)) x = (x[k] ??= {}); x[ks.at(-1)] = v; };
 
@@ -26,7 +29,7 @@ function mkLight(id, data) {
   return doc;
 }
 const token = { id: "tok", x: 1000, y: 1000, width: 1, height: 1, elevation: 0, name: "Hero" };
-const other = { id: "tok2", x: 3000, y: 3000, width: 2, height: 2, elevation: 10, name: "Ogre", flags: { "wall-height": { tokenHeight: 15 } } };
+const other = { id: "tok2", x: 3000, y: 3000, width: 2, height: 2, elevation: 10, name: "Ogre", testHeight: 15 };
 const tokens = [token, other];
 const lights = new Map();
 globalThis.canvas = { dimensions: { size: 100, distance: 5 }, scene: { grid: { distance: 5, units: "ft" }, tokens: Object.assign(tokens, { get: id => tokens.find(t => t.id === id) }), lights: { get: id => lights.get(id), [Symbol.iterator]: () => lights.values() } } };
@@ -47,18 +50,17 @@ await follow.startFollowing(lamp, "tok");
 const f = follow.followOf(lamp);
 check(f?.token === "tok" && f.dx === 0 && f.dy === 0 && Math.abs(f.dz - 3.33) < 1e-9 && f.was === 10 && lamp.x === 1050 && lamp.y === 1050 && Math.abs(lamp.elevation - 3.33) < 1e-9,
   `linked: on the token's centre at ⅔ of its height, its old elevation kept (${JSON.stringify(f)} at ${lamp.x},${lamp.y},${lamp.elevation})`);
-check(follow.tokenHeight(other) === 15 && follow.linkHeight(other) === 10 && follow.tokenHeight(token) === 5, "token height: Wall Height's if set, else its size × the grid");
+check(follow.tokenHeight(other) === 15 && follow.linkHeight(other) === 10 && follow.tokenHeight(token) === 5, "token height: Wall Profile's eye − elevation");
 {
-  // 0.50.1: with Wall Height active, its eye (losHeight − elevation) wins, as Wall Height puts the token's light there too.
-  const eyed = { ...other, flags: {}, object: { losHeight: 10 + 0.89 * 5 * 2 } };
-  const g0 = game.modules;
-  game.modules = { get: id => (id === "wall-height" ? { active: true } : undefined) };
-  const withWH = follow.tokenHeight(eyed), noPlaceable = follow.tokenHeight(token);
+  const eyed = { ...other, testHeight: 0.89 * 5 * 2 };
+  const withWP = follow.tokenHeight(eyed);
   game.modules = { get: () => undefined };
-  const withoutWH = follow.tokenHeight(eyed);
-  game.modules = g0;
-  check(Math.abs(withWH - 8.9) < 1e-9 && noPlaceable === 5 && withoutWH === 10,
-    `token height: Wall Height's eye (losHeight − elevation) while it runs, else the flag / size (${withWH}, ${noPlaceable}, ${withoutWH})`);
+  const withoutWP = follow.tokenHeight(eyed);
+  game.modules = { get: id => (id === "wall-profile" ? { ...wallProfile, active: false } : undefined) };
+  const inactiveWP = follow.tokenHeight(eyed);
+  game.modules = withWallProfile;
+  check(Math.abs(withWP - 8.9) < 1e-9 && withoutWP === 10 && inactiveWP === 10,
+    `token height: Wall Profile's eye − elevation while it runs, else its size (${withWP}, ${withoutWP}, ${inactiveWP})`);
 }
 
 // The token animates: the light moves locally, then the GM saves where it ends up (once).

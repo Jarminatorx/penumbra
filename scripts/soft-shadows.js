@@ -11,7 +11,7 @@
  *
  * Walls: the edges Foundry's own sweep used for this light (source.shape.edges),
  * so doors, thresholds, wall heights and other modules agree with Foundry.
- * Finite shadows: with Wall Height tops, a wall below the light's bulb casts a
+ * Finite shadows: with Wall Profile tops, a wall below the light's bulb casts a
  * shadow only as long as its height allows (d·h / (H − h)); see lightHeights,
  * lightEdges and segmentOcclusion in soft-geometry.js.
  *
@@ -46,8 +46,7 @@
 
 import { scalesFor } from "./motion.js";
 import * as exposure from "./exposure.js";
-import { getWallBounds, wallBoundsProvider } from "./compat/wall-bounds.js";
-import { floorOf } from "./compat/enhanced-wall-height.js";
+import { getWallBounds, wallBoundsProvider, floorOf, isActive as wallProfileActive } from "./compat/wall-profile.js";
 import { tokenHeight as tokenHeightOf } from "./follow.js";
 import {
   buildWallGraph, locateLight, buildBuffers, buildHullBuffers, injectMask, segDist, stableMaskRect, FINITE_STEPS, splitAtCrossings,
@@ -120,8 +119,8 @@ export function registerSettings() {
     onChange: reinit
   });
   game.settings.register(MODULE_ID, S("wallHeight"), {
-    name: "PENUMBRA.SoftShadows.WallHeight.Name",
-    hint: "PENUMBRA.SoftShadows.WallHeight.Hint",
+    name: "PENUMBRA.SoftShadows.DefaultWall.Name",
+    hint: "PENUMBRA.SoftShadows.DefaultWall.Hint",
     // No range: the settings window shows a weighted slider and an "Infinite" box for it (light-config.js).
     scope: "world", config: true, type: Number, default: 0,
     onChange: reinit
@@ -164,7 +163,7 @@ export function init() {
   patchFieldOutline();
   installHooks();
   softHooks.finishShapes = finishShapes;
-  // For Bounce: a wall's bottom / top (Wall Height, the default wall height),
+  // For Bounce: a wall's bottom / top (Wall Profile, the default wall height),
   // and a light's mask (where its own light reaches, softly).
   softHooks.wallBounds = wallBounds;
   // A light's lit area as Foundry's walls cut it (the drawn shape is widened to the whole circle when softened).
@@ -721,14 +720,14 @@ function patchLightSource() {
 /*
  * A directional light's low-wall shadows and tokens' eyes (0.52.7). Foundry asks "is this point lit?" for points on
  * a token, with an elevation; the token whose footprint holds the point at that elevation gives its eye (Wall
- * Height's losHeight, else its height, as Follow reads it): hidden only while its eyes are under the shadow's top.
+ * Profile's eye, else its height, as Follow reads it): hidden only while its eyes are under the shadow's top.
  * No such token: the elevation as given. api.softShadows.lowWallLog(true) logs each test that lands in one.
  */
 const lightTest = { elevation: null, log: false };
 /**
  * The eye of the token Foundry is testing a point of (0.52.8: Foundry v14 tests a token at its elevation + half its
  * own height, e.g. 2.5 ft for a 1x1 token on a 5 ft grid, never at its feet): the token whose footprint holds the point
- * and whose height span holds the elevation; its eye is its elevation + its height (Wall Height's, else its size).
+ * and whose height span holds the elevation; its eye is its elevation + its height (Wall Profile's, else its size).
  * None: the elevation as given.
  */
 function eyeAt(x, y, elevation) {
@@ -1640,7 +1639,7 @@ function circleShape(hard, x, y, r, n = 64) {
 /*
  * Which walls block a light is Foundry's call, not ours: open doors, proximity
  * and distance thresholds, one-way walls, wall heights / levels and other
- * modules (Wall Height, Slow Doors) all feed into it. So we take the edges
+ * modules (Wall Profile, Slow Doors) all feed into it. So we take the edges
  * Foundry's own sweep used for this light's hard polygon (source.shape.edges,
  * already filtered for this light), and fall back to the level's edges with
  * our own filter only if the polygon doesn't expose them.
@@ -1681,12 +1680,9 @@ function wallDocument(edge) {
 
 /**
  * Wall bounds in elevation units: {bottom, top}, ±Infinity when unbounded,
- * and where they came from (`from`), through the shared adapter
- * (compat/wall-bounds.js, as Enhanced Wall Height reads them): Wall Height's
- * flags while Wall Height is active, else none (walls are full height, as
- * Foundry's own sweep has them). 0.50.1: Levels' and Wall Height's old flags,
- * and WallHeight.getSourceElevationBounds (meant for tokens and Levels
- * ranges, not walls), are no longer read.
+ * and where they came from (`from`), through compat/wall-profile.js: Wall
+ * Profile's getWallBounds while Wall Profile is active, else none (walls are
+ * full height, as Foundry's own sweep has them).
  * v14 core has no wall height. A wall with no top gets the world's default
  * wall height (softShadows.wallHeight, if > 0) above its bottom, or above
  * `floor` (the light's floor) when it has no bottom either.
@@ -1760,13 +1756,12 @@ function isOpenDoor(edge) {
  * The light's height setup, in elevation units: z = the bulb's elevation,
  * floor = the floor its shadows fall on.
  * - Token lights: the floor is the token's elevation, the bulb sits at the
- *   top of the token: Wall Height's eye (losHeight, where Wall Height puts a
- *   token's light too) while Wall Height runs, else Wall Height's token-height
- *   flag if set, else its size × the grid distance (a 1×1 token on a 5 ft grid
- *   is 5 ft tall). Shared with Follow (follow.js tokenHeight).
+ *   top of the token: Wall Profile's eye while Wall Profile runs, else its
+ *   size × the grid distance (a 1×1 token on a 5 ft grid is 5 ft tall).
+ *   Shared with Follow (follow.js tokenHeight).
  * - Other lights: their own elevation; the floor is their level's
- *   (compat/enhanced-wall-height.js floorOf: Enhanced Wall Height's floorAt,
- *   else its rule), 0 without a level.
+ *   (compat/wall-profile.js floorOf: Wall Profile's floorAt, else the level's
+ *   base elevation), 0 without a level.
  * The bulb not above the floor → z = null: walls count as full height.
  */
 function lightHeights(source) {
@@ -1792,9 +1787,9 @@ function lightHeights(source) {
 /**
  * The edges that shadow this light, and where they came from.
  * - Foundry's own sweep for this light (source.shape.edges): the walls it
- *   blocks with (doors, thresholds, direction, Wall Height, other modules).
+ *   blocks with (doors, thresholds, direction, Wall Profile, other modules).
  * - Plus walls on the level that only partly block this light: a top below
- *   the bulb, or a bottom above the floor (hanging). Wall Height drops walls
+ *   the bulb, or a bottom above the floor (hanging). Wall Profile drops walls
  *   outside the source's elevation from Foundry's sweep, but they still cast
  *   a finite shadow on the floor.
  */
@@ -2768,7 +2763,7 @@ function diagnose(source) {
     config: lightConfig(source), flags: storedFlags(lightDocument(source)),
     heights: st?.heights ?? null, pxPerUnit: pxPerUnit(),
     walls: (() => { if (st) { st.wantReport = true; try { updateMask(source); } finally { st.wantReport = false; } } return st?.wallReport ?? null; })(),
-    wallHeightModule: !!game.modules.get?.("wall-height")?.active,
+    wallProfileModule: wallProfileActive(),
     areas: {
       hard: Math.round(polyArea(st?.hardShape?.points ?? source.shape?.points ?? [])),
       shape: Math.round(polyArea(source.shape?.points ?? [])),

@@ -431,7 +431,7 @@ void main() {
     col *= pnGoboColour(pnGoboUv((gp - uGoboRect.xy) / uGoboRect.z));
   }
   col = clamp(col * uAlpha, 0.0, 1.0);
-  // Only what the viewer sees (0.50.22): none where a wall's height hides the floor (EWH's strips, Murals' eye shadow).
+  // Only what the viewer sees (0.50.22): none where a wall's height hides the floor (Wall Profile's strips, Murals' eye shadow).
   if (uSightOn > 0.5) {
     vec2 sq = (vWorld - uSightRect.xy) / uSightRect.zw;
     vec3 sv = texture2D(uSightTex, clamp(sq, 0.0, 1.0)).rgb;

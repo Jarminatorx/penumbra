@@ -1,6 +1,6 @@
 // Penumbra – Demo scene (0.53.0). Paste into a Script macro and run it as GM. Run it again for a fresh copy.
-// Needs Penumbra (Soft Shadows, Directional lights, Spotlights, Volumetrics, Bounce on) and Wall Height; Enhanced Wall
-// Height for the token-height sight tricks. 40 × 30 squares (200 × 150 ft), dusk (darkness 0.55).
+// Needs Penumbra (Soft Shadows, Directional lights, Spotlights, Volumetrics, Bounce on) and Wall Profile for the
+// heights and the token-height sight tricks. 40 × 30 squares (200 × 150 ft), dusk (darkness 0.55).
 //
 // The places:
 //   Manor (north-east): a great hall with four pillars, windows (a 2 ft sill and a header from 9 ft: real openings,
@@ -14,7 +14,7 @@
 //   Outside: a street lamp by the front door. Over it all, a low warm evening light from the north-west.
 //   A cool moonlight directional light is placed but hidden: show it (and hide the evening light) for night.
 //
-// Tokens (Enhanced Wall Height): select "Hero" (Token layer) to see as it does; its lantern follows it. Walk round:
+// Tokens (Wall Profile): select "Hero" (Token layer) to see as it does; its lantern follows it. Walk round:
 //   "Halfling – 3 ft" crouches behind the garden wall's south side; "Goblin – 3 ft" behind the 12 ft ruin;
 //   "Giant – 15 ft" stands over the 10 ft ruin (its head shows over it); "Butler" is inside the hall: walk Hero up to a
 //   window and look in. Shadow Tint (a blue in the evening light's shade) needs Bounce Method: Simple.
@@ -65,7 +65,9 @@
   if (!game.user.isGM) return ui.notifications.warn("Demo scene: GM only.");
   const api = game.modules.get("penumbra")?.api;
   if (!api?.directional || !api?.spot) return ui.notifications.error("Demo scene: Penumbra's Directional lights and Spotlights must be on.");
-  if (!game.modules.get("wall-height")?.active) ui.notifications.warn("Demo scene: Wall Height isn't on: every wall counts as full height.");
+  const wallProfile = game.modules.get("wall-profile")?.api;
+  if (!wallProfile) ui.notifications.warn("Demo scene: Wall Profile isn't on: every wall counts as full height.");
+  const wallBounds = (bottom, top) => (wallProfile ? foundry.utils.expandObject(wallProfile.wallBoundsUpdate(bottom, top)) : {});
   const name = "Penumbra – Demo";
   for (const s of game.scenes.filter(s => s.name === name)) await s.delete();
   const g = 100, unit = 5;
@@ -86,7 +88,7 @@
   const walls = [];
   const wall = (a, b, top, bottom = 0, extra = {}) => walls.push({
     c: [...P(a), ...P(b)], move: M.NORMAL, sight: S.NORMAL, light: S.NORMAL, sound: S.NORMAL, ...extra,
-    ...(top === null && !bottom ? {} : { flags: { "wall-height": { bottom, top } } })
+    ...(top === null && !bottom ? {} : wallBounds(bottom, top))
   });
   for (const [a, b, top, openings, bottom = 0] of LAYOUT.lines) {
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -159,7 +161,7 @@
   ];
   const made = await scene.createEmbeddedDocuments("Token", tokens.map(([n, x, y, h, e, src, sight]) => ({
     name: n, ...at(x, y), elevation: e, width: 1, height: 1, displayName: DISPLAY, texture: { src },
-    sight: sight ? { enabled: true, range: 0 } : { enabled: false }, flags: { "wall-height": { tokenHeight: h } }
+    sight: sight ? { enabled: true, range: 0 } : { enabled: false }, flags: { "wall-profile": { tokenHeight: h } }
   })));
   const hero = made.find(t => t.name === "Hero"), lantern = lights.find(l => l.name === "Hero's lantern");
   try { if (hero && lantern) await api.follow?.link?.(lantern, hero.id); } catch (err) { console.warn("Demo scene: the lantern couldn't be linked to Hero", err); }

@@ -907,7 +907,7 @@ function groupSettings(app, element) {
   try {
     const wallHeight = root.querySelector(`input[name="${MODULE_ID}.softShadows.wallHeight"]`);
     if (wallHeight) kit.weighted(wallHeight, { min: 0, max: 200, curve: { mid: 15 }, snap: "near0",
-      end: { at: "min", value: 0, label: game.i18n.localize("PENUMBRA.SoftShadows.WallHeight.Infinite") } });
+      end: { at: "min", value: 0, label: game.i18n.localize("PENUMBRA.SoftShadows.DefaultWall.Infinite") } });
   } catch (err) { console.error(`${MODULE_ID} | wall height slider`, err); }
   try { combineBounceKinds(root); } catch (err) { console.error(`${MODULE_ID} | bounce kinds row`, err); }
   try { watchSnapSetting(root); } catch (err) { console.error(`${MODULE_ID} | snapping setting`, err); }
@@ -988,7 +988,7 @@ function settingDefault(name) {
 function shownValue(cfg, v) {
   if (typeof v === "boolean") return game.i18n.localize(`PENUMBRA.FieldMenu.${v ? "On" : "Off"}`);
   if (cfg?.choices && v in cfg.choices) return game.i18n.localize(cfg.choices[v]);
-  if (cfg?.key === "softShadows.wallHeight" && !(Number(v) > 0)) return game.i18n.localize("PENUMBRA.SoftShadows.WallHeight.Infinite");
+  if (cfg?.key === "softShadows.wallHeight" && !(Number(v) > 0)) return game.i18n.localize("PENUMBRA.SoftShadows.DefaultWall.Infinite");
   return String(v ?? "");
 }
 function settingNow(el) {

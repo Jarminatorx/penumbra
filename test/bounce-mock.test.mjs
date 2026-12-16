@@ -88,7 +88,7 @@ const edges = () => new Map(walls().map((w, i) => [`w${i}`, {
   light: w.kind === "window" || w.kind === "open" ? 0 : 20, move: w.kind === "open" ? 0 : 20, _top: w.top,
   object: { document: { door: w.kind === "door" || w.kind === "open" ? 1 : 0 } }
 }]));
-// Soft Shadows' wall bounds (Wall Height flags): room walls 1000 ft, courtyard 10 ft.
+// Soft Shadows' wall bounds (Wall Profile's): room walls 1000 ft, courtyard 10 ft.
 softHooks.wallBounds = edge => (edge.heightBounds ? { bottom: edge.heightBounds.bottom, top: edge.heightBounds.top ?? Infinity } : { bottom: 0, top: edge._top });
 const rot = L.directional.rotation * Math.PI / 180;
 const travel = { x: -Math.sin(rot), y: Math.cos(rot) };

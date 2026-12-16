@@ -1,4 +1,4 @@
-// Penumbra: low wall shadow test scene (0.52.7). Paste into a Script macro and run it as GM. Needs Wall Height on.
+// Penumbra: low wall shadow test scene (0.52.7). Paste into a Script macro and run it as GM. Needs Wall Profile on.
 // Builds and opens a scene "Penumbra – Low wall test": a 12 ft wall, a directional light from the north at 30°
 // (its shadow behind the wall is 12 ÷ tan 30° ≈ 21 ft long, sloping from 12 ft tall at the wall to nothing), and
 // tokens of different heights south of it, each named for what it should be. Darkness is full, so a token is only
@@ -18,7 +18,8 @@
 // copy a few lines for Claude. game.modules.get("penumbra").api.softShadows.lowWallLog(false) stops it.
 (async () => {
   if (!game.user.isGM) return ui.notifications.warn("GM only.");
-  if (!game.modules.get("wall-height")?.active) ui.notifications.warn("Wall Height isn't on: the wall counts as full height and every token behind it is hidden.");
+  const wallProfile = game.modules.get("wall-profile")?.api;
+  if (!wallProfile) ui.notifications.warn("Wall Profile isn't on: the wall counts as full height and every token behind it is hidden.");
   const api = game.modules.get("penumbra")?.api;
   if (!api?.directional) return ui.notifications.error("Penumbra's directional lights aren't on.");
   const name = "Penumbra – Low wall test";
@@ -35,7 +36,7 @@
   const at = (c, r) => ({ x: ox + sq(c), y: oy + sq(r) });
   // The wall, 12 ft tall, along row 4.
   const a = at(2, 4), b = at(17, 4);
-  await scene.createEmbeddedDocuments("Wall", [{ c: [a.x, a.y, b.x, b.y], flags: { "wall-height": { top: 12, bottom: 0 } } }]);
+  await scene.createEmbeddedDocuments("Wall", [{ c: [a.x, a.y, b.x, b.y], ...(wallProfile ? foundry.utils.expandObject(wallProfile.wallBoundsUpdate(0, 12)) : {}) }]);
   // The light: from the north (travelling south), altitude 30°, Bounce off for now.
   const lightDoc = await api.directional.create({ x: at(10, 1).x, y: at(10, 1).y, rotation: 0, altitude: 30 });
   await lightDoc.update({ "flags.penumbra.bounce.mode": "off", "config.luminosity": 0.75 });
@@ -51,10 +52,10 @@
   const DISPLAY = CONST.TOKEN_DISPLAY_MODES?.ALWAYS ?? 50;
   const data = tokens.map(([n, c, r, h, e]) => ({
     name: n, ...at(c, r), elevation: e, width: 1, height: 1, displayName: DISPLAY, texture: { src: "icons/svg/mystery-man.svg" },
-    sight: { enabled: false }, flags: { "wall-height": { tokenHeight: h } }
+    sight: { enabled: false }, flags: { "wall-profile": { tokenHeight: h } }
   }));
   data.push({ name: "Viewer", ...at(20, 6), width: 1, height: 1, displayName: DISPLAY, texture: { src: "icons/svg/eye.svg" },
-    sight: { enabled: true, range: 0 }, flags: { "wall-height": { tokenHeight: 5 } } });
+    sight: { enabled: true, range: 0 }, flags: { "wall-profile": { tokenHeight: 5 } } });
   await scene.createEmbeddedDocuments("Token", data);
   api.softShadows?.lowWallLog?.(true);
   ui.notifications.info("Low wall test ready: select Viewer (Token layer) and compare the names with what you see.");

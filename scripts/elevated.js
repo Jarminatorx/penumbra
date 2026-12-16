@@ -19,7 +19,7 @@
  * below it work the same as above (walls run down forever).
  */
 import { MODULE_ID, wrapPath, lightKind, pxPerUnit } from "./shared.js";
-import { floorOf } from "./compat/enhanced-wall-height.js";
+import { floorOf } from "./compat/wall-profile.js";
 
 /** How far an elevated light's Attenuation moves towards 1 as it rises (its edges dimmer, loosely as a lamp's). */
 export const ELEVATED_FALLOFF = 0.6;
@@ -31,12 +31,12 @@ export function floorRadii({ dim = 0, bright = 0 }, h) {
   return { dim: reach(dim), bright: reach(bright) };
 }
 
-/** A level's floor (Enhanced Wall Height's rule: its base elevation), null for no level. */
+/** A level's floor (Wall Profile's floorAt, else its base elevation), null for no level. */
 const bottomOf = l => (l ? floorOf(l) : null);
 
 /**
  * The floor a light shines on: the floor of its listed levels (the lowest;
- * each by compat/enhanced-wall-height.js floorOf);
+ * each by compat/wall-profile.js floorOf);
  * a light on every level, the scene's lowest level (the same answer whichever
  * level is in view); no levels, 0.
  */

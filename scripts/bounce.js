@@ -7,7 +7,7 @@
  * For each light with Bounce on, on the level being viewed (the maths is in
  * bounce-geometry.js):
  * - where it lands: a directional light's parallel lit area, with lower walls
- *   (Soft Shadows' wall bounds: Wall Height, the default wall height) each
+ *   (Soft Shadows' wall bounds: Wall Profile, the default wall height) each
  *   casting a band height ÷ tan(altitude) long; other lights' own lit area;
  * - that lit area cut at every wall that stops movement, each piece looked up
  *   in Foundry's movement sweep from inside it; sweeps that close (not reaching
@@ -37,7 +37,7 @@ import { parallelLitPolygon } from "./directional-geometry.js";
 import { goboTint } from "./gobo.js";
 import { airColor } from "./volumes.js";
 import { BounceField, fieldLightShader } from "./bounce-field.js";
-import { floorOf } from "./compat/enhanced-wall-height.js";
+import { floorOf } from "./compat/wall-profile.js";
 import { SIMPLE, REACH, simpleAreas, simplePlan, planByCells, litCells, areaCells, withinMap, tintLift, simpleLift, simpleBuffers, SEE_GROW, simpleGrid, nearness, nearAtlas, doorOpenness, doorGlows, easeLifts, SIMPLE_VERT, SIMPLE_FRAG, SIMPLE_SEE_FRAG } from "./bounce-simple.js";
 
 const FEATURE = "bounce";
@@ -922,7 +922,7 @@ function spillEntry(e, ctx, lit, conf, lightColor, plan, lightSegs) {
   };
 }
 
-/** The viewed level's floor (compat/enhanced-wall-height.js floorOf). */
+/** The viewed level's floor (compat/wall-profile.js floorOf). */
 const levelBottom = () => floorOf(canvas.level ?? null);
 
 /* -------------------------------------------- */

@@ -5,18 +5,22 @@ let fails = 0, passes = 0;
 const check = (ok, msg) => { if (ok) passes++; else { fails++; console.log("FAIL", msg); } };
 
 const settings = new Map([["softShadows.wallHeight", 0]]);
-globalThis.game = { settings: { get: (m, k) => settings.get(k), register() {} }, i18n: { localize: k => k }, user: { isGM: true }, modules: { get: id => (id === "wall-height" ? { active: true } : undefined) } };
+const wallProfile = { active: true, api: {
+  getWallBounds: w => ({ bottom: -Infinity, top: Infinity, ...(w.document ?? w).testBounds }),
+  eye: t => { const d = t.document ?? t; return d.elevation + (d.testHeight ?? 5 * Math.max(d.width, d.height)); }
+} };
+globalThis.game = { settings: { get: (m, k) => settings.get(k), register() {} }, i18n: { localize: k => k }, user: { isGM: true }, modules: { get: id => (id === "wall-profile" ? wallProfile : undefined) } };
 globalThis.CONST = {
   EDGE_SENSE_TYPES: { NONE: 0, LIMITED: 10, NORMAL: 20, PROXIMITY: 30, DISTANCE: 40 },
   WALL_DOOR_STATES: { CLOSED: 0, OPEN: 1 }, WALL_DOOR_TYPES: { NONE: 0, DOOR: 1 }
 };
 
-// Walls: a plain one, an open door, a door with Wall Height flags (12 ft).
+// Walls: a plain one, an open door, a door 12 ft tall in Wall Profile.
 const wall = (id, extra = {}) => ({ id, door: 0, ds: 0, flags: {}, ...extra });
 const docs = {
   plain: wall("plain"),
   door: wall("door", { door: 1, ds: 1 }),
-  tall: wall("tall", { door: 1, ds: 1, flags: { "wall-height": { bottom: 0, top: 12 } } })
+  tall: wall("tall", { door: 1, ds: 1, testBounds: { bottom: 0, top: 12 } })
 };
 const placeable = d => ({ document: d });
 const edge = (id, doc, ax, ay, bx, by, extra = {}) => ({ id, type: "wall", a: { x: ax, y: ay }, b: { x: bx, y: by }, light: 20, move: 20, object: placeable(doc), ...extra });
@@ -51,7 +55,7 @@ check(b.bottom === 4 && b.top === Infinity && b.from === "edge.heightBounds", `r
 b = wallBounds(sinkLow, 0);
 check(b.bottom === 0 && b.top === 4, "sinking door: its own finite top");
 b = wallBounds(above, 0);
-check(b.bottom === 8 && b.top === 12, `the wall above a doorway: top from the door's Wall Height flags (${JSON.stringify(b)})`);
+check(b.bottom === 8 && b.top === 12, `the wall above a doorway: top from the door's Wall Profile bounds (${JSON.stringify(b)})`);
 settings.set("softShadows.wallHeight", 10);
 b = wallBounds(rising, 0);
 check(b.bottom === 4 && b.top === 10, `rising door with a 10 ft default wall height: top 10 (${JSON.stringify(b)})`);
@@ -152,10 +156,10 @@ check(/if \(edge\.heightBounds\) \{[\s\S]{0,200}if \(!heightEdges \|\| edge\.lig
 }
 
 // 0.52.8: the token Foundry tests a point of (at its elevation + half its height: 2.5 ft for a 1x1 token) gives its eye:
-// its elevation + its height (Wall Height's token height flag here); a flying one counts from its own elevation.
+// its elevation + its height (Wall Profile's eye here); a flying one counts from its own elevation.
 {
   const { eyeAt } = soft._test;
-  const tok = (x, y, elevation, h) => ({ document: { x, y, width: 1, height: 1, elevation, flags: { "wall-height": { tokenHeight: h } } } });
+  const tok = (x, y, elevation, h) => ({ document: { x, y, width: 1, height: 1, elevation, testHeight: h } });
   canvas.tokens = { placeables: [tok(0, 0, 0, 12), tok(200, 0, 10, 5), tok(400, 0, 0, 2)] };
   const giant = eyeAt(50, 50, 2.5), flyer = eyeAt(250, 50, 12.5), small = eyeAt(450, 50, 2.5), none = eyeAt(900, 50, 2.5), above = eyeAt(50, 50, 40);
   check(giant === 12 && flyer === 15 && small === 2 && none === 2.5 && above === 40,

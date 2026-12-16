@@ -29,7 +29,7 @@
  *   out to a radius covering the pool, origin at the light's x, y, elevation =
  *   the target's (the floor the pool lands on).
  * - Walls: Foundry's normal sweep from the light's x, y. With Soft Shadows on,
- *   the spotlight gets soft shadows and finite (Wall Height) shadows like any
+ *   the spotlight gets soft shadows and finite (Wall Profile) shadows like any
  *   light: its bulb at the light's height, its floor at the target's.
  * - _createShapes() clips the swept polygon to the pool (outer cone ∩ range),
  *   so rendering, token vision and detection only count the pool as lit.

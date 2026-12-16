@@ -39,9 +39,9 @@
         "reason": "Wraps light source and Ambient Light methods cooperatively with other modules."
       },
       {
-        "id": "wall-height",
+        "id": "wall-profile",
         "type": "module",
-        "reason": "Wall tops and bottoms give finite shadows (Soft Shadows)."
+        "reason": "Wall tops and bottoms give finite shadows (Soft Shadows), and token heights place token lights at the eye."
       }
     ],
     "conflicts": [

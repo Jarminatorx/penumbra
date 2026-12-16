@@ -6,6 +6,16 @@ Terms (shared with heightmap-elevation and slow-doors): **Wall** = WallDocument 
 
 Feature design and history before the merge stay in the standalone NOTES (`soft-shadows/NOTES.md`, `spot/NOTES.md`, `sun/NOTES.md`). This file covers the merged module.
 
+## Unreleased
+
+- **Heights come from Wall Profile** (`wall-profile`, formerly Enhanced Wall Height). Penumbra reads wall bounds, a token's eye and a level's floor only through `game.modules.get("wall-profile").api` (`getWallBounds`, `eye`, `floorAt`), asked for at each call. `scripts/compat/wall-profile.js` is the one file that talks to it; `compat/wall-bounds.js`, `compat/wall-height.js` and `compat/enhanced-wall-height.js` are gone.
+- **Wall Height is no longer read**: no `flags["wall-height"]`, no `globalThis.WallHeight`, no `Token#losHeight`. Scenes made for Wall Height load with full-height walls.
+- `module.json` recommends `wall-profile` in place of `wall-height`.
+- Without Wall Profile active, walls are full height, as before without Wall Height, and a token is its size × the grid tall (Follow's link height, a token light's bulb). Penumbra's own Default Wall Height still applies on top.
+- Default Wall Height's strings moved to `PENUMBRA.SoftShadows.DefaultWall.*`; the setting key (`softShadows.wallHeight`) and its saved value stay.
+- `api.softShadows.diagnose()` reports `wallProfileModule` (was `wallHeightModule`); a wall's `bounds` reads `wall-profile` or `full height`.
+- **Tests:** soft-heights, soft-pixi, follow and elevated stub `game.modules.get("wall-profile")` with an api. The scene macros in `test/scenes/` save wall heights through `api.wallBoundsUpdate`.
+
 ## 0.53.1 (a demo scene)
 
 - The user's first demo: `test/scenes/demo-macro.js` builds "Penumbra – Demo" (40 × 30 squares, dusk): a roofed manor (great hall with pillars, windows as a 2 ft sill plus a header from 9 ft, a study with a candle, a gallery with a stained-glass spotlight and rays), a walled garden (4 ft) with a campfire, a pergola (beams 10–12 ft up), ruins (3–15 ft), a sealed crypt with a breathing glow, a street lamp, a low evening directional light (Shadow Tint) and a hidden moonlight. Tokens for Enhanced Wall Height (Hero with a linked lantern, a halfling and goblin behind walls, a giant over one, a butler inside, a crypt keeper). No code changes.
