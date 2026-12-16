@@ -36,6 +36,7 @@
   const at = (c, r) => ({ x: ox + sq(c), y: oy + sq(r) });
   // The wall, 12 ft tall, along row 4.
   const a = at(2, 4), b = at(17, 4);
+  const tokenHeight = h => (wallProfile ? foundry.utils.expandObject(wallProfile.tokenHeightUpdate(h)) : {});
   await scene.createEmbeddedDocuments("Wall", [{ c: [a.x, a.y, b.x, b.y], ...(wallProfile ? foundry.utils.expandObject(wallProfile.wallBoundsUpdate(0, 12)) : {}) }]);
   // The light: from the north (travelling south), altitude 30°, Bounce off for now.
   const lightDoc = await api.directional.create({ x: at(10, 1).x, y: at(10, 1).y, rotation: 0, altitude: 30 });
@@ -52,10 +53,10 @@
   const DISPLAY = CONST.TOKEN_DISPLAY_MODES?.ALWAYS ?? 50;
   const data = tokens.map(([n, c, r, h, e]) => ({
     name: n, ...at(c, r), elevation: e, width: 1, height: 1, displayName: DISPLAY, texture: { src: "icons/svg/mystery-man.svg" },
-    sight: { enabled: false }, flags: { "wall-profile": { tokenHeight: h } }
+    sight: { enabled: false }, ...tokenHeight(h)
   }));
   data.push({ name: "Viewer", ...at(20, 6), width: 1, height: 1, displayName: DISPLAY, texture: { src: "icons/svg/eye.svg" },
-    sight: { enabled: true, range: 0 }, flags: { "wall-profile": { tokenHeight: 5 } } });
+    sight: { enabled: true, range: 0 }, ...tokenHeight(5) });
   await scene.createEmbeddedDocuments("Token", data);
   api.softShadows?.lowWallLog?.(true);
   ui.notifications.info("Low wall test ready: select Viewer (Token layer) and compare the names with what you see.");

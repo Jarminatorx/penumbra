@@ -67,6 +67,7 @@
   if (!api?.directional || !api?.spot) return ui.notifications.error("Demo scene: Penumbra's Directional lights and Spotlights must be on.");
   const wallProfile = game.modules.get("wall-profile")?.api;
   if (!wallProfile) ui.notifications.warn("Demo scene: Wall Profile isn't on: every wall counts as full height.");
+  const tokenHeight = h => (wallProfile ? foundry.utils.expandObject(wallProfile.tokenHeightUpdate(h)) : {});
   const wallBounds = (bottom, top) => (wallProfile ? foundry.utils.expandObject(wallProfile.wallBoundsUpdate(bottom, top)) : {});
   const name = "Penumbra – Demo";
   for (const s of game.scenes.filter(s => s.name === name)) await s.delete();
@@ -161,7 +162,7 @@
   ];
   const made = await scene.createEmbeddedDocuments("Token", tokens.map(([n, x, y, h, e, src, sight]) => ({
     name: n, ...at(x, y), elevation: e, width: 1, height: 1, displayName: DISPLAY, texture: { src },
-    sight: sight ? { enabled: true, range: 0 } : { enabled: false }, flags: { "wall-profile": { tokenHeight: h } }
+    sight: sight ? { enabled: true, range: 0 } : { enabled: false }, ...tokenHeight(h)
   })));
   const hero = made.find(t => t.name === "Hero"), lantern = lights.find(l => l.name === "Hero's lantern");
   try { if (hero && lantern) await api.follow?.link?.(lantern, hero.id); } catch (err) { console.warn("Demo scene: the lantern couldn't be linked to Hero", err); }
