@@ -493,7 +493,7 @@ function build(e, light, kind, vol) {
   // Walls in a spotlight's beam (0.50.13): the air the lamp can't reach behind them stays dark.
   let walls = null;
   try { walls = frame.kind === 1 ? spotWalls(light, frame) : null; }
-  catch (err) { logOnce(`walls-${idOf(light)}`, `light ${idOf(light)}: walls in the beam not read (${err.message})`); }
+  catch (err) { errorOnce(`volumes.walls-${idOf(light)}`, `light ${idOf(light)}: the walls in its beam couldn't be read; its volume ignores them`, err); }
   setUniforms(e, { uWallSeg: walls?.seg ?? new Float32Array(64), uWallZ: walls?.z ?? new Float32Array(32), uWallCount: walls?.count ?? 0 });
   e.walls = walls?.count ?? 0;
   // For diagnose(): the walls fed, nearest first, as [edge id, bottom, top] in the beam's height units (0 the lamp, -1 the floor).
@@ -521,7 +521,7 @@ function sync() {
     if (lightKind(doc) === "target") continue; // target markers never get a volume
     let vol;
     try { vol = volumeOf(doc); }
-    catch (err) { logOnce(`vol-${id}`, `light ${id}: bad volume settings (${err.message})`); continue; }
+    catch (err) { errorOnce(`volumes.settings-${id}`, `light ${id}: its volume settings can't be read; it draws no volume`, err); continue; }
     if (!isVisible(vol)) continue;
     const src = light.lightSource;
     const points = src?.shape?.points ?? null;
@@ -751,7 +751,7 @@ function tick() {
   state.frame = (state.frame ?? 0) + 1;
   let softPx = 0, motesPx = 0, turn = 0;
   let cut = null;
-  try { cut = tokenCut(view, zoom * res); } catch (err) { logOnce("tokencut", `tokens over the air: ${err.message}`); }
+  try { cut = tokenCut(view, zoom * res); } catch (err) { errorOnce("volumes.tokenCut", "tokens couldn't be cut out of volumetric light; the air draws over them", err); }
   for (const [id, e] of state.entries) {
     setUniforms(e, cut ?? NO_CUT);
     setUniforms(e, state.sightU ?? NO_SIGHT);
@@ -832,7 +832,7 @@ function applyVisionFilter() {
   // Foundry's own vision with every place in sight lines counted as lit (0.50.22): the air follows what a token
   // sees, and what a wall's height hides from it (Wall Profile's strips, Murals' eye shadow) stays dark.
   let ok = false;
-  try { ok = renderSight(polys); } catch (err) { logOnce("sighttex", `sight for the air: ${err.message}`); }
+  try { ok = renderSight(polys); } catch (err) { errorOnce("volumes.sight", "volumetric light couldn't read Foundry's vision; it's masked by the sight lines alone", err); }
   if (ok) {
     // Murals' eye shadow and other modules may redraw their part of the vision after this hook: again next frame.
     if (!state.sightAgain) { state.sightAgain = true; requestAnimationFrame(() => { state.sightAgain = false; try { if (state.sightU !== NO_SIGHT) renderSight(sightPolygons()); } catch (err) { errorOnce("volumes.sightAgain", "volumetric light couldn't redraw what the viewer sees; it keeps the last view", err); } }); }

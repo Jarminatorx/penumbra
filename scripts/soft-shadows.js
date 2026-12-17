@@ -1053,7 +1053,7 @@ let offShape = null;
 
 /** Foundry's vision drawing: softened lights draw nothing of their own (their soft amount is drawn), others as before. */
 function withVisionShapes(wrapped, ...args) {
-  try { syncSoftVision(); } catch (err) { logOnce("softvision", `soft vision edge failed: ${err.message}`); for (const e of softVision.meshes.values()) e.mesh.visible = false; softVision.meshes.clear(); }
+  try { syncSoftVision(); } catch (err) { errorOnce("soft.vision", "the lit-eye vision couldn't be drawn; vision falls back to Foundry's own", err); for (const e of softVision.meshes.values()) e.mesh.visible = false; softVision.meshes.clear(); }
   const swapped = [];
   for (const src of canvas.effects?.lightSources?.values?.() ?? []) {
     // 0.50.43: a light that's off draws nothing into what tokens see. Foundry draws every light whose layers are still
@@ -2177,7 +2177,7 @@ function updateMask(source) {
   const loc = locateLight(cache.graph, x, y);
   // Closed rooms from the whole level: the fill (sealed off: no light at all) comes from these.
   let rooms = null;
-  try { rooms = roomCacheFor(source, heights, spec); } catch (err) { logOnce("rooms", `rooms failed: ${err.message}`); }
+  try { rooms = roomCacheFor(source, heights, spec); } catch (err) { errorOnce("soft.rooms", "a light's rooms couldn't be traced; its raised walls cast no room shadows", err); }
   if (st.rooms !== rooms) { if (st.rooms) st.rooms.users--; if (rooms) rooms.users++; st.rooms = rooms; }
   const rloc = rooms ? locateLight(rooms.graph, x, y) : loc;
 
