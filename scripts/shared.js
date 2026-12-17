@@ -385,6 +385,17 @@ export function registerGeneralSettings() {
 /* -------------------------------------------- */
 
 /**
+ * A failure, reported whatever the debug settings: console.error once per key, since the paths that report
+ * through here run for every wall in every frame.
+ */
+const reported = new Set();
+export function errorOnce(key, message, err) {
+  if (reported.has(key)) return;
+  reported.add(key);
+  console.error(`${MODULE_ID} | ${message}`, err);
+}
+
+/**
  * A logger for one feature. `log(...)` prints one plain line when that
  * feature's debug setting is on; `logOnce(key, ...)` once per session.
  * `debug` is read through `isOn`, so the feature controls it.
@@ -497,13 +508,13 @@ export const softHooks = { finishShapes: null, wallBounds: null, maskOf: null, h
 
 /**
  * How much of a light's height range a wall covers: "none" (light passes over or under all of it), "full" (it
- * stands from the floor to at least the bulb) or "partial" (a finite shadow). z null or Infinity asks for a wall
- * as tall as the sky. Soft Shadows, Directional and Bounce all decide with this.
+ * stands from the floor to at least the bulb) or "partial" (a finite shadow). z Infinity asks for a wall as tall
+ * as the sky. Soft Shadows, Directional and Bounce all decide with this.
  */
 export function spanCover({ bottom, top }, floor, z) {
-  const EPS = 1e-6, bulb = z ?? Infinity;
-  if (bottom >= bulb - EPS || top <= floor + EPS) return "none";
-  if (bottom <= floor + EPS && top >= bulb - EPS) return "full";
+  const EPS = 1e-6;
+  if (bottom >= z - EPS || top <= floor + EPS) return "none";
+  if (bottom <= floor + EPS && top >= z - EPS) return "full";
   return "partial";
 }
 

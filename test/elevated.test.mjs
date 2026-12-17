@@ -1,5 +1,7 @@
 // Elevated point lights (scripts/elevated.js): the floor gets only the part of a light's sphere that reaches it.
 // Run: node test/elevated.test.mjs
+const noModules = { modules: { get: () => undefined } };
+globalThis.game = noModules;
 globalThis.canvas = { dimensions: { size: 100, distance: 5 }, level: null, scene: { levels: new Map([["up", { elevation: { bottom: 20 } }], ["down", { elevation: { bottom: 0 } }]]) } };
 const { floorRadii, elevatedData, floorElevation } = await import("../scripts/elevated.js");
 let fails = 0, passes = 0;
@@ -33,7 +35,7 @@ check(floorElevation(doc(5)) === 0, "on every level: the scene's lowest level, w
   const seen = [];
   globalThis.game = { modules: { get: id => (id === "wall-profile" ? { active: true, api: { floorAt: c => { seen.push(c.level); return 7; } } } : undefined) } };
   const viaWallProfile = floorElevation(doc(0, { levels: new Set(["based"]) }));
-  delete globalThis.game;
+  globalThis.game = noModules;
   lv.delete("based");
   check(own === 20 && viaWallProfile === 7 && seen[0]?.elevation?.base === 20,
     `floor: a level's base elevation, from Wall Profile's floorAt({ level }) when it runs (${own}, ${viaWallProfile})`);

@@ -1,21 +1,22 @@
 // compat/wall-profile.js — the only place Penumbra touches Wall Profile (optional): heights through its api.
 // Each call asks for the api afresh, as Wall Profile's README requires; never cache it at init.
 
+import { errorOnce } from "../shared.js";
+
 const WALL_PROFILE_ID = "wall-profile";
 
+// Wall Profile attaches its api at init: active without one yet counts as absent.
 function api() {
-  const mod = globalThis.game?.modules?.get?.(WALL_PROFILE_ID);
+  const mod = game.modules.get(WALL_PROFILE_ID);
   return mod?.active ? mod.api ?? null : null;
 }
 
-// Logged once per api name: some of these run for every wall in every frame.
-const failed = new Set();
 function call(name, ...args) {
   const fn = api()?.[name];
   if (typeof fn !== "function") return undefined;
   try { return fn(...args); }
   catch (err) {
-    if (!failed.has(name)) { failed.add(name); console.error(`penumbra | Wall Profile's api.${name} failed; walls count as full height`, err); }
+    errorOnce(`wall-profile.${name}`, `Wall Profile's api.${name} failed; walls count as full height`, err);
     return undefined;
   }
 }
@@ -31,7 +32,7 @@ function heightsApply(scene) {
 }
 
 function sceneOf(wall) {
-  return (wall?.document ?? wall)?.parent ?? undefined;
+  return (wall.document ?? wall).parent ?? undefined;
 }
 
 // { bottom, top, from } for a Wall placeable or WallDocument; ±Infinity for no limit.
@@ -47,7 +48,7 @@ export function getWallBounds(wall, context) {
 }
 
 export function onDefaultWallHeightChanged(fn) {
-  globalThis.Hooks?.on?.("wallProfile.defaultWallHeightChanged", fn);
+  Hooks.on("wallProfile.defaultWallHeightChanged", fn);
 }
 
 export function eyeOf(token) {

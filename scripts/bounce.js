@@ -31,7 +31,7 @@
  * placeable and wall heights through softHooks.
  */
 
-import { MODULE_ID, makeLogger, readFlag, flagField, wrapPath, lightKind, softHooks, visualized, quality, qualityLevel, debugOn, isInteracting, isLookOnly, previewedSetting, liveSwitch, lightBlend, makeCompanion, placeCompanion, brightnessScale, pxPerUnit, spanCover } from "./shared.js";
+import { MODULE_ID, makeLogger, readFlag, flagField, wrapPath, lightKind, softHooks, visualized, quality, qualityLevel, debugOn, isInteracting, isLookOnly, previewedSetting, liveSwitch, lightBlend, makeCompanion, placeCompanion, brightnessScale, pxPerUnit, spanCover, errorOnce } from "./shared.js";
 import * as geo from "./bounce-geometry.js";
 import { parallelLitPolygon } from "./directional-geometry.js";
 import { goboTint } from "./gobo.js";
@@ -686,7 +686,8 @@ function wallSegments(floorElev) {
     const l = edge.light ?? NONE;
     if (l === NONE || l === DISTANCE) continue;
     let b = { bottom: -Infinity, top: Infinity };
-    try { b = softHooks.wallBounds?.(edge, floorElev) ?? b; } catch { /* keep full height */ }
+    try { b = softHooks.wallBounds?.(edge, floorElev) ?? b; }
+    catch (err) { errorOnce("bounce.wallBounds", "bounce | a wall's heights failed; bounce light counts it as full height", err); }
     light.push({ ...seg, bottom: b.bottom, top: b.top });
   }
   // Doorways, whatever their state: lit areas are cut at them too, so light through a courtyard's open

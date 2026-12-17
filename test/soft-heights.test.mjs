@@ -184,7 +184,7 @@ check(/if \(edge\.heightBounds\) \{[\s\S]{0,200}if \(!heightEdges \|\| edge\.lig
   check(c(-Infinity, -2, 0, 10) === "none", "none: a wall wholly below the floor");
   check(c(0, 10, 0, 10) === "full" && c(1e-7, 10 - 1e-7, 0, 10) === "full" && c(-Infinity, Infinity, 0, 10) === "full", "full: floor to bulb, to within 1e-6");
   check(c(1e-5, 10, 0, 10) === "partial" && c(0, 10 - 1e-5, 0, 10) === "partial", "partial: raised or low by more than 1e-6");
-  check(c(0, 1e9, 0, null) === "partial" && c(0, Infinity, 0, null) === "full" && c(0, Infinity, 0, Infinity) === "full", "z null or Infinity: full only for a top of Infinity");
+  check(c(0, 1e9, 0, Infinity) === "partial" && c(0, Infinity, 0, Infinity) === "full", "z Infinity: full only for a top of Infinity");
 }
 
 // Slow Doors' heightBounds edges with Wall Profile off: a full-height panel stops a light with no height, a raised one doesn't.

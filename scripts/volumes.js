@@ -35,7 +35,7 @@
 
 import { VERTEX, fragmentSource, defaultUniforms } from "./volume-shader.js";
 import { DEFAULTS, ELEMENTS, FALLOFF, normalizeVolume, isVisible, volumeFrame, intersectRect, sceneAlpha, falloffDistance, beamNorm, tintRGB, fanApex, beamSamples, motesWide, QUALITY, beamWalls } from "./volume-geometry.js";
-import { MODULE_ID, LEGACY_IDS, readFlag, lightKind, running, pxPerUnit, quality, qualityLevel, debugOn, previewedSetting, liveSwitch, viewTransform, softHooks } from "./shared.js";
+import { MODULE_ID, LEGACY_IDS, readFlag, lightKind, running, pxPerUnit, quality, qualityLevel, debugOn, previewedSetting, liveSwitch, viewTransform, softHooks, errorOnce } from "./shared.js";
 import { getWallBounds } from "./compat/wall-profile.js";
 import { tokenHeight } from "./follow.js";
 import { scalesFor } from "./motion.js";
@@ -330,11 +330,12 @@ function spotWalls(light, frame) {
     if (edge.direction && typeof edge.orientPoint === "function") {
       try { if (edge.orientPoint(lamp) === edge.direction) continue; } catch { /* keep it */ }
     }
-    let b = null;
     const level = light.lightSource?.level;
-    try { b = softHooks.wallBounds?.(edge, z - H, level) ?? null; } catch { /* below */ }
-    if (!b) { try { b = getWallBounds(edge.object ?? edge.document ?? null, level ? { level } : undefined); } catch { b = null; } }
-    walls.push({ id: edge.id ?? null, ax: edge.a.x, ay: edge.a.y, bx: edge.b.x, by: edge.b.y, bottom: b?.bottom ?? -Infinity, top: b?.top ?? Infinity });
+    // Soft Shadows' reading while it's on (Slow Doors' moving parts included); Wall Profile's otherwise.
+    let b = { bottom: -Infinity, top: Infinity };
+    try { b = softHooks.wallBounds?.(edge, z - H, level) ?? getWallBounds(edge.object ?? edge.document ?? null, { level }); }
+    catch (err) { errorOnce("volumes.wallBounds", "volumes | a wall's heights failed; the beam's air treats it as full height", err); }
+    walls.push({ id: edge.id ?? null, ax: edge.a.x, ay: edge.a.y, bx: edge.b.x, by: edge.b.y, bottom: b.bottom, top: b.top });
   }
   return beamWalls(walls, lamp, H, frame.rect, 16, frame.mask);
 }

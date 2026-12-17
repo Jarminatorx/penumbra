@@ -734,8 +734,7 @@ function eyeAt(x, y, elevation) {
     const w = t.w ?? (Number(d.width) || 1) * canvas.dimensions.size, h = t.h ?? (Number(d.height) || 1) * canvas.dimensions.size;
     if (x < d.x - 0.5 || y < d.y - 0.5 || x > d.x + w + 0.5 || y > d.y + h + 0.5) continue;
     const base = Number(d.elevation) || 0;
-    let tall = 0;
-    try { tall = tokenHeightOf(d); } catch { tall = 0; }
+    const tall = tokenHeightOf(d);
     const span = Math.max(tall, Math.max(Number(d.width) || 1, Number(d.height) || 1) * dist);
     if (elevation < base - 1e-6 || elevation > base + span + 1e-6) continue;
     return base + tall;
@@ -1722,7 +1721,7 @@ function blocksHeightless(own, floor = 0) {
 function rawWallBounds(edge, level) {
   const doc = wallDocument(edge);
   if (!doc) return { bottom: -Infinity, top: Infinity, from: "no wall document", doc: false };
-  return { ...getWallBounds(doc, level ? { level } : undefined), doc: true };
+  return { ...getWallBounds(doc, { level }), doc: true };
 }
 
 /** True if an edge belongs to an open door (skipped: light passes). */
