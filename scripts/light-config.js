@@ -902,13 +902,6 @@ const SETTING_GROUPS = [
 function groupSettings(app, element) {
   const root = element instanceof HTMLElement ? element : element?.[0];
   if (!root) return;
-  // Default Wall Height on the kit's weighted slider (kit 1.4): 0 to 200, 15 at halfway, "inf" at 0. No unit: its
-  // box lines up with the other boxes (penumbra.css hides the empty unit column on this row).
-  try {
-    const wallHeight = root.querySelector(`input[name="${MODULE_ID}.softShadows.wallHeight"]`);
-    if (wallHeight) kit.weighted(wallHeight, { min: 0, max: 200, curve: { mid: 15 }, snap: "near0",
-      end: { at: "min", value: 0, label: game.i18n.localize("PENUMBRA.SoftShadows.DefaultWall.Infinite") } });
-  } catch (err) { console.error(`${MODULE_ID} | wall height slider`, err); }
   try { combineBounceKinds(root); } catch (err) { console.error(`${MODULE_ID} | bounce kinds row`, err); }
   try { watchSnapSetting(root); } catch (err) { console.error(`${MODULE_ID} | snapping setting`, err); }
   // A player (0.50.33): the light panel's settings mean nothing to them, and their four rows (Quality, Debug, Soft
@@ -988,7 +981,6 @@ function settingDefault(name) {
 function shownValue(cfg, v) {
   if (typeof v === "boolean") return game.i18n.localize(`PENUMBRA.FieldMenu.${v ? "On" : "Off"}`);
   if (cfg?.choices && v in cfg.choices) return game.i18n.localize(cfg.choices[v]);
-  if (cfg?.key === "softShadows.wallHeight" && !(Number(v) > 0)) return game.i18n.localize("PENUMBRA.SoftShadows.DefaultWall.Infinite");
   return String(v ?? "");
 }
 function settingNow(el) {

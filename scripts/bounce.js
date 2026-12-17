@@ -37,7 +37,7 @@ import { parallelLitPolygon } from "./directional-geometry.js";
 import { goboTint } from "./gobo.js";
 import { airColor } from "./volumes.js";
 import { BounceField, fieldLightShader } from "./bounce-field.js";
-import { floorOf } from "./compat/wall-profile.js";
+import { floorOf, onDefaultWallHeightChanged } from "./compat/wall-profile.js";
 import { SIMPLE, REACH, simpleAreas, simplePlan, planByCells, litCells, areaCells, withinMap, tintLift, simpleLift, simpleBuffers, SEE_GROW, simpleGrid, nearness, nearAtlas, doorOpenness, doorGlows, easeLifts, SIMPLE_VERT, SIMPLE_FRAG, SIMPLE_SEE_FRAG } from "./bounce-simple.js";
 
 const FEATURE = "bounce";
@@ -1565,15 +1565,13 @@ export function init() {
   });
   Hooks.on("penumbraVisualize", () => drawDebug());
   Hooks.on("renderSettingsConfig", roomsOnlySettings);
-  // Soft Shadows' Default Wall Height sets how much bounce a wall stops: the field's walls are drawn again.
-  const wallHeightKey = key => /softShadows\.wallHeight$/.test(String(key ?? ""));
+  // Wall Profile's Default Wall Height sets how much bounce a wall stops: the field's walls are drawn again.
+  onDefaultWallHeightChanged(() => { if (fieldMode()) markFieldDirty(true); });
   // Brightness at 0.5 scales every light's bounce (brightnessGain): fed again, saved or previewed.
   const brightnessKey = key => /general\.brightnessAt$/.test(String(key ?? ""));
   Hooks.on("updateSetting", setting => { if (active && brightnessKey(setting?.key)) { if (fieldMode()) markFieldDirty(false); else schedule(0); } });
   Hooks.on("clientSettingChanged", key => { if (active && brightnessKey(key)) { if (fieldMode()) markFieldDirty(false); else schedule(0); } });
   Hooks.on("penumbraSettingsPreview", key => { if (active && (key === null || brightnessKey(key)) && fieldMode()) markFieldDirty(false); });
-  Hooks.on("updateSetting", setting => { if (fieldMode() && wallHeightKey(setting?.key)) markFieldDirty(true); });
-  Hooks.on("penumbraSettingsPreview", key => { if (fieldMode() && (key === null || wallHeightKey(key))) markFieldDirty(true); });
   // Live: the settings window's unsaved values, and the world switch without a reload.
   Hooks.on("penumbraSettingsPreview", key => { if (!key || key.startsWith(`${FEATURE}.`)) schedule(0); });
   liveSwitch(FEATURE, () => schedule(0));

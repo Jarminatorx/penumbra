@@ -408,7 +408,7 @@ function reachPolygon(source, dir, levelEdges, lit) {
   // isn't stopped by it.
   const floor = levelBase(source);
   const full = edge => {
-    const b = softHooks.wallBounds?.(edge, floor);
+    const b = softHooks.wallBounds?.(edge, floor, source.level);
     return !b || (b.bottom <= floor + 1e-6 && !Number.isFinite(b.top));
   };
   const angles = deg > 0.01 ? [dir.toLight, dir.toLight - deg, dir.toLight + deg] : [dir.toLight];
@@ -457,7 +457,7 @@ function lowWallShadows(source, dir, levelEdges) {
   const r = canvas.dimensions.sceneRect, long = 2 * Math.hypot(r.width, r.height);
   const out = [];
   segments.forEach((sg, i) => {
-    const b = softHooks.wallBounds?.(used[i], floor);
+    const b = softHooks.wallBounds?.(used[i], floor, source.level);
     if (!b) return;
     const bottom = Number.isFinite(b.bottom) ? b.bottom : -Infinity, top = Number.isFinite(b.top) ? b.top : Infinity;
     if (top <= floor || (bottom <= floor + 1e-6 && top === Infinity)) return;

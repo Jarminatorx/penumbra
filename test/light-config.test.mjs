@@ -644,32 +644,13 @@ const result = await page.evaluate(async (SHEET) => {
   document.querySelectorAll(".pn-field-menu").forEach(m => m.remove());
   delete game.settings.settings;
   sform.remove();
-  // Default wall height: a weighted slider and a box reading "Infinite" at 0; core's box hidden, still saving.
+  // Kit 1.6: Penumbra's rows in Game Settings as compact lines.
   {
     const f = document.createElement("form");
-    f.innerHTML = `<div class="form-group" data-setting-id="penumbra.softShadows.wallHeight"><label>h</label><div class="form-fields"><input type="number" name="penumbra.softShadows.wallHeight" value="0"></div></div>`;
+    f.innerHTML = `<div class="form-group" data-setting-id="penumbra.softShadows.bulbSize"><label>b</label><div class="form-fields"><input type="number" name="penumbra.softShadows.bulbSize" value="0.5"></div></div>`;
     document.body.append(f);
-    const changes = [];
-    const real = f.querySelector('[name="penumbra.softShadows.wallHeight"]');
-    // The kit's slider fires input while dragging and change on release; a typed value fires both.
-    real.addEventListener("input", () => changes.push(Number(real.value)));
     Hooks.callAll("renderSettingsConfig", { setPosition() {} }, f);
-    Hooks.callAll("renderSettingsConfig", { setPosition() {} }, f);   // twice: one slider
-    const slider = f.querySelectorAll(".pn-wslider"), box = f.querySelector(".pn-wbox");
-    const w = { sliders: slider.length, hidden: real.hidden, at0: box?.value, sliderAt0: Number(slider[0]?.value) };
-    slider[0].value = 0.5; slider[0].dispatchEvent(new Event("input", { bubbles: true }));
-    w.half = Number(real.value); w.boxHalf = box.value;
-    slider[0].value = 0.25; slider[0].dispatchEvent(new Event("input", { bubbles: true }));
-    w.quarter = Number(real.value);
-    box.value = "12"; box.dispatchEvent(new Event("change", { bubbles: true }));
-    w.typed = Number(real.value); w.sliderTyped = Number(slider[0].value);
-    box.value = "inf"; box.dispatchEvent(new Event("change", { bubbles: true }));
-    w.inf = Number(real.value); w.boxInf = box.value;
-    box.value = ""; box.dispatchEvent(new Event("change", { bubbles: true }));
-    w.blank = Number(real.value);
-    w.changes = changes.length;
-    w.compact = f.querySelector(".form-group").classList.contains("pn-setting");   // kit 1.6: Penumbra's rows as compact lines
-    out.wallHeight = w;
+    out.compactRow = f.querySelector(".form-group").classList.contains("pn-setting");
     f.remove();
   }
   // Scene config: Penumbra's per-scene overrides in the darkness field's tab.
@@ -931,16 +912,8 @@ expect(r.player.compact && r.player.sections === 0, "players: compact layout, no
     `right-click a heading: the whole section back to defaults (${JSON.stringify(S.sectionReset)})`);
 }
 
-{
-  const w = r.wallHeight;
-  expect(w.sliders === 1 && w.hidden && w.at0 === "Infinite" && w.sliderAt0 === 0,
-    `default wall height: one weighted slider, core's box hidden, 0 reads Infinite (${JSON.stringify(w)})`);
-  expect(w.half === 15 && w.boxHalf === "15" && w.quarter > 0 && w.quarter < 3 && w.typed === 12 && w.sliderTyped > 0.4 && w.sliderTyped < 0.5,
-    `default wall height: halfway is 15, most of the travel on ordinary heights; a typed value moves the slider (${JSON.stringify(w)})`);
-  expect(w.compact, `Game Settings: Penumbra's rows made compact by the kit (${JSON.stringify(w)})`);
-  expect(w.inf === 0 && w.boxInf === "Infinite" && w.blank === 0 && w.changes >= 5,
-    `default wall height: "inf" or nothing sets 0 (Infinite), each change goes through core's box (${JSON.stringify(w)})`);
-}const SC = r.sceneCfg;
+expect(r.compactRow, "Game Settings: Penumbra's rows made compact by the kit");
+const SC = r.sceneCfg;
 expect(SC.count === 1 && SC.inTab === "environment" && SC.point === "on" && SC.dir === "" && /World/.test(SC.dirWorld) && SC.strength === "0.7" && SC.toe === "" && SC.toePh === "0.3"
   && JSON.stringify(SC.fields) === '["flags.penumbra.bounce.directional","flags.penumbra.bounce.spot","flags.penumbra.bounce.point","flags.penumbra.bounce.tokens","flags.penumbra.bounce.strength","flags.penumbra.bounce.toe","flags.penumbra.bounce.floorBlend","flags.penumbra.bounce.spread"]',
   `scene config: Bounce overrides in the darkness tab, once; blank = the world's (shown) (${JSON.stringify(SC)})`);

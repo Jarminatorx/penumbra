@@ -4,9 +4,16 @@
 let fails = 0, passes = 0;
 const check = (ok, msg) => { if (ok) passes++; else { fails++; console.log("FAIL", msg); } };
 
-const settings = new Map([["softShadows.wallHeight", 0]]);
-const wallProfile = { active: true, api: {
-  getWallBounds: w => ({ bottom: -Infinity, top: Infinity, ...(w.document ?? w).testBounds }),
+const settings = new Map();
+// Wall Profile's api: walls' bounds from testBounds, with its Default Wall Height (wallProfile.defaultHeight) on a wall
+// with no top, counted from its bottom or the context level's floor.
+const wallProfile = { active: true, defaultHeight: 0, api: {
+  getWallBounds: (w, c) => {
+    const b = { bottom: -Infinity, top: Infinity, ...(w.document ?? w).testBounds };
+    const h = wallProfile.defaultHeight;
+    if (!Number.isFinite(b.top) && h > 0) b.top = (Number.isFinite(b.bottom) ? b.bottom : c?.level?.elevation?.base ?? 0) + h;
+    return b;
+  },
   eye: t => { const d = t.document ?? t; return d.elevation + (d.testHeight ?? 5 * Math.max(d.width, d.height)); }
 } };
 globalThis.game = { settings: { get: (m, k) => settings.get(k), register() {} }, i18n: { localize: k => k }, user: { isGM: true }, modules: { get: id => (id === "wall-profile" ? wallProfile : undefined) } };
@@ -56,11 +63,13 @@ b = wallBounds(sinkLow, 0);
 check(b.bottom === 0 && b.top === 4, "sinking door: its own finite top");
 b = wallBounds(above, 0);
 check(b.bottom === 8 && b.top === 12, `the wall above a doorway: top from the door's Wall Profile bounds (${JSON.stringify(b)})`);
-settings.set("softShadows.wallHeight", 10);
+wallProfile.defaultHeight = 10;
 b = wallBounds(rising, 0);
-check(b.bottom === 4 && b.top === 10, `rising door with a 10 ft default wall height: top 10 (${JSON.stringify(b)})`);
-check(wallBounds(plainEdge, 0).top === 10 && wallBounds(plainEdge, 0).from.includes("default height"), "a plain wall still gets the default height");
-settings.set("softShadows.wallHeight", 0);
+check(b.bottom === 4 && b.top === 10, `rising door with Wall Profile's Default Wall Height 10: top 10 (${JSON.stringify(b)})`);
+check(wallBounds(plainEdge, 0).top === 10 && wallBounds(plainEdge, 0).from === "wall-profile", "a plain wall gets Wall Profile's default height");
+b = wallBounds(plainEdge, 0, { elevation: { base: 5 } });
+check(b.top === 15, `a wall with no bottom counts the default from the light's level floor (${JSON.stringify(b)})`);
+wallProfile.defaultHeight = 0;
 check(wallBounds(plainEdge, 0).top === Infinity && wallBounds(plainEdge, 0).from !== "edge.heightBounds", "a plain wall without heightBounds: unchanged");
 
 // 2. isOpenDoor: the door's own edge yes, its doorway edges no.

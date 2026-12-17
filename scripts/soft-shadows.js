@@ -46,7 +46,7 @@
 
 import { scalesFor } from "./motion.js";
 import * as exposure from "./exposure.js";
-import { getWallBounds, floorOf, isActive as wallProfileActive } from "./compat/wall-profile.js";
+import { getWallBounds, floorOf, onDefaultWallHeightChanged, isActive as wallProfileActive } from "./compat/wall-profile.js";
 import { tokenHeight as tokenHeightOf } from "./follow.js";
 import {
   buildWallGraph, locateLight, buildBuffers, buildHullBuffers, injectMask, segDist, stableMaskRect, FINITE_STEPS, splitAtCrossings,
@@ -118,13 +118,6 @@ export function registerSettings() {
     range: { min: 0, max: 20, step: 0.1 },
     onChange: reinit
   });
-  game.settings.register(MODULE_ID, S("wallHeight"), {
-    name: "PENUMBRA.SoftShadows.DefaultWall.Name",
-    hint: "PENUMBRA.SoftShadows.DefaultWall.Hint",
-    // No range: the settings window shows a weighted slider and an "Infinite" box for it (light-config.js).
-    scope: "world", config: true, type: Number, default: 0,
-    onChange: reinit
-  });
   // Shadow Darkness is gone (0.52.0: shadows are all of a light's light kept out; Shadow Tint lifts them instead).
   // Kept registered, hidden, for the migration from the standalone module (it writes it).
   game.settings.register(MODULE_ID, S("shadowStrength"), { scope: "world", config: false, type: Number, default: 1 });
@@ -163,7 +156,7 @@ export function init() {
   patchFieldOutline();
   installHooks();
   softHooks.finishShapes = finishShapes;
-  // For Bounce: a wall's bottom / top (Wall Profile, the default wall height),
+  // For Bounce: a wall's bottom / top (Wall Profile's, its Default Wall Height included),
   // and a light's mask (where its own light reaches, softly).
   softHooks.wallBounds = wallBounds;
   // A light's lit area as Foundry's walls cut it (the drawn shape is widened to the whole circle when softened).
@@ -336,9 +329,10 @@ function installHooks() {
     if (!(flags?.refreshPosition || flags?.refreshElevation || flags?.refreshSize)) return;
     for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?._penumbraHoles?.length) { canvas.perception.update({ refreshVision: true }); return; }
   });
-  // Anything that can change what a wall does without changing its edges (heights in its flags, the default
-  // wall height): every light's static wall key goes stale.
+  // Anything that can change what a wall does without changing its edges (heights in its flags, Wall Profile's
+  // Default Wall Height): every light's static wall key goes stale.
   for (const h of ["createWall", "updateWall", "deleteWall"]) Hooks.on(h, () => { wallEpoch++; });
+  onDefaultWallHeightChanged(() => { wallEpoch++; reinit(); });
   Hooks.on("canvasTearDown", () => {
     clearViz();
     clearTimeout(viewTimer);
@@ -407,7 +401,7 @@ function installHooks() {
  * usual); closing without saving drops the preview and puts the saved values
  * back.
  */
-const PREVIEW_KEYS = new Set(["thisClient", "bulbSize", "directionalSize", "wallHeight"].map(S));
+const PREVIEW_KEYS = new Set(["thisClient", "bulbSize", "directionalSize"].map(S));
 let previewScheduled = false;
 
 function schedulePreviewRefresh() {
@@ -435,7 +429,7 @@ function onSettingsInput(event) {
   const key = name.slice(MODULE_ID.length + 1);
   if (!PREVIEW_KEYS.has(key)) return;
   let value = fieldValue(el);
-  if (key === S("bulbSize") || key === S("directionalSize") || key === S("wallHeight")) value = Math.max(0, Number(value) || 0);
+  if (key === S("bulbSize") || key === S("directionalSize")) value = Math.max(0, Number(value) || 0);
   if (preview.get(key) === value) return;
   preview.set(key, value);
   schedulePreviewRefresh();
@@ -1682,19 +1676,18 @@ function wallDocument(edge) {
  * Wall bounds in elevation units: {bottom, top}, ±Infinity when unbounded,
  * and where they came from (`from`), through compat/wall-profile.js: Wall
  * Profile's getWallBounds while Wall Profile is active, else none (walls are
- * full height, as Foundry's own sweep has them).
- * v14 core has no wall height. A wall with no top gets the world's default
- * wall height (softShadows.wallHeight, if > 0) above its bottom, or above
- * `floor` (the light's floor) when it has no bottom either.
+ * full height, as Foundry's own sweep has them). Wall Profile gives a wall
+ * with no top its Default Wall Height, counted from `level`'s floor when the
+ * wall has no bottom (the viewed level without one).
  */
-function wallBounds(edge, floor = 0) {
+function wallBounds(edge, floor = 0, level) {
   const own = edgeHeightBounds(edge);
   if (own) {
-    // An open top: as tall as the wall the edge belongs to (its own top, or the default wall height).
-    const top = Number.isFinite(own.top) ? own.top : docWallBounds(edge, floor).top;
+    // An open top: as tall as the wall the edge belongs to.
+    const top = Number.isFinite(own.top) ? own.top : rawWallBounds(edge, level).top;
     return { bottom: own.bottom, top, from: "edge.heightBounds", doc: true };
   }
-  return docWallBounds(edge, floor);
+  return rawWallBounds(edge, level);
 }
 
 /**
@@ -1724,22 +1717,11 @@ function blocksHeightless(own, floor = 0) {
   return own.bottom <= floor + 1e-6 && !Number.isFinite(own.top);
 }
 
-/** A wall's bounds from its document (the previous wallBounds). */
-function docWallBounds(edge, floor = 0) {
-  const b = rawWallBounds(edge);
-  // Walls with no top of their own: the world's default wall height, if set
-  // (0 = as tall as the sky, as core treats them). Real walls only.
-  if (b.top === Infinity && b.doc && !/bound|outer|inner/i.test(edge?.type ?? "")) {
-    const h = Number(setting("wallHeight")) || 0;
-    if (h > 0) return { ...b, top: (Number.isFinite(b.bottom) ? b.bottom : floor) + h, from: `${b.from} + default height` };
-  }
-  return b;
-}
-
-function rawWallBounds(edge) {
+/** A wall's bounds from its document. */
+function rawWallBounds(edge, level) {
   const doc = wallDocument(edge);
   if (!doc) return { bottom: -Infinity, top: Infinity, from: "no wall document", doc: false };
-  return { ...getWallBounds(doc), doc: true };
+  return { ...getWallBounds(doc, level ? { level } : undefined), doc: true };
 }
 
 /** True if an edge belongs to an open door (skipped: light passes). */
@@ -1804,7 +1786,7 @@ function lightEdges(source, heights, spec) {
     const x = spec.x, y = spec.y, r = spec.range;
     for (const e of level.values()) {
       if (!e?.a || !e?.b || have.has(e.id ?? `${e.a.x},${e.a.y},${e.b.x},${e.b.y}`)) continue;
-      const { top, bottom } = wallBounds(e, heights.floor);
+      const { top, bottom } = wallBounds(e, heights.floor, source.level);
       if (!(top < heights.z || bottom > heights.floor) || !(bottom < heights.z) || isOpenDoor(e)) continue;
       if (segDist(x, y, e.a.x, e.a.y, e.b.x, e.b.y) >= r) continue;
       edges.push(e);
@@ -1864,7 +1846,7 @@ export function inLineWith(e, x, y, tol = 0.5) {
  * Level edges get our own (rougher) filter: thresholds aren't modelled,
  * proximity walls block, distance walls pass.
  */
-function edgesToSegments(edges, from, heights, skipBounds = false) {
+function edgesToSegments(edges, from, heights, skipBounds = false, level) {
   const { NONE = 0, LIMITED = 10, DISTANCE = 40 } = SENSE();
   const k = pxPerUnit();
   const segments = [];
@@ -1879,7 +1861,7 @@ function edgesToSegments(edges, from, heights, skipBounds = false) {
     if (own && heights?.z == null && !blocksHeightless(own, heights?.floor ?? 0)) continue;
     let topA = Infinity, topB = Infinity, botA = -Infinity, botB = -Infinity;
     if (heights?.z != null) {
-      const { bottom, top } = wallBounds(edge, heights.floor);
+      const { bottom, top } = wallBounds(edge, heights.floor, level);
       if (bottom >= heights.z) continue;                   // entirely above the light
       if (top < heights.z) topA = topB = top * k;          // the bulb is above it: finite shadow
       if (bottom > heights.floor) botA = botB = bottom * k; // hanging: light passes under it
@@ -1905,7 +1887,7 @@ function wallReport(source, edges, heights, spec) {
   for (const e of (source.level?.edges ?? canvas.edges)?.values?.() ?? []) {
     if (!e?.a || !e?.b || /outer|inner/i.test(e.type ?? "")) continue;
     if (segDist(x, y, e.a.x, e.a.y, e.b.x, e.b.y) >= r) continue;
-    const b = wallBounds(e, heights.floor);
+    const b = wallBounds(e, heights.floor, source.level);
     const inUse = used.has(e) || [...used].some(u => u.id != null && u.id === e.id);
     const kind = !inUse ? "unused" : heights.z == null ? "full (light height off)"
       : b.bottom >= heights.z ? "above light" : (b.top < heights.z ? "finite top" : "full top") + (b.bottom > heights.floor ? ", hanging" : "");
@@ -2055,7 +2037,7 @@ function roomSegments(source, heights, spec) {
     if (isDynamicEdge(e, now)) continue;
     const own = edgeHeightBounds(e);
     if (z != null) {
-      const { bottom, top } = wallBounds(e, floor);
+      const { bottom, top } = wallBounds(e, floor, source.level);
       if (!(bottom <= floor + 1e-6) || !(top >= z)) continue;   // light passes over or under it
     } else if (own && !blocksHeightless(own, floor)) continue;
     if (known && e.id != null && !known.has(e.id) && !own && segDist(spec.x, spec.y, e.a.x, e.a.y, e.b.x, e.b.y) < spec.range) { ignored.push(e.id); continue; }
@@ -2160,7 +2142,7 @@ function updateMask(source) {
     segments = st.segments;
     perf.keyHits++;
   } else {
-    segments = edgesToSegments(staticEdges, from, heights, spec.skipBounds);
+    segments = edgesToSegments(staticEdges, from, heights, spec.skipBounds, source.level);
     cache = getWallCache(segments);
     st.staticKey = staticKey;
     st.segments = segments;
@@ -2171,7 +2153,7 @@ function updateMask(source) {
     st.cache = cache;
   }
   // Dynamic walls: a small graph of their own (this light's), rebuilt only when they change.
-  const dynSegments = edgesToSegments(dynamicEdges, from, heights, spec.skipBounds);
+  const dynSegments = edgesToSegments(dynamicEdges, from, heights, spec.skipBounds, source.level);
   const dynSig = dynSegments.length ? segmentSignature(dynSegments) : null;
   if ((st.dyn?.sig ?? null) !== dynSig) {
     if (st.dyn) { st.dyn.hull?.mesh?.destroy(); st.dyn.hull?.geometry?.destroy(); releaseDynCache(st.dyn.cache); }

@@ -329,8 +329,9 @@ function spotWalls(light, frame) {
       try { if (edge.orientPoint(lamp) === edge.direction) continue; } catch { /* keep it */ }
     }
     let b = null;
-    try { b = softHooks.wallBounds?.(edge, z - H) ?? null; } catch { /* below */ }
-    if (!b) { try { b = getWallBounds(edge.object ?? edge.document ?? null); } catch { b = null; } }
+    const level = light.lightSource?.level;
+    try { b = softHooks.wallBounds?.(edge, z - H, level) ?? null; } catch { /* below */ }
+    if (!b) { try { b = getWallBounds(edge.object ?? edge.document ?? null, level ? { level } : undefined); } catch { b = null; } }
     walls.push({ id: edge.id ?? null, ax: edge.a.x, ay: edge.a.y, bx: edge.b.x, by: edge.b.y, bottom: b?.bottom ?? -Infinity, top: b?.top ?? Infinity });
   }
   return beamWalls(walls, lamp, H, frame.rect, 16, frame.mask);

@@ -7,8 +7,6 @@
    the compact sheet, the field menu) comes from the panel kit (kit/kit.js,
    injected at init with the "pn" prefix). Below: Penumbra's own pieces. */
 .pn-settings-head.pn-collapsed .pn-chev { transform: rotate(-90deg); }
-/* Settings window: Default Wall Height has no unit, so its box lines up with the other boxes. */
-.pn-weighted-fields:has(> input[name="penumbra.softShadows.wallHeight"]) > .pn-wunit:empty { display: none; }
 /* Settings window: the three "Bounce by default" tick boxes on one line. */
 .pn-bounce-kinds > .form-fields { justify-content: flex-end; gap: 0.9rem; }
 .pn-bounce-kinds .pn-bounce-kind { display: inline-flex; align-items: center; gap: 0.3rem; white-space: nowrap; cursor: pointer; }

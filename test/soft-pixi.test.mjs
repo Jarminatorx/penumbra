@@ -31,8 +31,14 @@ window.Hooks = {
 };
 const settings = {};
 // Wall Profile's api: walls' bounds from testBounds, a token's eye from testHeight (else its size × 5 ft).
+// Its Default Wall Height (wallProfileApi.testDefault) tops a wall with no top, counted from its bottom or the level's floor.
 window.wallProfileApi = {
-  getWallBounds: w => ({ bottom: -Infinity, top: Infinity, ...(w.document ?? w).testBounds }),
+  testDefault: 0,
+  getWallBounds: (w, c) => {
+    const b = { bottom: -Infinity, top: Infinity, ...(w.document ?? w).testBounds }, h = window.wallProfileApi.testDefault;
+    if (!Number.isFinite(b.top) && h > 0) b.top = (Number.isFinite(b.bottom) ? b.bottom : c?.level?.elevation?.base ?? 0) + h;
+    return b;
+  },
   eye: t => { const d = t.document ?? t; return Number(d.elevation ?? 0) + (d.testHeight ?? 5 * Math.max(d.width ?? 1, d.height ?? 1)); }
 };
 window.game = {
@@ -239,12 +245,12 @@ const result = await page.evaluate(async () => {
     const dg = api.diagnose(hl);
     out.finite = { near: occ(20, 240), mid: occ(20, 280), beyond: occ(20, 330), heights: dg.heights, wall: dg.walls?.find(w => w.id === "wall.lowW") };
     hl.destroy();
-    // The same wall with no height of its own: infinite by default; with a
-    // default wall height of 10 ft, the same finite shadow.
+    // The same wall with no height of its own: infinite by default; with Wall
+    // Profile's Default Wall Height of 10 ft, the same finite shadow.
     delete lowDoc.testBounds;
     canvas.edges.get("wall.lowW").skip = false;   // a full-height wall: in Foundry's own sweep
     const run = h => {
-      game.settings.set("penumbra", "softShadows.wallHeight", h);
+      window.wallProfileApi.testDefault = h;
       const l = new foundry.canvas.sources.PointLightSource({ sourceId: "AmbientLight.high2" });
       l.initialize({ x: 20, y: 100, bright: 300, dim: 450, walls: true, angle: 360, disabled: false, elevation: 20 });
       api.flush();
@@ -255,7 +261,7 @@ const result = await page.evaluate(async () => {
       return r;
     };
     out.defaultHeight = { off: run(0), ten: run(10) };
-    game.settings.set("penumbra", "softShadows.wallHeight", 0);
+    window.wallProfileApi.testDefault = 0;
     canvas.edges.delete("wall.lowW");
     delete canvas.walls;
     api.flush();
@@ -753,7 +759,7 @@ expect(result.finite?.near > 0.95 && result.finite.mid > 0.6 && result.finite.be
   `finite shadow (v14 wall: id "wall.<id>", no object; bounds through Wall Profile's api): a 10 ft wall under a 20 ft light shades ~100 px behind it, then light (${JSON.stringify(result.finite)})`);
 {
   const d = result.defaultHeight ?? {};
-  expect(d.off?.near > 0.95 && d.off.beyond > 0.95 && d.ten?.near > 0.95 && d.ten.beyond < 0.05 && d.ten.wall?.top === 10 && /default height/.test(d.ten.wall?.bounds ?? ""),
+  expect(d.off?.near > 0.95 && d.off.beyond > 0.95 && d.ten?.near > 0.95 && d.ten.beyond < 0.05 && d.ten.wall?.top === 10 && d.ten.wall?.bounds === "wall-profile",
     `default wall height: a wall with no height of its own is endless at 0 (as core), 10 ft high at 10, so a 20 ft light's shadow ends (${JSON.stringify(d)})`);
 }
 expect(result.token?.near > 0.95 && result.token.beyond < 0.05 && result.token.heights?.z === 5 && result.token.heights?.tokenHeight === 5 && result.token.wall?.kind === "finite top",
