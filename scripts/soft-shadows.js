@@ -53,7 +53,7 @@ import {
   WEDGE_VERT, WEDGE_VERT_HULL, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
 } from "./soft-geometry.js";
 import {
-  MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, visualized, quality, debugOn, lightBlend, makeCompanion, placeCompanion, brightnessScale, applyFilterLevel, luminosityOf, spanCover, destroyOnce
+  MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, visualized, quality, debugOn, lightBlend, makeCompanion, placeCompanion, brightnessScale, applyFilterLevel, luminosityOf, spanCover, destroyOnce, errorOnce
 } from "./shared.js";
 export { spanCover };
 
@@ -163,7 +163,10 @@ export function init() {
   // A light's lit area as Foundry's walls cut it (the drawn shape is widened to the whole circle when softened).
   softHooks.hardShapeOf = source => source?.[KEY]?.hardShape?.points ?? null;
   // For Directional: is this light softened (else it counts door panels with heights itself)?
-  softHooks.isSoft = source => { try { return shouldSoften(source); } catch { return false; } };
+  softHooks.isSoft = source => {
+    try { return shouldSoften(source); }
+    catch (err) { errorOnce("soft.isSoft", "Soft Shadows couldn't say whether a light is softened; Directional counts its door panels itself", err); return false; }
+  };
   // For gobos: a softened light's bulb, as set (no Breathe): { px } (a radius) for lamps and spotlights,
   // { deg } (an angular radius) for directional lights. Null when its shadows aren't soft.
   softHooks.bulbOf = source => {
@@ -175,7 +178,7 @@ export function init() {
       const hz = lightHeights(source);
       const h = hz?.z != null ? (hz.z - hz.floor) * pxPerUnit() : null;
       return { px: Math.min(cfg.size * canvas.dimensions.size, 0.95 * sourceRadius(source)), h: h > 0 ? h : null };
-    } catch { return null; }
+    } catch (err) { errorOnce("soft.bulbOf", "Soft Shadows couldn't give a light's bulb; its gobo stays sharp", err); return null; }
   };
   softHooks.maskOf = source => {
     const st = source?.[KEY];
@@ -184,7 +187,10 @@ export function init() {
   // For Bounce: when an edge last moved or appeared (any module, any cause), to wait for walls to settle.
   softHooks.edgesMovedAt = () => edgeMotion.lastMoved;
   // For Bounce: a light's Shadow Tint, the sheet's live preview first ("" none).
-  softHooks.shadowTintOf = source => { try { return lightConfig(source).tint ?? ""; } catch { return ""; } };
+  softHooks.shadowTintOf = source => {
+    try { return lightConfig(source).tint ?? ""; }
+    catch (err) { errorOnce("soft.shadowTintOf", "Soft Shadows couldn't give a light's Shadow Tint; Bounce uses none", err); return ""; }
+  };
   active = true;
 }
 

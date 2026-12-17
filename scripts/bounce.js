@@ -1079,14 +1079,16 @@ function fieldLights() {
     // Soft Shadows' mask, when the light has one: finite-height walls (raised walls, a sliding door's panels),
     // which Foundry's own shape leaves out, shadow its emission too, softly (a closing door dims it gradually).
     let mask = null;
-    try { const m = softHooks.maskOf?.(e.source); if (m?.texture && m.rect?.length === 4) mask = { texture: m.texture, rect: [...m.rect] }; } catch { /* none */ }
+    try { const m = softHooks.maskOf?.(e.source); if (m) mask = { texture: m.texture, rect: [...m.rect] }; }
+    catch (err) { errorOnce("bounce.maskOf", "Soft Shadows' mask for a light failed; Bounce spreads its light without it", err); }
     const sourceId = e.source?.sourceId;
     if (e.kind === "spot") {
-      // Its beam (0.50.10), as the light is drawn: Soft Shadows' potential for it, over its bounding square. Without
-      // one (an older spot class), the pool flat at 0.8, as before.
-      const P = e.source.constructor?.penumbraPotential, r = e.source.radius || Math.max(Number(d.bright) || 0, Number(d.dim) || 0);
+      // Its beam (0.50.10), as the light is drawn: Spotlights' potential for it, over its bounding square. Without
+      // one (Spotlights off, so a core light), the pool flat at 0.8.
+      const P = e.source.constructor.penumbraPotential, r = e.source.radius || Math.max(Number(d.bright) || 0, Number(d.dim) || 0);
       let potential = null;
-      try { if (P?.glsl && typeof e.source._penumbraPotentialUniforms === "function" && r > 0) potential = { key: P.key, glsl: P.glsl, uniforms: e.source._penumbraPotentialUniforms(), rect: [d.x - r, d.y - r, 2 * r, 2 * r] }; } catch { potential = null; }
+      try { if (P && r > 0) potential = { key: P.key, glsl: P.glsl, uniforms: e.source._penumbraPotentialUniforms(), rect: [d.x - r, d.y - r, 2 * r, 2 * r] }; }
+      catch (err) { errorOnce("bounce.potential", "a spotlight's beam failed to give its uniforms; Bounce lights its pool flat", err); }
       out.push({ kind: "flat", polygons: [hard], color: potential ? color : color.map(v => v * 0.8), floorMix, mask, sourceId, potential });
     }
     // × LAMP_EMIT: 0.44's falloff (Foundry's, with Attenuation) lands about a quarter less light at Attenuation 0.5

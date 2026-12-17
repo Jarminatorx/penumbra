@@ -592,8 +592,7 @@ export function coreRadius(source, doc, cfg) {
 
 /** A lamp's or spotlight's image: sharp (only Pre-blur), with mipmaps; the bulb's blur is read from them. */
 function nearFar(cfg, mip, slide, source, spanPx, radiusPx, doc = null) {
-  let bulb = null;
-  try { bulb = softHooks.bulbOf?.(source); } catch { /* none */ }
+  const bulb = softHooks.bulbOf?.(source);
   const B = lampBlur(bulb, radiusPx, spanPx, coreRadius(source, doc ?? source?.object?.document, cfg), cfg.bulbBlur);
   const near = preparedOf(cfg, mip || B[0] > 0, slide, source, 0, 0);
   if (source) { const keys = inUse.get(source); if (keys?.length > 1) inUse.set(source, keys.slice(0, 1)); }
