@@ -148,5 +148,33 @@ Hooks.callAll("deleteToken", token);
 await wait(10);
 check(follow.followOf(lamp) === null && follow.followOf(tgt) === null, "token deleted: no longer linked");
 
+// One token-height rule: a 2×1 token with no Wall Profile height is 10 ft, in tokenHeight and in Volumetrics' tokenCut.
+{
+  game.modules = { get: () => undefined };
+  const wide = { elevation: 0, width: 2, height: 1 };
+  check(follow.tokenHeight(wide) === 10, `tokenHeight: a 2×1 token is 10 ft (${follow.tokenHeight(wide)})`);
+  // A spotlight pointing straight down with its lamp 4 ft up over the token: the beam holds the token's lowest 4 ft,
+  // so a 10 ft token is lit 3 of 8 samples (× 1.5 = 0.5625); a 5 ft one would be lit fully.
+  class Matrix { a = 1; b = 0; tx = 0; ty = 0; clone() { return new Matrix(); } invert() { return this; } append() { return this; } }
+  globalThis.PIXI = {
+    Matrix, Container: class { addChild() {} },
+    Sprite: class { anchor = { set() {} }; transform = { setFromMatrix() {} }; },
+    RenderTexture: { create: ({ width, height }) => ({ width, height, resize() {} }) }
+  };
+  globalThis.game.settings = { get() {} };
+  Object.assign(canvas, { stage: { worldTransform: new Matrix() }, app: { renderer: { render() {} } } });
+  const V = await import("../scripts/volumes.js");
+  const { state, tokenCut } = V._test;
+  const ppu = 20;
+  state.entries.set("beam", { rect: [0, 0, 400, 400], floorZ: 0, mesh: { shader: { uniforms: { uOrigin: [100, 50] } } }, beam: { h: 4 * ppu, axis: [0, 0, -1], inner: 0.1, outer: 0.2 } });
+  const mesh = { texture: { baseTexture: { uid: 1 } }, tint: 0xffffff, anchor: { x: 0, y: 0 }, worldTransform: new Matrix() };
+  canvas.tokens = { placeables: [{ mesh, center: { x: 100, y: 50 }, document: wide }] };
+  tokenCut([0, 0, 400, 400], 1);
+  const lit = Math.round(255 * 0.5625);
+  check(state.cut?.sprites?.[0]?.tint === ((lit << 16) | (lit << 8) | lit), `tokenCut: the 2×1 token is 10 ft against the beam (tint ${state.cut?.sprites?.[0]?.tint?.toString(16)})`);
+  delete canvas.tokens;
+  state.entries.clear();
+  game.modules = withWallProfile;
+}
 console.log(fails ? `follow: ${fails} FAILED` : `follow: ${passes} passed`);
 process.exit(fails ? 1 : 0);

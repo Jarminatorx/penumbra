@@ -738,7 +738,7 @@ function eyeAt(x, y, elevation) {
     try { tall = tokenHeightOf(d); } catch { tall = 0; }
     const span = Math.max(tall, Math.max(Number(d.width) || 1, Number(d.height) || 1) * dist);
     if (elevation < base - 1e-6 || elevation > base + span + 1e-6) continue;
-    return base + (tall > 0 ? tall : span);
+    return base + tall;
   }
   return elevation;
 }

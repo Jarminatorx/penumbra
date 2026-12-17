@@ -36,7 +36,8 @@
 import { VERTEX, fragmentSource, defaultUniforms } from "./volume-shader.js";
 import { DEFAULTS, ELEMENTS, FALLOFF, normalizeVolume, isVisible, volumeFrame, intersectRect, sceneAlpha, falloffDistance, beamNorm, tintRGB, fanApex, beamSamples, motesWide, QUALITY, beamWalls } from "./volume-geometry.js";
 import { MODULE_ID, LEGACY_IDS, readFlag, lightKind, running, pxPerUnit, quality, qualityLevel, debugOn, previewedSetting, liveSwitch, viewTransform, softHooks } from "./shared.js";
-import { getWallBounds, eyeOf } from "./compat/wall-profile.js";
+import { getWallBounds } from "./compat/wall-profile.js";
+import { tokenHeight } from "./follow.js";
 import { scalesFor } from "./motion.js";
 
 const FEATURE = "volumes";
@@ -650,7 +651,6 @@ function tokenCut(view, scale) {
   if (!tokens.length || !view || !state.entries.size) return null;
   const st = (state.cut ??= { box: new PIXI.Container(), sprites: [], rt: null, key: null, rect: new Float32Array(4) });
   const inv = canvas.stage?.worldTransform ? canvas.stage.worldTransform.clone().invert() : new PIXI.Matrix();
-  const dist = canvas.dimensions?.distance || 5;
   const parts = [];
   for (const t of tokens) {
     const m = t?.mesh;
@@ -658,8 +658,7 @@ function tokenCut(view, scale) {
     const c = t.center ?? { x: t.x + t.w / 2, y: t.y + t.h / 2 };
     if (!intersectRect([c.x - 1, c.y - 1, 2, 2], view)) continue;
     const bottom = Number(t.document?.elevation) || 0;
-    const eye = eyeOf(t);
-    const top = eye !== null && eye > bottom ? eye : bottom + (Number(t.document?.height) || 1) * dist;
+    const top = bottom + tokenHeight(t.document);
     // In the beam: the air over it, and the token lit (TOKEN_LIT). Under it (the beam passes over its head): the air
     // over it as well, unlit. Over it (flying above the beam): none of the air (0.50.27).
     let cover = 0, over = 0;
