@@ -144,7 +144,10 @@ export function init() {
   // How lights combine changed (saved, or previewed in the settings window): every light's uniforms and blend again.
   const reblend = () => {
     syncCompanions();
-    for (const src of canvas?.effects?.lightSources?.values?.() ?? []) { try { applyBrightness(src); } catch { /* not ours */ } }
+    for (const src of canvas?.effects?.lightSources?.values?.() ?? []) {
+      try { applyBrightness(src); }
+      catch (err) { errorOnce("soft.reblend", "a light's brightness couldn't be blended again; it keeps the last blend", err); }
+    }
     if (canvas?.ready) canvas.perception.update({ refreshLighting: true });
   };
   Hooks.on("penumbraLightBlend", reblend);
@@ -906,7 +909,8 @@ function syncSoftVision(vision = canvas?.visibility?.vision) {
     if (pot) {
       const r = sourceRadius(src), d = src.data ?? {};
       u.uLightRect[0] = d.x - r; u.uLightRect[1] = d.y - r; u.uLightRect[2] = 2 * r; u.uLightRect[3] = 2 * r;
-      try { Object.assign(u, src._penumbraPotentialUniforms?.() ?? {}); } catch { u.uPot = 0; }
+      try { Object.assign(u, src._penumbraPotentialUniforms()); }
+      catch (err) { u.uPot = 0; errorOnce("soft.potential", "a spotlight's beam couldn't reach the lit-eye vision; it lights as a plain pool", err); }
     }
     u.uFall = plain ? 1 : 0;
     if (plain) {
@@ -953,7 +957,7 @@ void main() { gl_FragColor = vec4(texture2D(uSampler, vUv).a, 0.0, 0.0, 1.0); }`
 function tokenPictureCorners(t) {
   const m = t?.mesh, tex = m?.texture;
   if (!m || m.destroyed || !tex?.valid || !tex.orig) return null;
-  try { m.transform?.updateLocalTransform?.(); } catch { /* none */ }
+  m.transform.updateLocalTransform();
   const lt = m.transform?.localTransform ?? m.localTransform;
   if (!lt) return null;
   const w = tex.orig.width, h = tex.orig.height, ax = m.anchor?.x ?? 0, ay = m.anchor?.y ?? 0;
@@ -1035,7 +1039,7 @@ function insetPieces(points, by) {
     const outer = C.Clipper.Orientation(path);
     const pieces = out.filter(q => q.length >= 3 && C.Clipper.Orientation(q) === outer).map(q => q.flatMap(v => [v.X / S, v.Y / S]));
     return pieces.length ? pieces : [];
-  } catch { return [points]; }
+  } catch (err) { errorOnce("soft.inset", "Clipper couldn't inset a shadow outline; it's used as drawn", err); return [points]; }
 }
 
 /** An empty shape standing in for a light's own in Foundry's vision drawing (its soft amount is drawn instead). */
@@ -1592,7 +1596,8 @@ function shapeLike(hard, points) {
 let warned = false;
 function fail(source, err) {
   console.error(`${MODULE_ID} | soft-shadows | failed for light source ${source?.sourceId}`, err);
-  try { setEnabled(source, false); } catch { /* ignore */ }
+  try { setEnabled(source, false); }
+  catch (err2) { errorOnce("soft.disable", "a failed light couldn't switch its soft shadows off", err2); }
   if (!warned) ui.notifications?.warn(game.i18n.localize("PENUMBRA.SoftShadows.Error"));
   warned = true;
 }
@@ -2382,7 +2387,7 @@ function flushDraws() {
   } finally {
     // Put back whatever was bound, unless it has been destroyed meanwhile.
     const ok = prev && !prev.destroyed && prev.baseTexture && !prev.baseTexture.destroyed;
-    try { renderer.renderTexture.bind(ok ? prev : null); } catch { renderer.renderTexture.bind(null); }
+    renderer.renderTexture.bind(ok ? prev : null);
   }
 }
 

@@ -14,7 +14,7 @@
  * handle (at the radius).
  */
 
-import { MODULE_ID, lightKind, running } from "./shared.js";
+import { MODULE_ID, lightKind, running, errorOnce } from "./shared.js";
 
 /** Opacity of our markers on the canvas (the altitude arc, a target's crosshair). */
 export const MARK_ALPHA = 0.75;
@@ -128,7 +128,7 @@ function guardDragCopies() {
         if (c === light.controls || c === light.field || c === light._penumbraMark || c === light._penumbraIcon || isTooltip(light, c)) continue;
         if (!c._penumbraHidden) hideBit(c);
       }
-    } catch { /* next frame */ }
+    } catch (err) { errorOnce("carrier.hide", "a carried light's controls couldn't be hidden; they show this frame", err); }
   }
 }
 
@@ -164,12 +164,7 @@ export function hideAround(obj, icon) {
 
 /** World (canvas) position of a display object. */
 export function worldPos(obj) {
-  try {
-    if (typeof obj.getGlobalPosition === "function" && canvas.stage?.toLocal) {
-      return canvas.stage.toLocal(obj.getGlobalPosition());
-    }
-  } catch { /* fall through */ }
-  return { x: obj.x ?? 0, y: obj.y ?? 0 };
+  return canvas.stage.toLocal(obj.getGlobalPosition());
 }
 
 /**
@@ -368,7 +363,8 @@ export function tintOf(doc) {
 export function describeTree(obj, depth = 3) {
   if (!obj) return null;
   let bounds = null;
-  try { const b = obj.getLocalBounds?.(); if (b) bounds = [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)]; } catch { /* not drawable */ }
+  const b = obj.getLocalBounds();
+  bounds = [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)];
   return {
     cls: obj.constructor?.name, name: obj.name ?? null, visible: obj.visible, renderable: obj.renderable, eventMode: obj.eventMode,
     x: Math.round(obj.x ?? 0), y: Math.round(obj.y ?? 0), bounds, hiddenByUs: !!obj._penumbraHidden,

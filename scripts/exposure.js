@@ -14,7 +14,7 @@
  *
  * Targets Foundry v14 only.
  */
-import { MODULE_ID, lightBlend, lightLevel, luminosityOf, BLEND_IDS, destroyOnce } from "./shared.js";
+import { MODULE_ID, lightBlend, lightLevel, luminosityOf, BLEND_IDS, destroyOnce, errorOnce } from "./shared.js";
 
 const SMALL = 0.5;          // the sum's size, × the screen's (it's smooth: light falloff and soft shadows)
 const BYTE_SCALE = 1 / 8;   // without float targets the sum is kept ÷ 8 (levels up to 8)
@@ -194,7 +194,10 @@ function place() {
   box.addChildAt(pass, 0);
 }
 
-const tick = () => { try { place(); } catch { /* next frame */ } };
+const tick = () => {
+  try { place(); }
+  catch (err) { errorOnce("exposure.place", "the exposure pass couldn't be placed; Foundry's own overexposure shows", err); }
+};
 export function init() {
   Hooks.on("canvasReady", () => { pass = null; place(); canvas.app?.ticker?.remove(tick); canvas.app?.ticker?.add(tick, null, (globalThis.PIXI?.UPDATE_PRIORITY?.LOW ?? -25) + 1); });
   Hooks.on("lightingRefresh", () => { try { place(); } catch (err) { console.error(`${MODULE_ID} | exposure`, err); } });

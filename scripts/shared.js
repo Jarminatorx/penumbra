@@ -254,7 +254,7 @@ export function markInteracting(onSettle) {
     const fns = [...interaction.settle];
     interaction.settle.clear();
     for (const fn of fns) { try { fn(); } catch (err) { console.error(`${MODULE_ID} | interaction settle`, err); } }
-    try { Hooks.callAll("penumbraInteractionEnd"); } catch { /* no hooks (tests) */ }
+    Hooks.callAll("penumbraInteractionEnd");
   }, INTERACT_MS + 10);
 }
 
@@ -382,16 +382,7 @@ export function registerGeneralSettings() {
 /*  Logging                                     */
 /* -------------------------------------------- */
 
-/**
- * A failure, reported whatever the debug settings: console.error once per key, since the paths that report
- * through here run for every wall in every frame.
- */
-const reported = new Set();
-export function errorOnce(key, message, err) {
-  if (reported.has(key)) return;
-  reported.add(key);
-  console.error(`${MODULE_ID} | ${message}`, err);
-}
+export { errorOnce } from "./report.js";
 
 /**
  * A logger for one feature. `log(...)` prints one plain line when that

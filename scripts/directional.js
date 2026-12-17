@@ -41,7 +41,7 @@
 import { projectedShaderFor, projMap, applyProjection, isAnimated, PATTERN_SQUARES } from "./projection.js";
 import { goboValues, directionalGoboFrame } from "./gobo.js";
 import { parallelLitPolygon } from "./directional-geometry.js";
-import { MODULE_ID, makeLogger, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized, stashRadius, restoreRadius, quality, debugOn, spanCover } from "./shared.js";
+import { MODULE_ID, makeLogger, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized, stashRadius, restoreRadius, quality, debugOn, spanCover, errorOnce } from "./shared.js";
 import { peelLight, unpeelLight, placeIcon } from "./carrier.js";
 import { floorOf } from "./compat/wall-profile.js";
 
@@ -307,12 +307,14 @@ function getSourceClass() {
 
     _updateCommonUniforms(shader, ...rest) {
       super._updateCommonUniforms(shader, ...rest);
-      try { applyProjection(this, this._penumbraProjection()); } catch { /* not ready */ }
+      try { applyProjection(this, this._penumbraProjection()); }
+      catch (err) { errorOnce("directional.projection", "a directional light's projection couldn't be applied; it draws as a plain light", err); }
     }
 
     _drawMesh(layerId, ...rest) {
       const mesh = super._drawMesh(layerId, ...rest);
-      try { applyProjection(this, this._penumbraProjection()); } catch { /* not ready */ }
+      try { applyProjection(this, this._penumbraProjection()); }
+      catch (err) { errorOnce("directional.projection", "a directional light's projection couldn't be applied; it draws as a plain light", err); }
       return mesh;
     }
 

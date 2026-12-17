@@ -135,14 +135,8 @@ function rawColorOf(doc) {
   const live = coreLive.get(doc?.id);
   const c = live && live.color !== undefined ? live.color : doc?.config?.color;
   if (c === null || c === undefined || c === "") return null;
-  const Color = foundry.utils?.Color;
-  try {
-    const col = Color ? Color.from(c) : null;
-    if (col?.rgb) return [...col.rgb];
-  } catch { /* fall through */ }
-  const n = typeof c === "number" ? c : parseInt(String(c).replace("#", ""), 16);
-  if (!Number.isFinite(n)) return null;
-  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+  const col = foundry.utils.Color.from(c);
+  return col.valid ? [...col.rgb] : null;
 }
 
 /** A light's Color Intensity (an open sheet's unsaved value first). */
@@ -327,9 +321,7 @@ function spotWalls(light, frame) {
     if (!edge?.a || !edge?.b || /bound|outer|inner|darkness/i.test(edge.type ?? "")) continue;
     const l = edge.light ?? NONE;
     if (l === NONE || l === DISTANCE) continue;
-    if (edge.direction && typeof edge.orientPoint === "function") {
-      try { if (edge.orientPoint(lamp) === edge.direction) continue; } catch { /* keep it */ }
-    }
+    if (edge.direction && edge.orientPoint(lamp) === edge.direction) continue;
     const level = light.lightSource?.level;
     // Soft Shadows' reading while it's on (Slow Doors' moving parts included); Wall Profile's otherwise.
     let b = { bottom: -Infinity, top: Infinity };
@@ -695,8 +687,7 @@ function tokenCut(view, scale) {
       sp.alpha = p.cutBy;
       // How lit it is, as a grey tint: the texture's colour × it (the shader reads it back, unpremultiplied).
       const k = Math.min(1, Math.max(0, p.lit));
-      let own = 0xffffff;
-      try { const t = p.m.tint; own = typeof t === "number" ? t : Number(new PIXI.Color(t ?? 0xffffff).toNumber()); } catch { /* white */ }
+      const own = new PIXI.Color(p.m.tint).toNumber();
       const ch = sh => Math.round(((own >> sh) & 255) * k);
       sp.tint = (ch(16) << 16) | (ch(8) << 8) | ch(0);
     });
@@ -844,7 +835,7 @@ function applyVisionFilter() {
   try { ok = renderSight(polys); } catch (err) { logOnce("sighttex", `sight for the air: ${err.message}`); }
   if (ok) {
     // Murals' eye shadow and other modules may redraw their part of the vision after this hook: again next frame.
-    if (!state.sightAgain) { state.sightAgain = true; requestAnimationFrame(() => { state.sightAgain = false; try { if (state.sightU !== NO_SIGHT) renderSight(sightPolygons()); } catch { /* kept */ } }); }
+    if (!state.sightAgain) { state.sightAgain = true; requestAnimationFrame(() => { state.sightAgain = false; try { if (state.sightU !== NO_SIGHT) renderSight(sightPolygons()); } catch (err) { errorOnce("volumes.sightAgain", "volumetric light couldn't redraw what the viewer sees; it keeps the last view", err); } }); }
     return;
   }
   // Foundry's vision parts not found: the sight lines alone (0.50.16), as a stencil mask.

@@ -48,7 +48,7 @@ globalThis.addEventListener = (type, fn, opts) => {
 const fire = (type, ev) => { for (const l of [...winListeners]) if (l.type === type) l.fn(ev); };
 
 class Chain { constructor() { return new Proxy(this, { get: (t, p, r) => p in t ? t[p] : () => r }); } }
-class Container { constructor() { this.children = []; this.x = 0; this.y = 0; this.position = { set() {} }; } addChild(c) { this.children.push(c); c.parent = this; } removeChild(c) { this.children = this.children.filter(x => x !== c); } destroy() {} }
+class Container { constructor() { this.children = []; this.x = 0; this.y = 0; this.position = { set() {} }; } addChild(c) { this.children.push(c); c.parent = this; } removeChild(c) { this.children = this.children.filter(x => x !== c); } destroy() {} getGlobalPosition() { return { x: this.x, y: this.y }; } }
 class Sprite { constructor(t) { this.texture = t; this.anchor = { set() {} }; this.position = { x: 0, y: 0, set(x, y) { this.x = x; this.y = y; } }; this.rotation = 0; this.alpha = 1; } destroy() { this.destroyed = true; } }
 const Texture = { from: path => ({ path }) };
 globalThis.PIXI = {
@@ -99,6 +99,7 @@ let disabledCalls = 0;
 class AmbientLight {
   constructor(doc, preview = false) { this.document = doc; this.id = doc.id; this._preview = preview; if (!preview) doc.object = this; }
   renderFlags = { set: flags => { this.flagged = { ...this.flagged, ...flags }; } };
+  getGlobalPosition() { return { x: this.x ?? 0, y: this.y ?? 0 }; }
   get isPreview() { return this._preview; }
   addChild(c) { (this.children ??= []).push(c); c.parent = this; }
   initializeLightSource() {
@@ -177,7 +178,7 @@ let perception = 0;
 globalThis.canvas = {
   ready: true, scene, level: null,
   dimensions: { size: 100, distance: 5, sceneRect: { x: 0, y: 0, width: 4000, height: 3000 } },
-  stage: { pivot: { x: 2000, y: 1500 } },
+  stage: { pivot: { x: 2000, y: 1500 }, toLocal: p => p },
   app: { ticker: { addOnce: f => tickerQueue.push(f), remove() {} } },
   perception: { update: () => { perception++; } },
   interface: new Container(),

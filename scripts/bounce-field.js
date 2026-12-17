@@ -47,6 +47,7 @@ export const FIELD = {
 };
 
 import { buildWallGraph, splitAtCrossings } from "./soft-geometry.js";
+import { errorOnce } from "./report.js";
 export { splitAtCrossings };
 
 const VERT = `
@@ -1441,7 +1442,7 @@ export class BounceField {
       // 0.50.31: walls cut where they cross or one ends on another (a "#", a wall run past a corner): those closed
       // places had no shape, and were grown on the GPU instead (dark blobs past a pillar's walls on some GPUs).
       this.placeFaces = buildWallGraph(splitAtCrossings(segments.filter(s => (s.block ?? 1) >= 0.99).map(s => ({ ax: s.ax, ay: s.ay, bx: s.bx, by: s.by })))).faces;
-    } catch { this.placeFaces = []; }
+    } catch (err) { this.placeFaces = []; errorOnce("bounce-field.placeFaces", "Bounce couldn't trace the closed places its walls make; they're grown on the GPU instead", err); }
     this.darkKey = null;
   }
 

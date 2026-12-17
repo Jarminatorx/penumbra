@@ -34,7 +34,8 @@ globalThis.CONST = { EDGE_SENSE_TYPES: { NONE: 0, LIMITED: 10, NORMAL: 20, PROXI
 globalThis.ui = { notifications: { error() {}, info() {}, warn() {} } };
 
 class Graphics {
-  constructor() { this.calls = []; this.children = []; }
+  constructor() { this.calls = []; this.children = []; this.x = 0; this.y = 0; }
+  getGlobalPosition() { return { x: this.x, y: this.y }; }
   clear() { this.calls = []; return this; }
   lineStyle(...a) { this.calls.push(["lineStyle", ...a]); return this; }
   beginFill(...a) { this.calls.push(["beginFill", ...a]); return this; }
@@ -44,7 +45,7 @@ class Graphics {
   moveTo() { return this; } lineTo() { return this; }
   destroy() { this.destroyed = true; }
 }
-class Container { constructor() { this.children = []; this.x = 0; this.y = 0; } addChild(c) { this.children.push(c); c.parent = this; return c; } }
+class Container { constructor() { this.children = []; this.x = 0; this.y = 0; } addChild(c) { this.children.push(c); c.parent = this; return c; } getGlobalPosition() { return { x: this.x, y: this.y }; } }
 class Circle { constructor(x, y, r) { Object.assign(this, { x, y, radius: r }); } }
 class Sprite { constructor(t) { this.texture = t; this.anchor = { set() {} }; this.position = { x: 0, y: 0, set(x, y) { this.x = x; this.y = y; } }; this.rotation = 0; this.alpha = 1; } destroy() { this.destroyed = true; } }
 const Texture = { from: path => ({ path }) };
@@ -73,6 +74,7 @@ let inits = 0;
 class AmbientLight {
   constructor(doc) { this.document = doc; this.id = doc.id; doc.object = this; this.children = []; this.field = new Container(); this.field.visible = true; }
   get isPreview() { return false; }
+  getGlobalPosition() { return { x: this.x ?? 0, y: this.y ?? 0 }; }
   _getTooltipText() { return `${this.document.elevation ?? 0} ft`; }
   addChild(c) { this.children.push(c); c.parent = this; return c; }
   initializeLightSource() {
@@ -137,7 +139,7 @@ globalThis.canvas = {
     sceneRect: { x: 0, y: 0, width: 1000, height: 1000, right: 1000, bottom: 1000 },
     rect: { x: -500, y: -500, width: 2000, height: 2000, right: 1500, bottom: 1500 }
   },
-  stage: { pivot: { x: 500, y: 500 } },
+  stage: { pivot: { x: 500, y: 500 }, toLocal: p => p },
   app: { ticker: { add: f => tickers.push(f), remove: f => { const i = tickers.indexOf(f); if (i >= 0) tickers.splice(i, 1); }, addOnce: f => f() } },
   perception: { update() {} },
   edges: new Map([["w1", { id: "w1", type: "wall", a: { x: 400, y: 500 }, b: { x: 600, y: 500 }, light: 20 }]]),
@@ -342,8 +344,8 @@ check(dir.dirFlags({ flags: { penumbra: { directional: null } } }) === null && !
 
 // The whole arrow grabs the light: the centre handle's hit area grows; an ordinary light gets its own back.
 {
-  const handle = { x: doc.x, y: doc.y, eventMode: "static", visible: true, hitArea: "own" };
-  const far = { x: doc.x + 400, y: doc.y, eventMode: "static", visible: true };
+  const handle = Object.assign(new Container(), { x: doc.x, y: doc.y, eventMode: "static", visible: true, hitArea: "own" });
+  const far = Object.assign(new Container(), { x: doc.x + 400, y: doc.y, eventMode: "static", visible: true });
   light.controls = { children: [handle, far] };
   Hooks.call("refreshAmbientLight", light);
   check(handle.hitArea instanceof Circle && handle.hitArea.radius === 60 && far.visible === false, `centre handle hit area: ${handle.hitArea?.radius}px circle; resize handle hidden`);

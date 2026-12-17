@@ -158,6 +158,7 @@ check(follow.followOf(lamp) === null && follow.followOf(tgt) === null, "token de
   class Matrix { a = 1; b = 0; tx = 0; ty = 0; clone() { return new Matrix(); } invert() { return this; } append() { return this; } }
   globalThis.PIXI = {
     Matrix, Container: class { addChild() {} },
+    Color: class { constructor(v) { this.v = v; } toNumber() { return this.v; } },
     Sprite: class { anchor = { set() {} }; transform = { setFromMatrix() {} }; },
     RenderTexture: { create: ({ width, height }) => ({ width, height, resize() {} }) }
   };

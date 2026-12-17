@@ -485,12 +485,14 @@ function getSourceClass() {
 
     _updateCommonUniforms(shader, ...rest) {
       super._updateCommonUniforms(shader, ...rest);
-      try { setLift(this, shader?.uniforms ? [shader] : undefined); } catch { /* not ours */ }
+      try { setLift(this, shader?.uniforms ? [shader] : undefined); }
+      catch (err) { errorOnce("bounce.lift", "a bounce light's lift couldn't be set; it draws at its last one", err); }
     }
 
     _drawMesh(layerId, ...rest) {
       const mesh = super._drawMesh(layerId, ...rest);
-      try { if (mesh?.shader?.uniforms) setLift(this, [mesh.shader]); } catch { /* not ours */ }
+      try { if (mesh?.shader?.uniforms) setLift(this, [mesh.shader]); }
+      catch (err) { errorOnce("bounce.lift", "a bounce light's lift couldn't be set; it draws at its last one", err); }
       return mesh;
     }
   };
@@ -1507,7 +1509,8 @@ export function init() {
   wrapPath("foundry.canvas.groups.EffectsCanvasGroup.prototype.testInsideLight", function (wrapped, point, ...rest) {
     const lit = wrapped(point, ...rest);
     if (lit || !active || !point) return lit;
-    try { return simpleLitAt(point.x, point.y); } catch { return lit; }
+    try { return simpleLitAt(point.x, point.y); }
+    catch (err) { errorOnce("bounce.simpleLitAt", "Bounce couldn't say whether a token stands in its light; Foundry's answer stands", err); return lit; }
   }, path => console.warn(`${MODULE_ID} | bounce | ${path} not found: tokens in bounce light aren't revealed`));
   debug = debugOn();
   Hooks.on("penumbraDebug", v => { debug = v; if (active) schedule(); });
