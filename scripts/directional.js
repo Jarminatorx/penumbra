@@ -535,7 +535,7 @@ export function init() {
     const has = DirectionalLightSource && this.lightSource instanceof DirectionalLightSource;
     if (this.lightSource && want !== has) {
       try { this.lightSource.destroy(); } catch (err) { console.error(MODULE_ID, err); }
-      try { this.lightSource = undefined; } catch { /* read-only in this version */ }
+      this.lightSource = undefined;
     }
     if (!want) return wrapped(...args);
     const prev = CONFIG.Canvas.lightSourceClass;

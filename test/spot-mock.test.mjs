@@ -98,6 +98,7 @@ class PointLightSource {
 let disabledCalls = 0;
 class AmbientLight {
   constructor(doc, preview = false) { this.document = doc; this.id = doc.id; this._preview = preview; if (!preview) doc.object = this; }
+  renderFlags = { set: flags => { this.flagged = { ...this.flagged, ...flags }; } };
   get isPreview() { return this._preview; }
   addChild(c) { (this.children ??= []).push(c); c.parent = this; }
   initializeLightSource() {

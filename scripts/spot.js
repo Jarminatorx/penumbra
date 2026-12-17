@@ -623,7 +623,7 @@ export function init() {
     const has = SpotLightSource && this.lightSource instanceof SpotLightSource;
     if (this.lightSource && want !== has) {
       try { this.lightSource.destroy(); } catch (err) { console.error(MODULE_ID, err); }
-      try { this.lightSource = undefined; } catch { /* read-only in this version */ }
+      this.lightSource = undefined;
     }
     if (!want) return wrapped(...args);
     const prev = CONFIG.Canvas.lightSourceClass;
@@ -862,7 +862,7 @@ function installHooks() {
       // A light that became (or stopped being) a spotlight part: redraw its controls.
       if (isSpotPart(doc)) peelAmbientLight(doc.object);
       else if (lightKind(doc) === "point") unpeelLight(doc.object);
-      try { doc.object.renderFlags?.set?.({ refresh: true }); } catch { /* not in this version */ }
+      doc.object.renderFlags.set({ refresh: true });
       canvas.perception.update({ refreshLighting: true, refreshVision: true });
     }
     scheduleOverlay();

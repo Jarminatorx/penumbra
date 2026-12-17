@@ -457,7 +457,7 @@ function canvasTexture(draw, w, h, mip = true, mirror = false, clamp = false) {
 
 /** Once an image has loaded: lighting again, so lights pick it up. */
 function refreshLights() {
-  try { canvas?.perception?.update?.({ initializeLighting: true }); } catch { /* no canvas */ }
+  canvas.perception.update({ initializeLighting: true });
 }
 
 async function loadCustom(path) {

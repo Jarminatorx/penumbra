@@ -1028,7 +1028,7 @@ function markFieldDirty(walls = true) {
   fieldState.dirty = true;
   if (walls) fieldState.wallsDirty = true;
   fieldState.look = null;
-  if (state.sources.size) { clearSources(); try { canvas.perception?.update?.({ refreshLighting: true }); } catch { /* no canvas */ } }
+  if (state.sources.size) { clearSources(); canvas.perception.update({ refreshLighting: true }); }
 }
 
 function ensureField() {
@@ -1895,7 +1895,7 @@ function buildSimple() {
   placeSimple();
   if (canvas?.masks?.vision) canvas.masks.vision.renderDirty = true;
   // What players see and explore follows (once per plan; easing marks the vision dirty each frame).
-  try { canvas.perception?.update?.({ refreshVision: true }); } catch { /* no canvas */ }
+  canvas.perception.update({ refreshVision: true });
 }
 
 /** Each frame: ease the shown lifts toward their targets (only the lift numbers change). */
@@ -1910,7 +1910,7 @@ function simpleTick() {
       if ([...simpleState.shown.values()].some(s => s.cur <= 0 && s.target <= 0)) {
         for (const [k, s] of simpleState.shown) if (s.cur <= 0 && s.target <= 0) simpleState.shown.delete(k);
         buildSimple();
-      } else try { canvas.perception?.update?.({ refreshVision: true }); } catch { /* no canvas */ }
+      } else canvas.perception.update({ refreshVision: true });
     }
     return;
   }
@@ -1989,7 +1989,7 @@ function destroySimple() {
   if (seeGeom !== geom) seeGeom?.destroy();
   if (had) {
     if (canvas?.masks?.vision) canvas.masks.vision.renderDirty = true;
-    try { canvas.perception?.update?.({ refreshVision: true }); } catch { /* no canvas */ }
+    canvas.perception.update({ refreshVision: true });
   }
 }
 

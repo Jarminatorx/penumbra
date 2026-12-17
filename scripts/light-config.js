@@ -215,10 +215,7 @@ function minimalTargetSheet(app, root, kind) {
   // Only the Basic tab: switch to it, then hide the tab bar and the other tabs.
   const basicLink = content.querySelector('nav [data-tab="basic"]');
   const basic = content.querySelector('.tab[data-tab="basic"]');
-  if (basic && !basic.classList.contains("active")) {
-    try { app.changeTab?.("basic", basicLink?.dataset.group ?? basic.dataset.group ?? "sheet"); } catch { /* older API */ }
-    if (!basic.classList.contains("active")) basicLink?.click();
-  }
+  if (basic && !basic.classList.contains("active")) app.changeTab("basic", basicLink?.dataset.group ?? basic.dataset.group ?? "sheet");
   for (const nav of content.querySelectorAll("nav.tabs, nav.sheet-tabs, nav[data-group]")) nav.classList.add("pn-target-hide");
   for (const tab of content.querySelectorAll(".tab[data-tab]")) if (tab.dataset.tab !== "basic") tab.classList.add("pn-target-hide");
 }
@@ -736,7 +733,7 @@ function moveGrading(app, content, basic) {
   const group = adv.dataset.group ?? "sheet";
   for (const nav of content.querySelectorAll('[data-tab="advanced"]')) if (!nav.classList.contains("tab")) nav.classList.add("pn-hidden-tab");
   adv.classList.add("pn-hidden-tab");
-  if (adv.classList.contains("active")) { try { app.changeTab?.("basic", group); } catch { /* older API */ } }
+  if (adv.classList.contains("active")) app.changeTab("basic", group);
   return fs;
 }
 
