@@ -176,11 +176,7 @@ export async function run(lightOrDoc) {
 
 /** The dropped data, if it's a Macro: its uuid. */
 function droppedMacro(event) {
-  let data = null;
-  try {
-    const TE = foundry.applications?.ux?.TextEditor?.implementation ?? globalThis.TextEditor;
-    data = TE?.getDragEventData?.(event) ?? JSON.parse(event.dataTransfer?.getData("text/plain") || "null");
-  } catch { data = null; }
+  const data = foundry.applications.ux.TextEditor.implementation.getDragEventData(event);
   if (data?.type !== "Macro") return null;
   return data.uuid ?? (data.id ? `Macro.${data.id}` : null);
 }

@@ -39,7 +39,7 @@
  * and hints (Penumbra's sections are still there).
  */
 
-import { MODULE_ID, lightKind, lightLabels, visualized, setVisualized, wrapPath, markInteracting, lookOnlyChange } from "./shared.js";
+import { MODULE_ID, lightKind, lightLabels, visualized, setVisualized, wrapPath, markInteracting, lookOnlyChange, errorOnce } from "./shared.js";
 import * as softShadows from "./soft-shadows.js";
 import * as presets from "./presets.js";
 import * as macros from "./macros.js";
@@ -268,7 +268,7 @@ function renameSheet(app, root, kind) {
  */
 const sessions = new Map();   // app -> { doc, snapshot, preview, submitted, root }
 
-const clone = o => { try { return structuredClone(o); } catch { return JSON.parse(JSON.stringify(o ?? null)); } };
+const clone = o => structuredClone(o);
 /** The light's saved data (its source; a plain copy of its own fields when it has none). */
 function docSource(doc) {
   const src = doc?._source ?? (typeof doc?.toObject === "function" ? doc.toObject() : null);
@@ -336,7 +336,8 @@ const LOOK_ONLY = new RegExp(`^(config\\.(color|alpha|luminosity|saturation|cont
  */
 function previewLocally(session, name, value) {
   const doc = session.doc;
-  if (typeof doc?.updateSource !== "function" || !doc.object || !foundry.utils?.expandObject) return false;
+  if (!doc.object) return false;
+  // A half-typed value fails validation: not previewed until it's whole.
   try { doc.updateSource(foundry.utils.expandObject({ [name]: value })); }
   catch { return false; }
   session.local.add(name);
@@ -1078,10 +1079,13 @@ function lightMover() {
     controlled: () => (canvas.lighting?.controlled ?? []).map(l => l.document),
     isDirectional: d => directional.isActive() && effectiveKind(d) === "directional",
     altitudeOf: d => Number(d.flags?.[MODULE_ID]?.directional?.altitude) || 45,
-    rotationOf: d => { try { return directional.currentRotation(d); } catch { return Number(d.rotation) || 0; } },
+    rotationOf: d => {
+      try { return directional.currentRotation(d); }
+      catch (err) { errorOnce("light-config.rotation", "a directional light's turn couldn't be read; keys turn it from its saved rotation", err); return Number(d.rotation) || 0; }
+    },
     snapMode: () => snapMode(),
     size: () => Number(canvas.dimensions?.size) || 100,
-    snap: p => { try { return canvas.lighting.getSnappedPoint(p); } catch { return null; } },
+    snap: p => canvas.lighting.getSnappedPoint(p),
     flagPath: `flags.${MODULE_ID}.directional.altitude`,
     update: updates => canvas.scene.updateEmbeddedDocuments("AmbientLight", updates).catch(err => console.error(MODULE_ID, err))
   });

@@ -60,11 +60,8 @@ function show(v, el) {
 export function defaultFor(doc, name, el) {
   if (el?.type === "number" && el.placeholder) return { value: null };
   if (name.startsWith("config.") || name === "walls" || name === "vision") {
-    let v;
-    try {
-      const field = doc?.constructor?.schema?.getField?.(name);
-      v = typeof field?.initial === "function" ? field.initial() : field?.initial;
-    } catch { v = undefined; }
+    const field = doc.constructor.schema.getField(name);
+    let v = typeof field?.initial === "function" ? field.initial() : field?.initial;
     if (v === undefined && name.startsWith("config.")) v = dig(presets._test.BASE_CONFIG, name.slice(7));
     if (v === undefined && (name === "walls" || name === "vision")) v = name === "walls";
     return v === undefined ? null : { value: v };

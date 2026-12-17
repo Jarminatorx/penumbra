@@ -21,7 +21,7 @@
  * - Import / Export: your presets as a JSON file.
  */
 
-import { MODULE_ID, lightKind } from "./shared.js";
+import { MODULE_ID, lightKind, errorOnce } from "./shared.js";
 import { exampleUuid } from "./macros.js";
 
 const DIR = "penumbra-presets";
@@ -229,27 +229,25 @@ export async function userPresets({ fresh = false } = {}) {
     // Look before fetching: a world with no presets of its own yet has no file, and a 404 is
     // logged by the browser however it's caught. (Browsing needs the File Browser permission;
     // without it, just try the fetch.)
-    const FP = filePicker();
-    if (FP?.browse) {
-      let listed = null;
-      try { listed = await FP.browse("data", DIR); } catch { listed = { files: [] }; }
-      if (!(listed?.files ?? []).some(f => decodeURIComponent(String(f)).endsWith(`/${FILE}`) || String(f) === FILE)) { cache = []; return cache; }
+    if (game.user.can("FILES_BROWSE")) {
+      const listed = await filePicker().browse("data", DIR);
+      if (!listed.files.some(f => decodeURIComponent(String(f)).endsWith(`/${FILE}`) || String(f) === FILE)) { cache = []; return cache; }
     }
     const res = await fetch(`${DIR}/${FILE}?v=${Date.now()}`, { cache: "no-store" });
     const json = res.ok ? await res.json() : null;
     cache = Array.isArray(json?.presets) ? json.presets.filter(p => p && typeof p.name === "string") : [];
-  } catch { cache = []; }
+  } catch (err) { cache = []; errorOnce("presets.read", `your presets (${DIR}/${FILE}) can't be read; only the built-in presets are listed`, err); }
   return cache;
 }
 
 function filePicker() {
-  return foundry.applications?.apps?.FilePicker?.implementation ?? globalThis.FilePicker;
+  return foundry.applications.apps.FilePicker.implementation;
 }
 
 /** Write your presets back to the Data folder (GM). */
 export async function saveUserPresets(list) {
   const FP = filePicker();
-  if (!FP?.upload) throw new Error("no FilePicker");
+  // Foundry throws when the folder exists; any other failure shows at the upload.
   try { await FP.createDirectory("data", DIR); } catch { /* exists */ }
   const file = new File([JSON.stringify({ version: 1, presets: list }, null, 2)], FILE, { type: "application/json" });
   await FP.upload("data", DIR, file, {}, { notify: false });
@@ -274,26 +272,17 @@ async function storePresets(add) {
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 async function askName(current) {
-  const DialogV2 = foundry.applications?.api?.DialogV2;
-  if (DialogV2?.prompt) {
-    try {
-      return await DialogV2.prompt({
-        window: { title: L("SaveTitle") },
-        content: `<div class="form-group"><label>${L("Name")}</label><input type="text" name="pnPresetName" value="${esc(current)}" autofocus></div>`,
-        ok: { label: L("Save"), callback: (event, button) => button.form.elements.pnPresetName.value.trim() }
-      });
-    } catch { return null; }   // closed
-  }
-  return globalThis.prompt?.(L("Name"), current ?? "")?.trim() ?? null;
+  return foundry.applications.api.DialogV2.prompt({
+    window: { title: L("SaveTitle") },
+    content: `<div class="form-group"><label>${L("Name")}</label><input type="text" name="pnPresetName" value="${esc(current)}" autofocus></div>`,
+    ok: { label: L("Save"), callback: (event, button) => button.form.elements.pnPresetName.value.trim() },
+    rejectClose: false
+  });
 }
 
 async function confirmDelete(name) {
-  const DialogV2 = foundry.applications?.api?.DialogV2;
-  if (DialogV2?.confirm) {
-    try { return await DialogV2.confirm({ window: { title: L("DeleteTitle") }, content: `<p>${F("DeleteConfirm", { name: esc(name) })}</p>` }); }
-    catch { return false; }
-  }
-  return globalThis.confirm?.(F("DeleteConfirm", { name })) ?? false;
+  const yes = await foundry.applications.api.DialogV2.confirm({ window: { title: L("DeleteTitle") }, content: `<p>${F("DeleteConfirm", { name: esc(name) })}</p>`, rejectClose: false });
+  return yes === true;
 }
 
 function pickFile() {

@@ -275,8 +275,7 @@ export function addSheetRow(host, doc) {
   row.addEventListener("dragover", ev => ev.preventDefault());
   row.addEventListener("drop", ev => {
     ev.preventDefault();
-    let data;
-    try { data = JSON.parse(ev.dataTransfer?.getData("text/plain") || "{}"); } catch { return; }
+    const data = foundry.applications.ux.TextEditor.implementation.getDragEventData(ev);
     const id = tokenIdFromDrop(data, doc.parent);
     if (!id) return;
     if (!select.querySelector(`option[value="${id}"]`)) select.insertAdjacentHTML("beforeend", `<option value="${esc(id)}">${esc(doc.parent.tokens.get(id).name ?? id)}</option>`);

@@ -44,7 +44,7 @@
  * Shader side: projection.js (injectGobo); this file only picks the texture
  * and the map.
  */
-import { MODULE_ID, lightKind, wrapPath, softHooks, applyFilterLevel } from "./shared.js";
+import { MODULE_ID, lightKind, wrapPath, softHooks, applyFilterLevel, errorOnce } from "./shared.js";
 import { projMap, goboShaderFor, setGoboUniforms } from "./projection.js";
 import * as fx from "../kit/fx.js";
 import { kit } from "./panel.js";
@@ -117,10 +117,8 @@ export function fittedHalves(a, b, cfg, aspect = 1) {
 /** A gobo image's shape (width / height): 1 for the built-ins and while a custom image loads. */
 export function imageAspect(cfg) {
   if (!cfg || cfg.image !== "custom") return 1;
-  try {
-    const ar = textures.get(`custom:${cfg.path}`)?.aspect;
-    return ar > 0 && Number.isFinite(ar) ? ar : 1;
-  } catch { return 1; }
+  const ar = textures.get(`custom:${cfg.path}`)?.aspect;
+  return ar > 0 && Number.isFinite(ar) ? ar : 1;
 }
 
 /** A light's gobo settings, or null when it has none. */
@@ -475,8 +473,8 @@ async function loadCustom(path) {
   let px = null;
   const texture = canvasTexture(ctx => {
     ctx.drawImage(src, 0, 0, W, H);
-    // Its pixels, to prepare copies from (a tainted image can't be read: it's shown as it is).
-    try { px = ctx.getImageData(0, 0, W, H).data; } catch { px = null; }
+    try { px = ctx.getImageData(0, 0, W, H).data; }
+    catch (err) { errorOnce(`gobo.pixels-${path}`, `gobo image ${path} can't be read (from another site without CORS?); it's shown as it is, never prepared`, err); }
   }, W, H);
   // Its own shape (Fit, 0.50.26): the copy is stretched to powers of two.
   return { texture, px, w: W, h: H, aspect: w / h };
@@ -509,7 +507,7 @@ function imageOf(cfg) {
         ctx.drawImage(src, 0, 0, 32, 32);
         averages.set(key, meanColour(ctx.getImageData(0, 0, 32, 32).data, 32, 32, 1));
       }
-    } catch { /* a tainted image: no tint */ }
+    } catch (err) { errorOnce(`gobo.mean-${cfg.path}`, `gobo image ${cfg.path} can't be read (from another site without CORS?); it tints nothing`, err); }
     refreshLights();
   }).catch(err => {
     entry.loading = false;
