@@ -1,4 +1,4 @@
-# Penumbra handoff (0.53.1, 2026-12-12)
+# Penumbra handoff (0.54.0, 2026-12-17)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
