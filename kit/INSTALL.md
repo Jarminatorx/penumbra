@@ -4,7 +4,7 @@ For the chat that maintains the module. You've been handed a new `kit/` folder (
 
 ## Always
 
-1. Replace the module's whole `kit/` folder with this one (since 1.7.0 it holds `preview.js`, since 1.8.0 `fx.js`, beside `kit.js`; `kit.js` imports them, so copy and zip all of it). Never edit anything inside `kit/`; it's maintained in a separate UI chat and copied into every module unchanged. If a change seems to need the kit, say so instead.
+1. Set the module's `panel-kit` dependency in `package.json` to the new tag, then run `npm install` and `npm run kit:sync`: it replaces the whole `kit/` folder (`kit.js` imports `preview.js` and `fx.js`, so zip all of it). Never edit anything inside `kit/`; it's maintained in a separate UI chat and copied into every module unchanged. If a change seems to need the kit, say so instead.
 2. Go through your module's checklist below. Every item is a check: if it's already there, leave it; if it's missing, add it. Items marked **Remove** are the reverse: if it's still there, take it out. Don't undo or rewrite anything else in the module.
 3. Bump `module.json`'s version, add a changelog line ("Panel kit <revision>: …", summarised from the revision list in `README.md`), and make sure `kit/` is in the release zip.
 4. Tell the user which checklist items you had to add, if any.
