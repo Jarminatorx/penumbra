@@ -102,7 +102,7 @@ function lookOnly(raw) {
   return out;
 }
 const hasLook = raw => !!raw && Object.entries(raw).some(([k, v]) => !OWN_ONLY.has(k) && v !== null && v !== undefined);
-const worldLook = () => { try { return game.settings.get(MODULE_ID, S("look")) ?? {}; } catch { return {}; } };
+const worldLook = () => game.settings.get(MODULE_ID, S("look"));
 const sceneLookOf = scene => scene?.flags?.[MODULE_ID]?.[SCENE_LOOK] ?? null;
 /** The look lights using defaults get in this scene (raw, not normalized). */
 function defaultLook(scene = canvas?.scene) {

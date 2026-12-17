@@ -16,7 +16,8 @@ globalThis.Hooks = {
 };
 Math.clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 Math.toRadians = d => d * Math.PI / 180;
-const settings = {};
+// Foundry's own performance mode (core.performanceMode), which Quality "auto" follows.
+const settings = { performanceMode: { value: 1 } };
 globalThis.game = {
   user: { isGM: true, id: "u1" },
   time: { worldTime: 0 },
@@ -154,7 +155,8 @@ const inside = (pts, x, y) => {
 
 /* ---------- run ---------- */
 const dir = await import("../scripts/directional.js");
-const { softHooks } = await import("../scripts/shared.js");
+const { softHooks, registerGeneralSettings } = await import("../scripts/shared.js");
+registerGeneralSettings();
 dir.registerSettings();
 dir.init();
 const api = dir.ready();

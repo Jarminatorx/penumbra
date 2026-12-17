@@ -1174,7 +1174,7 @@ function fineAt(grid, snap, point, mode) {
 let pendingSnap = null;
 function snapMode() {
   if (pendingSnap) return pendingSnap;
-  try { return game.settings.get(MODULE_ID, "lightConfig.dragSnap"); } catch { return "core"; }
+  return game.settings.get(MODULE_ID, "lightConfig.dragSnap");
 }
 function watchSnapSetting(root) {
   const sel = root?.querySelector?.(`[name="${MODULE_ID}.lightConfig.dragSnap"]`);

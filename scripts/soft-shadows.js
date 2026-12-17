@@ -2788,13 +2788,11 @@ export const _test = { KEY, eyeAt, revealEyes, tokenPictureCorners, syncSoftVisi
 
 /** A world that changed the old default bulb (a radius) gets it as a diameter, once (active GM). */
 function migrateBulb() {
-  try {
-    if (!game.user?.isGM || game.settings.get(MODULE_ID, S("bulbMigrated"))) return;
-    const old = Number(game.settings.get(MODULE_ID, S("lightSize")));
-    const tasks = [game.settings.set(MODULE_ID, S("bulbMigrated"), true)];
-    if (Number.isFinite(old) && old !== 0.25 && Number(game.settings.get(MODULE_ID, S("bulbSize"))) === 0.5) tasks.push(game.settings.set(MODULE_ID, S("bulbSize"), old * 2));
-    Promise.all(tasks).catch(err => console.error(`${MODULE_ID} | soft-shadows | bulb size migration`, err));
-  } catch { /* settings not ready */ }
+  if (!game.user.isGM || game.settings.get(MODULE_ID, S("bulbMigrated"))) return;
+  const old = game.settings.get(MODULE_ID, S("lightSize"));
+  const tasks = [game.settings.set(MODULE_ID, S("bulbMigrated"), true)];
+  if (old !== 0.25 && game.settings.get(MODULE_ID, S("bulbSize")) === 0.5) tasks.push(game.settings.set(MODULE_ID, S("bulbSize"), old * 2));
+  Promise.all(tasks).catch(err => console.error(`${MODULE_ID} | soft-shadows | bulb size migration`, err));
 }
 
 export function ready() {

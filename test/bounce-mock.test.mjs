@@ -23,7 +23,8 @@ globalThis.Hooks = {
   call: (k, ...a) => { for (const f of hooks[k] ?? []) f(...a); return true; },
   callAll: (k, ...a) => { for (const f of hooks[k] ?? []) f(...a); return true; }
 };
-const settings = new Map(), registered = {};
+// Foundry's own performance mode (core.performanceMode), which Quality "auto" follows.
+const settings = new Map([["performanceMode", 1]]), registered = {};
 globalThis.game = {
   settings: {
     register: (m, k, cfg) => { registered[k] = cfg; settings.set(k, cfg.default); },

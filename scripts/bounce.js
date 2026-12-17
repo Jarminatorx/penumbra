@@ -83,7 +83,7 @@ export const isActive = () => active;
 const LOOK = ["strength", "floorBlend", "toe", "spread"];
 const KINDS = { directional: "directional", spot: "spot", point: "point", token: "tokens" };
 // The settings window's unsaved value first (live preview).
-const worldGet = k => { try { return previewedSetting(S(k)); } catch { return undefined; } };
+const worldGet = k => previewedSetting(S(k));
 const sceneBounce = () => canvas?.scene?.flags?.[MODULE_ID]?.[FLAG_KEY] ?? {};
 const given = v => v !== null && v !== undefined && v !== "";
 

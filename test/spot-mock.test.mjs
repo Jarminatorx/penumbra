@@ -21,7 +21,11 @@ globalThis.Hooks = {
   callAll: (n, ...a) => (hooks[n] ?? []).forEach(f => f(...a))
 };
 Math.clamp = (v, a, b) => Math.min(Math.max(v, a), b);
-const settings = {}, keybindings = {};
+// Penumbra's general settings and Foundry's performance mode, as this test has always run them.
+const settings = {
+  "general.debug": { value: false }, "general.quality": { value: "auto" }, performanceMode: { value: 1 },
+  "general.lightBlend": { value: 0 }, "general.brightnessAt": { value: 1 }
+}, keybindings = {};
 globalThis.game = {
   user: { isGM: true, id: "u1" },
   settings: {

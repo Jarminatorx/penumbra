@@ -46,8 +46,7 @@ export const getSetting = key => game.settings.get(MODULE_ID, key);
 
 /** How much lights add up (general.lightBlend, the settings window's unsaved value first): 0 core … 1 eased. */
 export function lightBlend() {
-  let v = 0;
-  try { v = Number(previewedSetting("general.lightBlend")); } catch { /* not registered (tests) */ }
+  const v = Number(previewedSetting("general.lightBlend"));
   return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0;
 }
 
@@ -58,8 +57,7 @@ export function lightBlend() {
  * L × 4^(2v − 1), so Brightness 1 gives 4 × L (Multiplier 0.5: 2, twice the map's colours; 0.25: the map itself).
  */
 export function lightLevel(v) {
-  let L = 1;
-  try { L = Number(previewedSetting("general.brightnessAt")); } catch { /* not registered (tests) */ }
+  let L = Number(previewedSetting("general.brightnessAt"));
   if (!(L > 0)) L = 1;
   L = Math.min(1, L);
   v = Number(v);
@@ -184,8 +182,7 @@ export function placeCompanion(c, on = true) {
 
 /** Is a feature switched on for this world (its master toggle)? */
 export function featureOn(feature) {
-  try { return getSetting(`${feature}.enabled`) !== false; }
-  catch { return true; }
+  return getSetting(`${feature}.enabled`);
 }
 
 /* -------------------------------------------- */
@@ -215,13 +212,9 @@ const FROM_PERFORMANCE_MODE = { 0: 2, 1: 3, 2: 4, 3: 5 };
 
 /** This client's quality level, 1–5. */
 export function qualityLevel() {
-  let v = "auto";
-  try { v = getSetting("general.quality"); } catch { /* not registered (tests) */ }
-  const n = Number(v);
+  const n = Number(getSetting("general.quality"));
   if (n >= 1 && n <= 5) return Math.round(n);
-  let mode = null;
-  try { mode = game.settings.get("core", "performanceMode"); } catch { /* none */ }
-  return FROM_PERFORMANCE_MODE[mode] ?? 3;
+  return FROM_PERFORMANCE_MODE[game.settings.get("core", "performanceMode")];
 }
 /*
  * Interacting: while the GM drags a light sheet slider (or anything else that
@@ -269,7 +262,7 @@ export const quality = () => {
 
 /** Is debug mode on (this client, every feature)? */
 export function debugOn() {
-  try { return !!getSetting("general.debug"); } catch { return false; }
+  return getSetting("general.debug") === true;
 }
 
 /* -------------------------------------------- */
