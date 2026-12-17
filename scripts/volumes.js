@@ -306,9 +306,10 @@ function lightData(light, kind) {
 }
 
 /**
- * The walls that stop a spotlight's beam in the air (0.50.13, volume-shader.js uWallSeg / uWallZ): those that stop
+ * The walls that stop a spotlight's beam in the air (volume-shader.js uWallSeg / uWallZ): those that stop
  * light (not open doors, not proximity walls, not one-way walls the lamp shines through), with their heights (Soft
- * Shadows' reading: Wall Profile, Slow Doors' moving parts, the default wall height; else the wall's own bounds).
+ * Shadows' reading: Wall Profile's, its Default Wall Height included, and Slow Doors' moving parts; else Wall
+ * Profile's own bounds).
  * None for a light that isn't stopped by walls.
  */
 function spotWalls(light, frame) {
@@ -660,7 +661,7 @@ function tokenCut(view, scale) {
     const bottom = Number(t.document?.elevation) || 0;
     const top = bottom + tokenHeight(t.document);
     // In the beam: the air over it, and the token lit (TOKEN_LIT). Under it (the beam passes over its head): the air
-    // over it as well, unlit. Over it (flying above the beam): none of the air (0.50.27).
+    // over it as well, unlit. Over it (flying above the beam): none of the air.
     let cover = 0, over = 0;
     for (const e of state.entries.values()) {
       if (!e.rect || !intersectRect([c.x - 1, c.y - 1, 2, 2], e.rect) || (e.maskPts && !insidePolygon(e.maskPts, c.x, c.y))) continue;

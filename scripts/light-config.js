@@ -904,7 +904,7 @@ function groupSettings(app, element) {
   if (!root) return;
   try { combineBounceKinds(root); } catch (err) { console.error(`${MODULE_ID} | bounce kinds row`, err); }
   try { watchSnapSetting(root); } catch (err) { console.error(`${MODULE_ID} | snapping setting`, err); }
-  // A player (0.50.33): the light panel's settings mean nothing to them, and their four rows (Quality, Debug, Soft
+  // A player: the light panel's settings mean nothing to them, and their four rows (Quality, Debug, Soft
   // shadows, Volumetrics) are one plain list, no headings.
   if (!game.user?.isGM) {
     for (const k of ["lightConfig.compact", "lightConfig.dragSnap"]) root.querySelector(`[name="${MODULE_ID}.${k}"]`)?.closest(".form-group")?.remove();

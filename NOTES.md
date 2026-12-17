@@ -6,13 +6,28 @@ Terms (shared with heightmap-elevation and slow-doors): **Wall** = WallDocument 
 
 Feature design and history before the merge stay in the standalone NOTES (`soft-shadows/NOTES.md`, `spot/NOTES.md`, `sun/NOTES.md`). This file covers the merged module.
 
+## 0.54.0 (Default Wall Height in Wall Profile; one span rule; one token height)
+
+Plan: `docs/plans/wall-profile-ownership.md`. Wall Profile stores wall and token heights and applies them to sight, movement and light sweeps. Penumbra holds light information, reads every height through Wall Profile's api, and compares a light's height range with those heights in one helper. Ships with the Unreleased items below.
+
+- **Default Wall Height is Wall Profile's** (its world setting `defaultWallHeight`, Wall Profile 0.8.0). Penumbra's `softShadows.wallHeight`, its slider, its live preview, its CSS rule and the `PENUMBRA.SoftShadows.DefaultWall.*` strings are gone; a world sets the height again in Wall Profile. Nothing is carried across.
+- `wallBounds(edge, floor, level)` passes the light's level to `getWallBounds(wall, { level })`; `docWallBounds` is folded into `rawWallBounds`. Callers with a light pass `source.level`; Bounce's field (no light) passes none, so Wall Profile uses the viewed level, as `levelBottom()` does.
+- **Behaviour change:** a wall with no top and no bottom counts the default from its level's floor. Before, it counted from the light's floor (a token light's elevation).
+- Soft Shadows (`wallEpoch++`, then `reinit`) and Bounce (`markFieldDirty(true)`) redraw on Wall Profile's `wallProfile.defaultWallHeightChanged` hook, through `onDefaultWallHeightChanged` in `compat/wall-profile.js`.
+- Adapter: `getWallBounds(wall, context)` returns `{ bottom, top, from }` (`wall-profile` or `full height`); `wallBoundsProvider` is gone. A wall with no parent passes an undefined scene, so Wall Profile falls back to the viewed one. An api that throws is logged once per name. `levelBase` is `baseElevation`.
+- **spanCover** (`shared.js`, re-exported by `soft-shadows.js`, because features don't import each other): `"none"`, `"partial"` or `"full"`, to within 1e-6. Soft Shadows' `lightEdges`, `edgesToSegments`, `blocksHeightless` and `roomSegments`, Directional's `reachPolygon` and `lowWallShadows`, and Bounce's doorways decide with it. A wall wholly below the floor is now `"none"` everywhere; `lightEdges` and `edgesToSegments` used to keep it.
+- **One token height:** `follow.tokenHeight` (Wall Profile's eye, else max(width, height) × grid distance). Volumetrics' `tokenCut` uses it, so a 2×1 token is 10 ft there (was 5); `eyeAt` returns elevation + that height.
+- Version notes are out of the comments in the functions this work touched.
+- **Tests:** soft-heights (spanCover at the tolerance edge, a heightBounds edge with Wall Profile off, the adapter, the default through a stubbed Wall Profile api), follow (a 2×1 token in `tokenHeight` and `tokenCut`), entry (no `softShadows.wallHeight`). soft-pixi and light-config edited to match; they need Playwright and stay unrun.
+- **Needs a look in Foundry:** Wall Profile's Default Wall Height at 10 with a flying token; a directional light over a wall with no top.
+
 ## Unreleased
 
 - **Heights come from Wall Profile** (`wall-profile`, formerly Enhanced Wall Height). Penumbra reads wall bounds, a token's eye and a level's floor only through `game.modules.get("wall-profile").api` (`getWallBounds`, `eye`, `floorAt`), asked for at each call. `scripts/compat/wall-profile.js` is the one file that talks to it; `compat/wall-bounds.js`, `compat/wall-height.js` and `compat/enhanced-wall-height.js` are gone.
 - **Wall Height is no longer read**: no `flags["wall-height"]`, no `globalThis.WallHeight`, no `Token#losHeight`. Scenes made for Wall Height load with full-height walls.
 - `module.json` recommends `wall-profile` in place of `wall-height`.
-- Without Wall Profile active, walls are full height, as before without Wall Height, and a token is its size × the grid tall (Follow's link height, a token light's bulb). Penumbra's own Default Wall Height still applies on top.
-- Default Wall Height's strings moved to `PENUMBRA.SoftShadows.DefaultWall.*`; the setting key (`softShadows.wallHeight`) and its saved value stay.
+- Without Wall Profile active, walls are full height, as before without Wall Height, and a token is its size × the grid tall (Follow's link height, a token light's bulb).
+- Default Wall Height left Penumbra in 0.54.0 (above): Wall Profile's setting now, and Penumbra keeps no setting key or strings for it.
 - `api.softShadows.diagnose()` reports `wallProfileModule` (was `wallHeightModule`); a wall's `bounds` reads `wall-profile` or `full height`.
 - **Tests:** soft-heights, soft-pixi, follow and elevated stub `game.modules.get("wall-profile")` with an api. The scene macros in `test/scenes/` save wall heights through `api.wallBoundsUpdate`.
 

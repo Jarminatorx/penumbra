@@ -394,15 +394,15 @@ function getSourceClass() {
 }
 
 /**
- * A directional light's lit area widened to where any of its disc reaches (0.50.38): the union of its parallel lit
+ * A directional light's lit area widened to where any of its disc reaches: the union of its parallel lit
  * area from the light's direction turned by ± its angular size (Soft Shadows' bulb), counting only walls as tall as
- * the sky (0.52.3). Kept while the light's direction, size and those walls stay the same. Null without ClipperLib.
+ * the sky. Kept while the light's direction, size and those walls stay the same. Null without ClipperLib.
  */
 function reachPolygon(source, dir, levelEdges, lit) {
   const C = globalThis.ClipperLib;
   const deg = Math.max(0, Number(softHooks.bulbOf?.(source)?.deg) || 0);
   if (!C || !(lit?.length >= 6)) return null;
-  // 0.52.3: only walls as tall as the sky stop it here. A wall with a top (Wall Profile) casts a finite shadow, which
+  // Only walls as tall as the sky stop it here. A wall with a top (Wall Profile) casts a finite shadow, which
   // Soft Shadows' mask draws; counted here it cut what tokens see off in a long strip behind it, out to the scene's
   // edge (seen only where Bounce's lift happened to show it). As Wall Profile's own rule: a light above a wall's top
   // isn't stopped by it.
@@ -442,7 +442,7 @@ function reachPolygon(source, dir, levelEdges, lit) {
 }
 
 /**
- * The short shadows of walls that don't reach the sky (0.52.4), along the light's own direction: each a quad from
+ * The short shadows of walls that don't reach the sky, along the light's own direction: each a quad from
  * the wall, height ÷ tan(altitude) long (a raised wall's starts where light passes under it), with its bounding box.
  * What counts as lit for the rules (a token seen) leaves them out, as drawn; the reach (reachPolygon) only knows the
  * walls as tall as the sky. A cheat: only the light's own direction, so a point in a short shadow's soft edge counts
@@ -466,7 +466,7 @@ function lowWallShadows(source, dir, levelEdges) {
     const q = [sg.ax + tx * near, sg.ay + ty * near, sg.bx + tx * near, sg.by + ty * near, sg.bx + tx * far, sg.by + ty * far, sg.ax + tx * far, sg.ay + ty * far];
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (let k = 0; k < 8; k += 2) { x0 = Math.min(x0, q[k]); x1 = Math.max(x1, q[k]); y0 = Math.min(y0, q[k + 1]); y1 = Math.max(y1, q[k + 1]); }
-    // 0.52.7: the shadow's top falls by `slope` (elevation per px) from the wall's top, its bottom (a raised wall:
+    // The shadow's top falls by `slope` (elevation per px) from the wall's top, its bottom (a raised wall:
     // light passes under) from the wall's bottom, with distance along the light (d, px from the wall's line).
     out.push({ q, box: [x0, y0, x1, y1], ax: sg.ax, ay: sg.ay, ex: sg.bx - sg.ax, ey: sg.by - sg.ay, tx, ty, slope: tanAlt / ppu, top, bottom });
   });

@@ -101,7 +101,7 @@ export function registerSettings() {
     scope: "client", config: true, type: Boolean, default: true,
     onChange: reinit
   });
-  // The default bulb's diameter (0.27.0). lightSize (a radius, before) stays registered, hidden: a world
+  // The default bulb's diameter. lightSize (a radius, before) stays registered, hidden: a world
   // that changed it gets its diameter once (ready()).
   game.settings.register(MODULE_ID, S("bulbSize"), {
     name: "PENUMBRA.SoftShadows.LightSize.Name",
@@ -119,7 +119,7 @@ export function registerSettings() {
     range: { min: 0, max: 20, step: 0.1 },
     onChange: reinit
   });
-  // Shadow Darkness is gone (0.52.0: shadows are all of a light's light kept out; Shadow Tint lifts them instead).
+  // Shadow Darkness is gone (shadows are all of a light's light kept out; Shadow Tint lifts them instead).
   // Kept registered, hidden, for the migration from the standalone module (it writes it).
   game.settings.register(MODULE_ID, S("shadowStrength"), { scope: "world", config: false, type: Number, default: 1 });
   // Keybindings can only be registered during init; inert while the feature is off.
@@ -164,14 +164,14 @@ export function init() {
   softHooks.hardShapeOf = source => source?.[KEY]?.hardShape?.points ?? null;
   // For Directional: is this light softened (else it counts door panels with heights itself)?
   softHooks.isSoft = source => { try { return shouldSoften(source); } catch { return false; } };
-  // For gobos (0.38): a softened light's bulb, as set (no Breathe): { px } (a radius) for lamps and spotlights,
+  // For gobos: a softened light's bulb, as set (no Breathe): { px } (a radius) for lamps and spotlights,
   // { deg } (an angular radius) for directional lights. Null when its shadows aren't soft.
   softHooks.bulbOf = source => {
     try {
       if (!source?.data || !shouldSoften(source)) return null;
       const cfg = lightConfig(source, { still: true });
       if (angularSize(source)) return { deg: cfg.size };
-      // 0.50.34: and its height above its floor (px; null without one), for how a gobo softens with distance.
+      // And its height above its floor (px; null without one), for how a gobo softens with distance.
       const hz = lightHeights(source);
       const h = hz?.z != null ? (hz.z - hz.floor) * pxPerUnit() : null;
       return { px: Math.min(cfg.size * canvas.dimensions.size, 0.95 * sourceRadius(source)), h: h > 0 ? h : null };
@@ -183,7 +183,7 @@ export function init() {
   };
   // For Bounce: when an edge last moved or appeared (any module, any cause), to wait for walls to settle.
   softHooks.edgesMovedAt = () => edgeMotion.lastMoved;
-  // For Bounce (0.52.0): a light's Shadow Tint, the sheet's live preview first ("" none).
+  // For Bounce: a light's Shadow Tint, the sheet's live preview first ("" none).
   softHooks.shadowTintOf = source => { try { return lightConfig(source).tint ?? ""; } catch { return ""; } };
   active = true;
 }
@@ -720,7 +720,7 @@ function patchLightSource() {
  */
 const lightTest = { elevation: null, log: false };
 /**
- * The eye of the token Foundry is testing a point of (0.52.8: Foundry v14 tests a token at its elevation + half its
+ * The eye of the token Foundry is testing a point of (Foundry v14 tests a token at its elevation + half its
  * own height, e.g. 2.5 ft for a 1x1 token on a 5 ft grid, never at its feet): the token whose footprint holds the point
  * and whose height span holds the elevation; its eye is its elevation + its height (Wall Profile's, else its size).
  * None: the elevation as given.
@@ -1818,7 +1818,7 @@ function lightEdges(source, heights, spec) {
       const own = edgeHeightBounds(e);
       if (!own || have.has(e) || !e?.a || !e?.b) continue;
       // Edges that let light through (Slow Doors 1.42+ places glass pieces that block nothing, carrying
-      // edge.lightFilter): not shadows. Before 0.34.2 every heightBounds edge was taken as stopping light.
+      // edge.lightFilter): not shadows.
       if (passesLight(e) || (e.light ?? 0) === (SENSE().NONE ?? 0)) continue;
       if (heights?.z == null && !blocksHeightless(own, heights?.floor ?? 0)) continue;
       if (segDist(spec.x, spec.y, e.a.x, e.a.y, e.b.x, e.b.y) >= spec.range) continue;
@@ -2014,7 +2014,7 @@ function buildWallCache(segments, sig, { dynamic = false } = {}) {
 }
 
 /*
- * Rooms (0.50.37): which closed places seal a light out, from every wall on its level that stops it completely, not
+ * Rooms: which closed places seal a light out, from every wall on its level that stops it completely, not
  * only the walls in its reach. A room bigger than a light's reach had its far side missing from the light's own wall
  * graph, so it never counted as closed, and the light's shadow darkness let its share (and its gobo) into it, and on
  * through the next wall. Built once per set of walls (and light height), shared by every light; walls cut where they
@@ -2166,7 +2166,7 @@ function updateMask(source) {
   // A far light's parallel rays (see segmentOcclusion): [x, y, distance], or none.
   const farDir = spec.hull && spec.farDir ? spec.farDir : null;
   const loc = locateLight(cache.graph, x, y);
-  // Closed rooms from the whole level (0.50.37): the fill (sealed off: no light at all) comes from these.
+  // Closed rooms from the whole level: the fill (sealed off: no light at all) comes from these.
   let rooms = null;
   try { rooms = roomCacheFor(source, heights, spec); } catch (err) { logOnce("rooms", `rooms failed: ${err.message}`); }
   if (st.rooms !== rooms) { if (st.rooms) st.rooms.users--; if (rooms) rooms.users++; st.rooms = rooms; }
@@ -2188,7 +2188,7 @@ function updateMask(source) {
   const texels = new Float32Array([tw, th]);
   // Where the mask sits in the light's own vUvs (its bounding square).
   const r = sourceRadius(source), sx = source.data.x - r, sy = source.data.y - r;
-  // 0.50.41: the light's layers move to a new mask rect when the mask is drawn there (drawMask), not before: a
+  // The light's layers move to a new mask rect when the mask is drawn there (drawMask), not before: a
   // view-following mask refit on a pan was read at its new place a frame before it was drawn (shadows jumped).
   const uvRect = new Float32Array([(rx - sx) / (2 * r), (ry - sy) / (2 * r), rw / (2 * r), rh / (2 * r)]);
   if (!st.uvRect || !st.drawnKey) st.uvRect = uvRect;

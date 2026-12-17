@@ -1498,7 +1498,7 @@ export function buildSceneSection(scene, ui) {
 /* -------------------------------------------- */
 
 export function init() {
-  // Tokens in Simple's lifted shade count as lit (0.51.10): Foundry asks this for each token it may show.
+  // Tokens in Simple's lifted shade count as lit: Foundry asks this for each token it may show.
   wrapPath("foundry.canvas.groups.EffectsCanvasGroup.prototype.testInsideLight", function (wrapped, point, ...rest) {
     const lit = wrapped(point, ...rest);
     if (lit || !active || !point) return lit;
@@ -1515,7 +1515,7 @@ export function init() {
     if (isLookOnly()) return out;
     if (lightKind(doc) === "directional" && isOrbiting(doc) && !this.isPreview) schedule(orbitThrottle());
     else if (lightKind(doc) === "directional" || bounceFlags(doc).on || state.sources.size) schedule();
-    // Shadow Tint (0.52.0): a tinted light (or one that was) replans Simple.
+    // Shadow Tint: a tinted light (or one that was) replans Simple.
     else if (simpleMode() && (softHooks.shadowTintOf?.(this.lightSource) || simpleState.tintLights?.has(`AmbientLight.${doc.id}`))) schedule();
     return out;
   }, path => console.error(`${MODULE_ID} | bounce | can't patch ${path}: not found`));
@@ -1703,7 +1703,7 @@ function rebuildSimple() {
       let lit, circle = null;
       let tk = performance.now();
       if (e.kind === "directional") {
-        // Kept while the light and walls stay the same (0.51.9: a lamp moving replanned it every time).
+        // Kept while the light and walls stay the same, so a moving lamp doesn't replan it every frame.
         lit = fieldDirectionalLit(e, { stale: wallsBusyFor() > 0 }) ?? [];
       } else {
         const hard = softHooks.hardShapeOf?.(e.source) ?? e.source.shape?.points;
@@ -1716,7 +1716,7 @@ function rebuildSimple() {
       }
       const litC = litCells(simpleState.grid, lit);
       tm.lit += performance.now() - tk; tk = performance.now();
-      // This light's own reach map (0.51.8), at its Spread, out to where it's as good as nothing (8 halvings).
+      // This light's own reach map, at its Spread, out to where it's as good as nothing (8 halvings).
       const half = REACH.half * g * spreadOf(cfg);
       const nearMap = nearness(simpleState.grid, null, half, simpleState.ids, 8 * half, litC);
       simpleState.nearMaps.set(e.key, nearMap);
@@ -1731,7 +1731,7 @@ function rebuildSimple() {
       }
     } catch (err) { console.error(`${MODULE_ID} | bounce | failed to plan ${e.key}`, err); }
   }
-  // Shadow Tint (0.52.0): a flat colour in the places a light reaches (a directional light: the areas it lands in; a
+  // Shadow Tint: a flat colour in the places a light reaches (a directional light: the areas it lands in; a
   // lamp: within its radius, round walls). Look only (not lit for the rules), no door glows.
   for (const e of tinted) {
     try {
@@ -1749,7 +1749,7 @@ function rebuildSimple() {
         if (!(r > 0)) continue;
         const hard = softHooks.hardShapeOf?.(e.source) ?? e.source.shape?.points;
         const litC = hard?.length >= 6 ? litCells(simpleState.grid, [[...hard]]) : null;
-        // A spotlight (0.52.2): only its beam's pool (its range covered the whole map).
+        // A spotlight: only its beam's pool (its range covered the whole map).
         const mask = typeof e.source._penumbraPool === "function" ? poolMask(simpleState.grid, e.source, d.x, d.y, r) : null;
         const m = withinMap(simpleState.grid, d.x, d.y, r, simpleState.ids, litC, mask);
         simpleState.nearMaps.set(`tint.${e.key}`, m);
@@ -1763,7 +1763,7 @@ function rebuildSimple() {
     } catch (err) { console.error(`${MODULE_ID} | bounce | shadow tint failed for ${e.key}`, err); }
   }
   // Open doors: some of the lift on one side glows into the area behind.
-  // tints: Shadow Tint's fills instead of the bounce (0.52.2: a tint glows through an open door too, look only).
+  // tints: Shadow Tint's fills instead of the bounce (a tint glows through an open door too, look only).
   const liftAt = (area, x, y, tints = false) => {
     let lift = 0, spread = 0; const tint = [0, 0, 0];
     for (const e of entries) {
@@ -1775,7 +1775,7 @@ function rebuildSimple() {
     }
     return lift > 0 ? { lift: Math.min(SIMPLE.cap, lift), tint: tint.map(v => v / lift), spread: spread / lift } : null;
   };
-  // Only what stands on the floor closes a doorway (0.51.7): Slow Doors' wall over an open doorway (its lintel,
+  // Only what stands on the floor closes a doorway: Slow Doors' wall over an open doorway (its lintel,
   // raised: light passes under it) lies along the doorway too, and counted as shutting every door.
   const onFloor = w => spanCover(w, floorElev, Infinity) !== "none" && !(w.bottom > floorElev + 1e-6);
   const lightEdges = walls.light.filter(onFloor).map(({ ax, ay, bx, by }) => ({ ax, ay, bx, by }));
