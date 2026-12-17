@@ -180,6 +180,11 @@ export function placeCompanion(c, on = true) {
   box.addChildAt(c, box.children.indexOf(t));
 }
 
+/** Destroy a display object unless its container or the canvas already has (a PIXI Mesh throws on a second destroy). */
+export function destroyOnce(obj, options) {
+  if (!obj.destroyed) obj.destroy(options);
+}
+
 /** Is a feature switched on for this world (its master toggle)? */
 export function featureOn(feature) {
   return getSetting(`${feature}.enabled`);

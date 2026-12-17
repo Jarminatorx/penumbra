@@ -53,7 +53,7 @@ import {
   WEDGE_VERT, WEDGE_VERT_HULL, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
 } from "./soft-geometry.js";
 import {
-  MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, visualized, quality, debugOn, lightBlend, makeCompanion, placeCompanion, brightnessScale, applyFilterLevel, luminosityOf, spanCover
+  MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, visualized, quality, debugOn, lightBlend, makeCompanion, placeCompanion, brightnessScale, applyFilterLevel, luminosityOf, spanCover, destroyOnce
 } from "./shared.js";
 export { spanCover };
 
@@ -343,7 +343,7 @@ function installHooks() {
     wallCaches.clear();
     for (const c of roomCaches.values()) destroyCache(c);
     roomCaches.clear();
-    for (const e of softVision.meshes.values()) { try { e.mesh.destroy(); e.geometry.destroy(); } catch { /* gone with the vision */ } }
+    for (const e of softVision.meshes.values()) { destroyOnce(e.mesh); e.geometry.destroy(); }
     softVision.meshes.clear(); softVision.box = null; softVision.revealMeshes?.clear();
     wallEpoch++;
     edgeMotion.seen.clear(); edgeMotion.seeded = false;
@@ -984,13 +984,13 @@ function revealEyes(lights) {
       const uvs = corners && tex?._uvs?.uvsFloat32 ? new Float32Array(tex._uvs.uvsFloat32) : new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]);
       let e = softVision.revealMeshes.get(t);
       if (!e || e.mesh.destroyed || e.mesh.parent !== box) {
-        e?.mesh?.destroy?.();
+        if (e) { destroyOnce(e.mesh); e.geometry.destroy(); }
         softVision.revealProgram ??= PIXI.Program.from(REVEAL_VERT, REVEAL_FRAG, "penumbra-reveal-eyes");
         const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", pos, 2).addAttribute("aTextureCoord", uvs, 2).addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
         const mesh = new PIXI.Mesh(geometry, new PIXI.Shader(softVision.revealProgram, { uSampler: corners ? tex : PIXI.Texture.WHITE }));
         mesh.blendMode = blend;
         box.addChild(mesh);
-        e = { mesh };
+        e = { mesh, geometry };
         softVision.revealMeshes.set(t, e);
       } else {
         e.mesh.geometry.getBuffer("aVertexPosition").update(pos);
@@ -1002,7 +1002,8 @@ function revealEyes(lights) {
   }
   for (const [t, e] of softVision.revealMeshes) {
     if (keep.has(t)) continue;
-    try { e.mesh.destroy({ children: true }); e.mesh.geometry?.destroy(); } catch { /* gone */ }
+    destroyOnce(e.mesh);
+    e.geometry.destroy();
     softVision.revealMeshes.delete(t);
   }
   softVision.revealed = keep.size;
@@ -1088,7 +1089,7 @@ function patchFieldOutline() {
     return out;
   }, path => logOnce(`nopath-${path}`, `${path} not found; not wrapped`));
   // Selecting or releasing a light draws its outline again.
-  Hooks.on("controlAmbientLight", light => { try { light?.renderFlags?.set?.({ refreshField: true }); } catch { /* gone */ } });
+  Hooks.on("controlAmbientLight", light => light.renderFlags.set({ refreshField: true }));
 }
 
 /* -------------------------------------------- */

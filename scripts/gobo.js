@@ -544,7 +544,7 @@ function prune() {
   const old = [...prepared].filter(([k]) => !shown.has(k)).sort((a, b) => a[1].used - b[1].used);
   for (const [k, e] of old.slice(0, prepared.size - PREPARED_MAX)) {
     prepared.delete(k);
-    try { e.texture?.destroy?.(true); } catch { /* already gone */ }
+    e.texture?.destroy(true);
   }
 }
 

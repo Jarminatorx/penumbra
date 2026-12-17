@@ -584,7 +584,7 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
 {
   const earcut = require("earcut");
   class Geometry { constructor() { this.attrs = {}; } addAttribute(k, v, n) { this.attrs[k] = { v, n }; return this; } addIndex(i) { this.index = i; return this; } getBuffer(k) { const a = this.attrs[k]; return { data: a.v, update: d => { a.v = d; a.updated = true; } }; } destroy() { this.destroyed = true; } }
-  class Mesh { constructor(geometry, shader) { this.geometry = geometry; this.shader = shader; } destroy() { this.destroyed = true; } }
+  class Mesh { constructor(geometry, shader) { this.geometry = geometry; this.shader = shader; } destroy() { this.parent?.removeChild(this); this.destroyed = true; } }
   Object.assign(PIXI, { Geometry, Mesh, Shader: { from: (v, f, u) => ({ uniforms: u, v, f }) }, BLEND_MODES: { MAX_COLOR: 30, SCREEN: 3, ADD: 1 }, utils: { earcut: typeof earcut === "function" ? earcut : earcut.default } });
   const box = { children: [], addChild(m) { if (m.parent) m.parent.removeChild(m); this.children.push(m); m.parent = this; return m; }, removeChild(m) { this.children = this.children.filter(c => c !== m); m.parent = null; }, addChildAt(m, i) { if (m.parent) m.parent.removeChild(m); this.children.splice(i, 0, m); m.parent = this; } };
   canvas.effects.illumination = { lights: box };

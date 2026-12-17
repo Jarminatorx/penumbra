@@ -31,7 +31,7 @@
  * placeable and wall heights through softHooks.
  */
 
-import { MODULE_ID, makeLogger, readFlag, flagField, wrapPath, lightKind, softHooks, visualized, quality, qualityLevel, debugOn, isInteracting, isLookOnly, previewedSetting, liveSwitch, lightBlend, makeCompanion, placeCompanion, brightnessScale, pxPerUnit, spanCover, errorOnce } from "./shared.js";
+import { MODULE_ID, makeLogger, readFlag, flagField, wrapPath, lightKind, softHooks, visualized, quality, qualityLevel, debugOn, isInteracting, isLookOnly, previewedSetting, liveSwitch, lightBlend, makeCompanion, placeCompanion, brightnessScale, pxPerUnit, spanCover, errorOnce, destroyOnce } from "./shared.js";
 import * as geo from "./bounce-geometry.js";
 import { parallelLitPolygon } from "./directional-geometry.js";
 import { goboTint } from "./gobo.js";
@@ -432,7 +432,8 @@ function setLift(src, shaders) {
 function followMasks(source) {
   for (const src of state.sources.values()) {
     if (!src._penumbraBounce?.fade || (source && src._penumbraFrom !== source)) continue;
-    try { setLift(src); } catch { /* gone */ }
+    try { setLift(src); }
+    catch (err) { errorOnce("bounce.followMasks", "a bounce light's fade failed to follow its mask; it keeps the last one", err); }
   }
 }
 
@@ -724,8 +725,9 @@ function roomFrom(p, radius) {
 }
 
 function destroySource(src) {
-  try { src._penumbraForm?.texture?.destroy?.(true); src._penumbraForm = null; } catch { /* already gone */ }
-  try { src.destroy(); } catch (err) { console.error(MODULE_ID, err); }
+  src._penumbraForm?.texture.destroy(true);
+  src._penumbraForm = null;
+  try { src.destroy(); } catch (err) { errorOnce("bounce.destroySource", "a bounce light failed to destroy; it leaves the scene's lights anyway", err); }
   canvas.effects?.lightSources?.delete?.(src.sourceId);
 }
 
@@ -1016,7 +1018,7 @@ export const fieldMode = () => { const m = worldGet("method"); return m !== "roo
 export const simpleMode = () => worldGet("method") === "simple";
 
 /** The ticker fieldTick runs on (the canvas's, from canvasReady to teardown). */
-const fieldTicker = { on: null, remove() { try { this.on?.remove?.(fieldTick); } catch { /* gone */ } this.on = null; } };
+const fieldTicker = { on: null, remove() { this.on?.remove(fieldTick); this.on = null; } };
 
 /**
  * Something the field depends on changed: fed again on the next frame (paced while changes keep coming).
@@ -1046,10 +1048,10 @@ function ensureField() {
 }
 
 function destroyField() {
-  for (const k of ["mesh", "wallMesh", "colourMesh"]) { try { fieldState[k]?.destroy({ children: true }); } catch { /* gone */ } }
-  try { fieldState.field?.destroy(); } catch { /* gone */ }
-  try { fieldState.floorTex?.destroy(true); } catch { /* gone */ }
-  try { fieldState.fillCompanion?.parent?.removeChild(fieldState.fillCompanion); } catch { /* gone */ }
+  for (const k of ["mesh", "wallMesh", "colourMesh"]) if (fieldState[k]) destroyOnce(fieldState[k], { children: true });
+  fieldState.field?.destroy();
+  fieldState.floorTex?.destroy(true);
+  fieldState.fillCompanion?.parent?.removeChild(fieldState.fillCompanion);
   Object.assign(fieldState, { fillCompanion: null, mesh: null, wallMesh: null, colourMesh: null, field: null, floorTex: null, floorSrc: null, key: null, container: null, colourIn: null });
 }
 
@@ -1154,7 +1156,7 @@ function fieldFloor(f) {
   loadFloor();
   if (!floor.data) { f.setFloor(null); return; }
   if (fieldState.floorSrc !== floor.src || !fieldState.floorTex) {
-    try { fieldState.floorTex?.destroy(true); } catch { /* gone */ }
+    fieldState.floorTex?.destroy(true);
     fieldState.floorTex = PIXI.Texture.fromBuffer(new Uint8Array(floor.data.buffer.slice(0)), floor.w, floor.h, { scaleMode: PIXI.SCALE_MODES.LINEAR });
     fieldState.floorSrc = floor.src;
   }
@@ -1820,7 +1822,7 @@ function setNearTexture(order) {
   const grid = simpleState.grid, maps = simpleState.nearMaps;
   const lights = [...new Set(order.map(x => x.entry.light).filter(k => maps.has(k)))];
   for (const k of [...maps.keys()]) if (!lights.includes(k)) maps.delete(k);
-  try { simpleState.nearTex?.destroy(true); } catch { /* gone */ }
+  simpleState.nearTex?.destroy(true);
   simpleState.nearTex = null;
   const tiles = new Map(lights.map((k, i) => [k, i]));
   if (!grid || !lights.length) return tiles;
@@ -1885,7 +1887,9 @@ function buildSimple() {
   if (old) { simpleState.companion?.parent?.removeChild(simpleState.companion); simpleState.companion = null; old.parent?.removeChild(old); }
   if (oldSee) oldSee.parent?.removeChild(oldSee);
   const oldGeom = old?.geometry, oldSeeGeom = oldSee?.geometry;
-  try { old?.destroy(); oldSee?.destroy(); oldGeom?.destroy(); if (oldSeeGeom !== oldGeom) oldSeeGeom?.destroy(); } catch { /* gone */ }
+  for (const x of [old, oldSee]) if (x) destroyOnce(x);
+  oldGeom?.destroy();
+  if (oldSeeGeom !== oldGeom) oldSeeGeom?.destroy();
   simpleState.mesh = mesh; simpleState.see = see;
   simpleState.order = order; simpleState.ranges = b.ranges; simpleState.seeRanges = bs.ranges;
   placeSimple();
@@ -1980,8 +1984,9 @@ function destroySimple() {
   simpleState.companion = null;
   const m = simpleState.mesh, s = simpleState.see, geom = m?.geometry, seeGeom = s?.geometry;
   simpleState.mesh = null; simpleState.see = null; simpleState.order = []; simpleState.ranges = []; simpleState.seeRanges = [];
-  for (const x of [m, s]) if (x && !x.destroyed) { x.parent?.removeChild(x); try { x.destroy(); } catch { /* gone */ } }
-  try { geom?.destroy(); if (seeGeom !== geom) seeGeom?.destroy(); } catch { /* gone */ }
+  for (const x of [m, s]) if (x) destroyOnce(x);
+  geom?.destroy();
+  if (seeGeom !== geom) seeGeom?.destroy();
   if (had) {
     if (canvas?.masks?.vision) canvas.masks.vision.renderDirty = true;
     try { canvas.perception?.update?.({ refreshVision: true }); } catch { /* no canvas */ }
@@ -1993,7 +1998,7 @@ function resetSimple() {
   simpleState.shown.clear();
   simpleState.entries = [];
   destroySimple();
-  try { simpleState.nearTex?.destroy(true); } catch { /* gone */ }
+  simpleState.nearTex?.destroy(true);
   simpleState.nearTex = null; simpleState.nearMaps.clear();
 }
 
