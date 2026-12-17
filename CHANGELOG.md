@@ -4,3 +4,6 @@
 - Default Wall Height moved to Wall Profile; set it again there.
 - A wall with no top and no bottom now counts Default Wall Height from its level's floor. Before, it counted from the light's floor (a token light's elevation).
 - Volumetrics reads a token's height as Follow and Soft Shadows do: Wall Profile's height, else the larger of its width and height × the grid distance. A 2×1 token is now 10 ft tall against a spotlight's beam (was 5).
+- A failure is reported in the console once, with what Penumbra does instead, whether or not Debug is on. Before, most were dropped, and some showed only with Debug on.
+- Players without the File Browser permission see the world's own presets. Before, the folder check failed for them and the list came up empty.
+- A gobo image from another site without CORS is reported once; it shows as it is, as before.
