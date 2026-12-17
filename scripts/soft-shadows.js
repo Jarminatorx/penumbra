@@ -1573,15 +1573,13 @@ function litShape(source, hard, spec) {
  */
 function shapeLike(hard, points) {
   const Backend = hard.constructor;
-  let shape;
-  try { shape = new Backend(points); }
-  catch { shape = Object.create(Object.getPrototypeOf(hard)); }
+  const shape = new Backend(points);
   for (const [k, v] of Object.entries(hard)) {
     if (k === "points" || k === "bounds" || k === "_isPositive") continue;
-    try { shape[k] = v; } catch { /* read-only */ }
+    shape[k] = v;
   }
   shape.points = points;
-  try { if (Object.prototype.hasOwnProperty.call(hard, "bounds")) shape.bounds = shape.getBounds(); } catch { /* computed */ }
+  if (Object.hasOwn(hard, "bounds")) shape.bounds = shape.getBounds();
   return shape;
 }
 

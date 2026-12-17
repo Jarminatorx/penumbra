@@ -1221,7 +1221,7 @@ function followRadius(light) {
       const v = Number(c[k]);
       const el = s.root.querySelector(`[name="config.${k}"]`);
       if (!el || !Number.isFinite(v) || Number(el.value) === v) continue;
-      try { el.value = v; } catch { /* read-only */ }
+      el.value = v;
       for (const i of el.querySelectorAll?.("input") ?? []) i.value = v;
     }
   }

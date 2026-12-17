@@ -148,7 +148,7 @@ export function makeExposurePass({ lights, scene, add = lightBlend }) {
   p.lights = lights; p.scene = scene; p.add = add;
   p.sumScale = 1; p.stats = {}; p.eventMode = "none"; p._pnExposure = true;
   // First however the layer sorts its children (it has to clear Foundry's own overexposure before they draw).
-  for (const key of ["zIndex", "elevation", "sortLayer", "sort"]) { try { p[key] = -1e9; } catch { /* read-only */ } }
+  for (const key of ["zIndex", "elevation", "sortLayer", "sort"]) p[key] = -1e9;
   return p;
 }
 

@@ -605,7 +605,7 @@ function steadyRadius(light, needed) {
   if (prev && needed <= prev && needed >= prev / 2) return prev;
   const step = (canvas.dimensions?.size ?? 100) / 2;
   const r = Math.ceil((needed * 1.25) / step) * step;
-  try { light._penumbraRadius = r; } catch { /* sealed */ }
+  light._penumbraRadius = r;
   return r;
 }
 

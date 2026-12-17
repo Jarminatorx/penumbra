@@ -173,7 +173,7 @@ export function makeCompanion(target, uniform) {
 export function placeCompanion(c, on = true) {
   const t = c?.target, box = t?.parent;
   if (!on || !box || t.destroyed) { c?.parent?.removeChild(c); return; }
-  for (const k of ["zIndex", "sort", "elevation", "sortLayer"]) if (k in t && c[k] !== t[k]) { try { c[k] = t[k]; } catch { /* read-only */ } }
+  for (const k of ["zIndex", "sort", "elevation", "sortLayer"]) if (k in t && c[k] !== t[k]) c[k] = t[k];
   const i = box.children.indexOf(t);
   if (box.children[i - 1] === c) return;
   if (c.parent) c.parent.removeChild(c);
