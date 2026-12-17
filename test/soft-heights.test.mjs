@@ -175,6 +175,28 @@ check(/if \(edge\.heightBounds\) \{[\s\S]{0,200}if \(!heightEdges \|\| edge\.lig
     `eye from the token tested at its middle: a 12 ft giant 12, flying 10 ft + 5 = 15, a 2 ft one 2; no token there or out of its span: as given (${[giant, flyer, small, none, above]})`);
   delete canvas.tokens;
 }
+// spanCover: one rule for how much of a light's height range a wall covers, to within 1e-6.
+{
+  const { spanCover } = soft;
+  const c = (bottom, top, floor, z) => spanCover({ bottom, top }, floor, z);
+  check(c(10, 20, 0, 10) === "none" && c(10 - 1e-7, 20, 0, 10) === "none" && c(10 - 1e-5, 20, 0, 10) === "partial", "none: bottom at the bulb, to within 1e-6");
+  check(c(-5, 0, 0, 10) === "none" && c(-5, 1e-7, 0, 10) === "none" && c(-5, 1e-5, 0, 10) === "partial", "none: top at the floor, to within 1e-6");
+  check(c(-Infinity, -2, 0, 10) === "none", "none: a wall wholly below the floor");
+  check(c(0, 10, 0, 10) === "full" && c(1e-7, 10 - 1e-7, 0, 10) === "full" && c(-Infinity, Infinity, 0, 10) === "full", "full: floor to bulb, to within 1e-6");
+  check(c(1e-5, 10, 0, 10) === "partial" && c(0, 10 - 1e-5, 0, 10) === "partial", "partial: raised or low by more than 1e-6");
+  check(c(0, 1e9, 0, null) === "partial" && c(0, Infinity, 0, null) === "full" && c(0, Infinity, 0, Infinity) === "full", "z null or Infinity: full only for a top of Infinity");
+}
+
+// Slow Doors' heightBounds edges with Wall Profile off: a full-height panel stops a light with no height, a raised one doesn't.
+{
+  const active = wallProfile.active;
+  wallProfile.active = false;
+  const got = lightEdges(source, { z: null, floor: 0 }, spec).edges.map(e => e.id);
+  check(got.includes("sd.full") && !got.includes("sd.rise") && !got.includes("sd.above"), `Wall Profile off: only the full-height doorway edge (${got})`);
+  check(wallBounds(above, 0).top === Infinity && wallBounds(above, 0).bottom === 8, "Wall Profile off: an open heightBounds top is as tall as the sky");
+  wallProfile.active = active;
+}
+
 // The Wall Profile adapter: Advanced Vision off, a wall with no scene, an api that throws.
 {
   const WP = await import("../scripts/compat/wall-profile.js");

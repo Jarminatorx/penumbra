@@ -41,7 +41,7 @@
 import { projectedShaderFor, projMap, applyProjection, isAnimated, PATTERN_SQUARES } from "./projection.js";
 import { goboValues, directionalGoboFrame } from "./gobo.js";
 import { parallelLitPolygon } from "./directional-geometry.js";
-import { MODULE_ID, makeLogger, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized, stashRadius, restoreRadius, quality, debugOn } from "./shared.js";
+import { MODULE_ID, makeLogger, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized, stashRadius, restoreRadius, quality, debugOn, spanCover } from "./shared.js";
 import { peelLight, unpeelLight, placeIcon } from "./carrier.js";
 import { floorOf } from "./compat/wall-profile.js";
 
@@ -409,7 +409,7 @@ function reachPolygon(source, dir, levelEdges, lit) {
   const floor = levelBase(source);
   const full = edge => {
     const b = softHooks.wallBounds?.(edge, floor, source.level);
-    return !b || (b.bottom <= floor + 1e-6 && !Number.isFinite(b.top));
+    return !b || spanCover(b, floor, Infinity) === "full";
   };
   const angles = deg > 0.01 ? [dir.toLight, dir.toLight - deg, dir.toLight + deg] : [dir.toLight];
   const sets = angles.map(a => {
@@ -460,7 +460,7 @@ function lowWallShadows(source, dir, levelEdges) {
     const b = softHooks.wallBounds?.(used[i], floor, source.level);
     if (!b) return;
     const bottom = Number.isFinite(b.bottom) ? b.bottom : -Infinity, top = Number.isFinite(b.top) ? b.top : Infinity;
-    if (top <= floor || (bottom <= floor + 1e-6 && top === Infinity)) return;
+    if (spanCover({ bottom, top }, floor, Infinity) !== "partial") return;
     const near = Math.max(0, bottom - floor) * ppu / tanAlt, far = top === Infinity ? long : (top - floor) * ppu / tanAlt;
     if (!(far > near + 0.5)) return;
     const q = [sg.ax + tx * near, sg.ay + ty * near, sg.bx + tx * near, sg.by + ty * near, sg.bx + tx * far, sg.by + ty * far, sg.ax + tx * far, sg.ay + ty * far];

@@ -495,6 +495,18 @@ export function lightKind(doc) {
  */
 export const softHooks = { finishShapes: null, wallBounds: null, maskOf: null, hardShapeOf: null, edgesMovedAt: null, onMaskDrawn: null, isSoft: null, bulbOf: null };
 
+/**
+ * How much of a light's height range a wall covers: "none" (light passes over or under all of it), "full" (it
+ * stands from the floor to at least the bulb) or "partial" (a finite shadow). z null or Infinity asks for a wall
+ * as tall as the sky. Soft Shadows, Directional and Bounce all decide with this.
+ */
+export function spanCover({ bottom, top }, floor, z) {
+  const EPS = 1e-6, bulb = z ?? Infinity;
+  if (bottom >= bulb - EPS || top <= floor + EPS) return "none";
+  if (bottom <= floor + EPS && top >= bulb - EPS) return "full";
+  return "partial";
+}
+
 /** Pixels per scene distance unit (e.g. per foot); 20 (100 px per 5 ft) before a canvas exists. */
 export function pxPerUnit() {
   const d = globalThis.canvas?.dimensions;

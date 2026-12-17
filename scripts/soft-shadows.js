@@ -53,8 +53,9 @@ import {
   WEDGE_VERT, WEDGE_VERT_HULL, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
 } from "./soft-geometry.js";
 import {
-  MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, visualized, quality, debugOn, lightBlend, makeCompanion, placeCompanion, brightnessScale, applyFilterLevel, luminosityOf
+  MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, visualized, quality, debugOn, lightBlend, makeCompanion, placeCompanion, brightnessScale, applyFilterLevel, luminosityOf, spanCover
 } from "./shared.js";
+export { spanCover };
 
 const FEATURE = "softShadows";
 const LEGACY_ID = LEGACY_IDS.softShadows;
@@ -1714,7 +1715,7 @@ function edgeHeightBounds(edge) {
 
 /** Does a light with no height of its own stop at this edge? Only if it's as tall as its wall (else, like an open door, light passes). */
 function blocksHeightless(own, floor = 0) {
-  return own.bottom <= floor + 1e-6 && !Number.isFinite(own.top);
+  return spanCover(own, floor, Infinity) === "full";
 }
 
 /** A wall's bounds from its document. */
@@ -1786,8 +1787,7 @@ function lightEdges(source, heights, spec) {
     const x = spec.x, y = spec.y, r = spec.range;
     for (const e of level.values()) {
       if (!e?.a || !e?.b || have.has(e.id ?? `${e.a.x},${e.a.y},${e.b.x},${e.b.y}`)) continue;
-      const { top, bottom } = wallBounds(e, heights.floor, source.level);
-      if (!(top < heights.z || bottom > heights.floor) || !(bottom < heights.z) || isOpenDoor(e)) continue;
+      if (spanCover(wallBounds(e, heights.floor, source.level), heights.floor, heights.z) !== "partial" || isOpenDoor(e)) continue;
       if (segDist(x, y, e.a.x, e.a.y, e.b.x, e.b.y) >= r) continue;
       edges.push(e);
       low++;
@@ -1861,10 +1861,13 @@ function edgesToSegments(edges, from, heights, skipBounds = false, level) {
     if (own && heights?.z == null && !blocksHeightless(own, heights?.floor ?? 0)) continue;
     let topA = Infinity, topB = Infinity, botA = -Infinity, botB = -Infinity;
     if (heights?.z != null) {
-      const { bottom, top } = wallBounds(edge, heights.floor, level);
-      if (bottom >= heights.z) continue;                   // entirely above the light
-      if (top < heights.z) topA = topB = top * k;          // the bulb is above it: finite shadow
-      if (bottom > heights.floor) botA = botB = bottom * k; // hanging: light passes under it
+      const b = wallBounds(edge, heights.floor, level);
+      const cover = spanCover(b, heights.floor, heights.z);
+      if (cover === "none") continue;
+      if (cover === "partial") {
+        if (b.top < heights.z) topA = topB = b.top * k;          // the bulb is above it: finite shadow
+        if (b.bottom > heights.floor) botA = botB = b.bottom * k; // hanging: light passes under it
+      }
     }
     let oneWay = 0;
     if (edge.direction && typeof edge.orientPoint === "function") {
@@ -2037,8 +2040,7 @@ function roomSegments(source, heights, spec) {
     if (isDynamicEdge(e, now)) continue;
     const own = edgeHeightBounds(e);
     if (z != null) {
-      const { bottom, top } = wallBounds(e, floor, source.level);
-      if (!(bottom <= floor + 1e-6) || !(top >= z)) continue;   // light passes over or under it
+      if (spanCover(wallBounds(e, floor, source.level), floor, z) !== "full") continue;   // light passes over or under it
     } else if (own && !blocksHeightless(own, floor)) continue;
     if (known && e.id != null && !known.has(e.id) && !own && segDist(spec.x, spec.y, e.a.x, e.a.y, e.b.x, e.b.y) < spec.range) { ignored.push(e.id); continue; }
     segs.push({ ax: e.a.x, ay: e.a.y, bx: e.b.x, by: e.b.y });
