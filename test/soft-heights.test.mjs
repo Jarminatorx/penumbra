@@ -166,5 +166,26 @@ check(/if \(edge\.heightBounds\) \{[\s\S]{0,200}if \(!heightEdges \|\| edge\.lig
     `eye from the token tested at its middle: a 12 ft giant 12, flying 10 ft + 5 = 15, a 2 ft one 2; no token there or out of its span: as given (${[giant, flyer, small, none, above]})`);
   delete canvas.tokens;
 }
+// The Wall Profile adapter: Advanced Vision off, a wall with no scene, an api that throws.
+{
+  const WP = await import("../scripts/compat/wall-profile.js");
+  const api = wallProfile.api, scenes = [], contexts = [];
+  wallProfile.api = { ...api, heightsApply: scene => { scenes.push(scene); return scene?.off !== true; }, getWallBounds: (w, c) => { contexts.push(c); return { bottom: 1, top: 9 }; } };
+  const scene = { off: false };
+  let b = WP.getWallBounds({ parent: scene }, { level: "L" });
+  check(b.bottom === 1 && b.top === 9 && b.from === "wall-profile" && scenes.at(-1) === scene && contexts.at(-1)?.level === "L", "a wall in a scene: its scene asked, the context passed on, from Wall Profile");
+  WP.getWallBounds({ id: "loose" });
+  check(scenes.at(-1) === undefined && scenes.length === 2, "a wall with no parent: undefined passed, so Wall Profile falls back to the viewed scene");
+  scene.off = true;
+  b = WP.getWallBounds({ parent: scene });
+  check(b.bottom === -Infinity && b.top === Infinity && b.from === "full height", "Advanced Vision off: full height");
+  const errors = [], error = console.error;
+  console.error = (...a) => errors.push(a);
+  wallProfile.api = { ...api, eye: () => { throw new Error("broken"); } };
+  const t = { document: { elevation: 0, width: 1, height: 1 } };
+  check(WP.eyeOf(t) === null && WP.eyeOf(t) === null && errors.length === 1, `an api that throws: undefined each time, logged once (${errors.length})`);
+  console.error = error;
+  wallProfile.api = api;
+}
 console.log(fails ? `soft heights: ${fails} FAILED` : `soft heights: ${passes} passed`);
 process.exit(fails ? 1 : 0);

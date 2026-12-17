@@ -8,10 +8,16 @@ function api() {
   return mod?.active ? mod.api ?? null : null;
 }
 
+// Logged once per api name: some of these run for every wall in every frame.
+const failed = new Set();
 function call(name, ...args) {
   const fn = api()?.[name];
   if (typeof fn !== "function") return undefined;
-  try { return fn(...args); } catch { return undefined; }
+  try { return fn(...args); }
+  catch (err) {
+    if (!failed.has(name)) { failed.add(name); console.error(`penumbra | Wall Profile's api.${name} failed; walls count as full height`, err); }
+    return undefined;
+  }
 }
 
 export function isActive() {
@@ -19,27 +25,29 @@ export function isActive() {
 }
 
 // Wall Profile's Advanced Vision switch for the scene; off makes every wall full height.
-// A Wall Profile without heightsApply predates the switch, so its heights always apply.
+// An undefined scene lets Wall Profile fall back to the viewed one.
 function heightsApply(scene) {
-  return call("heightsApply", scene ?? globalThis.canvas?.scene) !== false;
+  return call("heightsApply", scene) !== false;
 }
 
 function sceneOf(wall) {
-  return (wall?.document ?? wall)?.parent ?? null;
+  return (wall?.document ?? wall)?.parent ?? undefined;
 }
 
-// Where getWallBounds' answers come from, for diagnostics.
-export function wallBoundsProvider(wall) {
-  return isActive() && heightsApply(sceneOf(wall)) ? WALL_PROFILE_ID : "full height";
-}
-
-// { bottom, top } for a Wall placeable or WallDocument; ±Infinity for no limit.
-export function getWallBounds(wall) {
-  const b = wall && heightsApply(sceneOf(wall)) ? call("getWallBounds", wall) : undefined;
+// { bottom, top, from } for a Wall placeable or WallDocument; ±Infinity for no limit.
+// context ({ level } or { poly }): the floor Wall Profile counts a bottomless wall's Default Wall Height from.
+export function getWallBounds(wall, context) {
+  const on = !!wall && isActive() && heightsApply(sceneOf(wall));
+  const b = on ? call("getWallBounds", wall, context) : undefined;
   return {
     bottom: Number.isFinite(b?.bottom) ? b.bottom : -Infinity,
-    top: Number.isFinite(b?.top) ? b.top : Infinity
+    top: Number.isFinite(b?.top) ? b.top : Infinity,
+    from: on ? WALL_PROFILE_ID : "full height"
   };
+}
+
+export function onDefaultWallHeightChanged(fn) {
+  globalThis.Hooks?.on?.("wallProfile.defaultWallHeightChanged", fn);
 }
 
 export function eyeOf(token) {
@@ -54,7 +62,7 @@ export function tokenHeightOf(tokenDoc) {
 }
 
 // Wall Profile's own rule, copied: the level's base elevation (elevation.base, else elevation.bottom).
-function levelBase(level) {
+function baseElevation(level) {
   const e = level?.elevation;
   const v = Number(typeof e === "number" ? e : e?.base ?? e?.bottom ?? level?.bottom);
   return Number.isFinite(v) ? v : 0;
@@ -64,5 +72,5 @@ function levelBase(level) {
 export function floorOf(level) {
   if (!level) return 0;
   const v = Number(call("floorAt", { level }));
-  return Number.isFinite(v) ? v : levelBase(level);
+  return Number.isFinite(v) ? v : baseElevation(level);
 }

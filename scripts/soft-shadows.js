@@ -46,7 +46,7 @@
 
 import { scalesFor } from "./motion.js";
 import * as exposure from "./exposure.js";
-import { getWallBounds, wallBoundsProvider, floorOf, isActive as wallProfileActive } from "./compat/wall-profile.js";
+import { getWallBounds, floorOf, isActive as wallProfileActive } from "./compat/wall-profile.js";
 import { tokenHeight as tokenHeightOf } from "./follow.js";
 import {
   buildWallGraph, locateLight, buildBuffers, buildHullBuffers, injectMask, segDist, stableMaskRect, FINITE_STEPS, splitAtCrossings,
@@ -1739,8 +1739,7 @@ function docWallBounds(edge, floor = 0) {
 function rawWallBounds(edge) {
   const doc = wallDocument(edge);
   if (!doc) return { bottom: -Infinity, top: Infinity, from: "no wall document", doc: false };
-  const b = getWallBounds(doc);
-  return { bottom: b.bottom, top: b.top, from: wallBoundsProvider(doc), doc: true };
+  return { ...getWallBounds(doc), doc: true };
 }
 
 /** True if an edge belongs to an open door (skipped: light passes). */
