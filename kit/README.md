@@ -6,8 +6,9 @@ The compact config-panel look and behaviour shared by Penumbra (lights, `pn`), S
 
 **Installing or updating it in a module: follow `INSTALL.md`** (a checklist per module, safe to run at any time).
 
-- Each module keeps its own copy of this `kit/` folder, synced from one source. Users install nothing extra and every module still works on its own.
-- **Never edit a copy in one module only.** Change the source, then copy it into every module. Drift between copies is the one real risk.
+- Each module keeps its own copy of this `kit/` folder, committed in the module's repo. Users install nothing extra and every module still works on its own.
+- The source is the private repo `rune-goblin/panel-kit`, one tag per revision. A module pins a tag in its `package.json` (`"panel-kit": "github:rune-goblin/panel-kit#1.10.1"`); `npm run kit:sync` copies the kit into `kit/`, and `panel-kit-sync kit --check` (in the module's tests) fails when `kit/` differs from the pinned tag.
+- **Never edit a copy in one module only.** Change the source, tag it, then sync every module.
 - Nothing is global. Every class, localStorage key and injected style sheet carries the module's own **prefix** (`pn` Penumbra, `sd` Slow Doors, `hm` Heightmaps). Two modules carrying different kit versions therefore never fight. That's why the CSS lives in `kit.js` (`kitCss(prefix)`) and is injected per prefix, instead of a static `.css` file.
 
 ## Setup in a module

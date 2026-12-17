@@ -3,13 +3,15 @@
   "version": "0.53.1",
   "description": "Penumbra (Foundry VTT module): test dependencies only",
   "scripts": {
-    "test": "sh test/run-all.sh"
+    "test": "sh test/run-all.sh",
+    "kit:sync": "panel-kit-sync kit"
   },
   "type": "module",
   "private": true,
   "devDependencies": {
     "clipper-lib": "^6.4.2",
     "earcut": "^2.2.4",
+    "panel-kit": "github:rune-goblin/panel-kit#1.10.1",
     "pixi.js": "^7.4.2"
   }
 }

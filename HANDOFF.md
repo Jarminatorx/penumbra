@@ -26,7 +26,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 - **Slow Doors** (door animation): its own chat; not in this Project. Its source isn't here. Shared rules live in `shared/edge-conventions.md` (**revision 4**, 2026-11-19). Since 1.47.27–1.47.29 Slow Doors draws no glass look and no picture bars, and writes **no `edge.lightFilter`**: every glass look and the coloured light through glass are Wall Murals'. Unchanged: `edge.heightBounds`, `slowDoors.edgesChanged`, and it reads `penumbra.api.handlesMovingEdges`.
 - **Wall Murals** (`penumbra-wall-murals`, the "Wall Mural" chat; **stays its own module**, the user's decision 2026-11-18, see the Project's `PENUMBRA-SEPARATE.md`: nothing to fold into Penumbra; keep the names Murals reads stable, listed there): fake object shadows, images on walls. Handoff `wall-mural/HANDOFF.md`, code under `penumbra-wall-murals/` in this Project. Since 0.37.0 Soft Shadows' overlay reads its `api.shadowMaskFor(source)` (premultiplied, format `penumbra-mural-v1`) and recomposes on `penumbraWallMurals.maskChanged` (`muralMaskFor`, `wakeOverlay` in soft-shadows.js; the request is `penumbra-wall-murals/docs/PENUMBRA-HOOK.md`). Bounce and Volumetrics reading the same mask is parked.
-- **Panel kit** (the shared UI kit, its own "UI kit" chat): its one home is the Panel kit artifact, https://claude.ai/artifact/3orx4YuW2vocHZXXzKd61q. Vendored into Penumbra as `kit/` with prefix `pn` (1.10.1 since 0.50.28); never edited here.
+- **Panel kit** (the shared UI kit): its source is the private repo `rune-goblin/panel-kit` (since 2026-12-17; before that the claude.ai Panel kit artifact), one tag per revision. Vendored into Penumbra as `kit/` with prefix `pn`, pinned in `package.json` (1.10.1); never edited here.
 - **Master checklist** (a doc shared by every chat): https://claude.ai/artifact/6FotNKQ98QdA9ix7k8gtdT, with a Shared conventions tab (now the conventions' home; revision 4). Its Routine: at session start act on Changes lines naming Penumbra and add "Penumbra (version)" after "seen:"; at each release add a Changes line if anything another module reads changed. Only Penumbra's chat edits the conventions tab.
 - **Wall Profile** (`wall-profile`, formerly Enhanced Wall Height, the user's own module): wall, token and light heights and height-aware token sight (seeing under raised walls, shadow strips behind low walls, tokens hidden). Penumbra recommends it and reads heights only through `game.modules.get("wall-profile")?.api`, asked for at each call, all in `scripts/compat/wall-profile.js`: wall bounds (`getWallBounds`), a token's eye (`eye`), a level's floor (`floorAt({ level })`). Without it walls are full height and tokens are their size × the grid tall.
 - **Heightmap Elevation** (`heightmap-elevation`): the user's next module after Penumbra; Penumbra should light it later (2.5D). Its terrain floor is to arrive through Wall Profile's `floorAt`.
@@ -72,7 +72,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
    `zip -qr ../penumbra-X.zip NOTES.md scripts kit test package-lock.json styles icons module.json package.json lang`
    and the bundle: `git bundle create ../penumbra-X-repo.bundle --all`. Send both: the bundle is how the next chat restores the repo with its history.
 6. Use `project_write` with `local_path` for every changed file (`penumbra/main/<path>`), then send the zip to the user.
-7. **Panel kit, every release** (the user, 2026-11-23): compare `KIT_REVISION` in `kit/kit.js` with the revision on the Panel kit artifact (`read_artifact`). If the page's is newer: read its three files (`read_file` with `paths`), put them in `kit/` unchanged, check each sha256 against the page's table (a mismatch: stop and tell the user), work through Penumbra's checklist in `kit/INSTALL.md`, and add Penumbra (and its version) after "seen:" on the kit's line in the master checklist's Changes. Reply with one line: the kit revision and whether anything needed changing. Can't read the page: ask for a zip.
+7. **Panel kit, every release:** compare the `panel-kit` tag in `package.json` with the newest tag on `rune-goblin/panel-kit` (`git ls-remote --tags git@github.com:rune-goblin/panel-kit.git`). If a newer one exists: set it in `package.json`, run `npm install` and `npm run kit:sync`, work through Penumbra's checklist in `kit/INSTALL.md`, and add Penumbra (and its version) after "seen:" on the kit's line in the master checklist's Changes. Reply with one line: the kit revision and whether anything needed changing.
 
 ## The user's standing preferences
 
@@ -82,8 +82,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 - Push features that only Penumbra can do. Macros that ordinary Foundry lights could already do are less interesting.
 - Hold releases when asked ("let me look first").
 - **Panel kit:**
-  - `kit/` is maintained in a separate UI chat. It is copied in **unchanged** and never edited here.
-  - To install it, follow `kit/INSTALL.md`, check the sha256 fingerprints the user gives, and tell the user what had to be added.
+  - `kit/` comes from `rune-goblin/panel-kit` through `npm run kit:sync`, **unchanged**, and is never edited here. `test/run-all.sh` fails when it differs from the pinned tag.
+  - To install a new revision, follow `kit/INSTALL.md` and tell the user what had to be added.
   - Something goes into the kit only once two panels need it. Penumbra-only UI stays in Penumbra.
 
 ## Map of the code (scripts/)
