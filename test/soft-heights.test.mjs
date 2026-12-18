@@ -162,5 +162,17 @@ check(/if \(edge\.heightBounds\) \{[\s\S]{0,200}if \(!heightEdges \|\| edge\.lig
     `eye from the token tested at its middle: a 12 ft giant 12, flying 10 ft + 5 = 15, a 2 ft one 2; no token there or out of its span: as given (${[giant, flyer, small, none, above]})`);
   delete canvas.tokens;
 }
+// 0.53.3: a lamp's short-wall shadows (inPointShadow): a lamp 20 ft up at (0, 0), a 10 ft wall across y = 100
+// (x −50…50): the floor shadowed from the wall to y = 200 (twice as far: 10 of 20 ft); at y = 150 the shadow's top is
+// 20 − 10 ÷ (100/150) = 5 ft, so an eye above 5 ft is lit. A wall hanging from 8 ft: light under it, its shadow from 2 ft up there.
+{
+  const { inPointShadow } = soft;
+  const H = { lx: 0, ly: 0, H: 20, floor: 0, walls: [{ ax: -50, ay: 100, bx: 50, by: 100, top: 10, bottom: -Infinity }] };
+  const hang = { ...H, walls: [{ ax: -50, ay: 100, bx: 50, by: 100, top: Infinity, bottom: 8 }] };
+  check(inPointShadow(H, 0, 150) && inPointShadow(H, 0, 199) && !inPointShadow(H, 0, 201) && !inPointShadow(H, 0, 90) && !inPointShadow(H, 80, 150)
+    && inPointShadow(H, 0, 150, 4.9) && !inPointShadow(H, 0, 150, 5.1) && inPointShadow(H, 0, 300, 0) === false
+    && !inPointShadow(hang, 0, 150) && inPointShadow(hang, 0, 150, 6) && !inPointShadow(hang, 0, 150, 1),
+    "lamp short-wall shadow: floor shaded to twice the wall's distance (10 ft wall, 20 ft lamp), an eye above the shadow there is lit, beside or before the wall lit; under a hanging wall the floor is lit, its shadow above");
+}
 console.log(fails ? `soft heights: ${fails} FAILED` : `soft heights: ${passes} passed`);
 process.exit(fails ? 1 : 0);

@@ -335,7 +335,7 @@ function installHooks() {
   // changes height, while a directional light has low-wall shadows.
   Hooks.on("refreshToken", (token, flags) => {
     if (!(flags?.refreshPosition || flags?.refreshElevation || flags?.refreshSize)) return;
-    for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?._penumbraHoles?.length) { canvas.perception.update({ refreshVision: true }); return; }
+    for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (lowShadowTest(src)) { canvas.perception.update({ refreshVision: true }); return; }
   });
   // Anything that can change what a wall does without changing its edges (heights in its flags, the default
   // wall height): every light's static wall key goes stale.
@@ -748,12 +748,47 @@ function eyeAt(x, y, elevation) {
   }
   return elevation;
 }
-function lowWallHides(holes, x, y) {
-  if (!softHooks.inLowWallShadow?.(holes, x, y)) return false;
+function lowWallHides(test, x, y) {
+  if (!test || !test(x, y)) return false;
   const passed = lightTest.elevation, eye = eyeAt(x, y, passed);
-  const hidden = softHooks.inLowWallShadow(holes, x, y, eye);
+  const hidden = test(x, y, eye);
   if (lightTest.log) console.log(`${MODULE_ID} | soft-shadows | low-wall shadow test at ${Math.round(x)},${Math.round(y)}: elevation passed ${passed}, eye ${eye}, ${hidden ? "hidden" : "lit (eyes above the shadow)"}`);
   return hidden;
+}
+
+/**
+ * A light's short-wall shadow test (x, y[, z]) → in shadow, or null when it has none: a directional light's quads
+ * (directional.js lowWallShadows), a lamp's or spotlight's walls below its bulb (0.53.3, inPointShadow). Without z:
+ * on the floor (a directional light: anywhere in the shadow's footprint).
+ */
+function lowShadowTest(src) {
+  const holes = src?._penumbraHoles;
+  if (holes?.length && typeof softHooks.inLowWallShadow === "function") return (x, y, z) => softHooks.inLowWallShadow(holes, x, y, z);
+  const p = src?.[KEY]?.lowWalls;
+  if (p?.walls?.length) return (x, y, z) => inPointShadow(p, x, y, z);
+  return null;
+}
+
+/**
+ * Is (x, y) at height z (scene units; the floor when not given) in the shadow of a wall below a lamp's bulb (0.53.3)?
+ * The line from the bulb (lx, ly, H) to the point crosses the wall a share u of the way: the ray over its top comes
+ * down to H + (top − H) ÷ u at the point, the one under a hanging wall's bottom to H + (bottom − H) ÷ u. In shadow
+ * between the two. `holes`: { lx, ly, H, floor, walls: [{ ax, ay, bx, by, top, bottom }] } (heights in scene units).
+ */
+export function inPointShadow(holes, x, y, z) {
+  const { lx, ly, H, floor } = holes;
+  const zz = Number.isFinite(z) ? z : floor, dx = x - lx, dy = y - ly;
+  for (const w of holes.walls) {
+    const ex = w.bx - w.ax, ey = w.by - w.ay, den = dx * ey - dy * ex;
+    if (Math.abs(den) < 1e-9) continue;
+    const qx = w.ax - lx, qy = w.ay - ly;
+    const u = (qx * ey - qy * ex) / den, s = (qx * dy - qy * dx) / den;
+    if (!(u > 1e-6 && u < 1 - 1e-6 && s >= 0 && s <= 1)) continue;
+    const ceil = Number.isFinite(w.top) ? H + (w.top - H) / u : Infinity;
+    const base = Number.isFinite(w.bottom) ? H + (w.bottom - H) / u : -Infinity;
+    if (zz < ceil && zz >= base) return true;
+  }
+  return false;
 }
 
 function patchDetection() {
@@ -967,22 +1002,24 @@ function tokenPictureCorners(t) {
 }
 
 function revealEyes(lights) {
-  const box = softVision.box;
+  // 0.53.3: drawn into Foundry's light preview, which it hides while it records explored fog: a token walking through
+  // shade was stamped into the fog as it went (a blobby trail of its picture).
+  const box = canvas?.visibility?.vision?.light?.preview ?? softVision.box;
   softVision.revealMeshes ??= new Map();
   const keep = new Set();
   const size = canvas.dimensions?.size ?? 100;
   const blend = PIXI.BLEND_MODES.MAX_COLOR ?? PIXI.BLEND_MODES.ADD;
   for (const src of lights) {
-    const holes = src._penumbraHoles, detect = src[KEY]?.detectShape;
-    if (!holes?.length || !detect || typeof softHooks.inLowWallShadow !== "function") continue;
+    const test = lowShadowTest(src), detect = src[KEY]?.detectShape;
+    if (!test || !detect) continue;
     for (const t of canvas.tokens?.placeables ?? []) {
       const d = t?.document;
       if (!d || d.hidden || keep.has(t)) continue;
       const w = t.w ?? (Number(d.width) || 1) * size, h = t.h ?? (Number(d.height) || 1) * size;
       const cx = d.x + w / 2, cy = d.y + h / 2;
-      if (!softHooks.inLowWallShadow(holes, cx, cy)) continue;
+      if (!test(cx, cy)) continue;
       const eye = eyeAt(cx, cy, Number(d.elevation) || 0);
-      if (softHooks.inLowWallShadow(holes, cx, cy, eye)) continue;
+      if (test(cx, cy, eye)) continue;
       lightTest.elevation = Number(d.elevation) || 0;
       if (!detect.contains(cx, cy)) continue;
       // Its picture's own shape (alpha); its square if it has no picture to read.
@@ -1130,7 +1167,7 @@ function finishShapes(source) {
         const holes = source._penumbraHoles;
         if (holes?.length && typeof softHooks.inLowWallShadow === "function") {
           const base = detect.contains.bind(detect);
-          detect.contains = (x, y) => base(x, y) && !lowWallHides(holes, x, y);
+          detect.contains = (x, y) => base(x, y) && !lowWallHides(lowShadowTest(source), x, y);
           mode += ` −${holes.length} low-wall shadows`;
         }
       }
@@ -1146,6 +1183,14 @@ function finishShapes(source) {
       if (typeof source._penumbraClipShape === "function") {
         lit = source._penumbraClipShape(lit);
         if (detect !== hard) detect = shapeLike(hard, source._penumbraClipShape(detect.points));
+      }
+      // 0.53.3: lamps and spotlights too (the user: all lights work the same way): their short-wall shadows, cast from
+      // the bulb's place and height (st.lowWalls, from the mask's walls), aren't lit for the rules; tokens whose eyes
+      // clear them are. Read when tested, so a mask redrawn later is followed.
+      if (!source._penumbraReach) {
+        if (detect === hard) detect = shapeLike(hard, hard.points);
+        const base = detect.contains.bind(detect);
+        detect.contains = (x, y) => base(x, y) && !lowWallHides(lowShadowTest(source), x, y);
       }
       st.hardShape = hard;
       st.detectShape = detect;
@@ -2281,6 +2326,12 @@ function updateMask(source) {
   st.heights = { ...heights, low, finite: [...segments, ...dynSegments].filter(sg => Number.isFinite(sg.topA) || Number.isFinite(sg.botA)).length, dynamic: dynSegments.length };
   st.wallReport = debug || st.wantReport ? wallReport(source, edges, heights, spec) : null;
   const lightZ = heights.z != null ? heights.z * k : 1e30, floorPx = heights.floor * k;
+  // 0.53.3: a lamp's or spotlight's walls below its bulb (or hanging), for the rules' short-wall shadows (inPointShadow).
+  st.lowWalls = !farDir && heights.z != null ? {
+    lx: x, ly: y, H: heights.z, floor: heights.floor,
+    walls: [...segments, ...dynSegments].filter(sg => Number.isFinite(sg.topA) || Number.isFinite(sg.botA))
+      .map(sg => ({ ax: sg.ax, ay: sg.ay, bx: sg.bx, by: sg.by, top: Number.isFinite(sg.topA) ? sg.topA / k : Infinity, bottom: Number.isFinite(sg.botA) ? sg.botA / k : -Infinity }))
+  } : null;
   // Nothing that changes the mask changed (a lighting refresh with the same walls, a tile turning): keep the drawn one.
   const drawKey = `${cache.sig}|${rooms?.sig ?? ""}|${rloc.face}|${rloc.containing.join(",")}|${dynSig}|${loc.face}|${loc.containing.join(",")}|${maskRect.join(",")}|${tw}x${th}|${x},${y},${bulb},${range}|${farDir?.join(",") ?? ""}|${lightZ}|${floorPx}|${hull?.key ?? ""}|${dyn?.hull?.key ?? ""}|${st.rtGen ?? 0}`;
   if (st.drawnKey === drawKey && !st.job) {
@@ -2856,7 +2907,7 @@ function diagnose(source) {
 
 /** The feature's API: game.modules.get("penumbra").api.softShadows. */
 /** Internals for the Node tests (test/soft-heights.test.mjs). */
-export const _test = { KEY, eyeAt, revealEyes, tokenPictureCorners, syncSoftVision, withVisionShapes, softVision, lightConfig, wallBounds, edgeHeightBounds, isOpenDoor, inLineWith, lightEdges, edgesToSegments, isDynamicEdge, perfReport, resetPerf, perf: () => perf, settleEdges: () => seedEdgeMotion(), stateOf: source => source?.[KEY] ?? null };
+export const _test = { KEY, lowShadowTest, lowWallHides, eyeAt, revealEyes, tokenPictureCorners, syncSoftVision, withVisionShapes, softVision, lightConfig, wallBounds, edgeHeightBounds, isOpenDoor, inLineWith, lightEdges, edgesToSegments, isDynamicEdge, perfReport, resetPerf, perf: () => perf, settleEdges: () => seedEdgeMotion(), stateOf: source => source?.[KEY] ?? null };
 
 /** A world that changed the old default bulb (a radius) gets it as a diameter, once (active GM). */
 function migrateBulb() {

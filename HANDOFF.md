@@ -1,4 +1,4 @@
-# Penumbra handoff (0.53.2, 2026-12-18)
+# Penumbra handoff (0.53.3, 2026-12-18)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -244,6 +244,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 - **0.53.1, demo scene**: `test/scenes/demo-macro.js` (the user's first demo): manor, garden, pergola, ruins, sealed crypt, 9 lights (one hidden), EWH tokens. Not yet run in Foundry.
 
 - **0.53.2, no blank mask on a rebuilt light**: Wall Height rebuilds every light on any token change; the new source's blank first-frame mask flashed the light and let fog record shadowed floor as explored. A rebuilt light now takes over its old mask (soft-shadows.js `maskHandover`). Found with Claude in Chrome in the user's Foundry (Glass lab scene). Still open from the Murals report: lamps and spotlights don't cut low-wall shadows out of what counts as lit for the rules (directional lights do, 0.52.4–0.52.8); the user wants all light types to behave the same, but said not to change them yet.
+
+- **0.53.3, all lights the same**: lamps and spotlights leave their short-wall shadows out of what counts as lit (`inPointShadow`), with the eye-height reveal; the reveal is drawn into Foundry's light preview, so no fog trail. **Not pushed** (the user, 2026-12-18: work locally, push only when they say). To check in Foundry: a lamp 14 ft up by a 10 ft wall, a token in its shadow hidden from a viewer who sees over the wall, seen once its eyes clear the shadow; the same with a spotlight; no trail in the fog.
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 

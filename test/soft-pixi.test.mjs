@@ -236,6 +236,8 @@ const result = await page.evaluate(async () => {
     const occ = (x, y) => mp[(Math.floor((y - mrect[1]) / mrect[3] * MH) * M + Math.floor((x - mrect[0]) / mrect[2] * M)) * 4] / 255;
     const dg = api.diagnose(hl);
     out.finite = { near: occ(20, 240), mid: occ(20, 280), beyond: occ(20, 330), heights: dg.heights, wall: dg.walls?.find(w => w.id === "wall.lowW") };
+    // 0.53.3: what counts as lit (the detect shape) leaves the short shadow out too, as directional lights do.
+    { const det = soft._test.stateOf(hl)?.detectShape; out.finite.rules = det ? (() => { const T = soft._test, test = T.lowShadowTest(hl), lw = T.stateOf(hl).lowWalls; return { walls: lw?.walls?.length, top: lw?.walls?.[0]?.top, H: lw?.H, shadow: T.lowWallHides(test, 20, 250), end: T.lowWallHides(test, 20, 310), before: T.lowWallHides(test, 20, 150), wrapped: det !== T.stateOf(hl).hardShape }; })() : null; }
     hl.destroy();
     // The same wall with no height of its own: infinite by default; with a
     // default wall height of 10 ft, the same finite shadow.
@@ -771,8 +773,9 @@ expect(result.edgesFrom === "polygon" && result.belowWindowLit < 0.05, `walls ta
 expect(result.viz?.added === 1 && result.viz.drawn >= 3 && result.viz.cleared, `Visualize: this light's shapes and bulb drawn, then cleared (${JSON.stringify(result.viz)})`);
 expect(result.deferred && result.tickerDrew && result.rtRestored && result.unchangedKept, "masks drawn from the ticker, not inside initialize; render target restored; re-initialized with nothing changed, the drawn mask is kept");
 expect(result.finite?.near > 0.95 && result.finite.mid > 0.6 && result.finite.beyond < 0.05 && result.finite.heights?.low === 1 && result.finite.heights?.finite === 1
-  && result.finite.wall?.bounds === "wall-height" && result.finite.wall?.top === 10,
-  `finite shadow (v14 wall: id "wall.<id>", no object, flags; API returns nulls): a 10 ft wall under a 20 ft light shades ~100 px behind it, then light (${JSON.stringify(result.finite)})`);
+  && result.finite.wall?.bounds === "wall-height" && result.finite.wall?.top === 10
+  && result.finite.rules?.walls === 1 && result.finite.rules.top === 10 && result.finite.rules.H === 20 && result.finite.rules.shadow === true && result.finite.rules.end === false && result.finite.rules.before === false && result.finite.rules.wrapped,
+  `finite shadow (v14 wall: id "wall.<id>", no object, flags; API returns nulls): a 10 ft wall under a 20 ft light shades ~100 px behind it, then light; for the rules too (0.53.3: not lit in it, lit past it and before the wall) (${JSON.stringify(result.finite)})`);
 {
   const d = result.defaultHeight ?? {};
   expect(d.off?.near > 0.95 && d.off.beyond > 0.95 && d.ten?.near > 0.95 && d.ten.beyond < 0.05 && d.ten.wall?.top === 10 && /default height/.test(d.ten.wall?.bounds ?? ""),
