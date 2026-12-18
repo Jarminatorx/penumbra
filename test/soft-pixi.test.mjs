@@ -253,6 +253,23 @@ const result = await page.evaluate(async () => {
       return r;
     };
     out.defaultHeight = { off: run(0), ten: run(10) };
+    // 0.53.2: a light rebuilt (Wall Height rebuilds every light on a token change) shows its old mask until its own
+    // is drawn: a new, blank one read as lit everywhere for a frame (a flash; the fog recorded shadowed floor as explored).
+    {
+      game.settings.set("penumbra", "softShadows.wallHeight", 0);
+      const mk = preview => { const l = new foundry.canvas.sources.PointLightSource({ sourceId: "AmbientLight.rebuilt" }); if (preview) l.isPreview = true; l.initialize({ x: 20, y: 100, bright: 300, dim: 450, walls: true, angle: 360, disabled: false, elevation: 20 }); return l; };
+      const at = (l, x, y) => { const rt = api.maskFor(l), rc = api.maskRect(l); if (!rt || rt.destroyed || !rc) return null; const px = canvas.app.renderer.extract.pixels(rt); return px[(Math.floor((y - rc[1]) / rc[3] * rt.height) * rt.width + Math.floor((x - rc[0]) / rc[2] * rt.width)) * 4] / 255; };
+      const a = mk(); api.flush();
+      const rtA = api.maskFor(a), before = at(a, 20, 330);
+      a.destroy();
+      const b = mk();
+      const same = api.maskFor(b) === rtA, kept = at(b, 20, 330);
+      api.flush();
+      const after = at(b, 20, 330);
+      b.destroy();
+      const p = mk(true), preview = api.maskFor(p) !== rtA; p.destroy();
+      out.handover = { same, alive: !rtA.destroyed || !same, before, kept, after, preview };
+    }
     game.settings.set("penumbra", "softShadows.wallHeight", 0);
     canvas.edges.delete("wall.lowW");
     delete canvas.walls;
@@ -719,6 +736,9 @@ const result = await page.evaluate(async () => {
   src.destroy();
   canvas.effects.lightSources.delete(src.sourceId);
   api.flush();
+  // 0.53.2: kept a moment for a rebuilt copy of the light to take over, then freed.
+  out.keptForHandover = !(rt.destroyed === true || rt.baseTexture == null);
+  await new Promise(r => setTimeout(r, 1200));
   out.releasedOnDestroy = rt.destroyed === true || rt.baseTexture == null;
   return out;
 });
@@ -757,6 +777,11 @@ expect(result.finite?.near > 0.95 && result.finite.mid > 0.6 && result.finite.be
   const d = result.defaultHeight ?? {};
   expect(d.off?.near > 0.95 && d.off.beyond > 0.95 && d.ten?.near > 0.95 && d.ten.beyond < 0.05 && d.ten.wall?.top === 10 && /default height/.test(d.ten.wall?.bounds ?? ""),
     `default wall height: a wall with no height of its own is endless at 0 (as core), 10 ft high at 10, so a 20 ft light's shadow ends (${JSON.stringify(d)})`);
+}
+{
+  const h = result.handover ?? {};
+  expect(h.same && h.alive && h.before > 0.95 && h.kept > 0.95 && h.after > 0.95 && h.preview,
+    `a light rebuilt keeps showing its old mask until its own is drawn (no blank, lit-everywhere frame); a drag preview never takes it (${JSON.stringify(h)})`);
 }
 expect(result.token?.near > 0.95 && result.token.beyond < 0.05 && result.token.heights?.z === 5 && result.token.heights?.tokenHeight === 5 && result.token.wall?.kind === "finite top",
   `token light at the top of the token (5 ft): a 2 ft wall casts a short shadow (${JSON.stringify(result.token)})`);
@@ -800,7 +825,7 @@ expect(result.visionInset > 1 && result.visionInset < 2.2, `soft vision edge: dr
 { const r = result.reveal ?? {};
   expect(r.n === 1 && r.middle > 0.95 && r.corner < 0.05 && r.corners?.[0] === 250 && r.corners?.[1] === -50 && r.after === 0,
     `a token whose eyes clear a low wall's shadow is seen by its picture's alpha (inside its circle, not its square's corners), mirrored as its mesh; gone once its eyes are under the shadow (${JSON.stringify(r)})`); }
-expect(result.releasedOnDestroy, "mask texture freed on destroy");
+expect(result.keptForHandover && result.releasedOnDestroy, "mask texture kept a moment for a rebuilt copy, then freed once none takes it");
 expect(result.sheet?.bulbDiameter === 0.5 && result.sheet.oldRadius === 1, `bulb size is a diameter (0.27.0); an older radius still reads as one (${result.sheet?.bulbDiameter}, ${result.sheet?.oldRadius})`);
 expect(result.ring?.drawn && Math.abs(result.ring.w - 2 * result.ring.size * 100) < 6 && Math.abs(result.ring.cx - 20) < 2 && result.ring.goneWhenOff && result.ring.hiddenOffLayer && Math.abs(result.ring.whenOff - result.ring.w) < 2,
   `bulb rings: a dotted circle at the bulb size round a point light (scene coordinates), kept when the light is off, none with soft shadows off for it, hidden off the Lighting layer (${JSON.stringify(result.ring)})`);

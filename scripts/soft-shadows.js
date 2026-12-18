@@ -330,7 +330,7 @@ function drawSpotOutlines(layer) {
 function installHooks() {
   // Dotted rings at point lights' bulb sizes (follow the sheet's live preview through lighting refreshes).
   for (const h of ["drawAmbientLight", "refreshAmbientLight", "deleteAmbientLight", "controlAmbientLight", "lightingRefresh", "canvasReady", "activateLightingLayer", "deactivateLightingLayer", "activateCanvasLayer"]) Hooks.on(h, drawBulbRings);
-  Hooks.on("canvasTearDown", () => { ringGfx?.destroy(); ringGfx = null; });
+  Hooks.on("canvasTearDown", () => { ringGfx?.destroy(); ringGfx = null; sweepHandover(true); });
   // Tokens whose eyes clear a low wall's shadow are drawn into vision (revealEyes): drawn again as one moves or
   // changes height, while a directional light has low-wall shadows.
   Hooks.on("refreshToken", (token, flags) => {
@@ -2204,7 +2204,16 @@ function updateMask(source) {
   const maskRect = fitted.rect;
   const [rx, ry, rw, rh] = maskRect;
   const { tw, th } = fitted;
-  if (!st.rt || st.rt.destroyed) { st.rt = PIXI.RenderTexture.create({ width: tw, height: th, resolution: 1 }); st.rtGen = (st.rtGen ?? 0) + 1; }
+  if (!st.rt || st.rt.destroyed) {
+    // 0.53.2: a light rebuilt (Wall Height rebuilds every light on any token change) takes over its old mask, shown
+    // until its own is drawn: a new, blank mask read as lit everywhere for a frame (a flash, and Foundry's fog
+    // recorded the shadowed floor as explored).
+    const old = takeOverMask(source, tw, th);
+    if (old) { st.rt = old.rt; if (old.uvRect) st.uvRect = old.uvRect; }
+    else st.rt = PIXI.RenderTexture.create({ width: tw, height: th, resolution: 1 });
+    st.rtGen = (st.rtGen ?? 0) + 1;
+    ownMask(source, st.rt);
+  }
   else if (st.rt.width !== tw || st.rt.height !== th) { st.rt.resize(tw, th); st.rtGen = (st.rtGen ?? 0) + 1; }
   const rect = new Float32Array(maskRect);
   const texels = new Float32Array([tw, th]);
@@ -2608,12 +2617,52 @@ function ensureMaskShader(source, layerId, mesh) {
   applyMaskUniforms(source, [mesh.shader]);
 }
 
+/*
+ * Masks handed from a light to its rebuilt copy (0.53.2), by source id: { rt, uvRect, owner, at }. A light being
+ * destroyed leaves its mask here (owner null) for up to MASK_HANDOVER_MS; its copy, if it comes, takes it over and shows
+ * it until its own is drawn (Foundry v14 destroys the old source before it builds the new one). Never a drag preview's.
+ */
+const maskHandover = new Map();
+const MASK_HANDOVER_MS = 1000;
+const handoverId = source => (source?.isPreview ? null : source?.sourceId ?? null);
+function ownMask(source, rt) {
+  const id = handoverId(source);
+  if (!id) return;
+  const was = maskHandover.get(id);
+  if (was && was.rt !== rt && !was.owner && !was.rt.destroyed) was.rt.destroy(true);
+  maskHandover.set(id, { rt, uvRect: null, owner: source, at: 0 });
+}
+function takeOverMask(source, tw, th) {
+  const id = handoverId(source), e = id ? maskHandover.get(id) : null;
+  if (!e || e.owner || e.rt.destroyed || e.rt.width !== tw || e.rt.height !== th) return null;
+  return { rt: e.rt, uvRect: e.uvRect };
+}
+/** True when this light's mask now belongs to another light (its copy): leave it alive. */
+function handMaskOver(source, st) {
+  const id = handoverId(source), e = id ? maskHandover.get(id) : null;
+  if (!e || e.rt !== st?.rt || (e.owner && e.owner !== source)) return false;
+  e.owner = null; e.uvRect = st.uvRect ?? null; e.at = performance.now();
+  setTimeout(sweepHandover, MASK_HANDOVER_MS + 50);
+  return true;
+}
+function sweepHandover(all = false) {
+  const now = performance.now();
+  for (const [id, e] of maskHandover) {
+    if (e.owner && !all) continue;
+    if (all || e.rt.destroyed || now - e.at >= MASK_HANDOVER_MS) {
+      if (!e.owner && !e.rt.destroyed) e.rt.destroy(true);
+      // A light torn down with the canvas still owns its mask: it destroys it itself.
+      maskHandover.delete(id);
+    }
+  }
+}
+
 function releaseMask(source) {
   setEnabled(source, false);
   const sv = softVision.meshes.get(source);
   if (sv) { sv.mesh.destroy(); sv.geometry.destroy(); softVision.meshes.delete(source); if (canvas?.masks?.vision) canvas.masks.vision.renderDirty = true; }
   const st = source[KEY];
-  st?.rt?.destroy(true);
+  if (st?.rt && !handMaskOver(source, st)) st.rt.destroy(true);
   if (st) st.rt = null;
   st?.baseRt?.destroy(true);
   st?.baseSprite?.destroy();
