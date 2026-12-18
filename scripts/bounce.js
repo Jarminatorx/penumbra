@@ -1702,7 +1702,7 @@ function rebuildSimple() {
       if (!(strength > 0 && gain > 0)) continue;
       const tint = goboTint(e.doc);
       const color = colorOf(e.doc).map((v, i) => v * tint[i]);
-      let lit, circle = null;
+      let lit, circle = null, own = [0, 0, 0, 0];
       let tk = performance.now();
       if (e.kind === "directional") {
         // Kept while the light and walls stay the same (0.51.9: a lamp moving replanned it every time).
@@ -1715,6 +1715,8 @@ function rebuildSimple() {
         const r = Math.max(Number(d.dim) || 0, Number(d.bright) || 0, Number(d.radius) || 0);
         if (!(r > 0)) continue;
         circle = { x: d.x, y: d.y, r };
+        // A lamp (not a spotlight: its pool isn't round it): its bright and dim zones, for the cap (0.53.4).
+        if (lightKind(e.doc) !== "spot") own = [d.x, d.y, Number(d.bright) || 0, r];
       }
       const litC = litCells(simpleState.grid, lit);
       tm.lit += performance.now() - tk; tk = performance.now();
@@ -1729,6 +1731,7 @@ function rebuildSimple() {
         const lift = simpleLift(p.share, strength, gain);
         if (!(lift > 0.003)) continue;
         entries.push({ key: `${e.key}|${areaIndex.get(p.area)}`, light: e.key, dim: cfg.dim !== false, near: 1, nearMap, spread: spreadOf(cfg), areaId: areaIndex.get(p.area) + 1, polys: p.polys, share: p.share, lift, tint: color,
+          own, cap: SIMPLE.relCap * gain,
           fade: [0, 0, 0, 0], area: p.area, squares: p.area.area / (g * g) });
       }
     } catch (err) { console.error(`${MODULE_ID} | bounce | failed to plan ${e.key}`, err); }
@@ -1863,6 +1866,8 @@ function buildSimple() {
     .addAttribute("aLift", x.lift, 1)
     .addAttribute("aFade", x.fade, 4)
     .addAttribute("aFlags", x.flags, 4)
+    .addAttribute("aOwn", x.own, 4)
+    .addAttribute("aCap", x.cap, 1)
     .addIndex(x.index);
   const geom = geometryOf(b);
   // Seeing (0.52.5): the same areas grown back out to the walls (SEE_GROW), so no strip along a wall goes unseen.
