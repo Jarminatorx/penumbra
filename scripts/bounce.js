@@ -1735,7 +1735,9 @@ function rebuildSimple() {
       for (const p of plan) {
         const lift = simpleLift(p.share, strength, gain);
         if (!(lift > 0.003)) continue;
-        entries.push({ key: `${e.key}|${areaIndex.get(p.area)}`, light: e.key, dim: cfg.dim !== false, near: 1, nearMap, spread: spreadOf(cfg), areaId: areaIndex.get(p.area) + 1, polys: p.polys, share: p.share, lift, tint: color,
+        // 0.53.6: a lamp's or spotlight's lift fades into its short-wall shadows faster than a directional light's
+        // (the user: edges first, not the shadow's core).
+        entries.push({ key: `${e.key}|${areaIndex.get(p.area)}`, light: e.key, dim: cfg.dim !== false, near: e.kind === "directional" ? 1 : SIMPLE.edgeFirst, nearMap, spread: spreadOf(cfg), areaId: areaIndex.get(p.area) + 1, polys: p.polys, share: p.share, lift, tint: color,
           own, cap: SIMPLE.relCap * gain,
           fade: [0, 0, 0, 0], area: p.area, squares: p.area.area / (g * g) });
       }

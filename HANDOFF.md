@@ -1,4 +1,4 @@
-# Penumbra handoff (0.53.5, 2026-12-18)
+# Penumbra handoff (0.53.6, 2026-12-18)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -250,6 +250,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 - **0.53.4, Bounce never brighter than the light**: Simple's lift capped at half the light's own light there (a lamp's bright / dim zones; `SIMPLE.relCap`). From the user's glass lab (outdoors, short walls: the shade lifted until no shadows were left). Not pushed. Next agreed: openness per area (open areas bounce less), maybe a short spill outdoors. Also from the user's list (2026-12-18), not done yet: Reset to default for Light Radius → Dim 50 / Bright 20 (order to confirm); Is Darkness Source toggled off with a token selected stays grey until something else changes; a blank-frame gap when a mask changes size (`st.rt.resize`). The user is re-checking their "hard yet blobby" shadows (their lamp had Soft shadows Off) and the bulb / Dim radius lift (not reproduced).
 
 - **0.53.5**: Bounce Strength / Spread 0–1 on an s² curve; lamps' and spotlights' short-wall shadows unlit for Bounce (Spread now works on them, fading into shadow edges); Light Radius reset Dim 50 / Bright 20; Is Darkness Source off leaves nothing behind. Not pushed. Hints for Strength / Spread need the user's new wording. Open from the user (2026-12-18): a one-frame flicker when a token crosses the walls (maybe EWH, maybe the reveal); whether Shadow Tint should reach behind short walls (it doesn't when the lamp is below them: answered). Openness per area: not needed for now (the user, after 0.53.4).
+
+- **0.53.6**: Bounce defaults 0.5 / 0.5, lamps' edge-first Spread stronger, Bounce hints rewritten, `api.softShadows.reveal(false)` for the flicker hunt. Not pushed. The user may write all user-facing text later; for now Claude writes it as before (the user, 2026-12-18). Shadow Tint behind short walls (bounce read as light there): the user would rather not open it now.
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 

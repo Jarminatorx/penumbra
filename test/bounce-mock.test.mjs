@@ -543,7 +543,7 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
     check(L0.gain === 1 && L0.reach === 3 && L0.cap === 0.75 && L0.hue === 0.7 && L0.face === 1.25 && L0.faceHeight === 1 && L0.color === 0.5 && !("nearGain" in L0),
       `field look: 0.35 defaults (fill 1, lit walls 1.25, 1 square tall, 0.5 on lit ground; no short glow field) (${JSON.stringify(L0)})`);
     await game.settings.set("penumbra", "bounce.toe", 0.5);
-    await game.settings.set("penumbra", "bounce.spread", 1.2);   // 0.53.5: twice the default (0.6)
+    await game.settings.set("penumbra", "bounce.spread", 1);   // 0.53.6: twice the default (0.5)
     const L1 = bounce._field.fieldLook();
     check(L1.liftExp === 1 && L1.reach === 6 && L1.faceHeight === 2, `field look: Lift 0.5 leaves it as is; Spread twice its default doubles the fill's reach and the lit walls' height (${JSON.stringify(L1)})`);
     await game.settings.set("penumbra", "bounce.toe", 1);
@@ -641,7 +641,7 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
   // A light's own Spread: its lifts reach that much further (1 ÷ Spread to the shader).
   const m1 = st.nearMaps.get("AmbientLight.dir");
   const far1 = (() => { let n = 0; for (let i = 0; i < m1.data.length; i += 4) if (m1.data[i] > 0) n++; return n; })();
-  // 0.53.5: Spread is 0–1 on a curve (s²): 1 is the furthest (× 1), the default 0.6 (× 0.36).
+  // 0.53.5: Spread is 0–1 on a curve (s²): 1 is the furthest (× 1), the default 0.5 (× 0.25; 0.53.6).
   dirDoc.flags.penumbra.bounce.spread = 1;
   api.refresh();
   { const m2 = st.nearMaps.get("AmbientLight.dir"); let n = 0; for (let i = 0; i < m2.data.length; i += 4) if (m2.data[i] > 0) n++;

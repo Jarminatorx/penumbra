@@ -1003,10 +1003,12 @@ function tokenPictureCorners(t) {
   return out;
 }
 
+let REVEAL_ON = true;
 function revealEyes(lights) {
   // 0.53.3: drawn into Foundry's light preview, which it hides while it records explored fog: a token walking through
   // shade was stamped into the fog as it went (a blobby trail of its picture).
   const box = canvas?.visibility?.vision?.light?.preview ?? softVision.box;
+  if (!REVEAL_ON) lights = [];
   softVision.revealMeshes ??= new Map();
   const keep = new Set();
   const size = canvas.dimensions?.size ?? 100;
@@ -2946,6 +2948,8 @@ export function ready() {
     resetPerf,
     /** How far (px) what tokens see of a softened light is pulled in off walls; visionInset(px) sets it (this client, until reload). */
     /** How far (mask texels) what tokens see reads the shadow mask towards the light; visionNudge(n) sets it (this client, until reload). */
+    /** Tokens revealed over a low wall's shadow by their eyes (revealEyes): reveal(false) turns it off (this client, until reload), to tell it apart from other modules' sight. */
+    reveal: on => { if (on !== undefined) { REVEAL_ON = !!on; canvas.perception.update({ refreshVision: true }); } return REVEAL_ON; },
     visionNudge: n => { if (Number.isFinite(Number(n))) { VISION_NUDGE = Math.max(0, Number(n)); canvas.perception.update({ refreshLighting: true, refreshVision: true }); } return VISION_NUDGE; },
     /** Log each "is this point lit?" test that lands in a directional light's low-wall shadow (elevation passed, eye used, result). */
     lowWallLog: on => { lightTest.log = on !== false; return lightTest.log; },
