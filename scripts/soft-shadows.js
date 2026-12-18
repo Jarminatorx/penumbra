@@ -169,6 +169,8 @@ export function init() {
   softHooks.wallBounds = wallBounds;
   // A light's lit area as Foundry's walls cut it (the drawn shape is widened to the whole circle when softened).
   softHooks.hardShapeOf = source => source?.[KEY]?.hardShape?.points ?? null;
+  // 0.53.5: a light's short-wall shadow test (Bounce: that ground isn't lit, so Spread fades the lift into it).
+  softHooks.lowShadowTest = source => lowShadowTest(source);
   // For Directional: is this light softened (else it counts door panels with heights itself)?
   softHooks.isSoft = source => { try { return shouldSoften(source); } catch { return false; } };
   // For gobos (0.38): a softened light's bulb, as set (no Breathe): { px } (a radius) for lamps and spotlights,

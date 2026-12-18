@@ -358,6 +358,16 @@ function previewLocally(session, name, value) {
     } catch (err) { console.error(`${MODULE_ID} | light config | preview failed`, err); }
     return true;
   }
+  // 0.53.5: Is Darkness Source switches the light's source between a light and a darkness source: lighting and vision
+  // set up again (only the light being rebuilt left the token's vision greyed until something else changed).
+  if (name === "config.negative") {
+    try {
+      doc.object.initializeLightSource?.();
+      doc.object.renderFlags?.set?.({ refresh: true });
+      canvas.perception?.update?.({ initializeLighting: true, initializeVision: true, refreshLighting: true, refreshVision: true });
+    } catch (err) { console.error(`${MODULE_ID} | light config | preview failed`, err); }
+    return true;
+  }
   // Cheaper while dragging (shared.js): coarser masks, Bounce waits; full quality once it stops.
   session.settle ??= () => {
     try { doc.object?.initializeLightSource?.(); canvas.perception?.update?.({ refreshLighting: true, refreshVision: true }); }

@@ -38,7 +38,7 @@ import { goboTint } from "./gobo.js";
 import { airColor } from "./volumes.js";
 import { BounceField, fieldLightShader } from "./bounce-field.js";
 import { floorOf } from "./compat/enhanced-wall-height.js";
-import { SIMPLE, REACH, simpleAreas, simplePlan, planByCells, litCells, areaCells, withinMap, tintLift, simpleLift, simpleBuffers, SEE_GROW, simpleGrid, nearness, nearAtlas, doorOpenness, doorGlows, easeLifts, SIMPLE_VERT, SIMPLE_FRAG, SIMPLE_SEE_FRAG } from "./bounce-simple.js";
+import { strengthCurve, spreadCurve, DEFAULT_SPREAD, SIMPLE, REACH, simpleAreas, simplePlan, planByCells, litCells, areaCells, withinMap, tintLift, simpleLift, simpleBuffers, SEE_GROW, simpleGrid, nearness, nearAtlas, doorOpenness, doorGlows, easeLifts, SIMPLE_VERT, SIMPLE_FRAG, SIMPLE_SEE_FRAG } from "./bounce-simple.js";
 
 const FEATURE = "bounce";
 const FLAG_KEY = "bounce";
@@ -187,11 +187,11 @@ export function registerSettings() {
     scope: "world", config: true, type: Boolean, default: true,
     onChange: () => { if (active) schedule(); }
   });
-  range("strength", geo.DEFAULTS.strength, 2, 0.05);
+  range("strength", geo.DEFAULTS.strength, 1, 0.01);
   range("toe", geo.DEFAULTS.toe, 1, 0.01);
   range("floorBlend", geo.DEFAULTS.floorBlend, 1, 0.05);
   // Light field: how far bounce spreads, × the built-in reaches (the fill's 3 squares, the glow's 1.4).
-  range("spread", 1, 3, 0.05);
+  range("spread", DEFAULT_SPREAD, 1, 0.01);
 }
 
 /* -------------------------------------------- */
@@ -1004,7 +1004,8 @@ function fieldLook() {
   const out = { ...FIELD_LOOK };
   for (const [k] of FIELD_SLIDERS) { const v = Number(worldGet(k)); if (Number.isFinite(v)) out[SLIDER_LOOK[k]] = v * (SLIDER_SCALE[k] ?? 1); }
   const look = sceneLook();
-  const spread = Math.max(0.2, num(look.spread, 1));
+  // The light field keeps its own scale: Spread's default (0.53.5: 0.6 on Simple's 0–1 curve) reads as its 1.
+  const spread = Math.max(0.2, num(look.spread, DEFAULT_SPREAD) / DEFAULT_SPREAD);
   out.reach *= spread; out.faceHeight *= spread; out.roomReach *= spread;
   out.liftExp = 2 ** (1 - 2 * Math.min(1, Math.max(0, num(look.toe, 0.5))));
   return out;
@@ -1452,8 +1453,8 @@ export function buildSheetSection(doc, ui) {
     <div class="pn-grid">
       ${ui.row(L("On"), L("OnHint"), ui.select(name("mode"), f.mode, [["default", byDefault], ["on", L("ModeOn")], ["off", L("ModeOff")]]))}
       ${fieldMode() ? "" : ui.row(L("Dim"), L("DimHint"), `<input type="checkbox" name="${name("dim")}" ${f.dim ? "checked" : ""}>`, { cls: "pn-bounce-dim" })}
-      ${ui.row(L("Strength"), L("StrengthHint"), ui.range(name("strength"), ownVal("strength"), 0, 2, 0.05, "", { placeholder: look.strength }), { cls: "pn-bounce-look" })}
-      ${simpleMode() ? ui.row(L("Spread"), L("SpreadHint"), ui.range(name("spread"), ownVal("spread"), 0.1, 3, 0.05, "", { placeholder: look.spread ?? 1 }), { cls: "pn-bounce-look" }) : ""}
+      ${ui.row(L("Strength"), L("StrengthHint"), ui.range(name("strength"), ownVal("strength"), 0, 1, 0.01, "", { placeholder: look.strength }), { cls: "pn-bounce-look" })}
+      ${simpleMode() ? ui.row(L("Spread"), L("SpreadHint"), ui.range(name("spread"), ownVal("spread"), 0, 1, 0.01, "", { placeholder: look.spread ?? DEFAULT_SPREAD }), { cls: "pn-bounce-look" }) : ""}
       ${simpleMode() ? "" : ui.row(L("FloorBlend"), L("FloorBlendHint"), ui.range(name("floorBlend"), ownVal("floorBlend"), 0, 1, 0.05, "", { placeholder: look.floorBlend, ends: [L("ColourLight"), L("ColourFloor")] }), { cls: "pn-bounce-look" })}
       ${fieldMode() || simpleMode() ? "" : ui.row(L("Toe"), L("ToeHint"), ui.range(name("toe"), ownVal("toe"), 0, 1, 0.01, "", { placeholder: look.toe }), { cls: "pn-bounce-look" })}
     </div>`;
@@ -1697,7 +1698,7 @@ function rebuildSimple() {
   for (const e of list) {
     try {
       const cfg = e.kind === "token" ? sceneLook() : bounceFlags(e.doc);
-      const strength = num(cfg.strength, geo.DEFAULTS.strength);
+      const strength = strengthCurve(num(cfg.strength, geo.DEFAULTS.strength));
       const gain = brightnessGain(e.doc);
       if (!(strength > 0 && gain > 0)) continue;
       const tint = goboTint(e.doc);
@@ -1719,6 +1720,10 @@ function rebuildSimple() {
         if (lightKind(e.doc) !== "spot") own = [d.x, d.y, Number(d.bright) || 0, r];
       }
       const litC = litCells(simpleState.grid, lit);
+      // 0.53.5: a lamp's or spotlight's short-wall shadows aren't lit ground (its hard shape goes over short walls):
+      // Spread then fades the lift into them from their edges, and the lit share counts them out. A directional
+      // light's lit area already leaves them out.
+      if (e.kind !== "directional") unlitShadows(simpleState.grid, litC, softHooks.lowShadowTest?.(e.source));
       tm.lit += performance.now() - tk; tk = performance.now();
       // This light's own reach map (0.51.8), at its Spread, out to where it's as good as nothing (8 halvings).
       const half = REACH.half * g * spreadOf(cfg);
@@ -1813,7 +1818,18 @@ function poolMask(grid, source, x, y, r) {
 }
 
 /** A light's Spread for Simple (its own, else the scene's / world's): 0.1 to 3. */
-const spreadOf = cfg => Math.min(3, Math.max(0.1, num(cfg?.spread, 1)));
+/** Clear the lit cells whose middle is in a light's short-wall shadow (test(x, y): softHooks.lowShadowTest). */
+export function unlitShadows(grid, litC, test) {
+  if (!test || !litC) return 0;
+  const { rect, cell, w, h } = grid;
+  let n = 0;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const c = j * w + i;
+    if (litC[c] && test(rect.x + (i + 0.5) * cell, rect.y + (j + 0.5) * cell)) { litC[c] = 0; n++; }
+  }
+  return n;
+}
+const spreadOf = cfg => spreadCurve(num(cfg?.spread, DEFAULT_SPREAD));
 
 /**
  * The lights' reach maps as one texture (an atlas: a tile per light still shown), built with the mesh. Each shown

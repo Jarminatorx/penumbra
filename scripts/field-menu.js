@@ -57,8 +57,11 @@ function show(v, el) {
  * The default for a field: { value } (null = blank, the field's placeholder
  * shows the default it stands for) or null when there's none to go back to.
  */
+export const RADIUS_DEFAULTS = { "config.dim": 50, "config.bright": 20 };
 export function defaultFor(doc, name, el) {
   if (el?.type === "number" && el.placeholder) return { value: null };
+  // 0.53.5: Light Radius resets to Dim 50, Bright 20 (scene units; the user's pick): core's 0 left a light with no light.
+  if (name in RADIUS_DEFAULTS) return { value: RADIUS_DEFAULTS[name] };
   if (name.startsWith("config.") || name === "walls" || name === "vision") {
     let v;
     try {

@@ -23,7 +23,7 @@
  *    own light, not light + bounce).
  */
 
-export const DEFAULTS = { on: false, strength: 0.6, floorBlend: 1, saturation: 1, toe: 0.3 };
+export const DEFAULTS = { on: false, strength: 0.7, floorBlend: 1, saturation: 1, toe: 0.3 };
 
 /** Directional light landing in an area open to the sky (over its walls, not through openings): this share of its bounce escapes upwards. */
 export const SKY_LOSS = 0.5;

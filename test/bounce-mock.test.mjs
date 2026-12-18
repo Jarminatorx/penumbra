@@ -543,9 +543,9 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
     check(L0.gain === 1 && L0.reach === 3 && L0.cap === 0.75 && L0.hue === 0.7 && L0.face === 1.25 && L0.faceHeight === 1 && L0.color === 0.5 && !("nearGain" in L0),
       `field look: 0.35 defaults (fill 1, lit walls 1.25, 1 square tall, 0.5 on lit ground; no short glow field) (${JSON.stringify(L0)})`);
     await game.settings.set("penumbra", "bounce.toe", 0.5);
-    await game.settings.set("penumbra", "bounce.spread", 2);
+    await game.settings.set("penumbra", "bounce.spread", 1.2);   // 0.53.5: twice the default (0.6)
     const L1 = bounce._field.fieldLook();
-    check(L1.liftExp === 1 && L1.reach === 6 && L1.faceHeight === 2, `field look: Lift 0.5 leaves it as is; Spread 2 doubles the fill's reach and the lit walls' height (${JSON.stringify(L1)})`);
+    check(L1.liftExp === 1 && L1.reach === 6 && L1.faceHeight === 2, `field look: Lift 0.5 leaves it as is; Spread twice its default doubles the fill's reach and the lit walls' height (${JSON.stringify(L1)})`);
     await game.settings.set("penumbra", "bounce.toe", 1);
     check(bounce._field.fieldLook().liftExp === 0.5, "field look: Lift 1 raises the dim bounce (exponent 0.5)");
     await game.settings.set("penumbra", "bounce.spread", 1);
@@ -641,13 +641,14 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
   // A light's own Spread: its lifts reach that much further (1 ÷ Spread to the shader).
   const m1 = st.nearMaps.get("AmbientLight.dir");
   const far1 = (() => { let n = 0; for (let i = 0; i < m1.data.length; i += 4) if (m1.data[i] > 0) n++; return n; })();
-  dirDoc.flags.penumbra.bounce.spread = 2;
+  // 0.53.5: Spread is 0–1 on a curve (s²): 1 is the furthest (× 1), the default 0.6 (× 0.36).
+  dirDoc.flags.penumbra.bounce.spread = 1;
   api.refresh();
   { const m2 = st.nearMaps.get("AmbientLight.dir"); let n = 0; for (let i = 0; i < m2.data.length; i += 4) if (m2.data[i] > 0) n++;
-    check(m2 !== m1 && n >= far1, `simple: Spread 2 reaches at least as far (${far1} → ${n} cells)`); }
+    check(m2 !== m1 && n >= far1, `simple: Spread 1 reaches at least as far as the default (${far1} → ${n} cells)`); }
   {
     const m2 = st.nearMaps.get("AmbientLight.dir");
-    check(st.entries.filter(e => e.light === "AmbientLight.dir").every(e => e.spread === 2 && e.nearMap === m2), "simple: a light's own Spread, in its own reach map");
+    check(st.entries.filter(e => e.light === "AmbientLight.dir").every(e => e.spread === 1 && e.nearMap === m2), "simple: a light's own Spread, in its own reach map (on its curve)");
   }
   delete dirDoc.flags.penumbra.bounce.spread;
   api.refresh();

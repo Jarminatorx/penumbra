@@ -1,4 +1,4 @@
-# Penumbra handoff (0.53.4, 2026-12-18)
+# Penumbra handoff (0.53.5, 2026-12-18)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -248,6 +248,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 - **0.53.3, all lights the same**: lamps and spotlights leave their short-wall shadows out of what counts as lit (`inPointShadow`), with the eye-height reveal; the reveal is drawn into Foundry's light preview, so no fog trail. **Not pushed** (the user, 2026-12-18: work locally, push only when they say). To check in Foundry: a lamp 14 ft up by a 10 ft wall, a token in its shadow hidden from a viewer who sees over the wall, seen once its eyes clear the shadow; the same with a spotlight; no trail in the fog.
 
 - **0.53.4, Bounce never brighter than the light**: Simple's lift capped at half the light's own light there (a lamp's bright / dim zones; `SIMPLE.relCap`). From the user's glass lab (outdoors, short walls: the shade lifted until no shadows were left). Not pushed. Next agreed: openness per area (open areas bounce less), maybe a short spill outdoors. Also from the user's list (2026-12-18), not done yet: Reset to default for Light Radius → Dim 50 / Bright 20 (order to confirm); Is Darkness Source toggled off with a token selected stays grey until something else changes; a blank-frame gap when a mask changes size (`st.rt.resize`). The user is re-checking their "hard yet blobby" shadows (their lamp had Soft shadows Off) and the bulb / Dim radius lift (not reproduced).
+
+- **0.53.5**: Bounce Strength / Spread 0–1 on an s² curve; lamps' and spotlights' short-wall shadows unlit for Bounce (Spread now works on them, fading into shadow edges); Light Radius reset Dim 50 / Bright 20; Is Darkness Source off leaves nothing behind. Not pushed. Hints for Strength / Spread need the user's new wording. Open from the user (2026-12-18): a one-frame flicker when a token crosses the walls (maybe EWH, maybe the reveal); whether Shadow Tint should reach behind short walls (it doesn't when the lamp is below them: answered). Openness per area: not needed for now (the user, after 0.53.4).
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)
 

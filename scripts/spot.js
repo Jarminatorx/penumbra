@@ -49,7 +49,7 @@
  */
 
 import { spotGeometry, clipConvex } from "./spot-geometry.js";
-import { MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, pairedNumber, renamedFor, visualized, stashRadius, restoreRadius, debugOn, quality } from "./shared.js";
+import { MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, pairedNumber, renamedFor, visualized, stashRadius, restoreRadius, debugOn, quality, dropLightSource } from "./shared.js";
 import { within, worldPos, lightHandles, peelLight, unpeelLight, placeIcon, removeIcon } from "./carrier.js";
 import { projectSource, projMap, poolFrame, isAnimated, PROJ_UNIFORMS } from "./projection.js";
 import { goboValues, zoomFrame, slideFrame } from "./gobo.js";
@@ -621,10 +621,7 @@ export function init() {
   wrapPath(`${P}.initializeLightSource`, function (wrapped, ...args) {
     const want = isSource(this.document) && !this.document.config?.negative;
     const has = SpotLightSource && this.lightSource instanceof SpotLightSource;
-    if (this.lightSource && want !== has) {
-      try { this.lightSource.destroy(); } catch (err) { console.error(MODULE_ID, err); }
-      try { this.lightSource = undefined; } catch { /* read-only in this version */ }
-    }
+    if (this.lightSource && want !== has) dropLightSource(this);
     if (!want) return wrapped(...args);
     const prev = CONFIG.Canvas.lightSourceClass;
     CONFIG.Canvas.lightSourceClass = getSourceClass();

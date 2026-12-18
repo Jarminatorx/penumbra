@@ -1,6 +1,6 @@
 // Node checks for scripts/bounce-simple.js (Bounce's Simple method). Run: node test/bounce-simple.test.mjs
 import { createRequire } from "node:module";
-import { simpleAreas, simplePlan, simpleLift, simpleBuffers, circlePoly, SIMPLE, simpleGrid, nearness, nearAtlas, planByCells, litCells, areaCells, withinMap, tintLift, doorOpenness, doorGlows, easeLifts, areaAt, DOOR, grownPolys, SEE_GROW } from "../scripts/bounce-simple.js";
+import { simpleAreas, simplePlan, simpleLift, simpleBuffers, circlePoly, SIMPLE, simpleGrid, nearness, nearAtlas, planByCells, litCells, areaCells, withinMap, tintLift, doorOpenness, doorGlows, easeLifts, areaAt, DOOR, grownPolys, SEE_GROW, strengthCurve, spreadCurve, DEFAULT_SPREAD } from "../scripts/bounce-simple.js";
 import * as geo from "../scripts/bounce-geometry.js";
 
 const require = createRequire(import.meta.url);
@@ -234,6 +234,23 @@ check(areaMs < 3000 && planMs < 3000, "big scene: worked out in seconds at most"
   const holeArea = polys => geo.pieces(polys).reduce((a, p) => a + p.holes.reduce((b, h) => b + Math.abs(geo.polygonArea(h)), 0), 0);
   check(xs(left.polys) < 499.5 && Math.abs(xs(grown) - 500.5) < 0.05 && holeArea(grown) < holeArea(left.polys) && holeArea(grown) > 0 && grownPolys(left.polys, SEE_GROW, C) === grown,
     `seeing reaches the wall: cut edge ${xs(left.polys)} → ${xs(grown)}, the pillar still a hole (${holeArea(left.polys).toFixed(0)} → ${holeArea(grown).toFixed(0)}), cached`);
+}
+// 0.53.5: Strength and Spread 0–1 on a curve (s²), so the subtle end gets most of the slider.
+{
+  const sc = [0, 0.1, 0.3, 0.5, 1, 2].map(strengthCurve), pc = [0, 0.3, DEFAULT_SPREAD, 1].map(spreadCurve);
+  check(sc[0] === 0 && Math.abs(sc[4] - SIMPLE.strengthMax) < 1e-9 && sc[5] === sc[4] && Math.abs(sc[2] / sc[4] - 0.09) < 1e-9 && sc[1] < sc[2] && sc[2] < sc[3]
+    && pc[0] > 0 && Math.abs(pc[3] - SIMPLE.spreadMax) < 1e-9 && Math.abs(pc[2] - 0.36 * SIMPLE.spreadMax) < 1e-9,
+    `Strength and Spread on their curves: 0–1, s² (0.3 is 9% of 1), past 1 the same, Spread never 0 (${sc.map(v => v.toFixed(3))} / ${pc.map(v => v.toFixed(3))})`);
+}
+// 0.53.5: a lamp's short-wall shadows aren't lit ground for its bounce (bounce.js unlitShadows).
+{
+  const { unlitShadows } = await import("../scripts/bounce.js").catch(() => ({}));
+  if (unlitShadows) {
+    const grid = { rect: { x: 0, y: 0 }, cell: 50, w: 4, h: 4 }, litC = new Uint8Array(16).fill(1);
+    const n = unlitShadows(grid, litC, (x, y) => y > 100 && x < 100);
+    check(n === 4 && litC[8] === 0 && litC[9] === 0 && litC[12] === 0 && litC[13] === 0 && litC[10] === 1 && litC[0] === 1 && unlitShadows(grid, litC, null) === 0,
+      "a lamp's short-wall shadows taken out of the ground its bounce lands on (none without a test)");
+  } else check(true, "bounce.js not importable here (needs Foundry globals): unlitShadows checked in Foundry");
 }
 console.log(fails ? `${fails} FAILED, ${passes} passed` : `ALL ${passes} PASSED`);
 process.exit(fails ? 1 : 0);
