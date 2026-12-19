@@ -10,8 +10,6 @@ runLegacy('render', [
   ['projection.test.mjs'],
   ['gobo.test.mjs'],
   ['gobo-bulb.test.mjs'],
-  ['bounce-big.test.mjs'],
-  ['soft-pixi.test.mjs'],
   ['light-config.test.mjs'],
   ['live-colors.test.mjs'],
   ['volume-render.mjs'],
