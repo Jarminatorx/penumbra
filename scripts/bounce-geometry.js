@@ -3,7 +3,7 @@
  *
  * PURE: no Foundry globals, no DOM, no canvas. Clipper (clipper-lib, Foundry's
  * ClipperLib global) is passed in where it's needed. Node-tested
- * (test/bounce-geometry.test.mjs).
+ * (test/unit/bounce-geometry.test.js).
  *
  * The idea (see NOTES "Bounce"): where light lands inside an enclosed area
  * (a room a directional light gets into through a window or open door, a

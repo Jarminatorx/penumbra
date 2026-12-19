@@ -30,7 +30,7 @@
  * old flags directly (shared.js readFlag), so nothing looks different meanwhile.
  *
  * The planning functions (planScene, planActor, planSettings) are pure: plain
- * objects in, plain update lists out (tested in Node, test/migration.test.mjs).
+ * objects in, plain update lists out (tested in Node, test/unit/migration.test.js).
  */
 
 import { MODULE_ID, LEGACY_IDS, featureOn } from "./shared.js";

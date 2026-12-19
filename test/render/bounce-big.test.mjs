@@ -10,7 +10,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import * as geo from "../../scripts/bounce-geometry.js";
 import { parallelLitPolygon } from "../../scripts/directional-geometry.js";
-import { raySweep } from "../unit/bounce-geometry.test.mjs";
+import { raySweep } from "../bounce-scene.mjs";
 
 const require = createRequire(import.meta.url);
 const Clipper = require("clipper-lib");
