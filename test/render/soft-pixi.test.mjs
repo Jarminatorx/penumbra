@@ -127,8 +127,14 @@ await page.route("http://t/**", route => {
   if (url.pathname === "/clipper.js") return route.fulfill({ path: clipperFile, contentType: "text/javascript" });
   return route.fulfill({ path: path.join(root, url.pathname), contentType: "text/javascript" });
 });
-await page.goto("http://t/");
-await page.waitForFunction(() => window.__ready);
+// Chromium's SwiftShader GPU process sometimes hands out contexts already lost at startup, which leaves every mask blank.
+for (let load = 1; ; load++) {
+  await page.goto("http://t/");
+  await page.waitForFunction(() => window.__ready);
+  if (!(await page.evaluate(() => canvas.app.renderer.gl.isContextLost()))) break;
+  if (load === 3) throw new Error("WebGL context lost at startup on 3 page loads");
+  console.log(`WebGL context lost at startup; reloading (load ${load + 1})`);
+}
 
 const result = await page.evaluate(async () => {
   const geo = await import("http://t/scripts/soft-geometry.js");

@@ -6,7 +6,7 @@ import { test } from 'vitest';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
-export function runLegacy(dir, suites, { concurrent = false } = {}) {
+export function runLegacy(dir, suites, { concurrent = false, timeout = 180_000 } = {}) {
   const run = concurrent ? test.concurrent : test;
   for (const [file, ...args] of suites) {
     run(`${file}${args.length ? ` ${args.join(' ')}` : ''}`, () => new Promise((resolve, reject) => {
@@ -20,6 +20,6 @@ export function runLegacy(dir, suites, { concurrent = false } = {}) {
         failure.stack = failure.message;
         reject(failure);
       });
-    }), 180_000);
+    }), timeout);
   }
 }

@@ -176,6 +176,10 @@ const result = await page.evaluate(async () => {
   {
     globalThis.CONST ??= { EDGE_SENSE_TYPES: { NONE: 0, LIMITED: 10, NORMAL: 20, PROXIMITY: 30, DISTANCE: 40 } };
     const nearLamp = () => px(495, 150, 12);
+    // The air's noise drifts with performance.now: hold the clock so the looks compare like with like.
+    const realNow = performance.now.bind(performance), frozen = realNow();
+    performance.now = () => frozen;
+    api.refresh(); app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 16); app.render();
     const before = { far: px(640, 330), near: nearLamp() };
     canvas.edges = new Map([["wall.w1", { id: "wall.w1", type: "wall", light: 20, a: { x: 395, y: 319 }, b: { x: 695, y: 91 } }]]);
     api.refresh(); app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 16); app.render();
@@ -183,6 +187,7 @@ const result = await page.evaluate(async () => {
     canvas.edges = new Map([["wall.w1", { id: "wall.w1", type: "wall", light: 0, a: { x: 395, y: 319 }, b: { x: 695, y: 91 } }]]);
     api.refresh(); app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 16); app.render();
     const open = px(640, 330);
+    performance.now = realNow;
     delete canvas.edges;
     api.refresh(); app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 16); app.render();
     check("a wall across a spotlight's beam: the air past it dark, before it kept", walled.far < bg + 3 && before.far > bg + 4 && Math.abs(walled.near - before.near) < 3 && walled.walls?.length === 1,
