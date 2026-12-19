@@ -4,7 +4,7 @@
 // movement sweep (ray casting), the directional light's lit area (Directional's
 // own parallelLitPolygon), hooks and settings.
 import { createRequire } from "node:module";
-import { L, sceneWalls, raySweep } from "./bounce-geometry.test.mjs";
+import { L, sceneWalls, raySweep } from "../bounce-scene.mjs";
 import * as geo from "../../scripts/bounce-geometry.js";
 import { parallelLitPolygon } from "../../scripts/directional-geometry.js";
 import { softHooks, installSettingsPreview } from "../../scripts/shared.js";
