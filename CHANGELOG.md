@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- e2e runs on foundry-test 0.2.0, which can log in to Foundry 14, against the shared world `foundry-test` (`npx foundry-test create-world`).
 - A world with no `penumbra-presets` folder yet no longer reports that your presets can't be read. Penumbra checks for the folder before browsing it.
 - The release zip no longer carries `test/`, `package.json` or `package-lock.json`. `node tools/release.mjs` builds it from an allowlist and fails if any of those, or any `node_modules` entry but `panel-kit`, gets in.
 - Tests sit in `test/unit`, `test/render` and `test/e2e`. `npm test` runs unit and render under vitest; `npm run test:e2e` runs a smoke test against a real Foundry through `foundry-test`. `package-lock.json` is committed; run `npm ci` after pulling.
