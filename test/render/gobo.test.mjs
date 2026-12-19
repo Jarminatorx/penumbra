@@ -401,8 +401,9 @@ else {
       `brighter near the light (${lift} vs ${plain})`);
   }
 }
-// 0.50.13: the background layer's gobo by Brightness (no setting registered here: Brightness at 0.5 = core's 1).
+// 0.50.13: the background layer's gobo by Brightness, with Brightness at 0.5 = core's 1.
 {
+  globalThis.game = { settings: { get: (m, k) => ({ "general.brightnessAt": 1 })[k] } };
   const { filterLevel, applyFilterLevel } = await import("../../scripts/shared.js");
   check(filterLevel(0) === 0 && filterLevel(0.5) === 1 && filterLevel(1) === 1 && Math.abs(filterLevel(0.25) - 0.5) < 1e-9,
     `filter level: none at Brightness 0, half at 0.25, full from 0.5 (${[0, 0.25, 0.5, 1].map(filterLevel)})`);

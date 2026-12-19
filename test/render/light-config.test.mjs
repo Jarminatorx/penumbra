@@ -40,7 +40,8 @@ window.Hooks = {
   on: (n, f) => (hooks[n] ??= []).push(f), once: (n, f) => (hooks[n] ??= []).push(f),
   callAll: (n, ...a) => (hooks[n] ?? []).forEach(f => f(...a))
 };
-const settings = {};
+// Foundry's own Performance Mode, Medium: Quality "auto" reads it (Quality 3).
+const settings = { performanceMode: 1 };
 window.game = {
   settings: {
     register: (m, k, o) => { settings[k] = o.default; },
@@ -48,7 +49,8 @@ window.game = {
   },
   keybindings: { register() {} },
   i18n: { localize: k => (k === "DOCUMENT.AmbientLight" ? "Ambient Light" : k.split(".").pop()), format: (k, d) => k.split(".").pop() + " " + Object.values(d ?? {}).join(" ") },
-  user: { isGM: true },
+  // No File Browser permission: presets load by fetch, which the presets check mocks.
+  user: { isGM: true, can: () => false },
   modules: { get: () => ({}) }
 };
 window.ui = { notifications: { warn() {}, error() {}, info() {} } };
@@ -70,9 +72,16 @@ class AmbientLightConfig {
 }
 window.__corePreview = () => corePreviewCalls;
 window.foundry = {
-  applications: { sheets: { AmbientLightConfig } },
+  applications: {
+    sheets: { AmbientLightConfig },
+    ux: { TextEditor: { implementation: { getDragEventData: ev => JSON.parse(ev.dataTransfer.getData("text/plain") || "{}") } } }
+  },
   canvas: { sources: { PointLightSource }, placeables: { AmbientLight } },
-  utils: { hasProperty: () => false, randomID: () => "rid" + (++idn) }
+  utils: {
+    hasProperty: () => false, randomID: () => "rid" + (++idn),
+    // Foundry's Color.from for hex strings and numbers: rgb in 0–1.
+    Color: { from: c => { const n = typeof c === "string" ? parseInt(c.replace("#", ""), 16) : Number(c); return { valid: Number.isFinite(n), rgb: [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255] }; } }
+  }
 };
 window.canvas = {
   ready: false, dimensions: { size: 100, distance: 5 }, level: null,
@@ -165,8 +174,10 @@ const result = await page.evaluate(async (SHEET) => {
     async createEmbeddedDocuments(type, docs) { return docs.map(d => { const doc = { ...d, id: d._id, parent: scene, flags: d.flags ?? {} }; lights.set(doc.id, doc); return doc; }); },
     async deleteEmbeddedDocuments(type, ids) { ids.forEach(id => lights.delete(id)); }
   };
+  // No schema fields: a config field's default comes from Penumbra's BASE_CONFIG.
+  class AmbientLightDocument { static schema = { getField: () => undefined }; }
   const mkDoc = (id, flags = {}) => {
-    const doc = { id, uuid: "Scene.s.AmbientLight." + id, documentName: "AmbientLight", name: "", x: 1000, y: 1000, elevation: 10, rotation: 0, levels: ["lvA"], flags, parent: scene };
+    const doc = Object.assign(new AmbientLightDocument(), { id, uuid: "Scene.s.AmbientLight." + id, documentName: "AmbientLight", name: "", x: 1000, y: 1000, elevation: 10, rotation: 0, levels: ["lvA"], flags, parent: scene });
     doc.update = async (u, o) => { doc.lastOptions = o; for (const [p, v] of Object.entries(u)) { const ks = p.split("."); let o = doc; for (const k of ks.slice(0, -1)) o = (o[k] ??= {}); o[ks.at(-1)] = v; } };
     lights.set(id, doc);
     return doc;

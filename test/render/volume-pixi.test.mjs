@@ -47,11 +47,14 @@ const result = await page.evaluate(async () => {
     once: (k, f) => (hooks[k] ??= []).push(f),
     callAll: (k, ...a) => (hooks[k] ?? []).forEach(f => f(...a))
   };
-  const settings = new Map(), registered = {};
+  // Foundry's own Performance Mode, Medium: Quality "auto" reads it (Quality 3).
+  const settings = new Map([["performanceMode", 1]]), registered = {};
   const keybindings = {};
   globalThis.foundry = {
     utils: {
-      hasProperty: (o, p) => p.split(".").reduce((x, k) => (x && k in x ? x[k] : undefined), o) !== undefined
+      hasProperty: (o, p) => p.split(".").reduce((x, k) => (x && k in x ? x[k] : undefined), o) !== undefined,
+      // Foundry's Color.from for hex strings and numbers: rgb in 0–1.
+      Color: { from: c => { const n = typeof c === "string" ? parseInt(c.replace("#", ""), 16) : Number(c); return { valid: Number.isFinite(n), rgb: [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255] }; } }
     }
   };
   // Like Foundry: the module's flat dotted keys resolve by name.

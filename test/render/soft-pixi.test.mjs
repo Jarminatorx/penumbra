@@ -29,7 +29,8 @@ window.Hooks = {
   once: (n, f) => (hooks[n] ??= []).push(f), on: (n, f) => (hooks[n] ??= []).push(f),
   callAll: (n, ...a) => (hooks[n] ?? []).forEach(f => f(...a))
 };
-const settings = {};
+// Foundry's own Performance Mode, Medium: Quality "auto" reads it (Quality 3).
+const settings = { performanceMode: 1 };
 // Wall Profile's api: walls' bounds from testBounds, a token's eye from testHeight (else its size × 5 ft).
 // Its Default Wall Height (wallProfileApi.testDefault) tops a wall with no top, counted from its bottom or the level's floor.
 window.wallProfileApi = {
@@ -397,6 +398,7 @@ const result = await page.evaluate(async () => {
   {
     const light = new PIXI.Container();
     light.document = { documentName: "AmbientLight", id: "ring", uuid: "Scene.s.AmbientLight.ring", flags: {}, x: 20, y: 100 };
+    light.renderFlags = { set() {} };
     light.lightSource = src;
     const keepObj = src.object;
     src.object = light;
