@@ -242,6 +242,7 @@ const result = await page.evaluate(async () => {
     // The same wall with no height of its own: infinite by default; with a
     // default wall height of 10 ft, the same finite shadow.
     delete lowDoc.flags["wall-height"];
+    Hooks.callAll("updateWall");   // as Foundry does on a wall change (0.53.9: wall bounds are kept until one)
     canvas.edges.get("wall.lowW").skip = false;   // a full-height wall: in Foundry's own sweep
     const run = h => {
       game.settings.set("penumbra", "softShadows.wallHeight", h);

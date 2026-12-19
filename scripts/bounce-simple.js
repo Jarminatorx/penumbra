@@ -216,9 +216,11 @@ export const REACH = { half: 4, maxCells: 65536 };
 /** How far (cells) from a cell's middle its wall line is kept (a point blends cells up to 1.5 away, 2 in the fallback). */
 export const LINE_REACH = 2;
 
-export function simpleGrid({ rect, walls, g }) {
+export function simpleGrid({ rect, walls, g, maxCells: cap }) {
   let cell = g / 2;
-  if ((rect.width * rect.height) / (cell * cell) > REACH.maxCells) cell = Math.sqrt((rect.width * rect.height) / REACH.maxCells);
+  // 0.53.9: fewer cells at lower Quality (shared.js reachCells).
+  const maxCells = Math.min(REACH.maxCells, Number(cap) || REACH.maxCells);
+  if ((rect.width * rect.height) / (cell * cell) > maxCells) cell = Math.sqrt((rect.width * rect.height) / maxCells);
   const w = Math.max(1, Math.ceil(rect.width / cell)), h = Math.max(1, Math.ceil(rect.height / cell));
   const right = new Uint8Array(w * h), down = new Uint8Array(w * h);
   // 0.52.2: the nearest wall's line through each cell's neighbourhood (within LINE_REACH cells of its middle, nearest

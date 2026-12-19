@@ -408,6 +408,24 @@ check(dir.dirFlags({ flags: { penumbra: { directional: null } } }) === null && !
   Object.assign(softHooks, was);
 }
 
+// 0.53.9: rebuilt with nothing changed (Wall Height rebuilds every light): last time's shapes, no sweep.
+{
+  let sweeps = 0;
+  const base = PointLightSource.prototype._createShapes;
+  PointLightSource.prototype._createShapes = function () { sweeps++; return base.call(this); };
+  let walls = "w1";
+  softHooks.wallsKey = () => walls;
+  light.initializeLightSource();
+  const first = light.lightSource.shape, s1 = sweeps;
+  light.lightSource = undefined; light.initializeLightSource();   // a new source, as v14's rebuild
+  const kept = light.lightSource.shape === first && sweeps === s1;
+  walls = "w2"; light.lightSource = undefined; light.initializeLightSource();
+  const rebuilt = light.lightSource.shape !== first && sweeps === s1 + 1;
+  softHooks.wallsKey = null;
+  PointLightSource.prototype._createShapes = base;
+  check(s1 === 1 && kept && rebuilt, `nothing changed: the shapes kept, no sweep; a wall changed: built again (${s1} ${kept} ${rebuilt})`);
+}
+
 const d = api.diagnose(light);
 check(d.isDirectionalSource && d.source.segments === 1, "diagnose reports the source and the walls it used");
 

@@ -38,6 +38,7 @@ import * as elevated from "./elevated.js";
 import * as brightnessOff from "./brightness-off.js";
 import * as motion from "./motion.js";
 import * as live from "./live.js";
+import { rebuildOnlyWhatFollows } from "./compat/wall-height.js";
 import * as follow from "./follow.js";
 import * as liveColors from "./live-colors.js";
 import { installPointGobos } from "./gobo.js";
@@ -103,6 +104,8 @@ Hooks.once("init", () => {
 });
 
 Hooks.once("ready", async () => {
+  // 0.53.9: Wall Height rebuilds only the lights a viewer's height changes (compat/wall-height.js).
+  try { rebuildOnlyWhatFollows(); } catch (err) { console.error(`${MODULE_ID} | wall-height | couldn't lighten its light rebuild`, err); }
   const mod = game.modules.get(MODULE_ID);
   if (mod) {
     mod.api = {

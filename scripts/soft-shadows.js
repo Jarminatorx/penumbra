@@ -194,6 +194,8 @@ export function init() {
   };
   // For Bounce: when an edge last moved or appeared (any module, any cause), to wait for walls to settle.
   softHooks.edgesMovedAt = () => edgeMotion.lastMoved;
+  // 0.53.9: what a light's walls depend on, for lights that keep their shapes while nothing changed (directional).
+  softHooks.wallsKey = level => (level?.values ? `${levelSignature(level)}|${wallEpoch}|${Number(setting("wallHeight")) || 0}|${performance.now() - edgeMotion.lastMoved > MOVING_MS ? 0 : performance.now()}` : null);
   // For Bounce (0.52.0): a light's Shadow Tint, the sheet's live preview first ("" none).
   softHooks.shadowTintOf = source => { try { return lightConfig(source).tint ?? ""; } catch { return ""; } };
   active = true;
@@ -353,6 +355,7 @@ function installHooks() {
     wallCaches.clear();
     for (const c of roomCaches.values()) destroyCache(c);
     roomCaches.clear();
+    roomKeys.clear(); staticKeys.clear();
     for (const e of softVision.meshes.values()) { try { e.mesh.destroy(); e.geometry.destroy(); } catch { /* gone with the vision */ } }
     softVision.meshes.clear(); softVision.box = null; softVision.revealMeshes?.clear();
     wallEpoch++;
@@ -1438,7 +1441,8 @@ function viewStale(spec) {
   const v = viewRect(0);
   if (!v || !spec?.view) return false;
   const ratio = v.zoom / spec.view.zoom;
-  if (ratio > ZOOM_SLACK || ratio < 1 / ZOOM_SLACK) return true;
+  const slack = quality().zoomSlack ?? ZOOM_SLACK;
+  if (ratio > slack || ratio < 1 / slack) return true;
   const needed = intersect(spec.fullRect, v);
   if (!needed) return false;
   if (!spec.view.rect) return true;
@@ -1793,7 +1797,20 @@ function docWallBounds(edge, floor = 0) {
   return b;
 }
 
+// 0.53.9: an edge's own bounds, kept until a wall changes (wallEpoch): every light read every wall's flags on every
+// rebuild (3000 walls: several ms a light).
+const rawBoundsMemo = new WeakMap();
 function rawWallBounds(edge) {
+  if (edge && typeof edge === "object") {
+    const m = rawBoundsMemo.get(edge);
+    if (m && m.epoch === wallEpoch) return m.b;
+    const b = readWallBounds(edge);
+    rawBoundsMemo.set(edge, { epoch: wallEpoch, b });
+    return b;
+  }
+  return readWallBounds(edge);
+}
+function readWallBounds(edge) {
   const doc = wallDocument(edge);
   if (!doc) return { bottom: -Infinity, top: Infinity, from: "no wall document", doc: false };
   const b = getWallBounds(doc);
@@ -1858,49 +1875,44 @@ function lightEdges(source, heights, spec) {
   if (polyEdges && typeof polyEdges.values === "function") { from = "polygon"; edges = [...polyEdges.values()]; }
   else if (level?.values) { from = "level"; edges = [...level.values()]; }
   let low = 0;
-  if (from === "polygon" && heights?.z != null && level?.values) {
-    const have = new Set(edges.map(e => e.id ?? `${e.a.x},${e.a.y},${e.b.x},${e.b.y}`));
-    const x = spec.x, y = spec.y, r = spec.range;
-    for (const e of level.values()) {
-      if (!e?.a || !e?.b || have.has(e.id ?? `${e.a.x},${e.a.y},${e.b.x},${e.b.y}`)) continue;
-      const { top, bottom } = wallBounds(e, heights.floor);
-      if (!(top < heights.z || bottom > heights.floor) || !(bottom < heights.z) || isOpenDoor(e)) continue;
-      if (segDist(x, y, e.a.x, e.a.y, e.b.x, e.b.y) >= r) continue;
-      edges.push(e);
-      low++;
-    }
-  }
-  // Walls exactly in line with the light: Foundry's sweep leaves them out (seen
-  // edge-on they cast no hard shadow), but the bulb has width, so they cast a
-  // soft one. Without them the corner they close looked open and light wrapped
-  // round it.
+  // 0.53.9: one pass over the level's walls (was three, each building a string per wall), nearest test first.
   if (from === "polygon" && level?.values) {
     const have = new Set(edges);
-    const ids = new Set(edges.map(e => e.id).filter(id => id != null));
+    const ids = new Set();
+    for (const e of edges) { if (e.id != null) ids.add(e.id); else ids.add(`${e.a.x},${e.a.y},${e.b.x},${e.b.y}`); }
+    const x = spec.x, y = spec.y, r = spec.range, zOn = heights?.z != null;
+    const NONE_ = SENSE().NONE ?? 0;
     for (const e of level.values()) {
-      if (!e?.a || !e?.b || have.has(e) || (e.id != null && ids.has(e.id))) continue;
-      if (/outer|bound|inner/i.test(e.type ?? "") || isOpenDoor(e)) continue;
-      if (!inLineWith(e, spec.x, spec.y)) continue;
-      if (segDist(spec.x, spec.y, e.a.x, e.a.y, e.b.x, e.b.y) >= spec.range) continue;
-      edges.push(e);
-    }
-  }
-  // Slow Doors' doorway edges (edge.heightBounds) are kept out of Foundry's
-  // sweeps, so they're never polygon edges: add those in range, whatever the
-  // light's height. A light with no height stops only at those as tall as
-  // their wall (the rest let its light through, like an open door).
-  if (from === "polygon" && level?.values) {
-    const have = new Set(edges);
-    for (const e of level.values()) {
+      if (!e?.a || !e?.b || have.has(e)) continue;
+      // Out of reach (a box test first: most walls of a big scene are far away).
+      if (Math.min(e.a.x, e.b.x) > x + r || Math.max(e.a.x, e.b.x) < x - r || Math.min(e.a.y, e.b.y) > y + r || Math.max(e.a.y, e.b.y) < y - r) continue;
+      if (ids.has(e.id ?? `${e.a.x},${e.a.y},${e.b.x},${e.b.y}`)) continue;
       const own = edgeHeightBounds(e);
-      if (!own || have.has(e) || !e?.a || !e?.b) continue;
-      // Edges that let light through (Slow Doors 1.42+ places glass pieces that block nothing, carrying
-      // edge.lightFilter): not shadows. Before 0.34.2 every heightBounds edge was taken as stopping light.
-      if (passesLight(e) || (e.light ?? 0) === (SENSE().NONE ?? 0)) continue;
-      if (heights?.z == null && !blocksHeightless(own, heights?.floor ?? 0)) continue;
-      if (segDist(spec.x, spec.y, e.a.x, e.a.y, e.b.x, e.b.y) >= spec.range) continue;
-      edges.push(e);
-      low++;
+      // Slow Doors' doorway edges (edge.heightBounds) are kept out of Foundry's sweeps, so they're never polygon
+      // edges: those in range, whatever the light's height. A light with no height stops only at those as tall as
+      // their wall (the rest let its light through, like an open door). Glass (edge.lightFilter) is no shadow.
+      if (own) {
+        if (passesLight(e) || (e.light ?? 0) === NONE_) continue;
+        if (!zOn && !blocksHeightless(own, heights?.floor ?? 0)) continue;
+        if (segDist(x, y, e.a.x, e.a.y, e.b.x, e.b.y) >= r) continue;
+        edges.push(e); have.add(e); low++;
+        continue;
+      }
+      // Walls that only partly block this light (a top below the bulb, a bottom above the floor): Wall Height drops
+      // them from Foundry's sweep, but they cast a finite shadow on the floor.
+      if (zOn) {
+        const { top, bottom } = wallBounds(e, heights.floor);
+        if ((top < heights.z || bottom > heights.floor) && bottom < heights.z && !isOpenDoor(e)) {
+          if (segDist(x, y, e.a.x, e.a.y, e.b.x, e.b.y) >= r) continue;
+          edges.push(e); have.add(e); low++;
+          continue;
+        }
+      }
+      // Walls exactly in line with the light: Foundry's sweep leaves them out (seen edge-on they cast no hard
+      // shadow), but the bulb has width, so they cast a soft one. Without them the corner they close looked open.
+      if (/outer|bound|inner/i.test(e.type ?? "") || !inLineWith(e, x, y) || isOpenDoor(e)) continue;
+      if (segDist(x, y, e.a.x, e.a.y, e.b.x, e.b.y) >= r) continue;
+      edges.push(e); have.add(e);
     }
   }
   return { from, edges, low };
@@ -1995,17 +2007,22 @@ const edgeShape = e => `${e.a.x},${e.a.y},${e.b.x},${e.b.y},${e.light ?? ""},${e
 function seedEdgeMotion() {
   edgeMotion.seen.clear();
   edgeMotion.lastMoved = -Infinity;
-  for (const e of canvas?.edges?.values?.() ?? []) if (e?.a && e?.b) edgeMotion.seen.set(e.id ?? edgeShape(e), { shape: edgeShape(e), at: -Infinity, used: performance.now() });
+  for (const e of canvas?.edges?.values?.() ?? []) if (e?.a && e?.b) edgeMotion.seen.set(e.id ?? edgeShape(e), { ax: e.a.x, ay: e.a.y, bx: e.b.x, by: e.b.y, l: e.light, d: e.direction, at: -Infinity, used: performance.now() });
   edgeMotion.seeded = true;
 }
+// 0.53.9: compared field by field (was a string per edge per check: thousands per light on a big scene).
 export function isDynamicEdge(edge, now = performance.now()) {
   if (!edge?.a || !edge?.b) return false;
   if (!edgeMotion.seeded) seedEdgeMotion();
-  const id = edge.id ?? edgeShape(edge), shape = edgeShape(edge);
+  const id = edge.id ?? edgeShape(edge);
   const rec = edgeMotion.seen.get(id);
-  if (!rec) { edgeMotion.seen.set(id, { shape, at: now, used: now }); edgeMotion.lastMoved = now; return true; }
+  const a = edge.a, b = edge.b;
+  if (!rec) { edgeMotion.seen.set(id, { ax: a.x, ay: a.y, bx: b.x, by: b.y, l: edge.light, d: edge.direction, at: now, used: now }); edgeMotion.lastMoved = now; return true; }
   rec.used = now;
-  if (rec.shape !== shape) { rec.shape = shape; rec.at = now; edgeMotion.lastMoved = now; return true; }
+  if (rec.ax !== a.x || rec.ay !== a.y || rec.bx !== b.x || rec.by !== b.y || rec.l !== edge.light || rec.d !== edge.direction) {
+    rec.ax = a.x; rec.ay = a.y; rec.bx = b.x; rec.by = b.y; rec.l = edge.light; rec.d = edge.direction;
+    rec.at = now; edgeMotion.lastMoved = now; return true;
+  }
   return now - rec.at < MOVING_MS;
 }
 /** Forget edges not seen for a while (ids of edges long gone). */
@@ -2015,10 +2032,16 @@ function pruneEdgeMotion(now = performance.now()) {
 }
 
 /** A cheap, order-dependent key of an edge list (Foundry hands them in a stable order). */
+// 0.53.9: a number pair, not a string of every edge (a directional light's ~3000 each rebuild).
 function edgeKey(edges) {
-  let out = "";
-  for (const e of edges) out += `${e.id ?? ""}:${e.a.x},${e.a.y},${e.b.x},${e.b.y},${e.light ?? ""},${e.direction ?? ""};`;
-  return out;
+  let h1 = edges.length | 0, h2 = 7;
+  for (const e of edges) {
+    const v = e.a.x * 3 + e.a.y * 7 + e.b.x * 11 + e.b.y * 13 + (e.light ?? 0) * 17 + (e.direction ?? 0) * 19;
+    h1 = (h1 * 31 + Math.round(v * 8)) | 0;
+    h2 = (h2 + Math.round(v * 3) * 2654435761) | 0;
+    if (typeof e.id === "string") for (let i = 0; i < e.id.length; i += 3) h2 = (h2 * 33 + e.id.charCodeAt(i)) | 0;
+  }
+  return `${h1}:${h2}`;
 }
 
 /** Content signature of a segment list (order-independent). */
@@ -2033,6 +2056,7 @@ function segmentSignature(segments) {
   return `${keys.length}:${h1}:${h2}`;
 }
 
+const staticKeys = new Map();
 function getWallCache(segments) {
   const sig = segmentSignature(segments);
   let cache = wallCaches.get(sig);
@@ -2122,7 +2146,47 @@ function roomSegments(source, heights, spec) {
   }
   return { segs, ignored };
 }
+/**
+ * 0.53.9: a cheap signature of a level's edges (where they are, how they block light, doors), once per task: lights
+ * rebuilt together share it. Slow Doors moves edges without a wall update, so the walls' epoch alone can't say.
+ */
+const levelSigMemo = new Map();
+function levelSignature(level) {
+  const got = levelSigMemo.get(level);
+  if (got !== undefined) return got;
+  let h1 = 0, h2 = 0, n = 0;
+  for (const e of level.values()) {
+    if (!e?.a || !e?.b) continue;
+    n++;
+    const v = e.a.x * 3 + e.a.y * 7 + e.b.x * 11 + e.b.y * 13 + (e.light ?? 0) * 17 + (e.direction ?? 0) * 19 + (e.heightBounds ? 23 : 0) + (e.lightFilter ? 29 : 0);
+    h1 = (h1 + Math.round(v * 8)) | 0;
+    h2 = (h2 * 31 + Math.round(v)) | 0;
+  }
+  const sig = `${n}|${h1}|${h2}`;
+  if (!levelSigMemo.size) queueMicrotask(() => levelSigMemo.clear());
+  levelSigMemo.set(level, sig);
+  return sig;
+}
+// A light's rooms by what decides them (the level's edges, the walls, the light): the same rooms as last time
+// without walking every wall again (0.53.9: most of an unchanged light's rebuild on a big scene).
+const roomKeys = new Map();
 function roomCacheFor(source, heights, spec) {
+  const level = source.level?.edges ?? canvas.edges;
+  let key = null;
+  if (level?.values && performance.now() - edgeMotion.lastMoved > MOVING_MS) {
+    const poly = (source[KEY]?.hardShape ?? source.shape)?.edges;
+    key = `${levelSignature(level)}|${wallEpoch}|${Number(setting("wallHeight")) || 0}|${heights?.z}|${heights?.floor}|${Math.round(spec.x)},${Math.round(spec.y)},${Math.round(spec.range)}|${spec.hull ? 1 : 0}|${poly?.size ?? -1}`;
+    const sig = roomKeys.get(key), c = sig && roomCaches.get(sig);
+    if (c && !c.destroyed) { roomCaches.delete(sig); roomCaches.set(sig, c); return c; }
+  }
+  const c = roomCacheBuild(source, heights, spec);
+  if (key && c) {
+    if (roomKeys.size > 64) roomKeys.clear();
+    roomKeys.set(key, c.sig);
+  }
+  return c;
+}
+function roomCacheBuild(source, heights, spec) {
   const got = roomSegments(source, heights, spec);
   if (!got) return null;
   const sig = `rooms|${segmentSignature(got.segs)}|${got.ignored.join(",")}`;
@@ -2220,8 +2284,19 @@ function updateMask(source) {
     segments = st.segments;
     perf.keyHits++;
   } else {
-    segments = edgesToSegments(staticEdges, from, heights, spec.skipBounds);
-    cache = getWallCache(segments);
+    // 0.53.9: a light rebuilt (a new source, same walls): its walls' cache found by the same key, not by sorting a
+    // string per wall again (a light seeing 3000 walls: ~10 ms).
+    const known = staticKeys.get(staticKey), hit = known && wallCaches.get(known.sig);
+    if (hit && !hit.destroyed) {
+      cache = hit; segments = known.segments;
+      wallCaches.delete(known.sig); wallCaches.set(known.sig, hit);
+      perf.hits++;
+    } else {
+      segments = edgesToSegments(staticEdges, from, heights, spec.skipBounds);
+      cache = getWallCache(segments);
+      if (staticKeys.size > 32) staticKeys.clear();
+      staticKeys.set(staticKey, { sig: cache.sig, segments });
+    }
     st.staticKey = staticKey;
     st.segments = segments;
   }

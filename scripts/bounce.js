@@ -1703,10 +1703,11 @@ function rebuildSimple() {
   if (!list.length && !tinted.length) { setTargets([]); simpleState.ms = 0; return; }
   const g = canvas.dimensions.size, rect = canvas.dimensions.sceneRect, floorElev = levelBottom();
   const aw = areaWalls();
-  const key = `${canvas.scene?.id}|${canvas.level?.id ?? ""}|${rect.width}x${rect.height}|${polySig(aw.walls.flatMap(w => [w.ax, w.ay, w.bx, w.by]))}`;
+  const maxCells = quality().reachCells;
+  const key = `${canvas.scene?.id}|${canvas.level?.id ?? ""}|${rect.width}x${rect.height}|${maxCells}|${polySig(aw.walls.flatMap(w => [w.ax, w.ay, w.bx, w.by]))}`;
   if (!simpleState.areas || simpleState.key !== key) {
     simpleState.areas = simpleAreas({ rect, walls: aw.walls, Clipper });
-    simpleState.grid = simpleGrid({ rect, walls: aw.walls, g });
+    simpleState.grid = simpleGrid({ rect, walls: aw.walls, g, maxCells });
     simpleState.ids = areaCells(simpleState.grid, simpleState.areas);
     simpleState.key = key;
     simpleState.wallStats = { ...aw.stats, doors: aw.doors.length };

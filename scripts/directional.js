@@ -318,8 +318,22 @@ function getSourceClass() {
 
     /** The normal sweep (its edge set is reused), then the parallel lit area, then soft shadows (if on). */
     _createShapes() {
-      super._createShapes();
       const dir = this.object?._penumbraDir;
+      // 0.53.9: the same light, walls and view height as last time: last time's shapes. A directional light sees every
+      // wall in the scene, so its sweep and its parallel, reach and low-wall shapes were ~60 ms on 3000 walls, redone
+      // each time Wall Height rebuilds every light (a token selected, a height changed) though nothing had moved.
+      const key = dir ? this._penumbraShapeKey(dir) : null;
+      const kept = key && this.object?._penumbraShapes;
+      if (kept && kept.key === key) {
+        this.shape = kept.shape;
+        this._penumbraLit = kept.lit;
+        this._penumbraReach = kept.reach;
+        this._penumbraHoles = kept.holes;
+        this._penumbraSegments = kept.segments;
+        softHooks.finishShapes?.(this);
+        return;
+      }
+      super._createShapes();
       if (this.shape && dir) {
         try {
           const t0 = performance.now();
@@ -336,6 +350,7 @@ function getSourceClass() {
           // 0.52.4: low walls' own short shadows (from the light's direction), left out of what counts as lit.
           this._penumbraHoles = soft ? lowWallShadows(this, dir, levelEdges) : null;
           this._penumbraSegments = segments;
+          if (key && this.object) this.object._penumbraShapes = { key, shape: this.shape, lit, reach: this._penumbraReach, holes: this._penumbraHoles, segments };
           if (debug) {
             const canvasCount = from === "sweep" ? ` canvas=${collectSegmentsFromCanvasCount(dir.toLight, levelEdges)}` : "";
             log(`reshape light=${this.object?.id} toLight=${dir.toLight.toFixed(1)} altitude=${dir.altitude} level=${this.level?.id ?? "none"} edges=${from} ${describeEdges(used)}${canvasCount} ms=${(performance.now() - t0).toFixed(1)}`);
@@ -346,6 +361,16 @@ function getSourceClass() {
         }
       }
       softHooks.finishShapes?.(this);
+    }
+
+    /** What its shapes depend on (null: always build them). */
+    _penumbraShapeKey(dir) {
+      const walls = softHooks.wallsKey?.(this.level?.edges ?? canvas.edges);
+      if (!walls) return null;
+      const d = this.data ?? {}, r = canvas.dimensions.sceneRect;
+      const deg = softHooks.bulbOf?.(this)?.deg ?? 0;
+      const viewer = globalThis.WallHeight?.currentTokenElevation ?? "";
+      return `${walls}|${dir.toLight}|${dir.altitude}|${deg}|${softHooks.isSoft?.(this) ? 1 : 0}|${levelBase(this)}|${this.level?.id ?? ""}|${d.x},${d.y},${d.radius},${d.walls}|${r.x},${r.y},${r.width},${r.height}|${viewer}`;
     }
 
     /** Its potential's uniforms: the scene rect in this light's bounding square. */

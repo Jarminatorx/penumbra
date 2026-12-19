@@ -36,3 +36,42 @@ export function tokenHeightOf(tokenDoc) {
   const eye = Number(token?.losHeight), elev = Number(tokenDoc?.elevation ?? 0) || 0;
   return Number.isFinite(eye) && eye > elev ? eye - elev : null;
 }
+
+// 0.53.9: Wall Height rebuilds every light in the scene whenever the viewer's height changes (a token selected or
+// released, a selected token's elevation changed): ~135 ms on a 3000-wall scene, each time. Only lights without
+// Advanced Lighting follow the viewer's height (Wall Height's own rule, setSourceElevation); one with it (or with
+// Advanced Lighting on for the world) keeps its own heights, so rebuilding it changes nothing. Same debounce and
+// steps as Wall Height's; tokens' lights (at their own eye) only when they shine. Anything unexpected: Wall Height's
+// own rebuild.
+export function rebuildOnlyWhatFollows() {
+  const wh = globalThis.WallHeight;
+  if (!isActive() || !wh || typeof wh.reinitializeLightSources !== "function" || wh._penumbraRebuild) return false;
+  const original = wh.reinitializeLightSources;
+  let lastGlobal = null;
+  const run = () => {
+    try {
+      if (game.Levels3DPreview?._active) return;
+      const global = game.settings.get(WALL_HEIGHT_ID, "globalAdvancedLighting") === true;
+      // The world switch just changed: every light follows the new rule once.
+      const all = lastGlobal !== null && lastGlobal !== global;
+      lastGlobal = global;
+      for (const l of canvas.lighting?.placeables ?? []) {
+        if (!all && (global || l.document?.getFlag?.(WALL_HEIGHT_ID, "advancedLighting"))) continue;
+        l.initializeLightSource();
+      }
+      for (const t of canvas.tokens?.placeables ?? []) {
+        const light = t.document?.light;
+        if (all || Number(light?.dim) > 0 || Number(light?.bright) > 0) t.initializeLightSource();
+      }
+      wh.processRegions?.();
+    } catch (err) {
+      console.error("penumbra | wall-height | light rebuild failed; Wall Height's own instead", err);
+      try { original(); } catch { /* nothing more to do */ }
+    }
+  };
+  try { lastGlobal = game.settings.get(WALL_HEIGHT_ID, "globalAdvancedLighting") === true; } catch { lastGlobal = null; }
+  const debounce = globalThis.foundry?.utils?.debounce;
+  wh.reinitializeLightSources = typeof debounce === "function" ? debounce(run, 16) : run;
+  wh._penumbraRebuild = { original };
+  return true;
+}
