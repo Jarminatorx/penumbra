@@ -1,0 +1,340 @@
+# Penumbra architecture
+
+Written 2026-12-19 against commit `0ce6936` (module 0.54.0). Part 1 describes the system as it stands. Part 2 lists the constraints any design must meet. Part 3 sets the target design. Part 4 orders the work to reach it.
+
+The measurements come from an AST census of `scripts/`, a reading of every rendering feature, the git history, CodeScene, and `NOTES.md` and `HANDOFF.md`. Line numbers refer to that commit.
+
+## Summary
+
+Penumbra is 21,529 lines in 36 files in one flat directory. Six files (`soft-shadows`, `bounce`, `volumes`, `spot`, `gobo`, `directional`) hold 46% of the code, and each of them mixes Foundry integration, flag access, PIXI rendering and sheet UI.
+
+The stated rule is that features meet only through `shared.js`. The import graph mostly obeys it. The real coupling runs through three undeclared channels: a mutable service registry (`softHooks`), 39 expando properties written onto Foundry objects, and the registration order of chained method wraps.
+
+Three structural causes explain most of the low Code Health:
+
+1. **Shared services live inside one feature.** Soft Shadows owns wall heights, occluder collection, the edge-motion clock and the hard shape, and every other renderer depends on them. It is the hub of the system and the most-changed file.
+2. **Each feature reimplements the same plumbing.** Five shader injectors, five wall collectors, six dirty-tracking schemes, seven tickers, ten teardown listeners.
+3. **A light has no single description.** Each renderer assembles its own picture of a light from flags, expando fields and class-name matching.
+
+The target design keeps Foundry's light pipeline as the backbone and arranges the code in five layers with one-way dependencies: a pure core, a host layer of shared services, a light model, the effects, and the UI. The largest gains come from moving the shared services below the features and declaring the contracts that are implicit today.
+
+## Part 1: The system as it stands
+
+### Size and health
+
+| File | Lines | Code Health | Revisions | Concerns mixed |
+|---|---|---|---|---|
+| `soft-shadows.js` | 2,837 | 1.27 | 94 | Foundry, flags, PIXI, pure |
+| `bounce.js` | 2,013 | 1.57 | 92 | Foundry, flags, PIXI, pure |
+| `bounce-field.js` | 1,606 | 4.92 | 30 | PIXI, GLSL |
+| `volumes.js` | 1,562 | 1.97 | 35 | Foundry, PIXI, UI, pure |
+| `spot.js` | 1,382 | 3.60 | 33 | Foundry, flags, PIXI, pure |
+| `light-config.js` | 1,310 | 2.22 | 55 | Foundry, UI |
+| `gobo.js` | 1,143 | 2.54 | 24 | Foundry, flags, PIXI, UI, pure |
+| `bounce-geometry.js` | 1,095 | 2.92 | 25 | pure |
+| `soft-geometry.js` | 1,086 | 3.64 | 13 | pure, GLSL |
+| `directional.js` | 953 | 4.58 | 31 | Foundry, flags, PIXI, UI, pure |
+| `bounce-simple.js` | 725 | 4.87 | 15 | pure, GLSL |
+| `shared.js` | 643 | 5.99 | 43 | Foundry, PIXI, pure |
+
+Revisions cover 250 commits between 2026-10-04 and 2026-12-19. Scores below 4 are red.
+
+Only two functions exceed 150 lines. The low scores come from file size and density: `soft-shadows.js` holds 142 functions by CodeScene's count, `updateMask` has a cyclomatic complexity of 68, and several hook callbacks carry many statements on one line.
+
+### Host independence
+
+| Group | Files | Lines | Share |
+|---|---|---|---|
+| Free of every host global | `bounce-geometry`, `soft-geometry`, `volume-geometry`, `spot-geometry`, `directional-geometry`, `light-keys`, `report` | 3,115 | 14% |
+| PIXI only | `bounce-field`, `projection`, `volume-shader`, and `bounce-simple` (one defaulted argument) | 3,242 | 15% |
+| Foundry-bound | the remaining 25 files | 15,172 | 70% |
+
+The pure geometry files are the strongest part of the design. Unit tests import them directly, and they must stay free of host globals.
+
+### Stated rule and actual coupling
+
+The stated layout: five features, each a script plus a pure `*-geometry.js`; features meet only through `shared.js`; `light-config.js` may import all features; `compat/wall-profile.js` is the single contact with Wall Profile.
+
+The import graph holds one cycle (`gobo.js` and `gobo-preview.js`) and a handful of feature-to-feature imports:
+
+| Import | Purpose | Kind |
+|---|---|---|
+| `bounce` → `volumes` (`airColor`) | A three-line colour function | Helper in the wrong home |
+| `bounce` → `gobo` (`goboTint`) | Emitted colour of a light | Real dependency; also loads the panel kit |
+| `bounce-field` → `soft-geometry` (`buildWallGraph`) | Closed faces from walls | Helper in the wrong home |
+| `soft-shadows`, `volumes` → `follow` (`tokenHeight`) | Token height | Helper in the wrong home |
+| `spot`, `directional` → `gobo`, `projection` | Gobo uniforms and frames | Real dependency |
+| `volume-shader` → `projection` (`goboGlsl`) | Air takes the gobo's colours | Real dependency |
+| `soft-shadows`, `volumes`, `spot` → `motion` | Animated bulb, lamp and aim | Real dependency |
+| `field-menu` → five features | Their default tables | Schema held in renderer files |
+| `scene-config` → `bounce`, `volumes` | Scene sheet rows | UI held in renderer files |
+
+Four channels carry coupling that the import graph hides:
+
+- **`softHooks`** (`shared.js:496`). Soft Shadows publishes eight functions into this object, Bounce sets one and Directional sets one. Two of the ten slots are missing from the declaration. The result is two-way calls between Soft Shadows and Bounce, and between Soft Shadows and Directional, with no import between them. A caller writes `softHooks.x?.()`, so an absent provider fails silently.
+- **Expando properties.** 39 names (`_penumbra*`, `_pn*`) are written onto Foundry sources, placeables and shaders; 10 are read in other files. `_penumbraDir` crosses four files, `_penumbraSpot` three. The protocol is documented only in the header comment of `soft-shadows.js`.
+- **Wrap order.** `wrapPath` chains handlers in registration order. `_getLightSourceData` carries five handlers from five files, and their order follows the init sequence in `penumbra.js:77–97`.
+- **Custom hooks.** Nine `penumbra*` hooks form an event bus. `volumes.js:274` also calls Directional through `game.modules.get(...).api` to avoid an import.
+
+The history confirms the hidden coupling. `soft-shadows.js` and `bounce.js` changed together in 31 commits, the strongest pair in the repository, and they share no import. `soft-shadows.js` and `shared.js` changed together in 29.
+
+### Two pipeline shapes
+
+Every rendering feature follows one of two shapes.
+
+**Source-riding.** Soft Shadows, Spot, Directional, Gobo and Bounce's Rooms method ride Foundry's `PointLightSource`. They wrap or subclass the source, replace `source.shape`, subclass Foundry's layer shaders, rewrite the fragment string, and push uniforms from `_updateCommonUniforms` and `_drawMesh`.
+
+**Owned pass.** Volumetrics, Bounce's Light field and Simple methods, and Exposure own their meshes and render textures, attach them to a Foundry container, and run on a ticker.
+
+Neither shape has a shared implementation.
+
+### Duplication
+
+| Mechanism | Copies | Sites |
+|---|---|---|
+| Shader-class derivation and `main()` injection | 5 | `injectMask`, `injectLift`, `injectGobo`, `projectUvs`, `injectSpot` |
+| Wall collection from edges | 5 | `soft-shadows:1787`, `directional:158`, `bounce:680`, `bounce:1661`, `volumes:320` |
+| Dirty tracking and scheduling | 6 | one per feature |
+| Tickers | 7 | `motion`, `spot`, `directional`, `gobo`, `bounce`, `volumes`, `soft-shadows`/`exposure` |
+| `canvasTearDown` listeners | 10 | no registry owns cache lifetime |
+| `updateAmbientLight` listeners | 11 | in 10 files, each testing flag paths its own way |
+| Quad vertex shader | 9 | five files |
+| Render-texture create, resize, destroy | 6+ | inlined at each site |
+| Unsaved-value overlay | 4 | `shared`, `soft-shadows`, `volumes`, `live` |
+| Spot and Directional install code | 2 | six near-identical blocks, one byte-identical |
+
+The five wall collectors differ in their rules. Each uses its own edge-type pattern and its own treatment of one-way walls and open doors, and Bounce reads the viewed level where the others read the light's level. Some differences are deliberate and some are drift; the code does not say which.
+
+### Data
+
+All flags sit under `flags.penumbra`. About 95 sites read or write them through raw property paths and about 30 through the helpers `readFlag` and `flagField`. Default tables are scattered across `directional.js`, `bounce-geometry.js`, `volume-geometry.js`, `spot.js`, `gobo.js` and `motion.js`. Bounce hard-codes Gobo's key names to detect changes (`bounce.js:1552–1556`), and `macros.js` holds flag paths as string literals.
+
+The module keeps 117 top-level mutable bindings. `soft-shadows.js` has 32. The six largest state objects are mutated at 19 to 47 sites each.
+
+### Contents of `soft-shadows.js`
+
+| Responsibility | Approximate lines |
+|---|---|
+| Mask pipeline: occluders, caches, `updateMask`, draw queue, shader injection | 1,100 |
+| Vision and detection: soft vision edge, detection shape, `testInsideLight` | 520 |
+| Settings, sheet sections, settings preview | 430 |
+| Overlays, debug sprites, diagnostics | 400 |
+| Shared services used by other features: wall bounds, light heights, edge-motion clock, hard shape | 300 |
+
+### Feature contract
+
+The five named features export the same informal interface: `registerSettings`, `init`, `isActive`, `ready`, and a sheet-section builder. No definition of it exists. Gobo behaves as a sixth feature and sits outside it: it has no toggle and installs unconditionally (`penumbra.js:98`). `elevated`, `motion`, `live`, `follow` and `brightness-off` also install outside the contract.
+
+No feature can be removed at runtime. Wraps, hooks and derived shader classes persist until reload.
+
+### Tests
+
+| Tier | Size | Seam |
+|---|---|---|
+| Unit (Node) | 28 files, about 900 tests | Pure files imported directly; everything else loaded after hand-built global stubs |
+| Render (Chromium, software GL) | 17 files | PIXI-only files imported into a page |
+| End to end (real Foundry v14) | 1 smoke test | Local only |
+
+Host-bound code reads settings and Foundry APIs directly, so each stub must answer everything the code under test touches. Suites that need a different mode use one file per mode because the entry patches globals once per process. Vision, fog, layer order and drag behaviour are covered only by manual checks.
+
+### Documentation drift
+
+- The Layout, Settings, Flags, API and Tests sections of `NOTES.md` (lines 1964–2067) describe versions 0.2 to 0.3.
+- `HANDOFF.md` names `muralMaskFor` and `wakeOverlay` in `soft-shadows.js`; neither exists.
+- The header of `bounce.js` states that it imports no other feature; it imports three.
+- `volume-geometry.js:395` keeps an unused quality table that differs from the one in `shared.js`.
+- Seven exports of `shared.js` have no importer.
+
+## Part 2: Constraints
+
+A design must meet these. Each is recorded in the notes or enforced by the host.
+
+1. **Foundry owns light sources, their shapes and their layer shaders, and recreates them.** Penumbra state attached to a source must tolerate replacement and prune by object identity.
+2. **Integration is by wrapping.** libWrapper permits one wrapper per method per package, so all handlers for a method share one chain and its order matters.
+3. **Shader changes are string surgery on Foundry's fragment source.** Patch order within one fragment is significant: projection first, then mask, then spot, then gobo.
+4. **GLSL sits beside its CPU twin.** Loop bounds are interpolated into shader strings, and the CPU mirrors that tests use must match them.
+5. **`source.shape` is shared with Foundry's meshes, vision and detection.** Features mutate it in place and restore it around wrapped calls.
+6. **Render-to-texture cannot run inside `initialize()`.** Owned passes draw from a ticker at `LOW + 1`, just before Foundry renders.
+7. **Foundry empties its light containers on every refresh.** Owned meshes are re-added, and their position in the container matters.
+8. **A registered light source counts as light for vision.** The choice between a source and a mesh has rules consequences.
+9. **Quality changes the look and leaves the rules alone.** What a player can make out never depends on the quality setting.
+10. **Each feature switches off independently.** With Soft Shadows off, Spot, Directional, Volumetrics and Bounce still run.
+11. **Explicit frame budgets.** Mask drawing has 6 ms per frame; quality drops for 350 ms after a drag step; the stated preference is speed over fidelity.
+12. **No build step.** The module ships raw ES modules. `tools/release.mjs` ships the whole `scripts/` tree, so subdirectories are permitted.
+13. **Pure files stay pure.** Unit and render tests import them directly.
+14. **Stable external surface.** `api.handlesMovingEdges`, `api.lightAppears`, `api.filterLevel`, the flag layout under `flags.penumbra`, the settings keys, and the two third-party hooks.
+15. **Wall Profile owns heights.** Penumbra reads them through one adapter and stores none.
+
+## Part 3: Target design
+
+### Alternatives considered
+
+**A. Split the large files and keep the flat layout.** This raises the per-file scores and is the cheapest option. The hub, the expando protocol and the duplicated plumbing remain, and the co-change between `soft-shadows` and `bounce` continues.
+
+**B. Layers with shared services and a declared light model.** Recommended. It removes the three structural causes and fits the constraints as they are.
+
+**C. An owned render pipeline that replaces riding Foundry's light sources.** Constraints 1, 5 and 8 rule this out: vision, detection and other modules read Foundry's sources and shapes.
+
+### Central idea
+
+The code treats Soft Shadows, Spot, Directional, Volumetrics and Bounce as five parallel features. They are two different kinds of thing:
+
+- **Light kinds** define a light: its source class, its shape, its projection, and how strongly it lights a point. Point, elevated, spot and directional are kinds. Gobo, motion and follow are attributes of a light.
+- **Effects** render something for any light: Soft Shadows, Bounce, Volumetrics, Exposure.
+
+Kinds produce a description of each light. Effects consume it. The services that both need (walls, heights, flags, shader patching, scheduling) sit below both. Under this split no effect needs to know a kind by name, and Soft Shadows stops being the hub.
+
+### Layers
+
+```
+penumbra.js          composition root: the list of parts and their order
+    │
+   ui/               sheets, menus, previews
+    │
+effects/             soft-shadows, bounce, volumes, exposure
+    │
+ light/              kinds, attributes, the light descriptor
+    │
+ host/               Foundry and PIXI services
+    │
+ core/               pure code and GLSL sources
+```
+
+Each layer imports only from layers below it.
+
+| Layer | Contents | Globals permitted |
+|---|---|---|
+| `core/` | The five `*-geometry.js` files, `light-keys`, colour and brightness maths, `spanCover`, the flag schema (defaults and normalisers for every key), GLSL source and shared snippets, `report` | none |
+| `host/` | The services listed below | `game`, `canvas`, `CONFIG`, `foundry`, `Hooks`, `PIXI` |
+| `light/` | `kinds/` (point and elevated, spot, directional, and their shared base), `carrier`, `projection`, `gobo`, `motion`, `follow`, `live`, the descriptor | as `host/` |
+| `effects/` | `soft-shadows/`, `bounce/`, `volumes/`, `exposure` | as `host/` |
+| `ui/` | `light-config`, `scene-config`, `field-menu`, `presets`, `macros`, `gobo-preview`, one sheet section per feature | as `host/`, plus `document` and the panel kit |
+
+### Host services
+
+| Service | Replaces |
+|---|---|
+| `host/wrap.js` | `wrapPath` in `shared.js`. Handlers declare a named position in the chain, so order is stated in one place. |
+| `host/flags.js` | About 95 raw flag sites. One reader with the legacy fallback, one writer, one `changed(changes, key)` test. Raw `flags[MODULE_ID]` appears in this file only. |
+| `host/settings.js` | `getSetting`, the settings-preview overlay, and Soft Shadows' private copy of it. |
+| `host/occluders.js` | The five wall collectors. One function with named options returns one segment shape. Each option corresponds to a rule that differs today, so every difference becomes a visible choice at the call site. |
+| `host/heights.js` | `wallBounds` and `lightHeights` from `soft-shadows.js`, `tokenHeight` from `follow.js`, `floorElevation` from `elevated.js`. The only importer of `compat/wall-profile.js`. |
+| `host/edge-clock.js` | `wallEpoch` and `edgeMotion` in Soft Shadows and `wallsMoving` in Bounce. One change signal for walls. |
+| `host/light-events.js` | The 11 `updateAmbientLight` listeners. One listener classifies a change by flag key and by look-only or geometry, then notifies subscribers. |
+| `host/shader-patch.js` | The five injectors. One function derives the shader class, handles both fragment paths and both GLSL versions, and applies registered patches in a fixed order. |
+| `host/lifetime.js` | The ten `canvasTearDown` listeners. Caches and display objects register for disposal at scene teardown. |
+| `host/schedule.js` | The seven tickers. Named slots at fixed priorities, with the frame budget and the interaction state in one place. |
+| `host/gpu.js` | Inlined render-texture handling, half-float detection, render-target save and restore, re-attachment after refresh. PIXI only. |
+
+### Light descriptor and source protocol
+
+One function, `describe(source)`, returns the description every effect needs: kind, position, height, floor, radius, bulb, colour, level, lit shape, hard shape, projection frame, potential, and the gobo's tint.
+
+Each kind fills in its part through one declared object on the source, `source.penumbra`, with a fixed set of fields. This replaces the 39 expando names and the class-name pattern match in `soft-shadows.js:2311`. A kind that omits a required field fails at registration with a message naming the field.
+
+### Services between effects
+
+The shadow mask is a real product that Bounce and Volumetrics consume. Soft Shadows registers it as a named service with a declared interface (`maskOf`, `isSoft`, `bulbOf`, `shadowTintOf`, `onMaskDrawn`). A consumer asks for the service and receives either the provider or a declared fallback that states the behaviour with Soft Shadows off. `onMaskDrawn` accepts many subscribers.
+
+`finishShapes`, `wallBounds`, `hardShapeOf` and `edgesMovedAt` leave the registry: the first becomes a step in the kind base, and the other three move into host services. `softHooks` then disappears.
+
+### Feature contract
+
+Every part that installs itself exports one object:
+
+```js
+export const feature = {
+  id: "softShadows",
+  toggle: "softShadows.enabled",   // omitted for parts that always run
+  registerSettings() {},
+  init(host) {},
+  ready() {},
+  isActive() {},
+  diagnose() {},
+};
+```
+
+`penumbra.js` holds the ordered list of these objects and nothing else. Gobo, elevated, motion, live, follow and brightness-off join the list. Wrap order becomes a property of that list.
+
+### Internal shape of the large effects
+
+```
+effects/soft-shadows/
+  index.js        the feature object
+  mask.js         updateMask, caches, draw queue
+  mask-shader.js  the mask patch and its uniforms
+  vision.js       soft vision edge, revealEyes
+  detection.js    lit shape, testInsideLight
+  overlays.js     bulb rings, visualize, debug sprites
+  diagnose.js
+
+effects/bounce/
+  index.js        the feature object, settings, scheduling
+  emitters.js     the lights that bounce and what each emits
+  areas.js        wall-bounded areas, reach maps, door glows
+  draw.js         the lift mesh and the seeing mesh
+  rules.js        tokens in lifted shade count as lit
+```
+
+Bounce has one method, Simple, so it carries no method interface. If a second method returns, Bounce takes an engine-and-providers shape: `index.js`, `emitters.js` and the scheduling become the engine, and each method becomes an object with `start`, `invalidate`, `tick`, `litAt` and `stop`, plus declared capabilities that features such as Shadow Tint query.
+
+### Dependency rules
+
+A unit test parses the imports of every file in `scripts/` and fails on a breach. The rules:
+
+1. A file imports only from its own layer or a lower one.
+2. Effects never import each other. Kinds never import each other.
+3. `core/` references no host global.
+4. Raw `flags[MODULE_ID]` access appears only in `host/flags.js`.
+5. `libWrapper` and direct prototype assignment appear only in `host/wrap.js`.
+6. The panel kit is imported only under `ui/`.
+7. `compat/wall-profile.js` is imported only by `host/heights.js`.
+8. No import cycles.
+
+The test starts with a list of the current breaches and fails when the list grows. Each step in Part 4 shortens it.
+
+### Testing under the target design
+
+Effects receive the host services as an argument to `init`. A test passes a small fake host in place of the global stubs, which removes the one-file-per-mode pattern for the code that adopts it. The pure core and the render tier keep their present form.
+
+## Part 4: Gap and sequence
+
+Each step leaves the module releasable with all tests passing. The order puts the shared services first, because splitting the large files before moving their services out would spread the hub across more files.
+
+| Step | Work | Removes | Risk |
+|---|---|---|---|
+| 0 | Add the dependency-rule test with the current breach list. Record Code Health per file as a baseline. Correct the stale sections of `NOTES.md` and `HANDOFF.md` to point here. | — | none |
+| 0a | Merge Jar's upstream 0.53.2 to 0.53.8 (pull request 10). Agree with Jar that his later work lands on this fork. | Drift between the two repositories | low: done on a branch, all tests pass |
+| 0b | Remove the Light field and Rooms bounce methods. Tag the last commit that holds them. Delete `bounce-field.js`, the Rooms planner in `bounce-geometry.js`, their paths in `bounce.js`, their settings, language strings and tests. Move worlds set to either method to Simple. | About a sixth of the codebase, nine temporary settings, one shader injector, one custom light-source class, at least one wall collector | medium: Bounce's look changes for worlds on the old default |
+| 1 | Create the layer directories. Move the pure files into `core/`. Split `shared.js` by theme into `host/` modules; `shared.js` re-exports them until its importers migrate. Delete the seven unused exports. | The grab-bag module | low: moves only |
+| 2 | Flag schema in `core/`, accessor in `host/flags.js`. Route every raw site through it. | 95 raw sites, scattered defaults, hard-coded key names | low |
+| 3 | `host/heights.js` and `host/edge-clock.js`, extracted from `soft-shadows.js`, `follow.js`, `elevated.js` and `bounce.js`. | Four `softHooks` slots; Soft Shadows as the height provider | medium |
+| 4 | `host/occluders.js`. First add characterisation tests that pin what each of the five collectors returns on shared scenes. Then replace each collector with a call that reproduces its rules through options. Review the differences with the tests in hand and unify the accidental ones. | Five collectors | high: shadows, bounce and beams all depend on it |
+| 5 | `host/shader-patch.js`, with the five injectors as registered patches. | Five injectors, three draw-time swaps | medium: render tests cover it |
+| 6 | Light descriptor and `source.penumbra`. Kind base shared by Spot and Directional. Mask service with declared fallback. | 39 expando names, `softHooks`, class-name matching, six duplicated blocks | high: touches every feature |
+| 7 | Split `soft-shadows.js` into the files listed above. | The 1.27 hotspot | medium |
+| 8 | `host/light-events.js`, `host/lifetime.js`, `host/schedule.js`. | 11 update listeners, 10 teardown listeners, 7 tickers | medium |
+| 9 | Move sheet sections and scene rows into `ui/`. Break the `gobo` cycle by moving `gobo-preview` to `ui/`. | UI in renderer files, the cycle, panel-kit imports below `ui/` | low |
+| 10 | Split `bounce.js` by responsibility into the files listed above. | The 1.57 hotspot | medium |
+| 11 | `host/gpu.js` and the GLSL snippet library. | Inlined render-texture code, nine vertex-shader copies | low |
+| 12 | Feature contract objects and the ordered list in `penumbra.js`. Pass the host to `init`. | Init-order coupling, global stubs for migrated code | low |
+
+### Review cadence
+
+Commits are grouped into logical units: one service extracted, one set of files restructured, or one step of the table where the step is small. Each unit gets a C2 audit of its diff and a Code Health comparison with the step 0 baseline before it lands. Individual edits inside a unit carry no gate.
+
+### Decisions that shape the sequence
+
+**Bounce methods.** Decided 2026-12-20: Simple is the method. All of Jar's Bounce work in 0.53.2 to 0.53.8 went into Simple, with one line for Light field and none for Rooms. Light field and Rooms are removed in step 0b, before the restructuring, so that steps 4, 5, 6 and 10 serve one method.
+
+The fallbacks, in order: restore Light field first; restore Rooms only if both others fail. Both stay in git history under a tag, and a restored method brings the engine-and-providers shape with it.
+
+Three consequences follow:
+
+- Light field is the registered default today, so worlds that never changed the setting move to Simple and their bounce looks different.
+- Rooms was the only method that fed stealth and light-level automation. Simple counts for token visibility only.
+- Outdoor bounce was a Rooms setting. The notes suggest Simple may already cover the case; step 0b checks it.
+
+**Planned features.** Heightmap integration lands in `host/heights.js` and the mask pipeline. Torch links land in `light/follow`. Video gobos land in `light/gobo`. Each is cheaper after steps 3, 6 and 7, so they wait for those steps where the schedule allows.
+
+**Runtime toggling.** Only Volumetrics and Bounce switch without a reload. The feature contract makes live switching possible for the others, and this design does not require it.
