@@ -806,7 +806,7 @@ expect(r.corePreview.option === false && !r.corePreview.error && r.corePreview.m
 expect(r.compact && r.navShown, "core's tabs stay tabs (nav shown)");
 expect(r.grading.inBasic && /GradingNote/.test(r.grading.note) && r.grading.attenuation && r.grading.advTabHidden && r.grading.advNavHidden && r.grading.goboTab && r.grading.goboNav && r.grading.goboFx,
   `Advanced Options become Light Grading in the Basic tab (with its note; the Advanced tab hidden); the Gobo has its own tab (${JSON.stringify(r.grading)})`);
-expect(r.pinned && r.kitRevision === "1.10.1", `panel kit 1.10.1 installed; footer pinned in a compact sheet (${r.pinned}, rev ${r.kitRevision})`);
+expect(r.pinned && r.kitRevision === "1.10.2", `panel kit 1.10.2 installed; footer pinned in a compact sheet (${r.pinned}, rev ${r.kitRevision})`);
 expect(JSON.stringify(r.order) === JSON.stringify(["div", "T:basic", "T:animation", "T:gobo", "T:advanced", "footer"]) && r.head.type && r.head.nav && r.head.sticky && r.head.nameLeft, `Light type and the tab bar in one pinned head (${JSON.stringify(r.head)}); Penumbra's other sections inside the Basic tab, the Gobo in its own tab (${r.order.join(" | ")})`);
 expect(r.elevSlider.present && r.elevSlider.at10 > 0.15 && r.elevSlider.at10 < 0.5 && Math.abs(r.elevSlider.mid - 5 * 5) < 1e-9 && r.elevSlider.pinned === 1,
   `Elevation: a weighted slider beside core's box (10 ft a little way in, halfway = 5 squares, past the end pinned) (${JSON.stringify(r.elevSlider)})`);

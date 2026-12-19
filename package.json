@@ -8,7 +8,7 @@
   "type": "module",
   "private": true,
   "dependencies": {
-    "panel-kit": "github:rune-goblin/panel-kit#1.10.1"
+    "panel-kit": "github:rune-goblin/panel-kit#1.10.2"
   },
   "devDependencies": {
     "clipper-lib": "^6.4.2",
