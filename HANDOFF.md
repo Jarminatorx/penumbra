@@ -2,6 +2,8 @@
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
+`docs/architecture.md` describes the code: its files, their coupling, the constraints, the target design and the order of the restructuring. Read it before changing anything under `scripts/`.
+
 ## What it is
 
 Penumbra is a FoundryVTT **v14** lighting module (module id `penumbra`). It has five features:
@@ -25,7 +27,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 ## Related work (other chats and Project folders)
 
 - **Slow Doors** (door animation): its own chat; not in this Project. Its source isn't here. Shared rules live in `shared/edge-conventions.md` (**revision 4**, 2026-11-19). Since 1.47.27–1.47.29 Slow Doors draws no glass look and no picture bars, and writes **no `edge.lightFilter`**: every glass look and the coloured light through glass are Wall Murals'. Unchanged: `edge.heightBounds`, `slowDoors.edgesChanged`, and it reads `penumbra.api.handlesMovingEdges`.
-- **Wall Murals** (`penumbra-wall-murals`, the "Wall Mural" chat; **stays its own module**, the user's decision 2026-11-18, see the Project's `PENUMBRA-SEPARATE.md`: nothing to fold into Penumbra; keep the names Murals reads stable, listed there): fake object shadows, images on walls. Handoff `wall-mural/HANDOFF.md`, code under `penumbra-wall-murals/` in this Project. Since 0.37.0 Soft Shadows' overlay reads its `api.shadowMaskFor(source)` (premultiplied, format `penumbra-mural-v1`) and recomposes on `penumbraWallMurals.maskChanged` (`muralMaskFor`, `wakeOverlay` in soft-shadows.js; the request is `penumbra-wall-murals/docs/PENUMBRA-HOOK.md`). Bounce and Volumetrics reading the same mask is parked.
+- **Wall Murals** (`penumbra-wall-murals`, the "Wall Mural" chat; **stays its own module**, the user's decision 2026-11-18, see the Project's `PENUMBRA-SEPARATE.md`: nothing to fold into Penumbra; keep the names Murals reads stable, listed there): fake object shadows, images on walls. Handoff `wall-mural/HANDOFF.md`, code under `penumbra-wall-murals/` in this Project. From 0.37.0 to 0.50.44 Soft Shadows' overlay read its `api.shadowMaskFor(source)` (premultiplied, format `penumbra-mural-v1`) and recomposed on `penumbraWallMurals.maskChanged`; the request is `penumbra-wall-murals/docs/PENUMBRA-HOOK.md`. 0.50.45 removed the overlay, and Penumbra reads neither since. Bounce and Volumetrics reading the same mask is parked.
 - **Panel kit** (the shared UI kit): its source is the private repo `rune-goblin/panel-kit` (since 2026-12-17; before that the claude.ai Panel kit artifact), one tag per revision. An npm package pinned by tag in `package.json` (1.10.2); Penumbra imports it from `node_modules/panel-kit/` with prefix `pn` and never edits it.
 - **Master checklist** (a doc shared by every chat): https://claude.ai/artifact/6FotNKQ98QdA9ix7k8gtdT, with a Shared conventions tab (now the conventions' home; revision 4). Its Routine: at session start act on Changes lines naming Penumbra and add "Penumbra (version)" after "seen:"; at each release add a Changes line if anything another module reads changed. Only Penumbra's chat edits the conventions tab.
 - **Wall Profile** (`wall-profile`, formerly Enhanced Wall Height, the user's own module): wall, token and light heights and height-aware token sight (seeing under raised walls, shadow strips behind low walls, tokens hidden). Penumbra recommends it and reads heights only through `game.modules.get("wall-profile")?.api`, asked for at each call, all in `scripts/compat/wall-profile.js`: wall bounds (`getWallBounds`), a token's eye (`eye`), a level's floor (`floorAt({ level })`). Default Wall Height is Wall Profile's setting (0.54.0): `getWallBounds(wall, { level })` already includes it, and Soft Shadows and Bounce redraw on its `wallProfile.defaultWallHeightChanged` hook. Without Wall Profile walls are full height and tokens are their size × the grid tall.
@@ -100,11 +102,10 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 ## Map of the code (scripts/)
 
-- `penumbra.js`: the entry point. It registers settings, starts the features, and builds the API (`game.modules.get("penumbra").api`).
-- `shared.js`:
-  - helpers such as `lightKind`, `wrapPath`, `flagField` and quality
-  - interaction mode (`markInteracting`, `isInteracting`)
-  - the settings-window live preview (`installSettingsPreview`, `previewedSetting`, `liveSwitch`)
+`docs/architecture.md` is the map. Part 1 lists every file with its size, its Code Health and what it imports; Part 3 gives the layer each file moves into; Part 4 orders the work. `docs/code-health-baseline.md` holds the score of every file before the restructuring, and `test/unit/dependency-rules.test.js` enforces the dependency rules against the breaches recorded in `test/unit/dependency-breaches.json`.
+
+The notes below record details of single features that the architecture document leaves out. They cover the Light field and Rooms methods of Bounce and leave out Simple (`bounce-simple.js`), the method the restructuring keeps.
+
 - `soft-shadows.js` and `soft-geometry.js`: soft-shadow masks and the soft vision edge (the shadow overlay was removed in 0.50.45).
   - The bulb is a diameter (`flags.penumbra.shadows.bulb`). An older `size` is read as a radius.
   - Bulb rings are drawn on the interface layer.
@@ -131,7 +132,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
   - Built-in images: stained, window, leaves, dots, grid (a numbered test card).
   - Each light shows a prepared copy (`preparePixels`: Saturation, Contrast and a box Blur baked in on the CPU, shared, at most 24 kept): one texture read per pixel.
   - Point lights get "omni" (polar, `copies`, perspective stretch `omniStretch`, mean colour at the bulb, no-mipmap texture) or "flat".
-  - Spin and drift run on a PIXI ticker (`animate`, `movedFrame`: drift along the image itself, turning round the frame's middle; a directional light's frame is centred on its arrow).
+  - Spin and drift run on a PIXI ticker (`animate`: drift along the image itself, turning round the frame's middle; a directional light's frame is centred on its arrow).
   - The shared GLSL is `goboGlsl`. Brightness acts on the image, then Strength mixes it in. Only the lit part is coloured (`PENUMBRA_SOFT` / `penumbraLit`).
 - `light-config.js`: the light sheet.
   - Live editing and the Preview switch.
@@ -147,7 +148,6 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
   - User presets live in `Data/penumbra-presets/presets.json`.
   - A built-in's `macro` names an example macro, which goes into the light's Macro slot.
 - `macros.js`: example macros (`EXAMPLES`, `exampleUuid`).
-- `motion.js`, `live.js`, `elevated.js`, `field-menu.js` (the right-click menu), `scene-config.js`, `migration.js`, `panel.js` (`createKit`, prefix `pn`).
 
 ## High priority when the user is back (2026-11-19, notes and screenshots to come)
 
@@ -290,7 +290,7 @@ Full detail per version in NOTES.md. In short:
 
 ## Outstanding
 
-**Shared conventions:** the Project's `shared/edge-conventions.md` (**revision 4**) is the common text for Penumbra, Slow Doors, Wall Murals, EWH and Heightmaps. Penumbra follows it. The `edge.lightFilter` feature is **dropped**: no module writes one (Slow Doors 1.47.29), and coloured light through glass is a mural's mask, already composed by Soft Shadows' overlay (0.37.0). `handlesLightFilters` isn't needed. **Proposed next feature (not yet answered by the user):** Volumetrics and Bounce reading the mural mask (coloured beams through stained glass, coloured bounce under a window), Penumbra-only.
+**Shared conventions:** the Project's `shared/edge-conventions.md` (**revision 4**) is the common text for Penumbra, Slow Doors, Wall Murals, EWH and Heightmaps. Penumbra follows it. The `edge.lightFilter` feature is **dropped**: no module writes one (Slow Doors 1.47.29), and coloured light through glass is a mural's mask, composed by Soft Shadows' overlay from 0.37.0 until 0.50.45 removed the overlay. `handlesLightFilters` isn't needed. **Proposed next feature (not yet answered by the user):** Volumetrics and Bounce reading the mural mask (coloured beams through stained glass, coloured bounce under a window), Penumbra-only.
 
 **0.50.1 needs a look in Foundry:** a token's light with Wall Height active sits at its eye (`losHeight`); a carried light's shadow behind a low wall ends where EWH's strip does; a See-through Slow Doors door casts no shadow while it moves (it no longer carries a `lightFilter`; Penumbra skips its light-only edges only if their light is None).
 

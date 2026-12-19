@@ -2012,54 +2012,15 @@ The missing Directional light in 0.2.x was the world toggle `directional.enabled
   - the shadow overlay was one texture over the whole canvas including padding, ≤ 3072 texels. Now it covers what's on screen plus a 25 % margin, at the screen's own density (zoom × resolution, ≤ 4096 per side), recomposed on `canvasPan` (cheap: one quad per light). Without a view (tests) it falls back to the old whole-canvas texture.
 
 ## Layout
-```
-penumbra/                       (the folder must be named "penumbra" in Foundry's modules dir)
-  module.json                   id penumbra; one esmodule; styles; conflicts with the 3 standalone ids
-  scripts/penumbra.js           entry: registers settings, starts features whose master toggle is on, builds the API, runs the migration
-  scripts/shared.js             MODULE_ID, legacy ids, logger, readFlag (legacy fallback), wrapPath, lightKind, softHooks, pxPerUnit
-  scripts/carrier.js            Ambient Lights as carriers: hide radius circle / resize handle, draw our marker (Spot, Directional)
-  scripts/soft-shadows.js       + soft-geometry.js (pure)
-  scripts/spot.js               + spot-geometry.js (pure)
-  scripts/directional.js        + directional-geometry.js (pure; the Sun's parallel shadows)
-  scripts/light-config.js       the compact Ambient Light panel, Light type switch, settings-window headings
-  scripts/scene-config.js       Penumbra's section in the Scene config (per-scene Bounce / Volumetrics overrides)
-  scripts/presets.js            light presets (built-ins, yours in Data/penumbra-presets)
-  scripts/macros.js             a light's macro slot, example macros
-  scripts/field-menu.js         right-click menu on the light sheet's fields
-  scripts/migration.js          one-time copies from the standalone modules; v2: suns → directional lights
-  styles/penumbra.css
-  lang/en.json
-  test/                         see Tests
-```
-Features don't import each other; they meet through `shared.js` (`lightKind`, `softHooks`). `light-config.js` imports all three for their sheet sections and conversions.
+See `docs/architecture.md`. Part 1 describes the files in `scripts/` and their coupling as they stand, and Part 3 gives the layer each file moves into. `test/unit/dependency-rules.test.js` enforces the dependency rules of Part 3. The layout recorded here until 2026-12-20 described 0.2 to 0.3.
 
 ## Settings (all under `penumbra.`)
-| Key | Scope | Notes |
-|---|---|---|
-| `lightConfig.compact` | client | compact light panel |
-| `softShadows.enabled` | world, master, reloads | |
-| `softShadows.thisClient` | client (Shift+Alt+S) | was `penumbra-soft-shadows.enabled` |
-| `softShadows.defaultOn` / `lightSize` / `shadowStrength` | world | defaults for lights |
-| `softShadows.directionalSize` | world | **new**: default angular size of directional lights (°, default 1) |
-| `softShadows.quality` | client | **0.2.1**: mask resolution cap, 1024 / 2048 / 4096 (default 2048) |
-| `softShadows.debug` | client | |
-| `spot.enabled` | world, master, reloads | |
-| `spot.visualize` (hidden) / `spot.debug` | client | |
-| `directional.enabled` | world, master, reloads | **new** (replaces `sun.enabled`) |
-| `directional.updateStep` / `updateInterval` / `debug` | client | orbit throttle (were the sun's) |
-| `migration` (hidden) | world | migration version done ("2") |
-
-Gone: `sun.*` (the Sun dialog, its scene-control button, `sun.shadowShape` — directional lights are always parallel). Keybindings: `penumbra.softShadowsToggle`, `penumbra.spotRaise`, `penumbra.spotLower`.
+Each feature registers its own keys in its `registerSettings`; `shared.js` registers the general ones. The keys are part of the stable external surface (`docs/architecture.md`, Part 2, constraint 14), and `host/settings.js` in Part 3 is their planned home. The table recorded here until 2026-12-20 described 0.2 to 0.3.
 
 ## Flags
-| Where | Key | Was (still read) |
-|---|---|---|
-| Ambient Light, Token, prototype token | `flags.penumbra.shadows` = `{mode, size, darkness}` | `flags["penumbra-soft-shadows"].shadows` |
-| Ambient Light | `flags.penumbra.spot` = `{role, targetId, cone, …}` | `flags["penumbra-spot"].spot` |
-| Ambient Light | `flags.penumbra.directional` = `{altitude, orbit, speed, dayLength, epoch, worldEpoch}` | new |
-| Scene | `flags.penumbra.sun` (kept, read only by the migration; gets `directionalId`) | `flags["penumbra-sun"].sun` / `.config` |
+Every flag sits under `flags.penumbra`. `docs/architecture.md` describes the access as it stands (Part 1, Data) and the planned schema and accessor (Part 3, `host/flags.js`). The table recorded here until 2026-12-20 described 0.2 to 0.3.
 
-A null flag means "not that kind" and wins over the standalone module's (how converting back to an ordinary light clears it). `lightKind(doc)` in shared.js: `"directional"`, `"spot"`, `"target"` or `"point"`. `shadows.size` is in grid units, or degrees (angular radius) on a directional light.
+A null flag means "not that kind" and wins over the standalone module's (how converting back to an ordinary light clears it). `lightKind(doc)` in shared.js: `"directional"`, `"spot"`, `"target"` or `"point"`.
 
 ## Directional lights (`directional.js`) — new in 0.2.0
 - **Placeable:** an Ambient Light with `flags.penumbra.directional`. Any number per scene (sun, moons, an off-screen lava field). Create one from the Lighting controls (**Add directional light**, arrow-to-ground icon), or turn any light into one with the panel's Light type switch.
@@ -2099,22 +2060,10 @@ Core's tabs since 0.3.0 (see "0.3.0"; 0.1.0–0.2.x stacked them in one column);
 - World notification counts the converted suns.
 
 ## API
-`game.modules.get("penumbra").api` → `{ softShadows, spot, directional, migrate }`.
-- `directional`: `create(options)`, `makeDirectional(light, options)`, `makeOrdinary(light)`, `getRotation(light)`, `diagnose(light?)`.
-- `spot` as 0.1.0 (`makeSpotlight` / `makeOrdinary` also exported for the panel).
-- `softShadows.diagnose()` adds `spec` and `maskRect`.
+`game.modules.get("penumbra").api` is built in `scripts/penumbra.js`; its header comment lists the members. `docs/architecture.md`, Part 2, constraint 14 names the members other modules rely on: `handlesMovingEdges`, `lightAppears` and `filterLevel`.
 
-## Tests (`test/`, run `sh test/run-all.sh` from the module folder)
-Needs Node 22; browser tests need Playwright (`PLAYWRIGHT_PATH`), and `npm install` here for pixi.js@7, clipper-lib@6.4.2, earcut.
-- `entry.test.mjs [off|libwrapper]`: settings keys, master toggles, soft hook registered, API, migration version, no feature failing to start; `libwrapper`: a strict libWrapper stand-in (one wrapper per package per method), both Spot's and Directional's handlers running through the one wrapper.
-- `migration.test.mjs`: v1 copies; v2 planner (rotation mapping, carried fields, once only); from version 1 with Directional off then on.
-- `soft-geometry.test.mjs`: + directional scenes (pillar/wall/building; low walls at 45°; steep 80° sun, big disc) vs 3D brute-force rays; shadow length h/tan(altitude); no fanning.
-- `soft-shader.test.mjs [out.png]`: + the directional scenes through the hull vertex shader in WebGL2 (float32) vs CPU.
-- `soft-pixi.test.mjs`: + the overlay following a zoomed view at screen density; a spotlight-like source (hook, pool clip of lit/detection shapes, spec heights, custom overlay potential) and a directional-like source (mask over its rect, hull coverage, PIXI = CPU, penumbraRect mapping, parallel shadow).
-- `spot-mock.test.mjs [configure|layers|none]`: + soft hook after the pool clip, `_penumbraClipShape`, spec heights, mask rect = the pool, potential.
-- `directional-mock.test.mjs`: class swap, data rewrite, rotation → direction (0 / 90 / 180), parallel shape, soft spec, tinted arrow pointing the right way, real-time orbit (ticker, re-anchoring on speed change), world-time orbit, convert both ways.
-- 0.3.0 additions: `entry broken`; directional-mock: names, default colour, Q/E altitude, wheel rotation (snap, swallow, hover), grab area; spot-mock: triangle icon, grab, per-light visualize, click-drag placement and Esc, follow a token (live, saved, token deleted); soft-pixi: followView mask (narrowed, density, refit after a pan = CPU, shader rect), idle overlay freed, Visualize drawing; light-config: tabs and section placement, tab refit, Tagger once, live x, Visualize button, minimal target sheet, titles.
-- `light-config.test.mjs [shot.png]`: + Light type buttons, Point → Spotlight → Directional → Point, sections per kind, angular size label, dimmed fields and Rotation note, orbit rows, target note.
+## Tests
+`npm test` runs the unit and render tiers under vitest. `docs/architecture.md` describes the three tiers and their seams (Part 1, Tests) and the planned fake host (Part 3, Testing under the target design). `HANDOFF.md`, Tests, holds the setup and the commands. The list recorded here until 2026-12-20 described the 0.3 scripts, which are gone.
 
 ## Test checklist (0.3.0, in Foundry)
 New in 0.3.0: Ctrl/Shift + wheel on a selected directional light; Q / E on directional (altitude) and other lights (elevation); grabbing by the arrow / triangle; big-scene directional shadows sharp at any zoom, and while panning far; Add spotlight by click-drag-release; target *Follows token* (drag the token, and as a player with the GM online); tabs back, Tagger once, target sheet minimal, titles with (n); Visualize per light; live x/y/elevation/rotation in the sheet.

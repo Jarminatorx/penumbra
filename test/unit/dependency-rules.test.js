@@ -1,0 +1,108 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, test } from 'vitest';
+import { findBreaches, growth, readScripts } from '../../tools/dependency-rules.mjs';
+
+const recorded = JSON.parse(readFileSync(new URL('./dependency-breaches.json', import.meta.url), 'utf8'));
+
+describe('scripts/ and the dependency rules of docs/architecture.md', () => {
+  // When a step removes breaches, record the shorter list: node tools/dependency-rules.mjs > test/unit/dependency-breaches.json
+  test('no breach beyond the recorded list', () => {
+    expect(growth(findBreaches(readScripts()), recorded)).toEqual([]);
+  });
+});
+
+describe('the rule checker', () => {
+  const clean = { layers: [], parts: [], coreGlobals: [], rawFlags: {}, wraps: {}, panelKit: [], wallProfile: [], cycles: [] };
+  const breaches = sources => findBreaches({ 'core/maths.js': '', 'host/wrap.js': '', 'ui/panel.js': '', ...sources });
+
+  test('accepts imports that run downward', () => {
+    expect(breaches({
+      'penumbra.js': 'import "./ui/sheet.js"; import "./effects/bounce/index.js";',
+      'ui/sheet.js': 'import { kit } from "./panel.js"; import "../effects/bounce/index.js"; import "../../node_modules/panel-kit/fx.js";',
+      'effects/bounce/index.js': 'import "./draw.js"; import "../../light/kinds/spot.js"; export * from "../../core/maths.js";',
+      'effects/bounce/draw.js': 'const load = () => import("../../host/wrap.js");',
+      'light/kinds/spot.js': 'import "./base.js"; import "../../host/wrap.js";',
+      'light/kinds/base.js': 'import "../../core/maths.js";',
+    })).toEqual(clean);
+  });
+
+  test('rule 1: an import from a higher layer', () => {
+    expect(breaches({ 'host/gpu.js': 'import "../ui/panel.js";' }).layers).toEqual(['host/gpu.js -> ui/panel.js (host -> ui)']);
+  });
+
+  test('rule 2: an effect imports an effect, a kind imports a kind', () => {
+    expect(breaches({
+      'effects/bounce/index.js': 'import "../volumes/index.js"; import "../exposure.js";',
+      'effects/volumes/index.js': '',
+      'effects/exposure.js': '',
+      'light/kinds/spot.js': 'export { x } from "./directional.js";',
+      'light/kinds/directional.js': '',
+    }).parts).toEqual([
+      'effects/bounce/index.js -> effects/exposure.js',
+      'effects/bounce/index.js -> effects/volumes/index.js',
+      'light/kinds/spot.js -> light/kinds/directional.js',
+    ]);
+  });
+
+  test('rule 3: a host global in core/, and none where a local binding carries the name', () => {
+    expect(breaches({
+      'core/colour.js': 'export const tint = (canvas, n) => canvas.width + Math.max(n, PIXI.VERSION) + game.x; setTimeout(tint, structuredClone(1));',
+    }).coreGlobals).toEqual(['core/colour.js uses PIXI', 'core/colour.js uses game']);
+  });
+
+  test('rule 4: every form of raw flag access, counted per file', () => {
+    expect(breaches({
+      'light/gobo.js': [
+        'const a = doc.flags[MODULE_ID]?.gobo;',
+        'const b = doc?.flags?.penumbra;',
+        'doc.update({ flags: { [MODULE_ID]: { gobo: null } } });',
+        'doc.getFlag(MODULE_ID, "gobo"); doc.setFlag("penumbra", "gobo", 1);',
+        'const c = `flags.${MODULE_ID}.gobo.` + "flags.penumbra.spot";',
+      ].join('\n'),
+      'host/flags.js': 'export const read = (doc, key) => doc.flags[MODULE_ID]?.[key];',
+    }).rawFlags).toEqual({ 'light/gobo.js': 7 });
+  });
+
+  test('rule 5: libWrapper and prototype assignment outside host/wrap.js', () => {
+    expect(breaches({
+      'effects/exposure.js': 'if (globalThis.libWrapper) libWrapper.register(); Mesh.prototype.draw = draw; Object.defineProperty(Mesh.prototype, "x", {});',
+      'host/wrap.js': 'libWrapper.register(); Mesh.prototype.draw = draw;',
+    }).wraps).toEqual({ 'effects/exposure.js': 4 });
+  });
+
+  test('rule 6: the panel kit outside ui/', () => {
+    expect(breaches({ 'light/gobo.js': 'import * as fx from "../../node_modules/panel-kit/fx.js";' }).panelKit).toEqual(['light/gobo.js -> panel-kit']);
+  });
+
+  test('rule 7: Wall Profile imported by any file but host/heights.js', () => {
+    expect(breaches({
+      'host/compat/wall-profile.js': '',
+      'host/heights.js': 'import "./compat/wall-profile.js";',
+      'effects/exposure.js': 'import "../host/compat/wall-profile.js";',
+    }).wallProfile).toEqual(['effects/exposure.js -> host/compat/wall-profile.js']);
+  });
+
+  test('rule 8: a cycle, however long', () => {
+    expect(breaches({
+      'host/a.js': 'import "./b.js";',
+      'host/b.js': 'import "./c.js";',
+      'host/c.js': 'import "./a.js"; import "./d.js";',
+      'host/d.js': '',
+    }).cycles).toEqual(['host/a.js <-> host/b.js <-> host/c.js']);
+  });
+
+  test('refuses a file with no layer and an import of no file', () => {
+    expect(() => breaches({ 'stray.js': '' })).toThrow(/no layer/);
+    expect(() => breaches({ 'host/a.js': 'import "./gone.js";' })).toThrow(/no file under scripts/);
+  });
+
+  test('growth reports new entries and larger counts only', () => {
+    const known = { ...clean, cycles: ['a.js <-> b.js'], rawFlags: { 'a.js': 3 } };
+    expect(growth({ ...clean, rawFlags: { 'a.js': 2 } }, known)).toEqual([]);
+    expect(growth({ ...clean, cycles: ['a.js <-> b.js', 'c.js <-> d.js'], rawFlags: { 'a.js': 4, 'b.js': 1 } }, known)).toEqual([
+      '4. Raw flags[MODULE_ID] access appears only in host/flags.js. a.js has 4 sites, 3 recorded',
+      '4. Raw flags[MODULE_ID] access appears only in host/flags.js. b.js has 1 sites, 0 recorded',
+      '8. No import cycles. c.js <-> d.js',
+    ]);
+  });
+});
