@@ -44,9 +44,9 @@
  * Shader side: projection.js (injectGobo); this file only picks the texture
  * and the map.
  */
-import { MODULE_ID, lightKind, wrapPath, softHooks, applyFilterLevel } from "./shared.js";
+import { MODULE_ID, lightKind, wrapPath, softHooks, applyFilterLevel, errorOnce } from "./shared.js";
 import { projMap, goboShaderFor, setGoboUniforms } from "./projection.js";
-import * as fx from "../kit/fx.js";
+import * as fx from "../node_modules/panel-kit/fx.js";
 import { kit } from "./panel.js";
 import { goboPreview, setPanelRows } from "./gobo-preview.js";
 
@@ -117,10 +117,8 @@ export function fittedHalves(a, b, cfg, aspect = 1) {
 /** A gobo image's shape (width / height): 1 for the built-ins and while a custom image loads. */
 export function imageAspect(cfg) {
   if (!cfg || cfg.image !== "custom") return 1;
-  try {
-    const ar = textures.get(`custom:${cfg.path}`)?.aspect;
-    return ar > 0 && Number.isFinite(ar) ? ar : 1;
-  } catch { return 1; }
+  const ar = textures.get(`custom:${cfg.path}`)?.aspect;
+  return ar > 0 && Number.isFinite(ar) ? ar : 1;
 }
 
 /** A light's gobo settings, or null when it has none. */
@@ -457,7 +455,7 @@ function canvasTexture(draw, w, h, mip = true, mirror = false, clamp = false) {
 
 /** Once an image has loaded: lighting again, so lights pick it up. */
 function refreshLights() {
-  try { canvas?.perception?.update?.({ initializeLighting: true }); } catch { /* no canvas */ }
+  canvas.perception.update({ initializeLighting: true });
 }
 
 async function loadCustom(path) {
@@ -475,8 +473,8 @@ async function loadCustom(path) {
   let px = null;
   const texture = canvasTexture(ctx => {
     ctx.drawImage(src, 0, 0, W, H);
-    // Its pixels, to prepare copies from (a tainted image can't be read: it's shown as it is).
-    try { px = ctx.getImageData(0, 0, W, H).data; } catch { px = null; }
+    try { px = ctx.getImageData(0, 0, W, H).data; }
+    catch (err) { errorOnce(`gobo.pixels-${path}`, `gobo image ${path} can't be read (from another site without CORS?); it's shown as it is, never prepared`, err); }
   }, W, H);
   // Its own shape (Fit, 0.50.26): the copy is stretched to powers of two.
   return { texture, px, w: W, h: H, aspect: w / h };
@@ -509,7 +507,7 @@ function imageOf(cfg) {
         ctx.drawImage(src, 0, 0, 32, 32);
         averages.set(key, meanColour(ctx.getImageData(0, 0, 32, 32).data, 32, 32, 1));
       }
-    } catch { /* a tainted image: no tint */ }
+    } catch (err) { errorOnce(`gobo.mean-${cfg.path}`, `gobo image ${cfg.path} can't be read (from another site without CORS?); it tints nothing`, err); }
     refreshLights();
   }).catch(err => {
     entry.loading = false;
@@ -544,7 +542,7 @@ function prune() {
   const old = [...prepared].filter(([k]) => !shown.has(k)).sort((a, b) => a[1].used - b[1].used);
   for (const [k, e] of old.slice(0, prepared.size - PREPARED_MAX)) {
     prepared.delete(k);
-    try { e.texture?.destroy?.(true); } catch { /* already gone */ }
+    e.texture?.destroy(true);
   }
 }
 
@@ -592,8 +590,7 @@ export function coreRadius(source, doc, cfg) {
 
 /** A lamp's or spotlight's image: sharp (only Pre-blur), with mipmaps; the bulb's blur is read from them. */
 function nearFar(cfg, mip, slide, source, spanPx, radiusPx, doc = null) {
-  let bulb = null;
-  try { bulb = softHooks.bulbOf?.(source); } catch { /* none */ }
+  const bulb = softHooks.bulbOf?.(source);
   const B = lampBlur(bulb, radiusPx, spanPx, coreRadius(source, doc ?? source?.object?.document, cfg), cfg.bulbBlur);
   const near = preparedOf(cfg, mip || B[0] > 0, slide, source, 0, 0);
   if (source) { const keys = inUse.get(source); if (keys?.length > 1) inUse.set(source, keys.slice(0, 1)); }

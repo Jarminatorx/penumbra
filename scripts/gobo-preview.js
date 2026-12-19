@@ -13,9 +13,9 @@
  *
  * Targets Foundry v14 only.
  */
-import { MODULE_ID, lightKind } from "./shared.js";
+import { MODULE_ID, lightKind, errorOnce } from "./shared.js";
 import { kit } from "./panel.js";
-import * as fx from "../kit/fx.js";
+import * as fx from "../node_modules/panel-kit/fx.js";
 import { slideToFloor, goboConfig, placedFrame, motionAt, zoomFrame, directionalGoboFrame, flatFrame, omniStretch, goboPixels, preparePixels, blurFraction, coreScale, GOBO_DEFAULTS, FLAT_SQUARES, EDGE_BAND } from "./gobo.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.Gobo.Preview.${k}`);
@@ -134,17 +134,14 @@ function preparedImage(cfg, wrap = true) {
  * colour whatever the intensity), else white. The sheet's fields when it has them (as typed), else the light's.
  */
 function lightColour(doc, ctl = null) {
-  try {
-    const field = k => { const el = ctl?.scope?.querySelector?.(`[name="config.${k}"]`); return el ? el.value : undefined; };
-    const c = field("color") ?? doc?.config?.color;
-    if (c === null || c === undefined || c === "") return [1, 1, 1];
-    const C = globalThis.foundry?.utils?.Color ?? globalThis.Color;
-    const rgb = C?.from?.(c)?.rgb;
-    const raw = Number(field("alpha") ?? doc?.config?.alpha);
-    const alpha = Number.isFinite(raw) ? Math.min(1, Math.max(0, raw)) : 0.5;
-    if (rgb?.length === 3) return rgb.map(v => 1 + (Number(v) - 1) * alpha);
-  } catch { /* no colour */ }
-  return [1, 1, 1];
+  const field = k => { const el = ctl?.scope?.querySelector?.(`[name="config.${k}"]`); return el ? el.value : undefined; };
+  const c = field("color") ?? doc?.config?.color;
+  if (c === null || c === undefined || c === "") return [1, 1, 1];
+  const col = foundry.utils.Color.from(c);
+  if (!col.valid) return [1, 1, 1];
+  const raw = Number(field("alpha") ?? doc?.config?.alpha);
+  const alpha = Number.isFinite(raw) ? Math.min(1, Math.max(0, raw)) : 0.5;
+  return col.rgb.map(v => 1 + (v - 1) * alpha);
 }
 
 const tileQ = (x, mode) => (mode === 2 ? 1 - Math.abs((x - 2 * Math.floor(x / 2)) - 1) : mode === 1 ? x - Math.floor(x) : x);
@@ -388,7 +385,7 @@ const menuDefault = el => {
   try {
     const d = panelDefault?.(panelCtl?.doc, el.getAttribute("name"), el);
     return d ? (d.value ?? "") : undefined;
-  } catch { return undefined; }
+  } catch (err) { errorOnce("gobo-preview.default", "the Gobo panel couldn't find a field's default; its menu offers none", err); return undefined; }
 };
 
 const TEXT_KEYS = ["tip", "cardTip", "popOut", "play", "pause", "playHint", "following", "pinned", "pin", "unpin", "empty", "emptyHint", "cardLabel"];

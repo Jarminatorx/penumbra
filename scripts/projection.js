@@ -25,7 +25,7 @@
 /** Grid squares from a directional light's arrow to the edge of its animation's disc. */
 export const PATTERN_SQUARES = 8;
 
-import { FX_WARP_GLSL, fxUniformsGlsl } from "../kit/fx.js";
+import { FX_WARP_GLSL, fxUniformsGlsl } from "../node_modules/panel-kit/fx.js";
 
 export const PROJ_UNIFORMS = () => ({
   pnProjOn: 0, pnProjA: new Float32Array([1, 0, 0, 1]), pnProjB: new Float32Array([0, 0]),

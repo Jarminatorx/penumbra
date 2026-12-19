@@ -28,7 +28,7 @@ import * as bounce from "./bounce.js";
 import { DEFAULTS as VOLUME_DEFAULTS } from "./volume-geometry.js";
 import { kit } from "./panel.js";
 import { GOBO_DEFAULTS } from "./gobo.js";
-import { FX_DEFAULTS } from "../kit/fx.js";
+import { FX_DEFAULTS } from "../node_modules/panel-kit/fx.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.FieldMenu.${k}`);
 const F = (k, d) => game.i18n.format(`PENUMBRA.FieldMenu.${k}`, d);
@@ -60,11 +60,8 @@ function show(v, el) {
 export function defaultFor(doc, name, el) {
   if (el?.type === "number" && el.placeholder) return { value: null };
   if (name.startsWith("config.") || name === "walls" || name === "vision") {
-    let v;
-    try {
-      const field = doc?.constructor?.schema?.getField?.(name);
-      v = typeof field?.initial === "function" ? field.initial() : field?.initial;
-    } catch { v = undefined; }
+    const field = doc.constructor.schema.getField(name);
+    let v = typeof field?.initial === "function" ? field.initial() : field?.initial;
     if (v === undefined && name.startsWith("config.")) v = dig(presets._test.BASE_CONFIG, name.slice(7));
     if (v === undefined && (name === "walls" || name === "vision")) v = name === "walls";
     return v === undefined ? null : { value: v };

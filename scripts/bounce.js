@@ -7,7 +7,7 @@
  * For each light with Bounce on, on the level being viewed (the maths is in
  * bounce-geometry.js):
  * - where it lands: a directional light's parallel lit area, with lower walls
- *   (Soft Shadows' wall bounds: Wall Height, the default wall height) each
+ *   (Soft Shadows' wall bounds: Wall Profile, the default wall height) each
  *   casting a band height ÷ tan(altitude) long; other lights' own lit area;
  * - that lit area cut at every wall that stops movement, each piece looked up
  *   in Foundry's movement sweep from inside it; sweeps that close (not reaching
@@ -31,13 +31,13 @@
  * placeable and wall heights through softHooks.
  */
 
-import { MODULE_ID, makeLogger, readFlag, flagField, wrapPath, lightKind, softHooks, visualized, quality, qualityLevel, debugOn, isInteracting, isLookOnly, previewedSetting, liveSwitch, lightBlend, makeCompanion, placeCompanion, brightnessScale, pxPerUnit } from "./shared.js";
+import { MODULE_ID, makeLogger, readFlag, flagField, wrapPath, lightKind, softHooks, visualized, quality, qualityLevel, debugOn, isInteracting, isLookOnly, previewedSetting, liveSwitch, lightBlend, makeCompanion, placeCompanion, brightnessScale, pxPerUnit, spanCover, errorOnce, destroyOnce } from "./shared.js";
 import * as geo from "./bounce-geometry.js";
 import { parallelLitPolygon } from "./directional-geometry.js";
 import { goboTint } from "./gobo.js";
 import { airColor } from "./volumes.js";
 import { BounceField, fieldLightShader } from "./bounce-field.js";
-import { floorOf } from "./compat/enhanced-wall-height.js";
+import { floorOf, onDefaultWallHeightChanged } from "./compat/wall-profile.js";
 import { SIMPLE, REACH, simpleAreas, simplePlan, planByCells, litCells, areaCells, withinMap, tintLift, simpleLift, simpleBuffers, SEE_GROW, simpleGrid, nearness, nearAtlas, doorOpenness, doorGlows, easeLifts, SIMPLE_VERT, SIMPLE_FRAG, SIMPLE_SEE_FRAG } from "./bounce-simple.js";
 
 const FEATURE = "bounce";
@@ -83,7 +83,7 @@ export const isActive = () => active;
 const LOOK = ["strength", "floorBlend", "toe", "spread"];
 const KINDS = { directional: "directional", spot: "spot", point: "point", token: "tokens" };
 // The settings window's unsaved value first (live preview).
-const worldGet = k => { try { return previewedSetting(S(k)); } catch { return undefined; } };
+const worldGet = k => previewedSetting(S(k));
 const sceneBounce = () => canvas?.scene?.flags?.[MODULE_ID]?.[FLAG_KEY] ?? {};
 const given = v => v !== null && v !== undefined && v !== "";
 
@@ -432,7 +432,8 @@ function setLift(src, shaders) {
 function followMasks(source) {
   for (const src of state.sources.values()) {
     if (!src._penumbraBounce?.fade || (source && src._penumbraFrom !== source)) continue;
-    try { setLift(src); } catch { /* gone */ }
+    try { setLift(src); }
+    catch (err) { errorOnce("bounce.followMasks", "a bounce light's fade failed to follow its mask; it keeps the last one", err); }
   }
 }
 
@@ -484,12 +485,14 @@ function getSourceClass() {
 
     _updateCommonUniforms(shader, ...rest) {
       super._updateCommonUniforms(shader, ...rest);
-      try { setLift(this, shader?.uniforms ? [shader] : undefined); } catch { /* not ours */ }
+      try { setLift(this, shader?.uniforms ? [shader] : undefined); }
+      catch (err) { errorOnce("bounce.lift", "a bounce light's lift couldn't be set; it draws at its last one", err); }
     }
 
     _drawMesh(layerId, ...rest) {
       const mesh = super._drawMesh(layerId, ...rest);
-      try { if (mesh?.shader?.uniforms) setLift(this, [mesh.shader]); } catch { /* not ours */ }
+      try { if (mesh?.shader?.uniforms) setLift(this, [mesh.shader]); }
+      catch (err) { errorOnce("bounce.lift", "a bounce light's lift couldn't be set; it draws at its last one", err); }
       return mesh;
     }
   };
@@ -686,7 +689,8 @@ function wallSegments(floorElev) {
     const l = edge.light ?? NONE;
     if (l === NONE || l === DISTANCE) continue;
     let b = { bottom: -Infinity, top: Infinity };
-    try { b = softHooks.wallBounds?.(edge, floorElev) ?? b; } catch { /* keep full height */ }
+    try { b = softHooks.wallBounds?.(edge, floorElev) ?? b; }
+    catch (err) { errorOnce("bounce.wallBounds", "bounce | a wall's heights failed; bounce light counts it as full height", err); }
     light.push({ ...seg, bottom: b.bottom, top: b.top });
   }
   // Doorways, whatever their state: lit areas are cut at them too, so light through a courtyard's open
@@ -723,8 +727,9 @@ function roomFrom(p, radius) {
 }
 
 function destroySource(src) {
-  try { src._penumbraForm?.texture?.destroy?.(true); src._penumbraForm = null; } catch { /* already gone */ }
-  try { src.destroy(); } catch (err) { console.error(MODULE_ID, err); }
+  src._penumbraForm?.texture.destroy(true);
+  src._penumbraForm = null;
+  try { src.destroy(); } catch (err) { errorOnce("bounce.destroySource", "a bounce light failed to destroy; it leaves the scene's lights anyway", err); }
   canvas.effects?.lightSources?.delete?.(src.sourceId);
 }
 
@@ -922,7 +927,7 @@ function spillEntry(e, ctx, lit, conf, lightColor, plan, lightSegs) {
   };
 }
 
-/** The viewed level's floor (compat/enhanced-wall-height.js floorOf). */
+/** The viewed level's floor (compat/wall-profile.js floorOf). */
 const levelBottom = () => floorOf(canvas.level ?? null);
 
 /* -------------------------------------------- */
@@ -1015,7 +1020,7 @@ export const fieldMode = () => { const m = worldGet("method"); return m !== "roo
 export const simpleMode = () => worldGet("method") === "simple";
 
 /** The ticker fieldTick runs on (the canvas's, from canvasReady to teardown). */
-const fieldTicker = { on: null, remove() { try { this.on?.remove?.(fieldTick); } catch { /* gone */ } this.on = null; } };
+const fieldTicker = { on: null, remove() { this.on?.remove(fieldTick); this.on = null; } };
 
 /**
  * Something the field depends on changed: fed again on the next frame (paced while changes keep coming).
@@ -1025,7 +1030,7 @@ function markFieldDirty(walls = true) {
   fieldState.dirty = true;
   if (walls) fieldState.wallsDirty = true;
   fieldState.look = null;
-  if (state.sources.size) { clearSources(); try { canvas.perception?.update?.({ refreshLighting: true }); } catch { /* no canvas */ } }
+  if (state.sources.size) { clearSources(); canvas.perception.update({ refreshLighting: true }); }
 }
 
 function ensureField() {
@@ -1045,10 +1050,10 @@ function ensureField() {
 }
 
 function destroyField() {
-  for (const k of ["mesh", "wallMesh", "colourMesh"]) { try { fieldState[k]?.destroy({ children: true }); } catch { /* gone */ } }
-  try { fieldState.field?.destroy(); } catch { /* gone */ }
-  try { fieldState.floorTex?.destroy(true); } catch { /* gone */ }
-  try { fieldState.fillCompanion?.parent?.removeChild(fieldState.fillCompanion); } catch { /* gone */ }
+  for (const k of ["mesh", "wallMesh", "colourMesh"]) if (fieldState[k]) destroyOnce(fieldState[k], { children: true });
+  fieldState.field?.destroy();
+  fieldState.floorTex?.destroy(true);
+  fieldState.fillCompanion?.parent?.removeChild(fieldState.fillCompanion);
   Object.assign(fieldState, { fillCompanion: null, mesh: null, wallMesh: null, colourMesh: null, field: null, floorTex: null, floorSrc: null, key: null, container: null, colourIn: null });
 }
 
@@ -1076,14 +1081,16 @@ function fieldLights() {
     // Soft Shadows' mask, when the light has one: finite-height walls (raised walls, a sliding door's panels),
     // which Foundry's own shape leaves out, shadow its emission too, softly (a closing door dims it gradually).
     let mask = null;
-    try { const m = softHooks.maskOf?.(e.source); if (m?.texture && m.rect?.length === 4) mask = { texture: m.texture, rect: [...m.rect] }; } catch { /* none */ }
+    try { const m = softHooks.maskOf?.(e.source); if (m) mask = { texture: m.texture, rect: [...m.rect] }; }
+    catch (err) { errorOnce("bounce.maskOf", "Soft Shadows' mask for a light failed; Bounce spreads its light without it", err); }
     const sourceId = e.source?.sourceId;
     if (e.kind === "spot") {
-      // Its beam (0.50.10), as the light is drawn: Soft Shadows' potential for it, over its bounding square. Without
-      // one (an older spot class), the pool flat at 0.8, as before.
-      const P = e.source.constructor?.penumbraPotential, r = e.source.radius || Math.max(Number(d.bright) || 0, Number(d.dim) || 0);
+      // Its beam (0.50.10), as the light is drawn: Spotlights' potential for it, over its bounding square. Without
+      // one (Spotlights off, so a core light), the pool flat at 0.8.
+      const P = e.source.constructor.penumbraPotential, r = e.source.radius || Math.max(Number(d.bright) || 0, Number(d.dim) || 0);
       let potential = null;
-      try { if (P?.glsl && typeof e.source._penumbraPotentialUniforms === "function" && r > 0) potential = { key: P.key, glsl: P.glsl, uniforms: e.source._penumbraPotentialUniforms(), rect: [d.x - r, d.y - r, 2 * r, 2 * r] }; } catch { potential = null; }
+      try { if (P && r > 0) potential = { key: P.key, glsl: P.glsl, uniforms: e.source._penumbraPotentialUniforms(), rect: [d.x - r, d.y - r, 2 * r, 2 * r] }; }
+      catch (err) { errorOnce("bounce.potential", "a spotlight's beam failed to give its uniforms; Bounce lights its pool flat", err); }
       out.push({ kind: "flat", polygons: [hard], color: potential ? color : color.map(v => v * 0.8), floorMix, mask, sourceId, potential });
     }
     // × LAMP_EMIT: 0.44's falloff (Foundry's, with Attenuation) lands about a quarter less light at Attenuation 0.5
@@ -1153,7 +1160,7 @@ function fieldFloor(f) {
   loadFloor();
   if (!floor.data) { f.setFloor(null); return; }
   if (fieldState.floorSrc !== floor.src || !fieldState.floorTex) {
-    try { fieldState.floorTex?.destroy(true); } catch { /* gone */ }
+    fieldState.floorTex?.destroy(true);
     fieldState.floorTex = PIXI.Texture.fromBuffer(new Uint8Array(floor.data.buffer.slice(0)), floor.w, floor.h, { scaleMode: PIXI.SCALE_MODES.LINEAR });
     fieldState.floorSrc = floor.src;
   }
@@ -1498,11 +1505,12 @@ export function buildSceneSection(scene, ui) {
 /* -------------------------------------------- */
 
 export function init() {
-  // Tokens in Simple's lifted shade count as lit (0.51.10): Foundry asks this for each token it may show.
+  // Tokens in Simple's lifted shade count as lit: Foundry asks this for each token it may show.
   wrapPath("foundry.canvas.groups.EffectsCanvasGroup.prototype.testInsideLight", function (wrapped, point, ...rest) {
     const lit = wrapped(point, ...rest);
     if (lit || !active || !point) return lit;
-    try { return simpleLitAt(point.x, point.y); } catch { return lit; }
+    try { return simpleLitAt(point.x, point.y); }
+    catch (err) { errorOnce("bounce.simpleLitAt", "Bounce couldn't say whether a token stands in its light; Foundry's answer stands", err); return lit; }
   }, path => console.warn(`${MODULE_ID} | bounce | ${path} not found: tokens in bounce light aren't revealed`));
   debug = debugOn();
   Hooks.on("penumbraDebug", v => { debug = v; if (active) schedule(); });
@@ -1515,7 +1523,7 @@ export function init() {
     if (isLookOnly()) return out;
     if (lightKind(doc) === "directional" && isOrbiting(doc) && !this.isPreview) schedule(orbitThrottle());
     else if (lightKind(doc) === "directional" || bounceFlags(doc).on || state.sources.size) schedule();
-    // Shadow Tint (0.52.0): a tinted light (or one that was) replans Simple.
+    // Shadow Tint: a tinted light (or one that was) replans Simple.
     else if (simpleMode() && (softHooks.shadowTintOf?.(this.lightSource) || simpleState.tintLights?.has(`AmbientLight.${doc.id}`))) schedule();
     return out;
   }, path => console.error(`${MODULE_ID} | bounce | can't patch ${path}: not found`));
@@ -1565,15 +1573,13 @@ export function init() {
   });
   Hooks.on("penumbraVisualize", () => drawDebug());
   Hooks.on("renderSettingsConfig", roomsOnlySettings);
-  // Soft Shadows' Default Wall Height sets how much bounce a wall stops: the field's walls are drawn again.
-  const wallHeightKey = key => /softShadows\.wallHeight$/.test(String(key ?? ""));
+  // Wall Profile's Default Wall Height sets how much bounce a wall stops: the field's walls are drawn again.
+  onDefaultWallHeightChanged(() => { if (fieldMode()) markFieldDirty(true); });
   // Brightness at 0.5 scales every light's bounce (brightnessGain): fed again, saved or previewed.
   const brightnessKey = key => /general\.brightnessAt$/.test(String(key ?? ""));
   Hooks.on("updateSetting", setting => { if (active && brightnessKey(setting?.key)) { if (fieldMode()) markFieldDirty(false); else schedule(0); } });
   Hooks.on("clientSettingChanged", key => { if (active && brightnessKey(key)) { if (fieldMode()) markFieldDirty(false); else schedule(0); } });
   Hooks.on("penumbraSettingsPreview", key => { if (active && (key === null || brightnessKey(key)) && fieldMode()) markFieldDirty(false); });
-  Hooks.on("updateSetting", setting => { if (fieldMode() && wallHeightKey(setting?.key)) markFieldDirty(true); });
-  Hooks.on("penumbraSettingsPreview", key => { if (fieldMode() && (key === null || wallHeightKey(key))) markFieldDirty(true); });
   // Live: the settings window's unsaved values, and the world switch without a reload.
   Hooks.on("penumbraSettingsPreview", key => { if (!key || key.startsWith(`${FEATURE}.`)) schedule(0); });
   liveSwitch(FEATURE, () => schedule(0));
@@ -1705,7 +1711,7 @@ function rebuildSimple() {
       let lit, circle = null;
       let tk = performance.now();
       if (e.kind === "directional") {
-        // Kept while the light and walls stay the same (0.51.9: a lamp moving replanned it every time).
+        // Kept while the light and walls stay the same, so a moving lamp doesn't replan it every frame.
         lit = fieldDirectionalLit(e, { stale: wallsBusyFor() > 0 }) ?? [];
       } else {
         const hard = softHooks.hardShapeOf?.(e.source) ?? e.source.shape?.points;
@@ -1718,7 +1724,7 @@ function rebuildSimple() {
       }
       const litC = litCells(simpleState.grid, lit);
       tm.lit += performance.now() - tk; tk = performance.now();
-      // This light's own reach map (0.51.8), at its Spread, out to where it's as good as nothing (8 halvings).
+      // This light's own reach map, at its Spread, out to where it's as good as nothing (8 halvings).
       const half = REACH.half * g * spreadOf(cfg);
       const nearMap = nearness(simpleState.grid, null, half, simpleState.ids, 8 * half, litC);
       simpleState.nearMaps.set(e.key, nearMap);
@@ -1733,7 +1739,7 @@ function rebuildSimple() {
       }
     } catch (err) { console.error(`${MODULE_ID} | bounce | failed to plan ${e.key}`, err); }
   }
-  // Shadow Tint (0.52.0): a flat colour in the places a light reaches (a directional light: the areas it lands in; a
+  // Shadow Tint: a flat colour in the places a light reaches (a directional light: the areas it lands in; a
   // lamp: within its radius, round walls). Look only (not lit for the rules), no door glows.
   for (const e of tinted) {
     try {
@@ -1751,7 +1757,7 @@ function rebuildSimple() {
         if (!(r > 0)) continue;
         const hard = softHooks.hardShapeOf?.(e.source) ?? e.source.shape?.points;
         const litC = hard?.length >= 6 ? litCells(simpleState.grid, [[...hard]]) : null;
-        // A spotlight (0.52.2): only its beam's pool (its range covered the whole map).
+        // A spotlight: only its beam's pool (its range covered the whole map).
         const mask = typeof e.source._penumbraPool === "function" ? poolMask(simpleState.grid, e.source, d.x, d.y, r) : null;
         const m = withinMap(simpleState.grid, d.x, d.y, r, simpleState.ids, litC, mask);
         simpleState.nearMaps.set(`tint.${e.key}`, m);
@@ -1765,7 +1771,7 @@ function rebuildSimple() {
     } catch (err) { console.error(`${MODULE_ID} | bounce | shadow tint failed for ${e.key}`, err); }
   }
   // Open doors: some of the lift on one side glows into the area behind.
-  // tints: Shadow Tint's fills instead of the bounce (0.52.2: a tint glows through an open door too, look only).
+  // tints: Shadow Tint's fills instead of the bounce (a tint glows through an open door too, look only).
   const liftAt = (area, x, y, tints = false) => {
     let lift = 0, spread = 0; const tint = [0, 0, 0];
     for (const e of entries) {
@@ -1777,9 +1783,10 @@ function rebuildSimple() {
     }
     return lift > 0 ? { lift: Math.min(SIMPLE.cap, lift), tint: tint.map(v => v / lift), spread: spread / lift } : null;
   };
-  // Only what stands on the floor closes a doorway (0.51.7): Slow Doors' wall over an open doorway (its lintel,
+  // Only what stands on the floor closes a doorway: Slow Doors' wall over an open doorway (its lintel,
   // raised: light passes under it) lies along the doorway too, and counted as shutting every door.
-  const lightEdges = walls.light.filter(w => !(Number.isFinite(w.bottom) && w.bottom > floorElev + 0.01)).map(({ ax, ay, bx, by }) => ({ ax, ay, bx, by }));
+  const onFloor = w => spanCover(w, floorElev, Infinity) !== "none" && !(w.bottom > floorElev + 1e-6);
+  const lightEdges = walls.light.filter(onFloor).map(({ ax, ay, bx, by }) => ({ ax, ay, bx, by }));
   const doors = aw.doors.map(d => ({ ...d, open: doorOpenness(d, lightEdges.filter(s => segInBox(s, [Math.min(d.ax, d.bx), Math.min(d.ay, d.by), Math.max(d.ax, d.bx), Math.max(d.ay, d.by)], 4))) }));
   const glows = doorGlows({ areas, doors, liftAt, Clipper, g }).map(x => ({ ...x, light: `door.${x.door}`, dim: true, share: 0, squares: geo.polysArea(x.polys) / (g * g) }));
   if (tinted.length) {
@@ -1820,7 +1827,7 @@ function setNearTexture(order) {
   const grid = simpleState.grid, maps = simpleState.nearMaps;
   const lights = [...new Set(order.map(x => x.entry.light).filter(k => maps.has(k)))];
   for (const k of [...maps.keys()]) if (!lights.includes(k)) maps.delete(k);
-  try { simpleState.nearTex?.destroy(true); } catch { /* gone */ }
+  simpleState.nearTex?.destroy(true);
   simpleState.nearTex = null;
   const tiles = new Map(lights.map((k, i) => [k, i]));
   if (!grid || !lights.length) return tiles;
@@ -1885,13 +1892,15 @@ function buildSimple() {
   if (old) { simpleState.companion?.parent?.removeChild(simpleState.companion); simpleState.companion = null; old.parent?.removeChild(old); }
   if (oldSee) oldSee.parent?.removeChild(oldSee);
   const oldGeom = old?.geometry, oldSeeGeom = oldSee?.geometry;
-  try { old?.destroy(); oldSee?.destroy(); oldGeom?.destroy(); if (oldSeeGeom !== oldGeom) oldSeeGeom?.destroy(); } catch { /* gone */ }
+  for (const x of [old, oldSee]) if (x) destroyOnce(x);
+  oldGeom?.destroy();
+  if (oldSeeGeom !== oldGeom) oldSeeGeom?.destroy();
   simpleState.mesh = mesh; simpleState.see = see;
   simpleState.order = order; simpleState.ranges = b.ranges; simpleState.seeRanges = bs.ranges;
   placeSimple();
   if (canvas?.masks?.vision) canvas.masks.vision.renderDirty = true;
   // What players see and explore follows (once per plan; easing marks the vision dirty each frame).
-  try { canvas.perception?.update?.({ refreshVision: true }); } catch { /* no canvas */ }
+  canvas.perception.update({ refreshVision: true });
 }
 
 /** Each frame: ease the shown lifts toward their targets (only the lift numbers change). */
@@ -1906,7 +1915,7 @@ function simpleTick() {
       if ([...simpleState.shown.values()].some(s => s.cur <= 0 && s.target <= 0)) {
         for (const [k, s] of simpleState.shown) if (s.cur <= 0 && s.target <= 0) simpleState.shown.delete(k);
         buildSimple();
-      } else try { canvas.perception?.update?.({ refreshVision: true }); } catch { /* no canvas */ }
+      } else canvas.perception.update({ refreshVision: true });
     }
     return;
   }
@@ -1980,11 +1989,12 @@ function destroySimple() {
   simpleState.companion = null;
   const m = simpleState.mesh, s = simpleState.see, geom = m?.geometry, seeGeom = s?.geometry;
   simpleState.mesh = null; simpleState.see = null; simpleState.order = []; simpleState.ranges = []; simpleState.seeRanges = [];
-  for (const x of [m, s]) if (x && !x.destroyed) { x.parent?.removeChild(x); try { x.destroy(); } catch { /* gone */ } }
-  try { geom?.destroy(); if (seeGeom !== geom) seeGeom?.destroy(); } catch { /* gone */ }
+  for (const x of [m, s]) if (x) destroyOnce(x);
+  geom?.destroy();
+  if (seeGeom !== geom) seeGeom?.destroy();
   if (had) {
     if (canvas?.masks?.vision) canvas.masks.vision.renderDirty = true;
-    try { canvas.perception?.update?.({ refreshVision: true }); } catch { /* no canvas */ }
+    canvas.perception.update({ refreshVision: true });
   }
 }
 
@@ -1993,7 +2003,7 @@ function resetSimple() {
   simpleState.shown.clear();
   simpleState.entries = [];
   destroySimple();
-  try { simpleState.nearTex?.destroy(true); } catch { /* gone */ }
+  simpleState.nearTex?.destroy(true);
   simpleState.nearTex = null; simpleState.nearMaps.clear();
 }
 

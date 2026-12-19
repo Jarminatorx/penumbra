@@ -23,7 +23,7 @@
  * token, at its elevation): still read, cleared when it's linked or detached.
  */
 import { MODULE_ID, flagField, lightKind, markInteracting } from "./shared.js";
-import { tokenHeightOf as wallHeightTokenHeight } from "./compat/wall-height.js";
+import { tokenHeightOf as wallProfileTokenHeight } from "./compat/wall-profile.js";
 
 const FLAG = "follow";
 const L = k => game.i18n.localize(`PENUMBRA.Follow.${k}`);
@@ -48,16 +48,12 @@ export function followOf(doc) {
 export const canFollow = doc => ["point", "spot", "target"].includes(lightKind(doc));
 
 /**
- * A token's height (scene units), shared with Soft Shadows: Wall Height's eye
- * (losHeight − elevation) while Wall Height runs, as Enhanced Wall Height and
- * Wall Height's own token light have it; else Wall Height's token-height flag
- * if set; else its size × the grid.
+ * A token's height (scene units), shared with Soft Shadows: Wall Profile's eye
+ * above its elevation while Wall Profile runs, else its size × the grid.
  */
 export function tokenHeight(tokenDoc) {
-  const eye = wallHeightTokenHeight(tokenDoc);
+  const eye = wallProfileTokenHeight(tokenDoc);
   if (eye != null) return eye;
-  const flagged = Number(tokenDoc?.flags?.["wall-height"]?.tokenHeight);
-  if (flagged > 0) return flagged;
   const dist = Number(canvas?.scene?.grid?.distance ?? canvas?.dimensions?.distance) || 5;
   return Math.max(Number(tokenDoc?.width) || 1, Number(tokenDoc?.height) || 1) * dist;
 }
@@ -279,8 +275,7 @@ export function addSheetRow(host, doc) {
   row.addEventListener("dragover", ev => ev.preventDefault());
   row.addEventListener("drop", ev => {
     ev.preventDefault();
-    let data;
-    try { data = JSON.parse(ev.dataTransfer?.getData("text/plain") || "{}"); } catch { return; }
+    const data = foundry.applications.ux.TextEditor.implementation.getDragEventData(ev);
     const id = tokenIdFromDrop(data, doc.parent);
     if (!id) return;
     if (!select.querySelector(`option[value="${id}"]`)) select.insertAdjacentHTML("beforeend", `<option value="${esc(id)}">${esc(doc.parent.tokens.get(id).name ?? id)}</option>`);

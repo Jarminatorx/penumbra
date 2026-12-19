@@ -14,7 +14,7 @@
  *   wheel, the sheet). Its position only places its icon: an arrow pointing
  *   the way the light travels, filled with the light's tint.
  * - Altitude: degrees above the horizon (90 = straight down, high noon). A
- *   wall with a Wall Height top casts a shadow height / tan(altitude) long
+ *   wall with a Wall Profile top casts a shadow height / tan(altitude) long
  *   (needs Soft Shadows on for this light: the mask draws it). Walls without
  *   a top cast full shadows.
  * - Orbit (optional): real time (degrees per real minute) or world time (a
@@ -41,9 +41,9 @@
 import { projectedShaderFor, projMap, applyProjection, isAnimated, PATTERN_SQUARES } from "./projection.js";
 import { goboValues, directionalGoboFrame } from "./gobo.js";
 import { parallelLitPolygon } from "./directional-geometry.js";
-import { MODULE_ID, makeLogger, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized, stashRadius, restoreRadius, quality, debugOn } from "./shared.js";
+import { MODULE_ID, makeLogger, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized, stashRadius, restoreRadius, quality, debugOn, spanCover, errorOnce } from "./shared.js";
 import { peelLight, unpeelLight, placeIcon } from "./carrier.js";
-import { floorOf } from "./compat/enhanced-wall-height.js";
+import { floorOf } from "./compat/wall-profile.js";
 
 const FEATURE = "directional";
 const FLAG_KEY = "directional";
@@ -235,7 +235,7 @@ function sceneRectPoints() {
   return [r.x, r.y, r.x + r.width, r.y, r.x + r.width, r.y + r.height, r.x, r.y + r.height];
 }
 
-/** The floor of a light's level (compat/enhanced-wall-height.js floorOf; 0 if unknown). */
+/** The floor of a light's level (compat/wall-profile.js floorOf; 0 if unknown). */
 function levelBase(source) {
   return floorOf(source?.level ?? canvas.level ?? null);
 }
@@ -307,12 +307,14 @@ function getSourceClass() {
 
     _updateCommonUniforms(shader, ...rest) {
       super._updateCommonUniforms(shader, ...rest);
-      try { applyProjection(this, this._penumbraProjection()); } catch { /* not ready */ }
+      try { applyProjection(this, this._penumbraProjection()); }
+      catch (err) { errorOnce("directional.projection", "a directional light's projection couldn't be applied; it draws as a plain light", err); }
     }
 
     _drawMesh(layerId, ...rest) {
       const mesh = super._drawMesh(layerId, ...rest);
-      try { applyProjection(this, this._penumbraProjection()); } catch { /* not ready */ }
+      try { applyProjection(this, this._penumbraProjection()); }
+      catch (err) { errorOnce("directional.projection", "a directional light's projection couldn't be applied; it draws as a plain light", err); }
       return mesh;
     }
 
@@ -394,22 +396,22 @@ function getSourceClass() {
 }
 
 /**
- * A directional light's lit area widened to where any of its disc reaches (0.50.38): the union of its parallel lit
+ * A directional light's lit area widened to where any of its disc reaches: the union of its parallel lit
  * area from the light's direction turned by ± its angular size (Soft Shadows' bulb), counting only walls as tall as
- * the sky (0.52.3). Kept while the light's direction, size and those walls stay the same. Null without ClipperLib.
+ * the sky. Kept while the light's direction, size and those walls stay the same. Null without ClipperLib.
  */
 function reachPolygon(source, dir, levelEdges, lit) {
   const C = globalThis.ClipperLib;
   const deg = Math.max(0, Number(softHooks.bulbOf?.(source)?.deg) || 0);
   if (!C || !(lit?.length >= 6)) return null;
-  // 0.52.3: only walls as tall as the sky stop it here. A wall with a top (Wall Height) casts a finite shadow, which
+  // Only walls as tall as the sky stop it here. A wall with a top (Wall Profile) casts a finite shadow, which
   // Soft Shadows' mask draws; counted here it cut what tokens see off in a long strip behind it, out to the scene's
-  // edge (seen only where Bounce's lift happened to show it). As Wall Height's own rule: a light above a wall's top
+  // edge (seen only where Bounce's lift happened to show it). As Wall Profile's own rule: a light above a wall's top
   // isn't stopped by it.
   const floor = levelBase(source);
   const full = edge => {
-    const b = softHooks.wallBounds?.(edge, floor);
-    return !b || (b.bottom <= floor + 1e-6 && !Number.isFinite(b.top));
+    const b = softHooks.wallBounds?.(edge, floor, source.level);
+    return !b || spanCover(b, floor, Infinity) === "full";
   };
   const angles = deg > 0.01 ? [dir.toLight, dir.toLight - deg, dir.toLight + deg] : [dir.toLight];
   const sets = angles.map(a => {
@@ -442,7 +444,7 @@ function reachPolygon(source, dir, levelEdges, lit) {
 }
 
 /**
- * The short shadows of walls that don't reach the sky (0.52.4), along the light's own direction: each a quad from
+ * The short shadows of walls that don't reach the sky, along the light's own direction: each a quad from
  * the wall, height ÷ tan(altitude) long (a raised wall's starts where light passes under it), with its bounding box.
  * What counts as lit for the rules (a token seen) leaves them out, as drawn; the reach (reachPolygon) only knows the
  * walls as tall as the sky. A cheat: only the light's own direction, so a point in a short shadow's soft edge counts
@@ -457,16 +459,16 @@ function lowWallShadows(source, dir, levelEdges) {
   const r = canvas.dimensions.sceneRect, long = 2 * Math.hypot(r.width, r.height);
   const out = [];
   segments.forEach((sg, i) => {
-    const b = softHooks.wallBounds?.(used[i], floor);
+    const b = softHooks.wallBounds?.(used[i], floor, source.level);
     if (!b) return;
     const bottom = Number.isFinite(b.bottom) ? b.bottom : -Infinity, top = Number.isFinite(b.top) ? b.top : Infinity;
-    if (top <= floor || (bottom <= floor + 1e-6 && top === Infinity)) return;
+    if (spanCover({ bottom, top }, floor, Infinity) !== "partial") return;
     const near = Math.max(0, bottom - floor) * ppu / tanAlt, far = top === Infinity ? long : (top - floor) * ppu / tanAlt;
     if (!(far > near + 0.5)) return;
     const q = [sg.ax + tx * near, sg.ay + ty * near, sg.bx + tx * near, sg.by + ty * near, sg.bx + tx * far, sg.by + ty * far, sg.ax + tx * far, sg.ay + ty * far];
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (let k = 0; k < 8; k += 2) { x0 = Math.min(x0, q[k]); x1 = Math.max(x1, q[k]); y0 = Math.min(y0, q[k + 1]); y1 = Math.max(y1, q[k + 1]); }
-    // 0.52.7: the shadow's top falls by `slope` (elevation per px) from the wall's top, its bottom (a raised wall:
+    // The shadow's top falls by `slope` (elevation per px) from the wall's top, its bottom (a raised wall:
     // light passes under) from the wall's bottom, with distance along the light (d, px from the wall's line).
     out.push({ q, box: [x0, y0, x1, y1], ax: sg.ax, ay: sg.ay, ex: sg.bx - sg.ax, ey: sg.by - sg.ay, tx, ty, slope: tanAlt / ppu, top, bottom });
   });
@@ -535,7 +537,7 @@ export function init() {
     const has = DirectionalLightSource && this.lightSource instanceof DirectionalLightSource;
     if (this.lightSource && want !== has) {
       try { this.lightSource.destroy(); } catch (err) { console.error(MODULE_ID, err); }
-      try { this.lightSource = undefined; } catch { /* read-only in this version */ }
+      this.lightSource = undefined;
     }
     if (!want) return wrapped(...args);
     const prev = CONFIG.Canvas.lightSourceClass;

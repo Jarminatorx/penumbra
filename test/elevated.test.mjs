@@ -1,5 +1,7 @@
 // Elevated point lights (scripts/elevated.js): the floor gets only the part of a light's sphere that reaches it.
 // Run: node test/elevated.test.mjs
+const noModules = { modules: { get: () => undefined } };
+globalThis.game = noModules;
 globalThis.canvas = { dimensions: { size: 100, distance: 5 }, level: null, scene: { levels: new Map([["up", { elevation: { bottom: 20 } }], ["down", { elevation: { bottom: 0 } }]]) } };
 const { floorRadii, elevatedData, floorElevation } = await import("../scripts/elevated.js");
 let fails = 0, passes = 0;
@@ -26,17 +28,17 @@ check(elevatedData(doc(25, { levels: new Set(["up"]) }), data).dim > 990, "on an
 check(floorElevation(doc(0, { levels: new Set(["up", "down"]) })) === 0, "several levels: the lowest bottom");
 check(floorElevation(doc(5)) === 0, "on every level: the scene's lowest level, whatever is in view");
 {
-  // 0.50.1: a level's floor by Enhanced Wall Height's rule (elevation.base before bottom), through its floorAt when it runs.
+  // A level's floor by Wall Profile's rule (elevation.base before bottom), through its floorAt when it runs.
   const lv = canvas.scene.levels;
   lv.set("based", { elevation: { bottom: 18, base: 20 } });
   const own = floorElevation(doc(0, { levels: new Set(["based"]) }));
   const seen = [];
-  globalThis.game = { modules: { get: id => (id === "enhanced-wall-height" ? { active: true, api: { floorAt: c => { seen.push(c.level); return 7; } } } : undefined) } };
-  const viaEwh = floorElevation(doc(0, { levels: new Set(["based"]) }));
-  delete globalThis.game;
+  globalThis.game = { modules: { get: id => (id === "wall-profile" ? { active: true, api: { floorAt: c => { seen.push(c.level); return 7; } } } : undefined) } };
+  const viaWallProfile = floorElevation(doc(0, { levels: new Set(["based"]) }));
+  globalThis.game = noModules;
   lv.delete("based");
-  check(own === 20 && viaEwh === 7 && seen[0]?.elevation?.base === 20,
-    `floor: a level's base elevation (EWH's rule), from EWH's floorAt({ level }) when it runs (${own}, ${viaEwh})`);
+  check(own === 20 && viaWallProfile === 7 && seen[0]?.elevation?.base === 20,
+    `floor: a level's base elevation, from Wall Profile's floorAt({ level }) when it runs (${own}, ${viaWallProfile})`);
 }
 check(elevatedData(doc(30, { flags: { penumbra: { directional: {} } } }), data) === data, "directional lights untouched");
 check(elevatedData(doc(30, { flags: { penumbra: { spot: { role: "source" } } } }), data) === data, "spotlights untouched");

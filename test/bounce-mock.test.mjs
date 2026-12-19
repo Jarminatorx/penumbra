@@ -23,7 +23,8 @@ globalThis.Hooks = {
   call: (k, ...a) => { for (const f of hooks[k] ?? []) f(...a); return true; },
   callAll: (k, ...a) => { for (const f of hooks[k] ?? []) f(...a); return true; }
 };
-const settings = new Map(), registered = {};
+// Foundry's own performance mode (core.performanceMode), which Quality "auto" follows.
+const settings = new Map([["performanceMode", 1]]), registered = {};
 globalThis.game = {
   settings: {
     register: (m, k, cfg) => { registered[k] = cfg; settings.set(k, cfg.default); },
@@ -88,7 +89,7 @@ const edges = () => new Map(walls().map((w, i) => [`w${i}`, {
   light: w.kind === "window" || w.kind === "open" ? 0 : 20, move: w.kind === "open" ? 0 : 20, _top: w.top,
   object: { document: { door: w.kind === "door" || w.kind === "open" ? 1 : 0 } }
 }]));
-// Soft Shadows' wall bounds (Wall Height flags): room walls 1000 ft, courtyard 10 ft.
+// Soft Shadows' wall bounds (Wall Profile's): room walls 1000 ft, courtyard 10 ft.
 softHooks.wallBounds = edge => (edge.heightBounds ? { bottom: edge.heightBounds.bottom, top: edge.heightBounds.top ?? Infinity } : { bottom: 0, top: edge._top });
 const rot = L.directional.rotation * Math.PI / 180;
 const travel = { x: -Math.sin(rot), y: Math.cos(rot) };
@@ -583,7 +584,7 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
 {
   const earcut = require("earcut");
   class Geometry { constructor() { this.attrs = {}; } addAttribute(k, v, n) { this.attrs[k] = { v, n }; return this; } addIndex(i) { this.index = i; return this; } getBuffer(k) { const a = this.attrs[k]; return { data: a.v, update: d => { a.v = d; a.updated = true; } }; } destroy() { this.destroyed = true; } }
-  class Mesh { constructor(geometry, shader) { this.geometry = geometry; this.shader = shader; } destroy() { this.destroyed = true; } }
+  class Mesh { constructor(geometry, shader) { this.geometry = geometry; this.shader = shader; } destroy() { this.parent?.removeChild(this); this.destroyed = true; } }
   Object.assign(PIXI, { Geometry, Mesh, Shader: { from: (v, f, u) => ({ uniforms: u, v, f }) }, BLEND_MODES: { MAX_COLOR: 30, SCREEN: 3, ADD: 1 }, utils: { earcut: typeof earcut === "function" ? earcut : earcut.default } });
   const box = { children: [], addChild(m) { if (m.parent) m.parent.removeChild(m); this.children.push(m); m.parent = this; return m; }, removeChild(m) { this.children = this.children.filter(c => c !== m); m.parent = null; }, addChildAt(m, i) { if (m.parent) m.parent.removeChild(m); this.children.splice(i, 0, m); m.parent = this; } };
   canvas.effects.illumination = { lights: box };

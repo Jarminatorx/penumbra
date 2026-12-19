@@ -39,7 +39,7 @@
  * and hints (Penumbra's sections are still there).
  */
 
-import { MODULE_ID, lightKind, lightLabels, visualized, setVisualized, wrapPath, markInteracting, lookOnlyChange } from "./shared.js";
+import { MODULE_ID, lightKind, lightLabels, visualized, setVisualized, wrapPath, markInteracting, lookOnlyChange, errorOnce } from "./shared.js";
 import * as softShadows from "./soft-shadows.js";
 import * as presets from "./presets.js";
 import * as macros from "./macros.js";
@@ -56,8 +56,8 @@ import { kit } from "./panel.js";
 export { kit };
 
 /*
- * The look and its behaviour come from the panel kit (kit/kit.js, vendored and
- * shared with Slow Doors and Heightmaps): section builders, (?) tooltips,
+ * The look and its behaviour come from the panel kit (the panel-kit npm package,
+ * shared with Slow Doors): section builders, (?) tooltips,
  * collapsing (remembered per client), whole-sheet tightening, the field menu's
  * plumbing. Everything here is about lights.
  */
@@ -215,10 +215,7 @@ function minimalTargetSheet(app, root, kind) {
   // Only the Basic tab: switch to it, then hide the tab bar and the other tabs.
   const basicLink = content.querySelector('nav [data-tab="basic"]');
   const basic = content.querySelector('.tab[data-tab="basic"]');
-  if (basic && !basic.classList.contains("active")) {
-    try { app.changeTab?.("basic", basicLink?.dataset.group ?? basic.dataset.group ?? "sheet"); } catch { /* older API */ }
-    if (!basic.classList.contains("active")) basicLink?.click();
-  }
+  if (basic && !basic.classList.contains("active")) app.changeTab("basic", basicLink?.dataset.group ?? basic.dataset.group ?? "sheet");
   for (const nav of content.querySelectorAll("nav.tabs, nav.sheet-tabs, nav[data-group]")) nav.classList.add("pn-target-hide");
   for (const tab of content.querySelectorAll(".tab[data-tab]")) if (tab.dataset.tab !== "basic") tab.classList.add("pn-target-hide");
 }
@@ -271,7 +268,7 @@ function renameSheet(app, root, kind) {
  */
 const sessions = new Map();   // app -> { doc, snapshot, preview, submitted, root }
 
-const clone = o => { try { return structuredClone(o); } catch { return JSON.parse(JSON.stringify(o ?? null)); } };
+const clone = o => structuredClone(o);
 /** The light's saved data (its source; a plain copy of its own fields when it has none). */
 function docSource(doc) {
   const src = doc?._source ?? (typeof doc?.toObject === "function" ? doc.toObject() : null);
@@ -339,7 +336,8 @@ const LOOK_ONLY = new RegExp(`^(config\\.(color|alpha|luminosity|saturation|cont
  */
 function previewLocally(session, name, value) {
   const doc = session.doc;
-  if (typeof doc?.updateSource !== "function" || !doc.object || !foundry.utils?.expandObject) return false;
+  if (!doc.object) return false;
+  // A half-typed value fails validation: not previewed until it's whole.
   try { doc.updateSource(foundry.utils.expandObject({ [name]: value })); }
   catch { return false; }
   session.local.add(name);
@@ -736,7 +734,7 @@ function moveGrading(app, content, basic) {
   const group = adv.dataset.group ?? "sheet";
   for (const nav of content.querySelectorAll('[data-tab="advanced"]')) if (!nav.classList.contains("tab")) nav.classList.add("pn-hidden-tab");
   adv.classList.add("pn-hidden-tab");
-  if (adv.classList.contains("active")) { try { app.changeTab?.("basic", group); } catch { /* older API */ } }
+  if (adv.classList.contains("active")) app.changeTab("basic", group);
   return fs;
 }
 
@@ -902,16 +900,9 @@ const SETTING_GROUPS = [
 function groupSettings(app, element) {
   const root = element instanceof HTMLElement ? element : element?.[0];
   if (!root) return;
-  // Default Wall Height on the kit's weighted slider (kit 1.4): 0 to 200, 15 at halfway, "inf" at 0. No unit: its
-  // box lines up with the other boxes (penumbra.css hides the empty unit column on this row).
-  try {
-    const wallHeight = root.querySelector(`input[name="${MODULE_ID}.softShadows.wallHeight"]`);
-    if (wallHeight) kit.weighted(wallHeight, { min: 0, max: 200, curve: { mid: 15 }, snap: "near0",
-      end: { at: "min", value: 0, label: game.i18n.localize("PENUMBRA.SoftShadows.WallHeight.Infinite") } });
-  } catch (err) { console.error(`${MODULE_ID} | wall height slider`, err); }
   try { combineBounceKinds(root); } catch (err) { console.error(`${MODULE_ID} | bounce kinds row`, err); }
   try { watchSnapSetting(root); } catch (err) { console.error(`${MODULE_ID} | snapping setting`, err); }
-  // A player (0.50.33): the light panel's settings mean nothing to them, and their four rows (Quality, Debug, Soft
+  // A player: the light panel's settings mean nothing to them, and their four rows (Quality, Debug, Soft
   // shadows, Volumetrics) are one plain list, no headings.
   if (!game.user?.isGM) {
     for (const k of ["lightConfig.compact", "lightConfig.dragSnap"]) root.querySelector(`[name="${MODULE_ID}.${k}"]`)?.closest(".form-group")?.remove();
@@ -988,7 +979,6 @@ function settingDefault(name) {
 function shownValue(cfg, v) {
   if (typeof v === "boolean") return game.i18n.localize(`PENUMBRA.FieldMenu.${v ? "On" : "Off"}`);
   if (cfg?.choices && v in cfg.choices) return game.i18n.localize(cfg.choices[v]);
-  if (cfg?.key === "softShadows.wallHeight" && !(Number(v) > 0)) return game.i18n.localize("PENUMBRA.SoftShadows.WallHeight.Infinite");
   return String(v ?? "");
 }
 function settingNow(el) {
@@ -1089,10 +1079,13 @@ function lightMover() {
     controlled: () => (canvas.lighting?.controlled ?? []).map(l => l.document),
     isDirectional: d => directional.isActive() && effectiveKind(d) === "directional",
     altitudeOf: d => Number(d.flags?.[MODULE_ID]?.directional?.altitude) || 45,
-    rotationOf: d => { try { return directional.currentRotation(d); } catch { return Number(d.rotation) || 0; } },
+    rotationOf: d => {
+      try { return directional.currentRotation(d); }
+      catch (err) { errorOnce("light-config.rotation", "a directional light's turn couldn't be read; keys turn it from its saved rotation", err); return Number(d.rotation) || 0; }
+    },
     snapMode: () => snapMode(),
     size: () => Number(canvas.dimensions?.size) || 100,
-    snap: p => { try { return canvas.lighting.getSnappedPoint(p); } catch { return null; } },
+    snap: p => canvas.lighting.getSnappedPoint(p),
     flagPath: `flags.${MODULE_ID}.directional.altitude`,
     update: updates => canvas.scene.updateEmbeddedDocuments("AmbientLight", updates).catch(err => console.error(MODULE_ID, err))
   });
@@ -1182,7 +1175,7 @@ function fineAt(grid, snap, point, mode) {
 let pendingSnap = null;
 function snapMode() {
   if (pendingSnap) return pendingSnap;
-  try { return game.settings.get(MODULE_ID, "lightConfig.dragSnap"); } catch { return "core"; }
+  return game.settings.get(MODULE_ID, "lightConfig.dragSnap");
 }
 function watchSnapSetting(root) {
   const sel = root?.querySelector?.(`[name="${MODULE_ID}.lightConfig.dragSnap"]`);
@@ -1232,7 +1225,7 @@ function followRadius(light) {
       const v = Number(c[k]);
       const el = s.root.querySelector(`[name="config.${k}"]`);
       if (!el || !Number.isFinite(v) || Number(el.value) === v) continue;
-      try { el.value = v; } catch { /* read-only */ }
+      el.value = v;
       for (const i of el.querySelectorAll?.("input") ?? []) i.value = v;
     }
   }

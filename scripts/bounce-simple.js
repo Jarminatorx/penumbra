@@ -20,6 +20,7 @@
  */
 
 import * as geo from "./bounce-geometry.js";
+import { errorOnce } from "./report.js";
 
 export const SIMPLE = {
   gain: 0.5,        // lift at Strength 1, Brightness 0.5, an area fully lit
@@ -156,7 +157,7 @@ export function grownPolys(polys, by, Clipper = globalThis.ClipperLib) {
     const res = new Clipper.Paths();
     co.Execute(res, by * S);
     if (res.length) out = res.map(q => q.flatMap(v => [v.X / S, v.Y / S]));
-  } catch { out = polys; }
+  } catch (err) { out = polys; errorOnce("bounce-simple.grow", "Bounce couldn't grow an area's outline; it's lit as drawn", err); }
   grownCache.set(polys, { by, out });
   return out;
 }

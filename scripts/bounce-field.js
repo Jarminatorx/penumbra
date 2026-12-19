@@ -47,6 +47,7 @@ export const FIELD = {
 };
 
 import { buildWallGraph, splitAtCrossings } from "./soft-geometry.js";
+import { errorOnce } from "./report.js";
 export { splitAtCrossings };
 
 const VERT = `
@@ -281,7 +282,7 @@ void main() {
     if (float(k) >= uDirs) break;
     float f = f0 + (float(k) + 0.5) * df;
     float x = d * tan(f);
-    // Weighed as if seen from half a wall-height further: a soft plateau at the wall's foot, not a spike (as
+    // Weighed as if seen from half a wall's height further: a soft plateau at the wall's foot, not a spike (as
     // 0.35–0.44's blurred glow was).
     float r = sqrt(d * d / (cos(f) * cos(f)) + 0.25 * h2);
     vec2 hit = foot + t * x;
@@ -337,7 +338,7 @@ void main() {
  * gradient), so a strip of shade at a wall's foot still sees the lit face beyond it, and light on the far side
  * never counts. × h² ÷ (h² + d²): how much of the view that much wall fills (h = the walls' height in cells,
  * d the distance). Averaged over the directions: a cell at the foot of a long lit wall gets about half its
- * light, one wall-height away a quarter.
+ * light, one wall's height away a quarter.
  * Only cells clear of the wall line count (open, their corners too; alpha 1, RGB = the glow); cells under it or
  * touching it are (0, 0, 0, 0).
  * Drawn as RGB ÷ alpha, both smoothed: an average of the clear cells nearby, so the glow runs right up to the wall
@@ -1441,7 +1442,7 @@ export class BounceField {
       // 0.50.31: walls cut where they cross or one ends on another (a "#", a wall run past a corner): those closed
       // places had no shape, and were grown on the GPU instead (dark blobs past a pillar's walls on some GPUs).
       this.placeFaces = buildWallGraph(splitAtCrossings(segments.filter(s => (s.block ?? 1) >= 0.99).map(s => ({ ax: s.ax, ay: s.ay, bx: s.bx, by: s.by })))).faces;
-    } catch { this.placeFaces = []; }
+    } catch (err) { this.placeFaces = []; errorOnce("bounce-field.placeFaces", "Bounce couldn't trace the closed places its walls make; they're grown on the GPU instead", err); }
     this.darkKey = null;
   }
 

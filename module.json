@@ -2,7 +2,7 @@
   "id": "penumbra",
   "title": "Penumbra",
   "description": "Improved light and shadow for Foundry VTT v14: real soft shadows (penumbrae) and finite wall shadows for every light, a 3D spotlight that aims at a target and lands as an oval pool, directional lights (suns, moons) with truly parallel shadows, an altitude, optional orbits and every level at once, and volumetrics (rays, motes and mist in the air, cut by walls). Per-light options live in a compact Ambient Light panel.",
-  "version": "0.53.1",
+  "version": "0.54.0",
   "authors": [
     {
       "name": "Jarminator",
@@ -15,7 +15,7 @@
   },
   "url": "https://github.com/Jarminatorx/penumbra",
   "manifest": "https://github.com/Jarminatorx/penumbra/releases/latest/download/module.json",
-  "download": "https://github.com/Jarminatorx/penumbra/releases/download/0.53.1/penumbra.zip",
+  "download": "https://github.com/Jarminatorx/penumbra/releases/download/0.54.0/penumbra.zip",
   "bugs": "https://github.com/Jarminatorx/penumbra/issues",
   "socket": true,
   "esmodules": [
@@ -39,9 +39,9 @@
         "reason": "Wraps light source and Ambient Light methods cooperatively with other modules."
       },
       {
-        "id": "wall-height",
+        "id": "wall-profile",
         "type": "module",
-        "reason": "Wall tops and bottoms give finite shadows (Soft Shadows)."
+        "reason": "Wall tops and bottoms give finite shadows (Soft Shadows), and token heights place token lights at the eye."
       }
     ],
     "conflicts": [

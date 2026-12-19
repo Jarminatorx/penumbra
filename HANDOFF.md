@@ -1,4 +1,4 @@
-# Penumbra handoff (0.53.1, 2026-12-12)
+# Penumbra handoff (0.54.0, 2026-12-17)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -26,10 +26,10 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 - **Slow Doors** (door animation): its own chat; not in this Project. Its source isn't here. Shared rules live in `shared/edge-conventions.md` (**revision 4**, 2026-11-19). Since 1.47.27–1.47.29 Slow Doors draws no glass look and no picture bars, and writes **no `edge.lightFilter`**: every glass look and the coloured light through glass are Wall Murals'. Unchanged: `edge.heightBounds`, `slowDoors.edgesChanged`, and it reads `penumbra.api.handlesMovingEdges`.
 - **Wall Murals** (`penumbra-wall-murals`, the "Wall Mural" chat; **stays its own module**, the user's decision 2026-11-18, see the Project's `PENUMBRA-SEPARATE.md`: nothing to fold into Penumbra; keep the names Murals reads stable, listed there): fake object shadows, images on walls. Handoff `wall-mural/HANDOFF.md`, code under `penumbra-wall-murals/` in this Project. Since 0.37.0 Soft Shadows' overlay reads its `api.shadowMaskFor(source)` (premultiplied, format `penumbra-mural-v1`) and recomposes on `penumbraWallMurals.maskChanged` (`muralMaskFor`, `wakeOverlay` in soft-shadows.js; the request is `penumbra-wall-murals/docs/PENUMBRA-HOOK.md`). Bounce and Volumetrics reading the same mask is parked.
-- **Panel kit** (the shared UI kit, its own "UI kit" chat): its one home is the Panel kit artifact, https://claude.ai/artifact/3orx4YuW2vocHZXXzKd61q. Vendored into Penumbra as `kit/` with prefix `pn` (1.10.1 since 0.50.28); never edited here.
+- **Panel kit** (the shared UI kit): its source is the private repo `rune-goblin/panel-kit` (since 2026-12-17; before that the claude.ai Panel kit artifact), one tag per revision. An npm package pinned by tag in `package.json` (1.10.2); Penumbra imports it from `node_modules/panel-kit/` with prefix `pn` and never edits it.
 - **Master checklist** (a doc shared by every chat): https://claude.ai/artifact/6FotNKQ98QdA9ix7k8gtdT, with a Shared conventions tab (now the conventions' home; revision 4). Its Routine: at session start act on Changes lines naming Penumbra and add "Penumbra (version)" after "seen:"; at each release add a Changes line if anything another module reads changed. Only Penumbra's chat edits the conventions tab.
-- **Enhanced Wall Height** (`enhanced-wall-height`, EWH, the user's own module; 0.5.2 read 2026-11-19): height-aware token sight on top of Wall Height (seeing under raised walls, shadow strips behind low walls, tokens hidden). Sight only; it never touches light sources. Since 0.50.1 Penumbra reads heights its way: the token's eye `losHeight`, the floor through its `api.floorAt({ level })` (compat/enhanced-wall-height.js), wall bounds through the shared adapter (compat/wall-bounds.js). On hold (the user): EWH following Penumbra's Quality as Murals does.
-- **Heightmap Elevation** (`heightmap-elevation`): the user's next module after Penumbra; Penumbra should light it later (2.5D). Its terrain floor is to arrive through EWH's `floorAt`.
+- **Wall Profile** (`wall-profile`, formerly Enhanced Wall Height, the user's own module): wall, token and light heights and height-aware token sight (seeing under raised walls, shadow strips behind low walls, tokens hidden). Penumbra recommends it and reads heights only through `game.modules.get("wall-profile")?.api`, asked for at each call, all in `scripts/compat/wall-profile.js`: wall bounds (`getWallBounds`), a token's eye (`eye`), a level's floor (`floorAt({ level })`). Default Wall Height is Wall Profile's setting (0.54.0): `getWallBounds(wall, { level })` already includes it, and Soft Shadows and Bounce redraw on its `wallProfile.defaultWallHeightChanged` hook. Without Wall Profile walls are full height and tokens are their size × the grid tall.
+- **Heightmap Elevation** (`heightmap-elevation`): the user's next module after Penumbra; Penumbra should light it later (2.5D). Its terrain floor is to arrive through Wall Profile's `floorAt`.
 
 ## Restoring the code in a new session
 
@@ -69,10 +69,10 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
    (A new chat gets its own session line from its system reminder.)
    Write the files to `/mnt/user-data/outputs/` (zip and bundle), push to the local remote, and SendUserFile both.
 5. From the repo root, build the zip:
-   `zip -qr ../penumbra-X.zip NOTES.md scripts kit test package-lock.json styles icons module.json package.json lang`
+   `zip -qr ../penumbra-X.zip NOTES.md scripts node_modules/panel-kit test package-lock.json styles icons module.json package.json lang`
    and the bundle: `git bundle create ../penumbra-X-repo.bundle --all`. Send both: the bundle is how the next chat restores the repo with its history.
 6. Use `project_write` with `local_path` for every changed file (`penumbra/main/<path>`), then send the zip to the user.
-7. **Panel kit, every release** (the user, 2026-11-23): compare `KIT_REVISION` in `kit/kit.js` with the revision on the Panel kit artifact (`read_artifact`). If the page's is newer: read its three files (`read_file` with `paths`), put them in `kit/` unchanged, check each sha256 against the page's table (a mismatch: stop and tell the user), work through Penumbra's checklist in `kit/INSTALL.md`, and add Penumbra (and its version) after "seen:" on the kit's line in the master checklist's Changes. Reply with one line: the kit revision and whether anything needed changing. Can't read the page: ask for a zip.
+7. **Panel kit, every release:** compare the `panel-kit` tag in `package.json` with the newest tag on `rune-goblin/panel-kit` (`git ls-remote --tags git@github.com:rune-goblin/panel-kit.git`). If a newer one exists: set it in `package.json`, run `npm install`, work through Penumbra's checklist in `node_modules/panel-kit/INSTALL.md`, and add Penumbra (and its version) after "seen:" on the kit's line in the master checklist's Changes. Reply with one line: the kit revision and whether anything needed changing.
 
 ## The user's standing preferences
 
@@ -82,8 +82,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 - Push features that only Penumbra can do. Macros that ordinary Foundry lights could already do are less interesting.
 - Hold releases when asked ("let me look first").
 - **Panel kit:**
-  - `kit/` is maintained in a separate UI chat. It is copied in **unchanged** and never edited here.
-  - To install it, follow `kit/INSTALL.md`, check the sha256 fingerprints the user gives, and tell the user what had to be added.
+  - The `panel-kit` npm package (`rune-goblin/panel-kit`, pinned by tag) is imported from `node_modules/panel-kit/` and never edited here. Penumbra keeps no copy: run `npm install` before loading the module from a clone.
+  - To install a new revision, follow `node_modules/panel-kit/INSTALL.md` and tell the user what had to be added.
   - Something goes into the kit only once two panels need it. Penumbra-only UI stays in Penumbra.
 
 ## Map of the code (scripts/)
@@ -124,7 +124,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 - `light-config.js`: the light sheet.
   - Live editing and the Preview switch.
   - Sheet order: Light type/Name/Preset above the tab bar (both in one pinned block `.pn-pin-top` in a compact sheet, `kit.compact.pinTop`), then in Basic: core rows, Light Appearance, Light Grading (core's Advanced Options moved in, `moveGrading`), the type's own section, then Soft Shadows → Bounce → Macro. Gobo has its own tab (`placeGoboTab`); the Advanced tab is hidden.
-  - The Brightness row is built here; Elevation and Default Wall Height use the kit's weighted slider (`kit.weighted`: −10 … 100 squares, halfway = 5; 0 … 200, halfway 15, "Infinite" at 0). The Preview switch is the kit's footer switch; `kit.keepScroll` keeps the sheet's scroll; Game Settings rows go through `kit.settings.compact` (short descriptions are `.Short` keys in lang/en.json).
+  - The Brightness row is built here; Elevation uses the kit's weighted slider (`kit.weighted`: −10 … 100 squares, halfway = 5). The Preview switch is the kit's footer switch; `kit.keepScroll` keeps the sheet's scroll; Game Settings rows go through `kit.settings.compact` (short descriptions are `.Short` keys in lang/en.json).
 - `carrier.js`: Ambient Lights as carriers for spotlights and directional lights (radius circle and controls hidden, a marker drawn), and every light's icon (0.38: `placeIcon`, `installLightIcons`, pictures in `icons/light-*.webp`, 85% / 30% while dragged, under the controls so core's centre dot stays on top).
 - `follow.js`: linking point lights, spotlight lamps and targets to a token (all the same since 0.29).
   - Stored as `flags.penumbra.follow = { token, dx, dy, dz, was }`; a new link sits at ⅔ of the token's height. A target's pre-0.29 `flags.penumbra.spot.follow` is still read.

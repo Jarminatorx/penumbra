@@ -30,6 +30,17 @@ window.Hooks = {
   callAll: (n, ...a) => (hooks[n] ?? []).forEach(f => f(...a))
 };
 const settings = {};
+// Wall Profile's api: walls' bounds from testBounds, a token's eye from testHeight (else its size × 5 ft).
+// Its Default Wall Height (wallProfileApi.testDefault) tops a wall with no top, counted from its bottom or the level's floor.
+window.wallProfileApi = {
+  testDefault: 0,
+  getWallBounds: (w, c) => {
+    const b = { bottom: -Infinity, top: Infinity, ...(w.document ?? w).testBounds }, h = window.wallProfileApi.testDefault;
+    if (!Number.isFinite(b.top) && h > 0) b.top = (Number.isFinite(b.bottom) ? b.bottom : c?.level?.elevation?.base ?? 0) + h;
+    return b;
+  },
+  eye: t => { const d = t.document ?? t; return Number(d.elevation ?? 0) + (d.testHeight ?? 5 * Math.max(d.width ?? 1, d.height ?? 1)); }
+};
 window.game = {
   settings: {
     register: (m, k, o) => { settings[k] = o.default; },
@@ -38,7 +49,7 @@ window.game = {
   keybindings: { register() {} },
   i18n: { localize: k => k, format: k => k },
   user: { isGM: true },
-  modules: { get: id => (id === "wall-height" ? { active: true } : (window.__mod ??= {})) }
+  modules: { get: id => (id === "wall-profile" ? { active: true, api: window.wallProfileApi } : (window.__mod ??= {})) }
 };
 window.ui = { notifications: { warn: m => console.warn(m) } };
 window.CONST = { EDGE_SENSE_TYPES: { NONE: 0, LIMITED: 10, NORMAL: 20, PROXIMITY: 30, DISTANCE: 40 } };
@@ -215,18 +226,15 @@ const result = await page.evaluate(async () => {
   out.edgesFrom = api.diagnose(src).edgesFrom;
   out.litBelowLight = at(20, 300);
   out.outsideRoom = at(20, 450 - 5) ;
-  // Finite shadows: a 10 ft wall (Wall Height flags) under a light at 20 ft.
-  // Wall Height drops it from Foundry's sweep (skip: true here), so the module
+  // Finite shadows: a 10 ft wall (Wall Profile's bounds) under a light at 20 ft.
+  // Wall Profile drops it from Foundry's sweep (skip: true here), so the module
   // must bring it back with its height. 20 px per ft: light z 400 px, wall top
   // 200 px, wall 100 px from the light → shadow 100·200/(400 − 200) = 100 px.
   {
     // Exactly the v14 wall seen in the user's world: edge id "wall.<id>", no
-    // `object`, heights in flags["wall-height"]; Wall Height's getWallBounds
-    // reads those flags (its getSourceElevationBounds, meant for tokens and
-    // Levels, returns nulls for a wall and is no longer asked).
-    const lowDoc = { flags: { "wall-height": { top: 10, bottom: 0 }, tagger: {} } };
+    // `object`; its bounds through Wall Profile's getWallBounds.
+    const lowDoc = { flags: { tagger: {} }, testBounds: { top: 10, bottom: 0 } };
     canvas.walls = { get: id => (id === "lowW" ? { document: lowDoc } : undefined) };
-    window.WallHeight = { getSourceElevationBounds: () => ({ top: null, bottom: null }), getWallBounds: w => ({ top: (w.document ?? w).flags["wall-height"]?.top ?? Infinity, bottom: (w.document ?? w).flags["wall-height"]?.bottom ?? -Infinity }) };
     canvas.edges.set("wall.lowW", { id: "wall.lowW", type: "wall", a: { x: -60, y: 200 }, b: { x: 100, y: 200 }, light: 20, direction: 0, skip: true });
     const hl = new foundry.canvas.sources.PointLightSource({ sourceId: "AmbientLight.high" });
     hl.initialize({ x: 20, y: 100, bright: 300, dim: 450, walls: true, angle: 360, disabled: false, elevation: 20 });
@@ -237,12 +245,12 @@ const result = await page.evaluate(async () => {
     const dg = api.diagnose(hl);
     out.finite = { near: occ(20, 240), mid: occ(20, 280), beyond: occ(20, 330), heights: dg.heights, wall: dg.walls?.find(w => w.id === "wall.lowW") };
     hl.destroy();
-    // The same wall with no height of its own: infinite by default; with a
-    // default wall height of 10 ft, the same finite shadow.
-    delete lowDoc.flags["wall-height"];
+    // The same wall with no height of its own: infinite by default; with Wall
+    // Profile's Default Wall Height of 10 ft, the same finite shadow.
+    delete lowDoc.testBounds;
     canvas.edges.get("wall.lowW").skip = false;   // a full-height wall: in Foundry's own sweep
     const run = h => {
-      game.settings.set("penumbra", "softShadows.wallHeight", h);
+      window.wallProfileApi.testDefault = h;
       const l = new foundry.canvas.sources.PointLightSource({ sourceId: "AmbientLight.high2" });
       l.initialize({ x: 20, y: 100, bright: 300, dim: 450, walls: true, angle: 360, disabled: false, elevation: 20 });
       api.flush();
@@ -253,20 +261,17 @@ const result = await page.evaluate(async () => {
       return r;
     };
     out.defaultHeight = { off: run(0), ten: run(10) };
-    game.settings.set("penumbra", "softShadows.wallHeight", 0);
+    window.wallProfileApi.testDefault = 0;
     canvas.edges.delete("wall.lowW");
     delete canvas.walls;
-    delete window.WallHeight;
     api.flush();
   }
-  // Wall Height on v14: heights through its getWallBounds (as Enhanced Wall Height reads them).
+  // Wall Profile on v14: heights through its getWallBounds.
   // A hanging wall 8 → 33 ft, 100 px from a 20 ft light: light passes under
   // it out to 100·160/(400 − 160) ≈ 67 px, then shadow.
   {
-    // Like the real one (v14): takes the Wall placeable and reads arg.document.
-    window.WallHeight = { getWallBounds: w => (w.document ?? w).__bounds ?? { bottom: -Infinity, top: Infinity } };
     // v14 edge: id "wall.<id>", no `object`; the Wall is found through canvas.walls.
-    const hangDoc = { flags: {}, __bounds: { bottom: 8, top: 33 } };
+    const hangDoc = { flags: {}, testBounds: { bottom: 8, top: 33 } };
     canvas.walls = { get: id => (id === "hangW" ? { document: hangDoc } : undefined) };
     canvas.edges.set("wall.hangW", { id: "wall.hangW", type: "wall", a: { x: -60, y: 200 }, b: { x: 100, y: 200 }, light: 20, direction: 0 });
     const hl = new foundry.canvas.sources.PointLightSource({ sourceId: "AmbientLight.hang" });
@@ -281,14 +286,13 @@ const result = await page.evaluate(async () => {
     hl.destroy();
     canvas.edges.delete("wall.hangW");
     delete canvas.walls;
-    delete window.WallHeight;
     api.flush();
   }
   // Token light: the bulb sits at the top of the token (1×1 on a 5 ft grid =
   // 5 ft = 100 px). A 2 ft wall (40 px) 100 px away: shadow 100·40/60 ≈ 67 px.
   {
     canvas.edges.set("low2", { id: "low2", type: "wall", a: { x: -60, y: 200 }, b: { x: 100, y: 200 }, light: 20, direction: 0,
-      object: { document: { flags: { "wall-height": { top: 2 } } } } });   // flags path (Wall Height ≤ v13)
+      object: { document: { flags: {}, testBounds: { top: 2 } } } });
     const tok = new foundry.canvas.sources.PointLightSource({ sourceId: "Token.t1" });
     tok.object = { document: { documentName: "Token", uuid: "Scene.s.Token.t1", elevation: 0, width: 1, height: 1, flags: {} } };
     tok.initialize({ x: 20, y: 100, bright: 300, dim: 450, walls: true, angle: 360, disabled: false, elevation: 0 });
@@ -695,7 +699,7 @@ const result = await page.evaluate(async () => {
       const sprite = new PIXI.Sprite(tex);
       sprite.anchor.set(0.5); sprite.position.set(200, 0); sprite.scale.set(-100 / 64, 100 / 64);
       const keepTokens = canvas.tokens, keepHook = softHooks.inLowWallShadow;
-      canvas.tokens = { placeables: [{ document: { x: 150, y: -50, width: 1, height: 1, elevation: 0, flags: { "wall-height": { tokenHeight: 6 } } }, w: 100, h: 100, mesh: sprite }] };
+      canvas.tokens = { placeables: [{ document: { x: 150, y: -50, width: 1, height: 1, elevation: 0, testHeight: 6 }, w: 100, h: 100, mesh: sprite }] };
       softHooks.inLowWallShadow = (h, x, y, z) => (z === undefined ? true : z < 5);
       const fake = { _penumbraHoles: [{}] };
       fake[soft._test.KEY] = { detectShape: { contains: () => true } };
@@ -751,11 +755,11 @@ expect(result.edgesFrom === "polygon" && result.belowWindowLit < 0.05, `walls ta
 expect(result.viz?.added === 1 && result.viz.drawn >= 3 && result.viz.cleared, `Visualize: this light's shapes and bulb drawn, then cleared (${JSON.stringify(result.viz)})`);
 expect(result.deferred && result.tickerDrew && result.rtRestored && result.unchangedKept, "masks drawn from the ticker, not inside initialize; render target restored; re-initialized with nothing changed, the drawn mask is kept");
 expect(result.finite?.near > 0.95 && result.finite.mid > 0.6 && result.finite.beyond < 0.05 && result.finite.heights?.low === 1 && result.finite.heights?.finite === 1
-  && result.finite.wall?.bounds === "wall-height" && result.finite.wall?.top === 10,
-  `finite shadow (v14 wall: id "wall.<id>", no object, flags; API returns nulls): a 10 ft wall under a 20 ft light shades ~100 px behind it, then light (${JSON.stringify(result.finite)})`);
+  && result.finite.wall?.bounds === "wall-profile" && result.finite.wall?.top === 10,
+  `finite shadow (v14 wall: id "wall.<id>", no object; bounds through Wall Profile's api): a 10 ft wall under a 20 ft light shades ~100 px behind it, then light (${JSON.stringify(result.finite)})`);
 {
   const d = result.defaultHeight ?? {};
-  expect(d.off?.near > 0.95 && d.off.beyond > 0.95 && d.ten?.near > 0.95 && d.ten.beyond < 0.05 && d.ten.wall?.top === 10 && /default height/.test(d.ten.wall?.bounds ?? ""),
+  expect(d.off?.near > 0.95 && d.off.beyond > 0.95 && d.ten?.near > 0.95 && d.ten.beyond < 0.05 && d.ten.wall?.top === 10 && d.ten.wall?.bounds === "wall-profile",
     `default wall height: a wall with no height of its own is endless at 0 (as core), 10 ft high at 10, so a 20 ft light's shadow ends (${JSON.stringify(d)})`);
 }
 expect(result.token?.near > 0.95 && result.token.beyond < 0.05 && result.token.heights?.z === 5 && result.token.heights?.tokenHeight === 5 && result.token.wall?.kind === "finite top",
@@ -766,8 +770,8 @@ expect(result.sheet?.section && result.sheet.before === true && result.sheet.pre
   `per-light sheet section (flags.penumbra.shadows): in the Light tab, live preview (off dims size/darkness, size), dropped on close (${JSON.stringify(result.sheet)})`);
 expect(result.sheet?.legacy?.mode === "on" && result.sheet.legacy.size === 2 && result.sheet.ownWins?.mode === "off",
   `standalone module's flags["penumbra-soft-shadows"].shadows still read; flags.penumbra.shadows wins (${JSON.stringify([result.sheet?.legacy, result.sheet?.ownWins])})`);
-expect(result.hang?.under < 0.05 && result.hang.beyond > 0.95 && result.hang.z === 20 && result.hang.wall?.bounds === "wall-height" && /hanging/.test(result.hang.wall?.kind ?? ""),
-  `v14 edge id "wall.<id>" → Wall → WallHeight.getWallBounds: hanging wall 8–33 ft lets light under it near the wall, shadow further out; light elevation from its document (${JSON.stringify(result.hang)})`);
+expect(result.hang?.under < 0.05 && result.hang.beyond > 0.95 && result.hang.z === 20 && result.hang.wall?.bounds === "wall-profile" && /hanging/.test(result.hang.wall?.kind ?? ""),
+  `v14 edge id "wall.<id>" → Wall → Wall Profile's getWallBounds: hanging wall 8–33 ft lets light under it near the wall, shadow further out; light elevation from its document (${JSON.stringify(result.hang)})`);
 expect(result.hook, "Soft Shadows registered softHooks.finishShapes");
 expect(result.spotLike?.softened && result.spotLike.masked && result.spotLike.shaders && result.spotLike.litInPool && result.spotLike.detectInPool
   && result.spotLike.heights?.z === 30 && result.spotLike.heights?.floor === 10,

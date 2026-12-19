@@ -35,8 +35,9 @@
 
 import { VERTEX, fragmentSource, defaultUniforms } from "./volume-shader.js";
 import { DEFAULTS, ELEMENTS, FALLOFF, normalizeVolume, isVisible, volumeFrame, intersectRect, sceneAlpha, falloffDistance, beamNorm, tintRGB, fanApex, beamSamples, motesWide, QUALITY, beamWalls } from "./volume-geometry.js";
-import { MODULE_ID, LEGACY_IDS, readFlag, lightKind, running, pxPerUnit, quality, qualityLevel, debugOn, previewedSetting, liveSwitch, viewTransform, softHooks } from "./shared.js";
-import { getWallBounds } from "./compat/wall-bounds.js";
+import { MODULE_ID, LEGACY_IDS, readFlag, lightKind, running, pxPerUnit, quality, qualityLevel, debugOn, previewedSetting, liveSwitch, viewTransform, softHooks, errorOnce } from "./shared.js";
+import { getWallBounds } from "./compat/wall-profile.js";
+import { tokenHeight } from "./follow.js";
 import { scalesFor } from "./motion.js";
 
 const FEATURE = "volumes";
@@ -101,7 +102,7 @@ function lookOnly(raw) {
   return out;
 }
 const hasLook = raw => !!raw && Object.entries(raw).some(([k, v]) => !OWN_ONLY.has(k) && v !== null && v !== undefined);
-const worldLook = () => { try { return game.settings.get(MODULE_ID, S("look")) ?? {}; } catch { return {}; } };
+const worldLook = () => game.settings.get(MODULE_ID, S("look"));
 const sceneLookOf = scene => scene?.flags?.[MODULE_ID]?.[SCENE_LOOK] ?? null;
 /** The look lights using defaults get in this scene (raw, not normalized). */
 function defaultLook(scene = canvas?.scene) {
@@ -134,14 +135,8 @@ function rawColorOf(doc) {
   const live = coreLive.get(doc?.id);
   const c = live && live.color !== undefined ? live.color : doc?.config?.color;
   if (c === null || c === undefined || c === "") return null;
-  const Color = foundry.utils?.Color;
-  try {
-    const col = Color ? Color.from(c) : null;
-    if (col?.rgb) return [...col.rgb];
-  } catch { /* fall through */ }
-  const n = typeof c === "number" ? c : parseInt(String(c).replace("#", ""), 16);
-  if (!Number.isFinite(n)) return null;
-  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+  const col = foundry.utils.Color.from(c);
+  return col.valid ? [...col.rgb] : null;
 }
 
 /** A light's Color Intensity (an open sheet's unsaved value first). */
@@ -305,9 +300,10 @@ function lightData(light, kind) {
 }
 
 /**
- * The walls that stop a spotlight's beam in the air (0.50.13, volume-shader.js uWallSeg / uWallZ): those that stop
+ * The walls that stop a spotlight's beam in the air (volume-shader.js uWallSeg / uWallZ): those that stop
  * light (not open doors, not proximity walls, not one-way walls the lamp shines through), with their heights (Soft
- * Shadows' reading: Wall Height, Slow Doors' moving parts, the default wall height; else the wall's own bounds).
+ * Shadows' reading: Wall Profile's, its Default Wall Height included, and Slow Doors' moving parts; else Wall
+ * Profile's own bounds).
  * None for a light that isn't stopped by walls.
  */
 function spotWalls(light, frame) {
@@ -325,13 +321,13 @@ function spotWalls(light, frame) {
     if (!edge?.a || !edge?.b || /bound|outer|inner|darkness/i.test(edge.type ?? "")) continue;
     const l = edge.light ?? NONE;
     if (l === NONE || l === DISTANCE) continue;
-    if (edge.direction && typeof edge.orientPoint === "function") {
-      try { if (edge.orientPoint(lamp) === edge.direction) continue; } catch { /* keep it */ }
-    }
-    let b = null;
-    try { b = softHooks.wallBounds?.(edge, z - H) ?? null; } catch { /* below */ }
-    if (!b) { try { b = getWallBounds(edge.object ?? edge.document ?? null); } catch { b = null; } }
-    walls.push({ id: edge.id ?? null, ax: edge.a.x, ay: edge.a.y, bx: edge.b.x, by: edge.b.y, bottom: b?.bottom ?? -Infinity, top: b?.top ?? Infinity });
+    if (edge.direction && edge.orientPoint(lamp) === edge.direction) continue;
+    const level = light.lightSource?.level;
+    // Soft Shadows' reading while it's on (Slow Doors' moving parts included); Wall Profile's otherwise.
+    let b = { bottom: -Infinity, top: Infinity };
+    try { b = softHooks.wallBounds?.(edge, z - H, level) ?? getWallBounds(edge.object ?? edge.document ?? null, { level }); }
+    catch (err) { errorOnce("volumes.wallBounds", "volumes | a wall's heights failed; the beam's air treats it as full height", err); }
+    walls.push({ id: edge.id ?? null, ax: edge.a.x, ay: edge.a.y, bx: edge.b.x, by: edge.b.y, bottom: b.bottom, top: b.top });
   }
   return beamWalls(walls, lamp, H, frame.rect, 16, frame.mask);
 }
@@ -497,7 +493,7 @@ function build(e, light, kind, vol) {
   // Walls in a spotlight's beam (0.50.13): the air the lamp can't reach behind them stays dark.
   let walls = null;
   try { walls = frame.kind === 1 ? spotWalls(light, frame) : null; }
-  catch (err) { logOnce(`walls-${idOf(light)}`, `light ${idOf(light)}: walls in the beam not read (${err.message})`); }
+  catch (err) { errorOnce(`volumes.walls-${idOf(light)}`, `light ${idOf(light)}: the walls in its beam couldn't be read; its volume ignores them`, err); }
   setUniforms(e, { uWallSeg: walls?.seg ?? new Float32Array(64), uWallZ: walls?.z ?? new Float32Array(32), uWallCount: walls?.count ?? 0 });
   e.walls = walls?.count ?? 0;
   // For diagnose(): the walls fed, nearest first, as [edge id, bottom, top] in the beam's height units (0 the lamp, -1 the floor).
@@ -525,7 +521,7 @@ function sync() {
     if (lightKind(doc) === "target") continue; // target markers never get a volume
     let vol;
     try { vol = volumeOf(doc); }
-    catch (err) { logOnce(`vol-${id}`, `light ${id}: bad volume settings (${err.message})`); continue; }
+    catch (err) { errorOnce(`volumes.settings-${id}`, `light ${id}: its volume settings can't be read; it draws no volume`, err); continue; }
     if (!isVisible(vol)) continue;
     const src = light.lightSource;
     const points = src?.shape?.points ?? null;
@@ -649,7 +645,6 @@ function tokenCut(view, scale) {
   if (!tokens.length || !view || !state.entries.size) return null;
   const st = (state.cut ??= { box: new PIXI.Container(), sprites: [], rt: null, key: null, rect: new Float32Array(4) });
   const inv = canvas.stage?.worldTransform ? canvas.stage.worldTransform.clone().invert() : new PIXI.Matrix();
-  const dist = canvas.dimensions?.distance || 5;
   const parts = [];
   for (const t of tokens) {
     const m = t?.mesh;
@@ -657,9 +652,9 @@ function tokenCut(view, scale) {
     const c = t.center ?? { x: t.x + t.w / 2, y: t.y + t.h / 2 };
     if (!intersectRect([c.x - 1, c.y - 1, 2, 2], view)) continue;
     const bottom = Number(t.document?.elevation) || 0;
-    const top = Number.isFinite(t.losHeight) && t.losHeight > bottom ? t.losHeight : bottom + (Number(t.document?.height) || 1) * dist;
+    const top = bottom + tokenHeight(t.document);
     // In the beam: the air over it, and the token lit (TOKEN_LIT). Under it (the beam passes over its head): the air
-    // over it as well, unlit. Over it (flying above the beam): none of the air (0.50.27).
+    // over it as well, unlit. Over it (flying above the beam): none of the air.
     let cover = 0, over = 0;
     for (const e of state.entries.values()) {
       if (!e.rect || !intersectRect([c.x - 1, c.y - 1, 2, 2], e.rect) || (e.maskPts && !insidePolygon(e.maskPts, c.x, c.y))) continue;
@@ -692,8 +687,7 @@ function tokenCut(view, scale) {
       sp.alpha = p.cutBy;
       // How lit it is, as a grey tint: the texture's colour × it (the shader reads it back, unpremultiplied).
       const k = Math.min(1, Math.max(0, p.lit));
-      let own = 0xffffff;
-      try { const t = p.m.tint; own = typeof t === "number" ? t : Number(new PIXI.Color(t ?? 0xffffff).toNumber()); } catch { /* white */ }
+      const own = new PIXI.Color(p.m.tint).toNumber();
       const ch = sh => Math.round(((own >> sh) & 255) * k);
       sp.tint = (ch(16) << 16) | (ch(8) << 8) | ch(0);
     });
@@ -757,7 +751,7 @@ function tick() {
   state.frame = (state.frame ?? 0) + 1;
   let softPx = 0, motesPx = 0, turn = 0;
   let cut = null;
-  try { cut = tokenCut(view, zoom * res); } catch (err) { logOnce("tokencut", `tokens over the air: ${err.message}`); }
+  try { cut = tokenCut(view, zoom * res); } catch (err) { errorOnce("volumes.tokenCut", "tokens couldn't be cut out of volumetric light; the air draws over them", err); }
   for (const [id, e] of state.entries) {
     setUniforms(e, cut ?? NO_CUT);
     setUniforms(e, state.sightU ?? NO_SIGHT);
@@ -836,12 +830,12 @@ function applyVisionFilter() {
   state.sightU = NO_SIGHT;
   if (!want) return;
   // Foundry's own vision with every place in sight lines counted as lit (0.50.22): the air follows what a token
-  // sees, and what a wall's height hides from it (EWH's strips, Murals' eye shadow) stays dark.
+  // sees, and what a wall's height hides from it (Wall Profile's strips, Murals' eye shadow) stays dark.
   let ok = false;
-  try { ok = renderSight(polys); } catch (err) { logOnce("sighttex", `sight for the air: ${err.message}`); }
+  try { ok = renderSight(polys); } catch (err) { errorOnce("volumes.sight", "volumetric light couldn't read Foundry's vision; it's masked by the sight lines alone", err); }
   if (ok) {
     // Murals' eye shadow and other modules may redraw their part of the vision after this hook: again next frame.
-    if (!state.sightAgain) { state.sightAgain = true; requestAnimationFrame(() => { state.sightAgain = false; try { if (state.sightU !== NO_SIGHT) renderSight(sightPolygons()); } catch { /* kept */ } }); }
+    if (!state.sightAgain) { state.sightAgain = true; requestAnimationFrame(() => { state.sightAgain = false; try { if (state.sightU !== NO_SIGHT) renderSight(sightPolygons()); } catch (err) { errorOnce("volumes.sightAgain", "volumetric light couldn't redraw what the viewer sees; it keeps the last view", err); } }); }
     return;
   }
   // Foundry's vision parts not found: the sight lines alone (0.50.16), as a stencil mask.
@@ -859,7 +853,7 @@ function applyVisionFilter() {
 /*
  * What the viewer sees, for the air (0.50.22, the user: "sight is sight"). Foundry draws a viewer's vision from parts
  * (canvas.visibility.vision: `light`, masked by the lines of sight; `sight`; `darkness`), and other modules cut into
- * it: Enhanced Wall Height's strips behind low walls, Murals' eye shadow beside it. Drawn into a small texture of the
+ * it: Wall Profile's strips behind low walls, Murals' eye shadow beside it. Drawn into a small texture of the
  * whole scene with one change: every place in the lines of sight counts as lit (a white fill first in `light`, and
  * `light` masked by the lines of sight drawn here). So the air shows over unlit floor in sight (0.50.16), and
  * wherever a wall's height hides the floor (the strips, the eye shadow), or darkness, the air is gone too. Redrawn on

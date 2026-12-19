@@ -196,8 +196,7 @@ function worldReader() {
 /** Reader for client settings (localStorage). */
 function clientReader() {
   return key => {
-    let raw = null;
-    try { raw = globalThis.localStorage?.getItem(key) ?? null; } catch { /* storage unavailable */ }
+    const raw = localStorage.getItem(key);
     return raw === null ? { has: false } : { has: true, value: parseStored(raw) };
   };
 }
@@ -216,9 +215,9 @@ const CLIENT_STAMP = `${MIGRATION_VERSION}+volumes`;
 
 /** This browser's client settings, once. */
 export async function migrateClient() {
-  try { if (globalThis.localStorage?.getItem(CLIENT_MARKER) === CLIENT_STAMP) return 0; } catch { return 0; }
+  if (localStorage.getItem(CLIENT_MARKER) === CLIENT_STAMP) return 0;
   const n = await applySettings(planSettings(CLIENT_SETTINGS, clientReader()));
-  try { globalThis.localStorage?.setItem(CLIENT_MARKER, CLIENT_STAMP); } catch { /* not remembered */ }
+  localStorage.setItem(CLIENT_MARKER, CLIENT_STAMP);
   return n;
 }
 

@@ -11,7 +11,7 @@
  *
  * Walls: the edges Foundry's own sweep used for this light (source.shape.edges),
  * so doors, thresholds, wall heights and other modules agree with Foundry.
- * Finite shadows: with Wall Height tops, a wall below the light's bulb casts a
+ * Finite shadows: with Wall Profile tops, a wall below the light's bulb casts a
  * shadow only as long as its height allows (d·h / (H − h)); see lightHeights,
  * lightEdges and segmentOcclusion in soft-geometry.js.
  *
@@ -46,16 +46,16 @@
 
 import { scalesFor } from "./motion.js";
 import * as exposure from "./exposure.js";
-import { getWallBounds, wallBoundsProvider } from "./compat/wall-bounds.js";
-import { floorOf } from "./compat/enhanced-wall-height.js";
+import { getWallBounds, floorOf, onDefaultWallHeightChanged, isActive as wallProfileActive } from "./compat/wall-profile.js";
 import { tokenHeight as tokenHeightOf } from "./follow.js";
 import {
   buildWallGraph, locateLight, buildBuffers, buildHullBuffers, injectMask, segDist, stableMaskRect, FINITE_STEPS, splitAtCrossings,
   WEDGE_VERT, WEDGE_VERT_HULL, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
 } from "./soft-geometry.js";
 import {
-  MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, visualized, quality, debugOn, lightBlend, makeCompanion, placeCompanion, brightnessScale, applyFilterLevel, luminosityOf
+  MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, visualized, quality, debugOn, lightBlend, makeCompanion, placeCompanion, brightnessScale, applyFilterLevel, luminosityOf, spanCover, destroyOnce, errorOnce
 } from "./shared.js";
+export { spanCover };
 
 const FEATURE = "softShadows";
 const LEGACY_ID = LEGACY_IDS.softShadows;
@@ -101,7 +101,7 @@ export function registerSettings() {
     scope: "client", config: true, type: Boolean, default: true,
     onChange: reinit
   });
-  // The default bulb's diameter (0.27.0). lightSize (a radius, before) stays registered, hidden: a world
+  // The default bulb's diameter. lightSize (a radius, before) stays registered, hidden: a world
   // that changed it gets its diameter once (ready()).
   game.settings.register(MODULE_ID, S("bulbSize"), {
     name: "PENUMBRA.SoftShadows.LightSize.Name",
@@ -119,14 +119,7 @@ export function registerSettings() {
     range: { min: 0, max: 20, step: 0.1 },
     onChange: reinit
   });
-  game.settings.register(MODULE_ID, S("wallHeight"), {
-    name: "PENUMBRA.SoftShadows.WallHeight.Name",
-    hint: "PENUMBRA.SoftShadows.WallHeight.Hint",
-    // No range: the settings window shows a weighted slider and an "Infinite" box for it (light-config.js).
-    scope: "world", config: true, type: Number, default: 0,
-    onChange: reinit
-  });
-  // Shadow Darkness is gone (0.52.0: shadows are all of a light's light kept out; Shadow Tint lifts them instead).
+  // Shadow Darkness is gone (shadows are all of a light's light kept out; Shadow Tint lifts them instead).
   // Kept registered, hidden, for the migration from the standalone module (it writes it).
   game.settings.register(MODULE_ID, S("shadowStrength"), { scope: "world", config: false, type: Number, default: 1 });
   // Keybindings can only be registered during init; inert while the feature is off.
@@ -151,7 +144,10 @@ export function init() {
   // How lights combine changed (saved, or previewed in the settings window): every light's uniforms and blend again.
   const reblend = () => {
     syncCompanions();
-    for (const src of canvas?.effects?.lightSources?.values?.() ?? []) { try { applyBrightness(src); } catch { /* not ours */ } }
+    for (const src of canvas?.effects?.lightSources?.values?.() ?? []) {
+      try { applyBrightness(src); }
+      catch (err) { errorOnce("soft.reblend", "a light's brightness couldn't be blended again; it keeps the last blend", err); }
+    }
     if (canvas?.ready) canvas.perception.update({ refreshLighting: true });
   };
   Hooks.on("penumbraLightBlend", reblend);
@@ -164,25 +160,28 @@ export function init() {
   patchFieldOutline();
   installHooks();
   softHooks.finishShapes = finishShapes;
-  // For Bounce: a wall's bottom / top (Wall Height, the default wall height),
+  // For Bounce: a wall's bottom / top (Wall Profile's, its Default Wall Height included),
   // and a light's mask (where its own light reaches, softly).
   softHooks.wallBounds = wallBounds;
   // A light's lit area as Foundry's walls cut it (the drawn shape is widened to the whole circle when softened).
   softHooks.hardShapeOf = source => source?.[KEY]?.hardShape?.points ?? null;
   // For Directional: is this light softened (else it counts door panels with heights itself)?
-  softHooks.isSoft = source => { try { return shouldSoften(source); } catch { return false; } };
-  // For gobos (0.38): a softened light's bulb, as set (no Breathe): { px } (a radius) for lamps and spotlights,
+  softHooks.isSoft = source => {
+    try { return shouldSoften(source); }
+    catch (err) { errorOnce("soft.isSoft", "Soft Shadows couldn't say whether a light is softened; Directional counts its door panels itself", err); return false; }
+  };
+  // For gobos: a softened light's bulb, as set (no Breathe): { px } (a radius) for lamps and spotlights,
   // { deg } (an angular radius) for directional lights. Null when its shadows aren't soft.
   softHooks.bulbOf = source => {
     try {
       if (!source?.data || !shouldSoften(source)) return null;
       const cfg = lightConfig(source, { still: true });
       if (angularSize(source)) return { deg: cfg.size };
-      // 0.50.34: and its height above its floor (px; null without one), for how a gobo softens with distance.
+      // And its height above its floor (px; null without one), for how a gobo softens with distance.
       const hz = lightHeights(source);
       const h = hz?.z != null ? (hz.z - hz.floor) * pxPerUnit() : null;
       return { px: Math.min(cfg.size * canvas.dimensions.size, 0.95 * sourceRadius(source)), h: h > 0 ? h : null };
-    } catch { return null; }
+    } catch (err) { errorOnce("soft.bulbOf", "Soft Shadows couldn't give a light's bulb; its gobo stays sharp", err); return null; }
   };
   softHooks.maskOf = source => {
     const st = source?.[KEY];
@@ -190,8 +189,11 @@ export function init() {
   };
   // For Bounce: when an edge last moved or appeared (any module, any cause), to wait for walls to settle.
   softHooks.edgesMovedAt = () => edgeMotion.lastMoved;
-  // For Bounce (0.52.0): a light's Shadow Tint, the sheet's live preview first ("" none).
-  softHooks.shadowTintOf = source => { try { return lightConfig(source).tint ?? ""; } catch { return ""; } };
+  // For Bounce: a light's Shadow Tint, the sheet's live preview first ("" none).
+  softHooks.shadowTintOf = source => {
+    try { return lightConfig(source).tint ?? ""; }
+    catch (err) { errorOnce("soft.shadowTintOf", "Soft Shadows couldn't give a light's Shadow Tint; Bounce uses none", err); return ""; }
+  };
   active = true;
 }
 
@@ -337,9 +339,10 @@ function installHooks() {
     if (!(flags?.refreshPosition || flags?.refreshElevation || flags?.refreshSize)) return;
     for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?._penumbraHoles?.length) { canvas.perception.update({ refreshVision: true }); return; }
   });
-  // Anything that can change what a wall does without changing its edges (heights in its flags, the default
-  // wall height): every light's static wall key goes stale.
+  // Anything that can change what a wall does without changing its edges (heights in its flags, Wall Profile's
+  // Default Wall Height): every light's static wall key goes stale.
   for (const h of ["createWall", "updateWall", "deleteWall"]) Hooks.on(h, () => { wallEpoch++; });
+  onDefaultWallHeightChanged(() => { wallEpoch++; reinit(); });
   Hooks.on("canvasTearDown", () => {
     clearViz();
     clearTimeout(viewTimer);
@@ -349,7 +352,7 @@ function installHooks() {
     wallCaches.clear();
     for (const c of roomCaches.values()) destroyCache(c);
     roomCaches.clear();
-    for (const e of softVision.meshes.values()) { try { e.mesh.destroy(); e.geometry.destroy(); } catch { /* gone with the vision */ } }
+    for (const e of softVision.meshes.values()) { destroyOnce(e.mesh); e.geometry.destroy(); }
     softVision.meshes.clear(); softVision.box = null; softVision.revealMeshes?.clear();
     wallEpoch++;
     edgeMotion.seen.clear(); edgeMotion.seeded = false;
@@ -408,7 +411,7 @@ function installHooks() {
  * usual); closing without saving drops the preview and puts the saved values
  * back.
  */
-const PREVIEW_KEYS = new Set(["thisClient", "bulbSize", "directionalSize", "wallHeight"].map(S));
+const PREVIEW_KEYS = new Set(["thisClient", "bulbSize", "directionalSize"].map(S));
 let previewScheduled = false;
 
 function schedulePreviewRefresh() {
@@ -436,7 +439,7 @@ function onSettingsInput(event) {
   const key = name.slice(MODULE_ID.length + 1);
   if (!PREVIEW_KEYS.has(key)) return;
   let value = fieldValue(el);
-  if (key === S("bulbSize") || key === S("directionalSize") || key === S("wallHeight")) value = Math.max(0, Number(value) || 0);
+  if (key === S("bulbSize") || key === S("directionalSize")) value = Math.max(0, Number(value) || 0);
   if (preview.get(key) === value) return;
   preview.set(key, value);
   schedulePreviewRefresh();
@@ -721,14 +724,14 @@ function patchLightSource() {
 /*
  * A directional light's low-wall shadows and tokens' eyes (0.52.7). Foundry asks "is this point lit?" for points on
  * a token, with an elevation; the token whose footprint holds the point at that elevation gives its eye (Wall
- * Height's losHeight, else its height, as Follow reads it): hidden only while its eyes are under the shadow's top.
+ * Profile's eye, else its height, as Follow reads it): hidden only while its eyes are under the shadow's top.
  * No such token: the elevation as given. api.softShadows.lowWallLog(true) logs each test that lands in one.
  */
 const lightTest = { elevation: null, log: false };
 /**
- * The eye of the token Foundry is testing a point of (0.52.8: Foundry v14 tests a token at its elevation + half its
+ * The eye of the token Foundry is testing a point of (Foundry v14 tests a token at its elevation + half its
  * own height, e.g. 2.5 ft for a 1x1 token on a 5 ft grid, never at its feet): the token whose footprint holds the point
- * and whose height span holds the elevation; its eye is its elevation + its height (Wall Height's, else its size).
+ * and whose height span holds the elevation; its eye is its elevation + its height (Wall Profile's, else its size).
  * None: the elevation as given.
  */
 function eyeAt(x, y, elevation) {
@@ -740,11 +743,10 @@ function eyeAt(x, y, elevation) {
     const w = t.w ?? (Number(d.width) || 1) * canvas.dimensions.size, h = t.h ?? (Number(d.height) || 1) * canvas.dimensions.size;
     if (x < d.x - 0.5 || y < d.y - 0.5 || x > d.x + w + 0.5 || y > d.y + h + 0.5) continue;
     const base = Number(d.elevation) || 0;
-    let tall = 0;
-    try { tall = tokenHeightOf(d); } catch { tall = 0; }
+    const tall = tokenHeightOf(d);
     const span = Math.max(tall, Math.max(Number(d.width) || 1, Number(d.height) || 1) * dist);
     if (elevation < base - 1e-6 || elevation > base + span + 1e-6) continue;
-    return base + (tall > 0 ? tall : span);
+    return base + tall;
   }
   return elevation;
 }
@@ -907,7 +909,8 @@ function syncSoftVision(vision = canvas?.visibility?.vision) {
     if (pot) {
       const r = sourceRadius(src), d = src.data ?? {};
       u.uLightRect[0] = d.x - r; u.uLightRect[1] = d.y - r; u.uLightRect[2] = 2 * r; u.uLightRect[3] = 2 * r;
-      try { Object.assign(u, src._penumbraPotentialUniforms?.() ?? {}); } catch { u.uPot = 0; }
+      try { Object.assign(u, src._penumbraPotentialUniforms()); }
+      catch (err) { u.uPot = 0; errorOnce("soft.potential", "a spotlight's beam couldn't reach the lit-eye vision; it lights as a plain pool", err); }
     }
     u.uFall = plain ? 1 : 0;
     if (plain) {
@@ -954,7 +957,7 @@ void main() { gl_FragColor = vec4(texture2D(uSampler, vUv).a, 0.0, 0.0, 1.0); }`
 function tokenPictureCorners(t) {
   const m = t?.mesh, tex = m?.texture;
   if (!m || m.destroyed || !tex?.valid || !tex.orig) return null;
-  try { m.transform?.updateLocalTransform?.(); } catch { /* none */ }
+  m.transform.updateLocalTransform();
   const lt = m.transform?.localTransform ?? m.localTransform;
   if (!lt) return null;
   const w = tex.orig.width, h = tex.orig.height, ax = m.anchor?.x ?? 0, ay = m.anchor?.y ?? 0;
@@ -991,13 +994,13 @@ function revealEyes(lights) {
       const uvs = corners && tex?._uvs?.uvsFloat32 ? new Float32Array(tex._uvs.uvsFloat32) : new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]);
       let e = softVision.revealMeshes.get(t);
       if (!e || e.mesh.destroyed || e.mesh.parent !== box) {
-        e?.mesh?.destroy?.();
+        if (e) { destroyOnce(e.mesh); e.geometry.destroy(); }
         softVision.revealProgram ??= PIXI.Program.from(REVEAL_VERT, REVEAL_FRAG, "penumbra-reveal-eyes");
         const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", pos, 2).addAttribute("aTextureCoord", uvs, 2).addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
         const mesh = new PIXI.Mesh(geometry, new PIXI.Shader(softVision.revealProgram, { uSampler: corners ? tex : PIXI.Texture.WHITE }));
         mesh.blendMode = blend;
         box.addChild(mesh);
-        e = { mesh };
+        e = { mesh, geometry };
         softVision.revealMeshes.set(t, e);
       } else {
         e.mesh.geometry.getBuffer("aVertexPosition").update(pos);
@@ -1009,7 +1012,8 @@ function revealEyes(lights) {
   }
   for (const [t, e] of softVision.revealMeshes) {
     if (keep.has(t)) continue;
-    try { e.mesh.destroy({ children: true }); e.mesh.geometry?.destroy(); } catch { /* gone */ }
+    destroyOnce(e.mesh);
+    e.geometry.destroy();
     softVision.revealMeshes.delete(t);
   }
   softVision.revealed = keep.size;
@@ -1035,7 +1039,7 @@ function insetPieces(points, by) {
     const outer = C.Clipper.Orientation(path);
     const pieces = out.filter(q => q.length >= 3 && C.Clipper.Orientation(q) === outer).map(q => q.flatMap(v => [v.X / S, v.Y / S]));
     return pieces.length ? pieces : [];
-  } catch { return [points]; }
+  } catch (err) { errorOnce("soft.inset", "Clipper couldn't inset a shadow outline; it's used as drawn", err); return [points]; }
 }
 
 /** An empty shape standing in for a light's own in Foundry's vision drawing (its soft amount is drawn instead). */
@@ -1049,7 +1053,7 @@ let offShape = null;
 
 /** Foundry's vision drawing: softened lights draw nothing of their own (their soft amount is drawn), others as before. */
 function withVisionShapes(wrapped, ...args) {
-  try { syncSoftVision(); } catch (err) { logOnce("softvision", `soft vision edge failed: ${err.message}`); for (const e of softVision.meshes.values()) e.mesh.visible = false; softVision.meshes.clear(); }
+  try { syncSoftVision(); } catch (err) { errorOnce("soft.vision", "the lit-eye vision couldn't be drawn; vision falls back to Foundry's own", err); for (const e of softVision.meshes.values()) e.mesh.visible = false; softVision.meshes.clear(); }
   const swapped = [];
   for (const src of canvas.effects?.lightSources?.values?.() ?? []) {
     // 0.50.43: a light that's off draws nothing into what tokens see. Foundry draws every light whose layers are still
@@ -1095,7 +1099,7 @@ function patchFieldOutline() {
     return out;
   }, path => logOnce(`nopath-${path}`, `${path} not found; not wrapped`));
   // Selecting or releasing a light draws its outline again.
-  Hooks.on("controlAmbientLight", light => { try { light?.renderFlags?.set?.({ refreshField: true }); } catch { /* gone */ } });
+  Hooks.on("controlAmbientLight", light => light.renderFlags.set({ refreshField: true }));
 }
 
 /* -------------------------------------------- */
@@ -1579,22 +1583,21 @@ function litShape(source, hard, spec) {
  */
 function shapeLike(hard, points) {
   const Backend = hard.constructor;
-  let shape;
-  try { shape = new Backend(points); }
-  catch { shape = Object.create(Object.getPrototypeOf(hard)); }
+  const shape = new Backend(points);
   for (const [k, v] of Object.entries(hard)) {
     if (k === "points" || k === "bounds" || k === "_isPositive") continue;
-    try { shape[k] = v; } catch { /* read-only */ }
+    shape[k] = v;
   }
   shape.points = points;
-  try { if (Object.prototype.hasOwnProperty.call(hard, "bounds")) shape.bounds = shape.getBounds(); } catch { /* computed */ }
+  if (Object.hasOwn(hard, "bounds")) shape.bounds = shape.getBounds();
   return shape;
 }
 
 let warned = false;
 function fail(source, err) {
   console.error(`${MODULE_ID} | soft-shadows | failed for light source ${source?.sourceId}`, err);
-  try { setEnabled(source, false); } catch { /* ignore */ }
+  try { setEnabled(source, false); }
+  catch (err2) { errorOnce("soft.disable", "a failed light couldn't switch its soft shadows off", err2); }
   if (!warned) ui.notifications?.warn(game.i18n.localize("PENUMBRA.SoftShadows.Error"));
   warned = true;
 }
@@ -1640,7 +1643,7 @@ function circleShape(hard, x, y, r, n = 64) {
 /*
  * Which walls block a light is Foundry's call, not ours: open doors, proximity
  * and distance thresholds, one-way walls, wall heights / levels and other
- * modules (Wall Height, Slow Doors) all feed into it. So we take the edges
+ * modules (Wall Profile, Slow Doors) all feed into it. So we take the edges
  * Foundry's own sweep used for this light's hard polygon (source.shape.edges,
  * already filtered for this light), and fall back to the level's edges with
  * our own filter only if the polygon doesn't expose them.
@@ -1681,24 +1684,20 @@ function wallDocument(edge) {
 
 /**
  * Wall bounds in elevation units: {bottom, top}, ±Infinity when unbounded,
- * and where they came from (`from`), through the shared adapter
- * (compat/wall-bounds.js, as Enhanced Wall Height reads them): Wall Height's
- * flags while Wall Height is active, else none (walls are full height, as
- * Foundry's own sweep has them). 0.50.1: Levels' and Wall Height's old flags,
- * and WallHeight.getSourceElevationBounds (meant for tokens and Levels
- * ranges, not walls), are no longer read.
- * v14 core has no wall height. A wall with no top gets the world's default
- * wall height (softShadows.wallHeight, if > 0) above its bottom, or above
- * `floor` (the light's floor) when it has no bottom either.
+ * and where they came from (`from`), through compat/wall-profile.js: Wall
+ * Profile's getWallBounds while Wall Profile is active, else none (walls are
+ * full height, as Foundry's own sweep has them). Wall Profile gives a wall
+ * with no top its Default Wall Height, counted from `level`'s floor when the
+ * wall has no bottom (the viewed level without one).
  */
-function wallBounds(edge, floor = 0) {
+function wallBounds(edge, floor = 0, level) {
   const own = edgeHeightBounds(edge);
   if (own) {
-    // An open top: as tall as the wall the edge belongs to (its own top, or the default wall height).
-    const top = Number.isFinite(own.top) ? own.top : docWallBounds(edge, floor).top;
+    // An open top: as tall as the wall the edge belongs to.
+    const top = Number.isFinite(own.top) ? own.top : rawWallBounds(edge, level).top;
     return { bottom: own.bottom, top, from: "edge.heightBounds", doc: true };
   }
-  return docWallBounds(edge, floor);
+  return rawWallBounds(edge, level);
 }
 
 /**
@@ -1725,26 +1724,14 @@ function edgeHeightBounds(edge) {
 
 /** Does a light with no height of its own stop at this edge? Only if it's as tall as its wall (else, like an open door, light passes). */
 function blocksHeightless(own, floor = 0) {
-  return own.bottom <= floor + 1e-6 && !Number.isFinite(own.top);
+  return spanCover(own, floor, Infinity) === "full";
 }
 
-/** A wall's bounds from its document (the previous wallBounds). */
-function docWallBounds(edge, floor = 0) {
-  const b = rawWallBounds(edge);
-  // Walls with no top of their own: the world's default wall height, if set
-  // (0 = as tall as the sky, as core treats them). Real walls only.
-  if (b.top === Infinity && b.doc && !/bound|outer|inner/i.test(edge?.type ?? "")) {
-    const h = Number(setting("wallHeight")) || 0;
-    if (h > 0) return { ...b, top: (Number.isFinite(b.bottom) ? b.bottom : floor) + h, from: `${b.from} + default height` };
-  }
-  return b;
-}
-
-function rawWallBounds(edge) {
+/** A wall's bounds from its document. */
+function rawWallBounds(edge, level) {
   const doc = wallDocument(edge);
   if (!doc) return { bottom: -Infinity, top: Infinity, from: "no wall document", doc: false };
-  const b = getWallBounds(doc);
-  return { bottom: b.bottom, top: b.top, from: wallBoundsProvider(), doc: true };
+  return { ...getWallBounds(doc, { level }), doc: true };
 }
 
 /** True if an edge belongs to an open door (skipped: light passes). */
@@ -1760,13 +1747,12 @@ function isOpenDoor(edge) {
  * The light's height setup, in elevation units: z = the bulb's elevation,
  * floor = the floor its shadows fall on.
  * - Token lights: the floor is the token's elevation, the bulb sits at the
- *   top of the token: Wall Height's eye (losHeight, where Wall Height puts a
- *   token's light too) while Wall Height runs, else Wall Height's token-height
- *   flag if set, else its size × the grid distance (a 1×1 token on a 5 ft grid
- *   is 5 ft tall). Shared with Follow (follow.js tokenHeight).
+ *   top of the token: Wall Profile's eye while Wall Profile runs, else its
+ *   size × the grid distance (a 1×1 token on a 5 ft grid is 5 ft tall).
+ *   Shared with Follow (follow.js tokenHeight).
  * - Other lights: their own elevation; the floor is their level's
- *   (compat/enhanced-wall-height.js floorOf: Enhanced Wall Height's floorAt,
- *   else its rule), 0 without a level.
+ *   (compat/wall-profile.js floorOf: Wall Profile's floorAt, else the level's
+ *   base elevation), 0 without a level.
  * The bulb not above the floor → z = null: walls count as full height.
  */
 function lightHeights(source) {
@@ -1792,9 +1778,9 @@ function lightHeights(source) {
 /**
  * The edges that shadow this light, and where they came from.
  * - Foundry's own sweep for this light (source.shape.edges): the walls it
- *   blocks with (doors, thresholds, direction, Wall Height, other modules).
+ *   blocks with (doors, thresholds, direction, Wall Profile, other modules).
  * - Plus walls on the level that only partly block this light: a top below
- *   the bulb, or a bottom above the floor (hanging). Wall Height drops walls
+ *   the bulb, or a bottom above the floor (hanging). Wall Profile drops walls
  *   outside the source's elevation from Foundry's sweep, but they still cast
  *   a finite shadow on the floor.
  */
@@ -1810,8 +1796,7 @@ function lightEdges(source, heights, spec) {
     const x = spec.x, y = spec.y, r = spec.range;
     for (const e of level.values()) {
       if (!e?.a || !e?.b || have.has(e.id ?? `${e.a.x},${e.a.y},${e.b.x},${e.b.y}`)) continue;
-      const { top, bottom } = wallBounds(e, heights.floor);
-      if (!(top < heights.z || bottom > heights.floor) || !(bottom < heights.z) || isOpenDoor(e)) continue;
+      if (spanCover(wallBounds(e, heights.floor, source.level), heights.floor, heights.z) !== "partial" || isOpenDoor(e)) continue;
       if (segDist(x, y, e.a.x, e.a.y, e.b.x, e.b.y) >= r) continue;
       edges.push(e);
       low++;
@@ -1842,7 +1827,7 @@ function lightEdges(source, heights, spec) {
       const own = edgeHeightBounds(e);
       if (!own || have.has(e) || !e?.a || !e?.b) continue;
       // Edges that let light through (Slow Doors 1.42+ places glass pieces that block nothing, carrying
-      // edge.lightFilter): not shadows. Before 0.34.2 every heightBounds edge was taken as stopping light.
+      // edge.lightFilter): not shadows.
       if (passesLight(e) || (e.light ?? 0) === (SENSE().NONE ?? 0)) continue;
       if (heights?.z == null && !blocksHeightless(own, heights?.floor ?? 0)) continue;
       if (segDist(spec.x, spec.y, e.a.x, e.a.y, e.b.x, e.b.y) >= spec.range) continue;
@@ -1870,7 +1855,7 @@ export function inLineWith(e, x, y, tol = 0.5) {
  * Level edges get our own (rougher) filter: thresholds aren't modelled,
  * proximity walls block, distance walls pass.
  */
-function edgesToSegments(edges, from, heights, skipBounds = false) {
+function edgesToSegments(edges, from, heights, skipBounds = false, level) {
   const { NONE = 0, LIMITED = 10, DISTANCE = 40 } = SENSE();
   const k = pxPerUnit();
   const segments = [];
@@ -1885,10 +1870,13 @@ function edgesToSegments(edges, from, heights, skipBounds = false) {
     if (own && heights?.z == null && !blocksHeightless(own, heights?.floor ?? 0)) continue;
     let topA = Infinity, topB = Infinity, botA = -Infinity, botB = -Infinity;
     if (heights?.z != null) {
-      const { bottom, top } = wallBounds(edge, heights.floor);
-      if (bottom >= heights.z) continue;                   // entirely above the light
-      if (top < heights.z) topA = topB = top * k;          // the bulb is above it: finite shadow
-      if (bottom > heights.floor) botA = botB = bottom * k; // hanging: light passes under it
+      const b = wallBounds(edge, heights.floor, level);
+      const cover = spanCover(b, heights.floor, heights.z);
+      if (cover === "none") continue;
+      if (cover === "partial") {
+        if (b.top < heights.z) topA = topB = b.top * k;          // the bulb is above it: finite shadow
+        if (b.bottom > heights.floor) botA = botB = b.bottom * k; // hanging: light passes under it
+      }
     }
     let oneWay = 0;
     if (edge.direction && typeof edge.orientPoint === "function") {
@@ -1911,7 +1899,7 @@ function wallReport(source, edges, heights, spec) {
   for (const e of (source.level?.edges ?? canvas.edges)?.values?.() ?? []) {
     if (!e?.a || !e?.b || /outer|inner/i.test(e.type ?? "")) continue;
     if (segDist(x, y, e.a.x, e.a.y, e.b.x, e.b.y) >= r) continue;
-    const b = wallBounds(e, heights.floor);
+    const b = wallBounds(e, heights.floor, source.level);
     const inUse = used.has(e) || [...used].some(u => u.id != null && u.id === e.id);
     const kind = !inUse ? "unused" : heights.z == null ? "full (light height off)"
       : b.bottom >= heights.z ? "above light" : (b.top < heights.z ? "finite top" : "full top") + (b.bottom > heights.floor ? ", hanging" : "");
@@ -2035,7 +2023,7 @@ function buildWallCache(segments, sig, { dynamic = false } = {}) {
 }
 
 /*
- * Rooms (0.50.37): which closed places seal a light out, from every wall on its level that stops it completely, not
+ * Rooms: which closed places seal a light out, from every wall on its level that stops it completely, not
  * only the walls in its reach. A room bigger than a light's reach had its far side missing from the light's own wall
  * graph, so it never counted as closed, and the light's shadow darkness let its share (and its gobo) into it, and on
  * through the next wall. Built once per set of walls (and light height), shared by every light; walls cut where they
@@ -2061,8 +2049,7 @@ function roomSegments(source, heights, spec) {
     if (isDynamicEdge(e, now)) continue;
     const own = edgeHeightBounds(e);
     if (z != null) {
-      const { bottom, top } = wallBounds(e, floor);
-      if (!(bottom <= floor + 1e-6) || !(top >= z)) continue;   // light passes over or under it
+      if (spanCover(wallBounds(e, floor, source.level), floor, z) !== "full") continue;   // light passes over or under it
     } else if (own && !blocksHeightless(own, floor)) continue;
     if (known && e.id != null && !known.has(e.id) && !own && segDist(spec.x, spec.y, e.a.x, e.a.y, e.b.x, e.b.y) < spec.range) { ignored.push(e.id); continue; }
     segs.push({ ax: e.a.x, ay: e.a.y, bx: e.b.x, by: e.b.y });
@@ -2166,7 +2153,7 @@ function updateMask(source) {
     segments = st.segments;
     perf.keyHits++;
   } else {
-    segments = edgesToSegments(staticEdges, from, heights, spec.skipBounds);
+    segments = edgesToSegments(staticEdges, from, heights, spec.skipBounds, source.level);
     cache = getWallCache(segments);
     st.staticKey = staticKey;
     st.segments = segments;
@@ -2177,7 +2164,7 @@ function updateMask(source) {
     st.cache = cache;
   }
   // Dynamic walls: a small graph of their own (this light's), rebuilt only when they change.
-  const dynSegments = edgesToSegments(dynamicEdges, from, heights, spec.skipBounds);
+  const dynSegments = edgesToSegments(dynamicEdges, from, heights, spec.skipBounds, source.level);
   const dynSig = dynSegments.length ? segmentSignature(dynSegments) : null;
   if ((st.dyn?.sig ?? null) !== dynSig) {
     if (st.dyn) { st.dyn.hull?.mesh?.destroy(); st.dyn.hull?.geometry?.destroy(); releaseDynCache(st.dyn.cache); }
@@ -2188,9 +2175,9 @@ function updateMask(source) {
   // A far light's parallel rays (see segmentOcclusion): [x, y, distance], or none.
   const farDir = spec.hull && spec.farDir ? spec.farDir : null;
   const loc = locateLight(cache.graph, x, y);
-  // Closed rooms from the whole level (0.50.37): the fill (sealed off: no light at all) comes from these.
+  // Closed rooms from the whole level: the fill (sealed off: no light at all) comes from these.
   let rooms = null;
-  try { rooms = roomCacheFor(source, heights, spec); } catch (err) { logOnce("rooms", `rooms failed: ${err.message}`); }
+  try { rooms = roomCacheFor(source, heights, spec); } catch (err) { errorOnce("soft.rooms", "a light's rooms couldn't be traced; its raised walls cast no room shadows", err); }
   if (st.rooms !== rooms) { if (st.rooms) st.rooms.users--; if (rooms) rooms.users++; st.rooms = rooms; }
   const rloc = rooms ? locateLight(rooms.graph, x, y) : loc;
 
@@ -2210,7 +2197,7 @@ function updateMask(source) {
   const texels = new Float32Array([tw, th]);
   // Where the mask sits in the light's own vUvs (its bounding square).
   const r = sourceRadius(source), sx = source.data.x - r, sy = source.data.y - r;
-  // 0.50.41: the light's layers move to a new mask rect when the mask is drawn there (drawMask), not before: a
+  // The light's layers move to a new mask rect when the mask is drawn there (drawMask), not before: a
   // view-following mask refit on a pan was read at its new place a frame before it was drawn (shadows jumped).
   const uvRect = new Float32Array([(rx - sx) / (2 * r), (ry - sy) / (2 * r), rw / (2 * r), rh / (2 * r)]);
   if (!st.uvRect || !st.drawnKey) st.uvRect = uvRect;
@@ -2400,7 +2387,7 @@ function flushDraws() {
   } finally {
     // Put back whatever was bound, unless it has been destroyed meanwhile.
     const ok = prev && !prev.destroyed && prev.baseTexture && !prev.baseTexture.destroyed;
-    try { renderer.renderTexture.bind(ok ? prev : null); } catch { renderer.renderTexture.bind(null); }
+    renderer.renderTexture.bind(ok ? prev : null);
   }
 }
 
@@ -2768,7 +2755,7 @@ function diagnose(source) {
     config: lightConfig(source), flags: storedFlags(lightDocument(source)),
     heights: st?.heights ?? null, pxPerUnit: pxPerUnit(),
     walls: (() => { if (st) { st.wantReport = true; try { updateMask(source); } finally { st.wantReport = false; } } return st?.wallReport ?? null; })(),
-    wallHeightModule: !!game.modules.get?.("wall-height")?.active,
+    wallProfileModule: wallProfileActive(),
     areas: {
       hard: Math.round(polyArea(st?.hardShape?.points ?? source.shape?.points ?? [])),
       shape: Math.round(polyArea(source.shape?.points ?? [])),
@@ -2811,13 +2798,11 @@ export const _test = { KEY, eyeAt, revealEyes, tokenPictureCorners, syncSoftVisi
 
 /** A world that changed the old default bulb (a radius) gets it as a diameter, once (active GM). */
 function migrateBulb() {
-  try {
-    if (!game.user?.isGM || game.settings.get(MODULE_ID, S("bulbMigrated"))) return;
-    const old = Number(game.settings.get(MODULE_ID, S("lightSize")));
-    const tasks = [game.settings.set(MODULE_ID, S("bulbMigrated"), true)];
-    if (Number.isFinite(old) && old !== 0.25 && Number(game.settings.get(MODULE_ID, S("bulbSize"))) === 0.5) tasks.push(game.settings.set(MODULE_ID, S("bulbSize"), old * 2));
-    Promise.all(tasks).catch(err => console.error(`${MODULE_ID} | soft-shadows | bulb size migration`, err));
-  } catch { /* settings not ready */ }
+  if (!game.user.isGM || game.settings.get(MODULE_ID, S("bulbMigrated"))) return;
+  const old = game.settings.get(MODULE_ID, S("lightSize"));
+  const tasks = [game.settings.set(MODULE_ID, S("bulbMigrated"), true)];
+  if (old !== 0.25 && game.settings.get(MODULE_ID, S("bulbSize")) === 0.5) tasks.push(game.settings.set(MODULE_ID, S("bulbSize"), old * 2));
+  Promise.all(tasks).catch(err => console.error(`${MODULE_ID} | soft-shadows | bulb size migration`, err));
 }
 
 export function ready() {

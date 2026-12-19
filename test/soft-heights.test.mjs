@@ -4,19 +4,30 @@
 let fails = 0, passes = 0;
 const check = (ok, msg) => { if (ok) passes++; else { fails++; console.log("FAIL", msg); } };
 
-const settings = new Map([["softShadows.wallHeight", 0]]);
-globalThis.game = { settings: { get: (m, k) => settings.get(k), register() {} }, i18n: { localize: k => k }, user: { isGM: true }, modules: { get: id => (id === "wall-height" ? { active: true } : undefined) } };
+const settings = new Map();
+// Wall Profile's api: walls' bounds from testBounds, with its Default Wall Height (wallProfile.defaultHeight) on a wall
+// with no top, counted from its bottom or the context level's floor.
+const wallProfile = { active: true, defaultHeight: 0, api: {
+  getWallBounds: (w, c) => {
+    const b = { bottom: -Infinity, top: Infinity, ...(w.document ?? w).testBounds };
+    const h = wallProfile.defaultHeight;
+    if (!Number.isFinite(b.top) && h > 0) b.top = (Number.isFinite(b.bottom) ? b.bottom : c?.level?.elevation?.base ?? 0) + h;
+    return b;
+  },
+  eye: t => { const d = t.document ?? t; return d.elevation + (d.testHeight ?? 5 * Math.max(d.width, d.height)); }
+} };
+globalThis.game = { settings: { get: (m, k) => settings.get(k), register() {} }, i18n: { localize: k => k }, user: { isGM: true }, modules: { get: id => (id === "wall-profile" ? wallProfile : undefined) } };
 globalThis.CONST = {
   EDGE_SENSE_TYPES: { NONE: 0, LIMITED: 10, NORMAL: 20, PROXIMITY: 30, DISTANCE: 40 },
   WALL_DOOR_STATES: { CLOSED: 0, OPEN: 1 }, WALL_DOOR_TYPES: { NONE: 0, DOOR: 1 }
 };
 
-// Walls: a plain one, an open door, a door with Wall Height flags (12 ft).
+// Walls: a plain one, an open door, a door 12 ft tall in Wall Profile.
 const wall = (id, extra = {}) => ({ id, door: 0, ds: 0, flags: {}, ...extra });
 const docs = {
   plain: wall("plain"),
   door: wall("door", { door: 1, ds: 1 }),
-  tall: wall("tall", { door: 1, ds: 1, flags: { "wall-height": { bottom: 0, top: 12 } } })
+  tall: wall("tall", { door: 1, ds: 1, testBounds: { bottom: 0, top: 12 } })
 };
 const placeable = d => ({ document: d });
 const edge = (id, doc, ax, ay, bx, by, extra = {}) => ({ id, type: "wall", a: { x: ax, y: ay }, b: { x: bx, y: by }, light: 20, move: 20, object: placeable(doc), ...extra });
@@ -51,12 +62,14 @@ check(b.bottom === 4 && b.top === Infinity && b.from === "edge.heightBounds", `r
 b = wallBounds(sinkLow, 0);
 check(b.bottom === 0 && b.top === 4, "sinking door: its own finite top");
 b = wallBounds(above, 0);
-check(b.bottom === 8 && b.top === 12, `the wall above a doorway: top from the door's Wall Height flags (${JSON.stringify(b)})`);
-settings.set("softShadows.wallHeight", 10);
+check(b.bottom === 8 && b.top === 12, `the wall above a doorway: top from the door's Wall Profile bounds (${JSON.stringify(b)})`);
+wallProfile.defaultHeight = 10;
 b = wallBounds(rising, 0);
-check(b.bottom === 4 && b.top === 10, `rising door with a 10 ft default wall height: top 10 (${JSON.stringify(b)})`);
-check(wallBounds(plainEdge, 0).top === 10 && wallBounds(plainEdge, 0).from.includes("default height"), "a plain wall still gets the default height");
-settings.set("softShadows.wallHeight", 0);
+check(b.bottom === 4 && b.top === 10, `rising door with Wall Profile's Default Wall Height 10: top 10 (${JSON.stringify(b)})`);
+check(wallBounds(plainEdge, 0).top === 10 && wallBounds(plainEdge, 0).from === "wall-profile", "a plain wall gets Wall Profile's default height");
+b = wallBounds(plainEdge, 0, { elevation: { base: 5 } });
+check(b.top === 15, `a wall with no bottom counts the default from the light's level floor (${JSON.stringify(b)})`);
+wallProfile.defaultHeight = 0;
 check(wallBounds(plainEdge, 0).top === Infinity && wallBounds(plainEdge, 0).from !== "edge.heightBounds", "a plain wall without heightBounds: unchanged");
 
 // 2. isOpenDoor: the door's own edge yes, its doorway edges no.
@@ -152,15 +165,58 @@ check(/if \(edge\.heightBounds\) \{[\s\S]{0,200}if \(!heightEdges \|\| edge\.lig
 }
 
 // 0.52.8: the token Foundry tests a point of (at its elevation + half its height: 2.5 ft for a 1x1 token) gives its eye:
-// its elevation + its height (Wall Height's token height flag here); a flying one counts from its own elevation.
+// its elevation + its height (Wall Profile's eye here); a flying one counts from its own elevation.
 {
   const { eyeAt } = soft._test;
-  const tok = (x, y, elevation, h) => ({ document: { x, y, width: 1, height: 1, elevation, flags: { "wall-height": { tokenHeight: h } } } });
+  const tok = (x, y, elevation, h) => ({ document: { x, y, width: 1, height: 1, elevation, testHeight: h } });
   canvas.tokens = { placeables: [tok(0, 0, 0, 12), tok(200, 0, 10, 5), tok(400, 0, 0, 2)] };
   const giant = eyeAt(50, 50, 2.5), flyer = eyeAt(250, 50, 12.5), small = eyeAt(450, 50, 2.5), none = eyeAt(900, 50, 2.5), above = eyeAt(50, 50, 40);
   check(giant === 12 && flyer === 15 && small === 2 && none === 2.5 && above === 40,
     `eye from the token tested at its middle: a 12 ft giant 12, flying 10 ft + 5 = 15, a 2 ft one 2; no token there or out of its span: as given (${[giant, flyer, small, none, above]})`);
   delete canvas.tokens;
+}
+// spanCover: one rule for how much of a light's height range a wall covers, to within 1e-6.
+{
+  const { spanCover } = soft;
+  const c = (bottom, top, floor, z) => spanCover({ bottom, top }, floor, z);
+  check(c(10, 20, 0, 10) === "none" && c(10 - 1e-7, 20, 0, 10) === "none" && c(10 - 1e-5, 20, 0, 10) === "partial", "none: bottom at the bulb, to within 1e-6");
+  check(c(-5, 0, 0, 10) === "none" && c(-5, 1e-7, 0, 10) === "none" && c(-5, 1e-5, 0, 10) === "partial", "none: top at the floor, to within 1e-6");
+  check(c(-Infinity, -2, 0, 10) === "none", "none: a wall wholly below the floor");
+  check(c(0, 10, 0, 10) === "full" && c(1e-7, 10 - 1e-7, 0, 10) === "full" && c(-Infinity, Infinity, 0, 10) === "full", "full: floor to bulb, to within 1e-6");
+  check(c(1e-5, 10, 0, 10) === "partial" && c(0, 10 - 1e-5, 0, 10) === "partial", "partial: raised or low by more than 1e-6");
+  check(c(0, 1e9, 0, Infinity) === "partial" && c(0, Infinity, 0, Infinity) === "full", "z Infinity: full only for a top of Infinity");
+}
+
+// Slow Doors' heightBounds edges with Wall Profile off: a full-height panel stops a light with no height, a raised one doesn't.
+{
+  const active = wallProfile.active;
+  wallProfile.active = false;
+  const got = lightEdges(source, { z: null, floor: 0 }, spec).edges.map(e => e.id);
+  check(got.includes("sd.full") && !got.includes("sd.rise") && !got.includes("sd.above"), `Wall Profile off: only the full-height doorway edge (${got})`);
+  check(wallBounds(above, 0).top === Infinity && wallBounds(above, 0).bottom === 8, "Wall Profile off: an open heightBounds top is as tall as the sky");
+  wallProfile.active = active;
+}
+
+// The Wall Profile adapter: Advanced Vision off, a wall with no scene, an api that throws.
+{
+  const WP = await import("../scripts/compat/wall-profile.js");
+  const api = wallProfile.api, scenes = [], contexts = [];
+  wallProfile.api = { ...api, heightsApply: scene => { scenes.push(scene); return scene?.off !== true; }, getWallBounds: (w, c) => { contexts.push(c); return { bottom: 1, top: 9 }; } };
+  const scene = { off: false };
+  let b = WP.getWallBounds({ parent: scene }, { level: "L" });
+  check(b.bottom === 1 && b.top === 9 && b.from === "wall-profile" && scenes.at(-1) === scene && contexts.at(-1)?.level === "L", "a wall in a scene: its scene asked, the context passed on, from Wall Profile");
+  WP.getWallBounds({ id: "loose" });
+  check(scenes.at(-1) === undefined && scenes.length === 2, "a wall with no parent: undefined passed, so Wall Profile falls back to the viewed scene");
+  scene.off = true;
+  b = WP.getWallBounds({ parent: scene });
+  check(b.bottom === -Infinity && b.top === Infinity && b.from === "full height", "Advanced Vision off: full height");
+  const errors = [], error = console.error;
+  console.error = (...a) => errors.push(a);
+  wallProfile.api = { ...api, eye: () => { throw new Error("broken"); } };
+  const t = { document: { elevation: 0, width: 1, height: 1 } };
+  check(WP.eyeOf(t) === null && WP.eyeOf(t) === null && errors.length === 1, `an api that throws: undefined each time, logged once (${errors.length})`);
+  console.error = error;
+  wallProfile.api = api;
 }
 console.log(fails ? `soft heights: ${fails} FAILED` : `soft heights: ${passes} passed`);
 process.exit(fails ? 1 : 0);

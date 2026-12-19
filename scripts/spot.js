@@ -29,7 +29,7 @@
  *   out to a radius covering the pool, origin at the light's x, y, elevation =
  *   the target's (the floor the pool lands on).
  * - Walls: Foundry's normal sweep from the light's x, y. With Soft Shadows on,
- *   the spotlight gets soft shadows and finite (Wall Height) shadows like any
+ *   the spotlight gets soft shadows and finite (Wall Profile) shadows like any
  *   light: its bulb at the light's height, its floor at the target's.
  * - _createShapes() clips the swept polygon to the pool (outer cone ∩ range),
  *   so rendering, token vision and detection only count the pool as lit.
@@ -605,7 +605,7 @@ function steadyRadius(light, needed) {
   if (prev && needed <= prev && needed >= prev / 2) return prev;
   const step = (canvas.dimensions?.size ?? 100) / 2;
   const r = Math.ceil((needed * 1.25) / step) * step;
-  try { light._penumbraRadius = r; } catch { /* sealed */ }
+  light._penumbraRadius = r;
   return r;
 }
 
@@ -623,7 +623,7 @@ export function init() {
     const has = SpotLightSource && this.lightSource instanceof SpotLightSource;
     if (this.lightSource && want !== has) {
       try { this.lightSource.destroy(); } catch (err) { console.error(MODULE_ID, err); }
-      try { this.lightSource = undefined; } catch { /* read-only in this version */ }
+      this.lightSource = undefined;
     }
     if (!want) return wrapped(...args);
     const prev = CONFIG.Canvas.lightSourceClass;
@@ -862,7 +862,7 @@ function installHooks() {
       // A light that became (or stopped being) a spotlight part: redraw its controls.
       if (isSpotPart(doc)) peelAmbientLight(doc.object);
       else if (lightKind(doc) === "point") unpeelLight(doc.object);
-      try { doc.object.renderFlags?.set?.({ refresh: true }); } catch { /* not in this version */ }
+      doc.object.renderFlags.set({ refresh: true });
       canvas.perception.update({ refreshLighting: true, refreshVision: true });
     }
     scheduleOverlay();
