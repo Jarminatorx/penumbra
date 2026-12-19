@@ -430,6 +430,22 @@ export const flagField = path => `flags.${MODULE_ID}.${path}`;
 const chains = new Map();
 
 /**
+ * Take a light's source away completely (0.53.5): destroyed and out of Foundry's active collections. Spot and
+ * Directional swap a light's source class themselves (a darkness source, then a light again): only destroying it left
+ * it in canvas.effects' collections, so a darkness source switched off stayed (a circle of darkness, vision greyed).
+ */
+export function dropLightSource(light) {
+  const src = light?.lightSource;
+  if (!src) return;
+  const id = src.sourceId ?? light.sourceId;
+  try { src.destroy(); } catch (err) { console.error(MODULE_ID, err); }
+  for (const c of [canvas?.effects?.lightSources, canvas?.effects?.darknessSources]) {
+    try { if (id && c?.get?.(id) === src) c.delete(id); } catch (err) { console.error(`${MODULE_ID} | dropped source left in Foundry's collection`, err); }
+  }
+  try { light.lightSource = undefined; } catch (err) { console.error(`${MODULE_ID} | dropped source still set on its light`, err); }
+}
+
+/**
  * Wrap a method by dotted path (libWrapper when available, a plain wrapper
  * otherwise). `fn(wrapped, ...args)` must always call `wrapped`, unless `type`
  * is "MIXED" (libWrapper's type for wrappers that may replace the call).

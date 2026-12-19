@@ -41,7 +41,7 @@
 import { projectedShaderFor, projMap, applyProjection, isAnimated, PATTERN_SQUARES } from "./projection.js";
 import { goboValues, directionalGoboFrame } from "./gobo.js";
 import { parallelLitPolygon } from "./directional-geometry.js";
-import { MODULE_ID, makeLogger, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized, stashRadius, restoreRadius, quality, debugOn, spanCover, errorOnce } from "./shared.js";
+import { MODULE_ID, makeLogger, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized, stashRadius, restoreRadius, quality, debugOn, spanCover, errorOnce, dropLightSource } from "./shared.js";
 import { peelLight, unpeelLight, placeIcon } from "./carrier.js";
 import { floorOf } from "./compat/wall-profile.js";
 
@@ -535,10 +535,7 @@ export function init() {
   wrapPath(`${P}.initializeLightSource`, function (wrapped, ...args) {
     const want = isDirectional(this.document) && !this.document.config?.negative;
     const has = DirectionalLightSource && this.lightSource instanceof DirectionalLightSource;
-    if (this.lightSource && want !== has) {
-      try { this.lightSource.destroy(); } catch (err) { console.error(MODULE_ID, err); }
-      this.lightSource = undefined;
-    }
+    if (this.lightSource && want !== has) dropLightSource(this);
     if (!want) return wrapped(...args);
     const prev = CONFIG.Canvas.lightSourceClass;
     CONFIG.Canvas.lightSourceClass = getSourceClass();

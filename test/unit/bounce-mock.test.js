@@ -868,9 +868,9 @@ describe("built on canvasReady", () => {
         expect(L0.color).toBe(0.5);
         expect(L0).not.toHaveProperty("nearGain");
       });
-      test("field look: Lift 0.5 leaves it as is; Spread 2 doubles the fill's reach and the lit walls' height", async () => {
+      test("field look: Lift 0.5 leaves it as is; Spread at twice its default doubles the fill's reach and the lit walls' height", async () => {
         await game.settings.set("penumbra", "bounce.toe", 0.5);
-        await game.settings.set("penumbra", "bounce.spread", 2);
+        await game.settings.set("penumbra", "bounce.spread", 1);
         const L1 = bounce._field.fieldLook();
         expect(L1.liftExp).toBe(1);
         expect(L1.reach).toBe(6);
@@ -1061,11 +1061,12 @@ describe("built on canvasReady", () => {
         expect(after).toMatch(/"open":1/);
       });
       // A light's own Spread: its lifts reach that much further (1 ÷ Spread to the shader).
-      test("simple: Spread 2 reaches at least as far", () => {
+      // 0.53.5: Spread runs 0 to 1 on a curve; 1 is the furthest and 0.5 the default.
+      test("simple: Spread 1 reaches at least as far as the default", () => {
         const count = m => { let n = 0; for (let i = 0; i < m.data.length; i += 4) if (m.data[i] > 0) n++; return n; };
         const m1 = st.nearMaps.get("AmbientLight.dir");
         const far1 = count(m1);
-        dirDoc.flags.penumbra.bounce.spread = 2;
+        dirDoc.flags.penumbra.bounce.spread = 1;
         api.refresh();
         const m2 = st.nearMaps.get("AmbientLight.dir");
         expect(m2).not.toBe(m1);
@@ -1074,12 +1075,28 @@ describe("built on canvasReady", () => {
       test("simple: a light's own Spread, in its own reach map", () => {
         const m2 = st.nearMaps.get("AmbientLight.dir");
         for (const e of st.entries.filter(en => en.light === "AmbientLight.dir")) {
-          expect(e.spread).toBe(2);
+          expect(e.spread).toBe(1);
           expect(e.nearMap).toBe(m2);
         }
       });
-      test("simple: diagnose lists the doors and how open", () => {
+      test("a sheet's Bounce slider shows at once, with no glide (0.53.7)", async () => {
         delete dirDoc.flags.penumbra.bounce.spread;
+        dirDoc.flags.penumbra.bounce.strength = 0.9;
+        bounce.lookChanged();
+        await new Promise(r => setTimeout(r, 30));
+        const mine = [...st.shown.values()].filter(v => v.entry.light === "AmbientLight.dir");
+        expect(mine.length).toBeGreaterThan(0);
+        for (const v of mine) expect(v.cur).toBe(v.target);
+        delete dirDoc.flags.penumbra.bounce.strength;
+      });
+      test("a lamp's short-wall shadows are taken out of the ground its bounce lands on (0.53.5)", () => {
+        const grid = { rect: { x: 0, y: 0 }, cell: 50, w: 4, h: 4 }, litC = new Uint8Array(16).fill(1);
+        expect(bounce.unlitShadows(grid, litC, (x, y) => y > 100 && x < 100)).toBe(4);
+        expect([litC[8], litC[9], litC[12], litC[13]]).toEqual([0, 0, 0, 0]);
+        expect([litC[10], litC[0]]).toEqual([1, 1]);
+        expect(bounce.unlitShadows(grid, litC, null), "no test, no change").toBe(0);
+      });
+      test("simple: diagnose lists the doors and how open", () => {
         api.refresh();
         expect(api.diagnose().simple.doors).toHaveLength(aw.doors.length);
       });

@@ -30,6 +30,56 @@ Plan: `docs/plans/wall-profile-ownership.md`. Wall Profile stores wall and token
 - Default Wall Height left Penumbra in 0.54.0 (above): Wall Profile's setting now, and Penumbra keeps no setting key or strings for it.
 - `api.softShadows.diagnose()` reports `wallProfileModule` (was `wallHeightModule`); a wall's `bounds` reads `wall-profile` or `full height`.
 - **Tests:** soft-heights, soft-pixi, follow and elevated stub `game.modules.get("wall-profile")` with an api. The scene macros in `test/scenes/` save wall heights through `api.wallBoundsUpdate`.
+## 0.53.8 (Default wall height redraws the shadows)
+
+**In this fork:** none of 0.53.8's code is merged. Default Wall Height is Wall Profile's setting since 0.54.0, and `onDefaultWallHeightChanged` already redraws the shadows when it changes. The entry below is upstream's record.
+
+- Changing Soft Shadows' Default wall height seemed to do nothing: each light's wall shadows are cached by its walls, and the cache key didn't include the default height, so lights kept their old (endless) shadows until a light or a wall changed. Found live on the 3000-wall scene (a directional light at 89°: the screen 26 → 64 brightness once it was nudged). The key now includes it; the setting's change (and its live preview in the settings window) also bumps the walls' epoch.
+- Still drawing only: what tokens see comes from Wall Height / EWH (walls with no top are endless for sight). To cap them for everything, give the walls a real top (Wall Height).
+- Tests: soft-pixi (the same light, the setting changed).
+
+## 0.53.7 (Bounce sliders at once; Spread without blobs; 25% more at the top)
+
+- Reset to default on Strength / Spread gave 0.6 / 1: the world's saved values from before the sliders went 0–1. Set once to the new defaults (0.5 / 0.5) by the GM (`bounce.sliders`, a hidden world setting).
+- Almost a second's lag on the Strength / Spread sliders: Bounce's own work is 2–5 ms; the rest was waiting (Quality's 70–400 ms throttle, the light rebuilt for nothing, the 300 ms glide). A light's Bounce look on its sheet now plans at once and shows at once (`lookChanged`, `simpleState.instant`); lights and doors moving still glide.
+- Low Spread made blobs: the reach map's cells are half a square, and a fade shorter than a cell jumped cell to cell. Spread 0 now halves over 0.8 squares (`SIMPLE.spreadMin` 0.2; 1 still × 1).
+- 25% more lift at the top (the user: Strength 1, Spread 1): `strengthMax` 0.625, `relCap` 0.625 (never more than 62.5% of the light itself there).
+- Tests: bounce-mock (sheet sliders at once), bounce-simple (the Spread curve), entry (the new hidden setting).
+
+## 0.53.6 (Bounce defaults 0.5, edges first; a reveal switch)
+
+- The user: Bounce sliders great; defaults 0.5 for Strength and Spread on every light type (`geo.DEFAULTS.strength`, `DEFAULT_SPREAD`); lamps' and spotlights' edge-first Spread accentuated: their lift fades into their short-wall shadows twice as fast as a directional light's (`SIMPLE.edgeFirst`, the reach map's exponent).
+- Hints rewritten for Strength, Spread and their world defaults (the user: write text as before for now; they'll rewrite it all later).
+- `api.softShadows.reveal(false)` turns off the token reveal over low-wall shadows (this client), to tell it apart from Enhanced Wall Height's sight (`api.setBypass(true)` there) when chasing the one-frame flicker as a token crosses the walls (the user's report; not seen here: a background tab draws only a few frames a second).
+- Tests: bounce-mock, bounce-simple (the new defaults).
+
+## 0.53.5 (Bounce sliders 0–1, lamps' Spread; Light Radius default; darkness sources switched off)
+
+- The user: Strength and Spread did nearly everything between 0 and 0.3 and little past 1. Both are now 0–1 (sheet, world defaults), read on a curve s² (`strengthCurve`: × SIMPLE.strengthMax 0.5; `spreadCurve`: × SIMPLE.spreadMax 1, never 0), so 0.04 or 0.17 are easy to reach and 1 sits a little past where the lift tops out. Defaults: Strength 0.7 (0.245 inside), Spread 0.6 (halves every 1.4 squares). Saved values keep their numbers, so lights set before look different (no migration: the user's rule). The light field keeps its own scale (Spread's default reads as its 1).
+- Spread did nothing on lamps: a lamp's lit ground was its hard shape, which goes over short walls, so all its reach was "near lit ground". Its short-wall shadows (inPointShadow) are now unlit ground for Bounce (`unlitShadows`, `softHooks.lowShadowTest`): the lift fades into them from their edges by Spread (the user wanted edges softened more than cores lifted), and the lit share counts them out. Spotlights too.
+- Right-click Reset to default on Light Radius: Dim 50, Bright 20 (`RADIUS_DEFAULTS`; core's 0 left no light).
+- Is Darkness Source on then off: on a directional light (or a spotlight) a circle of darkness stayed where it was; on any light the token's vision stayed grey until something else changed. Spot and Directional destroyed the darkness source but left it in canvas.effects' collections (`dropLightSource` in shared.js now takes it out); the sheet's preview of Is Darkness Source now sets lighting and vision up again.
+- Hints to check (the user writes them; Foundry's AI policy): Bounce Strength, Spread and their world defaults still describe the old ranges (0.5 half, 2 twice; Spread halving every 4 squares at 1).
+- Tests: bounce-simple (the curves; short-wall shadows unlit), bounce-mock (Spread on its curve; the light field's scale), field-defaults (new), drop-source (new).
+
+## 0.53.4 (Bounce: never brighter than the light)
+
+- The user's glass lab (outdoors, three short walls: one big area): a lamp's Simple bounce lifted the whole area evenly, the shade behind the walls as much as anywhere, and even at Strength 0.4 as bright as the lamp's dim light (no shadows left). Simple's cap was a fixed brightness (0.6), whatever the light was doing there.
+- Now a light's lift is capped at a share of its own light at each point (`SIMPLE.relCap` 0.5 × its Brightness gain): a lamp's bright zone, half that in its dim zone, fading out at its edge (`ownLight` in Simple's shaders, per-vertex `aOwn` = middle, bright and dim radius, and `aCap`). Spotlights and directional lights: an even cap (0.5 × gain), so a room lit through windows looks as before. The seeing mesh follows the same cap (what players see stays in step).
+- Next (agreed): open areas bounce less (an openness per area), maybe a short spill outdoors.
+- Tests: bounce-simple-look (the cap: near the lamp, its dim zone, past it; no cap as before; an even cap).
+
+## 0.53.3 (lamps and spotlights: short-wall shadows for the rules; no fog trail)
+
+- The user: all lights should work the same way. A lamp's or spotlight's short-wall shadows (walls below its bulb, or hanging) now leave what counts as lit, as a directional light's have since 0.52.4: a token in one is hidden unless its eyes are above the shadow there, then seen by its picture (revealEyes). The test is exact from the bulb's place and height: the line from the bulb to the point crosses a wall a share u of the way; the shadow's top there is H + (top − H) ÷ u (its bottom under a hanging wall H + (bottom − H) ÷ u) (`inPointShadow`, `st.lowWalls` from the mask's own wall segments, `lowShadowTest` for every kind of light). The look is unchanged (the masks already drew these shadows).
+- The user's report (a blobby trail through shade): revealEyes drew the token's picture into Foundry's vision where fog records it, so a token walking through shade was stamped into the explored fog. Now drawn into `vision.light.preview`, which Foundry hides while it records fog.
+- Tests: soft-heights (the lamp shadow maths, an eye above it, a hanging wall), soft-pixi (a lamp's rules shadow over a 10 ft wall).
+
+## 0.53.2 (no blank mask when a light is rebuilt)
+
+- Found live in the user's "Murals – Glass lab" scene (directional light, Bounce off): after a fog reset, raising a token showed the floor in a low wall's shadow as explored (dim), and a one-frame flash on each elevation change. Cause: Wall Height's `reinitializeLightSources` rebuilds every light on any token change (v14 destroys the old source, then builds a new one), and the new source's mask texture was blank for its first frame: read as lit everywhere, so the light flashed and Foundry's vision (and fog exploration) took the shadowed floor as seen.
+- Now a destroyed light leaves its mask for its rebuilt copy (by source id, up to a second; never a drag preview's), shown until the copy's own mask is drawn (`maskHandover`, `takeOverMask`, `handMaskOver` in soft-shadows.js). Unclaimed masks are freed after a second or on canvas teardown.
+- Tests: soft-pixi (a rebuilt light keeps its old mask, no blank frame; a preview never takes it; the mask freed once none takes it).
 
 ## 0.53.1 (a demo scene)
 

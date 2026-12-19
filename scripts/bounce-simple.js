@@ -31,6 +31,14 @@ export const SIMPLE = {
                     // a dark line in the fog once the token moved; the lines it hid were Bounce's own, fixed in 0.51.6)
   extend: 2,        // px: walls cut a little past their ends (closes joints)
   minShare: 0.002,  // less of an area lit than this: no lift
+  // 0.53.5: Strength and Spread are 0–1 on the sheet, read on a curve (s²): the subtle end gets most of the slider
+  // (the user: 0–0.3 did nearly everything, past 1 nothing). 1 is a little past where the lift tops out.
+  strengthMax: 0.625, // Strength 1 (0.53.7: 25% more at the top, the user's ask; 0.5 by default: 0.156)
+  spreadMax: 1,       // Spread 1: the lift halves every 4 squares × this (0.5 by default: every square)
+  spreadMin: 0.2,     // 0.53.7: Spread 0 still halves over 0.8 squares: shorter than the reach map's cells (half a square) showed as blobs
+  edgeFirst: 2,       // 0.53.6: lamps and spotlights fade their lift into shadow this many times faster (edges first)
+  relCap: 0.625,     // 0.53.7: 25% more at the top (was 0.5)      // 0.53.4: the most a light's bounce may lift, as a share of its own light there (a lamp: its bright
+                    // zone, half that in its dim zone, fading at its edge; × its Brightness): never brighter than the light
   circleSides: 48
 };
 
@@ -107,6 +115,12 @@ export function simplePlan({ areas, lit, walls, Clipper, circle = null }) {
   return out;
 }
 
+/** Strength (0–1, the sheet's) as the lift's own scale (0.53.5, SIMPLE.strengthMax × s²). */
+export const strengthCurve = s => SIMPLE.strengthMax * Math.min(1, Math.max(0, Number(s) || 0)) ** 2;
+/** Spread (0–1) as the reach's scale (× REACH.half squares to halve), never quite 0. */
+export const spreadCurve = s => SIMPLE.spreadMin + (SIMPLE.spreadMax - SIMPLE.spreadMin) * Math.min(1, Math.max(0, Number(s) || 0)) ** 2;
+export const DEFAULT_SPREAD = 0.5;
+
 /** The lift for a lit share at a light's Strength and Brightness gain. */
 export function simpleLift(share, strength, gain) {
   return Math.min(SIMPLE.cap, Math.max(0, strength * gain * SIMPLE.gain * Math.pow(Math.max(0, share), SIMPLE.exp)));
@@ -164,11 +178,12 @@ export function grownPolys(polys, by, Clipper = globalThis.ClipperLib) {
 
 /** grow (px): each entry's polygons grown (the seeing mesh, SEE_GROW). */
 export function simpleBuffers(entries, triangulate, { grow = 0 } = {}) {
-  const pos = [], tint = [], lift = [], fade = [], flags = [], index = [], ranges = [];
+  const pos = [], tint = [], lift = [], fade = [], flags = [], own = [], cap = [], index = [], ranges = [];
   for (const e of entries) {
     const start = pos.length / 2;
     const f = e.fade ?? [0, 0, 0];
     const f4 = [f[0], f[1], f[2], f[3] ?? SIMPLE.fadeFrom];
+    const o4 = e.own ?? [0, 0, 0, 0], c1 = e.cap ?? 0;
     for (const { flat, tri } of trianglesOf(grow > 0 ? grownPolys(e.polys, grow) : e.polys, triangulate)) {
       const base = pos.length / 2;
       for (let i = 0; i < flat.length; i += 2) {
@@ -177,6 +192,7 @@ export function simpleBuffers(entries, triangulate, { grow = 0 } = {}) {
         lift.push(e.lift);
         fade.push(...f4);
         flags.push(e.near > 0 ? e.near : 0, e.see === false ? 0 : 1, e.areaId ? ((e.areaId - 1) % 255) + 1 : 0, e.tile ?? 0);
+        own.push(...o4); cap.push(c1);
       }
       for (const t of tri) index.push(base + t);
     }
@@ -185,6 +201,7 @@ export function simpleBuffers(entries, triangulate, { grow = 0 } = {}) {
   const big = pos.length / 2 > 65535;
   return {
     position: new Float32Array(pos), tint: new Float32Array(tint), lift: new Float32Array(lift), fade: new Float32Array(fade), flags: new Float32Array(flags),
+    own: new Float32Array(own), cap: new Float32Array(cap),
     index: big ? new Uint32Array(index) : new Uint16Array(index), ranges
   };
 }
@@ -540,6 +557,8 @@ attribute vec3 aTint;
 attribute float aLift;
 attribute vec4 aFade;
 attribute vec4 aFlags;
+attribute vec4 aOwn;
+attribute float aCap;
 uniform mat3 projectionMatrix;
 uniform mat3 translationMatrix;
 varying vec2 vWorld;
@@ -547,8 +566,10 @@ varying vec3 vTint;
 varying float vLift;
 varying vec4 vFade;
 varying vec4 vFlags;
+varying vec4 vOwn;
+varying float vCap;
 void main() {
-  vWorld = aVertexPosition; vTint = aTint; vLift = aLift; vFade = aFade; vFlags = aFlags;
+  vWorld = aVertexPosition; vTint = aTint; vLift = aLift; vFade = aFade; vFlags = aFlags; vOwn = aOwn; vCap = aCap;
   gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0);
 }`;
 
@@ -559,6 +580,15 @@ varying vec3 vTint;
 varying float vLift;
 varying vec4 vFade;
 varying vec4 vFlags;
+varying vec4 vOwn;      // 0.53.4: a lamp's own light: its middle, bright and dim radius (px; dim 0: even, a directional light)
+varying float vCap;     // 0.53.4: the most its bounce may lift there, × its own light (0: no cap)
+// A light's own light at this point, 0-1 of its bright zone: 1 there, half in its dim zone, fading at its edge.
+float ownLight() {
+  if (vOwn.w <= 0.0) return 1.0;
+  float d = distance(vWorld, vOwn.xy), br = min(vOwn.z, vOwn.w);
+  float l = br > 0.0 ? mix(1.0, 0.5, smoothstep(br * 0.85, br * 1.15 + 1.0, d)) : 0.5;
+  return l * (1.0 - smoothstep(vOwn.w * 0.8, vOwn.w, d));
+}
 uniform sampler2D uNear;   // each light's reach map, a tile each (R near, G walls, B area); NEAREST
 uniform vec4 uNearRect;    // a tile's world rect
 uniform vec2 uNearSize;    // a tile's cells
@@ -625,6 +655,8 @@ float simpleLift() {
   if (vFade.z > 0.0) b *= 1.0 - smoothstep(vFade.w, 1.0, distance(vWorld, vFade.xy) / vFade.z);
   // Reach: this light's own map (its Spread already in it).
   if (vFlags.x > 0.0) b *= pow(max(nearAt(vWorld, vFlags.z), 0.0), vFlags.x);
+  // 0.53.4: never brighter than a share of the light's own light here.
+  if (vCap > 0.0) b = min(b, vCap * ownLight());
   return b;
 }
 uniform vec3 uDark;
@@ -649,6 +681,15 @@ varying vec3 vTint;
 varying float vLift;
 varying vec4 vFade;
 varying vec4 vFlags;
+varying vec4 vOwn;      // 0.53.4: a lamp's own light: its middle, bright and dim radius (px; dim 0: even, a directional light)
+varying float vCap;     // 0.53.4: the most its bounce may lift there, × its own light (0: no cap)
+// A light's own light at this point, 0-1 of its bright zone: 1 there, half in its dim zone, fading at its edge.
+float ownLight() {
+  if (vOwn.w <= 0.0) return 1.0;
+  float d = distance(vWorld, vOwn.xy), br = min(vOwn.z, vOwn.w);
+  float l = br > 0.0 ? mix(1.0, 0.5, smoothstep(br * 0.85, br * 1.15 + 1.0, d)) : 0.5;
+  return l * (1.0 - smoothstep(vOwn.w * 0.8, vOwn.w, d));
+}
 uniform sampler2D uNear;   // each light's reach map, a tile each (R near, G walls, B area); NEAREST
 uniform vec4 uNearRect;    // a tile's world rect
 uniform vec2 uNearSize;    // a tile's cells
@@ -715,6 +756,8 @@ float simpleLift() {
   if (vFade.z > 0.0) b *= 1.0 - smoothstep(vFade.w, 1.0, distance(vWorld, vFade.xy) / vFade.z);
   // Reach: this light's own map (its Spread already in it).
   if (vFlags.x > 0.0) b *= pow(max(nearAt(vWorld, vFlags.z), 0.0), vFlags.x);
+  // 0.53.4: never brighter than a share of the light's own light here.
+  if (vCap > 0.0) b = min(b, vCap * ownLight());
   return b;
 }
 void main() {

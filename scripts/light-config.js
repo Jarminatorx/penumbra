@@ -346,6 +346,9 @@ function previewLocally(session, name, value) {
   // A setting that changes only how the light looks (colour, brightness, Light Grading, animation, volumetrics):
   // rebuilt at full quality (no drag-quality shadow masks, which then snapped back: the flicker), and Bounce
   // waits for the save.
+  // 0.53.7: a light's Bounce look (Strength, Spread, Colour, Dim light, Lift): Bounce plans again at once; the light
+  // itself is the same (rebuilding it, and waiting for that, was most of a second's lag on the sliders).
+  if (/^flags\.penumbra\.bounce\.(strength|spread|floorBlend|dim|toe)$/.test(name) && bounce.lookChanged?.()) return true;
   if (LOOK_ONLY.test(name)) {
     try {
       lookOnlyChange(() => {
@@ -353,6 +356,16 @@ function previewLocally(session, name, value) {
         doc.object.renderFlags?.set?.({ refresh: true });
         canvas.perception?.update?.({ refreshLighting: true });
       });
+    } catch (err) { console.error(`${MODULE_ID} | light config | preview failed`, err); }
+    return true;
+  }
+  // 0.53.5: Is Darkness Source switches the light's source between a light and a darkness source: lighting and vision
+  // set up again (only the light being rebuilt left the token's vision greyed until something else changed).
+  if (name === "config.negative") {
+    try {
+      doc.object.initializeLightSource?.();
+      doc.object.renderFlags?.set?.({ refresh: true });
+      canvas.perception?.update?.({ initializeLighting: true, initializeVision: true, refreshLighting: true, refreshVision: true });
     } catch (err) { console.error(`${MODULE_ID} | light config | preview failed`, err); }
     return true;
   }

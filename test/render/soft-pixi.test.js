@@ -224,6 +224,10 @@ beforeAll(async () => {
         const occ = (x, y) => mp[(Math.floor((y - mrect[1]) / mrect[3] * MH) * M + Math.floor((x - mrect[0]) / mrect[2] * M)) * 4] / 255;
         const dg = api.diagnose(hl);
         out.finite = { near: occ(20, 240), mid: occ(20, 280), beyond: occ(20, 330), heights: dg.heights, wall: dg.walls?.find(w => w.id === "wall.lowW") };
+        {
+          const T = soft._test, state = T.stateOf(hl), hides = T.lowShadowTest(hl);
+          out.finite.rules = { walls: state.lowWalls.walls.length, top: state.lowWalls.walls[0].top, H: state.lowWalls.H, shadow: T.lowWallHides(hides, 20, 250), end: T.lowWallHides(hides, 20, 310), before: T.lowWallHides(hides, 20, 150), wrapped: state.detectShape !== state.hardShape };
+        }
         hl.destroy();
         // The same wall with no height of its own: infinite by default; with Wall
         // Profile's Default Wall Height of 10 ft, the same finite shadow.
@@ -242,6 +246,20 @@ beforeAll(async () => {
         };
         out.defaultHeight = { off: run(0), ten: run(10) };
         window.wallProfileApi.testDefault = 0;
+        {
+          const mk = preview => { const l = new foundry.canvas.sources.PointLightSource({ sourceId: "AmbientLight.rebuilt" }); if (preview) l.isPreview = true; l.initialize({ x: 20, y: 100, bright: 300, dim: 450, walls: true, angle: 360, disabled: false, elevation: 20 }); return l; };
+          const at = (l, x, y) => { const rt = api.maskFor(l), rc = api.maskRect(l); const px = canvas.app.renderer.extract.pixels(rt); return px[(Math.floor((y - rc[1]) / rc[3] * rt.height) * rt.width + Math.floor((x - rc[0]) / rc[2] * rt.width)) * 4] / 255; };
+          const a = mk(); api.flush();
+          const rtA = api.maskFor(a), before = at(a, 20, 330);
+          a.destroy();
+          const b = mk();
+          const same = api.maskFor(b) === rtA, kept = at(b, 20, 330);
+          api.flush();
+          const after = at(b, 20, 330);
+          b.destroy();
+          const p = mk(true), preview = api.maskFor(p) !== rtA; p.destroy();
+          out.handover = { same, before, kept, after, preview };
+        }
         canvas.edges.delete("wall.lowW");
         delete canvas.walls;
         api.flush();
@@ -704,6 +722,8 @@ beforeAll(async () => {
       src.destroy();
       canvas.effects.lightSources.delete(src.sourceId);
       api.flush();
+      out.keptForHandover = !(rt.destroyed === true || rt.baseTexture == null);
+      await new Promise(r => setTimeout(r, 1200));
       out.releasedOnDestroy = rt.destroyed === true || rt.baseTexture == null;
       return out;
     });
@@ -820,6 +840,19 @@ test("finite shadow (v14 wall: id \"wall.<id>\", no object; bounds through Wall 
   expect(f.beyond).toBeLessThan(0.05);
   expect(f.heights).toMatchObject({ low: 1, finite: 1 });
   expect(f.wall).toMatchObject({ bounds: "wall-profile", top: 10 });
+});
+
+test("the short shadow counts for the rules too: unlit inside it, lit past it and before the wall (0.53.3)", () => {
+  expect(result.finite.rules).toEqual({ walls: 1, top: 10, H: 20, shadow: true, end: false, before: false, wrapped: true });
+});
+
+test("a rebuilt light shows its old mask until its own is drawn; a drag preview never takes it (0.53.2)", () => {
+  const h = result.handover;
+  expect(h.same).toBe(true);
+  expect(h.before).toBeGreaterThan(0.95);
+  expect(h.kept).toBeGreaterThan(0.95);
+  expect(h.after).toBeGreaterThan(0.95);
+  expect(h.preview).toBe(true);
 });
 
 test("default wall height: a wall with no height of its own is endless at 0 (as core), 10 ft high at 10, so a 20 ft light's shadow ends", () => {
@@ -984,7 +1017,8 @@ describe("soft vision edge", () => {
   });
 });
 
-test("mask texture freed on destroy", () => {
+test("mask texture kept a moment for a rebuilt copy, then freed", () => {
+  expect(result.keptForHandover).toBe(true);
   expect(result.releasedOnDestroy).toBeTruthy();
 });
 

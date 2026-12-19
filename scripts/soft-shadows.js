@@ -165,6 +165,8 @@ export function init() {
   softHooks.wallBounds = wallBounds;
   // A light's lit area as Foundry's walls cut it (the drawn shape is widened to the whole circle when softened).
   softHooks.hardShapeOf = source => source?.[KEY]?.hardShape?.points ?? null;
+  // 0.53.5: a light's short-wall shadow test (Bounce: that ground isn't lit, so Spread fades the lift into it).
+  softHooks.lowShadowTest = source => lowShadowTest(source);
   // For Directional: is this light softened (else it counts door panels with heights itself)?
   softHooks.isSoft = source => {
     try { return shouldSoften(source); }
@@ -332,12 +334,12 @@ function drawSpotOutlines(layer) {
 function installHooks() {
   // Dotted rings at point lights' bulb sizes (follow the sheet's live preview through lighting refreshes).
   for (const h of ["drawAmbientLight", "refreshAmbientLight", "deleteAmbientLight", "controlAmbientLight", "lightingRefresh", "canvasReady", "activateLightingLayer", "deactivateLightingLayer", "activateCanvasLayer"]) Hooks.on(h, drawBulbRings);
-  Hooks.on("canvasTearDown", () => { ringGfx?.destroy(); ringGfx = null; });
+  Hooks.on("canvasTearDown", () => { ringGfx?.destroy(); ringGfx = null; sweepHandover(true); });
   // Tokens whose eyes clear a low wall's shadow are drawn into vision (revealEyes): drawn again as one moves or
   // changes height, while a directional light has low-wall shadows.
   Hooks.on("refreshToken", (token, flags) => {
     if (!(flags?.refreshPosition || flags?.refreshElevation || flags?.refreshSize)) return;
-    for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?._penumbraHoles?.length) { canvas.perception.update({ refreshVision: true }); return; }
+    for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (lowShadowTest(src)) { canvas.perception.update({ refreshVision: true }); return; }
   });
   // Anything that can change what a wall does without changing its edges (heights in its flags, Wall Profile's
   // Default Wall Height): every light's static wall key goes stale.
@@ -750,12 +752,47 @@ function eyeAt(x, y, elevation) {
   }
   return elevation;
 }
-function lowWallHides(holes, x, y) {
-  if (!softHooks.inLowWallShadow?.(holes, x, y)) return false;
+function lowWallHides(test, x, y) {
+  if (!test || !test(x, y)) return false;
   const passed = lightTest.elevation, eye = eyeAt(x, y, passed);
-  const hidden = softHooks.inLowWallShadow(holes, x, y, eye);
+  const hidden = test(x, y, eye);
   if (lightTest.log) console.log(`${MODULE_ID} | soft-shadows | low-wall shadow test at ${Math.round(x)},${Math.round(y)}: elevation passed ${passed}, eye ${eye}, ${hidden ? "hidden" : "lit (eyes above the shadow)"}`);
   return hidden;
+}
+
+/**
+ * A light's short-wall shadow test (x, y[, z]) → in shadow, or null when it has none: a directional light's quads
+ * (directional.js lowWallShadows), a lamp's or spotlight's walls below its bulb (0.53.3, inPointShadow). Without z:
+ * on the floor (a directional light: anywhere in the shadow's footprint).
+ */
+function lowShadowTest(src) {
+  const holes = src?._penumbraHoles;
+  if (holes?.length && typeof softHooks.inLowWallShadow === "function") return (x, y, z) => softHooks.inLowWallShadow(holes, x, y, z);
+  const p = src?.[KEY]?.lowWalls;
+  if (p?.walls?.length) return (x, y, z) => inPointShadow(p, x, y, z);
+  return null;
+}
+
+/**
+ * Is (x, y) at height z (scene units; the floor when not given) in the shadow of a wall below a lamp's bulb (0.53.3)?
+ * The line from the bulb (lx, ly, H) to the point crosses the wall a share u of the way: the ray over its top comes
+ * down to H + (top − H) ÷ u at the point, the one under a hanging wall's bottom to H + (bottom − H) ÷ u. In shadow
+ * between the two. `holes`: { lx, ly, H, floor, walls: [{ ax, ay, bx, by, top, bottom }] } (heights in scene units).
+ */
+export function inPointShadow(holes, x, y, z) {
+  const { lx, ly, H, floor } = holes;
+  const zz = Number.isFinite(z) ? z : floor, dx = x - lx, dy = y - ly;
+  for (const w of holes.walls) {
+    const ex = w.bx - w.ax, ey = w.by - w.ay, den = dx * ey - dy * ex;
+    if (Math.abs(den) < 1e-9) continue;
+    const qx = w.ax - lx, qy = w.ay - ly;
+    const u = (qx * ey - qy * ex) / den, s = (qx * dy - qy * dx) / den;
+    if (!(u > 1e-6 && u < 1 - 1e-6 && s >= 0 && s <= 1)) continue;
+    const ceil = Number.isFinite(w.top) ? H + (w.top - H) / u : Infinity;
+    const base = Number.isFinite(w.bottom) ? H + (w.bottom - H) / u : -Infinity;
+    if (zz < ceil && zz >= base) return true;
+  }
+  return false;
 }
 
 function patchDetection() {
@@ -969,23 +1006,27 @@ function tokenPictureCorners(t) {
   return out;
 }
 
+let REVEAL_ON = true;
 function revealEyes(lights) {
-  const box = softVision.box;
+  // 0.53.3: drawn into Foundry's light preview, which it hides while it records explored fog: a token walking through
+  // shade was stamped into the fog as it went (a blobby trail of its picture).
+  const box = canvas?.visibility?.vision?.light?.preview ?? softVision.box;
+  if (!REVEAL_ON) lights = [];
   softVision.revealMeshes ??= new Map();
   const keep = new Set();
   const size = canvas.dimensions?.size ?? 100;
   const blend = PIXI.BLEND_MODES.MAX_COLOR ?? PIXI.BLEND_MODES.ADD;
   for (const src of lights) {
-    const holes = src._penumbraHoles, detect = src[KEY]?.detectShape;
-    if (!holes?.length || !detect || typeof softHooks.inLowWallShadow !== "function") continue;
+    const test = lowShadowTest(src), detect = src[KEY]?.detectShape;
+    if (!test || !detect) continue;
     for (const t of canvas.tokens?.placeables ?? []) {
       const d = t?.document;
       if (!d || d.hidden || keep.has(t)) continue;
       const w = t.w ?? (Number(d.width) || 1) * size, h = t.h ?? (Number(d.height) || 1) * size;
       const cx = d.x + w / 2, cy = d.y + h / 2;
-      if (!softHooks.inLowWallShadow(holes, cx, cy)) continue;
+      if (!test(cx, cy)) continue;
       const eye = eyeAt(cx, cy, Number(d.elevation) || 0);
-      if (softHooks.inLowWallShadow(holes, cx, cy, eye)) continue;
+      if (test(cx, cy, eye)) continue;
       lightTest.elevation = Number(d.elevation) || 0;
       if (!detect.contains(cx, cy)) continue;
       // Its picture's own shape (alpha); its square if it has no picture to read.
@@ -1134,7 +1175,7 @@ function finishShapes(source) {
         const holes = source._penumbraHoles;
         if (holes?.length && typeof softHooks.inLowWallShadow === "function") {
           const base = detect.contains.bind(detect);
-          detect.contains = (x, y) => base(x, y) && !lowWallHides(holes, x, y);
+          detect.contains = (x, y) => base(x, y) && !lowWallHides(lowShadowTest(source), x, y);
           mode += ` −${holes.length} low-wall shadows`;
         }
       }
@@ -1150,6 +1191,14 @@ function finishShapes(source) {
       if (typeof source._penumbraClipShape === "function") {
         lit = source._penumbraClipShape(lit);
         if (detect !== hard) detect = shapeLike(hard, source._penumbraClipShape(detect.points));
+      }
+      // 0.53.3: lamps and spotlights too (the user: all lights work the same way): their short-wall shadows, cast from
+      // the bulb's place and height (st.lowWalls, from the mask's walls), aren't lit for the rules; tokens whose eyes
+      // clear them are. Read when tested, so a mask redrawn later is followed.
+      if (!source._penumbraReach) {
+        if (detect === hard) detect = shapeLike(hard, hard.points);
+        const base = detect.contains.bind(detect);
+        detect.contains = (x, y) => base(x, y) && !lowWallHides(lowShadowTest(source), x, y);
       }
       st.hardShape = hard;
       st.detectShape = detect;
@@ -2191,7 +2240,16 @@ function updateMask(source) {
   const maskRect = fitted.rect;
   const [rx, ry, rw, rh] = maskRect;
   const { tw, th } = fitted;
-  if (!st.rt || st.rt.destroyed) { st.rt = PIXI.RenderTexture.create({ width: tw, height: th, resolution: 1 }); st.rtGen = (st.rtGen ?? 0) + 1; }
+  if (!st.rt || st.rt.destroyed) {
+    // 0.53.2: a light rebuilt (Wall Height rebuilds every light on any token change) takes over its old mask, shown
+    // until its own is drawn: a new, blank mask read as lit everywhere for a frame (a flash, and Foundry's fog
+    // recorded the shadowed floor as explored).
+    const old = takeOverMask(source, tw, th);
+    if (old) { st.rt = old.rt; if (old.uvRect) st.uvRect = old.uvRect; }
+    else st.rt = PIXI.RenderTexture.create({ width: tw, height: th, resolution: 1 });
+    st.rtGen = (st.rtGen ?? 0) + 1;
+    ownMask(source, st.rt);
+  }
   else if (st.rt.width !== tw || st.rt.height !== th) { st.rt.resize(tw, th); st.rtGen = (st.rtGen ?? 0) + 1; }
   const rect = new Float32Array(maskRect);
   const texels = new Float32Array([tw, th]);
@@ -2259,6 +2317,12 @@ function updateMask(source) {
   st.heights = { ...heights, low, finite: [...segments, ...dynSegments].filter(sg => Number.isFinite(sg.topA) || Number.isFinite(sg.botA)).length, dynamic: dynSegments.length };
   st.wallReport = debug || st.wantReport ? wallReport(source, edges, heights, spec) : null;
   const lightZ = heights.z != null ? heights.z * k : 1e30, floorPx = heights.floor * k;
+  // 0.53.3: a lamp's or spotlight's walls below its bulb (or hanging), for the rules' short-wall shadows (inPointShadow).
+  st.lowWalls = !farDir && heights.z != null ? {
+    lx: x, ly: y, H: heights.z, floor: heights.floor,
+    walls: [...segments, ...dynSegments].filter(sg => Number.isFinite(sg.topA) || Number.isFinite(sg.botA))
+      .map(sg => ({ ax: sg.ax, ay: sg.ay, bx: sg.bx, by: sg.by, top: Number.isFinite(sg.topA) ? sg.topA / k : Infinity, bottom: Number.isFinite(sg.botA) ? sg.botA / k : -Infinity }))
+  } : null;
   // Nothing that changes the mask changed (a lighting refresh with the same walls, a tile turning): keep the drawn one.
   const drawKey = `${cache.sig}|${rooms?.sig ?? ""}|${rloc.face}|${rloc.containing.join(",")}|${dynSig}|${loc.face}|${loc.containing.join(",")}|${maskRect.join(",")}|${tw}x${th}|${x},${y},${bulb},${range}|${farDir?.join(",") ?? ""}|${lightZ}|${floorPx}|${hull?.key ?? ""}|${dyn?.hull?.key ?? ""}|${st.rtGen ?? 0}`;
   if (st.drawnKey === drawKey && !st.job) {
@@ -2595,12 +2659,52 @@ function ensureMaskShader(source, layerId, mesh) {
   applyMaskUniforms(source, [mesh.shader]);
 }
 
+/*
+ * Masks handed from a light to its rebuilt copy (0.53.2), by source id: { rt, uvRect, owner, at }. A light being
+ * destroyed leaves its mask here (owner null) for up to MASK_HANDOVER_MS; its copy, if it comes, takes it over and shows
+ * it until its own is drawn (Foundry v14 destroys the old source before it builds the new one). Never a drag preview's.
+ */
+const maskHandover = new Map();
+const MASK_HANDOVER_MS = 1000;
+const handoverId = source => (source?.isPreview ? null : source?.sourceId ?? null);
+function ownMask(source, rt) {
+  const id = handoverId(source);
+  if (!id) return;
+  const was = maskHandover.get(id);
+  if (was && was.rt !== rt && !was.owner && !was.rt.destroyed) was.rt.destroy(true);
+  maskHandover.set(id, { rt, uvRect: null, owner: source, at: 0 });
+}
+function takeOverMask(source, tw, th) {
+  const id = handoverId(source), e = id ? maskHandover.get(id) : null;
+  if (!e || e.owner || e.rt.destroyed || e.rt.width !== tw || e.rt.height !== th) return null;
+  return { rt: e.rt, uvRect: e.uvRect };
+}
+/** True when this light's mask now belongs to another light (its copy): leave it alive. */
+function handMaskOver(source, st) {
+  const id = handoverId(source), e = id ? maskHandover.get(id) : null;
+  if (!e || e.rt !== st?.rt || (e.owner && e.owner !== source)) return false;
+  e.owner = null; e.uvRect = st.uvRect ?? null; e.at = performance.now();
+  setTimeout(sweepHandover, MASK_HANDOVER_MS + 50);
+  return true;
+}
+function sweepHandover(all = false) {
+  const now = performance.now();
+  for (const [id, e] of maskHandover) {
+    if (e.owner && !all) continue;
+    if (all || e.rt.destroyed || now - e.at >= MASK_HANDOVER_MS) {
+      if (!e.owner && !e.rt.destroyed) e.rt.destroy(true);
+      // A light torn down with the canvas still owns its mask: it destroys it itself.
+      maskHandover.delete(id);
+    }
+  }
+}
+
 function releaseMask(source) {
   setEnabled(source, false);
   const sv = softVision.meshes.get(source);
   if (sv) { sv.mesh.destroy(); sv.geometry.destroy(); softVision.meshes.delete(source); if (canvas?.masks?.vision) canvas.masks.vision.renderDirty = true; }
   const st = source[KEY];
-  st?.rt?.destroy(true);
+  if (st?.rt && !handMaskOver(source, st)) st.rt.destroy(true);
   if (st) st.rt = null;
   st?.baseRt?.destroy(true);
   st?.baseSprite?.destroy();
@@ -2794,7 +2898,7 @@ function diagnose(source) {
 
 /** The feature's API: game.modules.get("penumbra").api.softShadows. */
 /** Internals for the Node tests (test/unit/soft-heights.test.js). */
-export const _test = { KEY, eyeAt, revealEyes, tokenPictureCorners, syncSoftVision, withVisionShapes, softVision, lightConfig, wallBounds, edgeHeightBounds, isOpenDoor, inLineWith, lightEdges, edgesToSegments, isDynamicEdge, perfReport, resetPerf, perf: () => perf, settleEdges: () => seedEdgeMotion(), stateOf: source => source?.[KEY] ?? null };
+export const _test = { KEY, lowShadowTest, lowWallHides, eyeAt, revealEyes, tokenPictureCorners, syncSoftVision, withVisionShapes, softVision, lightConfig, wallBounds, edgeHeightBounds, isOpenDoor, inLineWith, lightEdges, edgesToSegments, isDynamicEdge, perfReport, resetPerf, perf: () => perf, settleEdges: () => seedEdgeMotion(), stateOf: source => source?.[KEY] ?? null };
 
 /** A world that changed the old default bulb (a radius) gets it as a diameter, once (active GM). */
 function migrateBulb() {
@@ -2829,6 +2933,8 @@ export function ready() {
     resetPerf,
     /** How far (px) what tokens see of a softened light is pulled in off walls; visionInset(px) sets it (this client, until reload). */
     /** How far (mask texels) what tokens see reads the shadow mask towards the light; visionNudge(n) sets it (this client, until reload). */
+    /** Tokens revealed over a low wall's shadow by their eyes (revealEyes): reveal(false) turns it off (this client, until reload), to tell it apart from other modules' sight. */
+    reveal: on => { if (on !== undefined) { REVEAL_ON = !!on; canvas.perception.update({ refreshVision: true }); } return REVEAL_ON; },
     visionNudge: n => { if (Number.isFinite(Number(n))) { VISION_NUDGE = Math.max(0, Number(n)); canvas.perception.update({ refreshLighting: true, refreshVision: true }); } return VISION_NUDGE; },
     /** Log each "is this point lit?" test that lands in a directional light's low-wall shadow (elevation passed, eye used, result). */
     lowWallLog: on => { lightTest.log = on !== false; return lightTest.log; },
