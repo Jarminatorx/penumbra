@@ -22,7 +22,7 @@ jobs:
             git config --global --add url."https://github.com/".insteadOf "$from"
           done
 
-      - run: npm install
+      - run: npm ci
 
       - run: npx playwright install --with-deps chromium
 

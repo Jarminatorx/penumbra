@@ -12,7 +12,7 @@ https://github.com/Jarminatorx/penumbra/releases/latest/download/module.json
 
 ## Development
 
-Run `npm install` after cloning: Penumbra loads the panel kit from `node_modules/panel-kit/`.
+Run `npm ci` after cloning: Penumbra loads the panel kit from `node_modules/panel-kit/`.
 
 - `npm test` runs the unit tests (`test/unit`, Node) and the render tests (`test/render`, PIXI in Chromium; `npx playwright install chromium` once).
 - `npm run test:e2e` runs `test/e2e` against a headless Foundry v14 through `foundry-test`. It needs a licensed Foundry and a test world: `TEST_WORLD=<world> npm run test:e2e`.

@@ -47,7 +47,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
   - `test/e2e`: a real headless Foundry through the `foundry-test` harness (`rune-goblin/foundry-test`, private).
   - Shared fixtures stay in `test/`: `test/scenes/` and `test/soft-scenes.mjs`.
 - **Setup:**
-  - `npm install` (devDeps: vitest, @playwright/test, foundry-test, clipper-lib, earcut, pixi.js@7).
+  - `npm ci` installs the exact versions in `package-lock.json` (devDeps: vitest, @playwright/test, foundry-test, clipper-lib, earcut, pixi.js@7).
   - `npx playwright install chromium` for the render tests. It is pre-installed in the cloud workspace; set PLAYWRIGHT_PATH to override.
   - Node 22.
 - **Run everything:** `npm test` runs unit and render under vitest.
@@ -80,7 +80,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 5. From the repo root, build the zip with `node tools/release.mjs` (writes `../penumbra-X.zip` from an allowlist; it fails if the zip would hold `test/`, `package.json`, `package-lock.json` or any `node_modules` entry but `panel-kit`),
    and the bundle: `git bundle create ../penumbra-X-repo.bundle --all`. Send both: the bundle is how the next chat restores the repo with its history.
 6. Use `project_write` with `local_path` for every changed file (`penumbra/main/<path>`), then send the zip to the user.
-7. **Panel kit, every release:** compare the `panel-kit` tag in `package.json` with the newest tag on `rune-goblin/panel-kit` (`git ls-remote --tags git@github.com:rune-goblin/panel-kit.git`). If a newer one exists: set it in `package.json`, run `npm install`, work through Penumbra's checklist in `node_modules/panel-kit/INSTALL.md`, and add Penumbra (and its version) after "seen:" on the kit's line in the master checklist's Changes. Reply with one line: the kit revision and whether anything needed changing.
+7. **Panel kit, every release:** compare the `panel-kit` tag in `package.json` with the newest tag on `rune-goblin/panel-kit` (`git ls-remote --tags git@github.com:rune-goblin/panel-kit.git`). If a newer one exists: set it in `package.json`, run `npm install`, commit the updated `package-lock.json`, work through Penumbra's checklist in `node_modules/panel-kit/INSTALL.md`, and add Penumbra (and its version) after "seen:" on the kit's line in the master checklist's Changes. Reply with one line: the kit revision and whether anything needed changing.
 
 ## The user's standing preferences
 
@@ -90,7 +90,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 - Push features that only Penumbra can do. Macros that ordinary Foundry lights could already do are less interesting.
 - Hold releases when asked ("let me look first").
 - **Panel kit:**
-  - The `panel-kit` npm package (`rune-goblin/panel-kit`, pinned by tag) is imported from `node_modules/panel-kit/` and never edited here. Penumbra keeps no copy: run `npm install` before loading the module from a clone.
+  - The `panel-kit` npm package (`rune-goblin/panel-kit`, pinned by tag) is imported from `node_modules/panel-kit/` and never edited here. Penumbra keeps no copy: run `npm ci` before loading the module from a clone.
   - To install a new revision, follow `node_modules/panel-kit/INSTALL.md` and tell the user what had to be added.
   - Something goes into the kit only once two panels need it. Penumbra-only UI stays in Penumbra.
 

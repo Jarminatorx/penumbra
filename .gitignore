@@ -1,5 +1,4 @@
 node_modules/
-package-lock.json
 test/foundry-data/
 test/e2e-report/
 test/e2e-results/
