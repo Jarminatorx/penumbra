@@ -13,7 +13,9 @@ export function runLegacy(dir, suites, { concurrent = false } = {}) {
       execFile(process.execPath, [`test/${dir}/${file}`, ...args], { cwd: ROOT, maxBuffer: 64 << 20 }, (error, stdout, stderr) => {
         if (!error) return resolve();
         // Prefixed so vitest doesn't read the child's stack lines as its own and try to source-map them.
-        const output = `${stdout}${stderr}`.trim().split('\n').slice(-40).map((line) => `│ ${line}`).join('\n');
+        const lines = `${stdout}${stderr}`.trim().split('\n');
+        const failed = lines.slice(0, -40).filter((line) => /^\s*FAIL\b/.test(line));
+        const output = [...failed, ...(failed.length ? ['…'] : []), ...lines.slice(-40)].map((line) => `│ ${line}`).join('\n');
         const failure = new Error(`exit ${error.code ?? error.signal}\n${output}`);
         failure.stack = failure.message;
         reject(failure);
