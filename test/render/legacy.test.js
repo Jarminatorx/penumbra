@@ -1,5 +1,6 @@
 import { runLegacy } from '../legacy.js';
 
+// bounce-field takes about 150 s on a GitHub runner.
 runLegacy('render', [
   ['soft-shader.test.mjs'],
   ['light-blend.test.mjs'],
@@ -18,4 +19,4 @@ runLegacy('render', [
   ['volume-pixi.test.mjs'],
   ['bounce-field.test.mjs'],
   ['bounce-simple-look.mjs'],
-]);
+], { timeout: 400_000 });

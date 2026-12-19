@@ -29,7 +29,8 @@ window.Hooks = {
   once: (n, f) => (hooks[n] ??= []).push(f), on: (n, f) => (hooks[n] ??= []).push(f),
   callAll: (n, ...a) => (hooks[n] ?? []).forEach(f => f(...a))
 };
-const settings = {};
+// Foundry's own Performance Mode, Medium: Quality "auto" reads it (Quality 3).
+const settings = { performanceMode: 1 };
 // Wall Profile's api: walls' bounds from testBounds, a token's eye from testHeight (else its size × 5 ft).
 // Its Default Wall Height (wallProfileApi.testDefault) tops a wall with no top, counted from its bottom or the level's floor.
 window.wallProfileApi = {
@@ -126,8 +127,14 @@ await page.route("http://t/**", route => {
   if (url.pathname === "/clipper.js") return route.fulfill({ path: clipperFile, contentType: "text/javascript" });
   return route.fulfill({ path: path.join(root, url.pathname), contentType: "text/javascript" });
 });
-await page.goto("http://t/");
-await page.waitForFunction(() => window.__ready);
+// Chromium's SwiftShader GPU process sometimes hands out contexts already lost at startup, which leaves every mask blank.
+for (let load = 1; ; load++) {
+  await page.goto("http://t/");
+  await page.waitForFunction(() => window.__ready);
+  if (!(await page.evaluate(() => canvas.app.renderer.gl.isContextLost()))) break;
+  if (load === 3) throw new Error("WebGL context lost at startup on 3 page loads");
+  console.log(`WebGL context lost at startup; reloading (load ${load + 1})`);
+}
 
 const result = await page.evaluate(async () => {
   const geo = await import("http://t/scripts/soft-geometry.js");
@@ -397,6 +404,7 @@ const result = await page.evaluate(async () => {
   {
     const light = new PIXI.Container();
     light.document = { documentName: "AmbientLight", id: "ring", uuid: "Scene.s.AmbientLight.ring", flags: {}, x: 20, y: 100 };
+    light.renderFlags = { set() {} };
     light.lightSource = src;
     const keepObj = src.object;
     src.object = light;

@@ -53,7 +53,8 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 - **Run everything:** `npm test` runs unit and render under vitest.
   - The older suites run through `test/legacy.js`, listed in `test/unit/legacy.test.js` and `test/render/legacy.test.js`. Each can still run alone: `node test/unit/<name>.mjs`.
   - New tests are vitest files (`*.test.js`), such as `test/unit/release.test.js`. When you next change an older suite, move it to vitest and drop it from its list.
-  - **Failing since the guards removal (2026-12-19):** `gobo`, `soft-pixi` and `volume-pixi` in render, and `light-config` on some runs. Their stubs lack what the code now reads directly: `game.settings` in gobo, and settings objects in the page for the others (`quality()` comes back undefined in light-config).
+  - **Stubs:** Penumbra reads settings and Foundry APIs directly, so a render test's stand-in must answer whatever the code reads (`core.performanceMode`, `foundry.utils.Color`, a document schema). A missing one shows up as a TypeError in the page, not as a skipped feature.
+  - **WebGL:** SwiftShader sometimes hands out a context already lost at startup; `soft-pixi` reloads until the context is live. Pixel comparisons of the air hold `performance.now` (`holdClock` in `volume-pixi`), because its noise drifts with time.
 - **e2e:** `test/e2e/smoke.spec.js` checks that Penumbra loads, its Ambient Light panel opens, and no errors appear. It needs a licensed Foundry v14 and a test world: `TEST_WORLD=<world> npm run test:e2e`. The `foundry-testing` skill (the `foundry` plugin, enabled in `.claude/settings.json`) has the details.
 - **CI:** `.github/workflows/test.yml` runs `npm test` on every push.
 - **Performance:** `node test/render/perf-bench.mjs` times the light field on a 144 × 96-square scene at each Quality (software GL: compare versions and parts, not frame times). Not part of `npm test`.
