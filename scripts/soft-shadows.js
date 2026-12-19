@@ -2793,7 +2793,7 @@ function diagnose(source) {
 }
 
 /** The feature's API: game.modules.get("penumbra").api.softShadows. */
-/** Internals for the Node tests (test/soft-heights.test.mjs). */
+/** Internals for the Node tests (test/unit/soft-heights.test.js). */
 export const _test = { KEY, eyeAt, revealEyes, tokenPictureCorners, syncSoftVision, withVisionShapes, softVision, lightConfig, wallBounds, edgeHeightBounds, isOpenDoor, inLineWith, lightEdges, edgesToSegments, isDynamicEdge, perfReport, resetPerf, perf: () => perf, settleEdges: () => seedEdgeMotion(), stateOf: source => source?.[KEY] ?? null };
 
 /** A world that changed the old default bulb (a radius) gets it as a diameter, once (active GM). */

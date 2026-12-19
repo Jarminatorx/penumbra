@@ -45,14 +45,15 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
   - `test/unit`: Node, Foundry stubbed.
   - `test/render`: PIXI pages in Chromium through Playwright.
   - `test/e2e`: a real headless Foundry through the `foundry-test` harness (`rune-goblin/foundry-test`, private).
-  - Shared fixtures stay in `test/`: `test/scenes/` and `test/soft-scenes.mjs`.
+  - Shared fixtures stay in `test/`: `test/scenes/`, `test/soft-scenes.mjs` and `test/bounce-scene.mjs`.
 - **Setup:**
   - `npm ci` installs the exact versions in `package-lock.json` (devDeps: vitest, @playwright/test, foundry-test, clipper-lib, earcut, pixi.js@7).
   - `npx playwright install chromium` for the render tests. It is pre-installed in the cloud workspace; set PLAYWRIGHT_PATH to override.
   - Node 22.
 - **Run everything:** `npm test` runs unit and render under vitest.
-  - The older suites run through `test/legacy.js`, listed in `test/unit/legacy.test.js` and `test/render/legacy.test.js`. Each can still run alone: `node test/unit/<name>.mjs`.
-  - New tests are vitest files (`*.test.js`), such as `test/unit/release.test.js`. When you next change an older suite, move it to vitest and drop it from its list.
+  - Unit tests are vitest files (`test/unit/*.test.js`); run one with `npx vitest run test/unit/<name>.test.js`. A suite with modes (`entry`, `spot-mock`) keeps its cases in `<name>-cases.js` and has one file per mode, because each file gets its own process and globals.
+  - The render suites still run through `test/legacy.js`, listed in `test/render/legacy.test.js`. Each can still run alone: `node test/render/<name>.mjs`.
+  - Shared fixtures: `test/bounce-scene.mjs` holds the Bounce test scene's walls, ray sweep and planner, for unit and render tests alike.
   - **Stubs:** Penumbra reads settings and Foundry APIs directly, so a render test's stand-in must answer whatever the code reads (`core.performanceMode`, `foundry.utils.Color`, a document schema). A missing one shows up as a TypeError in the page, not as a skipped feature.
   - **WebGL:** SwiftShader sometimes hands out a context already lost at startup; `soft-pixi` reloads until the context is live. Pixel comparisons of the air hold `performance.now` (`holdClock` in `volume-pixi`), because its noise drifts with time.
 - **e2e:** `test/e2e/smoke.spec.js` checks that Penumbra loads, its Ambient Light panel opens, and no errors appear. It needs a licensed Foundry v14 and the shared world `foundry-test` (`npx foundry-test create-world` once per machine; `npx foundry-test setup --reset-world` after a rebuild). `TEST_FOUNDRY_PORT` moves it off 30005 when another repo's test Foundry holds that port. The `foundry-testing` skill (the `foundry` plugin, enabled in `.claude/settings.json`) has the details.

@@ -2,7 +2,7 @@
  * Penumbra – Spot: pure geometry.
  *
  * PURE: no Foundry globals, no DOM, no canvas. Plain numbers in, plain arrays
- * out, so it can be tested in Node (see test/spot-geometry.test.mjs) and shared later.
+ * out, so it can be tested in Node (see test/unit/spot-geometry.test.js) and shared later.
  *
  * Coordinates: x, y are canvas pixels (y points down). z is height, also in
  * pixels (the caller converts scene units). The floor is the horizontal plane
