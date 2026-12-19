@@ -15,7 +15,7 @@ https://github.com/Jarminatorx/penumbra/releases/latest/download/module.json
 Run `npm ci` after cloning: Penumbra loads the panel kit from `node_modules/panel-kit/`.
 
 - `npm test` runs the unit tests (`test/unit`, Node) and the render tests (`test/render`, PIXI in Chromium; `npx playwright install chromium` once).
-- `npm run test:e2e` runs `test/e2e` against a headless Foundry v14 through `foundry-test`. It needs a licensed Foundry and a test world: `TEST_WORLD=<world> npm run test:e2e`.
+- `npm run test:e2e` runs `test/e2e` against a headless Foundry v14 through `foundry-test`. It needs a licensed Foundry and the shared test world, built once per machine with `npx foundry-test create-world`. Set `TEST_WORLD` to use another world.
 - `node tools/release.mjs` builds the release zip.
 
 ## Licence
