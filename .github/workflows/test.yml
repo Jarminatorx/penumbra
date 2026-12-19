@@ -1,0 +1,36 @@
+name: Tests
+
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      # panel-kit and foundry-test are private rune-goblin repos, which the job's own token can't read.
+      - name: Read access to rune-goblin packages
+        env:
+          TOKEN: ${{ secrets.RUNE_GOBLIN_READ_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::Add a RUNE_GOBLIN_READ_TOKEN secret: a token that can read rune-goblin/panel-kit and rune-goblin/foundry-test."
+            exit 1
+          fi
+          for from in "ssh://git@github.com/" "git@github.com:" "https://github.com/"; do
+            git config --global --add url."https://x-access-token:${TOKEN}@github.com/".insteadOf "$from"
+          done
+
+      - run: npm install
+
+      - run: npx playwright install --with-deps chromium
+
+      # Unit and render tiers. e2e needs a licensed Foundry and a test world, so it runs locally only.
+      - run: npm test

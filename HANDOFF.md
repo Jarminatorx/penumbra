@@ -36,27 +36,36 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 - **`penumbra-0.50.17-repo.bundle`** is a git bundle with the whole history:
   - `git clone penumbra-0.50.17-repo.bundle penumbra`
   - 0.41–0.50 were pushed to a local bare repo (`/home/claude/penumbra-remote.git`, `git push -q origin HEAD`). Push only there (or a new local one), never to GitHub.
-- **`penumbra-0.50.17.zip`** is the release zip. It also holds the tests and test scenes.
-- The release zip runs its own tests (`bash test/run-all.sh`; `npm install` first for Playwright / PIXI if needed).
+- **`penumbra-0.50.17.zip`** is the release zip. From the next release on, zips hold no tests: they come with the bundle.
 - The Project holds every file as well, under `penumbra/main/…`. It is no substitute for the bundle: `project_read` returns every doc inline (no local file), so restoring from it means retyping every file.
 
 ## Tests
 
-- **Performance:** `node test/perf-bench.mjs` times the light field on a 144 × 96-square scene at each Quality (software GL: compare versions and parts, not frame times). Not part of run-all.
+- **Tiers:**
+  - `test/unit`: Node, Foundry stubbed.
+  - `test/render`: PIXI pages in Chromium through Playwright.
+  - `test/e2e`: a real headless Foundry through the `foundry-test` harness (`rune-goblin/foundry-test`, private).
+  - Shared fixtures stay in `test/`: `test/scenes/` and `test/soft-scenes.mjs`.
 - **Setup:**
-  - `npm install` (devDeps: clipper-lib, earcut, pixi.js@7).
-  - Playwright with Chromium is needed for the browser tests. It is pre-installed in the cloud workspace; set PLAYWRIGHT_PATH to override.
+  - `npm install` (devDeps: vitest, @playwright/test, foundry-test, clipper-lib, earcut, pixi.js@7).
+  - `npx playwright install chromium` for the render tests. It is pre-installed in the cloud workspace; set PLAYWRIGHT_PATH to override.
   - Node 22.
-- **Run everything:** `bash test/run-all.sh`. It ends with "ALL PASSED". Each test file can also be run alone with `node test/<name>.mjs`.
+- **Run everything:** `npm test` runs unit and render under vitest.
+  - The older suites run through `test/legacy.js`, listed in `test/unit/legacy.test.js` and `test/render/legacy.test.js`. Each can still run alone: `node test/unit/<name>.mjs`.
+  - New tests are vitest files (`*.test.js`), such as `test/unit/release.test.js`. When you next change an older suite, move it to vitest and drop it from its list.
+  - **Failing since the guards removal (2026-12-19):** `gobo`, `soft-pixi` and `volume-pixi` in render, and `light-config` on some runs. Their stubs lack what the code now reads directly: `game.settings` in gobo, and settings objects in the page for the others (`quality()` comes back undefined in light-config).
+- **e2e:** `test/e2e/smoke.spec.js` checks that Penumbra loads, its Ambient Light panel opens, and no errors appear. It needs a licensed Foundry v14 and a test world: `TEST_WORLD=<world> npm run test:e2e`. The `foundry-testing` skill (the `foundry` plugin, enabled in `.claude/settings.json`) has the details.
+- **CI:** `.github/workflows/test.yml` runs `npm test` on every push. It needs the `RUNE_GOBLIN_READ_TOKEN` secret (read access to `rune-goblin/panel-kit` and `rune-goblin/foundry-test`).
+- **Performance:** `node test/render/perf-bench.mjs` times the light field on a 144 × 96-square scene at each Quality (software GL: compare versions and parts, not frame times). Not part of `npm test`.
 - **Big bounce scene:**
   - `test/scenes/bounce-big.json` is written by `make-bounce-big.mjs`.
-  - `test/bounce-big.test.mjs` checks it (rotation flips, 1° steps, no creep, sealed room, lamp walk, L-room depth) and writes a contact-sheet PNG.
+  - `test/render/bounce-big.test.mjs` checks it (rotation flips, 1° steps, no creep, sealed room, lamp walk, L-room depth) and writes a contact-sheet PNG.
   - `test/scenes/bounce-big-macro.js` builds the scene in Foundry. Paste it into a script macro and run it as GM. It needs Directional and Spotlights on.
 - None of the 0.24–0.33 features has been confirmed in Foundry yet beyond what the user reported.
 
 ## Release workflow (every change)
 
-1. Run `bash test/run-all.sh`.
+1. Run `npm test`.
 2. In `NOTES.md`, add a section at the top and update the `**Version:**` line.
    - Mention look changes.
    - Never use "sun" as another word for a directional light: a directional light is much more than a sun. "Sun" is fine for an actual sun (the calendar's daytime body, next to its moons).
@@ -68,8 +77,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
    ```
    (A new chat gets its own session line from its system reminder.)
    Write the files to `/mnt/user-data/outputs/` (zip and bundle), push to the local remote, and SendUserFile both.
-5. From the repo root, build the zip:
-   `zip -qr ../penumbra-X.zip NOTES.md scripts node_modules/panel-kit test package-lock.json styles icons module.json package.json lang`
+5. From the repo root, build the zip with `node tools/release.mjs` (writes `../penumbra-X.zip` from an allowlist; it fails if the zip would hold `test/`, `package.json`, `package-lock.json` or any `node_modules` entry but `panel-kit`),
    and the bundle: `git bundle create ../penumbra-X-repo.bundle --all`. Send both: the bundle is how the next chat restores the repo with its history.
 6. Use `project_write` with `local_path` for every changed file (`penumbra/main/<path>`), then send the zip to the user.
 7. **Panel kit, every release:** compare the `panel-kit` tag in `package.json` with the newest tag on `rune-goblin/panel-kit` (`git ls-remote --tags git@github.com:rune-goblin/panel-kit.git`). If a newer one exists: set it in `package.json`, run `npm install`, work through Penumbra's checklist in `node_modules/panel-kit/INSTALL.md`, and add Penumbra (and its version) after "seen:" on the kit's line in the master checklist's Changes. Reply with one line: the kit revision and whether anything needed changing.
@@ -102,7 +110,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
   - emission E, walls W, the fill M (a spread: rooms fill, shade near where light lands lifts; drawn brightest-wins);
   - lit walls F (0.35, `WALLS_FRAG`): each cell looks out to the first wall in a ring of directions; a face counts by the light at its foot on this side × h² ÷ (h² + d²). Alpha marks cells clear of the wall line; drawing near a wall steps away from it (`WALLS_GLSL`). Added in the illumination layer and again in the coloration layer (lit ground brightens).
   - In bounce.js the field mode: `fieldTick` on the PIXI ticker, `fieldLights`, `fieldWalls`, `fieldMesh` (three meshes: fill and lit walls in `canvas.effects.illumination.lights`, lit walls' colour in `canvas.effects.coloration`, kept last); `schedule()` and `wallsMoving()` just mark it dirty. Visual only (no rules).
-  - Tuning: `FIELD` (bounce-field.js: texels per square, reach, passes, wall width, directions, span, step, blur, keep), `FIELD_LOOK` (bounce.js: fill gain, cap, hue, reach, lit walls face / faceHeight / color) and `FIELD_QUALITY` (bounce.js: cells, passes, directions, feedMs pacing, keep, settle updates). `test/bounce-look.mjs` renders the user's test scene to compare with their Maya references.
+  - Tuning: `FIELD` (bounce-field.js: texels per square, reach, passes, wall width, directions, span, step, blur, keep), `FIELD_LOOK` (bounce.js: fill gain, cap, hue, reach, lit walls face / faceHeight / color) and `FIELD_QUALITY` (bounce.js: cells, passes, directions, feedMs pacing, keep, settle updates). `test/render/bounce-look.mjs` renders the user's test scene to compare with their Maya references.
   - Drawing by walls (0.36): `fillSide` / `awayFromWall` (WALLS_GLSL) take each point's own side of a wall, judged from a thin, twice-as-fine copy of the wall lines (`lines`).
   - Pacing (0.36): `markFieldDirty(walls)`; fed at most every `feedMs`; lit walls at most every other feed; walls redrawn only on wall / edge changes; masks re-feed only for `maskUsers`.
 - `bounce.js`, `bounce-geometry.js`: Bounce's Rooms method (classic), in this order:
@@ -288,7 +296,7 @@ Full detail per version in NOTES.md. In short:
 **Waiting on the user:**
 
 - **Bounce light field (0.33–0.34):** confirmed by the user in Foundry: draws, no flicker, much faster than Rooms, works with Slow Doors, closing doors fade (0.34.1, "the best ever"), raised walls' gaps, glass, Quality levels. Lit walls rebuilt in 0.35.0 from the user's Maya references (a band on the ground in front of lit faces, lit or in shade; added, so it shows on lit ground; no gap at a wall's foot, no teeth, nothing through a wall); fill down to 1. **Needs a look in Foundry**, especially that the coloration layer is `canvas.effects.coloration` in v14 (`api.bounce.diagnose().field.litWallsColourIn`). Temporary sliders Fill, Lit Walls, Lit Walls Height (new keys: old tuning doesn't carry over). Volumetrics no longer dimmed by Soft Shadows' overlay (0.35.0): needs a look. Lights without Soft Shadows now stop at Slow Doors' door panels (0.34.5): needs a look in Foundry. Later: bounce as dim light, spotlight beam falloff in the field.
-- **Defaults and tooltips spreadsheet:** `penumbra-defaults.xlsx` (settings, light defaults, scene, the light field's values, every tooltip). Rebuilt for 0.34.3 from the module itself (a throwaway script registering the settings like test/entry.test.mjs, plus the DEFAULTS objects and lang/en.json).
+- **Defaults and tooltips spreadsheet:** `penumbra-defaults.xlsx` (settings, light defaults, scene, the light field's values, every tooltip). Rebuilt for 0.34.3 from the module itself (a throwaway script registering the settings like test/unit/entry.test.mjs, plus the DEFAULTS objects and lang/en.json).
 - **Next from the user:** a set of Bounce notes (likely a lot of work, on their own), calendar support, and a new idea, holograms (built from the existing tools).
 - **0.29.0 confirmed by the user:** linking menu, gobo blur, Omni's warp, spin and drift, Light Grading values (then in Advanced Options).
 - **0.30.0 confirmed by the user:** Light Grading in Basic (good where it is), elevated lights' edge falloff, Swamp glow and Lava field (macros may get tweaked), the pinned tab bar.

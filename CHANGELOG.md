@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- The release zip no longer carries `test/`, `package.json` or `package-lock.json`. `node tools/release.mjs` builds it from an allowlist and fails if any of those, or any `node_modules` entry but `panel-kit`, gets in.
+- Tests sit in `test/unit`, `test/render` and `test/e2e`. `npm test` runs unit and render under vitest; `npm run test:e2e` runs a smoke test against a real Foundry through `foundry-test`. Run `npm install` after pulling.
 - The panel kit is the `panel-kit` npm package, loaded from `node_modules/panel-kit/`; the `kit/` folder is gone. Run `npm install` after pulling. The release zip carries `node_modules/panel-kit/`.
 
 ## 0.54.0
