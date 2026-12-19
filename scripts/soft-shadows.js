@@ -124,7 +124,9 @@ export function registerSettings() {
     hint: "PENUMBRA.SoftShadows.WallHeight.Hint",
     // No range: the settings window shows a weighted slider and an "Infinite" box for it (light-config.js).
     scope: "world", config: true, type: Number, default: 0,
-    onChange: reinit
+    // 0.53.8: walls' shadows are cached by the walls (wallEpoch): a new default height redraws them (it didn't, until
+    // a light or a wall changed: the setting seemed to do nothing).
+    onChange: () => { wallEpoch++; reinit(); }
   });
   // Shadow Darkness is gone (0.52.0: shadows are all of a light's light kept out; Shadow Tint lifts them instead).
   // Kept registered, hidden, for the migration from the standalone module (it writes it).
@@ -367,6 +369,7 @@ function installHooks() {
   });
   Hooks.on("closeSettingsConfig", () => {
     if (!preview.size) return;
+    if (preview.has(S("wallHeight"))) wallEpoch++;
     preview.clear();
     schedulePreviewRefresh();
   });
@@ -441,6 +444,7 @@ function onSettingsInput(event) {
   if (key === S("bulbSize") || key === S("directionalSize") || key === S("wallHeight")) value = Math.max(0, Number(value) || 0);
   if (preview.get(key) === value) return;
   preview.set(key, value);
+  if (key === S("wallHeight")) wallEpoch++;
   schedulePreviewRefresh();
 }
 
@@ -2208,7 +2212,8 @@ function updateMask(source) {
   const now = performance.now();
   for (const e of edges) (isDynamicEdge(e, now) ? dynamicEdges : staticEdges).push(e);
   pruneEdgeMotion(now);
-  const staticKey = `${wallEpoch}|${from}|${heights.z}|${heights.floor}|${spec.skipBounds}|${edgeKey(staticEdges)}`;
+  // 0.53.8: the default wall height too (walls with no top of their own take it): changing it kept the old shadows.
+  const staticKey = `${wallEpoch}|${Number(setting("wallHeight")) || 0}|${from}|${heights.z}|${heights.floor}|${spec.skipBounds}|${edgeKey(staticEdges)}`;
   let cache, segments;
   if (st.staticKey === staticKey && st.cache && !st.cache.destroyed) {
     cache = st.cache;

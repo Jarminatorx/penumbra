@@ -1,4 +1,4 @@
-# Penumbra handoff (0.53.7, 2026-12-18)
+# Penumbra handoff (0.53.8, 2026-12-19)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -253,6 +253,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 - **0.53.6**: Bounce defaults 0.5 / 0.5, lamps' edge-first Spread stronger, Bounce hints rewritten, `api.softShadows.reveal(false)` for the flicker hunt. Not pushed. The user may write all user-facing text later; for now Claude writes it as before (the user, 2026-12-18). Shadow Tint behind short walls (bounce read as light there): the user would rather not open it now.
 
+- **0.53.8**: Default wall height now redraws the shadows when changed. Perf on "EWH Stress 3000" (measured live): a frame ~1 ms; a full light rebuild ~135 ms (directional ~60: core sweep ~20, Penumbra's extras ~40; each lamp ~20, its mask ~11 even unchanged); a token's vision ~23-32 ms when selected (4 without). Wall Height rebuilds every light on any token change, so a token move costs the full ~135 ms. Not pushed.
 - **0.53.7**: Bounce sliders apply at once (no rebuild, no glide); world Strength / Spread reset once to 0.5; Spread 0 no longer blobby; 25% more lift at the top. Not pushed. Flicker crossing the walls: waiting on the user's `api.softShadows.reveal(false)` test (EWH's bypass turns its sight off entirely, so it can't isolate it).
 
 ## Where things stand (0.41–0.50, the chat of 2026-11-15 to 11-19)

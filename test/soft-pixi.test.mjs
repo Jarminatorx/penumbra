@@ -32,7 +32,7 @@ window.Hooks = {
 const settings = {};
 window.game = {
   settings: {
-    register: (m, k, o) => { settings[k] = o.default; },
+    register: (m, k, o) => { settings[k] = o.default; (window.__onChange ??= {})[k] = o.onChange; },
     get: (m, k) => settings[k], set: (m, k, v) => { settings[k] = v; }
   },
   keybindings: { register() {} },
@@ -255,6 +255,22 @@ const result = await page.evaluate(async () => {
       return r;
     };
     out.defaultHeight = { off: run(0), ten: run(10) };
+    // 0.53.8: the same light, the setting changed (its onChange): its shadows are drawn again with the new height.
+    {
+      game.settings.set("penumbra", "softShadows.wallHeight", 0);
+      const l = new foundry.canvas.sources.PointLightSource({ sourceId: "AmbientLight.same" });
+      const data = { x: 20, y: 100, bright: 300, dim: 450, walls: true, angle: 360, disabled: false, elevation: 20 };
+      l.initialize(data); api.flush();
+      const o = (x, y) => { const rt = api.maskFor(l), px = canvas.app.renderer.extract.pixels(rt); return px[(Math.floor((y - mrect[1]) / mrect[3] * MH) * M + Math.floor((x - mrect[0]) / mrect[2] * M)) * 4] / 255; };
+      const before = o(20, 330);
+      game.settings.set("penumbra", "softShadows.wallHeight", 10);
+      window.__onChange?.["softShadows.wallHeight"]?.(10);
+      l.initialize(data); api.flush();
+      const after = o(20, 330);
+      game.settings.set("penumbra", "softShadows.wallHeight", 0);
+      l.destroy();
+      out.sameLight = { before, after };
+    }
     // 0.53.2: a light rebuilt (Wall Height rebuilds every light on a token change) shows its old mask until its own
     // is drawn: a new, blank one read as lit everywhere for a frame (a flash; the fog recorded shadowed floor as explored).
     {
@@ -780,6 +796,11 @@ expect(result.finite?.near > 0.95 && result.finite.mid > 0.6 && result.finite.be
   const d = result.defaultHeight ?? {};
   expect(d.off?.near > 0.95 && d.off.beyond > 0.95 && d.ten?.near > 0.95 && d.ten.beyond < 0.05 && d.ten.wall?.top === 10 && /default height/.test(d.ten.wall?.bounds ?? ""),
     `default wall height: a wall with no height of its own is endless at 0 (as core), 10 ft high at 10, so a 20 ft light's shadow ends (${JSON.stringify(d)})`);
+}
+{
+  const d = result.sameLight ?? {};
+  expect(d.before > 0.95 && d.after < 0.05,
+    `default wall height changed: the same light's shadows are drawn again with it (0.53.8: they stayed endless until a light or wall changed) (${JSON.stringify(d)})`);
 }
 {
   const h = result.handover ?? {};
