@@ -31,8 +31,8 @@ One shared repo, `rune-goblin/foundry-test`, holds the Playwright e2e harness as
 - Point the generic and PF2e templates at the package and the plugin, and remove their harness files and `.claude/skills` copies.
 
 ## Later, not in this plan
-- Migrate the 14 modules that hold a harness copy (listed under Context). Wall Profile moved to the package in wall-profile#1.
-- Per-system test worlds (pf2e, Mothership) built by `create-world`, for modules that depend on a system. Penumbra, Slow Doors and Wall Profile need none: they test on Simple Worldbuilding.
+- Migrate mothership-decagone and mothership-rpg once their unfinished work lands. The other 12 harness-copy modules moved to foundry-test 0.3.0 on 2026-12-19 (foundry-test's `docs/plans/module-migration.md`). Wall Profile moved in wall-profile#1.
+- A Mothership preset for `create-world --system`. 0.3.0 builds `foundry-test` (Simple Worldbuilding) and `pf2e-test` (PF2e); kingmaker-cyclops-thresholders tests on `stolen-lands`, because it requires pf2e-kingmaker.
 
 e2e stays local: run it before pushing a release, and CI runs the unit tests.
 
