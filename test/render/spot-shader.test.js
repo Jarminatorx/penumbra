@@ -1,13 +1,7 @@
-// Compiles the injected spot GLSL in headless Chromium (WebGL1), renders the
-// pool factor, and checks it against the geometry's predicted outer pool.
-// Assumes Foundry's convention that vUvs spans the source's bounding square
-// (0.5, 0.5 = source position, 0/1 = ±radius). Run: node test/render/spot-shader.test.mjs [out.png]
 import fs from "node:fs";
-import { createRequire } from "node:module";
+import { beforeAll, describe, expect, test } from "vitest";
 import { spotGeometry } from "../../scripts/spot-geometry.js";
-
-const require = createRequire(import.meta.url);
-const { chromium } = require(process.env.PLAYWRIGHT_PATH ?? "playwright");
+import { launchGL, newPage, shotPath } from "./browser.mjs";
 
 const src = fs.readFileSync(new URL("../../scripts/spot.js", import.meta.url), "utf8");
 const glsl = src.match(/const SPOT_GLSL = `([\s\S]*?)`;/)[1];
@@ -16,7 +10,8 @@ const injectSpot = new Function("SPOT_GLSL", `${injectSrc}; return injectSpot;`)
 // The JS mirror (Bounce weighs where light lands with it): must agree with the shader.
 const spotIntensity = new Function(`${src.match(/export function spotIntensity\(v, px, py\) \{[\s\S]*?\n\}/)[0].replace("export ", "")}; return spotIntensity;`)();
 
-// A stand-in for a Foundry light fragment shader: header, varyings, main.
+// A stand-in for a Foundry light fragment shader. Foundry's convention: vUvs spans the source's bounding square
+// (0.5, 0.5 = source position, 0/1 = ±radius).
 const base = `precision mediump float;
 varying vec2 vUvs;
 uniform float brightness;
@@ -26,7 +21,6 @@ void main() {
   gl_FragColor = vec4(finalColor, 1.0);
 }`;
 const frag = injectSpot(base);
-if (!frag) { console.log("FAIL inject returned null"); process.exit(1); }
 
 // Also check injection into a GLSL 300 es style shader.
 const base300 = `#version 300 es
@@ -35,7 +29,6 @@ in vec2 vUvs;
 out vec4 fragColor;
 void main() { fragColor = vec4(1.0); }`;
 const frag300 = injectSpot(base300);
-if (!frag300?.includes("fragColor *= penumbraSpot(vUvs);")) { console.log("FAIL 300 es injection"); process.exit(1); }
 
 const cases = [
   { name: "straight down", lx: 0, ly: 0, lz: 400, tx: 0, ty: 0, tz: 0, cone: 40, penumbra: 6, dropoff: 2, falloff: 0.5, range: 3000 },
@@ -113,38 +106,57 @@ window.run = (frag, cases, N) => {
 };
 </script></body></html>`;
 
-const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-const page = await browser.newPage();
-await page.setContent(html);
 const N = 360;
-const res = await page.evaluate(([f, c, n]) => window.run(f, c, n), [frag, payload, N]);
-let fails = 0;
-if (res.errors.length) { fails++; console.log("FAIL GLSL:", res.errors.join("\n")); }
-for (const r of res.results) {
-  const frac = r.litOutside / Math.max(1, r.lit);
-  console.log(`${r.name}: lit px ${r.lit}, lit outside predicted pool ${r.litOutside} (${(frac * 100).toFixed(2)}%), value at target ${r.targetVal}`);
-  if (frac > 0.01) { fails++; console.log("FAIL shader pool exceeds the predicted pool"); }
-  if (r.targetVal < 100) { fails++; console.log("FAIL target not lit"); }
-  if (r.lit < 50) { fails++; console.log("FAIL almost nothing lit"); }
-  {
-    const c = payload.find(p => p.name === r.name);
+let res;
+beforeAll(async () => {
+  const browser = await launchGL();
+  try {
+    const page = await newPage(browser);
+    await page.setContent(html);
+    res = await page.evaluate(([f, c, n]) => window.run(f, c, n), [frag, payload, N]);
+    const outPath = shotPath("spot-shader.png");
+    if (outPath && res.images.length) {
+      const strip = await browser.newPage();
+      await strip.setViewportSize({ width: N * res.images.length, height: N });
+      await strip.setContent(`<body style="margin:0;display:flex">${res.images.map(s => `<img src="${s}">`).join("")}</body>`);
+      await strip.screenshot({ path: outPath });
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+describe("spot injection", () => {
+  test("inject returns a shader", () => {
+    expect(frag).toBeTruthy();
+  });
+  test("300 es injection", () => {
+    expect(frag300).toContain("fragColor *= penumbraSpot(vUvs);");
+  });
+  test("GLSL compiles", () => {
+    expect(res.errors).toEqual([]);
+  });
+});
+
+describe.each(cases.map(c => c.name))("%s", name => {
+  const result = () => res.results.find(r => r.name === name);
+  test("shader pool stays within the predicted pool", () => {
+    const r = result();
+    expect(r.litOutside / Math.max(1, r.lit)).toBeLessThanOrEqual(0.01);
+  });
+  test("target is lit", () => {
+    expect(result().targetVal).toBeGreaterThanOrEqual(100);
+  });
+  test("something is lit", () => {
+    expect(result().lit).toBeGreaterThanOrEqual(50);
+  });
+  test("JS spotIntensity agrees with the shader", () => {
+    const c = payload.find(p => p.name === name);
     let worst = 0;
-    for (const [i, j, v] of r.samples) {
+    for (const [i, j, v] of result().samples) {
       const x = ((i + 0.5) / N * 2 - 1), y = ((j + 0.5) / N * 2 - 1);
       worst = Math.max(worst, Math.abs(spotIntensity(c.u, x, y) - v / 255));
     }
-    console.log(`${r.name}: JS spotIntensity vs shader, worst ${worst.toFixed(3)} over ${r.samples.length} points`);
-    if (worst > 0.02) { fails++; console.log("FAIL JS spotIntensity differs from the shader"); }
-  }
-}
-const outPath = process.argv[2];
-if (outPath && res.images.length) {
-  // Stitch the panels side by side.
-  const strip = await browser.newPage();
-  await strip.setViewportSize({ width: N * res.images.length, height: N });
-  await strip.setContent(`<body style="margin:0;display:flex">${res.images.map(s => `<img src="${s}">`).join("")}</body>`);
-  await strip.screenshot({ path: outPath });
-}
-await browser.close();
-console.log(fails ? `${fails} FAILED` : "shader checks passed");
-process.exit(fails ? 1 : 0);
+    expect(worst).toBeLessThanOrEqual(0.02);
+  });
+});

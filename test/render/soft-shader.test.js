@@ -1,65 +1,64 @@
-// Renders the soft-shadow mask with the module's real GLSL in headless Chromium
-// (WebGL2) and compares every texel with the CPU reference (maskVisibility).
-// Writes a picture of every scene if given a path.
-// Run: node test/render/soft-shader.test.mjs [out.png]
-// Needs playwright (PLAYWRIGHT_PATH to override) and earcut (EARCUT_PATH).
-// Debugging: WHERE=1 lists mismatching texels; ERRMAP=<scene name prefix>
-// prints an ASCII map of them.
 import { createRequire } from "node:module";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
   buildWallGraph, locateLight, maskVisibility, buildBuffers, buildHullBuffers, injectMask,
   WEDGE_VERT, WEDGE_VERT_HULL, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
 } from "../../scripts/soft-geometry.js";
 import { scenes } from "../soft-scenes.mjs";
+import { launchGL, newPage, shotPath, writeDataUrl } from "./browser.mjs";
 
 const require = createRequire(import.meta.url);
-const { chromium } = require(process.env.PLAYWRIGHT_PATH ?? "playwright");
 const earcut = require(process.env.EARCUT_PATH ?? "earcut");
 
 const N = 256;   // mask texels per side
 
-// The light-shader patch must accept both GLSL flavours.
-let fails = 0;
-const fail = msg => { fails++; console.log("FAIL", msg); };
-const frag100 = injectMask("precision mediump float;\nvarying vec2 vUvs;\nvoid main() {\n  gl_FragColor = vec4(1.0);\n}");
-const frag300 = injectMask("#version 300 es\nprecision mediump float;\nin vec2 vUvs;\nout vec4 fragColor;\nvoid main() { fragColor = vec4(1.0); }");
-if (!frag100?.includes("gl_FragColor *= penumbraVisibility(vUvs);")) fail("GLSL 100 injection");
-if (!frag300?.includes("fragColor *= penumbraVisibility(vUvs);") || !frag300.includes("texture(penumbraMask")) fail("GLSL 300 es injection");
-
-// One job per (scene, light): buffers, uniforms and the CPU reference.
-const jobs = [];
-for (const scene of scenes()) {
-  const graph = buildWallGraph(scene.walls);
-  const buffers = buildBuffers(graph, earcut);
-  for (const light of scene.lights) {
-    const loc = locateLight(graph, light.x, light.y);
-    // Far (directional) lights: the mask covers the view, coverage from wall hulls.
-    const v = scene.view;
-    const rect = light.far ? [v.x0, v.y0, v.x1 - v.x0, v.y1 - v.y0]
-      : [light.x - light.range, light.y - light.range, 2 * light.range, 2 * light.range];
-    const wedge = light.far ? buildHullBuffers(graph, light, rect) : buffers.wedge;
-    const ref = new Float32Array(N * N);
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-      ref[j * N + i] = maskVisibility(graph, light, loc, rect[0] + (i + 0.5) / N * rect[2], rect[1] + (j + 0.5) / N * rect[3]);
+// Debugging: WHERE=1 lists mismatching texels; ERRMAP=<scene name prefix> prints an ASCII map of them.
+const jobsOf = () => {
+  const jobs = [];
+  for (const scene of scenes()) {
+    const graph = buildWallGraph(scene.walls);
+    const buffers = buildBuffers(graph, earcut);
+    for (const light of scene.lights) {
+      const loc = locateLight(graph, light.x, light.y);
+      // Far (directional) lights: the mask covers the view, coverage from wall hulls.
+      const v = scene.view;
+      const rect = light.far ? [v.x0, v.y0, v.x1 - v.x0, v.y1 - v.y0]
+        : [light.x - light.range, light.y - light.range, 2 * light.range, 2 * light.range];
+      const wedge = light.far ? buildHullBuffers(graph, light, rect) : buffers.wedge;
+      const ref = new Float32Array(N * N);
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+        ref[j * N + i] = maskVisibility(graph, light, loc, rect[0] + (i + 0.5) / N * rect[2], rect[1] + (j + 0.5) / N * rect[3]);
+      }
+      const skip = new Array(MAX_CONTAINING).fill(-1);
+      loc.containing.slice(0, MAX_CONTAINING).forEach((id, k) => { skip[k] = id; });
+      jobs.push({
+        name: `${scene.name} R=${light.r}`, light, rect, ref: [...ref],
+        cFace: loc.face, skip, walls: scene.walls,
+        far: !!light.far,
+        wedge: { aSegment: [...wedge.aSegment], aInfo: [...wedge.aInfo], aFaces: [...wedge.aFaces], aBounds: [...wedge.aBounds], aPos: wedge.aPos ? [...wedge.aPos] : null, index: [...wedge.index] },
+        fill: { aPos: [...buffers.fill.aPos], aFace: [...buffers.fill.aFace], index: [...buffers.fill.index] }
+      });
+      // Finite shadows (a light with a height) at Quality 1's strip cap: still = the CPU reference (24 strips).
+      if (light.z != null) jobs.push({ ...jobs.at(-1), name: `${jobs.at(-1).name} [8 strips]`, maxSteps: 8 });
     }
-    const skip = new Array(MAX_CONTAINING).fill(-1);
-    loc.containing.slice(0, MAX_CONTAINING).forEach((id, k) => { skip[k] = id; });
-    jobs.push({
-      name: `${scene.name} R=${light.r}`, light, rect, ref: [...ref],
-      cFace: loc.face, skip, walls: scene.walls,
-      far: !!light.far,
-      wedge: { aSegment: [...wedge.aSegment], aInfo: [...wedge.aInfo], aFaces: [...wedge.aFaces], aBounds: [...wedge.aBounds], aPos: wedge.aPos ? [...wedge.aPos] : null, index: [...wedge.index] },
-      fill: { aPos: [...buffers.fill.aPos], aFace: [...buffers.fill.aFace], index: [...buffers.fill.index] }
-    });
-    // Finite shadows (a light with a height) at Quality 1's strip cap: still = the CPU reference (24 strips).
-    if (light.z != null) jobs.push({ ...jobs.at(-1), name: `${jobs.at(-1).name} [8 strips]`, maxSteps: 8 });
   }
+  return jobs;
+};
+
+const jobNames = [];
+for (const scene of scenes()) for (const light of scene.lights) {
+  jobNames.push(`${scene.name} R=${light.r}`);
+  if (light.z != null) jobNames.push(`${scene.name} R=${light.r} [8 strips]`);
 }
 
-const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-const page = await browser.newPage();
-await page.setContent("<html><body></body></html>");
-const results = await page.evaluate(([jobs, N, src]) => {
+let jobs, results, browser;
+beforeAll(async () => {
+  jobs = jobsOf();
+  browser = await launchGL();
+  try {
+    const page = await newPage(browser);
+    await page.setContent("<html><body></body></html>");
+    results = await page.evaluate(([jobs, N, src]) => {
   const cv = document.createElement("canvas"); cv.width = cv.height = N;
   const gl = cv.getContext("webgl2", { preserveDrawingBuffer: true, premultipliedAlpha: false, alpha: true, antialias: false });
   const errors = [];
@@ -133,10 +132,65 @@ const results = await page.evaluate(([jobs, N, src]) => {
   return { errors, out };
 }, [jobs.map(j => ({ ...j, ref: undefined, walls: undefined })), N, { wv: WEDGE_VERT, wvh: WEDGE_VERT_HULL, wf: WEDGE_FRAG, fv: FILL_VERT, ff: FILL_FRAG }]);
 
-if (results.errors?.length) fail(`GLSL: ${results.errors.join("\n")}`);
-else {
-  jobs.forEach((job, k) => {
-    const gpu = results.out[k];
+    const outPath = shotPath("soft-shader.png");
+    if (outPath && !results.errors.length) {
+      const panels = jobs.map((job, k) => ({ name: job.name, vis: results.out[k], walls: job.walls, rect: job.rect, light: job.light }));
+      const shot = await browser.newPage();
+      const cols = 3, P = N, rows = Math.ceil(panels.length / cols);
+      await shot.setViewportSize({ width: cols * P, height: rows * P });
+      await shot.setContent(`<body style="margin:0;background:#000"><canvas id="c" width="${cols * P}" height="${rows * P}"></canvas></body>`);
+      await shot.evaluate(([panels, N, cols]) => {
+        const ctx = document.getElementById("c").getContext("2d");
+        panels.forEach((p, k) => {
+          const ox = (k % cols) * N, oy = Math.floor(k / cols) * N;
+          const img = ctx.createImageData(N, N);
+          for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+            const x = p.rect[0] + (i + 0.5) / N * p.rect[2], y = p.rect[1] + (j + 0.5) / N * p.rect[3];
+            const d = p.light.far ? 0 : Math.hypot(x - p.light.x, y - p.light.y) / p.light.range;
+            const fall = Math.max(0, 1 - d * d);                     // a plain light falloff, for looks
+            const v = 255 * p.vis[j * N + i] * fall, o = (j * N + i) * 4;
+            img.data[o] = 18 + v * 0.93; img.data[o + 1] = 18 + v * 0.88; img.data[o + 2] = 22 + v * 0.78; img.data[o + 3] = 255;
+          }
+          ctx.putImageData(img, ox, oy);
+          const toPx = (x, y) => [ox + (x - p.rect[0]) / p.rect[2] * N, oy + (y - p.rect[1]) / p.rect[3] * N];
+          ctx.strokeStyle = "#4ad"; ctx.lineWidth = 1.5;
+          for (const w of p.walls) {
+            ctx.setLineDash(w.weight === 0.5 ? [4, 3] : w.oneWay ? [1, 2] : []);
+            ctx.beginPath(); ctx.moveTo(...toPx(w.ax, w.ay)); ctx.lineTo(...toPx(w.bx, w.by)); ctx.stroke();
+          }
+          ctx.setLineDash([]);
+          const [lx, ly] = toPx(p.light.x, p.light.y);
+          ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(lx, ly, Math.max(1.5, p.light.r / p.rect[2] * N), 0, 7); ctx.fill();
+          ctx.fillStyle = "#ccc"; ctx.font = "11px sans-serif"; ctx.fillText(p.name, ox + 5, oy + 13);
+          ctx.strokeStyle = "#333"; ctx.strokeRect(ox + 0.5, oy + 0.5, N - 1, N - 1);
+        });
+      }, [panels, N, cols]);
+      await shot.screenshot({ path: outPath });
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+describe("injectMask accepts both GLSL flavours", () => {
+  const frag100 = injectMask("precision mediump float;\nvarying vec2 vUvs;\nvoid main() {\n  gl_FragColor = vec4(1.0);\n}");
+  const frag300 = injectMask("#version 300 es\nprecision mediump float;\nin vec2 vUvs;\nout vec4 fragColor;\nvoid main() { fragColor = vec4(1.0); }");
+  test("GLSL 100 injection", () => {
+    expect(frag100).toContain("gl_FragColor *= penumbraVisibility(vUvs);");
+  });
+  test("GLSL 300 es injection", () => {
+    expect(frag300).toContain("fragColor *= penumbraVisibility(vUvs);");
+    expect(frag300).toContain("texture(penumbraMask");
+  });
+});
+
+describe("the GPU mask against the CPU reference", () => {
+  test("GLSL compiles", () => {
+    expect(results.errors).toEqual([]);
+  });
+  test.each(jobNames)("%s", (name) => {
+    const k = jobs.findIndex(j => j.name === name);
+    const job = jobs[k], gpu = results.out[k];
     let sum = 0, big = 0, max = 0, counted = 0;
     for (let t = 0; t < N * N; t++) {
       const i = t % N, j = Math.floor(t / N);
@@ -154,47 +208,8 @@ else {
       if (job.name.startsWith(process.env.ERRMAP)) console.log(rows.join("\n"));
     }
     const mean = sum / counted, bigFrac = big / counted;
-    console.log(`${job.name.padEnd(40)} mean ${mean.toFixed(4)} max ${max.toFixed(3)} texels off by >0.05: ${(bigFrac * 100).toFixed(2)}%`);
     // Rasterisation puts face edges (closed-room fills) a texel either way; allow that.
-    if (mean > 0.002 || bigFrac > 0.002) fail(`${job.name}: GPU mask differs from the CPU reference`);
+    expect(mean, "mean error").toBeLessThanOrEqual(0.002);
+    expect(bigFrac, "share of texels off by more than 0.05").toBeLessThanOrEqual(0.002);
   });
-  job_pictures: {
-    const outPath = process.argv[2];
-    if (!outPath) break job_pictures;
-    const panels = jobs.map((job, k) => ({ name: job.name, vis: results.out[k], walls: job.walls, rect: job.rect, light: job.light }));
-    const shot = await browser.newPage();
-    const cols = 3, P = N, rows = Math.ceil(panels.length / cols);
-    await shot.setViewportSize({ width: cols * P, height: rows * P });
-    await shot.setContent(`<body style="margin:0;background:#000"><canvas id="c" width="${cols * P}" height="${rows * P}"></canvas></body>`);
-    await shot.evaluate(([panels, N, cols]) => {
-      const ctx = document.getElementById("c").getContext("2d");
-      panels.forEach((p, k) => {
-        const ox = (k % cols) * N, oy = Math.floor(k / cols) * N;
-        const img = ctx.createImageData(N, N);
-        for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-          const x = p.rect[0] + (i + 0.5) / N * p.rect[2], y = p.rect[1] + (j + 0.5) / N * p.rect[3];
-          const d = p.light.far ? 0 : Math.hypot(x - p.light.x, y - p.light.y) / p.light.range;
-          const fall = Math.max(0, 1 - d * d);                     // a plain light falloff, for looks
-          const v = 255 * p.vis[j * N + i] * fall, o = (j * N + i) * 4;
-          img.data[o] = 18 + v * 0.93; img.data[o + 1] = 18 + v * 0.88; img.data[o + 2] = 22 + v * 0.78; img.data[o + 3] = 255;
-        }
-        ctx.putImageData(img, ox, oy);
-        const toPx = (x, y) => [ox + (x - p.rect[0]) / p.rect[2] * N, oy + (y - p.rect[1]) / p.rect[3] * N];
-        ctx.strokeStyle = "#4ad"; ctx.lineWidth = 1.5;
-        for (const w of p.walls) {
-          ctx.setLineDash(w.weight === 0.5 ? [4, 3] : w.oneWay ? [1, 2] : []);
-          ctx.beginPath(); ctx.moveTo(...toPx(w.ax, w.ay)); ctx.lineTo(...toPx(w.bx, w.by)); ctx.stroke();
-        }
-        ctx.setLineDash([]);
-        const [lx, ly] = toPx(p.light.x, p.light.y);
-        ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(lx, ly, Math.max(1.5, p.light.r / p.rect[2] * N), 0, 7); ctx.fill();
-        ctx.fillStyle = "#ccc"; ctx.font = "11px sans-serif"; ctx.fillText(p.name, ox + 5, oy + 13);
-        ctx.strokeStyle = "#333"; ctx.strokeRect(ox + 0.5, oy + 0.5, N - 1, N - 1);
-      });
-    }, [panels, N, cols]);
-    await shot.screenshot({ path: outPath });
-  }
-}
-await browser.close();
-console.log(fails ? `${fails} FAILED` : "shader checks passed");
-process.exit(fails ? 1 : 0);
+});

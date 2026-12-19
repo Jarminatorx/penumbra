@@ -1,44 +1,17 @@
-/**
- * Volumetrics (scripts/volumes.js, merged from penumbra-volumes 0.5.0) in
- * headless Chromium with PIXI 7 and a small Foundry stand-in (game, canvas,
- * Hooks):
- * - settings (volumes.*) + keybinding registered, API built
- * - one mesh per light with volumes on (point, spot, directional), none for
- *   lights with volumes off or spotlight targets; Spotlights / Directional not
- *   running → drawn as point lights; the standalone module's flags still read
- * - each mesh is masked and draws light inside its mask, nothing outside
- * - the light sheet gets a Volumetrics tab; edits draw live; the sheet's
- *   Preview switch (off) shows the saved values; closing reverts
- * - drags (clones, proxies), quality levels, invisible elements skipped,
- *   this-client toggle, tear down
- *
- *   PLAYWRIGHT_PATH=… node test/render/volume-pixi.test.mjs [shot.png]
- */
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
-import { createRequire } from "node:module";
+// Volumetrics (scripts/volumes.js, merged from penumbra-volumes 0.5.0) in headless Chromium with PIXI 7 and a small
+// Foundry stand-in (game, canvas, Hooks):
+// - settings (volumes.*) + keybinding registered, API built
+// - one mesh per light with volumes on (point, spot, directional), none for lights with volumes off or spotlight
+//   targets; Spotlights / Directional not running → drawn as point lights; the standalone module's flags still read
+// - each mesh is masked and draws light inside its mask, nothing outside
+// - the light sheet gets a Volumetrics tab; edits draw live; the sheet's Preview switch (off) shows the saved values;
+//   closing reverts
+// - drags (clones, proxies), quality levels, invisible elements skipped, this-client toggle, tear down
+import { beforeAll, describe, expect, test } from "vitest";
+import { chromium, newPage, serve, shotPath, writeDataUrl } from "./browser.mjs";
 
-const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH ?? "playwright");
-const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
-const shot = process.argv[2];
-
-const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 1200, height: 600 } });
-page.on("console", m => { if (m.type() === "error") console.log("browser error:", m.text()); });
-page.on("pageerror", e => console.log("page error:", e.message));
-await page.route("http://test/**", route => {
-  const path = new URL(route.request().url()).pathname;
-  const file = path === "/pixi.js" ? join(root, "node_modules/pixi.js/dist/pixi.min.js") : join(root, path);
-  if (path === "/") return route.fulfill({ contentType: "text/html", body: "<!doctype html><body></body>" });
-  route.fulfill({ contentType: path.endsWith(".js") ? "text/javascript" : "text/plain", body: readFileSync(file) });
-});
-await page.goto("http://test/");
-await page.addScriptTag({ url: "http://test/pixi.js" });
-
-const result = await page.evaluate(async () => {
-  const checks = [];
-  const check = (name, ok, info) => checks.push({ name, ok: !!ok, info });
+const run = page => page.evaluate(async () => {
+  const r = {};
 
   // ---- Foundry stand-in ----
   const hooks = {};
@@ -126,36 +99,34 @@ const result = await page.evaluate(async () => {
     set value(v) { this._v = String(v); if (this._r) this._r.value = String(v); }
   });
 
-  const shared = await import("http://test/scripts/shared.js");
-  const V = await import("http://test/scripts/volumes.js");
+  const shared = await pageImport("http://test/scripts/shared.js");
+  const V = await pageImport("http://test/scripts/volumes.js");
   shared.registerGeneralSettings();
   V.registerSettings();
   V.init();
   shared.running.add("spot"); shared.running.add("directional"); shared.running.add("volumes");
   const api = V.ready();
-  check("settings (volumes.*)", ["enabled", "thisClient", "daylight", "defaultOn", "look"].every(k => `volumes.${k}` in registered) && !("volumes.quality" in registered) && "general.quality" in registered
-    && registered["volumes.enabled"].scope === "world" && registered["volumes.enabled"].requiresReload, Object.keys(registered));
-  check("keybinding (Shift+Alt+V)", !!keybindings.volumesToggle);
-  check("api", typeof api?.refresh === "function" && typeof api.getVolume === "function" && V.isActive());
+  r.settingKeys = Object.keys(registered);
+  r.enabledSetting = { scope: registered["volumes.enabled"].scope, requiresReload: registered["volumes.enabled"].requiresReload };
+  r.keybinding = !!keybindings.volumesToggle;
+  r.api = { refresh: typeof api.refresh, getVolume: typeof api.getVolume, active: V.isActive() };
   // 0.50.12: the air's colour as Foundry treats a light's colour: black or none untinted; Color Intensity tints, never dims.
   {
-    const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-6);
     const blue = [0, 0.48, 1];
-    check("air colour: none or black is white light", near(V.airColor(null, 0.5), [1, 1, 1]) && near(V.airColor([0, 0, 0], 0.5), [1, 1, 1]) && near(V.airColor([0, 0, 0], 1), [1, 1, 1]));
-    check("air colour: full colour at Intensity 0.5 and above, paler below", near(V.airColor(blue, 0.5), blue) && near(V.airColor(blue, 1), blue)
-      && near(V.airColor(blue, 0.25), [0.5, 0.74, 1]) && near(V.airColor(blue, 0), [1, 1, 1]), V.airColor(blue, 0.25));
+    r.air = { none: V.airColor(null, 0.5), black: V.airColor([0, 0, 0], 0.5), blackFull: V.airColor([0, 0, 0], 1),
+      blue05: V.airColor(blue, 0.5), blue1: V.airColor(blue, 1), blue025: V.airColor(blue, 0.25), blue0: V.airColor(blue, 0) };
   }
 
   Hooks.callAll("canvasReady");
   const rootC = iface.children[0];
-  check("root at the bottom of the interface", rootC?.name === "penumbra-volumes");
+  r.rootName = rootC.name;
   for (let i = 0; i < 3; i++) app.ticker.update(performance.now() + i * 500);
   app.render();
   const ids = api.diagnose().lights.filter(l => l.drawn).map(l => l.id).sort();
-  check("one mesh per light with volumes (the standalone module's flags still read)", JSON.stringify(ids) === JSON.stringify(["dir", "legacy", "point", "spot"]), ids);
-  check("each light's layer masked by its full-resolution shape", rootC.children.every(h => h.children[1]?.mask === h.children[0]));
-  check("default quality: medium (soft part in a reduced-resolution texture + full-resolution motes)", registered["general.quality"].default === "auto" && shared.qualityLevel() === 3
-    && rootC.children.every(h => h.children[1].children.length === 2 && h.children[1].children[0].texture && h.children[1].children[1].shader.program.fragmentSrc.includes("#define PART_MOTES 1")));
+  r.ids = ids;
+  r.masked = rootC.children.map(h => h.children[1].mask === h.children[0]);
+  r.defaultQuality = { setting: registered["general.quality"].default, level: shared.qualityLevel(),
+    layers: rootC.children.map(h => { const c = h.children[1].children; return c.length === 2 ? { n: 2, texture: !!c[0].texture, motes: c[1].shader.program.fragmentSrc.includes("#define PART_MOTES 1") } : { n: c.length }; }) };
 
   // The air's noise drifts with performance.now: comparisons hold the clock so their looks compare like with like.
   const holdClock = () => {
@@ -173,10 +144,7 @@ const result = await page.evaluate(async () => {
   };
   const bg = px(600, 560);
   const pointV = px(230, 300), spotV = px(640, 330), dirV = px(1050, 300);
-  check("dark outside masks", bg < 26, bg);
-  check("point light draws", pointV > bg + 4, pointV);
-  check("spot beam draws", spotV > bg + 4, spotV);
-  check("directional draws", dirV > bg + 4, dirV);
+  Object.assign(r, { bg, pointV, spotV, dirV });
 
   // 0.50.14: walls stop a spotlight's beam in the air (Foundry's edges; heights unknown here: full height).
   {
@@ -187,16 +155,14 @@ const result = await page.evaluate(async () => {
     const before = { far: px(640, 330), near: nearLamp() };
     canvas.edges = new Map([["wall.w1", { id: "wall.w1", type: "wall", light: 20, a: { x: 395, y: 319 }, b: { x: 695, y: 91 } }]]);
     api.refresh(); app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 16); app.render();
-    const walled = { far: px(640, 330), near: nearLamp(), walls: api.diagnose().lights.find(l => l.id === "spot")?.beamWalls };
+    const walled = { far: px(640, 330), near: nearLamp(), walls: api.diagnose().lights.find(l => l.id === "spot").beamWalls };
     canvas.edges = new Map([["wall.w1", { id: "wall.w1", type: "wall", light: 0, a: { x: 395, y: 319 }, b: { x: 695, y: 91 } }]]);
     api.refresh(); app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 16); app.render();
     const open = px(640, 330);
     releaseClock();
     delete canvas.edges;
     api.refresh(); app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 16); app.render();
-    check("a wall across a spotlight's beam: the air past it dark, before it kept", walled.far < bg + 3 && before.far > bg + 4 && Math.abs(walled.near - before.near) < 3 && walled.walls?.length === 1,
-      { before, walled, bg });
-    check("a wall that lets light through doesn't stop the beam", Math.abs(open - before.far) < 3, { open, before: before.far });
+    r.wall = { before, walled, open };
   }
 
   // 0.50.16: with token vision, volumes show within the tokens' lines of sight (not only where the floor is lit).
@@ -215,9 +181,7 @@ const result = await page.evaluate(async () => {
     canvas.visibility.tokenVision = false; delete canvas.effects;
     Hooks.callAll("sightRefresh"); app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 16); app.render();
     const back = px(640, 330);
-    check("token vision: volumes show within the line of sight (wider than the vision range), not outside it", seen.point > bg + 4 && seen.spot < bg + 3, seen);
-    check("token vision with no vision source: a player sees nothing, the GM (no token selected) everything; no token vision: everything again",
-      blind < bg + 3 && gmNone > bg + 4 && back > bg + 4, { blind, gmNone, back });
+    r.vision = { seen, blind, gmNone, back };
   }
 
   // 0.50.18: a token's art drawn after the Volumetrics layer (in its parent): the layer moves after it, so the air
@@ -233,8 +197,7 @@ const result = await page.evaluate(async () => {
     const order = api.diagnose().order;
     const rootAt = iface.children.findIndex(c => c.name === "penumbra-volumes");
     const over = px(220, 300), green = app.renderer.extract.pixels(undefined, new PIXI.Rectangle(220, 300, 1, 1));
-    check("a token mesh drawn after the air: the Volumetrics layer moves after it (air over the token)",
-      order?.moved && order.after === "TokenLayer" && rootAt === iface.children.indexOf(tokensLayer) + 1 && green[0] > 10, { order, rootAt, px: [...green] });
+    r.tokenMesh = { moved: order.moved, after: order.after, rootAt, layerAt: iface.children.indexOf(tokensLayer), green: green[0] };
     tokensLayer.destroy({ children: true }); delete canvas.tokens;
     void over;
   }
@@ -251,8 +214,7 @@ const result = await page.evaluate(async () => {
     const rootAt = iface.children.findIndex(c => c.name === "penumbra-volumes");
     const sightAt = iface.children.findIndex(c => c.name === "penumbra-volumes-sight");
     const p = app.renderer.extract.pixels(undefined, new PIXI.Rectangle(220, 300, 1, 1));
-    check("the token layer in the interface: the air goes after it (over token parts)", order?.after === "TokenLayer" && rootAt === iface.children.indexOf(layer) + 1
-      && (sightAt === -1 || sightAt === rootAt + 1) && p[0] > 10, { order, rootAt, sightAt, px: [...p] });
+    r.tokenLayer = { after: order.after, rootAt, layerAt: iface.children.indexOf(layer), sightAt, red: p[0] };
     iface.removeChild(layer); layer.destroy({ children: true }); delete canvas.tokens;
   }
   // 0.50.21: over a token the air is lessened by its silhouette: 15% of a token in the air shows through; a token
@@ -277,23 +239,19 @@ const result = await page.evaluate(async () => {
     const back = air(640, 330);
     for (const t of [tp, ts]) stage.removeChild(t.mesh);
     releaseClock();
-    const r = (v, f) => v / Math.max(f, 1e-3);
-    check("a token in the air: 15% of it shows through (the air over it at ~85%)",
-      r(inAir.point, full.point) > 0.78 && r(inAir.point, full.point) < 0.92 && r(inAir.spot, full.spot) > 0.78 && r(inAir.spot, full.spot) < 0.92, { full, inAir });
-    check("a token flying above a spotlight's beam: no air over it; without tokens: the air back", r(over, full.spot) < 0.08 && Math.abs(back - full.spot) < 2, { over, back, full });
+    r.tokenAir = { full, inAir, over, back };
     // 0.50.27: a white token in the air is lit by it (brighter than the air over a black one).
     const tw = mk(230, 300, 0); tw.mesh.tint = 0xffffff;
     canvas.tokens = { placeables: [tw] };
     const litW = air(230, 300);
     delete canvas.tokens; stage.removeChild(tw.mesh);
-    check("a token in the air is lit by it: a white one brighter than the air over a black one", litW > inAir.point + 8, { litW, black: inAir.point });
+    r.tokenLit = { litW, black: inAir.point };
     // Under a beam (it passes over the token's head): the air over it; in it: the same; above it: none.
     const e = { beam: { inner: 0.2, outer: 0.3, axis: [0, 0, -1], h: 400 }, floorZ: 0, mesh: { shader: { uniforms: { uOrigin: [0, 0] } } } };
     const ppu = shared.pxPerUnit();
     const lampFt = 400 / ppu;
     const under = V.beamOver(e, 60, 0, lampFt * 0.3), aside = V.beamOver(e, 400, 0, lampFt * 0.3), inside = V.beamCoverage(e, 0, 0, 0, lampFt * 0.3);
-    check("a beam over a token's head counts (beamOver), not one off to the side; straight under the lamp it's in it",
-      under > 0.5 && aside === 0 && inside > 0.9, { under, aside, inside, ppu });
+    r.beamOver = { under, aside, inside };
     tex.destroy(true);
   }
   // The token art drawn into a texture (a group not rendered in place) that a sprite later in the interface shows:
@@ -311,8 +269,7 @@ const result = await page.evaluate(async () => {
     app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 16);
     const order = api.diagnose().order;
     const rootAt = iface.children.findIndex(c => c.name === "penumbra-volumes");
-    check("token art shown through a render texture: the layer goes after what shows it",
-      order?.moved && order.after === "ShowsPrimary" && rootAt === iface.children.indexOf(show) + 1 && Array.isArray(api.diagnose().stage), order);
+    r.renderTexture = { moved: order.moved, after: order.after, rootAt, showAt: iface.children.indexOf(show), stage: api.diagnose().stage };
     iface.removeChild(show); show.destroy(); stage.removeChild(group); group.renderTexture.destroy(true); group.destroy({ children: true }); delete canvas.tokens;
   }
 
@@ -334,15 +291,14 @@ const result = await page.evaluate(async () => {
     canvas.visibility = { tokenVision: false }; delete canvas.effects; delete canvas.dimensions.rect;
     Hooks.callAll("sightRefresh"); app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 16); app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 16); app.render();
     const back = px(200, 300, 8);
-    check("sight as Foundry draws it (sight lines all lit): air over unlit floor in sight, none in a cut strip or outside sight; Foundry's parts left as they were",
-      seen.open > bg + 4 && seen.strip < bg + 3 && seen.outside < bg + 3 && seen.tex && restored && back > bg + 4, { seen, restored, back, bg });
+    r.sight = { seen, restored, back };
   }
 
   // Spotlights and Directional not running: those lights are drawn as point lights.
   shared.running.delete("spot"); shared.running.delete("directional");
   api.refresh();
   const kinds = api.diagnose().lights.filter(l => l.drawn).map(l => l.kind);
-  check("spot / directional off: still drawn, as points", kinds.length === 4 && kinds.every(k => k === "point"), kinds);
+  r.kinds = kinds;
   shared.running.add("spot"); shared.running.add("directional");
   api.refresh();
 
@@ -374,90 +330,89 @@ const result = await page.evaluate(async () => {
   el.addEventListener("click", ev => { const a = ev.target.closest("[data-action=tab]"); if (a) sheet.changeTab(a.dataset.tab, a.dataset.group); });
   Hooks.callAll("renderAmbientLightConfig", sheet, el);
   const navs = [...el.querySelectorAll("nav > [data-tab]")].map(a => a.dataset.tab);
-  check("Volumetrics tab next to Light Animation", JSON.stringify(navs) === JSON.stringify(["basic", "animation", "volumes", "advanced"]), navs);
+  r.navs = navs;
   const sec = el.querySelector(".pv-tab");
-  check("tab section after the animation section, in the form", sec?.previousElementSibling?.dataset.tab === "animation" && sec.dataset.group === "sheet" && el.contains(sec));
+  r.section = { previousTab: sec.previousElementSibling.dataset.tab, group: sec.dataset.group, inForm: el.contains(sec) };
   const F = n => sec.querySelector(`[name="flags.penumbra.volumes.${n}"]`);
-  check("fields named after flags.penumbra.volumes: overall, falloff, distance, source blur / glow, 3 x 4 per element",
-    F("enabled") && F("brightness") && F("falloff")?.options.length === 6 && F("distance") && F("sourceBlur") && F("sourceGlow")
-    && ["rays", "motes", "mist"].every(k => ["brightness", "density", "scale", "drift"].every(f => F(`${k}.${f}`))));
+  r.fields = Object.fromEntries(["enabled", "brightness", "falloff", "distance", "sourceBlur", "sourceGlow",
+    ...["rays", "motes", "mist"].flatMap(k => ["brightness", "density", "scale", "drift"].map(f => `${k}.${f}`))].map(n => [n, !!F(n)]));
+  r.falloffOptions = F("falloff").options.length;
   const text = el.querySelector(".pv-tab").textContent + el.querySelector('nav [data-tab="volumes"]').textContent
     + [...el.querySelectorAll(".pv-tab [data-tooltip], .pv-tab option, .pv-tab [placeholder]")].map(n => (n.dataset.tooltip ?? "") + n.textContent + (n.placeholder ?? "")).join(" ");
-  check("all labels translated (no raw keys)", !/PENUMBRA|Volumes\./.test(text), text.match(/\S*PENUMBRA\S*/g));
-  check("tab titled Volumetrics", el.querySelector('nav [data-tab="volumes"]').textContent.trim() === "Volumetrics");
+  r.labelText = text;
+  r.tabTitle = el.querySelector('nav [data-tab="volumes"]').textContent.trim();
   el.querySelector('nav [data-tab="volumes"]').click();
-  check("clicking the tab shows it (core's changeTab)", sec.classList.contains("active") && sheet.tabGroups.sheet === "volumes");
+  r.tabClick = { active: sec.classList.contains("active"), group: sheet.tabGroups.sheet };
 
   // ---- Real time: edits draw on the next frame, no Update, no hooks ----
-  check("plain light: off by default", !F("enabled").checked);
+  r.plainEnabled = F("enabled").checked;
   F("enabled").checked = true; F("enabled").dispatchEvent(new Event("change", { bubbles: true }));
   tick();
-  check("live: enabling draws at once", !!diag("plain"));
+  r.enableDraws = !!diag("plain");
   // A light with no look of its own uses the defaults: the look's fields show them, locked.
-  check("Use defaults: ticked for a light without its own look, look locked", F("useDefaults")?.checked && F("brightness").disabled && F("rays.brightness").disabled
-    && sec.classList.contains("pv-defaults") && !F("enabled").disabled);
+  r.useDefaults = { checked: F("useDefaults").checked, brightnessDisabled: F("brightness").disabled, raysDisabled: F("rays.brightness").disabled,
+    locked: sec.classList.contains("pv-defaults"), enabledDisabled: F("enabled").disabled };
   F("useDefaults").checked = false; F("useDefaults").dispatchEvent(new Event("change", { bubbles: true }));
-  check("Use defaults off: the look's fields are its own (editable), starting from the defaults", !F("brightness").disabled && !F("rays.brightness").disabled && !sec.classList.contains("pv-defaults")
-    && String(F("rays.brightness").value) === String(diag("plain")?.volume.rays.brightness));
+  r.ownLook = { brightnessDisabled: F("brightness").disabled, raysDisabled: F("rays.brightness").disabled, locked: sec.classList.contains("pv-defaults"),
+    field: String(F("rays.brightness").value), drawn: String(diag("plain").volume.rays.brightness) };
   F("falloff").value = "inverseSquare"; F("falloff").dispatchEvent(new Event("change", { bubbles: true }));
   F("distance").value = "10"; F("distance").dispatchEvent(new Event("input", { bubbles: true }));
   tick();
-  check("live: falloff and distance (10 units = 200 px)", diag("plain")?.falloff === 5 && diag("plain")?.distance === 200, diag("plain"));
+  r.liveFalloff = diag("plain");
   for (const k of ["rays", "motes", "mist"]) { F(`${k}.brightness`).value = "0"; F(`${k}.brightness`).dispatchEvent(new Event("input", { bubbles: true })); }
   tick();
-  check("live: all three elements at 0 hides it", !diag("plain"));
+  r.zeroDrawn = !!diag("plain");
   F("rays.brightness").value = "2"; F("rays.brightness").dispatchEvent(new Event("input", { bubbles: true }));
   tick();
-  check("live: per-element value reaches the light", diag("plain")?.volume.rays.brightness === 2 && diag("plain")?.volume.mist.brightness === 0);
+  r.perElement = diag("plain");
 
   // A slider moved with no events at all reaching us (the range-picker keeps them): read every frame.
   const rp = F("mist.brightness");
-  check("sliders are core range-pickers here", rp.tagName === "RANGE-PICKER" && !!rp.querySelector("input[type=range]"));
+  r.rangePicker = { tag: rp.tagName, slider: !!rp.querySelector("input[type=range]") };
   rp.querySelector("input[type=range]").value = "1.5";
   tick();
-  check("live: a slider still being dragged (no events, value not committed) is drawn", diag("plain")?.volume.mist.brightness === 1.5, diag("plain")?.volume.mist);
+  r.dragged = diag("plain");
 
   // An element too faint to see is sent as 0 (its noise is skipped).
   rp.querySelector("input[type=range]").value = "0.005";
   tick();
   const fu = rootC.children.map(uniformsOf).find(u => u.uKind === 0 && Math.abs(u.uRays[0] - 2) < 1e-6);
-  check("an invisible element (brightness 0.005) is skipped in the shader", fu && fu.uMist[0] === 0, fu && [...fu.uMist]);
+  r.invisible = fu ? { mist0: fu.uMist[0] } : null;
   rp.querySelector("input[type=range]").value = "1.5";
 
   F("sourceBlur").value = "1.5"; F("rays.density").value = "2.5"; F("motes.scale").value = "6";
   tick();
   const pu = rootC.children.map(uniformsOf).find(u => u.uKind === 0 && Math.abs(u.uRays[0] - 2) < 1e-6);
-  check("live: source blur (px), density 2.5 and scale 6 reach the shader", pu && Math.round(pu.uBlur) === 150 && Math.abs(pu.uRays[1] - 2.5) < 1e-6 && Math.abs(pu.uMotes[2] - 6) < 1e-6, pu && { blur: pu.uBlur, rays: [...pu.uRays], motes: [...pu.uMotes] });
-  check("tint fields per element, fan row dimmed off directional", ["rays", "motes", "mist"].every(k => F(`${k}.tint`)) && F("fan")?.closest(".form-group").classList.contains("pv-na"));
+  r.shaderLook = pu ? { blur: pu.uBlur, raysDensity: pu.uRays[1], motesScale: pu.uMotes[2] } : null;
+  r.tintFields = { rays: !!F("rays.tint"), motes: !!F("motes.tint"), mist: !!F("mist.tint"), fanDimmed: F("fan").closest(".form-group").classList.contains("pv-na") };
   F("mist.tint").value = "#0000ff"; tick();
   const tu = rootC.children.map(uniformsOf).find(u => u.uKind === 0 && Math.abs(u.uRays[0] - 2) < 1e-6);
-  check("live: mist tint reaches the shader, rays keep the light's colour", tu && [...tu.uTintF].join() === "0,0,1,1" && tu.uTintR[3] === 0, tu && { f: [...tu.uTintF], r: [...tu.uTintR] });
+  r.mistTint = tu ? { mist: [...tu.uTintF].join(), raysAlpha: tu.uTintR[3] } : null;
   F("mist.tint").value = ""; tick();
   el.querySelector('[name="config.color"]').value = "#00ff00";
   tick();
-  check("live: the sheet's unsaved colour is drawn", JSON.stringify(diag("plain")?.color) === "[0,255,0]", diag("plain")?.color);
+  r.unsavedColor = diag("plain");
 
   // The sheet's Preview switch off (light-config.js): the light shows its saved values (here: volumes off).
   Hooks.callAll("penumbraSheetPreview", lights[2].document, false);
   tick();
-  check("Preview off: drawn from the saved values (this light: no volumes saved)", !diag("plain"));
+  r.previewOffDrawn = !!diag("plain");
   Hooks.callAll("penumbraSheetPreview", lights[2].document, true);
   tick();
-  check("Preview on: the sheet's values again", !!diag("plain") && JSON.stringify(diag("plain")?.color) === "[0,255,0]");
+  r.previewOn = diag("plain");
   el.querySelector('[name="config.color"]').value = "#ffaa55";
 
   // A partial re-render (core replaces the nav part): tab comes back, section and unsaved values kept.
   el.querySelector("nav").innerHTML = navHTML.replace('class="active"', "");
   Hooks.callAll("renderAmbientLightConfig", sheet, el);
-  check("re-render keeps one tab, still active, unsaved values kept",
-    el.querySelectorAll('nav [data-tab="volumes"]').length === 1 && el.querySelector('nav [data-tab="volumes"]').classList.contains("active")
-    && el.querySelectorAll(".pv-tab").length === 1 && String(F("rays.brightness").value) === "2");
+  r.rerender = { tabs: el.querySelectorAll('nav [data-tab="volumes"]').length, active: el.querySelector('nav [data-tab="volumes"]').classList.contains("active"),
+    sections: el.querySelectorAll(".pv-tab").length, rays: String(F("rays.brightness").value) };
 
   sheet.changeTab("basic", "sheet");
-  check("switching back hides the tab", !sec.classList.contains("active"));
+  r.switchedBackActive = sec.classList.contains("active");
   Hooks.callAll("closeAmbientLightConfig", sheet);
   tick();
-  check("closing without saving reverts", !diag("plain") && !api.diagnose().openSheets.length);
+  r.closed = { drawn: !!diag("plain"), openSheets: api.diagnose().openSheets.length };
   el.remove();
 
   // ---- Defaults: world look → scene look → light (Use defaults / own look) ----
@@ -467,14 +422,14 @@ const result = await page.evaluate(async () => {
   const own = mkDoc({ penumbra: { volumes: { enabled: true, brightness: 3, rays: { brightness: 0.5 } } } });
   const forced = mkDoc({ penumbra: { volumes: { enabled: true, useDefaults: true, brightness: 3 } } });
   await game.settings.set("penumbra", "volumes.look", { brightness: 2, mist: { brightness: 4 } });
-  check("world look: a light without its own look takes it (Enabled stays its own)", T.volumeOf(usesDef).brightness === 2 && T.volumeOf(usesDef).mist.brightness === 4 && T.volumeOf(usesDef).enabled === true);
-  check("a light with its own look keeps it", T.volumeOf(own).brightness === 3 && T.volumeOf(own).mist.brightness !== 4);
-  check("Use defaults ticked on a light with its own look: the defaults win", T.volumeOf(forced).brightness === 2);
+  r.worldLook = { brightness: T.volumeOf(usesDef).brightness, mist: T.volumeOf(usesDef).mist.brightness, enabled: T.volumeOf(usesDef).enabled };
+  r.ownLookKept = { brightness: T.volumeOf(own).brightness, mist: T.volumeOf(own).mist.brightness };
+  r.forcedBrightness = T.volumeOf(forced).brightness;
   canvas.scene.flags = { penumbra: { volumesLook: { brightness: 1.25 } } };
-  check("scene look over the world's (per key)", T.volumeOf(usesDef).brightness === 1.25 && T.volumeOf(usesDef).mist.brightness === 4);
+  r.sceneLook = { brightness: T.volumeOf(usesDef).brightness, mist: T.volumeOf(usesDef).mist.brightness };
   canvas.scene.flags = {};
   const offDef = mkDoc({ penumbra: { volumes: { enabled: false } } });
-  check("a light using defaults that's off stays off", T.volumeOf(offDef).enabled === false);
+  r.offEnabled = T.volumeOf(offDef).enabled;
 
   // Save as world / scene default from a tab.
   const el2 = document.createElement("form");
@@ -488,27 +443,27 @@ const result = await page.evaluate(async () => {
     unsetFlag: async (m, k) => { delete sceneFlags[m]?.[k]; } };
   Hooks.callAll("renderAmbientLightConfig", { document: ownLight.document, tabGroups: {} }, el2);
   const sec2 = el2.querySelector(".pv-tab");
-  check("a light with its own look: Use defaults unticked, look editable", !sec2.querySelector('[name="flags.penumbra.volumes.useDefaults"]').checked && !sec2.querySelector('[name="flags.penumbra.volumes.brightness"]').disabled);
+  r.ownSheet = { useDefaults: sec2.querySelector('[name="flags.penumbra.volumes.useDefaults"]').checked, brightnessDisabled: sec2.querySelector('[name="flags.penumbra.volumes.brightness"]').disabled };
   sec2.querySelector(".pv-save-world").click();
   await new Promise(r => setTimeout(r, 0));
   const wl = settings.get("volumes.look");
-  check("Save as world default: the tab's look (not Enabled / Use defaults)", wl.brightness === 3.5 && wl.motes?.brightness === 0.7 && !("enabled" in wl) && !("useDefaults" in wl) && toasts.length > 0, wl);
+  r.savedWorld = { look: wl, toasts: toasts.length };
   sec2.querySelector(".pv-save-scene").click();
   await new Promise(r => setTimeout(r, 0));
-  check("Save as scene default: on the light's scene", sceneFlags.penumbra?.volumesLook?.brightness === 3.5);
+  r.savedScene = structuredClone(sceneFlags);
   const ub = sec2.querySelector('[name="flags.penumbra.volumes.useDefaults"]');
   sec2.querySelector('[name="flags.penumbra.volumes.brightness"]').value = "0.4";
   ub.checked = true; ub.dispatchEvent(new Event("change", { bubbles: true }));
-  check("ticking Use defaults shows the defaults, locked", sec2.querySelector('[name="flags.penumbra.volumes.brightness"]').disabled && Number(sec2.querySelector('[name="flags.penumbra.volumes.brightness"]').value) === 3.5);
+  r.ticked = { disabled: sec2.querySelector('[name="flags.penumbra.volumes.brightness"]').disabled, value: Number(sec2.querySelector('[name="flags.penumbra.volumes.brightness"]').value) };
   ub.checked = false; ub.dispatchEvent(new Event("change", { bubbles: true }));
-  check("unticking brings back what the light had in the tab", Number(sec2.querySelector('[name="flags.penumbra.volumes.brightness"]').value) === 0.4);
+  r.unticked = Number(sec2.querySelector('[name="flags.penumbra.volumes.brightness"]').value);
 
   // Scene config part: shows whether the scene has its own look; Clear drops it.
   const sceneBox = V.buildSceneSection(ownLight.document.parent, { row: (l, h, c) => `<div class="pn-row">${l}${c}</div>`, button: (cls, i, l) => `<button type="button" class="${cls}">${l}</button>` });
-  check("scene part: this scene's own look, with a button to drop it", !!sceneBox.querySelector(".pn-scene-clear"));
+  r.sceneClearButton = !!sceneBox.querySelector(".pn-scene-clear");
   sceneBox.querySelector(".pn-scene-clear").click();
   await new Promise(r => setTimeout(r, 0));
-  check("Clear drops the scene's look", !sceneFlags.penumbra?.volumesLook && !sceneBox.querySelector(".pn-scene-clear"));
+  r.cleared = { look: sceneFlags.penumbra.volumesLook, button: !!sceneBox.querySelector(".pn-scene-clear") };
   Hooks.callAll("closeAmbientLightConfig", { document: ownLight.document });
   el2.remove();
   await game.settings.set("penumbra", "volumes.look", {});
@@ -516,7 +471,7 @@ const result = await page.evaluate(async () => {
   const tel = document.createElement("form");
   tel.innerHTML = `<nav class="tabs">${navHTML}</nav><section class="tab" data-group="sheet" data-tab="animation"></section>`;
   Hooks.callAll("renderAmbientLightConfig", { document: lights[4].document, tabGroups: {} }, tel);
-  check("no tab on spotlight targets", !tel.querySelector(".pv-tab, nav [data-tab=volumes]"));
+  r.targetTab = !!tel.querySelector(".pv-tab, nav [data-tab=volumes]");
 
   // ---- Dragging: core's drag clone (with _original) is drawn while the original's light is off ----
   const spot = lights[3];
@@ -527,12 +482,12 @@ const result = await page.evaluate(async () => {
   canvas.lighting.preview.addChild(Object.assign(new PIXI.Container(), clone));
   Hooks.callAll("refreshAmbientLight", clone);   // as Foundry does for a drag clone
   tick();
-  check("drag: the volume follows the clone", JSON.stringify(diag("spot")?.origin) === "[520,140]", { before, now: diag("spot") });
+  r.drag = diag("spot");
   canvas.lighting.preview.removeChildren();
   spot.lightSource.active = true;
   Hooks.callAll("destroyAmbientLight", clone); Hooks.callAll("lightingRefresh");
   tick();
-  check("drop: back to the saved light", JSON.stringify(diag("spot")?.origin) === JSON.stringify(before));
+  r.drop = { before, now: diag("spot") };
 
   // A drag clone with no light of its own: drawn as a proxy, the saved light's shape moved to the clone.
   const point = lights[0];
@@ -541,15 +496,15 @@ const result = await page.evaluate(async () => {
   Hooks.callAll("refreshAmbientLight", ghost);
   tick();
   const pd = diag("point");
-  check("drag without a preview light: proxy at the clone's place", pd?.from === "proxy" && JSON.stringify(pd.origin) === "[260,330]", pd);
+  r.proxy = pd;
   canvas.lighting.preview.removeChildren(); Hooks.callAll("destroyAmbientLight", ghost); tick();
-  check("proxy gone after the drop", diag("point")?.from === "saved" && JSON.stringify(diag("point")?.origin) === "[200,300]", diag("point"));
+  r.proxyGone = diag("point");
 
   // Saved update turning a light off (flags changed in place, as updateSource does).
   lights[0].document.flags.penumbra.volumes.enabled = false;
   Hooks.callAll("updateAmbientLight", lights[0].document, { flags: { penumbra: { volumes: { enabled: false } } } });
   tick();
-  check("saved change applies", !diag("point"));
+  r.savedChangeDrawn = !!diag("point");
   lights[0].document.flags.penumbra.volumes.enabled = true;
   Hooks.callAll("updateAmbientLight", lights[0].document, { flags: { penumbra: { volumes: { enabled: true } } } });
   tick(2); app.render();
@@ -559,17 +514,17 @@ const result = await page.evaluate(async () => {
   // Two frames: the soft part is redrawn every other frame (Quality's `every`), so one frame may show the last one.
   app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 3000); tick(); app.render();
   const dayV = px(230, 300);
-  check("daylight dims volumes", dayV < pointV, { dayV, pointV });
+  r.dayV = dayV;
   canvas.environment.darknessLevel = 1;
   app.ticker.update(performance.now() + 3500); app.render();
 
   // This-client toggle (setting and Shift+Alt+V).
   await game.settings.set("penumbra", "volumes.thisClient", false);
   app.ticker.update(performance.now() + 4000);
-  check("client toggle hides", rootC.visible === false);
+  r.toggleVisible = rootC.visible;
   keybindings.volumesToggle.onDown();
   app.ticker.update(performance.now() + 4500); app.render();
-  check("Shift+Alt+V shows it again, with a notice", rootC.visible === true && settings.get("volumes.thisClient") === true && /Volumetrics on/.test(toasts.at(-1) ?? ""), toasts);
+  r.keyToggle = { visible: rootC.visible, setting: settings.get("volumes.thisClient"), toast: toasts.at(-1) };
 
   // ---- Quality levels: a light cut by a straight wall stays sharp at every level ----
   const half = []; for (let i = 0; i <= 32; i++) { const a = Math.PI / 2 + Math.PI * i / 32; half.push(480 + 90 * Math.cos(a), 300 + 90 * Math.sin(a)); }
@@ -581,16 +536,13 @@ const result = await page.evaluate(async () => {
   lights.splice(0, lights.length, wallLight);
   const edge = () => { app.render(); return { inside: px(477, 300, 1), outside: px(483, 300, 1), bg: px(360, 420, 1) }; };
   const LEVEL = { high: "5", medium: "3", low: "1" };
+  r.levels = {};
   for (const q of ["high", "medium", "low"]) {
     await game.settings.set("penumbra", "general.quality", LEVEL[q]);
     tick(2);
     const e = edge(), dl = api.diagnose().lights;
     const w = dl.find(l => l.id === "wall" && l.drawn);
-    check(`${q}: wall cut sharp at full resolution (inside ${e.inside.toFixed(0)}, outside ${e.outside.toFixed(0)}, bg ${e.bg.toFixed(0)})`,
-      e.inside > e.bg + 8 && Math.abs(e.outside - e.bg) < 2, e);
-    // 0.17.0: the top level renders at half resolution, medium and low at a quarter.
-    const [lo, hi] = q === "high" ? [80, 112] : [48, 64];
-    check(`${q}: soft part in a ${q === "high" ? "half" : "quarter"}-resolution texture (${w.texture})`, w.texture && w.texture[0] >= lo && w.texture[0] <= hi, w.texture);
+    r.levels[q] = { edge: e, texture: w.texture };
   }
   lights.splice(0, lights.length, ...saved);
   await game.settings.set("penumbra", "general.quality", "auto");
@@ -602,24 +554,340 @@ const result = await page.evaluate(async () => {
     stage.pivot.set(keep.px + 300, keep.py + 100); stage.scale.set(2, 2);   // panned and zoomed, not rendered yet
     const vr = V._test.viewRect(), scr = app.renderer.screen;
     const want = [keep.px + 300 - keep.x / 2, keep.py + 100 - keep.y / 2, scr.width / 2, scr.height / 2];
-    check("view rect: the view now, not the last rendered frame", vr && vr.every((v, i) => Math.abs(v - want[i]) < 1e-6), { vr, want });
+    r.viewRect = { vr, want };
     stage.pivot.set(keep.px, keep.py); stage.scale.set(keep.sx, keep.sy);
   }
   const dataUrl = app.view.toDataURL("image/png");
   Hooks.callAll("canvasTearDown");
-  check("tear down", iface.children.length === 0);
-  return { checks, dataUrl };
+  r.tearDown = iface.children.length;
+  return { r, dataUrl };});
+
+let r;
+beforeAll(async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await newPage(browser, { viewport: { width: 1200, height: 600 } });
+    await serve(page, "http://test", "<!doctype html><body></body>");
+    await page.goto("http://test/");
+    await page.addScriptTag({ url: "http://test/pixi.js" });
+    const result = await run(page);
+    r = result.r;
+    const out = shotPath("penumbra-volume-pixi.png");
+    if (out) writeDataUrl(out, result.dataUrl);
+  } finally {
+    await browser.close();
+  }
 });
 
-if (shot) {
-  const { writeFileSync } = await import("node:fs");
-  writeFileSync(shot, Buffer.from(result.dataUrl.split(",")[1], "base64"));
-}
-await browser.close();
-let failed = 0;
-for (const c of result.checks) {
-  if (!c.ok) failed++;
-  console.log(`${c.ok ? "ok" : "FAIL"} - ${c.name}${c.ok ? "" : ` ${JSON.stringify(c.info)}`}`);
-}
-console.log(failed ? `volume pixi: ${failed} FAILED` : `volume pixi: ${result.checks.length} passed`);
-process.exit(failed ? 1 : 0);
+const near = (a, b, eps = 1e-6) => a.forEach((v, i) => expect(Math.abs(v - b[i])).toBeLessThan(eps));
+const ratio = (v, f) => v / Math.max(f, 1e-3);
+
+test("settings (volumes.*)", () => {
+  for (const k of ["enabled", "thisClient", "daylight", "defaultOn", "look"]) expect(r.settingKeys, k).toContain(`volumes.${k}`);
+  expect(r.settingKeys).not.toContain("volumes.quality");
+  expect(r.settingKeys).toContain("general.quality");
+  expect(r.enabledSetting.scope).toBe("world");
+  expect(r.enabledSetting.requiresReload).toBeTruthy();
+});
+test("keybinding (Shift+Alt+V)", () => {
+  expect(r.keybinding).toBe(true);
+});
+test("api", () => {
+  expect(r.api).toEqual({ refresh: "function", getVolume: "function", active: true });
+});
+test("air colour: none or black is white light", () => {
+  near(r.air.none, [1, 1, 1]);
+  near(r.air.black, [1, 1, 1]);
+  near(r.air.blackFull, [1, 1, 1]);
+});
+test("air colour: full colour at Intensity 0.5 and above, paler below", () => {
+  const blue = [0, 0.48, 1];
+  near(r.air.blue05, blue);
+  near(r.air.blue1, blue);
+  near(r.air.blue025, [0.5, 0.74, 1]);
+  near(r.air.blue0, [1, 1, 1]);
+});
+test("root at the bottom of the interface", () => {
+  expect(r.rootName).toBe("penumbra-volumes");
+});
+test("one mesh per light with volumes (the standalone module's flags still read)", () => {
+  expect(r.ids).toEqual(["dir", "legacy", "point", "spot"]);
+});
+test("each light's layer masked by its full-resolution shape", () => {
+  expect(r.masked).not.toContain(false);
+});
+test("default quality: medium (soft part in a reduced-resolution texture + full-resolution motes)", () => {
+  expect(r.defaultQuality.setting).toBe("auto");
+  expect(r.defaultQuality.level).toBe(3);
+  for (const l of r.defaultQuality.layers) expect(l).toEqual({ n: 2, texture: true, motes: true });
+});
+test("dark outside masks", () => {
+  expect(r.bg).toBeLessThan(26);
+});
+test("point light draws", () => {
+  expect(r.pointV).toBeGreaterThan(r.bg + 4);
+});
+test("spot beam draws", () => {
+  expect(r.spotV).toBeGreaterThan(r.bg + 4);
+});
+test("directional draws", () => {
+  expect(r.dirV).toBeGreaterThan(r.bg + 4);
+});
+test("a wall across a spotlight's beam: the air past it dark, before it kept", () => {
+  const { before, walled } = r.wall;
+  expect(walled.far).toBeLessThan(r.bg + 3);
+  expect(before.far).toBeGreaterThan(r.bg + 4);
+  expect(Math.abs(walled.near - before.near)).toBeLessThan(3);
+  expect(walled.walls).toHaveLength(1);
+});
+test("a wall that lets light through doesn't stop the beam", () => {
+  expect(Math.abs(r.wall.open - r.wall.before.far)).toBeLessThan(3);
+});
+test("token vision: volumes show within the line of sight (wider than the vision range), not outside it", () => {
+  expect(r.vision.seen.point).toBeGreaterThan(r.bg + 4);
+  expect(r.vision.seen.spot).toBeLessThan(r.bg + 3);
+});
+test("token vision with no vision source: a player sees nothing, the GM (no token selected) everything; no token vision: everything again", () => {
+  expect(r.vision.blind).toBeLessThan(r.bg + 3);
+  expect(r.vision.gmNone).toBeGreaterThan(r.bg + 4);
+  expect(r.vision.back).toBeGreaterThan(r.bg + 4);
+});
+test("a token mesh drawn after the air: the Volumetrics layer moves after it (air over the token)", () => {
+  const t = r.tokenMesh;
+  expect(t.moved).toBeTruthy();
+  expect(t.after).toBe("TokenLayer");
+  expect(t.rootAt).toBe(t.layerAt + 1);
+  expect(t.green).toBeGreaterThan(10);
+});
+test("the token layer in the interface: the air goes after it (over token parts)", () => {
+  const t = r.tokenLayer;
+  expect(t.after).toBe("TokenLayer");
+  expect(t.rootAt).toBe(t.layerAt + 1);
+  expect(t.sightAt === -1 || t.sightAt === t.rootAt + 1, `sight layer at ${t.sightAt}, root at ${t.rootAt}`).toBe(true);
+  expect(t.red).toBeGreaterThan(10);
+});
+test("a token in the air: 15% of it shows through (the air over it at ~85%)", () => {
+  const { full, inAir } = r.tokenAir;
+  expect(ratio(inAir.point, full.point)).toBeGreaterThan(0.78);
+  expect(ratio(inAir.point, full.point)).toBeLessThan(0.92);
+  expect(ratio(inAir.spot, full.spot)).toBeGreaterThan(0.78);
+  expect(ratio(inAir.spot, full.spot)).toBeLessThan(0.92);
+});
+test("a token flying above a spotlight's beam: no air over it; without tokens: the air back", () => {
+  const { full, over, back } = r.tokenAir;
+  expect(ratio(over, full.spot)).toBeLessThan(0.08);
+  expect(Math.abs(back - full.spot)).toBeLessThan(2);
+});
+test("a token in the air is lit by it: a white one brighter than the air over a black one", () => {
+  expect(r.tokenLit.litW).toBeGreaterThan(r.tokenLit.black + 8);
+});
+test("a beam over a token's head counts (beamOver), not one off to the side; straight under the lamp it's in it", () => {
+  expect(r.beamOver.under).toBeGreaterThan(0.5);
+  expect(r.beamOver.aside).toBe(0);
+  expect(r.beamOver.inside).toBeGreaterThan(0.9);
+});
+test("token art shown through a render texture: the layer goes after what shows it", () => {
+  const t = r.renderTexture;
+  expect(t.moved).toBeTruthy();
+  expect(t.after).toBe("ShowsPrimary");
+  expect(t.rootAt).toBe(t.showAt + 1);
+  expect(Array.isArray(t.stage)).toBe(true);
+});
+test("sight as Foundry draws it (sight lines all lit): air over unlit floor in sight, none in a cut strip or outside sight; Foundry's parts left as they were", () => {
+  const { seen } = r.sight;
+  expect(seen.open).toBeGreaterThan(r.bg + 4);
+  expect(seen.strip).toBeLessThan(r.bg + 3);
+  expect(seen.outside).toBeLessThan(r.bg + 3);
+  expect(seen.tex).toBeTruthy();
+  expect(r.sight.restored).toBe(true);
+  expect(r.sight.back).toBeGreaterThan(r.bg + 4);
+});
+test("spot / directional off: still drawn, as points", () => {
+  expect(r.kinds).toEqual(["point", "point", "point", "point"]);
+});
+test("Volumetrics tab next to Light Animation", () => {
+  expect(r.navs).toEqual(["basic", "animation", "volumes", "advanced"]);
+});
+test("tab section after the animation section, in the form", () => {
+  expect(r.section).toEqual({ previousTab: "animation", group: "sheet", inForm: true });
+});
+test("fields named after flags.penumbra.volumes: overall, falloff, distance, source blur / glow, 3 x 4 per element", () => {
+  for (const [name, found] of Object.entries(r.fields)) expect(found, name).toBe(true);
+  expect(r.falloffOptions).toBe(6);
+});
+test("all labels translated (no raw keys)", () => {
+  expect(r.labelText).not.toMatch(/PENUMBRA|Volumes\./);
+});
+test("tab titled Volumetrics", () => {
+  expect(r.tabTitle).toBe("Volumetrics");
+});
+test("clicking the tab shows it (core's changeTab)", () => {
+  expect(r.tabClick).toEqual({ active: true, group: "volumes" });
+});
+test("plain light: off by default", () => {
+  expect(r.plainEnabled).toBe(false);
+});
+test("live: enabling draws at once", () => {
+  expect(r.enableDraws).toBe(true);
+});
+test("Use defaults: ticked for a light without its own look, look locked", () => {
+  expect(r.useDefaults).toEqual({ checked: true, brightnessDisabled: true, raysDisabled: true, locked: true, enabledDisabled: false });
+});
+test("Use defaults off: the look's fields are its own (editable), starting from the defaults", () => {
+  expect(r.ownLook.brightnessDisabled).toBe(false);
+  expect(r.ownLook.raysDisabled).toBe(false);
+  expect(r.ownLook.locked).toBe(false);
+  expect(r.ownLook.field).toBe(r.ownLook.drawn);
+});
+test("live: falloff and distance (10 units = 200 px)", () => {
+  expect(r.liveFalloff.falloff).toBe(5);
+  expect(r.liveFalloff.distance).toBe(200);
+});
+test("live: all three elements at 0 hides it", () => {
+  expect(r.zeroDrawn).toBe(false);
+});
+test("live: per-element value reaches the light", () => {
+  expect(r.perElement.volume.rays.brightness).toBe(2);
+  expect(r.perElement.volume.mist.brightness).toBe(0);
+});
+test("sliders are core range-pickers here", () => {
+  expect(r.rangePicker).toEqual({ tag: "RANGE-PICKER", slider: true });
+});
+test("live: a slider still being dragged (no events, value not committed) is drawn", () => {
+  expect(r.dragged.volume.mist.brightness).toBe(1.5);
+});
+test("an invisible element (brightness 0.005) is skipped in the shader", () => {
+  expect(r.invisible.mist0).toBe(0);
+});
+test("live: source blur (px), density 2.5 and scale 6 reach the shader", () => {
+  expect(Math.round(r.shaderLook.blur)).toBe(150);
+  expect(Math.abs(r.shaderLook.raysDensity - 2.5)).toBeLessThan(1e-6);
+  expect(Math.abs(r.shaderLook.motesScale - 6)).toBeLessThan(1e-6);
+});
+test("tint fields per element, fan row dimmed off directional", () => {
+  expect(r.tintFields).toEqual({ rays: true, motes: true, mist: true, fanDimmed: true });
+});
+test("live: mist tint reaches the shader, rays keep the light's colour", () => {
+  expect(r.mistTint.mist).toBe("0,0,1,1");
+  expect(r.mistTint.raysAlpha).toBe(0);
+});
+test("live: the sheet's unsaved colour is drawn", () => {
+  expect(r.unsavedColor.color).toEqual([0, 255, 0]);
+});
+test("Preview off: drawn from the saved values (this light: no volumes saved)", () => {
+  expect(r.previewOffDrawn).toBe(false);
+});
+test("Preview on: the sheet's values again", () => {
+  expect(r.previewOn).toBeTruthy();
+  expect(r.previewOn.color).toEqual([0, 255, 0]);
+});
+test("re-render keeps one tab, still active, unsaved values kept", () => {
+  expect(r.rerender).toEqual({ tabs: 1, active: true, sections: 1, rays: "2" });
+});
+test("switching back hides the tab", () => {
+  expect(r.switchedBackActive).toBe(false);
+});
+test("closing without saving reverts", () => {
+  expect(r.closed.drawn).toBe(false);
+  expect(r.closed.openSheets).toBe(0);
+});
+test("world look: a light without its own look takes it (Enabled stays its own)", () => {
+  expect(r.worldLook).toEqual({ brightness: 2, mist: 4, enabled: true });
+});
+test("a light with its own look keeps it", () => {
+  expect(r.ownLookKept.brightness).toBe(3);
+  expect(r.ownLookKept.mist).not.toBe(4);
+});
+test("Use defaults ticked on a light with its own look: the defaults win", () => {
+  expect(r.forcedBrightness).toBe(2);
+});
+test("scene look over the world's (per key)", () => {
+  expect(r.sceneLook).toEqual({ brightness: 1.25, mist: 4 });
+});
+test("a light using defaults that's off stays off", () => {
+  expect(r.offEnabled).toBe(false);
+});
+test("a light with its own look: Use defaults unticked, look editable", () => {
+  expect(r.ownSheet).toEqual({ useDefaults: false, brightnessDisabled: false });
+});
+test("Save as world default: the tab's look (not Enabled / Use defaults)", () => {
+  const { look } = r.savedWorld;
+  expect(look.brightness).toBe(3.5);
+  expect(look.motes.brightness).toBe(0.7);
+  expect(look).not.toHaveProperty("enabled");
+  expect(look).not.toHaveProperty("useDefaults");
+  expect(r.savedWorld.toasts).toBeGreaterThan(0);
+});
+test("Save as scene default: on the light's scene", () => {
+  expect(r.savedScene.penumbra.volumesLook.brightness).toBe(3.5);
+});
+test("ticking Use defaults shows the defaults, locked", () => {
+  expect(r.ticked).toEqual({ disabled: true, value: 3.5 });
+});
+test("unticking brings back what the light had in the tab", () => {
+  expect(r.unticked).toBe(0.4);
+});
+test("scene part: this scene's own look, with a button to drop it", () => {
+  expect(r.sceneClearButton).toBe(true);
+});
+test("Clear drops the scene's look", () => {
+  expect(r.cleared.look).toBeFalsy();
+  expect(r.cleared.button).toBe(false);
+});
+test("no tab on spotlight targets", () => {
+  expect(r.targetTab).toBe(false);
+});
+test("drag: the volume follows the clone", () => {
+  expect(r.drag.origin).toEqual([520, 140]);
+});
+test("drop: back to the saved light", () => {
+  expect(r.drop.now.origin).toEqual(r.drop.before);
+});
+test("drag without a preview light: proxy at the clone's place", () => {
+  expect(r.proxy.from).toBe("proxy");
+  expect(r.proxy.origin).toEqual([260, 330]);
+});
+test("proxy gone after the drop", () => {
+  expect(r.proxyGone.from).toBe("saved");
+  expect(r.proxyGone.origin).toEqual([200, 300]);
+});
+test("saved change applies", () => {
+  expect(r.savedChangeDrawn).toBe(false);
+});
+test("daylight dims volumes", () => {
+  expect(r.dayV).toBeLessThan(r.pointV);
+});
+test("client toggle hides", () => {
+  expect(r.toggleVisible).toBe(false);
+});
+test("Shift+Alt+V shows it again, with a notice", () => {
+  expect(r.keyToggle.visible).toBe(true);
+  expect(r.keyToggle.setting).toBe(true);
+  expect(r.keyToggle.toast).toMatch(/Volumetrics on/);
+});
+
+describe("quality levels: a light cut by a straight wall stays sharp at every level", () => {
+  // 0.17.0: the top level renders at half resolution, medium and low at a quarter.
+  for (const [q, [lo, hi]] of Object.entries({ high: [80, 112], medium: [48, 64], low: [48, 64] })) {
+    test(`${q}: wall cut sharp at full resolution`, () => {
+      const { inside, outside, bg } = r.levels[q].edge;
+      expect(inside).toBeGreaterThan(bg + 8);
+      expect(Math.abs(outside - bg)).toBeLessThan(2);
+    });
+    test(`${q}: soft part in a ${q === "high" ? "half" : "quarter"}-resolution texture`, () => {
+      const { texture } = r.levels[q];
+      expect(texture).toBeTruthy();
+      expect(texture[0]).toBeGreaterThanOrEqual(lo);
+      expect(texture[0]).toBeLessThanOrEqual(hi);
+    });
+  }
+});
+
+test("view rect: the view now, not the last rendered frame", () => {
+  const { vr, want } = r.viewRect;
+  expect(vr).toBeTruthy();
+  vr.forEach((v, i) => expect(Math.abs(v - want[i])).toBeLessThan(1e-6));
+});
+test("tear down", () => {
+  expect(r.tearDown).toBe(0);
+});
