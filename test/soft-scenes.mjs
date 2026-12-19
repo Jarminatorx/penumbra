@@ -1,4 +1,4 @@
-// Test scenes shared by soft-geometry.test.mjs and soft-shader.test.mjs.
+// Test scenes shared by test/unit/soft-geometry.test.js and test/render/soft-shader.test.js.
 // Walls: {ax, ay, bx, by, weight?, oneWay?}. Lights: {x, y, r (bulb), range}.
 
 export const wall = (ax, ay, bx, by, extra = {}) => ({ ax, ay, bx, by, ...extra });

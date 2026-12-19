@@ -140,7 +140,7 @@ beforeAll(async () => {
   enabledAtRegister = { ...registered["bounce.enabled"] };
   // Outdoor bounce off for the counts below (its own checks at the end).
   settings.set("bounce.outdoor", false);
-  // Bounce method: the light field by default (0.33); the checks below are the room planner's (bounce-field.test.mjs
+  // Bounce method: the light field by default (0.33); the checks below are the room planner's (test/render/bounce-field.test.js
   // covers the field on the GPU; its wiring is checked at the end).
   settings.set("bounce.method", "rooms");
   bounce.init();
@@ -748,7 +748,7 @@ describe("built on canvasReady", () => {
   });
 
   // Field mode (0.33): switching to it drops the room planner's lights; the field's inputs come from the same lights
-  // and walls (its GPU side: bounce-field.test.mjs).
+  // and walls (its GPU side: test/render/bounce-field.test.js).
   describe("field mode", () => {
     let before, after, lights, dirL, lamps, ws;
     beforeAll(async () => {

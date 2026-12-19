@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import * as geo from "../../scripts/bounce-geometry.js";
 import { parallelLitPolygon } from "../../scripts/directional-geometry.js";
-import { bigWalls } from "./bounce-big.test.mjs";
+import { bigWalls } from "../bounce-big-scene.mjs";
 
 const require = createRequire(import.meta.url);
 const Clipper = require("clipper-lib");

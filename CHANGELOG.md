@@ -2,6 +2,7 @@
 
 ## Unreleased
 - The unit tests are vitest tests: each check of the old Node scripts is a test or an expect, so a failure names the check and shows its diff, and one test can run alone. `npm test` runs 900 unit tests in about 13 s.
+- The render tests are vitest tests as well; the legacy runner (`test/legacy.js`) is gone. They write their pictures only when `PENUMBRA_SHOTS` names a folder. `npm test` runs 1341 tests in about 2 minutes.
 - e2e runs on foundry-test 0.2.1, which can log in to Foundry 14, against the shared world `foundry-test` (`npx foundry-test create-world`).
 - A world with no `penumbra-presets` folder yet no longer reports that your presets can't be read. Penumbra checks for the folder before browsing it.
 - The release zip no longer carries `test/`, `package.json` or `package-lock.json`. `node tools/release.mjs` builds it from an allowlist and fails if any of those, or any `node_modules` entry but `panel-kit`, gets in.

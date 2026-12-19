@@ -45,15 +45,17 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
   - `test/unit`: Node, Foundry stubbed.
   - `test/render`: PIXI pages in Chromium through Playwright.
   - `test/e2e`: a real headless Foundry through the `foundry-test` harness (`rune-goblin/foundry-test`, private).
-  - Shared fixtures stay in `test/`: `test/scenes/`, `test/soft-scenes.mjs` and `test/bounce-scene.mjs`.
+  - Shared fixtures stay in `test/`: `test/scenes/`, `test/soft-scenes.mjs`, `test/bounce-scene.mjs` and `test/bounce-big-scene.mjs`.
 - **Setup:**
   - `npm ci` installs the exact versions in `package-lock.json` (devDeps: vitest, @playwright/test, foundry-test, clipper-lib, earcut, pixi.js@7).
   - `npx playwright install chromium` for the render tests. It is pre-installed in the cloud workspace; set PLAYWRIGHT_PATH to override.
   - Node 22.
 - **Run everything:** `npm test` runs unit and render under vitest.
   - Unit tests are vitest files (`test/unit/*.test.js`); run one with `npx vitest run test/unit/<name>.test.js`. A suite with modes (`entry`, `spot-mock`) keeps its cases in `<name>-cases.js` and has one file per mode, because each file gets its own process and globals.
-  - The render suites still run through `test/legacy.js`, listed in `test/render/legacy.test.js`. Each can still run alone: `node test/render/<name>.mjs`.
-  - Shared fixtures: `test/bounce-scene.mjs` holds the Bounce test scene's walls, ray sweep and planner, for unit and render tests alike.
+  - Render tests are vitest files too (`test/render/*.test.js`), run the same way. `test/render/browser.mjs` holds what they share: Chromium with WebGL on SwiftShader, the routes that serve PIXI, ClipperLib and the repo, page logs, and the reload past a lost WebGL context.
+  - **Page code imports with `pageImport(url)`**, never `import()`: vitest rewrites `import()` everywhere in a test file, inside functions passed to `page.evaluate` too, and the page has no such helper. `newPage()` from `browser.mjs` installs `pageImport`.
+  - **Pictures:** with `PENUMBRA_SHOTS=<folder>`, the render tests write their contact sheets and renders there (`penumbra-bounce-field.png`, `light-config.png` and so on). Without it they write nothing. `VOLUME_TIME` sets volume-render's clock (default 7.3).
+  - Shared fixtures: `test/bounce-scene.mjs` holds the Bounce test scene's walls, ray sweep and planner; `test/bounce-big-scene.mjs` the big scene's.
   - **Stubs:** Penumbra reads settings and Foundry APIs directly, so a render test's stand-in must answer whatever the code reads (`core.performanceMode`, `foundry.utils.Color`, a document schema). A missing one shows up as a TypeError in the page, not as a skipped feature.
   - **WebGL:** SwiftShader sometimes hands out a context already lost at startup; `soft-pixi` reloads until the context is live. Pixel comparisons of the air hold `performance.now` (`holdClock` in `volume-pixi`), because its noise drifts with time.
 - **e2e:** `test/e2e/smoke.spec.js` checks that Penumbra loads, its Ambient Light panel opens, and no errors appear. It needs a licensed Foundry v14 and the shared world `foundry-test` (`npx foundry-test create-world` once per machine; `npx foundry-test setup --reset-world` after a rebuild). `TEST_FOUNDRY_PORT` moves it off 30005 when another repo's test Foundry holds that port. The `foundry-testing` skill (the `foundry` plugin, enabled in `.claude/settings.json`) has the details.
@@ -61,7 +63,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 - **Performance:** `node test/render/perf-bench.mjs` times the light field on a 144 × 96-square scene at each Quality (software GL: compare versions and parts, not frame times). Not part of `npm test`.
 - **Big bounce scene:**
   - `test/scenes/bounce-big.json` is written by `make-bounce-big.mjs`.
-  - `test/render/bounce-big.test.mjs` checks it (rotation flips, 1° steps, no creep, sealed room, lamp walk, L-room depth) and writes a contact-sheet PNG.
+  - `test/render/bounce-big.test.js` checks it (rotation flips, 1° steps, no creep, sealed room, lamp walk, L-room depth) and, with `PENUMBRA_SHOTS` set, writes a contact-sheet PNG.
   - `test/scenes/bounce-big-macro.js` builds the scene in Foundry. Paste it into a script macro and run it as GM. It needs Directional and Spotlights on.
 - None of the 0.24–0.33 features has been confirmed in Foundry yet beyond what the user reported.
 

@@ -1,6 +1,6 @@
 // Penumbra – Bounce big test scene. Paste into a Script macro and run it as GM.
 // Builds the scene from modules/penumbra/test/scenes/bounce-big.json (the layout Penumbra's
-// headless test bounce-big.test.mjs uses): a cave with a grate and doors, a turned room, an
+// headless test test/render/bounce-big.test.js uses): a cave with a grate and doors, a turned room, an
 // L-shaped room, a courtyard (10 ft walls), a slit hall, a room with a low (5 ft) side, a sealed
 // room, pillars and freestanding walls; one directional light, one spotlight, four point lights
 // (one 50 ft up over the courtyard). Needs Penumbra with Directional and Spotlights on, and Wall

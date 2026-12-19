@@ -954,7 +954,7 @@ const levelBottom = () => floorOf(canvas.level ?? null);
  *   scene-wide source would have counted as dim light everywhere). The rules
  *   side may come later.
  */
-// 0.35: judged against the user's Maya renders (test/bounce-look.mjs). The fill only lifts the shade (gain 1, was 3:
+// 0.35: judged against the user's Maya renders (test/render/bounce-look.mjs). The fill only lifts the shade (gain 1, was 3:
 // it was most of the blobby brightening); lit walls glow onto the floor in front of them (face), as if walls were
 // faceHeight squares tall (the glow halves that far out), added to the light and, × color, to its colour layer.
 // The 0.33–0.34 short glow field (nearGain, nearReach) is gone: lit walls replace it.
