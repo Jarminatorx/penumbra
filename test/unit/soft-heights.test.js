@@ -369,3 +369,29 @@ describe("the Wall Profile adapter", async () => {
     }
   });
 });
+
+// A lamp 20 ft up at (0, 0) and a 10 ft wall across y = 100 (x -50 to 50). The floor is shadowed from the wall to y = 200.
+describe("inPointShadow: a lamp's short-wall shadow (0.53.3)", () => {
+  const wall = { ax: -50, ay: 100, bx: 50, by: 100 };
+  const H = { lx: 0, ly: 0, H: 20, floor: 0, walls: [{ ...wall, top: 10, bottom: -Infinity }] };
+  const hang = { ...H, walls: [{ ...wall, top: Infinity, bottom: 8 }] };
+  test("the floor is shaded to twice the wall's distance", () => {
+    expect(soft.inPointShadow(H, 0, 150)).toBe(true);
+    expect(soft.inPointShadow(H, 0, 199)).toBe(true);
+    expect(soft.inPointShadow(H, 0, 201)).toBe(false);
+    expect(soft.inPointShadow(H, 0, 300, 0)).toBe(false);
+  });
+  test("before the wall and beside it: lit", () => {
+    expect(soft.inPointShadow(H, 0, 90)).toBe(false);
+    expect(soft.inPointShadow(H, 80, 150)).toBe(false);
+  });
+  test("at y = 150 the shadow's top is 5 ft: an eye above it is lit", () => {
+    expect(soft.inPointShadow(H, 0, 150, 4.9)).toBe(true);
+    expect(soft.inPointShadow(H, 0, 150, 5.1)).toBe(false);
+  });
+  test("under a wall hanging from 8 ft the floor is lit and the shadow starts above", () => {
+    expect(soft.inPointShadow(hang, 0, 150)).toBe(false);
+    expect(soft.inPointShadow(hang, 0, 150, 6)).toBe(true);
+    expect(soft.inPointShadow(hang, 0, 150, 1)).toBe(false);
+  });
+});

@@ -34,7 +34,7 @@ const toLight = Math.atan2(-travel.y, -travel.x) * 180 / Math.PI;
 const S = 0.1, dark = [0.06, 0.07, 0.1];
 
 const errors = [];
-let areaMs, planMs, glows, lit, res, near2, slant;
+let areaMs, planMs, glows, lit, res, near2, slant, capRes;
 
 describe("bounce simple look on the big scene", () => {
   beforeAll(async () => {
@@ -80,7 +80,7 @@ describe("bounce simple look on the big scene", () => {
         stage.addChild(new PIXI.Graphics().beginFill(hex(dark)).drawRect(0, 0, W, H).endFill());
         const geom = new PIXI.Geometry()
           .addAttribute("aVertexPosition", new Float32Array(buf.position), 2).addAttribute("aTint", new Float32Array(buf.tint), 3)
-          .addAttribute("aLift", new Float32Array(buf.lift), 1).addAttribute("aFade", new Float32Array(buf.fade), 4).addAttribute("aFlags", new Float32Array(buf.flags), 4)
+          .addAttribute("aLift", new Float32Array(buf.lift), 1).addAttribute("aFade", new Float32Array(buf.fade), 4).addAttribute("aFlags", new Float32Array(buf.flags), 4).addAttribute("aOwn", new Float32Array(buf.own), 4).addAttribute("aCap", new Float32Array(buf.cap), 1)
           .addIndex(buf.big ? new Uint32Array(buf.index) : new Uint16Array(buf.index));
         const shader = PIXI.Shader.from(SIMPLE_VERT, SIMPLE_FRAG, { uDark: new Float32Array(dark), uBright: new Float32Array([1, 1, 1]), uAdd: 0, uNear: nearTex, uNearRect: new Float32Array(nearRect), uNearSize: new Float32Array([near.w, near.h]), uNearAtlas: new Float32Array([near.w, near.h, 1]) });
         // Brightest wins, as in Foundry's illumination layer.
@@ -114,7 +114,7 @@ describe("bounce simple look on the big scene", () => {
         let seen = 0; for (let i = 0; i < seePx.length; i += 4) if (seePx[i] > 250) seen++;
         const canvas = r.extract.canvas(rt);
         return { png: canvas.toDataURL("image/png"), w, h, seen, px: [...px], wpx: w };
-      }, { W, H, S, dark, buf: { position: [...buf.position], tint: [...buf.tint], lift: [...buf.lift], fade: [...buf.fade], flags: [...buf.flags], index: [...buf.index], big: buf.index instanceof Uint32Array }, lit, lampLit, lampColor, sunColor, walls: cutWalls, near: { data: [...near.data], w: near.w, h: near.h }, nearRect: [rect.x, rect.y, grid.w * grid.cell, grid.h * grid.cell] });
+      }, { W, H, S, dark, buf: { position: [...buf.position], tint: [...buf.tint], lift: [...buf.lift], fade: [...buf.fade], flags: [...buf.flags], own: [...buf.own], cap: [...buf.cap], index: [...buf.index], big: buf.index instanceof Uint32Array }, lit, lampLit, lampColor, sunColor, walls: cutWalls, near: { data: [...near.data], w: near.w, h: near.h }, nearRect: [rect.x, rect.y, grid.w * grid.cell, grid.h * grid.cell] });
       // 0.51.6: the reach map never blends across a wall, even where the same area is on both sides (joined round the
       // wall's end). One area, a wall down the middle from the top to 800; light lands left of 400. Just right of the wall
       // the lift must be what's reached round its end (little), not half the lit side's.
@@ -132,7 +132,7 @@ describe("bounce simple look on the big scene", () => {
           const r = new PIXI.Renderer({ width: 250, height: 250 });
           const tex = PIXI.Texture.fromBuffer(new Uint8Array(nr.data), nr.aw, nr.ah, { scaleMode: PIXI.SCALE_MODES.NEAREST, alphaMode: PIXI.ALPHA_MODES.NPM });
           const geom = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(bf.position), 2).addAttribute("aTint", new Float32Array(bf.tint), 3)
-            .addAttribute("aLift", new Float32Array(bf.lift), 1).addAttribute("aFade", new Float32Array(bf.fade), 4).addAttribute("aFlags", new Float32Array(bf.flags), 4)
+            .addAttribute("aLift", new Float32Array(bf.lift), 1).addAttribute("aFade", new Float32Array(bf.fade), 4).addAttribute("aFlags", new Float32Array(bf.flags), 4).addAttribute("aOwn", new Float32Array(bf.own), 4).addAttribute("aCap", new Float32Array(bf.cap), 1)
             .addIndex(new Uint16Array(bf.index));
           const st = new PIXI.Container(); st.scale.set(0.25);
           st.addChild(new PIXI.Mesh(geom, PIXI.Shader.from(SIMPLE_VERT, SIMPLE_SEE_FRAG, { uNear: tex, uNearRect: new Float32Array(rect), uNearSize: new Float32Array([nr.w, nr.h]), uNearAtlas: new Float32Array([nr.aw, nr.ah, nr.cols]) })));
@@ -142,7 +142,7 @@ describe("bounce simple look on the big scene", () => {
           // The seeing shader gives lift × 40, clamped: compare raw lift via a dim lift instead.
           const at = (x, y) => px[(Math.floor(y / 4) * 250 + Math.floor(x / 4)) * 4] / 255;
           return { left: at(470, 100), right: at(530, 100), rightFar: at(700, 100) };
-        }, { bf: { position: [...bf.position], tint: [...bf.tint], lift: [...bf.lift], fade: [...bf.fade], flags: [...bf.flags], index: [...bf.index] }, nr: { data: [...at2.data], w: nr.w, h: nr.h, aw: at2.w, ah: at2.h, cols: at2.cols }, rect: [0, 0, gr.w * gr.cell, gr.h * gr.cell], areas: ar.length });
+        }, { bf: { position: [...bf.position], tint: [...bf.tint], lift: [...bf.lift], fade: [...bf.fade], flags: [...bf.flags], own: [...bf.own], cap: [...bf.cap], index: [...bf.index] }, nr: { data: [...at2.data], w: nr.w, h: nr.h, aw: at2.w, ah: at2.h, cols: at2.cols }, rect: [0, 0, gr.w * gr.cell, gr.h * gr.cell], areas: ar.length });
       })();
       // 0.52.2: along a slanted wall with the same area round its end, no sawtooth of the other side's light: just past the
       // wall the lift is the far side's (reached round the end), just before it the lit side's.
@@ -158,7 +158,7 @@ describe("bounce simple look on the big scene", () => {
           const r = new PIXI.Renderer({ width: 1000, height: 1000 });
           const tex = PIXI.Texture.fromBuffer(new Uint8Array(nr.data), nr.aw, nr.ah, { scaleMode: PIXI.SCALE_MODES.NEAREST, alphaMode: PIXI.ALPHA_MODES.NPM });
           const geom = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(bf.position), 2).addAttribute("aTint", new Float32Array(bf.tint), 3)
-            .addAttribute("aLift", new Float32Array(bf.lift), 1).addAttribute("aFade", new Float32Array(bf.fade), 4).addAttribute("aFlags", new Float32Array(bf.flags), 4)
+            .addAttribute("aLift", new Float32Array(bf.lift), 1).addAttribute("aFade", new Float32Array(bf.fade), 4).addAttribute("aFlags", new Float32Array(bf.flags), 4).addAttribute("aOwn", new Float32Array(bf.own), 4).addAttribute("aCap", new Float32Array(bf.cap), 1)
             .addIndex(new Uint16Array(bf.index));
           const st = new PIXI.Container();
           st.addChild(new PIXI.Mesh(geom, PIXI.Shader.from(SIMPLE_VERT, SIMPLE_SEE_FRAG, { uNear: tex, uNearRect: new Float32Array(rect), uNearSize: new Float32Array([nr.w, nr.h]), uNearAtlas: new Float32Array([nr.aw, nr.ah, nr.cols]) })));
@@ -173,7 +173,29 @@ describe("bounce simple look on the big scene", () => {
             for (let d = 2; d <= 30; d += 2) { const e = v(x, yw + d) - deep; if (e > leak) { leak = e; leakAt = x; } nearMin = Math.min(nearMin, v(x, yw - d)); }
           }
           return { leak, leakAt, nearMin };
-        }, { bf: { position: [...bf.position], tint: [...bf.tint], lift: [...bf.lift], fade: [...bf.fade], flags: [...bf.flags], index: [...bf.index] }, nr: { data: [...at2.data], w: nr.w, h: nr.h, aw: at2.w, ah: at2.h, cols: at2.cols }, rect: [0, 0, gr.w * gr.cell, gr.h * gr.cell] });
+        }, { bf: { position: [...bf.position], tint: [...bf.tint], lift: [...bf.lift], fade: [...bf.fade], flags: [...bf.flags], own: [...bf.own], cap: [...bf.cap], index: [...bf.index] }, nr: { data: [...at2.data], w: nr.w, h: nr.h, aw: at2.w, ah: at2.h, cols: at2.cols }, rect: [0, 0, gr.w * gr.cell, gr.h * gr.cell] });
+      })();
+      // A 1000 px square at lift 0.4. A lamp at its middle, bright 200 and dim 400 px, capped at 0.2; then no cap; then a flat cap with no lamp.
+      capRes = await (async () => {
+        const sq = [0, 0, 1000, 0, 1000, 1000, 0, 1000];
+        const mk = (cap, own) => simpleBuffers([{ polys: [sq], lift: 0.4, tint: [1, 1, 1], fade: [0, 0, 0, 0], near: 0, own, cap }], triangulate);
+        const bufs = [mk(0.2, [500, 500, 200, 400]), mk(0, [0, 0, 0, 0]), mk(0.2, [0, 0, 0, 0])]
+          .map(b => ({ position: [...b.position], tint: [...b.tint], lift: [...b.lift], fade: [...b.fade], flags: [...b.flags], own: [...b.own], cap: [...b.cap], index: [...b.index] }));
+        return page.evaluate(async bufs => {
+          const { SIMPLE_VERT, SIMPLE_FRAG } = await pageImport("http://test/scripts/bounce-simple.js");
+          const r = new PIXI.Renderer({ width: 100, height: 100, preserveDrawingBuffer: true, backgroundAlpha: 1 });
+          return bufs.map(b => {
+            const geom = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(b.position), 2).addAttribute("aTint", new Float32Array(b.tint), 3)
+              .addAttribute("aLift", new Float32Array(b.lift), 1).addAttribute("aFade", new Float32Array(b.fade), 4).addAttribute("aFlags", new Float32Array(b.flags), 4)
+              .addAttribute("aOwn", new Float32Array(b.own), 4).addAttribute("aCap", new Float32Array(b.cap), 1).addIndex(new Uint16Array(b.index));
+            const st = new PIXI.Container(); st.scale.set(0.1);
+            st.addChild(new PIXI.Mesh(geom, PIXI.Shader.from(SIMPLE_VERT, SIMPLE_FRAG, { uDark: new Float32Array([0, 0, 0]), uBright: new Float32Array([1, 1, 1]), uAdd: 0, uNear: PIXI.Texture.WHITE, uNearRect: new Float32Array([0, 0, 1, 1]), uNearSize: new Float32Array([1, 1]), uNearAtlas: new Float32Array([1, 1, 1]) })));
+            const rt = PIXI.RenderTexture.create({ width: 100, height: 100 });
+            r.render(st, { renderTexture: rt, clear: true });
+            const px = r.extract.pixels(rt), at = (x, y) => px[(Math.round(y / 10) * 100 + Math.round(x / 10)) * 4] / 255;
+            return { near: at(550, 500), dim: at(800, 500), past: at(950, 500) };
+          });
+        }, bufs);
       })();
     } finally {
       await browser.close();
@@ -222,5 +244,17 @@ describe("bounce simple look on the big scene", () => {
   test("the reach never blends across a wall with the same area round its end", () => {
     expect(near2.left, "just left").toBeGreaterThan(0.6);
     expect(near2.right, "just right").toBeLessThan(0.15);
+  });
+  test("a lamp's lift is capped by its own light: full cap in its bright zone, half in its dim zone, none past it (0.53.4)", () => {
+    const [capped] = capRes;
+    expect(capped.near).toBeCloseTo(0.2, 1);
+    expect(capped.dim).toBeCloseTo(0.1, 1);
+    expect(capped.past).toBeLessThan(0.02);
+  });
+  test("no cap leaves the lift as it was; a flat cap with no lamp is even", () => {
+    const [, none, flat] = capRes;
+    expect(none.near).toBeCloseTo(0.4, 1);
+    expect(none.dim).toBeCloseTo(0.4, 1);
+    expect(flat.dim).toBeCloseTo(0.2, 1);
   });
 });

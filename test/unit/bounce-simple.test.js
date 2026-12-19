@@ -1,7 +1,7 @@
 // scripts/bounce-simple.js (Bounce's Simple method)
 import { createRequire } from "node:module";
 import { beforeAll, describe, expect, test } from "vitest";
-import { simpleAreas, simplePlan, simpleLift, simpleBuffers, circlePoly, SIMPLE, simpleGrid, nearness, nearAtlas, planByCells, litCells, areaCells, withinMap, tintLift, doorOpenness, doorGlows, easeLifts, areaAt, DOOR, grownPolys, SEE_GROW } from "../../scripts/bounce-simple.js";
+import { simpleAreas, simplePlan, simpleLift, simpleBuffers, circlePoly, SIMPLE, simpleGrid, nearness, nearAtlas, planByCells, litCells, areaCells, withinMap, tintLift, doorOpenness, doorGlows, easeLifts, areaAt, DOOR, grownPolys, SEE_GROW, strengthCurve, spreadCurve, DEFAULT_SPREAD } from "../../scripts/bounce-simple.js";
 import * as geo from "../../scripts/bounce-geometry.js";
 
 const require = createRequire(import.meta.url);
@@ -425,5 +425,22 @@ describe("0.52.5: what tokens see reaches back out to the walls", () => {
     expect(holeArea(grown)).toBeLessThan(holeArea(left.polys));
     expect(holeArea(grown)).toBeGreaterThan(0);
     expect(grownPolys(left.polys, SEE_GROW, C), "cached").toBe(grown);
+  });
+});
+
+describe("Strength and Spread curves (0.53.5)", () => {
+  test("Strength: 0 to 1 on s squared, flat past 1", () => {
+    const [zero, tenth, third, half, one, two] = [0, 0.1, 0.3, 0.5, 1, 2].map(strengthCurve);
+    expect(zero).toBe(0);
+    expect(one).toBeCloseTo(SIMPLE.strengthMax, 9);
+    expect(two).toBe(one);
+    expect(third / one).toBeCloseTo(0.09, 9);
+    expect(tenth).toBeLessThan(third);
+    expect(third).toBeLessThan(half);
+  });
+  test("Spread: from its minimum to its maximum, the default a quarter of the way", () => {
+    expect(spreadCurve(0)).toBeCloseTo(SIMPLE.spreadMin, 9);
+    expect(spreadCurve(1)).toBeCloseTo(SIMPLE.spreadMax, 9);
+    expect(spreadCurve(DEFAULT_SPREAD)).toBeCloseTo(SIMPLE.spreadMin + 0.25 * (SIMPLE.spreadMax - SIMPLE.spreadMin), 9);
   });
 });

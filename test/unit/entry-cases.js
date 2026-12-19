@@ -157,7 +157,7 @@ export function entryTests(mode = "on") {
         "penumbra.spot.enabled", "penumbra.spot.visualize",
         "penumbra.directional.enabled",
         "penumbra.volumes.enabled", "penumbra.volumes.thisClient", "penumbra.volumes.daylight", "penumbra.volumes.defaultOn", "penumbra.volumes.look",
-        "penumbra.bounce.enabled", "penumbra.bounce.directional", "penumbra.bounce.spot", "penumbra.bounce.point", "penumbra.bounce.tokens", "penumbra.bounce.method", "penumbra.bounce.fieldFill", "penumbra.bounce.roomFill", "penumbra.bounce.fieldReach", "penumbra.bounce.fieldCap", "penumbra.bounce.fieldHue", "penumbra.bounce.litWalls", "penumbra.bounce.wallGlowHeight", "penumbra.bounce.wallGlowColour", "penumbra.bounce.fieldRoomReach", "penumbra.bounce.outdoor", "penumbra.bounce.strength", "penumbra.bounce.toe", "penumbra.bounce.floorBlend", "penumbra.bounce.spread"
+        "penumbra.bounce.enabled", "penumbra.bounce.directional", "penumbra.bounce.spot", "penumbra.bounce.point", "penumbra.bounce.tokens", "penumbra.bounce.method", "penumbra.bounce.fieldFill", "penumbra.bounce.roomFill", "penumbra.bounce.fieldReach", "penumbra.bounce.fieldCap", "penumbra.bounce.fieldHue", "penumbra.bounce.litWalls", "penumbra.bounce.wallGlowHeight", "penumbra.bounce.wallGlowColour", "penumbra.bounce.fieldRoomReach", "penumbra.bounce.outdoor", "penumbra.bounce.strength", "penumbra.bounce.toe", "penumbra.bounce.floorBlend", "penumbra.bounce.spread", "penumbra.bounce.sliders"
       ]);
     });
     test("Bounce: world toggle, on by default (out of experimental)", () => {
