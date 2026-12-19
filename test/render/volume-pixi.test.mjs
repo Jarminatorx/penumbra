@@ -157,6 +157,12 @@ const result = await page.evaluate(async () => {
   check("default quality: medium (soft part in a reduced-resolution texture + full-resolution motes)", registered["general.quality"].default === "auto" && shared.qualityLevel() === 3
     && rootC.children.every(h => h.children[1].children.length === 2 && h.children[1].children[0].texture && h.children[1].children[1].shader.program.fragmentSrc.includes("#define PART_MOTES 1")));
 
+  // The air's noise drifts with performance.now: comparisons hold the clock so their looks compare like with like.
+  const holdClock = () => {
+    const real = performance.now.bind(performance), held = real();
+    performance.now = () => held;
+    return () => { performance.now = real; };
+  };
   // Pixels: inside each light vs a dark spot outside every mask.
   const gl = app.renderer.gl;
   const px = (x, y, r = 30) => {
@@ -176,9 +182,7 @@ const result = await page.evaluate(async () => {
   {
     globalThis.CONST ??= { EDGE_SENSE_TYPES: { NONE: 0, LIMITED: 10, NORMAL: 20, PROXIMITY: 30, DISTANCE: 40 } };
     const nearLamp = () => px(495, 150, 12);
-    // The air's noise drifts with performance.now: hold the clock so the looks compare like with like.
-    const realNow = performance.now.bind(performance), frozen = realNow();
-    performance.now = () => frozen;
+    const releaseClock = holdClock();
     api.refresh(); app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 16); app.render();
     const before = { far: px(640, 330), near: nearLamp() };
     canvas.edges = new Map([["wall.w1", { id: "wall.w1", type: "wall", light: 20, a: { x: 395, y: 319 }, b: { x: 695, y: 91 } }]]);
@@ -187,7 +191,7 @@ const result = await page.evaluate(async () => {
     canvas.edges = new Map([["wall.w1", { id: "wall.w1", type: "wall", light: 0, a: { x: 395, y: 319 }, b: { x: 695, y: 91 } }]]);
     api.refresh(); app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 16); app.render();
     const open = px(640, 330);
-    performance.now = realNow;
+    releaseClock();
     delete canvas.edges;
     api.refresh(); app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 16); app.render();
     check("a wall across a spotlight's beam: the air past it dark, before it kept", walled.far < bg + 3 && before.far > bg + 4 && Math.abs(walled.near - before.near) < 3 && walled.walls?.length === 1,
@@ -261,6 +265,7 @@ const result = await page.evaluate(async () => {
       stage.addChildAt(m, 1);
       return { mesh: m, center: { x, y }, document: { elevation, height: 1 }, visible: true };
     };
+    const releaseClock = holdClock();
     const air = (x, y) => { for (let i = 0; i < 3; i++) app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 16); app.render(); return px(x, y, 6); };
     const tp = mk(230, 300, 0), ts = mk(640, 330, 0);
     const full = { point: air(230, 300), spot: air(640, 330) };
@@ -271,6 +276,7 @@ const result = await page.evaluate(async () => {
     delete canvas.tokens;
     const back = air(640, 330);
     for (const t of [tp, ts]) stage.removeChild(t.mesh);
+    releaseClock();
     const r = (v, f) => v / Math.max(f, 1e-3);
     check("a token in the air: 15% of it shows through (the air over it at ~85%)",
       r(inAir.point, full.point) > 0.78 && r(inAir.point, full.point) < 0.92 && r(inAir.spot, full.spot) > 0.78 && r(inAir.spot, full.spot) < 0.92, { full, inAir });
