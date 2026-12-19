@@ -32,10 +32,11 @@ export const SIMPLE = {
   minShare: 0.002,  // less of an area lit than this: no lift
   // 0.53.5: Strength and Spread are 0–1 on the sheet, read on a curve (s²): the subtle end gets most of the slider
   // (the user: 0–0.3 did nearly everything, past 1 nothing). 1 is a little past where the lift tops out.
-  strengthMax: 0.5,   // Strength 1 (0.5 by default since 0.53.6: 0.125)
+  strengthMax: 0.625, // Strength 1 (0.53.7: 25% more at the top, the user's ask; 0.5 by default: 0.156)
   spreadMax: 1,       // Spread 1: the lift halves every 4 squares × this (0.5 by default: every square)
+  spreadMin: 0.2,     // 0.53.7: Spread 0 still halves over 0.8 squares: shorter than the reach map's cells (half a square) showed as blobs
   edgeFirst: 2,       // 0.53.6: lamps and spotlights fade their lift into shadow this many times faster (edges first)
-  relCap: 0.5,      // 0.53.4: the most a light's bounce may lift, as a share of its own light there (a lamp: its bright
+  relCap: 0.625,     // 0.53.7: 25% more at the top (was 0.5)      // 0.53.4: the most a light's bounce may lift, as a share of its own light there (a lamp: its bright
                     // zone, half that in its dim zone, fading at its edge; × its Brightness): never brighter than the light
   circleSides: 48
 };
@@ -116,7 +117,7 @@ export function simplePlan({ areas, lit, walls, Clipper, circle = null }) {
 /** Strength (0–1, the sheet's) as the lift's own scale (0.53.5, SIMPLE.strengthMax × s²). */
 export const strengthCurve = s => SIMPLE.strengthMax * Math.min(1, Math.max(0, Number(s) || 0)) ** 2;
 /** Spread (0–1) as the reach's scale (× REACH.half squares to halve), never quite 0. */
-export const spreadCurve = s => Math.max(0.02, SIMPLE.spreadMax * Math.min(1, Math.max(0, Number(s) || 0)) ** 2);
+export const spreadCurve = s => SIMPLE.spreadMin + (SIMPLE.spreadMax - SIMPLE.spreadMin) * Math.min(1, Math.max(0, Number(s) || 0)) ** 2;
 export const DEFAULT_SPREAD = 0.5;
 
 /** The lift for a lit share at a light's Strength and Brightness gain. */

@@ -348,6 +348,9 @@ function previewLocally(session, name, value) {
   // A setting that changes only how the light looks (colour, brightness, Light Grading, animation, volumetrics):
   // rebuilt at full quality (no drag-quality shadow masks, which then snapped back: the flicker), and Bounce
   // waits for the save.
+  // 0.53.7: a light's Bounce look (Strength, Spread, Colour, Dim light, Lift): Bounce plans again at once; the light
+  // itself is the same (rebuilding it, and waiting for that, was most of a second's lag on the sliders).
+  if (/^flags\.penumbra\.bounce\.(strength|spread|floorBlend|dim|toe)$/.test(name) && bounce.lookChanged?.()) return true;
   if (LOOK_ONLY.test(name)) {
     try {
       lookOnlyChange(() => {

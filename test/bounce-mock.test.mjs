@@ -651,6 +651,15 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
     check(st.entries.filter(e => e.light === "AmbientLight.dir").every(e => e.spread === 1 && e.nearMap === m2), "simple: a light's own Spread, in its own reach map (on its curve)");
   }
   delete dirDoc.flags.penumbra.bounce.spread;
+  // 0.53.7: a sheet's Bounce slider (lookChanged): planned and shown at once, no glide.
+  {
+    dirDoc.flags.penumbra.bounce.strength = 0.9;
+    bounce.lookChanged();
+    await new Promise(r => setTimeout(r, 30));
+    const mine = [...st.shown.values()].filter(v => v.entry.light === "AmbientLight.dir");
+    check(mine.length > 0 && mine.every(v => v.cur === v.target), `a sheet's Bounce slider shows at once (${mine.map(v => `${v.cur.toFixed(3)}/${v.target.toFixed(3)}`).join(" ")})`);
+    delete dirDoc.flags.penumbra.bounce.strength;
+  }
   api.refresh();
   check(api.diagnose().simple.doors.length === aw.doors.length, `simple: diagnose lists the doors and how open (${JSON.stringify(api.diagnose().simple.doors)})`);
   check(api.diagnose().simple?.seen === true, "simple: diagnose says it's seen");

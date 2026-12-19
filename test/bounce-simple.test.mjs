@@ -239,8 +239,8 @@ check(areaMs < 3000 && planMs < 3000, "big scene: worked out in seconds at most"
 {
   const sc = [0, 0.1, 0.3, 0.5, 1, 2].map(strengthCurve), pc = [0, 0.3, DEFAULT_SPREAD, 1].map(spreadCurve);
   check(sc[0] === 0 && Math.abs(sc[4] - SIMPLE.strengthMax) < 1e-9 && sc[5] === sc[4] && Math.abs(sc[2] / sc[4] - 0.09) < 1e-9 && sc[1] < sc[2] && sc[2] < sc[3]
-    && pc[0] > 0 && Math.abs(pc[3] - SIMPLE.spreadMax) < 1e-9 && Math.abs(pc[2] - 0.25 * SIMPLE.spreadMax) < 1e-9,
-    `Strength and Spread on their curves: 0–1, s² (0.3 is 9% of 1), past 1 the same, Spread never 0 (${sc.map(v => v.toFixed(3))} / ${pc.map(v => v.toFixed(3))})`);
+    && Math.abs(pc[0] - SIMPLE.spreadMin) < 1e-9 && Math.abs(pc[3] - SIMPLE.spreadMax) < 1e-9 && Math.abs(pc[2] - (SIMPLE.spreadMin + 0.25 * (SIMPLE.spreadMax - SIMPLE.spreadMin))) < 1e-9,
+    `Strength and Spread on their curves: 0–1, s² (0.3 is 9% of 1), past 1 the same, Spread from a little over a reach cell (no blobs) (${sc.map(v => v.toFixed(3))} / ${pc.map(v => v.toFixed(3))})`);
 }
 // 0.53.5: a lamp's short-wall shadows aren't lit ground for its bounce (bounce.js unlitShadows).
 {

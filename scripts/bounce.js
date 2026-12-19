@@ -192,6 +192,17 @@ export function registerSettings() {
   range("floorBlend", geo.DEFAULTS.floorBlend, 1, 0.05);
   // Light field: how far bounce spreads, × the built-in reaches (the fill's 3 squares, the glow's 1.4).
   range("spread", DEFAULT_SPREAD, 1, 0.01);
+  // 0.53.7: Strength and Spread moved to 0–1 (0.53.5) with new defaults (0.5): a world's saved values from before
+  // (0.6 and 1) are set to the new defaults once, by the GM.
+  game.settings.register(MODULE_ID, S("sliders"), { scope: "world", config: false, type: Number, default: 0 });
+  Hooks.once("ready", async () => {
+    try {
+      if (!game.user?.isGM || game.settings.get(MODULE_ID, S("sliders")) >= 1) return;
+      await game.settings.set(MODULE_ID, S("strength"), geo.DEFAULTS.strength);
+      await game.settings.set(MODULE_ID, S("spread"), DEFAULT_SPREAD);
+      await game.settings.set(MODULE_ID, S("sliders"), 1);
+    } catch (err) { console.error(`${MODULE_ID} | bounce | couldn't reset the Strength / Spread defaults`, err); }
+  });
 }
 
 /* -------------------------------------------- */
@@ -613,6 +624,17 @@ function waitForWalls() {
     forgetRegions();
     schedule();
   }, Math.max(16, wallsBusyFor()) + 20);
+}
+
+/**
+ * 0.53.7: a light's Bounce look changed on its sheet (Strength, Spread, Colour, Dim light): planned at once and shown
+ * at once (no wait, no glide), nothing else rebuilt. Returns false when Bounce isn't running.
+ */
+export function lookChanged() {
+  if (!active) return false;
+  if (simpleMode()) simpleState.instant = true;
+  schedule(0);
+  return true;
 }
 
 function schedule(gap = throttle()) {
@@ -1858,13 +1880,15 @@ function setNearTexture(order) {
 function setTargets(list) {
   simpleState.entries = list;
   const shown = simpleState.shown, keys = new Set();
+  // 0.53.7: a sheet's Bounce slider shows at once (no glide: it read as a second's lag); lights and doors still glide.
+  const now = simpleState.instant; simpleState.instant = false;
   for (const e of list) {
     keys.add(e.key);
     const s = shown.get(e.key);
-    if (s) { s.entry = e; s.target = e.lift; s.span = e.lift - s.cur; }
-    else shown.set(e.key, { cur: 0, target: e.lift, span: e.lift, entry: e });
+    if (s) { s.entry = e; s.target = e.lift; s.span = e.lift - s.cur; if (now) { s.cur = e.lift; s.span = 0; } }
+    else shown.set(e.key, { cur: now ? e.lift : 0, target: e.lift, span: now ? 0 : e.lift, entry: e });
   }
-  for (const [k, s] of shown) if (!keys.has(k)) { s.target = 0; s.span = -s.cur; if (s.cur <= 0) shown.delete(k); }
+  for (const [k, s] of shown) if (!keys.has(k)) { s.target = 0; s.span = -s.cur; if (now) s.cur = 0; if (s.cur <= 0) shown.delete(k); }
   buildSimple();
 }
 
