@@ -31,8 +31,10 @@ One shared repo, `rune-goblin/foundry-test`, holds the Playwright e2e harness as
 - Point the generic and PF2e templates at the package and the plugin, and remove their harness files and `.claude/skills` copies.
 
 ## Later, not in this plan
-- Migrate the seven modules that hold a harness copy, and Wall Profile, when each is next worked on.
-- Run e2e in CI with a Foundry Docker image and a license secret.
+- Migrate the seven modules that hold a harness copy when each is next worked on. Wall Profile moved to the package in wall-profile#1.
+- Per-system test worlds (pf2e, Mothership) built by `create-world`, for modules that depend on a system. Penumbra, Slow Doors and Wall Profile need none: they test on Simple Worldbuilding.
+
+e2e stays local: run it before pushing a release, and CI runs the unit tests.
 
 ## Context for a new session
 - Generic template: `/Users/mark/Documents/repos/runegoblin/modules/runegoblin-foundrytemplate-generic` (harness in `playwright.config.ts`, `src/tests/e2e/`, `scripts/setup-test-env.ts`, `scripts/start-test-env.sh`; skill in `.claude/skills/foundry-module/`, testing in `references/testing.md`).
