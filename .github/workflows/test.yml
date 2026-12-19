@@ -15,17 +15,11 @@ jobs:
         with:
           node-version: 24
 
-      # panel-kit and foundry-test are private rune-goblin repos, which the job's own token can't read.
-      - name: Read access to rune-goblin packages
-        env:
-          TOKEN: ${{ secrets.RUNE_GOBLIN_READ_TOKEN }}
+      # npm fetches github: dependencies over SSH and the runner has no key; the repos are public, so https works.
+      - name: Fetch git dependencies over https
         run: |
-          if [ -z "$TOKEN" ]; then
-            echo "::error::Add a RUNE_GOBLIN_READ_TOKEN secret: a token that can read rune-goblin/panel-kit and rune-goblin/foundry-test."
-            exit 1
-          fi
-          for from in "ssh://git@github.com/" "git@github.com:" "https://github.com/"; do
-            git config --global --add url."https://x-access-token:${TOKEN}@github.com/".insteadOf "$from"
+          for from in "ssh://git@github.com/" "git@github.com:"; do
+            git config --global --add url."https://github.com/".insteadOf "$from"
           done
 
       - run: npm install

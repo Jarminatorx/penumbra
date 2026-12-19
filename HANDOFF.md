@@ -55,7 +55,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
   - New tests are vitest files (`*.test.js`), such as `test/unit/release.test.js`. When you next change an older suite, move it to vitest and drop it from its list.
   - **Failing since the guards removal (2026-12-19):** `gobo`, `soft-pixi` and `volume-pixi` in render, and `light-config` on some runs. Their stubs lack what the code now reads directly: `game.settings` in gobo, and settings objects in the page for the others (`quality()` comes back undefined in light-config).
 - **e2e:** `test/e2e/smoke.spec.js` checks that Penumbra loads, its Ambient Light panel opens, and no errors appear. It needs a licensed Foundry v14 and a test world: `TEST_WORLD=<world> npm run test:e2e`. The `foundry-testing` skill (the `foundry` plugin, enabled in `.claude/settings.json`) has the details.
-- **CI:** `.github/workflows/test.yml` runs `npm test` on every push. It needs the `RUNE_GOBLIN_READ_TOKEN` secret (read access to `rune-goblin/panel-kit` and `rune-goblin/foundry-test`).
+- **CI:** `.github/workflows/test.yml` runs `npm test` on every push.
 - **Performance:** `node test/render/perf-bench.mjs` times the light field on a 144 × 96-square scene at each Quality (software GL: compare versions and parts, not frame times). Not part of `npm test`.
 - **Big bounce scene:**
   - `test/scenes/bounce-big.json` is written by `make-bounce-big.mjs`.
