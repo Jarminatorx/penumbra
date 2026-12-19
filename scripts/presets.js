@@ -226,10 +226,12 @@ let cache = null;
 export async function userPresets({ fresh = false } = {}) {
   if (cache && !fresh) return cache;
   try {
-    // Look before fetching: a world with no presets of its own yet has no file, and a 404 is
-    // logged by the browser however it's caught. (Browsing needs the File Browser permission;
-    // without it, just try the fetch.)
+    // Look before fetching: a world with no presets of its own yet has no folder or file, and
+    // browsing a missing folder throws, as a 404 is logged by the browser however it's caught.
+    // (Browsing needs the File Browser permission; without it, just try the fetch.)
     if (game.user.can("FILES_BROWSE")) {
+      const root = await filePicker().browse("data", "");
+      if (!root.dirs.some(d => decodeURIComponent(String(d)).replace(/\/$/, "") === DIR)) { cache = []; return cache; }
       const listed = await filePicker().browse("data", DIR);
       if (!listed.files.some(f => decodeURIComponent(String(f)).endsWith(`/${FILE}`) || String(f) === FILE)) { cache = []; return cache; }
     }
