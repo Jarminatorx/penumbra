@@ -46,7 +46,7 @@
  */
 import { MODULE_ID, lightKind, wrapPath, softHooks, applyFilterLevel, errorOnce } from "./shared.js";
 import { projMap, goboShaderFor, setGoboUniforms } from "./projection.js";
-import * as fx from "../kit/fx.js";
+import * as fx from "../node_modules/panel-kit/fx.js";
 import { kit } from "./panel.js";
 import { goboPreview, setPanelRows } from "./gobo-preview.js";
 

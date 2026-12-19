@@ -15,7 +15,7 @@
  */
 import { MODULE_ID, lightKind, errorOnce } from "./shared.js";
 import { kit } from "./panel.js";
-import * as fx from "../kit/fx.js";
+import * as fx from "../node_modules/panel-kit/fx.js";
 import { slideToFloor, goboConfig, placedFrame, motionAt, zoomFrame, directionalGoboFrame, flatFrame, omniStretch, goboPixels, preparePixels, blurFraction, coreScale, GOBO_DEFAULTS, FLAT_SQUARES, EDGE_BAND } from "./gobo.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.Gobo.Preview.${k}`);

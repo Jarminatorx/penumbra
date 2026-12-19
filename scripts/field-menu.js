@@ -28,7 +28,7 @@ import * as bounce from "./bounce.js";
 import { DEFAULTS as VOLUME_DEFAULTS } from "./volume-geometry.js";
 import { kit } from "./panel.js";
 import { GOBO_DEFAULTS } from "./gobo.js";
-import { FX_DEFAULTS } from "../kit/fx.js";
+import { FX_DEFAULTS } from "../node_modules/panel-kit/fx.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.FieldMenu.${k}`);
 const F = (k, d) => game.i18n.format(`PENUMBRA.FieldMenu.${k}`, d);

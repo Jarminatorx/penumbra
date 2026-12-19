@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- The panel kit is the `panel-kit` npm package, loaded from `node_modules/panel-kit/`; the `kit/` folder is gone. Run `npm install` after pulling. The release zip carries `node_modules/panel-kit/`.
+
 ## 0.54.0
 - Default Wall Height moved to Wall Profile; set it again there.
 - A wall with no top and no bottom now counts Default Wall Height from its level's floor. Before, it counted from the light's floor (a token light's elevation).

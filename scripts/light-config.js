@@ -56,8 +56,8 @@ import { kit } from "./panel.js";
 export { kit };
 
 /*
- * The look and its behaviour come from the panel kit (kit/kit.js, vendored and
- * shared with Slow Doors and Heightmaps): section builders, (?) tooltips,
+ * The look and its behaviour come from the panel kit (the panel-kit npm package,
+ * shared with Slow Doors): section builders, (?) tooltips,
  * collapsing (remembered per client), whole-sheet tightening, the field menu's
  * plumbing. Everything here is about lights.
  */
