@@ -787,7 +787,11 @@ function lowShadowTest(src) {
 export function inPointShadow(holes, x, y, z) {
   const { lx, ly, H, floor } = holes;
   const zz = Number.isFinite(z) ? z : floor, dx = x - lx, dy = y - ly;
-  for (const w of holes.walls) {
+  // 0.53.11: only the walls in this point's direction from the light (angle bins, built once per light): Bounce
+  // tests every lit cell of a lamp (thousands) against every short wall near it (hundreds on a big scene: ~20 ms a
+  // lamp, each replan).
+  const list = holes.walls.length > 24 ? pointShadowBins(holes)[binOf(Math.atan2(dy, dx))] : holes.walls;
+  for (const w of list) {
     const ex = w.bx - w.ax, ey = w.by - w.ay, den = dx * ey - dy * ex;
     if (Math.abs(den) < 1e-9) continue;
     const qx = w.ax - lx, qy = w.ay - ly;
@@ -798,6 +802,26 @@ export function inPointShadow(holes, x, y, z) {
     if (zz < ceil && zz >= base) return true;
   }
   return false;
+}
+const SHADOW_BINS = 512;
+const binOf = a => Math.min(SHADOW_BINS - 1, Math.max(0, Math.floor(((a + Math.PI) / (2 * Math.PI)) * SHADOW_BINS)));
+/** Each wall in every angle bin it spans as seen from the light (a bin either side, for rounding). */
+function pointShadowBins(holes) {
+  if (holes._bins) return holes._bins;
+  const bins = Array.from({ length: SHADOW_BINS }, () => []);
+  const { lx, ly } = holes;
+  for (const w of holes.walls) {
+    let a0 = Math.atan2(w.ay - ly, w.ax - lx);
+    const a1 = Math.atan2(w.by - ly, w.bx - lx);
+    let span = a1 - a0;
+    if (span > Math.PI) span -= 2 * Math.PI;
+    if (span < -Math.PI) span += 2 * Math.PI;
+    if (span < 0) { a0 = a1; span = -span; }
+    const b0 = binOf(a0), n = Math.min(SHADOW_BINS, Math.ceil((span / (2 * Math.PI)) * SHADOW_BINS) + 2);
+    for (let k = -1; k < n; k++) bins[(b0 + k + SHADOW_BINS) % SHADOW_BINS].push(w);
+  }
+  Object.defineProperty(holes, "_bins", { value: bins, enumerable: false, configurable: true });
+  return bins;
 }
 
 function patchDetection() {

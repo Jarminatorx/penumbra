@@ -174,5 +174,23 @@ check(/if \(edge\.heightBounds\) \{[\s\S]{0,200}if \(!heightEdges \|\| edge\.lig
     && !inPointShadow(hang, 0, 150) && inPointShadow(hang, 0, 150, 6) && !inPointShadow(hang, 0, 150, 1),
     "lamp short-wall shadow: floor shaded to twice the wall's distance (10 ft wall, 20 ft lamp), an eye above the shadow there is lit, beside or before the wall lit; under a hanging wall the floor is lit, its shadow above");
 }
+// 0.53.11: with many walls the test looks only at walls in the point's direction (angle bins): the same answers.
+{
+  const { inPointShadow } = soft;
+  let seed = 3; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const walls = [];
+  for (let i = 0; i < 400; i++) { const x = rnd() * 4000 - 2000, y = rnd() * 4000 - 2000, a = rnd() * Math.PI, L = 50 + rnd() * 600; walls.push({ ax: x, ay: y, bx: x + Math.cos(a) * L, by: y + Math.sin(a) * L, top: 2 + rnd() * 30, bottom: rnd() < 0.1 ? 8 : -Infinity }); }
+  const binned = { lx: 13, ly: -7, H: 25, floor: 0, walls };
+  let same = 0, hits = 0, n = 0;
+  for (let i = 0; i < 4000; i++) {
+    const x = rnd() * 4000 - 2000, y = rnd() * 4000 - 2000, z = rnd() < 0.5 ? undefined : rnd() * 20;
+    // Brute force: the same test, 24 walls at a time (below the bins' threshold).
+    let want = false;
+    for (let k = 0; k < walls.length && !want; k += 24) want = inPointShadow({ lx: 13, ly: -7, H: 25, floor: 0, walls: walls.slice(k, k + 24) }, x, y, z);
+    const got = inPointShadow(binned, x, y, z);
+    n++; if (got === want) same++; if (want) hits++;
+  }
+  check(same === n && hits > 100, `lamp short-wall shadow with many walls: the same answers through the angle bins (${same}/${n}, ${hits} in shadow)`);
+}
 console.log(fails ? `soft heights: ${fails} FAILED` : `soft heights: ${passes} passed`);
 process.exit(fails ? 1 : 0);

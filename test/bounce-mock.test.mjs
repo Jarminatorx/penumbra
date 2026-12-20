@@ -694,14 +694,13 @@ check(sceneBackgroundReads === 0, `never reads the deprecated Scene#background (
   Hooks.callAll("lightingRefresh");
   check(box.children.includes(st.mesh), "simple: back in after Foundry empties the layer");
   check(api.diagnose().simple?.lifts?.length === st.entries.length, "simple: diagnose reports the lifts");
-  // 0.53.11: a lamp's bounce is cut to its radius and reach (no further than the light could lift).
+  // 0.53.11: a lamp's bounce ends at its own radius (its cap × its own light), so the shader stops there; a
+  // spotlight's fades out by twice its radius.
   {
-    const lamps = st.entries.filter(e => e.own?.[3] > 0 && e.polys?.length);
-    const ok = lamps.every(e => {
-      const [x, y, , r] = e.own, half = 4 * canvas.dimensions.size * (e.spread ?? 1), R = r + 8 * half + 1;
-      return e.polys.every(p => { for (let i = 0; i < p.length; i += 2) if (Math.abs(p[i] - x) > R || Math.abs(p[i + 1] - y) > R) return false; return true; });
-    });
-    check(lamps.length > 0 && ok, `simple: a lamp's bounce stays within its radius and reach (${lamps.length} lifts)`);
+    const lamps = st.entries.filter(e => e.own?.[3] > 0);
+    const spots = st.entries.filter(e => e.fade?.[2] > 0 && !e.isTint && !e.door);
+    check(lamps.length > 0 && lamps.every(e => e.cap > 0), `simple: a lamp's bounce stops at its radius (${lamps.length} lifts)`);
+    check(spots.every(e => e.fade[3] === 0.75), `simple: a spotlight's bounce fades out by twice its radius (${spots.length} lifts)`);
   }
   await game.settings.set("penumbra", "bounce.method", "rooms");
   registered["bounce.method"].onChange?.("rooms");

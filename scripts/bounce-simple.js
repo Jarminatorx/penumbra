@@ -652,6 +652,10 @@ float nearAt(vec2 world, float id) {
   return wsum > 0.0 ? acc / wsum : 0.0;
 }
 float simpleLift() {
+  // 0.53.11: nothing past a lamp's dim radius (its cap is its own light there: 0) or a fade's end: no texture reads.
+  // Its mesh covers its whole area (a big open area: the whole scene, ~11 ms of the graphics card for three lamps).
+  if (vCap > 0.0 && vOwn.w > 0.0 && distance(vWorld, vOwn.xy) >= vOwn.w) return 0.0;
+  if (vFade.z > 0.0 && distance(vWorld, vFade.xy) >= vFade.z) return 0.0;
   float b = vLift;
   if (vFade.z > 0.0) b *= 1.0 - smoothstep(vFade.w, 1.0, distance(vWorld, vFade.xy) / vFade.z);
   // Reach: this light's own map (its Spread already in it).
@@ -753,6 +757,10 @@ float nearAt(vec2 world, float id) {
   return wsum > 0.0 ? acc / wsum : 0.0;
 }
 float simpleLift() {
+  // 0.53.11: nothing past a lamp's dim radius (its cap is its own light there: 0) or a fade's end: no texture reads.
+  // Its mesh covers its whole area (a big open area: the whole scene, ~11 ms of the graphics card for three lamps).
+  if (vCap > 0.0 && vOwn.w > 0.0 && distance(vWorld, vOwn.xy) >= vOwn.w) return 0.0;
+  if (vFade.z > 0.0 && distance(vWorld, vFade.xy) >= vFade.z) return 0.0;
   float b = vLift;
   if (vFade.z > 0.0) b *= 1.0 - smoothstep(vFade.w, 1.0, distance(vWorld, vFade.xy) / vFade.z);
   // Reach: this light's own map (its Spread already in it).

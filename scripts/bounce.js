@@ -507,28 +507,6 @@ function getSourceClass() {
   return BounceLightSource;
 }
 
-/**
- * An area's polygons cut to a box [x0, y0, x1, y1] (0.53.11), kept per area and box (the same triangles next time).
- * The area as it is when it lies inside the box; nothing when it misses it.
- */
-const clipMemo = new WeakMap();
-function clippedPolys(area, box, Clipper) {
-  const b = area?.bbox;
-  if (!Clipper || !b || !area.polys) return area?.polys;
-  const [x0, y0, x1, y1] = box;
-  const [bx0, by0, bx1, by1] = Array.isArray(b) ? b : [b.x, b.y, b.x + b.width, b.y + b.height];
-  if (bx0 >= x0 && by0 >= y0 && bx1 <= x1 && by1 <= y1) return area.polys;
-  if (bx1 <= x0 || by1 <= y0 || bx0 >= x1 || by0 >= y1) return null;
-  const key = box.map(v => Math.round(v)).join(",");
-  let m = clipMemo.get(area);
-  if (!m) clipMemo.set(area, (m = new Map()));
-  if (m.has(key)) return m.get(key);
-  if (m.size > 16) m.clear();
-  const out = geo.clip("intersection", area.polys, [[x0, y0, x1, y0, x1, y1, x0, y1]], Clipper);
-  m.set(key, out);
-  return out;
-}
-
 /** The biggest outer ring of a Clipper result (null if none). */
 function largestOf(polys) {
   const ps = geo.pieces(polys);
@@ -1748,7 +1726,7 @@ function rebuildSimple() {
       if (!(strength > 0 && gain > 0)) continue;
       const tint = goboTint(e.doc);
       const color = colorOf(e.doc).map((v, i) => v * tint[i]);
-      let lit, circle = null, own = [0, 0, 0, 0];
+      let lit, circle = null, own = [0, 0, 0, 0], spotFade = null;
       let tk = performance.now();
       if (e.kind === "directional") {
         // Kept while the light and walls stay the same (0.51.9: a lamp moving replanned it every time).
@@ -1763,6 +1741,9 @@ function rebuildSimple() {
         circle = { x: d.x, y: d.y, r };
         // A lamp (not a spotlight: its pool isn't round it): its bright and dim zones, for the cap (0.53.4).
         if (lightKind(e.doc) !== "spot") own = [d.x, d.y, Number(d.bright) || 0, r];
+        // 0.53.11 (the user): a spotlight's bounce ends by twice its radius (fading from 1.5×); a lamp's already
+        // ends at its own radius (its cap above).
+        else spotFade = [d.x, d.y, 2 * r, 0.75];
       }
       const litC = litCells(simpleState.grid, lit);
       // 0.53.5: a lamp's or spotlight's short-wall shadows aren't lit ground (its hard shape goes over short walls):
@@ -1777,20 +1758,14 @@ function rebuildSimple() {
       tm.near += performance.now() - tk; tk = performance.now();
       const plan = planByCells({ grid: simpleState.grid, ids: simpleState.ids, areas, litC, circle });
       tm.plan += performance.now() - tk;
-      // 0.53.11: a lamp's or spotlight's bounce reaches no further than its radius and its reach map (8 halvings):
-      // its area is cut to that square. Measured live (3000 walls): three lamps each drew over the whole scene's open
-      // area, ~11 ms of the graphics card a frame.
-      const reachBox = circle ? [circle.x - circle.r - 8 * half, circle.y - circle.r - 8 * half, circle.x + circle.r + 8 * half, circle.y + circle.r + 8 * half] : null;
       for (const p of plan) {
         const lift = simpleLift(p.share, strength, gain);
         if (!(lift > 0.003)) continue;
-        const polys = reachBox ? clippedPolys(p.area, reachBox, Clipper) : p.polys;
-        if (!polys?.length) continue;
         // 0.53.6: a lamp's or spotlight's lift fades into its short-wall shadows faster than a directional light's
         // (the user: edges first, not the shadow's core).
-        entries.push({ key: `${e.key}|${areaIndex.get(p.area)}`, light: e.key, dim: cfg.dim !== false, near: e.kind === "directional" ? 1 : SIMPLE.edgeFirst, nearMap, spread: spreadOf(cfg), areaId: areaIndex.get(p.area) + 1, polys, share: p.share, lift, tint: color,
+        entries.push({ key: `${e.key}|${areaIndex.get(p.area)}`, light: e.key, dim: cfg.dim !== false, near: e.kind === "directional" ? 1 : SIMPLE.edgeFirst, nearMap, spread: spreadOf(cfg), areaId: areaIndex.get(p.area) + 1, polys: p.polys, share: p.share, lift, tint: color,
           own, cap: SIMPLE.relCap * gain,
-          fade: [0, 0, 0, 0], area: p.area, squares: p.area.area / (g * g) });
+          fade: spotFade ?? [0, 0, 0, 0], area: p.area, squares: p.area.area / (g * g) });
       }
     } catch (err) { console.error(`${MODULE_ID} | bounce | failed to plan ${e.key}`, err); }
   }
