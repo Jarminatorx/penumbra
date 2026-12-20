@@ -158,7 +158,7 @@ function collectSegments(shape, angleDeg, levelEdges = canvas.edges, { heightEdg
     const segments = occluders(edges, { ...rules, ...more });
     return { segments, used: segments.map(s => s.edge) };
   };
-  const ownFilter = { openDoors: "keep", darkness: "keep" };
+  const ownFilter = { darkness: "keep" };
 
   const sweepEdges = shape?.edges;
   // Light-only edges are never in the sweep (their maker keeps them out): added from the level when wanted.

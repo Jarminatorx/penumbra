@@ -105,7 +105,6 @@ test("within: nearer than the range", () => {
 
 describe("rules kept for the readers that differ today", () => {
   const litGlass = { ...edge("sd.glass"), light: 20 };
-  test("openDoors keep", () => { expect(ids({ openDoors: "keep" })).toStrictEqual(base({ more: ["wall.doorOpen"] })); });
   test("darkness keep", () => { expect(ids({ darkness: "keep" })).toStrictEqual(base({ more: ["dark.source"] })); });
   test("glass: passes; block: lightFilter is not read; lightEdges: read on light-only edges alone", () => {
     const plainGlass = { ...edge("wall.plain"), lightFilter: {} };

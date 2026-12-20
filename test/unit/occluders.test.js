@@ -46,7 +46,7 @@ describe("Soft Shadows' mask walls: lightEdges, then edgesToSegments", () => {
   const CHANGED = { "wall.limited": { weight: 0.5 }, "wall.blocks": { oneWay: 1 }, "wall.passes": { oneWay: -1 }, "wall.low": top(4), "wall.hang": bottom(6), "sd.sink": top(4), "sd.rise": bottom(4) };
   const FLAT_CHANGED = { "wall.limited": { weight: 0.5 }, "wall.blocks": { oneWay: 1 }, "wall.passes": { oneWay: -1 } };
   const SWEPT = ["dark.source", "innerBounds.top", "mod.loose", "ot.other", "sd.lintel", "sd.piece", "wall.blocks", "wall.doorShut", "wall.limited", "wall.low", "wall.plain", "wall.proximity"];
-  const LEVEL = [...SWEPT, "sd.panel", "wall.doorOpen", "wall.far", "wall.hang", "wall.inline", "wall.passes"];
+  const LEVEL = [...SWEPT, "sd.panel", "wall.far", "wall.hang", "wall.inline", "wall.passes"];
 
   test("a segment: ends, weight, one-way side, and top and bottom in px at each end", () => {
     const [segment] = edgesToSegments([edge("wall.low")], "polygon", TALL, false, level);
@@ -63,7 +63,7 @@ describe("Soft Shadows' mask walls: lightEdges, then edgesToSegments", () => {
     expect(got.segments).toStrictEqual(each([...SWEPT, "sd.panel", "wall.inline"], WHOLE, FLAT_CHANGED));
     expect(got.low).toBe(1);
   });
-  test("a sweep that kept no edges: the level's, the open door and the far wall with them, less distance walls and walls above the bulb", () => {
+  test("a sweep that kept no edges: the level's, the far wall with them, less the open door, distance walls and walls above the bulb", () => {
     const got = mask(lamp({ sweep: false }), TALL);
     expect(got.from).toBe("level");
     expect(got.segments).toStrictEqual(each([...LEVEL, "sd.rise", "sd.sink"], WHOLE, CHANGED));
@@ -124,7 +124,7 @@ describe("Soft Shadows' diagnose: wallReport", () => {
 
 describe("Directional's parallel shape: collectSegments", () => {
   const SWEPT = ["dark.source", "mod.loose", "ot.other", "sd.lintel", "sd.piece", "wall.blocks", "wall.doorShut", "wall.limited", "wall.low", "wall.plain", "wall.proximity"];
-  const CANVAS = [...SWEPT, "wall.doorOpen", "wall.far", "wall.hang", "wall.inline", "wall.over"];
+  const CANVAS = [...SWEPT, "wall.far", "wall.hang", "wall.inline", "wall.over"];
   const SOLID = { limited: false }, CHANGED = { "wall.limited": { limited: true } };
   const byId = segments => Object.fromEntries(segments.map(s => [s.id, { limited: s.limited }]));
   const TO_LAMP = 90;   // the light stands on the lamp's side of every row
@@ -144,7 +144,7 @@ describe("Directional's parallel shape: collectSegments", () => {
     const got = collectSegments(sweep(), TO_LAMP, levelEdges, { heightEdges: true, floor: LAMP.floor });
     expect(byId(got.segments)).toStrictEqual(each([...SWEPT, "sd.panel", "sd.sink"], SOLID, CHANGED));
   });
-  test("no sweep: the level's edges, the open door, the far wall and every height with them, less one-way walls the light shines through", () => {
+  test("no sweep: the level's edges, the far wall and every height with them, less the open door and one-way walls the light shines through", () => {
     const got = collectSegments(null, TO_LAMP, levelEdges);
     expect(got.from).toBe("canvas");
     expect(byId(got.segments)).toStrictEqual(each(CANVAS, SOLID, CHANGED));

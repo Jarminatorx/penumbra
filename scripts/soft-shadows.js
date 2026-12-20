@@ -1760,7 +1760,7 @@ function edgesToSegments(edges, from, heights, skipBounds = false, level) {
   const k = pxPerUnit(), on = heights?.z != null, swept = from === "polygon";
   const walls = occluders(edges, {
     level, floor: heights?.floor ?? 0, chosenBy: swept ? "sweep" : "level", senses: swept ? "any" : "light",
-    bounds: skipBounds ? "none" : "inner", openDoors: "keep", darkness: "keep", glass: "block",
+    bounds: skipBounds ? "none" : "inner", darkness: "keep", glass: "block",
     lightEdges: on ? "all" : "tall", heights: on, cover: on ? { z: heights.z, keep: "any" } : null
   });
   return walls.map(w => {

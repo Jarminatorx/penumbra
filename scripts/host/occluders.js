@@ -24,7 +24,6 @@ const DEFAULTS = Object.freeze({
   cover: null,             // { z, keep }: keep "any" (some of floor to z), "full" or "partial"
   within: null,            // { x, y, range }
   onHeightError: null,     // given: called with the error, and the edge counts as full height
-  openDoors: "skip",       // "keep": an open door's own edge counts (Volumetrics and the two fallbacks today)
   darkness: "drop",        // "keep": a darkness source's edge counts though no sweep chose it
   glass: "pass"            // "block": lightFilter is not read; "lightEdges": read on light-only edges alone
 });
@@ -76,7 +75,7 @@ function senseCounts(edge, rules) {
 }
 
 function doorCounts(edge, rules) {
-  if (rules.senses === "every" || rules.chosenBy === "sweep" || rules.openDoors === "keep") return true;
+  if (rules.senses === "every" || rules.chosenBy === "sweep") return true;
   return !isOpenDoor(edge);
 }
 
