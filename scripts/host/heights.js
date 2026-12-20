@@ -37,9 +37,14 @@ export function edgeRole(edge) {
   return wallProfile().edgeRole(edge);
 }
 
-/** { bottom, top, from } of any edge for a light on `level`: a light-only edge's own, else its wall's. */
+/**
+ * { bottom, top, from } of any edge for a light on `level`: a light-only edge's own, with its wall's top where its
+ * own is open; a door piece's or lintel's own, which has no wall behind it; else its wall's.
+ */
 export function edgeBounds(edge, level) {
-  const own = lightEdgeBounds(edge);
+  const role = edgeRole(edge);
+  if (role === "piece" || role === "lintel") return { ...wallProfile().edgeBounds(edge), from: "wall-profile edge" };
+  const own = role === "light" ? wallProfile().edgeBounds(edge) : null;
   if (own && Number.isFinite(own.top)) return { ...own, from: "wall-profile edge" };
   const doc = wallDocumentOf(edge);
   const wall = wallBounds(doc, level);

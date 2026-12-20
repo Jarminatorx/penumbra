@@ -21,6 +21,8 @@ test("a segment: id, ends, bounds in scene units, limited, the blocked side, rol
   expect(one("wall.limited").limited).toBe(true);
   expect(one("sd.sink")).toMatchObject({ role: "light", bottom: 0, top: 4 });
   expect(one("ot.other")).toMatchObject({ role: "other", bottom: 0, top: 12 });
+  expect(one("sd.piece")).toMatchObject({ role: "piece", bottom: 0, top: 8 });
+  expect(one("sd.lintel")).toMatchObject({ role: "lintel", bottom: 8, top: Infinity });
 });
 
 test("no options: the level's edges that stop light, less bounds, darkness, glass and an open door's own edge", () => {
@@ -75,9 +77,9 @@ describe("heights", () => {
   });
   test("cover any: some of floor to z", () => { expect(ids({ cover: { z: 10, keep: "any" } })).toStrictEqual(base({ less: ["wall.over"] })); });
   test("cover full: all of floor to z", () => {
-    expect(ids({ cover: { z: 10, keep: "full" } })).toStrictEqual(base({ less: ["wall.over", "wall.low", "wall.hang", "sd.sink", "sd.rise"] }));
+    expect(ids({ cover: { z: 10, keep: "full" } })).toStrictEqual(base({ less: ["wall.over", "wall.low", "wall.hang", "sd.sink", "sd.rise", "sd.piece", "sd.lintel"] }));
   });
-  test("cover partial", () => { expect(ids({ cover: { z: 10, keep: "partial" } })).toStrictEqual(["sd.rise", "sd.sink", "wall.hang", "wall.low"]); });
+  test("cover partial", () => { expect(ids({ cover: { z: 10, keep: "partial" } })).toStrictEqual(["sd.lintel", "sd.piece", "sd.rise", "sd.sink", "wall.hang", "wall.low"]); });
   test("level: Default Wall Height counts from its floor", () => {
     wallProfile.defaultHeight = 10;
     try {
