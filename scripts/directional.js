@@ -210,25 +210,6 @@ function levelBase(source) {
   return floorOf(source?.level ?? canvas.level ?? null);
 }
 
-/**
- * How strongly it lights a point (the potential protocol; Bounce's emission reads it): a flat potential (a directional light lights the
- * whole scene evenly) that stops at the scene's edge: the padding gets nothing
- * from it (no light, no parallel shadows), as with Foundry's own lights.
- * uSceneUv: the scene rect in the light's bounding square (vUvs convention).
- */
-const FLAT_POTENTIAL = {
-  key: "flat-scene",
-  glsl: `
-uniform vec4 uSceneUv;
-float penumbraPotential(vec2 uv) {
-  vec2 q = (uv - uSceneUv.xy) / uSceneUv.zw;
-  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return -1.0;
-  return 1.0;
-}
-`,
-  uniforms: { uSceneUv: new Float32Array([0, 0, 1, 1]) }
-};
-
 /** What a directional light's shaders carry: its animation projected round the arrow, and a gobo slot. */
 const DIRECTIONAL_PATCHES = ["projection", "gobo"];
 
@@ -242,8 +223,6 @@ function getSourceClass() {
     static penumbraFinishesShapes = true;
     /** Soft Shadows: the bulb size is an angle (degrees). */
     static penumbraSizeUnit = "deg";
-    /** How strongly it lights a point: evenly over the scene. */
-    static penumbraPotential = FLAT_POTENTIAL;
 
     /** Layer table (v14: each layer's defaultShader): projected variants, so an animation can be drawn round the arrow. */
     static get _layers() {
@@ -306,8 +285,6 @@ function getSourceClass() {
           const { segments, from } = collectSegments(this.shape, dir.toLight, levelEdges, { heightEdges: !soft, floor: levelBase(this) });
           const lit = parallelLitPolygon(canvas.dimensions.sceneRect, dir.toLight, segments);
           replaceShapePoints(this.shape, lit);
-          // Kept for Bounce: Soft Shadows may replace the shape with the whole scene.
-          this._penumbraLit = lit;
           // Where some of the light reaches (0.50.38): its lit area from the edges of its disc too (± its angular size).
           // What tokens see as lit: the hard area alone cut the vision off in the middle of every soft edge.
           this._penumbraReach = soft ? reachPolygon(this, dir, levelEdges, lit) : null;
@@ -324,13 +301,6 @@ function getSourceClass() {
         }
       }
       softHooks.finishShapes?.(this);
-    }
-
-    /** Its potential's uniforms: the scene rect in this light's bounding square. */
-    _penumbraPotentialUniforms() {
-      const d = this.data ?? {}, R = this.radius || Math.max(d.bright ?? 0, d.dim ?? 0) || 1;
-      const r = canvas.dimensions.sceneRect, x0 = (d.x ?? 0) - R, y0 = (d.y ?? 0) - R;
-      return { uSceneUv: new Float32Array([(r.x - x0) / (2 * R), (r.y - y0) / (2 * R), r.width / (2 * R), r.height / (2 * R)]) };
     }
 
     /** Always rebuild: the direction can change (orbit) while the light's data stays the same. */

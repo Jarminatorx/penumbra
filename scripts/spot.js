@@ -404,13 +404,6 @@ function getSourceClass() {
 
     _penumbraPotentialUniforms() { return spotUniformValues(this); }
 
-    /** How strongly the beam lights a floor point (0–1): penumbraSpot in JS (for Bounce: how much light lands where). */
-    _penumbraIntensityAt(x, y) {
-      const v = spotUniformValues(this);
-      if (!v.spotEnabled) return 1;
-      return spotIntensity(v, (x - this.data.x) / (this.radius || this.data?.dim || 1), (y - this.data.y) / (this.radius || this.data?.dim || 1));
-    }
-
     /** The beam's pool as a function (x, y) → 0–1, or null when the beam isn't aimed (Shadow Tint, 0.52.2). */
     _penumbraPool() {
       const v = spotUniformValues(this);

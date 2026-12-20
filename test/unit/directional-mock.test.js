@@ -246,8 +246,10 @@ describe("Soft Shadows spec", () => {
     expect(JSON.stringify(spec.rect)).toBe("[0,0,1000,1000]");
     expect(spec.lit).toHaveLength(8);
   });
-  test("potential: flat over the scene", () => {
-    expect(src.constructor.penumbraPotential.key).toBe("flat-scene");
+  test("no potential and no kept lit polygon: nothing reads either", () => {
+    expect(src.constructor.penumbraPotential).toBeUndefined();
+    expect(src._penumbraPotentialUniforms).toBeUndefined();
+    expect(src._penumbraLit).toBeUndefined();
   });
   // Animated: the animation is drawn on a disc of PATTERN_SQUARES round the arrow, not stretched over the scene.
   test("no animation: no projection", () => {
@@ -268,17 +270,6 @@ describe("Soft Shadows spec", () => {
     } finally {
       src.data.animation = { type: null };
     }
-  });
-  test("…stopping at the scene's edge: the padding gets no light and no shadow from it", () => {
-    const u = src._penumbraPotentialUniforms().uSceneUv, R = src.radius || Math.max(src.data.bright ?? 0, src.data.dim ?? 0);
-    const x0 = src.data.x - R, y0 = src.data.y - R;
-    expect(Math.abs(x0 + u[0] * 2 * R)).toBeLessThan(1e-3);
-    expect(Math.abs(y0 + u[1] * 2 * R)).toBeLessThan(1e-3);
-    expect(Math.abs(u[2] * 2 * R - 1000)).toBeLessThan(1e-3);
-    expect(Math.abs(u[3] * 2 * R - 1000)).toBeLessThan(1e-3);
-  });
-  test("…outside the scene the potential discards", () => {
-    expect(src.constructor.penumbraPotential.glsl).toMatch(/q\.x < 0\.0 \|\| q\.y < 0\.0 \|\| q\.x > 1\.0 \|\| q\.y > 1\.0\) return -1\.0/);
   });
 });
 

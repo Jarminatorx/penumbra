@@ -945,20 +945,17 @@ exports[`the kinds > the expando names each light carries: on its placeable, its
     "class": [
       "penumbraFinishesShapes",
       "penumbraSizeUnit",
-      "penumbraPotential",
     ],
     "placeable": [
       "_penumbraDir",
     ],
     "source": [
-      "_penumbraLit",
       "_penumbraReach",
       "_penumbraSegments",
       "_penumbraReachKey",
       "_penumbraReachCached",
       "_pnGoboBase",
       "_penumbraSoftSpec",
-      "_penumbraPotentialUniforms",
       "_penumbraProjection",
     ],
   },
@@ -986,7 +983,6 @@ exports[`the kinds > the expando names each light carries: on its placeable, its
       "_penumbraSoftSpec",
       "_penumbraClipShape",
       "_penumbraPotentialUniforms",
-      "_penumbraIntensityAt",
       "_penumbraPool",
     ],
   },
@@ -1071,17 +1067,10 @@ exports[`the kinds > what the source expandos hold 1`] = `
     ],
     "holes": null,
     "intensityAt": null,
-    "lit": [
-      0,
-      0,
-      4000,
-      3000,
-    ],
+    "lit": null,
     "pool": null,
-    "potential": "flat-scene",
-    "potentialUniforms": [
-      "uSceneUv",
-    ],
+    "potential": null,
+    "potentialUniforms": null,
     "reach": [
       0,
       0,
@@ -1125,7 +1114,7 @@ exports[`the kinds > what the source expandos hold 1`] = `
       "pool",
     ],
     "holes": null,
-    "intensityAt": 1,
+    "intensityAt": null,
     "lit": null,
     "pool": [
       1,
