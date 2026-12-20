@@ -36,6 +36,7 @@
 import { VERTEX, fragmentSource, defaultUniforms } from "./volume-shader.js";
 import { ELEMENTS, FALLOFF, normalizeVolume, isVisible, volumeFrame, intersectRect, sceneAlpha, falloffDistance, beamNorm, tintRGB, fanApex, beamSamples, motesWide, QUALITY, beamWalls } from "./core/volume-geometry.js";
 import { FLAGS } from "./core/flag-schema.js";
+import { kindState, setKindState } from "./light/descriptor.js";
 import { clearFlag, flagField, flagPrefix, readFlag, writeFlag } from "./host/flags.js";
 import { MODULE_ID, lightKind, running, pxPerUnit, quality, qualityLevel, debugOn, previewedSetting, liveSwitch, viewTransform, errorOnce } from "./shared.js";
 import { tokenHeight } from "./host/heights.js";
@@ -268,13 +269,13 @@ function lightData(light, kind) {
   const sr = d.sceneRect;
   if (kind === "directional") {
     // Penumbra keeps the direction it last built the shape for (orbiting lights included).
-    const rotation = light._penumbraDir?.rotation
+    const rotation = kindState(light, "directional")?.rotation
       ?? game.modules.get(MODULE_ID)?.api?.directional?.getRotation?.(light)
       ?? doc.rotation;
     return { rotation, sceneRect: [sr.x, sr.y, sr.width, sr.height], shape, icon: [Number(doc.x) || 0, Number(doc.y) || 0] };
   }
   if (kind === "spot") {
-    const spot = light._penumbraSpot;
+    const spot = kindState(light, "spot");
     const t = spot?.target ?? canvas.scene?.lights?.get(readFlag(doc, FLAGS.spot)?.targetId);
     if (!t) return null;
     // The cone from the light's current position to its target (so it follows a drag even
@@ -362,10 +363,9 @@ function proxyFor(id, preview, original) {
   const od = original.document, pd = preview.document;
   Object.assign(p, {
     document: pd, lightSource: original.lightSource,
-    _penumbraSpot: preview._penumbraSpot ?? original._penumbraSpot,
-    _penumbraDir: preview._penumbraDir ?? original._penumbraDir,
     _pvShift: { dx: (Number(pd.x) || 0) - (Number(od.x) || 0), dy: (Number(pd.y) || 0) - (Number(od.y) || 0) }
   });
+  for (const kind of ["spot", "directional"]) setKindState(p, kind, kindState(preview, kind) ?? kindState(original, kind));
   return p;
 }
 
@@ -394,12 +394,13 @@ function candidates() {
 /** Everything that changes a light's volume, as one string (compared each frame). */
 function changeKey(light, kind, vol) {
   const doc = light.document, src = light.lightSource;
-  const t = kind === "spot" ? (light._penumbraSpot?.target ?? null) : null;
+  const spot = kind === "spot" ? kindState(light, "spot") : null;
+  const t = spot?.target ?? null;
   return [
     kind, doc.x, doc.y, doc.rotation, doc.hidden, doc.config?.color, doc.config?.alpha, doc.config?.negative,
     src?.radius, src?.x, src?.y, src?.active, src?.disabled,
-    t ? `${t.x},${t.y}` : "", light._penumbraDir?.rotation ?? "",
-    kind === "spot" ? `${light._penumbraSpot?.geom?.inner},${light._penumbraSpot?.geom?.outer},${light._penumbraSpot?.geom?.frame?.h},${light._penumbraSpot?.cfg?.dropoff}` : "",
+    t ? `${t.x},${t.y}` : "", kindState(light, "directional")?.rotation ?? "",
+    spot ? `${spot.geom?.inner},${spot.geom?.outer},${spot.geom?.frame?.h},${spot.cfg?.dropoff}` : "",
     canvas.dimensions?.size, JSON.stringify(vol), JSON.stringify(coreLive.get(doc.id) ?? null)
   ].join("|");
 }
@@ -442,7 +443,7 @@ function build(e, light, kind, vol) {
   e.rect = [x, y, w, h];
   e.beam = frame.beam ?? null;
   // The pool's floor (ft), for tokens' heights against the beam (tokenCut).
-  e.floorZ = Number(light._penumbraSpot?.target?.elevation ?? light._penumbraSpot?.target?.document?.elevation ?? 0) || 0;
+  e.floorZ = Number(kindState(light, "spot")?.target?.elevation ?? kindState(light, "spot")?.target?.document?.elevation ?? 0) || 0;
 
   e.mask.clear().beginFill(0xffffff, 1).drawPolygon(frame.mask).endFill();
   e.maskPts = frame.mask;

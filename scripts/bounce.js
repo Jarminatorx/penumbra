@@ -21,6 +21,7 @@
  */
 
 import { FLAGS } from "./core/flag-schema.js";
+import { describeLight, kindState } from "./light/descriptor.js";
 import { flagChanged, flagField, flagPrefix, readFlag } from "./host/flags.js";
 import { MODULE_ID, makeLogger, wrapPath, lightKind, softHooks, quality, debugOn, isLookOnly, previewedSetting, liveSwitch, lightBlend, makeCompanion, placeCompanion, brightnessScale, pxPerUnit, spanCover, errorOnce, destroyOnce } from "./shared.js";
 import * as geo from "./core/bounce-geometry.js";
@@ -269,7 +270,7 @@ function tintEmitters() {
     const t = tintLift(softHooks.shadowTintOf(source));
     if (!t) continue;
     const kind = doc.documentName === "Token" ? "token" : lightKind(doc);
-    if (kind === "target" || (kind === "directional" && !light._penumbraDir)) continue;
+    if (kind === "target" || (kind === "directional" && !kindState(light, "directional"))) continue;
     out.push({ ...e, kind, tint: t });
   }
   return out;
@@ -295,7 +296,7 @@ function emitters() {
     if (doc.documentName === "Token") kind = tokens && !doc.hidden ? "token" : null;
     else if (doc.documentName === "AmbientLight" && !doc.hidden && bounceFlags(doc).on) {
       const k = lightKind(doc);
-      kind = k === "directional" ? (light._penumbraDir ? "directional" : null) : k === "spot" ? "spot" : k === "point" ? "point" : null;
+      kind = k === "directional" ? (kindState(light, "directional") ? "directional" : null) : k === "spot" ? "spot" : k === "point" ? "point" : null;
     }
     if (kind) out.push({ ...e, kind });
   }
@@ -329,7 +330,7 @@ const ticker = { on: null, remove() { this.on?.remove(tick); this.on = null; } }
 /** Where a directional light lands, every wall's height counted (geo.directionalLitArea), kept while nothing changes. */
 const dirLitCache = new Map();
 function directionalLit(e, { stale = false } = {}) {
-  const dir = e.light?._penumbraDir, rect = canvas.dimensions?.sceneRect;
+  const dir = kindState(e.light, "directional"), rect = canvas.dimensions?.sceneRect;
   if (!dir || !rect) return null;
   const floorElev = levelBottom();
   // A Limited wall stops a directional light's bounce like any wall: parallelLitPolygon is not told of it.
@@ -673,7 +674,7 @@ function rebuildSimple() {
         const hard = softHooks.hardShapeOf?.(e.source) ?? e.source.shape?.points;
         const litC = hard?.length >= 6 ? litCells(simpleState.grid, [[...hard]]) : null;
         // A spotlight: only its beam's pool (its range covered the whole map).
-        const mask = typeof e.source._penumbraPool === "function" ? poolMask(simpleState.grid, e.source, d.x, d.y, r) : null;
+        const mask = describeLight(e.source).pool ? poolMask(simpleState.grid, e.source, d.x, d.y, r) : null;
         const m = withinMap(simpleState.grid, d.x, d.y, r, simpleState.ids, litC, mask);
         simpleState.nearMaps.set(`tint.${e.key}`, m);
         for (const id of m.areas) {
@@ -719,7 +720,7 @@ function rebuildSimple() {
 
 /** A spotlight's pool per grid cell (0–1, at the cells' middles; only those within r of the lamp), or null. */
 function poolMask(grid, source, x, y, r) {
-  const at = source._penumbraPool();
+  const at = describeLight(source).pool();
   if (!at) return null;
   const n = grid.w * grid.h, out = new Float32Array(n), c = grid.cell;
   const i0 = Math.max(0, Math.floor((x - r - grid.rect.x) / c)), i1 = Math.min(grid.w - 1, Math.ceil((x + r - grid.rect.x) / c));

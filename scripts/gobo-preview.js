@@ -15,6 +15,7 @@
  */
 import { MODULE_ID, lightKind, errorOnce } from "./shared.js";
 import { FLAGS } from "./core/flag-schema.js";
+import { describeLight } from "./light/descriptor.js";
 import { flagData, flagField, ownFlags, readFlag } from "./host/flags.js";
 import { kit } from "./panel.js";
 import * as fx from "../node_modules/panel-kit/fx.js";
@@ -78,7 +79,8 @@ function geometryOf(d, src, fallback) {
   const cfg = goboConfig(d);
   if (!cfg) return null;
   const kind = lightKind(d);
-  const baseOf = () => src?._pnGoboBase ?? fallback?._pnGoboBase ?? null;
+  const kept = source => (source ? describeLight(source).goboBase : null);
+  const baseOf = () => kept(src) ?? kept(fallback);
   if (kind === "spot") {
     const base = baseOf();
     if (!base?.frame) return null;

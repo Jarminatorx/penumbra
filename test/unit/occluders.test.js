@@ -2,6 +2,7 @@
 // with its own options. The private readers come through `?expose=` (vitest.config.js).
 import { createRequire } from "node:module";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import { setKindState } from "../../scripts/light/descriptor.js";
 import { LAMP, edge, idOf, idsOf, levelEdges, modules, sceneCanvas, sweepEdges, viewedEdges, wallProfile } from "./occluders-scene.js";
 
 globalThis.Hooks = { on() {}, once() {}, call: () => true, callAll: () => true };
@@ -176,7 +177,11 @@ describe("Bounce's lit walls: lightWalls", () => {
 });
 
 describe("Bounce's directional landing area: directionalLit", () => {
-  const sun = key => ({ key, light: { _penumbraDir: { toLight: 90, altitude: 45 } } });
+  const sun = key => {
+    const light = {};
+    setKindState(light, "directional", { toLight: 90, altitude: 45 });
+    return { key, light };
+  };
   const litWith = (key, edges) => {
     globalThis.canvas = sceneCanvas(new Map(edges.map(e => [e.id, e])));
     try { return directionalLit(sun(key)); }

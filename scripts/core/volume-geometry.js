@@ -113,7 +113,7 @@ export function falloffDistance(vol, frame, pxPerUnit) {
 }
 
 /**
- * A spotlight's 3D cone, from Penumbra's spot geometry (light._penumbraSpot):
+ * A spotlight's 3D cone, from Penumbra's spot geometry (the spot kind's state):
  * height above the floor (px), unit axis (light → target, z down negative),
  * inner / outer half-angles (rad), dropoff. Null if anything is missing.
  */

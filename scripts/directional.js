@@ -40,6 +40,7 @@
 
 import { projMap, applyProjection, isAnimated, PATTERN_SQUARES } from "./projection.js";
 import { registerKind, isKindSource, replaceShapePoints } from "./light/kinds/base.js";
+import { kindState, descriptorOf, describeLight } from "./light/descriptor.js";
 import { goboValues, directionalGoboFrame } from "./gobo.js";
 import { parallelLitPolygon } from "./core/directional-geometry.js";
 import { FLAGS } from "./core/flag-schema.js";
@@ -219,12 +220,12 @@ const DIRECTIONAL_PATCHES = ["projection", "gobo"];
  * stretched over the whole scene.
  */
 function projectionValues(source) {
-  const dir = source.object?._penumbraDir, doc = source.object?.document;
+  const dir = kindState(source.object, "directional"), doc = source.object?.document;
   if (!dir || !doc) return { pnProjOn: 0, pnGoboOn: 0 };
   const R = source.radius || Math.max(source.data?.bright ?? 0, source.data?.dim ?? 0) || 1;
   const L = { x: source.data.x, y: source.data.y, r: R };
   // A gobo repeats over the scene (a window's pattern on every patch of light), stretched along the light's direction.
-  source._pnGoboBase = { L, dir };   // for the Gobo tab's preview card (gobo-preview.js)
+  descriptorOf(source).goboBase = { L, dir };   // for the Gobo tab's preview card (gobo-preview.js)
   const gobo = goboValues(doc, L, directionalGoboFrame(doc, dir), { tile: true, source });
   if (!isAnimated(source)) return { pnProjOn: 0, ...gobo };
   const t = dir.toLight * Math.PI / 180, size = PATTERN_SQUARES * (canvas?.dimensions?.size || 100);
@@ -233,7 +234,7 @@ function projectionValues(source) {
 
 /** The parallel lit area in place of the swept shape, and what Soft Shadows reads of it. */
 function parallelShape(source) {
-  const dir = source.object?._penumbraDir;
+  const dir = kindState(source.object, "directional");
   if (source.shape && dir) {
     try {
       const t0 = performance.now();
@@ -244,10 +245,11 @@ function parallelShape(source) {
       replaceShapePoints(source.shape, lit);
       // Where some of the light reaches (0.50.38): its lit area from the edges of its disc too (± its angular size).
       // What tokens see as lit: the hard area alone cut the vision off in the middle of every soft edge.
-      source._penumbraReach = soft ? reachPolygon(source, dir, levelEdges, lit) : null;
+      const own = descriptorOf(source);
+      own.reach = soft ? reachPolygon(source, dir, levelEdges, lit) : null;
       // 0.52.4: low walls' own short shadows (from the light's direction), left out of what counts as lit.
-      source._penumbraHoles = soft ? lowWallShadows(source, dir, levelEdges) : null;
-      source._penumbraSegments = segments;
+      own.lowShadows = soft ? lowWallShadows(source, dir, levelEdges) : null;
+      own.segments = segments;
       if (debug) {
         const canvasCount = from === "sweep" ? ` canvas=${collectSegmentsFromCanvasCount(dir.toLight, levelEdges)}` : "";
         log(`reshape light=${source.object?.id} toLight=${dir.toLight.toFixed(1)} altitude=${dir.altitude} level=${source.level?.id ?? "none"} edges=${from} ${describeEdges(segments)}${canvasCount} ms=${(performance.now() - t0).toFixed(1)}`);
@@ -277,43 +279,38 @@ const DIRECTIONAL_KIND = {
   isKind: doc => isDirectional(doc),
   patches: DIRECTIONAL_PATCHES,
   log: (...args) => log(...args),
-  stateKey: "_penumbraDir",
+  sizeUnit: "deg",
   sourceData: directionalSourceData,
   shape: parallelShape,
   writeUniforms: (source, shaders) => applyProjection(source, projectionValues(source), shaders),
-  extend: KindSource => class DirectionalLightSource extends KindSource {
-    /** Soft Shadows: the bulb size is an angle (degrees). */
-    static penumbraSizeUnit = "deg";
-
-    /**
-     * Soft Shadows: a bulb far upstream (BULB_DISTANCE scene diagonals), its
-     * radius from the angular size, its height from the altitude; the mask
-     * covers the scene; the light lights the whole scene.
-     */
-    _penumbraSoftSpec(base, cfg) {
-      const dir = this.object?._penumbraDir;
-      if (!dir) return {};
-      const r = canvas.dimensions.sceneRect;
-      const diag = Math.hypot(r.width, r.height);
-      const D = BULB_DISTANCE * diag;
-      const t = dir.toLight * Math.PI / 180;
-      const cx = r.x + r.width / 2, cy = r.y + r.height / 2;
-      const alt = Math.min(MAX_ALTITUDE, Math.max(1, Number(dir.altitude) || DEFAULTS.altitude));
-      const floor = levelBase(this);
-      const size = Math.min(20, Math.max(0, Number(cfg.size) || 0));
-      return {
-        x: cx + D * Math.cos(t), y: cy + D * Math.sin(t),
-        // Parallel rays, as the hard shape: the same direction and distance from every point.
-        farDir: [Math.cos(t), Math.sin(t), D],
-        bulb: D * Math.tan(size * Math.PI / 180),
-        range: D + 2 * diag,
-        heights: { z: floor + D * Math.tan(alt * Math.PI / 180) / pxPerUnit(), floor, elev: floor, on: true, isToken: false, tokenHeight: null, levelBase: floor },
-        rect: [r.x, r.y, r.width, r.height],
-        lit: sceneRectPoints(), detect: "hard", hull: true, skipBounds: true,
-        // The mask follows the view: a scene-wide one is blurry ("ropy") on big scenes.
-        followView: true
-      };
-    }
+  /**
+   * Soft Shadows: a bulb far upstream (BULB_DISTANCE scene diagonals), its
+   * radius from the angular size, its height from the altitude; the mask
+   * covers the scene; the light lights the whole scene.
+   */
+  softSpec(source, base, cfg) {
+    const dir = kindState(source.object, "directional");
+    if (!dir) return {};
+    const r = canvas.dimensions.sceneRect;
+    const diag = Math.hypot(r.width, r.height);
+    const D = BULB_DISTANCE * diag;
+    const t = dir.toLight * Math.PI / 180;
+    const cx = r.x + r.width / 2, cy = r.y + r.height / 2;
+    const alt = Math.min(MAX_ALTITUDE, Math.max(1, Number(dir.altitude) || DEFAULTS.altitude));
+    const floor = levelBase(source);
+    const size = Math.min(20, Math.max(0, Number(cfg.size) || 0));
+    return {
+      x: cx + D * Math.cos(t), y: cy + D * Math.sin(t),
+      // Parallel rays, as the hard shape: the same direction and distance from every point.
+      farDir: [Math.cos(t), Math.sin(t), D],
+      bulb: D * Math.tan(size * Math.PI / 180),
+      range: D + 2 * diag,
+      heights: { z: floor + D * Math.tan(alt * Math.PI / 180) / pxPerUnit(), floor, elev: floor, on: true, isToken: false, tokenHeight: null, levelBase: floor },
+      rect: [r.x, r.y, r.width, r.height],
+      lit: sceneRectPoints(), detect: "hard", hull: true, skipBounds: true,
+      // The mask follows the view: a scene-wide one is blurry ("ropy") on big scenes.
+      followView: true
+    };
   }
 };
 
@@ -322,6 +319,8 @@ const DIRECTIONAL_KIND = {
  * area from the light's direction turned by ± its angular size (Soft Shadows' bulb), counting only walls as tall as
  * the sky. Kept while the light's direction, size and those walls stay the same. Null without ClipperLib.
  */
+const reachCache = new WeakMap();
+
 function reachPolygon(source, dir, levelEdges, lit) {
   const C = globalThis.ClipperLib;
   const deg = Math.max(0, Number(softHooks.bulbOf?.(source)?.deg) || 0);
@@ -339,7 +338,8 @@ function reachPolygon(source, dir, levelEdges, lit) {
   let h = 0;
   for (const s of sets[0]) h = (h * 31 + Math.round(s.ax * 4 + s.ay * 7 + s.bx * 11 + s.by * 13)) | 0;
   const key = `${dir.toLight}|${deg}|${sets[0].length}|${h}`;
-  if (source._penumbraReachKey === key) return source._penumbraReachCached;
+  const kept = reachCache.get(source);
+  if (kept?.key === key) return kept.reach;
   const S = 100, path = pts => { const p = []; for (let i = 0; i + 1 < pts.length; i += 2) p.push({ X: Math.round(pts[i] * S), Y: Math.round(pts[i + 1] * S) }); if (!C.Clipper.Orientation(p)) p.reverse(); return p; };
   const paths = [];
   angles.forEach((a, i) => {
@@ -356,8 +356,7 @@ function reachPolygon(source, dir, levelEdges, lit) {
     for (const p of out) { const a = Math.abs(C.Clipper.Area(p)); if (a > area) { area = a; best = p; } }
     res = best ? best.flatMap(q => [q.X / S, q.Y / S]) : null;
   }
-  source._penumbraReachKey = key;
-  source._penumbraReachCached = res;
+  reachCache.set(source, { key, reach: res });
   return res;
 }
 
@@ -520,14 +519,14 @@ const altitudeText = doc => `${Math.round(altitudeOf(doc))}°`;
 function markLight(light) {
   try {
     const doc = light.document;
-    const rotation = light._penumbraDir?.rotation ?? currentRotation(doc);
+    const rotation = kindState(light, "directional")?.rotation ?? currentRotation(doc);
     const g = (canvas.dimensions?.size ?? 100);
     // The whole arrow and altitude arc grab the light, not just its centre dot.
     peelLight(light, (m, cx, cy) => {
       // Altitude as a small arc: a sliver of a circle, full at 90°. (The arrows are the light's icon, 0.38.)
       const alt = altitudeOf(doc);
       m.lineStyle(Math.max(2, g / 25), 0xffe600, 0.9).arc(cx, cy, g * 0.55, -Math.PI / 2, -Math.PI / 2 + (alt / 90) * Math.PI);
-      const segs = debug || visualized.has(doc.id) ? light.lightSource?._penumbraSegments : null;
+      const segs = debug || visualized.has(doc.id) ? (light.lightSource ? describeLight(light.lightSource).segments : null) : null;
       if (segs && light.lightSource?.shape?.points) {
         const w = Math.max(2, g / 20);
         m.lineStyle(w, 0xff8800, 1).drawPolygon(light.lightSource.shape.points.map((v, i) => v - (i % 2 ? doc.y - cy : doc.x - cx)));
@@ -564,7 +563,7 @@ function moveLights(lights, force) {
   const { orbitStep: step, orbitMs: interval } = quality();
   let n = 0;
   for (const light of lights) {
-    const prev = orbit.last.get(light.id) ?? { rotation: light._penumbraDir?.rotation ?? 0, at: -Infinity };
+    const prev = orbit.last.get(light.id) ?? { rotation: kindState(light, "directional")?.rotation ?? 0, at: -Infinity };
     if (!force && now - prev.at < interval) continue;
     const rotation = currentRotation(light.document);
     const delta = Math.abs(((rotation - prev.rotation + 540) % 360) - 180);
@@ -798,10 +797,10 @@ function diagnose(light) {
   const src = light.lightSource;
   const out = {
     light: light.id, flags: dirFlags(light.document), rotation: light.document.rotation,
-    current: light._penumbraDir ?? null,
+    current: kindState(light, "directional"),
     sourceClass: src?.constructor?.name ?? "none",
     isDirectionalSource: isKindSource(src, DIRECTIONAL_KIND),
-    source: src ? { x: Math.round(src.data?.x), y: Math.round(src.data?.y), radius: Math.round(src.radius ?? 0), shapePoints: (src.shape?.points?.length ?? 0) / 2, segments: src._penumbraSegments?.length ?? null } : null,
+    source: src ? { x: Math.round(src.data?.x), y: Math.round(src.data?.y), radius: Math.round(src.radius ?? 0), shapePoints: (src.shape?.points?.length ?? 0) / 2, segments: describeLight(src).segments?.length ?? null } : null,
     orbitTicker: !!orbit.ticker
   };
   console.log(`${MODULE_ID} | directional | diagnose`, out);

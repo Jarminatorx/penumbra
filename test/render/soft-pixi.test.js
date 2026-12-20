@@ -480,13 +480,23 @@ beforeAll(async () => {
         const Base = foundry.canvas.sources.PointLightSource;
         // Pool: the box x ∈ [-150, 150], y ∈ [0, 400] (around a light at (0, 200)).
         const clipBox = flat => { const out = []; for (let i = 0; i < flat.length; i += 2) out.push(Math.max(-150, Math.min(150, flat[i])), Math.max(0, Math.min(400, flat[i + 1]))); return out; };
+        const { recordKind, descriptorOf } = await pageImport("http://t/scripts/light/descriptor.js");
+        const stand = { isKind: () => false, patches: [], sourceData: (l, d) => ({ state: null, data: d }), writeUniforms() {}, log() {} };
+        recordKind({
+          ...stand, id: "spotlike", sizeUnit: "px",
+          potential: { key: "test", glsl: "uniform float uTest;\nfloat penumbraPotential(vec2 uv) { if (length(uv * 2.0 - 1.0) > 1.0) return -1.0; if (uv.y < 0.3) return 0.0; return uTest; }\n", uniforms: { uTest: 0 } }, potentialUniforms: () => ({ uTest: 0.5 }),
+          clipShape: (source, flat) => clipBox(flat),
+          softSpec: (source, base) => ({ heights: { ...base.heights, z: 30, floor: 10, on: true } })
+        });
+        recordKind({
+          ...stand, id: "dirlike", sizeUnit: "deg",
+          softSpec: () => ({ x: far.x, y: far.y, bulb: R, range: far.range, heights: { z: null, floor: 0 }, rect: rectD, maxTexels: 400,
+            lit: [-400, -300, 400, -300, 400, 300, -400, 300], detect: "hard", hull: true, skipBounds: true, followView: follow })
+        });
         class SpotLike extends Base {
           static penumbraFinishesShapes = true;
-          static penumbraPotential = { key: "test", glsl: "uniform float uTest;\nfloat penumbraPotential(vec2 uv) { if (length(uv * 2.0 - 1.0) > 1.0) return -1.0; if (uv.y < 0.3) return 0.0; return uTest; }\n", uniforms: { uTest: 0 } };
+          constructor(...args) { super(...args); descriptorOf(this).kind = "spotlike"; }
           _createShapes() { super._createShapes(); this.shape.points = clipBox(this.shape.points); softHooks.finishShapes?.(this); }
-          _penumbraClipShape(flat) { return clipBox(flat); }
-          _penumbraSoftSpec(base) { return { heights: { ...base.heights, z: 30, floor: 10, on: true } }; }
-          _penumbraPotentialUniforms() { return { uTest: 0.5 }; }
         }
         const sp = new SpotLike({ sourceId: "AmbientLight.spotlike" });
         sp.initialize({ x: 0, y: 200, bright: 300, dim: 300, walls: true, angle: 360, disabled: false });
@@ -515,13 +525,8 @@ beforeAll(async () => {
         const rectD = [-400, -300, 800, 600];
         class DirLike extends Base {
           static penumbraFinishesShapes = true;
-          static penumbraSizeUnit = "deg";
-          static penumbraPotential = { key: "flat", glsl: "float penumbraPotential(vec2 uv) { return 1.0; }\n", uniforms: {} };
+          constructor(...args) { super(...args); descriptorOf(this).kind = "dirlike"; }
           _createShapes() { super._createShapes(); softHooks.finishShapes?.(this); }
-          _penumbraSoftSpec() {
-            return { x: far.x, y: far.y, bulb: R, range: far.range, heights: { z: null, floor: 0 }, rect: rectD, maxTexels: 400,
-              lit: [-400, -300, 400, -300, 400, 300, -400, 300], detect: "hard", hull: true, skipBounds: true, followView: follow };
-          }
         }
         settleEdges();   // the walls set up so far are the scene's static walls
         const dl = new DirLike({ sourceId: "AmbientLight.dirlike" });
@@ -705,7 +710,7 @@ beforeAll(async () => {
           const keepTokens = canvas.tokens, keepHook = softHooks.inLowWallShadow;
           canvas.tokens = { placeables: [{ document: { x: 150, y: -50, width: 1, height: 1, elevation: 0, testHeight: 6 }, w: 100, h: 100, mesh: sprite }] };
           softHooks.inLowWallShadow = (h, x, y, z) => (z === undefined ? true : z < 5);
-          const fake = { _penumbraHoles: [{}] };
+          const fake = { penumbra: { kind: "dirlike", reach: null, lowShadows: [{}], segments: null, goboBase: null } };
           fake[soft._test.KEY] = { detectShape: { contains: () => true } };
           const corners = soft._test.tokenPictureCorners(canvas.tokens.placeables[0]);
           soft._test.revealEyes([fake]);

@@ -4,6 +4,7 @@ import { wrapPath } from "../../host/wrap.js";
 import { dropLightSource } from "../../host/lights.js";
 import { patchedShader, ensurePatched } from "../../host/shader-patch.js";
 import { softHooks } from "../../host/soft-hooks.js";
+import { descriptorOf, recordKind, setKindState } from "../descriptor.js";
 
 const PLACEABLE = "foundry.canvas.placeables.AmbientLight.prototype";
 
@@ -11,11 +12,21 @@ const REQUIRED = {
   id: "string",
   isKind: "function",
   patches: "array",
+  sizeUnit: "string",
   sourceData: "function",
   writeUniforms: "function",
   log: "function"
 };
-const OPTIONAL = { shape: "function", afterInitialize: "function", extend: "function", stateKey: "string" };
+const OPTIONAL = {
+  shape: "function",
+  afterInitialize: "function",
+  softSpec: "function",
+  clipShape: "function",
+  pool: "function",
+  potential: "object",
+  potentialUniforms: "function"
+};
+const SIZE_UNITS = ["px", "deg"];
 
 const typeOf = value => (Array.isArray(value) ? "array" : typeof value);
 
@@ -32,6 +43,8 @@ function check(definition) {
     if (!(field in OPTIONAL)) fail(`"${field}" is no field of a light kind`);
     if (typeOf(value) !== OPTIONAL[field]) fail(`the field "${field}" is ${typeOf(value)}; it must be ${OPTIONAL[field]}`);
   }
+  if (!SIZE_UNITS.includes(definition.sizeUnit)) fail(`the field "sizeUnit" is "${definition.sizeUnit}"; it must be "px" or "deg"`);
+  if (Boolean(definition.potential) !== Boolean(definition.potentialUniforms)) fail('the fields "potential" and "potentialUniforms" come together');
 }
 
 /** Swap a source polygon's points in place (keeps its class, origin and config). */
@@ -44,8 +57,15 @@ export function replaceShapePoints(shape, points) {
 function buildSourceClass(kind) {
   const Base = CONFIG.Canvas.lightSourceClass ?? foundry.canvas.sources.PointLightSource;
   const reportUniforms = err => errorOnce(`${kind.id}.uniforms`, `a ${kind.id} light's uniforms couldn't be set; it draws as a plain light`, err);
-  class KindSource extends Base {
+  const name = `${kind.id[0].toUpperCase()}${kind.id.slice(1)}LightSource`;
+  // A class takes its name from the key it is assigned to.
+  const named = { [name]: class extends Base {
     static penumbraFinishesShapes = true;
+
+    constructor(...args) {
+      super(...args);
+      descriptorOf(this).kind = kind.id;
+    }
 
     // v14 reads each layer's defaultShader from this table; _configureShaders covers code that asks the source.
     static get _layers() {
@@ -90,8 +110,8 @@ function buildSourceClass(kind) {
       } catch (err) { reportUniforms(err); }
       return mesh;
     }
-  }
-  return kind.extend ? kind.extend(KindSource) : KindSource;
+  } };
+  return named[name];
 }
 
 const sourceClasses = new Map();
@@ -100,6 +120,7 @@ const sourceClasses = new Map();
 export function sourceClassOf(definition) {
   if (!sourceClasses.has(definition)) {
     check(definition);
+    recordKind(definition);
     sourceClasses.set(definition, buildSourceClass(definition));
   }
   return sourceClasses.get(definition);
@@ -115,6 +136,7 @@ export function registerKind(definition) {
   check(definition);
   if (registered.has(definition.id)) throw new Error(`${MODULE_ID} | light kind "${definition.id}" is registered twice`);
   registered.set(definition.id, definition);
+  recordKind(definition);
   const takes = doc => definition.isKind(doc) && !doc.config?.negative;
   const built = () => sourceClasses.get(definition);
   const missing = path => console.error(`${MODULE_ID} | ${definition.id} | can't patch ${path}: not found`);
@@ -140,11 +162,11 @@ export function registerKind(definition) {
   wrapPath(`${PLACEABLE}._getLightSourceData`, function (wrapped, ...args) {
     const data = wrapped(...args);
     if (!takes(this.document)) {
-      if (definition.stateKey) this[definition.stateKey] = null;
+      setKindState(this, definition.id, null);
       return data;
     }
     const out = definition.sourceData(this, data);
-    if (definition.stateKey) this[definition.stateKey] = out.state;
+    setKindState(this, definition.id, out.state);
     return out.data;
   }, missing);
 }

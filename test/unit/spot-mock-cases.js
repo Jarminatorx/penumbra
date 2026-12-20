@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { wallProfileStub } from "./wall-profile-stub.js";
 import { iconOf, markOf } from "../../scripts/light/control-icon.js";
 import { failures } from "../../scripts/core/report.js";
+import { describeLight, kindState } from "../../scripts/light/descriptor.js";
 
 const wallProfile = wallProfileStub();
 
@@ -362,10 +363,10 @@ export function spotMockTests(mode = "configure") {
       expect(spot.sweepAngle(null)).toBe(0);
     });
     test("sweep: after a second at 180°/s the beam points the other way; the target itself stays put", () => {
-      const before = { ...src._penumbraSpot.target };
+      const before = { ...kindState(src, "spot").target };
       srcDoc.flags.penumbra.spot.sweep = { speed: 180, epoch: Date.now() - 1000 };
       src.initializeLightSource();
-      const t = src._penumbraSpot.target;
+      const t = kindState(src, "spot").target;
       expect(Math.abs(t.x - (2 * srcDoc.x - before.x))).toBeLessThan(2);
       expect(Math.abs(t.y - (2 * srcDoc.y - before.y))).toBeLessThan(2);
       expect(tgtDoc.x).toBe(before.x);
@@ -375,7 +376,7 @@ export function spotMockTests(mode = "configure") {
   });
 
   describe("pool", () => {
-    beforeAll(() => { spotState = src._penumbraSpot; });
+    beforeAll(() => { spotState = kindState(src, "spot"); });
     test("pool computed", () => {
       expect(spotState.geom).toBeTruthy();
     });
@@ -395,10 +396,8 @@ export function spotMockTests(mode = "configure") {
       // Foundry caps a sweep at the canvas's diagonal (maxR): the radius must not pass it, or the mesh and the mask disagree in scale.
       const keep = canvas.dimensions.maxR;
       canvas.dimensions.maxR = 300;
-      src._penumbraRadius = undefined;
       const d = src._getLightSourceData();
       canvas.dimensions.maxR = keep;
-      src._penumbraRadius = undefined;
       expect(d.dim).toBe(300);
       expect(d.bright).toBe(300);
     });
@@ -418,14 +417,14 @@ export function spotMockTests(mode = "configure") {
       doc.flags.penumbra.motion = { pendulum: { length: 5, swing: 30, direction: 0, ellipse: 1, epoch: Date.now() } };
       const swung = src._getLightSourceData();
       expect(Math.abs(swung.y - base.y)).toBeGreaterThan(1);
-      expect(src._penumbraSpot.lamp).toBeTruthy();
-      expect(Math.abs(src._penumbraSpot.lamp.y - doc.y)).toBeGreaterThan(1);
+      expect(kindState(src, "spot").lamp).toBeTruthy();
+      expect(Math.abs(kindState(src, "spot").lamp.y - doc.y)).toBeGreaterThan(1);
     });
     test("scan: the aim turns away from the target", () => {
       const doc = src.document;
       doc.flags.penumbra.motion = { scan: { arc: 90, speed: 30, epoch: Date.now() - 1500 } };
       src._getLightSourceData();
-      const t = src._penumbraSpot.target, target = canvas.scene.lights.get(doc.flags.penumbra.spot.targetId);
+      const t = kindState(src, "spot").target, target = canvas.scene.lights.get(doc.flags.penumbra.spot.targetId);
       expect(Math.hypot(t.x - target.x, t.y - target.y)).toBeGreaterThan(1);
     });
   });
@@ -440,25 +439,25 @@ export function spotMockTests(mode = "configure") {
       shared.softHooks.finishShapes = null;
       expect(seen.clipped).toBe(true);
     });
-    test("_penumbraClipShape clips a big circle to the pool", () => {
+    test("clipShape clips a big circle to the pool", () => {
       const circle = [];
       for (let i = 0; i < 32; i++) { const t = 2 * Math.PI * i / 32; circle.push(srcDoc.x + 5000 * Math.cos(t), srcDoc.y + 5000 * Math.sin(t)); }
-      const clipped = src.lightSource._penumbraClipShape(circle);
-      const inPool = (x, y) => { const P = src._penumbraSpot.geom.outerPts; let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+      const clipped = describeLight(src.lightSource).clipShape(circle);
+      const inPool = (x, y) => { const P = kindState(src, "spot").geom.outerPts; let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
       expect(clipped.length).toBeGreaterThanOrEqual(6);
       for (let i = 0; i < clipped.length; i += 2) {
-        const cx = clipped[i] + (src._penumbraSpot.target.x - clipped[i]) * 0.01, cy = clipped[i + 1] + (src._penumbraSpot.target.y - clipped[i + 1]) * 0.01;
+        const cx = clipped[i] + (kindState(src, "spot").target.x - clipped[i]) * 0.01, cy = clipped[i + 1] + (kindState(src, "spot").target.y - clipped[i + 1]) * 0.01;
         expect(inPool(cx, cy), `clipped point ${i / 2}`).toBe(true);
       }
     });
     test("soft spec: bulb at the light's elevation, floor at the target's", () => {
-      const spec = src.lightSource._penumbraSoftSpec({ heights: { z: 1, floor: 99 } });
+      const spec = describeLight(src.lightSource).softSpec({ heights: { z: 1, floor: 99 } });
       expect(spec.heights.z).toBe(srcDoc.elevation);
       expect(spec.heights.floor).toBe(tgtDoc.elevation);
     });
     test("soft spec: the mask covers just the pool", () => {
-      const spec = src.lightSource._penumbraSoftSpec({ heights: { z: 1, floor: 99 } });
-      const P = src._penumbraSpot.geom.outerPts, [rx, ry, rw, rh] = spec.rect;
+      const spec = describeLight(src.lightSource).softSpec({ heights: { z: 1, floor: 99 } });
+      const P = kindState(src, "spot").geom.outerPts, [rx, ry, rw, rh] = spec.rect;
       const r = src.lightSource.radius;
       for (const [x, y] of P) {
         expect(x).toBeGreaterThanOrEqual(rx);
@@ -469,8 +468,8 @@ export function spotMockTests(mode = "configure") {
       expect(rw * rh).toBeLessThan(0.5 * (2 * r) ** 2);
     });
     test("potential: the beam (GLSL + uniforms)", () => {
-      expect(src.lightSource.constructor.penumbraPotential.glsl).toContain("penumbraPotential");
-      expect(src.lightSource._penumbraPotentialUniforms().spotEnabled).toBe(1);
+      expect(describeLight(src.lightSource).potential.glsl).toContain("penumbraPotential");
+      expect(describeLight(src.lightSource).potentialUniforms().spotEnabled).toBe(1);
     });
   });
 
@@ -508,8 +507,8 @@ export function spotMockTests(mode = "configure") {
       // Animated: the animation is drawn across the pool (its middle → the animation's centre, aligned with the beam).
       const ls = src.lightSource;
       ls.data.animation = { type: "pulse", speed: 5, intensity: 5 };
-      const v = ls._penumbraPotentialUniforms();
-      const P = src._penumbraSpot.geom.outerPts, r = ls.radius;
+      const v = describeLight(ls).potentialUniforms();
+      const P = kindState(src, "spot").geom.outerPts, r = ls.radius;
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
       for (const [x, y] of P) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
       const u = ((x0 + x1) / 2 - (ls.data.x - r)) / (2 * r), w = ((y0 + y1) / 2 - (ls.data.y - r)) / (2 * r);
@@ -590,7 +589,7 @@ export function spotMockTests(mode = "configure") {
       Hooks.call("refreshAmbientLight", clone, { refreshPosition: true });
     });
     test("source follows a dragged target live, at once (in the render-flag pass, not a frame later)", () => {
-      expect(src._penumbraSpot.target.x).toBe(tgtDoc.x + 300);
+      expect(kindState(src, "spot").target.x).toBe(tgtDoc.x + 300);
     });
     test("dragging a target in small steps keeps the light's radius", () => {
       // The light keeps its radius (its geometry isn't rebuilt each frame).
@@ -604,9 +603,9 @@ export function spotMockTests(mode = "configure") {
       expect(radii.has(r0)).toBe(true);
     });
     test("a refresh without a move doesn't re-aim", () => {
-      const before = src._penumbraSpot;
+      const before = kindState(src, "spot");
       Hooks.call("refreshAmbientLight", clone, { refreshState: true });
-      expect(src._penumbraSpot).toBe(before);
+      expect(kindState(src, "spot")).toBe(before);
       clone.document.x = tgtDoc.x + 300; clone.document.y = tgtDoc.y;
       Hooks.call("refreshAmbientLight", clone, { refreshPosition: true });
     });
@@ -614,14 +613,14 @@ export function spotMockTests(mode = "configure") {
       flush();
       Hooks.call("destroyAmbientLight", clone);
       flush();
-      expect(src._penumbraSpot.target.x).toBe(tgtDoc.x);
+      expect(kindState(src, "spot").target.x).toBe(tgtDoc.x);
     });
   });
 
   test("light below target disables the pool", async () => {
     await scene.updateEmbeddedDocuments("AmbientLight", [{ _id: tgtDoc.id, elevation: 500 }]);
     flush();
-    expect(src._penumbraSpot.geom).toBeNull();
+    expect(kindState(src, "spot").geom).toBeNull();
     expect(src.lightSource.data.disabled).toBe(true);
     await scene.updateEmbeddedDocuments("AmbientLight", [{ _id: tgtDoc.id, elevation: 0 }]);
     flush();
@@ -733,8 +732,8 @@ export function spotMockTests(mode = "configure") {
       tokDoc.x = 1400; tokDoc.y = 900;
       Hooks.call("refreshToken", tokObj);
       flush();
-      expect(src._penumbraSpot.target.x).toBe(1450);
-      expect(src._penumbraSpot.target.y).toBe(950);
+      expect(kindState(src, "spot").target.x).toBe(1450);
+      expect(kindState(src, "spot").target.y).toBe(950);
       expect(perception).toBeGreaterThan(reaimsBefore);
     });
     test("live: the target (moved locally) and its crosshair go with the token", () => {
@@ -750,16 +749,16 @@ export function spotMockTests(mode = "configure") {
       // A drag preview moves (not saved), then the drag is cancelled: back to the token.
       Hooks.call("refreshToken", { document: tokDoc, x: 2000, y: 2000, w: 100, h: 100, isPreview: true });
       flush();
-      expect(src._penumbraSpot.target.x).toBe(2050);
+      expect(kindState(src, "spot").target.x).toBe(2050);
     });
     test("while a token is dragged, its real placeable's refreshes don't pull the light back", () => {
       Hooks.call("refreshToken", tokObj);
-      expect(src._penumbraSpot.target.x).toBe(2050);
+      expect(kindState(src, "spot").target.x).toBe(2050);
     });
     test("drag cancelled: aimed back at the token", () => {
       Hooks.call("destroyToken", { document: tokDoc, isPreview: true });
       flush();
-      expect(src._penumbraSpot.target.x).toBe(1450);
+      expect(kindState(src, "spot").target.x).toBe(1450);
     });
     test("linked: at ⅔ of the token's height", async () => {
       // Linked anew (the sheet): ⅔ of the token's height above it, the old flag cleared.
@@ -815,7 +814,7 @@ export function spotMockTests(mode = "configure") {
     test("makeSpotlight: light raised and re-initialized as a spotlight with a pool", () => {
       expect(plain.elevation).toBeGreaterThanOrEqual(30);
       expect(plain.object.lightSource.constructor.name).toBe("SpotLightSource");
-      expect(plain.object._penumbraSpot.geom).toBeTruthy();
+      expect(kindState(plain.object, "spot").geom).toBeTruthy();
     });
     test("makeOrdinary: flags cleared (null), target deleted", async () => {
       // Tune it, move its target, then turn it ordinary and back: beam and target come back.

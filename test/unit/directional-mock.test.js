@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { wallProfileStub } from "./wall-profile-stub.js";
 import { iconOf, markOf } from "../../scripts/light/control-icon.js";
+import { describeLight, kindState } from "../../scripts/light/descriptor.js";
 
 const wallProfile = wallProfileStub();
 
@@ -198,7 +199,7 @@ describe("creating a directional light", () => {
   test("a DirectionalLightSource (finishes its own shapes; size in degrees)", () => {
     expect(src.constructor.name).toBe("DirectionalLightSource");
     expect(src.constructor.penumbraFinishesShapes).toBeTruthy();
-    expect(src.constructor.penumbraSizeUnit).toBe("deg");
+    expect(describeLight(src).sizeUnit).toBe("deg");
   });
   test("CONFIG light class restored", () => {
     expect(CONFIG.Canvas.lightSourceClass).toBe(PointLightSource);
@@ -229,7 +230,7 @@ describe("Soft Shadows spec", () => {
   // A bulb far to the north, radius from the angular size, height from the altitude.
   let spec;
   const diag = Math.hypot(1000, 1000);
-  beforeAll(() => { spec = src._penumbraSoftSpec({ heights: {} }, { size: 1 }); });
+  beforeAll(() => { spec = describeLight(src).softSpec({ heights: {} }, { size: 1 }); });
   test("soft spec: bulb far north, radius tan(1°)·distance", () => {
     expect(Math.abs(spec.x - 500)).toBeLessThan(1e-6);
     expect(spec.y).toBeLessThan(-100 * diag + 600);
@@ -248,8 +249,8 @@ describe("Soft Shadows spec", () => {
     expect(spec.lit).toHaveLength(8);
   });
   test("no potential and no kept lit polygon: nothing reads either", () => {
-    expect(src.constructor.penumbraPotential).toBeUndefined();
-    expect(src._penumbraPotentialUniforms).toBeUndefined();
+    expect(describeLight(src).potential).toBeNull();
+    expect(describeLight(src).potentialUniforms).toBeNull();
     expect(src._penumbraLit).toBeUndefined();
   });
   // Animated: the animation is drawn on a disc of PATTERN_SQUARES round the arrow, not stretched over the scene.
@@ -346,7 +347,7 @@ describe("orbit, real time", () => {
     const n0 = inits;
     tickers[0]();
     expect(inits).toBeGreaterThan(n0);
-    expect(Math.abs(light._penumbraDir.rotation - api.getRotation(doc))).toBeLessThan(0.5);
+    expect(Math.abs(kindState(light, "directional").rotation - api.getRotation(doc))).toBeLessThan(0.5);
   });
   test("changing the speed re-anchors at the current rotation", async () => {
     // The light stays where it is: rotation re-anchored at its current value.
@@ -369,7 +370,7 @@ describe("orbit, world time", () => {
     const n0 = inits;
     Hooks.call("updateWorldTime");
     expect(inits).toBeGreaterThan(n0);
-    expect(Math.abs(light._penumbraDir.rotation - 90)).toBeLessThan(0.01);
+    expect(Math.abs(kindState(light, "directional").rotation - 90)).toBeLessThan(0.01);
   });
 });
 
@@ -557,7 +558,7 @@ describe("0.52.3: what tokens see", () => {
     canvas.edges.get("w1").object = { document: { testBounds: { bottom: 0, top } } };
     softHooks.bulbOf = () => ({ deg: size });
     await doc.update({ rotation: (doc.rotation + 360) % 720 === 0 ? 360 : 0 });
-    return light.lightSource._penumbraReach;
+    return describeLight(light.lightSource).reach;
   };
   beforeAll(() => {
     globalThis.ClipperLib ??= createRequire(import.meta.url)("clipper-lib");
@@ -572,7 +573,7 @@ describe("0.52.3: what tokens see", () => {
   test("a low wall's own short shadow is left out of what counts as lit", async () => {
     // The 12 ft wall's own shadow (240 px long at 45°) isn't lit for the rules; past it is.
     await reachAt(12, 1);
-    holes = light.lightSource._penumbraHoles;
+    holes = describeLight(light.lightSource).lowShadows;
     expect(holes).toHaveLength(1);
     expect(dir.inLowWallShadow(holes, 500, 600), "inside the shadow").toBe(true);
     expect(dir.inLowWallShadow(holes, 500, 900), "past the shadow").toBe(false);
@@ -590,7 +591,7 @@ describe("0.52.3: what tokens see", () => {
   });
   test("a wall as tall as the sky: no hole (the reach already stops at it)", async () => {
     await reachAt(Infinity, 1);
-    expect(light.lightSource._penumbraHoles).toBeFalsy();
+    expect(describeLight(light.lightSource).lowShadows).toBeFalsy();
   });
   for (const size of [0, 1]) {
     describe(`angular size ${size}`, () => {

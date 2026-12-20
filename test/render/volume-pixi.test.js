@@ -55,11 +55,13 @@ const run = page => page.evaluate(async () => {
   floor.beginFill(0x15171c).drawRect(0, 0, 1200, 600).endFill();
   stage.addChild(floor, iface);
 
+  const { setKindState, kindState } = await pageImport("http://test/scripts/light/descriptor.js");
   const circle = (cx, cy, r, k = 48) => Array.from({ length: k }, (_, i) => [cx + r * Math.cos(i / k * 2 * Math.PI), cy + r * Math.sin(i / k * 2 * Math.PI)]).flat();
   const mkLight = (id, x, y, flags, shape, extra = {}) => {
     const doc = { id, name: id, x, y, rotation: 0, hidden: false, config: { color: "#ffaa55", alpha: 0.6 }, flags, ...extra.doc };
     const light = { id, document: doc, lightSource: { active: true, x, y, radius: extra.radius ?? 150, shape: { points: shape } }, ...extra.light };
     doc.object = light;
+    for (const [kind, state] of Object.entries(extra.state ?? {})) setKindState(light, kind, state);
     return light;
   };
   const vol = (extra = {}) => ({ enabled: true, falloff: "linear", rays: { brightness: 1.6 }, motes: { brightness: 1.2 }, mist: { brightness: 1.2 }, ...extra });
@@ -68,9 +70,9 @@ const run = page => page.evaluate(async () => {
     mkLight("point", 200, 300, on(), circle(200, 300, 150), { radius: 150 }),
     mkLight("off", 200, 300, { penumbra: { volumes: { enabled: false } } }, circle(200, 300, 150)),
     mkLight("plain", 200, 300, {}, circle(200, 300, 150)),
-    mkLight("spot", 450, 80, on({ spot: { role: "source", targetId: "target" } }), circle(700, 400, 90), { light: { _penumbraSpot: { target: { x: 700, y: 400 }, geom: { frame: { h: 300 }, inner: 0.25, outer: 0.35 } } } }),
+    mkLight("spot", 450, 80, on({ spot: { role: "source", targetId: "target" } }), circle(700, 400, 90), { state: { spot: { target: { x: 700, y: 400 }, geom: { frame: { h: 300 }, inner: 0.25, outer: 0.35 } } } }),
     mkLight("target", 700, 400, on({ spot: { role: "target" } }), circle(700, 400, 50)),
-    mkLight("dir", 1000, 300, on({ directional: { altitude: 45 } }), [900, 0, 1200, 0, 1200, 600, 900, 600], { doc: { rotation: -45 }, light: { _penumbraDir: { rotation: -45 } } }),
+    mkLight("dir", 1000, 300, on({ directional: { altitude: 45 } }), [900, 0, 1200, 0, 1200, 600, 900, 600], { doc: { rotation: -45 }, state: { directional: { rotation: -45 } } }),
     // A light still on the standalone module's flags: read until migrated.
     mkLight("legacy", 400, 520, { "penumbra-volumes": { volume: vol() } }, circle(400, 520, 60), { radius: 60 })
   ];
@@ -477,10 +479,12 @@ const run = page => page.evaluate(async () => {
   // ---- Dragging: core's drag clone (with _original) is drawn while the original's light is off ----
   const spot = lights[3];
   const before = diag("spot").origin;
-  const clone = mkLight(null, 520, 140, spot.document.flags, circle(760, 440, 90), { light: { isPreview: true, _original: spot, _penumbraSpot: { target: { x: 760, y: 440 } } } });
+  const clone = mkLight(null, 520, 140, spot.document.flags, circle(760, 440, 90), { light: { isPreview: true, _original: spot }, state: { spot: { target: { x: 760, y: 440 } } } });
   clone.document.id = null;
   spot.lightSource.active = false;
-  canvas.lighting.preview.addChild(Object.assign(new PIXI.Container(), clone));
+  const placedClone = Object.assign(new PIXI.Container(), clone);
+  setKindState(placedClone, "spot", kindState(clone, "spot"));
+  canvas.lighting.preview.addChild(placedClone);
   Hooks.callAll("refreshAmbientLight", clone);   // as Foundry does for a drag clone
   tick();
   r.drag = diag("spot");

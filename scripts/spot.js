@@ -59,6 +59,7 @@ import { lampOffset, aimFor, hasMotion } from "./motion.js";
 import { followOf } from "./follow.js";
 import { registerPatch, patchReport, layerReport } from "./host/shader-patch.js";
 import { registerKind, sourceClassOf, isKindSource, replaceShapePoints } from "./light/kinds/base.js";
+import { kindState, descriptorOf } from "./light/descriptor.js";
 
 const FEATURE = "spot";
 const S = k => `${FEATURE}.${k}`;
@@ -269,7 +270,7 @@ function layerShaders(src) {
  * drawn), and they start with the spot effect switched off.
  */
 function spotUniformValues(src) {
-  const spot = src.object?._penumbraSpot;
+  const spot = kindState(src.object, "spot");
   const g = spot?.geom;
   const r = src.radius || src.data?.dim || 1;
   if (!g) return { spotEnabled: 0, pnProjOn: 0, pnGoboOn: 0 };
@@ -283,7 +284,7 @@ function spotUniformValues(src) {
   // The slide thrown in perspective (0.50.27): its frame on the slide itself; px per unit there from the pool's width.
   const slide = goboFrame ? slideFrame(g, { x: src.data.x, y: src.data.y, r }, poolFrame(g.outerPts, src.data.x, src.data.y, spot.target.x, spot.target.y)?.b ?? 1) : null;
   const imgFrame = slide ?? goboFrame;
-  src._pnGoboBase = imgFrame ? { L: { x: src.data.x, y: src.data.y, r }, frame: imgFrame, pool: g.outerPts } : null;
+  descriptorOf(src).goboBase = imgFrame ? { L: { x: src.data.x, y: src.data.y, r }, frame: imgFrame, pool: g.outerPts } : null;
   const gobo = goboValues(src.object?.document, { x: src.data.x, y: src.data.y, r }, imgFrame ? zoomFrame(src.object?.document, imgFrame) : null, { tile: false, source: src });
   return {
     ...proj,
@@ -337,7 +338,7 @@ function shaderState(src) {
 
 /** Clip the swept shape to the pool. */
 function clipToPool(source) {
-  const spot = source.object?._penumbraSpot;
+  const spot = kindState(source.object, "spot");
   if (!source.shape || !spot?.geom) return;
   try {
     const t0 = performance.now();
@@ -390,7 +391,7 @@ const SPOT_KIND = {
   isKind: doc => isSource(doc),
   patches: SPOT_PATCHES,
   log: (...args) => log(...args),
-  stateKey: "_penumbraSpot",
+  sizeUnit: "px",
   sourceData: spotSourceData,
   shape: clipToPool,
   writeUniforms: applySpotUniforms,
@@ -398,50 +399,46 @@ const SPOT_KIND = {
     if (source) applySpotUniforms(source);
     scheduleOverlay();
   },
-  extend: KindSource => class SpotLightSource extends KindSource {
-    /** How strongly the beam lights a point. */
-    static penumbraPotential = SPOT_POTENTIAL;
+  potential: SPOT_POTENTIAL,
+  potentialUniforms: source => spotUniformValues(source),
 
-    /** Soft Shadows: lit area and detection stop at the pool too. */
-    _penumbraClipShape(flat) {
-      const g = this.object?._penumbraSpot?.geom;
-      if (!g) return flat;
-      const pts = [];
-      for (let i = 0; i < flat.length; i += 2) pts.push([flat[i], flat[i + 1]]);
-      const out = clipConvex(pts, g.outerPts);
-      return out.length >= 3 ? out.flat() : [this.x, this.y, this.x + 0.5, this.y, this.x, this.y + 0.5];
+  /** Soft Shadows: lit area and detection stop at the pool too. */
+  clipShape(source, flat) {
+    const g = kindState(source.object, "spot")?.geom;
+    if (!g) return flat;
+    const pts = [];
+    for (let i = 0; i < flat.length; i += 2) pts.push([flat[i], flat[i + 1]]);
+    const out = clipConvex(pts, g.outerPts);
+    return out.length >= 3 ? out.flat() : [source.x, source.y, source.x + 0.5, source.y, source.x, source.y + 0.5];
+  },
+
+  /**
+   * Soft Shadows: the bulb is at the light's height, its shadows fall on the
+   * target's floor, and the mask covers only the pool (the light's square is
+   * much bigger: it's centred below the light, the pool off to one side), so
+   * its texels go where the light is.
+   */
+  softSpec(source, base) {
+    const doc = source.object?.document, spot = kindState(source.object, "spot");
+    if (!doc || !spot?.target) return {};
+    const z = Number(doc.elevation) || 0, floor = Number(spot.target.elevation) || 0;
+    const out = { heights: { ...base.heights, z: z > floor ? z : null, floor, elev: z, on: z > floor } };
+    const pts = spot.geom?.outerPts;
+    if (pts?.length >= 3) {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+      const pad = 2;
+      out.rect = [x0 - pad, y0 - pad, x1 - x0 + 2 * pad, y1 - y0 + 2 * pad];
     }
+    return out;
+  },
 
-    /**
-     * Soft Shadows: the bulb is at the light's height, its shadows fall on the
-     * target's floor, and the mask covers only the pool (the light's square is
-     * much bigger: it's centred below the light, the pool off to one side), so
-     * its texels go where the light is.
-     */
-    _penumbraSoftSpec(base) {
-      const doc = this.object?.document, spot = this.object?._penumbraSpot;
-      if (!doc || !spot?.target) return {};
-      const z = Number(doc.elevation) || 0, floor = Number(spot.target.elevation) || 0;
-      const out = { heights: { ...base.heights, z: z > floor ? z : null, floor, elev: z, on: z > floor } };
-      const pts = spot.geom?.outerPts;
-      if (pts?.length >= 3) {
-        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-        for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
-        const pad = 2;
-        out.rect = [x0 - pad, y0 - pad, x1 - x0 + 2 * pad, y1 - y0 + 2 * pad];
-      }
-      return out;
-    }
-
-    _penumbraPotentialUniforms() { return spotUniformValues(this); }
-
-    /** The beam's pool as a function (x, y) → 0–1, or null when the beam isn't aimed (Shadow Tint, 0.52.2). */
-    _penumbraPool() {
-      const v = spotUniformValues(this);
-      if (!v.spotEnabled) return null;
-      const r = this.radius || this.data?.dim || 1, cx = this.data.x, cy = this.data.y;
-      return (x, y) => spotPool(v, (x - cx) / r, (y - cy) / r);
-    }
+  /** The beam's pool as a function (x, y) → 0–1, or null when the beam isn't aimed (Shadow Tint, 0.52.2). */
+  pool(source) {
+    const v = spotUniformValues(source);
+    if (!v.spotEnabled) return null;
+    const r = source.radius || source.data?.dim || 1, cx = source.data.x, cy = source.data.y;
+    return (x, y) => spotPool(v, (x - cx) / r, (y - cy) / r);
   }
 };
 
@@ -473,12 +470,14 @@ export const isActive = () => active;
  * half a grid square. The beam's shader works in units of the radius and the
  * light is clipped to the pool, so a larger radius looks the same.
  */
+const steadyRadii = new WeakMap();
+
 function steadyRadius(light, needed) {
-  const prev = light._penumbraRadius;
+  const prev = steadyRadii.get(light);
   if (prev && needed <= prev && needed >= prev / 2) return prev;
   const step = (canvas.dimensions?.size ?? 100) / 2;
   const r = Math.ceil((needed * 1.25) / step) * step;
-  light._penumbraRadius = r;
+  steadyRadii.set(light, r);
   return r;
 }
 
@@ -1025,7 +1024,7 @@ function drawOverlay() {
   const sources = [...(layer.placeables ?? []), ...(layer.preview?.children ?? [])].filter(l => isSource(l.document) && visualized.has(l.document.id));
   for (const light of sources) {
     const doc = light.document;
-    const spot = light._penumbraSpot ?? computeSpot(doc);
+    const spot = kindState(light, "spot") ?? computeSpot(doc);
     const a = { x: doc.x, y: doc.y };
     const alpha = light.isPreview ? 0.6 : 1;
 
@@ -1132,13 +1131,13 @@ function diagnose(light) {
     sourceClass: src?.constructor?.name ?? "none",
     isSpotSource: isKindSource(src, SPOT_KIND),
     shader: src ? shaderState(src) : "none",
-    pool: light._penumbraSpot?.geom ? "yes" : (light._penumbraSpot?.reason ?? "unknown"),
+    pool: kindState(light, "spot")?.geom ? "yes" : (kindState(light, "spot")?.reason ?? "unknown"),
     failures: patchReport().failures.spot ?? {},
     layers: {}
   };
   out.drawSwaps = patchReport().swaps.spot ?? {};
-  const describe = o => o ? `${o.constructor?.name}(children=${o.children?.length ?? 0}, visible=${o.visible}, eventMode=${o.eventMode}, holdsIcon=${within(o, light.controlIcon)})` : "none";
-  out.display = { field: describe(light.field), controls: describe(light.controls), controlIcon: describe(light.controlIcon) };
+  const shown = o => o ? `${o.constructor?.name}(children=${o.children?.length ?? 0}, visible=${o.visible}, eventMode=${o.eventMode}, holdsIcon=${within(o, light.controlIcon)})` : "none";
+  out.display = { field: shown(light.field), controls: shown(light.controls), controlIcon: shown(light.controlIcon) };
   const kids = o => (o?.children ?? []).map(c => ({
     cls: c.constructor?.name, name: c.name ?? null, visible: c.visible, eventMode: c.eventMode,
     x: Math.round(c.x ?? 0), y: Math.round(c.y ?? 0), children: c.children?.length ?? 0
@@ -1175,7 +1174,7 @@ export function ready() {
     /** Beam config of a source light (placeable or document). */
     getBeam: light => beamConfig(light?.document ?? light),
     /** Pool geometry (px) of a source light placeable, as last computed on this client. */
-    getSpot: light => light?._penumbraSpot ?? null,
+    getSpot: light => kindState(light, "spot"),
     /** Point a source at another target light. */
     setTarget: (source, target) => {
       const doc = source?.document ?? source;

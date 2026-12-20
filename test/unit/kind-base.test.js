@@ -1,11 +1,11 @@
 import { describe, expect, test } from "vitest";
 import { registerKind, sourceClassOf, replaceShapePoints } from "../../scripts/light/kinds/base.js";
 
-const whole = () => ({ id: "lamp", isKind: () => true, patches: ["gobo"], sourceData: (light, data) => ({ state: {}, data }), writeUniforms() {}, log() {} });
+const whole = () => ({ id: "lamp", isKind: () => true, patches: ["gobo"], sizeUnit: "px", sourceData: (light, data) => ({ state: {}, data }), writeUniforms() {}, log() {} });
 const without = field => { const d = whole(); delete d[field]; return d; };
 
 describe("a light kind's definition is checked when it registers", () => {
-  for (const field of ["id", "isKind", "patches", "sourceData", "writeUniforms", "log"]) {
+  for (const field of ["id", "isKind", "patches", "sizeUnit", "sourceData", "writeUniforms", "log"]) {
     test(`without ${field}: the error names the field`, () => {
       expect(() => registerKind(without(field))).toThrow(`the required field "${field}" is missing`);
     });
@@ -18,6 +18,12 @@ describe("a light kind's definition is checked when it registers", () => {
   });
   test("an unknown field is refused", () => {
     expect(() => registerKind({ ...whole(), softness: 1 })).toThrow('"softness" is no field of a light kind');
+  });
+  test("a size unit other than px or deg is refused", () => {
+    expect(() => registerKind({ ...whole(), sizeUnit: "ft" })).toThrow('the field "sizeUnit" is "ft"; it must be "px" or "deg"');
+  });
+  test("a potential comes with its uniforms", () => {
+    expect(() => registerKind({ ...whole(), potential: { key: "k", glsl: "" } })).toThrow('"potential" and "potentialUniforms" come together');
   });
   test("no definition at all is refused", () => {
     expect(() => registerKind(null)).toThrow("the definition is no object");

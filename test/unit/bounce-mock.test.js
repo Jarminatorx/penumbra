@@ -2,6 +2,7 @@
 // directional light's direction, hooks and settings.
 import { createRequire } from "node:module";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import { setKindState } from "../../scripts/light/descriptor.js";
 import { L, sceneWalls, raySweep } from "../bounce-scene.mjs";
 import { DEFAULT_SPREAD } from "../../scripts/bounce-simple.js";
 import { softHooks, installSettingsPreview, lightBlend } from "../../scripts/shared.js";
@@ -69,7 +70,8 @@ const travel = { x: -Math.sin(rot), y: Math.cos(rot) };
 const toLight = Math.atan2(-travel.y, -travel.x) * 180 / Math.PI;
 
 const dirDoc = { id: "dir", documentName: "AmbientLight", hidden: false, config: { color: "#fff2d0" }, flags: { penumbra: { directional: { altitude: 35 }, bounce: { on: true, strength: 1 } } } };
-const dirLight = Object.assign(new AmbientLight(), { id: "dir", document: dirDoc, isPreview: false, _penumbraDir: { toLight, altitude: L.directional.altitude } });
+const dirLight = Object.assign(new AmbientLight(), { id: "dir", document: dirDoc, isPreview: false });
+setKindState(dirLight, "directional", { toLight, altitude: L.directional.altitude });
 dirLight.lightSource = { sourceId: "AmbientLight.dir", object: dirLight, active: true, data: { elevation: 0 } };
 const layerPreview = { children: [] };
 // A lamp (point light) in room A, off to the side of the directional light strip; its lit area: a sweep that light walls stop.

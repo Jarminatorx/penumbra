@@ -30,12 +30,12 @@
  *
  * Penumbra's own lights (Spot, Directional) are softened too. Their source
  * classes finish their own shapes (pool clip, parallel lit area) and then call
- * softHooks.finishShapes(source) themselves, and describe themselves through
- * a small protocol on the source (see softSpec): _penumbraSoftSpec(spec, cfg)
- * (bulb, heights, mask rect, ...), _penumbraClipShape(points) (detection and
- * lit area clipped to a spot's pool), static penumbraPotential + 
- * _penumbraPotentialUniforms() (how strongly the light lights a point, for
- * Bounce's emission and the soft vision edge), static penumbraSizeUnit = "deg" (bulb size as an angle).
+ * softHooks.finishShapes(source) themselves. Soft Shadows reads each through
+ * describeLight(source) (light/descriptor.js): softSpec(spec, cfg) (bulb,
+ * heights, mask rect, ...), clipShape(points) (detection and lit area clipped
+ * to a spot's pool), potential with potentialUniforms() (how strongly the
+ * light lights a point, for the soft vision edge), sizeUnit "deg" (bulb size
+ * as an angle).
  *
  * Settings: softShadows.* (see registerSettings). Per light:
  *   flags.penumbra.shadows = { mode, bulb, size, tint } on Ambient Lights and Tokens
@@ -50,6 +50,7 @@ import { edgeBounds, lightHeights, tokenHeight as tokenHeightOf, onDefaultWallHe
 import { wallEpoch, isDynamicEdge, pruneEdgeMotion } from "./host/edge-clock.js";
 import { occluders, isSceneBound } from "./host/occluders.js";
 import { FLAGS } from "./core/flag-schema.js";
+import { describeLight, kindState } from "./light/descriptor.js";
 import { registerPatch, patchedShader, ensurePatched, patchReport, layerReport } from "./host/shader-patch.js";
 import { flagChanged, flagField, readFlag } from "./host/flags.js";
 import {
@@ -469,7 +470,7 @@ const storedFlags = doc => readFlag(doc, FLAGS.shadows) ?? null;
 
 /** True for lights whose bulb size is an angle (directional): the class says so, or the document is one. */
 function angularSize(source) {
-  return source?.constructor?.penumbraSizeUnit === "deg" || lightKind(lightDocument(source)) === "directional";
+  return describeLight(source).sizeUnit === "deg" || lightKind(lightDocument(source)) === "directional";
 }
 
 /**
@@ -757,7 +758,7 @@ function lowWallHides(test, x, y) {
  * on the floor (a directional light: anywhere in the shadow's footprint).
  */
 function lowShadowTest(src) {
-  const holes = src?._penumbraHoles;
+  const holes = src ? describeLight(src).lowShadows : null;
   if (holes?.length && typeof softHooks.inLowWallShadow === "function") return (x, y, z) => softHooks.inLowWallShadow(holes, x, y, z);
   const p = src?.[KEY]?.lowWalls;
   if (p?.walls?.length) return (x, y, z) => inPointShadow(p, x, y, z);
@@ -899,8 +900,8 @@ function syncSoftVision(vision = canvas?.visibility?.vision) {
     if (!softVisionFor(src)) continue;
     const st = src[KEY], pts = st.detectShape.points;
     keep.add(src);
-    const kind = sourceKind(src);
-    const pot = kind === "spot" ? src.constructor.penumbraPotential : null;
+    const light = describeLight(src);
+    const pot = light.potential;
     const pkey = pot?.key ?? "none";
     let program = softVision.programs.get(pkey);
     if (!program) { program = PIXI.Program.from(SOFT_VISION_VERT, SOFT_VISION_FRAG(pot), `penumbra-soft-vision-${pkey}`); softVision.programs.set(pkey, program); }
@@ -932,12 +933,12 @@ function syncSoftVision(vision = canvas?.visibility?.vision) {
     u.uNudge = VISION_NUDGE * (st.rect[2] / Math.max(1, st.rt.width || 1));
     // Plain point lights (an Ambient Light's or a token's): their falloff. Spotlights fade by their own beam, a
     // directional light lights everything evenly.
-    const plain = !angularSize(src) && kind !== "spot";
+    const plain = !angularSize(src) && !pot;
     u.uPot = pot ? 1 : 0;
     if (pot) {
       const r = sourceRadius(src), d = src.data ?? {};
       u.uLightRect[0] = d.x - r; u.uLightRect[1] = d.y - r; u.uLightRect[2] = 2 * r; u.uLightRect[3] = 2 * r;
-      try { Object.assign(u, src._penumbraPotentialUniforms()); }
+      try { Object.assign(u, light.potentialUniforms()); }
       catch (err) { u.uPot = 0; errorOnce("soft.potential", "a spotlight's beam couldn't reach the lit-eye vision; it lights as a plain pool", err); }
     }
     u.uFall = plain ? 1 : 0;
@@ -1155,15 +1156,15 @@ function finishShapes(source) {
   if (source.shape && shouldSoften(source)) {
     try {
       const t0 = performance.now();
-      const hard = source.shape;
+      const hard = source.shape, light = describeLight(source);
       const spec = st.spec = softSpec(source);
       let detect = hard, mode = "hard";
       if (spec.detect !== "hard") ({ shape: detect, mode } = detectShapeFor(source, hard, spec));
       // A directional light's reach (0.50.38): its lit area from the edges of its disc too.
-      else if (source._penumbraReach?.length >= 6) {
-        detect = shapeLike(hard, source._penumbraReach); mode = "reach (parallel)";
+      else if (light.reach?.length >= 6) {
+        detect = shapeLike(hard, light.reach); mode = "reach (parallel)";
         // 0.52.4: a directional light's low-wall shadows aren't lit for the rules (a token in one stays hidden).
-        const holes = source._penumbraHoles;
+        const holes = light.lowShadows;
         if (holes?.length && typeof softHooks.inLowWallShadow === "function") {
           const base = detect.contains.bind(detect);
           detect.contains = (x, y) => base(x, y) && !lowWallHides(lowShadowTest(source), x, y);
@@ -1179,14 +1180,14 @@ function finishShapes(source) {
         }
       }
       // A spotlight's lit area and detection stop at its pool.
-      if (typeof source._penumbraClipShape === "function") {
-        lit = source._penumbraClipShape(lit);
-        if (detect !== hard) detect = shapeLike(hard, source._penumbraClipShape(detect.points));
+      if (light.clipShape) {
+        lit = light.clipShape(lit);
+        if (detect !== hard) detect = shapeLike(hard, light.clipShape(detect.points));
       }
       // 0.53.3: lamps and spotlights too (the user: all lights work the same way): their short-wall shadows, cast from
       // the bulb's place and height (st.lowWalls, from the mask's walls), aren't lit for the rules; tokens whose eyes
       // clear them are. Read when tested, so a mask redrawn later is followed.
-      if (!source._penumbraReach) {
+      if (!light.reach) {
         if (detect === hard) detect = shapeLike(hard, hard.points);
         const base = detect.contains.bind(detect);
         detect.contains = (x, y) => base(x, y) && !lowWallHides(lowShadowTest(source), x, y);
@@ -1203,7 +1204,7 @@ function finishShapes(source) {
       st.shapeInfo = `error: ${err.message}`;
       console.error(`${MODULE_ID} | soft-shadows | failed to widen the light's shape; kept the hard one`, err);
     }
-  } else if (source.shape?.points?.length >= 6 && !source.object?._penumbraDir) {
+  } else if (source.shape?.points?.length >= 6 && !kindState(source.object, "directional")) {
     // Not softened: Slow Doors' height-carrying light blockers (a moving door's panels) are kept out of
     // Foundry's sweep for Soft Shadows to draw. Without it they'd block nothing, so they cut the hard shape here.
     try { cutForHeightEdges(source); }
@@ -1269,8 +1270,8 @@ function cutForHeightEdges(source) {
 /**
  * How Soft Shadows sees a light. Defaults (an ordinary light): bulb at the
  * light's position and height, mask over its bounding square, potential =
- * full to the bright radius then fading. A source may adjust it with
- * _penumbraSoftSpec(spec, cfg) (Spot: floor at the target; Directional: a
+ * full to the bright radius then fading. A kind may adjust it with its
+ * softSpec(source, spec, cfg) (Spot: floor at the target; Directional: a
  * bulb far away, mask over the scene).
  * - x, y: bulb centre (px); bulb: its radius (px); range: walls further than
  *   this from the bulb are ignored; radius: the light's radius (lit circle)
@@ -1294,8 +1295,9 @@ function softSpec(source) {
     rect: [x - r, y - r, 2 * r, 2 * r], maxTexels: maskMaxTexels(),
     lit: null, detect: "reach", hull: false, skipBounds: false
   };
-  if (typeof source._penumbraSoftSpec !== "function") return base;
-  const spec = { ...base, ...source._penumbraSoftSpec(base, cfg) };
+  const kindSpec = describeLight(source).softSpec;
+  if (!kindSpec) return base;
+  const spec = { ...base, ...kindSpec(base, cfg) };
   return spec.followView ? fitToView(spec) : spec;
 }
 
@@ -1504,7 +1506,8 @@ function detectShapeFor(source, hard, spec) {
       try {
         const out = litShape(source, hard, st.spec);
         let detect = out.shape;
-        if (typeof source._penumbraClipShape === "function" && detect !== hard) detect = shapeLike(hard, source._penumbraClipShape(detect.points));
+        const clip = describeLight(source).clipShape;
+        if (clip && detect !== hard) detect = shapeLike(hard, clip(detect.points));
         st.detectCache = { key, shape: detect, mode: out.mode, at: performance.now() };
         st.detectShape = detect;
       } catch (err) { console.error(`${MODULE_ID} | soft-shadows | detection shape failed`, err); }
@@ -2168,11 +2171,8 @@ function resetPerf() {
 }
 /** What kind of light a source is, for timing. */
 function sourceKind(source) {
-  const name = source?.constructor?.name ?? "";
-  if (/Spot/i.test(name)) return "spot";
-  if (/Directional/i.test(name)) return "directional";
-  if (source?.object?.document?.documentName === "Token") return "token";
-  return "point";
+  const kind = describeLight(source).kind;
+  return kind === "point" && source.object?.document?.documentName === "Token" ? "token" : kind;
 }
 function recordTiming(source, st, ms) {
   const p = (st.perf ??= { n: 0, ms: 0, max: 0, last: 0, shapeMs: 0, shapes: 0 });

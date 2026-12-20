@@ -2,6 +2,7 @@
 import { createRequire } from "node:module";
 import { beforeAll, describe, expect, test, vi } from "vitest";
 import { modulesWith, wallProfileStub } from "./wall-profile-stub.js";
+import { describeLight, kindState } from "../../scripts/light/descriptor.js";
 
 const require = createRequire(import.meta.url);
 
@@ -237,22 +238,28 @@ export function lightReaderTests(mode = "on") {
       const own = o => EXPANDOS.filter(n => o && n in o && o[n] !== undefined && o[n] !== null);
       expect(each((s, l) => ({ placeable: own(l), source: own(s), class: own(s.constructor) }))).toMatchSnapshot();
     });
+    test("the descriptor Penumbra keeps on each source", () => {
+      expect(each(s => (s.penumbra ? Object.keys(s.penumbra).sort() : null))).toMatchSnapshot();
+    });
     test("what the placeable expandos hold", () => {
+      const spotOf = l => kindState(l, "spot");
       expect(each((s, l) => ({
-        _penumbraDir: l._penumbraDir ?? null,
-        _penumbraRadius: l._penumbraRadius ?? null,
-        _penumbraSpot: l._penumbraSpot ? { keys: Object.keys(l._penumbraSpot).sort(), geom: Object.keys(l._penumbraSpot.geom ?? {}).sort(), target: l._penumbraSpot.target, lamp: l._penumbraSpot.lamp ?? null, cfg: l._penumbraSpot.cfg } : null
+        _penumbraDir: kindState(l, "directional"),
+        _penumbraSpot: spotOf(l) ? { keys: Object.keys(spotOf(l)).sort(), geom: Object.keys(spotOf(l).geom ?? {}).sort(), target: spotOf(l).target, lamp: spotOf(l).lamp ?? null, cfg: spotOf(l).cfg } : null
       }))).toMatchSnapshot();
     });
     test("what the source expandos hold", () => {
-      expect(each(s => ({
-        lit: boundsOf(s._penumbraLit), reach: boundsOf(s._penumbraReach), holes: s._penumbraHoles ?? null, segments: s._penumbraSegments?.length ?? null,
-        goboBase: s._pnGoboBase ? Object.keys(s._pnGoboBase).sort() : null,
-        potential: s.constructor.penumbraPotential?.key ?? null, sizeUnit: s.constructor.penumbraSizeUnit ?? null, finishesShapes: s.constructor.penumbraFinishesShapes ?? null,
-        potentialUniforms: typeof s._penumbraPotentialUniforms === "function" ? Object.keys(s._penumbraPotentialUniforms()).sort() : null,
-        pool: typeof s._penumbraPool === "function" ? [s._penumbraPool()(1400, 2000), s._penumbraPool()(1000, 1000)] : null,
-        intensityAt: typeof s._penumbraIntensityAt === "function" ? s._penumbraIntensityAt(1400, 2000) : null
-      }))).toMatchSnapshot();
+      expect(each(s => {
+        const d = describeLight(s);
+        return {
+          lit: null, reach: boundsOf(d.reach), holes: d.lowShadows, segments: d.segments?.length ?? null,
+          goboBase: d.goboBase ? Object.keys(d.goboBase).sort() : null,
+          potential: d.potential?.key ?? null, sizeUnit: d.sizeUnit, finishesShapes: s.constructor.penumbraFinishesShapes ?? null,
+          potentialUniforms: d.potentialUniforms ? Object.keys(d.potentialUniforms()).sort() : null,
+          pool: d.pool ? [d.pool()(1400, 2000), d.pool()(1000, 1000)] : null,
+          intensityAt: null
+        };
+      })).toMatchSnapshot();
     });
     test("a directional light's uniform update writes the shader Foundry passed and no other", () => {
       const s = sources.directional, background = s.layers.background.shader, coloration = s.layers.coloration.shader;
@@ -341,7 +348,7 @@ export function lightReaderTests(mode = "on") {
       expect(bounceX.directionalLit(e).map(boundsOf)).toMatchSnapshot();
     });
     test("a spotlight's pool, for its Shadow Tint", () => {
-      expect(each(s => (typeof s._penumbraPool === "function" ? "pool" : null))).toMatchSnapshot();
+      expect(each(s => (describeLight(s).pool ? "pool" : null))).toMatchSnapshot();
     });
   });
 
