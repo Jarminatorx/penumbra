@@ -476,5 +476,13 @@
   "PENUMBRA.FieldMenu.SectionPrevious": "Reset section to previous values",
   "PENUMBRA.FieldMenu.SectionDefault": "Reset section to default values",
   "PENUMBRA.FieldMenu.Error": "Penumbra couldn't do that. See the console (F12).",
-  "PENUMBRA.Gobo.Grid": "Grid (numbered test card)"
+  "PENUMBRA.Gobo.Grid": "Grid (numbered test card)",
+  "PENUMBRA.Checks.Title": "Penumbra checks",
+  "PENUMBRA.Checks.State": "Versions, features and settings",
+  "PENUMBRA.Checks.Refresh": "Refresh",
+  "PENUMBRA.Checks.Pass": "Works as described",
+  "PENUMBRA.Checks.Fail": "Differs from the description",
+  "PENUMBRA.Checks.Notes": "Notes on anything that differs",
+  "PENUMBRA.Checks.Copy": "Copy report",
+  "PENUMBRA.Checks.Copied": "Penumbra checks: report copied."
 }

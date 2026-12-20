@@ -6,6 +6,14 @@ Terms (shared with heightmap-elevation and slow-doors): **Wall** = WallDocument 
 
 Feature design and history before the merge stay in the standalone NOTES (`soft-shadows/NOTES.md`, `spot/NOTES.md`, `sun/NOTES.md`). This file covers the merged module.
 
+## Unreleased (checks panel and the Bounce check scene)
+
+For the looks in Foundry that the tests cannot give (vision, fog, the feel of a slider).
+
+- **`scripts/ui/check-panel.js`:** on `canvasReady`, and when a viewed scene gains the flag, the GM gets a window for a scene with `flags.penumbra.checks = { title, groups: [{ title, items }], settings: [keys], diagnose: "<feature>", results, notes }`. Results and notes save to the scene. Copy report puts versions, feature states, the listed settings, the feature's `diagnose()` and every result on the clipboard as one JSON line.
+- **`test/scenes/bounce-check-macro.js`:** one scene, four stations (rooms and doors, open ground with a 10 ft wall, lamps with Dim light on and off, Shadow tint), eight tokens, 13 checks. A later step that needs a look adds its own macro with its own checklist; the panel is the same.
+- **Tests:** e2e `check-scene.spec.js` runs the macro in the test world, expects the panel with 13 checks, marks one and reads it back from the scene.
+
 ## Unreleased (restructuring step 1: `core/` and `host/`)
 
 Step 1 of `docs/architecture.md`. Code moved; none changed.

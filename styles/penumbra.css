@@ -133,3 +133,15 @@ fieldset.pn-grading > .pn-grading-note { margin: -0.1rem 0 0.15rem; font-size: v
 /* The Name row like the Preset row under it: its box starts at the same place (not Foundry's label column). */
 .application.pn-compact .pn-section.pn-type > .form-group.pn-name-row:not(.stacked) > label { flex: 0 0 auto; max-width: none; min-width: 4.2em; }
 .application.pn-compact .pn-section.pn-type > .form-group.pn-name-row > .form-fields { flex: 1 1 auto; max-width: none; }
+
+.penumbra-checks .window-content { overflow-y: auto; }
+.pn-checks { display: flex; flex-direction: column; gap: 0.5rem; }
+.pn-checks h4 { margin: 0.4rem 0 0.2rem; border: 0; }
+.pn-checks ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; }
+.pn-check-item { display: grid; grid-template-columns: 1fr 1.8rem 1.8rem; gap: 0.25rem; align-items: start; padding: 0.25rem 0.35rem; border-radius: 4px; }
+.pn-check-item button { height: 1.6rem; line-height: 1; padding: 0; }
+.pn-check-item.pass { background: rgba(80, 160, 90, 0.18); }
+.pn-check-item.fail { background: rgba(200, 70, 60, 0.2); }
+.pn-check-item button.active { outline: 2px solid currentColor; }
+.pn-check-row { display: flex; justify-content: space-between; gap: 1rem; font-size: 0.85em; }
+.pn-check-state { margin: 0.3rem 0; }

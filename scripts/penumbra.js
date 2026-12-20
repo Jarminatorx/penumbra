@@ -43,6 +43,7 @@ import * as liveColors from "./live-colors.js";
 import { installPointGobos } from "./gobo.js";
 import { installLightIcons } from "./carrier.js";
 import { migrateWorld, migrateClient, migrateVolumes } from "./migration.js";
+import { registerCheckPanel } from "./ui/check-panel.js";
 
 const FEATURES = { softShadows, spot, directional, volumes, bounce };
 
@@ -123,6 +124,7 @@ Hooks.once("ready", async () => {
     for (const [name, feature] of Object.entries(FEATURES)) {
       if (feature.isActive()) mod.api[name] = feature.ready();
     }
+    registerCheckPanel();
   }
 
   // A feature that's switched on but didn't start: tell the GM, not just the console.
