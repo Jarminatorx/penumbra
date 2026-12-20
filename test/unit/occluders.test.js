@@ -62,10 +62,10 @@ describe("Soft Shadows' mask walls: lightEdges, then edgesToSegments", () => {
     expect(got.segments).toStrictEqual(each([...SWEPT, "sd.panel", "sd.rise", "sd.sink", "wall.hang", "wall.inline"], WHOLE, CHANGED));
     expect(got.low, "the hanging wall and the three light edges").toBe(4);
   });
-  test("a lamp with no height: every wall whole, and of the light edges only the one as tall as its wall", () => {
+  test("a lamp with no height: every wall whole, and of the light edges those standing on its floor", () => {
     const got = mask(lamp(), FLAT);
-    expect(got.segments).toStrictEqual(each([...SWEPT, "sd.panel", "wall.inline"], WHOLE, FLAT_CHANGED));
-    expect(got.low).toBe(1);
+    expect(got.segments).toStrictEqual(each([...SWEPT, "sd.panel", "sd.sink", "wall.inline"], WHOLE, FLAT_CHANGED));
+    expect(got.low).toBe(2);
   });
   test("a sweep that kept no edges: the level's, the far wall with them, less the darkness edge, the open door, distance walls and walls above the bulb", () => {
     const got = mask(lamp({ sweep: false }), TALL);
@@ -73,8 +73,8 @@ describe("Soft Shadows' mask walls: lightEdges, then edgesToSegments", () => {
     expect(got.segments).toStrictEqual(each([...LEVEL, "sd.rise", "sd.sink"], WHOLE, CHANGED));
     expect(got.low).toBe(0);
   });
-  test("…and with no height: partial light edges pass, the wall above the bulb stands whole", () => {
-    expect(mask(lamp({ sweep: false }), FLAT).segments).toStrictEqual(each([...LEVEL, "wall.over"], WHOLE, FLAT_CHANGED));
+  test("…and with no height: the raised light edge passes, the standing one and the wall above the bulb stand whole", () => {
+    expect(mask(lamp({ sweep: false }), FLAT).segments).toStrictEqual(each([...LEVEL, "sd.sink", "wall.over"], WHOLE, FLAT_CHANGED));
   });
   test("skipBounds drops the inner bounds; the outer bounds never count", () => {
     expect(Object.keys(mask(lamp(), TALL, true).segments).sort()).toStrictEqual(without([...SWEPT, "sd.panel", "sd.rise", "sd.sink", "wall.hang", "wall.inline"], "innerBounds.top").sort());
@@ -96,8 +96,8 @@ describe("Soft Shadows' rooms: roomSegments", () => {
   test("walls that stop light completely, from floor to bulb, at any distance; the sweep's omissions in range are ignored", () => {
     expect(rooms(TALL)).toStrictEqual({ segs: ROOMS, ignored: ["wall.inline"] });
   });
-  test("a lamp with no height: low walls, the piece and the lintel close rooms too", () => {
-    expect(rooms(FLAT)).toStrictEqual({ segs: [...ROOMS, "sd.lintel", "sd.piece", "wall.low"].sort(), ignored: ["wall.hang", "wall.over", "wall.inline"] });
+  test("a lamp with no height: low walls, the piece, the lintel and the standing light edge close rooms too", () => {
+    expect(rooms(FLAT)).toStrictEqual({ segs: [...ROOMS, "sd.lintel", "sd.piece", "sd.sink", "wall.low"].sort(), ignored: ["wall.hang", "wall.over", "wall.inline"] });
   });
   test("a light with a hull (directional): nothing is ignored for being out of its sweep", () => {
     expect(rooms(TALL, { hull: true })).toStrictEqual({ segs: [...ROOMS, "wall.inline"].sort(), ignored: [] });

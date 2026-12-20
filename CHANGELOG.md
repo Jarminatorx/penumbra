@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **A light on the floor stops at a moving door.** With Soft Shadows on, a light with no height (elevation 0) shone through any door panel shorter than its wall, such as Slow Doors' 8 ft panels, and went dark only when the door shut. It now stops at every panel standing on its floor, as a light does with the Soft Shadows feature off. A raised panel still lets its light pass underneath.
 - **Door panels stop every light with Soft Shadows off.** A moving door's panels are light-only edges that Foundry's sweep leaves out. Penumbra cut an unsoftened light's shape by them only once Soft Shadows had started, so with the Soft Shadows feature off every light shone through a moving door. The cut now runs for any light drawn without a shadow mask.
 - **A lamp's air stops at walls with Soft Shadows on.** Volumetrics read the shape a softened light is drawn over, which is its whole circle, so the air behind a wall glowed with Soft Shadows on and was cut with it off. It now reads the shape Foundry's walls cut, as Bounce does.
 - **A spotlight or directional light whose feature is off is an ordinary light to every effect.** Volumetrics already drew one as a point light. Soft Shadows read its bulb size as an angle, and Bounce left a directional one out and kept a spotlight's beam rules. A spotlight's target stays a target.

@@ -17,7 +17,7 @@ const DEFAULTS = Object.freeze({
   senses: "light",         // "light": not None, not Distance; "any": not None; "normal": Normal only;
                            // "every": the edges as laid out, with no sense, door-state or glass test
   oneWay: "mark",          // "mark" | "drop" | { from: point } | { toward: degrees }
-  lightEdges: "all",       // light-only edges: "all" | "standing" (on the floor) | "tall" (floor to their wall's top) | "none"
+  lightEdges: "all",       // light-only edges: "all" | "standing" (on the floor) | "none"
   lightEdgesOnly: false,
   heights: true,           // false: every edge counts as full height and Wall Profile is not asked
   cover: null,             // { z, keep }: keep "any" (some of floor to z), "full" or "partial"
@@ -90,7 +90,6 @@ const EDGE_TESTS = [typeCounts, stopsLight, inRange, oneWayCounts];
 function lightEdgeCounts(own, { lightEdges, floor }) {
   if (lightEdges === "none") return false;
   if (lightEdges === "standing") return own.bottom <= floor + HEIGHT_EPS;
-  if (lightEdges === "tall") return spanCover(own, floor, Infinity) === "full";
   return true;
 }
 

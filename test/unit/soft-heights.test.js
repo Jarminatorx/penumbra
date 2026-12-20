@@ -136,9 +136,9 @@ describe("lightEdges", () => {
     const r = lightEdges(source, { z: 20, floor: 0 }, spec);
     expect(ids(r)).not.toContain("sd.glass");
   });
-  test("light with no height: only doorway edges as tall as their wall", () => {
+  test("light with no height: the doorway edges standing on its floor", () => {
     const r = lightEdges(source, { z: null, floor: 0 }, spec);
-    expect(ids(r)).toStrictEqual(["sd.full", "wall.plain"]);
+    expect(ids(r)).toStrictEqual(["sd.full", "sd.sinkLow", "wall.plain"]);
   });
 
   // A wall exactly in line with the light (Foundry's sweep leaves it out): added back, it still casts a soft shadow.

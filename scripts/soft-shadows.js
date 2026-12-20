@@ -1612,11 +1612,11 @@ const MAX_CACHES = 24;
 
 /**
  * occluders' height rules for a light: `keep` of the span from its floor to its bulb. A light with no height
- * (z null) counts every wall whole, and of the light-only edges stops only at those as tall as their wall.
+ * (z null) counts every wall whole, and of the light-only edges stops at those standing on its floor.
  */
 function heightRules(heights, keep) {
   const on = heights?.z != null;
-  return { floor: heights?.floor ?? 0, lightEdges: on ? "all" : "tall", heights: on, cover: on ? { z: heights.z, keep } : null };
+  return { floor: heights?.floor ?? 0, lightEdges: on ? "all" : "standing", heights: on, cover: on ? { z: heights.z, keep } : null };
 }
 
 /**
@@ -1639,7 +1639,7 @@ function lightEdges(source, heights, spec) {
   const candidates = [...level.values()].filter(e => e?.a && e?.b);
   const rules = {
     level: source.level, floor: heights?.floor ?? 0, senses: "any",
-    lightEdges: on ? "all" : "tall", within: { x: spec.x, y: spec.y, range: spec.range }
+    lightEdges: on ? "all" : "standing", within: { x: spec.x, y: spec.y, range: spec.range }
   };
   const add = (pool, more) => {
     const found = occluders(pool, { ...rules, ...more }).map(w => w.edge);
@@ -1661,8 +1661,8 @@ function lightEdges(source, heights, spec) {
   add(candidates.filter(e => unswept(e) && inLineWith(e, spec.x, spec.y)), { heights: false });
   // Light-only edges with their own heights are kept out of Foundry's
   // sweeps, so they're never polygon edges: add those in range, whatever the
-  // light's height. A light with no height stops only at those as tall as
-  // their wall (the rest let its light through, like an open door). Glass among them casts no shadow.
+  // light's height. A light with no height stops at those standing on its floor
+  // (a raised one lets its light through underneath). Glass among them casts no shadow.
   const have = new Set(edges);
   low += add(candidates.filter(e => !have.has(e)), { heights: false, lightEdgesOnly: true });
   return { from, edges, low };
