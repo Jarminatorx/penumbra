@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **Volumetric air follows a light's soft shadows.** With Soft Shadows on, the mist, rays and motes of a lamp or a directional light fade at a shadow's soft edge as the light on the floor does, and stop at a moving door's panel. They were cut at the hard shadow line and passed through panels. Soft Shadows now hands each light's shadow mask to the other effects through the mask service (`maskOf`). A spotlight's beam keeps its own wall test.
 - **A spotlight's target stays dark with the Spot feature off.** The rule that keeps a target from emitting light was part of the Spot feature, so a world that switched Spot off saw each target as a dim 5 ft lamp. The rule now applies always. Nothing is removed: the target and the spotlight's settings stay, and the beam returns when Spot is switched on again.
 - The foundry-test devDependency follows its main branch, with no tag. `package-lock.json` holds the commit in use (0.4.0, which adds `npx foundry-test open`); `npm update foundry-test` moves it.
 - **A light on the floor stops at a moving door.** With Soft Shadows on, a light with no height (elevation 0) shone through any door panel shorter than its wall, such as Slow Doors' 8 ft panels, and went dark only when the door shut. It now stops at every panel standing on its floor, as a light does with the Soft Shadows feature off. A raised panel still lets its light pass underneath.

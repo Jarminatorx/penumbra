@@ -9,7 +9,7 @@ import { describeLight, kindState } from "../../scripts/light/descriptor.js";
 import { provideMaskService } from "../../scripts/light/mask-service.js";
 import { onShapesFinished } from "../../scripts/light/shape-finish.js";
 
-const service = { isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", lowShadowTest: () => null };
+const service = { isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", lowShadowTest: () => null, maskOf: () => null };
 
 const wallProfile = wallProfileStub();
 

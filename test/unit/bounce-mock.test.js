@@ -459,7 +459,7 @@ describe("shadow tint", () => {
     const box = { children: [], addChild(m) { if (m.parent) m.parent.removeChild(m); this.children.push(m); m.parent = this; return m; }, removeChild(m) { this.children = this.children.filter(c => c !== m); m.parent = null; } };
     canvas.effects.illumination = { lights: box };
     canvas.scene.walls = walls().map((w, i) => ({ id: `w${i}`, door: w.kind === "door" || w.kind === "open" ? 1 : 0, c: [w.ax, w.ay, w.bx, w.by] }));
-    withdrawMasks = provideMaskService({ isSoft: () => false, bulbOf: () => null, lowShadowTest: () => null, shadowTintOf: src => src?.object?.document?.flags?.penumbra?.shadows?.tint ?? "" });
+    withdrawMasks = provideMaskService({ isSoft: () => false, bulbOf: () => null, lowShadowTest: () => null, maskOf: () => null, shadowTintOf: src => src?.object?.document?.flags?.penumbra?.shadows?.tint ?? "" });
     lampDoc.flags.penumbra.bounce = { on: false };
     lampDoc.flags.penumbra.shadows = { tint: "#336699" };
     canvas.effects.lightSources.set("AmbientLight.lamp", lamp.lightSource);

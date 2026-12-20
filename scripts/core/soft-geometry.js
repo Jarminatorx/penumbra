@@ -1011,6 +1011,16 @@ void main() { gl_FragColor = vec4(1.0, 0.0, 1.0, 1.0); }
 
 const MIX = /mix\(\s*computedBackgroundColor\s*,\s*finalColor\s*,\s*depth\s*\)/;
 
+/**
+ * How every reader decodes a mask texel: red is shadow, green past one half is a Limited wall's shadow, blue is a
+ * closed room the light is outside of (no light at all, whatever the shadow darkness).
+ */
+export const MASK_DECODE_GLSL = `
+float penumbraMaskLit(vec4 m) { return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0)); }
+// The share of the light a texel lets through: a light of shadow darkness d lets (1 - d) of itself through its shadows.
+float penumbraMaskShare(vec4 m, float d) { return mix(1.0, penumbraMaskLit(m), d) * (1.0 - m.b); }
+`;
+
 // PENUMBRA_SOFT / penumbraLit: for a gobo (projection.js), which only colours the lit part (not what a
 // shadow lets through).
 const maskGlsl = tex => `
@@ -1018,22 +1028,18 @@ const maskGlsl = tex => `
 uniform sampler2D penumbraMask;
 uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
 uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+${MASK_DECODE_GLSL}
 float penumbraLit(vec2 uv) {
   if (penumbraEnabled < 0.5) return 1.0;
   vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
   if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
-  vec4 m = ${tex}(penumbraMask, q);
-  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+  return penumbraMaskLit(${tex}(penumbraMask, q));
 }
 float penumbraVisibility(vec2 uv) {
   if (penumbraEnabled < 0.5) return 1.0;
-  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
-  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
-  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
-  // (that share is light coming round a wall; a sealed room has no way round).
   vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
-  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
-  return v * (1.0 - ${tex}(penumbraMask, q).b);
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  return penumbraMaskShare(${tex}(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
 }
 `;
 

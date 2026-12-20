@@ -3,12 +3,12 @@ import { maskService, provideMaskService } from "../../scripts/light/mask-servic
 import { finishShapes, onShapesFinished } from "../../scripts/light/shape-finish.js";
 
 describe("the mask service", () => {
-  const whole = () => ({ isSoft: () => true, bulbOf: () => ({ px: 9 }), shadowTintOf: () => "#102030", lowShadowTest: () => () => true });
+  const whole = () => ({ isSoft: () => true, bulbOf: () => ({ px: 9 }), shadowTintOf: () => "#102030", lowShadowTest: () => () => true, maskOf: () => ({ rect: [0, 0, 1, 1] }) });
   test("with no provider: hard shadows, no bulb, no Shadow Tint, no short-wall shadows", () => {
     const service = maskService();
-    expect([service.isSoft({}), service.bulbOf({}), service.shadowTintOf({}), service.lowShadowTest({})]).toStrictEqual([false, null, "", null]);
+    expect([service.isSoft({}), service.bulbOf({}), service.shadowTintOf({}), service.lowShadowTest({}), service.maskOf({})]).toStrictEqual([false, null, "", null, null]);
   });
-  for (const name of ["isSoft", "bulbOf", "shadowTintOf", "lowShadowTest"]) {
+  for (const name of ["isSoft", "bulbOf", "shadowTintOf", "lowShadowTest", "maskOf"]) {
     test(`a provider without ${name} is refused by name, and the fallback stays`, () => {
       const lacking = whole();
       delete lacking[name];

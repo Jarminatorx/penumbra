@@ -288,7 +288,7 @@ export function lightReaderTests(mode = "on") {
 
   describe("the mask service", () => {
     test("Soft Shadows provides it when it starts; a second provider is refused", () => {
-      const second = { isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", lowShadowTest: () => null };
+      const second = { isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", lowShadowTest: () => null, maskOf: () => null };
       if (SOFT) expect(() => provideMaskService(second)).toThrow("a provider is already registered");
       else expect(Object.isFrozen(maskService())).toBe(true);
     });
@@ -387,10 +387,33 @@ export function lightReaderTests(mode = "on") {
         return d ? { ...d, shape: { points: pointCount(d.shape), bounds: boundsOf(d.shape), isDrawnShape: d.shape === s.shape.points } } : null;
       })).toMatchSnapshot();
     });
-    test("a light's volume is cut where its hard shape is, with Soft Shadows on or off", () => {
+    test("a spotlight's air, and any light's without a mask, is cut where its hard shape is", () => {
       for (const k of KINDS) {
-        const d = volumesX.lightData(lights[k], kindOf(k));
-        expect(d.shape, k).toBe(describeLight(sources[k]).hardShape.points);
+        if (maskService().maskOf(sources[k]) && kindOf(k) !== "spot") continue;
+        expect(volumesX.lightData(lights[k], kindOf(k)).shape, k).toBe(describeLight(sources[k]).hardShape.points);
+      }
+    });
+    test("a masked light's air reaches all the light can: its drawn shape, or the scene for a directional light", () => {
+      const masked = KINDS.filter(k => maskService().maskOf(sources[k]) && kindOf(k) !== "spot");
+      expect(masked.length > 0).toBe(SOFT);
+      for (const k of masked) {
+        const shape = volumesX.lightData(lights[k], kindOf(k)).shape;
+        if (kindOf(k) !== "directional") expect(shape, k).toBe(sources[k].shape.points);
+        else {
+          const r = canvas.dimensions.sceneRect;
+          expect(shape, k).toStrictEqual([r.x, r.y, r.x + r.width, r.y, r.x + r.width, r.y + r.height, r.x, r.y + r.height]);
+        }
+      }
+    });
+    test("the mask a light's air is shaded by is the one its own layers read", () => {
+      for (const k of KINDS) {
+        const mask = maskService().maskOf(sources[k]);
+        if (!mask) continue;
+        const u = sources[k].layers.illumination.shader.uniforms, r = softX.sourceRadius(sources[k]);
+        expect(mask.texture, k).toBe(u.penumbraMask);
+        expect(mask.darkness, k).toBeCloseTo(2 - u.penumbraEnabled, 6);
+        const [x, y, w, h] = u.penumbraRect;
+        expect(mask.rect.map(round), k).toStrictEqual([sources[k].data.x - r + x * 2 * r, sources[k].data.y - r + y * 2 * r, w * 2 * r, h * 2 * r].map(round));
       }
     });
     test("the key that rebuilds each light's volume", () => {

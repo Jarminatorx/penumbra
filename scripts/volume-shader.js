@@ -31,6 +31,7 @@
  */
 
 import { goboGlsl, GOBO_UNIFORMS } from "./projection.js";
+import { MASK_DECODE_GLSL } from "./core/soft-geometry.js";
 
 export const VERTEX = `
 precision highp float;
@@ -134,6 +135,10 @@ uniform float uTokenOn;
 uniform sampler2D uSightTex;  // 0.50.22: what the viewer sees, every place in its sight lines counted as lit
 uniform vec4 uSightRect;      // its rect in scene px
 uniform float uSightOn;
+uniform sampler2D uShadeTex;  // the light's shadow mask (light/mask-service.js maskOf): the air is shaded as the floor is
+uniform vec4 uShadeRect;      // its rect in scene px
+uniform float uShadeOn;
+uniform float uShadeDark;     // the light's shadow darkness
 uniform float uAlpha;     // overall (brightness x strength x darkness x light intensity)
 uniform float uPx;        // scene px per screen px (zoom)
 uniform float uOctaves;   // noise layers for mist (2 or 3)
@@ -145,6 +150,7 @@ uniform vec4 uWallSeg[MAX_WALLS];  // spot: walls in the beam, ends relative to 
 uniform vec2 uWallZ[MAX_WALLS];    // their bottom, top in the beam's height units (0 the lamp, -1 the floor)
 uniform float uWallCount;
 ${goboGlsl("texture2D")}
+${MASK_DECODE_GLSL}
 
 float hash12(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -430,6 +436,10 @@ void main() {
     vec2 gp = uKind > 0.5 && uKind < 1.5 && uBeamOn > 0.5 ? uOrigin + d / max(gFloorK, 0.02) : vWorld;
     col *= pnGoboColour(pnGoboUv((gp - uGoboRect.xy) / uGoboRect.z));
   }
+  if (uShadeOn > 0.5) {
+    vec2 hq = (vWorld - uShadeRect.xy) / uShadeRect.zw;
+    if (hq.x >= 0.0 && hq.y >= 0.0 && hq.x <= 1.0 && hq.y <= 1.0) col *= penumbraMaskShare(texture2D(uShadeTex, hq), uShadeDark);
+  }
   col = clamp(col * uAlpha, 0.0, 1.0);
   // Only what the viewer sees (0.50.22): none where a wall's height hides the floor (Wall Profile's strips, Murals' eye shadow).
   if (uSightOn > 0.5) {
@@ -465,6 +475,7 @@ export function defaultUniforms() {
     uGrid: 100, uTime: 0, uAlpha: 1, uPx: 1, uOctaves: 3, uSeed: 0, uSamples: 8, uMoteWide: 1,
     uSightOn: 0, uSightTex: globalThis.PIXI?.Texture?.WHITE ?? null, uSightRect: new Float32Array([0, 0, 1, 1]),
     uTokenOn: 0, uTokenCut: globalThis.PIXI?.Texture?.WHITE ?? null, uTokenRect: new Float32Array([0, 0, 1, 1]),
+    uShadeOn: 0, uShadeTex: globalThis.PIXI?.Texture?.WHITE ?? null, uShadeRect: new Float32Array([0, 0, 1, 1]), uShadeDark: 1,
     uGoboRect: new Float32Array([0, 0, 1]), uWallSeg: new Float32Array(4 * MAX_WALLS), uWallZ: new Float32Array(2 * MAX_WALLS), uWallCount: 0,
     ...GOBO_UNIFORMS()
   };

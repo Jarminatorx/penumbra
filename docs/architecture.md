@@ -240,8 +240,7 @@ Each kind registers one definition with `registerKind` and fills one declared ob
 
 ### Services between effects
 
-The shadow mask is a real product that the light layer, Bounce and the gobos consume. Soft Shadows provides it as a service with a declared interface in `light/mask-service.js`: `isSoft`, `bulbOf`, `shadowTintOf`, `lowShadowTest`. A consumer calls `maskService()` and receives either the provider or the declared fallback, which states the behaviour with Soft Shadows off. `maskOf` and `onMaskDrawn` join the interface when an effect reads them.
-
+The shadow mask is a real product that the light layer, Bounce and the gobos consume. Soft Shadows provides it as a service with a declared interface in `light/mask-service.js`: `isSoft`, `bulbOf`, `shadowTintOf`, `lowShadowTest`, `maskOf`. `maskOf(source)` hands out the mask itself (`{ texture, rect, darkness }`) as the light's own layers read it, and a shader decodes a texel with `MASK_DECODE_GLSL` (`core/soft-geometry.js`), which the light layers and Volumetrics share. Volumetrics shades a lamp's and a directional light's air by it. Still to move onto the mask: Bounce's lit cells (with its short-wall patch), then vision and detection; Wall Murals joins once its source is at hand. A consumer calls `maskService()` and receives either the provider or the declared fallback, which states the behaviour with Soft Shadows off.`onMaskDrawn` joins the interface when an effect needs to hear of a redraw. 
 Shape finishing is a step of the light layer (`light/shape-finish.js`), and the wall and edge services live in `host/`. `softHooks` is gone.
 
 ### Feature contract

@@ -196,7 +196,16 @@ const MASK_SERVICE = {
     catch (err) { errorOnce("soft.shadowTintOf", "Soft Shadows couldn't give a light's Shadow Tint; Bounce uses none", err); return ""; }
   },
   // 0.53.5: a light's short-wall shadow test (Bounce: that ground isn't lit, so Spread fades the lift into it).
-  lowShadowTest: source => lowShadowTest(source)
+  lowShadowTest: source => lowShadowTest(source),
+  // For Volumetrics: the mask where the light's own layers read it (uvRect: the rect it was last drawn at).
+  maskOf(source) {
+    try {
+      const st = source?.[KEY];
+      if (!st?.on || !st.rt || st.rt.destroyed) return null;
+      const r = sourceRadius(source), [u, v, w, h] = st.uvRect ?? [0, 0, 1, 1];
+      return { texture: st.rt, rect: [source.data.x - r + u * 2 * r, source.data.y - r + v * 2 * r, w * 2 * r, h * 2 * r], darkness: lightConfig(source).darkness };
+    } catch (err) { errorOnce("soft.maskOf", "Soft Shadows couldn't give a light's mask; its air keeps a hard edge", err); return null; }
+  }
 };
 
 /** Whether init() ran (the feature is on): the light sheet only shows the section then. */

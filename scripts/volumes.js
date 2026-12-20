@@ -37,6 +37,7 @@ import { VERTEX, fragmentSource, defaultUniforms } from "./volume-shader.js";
 import { ELEMENTS, FALLOFF, normalizeVolume, isVisible, volumeFrame, intersectRect, sceneAlpha, falloffDistance, beamNorm, tintRGB, fanApex, beamSamples, motesWide, QUALITY, beamWalls } from "./core/volume-geometry.js";
 import { FLAGS } from "./core/flag-schema.js";
 import { describeLight, kindState, setKindState } from "./light/descriptor.js";
+import { maskService } from "./light/mask-service.js";
 import { clearFlag, flagField, flagPrefix, readFlag, writeFlag } from "./host/flags.js";
 import { MODULE_ID, lightKind, kindInForce, emits, sourceRadius, pxPerUnit, quality, qualityLevel, debugOn, previewedSetting, liveSwitch, viewTransform, errorOnce } from "./shared.js";
 import { tokenHeight } from "./host/heights.js";
@@ -245,13 +246,42 @@ function setUniforms(e, values) {
   for (const m of e.meshes) Object.assign(m.shader.uniforms, values);
 }
 
+/**
+ * Whether a light's shadow mask shades its air. A spotlight's air is a beam above the floor, cut by its own walls
+ * (spotWalls); a dragged preview's mask sits where the saved light is.
+ */
+const shadedByMask = (light, kind) => kind !== "spot" && !light._pvProxy && !!light.lightSource && maskService().maskOf(light.lightSource) !== null;
+
+/** The polygon the air is clipped to: the hard shape, or where the mask shades the air, all the light can reach. */
+function airClip(light, kind) {
+  const src = light.lightSource;
+  if (!shadedByMask(light, kind)) return describeLight(src).hardShape?.points;
+  if (kind !== "directional") return src.shape?.points;
+  const [x, y, w, h] = visibleRect();
+  return [x, y, x + w, y, x + w, y + h, x, y + h];
+}
+
+const NO_SHADE = { uShadeOn: 0 };
+
+function shadeUniforms(e) {
+  const mask = e.shaded ? maskService().maskOf(e.obj.lightSource) : null;
+  if (!mask) {
+    // The mask went (Soft Shadows off for this light): sync rebuilds the clip.
+    if (e.shaded) state.check = true;
+    return NO_SHADE;
+  }
+  e.shadeRect ??= new Float32Array(4);
+  e.shadeRect.set(mask.rect);
+  return { uShadeOn: 1, uShadeTex: mask.texture, uShadeRect: e.shadeRect, uShadeDark: mask.darkness };
+}
+
 /** The data volumeFrame needs for one light placeable (or proxy), or null (nothing to draw). */
 function lightData(light, kind) {
   const src = light.lightSource;
   const doc = light.document;
   // A proxy may borrow a source core has switched off during the drag: its last shape is still good.
   if (!src || (!light._pvProxy && !emits(src)) || doc.hidden || doc.config?.negative) return null;
-  let shape = describeLight(src).hardShape?.points;
+  let shape = airClip(light, kind);
   if (!shape || shape.length < 6) return null;
   const shift = light._pvShift;   // a proxy: the saved light's shape, moved to where the preview is
   const d = canvas.dimensions;
@@ -503,8 +533,9 @@ function sync() {
     const src = light.lightSource;
     const points = src ? describeLight(src).hardShape?.points ?? null : null;
     const key = changeKey(light, kind, vol);
+    const shaded = shadedByMask(light, kind);
     let e = state.entries.get(id);
-    if (e && !all && e.obj === light && e.points === points && e.pointCount === points?.length && e.key === key) {
+    if (e && !all && e.obj === light && e.points === points && e.pointCount === points?.length && e.key === key && e.shaded === shaded) {
       seen.add(id);
       continue;
     }
@@ -514,7 +545,7 @@ function sync() {
       if (fresh) destroyEntry(e);
       continue;
     }
-    Object.assign(e, { key, points, pointCount: points?.length, obj: light, drawnOnce: false });
+    Object.assign(e, { key, points, pointCount: points?.length, obj: light, shaded, drawnOnce: false });
     state.entries.set(id, e);
     seen.add(id);
   }
@@ -732,6 +763,7 @@ function tick() {
   for (const [id, e] of state.entries) {
     setUniforms(e, cut ?? NO_CUT);
     setUniforms(e, state.sightU ?? NO_SIGHT);
+    setUniforms(e, shadeUniforms(e));
     // Beam samples from how long the beam looks where it's drawn (hysteresis: no flicker while zooming).
     if (e.beam) e.samples = beamSamples(e.beam.dist * density, Q.maxSamples, e.samples);
     setUniforms(e, { uTime: time, uPx: px, uOctaves: Q.octaves, uSamples: e.samples ?? Q.maxSamples, uAlpha: base * (e.intensity ?? 1) * scalesFor(e.doc).glow });
