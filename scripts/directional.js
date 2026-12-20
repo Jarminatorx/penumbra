@@ -39,12 +39,12 @@
  */
 
 import { projMap, applyProjection, isAnimated, PATTERN_SQUARES } from "./projection.js";
-import { patchedShader, ensurePatched } from "./host/shader-patch.js";
+import { registerKind, isKindSource, replaceShapePoints } from "./light/kinds/base.js";
 import { goboValues, directionalGoboFrame } from "./gobo.js";
 import { parallelLitPolygon } from "./core/directional-geometry.js";
 import { FLAGS } from "./core/flag-schema.js";
 import { flagChanged, flagData, flagField, incomingFlag, readFlag, setIncomingFlag } from "./host/flags.js";
-import { MODULE_ID, makeLogger, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized, stashRadius, restoreRadius, quality, debugOn, spanCover, errorOnce, dropLightSource } from "./shared.js";
+import { MODULE_ID, makeLogger, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized, stashRadius, restoreRadius, quality, debugOn, spanCover } from "./shared.js";
 import { peelLight, unpeelLight, placeIcon } from "./light/control-icon.js";
 import { edgeBounds, floorOf, lightEdgeBounds } from "./host/heights.js";
 import { occluders } from "./host/occluders.js";
@@ -213,100 +213,77 @@ function levelBase(source) {
 /** What a directional light's shaders carry: its animation projected round the arrow, and a gobo slot. */
 const DIRECTIONAL_PATCHES = ["projection", "gobo"];
 
-let DirectionalLightSource = null;
+/**
+ * An animation is drawn on a disc of PATTERN_SQUARES grid squares round the
+ * light's arrow, turned with its direction (projection.js), instead of being
+ * stretched over the whole scene.
+ */
+function projectionValues(source) {
+  const dir = source.object?._penumbraDir, doc = source.object?.document;
+  if (!dir || !doc) return { pnProjOn: 0, pnGoboOn: 0 };
+  const R = source.radius || Math.max(source.data?.bright ?? 0, source.data?.dim ?? 0) || 1;
+  const L = { x: source.data.x, y: source.data.y, r: R };
+  // A gobo repeats over the scene (a window's pattern on every patch of light), stretched along the light's direction.
+  source._pnGoboBase = { L, dir };   // for the Gobo tab's preview card (gobo-preview.js)
+  const gobo = goboValues(doc, L, directionalGoboFrame(doc, dir), { tile: true, source });
+  if (!isAnimated(source)) return { pnProjOn: 0, ...gobo };
+  const t = dir.toLight * Math.PI / 180, size = PATTERN_SQUARES * (canvas?.dimensions?.size || 100);
+  return { pnProjOn: 1, ...projMap(L, { cx: doc.x, cy: doc.y, ux: -Math.cos(t), uy: -Math.sin(t), a: size, b: size }), ...gobo };
+}
 
-function getSourceClass() {
-  if (DirectionalLightSource) return DirectionalLightSource;
-  const Base = CONFIG.Canvas.lightSourceClass ?? foundry.canvas.sources.PointLightSource;
-  DirectionalLightSource = class DirectionalLightSource extends Base {
-    /** Soft Shadows: we call softHooks.finishShapes after building the parallel shape. */
-    static penumbraFinishesShapes = true;
+/** The parallel lit area in place of the swept shape, and what Soft Shadows reads of it. */
+function parallelShape(source) {
+  const dir = source.object?._penumbraDir;
+  if (source.shape && dir) {
+    try {
+      const t0 = performance.now();
+      const levelEdges = source.level?.edges ?? canvas.edges;
+      const soft = softHooks.isSoft?.(source) ?? false;
+      const { segments, from } = collectSegments(source.shape, dir.toLight, levelEdges, { heightEdges: !soft, floor: levelBase(source) });
+      const lit = parallelLitPolygon(canvas.dimensions.sceneRect, dir.toLight, segments);
+      replaceShapePoints(source.shape, lit);
+      // Where some of the light reaches (0.50.38): its lit area from the edges of its disc too (± its angular size).
+      // What tokens see as lit: the hard area alone cut the vision off in the middle of every soft edge.
+      source._penumbraReach = soft ? reachPolygon(source, dir, levelEdges, lit) : null;
+      // 0.52.4: low walls' own short shadows (from the light's direction), left out of what counts as lit.
+      source._penumbraHoles = soft ? lowWallShadows(source, dir, levelEdges) : null;
+      source._penumbraSegments = segments;
+      if (debug) {
+        const canvasCount = from === "sweep" ? ` canvas=${collectSegmentsFromCanvasCount(dir.toLight, levelEdges)}` : "";
+        log(`reshape light=${source.object?.id} toLight=${dir.toLight.toFixed(1)} altitude=${dir.altitude} level=${source.level?.id ?? "none"} edges=${from} ${describeEdges(segments)}${canvasCount} ms=${(performance.now() - t0).toFixed(1)}`);
+      }
+    } catch (err) {
+      // Keep the swept shape rather than breaking the light.
+      console.error(`${MODULE_ID} | directional | failed to build the parallel shape`, err);
+    }
+  }
+}
+
+function directionalSourceData(light, data) {
+  const f = dirFlags(light.document);
+  const rotation = currentRotation(light.document, f);
+  const toLight = toLightAngle(rotation);
+  const { x, y } = lightPosition(toLight, 1);
+  const radius = coverRadius(x, y);
+  return {
+    state: { rotation, toLight, altitude: Number(f.altitude) || DEFAULTS.altitude },
+    // Bright to the full radius with no falloff: uniform light over the scene.
+    data: { ...data, x, y, bright: radius, dim: radius, attenuation: 0, angle: 360, rotation: 0, walls: true }
+  };
+}
+
+const DIRECTIONAL_KIND = {
+  id: "directional",
+  isKind: doc => isDirectional(doc),
+  patches: DIRECTIONAL_PATCHES,
+  log: (...args) => log(...args),
+  stateKey: "_penumbraDir",
+  sourceData: directionalSourceData,
+  shape: parallelShape,
+  writeUniforms: (source, shaders) => applyProjection(source, projectionValues(source), shaders),
+  extend: KindSource => class DirectionalLightSource extends KindSource {
     /** Soft Shadows: the bulb size is an angle (degrees). */
     static penumbraSizeUnit = "deg";
-
-    /** Layer table (v14: each layer's defaultShader): projected variants, so an animation can be drawn round the arrow. */
-    static get _layers() {
-      const layers = super._layers;
-      if (!layers || typeof layers !== "object") return layers;
-      const out = {};
-      for (const [k, v] of Object.entries(layers)) out[k] = v?.defaultShader ? { ...v, defaultShader: patchedShader(v.defaultShader, DIRECTIONAL_PATCHES) } : v;
-      return out;
-    }
-
-    _configureShaders() {
-      const shaders = super._configureShaders();
-      for (const k of Object.keys(shaders ?? {})) shaders[k] = patchedShader(shaders[k], DIRECTIONAL_PATCHES);
-      return shaders;
-    }
-
-    /**
-     * An animation is drawn on a disc of PATTERN_SQUARES grid squares round the
-     * light's arrow, turned with its direction (projection.js), instead of being
-     * stretched over the whole scene.
-     */
-    _penumbraProjection() {
-      const dir = this.object?._penumbraDir, doc = this.object?.document;
-      if (!dir || !doc) return { pnProjOn: 0, pnGoboOn: 0 };
-      const R = this.radius || Math.max(this.data?.bright ?? 0, this.data?.dim ?? 0) || 1;
-      const L = { x: this.data.x, y: this.data.y, r: R };
-      // A gobo repeats over the scene (a window's pattern on every patch of light), stretched along the light's direction.
-      this._pnGoboBase = { L, dir };   // for the Gobo tab's preview card (gobo-preview.js)
-      const gobo = goboValues(doc, L, directionalGoboFrame(doc, dir), { tile: true, source: this });
-      if (!isAnimated(this)) return { pnProjOn: 0, ...gobo };
-      const t = dir.toLight * Math.PI / 180, size = PATTERN_SQUARES * (canvas?.dimensions?.size || 100);
-      return { pnProjOn: 1, ...projMap(L, { cx: doc.x, cy: doc.y, ux: -Math.cos(t), uy: -Math.sin(t), a: size, b: size }), ...gobo };
-    }
-
-    _updateCommonUniforms(shader, ...rest) {
-      super._updateCommonUniforms(shader, ...rest);
-      try { applyProjection(this, this._penumbraProjection(), shader?.uniforms ? [shader] : undefined); }
-      catch (err) { errorOnce("directional.projection", "a directional light's projection couldn't be applied; it draws as a plain light", err); }
-    }
-
-    _drawMesh(layerId, ...rest) {
-      const mesh = super._drawMesh(layerId, ...rest);
-      try {
-        ensurePatched(this, layerId, mesh, DIRECTIONAL_PATCHES);
-        applyProjection(this, this._penumbraProjection(), mesh?.shader?.uniforms ? [mesh.shader] : []);
-      }
-      catch (err) { errorOnce("directional.projection", "a directional light's projection couldn't be applied; it draws as a plain light", err); }
-      return mesh;
-    }
-
-    /** The normal sweep (its edge set is reused), then the parallel lit area, then soft shadows (if on). */
-    _createShapes() {
-      super._createShapes();
-      const dir = this.object?._penumbraDir;
-      if (this.shape && dir) {
-        try {
-          const t0 = performance.now();
-          const levelEdges = this.level?.edges ?? canvas.edges;
-          const soft = softHooks.isSoft?.(this) ?? false;
-          const { segments, from } = collectSegments(this.shape, dir.toLight, levelEdges, { heightEdges: !soft, floor: levelBase(this) });
-          const lit = parallelLitPolygon(canvas.dimensions.sceneRect, dir.toLight, segments);
-          replaceShapePoints(this.shape, lit);
-          // Where some of the light reaches (0.50.38): its lit area from the edges of its disc too (± its angular size).
-          // What tokens see as lit: the hard area alone cut the vision off in the middle of every soft edge.
-          this._penumbraReach = soft ? reachPolygon(this, dir, levelEdges, lit) : null;
-          // 0.52.4: low walls' own short shadows (from the light's direction), left out of what counts as lit.
-          this._penumbraHoles = soft ? lowWallShadows(this, dir, levelEdges) : null;
-          this._penumbraSegments = segments;
-          if (debug) {
-            const canvasCount = from === "sweep" ? ` canvas=${collectSegmentsFromCanvasCount(dir.toLight, levelEdges)}` : "";
-            log(`reshape light=${this.object?.id} toLight=${dir.toLight.toFixed(1)} altitude=${dir.altitude} level=${this.level?.id ?? "none"} edges=${from} ${describeEdges(segments)}${canvasCount} ms=${(performance.now() - t0).toFixed(1)}`);
-          }
-        } catch (err) {
-          // Keep the swept shape rather than breaking the light.
-          console.error(`${MODULE_ID} | directional | failed to build the parallel shape`, err);
-        }
-      }
-      softHooks.finishShapes?.(this);
-    }
-
-    /** Always rebuild: the direction can change (orbit) while the light's data stays the same. */
-    _couldShapesChange() {
-      return true;
-    }
 
     /**
      * Soft Shadows: a bulb far upstream (BULB_DISTANCE scene diagonals), its
@@ -337,9 +314,8 @@ function getSourceClass() {
         followView: true
       };
     }
-  };
-  return DirectionalLightSource;
-}
+  }
+};
 
 /**
  * A directional light's lit area widened to where any of its disc reaches: the union of its parallel lit
@@ -442,13 +418,6 @@ export function inLowWallShadow(holes, x, y, z) {
   return false;
 }
 
-/** Swap a source polygon's points in place (keeps its class, origin and config). */
-function replaceShapePoints(shape, points) {
-  shape.points = points;
-  if ("_isPositive" in shape) shape._isPositive = undefined;
-  if ("bounds" in shape) shape.bounds = shape.getBounds();
-}
-
 /* -------------------------------------------- */
 /*  Settings and AmbientLight wrappers          */
 /* -------------------------------------------- */
@@ -472,40 +441,7 @@ export function init() {
   const P = "foundry.canvas.placeables.AmbientLight.prototype";
   const missing = path => console.error(`${MODULE_ID} | directional | can't patch ${path}: not found`);
 
-  // Directional lights get a DirectionalLightSource; anything else gets the normal class.
-  wrapPath(`${P}.initializeLightSource`, function (wrapped, ...args) {
-    const want = isDirectional(this.document) && !this.document.config?.negative;
-    const has = DirectionalLightSource && this.lightSource instanceof DirectionalLightSource;
-    if (this.lightSource && want !== has) dropLightSource(this);
-    if (!want) return wrapped(...args);
-    const prev = CONFIG.Canvas.lightSourceClass;
-    CONFIG.Canvas.lightSourceClass = getSourceClass();
-    try {
-      return wrapped(...args);
-    } finally {
-      CONFIG.Canvas.lightSourceClass = prev;
-      const src = this.lightSource;
-      if (src && !(src instanceof DirectionalLightSource)) log(`light=${this.id} did not get a DirectionalLightSource (class swap failed)`);
-    }
-  }, missing);
-
-  // Directional lights: rewrite the light data around the direction.
-  wrapPath(`${P}._getLightSourceData`, function (wrapped, ...args) {
-    const data = wrapped(...args);
-    const doc = this.document;
-    if (!isDirectional(doc) || doc.config?.negative) {
-      this._penumbraDir = null;
-      return data;
-    }
-    const f = dirFlags(doc);
-    const rotation = currentRotation(doc, f);
-    const toLight = toLightAngle(rotation);
-    this._penumbraDir = { rotation, toLight, altitude: Number(f.altitude) || DEFAULTS.altitude };
-    const { x, y } = lightPosition(toLight, 1);
-    const radius = coverRadius(x, y);
-    // Bright to the full radius with no falloff: uniform light over the scene.
-    return { ...data, x, y, bright: radius, dim: radius, attenuation: 0, angle: 360, rotation: 0, walls: true };
-  }, missing);
+  registerKind(DIRECTIONAL_KIND);
 
   // Core's tooltip shows a light's elevation; a directional light's is meaningless: its altitude instead.
   wrapPath(`${P}._getTooltipText`, function (wrapped, ...args) {
@@ -864,7 +800,7 @@ function diagnose(light) {
     light: light.id, flags: dirFlags(light.document), rotation: light.document.rotation,
     current: light._penumbraDir ?? null,
     sourceClass: src?.constructor?.name ?? "none",
-    isDirectionalSource: !!(DirectionalLightSource && src instanceof DirectionalLightSource),
+    isDirectionalSource: isKindSource(src, DIRECTIONAL_KIND),
     source: src ? { x: Math.round(src.data?.x), y: Math.round(src.data?.y), radius: Math.round(src.radius ?? 0), shapePoints: (src.shape?.points?.length ?? 0) / 2, segments: src._penumbraSegments?.length ?? null } : null,
     orbitTicker: !!orbit.ticker
   };

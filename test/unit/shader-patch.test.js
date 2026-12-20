@@ -43,9 +43,10 @@ const fragmentOf = cls => (typeof cls._createFragmentShader === "function" ? cls
 let tokens, show;
 async function loadModules() {
   const soft = (await import("../../scripts/soft-shadows.js?expose=patchLightSource")).__exposed;
-  const spot = (await import("../../scripts/spot.js?expose=getSourceClass,SPOT_GLSL")).__exposed;
-  const directional = (await import("../../scripts/directional.js?expose=getSourceClass")).__exposed;
+  const spot = (await import("../../scripts/spot.js?expose=SPOT_KIND,SPOT_GLSL")).__exposed;
+  const directional = (await import("../../scripts/directional.js?expose=DIRECTIONAL_KIND")).__exposed;
   const projection = await import("../../scripts/projection.js");
+  const base = await import("../../scripts/light/kinds/base.js");
   const gobo = await import("../../scripts/gobo.js");
   const patch = await import("../../scripts/host/shader-patch.js");
   tokens = [
@@ -54,7 +55,7 @@ async function loadModules() {
     ["«goboGlsl(texture)»", projection.goboGlsl("texture")]
   ];
   show = text => (typeof text === "string" ? tokens.reduce((t, [token, block]) => t.split(block).join(token), text) : text);
-  return { soft, spot, directional, projection, gobo, patch };
+  return { soft, spot, directional, projection, gobo, patch, base };
 }
 
 const REQUESTS = { mask: ["mask"], spot: ["spot"], projection: ["projection"], gobo: ["gobo"], "projection and gobo": ["projection", "gobo"] };
@@ -239,7 +240,7 @@ async function install({ soft, via }) {
   const m = await loadModules();
   if (soft) m.soft.patchLightSource();
   m.gobo.installPointGobos();
-  return { ...world, m, kinds: { point: world.PointLightSource, spot: m.spot.getSourceClass(), directional: m.directional.getSourceClass() } };
+  return { ...world, m, kinds: { point: world.PointLightSource, spot: m.base.sourceClassOf(m.spot.SPOT_KIND), directional: m.base.sourceClassOf(m.directional.DIRECTIONAL_KIND) } };
 }
 
 const stackOf = (Kind, classes, animated) => {

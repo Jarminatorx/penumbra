@@ -156,10 +156,11 @@ const inside = (pts, x, y) => {
 };
 const tick = () => new Promise(r => setTimeout(r, 0));
 
-let dir, softHooks, api, doc, light, src, hookCalls = 0;
+let dir, softHooks, api, doc, light, src, projectionValues, hookCalls = 0;
 
 beforeAll(async () => {
-  dir = await import("../../scripts/directional.js");
+  dir = await import("../../scripts/directional.js?expose=projectionValues");
+  projectionValues = dir.__exposed.projectionValues;
   const shared = await import("../../scripts/shared.js");
   softHooks = shared.softHooks;
   shared.registerGeneralSettings();
@@ -253,12 +254,12 @@ describe("Soft Shadows spec", () => {
   });
   // Animated: the animation is drawn on a disc of PATTERN_SQUARES round the arrow, not stretched over the scene.
   test("no animation: no projection", () => {
-    expect(src._penumbraProjection().pnProjOn).toBe(0);
+    expect(projectionValues(src).pnProjOn).toBe(0);
   });
   test("animated: centred on the arrow, 8 grid squares to the disc's edge", () => {
     src.data.animation = { type: "wave" };
     try {
-      const v = src._penumbraProjection(), R = src.radius || Math.max(src.data.bright ?? 0, src.data.dim ?? 0);
+      const v = projectionValues(src), R = src.radius || Math.max(src.data.bright ?? 0, src.data.dim ?? 0);
       const ld = src.object.document, u = (ld.x - (src.data.x - R)) / (2 * R), w = (ld.y - (src.data.y - R)) / (2 * R);
       const pu = v.pnProjA[0] * u + v.pnProjA[1] * w + v.pnProjB[0], pw = v.pnProjA[2] * u + v.pnProjA[3] * w + v.pnProjB[1];
       const scale = Math.hypot(v.pnProjA[0], v.pnProjA[1]) / (2 * R);   // projected units per px

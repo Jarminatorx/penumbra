@@ -51,13 +51,14 @@
 import { spotGeometry, clipConvex } from "./core/spot-geometry.js";
 import { FLAGS } from "./core/flag-schema.js";
 import { flagChanged, flagData, flagField, ownFlags, readFlag } from "./host/flags.js";
-import { MODULE_ID, makeLogger, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, pairedNumber, renamedFor, visualized, stashRadius, restoreRadius, debugOn, quality, dropLightSource, errorOnce } from "./shared.js";
+import { MODULE_ID, makeLogger, wrapPath, pxPerUnit, lightKind, numberedName, pairedNumber, renamedFor, visualized, stashRadius, restoreRadius, debugOn, quality } from "./shared.js";
 import { within, worldPos, lightHandles, peelLight, unpeelLight, placeIcon, removeIcon, hiddenByPeel } from "./light/control-icon.js";
 import { projMap, poolFrame, isAnimated, applyProjection } from "./projection.js";
 import { goboValues, zoomFrame, slideFrame } from "./gobo.js";
 import { lampOffset, aimFor, hasMotion } from "./motion.js";
 import { followOf } from "./follow.js";
-import { registerPatch, patchedShader, ensurePatched, patchReport, rootShader, shaderSource } from "./host/shader-patch.js";
+import { registerPatch, patchReport, rootShader, shaderSource } from "./host/shader-patch.js";
+import { registerKind, sourceClassOf, isKindSource, replaceShapePoints } from "./light/kinds/base.js";
 
 const FEATURE = "spot";
 const S = k => `${FEATURE}.${k}`;
@@ -334,44 +335,72 @@ function shaderState(src) {
 /*  Light source                                */
 /* -------------------------------------------- */
 
-let SpotLightSource = null;
+/** Clip the swept shape to the pool. */
+function clipToPool(source) {
+  const spot = source.object?._penumbraSpot;
+  if (!source.shape || !spot?.geom) return;
+  try {
+    const t0 = performance.now();
+    const flat = source.shape.points;
+    const swept = [];
+    for (let i = 0; i < flat.length; i += 2) swept.push([flat[i], flat[i + 1]]);
+    let pts = clipConvex(swept, spot.geom.outerPts);
+    // Pool entirely in shadow: keep a sub-pixel sliver so the mesh stays valid.
+    if (pts.length < 3) pts = [[source.x, source.y], [source.x + 0.5, source.y], [source.x, source.y + 0.5]];
+    replaceShapePoints(source.shape, pts.flat());
+    if (debug) {
+      const k = pxPerUnit(), g = spot.geom;
+      log(`reshape light=${source.object?.id}${source.object?.isPreview ? "(preview)" : ""}`
+        + ` height=${(g.frame.h / k).toFixed(1)} tilt=${(g.frame.tilt * 180 / Math.PI).toFixed(1)}`
+        + ` pool=${(g.length / k).toFixed(1)}x${(g.width / k).toFixed(1)} swept=${swept.length} points=${pts.length}`
+        + ` shader=${shaderState(source)} ms=${(performance.now() - t0).toFixed(1)}`);
+    }
+  } catch (err) {
+    console.error(`${MODULE_ID} | spot | failed to clip the spotlight to its pool`, err);
+  }
+}
 
-function getSourceClass() {
-  if (SpotLightSource) return SpotLightSource;
-  const Base = CONFIG.Canvas.lightSourceClass ?? foundry.canvas.sources.PointLightSource;
-  SpotLightSource = class SpotLightSource extends Base {
-    /** Soft Shadows: we call softHooks.finishShapes after clipping to the pool. */
-    static penumbraFinishesShapes = true;
+/** The data Foundry gets for a spotlight: a light round the pool, on the target's floor. */
+function spotSourceData(light, data) {
+  const spot = computeSpot(light.document);
+  if (!spot.geom) return { state: spot, data: { ...data, disabled: true } };
+  // Never past the canvas's diagonal (maxR): Foundry caps a light's sweep there, so a longer radius left the
+  // light's mesh and Penumbra's maths on two different scales (shadows drawn shrunk toward the lamp, seen with
+  // long pools at steep tilts). Nothing is lost: from a lamp on the canvas, maxR reaches all of it.
+  const maxR = canvas.dimensions?.maxR || Infinity;
+  const radius = Math.min(steadyRadius(light, spot.geom.radius + canvas.dimensions.size / 2), maxR);
+  return {
+    state: spot,
+    data: {
+      ...data,
+      ...(spot.lamp ? { x: spot.lamp.x, y: spot.lamp.y } : {}),
+      bright: isDim(spot.cfg) ? 0 : radius,
+      dim: radius,
+      attenuation: 0,
+      angle: 360,
+      rotation: 0,
+      // The pool lies on the target's floor; keeps the light on that level.
+      elevation: spot.target.elevation
+    }
+  };
+}
+
+const SPOT_KIND = {
+  id: "spot",
+  isKind: doc => isSource(doc),
+  patches: SPOT_PATCHES,
+  log: (...args) => log(...args),
+  stateKey: "_penumbraSpot",
+  sourceData: spotSourceData,
+  shape: clipToPool,
+  writeUniforms: applySpotUniforms,
+  afterInitialize(light, source) {
+    if (source) applySpotUniforms(source);
+    scheduleOverlay();
+  },
+  extend: KindSource => class SpotLightSource extends KindSource {
     /** How strongly the beam lights a point. */
     static penumbraPotential = SPOT_POTENTIAL;
-
-    /**
-     * Layer table (v14: each layer's defaultShader). Swap in the spot variants,
-     * for code that picks shaders from here rather than _configureShaders().
-     */
-    static get _layers() {
-      const layers = super._layers;
-      if (!layers || typeof layers !== "object") return layers;
-      const out = {};
-      for (const [k, v] of Object.entries(layers)) {
-        out[k] = v?.defaultShader ? { ...v, defaultShader: patchedShader(v.defaultShader, SPOT_PATCHES) } : v;
-      }
-      return out;
-    }
-
-    /** Swap each layer's shader for its spot variant. */
-    _configureShaders() {
-      const shaders = super._configureShaders();
-      for (const k of Object.keys(shaders ?? {})) shaders[k] = patchedShader(shaders[k], SPOT_PATCHES);
-      return shaders;
-    }
-
-    /** Normal sweep from below the light, then clip to the pool, then soft shadows (if on). */
-    _createShapes() {
-      super._createShapes();
-      this._clipToPool();
-      softHooks.finishShapes?.(this);
-    }
 
     /** Soft Shadows: lit area and detection stop at the pool too. */
     _penumbraClipShape(flat) {
@@ -413,67 +442,8 @@ function getSourceClass() {
       const r = this.radius || this.data?.dim || 1, cx = this.data.x, cy = this.data.y;
       return (x, y) => spotPool(v, (x - cx) / r, (y - cy) / r);
     }
-
-    _clipToPool() {
-      const spot = this.object?._penumbraSpot;
-      if (!this.shape || !spot?.geom) return;
-      try {
-        const t0 = performance.now();
-        const flat = this.shape.points;
-        const swept = [];
-        for (let i = 0; i < flat.length; i += 2) swept.push([flat[i], flat[i + 1]]);
-        let pts = clipConvex(swept, spot.geom.outerPts);
-        // Pool entirely in shadow: keep a sub-pixel sliver so the mesh stays valid.
-        if (pts.length < 3) pts = [[this.x, this.y], [this.x + 0.5, this.y], [this.x, this.y + 0.5]];
-        replaceShapePoints(this.shape, pts.flat());
-        if (debug) {
-          const k = pxPerUnit(), g = spot.geom;
-          log(`reshape light=${this.object?.id}${this.object?.isPreview ? "(preview)" : ""}`
-            + ` height=${(g.frame.h / k).toFixed(1)} tilt=${(g.frame.tilt * 180 / Math.PI).toFixed(1)}`
-            + ` pool=${(g.length / k).toFixed(1)}x${(g.width / k).toFixed(1)} swept=${swept.length} points=${pts.length}`
-            + ` shader=${shaderState(this)} ms=${(performance.now() - t0).toFixed(1)}`);
-        }
-      } catch (err) {
-        console.error(`${MODULE_ID} | spot | failed to clip the spotlight to its pool`, err);
-      }
-    }
-
-    /** Always reshape: the target can move while this light's data stays the same. */
-    _couldShapesChange() {
-      return true;
-    }
-
-    _updateCommonUniforms(shader, ...rest) {
-      super._updateCommonUniforms(shader, ...rest);
-      try { applySpotUniforms(this, shader?.uniforms ? [shader] : undefined); }
-      catch (err) { errorOnce("spot.uniforms", "a spotlight's uniforms couldn't be set; it draws as a plain light", err); }
-    }
-
-    /**
-     * Last resort: if a mesh still got an unpatched shader, replace it with the
-     * spot variant of the same class (copying its uniform values), then set the
-     * spot uniforms.
-     */
-    _drawMesh(layerId, ...rest) {
-      const mesh = super._drawMesh(layerId, ...rest);
-      try {
-        ensurePatched(this, layerId, mesh, SPOT_PATCHES);
-        if (mesh?.shader?.uniforms) applySpotUniforms(this, [mesh.shader]);
-      } catch (err) {
-        errorOnce("spot.uniforms", "a spotlight's uniforms couldn't be set; it draws as a plain light", err);
-      }
-      return mesh;
-    }
-  };
-  return SpotLightSource;
-}
-
-/** Swap a source polygon's points in place (keeps its class, origin and config). */
-function replaceShapePoints(shape, points) {
-  shape.points = points;
-  if ("_isPositive" in shape) shape._isPositive = undefined;
-  if ("bounds" in shape) shape.bounds = shape.getBounds();
-}
+  }
+};
 
 /* -------------------------------------------- */
 /*  Settings and AmbientLight wrappers          */
@@ -520,53 +490,7 @@ export function init() {
   const P = "foundry.canvas.placeables.AmbientLight.prototype";
   const missing = path => console.error(`${MODULE_ID} | spot | can't patch ${path}: not found`);
 
-  // Spot sources get a SpotLightSource; anything else gets the normal class.
-  wrapPath(`${P}.initializeLightSource`, function (wrapped, ...args) {
-    const want = isSource(this.document) && !this.document.config?.negative;
-    const has = SpotLightSource && this.lightSource instanceof SpotLightSource;
-    if (this.lightSource && want !== has) dropLightSource(this);
-    if (!want) return wrapped(...args);
-    const prev = CONFIG.Canvas.lightSourceClass;
-    CONFIG.Canvas.lightSourceClass = getSourceClass();
-    try {
-      return wrapped(...args);
-    } finally {
-      CONFIG.Canvas.lightSourceClass = prev;
-      const src = this.lightSource;
-      if (src && !(src instanceof SpotLightSource)) log(`light=${this.id} did not get a SpotLightSource (class swap failed)`);
-      if (src) applySpotUniforms(src);
-      scheduleOverlay();
-    }
-  }, missing);
-
-  // Spot sources: rewrite the light data around the pool.
-  wrapPath(`${P}._getLightSourceData`, function (wrapped, ...args) {
-    const data = wrapped(...args);
-    const doc = this.document;
-    if (!isSource(doc) || doc.config?.negative) {
-      this._penumbraSpot = null;
-      return data;
-    }
-    const spot = computeSpot(doc);
-    this._penumbraSpot = spot;
-    if (!spot.geom) return { ...data, disabled: true };
-    // Never past the canvas's diagonal (maxR): Foundry caps a light's sweep there, so a longer radius left the
-    // light's mesh and Penumbra's maths on two different scales (shadows drawn shrunk toward the lamp, seen with
-    // long pools at steep tilts). Nothing is lost: from a lamp on the canvas, maxR reaches all of it.
-    const maxR = canvas.dimensions?.maxR || Infinity;
-    const radius = Math.min(steadyRadius(this, spot.geom.radius + canvas.dimensions.size / 2), maxR);
-    return {
-      ...data,
-      ...(spot.lamp ? { x: spot.lamp.x, y: spot.lamp.y } : {}),
-      bright: isDim(spot.cfg) ? 0 : radius,
-      dim: radius,
-      attenuation: 0,
-      angle: 360,
-      rotation: 0,
-      // The pool lies on the target's floor; keeps the light on that level.
-      elevation: spot.target.elevation
-    };
-  }, missing);
+  registerKind(SPOT_KIND);
 
   // Targets emit no light.
   wrapPath(`${P}._isLightSourceDisabled`, function (wrapped, ...args) {
@@ -1206,7 +1130,7 @@ function diagnose(light) {
   const out = {
     light: light.id,
     sourceClass: src?.constructor?.name ?? "none",
-    isSpotSource: !!(SpotLightSource && src instanceof SpotLightSource),
+    isSpotSource: isKindSource(src, SPOT_KIND),
     shader: src ? shaderState(src) : "none",
     pool: light._penumbraSpot?.geom ? "yes" : (light._penumbraSpot?.reason ?? "unknown"),
     failures: patchReport().failures.spot ?? {},
@@ -1227,7 +1151,7 @@ function diagnose(light) {
   });
   out.display.controlsProps = light.controls ? Object.keys(light.controls).filter(k => !k.startsWith("_") && typeof light.controls[k] === "object").slice(0, 30) : [];
   try {
-    out.layerTable = Object.fromEntries(Object.entries(SpotLightSource?._layers ?? {})
+    out.layerTable = Object.fromEntries(Object.entries(sourceClassOf(SPOT_KIND)._layers ?? {})
       .map(([k, v]) => [k, v?.defaultShader?.name ?? typeof v?.defaultShader]));
   } catch (err) { out.layerTable = String(err); }
   for (const [name, layer] of Object.entries(src?.layers ?? {})) {
