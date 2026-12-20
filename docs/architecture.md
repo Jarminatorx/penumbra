@@ -218,7 +218,7 @@ Each layer imports only from layers below it.
 | `host/flags.js` | About 95 raw flag sites. One reader with the legacy fallback, one writer, one `changed(changes, key)` test. Raw `flags[MODULE_ID]` appears in this file only. |
 | `host/settings.js` | `getSetting`, the settings-preview overlay, and Soft Shadows' private copy of it. |
 | `host/occluders.js` | The five wall collectors. One function with named options returns one segment shape. Each option corresponds to a rule that differs today, so every difference becomes a visible choice at the call site. |
-| `host/heights.js` | `wallBounds` and `lightHeights` from `soft-shadows.js`, `tokenHeight` from `follow.js`, `floorElevation` from `elevated.js`. The only importer of `compat/wall-profile.js`. |
+| `host/heights.js` | `wallBounds` and `lightHeights` from `soft-shadows.js`, `tokenHeight` from `follow.js`, `floorElevation` from `elevated.js`. The only importer of `compat/wall-profile-adapter.js`, Wall Profile's client adapter, vendored unchanged. |
 | `host/edge-clock.js` | `wallEpoch` and `edgeMotion` in Soft Shadows and `wallsMoving` in Bounce. One change signal for walls. |
 | `host/light-events.js` | The 11 `updateAmbientLight` listeners. One listener classifies a change by flag key and by look-only or geometry, then notifies subscribers. |
 | `host/shader-patch.js` | The five injectors. One function derives the shader class, handles both fragment paths and both GLSL versions, and applies registered patches in a fixed order. |
@@ -288,7 +288,7 @@ A unit test parses the imports of every file in `scripts/` and fails on a breach
 4. Raw `flags[MODULE_ID]` access appears only in `host/flags.js`.
 5. `libWrapper` and direct prototype assignment appear only in `host/wrap.js`.
 6. The panel kit is imported only under `ui/`.
-7. `compat/wall-profile.js` is imported only by `host/heights.js`.
+7. `compat/wall-profile-adapter.js` is imported only by `host/heights.js`.
 8. No import cycles.
 
 The test starts with a list of the current breaches and fails when the list grows. Each step in Part 4 shortens it.

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { L, sceneWalls, raySweep } from "../bounce-scene.mjs";
 import { DEFAULT_SPREAD } from "../../scripts/bounce-simple.js";
 import { softHooks, installSettingsPreview, lightBlend } from "../../scripts/shared.js";
+import { modulesWith, wallProfileStub } from "./wall-profile-stub.js";
 
 vi.setConfig({ testTimeout: 20000, hookTimeout: 20000 });
 
@@ -27,7 +28,7 @@ globalThis.game = {
     get: (m, k) => settings.get(k), set: async (m, k, v) => settings.set(k, v),
     settings: { get: key => registered[key.replace(/^penumbra\./, "")] }
   },
-  i18n: { localize: k => k }, user: { isGM: true }
+  i18n: { localize: k => k }, user: { isGM: true }, modules: modulesWith(wallProfileStub())
 };
 // v14: EDGE_SENSE_TYPES (WALL_SENSE_TYPES is a deprecated alias that warns when read).
 const CONST_ = {

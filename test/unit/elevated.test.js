@@ -1,10 +1,12 @@
 // Elevated point lights (scripts/elevated.js): the floor gets only the part of a light's sphere that reaches it.
 import { expect, test } from "vitest";
+import { modulesWith, wallProfileStub } from "./wall-profile-stub.js";
 
-const noModules = { modules: { get: () => undefined } };
-globalThis.game = noModules;
+const wallProfile = wallProfileStub();
+globalThis.game = { modules: modulesWith(wallProfile) };
 globalThis.canvas = { dimensions: { size: 100, distance: 5 }, level: null, scene: { levels: new Map([["up", { elevation: { bottom: 20 } }], ["down", { elevation: { bottom: 0 } }]]) } };
-const { floorRadii, elevatedData, floorElevation } = await import("../../scripts/elevated.js");
+const { floorRadii, elevatedData } = await import("../../scripts/elevated.js");
+const { floorElevation } = await import("../../scripts/host/heights.js");
 
 const doc = (elevation, extra = {}) => ({ elevation, config: {}, flags: {}, ...extra });
 const data = { x: 0, y: 0, dim: 1000, bright: 500 };   // 50 / 25 ft at 20 px per ft
@@ -68,18 +70,15 @@ test("on every level: the scene's lowest level, whatever is in view", () => {
   expect(floorElevation(doc(5))).toBe(0);
 });
 
-test("floor: a level's base elevation, from Wall Profile's floorAt({ level }) when it runs", () => {
-  // A level's floor by Wall Profile's rule (elevation.base before bottom), through its floorAt when it runs.
+test("floor: Wall Profile's floorAt, asked with the light's own level", () => {
   const lv = canvas.scene.levels;
   lv.set("based", { elevation: { bottom: 18, base: 20 } });
-  const own = floorElevation(doc(0, { levels: new Set(["based"]) }));
-  const seen = [];
-  globalThis.game = { modules: { get: id => (id === "wall-profile" ? { active: true, api: { floorAt: c => { seen.push(c.level); return 7; } } } : undefined) } };
-  const viaWallProfile = floorElevation(doc(0, { levels: new Set(["based"]) }));
-  globalThis.game = noModules;
+  const floorAt = wallProfile.api.floorAt, seen = [];
+  wallProfile.api.floorAt = c => { seen.push(c.level); return 7; };
+  const floor = floorElevation(doc(0, { levels: new Set(["based"]) }));
+  wallProfile.api.floorAt = floorAt;
   lv.delete("based");
-  expect(own).toBe(20);
-  expect(viaWallProfile).toBe(7);
+  expect(floor).toBe(7);
   expect(seen[0].elevation.base).toBe(20);
 });
 

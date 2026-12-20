@@ -76,10 +76,10 @@ describe('the rule checker', () => {
 
   test('rule 7: Wall Profile imported by any file but host/heights.js', () => {
     expect(breaches({
-      'host/compat/wall-profile.js': '',
-      'host/heights.js': 'import "./compat/wall-profile.js";',
-      'effects/exposure.js': 'import "../host/compat/wall-profile.js";',
-    }).wallProfile).toEqual(['effects/exposure.js -> host/compat/wall-profile.js']);
+      'host/compat/wall-profile-adapter.js': '',
+      'host/heights.js': 'import "./compat/wall-profile-adapter.js";',
+      'effects/exposure.js': 'import "../host/compat/wall-profile-adapter.js";',
+    }).wallProfile).toEqual(['effects/exposure.js -> host/compat/wall-profile-adapter.js']);
   });
 
   test('rule 8: a cycle, however long', () => {

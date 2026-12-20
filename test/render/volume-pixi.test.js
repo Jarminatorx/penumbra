@@ -32,6 +32,7 @@ const run = page => page.evaluate(async () => {
   };
   // Like Foundry: the module's flat dotted keys resolve by name.
   const lang = await (await fetch("http://test/lang/en.json")).json();
+  const { wallProfileStub } = await pageImport("http://test/test/unit/wall-profile-stub.js");
   globalThis.game = {
     i18n: { localize: k => (typeof lang[k] === "string" ? lang[k] : k) },
     settings: {
@@ -40,7 +41,7 @@ const run = page => page.evaluate(async () => {
       set: async (m, k, v) => { settings.set(k, v); registered[k]?.onChange?.(v); }
     },
     keybindings: { register: (m, k, d) => { keybindings[k] = d; } },
-    modules: new Map([["penumbra", { active: true, version: "test", api: {} }]]),
+    modules: new Map([["penumbra", { active: true, version: "test", api: {} }], ["wall-profile", wallProfileStub()]]),
     user: { isGM: true }
   };
   const toasts = [];

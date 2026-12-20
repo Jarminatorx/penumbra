@@ -3,6 +3,9 @@
 // re-anchoring), create / convert. The mock cannot prove Foundry behaves the same; it catches our bugs.
 import { createRequire } from "node:module";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { wallProfileStub } from "./wall-profile-stub.js";
+
+const wallProfile = wallProfileStub();
 
 const hooks = {};
 globalThis.Hooks = {
@@ -24,7 +27,7 @@ globalThis.game = {
   },
   keybindings: { register() {} },
   i18n: { localize: k => k, format: (k, d) => `${k} ${JSON.stringify(d)}` },
-  modules: { get: () => ({}) }
+  modules: { get: id => (id === "wall-profile" ? wallProfile : {}) }
 };
 globalThis.CONST = { EDGE_SENSE_TYPES: { NONE: 0, LIMITED: 10, NORMAL: 20, PROXIMITY: 30, DISTANCE: 40 } };
 globalThis.ui = { notifications: { error() {}, info() {}, warn() {} } };

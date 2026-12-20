@@ -3,20 +3,11 @@
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { modulesWith, wallProfileStub } from "./wall-profile-stub.js";
 
 const settings = new Map();
-// Wall Profile's api: walls' bounds from testBounds, with its Default Wall Height (wallProfile.defaultHeight) on a wall
-// with no top, counted from its bottom or the context level's floor.
-const wallProfile = { active: true, defaultHeight: 0, api: {
-  getWallBounds: (w, c) => {
-    const b = { bottom: -Infinity, top: Infinity, ...(w.document ?? w).testBounds };
-    const h = wallProfile.defaultHeight;
-    if (!Number.isFinite(b.top) && h > 0) b.top = (Number.isFinite(b.bottom) ? b.bottom : c?.level?.elevation?.base ?? 0) + h;
-    return b;
-  },
-  eye: t => { const d = t.document ?? t; return d.elevation + (d.testHeight ?? 5 * Math.max(d.width, d.height)); }
-} };
-globalThis.game = { settings: { get: (m, k) => settings.get(k), register() {} }, i18n: { localize: k => k }, user: { isGM: true }, modules: { get: id => (id === "wall-profile" ? wallProfile : undefined) } };
+const wallProfile = wallProfileStub();
+globalThis.game = { settings: { get: (m, k) => settings.get(k), register() {} }, i18n: { localize: k => k }, user: { isGM: true }, modules: modulesWith(wallProfile) };
 globalThis.CONST = {
   EDGE_SENSE_TYPES: { NONE: 0, LIMITED: 10, NORMAL: 20, PROXIMITY: 30, DISTANCE: 40 },
   WALL_DOOR_STATES: { CLOSED: 0, OPEN: 1 }, WALL_DOOR_TYPES: { NONE: 0, DOOR: 1 }
@@ -51,7 +42,10 @@ globalThis.canvas = {
 };
 
 const soft = await import("../../scripts/soft-shadows.js");
-const { wallBounds, edgeHeightBounds, isOpenDoor, lightEdges, edgesToSegments } = soft._test;
+const heights = await import("../../scripts/host/heights.js");
+const { isOpenDoor, lightEdges, edgesToSegments } = soft._test;
+const wallBounds = (edge, floor, level) => heights.edgeBounds(edge, level);
+const edgeHeightBounds = heights.lightEdgeBounds;
 
 describe("wallBounds: the edge's own heights first; an open top takes the wall's own top", () => {
   test("edgeHeightBounds: only edges that carry heightBounds", () => {
@@ -61,11 +55,18 @@ describe("wallBounds: the edge's own heights first; an open top takes the wall's
   test("heightBounds top null → open (Infinity)", () => {
     expect(edgeHeightBounds(above).top).toBe(Infinity);
   });
-  test("heightBounds with a bad bottom is ignored", () => {
-    expect(edgeHeightBounds({ heightBounds: { bottom: "x", top: 4 } })).toBe(null);
+  test("an edge registered with Wall Profile as a light copy: its registered bounds, no marker needed", () => {
+    wallProfile.registered.set("copy", { bottom: 2, top: 6, role: "light" });
+    try { expect(edgeHeightBounds({ id: "copy" })).toStrictEqual({ bottom: 2, top: 6 }); }
+    finally { wallProfile.registered.clear(); }
+  });
+  test("a door piece or lintel registered with Wall Profile is no light edge", () => {
+    wallProfile.registered.set("leaf", { bottom: 0, top: 8, role: "piece" });
+    try { expect(edgeHeightBounds({ id: "leaf" })).toBe(null); }
+    finally { wallProfile.registered.clear(); }
   });
   test("rising door, no default height: bottom 4, top open", () => {
-    expect(wallBounds(rising, 0)).toMatchObject({ bottom: 4, top: Infinity, from: "edge.heightBounds" });
+    expect(wallBounds(rising, 0)).toMatchObject({ bottom: 4, top: Infinity, from: "wall-profile edge" });
   });
   test("sinking door: its own finite top", () => {
     const b = wallBounds(sinkLow, 0);
@@ -97,7 +98,7 @@ describe("wallBounds: the edge's own heights first; an open top takes the wall's
 
   test("a plain wall without heightBounds: unchanged", () => {
     expect(wallBounds(plainEdge, 0).top).toBe(Infinity);
-    expect(wallBounds(plainEdge, 0).from).not.toBe("edge.heightBounds");
+    expect(wallBounds(plainEdge, 0).from).toBe("wall-profile");
   });
 });
 
@@ -154,21 +155,6 @@ describe("lightEdges", () => {
     });
     test("…and only then (Foundry's own sweep has it otherwise)", () => {
       expect(lightEdges(source, { z: null, floor: 0 }, { ...spec, x: 251 }).edges).not.toContain(vert);
-    });
-  });
-
-  describe("Slow Doors' heightBounds edges with Wall Profile off: a full-height panel stops a light with no height, a raised one doesn't", () => {
-    beforeAll(() => { wallProfile.active = false; });
-    afterAll(() => { wallProfile.active = true; });
-    test("only the full-height doorway edge", () => {
-      const got = lightEdges(source, { z: null, floor: 0 }, spec).edges.map(e => e.id);
-      expect(got).toContain("sd.full");
-      expect(got).not.toContain("sd.rise");
-      expect(got).not.toContain("sd.above");
-    });
-    test("an open heightBounds top is as tall as the sky", () => {
-      expect(wallBounds(above, 0).top).toBe(Infinity);
-      expect(wallBounds(above, 0).bottom).toBe(8);
     });
   });
 });
@@ -346,48 +332,25 @@ describe("spanCover", () => {
   });
 });
 
-// The Wall Profile adapter: Advanced Vision off, a wall with no scene, an api that throws.
-describe("the Wall Profile adapter", async () => {
-  const WP = await import("../../scripts/compat/wall-profile.js");
-  const api = wallProfile.api, scenes = [], contexts = [];
+describe("a wall's bounds", () => {
   const scene = { off: false };
-  beforeAll(() => {
-    wallProfile.api = { ...api, heightsApply: s => { scenes.push(s); return s?.off !== true; }, getWallBounds: (w, c) => { contexts.push(c); return { bottom: 1, top: 9 }; } };
+  const doc = { id: "w", parent: scene, testBounds: { bottom: 1, top: 9 } };
+  test("a wall in a scene: Wall Profile's bounds for it", () => {
+    expect(heights.wallBounds(doc)).toStrictEqual({ bottom: 1, top: 9 });
   });
-  afterAll(() => { wallProfile.api = api; });
-
-  test("a wall in a scene: its scene asked, the context passed on, from Wall Profile", () => {
-    const b = WP.getWallBounds({ parent: scene }, { level: "L" });
-    expect(b.bottom).toBe(1);
-    expect(b.top).toBe(9);
-    expect(b.from).toBe("wall-profile");
-    expect(scenes.at(-1)).toBe(scene);
-    expect(contexts.at(-1).level).toBe("L");
+  test("the level is passed on as the context", () => {
+    wallProfile.defaultHeight = 10;
+    try { expect(heights.wallBounds({ id: "bare" }, { elevation: { base: 5 } }).top).toBe(15); }
+    finally { wallProfile.defaultHeight = 0; }
   });
-  test("a wall with no parent: undefined passed, so Wall Profile falls back to the viewed scene", () => {
-    WP.getWallBounds({ id: "loose" });
-    expect(scenes.at(-1)).toBeUndefined();
-    expect(scenes).toHaveLength(2);
-  });
-  test("Advanced Vision off: full height", () => {
+  test("Advanced Vision off in the wall's scene: full height", () => {
     scene.off = true;
-    const b = WP.getWallBounds({ parent: scene });
-    expect(b.bottom).toBe(-Infinity);
-    expect(b.top).toBe(Infinity);
-    expect(b.from).toBe("full height");
+    try { expect(heights.wallBounds(doc)).toStrictEqual({ bottom: -Infinity, top: Infinity }); }
+    finally { scene.off = false; }
   });
-  test("an api that throws: undefined each time, logged once", () => {
-    const errors = [], error = console.error;
-    console.error = (...a) => errors.push(a);
-    try {
-      wallProfile.api = { ...api, eye: () => { throw new Error("broken"); } };
-      const t = { document: { elevation: 0, width: 1, height: 1 } };
-      expect(WP.eyeOf(t)).toBe(null);
-      expect(WP.eyeOf(t)).toBe(null);
-      expect(errors).toHaveLength(1);
-    } finally {
-      console.error = error;
-    }
+  test("no wall: full height", () => {
+    expect(heights.wallBounds(null)).toStrictEqual({ bottom: -Infinity, top: Infinity });
+    expect(heights.edgeBounds({ id: "loose" }).from).toBe("no wall document");
   });
 });
 

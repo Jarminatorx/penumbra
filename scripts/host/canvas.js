@@ -18,3 +18,18 @@ export function viewTransform() {
   const a = st.scale.x, d = st.scale.y;
   return { a, d, tx: st.position.x - (st.pivot?.x ?? 0) * a, ty: st.position.y - (st.pivot?.y ?? 0) * d };
 }
+
+const wallIdOf = edge => (typeof edge?.id === "string" ? edge.id.replace(/^wall\./, "") : null);
+
+const wallById = id => canvas.walls?.get?.(id)?.document ?? canvas.scene?.walls?.get?.(id) ?? null;
+
+/**
+ * The WallDocument behind an edge, or null. A v14 wall edge may carry no Wall
+ * placeable as `object`; its id is then "wall.<Wall id>".
+ */
+export function wallDocumentOf(edge) {
+  const direct = (edge?.object ?? edge?.wall)?.document;
+  if (direct) return direct;
+  const id = wallIdOf(edge);
+  return id ? wallById(id) : null;
+}

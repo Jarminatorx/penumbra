@@ -25,7 +25,7 @@ import * as geo from "./core/bounce-geometry.js";
 import { parallelLitPolygon } from "./core/directional-geometry.js";
 import { goboTint } from "./gobo.js";
 import { airColor } from "./volumes.js";
-import { floorOf } from "./compat/wall-profile.js";
+import { floorOf, lightEdgeBounds } from "./host/heights.js";
 import { strengthCurve, spreadCurve, DEFAULT_SPREAD, SIMPLE, REACH, simpleAreas, planByCells, litCells, areaCells, withinMap, tintLift, simpleLift, simpleBuffers, SEE_GROW, simpleGrid, nearness, nearAtlas, doorOpenness, doorGlows, easeLifts, SIMPLE_VERT, SIMPLE_FRAG, SIMPLE_SEE_FRAG } from "./bounce-simple.js";
 
 const FEATURE = "bounce";
@@ -237,11 +237,11 @@ function edgeWallDoc(edge) {
 
 /**
  * An open door's own edge (0.51.5): v14 keeps it, with its senses, and its sweeps skip it because the door is
- * open; Bounce counted it as a shut wall (no light through any open door, no door glows). Slow Doors' doorway
- * edges (edge.heightBounds) are never skipped: they're the parts still in the way while it moves.
+ * open; Bounce counted it as a shut wall (no light through any open door, no door glows). Light-only edges in
+ * its doorway are never skipped: they're the parts still in the way while it moves.
  */
 export function isOpenDoorEdge(edge) {
-  if (edge?.heightBounds && typeof edge.heightBounds === "object") return false;
+  if (lightEdgeBounds(edge)) return false;
   const doc = edgeWallDoc(edge);
   const OPEN = CONST.WALL_DOOR_STATES?.OPEN ?? 1;
   return !!doc && Number(doc.door) > 0 && Number(doc.ds) === OPEN;
@@ -349,7 +349,7 @@ export function brightnessGain(doc) {
   return Math.min(2, Math.max(0, lum / 0.5)) * brightnessScale(lum);
 }
 
-/** The viewed level's floor (compat/wall-profile.js floorOf). */
+/** The viewed level's floor. */
 const levelBottom = () => floorOf(canvas.level ?? null);
 
 /** The canvas ticker that tick runs on, from canvasReady to teardown. */

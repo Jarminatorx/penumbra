@@ -26,6 +26,10 @@ window.wallProfileApi = {
     if (!Number.isFinite(b.top) && h > 0) b.top = (Number.isFinite(b.bottom) ? b.bottom : c?.level?.elevation?.base ?? 0) + h;
     return b;
   },
+  sweepBounds: (w, c) => window.wallProfileApi.getWallBounds(w, c),
+  edgeRole: e => (e.heightBounds ? "light" : null),
+  edgeBounds: e => ({ bottom: e.heightBounds?.bottom ?? -Infinity, top: e.heightBounds?.top ?? Infinity }),
+  floorAt: c => { const v = Number(c?.level?.elevation?.base ?? c?.level?.elevation?.bottom); return Number.isFinite(v) ? v : 0; },
   eye: t => { const d = t.document ?? t; return Number(d.elevation ?? 0) + (d.testHeight ?? 5 * Math.max(d.width ?? 1, d.height ?? 1)); }
 };
 window.game = {

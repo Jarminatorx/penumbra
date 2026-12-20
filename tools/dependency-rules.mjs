@@ -13,7 +13,7 @@ export const RULES = {
   rawFlags: '4. Raw flags[MODULE_ID] access appears only in host/flags.js.',
   wraps: '5. libWrapper and direct prototype assignment appear only in host/wrap.js.',
   panelKit: '6. The panel kit is imported only under ui/.',
-  wallProfile: '7. compat/wall-profile.js is imported only by host/heights.js.',
+  wallProfile: '7. compat/wall-profile-adapter.js is imported only by host/heights.js.',
   cycles: '8. No import cycles.',
 };
 
@@ -22,7 +22,7 @@ const SOLE_HOME = { rawFlags: 'host/flags.js', wraps: 'host/wrap.js', wallProfil
 
 // The directory docs/architecture.md gives each file that still sits outside the layers. An entry leaves when its file moves.
 export const PLANNED = {
-  'compat/wall-profile.js': 'host/compat',
+  'compat/wall-profile-adapter.js': 'host/compat',
   'migration.js': 'host',
   'shared.js': 'host',
   'brightness-off.js': 'light',
@@ -204,7 +204,7 @@ function recordImport(breaches, file, { file: target, external }) {
   const edge = `${file} -> ${target}`;
   if (LAYERS.indexOf(layerOf(target)) > LAYERS.indexOf(layer)) breaches.layers.push(`${edge} (${layer} -> ${layerOf(target)})`);
   if (crossesParts(file, target)) breaches.parts.push(edge);
-  if (target.endsWith('compat/wall-profile.js') && file !== SOLE_HOME.wallProfile) breaches.wallProfile.push(edge);
+  if (target.endsWith('compat/wall-profile-adapter.js') && file !== SOLE_HOME.wallProfile) breaches.wallProfile.push(edge);
 }
 
 /** The breaches of each rule in `sources`, a map from a path under scripts/ to the file's text. */

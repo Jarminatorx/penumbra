@@ -6,6 +6,9 @@
 //   layers:    shaders come from the static _layers table (likely v14)
 //   none:      shaders ignore both (only the draw-time swap can patch them)
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { wallProfileStub } from "./wall-profile-stub.js";
+
+const wallProfile = wallProfileStub();
 
 export function spotMockTests(mode = "configure") {
   const hooks = {};
@@ -30,7 +33,7 @@ export function spotMockTests(mode = "configure") {
     },
     keybindings: { register: (m, k, o) => { keybindings[k] = o; } },
     i18n: { localize: k => k, format: (k, d) => `${k} ${JSON.stringify(d)}` },
-    modules: { get: () => (globalThis.__mod ??= {}) }
+    modules: { get: id => (id === "wall-profile" ? wallProfile : (globalThis.__mod ??= {})) }
   };
   globalThis.CONST = { KEYBINDING_PRECEDENCE: { PRIORITY: 0 } };
   globalThis.ui = { notifications: { error() {}, info() {}, warn() {} } };

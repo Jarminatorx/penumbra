@@ -19,7 +19,7 @@ export function checkState(checks) {
     penumbra: status.version,
     foundry: game.version,
     system: `${game.system.id} ${game.system.version}`,
-    wallProfile: game.modules.get("wall-profile")?.active ? game.modules.get("wall-profile").version : "off",
+    wallProfile: game.modules.get("wall-profile").version,
     features: Object.fromEntries(Object.entries(status.features).map(([name, f]) => [name, featureState(f)])),
     settings: Object.fromEntries((checks.settings ?? []).map(key => [key, game.settings.get(MODULE_ID, key)])),
   };

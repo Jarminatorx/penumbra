@@ -43,7 +43,7 @@ import { goboValues, directionalGoboFrame } from "./gobo.js";
 import { parallelLitPolygon } from "./core/directional-geometry.js";
 import { MODULE_ID, makeLogger, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized, stashRadius, restoreRadius, quality, debugOn, spanCover, errorOnce, dropLightSource } from "./shared.js";
 import { peelLight, unpeelLight, placeIcon } from "./carrier.js";
-import { floorOf } from "./compat/wall-profile.js";
+import { floorOf, lightEdgeBounds } from "./host/heights.js";
 
 const FEATURE = "directional";
 const FLAG_KEY = "directional";
@@ -164,13 +164,11 @@ function collectSegments(shape, angleDeg, levelEdges = canvas.edges, { heightEdg
   const toSegment = (edge, checkDirection) => {
     if (!edge?.a || !edge?.b) return null;
     if (/bound/i.test(edge.type ?? "")) return null;   // canvas / scene / sweep boundaries
-    // Slow Doors' doorway edges (edge.heightBounds) aren't full-height walls: Soft Shadows' mask draws their finite
+    // Light-only edges with their own heights aren't full-height walls: Soft Shadows' mask draws their finite
     // shadows. Without soft shadows (heightEdges), those standing on the floor count as walls (a moving door's
     // panels: else it cast nothing until its own wall came back); raised ones and glass still pass.
-    if (edge.heightBounds) {
-      const b = Number(edge.heightBounds.bottom);
-      if (!heightEdges || edge.lightFilter || !(Number.isFinite(b) && b <= floor + 0.01)) return null;
-    }
+    const own = lightEdgeBounds(edge);
+    if (own && (!heightEdges || edge.lightFilter || !(own.bottom <= floor + 0.01))) return null;
     const light = edge.light ?? NONE;                  // the edge's light sense
     if (light === NONE || light === DISTANCE) return null;  // a distant light passes "distance" senses
     if (checkDirection && edge.direction && typeof edge.orientPoint === "function") {
@@ -192,9 +190,9 @@ function collectSegments(shape, angleDeg, levelEdges = canvas.edges, { heightEdg
   };
 
   const sweepEdges = shape?.edges;
-  // Height-carrying edges are never in the sweep (Slow Doors keeps them out): added from the level when wanted.
+  // Light-only edges are never in the sweep (their maker keeps them out): added from the level when wanted.
   const extra = [];
-  if (heightEdges && levelEdges?.values) for (const e of levelEdges.values()) if (e?.heightBounds && !sweepEdges?.has?.(e)) extra.push(e);
+  if (heightEdges && levelEdges?.values) for (const e of levelEdges.values()) if (lightEdgeBounds(e) && !sweepEdges?.has?.(e)) extra.push(e);
   // In v14 each Level has its own edges; canvas.edges is only the viewed level's.
   const canvasEdges = () => (levelEdges?.values ? [...levelEdges.values()] : []);
   if (sweepEdges && typeof sweepEdges[Symbol.iterator] === "function") {
@@ -237,7 +235,7 @@ function sceneRectPoints() {
   return [r.x, r.y, r.x + r.width, r.y, r.x + r.width, r.y + r.height, r.x, r.y + r.height];
 }
 
-/** The floor of a light's level (compat/wall-profile.js floorOf; 0 if unknown). */
+/** The floor of a light's level; 0 if unknown. */
 function levelBase(source) {
   return floorOf(source?.level ?? canvas.level ?? null);
 }

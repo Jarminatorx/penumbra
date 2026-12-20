@@ -1,11 +1,10 @@
 // Linking (scripts/follow.js): point lights, spotlights and spotlight targets moving with a token.
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { modulesWith, wallProfileStub } from "./wall-profile-stub.js";
 
 const hooks = {};
 globalThis.Hooks = { on: (n, f) => (hooks[n] ??= []).push(f), callAll: (n, ...a) => (hooks[n] ?? []).forEach(f => f(...a)) };
-// Wall Profile's eye: the token's elevation + its test height, else its size × 5 ft.
-const wallProfile = { active: true, api: { eye: t => { const d = t.document ?? t; return d.elevation + (d.testHeight ?? 5 * Math.max(d.width, d.height)); } } };
-const withWallProfile = { get: id => (id === "wall-profile" ? wallProfile : undefined) };
+const withWallProfile = modulesWith(wallProfileStub());
 globalThis.game = { user: { isGM: true, id: "gm" }, i18n: { localize: k => k, format: (k, d) => `${k} ${JSON.stringify(d)}` }, modules: withWallProfile };
 const setProp = (o, path, v) => { const ks = path.split("."); let x = o; for (const k of ks.slice(0, -1)) x = (x[k] ??= {}); x[ks.at(-1)] = v; };
 
@@ -36,11 +35,12 @@ const menu = { opened: null, open(x, y, items) { this.opened = items; return nul
 const pick = async id => { const it = menu.opened?.find(i => i.id === id); menu.opened = null; return it?.action(); };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
-let follow, lamp, tgt;
+let follow, heights, lamp, tgt;
 const placeable = { document: token, x: 1100, y: 1000, w: 100, h: 100, isPreview: false };
 
 beforeAll(async () => {
   follow = await import("../../scripts/follow.js");
+  heights = await import("../../scripts/host/heights.js");
   follow.init({ menu });
   lamp = mkLight("lamp", { x: 200, y: 200, elevation: 10 });
   lamp.parent = canvas.scene;
@@ -62,26 +62,14 @@ test("linked: on the token's centre at ⅔ of its height, its old elevation kept
 });
 
 test("token height: Wall Profile's eye − elevation", () => {
-  expect(follow.tokenHeight(other)).toBe(15);
+  expect(heights.tokenHeight(other)).toBe(15);
   expect(follow.linkHeight(other)).toBe(10);
-  expect(follow.tokenHeight(token)).toBe(5);
+  expect(heights.tokenHeight(token)).toBe(5);
 });
 
-test("token height: Wall Profile's eye − elevation while it runs, else its size", () => {
-  const eyed = { ...other, testHeight: 0.89 * 5 * 2 };
-  const withWP = follow.tokenHeight(eyed);
-  let withoutWP, inactiveWP;
-  try {
-    game.modules = { get: () => undefined };
-    withoutWP = follow.tokenHeight(eyed);
-    game.modules = { get: id => (id === "wall-profile" ? { ...wallProfile, active: false } : undefined) };
-    inactiveWP = follow.tokenHeight(eyed);
-  } finally {
-    game.modules = withWallProfile;
-  }
-  expect(Math.abs(withWP - 8.9), "running").toBeLessThan(1e-9);
-  expect(withoutWP, "absent").toBe(10);
-  expect(inactiveWP, "inactive").toBe(10);
+test("token height: its size where Wall Profile's eye is at its feet", () => {
+  expect(heights.tokenHeight({ ...other, testHeight: 0.89 * 5 * 2 })).toBeCloseTo(8.9, 9);
+  expect(heights.tokenHeight({ ...other, testHeight: 0 })).toBe(10);
 });
 
 // The token animates: the light moves locally, then the GM saves where it ends up (once).
@@ -242,10 +230,9 @@ test("token deleted: no longer linked", async () => {
 
 // One token-height rule: a 2×1 token with no Wall Profile height is 10 ft, in tokenHeight and in Volumetrics' tokenCut.
 describe("a 2×1 token with no Wall Profile height", () => {
-  const wide = { elevation: 0, width: 2, height: 1 };
+  const wide = { elevation: 0, width: 2, height: 1, testHeight: 0 };
   let V;
   beforeAll(async () => {
-    game.modules = { get: () => undefined };
     class Matrix { a = 1; b = 0; tx = 0; ty = 0; clone() { return new Matrix(); } invert() { return this; } append() { return this; } }
     globalThis.PIXI = {
       Matrix, Container: class { addChild() {} },
@@ -260,11 +247,10 @@ describe("a 2×1 token with no Wall Profile height", () => {
   afterAll(() => {
     delete canvas.tokens;
     V._test.state.entries.clear();
-    game.modules = withWallProfile;
   });
 
   test("tokenHeight: a 2×1 token is 10 ft", () => {
-    expect(follow.tokenHeight(wide)).toBe(10);
+    expect(heights.tokenHeight(wide)).toBe(10);
   });
 
   // A spotlight pointing straight down with its lamp 4 ft up over the token: the beam holds the token's lowest 4 ft,

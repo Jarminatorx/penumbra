@@ -36,8 +36,7 @@
 import { VERTEX, fragmentSource, defaultUniforms } from "./volume-shader.js";
 import { DEFAULTS, ELEMENTS, FALLOFF, normalizeVolume, isVisible, volumeFrame, intersectRect, sceneAlpha, falloffDistance, beamNorm, tintRGB, fanApex, beamSamples, motesWide, QUALITY, beamWalls } from "./core/volume-geometry.js";
 import { MODULE_ID, LEGACY_IDS, readFlag, lightKind, running, pxPerUnit, quality, qualityLevel, debugOn, previewedSetting, liveSwitch, viewTransform, softHooks, errorOnce } from "./shared.js";
-import { getWallBounds } from "./compat/wall-profile.js";
-import { tokenHeight } from "./follow.js";
+import { wallBounds, tokenHeight } from "./host/heights.js";
 import { scalesFor } from "./motion.js";
 
 const FEATURE = "volumes";
@@ -323,9 +322,9 @@ function spotWalls(light, frame) {
     if (l === NONE || l === DISTANCE) continue;
     if (edge.direction && edge.orientPoint(lamp) === edge.direction) continue;
     const level = light.lightSource?.level;
-    // Soft Shadows' reading while it's on (Slow Doors' moving parts included); Wall Profile's otherwise.
+    // Soft Shadows' reading while it's on (light-only edges included); the wall's own otherwise.
     let b = { bottom: -Infinity, top: Infinity };
-    try { b = softHooks.wallBounds?.(edge, z - H, level) ?? getWallBounds(edge.object ?? edge.document ?? null, { level }); }
+    try { b = softHooks.wallBounds?.(edge, z - H, level) ?? wallBounds(edge.object ?? edge.document ?? null, level); }
     catch (err) { errorOnce("volumes.wallBounds", "volumes | a wall's heights failed; the beam's air treats it as full height", err); }
     walls.push({ id: edge.id ?? null, ax: edge.a.x, ay: edge.a.y, bx: edge.b.x, by: edge.b.y, bottom: b.bottom, top: b.top });
   }

@@ -30,14 +30,7 @@
     "gobo.js -> panel-kit",
     "projection.js -> panel-kit"
   ],
-  "wallProfile": [
-    "bounce.js -> compat/wall-profile.js",
-    "directional.js -> compat/wall-profile.js",
-    "elevated.js -> compat/wall-profile.js",
-    "follow.js -> compat/wall-profile.js",
-    "soft-shadows.js -> compat/wall-profile.js",
-    "volumes.js -> compat/wall-profile.js"
-  ],
+  "wallProfile": [],
   "cycles": [
     "gobo-preview.js <-> gobo.js"
   ]

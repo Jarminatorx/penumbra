@@ -19,7 +19,7 @@
  * below it work the same as above (walls run down forever).
  */
 import { MODULE_ID, wrapPath, lightKind, pxPerUnit } from "./shared.js";
-import { floorOf } from "./compat/wall-profile.js";
+import { floorElevation } from "./host/heights.js";
 
 /** How far an elevated light's Attenuation moves towards 1 as it rises (its edges dimmer, loosely as a lamp's). */
 export const ELEVATED_FALLOFF = 0.6;
@@ -29,28 +29,6 @@ export function floorRadii({ dim = 0, bright = 0 }, h) {
   if (!(h > 0)) return { dim, bright };
   const reach = r => (r > h ? Math.sqrt(r * r - h * h) : 0);
   return { dim: reach(dim), bright: reach(bright) };
-}
-
-/** A level's floor (Wall Profile's floorAt, else its base elevation), null for no level. */
-const bottomOf = l => (l ? floorOf(l) : null);
-
-/**
- * The floor a light shines on: the floor of its listed levels (the lowest;
- * each by compat/wall-profile.js floorOf);
- * a light on every level, the scene's lowest level (the same answer whichever
- * level is in view); no levels, 0.
- */
-export function floorElevation(doc) {
-  const lowest = list => {
-    let base = null;
-    for (const l of list) { const b = bottomOf(l); if (b != null) base = base == null ? b : Math.min(base, b); }
-    return base;
-  };
-  const ids = doc?.levels, levels = canvas?.scene?.levels;
-  let base = null;
-  if (ids && (ids.size ?? ids.length ?? 0) > 0) base = lowest([...ids].map(id => levels?.get?.(id)));
-  if (base == null && levels) base = lowest(typeof levels.values === "function" ? [...levels.values()] : []);
-  return base ?? 0;
 }
 
 /** The data rewrite (exported for tests): `data` radii are in pixels, elevations in grid units. */

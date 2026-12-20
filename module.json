@@ -40,16 +40,19 @@
     }
   ],
   "relationships": {
-    "recommends": [
+    "requires": [
       {
         "id": "lib-wrapper",
         "type": "module",
-        "reason": "Wraps light source and Ambient Light methods cooperatively with other modules."
+        "reason": "Wall Profile needs it, and Penumbra wraps light source and Ambient Light methods through it."
       },
       {
         "id": "wall-profile",
         "type": "module",
-        "reason": "Wall tops and bottoms give finite shadows (Soft Shadows), and token heights place token lights at the eye."
+        "reason": "Holds every height Penumbra reads: wall and door-edge bounds for finite shadows, token eyes, and each level's floor.",
+        "compatibility": {
+          "minimum": "0.8.0"
+        }
       }
     ],
     "conflicts": [
