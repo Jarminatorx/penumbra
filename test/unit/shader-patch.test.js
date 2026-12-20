@@ -82,10 +82,11 @@ describe("the injectors, each on its own", () => {
 
   test("a source nobody can patch: injectMask and injectSpot return null, the other three return the source", () => {
     const refused = name => Object.keys(SOURCES).filter(label => { const out = injectors[name](SOURCES[label]); return out === null || out === SOURCES[label]; });
-    expect(refused("injectMask")).toStrictEqual(["GLSL 300 es with no out declaration", "no vUvs", "no main()", "main() never closes", "no source"]);
-    expect(refused("injectSpot")).toStrictEqual(["GLSL 300 es with no out declaration", "no vUvs", "no main()", "main() never closes", "no source"]);
+    const needsAll = ["GLSL 300 es with no out declaration", "vUvs named but never declared", "no vUvs", "no main()", "main() never closes", "no source"];
+    expect(refused("injectMask")).toStrictEqual(needsAll);
+    expect(refused("injectSpot")).toStrictEqual(needsAll);
     expect(refused("projectUvs")).toStrictEqual(["vUvs named but never declared", "no vUvs", "no main()", "no source"]);
-    expect(refused("injectGobo")).toStrictEqual(["GLSL 300 es with no out declaration", "vUvs named but never declared", "no vUvs", "no main()", "main() never closes", "no source"]);
+    expect(refused("injectGobo")).toStrictEqual(needsAll);
     for (const label of refused("injectMask")) expect(m.injectMask(SOURCES[label]), label).toBeNull();
     for (const label of refused("injectSpot")) expect(m.spot.injectSpot(SOURCES[label]), label).toBeNull();
   });

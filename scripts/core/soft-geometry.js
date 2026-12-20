@@ -1015,7 +1015,7 @@ void main() { gl_FragColor = vec4(1.0, 0.0, 1.0, 1.0); }
  * exactly the mask's rect. Returns null if the source doesn't match.
  */
 export function injectMask(src) {
-  if (typeof src !== "string" || !src.includes("vUvs")) return null;
+  if (typeof src !== "string" || !/\b(?:varying|in)\s+(?:(?:highp|mediump|lowp)\s+)?vec2\s+vUvs\s*;/.test(src)) return null;
   const mainIdx = src.search(/void\s+main\s*\(\s*(?:void)?\s*\)\s*\{/);
   if (mainIdx < 0) return null;
   const open = src.indexOf("{", mainIdx);
