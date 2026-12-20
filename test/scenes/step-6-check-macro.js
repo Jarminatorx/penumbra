@@ -1,11 +1,19 @@
-// Penumbra – Step 6 check scene. Paste into a Script macro and run it as GM. Run it again for a fresh copy.
-// Five stations for the checks in docs/step-6-follow-up.md. The scene carries its checks (flags.penumbra.checks),
-// so Penumbra opens the checks panel whenever the GM views it. A step that switches a feature reloads the page and carries on.
-// Needs Spot and Directional on when it is run; station 2 needs Slow Doors and Wall Profile.
+// Penumbra – Step 6 check scene. Build it with `npx foundry-test guide test/scenes/step-6-check-macro.js`, or run it as GM
+// in a world with Guided Test on; `npx foundry-test record` films it. Run it again for a fresh copy. Five stations for the
+// checks in docs/step-6-follow-up.md. The scene carries its checks (flags["guided-test"].checks), so the guided-test panel
+// opens whenever a GM views it. A step that switches a feature reloads the page and carries on.
+// Switches Spot and Directional on when they are off, and asks for a reload. Station 2 needs Slow Doors and Wall Profile.
 (async () => {
   if (!game.user.isGM) return ui.notifications.warn("Step 6 check: GM only.");
-  const api = game.modules.get("penumbra")?.api;
-  if (!api?.spot || !api?.directional) return ui.notifications.error("Step 6 check: switch Spot and Directional on (module settings), reload, and run this again.");
+  if (!game.modules.get("guided-test")?.active) return ui.notifications.error("Step 6 check: needs the Guided Test module, which foundry-test installs in test worlds. Build it with npx foundry-test guide.");
+  if (!game.modules.get("penumbra")?.active) return ui.notifications.error("Step 6 check: Penumbra is off in this world.");
+  const api = game.modules.get("penumbra").api;
+  // Spot and Directional start only on a reload; foundry-test reloads and runs the macro again when it answers reload.
+  if (!api?.spot || !api?.directional) {
+    for (const key of ["spot.enabled", "directional.enabled"]) await game.settings.set("penumbra", key, true);
+    ui.notifications.warn("Step 6 check: switched Spot and Directional on. Reload, then run this again.");
+    return { reload: true };
+  }
   const wallProfile = game.modules.get("wall-profile")?.api;
   if (!wallProfile) ui.notifications.warn("Step 6 check: Wall Profile is off, so station 2 has no door panels to stop light.");
   if (!game.modules.get("slow-doors")?.active) ui.notifications.warn("Step 6 check: Slow Doors is off, so station 2's door has no moving panels.");
@@ -26,7 +34,7 @@
   const S = CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES, M = CONST.WALL_MOVEMENT_TYPES ?? S;
   const CLOSED = CONST.WALL_DOOR_STATES.CLOSED, OPEN = CONST.WALL_DOOR_STATES.OPEN;
   const bounds = top => (wallProfile ? foundry.utils.expandObject(wallProfile.wallBoundsUpdate(0, top)) : {});
-  const mark = id => ({ flags: { penumbra: { checkId: id } } });
+  const mark = id => ({ flags: { "guided-test": { id } } });
   const walls = [];
   const wall = (x0, y0, x1, y1, extra = {}) =>
     walls.push(foundry.utils.mergeObject({ c: [sq(x0), sq(y0), sq(x1), sq(y1)], move: M.NORMAL, sight: S.NORMAL, light: S.NORMAL, sound: S.NORMAL, ...bounds(1000) }, extra));
@@ -54,7 +62,7 @@
     rays: { brightness: 0, density: 0.5, scale: 1, drift: 1, tint: null }, motes: { brightness: 0, density: 0.5, scale: 1, drift: 1, tint: null },
     mist: { brightness: 2, density: 0.8, scale: 1.5, drift: 1, tint: "#5fd0ff" } };
   const lamp = (id, label, x, y, flags = {}, config = {}) => ({
-    name: label, x: sq(x), y: sq(y), elevation: 5, walls: true, config: { dim: 30, bright: 15, color: "#ffcf8a", alpha: 0.4, ...config }, flags: { penumbra: { checkId: id, ...flags } }
+    name: label, x: sq(x), y: sq(y), elevation: 5, walls: true, config: { dim: 30, bright: 15, color: "#ffcf8a", alpha: 0.4, ...config }, flags: { penumbra: flags, "guided-test": { id } }
   });
   const hall = [];
   for (let x = 3; x < 22; x += 2) for (let y = 13; y < 20; y += 2) hall.push(lamp(`hall${hall.length}`, "Hall lamp", x, y, {}, { dim: 15, bright: 8 }));
@@ -68,10 +76,10 @@
   const flagSpot = await api.spot.createSpotlight({ x: sq(26), y: sq(5.5), targetX: sq(29), targetY: sq(5.5), elevation: 20, cone: 45, color: "#ff9fd0", alpha: 0.5 });
   const sourceOf = pair => pair.find(l => l.flags.penumbra.spot.role === "source");
   await sourceOf(doorSpot).update({ name: "Spotlight north of the door" });
-  await sourceOf(flagSpot).update({ name: "Spotlight – feature check", "flags.penumbra.checkId": "spot", "flags.penumbra.volumes": mist });
+  await sourceOf(flagSpot).update({ name: "Spotlight – feature check", "flags.guided-test.id": "spot", "flags.penumbra.volumes": mist });
   const sun = await api.directional.create({ scene, x: sq(27), y: sq(12), rotation: 45, altitude: 40 });
   // With Directional off it is a lamp; its own 10 ft would stop short of the lower pillar.
-  await sun.update({ name: "Directional – feature check", hidden: true, "config.dim": 30, "config.bright": 15, "flags.penumbra.checkId": "sun" });
+  await sun.update({ name: "Directional – feature check", hidden: true, "config.dim": 30, "config.bright": 15, "flags.guided-test.id": "sun" });
 
   const DISPLAY = CONST.TOKEN_DISPLAY_MODES?.ALWAYS ?? 50;
   await scene.createEmbeddedDocuments("Token", [{
@@ -91,7 +99,7 @@
 
   const pan = (x, y, scale = 1) => ({ do: "pan", x: sq(x), y: sq(y), scale });
   const update = (type, id, changes) => ({ do: "update", type, id, changes });
-  const feature = (key, on) => ({ do: "setting", key: `${key}.enabled`, value: on, reload: true });
+  const feature = (key, on) => ({ do: "setting", key: `penumbra.${key}.enabled`, value: on, reload: true });
   const AT = { air: pan(7, 5), door: pan(18, 6), features: pan(28, 11, 0.6), hall: pan(12, 16, 0.7), all: pan(18, 11, 0.45) };
   // Feature switches stay out of the baseline: each needs a reload, so a step sets the ones it is about.
   const baseline = [
@@ -104,7 +112,8 @@
   ];
   const allOn = ["softShadows", "spot", "directional"].map(key => feature(key, true));
   const LOOK = "Nothing to operate. Look, then answer below.";
-  const step = (group, title, did, text, setup, you = LOOK) => ({ group, title, did, text, you, setup });
+  // hold: seconds a recording films the check; a door takes eight to swing.
+  const step = (group, title, did, text, setup, you = LOOK) => ({ group, title, did, text, you, setup, hold: group === D ? 11 : 7 });
   const A = "1 – Mist stops at walls", D = "2 – Light stops at a moving door", G = "3 – Global light", F = "4 – Lights with their feature off", H = "5 – Many lamps at once";
   const WATCH = "Watch the door for its eight seconds. Run again closes the door, waits for it, and opens it again. You can also click the door icon in the doorway.";
   const openDoor = update("Wall", "door", { ds: OPEN });
@@ -168,9 +177,10 @@
       "The scene looks as it did when you started.",
       [...allOn, AT.all])
   ];
-  await scene.update({ "flags.penumbra.checks": {
-    title: name, diagnose: "softShadows", baseline, steps,
-    settings: ["softShadows.enabled", "spot.enabled", "directional.enabled", "volumes.enabled", "bounce.enabled", "general.quality"]
+  const settings = ["softShadows.enabled", "spot.enabled", "directional.enabled", "volumes.enabled", "bounce.enabled", "general.quality"];
+  await scene.update({ "flags.guided-test.checks": {
+    title: name, baseline, steps,
+    report: { modules: ["penumbra", "wall-profile", "slow-doors"], settings: settings.map(key => `penumbra.${key}`), calls: ["penumbra:status", "penumbra:softShadows.diagnose"] }
   } });
   ui.notifications.info(`${name}: ${walls.length} walls, ${scene.lights.size} lights. Each check in the panel sets the scene up for itself.`);
   return { scene: scene.id, walls: walls.length, lights: scene.lights.size };

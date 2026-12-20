@@ -83,7 +83,5 @@ export const FLAGS = deepFreeze({
   preset: { key: "preset" },
   pointRadius: { key: "pointRadius" },
   pulseBefore: { key: "pulseBefore" },
-  sun: { key: "sun" },
-  checks: { key: "checks" },
-  checkId: { key: "checkId" }
+  sun: { key: "sun" }
 });

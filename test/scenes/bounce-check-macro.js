@@ -1,11 +1,18 @@
-// Penumbra – Bounce check scene (0.55.0). Paste into a Script macro and run it as GM. Run it again for a fresh copy.
-// It builds one scene with five labelled stations. The scene carries its checks (flags.penumbra.checks), so Penumbra
-// opens the checks panel whenever the GM views it: each check's button sets the scene up for that check.
-// Needs Directional on.
+// Penumbra – Bounce check scene (0.55.0). Build it with `npx foundry-test guide test/scenes/bounce-check-macro.js`, or run
+// it as GM in a world with Guided Test on. Run it again for a fresh copy. It builds one scene with five labelled stations.
+// The scene carries its checks (flags["guided-test"].checks), so the guided-test panel opens whenever a GM views it.
+// Switches Directional on when it is off, and asks for a reload.
 (async () => {
   if (!game.user.isGM) return ui.notifications.warn("Bounce check: GM only.");
-  const api = game.modules.get("penumbra")?.api;
-  if (!api?.directional) return ui.notifications.error("Bounce check: Penumbra's Directional lights are off (module settings).");
+  if (!game.modules.get("guided-test")?.active) return ui.notifications.error("Bounce check: needs the Guided Test module, which foundry-test installs in test worlds. Build it with npx foundry-test guide.");
+  if (!game.modules.get("penumbra")?.active) return ui.notifications.error("Bounce check: Penumbra is off in this world.");
+  const api = game.modules.get("penumbra").api;
+  // Directional starts only on a reload; foundry-test reloads and runs the macro again when it answers reload.
+  if (!api?.directional) {
+    await game.settings.set("penumbra", "directional.enabled", true);
+    ui.notifications.warn("Bounce check: switched Directional on. Reload, then run this again.");
+    return { reload: true };
+  }
   const wallProfile = game.modules.get("wall-profile")?.api;
   if (!wallProfile) ui.notifications.warn("Bounce check: Wall Profile is off, so station 3's low wall counts as full height.");
 
@@ -26,7 +33,7 @@
   const S = CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES, M = CONST.WALL_MOVEMENT_TYPES ?? S;
   const OPEN = CONST.WALL_DOOR_STATES.OPEN, CLOSED = CONST.WALL_DOOR_STATES.CLOSED;
   const bounds = top => (wallProfile ? foundry.utils.expandObject(wallProfile.wallBoundsUpdate(0, top)) : {});
-  const mark = id => ({ flags: { penumbra: { checkId: id } } });
+  const mark = id => ({ flags: { "guided-test": { id } } });
   const ROOF = 1000;
   const walls = [];
   const wall = (x0, y0, x1, y1, extra = {}, top = ROOF) =>
@@ -59,9 +66,9 @@
   await scene.createEmbeddedDocuments("Wall", walls);
 
   const sun = await api.directional.create({ scene, x: sq(16), y: sq(1), rotation: 0, altitude: 40 });
-  await sun.update({ "flags.penumbra.checkId": "sun" });
+  await sun.update({ "flags.guided-test.id": "sun" });
   const lamp = (id, label, x, y, flags = {}) => ({
-    name: label, x: sq(x), y: sq(y), config: { dim: 30, bright: 15, color: "#ffcf8a", alpha: 0.4 }, flags: { penumbra: { checkId: id, ...flags } }
+    name: label, x: sq(x), y: sq(y), config: { dim: 30, bright: 15, color: "#ffcf8a", alpha: 0.4 }, flags: { penumbra: flags, "guided-test": { id } }
   });
   await scene.createEmbeddedDocuments("AmbientLight", [
     lamp("lampOn", "Lamp – Bounce default", 27, 6.5),
@@ -138,9 +145,10 @@
     step(W, "Module settings", "Under Bounce, Strength and Spread preview live.", [AT.rooms, { do: "open", what: "settings" }]),
     step(W, "Scene configuration", "Environment: the Penumbra rows show the kinds of light, Strength and Spread.", [AT.all, { do: "open", what: "sceneConfig" }])
   ];
-  await scene.update({ "flags.penumbra.checks": {
-    title: name, diagnose: "bounce", baseline, steps,
-    settings: ["bounce.enabled", "bounce.directional", "bounce.spot", "bounce.point", "bounce.tokens", "bounce.strength", "bounce.spread", "general.quality", "general.lightBlend", "general.brightnessAt"]
+  const settings = ["bounce.enabled", "bounce.directional", "bounce.spot", "bounce.point", "bounce.tokens", "bounce.strength", "bounce.spread", "general.quality", "general.lightBlend", "general.brightnessAt"];
+  await scene.update({ "flags.guided-test.checks": {
+    title: name, baseline, steps,
+    report: { modules: ["penumbra", "wall-profile"], settings: settings.map(key => `penumbra.${key}`), calls: ["penumbra:status", "penumbra:bounce.diagnose"] }
   } });
   ui.notifications.info(`${name}: ${walls.length} walls, ${scene.lights.size} lights. Each check in the panel sets the scene up for itself.`);
   return { scene: scene.id, walls: walls.length };

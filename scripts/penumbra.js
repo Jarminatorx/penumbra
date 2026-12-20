@@ -44,7 +44,6 @@ import * as liveColors from "./live-colors.js";
 import { installPointGobos } from "./gobo.js";
 import { installLightIcons } from "./light/control-icon.js";
 import { migrateWorld, migrateClient, migrateVolumes } from "./migration.js";
-import { registerCheckPanel } from "./ui/check-panel.js";
 import { installEdgeClock } from "./host/edge-clock.js";
 import { failures } from "./core/report.js";
 
@@ -132,7 +131,6 @@ Hooks.once("ready", async () => {
     for (const [name, feature] of Object.entries(FEATURES)) {
       if (feature.isActive()) mod.api[name] = feature.ready();
     }
-    registerCheckPanel();
   }
 
   // A feature that's switched on but didn't start: tell the GM, not just the console.
