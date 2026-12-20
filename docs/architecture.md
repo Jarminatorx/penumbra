@@ -309,7 +309,7 @@ Each step leaves the module releasable with all tests passing. The order puts th
 
 ### Progress
 
-Recorded 2026-12-20 at `c1422c4`.
+Recorded 2026-12-20 at `c1422c4`; part 3e added at `836a7a1`.
 
 - Steps 0, 0a, 0b and 1 are done (`bfcb17b`, `85c3370`, `77c2d08`, `d6f42e2`).
 - Step 3 is done but for part 3c. Part 3e landed: `host/heights.js` calls Wall Profile's API directly and `scripts/compat/` is gone. `host/heights.js` landed in `9b34f4b` with the edge-bounds contract (`../wall-profile/docs/plans/edge-bounds-contract.md`), ahead of step 2. `host/edge-clock.js` followed, and the `softHooks` slots `wallBounds` and `edgesMovedAt` are gone. Dependency rule 7 counts the id as a string in each file and has one recorded breach: `ui/check-panel.js` reads Wall Profile's version for its report.
