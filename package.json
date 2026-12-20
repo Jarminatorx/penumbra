@@ -4,7 +4,7 @@
   "description": "Penumbra (Foundry VTT module): the panel kit, and test dependencies",
   "scripts": {
     "build": "node tools/pack.mjs",
-    "dev": "node tools/pack.mjs",
+    "dev": "vite",
     "test": "vitest run",
     "test:e2e": "node tools/pack.mjs && playwright test"
   },
@@ -22,6 +22,7 @@
     "eslint-scope": "^9.1.3",
     "foundry-test": "github:rune-goblin/foundry-test#0.2.1",
     "pixi.js": "^7.4.2",
+    "vite": "^8.4.4",
     "vitest": "^4.1.12"
   }
 }

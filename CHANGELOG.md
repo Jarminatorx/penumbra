@@ -1,7 +1,8 @@
 # Changelog
 
 ## Unreleased
-- **Penumbra Check Scenes compendium.** The module carries a Scene compendium with the Bounce check scene. Import it and view it; its checks panel opens. `npm run build` (or `npm run dev`) compiles the compendium from `packs/_source/`.
+- **Penumbra Check Scenes compendium.** The module carries a Scene compendium with the Bounce check scene. Import it and view it; its checks panel opens. `npm run build` compiles the compendium from `packs/_source/`.
+- **`npm run dev`** opens a dev server on port 30001 in front of Foundry on 30000 and reloads the page when a file in `scripts/`, `styles/` or `lang/` is saved.
 - **Checks panel.** A scene that carries checks (`flags.penumbra.checks`) opens a panel for the GM. Each check's button sets the scene up for it (view, doors, lights, settings, the viewing token) and says what to expect; pass and fail buttons, notes and Copy report record the result. `test/scenes/bounce-check-macro.js` builds the first such scene, for Bounce.
 - Restructuring step 1, with no change in behaviour: `scripts/core/` holds the seven pure files, and `shared.js` is split into `scripts/core/` and `scripts/host/` modules that it re-exports.
 
