@@ -259,7 +259,7 @@ function getSourceClass() {
 
     _updateCommonUniforms(shader, ...rest) {
       super._updateCommonUniforms(shader, ...rest);
-      try { applyProjection(this, this._penumbraProjection()); }
+      try { applyProjection(this, this._penumbraProjection(), shader?.uniforms ? [shader] : undefined); }
       catch (err) { errorOnce("directional.projection", "a directional light's projection couldn't be applied; it draws as a plain light", err); }
     }
 
@@ -267,7 +267,7 @@ function getSourceClass() {
       const mesh = super._drawMesh(layerId, ...rest);
       try {
         ensurePatched(this, layerId, mesh, DIRECTIONAL_PATCHES);
-        applyProjection(this, this._penumbraProjection());
+        applyProjection(this, this._penumbraProjection(), mesh?.shader?.uniforms ? [mesh.shader] : []);
       }
       catch (err) { errorOnce("directional.projection", "a directional light's projection couldn't be applied; it draws as a plain light", err); }
       return mesh;

@@ -254,6 +254,15 @@ export function lightReaderTests(mode = "on") {
         intensityAt: typeof s._penumbraIntensityAt === "function" ? s._penumbraIntensityAt(1400, 2000) : null
       }))).toMatchSnapshot();
     });
+    test("a directional light's uniform update writes the shader Foundry passed and no other", () => {
+      const s = sources.directional, background = s.layers.background.shader, coloration = s.layers.coloration.shader;
+      coloration.uniforms.pnProjOn = 7;
+      try {
+        s._updateCommonUniforms(background);
+        expect(coloration.uniforms.pnProjOn).toBe(7);
+      } finally { s._updateCommonUniforms(coloration); }
+      expect(coloration.uniforms.pnProjOn).toBe(0);
+    });
     test("each layer's shader: the patches it carries", () => {
       expect(each(s => Object.fromEntries(Object.entries(s.layers).map(([k, l]) => [k, l.shader.constructor.penumbraPatches ?? []])))).toMatchSnapshot();
     });

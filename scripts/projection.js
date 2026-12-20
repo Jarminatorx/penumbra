@@ -306,11 +306,13 @@ export function poolFrame(pts, lx, ly, tx, ty) {
 /** Is an animation set on this source? */
 export const isAnimated = src => !!(src?.data?.animation?.type ?? src?.animation?.type);
 
-/** Push projection values into a source's layer shaders (off: identity). */
-export function applyProjection(src, values) {
+const layerShaders = src => Object.values(src?.layers ?? {}).map(layer => layer?.shader ?? layer?.mesh?.shader);
+
+/** Push projection values into `shaders` (default: every layer shader of the source). Off: identity. */
+export function applyProjection(src, values, shaders = layerShaders(src)) {
   const v = values ?? { pnProjOn: 0 };
-  for (const layer of Object.values(src?.layers ?? {})) {
-    const u = (layer?.shader ?? layer?.mesh?.shader)?.uniforms;
+  for (const shader of shaders) {
+    const u = shader?.uniforms;
     if (!u || !("pnProjOn" in u)) continue;
     u.pnProjOn = v.pnProjOn ?? 0;
     if (v.pnProjA) { if (u.pnProjA instanceof Float32Array) u.pnProjA.set(v.pnProjA); else u.pnProjA = new Float32Array(v.pnProjA); }
