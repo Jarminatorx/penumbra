@@ -93,6 +93,15 @@ describe("patchedShader", () => {
     expect(sp.patchedShader(Base, ["gobo", "mask"])).toBe(cls);
     expect(sp.patchedShader(cls, ["mask"])).toBe(cls);
   });
+  test("layerReport: each layer's shader, what its root source holds, and the caller's own fields", () => {
+    const Base = shaderClass("Illum", SRC), cls = sp.patchedShader(Base, ["gobo"]);
+    const unreadable = class Broken { static _createFragmentShader() { throw new Error("no source"); } };
+    const source = { layers: { illumination: { shader: new cls() }, background: { mesh: { shader: new unreadable() } }, coloration: {} } };
+    const report = sp.layerReport(source, shader => ({ has: Boolean(shader) }));
+    expect(report.illumination).toMatchObject({ shaderClass: cls.name, layerKeys: "shader", has: true, fragHas: { vUvs: true, main: true, length: SRC.length } });
+    expect(report.background.fragHas.error).toContain("no source");
+    expect(report.coloration).toMatchObject({ shaderClass: "none", fragHas: "undefined", has: false });
+  });
   test("a patch the class already carries is not applied again", () => {
     const cls = sp.patchedShader(sp.patchedShader(shaderClass("Illum", SRC), ["gobo"]), ["gobo", "mask"]);
     expect(cls._createFragmentShader().split("*= gobo(").length - 1).toBe(1);

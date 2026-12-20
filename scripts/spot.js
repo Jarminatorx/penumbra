@@ -57,7 +57,7 @@ import { projMap, poolFrame, isAnimated, applyProjection } from "./projection.js
 import { goboValues, zoomFrame, slideFrame } from "./gobo.js";
 import { lampOffset, aimFor, hasMotion } from "./motion.js";
 import { followOf } from "./follow.js";
-import { registerPatch, patchReport, rootShader, shaderSource } from "./host/shader-patch.js";
+import { registerPatch, patchReport, layerReport } from "./host/shader-patch.js";
 import { registerKind, sourceClassOf, isKindSource, replaceShapePoints } from "./light/kinds/base.js";
 
 const FEATURE = "spot";
@@ -1154,26 +1154,10 @@ function diagnose(light) {
     out.layerTable = Object.fromEntries(Object.entries(sourceClassOf(SPOT_KIND)._layers ?? {})
       .map(([k, v]) => [k, v?.defaultShader?.name ?? typeof v?.defaultShader]));
   } catch (err) { out.layerTable = String(err); }
-  for (const [name, layer] of Object.entries(src?.layers ?? {})) {
-    const s = layer?.shader ?? layer?.mesh?.shader;
-    const u = s?.uniforms ?? {};
-    const base = rootShader(s?.constructor);
-    let frag;
-    try { frag = base ? shaderSource(base) : undefined; } catch (err) { frag = String(err); }
-    out.layers[name] = {
-      shaderClass: s?.constructor?.name ?? "none",
-      layerKeys: Object.keys(layer ?? {}).join(","),
-      fragType: typeof frag,
-      fragHas: typeof frag === "string"
-        ? { vUvs: frag.includes("vUvs"), main: /void\s+main/.test(frag), glFragColor: frag.includes("gl_FragColor"), outVec4: (frag.match(/out\s+(?:\w+\s+)?vec4\s+\w+/) ?? [null])[0], length: frag.length }
-        : null,
-      patched: "spotEnabled" in u,
-      spotEnabled: u.spotEnabled,
-      cosInner: u.spotCosInner,
-      cosOuter: u.spotCosOuter,
-      dropoff: u.spotDropoff
-    };
-  }
+  out.layers = layerReport(src, shader => {
+    const u = shader?.uniforms ?? {};
+    return { patched: "spotEnabled" in u, spotEnabled: u.spotEnabled, cosInner: u.spotCosInner, cosOuter: u.spotCosOuter, dropoff: u.spotDropoff };
+  });
   console.log(`${MODULE_ID} | spot | diagnose`, out);
   console.log(JSON.stringify(out));
   return out;

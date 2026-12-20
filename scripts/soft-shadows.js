@@ -50,7 +50,7 @@ import { edgeBounds, lightHeights, tokenHeight as tokenHeightOf, onDefaultWallHe
 import { wallEpoch, isDynamicEdge, pruneEdgeMotion } from "./host/edge-clock.js";
 import { occluders, isSceneBound } from "./host/occluders.js";
 import { FLAGS } from "./core/flag-schema.js";
-import { registerPatch, patchedShader, ensurePatched, patchReport, rootShader, shaderSource } from "./host/shader-patch.js";
+import { registerPatch, patchedShader, ensurePatched, patchReport, layerReport } from "./host/shader-patch.js";
 import { flagChanged, flagField, readFlag } from "./host/flags.js";
 import {
   buildWallGraph, locateLight, buildBuffers, buildHullBuffers, MASK_PATCH, segDist, stableMaskRect, FINITE_STEPS, splitAtCrossings,
@@ -2595,24 +2595,12 @@ function diagnose(source) {
     failures: patchReport().failures.mask ?? {}, drawSwaps: patchReport().swaps.mask ?? {}, layers: {}, exposure: exposure.diagnose(), visionPatched,
     perf: perfReport()
   };
-  for (const [name, layer] of Object.entries(source.layers ?? {})) {
-    const sh = layer?.shader ?? layer?.mesh?.shader;
-    const base = rootShader(sh?.constructor);
-    let frag;
-    try { frag = base ? shaderSource(base) : undefined; } catch (err) { frag = String(err); }
-    out.layers[name] = {
-      shaderClass: sh?.constructor?.name ?? "none",
-      meshShaderSame: layer?.mesh ? layer.mesh.shader === layer.shader : "no mesh",
-      layerKeys: Object.keys(layer ?? {}).join(","),
-      fragHas: typeof frag === "string"
-        ? { vUvs: frag.includes("vUvs"), main: /void\s+main/.test(frag), glFragColor: frag.includes("gl_FragColor"),
-          outVec4: (frag.match(/out\s+(?:\w+\s+)?vec4\s+\w+/) ?? [null])[0], es300: /#version\s+300/.test(frag), length: frag.length }
-        : typeof frag,
-      patched: !!sh?.uniforms && "penumbraEnabled" in sh.uniforms,
-      enabled: sh?.uniforms?.penumbraEnabled,
-      maskBound: !!st?.rt && sh?.uniforms?.penumbraMask === st.rt
-    };
-  }
+  out.layers = layerReport(source, (sh, layer) => ({
+    meshShaderSame: layer?.mesh ? layer.mesh.shader === layer.shader : "no mesh",
+    patched: !!sh?.uniforms && "penumbraEnabled" in sh.uniforms,
+    enabled: sh?.uniforms?.penumbraEnabled,
+    maskBound: !!st?.rt && sh?.uniforms?.penumbraMask === st.rt
+  }));
   console.log(`${MODULE_ID} | soft-shadows | diagnose`, out);
   console.log(JSON.stringify(out));
   return out;

@@ -182,6 +182,28 @@ function countSwap(From, To) {
   for (const id of added) { swaps[id] ??= {}; swaps[id][name] = (swaps[id][name] ?? 0) + 1; }
 }
 
+/**
+ * For a diagnose(): each layer's shader class and what its root fragment source holds, with `extra(shader, layer)`
+ * merged in. A source that can't be read is reported as `{ error }`.
+ */
+export function layerReport(source, extra = () => ({})) {
+  const out = {};
+  for (const [name, layer] of Object.entries(source?.layers ?? {})) {
+    const shader = layer?.shader ?? layer?.mesh?.shader;
+    const root = rootShader(shader?.constructor);
+    let fragHas;
+    try {
+      const frag = root ? shaderSource(root) : undefined;
+      fragHas = typeof frag === "string"
+        ? { vUvs: frag.includes("vUvs"), main: /void\s+main/.test(frag), glFragColor: frag.includes("gl_FragColor"),
+          outVec4: (frag.match(/out\s+(?:\w+\s+)?vec4\s+\w+/) ?? [null])[0], es300: /#version\s+300/.test(frag), length: frag.length }
+        : typeof frag;
+    } catch (err) { fragHas = { error: String(err) }; }
+    out[name] = { shaderClass: shader?.constructor?.name ?? "none", layerKeys: Object.keys(layer ?? {}).join(","), fragHas, ...extra(shader, layer) };
+  }
+  return out;
+}
+
 export function patchReport() {
   return { failures: structuredClone(failures), swaps: structuredClone(swaps) };
 }
