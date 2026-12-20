@@ -39,7 +39,7 @@
  */
 
 import { projMap, applyProjection, isAnimated, PATTERN_SQUARES } from "./projection.js";
-import { patchedShader } from "./host/shader-patch.js";
+import { patchedShader, ensurePatched } from "./host/shader-patch.js";
 import { goboValues, directionalGoboFrame } from "./gobo.js";
 import { parallelLitPolygon } from "./core/directional-geometry.js";
 import { FLAGS } from "./core/flag-schema.js";
@@ -286,7 +286,10 @@ function getSourceClass() {
 
     _drawMesh(layerId, ...rest) {
       const mesh = super._drawMesh(layerId, ...rest);
-      try { applyProjection(this, this._penumbraProjection()); }
+      try {
+        ensurePatched(this, layerId, mesh, DIRECTIONAL_PATCHES);
+        applyProjection(this, this._penumbraProjection());
+      }
       catch (err) { errorOnce("directional.projection", "a directional light's projection couldn't be applied; it draws as a plain light", err); }
       return mesh;
     }

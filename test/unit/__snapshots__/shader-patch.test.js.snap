@@ -1710,17 +1710,23 @@ exports[`the stack with Soft Shadows off > a point light with an animation > the
 
 exports[`the stack with Soft Shadows off > a shader that reaches a mesh unpatched > directional: swapped at draw, its uniform values kept, on the mesh and the layer 1`] = `
 {
-  "class": "PenumbraGoboLate",
+  "class": "PenumbraProjectionGoboLate",
   "counted": {
     "gobo": 1,
-    "projection": 0,
+    "projection": 1,
     "spot": 0,
   },
   "fragment": "precision mediump float;
 varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
 uniform float ratio;
 «goboGlsl(texture2D)»
 void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
   vec3 finalColor = vec3(ratio);
   if (ratio < 0.0) { finalColor = vec3(0.5); }
   gl_FragColor = vec4(finalColor, 1.0);
@@ -2841,22 +2847,27 @@ exports[`the stack with Soft Shadows on > a point light with an animation > the 
 
 exports[`the stack with Soft Shadows on > a shader that reaches a mesh unpatched > directional: swapped at draw, its uniform values kept, on the mesh and the layer 1`] = `
 {
-  "class": "PenumbraGoboMaskLate",
+  "class": "PenumbraProjectionGoboMaskLate",
   "counted": {
     "gobo": 1,
     "mask": 1,
-    "projection": 0,
+    "projection": 1,
     "spot": 0,
   },
   "fragment": "precision mediump float;
 varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
 uniform float ratio;
 «goboGlsl(texture2D)»
 
 #define PENUMBRA_SOFT 1
 uniform sampler2D penumbraMask;
 uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
-uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+uniform vec4 penumbraRect;   // the mask's rect in this light's pnUvs: offset xy, size zw ((0,0,1,1) = the whole square)
 float penumbraLit(vec2 uv) {
   if (penumbraEnabled < 0.5) return 1.0;
   vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
@@ -2877,6 +2888,7 @@ float penumbraVisibility(vec2 uv) {
 
 uniform float penumbraTintCut;
 void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
   vec3 finalColor = vec3(ratio);
   if (ratio < 0.0) { finalColor = vec3(0.5); }
   gl_FragColor = vec4(finalColor, 1.0);
