@@ -277,14 +277,25 @@ export function simpleGrid({ rect, walls, g, maxCells: cap }) {
 /** Cells whose centre is lit (polygons with holes, even-odd), by scanlines. */
 export function litCells(grid, polys) {
   const { rect, cell, w, h } = grid, out = new Uint8Array(w * h);
-  const edges = [];
+  // 0.53.13: each edge filed under the rows it crosses (was every edge tested on every row: a directional light's lit
+  // area on 3000 walls, ~15 000 corners × 200 rows, took ~120 ms each replan).
+  const rows = Array.from({ length: h }, () => []);
   for (const p of polys) for (let i = 0; i < p.length; i += 2) {
     const j = (i + 2) % p.length;
-    edges.push([p[i], p[i + 1], p[j], p[j + 1]]);
+    const ax = p[i], ay = p[i + 1], bx = p[j], by = p[j + 1];
+    if (ay === by) continue;
+    const lo = Math.min(ay, by), hi = Math.max(ay, by);
+    const r0 = Math.max(0, Math.ceil((lo - rect.y) / cell - 0.5)), r1 = Math.min(h - 1, Math.floor((hi - rect.y) / cell - 0.5));
+    for (let r = r0; r <= r1; r++) rows[r].push(ax, ay, bx, by);
   }
   for (let r = 0; r < h; r++) {
+    const e = rows[r];
+    if (!e.length) continue;
     const y = rect.y + (r + 0.5) * cell, xs = [];
-    for (const [ax, ay, bx, by] of edges) if ((ay > y) !== (by > y)) xs.push(ax + (y - ay) / (by - ay) * (bx - ax));
+    for (let k = 0; k < e.length; k += 4) {
+      const ay = e[k + 1], by = e[k + 3];
+      if ((ay > y) !== (by > y)) xs.push(e[k] + (y - ay) / (by - ay) * (e[k + 2] - e[k]));
+    }
     xs.sort((a, b) => a - b);
     for (let k = 0; k + 1 < xs.length; k += 2) {
       const i0 = Math.max(0, Math.ceil((xs[k] - rect.x) / cell - 0.5)), i1 = Math.min(w - 1, Math.floor((xs[k + 1] - rect.x) / cell - 0.5));

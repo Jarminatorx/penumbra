@@ -252,5 +252,16 @@ check(areaMs < 3000 && planMs < 3000, "big scene: worked out in seconds at most"
       "a lamp's short-wall shadows taken out of the ground its bounce lands on (none without a test)");
   } else check(true, "bounce.js not importable here (needs Foundry globals): unlitShadows checked in Foundry");
 }
+// 0.53.13: litCells files each edge under the rows it crosses: the same cells as testing every edge on every row.
+{
+  const brute = (grid, polys) => { const { rect, cell, w, h } = grid, out = new Uint8Array(w * h); const edges = []; for (const p of polys) for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length; edges.push([p[i], p[i + 1], p[j], p[j + 1]]); } for (let r = 0; r < h; r++) { const y = rect.y + (r + 0.5) * cell, xs = []; for (const [ax, ay, bx, by] of edges) if ((ay > y) !== (by > y)) xs.push(ax + (y - ay) / (by - ay) * (bx - ax)); xs.sort((a, b) => a - b); for (let k = 0; k + 1 < xs.length; k += 2) { const i0 = Math.max(0, Math.ceil((xs[k] - rect.x) / cell - 0.5)), i1 = Math.min(w - 1, Math.floor((xs[k + 1] - rect.x) / cell - 0.5)); for (let i = i0; i <= i1; i++) out[r * w + i] = 1; } } return out; };
+  let seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const polys = [[0, 0, 2000, 0, 2000, 2000, 0, 2000], [125, 75, 125, 425, 625, 425], [300, 300, 300, 300, 400, 300]];
+  for (let i = 0; i < 150; i++) { const cx = rnd() * 2000, cy = rnd() * 2000, n = 3 + Math.floor(rnd() * 12), p = []; for (let k = 0; k < n; k++) { const a = -k / n * 2 * Math.PI, r = 10 + rnd() * 90; p.push(cx + Math.cos(a) * r, cy + Math.sin(a) * r); } polys.push(p); }
+  const grid = { rect: { x: 0, y: 0, width: 2000, height: 2000 }, cell: 50, w: 40, h: 40 };
+  const a = brute(grid, polys), b = litCells(grid, polys);
+  let diff = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) diff++;
+  check(diff === 0, `litCells by rows: the same lit cells as every edge on every row (${diff} differ)`);
+}
 console.log(fails ? `${fails} FAILED, ${passes} passed` : `ALL ${passes} PASSED`);
 process.exit(fails ? 1 : 0);
