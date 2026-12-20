@@ -1,5 +1,5 @@
-// What each wall collector returns today on one scene (occluders-scene.js), pinned before host/occluders.js
-// replaces them (docs/architecture.md, step 4). The private collectors come through `?expose=` (vitest.config.js).
+// What each wall reader returns on one scene (occluders-scene.js). Each reads its edges through host/occluders.js
+// with its own options. The private readers come through `?expose=` (vitest.config.js).
 import { createRequire } from "node:module";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { LAMP, edge, idOf, idsOf, levelEdges, modules, sceneCanvas, sweepEdges, viewedEdges, wallProfile } from "./occluders-scene.js";
@@ -130,10 +130,10 @@ describe("Directional's parallel shape: collectSegments", () => {
   const TO_LAMP = 90;   // the light stands on the lamp's side of every row
   const sweep = () => ({ edges: sweepEdges() });
 
-  test("a segment: the shape host/occluders.js returns, at full height; `used` holds its edge", () => {
+  test("a segment: the shape host/occluders.js returns, at full height", () => {
     const got = collectSegments({ edges: new Set([edge("wall.limited")]) }, TO_LAMP, levelEdges);
     const segment = { id: "wall.limited", ax: 300, ay: 420, bx: 700, by: 420, bottom: -Infinity, top: Infinity, limited: true, oneWay: 0, role: null, edge: edge("wall.limited") };
-    expect(got).toStrictEqual({ segments: [segment], used: [edge("wall.limited")], from: "sweep" });
+    expect(got).toStrictEqual({ segments: [segment], from: "sweep" });
   });
   test("softened: the sweep's edges less the bounds; no light edge, no test of one-way sides", () => {
     const got = collectSegments(sweep(), TO_LAMP, levelEdges, { floor: LAMP.floor });
@@ -251,7 +251,7 @@ describe("glass that carries a light sense", () => {
     const source = { ...lamp(), shape: swept() };
     const { from, edges } = lightEdges(source, TALL, spec);
     expect(edgesToSegments(edges, from, TALL, false, level).some(s => s.ay === 465)).toBe(false);
-    expect(collectSegments(swept(), 90, levelEdges).used).not.toContain(glass);
+    expect(collectSegments(swept(), 90, levelEdges).segments.map(s => s.edge)).not.toContain(glass);
     expect(lightWalls().map(s => s.id)).not.toContain(glass.id);
     spotWalls({ document: { elevation: LAMP.z, walls: true }, lightSource: { level } }, { beam: { h: 200 }, origin: [LAMP.x, LAMP.y], rect: [0, 0, 1000, 1000], mask: null });
     expect(beamInput.map(w => w.id)).not.toContain(glass.id);

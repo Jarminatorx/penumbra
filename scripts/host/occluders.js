@@ -26,7 +26,7 @@ const DEFAULTS = Object.freeze({
 });
 
 /** An edge that lets light through though it carries heights (glass: edge.lightFilter, shared conventions §2). */
-export function passesLight(edge) {
+function passesLight(edge) {
   return !!edge?.lightFilter && typeof edge.lightFilter === "object";
 }
 
@@ -59,23 +59,22 @@ function typeCounts(edge, rules) {
   const type = edge.type ?? "";
   if (/outer/i.test(type)) return false;
   if (rules.bounds !== "inner" && isSceneBound(edge)) return false;
-  if (/darkness/i.test(type)) return rules.senses !== "every" && rules.chosenBy === "sweep";
+  if (/darkness/i.test(type)) return rules.chosenBy === "sweep";
   return true;
 }
 
-function senseCounts(edge, rules) {
+function senseCounts(edge, { senses }) {
   const { NONE = 0, NORMAL = 20, DISTANCE = 40 } = SENSE();
   const light = edge.light ?? NONE;
-  if (rules.senses === "every") return true;
   if (passesLight(edge)) return false;
-  if (rules.senses === "normal") return light === NORMAL;
-  return light !== NONE && !(rules.senses === "light" && light === DISTANCE);
+  if (senses === "normal") return light === NORMAL;
+  return light !== NONE && !(senses === "light" && light === DISTANCE);
 }
 
-function doorCounts(edge, rules) {
-  if (rules.senses === "every" || rules.chosenBy === "sweep") return true;
-  return !isOpenDoor(edge);
-}
+const doorCounts = (edge, { chosenBy }) => chosenBy === "sweep" || !isOpenDoor(edge);
+
+/** Whether an edge stops light as it stands now. The edges as laid out (senses "every") are not asked. */
+const stopsLight = (edge, rules) => rules.senses === "every" || (senseCounts(edge, rules) && doorCounts(edge, rules));
 
 function oneWayCounts(edge, { oneWay }) {
   if (oneWay === "mark") return true;
@@ -83,7 +82,9 @@ function oneWayCounts(edge, { oneWay }) {
   return !shinesThrough(edge, oneWay);
 }
 
-const inRange = (edge, within) => !within || segDist(within.x, within.y, edge.a.x, edge.a.y, edge.b.x, edge.b.y) < within.range;
+const inRange = (edge, { within }) => !within || segDist(within.x, within.y, edge.a.x, edge.a.y, edge.b.x, edge.b.y) < within.range;
+
+const EDGE_TESTS = [typeCounts, stopsLight, inRange, oneWayCounts];
 
 /** Whether a light-only edge with bounds `own` counts under the `lightEdges` rule. */
 function lightEdgeCounts(own, { lightEdges, floor }) {
@@ -112,8 +113,7 @@ function coverCounts(bounds, { cover, floor }) {
 }
 
 function segmentOf(edge, rules) {
-  if (!typeCounts(edge, rules) || !senseCounts(edge, rules) || !doorCounts(edge, rules)) return null;
-  if (!inRange(edge, rules.within) || !oneWayCounts(edge, rules)) return null;
+  if (!EDGE_TESTS.every(counts => counts(edge, rules))) return null;
   const role = edgeRole(edge);
   if (!roleCounts(edge, role, rules)) return null;
   const bounds = boundsOf(edge, rules);

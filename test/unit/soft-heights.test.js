@@ -187,7 +187,7 @@ describe("directional: doorway edges in the parallel lit shape", () => {
     ({ collectSegments } = (await import("../../scripts/directional.js"))._test);
   });
   const sweep = { edges: new Set([plainEdge, rising, sinkLow, full, glass]) };
-  const ids = r => r.used.map(e => e.id).sort();
+  const ids = r => r.segments.map(s => s.id).sort();
 
   test("softened: every doorway edge is left out", () => {
     expect(ids(collectSegments(sweep, 90, levelEdges))).toStrictEqual(["wall.plain"]);

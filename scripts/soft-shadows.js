@@ -1691,6 +1691,15 @@ const MAX_CACHES = 24;
 /* Heights (finite shadows) --------------------------------------------- */
 
 /**
+ * occluders' height rules for a light: `keep` of the span from its floor to its bulb. A light with no height
+ * (z null) counts every wall whole, and of the light-only edges stops only at those as tall as their wall.
+ */
+function heightRules(heights, keep) {
+  const on = heights?.z != null;
+  return { floor: heights?.floor ?? 0, lightEdges: on ? "all" : "tall", heights: on, cover: on ? { z: heights.z, keep } : null };
+}
+
+/**
  * The edges that shadow this light, and where they came from.
  * - Foundry's own sweep for this light (source.shape.edges): the walls it
  *   blocks with (doors, thresholds, direction, Wall Profile, other modules).
@@ -1759,9 +1768,8 @@ export function inLineWith(e, x, y, tol = 0.5) {
 function edgesToSegments(edges, from, heights, skipBounds = false, level) {
   const k = pxPerUnit(), on = heights?.z != null, swept = from === "polygon";
   const walls = occluders(edges, {
-    level, floor: heights?.floor ?? 0, chosenBy: swept ? "sweep" : "level", senses: swept ? "any" : "light",
-    bounds: skipBounds ? "none" : "inner",
-    lightEdges: on ? "all" : "tall", heights: on, cover: on ? { z: heights.z, keep: "any" } : null
+    level, chosenBy: swept ? "sweep" : "level", senses: swept ? "any" : "light",
+    bounds: skipBounds ? "none" : "inner", ...heightRules(heights, "any")
   });
   return walls.map(w => {
     const partial = on && spanCover(w, heights.floor, heights.z) === "partial";
@@ -1876,16 +1884,12 @@ const MAX_ROOM_CACHES = 8;
 function roomSegments(source, heights, spec) {
   const level = source.level?.edges ?? canvas.edges;
   if (!level?.values) return null;
-  const z = heights?.z, floor = heights?.floor ?? 0;
   // Walls in the light's reach that Foundry's own sweep left out for it (a window within its proximity, a threshold):
   // not walls for it, so not part of a room either (point lights and spotlights; a directional light's shape is its own).
   const poly = (source[KEY]?.hardShape ?? source.shape)?.edges;
   const known = !spec.hull && poly?.values ? new Set([...poly.values()].map(e => e.id).filter(id => id != null)) : null;
   // Only a wall that stops light completely closes a room: Normal, two-way, from the floor to the bulb.
-  const walls = occluders(level.values(), {
-    level: source.level, floor, senses: "normal", oneWay: "drop",
-    lightEdges: z != null ? "all" : "tall", heights: z != null, cover: z != null ? { z, keep: "full" } : null
-  });
+  const walls = occluders(level.values(), { level: source.level, senses: "normal", oneWay: "drop", ...heightRules(heights, "full") });
   const segs = [], ignored = [];
   const now = performance.now();
   for (const w of walls) {

@@ -146,18 +146,14 @@ function coverRadius(x, y) {
  * mutates canvas.edges — Slow Doors included — are already accounted for),
  * falling back to reading the source level's edges directly.
  *
- * @returns {{segments: object[], used: object[], from: "sweep"|"canvas"}}
- *   `used` holds the edge behind each segment (for the debug log).
+ * @returns {{segments: object[], from: "sweep"|"canvas"}} host/occluders.js segments, at full height.
  */
 function collectSegments(shape, angleDeg, levelEdges = canvas.edges, { heightEdges = false, floor = 0 } = {}) {
   // Light-only edges with their own heights aren't full-height walls: Soft Shadows' mask draws their finite
   // shadows. Without soft shadows (heightEdges), those standing on the floor count as walls (a moving door's
   // panels: else it cast nothing until its own wall came back); raised ones and glass still pass.
   const rules = { heights: false, floor, lightEdges: heightEdges ? "standing" : "none" };
-  const pick = (edges, more) => {
-    const segments = occluders(edges, { ...rules, ...more });
-    return { segments, used: segments.map(s => s.edge) };
-  };
+  const pick = (edges, more) => ({ segments: occluders(edges, { ...rules, ...more }) });
 
   const sweepEdges = shape?.edges;
   // Light-only edges are never in the sweep (their maker keeps them out): added from the level when wanted.
@@ -188,7 +184,8 @@ function collectSegmentsFromCanvasCount(angleDeg, levelEdges) {
  * edges have no WallDocument behind them (e.g. Slow Doors' animated door edges);
  * their ids are listed so they can be matched against Slow Doors' own log.
  */
-function describeEdges(used) {
+function describeEdges(segments) {
+  const used = segments.map(s => s.edge);
   const synthetic = used.filter(e => !e?.object?.document);
   const doors = used.filter(e => (e?.object?.document?.door ?? 0) > 0).length;
   const ids = synthetic.slice(0, 6).map(e => e?.id ?? "?").join(",");
@@ -299,7 +296,7 @@ function getSourceClass() {
           const t0 = performance.now();
           const levelEdges = this.level?.edges ?? canvas.edges;
           const soft = softHooks.isSoft?.(this) ?? false;
-          const { segments, used, from } = collectSegments(this.shape, dir.toLight, levelEdges, { heightEdges: !soft, floor: levelBase(this) });
+          const { segments, from } = collectSegments(this.shape, dir.toLight, levelEdges, { heightEdges: !soft, floor: levelBase(this) });
           const lit = parallelLitPolygon(canvas.dimensions.sceneRect, dir.toLight, segments);
           replaceShapePoints(this.shape, lit);
           // Kept for Bounce: Soft Shadows may replace the shape with the whole scene.
@@ -312,7 +309,7 @@ function getSourceClass() {
           this._penumbraSegments = segments;
           if (debug) {
             const canvasCount = from === "sweep" ? ` canvas=${collectSegmentsFromCanvasCount(dir.toLight, levelEdges)}` : "";
-            log(`reshape light=${this.object?.id} toLight=${dir.toLight.toFixed(1)} altitude=${dir.altitude} level=${this.level?.id ?? "none"} edges=${from} ${describeEdges(used)}${canvasCount} ms=${(performance.now() - t0).toFixed(1)}`);
+            log(`reshape light=${this.object?.id} toLight=${dir.toLight.toFixed(1)} altitude=${dir.altitude} level=${this.level?.id ?? "none"} edges=${from} ${describeEdges(segments)}${canvasCount} ms=${(performance.now() - t0).toFixed(1)}`);
           }
         } catch (err) {
           // Keep the swept shape rather than breaking the light.
@@ -384,8 +381,7 @@ function reachPolygon(source, dir, levelEdges, lit) {
   const full = edge => spanCover(edgeBounds(edge, source.level), floor, Infinity) === "full";
   const angles = deg > 0.01 ? [dir.toLight, dir.toLight - deg, dir.toLight + deg] : [dir.toLight];
   const sets = angles.map(a => {
-    const { segments, used } = collectSegments(source.shape, a, levelEdges, { floor });
-    return segments.filter((_, i) => full(used[i]));
+    return collectSegments(source.shape, a, levelEdges, { floor }).segments.filter(s => full(s.edge));
   });
   let h = 0;
   for (const s of sets[0]) h = (h * 31 + Math.round(s.ax * 4 + s.ay * 7 + s.bx * 11 + s.by * 13)) | 0;
@@ -421,14 +417,14 @@ function reachPolygon(source, dir, levelEdges, lit) {
  */
 function lowWallShadows(source, dir, levelEdges) {
   const floor = levelBase(source);
-  const { segments, used } = collectSegments(source.shape, dir.toLight, levelEdges, { floor });
+  const { segments } = collectSegments(source.shape, dir.toLight, levelEdges, { floor });
   const t = dir.toLight * Math.PI / 180, tx = -Math.cos(t), ty = -Math.sin(t);
   const alt = Math.min(MAX_ALTITUDE, Math.max(1, Number(dir.altitude) || DEFAULTS.altitude));
   const tanAlt = Math.tan(alt * Math.PI / 180), ppu = pxPerUnit();
   const r = canvas.dimensions.sceneRect, long = 2 * Math.hypot(r.width, r.height);
   const out = [];
-  segments.forEach((sg, i) => {
-    const b = edgeBounds(used[i], source.level);
+  segments.forEach(sg => {
+    const b = edgeBounds(sg.edge, source.level);
     const bottom = Number.isFinite(b.bottom) ? b.bottom : -Infinity, top = Number.isFinite(b.top) ? b.top : Infinity;
     if (spanCover({ bottom, top }, floor, Infinity) !== "partial") return;
     const near = Math.max(0, bottom - floor) * ppu / tanAlt, far = top === Infinity ? long : (top - floor) * ppu / tanAlt;
