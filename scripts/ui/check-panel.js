@@ -55,6 +55,7 @@ const OPENERS = {
 
 const ACTIONS = {
   setting: (scene, { key, value }) => (game.settings.get(MODULE_ID, key) === value ? null : game.settings.set(MODULE_ID, key, value)),
+  scene: (scene, { changes }) => scene.update(changes),
   update: (scene, { type, id, changes }) => marked(scene, type, id).update(changes),
   sheet: (scene, { type, id }) => marked(scene, type, id).sheet.render({ force: true }),
   open: (scene, { what }) => OPENERS[what](scene),
