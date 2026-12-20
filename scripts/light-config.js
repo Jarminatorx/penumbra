@@ -42,7 +42,7 @@
 import { MODULE_ID, lightKind, lightLabels, visualized, setVisualized, wrapPath, markInteracting, lookOnlyChange, errorOnce } from "./shared.js";
 import { FLAGS } from "./core/flag-schema.js";
 import { flagField, flagPrefix, readFlag } from "./host/flags.js";
-import * as softShadows from "./soft-shadows.js";
+import * as softShadows from "./effects/soft-shadows/index.js";
 import * as presets from "./presets.js";
 import * as macros from "./macros.js";
 import * as fieldMenu from "./field-menu.js";

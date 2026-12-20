@@ -3,7 +3,7 @@
  *
  * One module, five features (each its own script; they meet through shared.js),
  * plus the Ambient Light panel and the migration:
- * - softShadows (soft-shadows.js): real penumbrae and finite wall shadows,
+ * - softShadows (effects/soft-shadows/): real penumbrae and finite wall shadows,
  *   for ordinary lights, spotlights and directional lights.
  * - spot (spot.js): a 3D spotlight faked in 2D, aimed at a target light.
  * - directional (directional.js): directional lights (daylight, moonlight)
@@ -26,7 +26,7 @@
 
 import { installShapeFinish } from "./light/shape-finish.js";
 import { MODULE_ID, LEGACY_IDS, featureOn, running, registerGeneralSettings, installSettingsPreview, filterLevel, lightAppears, luminosityOf } from "./shared.js";
-import * as softShadows from "./soft-shadows.js";
+import * as softShadows from "./effects/soft-shadows/index.js";
 import * as spot from "./spot.js";
 import * as directional from "./directional.js";
 import * as volumes from "./volumes.js";

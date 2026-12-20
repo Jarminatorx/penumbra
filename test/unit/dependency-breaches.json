@@ -5,7 +5,7 @@
   ],
   "parts": [
     "bounce.js -> volumes.js",
-    "soft-shadows.js -> exposure.js"
+    "effects/soft-shadows/index.js -> exposure.js"
   ],
   "coreGlobals": [],
   "rawFlags": {},

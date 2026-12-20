@@ -1,4 +1,4 @@
-// Runs scripts/soft-shadows.js in headless Chromium against real PIXI 7.4 (Foundry's renderer) with a stubbed Foundry:
+// Runs scripts/effects/soft-shadows/ in headless Chromium against real PIXI 7.4 (Foundry's renderer) with a stubbed Foundry:
 // settings, hooks, a minimal PointLightSource and canvas.edges. Checks the feature's own plumbing: patching, the
 // full-circle render mesh, shader injection, and that the mask it renders into a PIXI RenderTexture matches the CPU
 // reference texel for texel (so orientation, clear colours and blend modes are right).
@@ -115,7 +115,7 @@ beforeAll(async () => {
     await gotoLiveGL(page, "http://t/");
     result = await page.evaluate(async () => {
       const geo = await pageImport("http://t/scripts/core/soft-geometry.js");
-      const soft = await pageImport("http://t/scripts/soft-shadows.js");
+      const soft = await pageImport("http://t/scripts/effects/soft-shadows/index.js");
       for (const kind of ["spot", "directional"]) (await pageImport("http://t/scripts/host/settings.js")).running.add(kind);
       const { settleEdges } = await pageImport("http://t/scripts/host/edge-clock.js");
       const lc = await pageImport("http://t/scripts/light-config.js");

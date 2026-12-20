@@ -196,8 +196,11 @@ export function lightReaderTests(mode = "on") {
     console.error = (...a) => { errors.push(a.map(x => (x instanceof Error ? x.stack : String(x))).join(" ")); };
     shared = await import("../../scripts/shared.js");
     shared.registerGeneralSettings();
-    const softModule = await import("../../scripts/soft-shadows.js?expose=softSpec,lightConfig,angularSize,sourceKind,shouldSoften,sourceRadius");
-    soft = softModule; softX = softModule.__exposed;
+    soft = await import("../../scripts/effects/soft-shadows/index.js");
+    const { softSpec } = await import("../../scripts/effects/soft-shadows/spec.js");
+    const { lightConfig, angularSize, shouldSoften } = await import("../../scripts/effects/soft-shadows/config.js");
+    const { sourceKind } = await import("../../scripts/effects/soft-shadows/diagnose.js");
+    softX = { softSpec, lightConfig, angularSize, sourceKind, shouldSoften, sourceRadius: shared.sourceRadius };
     const spot = await import("../../scripts/spot.js");
     const directional = await import("../../scripts/directional.js");
     const elevated = await import("../../scripts/elevated.js");

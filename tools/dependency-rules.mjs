@@ -36,7 +36,6 @@ export const PLANNED = {
   'bounce-simple.js': 'effects/bounce',
   'bounce.js': 'effects/bounce',
   'exposure.js': 'effects',
-  'soft-shadows.js': 'effects/soft-shadows',
   'volume-shader.js': 'effects/volumes',
   'volumes.js': 'effects/volumes',
   'field-menu.js': 'ui',

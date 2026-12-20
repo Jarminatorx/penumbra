@@ -24,7 +24,7 @@ vi.mock("../../scripts/core/volume-geometry.js", async importOriginal => {
   return { ...real, beamWalls: (walls, ...rest) => { beamInput = walls; return real.beamWalls(walls, ...rest); } };
 });
 
-const soft = await import("../../scripts/soft-shadows.js?expose=lightEdges,edgesToSegments,roomSegments,wallReport");
+const soft = await import("../../scripts/effects/soft-shadows/walls.js?expose=lightEdges,edgesToSegments,roomSegments,wallReport");
 const { collectSegments } = (await import("../../scripts/directional.js?expose=collectSegments")).__exposed;
 const { lightWalls, areaWalls, directionalLit } = (await import("../../scripts/bounce.js?expose=lightWalls,areaWalls,directionalLit")).__exposed;
 const { spotWalls } = (await import("../../scripts/volumes.js?expose=spotWalls")).__exposed;

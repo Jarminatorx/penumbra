@@ -41,7 +41,8 @@ globalThis.canvas = {
   scene: { walls: { get: id => docs[id] ?? null } }
 };
 
-const soft = await import("../../scripts/soft-shadows.js");
+const soft = await import("../../scripts/effects/soft-shadows/index.js");
+const { spanCover } = await import("../../scripts/core/span-cover.js");
 const heights = await import("../../scripts/host/heights.js");
 const { heightBlockers, cutPolygon } = await import("../../scripts/light/hard-cut.js");
 const { running } = await import("../../scripts/host/settings.js");
@@ -274,7 +275,6 @@ test("eye from the token tested at its middle: a 12 ft giant 12, flying 10 ft + 
 
 // spanCover: one rule for how much of a light's height range a wall covers, to within 1e-6.
 describe("spanCover", () => {
-  const { spanCover } = soft;
   const c = (bottom, top, floor, z) => spanCover({ bottom, top }, floor, z);
   test("none: bottom at the bulb, to within 1e-6", () => {
     expect(c(10, 20, 0, 10)).toBe("none");
