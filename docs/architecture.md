@@ -212,7 +212,7 @@ The layout is shared with Slow Doors and Wall Profile (decided 2026-12-20, under
 |---|---|---|
 | `core/` | The five `*-geometry.js` files, `light-keys`, colour and brightness maths, `spanCover`, the flag schema (defaults and normalisers for every key), GLSL source and shared snippets, `report` | none |
 | `host/` | The services listed below | `game`, `canvas`, `CONFIG`, `foundry`, `Hooks`, `PIXI` |
-| `light/` | `kinds/` (point and elevated, spot, directional, and their shared base), `map-icon` (today's `carrier.js`: a light's icon and control on the map), `projection`, `gobo`, `motion`, `follow`, `live`, the descriptor | as `host/` |
+| `light/` | `kinds/` (point and elevated, spot, directional, and their shared base), `control-icon` (today's `carrier.js`: what replaces Foundry's `controlIcon` for a spotlight or directional light), `projection`, `gobo`, `motion`, `follow`, `live`, the descriptor | as `host/` |
 | `effects/` | `soft-shadows/`, `bounce/`, `volumes/`, `exposure` | as `host/` |
 | `ui/` | `light-config`, `scene-config`, `field-menu`, `presets`, `macros`, `gobo-preview`, one sheet section per feature | as `host/`, plus `document` and the panel kit |
 
@@ -338,7 +338,7 @@ The order from here: part 3e, step 2, then step 4 onward as tabled. Part 3c land
 | 3 | `host/heights.js` (done) and `host/edge-clock.js`, extracted from `soft-shadows.js`, `follow.js`, `elevated.js` and `bounce.js`. Parts 3a to 3d above. | The `softHooks` slots `wallBounds` and `edgesMovedAt`; Soft Shadows as the height provider | medium |
 | 4 | `host/occluders.js`. First add characterisation tests that pin what each of the collectors returns on shared scenes, including one edge of each `edgeRole`; the directional collector's are in `test/unit/soft-heights.test.js`. Then replace each collector with a call that reproduces its rules through options. Review the differences with the tests in hand and unify the accidental ones. | The collectors that remain after step 0b | high: shadows, bounce and beams all depend on it |
 | 5 | `host/shader-patch.js`, with the five injectors as registered patches. | Five injectors, three draw-time swaps | medium: render tests cover it |
-| 6 | Light descriptor and `source.penumbra`. Kind base shared by Spot and Directional. Mask service with declared fallback. `carrier.js` moves to `light/map-icon.js`. | 39 expando names, `softHooks`, class-name matching, six duplicated blocks | high: touches every feature |
+| 6 | Light descriptor and `source.penumbra`. Kind base shared by Spot and Directional. Mask service with declared fallback. `carrier.js` moves to `light/control-icon.js`. | 39 expando names, `softHooks`, class-name matching, six duplicated blocks | high: touches every feature |
 | 7 | Split `soft-shadows.js` into the files listed above. | The 1.27 hotspot | medium |
 | 8 | `host/light-events.js`, `host/lifetime.js`, `host/schedule.js`. | 11 update listeners, 10 teardown listeners, 7 tickers | medium |
 | 9 | Move sheet sections and scene rows into `ui/`. Break the `gobo` cycle by moving `gobo-preview` to `ui/`. | UI in renderer files, the cycle, panel-kit imports below `ui/` | low |
