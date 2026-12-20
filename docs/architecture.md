@@ -319,6 +319,7 @@ Recorded 2026-12-20 at `c1422c4`; part 3e added at `836a7a1`.
 - Step 5 is done. `host/shader-patch.js` exports `registerPatch`, `patchSource`, `patchedShader`, `ensurePatched`, `patchReport`, `rootShader` and `shaderSource`. A patch is `{ id, uniforms, declare, rewrite, leave }`, or `{ id, uniforms, transform }` for one that rewrites the whole source. The order is one list in that file: projection, gobo, spot, mask. A class is built from Foundry's own with every patch it carries, so the source is the same whichever feature asked first. The four patches stay with their features: the mask's text in `core/soft-geometry.js`, registered by `soft-shadows.js`; projection and gobo in `projection.js`; spot in `spot.js`. Nine differences were ruled drift on 2026-12-20 and unified, one commit each (`329a189` to `a75b50b`): one order on every route; Directional swaps at draw; the spot's patch reads the GLSL version; every patch needs the `vUvs` declaration; every refusal is recorded and warned; swaps are counted for every patch; a class records what it carries, so no patch guards on text; projection keeps no place for `bounce…` calls; the spot's default uniforms are a factory. Kept as deliberate: Spot and Directional override static `_layers` where the mask and the point lights' gobo wrap `_configureShaders`, and each patch's own content. Four things stay at the call sites for step 6: the `_configureShaders` loop (four copies), the `_layers` override (two), each feature's uniform writer, and the two `diagnose()` layer reports.
 - Step 2 is done. `core/flag-schema.js` holds each key, its legacy source and its defaults, frozen; `host/flags.js` is the accessor; rule 4 has no breaches. Two options keep today's behaviour at the sites that differ: `{ legacy: false }` where a read skips the standalone module's flag (`soft-shadows.js` and `follow.js` reading `spot`, the migration's own check), and `{ removal: false }` where a change test ignores a deleted flag (four tests in `bounce.js`, one in `soft-shadows.js`). Each is a candidate to unify later. The normalisers stay in the geometry files, and the field menu keeps its own reset values for keys with no table (`shadows.mode`, `bounce.mode`, `volumes.useDefaults`).
 - Step 6's first stage is done: the inventory under "Step 6 inventory" below, and `test/unit/light-readers-cases.js`, which builds a point light, an elevated light, a spotlight and a directional light from the real kind files on a scene with no walls and pins what Soft Shadows, Bounce, Volumetrics and Exposure take from each. It runs with Soft Shadows started (`light-readers.test.js`) and never started (`light-readers-soft-off.test.js`). Nothing in `scripts/` changed.
+- Step 6's second stage is done: the design and the commit sequence under "Step 6 design" below.
 
 The order from here: step 6 onward as tabled. Part 3c lands when Wall Profile offers the name it needs.
 
@@ -435,6 +436,56 @@ The four uniform writers are `applyMaskUniforms` (`soft-shadows.js:2363`), `setG
 | `carrier.js` | `directional-mock.test.js`, `spot-mock-cases.js` | — |
 
 The scene has no walls, so `lowShadowTest`, `_penumbraHoles` and the difference between a hard and a drawn shape behind a wall are pinned only by `soft-heights.test.js`, `directional-mock.test.js` and `render/soft-pixi.test.js`.
+
+### Step 6 design
+
+Decided 2026-12-20. Mark approved every recommendation of stage 1 and asked that open questions go into one follow-up document at the end of the step.
+
+**Differences ruled drift, one commit each with its test:**
+
+1. A failed uniform write reports once through `errorOnce` for both kinds.
+2. Directional writes the shader Foundry passed to `_updateCommonUniforms`.
+3. Spot writes gobo uniforms through `setGoboUniforms`.
+5. A light flagged for a kind whose feature is off is a point light to every effect.
+6. `_penumbraLit`, `_penumbraIntensityAt`, and Directional's potential with its uniforms are deleted.
+8. Volumetrics takes a light's hard shape. To check in Foundry: the look of a lamp's air behind a wall with Soft Shadows on.
+9. The hard cut of a light by light-only edges runs with the Soft Shadows feature off.
+12. One radius, one position, one global-light test and one emitting test.
+
+**Kept:** Spot alone writes its uniforms and schedules its overlay after `initializeLightSource` (row 4). With Soft Shadows never started, Directional is hard, gobos stay sharp, Bounce draws no Shadow Tint and counts short-wall shadows as lit, and Exposure does not run (row 11). `maskOf` and `onMaskDrawn` stay out of the mask service until an effect reads them (row 10).
+
+**Kind base, `light/kinds/base.js`.** `registerKind(definition)` checks the definition, builds the source class on first use and installs the two `AmbientLight` wraps. A definition holds:
+
+| Field | Required | Meaning |
+|---|---|---|
+| `id` | yes | `"spot"`, `"directional"` |
+| `isKind(doc)` | yes | The documents this kind takes |
+| `patches` | yes | The shader patches its layers carry |
+| `sizeUnit` | yes | `"px"` or `"deg"`: the unit of the bulb size |
+| `sourceData(light, data)` | yes | Returns `{ state, data }`: the kind's state for this placeable and the data Foundry gets |
+| `writeUniforms(source, shaders)` | yes | Writes the kind's uniforms into the shaders given |
+| `shape(source, state)` | no | Replaces the swept shape |
+| `softSpec(source, base, cfg)`, `clipShape(source, points)`, `pool(source)`, `potential` | no | What Soft Shadows and Bounce ask of the kind |
+| `afterInitialize(light, source)` | no | Spot's extra uniform write and overlay |
+
+A definition that lacks a required field throws at registration with the kind's id and the field's name. The base owns the lazy class, `_layers`, the `_configureShaders` loop, `ensurePatched` at draw, `_couldShapesChange`, `replaceShapePoints`, the class swap in `initializeLightSource`, the head of `_getLightSourceData`, and `layerReport(source)` for the `diagnose()` functions.
+
+**Descriptor, `light/descriptor.js`.** A kind's state is kept per placeable in a `WeakMap`, read with `kindState(light)`, because Volumetrics draws a dragged preview whose source Foundry has switched off. `source.penumbra` is the one object on a source: `{ kind, state, hardShape, reach, lowShadows, segments, goboBase }`, each field always present. `describe(source)` returns what the effects read: `kind`, `x`, `y`, `radius`, `sizeUnit`, `state`, `shape`, `hardShape`, `reach`, `lowShadows`, `softSpec`, `clipShape`, `pool`, `potential`. Part 3 also lists colour, level, bulb and the gobo's tint; no effect reads them from a source today, so they wait for a reader. `host/lights.js` gains `isGlobalLight(source)` and `emits(source)`.
+
+**Shape finishing.** `finishShapes(source)` moves to the kind base as its last step: it records the hard shape on `source.penumbra` and runs the finishers registered with `onShapesFinished`. Soft Shadows registers its widening. The base wraps `PointLightSource#_createShapes` for ordinary sources; a kind class calls it after its own shape.
+
+**Mask service, `light/mask-service.js`.** `provideMaskService(provider)` and `maskService()`. The interface is `isSoft(source)`, `bulbOf(source)`, `shadowTintOf(source)` and `lowShadowTest(source)`. A provider that lacks one throws at registration. With no provider, `maskService()` returns the fallback: `isSoft` false, `bulbOf` null, `shadowTintOf` `""`, `lowShadowTest` null. A directional light's low-wall shadows reach Soft Shadows as `source.penumbra.lowShadows` with the kind's own test, which removes the `inLowWallShadow` slot.
+
+**Commit sequence.** Each part leaves the module releasable.
+
+| Part | Work | Removes |
+|---|---|---|
+| A | `carrier.js` moves to `light/control-icon.js`; its marks move into `WeakMap`s | `_penumbraIcon`, `_penumbraMark`, `_penumbraKind`, `_penumbraHidden`, `_penumbraWas`, `_penumbraHitArea` |
+| B | The kind base; Spot and Directional register definitions. Then drift 6, 1, 2, 3 | Nine of the twelve duplicated blocks; `penumbraFinishesShapes`, `_penumbraProjection`, `_penumbraLit`, `_penumbraIntensityAt` |
+| C | The descriptor. Then drift 5, 12, 8 | `_penumbraSpot`, `_penumbraDir`, `_penumbraRadius`, `_penumbraReach`, `_penumbraHoles`, `_penumbraSegments`, `_penumbraReachKey`, `_penumbraReachCached`, `_pnGoboBase`, `_penumbraSoftSpec`, `_penumbraClipShape`, `_penumbraPotentialUniforms`, `_penumbraPool`, `penumbraSizeUnit`, `penumbraPotential`, the class-name match |
+| D | The mask service and shape finishing. Then drift 9 | Every `softHooks` slot and `host/soft-hooks.js` |
+
+Three duplicated blocks stay for later steps: the feature scaffold (step 12), the conversion functions and scene-control buttons (step 9), and each kind's list of its placeables.
 
 ### Review cadence
 
