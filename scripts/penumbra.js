@@ -83,6 +83,7 @@ Hooks.once("init", () => {
 
   installEdgeClock();
   installShapeFinish(path => console.error(`${MODULE_ID} | ${path} not found; lights shine through door panels and keep hard shadows`));
+  spot.keepTargetsDark(path => console.error(`${MODULE_ID} | ${path} not found; a spotlight's target shines as a dim lamp`));
   for (const [name, feature] of Object.entries(FEATURES)) {
     const entry = status.features[name] = { on: featureOn(name), active: false, error: null };
     if (!entry.on) continue;

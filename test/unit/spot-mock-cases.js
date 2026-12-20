@@ -197,6 +197,7 @@ export function spotMockTests(mode = "configure") {
   beforeAll(async () => {
     spot = await import("../../scripts/spot.js");
     spot.registerSettings();
+    spot.keepTargetsDark();
     spot.init();
     follow = await import("../../scripts/follow.js");
     follow.init({ menu: followMenu });

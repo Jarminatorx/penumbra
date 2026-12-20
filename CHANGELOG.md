@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **A spotlight's target stays dark with the Spot feature off.** The rule that keeps a target from emitting light was part of the Spot feature, so a world that switched Spot off saw each target as a dim 5 ft lamp. The rule now applies always. Nothing is removed: the target and the spotlight's settings stay, and the beam returns when Spot is switched on again.
 - The foundry-test devDependency follows its main branch, with no tag. `package-lock.json` holds the commit in use (0.4.0, which adds `npx foundry-test open`); `npm update foundry-test` moves it.
 - **A light on the floor stops at a moving door.** With Soft Shadows on, a light with no height (elevation 0) shone through any door panel shorter than its wall, such as Slow Doors' 8 ft panels, and went dark only when the door shut. It now stops at every panel standing on its floor, as a light does with the Soft Shadows feature off. A raised panel still lets its light pass underneath.
 - **Checks panel as a guided runner.** A bar at the top holds back and next arrows round a dropdown that names the current check and counts the answers; opening it lists every check, labelled 1a, 1b and so on, with a ✓ or ✗ once answered. Below it, the selected check says what the panel just did, what you should see and what you do, with the two answer buttons. Answering sets up the next check. A check that switches a feature reloads the page and carries on, and Run again replays a door's swing. `test/scenes/step-6-check-macro.js` builds the scene for the step 6 checks.

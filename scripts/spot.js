@@ -489,6 +489,14 @@ function steadyRadius(light, needed) {
   return r;
 }
 
+/** A spotlight's target emits no light, with the feature on or off: a world that switches Spot off keeps its targets dark. */
+export function keepTargetsDark(onMissing) {
+  wrapPath("foundry.canvas.placeables.AmbientLight.prototype._isLightSourceDisabled", function (wrapped, ...args) {
+    const disabled = wrapped(...args);   // always chain (libWrapper requires it)
+    return isTarget(this.document) || disabled;
+  }, onMissing);
+}
+
 /** The feature is on for this world: install everything (called during init). */
 export function init() {
   debug = debugOn();
@@ -498,12 +506,6 @@ export function init() {
   const missing = path => console.error(`${MODULE_ID} | spot | can't patch ${path}: not found`);
 
   registerKind(SPOT_KIND);
-
-  // Targets emit no light.
-  wrapPath(`${P}._isLightSourceDisabled`, function (wrapped, ...args) {
-    const disabled = wrapped(...args);   // always chain (libWrapper requires it)
-    return isTarget(this.document) || disabled;
-  }, missing);
 
   installHooks();
   active = true;

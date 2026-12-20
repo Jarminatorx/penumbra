@@ -145,7 +145,7 @@
       [...allOn, AT.features]),
     step(F, "Spotlight with Spot switched off",
       "Switched the Spot feature off for the whole world and reloaded the page.",
-      "The same light is now an ordinary lamp: a round pool of light, a soft shadow behind the pillar, and blue haze in a circle round it. Nothing shines at its old target.",
+      "The same light is now an ordinary lamp: a round pool of light, a soft shadow behind the pillar, and blue haze in a circle round it. Its target, three squares east, is dark.",
       [feature("spot", false), AT.features]),
     step(F, "Directional light as a directional light",
       "Switched Spot back on and reloaded, then showed the hidden directional light.",

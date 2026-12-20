@@ -211,6 +211,7 @@ export function lightReaderTests(mode = "on") {
     for (const f of [soft, spot, directional, bounce, volumes]) f.registerSettings();
     // The order of penumbra.js: Soft Shadows, Spot, Directional, then the elevated lights and the point lights' gobos.
     installShapeFinish();
+    spot.keepTargetsDark();
     if (SOFT) soft.init();
     spot.init();
     directional.init();
