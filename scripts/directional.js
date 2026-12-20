@@ -206,6 +206,8 @@ function collectSegments(shape, angleDeg, levelEdges = canvas.edges, { heightEdg
   return { ...pick(canvasEdges(), true), from: "canvas" };
 }
 
+export const _test = { collectSegments };
+
 /** Debug only: how many of the level's edges would shade a directional light at this angle. */
 function collectSegmentsFromCanvasCount(angleDeg, levelEdges) {
   return collectSegments(null, angleDeg, levelEdges).segments.length;

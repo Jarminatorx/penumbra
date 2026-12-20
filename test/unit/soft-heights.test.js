@@ -193,10 +193,31 @@ describe("edgesToSegments: rising door lets light under it, sinking door has a f
 });
 
 // Soft Shadows' mask draws the shadow of a doorway edge, so Directional leaves it out of the parallel shape.
-test("directional: doorway edges left out of the parallel lit shape when softened; without soft shadows those on the floor count as walls (glass never)", () => {
-  const dirSrc = fs.readFileSync(new URL("../../scripts/directional.js", import.meta.url), "utf8");
-  expect(dirSrc).toMatch(/if \(edge\.heightBounds\) \{[\s\S]{0,200}if \(!heightEdges \|\| edge\.lightFilter/);
-  expect(dirSrc).toMatch(/heightEdges: !soft/);
+describe("directional: doorway edges in the parallel lit shape", () => {
+  let collectSegments;
+  beforeAll(async () => {
+    Math.toRadians ??= deg => deg * Math.PI / 180;
+    ({ collectSegments } = (await import("../../scripts/directional.js"))._test);
+  });
+  const sweep = { edges: new Set([plainEdge, rising, sinkLow, full, glass]) };
+  const ids = r => r.used.map(e => e.id).sort();
+
+  test("softened: every doorway edge is left out", () => {
+    expect(ids(collectSegments(sweep, 90, levelEdges))).toStrictEqual(["wall.plain"]);
+  });
+  test("without soft shadows: those standing on the floor count as walls; raised ones and glass pass", () => {
+    expect(ids(collectSegments(sweep, 90, levelEdges, { heightEdges: true, floor: 0 }))).toStrictEqual(["sd.far", "sd.full", "sd.sinkLow", "wall.plain"]);
+  });
+  test("without soft shadows: doorway edges the sweep lacks come from the level, plain walls do not", () => {
+    const got = ids(collectSegments({ edges: new Set([plainEdge]) }, 90, levelEdges, { heightEdges: true, floor: 0 }));
+    expect(got).toStrictEqual(["sd.far", "sd.full", "sd.sinkLow", "wall.plain"]);
+  });
+  test("a floor above the door's bottom still counts it as standing on the floor", () => {
+    expect(ids(collectSegments({ edges: new Set([rising]) }, 90, new Map([[rising.id, rising]]), { heightEdges: true, floor: 4 }))).toStrictEqual(["sd.rise"]);
+  });
+  test("Directional softens its doorway edges only when Soft Shadows does not", () => {
+    expect(fs.readFileSync(new URL("../../scripts/directional.js", import.meta.url), "utf8")).toMatch(/heightEdges: !soft/);
+  });
 });
 
 // Moving edges (any module's): new or moved in the last 500 ms = moving; the canvas's edges at the start are static.
