@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.55.0
+- **Bounce has one method.** The Light field and Rooms methods are gone, and what was the Simple method is Bounce. A world set to Light field (the old default) or Rooms now shows Simple's bounce, so its bounce looks different. The tag `bounce-light-field-and-rooms` marks the last commit that holds both.
+- Gone with them: the Bounce Method setting, the nine Light Field tuning settings, Outdoor bounce, and Bounce lift and Bounce colour (world defaults, the scene's rows and a light's Lift and Colour rows). Values saved for them stay in the world and are ignored.
+- Every light's Bounce section shows Dim light, Strength and Spread.
+- Bounce counts for token visibility only. Rooms also fed stealth and light-level automation; nothing does now.
+- Open ground needs no setting: it is one area, so a directional light lifts the shade of a free-standing wall from the lit ground round it.
+- `api.bounce.diagnose()` returns `updateMs` and `simple`. Its `method`, `field`, `lights`, `areas`, `sources`, `regions`, `floor` and `shaderFailures` are gone.
 - Restructuring step 0, with no change in play. A unit test (`test/unit/dependency-rules.test.js`) checks every file in `scripts/` against the eight dependency rules of `docs/architecture.md` and fails when a breach appears that `test/unit/dependency-breaches.json` does not record. `docs/code-health-baseline.md` records the CodeScene Code Health of every file. The Layout, Settings, Flags, API and Tests sections of `NOTES.md` and the code map in `HANDOFF.md` point to `docs/architecture.md`. Run `npm ci` after pulling: the test adds `acorn` and `eslint-scope` as dev dependencies.
 - Jar's 0.53.2 to 0.53.7 are merged. Bounce Strength and Spread run 0 to 1 on a curve with 0.5 as the default, Simple bounce is never brighter than its light, and the Bounce sliders apply at once. Lamps and spotlights leave their short-wall shadows out of what counts as lit. A rebuilt light keeps its old shadow mask until its own is drawn. Light Radius resets to Dim 50, Bright 20. A darkness source that is switched off leaves no circle of darkness.
 - Jar's 0.53.8 (Default wall height redraws the shadows) needed no code here: Wall Profile's setting already redraws them since 0.54.0.

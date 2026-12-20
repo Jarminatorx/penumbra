@@ -346,9 +346,9 @@ function previewLocally(session, name, value) {
   // A setting that changes only how the light looks (colour, brightness, Light Grading, animation, volumetrics):
   // rebuilt at full quality (no drag-quality shadow masks, which then snapped back: the flicker), and Bounce
   // waits for the save.
-  // 0.53.7: a light's Bounce look (Strength, Spread, Colour, Dim light, Lift): Bounce plans again at once; the light
+  // 0.53.7: a light's Bounce look (Strength, Spread, Dim light): Bounce plans again at once; the light
   // itself is the same (rebuilding it, and waiting for that, was most of a second's lag on the sliders).
-  if (/^flags\.penumbra\.bounce\.(strength|spread|floorBlend|dim|toe)$/.test(name) && bounce.lookChanged?.()) return true;
+  if (/^flags\.penumbra\.bounce\.(strength|spread|dim)$/.test(name) && bounce.lookChanged?.()) return true;
   if (LOOK_ONLY.test(name)) {
     try {
       lookOnlyChange(() => {
@@ -369,7 +369,7 @@ function previewLocally(session, name, value) {
     } catch (err) { console.error(`${MODULE_ID} | light config | preview failed`, err); }
     return true;
   }
-  // Cheaper while dragging (shared.js): coarser masks, Bounce waits; full quality once it stops.
+  // Cheaper while dragging (shared.js): coarser masks; full quality once it stops.
   session.settle ??= () => {
     try { doc.object?.initializeLightSource?.(); canvas.perception?.update?.({ refreshLighting: true, refreshVision: true }); }
     catch (err) { console.error(`${MODULE_ID} | light config | redraw failed`, err); }
