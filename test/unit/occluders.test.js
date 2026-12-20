@@ -112,7 +112,7 @@ describe("Soft Shadows' rooms: roomSegments", () => {
 
 describe("the hard cut: heightBlockers", () => {
   test("the edges themselves: light edges standing on the floor, in range, that block", () => {
-    const got = heightBlockers(levelEdges.values(), LAMP.floor, LAMP.x, LAMP.y, LAMP.range);
+    const got = heightBlockers(levelEdges.values(), LAMP);
     expect(got).toStrictEqual([edge("sd.panel"), edge("sd.sink")]);
   });
 });

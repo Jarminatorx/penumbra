@@ -32,21 +32,33 @@ const SIZE_UNITS = ["px", "deg"];
 
 const typeOf = value => (Array.isArray(value) ? "array" : typeof value);
 
+function checkField(definition, field, type, fail) {
+  const found = typeOf(definition[field]);
+  if (found !== type) fail(`the field "${field}" is ${found}; it must be ${type}`);
+}
+
+function checkRequired(definition, fail) {
+  for (const [field, type] of Object.entries(REQUIRED)) {
+    if (!(field in definition)) fail(`the required field "${field}" is missing`);
+    checkField(definition, field, type, fail);
+  }
+  if (!SIZE_UNITS.includes(definition.sizeUnit)) fail(`the field "sizeUnit" is "${definition.sizeUnit}"; it must be "px" or "deg"`);
+}
+
+function checkOptional(definition, fail) {
+  for (const field of Object.keys(definition).filter(name => !(name in REQUIRED))) {
+    if (!(field in OPTIONAL)) fail(`"${field}" is no field of a light kind`);
+    checkField(definition, field, OPTIONAL[field], fail);
+  }
+  if (Boolean(definition.potential) !== Boolean(definition.potentialUniforms)) fail('the fields "potential" and "potentialUniforms" come together');
+}
+
 function check(definition) {
   const id = typeof definition?.id === "string" ? definition.id : "?";
   const fail = text => { throw new Error(`${MODULE_ID} | light kind "${id}": ${text}`); };
   if (definition === null || typeOf(definition) !== "object") fail("the definition is no object");
-  for (const [field, type] of Object.entries(REQUIRED)) {
-    if (!(field in definition)) fail(`the required field "${field}" is missing`);
-    if (typeOf(definition[field]) !== type) fail(`the field "${field}" is ${typeOf(definition[field])}; it must be ${type}`);
-  }
-  for (const [field, value] of Object.entries(definition)) {
-    if (field in REQUIRED) continue;
-    if (!(field in OPTIONAL)) fail(`"${field}" is no field of a light kind`);
-    if (typeOf(value) !== OPTIONAL[field]) fail(`the field "${field}" is ${typeOf(value)}; it must be ${OPTIONAL[field]}`);
-  }
-  if (!SIZE_UNITS.includes(definition.sizeUnit)) fail(`the field "sizeUnit" is "${definition.sizeUnit}"; it must be "px" or "deg"`);
-  if (Boolean(definition.potential) !== Boolean(definition.potentialUniforms)) fail('the fields "potential" and "potentialUniforms" come together');
+  checkRequired(definition, fail);
+  checkOptional(definition, fail);
 }
 
 function buildSourceClass(kind) {
@@ -119,7 +131,38 @@ export function sourceClassOf(definition) {
   return sourceClasses.get(definition);
 }
 
-const registered = new Map();
+const takes = (definition, doc) => definition.isKind(doc) && !doc.config?.negative;
+
+/** Give a light of the kind the kind's source class; drop a source of the wrong class first. */
+function initializeAs(definition, light, wrapped, args) {
+  const want = takes(definition, light.document);
+  if (light.lightSource && want !== isKindSource(light.lightSource, definition)) dropLightSource(light);
+  if (!want) return wrapped(...args);
+  const Source = sourceClassOf(definition);
+  const prev = CONFIG.Canvas.lightSourceClass;
+  CONFIG.Canvas.lightSourceClass = Source;
+  try {
+    return wrapped(...args);
+  } finally {
+    CONFIG.Canvas.lightSourceClass = prev;
+    const src = light.lightSource;
+    if (src && !(src instanceof Source)) definition.log(`light=${light.id} did not get a ${Source.name} (class swap failed)`);
+    if (definition.afterInitialize) definition.afterInitialize(light, src);
+  }
+}
+
+/** The data Foundry gets for a light: the kind's own for its lights, with the kind's state kept for the placeable. */
+function sourceDataAs(definition, light, data) {
+  if (!takes(definition, light.document)) {
+    setKindState(light, definition.id, null);
+    return data;
+  }
+  const out = definition.sourceData(light, data);
+  setKindState(light, definition.id, out.state);
+  return out.data;
+}
+
+const registered = new Set();
 
 /**
  * Install a light kind: its lights get its source class and the data it writes. Throws when the definition lacks a
@@ -128,40 +171,11 @@ const registered = new Map();
 export function registerKind(definition) {
   check(definition);
   if (registered.has(definition.id)) throw new Error(`${MODULE_ID} | light kind "${definition.id}" is registered twice`);
-  registered.set(definition.id, definition);
+  registered.add(definition.id);
   recordKind(definition);
-  const takes = doc => definition.isKind(doc) && !doc.config?.negative;
-  const built = () => sourceClasses.get(definition);
   const missing = path => console.error(`${MODULE_ID} | ${definition.id} | can't patch ${path}: not found`);
-
-  wrapPath(`${PLACEABLE}.initializeLightSource`, function (wrapped, ...args) {
-    const want = takes(this.document);
-    const has = Boolean(built()) && this.lightSource instanceof built();
-    if (this.lightSource && want !== has) dropLightSource(this);
-    if (!want) return wrapped(...args);
-    const Source = sourceClassOf(definition);
-    const prev = CONFIG.Canvas.lightSourceClass;
-    CONFIG.Canvas.lightSourceClass = Source;
-    try {
-      return wrapped(...args);
-    } finally {
-      CONFIG.Canvas.lightSourceClass = prev;
-      const src = this.lightSource;
-      if (src && !(src instanceof Source)) definition.log(`light=${this.id} did not get a ${Source.name} (class swap failed)`);
-      if (definition.afterInitialize) definition.afterInitialize(this, src);
-    }
-  }, missing);
-
-  wrapPath(`${PLACEABLE}._getLightSourceData`, function (wrapped, ...args) {
-    const data = wrapped(...args);
-    if (!takes(this.document)) {
-      setKindState(this, definition.id, null);
-      return data;
-    }
-    const out = definition.sourceData(this, data);
-    setKindState(this, definition.id, out.state);
-    return out.data;
-  }, missing);
+  wrapPath(`${PLACEABLE}.initializeLightSource`, function (wrapped, ...args) { return initializeAs(definition, this, wrapped, args); }, missing);
+  wrapPath(`${PLACEABLE}._getLightSourceData`, function (wrapped, ...args) { return sourceDataAs(definition, this, wrapped(...args)); }, missing);
 }
 
 /** Whether a source is of a registered kind's own class. */

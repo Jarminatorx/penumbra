@@ -1,12 +1,12 @@
 import { expect, test } from "vitest";
 import { describeLight, descriptorOf, kindState, recordKind, setKindState } from "../../scripts/light/descriptor.js";
 
-const FIELDS = ["kind", "sizeUnit", "state", "hardShape", "cutBy", "floor", "reach", "lowShadows", "segments", "goboBase", "softSpec", "clipShape", "pool", "potential", "potentialUniforms"];
+const FIELDS = ["kind", "sizeUnit", "hardShape", "cutBy", "floor", "reach", "lowShadows", "segments", "goboBase", "softSpec", "clipShape", "pool", "potential", "potentialUniforms"];
 
 test("a source no kind has claimed is a point light, every field present", () => {
   const light = describeLight({});
   expect(Object.keys(light)).toStrictEqual(FIELDS);
-  expect(light).toMatchObject({ kind: "point", sizeUnit: "px", state: null, hardShape: null, cutBy: 0, floor: null, softSpec: null, clipShape: null, pool: null, potential: null, potentialUniforms: null });
+  expect(light).toMatchObject({ kind: "point", sizeUnit: "px", hardShape: null, cutBy: 0, floor: null, softSpec: null, clipShape: null, pool: null, potential: null, potentialUniforms: null });
 });
 
 test("a kind's source reads its definition and its placeable's state", () => {
@@ -15,9 +15,8 @@ test("a kind's source reads its definition and its placeable's state", () => {
   const object = {}, source = { object, x: 7 };
   descriptorOf(source).kind = "beam";
   descriptorOf(source).reach = [1, 2];
-  setKindState(object, "beam", { aim: 3 });
   const light = describeLight(source);
-  expect(light).toMatchObject({ kind: "beam", sizeUnit: "deg", state: { aim: 3 }, reach: [1, 2], lowShadows: null, clipShape: null, potential });
+  expect(light).toMatchObject({ kind: "beam", sizeUnit: "deg", reach: [1, 2], lowShadows: null, clipShape: null, potential });
   expect(light.softSpec("b", "c")).toStrictEqual({ base: "b", cfg: "c", x: 7 });
   expect(light.potentialUniforms()).toStrictEqual({ at: 7 });
   expect(light.pool()).toBeNull();

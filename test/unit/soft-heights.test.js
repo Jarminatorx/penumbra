@@ -214,14 +214,14 @@ describe("directional: doorway edges in the parallel lit shape", () => {
 describe("hard shape cut by door panels", () => {
   const Clipper = createRequire(import.meta.url)("clipper-lib");
   test("door panels standing on the floor, in range, not glass, not raised", () => {
-    const blockers = heightBlockers([plainEdge, rising, sinkLow, above, full, far, glass], 0, 250, -100, 600).map(e => e.id);
+    const blockers = heightBlockers([plainEdge, rising, sinkLow, above, full, far, glass], { floor: 0, x: 250, y: -100, range: 600 }).map(e => e.id);
     expect(blockers.sort(), `${blockers}`).toStrictEqual(["sd.full", "sd.sinkLow"]);
   });
   test("the hard shape loses the wedge behind the panel", () => {
     // A square light 1000 px wide round (0, 0); a panel 100 px to its right, 200 px long: a wedge is cut out behind it.
     const sq = [-500, -500, 500, -500, 500, 500, -500, 500];
     const panel = { a: { x: 100, y: -100 }, b: { x: 100, y: 100 } };
-    const cut = cutPolygon(sq, 0, 0, [panel], 1000, Clipper);
+    const cut = cutPolygon(sq, { x: 0, y: 0, far: 1000 }, [panel], Clipper);
     const area = p => { let a = 0; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) a += p[j] * p[i + 1] - p[i] * p[j + 1]; return Math.abs(a / 2); };
     const inside = (p, x, y) => { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) { const [xi, yi, xj, yj] = [p[i], p[i + 1], p[j], p[j + 1]]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
     expect(Math.abs(area(cut) - (1e6 - (200 + 1000) / 2 * 400)), `area ${area(cut).toFixed(0)}`).toBeLessThan(2e3);
@@ -231,7 +231,7 @@ describe("hard shape cut by door panels", () => {
   });
   test("no panels: the shape is left as it is", () => {
     const sq = [-500, -500, 500, -500, 500, 500, -500, 500];
-    expect(cutPolygon(sq, 0, 0, [], 1000, Clipper)).toBe(sq);
+    expect(cutPolygon(sq, { x: 0, y: 0, far: 1000 }, [], Clipper)).toBe(sq);
   });
 });
 

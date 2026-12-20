@@ -1161,7 +1161,7 @@ function diagnose(light) {
     out.layerTable = Object.fromEntries(Object.entries(sourceClassOf(SPOT_KIND)._layers ?? {})
       .map(([k, v]) => [k, v?.defaultShader?.name ?? typeof v?.defaultShader]));
   } catch (err) { out.layerTable = String(err); }
-  out.layers = layerReport(src, shader => {
+  out.layers = !src ? {} : layerReport(src, shader => {
     const u = shader?.uniforms ?? {};
     return { patched: "spotEnabled" in u, spotEnabled: u.spotEnabled, cosInner: u.spotCosInner, cosOuter: u.spotCosOuter, dropoff: u.spotDropoff };
   });

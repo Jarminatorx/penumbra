@@ -182,24 +182,32 @@ function countSwap(From, To) {
   for (const id of added) { swaps[id] ??= {}; swaps[id][name] = (swaps[id][name] ?? 0) + 1; }
 }
 
-/**
- * For a diagnose(): each layer's shader class and what its root fragment source holds, with `extra(shader, layer)`
- * merged in. A source that can't be read is reported as `{ error }`.
- */
+/** What a shader class's root fragment source holds, `{ error }` when it can't be read, or the type of a source that is no string. */
+function fragmentFacts(root) {
+  if (!root) return "undefined";
+  let frag;
+  try { frag = shaderSource(root); }
+  catch (err) { return { error: String(err) }; }
+  if (typeof frag !== "string") return typeof frag;
+  const out = frag.match(/out\s+(?:\w+\s+)?vec4\s+\w+/);
+  return {
+    vUvs: frag.includes("vUvs"), main: /void\s+main/.test(frag), glFragColor: frag.includes("gl_FragColor"),
+    outVec4: out ? out[0] : null, es300: /#version\s+300/.test(frag), length: frag.length
+  };
+}
+
+/** For a diagnose(): each layer's shader class and what its root fragment source holds, with `extra(shader, layer)` merged in. */
 export function layerReport(source, extra = () => ({})) {
   const out = {};
-  for (const [name, layer] of Object.entries(source?.layers ?? {})) {
-    const shader = layer?.shader ?? layer?.mesh?.shader;
-    const root = rootShader(shader?.constructor);
-    let fragHas;
-    try {
-      const frag = root ? shaderSource(root) : undefined;
-      fragHas = typeof frag === "string"
-        ? { vUvs: frag.includes("vUvs"), main: /void\s+main/.test(frag), glFragColor: frag.includes("gl_FragColor"),
-          outVec4: (frag.match(/out\s+(?:\w+\s+)?vec4\s+\w+/) ?? [null])[0], es300: /#version\s+300/.test(frag), length: frag.length }
-        : typeof frag;
-    } catch (err) { fragHas = { error: String(err) }; }
-    out[name] = { shaderClass: shader?.constructor?.name ?? "none", layerKeys: Object.keys(layer ?? {}).join(","), fragHas, ...extra(shader, layer) };
+  for (const [name, layer] of Object.entries(source.layers ?? {})) {
+    const shader = layer.shader ?? layer.mesh?.shader;
+    const shaderClass = shader ? shader.constructor : null;
+    out[name] = {
+      shaderClass: shaderClass ? shaderClass.name : "none",
+      layerKeys: Object.keys(layer).join(","),
+      fragHas: fragmentFacts(shaderClass ? rootShader(shaderClass) : null),
+      ...extra(shader, layer)
+    };
   }
   return out;
 }

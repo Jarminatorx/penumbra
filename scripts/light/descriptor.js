@@ -21,6 +21,10 @@ export const kindState = (light, kind) => states.get(light)?.[kind] ?? null;
 
 const POINT = Object.freeze({ kind: "point", hardShape: null, cutBy: 0, reach: null, lowShadows: null, segments: null, goboBase: null });
 
+const POINT_KIND = Object.freeze({ sizeUnit: "px" });
+
+const bound = (fn, source) => (fn ? (...args) => fn(source, ...args) : null);
+
 /** The one object Penumbra keeps on a light source, made on first use with every field present. */
 export function descriptorOf(source) {
   return (source.penumbra ??= { ...POINT });
@@ -29,7 +33,6 @@ export function descriptorOf(source) {
 /**
  * What the effects read of a light source. A source no kind has claimed is a point light.
  * - kind: "point" or a registered kind's id; sizeUnit: "px" or "deg", the unit of the bulb size
- * - state: the kind's state for the source's placeable, as it stands now
  * - hardShape: the polygon Foundry's walls cut, whether or not a wider one is drawn in its place
  * - cutBy: how many door panels cut the hard shape (light/hard-cut.js)
  * - floor: the elevation the kind's shadows fall on, or null for the light's own floor
@@ -39,23 +42,22 @@ export function descriptorOf(source) {
  */
 export function describeLight(source) {
   const own = source.penumbra ?? POINT;
-  const kind = definitions.get(own.kind);
-  if (!kind && own.kind !== "point") throw new Error(`${MODULE_ID} | a light source names the kind "${own.kind}", which is not registered`);
+  const kind = own.kind === "point" ? POINT_KIND : definitions.get(own.kind);
+  if (!kind) throw new Error(`${MODULE_ID} | a light source names the kind "${own.kind}", which is not registered`);
   return {
     kind: own.kind,
-    sizeUnit: kind?.sizeUnit ?? "px",
-    state: kind ? kindState(source.object, kind.id) : null,
+    sizeUnit: kind.sizeUnit,
     hardShape: own.hardShape ?? source.shape ?? null,
     cutBy: own.cutBy,
-    floor: kind?.floor ? kind.floor(source) : null,
+    floor: kind.floor ? kind.floor(source) : null,
     reach: own.reach,
     lowShadows: own.lowShadows,
     segments: own.segments,
     goboBase: own.goboBase,
-    softSpec: kind?.softSpec ? (base, cfg) => kind.softSpec(source, base, cfg) : null,
-    clipShape: kind?.clipShape ? points => kind.clipShape(source, points) : null,
-    pool: kind?.pool ? () => kind.pool(source) : null,
-    potential: kind?.potential ?? null,
-    potentialUniforms: kind?.potentialUniforms ? () => kind.potentialUniforms(source) : null
+    softSpec: bound(kind.softSpec, source),
+    clipShape: bound(kind.clipShape, source),
+    pool: bound(kind.pool, source),
+    potential: kind.potential ?? null,
+    potentialUniforms: bound(kind.potentialUniforms, source)
   };
 }

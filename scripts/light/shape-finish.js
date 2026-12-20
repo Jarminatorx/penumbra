@@ -6,7 +6,10 @@ import { maskService } from "./mask-service.js";
 
 const finishers = [];
 
-/** Run `fn(source)` each time a light source's hard shape has been built. Returns a function that takes `fn` out. */
+/**
+ * Run `fn(source, soft)` each time a light source's hard shape has been built; `soft` is the mask service's answer
+ * for the source. Returns a function that takes `fn` out.
+ */
 export function onShapesFinished(fn) {
   finishers.push(fn);
   return () => {
@@ -24,11 +27,12 @@ export function finishShapes(source, { stopsAtLightEdges = false } = {}) {
   const own = descriptorOf(source);
   own.hardShape = null;
   own.cutBy = 0;
-  if (!stopsAtLightEdges && source.shape?.points?.length >= 6 && !maskService().isSoft(source)) {
+  const soft = Boolean(source.shape) && maskService().isSoft(source);
+  if (!soft && !stopsAtLightEdges && source.shape?.points?.length >= 6) {
     try { own.cutBy = cutHardShape(source); }
     catch (err) { errorOnce("light.hardCut", "a light's shape couldn't be cut by door panels; it shines through them", err); }
   }
-  for (const fn of finishers) fn(source);
+  for (const fn of finishers) fn(source, soft);
 }
 
 let installed = false;

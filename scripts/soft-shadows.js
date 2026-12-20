@@ -1140,7 +1140,7 @@ function patchFieldOutline() {
  * give the light its wide "lit" shape (drawn and seen everywhere in range; the
  * mask does the shadowing) and its detection shape.
  */
-function finishShapes(source) {
+function finishShapes(source, soft) {
   const st = (source[KEY] ??= {});
   st.hardShape = null;
   st.detectShape = null;
@@ -1148,7 +1148,7 @@ function finishShapes(source) {
   st.shapeInfo = "hard";
   st.sweeps = null;
   st.spec = null;
-  if (source.shape && shouldSoften(source)) {
+  if (soft) {
     try {
       const t0 = performance.now();
       const hard = source.shape, light = describeLight(source);
