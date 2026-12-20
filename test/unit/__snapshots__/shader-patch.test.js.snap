@@ -1,589 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`the class each deriver builds > goboShaderFor > a class with _createFragmentShader > its fragment source, on the path the base used 1`] = `
-"precision mediump float;
-uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
-varying vec2 vUvs;
-vec3 computedBackgroundColor;
-«goboGlsl(texture2D)»
-void main() {
-  computedBackgroundColor = uBg;
-  vec3 finalColor = uCol;
-  float depth = uDepth;
-  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);
-
-#ifdef PENUMBRA_SOFT
-  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
-#else
-  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
-#endif
-}"
-`;
-
-exports[`the class each deriver builds > goboShaderFor > a class with _createFragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
-[
-  "pnGobo",
-  "pnGoboA",
-  "pnGoboB",
-  "pnGoboBulb",
-  "pnGoboCoreZ",
-  "pnGoboCut",
-  "pnGoboFar",
-  "pnGoboFarK",
-  "pnGoboFarOn",
-  "pnGoboFlow",
-  "pnGoboFx",
-  "pnGoboFxA",
-  "pnGoboFxB",
-  "pnGoboFxC",
-  "pnGoboFxD",
-  "pnGoboFxTile",
-  "pnGoboHw",
-  "pnGoboMean",
-  "pnGoboMode",
-  "pnGoboMove",
-  "pnGoboNear",
-  "pnGoboOmni",
-  "pnGoboOn",
-  "pnGoboP",
-  "pnGoboPolar",
-  "pnGoboTile",
-  "ratio",
-]
-`;
-
-exports[`the class each deriver builds > goboShaderFor > a class with fragmentShader > its fragment source, on the path the base used 1`] = `
-"precision mediump float;
-uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
-varying vec2 vUvs;
-vec3 computedBackgroundColor;
-«goboGlsl(texture2D)»
-void main() {
-  computedBackgroundColor = uBg;
-  vec3 finalColor = uCol;
-  float depth = uDepth;
-  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);
-
-#ifdef PENUMBRA_SOFT
-  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
-#else
-  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
-#endif
-}"
-`;
-
-exports[`the class each deriver builds > goboShaderFor > a class with fragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
-[
-  "pnGobo",
-  "pnGoboA",
-  "pnGoboB",
-  "pnGoboBulb",
-  "pnGoboCoreZ",
-  "pnGoboCut",
-  "pnGoboFar",
-  "pnGoboFarK",
-  "pnGoboFarOn",
-  "pnGoboFlow",
-  "pnGoboFx",
-  "pnGoboFxA",
-  "pnGoboFxB",
-  "pnGoboFxC",
-  "pnGoboFxD",
-  "pnGoboFxTile",
-  "pnGoboHw",
-  "pnGoboMean",
-  "pnGoboMode",
-  "pnGoboMove",
-  "pnGoboNear",
-  "pnGoboOmni",
-  "pnGoboOn",
-  "pnGoboP",
-  "pnGoboPolar",
-  "pnGoboTile",
-  "ratio",
-]
-`;
-
-exports[`the class each deriver builds > goboShaderFor > a source it cannot patch: the base class, and what it records 1`] = `
-{
-  "failures": {
-    "gobo": {
-      "NoSource": "no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
-      "NoUvs": "unexpected fragment source (via _createFragmentShader)",
-      "Throws": "Error: boom",
-    },
-  },
-  "warnings": [
-    "penumbra | shader-patch | NoUvs keeps its own shader, without gobo: unexpected fragment source (via _createFragmentShader)",
-    "penumbra | shader-patch | NoSource keeps its own shader, without gobo: no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
-    "penumbra | shader-patch | Throws keeps its own shader, without gobo: Error: boom Error: boom",
-  ],
-}
-`;
-
-exports[`the class each deriver builds > maskShaderFor > a class with _createFragmentShader > its fragment source, on the path the base used 1`] = `
-"precision mediump float;
-uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
-varying vec2 vUvs;
-vec3 computedBackgroundColor;
-
-#define PENUMBRA_SOFT 1
-uniform sampler2D penumbraMask;
-uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
-uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
-float penumbraLit(vec2 uv) {
-  if (penumbraEnabled < 0.5) return 1.0;
-  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
-  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
-  vec4 m = texture2D(penumbraMask, q);
-  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
-}
-float penumbraVisibility(vec2 uv) {
-  if (penumbraEnabled < 0.5) return 1.0;
-  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
-  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
-  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
-  // (that share is light coming round a wall; a sealed room has no way round).
-  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
-  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
-  return v * (1.0 - texture2D(penumbraMask, q).b);
-}
-
-uniform float penumbraTintCut;
-uniform float penumbraAdd;   // 0: as core; > 0: drawn as the light's companion, its share × this
-uniform float penumbraLevelCut; // 0.50: the light's part above the darkness × (1 − this) (Brightness on its curve; 0 = core)
-uniform float penumbraExpo;  // 0.50.32: > 0: drawn into the overexposure's sum (exposure.js): its shape × this, in every channel
-vec3 penumbraMix(vec3 bg, vec3 c, float d) {
-  if (penumbraExpo > 0.0) return vec3(clamp(d * max(c.r, max(c.g, c.b)), 0.0, 1.0) * penumbraExpo);
-  vec3 m = bg + (mix(bg, c, d) - bg) * (1.0 - penumbraLevelCut);
-  if (penumbraAdd <= 0.0) return m;
-  return clamp(max(m - bg, vec3(0.0)) / max(vec3(1.0) - bg, vec3(1e-3)), 0.0, 1.0) * penumbraAdd;
-}
-
-void main() {
-  computedBackgroundColor = uBg;
-  vec3 finalColor = uCol;
-  float depth = uDepth;
-  gl_FragColor = vec4(penumbraMix(computedBackgroundColor, finalColor, depth), 1.0);
-
-  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
-  gl_FragColor *= penumbraVisibility(vUvs);
-  if (penumbraExpo > 0.0) gl_FragColor.a = gl_FragColor.r;
-}"
-`;
-
-exports[`the class each deriver builds > maskShaderFor > a class with _createFragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
-[
-  "penumbraAdd",
-  "penumbraEnabled",
-  "penumbraExpo",
-  "penumbraLevelCut",
-  "penumbraMask",
-  "penumbraRect",
-  "penumbraTintCut",
-  "ratio",
-]
-`;
-
-exports[`the class each deriver builds > maskShaderFor > a class with fragmentShader > its fragment source, on the path the base used 1`] = `
-"precision mediump float;
-uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
-varying vec2 vUvs;
-vec3 computedBackgroundColor;
-
-#define PENUMBRA_SOFT 1
-uniform sampler2D penumbraMask;
-uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
-uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
-float penumbraLit(vec2 uv) {
-  if (penumbraEnabled < 0.5) return 1.0;
-  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
-  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
-  vec4 m = texture2D(penumbraMask, q);
-  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
-}
-float penumbraVisibility(vec2 uv) {
-  if (penumbraEnabled < 0.5) return 1.0;
-  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
-  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
-  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
-  // (that share is light coming round a wall; a sealed room has no way round).
-  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
-  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
-  return v * (1.0 - texture2D(penumbraMask, q).b);
-}
-
-uniform float penumbraTintCut;
-uniform float penumbraAdd;   // 0: as core; > 0: drawn as the light's companion, its share × this
-uniform float penumbraLevelCut; // 0.50: the light's part above the darkness × (1 − this) (Brightness on its curve; 0 = core)
-uniform float penumbraExpo;  // 0.50.32: > 0: drawn into the overexposure's sum (exposure.js): its shape × this, in every channel
-vec3 penumbraMix(vec3 bg, vec3 c, float d) {
-  if (penumbraExpo > 0.0) return vec3(clamp(d * max(c.r, max(c.g, c.b)), 0.0, 1.0) * penumbraExpo);
-  vec3 m = bg + (mix(bg, c, d) - bg) * (1.0 - penumbraLevelCut);
-  if (penumbraAdd <= 0.0) return m;
-  return clamp(max(m - bg, vec3(0.0)) / max(vec3(1.0) - bg, vec3(1e-3)), 0.0, 1.0) * penumbraAdd;
-}
-
-void main() {
-  computedBackgroundColor = uBg;
-  vec3 finalColor = uCol;
-  float depth = uDepth;
-  gl_FragColor = vec4(penumbraMix(computedBackgroundColor, finalColor, depth), 1.0);
-
-  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
-  gl_FragColor *= penumbraVisibility(vUvs);
-  if (penumbraExpo > 0.0) gl_FragColor.a = gl_FragColor.r;
-}"
-`;
-
-exports[`the class each deriver builds > maskShaderFor > a class with fragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
-[
-  "penumbraAdd",
-  "penumbraEnabled",
-  "penumbraExpo",
-  "penumbraLevelCut",
-  "penumbraMask",
-  "penumbraRect",
-  "penumbraTintCut",
-  "ratio",
-]
-`;
-
-exports[`the class each deriver builds > maskShaderFor > a source it cannot patch: the base class, and what it records 1`] = `
-{
-  "failures": {
-    "mask": {
-      "NoSource": "no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
-      "NoUvs": "unexpected fragment source (via _createFragmentShader)",
-      "Throws": "Error: boom",
-    },
-  },
-  "warnings": [
-    "penumbra | shader-patch | NoUvs keeps its own shader, without mask: unexpected fragment source (via _createFragmentShader)",
-    "penumbra | shader-patch | NoSource keeps its own shader, without mask: no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
-    "penumbra | shader-patch | Throws keeps its own shader, without mask: Error: boom Error: boom",
-  ],
-}
-`;
-
-exports[`the class each deriver builds > projectedShaderFor > a class with _createFragmentShader > its fragment source, on the path the base used 1`] = `
-"precision mediump float;
-uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
-varying vec2 vUvs;
-uniform float pnProjOn;
-uniform vec4 pnProjA;
-uniform vec2 pnProjB;
-vec2 pnUvs;
-
-vec3 computedBackgroundColor;
-«goboGlsl(texture2D)»
-void main() {
-  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
-  computedBackgroundColor = uBg;
-  vec3 finalColor = uCol;
-  float depth = uDepth;
-  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);
-
-#ifdef PENUMBRA_SOFT
-  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
-#else
-  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
-#endif
-}"
-`;
-
-exports[`the class each deriver builds > projectedShaderFor > a class with _createFragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
-[
-  "pnGobo",
-  "pnGoboA",
-  "pnGoboB",
-  "pnGoboBulb",
-  "pnGoboCoreZ",
-  "pnGoboCut",
-  "pnGoboFar",
-  "pnGoboFarK",
-  "pnGoboFarOn",
-  "pnGoboFlow",
-  "pnGoboFx",
-  "pnGoboFxA",
-  "pnGoboFxB",
-  "pnGoboFxC",
-  "pnGoboFxD",
-  "pnGoboFxTile",
-  "pnGoboHw",
-  "pnGoboMean",
-  "pnGoboMode",
-  "pnGoboMove",
-  "pnGoboNear",
-  "pnGoboOmni",
-  "pnGoboOn",
-  "pnGoboP",
-  "pnGoboPolar",
-  "pnGoboTile",
-  "pnProjA",
-  "pnProjB",
-  "pnProjOn",
-  "ratio",
-]
-`;
-
-exports[`the class each deriver builds > projectedShaderFor > a class with fragmentShader > its fragment source, on the path the base used 1`] = `
-"precision mediump float;
-uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
-varying vec2 vUvs;
-uniform float pnProjOn;
-uniform vec4 pnProjA;
-uniform vec2 pnProjB;
-vec2 pnUvs;
-
-vec3 computedBackgroundColor;
-«goboGlsl(texture2D)»
-void main() {
-  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
-  computedBackgroundColor = uBg;
-  vec3 finalColor = uCol;
-  float depth = uDepth;
-  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);
-
-#ifdef PENUMBRA_SOFT
-  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
-#else
-  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
-#endif
-}"
-`;
-
-exports[`the class each deriver builds > projectedShaderFor > a class with fragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
-[
-  "pnGobo",
-  "pnGoboA",
-  "pnGoboB",
-  "pnGoboBulb",
-  "pnGoboCoreZ",
-  "pnGoboCut",
-  "pnGoboFar",
-  "pnGoboFarK",
-  "pnGoboFarOn",
-  "pnGoboFlow",
-  "pnGoboFx",
-  "pnGoboFxA",
-  "pnGoboFxB",
-  "pnGoboFxC",
-  "pnGoboFxD",
-  "pnGoboFxTile",
-  "pnGoboHw",
-  "pnGoboMean",
-  "pnGoboMode",
-  "pnGoboMove",
-  "pnGoboNear",
-  "pnGoboOmni",
-  "pnGoboOn",
-  "pnGoboP",
-  "pnGoboPolar",
-  "pnGoboTile",
-  "pnProjA",
-  "pnProjB",
-  "pnProjOn",
-  "ratio",
-]
-`;
-
-exports[`the class each deriver builds > projectedShaderFor > a source it cannot patch: the base class, and what it records 1`] = `
-{
-  "failures": {
-    "gobo": {
-      "NoSource": "no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
-      "NoUvs": "unexpected fragment source (via _createFragmentShader)",
-      "Throws": "Error: boom",
-    },
-    "projection": {
-      "NoSource": "no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
-      "NoUvs": "unexpected fragment source (via _createFragmentShader)",
-      "Throws": "Error: boom",
-    },
-  },
-  "warnings": [
-    "penumbra | shader-patch | NoUvs keeps its own shader, without projection, gobo: unexpected fragment source (via _createFragmentShader)",
-    "penumbra | shader-patch | NoSource keeps its own shader, without projection, gobo: no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
-    "penumbra | shader-patch | Throws keeps its own shader, without projection, gobo: Error: boom Error: boom",
-  ],
-}
-`;
-
-exports[`the class each deriver builds > spotShaderFor > a class with _createFragmentShader > its fragment source, on the path the base used 1`] = `
-"precision mediump float;
-uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
-varying vec2 vUvs;
-uniform float pnProjOn;
-uniform vec4 pnProjA;
-uniform vec2 pnProjB;
-vec2 pnUvs;
-
-vec3 computedBackgroundColor;
-«goboGlsl(texture2D)»
-«SPOT_GLSL»
-void main() {
-  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
-  computedBackgroundColor = uBg;
-  vec3 finalColor = uCol;
-  float depth = uDepth;
-  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);
-
-#ifdef PENUMBRA_SOFT
-  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
-#else
-  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
-#endif
-
-  gl_FragColor *= penumbraSpot(vUvs);
-}"
-`;
-
-exports[`the class each deriver builds > spotShaderFor > a class with _createFragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
-[
-  "pnGobo",
-  "pnGoboA",
-  "pnGoboB",
-  "pnGoboBulb",
-  "pnGoboCoreZ",
-  "pnGoboCut",
-  "pnGoboFar",
-  "pnGoboFarK",
-  "pnGoboFarOn",
-  "pnGoboFlow",
-  "pnGoboFx",
-  "pnGoboFxA",
-  "pnGoboFxB",
-  "pnGoboFxC",
-  "pnGoboFxD",
-  "pnGoboFxTile",
-  "pnGoboHw",
-  "pnGoboMean",
-  "pnGoboMode",
-  "pnGoboMove",
-  "pnGoboNear",
-  "pnGoboOmni",
-  "pnGoboOn",
-  "pnGoboP",
-  "pnGoboPolar",
-  "pnGoboTile",
-  "pnProjA",
-  "pnProjB",
-  "pnProjOn",
-  "ratio",
-  "spotAxis",
-  "spotCosInner",
-  "spotCosOuter",
-  "spotDropoff",
-  "spotEnabled",
-  "spotFalloff",
-  "spotLight",
-  "spotRange",
-  "spotTargetDist",
-]
-`;
-
-exports[`the class each deriver builds > spotShaderFor > a class with fragmentShader > its fragment source, on the path the base used 1`] = `
-"precision mediump float;
-uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
-varying vec2 vUvs;
-uniform float pnProjOn;
-uniform vec4 pnProjA;
-uniform vec2 pnProjB;
-vec2 pnUvs;
-
-vec3 computedBackgroundColor;
-«goboGlsl(texture2D)»
-«SPOT_GLSL»
-void main() {
-  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
-  computedBackgroundColor = uBg;
-  vec3 finalColor = uCol;
-  float depth = uDepth;
-  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);
-
-#ifdef PENUMBRA_SOFT
-  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
-#else
-  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
-#endif
-
-  gl_FragColor *= penumbraSpot(vUvs);
-}"
-`;
-
-exports[`the class each deriver builds > spotShaderFor > a class with fragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
-[
-  "pnGobo",
-  "pnGoboA",
-  "pnGoboB",
-  "pnGoboBulb",
-  "pnGoboCoreZ",
-  "pnGoboCut",
-  "pnGoboFar",
-  "pnGoboFarK",
-  "pnGoboFarOn",
-  "pnGoboFlow",
-  "pnGoboFx",
-  "pnGoboFxA",
-  "pnGoboFxB",
-  "pnGoboFxC",
-  "pnGoboFxD",
-  "pnGoboFxTile",
-  "pnGoboHw",
-  "pnGoboMean",
-  "pnGoboMode",
-  "pnGoboMove",
-  "pnGoboNear",
-  "pnGoboOmni",
-  "pnGoboOn",
-  "pnGoboP",
-  "pnGoboPolar",
-  "pnGoboTile",
-  "pnProjA",
-  "pnProjB",
-  "pnProjOn",
-  "ratio",
-  "spotAxis",
-  "spotCosInner",
-  "spotCosOuter",
-  "spotDropoff",
-  "spotEnabled",
-  "spotFalloff",
-  "spotLight",
-  "spotRange",
-  "spotTargetDist",
-]
-`;
-
-exports[`the class each deriver builds > spotShaderFor > a source it cannot patch: the base class, and what it records 1`] = `
-{
-  "failures": {
-    "gobo": {
-      "NoSource": "no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
-      "NoUvs": "unexpected fragment source (via _createFragmentShader)",
-      "Throws": "Error: boom",
-    },
-    "projection": {
-      "NoSource": "no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
-      "NoUvs": "unexpected fragment source (via _createFragmentShader)",
-      "Throws": "Error: boom",
-    },
-    "spot": {
-      "NoSource": "no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
-      "NoUvs": "unexpected fragment source (via _createFragmentShader)",
-      "Throws": "Error: boom",
-    },
-  },
-  "warnings": [
-    "penumbra | shader-patch | NoUvs keeps its own shader, without projection, gobo, spot: unexpected fragment source (via _createFragmentShader)",
-    "penumbra | shader-patch | NoSource keeps its own shader, without projection, gobo, spot: no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
-    "penumbra | shader-patch | Throws keeps its own shader, without projection, gobo, spot: Error: boom Error: boom",
-  ],
-}
-`;
-
-exports[`the injectors, each on its own > injectGobo > GLSL 100 1`] = `
+exports[`each patch on its own > gobo > GLSL 100 1`] = `
 "precision mediump float;
 varying vec2 vUvs;
 uniform float ratio;
@@ -601,7 +18,7 @@ void main() {
 }"
 `;
 
-exports[`the injectors, each on its own > injectGobo > GLSL 100, Foundry's illumination mix 1`] = `
+exports[`each patch on its own > gobo > GLSL 100, Foundry's illumination mix 1`] = `
 "precision mediump float;
 uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
 varying vec2 vUvs;
@@ -621,7 +38,7 @@ void main() {
 }"
 `;
 
-exports[`the injectors, each on its own > injectGobo > GLSL 100, a helper above main() reads vUvs 1`] = `
+exports[`each patch on its own > gobo > GLSL 100, a helper above main() reads vUvs 1`] = `
 "precision mediump float;
 varying vec2 vUvs;
 uniform float time;
@@ -639,7 +56,7 @@ void main(void) {
 }"
 `;
 
-exports[`the injectors, each on its own > injectGobo > GLSL 300 es 1`] = `
+exports[`each patch on its own > gobo > GLSL 300 es 1`] = `
 "#version 300 es
 precision mediump float;
 in vec2 vUvs;
@@ -654,7 +71,7 @@ void main() { fragColor = vec4(vUvs, 0.0, 1.0);
 }"
 `;
 
-exports[`the injectors, each on its own > injectGobo > GLSL 300 es that names gl_FragColor in a comment 1`] = `
+exports[`each patch on its own > gobo > GLSL 300 es that names gl_FragColor in a comment 1`] = `
 "#version 300 es
 precision mediump float;
 in vec2 vUvs;
@@ -670,9 +87,9 @@ void main() { fragColor = vec4(1.0);
 }"
 `;
 
-exports[`the injectors, each on its own > injectGobo > GLSL 300 es with no out declaration 1`] = `null`;
+exports[`each patch on its own > gobo > GLSL 300 es with no out declaration 1`] = `null`;
 
-exports[`the injectors, each on its own > injectGobo > GLSL 300 es, a qualified declaration and output 1`] = `
+exports[`each patch on its own > gobo > GLSL 300 es, a qualified declaration and output 1`] = `
 "#version 300 es
 precision mediump float;
 in highp vec2 vUvs;
@@ -687,17 +104,17 @@ void main() { outColor = vec4(1.0);
 }"
 `;
 
-exports[`the injectors, each on its own > injectGobo > main() never closes 1`] = `null`;
+exports[`each patch on its own > gobo > main() never closes 1`] = `null`;
 
-exports[`the injectors, each on its own > injectGobo > no main() 1`] = `null`;
+exports[`each patch on its own > gobo > no main() 1`] = `null`;
 
-exports[`the injectors, each on its own > injectGobo > no source 1`] = `null`;
+exports[`each patch on its own > gobo > no source 1`] = `null`;
 
-exports[`the injectors, each on its own > injectGobo > no vUvs 1`] = `null`;
+exports[`each patch on its own > gobo > no vUvs 1`] = `null`;
 
-exports[`the injectors, each on its own > injectGobo > vUvs named but never declared 1`] = `null`;
+exports[`each patch on its own > gobo > vUvs named but never declared 1`] = `null`;
 
-exports[`the injectors, each on its own > injectMask > GLSL 100 1`] = `
+exports[`each patch on its own > mask > GLSL 100 1`] = `
 "precision mediump float;
 varying vec2 vUvs;
 uniform float ratio;
@@ -735,7 +152,7 @@ void main() {
 }"
 `;
 
-exports[`the injectors, each on its own > injectMask > GLSL 100, Foundry's illumination mix 1`] = `
+exports[`each patch on its own > mask > GLSL 100, Foundry's illumination mix 1`] = `
 "precision mediump float;
 uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
 varying vec2 vUvs;
@@ -786,7 +203,7 @@ void main() {
 }"
 `;
 
-exports[`the injectors, each on its own > injectMask > GLSL 100, a helper above main() reads vUvs 1`] = `
+exports[`each patch on its own > mask > GLSL 100, a helper above main() reads vUvs 1`] = `
 "precision mediump float;
 varying vec2 vUvs;
 uniform float time;
@@ -824,7 +241,7 @@ void main(void) {
 }"
 `;
 
-exports[`the injectors, each on its own > injectMask > GLSL 300 es 1`] = `
+exports[`each patch on its own > mask > GLSL 300 es 1`] = `
 "#version 300 es
 precision mediump float;
 in vec2 vUvs;
@@ -859,7 +276,7 @@ void main() { fragColor = vec4(vUvs, 0.0, 1.0);
 }"
 `;
 
-exports[`the injectors, each on its own > injectMask > GLSL 300 es that names gl_FragColor in a comment 1`] = `
+exports[`each patch on its own > mask > GLSL 300 es that names gl_FragColor in a comment 1`] = `
 "#version 300 es
 precision mediump float;
 in vec2 vUvs;
@@ -895,9 +312,9 @@ void main() { fragColor = vec4(1.0);
 }"
 `;
 
-exports[`the injectors, each on its own > injectMask > GLSL 300 es with no out declaration 1`] = `null`;
+exports[`each patch on its own > mask > GLSL 300 es with no out declaration 1`] = `null`;
 
-exports[`the injectors, each on its own > injectMask > GLSL 300 es, a qualified declaration and output 1`] = `
+exports[`each patch on its own > mask > GLSL 300 es, a qualified declaration and output 1`] = `
 "#version 300 es
 precision mediump float;
 in highp vec2 vUvs;
@@ -932,107 +349,125 @@ void main() { outColor = vec4(1.0);
 }"
 `;
 
-exports[`the injectors, each on its own > injectMask > main() never closes 1`] = `null`;
+exports[`each patch on its own > mask > main() never closes 1`] = `null`;
 
-exports[`the injectors, each on its own > injectMask > no main() 1`] = `null`;
+exports[`each patch on its own > mask > no main() 1`] = `null`;
 
-exports[`the injectors, each on its own > injectMask > no source 1`] = `null`;
+exports[`each patch on its own > mask > no source 1`] = `null`;
 
-exports[`the injectors, each on its own > injectMask > no vUvs 1`] = `null`;
+exports[`each patch on its own > mask > no vUvs 1`] = `null`;
 
-exports[`the injectors, each on its own > injectMask > vUvs named but never declared 1`] = `null`;
+exports[`each patch on its own > mask > vUvs named but never declared 1`] = `null`;
 
-exports[`the injectors, each on its own > injectSpot > GLSL 100 1`] = `
+exports[`each patch on its own > projection > GLSL 100 1`] = `
 "precision mediump float;
 varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
 uniform float ratio;
-«SPOT_GLSL»
 void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
   vec3 finalColor = vec3(ratio);
   if (ratio < 0.0) { finalColor = vec3(0.5); }
   gl_FragColor = vec4(finalColor, 1.0);
-
-  gl_FragColor *= penumbraSpot(vUvs);
 }"
 `;
 
-exports[`the injectors, each on its own > injectSpot > GLSL 100, Foundry's illumination mix 1`] = `
+exports[`each patch on its own > projection > GLSL 100, Foundry's illumination mix 1`] = `
 "precision mediump float;
 uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
 varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
 vec3 computedBackgroundColor;
-«SPOT_GLSL»
 void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
   computedBackgroundColor = uBg;
   vec3 finalColor = uCol;
   float depth = uDepth;
   gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);
-
-  gl_FragColor *= penumbraSpot(vUvs);
 }"
 `;
 
-exports[`the injectors, each on its own > injectSpot > GLSL 100, a helper above main() reads vUvs 1`] = `
+exports[`each patch on its own > projection > GLSL 100, a helper above main() reads vUvs 1`] = `
 "precision mediump float;
 varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
 uniform float time;
-vec2 where() { return vUvs; }
-«SPOT_GLSL»
+vec2 where() { return pnUvs; }
 void main(void) {
-  float dist = distance(vUvs, vec2(0.5)) * 2.0;
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
+  float dist = distance(pnUvs, vec2(0.5)) * 2.0;
   gl_FragColor = vec4(where(), dist * time, 1.0);
-
-  gl_FragColor *= penumbraSpot(vUvs);
 }"
 `;
 
-exports[`the injectors, each on its own > injectSpot > GLSL 300 es 1`] = `
+exports[`each patch on its own > projection > GLSL 300 es 1`] = `
 "#version 300 es
 precision mediump float;
 in vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
 out vec4 fragColor;
-«SPOT_GLSL»
-void main() { fragColor = vec4(vUvs, 0.0, 1.0); 
-  fragColor *= penumbraSpot(vUvs);
-}"
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; fragColor = vec4(pnUvs, 0.0, 1.0); }"
 `;
 
-exports[`the injectors, each on its own > injectSpot > GLSL 300 es that names gl_FragColor in a comment 1`] = `
+exports[`each patch on its own > projection > GLSL 300 es that names gl_FragColor in a comment 1`] = `
 "#version 300 es
 precision mediump float;
 in vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
 out vec4 fragColor;
 // was gl_FragColor
-«SPOT_GLSL»
-void main() { fragColor = vec4(1.0); 
-  fragColor *= penumbraSpot(vUvs);
-}"
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; fragColor = vec4(1.0); }"
 `;
 
-exports[`the injectors, each on its own > injectSpot > GLSL 300 es with no out declaration 1`] = `null`;
+exports[`each patch on its own > projection > GLSL 300 es with no out declaration 1`] = `null`;
 
-exports[`the injectors, each on its own > injectSpot > GLSL 300 es, a qualified declaration and output 1`] = `
+exports[`each patch on its own > projection > GLSL 300 es, a qualified declaration and output 1`] = `
 "#version 300 es
 precision mediump float;
 in highp vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
 out highp vec4 outColor;
-«SPOT_GLSL»
-void main() { outColor = vec4(1.0); 
-  outColor *= penumbraSpot(vUvs);
-}"
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; outColor = vec4(1.0); }"
 `;
 
-exports[`the injectors, each on its own > injectSpot > main() never closes 1`] = `null`;
+exports[`each patch on its own > projection > main() never closes 1`] = `null`;
 
-exports[`the injectors, each on its own > injectSpot > no main() 1`] = `null`;
+exports[`each patch on its own > projection > no main() 1`] = `null`;
 
-exports[`the injectors, each on its own > injectSpot > no source 1`] = `null`;
+exports[`each patch on its own > projection > no source 1`] = `null`;
 
-exports[`the injectors, each on its own > injectSpot > no vUvs 1`] = `null`;
+exports[`each patch on its own > projection > no vUvs 1`] = `null`;
 
-exports[`the injectors, each on its own > injectSpot > vUvs named but never declared 1`] = `null`;
+exports[`each patch on its own > projection > vUvs named but never declared 1`] = `null`;
 
-exports[`the injectors, each on its own > projectSource > GLSL 100 1`] = `
+exports[`each patch on its own > projection and gobo > GLSL 100 1`] = `
 "precision mediump float;
 varying vec2 vUvs;
 uniform float pnProjOn;
@@ -1056,7 +491,7 @@ void main() {
 }"
 `;
 
-exports[`the injectors, each on its own > projectSource > GLSL 100, Foundry's illumination mix 1`] = `
+exports[`each patch on its own > projection and gobo > GLSL 100, Foundry's illumination mix 1`] = `
 "precision mediump float;
 uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
 varying vec2 vUvs;
@@ -1082,7 +517,7 @@ void main() {
 }"
 `;
 
-exports[`the injectors, each on its own > projectSource > GLSL 100, a helper above main() reads vUvs 1`] = `
+exports[`each patch on its own > projection and gobo > GLSL 100, a helper above main() reads vUvs 1`] = `
 "precision mediump float;
 varying vec2 vUvs;
 uniform float pnProjOn;
@@ -1106,7 +541,7 @@ void main(void) {
 }"
 `;
 
-exports[`the injectors, each on its own > projectSource > GLSL 300 es 1`] = `
+exports[`each patch on its own > projection and gobo > GLSL 300 es 1`] = `
 "#version 300 es
 precision mediump float;
 in vec2 vUvs;
@@ -1127,7 +562,7 @@ void main() {
 }"
 `;
 
-exports[`the injectors, each on its own > projectSource > GLSL 300 es that names gl_FragColor in a comment 1`] = `
+exports[`each patch on its own > projection and gobo > GLSL 300 es that names gl_FragColor in a comment 1`] = `
 "#version 300 es
 precision mediump float;
 in vec2 vUvs;
@@ -1149,9 +584,9 @@ void main() {
 }"
 `;
 
-exports[`the injectors, each on its own > projectSource > GLSL 300 es with no out declaration 1`] = `null`;
+exports[`each patch on its own > projection and gobo > GLSL 300 es with no out declaration 1`] = `null`;
 
-exports[`the injectors, each on its own > projectSource > GLSL 300 es, a qualified declaration and output 1`] = `
+exports[`each patch on its own > projection and gobo > GLSL 300 es, a qualified declaration and output 1`] = `
 "#version 300 es
 precision mediump float;
 in highp vec2 vUvs;
@@ -1172,34 +607,115 @@ void main() {
 }"
 `;
 
-exports[`the injectors, each on its own > projectSource > main() never closes 1`] = `null`;
+exports[`each patch on its own > projection and gobo > main() never closes 1`] = `null`;
 
-exports[`the injectors, each on its own > projectSource > no main() 1`] = `null`;
+exports[`each patch on its own > projection and gobo > no main() 1`] = `null`;
 
-exports[`the injectors, each on its own > projectSource > no source 1`] = `null`;
+exports[`each patch on its own > projection and gobo > no source 1`] = `null`;
 
-exports[`the injectors, each on its own > projectSource > no vUvs 1`] = `null`;
+exports[`each patch on its own > projection and gobo > no vUvs 1`] = `null`;
 
-exports[`the injectors, each on its own > projectSource > vUvs named but never declared 1`] = `null`;
+exports[`each patch on its own > projection and gobo > vUvs named but never declared 1`] = `null`;
 
-exports[`the injectors, each on its own > projectUvs > GLSL 100 1`] = `
+exports[`each patch on its own > spot > GLSL 100 1`] = `
 "precision mediump float;
 varying vec2 vUvs;
-uniform float pnProjOn;
-uniform vec4 pnProjA;
-uniform vec2 pnProjB;
-vec2 pnUvs;
-
 uniform float ratio;
+«SPOT_GLSL»
 void main() {
-  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
   vec3 finalColor = vec3(ratio);
   if (ratio < 0.0) { finalColor = vec3(0.5); }
   gl_FragColor = vec4(finalColor, 1.0);
+
+  gl_FragColor *= penumbraSpot(vUvs);
 }"
 `;
 
-exports[`the injectors, each on its own > projectUvs > GLSL 100, Foundry's illumination mix 1`] = `
+exports[`each patch on its own > spot > GLSL 100, Foundry's illumination mix 1`] = `
+"precision mediump float;
+uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
+varying vec2 vUvs;
+vec3 computedBackgroundColor;
+«SPOT_GLSL»
+void main() {
+  computedBackgroundColor = uBg;
+  vec3 finalColor = uCol;
+  float depth = uDepth;
+  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);
+
+  gl_FragColor *= penumbraSpot(vUvs);
+}"
+`;
+
+exports[`each patch on its own > spot > GLSL 100, a helper above main() reads vUvs 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float time;
+vec2 where() { return vUvs; }
+«SPOT_GLSL»
+void main(void) {
+  float dist = distance(vUvs, vec2(0.5)) * 2.0;
+  gl_FragColor = vec4(where(), dist * time, 1.0);
+
+  gl_FragColor *= penumbraSpot(vUvs);
+}"
+`;
+
+exports[`each patch on its own > spot > GLSL 300 es 1`] = `
+"#version 300 es
+precision mediump float;
+in vec2 vUvs;
+out vec4 fragColor;
+«SPOT_GLSL»
+void main() { fragColor = vec4(vUvs, 0.0, 1.0); 
+  fragColor *= penumbraSpot(vUvs);
+}"
+`;
+
+exports[`each patch on its own > spot > GLSL 300 es that names gl_FragColor in a comment 1`] = `
+"#version 300 es
+precision mediump float;
+in vec2 vUvs;
+out vec4 fragColor;
+// was gl_FragColor
+«SPOT_GLSL»
+void main() { fragColor = vec4(1.0); 
+  fragColor *= penumbraSpot(vUvs);
+}"
+`;
+
+exports[`each patch on its own > spot > GLSL 300 es with no out declaration 1`] = `null`;
+
+exports[`each patch on its own > spot > GLSL 300 es, a qualified declaration and output 1`] = `
+"#version 300 es
+precision mediump float;
+in highp vec2 vUvs;
+out highp vec4 outColor;
+«SPOT_GLSL»
+void main() { outColor = vec4(1.0); 
+  outColor *= penumbraSpot(vUvs);
+}"
+`;
+
+exports[`each patch on its own > spot > main() never closes 1`] = `null`;
+
+exports[`each patch on its own > spot > no main() 1`] = `null`;
+
+exports[`each patch on its own > spot > no source 1`] = `null`;
+
+exports[`each patch on its own > spot > no vUvs 1`] = `null`;
+
+exports[`each patch on its own > spot > vUvs named but never declared 1`] = `null`;
+
+exports[`each patch on its own > the GLSL blocks the tokens stand for 1`] = `
+{
+  "«SPOT_GLSL»": "1143 chars, sha256 9d77aa2f23760e75",
+  "«goboGlsl(texture)»": "12751 chars, sha256 0d84119f45cdb6ab",
+  "«goboGlsl(texture2D)»": "12076 chars, sha256 1fc0fe63cdcc1053",
+}
+`;
+
+exports[`the class each request builds > Directional asks for projection and gobo > a class with _createFragmentShader > its fragment source, on the path the base used 1`] = `
 "precision mediump float;
 uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
 varying vec2 vUvs;
@@ -1209,92 +725,576 @@ uniform vec2 pnProjB;
 vec2 pnUvs;
 
 vec3 computedBackgroundColor;
+«goboGlsl(texture2D)»
 void main() {
   pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
   computedBackgroundColor = uBg;
   vec3 finalColor = uCol;
   float depth = uDepth;
   gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
 }"
 `;
 
-exports[`the injectors, each on its own > projectUvs > GLSL 100, a helper above main() reads vUvs 1`] = `
+exports[`the class each request builds > Directional asks for projection and gobo > a class with _createFragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
+[
+  "pnGobo",
+  "pnGoboA",
+  "pnGoboB",
+  "pnGoboBulb",
+  "pnGoboCoreZ",
+  "pnGoboCut",
+  "pnGoboFar",
+  "pnGoboFarK",
+  "pnGoboFarOn",
+  "pnGoboFlow",
+  "pnGoboFx",
+  "pnGoboFxA",
+  "pnGoboFxB",
+  "pnGoboFxC",
+  "pnGoboFxD",
+  "pnGoboFxTile",
+  "pnGoboHw",
+  "pnGoboMean",
+  "pnGoboMode",
+  "pnGoboMove",
+  "pnGoboNear",
+  "pnGoboOmni",
+  "pnGoboOn",
+  "pnGoboP",
+  "pnGoboPolar",
+  "pnGoboTile",
+  "pnProjA",
+  "pnProjB",
+  "pnProjOn",
+  "ratio",
+]
+`;
+
+exports[`the class each request builds > Directional asks for projection and gobo > a class with fragmentShader > its fragment source, on the path the base used 1`] = `
 "precision mediump float;
+uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
 varying vec2 vUvs;
 uniform float pnProjOn;
 uniform vec4 pnProjA;
 uniform vec2 pnProjB;
 vec2 pnUvs;
 
-uniform float time;
-vec2 where() { return pnUvs; }
-void main(void) {
+vec3 computedBackgroundColor;
+«goboGlsl(texture2D)»
+void main() {
   pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
-  float dist = distance(pnUvs, vec2(0.5)) * 2.0;
-  gl_FragColor = vec4(where(), dist * time, 1.0);
+  computedBackgroundColor = uBg;
+  vec3 finalColor = uCol;
+  float depth = uDepth;
+  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
 }"
 `;
 
-exports[`the injectors, each on its own > projectUvs > GLSL 300 es 1`] = `
-"#version 300 es
-precision mediump float;
-in vec2 vUvs;
-uniform float pnProjOn;
-uniform vec4 pnProjA;
-uniform vec2 pnProjB;
-vec2 pnUvs;
-
-out vec4 fragColor;
-void main() {
-  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; fragColor = vec4(pnUvs, 0.0, 1.0); }"
+exports[`the class each request builds > Directional asks for projection and gobo > a class with fragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
+[
+  "pnGobo",
+  "pnGoboA",
+  "pnGoboB",
+  "pnGoboBulb",
+  "pnGoboCoreZ",
+  "pnGoboCut",
+  "pnGoboFar",
+  "pnGoboFarK",
+  "pnGoboFarOn",
+  "pnGoboFlow",
+  "pnGoboFx",
+  "pnGoboFxA",
+  "pnGoboFxB",
+  "pnGoboFxC",
+  "pnGoboFxD",
+  "pnGoboFxTile",
+  "pnGoboHw",
+  "pnGoboMean",
+  "pnGoboMode",
+  "pnGoboMove",
+  "pnGoboNear",
+  "pnGoboOmni",
+  "pnGoboOn",
+  "pnGoboP",
+  "pnGoboPolar",
+  "pnGoboTile",
+  "pnProjA",
+  "pnProjB",
+  "pnProjOn",
+  "ratio",
+]
 `;
 
-exports[`the injectors, each on its own > projectUvs > GLSL 300 es that names gl_FragColor in a comment 1`] = `
-"#version 300 es
-precision mediump float;
-in vec2 vUvs;
-uniform float pnProjOn;
-uniform vec4 pnProjA;
-uniform vec2 pnProjB;
-vec2 pnUvs;
-
-out vec4 fragColor;
-// was gl_FragColor
-void main() {
-  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; fragColor = vec4(1.0); }"
-`;
-
-exports[`the injectors, each on its own > projectUvs > GLSL 300 es with no out declaration 1`] = `null`;
-
-exports[`the injectors, each on its own > projectUvs > GLSL 300 es, a qualified declaration and output 1`] = `
-"#version 300 es
-precision mediump float;
-in highp vec2 vUvs;
-uniform float pnProjOn;
-uniform vec4 pnProjA;
-uniform vec2 pnProjB;
-vec2 pnUvs;
-
-out highp vec4 outColor;
-void main() {
-  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; outColor = vec4(1.0); }"
-`;
-
-exports[`the injectors, each on its own > projectUvs > main() never closes 1`] = `null`;
-
-exports[`the injectors, each on its own > projectUvs > no main() 1`] = `null`;
-
-exports[`the injectors, each on its own > projectUvs > no source 1`] = `null`;
-
-exports[`the injectors, each on its own > projectUvs > no vUvs 1`] = `null`;
-
-exports[`the injectors, each on its own > projectUvs > vUvs named but never declared 1`] = `null`;
-
-exports[`the injectors, each on its own > the GLSL blocks the tokens stand for 1`] = `
+exports[`the class each request builds > Directional asks for projection and gobo > a source it cannot patch: the base class, and what it records 1`] = `
 {
-  "«SPOT_GLSL»": "1143 chars, sha256 9d77aa2f23760e75",
-  "«goboGlsl(texture)»": "12751 chars, sha256 0d84119f45cdb6ab",
-  "«goboGlsl(texture2D)»": "12076 chars, sha256 1fc0fe63cdcc1053",
+  "failures": {
+    "gobo": {
+      "NoSource": "no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
+      "NoUvs": "unexpected fragment source (via _createFragmentShader)",
+      "Throws": "Error: boom",
+    },
+    "projection": {
+      "NoSource": "no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
+      "NoUvs": "unexpected fragment source (via _createFragmentShader)",
+      "Throws": "Error: boom",
+    },
+  },
+  "warnings": [
+    "penumbra | shader-patch | NoUvs keeps its own shader, without projection, gobo: unexpected fragment source (via _createFragmentShader)",
+    "penumbra | shader-patch | NoSource keeps its own shader, without projection, gobo: no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
+    "penumbra | shader-patch | Throws keeps its own shader, without projection, gobo: Error: boom Error: boom",
+  ],
+}
+`;
+
+exports[`the class each request builds > Soft Shadows asks for mask > a class with _createFragmentShader > its fragment source, on the path the base used 1`] = `
+"precision mediump float;
+uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
+varying vec2 vUvs;
+vec3 computedBackgroundColor;
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = texture2D(penumbraMask, q);
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
+  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
+  // (that share is light coming round a wall; a sealed room has no way round).
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
+  return v * (1.0 - texture2D(penumbraMask, q).b);
+}
+
+uniform float penumbraTintCut;
+uniform float penumbraAdd;   // 0: as core; > 0: drawn as the light's companion, its share × this
+uniform float penumbraLevelCut; // 0.50: the light's part above the darkness × (1 − this) (Brightness on its curve; 0 = core)
+uniform float penumbraExpo;  // 0.50.32: > 0: drawn into the overexposure's sum (exposure.js): its shape × this, in every channel
+vec3 penumbraMix(vec3 bg, vec3 c, float d) {
+  if (penumbraExpo > 0.0) return vec3(clamp(d * max(c.r, max(c.g, c.b)), 0.0, 1.0) * penumbraExpo);
+  vec3 m = bg + (mix(bg, c, d) - bg) * (1.0 - penumbraLevelCut);
+  if (penumbraAdd <= 0.0) return m;
+  return clamp(max(m - bg, vec3(0.0)) / max(vec3(1.0) - bg, vec3(1e-3)), 0.0, 1.0) * penumbraAdd;
+}
+
+void main() {
+  computedBackgroundColor = uBg;
+  vec3 finalColor = uCol;
+  float depth = uDepth;
+  gl_FragColor = vec4(penumbraMix(computedBackgroundColor, finalColor, depth), 1.0);
+
+  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
+  gl_FragColor *= penumbraVisibility(vUvs);
+  if (penumbraExpo > 0.0) gl_FragColor.a = gl_FragColor.r;
+}"
+`;
+
+exports[`the class each request builds > Soft Shadows asks for mask > a class with _createFragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
+[
+  "penumbraAdd",
+  "penumbraEnabled",
+  "penumbraExpo",
+  "penumbraLevelCut",
+  "penumbraMask",
+  "penumbraRect",
+  "penumbraTintCut",
+  "ratio",
+]
+`;
+
+exports[`the class each request builds > Soft Shadows asks for mask > a class with fragmentShader > its fragment source, on the path the base used 1`] = `
+"precision mediump float;
+uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
+varying vec2 vUvs;
+vec3 computedBackgroundColor;
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = texture2D(penumbraMask, q);
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
+  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
+  // (that share is light coming round a wall; a sealed room has no way round).
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
+  return v * (1.0 - texture2D(penumbraMask, q).b);
+}
+
+uniform float penumbraTintCut;
+uniform float penumbraAdd;   // 0: as core; > 0: drawn as the light's companion, its share × this
+uniform float penumbraLevelCut; // 0.50: the light's part above the darkness × (1 − this) (Brightness on its curve; 0 = core)
+uniform float penumbraExpo;  // 0.50.32: > 0: drawn into the overexposure's sum (exposure.js): its shape × this, in every channel
+vec3 penumbraMix(vec3 bg, vec3 c, float d) {
+  if (penumbraExpo > 0.0) return vec3(clamp(d * max(c.r, max(c.g, c.b)), 0.0, 1.0) * penumbraExpo);
+  vec3 m = bg + (mix(bg, c, d) - bg) * (1.0 - penumbraLevelCut);
+  if (penumbraAdd <= 0.0) return m;
+  return clamp(max(m - bg, vec3(0.0)) / max(vec3(1.0) - bg, vec3(1e-3)), 0.0, 1.0) * penumbraAdd;
+}
+
+void main() {
+  computedBackgroundColor = uBg;
+  vec3 finalColor = uCol;
+  float depth = uDepth;
+  gl_FragColor = vec4(penumbraMix(computedBackgroundColor, finalColor, depth), 1.0);
+
+  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
+  gl_FragColor *= penumbraVisibility(vUvs);
+  if (penumbraExpo > 0.0) gl_FragColor.a = gl_FragColor.r;
+}"
+`;
+
+exports[`the class each request builds > Soft Shadows asks for mask > a class with fragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
+[
+  "penumbraAdd",
+  "penumbraEnabled",
+  "penumbraExpo",
+  "penumbraLevelCut",
+  "penumbraMask",
+  "penumbraRect",
+  "penumbraTintCut",
+  "ratio",
+]
+`;
+
+exports[`the class each request builds > Soft Shadows asks for mask > a source it cannot patch: the base class, and what it records 1`] = `
+{
+  "failures": {
+    "mask": {
+      "NoSource": "no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
+      "NoUvs": "unexpected fragment source (via _createFragmentShader)",
+      "Throws": "Error: boom",
+    },
+  },
+  "warnings": [
+    "penumbra | shader-patch | NoUvs keeps its own shader, without mask: unexpected fragment source (via _createFragmentShader)",
+    "penumbra | shader-patch | NoSource keeps its own shader, without mask: no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
+    "penumbra | shader-patch | Throws keeps its own shader, without mask: Error: boom Error: boom",
+  ],
+}
+`;
+
+exports[`the class each request builds > Spot asks for projection, gobo and spot > a class with _createFragmentShader > its fragment source, on the path the base used 1`] = `
+"precision mediump float;
+uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
+varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+vec3 computedBackgroundColor;
+«goboGlsl(texture2D)»
+«SPOT_GLSL»
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
+  computedBackgroundColor = uBg;
+  vec3 finalColor = uCol;
+  float depth = uDepth;
+  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+
+  gl_FragColor *= penumbraSpot(vUvs);
+}"
+`;
+
+exports[`the class each request builds > Spot asks for projection, gobo and spot > a class with _createFragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
+[
+  "pnGobo",
+  "pnGoboA",
+  "pnGoboB",
+  "pnGoboBulb",
+  "pnGoboCoreZ",
+  "pnGoboCut",
+  "pnGoboFar",
+  "pnGoboFarK",
+  "pnGoboFarOn",
+  "pnGoboFlow",
+  "pnGoboFx",
+  "pnGoboFxA",
+  "pnGoboFxB",
+  "pnGoboFxC",
+  "pnGoboFxD",
+  "pnGoboFxTile",
+  "pnGoboHw",
+  "pnGoboMean",
+  "pnGoboMode",
+  "pnGoboMove",
+  "pnGoboNear",
+  "pnGoboOmni",
+  "pnGoboOn",
+  "pnGoboP",
+  "pnGoboPolar",
+  "pnGoboTile",
+  "pnProjA",
+  "pnProjB",
+  "pnProjOn",
+  "ratio",
+  "spotAxis",
+  "spotCosInner",
+  "spotCosOuter",
+  "spotDropoff",
+  "spotEnabled",
+  "spotFalloff",
+  "spotLight",
+  "spotRange",
+  "spotTargetDist",
+]
+`;
+
+exports[`the class each request builds > Spot asks for projection, gobo and spot > a class with fragmentShader > its fragment source, on the path the base used 1`] = `
+"precision mediump float;
+uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
+varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+vec3 computedBackgroundColor;
+«goboGlsl(texture2D)»
+«SPOT_GLSL»
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
+  computedBackgroundColor = uBg;
+  vec3 finalColor = uCol;
+  float depth = uDepth;
+  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+
+  gl_FragColor *= penumbraSpot(vUvs);
+}"
+`;
+
+exports[`the class each request builds > Spot asks for projection, gobo and spot > a class with fragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
+[
+  "pnGobo",
+  "pnGoboA",
+  "pnGoboB",
+  "pnGoboBulb",
+  "pnGoboCoreZ",
+  "pnGoboCut",
+  "pnGoboFar",
+  "pnGoboFarK",
+  "pnGoboFarOn",
+  "pnGoboFlow",
+  "pnGoboFx",
+  "pnGoboFxA",
+  "pnGoboFxB",
+  "pnGoboFxC",
+  "pnGoboFxD",
+  "pnGoboFxTile",
+  "pnGoboHw",
+  "pnGoboMean",
+  "pnGoboMode",
+  "pnGoboMove",
+  "pnGoboNear",
+  "pnGoboOmni",
+  "pnGoboOn",
+  "pnGoboP",
+  "pnGoboPolar",
+  "pnGoboTile",
+  "pnProjA",
+  "pnProjB",
+  "pnProjOn",
+  "ratio",
+  "spotAxis",
+  "spotCosInner",
+  "spotCosOuter",
+  "spotDropoff",
+  "spotEnabled",
+  "spotFalloff",
+  "spotLight",
+  "spotRange",
+  "spotTargetDist",
+]
+`;
+
+exports[`the class each request builds > Spot asks for projection, gobo and spot > a source it cannot patch: the base class, and what it records 1`] = `
+{
+  "failures": {
+    "gobo": {
+      "NoSource": "no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
+      "NoUvs": "unexpected fragment source (via _createFragmentShader)",
+      "Throws": "Error: boom",
+    },
+    "projection": {
+      "NoSource": "no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
+      "NoUvs": "unexpected fragment source (via _createFragmentShader)",
+      "Throws": "Error: boom",
+    },
+    "spot": {
+      "NoSource": "no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
+      "NoUvs": "unexpected fragment source (via _createFragmentShader)",
+      "Throws": "Error: boom",
+    },
+  },
+  "warnings": [
+    "penumbra | shader-patch | NoUvs keeps its own shader, without projection, gobo, spot: unexpected fragment source (via _createFragmentShader)",
+    "penumbra | shader-patch | NoSource keeps its own shader, without projection, gobo, spot: no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
+    "penumbra | shader-patch | Throws keeps its own shader, without projection, gobo, spot: Error: boom Error: boom",
+  ],
+}
+`;
+
+exports[`the class each request builds > point lights ask for gobo > a class with _createFragmentShader > its fragment source, on the path the base used 1`] = `
+"precision mediump float;
+uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
+varying vec2 vUvs;
+vec3 computedBackgroundColor;
+«goboGlsl(texture2D)»
+void main() {
+  computedBackgroundColor = uBg;
+  vec3 finalColor = uCol;
+  float depth = uDepth;
+  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+}"
+`;
+
+exports[`the class each request builds > point lights ask for gobo > a class with _createFragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
+[
+  "pnGobo",
+  "pnGoboA",
+  "pnGoboB",
+  "pnGoboBulb",
+  "pnGoboCoreZ",
+  "pnGoboCut",
+  "pnGoboFar",
+  "pnGoboFarK",
+  "pnGoboFarOn",
+  "pnGoboFlow",
+  "pnGoboFx",
+  "pnGoboFxA",
+  "pnGoboFxB",
+  "pnGoboFxC",
+  "pnGoboFxD",
+  "pnGoboFxTile",
+  "pnGoboHw",
+  "pnGoboMean",
+  "pnGoboMode",
+  "pnGoboMove",
+  "pnGoboNear",
+  "pnGoboOmni",
+  "pnGoboOn",
+  "pnGoboP",
+  "pnGoboPolar",
+  "pnGoboTile",
+  "ratio",
+]
+`;
+
+exports[`the class each request builds > point lights ask for gobo > a class with fragmentShader > its fragment source, on the path the base used 1`] = `
+"precision mediump float;
+uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
+varying vec2 vUvs;
+vec3 computedBackgroundColor;
+«goboGlsl(texture2D)»
+void main() {
+  computedBackgroundColor = uBg;
+  vec3 finalColor = uCol;
+  float depth = uDepth;
+  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+}"
+`;
+
+exports[`the class each request builds > point lights ask for gobo > a class with fragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
+[
+  "pnGobo",
+  "pnGoboA",
+  "pnGoboB",
+  "pnGoboBulb",
+  "pnGoboCoreZ",
+  "pnGoboCut",
+  "pnGoboFar",
+  "pnGoboFarK",
+  "pnGoboFarOn",
+  "pnGoboFlow",
+  "pnGoboFx",
+  "pnGoboFxA",
+  "pnGoboFxB",
+  "pnGoboFxC",
+  "pnGoboFxD",
+  "pnGoboFxTile",
+  "pnGoboHw",
+  "pnGoboMean",
+  "pnGoboMode",
+  "pnGoboMove",
+  "pnGoboNear",
+  "pnGoboOmni",
+  "pnGoboOn",
+  "pnGoboP",
+  "pnGoboPolar",
+  "pnGoboTile",
+  "ratio",
+]
+`;
+
+exports[`the class each request builds > point lights ask for gobo > a source it cannot patch: the base class, and what it records 1`] = `
+{
+  "failures": {
+    "gobo": {
+      "NoSource": "no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
+      "NoUvs": "unexpected fragment source (via _createFragmentShader)",
+      "Throws": "Error: boom",
+    },
+  },
+  "warnings": [
+    "penumbra | shader-patch | NoUvs keeps its own shader, without gobo: unexpected fragment source (via _createFragmentShader)",
+    "penumbra | shader-patch | NoSource keeps its own shader, without gobo: no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
+    "penumbra | shader-patch | Throws keeps its own shader, without gobo: Error: boom Error: boom",
+  ],
 }
 `;
 

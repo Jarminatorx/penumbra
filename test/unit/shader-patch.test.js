@@ -57,10 +57,9 @@ async function loadModules() {
   return { soft, spot, directional, projection, gobo, patch };
 }
 
-// The names the four injector functions had, kept as the snapshot's keys.
-const REQUESTS = { injectMask: ["mask"], injectSpot: ["spot"], projectUvs: ["projection"], injectGobo: ["gobo"], projectSource: ["projection", "gobo"] };
+const REQUESTS = { mask: ["mask"], spot: ["spot"], projection: ["projection"], gobo: ["gobo"], "projection and gobo": ["projection", "gobo"] };
 
-describe("the injectors, each on its own", () => {
+describe("each patch on its own", () => {
   let m;
   beforeAll(async () => {
     stubFoundry();
@@ -95,18 +94,18 @@ describe("the injectors, each on its own", () => {
   });
 });
 
-const DERIVERS = [
-  { name: "maskShaderFor", ids: ["mask"], prefix: "PenumbraMask" },
-  { name: "spotShaderFor", ids: ["projection", "gobo", "spot"], prefix: "PenumbraProjectionGoboSpot" },
-  { name: "projectedShaderFor", ids: ["projection", "gobo"], prefix: "PenumbraProjectionGobo" },
-  { name: "goboShaderFor", ids: ["gobo"], prefix: "PenumbraGobo" }
+const CALLERS = [
+  { name: "Soft Shadows asks for mask", ids: ["mask"], prefix: "PenumbraMask" },
+  { name: "Spot asks for projection, gobo and spot", ids: ["projection", "gobo", "spot"], prefix: "PenumbraProjectionGoboSpot" },
+  { name: "Directional asks for projection and gobo", ids: ["projection", "gobo"], prefix: "PenumbraProjectionGobo" },
+  { name: "point lights ask for gobo", ids: ["gobo"], prefix: "PenumbraGobo" }
 ];
-for (const d of DERIVERS) {
+for (const d of CALLERS) {
   d.get = m => Base => m.patch.patchedShader(Base, d.ids);
   d.failures = m => Object.fromEntries(d.ids.map(id => [id, m.patch.patchReport().failures[id]]));
 }
 
-describe("the class each deriver builds", () => {
+describe("the class each request builds", () => {
   let m, errors;
   beforeAll(async () => {
     vi.resetModules();
@@ -119,7 +118,7 @@ describe("the class each deriver builds", () => {
     try { return fn(); } finally { spy.mockRestore(); }
   };
 
-  for (const d of DERIVERS) {
+  for (const d of CALLERS) {
     describe(d.name, () => {
       for (const via of ["_createFragmentShader", "fragmentShader"]) {
         describe(`a class with ${via}`, () => {
@@ -179,7 +178,7 @@ describe("the class each deriver builds", () => {
   }
 
   test("a _createFragmentShader source that stops matching later comes back plain", () => {
-    for (const d of DERIVERS) {
+    for (const d of CALLERS) {
       let src = SOURCES["GLSL 100"];
       const Live = class { static _createFragmentShader() { return src; } };
       const derived = d.get(m)(Live);
