@@ -29,7 +29,7 @@ import { goboTint } from "./gobo.js";
 import { airColor } from "./volumes.js";
 import { floorOf, lightEdgeBounds } from "./host/heights.js";
 import { edgesMovedAt, onWallsChanged } from "./host/edge-clock.js";
-import { occluders } from "./host/occluders.js";
+import { occluders, shinesThrough } from "./host/occluders.js";
 import { strengthCurve, spreadCurve, DEFAULT_SPREAD, SIMPLE, REACH, simpleAreas, planByCells, litCells, areaCells, withinMap, tintLift, simpleLift, simpleBuffers, SEE_GROW, simpleGrid, nearness, nearAtlas, doorOpenness, doorGlows, easeLifts, SIMPLE_VERT, SIMPLE_FRAG, SIMPLE_SEE_FRAG } from "./bounce-simple.js";
 
 const FEATURE = "bounce";
@@ -354,7 +354,7 @@ function directionalLit(e, { stale = false } = {}) {
   if (!dir || !rect) return null;
   const floorElev = levelBottom();
   // A Limited wall stops a directional light's bounce like any wall: parallelLitPolygon is not told of it.
-  const segs = lightWalls().map(s => ({ ...s, limited: false }));
+  const segs = lightWalls().filter(s => !shinesThrough(s.edge, { toward: dir.toLight })).map(s => ({ ...s, limited: false }));
   const altitude = Number(dir.altitude) || 45;
   let h = 0;
   for (const s of segs) h = (h * 31 + s.ax * 7 + s.ay * 13 + s.bx * 17 + s.by * 19 + (Number.isFinite(s.bottom) ? s.bottom : -1) * 23 + (Number.isFinite(s.top) ? s.top : -2) * 29) % 1e9;

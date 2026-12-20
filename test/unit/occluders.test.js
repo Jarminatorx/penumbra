@@ -164,12 +164,13 @@ describe("Bounce's lit walls: lightWalls", () => {
   test("a segment: the shape host/occluders.js returns", () => {
     expect(lightWalls().find(s => s.id === "wall.low")).toStrictEqual({ id: "wall.low", ax: 300, ay: 450, bx: 700, by: 450, bottom: 0, top: 4, limited: false, oneWay: 0, role: null, edge: edge("wall.low") });
   });
-  test("every edge that stops light, at any distance and height, one-way walls from both sides; no bounds, darkness, open door or distance wall", () => {
+  test("every edge that stops light, at any distance and height, one-way walls with the side they block from; no bounds, darkness, open door or distance wall", () => {
     const ids = ["mod.loose", "ot.other", "sd.lintel", "sd.panel", "sd.piece", "sd.rise", "sd.sink", "wall.blocks", "wall.doorShut", "wall.far", "wall.hang", "wall.inline", "wall.limited", "wall.low", "wall.over", "wall.passes", "wall.plain", "wall.proximity"];
     expect(bounds(lightWalls())).toStrictEqual(each(ids, WHOLE, {
       "ot.other": { bottom: 0, top: 12 }, "sd.panel": { bottom: 0, top: Infinity }, "sd.rise": { bottom: 4, top: Infinity }, "sd.sink": { bottom: 0, top: 4 },
       "wall.hang": { bottom: 6, top: Infinity }, "wall.low": { bottom: 0, top: 4 }, "wall.over": { bottom: 12, top: 20 }
     }));
+    expect(lightWalls().filter(s => s.oneWay).map(s => [s.id, s.oneWay])).toStrictEqual([["wall.passes", -1], ["wall.blocks", 1]]);
   });
 });
 
@@ -187,6 +188,11 @@ describe("Bounce's directional landing area: directionalLit", () => {
     const limited = litWith("limited", [edge("wall.limited")]);
     expect(limited).toStrictEqual(litWith("normal", [{ ...edge("wall.limited"), light: 20 }]));
     expect(limited).not.toStrictEqual(litWith("open", []));
+  });
+  test("a one-way wall shades it from its blocking side only", () => {
+    const open = litWith("open ground", []);
+    expect(litWith("passes", [edge("wall.passes")])).toStrictEqual(open);
+    expect(litWith("blocks", [edge("wall.blocks")])).not.toStrictEqual(open);
   });
 });
 
