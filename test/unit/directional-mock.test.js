@@ -318,7 +318,7 @@ describe("icon (0.38)", () => {
     await doc.update({ rotation: 90 });
     // 0.41: 0.39's unrendered-until-tidied copy stayed invisible in Foundry. The radius circle is hidden even before
     // the controls are laid out; a part hidden before it could be told apart comes back.
-    const shared = await import("../../scripts/shared.js"), carrier = await import("../../scripts/carrier.js");
+    const shared = await import("../../scripts/shared.js"), carrier = await import("../../scripts/light/control-icon.js");
     shared.running.add("directional");
     carrier.installLightIcons();
     const copy = light.clone();

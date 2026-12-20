@@ -45,7 +45,7 @@ import { parallelLitPolygon } from "./core/directional-geometry.js";
 import { FLAGS } from "./core/flag-schema.js";
 import { flagChanged, flagData, flagField, incomingFlag, readFlag, setIncomingFlag } from "./host/flags.js";
 import { MODULE_ID, makeLogger, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized, stashRadius, restoreRadius, quality, debugOn, spanCover, errorOnce, dropLightSource } from "./shared.js";
-import { peelLight, unpeelLight, placeIcon } from "./carrier.js";
+import { peelLight, unpeelLight, placeIcon } from "./light/control-icon.js";
 import { edgeBounds, floorOf, lightEdgeBounds } from "./host/heights.js";
 import { occluders } from "./host/occluders.js";
 

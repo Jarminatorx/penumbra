@@ -25,7 +25,6 @@ export const PLANNED = {
   'migration.js': 'host',
   'shared.js': 'host',
   'brightness-off.js': 'light',
-  'carrier.js': 'light',
   'follow.js': 'light',
   'gobo.js': 'light',
   'live.js': 'light',

@@ -52,7 +52,7 @@ import { spotGeometry, clipConvex } from "./core/spot-geometry.js";
 import { FLAGS } from "./core/flag-schema.js";
 import { flagChanged, flagData, flagField, ownFlags, readFlag } from "./host/flags.js";
 import { MODULE_ID, makeLogger, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, pairedNumber, renamedFor, visualized, stashRadius, restoreRadius, debugOn, quality, dropLightSource } from "./shared.js";
-import { within, worldPos, lightHandles, peelLight, unpeelLight, placeIcon, removeIcon } from "./carrier.js";
+import { within, worldPos, lightHandles, peelLight, unpeelLight, placeIcon, removeIcon } from "./light/control-icon.js";
 import { projMap, poolFrame, isAnimated } from "./projection.js";
 import { goboValues, zoomFrame, slideFrame } from "./gobo.js";
 import { lampOffset, aimFor, hasMotion } from "./motion.js";
@@ -664,7 +664,7 @@ function stopSweeps() {
 
 /**
  * Spotlight parts don't use the light's radius: hide its field (the radius
- * circle) and the resize handle (carrier.js). Targets get a crosshair; a
+ * circle) and the resize handle (light/control-icon.js). Targets get a crosshair; a
  * source gets a triangle in its tint, its tip at the light and its wide side
  * towards the target (a disc when the target is straight below it).
  */

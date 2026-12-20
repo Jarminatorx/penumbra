@@ -41,7 +41,7 @@ import * as live from "./live.js";
 import * as follow from "./follow.js";
 import * as liveColors from "./live-colors.js";
 import { installPointGobos } from "./gobo.js";
-import { installLightIcons } from "./carrier.js";
+import { installLightIcons } from "./light/control-icon.js";
 import { migrateWorld, migrateClient, migrateVolumes } from "./migration.js";
 import { registerCheckPanel } from "./ui/check-panel.js";
 import { installEdgeClock } from "./host/edge-clock.js";

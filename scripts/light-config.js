@@ -53,7 +53,7 @@ import * as gobo from "./gobo.js";
 import { bindGoboPreview, installGoboPreview, setPanelDefault } from "./gobo-preview.js";
 import * as follow from "./follow.js";
 import * as bounce from "./bounce.js";
-import { describeTree } from "./carrier.js";
+import { describeTree } from "./light/control-icon.js";
 import { kit } from "./panel.js";
 export { kit };
 

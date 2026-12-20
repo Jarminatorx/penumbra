@@ -14,7 +14,7 @@
  * handle (at the radius).
  */
 
-import { MODULE_ID, lightKind, running, errorOnce } from "./shared.js";
+import { MODULE_ID, lightKind, running, errorOnce } from "../shared.js";
 
 /** Opacity of our markers on the canvas (the altitude arc, a target's crosshair). */
 export const MARK_ALPHA = 0.75;
