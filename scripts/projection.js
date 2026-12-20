@@ -26,11 +26,10 @@
 export const PATTERN_SQUARES = 8;
 
 import { FX_WARP_GLSL, fxUniformsGlsl } from "../node_modules/panel-kit/fx.js";
-import { registerPatch, patchSource } from "./host/shader-patch.js";
+import { registerPatch } from "./host/shader-patch.js";
 
-export const PROJ_UNIFORMS = () => ({
-  pnProjOn: 0, pnProjA: new Float32Array([1, 0, 0, 1]), pnProjB: new Float32Array([0, 0]),
-  // Gobo (gobo.js): an image the light shines through. Off by default.
+/** The gobo's uniforms (the lights' shaders, Volumetrics): an image the light shines through. Off by default. */
+export const GOBO_UNIFORMS = () => ({
   pnGoboOn: 0, pnGobo: globalThis.PIXI?.Texture?.WHITE ?? null, pnGoboA: new Float32Array([1, 0, 0, 1]), pnGoboB: new Float32Array([0, 0]), pnGoboTile: 0,
   pnGoboFx: new Float32Array([0, 1]),   // blur (0-1), brightness (0-4)
   pnGoboMode: 0, pnGoboPolar: new Float32Array([8, 0]), pnGoboMove: new Float32Array([0, 0]), pnGoboMean: new Float32Array([1, 1, 1]),
@@ -51,15 +50,9 @@ export const PROJ_UNIFORMS = () => ({
   pnGoboCoreZ: new Float32Array([0, 0])
 });
 
-/** The gobo uniforms alone (point lights' shaders, Volumetrics). */
-export const GOBO_UNIFORMS = () => {
-  const u = PROJ_UNIFORMS();
-  for (const k of ["pnProjOn", "pnProjA", "pnProjB"]) delete u[k];
-  return u;
-};
-
 export const PROJECTION_PATCH = registerPatch({
   id: "projection",
+  quiet: true,
   uniforms: () => ({ pnProjOn: 0, pnProjA: new Float32Array([1, 0, 0, 1]), pnProjB: new Float32Array([0, 0]) }),
   transform(src, { declEnd }) {
     // Penumbra's own patches (Soft Shadows' mask, the spot's cone) may already be in when this runs (a
@@ -75,8 +68,6 @@ vec2 pnUvs;
 ${rest}`;
   }
 });
-
-export const projectUvs = src => (typeof src === "string" && !src.includes("pnUvs") ? patchSource(src, [PROJECTION_PATCH]) ?? src : src);
 
 /**
  * pnGoboRead in this shader's GLSL: textureGrad (ES 3) from the untiled coordinates, else a plain read.
@@ -104,7 +95,7 @@ vec3 pnGoboReadBlur(sampler2D s, vec2 g, vec2 gd, float w) {
 
 /**
  * The gobo's GLSL (uniforms and functions), shared by the lights' shaders
- * (injectGobo) and Volumetrics (which tints its air by the same image).
+ * (GOBO_PATCH) and Volumetrics (which tints its air by the same image).
  * - pnGoboMode 0: through a frame, an affine map from the light's square
  *   (pnGoboA, pnGoboB; spin and drift move the frame, gobo.js). 1: round the
  *   light (point lights, a lantern): angle → across the image, `copies` times
@@ -280,15 +271,12 @@ vec3 penumbraGobo(vec2 uv, float lit) {
  */
 export const GOBO_PATCH = registerPatch({
   id: "gobo",
+  quiet: true,
   uniforms: GOBO_UNIFORMS,
   declare: ({ tex }) => goboGlsl(tex),
   leave: ({ out }) => `#ifdef PENUMBRA_SOFT\n  ${out}.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));\n#else\n  ${out}.rgb *= penumbraGobo(vUvs, 1.0);\n#endif`
 });
 
-export const injectGobo = src => (typeof src === "string" && !src.includes("penumbraGobo") ? patchSource(src, [GOBO_PATCH]) ?? src : src);
-
-/** Foundry's fragment source with its animation projected and a gobo slot. */
-export const projectSource = src => injectGobo(projectUvs(src));
 
 /**
  * The affine map from a light's square (centre x, y, radius r: vUvs) to a
@@ -322,68 +310,6 @@ export function poolFrame(pts, lx, ly, tx, ty) {
 
 /** Is an animation set on this source? */
 export const isAnimated = src => !!(src?.data?.animation?.type ?? src?.animation?.type);
-
-/** Projected variants of shader classes, built once per class. */
-const cache = new Map();
-export function projectedShaderFor(Base) {
-  if (!Base || Base.penumbraProjected) return Base;
-  if (cache.has(Base)) return cache.get(Base);
-  let Derived = Base;
-  try {
-    const viaCreate = typeof Base._createFragmentShader === "function";
-    const src = viaCreate ? Base._createFragmentShader() : Base.fragmentShader;
-    const frag = projectSource(src);
-    if (frag !== src) {
-      Derived = viaCreate
-        ? class extends Base {
-          static penumbraProjected = true;
-          static _createFragmentShader(...args) { return projectSource(super._createFragmentShader(...args)); }
-          static get defaultUniforms() { return { ...(super.defaultUniforms ?? {}), ...PROJ_UNIFORMS() }; }
-        }
-        : class extends Base {
-          static penumbraProjected = true;
-          static fragmentShader = frag;
-          static get defaultUniforms() { return { ...(super.defaultUniforms ?? {}), ...PROJ_UNIFORMS() }; }
-        };
-      Object.defineProperty(Derived, "name", { value: `PenumbraProjected${Base.name || "Shader"}` });
-    }
-  } catch (err) {
-    console.error("penumbra | projection | failed to patch", Base?.name, err);
-  }
-  cache.set(Base, Derived);
-  return Derived;
-}
-
-/** Gobo-only variants of shader classes (point lights: gobo.js), built once per class. */
-const goboCache = new Map();
-export function goboShaderFor(Base) {
-  if (!Base || Base.penumbraGobo || Base.penumbraProjected) return Base;
-  if (goboCache.has(Base)) return goboCache.get(Base);
-  let Derived = Base;
-  try {
-    const viaCreate = typeof Base._createFragmentShader === "function";
-    const src = viaCreate ? Base._createFragmentShader() : Base.fragmentShader;
-    const frag = injectGobo(src);
-    if (frag !== src) {
-      Derived = viaCreate
-        ? class extends Base {
-          static penumbraGobo = true;
-          static _createFragmentShader(...args) { return injectGobo(super._createFragmentShader(...args)); }
-          static get defaultUniforms() { return { ...(super.defaultUniforms ?? {}), ...GOBO_UNIFORMS() }; }
-        }
-        : class extends Base {
-          static penumbraGobo = true;
-          static fragmentShader = frag;
-          static get defaultUniforms() { return { ...(super.defaultUniforms ?? {}), ...GOBO_UNIFORMS() }; }
-        };
-      Object.defineProperty(Derived, "name", { value: `PenumbraGobo${Base.name || "Shader"}` });
-    }
-  } catch (err) {
-    console.error("penumbra | gobo | failed to patch", Base?.name, err);
-  }
-  goboCache.set(Base, Derived);
-  return Derived;
-}
 
 /** Push projection values into a source's layer shaders (off: identity). */
 export function applyProjection(src, values) {

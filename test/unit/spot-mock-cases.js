@@ -469,7 +469,7 @@ export function spotMockTests(mode = "configure") {
       shaders = Object.values(src.lightSource.layers).map(l => l.shader);
     });
     test("layers use the patched shader class", () => {
-      for (const s of shaders) expect(s.constructor.name).toBe("PenumbraSpotShader");
+      for (const s of shaders) expect(s.constructor.name).toBe("PenumbraProjectionGoboSpotShader");
     });
     test("fragment built by _createFragmentShader includes the spot code", () => {
       for (const s of shaders) expect(s.fragment).toContain("penumbraSpot(vUvs)");

@@ -1,5 +1,5 @@
-// Step 5, first half: what each shader injector writes today, the class each deriver builds, and the stack a
-// point light, a spotlight and a directional light end up with. The snapshot holds the fragment text; the three
+// What each shader patch writes, the class each request to the patcher builds, and the stack a point light, a
+// spotlight and a directional light end up with. The snapshot holds the fragment text; the three
 // large GLSL blocks appear in it as «tokens», each pinned by a hash.
 import { beforeAll, describe, expect, test, vi } from "vitest";
 import { createHash } from "node:crypto";
@@ -43,77 +43,67 @@ const fragmentOf = cls => (typeof cls._createFragmentShader === "function" ? cls
 let tokens, show;
 async function loadModules() {
   const soft = (await import("../../scripts/soft-shadows.js?expose=patchLightSource,shaderSwaps")).__exposed;
-  const spot = (await import("../../scripts/spot.js?expose=injectSpot,spotShaderFor,getSourceClass,SPOT_GLSL,SPOT_UNIFORMS,shaderFailures,shaderSwaps")).__exposed;
+  const spot = (await import("../../scripts/spot.js?expose=getSourceClass,SPOT_GLSL,shaderSwaps")).__exposed;
   const directional = (await import("../../scripts/directional.js?expose=getSourceClass")).__exposed;
   const projection = await import("../../scripts/projection.js");
   const gobo = await import("../../scripts/gobo.js");
   const patch = await import("../../scripts/host/shader-patch.js");
-  const { MASK_PATCH } = await import("../../scripts/core/soft-geometry.js");
-  const injectMask = src => patch.patchSource(src, [MASK_PATCH]);
   tokens = [
     ["«SPOT_GLSL»", spot.SPOT_GLSL],
     ["«goboGlsl(texture2D)»", projection.goboGlsl("texture2D")],
     ["«goboGlsl(texture)»", projection.goboGlsl("texture")]
   ];
   show = text => (typeof text === "string" ? tokens.reduce((t, [token, block]) => t.split(block).join(token), text) : text);
-  return { soft, spot, directional, projection, gobo, patch, injectMask };
+  return { soft, spot, directional, projection, gobo, patch };
 }
 
+// The names the four injector functions had, kept as the snapshot's keys.
+const REQUESTS = { injectMask: ["mask"], injectSpot: ["spot"], projectUvs: ["projection"], injectGobo: ["gobo"], projectSource: ["projection", "gobo"] };
+
 describe("the injectors, each on its own", () => {
-  let m, injectors;
+  let m;
   beforeAll(async () => {
     stubFoundry();
     m = await loadModules();
-    injectors = { injectMask: m.injectMask, injectSpot: m.spot.injectSpot, projectUvs: m.projection.projectUvs, injectGobo: m.projection.injectGobo, projectSource: m.projection.projectSource };
   });
 
   test("the GLSL blocks the tokens stand for", () => {
     expect(Object.fromEntries(tokens.map(([token, block]) => [token, `${block.length} chars, sha256 ${hash(block)}`]))).toMatchSnapshot();
   });
 
-  for (const name of ["injectMask", "injectSpot", "projectUvs", "injectGobo", "projectSource"]) {
+  for (const [name, ids] of Object.entries(REQUESTS)) {
     describe(name, () => {
       for (const [label, src] of Object.entries(SOURCES)) {
         test(label, () => {
-          const out = injectors[name](src);
-          expect(out === src ? "the source as given" : show(out)).toMatchSnapshot();
+          expect(show(m.patch.patchSource(src, ids))).toMatchSnapshot();
         });
       }
     });
   }
 
-  test("a source nobody can patch: injectMask and injectSpot return null, the other three return the source", () => {
-    const refused = name => Object.keys(SOURCES).filter(label => { const out = injectors[name](SOURCES[label]); return out === null || out === SOURCES[label]; });
+  test("a source no patch can take: null from every one", () => {
     const needsAll = ["GLSL 300 es with no out declaration", "vUvs named but never declared", "no vUvs", "no main()", "main() never closes", "no source"];
-    expect(refused("injectMask")).toStrictEqual(needsAll);
-    expect(refused("injectSpot")).toStrictEqual(needsAll);
-    expect(refused("projectUvs")).toStrictEqual(needsAll);
-    expect(refused("injectGobo")).toStrictEqual(needsAll);
-    for (const label of refused("injectMask")) expect(m.injectMask(SOURCES[label]), label).toBeNull();
-    for (const label of refused("injectSpot")) expect(m.spot.injectSpot(SOURCES[label]), label).toBeNull();
+    for (const ids of Object.values(REQUESTS)) {
+      expect(Object.keys(SOURCES).filter(label => m.patch.patchSource(SOURCES[label], ids) === null), ids.join()).toStrictEqual(needsAll);
+    }
   });
 
-  test("a second pass: projectUvs and injectGobo change nothing, injectMask and injectSpot inject again", () => {
-    const src = SOURCES["GLSL 100"];
-    const count = (text, part) => text.split(part).length - 1;
-    expect(m.projection.projectUvs(m.projection.projectUvs(src))).toBe(m.projection.projectUvs(src));
-    expect(m.projection.injectGobo(m.projection.injectGobo(src))).toBe(m.projection.injectGobo(src));
-    expect(count(m.injectMask(m.injectMask(src)), "#define PENUMBRA_SOFT 1")).toBe(2);
-    expect(count(m.spot.injectSpot(m.spot.injectSpot(src)), "*= penumbraSpot(vUvs);")).toBe(2);
-  });
-
-  test("projectUvs after another patch: calls to penumbra… functions keep the real vUvs", () => {
+  test("projection after another patch: calls to penumbra… functions keep the real vUvs", () => {
     const src = "varying vec2 vUvs;\nvoid main() {\n  gl_FragColor = vec4(vUvs, 0.0, 1.0);\n  gl_FragColor *= penumbraVisibility(vUvs) * penumbraSpot( vUvs ) * bounceLift(vUvs, 1.0) * other(vUvs);\n}";
-    expect(m.projection.projectUvs(src)).toContain("gl_FragColor *= penumbraVisibility(vUvs) * penumbraSpot(vUvs) * bounceLift(pnUvs, 1.0) * other(pnUvs);");
+    expect(m.patch.patchSource(src, ["projection"])).toContain("gl_FragColor *= penumbraVisibility(vUvs) * penumbraSpot(vUvs) * bounceLift(pnUvs, 1.0) * other(pnUvs);");
   });
 });
 
 const DERIVERS = [
-  { name: "maskShaderFor", prefix: "PenumbraMask", marker: "penumbraPatches", mark: ["mask"], get: m => Base => m.patch.patchedShader(Base, ["mask"]), failures: m => m.patch.patchReport().failures.mask },
-  { name: "spotShaderFor", prefix: "PenumbraSpot", marker: "penumbraSpot", get: m => m.spot.spotShaderFor, failures: m => m.spot.shaderFailures },
-  { name: "projectedShaderFor", prefix: "PenumbraProjected", marker: "penumbraProjected", get: m => m.projection.projectedShaderFor, failures: () => null },
-  { name: "goboShaderFor", prefix: "PenumbraGobo", marker: "penumbraGobo", get: m => m.projection.goboShaderFor, failures: () => null }
+  { name: "maskShaderFor", ids: ["mask"], prefix: "PenumbraMask" },
+  { name: "spotShaderFor", ids: ["projection", "gobo", "spot"], prefix: "PenumbraProjectionGoboSpot" },
+  { name: "projectedShaderFor", ids: ["projection", "gobo"], prefix: "PenumbraProjectionGobo" },
+  { name: "goboShaderFor", ids: ["gobo"], prefix: "PenumbraGobo" }
 ];
+for (const d of DERIVERS) {
+  d.get = m => Base => m.patch.patchedShader(Base, d.ids);
+  d.failures = m => m.patch.patchReport().failures[d.ids.at(-1)] ?? null;
+}
 
 describe("the class each deriver builds", () => {
   let m, errors;
@@ -140,7 +130,7 @@ describe("the class each deriver builds", () => {
           test("a subclass, named for the patch, marked, built once", () => {
             expect(Object.getPrototypeOf(Derived)).toBe(Base);
             expect(Derived.name).toBe(`${d.prefix}Illum`);
-            expect(Derived[d.marker]).toStrictEqual(d.mark ?? true);
+            expect(Derived.penumbraPatches).toStrictEqual(d.ids);
             expect(d.get(m)(Base)).toBe(Derived);
             expect(d.get(m)(Derived)).toBe(Derived);
           });
@@ -149,7 +139,7 @@ describe("the class each deriver builds", () => {
             expect(show(fragmentOf(Derived))).toMatchSnapshot();
           });
           test("its uniforms: the base's and the patch's, a new object each time", () => {
-            expect(Object.keys(Derived.defaultUniforms)).toMatchSnapshot();
+            expect(Object.keys(Derived.defaultUniforms).sort()).toMatchSnapshot();
             expect(Derived.defaultUniforms).not.toBe(Derived.defaultUniforms);
           });
         });
@@ -170,7 +160,7 @@ describe("the class each deriver builds", () => {
 
       test("a class already marked, or no class, comes back as given", () => {
         const Marked = class { static _createFragmentShader() { return SOURCES["GLSL 100"]; } };
-        Marked[d.marker] = d.mark ?? true;
+        Marked.penumbraPatches = d.ids;
         expect(d.get(m)(Marked)).toBe(Marked);
         expect(d.get(m)(undefined)).toBeUndefined();
         expect(d.get(m)(null)).toBeNull();
@@ -182,13 +172,13 @@ describe("the class each deriver builds", () => {
         const Throws = class Throws { static _createFragmentShader() { throw new Error("boom"); } };
         const got = quietly(() => [d.get(m)(NoUvs), d.get(m)(NoSource), d.get(m)(Throws)]);
         expect(got).toStrictEqual([NoUvs, NoSource, Throws]);
-        expect({ failures: d.failures(m) && { NoUvs: d.failures(m).NoUvs, NoSource: d.failures(m).NoSource, Throws: d.failures(m).Throws }, errors }).toMatchSnapshot();
+        expect({ failures: d.failures(m), errors }).toMatchSnapshot();
       });
     });
   }
 
-  test("a _createFragmentShader source that stops matching later: the mask and the spot hand back the plain source", () => {
-    for (const d of DERIVERS.slice(0, 2)) {
+  test("a _createFragmentShader source that stops matching later comes back plain", () => {
+    for (const d of DERIVERS) {
       let src = SOURCES["GLSL 100"];
       const Live = class { static _createFragmentShader() { return src; } };
       const derived = d.get(m)(Live);
@@ -198,10 +188,9 @@ describe("the class each deriver builds", () => {
   });
 
   test("default uniforms hold new arrays for each shader", () => {
-    const Spot = m.spot.spotShaderFor(shaderClass("A", SOURCES["GLSL 100"]));
+    const Spot = m.patch.patchedShader(shaderClass("A", SOURCES["GLSL 100"]), ["projection", "gobo", "spot"]);
     expect(Spot.defaultUniforms.spotLight).toStrictEqual([0, 0, 1]);
-    expect(Spot.defaultUniforms.spotLight).not.toBe(Spot.defaultUniforms.spotLight);
-    expect(Spot.defaultUniforms.pnProjA).not.toBe(Spot.defaultUniforms.pnProjA);
+    for (const key of ["spotLight", "pnProjA", "pnGoboA"]) expect(Spot.defaultUniforms[key], key).not.toBe(Spot.defaultUniforms[key]);
     const Mask = m.patch.patchedShader(shaderClass("B", SOURCES["GLSL 100"]), ["mask"]);
     expect(Mask.defaultUniforms.penumbraRect).not.toBe(Mask.defaultUniforms.penumbraRect);
   });
@@ -291,7 +280,7 @@ for (const soft of [true, false]) {
             });
           }
           test("its uniforms", () => {
-            expect(Object.keys(shaders.illumination.defaultUniforms)).toMatchSnapshot();
+            expect(Object.keys(shaders.illumination.defaultUniforms).sort()).toMatchSnapshot();
           });
           test("the same sources from classes with a fixed fragmentShader", () => {
             expect(fixed.stacks[`${kind} ${animated}`]).toStrictEqual(Object.values(shaders).map(fragmentOf));

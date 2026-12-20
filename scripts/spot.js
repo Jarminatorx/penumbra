@@ -53,11 +53,11 @@ import { FLAGS } from "./core/flag-schema.js";
 import { flagChanged, flagData, flagField, ownFlags, readFlag } from "./host/flags.js";
 import { MODULE_ID, makeLogger, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, pairedNumber, renamedFor, visualized, stashRadius, restoreRadius, debugOn, quality, dropLightSource } from "./shared.js";
 import { within, worldPos, lightHandles, peelLight, unpeelLight, placeIcon, removeIcon } from "./carrier.js";
-import { projectSource, projMap, poolFrame, isAnimated, PROJ_UNIFORMS } from "./projection.js";
+import { projMap, poolFrame, isAnimated } from "./projection.js";
 import { goboValues, zoomFrame, slideFrame } from "./gobo.js";
 import { lampOffset, aimFor, hasMotion } from "./motion.js";
 import { followOf } from "./follow.js";
-import { registerPatch, patchSource } from "./host/shader-patch.js";
+import { registerPatch, patchedShader, ensurePatched, patchReport, rootShader, shaderSource } from "./host/shader-patch.js";
 
 const FEATURE = "spot";
 const S = k => `${FEATURE}.${k}`;
@@ -241,72 +241,18 @@ const SPOT_UNIFORMS = () => ({
 });
 
 /** The beam's cone over the light's output. A source the patcher refuses keeps its normal shader, and the pool is hard-edged. */
-const SPOT_PATCH = registerPatch({
+registerPatch({
   id: "spot",
   uniforms: SPOT_UNIFORMS,
   declare: () => SPOT_GLSL,
   leave: ({ out }) => `  ${out} *= penumbraSpot(vUvs);`
 });
 
-const injectSpot = src => patchSource(src, [SPOT_PATCH]);
+/** What a spotlight's shaders carry: its animation projected onto the pool, a gobo slot and the cone. */
+const SPOT_PATCHES = ["projection", "gobo", "spot"];
 
-/** Spot variants of Foundry's light shader classes, built once per class. */
-const spotShaders = new Map();
-/** Why a shader class couldn't be patched, by class name (for diagnose()). */
-const shaderFailures = {};
 /** How often the draw-time fallback had to swap a shader (for diagnose()). */
 const shaderSwaps = { count: 0 };
-
-/**
- * The fragment source a shader class would build. v14 builds it in the static
- * method _createFragmentShader(); older versions kept it in a static
- * fragmentShader string.
- */
-function baseFragment(Base) {
-  if (typeof Base._createFragmentShader === "function") return { via: "_createFragmentShader", src: Base._createFragmentShader() };
-  if (typeof Base.fragmentShader === "string") return { via: "fragmentShader", src: Base.fragmentShader };
-  return { via: "none", src: undefined };
-}
-
-function spotShaderFor(Base) {
-  if (!Base || Base.penumbraSpot) return Base;
-  if (spotShaders.has(Base)) return spotShaders.get(Base);
-  let Derived = Base;
-  try {
-    const { via, src } = baseFragment(Base);
-    const frag = injectSpot(projectSource(src));
-    if (frag) {
-      const name = `PenumbraSpot${Base.name || "Shader"}`;
-      const cls = via === "_createFragmentShader"
-        ? class extends Base {
-          static penumbraSpot = true;
-          static _createFragmentShader(...args) {
-            const out = super._createFragmentShader(...args);
-            return injectSpot(projectSource(out)) ?? out;
-          }
-          static get defaultUniforms() { return { ...(super.defaultUniforms ?? {}), ...SPOT_UNIFORMS(), ...PROJ_UNIFORMS() }; }
-        }
-        : class extends Base {
-          static penumbraSpot = true;
-          static fragmentShader = frag;
-          static get defaultUniforms() { return { ...(super.defaultUniforms ?? {}), ...SPOT_UNIFORMS(), ...PROJ_UNIFORMS() }; }
-        };
-      Object.defineProperty(cls, "name", { value: name });
-      Derived = cls;
-      log(`shader patched ${Base.name} via ${via}`);
-    } else {
-      shaderFailures[Base.name] = typeof src === "string"
-        ? `unexpected fragment source (via ${via})`
-        : `no fragment source (_createFragmentShader: ${typeof Base._createFragmentShader}, fragmentShader: ${typeof Base.fragmentShader})`;
-      log(`shader not patched ${Base.name}: ${shaderFailures[Base.name]}`);
-    }
-  } catch (err) {
-    shaderFailures[Base?.name] = String(err);
-    console.error(`${MODULE_ID} | spot | failed to patch ${Base?.name}`, err);
-  }
-  spotShaders.set(Base, Derived);
-  return Derived;
-}
 
 /** The shaders currently used by a source's layers. */
 function layerShaders(src) {
@@ -409,7 +355,7 @@ function getSourceClass() {
       if (!layers || typeof layers !== "object") return layers;
       const out = {};
       for (const [k, v] of Object.entries(layers)) {
-        out[k] = v?.defaultShader ? { ...v, defaultShader: spotShaderFor(v.defaultShader) } : v;
+        out[k] = v?.defaultShader ? { ...v, defaultShader: patchedShader(v.defaultShader, SPOT_PATCHES) } : v;
       }
       return out;
     }
@@ -417,7 +363,7 @@ function getSourceClass() {
     /** Swap each layer's shader for its spot variant. */
     _configureShaders() {
       const shaders = super._configureShaders();
-      for (const k of Object.keys(shaders ?? {})) shaders[k] = spotShaderFor(shaders[k]);
+      for (const k of Object.keys(shaders ?? {})) shaders[k] = patchedShader(shaders[k], SPOT_PATCHES);
       return shaders;
     }
 
@@ -519,18 +465,10 @@ function getSourceClass() {
     _drawMesh(layerId, ...rest) {
       const mesh = super._drawMesh(layerId, ...rest);
       try {
-        const s = mesh?.shader;
-        if (s?.uniforms && !("spotEnabled" in s.uniforms)) {
-          const Cls = spotShaderFor(s.constructor);
-          if (Cls !== s.constructor && typeof Cls.create === "function") {
-            const ns = Cls.create();
-            for (const [k, v] of Object.entries(s.uniforms)) if (k in ns.uniforms) ns.uniforms[k] = v;
-            mesh.shader = ns;
-            const layer = typeof layerId === "string" ? this.layers?.[layerId] : null;
-            if (layer && "shader" in layer) layer.shader = ns;
-            shaderSwaps.count++;
-            log(`shader swapped at draw: ${s.constructor.name} -> ${Cls.name} (layer ${layerId})`);
-          }
+        const swap = ensurePatched(this, layerId, mesh, SPOT_PATCHES);
+        if (swap) {
+          shaderSwaps.count++;
+          log(`shader swapped at draw: ${swap.from.name} -> ${swap.to.name} (layer ${layerId})`);
         }
         if (mesh?.shader?.uniforms) applySpotUniforms(this, [mesh.shader]);
       } catch (err) {
@@ -1283,7 +1221,7 @@ function diagnose(light) {
     isSpotSource: !!(SpotLightSource && src instanceof SpotLightSource),
     shader: src ? shaderState(src) : "none",
     pool: light._penumbraSpot?.geom ? "yes" : (light._penumbraSpot?.reason ?? "unknown"),
-    failures: { ...shaderFailures },
+    failures: patchReport().failures.spot ?? {},
     layers: {}
   };
   out.drawSwaps = shaderSwaps.count;
@@ -1307,9 +1245,9 @@ function diagnose(light) {
   for (const [name, layer] of Object.entries(src?.layers ?? {})) {
     const s = layer?.shader ?? layer?.mesh?.shader;
     const u = s?.uniforms ?? {};
-    const base = s?.constructor?.penumbraSpot ? Object.getPrototypeOf(s.constructor) : s?.constructor;
+    const base = rootShader(s?.constructor);
     let frag;
-    try { frag = base ? baseFragment(base).src : undefined; } catch (err) { frag = String(err); }
+    try { frag = base ? shaderSource(base) : undefined; } catch (err) { frag = String(err); }
     out.layers[name] = {
       shaderClass: s?.constructor?.name ?? "none",
       layerKeys: Object.keys(layer ?? {}).join(","),

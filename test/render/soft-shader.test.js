@@ -4,8 +4,9 @@ import {
   buildWallGraph, locateLight, maskVisibility, buildBuffers, buildHullBuffers, MASK_PATCH,
   WEDGE_VERT, WEDGE_VERT_HULL, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
 } from "../../scripts/core/soft-geometry.js";
-import { patchSource } from "../../scripts/host/shader-patch.js";
-const injectMask = src => patchSource(src, [MASK_PATCH]);
+import { patchSource, registerPatch } from "../../scripts/host/shader-patch.js";
+registerPatch(MASK_PATCH);
+const injectMask = src => patchSource(src, ["mask"]);
 import { scenes } from "../soft-scenes.mjs";
 import { launchGL, newPage, shotPath, writeDataUrl } from "./browser.mjs";
 

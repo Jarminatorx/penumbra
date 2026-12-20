@@ -5,9 +5,9 @@ import { launchGL, newPage, shotPath } from "./browser.mjs";
 
 globalThis.PIXI ??= { Texture: { WHITE: null } };
 globalThis.Hooks ??= { on() {}, once() {} };
-const { SPOT_PATCH } = (await import("../../scripts/spot.js?expose=SPOT_PATCH")).__exposed;
+await import("../../scripts/spot.js");
 const { patchSource } = await import("../../scripts/host/shader-patch.js");
-const injectSpot = source => patchSource(source, [SPOT_PATCH]);
+const injectSpot = source => patchSource(source, ["spot"]);
 const src = fs.readFileSync(new URL("../../scripts/spot.js", import.meta.url), "utf8");
 // The JS mirror (Bounce weighs where light lands with it): must agree with the shader.
 const spotIntensity = new Function(`${src.match(/export function spotIntensity\(v, px, py\) \{[\s\S]*?\n\}/)[0].replace("export ", "")}; return spotIntensity;`)();

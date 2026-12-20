@@ -38,7 +38,8 @@
  * Targets Foundry v14 only.
  */
 
-import { projectedShaderFor, projMap, applyProjection, isAnimated, PATTERN_SQUARES } from "./projection.js";
+import { projMap, applyProjection, isAnimated, PATTERN_SQUARES } from "./projection.js";
+import { patchedShader } from "./host/shader-patch.js";
 import { goboValues, directionalGoboFrame } from "./gobo.js";
 import { parallelLitPolygon } from "./core/directional-geometry.js";
 import { FLAGS } from "./core/flag-schema.js";
@@ -228,6 +229,9 @@ float penumbraPotential(vec2 uv) {
   uniforms: { uSceneUv: new Float32Array([0, 0, 1, 1]) }
 };
 
+/** What a directional light's shaders carry: its animation projected round the arrow, and a gobo slot. */
+const DIRECTIONAL_PATCHES = ["projection", "gobo"];
+
 let DirectionalLightSource = null;
 
 function getSourceClass() {
@@ -246,13 +250,13 @@ function getSourceClass() {
       const layers = super._layers;
       if (!layers || typeof layers !== "object") return layers;
       const out = {};
-      for (const [k, v] of Object.entries(layers)) out[k] = v?.defaultShader ? { ...v, defaultShader: projectedShaderFor(v.defaultShader) } : v;
+      for (const [k, v] of Object.entries(layers)) out[k] = v?.defaultShader ? { ...v, defaultShader: patchedShader(v.defaultShader, DIRECTIONAL_PATCHES) } : v;
       return out;
     }
 
     _configureShaders() {
       const shaders = super._configureShaders();
-      for (const k of Object.keys(shaders ?? {})) shaders[k] = projectedShaderFor(shaders[k]);
+      for (const k of Object.keys(shaders ?? {})) shaders[k] = patchedShader(shaders[k], DIRECTIONAL_PATCHES);
       return shaders;
     }
 

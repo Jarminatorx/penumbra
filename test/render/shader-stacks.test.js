@@ -5,11 +5,11 @@ import { launchGL, newPage } from "./browser.mjs";
 
 globalThis.PIXI ??= { Texture: { WHITE: null } };
 globalThis.Hooks ??= { on() {}, once() {} };
-const { injectSpot } = (await import("../../scripts/spot.js?expose=injectSpot")).__exposed;
-const { projectUvs, injectGobo, projectSource } = await import("../../scripts/projection.js");
+await import("../../scripts/spot.js");
 const { MASK_PATCH } = await import("../../scripts/core/soft-geometry.js");
-const { patchSource } = await import("../../scripts/host/shader-patch.js");
-const injectMask = src => patchSource(src, [MASK_PATCH]);
+const { patchSource, registerPatch } = await import("../../scripts/host/shader-patch.js");
+registerPatch(MASK_PATCH);
+const stack = (...steps) => src => steps.reduce((text, ids) => patchSource(text, ids), src);
 
 const SOURCES = {
   "GLSL 100, Foundry's illumination mix": "precision mediump float;\nuniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;\nvarying vec2 vUvs;\nvec3 computedBackgroundColor;\nvoid main() {\n  computedBackgroundColor = uBg;\n  vec3 finalColor = uCol;\n  float depth = uDepth * vUvs.x;\n  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);\n}",
@@ -17,19 +17,19 @@ const SOURCES = {
   "GLSL 300 es": "#version 300 es\nprecision mediump float;\nuniform vec3 uCol;\nin vec2 vUvs;\nout vec4 fragColor;\nvoid main() { fragColor = vec4(vUvs, uCol.b, 1.0); }"
 };
 
-// Today's routes: a layer's default shader reaches Spot and Directional through _layers (their patch first, the mask
-// after); an animation's shader reaches them through _configureShaders (gobo and mask first).
+// Each step is one request to the patcher. A layer's default shader reaches Spot and Directional through _layers
+// (their patches first, the mask after); an animation's shader reaches them through _configureShaders (gobo and mask first).
 const STACKS = {
-  "point light": s => injectMask(injectGobo(s)),
-  "point light, Soft Shadows off": s => injectGobo(s),
-  "spotlight, layer default": s => injectMask(injectSpot(projectSource(s))),
-  "spotlight, animation": s => injectSpot(projectSource(injectMask(injectGobo(s)))),
-  "spotlight, Soft Shadows off": s => injectSpot(projectSource(s)),
-  "spotlight, animation, Soft Shadows off": s => injectSpot(projectSource(injectGobo(s))),
-  "directional light, layer default": s => injectMask(projectSource(s)),
-  "directional light, animation": s => projectSource(injectMask(injectGobo(s))),
-  "directional light, Soft Shadows off": s => projectSource(s),
-  "projection alone": s => projectUvs(s)
+  "point light": stack(["gobo"], ["mask"]),
+  "point light, Soft Shadows off": stack(["gobo"]),
+  "spotlight, layer default": stack(["projection", "gobo", "spot"], ["mask"]),
+  "spotlight, animation": stack(["gobo"], ["mask"], ["projection", "spot"]),
+  "spotlight, Soft Shadows off": stack(["projection", "gobo", "spot"]),
+  "spotlight, animation, Soft Shadows off": stack(["gobo"], ["projection", "spot"]),
+  "directional light, layer default": stack(["projection", "gobo"], ["mask"]),
+  "directional light, animation": stack(["gobo"], ["mask"], ["projection"]),
+  "directional light, Soft Shadows off": stack(["projection", "gobo"]),
+  "projection alone": stack(["projection"])
 };
 
 const N = 16;

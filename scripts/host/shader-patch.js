@@ -58,11 +58,10 @@ function applyPatch(src, patch) {
   return `${src.slice(0, at.main)}${patch.declare(at)}\n${body}\n${patch.leave(at)}\n${src.slice(at.close)}`;
 }
 
+const applyAll = (src, patches) => patches.reduce(applyPatch, typeof src === "string" ? src : null);
+
 /** Null when the source lacks the vUvs declaration, a closed main() or an output variable. */
-export function patchSource(src, patches) {
-  const sorted = [...patches].sort((a, b) => rank(a.id) - rank(b.id));
-  return sorted.reduce(applyPatch, typeof src === "string" ? src : null);
-}
+export const patchSource = (src, ids) => applyAll(src, inOrder(ids).map(patchOf));
 
 const carriedBy = cls => cls?.penumbraPatches ?? [];
 
@@ -85,7 +84,7 @@ export function shaderSource(cls) {
 function derive(Base, patches) {
   const via = fragmentPath(Base);
   const src = shaderSource(Base);
-  const frag = patchSource(src, patches);
+  const frag = applyAll(src, patches);
   if (frag === null) {
     return { refused: typeof src === "string"
       ? `unexpected fragment source (via ${via})`
@@ -96,7 +95,7 @@ function derive(Base, patches) {
     ? class extends Base {
       static _createFragmentShader(...args) {
         const out = super._createFragmentShader(...args);
-        return patchSource(out, patches) ?? out;
+        return applyAll(out, patches) ?? out;
       }
       static get defaultUniforms() { return { ...(super.defaultUniforms ?? {}), ...uniforms() }; }
     }

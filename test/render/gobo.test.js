@@ -5,10 +5,14 @@ import { launchGL, newPage } from "./browser.mjs";
 
 globalThis.canvas = { dimensions: { size: 100, sceneRect: { x: 0, y: 0, width: 2000, height: 1000 } } };
 const { goboConfig, placedFrame, motionAt, builtinPixels, directionalGoboFrame, zoomFrame, preparePixels, blurFraction, omniStretch, scaleOf, fittedHalves, tileFor, slideFrame, slideToFloor, FLAT_SQUARES, coreScale } = await import("../../scripts/gobo.js");
-const { injectGobo, projectSource, projMap, projectUvs } = await import("../../scripts/projection.js");
+const { projMap } = await import("../../scripts/projection.js");
 const { MASK_PATCH } = await import("../../scripts/core/soft-geometry.js");
-const { patchSource } = await import("../../scripts/host/shader-patch.js");
-const injectMask = src => patchSource(src, [MASK_PATCH]);
+const { patchSource, registerPatch } = await import("../../scripts/host/shader-patch.js");
+registerPatch(MASK_PATCH);
+const injectMask = src => patchSource(src, ["mask"]);
+const injectGobo = src => patchSource(src, ["gobo"]);
+const projectUvs = src => patchSource(src, ["projection"]);
+const projectSource = src => patchSource(src, ["projection", "gobo"]);
 const { lampBlur, lampBlurAt, coreRadius, GOBO_BULB_SHARE } = await import("../../scripts/gobo.js");
 
 describe("bulb blur and core", () => {
@@ -412,10 +416,9 @@ varying vec2 vUvs;
 void main() { gl_FragColor = vec4(1.0); }`;
 const out = injectGobo(frag);
 describe("injection", () => {
-  test("injected at the end of main, once (lit part only with Soft Shadows)", () => {
+  test("injected at the end of main (lit part only with Soft Shadows)", () => {
     expect(out.includes("gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);"), "call").toBe(true);
     expect(out.includes("#ifdef PENUMBRA_SOFT"), "soft guard").toBe(true);
-    expect(injectGobo(out), "second pass").toBe(out);
   });
   test("gobo in before a projected animation: its calls keep the real position", () => {
     const later = projectUvs(injectGobo("precision mediump float;\nvarying vec2 vUvs;\nvoid main() { gl_FragColor = vec4(vUvs, 0.0, 1.0); }"));

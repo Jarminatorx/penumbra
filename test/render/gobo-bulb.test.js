@@ -1,8 +1,9 @@
 import { beforeAll, expect, test } from "vitest";
-import { injectGobo } from "../../scripts/projection.js";
+import "../../scripts/projection.js";
+import { patchSource } from "../../scripts/host/shader-patch.js";
 import { launchGL, newPage } from "./browser.mjs";
 
-const fs = injectGobo("#version 300 es\nprecision highp float;\nin vec2 vUvs;\nout vec4 fragColor;\nvoid main() { fragColor = vec4(1.0); }");
+const fs = patchSource("#version 300 es\nprecision highp float;\nin vec2 vUvs;\nout vec4 fragColor;\nvoid main() { fragColor = vec4(1.0); }", ["gobo"]);
 const run = (page, bulb) => page.evaluate(([fs, bulb]) => {
   const N = 128, cv = document.createElement("canvas"); cv.width = cv.height = N;
   const gl = cv.getContext("webgl2", { preserveDrawingBuffer: true });

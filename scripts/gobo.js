@@ -41,13 +41,14 @@
  *   (blurred, saturation, contrast), made once on the CPU and shared by every
  *   light with the same settings: one texture read per pixel in the shader.
  *
- * Shader side: projection.js (injectGobo); this file only picks the texture
+ * Shader side: projection.js (GOBO_PATCH); this file only picks the texture
  * and the map.
  */
 import { MODULE_ID, lightKind, wrapPath, softHooks, applyFilterLevel, errorOnce } from "./shared.js";
 import { FLAGS } from "./core/flag-schema.js";
 import { flagChanged, flagField, flagPrefix, readFlag } from "./host/flags.js";
-import { projMap, goboShaderFor, setGoboUniforms } from "./projection.js";
+import { projMap, setGoboUniforms } from "./projection.js";
+import { patchedShader, ensurePatched } from "./host/shader-patch.js";
 import * as fx from "../node_modules/panel-kit/fx.js";
 import { kit } from "./panel.js";
 import { goboPreview, setPanelRows } from "./gobo-preview.js";
@@ -963,24 +964,14 @@ export function installPointGobos() {
   const P = "foundry.canvas.sources.PointLightSource.prototype";
   wrapPath(`${P}._configureShaders`, function (wrapped, ...args) {
     const shaders = wrapped(...args);
-    for (const k of Object.keys(shaders ?? {})) shaders[k] = goboShaderFor(shaders[k]);
+    for (const k of Object.keys(shaders ?? {})) shaders[k] = patchedShader(shaders[k], ["gobo"]);
     return shaders;
   });
   // v14 creates layer shaders when it draws the meshes: make sure each can take a gobo.
   wrapPath(`${P}._drawMesh`, function (wrapped, layerId, ...args) {
     const mesh = wrapped(layerId, ...args);
     try {
-      const sh = mesh?.shader;
-      if (sh?.uniforms && !("pnGoboOn" in sh.uniforms)) {
-        const Cls = goboShaderFor(sh.constructor);
-        if (Cls !== sh.constructor && typeof Cls.create === "function") {
-          const ns = Cls.create();
-          for (const [k, v] of Object.entries(sh.uniforms)) if (k in ns.uniforms) ns.uniforms[k] = v;
-          mesh.shader = ns;
-          const layer = typeof layerId === "string" ? this.layers?.[layerId] : null;
-          if (layer && "shader" in layer) layer.shader = ns;
-        }
-      }
+      ensurePatched(this, layerId, mesh, ["gobo"]);
       if (isPointLight(this) && mesh?.shader?.uniforms) setGoboUniforms(mesh.shader.uniforms, pointGoboValues(this.object.document, this));
     } catch (err) { console.error(`${MODULE_ID} | gobo | point light mesh`, err); }
     return mesh;

@@ -22,33 +22,33 @@ void main() {
 
 exports[`the class each deriver builds > goboShaderFor > a class with _createFragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
 [
-  "ratio",
-  "pnGoboOn",
   "pnGobo",
   "pnGoboA",
   "pnGoboB",
-  "pnGoboTile",
-  "pnGoboFx",
-  "pnGoboMode",
-  "pnGoboPolar",
-  "pnGoboMove",
-  "pnGoboMean",
-  "pnGoboFar",
-  "pnGoboFarOn",
-  "pnGoboNear",
-  "pnGoboFarK",
   "pnGoboBulb",
+  "pnGoboCoreZ",
   "pnGoboCut",
+  "pnGoboFar",
+  "pnGoboFarK",
+  "pnGoboFarOn",
+  "pnGoboFlow",
+  "pnGoboFx",
   "pnGoboFxA",
   "pnGoboFxB",
   "pnGoboFxC",
-  "pnGoboFxTile",
-  "pnGoboOmni",
   "pnGoboFxD",
-  "pnGoboFlow",
-  "pnGoboP",
+  "pnGoboFxTile",
   "pnGoboHw",
-  "pnGoboCoreZ",
+  "pnGoboMean",
+  "pnGoboMode",
+  "pnGoboMove",
+  "pnGoboNear",
+  "pnGoboOmni",
+  "pnGoboOn",
+  "pnGoboP",
+  "pnGoboPolar",
+  "pnGoboTile",
+  "ratio",
 ]
 `;
 
@@ -74,40 +74,40 @@ void main() {
 
 exports[`the class each deriver builds > goboShaderFor > a class with fragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
 [
-  "ratio",
-  "pnGoboOn",
   "pnGobo",
   "pnGoboA",
   "pnGoboB",
-  "pnGoboTile",
-  "pnGoboFx",
-  "pnGoboMode",
-  "pnGoboPolar",
-  "pnGoboMove",
-  "pnGoboMean",
-  "pnGoboFar",
-  "pnGoboFarOn",
-  "pnGoboNear",
-  "pnGoboFarK",
   "pnGoboBulb",
+  "pnGoboCoreZ",
   "pnGoboCut",
+  "pnGoboFar",
+  "pnGoboFarK",
+  "pnGoboFarOn",
+  "pnGoboFlow",
+  "pnGoboFx",
   "pnGoboFxA",
   "pnGoboFxB",
   "pnGoboFxC",
-  "pnGoboFxTile",
-  "pnGoboOmni",
   "pnGoboFxD",
-  "pnGoboFlow",
-  "pnGoboP",
+  "pnGoboFxTile",
   "pnGoboHw",
-  "pnGoboCoreZ",
+  "pnGoboMean",
+  "pnGoboMode",
+  "pnGoboMove",
+  "pnGoboNear",
+  "pnGoboOmni",
+  "pnGoboOn",
+  "pnGoboP",
+  "pnGoboPolar",
+  "pnGoboTile",
+  "ratio",
 ]
 `;
 
 exports[`the class each deriver builds > goboShaderFor > a source it cannot patch: the base class, and what it records 1`] = `
 {
   "errors": [
-    "penumbra | gobo | failed to patch Throws Error: boom",
+    "penumbra | shader-patch | failed to patch Throws with gobo Error: boom",
   ],
   "failures": null,
 }
@@ -166,14 +166,14 @@ void main() {
 
 exports[`the class each deriver builds > maskShaderFor > a class with _createFragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
 [
-  "ratio",
-  "penumbraMask",
-  "penumbraEnabled",
-  "penumbraRect",
   "penumbraAdd",
+  "penumbraEnabled",
   "penumbraExpo",
   "penumbraLevelCut",
+  "penumbraMask",
+  "penumbraRect",
   "penumbraTintCut",
+  "ratio",
 ]
 `;
 
@@ -230,14 +230,14 @@ void main() {
 
 exports[`the class each deriver builds > maskShaderFor > a class with fragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
 [
-  "ratio",
-  "penumbraMask",
-  "penumbraEnabled",
-  "penumbraRect",
   "penumbraAdd",
+  "penumbraEnabled",
   "penumbraExpo",
   "penumbraLevelCut",
+  "penumbraMask",
+  "penumbraRect",
   "penumbraTintCut",
+  "ratio",
 ]
 `;
 
@@ -282,36 +282,36 @@ void main() {
 
 exports[`the class each deriver builds > projectedShaderFor > a class with _createFragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
 [
-  "ratio",
-  "pnProjOn",
-  "pnProjA",
-  "pnProjB",
-  "pnGoboOn",
   "pnGobo",
   "pnGoboA",
   "pnGoboB",
-  "pnGoboTile",
-  "pnGoboFx",
-  "pnGoboMode",
-  "pnGoboPolar",
-  "pnGoboMove",
-  "pnGoboMean",
-  "pnGoboFar",
-  "pnGoboFarOn",
-  "pnGoboNear",
-  "pnGoboFarK",
   "pnGoboBulb",
+  "pnGoboCoreZ",
   "pnGoboCut",
+  "pnGoboFar",
+  "pnGoboFarK",
+  "pnGoboFarOn",
+  "pnGoboFlow",
+  "pnGoboFx",
   "pnGoboFxA",
   "pnGoboFxB",
   "pnGoboFxC",
-  "pnGoboFxTile",
-  "pnGoboOmni",
   "pnGoboFxD",
-  "pnGoboFlow",
-  "pnGoboP",
+  "pnGoboFxTile",
   "pnGoboHw",
-  "pnGoboCoreZ",
+  "pnGoboMean",
+  "pnGoboMode",
+  "pnGoboMove",
+  "pnGoboNear",
+  "pnGoboOmni",
+  "pnGoboOn",
+  "pnGoboP",
+  "pnGoboPolar",
+  "pnGoboTile",
+  "pnProjA",
+  "pnProjB",
+  "pnProjOn",
+  "ratio",
 ]
 `;
 
@@ -343,43 +343,43 @@ void main() {
 
 exports[`the class each deriver builds > projectedShaderFor > a class with fragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
 [
-  "ratio",
-  "pnProjOn",
-  "pnProjA",
-  "pnProjB",
-  "pnGoboOn",
   "pnGobo",
   "pnGoboA",
   "pnGoboB",
-  "pnGoboTile",
-  "pnGoboFx",
-  "pnGoboMode",
-  "pnGoboPolar",
-  "pnGoboMove",
-  "pnGoboMean",
-  "pnGoboFar",
-  "pnGoboFarOn",
-  "pnGoboNear",
-  "pnGoboFarK",
   "pnGoboBulb",
+  "pnGoboCoreZ",
   "pnGoboCut",
+  "pnGoboFar",
+  "pnGoboFarK",
+  "pnGoboFarOn",
+  "pnGoboFlow",
+  "pnGoboFx",
   "pnGoboFxA",
   "pnGoboFxB",
   "pnGoboFxC",
-  "pnGoboFxTile",
-  "pnGoboOmni",
   "pnGoboFxD",
-  "pnGoboFlow",
-  "pnGoboP",
+  "pnGoboFxTile",
   "pnGoboHw",
-  "pnGoboCoreZ",
+  "pnGoboMean",
+  "pnGoboMode",
+  "pnGoboMove",
+  "pnGoboNear",
+  "pnGoboOmni",
+  "pnGoboOn",
+  "pnGoboP",
+  "pnGoboPolar",
+  "pnGoboTile",
+  "pnProjA",
+  "pnProjB",
+  "pnProjOn",
+  "ratio",
 ]
 `;
 
 exports[`the class each deriver builds > projectedShaderFor > a source it cannot patch: the base class, and what it records 1`] = `
 {
   "errors": [
-    "penumbra | projection | failed to patch Throws Error: boom",
+    "penumbra | shader-patch | failed to patch Throws with projection,gobo Error: boom",
   ],
   "failures": null,
 }
@@ -416,45 +416,45 @@ void main() {
 
 exports[`the class each deriver builds > spotShaderFor > a class with _createFragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
 [
+  "pnGobo",
+  "pnGoboA",
+  "pnGoboB",
+  "pnGoboBulb",
+  "pnGoboCoreZ",
+  "pnGoboCut",
+  "pnGoboFar",
+  "pnGoboFarK",
+  "pnGoboFarOn",
+  "pnGoboFlow",
+  "pnGoboFx",
+  "pnGoboFxA",
+  "pnGoboFxB",
+  "pnGoboFxC",
+  "pnGoboFxD",
+  "pnGoboFxTile",
+  "pnGoboHw",
+  "pnGoboMean",
+  "pnGoboMode",
+  "pnGoboMove",
+  "pnGoboNear",
+  "pnGoboOmni",
+  "pnGoboOn",
+  "pnGoboP",
+  "pnGoboPolar",
+  "pnGoboTile",
+  "pnProjA",
+  "pnProjB",
+  "pnProjOn",
   "ratio",
-  "spotEnabled",
-  "spotLight",
   "spotAxis",
   "spotCosInner",
   "spotCosOuter",
   "spotDropoff",
+  "spotEnabled",
   "spotFalloff",
-  "spotTargetDist",
+  "spotLight",
   "spotRange",
-  "pnProjOn",
-  "pnProjA",
-  "pnProjB",
-  "pnGoboOn",
-  "pnGobo",
-  "pnGoboA",
-  "pnGoboB",
-  "pnGoboTile",
-  "pnGoboFx",
-  "pnGoboMode",
-  "pnGoboPolar",
-  "pnGoboMove",
-  "pnGoboMean",
-  "pnGoboFar",
-  "pnGoboFarOn",
-  "pnGoboNear",
-  "pnGoboFarK",
-  "pnGoboBulb",
-  "pnGoboCut",
-  "pnGoboFxA",
-  "pnGoboFxB",
-  "pnGoboFxC",
-  "pnGoboFxTile",
-  "pnGoboOmni",
-  "pnGoboFxD",
-  "pnGoboFlow",
-  "pnGoboP",
-  "pnGoboHw",
-  "pnGoboCoreZ",
+  "spotTargetDist",
 ]
 `;
 
@@ -489,52 +489,52 @@ void main() {
 
 exports[`the class each deriver builds > spotShaderFor > a class with fragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
 [
+  "pnGobo",
+  "pnGoboA",
+  "pnGoboB",
+  "pnGoboBulb",
+  "pnGoboCoreZ",
+  "pnGoboCut",
+  "pnGoboFar",
+  "pnGoboFarK",
+  "pnGoboFarOn",
+  "pnGoboFlow",
+  "pnGoboFx",
+  "pnGoboFxA",
+  "pnGoboFxB",
+  "pnGoboFxC",
+  "pnGoboFxD",
+  "pnGoboFxTile",
+  "pnGoboHw",
+  "pnGoboMean",
+  "pnGoboMode",
+  "pnGoboMove",
+  "pnGoboNear",
+  "pnGoboOmni",
+  "pnGoboOn",
+  "pnGoboP",
+  "pnGoboPolar",
+  "pnGoboTile",
+  "pnProjA",
+  "pnProjB",
+  "pnProjOn",
   "ratio",
-  "spotEnabled",
-  "spotLight",
   "spotAxis",
   "spotCosInner",
   "spotCosOuter",
   "spotDropoff",
+  "spotEnabled",
   "spotFalloff",
-  "spotTargetDist",
+  "spotLight",
   "spotRange",
-  "pnProjOn",
-  "pnProjA",
-  "pnProjB",
-  "pnGoboOn",
-  "pnGobo",
-  "pnGoboA",
-  "pnGoboB",
-  "pnGoboTile",
-  "pnGoboFx",
-  "pnGoboMode",
-  "pnGoboPolar",
-  "pnGoboMove",
-  "pnGoboMean",
-  "pnGoboFar",
-  "pnGoboFarOn",
-  "pnGoboNear",
-  "pnGoboFarK",
-  "pnGoboBulb",
-  "pnGoboCut",
-  "pnGoboFxA",
-  "pnGoboFxB",
-  "pnGoboFxC",
-  "pnGoboFxTile",
-  "pnGoboOmni",
-  "pnGoboFxD",
-  "pnGoboFlow",
-  "pnGoboP",
-  "pnGoboHw",
-  "pnGoboCoreZ",
+  "spotTargetDist",
 ]
 `;
 
 exports[`the class each deriver builds > spotShaderFor > a source it cannot patch: the base class, and what it records 1`] = `
 {
   "errors": [
-    "penumbra | spot | failed to patch Throws Error: boom",
+    "penumbra | shader-patch | failed to patch Throws with projection,gobo,spot Error: boom",
   ],
   "failures": {
     "NoSource": "no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
@@ -631,7 +631,7 @@ void main() { fragColor = vec4(1.0);
 }"
 `;
 
-exports[`the injectors, each on its own > injectGobo > GLSL 300 es with no out declaration 1`] = `"the source as given"`;
+exports[`the injectors, each on its own > injectGobo > GLSL 300 es with no out declaration 1`] = `null`;
 
 exports[`the injectors, each on its own > injectGobo > GLSL 300 es, a qualified declaration and output 1`] = `
 "#version 300 es
@@ -648,15 +648,15 @@ void main() { outColor = vec4(1.0);
 }"
 `;
 
-exports[`the injectors, each on its own > injectGobo > main() never closes 1`] = `"the source as given"`;
+exports[`the injectors, each on its own > injectGobo > main() never closes 1`] = `null`;
 
-exports[`the injectors, each on its own > injectGobo > no main() 1`] = `"the source as given"`;
+exports[`the injectors, each on its own > injectGobo > no main() 1`] = `null`;
 
-exports[`the injectors, each on its own > injectGobo > no source 1`] = `"the source as given"`;
+exports[`the injectors, each on its own > injectGobo > no source 1`] = `null`;
 
-exports[`the injectors, each on its own > injectGobo > no vUvs 1`] = `"the source as given"`;
+exports[`the injectors, each on its own > injectGobo > no vUvs 1`] = `null`;
 
-exports[`the injectors, each on its own > injectGobo > vUvs named but never declared 1`] = `"the source as given"`;
+exports[`the injectors, each on its own > injectGobo > vUvs named but never declared 1`] = `null`;
 
 exports[`the injectors, each on its own > injectMask > GLSL 100 1`] = `
 "precision mediump float;
@@ -1110,7 +1110,7 @@ void main() {
 }"
 `;
 
-exports[`the injectors, each on its own > projectSource > GLSL 300 es with no out declaration 1`] = `"the source as given"`;
+exports[`the injectors, each on its own > projectSource > GLSL 300 es with no out declaration 1`] = `null`;
 
 exports[`the injectors, each on its own > projectSource > GLSL 300 es, a qualified declaration and output 1`] = `
 "#version 300 es
@@ -1133,15 +1133,15 @@ void main() {
 }"
 `;
 
-exports[`the injectors, each on its own > projectSource > main() never closes 1`] = `"the source as given"`;
+exports[`the injectors, each on its own > projectSource > main() never closes 1`] = `null`;
 
-exports[`the injectors, each on its own > projectSource > no main() 1`] = `"the source as given"`;
+exports[`the injectors, each on its own > projectSource > no main() 1`] = `null`;
 
-exports[`the injectors, each on its own > projectSource > no source 1`] = `"the source as given"`;
+exports[`the injectors, each on its own > projectSource > no source 1`] = `null`;
 
-exports[`the injectors, each on its own > projectSource > no vUvs 1`] = `"the source as given"`;
+exports[`the injectors, each on its own > projectSource > no vUvs 1`] = `null`;
 
-exports[`the injectors, each on its own > projectSource > vUvs named but never declared 1`] = `"the source as given"`;
+exports[`the injectors, each on its own > projectSource > vUvs named but never declared 1`] = `null`;
 
 exports[`the injectors, each on its own > projectUvs > GLSL 100 1`] = `
 "precision mediump float;
@@ -1225,7 +1225,7 @@ void main() {
   pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; fragColor = vec4(1.0); }"
 `;
 
-exports[`the injectors, each on its own > projectUvs > GLSL 300 es with no out declaration 1`] = `"the source as given"`;
+exports[`the injectors, each on its own > projectUvs > GLSL 300 es with no out declaration 1`] = `null`;
 
 exports[`the injectors, each on its own > projectUvs > GLSL 300 es, a qualified declaration and output 1`] = `
 "#version 300 es
@@ -1241,15 +1241,15 @@ void main() {
   pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; outColor = vec4(1.0); }"
 `;
 
-exports[`the injectors, each on its own > projectUvs > main() never closes 1`] = `"the source as given"`;
+exports[`the injectors, each on its own > projectUvs > main() never closes 1`] = `null`;
 
-exports[`the injectors, each on its own > projectUvs > no main() 1`] = `"the source as given"`;
+exports[`the injectors, each on its own > projectUvs > no main() 1`] = `null`;
 
-exports[`the injectors, each on its own > projectUvs > no source 1`] = `"the source as given"`;
+exports[`the injectors, each on its own > projectUvs > no source 1`] = `null`;
 
-exports[`the injectors, each on its own > projectUvs > no vUvs 1`] = `"the source as given"`;
+exports[`the injectors, each on its own > projectUvs > no vUvs 1`] = `null`;
 
-exports[`the injectors, each on its own > projectUvs > vUvs named but never declared 1`] = `"the source as given"`;
+exports[`the injectors, each on its own > projectUvs > vUvs named but never declared 1`] = `null`;
 
 exports[`the injectors, each on its own > the GLSL blocks the tokens stand for 1`] = `
 {
@@ -1332,44 +1332,44 @@ void main() {
 
 exports[`the stack with Soft Shadows off > a directional light > its uniforms 1`] = `
 [
-  "ratio",
-  "pnProjOn",
-  "pnProjA",
-  "pnProjB",
-  "pnGoboOn",
   "pnGobo",
   "pnGoboA",
   "pnGoboB",
-  "pnGoboTile",
-  "pnGoboFx",
-  "pnGoboMode",
-  "pnGoboPolar",
-  "pnGoboMove",
-  "pnGoboMean",
-  "pnGoboFar",
-  "pnGoboFarOn",
-  "pnGoboNear",
-  "pnGoboFarK",
   "pnGoboBulb",
+  "pnGoboCoreZ",
   "pnGoboCut",
+  "pnGoboFar",
+  "pnGoboFarK",
+  "pnGoboFarOn",
+  "pnGoboFlow",
+  "pnGoboFx",
   "pnGoboFxA",
   "pnGoboFxB",
   "pnGoboFxC",
-  "pnGoboFxTile",
-  "pnGoboOmni",
   "pnGoboFxD",
-  "pnGoboFlow",
-  "pnGoboP",
+  "pnGoboFxTile",
   "pnGoboHw",
-  "pnGoboCoreZ",
+  "pnGoboMean",
+  "pnGoboMode",
+  "pnGoboMove",
+  "pnGoboNear",
+  "pnGoboOmni",
+  "pnGoboOn",
+  "pnGoboP",
+  "pnGoboPolar",
+  "pnGoboTile",
+  "pnProjA",
+  "pnProjB",
+  "pnProjOn",
+  "ratio",
 ]
 `;
 
 exports[`the stack with Soft Shadows off > a directional light > the class each layer draws with 1`] = `
 {
-  "background": "PenumbraProjectedBackground",
-  "coloration": "PenumbraProjectedColoration",
-  "illumination": "PenumbraProjectedIllumination",
+  "background": "PenumbraProjectionGoboBackground",
+  "coloration": "PenumbraProjectionGoboColoration",
+  "illumination": "PenumbraProjectionGoboIllumination",
 }
 `;
 
@@ -1444,44 +1444,44 @@ void main(void) {
 
 exports[`the stack with Soft Shadows off > a directional light with an animation > its uniforms 1`] = `
 [
-  "ratio",
-  "pnGoboOn",
   "pnGobo",
   "pnGoboA",
   "pnGoboB",
-  "pnGoboTile",
-  "pnGoboFx",
-  "pnGoboMode",
-  "pnGoboPolar",
-  "pnGoboMove",
-  "pnGoboMean",
-  "pnGoboFar",
-  "pnGoboFarOn",
-  "pnGoboNear",
-  "pnGoboFarK",
   "pnGoboBulb",
+  "pnGoboCoreZ",
   "pnGoboCut",
+  "pnGoboFar",
+  "pnGoboFarK",
+  "pnGoboFarOn",
+  "pnGoboFlow",
+  "pnGoboFx",
   "pnGoboFxA",
   "pnGoboFxB",
   "pnGoboFxC",
-  "pnGoboFxTile",
-  "pnGoboOmni",
   "pnGoboFxD",
-  "pnGoboFlow",
-  "pnGoboP",
+  "pnGoboFxTile",
   "pnGoboHw",
-  "pnGoboCoreZ",
-  "pnProjOn",
+  "pnGoboMean",
+  "pnGoboMode",
+  "pnGoboMove",
+  "pnGoboNear",
+  "pnGoboOmni",
+  "pnGoboOn",
+  "pnGoboP",
+  "pnGoboPolar",
+  "pnGoboTile",
   "pnProjA",
   "pnProjB",
+  "pnProjOn",
+  "ratio",
 ]
 `;
 
 exports[`the stack with Soft Shadows off > a directional light with an animation > the class each layer draws with 1`] = `
 {
-  "background": "PenumbraProjectedBackground",
-  "coloration": "PenumbraProjectedPenumbraGoboTorch",
-  "illumination": "PenumbraProjectedPenumbraGoboTorch",
+  "background": "PenumbraProjectionGoboBackground",
+  "coloration": "PenumbraProjectionGoboTorch",
+  "illumination": "PenumbraProjectionGoboTorch",
 }
 `;
 
@@ -1540,33 +1540,33 @@ void main() {
 
 exports[`the stack with Soft Shadows off > a point light > its uniforms 1`] = `
 [
-  "ratio",
-  "pnGoboOn",
   "pnGobo",
   "pnGoboA",
   "pnGoboB",
-  "pnGoboTile",
-  "pnGoboFx",
-  "pnGoboMode",
-  "pnGoboPolar",
-  "pnGoboMove",
-  "pnGoboMean",
-  "pnGoboFar",
-  "pnGoboFarOn",
-  "pnGoboNear",
-  "pnGoboFarK",
   "pnGoboBulb",
+  "pnGoboCoreZ",
   "pnGoboCut",
+  "pnGoboFar",
+  "pnGoboFarK",
+  "pnGoboFarOn",
+  "pnGoboFlow",
+  "pnGoboFx",
   "pnGoboFxA",
   "pnGoboFxB",
   "pnGoboFxC",
-  "pnGoboFxTile",
-  "pnGoboOmni",
   "pnGoboFxD",
-  "pnGoboFlow",
-  "pnGoboP",
+  "pnGoboFxTile",
   "pnGoboHw",
-  "pnGoboCoreZ",
+  "pnGoboMean",
+  "pnGoboMode",
+  "pnGoboMove",
+  "pnGoboNear",
+  "pnGoboOmni",
+  "pnGoboOn",
+  "pnGoboP",
+  "pnGoboPolar",
+  "pnGoboTile",
+  "ratio",
 ]
 `;
 
@@ -1631,33 +1631,33 @@ void main(void) {
 
 exports[`the stack with Soft Shadows off > a point light with an animation > its uniforms 1`] = `
 [
-  "ratio",
-  "pnGoboOn",
   "pnGobo",
   "pnGoboA",
   "pnGoboB",
-  "pnGoboTile",
-  "pnGoboFx",
-  "pnGoboMode",
-  "pnGoboPolar",
-  "pnGoboMove",
-  "pnGoboMean",
-  "pnGoboFar",
-  "pnGoboFarOn",
-  "pnGoboNear",
-  "pnGoboFarK",
   "pnGoboBulb",
+  "pnGoboCoreZ",
   "pnGoboCut",
+  "pnGoboFar",
+  "pnGoboFarK",
+  "pnGoboFarOn",
+  "pnGoboFlow",
+  "pnGoboFx",
   "pnGoboFxA",
   "pnGoboFxB",
   "pnGoboFxC",
-  "pnGoboFxTile",
-  "pnGoboOmni",
   "pnGoboFxD",
-  "pnGoboFlow",
-  "pnGoboP",
+  "pnGoboFxTile",
   "pnGoboHw",
-  "pnGoboCoreZ",
+  "pnGoboMean",
+  "pnGoboMode",
+  "pnGoboMove",
+  "pnGoboNear",
+  "pnGoboOmni",
+  "pnGoboOn",
+  "pnGoboP",
+  "pnGoboPolar",
+  "pnGoboTile",
+  "ratio",
 ]
 `;
 
@@ -1721,7 +1721,7 @@ void main() {
 
 exports[`the stack with Soft Shadows off > a shader that reaches a mesh unpatched > spot: swapped at draw, its uniform values kept, on the mesh and the layer 1`] = `
 {
-  "class": "PenumbraSpotPenumbraGoboLate",
+  "class": "PenumbraProjectionGoboSpotLate",
   "counted": {
     "soft": 0,
     "spot": 1,
@@ -1835,53 +1835,53 @@ void main() {
 
 exports[`the stack with Soft Shadows off > a spot light > its uniforms 1`] = `
 [
+  "pnGobo",
+  "pnGoboA",
+  "pnGoboB",
+  "pnGoboBulb",
+  "pnGoboCoreZ",
+  "pnGoboCut",
+  "pnGoboFar",
+  "pnGoboFarK",
+  "pnGoboFarOn",
+  "pnGoboFlow",
+  "pnGoboFx",
+  "pnGoboFxA",
+  "pnGoboFxB",
+  "pnGoboFxC",
+  "pnGoboFxD",
+  "pnGoboFxTile",
+  "pnGoboHw",
+  "pnGoboMean",
+  "pnGoboMode",
+  "pnGoboMove",
+  "pnGoboNear",
+  "pnGoboOmni",
+  "pnGoboOn",
+  "pnGoboP",
+  "pnGoboPolar",
+  "pnGoboTile",
+  "pnProjA",
+  "pnProjB",
+  "pnProjOn",
   "ratio",
-  "spotEnabled",
-  "spotLight",
   "spotAxis",
   "spotCosInner",
   "spotCosOuter",
   "spotDropoff",
+  "spotEnabled",
   "spotFalloff",
-  "spotTargetDist",
+  "spotLight",
   "spotRange",
-  "pnProjOn",
-  "pnProjA",
-  "pnProjB",
-  "pnGoboOn",
-  "pnGobo",
-  "pnGoboA",
-  "pnGoboB",
-  "pnGoboTile",
-  "pnGoboFx",
-  "pnGoboMode",
-  "pnGoboPolar",
-  "pnGoboMove",
-  "pnGoboMean",
-  "pnGoboFar",
-  "pnGoboFarOn",
-  "pnGoboNear",
-  "pnGoboFarK",
-  "pnGoboBulb",
-  "pnGoboCut",
-  "pnGoboFxA",
-  "pnGoboFxB",
-  "pnGoboFxC",
-  "pnGoboFxTile",
-  "pnGoboOmni",
-  "pnGoboFxD",
-  "pnGoboFlow",
-  "pnGoboP",
-  "pnGoboHw",
-  "pnGoboCoreZ",
+  "spotTargetDist",
 ]
 `;
 
 exports[`the stack with Soft Shadows off > a spot light > the class each layer draws with 1`] = `
 {
-  "background": "PenumbraSpotBackground",
-  "coloration": "PenumbraSpotColoration",
-  "illumination": "PenumbraSpotIllumination",
+  "background": "PenumbraProjectionGoboSpotBackground",
+  "coloration": "PenumbraProjectionGoboSpotColoration",
+  "illumination": "PenumbraProjectionGoboSpotIllumination",
 }
 `;
 
@@ -1965,53 +1965,53 @@ void main(void) {
 
 exports[`the stack with Soft Shadows off > a spot light with an animation > its uniforms 1`] = `
 [
-  "ratio",
-  "pnGoboOn",
   "pnGobo",
   "pnGoboA",
   "pnGoboB",
-  "pnGoboTile",
-  "pnGoboFx",
-  "pnGoboMode",
-  "pnGoboPolar",
-  "pnGoboMove",
-  "pnGoboMean",
-  "pnGoboFar",
-  "pnGoboFarOn",
-  "pnGoboNear",
-  "pnGoboFarK",
   "pnGoboBulb",
+  "pnGoboCoreZ",
   "pnGoboCut",
+  "pnGoboFar",
+  "pnGoboFarK",
+  "pnGoboFarOn",
+  "pnGoboFlow",
+  "pnGoboFx",
   "pnGoboFxA",
   "pnGoboFxB",
   "pnGoboFxC",
-  "pnGoboFxTile",
-  "pnGoboOmni",
   "pnGoboFxD",
-  "pnGoboFlow",
-  "pnGoboP",
+  "pnGoboFxTile",
   "pnGoboHw",
-  "pnGoboCoreZ",
-  "spotEnabled",
-  "spotLight",
+  "pnGoboMean",
+  "pnGoboMode",
+  "pnGoboMove",
+  "pnGoboNear",
+  "pnGoboOmni",
+  "pnGoboOn",
+  "pnGoboP",
+  "pnGoboPolar",
+  "pnGoboTile",
+  "pnProjA",
+  "pnProjB",
+  "pnProjOn",
+  "ratio",
   "spotAxis",
   "spotCosInner",
   "spotCosOuter",
   "spotDropoff",
+  "spotEnabled",
   "spotFalloff",
-  "spotTargetDist",
+  "spotLight",
   "spotRange",
-  "pnProjOn",
-  "pnProjA",
-  "pnProjB",
+  "spotTargetDist",
 ]
 `;
 
 exports[`the stack with Soft Shadows off > a spot light with an animation > the class each layer draws with 1`] = `
 {
-  "background": "PenumbraSpotBackground",
-  "coloration": "PenumbraSpotPenumbraGoboTorch",
-  "illumination": "PenumbraSpotPenumbraGoboTorch",
+  "background": "PenumbraProjectionGoboSpotBackground",
+  "coloration": "PenumbraProjectionGoboSpotTorch",
+  "illumination": "PenumbraProjectionGoboSpotTorch",
 }
 `;
 
@@ -2180,51 +2180,51 @@ void main() {
 
 exports[`the stack with Soft Shadows on > a directional light > its uniforms 1`] = `
 [
-  "ratio",
-  "pnProjOn",
-  "pnProjA",
-  "pnProjB",
-  "pnGoboOn",
+  "penumbraAdd",
+  "penumbraEnabled",
+  "penumbraExpo",
+  "penumbraLevelCut",
+  "penumbraMask",
+  "penumbraRect",
+  "penumbraTintCut",
   "pnGobo",
   "pnGoboA",
   "pnGoboB",
-  "pnGoboTile",
-  "pnGoboFx",
-  "pnGoboMode",
-  "pnGoboPolar",
-  "pnGoboMove",
-  "pnGoboMean",
-  "pnGoboFar",
-  "pnGoboFarOn",
-  "pnGoboNear",
-  "pnGoboFarK",
   "pnGoboBulb",
+  "pnGoboCoreZ",
   "pnGoboCut",
+  "pnGoboFar",
+  "pnGoboFarK",
+  "pnGoboFarOn",
+  "pnGoboFlow",
+  "pnGoboFx",
   "pnGoboFxA",
   "pnGoboFxB",
   "pnGoboFxC",
-  "pnGoboFxTile",
-  "pnGoboOmni",
   "pnGoboFxD",
-  "pnGoboFlow",
-  "pnGoboP",
+  "pnGoboFxTile",
   "pnGoboHw",
-  "pnGoboCoreZ",
-  "penumbraMask",
-  "penumbraEnabled",
-  "penumbraRect",
-  "penumbraAdd",
-  "penumbraExpo",
-  "penumbraLevelCut",
-  "penumbraTintCut",
+  "pnGoboMean",
+  "pnGoboMode",
+  "pnGoboMove",
+  "pnGoboNear",
+  "pnGoboOmni",
+  "pnGoboOn",
+  "pnGoboP",
+  "pnGoboPolar",
+  "pnGoboTile",
+  "pnProjA",
+  "pnProjB",
+  "pnProjOn",
+  "ratio",
 ]
 `;
 
 exports[`the stack with Soft Shadows on > a directional light > the class each layer draws with 1`] = `
 {
-  "background": "PenumbraMaskPenumbraProjectedBackground",
-  "coloration": "PenumbraMaskPenumbraProjectedColoration",
-  "illumination": "PenumbraMaskPenumbraProjectedIllumination",
+  "background": "PenumbraProjectionGoboMaskBackground",
+  "coloration": "PenumbraProjectionGoboMaskColoration",
+  "illumination": "PenumbraProjectionGoboMaskIllumination",
 }
 `;
 
@@ -2380,51 +2380,51 @@ void main(void) {
 
 exports[`the stack with Soft Shadows on > a directional light with an animation > its uniforms 1`] = `
 [
-  "ratio",
-  "pnGoboOn",
+  "penumbraAdd",
+  "penumbraEnabled",
+  "penumbraExpo",
+  "penumbraLevelCut",
+  "penumbraMask",
+  "penumbraRect",
+  "penumbraTintCut",
   "pnGobo",
   "pnGoboA",
   "pnGoboB",
-  "pnGoboTile",
-  "pnGoboFx",
-  "pnGoboMode",
-  "pnGoboPolar",
-  "pnGoboMove",
-  "pnGoboMean",
-  "pnGoboFar",
-  "pnGoboFarOn",
-  "pnGoboNear",
-  "pnGoboFarK",
   "pnGoboBulb",
+  "pnGoboCoreZ",
   "pnGoboCut",
+  "pnGoboFar",
+  "pnGoboFarK",
+  "pnGoboFarOn",
+  "pnGoboFlow",
+  "pnGoboFx",
   "pnGoboFxA",
   "pnGoboFxB",
   "pnGoboFxC",
-  "pnGoboFxTile",
-  "pnGoboOmni",
   "pnGoboFxD",
-  "pnGoboFlow",
-  "pnGoboP",
+  "pnGoboFxTile",
   "pnGoboHw",
-  "pnGoboCoreZ",
-  "penumbraMask",
-  "penumbraEnabled",
-  "penumbraRect",
-  "penumbraAdd",
-  "penumbraExpo",
-  "penumbraLevelCut",
-  "penumbraTintCut",
-  "pnProjOn",
+  "pnGoboMean",
+  "pnGoboMode",
+  "pnGoboMove",
+  "pnGoboNear",
+  "pnGoboOmni",
+  "pnGoboOn",
+  "pnGoboP",
+  "pnGoboPolar",
+  "pnGoboTile",
   "pnProjA",
   "pnProjB",
+  "pnProjOn",
+  "ratio",
 ]
 `;
 
 exports[`the stack with Soft Shadows on > a directional light with an animation > the class each layer draws with 1`] = `
 {
-  "background": "PenumbraMaskPenumbraProjectedBackground",
-  "coloration": "PenumbraProjectedPenumbraMaskPenumbraGoboTorch",
-  "illumination": "PenumbraProjectedPenumbraMaskPenumbraGoboTorch",
+  "background": "PenumbraProjectionGoboMaskBackground",
+  "coloration": "PenumbraProjectionGoboMaskTorch",
+  "illumination": "PenumbraProjectionGoboMaskTorch",
 }
 `;
 
@@ -2575,48 +2575,48 @@ void main() {
 
 exports[`the stack with Soft Shadows on > a point light > its uniforms 1`] = `
 [
-  "ratio",
-  "pnGoboOn",
+  "penumbraAdd",
+  "penumbraEnabled",
+  "penumbraExpo",
+  "penumbraLevelCut",
+  "penumbraMask",
+  "penumbraRect",
+  "penumbraTintCut",
   "pnGobo",
   "pnGoboA",
   "pnGoboB",
-  "pnGoboTile",
-  "pnGoboFx",
-  "pnGoboMode",
-  "pnGoboPolar",
-  "pnGoboMove",
-  "pnGoboMean",
-  "pnGoboFar",
-  "pnGoboFarOn",
-  "pnGoboNear",
-  "pnGoboFarK",
   "pnGoboBulb",
+  "pnGoboCoreZ",
   "pnGoboCut",
+  "pnGoboFar",
+  "pnGoboFarK",
+  "pnGoboFarOn",
+  "pnGoboFlow",
+  "pnGoboFx",
   "pnGoboFxA",
   "pnGoboFxB",
   "pnGoboFxC",
-  "pnGoboFxTile",
-  "pnGoboOmni",
   "pnGoboFxD",
-  "pnGoboFlow",
-  "pnGoboP",
+  "pnGoboFxTile",
   "pnGoboHw",
-  "pnGoboCoreZ",
-  "penumbraMask",
-  "penumbraEnabled",
-  "penumbraRect",
-  "penumbraAdd",
-  "penumbraExpo",
-  "penumbraLevelCut",
-  "penumbraTintCut",
+  "pnGoboMean",
+  "pnGoboMode",
+  "pnGoboMove",
+  "pnGoboNear",
+  "pnGoboOmni",
+  "pnGoboOn",
+  "pnGoboP",
+  "pnGoboPolar",
+  "pnGoboTile",
+  "ratio",
 ]
 `;
 
 exports[`the stack with Soft Shadows on > a point light > the class each layer draws with 1`] = `
 {
-  "background": "PenumbraMaskPenumbraGoboBackground",
-  "coloration": "PenumbraMaskPenumbraGoboColoration",
-  "illumination": "PenumbraMaskPenumbraGoboIllumination",
+  "background": "PenumbraGoboMaskBackground",
+  "coloration": "PenumbraGoboMaskColoration",
+  "illumination": "PenumbraGoboMaskIllumination",
 }
 `;
 
@@ -2754,54 +2754,54 @@ void main(void) {
 
 exports[`the stack with Soft Shadows on > a point light with an animation > its uniforms 1`] = `
 [
-  "ratio",
-  "pnGoboOn",
+  "penumbraAdd",
+  "penumbraEnabled",
+  "penumbraExpo",
+  "penumbraLevelCut",
+  "penumbraMask",
+  "penumbraRect",
+  "penumbraTintCut",
   "pnGobo",
   "pnGoboA",
   "pnGoboB",
-  "pnGoboTile",
-  "pnGoboFx",
-  "pnGoboMode",
-  "pnGoboPolar",
-  "pnGoboMove",
-  "pnGoboMean",
-  "pnGoboFar",
-  "pnGoboFarOn",
-  "pnGoboNear",
-  "pnGoboFarK",
   "pnGoboBulb",
+  "pnGoboCoreZ",
   "pnGoboCut",
+  "pnGoboFar",
+  "pnGoboFarK",
+  "pnGoboFarOn",
+  "pnGoboFlow",
+  "pnGoboFx",
   "pnGoboFxA",
   "pnGoboFxB",
   "pnGoboFxC",
-  "pnGoboFxTile",
-  "pnGoboOmni",
   "pnGoboFxD",
-  "pnGoboFlow",
-  "pnGoboP",
+  "pnGoboFxTile",
   "pnGoboHw",
-  "pnGoboCoreZ",
-  "penumbraMask",
-  "penumbraEnabled",
-  "penumbraRect",
-  "penumbraAdd",
-  "penumbraExpo",
-  "penumbraLevelCut",
-  "penumbraTintCut",
+  "pnGoboMean",
+  "pnGoboMode",
+  "pnGoboMove",
+  "pnGoboNear",
+  "pnGoboOmni",
+  "pnGoboOn",
+  "pnGoboP",
+  "pnGoboPolar",
+  "pnGoboTile",
+  "ratio",
 ]
 `;
 
 exports[`the stack with Soft Shadows on > a point light with an animation > the class each layer draws with 1`] = `
 {
-  "background": "PenumbraMaskPenumbraGoboBackground",
-  "coloration": "PenumbraMaskPenumbraGoboTorch",
-  "illumination": "PenumbraMaskPenumbraGoboTorch",
+  "background": "PenumbraGoboMaskBackground",
+  "coloration": "PenumbraGoboMaskTorch",
+  "illumination": "PenumbraGoboMaskTorch",
 }
 `;
 
 exports[`the stack with Soft Shadows on > a shader that reaches a mesh unpatched > directional: swapped at draw, its uniform values kept, on the mesh and the layer 1`] = `
 {
-  "class": "PenumbraMaskPenumbraGoboLate",
+  "class": "PenumbraGoboMaskLate",
   "counted": {
     "soft": 1,
     "spot": 0,
@@ -2853,7 +2853,7 @@ void main() {
 
 exports[`the stack with Soft Shadows on > a shader that reaches a mesh unpatched > point: swapped at draw, its uniform values kept, on the mesh and the layer 1`] = `
 {
-  "class": "PenumbraMaskPenumbraGoboLate",
+  "class": "PenumbraGoboMaskLate",
   "counted": {
     "soft": 1,
     "spot": 0,
@@ -2905,7 +2905,7 @@ void main() {
 
 exports[`the stack with Soft Shadows on > a shader that reaches a mesh unpatched > spot: swapped at draw, its uniform values kept, on the mesh and the layer 1`] = `
 {
-  "class": "PenumbraSpotPenumbraMaskPenumbraGoboLate",
+  "class": "PenumbraProjectionGoboSpotMaskLate",
   "counted": {
     "soft": 1,
     "spot": 1,
@@ -3138,60 +3138,60 @@ void main() {
 
 exports[`the stack with Soft Shadows on > a spot light > its uniforms 1`] = `
 [
+  "penumbraAdd",
+  "penumbraEnabled",
+  "penumbraExpo",
+  "penumbraLevelCut",
+  "penumbraMask",
+  "penumbraRect",
+  "penumbraTintCut",
+  "pnGobo",
+  "pnGoboA",
+  "pnGoboB",
+  "pnGoboBulb",
+  "pnGoboCoreZ",
+  "pnGoboCut",
+  "pnGoboFar",
+  "pnGoboFarK",
+  "pnGoboFarOn",
+  "pnGoboFlow",
+  "pnGoboFx",
+  "pnGoboFxA",
+  "pnGoboFxB",
+  "pnGoboFxC",
+  "pnGoboFxD",
+  "pnGoboFxTile",
+  "pnGoboHw",
+  "pnGoboMean",
+  "pnGoboMode",
+  "pnGoboMove",
+  "pnGoboNear",
+  "pnGoboOmni",
+  "pnGoboOn",
+  "pnGoboP",
+  "pnGoboPolar",
+  "pnGoboTile",
+  "pnProjA",
+  "pnProjB",
+  "pnProjOn",
   "ratio",
-  "spotEnabled",
-  "spotLight",
   "spotAxis",
   "spotCosInner",
   "spotCosOuter",
   "spotDropoff",
+  "spotEnabled",
   "spotFalloff",
-  "spotTargetDist",
+  "spotLight",
   "spotRange",
-  "pnProjOn",
-  "pnProjA",
-  "pnProjB",
-  "pnGoboOn",
-  "pnGobo",
-  "pnGoboA",
-  "pnGoboB",
-  "pnGoboTile",
-  "pnGoboFx",
-  "pnGoboMode",
-  "pnGoboPolar",
-  "pnGoboMove",
-  "pnGoboMean",
-  "pnGoboFar",
-  "pnGoboFarOn",
-  "pnGoboNear",
-  "pnGoboFarK",
-  "pnGoboBulb",
-  "pnGoboCut",
-  "pnGoboFxA",
-  "pnGoboFxB",
-  "pnGoboFxC",
-  "pnGoboFxTile",
-  "pnGoboOmni",
-  "pnGoboFxD",
-  "pnGoboFlow",
-  "pnGoboP",
-  "pnGoboHw",
-  "pnGoboCoreZ",
-  "penumbraMask",
-  "penumbraEnabled",
-  "penumbraRect",
-  "penumbraAdd",
-  "penumbraExpo",
-  "penumbraLevelCut",
-  "penumbraTintCut",
+  "spotTargetDist",
 ]
 `;
 
 exports[`the stack with Soft Shadows on > a spot light > the class each layer draws with 1`] = `
 {
-  "background": "PenumbraMaskPenumbraSpotBackground",
-  "coloration": "PenumbraMaskPenumbraSpotColoration",
-  "illumination": "PenumbraMaskPenumbraSpotIllumination",
+  "background": "PenumbraProjectionGoboSpotMaskBackground",
+  "coloration": "PenumbraProjectionGoboSpotMaskColoration",
+  "illumination": "PenumbraProjectionGoboSpotMaskIllumination",
 }
 `;
 
@@ -3356,59 +3356,59 @@ void main(void) {
 
 exports[`the stack with Soft Shadows on > a spot light with an animation > its uniforms 1`] = `
 [
-  "ratio",
-  "pnGoboOn",
+  "penumbraAdd",
+  "penumbraEnabled",
+  "penumbraExpo",
+  "penumbraLevelCut",
+  "penumbraMask",
+  "penumbraRect",
+  "penumbraTintCut",
   "pnGobo",
   "pnGoboA",
   "pnGoboB",
-  "pnGoboTile",
-  "pnGoboFx",
-  "pnGoboMode",
-  "pnGoboPolar",
-  "pnGoboMove",
-  "pnGoboMean",
-  "pnGoboFar",
-  "pnGoboFarOn",
-  "pnGoboNear",
-  "pnGoboFarK",
   "pnGoboBulb",
+  "pnGoboCoreZ",
   "pnGoboCut",
+  "pnGoboFar",
+  "pnGoboFarK",
+  "pnGoboFarOn",
+  "pnGoboFlow",
+  "pnGoboFx",
   "pnGoboFxA",
   "pnGoboFxB",
   "pnGoboFxC",
-  "pnGoboFxTile",
-  "pnGoboOmni",
   "pnGoboFxD",
-  "pnGoboFlow",
-  "pnGoboP",
+  "pnGoboFxTile",
   "pnGoboHw",
-  "pnGoboCoreZ",
-  "penumbraMask",
-  "penumbraEnabled",
-  "penumbraRect",
-  "penumbraAdd",
-  "penumbraExpo",
-  "penumbraLevelCut",
-  "penumbraTintCut",
-  "spotEnabled",
-  "spotLight",
+  "pnGoboMean",
+  "pnGoboMode",
+  "pnGoboMove",
+  "pnGoboNear",
+  "pnGoboOmni",
+  "pnGoboOn",
+  "pnGoboP",
+  "pnGoboPolar",
+  "pnGoboTile",
+  "pnProjA",
+  "pnProjB",
+  "pnProjOn",
+  "ratio",
   "spotAxis",
   "spotCosInner",
   "spotCosOuter",
   "spotDropoff",
+  "spotEnabled",
   "spotFalloff",
-  "spotTargetDist",
+  "spotLight",
   "spotRange",
-  "pnProjOn",
-  "pnProjA",
-  "pnProjB",
+  "spotTargetDist",
 ]
 `;
 
 exports[`the stack with Soft Shadows on > a spot light with an animation > the class each layer draws with 1`] = `
 {
-  "background": "PenumbraMaskPenumbraSpotBackground",
-  "coloration": "PenumbraSpotPenumbraMaskPenumbraGoboTorch",
-  "illumination": "PenumbraSpotPenumbraMaskPenumbraGoboTorch",
+  "background": "PenumbraProjectionGoboSpotMaskBackground",
+  "coloration": "PenumbraProjectionGoboSpotMaskTorch",
+  "illumination": "PenumbraProjectionGoboSpotMaskTorch",
 }
 `;

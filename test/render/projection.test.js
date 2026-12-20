@@ -1,5 +1,7 @@
 import { beforeAll, describe, expect, test } from "vitest";
-import { projectUvs, projMap, poolFrame } from "../../scripts/projection.js";
+import { projMap, poolFrame } from "../../scripts/projection.js";
+import { patchSource } from "../../scripts/host/shader-patch.js";
+const projectUvs = src => patchSource(src, ["projection"]);
 import { launchGL, newPage } from "./browser.mjs";
 
 // A stand-in for an animated Foundry light shader: a helper above main() reading vUvs.
@@ -24,9 +26,6 @@ describe("the source rewrite", () => {
   test("pnUvs set from the real vUvs at the start of main()", () => {
     expect(out).toMatch(/void main\(\) \{\n  pnUvs = pnProjOn > 0\.5 \? vec2\(dot\(pnProjA\.xy, vUvs\), dot\(pnProjA\.zw, vUvs\)\) \+ pnProjB : vUvs;/);
   });
-  test("projecting twice changes nothing", () => {
-    expect(projectUvs(out)).toBe(out);
-  });
   test("patches injected earlier (mask, cone) keep the real position: shadows don't move with the animation", () => {
     // Soft Shadows' mask (and the spot's cone) injected before this rewrite: their calls keep the real vUvs.
     const masked = projectUvs("precision mediump float;\nvarying vec2 vUvs;\nfloat penumbraVisibility(vec2 uv) { return uv.x; }\nfloat penumbraSpot(vec2 uv) { return uv.y; }\nvoid main() {\n  gl_FragColor = vec4(vUvs, 0.0, 1.0);\n  gl_FragColor *= penumbraVisibility(vUvs);\n  gl_FragColor *= penumbraSpot( vUvs );\n}");
@@ -34,8 +33,8 @@ describe("the source rewrite", () => {
     expect(masked).toContain("penumbraSpot(vUvs)");
     expect(masked).toContain("gl_FragColor = vec4(pnUvs, 0.0, 1.0);");
   });
-  test("a shader without vUvs is left alone", () => {
-    expect(projectUvs("void main() { gl_FragColor = vec4(1.0); }")).toBe("void main() { gl_FragColor = vec4(1.0); }");
+  test("a shader without vUvs is refused", () => {
+    expect(projectUvs("void main() { gl_FragColor = vec4(1.0); }")).toBeNull();
   });
   test("GLSL 3 (in vec2 vUvs) too", () => {
     const es3 = projectUvs("#version 300 es\nprecision mediump float;\nin vec2 vUvs;\nout vec4 c;\nvoid main() { c = vec4(vUvs, 0.0, 1.0); }");

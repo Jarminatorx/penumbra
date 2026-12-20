@@ -17,30 +17,35 @@ const shaderClass = (name, src, via = "_createFragmentShader") => {
   return cls;
 };
 
-let sp, gobo, spot, mask;
+let sp;
 beforeAll(async () => {
   sp = await import("../../scripts/host/shader-patch.js");
-  gobo = sp.registerPatch(fake("gobo"));
-  spot = sp.registerPatch(fake("spot"));
-  mask = sp.registerPatch(fake("mask", { rewrite: body => body.replace("vec4(1.0)", "vec4(0.5)") }));
+  sp.registerPatch(fake("gobo"));
+  sp.registerPatch(fake("spot"));
+  sp.registerPatch(fake("mask", { rewrite: body => body.replace("vec4(1.0)", "vec4(0.5)") }));
 });
 
 describe("patchSource", () => {
   test("GLSL before main(), statements at its end, the body rewritten", () => {
-    expect(sp.patchSource(SRC, [mask])).toBe("precision mediump float;\nvarying vec2 vUvs;\nfloat mask(vec2 uv) { return texture2D(s, uv).r; }\nvoid main() {\n  gl_FragColor = vec4(0.5);\n\n  gl_FragColor *= mask(vUvs);\n}");
+    expect(sp.patchSource(SRC, ["mask"])).toBe("precision mediump float;\nvarying vec2 vUvs;\nfloat mask(vec2 uv) { return texture2D(s, uv).r; }\nvoid main() {\n  gl_FragColor = vec4(0.5);\n\n  gl_FragColor *= mask(vUvs);\n}");
   });
   test("GLSL 300 es: the declared output and texture()", () => {
-    expect(sp.patchSource(ES3, [gobo])).toBe("#version 300 es\nin vec2 vUvs;\nout vec4 color;\nfloat gobo(vec2 uv) { return texture(s, uv).r; }\nvoid main() { color = vec4(1.0); \n  color *= gobo(vUvs);\n}");
+    expect(sp.patchSource(ES3, ["gobo"])).toBe("#version 300 es\nin vec2 vUvs;\nout vec4 color;\nfloat gobo(vec2 uv) { return texture(s, uv).r; }\nvoid main() { color = vec4(1.0); \n  color *= gobo(vUvs);\n}");
   });
   test("patches go in PATCH_ORDER, in whatever order they are given", () => {
-    const out = sp.patchSource(SRC, [mask, gobo, spot]);
-    expect(out).toBe(sp.patchSource(SRC, [gobo, spot, mask]));
+    const out = sp.patchSource(SRC, ["mask", "gobo", "spot"]);
+    expect(out).toBe(sp.patchSource(SRC, ["gobo", "spot", "mask"]));
     expect(out.indexOf("*= gobo(")).toBeLessThan(out.indexOf("*= spot("));
     expect(out.indexOf("*= spot(")).toBeLessThan(out.indexOf("*= mask("));
   });
   test("a patch with transform rewrites the whole source", () => {
-    const projection = fake("projection", { transform: (src, at) => `${src.slice(0, at.declEnd)}\n// here${src.slice(at.declEnd)}` });
-    expect(sp.patchSource(SRC, [projection])).toBe(SRC.replace("vUvs;", "vUvs;\n// here"));
+    sp.registerPatch(fake("projection", { transform: (src, at) => `${src.slice(0, at.declEnd)}\n// here${src.slice(at.declEnd)}` }));
+    expect(sp.patchSource(SRC, ["projection"])).toBe(SRC.replace("vUvs;", "vUvs;\n// here"));
+  });
+  test("an id with no patch registered throws", async () => {
+    vi.resetModules();
+    const fresh = await import("../../scripts/host/shader-patch.js");
+    expect(() => fresh.patchSource(SRC, ["gobo"])).toThrow(/no patch registered as "gobo"/);
   });
   test("no patches: the source", () => {
     expect(sp.patchSource(SRC, [])).toBe(SRC);
@@ -52,7 +57,7 @@ describe("patchSource", () => {
     ["main() never closes", "varying vec2 vUvs;\nvoid main() { gl_FragColor = vec4(1.0);"],
     ["GLSL 300 es with no output", "#version 300 es\nin vec2 vUvs;\nvoid main() { }"]
   ])("%s: null", (_label, src) => {
-    expect(sp.patchSource(src, [gobo])).toBeNull();
+    expect(sp.patchSource(src, ["gobo"])).toBeNull();
   });
 });
 
@@ -69,7 +74,7 @@ describe("patchedShader", () => {
       const cls = sp.patchedShader(Base, ["gobo"]);
       expect(Object.getPrototypeOf(cls)).toBe(Base);
       expect(Object.hasOwn(cls, via)).toBe(true);
-      expect(via === "fragmentShader" ? cls.fragmentShader : cls._createFragmentShader()).toBe(sp.patchSource(SRC, [gobo]));
+      expect(via === "fragmentShader" ? cls.fragmentShader : cls._createFragmentShader()).toBe(sp.patchSource(SRC, ["gobo"]));
       expect(Object.keys(cls.defaultUniforms)).toStrictEqual(["ratio", "goboOn"]);
       expect(cls.defaultUniforms.goboOn).not.toBe(cls.defaultUniforms.goboOn);
     });
@@ -93,13 +98,12 @@ describe("patchedShader", () => {
     let src = SRC;
     const cls = sp.patchedShader(class Live { static _createFragmentShader() { return src; } }, ["gobo"]);
     src = ES3;
-    expect(cls._createFragmentShader()).toBe(sp.patchSource(ES3, [gobo]));
+    expect(cls._createFragmentShader()).toBe(sp.patchSource(ES3, ["gobo"]));
     src = "void main() {}";
     expect(cls._createFragmentShader()).toBe(src);
   });
-  test("no class: as given; an unregistered id throws", () => {
+  test("no class: as given", () => {
     expect(sp.patchedShader(null, ["gobo"])).toBeNull();
-    expect(() => sp.patchedShader(shaderClass("Odd", SRC), ["projection"])).toThrow(/no patch registered as "projection"/);
   });
   test("a source that cannot take the patch: the class as given, the reason in patchReport()", () => {
     const NoUvs = shaderClass("NoUvs", "void main() { gl_FragColor = vec4(1.0); }");
