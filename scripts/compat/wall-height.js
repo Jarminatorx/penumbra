@@ -72,6 +72,17 @@ export function rebuildOnlyWhatFollows() {
   try { lastGlobal = game.settings.get(WALL_HEIGHT_ID, "globalAdvancedLighting") === true; } catch { lastGlobal = null; }
   const debounce = globalThis.foundry?.utils?.debounce;
   wh.reinitializeLightSources = typeof debounce === "function" ? debounce(run, 16) : run;
-  wh._penumbraRebuild = { original };
+  // 0.53.10: and its perception update asked Foundry for "initializeLightSources" too (v14 reads that as "rebuild
+  // every light"), after the selective rebuild: measured live, every light was still rebuilt on selecting a token.
+  // The same update without that flag; the lights that follow the viewer are rebuilt above.
+  const schedule = wh.schedulePerceptionUpdate;
+  if (typeof schedule === "function") {
+    wh.schedulePerceptionUpdate = function (reinitializeLightSources = true) {
+      if (!canvas?.ready) return;
+      if (reinitializeLightSources) this.reinitializeLightSources();
+      canvas.perception.update({ initializeSounds: true, initializeVision: true, refreshLighting: true, refreshSounds: true, refreshOcclusion: true, refreshVision: true }, true);
+    };
+  }
+  wh._penumbraRebuild = { original, schedule };
   return true;
 }
