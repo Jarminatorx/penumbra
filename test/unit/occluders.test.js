@@ -1,5 +1,6 @@
 // What each wall collector returns today on one scene (occluders-scene.js), pinned before host/occluders.js
 // replaces them (docs/architecture.md, step 4). The private collectors come through `?expose=` (vitest.config.js).
+import { createRequire } from "node:module";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { LAMP, edge, idOf, idsOf, levelEdges, modules, sceneCanvas, sweepEdges, viewedEdges, wallProfile } from "./occluders-scene.js";
 
@@ -21,7 +22,7 @@ vi.mock("../../scripts/core/volume-geometry.js", async importOriginal => {
 
 const soft = await import("../../scripts/soft-shadows.js?expose=lightEdges,edgesToSegments,roomSegments,wallReport");
 const { collectSegments } = (await import("../../scripts/directional.js?expose=collectSegments")).__exposed;
-const { lightWalls, areaWalls } = (await import("../../scripts/bounce.js?expose=lightWalls,areaWalls")).__exposed;
+const { lightWalls, areaWalls, directionalLit } = (await import("../../scripts/bounce.js?expose=lightWalls,areaWalls,directionalLit")).__exposed;
 const { spotWalls } = (await import("../../scripts/volumes.js?expose=spotWalls")).__exposed;
 const { lightEdges, edgesToSegments, roomSegments, wallReport } = soft.__exposed;
 
@@ -157,15 +158,33 @@ describe("Directional's parallel shape: collectSegments", () => {
 
 describe("Bounce's lit walls: lightWalls", () => {
   const WHOLE = { bottom: -Infinity, top: Infinity };
-  test("a segment: its two ends and its bounds in scene units", () => {
-    expect(lightWalls(LAMP.floor).find(s => idOf(s) === "wall.low")).toStrictEqual({ ax: 300, ay: 450, bx: 700, by: 450, bottom: 0, top: 4 });
+  const bounds = segments => byId(segments.map(({ ax, ay, bx, by, bottom, top }) => ({ ax, ay, bx, by, bottom, top })));
+  test("a segment: the shape host/occluders.js returns", () => {
+    expect(lightWalls().find(s => s.id === "wall.low")).toStrictEqual({ id: "wall.low", ax: 300, ay: 450, bx: 700, by: 450, bottom: 0, top: 4, limited: false, oneWay: 0, role: null, edge: edge("wall.low") });
   });
   test("every edge that stops light, at any distance and height, one-way walls from both sides; no bounds, darkness, open door or distance wall", () => {
     const ids = ["mod.loose", "ot.other", "sd.lintel", "sd.panel", "sd.piece", "sd.rise", "sd.sink", "wall.blocks", "wall.doorShut", "wall.far", "wall.hang", "wall.inline", "wall.limited", "wall.low", "wall.over", "wall.passes", "wall.plain", "wall.proximity"];
-    expect(byId(lightWalls(LAMP.floor))).toStrictEqual(each(ids, WHOLE, {
+    expect(bounds(lightWalls())).toStrictEqual(each(ids, WHOLE, {
       "ot.other": { bottom: 0, top: 12 }, "sd.panel": { bottom: 0, top: Infinity }, "sd.rise": { bottom: 4, top: Infinity }, "sd.sink": { bottom: 0, top: 4 },
       "wall.hang": { bottom: 6, top: Infinity }, "wall.low": { bottom: 0, top: 4 }, "wall.over": { bottom: 12, top: 20 }
     }));
+  });
+});
+
+describe("Bounce's directional landing area: directionalLit", () => {
+  const sun = key => ({ key, light: { _penumbraDir: { toLight: 90, altitude: 45 } } });
+  const litWith = (key, edges) => {
+    globalThis.canvas = sceneCanvas(new Map(edges.map(e => [e.id, e])));
+    try { return directionalLit(sun(key)); }
+    finally { globalThis.canvas = sceneCanvas(); }
+  };
+  beforeAll(() => { globalThis.ClipperLib = createRequire(import.meta.url)("clipper-lib"); });
+  afterAll(() => { delete globalThis.ClipperLib; });
+
+  test("a Limited wall shades it like a Normal wall", () => {
+    const limited = litWith("limited", [edge("wall.limited")]);
+    expect(limited).toStrictEqual(litWith("normal", [{ ...edge("wall.limited"), light: 20 }]));
+    expect(limited).not.toStrictEqual(litWith("open", []));
   });
 });
 
@@ -238,7 +257,7 @@ describe("the level each collector reads", () => {
     expect(idsOf(collectSegments(null, 90).segments)).toStrictEqual(["wall.viewed"]);
   });
   test("Bounce reads the level in view for both lists, and asks for bounds with no level", () => {
-    expect(byId(lightWalls(0))).toStrictEqual({ "wall.viewed": { bottom: -Infinity, top: 10 } });
+    expect(lightWalls().map(({ id, bottom, top }) => ({ id, bottom, top }))).toStrictEqual([{ id: "wall.viewed", bottom: -Infinity, top: 10 }]);
     expect(idsOf(areaWalls().walls)).toStrictEqual(["wall.doorOpen", "wall.doorShut", "wall.viewed"]);
   });
 });

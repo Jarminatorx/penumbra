@@ -27,8 +27,9 @@ import * as geo from "./core/bounce-geometry.js";
 import { parallelLitPolygon } from "./core/directional-geometry.js";
 import { goboTint } from "./gobo.js";
 import { airColor } from "./volumes.js";
-import { edgeBounds, floorOf, lightEdgeBounds } from "./host/heights.js";
+import { floorOf, lightEdgeBounds } from "./host/heights.js";
 import { edgesMovedAt, onWallsChanged } from "./host/edge-clock.js";
+import { occluders } from "./host/occluders.js";
 import { strengthCurve, spreadCurve, DEFAULT_SPREAD, SIMPLE, REACH, simpleAreas, planByCells, litCells, areaCells, withinMap, tintLift, simpleLift, simpleBuffers, SEE_GROW, simpleGrid, nearness, nearAtlas, doorOpenness, doorGlows, easeLifts, SIMPLE_VERT, SIMPLE_FRAG, SIMPLE_SEE_FRAG } from "./bounce-simple.js";
 
 const FEATURE = "bounce";
@@ -252,21 +253,11 @@ export function isOpenDoorEdge(edge) {
  * The level's walls that stop light, as segments with their bottom and top elevations. Boundaries, darkness
  * edges and open doors are left out.
  */
-function lightWalls(floorElev) {
-  const S = CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES;
-  const NONE = S.NONE ?? 0, DISTANCE = S.DISTANCE ?? 40;
-  const light = [];
-  for (const edge of canvas.edges?.values?.() ?? []) {
-    if (!edge?.a || !edge?.b || /bound|darkness/i.test(edge.type ?? "")) continue;
-    if (isOpenDoorEdge(edge)) continue;
-    const l = edge.light ?? NONE;
-    if (l === NONE || l === DISTANCE) continue;
-    let b = { bottom: -Infinity, top: Infinity };
-    try { b = edgeBounds(edge); }
-    catch (err) { errorOnce("bounce.wallBounds", "bounce | a wall's heights failed; bounce light counts it as full height", err); }
-    light.push({ ax: edge.a.x, ay: edge.a.y, bx: edge.b.x, by: edge.b.y, bottom: b.bottom, top: b.top });
-  }
-  return light;
+function lightWalls() {
+  return occluders(canvas.edges?.values?.() ?? [], {
+    glass: "block",
+    onHeightError: err => errorOnce("bounce.wallBounds", "bounce | a wall's heights failed; bounce light counts it as full height", err)
+  });
 }
 
 /**
@@ -362,7 +353,8 @@ function directionalLit(e, { stale = false } = {}) {
   const dir = e.light?._penumbraDir, rect = canvas.dimensions?.sceneRect;
   if (!dir || !rect) return null;
   const floorElev = levelBottom();
-  const segs = lightWalls(floorElev);
+  // A Limited wall stops a directional light's bounce like any wall: parallelLitPolygon is not told of it.
+  const segs = lightWalls().map(s => ({ ...s, limited: false }));
   const altitude = Number(dir.altitude) || 45;
   let h = 0;
   for (const s of segs) h = (h * 31 + s.ax * 7 + s.ay * 13 + s.bx * 17 + s.by * 19 + (Number.isFinite(s.bottom) ? s.bottom : -1) * 23 + (Number.isFinite(s.top) ? s.top : -2) * 29) % 1e9;
@@ -631,7 +623,7 @@ function rebuildSimple() {
   }
   const areas = simpleState.areas, areaIndex = new Map(areas.map((a, i) => [a, i]));
   // Where light lands: the walls as they are now (a door's panels included).
-  const walls = lightWalls(floorElev);
+  const walls = lightWalls();
   const ppu = g / (Number(canvas.dimensions.distance) || 5);
   const entries = [];
   const tm = { areas: performance.now() - t0, lit: 0, plan: 0, near: 0 };
