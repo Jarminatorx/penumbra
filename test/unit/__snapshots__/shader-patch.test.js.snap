@@ -1,0 +1,3494 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the class each deriver builds > goboShaderFor > a class with _createFragmentShader > its fragment source, on the path the base used 1`] = `
+"precision mediump float;
+uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
+varying vec2 vUvs;
+vec3 computedBackgroundColor;
+«goboGlsl(texture2D)»
+void main() {
+  computedBackgroundColor = uBg;
+  vec3 finalColor = uCol;
+  float depth = uDepth;
+  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+}"
+`;
+
+exports[`the class each deriver builds > goboShaderFor > a class with _createFragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
+[
+  "ratio",
+  "pnGoboOn",
+  "pnGobo",
+  "pnGoboA",
+  "pnGoboB",
+  "pnGoboTile",
+  "pnGoboFx",
+  "pnGoboMode",
+  "pnGoboPolar",
+  "pnGoboMove",
+  "pnGoboMean",
+  "pnGoboFar",
+  "pnGoboFarOn",
+  "pnGoboNear",
+  "pnGoboFarK",
+  "pnGoboBulb",
+  "pnGoboCut",
+  "pnGoboFxA",
+  "pnGoboFxB",
+  "pnGoboFxC",
+  "pnGoboFxTile",
+  "pnGoboOmni",
+  "pnGoboFxD",
+  "pnGoboFlow",
+  "pnGoboP",
+  "pnGoboHw",
+  "pnGoboCoreZ",
+]
+`;
+
+exports[`the class each deriver builds > goboShaderFor > a class with fragmentShader > its fragment source, on the path the base used 1`] = `
+"precision mediump float;
+uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
+varying vec2 vUvs;
+vec3 computedBackgroundColor;
+«goboGlsl(texture2D)»
+void main() {
+  computedBackgroundColor = uBg;
+  vec3 finalColor = uCol;
+  float depth = uDepth;
+  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+}"
+`;
+
+exports[`the class each deriver builds > goboShaderFor > a class with fragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
+[
+  "ratio",
+  "pnGoboOn",
+  "pnGobo",
+  "pnGoboA",
+  "pnGoboB",
+  "pnGoboTile",
+  "pnGoboFx",
+  "pnGoboMode",
+  "pnGoboPolar",
+  "pnGoboMove",
+  "pnGoboMean",
+  "pnGoboFar",
+  "pnGoboFarOn",
+  "pnGoboNear",
+  "pnGoboFarK",
+  "pnGoboBulb",
+  "pnGoboCut",
+  "pnGoboFxA",
+  "pnGoboFxB",
+  "pnGoboFxC",
+  "pnGoboFxTile",
+  "pnGoboOmni",
+  "pnGoboFxD",
+  "pnGoboFlow",
+  "pnGoboP",
+  "pnGoboHw",
+  "pnGoboCoreZ",
+]
+`;
+
+exports[`the class each deriver builds > goboShaderFor > a source it cannot patch: the base class, and what it records 1`] = `
+{
+  "errors": [
+    "penumbra | gobo | failed to patch Throws Error: boom",
+  ],
+  "failures": null,
+}
+`;
+
+exports[`the class each deriver builds > maskShaderFor > a class with _createFragmentShader > its fragment source, on the path the base used 1`] = `
+"precision mediump float;
+uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
+varying vec2 vUvs;
+vec3 computedBackgroundColor;
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = texture2D(penumbraMask, q);
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
+  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
+  // (that share is light coming round a wall; a sealed room has no way round).
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
+  return v * (1.0 - texture2D(penumbraMask, q).b);
+}
+
+uniform float penumbraTintCut;
+uniform float penumbraAdd;   // 0: as core; > 0: drawn as the light's companion, its share × this
+uniform float penumbraLevelCut; // 0.50: the light's part above the darkness × (1 − this) (Brightness on its curve; 0 = core)
+uniform float penumbraExpo;  // 0.50.32: > 0: drawn into the overexposure's sum (exposure.js): its shape × this, in every channel
+vec3 penumbraMix(vec3 bg, vec3 c, float d) {
+  if (penumbraExpo > 0.0) return vec3(clamp(d * max(c.r, max(c.g, c.b)), 0.0, 1.0) * penumbraExpo);
+  vec3 m = bg + (mix(bg, c, d) - bg) * (1.0 - penumbraLevelCut);
+  if (penumbraAdd <= 0.0) return m;
+  return clamp(max(m - bg, vec3(0.0)) / max(vec3(1.0) - bg, vec3(1e-3)), 0.0, 1.0) * penumbraAdd;
+}
+
+void main() {
+  computedBackgroundColor = uBg;
+  vec3 finalColor = uCol;
+  float depth = uDepth;
+  gl_FragColor = vec4(penumbraMix(computedBackgroundColor, finalColor, depth), 1.0);
+
+  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
+  gl_FragColor *= penumbraVisibility(vUvs);
+  if (penumbraExpo > 0.0) gl_FragColor.a = gl_FragColor.r;
+}"
+`;
+
+exports[`the class each deriver builds > maskShaderFor > a class with _createFragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
+[
+  "ratio",
+  "penumbraMask",
+  "penumbraEnabled",
+  "penumbraRect",
+  "penumbraAdd",
+  "penumbraExpo",
+  "penumbraLevelCut",
+  "penumbraTintCut",
+]
+`;
+
+exports[`the class each deriver builds > maskShaderFor > a class with fragmentShader > its fragment source, on the path the base used 1`] = `
+"precision mediump float;
+uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
+varying vec2 vUvs;
+vec3 computedBackgroundColor;
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = texture2D(penumbraMask, q);
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
+  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
+  // (that share is light coming round a wall; a sealed room has no way round).
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
+  return v * (1.0 - texture2D(penumbraMask, q).b);
+}
+
+uniform float penumbraTintCut;
+uniform float penumbraAdd;   // 0: as core; > 0: drawn as the light's companion, its share × this
+uniform float penumbraLevelCut; // 0.50: the light's part above the darkness × (1 − this) (Brightness on its curve; 0 = core)
+uniform float penumbraExpo;  // 0.50.32: > 0: drawn into the overexposure's sum (exposure.js): its shape × this, in every channel
+vec3 penumbraMix(vec3 bg, vec3 c, float d) {
+  if (penumbraExpo > 0.0) return vec3(clamp(d * max(c.r, max(c.g, c.b)), 0.0, 1.0) * penumbraExpo);
+  vec3 m = bg + (mix(bg, c, d) - bg) * (1.0 - penumbraLevelCut);
+  if (penumbraAdd <= 0.0) return m;
+  return clamp(max(m - bg, vec3(0.0)) / max(vec3(1.0) - bg, vec3(1e-3)), 0.0, 1.0) * penumbraAdd;
+}
+
+void main() {
+  computedBackgroundColor = uBg;
+  vec3 finalColor = uCol;
+  float depth = uDepth;
+  gl_FragColor = vec4(penumbraMix(computedBackgroundColor, finalColor, depth), 1.0);
+
+  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
+  gl_FragColor *= penumbraVisibility(vUvs);
+  if (penumbraExpo > 0.0) gl_FragColor.a = gl_FragColor.r;
+}"
+`;
+
+exports[`the class each deriver builds > maskShaderFor > a class with fragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
+[
+  "ratio",
+  "penumbraMask",
+  "penumbraEnabled",
+  "penumbraRect",
+  "penumbraAdd",
+  "penumbraExpo",
+  "penumbraLevelCut",
+  "penumbraTintCut",
+]
+`;
+
+exports[`the class each deriver builds > maskShaderFor > a source it cannot patch: the base class, and what it records 1`] = `
+{
+  "errors": [
+    "penumbra | soft-shadows | failed to patch Throws Error: boom",
+  ],
+  "failures": {
+    "NoSource": "no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
+    "NoUvs": "unexpected fragment source (via _createFragmentShader)",
+    "Throws": "Error: boom",
+  },
+}
+`;
+
+exports[`the class each deriver builds > projectedShaderFor > a class with _createFragmentShader > its fragment source, on the path the base used 1`] = `
+"precision mediump float;
+uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
+varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+vec3 computedBackgroundColor;
+«goboGlsl(texture2D)»
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
+  computedBackgroundColor = uBg;
+  vec3 finalColor = uCol;
+  float depth = uDepth;
+  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+}"
+`;
+
+exports[`the class each deriver builds > projectedShaderFor > a class with _createFragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
+[
+  "ratio",
+  "pnProjOn",
+  "pnProjA",
+  "pnProjB",
+  "pnGoboOn",
+  "pnGobo",
+  "pnGoboA",
+  "pnGoboB",
+  "pnGoboTile",
+  "pnGoboFx",
+  "pnGoboMode",
+  "pnGoboPolar",
+  "pnGoboMove",
+  "pnGoboMean",
+  "pnGoboFar",
+  "pnGoboFarOn",
+  "pnGoboNear",
+  "pnGoboFarK",
+  "pnGoboBulb",
+  "pnGoboCut",
+  "pnGoboFxA",
+  "pnGoboFxB",
+  "pnGoboFxC",
+  "pnGoboFxTile",
+  "pnGoboOmni",
+  "pnGoboFxD",
+  "pnGoboFlow",
+  "pnGoboP",
+  "pnGoboHw",
+  "pnGoboCoreZ",
+]
+`;
+
+exports[`the class each deriver builds > projectedShaderFor > a class with fragmentShader > its fragment source, on the path the base used 1`] = `
+"precision mediump float;
+uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
+varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+vec3 computedBackgroundColor;
+«goboGlsl(texture2D)»
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
+  computedBackgroundColor = uBg;
+  vec3 finalColor = uCol;
+  float depth = uDepth;
+  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+}"
+`;
+
+exports[`the class each deriver builds > projectedShaderFor > a class with fragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
+[
+  "ratio",
+  "pnProjOn",
+  "pnProjA",
+  "pnProjB",
+  "pnGoboOn",
+  "pnGobo",
+  "pnGoboA",
+  "pnGoboB",
+  "pnGoboTile",
+  "pnGoboFx",
+  "pnGoboMode",
+  "pnGoboPolar",
+  "pnGoboMove",
+  "pnGoboMean",
+  "pnGoboFar",
+  "pnGoboFarOn",
+  "pnGoboNear",
+  "pnGoboFarK",
+  "pnGoboBulb",
+  "pnGoboCut",
+  "pnGoboFxA",
+  "pnGoboFxB",
+  "pnGoboFxC",
+  "pnGoboFxTile",
+  "pnGoboOmni",
+  "pnGoboFxD",
+  "pnGoboFlow",
+  "pnGoboP",
+  "pnGoboHw",
+  "pnGoboCoreZ",
+]
+`;
+
+exports[`the class each deriver builds > projectedShaderFor > a source it cannot patch: the base class, and what it records 1`] = `
+{
+  "errors": [
+    "penumbra | projection | failed to patch Throws Error: boom",
+  ],
+  "failures": null,
+}
+`;
+
+exports[`the class each deriver builds > spotShaderFor > a class with _createFragmentShader > its fragment source, on the path the base used 1`] = `
+"precision mediump float;
+uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
+varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+vec3 computedBackgroundColor;
+«goboGlsl(texture2D)»
+«SPOT_GLSL»
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
+  computedBackgroundColor = uBg;
+  vec3 finalColor = uCol;
+  float depth = uDepth;
+  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+
+  gl_FragColor *= penumbraSpot(vUvs);
+}"
+`;
+
+exports[`the class each deriver builds > spotShaderFor > a class with _createFragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
+[
+  "ratio",
+  "spotEnabled",
+  "spotLight",
+  "spotAxis",
+  "spotCosInner",
+  "spotCosOuter",
+  "spotDropoff",
+  "spotFalloff",
+  "spotTargetDist",
+  "spotRange",
+  "pnProjOn",
+  "pnProjA",
+  "pnProjB",
+  "pnGoboOn",
+  "pnGobo",
+  "pnGoboA",
+  "pnGoboB",
+  "pnGoboTile",
+  "pnGoboFx",
+  "pnGoboMode",
+  "pnGoboPolar",
+  "pnGoboMove",
+  "pnGoboMean",
+  "pnGoboFar",
+  "pnGoboFarOn",
+  "pnGoboNear",
+  "pnGoboFarK",
+  "pnGoboBulb",
+  "pnGoboCut",
+  "pnGoboFxA",
+  "pnGoboFxB",
+  "pnGoboFxC",
+  "pnGoboFxTile",
+  "pnGoboOmni",
+  "pnGoboFxD",
+  "pnGoboFlow",
+  "pnGoboP",
+  "pnGoboHw",
+  "pnGoboCoreZ",
+]
+`;
+
+exports[`the class each deriver builds > spotShaderFor > a class with fragmentShader > its fragment source, on the path the base used 1`] = `
+"precision mediump float;
+uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
+varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+vec3 computedBackgroundColor;
+«goboGlsl(texture2D)»
+«SPOT_GLSL»
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
+  computedBackgroundColor = uBg;
+  vec3 finalColor = uCol;
+  float depth = uDepth;
+  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+
+  gl_FragColor *= penumbraSpot(vUvs);
+}"
+`;
+
+exports[`the class each deriver builds > spotShaderFor > a class with fragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
+[
+  "ratio",
+  "spotEnabled",
+  "spotLight",
+  "spotAxis",
+  "spotCosInner",
+  "spotCosOuter",
+  "spotDropoff",
+  "spotFalloff",
+  "spotTargetDist",
+  "spotRange",
+  "pnProjOn",
+  "pnProjA",
+  "pnProjB",
+  "pnGoboOn",
+  "pnGobo",
+  "pnGoboA",
+  "pnGoboB",
+  "pnGoboTile",
+  "pnGoboFx",
+  "pnGoboMode",
+  "pnGoboPolar",
+  "pnGoboMove",
+  "pnGoboMean",
+  "pnGoboFar",
+  "pnGoboFarOn",
+  "pnGoboNear",
+  "pnGoboFarK",
+  "pnGoboBulb",
+  "pnGoboCut",
+  "pnGoboFxA",
+  "pnGoboFxB",
+  "pnGoboFxC",
+  "pnGoboFxTile",
+  "pnGoboOmni",
+  "pnGoboFxD",
+  "pnGoboFlow",
+  "pnGoboP",
+  "pnGoboHw",
+  "pnGoboCoreZ",
+]
+`;
+
+exports[`the class each deriver builds > spotShaderFor > a source it cannot patch: the base class, and what it records 1`] = `
+{
+  "errors": [
+    "penumbra | spot | failed to patch Throws Error: boom",
+  ],
+  "failures": {
+    "NoSource": "no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
+    "NoUvs": "unexpected fragment source (via _createFragmentShader)",
+    "Throws": "Error: boom",
+  },
+}
+`;
+
+exports[`the injectors, each on its own > injectGobo > GLSL 100 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float ratio;
+«goboGlsl(texture2D)»
+void main() {
+  vec3 finalColor = vec3(ratio);
+  if (ratio < 0.0) { finalColor = vec3(0.5); }
+  gl_FragColor = vec4(finalColor, 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+}"
+`;
+
+exports[`the injectors, each on its own > injectGobo > GLSL 100, Foundry's illumination mix 1`] = `
+"precision mediump float;
+uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
+varying vec2 vUvs;
+vec3 computedBackgroundColor;
+«goboGlsl(texture2D)»
+void main() {
+  computedBackgroundColor = uBg;
+  vec3 finalColor = uCol;
+  float depth = uDepth;
+  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+}"
+`;
+
+exports[`the injectors, each on its own > injectGobo > GLSL 100, a helper above main() reads vUvs 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float time;
+vec2 where() { return vUvs; }
+«goboGlsl(texture2D)»
+void main(void) {
+  float dist = distance(vUvs, vec2(0.5)) * 2.0;
+  gl_FragColor = vec4(where(), dist * time, 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+}"
+`;
+
+exports[`the injectors, each on its own > injectGobo > GLSL 300 es 1`] = `
+"#version 300 es
+precision mediump float;
+in vec2 vUvs;
+out vec4 fragColor;
+«goboGlsl(texture)»
+void main() { fragColor = vec4(vUvs, 0.0, 1.0); 
+#ifdef PENUMBRA_SOFT
+  fragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  fragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+}"
+`;
+
+exports[`the injectors, each on its own > injectGobo > GLSL 300 es that names gl_FragColor in a comment 1`] = `
+"#version 300 es
+precision mediump float;
+in vec2 vUvs;
+out vec4 fragColor;
+// was gl_FragColor
+«goboGlsl(texture)»
+void main() { fragColor = vec4(1.0); 
+#ifdef PENUMBRA_SOFT
+  fragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  fragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+}"
+`;
+
+exports[`the injectors, each on its own > injectGobo > GLSL 300 es with no out declaration 1`] = `"the source as given"`;
+
+exports[`the injectors, each on its own > injectGobo > GLSL 300 es, a qualified declaration and output 1`] = `
+"#version 300 es
+precision mediump float;
+in highp vec2 vUvs;
+out highp vec4 outColor;
+«goboGlsl(texture)»
+void main() { outColor = vec4(1.0); 
+#ifdef PENUMBRA_SOFT
+  outColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  outColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+}"
+`;
+
+exports[`the injectors, each on its own > injectGobo > main() never closes 1`] = `"the source as given"`;
+
+exports[`the injectors, each on its own > injectGobo > no main() 1`] = `"the source as given"`;
+
+exports[`the injectors, each on its own > injectGobo > no source 1`] = `"the source as given"`;
+
+exports[`the injectors, each on its own > injectGobo > no vUvs 1`] = `"the source as given"`;
+
+exports[`the injectors, each on its own > injectGobo > vUvs named but never declared 1`] = `"the source as given"`;
+
+exports[`the injectors, each on its own > injectMask > GLSL 100 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float ratio;
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = texture2D(penumbraMask, q);
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
+  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
+  // (that share is light coming round a wall; a sealed room has no way round).
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
+  return v * (1.0 - texture2D(penumbraMask, q).b);
+}
+
+uniform float penumbraTintCut;
+void main() {
+  vec3 finalColor = vec3(ratio);
+  if (ratio < 0.0) { finalColor = vec3(0.5); }
+  gl_FragColor = vec4(finalColor, 1.0);
+
+  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
+  gl_FragColor *= penumbraVisibility(vUvs);
+}"
+`;
+
+exports[`the injectors, each on its own > injectMask > GLSL 100, Foundry's illumination mix 1`] = `
+"precision mediump float;
+uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
+varying vec2 vUvs;
+vec3 computedBackgroundColor;
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = texture2D(penumbraMask, q);
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
+  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
+  // (that share is light coming round a wall; a sealed room has no way round).
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
+  return v * (1.0 - texture2D(penumbraMask, q).b);
+}
+
+uniform float penumbraTintCut;
+uniform float penumbraAdd;   // 0: as core; > 0: drawn as the light's companion, its share × this
+uniform float penumbraLevelCut; // 0.50: the light's part above the darkness × (1 − this) (Brightness on its curve; 0 = core)
+uniform float penumbraExpo;  // 0.50.32: > 0: drawn into the overexposure's sum (exposure.js): its shape × this, in every channel
+vec3 penumbraMix(vec3 bg, vec3 c, float d) {
+  if (penumbraExpo > 0.0) return vec3(clamp(d * max(c.r, max(c.g, c.b)), 0.0, 1.0) * penumbraExpo);
+  vec3 m = bg + (mix(bg, c, d) - bg) * (1.0 - penumbraLevelCut);
+  if (penumbraAdd <= 0.0) return m;
+  return clamp(max(m - bg, vec3(0.0)) / max(vec3(1.0) - bg, vec3(1e-3)), 0.0, 1.0) * penumbraAdd;
+}
+
+void main() {
+  computedBackgroundColor = uBg;
+  vec3 finalColor = uCol;
+  float depth = uDepth;
+  gl_FragColor = vec4(penumbraMix(computedBackgroundColor, finalColor, depth), 1.0);
+
+  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
+  gl_FragColor *= penumbraVisibility(vUvs);
+  if (penumbraExpo > 0.0) gl_FragColor.a = gl_FragColor.r;
+}"
+`;
+
+exports[`the injectors, each on its own > injectMask > GLSL 100, a helper above main() reads vUvs 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float time;
+vec2 where() { return vUvs; }
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = texture2D(penumbraMask, q);
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
+  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
+  // (that share is light coming round a wall; a sealed room has no way round).
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
+  return v * (1.0 - texture2D(penumbraMask, q).b);
+}
+
+uniform float penumbraTintCut;
+void main(void) {
+  float dist = distance(vUvs, vec2(0.5)) * 2.0;
+  gl_FragColor = vec4(where(), dist * time, 1.0);
+
+  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
+  gl_FragColor *= penumbraVisibility(vUvs);
+}"
+`;
+
+exports[`the injectors, each on its own > injectMask > GLSL 300 es 1`] = `
+"#version 300 es
+precision mediump float;
+in vec2 vUvs;
+out vec4 fragColor;
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = texture(penumbraMask, q);
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
+  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
+  // (that share is light coming round a wall; a sealed room has no way round).
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
+  return v * (1.0 - texture(penumbraMask, q).b);
+}
+
+uniform float penumbraTintCut;
+void main() { fragColor = vec4(vUvs, 0.0, 1.0); 
+  fragColor.rgb *= 1.0 - penumbraTintCut;
+  fragColor *= penumbraVisibility(vUvs);
+}"
+`;
+
+exports[`the injectors, each on its own > injectMask > GLSL 300 es that names gl_FragColor in a comment 1`] = `
+"#version 300 es
+precision mediump float;
+in vec2 vUvs;
+out vec4 fragColor;
+// was gl_FragColor
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = texture(penumbraMask, q);
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
+  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
+  // (that share is light coming round a wall; a sealed room has no way round).
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
+  return v * (1.0 - texture(penumbraMask, q).b);
+}
+
+uniform float penumbraTintCut;
+void main() { fragColor = vec4(1.0); 
+  fragColor.rgb *= 1.0 - penumbraTintCut;
+  fragColor *= penumbraVisibility(vUvs);
+}"
+`;
+
+exports[`the injectors, each on its own > injectMask > GLSL 300 es with no out declaration 1`] = `null`;
+
+exports[`the injectors, each on its own > injectMask > GLSL 300 es, a qualified declaration and output 1`] = `
+"#version 300 es
+precision mediump float;
+in highp vec2 vUvs;
+out highp vec4 outColor;
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = texture(penumbraMask, q);
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
+  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
+  // (that share is light coming round a wall; a sealed room has no way round).
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
+  return v * (1.0 - texture(penumbraMask, q).b);
+}
+
+uniform float penumbraTintCut;
+void main() { outColor = vec4(1.0); 
+  outColor.rgb *= 1.0 - penumbraTintCut;
+  outColor *= penumbraVisibility(vUvs);
+}"
+`;
+
+exports[`the injectors, each on its own > injectMask > main() never closes 1`] = `null`;
+
+exports[`the injectors, each on its own > injectMask > no main() 1`] = `null`;
+
+exports[`the injectors, each on its own > injectMask > no source 1`] = `null`;
+
+exports[`the injectors, each on its own > injectMask > no vUvs 1`] = `null`;
+
+exports[`the injectors, each on its own > injectMask > vUvs named but never declared 1`] = `
+"precision mediump float;
+// vUvs
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = texture2D(penumbraMask, q);
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
+  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
+  // (that share is light coming round a wall; a sealed room has no way round).
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
+  return v * (1.0 - texture2D(penumbraMask, q).b);
+}
+
+uniform float penumbraTintCut;
+void main() { gl_FragColor = vec4(1.0); 
+  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
+  gl_FragColor *= penumbraVisibility(vUvs);
+}"
+`;
+
+exports[`the injectors, each on its own > injectSpot > GLSL 100 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float ratio;
+«SPOT_GLSL»
+void main() {
+  vec3 finalColor = vec3(ratio);
+  if (ratio < 0.0) { finalColor = vec3(0.5); }
+  gl_FragColor = vec4(finalColor, 1.0);
+
+  gl_FragColor *= penumbraSpot(vUvs);
+}"
+`;
+
+exports[`the injectors, each on its own > injectSpot > GLSL 100, Foundry's illumination mix 1`] = `
+"precision mediump float;
+uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
+varying vec2 vUvs;
+vec3 computedBackgroundColor;
+«SPOT_GLSL»
+void main() {
+  computedBackgroundColor = uBg;
+  vec3 finalColor = uCol;
+  float depth = uDepth;
+  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);
+
+  gl_FragColor *= penumbraSpot(vUvs);
+}"
+`;
+
+exports[`the injectors, each on its own > injectSpot > GLSL 100, a helper above main() reads vUvs 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float time;
+vec2 where() { return vUvs; }
+«SPOT_GLSL»
+void main(void) {
+  float dist = distance(vUvs, vec2(0.5)) * 2.0;
+  gl_FragColor = vec4(where(), dist * time, 1.0);
+
+  gl_FragColor *= penumbraSpot(vUvs);
+}"
+`;
+
+exports[`the injectors, each on its own > injectSpot > GLSL 300 es 1`] = `
+"#version 300 es
+precision mediump float;
+in vec2 vUvs;
+out vec4 fragColor;
+«SPOT_GLSL»
+void main() { fragColor = vec4(vUvs, 0.0, 1.0); 
+  fragColor *= penumbraSpot(vUvs);
+}"
+`;
+
+exports[`the injectors, each on its own > injectSpot > GLSL 300 es that names gl_FragColor in a comment 1`] = `
+"#version 300 es
+precision mediump float;
+in vec2 vUvs;
+out vec4 fragColor;
+// was gl_FragColor
+«SPOT_GLSL»
+void main() { fragColor = vec4(1.0); 
+  gl_FragColor *= penumbraSpot(vUvs);
+}"
+`;
+
+exports[`the injectors, each on its own > injectSpot > GLSL 300 es with no out declaration 1`] = `null`;
+
+exports[`the injectors, each on its own > injectSpot > GLSL 300 es, a qualified declaration and output 1`] = `
+"#version 300 es
+precision mediump float;
+in highp vec2 vUvs;
+out highp vec4 outColor;
+«SPOT_GLSL»
+void main() { outColor = vec4(1.0); 
+  outColor *= penumbraSpot(vUvs);
+}"
+`;
+
+exports[`the injectors, each on its own > injectSpot > main() never closes 1`] = `null`;
+
+exports[`the injectors, each on its own > injectSpot > no main() 1`] = `null`;
+
+exports[`the injectors, each on its own > injectSpot > no source 1`] = `null`;
+
+exports[`the injectors, each on its own > injectSpot > no vUvs 1`] = `null`;
+
+exports[`the injectors, each on its own > injectSpot > vUvs named but never declared 1`] = `
+"precision mediump float;
+// vUvs
+«SPOT_GLSL»
+void main() { gl_FragColor = vec4(1.0); 
+  gl_FragColor *= penumbraSpot(vUvs);
+}"
+`;
+
+exports[`the injectors, each on its own > projectSource > GLSL 100 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+uniform float ratio;
+«goboGlsl(texture2D)»
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
+  vec3 finalColor = vec3(ratio);
+  if (ratio < 0.0) { finalColor = vec3(0.5); }
+  gl_FragColor = vec4(finalColor, 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+}"
+`;
+
+exports[`the injectors, each on its own > projectSource > GLSL 100, Foundry's illumination mix 1`] = `
+"precision mediump float;
+uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
+varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+vec3 computedBackgroundColor;
+«goboGlsl(texture2D)»
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
+  computedBackgroundColor = uBg;
+  vec3 finalColor = uCol;
+  float depth = uDepth;
+  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+}"
+`;
+
+exports[`the injectors, each on its own > projectSource > GLSL 100, a helper above main() reads vUvs 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+uniform float time;
+vec2 where() { return pnUvs; }
+«goboGlsl(texture2D)»
+void main(void) {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
+  float dist = distance(pnUvs, vec2(0.5)) * 2.0;
+  gl_FragColor = vec4(where(), dist * time, 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+}"
+`;
+
+exports[`the injectors, each on its own > projectSource > GLSL 300 es 1`] = `
+"#version 300 es
+precision mediump float;
+in vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+out vec4 fragColor;
+«goboGlsl(texture)»
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; fragColor = vec4(pnUvs, 0.0, 1.0); 
+#ifdef PENUMBRA_SOFT
+  fragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  fragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+}"
+`;
+
+exports[`the injectors, each on its own > projectSource > GLSL 300 es that names gl_FragColor in a comment 1`] = `
+"#version 300 es
+precision mediump float;
+in vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+out vec4 fragColor;
+// was gl_FragColor
+«goboGlsl(texture)»
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; fragColor = vec4(1.0); 
+#ifdef PENUMBRA_SOFT
+  fragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  fragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+}"
+`;
+
+exports[`the injectors, each on its own > projectSource > GLSL 300 es with no out declaration 1`] = `
+"#version 300 es
+precision mediump float;
+in vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; }"
+`;
+
+exports[`the injectors, each on its own > projectSource > GLSL 300 es, a qualified declaration and output 1`] = `
+"#version 300 es
+precision mediump float;
+in highp vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+out highp vec4 outColor;
+«goboGlsl(texture)»
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; outColor = vec4(1.0); 
+#ifdef PENUMBRA_SOFT
+  outColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  outColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+}"
+`;
+
+exports[`the injectors, each on its own > projectSource > main() never closes 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; gl_FragColor = vec4(1.0);"
+`;
+
+exports[`the injectors, each on its own > projectSource > no main() 1`] = `"the source as given"`;
+
+exports[`the injectors, each on its own > projectSource > no source 1`] = `"the source as given"`;
+
+exports[`the injectors, each on its own > projectSource > no vUvs 1`] = `"the source as given"`;
+
+exports[`the injectors, each on its own > projectSource > vUvs named but never declared 1`] = `"the source as given"`;
+
+exports[`the injectors, each on its own > projectUvs > GLSL 100 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+uniform float ratio;
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
+  vec3 finalColor = vec3(ratio);
+  if (ratio < 0.0) { finalColor = vec3(0.5); }
+  gl_FragColor = vec4(finalColor, 1.0);
+}"
+`;
+
+exports[`the injectors, each on its own > projectUvs > GLSL 100, Foundry's illumination mix 1`] = `
+"precision mediump float;
+uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
+varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+vec3 computedBackgroundColor;
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
+  computedBackgroundColor = uBg;
+  vec3 finalColor = uCol;
+  float depth = uDepth;
+  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);
+}"
+`;
+
+exports[`the injectors, each on its own > projectUvs > GLSL 100, a helper above main() reads vUvs 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+uniform float time;
+vec2 where() { return pnUvs; }
+void main(void) {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
+  float dist = distance(pnUvs, vec2(0.5)) * 2.0;
+  gl_FragColor = vec4(where(), dist * time, 1.0);
+}"
+`;
+
+exports[`the injectors, each on its own > projectUvs > GLSL 300 es 1`] = `
+"#version 300 es
+precision mediump float;
+in vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+out vec4 fragColor;
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; fragColor = vec4(pnUvs, 0.0, 1.0); }"
+`;
+
+exports[`the injectors, each on its own > projectUvs > GLSL 300 es that names gl_FragColor in a comment 1`] = `
+"#version 300 es
+precision mediump float;
+in vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+out vec4 fragColor;
+// was gl_FragColor
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; fragColor = vec4(1.0); }"
+`;
+
+exports[`the injectors, each on its own > projectUvs > GLSL 300 es with no out declaration 1`] = `
+"#version 300 es
+precision mediump float;
+in vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; }"
+`;
+
+exports[`the injectors, each on its own > projectUvs > GLSL 300 es, a qualified declaration and output 1`] = `
+"#version 300 es
+precision mediump float;
+in highp vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+out highp vec4 outColor;
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; outColor = vec4(1.0); }"
+`;
+
+exports[`the injectors, each on its own > projectUvs > main() never closes 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; gl_FragColor = vec4(1.0);"
+`;
+
+exports[`the injectors, each on its own > projectUvs > no main() 1`] = `"the source as given"`;
+
+exports[`the injectors, each on its own > projectUvs > no source 1`] = `"the source as given"`;
+
+exports[`the injectors, each on its own > projectUvs > no vUvs 1`] = `"the source as given"`;
+
+exports[`the injectors, each on its own > projectUvs > vUvs named but never declared 1`] = `"the source as given"`;
+
+exports[`the injectors, each on its own > the GLSL blocks the tokens stand for 1`] = `
+{
+  "«SPOT_GLSL»": "1143 chars, sha256 9d77aa2f23760e75",
+  "«goboGlsl(texture)»": "12751 chars, sha256 0d84119f45cdb6ab",
+  "«goboGlsl(texture2D)»": "12076 chars, sha256 1fc0fe63cdcc1053",
+}
+`;
+
+exports[`the stack with Soft Shadows off > a directional light > background: fragment source 1`] = `
+"#version 300 es
+precision mediump float;
+in vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+out vec4 fragColor;
+«goboGlsl(texture)»
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; fragColor = vec4(pnUvs, 0.0, 1.0); 
+#ifdef PENUMBRA_SOFT
+  fragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  fragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+}"
+`;
+
+exports[`the stack with Soft Shadows off > a directional light > coloration: fragment source 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+uniform float ratio;
+«goboGlsl(texture2D)»
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
+  vec3 finalColor = vec3(ratio);
+  if (ratio < 0.0) { finalColor = vec3(0.5); }
+  gl_FragColor = vec4(finalColor, 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+}"
+`;
+
+exports[`the stack with Soft Shadows off > a directional light > illumination: fragment source 1`] = `
+"precision mediump float;
+uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
+varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+vec3 computedBackgroundColor;
+«goboGlsl(texture2D)»
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
+  computedBackgroundColor = uBg;
+  vec3 finalColor = uCol;
+  float depth = uDepth;
+  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+}"
+`;
+
+exports[`the stack with Soft Shadows off > a directional light > its uniforms 1`] = `
+[
+  "ratio",
+  "pnProjOn",
+  "pnProjA",
+  "pnProjB",
+  "pnGoboOn",
+  "pnGobo",
+  "pnGoboA",
+  "pnGoboB",
+  "pnGoboTile",
+  "pnGoboFx",
+  "pnGoboMode",
+  "pnGoboPolar",
+  "pnGoboMove",
+  "pnGoboMean",
+  "pnGoboFar",
+  "pnGoboFarOn",
+  "pnGoboNear",
+  "pnGoboFarK",
+  "pnGoboBulb",
+  "pnGoboCut",
+  "pnGoboFxA",
+  "pnGoboFxB",
+  "pnGoboFxC",
+  "pnGoboFxTile",
+  "pnGoboOmni",
+  "pnGoboFxD",
+  "pnGoboFlow",
+  "pnGoboP",
+  "pnGoboHw",
+  "pnGoboCoreZ",
+]
+`;
+
+exports[`the stack with Soft Shadows off > a directional light > the class each layer draws with 1`] = `
+{
+  "background": "PenumbraProjectedBackground",
+  "coloration": "PenumbraProjectedColoration",
+  "illumination": "PenumbraProjectedIllumination",
+}
+`;
+
+exports[`the stack with Soft Shadows off > a directional light with an animation > background: fragment source 1`] = `
+"#version 300 es
+precision mediump float;
+in vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+out vec4 fragColor;
+«goboGlsl(texture)»
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; fragColor = vec4(pnUvs, 0.0, 1.0); 
+#ifdef PENUMBRA_SOFT
+  fragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  fragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+}"
+`;
+
+exports[`the stack with Soft Shadows off > a directional light with an animation > coloration: fragment source 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+uniform float time;
+vec2 where() { return pnUvs; }
+«goboGlsl(texture2D)»
+void main(void) {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
+  float dist = distance(pnUvs, vec2(0.5)) * 2.0;
+  gl_FragColor = vec4(where(), dist * time, 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+}"
+`;
+
+exports[`the stack with Soft Shadows off > a directional light with an animation > illumination: fragment source 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+uniform float time;
+vec2 where() { return pnUvs; }
+«goboGlsl(texture2D)»
+void main(void) {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
+  float dist = distance(pnUvs, vec2(0.5)) * 2.0;
+  gl_FragColor = vec4(where(), dist * time, 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+}"
+`;
+
+exports[`the stack with Soft Shadows off > a directional light with an animation > its uniforms 1`] = `
+[
+  "ratio",
+  "pnGoboOn",
+  "pnGobo",
+  "pnGoboA",
+  "pnGoboB",
+  "pnGoboTile",
+  "pnGoboFx",
+  "pnGoboMode",
+  "pnGoboPolar",
+  "pnGoboMove",
+  "pnGoboMean",
+  "pnGoboFar",
+  "pnGoboFarOn",
+  "pnGoboNear",
+  "pnGoboFarK",
+  "pnGoboBulb",
+  "pnGoboCut",
+  "pnGoboFxA",
+  "pnGoboFxB",
+  "pnGoboFxC",
+  "pnGoboFxTile",
+  "pnGoboOmni",
+  "pnGoboFxD",
+  "pnGoboFlow",
+  "pnGoboP",
+  "pnGoboHw",
+  "pnGoboCoreZ",
+  "pnProjOn",
+  "pnProjA",
+  "pnProjB",
+]
+`;
+
+exports[`the stack with Soft Shadows off > a directional light with an animation > the class each layer draws with 1`] = `
+{
+  "background": "PenumbraProjectedBackground",
+  "coloration": "PenumbraProjectedPenumbraGoboTorch",
+  "illumination": "PenumbraProjectedPenumbraGoboTorch",
+}
+`;
+
+exports[`the stack with Soft Shadows off > a point light > background: fragment source 1`] = `
+"#version 300 es
+precision mediump float;
+in vec2 vUvs;
+out vec4 fragColor;
+«goboGlsl(texture)»
+void main() { fragColor = vec4(vUvs, 0.0, 1.0); 
+#ifdef PENUMBRA_SOFT
+  fragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  fragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+}"
+`;
+
+exports[`the stack with Soft Shadows off > a point light > coloration: fragment source 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float ratio;
+«goboGlsl(texture2D)»
+void main() {
+  vec3 finalColor = vec3(ratio);
+  if (ratio < 0.0) { finalColor = vec3(0.5); }
+  gl_FragColor = vec4(finalColor, 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+}"
+`;
+
+exports[`the stack with Soft Shadows off > a point light > illumination: fragment source 1`] = `
+"precision mediump float;
+uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
+varying vec2 vUvs;
+vec3 computedBackgroundColor;
+«goboGlsl(texture2D)»
+void main() {
+  computedBackgroundColor = uBg;
+  vec3 finalColor = uCol;
+  float depth = uDepth;
+  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+}"
+`;
+
+exports[`the stack with Soft Shadows off > a point light > its uniforms 1`] = `
+[
+  "ratio",
+  "pnGoboOn",
+  "pnGobo",
+  "pnGoboA",
+  "pnGoboB",
+  "pnGoboTile",
+  "pnGoboFx",
+  "pnGoboMode",
+  "pnGoboPolar",
+  "pnGoboMove",
+  "pnGoboMean",
+  "pnGoboFar",
+  "pnGoboFarOn",
+  "pnGoboNear",
+  "pnGoboFarK",
+  "pnGoboBulb",
+  "pnGoboCut",
+  "pnGoboFxA",
+  "pnGoboFxB",
+  "pnGoboFxC",
+  "pnGoboFxTile",
+  "pnGoboOmni",
+  "pnGoboFxD",
+  "pnGoboFlow",
+  "pnGoboP",
+  "pnGoboHw",
+  "pnGoboCoreZ",
+]
+`;
+
+exports[`the stack with Soft Shadows off > a point light > the class each layer draws with 1`] = `
+{
+  "background": "PenumbraGoboBackground",
+  "coloration": "PenumbraGoboColoration",
+  "illumination": "PenumbraGoboIllumination",
+}
+`;
+
+exports[`the stack with Soft Shadows off > a point light with an animation > background: fragment source 1`] = `
+"#version 300 es
+precision mediump float;
+in vec2 vUvs;
+out vec4 fragColor;
+«goboGlsl(texture)»
+void main() { fragColor = vec4(vUvs, 0.0, 1.0); 
+#ifdef PENUMBRA_SOFT
+  fragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  fragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+}"
+`;
+
+exports[`the stack with Soft Shadows off > a point light with an animation > coloration: fragment source 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float time;
+vec2 where() { return vUvs; }
+«goboGlsl(texture2D)»
+void main(void) {
+  float dist = distance(vUvs, vec2(0.5)) * 2.0;
+  gl_FragColor = vec4(where(), dist * time, 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+}"
+`;
+
+exports[`the stack with Soft Shadows off > a point light with an animation > illumination: fragment source 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float time;
+vec2 where() { return vUvs; }
+«goboGlsl(texture2D)»
+void main(void) {
+  float dist = distance(vUvs, vec2(0.5)) * 2.0;
+  gl_FragColor = vec4(where(), dist * time, 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+}"
+`;
+
+exports[`the stack with Soft Shadows off > a point light with an animation > its uniforms 1`] = `
+[
+  "ratio",
+  "pnGoboOn",
+  "pnGobo",
+  "pnGoboA",
+  "pnGoboB",
+  "pnGoboTile",
+  "pnGoboFx",
+  "pnGoboMode",
+  "pnGoboPolar",
+  "pnGoboMove",
+  "pnGoboMean",
+  "pnGoboFar",
+  "pnGoboFarOn",
+  "pnGoboNear",
+  "pnGoboFarK",
+  "pnGoboBulb",
+  "pnGoboCut",
+  "pnGoboFxA",
+  "pnGoboFxB",
+  "pnGoboFxC",
+  "pnGoboFxTile",
+  "pnGoboOmni",
+  "pnGoboFxD",
+  "pnGoboFlow",
+  "pnGoboP",
+  "pnGoboHw",
+  "pnGoboCoreZ",
+]
+`;
+
+exports[`the stack with Soft Shadows off > a point light with an animation > the class each layer draws with 1`] = `
+{
+  "background": "PenumbraGoboBackground",
+  "coloration": "PenumbraGoboTorch",
+  "illumination": "PenumbraGoboTorch",
+}
+`;
+
+exports[`the stack with Soft Shadows off > a shader that reaches a mesh unpatched > directional: swapped at draw, its uniform values kept, on the mesh and the layer 1`] = `
+{
+  "class": "PenumbraGoboLate",
+  "counted": {
+    "soft": 0,
+    "spot": 0,
+  },
+  "fragment": "precision mediump float;
+varying vec2 vUvs;
+uniform float ratio;
+«goboGlsl(texture2D)»
+void main() {
+  vec3 finalColor = vec3(ratio);
+  if (ratio < 0.0) { finalColor = vec3(0.5); }
+  gl_FragColor = vec4(finalColor, 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+}",
+}
+`;
+
+exports[`the stack with Soft Shadows off > a shader that reaches a mesh unpatched > point: swapped at draw, its uniform values kept, on the mesh and the layer 1`] = `
+{
+  "class": "PenumbraGoboLate",
+  "counted": {
+    "soft": 0,
+    "spot": 0,
+  },
+  "fragment": "precision mediump float;
+varying vec2 vUvs;
+uniform float ratio;
+«goboGlsl(texture2D)»
+void main() {
+  vec3 finalColor = vec3(ratio);
+  if (ratio < 0.0) { finalColor = vec3(0.5); }
+  gl_FragColor = vec4(finalColor, 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+}",
+}
+`;
+
+exports[`the stack with Soft Shadows off > a shader that reaches a mesh unpatched > spot: swapped at draw, its uniform values kept, on the mesh and the layer 1`] = `
+{
+  "class": "PenumbraSpotPenumbraGoboLate",
+  "counted": {
+    "soft": 0,
+    "spot": 1,
+  },
+  "fragment": "precision mediump float;
+varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+uniform float ratio;
+«goboGlsl(texture2D)»
+«SPOT_GLSL»
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
+  vec3 finalColor = vec3(ratio);
+  if (ratio < 0.0) { finalColor = vec3(0.5); }
+  gl_FragColor = vec4(finalColor, 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+
+  gl_FragColor *= penumbraSpot(vUvs);
+}",
+}
+`;
+
+exports[`the stack with Soft Shadows off > a spot light > background: fragment source 1`] = `
+"#version 300 es
+precision mediump float;
+in vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+out vec4 fragColor;
+«goboGlsl(texture)»
+«SPOT_GLSL»
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; fragColor = vec4(pnUvs, 0.0, 1.0); 
+#ifdef PENUMBRA_SOFT
+  fragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  fragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+
+  fragColor *= penumbraSpot(vUvs);
+}"
+`;
+
+exports[`the stack with Soft Shadows off > a spot light > coloration: fragment source 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+uniform float ratio;
+«goboGlsl(texture2D)»
+«SPOT_GLSL»
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
+  vec3 finalColor = vec3(ratio);
+  if (ratio < 0.0) { finalColor = vec3(0.5); }
+  gl_FragColor = vec4(finalColor, 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+
+  gl_FragColor *= penumbraSpot(vUvs);
+}"
+`;
+
+exports[`the stack with Soft Shadows off > a spot light > illumination: fragment source 1`] = `
+"precision mediump float;
+uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
+varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+vec3 computedBackgroundColor;
+«goboGlsl(texture2D)»
+«SPOT_GLSL»
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
+  computedBackgroundColor = uBg;
+  vec3 finalColor = uCol;
+  float depth = uDepth;
+  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+
+  gl_FragColor *= penumbraSpot(vUvs);
+}"
+`;
+
+exports[`the stack with Soft Shadows off > a spot light > its uniforms 1`] = `
+[
+  "ratio",
+  "spotEnabled",
+  "spotLight",
+  "spotAxis",
+  "spotCosInner",
+  "spotCosOuter",
+  "spotDropoff",
+  "spotFalloff",
+  "spotTargetDist",
+  "spotRange",
+  "pnProjOn",
+  "pnProjA",
+  "pnProjB",
+  "pnGoboOn",
+  "pnGobo",
+  "pnGoboA",
+  "pnGoboB",
+  "pnGoboTile",
+  "pnGoboFx",
+  "pnGoboMode",
+  "pnGoboPolar",
+  "pnGoboMove",
+  "pnGoboMean",
+  "pnGoboFar",
+  "pnGoboFarOn",
+  "pnGoboNear",
+  "pnGoboFarK",
+  "pnGoboBulb",
+  "pnGoboCut",
+  "pnGoboFxA",
+  "pnGoboFxB",
+  "pnGoboFxC",
+  "pnGoboFxTile",
+  "pnGoboOmni",
+  "pnGoboFxD",
+  "pnGoboFlow",
+  "pnGoboP",
+  "pnGoboHw",
+  "pnGoboCoreZ",
+]
+`;
+
+exports[`the stack with Soft Shadows off > a spot light > the class each layer draws with 1`] = `
+{
+  "background": "PenumbraSpotBackground",
+  "coloration": "PenumbraSpotColoration",
+  "illumination": "PenumbraSpotIllumination",
+}
+`;
+
+exports[`the stack with Soft Shadows off > a spot light with an animation > background: fragment source 1`] = `
+"#version 300 es
+precision mediump float;
+in vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+out vec4 fragColor;
+«goboGlsl(texture)»
+«SPOT_GLSL»
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; fragColor = vec4(pnUvs, 0.0, 1.0); 
+#ifdef PENUMBRA_SOFT
+  fragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  fragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+
+  fragColor *= penumbraSpot(vUvs);
+}"
+`;
+
+exports[`the stack with Soft Shadows off > a spot light with an animation > coloration: fragment source 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+uniform float time;
+vec2 where() { return pnUvs; }
+«goboGlsl(texture2D)»
+«SPOT_GLSL»
+void main(void) {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
+  float dist = distance(pnUvs, vec2(0.5)) * 2.0;
+  gl_FragColor = vec4(where(), dist * time, 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+
+  gl_FragColor *= penumbraSpot(vUvs);
+}"
+`;
+
+exports[`the stack with Soft Shadows off > a spot light with an animation > illumination: fragment source 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+uniform float time;
+vec2 where() { return pnUvs; }
+«goboGlsl(texture2D)»
+«SPOT_GLSL»
+void main(void) {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
+  float dist = distance(pnUvs, vec2(0.5)) * 2.0;
+  gl_FragColor = vec4(where(), dist * time, 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+
+  gl_FragColor *= penumbraSpot(vUvs);
+}"
+`;
+
+exports[`the stack with Soft Shadows off > a spot light with an animation > its uniforms 1`] = `
+[
+  "ratio",
+  "pnGoboOn",
+  "pnGobo",
+  "pnGoboA",
+  "pnGoboB",
+  "pnGoboTile",
+  "pnGoboFx",
+  "pnGoboMode",
+  "pnGoboPolar",
+  "pnGoboMove",
+  "pnGoboMean",
+  "pnGoboFar",
+  "pnGoboFarOn",
+  "pnGoboNear",
+  "pnGoboFarK",
+  "pnGoboBulb",
+  "pnGoboCut",
+  "pnGoboFxA",
+  "pnGoboFxB",
+  "pnGoboFxC",
+  "pnGoboFxTile",
+  "pnGoboOmni",
+  "pnGoboFxD",
+  "pnGoboFlow",
+  "pnGoboP",
+  "pnGoboHw",
+  "pnGoboCoreZ",
+  "spotEnabled",
+  "spotLight",
+  "spotAxis",
+  "spotCosInner",
+  "spotCosOuter",
+  "spotDropoff",
+  "spotFalloff",
+  "spotTargetDist",
+  "spotRange",
+  "pnProjOn",
+  "pnProjA",
+  "pnProjB",
+]
+`;
+
+exports[`the stack with Soft Shadows off > a spot light with an animation > the class each layer draws with 1`] = `
+{
+  "background": "PenumbraSpotBackground",
+  "coloration": "PenumbraSpotPenumbraGoboTorch",
+  "illumination": "PenumbraSpotPenumbraGoboTorch",
+}
+`;
+
+exports[`the stack with Soft Shadows on > a directional light > background: fragment source 1`] = `
+"#version 300 es
+precision mediump float;
+in vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+out vec4 fragColor;
+«goboGlsl(texture)»
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = texture(penumbraMask, q);
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
+  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
+  // (that share is light coming round a wall; a sealed room has no way round).
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
+  return v * (1.0 - texture(penumbraMask, q).b);
+}
+
+uniform float penumbraTintCut;
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; fragColor = vec4(pnUvs, 0.0, 1.0); 
+#ifdef PENUMBRA_SOFT
+  fragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  fragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+
+  fragColor.rgb *= 1.0 - penumbraTintCut;
+  fragColor *= penumbraVisibility(vUvs);
+}"
+`;
+
+exports[`the stack with Soft Shadows on > a directional light > coloration: fragment source 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+uniform float ratio;
+«goboGlsl(texture2D)»
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = texture2D(penumbraMask, q);
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
+  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
+  // (that share is light coming round a wall; a sealed room has no way round).
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
+  return v * (1.0 - texture2D(penumbraMask, q).b);
+}
+
+uniform float penumbraTintCut;
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
+  vec3 finalColor = vec3(ratio);
+  if (ratio < 0.0) { finalColor = vec3(0.5); }
+  gl_FragColor = vec4(finalColor, 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+
+  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
+  gl_FragColor *= penumbraVisibility(vUvs);
+}"
+`;
+
+exports[`the stack with Soft Shadows on > a directional light > illumination: fragment source 1`] = `
+"precision mediump float;
+uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
+varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+vec3 computedBackgroundColor;
+«goboGlsl(texture2D)»
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = texture2D(penumbraMask, q);
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
+  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
+  // (that share is light coming round a wall; a sealed room has no way round).
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
+  return v * (1.0 - texture2D(penumbraMask, q).b);
+}
+
+uniform float penumbraTintCut;
+uniform float penumbraAdd;   // 0: as core; > 0: drawn as the light's companion, its share × this
+uniform float penumbraLevelCut; // 0.50: the light's part above the darkness × (1 − this) (Brightness on its curve; 0 = core)
+uniform float penumbraExpo;  // 0.50.32: > 0: drawn into the overexposure's sum (exposure.js): its shape × this, in every channel
+vec3 penumbraMix(vec3 bg, vec3 c, float d) {
+  if (penumbraExpo > 0.0) return vec3(clamp(d * max(c.r, max(c.g, c.b)), 0.0, 1.0) * penumbraExpo);
+  vec3 m = bg + (mix(bg, c, d) - bg) * (1.0 - penumbraLevelCut);
+  if (penumbraAdd <= 0.0) return m;
+  return clamp(max(m - bg, vec3(0.0)) / max(vec3(1.0) - bg, vec3(1e-3)), 0.0, 1.0) * penumbraAdd;
+}
+
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
+  computedBackgroundColor = uBg;
+  vec3 finalColor = uCol;
+  float depth = uDepth;
+  gl_FragColor = vec4(penumbraMix(computedBackgroundColor, finalColor, depth), 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+
+  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
+  gl_FragColor *= penumbraVisibility(vUvs);
+  if (penumbraExpo > 0.0) gl_FragColor.a = gl_FragColor.r;
+}"
+`;
+
+exports[`the stack with Soft Shadows on > a directional light > its uniforms 1`] = `
+[
+  "ratio",
+  "pnProjOn",
+  "pnProjA",
+  "pnProjB",
+  "pnGoboOn",
+  "pnGobo",
+  "pnGoboA",
+  "pnGoboB",
+  "pnGoboTile",
+  "pnGoboFx",
+  "pnGoboMode",
+  "pnGoboPolar",
+  "pnGoboMove",
+  "pnGoboMean",
+  "pnGoboFar",
+  "pnGoboFarOn",
+  "pnGoboNear",
+  "pnGoboFarK",
+  "pnGoboBulb",
+  "pnGoboCut",
+  "pnGoboFxA",
+  "pnGoboFxB",
+  "pnGoboFxC",
+  "pnGoboFxTile",
+  "pnGoboOmni",
+  "pnGoboFxD",
+  "pnGoboFlow",
+  "pnGoboP",
+  "pnGoboHw",
+  "pnGoboCoreZ",
+  "penumbraMask",
+  "penumbraEnabled",
+  "penumbraRect",
+  "penumbraAdd",
+  "penumbraExpo",
+  "penumbraLevelCut",
+  "penumbraTintCut",
+]
+`;
+
+exports[`the stack with Soft Shadows on > a directional light > the class each layer draws with 1`] = `
+{
+  "background": "PenumbraSoftPenumbraProjectedBackground",
+  "coloration": "PenumbraSoftPenumbraProjectedColoration",
+  "illumination": "PenumbraSoftPenumbraProjectedIllumination",
+}
+`;
+
+exports[`the stack with Soft Shadows on > a directional light with an animation > background: fragment source 1`] = `
+"#version 300 es
+precision mediump float;
+in vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+out vec4 fragColor;
+«goboGlsl(texture)»
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = texture(penumbraMask, q);
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
+  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
+  // (that share is light coming round a wall; a sealed room has no way round).
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
+  return v * (1.0 - texture(penumbraMask, q).b);
+}
+
+uniform float penumbraTintCut;
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; fragColor = vec4(pnUvs, 0.0, 1.0); 
+#ifdef PENUMBRA_SOFT
+  fragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  fragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+
+  fragColor.rgb *= 1.0 - penumbraTintCut;
+  fragColor *= penumbraVisibility(vUvs);
+}"
+`;
+
+exports[`the stack with Soft Shadows on > a directional light with an animation > coloration: fragment source 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+uniform float time;
+vec2 where() { return pnUvs; }
+«goboGlsl(texture2D)»
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's pnUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = texture2D(penumbraMask, q);
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
+  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
+  // (that share is light coming round a wall; a sealed room has no way round).
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
+  return v * (1.0 - texture2D(penumbraMask, q).b);
+}
+
+uniform float penumbraTintCut;
+void main(void) {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
+  float dist = distance(pnUvs, vec2(0.5)) * 2.0;
+  gl_FragColor = vec4(where(), dist * time, 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+
+  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
+  gl_FragColor *= penumbraVisibility(vUvs);
+}"
+`;
+
+exports[`the stack with Soft Shadows on > a directional light with an animation > illumination: fragment source 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+uniform float time;
+vec2 where() { return pnUvs; }
+«goboGlsl(texture2D)»
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's pnUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = texture2D(penumbraMask, q);
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
+  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
+  // (that share is light coming round a wall; a sealed room has no way round).
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
+  return v * (1.0 - texture2D(penumbraMask, q).b);
+}
+
+uniform float penumbraTintCut;
+void main(void) {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
+  float dist = distance(pnUvs, vec2(0.5)) * 2.0;
+  gl_FragColor = vec4(where(), dist * time, 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+
+  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
+  gl_FragColor *= penumbraVisibility(vUvs);
+}"
+`;
+
+exports[`the stack with Soft Shadows on > a directional light with an animation > its uniforms 1`] = `
+[
+  "ratio",
+  "pnGoboOn",
+  "pnGobo",
+  "pnGoboA",
+  "pnGoboB",
+  "pnGoboTile",
+  "pnGoboFx",
+  "pnGoboMode",
+  "pnGoboPolar",
+  "pnGoboMove",
+  "pnGoboMean",
+  "pnGoboFar",
+  "pnGoboFarOn",
+  "pnGoboNear",
+  "pnGoboFarK",
+  "pnGoboBulb",
+  "pnGoboCut",
+  "pnGoboFxA",
+  "pnGoboFxB",
+  "pnGoboFxC",
+  "pnGoboFxTile",
+  "pnGoboOmni",
+  "pnGoboFxD",
+  "pnGoboFlow",
+  "pnGoboP",
+  "pnGoboHw",
+  "pnGoboCoreZ",
+  "penumbraMask",
+  "penumbraEnabled",
+  "penumbraRect",
+  "penumbraAdd",
+  "penumbraExpo",
+  "penumbraLevelCut",
+  "penumbraTintCut",
+  "pnProjOn",
+  "pnProjA",
+  "pnProjB",
+]
+`;
+
+exports[`the stack with Soft Shadows on > a directional light with an animation > the class each layer draws with 1`] = `
+{
+  "background": "PenumbraSoftPenumbraProjectedBackground",
+  "coloration": "PenumbraProjectedPenumbraSoftPenumbraGoboTorch",
+  "illumination": "PenumbraProjectedPenumbraSoftPenumbraGoboTorch",
+}
+`;
+
+exports[`the stack with Soft Shadows on > a point light > background: fragment source 1`] = `
+"#version 300 es
+precision mediump float;
+in vec2 vUvs;
+out vec4 fragColor;
+«goboGlsl(texture)»
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = texture(penumbraMask, q);
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
+  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
+  // (that share is light coming round a wall; a sealed room has no way round).
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
+  return v * (1.0 - texture(penumbraMask, q).b);
+}
+
+uniform float penumbraTintCut;
+void main() { fragColor = vec4(vUvs, 0.0, 1.0); 
+#ifdef PENUMBRA_SOFT
+  fragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  fragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+
+  fragColor.rgb *= 1.0 - penumbraTintCut;
+  fragColor *= penumbraVisibility(vUvs);
+}"
+`;
+
+exports[`the stack with Soft Shadows on > a point light > coloration: fragment source 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float ratio;
+«goboGlsl(texture2D)»
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = texture2D(penumbraMask, q);
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
+  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
+  // (that share is light coming round a wall; a sealed room has no way round).
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
+  return v * (1.0 - texture2D(penumbraMask, q).b);
+}
+
+uniform float penumbraTintCut;
+void main() {
+  vec3 finalColor = vec3(ratio);
+  if (ratio < 0.0) { finalColor = vec3(0.5); }
+  gl_FragColor = vec4(finalColor, 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+
+  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
+  gl_FragColor *= penumbraVisibility(vUvs);
+}"
+`;
+
+exports[`the stack with Soft Shadows on > a point light > illumination: fragment source 1`] = `
+"precision mediump float;
+uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
+varying vec2 vUvs;
+vec3 computedBackgroundColor;
+«goboGlsl(texture2D)»
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = texture2D(penumbraMask, q);
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
+  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
+  // (that share is light coming round a wall; a sealed room has no way round).
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
+  return v * (1.0 - texture2D(penumbraMask, q).b);
+}
+
+uniform float penumbraTintCut;
+uniform float penumbraAdd;   // 0: as core; > 0: drawn as the light's companion, its share × this
+uniform float penumbraLevelCut; // 0.50: the light's part above the darkness × (1 − this) (Brightness on its curve; 0 = core)
+uniform float penumbraExpo;  // 0.50.32: > 0: drawn into the overexposure's sum (exposure.js): its shape × this, in every channel
+vec3 penumbraMix(vec3 bg, vec3 c, float d) {
+  if (penumbraExpo > 0.0) return vec3(clamp(d * max(c.r, max(c.g, c.b)), 0.0, 1.0) * penumbraExpo);
+  vec3 m = bg + (mix(bg, c, d) - bg) * (1.0 - penumbraLevelCut);
+  if (penumbraAdd <= 0.0) return m;
+  return clamp(max(m - bg, vec3(0.0)) / max(vec3(1.0) - bg, vec3(1e-3)), 0.0, 1.0) * penumbraAdd;
+}
+
+void main() {
+  computedBackgroundColor = uBg;
+  vec3 finalColor = uCol;
+  float depth = uDepth;
+  gl_FragColor = vec4(penumbraMix(computedBackgroundColor, finalColor, depth), 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+
+  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
+  gl_FragColor *= penumbraVisibility(vUvs);
+  if (penumbraExpo > 0.0) gl_FragColor.a = gl_FragColor.r;
+}"
+`;
+
+exports[`the stack with Soft Shadows on > a point light > its uniforms 1`] = `
+[
+  "ratio",
+  "pnGoboOn",
+  "pnGobo",
+  "pnGoboA",
+  "pnGoboB",
+  "pnGoboTile",
+  "pnGoboFx",
+  "pnGoboMode",
+  "pnGoboPolar",
+  "pnGoboMove",
+  "pnGoboMean",
+  "pnGoboFar",
+  "pnGoboFarOn",
+  "pnGoboNear",
+  "pnGoboFarK",
+  "pnGoboBulb",
+  "pnGoboCut",
+  "pnGoboFxA",
+  "pnGoboFxB",
+  "pnGoboFxC",
+  "pnGoboFxTile",
+  "pnGoboOmni",
+  "pnGoboFxD",
+  "pnGoboFlow",
+  "pnGoboP",
+  "pnGoboHw",
+  "pnGoboCoreZ",
+  "penumbraMask",
+  "penumbraEnabled",
+  "penumbraRect",
+  "penumbraAdd",
+  "penumbraExpo",
+  "penumbraLevelCut",
+  "penumbraTintCut",
+]
+`;
+
+exports[`the stack with Soft Shadows on > a point light > the class each layer draws with 1`] = `
+{
+  "background": "PenumbraSoftPenumbraGoboBackground",
+  "coloration": "PenumbraSoftPenumbraGoboColoration",
+  "illumination": "PenumbraSoftPenumbraGoboIllumination",
+}
+`;
+
+exports[`the stack with Soft Shadows on > a point light with an animation > background: fragment source 1`] = `
+"#version 300 es
+precision mediump float;
+in vec2 vUvs;
+out vec4 fragColor;
+«goboGlsl(texture)»
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = texture(penumbraMask, q);
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
+  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
+  // (that share is light coming round a wall; a sealed room has no way round).
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
+  return v * (1.0 - texture(penumbraMask, q).b);
+}
+
+uniform float penumbraTintCut;
+void main() { fragColor = vec4(vUvs, 0.0, 1.0); 
+#ifdef PENUMBRA_SOFT
+  fragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  fragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+
+  fragColor.rgb *= 1.0 - penumbraTintCut;
+  fragColor *= penumbraVisibility(vUvs);
+}"
+`;
+
+exports[`the stack with Soft Shadows on > a point light with an animation > coloration: fragment source 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float time;
+vec2 where() { return vUvs; }
+«goboGlsl(texture2D)»
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = texture2D(penumbraMask, q);
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
+  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
+  // (that share is light coming round a wall; a sealed room has no way round).
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
+  return v * (1.0 - texture2D(penumbraMask, q).b);
+}
+
+uniform float penumbraTintCut;
+void main(void) {
+  float dist = distance(vUvs, vec2(0.5)) * 2.0;
+  gl_FragColor = vec4(where(), dist * time, 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+
+  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
+  gl_FragColor *= penumbraVisibility(vUvs);
+}"
+`;
+
+exports[`the stack with Soft Shadows on > a point light with an animation > illumination: fragment source 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float time;
+vec2 where() { return vUvs; }
+«goboGlsl(texture2D)»
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = texture2D(penumbraMask, q);
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
+  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
+  // (that share is light coming round a wall; a sealed room has no way round).
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
+  return v * (1.0 - texture2D(penumbraMask, q).b);
+}
+
+uniform float penumbraTintCut;
+void main(void) {
+  float dist = distance(vUvs, vec2(0.5)) * 2.0;
+  gl_FragColor = vec4(where(), dist * time, 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+
+  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
+  gl_FragColor *= penumbraVisibility(vUvs);
+}"
+`;
+
+exports[`the stack with Soft Shadows on > a point light with an animation > its uniforms 1`] = `
+[
+  "ratio",
+  "pnGoboOn",
+  "pnGobo",
+  "pnGoboA",
+  "pnGoboB",
+  "pnGoboTile",
+  "pnGoboFx",
+  "pnGoboMode",
+  "pnGoboPolar",
+  "pnGoboMove",
+  "pnGoboMean",
+  "pnGoboFar",
+  "pnGoboFarOn",
+  "pnGoboNear",
+  "pnGoboFarK",
+  "pnGoboBulb",
+  "pnGoboCut",
+  "pnGoboFxA",
+  "pnGoboFxB",
+  "pnGoboFxC",
+  "pnGoboFxTile",
+  "pnGoboOmni",
+  "pnGoboFxD",
+  "pnGoboFlow",
+  "pnGoboP",
+  "pnGoboHw",
+  "pnGoboCoreZ",
+  "penumbraMask",
+  "penumbraEnabled",
+  "penumbraRect",
+  "penumbraAdd",
+  "penumbraExpo",
+  "penumbraLevelCut",
+  "penumbraTintCut",
+]
+`;
+
+exports[`the stack with Soft Shadows on > a point light with an animation > the class each layer draws with 1`] = `
+{
+  "background": "PenumbraSoftPenumbraGoboBackground",
+  "coloration": "PenumbraSoftPenumbraGoboTorch",
+  "illumination": "PenumbraSoftPenumbraGoboTorch",
+}
+`;
+
+exports[`the stack with Soft Shadows on > a shader that reaches a mesh unpatched > directional: swapped at draw, its uniform values kept, on the mesh and the layer 1`] = `
+{
+  "class": "PenumbraSoftPenumbraGoboLate",
+  "counted": {
+    "soft": 1,
+    "spot": 0,
+  },
+  "fragment": "precision mediump float;
+varying vec2 vUvs;
+uniform float ratio;
+«goboGlsl(texture2D)»
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = texture2D(penumbraMask, q);
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
+  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
+  // (that share is light coming round a wall; a sealed room has no way round).
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
+  return v * (1.0 - texture2D(penumbraMask, q).b);
+}
+
+uniform float penumbraTintCut;
+void main() {
+  vec3 finalColor = vec3(ratio);
+  if (ratio < 0.0) { finalColor = vec3(0.5); }
+  gl_FragColor = vec4(finalColor, 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+
+  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
+  gl_FragColor *= penumbraVisibility(vUvs);
+}",
+}
+`;
+
+exports[`the stack with Soft Shadows on > a shader that reaches a mesh unpatched > point: swapped at draw, its uniform values kept, on the mesh and the layer 1`] = `
+{
+  "class": "PenumbraSoftPenumbraGoboLate",
+  "counted": {
+    "soft": 1,
+    "spot": 0,
+  },
+  "fragment": "precision mediump float;
+varying vec2 vUvs;
+uniform float ratio;
+«goboGlsl(texture2D)»
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = texture2D(penumbraMask, q);
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
+  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
+  // (that share is light coming round a wall; a sealed room has no way round).
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
+  return v * (1.0 - texture2D(penumbraMask, q).b);
+}
+
+uniform float penumbraTintCut;
+void main() {
+  vec3 finalColor = vec3(ratio);
+  if (ratio < 0.0) { finalColor = vec3(0.5); }
+  gl_FragColor = vec4(finalColor, 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+
+  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
+  gl_FragColor *= penumbraVisibility(vUvs);
+}",
+}
+`;
+
+exports[`the stack with Soft Shadows on > a shader that reaches a mesh unpatched > spot: swapped at draw, its uniform values kept, on the mesh and the layer 1`] = `
+{
+  "class": "PenumbraSpotPenumbraSoftPenumbraGoboLate",
+  "counted": {
+    "soft": 1,
+    "spot": 1,
+  },
+  "fragment": "precision mediump float;
+varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+uniform float ratio;
+«goboGlsl(texture2D)»
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's pnUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = texture2D(penumbraMask, q);
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
+  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
+  // (that share is light coming round a wall; a sealed room has no way round).
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
+  return v * (1.0 - texture2D(penumbraMask, q).b);
+}
+
+uniform float penumbraTintCut;
+«SPOT_GLSL»
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
+  vec3 finalColor = vec3(ratio);
+  if (ratio < 0.0) { finalColor = vec3(0.5); }
+  gl_FragColor = vec4(finalColor, 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+
+  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
+  gl_FragColor *= penumbraVisibility(vUvs);
+
+  gl_FragColor *= penumbraSpot(vUvs);
+}",
+}
+`;
+
+exports[`the stack with Soft Shadows on > a spot light > background: fragment source 1`] = `
+"#version 300 es
+precision mediump float;
+in vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+out vec4 fragColor;
+«goboGlsl(texture)»
+«SPOT_GLSL»
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = texture(penumbraMask, q);
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
+  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
+  // (that share is light coming round a wall; a sealed room has no way round).
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
+  return v * (1.0 - texture(penumbraMask, q).b);
+}
+
+uniform float penumbraTintCut;
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; fragColor = vec4(pnUvs, 0.0, 1.0); 
+#ifdef PENUMBRA_SOFT
+  fragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  fragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+
+  fragColor *= penumbraSpot(vUvs);
+
+  fragColor.rgb *= 1.0 - penumbraTintCut;
+  fragColor *= penumbraVisibility(vUvs);
+}"
+`;
+
+exports[`the stack with Soft Shadows on > a spot light > coloration: fragment source 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+uniform float ratio;
+«goboGlsl(texture2D)»
+«SPOT_GLSL»
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = texture2D(penumbraMask, q);
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
+  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
+  // (that share is light coming round a wall; a sealed room has no way round).
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
+  return v * (1.0 - texture2D(penumbraMask, q).b);
+}
+
+uniform float penumbraTintCut;
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
+  vec3 finalColor = vec3(ratio);
+  if (ratio < 0.0) { finalColor = vec3(0.5); }
+  gl_FragColor = vec4(finalColor, 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+
+  gl_FragColor *= penumbraSpot(vUvs);
+
+  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
+  gl_FragColor *= penumbraVisibility(vUvs);
+}"
+`;
+
+exports[`the stack with Soft Shadows on > a spot light > illumination: fragment source 1`] = `
+"precision mediump float;
+uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
+varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+vec3 computedBackgroundColor;
+«goboGlsl(texture2D)»
+«SPOT_GLSL»
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = texture2D(penumbraMask, q);
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
+  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
+  // (that share is light coming round a wall; a sealed room has no way round).
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
+  return v * (1.0 - texture2D(penumbraMask, q).b);
+}
+
+uniform float penumbraTintCut;
+uniform float penumbraAdd;   // 0: as core; > 0: drawn as the light's companion, its share × this
+uniform float penumbraLevelCut; // 0.50: the light's part above the darkness × (1 − this) (Brightness on its curve; 0 = core)
+uniform float penumbraExpo;  // 0.50.32: > 0: drawn into the overexposure's sum (exposure.js): its shape × this, in every channel
+vec3 penumbraMix(vec3 bg, vec3 c, float d) {
+  if (penumbraExpo > 0.0) return vec3(clamp(d * max(c.r, max(c.g, c.b)), 0.0, 1.0) * penumbraExpo);
+  vec3 m = bg + (mix(bg, c, d) - bg) * (1.0 - penumbraLevelCut);
+  if (penumbraAdd <= 0.0) return m;
+  return clamp(max(m - bg, vec3(0.0)) / max(vec3(1.0) - bg, vec3(1e-3)), 0.0, 1.0) * penumbraAdd;
+}
+
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
+  computedBackgroundColor = uBg;
+  vec3 finalColor = uCol;
+  float depth = uDepth;
+  gl_FragColor = vec4(penumbraMix(computedBackgroundColor, finalColor, depth), 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+
+  gl_FragColor *= penumbraSpot(vUvs);
+
+  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
+  gl_FragColor *= penumbraVisibility(vUvs);
+  if (penumbraExpo > 0.0) gl_FragColor.a = gl_FragColor.r;
+}"
+`;
+
+exports[`the stack with Soft Shadows on > a spot light > its uniforms 1`] = `
+[
+  "ratio",
+  "spotEnabled",
+  "spotLight",
+  "spotAxis",
+  "spotCosInner",
+  "spotCosOuter",
+  "spotDropoff",
+  "spotFalloff",
+  "spotTargetDist",
+  "spotRange",
+  "pnProjOn",
+  "pnProjA",
+  "pnProjB",
+  "pnGoboOn",
+  "pnGobo",
+  "pnGoboA",
+  "pnGoboB",
+  "pnGoboTile",
+  "pnGoboFx",
+  "pnGoboMode",
+  "pnGoboPolar",
+  "pnGoboMove",
+  "pnGoboMean",
+  "pnGoboFar",
+  "pnGoboFarOn",
+  "pnGoboNear",
+  "pnGoboFarK",
+  "pnGoboBulb",
+  "pnGoboCut",
+  "pnGoboFxA",
+  "pnGoboFxB",
+  "pnGoboFxC",
+  "pnGoboFxTile",
+  "pnGoboOmni",
+  "pnGoboFxD",
+  "pnGoboFlow",
+  "pnGoboP",
+  "pnGoboHw",
+  "pnGoboCoreZ",
+  "penumbraMask",
+  "penumbraEnabled",
+  "penumbraRect",
+  "penumbraAdd",
+  "penumbraExpo",
+  "penumbraLevelCut",
+  "penumbraTintCut",
+]
+`;
+
+exports[`the stack with Soft Shadows on > a spot light > the class each layer draws with 1`] = `
+{
+  "background": "PenumbraSoftPenumbraSpotBackground",
+  "coloration": "PenumbraSoftPenumbraSpotColoration",
+  "illumination": "PenumbraSoftPenumbraSpotIllumination",
+}
+`;
+
+exports[`the stack with Soft Shadows on > a spot light with an animation > background: fragment source 1`] = `
+"#version 300 es
+precision mediump float;
+in vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+out vec4 fragColor;
+«goboGlsl(texture)»
+«SPOT_GLSL»
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = texture(penumbraMask, q);
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
+  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
+  // (that share is light coming round a wall; a sealed room has no way round).
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
+  return v * (1.0 - texture(penumbraMask, q).b);
+}
+
+uniform float penumbraTintCut;
+void main() {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; fragColor = vec4(pnUvs, 0.0, 1.0); 
+#ifdef PENUMBRA_SOFT
+  fragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  fragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+
+  fragColor *= penumbraSpot(vUvs);
+
+  fragColor.rgb *= 1.0 - penumbraTintCut;
+  fragColor *= penumbraVisibility(vUvs);
+}"
+`;
+
+exports[`the stack with Soft Shadows on > a spot light with an animation > coloration: fragment source 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+uniform float time;
+vec2 where() { return pnUvs; }
+«goboGlsl(texture2D)»
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's pnUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = texture2D(penumbraMask, q);
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
+  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
+  // (that share is light coming round a wall; a sealed room has no way round).
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
+  return v * (1.0 - texture2D(penumbraMask, q).b);
+}
+
+uniform float penumbraTintCut;
+«SPOT_GLSL»
+void main(void) {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
+  float dist = distance(pnUvs, vec2(0.5)) * 2.0;
+  gl_FragColor = vec4(where(), dist * time, 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+
+  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
+  gl_FragColor *= penumbraVisibility(vUvs);
+
+  gl_FragColor *= penumbraSpot(vUvs);
+}"
+`;
+
+exports[`the stack with Soft Shadows on > a spot light with an animation > illumination: fragment source 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float pnProjOn;
+uniform vec4 pnProjA;
+uniform vec2 pnProjB;
+vec2 pnUvs;
+
+uniform float time;
+vec2 where() { return pnUvs; }
+«goboGlsl(texture2D)»
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's pnUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  vec4 m = texture2D(penumbraMask, q);
+  return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  // Shadow darkness d: the light lets (1 - d) of itself through its shadows (0 = no shadow).
+  float v = mix(1.0, penumbraLit(uv), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+  // A closed room the light is outside of (the mask's blue, 0.50.34): none of its light, whatever the shadow darkness
+  // (that share is light coming round a wall; a sealed room has no way round).
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return v;
+  return v * (1.0 - texture2D(penumbraMask, q).b);
+}
+
+uniform float penumbraTintCut;
+«SPOT_GLSL»
+void main(void) {
+  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
+  float dist = distance(pnUvs, vec2(0.5)) * 2.0;
+  gl_FragColor = vec4(where(), dist * time, 1.0);
+
+#ifdef PENUMBRA_SOFT
+  gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
+#else
+  gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
+#endif
+
+  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
+  gl_FragColor *= penumbraVisibility(vUvs);
+
+  gl_FragColor *= penumbraSpot(vUvs);
+}"
+`;
+
+exports[`the stack with Soft Shadows on > a spot light with an animation > its uniforms 1`] = `
+[
+  "ratio",
+  "pnGoboOn",
+  "pnGobo",
+  "pnGoboA",
+  "pnGoboB",
+  "pnGoboTile",
+  "pnGoboFx",
+  "pnGoboMode",
+  "pnGoboPolar",
+  "pnGoboMove",
+  "pnGoboMean",
+  "pnGoboFar",
+  "pnGoboFarOn",
+  "pnGoboNear",
+  "pnGoboFarK",
+  "pnGoboBulb",
+  "pnGoboCut",
+  "pnGoboFxA",
+  "pnGoboFxB",
+  "pnGoboFxC",
+  "pnGoboFxTile",
+  "pnGoboOmni",
+  "pnGoboFxD",
+  "pnGoboFlow",
+  "pnGoboP",
+  "pnGoboHw",
+  "pnGoboCoreZ",
+  "penumbraMask",
+  "penumbraEnabled",
+  "penumbraRect",
+  "penumbraAdd",
+  "penumbraExpo",
+  "penumbraLevelCut",
+  "penumbraTintCut",
+  "spotEnabled",
+  "spotLight",
+  "spotAxis",
+  "spotCosInner",
+  "spotCosOuter",
+  "spotDropoff",
+  "spotFalloff",
+  "spotTargetDist",
+  "spotRange",
+  "pnProjOn",
+  "pnProjA",
+  "pnProjB",
+]
+`;
+
+exports[`the stack with Soft Shadows on > a spot light with an animation > the class each layer draws with 1`] = `
+{
+  "background": "PenumbraSoftPenumbraSpotBackground",
+  "coloration": "PenumbraSpotPenumbraSoftPenumbraGoboTorch",
+  "illumination": "PenumbraSpotPenumbraSoftPenumbraGoboTorch",
+}
+`;
