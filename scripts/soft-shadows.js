@@ -50,7 +50,7 @@ import { edgeBounds, lightHeights, tokenHeight as tokenHeightOf, onDefaultWallHe
 import { wallEpoch, isDynamicEdge, pruneEdgeMotion } from "./host/edge-clock.js";
 import { occluders, isSceneBound } from "./host/occluders.js";
 import { FLAGS } from "./core/flag-schema.js";
-import { describeLight, descriptorOf, kindState } from "./light/descriptor.js";
+import { describeLight, descriptorOf } from "./light/descriptor.js";
 import { onShapesFinished } from "./light/shape-finish.js";
 import { shapeLike } from "./light/polygon.js";
 import { provideMaskService } from "./light/mask-service.js";
