@@ -69,8 +69,9 @@
   const sourceOf = pair => pair.find(l => l.flags.penumbra.spot.role === "source");
   await sourceOf(doorSpot).update({ name: "Spotlight north of the door" });
   await sourceOf(flagSpot).update({ name: "Spotlight – feature check", "flags.penumbra.checkId": "spot", "flags.penumbra.volumes": mist });
-  const sun = await api.directional.create({ scene, x: sq(27), y: sq(12), rotation: 0, altitude: 40 });
-  await sun.update({ name: "Directional – feature check", hidden: true, "flags.penumbra.checkId": "sun" });
+  const sun = await api.directional.create({ scene, x: sq(27), y: sq(12), rotation: 45, altitude: 40 });
+  // With Directional off it is a lamp; its own 10 ft would stop short of the lower pillar.
+  await sun.update({ name: "Directional – feature check", hidden: true, "config.dim": 30, "config.bright": 15, "flags.penumbra.checkId": "sun" });
 
   const DISPLAY = CONST.TOKEN_DISPLAY_MODES?.ALWAYS ?? 50;
   await scene.createEmbeddedDocuments("Token", [{
@@ -91,11 +92,12 @@
   const pan = (x, y, scale = 1) => ({ do: "pan", x: sq(x), y: sq(y), scale });
   const update = (type, id, changes) => ({ do: "update", type, id, changes });
   const feature = (key, on) => ({ do: "setting", key: `${key}.enabled`, value: on, reload: true });
-  const AT = { air: pan(7, 5), door: pan(18, 6), features: pan(29, 9, 0.7), hall: pan(12, 16, 0.7), all: pan(18, 11, 0.45) };
+  const AT = { air: pan(7, 5), door: pan(18, 6), features: pan(28, 11, 0.6), hall: pan(12, 16, 0.7), all: pan(18, 11, 0.45) };
   // Feature switches stay out of the baseline: each needs a reload, so a step sets the ones it is about.
   const baseline = [
     update("Wall", "door", { ds: CLOSED }),
     update("AmbientLight", "sun", { hidden: true }),
+    update("AmbientLight", "spot", { hidden: false }),
     update("AmbientLight", "airLamp", { "flags.penumbra.shadows.mode": "default" }),
     { do: "scene", changes: { "environment.globalLight.enabled": false, "environment.darknessLevel": 1 } },
     { do: "gm" }
@@ -106,6 +108,8 @@
   const A = "1 – Mist stops at walls", D = "2 – Light stops at a moving door", G = "3 – Global light", F = "4 – Lights with their feature off", H = "5 – Many lamps at once";
   const WATCH = "Watch the door for its eight seconds. Run again closes the door, waits for it, and opens it again. You can also click the door icon in the doorway.";
   const openDoor = update("Wall", "door", { ds: OPEN });
+  // The spotlight stands beside the upper pillar; its wedge of shadow reads as the directional light's.
+  const hideSpot = update("AmbientLight", "spot", { hidden: true });
   const steps = [
     step(A, "Blue mist round a lamp",
       "Moved the view to the lamp left of the pillar. Nothing was switched. The lamp's light is warm yellow; its mist is a drifting pale-blue haze, tinted blue so you can tell it from the light.",
@@ -148,13 +152,13 @@
       "The same light is now an ordinary lamp: a round pool of light, a soft shadow behind the pillar, and blue haze in a circle round it. Its target, three squares east, is dark.",
       [feature("spot", false), AT.features]),
     step(F, "Directional light as a directional light",
-      "Switched Spot back on and reloaded, then showed the hidden directional light.",
-      "Every pillar and room in the scene throws a parallel shadow, all in one direction.",
-      [...allOn, update("AmbientLight", "sun", { hidden: false }), AT.features]),
+      "Switched Spot back on and reloaded, hid the pink spotlight, then showed the hidden directional light.",
+      "Both pillars throw a shadow of even width running diagonally down to the left, the two shadows parallel. The room walls' shadows run at the same angle.",
+      [...allOn, hideSpot, update("AmbientLight", "sun", { hidden: false }), AT.features]),
     step(F, "Directional light with Directional switched off",
-      "Switched the Directional feature off for the whole world and reloaded the page. The light is still shown.",
-      "The parallel shadows are gone. The light is an ordinary lamp at its own position, with a soft shadow behind the lower pillar.",
-      [feature("directional", false), update("AmbientLight", "sun", { hidden: false }), AT.features]),
+      "Switched the Directional feature off for the whole world and reloaded the page. The pink spotlight stays hidden; the directional light is still shown.",
+      "The parallel shadows are gone. The light is an ordinary round lamp at its own position, up and left of the lower pillar. That pillar throws a soft shadow down and to the right, away from the lamp.",
+      [feature("directional", false), hideSpot, update("AmbientLight", "sun", { hidden: false }), AT.features]),
     step(H, "Forty lamps",
       "Switched every feature back on and moved the view to the hall.",
       "Drag the view about the hall for ten seconds: it moves smoothly. Then run game.modules.get(\"penumbra\").api.softShadows.perf(true) in the console (F12) and paste the output into the notes below.",
