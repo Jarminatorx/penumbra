@@ -502,27 +502,78 @@ export function locateLight(graph, x, y) {
  * @param {{face:number, containing:number[]}} loc  from locateLight
  */
 export function maskVisibility(graph, light, loc, px, py) {
+  if (sealedOut(graph, loc, px, py)) return 0;
+  const sums = { full: 0, limited: 0 };
+  addOcclusion(sums, graph, light, loc.face, px, py);
+  return combineMask(sums.full, sums.limited);
+}
+
+/** Whether (px, py) lies outside the closed face the light stands in, or inside one the light stands outside of. */
+function sealedOut(graph, loc, px, py) {
   const own = loc.face ? graph.faces[loc.face - 1] : null;
-  if (own && !pointInPolygon(own.points, px, py)) return 0;
+  if (own && !pointInPolygon(own.points, px, py)) return true;
   const skip = new Set(loc.containing);
   for (const f of graph.faces) {
     if (skip.has(f.id)) continue;
     if (px < f.minX || px > f.maxX || py < f.minY || py > f.maxY) continue;
-    if (pointInPolygon(f.points, px, py)) return 0;
+    if (pointInPolygon(f.points, px, py)) return true;
   }
-  let full = 0, limited = 0;
+  return false;
+}
+
+function addOcclusion(sums, graph, light, cFace, px, py) {
   for (const e of graph.edges) {
-    const w = edgeWeight(e, light, loc.face);
-    if (!w.use) continue;
-    if (w.mode) {
-      const side = cross(e.bx - e.ax, e.by - e.ay, px - e.ax, py - e.ay);
-      if (side * w.mode <= 0) continue;
-    }
-    const occ = segmentOcclusion(px, py, light, e.ax, e.ay, e.bx, e.by, e.topA, e.topB, e.botA, e.botB);
-    if (e.weight >= 1) full += occ;
-    else limited += 0.5 * occ;
+    const w = edgeWeight(e, light, cFace);
+    if (w.use) addEdge(sums, e, w.mode, light, px, py);
   }
-  return combineMask(full, limited);
+}
+
+function addEdge(sums, e, mode, light, px, py) {
+  if (mode && cross(e.bx - e.ax, e.by - e.ay, px - e.ax, py - e.ay) * mode <= 0) return;
+  const occ = segmentOcclusion(px, py, light, e.ax, e.ay, e.bx, e.by, e.topA, e.topB, e.botA, e.botB);
+  if (e.weight >= 1) sums.full += occ;
+  else sums.limited += 0.5 * occ;
+}
+
+const casters = new WeakMap();
+
+/** The edges of `parts` that cast for its light, each with its side rule and its bounding box, worked out once. */
+function castersOf(parts) {
+  let list = casters.get(parts);
+  if (list) return list;
+  list = [];
+  for (const { graph, loc } of parts.walls) {
+    for (const e of graph.edges) {
+      const w = edgeWeight(e, parts.light, loc.face);
+      if (w.use) list.push({ e, mode: w.mode, x0: Math.min(e.ax, e.bx), y0: Math.min(e.ay, e.by), x1: Math.max(e.ax, e.bx), y1: Math.max(e.ay, e.by) });
+    }
+  }
+  casters.set(parts, list);
+  return list;
+}
+
+/**
+ * The share of a light that reaches (px, py), 0 to 1, from the parts its mask is drawn from: `rooms` is the graph
+ * whose closed faces are filled, `walls` the graphs whose edges cast (the settled walls, then the moving ones), each
+ * with where the light sits in it (locateLight). `light` is segmentOcclusion's, heights in px. On the floor the
+ * answer is maskVisibility's. With `z` (px) the point is that high: a wall whose top lies under it casts nothing on it.
+ * `parts` is read once: a caller with other walls or another light passes a new object.
+ * @param {{light: object, rooms: {graph: object, loc: object}, walls: {graph: object, loc: object}[]}} parts
+ */
+export function litShare(parts, px, py, z) {
+  if (sealedOut(parts.rooms.graph, parts.rooms.loc, px, py)) return 0;
+  const from = parts.light;
+  // segmentOcclusion takes a light at or under its floor for one with no height, so a point as high as the bulb sits just under it.
+  const light = Number.isFinite(z) ? { ...from, floor: Math.min(z, (from.z ?? Infinity) - 1e-3) } : from;
+  // Only a wall that meets the box round the point and the bulb can stand between them.
+  const tx = from.dir ? px + from.dir[0] * from.dir[2] : from.x, ty = from.dir ? py + from.dir[1] * from.dir[2] : from.y;
+  const x0 = Math.min(px, tx - from.r), x1 = Math.max(px, tx + from.r), y0 = Math.min(py, ty - from.r), y1 = Math.max(py, ty + from.r);
+  const sums = { full: 0, limited: 0 };
+  for (const c of castersOf(parts)) {
+    if (c.x1 < x0 || c.x0 > x1 || c.y1 < y0 || c.y0 > y1) continue;
+    addEdge(sums, c.e, c.mode, light, px, py);
+  }
+  return combineMask(sums.full, sums.limited);
 }
 
 /** The light shader's formula: R = full occlusion, G = half the limited sum (both saturate at 1). */

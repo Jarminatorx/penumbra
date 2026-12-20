@@ -125,7 +125,7 @@ describe("the hard cut runs for every light drawn without a shadow mask", () => 
     data: { x: LAMP.x, y: LAMP.y, bright: LAMP.range, dim: LAMP.range, elevation: LAMP.z },
     object: { document: { documentName: "AmbientLight", elevation: LAMP.z } }
   });
-  const answers = { isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", lowShadowTest: () => null, maskOf: () => null };
+  const answers = { isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", litTest: () => null, maskOf: () => null };
   beforeAll(() => { globalThis.ClipperLib = createRequire(import.meta.url)("clipper-lib"); });
 
   test("with no mask service (Soft Shadows off), a lamp stops at its two door panels", () => {

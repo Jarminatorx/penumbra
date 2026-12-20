@@ -100,7 +100,7 @@ export function lightReaderTests(mode = "on") {
     RenderTexture: { create: o => ({ ...o, baseTexture: {}, destroyed: false, resize(w, h) { this.width = w; this.height = h; }, destroy() { this.destroyed = true; } }) },
     Shader: Object.assign(class { constructor(program, uniforms) { this.program = program; this.uniforms = uniforms; } }, { from: (v, f, uniforms) => ({ uniforms: { ...uniforms } }) }),
     Program: { from: (v, f, name) => ({ name, fragmentSrc: f }) },
-    State: class {}, Matrix: class { set() { return this; } },
+    State: Object.assign(class {}, { for2d: () => new PIXI.State() }), Matrix: class { set() { return this; } },
     BLEND_MODES: { NORMAL: 0, ADD: 1, MULTIPLY: 2, SCREEN: 3, MAX_COLOR: 30 }, DRAW_MODES: { TRIANGLES: 4 },
     SCALE_MODES: { LINEAR: 1, NEAREST: 0 }, WRAP_MODES: { CLAMP: 33071, REPEAT: 10497 }, UPDATE_PRIORITY: { HIGH: 25, LOW: -25 },
     utils: { earcut: require("earcut").default ?? require("earcut") }
@@ -205,7 +205,7 @@ export function lightReaderTests(mode = "on") {
     const directional = await import("../../scripts/directional.js");
     const elevated = await import("../../scripts/elevated.js");
     const gobo = await import("../../scripts/gobo.js");
-    const bounceModule = await import("../../scripts/bounce.js?expose=emitters,tintEmitters,directionalLit,poolMask,lampLitCells");
+    const bounceModule = await import("../../scripts/bounce.js?expose=emitters,tintEmitters,directionalLit,poolMask");
     bounce = bounceModule; bounceX = bounceModule.__exposed;
     const volumesModule = await import("../../scripts/volumes.js?expose=lightData,changeKey,spotWalls");
     volumes = volumesModule; volumesX = volumesModule.__exposed;
@@ -260,7 +260,7 @@ export function lightReaderTests(mode = "on") {
       expect(each(s => {
         const d = describeLight(s);
         return {
-          lit: null, reach: boundsOf(d.reach), holes: d.lowShadows, segments: d.segments?.length ?? null,
+          lit: null, reach: boundsOf(d.reach), segments: d.segments?.length ?? null,
           goboBase: d.goboBase ? Object.keys(d.goboBase).sort() : null,
           potential: d.potential?.key ?? null, sizeUnit: d.sizeUnit, finishesShapes: null,
           potentialUniforms: d.potentialUniforms ? Object.keys(d.potentialUniforms()).sort() : null,
@@ -291,7 +291,7 @@ export function lightReaderTests(mode = "on") {
 
   describe("the mask service", () => {
     test("Soft Shadows provides it when it starts; a second provider is refused", () => {
-      const second = { isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", lowShadowTest: () => null, maskOf: () => null };
+      const second = { isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", litTest: () => null, maskOf: () => null };
       if (SOFT) expect(() => provideMaskService(second)).toThrow("a provider is already registered");
       else expect(Object.isFrozen(maskService())).toBe(true);
     });
@@ -302,7 +302,7 @@ export function lightReaderTests(mode = "on") {
         bulbOf: maskService().bulbOf(s),
         hardShapeOf: (h => (h ? { points: pointCount(h), bounds: boundsOf(h), isDrawnShape: h === s.shape.points } : null))(kept(s)),
         shadowTintOf: maskService().shadowTintOf(s),
-        lowShadowTest: maskService().lowShadowTest(s)
+        litTest: maskService().litTest(s)
       }))).toMatchSnapshot();
     });
     test("the hard shape of a light drawn as Foundry cut it is its drawn shape", () => {
@@ -344,27 +344,27 @@ export function lightReaderTests(mode = "on") {
       expect(bounceX.tintEmitters().map(e => ({ key: e.key, kind: e.kind, tint: plain(e.tint) }))).toMatchSnapshot();
     });
     test("what the plan takes from each emitter: the lit area, its circle, its bright and dim zones", () => {
-      const asked = { lowShadowTest: [] };
+      const asked = { litTest: [] };
       const spies = SOFT ? [
-        vi.spyOn(maskService(), "lowShadowTest").mockImplementation(s => { asked.lowShadowTest.push(s.object.id); return null; })
+        vi.spyOn(maskService(), "litTest").mockImplementation(s => { asked.litTest.push(s.object.id); return null; })
       ] : [];
       try { bounce._simple.rebuildSimple(); }
       finally { for (const s of spies) s.mockRestore(); }
       const entries = bounce._simple.simpleState.entries ?? bounce._simple.simpleState.targets ?? [];
       const byLight = {};
       for (const e of entries) (byLight[e.light] ??= []).push({ own: plain(e.own ?? null), near: e.near, isTint: !!e.isTint, share: round(e.share), lift: round(e.lift), tint: plain(e.tint) });
-      expect({ asked: { lowShadowTest: [...new Set(asked.lowShadowTest)].sort() }, byLight }).toMatchSnapshot();
+      expect({ asked: { litTest: [...new Set(asked.litTest)].sort() }, byLight }).toMatchSnapshot();
     });
     // The door module's panel is a light-only edge with its own heights: Foundry's sweep leaves it out, so a
     // softened lamp's hard shape runs through it.
-    (SOFT ? test.fails : test)("bounced light stops at a moving door's panel", () => {
+    test("bounced light stops at a moving door's panel", () => {
       const panel = { id: "sd.panel", type: "wall", a: { x: 1150, y: 950 }, b: { x: 1150, y: 1050 }, light: 20, sight: 20, move: 0, heightBounds: { bottom: 0, top: Infinity } };
       const grid = { rect: { x: 800, y: 800 }, cell: 50, w: 12, h: 8 };
       const litAt = (cells, x, y) => cells[Math.floor((y - grid.rect.y) / grid.cell) * grid.w + Math.floor((x - grid.rect.x) / grid.cell)];
       canvas.edges.set(panel.id, panel);
       lights.point.initializeLightSource();
       try {
-        const cells = bounceX.lampLitCells(grid, sources.point);
+        const cells = bounce._simple.lampLitCells(grid, sources.point);
         expect(litAt(cells, 1075, 1025), "between the lamp and the panel").toBe(1);
         expect(litAt(cells, 1275, 1025), "behind the panel").toBe(0);
         expect(litAt(cells, 1275, 825), "past the panel's end").toBe(1);

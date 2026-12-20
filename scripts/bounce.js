@@ -726,31 +726,29 @@ function poolMask(grid, source, x, y, r) {
   return out;
 }
 
+/** A cell is lit ground when its middle sees at least this share of the light's bulb. */
+const LIT_SHARE = 0.5;
+
 /**
- * The grid cells a lamp or spotlight lights, or null for a light with no shape. 0.53.5: its short-wall shadows aren't
- * lit ground (its hard shape goes over short walls): Spread then fades the lift into them from their edges, and the
- * lit share counts them out.
+ * The grid cells a lamp or spotlight lights, or null for a light with no shape: the cells of its hard shape that the
+ * mask service counts as lit. A softened light's hard shape runs over short walls and through a door's panels, which
+ * its mask alone draws. A light with no mask has its hard shape whole.
  */
 function lampLitCells(grid, source) {
   const hard = describeLight(source).hardShape?.points;
   if (!(hard?.length >= 6)) return null;
   const litC = litCells(grid, [[...hard]]);
-  unlitShadows(grid, litC, maskService().lowShadowTest(source));
+  const lit = maskService().litTest(source);
+  if (!lit) return litC;
+  const { rect, cell, w, h } = grid;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const c = j * w + i;
+    if (litC[c] && lit(rect.x + (i + 0.5) * cell, rect.y + (j + 0.5) * cell) < LIT_SHARE) litC[c] = 0;
+  }
   return litC;
 }
 
 /** A light's Spread (its own, else the scene's / world's): 0.1 to 3. */
-/** Clear the lit cells whose middle is in a light's short-wall shadow (test(x, y): the mask service's lowShadowTest). */
-export function unlitShadows(grid, litC, test) {
-  if (!test || !litC) return 0;
-  const { rect, cell, w, h } = grid;
-  let n = 0;
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-    const c = j * w + i;
-    if (litC[c] && test(rect.x + (i + 0.5) * cell, rect.y + (j + 0.5) * cell)) { litC[c] = 0; n++; }
-  }
-  return n;
-}
 const spreadOf = cfg => spreadCurve(num(cfg?.spread, DEFAULT_SPREAD));
 
 /**
@@ -946,4 +944,4 @@ function resetSimple() {
 }
 
 /** For tests. */
-export const _simple = { simpleState, rebuildSimple, placeSimple, simpleTick, areaWalls, simpleLitAt };
+export const _simple = { simpleState, rebuildSimple, placeSimple, simpleTick, areaWalls, simpleLitAt, lampLitCells };

@@ -3,7 +3,7 @@ import { pxPerUnit } from "../../host/canvas.js";
 import { lightHeights } from "../../host/heights.js";
 import { sourceRadius } from "../../host/lights.js";
 import { shouldSoften, lightConfig, angularSize } from "./config.js";
-import { lowShadowTest } from "./detection.js";
+import { litTest } from "./detection.js";
 import { KEY } from "./state.js";
 
 export const MASK_SERVICE = {
@@ -30,8 +30,7 @@ export const MASK_SERVICE = {
     try { return lightConfig(source).tint ?? ""; }
     catch (err) { errorOnce("soft.shadowTintOf", "Soft Shadows couldn't give a light's Shadow Tint; Bounce uses none", err); return ""; }
   },
-  // 0.53.5: a light's short-wall shadow test (Bounce: that ground isn't lit, so Spread fades the lift into it).
-  lowShadowTest: source => lowShadowTest(source),
+  litTest: source => litTest(source),
   // For Volumetrics: the mask where the light's own layers read it (uvRect: the rect it was last drawn at).
   maskOf(source) {
     try {

@@ -9,7 +9,7 @@ import { describeLight, kindState } from "../../scripts/light/descriptor.js";
 import { provideMaskService } from "../../scripts/light/mask-service.js";
 import { onShapesFinished } from "../../scripts/light/shape-finish.js";
 
-const service = { isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", lowShadowTest: () => null, maskOf: () => null };
+const service = { isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", litTest: () => null, maskOf: () => null };
 
 const wallProfile = wallProfileStub();
 
@@ -557,7 +557,7 @@ describe("levels", () => {
 describe("0.52.3: what tokens see", () => {
   // The reach is stopped only by walls as tall as the sky. A 12 ft wall's long shadow strip, out to the scene's edge,
   // was never seen (Bounce off), though its soft shadow is short.
-  let was, holes;
+  let was;
   const reachAt = async (top, size) => {
     canvas.edges.get("w1").object = { document: { testBounds: { bottom: 0, top } } };
     service.bulbOf = () => ({ deg: size });
@@ -573,30 +573,6 @@ describe("0.52.3: what tokens see", () => {
   });
   afterAll(() => { Object.assign(service, was); delete canvas.edges.get("w1").object; });
 
-  // 0.52.4
-  test("a low wall's own short shadow is left out of what counts as lit", async () => {
-    // The 12 ft wall's own shadow (240 px long at 45°) isn't lit for the rules; past it is.
-    await reachAt(12, 1);
-    holes = describeLight(light.lightSource).lowShadows;
-    expect(holes.count).toBe(1);
-    expect(holes.test(500, 600), "inside the shadow").toBe(true);
-    expect(holes.test(500, 900), "past the shadow").toBe(false);
-    expect(holes.test(500, 400), "before the wall").toBe(false);
-  });
-  // 0.52.7
-  test("eye height: hidden only with its eyes under the shadow's top there (none given: anywhere in it)", () => {
-    // 100 px behind the 12 ft wall at 45° (20 px a ft) the shadow is 7 ft tall, 200 px: 2 ft.
-    const z = (y, e) => holes.test(500, y, e);
-    expect(z(600, 6), "600, eyes 6").toBe(true);
-    expect(z(600, 8), "600, eyes 8").toBe(false);
-    expect(z(700, 6), "700, eyes 6").toBe(false);
-    expect(z(700, 1), "700, eyes 1").toBe(true);
-    expect(z(600, undefined), "600, no eye height").toBe(true);
-  });
-  test("a wall as tall as the sky: no hole (the reach already stops at it)", async () => {
-    await reachAt(Infinity, 1);
-    expect(describeLight(light.lightSource).lowShadows).toBeFalsy();
-  });
   for (const size of [0, 1]) {
     describe(`angular size ${size}`, () => {
       let low, tall;

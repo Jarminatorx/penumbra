@@ -43,7 +43,7 @@ exports[`Bounce > the emitters: one per light with Bounce on, by kind 1`] = `
 exports[`Bounce > what the plan takes from each emitter: the lit area, its circle, its bright and dim zones 1`] = `
 {
   "asked": {
-    "lowShadowTest": [],
+    "litTest": [],
   },
   "byLight": {
     "AmbientLight.directional": [
@@ -413,7 +413,6 @@ exports[`the kinds > the descriptor Penumbra keeps on each source 1`] = `
     "goboBase",
     "hardShape",
     "kind",
-    "lowShadows",
     "reach",
     "segments",
   ],
@@ -422,7 +421,6 @@ exports[`the kinds > the descriptor Penumbra keeps on each source 1`] = `
     "goboBase",
     "hardShape",
     "kind",
-    "lowShadows",
     "reach",
     "segments",
   ],
@@ -431,7 +429,6 @@ exports[`the kinds > the descriptor Penumbra keeps on each source 1`] = `
     "goboBase",
     "hardShape",
     "kind",
-    "lowShadows",
     "reach",
     "segments",
   ],
@@ -440,7 +437,6 @@ exports[`the kinds > the descriptor Penumbra keeps on each source 1`] = `
     "goboBase",
     "hardShape",
     "kind",
-    "lowShadows",
     "reach",
     "segments",
   ],
@@ -544,7 +540,6 @@ exports[`the kinds > what the source expandos hold 1`] = `
       "L",
       "dir",
     ],
-    "holes": null,
     "intensityAt": null,
     "lit": null,
     "pool": null,
@@ -557,7 +552,6 @@ exports[`the kinds > what the source expandos hold 1`] = `
   "elevated": {
     "finishesShapes": null,
     "goboBase": null,
-    "holes": null,
     "intensityAt": null,
     "lit": null,
     "pool": null,
@@ -570,7 +564,6 @@ exports[`the kinds > what the source expandos hold 1`] = `
   "point": {
     "finishesShapes": null,
     "goboBase": null,
-    "holes": null,
     "intensityAt": null,
     "lit": null,
     "pool": null,
@@ -587,7 +580,6 @@ exports[`the kinds > what the source expandos hold 1`] = `
       "frame",
       "pool",
     ],
-    "holes": null,
     "intensityAt": null,
     "lit": null,
     "pool": [
@@ -621,28 +613,28 @@ exports[`the mask service > what the service answers for each light, and the har
     "bulbOf": null,
     "hardShapeOf": null,
     "isSoft": false,
-    "lowShadowTest": null,
+    "litTest": null,
     "shadowTintOf": "",
   },
   "elevated": {
     "bulbOf": null,
     "hardShapeOf": null,
     "isSoft": false,
-    "lowShadowTest": null,
+    "litTest": null,
     "shadowTintOf": "",
   },
   "point": {
     "bulbOf": null,
     "hardShapeOf": null,
     "isSoft": false,
-    "lowShadowTest": null,
+    "litTest": null,
     "shadowTintOf": "",
   },
   "spot": {
     "bulbOf": null,
     "hardShapeOf": null,
     "isSoft": false,
-    "lowShadowTest": null,
+    "litTest": null,
     "shadowTintOf": "",
   },
 }

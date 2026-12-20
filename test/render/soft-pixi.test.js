@@ -233,7 +233,7 @@ beforeAll(async () => {
         out.finite = { near: occ(20, 240), mid: occ(20, 280), beyond: occ(20, 330), heights: dg.heights, wall: dg.walls?.find(w => w.id === "wall.lowW") };
         {
           const T = soft._test, state = T.stateOf(hl), hides = T.lowShadowTest(hl);
-          out.finite.rules = { walls: state.lowWalls.walls.length, top: state.lowWalls.walls[0].top, H: state.lowWalls.H, shadow: T.lowWallHides(hides, 20, 250), end: T.lowWallHides(hides, 20, 310), before: T.lowWallHides(hides, 20, 150), wrapped: state.detectShape !== state.hardShape };
+          out.finite.rules = { finite: state.heights.finite, shadow: T.lowWallHides(hides, 20, 250), end: T.lowWallHides(hides, 20, 310), before: T.lowWallHides(hides, 20, 150), wrapped: state.detectShape !== state.hardShape };
         }
         hl.destroy();
         // The same wall with no height of its own: infinite by default; with Wall
@@ -479,7 +479,7 @@ beforeAll(async () => {
       {
         const { finishShapes } = await pageImport("http://t/scripts/light/shape-finish.js");
         const { provideMaskService } = await pageImport("http://t/scripts/light/mask-service.js");
-        try { provideMaskService({ isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", lowShadowTest: () => null, maskOf: () => null }); }
+        try { provideMaskService({ isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", litTest: () => null, maskOf: () => null }); }
         catch (err) { out.hook = String(err.message).includes("a provider is already registered"); }
         const Base = foundry.canvas.sources.PointLightSource;
         // Pool: the box x ∈ [-150, 150], y ∈ [0, 400] (around a light at (0, 200)).
@@ -710,16 +710,21 @@ beforeAll(async () => {
           sprite.anchor.set(0.5); sprite.position.set(200, 0); sprite.scale.set(-100 / 64, 100 / 64);
           const keepTokens = canvas.tokens;
           canvas.tokens = { placeables: [{ document: { x: 150, y: -50, width: 1, height: 1, elevation: 0, testHeight: 6 }, w: 100, h: 100, mesh: sprite }] };
-          const low = { count: 1, test: (x, y, z) => (z === undefined ? true : z < 5) };
-          const fake = { penumbra: { kind: "dirlike", hardShape: null, reach: null, lowShadows: low, segments: null, goboBase: null } };
-          fake[soft._test.KEY] = { detectShape: { contains: () => true } };
+          // A lamp 20 ft up, 400 px north of the token, and a 12 ft wall halfway: its shadow is 4 ft tall at the token.
+          const geo = await pageImport("http://t/scripts/core/soft-geometry.js");
+          const k = canvas.dimensions.size / canvas.dimensions.distance;
+          const lamp = { x: 200, y: -400, r: 5, range: 1e9, z: 20 * k, floor: 0 };
+          const graph = geo.buildWallGraph([{ ax: 0, ay: -200, bx: 400, by: -200, weight: 1, oneWay: 0, topA: 12 * k, topB: 12 * k, botA: -Infinity, botB: -Infinity }]);
+          const walls = { graph, loc: geo.locateLight(graph, lamp.x, lamp.y) };
+          const fake = { penumbra: { kind: "point", hardShape: null, reach: null, segments: null, goboBase: null } };
+          fake[soft._test.KEY] = { on: true, heights: { finite: 1 }, maskParts: { light: lamp, rooms: walls, walls: [walls] }, detectShape: { contains: () => true } };
           const corners = soft._test.tokenPictureCorners(canvas.tokens.placeables[0]);
           soft._test.revealEyes([fake]);
           canvas.app.renderer.render(light, { renderTexture: rtv, clear: true, transform: m });
           const p4 = canvas.app.renderer.extract.pixels(rtv);
           const v = (x, y) => +(p4[(Math.floor((y - y0) * W / span) * W + Math.floor((x - x0) * W / span)) * 4] / 255).toFixed(2);
           out.reveal = { middle: v(200, 0), corner: v(156, -44), corners: corners?.map(Math.round), n: soft._test.softVision.revealed };
-          low.test = () => true;   // its eyes back under the shadow: gone
+          canvas.tokens.placeables[0].document.testHeight = 1;   // its eyes back under the shadow: gone
           soft._test.revealEyes([fake]);
           out.reveal.after = soft._test.softVision.revealed;
           canvas.tokens = keepTokens;
@@ -854,7 +859,7 @@ test("finite shadow (v14 wall: id \"wall.<id>\", no object; bounds through Wall 
 });
 
 test("the short shadow counts for the rules too: unlit inside it, lit past it and before the wall (0.53.3)", () => {
-  expect(result.finite.rules).toEqual({ walls: 1, top: 10, H: 20, shadow: true, end: false, before: false, wrapped: true });
+  expect(result.finite.rules).toEqual({ finite: 1, shadow: true, end: false, before: false, wrapped: true });
 });
 
 test("a rebuilt light shows its old mask until its own is drawn; a drag preview never takes it (0.53.2)", () => {

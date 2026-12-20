@@ -8,8 +8,12 @@ const FALLBACK = Object.freeze({
   bulbOf: () => null,
   /** The source's Shadow Tint as a colour string; "" for none. */
   shadowTintOf: () => "",
-  /** The source's short-wall shadow test `(x, y[, z]) → boolean`; null when it has none. */
-  lowShadowTest: () => null,
+  /**
+   * How lit a point is for the source: `(x, y[, z]) → 0 to 1`, the share of its bulb the point sees, read from the
+   * walls its mask is drawn from. z is an elevation; without it the point is on the light's floor. Null when the
+   * source has no mask.
+   */
+  litTest: () => null,
   /**
    * The source's shadow mask as its light shows it now: `{ texture, rect, darkness }`, rect `[x, y, w, h]` in scene
    * px, darkness the light's shadow darkness. A shader decodes a texel with MASK_DECODE_GLSL (core/soft-geometry.js).
@@ -33,5 +37,5 @@ export function provideMaskService(service) {
   return () => { if (provider === service) provider = null; };
 }
 
-/** The provider, or the fallback: hard shadows, no bulb, no Shadow Tint, no short-wall shadows, no mask. */
+/** The provider, or the fallback: hard shadows, no bulb, no Shadow Tint, no lit test, no mask. */
 export const maskService = () => provider ?? FALLBACK;

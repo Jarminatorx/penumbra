@@ -1,5 +1,7 @@
 import { MODULE_ID } from "../../core/ids.js";
 import { wrapPath } from "../../host/wrap.js";
+import { litShare } from "../../core/soft-geometry.js";
+import { pxPerUnit } from "../../host/canvas.js";
 import { sourceRadius } from "../../host/lights.js";
 import { tokenHeight as tokenHeightOf } from "../../host/heights.js";
 import { describeLight, descriptorOf } from "../../light/descriptor.js";
@@ -48,39 +50,28 @@ export function lowWallHides(test, x, y) {
   return hidden;
 }
 
+/** Under this share of its bulb a point is in a light's shadow for the rules. */
+const SHADOW_SHARE = 0.02;
+
 /**
- * A light's short-wall shadow test (x, y[, z]) → in shadow, or null when it has none: a directional light's quads
- * (directional.js lowWallShadows), a lamp's or spotlight's walls below its bulb (0.53.3, inPointShadow). Without z:
- * on the floor (a directional light: anywhere in the shadow's footprint).
+ * How lit a point is for a light: `(x, y[, z]) → 0 to 1`, the share of its bulb the point sees, from the parts its
+ * mask is drawn from (core/soft-geometry.js litShare). z is an elevation; without it the point is on the light's
+ * floor. Null for a light with no mask.
  */
-export function lowShadowTest(src) {
-  const low = src ? describeLight(src).lowShadows : null;
-  if (low) return (x, y, z) => low.test(x, y, z);
-  const p = src?.[KEY]?.lowWalls;
-  if (p?.walls?.length) return (x, y, z) => inPointShadow(p, x, y, z);
-  return null;
+export function litTest(src) {
+  const st = src?.[KEY];
+  if (!st?.on || !st.maskParts) return null;
+  const parts = st.maskParts, k = pxPerUnit();
+  return (x, y, z) => litShare(parts, x, y, Number.isFinite(z) ? z * k : undefined);
 }
 
 /**
- * Is (x, y) at height z (scene units; the floor when not given) in the shadow of a wall below a lamp's bulb (0.53.3)?
- * The line from the bulb (lx, ly, H) to the point crosses the wall a share u of the way: the ray over its top comes
- * down to H + (top − H) ÷ u at the point, the one under a hanging wall's bottom to H + (bottom − H) ÷ u. In shadow
- * between the two. `holes`: { lx, ly, H, floor, walls: [{ ax, ay, bx, by, top, bottom }] } (heights in scene units).
+ * A light's short-wall shadow test (x, y[, z]) → in shadow, or null while its mask has no wall with a top or a raised
+ * bottom. Without z: on the floor.
  */
-export function inPointShadow(holes, x, y, z) {
-  const { lx, ly, H, floor } = holes;
-  const zz = Number.isFinite(z) ? z : floor, dx = x - lx, dy = y - ly;
-  for (const w of holes.walls) {
-    const ex = w.bx - w.ax, ey = w.by - w.ay, den = dx * ey - dy * ex;
-    if (Math.abs(den) < 1e-9) continue;
-    const qx = w.ax - lx, qy = w.ay - ly;
-    const u = (qx * ey - qy * ex) / den, s = (qx * dy - qy * dx) / den;
-    if (!(u > 1e-6 && u < 1 - 1e-6 && s >= 0 && s <= 1)) continue;
-    const ceil = Number.isFinite(w.top) ? H + (w.top - H) / u : Infinity;
-    const base = Number.isFinite(w.bottom) ? H + (w.bottom - H) / u : -Infinity;
-    if (zz < ceil && zz >= base) return true;
-  }
-  return false;
+export function lowShadowTest(src) {
+  const lit = src?.[KEY]?.heights?.finite > 0 ? litTest(src) : null;
+  return lit ? (x, y, z) => !(lit(x, y, z) > SHADOW_SHARE) : null;
 }
 
 export function patchDetection() {
@@ -123,15 +114,7 @@ export function finishShapes(source, soft) {
       let detect = hard, mode = "hard";
       if (spec.detect !== "hard") ({ shape: detect, mode } = detectShapeFor(source, hard, spec));
       // A directional light's reach (0.50.38): its lit area from the edges of its disc too.
-      else if (light.reach?.length >= 6) {
-        detect = shapeLike(hard, light.reach); mode = "reach (parallel)";
-        // 0.52.4: a directional light's low-wall shadows aren't lit for the rules (a token in one stays hidden).
-        if (light.lowShadows) {
-          const base = detect.contains.bind(detect);
-          detect.contains = (x, y) => base(x, y) && !lowWallHides(lowShadowTest(source), x, y);
-          mode += ` −${light.lowShadows.count} low-wall shadows`;
-        }
-      }
+      else if (light.reach?.length >= 6) { detect = shapeLike(hard, light.reach); mode = "reach (parallel)"; }
       let lit = spec.lit;
       if (!lit) {
         lit = [];
@@ -145,14 +128,11 @@ export function finishShapes(source, soft) {
         lit = light.clipShape(lit);
         if (detect !== hard) detect = shapeLike(hard, light.clipShape(detect.points));
       }
-      // 0.53.3: lamps and spotlights too (the user: all lights work the same way): their short-wall shadows, cast from
-      // the bulb's place and height (st.lowWalls, from the mask's walls), aren't lit for the rules; tokens whose eyes
-      // clear them are. Read when tested, so a mask redrawn later is followed.
-      if (!light.reach) {
-        if (detect === hard) detect = shapeLike(hard, hard.points);
-        const base = detect.contains.bind(detect);
-        detect.contains = (x, y) => base(x, y) && !lowWallHides(lowShadowTest(source), x, y);
-      }
+      // 0.52.4, 0.53.3: a light's short-wall shadows aren't lit for the rules (a token in one stays hidden); tokens
+      // whose eyes clear them are. Read when tested, so a mask redrawn later is followed.
+      if (detect === hard) detect = shapeLike(hard, hard.points);
+      const base = detect.contains.bind(detect);
+      detect.contains = (x, y) => base(x, y) && !lowWallHides(lowShadowTest(source), x, y);
       st.hardShape = hard;
       descriptorOf(source).hardShape = hard;
       st.detectShape = detect;

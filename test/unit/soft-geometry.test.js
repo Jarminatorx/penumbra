@@ -2,7 +2,7 @@
 // of a sampled light disc, on scenes built to stress the hard cases.
 import { describe, expect, test } from "vitest";
 import {
-  buildWallGraph, locateLight, maskVisibility, bruteVisibility, segmentOcclusion, pointInPolygon, stableMaskRect
+  buildWallGraph, locateLight, maskVisibility, litShare, bruteVisibility, segmentOcclusion, pointInPolygon, stableMaskRect
 } from "../../scripts/core/soft-geometry.js";
 import { scenes, box, directional } from "../soft-scenes.mjs";
 import { parallelLitPolygon } from "../../scripts/core/directional-geometry.js";
@@ -168,6 +168,109 @@ describe("whole scenes: mask vs brute force on a grid", () => {
 
 // Mask rect for a moving area (a spotlight's pool as its target is dragged): covers what's asked, texels on one
 // world grid, texture rarely resized.
+describe("litShare: the share of a light at a point, from the parts its mask is drawn from", () => {
+  const partsOf = (light, settled, moving = []) => {
+    const at = segments => { const graph = buildWallGraph(segments); return { graph, loc: locateLight(graph, light.x, light.y) }; };
+    const walls = [at(settled), ...(moving.length ? [at(moving)] : [])];
+    return { light, rooms: walls[0], walls };
+  };
+  const seg = (ax, ay, bx, by, more = {}) => ({ ax, ay, bx, by, weight: 1, oneWay: 0, topA: Infinity, topB: Infinity, botA: -Infinity, botB: -Infinity, ...more });
+
+  test("on the floor it is the mask's own value, on every scene", () => {
+    for (const scene of scenes()) {
+      for (const light of scene.lights) {
+        const parts = partsOf(light, scene.walls);
+        for (let k = 0; k < 100; k++) {
+          const px = rnd(scene.view.x0, scene.view.x1), py = rnd(scene.view.y0, scene.view.y1);
+          expect(litShare(parts, px, py), `${scene.name} at ${px},${py}`).toBe(maskVisibility(parts.rooms.graph, light, parts.rooms.loc, px, py));
+        }
+      }
+    }
+  });
+
+  test("on the floor it is the mask's own value for a directional light", () => {
+    const view = { x0: -400, y0: -400, x1: 400, y1: 400 };
+    const walls = [seg(-200, 0, 200, 0, { topA: 240, topB: 240 }), seg(100, -300, 300, -250), seg(-300, 200, -250, 380, { botA: 60, botB: 60 })];
+    for (const toLight of [90, 200, 315]) {
+      const parts = partsOf(directional(view, toLight, { altitude: 45, size: 2 }), walls);
+      for (let k = 0; k < 200; k++) {
+        const px = rnd(-400, 400), py = rnd(-400, 400);
+        expect(litShare(parts, px, py), `${toLight}° at ${px},${py}`).toBe(maskVisibility(parts.rooms.graph, parts.light, parts.rooms.loc, px, py));
+      }
+    }
+  });
+
+  test("a moving wall's graph casts beside the settled walls'", () => {
+    const light = { x: 0, y: 0, r: 10, range: 1e9 };
+    const settled = [seg(-400, -300, 400, -300)], panel = [seg(-50, 100, 50, 100)];
+    expect(litShare(partsOf(light, settled), 0, 200)).toBe(1);
+    expect(litShare(partsOf(light, settled, panel), 0, 200)).toBe(0);
+    expect(litShare(partsOf(light, settled, panel), 300, 200)).toBe(1);
+  });
+
+  test("a closed room the light stands outside of is dark, and all else is dark from inside one", () => {
+    const light = { x: 0, y: 0, r: 10, range: 1e9 };
+    const parts = partsOf(light, box(200, 200, 100, 100));
+    expect(litShare(parts, 250, 250)).toBe(0);
+    const inside = partsOf({ ...light, x: 250, y: 250 }, box(200, 200, 100, 100));
+    expect(litShare(inside, 250, 260)).toBe(1);
+    expect(litShare(inside, 0, 0)).toBe(0);
+  });
+
+  // A lamp 400 px up at (0, 0) and a 200 px wall across y = 100: the floor is shadowed from the wall to y = 200.
+  describe("a lamp's short wall", () => {
+    const lamp = { x: 0, y: 0, r: 1, z: 400, floor: 0, range: 1e9 };
+    const low = partsOf(lamp, [seg(-50, 100, 50, 100, { topA: 200, topB: 200 })]);
+    const hang = partsOf(lamp, [seg(-50, 100, 50, 100, { botA: 160, botB: 160 })]);
+    test("the floor is shaded to twice the wall's distance", () => {
+      expect(litShare(low, 0, 150)).toBe(0);
+      expect(litShare(low, 0, 197)).toBe(0);
+      expect(litShare(low, 0, 203)).toBe(1);
+      expect(litShare(low, 0, 300, 0)).toBe(1);
+    });
+    test("before the wall and beside it: lit", () => {
+      expect(litShare(low, 0, 90)).toBe(1);
+      expect(litShare(low, 80, 150)).toBe(1);
+    });
+    test("at y = 150 the shadow's top is 100 px up: a point above it is lit", () => {
+      expect(litShare(low, 0, 150, 96)).toBe(0);
+      expect(litShare(low, 0, 150, 104)).toBe(1);
+    });
+    test("a point as high as the bulb, or higher, is lit over the wall", () => {
+      expect(litShare(low, 0, 150, 400)).toBe(1);
+      expect(litShare(low, 0, 150, 900)).toBe(1);
+    });
+    test("under a wall hanging from 160 px the floor is lit and the shadow starts above", () => {
+      expect(litShare(hang, 0, 150)).toBe(1);
+      expect(litShare(hang, 0, 150, 120)).toBe(0);
+      expect(litShare(hang, 0, 150, 20)).toBe(1);
+    });
+    test("a wall with no top shades a point at any height", () => {
+      const tall = partsOf(lamp, [seg(-50, 100, 50, 100)]);
+      expect(litShare(tall, 0, 150, 390)).toBe(0);
+      expect(litShare(tall, 0, 150, 900)).toBe(0);
+    });
+  });
+
+  // Light from the south (90°) at 45°: a 240 px wall along y = 0 shades the floor 240 px north of it.
+  describe("a directional light's short wall", () => {
+    const view = { x0: -400, y0: -400, x1: 400, y1: 400 };
+    const sun = { ...directional(view, 90, { altitude: 45, size: 0.01 }), range: 1e9 };
+    const parts = partsOf(sun, [seg(-200, 0, 200, 0, { topA: 240, topB: 240 })]);
+    test("its shadow is the wall's height long", () => {
+      expect(litShare(parts, 0, -100)).toBe(0);
+      expect(litShare(parts, 0, -400)).toBe(1);
+      expect(litShare(parts, 0, 100)).toBe(1);
+    });
+    test("the shadow's top falls with distance: 140 px up at 100 px, 40 px up at 200 px", () => {
+      expect(litShare(parts, 0, -100, 120)).toBe(0);
+      expect(litShare(parts, 0, -100, 160)).toBe(1);
+      expect(litShare(parts, 0, -200, 120)).toBe(1);
+      expect(litShare(parts, 0, -200, 20)).toBe(0);
+    });
+  });
+});
+
 describe("stable mask rect", () => {
   test("a moving area: on the grid, covered, under the cap, steady size", () => {
     let prev, sizes = new Set(), dims = new Set(), offGrid = 0, uncovered = 0, overCap = 0;

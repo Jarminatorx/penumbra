@@ -19,7 +19,7 @@ export function setKindState(light, kind, state) {
 /** The state a kind keeps for a light placeable, or null. */
 export const kindState = (light, kind) => states.get(light)?.[kind] ?? null;
 
-const POINT = Object.freeze({ kind: "point", hardShape: null, cutBy: 0, reach: null, lowShadows: null, segments: null, goboBase: null });
+const POINT = Object.freeze({ kind: "point", hardShape: null, cutBy: 0, reach: null, segments: null, goboBase: null });
 
 const POINT_KIND = Object.freeze({ sizeUnit: "px" });
 
@@ -37,7 +37,6 @@ export function descriptorOf(source) {
  * - cutBy: how many door panels cut the hard shape (light/hard-cut.js)
  * - floor: the elevation the kind's shadows fall on, or null for the light's own floor
  * - reach, segments, goboBase: what the kind's shape and uniforms left for other readers
- * - lowShadows: `{ count, test(x, y[, z]) }` for the kind's short-wall shadows, or null
  * - softSpec(base, cfg), clipShape(points), pool(), potential, potentialUniforms(): null when the kind has none
  */
 export function describeLight(source) {
@@ -51,7 +50,6 @@ export function describeLight(source) {
     cutBy: own.cutBy,
     floor: kind.floor ? kind.floor(source) : null,
     reach: own.reach,
-    lowShadows: own.lowShadows,
     segments: own.segments,
     goboBase: own.goboBase,
     softSpec: bound(kind.softSpec, source),

@@ -171,7 +171,7 @@ export function entryTests(mode = "on") {
     });
     test("Soft Shadows provided the mask service", async () => {
       const { provideMaskService } = await import("../../scripts/light/mask-service.js");
-      const second = { isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", lowShadowTest: () => null, maskOf: () => null };
+      const second = { isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", litTest: () => null, maskOf: () => null };
       expect(() => provideMaskService(second)).toThrow("a provider is already registered");
     });
     if (OFF) {

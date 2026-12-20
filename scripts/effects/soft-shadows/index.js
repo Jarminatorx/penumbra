@@ -69,7 +69,6 @@ import { softVision, syncSoftVision, tokenPictureCorners, revealEyes, withVision
 import { inLineWith, lightEdges, edgesToSegments, clearWallCaches } from "./walls.js";
 
 export { MIN_BULB, MIN_BULB_DEG } from "./config.js";
-export { inPointShadow } from "./detection.js";
 export { spotOutlines } from "./overlays.js";
 export { buildSheetSection, setSheetUI } from "./sheet.js";
 export { setSheetPreview } from "./config.js";

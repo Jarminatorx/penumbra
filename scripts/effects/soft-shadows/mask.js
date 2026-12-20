@@ -194,12 +194,11 @@ export function updateMask(source) {
   st.heights = { ...heights, low, finite: [...segments, ...dynSegments].filter(sg => Number.isFinite(sg.topA) || Number.isFinite(sg.botA)).length, dynamic: dynSegments.length };
   st.wallReport = debug || st.wantReport ? wallReport(source, edges, heights, spec) : null;
   const lightZ = heights.z != null ? heights.z * k : 1e30, floorPx = heights.floor * k;
-  // 0.53.3: a lamp's or spotlight's walls below its bulb (or hanging), for the rules' short-wall shadows (inPointShadow).
-  st.lowWalls = !farDir && heights.z != null ? {
-    lx: x, ly: y, H: heights.z, floor: heights.floor,
-    walls: [...segments, ...dynSegments].filter(sg => Number.isFinite(sg.topA) || Number.isFinite(sg.botA))
-      .map(sg => ({ ax: sg.ax, ay: sg.ay, bx: sg.bx, by: sg.by, top: Number.isFinite(sg.topA) ? sg.topA / k : Infinity, bottom: Number.isFinite(sg.botA) ? sg.botA / k : -Infinity }))
-  } : null;
+  st.maskParts = {
+    light: { x, y, r: bulb, range, dir: farDir, z: lightZ, floor: floorPx },
+    rooms: rooms ? { graph: rooms.graph, loc: rloc } : { graph: cache.graph, loc },
+    walls: dyn ? [{ graph: cache.graph, loc }, { graph: dyn.cache.graph, loc: dyn.loc }] : [{ graph: cache.graph, loc }]
+  };
   // Nothing that changes the mask changed (a lighting refresh with the same walls, a tile turning): keep the drawn one.
   const drawKey = `${cache.sig}|${rooms?.sig ?? ""}|${rloc.face}|${rloc.containing.join(",")}|${dynSig}|${loc.face}|${loc.containing.join(",")}|${maskRect.join(",")}|${tw}x${th}|${x},${y},${bulb},${range}|${farDir?.join(",") ?? ""}|${lightZ}|${floorPx}|${hull?.key ?? ""}|${dyn?.hull?.key ?? ""}|${st.rtGen ?? 0}`;
   if (st.drawnKey === drawKey && !st.job) {
