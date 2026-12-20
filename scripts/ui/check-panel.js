@@ -166,24 +166,44 @@ function currentCard(app, checks) {
     el("p", { textContent: step.text }),
     ...(step.you ? [el("div", { className: "pn-check-label", textContent: L("You") }), el("p", { textContent: step.you })] : []),
     el("div", { className: "pn-check-verdicts" }, [verdict("pass", "Pass"), verdict("fail", "Fail")]),
-    el("div", { className: "pn-check-nav" }, [
-      button("Previous", () => app.show(at - 1), { disabled: at === 0 }),
-      button("Again", () => app.show(at)),
-      button("Next", () => app.show(at + 1), { disabled: at === last }),
-    ]),
+    button("Again", () => app.show(at), { className: "pn-check-again" }),
   ]);
 }
 
-function rail(app, checks) {
-  const groups = [...new Set(checks.steps.map(s => s.group))];
-  const answered = checks.steps.filter((s, i) => checks.results?.[i]).length;
-  return el("aside", { className: "pn-check-rail" }, [
-    el("div", { className: "pn-check-count", textContent: game.i18n.format("PENUMBRA.Checks.Count", { done: answered, total: checks.steps.length }) }),
-    ...groups.map(group => el("section", {}, [
-      el("h4", { textContent: group }),
-      el("ul", {}, checks.steps.map((s, i) => (s.group === group ? stepRow(app, checks, i) : null)).filter(Boolean)),
-    ])),
+function tally(checks) {
+  const results = checks.steps.map((s, i) => checks.results?.[i]);
+  return { total: results.length, done: results.filter(Boolean).length, failed: results.filter(r => r === "fail").length };
+}
+
+function bar(app, checks) {
+  const { at } = app;
+  const count = tally(checks);
+  const arrow = (label, glyph, to, disabled) => {
+    const b = el("button", { type: "button", className: "pn-check-arrow", textContent: glyph, title: L(label), ariaLabel: L(label), disabled });
+    b.addEventListener("click", () => app.show(to));
+    return b;
+  };
+  const picker = el("button", { type: "button", className: "pn-check-picker", ariaExpanded: String(app.listOpen) }, [
+    el("span", { className: "pn-check-picked", textContent: at === null ? L("Choose") : `${stepLabel(checks, at)} · ${checks.steps[at].title}` }),
+    el("span", { className: "pn-check-count", textContent: game.i18n.format(`PENUMBRA.Checks.${count.failed ? "CountFailed" : "Count"}`, count) }),
+    el("span", { className: "pn-check-caret", textContent: "▾" }),
   ]);
+  picker.addEventListener("click", () => { app.listOpen = !app.listOpen; app.render(); });
+  return el("header", { className: "pn-check-bar" }, [
+    arrow("Previous", "‹", at - 1, !(at > 0)),
+    picker,
+    arrow("Next", "›", at === null ? 0 : at + 1, at === count.total - 1),
+  ]);
+}
+
+function list(app, checks) {
+  const groups = [...new Set(checks.steps.map(s => s.group))];
+  const node = el("div", { className: "pn-check-list" }, groups.map(group => el("section", {}, [
+    el("h4", { textContent: group }),
+    el("ul", {}, checks.steps.map((s, i) => (s.group === group ? stepRow(app, checks, i) : null)).filter(Boolean)),
+  ])));
+  node.classList.toggle("open", app.listOpen);
+  return node;
 }
 
 function report(app, checks) {
@@ -207,7 +227,8 @@ function report(app, checks) {
 function panelBody(app) {
   const checks = readFlag(app.scene, FLAGS.checks);
   return el("div", { className: "pn-checks" }, [
-    rail(app, checks),
+    bar(app, checks),
+    list(app, checks),
     el("div", { className: "pn-check-main" }, [
       ...(app.busy ? [el("div", { className: "pn-check-busy", textContent: L("Busy") })] : []),
       currentCard(app, checks), report(app, checks),
@@ -226,12 +247,14 @@ function panelClass() {
       id: `${MODULE_ID}-checks`,
       classes: [`${MODULE_ID}-checks`],
       window: { title: "PENUMBRA.Checks.Title", resizable: true },
-      position: { width: 820, height: 600, top: 80, left: 120 },
+      position: { width: 460, height: 560, top: 80, left: 120 },
     };
 
     at = null;
 
     busy = false;
+
+    listOpen = false;
 
     constructor(scene) {
       super();
@@ -244,6 +267,7 @@ function panelClass() {
 
     async show(index) {
       this.busy = true;
+      this.listOpen = false;
       this.at = index;
       await this.render();
       try {
@@ -267,7 +291,7 @@ function panelClass() {
 
     _replaceHTML(result, content) {
       const open = content.querySelector("details")?.open;
-      const PANES = [".pn-check-rail", ".pn-check-main"];
+      const PANES = [".pn-check-list", ".pn-check-main"];
       const scroll = PANES.map(pane => content.querySelector(pane)?.scrollTop ?? 0);
       content.replaceChildren(result);
       if (open) result.querySelector("details").open = true;

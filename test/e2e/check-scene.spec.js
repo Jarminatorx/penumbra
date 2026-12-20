@@ -33,6 +33,7 @@ test('the Bounce check scene builds and its panel sets the scene up for each che
     };
   }, made.scene);
   const show = async (title) => {
+    await panel.locator('.pn-check-picker').click();
     await steps.locator('.pn-check-show', { hasText: new RegExp(`^${title.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }).click();
     await expect(panel.locator('.pn-check-item.current .pn-check-show')).toHaveText(title);
   };
