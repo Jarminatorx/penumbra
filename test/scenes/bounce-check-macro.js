@@ -1,6 +1,7 @@
 // Penumbra – Bounce check scene (0.55.0). Paste into a Script macro and run it as GM. Run it again for a fresh copy.
-// It builds one scene with four labelled stations. The scene carries its checklist (flags.penumbra.checks), so
-// Penumbra opens the checks panel whenever the GM views it. Needs Directional on.
+// It builds one scene with four labelled stations. The scene carries its checks (flags.penumbra.checks), so Penumbra
+// opens the checks panel whenever the GM views it: each check's button sets the scene up for that check.
+// Needs Directional on.
 (async () => {
   if (!game.user.isGM) return ui.notifications.warn("Bounce check: GM only.");
   const api = game.modules.get("penumbra")?.api;
@@ -15,32 +16,34 @@
     name, width: sq(34), height: sq(20), padding: 0, backgroundColor: "#8a8478",
     grid: { size: g, distance: 5, units: "ft" },
     tokenVision: true, fog: { exploration: true },
-    environment: { darknessLevel: 1, globalLight: { enabled: false } }
+    environment: { darknessLevel: 1, globalLight: { enabled: false } },
+    // The world default (0.5) gives a lift too faint to judge.
+    flags: { penumbra: { bounce: { strength: 1 } } }
   });
   await scene.view();
   await new Promise(r => setTimeout(r, 500));
 
   const S = CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES, M = CONST.WALL_MOVEMENT_TYPES ?? S;
+  const OPEN = CONST.WALL_DOOR_STATES.OPEN, CLOSED = CONST.WALL_DOOR_STATES.CLOSED;
   const bounds = top => (wallProfile ? foundry.utils.expandObject(wallProfile.wallBoundsUpdate(0, top)) : {});
+  const mark = id => ({ flags: { penumbra: { checkId: id } } });
   const ROOF = 1000;
   const walls = [];
-  const wall = (x0, y0, x1, y1, kind = "wall", top = ROOF) => {
-    const w = { c: [sq(x0), sq(y0), sq(x1), sq(y1)], move: M.NORMAL, sight: S.NORMAL, light: S.NORMAL, sound: S.NORMAL, ...bounds(top) };
-    if (kind === "window") Object.assign(w, { sight: S.NONE, light: S.NONE });
-    if (kind === "open" || kind === "closed") Object.assign(w, { door: CONST.WALL_DOOR_TYPES.DOOR, ds: CONST.WALL_DOOR_STATES[kind === "open" ? "OPEN" : "CLOSED"] });
-    walls.push(w);
-  };
+  const wall = (x0, y0, x1, y1, extra = {}, top = ROOF) =>
+    walls.push({ c: [sq(x0), sq(y0), sq(x1), sq(y1)], move: M.NORMAL, sight: S.NORMAL, light: S.NORMAL, sound: S.NORMAL, ...bounds(top), ...extra });
+  const windowPane = { sight: S.NONE, light: S.NONE };
+  const door = (id, ds) => ({ door: CONST.WALL_DOOR_TYPES.DOOR, ds, ...mark(id) });
   const box = (x0, y0, x1, y1) => { wall(x0, y0, x1, y0); wall(x1, y0, x1, y1); wall(x1, y1, x0, y1); wall(x0, y1, x0, y0); };
   const pillar = (x, y) => box(x, y, x + 1, y + 1);
 
   // Station 1: three rooms in a row. Light enters the first through a window in its north wall.
-  wall(2, 5, 3, 5); wall(3, 5, 5, 5, "window"); wall(5, 5, 14, 5);
+  wall(2, 5, 3, 5); wall(3, 5, 5, 5, windowPane); wall(5, 5, 14, 5);
   wall(14, 5, 14, 10); wall(14, 10, 2, 10); wall(2, 10, 2, 5);
-  wall(6, 5, 6, 7); wall(6, 7, 6, 8, "open"); wall(6, 8, 6, 10);
-  wall(10, 5, 10, 7); wall(10, 7, 10, 8, "closed"); wall(10, 8, 10, 10);
+  wall(6, 5, 6, 7); wall(6, 7, 6, 8, door("doorA", OPEN)); wall(6, 8, 6, 10);
+  wall(10, 5, 10, 7); wall(10, 7, 10, 8, door("doorB", CLOSED)); wall(10, 8, 10, 10);
 
   // Station 2: a free-standing wall, 10 ft tall, on open ground.
-  wall(17, 7, 22, 7, "wall", 10);
+  wall(17, 7, 22, 7, {}, 10);
 
   // Station 3: two sealed rooms, each with a lamp and a pillar.
   box(25, 4, 32, 9); pillar(29, 6);
@@ -52,27 +55,30 @@
   await scene.createEmbeddedDocuments("Wall", walls);
 
   const sun = await api.directional.create({ scene, x: sq(16), y: sq(1), rotation: 0, altitude: 40 });
-  const lamp = (x, y, flags = {}) => ({ x: sq(x), y: sq(y), config: { dim: 30, bright: 15, color: "#ffcf8a", alpha: 0.4 }, flags: { penumbra: flags } });
+  await sun.update({ "flags.penumbra.checkId": "sun" });
+  const lamp = (id, label, x, y, flags = {}) => ({
+    name: label, x: sq(x), y: sq(y), config: { dim: 30, bright: 15, color: "#ffcf8a", alpha: 0.4 }, flags: { penumbra: { checkId: id, ...flags } }
+  });
   await scene.createEmbeddedDocuments("AmbientLight", [
-    { ...lamp(27, 6.5), name: "Lamp – Bounce default" },
-    { ...lamp(27, 12.5, { bounce: { dim: false } }), name: "Lamp – Dim light off" },
-    { ...lamp(4, 15.5, { bounce: { mode: "off" }, shadows: { tint: "#3355aa" } }), name: "Lamp – Shadow tint, Bounce off" }
+    lamp("lampOn", "Lamp – Bounce default", 27, 6.5),
+    lamp("lampDimOff", "Lamp – Dim light off", 27, 12.5, { bounce: { dim: false } }),
+    lamp("lampTint", "Lamp – Shadow tint, Bounce off", 4, 15.5, { bounce: { mode: "off" }, shadows: { tint: "#3355aa" } })
   ]);
 
   const DISPLAY = CONST.TOKEN_DISPLAY_MODES?.ALWAYS ?? 50;
-  const token = (label, x, y, sight = false) => ({
-    name: label, x: sq(x), y: sq(y), width: 1, height: 1, displayName: DISPLAY,
-    texture: { src: sight ? "icons/svg/eye.svg" : "icons/svg/mystery-man.svg" }, sight: { enabled: sight, range: 0 }
+  const HOME = { x: sq(16), y: sq(12) };
+  const token = (label, x, y) => ({
+    name: label, x: sq(x), y: sq(y), width: 1, height: 1, displayName: DISPLAY, texture: { src: "icons/svg/mystery-man.svg" }, sight: { enabled: false }
   });
   await scene.createEmbeddedDocuments("Token", [
-    token("1a – shade of the lit room", 3, 8),
+    token("1a – shade of the lit room", 5, 8),
     token("1b – past the open door", 7, 7),
     token("1c – behind the closed door", 11, 7),
     token("2 – in the low wall's shade", 19, 7.5),
     token("3a – behind the pillar, Dim light on", 30, 6),
     token("3b – behind the pillar, Dim light off", 30, 12),
     token("4 – behind the pillar, tinted shade", 7, 15),
-    token("Viewer", 16, 12, true)
+    { ...token("Viewer", 16, 12), texture: { src: "icons/svg/eye.svg" }, sight: { enabled: true, range: 0 }, ...mark("viewer") }
   ]);
 
   const label = (text, x, y) => ({
@@ -86,36 +92,45 @@
     label("4 – Shadow tint", 2, 12.2)
   ]);
 
-  const checks = [
-    ["1 – Rooms and doors", [
-      "The first room's shade is lifted evenly from the window's patch of light.",
-      "A glow reaches the second room through the open door and fades with distance.",
-      "The third room, behind the closed door, is black. Open that door: the glow eases in.",
-      "With Viewer inside the first room, token 1a shows."
-    ]],
-    ["2 – Open ground", [
-      "The wall's shade is lifted, lighter near its edges.",
-      "Rotate the directional light: the shade and its lift follow."
-    ]],
-    ["3 – Lamps", [
-      "Both rooms: the shade behind the pillar is lifted.",
-      "With Viewer in the upper room, token 3a shows. In the lower room (Dim light off), token 3b stays hidden.",
-      "Open the upper lamp's sheet: the Bounce section has Bounce, Dim light, Strength and Spread. Each slider changes the lift as it moves."
-    ]],
-    ["4 – Shadow tint", [
-      "The shade behind the pillar is blue, with Bounce off for this lamp."
-    ]],
-    ["Whole scene", [
-      "Walk Viewer through the stations: explored fog keeps what was seen, with no black lines at the edges of lifted shade.",
-      "Module settings, Bounce: Strength and Spread preview live. Switch Bounce off and on: the lift goes and returns without a reload.",
-      "Scene configuration, Environment: the Penumbra rows show the kinds of light, Strength and Spread."
-    ]]
+  // What each check's button does. Every step starts from the baseline, so the order of clicks doesn't matter.
+  const pan = (x, y, scale = 1) => ({ do: "pan", x: sq(x), y: sq(y), scale });
+  const setting = (key, value) => ({ do: "setting", key, value });
+  const update = (type, id, changes) => ({ do: "update", type, id, changes });
+  const viewer = (x, y) => ({ do: "viewer", id: "viewer", x: sq(x), y: sq(y) });
+  const AT = { rooms: pan(8, 7.5), ground: pan(19.5, 8), lamps: pan(28.5, 9.5, 0.8), tint: pan(5.5, 15.5), all: pan(17, 10, 0.45) };
+  const baseline = [
+    setting("bounce.enabled", true),
+    update("Wall", "doorA", { ds: OPEN }),
+    update("Wall", "doorB", { ds: CLOSED }),
+    update("AmbientLight", "sun", { rotation: 0 }),
+    update("AmbientLight", "lampOn", { "flags.penumbra.bounce.mode": "default" }),
+    { do: "viewer", id: "viewer", ...HOME },
+    { do: "gm" }
+  ];
+  const step = (group, title, text, setup) => ({ group, title, text, setup });
+  const R = "1 – Rooms and doors", G = "2 – Open ground", P = "3 – Lamps", T = "4 – Shadow tint", W = "Whole scene";
+  const steps = [
+    step(R, "Bounce off", "For comparison: the first room is black outside the window's patch of light.", [setting("bounce.enabled", false), AT.rooms]),
+    step(R, "Bounce on", "The first room's shade is lifted evenly. No reload was needed.", [AT.rooms]),
+    step(R, "Open door", "A glow reaches the second room through the open door and fades with distance. The third room is black.", [AT.rooms]),
+    step(R, "Both doors open", "The glow eases into the third room.", [update("Wall", "doorB", { ds: OPEN }), AT.rooms]),
+    step(R, "Viewer in the first room", "Token 1a shows, standing in lifted shade.", [viewer(2, 6), AT.rooms]),
+    step(G, "Low wall", "The wall's shade is lifted, lighter near its edges.", [AT.ground]),
+    step(G, "Light turned 90°", "The shade and its lift follow the new direction.", [update("AmbientLight", "sun", { rotation: 90 }), AT.ground]),
+    step(P, "Both lamps", "In both rooms the shade behind the pillar is lifted.", [AT.lamps]),
+    step(P, "Lamp's Bounce off", "For comparison: the upper room's shade behind the pillar is black.", [update("AmbientLight", "lampOn", { "flags.penumbra.bounce.mode": "off" }), AT.lamps]),
+    step(P, "Viewer, Dim light on", "Token 3a shows behind the pillar.", [viewer(30, 8), AT.lamps]),
+    step(P, "Viewer, Dim light off", "Token 3b stays hidden behind the pillar; the shade still looks lifted.", [viewer(30, 14), AT.lamps]),
+    step(P, "Lamp's sheet", "The Bounce section has Bounce, Dim light, Strength and Spread. Each slider changes the lift as it moves.", [AT.lamps, { do: "sheet", type: "AmbientLight", id: "lampOn" }]),
+    step(T, "Tinted shade", "The shade behind the pillar is blue, with Bounce off for this lamp.", [AT.tint]),
+    step(W, "Fog", "Walk Viewer through the stations: explored fog keeps what was seen, with no black lines at the edges of lifted shade.", [viewer(16, 12), AT.all]),
+    step(W, "Module settings", "Under Bounce, Strength and Spread preview live.", [AT.rooms, { do: "open", what: "settings" }]),
+    step(W, "Scene configuration", "Environment: the Penumbra rows show the kinds of light, Strength and Spread.", [AT.all, { do: "open", what: "sceneConfig" }])
   ];
   await scene.update({ "flags.penumbra.checks": {
-    title: name, diagnose: "bounce",
-    settings: ["bounce.enabled", "bounce.directional", "bounce.spot", "bounce.point", "bounce.tokens", "bounce.strength", "bounce.spread", "general.quality", "general.lightBlend", "general.brightnessAt"],
-    groups: checks.map(([title, items]) => ({ title, items }))
+    title: name, diagnose: "bounce", baseline, steps,
+    settings: ["bounce.enabled", "bounce.directional", "bounce.spot", "bounce.point", "bounce.tokens", "bounce.strength", "bounce.spread", "general.quality", "general.lightBlend", "general.brightnessAt"]
   } });
-  ui.notifications.info(`${name}: ${walls.length} walls, ${scene.lights.size} lights. The checklist is in the panel.`);
-  return { scene: scene.id, sun: sun?.id ?? null, walls: walls.length };
+  ui.notifications.info(`${name}: ${walls.length} walls, ${scene.lights.size} lights. Each check in the panel sets the scene up for itself.`);
+  return { scene: scene.id, walls: walls.length };
 })();

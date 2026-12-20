@@ -10,9 +10,12 @@ Feature design and history before the merge stay in the standalone NOTES (`soft-
 
 For the looks in Foundry that the tests cannot give (vision, fog, the feel of a slider).
 
-- **`scripts/ui/check-panel.js`:** on `canvasReady`, and when a viewed scene gains the flag, the GM gets a window for a scene with `flags.penumbra.checks = { title, groups: [{ title, items }], settings: [keys], diagnose: "<feature>", results, notes }`. Results and notes save to the scene. Copy report puts versions, feature states, the listed settings, the feature's `diagnose()` and every result on the clipboard as one JSON line.
-- **`test/scenes/bounce-check-macro.js`:** one scene, four stations (rooms and doors, open ground with a 10 ft wall, lamps with Dim light on and off, Shadow tint), eight tokens, 13 checks. A later step that needs a look adds its own macro with its own checklist; the panel is the same.
-- **Tests:** e2e `check-scene.spec.js` runs the macro in the test world, expects the panel with 13 checks, marks one and reads it back from the scene.
+- **`scripts/ui/check-panel.js`:** on `canvasReady`, and when a viewed scene gains the flag, the GM gets a window for a scene with `flags.penumbra.checks = { title, baseline: [actions], steps: [{ group, title, text, setup: [actions] }], settings: [keys], diagnose: "<feature>", results, notes }`.
+- **A step's button** runs the baseline, then the step's own actions, so the order of clicks never matters. Previous, Next and Reset scene walk the list. The actions are data: `setting` (a Penumbra setting), `update` and `sheet` (a wall, light or token the macro marked with `flags.penumbra.checkId`), `viewer` (teleport a token with `TokenDocument#move` and control it), `gm` (release tokens), `pan`, `open` (the settings window or the scene's configuration).
+- **Results and notes** save to the scene. Copy report puts versions, feature states, the listed settings, the feature's `diagnose()` and every result on the clipboard as one JSON line.
+- **`test/scenes/bounce-check-macro.js`:** one scene, four stations (rooms and doors, open ground with a 10 ft wall, lamps with Dim light on and off, Shadow tint), 16 checks, several as a pair with Bounce off and on. The scene sets Bounce strength 1: at the world default (0.5) the lift is about 0.03 and too faint to judge.
+- A later step that needs a look adds its own macro with its own steps; the panel is the same.
+- **Tests:** e2e `check-scene.spec.js` runs the macro in the test world, clicks five checks and reads the door, the light's rotation, the Bounce setting and the viewing token back from the scene, then marks one and resets.
 
 ## Unreleased (restructuring step 1: `core/` and `host/`)
 

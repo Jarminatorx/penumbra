@@ -9,7 +9,7 @@ test.afterEach(async ({ gmPage }) => {
   }, SCENE);
 });
 
-test('the Bounce check scene builds and opens its checks panel', async ({ gmPage }) => {
+test('the Bounce check scene builds and its panel sets the scene up for each check', async ({ gmPage }) => {
   const errors = [];
   gmPage.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   gmPage.on('pageerror', (e) => errors.push(String(e)));
@@ -18,15 +18,37 @@ test('the Bounce check scene builds and opens its checks panel', async ({ gmPage
 
   const panel = gmPage.locator('#penumbra-checks');
   await expect(panel).toBeVisible();
-  await expect(panel.locator('.pn-check-item')).toHaveCount(13);
-
-  await panel.locator('.pn-check-item').first().locator('button').first().click();
-  await expect(panel.locator('.pn-check-item.pass')).toHaveCount(1);
-
-  const report = await gmPage.evaluate((id) => {
+  const steps = panel.locator('.pn-check-item');
+  await expect(steps).toHaveCount(16);
+  const state = () => gmPage.evaluate((id) => {
     const scene = game.scenes.get(id);
-    return { result: scene.flags.penumbra.checks.results['0-0'], areas: game.modules.get('penumbra').api.bounce.diagnose().simple.areas, drawings: scene.drawings.size };
+    const marked = (type, mark) => scene.getEmbeddedCollection(type).find((d) => d.flags.penumbra?.checkId === mark);
+    return {
+      bounce: game.settings.get('penumbra', 'bounce.enabled'), doorB: marked('Wall', 'doorB').ds, rotation: marked('AmbientLight', 'sun').rotation,
+      viewer: [marked('Token', 'viewer').x, marked('Token', 'viewer').y], controlled: canvas.tokens.controlled.map((t) => t.name),
+      results: scene.flags.penumbra.checks.results ?? {},
+    };
   }, made.scene);
-  expect(report).toEqual({ result: 'pass', areas: 10, drawings: 4 });
+  const show = async (title) => {
+    await steps.filter({ has: gmPage.getByRole('button', { name: title, exact: true }) }).locator('.pn-check-show').click();
+    await expect(panel.locator('.pn-check-item.current .pn-check-show')).toHaveText(title);
+  };
+
+  await show('Bounce off');
+  expect(await state()).toMatchObject({ bounce: false, doorB: 0 });
+  await show('Both doors open');
+  expect(await state()).toMatchObject({ bounce: true, doorB: 1, controlled: [] });
+  await show('Viewer, Dim light off');
+  expect(await state()).toMatchObject({ doorB: 0, viewer: [3000, 1400], controlled: ['Viewer'] });
+  await panel.getByRole('button', { name: 'Previous' }).click();
+  await expect(panel.locator('.pn-check-item.current .pn-check-show')).toHaveText('Viewer, Dim light on');
+  await show('Light turned 90°');
+  expect(await state()).toMatchObject({ rotation: 90, viewer: [1600, 1200], controlled: [] });
+
+  await panel.locator('.pn-check-item.current button', { hasText: '✓' }).click();
+  await expect(panel.locator('.pn-check-item.pass')).toHaveCount(1);
+  await panel.getByRole('button', { name: 'Reset scene' }).click();
+  await expect(panel.locator('.pn-check-item.current')).toHaveCount(0);
+  expect(await state()).toMatchObject({ rotation: 0, results: { 6: 'pass' } });
   expect(errors).toEqual([]);
 });

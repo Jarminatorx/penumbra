@@ -139,6 +139,10 @@ fieldset.pn-grading > .pn-grading-note { margin: -0.1rem 0 0.15rem; font-size: v
 .pn-checks h4 { margin: 0.4rem 0 0.2rem; border: 0; }
 .pn-checks ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; }
 .pn-check-item { display: grid; grid-template-columns: 1fr 1.8rem 1.8rem; gap: 0.25rem; align-items: start; padding: 0.25rem 0.35rem; border-radius: 4px; }
+.pn-check-item p { grid-column: 1 / -1; margin: 0; font-size: 0.9em; }
+.pn-check-item .pn-check-show { height: auto; min-height: 1.6rem; padding: 0.15rem 0.4rem; text-align: left; justify-content: flex-start; white-space: normal; }
+.pn-check-item.current { outline: 2px solid var(--color-warm-2, #c9593f); }
+.pn-check-nav { display: flex; gap: 0.3rem; }
 .pn-check-item button { height: 1.6rem; line-height: 1; padding: 0; }
 .pn-check-item.pass { background: rgba(80, 160, 90, 0.18); }
 .pn-check-item.fail { background: rgba(200, 70, 60, 0.2); }

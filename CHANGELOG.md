@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased
-- **Checks panel.** A scene that carries a checklist (`flags.penumbra.checks`) opens a panel for the GM: versions, features and settings, each check with a pass and a fail button, notes, and Copy report. `test/scenes/bounce-check-macro.js` builds the first such scene, for Bounce.
+- **Checks panel.** A scene that carries checks (`flags.penumbra.checks`) opens a panel for the GM. Each check's button sets the scene up for it (view, doors, lights, settings, the viewing token) and says what to expect; pass and fail buttons, notes and Copy report record the result. `test/scenes/bounce-check-macro.js` builds the first such scene, for Bounce.
 - Restructuring step 1, with no change in behaviour: `scripts/core/` holds the seven pure files, and `shared.js` is split into `scripts/core/` and `scripts/host/` modules that it re-exports.
 
 ## 0.55.0
