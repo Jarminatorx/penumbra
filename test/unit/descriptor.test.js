@@ -1,12 +1,12 @@
 import { expect, test } from "vitest";
 import { describeLight, descriptorOf, kindState, recordKind, setKindState } from "../../scripts/light/descriptor.js";
 
-const FIELDS = ["kind", "sizeUnit", "state", "hardShape", "reach", "lowShadows", "segments", "goboBase", "softSpec", "clipShape", "pool", "potential", "potentialUniforms"];
+const FIELDS = ["kind", "sizeUnit", "state", "hardShape", "cutBy", "floor", "reach", "lowShadows", "segments", "goboBase", "softSpec", "clipShape", "pool", "potential", "potentialUniforms"];
 
 test("a source no kind has claimed is a point light, every field present", () => {
   const light = describeLight({});
   expect(Object.keys(light)).toStrictEqual(FIELDS);
-  expect(light).toMatchObject({ kind: "point", sizeUnit: "px", state: null, hardShape: null, softSpec: null, clipShape: null, pool: null, potential: null, potentialUniforms: null });
+  expect(light).toMatchObject({ kind: "point", sizeUnit: "px", state: null, hardShape: null, cutBy: 0, floor: null, softSpec: null, clipShape: null, pool: null, potential: null, potentialUniforms: null });
 });
 
 test("a kind's source reads its definition and its placeable's state", () => {

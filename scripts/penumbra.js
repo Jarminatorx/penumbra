@@ -24,6 +24,7 @@
  * api.status() is there from init: which features are on, started, or failed (and why).
  */
 
+import { installShapeFinish } from "./light/shape-finish.js";
 import { MODULE_ID, LEGACY_IDS, featureOn, running, registerGeneralSettings, installSettingsPreview, filterLevel, lightAppears, luminosityOf } from "./shared.js";
 import * as softShadows from "./soft-shadows.js";
 import * as spot from "./spot.js";
@@ -81,6 +82,7 @@ Hooks.once("init", () => {
   for (const feature of Object.values(FEATURES)) feature.registerSettings();
 
   installEdgeClock();
+  installShapeFinish(path => console.error(`${MODULE_ID} | ${path} not found; lights shine through door panels and keep hard shadows`));
   for (const [name, feature] of Object.entries(FEATURES)) {
     const entry = status.features[name] = { on: featureOn(name), active: false, error: null };
     if (!entry.on) continue;

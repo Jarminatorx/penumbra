@@ -2,7 +2,10 @@
 // with its own options. The private readers come through `?expose=` (vitest.config.js).
 import { createRequire } from "node:module";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
-import { setKindState } from "../../scripts/light/descriptor.js";
+import { describeLight, setKindState } from "../../scripts/light/descriptor.js";
+import { heightBlockers } from "../../scripts/light/hard-cut.js";
+import { provideMaskService } from "../../scripts/light/mask-service.js";
+import { finishShapes } from "../../scripts/light/shape-finish.js";
 import { LAMP, edge, idOf, idsOf, levelEdges, modules, sceneCanvas, sweepEdges, viewedEdges, wallProfile } from "./occluders-scene.js";
 
 globalThis.Hooks = { on() {}, once() {}, call: () => true, callAll: () => true };
@@ -107,10 +110,53 @@ describe("Soft Shadows' rooms: roomSegments", () => {
   });
 });
 
-describe("Soft Shadows' hard cut: heightBlockers", () => {
+describe("the hard cut: heightBlockers", () => {
   test("the edges themselves: light edges standing on the floor, in range, that block", () => {
-    const got = soft.heightBlockers(levelEdges.values(), LAMP.floor, LAMP.x, LAMP.y, LAMP.range);
+    const got = heightBlockers(levelEdges.values(), LAMP.floor, LAMP.x, LAMP.y, LAMP.range);
     expect(got).toStrictEqual([edge("sd.panel"), edge("sd.sink")]);
+  });
+});
+
+describe("the hard cut runs for every light drawn without a shadow mask", () => {
+  class Polygon { constructor(points) { this.points = points; } }
+  const circle = Array.from({ length: 64 }, (_, i) => [LAMP.x + LAMP.range * Math.cos(i / 64 * 2 * Math.PI), LAMP.y + LAMP.range * Math.sin(i / 64 * 2 * Math.PI)]).flat();
+  const lampSource = () => ({
+    x: LAMP.x, y: LAMP.y, radius: LAMP.range, level, shape: new Polygon(circle),
+    data: { x: LAMP.x, y: LAMP.y, bright: LAMP.range, dim: LAMP.range, elevation: LAMP.z },
+    object: { document: { documentName: "AmbientLight", elevation: LAMP.z } }
+  });
+  const answers = { isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", lowShadowTest: () => null };
+  beforeAll(() => { globalThis.ClipperLib = createRequire(import.meta.url)("clipper-lib"); });
+
+  test("with no mask service (Soft Shadows off), a lamp stops at its two door panels", () => {
+    const source = lampSource();
+    finishShapes(source);
+    expect(describeLight(source).cutBy).toBe(2);
+    expect(source.shape).toBeInstanceOf(Polygon);
+    expect(source.shape.points).not.toStrictEqual(circle);
+    expect(describeLight(source).hardShape).toBe(source.shape);
+  });
+  test("a softened light is left whole: its mask draws the panels", () => {
+    const withdraw = provideMaskService({ ...answers, isSoft: () => true });
+    const source = lampSource();
+    try { finishShapes(source); }
+    finally { withdraw(); }
+    expect(describeLight(source).cutBy).toBe(0);
+    expect(source.shape.points).toBe(circle);
+  });
+  test("a kind whose own shape stops at light-only edges is left whole", () => {
+    const source = lampSource();
+    finishShapes(source, { stopsAtLightEdges: true });
+    expect(describeLight(source).cutBy).toBe(0);
+    expect(source.shape.points).toBe(circle);
+  });
+  test("a cut that fails is reported once and the light keeps its shape", () => {
+    const source = { ...lampSource(), level: { edges: { values() { throw new Error("no edges"); } } } }, said = [], was = console.error;
+    console.error = (...a) => said.push(a);
+    try { finishShapes(source); finishShapes(source); }
+    finally { console.error = was; }
+    expect(said).toHaveLength(1);
+    expect(source.shape.points).toBe(circle);
   });
 });
 

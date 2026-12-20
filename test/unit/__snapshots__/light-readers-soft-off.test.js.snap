@@ -409,6 +409,7 @@ exports[`the kinds > each light's source class and the data Foundry gets 1`] = `
 exports[`the kinds > the descriptor Penumbra keeps on each source 1`] = `
 {
   "directional": [
+    "cutBy",
     "goboBase",
     "hardShape",
     "kind",
@@ -416,9 +417,26 @@ exports[`the kinds > the descriptor Penumbra keeps on each source 1`] = `
     "reach",
     "segments",
   ],
-  "elevated": null,
-  "point": null,
+  "elevated": [
+    "cutBy",
+    "goboBase",
+    "hardShape",
+    "kind",
+    "lowShadows",
+    "reach",
+    "segments",
+  ],
+  "point": [
+    "cutBy",
+    "goboBase",
+    "hardShape",
+    "kind",
+    "lowShadows",
+    "reach",
+    "segments",
+  ],
   "spot": [
+    "cutBy",
     "goboBase",
     "hardShape",
     "kind",

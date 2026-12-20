@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { registerKind, sourceClassOf, replaceShapePoints } from "../../scripts/light/kinds/base.js";
+import { registerKind, sourceClassOf } from "../../scripts/light/kinds/base.js";
+import { replaceShapePoints } from "../../scripts/light/polygon.js";
 
 const whole = () => ({ id: "lamp", isKind: () => true, patches: ["gobo"], sizeUnit: "px", sourceData: (light, data) => ({ state: {}, data }), writeUniforms() {}, log() {} });
 const without = field => { const d = whole(); delete d[field]; return d; };

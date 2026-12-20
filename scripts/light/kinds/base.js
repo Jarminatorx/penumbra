@@ -19,6 +19,8 @@ const REQUIRED = {
 };
 const OPTIONAL = {
   shape: "function",
+  stopsAtLightEdges: "boolean",
+  floor: "function",
   afterInitialize: "function",
   softSpec: "function",
   clipShape: "function",
@@ -45,13 +47,6 @@ function check(definition) {
   }
   if (!SIZE_UNITS.includes(definition.sizeUnit)) fail(`the field "sizeUnit" is "${definition.sizeUnit}"; it must be "px" or "deg"`);
   if (Boolean(definition.potential) !== Boolean(definition.potentialUniforms)) fail('the fields "potential" and "potentialUniforms" come together');
-}
-
-/** Swap a source polygon's points in place (keeps its class, origin and config). */
-export function replaceShapePoints(shape, points) {
-  shape.points = points;
-  if ("_isPositive" in shape) shape._isPositive = undefined;
-  if ("bounds" in shape) shape.bounds = shape.getBounds();
 }
 
 function buildSourceClass(kind) {
@@ -85,7 +80,7 @@ function buildSourceClass(kind) {
     _createShapes() {
       super._createShapes();
       if (kind.shape) kind.shape(this);
-      finishShapes(this);
+      finishShapes(this, { stopsAtLightEdges: kind.stopsAtLightEdges === true });
     }
 
     // The kind's state (a target, an orbit) can change while the light's data stays the same.

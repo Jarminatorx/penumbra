@@ -121,6 +121,7 @@ beforeAll(async () => {
       const lc = await pageImport("http://t/scripts/light-config.js");
       soft.registerSettings();
       lc.registerSettings();
+      (await pageImport("http://t/scripts/light/shape-finish.js")).installShapeFinish();
       soft.init();
       lc.init();
       const api = window.__api = soft.ready();

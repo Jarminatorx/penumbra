@@ -5,6 +5,7 @@ import { modulesWith, wallProfileStub } from "./wall-profile-stub.js";
 import { describeLight, kindState } from "../../scripts/light/descriptor.js";
 import { running } from "../../scripts/host/settings.js";
 import { maskService, provideMaskService } from "../../scripts/light/mask-service.js";
+import { installShapeFinish } from "../../scripts/light/shape-finish.js";
 
 const require = createRequire(import.meta.url);
 
@@ -209,6 +210,7 @@ export function lightReaderTests(mode = "on") {
     exposure = exposureModule; exposureX = exposureModule.__exposed;
     for (const f of [soft, spot, directional, bounce, volumes]) f.registerSettings();
     // The order of penumbra.js: Soft Shadows, Spot, Directional, then the elevated lights and the point lights' gobos.
+    installShapeFinish();
     if (SOFT) soft.init();
     spot.init();
     directional.init();

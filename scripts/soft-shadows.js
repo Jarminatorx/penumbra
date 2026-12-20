@@ -51,7 +51,8 @@ import { wallEpoch, isDynamicEdge, pruneEdgeMotion } from "./host/edge-clock.js"
 import { occluders, isSceneBound } from "./host/occluders.js";
 import { FLAGS } from "./core/flag-schema.js";
 import { describeLight, descriptorOf, kindState } from "./light/descriptor.js";
-import { installShapeFinish, onShapesFinished } from "./light/shape-finish.js";
+import { onShapesFinished } from "./light/shape-finish.js";
+import { shapeLike } from "./light/polygon.js";
 import { provideMaskService } from "./light/mask-service.js";
 import { registerPatch, patchedShader, ensurePatched, patchReport, layerReport } from "./host/shader-patch.js";
 import { flagChanged, flagField, readFlag } from "./host/flags.js";
@@ -658,7 +659,6 @@ function patchLightSource() {
   // - detection (testInsideLight) = the area some part of the bulb reaches,
   //   so tokens in a penumbra are visible and tokens in an umbra are not;
   // - the hard polygon is kept for its walls (the mask's edges).
-  installShapeFinish(missing);
 
   // Swap each layer's shader class for one that multiplies by the mask.
   wrap(cls, "_configureShaders", function (wrapped, ...args) {
@@ -1199,67 +1199,10 @@ function finishShapes(source) {
       st.shapeInfo = `error: ${err.message}`;
       console.error(`${MODULE_ID} | soft-shadows | failed to widen the light's shape; kept the hard one`, err);
     }
-  } else if (source.shape?.points?.length >= 6 && !kindState(source.object, "directional")) {
-    // Not softened: Slow Doors' height-carrying light blockers (a moving door's panels) are kept out of
-    // Foundry's sweep for Soft Shadows to draw. Without it they'd block nothing, so they cut the hard shape here.
-    try { cutForHeightEdges(source); }
-    catch (err) { console.error(`${MODULE_ID} | soft-shadows | failed to cut a hard light by door panels`, err); }
+  } else {
+    const cut = describeLight(source).cutBy;
+    if (cut) st.shapeInfo = `hard, cut by ${cut} door panel(s)`;
   }
-}
-
-/**
- * Light-only edges with their own heights (a moving door's panels, the wall over a doorway) that a
- * light without soft shadows should stop at: standing on its floor, in range, blocking light, not glass. A
- * raised one (light passes under) or glass is left out: a hard shape can't show part of a wall.
- */
-export function heightBlockers(edges, floor, x, y, range) {
-  return occluders(edges, { lightEdgesOnly: true, lightEdges: "standing", senses: "any", floor, heights: false, within: { x, y, range } }).map(s => s.edge);
-}
-
-/**
- * A light polygon (flat points, star-shaped around x, y) less the shadows of `edges` seen from x, y: a wedge
- * behind each, out to `far`. The piece around the light is kept. Unchanged with no edges or no ClipperLib.
- */
-export function cutPolygon(points, x, y, edges, far, Clipper = globalThis.ClipperLib) {
-  if (!edges?.length || !Clipper || !(points?.length >= 6)) return points;
-  const SC = 100;
-  const path = pts => { const p = []; for (let i = 0; i + 1 < pts.length; i += 2) p.push({ X: Math.round(pts[i] * SC), Y: Math.round(pts[i + 1] * SC) }); return p; };
-  const wedges = [];
-  for (const e of edges) {
-    const ax = e.a.x - x, ay = e.a.y - y, bx = e.b.x - x, by = e.b.y - y;
-    const la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
-    if (!(la > 0.5 && lb > 0.5) || Math.abs(ax * by - ay * bx) < 1e-6) continue;   // through the light, or edge-on
-    const k = far * 2;
-    const w = [e.a.x, e.a.y, e.b.x, e.b.y, x + bx / lb * k, y + by / lb * k, x + ax / la * k, y + ay / la * k];
-    const p = path(w);
-    if (!Clipper.Clipper.Orientation(p)) p.reverse();
-    wedges.push(p);
-  }
-  if (!wedges.length) return points;
-  const c = new Clipper.Clipper();
-  c.AddPath(path(points), Clipper.PolyType.ptSubject, true);
-  c.AddPaths(wedges, Clipper.PolyType.ptClip, true);
-  const sol = new Clipper.Paths();
-  c.Execute(Clipper.ClipType.ctDifference, sol, Clipper.PolyFillType.pftNonZero, Clipper.PolyFillType.pftNonZero);
-  const rings = sol.filter(r => r.length >= 3 && Clipper.Clipper.Orientation(r));
-  if (!rings.length) return points;
-  const at = { X: Math.round(x * SC), Y: Math.round(y * SC) };
-  const ring = rings.find(r => Clipper.Clipper.PointInPolygon(at, r) !== 0)
-    ?? rings.reduce((a, r) => (Math.abs(Clipper.Clipper.Area(r)) > Math.abs(Clipper.Clipper.Area(a)) ? r : a));
-  return ring.flatMap(q => [q.X / SC, q.Y / SC]);
-}
-
-/** A light without soft shadows: its hard shape cut by the door panels it should stop at (heightBlockers). */
-function cutForHeightEdges(source) {
-  const level = source.level?.edges ?? canvas.edges;
-  if (!level?.values) return;
-  const spec = softSpec(source);
-  const r = sourceRadius(source);
-  const blockers = heightBlockers(level.values(), spec.heights?.floor ?? 0, source.data.x, source.data.y, r);
-  if (!blockers.length) return;
-  const pts = cutPolygon(source.shape.points, source.data.x, source.data.y, blockers, r);
-  if (pts !== source.shape.points) source.shape = shapeLike(source.shape, pts);
-  (source[KEY] ??= {}).shapeInfo = `hard, cut by ${blockers.length} door panel(s)`;
 }
 
 /**
@@ -1603,23 +1546,6 @@ function litShape(source, hard, spec) {
   for (const p of best) points.push(p.X / SC, p.Y / SC);
   if (points.length < 6 || !points.every(Number.isFinite)) return { shape: hard, mode: "hard (bad union)" };
   return { shape: shapeLike(hard, points), mode: `union ${paths.length}` };
-}
-
-/**
- * A polygon with these points, as a real instance of the hard shape's class
- * (so its own private state is initialised), carrying the hard shape's origin,
- * config and edges.
- */
-function shapeLike(hard, points) {
-  const Backend = hard.constructor;
-  const shape = new Backend(points);
-  for (const [k, v] of Object.entries(hard)) {
-    if (k === "points" || k === "bounds" || k === "_isPositive") continue;
-    shape[k] = v;
-  }
-  shape.points = points;
-  if (Object.hasOwn(hard, "bounds")) shape.bounds = shape.getBounds();
-  return shape;
 }
 
 let warned = false;

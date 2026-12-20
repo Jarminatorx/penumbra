@@ -39,7 +39,8 @@
  */
 
 import { projMap, applyProjection, isAnimated, PATTERN_SQUARES } from "./projection.js";
-import { registerKind, isKindSource, replaceShapePoints } from "./light/kinds/base.js";
+import { registerKind, isKindSource } from "./light/kinds/base.js";
+import { replaceShapePoints } from "./light/polygon.js";
 import { kindState, descriptorOf, describeLight } from "./light/descriptor.js";
 import { maskService } from "./light/mask-service.js";
 import { goboValues, directionalGoboFrame } from "./gobo.js";
@@ -284,6 +285,8 @@ const DIRECTIONAL_KIND = {
   sizeUnit: "deg",
   sourceData: directionalSourceData,
   shape: parallelShape,
+  // parallelShape counts door panels itself when the light is drawn without a mask (heightEdges).
+  stopsAtLightEdges: true,
   writeUniforms: (source, shaders) => applyProjection(source, projectionValues(source), shaders),
   /**
    * Soft Shadows: a bulb far upstream (BULB_DISTANCE scene diagonals), its

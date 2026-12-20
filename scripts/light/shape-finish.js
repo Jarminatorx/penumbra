@@ -1,5 +1,8 @@
+import { errorOnce } from "../core/report.js";
 import { wrapPath } from "../host/wrap.js";
 import { descriptorOf } from "./descriptor.js";
+import { cutHardShape } from "./hard-cut.js";
+import { maskService } from "./mask-service.js";
 
 const finishers = [];
 
@@ -13,11 +16,18 @@ export function onShapesFinished(fn) {
 }
 
 /**
- * The last step of a light source's `_createShapes`. `source.shape` is the hard shape here; a finisher that puts a
- * wider shape in its place keeps the hard one in `source.penumbra.hardShape`.
+ * The last step of a light source's `_createShapes`. A light drawn without a shadow mask is first cut by the door
+ * panels it stops at, unless its kind's own shape already stops at them. `source.shape` is then the hard shape; a
+ * finisher that puts a wider shape in its place keeps the hard one in `source.penumbra.hardShape`.
  */
-export function finishShapes(source) {
-  descriptorOf(source).hardShape = null;
+export function finishShapes(source, { stopsAtLightEdges = false } = {}) {
+  const own = descriptorOf(source);
+  own.hardShape = null;
+  own.cutBy = 0;
+  if (!stopsAtLightEdges && source.shape?.points?.length >= 6 && !maskService().isSoft(source)) {
+    try { own.cutBy = cutHardShape(source); }
+    catch (err) { errorOnce("light.hardCut", "a light's shape couldn't be cut by door panels; it shines through them", err); }
+  }
   for (const fn of finishers) fn(source);
 }
 

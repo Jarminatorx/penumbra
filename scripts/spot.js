@@ -58,7 +58,8 @@ import { goboValues, zoomFrame, slideFrame } from "./gobo.js";
 import { lampOffset, aimFor, hasMotion } from "./motion.js";
 import { followOf } from "./follow.js";
 import { registerPatch, patchReport, layerReport } from "./host/shader-patch.js";
-import { registerKind, sourceClassOf, isKindSource, replaceShapePoints } from "./light/kinds/base.js";
+import { registerKind, sourceClassOf, isKindSource } from "./light/kinds/base.js";
+import { replaceShapePoints } from "./light/polygon.js";
 import { kindState, descriptorOf } from "./light/descriptor.js";
 
 const FEATURE = "spot";
@@ -402,6 +403,12 @@ const SPOT_KIND = {
   potential: SPOT_POTENTIAL,
   potentialUniforms: source => spotUniformValues(source),
 
+  /** The pool lies on the target's floor. */
+  floor(source) {
+    const target = kindState(source.object, "spot")?.target;
+    return source.object?.document && target ? Number(target.elevation) || 0 : null;
+  },
+
   /** Soft Shadows: lit area and detection stop at the pool too. */
   clipShape(source, flat) {
     const g = kindState(source.object, "spot")?.geom;
@@ -420,8 +427,9 @@ const SPOT_KIND = {
    */
   softSpec(source, base) {
     const doc = source.object?.document, spot = kindState(source.object, "spot");
-    if (!doc || !spot?.target) return {};
-    const z = Number(doc.elevation) || 0, floor = Number(spot.target.elevation) || 0;
+    const floor = SPOT_KIND.floor(source);
+    if (floor === null) return {};
+    const z = Number(doc.elevation) || 0;
     const out = { heights: { ...base.heights, z: z > floor ? z : null, floor, elev: z, on: z > floor } };
     const pts = spot.geom?.outerPts;
     if (pts?.length >= 3) {
