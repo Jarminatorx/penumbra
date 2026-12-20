@@ -6,6 +6,10 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { wallProfileStub } from "./wall-profile-stub.js";
 import { iconOf, markOf } from "../../scripts/light/control-icon.js";
 import { describeLight, kindState } from "../../scripts/light/descriptor.js";
+import { provideMaskService } from "../../scripts/light/mask-service.js";
+import { onShapesFinished } from "../../scripts/light/shape-finish.js";
+
+const service = { isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", lowShadowTest: () => null };
 
 const wallProfile = wallProfileStub();
 
@@ -157,18 +161,18 @@ const inside = (pts, x, y) => {
 };
 const tick = () => new Promise(r => setTimeout(r, 0));
 
-let dir, softHooks, api, doc, light, src, projectionValues, hookCalls = 0;
+let dir, api, doc, light, src, projectionValues, hookCalls = 0;
 
 beforeAll(async () => {
   dir = await import("../../scripts/directional.js?expose=projectionValues");
   projectionValues = dir.__exposed.projectionValues;
   const shared = await import("../../scripts/shared.js");
-  softHooks = shared.softHooks;
+  provideMaskService(service);
   shared.registerGeneralSettings();
   dir.registerSettings();
   dir.init();
   api = dir.ready();
-  softHooks.finishShapes = () => { hookCalls++; };
+  onShapesFinished(() => { hookCalls++; });
   doc = await api.create({ rotation: 0, altitude: 60, color: "#fff1d0" });
   light = doc.object;
   src = light.lightSource;
@@ -198,7 +202,7 @@ describe("creating a directional light", () => {
   });
   test("a DirectionalLightSource (finishes its own shapes; size in degrees)", () => {
     expect(src.constructor.name).toBe("DirectionalLightSource");
-    expect(src.constructor.penumbraFinishesShapes).toBeTruthy();
+    expect(src.penumbra.kind).toBe("directional");
     expect(describeLight(src).sizeUnit).toBe("deg");
   });
   test("CONFIG light class restored", () => {
@@ -556,33 +560,33 @@ describe("0.52.3: what tokens see", () => {
   let was, holes;
   const reachAt = async (top, size) => {
     canvas.edges.get("w1").object = { document: { testBounds: { bottom: 0, top } } };
-    softHooks.bulbOf = () => ({ deg: size });
+    service.bulbOf = () => ({ deg: size });
     await doc.update({ rotation: (doc.rotation + 360) % 720 === 0 ? 360 : 0 });
     return describeLight(light.lightSource).reach;
   };
   beforeAll(() => {
     globalThis.ClipperLib ??= createRequire(import.meta.url)("clipper-lib");
-    was = { isSoft: softHooks.isSoft, bulbOf: softHooks.bulbOf };
-    softHooks.isSoft = () => true;
-    softHooks.bulbOf = () => ({ deg: 1 });
+    was = { isSoft: service.isSoft, bulbOf: service.bulbOf };
+    service.isSoft = () => true;
+    service.bulbOf = () => ({ deg: 1 });
     doc.flags.penumbra.directional.altitude = 45;
   });
-  afterAll(() => { Object.assign(softHooks, was); delete canvas.edges.get("w1").object; });
+  afterAll(() => { Object.assign(service, was); delete canvas.edges.get("w1").object; });
 
   // 0.52.4
   test("a low wall's own short shadow is left out of what counts as lit", async () => {
     // The 12 ft wall's own shadow (240 px long at 45°) isn't lit for the rules; past it is.
     await reachAt(12, 1);
     holes = describeLight(light.lightSource).lowShadows;
-    expect(holes).toHaveLength(1);
-    expect(dir.inLowWallShadow(holes, 500, 600), "inside the shadow").toBe(true);
-    expect(dir.inLowWallShadow(holes, 500, 900), "past the shadow").toBe(false);
-    expect(dir.inLowWallShadow(holes, 500, 400), "before the wall").toBe(false);
+    expect(holes.count).toBe(1);
+    expect(holes.test(500, 600), "inside the shadow").toBe(true);
+    expect(holes.test(500, 900), "past the shadow").toBe(false);
+    expect(holes.test(500, 400), "before the wall").toBe(false);
   });
   // 0.52.7
   test("eye height: hidden only with its eyes under the shadow's top there (none given: anywhere in it)", () => {
     // 100 px behind the 12 ft wall at 45° (20 px a ft) the shadow is 7 ft tall, 200 px: 2 ft.
-    const z = (y, e) => dir.inLowWallShadow(holes, 500, y, e);
+    const z = (y, e) => holes.test(500, y, e);
     expect(z(600, 6), "600, eyes 6").toBe(true);
     expect(z(600, 8), "600, eyes 8").toBe(false);
     expect(z(700, 6), "700, eyes 6").toBe(false);

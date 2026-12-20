@@ -44,7 +44,8 @@
  * Shader side: projection.js (the gobo patch); this file only picks the texture
  * and the map.
  */
-import { MODULE_ID, lightKind, wrapPath, softHooks, applyFilterLevel, errorOnce } from "./shared.js";
+import { MODULE_ID, lightKind, wrapPath, applyFilterLevel, errorOnce } from "./shared.js";
+import { maskService } from "./light/mask-service.js";
 import { FLAGS } from "./core/flag-schema.js";
 import { flagChanged, flagField, flagPrefix, readFlag } from "./host/flags.js";
 import { projMap, setGoboUniforms } from "./projection.js";
@@ -593,7 +594,7 @@ export function coreRadius(source, doc, cfg) {
 
 /** A lamp's or spotlight's image: sharp (only Pre-blur), with mipmaps; the bulb's blur is read from them. */
 function nearFar(cfg, mip, slide, source, spanPx, radiusPx, doc = null) {
-  const bulb = softHooks.bulbOf?.(source);
+  const bulb = maskService().bulbOf(source);
   const B = lampBlur(bulb, radiusPx, spanPx, coreRadius(source, doc ?? source?.object?.document, cfg), cfg.bulbBlur);
   const near = preparedOf(cfg, mip || B[0] > 0, slide, source, 0, 0);
   if (source) { const keys = inUse.get(source); if (keys?.length > 1) inUse.set(source, keys.slice(0, 1)); }

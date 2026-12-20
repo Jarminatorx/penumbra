@@ -19,7 +19,7 @@ export function setKindState(light, kind, state) {
 /** The state a kind keeps for a light placeable, or null. */
 export const kindState = (light, kind) => states.get(light)?.[kind] ?? null;
 
-const POINT = Object.freeze({ kind: "point", reach: null, lowShadows: null, segments: null, goboBase: null });
+const POINT = Object.freeze({ kind: "point", hardShape: null, reach: null, lowShadows: null, segments: null, goboBase: null });
 
 /** The one object Penumbra keeps on a light source, made on first use with every field present. */
 export function descriptorOf(source) {
@@ -30,7 +30,9 @@ export function descriptorOf(source) {
  * What the effects read of a light source. A source no kind has claimed is a point light.
  * - kind: "point" or a registered kind's id; sizeUnit: "px" or "deg", the unit of the bulb size
  * - state: the kind's state for the source's placeable, as it stands now
- * - reach, lowShadows, segments, goboBase: what the kind's shape and uniforms left for other readers
+ * - hardShape: the polygon Foundry's walls cut, whether or not a wider one is drawn in its place
+ * - reach, segments, goboBase: what the kind's shape and uniforms left for other readers
+ * - lowShadows: `{ count, test(x, y[, z]) }` for the kind's short-wall shadows, or null
  * - softSpec(base, cfg), clipShape(points), pool(), potential, potentialUniforms(): null when the kind has none
  */
 export function describeLight(source) {
@@ -41,6 +43,7 @@ export function describeLight(source) {
     kind: own.kind,
     sizeUnit: kind?.sizeUnit ?? "px",
     state: kind ? kindState(source.object, kind.id) : null,
+    hardShape: own.hardShape ?? source.shape ?? null,
     reach: own.reach,
     lowShadows: own.lowShadows,
     segments: own.segments,

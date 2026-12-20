@@ -30,7 +30,7 @@
  *
  * Penumbra's own lights (Spot, Directional) are softened too. Their source
  * classes finish their own shapes (pool clip, parallel lit area) and then call
- * softHooks.finishShapes(source) themselves. Soft Shadows reads each through
+ * finishShapes (light/shape-finish.js) themselves. Soft Shadows reads each through
  * describeLight(source) (light/descriptor.js): softSpec(spec, cfg) (bulb,
  * heights, mask rect, ...), clipShape(points) (detection and lit area clipped
  * to a spot's pool), potential with potentialUniforms() (how strongly the
@@ -50,7 +50,9 @@ import { edgeBounds, lightHeights, tokenHeight as tokenHeightOf, onDefaultWallHe
 import { wallEpoch, isDynamicEdge, pruneEdgeMotion } from "./host/edge-clock.js";
 import { occluders, isSceneBound } from "./host/occluders.js";
 import { FLAGS } from "./core/flag-schema.js";
-import { describeLight, kindState } from "./light/descriptor.js";
+import { describeLight, descriptorOf, kindState } from "./light/descriptor.js";
+import { installShapeFinish, onShapesFinished } from "./light/shape-finish.js";
+import { provideMaskService } from "./light/mask-service.js";
 import { registerPatch, patchedShader, ensurePatched, patchReport, layerReport } from "./host/shader-patch.js";
 import { flagChanged, flagField, readFlag } from "./host/flags.js";
 import {
@@ -58,7 +60,7 @@ import {
   WEDGE_VERT, WEDGE_VERT_HULL, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
 } from "./core/soft-geometry.js";
 import {
-  MODULE_ID, makeLogger, wrapPath, pxPerUnit, softHooks, kindInForce, isGlobalLight, emits, sourceRadius, visualized, quality, debugOn, lightBlend, makeCompanion, placeCompanion, brightnessScale, applyFilterLevel, luminosityOf, spanCover, destroyOnce, errorOnce
+  MODULE_ID, makeLogger, wrapPath, pxPerUnit, kindInForce, isGlobalLight, emits, sourceRadius, visualized, quality, debugOn, lightBlend, makeCompanion, placeCompanion, brightnessScale, applyFilterLevel, luminosityOf, spanCover, destroyOnce, errorOnce
 } from "./shared.js";
 export { spanCover };
 
@@ -163,19 +165,20 @@ export function init() {
   patchDetection();
   patchFieldOutline();
   installHooks();
-  softHooks.finishShapes = finishShapes;
-  // A light's lit area as Foundry's walls cut it (the drawn shape is widened to the whole circle when softened).
-  softHooks.hardShapeOf = source => source?.[KEY]?.hardShape?.points ?? null;
-  // 0.53.5: a light's short-wall shadow test (Bounce: that ground isn't lit, so Spread fades the lift into it).
-  softHooks.lowShadowTest = source => lowShadowTest(source);
+  onShapesFinished(finishShapes);
+  provideMaskService(MASK_SERVICE);
+  active = true;
+}
+
+const MASK_SERVICE = {
   // For Directional: is this light softened (else it counts door panels with heights itself)?
-  softHooks.isSoft = source => {
+  isSoft(source) {
     try { return shouldSoften(source); }
     catch (err) { errorOnce("soft.isSoft", "Soft Shadows couldn't say whether a light is softened; Directional counts its door panels itself", err); return false; }
-  };
+  },
   // For gobos: a softened light's bulb, as set (no Breathe): { px } (a radius) for lamps and spotlights,
   // { deg } (an angular radius) for directional lights. Null when its shadows aren't soft.
-  softHooks.bulbOf = source => {
+  bulbOf(source) {
     try {
       if (!source?.data || !shouldSoften(source)) return null;
       const cfg = lightConfig(source, { still: true });
@@ -185,18 +188,15 @@ export function init() {
       const h = hz?.z != null ? (hz.z - hz.floor) * pxPerUnit() : null;
       return { px: Math.min(cfg.size * canvas.dimensions.size, 0.95 * sourceRadius(source)), h: h > 0 ? h : null };
     } catch (err) { errorOnce("soft.bulbOf", "Soft Shadows couldn't give a light's bulb; its gobo stays sharp", err); return null; }
-  };
-  softHooks.maskOf = source => {
-    const st = source?.[KEY];
-    return st?.on && st.rt && !st.rt.destroyed && st.rect ? { texture: st.rt, rect: st.rect, darkness: lightConfig(source).darkness } : null;
-  };
+  },
   // For Bounce: a light's Shadow Tint, the sheet's live preview first ("" none).
-  softHooks.shadowTintOf = source => {
+  shadowTintOf(source) {
     try { return lightConfig(source).tint ?? ""; }
     catch (err) { errorOnce("soft.shadowTintOf", "Soft Shadows couldn't give a light's Shadow Tint; Bounce uses none", err); return ""; }
-  };
-  active = true;
-}
+  },
+  // 0.53.5: a light's short-wall shadow test (Bounce: that ground isn't lit, so Spread fades the lift into it).
+  lowShadowTest: source => lowShadowTest(source)
+};
 
 /** Whether init() ran (the feature is on): the light sheet only shows the section then. */
 let active = false;
@@ -658,12 +658,7 @@ function patchLightSource() {
   // - detection (testInsideLight) = the area some part of the bulb reaches,
   //   so tokens in a penumbra are visible and tokens in an umbra are not;
   // - the hard polygon is kept for its walls (the mask's edges).
-  wrap(cls, "_createShapes", function (wrapped, ...args) {
-    const result = wrapped(...args);
-    // Spot and Directional finish their own shapes first, then call finishShapes.
-    if (!this.constructor.penumbraFinishesShapes) finishShapes(this);
-    return result;
-  });
+  installShapeFinish(missing);
 
   // Swap each layer's shader class for one that multiplies by the mask.
   wrap(cls, "_configureShaders", function (wrapped, ...args) {
@@ -758,8 +753,8 @@ function lowWallHides(test, x, y) {
  * on the floor (a directional light: anywhere in the shadow's footprint).
  */
 function lowShadowTest(src) {
-  const holes = src ? describeLight(src).lowShadows : null;
-  if (holes?.length && typeof softHooks.inLowWallShadow === "function") return (x, y, z) => softHooks.inLowWallShadow(holes, x, y, z);
+  const low = src ? describeLight(src).lowShadows : null;
+  if (low) return (x, y, z) => low.test(x, y, z);
   const p = src?.[KEY]?.lowWalls;
   if (p?.walls?.length) return (x, y, z) => inPointShadow(p, x, y, z);
   return null;
@@ -1164,11 +1159,10 @@ function finishShapes(source) {
       else if (light.reach?.length >= 6) {
         detect = shapeLike(hard, light.reach); mode = "reach (parallel)";
         // 0.52.4: a directional light's low-wall shadows aren't lit for the rules (a token in one stays hidden).
-        const holes = light.lowShadows;
-        if (holes?.length && typeof softHooks.inLowWallShadow === "function") {
+        if (light.lowShadows) {
           const base = detect.contains.bind(detect);
           detect.contains = (x, y) => base(x, y) && !lowWallHides(lowShadowTest(source), x, y);
-          mode += ` −${holes.length} low-wall shadows`;
+          mode += ` −${light.lowShadows.count} low-wall shadows`;
         }
       }
       let lit = spec.lit;
@@ -1193,6 +1187,7 @@ function finishShapes(source) {
         detect.contains = (x, y) => base(x, y) && !lowWallHides(lowShadowTest(source), x, y);
       }
       st.hardShape = hard;
+      descriptorOf(source).hardShape = hard;
       st.detectShape = detect;
       source.shape = shapeLike(hard, lit);
       const ms = performance.now() - t0;
@@ -2630,7 +2625,7 @@ export function ready() {
     /** Draw any pending masks now (normally done just before each canvas render). */
     flush: () => flushDraws(),
     /** A light's bulb as gobos read it (0.50.35, for checking): { px, h } (radius, height px), { deg }, or null. */
-    bulb: source => { try { return softHooks.bulbOf?.(source?.lightSource ?? source) ?? null; } catch (err) { return String(err); } },
+    bulb: source => MASK_SERVICE.bulbOf(source?.lightSource ?? source),
     /** Print and return shader diagnostics for a light source (default: the first softened one). */
     diagnose,
     /** Timing since the last reset: mask updates per light and per kind, wall cache hits / misses per second, draws. perf(true) resets. */

@@ -10,6 +10,7 @@ import { wallProfileStub } from "./wall-profile-stub.js";
 import { iconOf, markOf } from "../../scripts/light/control-icon.js";
 import { failures } from "../../scripts/core/report.js";
 import { describeLight, kindState } from "../../scripts/light/descriptor.js";
+import { onShapesFinished } from "../../scripts/light/shape-finish.js";
 
 const wallProfile = wallProfileStub();
 
@@ -235,7 +236,7 @@ export function spotMockTests(mode = "configure") {
     });
     test("source gets a SpotLightSource (finishes its own shapes for Soft Shadows)", () => {
       expect(src.lightSource.constructor.name).toBe("SpotLightSource");
-      expect(src.lightSource.constructor.penumbraFinishesShapes).toBe(true);
+      expect(src.lightSource.penumbra.kind).toBe("spot");
     });
     test("CONFIG light class restored", () => {
       expect(CONFIG.Canvas.lightSourceClass).toBe(PointLightSource);
@@ -434,9 +435,9 @@ export function spotMockTests(mode = "configure") {
   describe("Soft Shadows protocol", () => {
     test("soft hook called after the pool clip", () => {
       let seen = null;
-      shared.softHooks.finishShapes = s => { seen = { points: s.shape.points.length, clipped: s.shape.points.length !== 128 }; };
+      const forget = onShapesFinished(s => { seen = { points: s.shape.points.length, clipped: s.shape.points.length !== 128 }; });
       src.initializeLightSource();
-      shared.softHooks.finishShapes = null;
+      forget();
       expect(seen.clipped).toBe(true);
     });
     test("clipShape clips a big circle to the pool", () => {

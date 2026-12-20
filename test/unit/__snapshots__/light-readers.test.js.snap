@@ -58,11 +58,6 @@ exports[`Bounce > the emitters: one per light with Bounce on, by kind 1`] = `
 exports[`Bounce > what the plan takes from each emitter: the lit area, its circle, its bright and dim zones 1`] = `
 {
   "asked": {
-    "hardShapeOf": [
-      "elevated",
-      "point",
-      "spot",
-    ],
     "lowShadowTest": [
       "elevated",
       "point",
@@ -653,151 +648,6 @@ exports[`Volumetrics > the key that rebuilds each light's volume 1`] = `
 }
 `;
 
-exports[`softHooks > the slots filled 1`] = `
-[
-  "bulbOf",
-  "finishShapes",
-  "hardShapeOf",
-  "inLowWallShadow",
-  "isSoft",
-  "lowShadowTest",
-  "maskOf",
-  "shadowTintOf",
-]
-`;
-
-exports[`softHooks > what each slot answers for each light; an empty slot answers as its callers write it 1`] = `
-{
-  "directional": {
-    "bulbOf": {
-      "deg": 1,
-    },
-    "hardShapeOf": {
-      "bounds": [
-        0,
-        0,
-        4000,
-        3000,
-      ],
-      "isDrawnShape": false,
-      "points": 4,
-    },
-    "isSoft": true,
-    "lowShadowTest": null,
-    "maskOf": {
-      "darkness": 1,
-      "rect": [
-        0,
-        0,
-        4032,
-        3072,
-      ],
-      "texture": [
-        1344,
-        1024,
-      ],
-    },
-    "shadowTintOf": "",
-  },
-  "elevated": {
-    "bulbOf": {
-      "h": 100,
-      "px": 25,
-    },
-    "hardShapeOf": {
-      "bounds": [
-        1613,
-        613,
-        2387,
-        1387,
-      ],
-      "isDrawnShape": false,
-      "points": 64,
-    },
-    "isSoft": true,
-    "lowShadowTest": null,
-    "maskOf": {
-      "darkness": 1,
-      "rect": [
-        1612,
-        612,
-        896,
-        896,
-      ],
-      "texture": [
-        448,
-        448,
-      ],
-    },
-    "shadowTintOf": "",
-  },
-  "point": {
-    "bulbOf": {
-      "h": null,
-      "px": 25,
-    },
-    "hardShapeOf": {
-      "bounds": [
-        600,
-        600,
-        1400,
-        1400,
-      ],
-      "isDrawnShape": false,
-      "points": 64,
-    },
-    "isSoft": true,
-    "lowShadowTest": null,
-    "maskOf": {
-      "darkness": 1,
-      "rect": [
-        600,
-        600,
-        896,
-        896,
-      ],
-      "texture": [
-        448,
-        448,
-      ],
-    },
-    "shadowTintOf": "#336699",
-  },
-  "spot": {
-    "bulbOf": {
-      "h": 600,
-      "px": 25,
-    },
-    "hardShapeOf": {
-      "bounds": [
-        1135,
-        1714,
-        1847,
-        2286,
-      ],
-      "isDrawnShape": false,
-      "points": 96,
-    },
-    "isSoft": true,
-    "lowShadowTest": null,
-    "maskOf": {
-      "darkness": 1,
-      "rect": [
-        1132,
-        1710,
-        768,
-        640,
-      ],
-      "texture": [
-        384,
-        320,
-      ],
-    },
-    "shadowTintOf": "",
-  },
-}
-`;
-
 exports[`the kinds > each layer's shader: the patches it carries 1`] = `
 {
   "directional": {
@@ -943,15 +793,31 @@ exports[`the kinds > the descriptor Penumbra keeps on each source 1`] = `
 {
   "directional": [
     "goboBase",
+    "hardShape",
     "kind",
     "lowShadows",
     "reach",
     "segments",
   ],
-  "elevated": null,
-  "point": null,
+  "elevated": [
+    "goboBase",
+    "hardShape",
+    "kind",
+    "lowShadows",
+    "reach",
+    "segments",
+  ],
+  "point": [
+    "goboBase",
+    "hardShape",
+    "kind",
+    "lowShadows",
+    "reach",
+    "segments",
+  ],
   "spot": [
     "goboBase",
+    "hardShape",
     "kind",
     "lowShadows",
     "reach",
@@ -963,9 +829,7 @@ exports[`the kinds > the descriptor Penumbra keeps on each source 1`] = `
 exports[`the kinds > the expando names each light carries: on its placeable, its source and its source class 1`] = `
 {
   "directional": {
-    "class": [
-      "penumbraFinishesShapes",
-    ],
+    "class": [],
     "placeable": [],
     "source": [],
   },
@@ -980,9 +844,7 @@ exports[`the kinds > the expando names each light carries: on its placeable, its
     "source": [],
   },
   "spot": {
-    "class": [
-      "penumbraFinishesShapes",
-    ],
+    "class": [],
     "placeable": [],
     "source": [],
   },
@@ -1056,7 +918,7 @@ exports[`the kinds > what the placeable expandos hold 1`] = `
 exports[`the kinds > what the source expandos hold 1`] = `
 {
   "directional": {
-    "finishesShapes": true,
+    "finishesShapes": null,
     "goboBase": [
       "L",
       "dir",
@@ -1103,7 +965,7 @@ exports[`the kinds > what the source expandos hold 1`] = `
     "sizeUnit": "px",
   },
   "spot": {
-    "finishesShapes": true,
+    "finishesShapes": null,
     "goboBase": [
       "L",
       "frame",
@@ -1133,6 +995,86 @@ exports[`the kinds > what the source expandos hold 1`] = `
     "reach": null,
     "segments": null,
     "sizeUnit": "px",
+  },
+}
+`;
+
+exports[`the mask service > what the service answers for each light, and the hard shape kept beside a wider one 1`] = `
+{
+  "directional": {
+    "bulbOf": {
+      "deg": 1,
+    },
+    "hardShapeOf": {
+      "bounds": [
+        0,
+        0,
+        4000,
+        3000,
+      ],
+      "isDrawnShape": false,
+      "points": 4,
+    },
+    "isSoft": true,
+    "lowShadowTest": null,
+    "shadowTintOf": "",
+  },
+  "elevated": {
+    "bulbOf": {
+      "h": 100,
+      "px": 25,
+    },
+    "hardShapeOf": {
+      "bounds": [
+        1613,
+        613,
+        2387,
+        1387,
+      ],
+      "isDrawnShape": false,
+      "points": 64,
+    },
+    "isSoft": true,
+    "lowShadowTest": null,
+    "shadowTintOf": "",
+  },
+  "point": {
+    "bulbOf": {
+      "h": null,
+      "px": 25,
+    },
+    "hardShapeOf": {
+      "bounds": [
+        600,
+        600,
+        1400,
+        1400,
+      ],
+      "isDrawnShape": false,
+      "points": 64,
+    },
+    "isSoft": true,
+    "lowShadowTest": null,
+    "shadowTintOf": "#336699",
+  },
+  "spot": {
+    "bulbOf": {
+      "h": 600,
+      "px": 25,
+    },
+    "hardShapeOf": {
+      "bounds": [
+        1135,
+        1714,
+        1847,
+        2286,
+      ],
+      "isDrawnShape": false,
+      "points": 96,
+    },
+    "isSoft": true,
+    "lowShadowTest": null,
+    "shadowTintOf": "",
   },
 }
 `;

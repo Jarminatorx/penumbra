@@ -3,8 +3,8 @@ import { errorOnce } from "../../core/report.js";
 import { wrapPath } from "../../host/wrap.js";
 import { dropLightSource } from "../../host/lights.js";
 import { patchedShader, ensurePatched } from "../../host/shader-patch.js";
-import { softHooks } from "../../host/soft-hooks.js";
 import { descriptorOf, recordKind, setKindState } from "../descriptor.js";
+import { finishShapes } from "../shape-finish.js";
 
 const PLACEABLE = "foundry.canvas.placeables.AmbientLight.prototype";
 
@@ -60,8 +60,6 @@ function buildSourceClass(kind) {
   const name = `${kind.id[0].toUpperCase()}${kind.id.slice(1)}LightSource`;
   // A class takes its name from the key it is assigned to.
   const named = { [name]: class extends Base {
-    static penumbraFinishesShapes = true;
-
     constructor(...args) {
       super(...args);
       descriptorOf(this).kind = kind.id;
@@ -87,7 +85,7 @@ function buildSourceClass(kind) {
     _createShapes() {
       super._createShapes();
       if (kind.shape) kind.shape(this);
-      softHooks.finishShapes?.(this);
+      finishShapes(this);
     }
 
     // The kind's state (a target, an orbit) can change while the light's data stays the same.

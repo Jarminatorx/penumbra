@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, test, vi } from "vitest";
 import { modulesWith, wallProfileStub } from "./wall-profile-stub.js";
 import { describeLight, kindState } from "../../scripts/light/descriptor.js";
 import { running } from "../../scripts/host/settings.js";
+import { maskService, provideMaskService } from "../../scripts/light/mask-service.js";
 
 const require = createRequire(import.meta.url);
 
@@ -186,14 +187,13 @@ export function lightReaderTests(mode = "on") {
   };
   const targetDoc = light("target", 1400, 2000, 0, { spot: { role: "target" }, bounce: undefined });
 
-  let soft, softHooks, bounce, volumes, exposure, shared, softX, bounceX, volumesX, exposureX;
+  let soft, bounce, volumes, exposure, shared, softX, bounceX, volumesX, exposureX;
   const lights = {}, sources = {};
   const consoleError = console.error;
 
   beforeAll(async () => {
     console.error = (...a) => { errors.push(a.map(x => (x instanceof Error ? x.stack : String(x))).join(" ")); };
     shared = await import("../../scripts/shared.js");
-    softHooks = shared.softHooks;
     shared.registerGeneralSettings();
     const softModule = await import("../../scripts/soft-shadows.js?expose=softSpec,lightConfig,angularSize,sourceKind,shouldSoften,sourceRadius");
     soft = softModule; softX = softModule.__exposed;
@@ -256,7 +256,7 @@ export function lightReaderTests(mode = "on") {
         return {
           lit: null, reach: boundsOf(d.reach), holes: d.lowShadows, segments: d.segments?.length ?? null,
           goboBase: d.goboBase ? Object.keys(d.goboBase).sort() : null,
-          potential: d.potential?.key ?? null, sizeUnit: d.sizeUnit, finishesShapes: s.constructor.penumbraFinishesShapes ?? null,
+          potential: d.potential?.key ?? null, sizeUnit: d.sizeUnit, finishesShapes: null,
           potentialUniforms: d.potentialUniforms ? Object.keys(d.potentialUniforms()).sort() : null,
           pool: d.pool ? [d.pool()(1400, 2000), d.pool()(1000, 1000)] : null,
           intensityAt: null
@@ -283,19 +283,24 @@ export function lightReaderTests(mode = "on") {
     });
   });
 
-  describe("softHooks", () => {
-    test("the slots filled", () => {
-      expect(Object.entries(softHooks).filter(([, v]) => typeof v === "function").map(([k]) => k).sort()).toMatchSnapshot();
+  describe("the mask service", () => {
+    test("Soft Shadows provides it when it starts; a second provider is refused", () => {
+      const second = { isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", lowShadowTest: () => null };
+      if (SOFT) expect(() => provideMaskService(second)).toThrow("a provider is already registered");
+      else expect(Object.isFrozen(maskService())).toBe(true);
     });
-    test("what each slot answers for each light; an empty slot answers as its callers write it", () => {
+    test("what the service answers for each light, and the hard shape kept beside a wider one", () => {
+      const kept = s => (s.penumbra?.hardShape ? describeLight(s).hardShape.points : null);
       expect(each(s => ({
-        isSoft: softHooks.isSoft?.(s) ?? false,
-        bulbOf: softHooks.bulbOf?.(s) ?? null,
-        maskOf: (m => (m ? { rect: m.rect, darkness: m.darkness, texture: [m.texture.width, m.texture.height] } : null))(softHooks.maskOf?.(s)),
-        hardShapeOf: (h => (h ? { points: pointCount(h), bounds: boundsOf(h), isDrawnShape: h === s.shape.points } : null))(softHooks.hardShapeOf?.(s)),
-        shadowTintOf: softHooks.shadowTintOf?.(s) ?? null,
-        lowShadowTest: softHooks.lowShadowTest?.(s) ?? null
+        isSoft: maskService().isSoft(s),
+        bulbOf: maskService().bulbOf(s),
+        hardShapeOf: (h => (h ? { points: pointCount(h), bounds: boundsOf(h), isDrawnShape: h === s.shape.points } : null))(kept(s)),
+        shadowTintOf: maskService().shadowTintOf(s),
+        lowShadowTest: maskService().lowShadowTest(s)
       }))).toMatchSnapshot();
+    });
+    test("the hard shape of a light drawn as Foundry cut it is its drawn shape", () => {
+      for (const s of Object.values(sources)) if (!s.penumbra?.hardShape) expect(describeLight(s).hardShape).toBe(s.shape);
     });
   });
 
@@ -333,17 +338,16 @@ export function lightReaderTests(mode = "on") {
       expect(bounceX.tintEmitters().map(e => ({ key: e.key, kind: e.kind, tint: plain(e.tint) }))).toMatchSnapshot();
     });
     test("what the plan takes from each emitter: the lit area, its circle, its bright and dim zones", () => {
-      const asked = { hardShapeOf: [], lowShadowTest: [] };
+      const asked = { lowShadowTest: [] };
       const spies = SOFT ? [
-        vi.spyOn(softHooks, "hardShapeOf").mockImplementation(s => { asked.hardShapeOf.push(s.object.id); return soft._test.stateOf(s)?.hardShape?.points ?? null; }),
-        vi.spyOn(softHooks, "lowShadowTest").mockImplementation(s => { asked.lowShadowTest.push(s.object.id); return null; })
+        vi.spyOn(maskService(), "lowShadowTest").mockImplementation(s => { asked.lowShadowTest.push(s.object.id); return null; })
       ] : [];
       try { bounce._simple.rebuildSimple(); }
       finally { for (const s of spies) s.mockRestore(); }
       const entries = bounce._simple.simpleState.entries ?? bounce._simple.simpleState.targets ?? [];
       const byLight = {};
       for (const e of entries) (byLight[e.light] ??= []).push({ own: plain(e.own ?? null), near: e.near, isTint: !!e.isTint, share: round(e.share), lift: round(e.lift), tint: plain(e.tint) });
-      expect({ asked: { hardShapeOf: [...new Set(asked.hardShapeOf)].sort(), lowShadowTest: [...new Set(asked.lowShadowTest)].sort() }, byLight }).toMatchSnapshot();
+      expect({ asked: { lowShadowTest: [...new Set(asked.lowShadowTest)].sort() }, byLight }).toMatchSnapshot();
     });
     test("where a directional light lands: from the placeable's direction, the source's shape unread", () => {
       const e = bounceX.emitters().find(x => x.kind === "directional");

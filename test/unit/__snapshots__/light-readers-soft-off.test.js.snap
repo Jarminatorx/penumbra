@@ -43,7 +43,6 @@ exports[`Bounce > the emitters: one per light with Bounce on, by kind 1`] = `
 exports[`Bounce > what the plan takes from each emitter: the lit area, its circle, its bright and dim zones 1`] = `
 {
   "asked": {
-    "hardShapeOf": [],
     "lowShadowTest": [],
   },
   "byLight": {
@@ -278,49 +277,6 @@ exports[`Volumetrics > the key that rebuilds each light's volume 1`] = `
 }
 `;
 
-exports[`softHooks > the slots filled 1`] = `
-[
-  "inLowWallShadow",
-]
-`;
-
-exports[`softHooks > what each slot answers for each light; an empty slot answers as its callers write it 1`] = `
-{
-  "directional": {
-    "bulbOf": null,
-    "hardShapeOf": null,
-    "isSoft": false,
-    "lowShadowTest": null,
-    "maskOf": null,
-    "shadowTintOf": null,
-  },
-  "elevated": {
-    "bulbOf": null,
-    "hardShapeOf": null,
-    "isSoft": false,
-    "lowShadowTest": null,
-    "maskOf": null,
-    "shadowTintOf": null,
-  },
-  "point": {
-    "bulbOf": null,
-    "hardShapeOf": null,
-    "isSoft": false,
-    "lowShadowTest": null,
-    "maskOf": null,
-    "shadowTintOf": null,
-  },
-  "spot": {
-    "bulbOf": null,
-    "hardShapeOf": null,
-    "isSoft": false,
-    "lowShadowTest": null,
-    "maskOf": null,
-    "shadowTintOf": null,
-  },
-}
-`;
-
 exports[`the kinds > each layer's shader: the patches it carries 1`] = `
 {
   "directional": {
@@ -454,6 +410,7 @@ exports[`the kinds > the descriptor Penumbra keeps on each source 1`] = `
 {
   "directional": [
     "goboBase",
+    "hardShape",
     "kind",
     "lowShadows",
     "reach",
@@ -463,6 +420,7 @@ exports[`the kinds > the descriptor Penumbra keeps on each source 1`] = `
   "point": null,
   "spot": [
     "goboBase",
+    "hardShape",
     "kind",
     "lowShadows",
     "reach",
@@ -474,9 +432,7 @@ exports[`the kinds > the descriptor Penumbra keeps on each source 1`] = `
 exports[`the kinds > the expando names each light carries: on its placeable, its source and its source class 1`] = `
 {
   "directional": {
-    "class": [
-      "penumbraFinishesShapes",
-    ],
+    "class": [],
     "placeable": [],
     "source": [],
   },
@@ -491,9 +447,7 @@ exports[`the kinds > the expando names each light carries: on its placeable, its
     "source": [],
   },
   "spot": {
-    "class": [
-      "penumbraFinishesShapes",
-    ],
+    "class": [],
     "placeable": [],
     "source": [],
   },
@@ -567,7 +521,7 @@ exports[`the kinds > what the placeable expandos hold 1`] = `
 exports[`the kinds > what the source expandos hold 1`] = `
 {
   "directional": {
-    "finishesShapes": true,
+    "finishesShapes": null,
     "goboBase": [
       "L",
       "dir",
@@ -609,7 +563,7 @@ exports[`the kinds > what the source expandos hold 1`] = `
     "sizeUnit": "px",
   },
   "spot": {
-    "finishesShapes": true,
+    "finishesShapes": null,
     "goboBase": [
       "L",
       "frame",
@@ -639,6 +593,39 @@ exports[`the kinds > what the source expandos hold 1`] = `
     "reach": null,
     "segments": null,
     "sizeUnit": "px",
+  },
+}
+`;
+
+exports[`the mask service > what the service answers for each light, and the hard shape kept beside a wider one 1`] = `
+{
+  "directional": {
+    "bulbOf": null,
+    "hardShapeOf": null,
+    "isSoft": false,
+    "lowShadowTest": null,
+    "shadowTintOf": "",
+  },
+  "elevated": {
+    "bulbOf": null,
+    "hardShapeOf": null,
+    "isSoft": false,
+    "lowShadowTest": null,
+    "shadowTintOf": "",
+  },
+  "point": {
+    "bulbOf": null,
+    "hardShapeOf": null,
+    "isSoft": false,
+    "lowShadowTest": null,
+    "shadowTintOf": "",
+  },
+  "spot": {
+    "bulbOf": null,
+    "hardShapeOf": null,
+    "isSoft": false,
+    "lowShadowTest": null,
+    "shadowTintOf": "",
   },
 }
 `;

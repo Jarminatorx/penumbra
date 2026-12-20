@@ -9,8 +9,6 @@
  *   standalone modules won't be.
  * - libWrapper-or-plain wrapping.
  * - lightKind(doc): what an Ambient Light is to Penumbra.
- * - softHooks: Soft Shadows registers finishShapes here, so Spot and
- *   Directional can soften their sources without importing it.
  *
  * Terms (shared across heightmap-elevation, slow-doors and penumbra):
  *   Wall = WallDocument (persisted). Edge = canvas.edges entry (client-local).

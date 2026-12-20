@@ -6,7 +6,8 @@ import { setKindState } from "../../scripts/light/descriptor.js";
 import { running } from "../../scripts/host/settings.js";
 import { L, sceneWalls, raySweep } from "../bounce-scene.mjs";
 import { DEFAULT_SPREAD } from "../../scripts/bounce-simple.js";
-import { softHooks, installSettingsPreview, lightBlend } from "../../scripts/shared.js";
+import { installSettingsPreview, lightBlend } from "../../scripts/shared.js";
+import { provideMaskService } from "../../scripts/light/mask-service.js";
 import { installEdgeClock } from "../../scripts/host/edge-clock.js";
 import { isOpenDoor } from "../../scripts/host/occluders.js";
 import { modulesWith, wallProfileStub } from "./wall-profile-stub.js";
@@ -452,20 +453,20 @@ describe("planned and drawn", () => {
 // 0.52.0: Shadow Tint. A light's tint (through Soft Shadows' config: here a stand-in reading its flag) fills, look
 // only, where it reaches: the directional light's areas, the lamp within its radius round walls. Not lit for the rules.
 describe("shadow tint", () => {
-  let st;
+  let st, withdrawMasks;
   beforeAll(async () => {
     st = bounce._simple.simpleState;
     const box = { children: [], addChild(m) { if (m.parent) m.parent.removeChild(m); this.children.push(m); m.parent = this; return m; }, removeChild(m) { this.children = this.children.filter(c => c !== m); m.parent = null; } };
     canvas.effects.illumination = { lights: box };
     canvas.scene.walls = walls().map((w, i) => ({ id: `w${i}`, door: w.kind === "door" || w.kind === "open" ? 1 : 0, c: [w.ax, w.ay, w.bx, w.by] }));
-    softHooks.shadowTintOf = src => src?.object?.document?.flags?.penumbra?.shadows?.tint ?? "";
+    withdrawMasks = provideMaskService({ isSoft: () => false, bulbOf: () => null, lowShadowTest: () => null, shadowTintOf: src => src?.object?.document?.flags?.penumbra?.shadows?.tint ?? "" });
     lampDoc.flags.penumbra.bounce = { on: false };
     lampDoc.flags.penumbra.shadows = { tint: "#336699" };
     canvas.effects.lightSources.set("AmbientLight.lamp", lamp.lightSource);
     api.refresh();
   });
   afterAll(async () => {
-    softHooks.shadowTintOf = null;
+    withdrawMasks();
     delete canvas.effects.illumination; delete canvas.scene.walls;
   });
   test("shadow tint: a lamp (Bounce off for it) fills where it reaches, its colour as lift and hue, within its radius", () => {

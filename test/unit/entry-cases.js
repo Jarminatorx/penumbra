@@ -169,9 +169,10 @@ export function entryTests(mode = "on") {
     test("Soft Shadows patched PointLightSource", () => {
       expect(PointLightSource.prototype.initialize).not.toBe(original.pls);
     });
-    test("Soft Shadows registered its finishShapes hook for Spot and Directional", async () => {
-      const { softHooks } = await import("../../scripts/shared.js");
-      expect(softHooks.finishShapes).toBeTypeOf("function");
+    test("Soft Shadows provided the mask service", async () => {
+      const { provideMaskService } = await import("../../scripts/light/mask-service.js");
+      const second = { isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", lowShadowTest: () => null };
+      expect(() => provideMaskService(second)).toThrow("a provider is already registered");
     });
     if (OFF) {
       test("spot off: AmbientLight not patched", () => {

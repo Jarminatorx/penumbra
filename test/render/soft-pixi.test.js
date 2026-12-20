@@ -472,12 +472,14 @@ beforeAll(async () => {
         canvas.interface = keep.iface; canvas.lighting = keep.lighting; game.user = keep.gm;
         src.object = keepObj;
       }
-      // Penumbra's own light types go through the hook (softHooks.finishShapes)
+      // Penumbra's own light types finish their shapes through light/shape-finish.js
       // and the protocol: a spotlight-like source clipped to a pool, with its own
       // potential; a directional-like source with a bulb far away.
       {
-        const { softHooks } = await pageImport("http://t/scripts/shared.js");
-        out.hook = typeof softHooks.finishShapes === "function";
+        const { finishShapes } = await pageImport("http://t/scripts/light/shape-finish.js");
+        const { provideMaskService } = await pageImport("http://t/scripts/light/mask-service.js");
+        try { provideMaskService({ isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", lowShadowTest: () => null }); }
+        catch (err) { out.hook = String(err.message).includes("a provider is already registered"); }
         const Base = foundry.canvas.sources.PointLightSource;
         // Pool: the box x ∈ [-150, 150], y ∈ [0, 400] (around a light at (0, 200)).
         const clipBox = flat => { const out = []; for (let i = 0; i < flat.length; i += 2) out.push(Math.max(-150, Math.min(150, flat[i])), Math.max(0, Math.min(400, flat[i + 1]))); return out; };
@@ -495,9 +497,8 @@ beforeAll(async () => {
             lit: [-400, -300, 400, -300, 400, 300, -400, 300], detect: "hard", hull: true, skipBounds: true, followView: follow })
         });
         class SpotLike extends Base {
-          static penumbraFinishesShapes = true;
           constructor(...args) { super(...args); descriptorOf(this).kind = "spotlike"; }
-          _createShapes() { super._createShapes(); this.shape.points = clipBox(this.shape.points); softHooks.finishShapes?.(this); }
+          _createShapes() { super._createShapes(); this.shape.points = clipBox(this.shape.points); finishShapes(this); }
         }
         const sp = new SpotLike({ sourceId: "AmbientLight.spotlike" });
         sp.initialize({ x: 0, y: 200, bright: 300, dim: 300, walls: true, angle: 360, disabled: false });
@@ -525,9 +526,8 @@ beforeAll(async () => {
         let follow = false;
         const rectD = [-400, -300, 800, 600];
         class DirLike extends Base {
-          static penumbraFinishesShapes = true;
           constructor(...args) { super(...args); descriptorOf(this).kind = "dirlike"; }
-          _createShapes() { super._createShapes(); softHooks.finishShapes?.(this); }
+          _createShapes() { super._createShapes(); finishShapes(this); }
         }
         settleEdges();   // the walls set up so far are the scene's static walls
         const dl = new DirLike({ sourceId: "AmbientLight.dirlike" });
@@ -703,15 +703,14 @@ beforeAll(async () => {
         // 0.52.9: a token whose eyes clear a low wall's shadow is drawn into vision by its picture's alpha (a round
         // token: seen inside its circle, not in its square's corners), mirrored as its mesh is.
         {
-          const { softHooks } = await pageImport("http://t/scripts/shared.js");
           const g = new PIXI.Graphics().beginFill(0xffffff).drawCircle(32, 32, 32).endFill();
           const tex = canvas.app.renderer.generateTexture(g, { region: new PIXI.Rectangle(0, 0, 64, 64) });
           const sprite = new PIXI.Sprite(tex);
           sprite.anchor.set(0.5); sprite.position.set(200, 0); sprite.scale.set(-100 / 64, 100 / 64);
-          const keepTokens = canvas.tokens, keepHook = softHooks.inLowWallShadow;
+          const keepTokens = canvas.tokens;
           canvas.tokens = { placeables: [{ document: { x: 150, y: -50, width: 1, height: 1, elevation: 0, testHeight: 6 }, w: 100, h: 100, mesh: sprite }] };
-          softHooks.inLowWallShadow = (h, x, y, z) => (z === undefined ? true : z < 5);
-          const fake = { penumbra: { kind: "dirlike", reach: null, lowShadows: [{}], segments: null, goboBase: null } };
+          const low = { count: 1, test: (x, y, z) => (z === undefined ? true : z < 5) };
+          const fake = { penumbra: { kind: "dirlike", hardShape: null, reach: null, lowShadows: low, segments: null, goboBase: null } };
           fake[soft._test.KEY] = { detectShape: { contains: () => true } };
           const corners = soft._test.tokenPictureCorners(canvas.tokens.placeables[0]);
           soft._test.revealEyes([fake]);
@@ -719,10 +718,10 @@ beforeAll(async () => {
           const p4 = canvas.app.renderer.extract.pixels(rtv);
           const v = (x, y) => +(p4[(Math.floor((y - y0) * W / span) * W + Math.floor((x - x0) * W / span)) * 4] / 255).toFixed(2);
           out.reveal = { middle: v(200, 0), corner: v(156, -44), corners: corners?.map(Math.round), n: soft._test.softVision.revealed };
-          softHooks.inLowWallShadow = (h, x, y, z) => true;   // its eyes back under the shadow: gone
+          low.test = () => true;   // its eyes back under the shadow: gone
           soft._test.revealEyes([fake]);
           out.reveal.after = soft._test.softVision.revealed;
-          canvas.tokens = keepTokens; softHooks.inLowWallShadow = keepHook;
+          canvas.tokens = keepTokens;
         }
         src.data.vision = true;
         out.softVision.visionLight = soft._test.syncSoftVision(vision);
@@ -916,7 +915,7 @@ test("v14 edge id \"wall.<id>\" → Wall → Wall Profile's getWallBounds: hangi
   expect(h.wall.kind).toMatch(/hanging/);
 });
 
-test("Soft Shadows registered softHooks.finishShapes", () => {
+test("Soft Shadows provided the mask service", () => {
   expect(result.hook).toBeTruthy();
 });
 

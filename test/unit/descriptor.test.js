@@ -1,12 +1,12 @@
 import { expect, test } from "vitest";
 import { describeLight, descriptorOf, kindState, recordKind, setKindState } from "../../scripts/light/descriptor.js";
 
-const FIELDS = ["kind", "sizeUnit", "state", "reach", "lowShadows", "segments", "goboBase", "softSpec", "clipShape", "pool", "potential", "potentialUniforms"];
+const FIELDS = ["kind", "sizeUnit", "state", "hardShape", "reach", "lowShadows", "segments", "goboBase", "softSpec", "clipShape", "pool", "potential", "potentialUniforms"];
 
 test("a source no kind has claimed is a point light, every field present", () => {
   const light = describeLight({});
   expect(Object.keys(light)).toStrictEqual(FIELDS);
-  expect(light).toMatchObject({ kind: "point", sizeUnit: "px", state: null, softSpec: null, clipShape: null, pool: null, potential: null, potentialUniforms: null });
+  expect(light).toMatchObject({ kind: "point", sizeUnit: "px", state: null, hardShape: null, softSpec: null, clipShape: null, pool: null, potential: null, potentialUniforms: null });
 });
 
 test("a kind's source reads its definition and its placeable's state", () => {
@@ -21,6 +21,14 @@ test("a kind's source reads its definition and its placeable's state", () => {
   expect(light.softSpec("b", "c")).toStrictEqual({ base: "b", cfg: "c", x: 7 });
   expect(light.potentialUniforms()).toStrictEqual({ at: 7 });
   expect(light.pool()).toBeNull();
+});
+
+test("the hard shape: the one kept beside a wider drawn shape, else the drawn shape", () => {
+  const drawn = { points: [0, 0, 9, 0, 0, 9] }, hard = { points: [0, 0, 1, 0, 0, 1] };
+  expect(describeLight({ shape: drawn }).hardShape).toBe(drawn);
+  const widened = { shape: drawn };
+  descriptorOf(widened).hardShape = hard;
+  expect(describeLight(widened).hardShape).toBe(hard);
 });
 
 test("a source naming a kind nobody registered is refused", () => {

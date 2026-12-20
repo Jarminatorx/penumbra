@@ -22,8 +22,9 @@
 
 import { FLAGS } from "./core/flag-schema.js";
 import { describeLight, kindState } from "./light/descriptor.js";
+import { maskService } from "./light/mask-service.js";
 import { flagChanged, flagField, flagPrefix, readFlag } from "./host/flags.js";
-import { MODULE_ID, makeLogger, wrapPath, lightKind, kindInForce, isGlobalLight, emits, sourceRadius, softHooks, quality, debugOn, isLookOnly, previewedSetting, liveSwitch, lightBlend, makeCompanion, placeCompanion, brightnessScale, pxPerUnit, spanCover, errorOnce, destroyOnce } from "./shared.js";
+import { MODULE_ID, makeLogger, wrapPath, lightKind, kindInForce, isGlobalLight, emits, sourceRadius, quality, debugOn, isLookOnly, previewedSetting, liveSwitch, lightBlend, makeCompanion, placeCompanion, brightnessScale, pxPerUnit, spanCover, errorOnce, destroyOnce } from "./shared.js";
 import * as geo from "./core/bounce-geometry.js";
 import { HEIGHT_EPS } from "./core/span-cover.js";
 import { parallelLitPolygon } from "./core/directional-geometry.js";
@@ -253,7 +254,6 @@ function lightWalls() {
  * tint }: any light (Bounce on or off for it), its preview winning, as emitters().
  */
 function tintEmitters() {
-  if (typeof softHooks.shadowTintOf !== "function") return [];
   const byKey = new Map();
   for (const source of canvas.effects?.lightSources?.values?.() ?? []) {
     if (!source) continue;
@@ -267,7 +267,7 @@ function tintEmitters() {
   for (const e of byKey.values()) {
     const { doc, source, light } = e;
     if (!emits(source) || doc.hidden) continue;
-    const t = tintLift(softHooks.shadowTintOf(source));
+    const t = tintLift(maskService().shadowTintOf(source));
     if (!t) continue;
     const kind = doc.documentName === "Token" ? "token" : kindInForce(doc);
     if (kind === "target" || (kind === "directional" && !kindState(light, "directional"))) continue;
@@ -462,7 +462,7 @@ export function init() {
     if (lightKind(doc) === "directional" && isOrbiting(doc) && !this.isPreview) schedule(orbitThrottle());
     else if (lightKind(doc) === "directional" || bounceFlags(doc).on) schedule();
     // Shadow Tint: a tinted light (or one that was) plans again.
-    else if (softHooks.shadowTintOf?.(this.lightSource) || simpleState.tintLights?.has(`AmbientLight.${doc.id}`)) schedule();
+    else if ((this.lightSource && maskService().shadowTintOf(this.lightSource)) || simpleState.tintLights?.has(`AmbientLight.${doc.id}`)) schedule();
     return out;
   }, path => console.error(`${MODULE_ID} | bounce | can't patch ${path}: not found`));
   Hooks.on("canvasReady", () => schedule());
@@ -494,7 +494,7 @@ export function init() {
   // Token lights: they move with their token (when the world's "Token lights bounce" is on).
   const tokenLit = t => { const l = t?.document?.light; return !!l && ((Number(l.dim) || 0) > 0 || (Number(l.bright) || 0) > 0); };
   const tokensOn = () => kindBounces("token");
-  const tokenTinted = t => !!softHooks.shadowTintOf?.(t?.light ?? t?.lightSource ?? { object: t }) || simpleState.tintLights?.has(`Token.${t?.document?.id}`);
+  const tokenTinted = t => !!maskService().shadowTintOf(t?.light ?? t?.lightSource ?? { object: t }) || simpleState.tintLights?.has(`Token.${t?.document?.id}`);
   Hooks.on("refreshToken", (token, flags) => {
     if ((!tokensOn() || !tokenLit(token)) && !tokenTinted(token)) return;
     if (!flags || flags.refreshPosition || flags.refreshElevation || flags.refreshState) schedule();
@@ -621,7 +621,7 @@ function rebuildSimple() {
         // Kept while the light and walls stay the same, so a moving lamp doesn't replan it every frame.
         lit = directionalLit(e, { stale: wallsBusyFor() > 0 }) ?? [];
       } else {
-        const hard = softHooks.hardShapeOf?.(e.source) ?? e.source.shape?.points;
+        const hard = describeLight(e.source).hardShape?.points;
         if (!(hard?.length >= 6)) continue;
         lit = [[...hard]];
         const d = e.source.data ?? {};
@@ -635,7 +635,7 @@ function rebuildSimple() {
       // 0.53.5: a lamp's or spotlight's short-wall shadows aren't lit ground (its hard shape goes over short walls):
       // Spread then fades the lift into them from their edges, and the lit share counts them out. A directional
       // light's lit area already leaves them out.
-      if (e.kind !== "directional") unlitShadows(simpleState.grid, litC, softHooks.lowShadowTest?.(e.source));
+      if (e.kind !== "directional") unlitShadows(simpleState.grid, litC, maskService().lowShadowTest(e.source));
       tm.lit += performance.now() - tk; tk = performance.now();
       // This light's own reach map, at its Spread, out to where it's as good as nothing (8 halvings).
       const half = REACH.half * g * spreadOf(cfg);
@@ -671,7 +671,7 @@ function rebuildSimple() {
         const d = e.source.data ?? {};
         const r = sourceRadius(e.source);
         if (!(r > 0)) continue;
-        const hard = softHooks.hardShapeOf?.(e.source) ?? e.source.shape?.points;
+        const hard = describeLight(e.source).hardShape?.points;
         const litC = hard?.length >= 6 ? litCells(simpleState.grid, [[...hard]]) : null;
         // A spotlight: only its beam's pool (its range covered the whole map).
         const mask = describeLight(e.source).pool ? poolMask(simpleState.grid, e.source, d.x, d.y, r) : null;
@@ -733,7 +733,7 @@ function poolMask(grid, source, x, y, r) {
 }
 
 /** A light's Spread (its own, else the scene's / world's): 0.1 to 3. */
-/** Clear the lit cells whose middle is in a light's short-wall shadow (test(x, y): softHooks.lowShadowTest). */
+/** Clear the lit cells whose middle is in a light's short-wall shadow (test(x, y): the mask service's lowShadowTest). */
 export function unlitShadows(grid, litC, test) {
   if (!test || !litC) return 0;
   const { rect, cell, w, h } = grid;

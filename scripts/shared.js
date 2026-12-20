@@ -11,6 +11,5 @@ export { qualityLevel, quality } from "./host/quality.js";
 export { makeLogger } from "./host/log.js";
 export { wrapPath } from "./host/wrap.js";
 export { dropLightSource, lightKind, kindInForce, isGlobalLight, emits, sourceRadius, lightLabels, numberedName, pairedNumber, renamedFor, visualized, setVisualized, stashRadius, restoreRadius } from "./host/lights.js";
-export { softHooks } from "./host/soft-hooks.js";
 export { pxPerUnit, viewTransform } from "./host/canvas.js";
 export { errorOnce } from "./core/report.js";

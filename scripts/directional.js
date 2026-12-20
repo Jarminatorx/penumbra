@@ -41,11 +41,12 @@
 import { projMap, applyProjection, isAnimated, PATTERN_SQUARES } from "./projection.js";
 import { registerKind, isKindSource, replaceShapePoints } from "./light/kinds/base.js";
 import { kindState, descriptorOf, describeLight } from "./light/descriptor.js";
+import { maskService } from "./light/mask-service.js";
 import { goboValues, directionalGoboFrame } from "./gobo.js";
 import { parallelLitPolygon } from "./core/directional-geometry.js";
 import { FLAGS } from "./core/flag-schema.js";
 import { flagChanged, flagData, flagField, incomingFlag, readFlag, setIncomingFlag } from "./host/flags.js";
-import { MODULE_ID, makeLogger, wrapPath, pxPerUnit, softHooks, lightKind, sourceRadius, numberedName, renamedFor, visualized, stashRadius, restoreRadius, quality, debugOn, spanCover } from "./shared.js";
+import { MODULE_ID, makeLogger, wrapPath, pxPerUnit, lightKind, sourceRadius, numberedName, renamedFor, visualized, stashRadius, restoreRadius, quality, debugOn, spanCover } from "./shared.js";
 import { peelLight, unpeelLight, placeIcon } from "./light/control-icon.js";
 import { edgeBounds, floorOf, lightEdgeBounds } from "./host/heights.js";
 import { occluders } from "./host/occluders.js";
@@ -239,7 +240,7 @@ function parallelShape(source) {
     try {
       const t0 = performance.now();
       const levelEdges = source.level?.edges ?? canvas.edges;
-      const soft = softHooks.isSoft?.(source) ?? false;
+      const soft = maskService().isSoft(source);
       const { segments, from } = collectSegments(source.shape, dir.toLight, levelEdges, { heightEdges: !soft, floor: levelBase(source) });
       const lit = parallelLitPolygon(canvas.dimensions.sceneRect, dir.toLight, segments);
       replaceShapePoints(source.shape, lit);
@@ -248,7 +249,8 @@ function parallelShape(source) {
       const own = descriptorOf(source);
       own.reach = soft ? reachPolygon(source, dir, levelEdges, lit) : null;
       // 0.52.4: low walls' own short shadows (from the light's direction), left out of what counts as lit.
-      own.lowShadows = soft ? lowWallShadows(source, dir, levelEdges) : null;
+      const holes = soft ? lowWallShadows(source, dir, levelEdges) : null;
+      own.lowShadows = holes?.length ? { count: holes.length, test: (x, y, z) => inLowWallShadow(holes, x, y, z) } : null;
       own.segments = segments;
       if (debug) {
         const canvasCount = from === "sweep" ? ` canvas=${collectSegmentsFromCanvasCount(dir.toLight, levelEdges)}` : "";
@@ -323,7 +325,7 @@ const reachCache = new WeakMap();
 
 function reachPolygon(source, dir, levelEdges, lit) {
   const C = globalThis.ClipperLib;
-  const deg = Math.max(0, Number(softHooks.bulbOf?.(source)?.deg) || 0);
+  const deg = Math.max(0, Number(maskService().bulbOf(source)?.deg) || 0);
   if (!C || !(lit?.length >= 6)) return null;
   // Only walls as tall as the sky stop it here. A wall with a top (Wall Profile) casts a finite shadow, which
   // Soft Shadows' mask draws; counted here it cut what tokens see off in a long strip behind it, out to the scene's
@@ -396,7 +398,7 @@ function lowWallShadows(source, dir, levelEdges) {
  * shadow's top there (and above its bottom, under a raised wall): a token whose eyes clear the shadow is lit. Without
  * z: anywhere in its footprint on the floor.
  */
-export function inLowWallShadow(holes, x, y, z) {
+function inLowWallShadow(holes, x, y, z) {
   for (const h of holes ?? []) {
     const { q, box } = h;
     if (x < box[0] || x > box[2] || y < box[1] || y > box[3]) continue;
@@ -434,7 +436,6 @@ export const isActive = () => active;
 
 /** The feature is on for this world: install everything (called during init). */
 export function init() {
-  softHooks.inLowWallShadow = inLowWallShadow;
   debug = debugOn();
   Hooks.on("penumbraDebug", v => { debug = v; if (active) refreshAllMarks(); });
   const P = "foundry.canvas.placeables.AmbientLight.prototype";
