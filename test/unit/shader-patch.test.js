@@ -195,10 +195,10 @@ describe("the class each deriver builds", () => {
     }
   });
 
-  test("the spot's default uniforms share their arrays between shaders; the mask's and the projection's are new each time", () => {
+  test("default uniforms hold new arrays for each shader", () => {
     const Spot = m.spot.spotShaderFor(shaderClass("A", SOURCES["GLSL 100"]));
-    expect(Spot.defaultUniforms.spotLight).toBe(Spot.defaultUniforms.spotLight);
-    expect(Spot.defaultUniforms.spotLight).toBe(m.spot.SPOT_UNIFORMS.spotLight);
+    expect(Spot.defaultUniforms.spotLight).toStrictEqual([0, 0, 1]);
+    expect(Spot.defaultUniforms.spotLight).not.toBe(Spot.defaultUniforms.spotLight);
     expect(Spot.defaultUniforms.pnProjA).not.toBe(Spot.defaultUniforms.pnProjA);
     const Mask = m.soft.maskShaderFor(shaderClass("B", SOURCES["GLSL 100"]));
     expect(Mask.defaultUniforms.penumbraRect).not.toBe(Mask.defaultUniforms.penumbraRect);

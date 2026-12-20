@@ -227,7 +227,7 @@ export function spotPool(v, px, py) {
   return ss(v.spotCosOuter, v.spotCosInner, c) * (1 - ss(0.9 * v.spotRange, v.spotRange, Math.hypot(px, py)));
 }
 
-const SPOT_UNIFORMS = {
+const SPOT_UNIFORMS = () => ({
   spotEnabled: 0,
   spotLight: [0, 0, 1],
   spotAxis: [0, 0, -1],
@@ -237,7 +237,7 @@ const SPOT_UNIFORMS = {
   spotFalloff: 0,
   spotTargetDist: 1,
   spotRange: 1
-};
+});
 
 /**
  * Insert SPOT_GLSL before main() and scale the output at the end of main().
@@ -298,12 +298,12 @@ function spotShaderFor(Base) {
             const out = super._createFragmentShader(...args);
             return injectSpot(projectSource(out)) ?? out;
           }
-          static get defaultUniforms() { return { ...(super.defaultUniforms ?? {}), ...SPOT_UNIFORMS, ...PROJ_UNIFORMS() }; }
+          static get defaultUniforms() { return { ...(super.defaultUniforms ?? {}), ...SPOT_UNIFORMS(), ...PROJ_UNIFORMS() }; }
         }
         : class extends Base {
           static penumbraSpot = true;
           static fragmentShader = frag;
-          static get defaultUniforms() { return { ...(super.defaultUniforms ?? {}), ...SPOT_UNIFORMS, ...PROJ_UNIFORMS() }; }
+          static get defaultUniforms() { return { ...(super.defaultUniforms ?? {}), ...SPOT_UNIFORMS(), ...PROJ_UNIFORMS() }; }
         };
       Object.defineProperty(cls, "name", { value: name });
       Derived = cls;
@@ -388,7 +388,7 @@ float penumbraPotential(vec2 uv) {
   return penumbraSpot(uv);
 }
 `,
-  uniforms: SPOT_UNIFORMS
+  get uniforms() { return SPOT_UNIFORMS(); }
 };
 
 /** "on" | "partial" | "off" | "none": whether the source's shaders are patched. */
