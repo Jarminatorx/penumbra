@@ -51,7 +51,7 @@
 import { spotGeometry, clipConvex } from "./core/spot-geometry.js";
 import { FLAGS } from "./core/flag-schema.js";
 import { flagChanged, flagData, flagField, ownFlags, readFlag } from "./host/flags.js";
-import { MODULE_ID, makeLogger, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, pairedNumber, renamedFor, visualized, stashRadius, restoreRadius, debugOn, quality, dropLightSource } from "./shared.js";
+import { MODULE_ID, makeLogger, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, pairedNumber, renamedFor, visualized, stashRadius, restoreRadius, debugOn, quality, dropLightSource, errorOnce } from "./shared.js";
 import { within, worldPos, lightHandles, peelLight, unpeelLight, placeIcon, removeIcon, hiddenByPeel } from "./light/control-icon.js";
 import { projMap, poolFrame, isAnimated } from "./projection.js";
 import { goboValues, zoomFrame, slideFrame } from "./gobo.js";
@@ -444,7 +444,7 @@ function getSourceClass() {
     _updateCommonUniforms(shader, ...rest) {
       super._updateCommonUniforms(shader, ...rest);
       try { applySpotUniforms(this, shader?.uniforms ? [shader] : undefined); }
-      catch (err) { console.error(`${MODULE_ID} | spot | failed to set spotlight uniforms`, err); }
+      catch (err) { errorOnce("spot.uniforms", "a spotlight's uniforms couldn't be set; it draws as a plain light", err); }
     }
 
     /**
@@ -458,7 +458,7 @@ function getSourceClass() {
         ensurePatched(this, layerId, mesh, SPOT_PATCHES);
         if (mesh?.shader?.uniforms) applySpotUniforms(this, [mesh.shader]);
       } catch (err) {
-        console.error(`${MODULE_ID} | spot | failed to set spotlight uniforms`, err);
+        errorOnce("spot.uniforms", "a spotlight's uniforms couldn't be set; it draws as a plain light", err);
       }
       return mesh;
     }

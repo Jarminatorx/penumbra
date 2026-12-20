@@ -8,6 +8,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { wallProfileStub } from "./wall-profile-stub.js";
 import { iconOf, markOf } from "../../scripts/light/control-icon.js";
+import { failures } from "../../scripts/core/report.js";
 
 const wallProfile = wallProfileStub();
 
@@ -203,6 +204,16 @@ export function spotMockTests(mode = "configure") {
     shared = await import("../../scripts/shared.js");
     [srcDoc, tgtDoc] = await api.createSpotlight();
     src = srcDoc.object; tgt = tgtDoc.object;
+  });
+
+  test("a failed uniform write is reported once, and listed for api.status()", () => {
+    const ls = src.lightSource, said = [], was = console.error;
+    const refusing = { uniforms: new Proxy({ spotEnabled: 0 }, { set(t, k, v) { if (String(k).startsWith("spot")) throw new Error("boom"); t[k] = v; return true; } }) };
+    console.error = (...a) => said.push(a);
+    try { ls._updateCommonUniforms(refusing); ls._updateCommonUniforms(refusing); }
+    finally { console.error = was; }
+    expect(said).toHaveLength(1);
+    expect(failures().map(f => f.key)).toContain("spot.uniforms");
   });
 
   describe("setup", () => {
