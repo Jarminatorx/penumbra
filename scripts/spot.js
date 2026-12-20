@@ -256,7 +256,7 @@ function injectSpot(src) {
   }
   if (close < 0) return null;
   let out = "gl_FragColor";
-  if (!src.includes("gl_FragColor")) {
+  if (/#version\s+300\s+es/.test(src) || !src.includes("gl_FragColor")) {
     const m = src.match(/out\s+(?:(?:highp|mediump|lowp)\s+)?vec4\s+(\w+)\s*;/);
     if (!m) return null;
     out = m[1];

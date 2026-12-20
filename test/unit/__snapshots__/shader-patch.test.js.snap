@@ -997,7 +997,7 @@ out vec4 fragColor;
 // was gl_FragColor
 «SPOT_GLSL»
 void main() { fragColor = vec4(1.0); 
-  gl_FragColor *= penumbraSpot(vUvs);
+  fragColor *= penumbraSpot(vUvs);
 }"
 `;
 
