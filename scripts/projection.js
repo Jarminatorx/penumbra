@@ -26,6 +26,7 @@
 export const PATTERN_SQUARES = 8;
 
 import { FX_WARP_GLSL, fxUniformsGlsl } from "../node_modules/panel-kit/fx.js";
+import { registerPatch, patchSource } from "./host/shader-patch.js";
 
 export const PROJ_UNIFORMS = () => ({
   pnProjOn: 0, pnProjA: new Float32Array([1, 0, 0, 1]), pnProjB: new Float32Array([0, 0]),
@@ -278,31 +279,16 @@ vec3 penumbraGobo(vec2 uv, float lit) {
  * projector, its edge softened by the blur). pnGoboOn: 0 off, else how strongly the image tints (0–1).
  * pnGoboFx: (blur 0-1, brightness 0-4). Only the lit part is coloured (PENUMBRA_SOFT: penumbraLit).
  * Appended at the end of main(), like Soft Shadows' mask: it reads vUvs, so it
- * never moves with a projected animation. Unchanged if the source doesn't look
- * as expected, or already has it.
+ * never moves with a projected animation.
  */
-export function injectGobo(src) {
-  if (typeof src !== "string" || src.includes("penumbraGobo") || !DECL.test(src)) return src;
-  const mainIdx = src.search(/void\s+main\s*\(\s*(?:void)?\s*\)\s*\{/);
-  if (mainIdx < 0) return src;
-  const open = src.indexOf("{", mainIdx);
-  let depth = 0, close = -1;
-  for (let i = open; i < src.length; i++) {
-    if (src[i] === "{") depth++;
-    else if (src[i] === "}" && --depth === 0) { close = i; break; }
-  }
-  if (close < 0) return src;
-  const es3 = /#version\s+300\s+es/.test(src);
-  let out = "gl_FragColor";
-  if (es3 || !src.includes("gl_FragColor")) {
-    const m = src.match(/out\s+(?:(?:highp|mediump|lowp)\s+)?vec4\s+(\w+)\s*;/);
-    if (!m) return src;
-    out = m[1];
-  }
-  const tex = es3 ? "texture" : "texture2D";
-  const glsl = goboGlsl(tex);
-  return `${src.slice(0, mainIdx)}${glsl}\n${src.slice(mainIdx, close)}\n#ifdef PENUMBRA_SOFT\n  ${out}.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));\n#else\n  ${out}.rgb *= penumbraGobo(vUvs, 1.0);\n#endif\n${src.slice(close)}`;
-}
+export const GOBO_PATCH = registerPatch({
+  id: "gobo",
+  uniforms: GOBO_UNIFORMS,
+  declare: ({ tex }) => goboGlsl(tex),
+  leave: ({ out }) => `#ifdef PENUMBRA_SOFT\n  ${out}.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));\n#else\n  ${out}.rgb *= penumbraGobo(vUvs, 1.0);\n#endif`
+});
+
+export const injectGobo = src => (typeof src === "string" && !src.includes("penumbraGobo") ? patchSource(src, [GOBO_PATCH]) ?? src : src);
 
 /** Foundry's fragment source with its animation projected and a gobo slot. */
 export const projectSource = src => injectGobo(projectUvs(src));
