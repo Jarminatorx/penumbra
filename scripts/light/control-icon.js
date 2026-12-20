@@ -31,6 +31,21 @@ export const ICON_SQUARES = { point: 0.85, spot: 1.7, directional: 0.85 };   // 
 const ICON_FILES = { point: "light-point.webp", spot: "light-spot.webp", directional: "light-directional.webp" };
 const iconTextures = new Map();
 
+const icons = new WeakMap(), iconKinds = new WeakMap(), marks = new WeakMap(), hiddenWas = new WeakMap(), ownHitAreas = new WeakMap();
+
+/** The icon sprite placeIcon gave a light, or null. */
+export const iconOf = light => icons.get(light) ?? null;
+/** The marker peelLight drew on a light, or null. */
+export const markOf = light => marks.get(light) ?? null;
+/** Whether the peel hid this display object. */
+export const hiddenByPeel = obj => hiddenWas.has(obj);
+function dropMark(light) {
+  const m = marks.get(light);
+  if (!m) return;
+  m.destroy();
+  marks.delete(light);
+}
+
 /** The texture for a light type's icon (loaded once; a sprite shows it once it arrives). */
 export function iconTexture(kind) {
   const file = ICON_FILES[kind];
@@ -61,18 +76,19 @@ function underControls(light, obj) {
 export function placeIcon(light, kind, { rotation = 0, at = null } = {}) {
   const texture = iconTexture(kind);
   if (!texture || !light || light.destroyed || typeof PIXI?.Sprite !== "function") return null;
-  let s = light._penumbraIcon;
+  let s = icons.get(light);
   if (!s || s.destroyed) {
     s = new PIXI.Sprite(texture);
     s.eventMode = "none";
     s.anchor?.set?.(0.5, 0.5);
-    light._penumbraIcon = s;
+    icons.set(light, s);
   }
   s.texture = texture;
-  s._penumbraKind = kind;
+  iconKinds.set(s, kind);
   underControls(light, s);
   // A marker (the altitude arc, a crosshair) sits over the icon, under the controls.
-  if (light._penumbraMark && !light._penumbraMark.destroyed) underControls(light, light._penumbraMark);
+  const mark = marks.get(light);
+  if (mark && !mark.destroyed) underControls(light, mark);
   const g = canvas.dimensions?.size ?? 100, lp = worldPos(light), p = at ?? light.document;
   s.position.set(p.x - lp.x, p.y - lp.y);
   s.width = s.height = g * (ICON_SQUARES[kind] ?? 0.85);
@@ -84,7 +100,10 @@ export function placeIcon(light, kind, { rotation = 0, at = null } = {}) {
 
 /** Take a light's icon away (a spotlight's target has none). */
 export function removeIcon(light) {
-  if (light?._penumbraIcon) { light._penumbraIcon.destroy(); light._penumbraIcon = null; }
+  const s = icons.get(light);
+  if (!s) return;
+  s.destroy();
+  icons.delete(light);
 }
 
 /**
@@ -125,8 +144,8 @@ function guardDragCopies() {
       if (!light?.document || light.destroyed || !isCarrierKind(lightKind(light.document))) continue;
       hideAround(light.field, light.controlIcon);
       for (const c of light.children ?? []) {
-        if (c === light.controls || c === light.field || c === light._penumbraMark || c === light._penumbraIcon || isTooltip(light, c)) continue;
-        if (!c._penumbraHidden) hideBit(c);
+        if (c === light.controls || c === light.field || c === marks.get(light) || c === icons.get(light) || isTooltip(light, c)) continue;
+        if (!hiddenWas.has(c)) hideBit(c);
       }
     } catch (err) { errorOnce("carrier.hide", "a carried light's controls couldn't be hidden; they show this frame", err); }
   }
@@ -177,7 +196,7 @@ export function lightHandles(light) {
   const found = [];
   const walk = (o, depth) => {
     for (const c of o.children ?? []) {
-      const mode = c._penumbraHidden ? c._penumbraWas?.eventMode : c.eventMode;
+      const mode = hiddenWas.has(c) ? hiddenWas.get(c).eventMode : c.eventMode;
       if (mode === "static" || mode === "dynamic") found.push(c);
       else if (depth < 3) walk(c, depth + 1);
     }
@@ -196,28 +215,26 @@ function isTooltip(light, c) {
 
 /** Hide a control bit for good: core may set `visible` again on hover or selection, never `renderable`. */
 function hideBit(obj) {
-  if (!obj._penumbraHidden) obj._penumbraWas = { visible: obj.visible, renderable: obj.renderable, eventMode: obj.eventMode };
+  if (!hiddenWas.has(obj)) hiddenWas.set(obj, { visible: obj.visible, renderable: obj.renderable, eventMode: obj.eventMode });
   obj.visible = false;
   obj.renderable = false;
   obj.eventMode = "none";
-  obj._penumbraHidden = true;
 }
 
 function showBit(obj) {
-  if (!obj._penumbraHidden) return;
-  const was = obj._penumbraWas ?? {};
+  const was = hiddenWas.get(obj);
+  if (!was) return;
   obj.visible = was.visible ?? true;
   obj.renderable = was.renderable ?? true;
   obj.eventMode = was.eventMode ?? "static";
-  obj._penumbraHidden = false;
-  delete obj._penumbraWas;
+  hiddenWas.delete(obj);
 }
 
 /** Everything under `root` except `keep` and the containers it sits in: hidden (outline, resize handle, radius ruler and its label…). */
 function hideAllBut(root, keep) {
   for (const child of root?.children ?? []) {
     if (child === keep) { showBit(child); continue; }
-    if (child === root._penumbraMark) continue;
+    if (child === marks.get(root)) continue;
     if (keep && within(child, keep)) { showBit(child); hideAllBut(child, keep); }
     else hideBit(child);
   }
@@ -265,19 +282,19 @@ export function peelLight(light, draw = null, options = {}) {
   for (const c of light.children ?? []) {
     // What's kept is shown again if an earlier pass hid it before it could be told apart (a drag copy's first frame,
     // before its controls or tooltip were set: hidden for good, the copy's icon, numbers and centre dot with them).
-    if (c === light.controls || c === light.field || c === light._penumbraMark || c === light._penumbraIcon || isTooltip(light, c)) { showBit(c); continue; }
+    if (c === light.controls || c === light.field || c === marks.get(light) || c === icons.get(light) || isTooltip(light, c)) { showBit(c); continue; }
     hideBit(c);
   }
   if (centre) setGrab(centre, draw ? options.grab : null);
   if (!draw) {
-    if (light._penumbraMark) { light._penumbraMark.destroy(); light._penumbraMark = null; }
+    dropMark(light);
     return;
   }
-  let m = light._penumbraMark;
+  let m = marks.get(light);
   if (!m || m.destroyed) {
     m = new PIXI.Graphics();
     m.eventMode = "none";
-    light._penumbraMark = m;
+    marks.set(light, m);
   }
   // Under the controls: core's centre dot is drawn over our marker and icon.
   underControls(light, m);
@@ -293,13 +310,13 @@ export function peelLight(light, draw = null, options = {}) {
 /** Give a handle a circular hit area of `radius` world px (null: put its own back). */
 function setGrab(handle, grab) {
   const radius = typeof grab === "number" ? grab : grab?.radius;
-  if (!("_penumbraHitArea" in handle)) {
+  if (!ownHitAreas.has(handle)) {
     if (!radius) return;
-    handle._penumbraHitArea = handle.hitArea ?? null;
+    ownHitAreas.set(handle, handle.hitArea ?? null);
   }
   if (!radius) {
-    handle.hitArea = handle._penumbraHitArea;
-    delete handle._penumbraHitArea;
+    handle.hitArea = ownHitAreas.get(handle);
+    ownHitAreas.delete(handle);
     return;
   }
   // hitArea is in the handle's own coordinates: world px over its scale relative to the stage.
@@ -342,9 +359,10 @@ export function unpeelLight(light) {
   for (const c of light.children ?? []) showBit(c);
   if (light.controls) showAll(light.controls);
   if (light.field) { light.field.visible = true; light.field.renderable = true; light.field.eventMode = "auto"; }
-  if (light._penumbraMark) { light._penumbraMark.destroy(); light._penumbraMark = null; }
+  dropMark(light);
   // An ordinary light again: the point light's icon (the hooks place it on its next refresh too).
-  if (light._penumbraIcon && light._penumbraIcon._penumbraKind !== "point") placeIcon(light, "point");
+  const icon = icons.get(light);
+  if (icon && iconKinds.get(icon) !== "point") placeIcon(light, "point");
 }
 
 /** A light's tint as a number (white when it has none). */
@@ -367,7 +385,7 @@ export function describeTree(obj, depth = 3) {
   bounds = [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)];
   return {
     cls: obj.constructor?.name, name: obj.name ?? null, visible: obj.visible, renderable: obj.renderable, eventMode: obj.eventMode,
-    x: Math.round(obj.x ?? 0), y: Math.round(obj.y ?? 0), bounds, hiddenByUs: !!obj._penumbraHidden,
+    x: Math.round(obj.x ?? 0), y: Math.round(obj.y ?? 0), bounds, hiddenByUs: hiddenWas.has(obj),
     children: depth > 0 ? (obj.children ?? []).map(c => describeTree(c, depth - 1)) : (obj.children?.length ?? 0)
   };
 }

@@ -7,6 +7,7 @@
 //   none:      shaders ignore both (only the draw-time swap can patch them)
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { wallProfileStub } from "./wall-profile-stub.js";
+import { iconOf, markOf } from "../../scripts/light/control-icon.js";
 
 const wallProfile = wallProfileStub();
 
@@ -289,7 +290,7 @@ export function spotMockTests(mode = "configure") {
     test("target circle hidden, move handle kept, crosshair added", () => {
       expect(tgt.field.visible).toBe(false);
       expect(tgt.moveHandle.visible).toBe(true);
-      expect(tgt._penumbraMark).toBeTruthy();
+      expect(markOf(tgt)).toBeTruthy();
     });
     describe("the source's icon (0.38)", () => {
       // The cone picture, its tip at the light, turned to point at the target (unturned it points down).
@@ -297,7 +298,7 @@ export function spotMockTests(mode = "configure") {
       beforeAll(() => {
         sd = src.document; td = tgt.document;
         toT = [td.x - sd.x, td.y - sd.y];
-        ic = src._penumbraIcon; want = Math.atan2(toT[1], toT[0]) - Math.PI / 2;
+        ic = iconOf(src); want = Math.atan2(toT[1], toT[0]) - Math.PI / 2;
       });
       test("source icon: the cone picture at the light, at 85%, pointing at the target", () => {
         expect(ic).toBeTruthy();
@@ -310,10 +311,10 @@ export function spotMockTests(mode = "configure") {
       });
       test("icon and marker under the light's controls (core's centre dot drawn over them)", () => {
         expect(src.children.indexOf(ic)).toBeLessThan(src.children.indexOf(src.controls));
-        expect(src.children.indexOf(src._penumbraMark)).toBeLessThan(src.children.indexOf(src.controls));
+        expect(src.children.indexOf(markOf(src))).toBeLessThan(src.children.indexOf(src.controls));
       });
       test("a target has no icon (its crosshair only)", () => {
-        expect(tgt._penumbraIcon).toBeFalsy();
+        expect(iconOf(tgt)).toBeFalsy();
       });
       test("markers grab their light (centre handles' hit area grown)", () => {
         expect(src.moveHandle.hitArea.radius).toBeGreaterThan(0);
@@ -331,8 +332,8 @@ export function spotMockTests(mode = "configure") {
         expect(src.moveHandle.hitArea.contains(...behind)).toBe(false);
       });
       test("markers at 75 % opacity", () => {
-        expect(src._penumbraMark.alpha).toBe(0.75);
-        expect(tgt._penumbraMark.alpha).toBe(0.75);
+        expect(markOf(src).alpha).toBe(0.75);
+        expect(markOf(tgt).alpha).toBe(0.75);
         delete canvas.stage.worldTransform;
       });
     });
@@ -565,8 +566,8 @@ export function spotMockTests(mode = "configure") {
     });
     test("drag copy: tooltip and marker kept", () => {
       expect(tooltip.renderable).toBe(true);
-      expect(copy._penumbraMark).toBeTruthy();
-      expect(copy._penumbraMark.renderable).not.toBe(false);
+      expect(markOf(copy)).toBeTruthy();
+      expect(markOf(copy).renderable).not.toBe(false);
     });
   });
 
@@ -726,7 +727,7 @@ export function spotMockTests(mode = "configure") {
       expect(perception).toBeGreaterThan(reaimsBefore);
     });
     test("live: the target (moved locally) and its crosshair go with the token", () => {
-      expect(tgt._penumbraMark).toBeTruthy();
+      expect(markOf(tgt)).toBeTruthy();
       expect(tgtDoc.x).toBe(1450);
     });
     test("saved after the token stops", async () => {

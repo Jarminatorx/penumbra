@@ -4,6 +4,7 @@
 import { createRequire } from "node:module";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { wallProfileStub } from "./wall-profile-stub.js";
+import { iconOf, markOf } from "../../scripts/light/control-icon.js";
 
 const wallProfile = wallProfileStub();
 
@@ -297,7 +298,7 @@ describe("rotation", () => {
 describe("icon (0.38)", () => {
   // The arrows picture, turned the way the light travels; the altitude arc kept in the marker.
   test("arrows icon at 85%, turned to rotation 90 (travelling west)", () => {
-    const ic = light._penumbraIcon;
+    const ic = iconOf(light);
     expect(light.field.visible).toBe(false);
     expect(ic).toBeTruthy();
     expect(ic.texture.path).toMatch(/light-directional\.webp$/);
@@ -305,14 +306,14 @@ describe("icon (0.38)", () => {
     expect(ic.alpha).toBe(0.85);
   });
   test("altitude arc kept; the drawn arrow is gone", () => {
-    const m = light._penumbraMark;
+    const m = markOf(light);
     expect(m.calls.some(c => c[0] === "arc")).toBe(true);
     expect(m.calls.some(c => c[0] === "drawPolygon")).toBe(false);
   });
   test("the icon turns with the light", async () => {
     await doc.update({ rotation: 180 });
     Hooks.call("refreshAmbientLight", light);
-    expect(Math.abs(light._penumbraIcon.rotation - Math.PI)).toBeLessThan(1e-9);
+    expect(Math.abs(iconOf(light).rotation - Math.PI)).toBeLessThan(1e-9);
   });
   test("drag copy: rendered from the start, radius circle hidden, its controls back once known", async () => {
     await doc.update({ rotation: 90 });
@@ -330,7 +331,7 @@ describe("icon (0.38)", () => {
     Hooks.call("refreshAmbientLight", copy);
     expect(shownAtFirst, "rendered at first").toBe(true);
     expect(copy.radiusCircle.visible).toBe(false);
-    expect(copy._penumbraIcon).toBeTruthy();
+    expect(iconOf(copy)).toBeTruthy();
     if (ctl) expect(ctl.visible).not.toBe(false);
     expect(ctlHidden, "controls hidden until known").toBe(true);
   });
@@ -386,12 +387,12 @@ describe("convert", () => {
     await api.makeOrdinary(doc);
     expect(doc.flags.penumbra.directional).toBeNull();
     expect(light.lightSource.constructor.name).toBe("PointLightSource");
-    expect(light._penumbraMark).toBeFalsy();
+    expect(markOf(light)).toBeFalsy();
     expect(light.field.visible).toBe(true);
   });
   test("makeOrdinary: the point light's icon", () => {
-    expect(light._penumbraIcon.texture.path).toMatch(/light-point\.webp$/);
-    expect(light._penumbraIcon.rotation).toBe(0);
+    expect(iconOf(light).texture.path).toMatch(/light-point\.webp$/);
+    expect(iconOf(light).rotation).toBe(0);
   });
   test("directional again: placeholder radius, the light's own kept", async () => {
     doc.config.bright = 30; doc.config.dim = 60;   // made big while ordinary
@@ -403,7 +404,7 @@ describe("convert", () => {
   test("makeDirectional: directional again", () => {
     expect(light.lightSource.constructor.name).toBe("DirectionalLightSource");
     expect(doc.flags.penumbra.directional.altitude).toBe(30);
-    expect(light._penumbraMark).toBeTruthy();
+    expect(markOf(light)).toBeTruthy();
   });
   test("ordinary again: its own radius back", async () => {
     await api.makeOrdinary(doc);

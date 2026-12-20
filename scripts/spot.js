@@ -52,7 +52,7 @@ import { spotGeometry, clipConvex } from "./core/spot-geometry.js";
 import { FLAGS } from "./core/flag-schema.js";
 import { flagChanged, flagData, flagField, ownFlags, readFlag } from "./host/flags.js";
 import { MODULE_ID, makeLogger, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, pairedNumber, renamedFor, visualized, stashRadius, restoreRadius, debugOn, quality, dropLightSource } from "./shared.js";
-import { within, worldPos, lightHandles, peelLight, unpeelLight, placeIcon, removeIcon } from "./light/control-icon.js";
+import { within, worldPos, lightHandles, peelLight, unpeelLight, placeIcon, removeIcon, hiddenByPeel } from "./light/control-icon.js";
 import { projMap, poolFrame, isAnimated } from "./projection.js";
 import { goboValues, zoomFrame, slideFrame } from "./gobo.js";
 import { lampOffset, aimFor, hasMotion } from "./motion.js";
@@ -1228,7 +1228,7 @@ function diagnose(light) {
   out.display.lightChildren = kids(light);
   out.display.handles = lightHandles(light).map(h => {
     const p = worldPos(h);
-    return { dx: Math.round(p.x - light.document.x), dy: Math.round(p.y - light.document.y), visible: h.visible, eventMode: h.eventMode, hiddenByUs: !!h._penumbraHidden };
+    return { dx: Math.round(p.x - light.document.x), dy: Math.round(p.y - light.document.y), visible: h.visible, eventMode: h.eventMode, hiddenByUs: hiddenByPeel(h) };
   });
   out.display.controlsProps = light.controls ? Object.keys(light.controls).filter(k => !k.startsWith("_") && typeof light.controls[k] === "object").slice(0, 30) : [];
   try {
