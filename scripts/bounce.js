@@ -255,7 +255,6 @@ export function isOpenDoorEdge(edge) {
  */
 function lightWalls() {
   return occluders(canvas.edges?.values?.() ?? [], {
-    glass: "block",
     onHeightError: err => errorOnce("bounce.wallBounds", "bounce | a wall's heights failed; bounce light counts it as full height", err)
   });
 }

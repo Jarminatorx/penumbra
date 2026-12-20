@@ -153,7 +153,7 @@ function collectSegments(shape, angleDeg, levelEdges = canvas.edges, { heightEdg
   // Light-only edges with their own heights aren't full-height walls: Soft Shadows' mask draws their finite
   // shadows. Without soft shadows (heightEdges), those standing on the floor count as walls (a moving door's
   // panels: else it cast nothing until its own wall came back); raised ones and glass still pass.
-  const rules = { heights: false, floor, lightEdges: heightEdges ? "standing" : "none", glass: "lightEdges" };
+  const rules = { heights: false, floor, lightEdges: heightEdges ? "standing" : "none" };
   const pick = (edges, more) => {
     const segments = occluders(edges, { ...rules, ...more });
     return { segments, used: segments.map(s => s.edge) };

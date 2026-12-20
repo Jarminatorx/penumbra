@@ -241,6 +241,23 @@ describe("Volumetrics' beam walls: spotWalls", () => {
   });
 });
 
+describe("glass that carries a light sense", () => {
+  const glass = { ...edge("wall.plain"), id: "wall.glass", a: { x: 300, y: 465 }, b: { x: 700, y: 465 }, lightFilter: { color: "#80c0ff", transmission: 1, diffusion: 0 } };
+  beforeAll(() => { levelEdges.set(glass.id, glass); });
+  afterAll(() => { levelEdges.delete(glass.id); });
+  const swept = () => ({ edges: new Set([...sweepEdges(), glass]) });
+
+  test("casts nothing in the mask, a directional light's shape, Bounce or a beam's air", () => {
+    const source = { ...lamp(), shape: swept() };
+    const { from, edges } = lightEdges(source, TALL, spec);
+    expect(edgesToSegments(edges, from, TALL, false, level).some(s => s.ay === 465)).toBe(false);
+    expect(collectSegments(swept(), 90, levelEdges).used).not.toContain(glass);
+    expect(lightWalls().map(s => s.id)).not.toContain(glass.id);
+    spotWalls({ document: { elevation: LAMP.z, walls: true }, lightSource: { level } }, { beam: { h: 200 }, origin: [LAMP.x, LAMP.y], rect: [0, 0, 1000, 1000], mask: null });
+    expect(beamInput.map(w => w.id)).not.toContain(glass.id);
+  });
+});
+
 describe("the level each collector reads", () => {
   beforeAll(() => { globalThis.canvas = sceneCanvas(viewedEdges); wallProfile.defaultHeight = 10; });
   afterAll(() => { globalThis.canvas = sceneCanvas(); wallProfile.defaultHeight = 0; });

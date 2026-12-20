@@ -105,14 +105,11 @@ test("within: nearer than the range", () => {
   expect(ids({ within: { x: LAMP.x, y: LAMP.y, range: LAMP.range } })).toStrictEqual(base({ less: ["wall.far"] }));
 });
 
-describe("rules kept for the readers that differ today", () => {
-  const litGlass = { ...edge("sd.glass"), light: 20 };
-  test("glass: passes; block: lightFilter is not read; lightEdges: read on light-only edges alone", () => {
-    const plainGlass = { ...edge("wall.plain"), lightFilter: {} };
-    expect(occluders([litGlass, plainGlass])).toHaveLength(0);
-    expect(occluders([litGlass, plainGlass], { glass: "block" })).toHaveLength(2);
-    expect(occluders([litGlass, plainGlass], { glass: "lightEdges" }).map(s => s.id)).toStrictEqual(["wall.plain"]);
-  });
+test("glass (lightFilter) passes whatever its light sense and whoever chose it; laid out, it is an edge like any other", () => {
+  const glass = [{ ...edge("sd.glass"), light: 20 }, { ...edge("wall.plain"), lightFilter: {} }];
+  expect(occluders(glass)).toHaveLength(0);
+  expect(occluders(glass, { chosenBy: "sweep", senses: "any" })).toHaveLength(0);
+  expect(occluders(glass, { senses: "every" })).toHaveLength(2);
 });
 
 test("isOpenDoor: the open door's own edge, and no edge in its doorway", () => {

@@ -1709,7 +1709,7 @@ function lightEdges(source, heights, spec) {
   const on = heights?.z != null;
   const candidates = [...level.values()].filter(e => e?.a && e?.b);
   const rules = {
-    level: source.level, floor: heights?.floor ?? 0, senses: "any", glass: "block",
+    level: source.level, floor: heights?.floor ?? 0, senses: "any",
     lightEdges: on ? "all" : "tall", within: { x: spec.x, y: spec.y, range: spec.range }
   };
   const add = (pool, more) => {
@@ -1735,7 +1735,7 @@ function lightEdges(source, heights, spec) {
   // light's height. A light with no height stops only at those as tall as
   // their wall (the rest let its light through, like an open door). Glass among them casts no shadow.
   const have = new Set(edges);
-  low += add(candidates.filter(e => !have.has(e)), { heights: false, lightEdgesOnly: true, glass: "pass" });
+  low += add(candidates.filter(e => !have.has(e)), { heights: false, lightEdgesOnly: true });
   return { from, edges, low };
 }
 
@@ -1760,7 +1760,7 @@ function edgesToSegments(edges, from, heights, skipBounds = false, level) {
   const k = pxPerUnit(), on = heights?.z != null, swept = from === "polygon";
   const walls = occluders(edges, {
     level, floor: heights?.floor ?? 0, chosenBy: swept ? "sweep" : "level", senses: swept ? "any" : "light",
-    bounds: skipBounds ? "none" : "inner", glass: "block",
+    bounds: skipBounds ? "none" : "inner",
     lightEdges: on ? "all" : "tall", heights: on, cover: on ? { z: heights.z, keep: "any" } : null
   });
   return walls.map(w => {

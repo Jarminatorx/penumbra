@@ -313,7 +313,7 @@ function spotWalls(light, frame) {
   const lamp = { x: frame.origin[0], y: frame.origin[1], z };
   const level = light.lightSource?.level;
   const walls = occluders((level?.edges ?? canvas.edges)?.values?.() ?? [], {
-    level, oneWay: { from: lamp }, glass: "block",
+    level, oneWay: { from: lamp },
     onHeightError: err => errorOnce("volumes.wallBounds", "volumes | a wall's heights failed; the beam's air treats it as full height", err)
   });
   return beamWalls(walls, lamp, H, frame.rect, 16, frame.mask);

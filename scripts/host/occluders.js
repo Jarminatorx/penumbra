@@ -23,8 +23,7 @@ const DEFAULTS = Object.freeze({
   heights: true,           // false: every edge counts as full height and Wall Profile is not asked
   cover: null,             // { z, keep }: keep "any" (some of floor to z), "full" or "partial"
   within: null,            // { x, y, range }
-  onHeightError: null,     // given: called with the error, and the edge counts as full height
-  glass: "pass"            // "block": lightFilter is not read; "lightEdges": read on light-only edges alone
+  onHeightError: null      // given: called with the error, and the edge counts as full height
 });
 
 /** An edge that lets light through though it carries heights (glass: edge.lightFilter, shared conventions §2). */
@@ -69,6 +68,7 @@ function senseCounts(edge, rules) {
   const { NONE = 0, NORMAL = 20, DISTANCE = 40 } = SENSE();
   const light = edge.light ?? NONE;
   if (rules.senses === "every") return true;
+  if (passesLight(edge)) return false;
   if (rules.senses === "normal") return light === NORMAL;
   return light !== NONE && !(rules.senses === "light" && light === DISTANCE);
 }
@@ -85,9 +85,6 @@ function oneWayCounts(edge, { oneWay }) {
 }
 
 const inRange = (edge, within) => !within || segDist(within.x, within.y, edge.a.x, edge.a.y, edge.b.x, edge.b.y) < within.range;
-
-const glassCounts = (edge, role, { glass, senses }) =>
-  senses === "every" || glass === "block" || (glass === "lightEdges" && role !== "light") || !passesLight(edge);
 
 /** Whether a light-only edge with bounds `own` counts under the `lightEdges` rule. */
 function lightEdgeCounts(own, { lightEdges, floor }) {
@@ -119,7 +116,7 @@ function segmentOf(edge, rules) {
   if (!typeCounts(edge, rules) || !senseCounts(edge, rules) || !doorCounts(edge, rules)) return null;
   if (!inRange(edge, rules.within) || !oneWayCounts(edge, rules)) return null;
   const role = edgeRole(edge);
-  if (!glassCounts(edge, role, rules) || !roleCounts(edge, role, rules)) return null;
+  if (!roleCounts(edge, role, rules)) return null;
   const bounds = boundsOf(edge, rules);
   if (!coverCounts(bounds, rules)) return null;
   return {
