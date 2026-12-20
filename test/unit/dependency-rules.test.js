@@ -12,7 +12,7 @@ describe('scripts/ and the dependency rules of docs/architecture.md', () => {
 });
 
 describe('the rule checker', () => {
-  const clean = { layers: [], parts: [], coreGlobals: [], rawFlags: {}, wraps: {}, panelKit: [], wallProfile: [], cycles: [] };
+  const clean = { layers: [], parts: [], coreGlobals: [], rawFlags: {}, wraps: {}, panelKit: [], wallProfile: {}, cycles: [] };
   const breaches = sources => findBreaches({ 'core/maths.js': '', 'host/wrap.js': '', 'ui/panel.js': '', ...sources });
 
   test('accepts imports that run downward', () => {
@@ -74,12 +74,15 @@ describe('the rule checker', () => {
     expect(breaches({ 'light/gobo.js': 'import * as fx from "../../node_modules/panel-kit/fx.js";' }).panelKit).toEqual(['light/gobo.js -> panel-kit']);
   });
 
-  test('rule 7: Wall Profile imported by any file but host/heights.js', () => {
+  test("rule 7: Wall Profile's id in any file but host/heights.js, counted per file", () => {
     expect(breaches({
-      'host/compat/wall-profile-adapter.js': '',
-      'host/heights.js': 'import "./compat/wall-profile-adapter.js";',
-      'effects/exposure.js': 'import "../host/compat/wall-profile-adapter.js";',
-    }).wallProfile).toEqual(['effects/exposure.js -> host/compat/wall-profile-adapter.js']);
+      'host/heights.js': 'const api = () => game.modules.get("wall-profile").api; const from = "wall-profile edge";',
+      'effects/exposure.js': [
+        'const on = game.modules.get("wall-profile")?.active;',
+        'const key = `wall-profile.${name}`;',
+        'const wallProfile = heights.wallProfile; // wall-profile',
+      ].join('\n'),
+    }).wallProfile).toEqual({ 'effects/exposure.js': 2 });
   });
 
   test('rule 8: a cycle, however long', () => {

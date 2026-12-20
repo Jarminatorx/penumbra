@@ -13,7 +13,7 @@ export const RULES = {
   rawFlags: '4. Raw flags[MODULE_ID] access appears only in host/flags.js.',
   wraps: '5. libWrapper and direct prototype assignment appear only in host/wrap.js.',
   panelKit: '6. The panel kit is imported only under ui/.',
-  wallProfile: '7. compat/wall-profile-adapter.js is imported only by host/heights.js.',
+  wallProfile: "7. Wall Profile's id appears only in host/heights.js.",
   cycles: '8. No import cycles.',
 };
 
@@ -22,7 +22,6 @@ const SOLE_HOME = { rawFlags: 'host/flags.js', wraps: 'host/wrap.js', wallProfil
 
 // The directory docs/architecture.md gives each file that still sits outside the layers. An entry leaves when its file moves.
 export const PLANNED = {
-  'compat/wall-profile-adapter.js': 'host/compat',
   'migration.js': 'host',
   'shared.js': 'host',
   'brightness-off.js': 'light',
@@ -61,6 +60,7 @@ const RUNTIME_GLOBALS = new Set([
 ]);
 
 const FLAG_PATH = /flags\??\.(?:penumbra|\$\{MODULE_ID\})/g;
+const WALL_PROFILE_ID = /wall-profile/g;
 const FLAG_CALLS = new Set(['getFlag', 'setFlag', 'unsetFlag']);
 const PROTOTYPE_WRITERS = new Set(['assign', 'defineProperty', 'defineProperties']);
 
@@ -106,6 +106,11 @@ function templateText(node) {
   }).join('');
 }
 
+function textMatches(node, pattern) {
+  if (node.type === 'Literal') return typeof node.value === 'string' ? [...node.value.matchAll(pattern)].length : 0;
+  return node.type === 'TemplateLiteral' ? [...templateText(node).matchAll(pattern)].length : 0;
+}
+
 function flagSites(node) {
   switch (node.type) {
     case 'MemberExpression':
@@ -114,12 +119,8 @@ function flagSites(node) {
       return node.computed && named(node.key, 'MODULE_ID') ? 1 : 0;
     case 'CallExpression':
       return node.callee.type === 'MemberExpression' && FLAG_CALLS.has(node.callee.property.name) && isModuleId(node.arguments[0]) ? 1 : 0;
-    case 'Literal':
-      return typeof node.value === 'string' ? [...node.value.matchAll(FLAG_PATH)].length : 0;
-    case 'TemplateLiteral':
-      return [...templateText(node).matchAll(FLAG_PATH)].length;
     default:
-      return 0;
+      return textMatches(node, FLAG_PATH);
   }
 }
 
@@ -146,12 +147,13 @@ function importSource(node) {
 
 function scan(source) {
   const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module', ranges: true });
-  const found = { imports: new Set(), flags: 0, wraps: 0 };
+  const found = { imports: new Set(), flags: 0, wraps: 0, wallProfile: 0 };
   for (const node of nodesOf(ast)) {
     const from = importSource(node);
     if (from) found.imports.add(from);
     found.flags += flagSites(node);
     found.wraps += wrapSites(node);
+    found.wallProfile += textMatches(node, WALL_PROFILE_ID);
   }
   const free = analyze(ast, { ecmaVersion: 2022, sourceType: 'module' }).globalScope.through.map(ref => ref.identifier.name);
   found.globals = [...new Set(free)].filter(name => !RUNTIME_GLOBALS.has(name)).sort();
@@ -204,17 +206,16 @@ function recordImport(breaches, file, { file: target, external }) {
   const edge = `${file} -> ${target}`;
   if (LAYERS.indexOf(layerOf(target)) > LAYERS.indexOf(layer)) breaches.layers.push(`${edge} (${layer} -> ${layerOf(target)})`);
   if (crossesParts(file, target)) breaches.parts.push(edge);
-  if (target.endsWith('compat/wall-profile-adapter.js') && file !== SOLE_HOME.wallProfile) breaches.wallProfile.push(edge);
 }
 
 /** The breaches of each rule in `sources`, a map from a path under scripts/ to the file's text. */
 export function findBreaches(sources) {
   const known = new Set(Object.keys(sources));
-  const breaches = { layers: [], parts: [], coreGlobals: [], rawFlags: {}, wraps: {}, panelKit: [], wallProfile: [], cycles: [] };
+  const breaches = { layers: [], parts: [], coreGlobals: [], rawFlags: {}, wraps: {}, panelKit: [], wallProfile: {}, cycles: [] };
   const graph = new Map();
 
   for (const file of [...known].sort()) {
-    const { imports, flags, wraps, globals } = scan(sources[file]);
+    const { imports, flags, wraps, wallProfile, globals } = scan(sources[file]);
     const resolved = [...imports].sort().map(specifier => resolve(file, specifier, known));
     for (const target of resolved) recordImport(breaches, file, target);
     graph.set(file, new Set(resolved.filter(target => target.file).map(target => target.file)));
@@ -222,6 +223,7 @@ export function findBreaches(sources) {
     if (layerOf(file) === 'core') breaches.coreGlobals.push(...globals.map(name => `${file} uses ${name}`));
     if (flags && file !== SOLE_HOME.rawFlags) breaches.rawFlags[file] = flags;
     if (wraps && file !== SOLE_HOME.wraps) breaches.wraps[file] = wraps;
+    if (wallProfile && file !== SOLE_HOME.wallProfile) breaches.wallProfile[file] = wallProfile;
   }
 
   breaches.cycles = cyclesIn(graph);

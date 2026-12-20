@@ -1,9 +1,14 @@
-// host/heights.js — every height Penumbra reads. Wall Profile holds them; this file alone asks, through its vendored adapter.
+// host/heights.js — every height Penumbra reads. Wall Profile holds them; this file alone asks.
 
-import * as wallProfile from "../compat/wall-profile-adapter.js";
 import { wallDocumentOf } from "./canvas.js";
 
-export const { onDefaultWallHeightChanged } = wallProfile;
+// Asked for at each call: Wall Profile attaches its api at init, and Penumbra may load first.
+const wallProfile = () => game.modules.get("wall-profile").api;
+
+/** Modules that cache wall heights rebuild them when Default Wall Height changes. */
+export function onDefaultWallHeightChanged(listener) {
+  Hooks.on("wallProfile.defaultWallHeightChanged", listener);
+}
 
 const FULL_HEIGHT = Object.freeze({ bottom: -Infinity, top: Infinity });
 
@@ -12,7 +17,7 @@ const FULL_HEIGHT = Object.freeze({ bottom: -Infinity, top: Infinity });
  * level: the floor Wall Profile counts a bottomless wall's Default Wall Height from (the viewed level without one).
  */
 export function wallBounds(wall, level) {
-  return wall ? wallProfile.sweepBounds(wall, { level }) : FULL_HEIGHT;
+  return wall ? wallProfile().sweepBounds(wall, { level }) : FULL_HEIGHT;
 }
 
 /**
@@ -21,7 +26,7 @@ export function wallBounds(wall, level) {
  * Null for any other edge.
  */
 export function lightEdgeBounds(edge) {
-  return edge && wallProfile.edgeRole(edge) === "light" ? wallProfile.edgeBounds(edge) : null;
+  return edge && wallProfile().edgeRole(edge) === "light" ? wallProfile().edgeBounds(edge) : null;
 }
 
 /** { bottom, top, from } of any edge for a light on `level`: a light-only edge's own, else its wall's. */
@@ -36,7 +41,7 @@ export function edgeBounds(edge, level) {
 
 /** A token's height in scene units: Wall Profile's eye above its elevation, else its size × the grid distance. */
 export function tokenHeight(tokenDoc) {
-  const height = tokenDoc ? wallProfile.eye(tokenDoc) - (Number(tokenDoc.elevation) || 0) : NaN;
+  const height = tokenDoc ? wallProfile().eye(tokenDoc) - (Number(tokenDoc.elevation) || 0) : NaN;
   if (height > 0) return height;
   const dist = Number(canvas?.scene?.grid?.distance ?? canvas?.dimensions?.distance) || 5;
   return Math.max(Number(tokenDoc?.width) || 1, Number(tokenDoc?.height) || 1) * dist;
@@ -44,7 +49,7 @@ export function tokenHeight(tokenDoc) {
 
 /** The floor of a level; 0 for no level. Always the level named: a light keeps its own level's floor. */
 export function floorOf(level) {
-  return level ? wallProfile.floorAt({ level }) : 0;
+  return level ? wallProfile().floorAt({ level }) : 0;
 }
 
 /**

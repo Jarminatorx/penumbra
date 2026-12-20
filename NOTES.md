@@ -62,7 +62,7 @@ Plan: `docs/plans/wall-profile-ownership.md` as of `ff2b8c5`, deleted since. Wal
 
 ## Unreleased
 
-- **Heights come from Wall Profile** (`wall-profile`, formerly Enhanced Wall Height). Penumbra reads wall and edge bounds, a token's eye and a level's floor only through `scripts/host/heights.js`, built on Wall Profile's vendored client adapter (`scripts/compat/wall-profile-adapter.js`; Wall Profile is required since the edge-bounds contract); `compat/wall-bounds.js`, `compat/wall-height.js` and `compat/enhanced-wall-height.js` are gone.
+- **Heights come from Wall Profile** (`wall-profile`, formerly Enhanced Wall Height). Penumbra reads wall and edge bounds, a token's eye and a level's floor only through `scripts/host/heights.js`, which calls Wall Profile's API directly (Wall Profile is required since the edge-bounds contract); `compat/wall-bounds.js`, `compat/wall-height.js` and `compat/enhanced-wall-height.js` are gone.
 - **Wall Height is no longer read**: no `flags["wall-height"]`, no `globalThis.WallHeight`, no `Token#losHeight`. Scenes made for Wall Height load with full-height walls.
 - `module.json` recommends `wall-profile` in place of `wall-height`.
 - Without Wall Profile active, walls are full height, as before without Wall Height, and a token is its size × the grid tall (Follow's link height, a token light's bulb).
