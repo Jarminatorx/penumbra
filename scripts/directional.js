@@ -46,6 +46,7 @@ import { flagChanged, flagData, flagField, incomingFlag, readFlag, setIncomingFl
 import { MODULE_ID, makeLogger, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized, stashRadius, restoreRadius, quality, debugOn, spanCover, errorOnce, dropLightSource } from "./shared.js";
 import { peelLight, unpeelLight, placeIcon } from "./carrier.js";
 import { edgeBounds, floorOf, lightEdgeBounds } from "./host/heights.js";
+import { occluders } from "./host/occluders.js";
 
 const FEATURE = "directional";
 const S = k => `${FEATURE}.${k}`;
@@ -149,38 +150,15 @@ function coverRadius(x, y) {
  *   `used` holds the edge behind each segment (for the debug log).
  */
 function collectSegments(shape, angleDeg, levelEdges = canvas.edges, { heightEdges = false, floor = 0 } = {}) {
-  const SENSE = CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES ?? {};
-  const NONE = SENSE.NONE ?? 0, LIMITED = SENSE.LIMITED ?? 10, DISTANCE = SENSE.DISTANCE ?? 40;
-  const rad = Math.toRadians(angleDeg);
-  const sx = Math.cos(rad), sy = Math.sin(rad);      // towards the light
-
-  const toSegment = (edge, checkDirection) => {
-    if (!edge?.a || !edge?.b) return null;
-    if (/bound/i.test(edge.type ?? "")) return null;   // canvas / scene / sweep boundaries
-    // Light-only edges with their own heights aren't full-height walls: Soft Shadows' mask draws their finite
-    // shadows. Without soft shadows (heightEdges), those standing on the floor count as walls (a moving door's
-    // panels: else it cast nothing until its own wall came back); raised ones and glass still pass.
-    const own = lightEdgeBounds(edge);
-    if (own && (!heightEdges || edge.lightFilter || !(own.bottom <= floor + 0.01))) return null;
-    const light = edge.light ?? NONE;                  // the edge's light sense
-    if (light === NONE || light === DISTANCE) return null;  // a distant light passes "distance" senses
-    if (checkDirection && edge.direction && typeof edge.orientPoint === "function") {
-      // One-way edges: skip those facing away from the light (same test as the sweep).
-      const mx = (edge.a.x + edge.b.x) / 2, my = (edge.a.y + edge.b.y) / 2;
-      const side = edge.orientPoint({ x: mx + sx * 1e7, y: my + sy * 1e7 });
-      if (side === edge.direction) return null;
-    }
-    return { ax: edge.a.x, ay: edge.a.y, bx: edge.b.x, by: edge.b.y, limited: light === LIMITED };
+  // Light-only edges with their own heights aren't full-height walls: Soft Shadows' mask draws their finite
+  // shadows. Without soft shadows (heightEdges), those standing on the floor count as walls (a moving door's
+  // panels: else it cast nothing until its own wall came back); raised ones and glass still pass.
+  const rules = { heights: false, floor, lightEdges: heightEdges ? "standing" : "none", glass: "lightEdges" };
+  const pick = (edges, more) => {
+    const segments = occluders(edges, { ...rules, ...more });
+    return { segments, used: segments.map(s => s.edge) };
   };
-  const pick = (items, checkDirection) => {
-    const segments = [], used = [];
-    for (const item of items) {
-      const edge = Array.isArray(item) ? item[1] : item;
-      const seg = toSegment(edge, checkDirection);
-      if (seg) { segments.push(seg); used.push(edge); }
-    }
-    return { segments, used };
-  };
+  const ownFilter = { openDoors: "keep", darkness: "keep" };
 
   const sweepEdges = shape?.edges;
   // Light-only edges are never in the sweep (their maker keeps them out): added from the level when wanted.
@@ -189,12 +167,14 @@ function collectSegments(shape, angleDeg, levelEdges = canvas.edges, { heightEdg
   // In v14 each Level has its own edges; canvas.edges is only the viewed level's.
   const canvasEdges = () => (levelEdges?.values ? [...levelEdges.values()] : []);
   if (sweepEdges && typeof sweepEdges[Symbol.iterator] === "function") {
-    const r = pick([...sweepEdges, ...extra], false);
+    const chosen = [...sweepEdges, ...extra].map(item => (Array.isArray(item) ? item[1] : item));
+    const r = pick(chosen, { chosenBy: "sweep" });
     // An empty sweep set while the canvas has blocking edges means the sweep
     // didn't keep its edges; use the canvas instead.
-    if (r.segments.length || !pick(canvasEdges(), false).segments.length) return { ...r, from: "sweep" };
+    if (r.segments.length || !pick(canvasEdges(), ownFilter).segments.length) return { ...r, from: "sweep" };
   }
-  return { ...pick(canvasEdges(), true), from: "canvas" };
+  // One-way edges: those the light shines through are left out (same test as the sweep).
+  return { ...pick(canvasEdges(), { ...ownFilter, oneWay: { toward: angleDeg } }), from: "canvas" };
 }
 
 export const _test = { collectSegments };

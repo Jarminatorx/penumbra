@@ -126,12 +126,14 @@ describe("Directional's parallel shape: collectSegments", () => {
   const SWEPT = ["dark.source", "mod.loose", "ot.other", "sd.lintel", "sd.piece", "wall.blocks", "wall.doorShut", "wall.limited", "wall.low", "wall.plain", "wall.proximity"];
   const CANVAS = [...SWEPT, "wall.doorOpen", "wall.far", "wall.hang", "wall.inline", "wall.over"];
   const SOLID = { limited: false }, CHANGED = { "wall.limited": { limited: true } };
+  const byId = segments => Object.fromEntries(segments.map(s => [s.id, { limited: s.limited }]));
   const TO_LAMP = 90;   // the light stands on the lamp's side of every row
   const sweep = () => ({ edges: sweepEdges() });
 
-  test("a segment: its two ends and whether it is a limited wall; `used` holds its edge", () => {
+  test("a segment: the shape host/occluders.js returns, at full height; `used` holds its edge", () => {
     const got = collectSegments({ edges: new Set([edge("wall.limited")]) }, TO_LAMP, levelEdges);
-    expect(got).toStrictEqual({ segments: [{ ax: 300, ay: 420, bx: 700, by: 420, limited: true }], used: [edge("wall.limited")], from: "sweep" });
+    const segment = { id: "wall.limited", ax: 300, ay: 420, bx: 700, by: 420, bottom: -Infinity, top: Infinity, limited: true, oneWay: 0, role: null, edge: edge("wall.limited") };
+    expect(got).toStrictEqual({ segments: [segment], used: [edge("wall.limited")], from: "sweep" });
   });
   test("softened: the sweep's edges less the bounds; no light edge, no test of one-way sides", () => {
     const got = collectSegments(sweep(), TO_LAMP, levelEdges, { floor: LAMP.floor });
