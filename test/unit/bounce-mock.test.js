@@ -6,6 +6,7 @@ import { L, sceneWalls, raySweep } from "../bounce-scene.mjs";
 import { DEFAULT_SPREAD } from "../../scripts/bounce-simple.js";
 import { softHooks, installSettingsPreview, lightBlend } from "../../scripts/shared.js";
 import { installEdgeClock } from "../../scripts/host/edge-clock.js";
+import { isOpenDoor } from "../../scripts/host/occluders.js";
 import { modulesWith, wallProfileStub } from "./wall-profile-stub.js";
 
 vi.setConfig({ testTimeout: 20000, hookTimeout: 20000 });
@@ -505,10 +506,10 @@ test("an open door's edge is no wall (found by its id 'wall.<id>'); shut doors, 
   const e = id => ({ id: `wall.${id}`, a: { x: 0, y: 0 }, b: { x: 1, y: 0 }, light: 20 });
   let open, shut, wall, slow;
   try {
-    open = bounce.isOpenDoorEdge(e("D1"));
-    shut = bounce.isOpenDoorEdge(e("D2"));
-    wall = bounce.isOpenDoorEdge(e("W1"));
-    slow = bounce.isOpenDoorEdge({ ...e("D1"), heightBounds: { bottom: 0, top: 8 } });
+    open = isOpenDoor(e("D1"));
+    shut = isOpenDoor(e("D2"));
+    wall = isOpenDoor(e("W1"));
+    slow = isOpenDoor({ ...e("D1"), heightBounds: { bottom: 0, top: 8 } });
   } finally {
     canvas.scene.walls = keepWalls;
   }

@@ -28,7 +28,7 @@ import { HEIGHT_EPS } from "./core/span-cover.js";
 import { parallelLitPolygon } from "./core/directional-geometry.js";
 import { goboTint } from "./gobo.js";
 import { airColor } from "./volumes.js";
-import { floorOf, lightEdgeBounds } from "./host/heights.js";
+import { floorOf } from "./host/heights.js";
 import { edgesMovedAt, onWallsChanged } from "./host/edge-clock.js";
 import { occluders, shinesThrough } from "./host/occluders.js";
 import { strengthCurve, spreadCurve, DEFAULT_SPREAD, SIMPLE, REACH, simpleAreas, planByCells, litCells, areaCells, withinMap, tintLift, simpleLift, simpleBuffers, SEE_GROW, simpleGrid, nearness, nearAtlas, doorOpenness, doorGlows, easeLifts, SIMPLE_VERT, SIMPLE_FRAG, SIMPLE_SEE_FRAG } from "./bounce-simple.js";
@@ -227,27 +227,6 @@ function colorOf(doc) {
   if (!Number.isFinite(n)) return [1, 1, 1];
   // As the light shows it (0.50.27): Color Intensity tints it (0: white light; 0.5 and up: the full colour), as Volumetrics.
   return airColor([(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255], Number(doc?.config?.alpha ?? doc?.light?.alpha ?? 0.5));
-}
-
-/** The Wall document behind an edge (v14 wall edges: id "wall.<id>", often no `object`), or null. */
-function edgeWallDoc(edge) {
-  const direct = edge?.object?.document;
-  if (direct) return direct;
-  const raw = typeof edge?.id === "string" ? edge.id : "";
-  const id = raw.startsWith("wall.") ? raw.slice(5) : raw;
-  return (id && (canvas.scene?.walls?.get?.(id) ?? canvas.walls?.get?.(id)?.document)) || null;
-}
-
-/**
- * An open door's own edge (0.51.5): v14 keeps it, with its senses, and its sweeps skip it because the door is
- * open; Bounce counted it as a shut wall (no light through any open door, no door glows). Light-only edges in
- * its doorway are never skipped: they're the parts still in the way while it moves.
- */
-export function isOpenDoorEdge(edge) {
-  if (lightEdgeBounds(edge)) return false;
-  const doc = edgeWallDoc(edge);
-  const OPEN = CONST.WALL_DOOR_STATES?.OPEN ?? 1;
-  return !!doc && Number(doc.door) > 0 && Number(doc.ds) === OPEN;
 }
 
 /**
