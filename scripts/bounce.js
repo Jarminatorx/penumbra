@@ -585,10 +585,10 @@ function areaWalls() {
     return near(e.ax, e.ay, d.ax, d.ay) || near(e.ax, e.ay, d.bx, d.by) || near(e.bx, e.by, d.ax, d.ay) || near(e.bx, e.by, d.bx, d.by);
   });
   const out = [], stats = { documents: 0, other: 0, doorPanels: 0 };
-  for (const edge of canvas.edges?.values?.() ?? []) {
-    if (!edge?.a || !edge?.b || /bound|darkness/i.test(edge.type ?? "")) continue;
+  // The edges as laid out: door state, glass and heights are not read here.
+  for (const { edge, ax, ay, bx, by } of occluders(canvas.edges?.values?.() ?? [], { senses: "every", heights: false })) {
     if ((edge.move ?? NONE) === NONE && (edge.light ?? NONE) === NONE && !(edge.object?.document ?? byId.get(edge.id))) continue;
-    const seg = { ax: edge.a.x, ay: edge.a.y, bx: edge.b.x, by: edge.b.y };
+    const seg = { ax, ay, bx, by };
     const doc = edge.object?.document ?? byId.get(edge.id) ?? byId.get(String(edge.id ?? "").split(".").pop()) ?? null;
     if (doc) {
       if (Number(doc.door) > 0) continue;

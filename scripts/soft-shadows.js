@@ -48,7 +48,7 @@ import { scalesFor } from "./motion.js";
 import * as exposure from "./exposure.js";
 import { edgeBounds, lightHeights, tokenHeight as tokenHeightOf, onDefaultWallHeightChanged } from "./host/heights.js";
 import { wallEpoch, isDynamicEdge, pruneEdgeMotion } from "./host/edge-clock.js";
-import { occluders } from "./host/occluders.js";
+import { occluders, isSceneBound } from "./host/occluders.js";
 import { FLAGS } from "./core/flag-schema.js";
 import { flagChanged, flagField, readFlag } from "./host/flags.js";
 import {
@@ -1777,7 +1777,7 @@ function wallReport(source, edges, heights, spec) {
   const used = new Set(edges);
   const out = [];
   for (const e of (source.level?.edges ?? canvas.edges)?.values?.() ?? []) {
-    if (!e?.a || !e?.b || /outer|inner/i.test(e.type ?? "")) continue;
+    if (!e?.a || !e?.b || isSceneBound(e)) continue;
     if (segDist(x, y, e.a.x, e.a.y, e.b.x, e.b.y) >= r) continue;
     const b = edgeBounds(e, source.level);
     const inUse = used.has(e) || [...used].some(u => u.id != null && u.id === e.id);
