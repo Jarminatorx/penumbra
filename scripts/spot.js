@@ -53,7 +53,7 @@ import { FLAGS } from "./core/flag-schema.js";
 import { flagChanged, flagData, flagField, ownFlags, readFlag } from "./host/flags.js";
 import { MODULE_ID, makeLogger, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, pairedNumber, renamedFor, visualized, stashRadius, restoreRadius, debugOn, quality, dropLightSource, errorOnce } from "./shared.js";
 import { within, worldPos, lightHandles, peelLight, unpeelLight, placeIcon, removeIcon, hiddenByPeel } from "./light/control-icon.js";
-import { projMap, poolFrame, isAnimated } from "./projection.js";
+import { projMap, poolFrame, isAnimated, applyProjection } from "./projection.js";
 import { goboValues, zoomFrame, slideFrame } from "./gobo.js";
 import { lampOffset, aimFor, hasMotion } from "./motion.js";
 import { followOf } from "./follow.js";
@@ -301,11 +301,13 @@ function spotUniformValues(src) {
 
 function applySpotUniforms(src, shaders = layerShaders(src)) {
   const values = spotUniformValues(src);
+  const beam = Object.fromEntries(Object.entries(values).filter(([k]) => k.startsWith("spot")));
   for (const shader of shaders) {
     const u = shader?.uniforms;
     if (!u || !("spotEnabled" in u)) continue;
-    Object.assign(u, values);
+    Object.assign(u, beam);
   }
+  applyProjection(src, values, shaders);
 }
 
 /** How strongly the spotlight lights a point: only its beam (the potential protocol: Bounce's emission, the soft vision edge). */

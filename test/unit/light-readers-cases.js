@@ -263,6 +263,12 @@ export function lightReaderTests(mode = "on") {
       } finally { s._updateCommonUniforms(coloration); }
       expect(coloration.uniforms.pnProjOn).toBe(0);
     });
+    test("a spotlight with no gobo writes the gobo uniforms' defaults, as the other kinds do", () => {
+      const shader = sources.spot.layers.coloration.shader;
+      shader.uniforms.pnGoboTile = 1;
+      sources.spot._updateCommonUniforms(shader);
+      expect(shader.uniforms.pnGoboTile).toBe(0);
+    });
     test("each layer's shader: the patches it carries", () => {
       expect(each(s => Object.fromEntries(Object.entries(s.layers).map(([k, l]) => [k, l.shader.constructor.penumbraPatches ?? []])))).toMatchSnapshot();
     });
