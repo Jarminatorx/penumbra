@@ -52,7 +52,6 @@ export const GOBO_UNIFORMS = () => ({
 
 export const PROJECTION_PATCH = registerPatch({
   id: "projection",
-  quiet: true,
   uniforms: () => ({ pnProjOn: 0, pnProjA: new Float32Array([1, 0, 0, 1]), pnProjB: new Float32Array([0, 0]) }),
   transform(src, { declEnd }) {
     // Penumbra's own patches (Soft Shadows' mask, the spot's cone) may already be in when this runs (a
@@ -271,7 +270,6 @@ vec3 penumbraGobo(vec2 uv, float lit) {
  */
 export const GOBO_PATCH = registerPatch({
   id: "gobo",
-  quiet: true,
   uniforms: GOBO_UNIFORMS,
   declare: ({ tex }) => goboGlsl(tex),
   leave: ({ out }) => `#ifdef PENUMBRA_SOFT\n  ${out}.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));\n#else\n  ${out}.rgb *= penumbraGobo(vUvs, 1.0);\n#endif`

@@ -113,8 +113,9 @@ function derive(Base, patches) {
 
 const derived = new WeakMap();
 
-function refuse(Base, patches, reason) {
-  for (const patch of patches) if (!patch.quiet) (failures[patch.id] ??= {})[Base.name] = reason;
+function refuse(Base, patches, reason, err) {
+  for (const patch of patches) (failures[patch.id] ??= {})[Base.name] = reason;
+  console.warn(`${MODULE_ID} | shader-patch | ${Base.name} keeps its own shader, without ${patches.map(p => p.id).join(", ")}: ${reason}`, ...(err ? [err] : []));
 }
 
 /** A class whose source cannot take the patches comes back as given; patchReport() holds the reason. */
@@ -132,8 +133,7 @@ export function patchedShader(Base, ids) {
     if (cls) result = cls;
     else refuse(Base, patches, refused);
   } catch (err) {
-    refuse(Base, patches, String(err));
-    console.error(`${MODULE_ID} | shader-patch | failed to patch ${Base.name} with ${key}`, err);
+    refuse(Base, patches, String(err), err);
   }
   if (!derived.has(Base)) derived.set(Base, new Map());
   derived.get(Base).set(key, result);

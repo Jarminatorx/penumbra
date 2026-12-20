@@ -105,13 +105,18 @@ describe("patchedShader", () => {
   test("no class: as given", () => {
     expect(sp.patchedShader(null, ["gobo"])).toBeNull();
   });
-  test("a source that cannot take the patch: the class as given, the reason in patchReport()", () => {
+  test("a source that cannot take the patch: the class as given, one warning, the reason in patchReport()", () => {
     const NoUvs = shaderClass("NoUvs", "void main() { gl_FragColor = vec4(1.0); }");
     const NoSource = class NoSource {};
     const Throws = class Throws { static _createFragmentShader() { throw new Error("boom"); } };
-    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
     expect([NoUvs, NoSource, Throws].map(c => sp.patchedShader(c, ["mask"]))).toStrictEqual([NoUvs, NoSource, Throws]);
-    expect(spy.mock.calls.map(c => c[0])).toStrictEqual(["penumbra | shader-patch | failed to patch Throws with mask"]);
+    expect(sp.patchedShader(NoUvs, ["mask"])).toBe(NoUvs);
+    expect(spy.mock.calls.map(c => c[0])).toStrictEqual([
+      "penumbra | shader-patch | NoUvs keeps its own shader, without mask: unexpected fragment source (via _createFragmentShader)",
+      "penumbra | shader-patch | NoSource keeps its own shader, without mask: no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
+      "penumbra | shader-patch | Throws keeps its own shader, without mask: Error: boom"
+    ]);
     spy.mockRestore();
     expect(sp.patchReport().failures.mask).toMatchObject({
       NoUvs: "unexpected fragment source (via _createFragmentShader)",

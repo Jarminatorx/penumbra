@@ -102,7 +102,7 @@ const DERIVERS = [
 ];
 for (const d of DERIVERS) {
   d.get = m => Base => m.patch.patchedShader(Base, d.ids);
-  d.failures = m => m.patch.patchReport().failures[d.ids.at(-1)] ?? null;
+  d.failures = m => Object.fromEntries(d.ids.map(id => [id, m.patch.patchReport().failures[id]]));
 }
 
 describe("the class each deriver builds", () => {
@@ -114,7 +114,7 @@ describe("the class each deriver builds", () => {
   });
   const quietly = fn => {
     errors = [];
-    const spy = vi.spyOn(console, "error").mockImplementation((...a) => errors.push(a.map(String).join(" ")));
+    const spy = vi.spyOn(console, "warn").mockImplementation((...a) => errors.push(a.map(String).join(" ")));
     try { return fn(); } finally { spy.mockRestore(); }
   };
 
@@ -172,7 +172,7 @@ describe("the class each deriver builds", () => {
         const Throws = class Throws { static _createFragmentShader() { throw new Error("boom"); } };
         const got = quietly(() => [d.get(m)(NoUvs), d.get(m)(NoSource), d.get(m)(Throws)]);
         expect(got).toStrictEqual([NoUvs, NoSource, Throws]);
-        expect({ failures: d.failures(m), errors }).toMatchSnapshot();
+        expect({ failures: d.failures(m), warnings: errors }).toMatchSnapshot();
       });
     });
   }
