@@ -188,14 +188,14 @@ describe("Volumetrics' beam walls: spotWalls", () => {
     const packed = spotWalls(light, { beam: { h: 200 }, origin: [LAMP.x, LAMP.y], rect: [0, 0, 1000, 1000], mask: null });
     return { walls: beamInput, packed };
   };
-  test("a segment: the edge's id, its two ends and its bounds in scene units", () => {
-    expect(beam().walls.find(w => w.id === "wall.low")).toStrictEqual({ id: "wall.low", ax: 300, ay: 450, bx: 700, by: 450, bottom: 0, top: 4 });
+  test("a segment: the shape host/occluders.js returns", () => {
+    expect(beam().walls.find(w => w.id === "wall.low")).toStrictEqual({ id: "wall.low", ax: 300, ay: 450, bx: 700, by: 450, bottom: 0, top: 4, limited: false, oneWay: 0, role: null, edge: edge("wall.low") });
   });
   test("every edge that stops light, the open door with them, at any distance and height, less one-way walls the lamp shines through; no bounds, darkness or distance wall", () => {
     const ids = ["mod.loose", "ot.other", "sd.lintel", "sd.panel", "sd.piece", "sd.rise", "sd.sink", "wall.blocks", "wall.doorOpen", "wall.doorShut", "wall.far", "wall.hang", "wall.inline", "wall.limited", "wall.low", "wall.over", "wall.plain", "wall.proximity"];
     const { walls } = beam();
     for (const w of walls) expect(idOf(w)).toBe(w.id);
-    expect(byId(walls.map(({ id, ...rest }) => rest))).toStrictEqual(each(ids, WHOLE, {
+    expect(byId(walls.map(({ ax, ay, bx, by, bottom, top }) => ({ ax, ay, bx, by, bottom, top })))).toStrictEqual(each(ids, WHOLE, {
       "ot.other": { bottom: 0, top: 12 }, "sd.panel": { bottom: 0, top: Infinity }, "sd.rise": { bottom: 4, top: Infinity }, "sd.sink": { bottom: 0, top: 4 },
       "wall.hang": { bottom: 6, top: Infinity }, "wall.low": { bottom: 0, top: 4 }, "wall.over": { bottom: 12, top: 20 }
     }));

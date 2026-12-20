@@ -38,7 +38,8 @@ import { ELEMENTS, FALLOFF, normalizeVolume, isVisible, volumeFrame, intersectRe
 import { FLAGS } from "./core/flag-schema.js";
 import { clearFlag, flagField, flagPrefix, readFlag, writeFlag } from "./host/flags.js";
 import { MODULE_ID, lightKind, running, pxPerUnit, quality, qualityLevel, debugOn, previewedSetting, liveSwitch, viewTransform, errorOnce } from "./shared.js";
-import { edgeBounds, tokenHeight } from "./host/heights.js";
+import { tokenHeight } from "./host/heights.js";
+import { occluders } from "./host/occluders.js";
 import { scalesFor } from "./motion.js";
 
 const FEATURE = "volumes";
@@ -311,20 +312,11 @@ function spotWalls(light, frame) {
   const H = frame.beam.h / ppu;
   const z = Number(doc.elevation) || 0;
   const lamp = { x: frame.origin[0], y: frame.origin[1], z };
-  const S = globalThis.CONST?.EDGE_SENSE_TYPES ?? globalThis.CONST?.WALL_SENSE_TYPES ?? {};
-  const NONE = S.NONE ?? 0, DISTANCE = S.DISTANCE ?? 40;
-  const walls = [];
-  for (const edge of (light.lightSource?.level?.edges ?? canvas.edges)?.values?.() ?? []) {
-    if (!edge?.a || !edge?.b || /bound|outer|inner|darkness/i.test(edge.type ?? "")) continue;
-    const l = edge.light ?? NONE;
-    if (l === NONE || l === DISTANCE) continue;
-    if (edge.direction && edge.orientPoint(lamp) === edge.direction) continue;
-    const level = light.lightSource?.level;
-    let b = { bottom: -Infinity, top: Infinity };
-    try { b = edgeBounds(edge, level); }
-    catch (err) { errorOnce("volumes.wallBounds", "volumes | a wall's heights failed; the beam's air treats it as full height", err); }
-    walls.push({ id: edge.id ?? null, ax: edge.a.x, ay: edge.a.y, bx: edge.b.x, by: edge.b.y, bottom: b.bottom, top: b.top });
-  }
+  const level = light.lightSource?.level;
+  const walls = occluders((level?.edges ?? canvas.edges)?.values?.() ?? [], {
+    level, oneWay: { from: lamp }, openDoors: "keep", glass: "block",
+    onHeightError: err => errorOnce("volumes.wallBounds", "volumes | a wall's heights failed; the beam's air treats it as full height", err)
+  });
   return beamWalls(walls, lamp, H, frame.rect, 16, frame.mask);
 }
 
