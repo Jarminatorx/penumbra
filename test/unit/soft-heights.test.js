@@ -43,7 +43,8 @@ globalThis.canvas = {
 
 const soft = await import("../../scripts/soft-shadows.js");
 const heights = await import("../../scripts/host/heights.js");
-const { isOpenDoor, lightEdges, edgesToSegments } = soft._test;
+const { lightEdges, edgesToSegments } = soft._test;
+const { isOpenDoor } = await import("../../scripts/host/occluders.js");
 const wallBounds = (edge, floor, level) => heights.edgeBounds(edge, level);
 const edgeHeightBounds = heights.lightEdgeBounds;
 

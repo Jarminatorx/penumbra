@@ -46,9 +46,8 @@
 
 import { scalesFor } from "./motion.js";
 import * as exposure from "./exposure.js";
-import { edgeBounds, lightEdgeBounds, lightHeights, tokenHeight as tokenHeightOf, onDefaultWallHeightChanged } from "./host/heights.js";
+import { edgeBounds, lightHeights, tokenHeight as tokenHeightOf, onDefaultWallHeightChanged } from "./host/heights.js";
 import { wallEpoch, isDynamicEdge, pruneEdgeMotion } from "./host/edge-clock.js";
-import { wallDocumentOf } from "./host/canvas.js";
 import { occluders } from "./host/occluders.js";
 import { FLAGS } from "./core/flag-schema.js";
 import { flagChanged, flagField, readFlag } from "./host/flags.js";
@@ -1688,28 +1687,8 @@ function circleShape(hard, x, y, r, n = 64) {
 const wallCaches = new Map();
 const MAX_CACHES = 24;
 
-const SENSE = () => CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES ?? {};
 
 /* Heights (finite shadows) --------------------------------------------- */
-
-/** An edge that lets light through though it carries heights (glass: edge.lightFilter, shared conventions §2). */
-export function passesLight(edge) {
-  return !!edge?.lightFilter && typeof edge.lightFilter === "object";
-}
-
-/** Does a light with no height of its own stop at this edge? Only if it's as tall as its wall (else, like an open door, light passes). */
-function blocksHeightless(own, floor = 0) {
-  return spanCover(own, floor, Infinity) === "full";
-}
-
-/** True if an edge belongs to an open door (skipped: light passes). */
-function isOpenDoor(edge) {
-  // A light-only edge in the doorway of an open (or opening) door is not the door's own edge: never skipped.
-  if (lightEdgeBounds(edge)) return false;
-  const doc = wallDocumentOf(edge);
-  const OPEN = CONST.WALL_DOOR_STATES?.OPEN ?? 1;
-  return !!doc?.door && doc.ds === OPEN;
-}
 
 /**
  * The edges that shadow this light, and where they came from.
@@ -1726,51 +1705,37 @@ function lightEdges(source, heights, spec) {
   let from = "none", edges = [];
   if (polyEdges && typeof polyEdges.values === "function") { from = "polygon"; edges = [...polyEdges.values()]; }
   else if (level?.values) { from = "level"; edges = [...level.values()]; }
+  if (from !== "polygon" || !level?.values) return { from, edges, low: 0 };
+  const on = heights?.z != null;
+  const candidates = [...level.values()].filter(e => e?.a && e?.b);
+  const rules = {
+    level: source.level, floor: heights?.floor ?? 0, senses: "any", glass: "block",
+    lightEdges: on ? "all" : "tall", within: { x: spec.x, y: spec.y, range: spec.range }
+  };
+  const add = (pool, more) => {
+    const found = occluders(pool, { ...rules, ...more }).map(w => w.edge);
+    edges.push(...found);
+    return found.length;
+  };
   let low = 0;
-  if (from === "polygon" && heights?.z != null && level?.values) {
-    const have = new Set(edges.map(e => e.id ?? `${e.a.x},${e.a.y},${e.b.x},${e.b.y}`));
-    const x = spec.x, y = spec.y, r = spec.range;
-    for (const e of level.values()) {
-      if (!e?.a || !e?.b || have.has(e.id ?? `${e.a.x},${e.a.y},${e.b.x},${e.b.y}`)) continue;
-      if (spanCover(edgeBounds(e, source.level), heights.floor, heights.z) !== "partial" || isOpenDoor(e)) continue;
-      if (segDist(x, y, e.a.x, e.a.y, e.b.x, e.b.y) >= r) continue;
-      edges.push(e);
-      low++;
-    }
+  if (on) {
+    const key = e => e.id ?? `${e.a.x},${e.a.y},${e.b.x},${e.b.y}`;
+    const have = new Set(edges.map(key));
+    low += add(candidates.filter(e => !have.has(key(e))), { bounds: "inner", cover: { z: heights.z, keep: "partial" } });
   }
   // Walls exactly in line with the light: Foundry's sweep leaves them out (seen
   // edge-on they cast no hard shadow), but the bulb has width, so they cast a
   // soft one. Without them the corner they close looked open and light wrapped
   // round it.
-  if (from === "polygon" && level?.values) {
-    const have = new Set(edges);
-    const ids = new Set(edges.map(e => e.id).filter(id => id != null));
-    for (const e of level.values()) {
-      if (!e?.a || !e?.b || have.has(e) || (e.id != null && ids.has(e.id))) continue;
-      if (/outer|bound|inner/i.test(e.type ?? "") || isOpenDoor(e)) continue;
-      if (!inLineWith(e, spec.x, spec.y)) continue;
-      if (segDist(spec.x, spec.y, e.a.x, e.a.y, e.b.x, e.b.y) >= spec.range) continue;
-      edges.push(e);
-    }
-  }
+  const swept = new Set(edges), sweptIds = new Set(edges.map(e => e.id).filter(id => id != null));
+  const unswept = e => !swept.has(e) && !(e.id != null && sweptIds.has(e.id));
+  add(candidates.filter(e => unswept(e) && inLineWith(e, spec.x, spec.y)), { heights: false, darkness: "keep" });
   // Light-only edges with their own heights are kept out of Foundry's
   // sweeps, so they're never polygon edges: add those in range, whatever the
   // light's height. A light with no height stops only at those as tall as
-  // their wall (the rest let its light through, like an open door).
-  if (from === "polygon" && level?.values) {
-    const have = new Set(edges);
-    for (const e of level.values()) {
-      const own = lightEdgeBounds(e);
-      if (!own || have.has(e) || !e?.a || !e?.b) continue;
-      // Edges that let light through (Slow Doors 1.42+ places glass pieces that block nothing, carrying
-      // edge.lightFilter): not shadows.
-      if (passesLight(e) || (e.light ?? 0) === (SENSE().NONE ?? 0)) continue;
-      if (heights?.z == null && !blocksHeightless(own, heights?.floor ?? 0)) continue;
-      if (segDist(spec.x, spec.y, e.a.x, e.a.y, e.b.x, e.b.y) >= spec.range) continue;
-      edges.push(e);
-      low++;
-    }
-  }
+  // their wall (the rest let its light through, like an open door). Glass among them casts no shadow.
+  const have = new Set(edges);
+  low += add(candidates.filter(e => !have.has(e)), { heights: false, lightEdgesOnly: true, glass: "pass" });
   return { from, edges, low };
 }
 
@@ -1792,39 +1757,18 @@ export function inLineWith(e, x, y, tol = 0.5) {
  * proximity walls block, distance walls pass.
  */
 function edgesToSegments(edges, from, heights, skipBounds = false, level) {
-  const { NONE = 0, LIMITED = 10, DISTANCE = 40 } = SENSE();
-  const k = pxPerUnit();
-  const segments = [];
-  for (const edge of edges) {
-    if (!edge?.a || !edge?.b) continue;
-    if (/outer/i.test(edge.type ?? "")) continue;          // canvas outer boundary
-    if (skipBounds && /bound/i.test(edge.type ?? "")) continue;   // scene bounds (a light outside the scene)
-    const light = edge.light ?? NONE;
-    if (light === NONE) continue;
-    if (from !== "polygon" && light === DISTANCE) continue;
-    const own = lightEdgeBounds(edge);
-    if (own && heights?.z == null && !blocksHeightless(own, heights?.floor ?? 0)) continue;
-    let topA = Infinity, topB = Infinity, botA = -Infinity, botB = -Infinity;
-    if (heights?.z != null) {
-      const b = edgeBounds(edge, level);
-      const cover = spanCover(b, heights.floor, heights.z);
-      if (cover === "none") continue;
-      if (cover === "partial") {
-        if (b.top < heights.z) topA = topB = b.top * k;          // the bulb is above it: finite shadow
-        if (b.bottom > heights.floor) botA = botB = b.bottom * k; // hanging: light passes under it
-      }
-    }
-    let oneWay = 0;
-    if (edge.direction && typeof edge.orientPoint === "function") {
-      // Light passes when it is on the edge's `direction` side. Find which
-      // side of a→b (cross > 0 or < 0) that is; the wall blocks from the other.
-      const ex = edge.b.x - edge.a.x, ey = edge.b.y - edge.a.y, L = Math.hypot(ex, ey) || 1;
-      const probe = { x: (edge.a.x + edge.b.x) / 2 - ey / L, y: (edge.a.y + edge.b.y) / 2 + ex / L };
-      oneWay = edge.orientPoint(probe) === edge.direction ? -1 : 1;
-    }
-    segments.push({ ax: edge.a.x, ay: edge.a.y, bx: edge.b.x, by: edge.b.y, weight: light === LIMITED ? 0.5 : 1, oneWay, topA, topB, botA, botB });
-  }
-  return segments;
+  const k = pxPerUnit(), on = heights?.z != null, swept = from === "polygon";
+  const walls = occluders(edges, {
+    level, floor: heights?.floor ?? 0, chosenBy: swept ? "sweep" : "level", senses: swept ? "any" : "light",
+    bounds: skipBounds ? "none" : "inner", openDoors: "keep", darkness: "keep", glass: "block",
+    lightEdges: on ? "all" : "tall", heights: on, cover: on ? { z: heights.z, keep: "any" } : null
+  });
+  return walls.map(w => {
+    const partial = on && spanCover(w, heights.floor, heights.z) === "partial";
+    const top = partial && w.top < heights.z ? w.top * k : Infinity;          // the bulb is above it: finite shadow
+    const bottom = partial && w.bottom > heights.floor ? w.bottom * k : -Infinity; // hanging: light passes under it
+    return { ax: w.ax, ay: w.ay, bx: w.bx, by: w.by, weight: w.limited ? 0.5 : 1, oneWay: w.oneWay, topA: top, topB: top, botA: bottom, botB: bottom };
+  });
 }
 
 /** For diagnose(): walls in this light's range, their bounds and how they were used. */
@@ -2740,7 +2684,7 @@ function diagnose(source) {
 
 /** The feature's API: game.modules.get("penumbra").api.softShadows. */
 /** Internals for the Node tests (test/unit/soft-heights.test.js). */
-export const _test = { KEY, lowShadowTest, lowWallHides, eyeAt, revealEyes, tokenPictureCorners, syncSoftVision, withVisionShapes, softVision, lightConfig, isOpenDoor, inLineWith, lightEdges, edgesToSegments, perfReport, resetPerf, perf: () => perf, stateOf: source => source?.[KEY] ?? null };
+export const _test = { KEY, lowShadowTest, lowWallHides, eyeAt, revealEyes, tokenPictureCorners, syncSoftVision, withVisionShapes, softVision, lightConfig, inLineWith, lightEdges, edgesToSegments, perfReport, resetPerf, perf: () => perf, stateOf: source => source?.[KEY] ?? null };
 
 /** A world that changed the old default bulb (a radius) gets it as a diameter, once (active GM). */
 function migrateBulb() {
