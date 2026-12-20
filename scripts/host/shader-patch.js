@@ -1,0 +1,160 @@
+import { MODULE_ID } from "../core/ids.js";
+
+/** The order patches go into a fragment source, whoever asks first. */
+export const PATCH_ORDER = ["projection", "gobo", "spot", "mask"];
+
+const registry = new Map();
+const failures = {};
+
+const DECL = /\b(?:varying|in)\s+(?:(?:highp|mediump|lowp)\s+)?vec2\s+vUvs\s*;/;
+const MAIN = /void\s+main\s*\(\s*(?:void)?\s*\)\s*\{/;
+const OUT = /out\s+(?:(?:highp|mediump|lowp)\s+)?vec4\s+(\w+)\s*;/;
+
+const rank = id => PATCH_ORDER.indexOf(id);
+const inOrder = ids => [...new Set(ids)].sort((a, b) => rank(a) - rank(b));
+
+/**
+ * A patch: { id, uniforms(), declare(at), rewrite?(body, at), leave(at), transform?(src, at) }.
+ * `declare` returns GLSL placed before main(), `leave` the statements placed at the end of main(), `rewrite` an edited
+ * body of main(). A patch with `transform` rewrites the whole source itself.
+ */
+export function registerPatch(patch) {
+  if (rank(patch.id) < 0) throw new Error(`${MODULE_ID} | shader-patch | "${patch.id}" has no place in PATCH_ORDER`);
+  registry.set(patch.id, patch);
+  return patch;
+}
+
+function patchOf(id) {
+  const patch = registry.get(id);
+  if (!patch) throw new Error(`${MODULE_ID} | shader-patch | no patch registered as "${id}"`);
+  return patch;
+}
+
+function locate(src) {
+  if (typeof src !== "string") return null;
+  const decl = src.match(DECL);
+  const main = src.search(MAIN);
+  if (!decl || main < 0) return null;
+  let depth = 0, close = -1;
+  for (let i = src.indexOf("{", main); i < src.length; i++) {
+    if (src[i] === "{") depth++;
+    else if (src[i] === "}" && --depth === 0) { close = i; break; }
+  }
+  if (close < 0) return null;
+  const es3 = /#version\s+300\s+es/.test(src);
+  let out = "gl_FragColor";
+  if (es3 || !src.includes("gl_FragColor")) {
+    out = src.match(OUT)?.[1];
+    if (!out) return null;
+  }
+  return { declEnd: decl.index + decl[0].length, main, close, es3, out, tex: es3 ? "texture" : "texture2D", body: src.slice(main, close) };
+}
+
+function applyPatch(src, patch) {
+  const at = src === null ? null : locate(src);
+  if (!at) return null;
+  if (patch.transform) return patch.transform(src, at);
+  const body = patch.rewrite ? patch.rewrite(at.body, at) : at.body;
+  return `${src.slice(0, at.main)}${patch.declare(at)}\n${body}\n${patch.leave(at)}\n${src.slice(at.close)}`;
+}
+
+/** Null when the source lacks the vUvs declaration, a closed main() or an output variable. */
+export function patchSource(src, patches) {
+  const sorted = [...patches].sort((a, b) => rank(a.id) - rank(b.id));
+  return sorted.reduce(applyPatch, typeof src === "string" ? src : null);
+}
+
+const carriedBy = cls => cls?.penumbraPatches ?? [];
+
+export const carries = (cls, ids) => ids.every(id => carriedBy(cls).includes(id));
+
+export const rootShader = cls => cls?.penumbraRoot ?? cls;
+
+/** v14 builds the source in _createFragmentShader(); older versions kept a static string. */
+function fragmentPath(Base) {
+  if (typeof Base._createFragmentShader === "function") return "_createFragmentShader";
+  if (typeof Base.fragmentShader === "string") return "fragmentShader";
+  return null;
+}
+
+export function shaderSource(cls) {
+  const via = fragmentPath(cls);
+  return via === "_createFragmentShader" ? cls._createFragmentShader() : via ? cls.fragmentShader : undefined;
+}
+
+function derive(Base, patches) {
+  const via = fragmentPath(Base);
+  const src = shaderSource(Base);
+  const frag = patchSource(src, patches);
+  if (frag === null) {
+    return { refused: typeof src === "string"
+      ? `unexpected fragment source (via ${via})`
+      : `no fragment source (_createFragmentShader: ${typeof Base._createFragmentShader}, fragmentShader: ${typeof Base.fragmentShader})` };
+  }
+  const uniforms = () => Object.assign({}, ...patches.map(p => p.uniforms()));
+  const cls = via === "_createFragmentShader"
+    ? class extends Base {
+      static _createFragmentShader(...args) {
+        const out = super._createFragmentShader(...args);
+        return patchSource(out, patches) ?? out;
+      }
+      static get defaultUniforms() { return { ...(super.defaultUniforms ?? {}), ...uniforms() }; }
+    }
+    : class extends Base {
+      static fragmentShader = frag;
+      static get defaultUniforms() { return { ...(super.defaultUniforms ?? {}), ...uniforms() }; }
+    };
+  cls.penumbraRoot = rootShader(Base);
+  cls.penumbraPatches = inOrder([...carriedBy(Base), ...patches.map(p => p.id)]);
+  const names = cls.penumbraPatches.map(id => id[0].toUpperCase() + id.slice(1)).join("");
+  // A unique name, in case anything caches programs by class name.
+  Object.defineProperty(cls, "name", { value: `Penumbra${names}${cls.penumbraRoot.name || "Shader"}` });
+  return { cls };
+}
+
+const derived = new WeakMap();
+
+function refuse(Base, patches, reason) {
+  for (const patch of patches) if (!patch.quiet) (failures[patch.id] ??= {})[Base.name] = reason;
+}
+
+/** A class whose source cannot take the patches comes back as given; patchReport() holds the reason. */
+export function patchedShader(Base, ids) {
+  if (!Base) return Base;
+  const need = inOrder(ids).filter(id => !carriedBy(Base).includes(id));
+  if (!need.length) return Base;
+  const key = need.join(",");
+  const known = derived.get(Base)?.get(key);
+  if (known) return known;
+  const patches = need.map(patchOf);
+  let result = Base;
+  try {
+    const { cls, refused } = derive(Base, patches);
+    if (cls) result = cls;
+    else refuse(Base, patches, refused);
+  } catch (err) {
+    refuse(Base, patches, String(err));
+    console.error(`${MODULE_ID} | shader-patch | failed to patch ${Base.name} with ${key}`, err);
+  }
+  if (!derived.has(Base)) derived.set(Base, new Map());
+  derived.get(Base).set(key, result);
+  return result;
+}
+
+/** v14 creates a layer's shader when it draws the mesh, so a mesh can hold a shader no wrapper saw: swap it here. */
+export function ensurePatched(source, layerId, mesh, ids) {
+  const shader = mesh?.shader;
+  if (!shader?.uniforms) return null;
+  const Cls = patchedShader(shader.constructor, ids);
+  if (Cls === shader.constructor || typeof Cls.create !== "function") return null;
+  const swapped = Cls.create();
+  for (const [k, v] of Object.entries(shader.uniforms)) if (k in swapped.uniforms) swapped.uniforms[k] = v;
+  mesh.shader = swapped;
+  const layer = typeof layerId === "string" ? source.layers?.[layerId] : null;
+  if (layer && "shader" in layer) layer.shader = swapped;
+  return { from: shader.constructor, to: Cls };
+}
+
+export function patchReport() {
+  return { failures: structuredClone(failures) };
+}
