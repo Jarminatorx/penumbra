@@ -299,9 +299,8 @@ function lightData(light, kind) {
 
 /**
  * The walls that stop a spotlight's beam in the air (volume-shader.js uWallSeg / uWallZ): those that stop
- * light (not open doors, not proximity walls, not one-way walls the lamp shines through), with their heights (Soft
- * Shadows' reading: Wall Profile's, its Default Wall Height included, and Slow Doors' moving parts; else Wall
- * Profile's own bounds).
+ * light (not an open door's own edge, not Distance walls, not one-way walls the lamp shines through), with their
+ * heights from host/heights.js. A light-only edge in an open doorway (a moving door's panel) still stops it.
  * None for a light that isn't stopped by walls.
  */
 function spotWalls(light, frame) {
@@ -314,7 +313,7 @@ function spotWalls(light, frame) {
   const lamp = { x: frame.origin[0], y: frame.origin[1], z };
   const level = light.lightSource?.level;
   const walls = occluders((level?.edges ?? canvas.edges)?.values?.() ?? [], {
-    level, oneWay: { from: lamp }, openDoors: "keep", glass: "block",
+    level, oneWay: { from: lamp }, glass: "block",
     onHeightError: err => errorOnce("volumes.wallBounds", "volumes | a wall's heights failed; the beam's air treats it as full height", err)
   });
   return beamWalls(walls, lamp, H, frame.rect, 16, frame.mask);
