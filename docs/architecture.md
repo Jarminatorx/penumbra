@@ -17,7 +17,7 @@ The stated rule is that features meet only through `shared.js`. The import graph
 Three structural causes explain most of the low Code Health:
 
 1. **Shared services live inside one feature.** Soft Shadows owns wall heights, occluder collection, the edge-motion clock and the hard shape, and every other renderer depends on them. It is the hub of the system and the most-changed file.
-2. **Each feature reimplements the same plumbing.** Five shader injectors, five wall collectors, six dirty-tracking schemes, seven tickers, ten teardown listeners.
+2. **Each feature reimplements the same plumbing.** Five shader injectors, eight wall collectors, six dirty-tracking schemes, seven tickers, ten teardown listeners.
 3. **A light has no single description.** Each renderer assembles its own picture of a light from flags, expando fields and class-name matching.
 
 The target design keeps Foundry's light pipeline as the backbone and arranges the code in five layers with one-way dependencies: a pure core, a host layer of shared services, a light model, the effects, and the UI. The largest gains come from moving the shared services below the features and declaring the contracts that are implicit today.
@@ -97,7 +97,7 @@ Neither shape has a shared implementation.
 | Mechanism | Copies | Sites |
 |---|---|---|
 | Shader-class derivation and `main()` injection | 5 | `injectMask`, `injectLift`, `injectGobo`, `projectUvs`, `injectSpot` |
-| Wall collection from edges | 5 | `soft-shadows:1787`, `directional:158`, `bounce:680`, `bounce:1661`, `volumes:320` |
+| Wall collection from edges | 8 after step 0b | `soft-shadows.js`: `lightEdges` with `edgesToSegments`, `roomSegments`, `heightBlockers`, `wallReport`; `directional.js`: `collectSegments`; `bounce.js`: `lightWalls`, `areaWalls`; `volumes.js`: `spotWalls` |
 | Dirty tracking and scheduling | 6 | one per feature |
 | Tickers | 7 | `motion`, `spot`, `directional`, `gobo`, `bounce`, `volumes`, `soft-shadows`/`exposure` |
 | `canvasTearDown` listeners | 10 | no registry owns cache lifetime |
@@ -107,7 +107,7 @@ Neither shape has a shared implementation.
 | Unsaved-value overlay | 4 | `shared`, `soft-shadows`, `volumes`, `live` |
 | Spot and Directional install code | 2 | six near-identical blocks, one byte-identical |
 
-The five wall collectors differ in their rules. Each uses its own edge-type pattern and its own treatment of one-way walls and open doors, and Bounce reads the viewed level where the others read the light's level. Some differences are deliberate and some are drift; the code does not say which.
+The wall collectors differ in their rules. Each uses its own edge-type pattern and its own treatment of one-way walls and open doors, and Bounce reads the viewed level where the others read the light's level. Some differences are deliberate and some are drift; the code does not say which.
 
 ### Data
 
@@ -223,7 +223,7 @@ The layout is shared with Slow Doors and Wall Profile (decided 2026-12-20, under
 | `host/wrap.js` | `wrapPath` in `shared.js`. Handlers declare a named position in the chain, so order is stated in one place. |
 | `host/flags.js` | Done. The 104 raw flag sites. Every function takes an entry of `FLAGS` in `core/flag-schema.js`: `readFlag` with the legacy fallback, `ownFlags`, `flagField` and `flagPrefix` for update paths and field names, `flagData`, `writeFlag`, `clearFlag`, `flagChanged`, `incomingFlag` and `setIncomingFlag` for a pending update, and `flagSource` for the text of a world macro. Raw `flags[MODULE_ID]` appears in this file only. |
 | `host/settings.js` | `getSetting`, the settings-preview overlay, and Soft Shadows' private copy of it. |
-| `host/occluders.js` | The five wall collectors. One function with named options returns one segment shape. Each option corresponds to a rule that differs today, so every difference becomes a visible choice at the call site. Edges are told apart by Wall Profile's `edgeRole`: `light` (a light-only copy with its own heights, kept out of Foundry's sweeps), `piece` and `lintel` (door edges with no Wall behind them), `other` (an edge its owner handles whole, with its wall's bounds), and null for a wall's own edge. |
+| `host/occluders.js` | The eight wall collectors. One function with named options returns one segment shape. Each option corresponds to a rule that differs today, so every difference becomes a visible choice at the call site. Edges are told apart by Wall Profile's `edgeRole`: `light` (a light-only copy with its own heights, kept out of Foundry's sweeps), `piece` and `lintel` (door edges with no Wall behind them), `other` (an edge its owner handles whole, with its wall's bounds), and null for a wall's own edge. |
 | `host/heights.js` | Done. Exports `wallBounds`, `edgeBounds`, `lightEdgeBounds`, `lightHeights`, `tokenHeight`, `floorOf`, `floorElevation`, `onDefaultWallHeightChanged` and `wallProfileVersion`. The one file that names Wall Profile: it asks `game.modules.get("wall-profile").api` at each call and has no adapter. |
 | `host/edge-clock.js` | Done. `wallEpoch` and `edgeMotion` from Soft Shadows and the wall hooks behind `wallsMoving` in Bounce. One change signal for walls. It holds the module's one listener for `slowDoors.edgesChanged` until Wall Profile publishes its own edge-change signal. |
 | `host/light-events.js` | The 11 `updateAmbientLight` listeners. One listener classifies a change by flag key and by look-only or geometry, then notifies subscribers. |
@@ -314,6 +314,7 @@ Recorded 2026-12-20 at `c1422c4`; part 3e added at `836a7a1`.
 - Steps 0, 0a, 0b and 1 are done (`bfcb17b`, `85c3370`, `77c2d08`, `d6f42e2`).
 - Step 3 is done but for part 3c. Part 3e landed: `host/heights.js` calls Wall Profile's API directly and `scripts/compat/` is gone. `host/heights.js` landed in `9b34f4b` with the edge-bounds contract (`../wall-profile/docs/plans/edge-bounds-contract.md`), ahead of step 2. `host/edge-clock.js` followed, and the `softHooks` slots `wallBounds` and `edgesMovedAt` are gone. Dependency rule 7 counts the id as a string in each file and has no breaches: `ui/check-panel.js` takes Wall Profile's version from `wallProfileVersion`.
 - Step 4 has its first characterisation tests: the doorway edges a directional light keeps and drops, in `test/unit/soft-heights.test.js` (`3041aa0`).
+- Step 4's first half is done: `test/unit/occluders.test.js` pins the eight wall readers that remain on one scene, `test/unit/occluders-scene.js`. They are `lightEdges` with `edgesToSegments`, `roomSegments`, `heightBlockers` and `wallReport` in `soft-shadows.js`, `collectSegments` in `directional.js`, `lightWalls` and `areaWalls` in `bounce.js`, and `spotWalls` in `volumes.js`. The second half waits for Mark's ruling on which differences are drift.
 - Step 2 is done. `core/flag-schema.js` holds each key, its legacy source and its defaults, frozen; `host/flags.js` is the accessor; rule 4 has no breaches. Two options keep today's behaviour at the sites that differ: `{ legacy: false }` where a read skips the standalone module's flag (`soft-shadows.js` and `follow.js` reading `spot`, the migration's own check), and `{ removal: false }` where a change test ignores a deleted flag (four tests in `bounce.js`, one in `soft-shadows.js`). Each is a candidate to unify later. The normalisers stay in the geometry files, and the field menu keeps its own reset values for keys with no table (`shadows.mode`, `bounce.mode`, `volumes.useDefaults`).
 
 The order from here: step 4 onward as tabled. Part 3c lands when Wall Profile offers the name it needs.

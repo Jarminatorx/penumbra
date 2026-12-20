@@ -1,0 +1,244 @@
+// What each wall collector returns today on one scene (occluders-scene.js), pinned before host/occluders.js
+// replaces them (docs/architecture.md, step 4). The private collectors come through `?expose=` (vitest.config.js).
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import { LAMP, edge, idOf, idsOf, levelEdges, modules, sceneCanvas, sweepEdges, viewedEdges, wallProfile } from "./occluders-scene.js";
+
+globalThis.Hooks = { on() {}, once() {}, call: () => true, callAll: () => true };
+globalThis.game = { settings: { get() {}, register() {} }, i18n: { localize: k => k }, user: { isGM: true }, modules };
+globalThis.CONST = {
+  EDGE_SENSE_TYPES: { NONE: 0, LIMITED: 10, NORMAL: 20, PROXIMITY: 30, DISTANCE: 40 },
+  WALL_DOOR_STATES: { CLOSED: 0, OPEN: 1 }, WALL_DOOR_TYPES: { NONE: 0, DOOR: 1 }, WALL_DIRECTIONS: { BOTH: 0, LEFT: 1, RIGHT: 2 }
+};
+Math.toRadians ??= deg => deg * Math.PI / 180;
+globalThis.canvas = sceneCanvas();
+
+// spotWalls hands its list to beamWalls, which keeps the 16 nearest: the list is what the collector returns.
+let beamInput = null;
+vi.mock("../../scripts/core/volume-geometry.js", async importOriginal => {
+  const real = await importOriginal();
+  return { ...real, beamWalls: (walls, ...rest) => { beamInput = walls; return real.beamWalls(walls, ...rest); } };
+});
+
+const soft = await import("../../scripts/soft-shadows.js?expose=lightEdges,edgesToSegments,roomSegments,wallReport");
+const { collectSegments } = (await import("../../scripts/directional.js?expose=collectSegments")).__exposed;
+const { lightWalls, areaWalls } = (await import("../../scripts/bounce.js?expose=lightWalls,areaWalls")).__exposed;
+const { spotWalls } = (await import("../../scripts/volumes.js?expose=spotWalls")).__exposed;
+const { lightEdges, edgesToSegments, roomSegments, wallReport } = soft.__exposed;
+
+const level = { id: "L", edges: levelEdges };
+const lamp = ({ sweep = true, on = level } = {}) => ({ shape: sweep ? { edges: sweepEdges() } : {}, level: on, data: { x: LAMP.x, y: LAMP.y } });
+const spec = { x: LAMP.x, y: LAMP.y, range: LAMP.range };
+const TALL = { z: LAMP.z, floor: LAMP.floor }, FLAT = { z: null, floor: LAMP.floor };
+const UNITS = 20;   // px per ft
+
+const byId = segments => Object.fromEntries(segments.map(s => { const { ax, ay, bx, by, ...rest } = s; return [idOf(s), rest]; }));
+const each = (ids, base, changed = {}) => Object.fromEntries(ids.map(id => [id, { ...base, ...changed[id] }]));
+const without = (ids, ...gone) => ids.filter(id => !gone.includes(id));
+
+describe("Soft Shadows' mask walls: lightEdges, then edgesToSegments", () => {
+  const WHOLE = { weight: 1, oneWay: 0, topA: Infinity, topB: Infinity, botA: -Infinity, botB: -Infinity };
+  const mask = (source, heights, skipBounds = false) => {
+    const { from, edges, low } = lightEdges(source, heights, spec);
+    return { from, low, segments: byId(edgesToSegments(edges, from, heights, skipBounds, source.level)) };
+  };
+  const top = ft => ({ topA: ft * UNITS, topB: ft * UNITS }), bottom = ft => ({ botA: ft * UNITS, botB: ft * UNITS });
+  const CHANGED = { "wall.limited": { weight: 0.5 }, "wall.blocks": { oneWay: 1 }, "wall.passes": { oneWay: -1 }, "wall.low": top(4), "wall.hang": bottom(6), "sd.sink": top(4), "sd.rise": bottom(4) };
+  const FLAT_CHANGED = { "wall.limited": { weight: 0.5 }, "wall.blocks": { oneWay: 1 }, "wall.passes": { oneWay: -1 } };
+  const SWEPT = ["dark.source", "innerBounds.top", "mod.loose", "ot.other", "sd.lintel", "sd.piece", "wall.blocks", "wall.doorShut", "wall.limited", "wall.low", "wall.plain", "wall.proximity"];
+  const LEVEL = [...SWEPT, "sd.panel", "wall.doorOpen", "wall.far", "wall.hang", "wall.inline", "wall.passes"];
+
+  test("a segment: ends, weight, one-way side, and top and bottom in px at each end", () => {
+    const [segment] = edgesToSegments([edge("wall.low")], "polygon", TALL, false, level);
+    expect(segment).toStrictEqual({ ax: 300, ay: 450, bx: 700, by: 450, weight: 1, oneWay: 0, topA: 80, topB: 80, botA: -Infinity, botB: -Infinity });
+  });
+  test("a lamp with a height: the sweep's edges, the level's partly covering walls, the wall in line, every light edge that blocks", () => {
+    const got = mask(lamp(), TALL);
+    expect(got.from).toBe("polygon");
+    expect(got.segments).toStrictEqual(each([...SWEPT, "sd.panel", "sd.rise", "sd.sink", "wall.hang", "wall.inline"], WHOLE, CHANGED));
+    expect(got.low, "the hanging wall and the three light edges").toBe(4);
+  });
+  test("a lamp with no height: every wall whole, and of the light edges only the one as tall as its wall", () => {
+    const got = mask(lamp(), FLAT);
+    expect(got.segments).toStrictEqual(each([...SWEPT, "sd.panel", "wall.inline"], WHOLE, FLAT_CHANGED));
+    expect(got.low).toBe(1);
+  });
+  test("a sweep that kept no edges: the level's, the open door and the far wall with them, less distance walls and walls above the bulb", () => {
+    const got = mask(lamp({ sweep: false }), TALL);
+    expect(got.from).toBe("level");
+    expect(got.segments).toStrictEqual(each([...LEVEL, "sd.rise", "sd.sink"], WHOLE, CHANGED));
+    expect(got.low).toBe(0);
+  });
+  test("…and with no height: partial light edges pass, the wall above the bulb stands whole", () => {
+    expect(mask(lamp({ sweep: false }), FLAT).segments).toStrictEqual(each([...LEVEL, "wall.over"], WHOLE, FLAT_CHANGED));
+  });
+  test("skipBounds drops the inner bounds; the outer bounds never count", () => {
+    expect(Object.keys(mask(lamp(), TALL, true).segments).sort()).toStrictEqual(without([...SWEPT, "sd.panel", "sd.rise", "sd.sink", "wall.hang", "wall.inline"], "innerBounds.top").sort());
+  });
+  test("a piece and a lintel count as whole walls: their registered bounds are not read", () => {
+    const got = mask(lamp(), TALL).segments;
+    expect(got["sd.piece"]).toStrictEqual(WHOLE);
+    expect(got["sd.lintel"]).toStrictEqual(WHOLE);
+  });
+});
+
+describe("Soft Shadows' rooms: roomSegments", () => {
+  const ROOMS = ["dark.source", "mod.loose", "ot.other", "sd.lintel", "sd.panel", "sd.piece", "wall.doorShut", "wall.far", "wall.plain"];
+  const rooms = (heights, extra = {}) => { const r = roomSegments(lamp(), heights, { ...spec, ...extra }); return { segs: idsOf(r.segs), ignored: r.ignored }; };
+
+  test("a segment: its two ends", () => {
+    expect(roomSegments(lamp(), TALL, spec).segs.find(s => idOf(s) === "wall.plain")).toStrictEqual({ ax: 300, ay: 460, bx: 700, by: 460 });
+  });
+  test("walls that stop light completely, from floor to bulb, at any distance; the sweep's omissions in range are ignored", () => {
+    expect(rooms(TALL)).toStrictEqual({ segs: ROOMS, ignored: ["wall.inline"] });
+  });
+  test("a lamp with no height: low walls close rooms too", () => {
+    expect(rooms(FLAT)).toStrictEqual({ segs: [...ROOMS, "wall.low"].sort(), ignored: ["wall.hang", "wall.over", "wall.inline"] });
+  });
+  test("a light with a hull (directional): nothing is ignored for being out of its sweep", () => {
+    expect(rooms(TALL, { hull: true })).toStrictEqual({ segs: [...ROOMS, "wall.inline"].sort(), ignored: [] });
+  });
+  test("an edge that just appeared is moving, and closes no room", () => {
+    const fresh = { ...edge("wall.plain"), id: "wall.fresh", a: { x: 300, y: 470 }, b: { x: 700, y: 470 } };
+    levelEdges.set(fresh.id, fresh);
+    try { expect(roomSegments(lamp(), TALL, spec).segs).toHaveLength(ROOMS.length); }
+    finally { levelEdges.delete(fresh.id); }
+  });
+});
+
+describe("Soft Shadows' hard cut: heightBlockers", () => {
+  test("the edges themselves: light edges standing on the floor, in range, that block", () => {
+    const got = soft.heightBlockers(levelEdges.values(), LAMP.floor, LAMP.x, LAMP.y, LAMP.range);
+    expect(got).toStrictEqual([edge("sd.panel"), edge("sd.sink")]);
+  });
+});
+
+describe("Soft Shadows' diagnose: wallReport", () => {
+  test("every edge in range but the bounds, the window and the open door with them, each with its bounds and use", () => {
+    const report = wallReport(lamp(), [...sweepEdges()], TALL, spec);
+    expect(report.map(r => r.id)).toStrictEqual(without([...levelEdges.keys()], "wall.far", "innerBounds.top", "outerBounds.top"));
+    expect(report.find(r => r.id === "wall.low")).toStrictEqual({ id: "wall.low", bounds: "wall-profile", bottom: 0, top: 4, kind: "finite top" });
+    expect(report.find(r => r.id === "sd.lintel")).toStrictEqual({ id: "sd.lintel", bounds: "no wall document", bottom: "-Infinity", top: "Infinity", kind: "full top" });
+  });
+});
+
+describe("Directional's parallel shape: collectSegments", () => {
+  const SWEPT = ["dark.source", "mod.loose", "ot.other", "sd.lintel", "sd.piece", "wall.blocks", "wall.doorShut", "wall.limited", "wall.low", "wall.plain", "wall.proximity"];
+  const CANVAS = [...SWEPT, "wall.doorOpen", "wall.far", "wall.hang", "wall.inline", "wall.over"];
+  const SOLID = { limited: false }, CHANGED = { "wall.limited": { limited: true } };
+  const TO_LAMP = 90;   // the light stands on the lamp's side of every row
+  const sweep = () => ({ edges: sweepEdges() });
+
+  test("a segment: its two ends and whether it is a limited wall; `used` holds its edge", () => {
+    const got = collectSegments({ edges: new Set([edge("wall.limited")]) }, TO_LAMP, levelEdges);
+    expect(got).toStrictEqual({ segments: [{ ax: 300, ay: 420, bx: 700, by: 420, limited: true }], used: [edge("wall.limited")], from: "sweep" });
+  });
+  test("softened: the sweep's edges less the bounds; no light edge, no test of one-way sides", () => {
+    const got = collectSegments(sweep(), TO_LAMP, levelEdges, { floor: LAMP.floor });
+    expect(got.from).toBe("sweep");
+    expect(byId(got.segments)).toStrictEqual(each(SWEPT, SOLID, CHANGED));
+  });
+  test("not softened: the level's light edges that stand on the floor join them", () => {
+    const got = collectSegments(sweep(), TO_LAMP, levelEdges, { heightEdges: true, floor: LAMP.floor });
+    expect(byId(got.segments)).toStrictEqual(each([...SWEPT, "sd.panel", "sd.sink"], SOLID, CHANGED));
+  });
+  test("no sweep: the level's edges, the open door, the far wall and every height with them, less one-way walls the light shines through", () => {
+    const got = collectSegments(null, TO_LAMP, levelEdges);
+    expect(got.from).toBe("canvas");
+    expect(byId(got.segments)).toStrictEqual(each(CANVAS, SOLID, CHANGED));
+  });
+  test("no sweep, the light on the other side: the other one-way wall", () => {
+    const got = collectSegments(null, TO_LAMP + 180, levelEdges);
+    expect(idsOf(got.segments)).toStrictEqual([...without(CANVAS, "wall.blocks"), "wall.passes"].sort());
+  });
+  test("a sweep with no blocking edge on a level that has some: the level's", () => {
+    expect(collectSegments({ edges: new Set() }, TO_LAMP, levelEdges).from).toBe("canvas");
+  });
+});
+
+describe("Bounce's lit walls: lightWalls", () => {
+  const WHOLE = { bottom: -Infinity, top: Infinity };
+  test("a segment: its two ends and its bounds in scene units", () => {
+    expect(lightWalls(LAMP.floor).find(s => idOf(s) === "wall.low")).toStrictEqual({ ax: 300, ay: 450, bx: 700, by: 450, bottom: 0, top: 4 });
+  });
+  test("every edge that stops light, at any distance and height, one-way walls from both sides; no bounds, darkness, open door or distance wall", () => {
+    const ids = ["mod.loose", "ot.other", "sd.lintel", "sd.panel", "sd.piece", "sd.rise", "sd.sink", "wall.blocks", "wall.doorShut", "wall.far", "wall.hang", "wall.inline", "wall.limited", "wall.low", "wall.over", "wall.passes", "wall.plain", "wall.proximity"];
+    expect(byId(lightWalls(LAMP.floor))).toStrictEqual(each(ids, WHOLE, {
+      "ot.other": { bottom: 0, top: 12 }, "sd.panel": { bottom: 0, top: Infinity }, "sd.rise": { bottom: 4, top: Infinity }, "sd.sink": { bottom: 0, top: 4 },
+      "wall.hang": { bottom: 6, top: Infinity }, "wall.low": { bottom: 0, top: 4 }, "wall.over": { bottom: 12, top: 20 }
+    }));
+  });
+});
+
+describe("Bounce's area walls: areaWalls", () => {
+  test("plain walls that stop light or movement, every doorway from its Wall document, and loose edges away from a doorway", () => {
+    const got = areaWalls();
+    expect(idsOf(got.walls)).toStrictEqual(["mod.loose", "ot.other", "wall.blocks", "wall.distance", "wall.doorOpen", "wall.doorShut", "wall.far", "wall.hang", "wall.inline", "wall.limited", "wall.low", "wall.over", "wall.passes", "wall.plain", "wall.proximity", "wall.window"]);
+    expect(got.walls[0]).toStrictEqual({ ax: 300, ay: 460, bx: 700, by: 460 });
+    expect(got.doors).toStrictEqual([{ id: "doorShut", ax: 300, ay: 360, bx: 700, by: 360 }, { id: "doorOpen", ax: 300, ay: 280, bx: 400, by: 280 }]);
+  });
+  test("the five edges in the doorway count as door panels, whatever their role; the glass blocks nothing and is not counted", () => {
+    expect(areaWalls().stats).toStrictEqual({ documents: 13, other: 1, doorPanels: 5 });
+  });
+});
+
+describe("Volumetrics' beam walls: spotWalls", () => {
+  const WHOLE = { bottom: -Infinity, top: Infinity };
+  const beam = (on = level) => {
+    const light = { document: { elevation: LAMP.z, walls: true }, lightSource: { level: on } };
+    const packed = spotWalls(light, { beam: { h: 200 }, origin: [LAMP.x, LAMP.y], rect: [0, 0, 1000, 1000], mask: null });
+    return { walls: beamInput, packed };
+  };
+  test("a segment: the edge's id, its two ends and its bounds in scene units", () => {
+    expect(beam().walls.find(w => w.id === "wall.low")).toStrictEqual({ id: "wall.low", ax: 300, ay: 450, bx: 700, by: 450, bottom: 0, top: 4 });
+  });
+  test("every edge that stops light, the open door with them, at any distance and height, less one-way walls the lamp shines through; no bounds, darkness or distance wall", () => {
+    const ids = ["mod.loose", "ot.other", "sd.lintel", "sd.panel", "sd.piece", "sd.rise", "sd.sink", "wall.blocks", "wall.doorOpen", "wall.doorShut", "wall.far", "wall.hang", "wall.inline", "wall.limited", "wall.low", "wall.over", "wall.plain", "wall.proximity"];
+    const { walls } = beam();
+    for (const w of walls) expect(idOf(w)).toBe(w.id);
+    expect(byId(walls.map(({ id, ...rest }) => rest))).toStrictEqual(each(ids, WHOLE, {
+      "ot.other": { bottom: 0, top: 12 }, "sd.panel": { bottom: 0, top: Infinity }, "sd.rise": { bottom: 4, top: Infinity }, "sd.sink": { bottom: 0, top: 4 },
+      "wall.hang": { bottom: 6, top: Infinity }, "wall.low": { bottom: 0, top: 4 }, "wall.over": { bottom: 12, top: 20 }
+    }));
+  });
+  test("beamWalls then drops the wall above the lamp and the far wall, and keeps 16", () => {
+    const { packed } = beam();
+    expect(packed.count).toBe(16);
+    expect(packed.ids).not.toContain("wall.over");
+    expect(packed.ids).not.toContain("wall.far");
+  });
+  test("a light that walls do not stop: none", () => {
+    expect(spotWalls({ document: { walls: false } }, { beam: { h: 200 } }).count).toBe(0);
+  });
+});
+
+describe("the level each collector reads", () => {
+  beforeAll(() => { globalThis.canvas = sceneCanvas(viewedEdges); wallProfile.defaultHeight = 10; });
+  afterAll(() => { globalThis.canvas = sceneCanvas(); wallProfile.defaultHeight = 0; });
+  const raised = { id: "L", edges: levelEdges, elevation: { base: 5 } };
+  const HIGH = { z: 20, floor: 5 };
+
+  test("Soft Shadows reads the lamp's level, and counts Default Wall Height from its floor", () => {
+    const { from, edges } = lightEdges(lamp({ on: raised }), HIGH, spec);
+    const got = byId(edgesToSegments(edges, from, HIGH, false, raised));
+    expect(got["wall.viewed"]).toBeUndefined();
+    expect(got["wall.plain"].topA).toBe(15 * UNITS);
+    expect(idsOf(roomSegments(lamp({ on: raised }), HIGH, spec).segs)).not.toContain("wall.viewed");
+  });
+  test("Volumetrics reads the lamp's level, and counts Default Wall Height from its floor", () => {
+    const light = { document: { elevation: 20, walls: true }, lightSource: { level: raised } };
+    spotWalls(light, { beam: { h: 200 }, origin: [LAMP.x, LAMP.y], rect: [0, 0, 1000, 1000], mask: null });
+    expect(beamInput.map(w => w.id)).not.toContain("wall.viewed");
+    expect(beamInput.find(w => w.id === "wall.plain").top).toBe(15);
+  });
+  test("Directional reads the edges it is handed: its source's level", () => {
+    expect(idsOf(collectSegments(null, 90, raised.edges).segments)).not.toContain("wall.viewed");
+  });
+  test("a source with no level: the level in view", () => {
+    expect(byId(edgesToSegments(lightEdges(lamp({ sweep: false, on: null }), HIGH, spec).edges, "level", HIGH))).toHaveProperty(["wall.viewed"]);
+    expect(idsOf(collectSegments(null, 90).segments)).toStrictEqual(["wall.viewed"]);
+  });
+  test("Bounce reads the level in view for both lists, and asks for bounds with no level", () => {
+    expect(byId(lightWalls(0))).toStrictEqual({ "wall.viewed": { bottom: -Infinity, top: 10 } });
+    expect(idsOf(areaWalls().walls)).toStrictEqual(["wall.doorOpen", "wall.doorShut", "wall.viewed"]);
+  });
+});
