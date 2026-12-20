@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- **Wall Profile and libWrapper are required.** `module.json` moves both from `recommends` to `requires`, with Wall Profile 0.8.0 as the minimum. Wall Profile conflicts with the Wall Height module, so a world that runs Wall Height can no longer run Penumbra. A wall with no height set, and every wall in a scene with Advanced Vision off, stays full height.
+- **Edge heights come from Wall Profile.** A light-only edge with its own heights (a moving door's panel, the wall over an open doorway) is one Wall Profile gives the role `light` (`edgeRole`), with the bounds it holds for it (`edgeBounds`). Penumbra no longer reads `edge.heightBounds`. Slow Doors releases that still write the marker keep working: Wall Profile 0.8 reads it.
+- `scripts/host/heights.js` holds every height Penumbra reads (`wallBounds`, `edgeBounds`, `lightEdgeBounds`, `lightHeights`, `tokenHeight`, `floorOf`, `floorElevation`) and is the only importer of `scripts/compat/wall-profile-adapter.js`, Wall Profile's client adapter, vendored unchanged. `scripts/compat/wall-profile.js` is gone, with its copy of the level-base rule.
+- A level's floor is Wall Profile's `floorAt` alone. A level whose `elevation` is a bare number, which the copied rule accepted, now has its floor at 0.
+- An error inside Wall Profile's API now surfaces in the console; before, Penumbra logged it once and treated the wall as full height.
 - **Penumbra Check Scenes compendium.** The module carries a Scene compendium with the Bounce check scene. Import it and view it; its checks panel opens. `npm run build` compiles the compendium from `packs/_source/`.
 - **`npm run dev`** opens a dev server on port 30001 in front of Foundry on 30000 and reloads the page when a file in `scripts/`, `styles/` or `lang/` is saved.
 - **Checks panel.** A scene that carries checks (`flags.penumbra.checks`) opens a panel for the GM. Each check's button sets the scene up for it (view, doors, lights, settings, the viewing token) and says what to expect; pass and fail buttons, notes and Copy report record the result. `test/scenes/bounce-check-macro.js` builds the first such scene, for Bounce.
