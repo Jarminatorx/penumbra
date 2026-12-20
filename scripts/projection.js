@@ -49,7 +49,7 @@ export const GOBO_UNIFORMS = () => ({
   pnGoboCoreZ: new Float32Array([0, 0])
 });
 
-export const PROJECTION_PATCH = registerPatch({
+registerPatch({
   id: "projection",
   uniforms: () => ({ pnProjOn: 0, pnProjA: new Float32Array([1, 0, 0, 1]), pnProjB: new Float32Array([0, 0]) }),
   transform(src, { declEnd }) {
@@ -91,7 +91,7 @@ vec3 pnGoboReadBlur(sampler2D s, vec2 g, vec2 gd, float w) {
 
 /**
  * The gobo's GLSL (uniforms and functions), shared by the lights' shaders
- * (GOBO_PATCH) and Volumetrics (which tints its air by the same image).
+ * (the gobo patch below) and Volumetrics (which tints its air by the same image).
  * - pnGoboMode 0: through a frame, an affine map from the light's square
  *   (pnGoboA, pnGoboB; spin and drift move the frame, gobo.js). 1: round the
  *   light (point lights, a lantern): angle → across the image, `copies` times
@@ -265,7 +265,7 @@ vec3 penumbraGobo(vec2 uv, float lit) {
  * Appended at the end of main(), like Soft Shadows' mask: it reads vUvs, so it
  * never moves with a projected animation.
  */
-export const GOBO_PATCH = registerPatch({
+registerPatch({
   id: "gobo",
   uniforms: GOBO_UNIFORMS,
   declare: ({ tex }) => goboGlsl(tex),

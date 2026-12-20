@@ -5,7 +5,7 @@ import {
   WEDGE_VERT, WEDGE_VERT_HULL, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
 } from "../../scripts/core/soft-geometry.js";
 import { patchSource, registerPatch } from "../../scripts/host/shader-patch.js";
-registerPatch(MASK_PATCH);
+registerPatch({ ...MASK_PATCH, uniforms: () => ({}) });
 const injectMask = src => patchSource(src, ["mask"]);
 import { scenes } from "../soft-scenes.mjs";
 import { launchGL, newPage, shotPath, writeDataUrl } from "./browser.mjs";

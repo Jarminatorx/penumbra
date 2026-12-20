@@ -8,7 +8,7 @@ const { goboConfig, placedFrame, motionAt, builtinPixels, directionalGoboFrame, 
 const { projMap } = await import("../../scripts/projection.js");
 const { MASK_PATCH } = await import("../../scripts/core/soft-geometry.js");
 const { patchSource, registerPatch } = await import("../../scripts/host/shader-patch.js");
-registerPatch(MASK_PATCH);
+registerPatch({ ...MASK_PATCH, uniforms: () => ({}) });
 const injectMask = src => patchSource(src, ["mask"]);
 const injectGobo = src => patchSource(src, ["gobo"]);
 const projectSource = src => patchSource(src, ["projection", "gobo"]);

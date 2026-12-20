@@ -8,7 +8,7 @@ globalThis.Hooks ??= { on() {}, once() {} };
 await import("../../scripts/spot.js");
 const { MASK_PATCH } = await import("../../scripts/core/soft-geometry.js");
 const { patchSource, registerPatch } = await import("../../scripts/host/shader-patch.js");
-registerPatch(MASK_PATCH);
+registerPatch({ ...MASK_PATCH, uniforms: () => ({}) });
 const SOURCES = {
   "GLSL 100, Foundry's illumination mix": "precision mediump float;\nuniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;\nvarying vec2 vUvs;\nvec3 computedBackgroundColor;\nvoid main() {\n  computedBackgroundColor = uBg;\n  vec3 finalColor = uCol;\n  float depth = uDepth * vUvs.x;\n  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);\n}",
   "GLSL 100, a helper above main() reads vUvs": "precision mediump float;\nvarying vec2 vUvs;\nuniform float uDepth;\nvec2 where() { return vUvs; }\nvoid main(void) {\n  float dist = distance(vUvs, vec2(0.5)) * 2.0;\n  gl_FragColor = vec4(where(), dist * uDepth, 1.0);\n}",

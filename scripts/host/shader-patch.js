@@ -1,7 +1,7 @@
 import { MODULE_ID } from "../core/ids.js";
 
 /** The order patches go into a fragment source, whoever asks first. */
-export const PATCH_ORDER = ["projection", "gobo", "spot", "mask"];
+const PATCH_ORDER = ["projection", "gobo", "spot", "mask"];
 
 const registry = new Map();
 const failures = {};
@@ -19,10 +19,17 @@ const inOrder = ids => [...new Set(ids)].sort((a, b) => rank(a) - rank(b));
  * `declare` returns GLSL placed before main(), `leave` the statements placed at the end of main(), `rewrite` an edited
  * body of main(). A patch with `transform` rewrites the whole source itself.
  */
+const PATCH_RULES = [
+  [patch => rank(patch.id) >= 0, "has no place in PATCH_ORDER"],
+  [patch => !registry.has(patch.id), "is registered already"],
+  [patch => typeof patch.uniforms === "function", "has no uniforms()"],
+  [patch => patch.transform || (patch.declare && patch.leave), "needs transform(), or declare() and leave()"]
+];
+
 export function registerPatch(patch) {
-  if (rank(patch.id) < 0) throw new Error(`${MODULE_ID} | shader-patch | "${patch.id}" has no place in PATCH_ORDER`);
+  const broken = PATCH_RULES.find(([holds]) => !holds(patch));
+  if (broken) throw new Error(`${MODULE_ID} | shader-patch | "${patch.id}" ${broken[1]}`);
   registry.set(patch.id, patch);
-  return patch;
 }
 
 function patchOf(id) {
@@ -31,23 +38,27 @@ function patchOf(id) {
   return patch;
 }
 
+function closingBrace(src, from) {
+  let depth = 0;
+  for (let i = src.indexOf("{", from); i < src.length; i++) {
+    if (src[i] === "{") depth++;
+    else if (src[i] === "}" && --depth === 0) return i;
+  }
+  return -1;
+}
+
+function outputOf(src, es3) {
+  return !es3 && src.includes("gl_FragColor") ? "gl_FragColor" : src.match(OUT)?.[1];
+}
+
 function locate(src) {
-  if (typeof src !== "string") return null;
   const decl = src.match(DECL);
   const main = src.search(MAIN);
   if (!decl || main < 0) return null;
-  let depth = 0, close = -1;
-  for (let i = src.indexOf("{", main); i < src.length; i++) {
-    if (src[i] === "{") depth++;
-    else if (src[i] === "}" && --depth === 0) { close = i; break; }
-  }
-  if (close < 0) return null;
+  const close = closingBrace(src, main);
   const es3 = /#version\s+300\s+es/.test(src);
-  let out = "gl_FragColor";
-  if (es3 || !src.includes("gl_FragColor")) {
-    out = src.match(OUT)?.[1];
-    if (!out) return null;
-  }
+  const out = outputOf(src, es3);
+  if (close < 0 || !out) return null;
   return { declEnd: decl.index + decl[0].length, main, close, es3, out, tex: es3 ? "texture" : "texture2D", body: src.slice(main, close) };
 }
 
@@ -65,8 +76,6 @@ const applyAll = (src, patches) => patches.reduce(applyPatch, typeof src === "st
 export const patchSource = (src, ids) => applyAll(src, inOrder(ids).map(patchOf));
 
 const carriedBy = cls => cls?.penumbraPatches ?? [];
-
-export const carries = (cls, ids) => ids.every(id => carriedBy(cls).includes(id));
 
 export const rootShader = cls => cls?.penumbraRoot ?? cls;
 
@@ -92,11 +101,17 @@ function derive(Root, patches) {
       : `no fragment source (_createFragmentShader: ${typeof Root._createFragmentShader}, fragmentShader: ${typeof Root.fragmentShader})` };
   }
   const uniforms = () => Object.assign({}, ...patches.map(p => p.uniforms()));
+  let warned = false;
   const cls = via === "_createFragmentShader"
     ? class extends Root {
       static _createFragmentShader(...args) {
         const out = super._createFragmentShader(...args);
-        return applyAll(out, patches) ?? out;
+        const patched = applyAll(out, patches);
+        if (patched === null && !warned) {
+          warned = true;
+          refuse(Root, patches, `unexpected fragment source at a later call (via ${via})`);
+        }
+        return patched ?? out;
       }
       static get defaultUniforms() { return { ...(super.defaultUniforms ?? {}), ...uniforms() }; }
     }
@@ -154,13 +169,17 @@ export function ensurePatched(source, layerId, mesh, ids) {
   const swapped = To.create();
   for (const [k, v] of Object.entries(shader.uniforms)) if (k in swapped.uniforms) swapped.uniforms[k] = v;
   mesh.shader = swapped;
-  const layer = typeof layerId === "string" ? source.layers?.[layerId] : null;
+  const layer = source.layers?.[layerId];
   if (layer && "shader" in layer) layer.shader = swapped;
+  countSwap(From, To);
+  return true;
+}
+
+function countSwap(From, To) {
   const added = carriedBy(To).filter(id => !carriedBy(From).includes(id));
   const name = rootShader(From).name;
   if (!added.some(id => swaps[id]?.[name])) console.debug(`${MODULE_ID} | shader-patch | shader swapped at draw: ${From.name} -> ${To.name}`);
   for (const id of added) { swaps[id] ??= {}; swaps[id][name] = (swaps[id][name] ?? 0) + 1; }
-  return true;
 }
 
 export function patchReport() {

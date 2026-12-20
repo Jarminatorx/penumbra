@@ -1,7 +1,7 @@
 import { beforeAll, expect, test } from "vitest";
 import { MASK_PATCH } from "../../scripts/core/soft-geometry.js";
 import { patchSource, registerPatch } from "../../scripts/host/shader-patch.js";
-registerPatch(MASK_PATCH);
+registerPatch({ ...MASK_PATCH, uniforms: () => ({}) });
 const injectMask = src => patchSource(src, ["mask"]);
 import { launchGL, newPage, serve } from "./browser.mjs";
 

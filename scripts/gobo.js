@@ -41,7 +41,7 @@
  *   (blurred, saturation, contrast), made once on the CPU and shared by every
  *   light with the same settings: one texture read per pixel in the shader.
  *
- * Shader side: projection.js (GOBO_PATCH); this file only picks the texture
+ * Shader side: projection.js (the gobo patch); this file only picks the texture
  * and the map.
  */
 import { MODULE_ID, lightKind, wrapPath, softHooks, applyFilterLevel, errorOnce } from "./shared.js";

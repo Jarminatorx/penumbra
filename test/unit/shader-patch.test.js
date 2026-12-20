@@ -183,7 +183,8 @@ describe("the class each request builds", () => {
       const Live = class { static _createFragmentShader() { return src; } };
       const derived = d.get(m)(Live);
       src = SOURCES["no vUvs"];
-      expect(fragmentOf(derived), d.name).toBe(src);
+      expect(quietly(() => fragmentOf(derived)), d.name).toBe(src);
+      expect(errors, d.name).toHaveLength(1);
     }
   });
 

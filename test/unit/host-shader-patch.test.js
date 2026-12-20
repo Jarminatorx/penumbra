@@ -62,8 +62,13 @@ describe("patchSource", () => {
 });
 
 describe("registerPatch", () => {
-  test("an id outside PATCH_ORDER throws", () => {
+  test("an id outside PATCH_ORDER, a second patch for an id, or a patch missing a part throws, naming it", async () => {
     expect(() => sp.registerPatch(fake("lift"))).toThrow(/"lift" has no place in PATCH_ORDER/);
+    expect(() => sp.registerPatch(fake("gobo"))).toThrow(/"gobo" is registered already/);
+    vi.resetModules();
+    const fresh = await import("../../scripts/host/shader-patch.js");
+    expect(() => fresh.registerPatch({ id: "mask", declare: () => "", leave: () => "" })).toThrow(/"mask" has no uniforms\(\)/);
+    expect(() => fresh.registerPatch({ id: "mask", uniforms: () => ({}), declare: () => "" })).toThrow(/"mask" needs transform\(\), or declare\(\) and leave\(\)/);
   });
 });
 
@@ -84,8 +89,7 @@ describe("patchedShader", () => {
     const cls = sp.patchedShader(Base, ["mask", "gobo"]);
     expect(cls.name).toBe("PenumbraGoboMaskIllum");
     expect(sp.rootShader(cls)).toBe(Base);
-    expect(sp.carries(cls, ["gobo", "mask"])).toBe(true);
-    expect(sp.carries(cls, ["spot"])).toBe(false);
+    expect(cls.penumbraPatches).toStrictEqual(["gobo", "mask"]);
     expect(sp.patchedShader(Base, ["gobo", "mask"])).toBe(cls);
     expect(sp.patchedShader(cls, ["mask"])).toBe(cls);
   });
@@ -94,13 +98,17 @@ describe("patchedShader", () => {
     expect(cls._createFragmentShader().split("*= gobo(").length - 1).toBe(1);
     expect(cls.name).toBe("PenumbraGoboMaskIllum");
   });
-  test("_createFragmentShader is asked again at each call; a source that stops matching comes back plain", () => {
+  test("_createFragmentShader is asked again at each call; a source that stops matching comes back plain, with one warning", () => {
     let src = SRC;
     const cls = sp.patchedShader(class Live { static _createFragmentShader() { return src; } }, ["gobo"]);
     src = ES3;
     expect(cls._createFragmentShader()).toBe(sp.patchSource(ES3, ["gobo"]));
     src = "void main() {}";
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
     expect(cls._createFragmentShader()).toBe(src);
+    expect(cls._createFragmentShader()).toBe(src);
+    expect(spy.mock.calls.map(c => c[0])).toStrictEqual(["penumbra | shader-patch | Live keeps its own shader, without gobo: unexpected fragment source at a later call (via _createFragmentShader)"]);
+    spy.mockRestore();
   });
   test("no class: as given", () => {
     expect(sp.patchedShader(null, ["gobo"])).toBeNull();
