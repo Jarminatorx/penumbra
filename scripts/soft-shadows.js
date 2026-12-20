@@ -1932,24 +1932,22 @@ const MAX_ROOM_CACHES = 8;
 function roomSegments(source, heights, spec) {
   const level = source.level?.edges ?? canvas.edges;
   if (!level?.values) return null;
-  const { NONE = 0, NORMAL = 20 } = SENSE();
   const z = heights?.z, floor = heights?.floor ?? 0;
   // Walls in the light's reach that Foundry's own sweep left out for it (a window within its proximity, a threshold):
   // not walls for it, so not part of a room either (point lights and spotlights; a directional light's shape is its own).
   const poly = (source[KEY]?.hardShape ?? source.shape)?.edges;
   const known = !spec.hull && poly?.values ? new Set([...poly.values()].map(e => e.id).filter(id => id != null)) : null;
+  // Only a wall that stops light completely closes a room: Normal, two-way, from the floor to the bulb.
+  const walls = occluders(level.values(), {
+    level: source.level, floor, senses: "normal", oneWay: "drop", darkness: "keep",
+    lightEdges: z != null ? "all" : "tall", heights: z != null, cover: z != null ? { z, keep: "full" } : null
+  });
   const segs = [], ignored = [];
   const now = performance.now();
-  for (const e of level.values()) {
-    if (!e?.a || !e?.b || /outer|bound|inner/i.test(e.type ?? "")) continue;
-    if ((e.light ?? NONE) !== NORMAL || e.direction || isOpenDoor(e) || passesLight(e)) continue;
-    if (isDynamicEdge(e, now)) continue;
-    const own = lightEdgeBounds(e);
-    if (z != null) {
-      if (spanCover(edgeBounds(e, source.level), floor, z) !== "full") continue;   // light passes over or under it
-    } else if (own && !blocksHeightless(own, floor)) continue;
-    if (known && e.id != null && !known.has(e.id) && !own && segDist(spec.x, spec.y, e.a.x, e.a.y, e.b.x, e.b.y) < spec.range) { ignored.push(e.id); continue; }
-    segs.push({ ax: e.a.x, ay: e.a.y, bx: e.b.x, by: e.b.y });
+  for (const w of walls) {
+    if (isDynamicEdge(w.edge, now)) continue;
+    if (known && w.id != null && !known.has(w.id) && w.role !== "light" && segDist(spec.x, spec.y, w.ax, w.ay, w.bx, w.by) < spec.range) { ignored.push(w.id); continue; }
+    segs.push({ ax: w.ax, ay: w.ay, bx: w.bx, by: w.by });
   }
   return { segs, ignored };
 }
