@@ -6,7 +6,9 @@ import { launchGL, newPage } from "./browser.mjs";
 globalThis.canvas = { dimensions: { size: 100, sceneRect: { x: 0, y: 0, width: 2000, height: 1000 } } };
 const { goboConfig, placedFrame, motionAt, builtinPixels, directionalGoboFrame, zoomFrame, preparePixels, blurFraction, omniStretch, scaleOf, fittedHalves, tileFor, slideFrame, slideToFloor, FLAT_SQUARES, coreScale } = await import("../../scripts/gobo.js");
 const { injectGobo, projectSource, projMap, projectUvs } = await import("../../scripts/projection.js");
-const { injectMask } = await import("../../scripts/core/soft-geometry.js");
+const { MASK_PATCH } = await import("../../scripts/core/soft-geometry.js");
+const { patchSource } = await import("../../scripts/host/shader-patch.js");
+const injectMask = src => patchSource(src, [MASK_PATCH]);
 const { lampBlur, lampBlurAt, coreRadius, GOBO_BULB_SHARE } = await import("../../scripts/gobo.js");
 
 describe("bulb blur and core", () => {

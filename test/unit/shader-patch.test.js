@@ -42,19 +42,21 @@ const fragmentOf = cls => (typeof cls._createFragmentShader === "function" ? cls
 
 let tokens, show;
 async function loadModules() {
-  const soft = (await import("../../scripts/soft-shadows.js?expose=patchLightSource,maskShaderFor,MASK_UNIFORMS,shaderFailures,shaderSwaps")).__exposed;
+  const soft = (await import("../../scripts/soft-shadows.js?expose=patchLightSource,shaderSwaps")).__exposed;
   const spot = (await import("../../scripts/spot.js?expose=injectSpot,spotShaderFor,getSourceClass,SPOT_GLSL,SPOT_UNIFORMS,shaderFailures,shaderSwaps")).__exposed;
   const directional = (await import("../../scripts/directional.js?expose=getSourceClass")).__exposed;
   const projection = await import("../../scripts/projection.js");
   const gobo = await import("../../scripts/gobo.js");
-  const { injectMask } = await import("../../scripts/core/soft-geometry.js");
+  const patch = await import("../../scripts/host/shader-patch.js");
+  const { MASK_PATCH } = await import("../../scripts/core/soft-geometry.js");
+  const injectMask = src => patch.patchSource(src, [MASK_PATCH]);
   tokens = [
     ["«SPOT_GLSL»", spot.SPOT_GLSL],
     ["«goboGlsl(texture2D)»", projection.goboGlsl("texture2D")],
     ["«goboGlsl(texture)»", projection.goboGlsl("texture")]
   ];
   show = text => (typeof text === "string" ? tokens.reduce((t, [token, block]) => t.split(block).join(token), text) : text);
-  return { soft, spot, directional, projection, gobo, injectMask };
+  return { soft, spot, directional, projection, gobo, patch, injectMask };
 }
 
 describe("the injectors, each on its own", () => {
@@ -107,7 +109,7 @@ describe("the injectors, each on its own", () => {
 });
 
 const DERIVERS = [
-  { name: "maskShaderFor", prefix: "PenumbraSoft", marker: "penumbraMask", get: m => m.soft.maskShaderFor, failures: m => m.soft.shaderFailures },
+  { name: "maskShaderFor", prefix: "PenumbraMask", marker: "penumbraPatches", mark: ["mask"], get: m => Base => m.patch.patchedShader(Base, ["mask"]), failures: m => m.patch.patchReport().failures.mask },
   { name: "spotShaderFor", prefix: "PenumbraSpot", marker: "penumbraSpot", get: m => m.spot.spotShaderFor, failures: m => m.spot.shaderFailures },
   { name: "projectedShaderFor", prefix: "PenumbraProjected", marker: "penumbraProjected", get: m => m.projection.projectedShaderFor, failures: () => null },
   { name: "goboShaderFor", prefix: "PenumbraGobo", marker: "penumbraGobo", get: m => m.projection.goboShaderFor, failures: () => null }
@@ -138,7 +140,7 @@ describe("the class each deriver builds", () => {
           test("a subclass, named for the patch, marked, built once", () => {
             expect(Object.getPrototypeOf(Derived)).toBe(Base);
             expect(Derived.name).toBe(`${d.prefix}Illum`);
-            expect(Derived[d.marker]).toBe(true);
+            expect(Derived[d.marker]).toStrictEqual(d.mark ?? true);
             expect(d.get(m)(Base)).toBe(Derived);
             expect(d.get(m)(Derived)).toBe(Derived);
           });
@@ -168,7 +170,7 @@ describe("the class each deriver builds", () => {
 
       test("a class already marked, or no class, comes back as given", () => {
         const Marked = class { static _createFragmentShader() { return SOURCES["GLSL 100"]; } };
-        Marked[d.marker] = true;
+        Marked[d.marker] = d.mark ?? true;
         expect(d.get(m)(Marked)).toBe(Marked);
         expect(d.get(m)(undefined)).toBeUndefined();
         expect(d.get(m)(null)).toBeNull();
@@ -200,7 +202,7 @@ describe("the class each deriver builds", () => {
     expect(Spot.defaultUniforms.spotLight).toStrictEqual([0, 0, 1]);
     expect(Spot.defaultUniforms.spotLight).not.toBe(Spot.defaultUniforms.spotLight);
     expect(Spot.defaultUniforms.pnProjA).not.toBe(Spot.defaultUniforms.pnProjA);
-    const Mask = m.soft.maskShaderFor(shaderClass("B", SOURCES["GLSL 100"]));
+    const Mask = m.patch.patchedShader(shaderClass("B", SOURCES["GLSL 100"]), ["mask"]);
     expect(Mask.defaultUniforms.penumbraRect).not.toBe(Mask.defaultUniforms.penumbraRect);
   });
 });

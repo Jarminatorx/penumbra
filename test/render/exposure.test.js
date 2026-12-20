@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import * as shared from "../../scripts/shared.js";
-import { injectMask } from "../../scripts/core/soft-geometry.js";
+import { MASK_PATCH } from "../../scripts/core/soft-geometry.js";
+import { patchSource } from "../../scripts/host/shader-patch.js";
+const injectMask = src => patchSource(src, [MASK_PATCH]);
 import { launchGL, newPage, serve } from "./browser.mjs";
 
 const near = (a, b, e = 0.02) => expect(Math.abs(a - b)).toBeLessThan(e);

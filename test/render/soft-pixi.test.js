@@ -803,7 +803,7 @@ test("all three layer shaders (built at draw time) get the mask and are enabled;
 
 test("v14 _createFragmentShader patched", () => {
   expect(result.injected).toBeTruthy();
-  expect(result.derivedName).toBe("PenumbraSoftFakeIllumination");
+  expect(result.derivedName).toBe("PenumbraMaskFakeIllumination");
 });
 
 test("draw-time swap when _configureShaders is bypassed", () => {

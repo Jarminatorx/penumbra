@@ -50,9 +50,10 @@ import { edgeBounds, lightHeights, tokenHeight as tokenHeightOf, onDefaultWallHe
 import { wallEpoch, isDynamicEdge, pruneEdgeMotion } from "./host/edge-clock.js";
 import { occluders, isSceneBound } from "./host/occluders.js";
 import { FLAGS } from "./core/flag-schema.js";
+import { registerPatch, patchedShader, ensurePatched, patchReport, rootShader, shaderSource } from "./host/shader-patch.js";
 import { flagChanged, flagField, readFlag } from "./host/flags.js";
 import {
-  buildWallGraph, locateLight, buildBuffers, buildHullBuffers, injectMask, segDist, stableMaskRect, FINITE_STEPS, splitAtCrossings,
+  buildWallGraph, locateLight, buildBuffers, buildHullBuffers, MASK_PATCH, segDist, stableMaskRect, FINITE_STEPS, splitAtCrossings,
   WEDGE_VERT, WEDGE_VERT_HULL, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
 } from "./core/soft-geometry.js";
 import {
@@ -666,7 +667,7 @@ function patchLightSource() {
   // Swap each layer's shader class for one that multiplies by the mask.
   wrap(cls, "_configureShaders", function (wrapped, ...args) {
     const shaders = wrapped(...args);
-    for (const k of Object.keys(shaders ?? {})) shaders[k] = maskShaderFor(shaders[k]);
+    for (const k of Object.keys(shaders ?? {})) shaders[k] = patchedShader(shaders[k], ["mask"]);
     return shaders;
   });
 
@@ -2365,7 +2366,7 @@ function applyMaskUniforms(source, shaders = layerShaders(source)) {
   for (const sh of shaders) {
     const u = sh?.uniforms;
     if (!u || !("penumbraEnabled" in u)) continue;
-    // Encodes the shadow darkness too (see injectMask): 2 - darkness, 1 = fully dark.
+    // Encodes the shadow darkness too (see MASK_PATCH): 2 - darkness, 1 = fully dark.
     u.penumbraEnabled = on ? 2 - lightConfig(source).darkness : 0;
     u.penumbraMask = on ? st.rt : PIXI.Texture.WHITE;
     u.penumbraRect = on && st.uvRect ? st.uvRect : new Float32Array([0, 0, 1, 1]);
@@ -2433,19 +2434,11 @@ function setEnabled(source, on) {
  * mask variant of the same class (copying uniform values), then set the mask.
  */
 function ensureMaskShader(source, layerId, mesh) {
-  const sh = mesh?.shader;
-  if (!sh?.uniforms) return;
-  if (!("penumbraEnabled" in sh.uniforms)) {
-    const Cls = maskShaderFor(sh.constructor);
-    if (Cls !== sh.constructor && typeof Cls.create === "function") {
-      const ns = Cls.create();
-      for (const [k, v] of Object.entries(sh.uniforms)) if (k in ns.uniforms) ns.uniforms[k] = v;
-      mesh.shader = ns;
-      const layer = typeof layerId === "string" ? source.layers?.[layerId] : null;
-      if (layer && "shader" in layer) layer.shader = ns;
-      shaderSwaps.count++;
-      logOnce(`swap-${sh.constructor.name}`, `shader swapped at draw: ${sh.constructor.name} -> ${Cls.name}`);
-    }
+  if (!mesh?.shader?.uniforms) return;
+  const swap = ensurePatched(source, layerId, mesh, ["mask"]);
+  if (swap) {
+    shaderSwaps.count++;
+    logOnce(`swap-${swap.from.name}`, `shader swapped at draw: ${swap.from.name} -> ${swap.to.name}`);
   }
   applyMaskUniforms(source, [mesh.shader]);
 }
@@ -2513,65 +2506,11 @@ function releaseMask(source) {
 /*  Shader injection                            */
 /* -------------------------------------------- */
 
-/** Mask variants of Foundry's light shader classes, built once per class. */
-const maskShaders = new Map();
-/** Why a shader class couldn't be patched, by class name (for diagnose()). */
-const shaderFailures = {};
 /** How often a mesh got its shader swapped at draw time (for diagnose()). */
 const shaderSwaps = { count: 0 };
 
 const MASK_UNIFORMS = () => ({ penumbraMask: PIXI.Texture.WHITE, penumbraEnabled: 0, penumbraRect: new Float32Array([0, 0, 1, 1]), penumbraAdd: 0, penumbraExpo: 0, penumbraLevelCut: 0, penumbraTintCut: 0 });
-
-/**
- * The fragment source a shader class builds. v14 builds it in the static
- * method _createFragmentShader() from chunks; older versions had a static
- * fragmentShader string. (Same finding as Penumbra – Spot 0.3.2.)
- */
-function baseFragment(Base) {
-  if (typeof Base._createFragmentShader === "function") return { via: "_createFragmentShader", src: Base._createFragmentShader() };
-  if (typeof Base.fragmentShader === "string") return { via: "fragmentShader", src: Base.fragmentShader };
-  return { via: "none", src: undefined };
-}
-
-function maskShaderFor(Base) {
-  if (!Base || Base.penumbraMask) return Base;
-  if (maskShaders.has(Base)) return maskShaders.get(Base);
-  let Derived = Base;
-  try {
-    const { via, src } = baseFragment(Base);
-    const frag = injectMask(src);
-    if (frag) {
-      const cls = via === "_createFragmentShader"
-        ? class extends Base {
-          static penumbraMask = true;
-          static _createFragmentShader(...args) {
-            const out = super._createFragmentShader(...args);
-            return injectMask(out) ?? out;
-          }
-          static get defaultUniforms() { return { ...(super.defaultUniforms ?? {}), ...MASK_UNIFORMS() }; }
-        }
-        : class extends Base {
-          static penumbraMask = true;
-          static fragmentShader = frag;
-          static get defaultUniforms() { return { ...(super.defaultUniforms ?? {}), ...MASK_UNIFORMS() }; }
-        };
-      // A unique name, in case anything caches programs by class name.
-      Object.defineProperty(cls, "name", { value: `PenumbraSoft${Base.name || "Shader"}` });
-      Derived = cls;
-      log(`shader patched ${Base.name} via ${via}`);
-    } else {
-      shaderFailures[Base.name] = typeof src === "string"
-        ? `unexpected fragment source (via ${via})`
-        : `no fragment source (_createFragmentShader: ${typeof Base._createFragmentShader}, fragmentShader: ${typeof Base.fragmentShader})`;
-      log(`shader not patched ${Base.name}: ${shaderFailures[Base.name]}`);
-    }
-  } catch (err) {
-    shaderFailures[Base?.name] = String(err);
-    console.error(`${MODULE_ID} | soft-shadows | failed to patch ${Base?.name}`, err);
-  }
-  maskShaders.set(Base, Derived);
-  return Derived;
-}
+registerPatch({ ...MASK_PATCH, uniforms: MASK_UNIFORMS });
 
 /* -------------------------------------------- */
 /*  Debug overlay                               */
@@ -2660,14 +2599,14 @@ function diagnose(source) {
     sweeps: (st?.sweeps ?? []).map(({ flat, ...rest }) => rest),
     spec: st?.spec ? { x: Math.round(st.spec.x), y: Math.round(st.spec.y), bulb: Math.round(st.spec.bulb), range: Math.round(st.spec.range), rect: st.spec.rect.map(Math.round), hull: st.spec.hull, detect: st.spec.detect, heights: st.spec.heights } : null,
     maskRect: st?.uvRect ? [...st.uvRect].map(v => +v.toFixed(4)) : null,
-    failures: { ...shaderFailures }, drawSwaps: shaderSwaps.count, layers: {}, exposure: exposure.diagnose(), visionPatched,
+    failures: patchReport().failures.mask ?? {}, drawSwaps: shaderSwaps.count, layers: {}, exposure: exposure.diagnose(), visionPatched,
     perf: perfReport()
   };
   for (const [name, layer] of Object.entries(source.layers ?? {})) {
     const sh = layer?.shader ?? layer?.mesh?.shader;
-    const base = sh?.constructor?.penumbraMask ? Object.getPrototypeOf(sh.constructor) : sh?.constructor;
+    const base = rootShader(sh?.constructor);
     let frag;
-    try { frag = base ? baseFragment(base).src : undefined; } catch (err) { frag = String(err); }
+    try { frag = base ? shaderSource(base) : undefined; } catch (err) { frag = String(err); }
     out.layers[name] = {
       shaderClass: sh?.constructor?.name ?? "none",
       meshShaderSame: layer?.mesh ? layer.mesh.shader === layer.shader : "no mesh",

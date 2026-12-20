@@ -1009,33 +1009,11 @@ precision mediump float;
 void main() { gl_FragColor = vec4(1.0, 0.0, 1.0, 1.0); }
 `;
 
-/**
- * Patch a light's fragment shader so it multiplies its output by the mask.
- * vUvs spans the source's bounding square (Foundry convention), which is
- * exactly the mask's rect. Returns null if the source doesn't match.
- */
-export function injectMask(src) {
-  if (typeof src !== "string" || !/\b(?:varying|in)\s+(?:(?:highp|mediump|lowp)\s+)?vec2\s+vUvs\s*;/.test(src)) return null;
-  const mainIdx = src.search(/void\s+main\s*\(\s*(?:void)?\s*\)\s*\{/);
-  if (mainIdx < 0) return null;
-  const open = src.indexOf("{", mainIdx);
-  let depth = 0, close = -1;
-  for (let i = open; i < src.length; i++) {
-    if (src[i] === "{") depth++;
-    else if (src[i] === "}" && --depth === 0) { close = i; break; }
-  }
-  if (close < 0) return null;
-  const es3 = /#version\s+300\s+es/.test(src);
-  let out = "gl_FragColor";
-  if (es3 || !src.includes("gl_FragColor")) {
-    const m = src.match(/out\s+(?:(?:highp|mediump|lowp)\s+)?vec4\s+(\w+)\s*;/);
-    if (!m) return null;
-    out = m[1];
-  }
-  const tex = es3 ? "texture" : "texture2D";
-  // PENUMBRA_SOFT / penumbraLit: for a gobo (projection.js), which only colours the lit part (not what a
-  // shadow lets through), whichever of the two patches went in first.
-  const glsl = `
+const MIX = /mix\(\s*computedBackgroundColor\s*,\s*finalColor\s*,\s*depth\s*\)/;
+
+// PENUMBRA_SOFT / penumbraLit: for a gobo (projection.js), which only colours the lit part (not what a
+// shadow lets through).
+const maskGlsl = tex => `
 #define PENUMBRA_SOFT 1
 uniform sampler2D penumbraMask;
 uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
@@ -1058,15 +1036,11 @@ float penumbraVisibility(vec2 uv) {
   return v * (1.0 - ${tex}(penumbraMask, q).b);
 }
 `;
-  // Lights adding up (0.49): Foundry's illumination ends with mix(darkness, light, depth) and keeps the brightest
-  // light at each point. Drawn as a light's companion (shared.js makeCompanion: penumbraAdd = how much lights add
-  // up), the light gives only its own part above the darkness, as a share of the room left above it, × that.
-  const MIX = /mix\(\s*computedBackgroundColor\s*,\s*finalColor\s*,\s*depth\s*\)/g;
-  let body = src.slice(mainIdx, close);
-  let add = "";
-  if (MIX.test(body)) {
-    body = body.replace(MIX, "penumbraMix(computedBackgroundColor, finalColor, depth)");
-    add = `
+
+// Lights adding up (0.49): Foundry's illumination ends with mix(darkness, light, depth) and keeps the brightest
+// light at each point. Drawn as a light's companion (shared.js makeCompanion: penumbraAdd = how much lights add
+// up), the light gives only its own part above the darkness, as a share of the room left above it, × that.
+const MIX_GLSL = `
 uniform float penumbraAdd;   // 0: as core; > 0: drawn as the light's companion, its share × this
 uniform float penumbraLevelCut; // 0.50: the light's part above the darkness × (1 − this) (Brightness on its curve; 0 = core)
 uniform float penumbraExpo;  // 0.50.32: > 0: drawn into the overexposure's sum (exposure.js): its shape × this, in every channel
@@ -1077,10 +1051,17 @@ vec3 penumbraMix(vec3 bg, vec3 c, float d) {
   return clamp(max(m - bg, vec3(0.0)) / max(vec3(1.0) - bg, vec3(1e-3)), 0.0, 1.0) * penumbraAdd;
 }
 `;
-  }
+
+/**
+ * Multiplies a light's output by the mask (host/shader-patch.js applies it). vUvs spans the source's bounding
+ * square (Foundry convention), which is exactly the mask's rect.
+ */
+export const MASK_PATCH = {
+  id: "mask",
+  declare: ({ tex, body }) => `${maskGlsl(tex)}\nuniform float penumbraTintCut;${MIX.test(body) ? MIX_GLSL : ""}`,
+  rewrite: body => body.replace(new RegExp(MIX, "g"), "penumbraMix(computedBackgroundColor, finalColor, depth)"),
   // penumbraTintCut (0.50): the coloration layer's tint × (1 − this): the light's level on the Brightness curve
   // (0 = core: a shader built without it, unset, is left as it was).
   // 0.50.32: drawn into the overexposure's sum, its alpha carries the same (the sum keeps the brightest there).
-  const expo = add ? `\n  if (penumbraExpo > 0.0) ${out}.a = ${out}.r;` : "";
-  return `${src.slice(0, mainIdx)}${glsl}\nuniform float penumbraTintCut;${add}\n${body}\n  ${out}.rgb *= 1.0 - penumbraTintCut;\n  ${out} *= penumbraVisibility(vUvs);${expo}\n${src.slice(close)}`;
-}
+  leave: ({ out, body }) => `  ${out}.rgb *= 1.0 - penumbraTintCut;\n  ${out} *= penumbraVisibility(vUvs);${MIX.test(body) ? `\n  if (penumbraExpo > 0.0) ${out}.a = ${out}.r;` : ""}`
+};

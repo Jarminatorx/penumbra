@@ -7,7 +7,9 @@ globalThis.PIXI ??= { Texture: { WHITE: null } };
 globalThis.Hooks ??= { on() {}, once() {} };
 const { injectSpot } = (await import("../../scripts/spot.js?expose=injectSpot")).__exposed;
 const { projectUvs, injectGobo, projectSource } = await import("../../scripts/projection.js");
-const { injectMask } = await import("../../scripts/core/soft-geometry.js");
+const { MASK_PATCH } = await import("../../scripts/core/soft-geometry.js");
+const { patchSource } = await import("../../scripts/host/shader-patch.js");
+const injectMask = src => patchSource(src, [MASK_PATCH]);
 
 const SOURCES = {
   "GLSL 100, Foundry's illumination mix": "precision mediump float;\nuniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;\nvarying vec2 vUvs;\nvec3 computedBackgroundColor;\nvoid main() {\n  computedBackgroundColor = uBg;\n  vec3 finalColor = uCol;\n  float depth = uDepth * vUvs.x;\n  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);\n}",

@@ -1,5 +1,7 @@
 import { beforeAll, expect, test } from "vitest";
-import { injectMask } from "../../scripts/core/soft-geometry.js";
+import { MASK_PATCH } from "../../scripts/core/soft-geometry.js";
+import { patchSource } from "../../scripts/host/shader-patch.js";
+const injectMask = src => patchSource(src, [MASK_PATCH]);
 import { launchGL, newPage, serve } from "./browser.mjs";
 
 // The tail of v14's illumination shader (as printed in Foundry), cut down.

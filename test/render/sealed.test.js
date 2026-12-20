@@ -1,5 +1,7 @@
 import { beforeAll, expect, test } from "vitest";
-import { injectMask } from "../../scripts/core/soft-geometry.js";
+import { MASK_PATCH } from "../../scripts/core/soft-geometry.js";
+import { patchSource } from "../../scripts/host/shader-patch.js";
+const injectMask = src => patchSource(src, [MASK_PATCH]);
 import { launchGL, newPage, serve } from "./browser.mjs";
 
 const FOUNDRY = `precision mediump float;

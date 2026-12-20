@@ -244,7 +244,7 @@ exports[`the class each deriver builds > maskShaderFor > a class with fragmentSh
 exports[`the class each deriver builds > maskShaderFor > a source it cannot patch: the base class, and what it records 1`] = `
 {
   "errors": [
-    "penumbra | soft-shadows | failed to patch Throws Error: boom",
+    "penumbra | shader-patch | failed to patch Throws with mask Error: boom",
   ],
   "failures": {
     "NoSource": "no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
@@ -2264,9 +2264,9 @@ exports[`the stack with Soft Shadows on > a directional light > its uniforms 1`]
 
 exports[`the stack with Soft Shadows on > a directional light > the class each layer draws with 1`] = `
 {
-  "background": "PenumbraSoftPenumbraProjectedBackground",
-  "coloration": "PenumbraSoftPenumbraProjectedColoration",
-  "illumination": "PenumbraSoftPenumbraProjectedIllumination",
+  "background": "PenumbraMaskPenumbraProjectedBackground",
+  "coloration": "PenumbraMaskPenumbraProjectedColoration",
+  "illumination": "PenumbraMaskPenumbraProjectedIllumination",
 }
 `;
 
@@ -2464,9 +2464,9 @@ exports[`the stack with Soft Shadows on > a directional light with an animation 
 
 exports[`the stack with Soft Shadows on > a directional light with an animation > the class each layer draws with 1`] = `
 {
-  "background": "PenumbraSoftPenumbraProjectedBackground",
-  "coloration": "PenumbraProjectedPenumbraSoftPenumbraGoboTorch",
-  "illumination": "PenumbraProjectedPenumbraSoftPenumbraGoboTorch",
+  "background": "PenumbraMaskPenumbraProjectedBackground",
+  "coloration": "PenumbraProjectedPenumbraMaskPenumbraGoboTorch",
+  "illumination": "PenumbraProjectedPenumbraMaskPenumbraGoboTorch",
 }
 `;
 
@@ -2656,9 +2656,9 @@ exports[`the stack with Soft Shadows on > a point light > its uniforms 1`] = `
 
 exports[`the stack with Soft Shadows on > a point light > the class each layer draws with 1`] = `
 {
-  "background": "PenumbraSoftPenumbraGoboBackground",
-  "coloration": "PenumbraSoftPenumbraGoboColoration",
-  "illumination": "PenumbraSoftPenumbraGoboIllumination",
+  "background": "PenumbraMaskPenumbraGoboBackground",
+  "coloration": "PenumbraMaskPenumbraGoboColoration",
+  "illumination": "PenumbraMaskPenumbraGoboIllumination",
 }
 `;
 
@@ -2835,15 +2835,15 @@ exports[`the stack with Soft Shadows on > a point light with an animation > its 
 
 exports[`the stack with Soft Shadows on > a point light with an animation > the class each layer draws with 1`] = `
 {
-  "background": "PenumbraSoftPenumbraGoboBackground",
-  "coloration": "PenumbraSoftPenumbraGoboTorch",
-  "illumination": "PenumbraSoftPenumbraGoboTorch",
+  "background": "PenumbraMaskPenumbraGoboBackground",
+  "coloration": "PenumbraMaskPenumbraGoboTorch",
+  "illumination": "PenumbraMaskPenumbraGoboTorch",
 }
 `;
 
 exports[`the stack with Soft Shadows on > a shader that reaches a mesh unpatched > directional: swapped at draw, its uniform values kept, on the mesh and the layer 1`] = `
 {
-  "class": "PenumbraSoftPenumbraGoboLate",
+  "class": "PenumbraMaskPenumbraGoboLate",
   "counted": {
     "soft": 1,
     "spot": 0,
@@ -2895,7 +2895,7 @@ void main() {
 
 exports[`the stack with Soft Shadows on > a shader that reaches a mesh unpatched > point: swapped at draw, its uniform values kept, on the mesh and the layer 1`] = `
 {
-  "class": "PenumbraSoftPenumbraGoboLate",
+  "class": "PenumbraMaskPenumbraGoboLate",
   "counted": {
     "soft": 1,
     "spot": 0,
@@ -2947,7 +2947,7 @@ void main() {
 
 exports[`the stack with Soft Shadows on > a shader that reaches a mesh unpatched > spot: swapped at draw, its uniform values kept, on the mesh and the layer 1`] = `
 {
-  "class": "PenumbraSpotPenumbraSoftPenumbraGoboLate",
+  "class": "PenumbraSpotPenumbraMaskPenumbraGoboLate",
   "counted": {
     "soft": 1,
     "spot": 1,
@@ -3231,9 +3231,9 @@ exports[`the stack with Soft Shadows on > a spot light > its uniforms 1`] = `
 
 exports[`the stack with Soft Shadows on > a spot light > the class each layer draws with 1`] = `
 {
-  "background": "PenumbraSoftPenumbraSpotBackground",
-  "coloration": "PenumbraSoftPenumbraSpotColoration",
-  "illumination": "PenumbraSoftPenumbraSpotIllumination",
+  "background": "PenumbraMaskPenumbraSpotBackground",
+  "coloration": "PenumbraMaskPenumbraSpotColoration",
+  "illumination": "PenumbraMaskPenumbraSpotIllumination",
 }
 `;
 
@@ -3449,8 +3449,8 @@ exports[`the stack with Soft Shadows on > a spot light with an animation > its u
 
 exports[`the stack with Soft Shadows on > a spot light with an animation > the class each layer draws with 1`] = `
 {
-  "background": "PenumbraSoftPenumbraSpotBackground",
-  "coloration": "PenumbraSpotPenumbraSoftPenumbraGoboTorch",
-  "illumination": "PenumbraSpotPenumbraSoftPenumbraGoboTorch",
+  "background": "PenumbraMaskPenumbraSpotBackground",
+  "coloration": "PenumbraSpotPenumbraMaskPenumbraGoboTorch",
+  "illumination": "PenumbraSpotPenumbraMaskPenumbraGoboTorch",
 }
 `;
