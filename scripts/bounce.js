@@ -24,6 +24,7 @@ import { FLAGS } from "./core/flag-schema.js";
 import { flagChanged, flagField, flagPrefix, readFlag } from "./host/flags.js";
 import { MODULE_ID, makeLogger, wrapPath, lightKind, softHooks, quality, debugOn, isLookOnly, previewedSetting, liveSwitch, lightBlend, makeCompanion, placeCompanion, brightnessScale, pxPerUnit, spanCover, errorOnce, destroyOnce } from "./shared.js";
 import * as geo from "./core/bounce-geometry.js";
+import { HEIGHT_EPS } from "./core/span-cover.js";
 import { parallelLitPolygon } from "./core/directional-geometry.js";
 import { goboTint } from "./gobo.js";
 import { airColor } from "./volumes.js";
@@ -720,7 +721,7 @@ function rebuildSimple() {
   };
   // Only what stands on the floor closes a doorway: Slow Doors' wall over an open doorway (its lintel,
   // raised: light passes under it) lies along the doorway too, and counted as shutting every door.
-  const onFloor = w => spanCover(w, floorElev, Infinity) !== "none" && !(w.bottom > floorElev + 1e-6);
+  const onFloor = w => spanCover(w, floorElev, Infinity) !== "none" && !(w.bottom > floorElev + HEIGHT_EPS);
   const lightEdges = walls.filter(onFloor).map(({ ax, ay, bx, by }) => ({ ax, ay, bx, by }));
   const doors = aw.doors.map(d => ({ ...d, open: doorOpenness(d, lightEdges.filter(s => segInBox(s, [Math.min(d.ax, d.bx), Math.min(d.ay, d.by), Math.max(d.ax, d.bx), Math.max(d.ay, d.by)], 4))) }));
   const glows = doorGlows({ areas, doors, liftAt, Clipper, g }).map(x => ({ ...x, light: `door.${x.door}`, dim: true, share: 0, squares: geo.polysArea(x.polys) / (g * g) }));

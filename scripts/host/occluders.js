@@ -2,13 +2,12 @@
 // occluders(); each option is a rule on which the readers differ.
 
 import { segDist } from "../core/soft-geometry.js";
-import { spanCover } from "../core/span-cover.js";
+import { HEIGHT_EPS, spanCover } from "../core/span-cover.js";
 import { wallDocumentOf } from "./canvas.js";
 import { edgeBounds, edgeRole, lightEdgeBounds } from "./heights.js";
 
 const SENSE = () => CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES ?? {};
 const FULL_HEIGHT = Object.freeze({ bottom: -Infinity, top: Infinity });
-const STANDING_EPS = 0.01;
 
 const DEFAULTS = Object.freeze({
   level: undefined,        // the level bounds count from; omitted: the level in view
@@ -89,7 +88,7 @@ const inRange = (edge, within) => !within || segDist(within.x, within.y, edge.a.
 /** Whether a light-only edge with bounds `own` counts under the `lightEdges` rule. */
 function lightEdgeCounts(own, { lightEdges, floor }) {
   if (lightEdges === "none") return false;
-  if (lightEdges === "standing") return own.bottom <= floor + STANDING_EPS;
+  if (lightEdges === "standing") return own.bottom <= floor + HEIGHT_EPS;
   if (lightEdges === "tall") return spanCover(own, floor, Infinity) === "full";
   return true;
 }

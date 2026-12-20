@@ -67,6 +67,15 @@ describe("lightEdges", () => {
     expect(ids({ lightEdges: "standing" })).toStrictEqual(base({ less: ["sd.rise"] }));
     expect(ids({ lightEdges: "standing", floor: 4 })).toStrictEqual(base());
   });
+  test("standing: within 1e-6 of the floor, the tolerance spanCover uses", () => {
+    const raisedBy = bottom => {
+      wallProfile.registered.set("sd.panel", { role: "light", bottom, top: Infinity });
+      try { return occluders([edge("sd.panel")], { lightEdges: "standing" }).length; }
+      finally { wallProfile.registered.set("sd.panel", { role: "light", bottom: 0, top: Infinity }); }
+    };
+    expect(raisedBy(1e-7)).toBe(1);
+    expect(raisedBy(0.005)).toBe(0);
+  });
   test("tall: from the floor to their wall's top", () => { expect(ids({ lightEdges: "tall" })).toStrictEqual(base({ less: ["sd.rise", "sd.sink"] })); });
   test("lightEdgesOnly", () => { expect(ids({ lightEdgesOnly: true })).toStrictEqual(["sd.panel", "sd.rise", "sd.sink"]); });
 });
