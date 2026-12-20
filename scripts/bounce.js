@@ -615,15 +615,14 @@ function rebuildSimple() {
       if (!(strength > 0 && gain > 0)) continue;
       const tint = goboTint(e.doc);
       const color = colorOf(e.doc).map((v, i) => v * tint[i]);
-      let lit, circle = null, own = [0, 0, 0, 0];
+      let litC, circle = null, own = [0, 0, 0, 0];
       let tk = performance.now();
       if (e.kind === "directional") {
         // Kept while the light and walls stay the same, so a moving lamp doesn't replan it every frame.
-        lit = directionalLit(e, { stale: wallsBusyFor() > 0 }) ?? [];
+        litC = litCells(simpleState.grid, directionalLit(e, { stale: wallsBusyFor() > 0 }) ?? []);
       } else {
-        const hard = describeLight(e.source).hardShape?.points;
-        if (!(hard?.length >= 6)) continue;
-        lit = [[...hard]];
+        litC = lampLitCells(simpleState.grid, e.source);
+        if (!litC) continue;
         const d = e.source.data ?? {};
         const r = sourceRadius(e.source);
         if (!(r > 0)) continue;
@@ -631,11 +630,6 @@ function rebuildSimple() {
         // A lamp (not a spotlight: its pool isn't round it): its bright and dim zones, for the cap (0.53.4).
         if (kindInForce(e.doc) !== "spot") own = [d.x, d.y, Number(d.bright) || 0, r];
       }
-      const litC = litCells(simpleState.grid, lit);
-      // 0.53.5: a lamp's or spotlight's short-wall shadows aren't lit ground (its hard shape goes over short walls):
-      // Spread then fades the lift into them from their edges, and the lit share counts them out. A directional
-      // light's lit area already leaves them out.
-      if (e.kind !== "directional") unlitShadows(simpleState.grid, litC, maskService().lowShadowTest(e.source));
       tm.lit += performance.now() - tk; tk = performance.now();
       // This light's own reach map, at its Spread, out to where it's as good as nothing (8 halvings).
       const half = REACH.half * g * spreadOf(cfg);
@@ -730,6 +724,19 @@ function poolMask(grid, source, x, y, r) {
     out[j * grid.w + i] = Number.isFinite(v) ? v : 0;
   }
   return out;
+}
+
+/**
+ * The grid cells a lamp or spotlight lights, or null for a light with no shape. 0.53.5: its short-wall shadows aren't
+ * lit ground (its hard shape goes over short walls): Spread then fades the lift into them from their edges, and the
+ * lit share counts them out.
+ */
+function lampLitCells(grid, source) {
+  const hard = describeLight(source).hardShape?.points;
+  if (!(hard?.length >= 6)) return null;
+  const litC = litCells(grid, [[...hard]]);
+  unlitShadows(grid, litC, maskService().lowShadowTest(source));
+  return litC;
 }
 
 /** A light's Spread (its own, else the scene's / world's): 0.1 to 3. */

@@ -205,7 +205,7 @@ export function lightReaderTests(mode = "on") {
     const directional = await import("../../scripts/directional.js");
     const elevated = await import("../../scripts/elevated.js");
     const gobo = await import("../../scripts/gobo.js");
-    const bounceModule = await import("../../scripts/bounce.js?expose=emitters,tintEmitters,directionalLit,poolMask");
+    const bounceModule = await import("../../scripts/bounce.js?expose=emitters,tintEmitters,directionalLit,poolMask,lampLitCells");
     bounce = bounceModule; bounceX = bounceModule.__exposed;
     const volumesModule = await import("../../scripts/volumes.js?expose=lightData,changeKey,spotWalls");
     volumes = volumesModule; volumesX = volumesModule.__exposed;
@@ -354,6 +354,24 @@ export function lightReaderTests(mode = "on") {
       const byLight = {};
       for (const e of entries) (byLight[e.light] ??= []).push({ own: plain(e.own ?? null), near: e.near, isTint: !!e.isTint, share: round(e.share), lift: round(e.lift), tint: plain(e.tint) });
       expect({ asked: { lowShadowTest: [...new Set(asked.lowShadowTest)].sort() }, byLight }).toMatchSnapshot();
+    });
+    // The door module's panel is a light-only edge with its own heights: Foundry's sweep leaves it out, so a
+    // softened lamp's hard shape runs through it.
+    (SOFT ? test.fails : test)("bounced light stops at a moving door's panel", () => {
+      const panel = { id: "sd.panel", type: "wall", a: { x: 1150, y: 950 }, b: { x: 1150, y: 1050 }, light: 20, sight: 20, move: 0, heightBounds: { bottom: 0, top: Infinity } };
+      const grid = { rect: { x: 800, y: 800 }, cell: 50, w: 12, h: 8 };
+      const litAt = (cells, x, y) => cells[Math.floor((y - grid.rect.y) / grid.cell) * grid.w + Math.floor((x - grid.rect.x) / grid.cell)];
+      canvas.edges.set(panel.id, panel);
+      lights.point.initializeLightSource();
+      try {
+        const cells = bounceX.lampLitCells(grid, sources.point);
+        expect(litAt(cells, 1075, 1025), "between the lamp and the panel").toBe(1);
+        expect(litAt(cells, 1275, 1025), "behind the panel").toBe(0);
+        expect(litAt(cells, 1275, 825), "past the panel's end").toBe(1);
+      } finally {
+        canvas.edges.delete(panel.id);
+        lights.point.initializeLightSource();
+      }
     });
     test("where a directional light lands: from the placeable's direction, the source's shape unread", () => {
       const e = bounceX.emitters().find(x => x.kind === "directional");
