@@ -116,6 +116,7 @@ beforeAll(async () => {
     result = await page.evaluate(async () => {
       const geo = await pageImport("http://t/scripts/core/soft-geometry.js");
       const soft = await pageImport("http://t/scripts/soft-shadows.js");
+      for (const kind of ["spot", "directional"]) (await pageImport("http://t/scripts/host/settings.js")).running.add(kind);
       const { settleEdges } = await pageImport("http://t/scripts/host/edge-clock.js");
       const lc = await pageImport("http://t/scripts/light-config.js");
       soft.registerSettings();

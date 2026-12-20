@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { beforeAll, describe, expect, test, vi } from "vitest";
 import { modulesWith, wallProfileStub } from "./wall-profile-stub.js";
 import { describeLight, kindState } from "../../scripts/light/descriptor.js";
+import { running } from "../../scripts/host/settings.js";
 
 const require = createRequire(import.meta.url);
 
@@ -211,6 +212,7 @@ export function lightReaderTests(mode = "on") {
     if (SOFT) soft.init();
     spot.init();
     directional.init();
+    running.add("spot"); running.add("directional");
     elevated.init();
     gobo.installPointGobos();
 
@@ -346,6 +348,20 @@ export function lightReaderTests(mode = "on") {
     test("where a directional light lands: from the placeable's direction, the source's shape unread", () => {
       const e = bounceX.emitters().find(x => x.kind === "directional");
       expect(bounceX.directionalLit(e).map(boundsOf)).toMatchSnapshot();
+    });
+    test("with Spot and Directional off, the effects take their lights for point lights", () => {
+      const unclaimed = doc => ({ object: { document: doc }, data: { bright: 100, dim: 200 } });
+      const read = () => ({
+        emitters: bounceX.emitters().map(e => e.kind),
+        angular: softX.angularSize(unclaimed(DOCS.directional))
+      });
+      const on = read();
+      running.delete("spot"); running.delete("directional");
+      let off;
+      try { off = read(); }
+      finally { running.add("spot"); running.add("directional"); }
+      expect(on).toMatchObject({ emitters: ["point", "point", "spot", "directional"], angular: true });
+      expect(off).toMatchObject({ emitters: ["point", "point", "point", "point"], angular: false });
     });
     test("a spotlight's pool, for its Shadow Tint", () => {
       expect(each(s => (describeLight(s).pool ? "pool" : null))).toMatchSnapshot();

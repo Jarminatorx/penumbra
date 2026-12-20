@@ -43,6 +43,7 @@ globalThis.canvas = {
 
 const soft = await import("../../scripts/soft-shadows.js");
 const heights = await import("../../scripts/host/heights.js");
+const { running } = await import("../../scripts/host/settings.js");
 const { lightEdges, edgesToSegments } = soft._test;
 const { isOpenDoor } = await import("../../scripts/host/occluders.js");
 const wallBounds = (edge, floor, level) => heights.edgeBounds(edge, level);
@@ -246,6 +247,7 @@ describe("lightConfig", () => {
     expect(zero.size, `${zero.size} vs ${small.size}`).toBeLessThan(small.size);
   });
   test("a directional light's angular size 0: the smallest disc", () => {
+    running.add("directional");
     const dir0 = lightConfig(src({ directional: { altitude: 45 }, shadows: { size: 0 } }));
     expect(dir0.on).toBeTruthy();
     expect(dir0.size).toBe(soft.MIN_BULB_DEG);

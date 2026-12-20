@@ -3,6 +3,7 @@
 import { createRequire } from "node:module";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { setKindState } from "../../scripts/light/descriptor.js";
+import { running } from "../../scripts/host/settings.js";
 import { L, sceneWalls, raySweep } from "../bounce-scene.mjs";
 import { DEFAULT_SPREAD } from "../../scripts/bounce-simple.js";
 import { softHooks, installSettingsPreview, lightBlend } from "../../scripts/shared.js";
@@ -94,6 +95,7 @@ globalThis.canvas = {
 let bounce, api, enabledAtRegister;
 
 beforeAll(async () => {
+  running.add("spot"); running.add("directional");
   bounce = await import("../../scripts/bounce.js");
   bounce.registerSettings();
   // init() / ready() change this setting (no reload once started), so read it as registered.

@@ -23,7 +23,7 @@
 import { FLAGS } from "./core/flag-schema.js";
 import { describeLight, kindState } from "./light/descriptor.js";
 import { flagChanged, flagField, flagPrefix, readFlag } from "./host/flags.js";
-import { MODULE_ID, makeLogger, wrapPath, lightKind, softHooks, quality, debugOn, isLookOnly, previewedSetting, liveSwitch, lightBlend, makeCompanion, placeCompanion, brightnessScale, pxPerUnit, spanCover, errorOnce, destroyOnce } from "./shared.js";
+import { MODULE_ID, makeLogger, wrapPath, lightKind, kindInForce, softHooks, quality, debugOn, isLookOnly, previewedSetting, liveSwitch, lightBlend, makeCompanion, placeCompanion, brightnessScale, pxPerUnit, spanCover, errorOnce, destroyOnce } from "./shared.js";
 import * as geo from "./core/bounce-geometry.js";
 import { HEIGHT_EPS } from "./core/span-cover.js";
 import { parallelLitPolygon } from "./core/directional-geometry.js";
@@ -104,7 +104,7 @@ export function bounceFlags(doc) {
   const own = readFlag(doc, FLAGS.bounce) ?? {};
   const out = sceneLook();
   const mode = modeOf(own);
-  const k = lightKind(doc);
+  const k = kindInForce(doc);
   out.mode = mode;
   // A light's own look applies whenever given (blank: the scene's / world's). Before 0.24.0 a Customize box
   // had to be ticked; a light that had it unticked keeps ignoring the values it had saved then.
@@ -269,7 +269,7 @@ function tintEmitters() {
     if (source.active === false || source.data?.disabled || doc.hidden) continue;
     const t = tintLift(softHooks.shadowTintOf(source));
     if (!t) continue;
-    const kind = doc.documentName === "Token" ? "token" : lightKind(doc);
+    const kind = doc.documentName === "Token" ? "token" : kindInForce(doc);
     if (kind === "target" || (kind === "directional" && !kindState(light, "directional"))) continue;
     out.push({ ...e, kind, tint: t });
   }
@@ -295,7 +295,7 @@ function emitters() {
     let kind = null;
     if (doc.documentName === "Token") kind = tokens && !doc.hidden ? "token" : null;
     else if (doc.documentName === "AmbientLight" && !doc.hidden && bounceFlags(doc).on) {
-      const k = lightKind(doc);
+      const k = kindInForce(doc);
       kind = k === "directional" ? (kindState(light, "directional") ? "directional" : null) : k === "spot" ? "spot" : k === "point" ? "point" : null;
     }
     if (kind) out.push({ ...e, kind });
@@ -388,7 +388,7 @@ export function buildSheetSection(doc, ui) {
   const own = readFlag(doc, FLAGS.bounce) ?? {};
   const look = sceneLook();
   const name = k => flagField(FLAGS.bounce, k);
-  const kind = lightKind(doc);
+  const kind = kindInForce(doc);
   const byDefault = kindBounces(kind) ? L("ModeDefaultOn") : L("ModeDefaultOff");
   // Blank: the scene's / world's look (its value greyed). Values saved under an unticked Customize (before
   // 0.24.0) show blank; the hidden override field clears that state on the next save.
@@ -629,7 +629,7 @@ function rebuildSimple() {
         if (!(r > 0)) continue;
         circle = { x: d.x, y: d.y, r };
         // A lamp (not a spotlight: its pool isn't round it): its bright and dim zones, for the cap (0.53.4).
-        if (lightKind(e.doc) !== "spot") own = [d.x, d.y, Number(d.bright) || 0, r];
+        if (kindInForce(e.doc) !== "spot") own = [d.x, d.y, Number(d.bright) || 0, r];
       }
       const litC = litCells(simpleState.grid, lit);
       // 0.53.5: a lamp's or spotlight's short-wall shadows aren't lit ground (its hard shape goes over short walls):

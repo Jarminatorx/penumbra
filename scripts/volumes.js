@@ -38,7 +38,7 @@ import { ELEMENTS, FALLOFF, normalizeVolume, isVisible, volumeFrame, intersectRe
 import { FLAGS } from "./core/flag-schema.js";
 import { kindState, setKindState } from "./light/descriptor.js";
 import { clearFlag, flagField, flagPrefix, readFlag, writeFlag } from "./host/flags.js";
-import { MODULE_ID, lightKind, running, pxPerUnit, quality, qualityLevel, debugOn, previewedSetting, liveSwitch, viewTransform, errorOnce } from "./shared.js";
+import { MODULE_ID, lightKind, kindInForce, pxPerUnit, quality, qualityLevel, debugOn, previewedSetting, liveSwitch, viewTransform, errorOnce } from "./shared.js";
 import { tokenHeight } from "./host/heights.js";
 import { occluders } from "./host/occluders.js";
 import { scalesFor } from "./motion.js";
@@ -117,17 +117,6 @@ function volumeOf(doc) {
   return normalizeVolume(flags, setting("defaultOn"));
 }
 
-/**
- * What a light is for the renderer: "directional", "spot", "target" or
- * "point". A spotlight / directional light counts as such only while that
- * feature runs; otherwise it's drawn as a point light.
- */
-function kindOf(doc) {
-  const kind = lightKind(doc);
-  if ((kind === "spot" || kind === "target") && !running.has("spot")) return "point";
-  if (kind === "directional" && !running.has("directional")) return "point";
-  return kind;
-}
 
 /** A light's colour as [r, g, b] 0–1 (null when untinted); an open sheet's unsaved colour first. */
 function rawColorOf(doc) {
@@ -505,8 +494,8 @@ function sync() {
   const seen = new Set();
   for (const [id, light] of candidates()) {
     const doc = light.document;
-    const kind = kindOf(doc);
-    if (lightKind(doc) === "target") continue; // target markers never get a volume
+    const kind = kindInForce(doc);
+    if (kind === "target") continue; // target markers never get a volume
     let vol;
     try { vol = volumeOf(doc); }
     catch (err) { errorOnce(`volumes.settings-${id}`, `light ${id}: its volume settings can't be read; it draws no volume`, err); continue; }
@@ -1078,7 +1067,7 @@ function colorField(name, value) {
 /** The tab's content. */
 function buildTab(doc, group) {
   const v = volumeOf(doc);
-  const kind = kindOf(doc);
+  const kind = kindInForce(doc);
   const units = canvas.scene?.grid?.units || "";
   const section = document.createElement("section");
   section.className = "tab pv-tab";
@@ -1434,7 +1423,7 @@ function describeLight(id, objs, chosen) {
   const e = state.entries.get(id);
   const u = e?.mesh?.shader?.uniforms;
   return {
-    id, name: chosen?.document?.name ?? objs[0]?.document?.name, kind: kindOf((chosen ?? objs[0])?.document),
+    id, name: chosen?.document?.name ?? objs[0]?.document?.name, kind: kindInForce((chosen ?? objs[0])?.document),
     from: !chosen ? "nothing" : chosen._pvProxy ? "proxy" : (chosen.isPreview || chosen._original) ? "preview" : "saved",
     objects: objs.map(desc),
     drawn: !!e, origin: u ? [...u.uOrigin].map(Math.round) : null,

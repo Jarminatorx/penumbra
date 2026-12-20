@@ -58,7 +58,7 @@ import {
   WEDGE_VERT, WEDGE_VERT_HULL, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
 } from "./core/soft-geometry.js";
 import {
-  MODULE_ID, makeLogger, wrapPath, pxPerUnit, softHooks, lightKind, visualized, quality, debugOn, lightBlend, makeCompanion, placeCompanion, brightnessScale, applyFilterLevel, luminosityOf, spanCover, destroyOnce, errorOnce
+  MODULE_ID, makeLogger, wrapPath, pxPerUnit, softHooks, kindInForce, visualized, quality, debugOn, lightBlend, makeCompanion, placeCompanion, brightnessScale, applyFilterLevel, luminosityOf, spanCover, destroyOnce, errorOnce
 } from "./shared.js";
 export { spanCover };
 
@@ -223,7 +223,7 @@ export const DIRECTIONAL_RING_SQUARES = 10;
 export function bulbRadiusOf(light) {
   const doc = light?.document;
   if (!active || !doc) return 0;
-  const kind = lightKind(doc);
+  const kind = kindInForce(doc);
   if (kind === "target") return 0;
   // A light that's off may have no source: its settings are read from the document all the same.
   const source = light.lightSource ?? { object: light, data: { bright: doc.config?.bright, dim: doc.config?.dim } };
@@ -311,7 +311,7 @@ export function spotOutlines(layer) {
   const out = [];
   for (const lamp of layer?.placeables ?? []) {
     const doc = lamp.document;
-    if (!doc || lightKind(doc) !== "spot") continue;
+    if (!doc || kindInForce(doc) !== "spot") continue;
     const targetId = readFlag(doc, FLAGS.spot, { legacy: false })?.targetId;
     const target = targetId ? layer.get?.(targetId) ?? (layer.placeables ?? []).find(l => l.document?.id === targetId) : null;
     const copy = previewOf.get(doc.id);
@@ -470,7 +470,7 @@ const storedFlags = doc => readFlag(doc, FLAGS.shadows) ?? null;
 
 /** True for lights whose bulb size is an angle (directional): the class says so, or the document is one. */
 function angularSize(source) {
-  return describeLight(source).sizeUnit === "deg" || lightKind(lightDocument(source)) === "directional";
+  return describeLight(source).sizeUnit === "deg" || kindInForce(lightDocument(source)) === "directional";
 }
 
 /**
@@ -526,7 +526,7 @@ function lightConfig(source, { still = false } = {}) {
 export function buildSheetSection(doc, ui) {
   const f = storedFlags(doc) ?? {};
   const L = k => game.i18n.localize(`PENUMBRA.SoftShadows.Sheet.${k}`);
-  const angular = lightKind(doc) === "directional";
+  const angular = kindInForce(doc) === "directional";
   const size = angular
     ? { label: L("AngularSize"), hint: L("AngularSizeHint"), max: 20, step: 0.1, placeholder: setting("directionalSize"), unit: "°" }
     : { label: L("Size"), hint: L("SizeHint"), max: 8, step: 0.05, placeholder: setting("bulbSize"), unit: L("SizeUnit") };
@@ -1356,7 +1356,7 @@ function drawViz() {
     const id = source?.object?.document?.id;
     if (!id || !visualized.has(id) || source.object?.isPreview) continue;
     const st = source[KEY];
-    const kind = lightKind(source.object.document);
+    const kind = kindInForce(source.object.document);
     if (!st?.on) {
       const note = foundry.canvas?.containers?.PreciseText ?? PIXI.Text;
       const doc = source.object.document;

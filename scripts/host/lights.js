@@ -1,6 +1,7 @@
 import { FLAGS } from "../core/flag-schema.js";
 import { MODULE_ID } from "../core/ids.js";
 import { flagField, readFlag } from "./flags.js";
+import { running } from "./settings.js";
 
 /**
  * What an Ambient Light document is to Penumbra: "directional" (flags.penumbra.directional),
@@ -15,6 +16,17 @@ export function lightKind(doc) {
   if (spot?.role === "source") return "spot";
   if (spot?.role === "target") return "target";
   return "point";
+}
+
+/**
+ * What the effects take a light for. A spotlight or a directional light counts as such only while its feature runs;
+ * with the feature off Foundry draws it as an ordinary light, and so do the effects. A spotlight's target stays a
+ * target: no effect treats one as a light.
+ */
+export function kindInForce(doc) {
+  const kind = lightKind(doc);
+  if (kind === "spot" || kind === "directional") return running.has(kind) ? kind : "point";
+  return kind;
 }
 
 /**

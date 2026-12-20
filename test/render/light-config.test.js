@@ -140,6 +140,7 @@ beforeAll(async () => {
     await page.waitForFunction(() => window.__ready);
     r = await page.evaluate(async (SHEET) => {
       const soft = await pageImport("http://t/scripts/soft-shadows.js");
+      for (const kind of ["spot", "directional"]) (await pageImport("http://t/scripts/host/settings.js")).running.add(kind);
       const spot = await pageImport("http://t/scripts/spot.js");
       const dir = await pageImport("http://t/scripts/directional.js");
       const lc = await pageImport("http://t/scripts/light-config.js");
