@@ -345,8 +345,8 @@ The order from here: step 7 onward as tabled. Part 3c lands when Wall Profile of
 | 6 | Light descriptor and `source.penumbra`. Kind base shared by Spot and Directional. Mask service with declared fallback. `carrier.js` moves to `light/control-icon.js`. | 39 expando names, `softHooks`, class-name matching, six duplicated blocks | high: touches every feature |
 | 7 | Split `soft-shadows.js` into the files listed above. | The 1.27 hotspot | medium |
 | 8 | `host/light-events.js`, `host/lifetime.js`, `host/schedule.js`. | 11 update listeners, 10 teardown listeners, 7 tickers | medium |
-| 9 | Move sheet sections and scene rows into `ui/`. Break the `gobo` cycle by moving `gobo-preview` to `ui/`. | UI in renderer files, the cycle, panel-kit imports below `ui/` | low |
-| 10 | Split `bounce.js` by responsibility into the files listed above. | The 1.57 hotspot | medium |
+| 9 | Move sheet sections and scene rows into `ui/`. Break the `gobo` cycle by moving `gobo-preview` to `ui/`. Gobos take a light's kind from `kindInForce` (today `lightKind` at `gobo.js:954` and `gobo.js:718`), so a spot-flagged light with Spot off gets a point light's gobo. | UI in renderer files, the cycle, panel-kit imports below `ui/` | low |
+| 10 | Split `bounce.js` by responsibility into the files listed above. `describeLight` gains named fields for what Bounce and Volumetrics now take from a kind's state by the kind's name (`kindState(light, "spot").geom.frame.h`, the directional state's `toLight`). | The 1.57 hotspot | medium |
 | 11 | `host/gpu.js` and the GLSL snippet library. | Inlined render-texture code, nine vertex-shader copies | low |
 | 12 | Feature contract objects and the ordered list in `penumbra.js`. Pass the host to `init`. | Init-order coupling, global stubs for migrated code | low |
 
