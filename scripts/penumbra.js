@@ -44,14 +44,18 @@ import { installPointGobos } from "./gobo.js";
 import { installLightIcons } from "./carrier.js";
 import { migrateWorld, migrateClient, migrateVolumes } from "./migration.js";
 import { registerCheckPanel } from "./ui/check-panel.js";
+import { installEdgeClock } from "./host/edge-clock.js";
+import { failures } from "./core/report.js";
 
 const FEATURES = { softShadows, spot, directional, volumes, bounce };
 
 /**
  * What started and what didn't, for api.status() and the startup line in the
- * console: { version, features: { name: { on, active, error } } }.
+ * console: { version, features: { name: { on, active, error } } }. api.status() adds failures: what went wrong
+ * while running, the first of each kind ({ key, message, error, at }).
  */
 const status = { version: null, features: {} };
+const statusNow = () => ({ ...structuredClone(status), failures: failures() });
 
 function report() {
   const parts = Object.entries(status.features).map(([name, f]) =>
@@ -64,7 +68,7 @@ Hooks.once("init", () => {
   status.version = mod?.version ?? null;
   // Available from the start, so a broken feature can still be diagnosed.
   // handlesMovingEdges: Soft Shadows copes with edges that change every frame itself (door modules needn't throttle for it).
-  if (mod) mod.api = { status: () => structuredClone(status), handlesMovingEdges: true };
+  if (mod) mod.api = { status: statusNow, handlesMovingEdges: true };
 
   registerGeneralSettings();
   lightConfig.registerSettings();
@@ -76,6 +80,7 @@ Hooks.once("init", () => {
   });
   for (const feature of Object.values(FEATURES)) feature.registerSettings();
 
+  installEdgeClock();
   for (const [name, feature] of Object.entries(FEATURES)) {
     const entry = status.features[name] = { on: featureOn(name), active: false, error: null };
     if (!entry.on) continue;
@@ -107,7 +112,7 @@ Hooks.once("ready", async () => {
   const mod = game.modules.get(MODULE_ID);
   if (mod) {
     mod.api = {
-      status: () => structuredClone(status),
+      status: statusNow,
       handlesMovingEdges: true,
       debugDrag: () => lightConfig.debugDrag(),
       migrate: options => migrateWorld({ directional: directional.isActive(), ...options, force: true }),

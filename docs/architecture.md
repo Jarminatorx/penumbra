@@ -4,6 +4,8 @@ Written 2026-12-19 against commit `0ce6936` (module 0.54.0). Part 1 describes th
 
 The measurements come from an AST census of `scripts/`, a reading of every rendering feature, the git history, CodeScene, and `NOTES.md` and `HANDOFF.md`. Line numbers refer to that commit.
 
+Part 1 is a snapshot of `0ce6936`. Parts 2 to 4 are current as of 2026-12-20 (`c1422c4`, module 0.55.0 with unreleased work); Part 4 records progress.
+
 ## Summary
 
 Penumbra is 21,529 lines in 36 files in one flat directory. Six files (`soft-shadows`, `bounce`, `volumes`, `spot`, `gobo`, `directional`) hold 46% of the code, and each of them mixes Foundry integration, flag access, PIXI rendering and sheet UI.
@@ -53,7 +55,7 @@ The pure geometry files are the strongest part of the design. Unit tests import 
 
 ### Stated rule and actual coupling
 
-The stated layout: five features, each a script plus a pure `*-geometry.js`; features meet only through `shared.js`; `light-config.js` may import all features; `compat/wall-profile.js` is the single contact with Wall Profile.
+The stated layout: five features, each a script plus a pure `*-geometry.js`; features meet only through `shared.js`; `light-config.js` may import all features; `compat/wall-profile.js` is the single contact with Wall Profile. Since `9b34f4b` the contact is `host/heights.js` over the vendored `compat/wall-profile-adapter.js`.
 
 The import graph holds one cycle (`gobo.js` and `gobo-preview.js`) and a handful of feature-to-feature imports:
 
@@ -62,7 +64,7 @@ The import graph holds one cycle (`gobo.js` and `gobo-preview.js`) and a handful
 | `bounce` → `volumes` (`airColor`) | A three-line colour function | Helper in the wrong home |
 | `bounce` → `gobo` (`goboTint`) | Emitted colour of a light | Real dependency; also loads the panel kit |
 | `bounce-field` → `soft-geometry` (`buildWallGraph`) | Closed faces from walls | Helper in the wrong home |
-| `soft-shadows`, `volumes` → `follow` (`tokenHeight`) | Token height | Helper in the wrong home |
+| `soft-shadows`, `volumes` → `follow` (`tokenHeight`) | Token height | Helper in the wrong home; resolved in `9b34f4b`, `tokenHeight` lives in `host/heights.js` |
 | `spot`, `directional` → `gobo`, `projection` | Gobo uniforms and frames | Real dependency |
 | `volume-shader` → `projection` (`goboGlsl`) | Air takes the gobo's colours | Real dependency |
 | `soft-shadows`, `volumes`, `spot` → `motion` | Animated bulb, lamp and aim | Real dependency |
@@ -163,7 +165,7 @@ A design must meet these. Each is recorded in the notes or enforced by the host.
 12. **No build step.** The module ships raw ES modules. `tools/release.mjs` ships the whole `scripts/` tree, so subdirectories are permitted.
 13. **Pure files stay pure.** Unit and render tests import them directly.
 14. **Stable external surface.** `api.handlesMovingEdges`, `api.lightAppears`, `api.filterLevel`, the flag layout under `flags.penumbra`, the settings keys, and the two third-party hooks.
-15. **Wall Profile owns heights.** Penumbra reads them through one adapter and stores none.
+15. **Wall Profile owns heights and is a required module.** `module.json` requires Wall Profile 0.8.0 and libWrapper. Penumbra reads heights through `host/heights.js` alone, stores none, and carries no branch for an absent Wall Profile. An error inside Wall Profile's API surfaces.
 
 ## Part 3: Target design
 
@@ -202,6 +204,8 @@ effects/             soft-shadows, bounce, volumes, exposure
 
 Each layer imports only from layers below it.
 
+The layout is shared with Slow Doors and Wall Profile (decided 2026-12-20, under Decisions that shape the sequence).
+
 | Layer | Contents | Globals permitted |
 |---|---|---|
 | `core/` | The five `*-geometry.js` files, `light-keys`, colour and brightness maths, `spanCover`, the flag schema (defaults and normalisers for every key), GLSL source and shared snippets, `report` | none |
@@ -217,9 +221,9 @@ Each layer imports only from layers below it.
 | `host/wrap.js` | `wrapPath` in `shared.js`. Handlers declare a named position in the chain, so order is stated in one place. |
 | `host/flags.js` | About 95 raw flag sites. One reader with the legacy fallback, one writer, one `changed(changes, key)` test. Raw `flags[MODULE_ID]` appears in this file only. |
 | `host/settings.js` | `getSetting`, the settings-preview overlay, and Soft Shadows' private copy of it. |
-| `host/occluders.js` | The five wall collectors. One function with named options returns one segment shape. Each option corresponds to a rule that differs today, so every difference becomes a visible choice at the call site. |
-| `host/heights.js` | `wallBounds` and `lightHeights` from `soft-shadows.js`, `tokenHeight` from `follow.js`, `floorElevation` from `elevated.js`. The only importer of `compat/wall-profile-adapter.js`, Wall Profile's client adapter, vendored unchanged. |
-| `host/edge-clock.js` | `wallEpoch` and `edgeMotion` in Soft Shadows and `wallsMoving` in Bounce. One change signal for walls. |
+| `host/occluders.js` | The five wall collectors. One function with named options returns one segment shape. Each option corresponds to a rule that differs today, so every difference becomes a visible choice at the call site. Edges are told apart by Wall Profile's `edgeRole`: `light` (a light-only copy with its own heights, kept out of Foundry's sweeps), `piece` and `lintel` (door edges with no Wall behind them), `other` (an edge its owner handles whole, with its wall's bounds), and null for a wall's own edge. |
+| `host/heights.js` | Done. Exports `wallBounds`, `edgeBounds`, `lightEdgeBounds`, `lightHeights`, `tokenHeight`, `floorOf`, `floorElevation` and `onDefaultWallHeightChanged`. The only importer of `compat/wall-profile-adapter.js`, Wall Profile's client adapter, vendored unchanged. |
+| `host/edge-clock.js` | Done. `wallEpoch` and `edgeMotion` from Soft Shadows and the wall hooks behind `wallsMoving` in Bounce. One change signal for walls. It holds the module's one listener for `slowDoors.edgesChanged` until Wall Profile publishes its own edge-change signal. |
 | `host/light-events.js` | The 11 `updateAmbientLight` listeners. One listener classifies a change by flag key and by look-only or geometry, then notifies subscribers. |
 | `host/shader-patch.js` | The five injectors. One function derives the shader class, handles both fragment paths and both GLSL versions, and applies registered patches in a fixed order. |
 | `host/lifetime.js` | The ten `canvasTearDown` listeners. Caches and display objects register for disposal at scene teardown. |
@@ -236,7 +240,7 @@ Each kind fills in its part through one declared object on the source, `source.p
 
 The shadow mask is a real product that Bounce and Volumetrics consume. Soft Shadows registers it as a named service with a declared interface (`maskOf`, `isSoft`, `bulbOf`, `shadowTintOf`, `onMaskDrawn`). A consumer asks for the service and receives either the provider or a declared fallback that states the behaviour with Soft Shadows off. `onMaskDrawn` accepts many subscribers.
 
-`finishShapes`, `wallBounds`, `hardShapeOf` and `edgesMovedAt` leave the registry: the first becomes a step in the kind base, and the other three move into host services. `softHooks` then disappears.
+`finishShapes`, `wallBounds`, `hardShapeOf` and `edgesMovedAt` leave the registry: the first becomes a step in the kind base, and the other three move into host services. `softHooks` then disappears. `wallBounds` and `edgesMovedAt` left in step 3.
 
 ### Feature contract
 
@@ -301,6 +305,26 @@ Effects receive the host services as an argument to `init`. A test passes a smal
 
 Each step leaves the module releasable with all tests passing. The order puts the shared services first, because splitting the large files before moving their services out would spread the hub across more files.
 
+### Progress
+
+Recorded 2026-12-20 at `c1422c4`.
+
+- Steps 0, 0a, 0b and 1 are done (`bfcb17b`, `85c3370`, `77c2d08`, `d6f42e2`).
+- Step 3 is done but for part 3c. `host/heights.js` landed in `9b34f4b` with the edge-bounds contract (`docs/edge-bounds-contract-changes.md`), ahead of step 2. `host/edge-clock.js` followed, and the `softHooks` slots `wallBounds` and `edgesMovedAt` are gone. Dependency rule 7 has no breaches.
+- Step 4 has its first characterisation tests: the doorway edges a directional light keeps and drops, in `test/unit/soft-heights.test.js` (`3041aa0`).
+- Step 2 has not started. `host/flags.js` exists from the step 1 split and the raw sites remain.
+
+The order from here: step 2, then step 4 onward as tabled. Part 3c lands when Wall Profile offers the name it needs.
+
+| Part | Work | State |
+|---|---|---|
+| 3a | `host/edge-clock.js` holds the wall epoch, the moving-edge record and the wall-change listeners. `test/unit/edge-clock.test.js` pins them. | Done. One change in behaviour: Bounce plans again when Default Wall Height changes |
+| 3b | Directional, Bounce and Volumetrics read edge heights from `host/heights.js`. | Done; Bounce and Volumetrics change with Soft Shadows off |
+| 3c | The edge clock hears Wall Profile's edge changes and drops `slowDoors.edgesChanged`. | Waits for a public edge-change name in Wall Profile's API and adapter, added in that repository |
+| 3d | `HANDOFF.md` names Wall Profile as the holder of Slow Doors' edge heights. The release that carries this work is 0.56.0, the minimum Slow Doors names. | `HANDOFF.md` done; the version is set at release |
+
+### Steps
+
 | Step | Work | Removes | Risk |
 |---|---|---|---|
 | 0 | Add the dependency-rule test with the current breach list. Record Code Health per file as a baseline. Correct the stale sections of `NOTES.md` and `HANDOFF.md` to point here. | — | none |
@@ -308,8 +332,8 @@ Each step leaves the module releasable with all tests passing. The order puts th
 | 0b | Remove the Light field and Rooms bounce methods. Tag the last commit that holds them. Delete `bounce-field.js`, the Rooms planner in `bounce-geometry.js`, their paths in `bounce.js`, their settings, language strings and tests. Move worlds set to either method to Simple. | About a sixth of the codebase, nine temporary settings, one shader injector, one custom light-source class, at least one wall collector | medium: Bounce's look changes for worlds on the old default |
 | 1 | Create the layer directories. Move the pure files into `core/`. Split `shared.js` by theme into `host/` modules; `shared.js` re-exports them until its importers migrate. Delete the seven unused exports. | The grab-bag module | low: moves only |
 | 2 | Flag schema in `core/`, accessor in `host/flags.js`. Route every raw site through it. | 95 raw sites, scattered defaults, hard-coded key names | low |
-| 3 | `host/heights.js` and `host/edge-clock.js`, extracted from `soft-shadows.js`, `follow.js`, `elevated.js` and `bounce.js`. | Four `softHooks` slots; Soft Shadows as the height provider | medium |
-| 4 | `host/occluders.js`. First add characterisation tests that pin what each of the five collectors returns on shared scenes. Then replace each collector with a call that reproduces its rules through options. Review the differences with the tests in hand and unify the accidental ones. | Five collectors | high: shadows, bounce and beams all depend on it |
+| 3 | `host/heights.js` (done) and `host/edge-clock.js`, extracted from `soft-shadows.js`, `follow.js`, `elevated.js` and `bounce.js`. Parts 3a to 3d above. | The `softHooks` slots `wallBounds` and `edgesMovedAt`; Soft Shadows as the height provider | medium |
+| 4 | `host/occluders.js`. First add characterisation tests that pin what each of the collectors returns on shared scenes, including one edge of each `edgeRole`; the directional collector's are in `test/unit/soft-heights.test.js`. Then replace each collector with a call that reproduces its rules through options. Review the differences with the tests in hand and unify the accidental ones. | The collectors that remain after step 0b | high: shadows, bounce and beams all depend on it |
 | 5 | `host/shader-patch.js`, with the five injectors as registered patches. | Five injectors, three draw-time swaps | medium: render tests cover it |
 | 6 | Light descriptor and `source.penumbra`. Kind base shared by Spot and Directional. Mask service with declared fallback. | 39 expando names, `softHooks`, class-name matching, six duplicated blocks | high: touches every feature |
 | 7 | Split `soft-shadows.js` into the files listed above. | The 1.27 hotspot | medium |
@@ -335,6 +359,12 @@ Three consequences follow:
 - Rooms was the only method that fed stealth and light-level automation. Simple counts for token visibility only.
 - Outdoor bounce was a Rooms setting. The notes suggest Simple may already cover the case; step 0b checks it.
 
-**Planned features.** Heightmap integration lands in `host/heights.js` and the mask pipeline. Torch links land in `light/follow`. Video gobos land in `light/gobo`. Each is cheaper after steps 3, 6 and 7, so they wait for those steps where the schedule allows.
+**Wall heights with Soft Shadows off.** Decided 2026-12-20. Heights are a host fact under constraint 15, and Wall Profile applies them to Foundry's sweeps whether or not Soft Shadows runs. Volumetrics and Bounce call `edgeBounds` directly: with Soft Shadows off, Volumetrics gains the bounds of door panels and lintels, and Bounce counts a wall's bottom and top where it counted every wall as full height. Directional needed no gate of its own: its two readers of heights, `reachPolygon` and `lowWallShadows`, run only for a light Soft Shadows softens, so they call `edgeBounds` with no change in behaviour.
+
+**Edge changes from Wall Profile.** Wall Profile advances an edge epoch on every `registerEdge` and `unregisterEdge` and exposes no way to hear it. Part 3c waits for that name. Until then `host/edge-clock.js` keeps the `slowDoors.edgesChanged` listener, the one thing Penumbra knows about Slow Doors.
+
+**Shared layout.** Decided 2026-12-20: Slow Doors, Wall Profile and Penumbra share one layout. All source sits under `scripts/`: `core/`, `host/`, `ui/`, and the entry file with the API at the top. The layers between `host/` and `ui/` are each module's own. `host/` is everything the module can rely on being there: Foundry, PIXI and the required modules. An optional module is outside it. No module has a `compat/` directory or an adapter file. A required module is called through its API from the one `host/` file that needs it; an optional module is asked from the one file that uses the answer. The files ship as written, and `src/` would promise a build step. Penumbra already has this layout. `light/` and `effects/` are its own layers. For Penumbra this means one change: `host/heights.js` calls Wall Profile's API directly, asked for at each call, and `scripts/compat/wall-profile-adapter.js`, its comparison test and dependency rule 7 go. Rule 7 becomes: Wall Profile's id appears only in `host/heights.js`.
+
+**Planned features.** Heightmap integration lands in `host/heights.js`, which exists, and the mask pipeline. Torch links land in `light/follow`. Video gobos land in `light/gobo`. Each is cheaper after steps 3, 6 and 7, so they wait for those steps where the schedule allows.
 
 **Runtime toggling.** Only Volumetrics and Bounce switch without a reload. The feature contract makes live switching possible for the others, and this design does not require it.

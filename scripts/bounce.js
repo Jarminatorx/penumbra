@@ -5,7 +5,7 @@
  * For each light with Bounce on, on the level being viewed (the maths is in
  * bounce-simple.js):
  * - where it lands: a directional light's parallel lit area, with lower walls
- *   (Soft Shadows' wall bounds: Wall Profile, the default wall height) each
+ *   (their heights are Wall Profile's, its Default Wall Height included) each
  *   casting a band height ÷ tan(altitude) long; other lights' own lit area;
  * - each area it reaches gets an even lift, more the more of the area it
  *   lands on, in the light's colour, fading with distance by Spread;
@@ -25,7 +25,8 @@ import * as geo from "./core/bounce-geometry.js";
 import { parallelLitPolygon } from "./core/directional-geometry.js";
 import { goboTint } from "./gobo.js";
 import { airColor } from "./volumes.js";
-import { floorOf, lightEdgeBounds } from "./host/heights.js";
+import { edgeBounds, floorOf, lightEdgeBounds } from "./host/heights.js";
+import { edgesMovedAt, onWallsChanged } from "./host/edge-clock.js";
 import { strengthCurve, spreadCurve, DEFAULT_SPREAD, SIMPLE, REACH, simpleAreas, planByCells, litCells, areaCells, withinMap, tintLift, simpleLift, simpleBuffers, SEE_GROW, simpleGrid, nearness, nearAtlas, doorOpenness, doorGlows, easeLifts, SIMPLE_VERT, SIMPLE_FRAG, SIMPLE_SEE_FRAG } from "./bounce-simple.js";
 
 const FEATURE = "bounce";
@@ -164,9 +165,9 @@ const state = { timer: null, timerGap: 0, last: 0, movingUntil: 0, settleTimer: 
 /*
  * Walls moving, whatever moves them (a door module, animated walls, a macro,
  * wall edits): planned again as they move (throttled), the lifts easing
- * between plans. Two signals, both generic: wall documents changing (hooks),
- * and Soft Shadows noticing an edge that moved or appeared (any module that
- * changes edges in place).
+ * between plans. Both signals come from the edge clock: wall documents or a
+ * door module's edges changing, and an edge Soft Shadows met that had moved
+ * or appeared (any module that changes edges in place).
  */
 const WALLS_SETTLE_MS = 300;
 function wallsMoving() {
@@ -175,8 +176,7 @@ function wallsMoving() {
 }
 /** How long until the walls count as still (0: still now). */
 function wallsBusyFor(now = performance.now()) {
-  const moved = softHooks.edgesMovedAt?.() ?? -Infinity;
-  return Math.max(0, state.movingUntil - now, moved + WALLS_SETTLE_MS - now);
+  return Math.max(0, state.movingUntil - now, edgesMovedAt() + WALLS_SETTLE_MS - now);
 }
 /** Plan again once the walls have settled. */
 function waitForWalls() {
@@ -261,7 +261,7 @@ function lightWalls(floorElev) {
     const l = edge.light ?? NONE;
     if (l === NONE || l === DISTANCE) continue;
     let b = { bottom: -Infinity, top: Infinity };
-    try { b = softHooks.wallBounds?.(edge, floorElev) ?? b; }
+    try { b = edgeBounds(edge); }
     catch (err) { errorOnce("bounce.wallBounds", "bounce | a wall's heights failed; bounce light counts it as full height", err); }
     light.push({ ax: edge.a.x, ay: edge.a.y, bx: edge.b.x, by: edge.b.y, bottom: b.bottom, top: b.top });
   }
@@ -507,9 +507,7 @@ export function init() {
   Hooks.on("lightingRefresh", () => placeSimple());
   // The seeing mesh: back into Foundry's vision whenever it's rebuilt (a new canvas draws a new one).
   Hooks.on("sightRefresh", () => placeSee());
-  for (const h of ["createWall", "updateWall", "deleteWall"]) Hooks.on(h, () => wallsMoving());
-  // Slow Doors (with its hook): a door's edges change while it slides.
-  Hooks.on("slowDoors.edgesChanged", () => wallsMoving());
+  onWallsChanged(wallsMoving);
   for (const h of ["createAmbientLight", "deleteAmbientLight"]) Hooks.on(h, () => schedule());
   Hooks.on("destroyAmbientLight", light => { if (light?.isPreview) schedule(); });
   Hooks.on("updateAmbientLight", (doc, changes) => {

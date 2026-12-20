@@ -561,19 +561,19 @@ describe("0.52.3: what tokens see", () => {
   // was never seen (Bounce off), though its soft shadow is short.
   let was, holes;
   const reachAt = async (top, size) => {
-    softHooks.wallBounds = () => ({ bottom: 0, top });
+    canvas.edges.get("w1").object = { document: { testBounds: { bottom: 0, top } } };
     softHooks.bulbOf = () => ({ deg: size });
     await doc.update({ rotation: (doc.rotation + 360) % 720 === 0 ? 360 : 0 });
     return light.lightSource._penumbraReach;
   };
   beforeAll(() => {
     globalThis.ClipperLib ??= createRequire(import.meta.url)("clipper-lib");
-    was = { isSoft: softHooks.isSoft, bulbOf: softHooks.bulbOf, wallBounds: softHooks.wallBounds };
+    was = { isSoft: softHooks.isSoft, bulbOf: softHooks.bulbOf };
     softHooks.isSoft = () => true;
     softHooks.bulbOf = () => ({ deg: 1 });
     doc.flags.penumbra.directional.altitude = 45;
   });
-  afterAll(() => { Object.assign(softHooks, was); });
+  afterAll(() => { Object.assign(softHooks, was); delete canvas.edges.get("w1").object; });
 
   // 0.52.4
   test("a low wall's own short shadow is left out of what counts as lit", async () => {

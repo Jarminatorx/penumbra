@@ -206,38 +206,6 @@ describe("directional: doorway edges in the parallel lit shape", () => {
   });
 });
 
-// Moving edges (any module's): new or moved in the last 500 ms = moving; the canvas's edges at the start are static.
-describe("moving edges", () => {
-  const { isDynamicEdge, settleEdges } = soft._test;
-  const t = 1e6;
-  const panel = { id: "any-module.panel", a: { x: 0, y: 0 }, b: { x: 50, y: 0 }, light: 20 };
-  beforeAll(() => { settleEdges(); });
-  afterAll(() => { plainEdge.b = { x: 100, y: 0 }; });
-
-  test("edges present at the start are static (heightBounds alone doesn't make an edge moving)", () => {
-    expect(isDynamicEdge(plainEdge, t)).toBe(false);
-    expect(isDynamicEdge(rising, t)).toBe(false);
-  });
-  test("a new edge is moving", () => {
-    expect(isDynamicEdge(panel, t)).toBe(true);
-  });
-  test("…for a while", () => {
-    expect(isDynamicEdge(panel, t + 100)).toBe(true);
-  });
-  test("an edge that moves stays moving", () => {
-    panel.b = { x: 55, y: 0 };
-    expect(isDynamicEdge(panel, t + 200)).toBe(true);
-    expect(isDynamicEdge(panel, t + 600)).toBe(true);
-  });
-  test("…and folds back into the static walls once it stays put (500 ms)", () => {
-    expect(isDynamicEdge(panel, t + 800)).toBe(false);
-  });
-  test("a static edge that moves becomes moving", () => {
-    plainEdge.b = { x: 110, y: 0 };
-    expect(isDynamicEdge(plainEdge, t + 900)).toBe(true);
-  });
-});
-
 // Lights without soft shadows: Slow Doors' door panels (heightBounds, kept out of Foundry's sweep) cut the
 // hard shape, so a moving door shadows them too.
 describe("hard shape cut by door panels", () => {

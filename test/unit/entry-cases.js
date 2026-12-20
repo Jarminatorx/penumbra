@@ -234,6 +234,7 @@ export function entryTests(mode = "on") {
       return;
     }
     test("api.status(): each feature's state", () => {
+      expect(st.failures).toBeInstanceOf(Array);
       expect(st.version).toBe("test");
       for (const f of ["softShadows", "spot", "directional", "volumes"]) expect(st.features[f]?.active, f).toBe(!(OFF && (f === "spot" || f === "directional")));
     });

@@ -116,6 +116,7 @@ beforeAll(async () => {
     result = await page.evaluate(async () => {
       const geo = await pageImport("http://t/scripts/core/soft-geometry.js");
       const soft = await pageImport("http://t/scripts/soft-shadows.js");
+      const { settleEdges } = await pageImport("http://t/scripts/host/edge-clock.js");
       const lc = await pageImport("http://t/scripts/light-config.js");
       soft.registerSettings();
       lc.registerSettings();
@@ -522,7 +523,7 @@ beforeAll(async () => {
               lit: [-400, -300, 400, -300, 400, 300, -400, 300], detect: "hard", hull: true, skipBounds: true, followView: follow };
           }
         }
-        soft._test.settleEdges();   // the walls set up so far are the scene's static walls
+        settleEdges();   // the walls set up so far are the scene's static walls
         const dl = new DirLike({ sourceId: "AmbientLight.dirlike" });
         // The source itself sits upstream with a radius covering the mask rect (like the real one in the padding).
         dl.initialize({ x: -1200, y: -300, bright: 2000, dim: 2000, walls: true, angle: 360, disabled: false });
@@ -594,7 +595,7 @@ beforeAll(async () => {
       {
         // A door swinging (a new, then moving edge): the static walls are drawn once into a base texture and
         // copied; only the door is drawn each frame. The result must match drawing everything from scratch.
-        soft._test.settleEdges();
+        settleEdges();
         const P = soft._test.perf();
         const light = new foundry.canvas.sources.PointLightSource({ sourceId: "AmbientLight.door" });
         const init = () => { light.initialize({ x: 20, y: 100, bright: 300, dim: 450, walls: true, angle: 360, disabled: false }); api.flush(); };
@@ -607,7 +608,7 @@ beforeAll(async () => {
         const moving = grab();
         const st = soft._test.stateOf(light);
         out.door = { baseDraws: (P.baseDraws ?? 0) - b0, baseCopies: (P.baseCopies ?? 0) - c0, hasBase: !!st.baseRt, dyn: !!st.dyn };
-        soft._test.settleEdges();   // the door has stopped: it's a static wall now
+        settleEdges();   // the door has stopped: it's a static wall now
         init();
         const still = grab();
         let diff = 0;
@@ -616,7 +617,7 @@ beforeAll(async () => {
         out.door.baseFreed = !st.baseRt;
         light.destroy();
         canvas.edges.delete("door");
-        soft._test.settleEdges();
+        settleEdges();
         api.flush();
       }
       // Soft vision edge (0.50.39): the light's lit amount drawn into Foundry's vision (vision.light), its own shape

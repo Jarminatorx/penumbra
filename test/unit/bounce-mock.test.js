@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { L, sceneWalls, raySweep } from "../bounce-scene.mjs";
 import { DEFAULT_SPREAD } from "../../scripts/bounce-simple.js";
 import { softHooks, installSettingsPreview, lightBlend } from "../../scripts/shared.js";
+import { installEdgeClock } from "../../scripts/host/edge-clock.js";
 import { modulesWith, wallProfileStub } from "./wall-profile-stub.js";
 
 vi.setConfig({ testTimeout: 20000, hookTimeout: 20000 });
@@ -20,6 +21,7 @@ globalThis.Hooks = {
   call: (k, ...a) => { for (const f of hooks[k] ?? []) f(...a); return true; },
   callAll: (k, ...a) => { for (const f of hooks[k] ?? []) f(...a); return true; }
 };
+installEdgeClock();
 // Foundry's own performance mode (core.performanceMode), which Quality "auto" follows.
 const settings = new Map([["performanceMode", 1]]), registered = {};
 globalThis.game = {
@@ -58,11 +60,9 @@ const walls = () => sceneWalls(L, { doorOpen });
 // As Foundry's canvas.edges: senses per edge (open doors pass everything; windows pass light and sight).
 const edges = () => new Map(walls().map((w, i) => [`w${i}`, {
   id: `w${i}`, type: "wall", a: { x: w.ax, y: w.ay }, b: { x: w.bx, y: w.by },
-  light: w.kind === "window" || w.kind === "open" ? 0 : 20, move: w.kind === "open" ? 0 : 20, _top: w.top,
-  object: { document: { door: w.kind === "door" || w.kind === "open" ? 1 : 0 } }
+  light: w.kind === "window" || w.kind === "open" ? 0 : 20, move: w.kind === "open" ? 0 : 20,
+  object: { document: { door: w.kind === "door" || w.kind === "open" ? 1 : 0, testBounds: { bottom: 0, top: w.top } } }
 }]));
-// Soft Shadows' wall bounds (Wall Profile's): room walls 1000 ft, courtyard 10 ft.
-softHooks.wallBounds = edge => (edge.heightBounds ? { bottom: edge.heightBounds.bottom, top: edge.heightBounds.top ?? Infinity } : { bottom: 0, top: edge._top });
 const rot = L.directional.rotation * Math.PI / 180;
 const travel = { x: -Math.sin(rot), y: Math.cos(rot) };
 const toLight = Math.atan2(-travel.y, -travel.x) * 180 / Math.PI;

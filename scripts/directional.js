@@ -43,7 +43,7 @@ import { goboValues, directionalGoboFrame } from "./gobo.js";
 import { parallelLitPolygon } from "./core/directional-geometry.js";
 import { MODULE_ID, makeLogger, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized, stashRadius, restoreRadius, quality, debugOn, spanCover, errorOnce, dropLightSource } from "./shared.js";
 import { peelLight, unpeelLight, placeIcon } from "./carrier.js";
-import { floorOf, lightEdgeBounds } from "./host/heights.js";
+import { edgeBounds, floorOf, lightEdgeBounds } from "./host/heights.js";
 
 const FEATURE = "directional";
 const FLAG_KEY = "directional";
@@ -409,10 +409,7 @@ function reachPolygon(source, dir, levelEdges, lit) {
   // edge (seen only where Bounce's lift happened to show it). As Wall Profile's own rule: a light above a wall's top
   // isn't stopped by it.
   const floor = levelBase(source);
-  const full = edge => {
-    const b = softHooks.wallBounds?.(edge, floor, source.level);
-    return !b || spanCover(b, floor, Infinity) === "full";
-  };
+  const full = edge => spanCover(edgeBounds(edge, source.level), floor, Infinity) === "full";
   const angles = deg > 0.01 ? [dir.toLight, dir.toLight - deg, dir.toLight + deg] : [dir.toLight];
   const sets = angles.map(a => {
     const { segments, used } = collectSegments(source.shape, a, levelEdges, { floor });
@@ -459,8 +456,7 @@ function lowWallShadows(source, dir, levelEdges) {
   const r = canvas.dimensions.sceneRect, long = 2 * Math.hypot(r.width, r.height);
   const out = [];
   segments.forEach((sg, i) => {
-    const b = softHooks.wallBounds?.(used[i], floor, source.level);
-    if (!b) return;
+    const b = edgeBounds(used[i], source.level);
     const bottom = Number.isFinite(b.bottom) ? b.bottom : -Infinity, top = Number.isFinite(b.top) ? b.top : Infinity;
     if (spanCover({ bottom, top }, floor, Infinity) !== "partial") return;
     const near = Math.max(0, bottom - floor) * ppu / tanAlt, far = top === Infinity ? long : (top - floor) * ppu / tanAlt;

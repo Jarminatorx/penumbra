@@ -47,6 +47,7 @@
 import { scalesFor } from "./motion.js";
 import * as exposure from "./exposure.js";
 import { edgeBounds, lightEdgeBounds, lightHeights, tokenHeight as tokenHeightOf, onDefaultWallHeightChanged } from "./host/heights.js";
+import { wallEpoch, isDynamicEdge, pruneEdgeMotion } from "./host/edge-clock.js";
 import { wallDocumentOf } from "./host/canvas.js";
 import {
   buildWallGraph, locateLight, buildBuffers, buildHullBuffers, injectMask, segDist, stableMaskRect, FINITE_STEPS, splitAtCrossings,
@@ -160,9 +161,6 @@ export function init() {
   patchFieldOutline();
   installHooks();
   softHooks.finishShapes = finishShapes;
-  // For Bounce: a wall's bottom / top (Wall Profile's, its Default Wall Height included),
-  // and a light's mask (where its own light reaches, softly).
-  softHooks.wallBounds = (edge, floor, level) => edgeBounds(edge, level);
   // A light's lit area as Foundry's walls cut it (the drawn shape is widened to the whole circle when softened).
   softHooks.hardShapeOf = source => source?.[KEY]?.hardShape?.points ?? null;
   // 0.53.5: a light's short-wall shadow test (Bounce: that ground isn't lit, so Spread fades the lift into it).
@@ -189,8 +187,6 @@ export function init() {
     const st = source?.[KEY];
     return st?.on && st.rt && !st.rt.destroyed && st.rect ? { texture: st.rt, rect: st.rect, darkness: lightConfig(source).darkness } : null;
   };
-  // For Bounce: when an edge last moved or appeared (any module, any cause), to wait for walls to settle.
-  softHooks.edgesMovedAt = () => edgeMotion.lastMoved;
   // For Bounce: a light's Shadow Tint, the sheet's live preview first ("" none).
   softHooks.shadowTintOf = source => {
     try { return lightConfig(source).tint ?? ""; }
@@ -341,10 +337,8 @@ function installHooks() {
     if (!(flags?.refreshPosition || flags?.refreshElevation || flags?.refreshSize)) return;
     for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (lowShadowTest(src)) { canvas.perception.update({ refreshVision: true }); return; }
   });
-  // Anything that can change what a wall does without changing its edges (heights in its flags, Wall Profile's
-  // Default Wall Height): every light's static wall key goes stale.
-  for (const h of ["createWall", "updateWall", "deleteWall"]) Hooks.on(h, () => { wallEpoch++; });
-  onDefaultWallHeightChanged(() => { wallEpoch++; reinit(); });
+  // Lighting initializes on a later frame, after the edge clock has advanced the wall epoch.
+  onDefaultWallHeightChanged(() => reinit());
   Hooks.on("canvasTearDown", () => {
     clearViz();
     clearTimeout(viewTimer);
@@ -356,8 +350,6 @@ function installHooks() {
     roomCaches.clear();
     for (const e of softVision.meshes.values()) { destroyOnce(e.mesh); e.geometry.destroy(); }
     softVision.meshes.clear(); softVision.box = null; softVision.revealMeshes?.clear();
-    wallEpoch++;
-    edgeMotion.seen.clear(); edgeMotion.seeded = false;
     clearDebugSprites();
   });
 
@@ -1862,45 +1854,6 @@ function wallReport(source, edges, heights, spec) {
   return out;
 }
 
-/*
- * Static and moving walls. Edges that change frame by frame (a door module
- * animating a door, animated walls, macros) would otherwise change every
- * light's wall signature each frame: a whole new graph, GPU buffers and hulls
- * (for a directional light, every wall in the scene). Nothing here is keyed on
- * any module: an edge that was added or moved in the last MOVING_MS counts as
- * moving. Each light keeps its static walls' cache (keyed by the edges
- * themselves, cheap to compare) and draws its moving ones from a small graph
- * of their own, rebuilt as they move, never touching the static cache or the
- * shared one (whose entries they'd evict). An edge that stays put for
- * MOVING_MS folds back into the static walls (one rebuild).
- * The edges present when the canvas is drawn start as static.
- */
-let wallEpoch = 0;
-const MOVING_MS = 500;
-const edgeMotion = { seen: new Map(), seeded: false, checks: 0, lastMoved: -Infinity };
-const edgeShape = e => `${e.a.x},${e.a.y},${e.b.x},${e.b.y},${e.light ?? ""},${e.direction ?? ""}`;
-function seedEdgeMotion() {
-  edgeMotion.seen.clear();
-  edgeMotion.lastMoved = -Infinity;
-  for (const e of canvas?.edges?.values?.() ?? []) if (e?.a && e?.b) edgeMotion.seen.set(e.id ?? edgeShape(e), { shape: edgeShape(e), at: -Infinity, used: performance.now() });
-  edgeMotion.seeded = true;
-}
-export function isDynamicEdge(edge, now = performance.now()) {
-  if (!edge?.a || !edge?.b) return false;
-  if (!edgeMotion.seeded) seedEdgeMotion();
-  const id = edge.id ?? edgeShape(edge), shape = edgeShape(edge);
-  const rec = edgeMotion.seen.get(id);
-  if (!rec) { edgeMotion.seen.set(id, { shape, at: now, used: now }); edgeMotion.lastMoved = now; return true; }
-  rec.used = now;
-  if (rec.shape !== shape) { rec.shape = shape; rec.at = now; edgeMotion.lastMoved = now; return true; }
-  return now - rec.at < MOVING_MS;
-}
-/** Forget edges not seen for a while (ids of edges long gone). */
-function pruneEdgeMotion(now = performance.now()) {
-  if (++edgeMotion.checks % 500) return;
-  for (const [id, rec] of edgeMotion.seen) if (now - rec.used > 30000) edgeMotion.seen.delete(id);
-}
-
 /** A cheap, order-dependent key of an edge list (Foundry hands them in a stable order). */
 function edgeKey(edges) {
   let out = "";
@@ -2098,7 +2051,7 @@ function updateMask(source) {
   const now = performance.now();
   for (const e of edges) (isDynamicEdge(e, now) ? dynamicEdges : staticEdges).push(e);
   pruneEdgeMotion(now);
-  const staticKey = `${wallEpoch}|${from}|${heights.z}|${heights.floor}|${spec.skipBounds}|${edgeKey(staticEdges)}`;
+  const staticKey = `${wallEpoch()}|${from}|${heights.z}|${heights.floor}|${spec.skipBounds}|${edgeKey(staticEdges)}`;
   let cache, segments;
   if (st.staticKey === staticKey && st.cache && !st.cache.destroyed) {
     cache = st.cache;
@@ -2797,7 +2750,7 @@ function diagnose(source) {
 
 /** The feature's API: game.modules.get("penumbra").api.softShadows. */
 /** Internals for the Node tests (test/unit/soft-heights.test.js). */
-export const _test = { KEY, lowShadowTest, lowWallHides, eyeAt, revealEyes, tokenPictureCorners, syncSoftVision, withVisionShapes, softVision, lightConfig, isOpenDoor, inLineWith, lightEdges, edgesToSegments, isDynamicEdge, perfReport, resetPerf, perf: () => perf, settleEdges: () => seedEdgeMotion(), stateOf: source => source?.[KEY] ?? null };
+export const _test = { KEY, lowShadowTest, lowWallHides, eyeAt, revealEyes, tokenPictureCorners, syncSoftVision, withVisionShapes, softVision, lightConfig, isOpenDoor, inLineWith, lightEdges, edgesToSegments, perfReport, resetPerf, perf: () => perf, stateOf: source => source?.[KEY] ?? null };
 
 /** A world that changed the old default bulb (a radius) gets it as a diameter, once (active GM). */
 function migrateBulb() {
