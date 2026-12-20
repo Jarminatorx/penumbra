@@ -38,7 +38,7 @@ import { ELEMENTS, FALLOFF, normalizeVolume, isVisible, volumeFrame, intersectRe
 import { FLAGS } from "./core/flag-schema.js";
 import { kindState, setKindState } from "./light/descriptor.js";
 import { clearFlag, flagField, flagPrefix, readFlag, writeFlag } from "./host/flags.js";
-import { MODULE_ID, lightKind, kindInForce, pxPerUnit, quality, qualityLevel, debugOn, previewedSetting, liveSwitch, viewTransform, errorOnce } from "./shared.js";
+import { MODULE_ID, lightKind, kindInForce, emits, sourceRadius, pxPerUnit, quality, qualityLevel, debugOn, previewedSetting, liveSwitch, viewTransform, errorOnce } from "./shared.js";
 import { tokenHeight } from "./host/heights.js";
 import { occluders } from "./host/occluders.js";
 import { scalesFor } from "./motion.js";
@@ -250,7 +250,7 @@ function lightData(light, kind) {
   const src = light.lightSource;
   const doc = light.document;
   // A proxy may borrow a source core has switched off during the drag: its last shape is still good.
-  if (!src || (!light._pvProxy && (src.active === false || src.disabled)) || doc.hidden || doc.config?.negative) return null;
+  if (!src || (!light._pvProxy && !emits(src)) || doc.hidden || doc.config?.negative) return null;
   let shape = src.shape?.points;
   if (!shape || shape.length < 6) return null;
   const shift = light._pvShift;   // a proxy: the saved light's shape, moved to where the preview is
@@ -282,9 +282,9 @@ function lightData(light, kind) {
   }
   if (shift) {
     shape = shape.map((v, i) => v + (i % 2 ? shift.dy : shift.dx));
-    return { x: doc.x, y: doc.y, radius: src.radius ?? src.data?.radius, shape };
+    return { x: doc.x, y: doc.y, radius: sourceRadius(src), shape };
   }
-  return { x: src.x ?? src.data?.x ?? doc.x, y: src.y ?? src.data?.y ?? doc.y, radius: src.radius ?? src.data?.radius, shape };
+  return { x: src.x, y: src.y, radius: sourceRadius(src), shape };
 }
 
 /**
@@ -314,7 +314,7 @@ const idOf = light => light?._original?.document?.id ?? light?._original?.id ?? 
 
 /** Does a placeable have a light shape to draw from right now? */
 const hasShape = light => (light?.lightSource?.shape?.points?.length ?? 0) >= 6
-  && light.lightSource.active !== false && !light.lightSource.disabled;
+  && emits(light.lightSource);
 
 const isLightObject = o => !!o?.document && (o.document.documentName === "AmbientLight" || "lightSource" in o);
 
@@ -387,7 +387,7 @@ function changeKey(light, kind, vol) {
   const t = spot?.target ?? null;
   return [
     kind, doc.x, doc.y, doc.rotation, doc.hidden, doc.config?.color, doc.config?.alpha, doc.config?.negative,
-    src?.radius, src?.x, src?.y, src?.active, src?.disabled,
+    src?.radius, src?.x, src?.y, src?.active, src?.data?.disabled,
     t ? `${t.x},${t.y}` : "", kindState(light, "directional")?.rotation ?? "",
     spot ? `${spot.geom?.inner},${spot.geom?.outer},${spot.geom?.frame?.h},${spot.cfg?.dropoff}` : "",
     canvas.dimensions?.size, JSON.stringify(vol), JSON.stringify(coreLive.get(doc.id) ?? null)
@@ -768,7 +768,7 @@ function goboTint(e) {
     if (e.goboOn) { setUniforms(e, { pnGoboOn: 0 }); e.goboOn = false; }
     return;
   }
-  const r = src.radius || src.data?.dim || 1;
+  const r = sourceRadius(src) || 1;
   e.goboRect ??= new Float32Array(3);
   e.goboRect[0] = (src.data?.x ?? 0) - r; e.goboRect[1] = (src.data?.y ?? 0) - r; e.goboRect[2] = 2 * r;
   const v = { pnGoboOn: lu.pnGoboOn, pnGobo: lu.pnGobo, pnGoboTile: lu.pnGoboTile ?? 0, pnGoboMode: lu.pnGoboMode ?? 0, uGoboRect: e.goboRect };
@@ -1416,7 +1416,7 @@ export function init() {
 function describeLight(id, objs, chosen) {
   const desc = o => o ? {
     preview: !!(o.isPreview || o._original), source: !!o.lightSource,
-    active: o.lightSource ? o.lightSource.active !== false && !o.lightSource.disabled : false,
+    active: o.lightSource ? emits(o.lightSource) : false,
     shape: (o.lightSource?.shape?.points?.length ?? 0) / 2,
     at: [Math.round(o.document?.x ?? 0), Math.round(o.document?.y ?? 0)]
   } : null;

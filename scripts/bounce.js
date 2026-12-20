@@ -23,7 +23,7 @@
 import { FLAGS } from "./core/flag-schema.js";
 import { describeLight, kindState } from "./light/descriptor.js";
 import { flagChanged, flagField, flagPrefix, readFlag } from "./host/flags.js";
-import { MODULE_ID, makeLogger, wrapPath, lightKind, kindInForce, softHooks, quality, debugOn, isLookOnly, previewedSetting, liveSwitch, lightBlend, makeCompanion, placeCompanion, brightnessScale, pxPerUnit, spanCover, errorOnce, destroyOnce } from "./shared.js";
+import { MODULE_ID, makeLogger, wrapPath, lightKind, kindInForce, isGlobalLight, emits, sourceRadius, softHooks, quality, debugOn, isLookOnly, previewedSetting, liveSwitch, lightBlend, makeCompanion, placeCompanion, brightnessScale, pxPerUnit, spanCover, errorOnce, destroyOnce } from "./shared.js";
 import * as geo from "./core/bounce-geometry.js";
 import { HEIGHT_EPS } from "./core/span-cover.js";
 import { parallelLitPolygon } from "./core/directional-geometry.js";
@@ -257,7 +257,7 @@ function tintEmitters() {
   const byKey = new Map();
   for (const source of canvas.effects?.lightSources?.values?.() ?? []) {
     if (!source) continue;
-    if (source.isGlobal || /global/i.test(source.constructor?.name ?? "")) continue;
+    if (isGlobalLight(source)) continue;
     const light = source.object, doc = light?.document;
     if (!doc) continue;
     const key = `${doc.documentName}.${doc.id}`;
@@ -266,7 +266,7 @@ function tintEmitters() {
   const out = [];
   for (const e of byKey.values()) {
     const { doc, source, light } = e;
-    if (source.active === false || source.data?.disabled || doc.hidden) continue;
+    if (!emits(source) || doc.hidden) continue;
     const t = tintLift(softHooks.shadowTintOf(source));
     if (!t) continue;
     const kind = doc.documentName === "Token" ? "token" : kindInForce(doc);
@@ -282,7 +282,7 @@ function emitters() {
   const byKey = new Map();
   for (const source of canvas.effects?.lightSources?.values?.() ?? []) {
     if (!source) continue;
-    if (source.isGlobal || /global/i.test(source.constructor?.name ?? "")) continue;
+    if (isGlobalLight(source)) continue;
     const light = source.object, doc = light?.document;
     if (!doc) continue;
     const key = `${doc.documentName}.${doc.id}`;
@@ -291,7 +291,7 @@ function emitters() {
   const out = [];
   for (const e of byKey.values()) {
     const { doc, source, light } = e;
-    if (source.active === false || source.data?.disabled) continue;
+    if (!emits(source)) continue;
     let kind = null;
     if (doc.documentName === "Token") kind = tokens && !doc.hidden ? "token" : null;
     else if (doc.documentName === "AmbientLight" && !doc.hidden && bounceFlags(doc).on) {
@@ -625,7 +625,7 @@ function rebuildSimple() {
         if (!(hard?.length >= 6)) continue;
         lit = [[...hard]];
         const d = e.source.data ?? {};
-        const r = Math.max(Number(d.dim) || 0, Number(d.bright) || 0, Number(d.radius) || 0);
+        const r = sourceRadius(e.source);
         if (!(r > 0)) continue;
         circle = { x: d.x, y: d.y, r };
         // A lamp (not a spotlight: its pool isn't round it): its bright and dim zones, for the cap (0.53.4).
@@ -669,7 +669,7 @@ function rebuildSimple() {
         }
       } else {
         const d = e.source.data ?? {};
-        const r = Math.max(Number(d.dim) || 0, Number(d.bright) || 0, Number(d.radius) || 0, e.source.radius || 0);
+        const r = sourceRadius(e.source);
         if (!(r > 0)) continue;
         const hard = softHooks.hardShapeOf?.(e.source) ?? e.source.shape?.points;
         const litC = hard?.length >= 6 ? litCells(simpleState.grid, [[...hard]]) : null;

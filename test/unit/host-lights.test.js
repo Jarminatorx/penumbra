@@ -1,0 +1,53 @@
+import { afterEach, describe, expect, test } from "vitest";
+import { emits, isGlobalLight, kindInForce, sourceRadius } from "../../scripts/host/lights.js";
+import { running } from "../../scripts/host/settings.js";
+
+describe("isGlobalLight: by the type Foundry declares on the class", () => {
+  class GlobalLightSource { static sourceType = "GlobalLight"; }
+  class SystemGlobal extends GlobalLightSource {}
+  class PointLightSource { static sourceType = "light"; }
+  test("Foundry's global light, and a system's subclass of it", () => {
+    expect(isGlobalLight(new GlobalLightSource())).toBe(true);
+    expect(isGlobalLight(new SystemGlobal())).toBe(true);
+  });
+  test("a point light, whatever its class is called", () => {
+    expect(isGlobalLight(new PointLightSource())).toBe(false);
+    expect(isGlobalLight(new (class GlobalLamp extends PointLightSource {})())).toBe(false);
+  });
+});
+
+describe("emits", () => {
+  test("a source Foundry holds active and enabled", () => {
+    expect(emits({ active: true, data: { disabled: false } })).toBe(true);
+  });
+  test("inactive, or disabled in its data", () => {
+    expect(emits({ active: false, data: { disabled: false } })).toBe(false);
+    expect(emits({ active: true, data: { disabled: true } })).toBe(false);
+  });
+});
+
+describe("sourceRadius", () => {
+  test("Foundry's radius", () => {
+    expect(sourceRadius({ radius: 300, data: { bright: 100, dim: 200 } })).toBe(300);
+  });
+  test("before Foundry has set one: the larger of bright and dim", () => {
+    expect(sourceRadius({ data: { bright: 100, dim: 200 } })).toBe(200);
+    expect(sourceRadius({ radius: 0, data: { bright: 250, dim: 200 } })).toBe(250);
+  });
+  test("no size at all: 0", () => {
+    expect(sourceRadius({})).toBe(0);
+  });
+});
+
+describe("kindInForce", () => {
+  const doc = flags => ({ flags: { penumbra: flags } });
+  const spot = doc({ spot: { role: "source" } }), target = doc({ spot: { role: "target" } }), sun = doc({ directional: { altitude: 45 } });
+  afterEach(() => running.clear());
+  test("the flagged kind while its feature runs", () => {
+    running.add("spot"); running.add("directional");
+    expect([spot, target, sun, doc({})].map(kindInForce)).toStrictEqual(["spot", "target", "directional", "point"]);
+  });
+  test("a point light with the feature off; a target stays a target", () => {
+    expect([spot, target, sun].map(kindInForce)).toStrictEqual(["point", "target", "point"]);
+  });
+});

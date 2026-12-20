@@ -271,10 +271,10 @@ exports[`Volumetrics > the data each light's volume is built from 1`] = `
 
 exports[`Volumetrics > the key that rebuilds each light's volume 1`] = `
 {
-  "directional": "directional|3000|2000|0|false|#ffaa55|0.5||4305.948168962618|1999.9999999999995|-700|true|||0||100|{}|null",
-  "elevated": "point|2000|1000|0|false|#ffaa55|0.5||387.2983346207417|2000|1000|true|||||100|{}|null",
-  "point": "point|1000|1000|0|false|#ffaa55|0.5||400|1000|1000|true|||||100|{}|null",
-  "spot": "spot|1000|2000|0|false|#ffaa55|0.5||1150|1000|2000|true||1400,2000||0.2617993877991494,0.36651914291880916,600,2|100|{}|null",
+  "directional": "directional|3000|2000|0|false|#ffaa55|0.5||4305.948168962618|1999.9999999999995|-700|true|false||0||100|{}|null",
+  "elevated": "point|2000|1000|0|false|#ffaa55|0.5||387.2983346207417|2000|1000|true|false||||100|{}|null",
+  "point": "point|1000|1000|0|false|#ffaa55|0.5||400|1000|1000|true|false||||100|{}|null",
+  "spot": "spot|1000|2000|0|false|#ffaa55|0.5||1150|1000|2000|true|false|1400,2000||0.2617993877991494,0.36651914291880916,600,2|100|{}|null",
 }
 `;
 

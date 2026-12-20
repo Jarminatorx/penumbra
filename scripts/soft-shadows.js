@@ -58,7 +58,7 @@ import {
   WEDGE_VERT, WEDGE_VERT_HULL, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
 } from "./core/soft-geometry.js";
 import {
-  MODULE_ID, makeLogger, wrapPath, pxPerUnit, softHooks, kindInForce, visualized, quality, debugOn, lightBlend, makeCompanion, placeCompanion, brightnessScale, applyFilterLevel, luminosityOf, spanCover, destroyOnce, errorOnce
+  MODULE_ID, makeLogger, wrapPath, pxPerUnit, softHooks, kindInForce, isGlobalLight, emits, sourceRadius, visualized, quality, debugOn, lightBlend, makeCompanion, placeCompanion, brightnessScale, applyFilterLevel, luminosityOf, spanCover, destroyOnce, errorOnce
 } from "./shared.js";
 export { spanCover };
 
@@ -257,7 +257,7 @@ function lightOff(light) {
   const doc = light?.document;
   if (doc?.hidden) return true;
   const src = light?.lightSource;
-  return !!(src && (src.active === false || src.data?.disabled));
+  return Boolean(src) && !emits(src);
 }
 
 /**
@@ -318,7 +318,7 @@ export function spotOutlines(layer) {
     const shown = lamp.controlled || !!copy || !!target?.controlled || previewOf.has(targetId);
     if (!shown) continue;
     const src = (copy ?? lamp).lightSource;
-    if (!src || src.active === false || src.data?.disabled) continue;
+    if (!src || !emits(src)) continue;
     const st = src[KEY];
     const shape = st?.detectShape ?? st?.hardShape ?? src.shape;
     if (shape?.points?.length >= 6) out.push(shape.points);
@@ -1093,7 +1093,7 @@ function withVisionShapes(wrapped, ...args) {
     // marked active, and a directional light switched off kept its illumination layer marked active (and its shape,
     // the scene's lit area): tokens went on seeing and exploring the whole map with no light on, until the scene was
     // drawn again.
-    if (src && !src.isGlobal && (src.active === false || src.data?.disabled) && src.shape) {
+    if (src && !isGlobalLight(src) && !emits(src) && src.shape) {
       swapped.push([src, src.shape]);
       src.shape = offShape ??= new PIXI.Polygon([]);
       continue;
@@ -1639,11 +1639,6 @@ function fail(source, err) {
 /* -------------------------------------------- */
 /*  Which lights                                */
 /* -------------------------------------------- */
-
-function sourceRadius(source) {
-  const d = source.data ?? {};
-  return source.radius || Math.max(d.bright ?? 0, d.dim ?? 0);
-}
 
 function shouldSoften(source) {
   if (!setting("thisClient")) return false;
@@ -2381,7 +2376,7 @@ function applyMaskUniforms(source, shaders = layerShaders(source)) {
  * without the hook gets the tint instead (brightest-wins keeps the darkness under it).
  */
 function applyBrightness(source, shaders) {
-  const global = !source || source.isGlobal || /global/i.test(source.constructor?.name ?? "");
+  const global = !source || isGlobalLight(source);
   const k = global ? 1 : brightnessScale(luminosityOf(source));
   for (const [id, layer] of Object.entries(source?.layers ?? {})) {
     const sh = layer?.shader ?? layer?.mesh?.shader;
@@ -2407,7 +2402,7 @@ function syncCompanions() {
   for (const c of [...box.children]) if (c?._pnCompanion && c._pnLight && (!on || c.target?.parent !== box || c.target?.destroyed)) box.removeChild(c);
   if (!on) return;
   for (const src of canvas.effects?.lightSources?.values?.() ?? []) {
-    if (!src || src.isGlobal || /global/i.test(src.constructor?.name ?? "")) continue;
+    if (!src || isGlobalLight(src)) continue;
     const mesh = src.layers?.illumination?.mesh;
     if (!mesh || mesh.parent !== box || !String(mesh.shader?.program?.fragmentSrc ?? "").includes("penumbraMix(")) continue;
     const st = (src[KEY] ??= {});

@@ -51,7 +51,7 @@
 import { spotGeometry, clipConvex } from "./core/spot-geometry.js";
 import { FLAGS } from "./core/flag-schema.js";
 import { flagChanged, flagData, flagField, ownFlags, readFlag } from "./host/flags.js";
-import { MODULE_ID, makeLogger, wrapPath, pxPerUnit, lightKind, numberedName, pairedNumber, renamedFor, visualized, stashRadius, restoreRadius, debugOn, quality } from "./shared.js";
+import { MODULE_ID, makeLogger, wrapPath, pxPerUnit, lightKind, sourceRadius, numberedName, pairedNumber, renamedFor, visualized, stashRadius, restoreRadius, debugOn, quality } from "./shared.js";
 import { within, worldPos, lightHandles, peelLight, unpeelLight, placeIcon, removeIcon, hiddenByPeel } from "./light/control-icon.js";
 import { projMap, poolFrame, isAnimated, applyProjection } from "./projection.js";
 import { goboValues, zoomFrame, slideFrame } from "./gobo.js";
@@ -272,7 +272,7 @@ function layerShaders(src) {
 function spotUniformValues(src) {
   const spot = kindState(src.object, "spot");
   const g = spot?.geom;
-  const r = src.radius || src.data?.dim || 1;
+  const r = sourceRadius(src) || 1;
   if (!g) return { spotEnabled: 0, pnProjOn: 0, pnGoboOn: 0 };
   // An animation is drawn across the pool (see projection.js), not round the point below the lamp.
   const frame = isAnimated(src) && g.outerPts?.length >= 3 && spot.target
@@ -437,7 +437,7 @@ const SPOT_KIND = {
   pool(source) {
     const v = spotUniformValues(source);
     if (!v.spotEnabled) return null;
-    const r = source.radius || source.data?.dim || 1, cx = source.data.x, cy = source.data.y;
+    const r = sourceRadius(source) || 1, cx = source.data.x, cy = source.data.y;
     return (x, y) => spotPool(v, (x - cx) / r, (y - cy) / r);
   }
 };

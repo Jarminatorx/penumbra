@@ -45,7 +45,7 @@ import { goboValues, directionalGoboFrame } from "./gobo.js";
 import { parallelLitPolygon } from "./core/directional-geometry.js";
 import { FLAGS } from "./core/flag-schema.js";
 import { flagChanged, flagData, flagField, incomingFlag, readFlag, setIncomingFlag } from "./host/flags.js";
-import { MODULE_ID, makeLogger, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized, stashRadius, restoreRadius, quality, debugOn, spanCover } from "./shared.js";
+import { MODULE_ID, makeLogger, wrapPath, pxPerUnit, softHooks, lightKind, sourceRadius, numberedName, renamedFor, visualized, stashRadius, restoreRadius, quality, debugOn, spanCover } from "./shared.js";
 import { peelLight, unpeelLight, placeIcon } from "./light/control-icon.js";
 import { edgeBounds, floorOf, lightEdgeBounds } from "./host/heights.js";
 import { occluders } from "./host/occluders.js";
@@ -222,7 +222,7 @@ const DIRECTIONAL_PATCHES = ["projection", "gobo"];
 function projectionValues(source) {
   const dir = kindState(source.object, "directional"), doc = source.object?.document;
   if (!dir || !doc) return { pnProjOn: 0, pnGoboOn: 0 };
-  const R = source.radius || Math.max(source.data?.bright ?? 0, source.data?.dim ?? 0) || 1;
+  const R = sourceRadius(source) || 1;
   const L = { x: source.data.x, y: source.data.y, r: R };
   // A gobo repeats over the scene (a window's pattern on every patch of light), stretched along the light's direction.
   descriptorOf(source).goboBase = { L, dir };   // for the Gobo tab's preview card (gobo-preview.js)

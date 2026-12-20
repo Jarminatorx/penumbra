@@ -363,6 +363,10 @@ export function lightReaderTests(mode = "on") {
       expect(on).toMatchObject({ emitters: ["point", "point", "spot", "directional"], angular: true });
       expect(off).toMatchObject({ emitters: ["point", "point", "point", "point"], angular: false });
     });
+    test("a light switched off in its data emits for no effect: Volumetrics reads it as Bounce and Soft Shadows do", () => {
+      const off = { document: DOCS.point, lightSource: { active: true, data: { disabled: true }, x: 0, y: 0, radius: 100, shape: { points: [0, 0, 100, 0, 0, 100] } } };
+      expect(volumesX.lightData(off, "point")).toBeNull();
+    });
     test("a spotlight's pool, for its Shadow Tint", () => {
       expect(each(s => (describeLight(s).pool ? "pool" : null))).toMatchSnapshot();
     });

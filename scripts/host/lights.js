@@ -29,6 +29,18 @@ export function kindInForce(doc) {
   return kind;
 }
 
+/** Foundry's scene-wide light: it has no placeable, no radius and no walls. */
+export const isGlobalLight = source => source.constructor.sourceType === "GlobalLight";
+
+/** Whether a light source sheds light now: in Foundry's collection, not switched off, not suppressed. */
+export const emits = source => source.active !== false && !source.data?.disabled;
+
+/** A light source's radius in pixels: Foundry's own, which is the larger of its bright and dim radii. */
+export function sourceRadius(source) {
+  const d = source.data ?? {};
+  return Number(source.radius) || Math.max(Number(d.bright) || 0, Number(d.dim) || 0, Number(d.radius) || 0);
+}
+
 /**
  * Take a light's source away completely (0.53.5): destroyed and out of Foundry's active collections. Spot and
  * Directional swap a light's source class themselves (a darkness source, then a light again): only destroying it left
