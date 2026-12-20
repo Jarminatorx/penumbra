@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Restructuring step 0, with no change in play. A unit test (`test/unit/dependency-rules.test.js`) checks every file in `scripts/` against the eight dependency rules of `docs/architecture.md` and fails when a breach appears that `test/unit/dependency-breaches.json` does not record. `docs/code-health-baseline.md` records the CodeScene Code Health of every file. The Layout, Settings, Flags, API and Tests sections of `NOTES.md` and the code map in `HANDOFF.md` point to `docs/architecture.md`. Run `npm ci` after pulling: the test adds `acorn` and `eslint-scope` as dev dependencies.
 - Jar's 0.53.2 to 0.53.7 are merged. Bounce Strength and Spread run 0 to 1 on a curve with 0.5 as the default, Simple bounce is never brighter than its light, and the Bounce sliders apply at once. Lamps and spotlights leave their short-wall shadows out of what counts as lit. A rebuilt light keeps its old shadow mask until its own is drawn. Light Radius resets to Dim 50, Bright 20. A darkness source that is switched off leaves no circle of darkness.
 - Jar's 0.53.8 (Default wall height redraws the shadows) needed no code here: Wall Profile's setting already redraws them since 0.54.0.
 - The unit tests are vitest tests: each check of the old Node scripts is a test or an expect, so a failure names the check and shows its diff, and one test can run alone. `npm test` runs 900 unit tests in about 13 s.
