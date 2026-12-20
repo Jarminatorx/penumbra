@@ -1729,7 +1729,7 @@ function lightEdges(source, heights, spec) {
   // round it.
   const swept = new Set(edges), sweptIds = new Set(edges.map(e => e.id).filter(id => id != null));
   const unswept = e => !swept.has(e) && !(e.id != null && sweptIds.has(e.id));
-  add(candidates.filter(e => unswept(e) && inLineWith(e, spec.x, spec.y)), { heights: false, darkness: "keep" });
+  add(candidates.filter(e => unswept(e) && inLineWith(e, spec.x, spec.y)), { heights: false });
   // Light-only edges with their own heights are kept out of Foundry's
   // sweeps, so they're never polygon edges: add those in range, whatever the
   // light's height. A light with no height stops only at those as tall as
@@ -1760,7 +1760,7 @@ function edgesToSegments(edges, from, heights, skipBounds = false, level) {
   const k = pxPerUnit(), on = heights?.z != null, swept = from === "polygon";
   const walls = occluders(edges, {
     level, floor: heights?.floor ?? 0, chosenBy: swept ? "sweep" : "level", senses: swept ? "any" : "light",
-    bounds: skipBounds ? "none" : "inner", darkness: "keep", glass: "block",
+    bounds: skipBounds ? "none" : "inner", glass: "block",
     lightEdges: on ? "all" : "tall", heights: on, cover: on ? { z: heights.z, keep: "any" } : null
   });
   return walls.map(w => {
@@ -1883,7 +1883,7 @@ function roomSegments(source, heights, spec) {
   const known = !spec.hull && poly?.values ? new Set([...poly.values()].map(e => e.id).filter(id => id != null)) : null;
   // Only a wall that stops light completely closes a room: Normal, two-way, from the floor to the bulb.
   const walls = occluders(level.values(), {
-    level: source.level, floor, senses: "normal", oneWay: "drop", darkness: "keep",
+    level: source.level, floor, senses: "normal", oneWay: "drop",
     lightEdges: z != null ? "all" : "tall", heights: z != null, cover: z != null ? { z, keep: "full" } : null
   });
   const segs = [], ignored = [];

@@ -24,7 +24,6 @@ const DEFAULTS = Object.freeze({
   cover: null,             // { z, keep }: keep "any" (some of floor to z), "full" or "partial"
   within: null,            // { x, y, range }
   onHeightError: null,     // given: called with the error, and the edge counts as full height
-  darkness: "drop",        // "keep": a darkness source's edge counts though no sweep chose it
   glass: "pass"            // "block": lightFilter is not read; "lightEdges": read on light-only edges alone
 });
 
@@ -62,7 +61,7 @@ function typeCounts(edge, rules) {
   const type = edge.type ?? "";
   if (/outer/i.test(type)) return false;
   if (rules.bounds !== "inner" && isSceneBound(edge)) return false;
-  if (/darkness/i.test(type)) return rules.senses !== "every" && (rules.chosenBy === "sweep" || rules.darkness === "keep");
+  if (/darkness/i.test(type)) return rules.senses !== "every" && rules.chosenBy === "sweep";
   return true;
 }
 

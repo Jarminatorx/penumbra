@@ -158,7 +158,6 @@ function collectSegments(shape, angleDeg, levelEdges = canvas.edges, { heightEdg
     const segments = occluders(edges, { ...rules, ...more });
     return { segments, used: segments.map(s => s.edge) };
   };
-  const ownFilter = { darkness: "keep" };
 
   const sweepEdges = shape?.edges;
   // Light-only edges are never in the sweep (their maker keeps them out): added from the level when wanted.
@@ -171,10 +170,10 @@ function collectSegments(shape, angleDeg, levelEdges = canvas.edges, { heightEdg
     const r = pick(chosen, { chosenBy: "sweep" });
     // An empty sweep set while the canvas has blocking edges means the sweep
     // didn't keep its edges; use the canvas instead.
-    if (r.segments.length || !pick(canvasEdges(), ownFilter).segments.length) return { ...r, from: "sweep" };
+    if (r.segments.length || !pick(canvasEdges()).segments.length) return { ...r, from: "sweep" };
   }
   // One-way edges: those the light shines through are left out (same test as the sweep).
-  return { ...pick(canvasEdges(), { ...ownFilter, oneWay: { toward: angleDeg } }), from: "canvas" };
+  return { ...pick(canvasEdges(), { oneWay: { toward: angleDeg } }), from: "canvas" };
 }
 
 export const _test = { collectSegments };
