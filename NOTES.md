@@ -47,7 +47,7 @@ Step 0b of `docs/architecture.md`, decided 2026-12-20: Simple is the method, and
 
 ## 0.54.0 (Default Wall Height in Wall Profile; one span rule; one token height)
 
-Plan: `docs/plans/wall-profile-ownership.md`. Wall Profile stores wall and token heights and applies them to sight, movement and light sweeps. Penumbra holds light information, reads every height through Wall Profile's api, and compares a light's height range with those heights in one helper. Ships with the Unreleased items below.
+Plan: `docs/plans/wall-profile-ownership.md` as of `ff2b8c5`, deleted since. Wall Profile stores wall and token heights and applies them to sight, movement and light sweeps. Penumbra holds light information, reads every height through Wall Profile's api, and compares a light's height range with those heights in one helper. Ships with the Unreleased items below.
 
 - **Default Wall Height is Wall Profile's** (its world setting `defaultWallHeight`, Wall Profile 0.8.0). Penumbra's `softShadows.wallHeight`, its slider, its live preview, its CSS rule and the `PENUMBRA.SoftShadows.DefaultWall.*` strings are gone; a world sets the height again in Wall Profile. Nothing is carried across.
 - `wallBounds(edge, floor, level)` passes the light's level to `getWallBounds(wall, { level })`; `docWallBounds` is folded into `rawWallBounds`. Callers with a light pass `source.level`; Bounce's field (no light) passes none, so Wall Profile uses the viewed level, as `levelBottom()` does.

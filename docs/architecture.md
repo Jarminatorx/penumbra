@@ -4,6 +4,8 @@ Written 2026-12-19 against commit `0ce6936` (module 0.54.0). Part 1 describes th
 
 The measurements come from an AST census of `scripts/`, a reading of every rendering feature, the git history, CodeScene, and `NOTES.md` and `HANDOFF.md`. Line numbers refer to that commit.
 
+This document is the only plan in this repository. A decision made in another repository or session that changes Penumbra's work is recorded here the same day, and a finished plan or handoff note is deleted once its content is here.
+
 Part 1 is a snapshot of `0ce6936`. Parts 2 to 4 are current as of 2026-12-20 (`c1422c4`, module 0.55.0 with unreleased work); Part 4 records progress.
 
 ## Summary
@@ -292,7 +294,7 @@ A unit test parses the imports of every file in `scripts/` and fails on a breach
 4. Raw `flags[MODULE_ID]` access appears only in `host/flags.js`.
 5. `libWrapper` and direct prototype assignment appear only in `host/wrap.js`.
 6. The panel kit is imported only under `ui/`.
-7. `compat/wall-profile-adapter.js` is imported only by `host/heights.js`.
+7. `compat/wall-profile-adapter.js` is imported only by `host/heights.js`. Part 3e replaces this with: Wall Profile's id appears only in `host/heights.js`.
 8. No import cycles.
 
 The test starts with a list of the current breaches and fails when the list grows. Each step in Part 4 shortens it.
@@ -310,18 +312,19 @@ Each step leaves the module releasable with all tests passing. The order puts th
 Recorded 2026-12-20 at `c1422c4`.
 
 - Steps 0, 0a, 0b and 1 are done (`bfcb17b`, `85c3370`, `77c2d08`, `d6f42e2`).
-- Step 3 is done but for part 3c. `host/heights.js` landed in `9b34f4b` with the edge-bounds contract (`docs/edge-bounds-contract-changes.md`), ahead of step 2. `host/edge-clock.js` followed, and the `softHooks` slots `wallBounds` and `edgesMovedAt` are gone. Dependency rule 7 has no breaches.
+- Step 3 is done but for part 3c. `host/heights.js` landed in `9b34f4b` with the edge-bounds contract (`../wall-profile/docs/plans/edge-bounds-contract.md`), ahead of step 2. `host/edge-clock.js` followed, and the `softHooks` slots `wallBounds` and `edgesMovedAt` are gone. Dependency rule 7 has no breaches.
 - Step 4 has its first characterisation tests: the doorway edges a directional light keeps and drops, in `test/unit/soft-heights.test.js` (`3041aa0`).
 - Step 2 has not started. `host/flags.js` exists from the step 1 split and the raw sites remain.
 
-The order from here: step 2, then step 4 onward as tabled. Part 3c lands when Wall Profile offers the name it needs.
+The order from here: part 3e, step 2, then step 4 onward as tabled. Part 3c lands when Wall Profile offers the name it needs.
 
 | Part | Work | State |
 |---|---|---|
 | 3a | `host/edge-clock.js` holds the wall epoch, the moving-edge record and the wall-change listeners. `test/unit/edge-clock.test.js` pins them. | Done. One change in behaviour: Bounce plans again when Default Wall Height changes |
 | 3b | Directional, Bounce and Volumetrics read edge heights from `host/heights.js`. | Done; Bounce and Volumetrics change with Soft Shadows off |
-| 3c | The edge clock hears Wall Profile's edge changes and drops `slowDoors.edgesChanged`. | Waits for a public edge-change name in Wall Profile's API and adapter, added in that repository |
+| 3c | The edge clock hears Wall Profile's edge changes and drops `slowDoors.edgesChanged`. | Waits for a public edge-change name in Wall Profile's API, added in that repository |
 | 3d | `HANDOFF.md` names Wall Profile as the holder of Slow Doors' edge heights. The release that carries this work is 0.56.0, the minimum Slow Doors names. | `HANDOFF.md` done; the version is set at release |
+| 3e | The shared layout: `host/heights.js` calls Wall Profile's API directly. `scripts/compat/wall-profile-adapter.js` and `test/unit/wall-profile-adapter.test.js` go. Rule 7 and its check in `tools/dependency-rules.mjs` become: Wall Profile's id appears only in `host/heights.js`. | Open; see "Shared layout" under Decisions |
 
 ### Steps
 
