@@ -224,8 +224,7 @@ export function qualityLevel() {
 /*
  * Interacting: while the GM drags a light sheet slider (or anything else that
  * rebuilds lights many times a second), Penumbra works cheaper: soft-shadow
- * masks coarser with fewer finite-height strips, and Bounce waits until it
- * stops. INTERACT_MS after the last step, everything is redrawn at full
+ * masks coarser with fewer finite-height strips. INTERACT_MS after the last step, everything is redrawn at full
  * quality once (settle listeners).
  */
 export const INTERACT_MS = 350;
@@ -509,7 +508,7 @@ export function lightKind(doc) {
  * finishShapes(source): set by Soft Shadows when it's on. Spot and Directional
  * call it at the end of their own _createShapes.
  */
-export const softHooks = { finishShapes: null, wallBounds: null, maskOf: null, hardShapeOf: null, edgesMovedAt: null, onMaskDrawn: null, isSoft: null, bulbOf: null };
+export const softHooks = { finishShapes: null, wallBounds: null, maskOf: null, hardShapeOf: null, edgesMovedAt: null, isSoft: null, bulbOf: null };
 
 /**
  * How much of a light's height range a wall covers: "none" (light passes over or under all of it), "full" (it

@@ -516,12 +516,10 @@ function lightConfig(source, { still = false } = {}) {
     size: Math.max(angular ? MIN_BULB_DEG : MIN_BULB, Math.max(0, angular ? num(f.size, Number(setting("directionalSize")) || 0) : bulbFromFlags(f)) * (doc && !still ? scalesFor(doc).bulb : 1)),
     // 0.52.0: always 1 (Shadow Darkness removed: below 1 it let a light's light through walls).
     darkness: 1,
-    // Shadow Tint (0.52.0): a colour lifting this light's shade (drawn by Bounce's Simple method), "" none.
+    // Shadow Tint (0.52.0): a colour lifting this light's shade (drawn by Bounce), "" none.
     tint: tintOf(f.tint)
   };
-  // A source may fix some of it (Bounce: its walls always stop it fully).
-  const own = typeof source?._penumbraSoftOverrides === "function" ? source._penumbraSoftOverrides(cfg) : null;
-  return own ? { ...cfg, ...own } : cfg;
+  return cfg;
 }
 
 /**
@@ -941,7 +939,7 @@ function syncSoftVision(vision = canvas?.visibility?.vision) {
     u.uNudge = VISION_NUDGE * (st.rect[2] / Math.max(1, st.rt.width || 1));
     // Plain point lights (an Ambient Light's or a token's): their falloff. Spotlights fade by their own beam, a
     // directional light lights everything evenly.
-    const plain = !angularSize(src) && kind !== "spot" && kind !== "bounce";
+    const plain = !angularSize(src) && kind !== "spot";
     u.uPot = pot ? 1 : 0;
     if (pot) {
       const r = sourceRadius(src), d = src.data ?? {};
@@ -2376,7 +2374,6 @@ function sourceKind(source) {
   const name = source?.constructor?.name ?? "";
   if (/Spot/i.test(name)) return "spot";
   if (/Directional/i.test(name)) return "directional";
-  if (/Bounce/i.test(name)) return "bounce";
   if (source?.object?.document?.documentName === "Token") return "token";
   return "point";
 }
@@ -2499,8 +2496,6 @@ function drawMask(renderer, source) {
   st.drawnKey = job.key;
   st.drawnAt = performance.now();
   if (job.uvRect && (!st.uvRect || st.uvRect.some((v, i) => v !== job.uvRect[i]))) { st.uvRect = job.uvRect; applyMaskUniforms(source); }
-  // Bounce's halo reads this mask: tell it (instead of it re-syncing every frame).
-  try { softHooks.onMaskDrawn?.(source); } catch (err) { console.error(`${MODULE_ID} | soft-shadows | mask listener failed`, err); }
   // Its soft vision edge reads this mask (0.50.39): Foundry's vision drawn again on the next frame.
   // 0.50.41: and its mesh reads the mask where it now lies (a view-following mask moves on a pan or zoom: with the
   // old rect the soft vision edge was drawn offset until Foundry next redrew its vision).

@@ -1,12 +1,7 @@
 // The Bounce test scene (test/scenes/bounce-test.json) and stand-ins for Foundry's walls and sweep, shared by the
 // unit and render suites.
 import fs from "node:fs";
-import { createRequire } from "node:module";
-import * as geo from "../scripts/bounce-geometry.js";
-import { parallelLitPolygon } from "../scripts/directional-geometry.js";
 
-const require = createRequire(import.meta.url);
-const Clipper = require("clipper-lib");
 export const L = JSON.parse(fs.readFileSync(new URL("./scenes/bounce-test.json", import.meta.url), "utf8"));
 
 /** The scene's walls as segments with senses (as the macro builds them). */
@@ -58,29 +53,4 @@ export function raySweep(o, segs, radius, rays = 1440) {
     pts.push(o.x + best * dx, o.y + best * dy);
   }
   return pts;
-}
-
-/** Plan the bounce for the test scene's light (as bounce.js does, with stand-ins for Foundry). */
-export function planScene({ layout = L, doorOpen = true, cfg = {}, floorAt = null, regions = [] } = {}) {
-  const g = layout.grid.size, W = layout.squares[0] * g, H = layout.squares[1] * g;
-  const rect = { x: 0, y: 0, width: W, height: H };
-  const walls = sceneWalls(layout, { doorOpen });
-  // Light: rotation = travel direction (0 = south); toLight angle (0 = east, 90 = south) is the opposite way.
-  const rot = layout.directional.rotation * Math.PI / 180;
-  const travel = { x: -Math.sin(rot), y: Math.cos(rot) };
-  const toLight = (Math.atan2(-travel.y, -travel.x) * 180) / Math.PI;
-  const blocksLight = walls.filter(w => w.kind === "wall" || w.kind === "door");
-  const blocksMove = walls.filter(w => w.kind !== "open");
-  const lit = geo.directionalLitArea({ rect, toLight, altitude: layout.directional.altitude, floor: 0, pxPerUnit: g / layout.grid.distance, segments: blocksLight, parallelLit: parallelLitPolygon, Clipper });
-  const radius = 40 * g;
-  const rooms = geo.litRooms({ lit, walls: blocksMove, regions, roomFrom: p => raySweep(p, blocksMove, radius), radius, sceneRect: rect, minArea: g * g / 8, Clipper });
-  const litWalled = [parallelLitPolygon(rect, toLight, blocksLight)];
-  const plan = geo.planBounce({ lit, litWalled, rooms, floorAt, Clipper, cfg: { ...geo.DEFAULTS, on: true, ...cfg }, minPiece: g * g / 2 });
-  return { plan, lit, rooms, walls, travel, W, H, regions };
-}
-
-/** The room (by layout id) a planned bounce lights. */
-export function roomOf(b, layout = L) {
-  const g = layout.grid.size;
-  return layout.rooms.find(r => geo.pointInPolygon(r.outline.flatMap(([x, y]) => [x * g, y * g]), b.origin.x, b.origin.y))?.id ?? "?";
 }

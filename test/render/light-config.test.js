@@ -475,13 +475,13 @@ beforeAll(async () => {
       out.dirSheet.allLevels = !!el.querySelector(".pn-all-levels");
       const bMode = el.querySelector('[name="flags.penumbra.bounce.mode"]');
       const lookRows = () => [...el.querySelectorAll(".pn-bounce .pn-bounce-look")];
-      const toeBox = el.querySelector('.pn-bounce [name="flags.penumbra.bounce.toe"]');
+      const spreadBox = el.querySelector('.pn-bounce [name="flags.penumbra.bounce.spread"]');
       out.dirSheet.bounce = {
         mode: bMode?.value, modeLabel: bMode?.selectedOptions?.[0]?.textContent,
         noCustomize: !el.querySelector('.pn-bounce input[type="checkbox"][name="flags.penumbra.bounce.override"]'),
         fields: [...el.querySelectorAll(".pn-bounce [name]")].map(f => f.name),
         lookOpen: lookRows().every(r => !r.hidden && !r.classList.contains("pn-na") && [...r.querySelectorAll("input")].every(i => !i.disabled)),
-        toeBlank: toeBox?.value === "" && toeBox?.placeholder !== ""
+        spreadBlank: spreadBox?.value === "" && spreadBox?.placeholder !== ""
       };
       bMode.value = "off"; bMode.dispatchEvent(new Event("change", { bubbles: true }));
       await tick();
@@ -671,7 +671,7 @@ beforeAll(async () => {
           count: fs.length, inTab: fs[0]?.closest(".tab")?.dataset.tab,
           fields: [...form.querySelectorAll(".pn-scene [name]")].map(e => e.name),
           point: f("point")?.value, dir: f("directional")?.value, dirWorld: f("directional")?.options[0]?.textContent,
-          strength: f("strength")?.value, toe: f("toe")?.value, toePh: f("toe")?.placeholder
+          strength: f("strength")?.value, spread: f("spread")?.value, spreadPh: f("spread")?.placeholder
         };
         form.remove();
       }
@@ -1090,8 +1090,7 @@ test("directional: radius, angle, attenuation, elevation hidden; Rotation explai
   expect(r.dirSheet.rotationNote).toMatch(/RotationIsDirection/);
 });
 
-// Light field (the default method): no Lift of its own (the scene's / world's Lift applies to the whole field).
-test("directional: Bounce section (Default = on for directional lights; no Customize: the look always shown, blank = the scene's / world's; saved live; Off dims the rest; light field: no Lift or Dim light of its own, both Rooms-only)", () => {
+test("directional: Bounce section (Default = on for directional lights; no Customize: the look always shown, blank = the scene's / world's; saved live; Off dims the rest)", () => {
   const B = r.dirSheet.bounce;
   expect(B.mode).toBe("default");
   expect(B.modeLabel).toMatch(/on/i);
@@ -1099,7 +1098,8 @@ test("directional: Bounce section (Default = on for directional lights; no Custo
   expect(B.lookOpen).toBe(true);
   expect(B.savedMode).toBe("off");
   expect(B.offDims).toBe(true);
-  expect(B.fields).toEqual(["flags.penumbra.bounce.override", "flags.penumbra.bounce.mode", "flags.penumbra.bounce.strength", "flags.penumbra.bounce.floorBlend"]);
+  expect(B.spreadBlank).toBe(true);
+  expect(B.fields).toEqual(["flags.penumbra.bounce.override", "flags.penumbra.bounce.mode", "flags.penumbra.bounce.dim", "flags.penumbra.bounce.strength", "flags.penumbra.bounce.spread"]);
 });
 
 test("directional: no All levels box of its own (core's Levels row: empty = every level)", () => {
@@ -1242,9 +1242,9 @@ test("scene config: Bounce overrides in the darkness tab, once; blank = the worl
   expect(SC.dir).toBe("");
   expect(SC.dirWorld).toMatch(/World/);
   expect(SC.strength).toBe("0.7");
-  expect(SC.toe).toBe("");
-  expect(SC.toePh).toBe("0.3");
-  expect(SC.fields).toEqual(["flags.penumbra.bounce.directional", "flags.penumbra.bounce.spot", "flags.penumbra.bounce.point", "flags.penumbra.bounce.tokens", "flags.penumbra.bounce.strength", "flags.penumbra.bounce.toe", "flags.penumbra.bounce.floorBlend", "flags.penumbra.bounce.spread"]);
+  expect(SC.spread).toBe("");
+  expect(SC.spreadPh).toBe("0.5");
+  expect(SC.fields).toEqual(["flags.penumbra.bounce.directional", "flags.penumbra.bounce.spot", "flags.penumbra.bounce.point", "flags.penumbra.bounce.tokens", "flags.penumbra.bounce.strength", "flags.penumbra.bounce.spread"]);
 });
 
 describe("presets and macro", () => {

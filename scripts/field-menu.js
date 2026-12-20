@@ -103,8 +103,7 @@ export function worldTarget(doc, name) {
   if (name === `${FLAGS}shadows.size`) return lightKind(doc) === "directional" ? "softShadows.directionalSize" : null;
   if (name === `${FLAGS}shadows.bulb`) return "softShadows.bulbSize";
   if (name === `${FLAGS}shadows.darkness`) return "softShadows.shadowStrength";
-  const m = name.match(/^flags\.penumbra\.bounce\.(strength|toe|floorBlend)$/);
-  if (m) return `bounce.${m[1]}`;
+  if (name === `${FLAGS}bounce.strength`) return "bounce.strength";
   if (name.startsWith(`${FLAGS}volumes.`) && !/\.(enabled|useDefaults)$/.test(name)) return { look: name.slice(`${FLAGS}volumes.`.length) };
   return null;
 }

@@ -1,8 +1,9 @@
 // scripts/bounce-simple.js (Bounce's Simple method)
 import { createRequire } from "node:module";
 import { beforeAll, describe, expect, test } from "vitest";
-import { simpleAreas, simplePlan, simpleLift, simpleBuffers, circlePoly, SIMPLE, simpleGrid, nearness, nearAtlas, planByCells, litCells, areaCells, withinMap, tintLift, doorOpenness, doorGlows, easeLifts, areaAt, DOOR, grownPolys, SEE_GROW, strengthCurve, spreadCurve, DEFAULT_SPREAD } from "../../scripts/bounce-simple.js";
+import { simpleAreas, simplePlan, simpleLift, simpleBuffers, circlePoly, SIMPLE, simpleGrid, nearness, nearAtlas, planByCells, litCells, areaCells, withinMap, tintLift, doorOpenness, doorGlows, easeLifts, areaAt, DOOR, grownPolys, SEE_GROW, strengthCurve, spreadCurve, DEFAULT_SPREAD, REACH } from "../../scripts/bounce-simple.js";
 import * as geo from "../../scripts/bounce-geometry.js";
+import { parallelLitPolygon } from "../../scripts/directional-geometry.js";
 
 const require = createRequire(import.meta.url);
 const Clipper = require("clipper-lib");
@@ -442,5 +443,34 @@ describe("Strength and Spread curves (0.53.5)", () => {
     expect(spreadCurve(0)).toBeCloseTo(SIMPLE.spreadMin, 9);
     expect(spreadCurve(1)).toBeCloseTo(SIMPLE.spreadMax, 9);
     expect(spreadCurve(DEFAULT_SPREAD)).toBeCloseTo(SIMPLE.spreadMin + 0.25 * (SIMPLE.spreadMax - SIMPLE.spreadMin), 9);
+  });
+});
+
+// Open ground is one area, so a directional light lifts the shade of a free-standing wall from the lit ground
+// round it. The Rooms method needed its own Outdoor bounce setting for this.
+describe("outdoors", () => {
+  const open = { x: 0, y: 0, width: 2000, height: 1000 };
+  const wall = { ...seg(900, 300, 1100, 300), bottom: 0, top: 10 };
+  let ground, lit, lifts, near;
+  beforeAll(() => {
+    ground = simpleAreas({ rect: open, walls: [wall], Clipper });
+    lit = geo.directionalLitArea({ rect: open, toLight: -90, altitude: 45, floor: 0, pxPerUnit: 20, segments: [wall], parallelLit: parallelLitPolygon, Clipper });
+    const grid = simpleGrid({ rect: open, walls: [wall], g: 100 });
+    const ids = areaCells(grid, ground), litC = litCells(grid, lit);
+    lifts = planByCells({ grid, ids, areas: ground, litC }).map(p => simpleLift(p.share, strengthCurve(0.5), 1));
+    near = nearness(grid, null, REACH.half * 100 * spreadCurve(DEFAULT_SPREAD), ids, Infinity, litC);
+  });
+  test("the wall's shadow lies in the same area as the lit ground", () => {
+    expect(ground).toHaveLength(1);
+    expect(geo.pointInPolygons(lit, 1000, 400)).toBe(false);
+    expect(geo.pointInPolygons(lit, 1000, 700)).toBe(true);
+  });
+  test("that area is lifted", () => {
+    expect(lifts).toHaveLength(1);
+    expect(lifts[0]).toBeGreaterThan(0.05);
+  });
+  test("the lift reaches into the shadow from its edges", () => {
+    expect(near.at(1000, 475)).toBeGreaterThan(near.at(1000, 375));
+    expect(near.at(1000, 375)).toBeGreaterThan(0);
   });
 });

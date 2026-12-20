@@ -1,4 +1,4 @@
-# Penumbra handoff (0.54.0, 2026-12-17)
+# Penumbra handoff (0.55.0, 2026-12-20)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -56,16 +56,15 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
   - Unit tests are vitest files (`test/unit/*.test.js`); run one with `npx vitest run test/unit/<name>.test.js`. A suite with modes (`entry`, `spot-mock`) keeps its cases in `<name>-cases.js` and has one file per mode, because each file gets its own process and globals.
   - Render tests are vitest files too (`test/render/*.test.js`), run the same way. `test/render/browser.mjs` holds what they share: Chromium with WebGL on SwiftShader, the routes that serve PIXI, ClipperLib and the repo, page logs, and the reload past a lost WebGL context.
   - **Page code imports with `pageImport(url)`**, never `import()`: vitest rewrites `import()` everywhere in a test file, inside functions passed to `page.evaluate` too, and the page has no such helper. `newPage()` from `browser.mjs` installs `pageImport`.
-  - **Pictures:** with `PENUMBRA_SHOTS=<folder>`, the render tests write their contact sheets and renders there (`penumbra-bounce-field.png`, `light-config.png` and so on). Without it they write nothing. `VOLUME_TIME` sets volume-render's clock (default 7.3).
-  - Shared fixtures: `test/bounce-scene.mjs` holds the Bounce test scene's walls, ray sweep and planner; `test/bounce-big-scene.mjs` the big scene's.
+  - **Pictures:** with `PENUMBRA_SHOTS=<folder>`, the render tests write their contact sheets and renders there (`light-config.png` and so on). Without it they write nothing. `VOLUME_TIME` sets volume-render's clock (default 7.3).
+  - Shared fixtures: `test/bounce-scene.mjs` holds the Bounce test scene's walls and ray sweep; `test/bounce-big-scene.mjs` the big scene's walls.
   - **Stubs:** Penumbra reads settings and Foundry APIs directly, so a render test's stand-in must answer whatever the code reads (`core.performanceMode`, `foundry.utils.Color`, a document schema). A missing one shows up as a TypeError in the page, not as a skipped feature.
   - **WebGL:** SwiftShader sometimes hands out a context already lost at startup; `soft-pixi` reloads until the context is live. Pixel comparisons of the air hold `performance.now` (`holdClock` in `volume-pixi`), because its noise drifts with time.
 - **e2e:** `test/e2e/smoke.spec.js` checks that Penumbra loads, its Ambient Light panel opens, and no errors appear. It needs a licensed Foundry v14 and the shared world `foundry-test` (`npx foundry-test create-world` once per machine; `npx foundry-test setup --reset-world` after a rebuild). `TEST_FOUNDRY_PORT` moves it off 30005 when another repo's test Foundry holds that port. The `foundry-testing` skill (the `foundry` plugin, enabled in `.claude/settings.json`) has the details.
 - **CI:** `.github/workflows/test.yml` runs `npm test` on every push.
-- **Performance:** `node test/render/perf-bench.mjs` times the light field on a 144 × 96-square scene at each Quality (software GL: compare versions and parts, not frame times). Not part of `npm test`.
 - **Big bounce scene:**
   - `test/scenes/bounce-big.json` is written by `make-bounce-big.mjs`.
-  - `test/render/bounce-big.test.js` checks it (rotation flips, 1° steps, no creep, sealed room, lamp walk, L-room depth) and, with `PENUMBRA_SHOTS` set, writes a contact-sheet PNG.
+  - `test/render/bounce-simple-look.test.js` renders Bounce on it.
   - `test/scenes/bounce-big-macro.js` builds the scene in Foundry. Paste it into a script macro and run it as GM. It needs Directional and Spotlights on.
 - None of the 0.24–0.33 features has been confirmed in Foundry yet beyond what the user reported.
 
@@ -104,27 +103,18 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 `docs/architecture.md` is the map. Part 1 lists every file with its size, its Code Health and what it imports; Part 3 gives the layer each file moves into; Part 4 orders the work. `docs/code-health-baseline.md` holds the score of every file before the restructuring, and `test/unit/dependency-rules.test.js` enforces the dependency rules against the breaches recorded in `test/unit/dependency-breaches.json`.
 
-The notes below record details of single features that the architecture document leaves out. They cover the Light field and Rooms methods of Bounce and leave out Simple (`bounce-simple.js`), the method the restructuring keeps.
-
+The notes below record details of single features that the architecture document leaves out. 
 - `soft-shadows.js` and `soft-geometry.js`: soft-shadow masks and the soft vision edge (the shadow overlay was removed in 0.50.45).
   - The bulb is a diameter (`flags.penumbra.shadows.bulb`). An older `size` is read as a radius.
   - Bulb rings are drawn on the interface layer.
 - `spot.js`, `spot-geometry.js`: spotlights (lamp plus target, sweep, the target's own Follow).
 - `directional.js`, `directional-geometry.js`: directional lights (rotation, altitude, orbit).
-- `bounce-field.js`: Bounce's light field (0.33, the default method) on small GPU textures (`BounceField`), drawn by `fieldLightShader`:
-  - emission E, walls W, the fill M (a spread: rooms fill, shade near where light lands lifts; drawn brightest-wins);
-  - lit walls F (0.35, `WALLS_FRAG`): each cell looks out to the first wall in a ring of directions; a face counts by the light at its foot on this side × h² ÷ (h² + d²). Alpha marks cells clear of the wall line; drawing near a wall steps away from it (`WALLS_GLSL`). Added in the illumination layer and again in the coloration layer (lit ground brightens).
-  - In bounce.js the field mode: `fieldTick` on the PIXI ticker, `fieldLights`, `fieldWalls`, `fieldMesh` (three meshes: fill and lit walls in `canvas.effects.illumination.lights`, lit walls' colour in `canvas.effects.coloration`, kept last); `schedule()` and `wallsMoving()` just mark it dirty. Visual only (no rules).
-  - Tuning: `FIELD` (bounce-field.js: texels per square, reach, passes, wall width, directions, span, step, blur, keep), `FIELD_LOOK` (bounce.js: fill gain, cap, hue, reach, lit walls face / faceHeight / color) and `FIELD_QUALITY` (bounce.js: cells, passes, directions, feedMs pacing, keep, settle updates). `test/render/bounce-look.mjs` renders the user's test scene to compare with their Maya references.
-  - Drawing by walls (0.36): `fillSide` / `awayFromWall` (WALLS_GLSL) take each point's own side of a wall, judged from a thin, twice-as-fine copy of the wall lines (`lines`).
-  - Pacing (0.36): `markFieldDirty(walls)`; fed at most every `feedMs`; lit walls at most every other feed; walls redrawn only on wall / edge changes; masks re-feed only for `maskUsers`.
-- `bounce.js`, `bounce-geometry.js`: Bounce's Rooms method (classic), in this order:
-  - lit area → pieces → `litRooms` (regions)
-  - `fillShadows` and `addRegion` (only for weight ≥ 0.9, growth at most 1.35×)
-  - `trimEscapes` (disc and doorway cuts)
-  - `planBounce` → `mergeByRoom` → bounce light sources with a baked form texture (`bakeForm`)
-  - Outdoor bounce: `spillField` and `litFaces` make one scene-wide source per directional light; the overlay is lifted by the field.
-  - The trim-disc fade field is called `disc`. Don't reuse `fade`, which means the halo.
+- `bounce.js`, `bounce-simple.js`, `bounce-geometry.js`: Bounce. Since 0.55.0 it has one method, the one 0.51 added as Simple; the tag `bounce-light-field-and-rooms` holds the Light field and Rooms methods.
+  - Areas: the scene cut at every wall and doorway (`simpleAreas`), kept until walls change.
+  - Per light: the cells it lights (`litCells`), a lift per area by lit share (`planByCells`, `simpleLift`), fading by a reach map around walls (`nearness`, Spread).
+  - Open doors glow into the area behind (`doorGlows`); Shadow Tint draws through the same mesh.
+  - One mesh in `canvas.effects.illumination.lights` and one in Foundry's vision; lifts ease between plans (`simpleTick`).
+  - Tokens in lifted shade count as lit (`simpleLitAt` through `testInsideLight`) unless the light's Dim light box is off.
 - `volumes.js`, `volume-shader.js`, `volume-geometry.js`: Volumetrics. A spotlight's beam is stopped in the air by walls (0.50.13: `spotWalls` → `beamWalls` → `uWallSeg` / `uWallZ`, checked per air sample in `beamColumn`).
   - It is tinted by the gobo: each frame it copies the light's own gobo uniforms.
   - Spotlight beams have a dense core (`CORE_BODY` in volume-shader.js).
@@ -325,7 +315,6 @@ Full detail per version in NOTES.md. In short:
 - **Bounce in the user's busy scene** (extra brightening, persistent bright spots):
   - Likely fixed by 0.26.0 (no creep) and 0.27.0 (the trim-disc fade really applied).
   - Not yet confirmed. If it persists, ask for a scene export (JSON) to load into the tests.
-- **Outdoor bounce (0.27.0):** needs a first look in Foundry to tune its reach (1.1 squares) and gain (0.45). Both are in `SPILL` in bounce.js.
 - **Video gobos:** the user may provide sample clips (short seamless WebM loops, ≤ 480p).
 - **Calendar support:**
   - The user will name the calendar modules they use.
