@@ -2435,11 +2435,7 @@ function setEnabled(source, on) {
  */
 function ensureMaskShader(source, layerId, mesh) {
   if (!mesh?.shader?.uniforms) return;
-  const swap = ensurePatched(source, layerId, mesh, ["mask"]);
-  if (swap) {
-    shaderSwaps.count++;
-    logOnce(`swap-${swap.from.name}`, `shader swapped at draw: ${swap.from.name} -> ${swap.to.name}`);
-  }
+  ensurePatched(source, layerId, mesh, ["mask"]);
   applyMaskUniforms(source, [mesh.shader]);
 }
 
@@ -2505,9 +2501,6 @@ function releaseMask(source) {
 /* -------------------------------------------- */
 /*  Shader injection                            */
 /* -------------------------------------------- */
-
-/** How often a mesh got its shader swapped at draw time (for diagnose()). */
-const shaderSwaps = { count: 0 };
 
 const MASK_UNIFORMS = () => ({ penumbraMask: PIXI.Texture.WHITE, penumbraEnabled: 0, penumbraRect: new Float32Array([0, 0, 1, 1]), penumbraAdd: 0, penumbraExpo: 0, penumbraLevelCut: 0, penumbraTintCut: 0 });
 registerPatch({ ...MASK_PATCH, uniforms: MASK_UNIFORMS });
@@ -2599,7 +2592,7 @@ function diagnose(source) {
     sweeps: (st?.sweeps ?? []).map(({ flat, ...rest }) => rest),
     spec: st?.spec ? { x: Math.round(st.spec.x), y: Math.round(st.spec.y), bulb: Math.round(st.spec.bulb), range: Math.round(st.spec.range), rect: st.spec.rect.map(Math.round), hull: st.spec.hull, detect: st.spec.detect, heights: st.spec.heights } : null,
     maskRect: st?.uvRect ? [...st.uvRect].map(v => +v.toFixed(4)) : null,
-    failures: patchReport().failures.mask ?? {}, drawSwaps: shaderSwaps.count, layers: {}, exposure: exposure.diagnose(), visionPatched,
+    failures: patchReport().failures.mask ?? {}, drawSwaps: patchReport().swaps.mask ?? {}, layers: {}, exposure: exposure.diagnose(), visionPatched,
     perf: perfReport()
   };
   for (const [name, layer] of Object.entries(source.layers ?? {})) {

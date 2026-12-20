@@ -42,8 +42,8 @@ const fragmentOf = cls => (typeof cls._createFragmentShader === "function" ? cls
 
 let tokens, show;
 async function loadModules() {
-  const soft = (await import("../../scripts/soft-shadows.js?expose=patchLightSource,shaderSwaps")).__exposed;
-  const spot = (await import("../../scripts/spot.js?expose=getSourceClass,SPOT_GLSL,shaderSwaps")).__exposed;
+  const soft = (await import("../../scripts/soft-shadows.js?expose=patchLightSource")).__exposed;
+  const spot = (await import("../../scripts/spot.js?expose=getSourceClass,SPOT_GLSL")).__exposed;
   const directional = (await import("../../scripts/directional.js?expose=getSourceClass")).__exposed;
   const projection = await import("../../scripts/projection.js");
   const gobo = await import("../../scripts/gobo.js");
@@ -296,14 +296,14 @@ for (const soft of [true, false]) {
           const raw = world.classes.late.create();
           raw.uniforms.ratio = 7;
           source.layers.coloration.shader = raw;
-          const swaps = { soft: world.m.soft.shaderSwaps.count, spot: world.m.spot.shaderSwaps.count };
+          const before = world.m.patch.patchReport().swaps;
           const mesh = source._drawMesh("coloration");
           expect(mesh.shader).toBe(source.layers.coloration.shader);
           expect(mesh.shader.uniforms.ratio).toBe(7);
           expect({
             class: mesh.shader.constructor.name,
             fragment: show(fragmentOf(mesh.shader.constructor)),
-            counted: { soft: world.m.soft.shaderSwaps.count - swaps.soft, spot: world.m.spot.shaderSwaps.count - swaps.spot }
+            counted: Object.fromEntries(Object.entries(world.m.patch.patchReport().swaps).map(([id, by]) => [id, (by.Late ?? 0) - (before[id]?.Late ?? 0)]))
           }).toMatchSnapshot();
         });
       }

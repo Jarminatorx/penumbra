@@ -251,9 +251,6 @@ registerPatch({
 /** What a spotlight's shaders carry: its animation projected onto the pool, a gobo slot and the cone. */
 const SPOT_PATCHES = ["projection", "gobo", "spot"];
 
-/** How often the draw-time fallback had to swap a shader (for diagnose()). */
-const shaderSwaps = { count: 0 };
-
 /** The shaders currently used by a source's layers. */
 function layerShaders(src) {
   const out = [];
@@ -465,11 +462,7 @@ function getSourceClass() {
     _drawMesh(layerId, ...rest) {
       const mesh = super._drawMesh(layerId, ...rest);
       try {
-        const swap = ensurePatched(this, layerId, mesh, SPOT_PATCHES);
-        if (swap) {
-          shaderSwaps.count++;
-          log(`shader swapped at draw: ${swap.from.name} -> ${swap.to.name} (layer ${layerId})`);
-        }
+        ensurePatched(this, layerId, mesh, SPOT_PATCHES);
         if (mesh?.shader?.uniforms) applySpotUniforms(this, [mesh.shader]);
       } catch (err) {
         console.error(`${MODULE_ID} | spot | failed to set spotlight uniforms`, err);
@@ -1224,7 +1217,7 @@ function diagnose(light) {
     failures: patchReport().failures.spot ?? {},
     layers: {}
   };
-  out.drawSwaps = shaderSwaps.count;
+  out.drawSwaps = patchReport().swaps.spot ?? {};
   const describe = o => o ? `${o.constructor?.name}(children=${o.children?.length ?? 0}, visible=${o.visible}, eventMode=${o.eventMode}, holdsIcon=${within(o, light.controlIcon)})` : "none";
   out.display = { field: describe(light.field), controls: describe(light.controls), controlIcon: describe(light.controlIcon) };
   const kids = o => (o?.children ?? []).map(c => ({

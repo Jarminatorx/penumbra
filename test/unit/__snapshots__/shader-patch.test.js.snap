@@ -1712,7 +1712,8 @@ exports[`the stack with Soft Shadows off > a shader that reaches a mesh unpatche
 {
   "class": "PenumbraGoboLate",
   "counted": {
-    "soft": 0,
+    "gobo": 1,
+    "projection": 0,
     "spot": 0,
   },
   "fragment": "precision mediump float;
@@ -1737,8 +1738,7 @@ exports[`the stack with Soft Shadows off > a shader that reaches a mesh unpatche
 {
   "class": "PenumbraGoboLate",
   "counted": {
-    "soft": 0,
-    "spot": 0,
+    "gobo": 1,
   },
   "fragment": "precision mediump float;
 varying vec2 vUvs;
@@ -1762,7 +1762,8 @@ exports[`the stack with Soft Shadows off > a shader that reaches a mesh unpatche
 {
   "class": "PenumbraProjectionGoboSpotLate",
   "counted": {
-    "soft": 0,
+    "gobo": 1,
+    "projection": 1,
     "spot": 1,
   },
   "fragment": "precision mediump float;
@@ -2842,7 +2843,9 @@ exports[`the stack with Soft Shadows on > a shader that reaches a mesh unpatched
 {
   "class": "PenumbraGoboMaskLate",
   "counted": {
-    "soft": 1,
+    "gobo": 1,
+    "mask": 1,
+    "projection": 0,
     "spot": 0,
   },
   "fragment": "precision mediump float;
@@ -2894,8 +2897,8 @@ exports[`the stack with Soft Shadows on > a shader that reaches a mesh unpatched
 {
   "class": "PenumbraGoboMaskLate",
   "counted": {
-    "soft": 1,
-    "spot": 0,
+    "gobo": 1,
+    "mask": 1,
   },
   "fragment": "precision mediump float;
 varying vec2 vUvs;
@@ -2946,7 +2949,9 @@ exports[`the stack with Soft Shadows on > a shader that reaches a mesh unpatched
 {
   "class": "PenumbraProjectionGoboSpotMaskLate",
   "counted": {
-    "soft": 1,
+    "gobo": 1,
+    "mask": 1,
+    "projection": 1,
     "spot": 1,
   },
   "fragment": "precision mediump float;

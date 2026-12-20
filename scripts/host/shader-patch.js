@@ -5,6 +5,7 @@ export const PATCH_ORDER = ["projection", "gobo", "spot", "mask"];
 
 const registry = new Map();
 const failures = {};
+const swaps = {};
 
 const DECL = /\b(?:varying|in)\s+(?:(?:highp|mediump|lowp)\s+)?vec2\s+vUvs\s*;/;
 const MAIN = /void\s+main\s*\(\s*(?:void)?\s*\)\s*\{/;
@@ -143,17 +144,21 @@ export function patchedShader(Base, ids) {
 /** v14 creates a layer's shader when it draws the mesh, so a mesh can hold a shader no wrapper saw: swap it here. */
 export function ensurePatched(source, layerId, mesh, ids) {
   const shader = mesh?.shader;
-  if (!shader?.uniforms) return null;
-  const Cls = patchedShader(shader.constructor, ids);
-  if (Cls === shader.constructor || typeof Cls.create !== "function") return null;
-  const swapped = Cls.create();
+  if (!shader?.uniforms) return false;
+  const From = shader.constructor, To = patchedShader(From, ids);
+  if (To === From || typeof To.create !== "function") return false;
+  const swapped = To.create();
   for (const [k, v] of Object.entries(shader.uniforms)) if (k in swapped.uniforms) swapped.uniforms[k] = v;
   mesh.shader = swapped;
   const layer = typeof layerId === "string" ? source.layers?.[layerId] : null;
   if (layer && "shader" in layer) layer.shader = swapped;
-  return { from: shader.constructor, to: Cls };
+  const added = carriedBy(To).filter(id => !carriedBy(From).includes(id));
+  const name = rootShader(From).name;
+  if (!added.some(id => swaps[id]?.[name])) console.debug(`${MODULE_ID} | shader-patch | shader swapped at draw: ${From.name} -> ${To.name}`);
+  for (const id of added) { swaps[id] ??= {}; swaps[id][name] = (swaps[id][name] ?? 0) + 1; }
+  return true;
 }
 
 export function patchReport() {
-  return { failures: structuredClone(failures) };
+  return { failures: structuredClone(failures), swaps: structuredClone(swaps) };
 }
