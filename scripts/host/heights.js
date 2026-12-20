@@ -29,7 +29,12 @@ export function wallBounds(wall, level) {
  * Null for any other edge.
  */
 export function lightEdgeBounds(edge) {
-  return edge && wallProfile().edgeRole(edge) === "light" ? wallProfile().edgeBounds(edge) : null;
+  return edge && edgeRole(edge) === "light" ? wallProfile().edgeBounds(edge) : null;
+}
+
+/** Wall Profile's role for an edge another module registered: "light", "piece", "lintel" or "other"; null for any other edge. */
+export function edgeRole(edge) {
+  return wallProfile().edgeRole(edge);
 }
 
 /** { bottom, top, from } of any edge for a light on `level`: a light-only edge's own, else its wall's. */
