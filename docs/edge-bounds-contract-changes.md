@@ -44,6 +44,20 @@ Half of step 3 is done: `scripts/host/heights.js` exists and is the only file th
 - **Step 4, `host/occluders.js`.** The collectors now tell edges apart by Wall Profile's `edgeRole`: `light` (a light-only copy with its own heights, kept out of Foundry's sweeps), `piece` and `lintel` (door edges with no Wall behind them), `other` (an edge its owner handles whole, with its wall's bounds), and null for a wall's edge. The characterisation tests for the directional collector are in `test/unit/soft-heights.test.js`.
 - **Planned features.** Heightmap integration lands in `host/heights.js`, which now exists.
 
+## Shared layout
+
+Decided 2026-12-20, recorded in `../wall-profile/docs/plans/wall-profile-restructuring.md` under Decisions. Slow Doors, Wall Profile and Penumbra share one layout:
+
+- Penumbra's source already sits under `scripts/`.
+- All source sits under `scripts/`: `core/`, `host/`, `ui/`, and the entry file with the API at the top. The layers between `host/` and `ui/` are each module's own.
+- `host/` is everything the module can rely on being there: Foundry, PIXI and the required modules. An optional module is outside it.
+- No module has a `compat/` directory or an adapter file. A required module is called through its API from the one `host/` file that needs it; an optional module is asked from the one file that uses the answer.
+- The vendored `wall-profile-adapter.js` goes: `host/heights.js` calls `game.modules.get("wall-profile").api` directly. Wall Profile deletes `client/wall-profile-adapter.js` once both clients have released without their copy, and the adapter comparison test goes with it.
+
+Wall Profile moved to this layout on its `scripts-layout` branch (`a2110db`).
+
+For Penumbra this means `scripts/compat/wall-profile-adapter.js` goes and dependency rule 7 changes to name the API call in `host/heights.js`.
+
 ## Open points
 
 - Slow Doors names Penumbra 0.56.0 as its minimum, since older Penumbra reads a marker Slow Doors no longer writes. `module.json` here still says 0.55.0, and this work sits under "Unreleased" in the changelog. The next release needs that number, or Slow Doors' entry needs changing.
