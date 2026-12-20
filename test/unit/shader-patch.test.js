@@ -100,9 +100,9 @@ describe("the injectors, each on its own", () => {
     expect(count(m.spot.injectSpot(m.spot.injectSpot(src)), "*= penumbraSpot(vUvs);")).toBe(2);
   });
 
-  test("projectUvs after another patch: calls to penumbra… and bounce… functions keep the real vUvs", () => {
+  test("projectUvs after another patch: calls to penumbra… functions keep the real vUvs", () => {
     const src = "varying vec2 vUvs;\nvoid main() {\n  gl_FragColor = vec4(vUvs, 0.0, 1.0);\n  gl_FragColor *= penumbraVisibility(vUvs) * penumbraSpot( vUvs ) * bounceLift(vUvs, 1.0) * other(vUvs);\n}";
-    expect(m.projection.projectUvs(src)).toContain("gl_FragColor *= penumbraVisibility(vUvs) * penumbraSpot(vUvs) * bounceLift(vUvs, 1.0) * other(pnUvs);");
+    expect(m.projection.projectUvs(src)).toContain("gl_FragColor *= penumbraVisibility(vUvs) * penumbraSpot(vUvs) * bounceLift(pnUvs, 1.0) * other(pnUvs);");
   });
 });
 

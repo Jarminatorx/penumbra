@@ -65,9 +65,9 @@ export function projectUvs(src) {
   const m = src.match(DECL);
   if (!m) return src;
   const at = m.index + m[0].length;
-  // Penumbra's own patches (Soft Shadows' mask, the spot's cone, Bounce) may already be in when this runs (a
+  // Penumbra's own patches (Soft Shadows' mask, the spot's cone) may already be in when this runs (a
   // parent class patched first): their calls keep the real position, or the shadows would move with the pattern.
-  let rest = src.slice(at).replace(/\bvUvs\b/g, "pnUvs").replace(/\b((?:penumbra|bounce)\w*)\(\s*pnUvs\s*(?=[,)])/g, "$1(vUvs");
+  let rest = src.slice(at).replace(/\bvUvs\b/g, "pnUvs").replace(/\b(penumbra\w*)\(\s*pnUvs\s*(?=[,)])/g, "$1(vUvs");
   const mainIdx = rest.search(/void\s+main\s*\(\s*(?:void)?\s*\)\s*\{/);
   if (mainIdx < 0) return src;
   const open = rest.indexOf("{", mainIdx) + 1;
