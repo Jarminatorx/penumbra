@@ -1,5 +1,6 @@
 import { MODULE_ID } from "../core/ids.js";
 import { flagField, readFlag } from "../host/flags.js";
+import { wallProfileVersion } from "../host/heights.js";
 
 const FLAG = "checks";
 const L = key => game.i18n.localize(`PENUMBRA.Checks.${key}`);
@@ -19,7 +20,7 @@ export function checkState(checks) {
     penumbra: status.version,
     foundry: game.version,
     system: `${game.system.id} ${game.system.version}`,
-    wallProfile: game.modules.get("wall-profile").version,
+    wallProfile: wallProfileVersion(),
     features: Object.fromEntries(Object.entries(status.features).map(([name, f]) => [name, featureState(f)])),
     settings: Object.fromEntries((checks.settings ?? []).map(key => [key, game.settings.get(MODULE_ID, key)])),
   };

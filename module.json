@@ -49,10 +49,7 @@
       {
         "id": "wall-profile",
         "type": "module",
-        "reason": "Holds every height Penumbra reads: wall and door-edge bounds for finite shadows, token eyes, and each level's floor.",
-        "compatibility": {
-          "minimum": "0.8.0"
-        }
+        "reason": "Holds every height Penumbra reads: wall and door-edge bounds for finite shadows, token eyes, and each level's floor."
       }
     ],
     "conflicts": [

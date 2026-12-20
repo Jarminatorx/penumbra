@@ -3,7 +3,10 @@
 import { wallDocumentOf } from "./canvas.js";
 
 // Asked for at each call: Wall Profile attaches its api at init, and Penumbra may load first.
-const wallProfile = () => game.modules.get("wall-profile").api;
+const wallProfileModule = () => game.modules.get("wall-profile");
+const wallProfile = () => wallProfileModule().api;
+
+export const wallProfileVersion = () => wallProfileModule().version;
 
 /** Modules that cache wall heights rebuild them when Default Wall Height changes. */
 export function onDefaultWallHeightChanged(listener) {

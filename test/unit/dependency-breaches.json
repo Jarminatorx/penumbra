@@ -30,9 +30,7 @@
     "gobo.js -> panel-kit",
     "projection.js -> panel-kit"
   ],
-  "wallProfile": {
-    "ui/check-panel.js": 1
-  },
+  "wallProfile": {},
   "cycles": [
     "gobo-preview.js <-> gobo.js"
   ]

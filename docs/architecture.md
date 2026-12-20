@@ -167,7 +167,7 @@ A design must meet these. Each is recorded in the notes or enforced by the host.
 12. **No build step.** The module ships raw ES modules. `tools/release.mjs` ships the whole `scripts/` tree, so subdirectories are permitted.
 13. **Pure files stay pure.** Unit and render tests import them directly.
 14. **Stable external surface.** `api.handlesMovingEdges`, `api.lightAppears`, `api.filterLevel`, the flag layout under `flags.penumbra`, the settings keys, and the two third-party hooks.
-15. **Wall Profile owns heights and is a required module.** `module.json` requires Wall Profile 0.8.0 and libWrapper. Penumbra reads heights through `host/heights.js` alone, stores none, and carries no branch for an absent Wall Profile. An error inside Wall Profile's API surfaces.
+15. **Wall Profile owns heights and is a required module.** `module.json` requires Wall Profile and libWrapper, with no minimum version: the three modules ship against the latest Wall Profile. Penumbra reads heights through `host/heights.js` alone, stores none, and carries no branch for an absent Wall Profile. An error inside Wall Profile's API surfaces.
 
 ## Part 3: Target design
 
@@ -224,7 +224,7 @@ The layout is shared with Slow Doors and Wall Profile (decided 2026-12-20, under
 | `host/flags.js` | About 95 raw flag sites. One reader with the legacy fallback, one writer, one `changed(changes, key)` test. Raw `flags[MODULE_ID]` appears in this file only. |
 | `host/settings.js` | `getSetting`, the settings-preview overlay, and Soft Shadows' private copy of it. |
 | `host/occluders.js` | The five wall collectors. One function with named options returns one segment shape. Each option corresponds to a rule that differs today, so every difference becomes a visible choice at the call site. Edges are told apart by Wall Profile's `edgeRole`: `light` (a light-only copy with its own heights, kept out of Foundry's sweeps), `piece` and `lintel` (door edges with no Wall behind them), `other` (an edge its owner handles whole, with its wall's bounds), and null for a wall's own edge. |
-| `host/heights.js` | Done. Exports `wallBounds`, `edgeBounds`, `lightEdgeBounds`, `lightHeights`, `tokenHeight`, `floorOf`, `floorElevation` and `onDefaultWallHeightChanged`. The one file that names Wall Profile: it asks `game.modules.get("wall-profile").api` at each call and has no adapter. |
+| `host/heights.js` | Done. Exports `wallBounds`, `edgeBounds`, `lightEdgeBounds`, `lightHeights`, `tokenHeight`, `floorOf`, `floorElevation`, `onDefaultWallHeightChanged` and `wallProfileVersion`. The one file that names Wall Profile: it asks `game.modules.get("wall-profile").api` at each call and has no adapter. |
 | `host/edge-clock.js` | Done. `wallEpoch` and `edgeMotion` from Soft Shadows and the wall hooks behind `wallsMoving` in Bounce. One change signal for walls. It holds the module's one listener for `slowDoors.edgesChanged` until Wall Profile publishes its own edge-change signal. |
 | `host/light-events.js` | The 11 `updateAmbientLight` listeners. One listener classifies a change by flag key and by look-only or geometry, then notifies subscribers. |
 | `host/shader-patch.js` | The five injectors. One function derives the shader class, handles both fragment paths and both GLSL versions, and applies registered patches in a fixed order. |
@@ -312,7 +312,7 @@ Each step leaves the module releasable with all tests passing. The order puts th
 Recorded 2026-12-20 at `c1422c4`; part 3e added at `836a7a1`.
 
 - Steps 0, 0a, 0b and 1 are done (`bfcb17b`, `85c3370`, `77c2d08`, `d6f42e2`).
-- Step 3 is done but for part 3c. Part 3e landed: `host/heights.js` calls Wall Profile's API directly and `scripts/compat/` is gone. `host/heights.js` landed in `9b34f4b` with the edge-bounds contract (`../wall-profile/docs/plans/edge-bounds-contract.md`), ahead of step 2. `host/edge-clock.js` followed, and the `softHooks` slots `wallBounds` and `edgesMovedAt` are gone. Dependency rule 7 counts the id as a string in each file and has one recorded breach: `ui/check-panel.js` reads Wall Profile's version for its report.
+- Step 3 is done but for part 3c. Part 3e landed: `host/heights.js` calls Wall Profile's API directly and `scripts/compat/` is gone. `host/heights.js` landed in `9b34f4b` with the edge-bounds contract (`../wall-profile/docs/plans/edge-bounds-contract.md`), ahead of step 2. `host/edge-clock.js` followed, and the `softHooks` slots `wallBounds` and `edgesMovedAt` are gone. Dependency rule 7 counts the id as a string in each file and has no breaches: `ui/check-panel.js` takes Wall Profile's version from `wallProfileVersion`.
 - Step 4 has its first characterisation tests: the doorway edges a directional light keeps and drops, in `test/unit/soft-heights.test.js` (`3041aa0`).
 - Step 2 has not started. `host/flags.js` exists from the step 1 split and the raw sites remain.
 
@@ -324,7 +324,7 @@ The order from here: step 2, then step 4 onward as tabled. Part 3c lands when Wa
 | 3b | Directional, Bounce and Volumetrics read edge heights from `host/heights.js`. | Done; Bounce and Volumetrics change with Soft Shadows off |
 | 3c | The edge clock hears Wall Profile's edge changes and drops `slowDoors.edgesChanged`. | Waits for a public edge-change name in Wall Profile's API, added in that repository |
 | 3d | `HANDOFF.md` names Wall Profile as the holder of Slow Doors' edge heights. The release that carries this work is 0.56.0, the minimum Slow Doors names. | `HANDOFF.md` done; the version is set at release |
-| 3e | The shared layout: `host/heights.js` calls Wall Profile's API directly. `scripts/compat/wall-profile-adapter.js` and `test/unit/wall-profile-adapter.test.js` go. Rule 7 and its check in `tools/dependency-rules.mjs` become: Wall Profile's id appears only in `host/heights.js`. | Done; see "Shared layout" under Decisions. `ui/check-panel.js` is the one recorded breach |
+| 3e | The shared layout: `host/heights.js` calls Wall Profile's API directly. `scripts/compat/wall-profile-adapter.js` and `test/unit/wall-profile-adapter.test.js` go. Rule 7 and its check in `tools/dependency-rules.mjs` become: Wall Profile's id appears only in `host/heights.js`. | Done; see "Shared layout" under Decisions. |
 
 ### Steps
 
