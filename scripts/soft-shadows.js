@@ -49,6 +49,7 @@ import * as exposure from "./exposure.js";
 import { edgeBounds, lightEdgeBounds, lightHeights, tokenHeight as tokenHeightOf, onDefaultWallHeightChanged } from "./host/heights.js";
 import { wallEpoch, isDynamicEdge, pruneEdgeMotion } from "./host/edge-clock.js";
 import { wallDocumentOf } from "./host/canvas.js";
+import { occluders } from "./host/occluders.js";
 import { FLAGS } from "./core/flag-schema.js";
 import { flagChanged, flagField, readFlag } from "./host/flags.js";
 import {
@@ -1216,16 +1217,7 @@ function finishShapes(source) {
  * raised one (light passes under) or glass is left out: a hard shape can't show part of a wall.
  */
 export function heightBlockers(edges, floor, x, y, range) {
-  const NONE = SENSE().NONE ?? 0;
-  const out = [];
-  for (const e of edges ?? []) {
-    const own = lightEdgeBounds(e);
-    if (!own || !e?.a || !e?.b || passesLight(e) || (e.light ?? NONE) === NONE) continue;
-    if (own.bottom > floor + 0.01) continue;
-    if (segDist(x, y, e.a.x, e.a.y, e.b.x, e.b.y) >= range) continue;
-    out.push(e);
-  }
-  return out;
+  return occluders(edges, { lightEdgesOnly: true, lightEdges: "standing", senses: "any", floor, heights: false, within: { x, y, range } }).map(s => s.edge);
 }
 
 /**
