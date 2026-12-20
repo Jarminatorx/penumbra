@@ -26,13 +26,6 @@ describe("the source rewrite", () => {
   test("pnUvs set from the real vUvs at the start of main()", () => {
     expect(out).toMatch(/void main\(\) \{\n  pnUvs = pnProjOn > 0\.5 \? vec2\(dot\(pnProjA\.xy, vUvs\), dot\(pnProjA\.zw, vUvs\)\) \+ pnProjB : vUvs;/);
   });
-  test("patches injected earlier (mask, cone) keep the real position: shadows don't move with the animation", () => {
-    // Soft Shadows' mask (and the spot's cone) injected before this rewrite: their calls keep the real vUvs.
-    const masked = projectUvs("precision mediump float;\nvarying vec2 vUvs;\nfloat penumbraVisibility(vec2 uv) { return uv.x; }\nfloat penumbraSpot(vec2 uv) { return uv.y; }\nvoid main() {\n  gl_FragColor = vec4(vUvs, 0.0, 1.0);\n  gl_FragColor *= penumbraVisibility(vUvs);\n  gl_FragColor *= penumbraSpot( vUvs );\n}");
-    expect(masked).toContain("penumbraVisibility(vUvs)");
-    expect(masked).toContain("penumbraSpot(vUvs)");
-    expect(masked).toContain("gl_FragColor = vec4(pnUvs, 0.0, 1.0);");
-  });
   test("a shader without vUvs is refused", () => {
     expect(projectUvs("void main() { gl_FragColor = vec4(1.0); }")).toBeNull();
   });

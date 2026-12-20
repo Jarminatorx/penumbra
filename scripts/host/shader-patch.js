@@ -82,62 +82,66 @@ export function shaderSource(cls) {
   return via === "_createFragmentShader" ? cls._createFragmentShader() : via ? cls.fragmentShader : undefined;
 }
 
-function derive(Base, patches) {
-  const via = fragmentPath(Base);
-  const src = shaderSource(Base);
+function derive(Root, patches) {
+  const via = fragmentPath(Root);
+  const src = shaderSource(Root);
   const frag = applyAll(src, patches);
   if (frag === null) {
     return { refused: typeof src === "string"
       ? `unexpected fragment source (via ${via})`
-      : `no fragment source (_createFragmentShader: ${typeof Base._createFragmentShader}, fragmentShader: ${typeof Base.fragmentShader})` };
+      : `no fragment source (_createFragmentShader: ${typeof Root._createFragmentShader}, fragmentShader: ${typeof Root.fragmentShader})` };
   }
   const uniforms = () => Object.assign({}, ...patches.map(p => p.uniforms()));
   const cls = via === "_createFragmentShader"
-    ? class extends Base {
+    ? class extends Root {
       static _createFragmentShader(...args) {
         const out = super._createFragmentShader(...args);
         return applyAll(out, patches) ?? out;
       }
       static get defaultUniforms() { return { ...(super.defaultUniforms ?? {}), ...uniforms() }; }
     }
-    : class extends Base {
+    : class extends Root {
       static fragmentShader = frag;
       static get defaultUniforms() { return { ...(super.defaultUniforms ?? {}), ...uniforms() }; }
     };
-  cls.penumbraRoot = rootShader(Base);
-  cls.penumbraPatches = inOrder([...carriedBy(Base), ...patches.map(p => p.id)]);
+  cls.penumbraRoot = Root;
+  cls.penumbraPatches = patches.map(p => p.id);
   const names = cls.penumbraPatches.map(id => id[0].toUpperCase() + id.slice(1)).join("");
   // A unique name, in case anything caches programs by class name.
-  Object.defineProperty(cls, "name", { value: `Penumbra${names}${cls.penumbraRoot.name || "Shader"}` });
+  Object.defineProperty(cls, "name", { value: `Penumbra${names}${Root.name || "Shader"}` });
   return { cls };
 }
 
 const derived = new WeakMap();
 
-function refuse(Base, patches, reason, err) {
-  for (const patch of patches) (failures[patch.id] ??= {})[Base.name] = reason;
-  console.warn(`${MODULE_ID} | shader-patch | ${Base.name} keeps its own shader, without ${patches.map(p => p.id).join(", ")}: ${reason}`, ...(err ? [err] : []));
+function refuse(Root, patches, reason, err) {
+  for (const patch of patches) (failures[patch.id] ??= {})[Root.name] = reason;
+  console.warn(`${MODULE_ID} | shader-patch | ${Root.name} keeps its own shader, without ${patches.map(p => p.id).join(", ")}: ${reason}`, ...(err ? [err] : []));
 }
 
-/** A class whose source cannot take the patches comes back as given; patchReport() holds the reason. */
+/**
+ * The class is built from Foundry's own with every patch it is to carry, in PATCH_ORDER, so the source is the same
+ * whichever feature asked first. A class whose source cannot take the patches comes back as given; patchReport()
+ * holds the reason.
+ */
 export function patchedShader(Base, ids) {
   if (!Base) return Base;
-  const need = inOrder(ids).filter(id => !carriedBy(Base).includes(id));
-  if (!need.length) return Base;
-  const key = need.join(",");
-  const known = derived.get(Base)?.get(key);
+  const all = inOrder([...carriedBy(Base), ...ids]);
+  if (all.length === carriedBy(Base).length) return Base;
+  const Root = rootShader(Base), key = all.join(",");
+  const known = derived.get(Root)?.get(key);
   if (known) return known;
-  const patches = need.map(patchOf);
+  const patches = all.map(patchOf);
   let result = Base;
   try {
-    const { cls, refused } = derive(Base, patches);
+    const { cls, refused } = derive(Root, patches);
     if (cls) result = cls;
-    else refuse(Base, patches, refused);
+    else refuse(Root, patches, refused);
   } catch (err) {
-    refuse(Base, patches, String(err), err);
+    refuse(Root, patches, String(err), err);
   }
-  if (!derived.has(Base)) derived.set(Base, new Map());
-  derived.get(Base).set(key, result);
+  if (!derived.has(Root)) derived.set(Root, new Map());
+  derived.get(Root).set(key, result);
   return result;
 }
 

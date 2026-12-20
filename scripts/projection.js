@@ -14,12 +14,11 @@
  *   light's arrow, turned with the light's direction (the pattern's size on
  *   the floor stays the same, whatever the scene's size).
  *
- * How: in Foundry's own fragment source (before Penumbra's other patches),
- * every use of vUvs is renamed to pnUvs, a global set at the start of main()
- * from vUvs by an affine map (uniforms pnProjA, pnProjB; pnProjOn 0 = no
- * change). Penumbra's own additions (the spot's cone, Soft Shadows' mask) keep
- * reading the real vUvs, whether they're injected before this rewrite (a parent
- * class patched first: their calls are put back) or after.
+ * How: in Foundry's own fragment source every use of vUvs is renamed to pnUvs,
+ * a global set at the start of main() from vUvs by an affine map (uniforms
+ * pnProjA, pnProjB; pnProjOn 0 = no change). The projection is first in
+ * PATCH_ORDER (host/shader-patch.js), so Penumbra's other patches (the spot's
+ * cone, Soft Shadows' mask, the gobo) go in after it and read the real vUvs.
  */
 
 /** Grid squares from a directional light's arrow to the edge of its animation's disc. */
@@ -54,9 +53,7 @@ export const PROJECTION_PATCH = registerPatch({
   id: "projection",
   uniforms: () => ({ pnProjOn: 0, pnProjA: new Float32Array([1, 0, 0, 1]), pnProjB: new Float32Array([0, 0]) }),
   transform(src, { declEnd }) {
-    // Penumbra's own patches (Soft Shadows' mask, the spot's cone) may already be in when this runs (a
-    // parent class patched first): their calls keep the real position, or the shadows would move with the pattern.
-    let rest = src.slice(declEnd).replace(/\bvUvs\b/g, "pnUvs").replace(/\b(penumbra\w*)\(\s*pnUvs\s*(?=[,)])/g, "$1(vUvs");
+    let rest = src.slice(declEnd).replace(/\bvUvs\b/g, "pnUvs");
     const open = rest.indexOf("{", rest.search(/void\s+main\s*\(\s*(?:void)?\s*\)\s*\{/)) + 1;
     rest = `${rest.slice(0, open)}\n  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;${rest.slice(open)}`;
     return `${src.slice(0, declEnd)}

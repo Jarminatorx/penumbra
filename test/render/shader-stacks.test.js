@@ -1,4 +1,4 @@
-// The injectors stacked as each kind of light stacks them, compiled and drawn in WebGL. With every patch switched
+// The patches each kind of light carries, compiled and drawn in WebGL. With every patch switched
 // off (uniforms at zero) a stack must draw what Foundry's own source draws.
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { launchGL, newPage } from "./browser.mjs";
@@ -9,27 +9,19 @@ await import("../../scripts/spot.js");
 const { MASK_PATCH } = await import("../../scripts/core/soft-geometry.js");
 const { patchSource, registerPatch } = await import("../../scripts/host/shader-patch.js");
 registerPatch(MASK_PATCH);
-const stack = (...steps) => src => steps.reduce((text, ids) => patchSource(text, ids), src);
-
 const SOURCES = {
   "GLSL 100, Foundry's illumination mix": "precision mediump float;\nuniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;\nvarying vec2 vUvs;\nvec3 computedBackgroundColor;\nvoid main() {\n  computedBackgroundColor = uBg;\n  vec3 finalColor = uCol;\n  float depth = uDepth * vUvs.x;\n  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);\n}",
   "GLSL 100, a helper above main() reads vUvs": "precision mediump float;\nvarying vec2 vUvs;\nuniform float uDepth;\nvec2 where() { return vUvs; }\nvoid main(void) {\n  float dist = distance(vUvs, vec2(0.5)) * 2.0;\n  gl_FragColor = vec4(where(), dist * uDepth, 1.0);\n}",
   "GLSL 300 es": "#version 300 es\nprecision mediump float;\nuniform vec3 uCol;\nin vec2 vUvs;\nout vec4 fragColor;\nvoid main() { fragColor = vec4(vUvs, uCol.b, 1.0); }"
 };
 
-// Each step is one request to the patcher. A layer's default shader reaches Spot and Directional through _layers
-// (their patches first, the mask after); an animation's shader reaches them through _configureShaders (gobo and mask first).
 const STACKS = {
-  "point light": stack(["gobo"], ["mask"]),
-  "point light, Soft Shadows off": stack(["gobo"]),
-  "spotlight, layer default": stack(["projection", "gobo", "spot"], ["mask"]),
-  "spotlight, animation": stack(["gobo"], ["mask"], ["projection", "spot"]),
-  "spotlight, Soft Shadows off": stack(["projection", "gobo", "spot"]),
-  "spotlight, animation, Soft Shadows off": stack(["gobo"], ["projection", "spot"]),
-  "directional light, layer default": stack(["projection", "gobo"], ["mask"]),
-  "directional light, animation": stack(["gobo"], ["mask"], ["projection"]),
-  "directional light, Soft Shadows off": stack(["projection", "gobo"]),
-  "projection alone": stack(["projection"])
+  "point light": ["gobo", "mask"],
+  "point light, Soft Shadows off": ["gobo"],
+  "spotlight": ["projection", "gobo", "spot", "mask"],
+  "spotlight, Soft Shadows off": ["projection", "gobo", "spot"],
+  "directional light": ["projection", "gobo", "mask"],
+  "directional light, Soft Shadows off": ["projection", "gobo"]
 };
 
 const N = 16;
@@ -69,10 +61,9 @@ for (const [label, src] of Object.entries(SOURCES)) {
       expect(plain.error, "GLSL").toBeUndefined();
       expect(plain.px.some((v, i) => i % 4 < 3 && v > 0)).toBe(true);
     });
-    for (const [stack, build] of Object.entries(STACKS)) {
+    for (const [stack, ids] of Object.entries(STACKS)) {
       test(`${stack}: compiles, links, and draws the plain picture while every patch is off`, async () => {
-        const frag = build(src);
-        expect(frag).not.toBe(src);
+        const frag = patchSource(src, ids);
         const got = await page.evaluate(draw, [frag, N]);
         expect(got.error, "GLSL").toBeUndefined();
         let worst = 0;

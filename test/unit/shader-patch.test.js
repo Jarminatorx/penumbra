@@ -88,9 +88,10 @@ describe("the injectors, each on its own", () => {
     }
   });
 
-  test("projection after another patch: calls to penumbra… functions keep the real vUvs", () => {
-    const src = "varying vec2 vUvs;\nvoid main() {\n  gl_FragColor = vec4(vUvs, 0.0, 1.0);\n  gl_FragColor *= penumbraVisibility(vUvs) * penumbraSpot( vUvs ) * bounceLift(vUvs, 1.0) * other(vUvs);\n}";
-    expect(m.patch.patchSource(src, ["projection"])).toContain("gl_FragColor *= penumbraVisibility(vUvs) * penumbraSpot(vUvs) * bounceLift(pnUvs, 1.0) * other(pnUvs);");
+  test("projection goes in first: the animation reads pnUvs, every other patch the real vUvs", () => {
+    const out = m.patch.patchSource(SOURCES["GLSL 100, a helper above main() reads vUvs"], ["mask", "spot", "gobo", "projection"]);
+    expect(out).toContain("vec2 where() { return pnUvs; }");
+    for (const call of ["penumbraGobo(vUvs, penumbraLit(vUvs))", "*= penumbraSpot(vUvs);", "*= penumbraVisibility(vUvs);"]) expect(out).toContain(call);
   });
 });
 
@@ -288,6 +289,16 @@ for (const soft of [true, false]) {
         });
       }
     }
+
+    test("a layer's default shader and an animation's shader carry the same patches, in PATCH_ORDER", () => {
+      const carried = (kind, animated) => stackOf(world.kinds[kind], world.classes, animated).illumination.penumbraPatches;
+      const mask = soft ? ["mask"] : [];
+      for (const animated of [false, true]) {
+        expect(carried("point", animated)).toStrictEqual(["gobo", ...mask]);
+        expect(carried("spot", animated)).toStrictEqual(["projection", "gobo", "spot", ...mask]);
+        expect(carried("directional", animated)).toStrictEqual(["projection", "gobo", ...mask]);
+      }
+    });
 
     describe("a shader that reaches a mesh unpatched", () => {
       for (const kind of ["point", "spot", "directional"]) {

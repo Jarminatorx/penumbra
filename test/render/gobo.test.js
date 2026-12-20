@@ -11,7 +11,6 @@ const { patchSource, registerPatch } = await import("../../scripts/host/shader-p
 registerPatch(MASK_PATCH);
 const injectMask = src => patchSource(src, ["mask"]);
 const injectGobo = src => patchSource(src, ["gobo"]);
-const projectUvs = src => patchSource(src, ["projection"]);
 const projectSource = src => patchSource(src, ["projection", "gobo"]);
 const { lampBlur, lampBlurAt, coreRadius, GOBO_BULB_SHARE } = await import("../../scripts/gobo.js");
 
@@ -419,12 +418,6 @@ describe("injection", () => {
   test("injected at the end of main (lit part only with Soft Shadows)", () => {
     expect(out.includes("gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);"), "call").toBe(true);
     expect(out.includes("#ifdef PENUMBRA_SOFT"), "soft guard").toBe(true);
-  });
-  test("gobo in before a projected animation: its calls keep the real position", () => {
-    const later = projectUvs(injectGobo("precision mediump float;\nvarying vec2 vUvs;\nvoid main() { gl_FragColor = vec4(vUvs, 0.0, 1.0); }"));
-    expect(later.includes("penumbraGobo(vUvs, penumbraLit(vUvs))"), "lit call").toBe(true);
-    expect(later.includes("penumbraGobo(vUvs, 1.0)"), "plain call").toBe(true);
-    expect(later.includes("vec4(pnUvs, 0.0, 1.0)"), "projected").toBe(true);
   });
   test("with a projected animation: the gobo still reads the real position", () => {
     const both = projectSource("precision mediump float;\nvarying vec2 vUvs;\nvoid main() { gl_FragColor = vec4(vUvs, 0.0, 1.0); }");

@@ -2337,7 +2337,7 @@ vec2 where() { return pnUvs; }
 #define PENUMBRA_SOFT 1
 uniform sampler2D penumbraMask;
 uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
-uniform vec4 penumbraRect;   // the mask's rect in this light's pnUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
 float penumbraLit(vec2 uv) {
   if (penumbraEnabled < 0.5) return 1.0;
   vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
@@ -2388,7 +2388,7 @@ vec2 where() { return pnUvs; }
 #define PENUMBRA_SOFT 1
 uniform sampler2D penumbraMask;
 uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
-uniform vec4 penumbraRect;   // the mask's rect in this light's pnUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
 float penumbraLit(vec2 uv) {
   if (penumbraEnabled < 0.5) return 1.0;
   vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
@@ -2867,7 +2867,7 @@ uniform float ratio;
 #define PENUMBRA_SOFT 1
 uniform sampler2D penumbraMask;
 uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
-uniform vec4 penumbraRect;   // the mask's rect in this light's pnUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
 float penumbraLit(vec2 uv) {
   if (penumbraEnabled < 0.5) return 1.0;
   vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
@@ -2975,11 +2975,12 @@ vec2 pnUvs;
 
 uniform float ratio;
 «goboGlsl(texture2D)»
+«SPOT_GLSL»
 
 #define PENUMBRA_SOFT 1
 uniform sampler2D penumbraMask;
 uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
-uniform vec4 penumbraRect;   // the mask's rect in this light's pnUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
 float penumbraLit(vec2 uv) {
   if (penumbraEnabled < 0.5) return 1.0;
   vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
@@ -2999,7 +3000,6 @@ float penumbraVisibility(vec2 uv) {
 }
 
 uniform float penumbraTintCut;
-«SPOT_GLSL»
 void main() {
   pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
   vec3 finalColor = vec3(ratio);
@@ -3012,10 +3012,10 @@ void main() {
   gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
 #endif
 
+  gl_FragColor *= penumbraSpot(vUvs);
+
   gl_FragColor.rgb *= 1.0 - penumbraTintCut;
   gl_FragColor *= penumbraVisibility(vUvs);
-
-  gl_FragColor *= penumbraSpot(vUvs);
 }",
 }
 `;
@@ -3313,11 +3313,12 @@ vec2 pnUvs;
 uniform float time;
 vec2 where() { return pnUvs; }
 «goboGlsl(texture2D)»
+«SPOT_GLSL»
 
 #define PENUMBRA_SOFT 1
 uniform sampler2D penumbraMask;
 uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
-uniform vec4 penumbraRect;   // the mask's rect in this light's pnUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
 float penumbraLit(vec2 uv) {
   if (penumbraEnabled < 0.5) return 1.0;
   vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
@@ -3337,7 +3338,6 @@ float penumbraVisibility(vec2 uv) {
 }
 
 uniform float penumbraTintCut;
-«SPOT_GLSL»
 void main(void) {
   pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
   float dist = distance(pnUvs, vec2(0.5)) * 2.0;
@@ -3349,10 +3349,10 @@ void main(void) {
   gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
 #endif
 
+  gl_FragColor *= penumbraSpot(vUvs);
+
   gl_FragColor.rgb *= 1.0 - penumbraTintCut;
   gl_FragColor *= penumbraVisibility(vUvs);
-
-  gl_FragColor *= penumbraSpot(vUvs);
 }"
 `;
 
@@ -3367,11 +3367,12 @@ vec2 pnUvs;
 uniform float time;
 vec2 where() { return pnUvs; }
 «goboGlsl(texture2D)»
+«SPOT_GLSL»
 
 #define PENUMBRA_SOFT 1
 uniform sampler2D penumbraMask;
 uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
-uniform vec4 penumbraRect;   // the mask's rect in this light's pnUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
 float penumbraLit(vec2 uv) {
   if (penumbraEnabled < 0.5) return 1.0;
   vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
@@ -3391,7 +3392,6 @@ float penumbraVisibility(vec2 uv) {
 }
 
 uniform float penumbraTintCut;
-«SPOT_GLSL»
 void main(void) {
   pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
   float dist = distance(pnUvs, vec2(0.5)) * 2.0;
@@ -3403,10 +3403,10 @@ void main(void) {
   gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
 #endif
 
+  gl_FragColor *= penumbraSpot(vUvs);
+
   gl_FragColor.rgb *= 1.0 - penumbraTintCut;
   gl_FragColor *= penumbraVisibility(vUvs);
-
-  gl_FragColor *= penumbraSpot(vUvs);
 }"
 `;
 
