@@ -1,4 +1,4 @@
-# Penumbra handoff (0.53.10, 2026-12-20)
+# Penumbra handoff (0.53.11, 2026-12-20)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -253,6 +253,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 - **0.53.6**: Bounce defaults 0.5 / 0.5, lamps' edge-first Spread stronger, Bounce hints rewritten, `api.softShadows.reveal(false)` for the flicker hunt. Not pushed. The user may write all user-facing text later; for now Claude writes it as before (the user, 2026-12-18). Shadow Tint behind short walls (bounce read as light there): the user would rather not open it now.
 
+- **0.53.11**: a lamp's bounce cut to its reach (GPU). Next candidates: Bounce planning's "lit" step (~95 ms on 3000 walls). Not pushed.
 - **0.53.10**: Wall Height's perception update no longer rebuilds every light (selecting a token). GPU timer works in the user's browser (EXT_disjoint_timer_query_webgl2): use it for frame costs, rAF fps is too noisy. Not pushed.
 - **0.53.9**: speed on big scenes (Wall Height rebuilds only lights that follow the viewer; directional shapes kept; per-light wall work cached) and Quality re-tuned. Not yet measured live (the browser link was down): ask the user for the timing macro's numbers. Not pushed.
 - **0.53.8**: Default wall height now redraws the shadows when changed. Perf on "EWH Stress 3000" (measured live): a frame ~1 ms; a full light rebuild ~135 ms (directional ~60: core sweep ~20, Penumbra's extras ~40; each lamp ~20, its mask ~11 even unchanged); a token's vision ~23-32 ms when selected (4 without). Wall Height rebuilds every light on any token change, so a token move costs the full ~135 ms. Not pushed.
