@@ -33,7 +33,7 @@ test('the Bounce check scene builds and its panel sets the scene up for each che
     };
   }, made.scene);
   const show = async (title) => {
-    await steps.filter({ has: gmPage.getByRole('button', { name: title, exact: true }) }).locator('.pn-check-show').click();
+    await steps.locator('.pn-check-show', { hasText: new RegExp(`^${title.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }).click();
     await expect(panel.locator('.pn-check-item.current .pn-check-show')).toHaveText(title);
   };
 
@@ -56,8 +56,9 @@ test('the Bounce check scene builds and its panel sets the scene up for each che
   await show('Light turned 90°');
   expect(await state()).toMatchObject({ rotation: 90, viewer: [1600, 1200], controlled: [] });
 
-  await panel.locator('.pn-check-item.current button', { hasText: '✓' }).click();
+  await panel.locator('.pn-check-verdict.pass').click();
   await expect(panel.locator('.pn-check-item.pass')).toHaveCount(1);
+  await expect(panel.locator('.pn-check-item.current .pn-check-show')).toHaveText('Both lamps');
   await panel.getByRole('button', { name: 'Reset scene' }).click();
   await expect(panel.locator('.pn-check-item.current')).toHaveCount(0);
   expect(await state()).toMatchObject({ rotation: 0, results: { 9: 'pass' } });

@@ -60,7 +60,8 @@ const ACTIONS = {
   update: (scene, { type, id, changes }) => marked(scene, type, id).update(changes),
   sheet: (scene, { type, id }) => marked(scene, type, id).sheet.render({ force: true }),
   open: (scene, { what }) => OPENERS[what](scene),
-  gm: () => canvas.tokens.releaseAll(),
+  // Foundry shows door icons on the token layer only.
+  gm: () => { canvas.tokens.activate(); canvas.tokens.releaseAll(); },
   viewer: async (scene, { id, x, y }) => {
     const token = marked(scene, "Token", id);
     await token.move([{ x, y, action: "displace" }]);
@@ -70,15 +71,34 @@ const ACTIONS = {
   pan: (scene, { x, y, scale }) => canvas.animatePan({ x, y, scale, duration: 300 }),
 };
 
-/** A step's view (null: none): the scene's baseline first, so every step starts from the same state whatever was shown before. */
+const movesDoor = action => action.do === "update" && action.type === "Wall" && action.changes.ds !== undefined;
+
+/** How long to wait after a door's move: its whole swing when a later action moves the same door again, so both moves show. */
+function doorSwing(scene, action, later) {
+  if (!movesDoor(action) || !later.some(next => movesDoor(next) && next.id === action.id)) return 0;
+  const door = marked(scene, "Wall", action.id);
+  return door.ds === action.changes.ds ? 0 : (door.animation?.duration ?? 0) + 250;
+}
+
+const changesOnReload = action => action.do === "setting" && action.reload === true && game.settings.get(MODULE_ID, action.key) !== action.value;
+
+/**
+ * A step's view (null: none): the scene's baseline first, so every step starts from the same state whatever was shown
+ * before. Answers whether the step changed a setting that takes effect on reload.
+ */
 export async function showStep(scene, index) {
   const checks = readFlag(scene, FLAGS.checks);
   const setup = index === null ? [] : checks.steps[index].setup;
-  for (const action of [...checks.baseline, ...setup]) {
+  const actions = [...checks.baseline, ...setup];
+  const reload = actions.some(changesOnReload);
+  for (const [i, action] of actions.entries()) {
     const run = ACTIONS[action.do];
     if (!run) throw new Error(`unknown check action "${action.do}"`);
+    const swing = doorSwing(scene, action, actions.slice(i + 1));
     await run(scene, action);
+    if (swing) await new Promise(resolve => setTimeout(resolve, swing));
   }
+  return reload;
 }
 
 function stateRows(state) {
@@ -87,56 +107,115 @@ function stateRows(state) {
     .map(([k, v]) => el("div", { className: "pn-check-row" }, [el("span", { textContent: k }), el("b", { textContent: String(v) })]));
 }
 
+const GLYPH = { pass: "✓", fail: "✗" };
+
+/** "2b": the step's group by number and its place in the group by letter. */
+function stepLabel(checks, index) {
+  const groups = [...new Set(checks.steps.map(s => s.group))];
+  const group = checks.steps[index].group;
+  const place = checks.steps.slice(0, index).filter(s => s.group === group).length;
+  return `${groups.indexOf(group) + 1}${String.fromCharCode(97 + place)}`;
+}
+
 function stepRow(app, checks, index) {
-  const { scene } = app;
   const step = checks.steps[index];
   const result = checks.results?.[index];
-  const mark = (value, label) => {
-    const button = el("button", { type: "button", textContent: label, title: L(value === "pass" ? "Pass" : "Fail") });
-    button.classList.toggle("active", result === value);
-    button.addEventListener("click", () => scene.update({ [flagField(FLAGS.checks, `results.${index}`)]: result === value ? null : value }));
-    return button;
-  };
   const show = el("button", { type: "button", className: "pn-check-show", textContent: step.title, title: L("Show") });
   show.addEventListener("click", () => app.show(index));
   const row = el("li", { className: `pn-check-item ${result ?? ""}` }, [
-    show, mark("pass", "✓"), mark("fail", "✗"), el("p", { textContent: step.text }),
+    el("span", { className: "pn-check-mark", textContent: GLYPH[result] ?? stepLabel(checks, index), title: L(result ? (result === "pass" ? "Pass" : "Fail") : "Unanswered") }), show,
   ]);
   row.classList.toggle("current", app.at === index);
   return row;
 }
 
-function panelBody(app) {
-  const { scene } = app;
-  const checks = readFlag(scene, FLAGS.checks);
-  const notes = el("textarea", { value: checks.notes ?? "", placeholder: L("Notes"), rows: 3 });
-  notes.addEventListener("change", () => scene.update({ [flagField(FLAGS.checks, "notes")]: notes.value }));
-  const button = (label, onClick, disabled = false) => {
-    const b = el("button", { type: "button", textContent: L(label), disabled });
-    b.addEventListener("click", onClick);
+const button = (label, onClick, { disabled = false, className = "" } = {}) => {
+  const b = el("button", { type: "button", textContent: L(label), disabled, className });
+  b.addEventListener("click", onClick);
+  return b;
+};
+
+function introCard(app) {
+  return el("div", { className: "pn-check-card" }, [
+    el("h3", { textContent: L("IntroTitle") }),
+    el("ol", { className: "pn-check-how" }, ["Intro1", "Intro2", "Intro3"].map(key => el("li", { textContent: L(key) }))),
+    button("Start", () => app.show(0), { className: "pn-check-go" }),
+  ]);
+}
+
+function currentCard(app, checks) {
+  const { scene, at } = app;
+  if (at === null) return introCard(app);
+  const step = checks.steps[at];
+  const result = checks.results?.[at];
+  const last = checks.steps.length - 1;
+  const verdict = (value, label) => {
+    const b = button(label, async () => {
+      const cleared = result === value;
+      await scene.update({ [flagField(FLAGS.checks, `results.${at}`)]: cleared ? null : value });
+      if (!cleared && at < last) await app.show(at + 1);
+    }, { className: `pn-check-verdict ${value}` });
+    b.classList.toggle("active", result === value);
     return b;
   };
-  const state = el("div", { className: "pn-check-state" }, stateRows(checkState(checks)));
-  const last = checks.steps.length - 1;
-  const groups = [...new Set(checks.steps.map(s => s.group))];
-  return el("div", { className: "pn-checks" }, [
+  return el("div", { className: "pn-check-card" }, [
+    el("div", { className: "pn-check-where", textContent: `${L("Check")} ${stepLabel(checks, at)} · ${step.group}` }),
+    el("h3", { textContent: step.title }),
+    ...(step.did ? [el("div", { className: "pn-check-label", textContent: L("Did") }), el("p", { textContent: step.did })] : []),
+    el("div", { className: "pn-check-label", textContent: L("Expect") }),
+    el("p", { textContent: step.text }),
+    ...(step.you ? [el("div", { className: "pn-check-label", textContent: L("You") }), el("p", { textContent: step.you })] : []),
+    el("div", { className: "pn-check-verdicts" }, [verdict("pass", "Pass"), verdict("fail", "Fail")]),
     el("div", { className: "pn-check-nav" }, [
-      button("Previous", () => app.show(app.at - 1), !(app.at > 0)),
-      button("Next", () => app.show(app.at === null ? 0 : app.at + 1), app.at === last),
-      button("Reset", () => app.show(null)),
+      button("Previous", () => app.show(at - 1), { disabled: at === 0 }),
+      button("Again", () => app.show(at)),
+      button("Next", () => app.show(at + 1), { disabled: at === last }),
     ]),
+  ]);
+}
+
+function rail(app, checks) {
+  const groups = [...new Set(checks.steps.map(s => s.group))];
+  const answered = checks.steps.filter((s, i) => checks.results?.[i]).length;
+  return el("aside", { className: "pn-check-rail" }, [
+    el("div", { className: "pn-check-count", textContent: game.i18n.format("PENUMBRA.Checks.Count", { done: answered, total: checks.steps.length }) }),
     ...groups.map(group => el("section", {}, [
       el("h4", { textContent: group }),
       el("ul", {}, checks.steps.map((s, i) => (s.group === group ? stepRow(app, checks, i) : null)).filter(Boolean)),
     ])),
+  ]);
+}
+
+function report(app, checks) {
+  const { scene } = app;
+  const notes = el("textarea", { value: checks.notes ?? "", placeholder: L("Notes"), rows: 3 });
+  notes.addEventListener("change", () => scene.update({ [flagField(FLAGS.checks, "notes")]: notes.value }));
+  const state = el("div", { className: "pn-check-state" }, stateRows(checkState(checks)));
+  return el("footer", { className: "pn-check-report" }, [
     notes,
-    button("Copy", async () => {
-      await game.clipboard.copyPlainText(JSON.stringify(checkReport(scene)));
-      ui.notifications.info(L("Copied"));
-    }),
+    el("div", { className: "pn-check-nav" }, [
+      button("Copy", async () => {
+        await game.clipboard.copyPlainText(JSON.stringify(checkReport(scene)));
+        ui.notifications.info(L("Copied"));
+      }),
+      button("Reset", () => app.show(null)),
+    ]),
     el("details", {}, [el("summary", { textContent: L("State") }), state, button("Refresh", () => state.replaceChildren(...stateRows(checkState(checks))))]),
   ]);
 }
+
+function panelBody(app) {
+  const checks = readFlag(app.scene, FLAGS.checks);
+  return el("div", { className: "pn-checks" }, [
+    rail(app, checks),
+    el("div", { className: "pn-check-main" }, [
+      ...(app.busy ? [el("div", { className: "pn-check-busy", textContent: L("Busy") })] : []),
+      currentCard(app, checks), report(app, checks),
+    ]),
+  ]);
+}
+
+const RESUME = `${MODULE_ID}.checks.resume`;
 
 let panel = null;
 let CheckPanel = null;
@@ -147,10 +226,12 @@ function panelClass() {
       id: `${MODULE_ID}-checks`,
       classes: [`${MODULE_ID}-checks`],
       window: { title: "PENUMBRA.Checks.Title", resizable: true },
-      position: { width: 380, height: 640, top: 80, left: 120 },
+      position: { width: 820, height: 600, top: 80, left: 120 },
     };
 
     at = null;
+
+    busy = false;
 
     constructor(scene) {
       super();
@@ -162,13 +243,21 @@ function panelClass() {
     }
 
     async show(index) {
+      this.busy = true;
+      this.at = index;
+      await this.render();
       try {
-        await showStep(this.scene, index);
-        this.at = index;
+        const reload = await showStep(this.scene, index);
+        if (reload) {
+          sessionStorage.setItem(RESUME, JSON.stringify({ scene: this.scene.id, index }));
+          ui.notifications.info(L("Reloading"));
+          foundry.utils.debouncedReload();
+        }
       } catch (err) {
         console.error(`${MODULE_ID} | checks | step ${index} could not be shown`, err);
         ui.notifications.error(`${L("ShowFailed")} ${err.message}`);
       }
+      this.busy = false;
       await this.render();
     }
 
@@ -178,10 +267,11 @@ function panelClass() {
 
     _replaceHTML(result, content) {
       const open = content.querySelector("details")?.open;
-      const scroll = content.scrollTop;
+      const PANES = [".pn-check-rail", ".pn-check-main"];
+      const scroll = PANES.map(pane => content.querySelector(pane)?.scrollTop ?? 0);
       content.replaceChildren(result);
       if (open) result.querySelector("details").open = true;
-      content.scrollTop = scroll;
+      PANES.forEach((pane, i) => { result.querySelector(pane).scrollTop = scroll[i]; });
     }
   };
   return CheckPanel;
@@ -199,6 +289,9 @@ async function sync() {
   if (!bound || panel) return;
   panel = new (panelClass())(scene);
   await panel.render({ force: true });
+  const resume = JSON.parse(sessionStorage.getItem(RESUME));
+  sessionStorage.removeItem(RESUME);
+  if (resume && resume.scene === scene.id) await panel.show(resume.index);
 }
 
 export function registerCheckPanel() {
