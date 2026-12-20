@@ -1110,18 +1110,7 @@ void main() {
 }"
 `;
 
-exports[`the injectors, each on its own > projectSource > GLSL 300 es with no out declaration 1`] = `
-"#version 300 es
-precision mediump float;
-in vec2 vUvs;
-uniform float pnProjOn;
-uniform vec4 pnProjA;
-uniform vec2 pnProjB;
-vec2 pnUvs;
-
-void main() {
-  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; }"
-`;
+exports[`the injectors, each on its own > projectSource > GLSL 300 es with no out declaration 1`] = `"the source as given"`;
 
 exports[`the injectors, each on its own > projectSource > GLSL 300 es, a qualified declaration and output 1`] = `
 "#version 300 es
@@ -1144,17 +1133,7 @@ void main() {
 }"
 `;
 
-exports[`the injectors, each on its own > projectSource > main() never closes 1`] = `
-"precision mediump float;
-varying vec2 vUvs;
-uniform float pnProjOn;
-uniform vec4 pnProjA;
-uniform vec2 pnProjB;
-vec2 pnUvs;
-
-void main() {
-  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; gl_FragColor = vec4(1.0);"
-`;
+exports[`the injectors, each on its own > projectSource > main() never closes 1`] = `"the source as given"`;
 
 exports[`the injectors, each on its own > projectSource > no main() 1`] = `"the source as given"`;
 
@@ -1246,18 +1225,7 @@ void main() {
   pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; fragColor = vec4(1.0); }"
 `;
 
-exports[`the injectors, each on its own > projectUvs > GLSL 300 es with no out declaration 1`] = `
-"#version 300 es
-precision mediump float;
-in vec2 vUvs;
-uniform float pnProjOn;
-uniform vec4 pnProjA;
-uniform vec2 pnProjB;
-vec2 pnUvs;
-
-void main() {
-  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; }"
-`;
+exports[`the injectors, each on its own > projectUvs > GLSL 300 es with no out declaration 1`] = `"the source as given"`;
 
 exports[`the injectors, each on its own > projectUvs > GLSL 300 es, a qualified declaration and output 1`] = `
 "#version 300 es
@@ -1273,17 +1241,7 @@ void main() {
   pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; outColor = vec4(1.0); }"
 `;
 
-exports[`the injectors, each on its own > projectUvs > main() never closes 1`] = `
-"precision mediump float;
-varying vec2 vUvs;
-uniform float pnProjOn;
-uniform vec4 pnProjA;
-uniform vec2 pnProjB;
-vec2 pnUvs;
-
-void main() {
-  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; gl_FragColor = vec4(1.0);"
-`;
+exports[`the injectors, each on its own > projectUvs > main() never closes 1`] = `"the source as given"`;
 
 exports[`the injectors, each on its own > projectUvs > no main() 1`] = `"the source as given"`;
 

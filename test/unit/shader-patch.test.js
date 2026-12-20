@@ -87,7 +87,7 @@ describe("the injectors, each on its own", () => {
     const needsAll = ["GLSL 300 es with no out declaration", "vUvs named but never declared", "no vUvs", "no main()", "main() never closes", "no source"];
     expect(refused("injectMask")).toStrictEqual(needsAll);
     expect(refused("injectSpot")).toStrictEqual(needsAll);
-    expect(refused("projectUvs")).toStrictEqual(["vUvs named but never declared", "no vUvs", "no main()", "no source"]);
+    expect(refused("projectUvs")).toStrictEqual(needsAll);
     expect(refused("injectGobo")).toStrictEqual(needsAll);
     for (const label of refused("injectMask")) expect(m.injectMask(SOURCES[label]), label).toBeNull();
     for (const label of refused("injectSpot")) expect(m.spot.injectSpot(SOURCES[label]), label).toBeNull();

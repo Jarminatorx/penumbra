@@ -58,28 +58,25 @@ export const GOBO_UNIFORMS = () => {
   return u;
 };
 
-const DECL = /\b(?:varying|in)\s+(?:(?:highp|mediump|lowp)\s+)?vec2\s+vUvs\s*;/;
-
-/** Foundry's fragment source with its vUvs projected (unchanged if it doesn't look as expected). */
-export function projectUvs(src) {
-  if (typeof src !== "string" || src.includes("pnUvs")) return src;
-  const m = src.match(DECL);
-  if (!m) return src;
-  const at = m.index + m[0].length;
-  // Penumbra's own patches (Soft Shadows' mask, the spot's cone) may already be in when this runs (a
-  // parent class patched first): their calls keep the real position, or the shadows would move with the pattern.
-  let rest = src.slice(at).replace(/\bvUvs\b/g, "pnUvs").replace(/\b(penumbra\w*)\(\s*pnUvs\s*(?=[,)])/g, "$1(vUvs");
-  const mainIdx = rest.search(/void\s+main\s*\(\s*(?:void)?\s*\)\s*\{/);
-  if (mainIdx < 0) return src;
-  const open = rest.indexOf("{", mainIdx) + 1;
-  rest = `${rest.slice(0, open)}\n  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;${rest.slice(open)}`;
-  return `${src.slice(0, at)}
+export const PROJECTION_PATCH = registerPatch({
+  id: "projection",
+  uniforms: () => ({ pnProjOn: 0, pnProjA: new Float32Array([1, 0, 0, 1]), pnProjB: new Float32Array([0, 0]) }),
+  transform(src, { declEnd }) {
+    // Penumbra's own patches (Soft Shadows' mask, the spot's cone) may already be in when this runs (a
+    // parent class patched first): their calls keep the real position, or the shadows would move with the pattern.
+    let rest = src.slice(declEnd).replace(/\bvUvs\b/g, "pnUvs").replace(/\b(penumbra\w*)\(\s*pnUvs\s*(?=[,)])/g, "$1(vUvs");
+    const open = rest.indexOf("{", rest.search(/void\s+main\s*\(\s*(?:void)?\s*\)\s*\{/)) + 1;
+    rest = `${rest.slice(0, open)}\n  pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;${rest.slice(open)}`;
+    return `${src.slice(0, declEnd)}
 uniform float pnProjOn;
 uniform vec4 pnProjA;
 uniform vec2 pnProjB;
 vec2 pnUvs;
 ${rest}`;
-}
+  }
+});
+
+export const projectUvs = src => (typeof src === "string" && !src.includes("pnUvs") ? patchSource(src, [PROJECTION_PATCH]) ?? src : src);
 
 /**
  * pnGoboRead in this shader's GLSL: textureGrad (ES 3) from the untiled coordinates, else a plain read.
