@@ -1,7 +1,8 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { test, expect } from 'foundry-test';
 
 const SCENE = 'Penumbra – Bounce check';
+const PACK_SCENE = 'pnBounceCheck001';
 
 test.afterEach(async ({ gmPage }) => {
   await gmPage.evaluate(async (name) => {
@@ -68,5 +69,31 @@ test('the Bounce check scene builds and its panel sets the scene up for each che
       await gmPage.screenshot({ path: `${process.env.PENUMBRA_SHOTS}/check-${title.replaceAll(/\W+/g, '-')}.png`, clip: { x: 470, y: 200, width: 500, height: 500 } });
     }
   }
+  // PENUMBRA_EXPORT=1 writes the scene the macro built as the compendium's source; `npm run build` compiles it.
+  if (process.env.PENUMBRA_EXPORT) {
+    const data = await gmPage.evaluate(([id, PACK_SCENE]) => {
+      const scene = game.scenes.get(id).toObject();
+      delete scene.flags.penumbra.checks.results;
+      delete scene.flags.penumbra.checks.notes;
+      return { ...scene, _id: PACK_SCENE, _key: `!scenes!${PACK_SCENE}`, active: false, navigation: false, folder: null };
+    }, [made.scene, PACK_SCENE]);
+    // The pack compiler stores each embedded document under its own key.
+    for (const [field, value] of Object.entries(data)) {
+      if (!Array.isArray(value) || !value[0]?._id) continue;
+      for (const doc of value) doc._key = `!scenes.${field}!${PACK_SCENE}.${doc._id}`;
+    }
+    writeFileSync(new URL('../../packs/_source/check-scenes/bounce-check.json', import.meta.url), `${JSON.stringify(data, null, 2)}\n`);
+  }
   expect(errors).toEqual([]);
+});
+
+test('the check scene imports from the compendium with its panel', async ({ gmPage }) => {
+  const imported = await gmPage.evaluate(async (id) => {
+    const pack = game.packs.get('penumbra.check-scenes');
+    const scene = await game.scenes.importFromCompendium(pack, id);
+    await scene.view();
+    return { name: scene.name, walls: scene.walls.size, lights: scene.lights.size, tokens: scene.tokens.size, steps: scene.flags.penumbra.checks.steps.length };
+  }, PACK_SCENE);
+  expect(imported).toEqual({ name: SCENE, walls: 43, lights: 4, tokens: 9, steps: 19 });
+  await expect(gmPage.locator('#penumbra-checks .pn-check-item')).toHaveCount(19);
 });

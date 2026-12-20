@@ -24,6 +24,14 @@
   "styles": [
     "styles/penumbra.css"
   ],
+  "packs": [
+    {
+      "name": "check-scenes",
+      "label": "Penumbra Check Scenes",
+      "path": "packs/check-scenes",
+      "type": "Scene"
+    }
+  ],
   "languages": [
     {
       "lang": "en",
