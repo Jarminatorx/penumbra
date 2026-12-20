@@ -14,30 +14,15 @@
  *                area, rect = the scene.
  */
 
+import { FLAGS } from "./flag-schema.js";
+
 /** The three kinds of particle, in the order they appear on the sheet. */
 export const ELEMENTS = ["rays", "motes", "mist"];
 
 /** Falloff curves (shader codes). */
 export const FALLOFF = { constant: 0, linear: 1, smooth: 2, quadratic: 3, inverse: 4, inverseSquare: 5 };
 
-/** Per-element settings: brightness 0–5, density 0–3, scale 0.1–8, drift 0–10. Density = how many, scale = how big. */
-const ELEMENT_DEFAULTS = {
-  rays: { brightness: 1, density: 0.5, scale: 1, drift: 1 },
-  motes: { brightness: 0.8, density: 0.5, scale: 1, drift: 1 },
-  mist: { brightness: 0.7, density: 0.5, scale: 1, drift: 1 }
-};
-
-/** Per-light settings (flags.penumbra.volumes). */
-export const DEFAULTS = {
-  enabled: null,          // null = the world default (setting defaultOn)
-  brightness: 1,          // overall, 0–3
-  falloff: "quadratic",   // see FALLOFF
-  distance: null,         // scene units; null = auto (point: its radius; spotlight: twice the beam)
-  sourceBlur: 0.5,        // grid units: rays soften to an even glow within this radius of the light
-  sourceGlow: 0.5,        // a soft hot spot at the light (0 = off)
-  fan: 2,                 // directional: degrees the rays spread across the scene (0 = parallel)
-  ...structuredClone(ELEMENT_DEFAULTS)
-};
+const DEFAULTS = FLAGS.volumes.defaults;
 
 const LIMITS = { brightness: [0, 5], density: [0, 3], scale: [0.02, 8], drift: [0, 10] };
 
@@ -82,7 +67,7 @@ export function normalizeVolume(flags, defaultOn = false) {
     const raw = f[key];
     const legacy = typeof raw === "number" || typeof raw === "string";
     const e = raw && typeof raw === "object" ? raw : {};
-    const d = ELEMENT_DEFAULTS[key];
+    const d = DEFAULTS[key];
     const el = {
       brightness: legacy ? num(raw, d.brightness / 2) * 2 : num(e.brightness, d.brightness),
       density: num(e.density, d.density),

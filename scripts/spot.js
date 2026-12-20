@@ -49,7 +49,9 @@
  */
 
 import { spotGeometry, clipConvex } from "./core/spot-geometry.js";
-import { MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, pairedNumber, renamedFor, visualized, stashRadius, restoreRadius, debugOn, quality, dropLightSource } from "./shared.js";
+import { FLAGS } from "./core/flag-schema.js";
+import { flagChanged, flagData, flagField, ownFlags, readFlag } from "./host/flags.js";
+import { MODULE_ID, makeLogger, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, pairedNumber, renamedFor, visualized, stashRadius, restoreRadius, debugOn, quality, dropLightSource } from "./shared.js";
 import { within, worldPos, lightHandles, peelLight, unpeelLight, placeIcon, removeIcon } from "./carrier.js";
 import { projectSource, projMap, poolFrame, isAnimated, PROJ_UNIFORMS } from "./projection.js";
 import { goboValues, zoomFrame, slideFrame } from "./gobo.js";
@@ -57,20 +59,9 @@ import { lampOffset, aimFor, hasMotion } from "./motion.js";
 import { followOf } from "./follow.js";
 
 const FEATURE = "spot";
-const LEGACY_ID = LEGACY_IDS.spot;
-const FLAG_KEY = "spot";
 const S = k => `${FEATURE}.${k}`;
 
-/** Beam settings stored on the source light (flags.penumbra.spot). */
-export const BEAM_DEFAULTS = {
-  cone: 30,          // full cone angle, degrees
-  penumbra: 6,       // degrees outside (+) or inside (−) the cone edge
-  dropoff: 2,        // cos^dropoff towards the edge (0 = flat)
-  falloff: 0.5,      // 0 = even pool, 1 = physical (near side brighter)
-  range: 300,        // scene units from the point below the light
-  pool: "bright",    // legacy: "bright" | "dim" (read when `dim` isn't set)
-  dim: null          // true: the pool counts as dim light (game rules: vision, stealth); null = from `pool`
-};
+const BEAM_DEFAULTS = FLAGS.spot.defaults;
 
 /** A spotlight's name before a rename (preUpdate → update), by id. */
 const oldNames = new Map();
@@ -109,7 +100,7 @@ const L = key => game.i18n.localize(`PENUMBRA.Spot.${key}`);
 
 /** The spot flags object, or null (merged module first, then the standalone module's). */
 export function spotFlags(doc) {
-  return readFlag(doc, FLAG_KEY, LEGACY_ID) ?? null;
+  return readFlag(doc, FLAGS.spot) ?? null;
 }
 export const isSource = doc => spotFlags(doc)?.role === "source";
 export const isTarget = doc => spotFlags(doc)?.role === "target";
@@ -853,8 +844,7 @@ function installHooks() {
       if (moved) reaimFor(doc.id);
     }
     // Flags-only updates (beam settings, re-linking, conversion) don't re-initialize the light.
-    if ((foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.${FLAG_KEY}`)
-      || foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.-=${FLAG_KEY}`)) && doc.object) {
+    if (flagChanged(changes, FLAGS.spot) && doc.object) {
       doc.object.initializeLightSource();
       // A light that became (or stopped being) a spotlight part: redraw its controls.
       if (isSpotPart(doc)) peelAmbientLight(doc.object);
@@ -1030,7 +1020,7 @@ function targetData(id, x, y, elevation, unit, name = L("TargetName")) {
     _id: id, name, x, y, elevation, walls: false, vision: false,
     // Non-zero radius so the placeable has a normal size; it emits nothing.
     config: { bright: 0, dim: unit },
-    flags: { [MODULE_ID]: { [FLAG_KEY]: { role: "target" } } }
+    flags: flagData({ [FLAGS.spot.key]: { role: "target" } })
   };
 }
 
@@ -1065,7 +1055,7 @@ async function createSpotlight(options = {}) {
   const docs = [
     {
       _id: sourceId, name: sourceName, x: sx, y: sy, elevation: sz, walls: true, vision: false, config,
-      flags: { [MODULE_ID]: { [FLAG_KEY]: { role: "source", targetId, ...beamFrom(options) } } }
+      flags: flagData({ [FLAGS.spot.key]: { role: "source", targetId, ...beamFrom(options) } })
     },
     targetData(targetId, tx, ty, tz, unit, targetName)
   ];
@@ -1087,7 +1077,7 @@ export async function makeSpotlight(lightDoc, options = {}) {
   const g = canvas.dimensions?.size ?? 100;
   const unit = Number(scene?.grid?.distance) || 5;
   // Was it a spotlight before? Its beam, and its target where it was (relative to the light), come back.
-  const kept = doc.flags?.[MODULE_ID]?.[KEPT_KEY] ?? null;
+  const kept = readFlag(doc, FLAGS.spotKept) ?? null;
   const floor = options.targetElevation ?? kept?.target?.elevation ?? 0;
   const tx = options.targetX ?? (kept?.target ? doc.x + kept.target.dx : doc.x + 2 * g);
   const ty = options.targetY ?? (kept?.target ? doc.y + kept.target.dy : doc.y);
@@ -1100,15 +1090,15 @@ export async function makeSpotlight(lightDoc, options = {}) {
   if (name) { n = pairedNumber(scene, [L("SourceName"), L("TargetName")], numOf(name)); name = `${L("SourceName")} (${n})`; }
   else n = pairedNumber(scene, [L("TargetName")], numOf(doc.name));
   const target = targetData(targetId, Math.round(tx), Math.round(ty), floor, unit, `${L("TargetName")} (${n})`);
-  if (kept?.target?.follow) target.flags[MODULE_ID].follow = typeof kept.target.follow === "string" ? { token: kept.target.follow, dx: 0, dy: 0, dz: 0 } : kept.target.follow;
+  if (kept?.target?.follow) target.flags = flagData({ ...ownFlags(target), [FLAGS.follow.key]: typeof kept.target.follow === "string" ? { token: kept.target.follow, dx: 0, dy: 0, dz: 0 } : kept.target.follow });
   await createLights(scene, [target]);
   const elevation = kept ? (Number(doc.elevation) || 0) : Math.max(Number(doc.elevation) || 0, floor + 6 * unit);
   await doc.update({
     elevation,
     ...(name ? { name } : {}),
     ...stashRadius(doc),
-    [flagField(FLAG_KEY)]: { role: "source", targetId, ...beamFrom({ ...(kept?.beam ?? {}), ...options }) },
-    ...(kept ? { [flagField(KEPT_KEY)]: null } : {})
+    [flagField(FLAGS.spot)]: { role: "source", targetId, ...beamFrom({ ...(kept?.beam ?? {}), ...options }) },
+    ...(kept ? { [flagField(FLAGS.spotKept)]: null } : {})
   });
   return scene.lights.get(targetId) ?? null;
 }
@@ -1119,7 +1109,6 @@ export async function makeSpotlight(lightDoc, options = {}) {
  * (the target's place relative to the light), so turning it back into a
  * spotlight restores its beam and puts its target back.
  */
-const KEPT_KEY = "spotKept";
 
 /**
  * Turn a spotlight back into an ordinary light: its spot flags become null
@@ -1140,7 +1129,7 @@ export async function makeOrdinary(lightDoc) {
     target: t ? { dx: t.x - doc.x, dy: t.y - doc.y, elevation: Number(t.elevation) || 0, follow: followOf(t) ? (({ legacy, ...f }) => f)(followOf(t)) : null } : null
   };
   const name = renamedFor(doc, "point");
-  await doc.update({ ...(name ? { name } : {}), ...restoreRadius(doc), [flagField(FLAG_KEY)]: null, [flagField(KEPT_KEY)]: kept });
+  await doc.update({ ...(name ? { name } : {}), ...restoreRadius(doc), [flagField(FLAGS.spot)]: null, [flagField(FLAGS.spotKept)]: kept });
   deleteTargetIfUnused(doc.parent, targetId, doc.id);
 }
 
@@ -1273,7 +1262,7 @@ export function buildSheetSection(doc, ui) {
   fieldset.className = "pn-section pn-spot";
   fieldset.dataset.pnKey = "pn:spot";
   const cfg = beamConfig(doc);
-  const name = key => flagField(`${FLAG_KEY}.${key}`);
+  const name = key => flagField(FLAGS.spot, key);
   const units = canvas.scene?.grid?.units || "";
   fieldset.innerHTML = `<legend><i class="penumbra-icon penumbra-icon-spot pn-icon"></i>${L("Section")}</legend>
     <input type="hidden" name="${name("role")}" value="source">
@@ -1371,7 +1360,7 @@ export function ready() {
     setTarget: (source, target) => {
       const doc = source?.document ?? source;
       // The whole object, so a light still on the standalone module's flags keeps its role.
-      return doc.update({ [flagField(FLAG_KEY)]: { ...(spotFlags(doc) ?? {}), targetId: (target?.document ?? target)?.id ?? target } });
+      return doc.update({ [flagField(FLAGS.spot)]: { ...(spotFlags(doc) ?? {}), targetId: (target?.document ?? target)?.id ?? target } });
     },
     /** Print and return shader diagnostics for the selected (or first) spotlight. */
     diagnose

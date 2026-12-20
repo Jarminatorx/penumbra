@@ -22,6 +22,8 @@
  */
 
 import { MODULE_ID, lightKind, errorOnce } from "./shared.js";
+import { FLAGS } from "./core/flag-schema.js";
+import { clearFlag, flagField, flagPrefix, ownFlags, readFlag } from "./host/flags.js";
 import { exampleUuid } from "./macros.js";
 
 const DIR = "penumbra-presets";
@@ -95,18 +97,18 @@ export const BUILTINS = [
 const clone = o => (o === undefined ? undefined : JSON.parse(JSON.stringify(o ?? null)));
 const without = (o, keys) => { if (!o || typeof o !== "object") return o ?? null; const out = { ...o }; for (const k of keys) delete out[k]; return out; };
 /** Penumbra's per-light flags a preset carries (besides spot / directional). */
-const FEATURE_FLAGS = ["shadows", "volumes", "bounce", "macro", "gobo", "motion"];
+const FEATURE_FLAGS = [FLAGS.shadows, FLAGS.volumes, FLAGS.bounce, FLAGS.macro, FLAGS.gobo, FLAGS.motion];
 
 /** A light as a preset (everything but where it is, its name and a spotlight's target). */
 export function capture(doc, name) {
   const src = typeof doc.toObject === "function" ? doc.toObject() : clone(doc._source ?? doc);
   const kind = lightKind(doc);
-  const f = src.flags?.[MODULE_ID] ?? {};
+  const f = ownFlags(src);
   const flags = {};
-  for (const k of FEATURE_FLAGS) flags[k] = clone(f[k] ?? null);
-  if (kind === "spot") flags.spot = without(clone(f.spot), ["role", "targetId"]);
+  for (const { key } of FEATURE_FLAGS) flags[key] = clone(f[key] ?? null);
+  if (kind === "spot") flags.spot = without(clone(f[FLAGS.spot.key]), ["role", "targetId"]);
   if (flags.spot?.sweep) flags.spot.sweep = without(flags.spot.sweep, ["epoch"]);
-  if (kind === "directional") flags.directional = without(clone(f.directional), ["epoch", "worldEpoch"]);
+  if (kind === "directional") flags.directional = without(clone(f[FLAGS.directional.key]), ["epoch", "worldEpoch"]);
   if (flags.motion) for (const [k, v] of Object.entries(flags.motion)) flags.motion[k] = v ? without(v, ["epoch"]) : null;
   return { name, kind: kind === "target" ? "point" : kind, config: clone(src.config ?? {}), walls: src.walls, vision: src.vision, flags };
 }
@@ -138,19 +140,19 @@ export function presetConfig(preset, gridDistance = canvas?.dimensions?.distance
 export async function applyPreset(doc, preset, { convert, available = () => true } = {}) {
   const want = preset.kind ?? "point";
   if (want !== lightKind(doc) && available(want) && convert) await convert(doc, want);
-  const f = doc.flags?.[MODULE_ID] ?? {};
-  for (const k of FEATURE_FLAGS) if (f[k] !== undefined) await doc.unsetFlag(MODULE_ID, k);
-  const update = { config: presetConfig(preset), [`flags.${MODULE_ID}.preset`]: preset.name };
+  const f = ownFlags(doc);
+  for (const flag of FEATURE_FLAGS) if (f[flag.key] !== undefined) await clearFlag(doc, flag);
+  const update = { config: presetConfig(preset), [flagField(FLAGS.preset)]: preset.name };
   if (typeof preset.walls === "boolean") update.walls = preset.walls;
   if (typeof preset.vision === "boolean") update.vision = preset.vision;
-  for (const k of FEATURE_FLAGS) if (preset.flags?.[k]) update[`flags.${MODULE_ID}.${k}`] = clone(preset.flags[k]);
+  for (const flag of FEATURE_FLAGS) if (preset.flags?.[flag.key]) update[flagField(flag)] = clone(preset.flags[flag.key]);
   // A built-in's example macro in the Macro slot (it switches the moving part on / off).
   if (preset.macro) {
-    try { const uuid = await exampleUuid(preset.macro); if (uuid) update[`flags.${MODULE_ID}.macro`] = uuid; }
+    try { const uuid = await exampleUuid(preset.macro); if (uuid) update[flagField(FLAGS.macro)] = uuid; }
     catch (err) { console.error(`${MODULE_ID} | presets | example macro ${preset.macro}`, err); }
   }
   // Motions start now (motion.js).
-  const motion = update[`flags.${MODULE_ID}.motion`];
+  const motion = update[flagField(FLAGS.motion)];
   if (motion) for (const v of Object.values(motion)) if (v && typeof v === "object") v.epoch = Date.now();
   const kind = lightKind(doc);
   // Spotlights and directional lights size themselves (pool, whole scene): their radius isn't the preset's.
@@ -158,12 +160,12 @@ export async function applyPreset(doc, preset, { convert, available = () => true
   if (kind === "spot") {
     const spot = without(clone(preset.flags?.spot ?? {}), ["role", "targetId"]);
     spot.sweep = spot.sweep?.speed ? { speed: Number(spot.sweep.speed), epoch: Date.now() } : null;
-    for (const [k, v] of Object.entries(spot)) update[`flags.${MODULE_ID}.spot.${k}`] = v;
+    for (const [k, v] of Object.entries(spot)) update[flagField(FLAGS.spot, k)] = v;
   }
   if (kind === "directional" && preset.flags?.directional) {
-    for (const [k, v] of Object.entries(without(clone(preset.flags.directional), ["epoch", "worldEpoch"]))) update[`flags.${MODULE_ID}.directional.${k}`] = v;
-    update[`flags.${MODULE_ID}.directional.epoch`] = Date.now();
-    update[`flags.${MODULE_ID}.directional.worldEpoch`] = game.time?.worldTime ?? 0;
+    for (const [k, v] of Object.entries(without(clone(preset.flags.directional), ["epoch", "worldEpoch"]))) update[flagField(FLAGS.directional, k)] = v;
+    update[flagField(FLAGS.directional, "epoch")] = Date.now();
+    update[flagField(FLAGS.directional, "worldEpoch")] = game.time?.worldTime ?? 0;
   }
   await doc.update(update);
 }
@@ -171,6 +173,8 @@ export async function applyPreset(doc, preset, { convert, available = () => true
 /* -------------------------------------------- */
 /*  One field of a preset (the field menu)      */
 /* -------------------------------------------- */
+
+const FIELD_FLAGS = [FLAGS.shadows, FLAGS.volumes, FLAGS.bounce, FLAGS.spot, FLAGS.directional, FLAGS.gobo].map(flag => flag.key);
 
 /**
  * Where a light sheet field lives in a preset: "config.dim" → ["config", "dim"],
@@ -180,11 +184,11 @@ export async function applyPreset(doc, preset, { convert, available = () => true
 export function presetPath(field) {
   if (field.startsWith("config.")) return field.split(".");
   if (field === "walls" || field === "vision") return [field];
-  const pre = `flags.${MODULE_ID}.`;
+  const pre = flagPrefix();
   if (!field.startsWith(pre)) return null;
   const rest = field.slice(pre.length).split(".");
-  if (!["shadows", "volumes", "bounce", "spot", "directional", "gobo"].includes(rest[0])) return null;
-  if ((rest[0] === "spot" && ["role", "targetId", "follow", "sweep"].includes(rest[1])) || (rest[0] === "directional" && /epoch/i.test(rest[1] ?? ""))) return null;
+  if (!FIELD_FLAGS.includes(rest[0])) return null;
+  if ((rest[0] === FLAGS.spot.key && ["role", "targetId", "follow", "sweep"].includes(rest[1])) || (rest[0] === FLAGS.directional.key && /epoch/i.test(rest[1] ?? ""))) return null;
   return ["flags", ...rest];
 }
 const dig = (o, path) => path.reduce((a, k) => (a == null ? undefined : a[k]), o);
@@ -306,7 +310,7 @@ export function buildRow(doc, opts = {}) {
   row.className = "pn-preset-row";
   const btn = (cls, icon, tip) => `<button type="button" class="pn-icon-btn ${cls}" data-tooltip="${esc(L(tip))}" aria-label="${esc(L(tip))}"><i class="${icon}"></i></button>`;
   row.innerHTML = `<span class="pn-type-label">${L("Label")}</span>
-    <select class="pn-preset-select" aria-label="${esc(L("Label"))}"><option value="">${esc(doc.flags?.[MODULE_ID]?.preset ? F("Last", { name: doc.flags[MODULE_ID].preset }) : L("Choose"))}</option></select>
+    <select class="pn-preset-select" aria-label="${esc(L("Label"))}"><option value="">${esc(readFlag(doc, FLAGS.preset) ? F("Last", { name: readFlag(doc, FLAGS.preset) }) : L("Choose"))}</option></select>
     ${btn("pn-preset-save", "fa-solid fa-floppy-disk", "SaveHint")}${btn("pn-preset-delete", "fa-solid fa-trash", "DeleteHint")}${btn("pn-preset-import", "fa-solid fa-file-import", "ImportHint")}${btn("pn-preset-export", "fa-solid fa-file-export", "ExportHint")}`;
   const select = row.querySelector("select");
   const fill = async () => {
@@ -338,10 +342,10 @@ export function buildRow(doc, opts = {}) {
   select.addEventListener("input", ev => ev.stopPropagation());
 
   row.querySelector(".pn-preset-save").addEventListener("click", async () => {
-    const name = await askName(doc.flags?.[MODULE_ID]?.preset ?? doc.name ?? "");
+    const name = await askName(readFlag(doc, FLAGS.preset) ?? doc.name ?? "");
     if (!name) return;
     if (BUILTINS.some(p => p.name === name)) return ui.notifications?.warn(L("BuiltinName"));
-    try { await storePresets([capture(doc, name)]); await doc.update({ [`flags.${MODULE_ID}.preset`]: name }); ui.notifications?.info(F("Saved", { name })); opts.rerender?.(); }
+    try { await storePresets([capture(doc, name)]); await doc.update({ [flagField(FLAGS.preset)]: name }); ui.notifications?.info(F("Saved", { name })); opts.rerender?.(); }
     catch (err) { console.error(`${MODULE_ID} | presets | save failed`, err); ui.notifications?.error(L("SaveError")); }
   });
   row.querySelector(".pn-preset-delete").addEventListener("click", async () => {

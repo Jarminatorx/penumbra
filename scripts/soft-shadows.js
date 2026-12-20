@@ -49,17 +49,18 @@ import * as exposure from "./exposure.js";
 import { edgeBounds, lightEdgeBounds, lightHeights, tokenHeight as tokenHeightOf, onDefaultWallHeightChanged } from "./host/heights.js";
 import { wallEpoch, isDynamicEdge, pruneEdgeMotion } from "./host/edge-clock.js";
 import { wallDocumentOf } from "./host/canvas.js";
+import { FLAGS } from "./core/flag-schema.js";
+import { flagChanged, flagField, readFlag } from "./host/flags.js";
 import {
   buildWallGraph, locateLight, buildBuffers, buildHullBuffers, injectMask, segDist, stableMaskRect, FINITE_STEPS, splitAtCrossings,
   WEDGE_VERT, WEDGE_VERT_HULL, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
 } from "./core/soft-geometry.js";
 import {
-  MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, visualized, quality, debugOn, lightBlend, makeCompanion, placeCompanion, brightnessScale, applyFilterLevel, luminosityOf, spanCover, destroyOnce, errorOnce
+  MODULE_ID, makeLogger, wrapPath, pxPerUnit, softHooks, lightKind, visualized, quality, debugOn, lightBlend, makeCompanion, placeCompanion, brightnessScale, applyFilterLevel, luminosityOf, spanCover, destroyOnce, errorOnce
 } from "./shared.js";
 export { spanCover };
 
 const FEATURE = "softShadows";
-const LEGACY_ID = LEGACY_IDS.softShadows;
 const KEY = Symbol(`${MODULE_ID}.${FEATURE}`);
 const CLASS_PATH = "foundry.canvas.sources.PointLightSource";
 /** Full setting key for this feature. */
@@ -309,7 +310,7 @@ export function spotOutlines(layer) {
   for (const lamp of layer?.placeables ?? []) {
     const doc = lamp.document;
     if (!doc || lightKind(doc) !== "spot") continue;
-    const targetId = readFlag(doc, "spot")?.targetId;
+    const targetId = readFlag(doc, FLAGS.spot, { legacy: false })?.targetId;
     const target = targetId ? layer.get?.(targetId) ?? (layer.placeables ?? []).find(l => l.document?.id === targetId) : null;
     const copy = previewOf.get(doc.id);
     const shown = lamp.controlled || !!copy || !!target?.controlled || previewOf.has(targetId);
@@ -378,7 +379,7 @@ function installHooks() {
   // Flag-only updates don't re-initialize lights on their own.
   for (const hook of ["updateAmbientLight", "updateToken"]) {
     Hooks.on(hook, (doc, changes) => {
-      if (foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.${FLAG_KEY}`)) refreshLights();
+      if (flagChanged(changes, FLAGS.shadows, { removal: false })) refreshLights();
     });
   }
 
@@ -453,7 +454,6 @@ function onSettingsInput(event) {
  * Lights with soft shadows off behave exactly as in core Foundry; in the
  * a viewer sees them lit inside their own (hard) shape.
  */
-const FLAG_KEY = "shadows";
 
 /** Unsaved values from an open light / token sheet (live preview), by document uuid. */
 const sheetPreview = new Map();
@@ -464,7 +464,7 @@ function lightDocument(source) {
 }
 
 /** The stored per-light flags (merged module first, then the standalone module's). */
-const storedFlags = doc => readFlag(doc, FLAG_KEY, LEGACY_ID) ?? null;
+const storedFlags = doc => readFlag(doc, FLAGS.shadows) ?? null;
 
 /** True for lights whose bulb size is an angle (directional): the class says so, or the document is one. */
 function angularSize(source) {
@@ -538,10 +538,10 @@ export function buildSheetSection(doc, ui) {
   fieldset.innerHTML = `
     <legend><i class="fa-solid fa-circle-half-stroke pn-icon"></i>${L("Legend")}</legend>
     <div class="pn-grid">
-      ${ui.row(L("Mode"), L("ModeHint"), ui.select(flagField(`${FLAG_KEY}.mode`), f.mode === "off" ? "off" : "default",
+      ${ui.row(L("Mode"), L("ModeHint"), ui.select(flagField(FLAGS.shadows, "mode"), f.mode === "off" ? "off" : "default",
         [["default", L("On")], ["off", L("Off")]]))}
-      ${ui.row(size.label, size.hint, ui.range(flagField(`${FLAG_KEY}.${sizeKey}`), val(sizeVal), 0, size.max, size.step, size.unit, { placeholder: size.placeholder }), { cls: "pn-needs-on" })}
-      ${ui.row(L("Tint"), L("TintHint"), tintField(flagField(`${FLAG_KEY}.tint`), tintOf(f.tint), L("TintNone")), { cls: "pn-tint-row" })}
+      ${ui.row(size.label, size.hint, ui.range(flagField(FLAGS.shadows, sizeKey), val(sizeVal), 0, size.max, size.step, size.unit, { placeholder: size.placeholder }), { cls: "pn-needs-on" })}
+      ${ui.row(L("Tint"), L("TintHint"), tintField(flagField(FLAGS.shadows, "tint"), tintOf(f.tint), L("TintNone")), { cls: "pn-tint-row" })}
     </div>
     <p class="pn-note pn-cone-note" hidden><i class="fa-solid fa-circle-info"></i>${L("ConeNote")}</p>`;
 
@@ -558,7 +558,7 @@ export function buildSheetSection(doc, ui) {
     refreshLights();
   };
   // The Shadow Tint field: the light sheet moves it to Light Appearance (0.52.2), so it's watched where it is.
-  const tintRow = fieldset.querySelector(`[name="${flagField(`${FLAG_KEY}.tint`)}"]`);
+  const tintRow = fieldset.querySelector(`[name="${flagField(FLAGS.shadows, "tint")}"]`);
   // 0.52.1: also once the event is done, so a colour picker's own value (set after its swatch's event) is read.
   const onEditSoon = () => { onEdit(); setTimeout(onEdit, 0); };
   fieldset.addEventListener("input", onEditSoon);
@@ -588,7 +588,7 @@ export function setSheetPreview(doc, on) {
 
 /** Read our fields from a sheet section (for the live preview). */
 function readSheet(root, tintRow = null) {
-  const get = k => root.querySelector(`[name="${flagField(`${FLAG_KEY}.${k}`)}"]`) ?? (k === "tint" ? tintRow : null);
+  const get = k => root.querySelector(`[name="${flagField(FLAGS.shadows, k)}"]`) ?? (k === "tint" ? tintRow : null);
   const num = el => (el && el.value !== "" && Number.isFinite(Number(el.value)) ? Number(el.value) : null);
   // Shadow Tint: core's <color-picker> (its own value; else its text box, else its swatch) or the plain text box.
   const tintEl = get("tint");

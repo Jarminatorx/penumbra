@@ -111,7 +111,7 @@ The five wall collectors differ in their rules. Each uses its own edge-type patt
 
 ### Data
 
-All flags sit under `flags.penumbra`. About 95 sites read or write them through raw property paths and about 30 through the helpers `readFlag` and `flagField`. Default tables are scattered across `directional.js`, `bounce-geometry.js`, `volume-geometry.js`, `spot.js`, `gobo.js` and `motion.js`. Bounce hard-codes Gobo's key names to detect changes (`bounce.js:1552–1556`), and `macros.js` holds flag paths as string literals.
+All flags sit under `flags.penumbra`. At the start of step 2, 104 sites read or wrote them through raw property paths and about 30 through the helpers `readFlag` and `flagField`. Default tables are scattered across `directional.js`, `bounce-geometry.js`, `volume-geometry.js`, `spot.js`, `gobo.js` and `motion.js`. Bounce hard-codes Gobo's key names to detect changes (`bounce.js:1552–1556`), and `macros.js` holds flag paths as string literals.
 
 The module keeps 117 top-level mutable bindings. `soft-shadows.js` has 32. The six largest state objects are mutated at 19 to 47 sites each.
 
@@ -221,7 +221,7 @@ The layout is shared with Slow Doors and Wall Profile (decided 2026-12-20, under
 | Service | Replaces |
 |---|---|
 | `host/wrap.js` | `wrapPath` in `shared.js`. Handlers declare a named position in the chain, so order is stated in one place. |
-| `host/flags.js` | About 95 raw flag sites. One reader with the legacy fallback, one writer, one `changed(changes, key)` test. Raw `flags[MODULE_ID]` appears in this file only. |
+| `host/flags.js` | Done. The 104 raw flag sites. Every function takes an entry of `FLAGS` in `core/flag-schema.js`: `readFlag` with the legacy fallback, `ownFlags`, `flagField` and `flagPrefix` for update paths and field names, `flagData`, `writeFlag`, `clearFlag`, `flagChanged`, `incomingFlag` and `setIncomingFlag` for a pending update, and `flagSource` for the text of a world macro. Raw `flags[MODULE_ID]` appears in this file only. |
 | `host/settings.js` | `getSetting`, the settings-preview overlay, and Soft Shadows' private copy of it. |
 | `host/occluders.js` | The five wall collectors. One function with named options returns one segment shape. Each option corresponds to a rule that differs today, so every difference becomes a visible choice at the call site. Edges are told apart by Wall Profile's `edgeRole`: `light` (a light-only copy with its own heights, kept out of Foundry's sweeps), `piece` and `lintel` (door edges with no Wall behind them), `other` (an edge its owner handles whole, with its wall's bounds), and null for a wall's own edge. |
 | `host/heights.js` | Done. Exports `wallBounds`, `edgeBounds`, `lightEdgeBounds`, `lightHeights`, `tokenHeight`, `floorOf`, `floorElevation`, `onDefaultWallHeightChanged` and `wallProfileVersion`. The one file that names Wall Profile: it asks `game.modules.get("wall-profile").api` at each call and has no adapter. |
@@ -314,9 +314,9 @@ Recorded 2026-12-20 at `c1422c4`; part 3e added at `836a7a1`.
 - Steps 0, 0a, 0b and 1 are done (`bfcb17b`, `85c3370`, `77c2d08`, `d6f42e2`).
 - Step 3 is done but for part 3c. Part 3e landed: `host/heights.js` calls Wall Profile's API directly and `scripts/compat/` is gone. `host/heights.js` landed in `9b34f4b` with the edge-bounds contract (`../wall-profile/docs/plans/edge-bounds-contract.md`), ahead of step 2. `host/edge-clock.js` followed, and the `softHooks` slots `wallBounds` and `edgesMovedAt` are gone. Dependency rule 7 counts the id as a string in each file and has no breaches: `ui/check-panel.js` takes Wall Profile's version from `wallProfileVersion`.
 - Step 4 has its first characterisation tests: the doorway edges a directional light keeps and drops, in `test/unit/soft-heights.test.js` (`3041aa0`).
-- Step 2 has not started. `host/flags.js` exists from the step 1 split and the raw sites remain.
+- Step 2 is done. `core/flag-schema.js` holds each key, its legacy source and its defaults, frozen; `host/flags.js` is the accessor; rule 4 has no breaches. Two options keep today's behaviour at the sites that differ: `{ legacy: false }` where a read skips the standalone module's flag (`soft-shadows.js` and `follow.js` reading `spot`, the migration's own check), and `{ removal: false }` where a change test ignores a deleted flag (four tests in `bounce.js`, one in `soft-shadows.js`). Each is a candidate to unify later. The normalisers stay in the geometry files, and the field menu keeps its own reset values for keys with no table (`shadows.mode`, `bounce.mode`, `volumes.useDefaults`).
 
-The order from here: step 2, then step 4 onward as tabled. Part 3c lands when Wall Profile offers the name it needs.
+The order from here: step 4 onward as tabled. Part 3c lands when Wall Profile offers the name it needs.
 
 | Part | Work | State |
 |---|---|---|
@@ -334,7 +334,7 @@ The order from here: step 2, then step 4 onward as tabled. Part 3c lands when Wa
 | 0a | Merge Jar's upstream 0.53.2 to 0.53.8 (pull request 10). Agree with Jar that his later work lands on this fork. | Drift between the two repositories | low: done on a branch, all tests pass |
 | 0b | Remove the Light field and Rooms bounce methods. Tag the last commit that holds them. Delete `bounce-field.js`, the Rooms planner in `bounce-geometry.js`, their paths in `bounce.js`, their settings, language strings and tests. Move worlds set to either method to Simple. | About a sixth of the codebase, nine temporary settings, one shader injector, one custom light-source class, at least one wall collector | medium: Bounce's look changes for worlds on the old default |
 | 1 | Create the layer directories. Move the pure files into `core/`. Split `shared.js` by theme into `host/` modules; `shared.js` re-exports them until its importers migrate. Delete the seven unused exports. | The grab-bag module | low: moves only |
-| 2 | Flag schema in `core/`, accessor in `host/flags.js`. Route every raw site through it. | 95 raw sites, scattered defaults, hard-coded key names | low |
+| 2 | Flag schema in `core/`, accessor in `host/flags.js`. Route every raw site through it. | 104 raw sites, scattered defaults, hard-coded key names | low |
 | 3 | `host/heights.js` (done) and `host/edge-clock.js`, extracted from `soft-shadows.js`, `follow.js`, `elevated.js` and `bounce.js`. Parts 3a to 3d above. | The `softHooks` slots `wallBounds` and `edgesMovedAt`; Soft Shadows as the height provider | medium |
 | 4 | `host/occluders.js`. First add characterisation tests that pin what each of the collectors returns on shared scenes, including one edge of each `edgeRole`; the directional collector's are in `test/unit/soft-heights.test.js`. Then replace each collector with a call that reproduces its rules through options. Review the differences with the tests in hand and unify the accidental ones. | The collectors that remain after step 0b | high: shadows, bounce and beams all depend on it |
 | 5 | `host/shader-patch.js`, with the five injectors as registered patches. | Five injectors, three draw-time swaps | medium: render tests cover it |

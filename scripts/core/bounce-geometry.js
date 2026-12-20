@@ -11,8 +11,6 @@
  * tan(altitude) long). bounce-simple.js plans the bounce from these.
  */
 
-export const DEFAULTS = { on: false, strength: 0.5 };
-
 /* -------------------------------------------- */
 /*  Polygons                                    */
 /* -------------------------------------------- */

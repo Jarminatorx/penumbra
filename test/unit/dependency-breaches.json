@@ -8,23 +8,7 @@
     "soft-shadows.js -> exposure.js"
   ],
   "coreGlobals": [],
-  "rawFlags": {
-    "bounce.js": 8,
-    "directional.js": 9,
-    "field-menu.js": 2,
-    "follow.js": 4,
-    "gobo-preview.js": 4,
-    "gobo.js": 10,
-    "host/lights.js": 5,
-    "light-config.js": 4,
-    "macros.js": 19,
-    "migration.js": 5,
-    "motion.js": 4,
-    "presets.js": 16,
-    "soft-shadows.js": 1,
-    "spot.js": 6,
-    "volumes.js": 7
-  },
+  "rawFlags": {},
   "wraps": {},
   "panelKit": [
     "gobo.js -> panel-kit",

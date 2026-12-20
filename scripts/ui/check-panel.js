@@ -1,8 +1,8 @@
 import { MODULE_ID } from "../core/ids.js";
+import { FLAGS } from "../core/flag-schema.js";
 import { flagField, readFlag } from "../host/flags.js";
 import { wallProfileVersion } from "../host/heights.js";
 
-const FLAG = "checks";
 const L = key => game.i18n.localize(`PENUMBRA.Checks.${key}`);
 
 const el = (tag, props = {}, children = []) => {
@@ -33,7 +33,7 @@ export function checkState(checks) {
 }
 
 export function checkReport(scene) {
-  const checks = readFlag(scene, FLAG);
+  const checks = readFlag(scene, FLAGS.checks);
   const results = checks.results ?? {};
   return {
     scene: scene.name,
@@ -44,7 +44,7 @@ export function checkReport(scene) {
 }
 
 function marked(scene, type, id) {
-  const doc = scene.getEmbeddedCollection(type).find(d => readFlag(d, "checkId") === id);
+  const doc = scene.getEmbeddedCollection(type).find(d => readFlag(d, FLAGS.checkId) === id);
   if (!doc) throw new Error(`the scene has no ${type} marked "${id}"`);
   return doc;
 }
@@ -72,7 +72,7 @@ const ACTIONS = {
 
 /** A step's view (null: none): the scene's baseline first, so every step starts from the same state whatever was shown before. */
 export async function showStep(scene, index) {
-  const checks = readFlag(scene, FLAG);
+  const checks = readFlag(scene, FLAGS.checks);
   const setup = index === null ? [] : checks.steps[index].setup;
   for (const action of [...checks.baseline, ...setup]) {
     const run = ACTIONS[action.do];
@@ -94,7 +94,7 @@ function stepRow(app, checks, index) {
   const mark = (value, label) => {
     const button = el("button", { type: "button", textContent: label, title: L(value === "pass" ? "Pass" : "Fail") });
     button.classList.toggle("active", result === value);
-    button.addEventListener("click", () => scene.update({ [flagField(`${FLAG}.results.${index}`)]: result === value ? null : value }));
+    button.addEventListener("click", () => scene.update({ [flagField(FLAGS.checks, `results.${index}`)]: result === value ? null : value }));
     return button;
   };
   const show = el("button", { type: "button", className: "pn-check-show", textContent: step.title, title: L("Show") });
@@ -108,9 +108,9 @@ function stepRow(app, checks, index) {
 
 function panelBody(app) {
   const { scene } = app;
-  const checks = readFlag(scene, FLAG);
+  const checks = readFlag(scene, FLAGS.checks);
   const notes = el("textarea", { value: checks.notes ?? "", placeholder: L("Notes"), rows: 3 });
-  notes.addEventListener("change", () => scene.update({ [flagField(`${FLAG}.notes`)]: notes.value }));
+  notes.addEventListener("change", () => scene.update({ [flagField(FLAGS.checks, "notes")]: notes.value }));
   const button = (label, onClick, disabled = false) => {
     const b = el("button", { type: "button", textContent: L(label), disabled });
     b.addEventListener("click", onClick);
@@ -158,7 +158,7 @@ function panelClass() {
     }
 
     get title() {
-      return readFlag(this.scene, FLAG).title;
+      return readFlag(this.scene, FLAGS.checks).title;
     }
 
     async show(index) {
@@ -190,7 +190,7 @@ function panelClass() {
 async function sync() {
   if (!game.user.isGM) return;
   const scene = canvas.scene;
-  const bound = !!scene && !!readFlag(scene, FLAG);
+  const bound = !!scene && !!readFlag(scene, FLAGS.checks);
   if (panel && (!bound || panel.scene !== scene)) {
     const old = panel;
     panel = null;
@@ -204,7 +204,7 @@ async function sync() {
 export function registerCheckPanel() {
   Hooks.on("canvasReady", sync);
   Hooks.on("updateScene", (scene, changes) => {
-    if (scene !== canvas.scene || readFlag(changes, FLAG) === undefined) return;
+    if (scene !== canvas.scene || readFlag(changes, FLAGS.checks) === undefined) return;
     if (panel?.scene === scene) panel.render();
     else sync();
   });

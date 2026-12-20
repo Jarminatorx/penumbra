@@ -10,7 +10,9 @@
  * - API: api.macros.run(light), api.macros.installExamples().
  */
 
-import { MODULE_ID } from "./shared.js";
+import { MODULE_ID } from "./core/ids.js";
+import { FLAGS } from "./core/flag-schema.js";
+import { clearFlag, flagField, flagSource, readFlag } from "./host/flags.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.Macros.${k}`);
 const F = (k, d) => game.i18n.format(`PENUMBRA.Macros.${k}`, d);
@@ -19,6 +21,8 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 /** Lights a macro acts on: the one it was run for, else the selected ones (as documents). */
 const LIGHTS = `const lights = scope.light ? [scope.light] : canvas.lighting.controlled.map(l => l.document);
 if (!lights.length) return ui.notifications.warn("Select a light first (or run this from a light's Macro slot).");`;
+
+const GOBO = flagSource(FLAGS.gobo, { optional: false });
 
 /** The example macros (script, run by the GM). */
 export const EXAMPLES = [
@@ -30,9 +34,9 @@ export const EXAMPLES = [
 ${LIGHTS}
 const SPEED = 180;   // degrees per second (negative: the other way)
 for (const doc of lights) {
-  const spot = doc.flags.penumbra?.spot;
+  const spot = doc.${flagSource(FLAGS.spot)};
   if (spot?.role !== "source") { ui.notifications.warn(\`\${doc.name}: not a spotlight\`); continue; }
-  await doc.update({ "flags.penumbra.spot.sweep": spot.sweep ? null : { speed: SPEED, epoch: Date.now() } });
+  await doc.update({ "${flagField(FLAGS.spot, "sweep")}": spot.sweep ? null : { speed: SPEED, epoch: Date.now() } });
 }`
   },
   {
@@ -73,7 +77,7 @@ for (const doc of lights) await game.modules.get("penumbra").api.motion.toggle(d
 // api.live(lights, changes, { duration }) takes the same changes as an update; api.live.clear(lights) puts them back.
 ${LIGHTS}
 const live = game.modules.get("penumbra").api.live;
-live(lights, { "config.color": "#ffffff", "config.alpha": 1, "flags.penumbra.shadows.bulb": 4 }, { duration: 400 });`
+live(lights, { "config.color": "#ffffff", "config.alpha": 1, "${flagField(FLAGS.shadows, "bulb")}": 4 }, { duration: 400 });`
   },
   {
     name: "Penumbra: Pulse",
@@ -81,13 +85,13 @@ live(lights, { "config.color": "#ffffff", "config.alpha": 1, "flags.penumbra.sha
     command: `// Penumbra example: the light pulses (Foundry's Pulse animation). Run again to put its animation back.
 ${LIGHTS}
 for (const doc of lights) {
-  const before = doc.flags.penumbra?.pulseBefore;
+  const before = doc.${flagSource(FLAGS.pulseBefore)};
   if (before) {
     await doc.update({ "config.animation": before });
-    await doc.unsetFlag("penumbra", "pulseBefore");
+    await doc.unsetFlag("${MODULE_ID}", "${FLAGS.pulseBefore.key}");
   } else {
     const anim = doc.toObject().config.animation ?? { type: null, speed: 5, intensity: 5, reverse: false };
-    await doc.update({ "flags.penumbra.pulseBefore": anim, "config.animation": { type: "pulse", speed: 4, intensity: 6, reverse: false } });
+    await doc.update({ "${flagField(FLAGS.pulseBefore)}": anim, "config.animation": { type: "pulse", speed: 4, intensity: 6, reverse: false } });
   }
 }`
   },
@@ -99,8 +103,8 @@ for (const doc of lights) {
 ${LIGHTS}
 const SPEED = 30;   // degrees per second (negative: the other way)
 for (const doc of lights) {
-  if (!doc.flags.penumbra?.gobo?.image || doc.flags.penumbra.gobo.image === "none") { ui.notifications.warn(\`\${doc.name || "Light"}: no gobo\`); continue; }
-  await doc.update({ "flags.penumbra.gobo.spin": Number(doc.flags.penumbra.gobo.spin) ? 0 : SPEED });
+  if (!doc.${flagSource(FLAGS.gobo)}?.image || doc.${GOBO}.image === "none") { ui.notifications.warn(\`\${doc.name || "Light"}: no gobo\`); continue; }
+  await doc.update({ "${flagField(FLAGS.gobo, "spin")}": Number(doc.${GOBO}.spin) ? 0 : SPEED });
 }`
   },
   {
@@ -111,9 +115,9 @@ for (const doc of lights) {
 ${LIGHTS}
 const SPEED = 0.3, DIRECTION = 45;   // grid squares per second, towards (degrees: 0 east, 90 south)
 for (const doc of lights) {
-  if (!doc.flags.penumbra?.gobo?.image || doc.flags.penumbra.gobo.image === "none") { ui.notifications.warn(\`\${doc.name || "Light"}: no gobo\`); continue; }
-  const on = Number(doc.flags.penumbra.gobo.drift);
-  await doc.update({ "flags.penumbra.gobo.drift": on ? 0 : SPEED, "flags.penumbra.gobo.driftAngle": DIRECTION });
+  if (!doc.${flagSource(FLAGS.gobo)}?.image || doc.${GOBO}.image === "none") { ui.notifications.warn(\`\${doc.name || "Light"}: no gobo\`); continue; }
+  const on = Number(doc.${GOBO}.drift);
+  await doc.update({ "${flagField(FLAGS.gobo, "drift")}": on ? 0 : SPEED, "${flagField(FLAGS.gobo, "driftAngle")}": DIRECTION });
 }`
   },
   {
@@ -125,7 +129,7 @@ ${LIGHTS}
 const token = game.user.targets.first() ?? canvas.tokens.controlled[0];
 if (!token) return ui.notifications.warn("Target a token first (hover it and press T).");
 for (const doc of lights) {
-  const id = doc.flags.penumbra?.spot?.targetId;
+  const id = doc.${flagSource(FLAGS.spot)}?.targetId;
   const target = id ? doc.parent.lights.get(id) : null;
   if (!target) { ui.notifications.warn(\`\${doc.name}: not a spotlight\`); continue; }
   await game.modules.get("penumbra").api.follow.link(target, token);
@@ -166,7 +170,7 @@ export async function installExamples() {
 /** Run a light's macro (scope.light = the light's document). */
 export async function run(lightOrDoc) {
   const doc = lightOrDoc?.document ?? lightOrDoc;
-  const uuid = doc?.flags?.[MODULE_ID]?.macro;
+  const uuid = readFlag(doc, FLAGS.macro);
   if (!uuid) return ui.notifications?.warn(L("None"));
   const macro = await fromUuid(uuid);
   if (!macro) return ui.notifications?.warn(L("Missing"));
@@ -187,7 +191,7 @@ export function buildRow(doc) {
   row.className = "pn-macro-row";
   const btn = (cls, icon, tip) => `<button type="button" class="pn-icon-btn ${cls}" data-tooltip="${esc(L(tip))}" aria-label="${esc(L(tip))}"><i class="${icon}"></i></button>`;
   const paint = () => {
-    const uuid = doc.flags?.[MODULE_ID]?.macro ?? null;
+    const uuid = readFlag(doc, FLAGS.macro) ?? null;
     const macro = uuid ? (globalThis.fromUuidSync?.(uuid) ?? null) : null;
     row.innerHTML = `<span class="pn-type-label">${L("Label")}</span>
       <div class="pn-macro-slot${uuid ? " pn-has" : ""}" data-tooltip="${esc(L("SlotHint"))}">
@@ -195,7 +199,7 @@ export function buildRow(doc) {
       </div>
       ${uuid ? btn("pn-macro-run", "fa-solid fa-play", "RunHint") + btn("pn-macro-clear", "fa-solid fa-xmark", "ClearHint") : btn("pn-macro-examples", "fa-solid fa-wand-magic-sparkles", "ExamplesHint")}`;
     row.querySelector(".pn-macro-run")?.addEventListener("click", () => run(doc));
-    row.querySelector(".pn-macro-clear")?.addEventListener("click", async () => { await doc.unsetFlag(MODULE_ID, "macro"); paint(); });
+    row.querySelector(".pn-macro-clear")?.addEventListener("click", async () => { await clearFlag(doc, FLAGS.macro); paint(); });
     row.querySelector(".pn-macro-examples")?.addEventListener("click", async () => { await installExamples(); ui.macros?.renderPopout?.(); });
   };
   row.addEventListener("dragover", ev => { ev.preventDefault(); row.classList.add("pn-drop"); });
@@ -205,7 +209,7 @@ export function buildRow(doc) {
     row.classList.remove("pn-drop");
     const uuid = droppedMacro(ev);
     if (!uuid) return ui.notifications?.warn(L("NotMacro"));
-    await doc.update({ [`flags.${MODULE_ID}.macro`]: uuid });
+    await doc.update({ [flagField(FLAGS.macro)]: uuid });
     paint();
   });
   paint();

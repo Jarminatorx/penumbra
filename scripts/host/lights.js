@@ -1,5 +1,6 @@
-import { LEGACY_IDS, MODULE_ID } from "../core/ids.js";
-import { readFlag } from "./flags.js";
+import { FLAGS } from "../core/flag-schema.js";
+import { MODULE_ID } from "../core/ids.js";
+import { flagField, readFlag } from "./flags.js";
 
 /**
  * What an Ambient Light document is to Penumbra: "directional" (flags.penumbra.directional),
@@ -8,9 +9,9 @@ import { readFlag } from "./flags.js";
  */
 export function lightKind(doc) {
   if (!doc?.flags) return "point";
-  const dir = doc.flags[MODULE_ID]?.directional;
+  const dir = readFlag(doc, FLAGS.directional);
   if (dir && typeof dir === "object") return "directional";
-  const spot = readFlag(doc, "spot", LEGACY_IDS.spot);
+  const spot = readFlag(doc, FLAGS.spot);
   if (spot?.role === "source") return "spot";
   if (spot?.role === "target") return "target";
   return "point";
@@ -113,16 +114,16 @@ export function setVisualized(id, on) {
 /** Update data for a light becoming a spotlight or directional light. */
 export function stashRadius(doc) {
   const unit = Number(doc?.parent?.grid?.distance) || 5;
-  const kept = doc?.flags?.[MODULE_ID]?.pointRadius;
+  const kept = readFlag(doc, FLAGS.pointRadius);
   return {
     "config.bright": unit, "config.dim": 2 * unit,
-    ...(kept ? {} : { [`flags.${MODULE_ID}.pointRadius`]: { bright: Number(doc?.config?.bright) || 0, dim: Number(doc?.config?.dim) || 0 } })
+    ...(kept ? {} : { [flagField(FLAGS.pointRadius)]: { bright: Number(doc?.config?.bright) || 0, dim: Number(doc?.config?.dim) || 0 } })
   };
 }
 
 /** Update data for a light becoming ordinary again. */
 export function restoreRadius(doc) {
-  const kept = doc?.flags?.[MODULE_ID]?.pointRadius;
+  const kept = readFlag(doc, FLAGS.pointRadius);
   if (!kept) return {};
-  return { "config.bright": Number(kept.bright) || 0, "config.dim": Number(kept.dim) || 0, [`flags.${MODULE_ID}.pointRadius`]: null };
+  return { "config.bright": Number(kept.bright) || 0, "config.dim": Number(kept.dim) || 0, [flagField(FLAGS.pointRadius)]: null };
 }

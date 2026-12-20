@@ -9,7 +9,6 @@ export { destroyOnce } from "./host/gpu.js";
 export { isLookOnly, lookOnlyChange, markInteracting } from "./host/interaction.js";
 export { qualityLevel, quality } from "./host/quality.js";
 export { makeLogger } from "./host/log.js";
-export { readFlag, flagField } from "./host/flags.js";
 export { wrapPath } from "./host/wrap.js";
 export { dropLightSource, lightKind, lightLabels, numberedName, pairedNumber, renamedFor, visualized, setVisualized, stashRadius, restoreRadius } from "./host/lights.js";
 export { softHooks } from "./host/soft-hooks.js";

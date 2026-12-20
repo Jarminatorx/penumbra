@@ -20,7 +20,9 @@
  * (client: log).
  */
 
-import { MODULE_ID, makeLogger, readFlag, flagField, wrapPath, lightKind, softHooks, quality, debugOn, isLookOnly, previewedSetting, liveSwitch, lightBlend, makeCompanion, placeCompanion, brightnessScale, pxPerUnit, spanCover, errorOnce, destroyOnce } from "./shared.js";
+import { FLAGS } from "./core/flag-schema.js";
+import { flagChanged, flagField, flagPrefix, readFlag } from "./host/flags.js";
+import { MODULE_ID, makeLogger, wrapPath, lightKind, softHooks, quality, debugOn, isLookOnly, previewedSetting, liveSwitch, lightBlend, makeCompanion, placeCompanion, brightnessScale, pxPerUnit, spanCover, errorOnce, destroyOnce } from "./shared.js";
 import * as geo from "./core/bounce-geometry.js";
 import { parallelLitPolygon } from "./core/directional-geometry.js";
 import { goboTint } from "./gobo.js";
@@ -30,7 +32,6 @@ import { edgesMovedAt, onWallsChanged } from "./host/edge-clock.js";
 import { strengthCurve, spreadCurve, DEFAULT_SPREAD, SIMPLE, REACH, simpleAreas, planByCells, litCells, areaCells, withinMap, tintLift, simpleLift, simpleBuffers, SEE_GROW, simpleGrid, nearness, nearAtlas, doorOpenness, doorGlows, easeLifts, SIMPLE_VERT, SIMPLE_FRAG, SIMPLE_SEE_FRAG } from "./bounce-simple.js";
 
 const FEATURE = "bounce";
-const FLAG_KEY = "bounce";
 const S = k => `${FEATURE}.${k}`;
 const L = k => game.i18n.localize(`PENUMBRA.Bounce.${k}`);
 
@@ -42,7 +43,7 @@ const L = k => game.i18n.localize(`PENUMBRA.Bounce.${k}`);
  */
 const throttle = () => quality().bounceMs;
 const orbitThrottle = () => quality().orbitBounceMs ?? 2000;
-const isOrbiting = doc => { const o = doc?.flags?.[MODULE_ID]?.directional?.orbit; return !!o && o !== "off"; };
+const isOrbiting = doc => { const o = readFlag(doc, FLAGS.directional)?.orbit; return !!o && o !== "off"; };
 
 let active = false;
 let debug = false;
@@ -63,12 +64,12 @@ const LOOK = ["strength", "spread"];
 const KINDS = { directional: "directional", spot: "spot", point: "point", token: "tokens" };
 // The settings window's unsaved value first (live preview).
 const worldGet = k => previewedSetting(S(k));
-const sceneBounce = () => canvas?.scene?.flags?.[MODULE_ID]?.[FLAG_KEY] ?? {};
+const sceneBounce = () => readFlag(canvas?.scene, FLAGS.bounce) ?? {};
 const given = v => v !== null && v !== undefined && v !== "";
 
 /** The look for this scene: the world's, with the scene's values over it. */
 export function sceneLook() {
-  const out = { ...geo.DEFAULTS }, sc = sceneBounce();
+  const out = { ...FLAGS.bounce.defaults }, sc = sceneBounce();
   for (const k of LOOK) {
     const w = Number(worldGet(k));
     if (Number.isFinite(w)) out[k] = w;
@@ -97,7 +98,7 @@ function modeOf(own) {
 
 /** A light's bounce config, resolved: { on, mode, override, dim, strength, spread }. */
 export function bounceFlags(doc) {
-  const own = readFlag(doc, FLAG_KEY) ?? {};
+  const own = readFlag(doc, FLAGS.bounce) ?? {};
   const out = sceneLook();
   const mode = modeOf(own);
   const k = lightKind(doc);
@@ -141,7 +142,7 @@ export function registerSettings() {
     scope: "world", config: true, type: Number, default: def, range: { min: 0, max, step },
     onChange: () => { if (active) schedule(); }
   });
-  range("strength", geo.DEFAULTS.strength, 1, 0.01);
+  range("strength", FLAGS.bounce.defaults.strength, 1, 0.01);
   range("spread", DEFAULT_SPREAD, 1, 0.01);
   // 0.53.7: Strength and Spread moved to 0–1 (0.53.5) with new defaults (0.5): a world's saved values from before
   // (0.6 and 1) are set to the new defaults once, by the GM.
@@ -149,7 +150,7 @@ export function registerSettings() {
   Hooks.once("ready", async () => {
     try {
       if (!game.user?.isGM || game.settings.get(MODULE_ID, S("sliders")) >= 1) return;
-      await game.settings.set(MODULE_ID, S("strength"), geo.DEFAULTS.strength);
+      await game.settings.set(MODULE_ID, S("strength"), FLAGS.bounce.defaults.strength);
       await game.settings.set(MODULE_ID, S("spread"), DEFAULT_SPREAD);
       await game.settings.set(MODULE_ID, S("sliders"), 1);
     } catch (err) { console.error(`${MODULE_ID} | bounce | couldn't reset the Strength / Spread defaults`, err); }
@@ -412,9 +413,9 @@ const num = (v, d) => (v === null || v === undefined || v === "" || !Number.isFi
  */
 export function buildSheetSection(doc, ui) {
   const f = bounceFlags(doc);
-  const own = readFlag(doc, FLAG_KEY) ?? {};
+  const own = readFlag(doc, FLAGS.bounce) ?? {};
   const look = sceneLook();
-  const name = k => flagField(`${FLAG_KEY}.${k}`);
+  const name = k => flagField(FLAGS.bounce, k);
   const kind = lightKind(doc);
   const byDefault = kindBounces(kind) ? L("ModeDefaultOn") : L("ModeDefaultOff");
   // Blank: the scene's / world's look (its value greyed). Values saved under an unticked Customize (before
@@ -443,8 +444,8 @@ export function buildSheetSection(doc, ui) {
 
 /** The Bounce part of a scene's config sheet: which kinds bounce here, and the look, each blank = the world's. */
 export function buildSceneSection(scene, ui) {
-  const sc = scene?.flags?.[MODULE_ID]?.[FLAG_KEY] ?? {};
-  const name = k => flagField(`${FLAG_KEY}.${k}`);
+  const sc = readFlag(scene, FLAGS.bounce) ?? {};
+  const name = k => flagField(FLAGS.bounce, k);
   const world = k => worldGet(k);
   const triState = (key, label, hint) => {
     const v = sc[key] === true || sc[key] === "on" ? "on" : sc[key] === false || sc[key] === "off" ? "off" : "";
@@ -514,9 +515,9 @@ export function init() {
     // Gobo settings that don't change its colour (size, spin, drift, blur…): nothing to replan.
     const flat = foundry.utils.flattenObject?.(changes) ?? changes;
     const keys = Object.keys(flat).filter(k => k !== "_id");
-    const goboKey = `flags.${MODULE_ID}.gobo.`;
+    const goboKey = flagPrefix(FLAGS.gobo);
     if (keys.length && keys.every(k => k.startsWith(goboKey) && !["image", "path", "strength"].includes(k.slice(goboKey.length)))) return;
-    if (lightKind(doc) === "directional" || bounceFlags(doc).on || foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.${FLAG_KEY}`) || foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.shadows`)) schedule();
+    if (lightKind(doc) === "directional" || bounceFlags(doc).on || flagChanged(changes, FLAGS.bounce, { removal: false }) || flagChanged(changes, FLAGS.shadows, { removal: false })) schedule();
   });
   // Token lights: they move with their token (when the world's "Token lights bounce" is on).
   const tokenLit = t => { const l = t?.document?.light; return !!l && ((Number(l.dim) || 0) > 0 || (Number(l.bright) || 0) > 0); };
@@ -526,11 +527,11 @@ export function init() {
     if ((!tokensOn() || !tokenLit(token)) && !tokenTinted(token)) return;
     if (!flags || flags.refreshPosition || flags.refreshElevation || flags.refreshState) schedule();
   });
-  Hooks.on("updateToken", (doc, changes) => { if ((tokensOn() && doc.light) || foundry.utils.hasProperty(changes ?? {}, `flags.${MODULE_ID}.shadows`) || tokenTinted(doc.object)) schedule(); });
+  Hooks.on("updateToken", (doc, changes) => { if ((tokensOn() && doc.light) || flagChanged(changes ?? {}, FLAGS.shadows, { removal: false }) || tokenTinted(doc.object)) schedule(); });
   for (const h of ["createToken", "deleteToken"]) Hooks.on(h, () => { if (tokensOn()) schedule(); });
   // The scene's own bounce settings (its config sheet).
   Hooks.on("updateScene", (scene, changes) => {
-    if (scene === canvas?.scene && foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.${FLAG_KEY}`)) schedule();
+    if (scene === canvas?.scene && flagChanged(changes, FLAGS.bounce, { removal: false })) schedule();
   });
   // Brightness at 0.5 scales every light's bounce (brightnessGain): planned again, saved or previewed.
   const brightnessKey = key => /general\.brightnessAt$/.test(String(key ?? ""));
@@ -637,7 +638,7 @@ function rebuildSimple() {
   for (const e of list) {
     try {
       const cfg = e.kind === "token" ? sceneLook() : bounceFlags(e.doc);
-      const strength = strengthCurve(num(cfg.strength, geo.DEFAULTS.strength));
+      const strength = strengthCurve(num(cfg.strength, FLAGS.bounce.defaults.strength));
       const gain = brightnessGain(e.doc);
       if (!(strength > 0 && gain > 0)) continue;
       const tint = goboTint(e.doc);

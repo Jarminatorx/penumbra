@@ -45,6 +45,8 @@
  * and the map.
  */
 import { MODULE_ID, lightKind, wrapPath, softHooks, applyFilterLevel, errorOnce } from "./shared.js";
+import { FLAGS } from "./core/flag-schema.js";
+import { flagChanged, flagField, flagPrefix, readFlag } from "./host/flags.js";
 import { projMap, goboShaderFor, setGoboUniforms } from "./projection.js";
 import * as fx from "../node_modules/panel-kit/fx.js";
 import { kit } from "./panel.js";
@@ -55,13 +57,13 @@ const previewApi = () => { try { return goboPreview(); } catch (err) { console.e
 // The preview window's side panel: the Gobo tab's rows for the light it follows (the sheet's values).
 setPanelRows(ctl => {
   const doc = ctl?.doc, kind = lightKind(doc);
-  const r = goboRows(kit.ui, kind === "target" ? "spot" : kind, { ...(doc?.flags?.[MODULE_ID]?.gobo ?? {}) });
+  const r = goboRows(kit.ui, kind === "target" ? "spot" : kind, { ...(readFlag(doc, FLAGS.gobo) ?? {}) });
   // 0.50.30: the sheet's own layout: Image (with Blur, Brightness, Strength), Placement, Motion.
   return `${r.imageSub}${kit.ui.sub("pn:gobo:place", L("Placement"), r.place, { cls: "pn-gobo-place" })}${r.motion}`;
 });
 
 export const GOBO_MAX = 1024;
-export const GOBO_DEFAULTS = { image: "none", path: "", scale: 6, zoom: 1, scaleX: null, scaleY: null, fit: "stretch", tile: false, blur: 0, bulbBlur: 1, coreOffset: 0, gain: 1, strength: 1, projection: "omni", copies: 6, spin: 0, drift: 0, driftAngle: 0, offsetX: 0, offsetY: 0, rotation: 0 };
+const GOBO_DEFAULTS = FLAGS.gobo.defaults;
 export const BUILTIN_GOBOS = ["stained", "window", "leaves", "dots", "grid"];
 /** A Flat point light's image at Scale 1, in grid squares (0.50.28, kit 1.10.0: the user's "Scale 1 = today's 8"). */
 export const FLAT_SQUARES = 8;
@@ -123,7 +125,7 @@ export function imageAspect(cfg) {
 
 /** A light's gobo settings, or null when it has none. */
 export function goboConfig(doc) {
-  const g = doc?.flags?.[MODULE_ID]?.gobo;
+  const g = readFlag(doc, FLAGS.gobo);
   if (!g || typeof g !== "object") return null;
   const cfg = { ...GOBO_DEFAULTS, ...g };
   if (!cfg.image || cfg.image === "none") return null;
@@ -994,7 +996,7 @@ export function installPointGobos() {
   });
   // Flag changes don't re-initialize a light on their own: its gobo uniforms are written again (no rebuild).
   Hooks.on("updateAmbientLight", (doc, changes) => {
-    if (foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.gobo`) || foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.-=gobo`)) refreshGobo(doc);
+    if (flagChanged(changes, FLAGS.gobo)) refreshGobo(doc);
   });
   Hooks.on("canvasTearDown", () => { animated.clear(); inUse.clear(); clocks.clear(); });
   const ticker = globalThis.PIXI?.Ticker?.shared;
@@ -1022,7 +1024,7 @@ export function zoomFrame(doc, frame) {
   const cfg = goboConfig(doc);
   if (!frame || !cfg) return frame;
   // A spotlight's Scale (its own blank: the old Zoom), whatever kind the document reads as.
-  const h = fittedHalves(frame.a, frame.b, { ...cfg, ...scaleOf(doc?.flags?.[MODULE_ID]?.gobo, "spot") }, imageAspect(cfg));
+  const h = fittedHalves(frame.a, frame.b, { ...cfg, ...scaleOf(readFlag(doc, FLAGS.gobo), "spot") }, imageAspect(cfg));
   return h.a === frame.a && h.b === frame.b ? frame : { ...frame, a: h.a, b: h.b };
 }
 
@@ -1046,7 +1048,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
  */
 export function goboRows(ui, kind, gIn) {
   const g = { ...GOBO_DEFAULTS, ...(gIn ?? {}) };
-  const name = k => `flags.${MODULE_ID}.gobo.${k}`;
+  const name = k => flagField(FLAGS.gobo, k);
   const choices = [["none", L("None")], ["stained", L("Stained")], ["window", L("Window")], ["leaves", L("Leaves")], ["dots", L("Dots")], ["grid", L("Grid")], ["custom", L("Custom")]];
   const pathControl = `<div class="pn-gobo-path" style="display:flex;gap:4px;align-items:center;width:100%">
     <input type="text" name="${name("path")}" value="${esc(g.path)}" placeholder="${esc(L("PathPlaceholder"))}" style="flex:1">
@@ -1063,7 +1065,7 @@ export function goboRows(ui, kind, gIn) {
     const key = `PENUMBRA.Gobo.${own}`; const t = game.i18n.localize(key); return t === key ? null : t;
   };
   const old = (kind === "spot" ? gIn?.zoom : gIn?.scale) != null;   // an older light's Size: shown in the boxes
-  const placement = kit.rows.placement(`flags.${MODULE_ID}.gobo.`, { ...fxValues, scaleX: g.scaleX ?? (old ? sc.scaleX : null), scaleY: g.scaleY ?? (old ? sc.scaleY : null), offsetX: g.offsetX, offsetY: g.offsetY, rotation: g.rotation, fit: g.fit },
+  const placement = kit.rows.placement(flagPrefix(FLAGS.gobo), { ...fxValues, scaleX: g.scaleX ?? (old ? sc.scaleX : null), scaleY: g.scaleY ?? (old ? sc.scaleY : null), offsetX: g.offsetX, offsetY: g.offsetY, rotation: g.rotation, fit: g.fit },
     { only: ["fit", "tile", "scale", "offset", "rotation"], fits: ["stretch", "fit", "cover"], text: placeText,
       defaults: { scaleX: kind === "directional" ? GOBO_DEFAULTS.scale : 1, scaleY: kind === "directional" ? GOBO_DEFAULTS.scale : 1 } });
   // Kit 1.10.1: Image and Custom image in their own sub-group above Placement (as the mural's Image); 0.50.30: with
@@ -1082,7 +1084,7 @@ export function goboRows(ui, kind, gIn) {
       ${ui.row(L("Brightness"), L("BrightnessHint"), ui.range(name("gain"), g.gain, 0, 4, 0.05))}
       ${ui.row(L("Strength"), L("StrengthHint"), ui.range(name("strength"), g.strength, 0, 1, 0.05))}`;
   const imageSub = ui.sub("pn:gobo:image", L("Image"), `${image}${rest}`, { cls: "pn-gobo-imagesub" });
-  const motion = ui.sub("pn:gobo:motion", L("Motion"), kit.rows.fx(`flags.${MODULE_ID}.gobo.`, fxValues, { only: ["spin", "drift", "driftAngle", "pulse", "pulseSpeed", "pulseShape", "swirl", "swirlRadius", "swirlSpeed", "ripple", "rippleSize", "rippleSpeed", "rippleAngle", "rippleTint"], text: fxText }), { hint: L("MotionHint"), cls: "pn-gobo-motion" });
+  const motion = ui.sub("pn:gobo:motion", L("Motion"), kit.rows.fx(flagPrefix(FLAGS.gobo), fxValues, { only: ["spin", "drift", "driftAngle", "pulse", "pulseSpeed", "pulseShape", "swirl", "swirlRadius", "swirlSpeed", "ripple", "rippleSize", "rippleSpeed", "rippleAngle", "rippleTint"], text: fxText }), { hint: L("MotionHint"), cls: "pn-gobo-motion" });
   return { image, imageSub, place, rest, motion };
 }
 
@@ -1093,12 +1095,12 @@ export function goboRows(ui, kind, gIn) {
  * @param {object} ui  light-config's section helpers (row, select, range)
  */
 export function buildSheetSection(doc, ui, kind) {
-  const name = k => `flags.${MODULE_ID}.gobo.${k}`;
+  const name = k => flagField(FLAGS.gobo, k);
   const fieldset = document.createElement("fieldset");
   fieldset.className = "pn-section pn-gobo";
   fieldset.dataset.pnKey = "pn:gobo";
   const point = kind === "point";
-  const rows = goboRows(ui, kind, doc.flags?.[MODULE_ID]?.gobo);
+  const rows = goboRows(ui, kind, readFlag(doc, FLAGS.gobo));
   const card = game.user?.isGM && previewApi?.() ? ui.sub("pn:gobo:place", L("Placement"), previewApi().cardHtml({ side: rows.place, sideGrid: true }), { grid: false, cls: "pn-gobo-place" }) : `<div class="pn-grid">${rows.place}</div>`;
   fieldset.innerHTML = `<legend><i class="fas fa-shapes pn-icon"></i>${L("Section")}</legend>
     ${rows.imageSub}

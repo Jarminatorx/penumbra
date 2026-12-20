@@ -41,23 +41,16 @@
 import { projectedShaderFor, projMap, applyProjection, isAnimated, PATTERN_SQUARES } from "./projection.js";
 import { goboValues, directionalGoboFrame } from "./gobo.js";
 import { parallelLitPolygon } from "./core/directional-geometry.js";
-import { MODULE_ID, makeLogger, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized, stashRadius, restoreRadius, quality, debugOn, spanCover, errorOnce, dropLightSource } from "./shared.js";
+import { FLAGS } from "./core/flag-schema.js";
+import { flagChanged, flagData, flagField, incomingFlag, readFlag, setIncomingFlag } from "./host/flags.js";
+import { MODULE_ID, makeLogger, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized, stashRadius, restoreRadius, quality, debugOn, spanCover, errorOnce, dropLightSource } from "./shared.js";
 import { peelLight, unpeelLight, placeIcon } from "./carrier.js";
 import { edgeBounds, floorOf, lightEdgeBounds } from "./host/heights.js";
 
 const FEATURE = "directional";
-const FLAG_KEY = "directional";
 const S = k => `${FEATURE}.${k}`;
 
-/** Settings stored on the light (flags.penumbra.directional). */
-export const DEFAULTS = {
-  altitude: 45,          // degrees above the horizon (1–90)
-  orbit: "off",          // "off" | "realtime" | "worldtime"
-  speed: 6,              // degrees per real minute (realtime)
-  dayLength: 24,         // world-time hours per full turn (worldtime)
-  epoch: 0,              // realtime: Date.now() when the Rotation was saved
-  worldEpoch: 0          // worldtime: game.time.worldTime when the Rotation was saved
-};
+const DEFAULTS = FLAGS.directional.defaults;
 
 /** How far away the soft-shadow bulb sits, in scene diagonals (far enough that shadows don't visibly fan). */
 const BULB_DISTANCE = 100;
@@ -74,7 +67,7 @@ const L = key => game.i18n.localize(`PENUMBRA.Directional.${key}`);
 
 /** The directional flags object (merged with defaults), or null. */
 export function dirFlags(doc) {
-  const f = doc?.flags?.[MODULE_ID]?.[FLAG_KEY];
+  const f = readFlag(doc, FLAGS.directional);
   return f && typeof f === "object" ? { ...DEFAULTS, ...f } : null;
 }
 export const isDirectional = doc => lightKind(doc) === "directional";
@@ -585,7 +578,7 @@ export function nudgeAltitude(docs, step) {
   if (!dirs.length) return false;
   const updates = dirs.map(d => ({
     _id: d.id,
-    [`flags.${MODULE_ID}.${FLAG_KEY}.altitude`]: Math.min(90, Math.max(1, Math.round((Number(dirFlags(d)?.altitude) || DEFAULTS.altitude) + step)))
+    [flagField(FLAGS.directional, "altitude")]: Math.min(90, Math.max(1, Math.round((Number(dirFlags(d)?.altitude) || DEFAULTS.altitude) + step)))
   }));
   canvas.scene.updateEmbeddedDocuments("AmbientLight", updates).catch(err => console.error(MODULE_ID, err));
   return true;
@@ -713,8 +706,7 @@ function installHooks() {
   Hooks.on("refreshAmbientLight", light => { if (isDirectional(light.document)) markLight(light); });
 
   Hooks.on("updateAmbientLight", (doc, changes) => {
-    const touched = foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.${FLAG_KEY}`)
-      || foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.-=${FLAG_KEY}`);
+    const touched = flagChanged(changes, FLAGS.directional);
     const light = doc.object;
     if (light) {
       // Flags-only updates (altitude, orbit, conversion) don't re-initialize the light.
@@ -735,7 +727,7 @@ function installHooks() {
    * client making the change (changes are already diffed).
    */
   Hooks.on("preUpdateAmbientLight", (doc, changes) => {
-    const incoming = foundry.utils.getProperty(changes, `flags.${MODULE_ID}.${FLAG_KEY}`);
+    const incoming = incomingFlag(changes, FLAGS.directional);
     if (!isDirectional(doc) && !incoming) return;
     const before = dirFlags(doc) ?? DEFAULTS;
     const after = { ...before, ...(incoming ?? {}) };
@@ -746,8 +738,8 @@ function installHooks() {
       changes.rotation = Math.round(currentRotation(doc, before) * 100) / 100;
     }
     if (after.orbit !== "off" || before.orbit !== "off") {
-      foundry.utils.setProperty(changes, `flags.${MODULE_ID}.${FLAG_KEY}.epoch`, Date.now());
-      foundry.utils.setProperty(changes, `flags.${MODULE_ID}.${FLAG_KEY}.worldEpoch`, game.time.worldTime);
+      setIncomingFlag(changes, FLAGS.directional, "epoch", Date.now());
+      setIncomingFlag(changes, FLAGS.directional, "worldEpoch", game.time.worldTime);
     }
   });
 
@@ -815,7 +807,7 @@ export async function createDirectional(options = {}) {
     // Radius is only a placeholder (non-zero so the light is enabled): it covers the scene itself.
     // Colour, intensity and the rest: core's defaults, as for any new light.
     config: { bright: unit, dim: 2 * unit, ...Object.fromEntries(["color", "alpha", "luminosity"].filter(k => options[k] !== undefined).map(k => [k, options[k]])) },
-    flags: { [MODULE_ID]: { [FLAG_KEY]: newFlags(options) } }
+    flags: flagData({ [FLAGS.directional.key]: newFlags(options) })
   };
   // On every level by default: an empty levels list means "every level" in v14
   // (CanvasDocument#includedInLevel), so a directional light lights each floor with that
@@ -841,11 +833,11 @@ export async function makeDirectional(lightDoc, options = {}) {
   if (!game.user.isGM || !doc || lightKind(doc) !== "point") return null;
   const name = renamedFor(doc, "directional");
   // Was it a directional light before? Its altitude and orbit come back (flags.penumbra.directionalKept).
-  const kept = doc.flags?.[MODULE_ID]?.directionalKept ?? null;
+  const kept = readFlag(doc, FLAGS.directionalKept) ?? null;
   await doc.update({
     ...(name ? { name } : {}), ...stashRadius(doc),
-    [flagField(FLAG_KEY)]: newFlags({ ...(kept ?? {}), ...options }),
-    ...(kept ? { [flagField("directionalKept")]: null } : {})
+    [flagField(FLAGS.directional)]: newFlags({ ...(kept ?? {}), ...options }),
+    ...(kept ? { [flagField(FLAGS.directionalKept)]: null } : {})
   });
   return doc;
 }
@@ -857,7 +849,7 @@ export async function makeOrdinary(lightDoc) {
   const name = renamedFor(doc, "point");
   const f = dirFlags(doc) ?? {};
   const kept = Object.fromEntries(["altitude", "orbit", "speed", "dayLength"].filter(k => f[k] !== undefined).map(k => [k, f[k]]));
-  await doc.update({ ...(name ? { name } : {}), ...restoreRadius(doc), [flagField(FLAG_KEY)]: null, [flagField("directionalKept")]: kept });
+  await doc.update({ ...(name ? { name } : {}), ...restoreRadius(doc), [flagField(FLAGS.directional)]: null, [flagField(FLAGS.directionalKept)]: kept });
 }
 
 /* -------------------------------------------- */
@@ -876,7 +868,7 @@ export const IGNORED_FIELDS = ["config.bright", "config.dim", "config.angle", "c
  */
 export function buildSheetSection(doc, ui) {
   const f = dirFlags(doc) ?? DEFAULTS;
-  const name = k => flagField(`${FLAG_KEY}.${k}`);
+  const name = k => flagField(FLAGS.directional, k);
   const fieldset = document.createElement("fieldset");
   fieldset.className = "pn-section pn-directional";
   fieldset.dataset.pnKey = "pn:directional";

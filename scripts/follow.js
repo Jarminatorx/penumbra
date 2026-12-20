@@ -22,10 +22,11 @@
  * Before 0.29 a target kept its token in flags.penumbra.spot.follow (under the
  * token, at its elevation): still read, cleared when it's linked or detached.
  */
-import { MODULE_ID, flagField, lightKind, markInteracting } from "./shared.js";
+import { FLAGS } from "./core/flag-schema.js";
+import { flagField, readFlag } from "./host/flags.js";
+import { MODULE_ID, lightKind, markInteracting } from "./shared.js";
 import { tokenHeight } from "./host/heights.js";
 
-const FLAG = "follow";
 const L = k => game.i18n.localize(`PENUMBRA.Follow.${k}`);
 const F = (k, d) => game.i18n.format(`PENUMBRA.Follow.${k}`, d);
 
@@ -34,12 +35,12 @@ export const LINK_SHARE = 2 / 3;
 
 /** A light's link, or null. */
 export function followOf(doc) {
-  const f = doc?.flags?.[MODULE_ID]?.[FLAG];
+  const f = readFlag(doc, FLAGS.follow);
   if (f && typeof f === "object" && f.token) {
     const was = f.was === null || f.was === undefined || f.was === "" ? null : Number(f.was);
     return { token: String(f.token), dx: Number(f.dx) || 0, dy: Number(f.dy) || 0, dz: Number(f.dz) || 0, was: Number.isFinite(was) ? was : null };
   }
-  const legacy = doc?.flags?.[MODULE_ID]?.spot?.follow;
+  const legacy = readFlag(doc, FLAGS.spot, { legacy: false })?.follow;
   if (typeof legacy === "string" && legacy && lightKind(doc) === "target") return { token: legacy, dx: 0, dy: 0, dz: 0, was: null, legacy: true };
   return null;
 }
@@ -128,7 +129,7 @@ function followToken(token) {
 }
 
 /** The flag left by a target linked before 0.29, cleared along with a change of link. */
-const legacyClear = doc => (doc?.flags?.[MODULE_ID]?.spot?.follow ? { [`flags.${MODULE_ID}.spot.follow`]: null } : {});
+const legacyClear = doc => (readFlag(doc, FLAGS.spot, { legacy: false })?.follow ? { [flagField(FLAGS.spot, "follow")]: null } : {});
 
 /**
  * Link a light to a token (from the sheet, the menu or a macro): on its centre,
@@ -136,14 +137,14 @@ const legacyClear = doc => (doc?.flags?.[MODULE_ID]?.spot?.follow ? { [`flags.${
  * `was`. A null token unlinks it, where it is.
  */
 export async function startFollowing(doc, tokenId) {
-  if (!tokenId) return doc.update({ [flagField(FLAG)]: null, ...legacyClear(doc) }, { penumbraFollow: true });
+  if (!tokenId) return doc.update({ [flagField(FLAGS.follow)]: null, ...legacyClear(doc) }, { penumbraFollow: true });
   const tokenDoc = doc.parent?.tokens?.get(tokenId);
   if (!tokenDoc) return;
   const at = tokenSpot(tokenDoc.object ?? null, tokenDoc);
   const prev = followOf(doc);
   const f = { token: tokenId, dx: 0, dy: 0, dz: linkHeight(tokenDoc), was: prev?.was ?? (Number(doc.elevation) || 0) };
   pending.delete(doc.id);
-  return doc.update({ [flagField(FLAG)]: f, ...followPosition(f, at), ...legacyClear(doc) }, { penumbraFollow: true });
+  return doc.update({ [flagField(FLAGS.follow)]: f, ...followPosition(f, at), ...legacyClear(doc) }, { penumbraFollow: true });
 }
 
 /**
@@ -153,7 +154,7 @@ export async function startFollowing(doc, tokenId) {
 export async function detach(doc, elevation = "keep") {
   const f = followOf(doc);
   pending.delete(doc.id);
-  const up = { [flagField(FLAG)]: null, ...legacyClear(doc) };
+  const up = { [flagField(FLAGS.follow)]: null, ...legacyClear(doc) };
   if (elevation === "was" && f?.was !== null && f?.was !== undefined) up.elevation = f.was;
   else if (elevation === "floor") up.elevation = 0;
   return doc.update(up, { penumbraFollow: true });
@@ -167,7 +168,7 @@ export async function keepHere(doc) {
   const at = tokenSpot(tokenDoc.object ?? null, tokenDoc);
   const next = { token: f.token, dx: Math.round(doc.x - at.x), dy: Math.round(doc.y - at.y), dz: Math.round(((Number(doc.elevation) || 0) - at.elevation) * 100) / 100, was: f.was };
   if (!f.legacy && next.dx === f.dx && next.dy === f.dy && next.dz === f.dz) return;
-  return doc.update({ [flagField(FLAG)]: next, ...legacyClear(doc) }, { penumbraFollow: true, render: false });
+  return doc.update({ [flagField(FLAGS.follow)]: next, ...legacyClear(doc) }, { penumbraFollow: true, render: false });
 }
 
 /** Back to its place by the token (the hand move undone). */
@@ -320,7 +321,7 @@ export function init({ menu: m = null } = {}) {
   });
   Hooks.on("deleteToken", tokenDoc => {
     if (!game.user.isGM) return;
-    for (const doc of followersOf(tokenDoc.id)) doc.update({ [flagField(FLAG)]: null, ...legacyClear(doc) }, { penumbraFollow: true }).catch(err => console.error(MODULE_ID, err));
+    for (const doc of followersOf(tokenDoc.id)) doc.update({ [flagField(FLAGS.follow)]: null, ...legacyClear(doc) }, { penumbraFollow: true }).catch(err => console.error(MODULE_ID, err));
   });
   // Moved while linked. Dragged on the canvas (x / y, not from the sheet): ask, once the moves stop. From the
   // sheet (elevation slider, X / Y boxes) or Q / E: keep it linked at the new offset, written once they stop.

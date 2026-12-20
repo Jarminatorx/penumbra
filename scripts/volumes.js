@@ -34,15 +34,14 @@
  */
 
 import { VERTEX, fragmentSource, defaultUniforms } from "./volume-shader.js";
-import { DEFAULTS, ELEMENTS, FALLOFF, normalizeVolume, isVisible, volumeFrame, intersectRect, sceneAlpha, falloffDistance, beamNorm, tintRGB, fanApex, beamSamples, motesWide, QUALITY, beamWalls } from "./core/volume-geometry.js";
-import { MODULE_ID, LEGACY_IDS, readFlag, lightKind, running, pxPerUnit, quality, qualityLevel, debugOn, previewedSetting, liveSwitch, viewTransform, errorOnce } from "./shared.js";
+import { ELEMENTS, FALLOFF, normalizeVolume, isVisible, volumeFrame, intersectRect, sceneAlpha, falloffDistance, beamNorm, tintRGB, fanApex, beamSamples, motesWide, QUALITY, beamWalls } from "./core/volume-geometry.js";
+import { FLAGS } from "./core/flag-schema.js";
+import { clearFlag, flagField, flagPrefix, readFlag, writeFlag } from "./host/flags.js";
+import { MODULE_ID, lightKind, running, pxPerUnit, quality, qualityLevel, debugOn, previewedSetting, liveSwitch, viewTransform, errorOnce } from "./shared.js";
 import { edgeBounds, tokenHeight } from "./host/heights.js";
 import { scalesFor } from "./motion.js";
 
 const FEATURE = "volumes";
-const FLAG_KEY = "volumes";
-const LEGACY_ID = LEGACY_IDS.volumes;
-const LEGACY_KEY = "volume";
 /** Full setting key for this feature. */
 const S = k => `${FEATURE}.${k}`;
 
@@ -77,7 +76,7 @@ function merge(a, b) {
 }
 
 /** The saved flags (the merged module's first, then the standalone module's). */
-const storedVolume = doc => readFlag(doc, FLAG_KEY, LEGACY_ID, LEGACY_KEY);
+const storedVolume = doc => readFlag(doc, FLAGS.volumes);
 
 /** The raw flags a light is drawn from (unsaved sheet edits over saved values). */
 function rawVolume(doc) {
@@ -92,7 +91,6 @@ function rawVolume(doc) {
  * scene's look (flags.penumbra.volumesLook) or else the world's (setting
  * volumes.look), and only its own Enabled. Otherwise it's drawn with its own.
  */
-const SCENE_LOOK = "volumesLook";
 const OWN_ONLY = new Set(["enabled", "useDefaults"]);
 /** A look: everything but Enabled / Use defaults. */
 function lookOnly(raw) {
@@ -102,7 +100,7 @@ function lookOnly(raw) {
 }
 const hasLook = raw => !!raw && Object.entries(raw).some(([k, v]) => !OWN_ONLY.has(k) && v !== null && v !== undefined);
 const worldLook = () => game.settings.get(MODULE_ID, S("look"));
-const sceneLookOf = scene => scene?.flags?.[MODULE_ID]?.[SCENE_LOOK] ?? null;
+const sceneLookOf = scene => readFlag(scene, FLAGS.volumesLook) ?? null;
 /** The look lights using defaults get in this scene (raw, not normalized). */
 function defaultLook(scene = canvas?.scene) {
   return merge(lookOnly(worldLook()), lookOnly(sceneLookOf(scene)));
@@ -276,7 +274,7 @@ function lightData(light, kind) {
   }
   if (kind === "spot") {
     const spot = light._penumbraSpot;
-    const t = spot?.target ?? canvas.scene?.lights?.get(readFlag(doc, "spot", LEGACY_IDS.spot)?.targetId);
+    const t = spot?.target ?? canvas.scene?.lights?.get(readFlag(doc, FLAGS.spot)?.targetId);
     if (!t) return null;
     // The cone from the light's current position to its target (so it follows a drag even
     // before the spotlight re-aims); height and angles from the spot geometry. The pool
@@ -1039,7 +1037,7 @@ function tearDown() {
 /*  Light sheet: a Volumetrics tab              */
 /* -------------------------------------------- */
 
-const field = key => `flags.${MODULE_ID}.${FLAG_KEY}.${key}`;
+const field = key => flagField(FLAGS.volumes, key);
 const TAB_ID = "volumes";
 
 /** A slider: core's <range-picker> (number box included) when available, else a range + readout. */
@@ -1147,9 +1145,9 @@ function readTab(section, { all = false } = {}) {
   const out = {};
   for (const input of section.querySelectorAll("[name]")) {
     const name = input.getAttribute("name");
-    if (!name?.startsWith(field(""))) continue;
+    if (!name?.startsWith(flagPrefix(FLAGS.volumes))) continue;
     if (input.disabled && !all) continue;
-    const path = name.slice(field("").length).split(".");
+    const path = name.slice(flagPrefix(FLAGS.volumes).length).split(".");
     const raw = liveValue(input);
     let value;
     if (input.type === "checkbox") value = !!raw;
@@ -1200,8 +1198,8 @@ function pollSheets() {
 function fillTab(section, v) {
   for (const input of section.querySelectorAll("[name]")) {
     const name = input.getAttribute("name");
-    if (!name?.startsWith(field(""))) continue;
-    const path = name.slice(field("").length).split(".");
+    if (!name?.startsWith(flagPrefix(FLAGS.volumes))) continue;
+    const path = name.slice(flagPrefix(FLAGS.volumes).length).split(".");
     if (OWN_ONLY.has(path[0])) continue;
     let value = v;
     for (const k of path) value = value?.[k];
@@ -1233,8 +1231,8 @@ async function saveDefault(section, doc, where) {
     else {
       const scene = doc?.parent ?? canvas?.scene;
       if (!scene) return;
-      await scene.unsetFlag(MODULE_ID, SCENE_LOOK);
-      await scene.setFlag(MODULE_ID, SCENE_LOOK, look);
+      await clearFlag(scene, FLAGS.volumesLook);
+      await writeFlag(scene, FLAGS.volumesLook, look);
     }
     ui.notifications?.info(L(where === "world" ? "SavedWorld" : "SavedScene"));
   } catch (err) {
@@ -1258,7 +1256,7 @@ export function buildSceneSection(scene, ui) {
       `<div class="pn-field"><span class="pn-scene-state">${L(own ? "SceneLookOwn" : "SceneLookWorld")}</span>
        ${own ? ui.button("pn-scene-clear", "fa-solid fa-eraser", L("SceneLookClear"), L("SceneLookClearHint")) : ""}</div>`);
     box.querySelector(".pn-scene-clear")?.addEventListener("click", async () => {
-      try { await scene.unsetFlag(MODULE_ID, SCENE_LOOK); } catch (err) { console.error(`${MODULE_ID} | volumes | couldn't clear the scene's look`, err); }
+      try { await clearFlag(scene, FLAGS.volumesLook); } catch (err) { console.error(`${MODULE_ID} | volumes | couldn't clear the scene's look`, err); }
       paint();
     });
   };
@@ -1399,7 +1397,7 @@ export const isActive = () => active;
 /** A saved change to the volume flags replaces any unsaved sheet values for that light. */
 function onLightChange(doc, changes) {
   const f = changes?.flags;
-  if (f && (f[MODULE_ID]?.[FLAG_KEY] !== undefined || f[LEGACY_ID] !== undefined)) overrides.delete(doc.id);
+  if (f && (readFlag(changes, FLAGS.volumes, { legacy: false }) !== undefined || f[FLAGS.volumes.legacy.id] !== undefined)) overrides.delete(doc.id);
 }
 
 /** The feature is on for this world: install everything (called during init). */
@@ -1545,11 +1543,11 @@ export function ready() {
     /** Element keys and falloff modes. */
     ELEMENTS, FALLOFF: Object.keys(FALLOFF),
     /** Defaults for a light's volume settings. */
-    DEFAULTS,
+    DEFAULTS: FLAGS.volumes.defaults,
     /** A light's (placeable or document) effective volume settings. */
     getVolume: light => volumeOf(light?.document ?? light),
     /** Set a light's volume settings (GM): { enabled, brightness, falloff, distance, rays: { brightness, density, scale, drift, tint }, motes, mist }. */
-    setVolume: (light, values) => (light?.document ?? light).update({ [`flags.${MODULE_ID}.${FLAG_KEY}`]: values }),
+    setVolume: (light, values) => (light?.document ?? light).update({ [flagField(FLAGS.volumes)]: values }),
     diagnose,
     /** Log what the renderer sees once a second (for a minute): watch(), watch(false). */
     watch

@@ -14,18 +14,21 @@
  * Targets Foundry v14 only.
  */
 import { MODULE_ID, lightKind, errorOnce } from "./shared.js";
+import { FLAGS } from "./core/flag-schema.js";
+import { flagData, flagField, ownFlags, readFlag } from "./host/flags.js";
 import { kit } from "./panel.js";
 import * as fx from "../node_modules/panel-kit/fx.js";
-import { slideToFloor, goboConfig, placedFrame, motionAt, zoomFrame, directionalGoboFrame, flatFrame, omniStretch, goboPixels, preparePixels, blurFraction, coreScale, GOBO_DEFAULTS, FLAT_SQUARES, EDGE_BAND } from "./gobo.js";
+import { slideToFloor, goboConfig, placedFrame, motionAt, zoomFrame, directionalGoboFrame, flatFrame, omniStretch, goboPixels, preparePixels, blurFraction, coreScale, FLAT_SQUARES, EDGE_BAND } from "./gobo.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.Gobo.Preview.${k}`);
 const KEYS = ["image", "path", "zoom", "scale", "scaleX", "scaleY", "fit", "tile", "projection", "copies", "offsetX", "offsetY", "rotation", "blur", "gain", "strength", ...fx.FX_KEYS.filter(k => k !== "tile")];
-const fieldName = k => `flags.${MODULE_ID}.gobo.${k}`;
+const fieldName = k => flagField(FLAGS.gobo, k);
+const GOBO_DEFAULTS = FLAGS.gobo.defaults;
 
 /** The gobo as the sheet's fields have it now (blank fields: the saved value, else the default). */
 function sheetGobo(ctl) {
   const doc = ctl?.doc;
-  const saved = doc?.flags?.[MODULE_ID]?.gobo ?? {};
+  const saved = readFlag(doc, FLAGS.gobo) ?? {};
   const g = { ...saved };
   for (const k of KEYS) {
     if (!ctl.field(k)) continue;
@@ -50,7 +53,7 @@ function liveDoc(ctl) {
   const doc = ctl?.doc;
   if (!doc) return null;
   const at = onCanvas(doc)?.document ?? doc;
-  const flags = { ...(doc.flags ?? {}), [MODULE_ID]: { ...(doc.flags?.[MODULE_ID] ?? {}), gobo: sheetGobo(ctl) } };
+  const flags = { ...(doc.flags ?? {}), ...flagData({ ...ownFlags(doc), [FLAGS.gobo.key]: sheetGobo(ctl) }) };
   return { id: doc.id, x: at.x, y: at.y, elevation: at.elevation, rotation: at.rotation, config: doc.config, flags, documentName: "AmbientLight" };
 }
 

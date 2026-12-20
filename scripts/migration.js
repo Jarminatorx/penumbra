@@ -27,12 +27,14 @@
  *
  * Data is migrated once per world by the active GM, then the world setting
  * "migration" records the version. Until then, every feature also reads the
- * old flags directly (shared.js readFlag), so nothing looks different meanwhile.
+ * old flags directly (host/flags.js readFlag), so nothing looks different meanwhile.
  *
  * The planning functions (planScene, planActor, planSettings) are pure: plain
  * objects in, plain update lists out (tested in Node, test/unit/migration.test.js).
  */
 
+import { FLAGS } from "./core/flag-schema.js";
+import { flagData, flagField, readFlag } from "./host/flags.js";
 import { MODULE_ID, LEGACY_IDS, featureOn } from "./shared.js";
 
 export const MIGRATION_VERSION = "2";
@@ -68,23 +70,22 @@ const clone = v => (v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) :
 export function planFlags(flags, map) {
   const out = [];
   if (!flags) return out;
-  for (const { key, from } of map) {
-    if (flags[MODULE_ID]?.[key] !== undefined) continue;
+  for (const entry of map) {
+    if (readFlag({ flags }, entry, { legacy: false }) !== undefined) continue;
+    const { from } = entry;
     for (const [id, k] of from) {
       const v = flags[id]?.[k];
-      if (v !== undefined && v !== null) { out.push({ path: `flags.${MODULE_ID}.${key}`, value: clone(v) }); break; }
+      if (v !== undefined && v !== null) { out.push({ path: flagField(entry), value: clone(v) }); break; }
     }
   }
   return out;
 }
 
-const SCENE_MAP = [{ key: "sun", from: [[LEGACY_IDS.sun, "sun"], [LEGACY_IDS.sun, "config"]] }];
-const LIGHT_MAP = [
-  { key: "shadows", from: [[LEGACY_IDS.softShadows, "shadows"]] },
-  { key: "spot", from: [[LEGACY_IDS.spot, "spot"]] }
-];
-const TOKEN_MAP = [{ key: "shadows", from: [[LEGACY_IDS.softShadows, "shadows"]] }];
-const VOLUME_MAP = [{ key: "volumes", from: [[LEGACY_IDS.volumes, "volume"]] }];
+const SCENE_MAP = [{ key: FLAGS.sun.key, from: [[LEGACY_IDS.sun, "sun"], [LEGACY_IDS.sun, "config"]] }];
+const copyOf = flag => ({ key: flag.key, from: [[flag.legacy.id, flag.legacy.key]] });
+const LIGHT_MAP = [copyOf(FLAGS.shadows), copyOf(FLAGS.spot)];
+const TOKEN_MAP = [copyOf(FLAGS.shadows)];
+const VOLUME_MAP = [copyOf(FLAGS.volumes)];
 
 /** Volumetrics' light flag copies for one scene: update objects (with _id). Pure. */
 export function planVolumes(scene) {
@@ -141,12 +142,13 @@ export function planActor(actor) {
  *   mark: the scene update recording it (flags.penumbra.sun with directionalId)
  */
 export function planDirectionalFromSun(flags, rect, unit = 5, id = null) {
-  const cfg = flags?.[MODULE_ID]?.sun ?? flags?.[LEGACY_IDS.sun]?.sun ?? flags?.[LEGACY_IDS.sun]?.config;
+  const cfg = readFlag({ flags }, FLAGS.sun) ?? flags?.[LEGACY_IDS.sun]?.sun ?? flags?.[LEGACY_IDS.sun]?.config;
   if (!cfg || !cfg.enabled || cfg.directionalId) return null;
   // The sun's angle pointed towards it (0 = east); a directional light's
   // rotation is the way its light travels (0 = south): rotation = angle - 270.
   const angle = Number(cfg.angle) || 0;
   const rotation = (((angle - 270) % 360) + 360) % 360;
+  const { defaults } = FLAGS.directional;
   const orbit = cfg.mode === "realtime" ? "realtime" : cfg.mode === "worldtime" ? "worldtime" : "off";
   const light = {
     ...(id ? { _id: id } : {}),
@@ -154,12 +156,12 @@ export function planDirectionalFromSun(flags, rect, unit = 5, id = null) {
     x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2),
     rotation, walls: true, vision: false,
     config: { bright: unit, dim: 2 * unit, color: cfg.color ?? "#fff1d0", alpha: cfg.colorAlpha ?? 0.15, luminosity: cfg.luminosity ?? 0.5 },
-    flags: { [MODULE_ID]: { directional: {
-      altitude: 45, orbit, speed: Number(cfg.speed) || 6, dayLength: Number(cfg.dayLength) || 24,
+    flags: flagData({ [FLAGS.directional.key]: {
+      altitude: defaults.altitude, orbit, speed: Number(cfg.speed) || defaults.speed, dayLength: Number(cfg.dayLength) || defaults.dayLength,
       epoch: Number(cfg.epoch) || 0, worldEpoch: Number(cfg.worldEpoch) || 0
-    } } }
+    } })
   };
-  return { light, mark: { [`flags.${MODULE_ID}.sun`]: { ...clone(cfg), directionalId: id } } };
+  return { light, mark: { [flagField(FLAGS.sun)]: { ...clone(cfg), directionalId: id } } };
 }
 
 /**

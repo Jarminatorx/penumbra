@@ -22,17 +22,15 @@
 
 import { MODULE_ID, lightKind } from "./shared.js";
 import * as presets from "./presets.js";
-import * as spot from "./spot.js";
-import * as directional from "./directional.js";
 import * as bounce from "./bounce.js";
-import { DEFAULTS as VOLUME_DEFAULTS } from "./core/volume-geometry.js";
+import { FLAGS } from "./core/flag-schema.js";
+import { flagField, flagPrefix, readFlag } from "./host/flags.js";
 import { kit } from "./panel.js";
-import { GOBO_DEFAULTS } from "./gobo.js";
 import { FX_DEFAULTS } from "../node_modules/panel-kit/fx.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.FieldMenu.${k}`);
 const F = (k, d) => game.i18n.format(`PENUMBRA.FieldMenu.${k}`, d);
-const FLAGS = `flags.${MODULE_ID}.`;
+const PREFIX = flagPrefix();
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dig = (o, path) => path.split(".").reduce((a, k) => (a == null ? undefined : a[k]), o);
 const blank = v => v === null || v === undefined || v === "";
@@ -69,29 +67,29 @@ export function defaultFor(doc, name, el) {
     if (v === undefined && (name === "walls" || name === "vision")) v = name === "walls";
     return v === undefined ? null : { value: v };
   }
-  if (!name.startsWith(FLAGS)) return null;
-  const [feature, ...rest] = name.slice(FLAGS.length).split(".");
+  if (!name.startsWith(PREFIX)) return null;
+  const [feature, ...rest] = name.slice(PREFIX.length).split(".");
   const key = rest.join(".");
   switch (feature) {
-    case "shadows": return key === "mode" ? { value: "default" } : null;
-    case "spot": return key in spot.BEAM_DEFAULTS ? { value: spot.BEAM_DEFAULTS[key] } : null;
-    case "directional": return key in directional.DEFAULTS && !/epoch/i.test(key) ? { value: directional.DEFAULTS[key] } : null;
-    case "bounce": {
+    case FLAGS.shadows.key: return key === "mode" ? { value: "default" } : null;
+    case FLAGS.spot.key: return key in FLAGS.spot.defaults ? { value: FLAGS.spot.defaults[key] } : null;
+    case FLAGS.directional.key: return key in FLAGS.directional.defaults && !/epoch/i.test(key) ? { value: FLAGS.directional.defaults[key] } : null;
+    case FLAGS.bounce.key: {
       if (key === "mode") return { value: "default" };
       const look = bounce.sceneLook?.();
       return look && key in look ? { value: look[key] } : null;
     }
-    case "volumes": {
+    case FLAGS.volumes.key: {
       if (key === "useDefaults") return { value: true };
       if (key === "enabled") return null;
-      const v = dig(VOLUME_DEFAULTS, key);
+      const v = dig(FLAGS.volumes.defaults, key);
       return v === undefined ? (/\.tint$/.test(key) || key === "distance" ? { value: null } : null) : { value: v };
     }
-    case "gobo": {
+    case FLAGS.gobo.key: {
       // 0.50.26: the gobo's own table and kit fx.js's (Ripple, Swirl…); Scale X / Y blank = the light's own default.
       if (key === "scaleX" || key === "scaleY") return { value: null };
       if (key === "tile") return { value: lightKind(doc) === "spot" || lightKind(doc) === "target" ? "off" : "repeat" };   // a Flat lamp repeated before 0.50.26
-      const table = { ...GOBO_DEFAULTS, ...FX_DEFAULTS };
+      const table = { ...FLAGS.gobo.defaults, ...FX_DEFAULTS };
       return key in table ? { value: table[key] } : null;
     }
     default: return null;
@@ -100,11 +98,11 @@ export function defaultFor(doc, name, el) {
 
 /** The world setting a field's value can become (string key, or { look: path } for the volumetrics look). */
 export function worldTarget(doc, name) {
-  if (name === `${FLAGS}shadows.size`) return lightKind(doc) === "directional" ? "softShadows.directionalSize" : null;
-  if (name === `${FLAGS}shadows.bulb`) return "softShadows.bulbSize";
-  if (name === `${FLAGS}shadows.darkness`) return "softShadows.shadowStrength";
-  if (name === `${FLAGS}bounce.strength`) return "bounce.strength";
-  if (name.startsWith(`${FLAGS}volumes.`) && !/\.(enabled|useDefaults)$/.test(name)) return { look: name.slice(`${FLAGS}volumes.`.length) };
+  if (name === flagField(FLAGS.shadows, "size")) return lightKind(doc) === "directional" ? "softShadows.directionalSize" : null;
+  if (name === flagField(FLAGS.shadows, "bulb")) return "softShadows.bulbSize";
+  if (name === flagField(FLAGS.shadows, "darkness")) return "softShadows.shadowStrength";
+  if (name === flagField(FLAGS.bounce, "strength")) return "bounce.strength";
+  if (name.startsWith(flagPrefix(FLAGS.volumes)) && !/\.(enabled|useDefaults)$/.test(name)) return { look: name.slice(flagPrefix(FLAGS.volumes).length) };
   return null;
 }
 
@@ -120,7 +118,7 @@ async function setWorldDefault(target, value) {
 
 /** Selected lights a field can go to (spot / directional settings only to their own kind). */
 function otherSelected(doc, name) {
-  const kindNeeded = name.startsWith(`${FLAGS}spot.`) ? "spot" : name.startsWith(`${FLAGS}directional.`) ? "directional" : null;
+  const kindNeeded = name.startsWith(flagPrefix(FLAGS.spot)) ? "spot" : name.startsWith(flagPrefix(FLAGS.directional)) ? "directional" : null;
   return (canvas?.lighting?.controlled ?? []).map(l => l.document)
     .filter(d => d && d.id !== doc.id && (!kindNeeded || lightKind(d) === kindNeeded));
 }
@@ -135,7 +133,7 @@ async function fieldItems(ctx, el) {
   const was = getPath(session.snapshot, name);
   const now = fieldValue(el, was);
   const def = defaultFor(doc, name, el);
-  const presetName = doc.flags?.[MODULE_ID]?.preset ?? null;
+  const presetName = readFlag(doc, FLAGS.preset) ?? null;
   const preset = presetName ? await presets.findPreset(presetName) : null;
   const pv = preset ? presets.presetValue(preset, name) : undefined;
   const builtin = presetName ? presets.isBuiltin(presetName) : false;

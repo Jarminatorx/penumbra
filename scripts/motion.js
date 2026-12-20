@@ -24,19 +24,16 @@
  * - soft-shadows.js: bulb size × breathe; volumes.js: glow × breathe.
  * Macros: api.motion.start(light, type, params), stop(light, type), toggle.
  */
+import { FLAGS } from "./core/flag-schema.js";
+import { flagField, readFlag } from "./host/flags.js";
 import { MODULE_ID, wrapPath, lightKind, quality, pxPerUnit } from "./shared.js";
 
 export const MOTION_TYPES = ["search", "scan", "pendulum", "breathe"];
-export const MOTION_DEFAULTS = {
-  search: { radius: 2, speed: 0.15 },
-  scan: { arc: 90, speed: 30 },
-  pendulum: { length: 5, swing: 15, direction: 0, ellipse: 0 },
-  breathe: { period: 3, depth: 0.4 }
-};
+const MOTION_DEFAULTS = FLAGS.motion.defaults;
 
 /** A light document's active motions: { type: params } (defaults filled in). */
 export function motionsOf(doc) {
-  const m = doc?.flags?.[MODULE_ID]?.motion;
+  const m = readFlag(doc, FLAGS.motion);
   if (!m || typeof m !== "object") return {};
   const out = {};
   for (const t of MOTION_TYPES) if (m[t] && typeof m[t] === "object") out[t] = { ...MOTION_DEFAULTS[t], ...m[t] };
@@ -176,14 +173,14 @@ const docOf = light => light?.document ?? light;
 export async function start(light, type, params = {}) {
   const doc = docOf(light);
   if (!doc?.update || !MOTION_TYPES.includes(type)) throw new Error(`penumbra | motion: unknown light or type "${type}" (${MOTION_TYPES.join(", ")})`);
-  return doc.update({ [`flags.${MODULE_ID}.motion.${type}`]: { ...MOTION_DEFAULTS[type], ...params, epoch: Date.now() } });
+  return doc.update({ [flagField(FLAGS.motion, type)]: { ...MOTION_DEFAULTS[type], ...params, epoch: Date.now() } });
 }
 /** Stop one motion, or all of them (no type). */
 export async function stopMotion(light, type) {
   const doc = docOf(light);
   if (!doc?.update) return;
-  if (!type) return doc.update({ [`flags.${MODULE_ID}.motion`]: null });
-  return doc.update({ [`flags.${MODULE_ID}.motion.${type}`]: null });
+  if (!type) return doc.update({ [flagField(FLAGS.motion)]: null });
+  return doc.update({ [flagField(FLAGS.motion, type)]: null });
 }
 /** Start it if it's off, stop it if it's on. */
 export async function toggle(light, type, params = {}) {

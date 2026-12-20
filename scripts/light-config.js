@@ -40,6 +40,8 @@
  */
 
 import { MODULE_ID, lightKind, lightLabels, visualized, setVisualized, wrapPath, markInteracting, lookOnlyChange, errorOnce } from "./shared.js";
+import { FLAGS } from "./core/flag-schema.js";
+import { flagField, flagPrefix, readFlag } from "./host/flags.js";
 import * as softShadows from "./soft-shadows.js";
 import * as presets from "./presets.js";
 import * as macros from "./macros.js";
@@ -342,7 +344,7 @@ function previewLocally(session, name, value) {
   catch { return false; }
   session.local.add(name);
   // A gobo setting changes only the image's uniforms: written again, no rebuild (no flicker, nothing else redone).
-  if (name.startsWith(`flags.${MODULE_ID}.gobo.`)) { gobo.refreshGobo(doc); return true; }
+  if (name.startsWith(flagPrefix(FLAGS.gobo))) { gobo.refreshGobo(doc); return true; }
   // A setting that changes only how the light looks (colour, brightness, Light Grading, animation, volumetrics):
   // rebuilt at full quality (no drag-quality shadow masks, which then snapped back: the flicker), and Bounce
   // waits for the save.
@@ -644,7 +646,7 @@ function addBrightnessRow(host) {
 function placeTintRow(host, soft) {
   const appearance = appearanceFieldset(host);
   if (!appearance) return;
-  const name = `flags.${MODULE_ID}.shadows.tint`;
+  const name = flagField(FLAGS.shadows, "tint");
   const field = soft?.querySelector(`[name="${name}"]`);
   let row = appearance.querySelector(".pn-tint-moved");
   if (!field) { if (!soft) row?.remove(); return; }
@@ -1091,7 +1093,7 @@ function lightMover() {
     active: () => !!(game.user?.isGM && canvas?.ready && canvas.lighting?.active),
     controlled: () => (canvas.lighting?.controlled ?? []).map(l => l.document),
     isDirectional: d => directional.isActive() && effectiveKind(d) === "directional",
-    altitudeOf: d => Number(d.flags?.[MODULE_ID]?.directional?.altitude) || 45,
+    altitudeOf: d => Number(readFlag(d, FLAGS.directional)?.altitude) || FLAGS.directional.defaults.altitude,
     rotationOf: d => {
       try { return directional.currentRotation(d); }
       catch (err) { errorOnce("light-config.rotation", "a directional light's turn couldn't be read; keys turn it from its saved rotation", err); return Number(d.rotation) || 0; }
@@ -1099,7 +1101,7 @@ function lightMover() {
     snapMode: () => snapMode(),
     size: () => Number(canvas.dimensions?.size) || 100,
     snap: p => canvas.lighting.getSnappedPoint(p),
-    flagPath: `flags.${MODULE_ID}.directional.altitude`,
+    flagPath: flagField(FLAGS.directional, "altitude"),
     update: updates => canvas.scene.updateEmbeddedDocuments("AmbientLight", updates).catch(err => console.error(MODULE_ID, err))
   });
 }
