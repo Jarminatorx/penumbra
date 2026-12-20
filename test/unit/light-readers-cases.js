@@ -384,6 +384,12 @@ export function lightReaderTests(mode = "on") {
         return d ? { ...d, shape: { points: pointCount(d.shape), bounds: boundsOf(d.shape), isDrawnShape: d.shape === s.shape.points } } : null;
       })).toMatchSnapshot();
     });
+    test("a light's volume is cut where its hard shape is, with Soft Shadows on or off", () => {
+      for (const k of KINDS) {
+        const d = volumesX.lightData(lights[k], kindOf(k));
+        expect(d.shape, k).toBe(describeLight(sources[k]).hardShape.points);
+      }
+    });
     test("the key that rebuilds each light's volume", () => {
       expect(each((s, l, k) => volumesX.changeKey(l, kindOf(k), {}))).toMatchSnapshot();
     });

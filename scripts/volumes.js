@@ -36,7 +36,7 @@
 import { VERTEX, fragmentSource, defaultUniforms } from "./volume-shader.js";
 import { ELEMENTS, FALLOFF, normalizeVolume, isVisible, volumeFrame, intersectRect, sceneAlpha, falloffDistance, beamNorm, tintRGB, fanApex, beamSamples, motesWide, QUALITY, beamWalls } from "./core/volume-geometry.js";
 import { FLAGS } from "./core/flag-schema.js";
-import { kindState, setKindState } from "./light/descriptor.js";
+import { describeLight, kindState, setKindState } from "./light/descriptor.js";
 import { clearFlag, flagField, flagPrefix, readFlag, writeFlag } from "./host/flags.js";
 import { MODULE_ID, lightKind, kindInForce, emits, sourceRadius, pxPerUnit, quality, qualityLevel, debugOn, previewedSetting, liveSwitch, viewTransform, errorOnce } from "./shared.js";
 import { tokenHeight } from "./host/heights.js";
@@ -251,7 +251,7 @@ function lightData(light, kind) {
   const doc = light.document;
   // A proxy may borrow a source core has switched off during the drag: its last shape is still good.
   if (!src || (!light._pvProxy && !emits(src)) || doc.hidden || doc.config?.negative) return null;
-  let shape = src.shape?.points;
+  let shape = describeLight(src).hardShape?.points;
   if (!shape || shape.length < 6) return null;
   const shift = light._pvShift;   // a proxy: the saved light's shape, moved to where the preview is
   const d = canvas.dimensions;
@@ -501,7 +501,7 @@ function sync() {
     catch (err) { errorOnce(`volumes.settings-${id}`, `light ${id}: its volume settings can't be read; it draws no volume`, err); continue; }
     if (!isVisible(vol)) continue;
     const src = light.lightSource;
-    const points = src?.shape?.points ?? null;
+    const points = src ? describeLight(src).hardShape?.points ?? null : null;
     const key = changeKey(light, kind, vol);
     let e = state.entries.get(id);
     if (e && !all && e.obj === light && e.points === points && e.pointCount === points?.length && e.key === key) {
@@ -1413,7 +1413,7 @@ export function init() {
 }
 
 /** What one light looks like to the renderer right now (for diagnose / watch). */
-function describeLight(id, objs, chosen) {
+function lightReport(id, objs, chosen) {
   const desc = o => o ? {
     preview: !!(o.isPreview || o._original), source: !!o.lightSource,
     active: o.lightSource ? emits(o.lightSource) : false,
@@ -1466,7 +1466,7 @@ function snapshot() {
     previews: previews.length,
     previewContainer: canvas.lighting?.preview?.children?.length ?? null,
     openSheets: [...sheets.keys()],
-    lights: [...ids].map(id => describeLight(id, byId.get(id) ?? [], chosen.get(id)))
+    lights: [...ids].map(id => lightReport(id, byId.get(id) ?? [], chosen.get(id)))
   };
 }
 
