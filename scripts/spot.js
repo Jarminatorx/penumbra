@@ -57,6 +57,7 @@ import { projectSource, projMap, poolFrame, isAnimated, PROJ_UNIFORMS } from "./
 import { goboValues, zoomFrame, slideFrame } from "./gobo.js";
 import { lampOffset, aimFor, hasMotion } from "./motion.js";
 import { followOf } from "./follow.js";
+import { registerPatch, patchSource } from "./host/shader-patch.js";
 
 const FEATURE = "spot";
 const S = k => `${FEATURE}.${k}`;
@@ -239,30 +240,15 @@ const SPOT_UNIFORMS = () => ({
   spotRange: 1
 });
 
-/**
- * Insert SPOT_GLSL before main() and scale the output at the end of main().
- * Returns null if the source doesn't look like we expect (then the light keeps
- * its normal shader and the pool is hard-edged).
- */
-function injectSpot(src) {
-  if (typeof src !== "string" || !/\b(?:varying|in)\s+(?:(?:highp|mediump|lowp)\s+)?vec2\s+vUvs\s*;/.test(src)) return null;
-  const mainIdx = src.search(/void\s+main\s*\(\s*(?:void)?\s*\)\s*\{/);
-  if (mainIdx < 0) return null;
-  const open = src.indexOf("{", mainIdx);
-  let depth = 0, close = -1;
-  for (let i = open; i < src.length; i++) {
-    if (src[i] === "{") depth++;
-    else if (src[i] === "}" && --depth === 0) { close = i; break; }
-  }
-  if (close < 0) return null;
-  let out = "gl_FragColor";
-  if (/#version\s+300\s+es/.test(src) || !src.includes("gl_FragColor")) {
-    const m = src.match(/out\s+(?:(?:highp|mediump|lowp)\s+)?vec4\s+(\w+)\s*;/);
-    if (!m) return null;
-    out = m[1];
-  }
-  return `${src.slice(0, mainIdx)}${SPOT_GLSL}\n${src.slice(mainIdx, close)}\n  ${out} *= penumbraSpot(vUvs);\n${src.slice(close)}`;
-}
+/** The beam's cone over the light's output. A source the patcher refuses keeps its normal shader, and the pool is hard-edged. */
+const SPOT_PATCH = registerPatch({
+  id: "spot",
+  uniforms: SPOT_UNIFORMS,
+  declare: () => SPOT_GLSL,
+  leave: ({ out }) => `  ${out} *= penumbraSpot(vUvs);`
+});
+
+const injectSpot = src => patchSource(src, [SPOT_PATCH]);
 
 /** Spot variants of Foundry's light shader classes, built once per class. */
 const spotShaders = new Map();
