@@ -318,6 +318,7 @@ Recorded 2026-12-20 at `c1422c4`; part 3e added at `836a7a1`.
 - Step 5's first half is done: `test/unit/shader-patch.test.js` pins the four injectors that remain after step 0b (`injectMask` in `core/soft-geometry.js`, `injectSpot` in `spot.js`, `projectUvs` and `injectGobo` in `projection.js`, with `projectSource` composing the last two), the four derivers (`maskShaderFor`, `spotShaderFor`, `projectedShaderFor`, `goboShaderFor`), the three draw-time swaps (Soft Shadows, the point lights' gobo, Spot) and the stack each kind of light draws with. `injectLift` went with the Rooms method. `test/render/shader-stacks.test.js` compiles and draws each kind's stack in WebGL.
 - Step 5 is done. `host/shader-patch.js` exports `registerPatch`, `patchSource`, `patchedShader`, `ensurePatched`, `patchReport`, `rootShader` and `shaderSource`. A patch is `{ id, uniforms, declare, rewrite, leave }`, or `{ id, uniforms, transform }` for one that rewrites the whole source. The order is one list in that file: projection, gobo, spot, mask. A class is built from Foundry's own with every patch it carries, so the source is the same whichever feature asked first. The four patches stay with their features: the mask's text in `core/soft-geometry.js`, registered by `soft-shadows.js`; projection and gobo in `projection.js`; spot in `spot.js`. Nine differences were ruled drift on 2026-12-20 and unified, one commit each (`329a189` to `a75b50b`): one order on every route; Directional swaps at draw; the spot's patch reads the GLSL version; every patch needs the `vUvs` declaration; every refusal is recorded and warned; swaps are counted for every patch; a class records what it carries, so no patch guards on text; projection keeps no place for `bounce…` calls; the spot's default uniforms are a factory. Kept as deliberate: Spot and Directional override static `_layers` where the mask and the point lights' gobo wrap `_configureShaders`, and each patch's own content. Four things stay at the call sites for step 6: the `_configureShaders` loop (four copies), the `_layers` override (two), each feature's uniform writer, and the two `diagnose()` layer reports.
 - Step 2 is done. `core/flag-schema.js` holds each key, its legacy source and its defaults, frozen; `host/flags.js` is the accessor; rule 4 has no breaches. Two options keep today's behaviour at the sites that differ: `{ legacy: false }` where a read skips the standalone module's flag (`soft-shadows.js` and `follow.js` reading `spot`, the migration's own check), and `{ removal: false }` where a change test ignores a deleted flag (four tests in `bounce.js`, one in `soft-shadows.js`). Each is a candidate to unify later. The normalisers stay in the geometry files, and the field menu keeps its own reset values for keys with no table (`shadows.mode`, `bounce.mode`, `volumes.useDefaults`).
+- Step 6's first stage is done: the inventory under "Step 6 inventory" below, and `test/unit/light-readers-cases.js`, which builds a point light, an elevated light, a spotlight and a directional light from the real kind files on a scene with no walls and pins what Soft Shadows, Bounce, Volumetrics and Exposure take from each. It runs with Soft Shadows started (`light-readers.test.js`) and never started (`light-readers-soft-off.test.js`). Nothing in `scripts/` changed.
 
 The order from here: step 6 onward as tabled. Part 3c lands when Wall Profile offers the name it needs.
 
@@ -348,6 +349,92 @@ The order from here: step 6 onward as tabled. Part 3c lands when Wall Profile of
 | 10 | Split `bounce.js` by responsibility into the files listed above. | The 1.57 hotspot | medium |
 | 11 | `host/gpu.js` and the GLSL snippet library. | Inlined render-texture code, nine vertex-shader copies | low |
 | 12 | Feature contract objects and the ordered list in `penumbra.js`. Pass the host to `init`. | Init-order coupling, global stubs for migrated code | low |
+
+### Step 6 inventory
+
+Taken 2026-12-20 at `dca9b00`. Line numbers refer to that commit.
+
+**Expando names.** 40 prefixed names and one symbol-keyed record are written onto objects Penumbra does not own. 25 names and the record belong to a light and are step 6's subject.
+
+| Name | On | Written by | Read by | Holds |
+|---|---|---|---|---|
+| `_penumbraSpot` | light placeable | `spot.js:552,556`, in the `_getLightSourceData` wrap | `spot.js` (uniforms 271, clip 376 and 423, soft spec 391, overlay 1109, diagnose 1216, `api.getSpot` 1275); `volumes.js:277,365,397,402,445` | `{ cfg, target, lamp, geom, reason }`, or null for a light that is no spotlight |
+| `_penumbraDir` | light placeable | `directional.js:527,533`, in the `_getLightSourceData` wrap | `directional.js:269,300,347,617,661,895`; `soft-shadows.js:1206`; `bounce.js:272,298,332`; `volumes.js:271,366,401` | `{ rotation, toLight, altitude }`, or null |
+| `_penumbraRadius` | light placeable | `spot.js:516` | `spot.js:512` | The last radius given to Foundry, kept while it still covers the pool |
+| `_penumbraIcon`, `_penumbraMark` | light placeable | `carrier.js:69,280` | `carrier.js` | The kind's icon sprite and its marker graphics |
+| `_penumbraKind` | icon sprite | `carrier.js:72` | `carrier.js:347` | The kind the icon shows |
+| `_penumbraHidden`, `_penumbraWas` | a light's child display objects | `carrier.js:199,203` | `carrier.js:129,180,207,370`; `spot.js:1231` | A child hidden by the peel, and its state before |
+| `_penumbraHitArea` | resize handle | `carrier.js:298` | `carrier.js:301` | The handle's own hit area |
+| `_penumbraLit` | source | `directional.js:310` | no reader | The parallel lit polygon, kept for the Rooms method that step 0b removed |
+| `_penumbraReach` | source | `directional.js:313` | `soft-shadows.js:1163,1189` | The lit area widened by the bulb's angle, or null when the light is hard |
+| `_penumbraHoles` | source | `directional.js:315` | `soft-shadows.js:760,1166` | Low walls' shadow quads, or null |
+| `_penumbraSegments` | source | `directional.js:316` | `directional.js:624,898` | The segments of the last shape, for the visualiser and `diagnose()` |
+| `_penumbraReachKey`, `_penumbraReachCached` | source | `directional.js:413,414` | `directional.js:396` | The reach polygon's cache |
+| `_pnGoboBase` | source | `spot.js:285`, `directional.js:274`, inside the uniform writers | `gobo-preview.js:81` | The frame the gobo is thrown on, before Size |
+| `source[KEY]`, `Symbol("penumbra.softShadows")` | source | `soft-shadows.js`, 33 fields | `soft-shadows.js`; other files through `softHooks` and `api.softShadows` | The mask texture and rect, the spec, the hard and detection shapes, the wall caches, the companion, timings |
+| `_penumbraSoftSpec(base, cfg)` | source class method | `spot.js:390`, `directional.js:346` | `soft-shadows.js:1297` | The kind's changes to Soft Shadows' spec |
+| `_penumbraClipShape(points)` | source class method | `spot.js:375` | `soft-shadows.js:1182,1507` | Points clipped to the pool |
+| `_penumbraPotentialUniforms()` | source class method | `spot.js:405`, `directional.js:330` | `soft-shadows.js:940`, for a spotlight only | Uniforms of the potential's GLSL |
+| `_penumbraIntensityAt(x, y)` | source class method | `spot.js:408` | no reader | The beam's strength at a floor point |
+| `_penumbraPool()` | source class method | `spot.js:415` | `bounce.js:676,722` | The pool as a function of a floor point |
+| `_penumbraProjection()` | source class method | `directional.js:268` | `directional.js:283,291` | Projection and gobo uniforms |
+| `penumbraFinishesShapes` | source class static | `spot.js:342`, `directional.js:242` | `soft-shadows.js:663` | True when the class calls `finishShapes` itself |
+| `penumbraSizeUnit` | source class static | `directional.js:244` | `soft-shadows.js:472` | `"deg"` when the bulb size is an angle |
+| `penumbraPotential` | source class static | `spot.js:344`, `directional.js:246` | `soft-shadows.js:903`, for a spotlight only | `{ key, glsl, uniforms }` |
+
+Soft Shadows also tells the kinds apart by class name: `sourceKind` (`soft-shadows.js:2170`) tests `/Spot/` and `/Directional/` against `constructor.name`, and its answer picks the soft vision edge's potential and falloff (903, 935) and the timing bucket. Five sites test `/global/i` against the class name to skip the global light: `bounce.js:259,284`, `exposure.js:166`, `soft-shadows.js:2384,2410`.
+
+The other 15 names sit outside the light model: `penumbraRoot` and `penumbraPatches` on shader classes (`host/shader-patch.js`, step 5's record); `_pn` on two blend-mode arrays, `_pnExposure`, `_pnCompanion`, `_pnLight` and `penumbraClip` on PIXI objects; `_penumbraOrigSnap` and `_penumbraSnapping` on `canvas.grid`; `_pnRotWatch`, `_pnSoftWatch`, `_pnLiveWatch`, `_pnSettingsMenu`, `_pnSnapWatch` and `_pnGrading` on sheet elements. Volumetrics keeps `_pvProxy`, `_pvShift`, `_pvPreview` and `_pvOriginal` on proxies of its own, and copies `_penumbraSpot` and `_penumbraDir` onto them by name (`volumes.js:365`).
+
+**`softHooks` slots.** Eight remain. `host/soft-hooks.js` declares five; `lowShadowTest`, `shadowTintOf` and `inLowWallShadow` are undeclared.
+
+| Slot | Filled by | Called by | With the slot empty |
+|---|---|---|---|
+| `finishShapes` | Soft Shadows (`soft-shadows.js:165`) | `spot.js:371`, `directional.js:326`; Soft Shadows calls its own function for every other source | The shape stays hard. The hard cut by light-only edges (`cutForHeightEdges`) lives in the same function, so it stops too |
+| `hardShapeOf` | Soft Shadows (167) | `bounce.js:623,673` | Bounce takes `source.shape.points`, which is the hard shape then |
+| `lowShadowTest` | Soft Shadows (169) | `bounce.js:637` | Bounce counts a lamp's short-wall shadows as lit ground |
+| `isSoft` | Soft Shadows (171) | `directional.js:305` | False: Directional counts light-only edges itself and builds no reach or low-wall shadows |
+| `bulbOf` | Soft Shadows (177) | `gobo.js:596`, `directional.js:381`, `api.softShadows.bulb` | A gobo stays sharp; the reach has no width |
+| `maskOf` | Soft Shadows (188) | no caller since step 0b | — |
+| `shadowTintOf` | Soft Shadows (193) | `bounce.js:255,269,464,496` | Bounce draws no Shadow Tint |
+| `inLowWallShadow` | Directional (`directional.js:499`) | `soft-shadows.js:761,1167` | A directional light's low-wall shadows count as lit |
+
+`onMaskDrawn` does not exist today; it went with the Light field method.
+
+**Blocks Spot and Directional duplicate.** Twelve, one byte-identical.
+
+| Block | `spot.js` | `directional.js` | Also in |
+|---|---|---|---|
+| `replaceShapePoints`, byte-identical | 476–481 | 475–480 | |
+| Source class scaffold: the lazy class, its base, `penumbraFinishesShapes`, `_couldShapesChange` | 335–344, 447–450 | 235–242, 337–340 | |
+| `static get _layers` | 350–358 | 249–255 | |
+| The `_configureShaders` loop | 361–365 | 257–261 | `soft-shadows.js:668`, `gobo.js:965` |
+| `_updateCommonUniforms` and `_drawMesh`: `ensurePatched`, then the feature's uniform writer | 451–470 | 281–295 | `soft-shadows.js:687–697`, `gobo.js:971–986` |
+| `_createShapes`: the sweep, the kind's shape, `softHooks.finishShapes` | 368–372 | 298–327 | |
+| The `initializeLightSource` wrap | 529–545 | 506–519 | |
+| The head of the `_getLightSourceData` wrap | 548–554 | 523–528 | |
+| Feature scaffold: `FEATURE`, `S`, the logger, the `enabled` setting, `active`, the head and tail of `init` | 62–64, 93–98, 488–502, 520–527, 582–586 | 52–54, 62–66, 487–504, 546–550 | |
+| Saved lights and previews of the kind | 590–595 | 595–599 | |
+| Conversion: `makeSpotlight` or `makeDirectional`, `makeOrdinary`, the scene-control button | 802–808, 991–1038 | 743–750, 812–833 | |
+| `diagnose()` | 1206–1261 | 889–904 | The layer report at `spot.js:1240–1257` repeats `soft-shadows.js:2596–2611` |
+
+The four uniform writers are `applyMaskUniforms` (`soft-shadows.js:2363`), `setGoboUniforms` with `pointGoboValues` (`gobo.js:971–981`), `applySpotUniforms` (`spot.js:300`) and `applyProjection` with `_penumbraProjection` (`projection.js:310`).
+
+**Test coverage of the readers.**
+
+| Reader | Covered before this stage | Added by `light-readers` |
+|---|---|---|
+| Soft Shadows' spec and the kinds' changes to it | `directional-mock.test.js`, `spot-mock-cases.js`, each calling `_penumbraSoftSpec` alone; `render/soft-pixi.test.js` with stand-in source classes | `softSpec` for all four lights from the real classes |
+| Soft Shadows' config, softening, kind by class name | none for `sourceKind`; `soft-heights.test.js` reads `lightConfig` | All four lights |
+| Shapes: hard, drawn, detection | `render/soft-pixi.test.js` | Counts and bounds for all four lights, both modes |
+| `softHooks` answers | `isSoft` and `bulbOf` stubbed in `directional-mock.test.js`; `shadowTintOf` stubbed in `bounce-mock.test.js`; `maskFor` and `maskRect` in `render/soft-pixi.test.js` and `render/sealed.test.js` | Every slot's answer for every light, both modes |
+| Bounce's emitters and plan inputs | `bounce-mock.test.js` with a stand-in source and a hand-set `_penumbraDir`; none for `hardShapeOf` or `_penumbraPool` | Emitters by kind, the Shadow Tint emitters, the slots the plan asks, each light's zones and share |
+| Volumetrics' `lightData` and `changeKey` | `render/volume-pixi.test.js` with hand-set `_penumbraSpot` and `_penumbraDir`; `volume-geometry.test.js` from `volumeFrame` down | Both functions for all four lights from the real placeables |
+| Exposure's `foundryLights` | `render/exposure.test.js` drives the pass with its own light list | The lights counted, both modes |
+| The elevated rewrite | `elevated.test.js` | The data Foundry gets, beside the other kinds |
+| `carrier.js` | `directional-mock.test.js`, `spot-mock-cases.js` | — |
+
+The scene has no walls, so `lowShadowTest`, `_penumbraHoles` and the difference between a hard and a drawn shape behind a wall are pinned only by `soft-heights.test.js`, `directional-mock.test.js` and `render/soft-pixi.test.js`.
 
 ### Review cadence
 

@@ -1,0 +1,656 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Bounce > a spotlight's pool, for its Shadow Tint 1`] = `
+{
+  "directional": null,
+  "elevated": null,
+  "point": null,
+  "spot": "pool",
+}
+`;
+
+exports[`Bounce > the Shadow Tint emitters 1`] = `[]`;
+
+exports[`Bounce > the emitters: one per light with Bounce on, by kind 1`] = `
+[
+  {
+    "isLight": true,
+    "isSource": true,
+    "key": "AmbientLight.point",
+    "kind": "point",
+  },
+  {
+    "isLight": true,
+    "isSource": true,
+    "key": "AmbientLight.elevated",
+    "kind": "point",
+  },
+  {
+    "isLight": true,
+    "isSource": true,
+    "key": "AmbientLight.spot",
+    "kind": "spot",
+  },
+  {
+    "isLight": true,
+    "isSource": true,
+    "key": "AmbientLight.directional",
+    "kind": "directional",
+  },
+]
+`;
+
+exports[`Bounce > what the plan takes from each emitter: the lit area, its circle, its bright and dim zones 1`] = `
+{
+  "asked": {
+    "hardShapeOf": [],
+    "lowShadowTest": [],
+  },
+  "byLight": {
+    "AmbientLight.directional": [
+      {
+        "isTint": false,
+        "lift": 0.04,
+        "near": 1,
+        "own": [
+          0,
+          0,
+          0,
+          0,
+        ],
+        "share": 1,
+        "tint": [
+          1,
+          0.67,
+          0.33,
+        ],
+      },
+    ],
+    "AmbientLight.elevated": [
+      {
+        "isTint": false,
+        "lift": 0.04,
+        "near": 2,
+        "own": [
+          2000,
+          1000,
+          173.21,
+          387.3,
+        ],
+        "share": 1,
+        "tint": [
+          1,
+          0.67,
+          0.33,
+        ],
+      },
+    ],
+    "AmbientLight.point": [
+      {
+        "isTint": false,
+        "lift": 0.04,
+        "near": 2,
+        "own": [
+          1000,
+          1000,
+          200,
+          400,
+        ],
+        "share": 1,
+        "tint": [
+          1,
+          0.67,
+          0.33,
+        ],
+      },
+    ],
+    "AmbientLight.spot": [
+      {
+        "isTint": false,
+        "lift": 0.01,
+        "near": 2,
+        "own": [
+          0,
+          0,
+          0,
+          0,
+        ],
+        "share": 0.08,
+        "tint": [
+          1,
+          0.67,
+          0.33,
+        ],
+      },
+    ],
+  },
+}
+`;
+
+exports[`Bounce > where a directional light lands: from the placeable's direction, the source's shape unread 1`] = `
+[
+  [
+    0,
+    0,
+    4000,
+    3000,
+  ],
+]
+`;
+
+exports[`Exposure > the lights it counts, each with its level and its background layer 1`] = `[]`;
+
+exports[`Soft Shadows > the drawn shape of each light 1`] = `
+{
+  "directional": {
+    "bounds": [
+      0,
+      0,
+      4000,
+      3000,
+    ],
+    "points": 4,
+  },
+  "elevated": {
+    "bounds": [
+      1613,
+      613,
+      2387,
+      1387,
+    ],
+    "points": 64,
+  },
+  "point": {
+    "bounds": [
+      600,
+      600,
+      1400,
+      1400,
+    ],
+    "points": 64,
+  },
+  "spot": {
+    "bounds": [
+      1135,
+      1714,
+      1847,
+      2286,
+    ],
+    "points": 96,
+  },
+}
+`;
+
+exports[`Volumetrics > the data each light's volume is built from 1`] = `
+{
+  "directional": {
+    "icon": [
+      3000,
+      2000,
+    ],
+    "rotation": 0,
+    "sceneRect": [
+      0,
+      0,
+      4000,
+      3000,
+    ],
+    "shape": {
+      "bounds": [
+        0,
+        0,
+        4000,
+        3000,
+      ],
+      "isDrawnShape": true,
+      "points": 4,
+    },
+  },
+  "elevated": {
+    "radius": 387.3,
+    "shape": {
+      "bounds": [
+        1613,
+        613,
+        2387,
+        1387,
+      ],
+      "isDrawnShape": true,
+      "points": 64,
+    },
+    "x": 2000,
+    "y": 1000,
+  },
+  "point": {
+    "radius": 400,
+    "shape": {
+      "bounds": [
+        600,
+        600,
+        1400,
+        1400,
+      ],
+      "isDrawnShape": true,
+      "points": 64,
+    },
+    "x": 1000,
+    "y": 1000,
+  },
+  "spot": {
+    "beam": {
+      "axis": [
+        0.55,
+        0,
+        -0.83,
+      ],
+      "dist": 721.11,
+      "dropoff": 2,
+      "h": 600,
+      "inner": 0.26,
+      "outer": 0.37,
+    },
+    "shape": {
+      "bounds": [
+        1135,
+        1714,
+        1847,
+        2286,
+      ],
+      "isDrawnShape": true,
+      "points": 96,
+    },
+    "target": {
+      "x": 1400,
+      "y": 2000,
+    },
+    "x": 1000,
+    "y": 2000,
+  },
+}
+`;
+
+exports[`Volumetrics > the key that rebuilds each light's volume 1`] = `
+{
+  "directional": "directional|3000|2000|0|false|#ffaa55|0.5||4305.948168962618|1999.9999999999995|-700|true|||0||100|{}|null",
+  "elevated": "point|2000|1000|0|false|#ffaa55|0.5||387.2983346207417|2000|1000|true|||||100|{}|null",
+  "point": "point|1000|1000|0|false|#ffaa55|0.5||400|1000|1000|true|||||100|{}|null",
+  "spot": "spot|1000|2000|0|false|#ffaa55|0.5||1150|1000|2000|true||1400,2000||0.2617993877991494,0.36651914291880916,600,2|100|{}|null",
+}
+`;
+
+exports[`softHooks > the slots filled 1`] = `
+[
+  "inLowWallShadow",
+]
+`;
+
+exports[`softHooks > what each slot answers for each light; an empty slot answers as its callers write it 1`] = `
+{
+  "directional": {
+    "bulbOf": null,
+    "hardShapeOf": null,
+    "isSoft": false,
+    "lowShadowTest": null,
+    "maskOf": null,
+    "shadowTintOf": null,
+  },
+  "elevated": {
+    "bulbOf": null,
+    "hardShapeOf": null,
+    "isSoft": false,
+    "lowShadowTest": null,
+    "maskOf": null,
+    "shadowTintOf": null,
+  },
+  "point": {
+    "bulbOf": null,
+    "hardShapeOf": null,
+    "isSoft": false,
+    "lowShadowTest": null,
+    "maskOf": null,
+    "shadowTintOf": null,
+  },
+  "spot": {
+    "bulbOf": null,
+    "hardShapeOf": null,
+    "isSoft": false,
+    "lowShadowTest": null,
+    "maskOf": null,
+    "shadowTintOf": null,
+  },
+}
+`;
+
+exports[`the kinds > each layer's shader: the patches it carries 1`] = `
+{
+  "directional": {
+    "background": [
+      "projection",
+      "gobo",
+    ],
+    "coloration": [
+      "projection",
+      "gobo",
+    ],
+    "illumination": [
+      "projection",
+      "gobo",
+    ],
+  },
+  "elevated": {
+    "background": [
+      "gobo",
+    ],
+    "coloration": [
+      "gobo",
+    ],
+    "illumination": [
+      "gobo",
+    ],
+  },
+  "point": {
+    "background": [
+      "gobo",
+    ],
+    "coloration": [
+      "gobo",
+    ],
+    "illumination": [
+      "gobo",
+    ],
+  },
+  "spot": {
+    "background": [
+      "projection",
+      "gobo",
+      "spot",
+    ],
+    "coloration": [
+      "projection",
+      "gobo",
+      "spot",
+    ],
+    "illumination": [
+      "projection",
+      "gobo",
+      "spot",
+    ],
+  },
+}
+`;
+
+exports[`the kinds > each light's source class and the data Foundry gets 1`] = `
+{
+  "directional": {
+    "class": "DirectionalLightSource",
+    "data": {
+      "angle": 360,
+      "attenuation": 0,
+      "bright": 4305.95,
+      "dim": 4305.95,
+      "disabled": false,
+      "elevation": 0,
+      "luminosity": 0.5,
+      "rotation": 0,
+      "walls": true,
+      "x": 2000,
+      "y": -700,
+    },
+    "radius": 4305.95,
+  },
+  "elevated": {
+    "class": "PointLightSource",
+    "data": {
+      "angle": 360,
+      "attenuation": 0.57,
+      "bright": 173.21,
+      "dim": 387.3,
+      "disabled": false,
+      "elevation": 5,
+      "luminosity": 0.5,
+      "walls": true,
+      "x": 2000,
+      "y": 1000,
+    },
+    "radius": 387.3,
+  },
+  "point": {
+    "class": "PointLightSource",
+    "data": {
+      "angle": 360,
+      "attenuation": 0.5,
+      "bright": 200,
+      "dim": 400,
+      "disabled": false,
+      "elevation": 0,
+      "luminosity": 0.5,
+      "walls": true,
+      "x": 1000,
+      "y": 1000,
+    },
+    "radius": 400,
+  },
+  "spot": {
+    "class": "SpotLightSource",
+    "data": {
+      "angle": 360,
+      "attenuation": 0,
+      "bright": 1150,
+      "dim": 1150,
+      "disabled": false,
+      "elevation": 0,
+      "luminosity": 0.5,
+      "rotation": 0,
+      "walls": true,
+      "x": 1000,
+      "y": 2000,
+    },
+    "radius": 1150,
+  },
+}
+`;
+
+exports[`the kinds > the expando names each light carries: on its placeable, its source and its source class 1`] = `
+{
+  "directional": {
+    "class": [
+      "penumbraFinishesShapes",
+      "penumbraSizeUnit",
+      "penumbraPotential",
+    ],
+    "placeable": [
+      "_penumbraDir",
+    ],
+    "source": [
+      "_penumbraLit",
+      "_penumbraSegments",
+      "_pnGoboBase",
+      "_penumbraSoftSpec",
+      "_penumbraPotentialUniforms",
+      "_penumbraProjection",
+    ],
+  },
+  "elevated": {
+    "class": [],
+    "placeable": [],
+    "source": [],
+  },
+  "point": {
+    "class": [],
+    "placeable": [],
+    "source": [],
+  },
+  "spot": {
+    "class": [
+      "penumbraFinishesShapes",
+      "penumbraPotential",
+    ],
+    "placeable": [
+      "_penumbraSpot",
+      "_penumbraRadius",
+    ],
+    "source": [
+      "_pnGoboBase",
+      "_penumbraSoftSpec",
+      "_penumbraClipShape",
+      "_penumbraPotentialUniforms",
+      "_penumbraIntensityAt",
+      "_penumbraPool",
+    ],
+  },
+}
+`;
+
+exports[`the kinds > what the placeable expandos hold 1`] = `
+{
+  "directional": {
+    "_penumbraDir": {
+      "altitude": 45,
+      "rotation": 0,
+      "toLight": 270,
+    },
+    "_penumbraRadius": null,
+    "_penumbraSpot": null,
+  },
+  "elevated": {
+    "_penumbraDir": null,
+    "_penumbraRadius": null,
+    "_penumbraSpot": null,
+  },
+  "point": {
+    "_penumbraDir": null,
+    "_penumbraRadius": null,
+    "_penumbraSpot": null,
+  },
+  "spot": {
+    "_penumbraDir": null,
+    "_penumbraRadius": 1150,
+    "_penumbraSpot": {
+      "cfg": {
+        "cone": 30,
+        "dim": null,
+        "dropoff": 2,
+        "falloff": 0.5,
+        "penumbra": 6,
+        "pool": "bright",
+        "range": 300,
+        "role": "source",
+        "targetId": "target",
+      },
+      "geom": [
+        "frame",
+        "inner",
+        "innerPts",
+        "length",
+        "outer",
+        "outerPts",
+        "radius",
+        "range",
+        "width",
+      ],
+      "keys": [
+        "cfg",
+        "geom",
+        "lamp",
+        "reason",
+        "target",
+      ],
+      "lamp": {
+        "x": 1000,
+        "y": 2000,
+      },
+      "target": {
+        "elevation": 0,
+        "x": 1400,
+        "y": 2000,
+      },
+    },
+  },
+}
+`;
+
+exports[`the kinds > what the source expandos hold 1`] = `
+{
+  "directional": {
+    "finishesShapes": true,
+    "goboBase": [
+      "L",
+      "dir",
+    ],
+    "holes": null,
+    "intensityAt": null,
+    "lit": [
+      0,
+      0,
+      4000,
+      3000,
+    ],
+    "pool": null,
+    "potential": "flat-scene",
+    "potentialUniforms": [
+      "uSceneUv",
+    ],
+    "reach": null,
+    "segments": 0,
+    "sizeUnit": "deg",
+  },
+  "elevated": {
+    "finishesShapes": null,
+    "goboBase": null,
+    "holes": null,
+    "intensityAt": null,
+    "lit": null,
+    "pool": null,
+    "potential": null,
+    "potentialUniforms": null,
+    "reach": null,
+    "segments": null,
+    "sizeUnit": null,
+  },
+  "point": {
+    "finishesShapes": null,
+    "goboBase": null,
+    "holes": null,
+    "intensityAt": null,
+    "lit": null,
+    "pool": null,
+    "potential": null,
+    "potentialUniforms": null,
+    "reach": null,
+    "segments": null,
+    "sizeUnit": null,
+  },
+  "spot": {
+    "finishesShapes": true,
+    "goboBase": [
+      "L",
+      "frame",
+      "pool",
+    ],
+    "holes": null,
+    "intensityAt": 1,
+    "lit": null,
+    "pool": [
+      1,
+      0,
+    ],
+    "potential": "spot",
+    "potentialUniforms": [
+      "pnGoboOn",
+      "pnProjOn",
+      "spotAxis",
+      "spotCosInner",
+      "spotCosOuter",
+      "spotDropoff",
+      "spotEnabled",
+      "spotFalloff",
+      "spotLight",
+      "spotRange",
+      "spotTargetDist",
+    ],
+    "reach": null,
+    "segments": null,
+    "sizeUnit": null,
+  },
+}
+`;
