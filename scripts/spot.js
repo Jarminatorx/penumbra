@@ -48,7 +48,7 @@
  * Targets Foundry v14 only.
  */
 
-import { spotGeometry, clipConvex } from "./spot-geometry.js";
+import { spotGeometry, clipConvex } from "./core/spot-geometry.js";
 import { MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, pairedNumber, renamedFor, visualized, stashRadius, restoreRadius, debugOn, quality, dropLightSource } from "./shared.js";
 import { within, worldPos, lightHandles, peelLight, unpeelLight, placeIcon, removeIcon } from "./carrier.js";
 import { projectSource, projMap, poolFrame, isAnimated, PROJ_UNIFORMS } from "./projection.js";

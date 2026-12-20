@@ -3,7 +3,7 @@
 // each element draws something. With PENUMBRA_SHOTS set, writes a PNG to look at. (From penumbra-volumes 0.5.0.)
 import { beforeAll, expect, test } from "vitest";
 import { VERTEX, FRAGMENT, defaultUniforms } from "../../scripts/volume-shader.js";
-import { volumeFrame, normalizeVolume, falloffDistance, FALLOFF, beamNorm, tintRGB, fanApex } from "../../scripts/volume-geometry.js";
+import { volumeFrame, normalizeVolume, falloffDistance, FALLOFF, beamNorm, tintRGB, fanApex } from "../../scripts/core/volume-geometry.js";
 import { chromium, newPage, shotPath, writeDataUrl } from "./browser.mjs";
 
 const time = Number(process.env.VOLUME_TIME ?? 7.3);

@@ -2,8 +2,8 @@
 import { createRequire } from "node:module";
 import { beforeAll, describe, expect, test } from "vitest";
 import { simpleAreas, simplePlan, simpleLift, simpleBuffers, circlePoly, SIMPLE, simpleGrid, nearness, nearAtlas, planByCells, litCells, areaCells, withinMap, tintLift, doorOpenness, doorGlows, easeLifts, areaAt, DOOR, grownPolys, SEE_GROW, strengthCurve, spreadCurve, DEFAULT_SPREAD, REACH } from "../../scripts/bounce-simple.js";
-import * as geo from "../../scripts/bounce-geometry.js";
-import { parallelLitPolygon } from "../../scripts/directional-geometry.js";
+import * as geo from "../../scripts/core/bounce-geometry.js";
+import { parallelLitPolygon } from "../../scripts/core/directional-geometry.js";
 
 const require = createRequire(import.meta.url);
 const Clipper = require("clipper-lib");

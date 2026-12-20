@@ -40,7 +40,7 @@
 
 import { projectedShaderFor, projMap, applyProjection, isAnimated, PATTERN_SQUARES } from "./projection.js";
 import { goboValues, directionalGoboFrame } from "./gobo.js";
-import { parallelLitPolygon } from "./directional-geometry.js";
+import { parallelLitPolygon } from "./core/directional-geometry.js";
 import { MODULE_ID, makeLogger, flagField, wrapPath, pxPerUnit, softHooks, lightKind, numberedName, renamedFor, visualized, stashRadius, restoreRadius, quality, debugOn, spanCover, errorOnce, dropLightSource } from "./shared.js";
 import { peelLight, unpeelLight, placeIcon } from "./carrier.js";
 import { floorOf } from "./compat/wall-profile.js";

@@ -1,0 +1,128 @@
+import { LEGACY_IDS, MODULE_ID } from "../core/ids.js";
+import { readFlag } from "./flags.js";
+
+/**
+ * What an Ambient Light document is to Penumbra: "directional" (flags.penumbra.directional),
+ * "spot" / "target" (flags.penumbra.spot, or the standalone module's), or "point".
+ * A null flag means "not that kind" and wins over the standalone module's flag.
+ */
+export function lightKind(doc) {
+  if (!doc?.flags) return "point";
+  const dir = doc.flags[MODULE_ID]?.directional;
+  if (dir && typeof dir === "object") return "directional";
+  const spot = readFlag(doc, "spot", LEGACY_IDS.spot);
+  if (spot?.role === "source") return "spot";
+  if (spot?.role === "target") return "target";
+  return "point";
+}
+
+/**
+ * Take a light's source away completely (0.53.5): destroyed and out of Foundry's active collections. Spot and
+ * Directional swap a light's source class themselves (a darkness source, then a light again): only destroying it left
+ * it in canvas.effects' collections, so a darkness source switched off stayed (a circle of darkness, vision greyed).
+ */
+export function dropLightSource(light) {
+  const src = light?.lightSource;
+  if (!src) return;
+  const id = src.sourceId ?? light.sourceId;
+  try { src.destroy(); } catch (err) { console.error(MODULE_ID, err); }
+  for (const c of [canvas?.effects?.lightSources, canvas?.effects?.darknessSources]) {
+    try { if (id && c?.get?.(id) === src) c.delete(id); } catch (err) { console.error(`${MODULE_ID} | dropped source left in Foundry's collection`, err); }
+  }
+  try { light.lightSource = undefined; } catch (err) { console.error(`${MODULE_ID} | dropped source still set on its light`, err); }
+}
+
+/** Labels light names start with: core's ("Ambient Light") and Penumbra's kinds. */
+export function lightLabels() {
+  const L = k => game.i18n.localize(k);
+  const core = globalThis.CONFIG?.AmbientLight?.documentClass?.metadata?.label;
+  return {
+    point: L(core ?? "DOCUMENT.AmbientLight"),
+    spot: L("PENUMBRA.Spot.SourceName"),
+    target: L("PENUMBRA.Spot.TargetName"),
+    directional: L("PENUMBRA.Directional.Name")
+  };
+}
+
+/**
+ * A new light's name the way core numbers them: "<label> (n)", n = the
+ * number of lights in the scene + 1, raised past any name already taken.
+ * `extra`: names about to be created alongside (so two new lights differ).
+ */
+export function numberedName(scene, label, extra = []) {
+  const lights = scene?.lights;
+  const all = lights?.contents ?? (typeof lights?.[Symbol.iterator] === "function" ? [...lights] : []);
+  const taken = new Set(all.map(l => l?.name).concat(extra));
+  let n = (scene?.lights?.size ?? 0) + 1 + extra.length;
+  while (taken.has(`${label} (${n})`)) n++;
+  return `${label} (${n})`;
+}
+
+/**
+ * One number free for every label (a spotlight and its target: "Spotlight (12)"
+ * and "Spotlight target (12)"), starting at `prefer` (else after the scene's lights).
+ */
+export function pairedNumber(scene, labels, prefer = null) {
+  const lights = scene?.lights;
+  const all = lights?.contents ?? (typeof lights?.[Symbol.iterator] === "function" ? [...lights] : []);
+  const taken = new Set(all.map(l => l?.name));
+  let n = Number.isFinite(prefer) && prefer > 0 ? prefer : (scene?.lights?.size ?? 0) + 1;
+  while (labels.some(l => taken.has(`${l} (${n})`))) n++;
+  return n;
+}
+
+/**
+ * A light's name after it becomes another kind: a default name ("Ambient
+ * Light (5)", "Spotlight", empty) takes the new kind's label and keeps its
+ * number; a name the user chose is kept (null = leave as is).
+ */
+export function renamedFor(doc, kind) {
+  const labels = lightLabels();
+  const label = labels[kind];
+  if (!label) return null;
+  const name = String(doc?.name ?? "").trim();
+  const known = Object.values(labels);
+  const m = name.match(/^(.*) \((\d+)\)$/);
+  if (m && known.includes(m[1])) return m[1] === label ? null : `${label} (${m[2]})`;
+  if (!name || known.includes(name)) return numberedName(doc.parent, label);
+  return null;
+}
+
+/**
+ * Ids of the Ambient Lights whose workings are drawn on the canvas (each
+ * feature draws its own: spot pool and aim, directional parallel shape and
+ * walls, soft-shadow shapes and bulb). Not saved; GM only.
+ */
+export const visualized = new Set();
+
+/** Switch a light's visualization on or off; features redraw on the "penumbraVisualize" hook. */
+export function setVisualized(id, on) {
+  if (!id) return;
+  if (on) visualized.add(id); else visualized.delete(id);
+  Hooks.callAll("penumbraVisualize", id, !!on);
+}
+
+/*  A light's own radius, kept while it's ours  */
+/*
+ * Spotlights and directional lights don't use the light's radius (core still
+ * draws it in places, e.g. while dragging), so converting one sets a small
+ * placeholder radius and keeps the ordinary light's own in
+ * flags.penumbra.pointRadius; turning it back into an ordinary light puts it
+ * back.
+ */
+/** Update data for a light becoming a spotlight or directional light. */
+export function stashRadius(doc) {
+  const unit = Number(doc?.parent?.grid?.distance) || 5;
+  const kept = doc?.flags?.[MODULE_ID]?.pointRadius;
+  return {
+    "config.bright": unit, "config.dim": 2 * unit,
+    ...(kept ? {} : { [`flags.${MODULE_ID}.pointRadius`]: { bright: Number(doc?.config?.bright) || 0, dim: Number(doc?.config?.dim) || 0 } })
+  };
+}
+
+/** Update data for a light becoming ordinary again. */
+export function restoreRadius(doc) {
+  const kept = doc?.flags?.[MODULE_ID]?.pointRadius;
+  if (!kept) return {};
+  return { "config.bright": Number(kept.bright) || 0, "config.dim": Number(kept.dim) || 0, [`flags.${MODULE_ID}.pointRadius`]: null };
+}

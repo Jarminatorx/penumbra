@@ -51,7 +51,7 @@ import { tokenHeight as tokenHeightOf } from "./follow.js";
 import {
   buildWallGraph, locateLight, buildBuffers, buildHullBuffers, injectMask, segDist, stableMaskRect, FINITE_STEPS, splitAtCrossings,
   WEDGE_VERT, WEDGE_VERT_HULL, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
-} from "./soft-geometry.js";
+} from "./core/soft-geometry.js";
 import {
   MODULE_ID, LEGACY_IDS, makeLogger, readFlag, flagField, wrapPath, pxPerUnit, softHooks, lightKind, visualized, quality, debugOn, lightBlend, makeCompanion, placeCompanion, brightnessScale, applyFilterLevel, luminosityOf, spanCover, destroyOnce, errorOnce
 } from "./shared.js";

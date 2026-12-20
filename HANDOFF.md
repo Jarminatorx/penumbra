@@ -104,6 +104,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 `docs/architecture.md` is the map. Part 1 lists every file with its size, its Code Health and what it imports; Part 3 gives the layer each file moves into; Part 4 orders the work. `docs/code-health-baseline.md` holds the score of every file before the restructuring, and `test/unit/dependency-rules.test.js` enforces the dependency rules against the breaches recorded in `test/unit/dependency-breaches.json`.
 
 The notes below record details of single features that the architecture document leaves out. 
+- `scripts/core/` holds the pure files (the geometry files, `light-keys.js`, `report.js`, `ids.js`, `span-cover.js`); `scripts/host/` holds what was `shared.js`, one module per theme. `shared.js` re-exports both until its importers move.
 - `soft-shadows.js` and `soft-geometry.js`: soft-shadow masks and the soft vision edge (the shadow overlay was removed in 0.50.45).
   - The bulb is a diameter (`flags.penumbra.shadows.bulb`). An older `size` is read as a radius.
   - Bulb rings are drawn on the interface layer.

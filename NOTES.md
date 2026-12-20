@@ -6,6 +6,17 @@ Terms (shared with heightmap-elevation and slow-doors): **Wall** = WallDocument 
 
 Feature design and history before the merge stay in the standalone NOTES (`soft-shadows/NOTES.md`, `spot/NOTES.md`, `sun/NOTES.md`). This file covers the merged module.
 
+## Unreleased (restructuring step 1: `core/` and `host/`)
+
+Step 1 of `docs/architecture.md`. Code moved; none changed.
+
+- **`scripts/core/`:** the five `*-geometry.js` files, `light-keys.js` and `report.js` moved here. Two new files come out of `shared.js`: `ids.js` (`MODULE_ID`, `LEGACY_IDS`, `FEATURES`) and `span-cover.js`.
+- **`scripts/host/`:** the rest of `shared.js`, by theme: `settings`, `general-settings`, `brightness`, `companion`, `gpu` (`destroyOnce`), `interaction`, `quality`, `log`, `flags`, `wrap`, `lights` (kind, names, radius, visualize, `dropLightSource`), `soft-hooks`, `canvas` (`pxPerUnit`, `viewTransform`).
+- **`shared.js`** only re-exports these. Every importer still names it; each later step points its files at the module they need.
+- **Exports dropped** (no importer): `QUALITY_LEVELS`, `INTERACT_MS`, `companionBlendMode`, `isBackgroundShader`, and `isInteracting` from `shared.js` (`host/quality.js` imports it from `host/interaction.js`). The architecture document counted seven. A search of `scripts/` for each export name finds these five; `isInteracting` lost its last outside user in step 0b.
+- **Dependency rules:** `wraps` is empty (`host/wrap.js` is the one home), and raw flag sites fall from 7 in `shared.js` to 5 in `host/lights.js`.
+- **Left for later steps:** the brightness maths reads settings, so it sits in `host/` until its inputs are passed in; `host/lights.js` mixes kind, naming and radius, which step 6 sorts into `light/`.
+
 ## 0.55.0 (Bounce: the Light field and Rooms methods removed)
 
 Step 0b of `docs/architecture.md`, decided 2026-12-20: Simple is the method, and the restructuring serves one method. The tag `bounce-light-field-and-rooms` marks the last commit that holds the other two. The fallbacks, in order: restore Light field first, Rooms only if both others fail.

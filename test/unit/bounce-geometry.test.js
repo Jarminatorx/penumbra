@@ -1,8 +1,8 @@
-// scripts/bounce-geometry.js: polygon helpers, Clipper pieces and a directional light's shadow bands.
+// scripts/core/bounce-geometry.js: polygon helpers, Clipper pieces and a directional light's shadow bands.
 import { createRequire } from "node:module";
 import { describe, expect, test } from "vitest";
-import * as geo from "../../scripts/bounce-geometry.js";
-import { parallelLitPolygon } from "../../scripts/directional-geometry.js";
+import * as geo from "../../scripts/core/bounce-geometry.js";
+import { parallelLitPolygon } from "../../scripts/core/directional-geometry.js";
 
 const require = createRequire(import.meta.url);
 const Clipper = require("clipper-lib");

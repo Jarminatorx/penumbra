@@ -22,13 +22,6 @@ const SOLE_HOME = { rawFlags: 'host/flags.js', wraps: 'host/wrap.js', wallProfil
 
 // The directory docs/architecture.md gives each file that still sits outside the layers. An entry leaves when its file moves.
 export const PLANNED = {
-  'bounce-geometry.js': 'core',
-  'directional-geometry.js': 'core',
-  'light-keys.js': 'core',
-  'report.js': 'core',
-  'soft-geometry.js': 'core',
-  'spot-geometry.js': 'core',
-  'volume-geometry.js': 'core',
   'compat/wall-profile.js': 'host/compat',
   'migration.js': 'host',
   'shared.js': 'host',

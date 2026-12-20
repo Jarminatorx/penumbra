@@ -6,7 +6,7 @@ import { launchGL, newPage } from "./browser.mjs";
 globalThis.canvas = { dimensions: { size: 100, sceneRect: { x: 0, y: 0, width: 2000, height: 1000 } } };
 const { goboConfig, placedFrame, motionAt, builtinPixels, directionalGoboFrame, zoomFrame, preparePixels, blurFraction, omniStretch, scaleOf, fittedHalves, tileFor, slideFrame, slideToFloor, FLAT_SQUARES, coreScale } = await import("../../scripts/gobo.js");
 const { injectGobo, projectSource, projMap, projectUvs } = await import("../../scripts/projection.js");
-const { injectMask } = await import("../../scripts/soft-geometry.js");
+const { injectMask } = await import("../../scripts/core/soft-geometry.js");
 const { lampBlur, lampBlurAt, coreRadius, GOBO_BULB_SHARE } = await import("../../scripts/gobo.js");
 
 describe("bulb blur and core", () => {
@@ -310,7 +310,7 @@ describe("point lights", () => {
   describe("spotlight slide", () => {
     let spotGeometry, geom, Lsq, fr, cfgS;
     beforeAll(async () => {
-      ({ spotGeometry } = await import("../../scripts/spot-geometry.js"));
+      ({ spotGeometry } = await import("../../scripts/core/spot-geometry.js"));
       geom = spotGeometry({ lx: 0, ly: 0, lz: 400, tx: 600, ty: 0, tz: 0, cone: 40, penumbra: 0, range: 5000 });
       Lsq = { x: 0, y: 0, r: geom.radius + 50 };
       fr = slideFrame(geom, Lsq, 100);

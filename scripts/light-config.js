@@ -46,7 +46,7 @@ import * as macros from "./macros.js";
 import * as fieldMenu from "./field-menu.js";
 import * as spot from "./spot.js";
 import * as directional from "./directional.js";
-import * as keys from "./light-keys.js";
+import * as keys from "./core/light-keys.js";
 import * as gobo from "./gobo.js";
 import { bindGoboPreview, installGoboPreview, setPanelDefault } from "./gobo-preview.js";
 import * as follow from "./follow.js";

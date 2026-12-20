@@ -1,7 +1,7 @@
 // Rooms (0.50.37): closed rooms come from the whole level's walls, cut where they meet (splitAtCrossings), so a room
 // drawn with a T-junction, or bigger than any one light's reach, still counts as closed; a light outside it is sealed out.
 import { expect, test } from "vitest";
-import { buildWallGraph, locateLight, splitAtCrossings } from "../../scripts/soft-geometry.js";
+import { buildWallGraph, locateLight, splitAtCrossings } from "../../scripts/core/soft-geometry.js";
 
 const seg = (ax, ay, bx, by) => ({ ax, ay, bx, by });
 // A long hall 0..4000 x 0..1000 split into two rooms by a wall that meets the long walls mid-span (T-junctions).

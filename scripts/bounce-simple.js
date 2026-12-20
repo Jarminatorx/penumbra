@@ -19,8 +19,8 @@
  * Pure geometry here (tested in node); bounce.js finds the lights and draws.
  */
 
-import * as geo from "./bounce-geometry.js";
-import { errorOnce } from "./report.js";
+import * as geo from "./core/bounce-geometry.js";
+import { errorOnce } from "./core/report.js";
 
 export const SIMPLE = {
   gain: 0.5,        // lift at Strength 1, Brightness 0.5, an area fully lit

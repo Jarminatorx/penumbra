@@ -1,6 +1,6 @@
-// scripts/light-keys.js (moving lights with keys)
+// scripts/core/light-keys.js (moving lights with keys)
 import { describe, expect, test } from 'vitest';
-import { keyStep, stepPoint, stepDirectional, keyMover, FLUSH_MS } from '../../scripts/light-keys.js';
+import { keyStep, stepPoint, stepDirectional, keyMover, FLUSH_MS } from '../../scripts/core/light-keys.js';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 // Snapping to a quarter-square lattice offset from the square's middle (fine), as dragging.

@@ -34,7 +34,7 @@
  */
 
 import { VERTEX, fragmentSource, defaultUniforms } from "./volume-shader.js";
-import { DEFAULTS, ELEMENTS, FALLOFF, normalizeVolume, isVisible, volumeFrame, intersectRect, sceneAlpha, falloffDistance, beamNorm, tintRGB, fanApex, beamSamples, motesWide, QUALITY, beamWalls } from "./volume-geometry.js";
+import { DEFAULTS, ELEMENTS, FALLOFF, normalizeVolume, isVisible, volumeFrame, intersectRect, sceneAlpha, falloffDistance, beamNorm, tintRGB, fanApex, beamSamples, motesWide, QUALITY, beamWalls } from "./core/volume-geometry.js";
 import { MODULE_ID, LEGACY_IDS, readFlag, lightKind, running, pxPerUnit, quality, qualityLevel, debugOn, previewedSetting, liveSwitch, viewTransform, softHooks, errorOnce } from "./shared.js";
 import { getWallBounds } from "./compat/wall-profile.js";
 import { tokenHeight } from "./follow.js";

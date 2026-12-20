@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
   buildWallGraph, locateLight, maskVisibility, buildBuffers, buildHullBuffers, injectMask,
   WEDGE_VERT, WEDGE_VERT_HULL, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
-} from "../../scripts/soft-geometry.js";
+} from "../../scripts/core/soft-geometry.js";
 import { scenes } from "../soft-scenes.mjs";
 import { launchGL, newPage, shotPath, writeDataUrl } from "./browser.mjs";
 

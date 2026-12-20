@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from "vitest";
-import { spotGeometry, clipConvex, circle, area } from "../../scripts/spot-geometry.js";
+import { spotGeometry, clipConvex, circle, area } from "../../scripts/core/spot-geometry.js";
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 

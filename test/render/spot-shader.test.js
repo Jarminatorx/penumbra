@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { beforeAll, describe, expect, test } from "vitest";
-import { spotGeometry } from "../../scripts/spot-geometry.js";
+import { spotGeometry } from "../../scripts/core/spot-geometry.js";
 import { launchGL, newPage, shotPath } from "./browser.mjs";
 
 const src = fs.readFileSync(new URL("../../scripts/spot.js", import.meta.url), "utf8");

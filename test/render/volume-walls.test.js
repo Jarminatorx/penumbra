@@ -9,7 +9,7 @@
 // Also beamWalls (volume-geometry.js): which walls are fed and in what units. With PENUMBRA_SHOTS set, writes a PNG.
 import { beforeAll, describe, expect, test } from "vitest";
 import { VERTEX, FRAGMENT, defaultUniforms, MAX_WALLS } from "../../scripts/volume-shader.js";
-import { volumeFrame, normalizeVolume, falloffDistance, FALLOFF, beamNorm, beamWalls } from "../../scripts/volume-geometry.js";
+import { volumeFrame, normalizeVolume, falloffDistance, FALLOFF, beamNorm, beamWalls } from "../../scripts/core/volume-geometry.js";
 import { projMap } from "../../scripts/projection.js";
 import { launchGL, newPage, shotPath } from "./browser.mjs";
 

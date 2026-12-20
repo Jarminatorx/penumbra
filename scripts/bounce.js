@@ -21,8 +21,8 @@
  */
 
 import { MODULE_ID, makeLogger, readFlag, flagField, wrapPath, lightKind, softHooks, quality, debugOn, isLookOnly, previewedSetting, liveSwitch, lightBlend, makeCompanion, placeCompanion, brightnessScale, pxPerUnit, spanCover, errorOnce, destroyOnce } from "./shared.js";
-import * as geo from "./bounce-geometry.js";
-import { parallelLitPolygon } from "./directional-geometry.js";
+import * as geo from "./core/bounce-geometry.js";
+import { parallelLitPolygon } from "./core/directional-geometry.js";
 import { goboTint } from "./gobo.js";
 import { airColor } from "./volumes.js";
 import { floorOf } from "./compat/wall-profile.js";

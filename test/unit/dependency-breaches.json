@@ -15,19 +15,17 @@
     "follow.js": 4,
     "gobo-preview.js": 4,
     "gobo.js": 10,
+    "host/lights.js": 5,
     "light-config.js": 4,
     "macros.js": 19,
     "migration.js": 5,
     "motion.js": 4,
     "presets.js": 16,
-    "shared.js": 7,
     "soft-shadows.js": 1,
     "spot.js": 6,
     "volumes.js": 7
   },
-  "wraps": {
-    "shared.js": 2
-  },
+  "wraps": {},
   "panelKit": [
     "gobo.js -> panel-kit",
     "projection.js -> panel-kit"

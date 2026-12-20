@@ -110,7 +110,7 @@ beforeAll(async () => {
     await serve(page, "http://t", page_html);
     await gotoLiveGL(page, "http://t/");
     result = await page.evaluate(async () => {
-      const geo = await pageImport("http://t/scripts/soft-geometry.js");
+      const geo = await pageImport("http://t/scripts/core/soft-geometry.js");
       const soft = await pageImport("http://t/scripts/soft-shadows.js");
       const lc = await pageImport("http://t/scripts/light-config.js");
       soft.registerSettings();

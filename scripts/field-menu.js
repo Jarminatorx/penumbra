@@ -25,7 +25,7 @@ import * as presets from "./presets.js";
 import * as spot from "./spot.js";
 import * as directional from "./directional.js";
 import * as bounce from "./bounce.js";
-import { DEFAULTS as VOLUME_DEFAULTS } from "./volume-geometry.js";
+import { DEFAULTS as VOLUME_DEFAULTS } from "./core/volume-geometry.js";
 import { kit } from "./panel.js";
 import { GOBO_DEFAULTS } from "./gobo.js";
 import { FX_DEFAULTS } from "../node_modules/panel-kit/fx.js";

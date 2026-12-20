@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Restructuring step 1, with no change in behaviour: `scripts/core/` holds the seven pure files, and `shared.js` is split into `scripts/core/` and `scripts/host/` modules that it re-exports.
+
 ## 0.55.0
 - **Bounce has one method.** The Light field and Rooms methods are gone, and what was the Simple method is Bounce. A world set to Light field (the old default) or Rooms now shows Simple's bounce, so its bounce looks different. The tag `bounce-light-field-and-rooms` marks the last commit that holds both.
 - Gone with them: the Bounce Method setting, the nine Light Field tuning settings, Outdoor bounce, and Bounce lift and Bounce colour (world defaults, the scene's rows and a light's Lift and Colour rows). Values saved for them stay in the world and are ignored.
