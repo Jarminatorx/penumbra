@@ -57,10 +57,14 @@ export function lookChanged() {
   return true;
 }
 
-export function cancelPending() {
+export function cancelPlan() {
   if (state.timer) state.timer.cancel();
-  if (state.settleTimer) state.settleTimer.cancel();
   state.timer = null;
+}
+
+export function cancelPending() {
+  cancelPlan();
+  if (state.settleTimer) state.settleTimer.cancel();
   state.settleTimer = null;
 }
 
@@ -69,8 +73,7 @@ export function schedule(gap = throttle()) {
   if (state.timer) {
     // A faster request wins (a light moved while an orbit step waits).
     if (gap >= state.timerGap) return;
-    state.timer.cancel();
-    state.timer = null;
+    cancelPlan();
   }
   const wait = Math.max(0, gap - (Date.now() - state.last));
   state.timerGap = gap;

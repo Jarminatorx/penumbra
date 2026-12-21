@@ -39,7 +39,7 @@ import { placeSee, placeSimple, resetSimple, simpleTick } from "./draw.js";
 import { colorOf, dirLitCache, lampLitCells } from "./emitters.js";
 import { rebuildSimple } from "./plan.js";
 import { installLitRule, simpleLitAt } from "./rules.js";
-import { cancelPending, orbitThrottle, schedule, setPlanner, state, throttle, wallsMoving } from "./scheduling.js";
+import { cancelPending, cancelPlan, orbitThrottle, schedule, setPlanner, state, throttle, wallsMoving } from "./scheduling.js";
 import { FEATURE, S, active, setActive, setDebug, simpleState } from "./state.js";
 
 export { bounceFlags, given, kindBounces, sceneLook, worldGet } from "./config.js";
@@ -182,7 +182,7 @@ export function init() {
 export function ready() {
   return {
     /** Plan again now (normally automatic). */
-    refresh: () => { clearTimeout(state.timer); state.timer = null; rebuild(); },
+    refresh: () => { cancelPlan(); rebuild(); },
     /** What was planned: the areas, the doors, each light's lifts and the timings. */
     diagnose: () => {
       const report = {

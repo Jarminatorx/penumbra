@@ -224,7 +224,7 @@ void main() {
 /**
  * Seeing (0.51.1): the same triangles drawn into Foundry's vision (its `vision.light`, brightest wins, under the
  * sight mask so walls still hide): a lifted area counts as lit for what players see and explore, fully from a
- * lift of 1/8 up, fading out with a lamp's lift. Only lights with Dim light on.
+ * lift of 1/8 up, fading out with a lamp's lift. Every light and Shadow Tint, whatever its Dim light box says.
  */
 export const SIMPLE_SEE_FRAG = `
 precision highp float;

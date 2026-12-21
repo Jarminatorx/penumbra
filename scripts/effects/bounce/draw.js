@@ -56,7 +56,7 @@ function buildSimple() {
   mesh.eventMode = "none";
   mesh.blendMode = PIXI.BLEND_MODES.MAX_COLOR ?? PIXI.BLEND_MODES.SCREEN;
   mesh.name = `${MODULE_ID}-bounce-simple`;
-  // Seeing: into Foundry's vision (aFlags.y: the light's Dim light box).
+  // Seeing: into Foundry's vision, every entry (Dim light decides the rules alone: rules.js).
   const see = new PIXI.Mesh(seeGeom, seeShader);
   see.eventMode = "none";
   see.blendMode = PIXI.BLEND_MODES.MAX_COLOR ?? PIXI.BLEND_MODES.ADD;

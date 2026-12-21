@@ -465,6 +465,17 @@ describe("planned and drawn", () => {
         await idle();
         expect(state().timer).toBeNull();
       });
+      test("refresh plans now and withdraws the plan that waited", async () => {
+        await idle();
+        parts.schedule(5000);
+        const waiting = state().timer;
+        let withdrawn = 0;
+        const cancel = waiting.cancel;
+        waiting.cancel = (...args) => { withdrawn++; return cancel.apply(waiting, args); };
+        api.refresh();
+        expect(withdrawn).toBe(1);
+        expect(state().timer).toBeNull();
+      });
       test("a light rebuilt asks at the usual pace; an orbiting directional light at the orbit's", async () => {
         const { quality } = await import("../../scripts/host/quality.js");
         await idle();
