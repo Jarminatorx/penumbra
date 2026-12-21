@@ -12,7 +12,7 @@ describe('scripts/ and the dependency rules of docs/architecture.md', () => {
 });
 
 describe('the rule checker', () => {
-  const clean = { layers: [], parts: [], coreGlobals: [], rawFlags: {}, wraps: {}, panelKit: [], wallProfile: {}, cycles: [], tickers: {} };
+  const clean = { layers: [], parts: [], coreGlobals: [], rawFlags: {}, wraps: {}, panelKit: [], wallProfile: {}, cycles: [], tickers: {}, renderTextures: {} };
   const breaches = sources => findBreaches({ 'core/maths.js': '', 'host/wrap.js': '', 'ui/panel.js': '', ...sources });
 
   test('accepts imports that run downward', () => {
@@ -107,6 +107,16 @@ describe('the rule checker', () => {
         'const ticker = "ticker"; // the ticker',
       ].join('\n'),
     }).tickers).toEqual({ 'effects/exposure.js': 2 });
+  });
+
+  test('rule 10: a render texture made in any file but host/gpu.js, counted per file', () => {
+    expect(breaches({
+      'host/gpu.js': 'PIXI.RenderTexture.create({ width, height });',
+      'effects/volumes.js': [
+        'e.rt = PIXI.RenderTexture.create({ width: 16, height: 16 });',
+        'renderer.render(mesh, { renderTexture: e.rt });',
+      ].join('\n'),
+    }).renderTextures).toEqual({ 'effects/volumes.js': 1 });
   });
 
   test('refuses a file with no layer and an import of no file', () => {

@@ -16,10 +16,11 @@ export const RULES = {
   wallProfile: "7. Wall Profile's id appears only in host/heights.js.",
   cycles: '8. No import cycles.',
   tickers: '9. A ticker is reached only in host/schedule.js.',
+  renderTextures: '10. A render texture is made only in host/gpu.js.',
 };
 
-// The one file each of rules 4, 5, 7 and 9 exempts.
-const SOLE_HOME = { rawFlags: 'host/flags.js', wraps: 'host/wrap.js', wallProfile: 'host/heights.js', tickers: 'host/schedule.js' };
+// The one file each of rules 4, 5, 7, 9 and 10 exempts.
+const SOLE_HOME = { rawFlags: 'host/flags.js', wraps: 'host/wrap.js', wallProfile: 'host/heights.js', tickers: 'host/schedule.js', renderTextures: 'host/gpu.js' };
 
 // The directory docs/architecture.md gives each file that still sits outside the layers. An entry leaves when its file moves.
 export const PLANNED = {
@@ -133,6 +134,11 @@ function tickerSites(node) {
   return node.type === 'MemberExpression' && (propertyIs(node, 'ticker') || propertyIs(node, 'Ticker')) ? 1 : 0;
 }
 
+// PIXI.RenderTexture, whatever it is reached through.
+function renderTextureSites(node) {
+  return node.type === 'MemberExpression' && propertyIs(node, 'RenderTexture') ? 1 : 0;
+}
+
 function importSource(node) {
   if (node.type === 'ImportDeclaration' || node.type === 'ExportAllDeclaration' || node.type === 'ExportNamedDeclaration') return node.source?.value;
   if (node.type === 'ImportExpression' && node.source.type === 'Literal') return node.source.value;
@@ -141,7 +147,7 @@ function importSource(node) {
 
 function scan(source) {
   const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module', ranges: true });
-  const found = { imports: new Set(), flags: 0, wraps: 0, wallProfile: 0, tickers: 0 };
+  const found = { imports: new Set(), flags: 0, wraps: 0, wallProfile: 0, tickers: 0, renderTextures: 0 };
   for (const node of nodesOf(ast)) {
     const from = importSource(node);
     if (from) found.imports.add(from);
@@ -149,6 +155,7 @@ function scan(source) {
     found.wraps += wrapSites(node);
     found.wallProfile += textMatches(node, WALL_PROFILE_ID);
     found.tickers += tickerSites(node);
+    found.renderTextures += renderTextureSites(node);
   }
   const free = analyze(ast, { ecmaVersion: 2022, sourceType: 'module' }).globalScope.through.map(ref => ref.identifier.name);
   found.globals = [...new Set(free)].filter(name => !RUNTIME_GLOBALS.has(name)).sort();
@@ -206,11 +213,11 @@ function recordImport(breaches, file, { file: target, external, path }) {
 /** The breaches of each rule in `sources`, a map from a path under scripts/ to the file's text. */
 export function findBreaches(sources) {
   const known = new Set(Object.keys(sources));
-  const breaches = { layers: [], parts: [], coreGlobals: [], rawFlags: {}, wraps: {}, panelKit: [], wallProfile: {}, cycles: [], tickers: {} };
+  const breaches = { layers: [], parts: [], coreGlobals: [], rawFlags: {}, wraps: {}, panelKit: [], wallProfile: {}, cycles: [], tickers: {}, renderTextures: {} };
   const graph = new Map();
 
   for (const file of [...known].sort()) {
-    const { imports, flags, wraps, wallProfile, tickers, globals } = scan(sources[file]);
+    const { imports, flags, wraps, wallProfile, tickers, renderTextures, globals } = scan(sources[file]);
     const resolved = [...imports].sort().map(specifier => resolve(file, specifier, known));
     for (const target of resolved) recordImport(breaches, file, target);
     graph.set(file, new Set(resolved.filter(target => target.file).map(target => target.file)));
@@ -220,6 +227,7 @@ export function findBreaches(sources) {
     if (wraps && file !== SOLE_HOME.wraps) breaches.wraps[file] = wraps;
     if (wallProfile && file !== SOLE_HOME.wallProfile) breaches.wallProfile[file] = wallProfile;
     if (tickers && file !== SOLE_HOME.tickers) breaches.tickers[file] = tickers;
+    if (renderTextures && file !== SOLE_HOME.renderTextures) breaches.renderTextures[file] = renderTextures;
   }
 
   breaches.cycles = cyclesIn(graph);
