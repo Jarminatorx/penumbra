@@ -39,7 +39,7 @@ import { FLAGS } from "./core/flag-schema.js";
 import { aimOf, borrowKindStates, describeLight } from "./light/descriptor.js";
 import { maskService } from "./light/mask-service.js";
 import { flagChanged, flagField, readFlag } from "./host/flags.js";
-import { MODULE_ID, kindInForce, emits, sourceRadius, pxPerUnit, quality, qualityLevel, debugOn, previewedSetting, liveSwitch, viewTransform, errorOnce } from "./shared.js";
+import { MODULE_ID, kindInForce, emits, sourceRadius, pxPerUnit, quality, qualityLevel, debugOn, previewedSetting, liveSwitch, viewTransform, errorOnce, filterLevel, luminosityOf } from "./shared.js";
 import { tokenHeight } from "./host/heights.js";
 import { softEdge } from "./host/lights.js";
 import { occluders } from "./host/occluders.js";
@@ -428,6 +428,15 @@ function candidates() {
   return out;
 }
 
+/**
+ * How bright a light's air draws. Color Intensity tints, it doesn't brighten (airColor); a whole-scene directional
+ * light is dialled down. A light dimmed below Brightness 0.5 dims its air as it dims its gobo (filterLevel); from 0.5
+ * up the air keeps its own Brightness alone.
+ */
+function airStrength(vol, source, frameKind) {
+  return AIR_INTENSITY * vol.brightness * filterLevel(luminosityOf(source)) * (frameKind === 2 ? 0.6 : 1);
+}
+
 /** Everything that changes a light's volume, as one string (compared each frame). */
 function changeKey(light, kind, vol) {
   const doc = light.document, src = light.lightSource;
@@ -436,7 +445,7 @@ function changeKey(light, kind, vol) {
   const t = beam?.target ?? null;
   return [
     kind, doc.x, doc.y, doc.rotation, doc.hidden, doc.config?.color, doc.config?.alpha, doc.config?.negative,
-    src?.radius, src?.x, src?.y, src?.active, src?.data?.disabled,
+    src?.radius, src?.x, src?.y, src?.active, src?.data?.disabled, luminosityOf(src),
     t ? `${t.x},${t.y}` : "", aim.direction?.rotation ?? "",
     beam ? `${beam.inner},${beam.outer},${beam.frameHeight},${beam.dropoff}` : "",
     canvas.dimensions?.size, JSON.stringify(vol), JSON.stringify(coreLive.get(doc.id) ?? null)
@@ -524,9 +533,7 @@ function build(e, light, kind, vol, edge) {
   e.walls = walls?.count ?? 0;
   // For diagnose(): the walls fed, nearest first, as [edge id, bottom, top] in the beam's height units (0 the lamp, -1 the floor).
   e.wallZ = walls ? Array.from({ length: walls.count }, (_, i) => [walls.ids?.[i] ?? i, +walls.z[2 * i].toFixed(3), +walls.z[2 * i + 1].toFixed(3)]) : [];
-  // Overall brightness (Color Intensity tints, it doesn't brighten: airColor); as Color Intensity 0.5 gave before
-  // 0.50.12. A whole-scene directional light is dialled down.
-  e.intensity = AIR_INTENSITY * vol.brightness * (frame.kind === 2 ? 0.6 : 1);
+  e.intensity = airStrength(vol, light.lightSource, frame.kind);
   state.rebuilds.set(idOf(light), (state.rebuilds.get(idOf(light)) ?? 0) + 1);
   log(`light=${idOf(light)}${light._pvProxy ? "(proxy)" : light.isPreview ? "(preview)" : ""} kind=${kind} rect=${[x, y, w, h].map(Math.round).join(",")} mask=${frame.mask.length / 2}`);
   return true;

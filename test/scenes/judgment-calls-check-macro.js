@@ -146,9 +146,34 @@
     ]
   };
 
+  const air = { enabled: true, useDefaults: false, brightness: 1, rays: { brightness: 0.6 }, motes: { brightness: 0.3 }, mist: { brightness: 0.8 } };
+  const airLamp = (id, name, x, luminosity) => ({
+    name, x: sq(x), y: sq(5.5), elevation: 8, walls: true, config: { dim: 20, bright: 10, color: "#ffcf8a", alpha: 0.4, luminosity },
+    flags: { penumbra: { volumes: air, bounce: { mode: "off" } }, "guided-test": { id } }
+  });
+  const AT_AIR = pan(3.9, 5.5, 0.7);
+  const airDimmed = {
+    key: "air-dimmed", title: "Note 11: the air round a dimmed lamp", data: sceneData(16, 11),
+    make: async scene => {
+      await scene.createEmbeddedDocuments("Drawing", [label("Brightness 0.5", 3.4, 0.6), label("Brightness 0.15", 9.4, 0.6)]);
+      await scene.createEmbeddedDocuments("Wall", [wall(8, 0, 8, 11)]);
+      await scene.createEmbeddedDocuments("AmbientLight", [airLamp("full", "Lamp at Brightness 0.5", 5, 0.5), airLamp("dimmed", "Lamp at Brightness 0.15", 11, 0.15)]);
+    },
+    baseline: [gm],
+    steps: [
+      {
+        title: "Note 11. A dimmed lamp's air dims with it", did: "Opened a scene with two lamps that have the same mist and rays, a wall between them. The right one is dimmed to Brightness 0.15.",
+        look: "The mist and rays round each lamp.",
+        pass: `The air round the right lamp is much fainter than round the left one, as its pool of light is. ${right}`,
+        fail: "Both lamps have air of the same strength (what Penumbra did before step 10), or you would have the air ignore the lamp's Brightness.",
+        setup: [...features(), AT_AIR]
+      }
+    ]
+  };
+
   const settings = ["softShadows.enabled", "spot.enabled", "directional.enabled", "bounce.enabled", "volumes.enabled", "general.quality"];
   return guided.api.build({
-    test, scenes: [goboSpotOff, tintShortWall, tintSeen],
+    test, scenes: [goboSpotOff, tintShortWall, tintSeen, airDimmed],
     report: { modules: ["penumbra", "wall-profile"], settings: settings.map(key => `penumbra.${key}`), calls: ["penumbra:status"] }
   });
 })();

@@ -81,3 +81,11 @@ Five notes have no scene yet; each says what its scene needs.
 - **Why keep it:** Shadow Tint is a colour control. A GM who picks a deep blue for a lamp's shadows expects the mood to change and the game to stay as it was; a token that appeared because of a colour choice would be a surprise. Hiding the tinted floor from players instead would give the GM and the players two different maps. A GM who wants tokens in the shade seen has Bounce with Dim light on. No cost either way.
 - **Scene:** "Note 10: a token in tinted shade". The Dim light half is the "Lamps" scene of Penumbra – Bounce.
 
+## 11. A dimmed lamp's air dims with it
+
+- **State:** Made in step 10.
+- **In plain terms:** Volumetrics draws the air a light shines through: mist, rays and motes. Its strength came from the Volumetrics tab alone, so a lamp turned down to Brightness 0.15 kept air as bright as at 0.5, round a pool of light a fraction as strong. Bounce has followed a light's Brightness since 0.50.11, and a gobo since 0.50.13. The air now fades with Brightness below 0.5, by the same curve as a gobo, down to nothing at 0.
+- **What changes on the canvas:** Lights at Brightness 0.5 or more look as they did. A light below 0.5 has fainter air. Above 0.5 the air keeps the strength its own tab gives it, so no scene tuned today gets brighter.
+- **Why:** Haze on a set glows in proportion to the light passing through it: dim the lamp and its beam in the haze dims too. Air brighter than the pool it hangs over reads as fog lit from somewhere else. No frame cost: the figure is worked out when the light changes.
+- **Scene:** "Note 11: the air round a dimmed lamp".
+

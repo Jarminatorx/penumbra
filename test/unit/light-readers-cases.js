@@ -248,7 +248,7 @@ export function lightReaderTests(mode = "on") {
     const gobo = await import("../../scripts/gobo.js");
     bounce = await import("../../scripts/effects/bounce/index.js");
     bounceX = { ...await import("../../scripts/effects/bounce/emitters.js"), ...await import("../../scripts/effects/bounce/areas.js") };
-    const volumesModule = await import("../../scripts/volumes.js?expose=lightData,changeKey,spotWalls,state");
+    const volumesModule = await import("../../scripts/volumes.js?expose=lightData,changeKey,spotWalls,state,airStrength");
     volumes = volumesModule; volumesX = volumesModule.__exposed;
     const exposureModule = await import("../../scripts/exposure.js?expose=foundryLights");
     exposure = exposureModule; exposureX = exposureModule.__exposed;
@@ -554,6 +554,14 @@ export function lightReaderTests(mode = "on") {
     });
     test("the key that rebuilds each light's volume", () => {
       expect(each((s, l, k) => volumesX.changeKey(l, kindOf(k), {}))).toMatchSnapshot();
+    });
+    test("a light dimmed below Brightness 0.5 dims its air; from 0.5 up the air keeps its own Brightness", () => {
+      const at = luminosity => volumesX.airStrength({ brightness: 0.8 }, { data: { luminosity } }, 0);
+      expect(at(0.5)).toBeCloseTo(0.8, 6);
+      expect(at(1)).toBeCloseTo(0.8, 6);
+      expect(at(0.25)).toBeCloseTo(0.4, 6);
+      expect(at(0)).toBe(0);
+      expect(volumesX.airStrength({ brightness: 0.8 }, { data: { luminosity: 0.5 } }, 2)).toBeCloseTo(0.48, 6);
     });
   });
 
