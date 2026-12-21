@@ -37,6 +37,7 @@ run test/live-colors.test.mjs
 run test/light-keys.test.mjs
 run test/wall-height-rebuild.test.mjs
 run test/sight-pace.test.mjs
+run test/fog-pace.test.mjs
 run test/field-defaults.test.mjs
 run test/drop-source.test.mjs
 run test/volume-geometry.test.mjs

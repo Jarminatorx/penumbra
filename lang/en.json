@@ -446,6 +446,8 @@
   "PENUMBRA.General.Quality.L3": "3 – Medium",
   "PENUMBRA.General.Quality.L4": "4 – High",
   "PENUMBRA.General.Quality.L5": "5 – Highest",
+  "PENUMBRA.General.FogThrottle.Name": "Fog of war speed-ups",
+  "PENUMBRA.General.FogThrottle.Hint": "At lower Quality, update the fog of war less often while tokens slide (10 times a second at Quality 5, down to 2 at Quality 1), and draw it at a lower resolution (full 4096 at Quality 5, down to 1024 at Quality 1). The explored area is always exact when a token stops. Off: Foundry's default behaviour. The resolution cap takes effect on the next canvas load.",
   "PENUMBRA.General.LightBlend.Name": "Lights add up",
   "PENUMBRA.General.LightBlend.Hint": "Where lights overlap: 0 is core (only the brightest light counts at each point: two lamps side by side look like one). Up to 1 (the default), each light also adds its own light over the others: up to the map's own colours, then past them, overexposing toward white where enough light piles up. A light on its own looks the same at any value. Bounce's fill joins in. Drawing only: what tokens can see doesn't change.",
   "PENUMBRA.General.LightBlend.Short": "Where lights overlap",

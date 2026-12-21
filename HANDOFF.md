@@ -1,4 +1,4 @@
-# Penumbra handoff (0.53.15, 2026-12-20)
+# Penumbra handoff (0.53.16, 2026-12-21)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
@@ -253,6 +253,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 - **0.53.6**: Bounce defaults 0.5 / 0.5, lamps' edge-first Spread stronger, Bounce hints rewritten, `api.softShadows.reveal(false)` for the flicker hunt. Not pushed. The user may write all user-facing text later; for now Claude writes it as before (the user, 2026-12-18). Shadow Tint behind short walls (bounce read as light there): the user would rather not open it now.
 
+- **0.53.16**: fog commits throttled and texture capped per Quality while tokens slide (fog-pace.js); setting `general.fogThrottle`. Not pushed; not measured live.
 - **0.53.15**: slowest sight pace 10/s. Two Foundry windows on one GPU halve each other: log out of the test window when the user times fps. Not pushed.
 - **0.53.14**: a sliding token's sight paced by Quality (sight-pace.js). Not yet measured live. Not pushed.
 - **0.53.13**: litCells by rows (Bounce replan ~200 → ~70 ms expected on 3000 walls). Not pushed.

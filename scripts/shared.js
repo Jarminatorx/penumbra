@@ -210,11 +210,13 @@ export const QUALITY_LEVELS = {
   // its planning, scale with them); a view-following mask (directional lights) is redrawn on a zoom of 1.3× at
   // Quality 4–5, more slack below (zoomSlack: each redraw is a whole-scene mask).
   // 0.53.14: a sliding token's sight at most every sightMs (sight-pace.js): 30 a second at Quality 5 … 10 at Quality 1 (0.53.15: 6 was too slow, the user).
-  1: { finiteSteps: 5, softMask: 768, maskTexel: 3, volumes: { resolution: 0.25, maxSamples: 4, octaves: 2, every: 3 }, bounceMs: 250, orbitBounceMs: 4000, orbitStep: 2, orbitMs: 500, motionMs: 100, reachCells: 16384, zoomSlack: 2, sightMs: 100 },
-  2: { finiteSteps: 6, softMask: 1024, maskTexel: 2, volumes: { resolution: 0.25, maxSamples: 6, octaves: 2, every: 2 }, bounceMs: 160, orbitBounceMs: 3000, orbitStep: 1, orbitMs: 300, motionMs: 66, reachCells: 24576, zoomSlack: 1.8, sightMs: 83 },
-  3: { finiteSteps: 8, softMask: 1536, maskTexel: 2, volumes: { resolution: 0.25, maxSamples: 6, octaves: 3, every: 2 }, bounceMs: 110, orbitBounceMs: 2000, orbitStep: 0.5, orbitMs: 150, motionMs: 50, reachCells: 32768, zoomSlack: 1.5, sightMs: 66 },
-  4: { finiteSteps: 12, softMask: 2048, maskTexel: 2, volumes: { resolution: 0.4, maxSamples: 8, octaves: 3, every: 2 }, bounceMs: 80, orbitBounceMs: 1500, orbitStep: 0.25, orbitMs: 100, motionMs: 33, reachCells: 65536, zoomSlack: 1.3, sightMs: 50 },
-  5: { finiteSteps: 16, softMask: 2560, maskTexel: 1, volumes: { resolution: 0.5, maxSamples: 12, octaves: 3, every: 2 }, bounceMs: 50, orbitBounceMs: 1000, orbitStep: 0.2, orbitMs: 50, motionMs: 16, reachCells: 65536, zoomSlack: 1.3, sightMs: 33 }
+  // 0.53.16: fog of war stamp while tokens slide (fog-pace.js): 10 a second at Quality 5 (as Foundry) … 2 at Quality 1,
+  // and its texture at most fogRes pixels on its longer side (Quality 5: Foundry's full 4096; Quality 1: 1024).
+  1: { finiteSteps: 5, softMask: 768, maskTexel: 3, volumes: { resolution: 0.25, maxSamples: 4, octaves: 2, every: 3 }, bounceMs: 250, orbitBounceMs: 4000, orbitStep: 2, orbitMs: 500, motionMs: 100, reachCells: 16384, zoomSlack: 2, sightMs: 100, fogMs: 500, fogRes: 1024 },
+  2: { finiteSteps: 6, softMask: 1024, maskTexel: 2, volumes: { resolution: 0.25, maxSamples: 6, octaves: 2, every: 2 }, bounceMs: 160, orbitBounceMs: 3000, orbitStep: 1, orbitMs: 300, motionMs: 66, reachCells: 24576, zoomSlack: 1.8, sightMs: 83, fogMs: 330, fogRes: 1536 },
+  3: { finiteSteps: 8, softMask: 1536, maskTexel: 2, volumes: { resolution: 0.25, maxSamples: 6, octaves: 3, every: 2 }, bounceMs: 110, orbitBounceMs: 2000, orbitStep: 0.5, orbitMs: 150, motionMs: 50, reachCells: 32768, zoomSlack: 1.5, sightMs: 66, fogMs: 250, fogRes: 2048 },
+  4: { finiteSteps: 12, softMask: 2048, maskTexel: 2, volumes: { resolution: 0.4, maxSamples: 8, octaves: 3, every: 2 }, bounceMs: 80, orbitBounceMs: 1500, orbitStep: 0.25, orbitMs: 100, motionMs: 33, reachCells: 65536, zoomSlack: 1.3, sightMs: 50, fogMs: 170, fogRes: 3072 },
+  5: { finiteSteps: 16, softMask: 2560, maskTexel: 1, volumes: { resolution: 0.5, maxSamples: 12, octaves: 3, every: 2 }, bounceMs: 50, orbitBounceMs: 1000, orbitStep: 0.2, orbitMs: 50, motionMs: 16, reachCells: 65536, zoomSlack: 1.3, sightMs: 33, fogMs: 100, fogRes: 4096 }
 };
 const FROM_PERFORMANCE_MODE = { 0: 2, 1: 3, 2: 4, 3: 5 };
 
@@ -376,6 +378,12 @@ export function registerGeneralSettings() {
     hint: "PENUMBRA.General.LiveColors.Hint",
     scope: "client", config: true, type: Boolean, default: true,
     onChange: v => Hooks.callAll("penumbraLiveColors", !!v)
+  });
+  // 0.53.16: fog of war speed-ups (fog-pace.js). Off: Foundry's default behaviour.
+  game.settings.register(MODULE_ID, "general.fogThrottle", {
+    name: "PENUMBRA.General.FogThrottle.Name",
+    hint: "PENUMBRA.General.FogThrottle.Hint",
+    scope: "client", config: true, type: Boolean, default: true
   });
   game.settings.register(MODULE_ID, "general.debug", {
     name: "PENUMBRA.General.Debug.Name",
