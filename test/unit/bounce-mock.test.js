@@ -107,7 +107,7 @@ let bounce, api, enabledAtRegister;
 
 beforeAll(async () => {
   running.add("spot"); running.add("directional");
-  bounce = await import("../../scripts/bounce.js");
+  bounce = await import("../../scripts/bounce.js?expose=schedule,emitters,directionalLit,dirLitCache,brightnessGain");
   bounce.registerSettings();
   // init() / ready() change this setting (no reload once started), so read it as registered.
   enabledAtRegister = { ...registered["bounce.enabled"] };
@@ -444,6 +444,105 @@ describe("planned and drawn", () => {
         Hooks.callAll("updateWall");
         await wait(400);
         expect(st.timing).not.toBe(planned);
+      });
+    });
+    describe("when it plans", () => {
+      const state = () => api._test.state;
+      const idle = async () => { bounce.__exposed.schedule(0); await wait(60); };
+      test("a faster request replaces a slower one that waits; a slower one leaves the faster in place", async () => {
+        await idle();
+        expect(state().timer).toBeNull();
+        bounce.__exposed.schedule(5000);
+        const slow = state().timer;
+        bounce.__exposed.schedule(8000);
+        expect(state().timer).toBe(slow);
+        bounce.__exposed.schedule(1000);
+        expect(state().timer).not.toBe(slow);
+        expect(state().timerGap).toBe(1000);
+        await idle();
+        expect(state().timer).toBeNull();
+      });
+      test("a light rebuilt asks at the usual pace; an orbiting directional light at the orbit's", async () => {
+        const { quality } = await import("../../scripts/host/quality.js");
+        await idle();
+        dirLight.initializeLightSource();
+        const usual = state().timerGap;
+        await idle();
+        dirDoc.flags.penumbra.directional.orbit = "realtime";
+        try { dirLight.initializeLightSource(); }
+        finally { delete dirDoc.flags.penumbra.directional.orbit; }
+        const orbiting = state().timerGap;
+        await idle();
+        expect(usual).toBe(quality().bounceMs);
+        expect(orbiting).toBe(quality().orbitBounceMs);
+        expect(orbiting).toBeGreaterThan(usual);
+      });
+      test("a light's drag copy stands in for it, even one that says Bounce is off", () => {
+        const copy = on => {
+          const light = Object.assign(new AmbientLight(), { id: "dir", isPreview: true, document: { ...dirDoc, flags: { penumbra: { directional: { altitude: 35 }, bounce: { mode: on ? "on" : "off" } } } } });
+          setKindState(light, "directional", { toLight, altitude: L.directional.altitude });
+          light.lightSource = { sourceId: "AmbientLight.dir.preview", object: light, active: true, data: { elevation: 0 } };
+          return light;
+        };
+        const read = light => {
+          canvas.effects.lightSources.set("AmbientLight.dir.preview", light.lightSource);
+          try { return bounce.__exposed.emitters().filter(e => e.key === "AmbientLight.dir").map(e => e.light); }
+          finally { canvas.effects.lightSources.delete("AmbientLight.dir.preview"); }
+        };
+        const on = copy(true);
+        expect(read(on)).toEqual([on]);
+        expect(read(copy(false))).toEqual([]);
+        expect(bounce.__exposed.emitters().map(e => e.light)).toContain(dirLight);
+      });
+      test("a hidden light emits nothing", () => {
+        dirDoc.hidden = true;
+        try { expect(bounce.__exposed.emitters().map(e => e.key)).not.toContain("AmbientLight.dir"); }
+        finally { dirDoc.hidden = false; }
+      });
+      test("where a directional light lands is kept until a wall changes; while walls move a slow answer stands and the plan waits for them", async () => {
+        const { directionalLit, dirLitCache, emitters } = bounce.__exposed;
+        const e = emitters().find(x => x.kind === "directional");
+        const open = directionalLit(e);
+        expect(directionalLit(e)).toBe(open);
+        doorOpen = false;
+        try {
+          const shut = directionalLit(e);
+          expect(shut).not.toBe(open);
+          dirLitCache.get(e.key).ms = 41;
+          doorOpen = true;
+          expect(directionalLit(e, { stale: true })).toBe(shut);
+          expect(state().settleTimer).toBeTruthy();
+          await wait(400);
+          expect(state().settleTimer).toBeNull();
+          expect(directionalLit(e)).not.toBe(shut);
+        } finally { doorOpen = true; }
+      });
+      test("Brightness scales a light's bounce: none at 0, the default at 0.5, no more than twice it", () => {
+        const { brightnessGain } = bounce.__exposed;
+        const at = luminosity => brightnessGain({ config: { luminosity } });
+        expect(at(0)).toBe(0);
+        expect(at(0.5)).toBeCloseTo(brightnessGain({}), 6);
+        expect(at(0.25)).toBeLessThan(at(0.5));
+        expect(at(1)).toBeGreaterThan(at(0.5));
+      });
+      test("with Lights add up on, a companion sits just before the mesh; off, it leaves", () => {
+        settings.set("general.lightBlend", 0.6);
+        Hooks.callAll("lightingRefresh");
+        const on = { target: st.companion?.target === st.mesh, before: box.children.indexOf(st.companion) === box.children.indexOf(st.mesh) - 1 };
+        settings.set("general.lightBlend", 0);
+        Hooks.callAll("lightingRefresh");
+        expect(on).toEqual({ target: true, before: true });
+        expect(box.children).not.toContain(st.companion);
+      });
+      test("when Bounce's lit test fails, Foundry's answer stands and the failure is reported once", () => {
+        const eg = new foundry.canvas.groups.EffectsCanvasGroup(), grid = st.grid;
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        st.grid = { cell: grid.cell, w: grid.w, h: grid.h };
+        try {
+          expect(eg.testInsideLight({ x: 10, y: 10 }, 0)).toBe(false);
+          expect(eg.testInsideLight({ x: 10, y: 10 }, 0)).toBe(false);
+          expect(error.mock.calls.map(c => String(c[0]))).toEqual(["penumbra | Bounce couldn't say whether a token stands in its light; Foundry's answer stands"]);
+        } finally { st.grid = grid; error.mockRestore(); }
       });
     });
     test("Bounce switched off: its meshes go; on again, they come back", async () => {

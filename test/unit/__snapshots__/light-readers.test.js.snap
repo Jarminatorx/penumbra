@@ -55,6 +55,48 @@ exports[`Bounce > the emitters: one per light with Bounce on, by kind 1`] = `
 ]
 `;
 
+exports[`Bounce > the wall: Bounce cuts its areas at it and counts it among the walls that stop light 1`] = `
+{
+  "areaWalls": [
+    {
+      "ax": 1150,
+      "ay": 800,
+      "bx": 1350,
+      "by": 2200,
+    },
+  ],
+  "doors": [],
+  "lightWalls": [
+    {
+      "ax": 1150,
+      "ay": 800,
+      "bottom": "-Infinity",
+      "bx": 1350,
+      "by": 2200,
+      "id": "wall.long",
+      "top": "Infinity",
+    },
+  ],
+  "stats": {
+    "documents": 1,
+    "doorPanels": 0,
+    "other": 0,
+  },
+}
+`;
+
+exports[`Bounce > the wall: the beam's air takes it as a wall 1`] = `
+{
+  "count": 1,
+  "first": [
+    150,
+    -1200,
+    350,
+    200,
+  ],
+}
+`;
+
 exports[`Bounce > what the plan takes from each emitter: the lit area, its circle, its bright and dim zones 1`] = `
 {
   "asked": {
@@ -76,7 +118,7 @@ exports[`Bounce > what the plan takes from each emitter: the lit area, its circl
           0,
           0,
         ],
-        "share": 1,
+        "share": 0.98,
         "tint": [
           1,
           0.67,
@@ -481,7 +523,7 @@ exports[`Soft Shadows > the shapes it keeps for each light 1`] = `
         4000,
         3000,
       ],
-      "points": 4,
+      "points": 8,
     },
     "info": "rect, detect reach (parallel)",
     "maskOn": true,
@@ -1575,6 +1617,7 @@ exports[`listeners, teardown and tickers > tickers > the slots, and the work reg
 exports[`listeners, teardown and tickers > tickers > the view panned: the masks that follow the view are fitted again 1`] = `
 {
   "later": [
+    "destroy Mesh",
     "render to 960x896",
   ],
   "now": [],
@@ -2058,7 +2101,7 @@ exports[`the kinds > what the source expandos hold 1`] = `
       4000,
       3000,
     ],
-    "segments": 0,
+    "segments": 1,
     "sizeUnit": "deg",
   },
   "elevated": {
@@ -2133,7 +2176,7 @@ exports[`the mask service > what the service answers for each light, and the har
         3000,
       ],
       "isDrawnShape": false,
-      "points": 4,
+      "points": 8,
     },
     "isSoft": true,
     "litTest": "function",

@@ -109,7 +109,8 @@ export function lightReaderTests(mode = "on") {
     static create(origin, config) {
       const pts = [];
       for (let i = 0; i < 64; i++) { const t = 2 * Math.PI * i / 64; pts.push(origin.x + config.radius * Math.cos(t), origin.y + config.radius * Math.sin(t)); }
-      return Object.assign(new Polygon(pts), { origin, config, edges: new Set() });
+      // Foundry's sweep names the walls it met; a light-only edge is kept out of it.
+      return Object.assign(new Polygon(pts), { origin, config, edges: new Set([...canvas.edges.values()].filter(e => !e.heightBounds)) });
     }
     getBounds() { const [x0, y0, x1, y1] = boundsOf(this.points) ?? [0, 0, 0, 0]; return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }; }
     contains(x, y) {
@@ -209,6 +210,12 @@ export function lightReaderTests(mode = "on") {
     lighting: { placeables: [], preview: new Node(), controlled: [], active: true, get: id => canvas.lighting.placeables.find(p => p.id === id), activate() {} }
   };
 
+  // One full-height wall east of the lamp, running south across the spotlight's beam, aslant so the directional light casts its shadow.
+  const WALL = [1150, 800, 1350, 2200];
+  const wallOf = { id: "long", door: 0, ds: 0, flags: {}, c: WALL, parent: scene };
+  scene.walls.push(wallOf);
+  canvas.edges.set("wall.long", { id: "wall.long", type: "wall", a: { x: WALL[0], y: WALL[1] }, b: { x: WALL[2], y: WALL[3] }, light: 20, sight: 20, move: 20, object: { document: wallOf } });
+
   const bounceOn = { bounce: { on: true } };
   const light = (id, x, y, elevation, flags, config = {}) => ({
     id, documentName: "AmbientLight", uuid: `Scene.s.AmbientLight.${id}`, name: id, x, y, elevation, rotation: 0, hidden: false, parent: scene,
@@ -239,7 +246,7 @@ export function lightReaderTests(mode = "on") {
     const directional = await import("../../scripts/directional.js");
     const elevated = await import("../../scripts/elevated.js");
     const gobo = await import("../../scripts/gobo.js");
-    const bounceModule = await import("../../scripts/bounce.js?expose=emitters,tintEmitters,directionalLit,poolMask");
+    const bounceModule = await import("../../scripts/bounce.js?expose=emitters,tintEmitters,directionalLit,poolMask,lightWalls");
     bounce = bounceModule; bounceX = bounceModule.__exposed;
     const volumesModule = await import("../../scripts/volumes.js?expose=lightData,changeKey,spotWalls,state");
     volumes = volumesModule; volumesX = volumesModule.__exposed;
@@ -423,20 +430,37 @@ export function lightReaderTests(mode = "on") {
     // The door module's panel is a light-only edge with its own heights: Foundry's sweep leaves it out, so a
     // softened lamp's hard shape runs through it.
     test("bounced light stops at a moving door's panel", () => {
-      const panel = { id: "sd.panel", type: "wall", a: { x: 1150, y: 950 }, b: { x: 1150, y: 1050 }, light: 20, sight: 20, move: 0, heightBounds: { bottom: 0, top: Infinity } };
+      const panel = { id: "sd.panel", type: "wall", a: { x: 850, y: 950 }, b: { x: 850, y: 1050 }, light: 20, sight: 20, move: 0, heightBounds: { bottom: 0, top: Infinity } };
       const grid = { rect: { x: 800, y: 800 }, cell: 50, w: 12, h: 8 };
       const litAt = (cells, x, y) => cells[Math.floor((y - grid.rect.y) / grid.cell) * grid.w + Math.floor((x - grid.rect.x) / grid.cell)];
       canvas.edges.set(panel.id, panel);
       lights.point.initializeLightSource();
       try {
         const cells = bounce._simple.lampLitCells(grid, sources.point);
-        expect(litAt(cells, 1075, 1025), "between the lamp and the panel").toBe(1);
-        expect(litAt(cells, 1275, 1025), "behind the panel").toBe(0);
-        expect(litAt(cells, 1275, 825), "past the panel's end").toBe(1);
+        expect(litAt(cells, 925, 1025), "between the lamp and the panel").toBe(1);
+        expect(litAt(cells, 825, 1025), "behind the panel").toBe(0);
+        expect(litAt(cells, 825, 825), "past the panel's end").toBe(1);
       } finally {
         canvas.edges.delete(panel.id);
         lights.point.initializeLightSource();
       }
+    });
+    test("the wall: Bounce cuts its areas at it and counts it among the walls that stop light", () => {
+      const { walls, doors, stats } = bounce._simple.areaWalls();
+      expect({ areaWalls: walls, doors, stats, lightWalls: bounceX.lightWalls().map(({ id, ax, ay, bx, by, bottom, top }) => plain({ id, ax, ay, bx, by, bottom, top })) }).toMatchSnapshot();
+      bounce._simple.rebuildSimple();
+      expect(bounce._simple.simpleState.areas).toHaveLength(1);
+    });
+    test("the wall: a lamp's lit cells stop at it when the lamp has a mask, and run through it with its hard shape alone", () => {
+      const grid = { rect: { x: 800, y: 800 }, cell: 50, w: 12, h: 8 };
+      const litAt = (cells, x, y) => cells[Math.floor((y - grid.rect.y) / grid.cell) * grid.w + Math.floor((x - grid.rect.x) / grid.cell)];
+      const cells = bounce._simple.lampLitCells(grid, sources.point);
+      expect(litAt(cells, 1075, 1025), "between the lamp and the wall").toBe(1);
+      expect(litAt(cells, 1275, 1025), "behind the wall").toBe(SOFT ? 0 : 1);
+    });
+    test("the wall: the beam's air takes it as a wall", () => {
+      const packed = volumesX.spotWalls(lights.spot, { beam: { h: 600 }, origin: [1000, 2000], rect: [0, 0, 4000, 3000], mask: null });
+      expect({ count: packed.count, first: plain([...packed.seg.slice(0, 4)]) }).toMatchSnapshot();
     });
     test("where a directional light lands: from the placeable's direction, the source's shape unread", () => {
       const e = bounceX.emitters().find(x => x.kind === "directional");
