@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { buildScene, test, expect } from 'foundry-test';
 
 const IMPORTED = 'Imported checks';
-const FOLDERS = ['Penumbra – Bounce', 'Penumbra – Step 6', IMPORTED];
+const FOLDERS = ['Penumbra – Bounce', 'Penumbra – Lights and shadows', IMPORTED];
 
 test.use({ launchOptions: { args: process.platform === 'darwin' ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : [] } });
 
@@ -92,7 +92,7 @@ test('the Penumbra Test Scenes compendium holds both tests, ready to walk', asyn
   await gmPage.waitForFunction(() => !canvas.loading);
   await gmPage.evaluate(() => game.scenes.getName('Light at a moving door').view());
   const { panel, show } = panelOf(gmPage);
-  await expect(panel.locator('.window-title')).toHaveText('Penumbra – Step 6');
+  await expect(panel.locator('.window-title')).toHaveText('Penumbra – Lights and shadows');
   await show('3b', 'Opening door');
   expect(await gmPage.evaluate(() => canvas.scene.walls.find((w) => w.flags['guided-test']?.id === 'door').ds)).toBe(1);
   expect(errors).toEqual([]);
@@ -104,19 +104,19 @@ test("the performance panel's Open tests button imports a test and opens its che
   const perf = gmPage.locator('#penumbra-perf');
   const choose = async () => {
     await perf.getByRole('button', { name: 'Open tests' }).click();
-    await gmPage.locator('dialog, .dialog').getByRole('button', { name: /Penumbra – Step 6/ }).click();
+    await gmPage.locator('dialog, .dialog').getByRole('button', { name: /Penumbra – Lights and shadows/ }).click();
   };
   await choose();
   const { panel, settled } = panelOf(gmPage);
-  await expect(panel.locator('.window-title')).toHaveText('Penumbra – Step 6', { timeout: 20_000 });
-  expect(await gmPage.evaluate(() => [canvas.scene.name, canvas.scene.folder.name, game.scenes.filter((s) => s.folder === canvas.scene.folder).length])).toEqual(['Mist round a lamp', 'Penumbra – Step 6', 7]);
+  await expect(panel.locator('.window-title')).toHaveText('Penumbra – Lights and shadows', { timeout: 20_000 });
+  expect(await gmPage.evaluate(() => [canvas.scene.name, canvas.scene.folder.name, game.scenes.filter((s) => s.folder === canvas.scene.folder).length])).toEqual(['Mist round a lamp', 'Penumbra – Lights and shadows', 7]);
   await panel.locator('.gt-go').click();
   await settled('1a · The shadow has a soft edge');
 
   await gmPage.evaluate(() => foundry.applications.instances.get('guided-test').minimize());
   await choose();
   await expect(panel.locator('.gt-picked')).toBeVisible();
-  expect(await gmPage.evaluate(() => game.scenes.filter((s) => s.folder?.name === 'Penumbra – Step 6').length)).toBe(7);
+  expect(await gmPage.evaluate(() => game.scenes.filter((s) => s.folder?.name === 'Penumbra – Lights and shadows').length)).toBe(7);
   await perf.locator('[data-action="close"]').click();
   expect(errors).toEqual([]);
 });

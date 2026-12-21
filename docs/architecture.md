@@ -349,7 +349,7 @@ Recorded 2026-12-20 at `c1422c4`; part 3e added at `836a7a1`; step 7 added 2026-
 
   The step 6 items, settled 2026-12-21:
   - Frame cost of the masked air, measured in headless Chromium on Metal (Apple M4 Pro, 1600 × 1000, Quality auto) in the hall of 40 lamps, each given mist. One frame, drawn and read back, took 8.9 ms at rest and 8.6 ms while panning with the air, against 9.2 and 8.2 ms without it. At `f70b9fb` the same frames took 10.6 and 10.5 ms with the air, 10.5 and 10.3 ms without. The air over the whole circle costs under the run-to-run spread of half a millisecond, so the air shader has no early exit. Bounce's plan for the same hall takes 8.1 ms, of which the lit cells take 1.6 ms (0.4 ms at `f70b9fb`).
-  - A directional light's masked air was looked at in the same headless Foundry: the mist fills the lit ground, thins across each soft edge and leaves the two pillars' shadows clear. The step 6 check scene has a check for it.
+  - A directional light's masked air was looked at in the same headless Foundry: the mist fills the lit ground, thins across each soft edge and leaves the two pillars' shadows clear. The Lights and shadows test has a check for it.
   - The floor lamp's stepped shadow edge. A lamp's mask is drawn at `maskTexel` scene px a texel (2 at Quality 1 to 4, 1 at Quality 5) whatever the zoom; only a directional light's mask follows the view. The lamp north of the door has a 640 × 640 mask over 1,200 px, so at 2× zoom a texel covers 3.75 screen px. Beside the panel the penumbra is narrower than a texel, and the stored edge shows its steps. No fix is made; a fix is a mask density that follows the zoom for lamps, at the cost of redraws on zoom.
   - `test/e2e/check-scene.spec.js` passes.
 
@@ -432,7 +432,7 @@ Recorded 2026-12-20 at `c1422c4`; part 3e added at `836a7a1`; step 7 added 2026-
 
   The step 7 items:
   - Item 10: `mask.js` imports neither `overlays.js` nor `vision.js`. The mask service has `onMaskDrawn`.
-  - Item 15: `test/e2e/frame-cost.spec.js` runs with `PENUMBRA_FRAME_COST=1`. It switches every feature on, builds the step 6 test's hall scene, gives its 40 lamps mist and times 300 frames drawn and read back at rest, panning and zooming. `PENUMBRA_FRAME_COST_ZOOM` sets the zoom. It feeds the ticker a clock of 20 ms a frame, since Foundry's frame cap drops a faster update, and launches Chromium on Metal; without that flag a frame takes 0.7 s in software.
+  - Item 15: `test/e2e/frame-cost.spec.js` runs with `PENUMBRA_FRAME_COST=1`. It switches every feature on, builds the Lights and shadows test's hall scene, gives its 40 lamps mist and times 300 frames drawn and read back at rest, panning and zooming. `PENUMBRA_FRAME_COST_ZOOM` sets the zoom. It feeds the ticker a clock of 20 ms a frame, since Foundry's frame cap drops a faster update, and launches Chromium on Metal; without that flag a frame takes 0.7 s in software.
   - Item 5: a lamp's or spotlight's mask follows the zoom, and it stays. The texel is a screen pixel at the zoom the mask was drawn for, between 0.25 scene px and `maskTexel`, with the side capped by `softMask`. A mask in view is redrawn once the zoom has moved 1.3× from its own. Mean ms a frame, before to after (Apple M4 Pro, 1600 × 1000, Quality auto):
 
     | Zoom | At rest | Panning | Zooming | Mask draws while zooming |

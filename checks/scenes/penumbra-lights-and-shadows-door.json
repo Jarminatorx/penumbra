@@ -63,7 +63,7 @@
     },
     "guided-test": {
       "checks": {
-        "test": "Penumbra – Step 6",
+        "test": "Penumbra – Lights and shadows",
         "key": "door",
         "order": 2,
         "baseline": [
@@ -232,9 +232,9 @@
     }
   },
   "name": "Light at a moving door",
-  "folder": "GfIWFZVDmxbeKOTC",
+  "folder": "YvHm0cbzJ1unvj6c",
   "sort": 300000,
-  "_id": "RDnCuxS83bSKuPfw",
+  "_id": "4m6SKvWQhFgs2X3z",
   "active": false,
   "navOrder": 0,
   "thumb": null,
@@ -307,7 +307,7 @@
       },
       "shape": 4,
       "level": "defaultLevel0000",
-      "_id": "7UuxixxE7LHKi7qy",
+      "_id": "dPFK0r25nCe2WNOv",
       "displayName": 0,
       "actorId": null,
       "actorLink": false,
@@ -354,7 +354,7 @@
       "_movementHistory": [],
       "_regions": [],
       "flags": {},
-      "_key": "!scenes.tokens!RDnCuxS83bSKuPfw.7UuxixxE7LHKi7qy"
+      "_key": "!scenes.tokens!4m6SKvWQhFgs2X3z.dPFK0r25nCe2WNOv"
     }
   ],
   "levels": [
@@ -397,12 +397,12 @@
       "_stats": {
         "coreVersion": "14.371"
       },
-      "_key": "!scenes.levels!RDnCuxS83bSKuPfw.defaultLevel0000"
+      "_key": "!scenes.levels!4m6SKvWQhFgs2X3z.defaultLevel0000"
     }
   ],
   "lights": [
     {
-      "_id": "iYuOajhWZf3F1Zd2",
+      "_id": "s2AfwM0AZYZBLrmv",
       "name": "Spotlight north of the door target (2)",
       "x": 750,
       "y": 450,
@@ -447,10 +447,10 @@
       "rotation": 0,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!RDnCuxS83bSKuPfw.iYuOajhWZf3F1Zd2"
+      "_key": "!scenes.lights!4m6SKvWQhFgs2X3z.s2AfwM0AZYZBLrmv"
     },
     {
-      "_id": "JFx18mFCEovNPrpP",
+      "_id": "lMJvaDQPItsNejgn",
       "name": "Spotlight north of the door",
       "x": 850,
       "y": 250,
@@ -486,7 +486,7 @@
         "penumbra": {
           "spot": {
             "role": "source",
-            "targetId": "iYuOajhWZf3F1Zd2",
+            "targetId": "s2AfwM0AZYZBLrmv",
             "cone": 60,
             "penumbra": 6,
             "dropoff": 2,
@@ -503,7 +503,7 @@
       "rotation": 0,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!RDnCuxS83bSKuPfw.JFx18mFCEovNPrpP"
+      "_key": "!scenes.lights!4m6SKvWQhFgs2X3z.lMJvaDQPItsNejgn"
     },
     {
       "name": "Lamp on the floor north of the door",
@@ -542,13 +542,13 @@
           "id": "lamp"
         }
       },
-      "_id": "F8JpGq7nBrW8jBlZ",
+      "_id": "sAFFdAfNtpcjW172",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!RDnCuxS83bSKuPfw.F8JpGq7nBrW8jBlZ"
+      "_key": "!scenes.lights!4m6SKvWQhFgs2X3z.sAFFdAfNtpcjW172"
     }
   ],
   "notes": [],
@@ -573,7 +573,7 @@
           "top": 1000
         }
       },
-      "_id": "g1HcH1U0S7bQ8SRr",
+      "_id": "WblRJ7sWh4eBVXhD",
       "levels": [],
       "dir": 0,
       "door": 0,
@@ -585,7 +585,7 @@
         "attenuation": false
       },
       "animation": null,
-      "_key": "!scenes.walls!RDnCuxS83bSKuPfw.g1HcH1U0S7bQ8SRr"
+      "_key": "!scenes.walls!4m6SKvWQhFgs2X3z.WblRJ7sWh4eBVXhD"
     },
     {
       "c": [
@@ -604,7 +604,7 @@
           "top": 1000
         }
       },
-      "_id": "xPh5WUdvKVmBJPNl",
+      "_id": "SFwJY2BnrsBXSsyr",
       "levels": [],
       "dir": 0,
       "door": 0,
@@ -616,7 +616,7 @@
         "attenuation": false
       },
       "animation": null,
-      "_key": "!scenes.walls!RDnCuxS83bSKuPfw.xPh5WUdvKVmBJPNl"
+      "_key": "!scenes.walls!4m6SKvWQhFgs2X3z.SFwJY2BnrsBXSsyr"
     },
     {
       "c": [
@@ -635,7 +635,7 @@
           "top": 1000
         }
       },
-      "_id": "P2Tl1mfMHD5G01bZ",
+      "_id": "WNaX4mitnPbiMr77",
       "levels": [],
       "dir": 0,
       "door": 0,
@@ -647,7 +647,7 @@
         "attenuation": false
       },
       "animation": null,
-      "_key": "!scenes.walls!RDnCuxS83bSKuPfw.P2Tl1mfMHD5G01bZ"
+      "_key": "!scenes.walls!4m6SKvWQhFgs2X3z.WNaX4mitnPbiMr77"
     },
     {
       "c": [
@@ -666,7 +666,7 @@
           "top": 1000
         }
       },
-      "_id": "aQEbkSWMJQhMdNJ1",
+      "_id": "8Si3L9bWLJvwuyQa",
       "levels": [],
       "dir": 0,
       "door": 0,
@@ -678,7 +678,7 @@
         "attenuation": false
       },
       "animation": null,
-      "_key": "!scenes.walls!RDnCuxS83bSKuPfw.aQEbkSWMJQhMdNJ1"
+      "_key": "!scenes.walls!4m6SKvWQhFgs2X3z.8Si3L9bWLJvwuyQa"
     },
     {
       "c": [
@@ -697,7 +697,7 @@
           "top": 1000
         }
       },
-      "_id": "mr7uWwONiCCAcJet",
+      "_id": "ifTg1VwBI3bs5H1h",
       "levels": [],
       "dir": 0,
       "door": 0,
@@ -709,7 +709,7 @@
         "attenuation": false
       },
       "animation": null,
-      "_key": "!scenes.walls!RDnCuxS83bSKuPfw.mr7uWwONiCCAcJet"
+      "_key": "!scenes.walls!4m6SKvWQhFgs2X3z.ifTg1VwBI3bs5H1h"
     },
     {
       "c": [
@@ -742,7 +742,7 @@
         "strength": 1,
         "texture": null
       },
-      "_id": "gVRwXMI3C86W3211",
+      "_id": "2nc4NMsYOGOuby7e",
       "levels": [],
       "dir": 0,
       "threshold": {
@@ -751,7 +751,7 @@
         "sound": null,
         "attenuation": false
       },
-      "_key": "!scenes.walls!RDnCuxS83bSKuPfw.gVRwXMI3C86W3211"
+      "_key": "!scenes.walls!4m6SKvWQhFgs2X3z.2nc4NMsYOGOuby7e"
     },
     {
       "c": [
@@ -770,7 +770,7 @@
           "top": 1000
         }
       },
-      "_id": "QYcX4hXxuD3GKLp5",
+      "_id": "fLhlNh6fcuCDGizA",
       "levels": [],
       "dir": 0,
       "door": 0,
@@ -782,7 +782,7 @@
         "attenuation": false
       },
       "animation": null,
-      "_key": "!scenes.walls!RDnCuxS83bSKuPfw.QYcX4hXxuD3GKLp5"
+      "_key": "!scenes.walls!4m6SKvWQhFgs2X3z.fLhlNh6fcuCDGizA"
     }
   ],
   "playlist": null,
@@ -796,5 +796,5 @@
   "_stats": {
     "coreVersion": "14.371"
   },
-  "_key": "!scenes!RDnCuxS83bSKuPfw"
+  "_key": "!scenes!4m6SKvWQhFgs2X3z"
 }

@@ -63,85 +63,21 @@
     },
     "guided-test": {
       "checks": {
-        "test": "Penumbra – Step 6",
-        "key": "mist",
-        "order": 0,
+        "test": "Penumbra – Lights and shadows",
+        "key": "sun-mist",
+        "order": 1,
         "baseline": [
-          {
-            "do": "update",
-            "type": "AmbientLight",
-            "id": "lamp",
-            "changes": {
-              "flags": {
-                "penumbra": {
-                  "shadows": {
-                    "mode": "default"
-                  },
-                  "volumes": {
-                    "enabled": true
-                  }
-                }
-              }
-            }
-          },
           {
             "do": "gm"
           }
         ],
         "steps": [
           {
-            "title": "The shadow has a soft edge",
-            "did": "Opened a scene with one lamp and one pillar. The mist is off.",
-            "look": "The pillar's shadow, running down and to the right.",
-            "pass": "The shadow's two sides are blurred, and the blur gets wider further from the pillar.",
-            "fail": "Either side is a crisp line, or the blur is as wide at the pillar as at the far end.",
-            "setup": [
-              {
-                "do": "setting",
-                "key": "penumbra.softShadows.enabled",
-                "value": true,
-                "reload": true
-              },
-              {
-                "do": "setting",
-                "key": "penumbra.spot.enabled",
-                "value": true,
-                "reload": true
-              },
-              {
-                "do": "setting",
-                "key": "penumbra.directional.enabled",
-                "value": true,
-                "reload": true
-              },
-              {
-                "do": "update",
-                "type": "AmbientLight",
-                "id": "lamp",
-                "changes": {
-                  "flags": {
-                    "penumbra": {
-                      "volumes": {
-                        "enabled": false
-                      }
-                    }
-                  }
-                }
-              },
-              {
-                "do": "pan",
-                "x": 680,
-                "y": 580,
-                "scale": 1.1
-              }
-            ]
-          },
-          {
-            "title": "Mist fades out across the soft edge",
-            "did": "Switched the lamp's mist on: a drifting pale-blue haze.",
-            "look": "The same shadow, from its blurred side to its dark middle.",
-            "pass": "The blue haze thins out across the blurred side, and the dark middle has none.",
-            "fail": "Blue haze drifts in the dark middle, or it stops at a sharp line inside the blur.",
+            "title": "Mist stays out of the shadow",
+            "did": "Opened a scene with one directional light, blue mist and one pillar.",
+            "look": "The middle of the pillar's shadow, running down and to the left.",
+            "pass": "The middle of the shadow has no blue haze, while haze drifts over the ground on both sides of it.",
+            "fail": "Blue haze drifts through the middle of the shadow, or there is no haze anywhere.",
             "setup": [
               {
                 "do": "setting",
@@ -163,55 +99,8 @@
               },
               {
                 "do": "pan",
-                "x": 680,
-                "y": 580,
-                "scale": 1.1
-              }
-            ]
-          },
-          {
-            "title": "Mist stops at a hard edge",
-            "did": "Switched soft shadows off for this lamp.",
-            "look": "The two sides of the shadow, now crisp lines.",
-            "pass": "The blue haze stops exactly at each line.",
-            "fail": "Haze crosses a line into the shadow, or stops short and leaves a clear strip beside it.",
-            "setup": [
-              {
-                "do": "setting",
-                "key": "penumbra.softShadows.enabled",
-                "value": true,
-                "reload": true
-              },
-              {
-                "do": "setting",
-                "key": "penumbra.spot.enabled",
-                "value": true,
-                "reload": true
-              },
-              {
-                "do": "setting",
-                "key": "penumbra.directional.enabled",
-                "value": true,
-                "reload": true
-              },
-              {
-                "do": "update",
-                "type": "AmbientLight",
-                "id": "lamp",
-                "changes": {
-                  "flags": {
-                    "penumbra": {
-                      "shadows": {
-                        "mode": "off"
-                      }
-                    }
-                  }
-                }
-              },
-              {
-                "do": "pan",
-                "x": 680,
-                "y": 580,
+                "x": 650,
+                "y": 530,
                 "scale": 1.1
               }
             ]
@@ -239,10 +128,10 @@
       }
     }
   },
-  "name": "Mist round a lamp",
-  "folder": "GfIWFZVDmxbeKOTC",
-  "sort": 100000,
-  "_id": "uod49mCUcnY2amfr",
+  "name": "Mist under a directional light",
+  "folder": "YvHm0cbzJ1unvj6c",
+  "sort": 200000,
+  "_id": "I0rCSLHo2KmHfcVJ",
   "active": false,
   "navOrder": 0,
   "thumb": null,
@@ -301,24 +190,25 @@
       "_stats": {
         "coreVersion": "14.371"
       },
-      "_key": "!scenes.levels!uod49mCUcnY2amfr.defaultLevel0000"
+      "_key": "!scenes.levels!I0rCSLHo2KmHfcVJ.defaultLevel0000"
     }
   ],
   "lights": [
     {
-      "name": "Lamp",
-      "x": 700,
-      "y": 400,
-      "elevation": 5,
+      "name": "Directional light",
+      "x": 300,
+      "y": 200,
+      "rotation": 45,
       "walls": true,
+      "vision": false,
       "config": {
-        "dim": 30,
-        "bright": 15,
-        "color": "#ffcf8a",
-        "alpha": 0.4,
+        "bright": 5,
+        "dim": 10,
         "negative": false,
         "priority": 0,
+        "alpha": 0.5,
         "angle": 360,
+        "color": null,
         "coloration": 1,
         "attenuation": 0.5,
         "luminosity": 0.5,
@@ -338,6 +228,14 @@
       },
       "flags": {
         "penumbra": {
+          "directional": {
+            "altitude": 40,
+            "orbit": "off",
+            "speed": 6,
+            "dayLength": 24,
+            "epoch": 0,
+            "worldEpoch": 0
+          },
           "volumes": {
             "enabled": true,
             "useDefaults": false,
@@ -368,22 +266,18 @@
               "drift": 1,
               "tint": "#5fd0ff"
             }
-          },
-          "shadows": {
-            "bulb": 3
           }
         },
         "guided-test": {
-          "id": "lamp"
+          "id": "sun"
         }
       },
-      "_id": "GlK0X9ZIiUolDfiv",
       "levels": [],
-      "rotation": 0,
-      "vision": false,
+      "_id": "F0Z9Ni2Q8EGLzbSl",
+      "elevation": 0,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!uod49mCUcnY2amfr.GlK0X9ZIiUolDfiv"
+      "_key": "!scenes.lights!I0rCSLHo2KmHfcVJ.F0Z9Ni2Q8EGLzbSl"
     }
   ],
   "notes": [],
@@ -393,7 +287,38 @@
   "walls": [
     {
       "c": [
-        800,
+        1000,
+        400,
+        1000,
+        500
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "XoOnhBPVIzDUGuOr",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!I0rCSLHo2KmHfcVJ.XoOnhBPVIzDUGuOr"
+    },
+    {
+      "c": [
+        1000,
         500,
         900,
         500
@@ -408,7 +333,7 @@
           "top": 1000
         }
       },
-      "_id": "exQGBUv8pRHPDcrb",
+      "_id": "Lz5hkayiX2iSgcDF",
       "levels": [],
       "dir": 0,
       "door": 0,
@@ -420,14 +345,14 @@
         "attenuation": false
       },
       "animation": null,
-      "_key": "!scenes.walls!uod49mCUcnY2amfr.exQGBUv8pRHPDcrb"
+      "_key": "!scenes.walls!I0rCSLHo2KmHfcVJ.Lz5hkayiX2iSgcDF"
     },
     {
       "c": [
-        800,
-        600,
-        800,
-        500
+        900,
+        400,
+        1000,
+        400
       ],
       "move": 20,
       "sight": 20,
@@ -439,7 +364,7 @@
           "top": 1000
         }
       },
-      "_id": "gCsuwMr3M3S6zLvF",
+      "_id": "aV8uZTYXF9xK4Vsq",
       "levels": [],
       "dir": 0,
       "door": 0,
@@ -451,14 +376,14 @@
         "attenuation": false
       },
       "animation": null,
-      "_key": "!scenes.walls!uod49mCUcnY2amfr.gCsuwMr3M3S6zLvF"
+      "_key": "!scenes.walls!I0rCSLHo2KmHfcVJ.aV8uZTYXF9xK4Vsq"
     },
     {
       "c": [
         900,
         500,
         900,
-        600
+        400
       ],
       "move": 20,
       "sight": 20,
@@ -470,7 +395,7 @@
           "top": 1000
         }
       },
-      "_id": "s3on8TzJPnCLC8QB",
+      "_id": "UKnqRQgPbdeCJ9B3",
       "levels": [],
       "dir": 0,
       "door": 0,
@@ -482,38 +407,7 @@
         "attenuation": false
       },
       "animation": null,
-      "_key": "!scenes.walls!uod49mCUcnY2amfr.s3on8TzJPnCLC8QB"
-    },
-    {
-      "c": [
-        900,
-        600,
-        800,
-        600
-      ],
-      "move": 20,
-      "sight": 20,
-      "light": 20,
-      "sound": 20,
-      "flags": {
-        "wall-profile": {
-          "bottom": 0,
-          "top": 1000
-        }
-      },
-      "_id": "QNjoUu5F13uS1rkF",
-      "levels": [],
-      "dir": 0,
-      "door": 0,
-      "ds": 0,
-      "threshold": {
-        "light": null,
-        "sight": null,
-        "sound": null,
-        "attenuation": false
-      },
-      "animation": null,
-      "_key": "!scenes.walls!uod49mCUcnY2amfr.QNjoUu5F13uS1rkF"
+      "_key": "!scenes.walls!I0rCSLHo2KmHfcVJ.UKnqRQgPbdeCJ9B3"
     }
   ],
   "playlist": null,
@@ -527,5 +421,5 @@
   "_stats": {
     "coreVersion": "14.371"
   },
-  "_key": "!scenes!uod49mCUcnY2amfr"
+  "_key": "!scenes!I0rCSLHo2KmHfcVJ"
 }

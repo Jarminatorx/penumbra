@@ -7,7 +7,7 @@ test.skip(!process.env.PENUMBRA_FRAME_COST, 'runs only when PENUMBRA_FRAME_COST 
 // Headless Chromium draws in software unless told to use the GPU; a software frame of this scene takes 0.7 s.
 test.use({ launchOptions: { args: process.platform === 'darwin' ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : [] } });
 
-const MACRO = fileURLToPath(new URL('../scenes/step-6-check-macro.js', import.meta.url));
+const MACRO = fileURLToPath(new URL('../scenes/lights-and-shadows-check-macro.js', import.meta.url));
 const MIST = {
   enabled: true, useDefaults: false, brightness: 1, falloff: 'quadratic', distance: null, sourceBlur: 0.5, sourceGlow: 0.5, fan: 2,
   rays: { brightness: 0, density: 0.5, scale: 1, drift: 1, tint: null }, motes: { brightness: 0, density: 0.5, scale: 1, drift: 1, tint: null },

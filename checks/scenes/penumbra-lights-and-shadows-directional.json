@@ -1,7 +1,7 @@
 {
   "navigation": false,
-  "width": 1600,
-  "height": 1100,
+  "width": 1700,
+  "height": 1200,
   "padding": 0,
   "grid": {
     "size": 100,
@@ -63,9 +63,9 @@
     },
     "guided-test": {
       "checks": {
-        "test": "Penumbra – Step 6",
-        "key": "sun-mist",
-        "order": 1,
+        "test": "Penumbra – Lights and shadows",
+        "key": "directional",
+        "order": 5,
         "baseline": [
           {
             "do": "gm"
@@ -73,11 +73,11 @@
         ],
         "steps": [
           {
-            "title": "Mist stays out of the shadow",
-            "did": "Opened a scene with one directional light, blue mist and one pillar.",
-            "look": "The middle of the pillar's shadow, running down and to the left.",
-            "pass": "The middle of the shadow has no blue haze, while haze drifts over the ground on both sides of it.",
-            "fail": "Blue haze drifts through the middle of the shadow, or there is no haze anywhere.",
+            "title": "Parallel shadows with Directional on",
+            "did": "Opened a scene with one directional light and two pillars.",
+            "look": "The shadows of the two pillars.",
+            "pass": "Both run down and to the left, parallel, and neither gets wider with distance.",
+            "fail": "They point different ways, or fan out like a lamp's shadows.",
             "setup": [
               {
                 "do": "setting",
@@ -100,8 +100,41 @@
               {
                 "do": "pan",
                 "x": 650,
-                "y": 530,
-                "scale": 1.1
+                "y": 500,
+                "scale": 0.9
+              }
+            ]
+          },
+          {
+            "title": "A lamp's shadow with Directional off",
+            "did": "Switched the Directional feature off for the world and reloaded the page.",
+            "look": "The shadow of the lower pillar.",
+            "pass": "It points away from “Light”, down and to the right, and gets wider with distance.",
+            "fail": "It still runs down and to the left.",
+            "setup": [
+              {
+                "do": "setting",
+                "key": "penumbra.softShadows.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.spot.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.directional.enabled",
+                "value": false,
+                "reload": true
+              },
+              {
+                "do": "pan",
+                "x": 650,
+                "y": 500,
+                "scale": 0.9
               }
             ]
           }
@@ -128,10 +161,10 @@
       }
     }
   },
-  "name": "Mist under a directional light",
-  "folder": "GfIWFZVDmxbeKOTC",
-  "sort": 200000,
-  "_id": "fVjcz9BBXwQnIl96",
+  "name": "Directional light with its feature off",
+  "folder": "YvHm0cbzJ1unvj6c",
+  "sort": 600000,
+  "_id": "5EHwo7nWCEzwEGzv",
   "active": false,
   "navOrder": 0,
   "thumb": null,
@@ -148,7 +181,42 @@
     "duration": 1500,
     "activeOnly": false
   },
-  "drawings": [],
+  "drawings": [
+    {
+      "x": 690,
+      "y": 430,
+      "shape": {
+        "type": "r",
+        "width": 120,
+        "height": 40,
+        "radius": null,
+        "points": []
+      },
+      "strokeWidth": 0,
+      "strokeColor": "#ffffff",
+      "fillColor": "#ffffff",
+      "fillType": 0,
+      "text": "✛ Light",
+      "fontSize": 26,
+      "textColor": "#ffffff",
+      "interface": true,
+      "_id": "0BGtutaxsYsESdzU",
+      "elevation": 0,
+      "levels": [],
+      "sort": 0,
+      "rotation": 0,
+      "bezierFactor": 0,
+      "fillAlpha": 0.5,
+      "strokeAlpha": 1,
+      "texture": null,
+      "fontFamily": "",
+      "textAlpha": 1,
+      "hidden": false,
+      "locked": false,
+      "flags": {},
+      "_key": "!scenes.drawings!5EHwo7nWCEzwEGzv.0BGtutaxsYsESdzU"
+    }
+  ],
   "tokens": [],
   "levels": [
     {
@@ -190,20 +258,20 @@
       "_stats": {
         "coreVersion": "14.371"
       },
-      "_key": "!scenes.levels!fVjcz9BBXwQnIl96.defaultLevel0000"
+      "_key": "!scenes.levels!5EHwo7nWCEzwEGzv.defaultLevel0000"
     }
   ],
   "lights": [
     {
       "name": "Directional light",
-      "x": 300,
-      "y": 200,
+      "x": 750,
+      "y": 450,
       "rotation": 45,
       "walls": true,
       "vision": false,
       "config": {
-        "bright": 5,
-        "dim": 10,
+        "bright": 15,
+        "dim": 30,
         "negative": false,
         "priority": 0,
         "alpha": 0.5,
@@ -235,37 +303,6 @@
             "dayLength": 24,
             "epoch": 0,
             "worldEpoch": 0
-          },
-          "volumes": {
-            "enabled": true,
-            "useDefaults": false,
-            "brightness": 1,
-            "falloff": "quadratic",
-            "distance": null,
-            "sourceBlur": 0.5,
-            "sourceGlow": 0.5,
-            "fan": 2,
-            "rays": {
-              "brightness": 0,
-              "density": 0.5,
-              "scale": 1,
-              "drift": 1,
-              "tint": null
-            },
-            "motes": {
-              "brightness": 0,
-              "density": 0.5,
-              "scale": 1,
-              "drift": 1,
-              "tint": null
-            },
-            "mist": {
-              "brightness": 2,
-              "density": 0.8,
-              "scale": 1.5,
-              "drift": 1,
-              "tint": "#5fd0ff"
-            }
           }
         },
         "guided-test": {
@@ -273,11 +310,11 @@
         }
       },
       "levels": [],
-      "_id": "Hm2ykA7zktH4nErx",
+      "_id": "fASFotwwQSGqqGoz",
       "elevation": 0,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!fVjcz9BBXwQnIl96.Hm2ykA7zktH4nErx"
+      "_key": "!scenes.lights!5EHwo7nWCEzwEGzv.fASFotwwQSGqqGoz"
     }
   ],
   "notes": [],
@@ -287,10 +324,10 @@
   "walls": [
     {
       "c": [
-        1000,
-        400,
-        1000,
-        500
+        1050,
+        150,
+        1050,
+        250
       ],
       "move": 20,
       "sight": 20,
@@ -302,7 +339,7 @@
           "top": 1000
         }
       },
-      "_id": "ujAH1v9ZpwurLRyA",
+      "_id": "xVucrFbz9WvE6DoS",
       "levels": [],
       "dir": 0,
       "door": 0,
@@ -314,14 +351,14 @@
         "attenuation": false
       },
       "animation": null,
-      "_key": "!scenes.walls!fVjcz9BBXwQnIl96.ujAH1v9ZpwurLRyA"
+      "_key": "!scenes.walls!5EHwo7nWCEzwEGzv.xVucrFbz9WvE6DoS"
     },
     {
       "c": [
-        1000,
-        500,
-        900,
-        500
+        1050,
+        250,
+        950,
+        250
       ],
       "move": 20,
       "sight": 20,
@@ -333,7 +370,7 @@
           "top": 1000
         }
       },
-      "_id": "JRRAtCWJzFQpU52f",
+      "_id": "lFnxakBQADf7ePDN",
       "levels": [],
       "dir": 0,
       "door": 0,
@@ -345,14 +382,14 @@
         "attenuation": false
       },
       "animation": null,
-      "_key": "!scenes.walls!fVjcz9BBXwQnIl96.JRRAtCWJzFQpU52f"
+      "_key": "!scenes.walls!5EHwo7nWCEzwEGzv.lFnxakBQADf7ePDN"
     },
     {
       "c": [
-        900,
-        400,
-        1000,
-        400
+        1050,
+        600,
+        1150,
+        600
       ],
       "move": 20,
       "sight": 20,
@@ -364,7 +401,7 @@
           "top": 1000
         }
       },
-      "_id": "hYR2tiqtlb6doi1d",
+      "_id": "Ti5jUgswPwZTEocx",
       "levels": [],
       "dir": 0,
       "door": 0,
@@ -376,14 +413,14 @@
         "attenuation": false
       },
       "animation": null,
-      "_key": "!scenes.walls!fVjcz9BBXwQnIl96.hYR2tiqtlb6doi1d"
+      "_key": "!scenes.walls!5EHwo7nWCEzwEGzv.Ti5jUgswPwZTEocx"
     },
     {
       "c": [
-        900,
-        500,
-        900,
-        400
+        1050,
+        700,
+        1050,
+        600
       ],
       "move": 20,
       "sight": 20,
@@ -395,7 +432,7 @@
           "top": 1000
         }
       },
-      "_id": "2l92wZJ2H6QIMZe9",
+      "_id": "zSwwU6ZJiodI9MKz",
       "levels": [],
       "dir": 0,
       "door": 0,
@@ -407,7 +444,131 @@
         "attenuation": false
       },
       "animation": null,
-      "_key": "!scenes.walls!fVjcz9BBXwQnIl96.2l92wZJ2H6QIMZe9"
+      "_key": "!scenes.walls!5EHwo7nWCEzwEGzv.zSwwU6ZJiodI9MKz"
+    },
+    {
+      "c": [
+        1150,
+        600,
+        1150,
+        700
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "ndeP4le7ysQhO4OE",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!5EHwo7nWCEzwEGzv.ndeP4le7ysQhO4OE"
+    },
+    {
+      "c": [
+        1150,
+        700,
+        1050,
+        700
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "QnjDZCv4ZyQiCRgZ",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!5EHwo7nWCEzwEGzv.QnjDZCv4ZyQiCRgZ"
+    },
+    {
+      "c": [
+        950,
+        150,
+        1050,
+        150
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "MoLfkuSiDEWcF98L",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!5EHwo7nWCEzwEGzv.MoLfkuSiDEWcF98L"
+    },
+    {
+      "c": [
+        950,
+        250,
+        950,
+        150
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "l4jADsUqieD0BQg2",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!5EHwo7nWCEzwEGzv.l4jADsUqieD0BQg2"
     }
   ],
   "playlist": null,
@@ -421,5 +582,5 @@
   "_stats": {
     "coreVersion": "14.371"
   },
-  "_key": "!scenes!fVjcz9BBXwQnIl96"
+  "_key": "!scenes!5EHwo7nWCEzwEGzv"
 }

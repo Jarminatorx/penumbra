@@ -1,8 +1,8 @@
-// Penumbra – Step 6 guided test: the checks that step 6 of docs/architecture.md left to make in Foundry, one scene for
-// each subject. Build it with `npx foundry-test guide test/scenes/step-6-check-macro.js` (`--only <key>` builds one scene
-// again), or run it as GM in a world with Guided Test on. The door scene needs Slow Doors and Wall Profile.
+// Penumbra – Lights and shadows guided test, one scene for each subject. Build it with
+// `npx foundry-test guide test/scenes/lights-and-shadows-check-macro.js` (`--only <key>` builds one scene again), or run it
+// as GM in a world with Guided Test on. The door scene needs Slow Doors and Wall Profile.
 (async () => {
-  const test = "Penumbra – Step 6";
+  const test = "Penumbra – Lights and shadows";
   if (!game.user.isGM) return ui.notifications.warn(`${test}: GM only.`);
   const guided = game.modules.get("guided-test");
   if (!guided?.active) return ui.notifications.error(`${test}: needs the Guided Test module, which foundry-test installs in test worlds. Build it with npx foundry-test guide.`);
