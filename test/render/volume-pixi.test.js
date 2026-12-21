@@ -55,7 +55,10 @@ const run = page => page.evaluate(async () => {
   floor.beginFill(0x15171c).drawRect(0, 0, 1200, 600).endFill();
   stage.addChild(floor, iface);
 
-  const { setKindState, kindState } = await pageImport("http://test/scripts/light/descriptor.js");
+  const { setKindState, kindState, recordKind } = await pageImport("http://test/scripts/light/descriptor.js");
+  // The two kinds as far as the descriptor reads them.
+  recordKind({ id: "spot", sizeUnit: "px", beam: ({ target, lamp, geom, cfg }) => ({ target, lamp, frameHeight: geom?.frame.h, inner: geom?.inner, outer: geom?.outer, dropoff: cfg?.dropoff }) });
+  recordKind({ id: "directional", sizeUnit: "deg", direction: state => ({ ...state }) });
   const circle = (cx, cy, r, k = 48) => Array.from({ length: k }, (_, i) => [cx + r * Math.cos(i / k * 2 * Math.PI), cy + r * Math.sin(i / k * 2 * Math.PI)]).flat();
   const mkLight = (id, x, y, flags, shape, extra = {}) => {
     const doc = { id, name: id, x, y, rotation: 0, hidden: false, config: { color: "#ffaa55", alpha: 0.6 }, flags, ...extra.doc };

@@ -2,7 +2,7 @@
 // directional light's direction, hooks and settings.
 import { createRequire } from "node:module";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
-import { setKindState } from "../../scripts/light/descriptor.js";
+import { recordKind, setKindState } from "../../scripts/light/descriptor.js";
 import { running } from "../../scripts/host/settings.js";
 import { L, sceneWalls, raySweep } from "../bounce-scene.mjs";
 import { DEFAULT_SPREAD } from "../../scripts/core/bounce-simple.js";
@@ -83,6 +83,8 @@ const toLight = Math.atan2(-travel.y, -travel.x) * 180 / Math.PI;
 
 const dirDoc = { id: "dir", documentName: "AmbientLight", hidden: false, config: { color: "#fff2d0" }, flags: { penumbra: { directional: { altitude: 35 }, bounce: { on: true, strength: 1 } } } };
 const dirLight = Object.assign(new AmbientLight(), { id: "dir", document: dirDoc, isPreview: false });
+// The directional kind as far as the descriptor reads it.
+recordKind({ id: "directional", sizeUnit: "deg", direction: state => ({ ...state }) });
 setKindState(dirLight, "directional", { toLight, altitude: L.directional.altitude });
 dirLight.lightSource = { sourceId: "AmbientLight.dir", object: dirLight, active: true, data: { elevation: 0 } };
 const layerPreview = { children: [] };

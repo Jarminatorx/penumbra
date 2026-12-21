@@ -7,7 +7,7 @@ import { pxPerUnit } from "../../host/canvas.js";
 import { floorOf } from "../../host/heights.js";
 import { emits, isGlobalLight, kindInForce } from "../../host/lights.js";
 import { shinesThrough } from "../../host/occluders.js";
-import { describeLight, kindState } from "../../light/descriptor.js";
+import { describeLight } from "../../light/descriptor.js";
 import { maskService } from "../../light/mask-service.js";
 import { airColor } from "../../volumes.js";
 import { lightWalls } from "./areas.js";
@@ -44,7 +44,7 @@ export function tintEmitters() {
     const t = tintLift(maskService().shadowTintOf(source));
     if (!t) continue;
     const kind = doc.documentName === "Token" ? "token" : kindInForce(doc);
-    if (kind === "target" || (kind === "directional" && !kindState(light, "directional"))) continue;
+    if (kind === "target" || (kind === "directional" && !describeLight(source).direction)) continue;
     out.push({ ...e, kind, tint: t });
   }
   return out;
@@ -78,7 +78,7 @@ export function emitters() {
     if (doc.documentName === "Token") kind = tokens && !doc.hidden ? "token" : null;
     else if (doc.documentName === "AmbientLight" && !doc.hidden && bounceFlags(doc).on) {
       const k = kindInForce(doc);
-      kind = k === "directional" ? (kindState(light, "directional") ? "directional" : null) : k === "spot" ? "spot" : k === "point" ? "point" : null;
+      kind = k === "directional" ? (describeLight(source).direction ? "directional" : null) : k === "spot" ? "spot" : k === "point" ? "point" : null;
     }
     if (kind) out.push({ ...e, kind });
   }
@@ -100,7 +100,7 @@ export const levelBottom = () => floorOf(canvas.level ?? null);
 /** Where a directional light lands, every wall's height counted (geo.directionalLitArea), kept while nothing changes. */
 export const dirLitCache = new Map();
 export function directionalLit(e, { stale = false } = {}) {
-  const dir = kindState(e.light, "directional"), rect = canvas.dimensions?.sceneRect;
+  const dir = describeLight(e.source).direction, rect = canvas.dimensions?.sceneRect;
   if (!dir || !rect) return null;
   const floorElev = levelBottom();
   // A Limited wall stops a directional light's bounce like any wall: parallelLitPolygon is not told of it.

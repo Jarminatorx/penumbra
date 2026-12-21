@@ -390,6 +390,8 @@ const SPOT_KIND = {
   },
   potential: SPOT_POTENTIAL,
   potentialUniforms: source => spotUniformValues(source),
+  // A spotlight with no pool (no target, or aimed from below) has no geometry: its lengths are undefined.
+  beam: ({ target, lamp, geom, cfg }) => ({ target, lamp, frameHeight: geom?.frame.h, inner: geom?.inner, outer: geom?.outer, dropoff: cfg.dropoff }),
 
   /** The pool lies on the target's floor. */
   floor(source) {

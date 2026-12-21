@@ -36,7 +36,7 @@
 import { VERTEX, fragmentSource, defaultUniforms } from "./volume-shader.js";
 import { ELEMENTS, FALLOFF, normalizeVolume, isVisible, volumeFrame, intersectRect, sceneAlpha, falloffDistance, beamNorm, tintRGB, fanApex, beamSamples, motesWide, QUALITY, beamWalls } from "./core/volume-geometry.js";
 import { FLAGS } from "./core/flag-schema.js";
-import { describeLight, kindState, setKindState } from "./light/descriptor.js";
+import { aimOf, borrowKindStates, describeLight } from "./light/descriptor.js";
 import { maskService } from "./light/mask-service.js";
 import { flagChanged, flagField, readFlag } from "./host/flags.js";
 import { MODULE_ID, kindInForce, emits, sourceRadius, pxPerUnit, quality, qualityLevel, debugOn, previewedSetting, liveSwitch, viewTransform, errorOnce } from "./shared.js";
@@ -307,25 +307,24 @@ function lightData(light, kind) {
   const sr = d.sceneRect;
   if (kind === "directional") {
     // Penumbra keeps the direction it last built the shape for (orbiting lights included).
-    const rotation = kindState(light, "directional")?.rotation
+    const rotation = aimOf(light).direction?.rotation
       ?? game.modules.get(MODULE_ID)?.api?.directional?.getRotation?.(light)
       ?? doc.rotation;
     return { rotation, sceneRect: [sr.x, sr.y, sr.width, sr.height], shape, icon: [Number(doc.x) || 0, Number(doc.y) || 0] };
   }
   if (kind === "spot") {
-    const spot = kindState(light, "spot");
-    const t = spot?.target ?? canvas.scene?.lights?.get(readFlag(doc, FLAGS.spot)?.targetId);
+    const aim = aimOf(light).beam;
+    const t = aim?.target ?? canvas.scene?.lights?.get(readFlag(doc, FLAGS.spot)?.targetId);
     if (!t) return null;
     // The cone from the light's current position to its target (so it follows a drag even
     // before the spotlight re-aims); height and angles from the spot geometry. The pool
     // (shape) stays where the target is.
-    const g = spot?.geom;
     let beam = null;
     // The lamp where a pendulum motion has it (spot.lamp), else the document.
-    const lx = spot?.lamp?.x ?? doc.x, ly = spot?.lamp?.y ?? doc.y;
-    if (g?.frame?.h > 0) {
-      const h = g.frame.h, dx = t.x - lx, dy = t.y - ly, len = Math.hypot(dx, dy, h);
-      beam = { h, axis: [dx / len, dy / len, -h / len], inner: g.inner, outer: g.outer, dropoff: Number(spot.cfg?.dropoff) || 0, dist: len };
+    const lx = aim?.lamp?.x ?? doc.x, ly = aim?.lamp?.y ?? doc.y;
+    if (aim?.frameHeight > 0) {
+      const h = aim.frameHeight, dx = t.x - lx, dy = t.y - ly, len = Math.hypot(dx, dy, h);
+      beam = { h, axis: [dx / len, dy / len, -h / len], inner: aim.inner, outer: aim.outer, dropoff: Number(aim.dropoff) || 0, dist: len };
     }
     return { x: lx, y: ly, target: { x: t.x, y: t.y }, shape, beam };
   }
@@ -403,7 +402,7 @@ function proxyFor(id, preview, original) {
     document: pd, lightSource: original.lightSource,
     _pvShift: { dx: (Number(pd.x) || 0) - (Number(od.x) || 0), dy: (Number(pd.y) || 0) - (Number(od.y) || 0) }
   });
-  for (const kind of ["spot", "directional"]) setKindState(p, kind, kindState(preview, kind) ?? kindState(original, kind));
+  borrowKindStates(p, [preview, original]);
   return p;
 }
 
@@ -432,13 +431,14 @@ function candidates() {
 /** Everything that changes a light's volume, as one string (compared each frame). */
 function changeKey(light, kind, vol) {
   const doc = light.document, src = light.lightSource;
-  const spot = kind === "spot" ? kindState(light, "spot") : null;
-  const t = spot?.target ?? null;
+  const aim = aimOf(light);
+  const beam = kind === "spot" ? aim.beam : null;
+  const t = beam?.target ?? null;
   return [
     kind, doc.x, doc.y, doc.rotation, doc.hidden, doc.config?.color, doc.config?.alpha, doc.config?.negative,
     src?.radius, src?.x, src?.y, src?.active, src?.data?.disabled,
-    t ? `${t.x},${t.y}` : "", kindState(light, "directional")?.rotation ?? "",
-    spot ? `${spot.geom?.inner},${spot.geom?.outer},${spot.geom?.frame?.h},${spot.cfg?.dropoff}` : "",
+    t ? `${t.x},${t.y}` : "", aim.direction?.rotation ?? "",
+    beam ? `${beam.inner},${beam.outer},${beam.frameHeight},${beam.dropoff}` : "",
     canvas.dimensions?.size, JSON.stringify(vol), JSON.stringify(coreLive.get(doc.id) ?? null)
   ].join("|");
 }
@@ -479,7 +479,8 @@ function build(e, light, kind, vol, edge) {
   shapeGeometry(e.geometry, e.rect, frame.mask, edge);
   e.beam = frame.beam ?? null;
   // The pool's floor (ft), for tokens' heights against the beam (tokenCut).
-  e.floorZ = Number(kindState(light, "spot")?.target?.elevation ?? kindState(light, "spot")?.target?.document?.elevation ?? 0) || 0;
+  const target = aimOf(light).beam?.target;
+  e.floorZ = Number(target?.elevation ?? target?.document?.elevation ?? 0) || 0;
 
   e.mask.clear().beginFill(0xffffff, 1).drawPolygon(frame.mask).endFill();
   e.maskPts = frame.mask;

@@ -310,6 +310,9 @@ export function lightReaderTests(mode = "on") {
         };
       })).toMatchSnapshot();
     });
+    test("where each light points: a directional light's direction, a spotlight's beam", () => {
+      expect(each(s => (({ direction, beam }) => ({ direction, beam }))(describeLight(s)))).toMatchSnapshot();
+    });
     test("a directional light's uniform update writes the shader Foundry passed and no other", () => {
       const s = sources.directional, background = s.layers.background.shader, coloration = s.layers.coloration.shader;
       coloration.uniforms.pnProjOn = 7;

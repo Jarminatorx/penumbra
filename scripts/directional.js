@@ -288,6 +288,7 @@ const DIRECTIONAL_KIND = {
   // parallelShape counts door panels itself when the light is drawn without a mask (heightEdges).
   stopsAtLightEdges: true,
   writeUniforms: (source, shaders) => applyProjection(source, projectionValues(source), shaders),
+  direction: ({ rotation, toLight, altitude }) => ({ rotation, toLight, altitude }),
   /**
    * Soft Shadows: a bulb far upstream (BULB_DISTANCE scene diagonals), its
    * radius from the angular size, its height from the altitude; the mask

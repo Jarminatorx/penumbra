@@ -1638,6 +1638,45 @@ exports[`the kinds > what the source expandos hold 1`] = `
 }
 `;
 
+exports[`the kinds > where each light points: a directional light's direction, a spotlight's beam 1`] = `
+{
+  "directional": {
+    "beam": null,
+    "direction": {
+      "altitude": 45,
+      "rotation": 0,
+      "toLight": 270,
+    },
+  },
+  "elevated": {
+    "beam": null,
+    "direction": null,
+  },
+  "point": {
+    "beam": null,
+    "direction": null,
+  },
+  "spot": {
+    "beam": {
+      "dropoff": 2,
+      "frameHeight": 600,
+      "inner": 0.26,
+      "lamp": {
+        "x": 1000,
+        "y": 2000,
+      },
+      "outer": 0.37,
+      "target": {
+        "elevation": 0,
+        "x": 1400,
+        "y": 2000,
+      },
+    },
+    "direction": null,
+  },
+}
+`;
+
 exports[`the mask service > what the service answers for each light, and the hard shape kept beside a wider one 1`] = `
 {
   "directional": {

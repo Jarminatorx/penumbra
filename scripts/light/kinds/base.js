@@ -26,7 +26,9 @@ const OPTIONAL = {
   clipShape: "function",
   pool: "function",
   potential: "object",
-  potentialUniforms: "function"
+  potentialUniforms: "function",
+  direction: "function",
+  beam: "function"
 };
 const SIZE_UNITS = ["px", "deg"];
 
