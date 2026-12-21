@@ -39,3 +39,29 @@ export function provideMaskService(service) {
 
 /** The provider, or the fallback: hard shadows, no bulb, no Shadow Tint, no lit test, no mask. */
 export const maskService = () => provider ?? FALLBACK;
+
+const shadeSources = new Map();
+
+/**
+ * The seam for a module outside Penumbra that shades a light with a texture of its own (Wall Murals). `shadeOf(source)`
+ * answers null, or `{ texture, rect, format }`: rect `[x, y, w, h]` in scene px as maskOf's, format the name of the
+ * texel layout, which the module sets. No effect reads these yet, and Penumbra's API does not offer the function yet.
+ * Returns a function that withdraws the source.
+ */
+export function provideShade(id, shadeOf) {
+  if (typeof id !== "string" || !id) throw new Error(`${MODULE_ID} | mask service: a shade source needs an id`);
+  if (typeof shadeOf !== "function") throw new Error(`${MODULE_ID} | mask service: the shade source "${id}" gave no function`);
+  if (shadeSources.has(id)) throw new Error(`${MODULE_ID} | mask service: the shade source "${id}" is already registered`);
+  shadeSources.set(id, shadeOf);
+  return () => { if (shadeSources.get(id) === shadeOf) shadeSources.delete(id); };
+}
+
+/** Every registered module's shade for the source, `{ id, texture, rect, format }` each. An error in a module surfaces. */
+export function shadesOf(source) {
+  const shades = [];
+  for (const [id, shadeOf] of shadeSources) {
+    const shade = shadeOf(source);
+    if (shade) shades.push({ id, ...shade });
+  }
+  return shades;
+}

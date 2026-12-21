@@ -1,10 +1,10 @@
 import { describe, expect, test } from "vitest";
-import { maskService, provideMaskService } from "../../scripts/light/mask-service.js";
+import { maskService, provideMaskService, provideShade, shadesOf } from "../../scripts/light/mask-service.js";
 import { finishShapes, onShapesFinished } from "../../scripts/light/shape-finish.js";
 
 describe("the mask service", () => {
   const whole = () => ({ isSoft: () => true, bulbOf: () => ({ px: 9 }), shadowTintOf: () => "#102030", litTest: () => () => 1, maskOf: () => ({ rect: [0, 0, 1, 1] }) });
-  test("with no provider: hard shadows, no bulb, no Shadow Tint, no short-wall shadows", () => {
+  test("with no provider: hard shadows, no bulb, no Shadow Tint, no lit test, no mask", () => {
     const service = maskService();
     expect([service.isSoft({}), service.bulbOf({}), service.shadowTintOf({}), service.litTest({}), service.maskOf({})]).toStrictEqual([false, null, "", null, null]);
   });
@@ -22,6 +22,31 @@ describe("the mask service", () => {
     expect(() => provideMaskService(whole())).toThrow("a provider is already registered");
     withdraw();
     expect(maskService().shadowTintOf({})).toBe("");
+  });
+});
+
+describe("the seam for another module's shade of a light", () => {
+  const glass = { texture: { id: "glass" }, rect: [0, 0, 100, 100], format: "module-own" };
+  test("no module registered: no shades", () => {
+    expect(shadesOf({})).toStrictEqual([]);
+  });
+  test("a registered module's shade is listed under its id, for the sources it answers", () => {
+    const lit = {}, withdraw = provideShade("glass-module", source => (source === lit ? glass : null));
+    try {
+      expect(shadesOf(lit)).toStrictEqual([{ id: "glass-module", ...glass }]);
+      expect(shadesOf({})).toStrictEqual([]);
+      expect(() => provideShade("glass-module", () => null)).toThrow('the shade source "glass-module" is already registered');
+    } finally { withdraw(); }
+    expect(shadesOf(lit)).toStrictEqual([]);
+  });
+  test("a source with no id or no function is refused", () => {
+    expect(() => provideShade("", () => null)).toThrow("a shade source needs an id");
+    expect(() => provideShade("glass-module", null)).toThrow('the shade source "glass-module" gave no function');
+  });
+  test("a module's error surfaces", () => {
+    const withdraw = provideShade("broken", () => { throw new Error("no mask yet"); });
+    try { expect(() => shadesOf({})).toThrow("no mask yet"); }
+    finally { withdraw(); }
   });
 });
 
