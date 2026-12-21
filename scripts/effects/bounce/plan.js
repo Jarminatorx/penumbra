@@ -36,6 +36,8 @@ export function rebuildSimple() {
   const walls = lightWalls();
   const ppu = g / (Number(canvas.dimensions.distance) || 5);
   const entries = [];
+  // A lamp that bounces and has a Shadow Tint has its lit ground worked out once in a plan.
+  const lampLit = new Map();
   const tm = { areas: performance.now() - t0, lit: 0, plan: 0, near: 0 };
   for (const e of list) {
     try {
@@ -52,6 +54,7 @@ export function rebuildSimple() {
         litC = litCells(simpleState.grid, directionalLit(e, { stale: wallsBusyFor() > 0 }) ?? []);
       } else {
         litC = lampLitCells(simpleState.grid, e.source);
+        lampLit.set(e.key, litC);
         if (!litC) continue;
         const d = e.source.data ?? {};
         const r = sourceRadius(e.source);
@@ -80,7 +83,8 @@ export function rebuildSimple() {
     } catch (err) { console.error(`${MODULE_ID} | bounce | failed to plan ${e.key}`, err); }
   }
   // Shadow Tint: a flat colour in the places a light reaches (a directional light: the areas it lands in; a
-  // lamp: within its radius, round walls). Look only (not lit for the rules), no door glows.
+  // lamp: within its radius, round walls, from the ground Bounce counts as lit). Look only (not lit for the rules),
+  // no door glows.
   for (const e of tinted) {
     try {
       let tk = performance.now();
@@ -95,8 +99,7 @@ export function rebuildSimple() {
         const d = e.source.data ?? {};
         const r = sourceRadius(e.source);
         if (!(r > 0)) continue;
-        const hard = describeLight(e.source).hardShape?.points;
-        const litC = hard?.length >= 6 ? litCells(simpleState.grid, [[...hard]]) : null;
+        const litC = lampLit.has(e.key) ? lampLit.get(e.key) : lampLitCells(simpleState.grid, e.source);
         // A spotlight: only its beam's pool (its range covered the whole map).
         const mask = describeLight(e.source).pool ? poolMask(simpleState.grid, e.source, d.x, d.y, r) : null;
         const m = withinMap(simpleState.grid, d.x, d.y, r, simpleState.ids, litC, mask);

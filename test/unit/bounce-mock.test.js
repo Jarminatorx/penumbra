@@ -612,6 +612,28 @@ describe("shadow tint", () => {
       expect(Math.abs(e.lift - 0x20 / 255)).toBeLessThan(1e-9);
     }
   });
+  test("shadow tint: a lamp's tint starts from the ground its mask counts as lit, so it stops at an edge Foundry's sweep left out", () => {
+    const { x, y } = lamp.lightSource.data, keepEdges = Object.getOwnPropertyDescriptor(canvas, "edges");
+    // A door module's shut panel: it cuts the reach, and the lamp's hard shape runs through it.
+    const panel = { id: "panel", type: "wall", a: { x: x + 75, y: 0 }, b: { x: x + 75, y: H }, light: 20, move: 20 };
+    const answers = { isSoft: () => true, bulbOf: () => null, maskOf: () => null, onMaskDrawn: () => () => {}, shadowTintOf: src => src?.object?.document?.flags?.penumbra?.shadows?.tint ?? "" };
+    const tintAt = () => { api.refresh(); return st.nearMaps.get("tint.AmbientLight.lamp").at(x + 150, y); };
+    Object.defineProperty(canvas, "edges", { configurable: true, get() { return edges().set(panel.id, panel); } });
+    let unmasked, masked;
+    try {
+      unmasked = tintAt();
+      withdrawMasks();
+      withdrawMasks = provideMaskService({ ...answers, litTest: () => px => (px > x + 75 ? 0 : 1) });
+      masked = tintAt();
+    } finally {
+      Object.defineProperty(canvas, "edges", keepEdges);
+      withdrawMasks();
+      withdrawMasks = provideMaskService({ ...answers, isSoft: () => false, litTest: () => null });
+      api.refresh();
+    }
+    expect(unmasked, "with no mask the hard shape is the lit ground").toBe(1);
+    expect(masked, "behind the panel").toBe(0);
+  });
   test("shadow tint: gone when cleared", () => {
     delete dirDoc.flags.penumbra.shadows; delete lampDoc.flags.penumbra.shadows;
     api.refresh();

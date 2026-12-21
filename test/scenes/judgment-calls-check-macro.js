@@ -21,7 +21,7 @@
   const S = CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES, M = CONST.WALL_MOVEMENT_TYPES ?? S;
   const bounds = top => (wallProfile ? foundry.utils.expandObject(wallProfile.wallBoundsUpdate(0, top)) : {});
   const wall = (x0, y0, x1, y1, top = 1000) => ({ c: [sq(x0), sq(y0), sq(x1), sq(y1)], move: M.NORMAL, sight: S.NORMAL, light: S.NORMAL, sound: S.NORMAL, ...bounds(top) });
-  const box = (x0, y0, x1, y1) => [wall(x0, y0, x1, y0), wall(x1, y0, x1, y1), wall(x1, y1, x0, y1), wall(x0, y1, x0, y0)];
+  const box = (x0, y0, x1, y1, top) => [wall(x0, y0, x1, y0, top), wall(x1, y0, x1, y1, top), wall(x1, y1, x0, y1, top), wall(x0, y1, x0, y0, top)];
   const label = (text, x, y) => ({ x: sq(x), y: sq(y), shape: { type: "r", width: 320, height: 40 }, strokeWidth: 0, strokeColor: "#ffffff", fillColor: "#ffffff", fillType: 0, text, fontSize: 24, textColor: "#ffffff", interface: true });
   const sceneData = (width, height) => ({
     width: sq(width), height: sq(height), padding: 0, grid: { size: g, distance: 5, units: "ft" },
@@ -74,8 +74,8 @@
   const tintShortWall = {
     key: "tint-short-wall", title: "Note 3: Shadow Tint behind a short wall", data: sceneData(14, 11),
     make: async scene => {
-      await scene.createEmbeddedDocuments("Drawing", [label("Wall, 3 ft tall", 7.1, 2.4), label("Pillar, full height", 7.1, 7.9)]);
-      await scene.createEmbeddedDocuments("Wall", [wall(7, 3, 7, 5, 3), ...box(7, 6.5, 8, 7.5)]);
+      await scene.createEmbeddedDocuments("Drawing", [label("Wall, 3 ft tall", 7.1, 2.4), label("Pillar, full height", 7.1, 7.9), label("Box, 3 ft walls", 3.6, 9.2)]);
+      await scene.createEmbeddedDocuments("Wall", [wall(7, 3, 7, 5, 3), ...box(7, 6.5, 8, 7.5), ...box(4, 8, 5, 9, 3)]);
       await scene.createEmbeddedDocuments("AmbientLight", [{
         name: "Lamp with a blue Shadow Tint", x: sq(4.5), y: sq(5.5), elevation: 8, walls: true, config: { dim: 40, bright: 20, color: "#ffcf8a", alpha: 0.4 },
         flags: { penumbra: { shadows: { tint: "#3355aa", bulb: 2 }, bounce: { mode: "off" } }, "guided-test": { id: "lamp" } }
@@ -94,7 +94,21 @@
         title: "Note 3. The tint behind a short wall", did: "Left the lamp as it was. The wall at the upper right is 3 ft tall, lower than the lamp, so it casts a short shadow and the lamp lights the floor beyond it.",
         look: "The short shadow just right of the 3 ft wall, and the lit floor beyond it.",
         pass: `The short shadow is blue and the lit floor beyond it is not: the tint lies only where the lamp's light does not reach. ${right}`,
-        fail: "The short shadow has no blue, or blue spreads over the lit floor beyond it. Today Penumbra works the tint out from full-height walls alone, so a Fail here is the reason for note 3.",
+        fail: "The short shadow has no blue, or blue lies on the lit floor just beyond it. (Towards the edge of the lamp's reach the floor turns blue all the way round: that is note 9, not this check.)",
+        setup: [...features(), AT_WALL]
+      },
+      {
+        title: "Note 3. A low box none of the light lands in", did: "Left the lamp as it was. The box below the lamp has 3 ft walls, and it is small enough that its near walls shade all of the floor inside.",
+        look: "The floor inside the box, and the shadow the box casts on its far side.",
+        pass: `The floor inside the box is dark with no blue, as a closed room's would be, and the shadow on its far side is blue. The tint starts from the floor the lamp lights and goes round walls from there, as Bounce does. ${right}`,
+        fail: "You would have the floor inside the box blue, since the lamp shines over its walls (what Penumbra did before step 10).",
+        setup: [...features(), AT_WALL]
+      },
+      {
+        title: "Note 9. The tint at the edge of the lamp's reach", did: "Left the lamp as it was.",
+        look: "The floor to the right, where the lamp's light fades out, away from any wall.",
+        pass: `The floor turns blue in a ring before the dark: where the lamp's own light is weaker than the tint, the tint shows. ${right}`,
+        fail: "You would have the tint only in shadows, fading out with the lamp's own light, so no blue ring.",
         setup: [...features(), AT_WALL]
       }
     ]

@@ -24,13 +24,13 @@ Five notes have no scene yet; each says what its scene needs.
 - **Why:** The sheet should describe the light on the canvas. No cost.
 - **Scene:** the same scene, check 3.
 
-## 3. Shadow Tint lands where the lamp's light lands
+## 3. Shadow Tint starts from the floor the lamp lights
 
-- **State:** Proposed, for step 10.
-- **In plain terms:** Shadow Tint puts a colour into a light's shadows. To do that it needs to know which ground the lamp lights. Bounce already works this out from the soft shadow mask, so it knows about short walls and a door's moving panels. Shadow Tint works it out separately, from the lamp's radius and the full-height walls alone. The two can disagree: tint can appear behind a short wall or a door panel as though it were not there.
-- **Recommendation:** Shadow Tint uses the same lit ground as Bounce.
-- **Why:** On a set, the colour in a shadow comes from fill light, and fill is judged against where the key light falls. One answer to "where does this lamp's light fall" keeps the tint, the bounce and the shadow itself in agreement. Cost: the lit ground is already computed for a lamp that bounces; a lamp with a tint and Bounce off pays for it once per plan, which is the cost to measure.
-- **Scene:** "Note 3: Shadow Tint behind a short wall". It shows today's behaviour, so its second check is expected to fail until the change is made. Still owed: a swinging door, and the frame cost with forty tinted lamps.
+- **State:** Made in step 10.
+- **In plain terms:** Shadow Tint puts a colour into a light's shadows. It spreads from the floor the lamp lights, round walls, out to the lamp's radius. It used to take "the floor the lamp lights" from the lamp's radius and the full-height walls alone, so it missed short walls and a door module's moving panels. It now takes it from the soft shadow mask, as Bounce does.
+- **What changes on the canvas:** A short wall's shadow is blue as before: the tint reaches it from the lit floor on either side. Two cases differ. A space closed off by a shut door's panels gets no tint; before, the tint passed through the panels. A space enclosed by short walls, with none of its floor lit, gets no tint either; before, it was tinted, because the lamp shines over its walls.
+- **Why:** On a set, the colour in a shadow comes from fill light, and fill is judged against where the key light falls. One answer to "where does this lamp's light fall" keeps the tint, the bounce and the shadow itself in agreement: Bounce already leaves such a box unlifted. The low box is the case to weigh, since a set's fill would reach over a 3 ft wall. Cost: 0.3 ms a plan for forty tinted lamps (3.2 to 3.5 ms in the hall of forty lamps), paid when a light or wall changes and not each frame; a lamp that also bounces shares the work.
+- **Scene:** "Note 3: Shadow Tint behind a short wall", checks 2 and 3. Still owed: a door module's shut door, which needs Slow Doors in the test world.
 
 ## 4. A token counts as in shadow when it sees under 2% of the bulb
 
@@ -66,3 +66,10 @@ Five notes have no scene yet; each says what its scene needs.
 - **In plain terms:** Dragging a slider on a light's sheet changes the canvas before you save. Three mechanisms do this at once for Soft Shadows and Volumetrics fields; two are older than the third and were never removed.
 - **Why:** Less work per drag and one behaviour to reason about. The risk is that a slider stops previewing.
 - **Scene owed** when the change is made. The Volumetrics test's two slider checks cover half of it today.
+
+## 9. Shadow Tint shows where the lamp's own light is weaker than it
+
+- **State:** Made in 0.52.0, before the restructuring; found in step 10. The recommendation is to keep it.
+- **In plain terms:** The tint is one flat colour over everything the lamp reaches, and the canvas shows whichever is brighter, the lamp's light or the tint. In a shadow that is the tint. It is also the tint towards the edge of the lamp's reach, where the lamp's own light has faded below it: a strong tint draws a ring of its colour round the lamp's pool.
+- **Why keep it:** Fill light on a set covers more than the shadows, and it shows wherever the key is weak. A tint chosen darker than the lamp's dim light draws no ring. Bounce's own lift is held under the lamp's own light since 0.53.4, because a bounce brighter than its source is wrong; a tint is a colour the user chose. The alternative fades the tint with the lamp's own light, so it shows in shadows alone and is half as strong in the lamp's dim zone. No cost either way.
+- **Scene:** "Note 3: Shadow Tint behind a short wall", check 4.
