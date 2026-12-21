@@ -90,7 +90,23 @@ beforeAll(async () => {
     const px = i => +(p[i * 4] / 255).toFixed(3);
     return { left: px(8 * 4 + 1), right: px(8 * 4 + 6), drawn: pass.stats.drawn, float: pass.stats.float, exp: lights.map(l => l.background.exposure), after: lights.map(l => l.mesh.shader.uniforms.penumbraExpo + "/" + l.mesh.blendMode) };
   };
+  const target = (() => {
+    const pass = makeExposurePass({ lights: () => [], scene: () => scene });
+    const first = pass.target(r), again = pass.target(r);
+    const small = { w: first.width, h: first.height, res: first.resolution, type: first.baseTexture.type };
+    r.resize(16, 12);
+    const grown = pass.target(r);
+    const big = { w: grown.width, h: grown.height, res: grown.resolution, type: grown.baseTexture.type, alive: !!grown.baseTexture && !grown.destroyed };
+    pass.noFloat = true;
+    r.resize(8, 8);
+    const byte = pass.target(r);
+    const out = { small, big, kept: first === again, rendererRes: r.resolution, halfFloat: PIXI.TYPES.HALF_FLOAT, unsignedByte: PIXI.TYPES.UNSIGNED_BYTE, byteType: byte.baseTexture.type, byteScale: pass.sumScale };
+    pass.destroy();
+    out.destroyed = byte.destroyed === true && pass.rt === null;
+    return out;
+  })();
   return {
+    target,
     half: run([light(0.5, { bgExposure: 0.4 })]),
     two: run([light(2)]),
     twoByte: run([light(2)], 1, { byte: true }),
@@ -136,6 +152,20 @@ describe("the exposure pass", () => {
   });
   test("level 4 past white stays white", () => {
     expect(res.huge.left).toBeGreaterThanOrEqual(0.99);
+  });
+  test("the sum's texture: the screen's size at half its pixel density, kept while the screen keeps its size", () => {
+    expect(res.target.small).toMatchObject({ w: 8, h: 8, res: res.target.rendererRes * 0.5, type: res.target.halfFloat });
+    expect(res.target.kept).toBe(true);
+  });
+  test("the sum's texture follows a resized screen", () => {
+    expect(res.target.big).toMatchObject({ w: 16, h: 12, res: res.target.rendererRes * 0.5, type: res.target.halfFloat, alive: true });
+  });
+  test("with float off, the next sum is a byte texture kept ÷ 8", () => {
+    expect(res.target.byteType).toBe(res.target.unsignedByte);
+    expect(res.target.byteScale).toBe(1 / 8);
+  });
+  test("the pass destroys its sum with itself", () => {
+    expect(res.target.destroyed).toBe(true);
   });
   test("the light's own uniform and blend put back", () => {
     expect(res.two.after[0]).toBe("0/0");

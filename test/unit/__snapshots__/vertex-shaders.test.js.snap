@@ -1,0 +1,90 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the vertex shader of Bounce's lift and seeing meshes 1`] = `
+[
+  "attribute float aCap",
+  "attribute float aLift",
+  "attribute vec2 aVertexPosition",
+  "attribute vec3 aTint",
+  "attribute vec4 aFade",
+  "attribute vec4 aFlags",
+  "attribute vec4 aOwn",
+  "gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0)",
+  "precision highp float",
+  "uniform mat3 projectionMatrix",
+  "uniform mat3 translationMatrix",
+  "vCap = aCap",
+  "vFade = aFade",
+  "vFlags = aFlags",
+  "vLift = aLift",
+  "vOwn = aOwn",
+  "vTint = aTint",
+  "vWorld = aVertexPosition",
+  "varying float vCap",
+  "varying float vLift",
+  "varying vec2 vWorld",
+  "varying vec3 vTint",
+  "varying vec4 vFade",
+  "varying vec4 vFlags",
+  "varying vec4 vOwn",
+  "void main()",
+]
+`;
+
+exports[`the vertex shader of Exposure's screen quad 1`] = `
+[
+  "attribute vec2 aVertexPosition",
+  "gl_Position = vec4((projectionMatrix * vec3(p, 1.0)).xy, 0.0, 1.0)",
+  "precision highp float",
+  "uniform mat3 projectionMatrix",
+  "uniform mat3 translationMatrix",
+  "uniform vec2 uScreen",
+  "vUv = p / uScreen",
+  "varying vec2 vUv",
+  "vec2 p = (translationMatrix * vec3(aVertexPosition, 1.0)).xy",
+  "void main()",
+]
+`;
+
+exports[`the vertex shader of Volumetrics' air 1`] = `
+[
+  "attribute float aDepthValue",
+  "attribute vec2 aVertexPosition",
+  "gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0)",
+  "precision highp float",
+  "uniform mat3 projectionMatrix",
+  "uniform mat3 translationMatrix",
+  "vDepth = aDepthValue",
+  "vWorld = aVertexPosition",
+  "varying float vDepth",
+  "varying vec2 vWorld",
+  "void main()",
+]
+`;
+
+exports[`the vertex shader of a token revealed over a low wall's shadow 1`] = `
+[
+  "attribute vec2 aTextureCoord",
+  "attribute vec2 aVertexPosition",
+  "gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0)",
+  "precision highp float",
+  "uniform mat3 projectionMatrix",
+  "uniform mat3 translationMatrix",
+  "vUv = aTextureCoord",
+  "varying vec2 vUv",
+  "void main()",
+]
+`;
+
+exports[`the vertex shader of the soft vision mesh 1`] = `
+[
+  "attribute vec2 aVertexPosition",
+  "gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0)",
+  "precision highp float",
+  "uniform mat3 projectionMatrix",
+  "uniform mat3 translationMatrix",
+  "vWorld = aVertexPosition",
+  "varying vec2 vWorld",
+  "void main()",
+]
+`;

@@ -605,7 +605,11 @@ const run = page => page.evaluate(async () => {
     stage.pivot.set(keep.px, keep.py); stage.scale.set(keep.sx, keep.sy);
   }
   const dataUrl = app.view.toDataURL("image/png");
+  const held = [...V._test.state.entries.values()].map(e => e.rt).filter(Boolean);
+  const scenewide = [V._test.state.cut?.rt, V._test.state.seen?.rt].filter(Boolean);
+  r.targets = { entries: held.length, scenewide: scenewide.length, steps: held.every(t => t.width % 16 === 0 && t.height % 16 === 0), res: held.every(t => t.resolution === 1) };
   Hooks.callAll("canvasTearDown");
+  r.targets.destroyed = [...held, ...scenewide].every(t => t.destroyed === true);
   r.tearDown = iface.children.length;
   return { r, dataUrl };});
 
@@ -937,6 +941,10 @@ test("view rect: the view now, not the last rendered frame", () => {
 });
 test("tear down", () => {
   expect(r.tearDown).toBe(0);
+});
+test("each light's small texture is sized in steps of 16 px, and every texture goes with the canvas", () => {
+  expect(r.targets.entries).toBeGreaterThan(0);
+  expect(r.targets).toMatchObject({ steps: true, res: true, destroyed: true });
 });
   test.each(["high", "medium"])("the air fades over Foundry's soft edge and stays cut where the edge is hard (%s)", q => {
     const { hard, soft, hardAgain } = r.softEdge[q];

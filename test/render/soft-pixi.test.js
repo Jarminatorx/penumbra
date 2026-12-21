@@ -363,6 +363,15 @@ beforeAll(async () => {
         renderer.renderTexture.bind(probe);
         flush();
         out.rtRestored = renderer.renderTexture.current === probe;
+        // A target destroyed while the masks drew: the screen is bound in its place.
+        src.initialize({ x: 23, y: 100, bright: 300, dim: 450, walls: true, angle: 360, disabled: false });
+        const gone = PIXI.RenderTexture.create({ width: 4, height: 4 });
+        renderer.renderTexture.bind(gone);
+        gone.destroy(true);
+        flush();
+        out.rtGoneToScreen = renderer.renderTexture.current === null;
+        src.initialize({ x: 22, y: 100, bright: 300, dim: 450, walls: true, angle: 360, disabled: false });
+        flush();
         renderer.renderTexture.bind(null);
       }
       // Visualize (per light): its hard shape, detection shape and bulb drawn on the interface.
@@ -846,6 +855,7 @@ test("masks drawn from the ticker, not inside initialize; render target restored
   expect(result.deferred).toBeTruthy();
   expect(result.tickerDrew).toBeTruthy();
   expect(result.rtRestored).toBeTruthy();
+  expect(result.rtGoneToScreen).toBe(true);
   expect(result.unchangedKept).toBeTruthy();
 });
 
