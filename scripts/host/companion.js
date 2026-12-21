@@ -1,4 +1,5 @@
 import { lightBlend } from "./brightness.js";
+import { keepBefore } from "./gpu.js";
 
 /*
  * Lights adding up (0.49). Core draws every light into the illumination layer brightest-wins (MAX). A light's
@@ -50,8 +51,5 @@ export function placeCompanion(c, on = true) {
   const t = c?.target, box = t?.parent;
   if (!on || !box || t.destroyed) { c?.parent?.removeChild(c); return; }
   for (const k of ["zIndex", "sort", "elevation", "sortLayer"]) if (k in t && c[k] !== t[k]) c[k] = t[k];
-  const i = box.children.indexOf(t);
-  if (box.children[i - 1] === c) return;
-  if (c.parent) c.parent.removeChild(c);
-  box.addChildAt(c, box.children.indexOf(t));
+  keepBefore(box, c, t);
 }

@@ -2,7 +2,7 @@ import { SEE_GROW, SIMPLE_FRAG, SIMPLE_SEE_FRAG, SIMPLE_VERT, easeLifts, simpleB
 import { MODULE_ID } from "../../core/ids.js";
 import { lightBlend } from "../../host/brightness.js";
 import { makeCompanion, placeCompanion } from "../../host/companion.js";
-import { destroyOnce } from "../../host/gpu.js";
+import { destroyOnce, keepLast } from "../../host/gpu.js";
 import { setNearTexture } from "./areas.js";
 import { simpleState } from "./state.js";
 
@@ -119,7 +119,7 @@ export function placeSimple() {
   placeSee();
   const box = canvas.effects?.illumination?.lights;
   if (!box) return;
-  if (m.parent !== box || box.children.at(-1) !== m) box.addChild(m);
+  keepLast(box, m);
   const u = m.shader.uniforms;
   u.uDark.set(colorRGB(canvas.colors?.ambientDarkness) ?? [0, 0, 0]);
   u.uBright.set(colorRGB(canvas.colors?.ambientBrightest) ?? [1, 1, 1]);

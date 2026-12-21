@@ -15,7 +15,7 @@
  * Targets Foundry v14 only.
  */
 import { MODULE_ID, lightBlend, lightLevel, luminosityOf, BLEND_IDS, errorOnce, isGlobalLight } from "./shared.js";
-import { destroyOnce, dropTarget, halfFloatTargets, keepTarget, sizedTarget, targetFits } from "./host/gpu.js";
+import { destroyOnce, dropTarget, halfFloatTargets, keepFirst, keepTarget, sizedTarget, targetFits } from "./host/gpu.js";
 import { onTearDown } from "./host/lifetime.js";
 import { everyFrame } from "./host/schedule.js";
 
@@ -189,9 +189,7 @@ function place() {
   const box = backgroundBox();
   if (!box) return;
   if (!pass || pass.destroyed) pass = makeExposurePass({ lights: foundryLights, scene: () => canvas.primary?.renderTexture ?? null });
-  if (pass.parent === box && box.children[0] === pass) return;
-  pass.parent?.removeChild(pass);
-  box.addChildAt(pass, 0);
+  keepFirst(box, pass);
 }
 
 const tick = () => {

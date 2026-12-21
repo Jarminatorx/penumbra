@@ -1,7 +1,7 @@
 import { MODULE_ID } from "../../core/ids.js";
 import { errorOnce } from "../../core/report.js";
 import { wrapPath } from "../../host/wrap.js";
-import { destroyOnce } from "../../host/gpu.js";
+import { destroyOnce, keepAfter, keepLast } from "../../host/gpu.js";
 import { isGlobalLight, emits, sourceRadius } from "../../host/lights.js";
 import { describeLight } from "../../light/descriptor.js";
 import { angularSize } from "./config.js";
@@ -105,8 +105,8 @@ export function syncSoftVision(vision = canvas?.visibility?.vision) {
     softVision.meshes.clear();
     softVision.box = new PIXI.Container();
     softVision.box.name = `${MODULE_ID}-soft-vision`;
-    const at = light.children.indexOf(light.cached);
-    if (at >= 0) light.addChildAt(softVision.box, at + 1); else light.addChild(softVision.box);
+    if (light.children.includes(light.cached)) keepAfter(light, softVision.box, light.cached);
+    else keepLast(light, softVision.box);
   }
   const blend = PIXI.BLEND_MODES.MAX_COLOR ?? PIXI.BLEND_MODES.ADD;
   const keep = new Set();

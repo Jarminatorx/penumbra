@@ -48,3 +48,36 @@ export function keepTarget(renderer, draw) {
     else system.bind(null);
   }
 }
+
+/*
+ * Foundry empties some of its containers on a refresh and sorts others, so a part Penumbra adds to one is put back
+ * where it belongs by the caller, each refresh or each frame. Each function moves the child only when it is elsewhere.
+ */
+
+function moveTo(box, child, index) {
+  if (child.parent) child.parent.removeChild(child);
+  box.addChildAt(child, index(box.children));
+}
+
+function indexOfSibling(children, sibling) {
+  const at = children.indexOf(sibling);
+  if (at < 0) throw new Error("the sibling a part is placed by is not in the container");
+  return at;
+}
+
+export function keepFirst(box, child) {
+  if (box.children[0] !== child) moveTo(box, child, () => 0);
+}
+
+export function keepLast(box, child) {
+  if (box.children.at(-1) !== child) box.addChild(child);
+}
+
+export function keepBefore(box, child, sibling) {
+  const at = indexOfSibling(box.children, sibling);
+  if (at === 0 || box.children[at - 1] !== child) moveTo(box, child, children => indexOfSibling(children, sibling));
+}
+
+export function keepAfter(box, child, sibling) {
+  if (box.children[indexOfSibling(box.children, sibling) + 1] !== child) moveTo(box, child, children => indexOfSibling(children, sibling) + 1);
+}

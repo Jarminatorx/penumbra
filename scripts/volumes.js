@@ -41,7 +41,7 @@ import { aimOf, borrowKindStates, describeLight } from "./light/descriptor.js";
 import { maskService } from "./light/mask-service.js";
 import { flagChanged, flagField, readFlag } from "./host/flags.js";
 import { MODULE_ID, kindInForce, emits, sourceRadius, pxPerUnit, quality, qualityLevel, debugOn, previewedSetting, liveSwitch, viewTransform, errorOnce, filterLevel, luminosityOf } from "./shared.js";
-import { dropTarget, sizedTarget } from "./host/gpu.js";
+import { dropTarget, keepAfter, sizedTarget } from "./host/gpu.js";
 import { tokenHeight } from "./host/heights.js";
 import { softEdge } from "./host/lights.js";
 import { occluders } from "./host/occluders.js";
@@ -869,7 +869,7 @@ function applyVisionFilter() {
   const host = state.root.parent;
   if (!state.sight || state.sight.destroyed) { state.sight = new PIXI.Graphics(); state.sight.eventMode = "none"; state.sight.name = `${MODULE_ID}-volumes-sight`; }
   const g = state.sight;
-  if (host && g.parent !== host) host.addChildAt(g, Math.min(host.children.length, host.children.indexOf(state.root) + 1));
+  if (host && g.parent !== host) keepAfter(host, g, state.root);
   g.visible = true;
   g.clear().beginFill(0xffffff, 1);
   for (const pts of polys) g.drawPolygon(pts);
@@ -987,10 +987,9 @@ function placeAboveTokens() {
   if (layer && layer.parent === root.parent && layer.renderable !== false) {
     const parent = root.parent;
     if (parent.children.indexOf(layer) > parent.children.indexOf(root)) {
-      parent.removeChild(root);
-      parent.addChildAt(root, parent.children.indexOf(layer) + 1);
+      keepAfter(parent, root, layer);
       for (const k of ["zIndex", "sort", "elevation", "sortLayer"]) if (typeof layer[k] === "number") root[k] = layer[k];
-      if (state.sight?.parent === parent) { parent.removeChild(state.sight); parent.addChildAt(state.sight, parent.children.indexOf(root) + 1); }
+      if (state.sight?.parent === parent) keepAfter(parent, state.sight, root);
     }
     state.order = { tokens: layer.placeables?.length ?? 0, above: true, moved: true, after: nameOf(layer) };
     return;
@@ -1014,11 +1013,10 @@ function placeAboveTokens() {
   while (holder && holder.parent !== root.parent) holder = holder.parent;
   if (!holder) { state.order = { ...info, above: false, moved: false, why: "token art shown outside the interface group" }; return; }
   const parent = root.parent;
-  parent.removeChild(root);
-  parent.addChildAt(root, parent.children.indexOf(holder) + 1);
+  keepAfter(parent, root, holder);
   // A sorted parent keeps it there: the same sort keys as the holder (ties keep array order).
   for (const k of ["zIndex", "sort", "elevation", "sortLayer"]) if (typeof holder[k] === "number") root[k] = holder[k];
-  if (state.sight?.parent === parent) { parent.removeChild(state.sight); parent.addChildAt(state.sight, parent.children.indexOf(root) + 1); }
+  if (state.sight?.parent === parent) keepAfter(parent, state.sight, root);
   state.order = { ...info, above: true, moved: true, after: nameOf(holder) };
 }
 
