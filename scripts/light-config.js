@@ -54,6 +54,7 @@ import { bindGoboPreview, installGoboPreview, setPanelDefault } from "./gobo-pre
 import * as follow from "./follow.js";
 import * as bounce from "./bounce.js";
 import { describeTree } from "./light/control-icon.js";
+import { onLightEvent } from "./host/light-events.js";
 import { kit } from "./panel.js";
 export { kit };
 
@@ -1310,12 +1311,12 @@ export function init() {
   installGoboPreview();
   replaceCorePreview();
   snapLights();
-  Hooks.on("refreshAmbientLight", onRefreshForDrag);
-  Hooks.on("refreshAmbientLight", followRadius);
+  onLightEvent("refreshAmbientLight", "lightConfig.drag", onRefreshForDrag);
+  onLightEvent("refreshAmbientLight", "lightConfig.radius", followRadius);
   softShadows.setSheetUI(sectionUI);
   Hooks.on("renderAmbientLightConfig", onRender);
   Hooks.on("closeAmbientLightConfig", onSheetClose);
-  Hooks.on("updateAmbientLight", onLightUpdate);
+  onLightEvent("updateAmbientLight", "lightConfig.saved", onLightUpdate);
   Hooks.on("renderSettingsConfig", groupSettings);
   // The settings window closed (saved or not): the saved snapping applies again.
   Hooks.on("closeSettingsConfig", () => { pendingSnap = null; });

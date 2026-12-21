@@ -21,73 +21,73 @@ exports[`settings and hooks > the files that listen for canvas teardown and for 
 }
 `;
 
-exports[`settings and hooks > the files that listen for light, token and wall changes, in the order they are called 1`] = `
+exports[`settings and hooks > the subscribers to each light, token and wall change, in the order they are called 1`] = `
 {
   "controlAmbientLight": [
-    "effects/soft-shadows/overlays.js",
-    "effects/soft-shadows/index.js",
+    "softShadows.outline",
+    "softShadows.rings",
   ],
   "createAmbientLight": [
-    "volumes.js",
-    "motion.js",
+    "volumes.check",
+    "motion.lights",
   ],
   "createToken": [
-    "volumes.js",
+    "volumes.order",
   ],
   "createWall": [
-    "host/edge-clock.js",
+    "edgeClock.walls",
   ],
   "deleteAmbientLight": [
-    "effects/soft-shadows/index.js",
-    "volumes.js",
-    "motion.js",
+    "softShadows.rings",
+    "volumes.check",
+    "motion.lights",
   ],
   "deleteToken": [
-    "follow.js",
+    "follow.unlink",
   ],
   "deleteWall": [
-    "host/edge-clock.js",
+    "edgeClock.walls",
   ],
   "destroyAmbientLight": [
-    "volumes.js",
+    "volumes.check",
   ],
   "destroyToken": [
-    "follow.js",
+    "follow.dragEnd",
   ],
   "drawAmbientLight": [
-    "effects/soft-shadows/index.js",
-    "light/control-icon.js",
+    "softShadows.rings",
+    "lightIcons.place",
   ],
   "drawToken": [
-    "volumes.js",
+    "volumes.order",
   ],
   "refreshAmbientLight": [
-    "effects/soft-shadows/index.js",
-    "volumes.js",
-    "light/control-icon.js",
-    "gobo-preview.js",
-    "light-config.js",
-    "light-config.js",
+    "softShadows.rings",
+    "volumes.check",
+    "lightIcons.place",
+    "goboPreview.handle",
+    "lightConfig.drag",
+    "lightConfig.radius",
   ],
   "refreshToken": [
-    "effects/soft-shadows/index.js",
-    "follow.js",
+    "softShadows.revealEyes",
+    "follow.token",
   ],
   "updateAmbientLight": [
-    "effects/soft-shadows/index.js",
-    "volumes.js",
-    "motion.js",
-    "live.js",
-    "follow.js",
-    "gobo.js",
-    "light-config.js",
+    "softShadows.settings",
+    "volumes.changed",
+    "motion.lights",
+    "live.saved",
+    "follow.moved",
+    "gobo.settings",
+    "lightConfig.saved",
   ],
   "updateToken": [
-    "effects/soft-shadows/index.js",
-    "follow.js",
+    "softShadows.settings",
+    "follow.token",
   ],
   "updateWall": [
-    "host/edge-clock.js",
+    "edgeClock.walls",
   ],
 }
 `;

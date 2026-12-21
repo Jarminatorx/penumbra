@@ -17,6 +17,7 @@ import { MODULE_ID, lightKind, errorOnce } from "./shared.js";
 import { FLAGS } from "./core/flag-schema.js";
 import { describeLight } from "./light/descriptor.js";
 import { flagData, flagField, ownFlags, readFlag } from "./host/flags.js";
+import { onLightEvent } from "./host/light-events.js";
 import { kit } from "./panel.js";
 import * as fx from "../node_modules/panel-kit/fx.js";
 import { slideToFloor, goboConfig, placedFrame, motionAt, zoomFrame, directionalGoboFrame, flatFrame, omniStretch, goboPixels, preparePixels, blurFraction, coreScale, FLAT_SQUARES, EDGE_BAND } from "./gobo.js";
@@ -435,7 +436,7 @@ let hooked = false;
 export function installGoboPreview() {
   if (hooked) return;
   hooked = true;
-  Hooks.on("refreshAmbientLight", light => {
+  onLightEvent("refreshAmbientLight", "goboPreview.handle", light => {
     const ctl = bound.get(light?.document?.id);
     if (!ctl) return;
     if (!ctl.alive) { bound.delete(light.document.id); return; }

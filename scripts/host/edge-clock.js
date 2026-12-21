@@ -1,6 +1,7 @@
 // host/edge-clock.js — when the scene's walls last changed, for every effect that caches what it built from them.
 
 import { onDefaultWallHeightChanged } from "./heights.js";
+import { onLightEvent } from "./light-events.js";
 
 /*
  * Edges that change frame by frame (a door module animating a door, animated walls, macros) would change every
@@ -57,7 +58,7 @@ export function pruneEdgeMotion(now = performance.now()) {
 
 export function installEdgeClock() {
   const changed = () => { for (const listener of listeners) listener(); };
-  for (const hook of ["createWall", "updateWall", "deleteWall"]) Hooks.on(hook, () => { epoch++; changed(); });
+  for (const hook of ["createWall", "updateWall", "deleteWall"]) onLightEvent(hook, "edgeClock.walls", () => { epoch++; changed(); });
   onDefaultWallHeightChanged(() => { epoch++; changed(); });
   // Until Wall Profile publishes its own edge-change signal, this is the one thing Penumbra knows about Slow Doors.
   Hooks.on("slowDoors.edgesChanged", changed);

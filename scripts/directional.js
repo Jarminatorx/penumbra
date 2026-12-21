@@ -51,6 +51,7 @@ import { MODULE_ID, makeLogger, wrapPath, pxPerUnit, lightKind, sourceRadius, nu
 import { peelLight, unpeelLight, placeIcon } from "./light/control-icon.js";
 import { edgeBounds, floorOf, lightEdgeBounds } from "./host/heights.js";
 import { occluders } from "./host/occluders.js";
+import { onLightEvent } from "./host/light-events.js";
 
 const FEATURE = "directional";
 const S = k => `${FEATURE}.${k}`;
@@ -533,10 +534,10 @@ function syncOrbitTicker() {
 }
 
 function installHooks() {
-  Hooks.on("drawAmbientLight", light => { if (isDirectional(light.document)) markLight(light); });
-  Hooks.on("refreshAmbientLight", light => { if (isDirectional(light.document)) markLight(light); });
+  onLightEvent("drawAmbientLight", "directional.mark", light => { if (isDirectional(light.document)) markLight(light); });
+  onLightEvent("refreshAmbientLight", "directional.mark", light => { if (isDirectional(light.document)) markLight(light); });
 
-  Hooks.on("updateAmbientLight", (doc, changes) => {
+  onLightEvent("updateAmbientLight", "directional.changed", (doc, changes) => {
     const touched = flagChanged(changes, FLAGS.directional);
     const light = doc.object;
     if (light) {
@@ -557,7 +558,7 @@ function installHooks() {
    * settings change, so the light carries on from where it is. Runs on the
    * client making the change (changes are already diffed).
    */
-  Hooks.on("preUpdateAmbientLight", (doc, changes) => {
+  onLightEvent("preUpdateAmbientLight", "directional.orbitClock", (doc, changes) => {
     const incoming = incomingFlag(changes, FLAGS.directional);
     if (!isDirectional(doc) && !incoming) return;
     const before = dirFlags(doc) ?? DEFAULTS;
@@ -575,8 +576,8 @@ function installHooks() {
   });
 
   Hooks.on("updateWorldTime", () => { if (canvas?.ready) moveLights(orbiting("worldtime"), false); });
-  Hooks.on("createAmbientLight", () => syncOrbitTicker());
-  Hooks.on("deleteAmbientLight", doc => { orbit.last.delete(doc.id); syncOrbitTicker(); });
+  onLightEvent("createAmbientLight", "directional.orbit", () => syncOrbitTicker());
+  onLightEvent("deleteAmbientLight", "directional.orbit", doc => { orbit.last.delete(doc.id); syncOrbitTicker(); });
   Hooks.on("canvasReady", () => { orbit.last.clear(); syncOrbitTicker(); });
   Hooks.on("canvasTearDown", () => {
     canvas?.app?.ticker?.remove(orbit.ticker);

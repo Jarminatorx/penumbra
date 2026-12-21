@@ -58,6 +58,7 @@ import { goboValues, zoomFrame, slideFrame } from "./gobo.js";
 import { lampOffset, aimFor, hasMotion } from "./motion.js";
 import { followOf } from "./follow.js";
 import { registerPatch, patchReport, layerReport } from "./host/shader-patch.js";
+import { onLightEvent } from "./host/light-events.js";
 import { registerKind, sourceClassOf, isKindSource } from "./light/kinds/base.js";
 import { replaceShapePoints } from "./light/polygon.js";
 import { kindState, descriptorOf } from "./light/descriptor.js";
@@ -627,9 +628,9 @@ function peelAmbientLight(light) {
 }
 
 function installHooks() {
-  Hooks.on("drawAmbientLight", light => { if (isSpotPart(light.document)) peelAmbientLight(light); });
+  onLightEvent("drawAmbientLight", "spot.controls", light => { if (isSpotPart(light.document)) peelAmbientLight(light); });
 
-  Hooks.on("refreshAmbientLight", (light, flags) => {
+  onLightEvent("refreshAmbientLight", "spot.controls", (light, flags) => {
     const doc = light.document;
     if (!isSpotPart(doc)) return;
     peelAmbientLight(light);
@@ -646,7 +647,7 @@ function installHooks() {
     scheduleOverlay();
   });
 
-  Hooks.on("destroyAmbientLight", light => {
+  onLightEvent("destroyAmbientLight", "spot.dragEnd", light => {
     if (light.isPreview) draggingTargets.delete(light.document?.id);
     if (light.isPreview && livePos.has(light.document?.id)) {
       livePos.delete(light.document.id);
@@ -657,10 +658,10 @@ function installHooks() {
 
   // Renaming a spotlight renames its target to match, while the target still has the name it was given
   // with it ("Spotlight (10)" → "Spotlight test (10)": "Spotlight target (10)" → "Spotlight test target (10)").
-  Hooks.on("preUpdateAmbientLight", (doc, changes) => {
+  onLightEvent("preUpdateAmbientLight", "spot.rename", (doc, changes) => {
     if ("name" in (changes ?? {}) && isSource(doc)) oldNames.set(doc.id, doc.name ?? "");
   });
-  Hooks.on("updateAmbientLight", (doc, changes, options, userId) => {
+  onLightEvent("updateAmbientLight", "spot.changed", (doc, changes, options, userId) => {
     if ("name" in (changes ?? {}) && oldNames.has(doc.id)) {
       const before = oldNames.get(doc.id);
       oldNames.delete(doc.id);
@@ -685,9 +686,9 @@ function installHooks() {
     scheduleOverlay();
   });
 
-  Hooks.on("createAmbientLight", () => { scheduleOverlay(); updateSweeps(); });
-  Hooks.on("updateAmbientLight", () => updateSweeps());
-  Hooks.on("deleteAmbientLight", () => updateSweeps());
+  onLightEvent("createAmbientLight", "spot.sweeps", () => { scheduleOverlay(); updateSweeps(); });
+  onLightEvent("updateAmbientLight", "spot.sweeps", () => updateSweeps());
+  onLightEvent("deleteAmbientLight", "spot.sweeps", () => updateSweeps());
   Hooks.on("canvasReady", () => { livePos.clear(); scheduleOverlay(); updateSweeps(); });
   Hooks.on("canvasTearDown", () => { livePos.clear(); draggingTargets.clear(); clearOverlay(); stopSweeps(); });
   // A linked target moved with its token (follow.js moves its document locally): re-aim its spotlights at once.
@@ -702,7 +703,7 @@ function installHooks() {
    * Deleting a source also deletes its target, unless another source still
    * points at it. Deleting a target leaves its sources dark (Visualize says so).
    */
-  Hooks.on("deleteAmbientLight", (doc, options, userId) => {
+  onLightEvent("deleteAmbientLight", "spot.target", (doc, options, userId) => {
     livePos.delete(doc.id);
     scheduleOverlay();
     if (userId !== game.user.id || !isSource(doc)) return;

@@ -210,9 +210,15 @@ export function entryTests(mode = "on") {
     });
     // docs/architecture.md, step 8: every listener for a light, token or wall change, for canvas teardown and for a
     // drawn canvas, by the file that registers it, in the order Foundry calls them.
-    test("the files that listen for light, token and wall changes, in the order they are called", () => {
-      const watched = Object.keys(listeners).filter(n => /^(preUpdate|update|create|delete|draw|refresh|destroy|control)(AmbientLight|Token|Wall)$/.test(n)).sort();
-      expect(Object.fromEntries(watched.map(n => [n, listeners[n]]))).toMatchSnapshot();
+    test("host/light-events.js holds the one listener for each light, token and wall change", () => {
+      const watched = Object.keys(listeners).filter(n => /^(preUpdate|update|create|delete|draw|refresh|destroy|control)(AmbientLight|Token|Wall)$/.test(n));
+      expect(watched.length).toBeGreaterThan(0);
+      for (const hook of watched) expect(listeners[hook], hook).toEqual(["host/light-events.js"]);
+    });
+    test("the subscribers to each light, token and wall change, in the order they are called", async () => {
+      const { lightEventSubscribers } = await import("../../scripts/host/light-events.js");
+      const subscribers = lightEventSubscribers();
+      expect(Object.fromEntries(Object.keys(subscribers).sort().map(hook => [hook, subscribers[hook]]))).toMatchSnapshot();
     });
     test("the files that listen for canvas teardown and for a drawn canvas, in the order they are called", () => {
       expect({ canvasTearDown: listeners.canvasTearDown ?? [], canvasReady: listeners.canvasReady ?? [] }).toMatchSnapshot();

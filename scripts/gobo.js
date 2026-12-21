@@ -48,6 +48,7 @@ import { MODULE_ID, lightKind, wrapPath, applyFilterLevel, errorOnce } from "./s
 import { maskService } from "./light/mask-service.js";
 import { FLAGS } from "./core/flag-schema.js";
 import { flagChanged, flagField, flagPrefix, readFlag } from "./host/flags.js";
+import { onLightEvent } from "./host/light-events.js";
 import { projMap, setGoboUniforms } from "./projection.js";
 import { patchedShader, ensurePatched } from "./host/shader-patch.js";
 import * as fx from "../node_modules/panel-kit/fx.js";
@@ -987,7 +988,7 @@ export function installPointGobos() {
     return out;
   });
   // Flag changes don't re-initialize a light on their own: its gobo uniforms are written again (no rebuild).
-  Hooks.on("updateAmbientLight", (doc, changes) => {
+  onLightEvent("updateAmbientLight", "gobo.settings", (doc, changes) => {
     if (flagChanged(changes, FLAGS.gobo)) refreshGobo(doc);
   });
   Hooks.on("canvasTearDown", () => { animated.clear(); inUse.clear(); clocks.clear(); });

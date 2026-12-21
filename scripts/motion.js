@@ -26,6 +26,7 @@
  */
 import { FLAGS } from "./core/flag-schema.js";
 import { flagField, readFlag } from "./host/flags.js";
+import { onLightEvent } from "./host/light-events.js";
 import { MODULE_ID, wrapPath, lightKind, quality, pxPerUnit } from "./shared.js";
 
 export const MOTION_TYPES = ["search", "scan", "pendulum", "breathe"];
@@ -202,10 +203,10 @@ export function init() {
     } catch (err) { console.error(`${MODULE_ID} | motion`, err); return data; }
   }, path => console.error(`${MODULE_ID} | motion | can't patch ${path}: not found`));
   Hooks.on("canvasReady", update);
-  Hooks.on("createAmbientLight", () => setTimeout(update, 0));
+  onLightEvent("createAmbientLight", "motion.lights", () => setTimeout(update, 0));
   // The light sheet saves as you drag its sliders (penumbraSheet): that's the GM editing, not a storm.
-  Hooks.on("updateAmbientLight", (doc, changes, options) => { setTimeout(update, 0); if (!options?.penumbraSheet) watchStorm(doc); });
-  Hooks.on("deleteAmbientLight", () => setTimeout(update, 0));
+  onLightEvent("updateAmbientLight", "motion.lights", (doc, changes, options) => { setTimeout(update, 0); if (!options?.penumbraSheet) watchStorm(doc); });
+  onLightEvent("deleteAmbientLight", "motion.lights", () => setTimeout(update, 0));
 }
 
 /*

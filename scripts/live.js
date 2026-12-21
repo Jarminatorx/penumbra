@@ -23,6 +23,7 @@
  * Changes nobody saved are gone on reload: they're for the moment.
  */
 import { MODULE_ID } from "./shared.js";
+import { onLightEvent } from "./host/light-events.js";
 
 export const LIVE_MS = 50;
 const CHANNEL = `module.${MODULE_ID}`;
@@ -145,7 +146,7 @@ function onMessage(msg, userId) {
 export function init() {
   Hooks.once("ready", () => game.socket?.on(CHANNEL, onMessage));
   // A real save makes the saved fields the light's own: don't restore them later.
-  Hooks.on("updateAmbientLight", (doc, changes) => {
+  onLightEvent("updateAmbientLight", "live.saved", (doc, changes) => {
     const st = state.get(keyOf(doc.parent?.id, doc.id));
     if (!st) return;
     for (const key of Object.keys(flat(changes))) for (const b of Object.keys(st.before)) if (b === key || b.startsWith(`${key}.`) || key.startsWith(`${b}.`)) delete st.before[b];

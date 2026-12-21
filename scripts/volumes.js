@@ -42,6 +42,7 @@ import { clearFlag, flagField, flagPrefix, readFlag, writeFlag } from "./host/fl
 import { MODULE_ID, lightKind, kindInForce, emits, sourceRadius, pxPerUnit, quality, qualityLevel, debugOn, previewedSetting, liveSwitch, viewTransform, errorOnce } from "./shared.js";
 import { tokenHeight } from "./host/heights.js";
 import { occluders } from "./host/occluders.js";
+import { onLightEvent } from "./host/light-events.js";
 import { scalesFor } from "./motion.js";
 
 const FEATURE = "volumes";
@@ -1424,9 +1425,10 @@ export function init() {
   Hooks.on("canvasReady", drawRoot);
   Hooks.on("canvasTearDown", () => { tearDown(); overrides.clear(); coreLive.clear(); sheets.clear(); proxies.clear(); previewOff.clear(); stopWatch(); });
   Hooks.on("sightRefresh", () => applyVisionFilter());
-  for (const h of ["createToken", "drawToken"]) Hooks.on(h, () => { state.orderDue = true; });
-  Hooks.on("updateAmbientLight", (...args) => { checkLights(); onLightChange(...args); });
-  for (const h of ["lightingRefresh", "refreshAmbientLight", "createAmbientLight", "deleteAmbientLight", "destroyAmbientLight", "penumbraLive", "penumbraSheetPreview"]) Hooks.on(h, checkLights);
+  for (const h of ["createToken", "drawToken"]) onLightEvent(h, "volumes.order", () => { state.orderDue = true; });
+  onLightEvent("updateAmbientLight", "volumes.changed", (...args) => { checkLights(); onLightChange(...args); });
+  for (const h of ["refreshAmbientLight", "createAmbientLight", "deleteAmbientLight", "destroyAmbientLight"]) onLightEvent(h, "volumes.check", checkLights);
+  for (const h of ["lightingRefresh", "penumbraLive", "penumbraSheetPreview"]) Hooks.on(h, checkLights);
   Hooks.on("updateScene", (scene) => { if (scene === canvas.scene) scheduleSync(); });
   Hooks.on("renderAmbientLightConfig", onRenderLightConfig);
   Hooks.on("closeAmbientLightConfig", app => {

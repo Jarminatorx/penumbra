@@ -31,6 +31,7 @@ import { parallelLitPolygon } from "./core/directional-geometry.js";
 import { goboTint } from "./gobo.js";
 import { airColor } from "./volumes.js";
 import { floorOf } from "./host/heights.js";
+import { onLightEvent } from "./host/light-events.js";
 import { edgesMovedAt, onWallsChanged } from "./host/edge-clock.js";
 import { occluders, shinesThrough } from "./host/occluders.js";
 import { strengthCurve, spreadCurve, DEFAULT_SPREAD, SIMPLE, REACH, simpleAreas, planByCells, litCells, areaCells, withinMap, tintLift, simpleLift, simpleBuffers, SEE_GROW, simpleGrid, nearness, nearAtlas, doorOpenness, doorGlows, easeLifts, SIMPLE_VERT, SIMPLE_FRAG, SIMPLE_SEE_FRAG } from "./bounce-simple.js";
@@ -481,9 +482,9 @@ export function init() {
   // The seeing mesh: back into Foundry's vision whenever it's rebuilt (a new canvas draws a new one).
   Hooks.on("sightRefresh", () => placeSee());
   onWallsChanged(wallsMoving);
-  for (const h of ["createAmbientLight", "deleteAmbientLight"]) Hooks.on(h, () => schedule());
-  Hooks.on("destroyAmbientLight", light => { if (light?.isPreview) schedule(); });
-  Hooks.on("updateAmbientLight", (doc, changes) => {
+  for (const h of ["createAmbientLight", "deleteAmbientLight"]) onLightEvent(h, "bounce.lights", () => schedule());
+  onLightEvent("destroyAmbientLight", "bounce.dragEnd", light => { if (light?.isPreview) schedule(); });
+  onLightEvent("updateAmbientLight", "bounce.changed", (doc, changes) => {
     // Gobo settings that don't change its colour (size, spin, drift, blur…): nothing to replan.
     const flat = foundry.utils.flattenObject?.(changes) ?? changes;
     const keys = Object.keys(flat).filter(k => k !== "_id");
@@ -495,12 +496,12 @@ export function init() {
   const tokenLit = t => { const l = t?.document?.light; return !!l && ((Number(l.dim) || 0) > 0 || (Number(l.bright) || 0) > 0); };
   const tokensOn = () => kindBounces("token");
   const tokenTinted = t => !!maskService().shadowTintOf(t?.light ?? t?.lightSource ?? { object: t }) || simpleState.tintLights?.has(`Token.${t?.document?.id}`);
-  Hooks.on("refreshToken", (token, flags) => {
+  onLightEvent("refreshToken", "bounce.tokens", (token, flags) => {
     if ((!tokensOn() || !tokenLit(token)) && !tokenTinted(token)) return;
     if (!flags || flags.refreshPosition || flags.refreshElevation || flags.refreshState) schedule();
   });
-  Hooks.on("updateToken", (doc, changes) => { if ((tokensOn() && doc.light) || flagChanged(changes ?? {}, FLAGS.shadows, { removal: false }) || tokenTinted(doc.object)) schedule(); });
-  for (const h of ["createToken", "deleteToken"]) Hooks.on(h, () => { if (tokensOn()) schedule(); });
+  onLightEvent("updateToken", "bounce.tokens", (doc, changes) => { if ((tokensOn() && doc.light) || flagChanged(changes ?? {}, FLAGS.shadows, { removal: false }) || tokenTinted(doc.object)) schedule(); });
+  for (const h of ["createToken", "deleteToken"]) onLightEvent(h, "bounce.tokens", () => { if (tokensOn()) schedule(); });
   // The scene's own bounce settings (its config sheet).
   Hooks.on("updateScene", (scene, changes) => {
     if (scene === canvas?.scene && flagChanged(changes, FLAGS.bounce, { removal: false })) schedule();

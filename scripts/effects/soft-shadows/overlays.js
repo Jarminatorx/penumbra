@@ -1,6 +1,7 @@
 import { MODULE_ID } from "../../core/ids.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { readFlag } from "../../host/flags.js";
+import { onLightEvent } from "../../host/light-events.js";
 import { wrapPath } from "../../host/wrap.js";
 import { kindInForce, emits, sourceRadius, visualized } from "../../host/lights.js";
 import { setting, lightConfig } from "./config.js";
@@ -158,7 +159,7 @@ export function patchFieldOutline() {
     return out;
   }, path => logOnce(`nopath-${path}`, `${path} not found; not wrapped`));
   // Selecting or releasing a light draws its outline again.
-  Hooks.on("controlAmbientLight", light => light.renderFlags.set({ refreshField: true }));
+  onLightEvent("controlAmbientLight", "softShadows.outline", light => light.renderFlags.set({ refreshField: true }));
 }
 
 /* -------------------------------------------- */

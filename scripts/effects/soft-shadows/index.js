@@ -50,6 +50,7 @@ import { FLAGS } from "../../core/flag-schema.js";
 import { errorOnce } from "../../core/report.js";
 import { flagChanged } from "../../host/flags.js";
 import { onDefaultWallHeightChanged } from "../../host/heights.js";
+import { onLightEvent } from "../../host/light-events.js";
 import { sourceRadius, visualized } from "../../host/lights.js";
 import { debugOn } from "../../host/settings.js";
 import { patchedShader } from "../../host/shader-patch.js";
@@ -156,11 +157,12 @@ export const isActive = () => active;
 
 function installHooks() {
   // Dotted rings at point lights' bulb sizes (follow the sheet's live preview through lighting refreshes).
-  for (const h of ["drawAmbientLight", "refreshAmbientLight", "deleteAmbientLight", "controlAmbientLight", "lightingRefresh", "canvasReady", "activateLightingLayer", "deactivateLightingLayer", "activateCanvasLayer"]) Hooks.on(h, drawBulbRings);
+  for (const h of ["drawAmbientLight", "refreshAmbientLight", "deleteAmbientLight", "controlAmbientLight"]) onLightEvent(h, "softShadows.rings", drawBulbRings);
+  for (const h of ["lightingRefresh", "canvasReady", "activateLightingLayer", "deactivateLightingLayer", "activateCanvasLayer"]) Hooks.on(h, drawBulbRings);
   Hooks.on("canvasTearDown", () => { clearRings(); sweepHandover(true); });
   // Tokens whose eyes clear a low wall's shadow are drawn into vision (revealEyes): drawn again as one moves or
   // changes height, while a directional light has low-wall shadows.
-  Hooks.on("refreshToken", (token, flags) => {
+  onLightEvent("refreshToken", "softShadows.revealEyes", (token, flags) => {
     if (!(flags?.refreshPosition || flags?.refreshElevation || flags?.refreshSize)) return;
     for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (lowShadowTest(src)) { canvas.perception.update({ refreshVision: true }); return; }
   });
@@ -199,7 +201,7 @@ function installHooks() {
   }
   // Flag-only updates don't re-initialize lights on their own.
   for (const hook of ["updateAmbientLight", "updateToken"]) {
-    Hooks.on(hook, (doc, changes) => {
+    onLightEvent(hook, "softShadows.settings", (doc, changes) => {
       if (flagChanged(changes, FLAGS.shadows, { removal: false })) refreshLights();
     });
   }

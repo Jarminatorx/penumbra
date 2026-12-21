@@ -15,6 +15,7 @@
  */
 
 import { MODULE_ID, lightKind, running, errorOnce } from "../shared.js";
+import { onLightEvent } from "../host/light-events.js";
 
 /** Opacity of our markers on the canvas (the altitude arc, a target's crosshair). */
 export const MARK_ALPHA = 0.75;
@@ -122,8 +123,8 @@ export function installLightIcons() {
     try { if (light?.document && own(light.document)) placeIcon(light, "point"); }
     catch (err) { console.error(`${MODULE_ID} | light icon`, err); }
   };
-  Hooks.on("drawAmbientLight", place);
-  Hooks.on("refreshAmbientLight", place);
+  onLightEvent("drawAmbientLight", "lightIcons.place", place);
+  onLightEvent("refreshAmbientLight", "lightIcons.place", place);
   // 0.39 kept a carrier light's drag copy unrendered (AmbientLight#clone wrapper) until peelLight tidied it; in
   // Foundry the copy then stayed invisible for the whole drag (0.41). Removed: the copy's radius circle is hidden
   // on its first tidy instead (peelLight, below).
