@@ -4,26 +4,14 @@ import { FALLOFF, normalizeVolume } from "../../core/volume-geometry.js";
 import { clearFlag, flagField, flagPrefix, writeFlag } from "../../host/flags.js";
 import { kindInForce, lightKind } from "../../host/lights.js";
 import { OWN_ONLY, defaultLook, hasLook, lookOnly, previewLook, rawVolume, sceneLookOf, scheduleSync, sheetOpened, storedVolume, usesDefaults, volumeOf } from "../../volumes.js";
+import { kit } from "../panel.js";
 
 const L = key => game.i18n.localize(`PENUMBRA.Volumes.${key}`);
 const field = key => flagField(FLAGS.volumes, key);
 const TAB_ID = "volumes";
 
-/** A slider: core's <range-picker> (number box included) when available, else a range + readout. */
-function slider(name, value, min, max, step) {
-  if (globalThis.customElements?.get?.("range-picker")) {
-    return `<range-picker name="${name}" value="${value}" min="${min}" max="${max}" step="${step}"></range-picker>`;
-  }
-  return `<input type="range" name="${name}" value="${value}" min="${min}" max="${max}" step="${step}"><span class="pv-value">${value}</span>`;
-}
-
-/** One compact row: "Label (?)" on the left, the input on the right. The hint is a tooltip only. */
-function row(label, hint, input, cls = "") {
-  return `<div class="form-group pv-row ${cls}">
-    <label>${label}<i class="fa-regular fa-circle-question pv-help" data-tooltip="${hint}" aria-label="${hint}"></i></label>
-    <div class="form-fields">${input}</div>
-  </div>`;
-}
+const { row, slider } = kit.form;
+const colorField = (name, value) => kit.form.color(name, value, L("TintNone"));
 
 /** One particle kind's rows. */
 function elementRows(key, v, kind) {
@@ -38,19 +26,6 @@ function elementRows(key, v, kind) {
 
 /** Slider ranges [min, max, step] per element setting. */
 const SLIDERS = { brightness: [0, 5, 0.05], density: [0, 3, 0.05], scale: [0.1, 8, 0.05], drift: [0, 10, 0.05], "mist.scale": [0.02, 8, 0.01] };
-
-/**
- * A colour field that may be empty (= the light's colour): core's
- * <color-picker> when available, else a text field with a swatch.
- */
-function colorField(name, value) {
-  const v = value ?? "";
-  if (globalThis.customElements?.get?.("color-picker")) {
-    return `<color-picker name="${name}" value="${v}" placeholder="${L("TintNone")}"></color-picker>`;
-  }
-  return `<input type="text" name="${name}" value="${v}" placeholder="${L("TintNone")}" class="pv-tint-text">
-    <input type="color" value="${v || "#ffffff"}" class="pv-tint-swatch" data-pv-for="${name}">`;
-}
 
 /** The tab's content. */
 function buildTab(doc, group) {
@@ -150,14 +125,7 @@ function fillTab(section, v) {
     let value = v;
     for (const k of path) value = value?.[k];
     const text = value === null || value === undefined ? "" : String(value);
-    input.value = text;
-    if (input.tagName?.toLowerCase() === "color-picker") {
-      const t = input.querySelector('input[type="text"]'); if (t) t.value = text;
-    } else if (input.tagName?.toLowerCase() === "range-picker") {
-      for (const i of input.querySelectorAll("input")) i.value = text;
-    }
-    const sw = section.querySelector(`.pv-tint-swatch[data-pv-for="${name}"]`);
-    if (sw) sw.value = text || "#ffffff";
+    kit.form.show(section, input, text);
   }
 }
 
@@ -229,16 +197,9 @@ function wireTab(section, doc) {
   }
   section.querySelector(".pv-save-world")?.addEventListener("click", () => saveDefault(section, doc, "world"));
   section.querySelector(".pv-save-scene")?.addEventListener("click", () => saveDefault(section, doc, "scene"));
-  for (const sw of section.querySelectorAll(".pv-tint-swatch")) {
-    const text = section.querySelector(`[name="${sw.dataset.pvFor}"]`);
-    sw.addEventListener("input", () => { text.value = sw.value; text.dispatchEvent(new Event("change", { bubbles: true })); });
-    text.addEventListener("change", () => { if (/^#[0-9a-f]{6}$/i.test(text.value)) sw.value = text.value; });
-  }
+  kit.form.wire(section);
   const sync = () => {
-    for (const input of section.querySelectorAll('input[type="range"]')) {
-      const out = input.nextElementSibling;
-      if (out?.classList.contains("pv-value")) out.textContent = input.value;
-    }
+    kit.form.readouts(section);
     const live = readTab(section);
     for (const b of section.querySelectorAll(".pv-body")) b.classList.toggle("pv-off", !live.enabled);
     previewLook(doc.id, live);   // also read every frame (volumes.js pollSheets); this just saves a frame
