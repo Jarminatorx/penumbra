@@ -240,7 +240,26 @@ Each kind registers one definition with `registerKind` and fills one declared ob
 
 ### Services between effects
 
-The shadow mask is a real product that the light layer, Bounce and the gobos consume. Soft Shadows provides it as a service with a declared interface in `light/mask-service.js`: `isSoft`, `bulbOf`, `shadowTintOf`, `lowShadowTest`, `maskOf`. `maskOf(source)` hands out the mask itself (`{ texture, rect, darkness }`) as the light's own layers read it, and a shader decodes a texel with `MASK_DECODE_GLSL` (`core/soft-geometry.js`), which the light layers and Volumetrics share. Volumetrics shades a lamp's and a directional light's air by it. Still to move onto the mask: Bounce's lit cells (with its short-wall patch), then vision and detection; Wall Murals joins once its source is at hand. A consumer calls `maskService()` and receives either the provider or the declared fallback, which states the behaviour with Soft Shadows off.`onMaskDrawn` joins the interface when an effect needs to hear of a redraw. 
+The shadow mask is a real product that the light layer, Bounce, Volumetrics and the gobos consume. Soft Shadows provides it as a service with a declared interface in `light/mask-service.js`: `isSoft`, `bulbOf`, `shadowTintOf`, `litTest` and `maskOf`. A consumer calls `maskService()` and receives either the provider or the declared fallback, which states the behaviour with Soft Shadows off.
+
+The service answers in two forms, both from the data the mask is drawn from:
+
+- `maskOf(source)` hands out the texture (`{ texture, rect, darkness }`) as the light's own layers read it. A shader decodes a texel with `MASK_DECODE_GLSL` (`core/soft-geometry.js`). Volumetrics shades a lamp's and a directional light's air by it.
+- `litTest(source)` returns `(x, y[, z]) → 0 to 1`, the share of the bulb a point sees, or null for a light with no mask. It runs on the CPU from `litShare` (`core/soft-geometry.js`), over the wall graphs and the light's place in them that `updateMask` keeps as `maskParts`. On the floor it equals `maskVisibility`, the mask's CPU reference. Bounce takes a lamp's lit cells from it, and Soft Shadows' own rules take a light's short-wall shadows from it.
+
+`onMaskDrawn` joins the interface when an effect needs to hear of a redraw.
+
+**Vision and detection** stay on their own shapes. Three shapes serve them today: the lit shape Foundry draws and sees over (the whole circle), the detection shape (`detectShape`: the union of nine of Foundry's sweeps, from the centre and eight points on the bulb's rim), and the soft vision mesh (the detection shape pulled in off walls, drawn into Foundry's vision with the mask's amount). Moving them onto the mask takes four pieces of work:
+
+1. Detection asks `litTest` alone. `testInsideLight` stops swapping in `detectShape` and asks whether the share at the point passes the threshold. The nine sweeps, their throttle and `detectCache` go. Today's rule counts any sight of the bulb as lit, and `litTest` gives a share, so the threshold needs a ruling (see `SHADOW_SHARE`, 2% today for short walls).
+2. Soft vision draws the mask over the light's whole rect. The mesh then needs no polygon, no inset (`visionInset`) and no nudge (`visionNudge`); both exist because the polygon and the mask disagree by a texel at walls. The check: a token must see nothing through a wall that the mask shades to zero, at the mask's coarsest texel (2 scene px at Quality 1 to 4).
+3. Limited walls. The mask halves the light past one Limited wall, and Foundry's sweep passes the first one whole. Detection through the mask needs the rule stated for a Limited wall.
+4. Lights that provide vision keep Foundry's cut-out, which is a hard shape by Foundry's design. They stay as they are.
+
+Piece 1 is a change to what the rules count as lit and needs the two users' agreement. Pieces 2 and 3 need a check scene in Foundry. None is scheduled.
+
+**Another module's shade of a light.** Wall Murals darkens a light by its own texture, and its source is not at hand. The seam is `provideShade(id, shadeOf)` and `shadesOf(source)` in `light/mask-service.js`: a module registers a function that answers null or `{ texture, rect, format }` for a source, with `rect` in scene px as `maskOf`'s and `format` a name the module sets for its texel layout. `shadesOf` lists every registered module's answer under its id. No effect reads a shade yet, and Penumbra's API does not offer `provideShade` yet. Two things wait for Wall Murals' source: the format an effect decodes, and a name to hear its redraws by. `NOTES.md` (0.37.0) records the old overlay's reading of `shadowMaskFor`; that reading went with the overlay in 0.50.45.
+
 Shape finishing is a step of the light layer (`light/shape-finish.js`), and the wall and edge services live in `host/`. `softHooks` is gone.
 
 ### Feature contract
@@ -265,13 +284,19 @@ export const feature = {
 
 ```
 effects/soft-shadows/
-  index.js        the feature object
-  mask.js         updateMask, caches, draw queue
+  index.js        settings, init, hooks, the API's functions
+  state.js        the feature's key, switches and counters
+  config.js       a light's settings, the live preview, whether a light is softened
+  spec.js         softSpec, view fitting, the mask's size
+  walls.js        the wall readers, the wall, room and moving-wall caches
+  mask.js         updateMask, draw queue, handover
   mask-shader.js  the mask patch and its uniforms
+  detection.js    lit shape, detection shape, the lit test, testInsideLight
   vision.js       soft vision edge, revealEyes
-  detection.js    lit shape, testInsideLight
   overlays.js     bulb rings, visualize, debug sprites
   diagnose.js
+  service.js      what the mask service answers
+  sheet.js        the sheet sections (moves to ui/ in step 9)
 
 effects/bounce/
   index.js        the feature object, settings, scheduling
@@ -308,7 +333,7 @@ Each step leaves the module releasable with all tests passing. The order puts th
 
 ### Progress
 
-Recorded 2026-12-20 at `c1422c4`; part 3e added at `836a7a1`.
+Recorded 2026-12-20 at `c1422c4`; part 3e added at `836a7a1`; step 7 added 2026-12-21.
 
 - Steps 0, 0a, 0b and 1 are done (`bfcb17b`, `85c3370`, `77c2d08`, `d6f42e2`).
 - Step 3 is done but for part 3c. Part 3e landed: `host/heights.js` calls Wall Profile's API directly and `scripts/compat/` is gone. `host/heights.js` landed in `9b34f4b` with the edge-bounds contract (`../wall-profile/docs/plans/edge-bounds-contract.md`), ahead of step 2. `host/edge-clock.js` followed, and the `softHooks` slots `wallBounds` and `edgesMovedAt` are gone. Dependency rule 7 counts the id as a string in each file and has no breaches. The checks panel moved to foundry-test's guided-test module on 2026-12-20; a check scene's report reads Wall Profile's version itself.
@@ -317,9 +342,46 @@ Recorded 2026-12-20 at `c1422c4`; part 3e added at `836a7a1`.
 - Step 5's first half is done: `test/unit/shader-patch.test.js` pins the four injectors that remain after step 0b (`injectMask` in `core/soft-geometry.js`, `injectSpot` in `spot.js`, `projectUvs` and `injectGobo` in `projection.js`, with `projectSource` composing the last two), the four derivers (`maskShaderFor`, `spotShaderFor`, `projectedShaderFor`, `goboShaderFor`), the three draw-time swaps (Soft Shadows, the point lights' gobo, Spot) and the stack each kind of light draws with. `injectLift` went with the Rooms method. `test/render/shader-stacks.test.js` compiles and draws each kind's stack in WebGL.
 - Step 5 is done. `host/shader-patch.js` exports `registerPatch`, `patchSource`, `patchedShader`, `ensurePatched`, `patchReport`, `rootShader` and `shaderSource`. A patch is `{ id, uniforms, declare, rewrite, leave }`, or `{ id, uniforms, transform }` for one that rewrites the whole source. The order is one list in that file: projection, gobo, spot, mask. A class is built from Foundry's own with every patch it carries, so the source is the same whichever feature asked first. The four patches stay with their features: the mask's text in `core/soft-geometry.js`, registered by `soft-shadows.js`; projection and gobo in `projection.js`; spot in `spot.js`. Nine differences were ruled drift on 2026-12-20 and unified, one commit each (`329a189` to `a75b50b`): one order on every route; Directional swaps at draw; the spot's patch reads the GLSL version; every patch needs the `vUvs` declaration; every refusal is recorded and warned; swaps are counted for every patch; a class records what it carries, so no patch guards on text; projection keeps no place for `bounce…` calls; the spot's default uniforms are a factory. Kept as deliberate: Spot and Directional override static `_layers` where the mask and the point lights' gobo wrap `_configureShaders`, and each patch's own content. Four things stay at the call sites for step 6: the `_configureShaders` loop (four copies), the `_layers` override (two), each feature's uniform writer, and the two `diagnose()` layer reports.
 - Step 2 is done. `core/flag-schema.js` holds each key, its legacy source and its defaults, frozen; `host/flags.js` is the accessor; rule 4 has no breaches. Two options keep today's behaviour at the sites that differ: `{ legacy: false }` where a read skips the standalone module's flag (`soft-shadows.js` and `follow.js` reading `spot`, the migration's own check), and `{ removal: false }` where a change test ignores a deleted flag (four tests in `bounce.js`, one in `soft-shadows.js`). Each is a candidate to unify later. The normalisers stay in the geometry files, and the field menu keeps its own reset values for keys with no table (`shadows.mode`, `bounce.mode`, `volumes.useDefaults`).
-- Step 6 is done. A light kind is one definition registered with `registerKind` (`light/kinds/base.js`): `id`, `isKind`, `patches`, `sizeUnit`, `sourceData`, `writeUniforms` and `log` are required; `shape`, `stopsAtLightEdges`, `floor`, `afterInitialize`, `softSpec`, `clipShape`, `pool` and `potential` with `potentialUniforms` are optional. A definition that lacks a required field, or holds an unknown one, throws with the kind's id and the field's name. The base builds the source class and installs the two `AmbientLight` wraps. `light/descriptor.js` keeps a kind's state per placeable in a `WeakMap` (`kindState`), one object on a source (`source.penumbra`: `kind`, `hardShape`, `cutBy`, `reach`, `lowShadows`, `segments`, `goboBase`), and `describeLight(source)`, which every effect reads. `light/mask-service.js` declares what the light layer and the effects ask of Soft Shadows (`isSoft`, `bulbOf`, `shadowTintOf`, `lowShadowTest`) with the fallback for Soft Shadows off. `light/shape-finish.js` is the last step of every light source's `_createShapes`: the hard cut by door panels (`light/hard-cut.js`), then the finishers registered with `onShapesFinished`. `host/lights.js` gains `kindInForce`, `isGlobalLight`, `emits` and `sourceRadius`; `host/shader-patch.js` gains `layerReport`. `carrier.js` is `light/control-icon.js`. The 25 expando names on lights, the class-name match and `host/soft-hooks.js` with its eight slots are gone; Soft Shadows keeps its own record on a source under its symbol. Eight differences were ruled drift on 2026-12-20 and unified, each in its own commit with its test: a spotlight's failed uniform write reports once; a directional light writes the shader Foundry passed; a spotlight writes gobo uniforms through `setGoboUniforms`; four members with no reader are deleted; a spotlight or directional light whose feature is off is a point light to every effect; one radius, one global-light test and one emitting test; Volumetrics takes the hard shape; the hard cut runs with Soft Shadows off. Kept: Spot alone writes its uniforms and schedules its overlay after `initializeLightSource`; with Soft Shadows never started, Directional is hard, gobos stay sharp, Bounce draws no Shadow Tint and counts short-wall shadows as lit, and Exposure does not run; `maskOf` and `onMaskDrawn` wait for an effect that reads them. `describeLight` leaves out position, radius, colour, level, bulb and the gobo's tint: position and radius are Foundry's own accessors with `sourceRadius`, and no effect reads the rest from a source. Three blocks Spot and Directional duplicate stay for later steps: the feature scaffold (step 12), the conversion functions and scene-control buttons (step 9), and each kind's list of its placeables. `test/unit/light-readers-cases.js` pins what Soft Shadows, Bounce, Volumetrics and Exposure take from a point light, an elevated light, a spotlight and a directional light, with Soft Shadows started and never started.
+- Step 6 is done. A light kind is one definition registered with `registerKind` (`light/kinds/base.js`): `id`, `isKind`, `patches`, `sizeUnit`, `sourceData`, `writeUniforms` and `log` are required; `shape`, `stopsAtLightEdges`, `floor`, `afterInitialize`, `softSpec`, `clipShape`, `pool` and `potential` with `potentialUniforms` are optional. A definition that lacks a required field, or holds an unknown one, throws with the kind's id and the field's name. The base builds the source class and installs the two `AmbientLight` wraps. `light/descriptor.js` keeps a kind's state per placeable in a `WeakMap` (`kindState`), one object on a source (`source.penumbra`: `kind`, `hardShape`, `cutBy`, `reach`, `segments`, `goboBase`; `lowShadows` went in step 7), and `describeLight(source)`, which every effect reads. `light/mask-service.js` declares what the light layer and the effects ask of Soft Shadows (`isSoft`, `bulbOf`, `shadowTintOf`, `lowShadowTest`) with the fallback for Soft Shadows off. `light/shape-finish.js` is the last step of every light source's `_createShapes`: the hard cut by door panels (`light/hard-cut.js`), then the finishers registered with `onShapesFinished`. `host/lights.js` gains `kindInForce`, `isGlobalLight`, `emits` and `sourceRadius`; `host/shader-patch.js` gains `layerReport`. `carrier.js` is `light/control-icon.js`. The 25 expando names on lights, the class-name match and `host/soft-hooks.js` with its eight slots are gone; Soft Shadows keeps its own record on a source under its symbol. Eight differences were ruled drift on 2026-12-20 and unified, each in its own commit with its test: a spotlight's failed uniform write reports once; a directional light writes the shader Foundry passed; a spotlight writes gobo uniforms through `setGoboUniforms`; four members with no reader are deleted; a spotlight or directional light whose feature is off is a point light to every effect; one radius, one global-light test and one emitting test; Volumetrics takes the hard shape; the hard cut runs with Soft Shadows off. Kept: Spot alone writes its uniforms and schedules its overlay after `initializeLightSource`; with Soft Shadows never started, Directional is hard, gobos stay sharp, Bounce draws no Shadow Tint and counts short-wall shadows as lit, and Exposure does not run; `maskOf` and `onMaskDrawn` wait for an effect that reads them. `describeLight` leaves out position, radius, colour, level, bulb and the gobo's tint: position and radius are Foundry's own accessors with `sourceRadius`, and no effect reads the rest from a source. Three blocks Spot and Directional duplicate stay for later steps: the feature scaffold (step 12), the conversion functions and scene-control buttons (step 9), and each kind's list of its placeables. `test/unit/light-readers-cases.js` pins what Soft Shadows, Bounce, Volumetrics and Exposure take from a point light, an elevated light, a spotlight and a directional light, with Soft Shadows started and never started.
 
-The order from here: step 7 onward as tabled. Part 3c lands when Wall Profile offers the name it needs.
+- Step 7 is done (`d00e85b` to this commit). `scripts/soft-shadows.js` is thirteen files under `effects/soft-shadows/`, moved line for line with no change in behaviour; the plan listed seven, and `state.js`, `config.js`, `spec.js`, `walls.js`, `service.js` and `sheet.js` hold what fitted none of them. The files import one another in one direction: `state` under `config`, then `spec`, `detection`, `vision`, `mask`, `diagnose`, `index`. No difference was named as drift, so none was unified. The mask service gained `litTest` (see "Services between effects"), and four things went with it: `inPointShadow` in Soft Shadows, `inLowWallShadow` and `lowWallShadows` in Directional, the descriptor's `lowShadows` field, and Bounce's `unlitShadows` with the service's `lowShadowTest`. Two changes in behaviour follow. Bounce's light from a softened lamp stops at a moving door's panel (`test/unit/light-readers-cases.js` showed it passing first, `c1b8dff`); a cell counts as lit from half the bulb (`LIT_SHARE`). A point is in a light's short-wall shadow for the rules under 2% of the bulb (`SHADOW_SHARE`); the old tests cast one ray from the bulb's centre. Two defects that predate the step were found and fixed (`7072fe2`): a lamp rebuilt on the same walls stacked one more short-wall test on its kept detection shape each time, and a detection shape built late by the throttle carried none. Kept: Bounce's Shadow Tint reads the hard shape; Exposure still starts inside Soft Shadows' `init`, and `index.js` alone imports it; Soft Shadows' record on a source (`source[KEY]`) keeps its fields, with `maskParts` in place of `lowWalls`.
+
+  The step 6 items, settled 2026-12-21:
+  - Frame cost of the masked air, measured in headless Chromium on Metal (Apple M4 Pro, 1600 × 1000, Quality auto) in the hall of 40 lamps, each given mist. One frame, drawn and read back, took 8.9 ms at rest and 8.6 ms while panning with the air, against 9.2 and 8.2 ms without it. At `f70b9fb` the same frames took 10.6 and 10.5 ms with the air, 10.5 and 10.3 ms without. The air over the whole circle costs under the run-to-run spread of half a millisecond, so the air shader has no early exit. Bounce's plan for the same hall takes 8.1 ms, of which the lit cells take 1.6 ms (0.4 ms at `f70b9fb`).
+  - A directional light's masked air was looked at in the same headless Foundry: the mist fills the lit ground, thins across each soft edge and leaves the two pillars' shadows clear. The step 6 check scene has a check for it.
+  - The floor lamp's stepped shadow edge. A lamp's mask is drawn at `maskTexel` scene px a texel (2 at Quality 1 to 4, 1 at Quality 5) whatever the zoom; only a directional light's mask follows the view. The lamp north of the door has a 640 × 640 mask over 1,200 px, so at 2× zoom a texel covers 3.75 screen px. Beside the panel the penumbra is narrower than a texel, and the stored edge shows its steps. No fix is made; a fix is a mask density that follows the zoom for lamps, at the cost of redraws on zoom.
+  - `test/e2e/check-scene.spec.js` passes.
+
+  Still open from step 6: a pf2e scene with rules-based vision should leave the global light out of Exposure and Bounce (no check scene covers it); `spotIntensity` in `spot.js` has its one caller in `test/render/spot-shader.test.js` and can move there; seven test files repeat `penumbra.js`'s startup by hand until step 12; the characterisation scene in `test/unit/light-readers-cases.js` has one door panel and no wall. A missing `ClipperLib` produces one report (`light.hardCut`) where the cut returned the shape uncut; the release notes for 0.56.0 say so.
+
+  The C2 audit of `git diff 8e0a49a HEAD -- scripts` found no critical point. Three local points are fixed: `addEdge` and `addOcclusion` with six arguments each, `litShare` and `sealedOut` with ten and eleven branches, and `provideShade` with nine. Deferred, each to the step that owns it: `mask.js` calls into `overlays.js` and `vision.js` after a draw (step 8's events); `state.js` holds two switches every file reads (step 12); thirty-odd fields of `source[KEY]` are written by three files; `litTest` sits in `detection.js` and belongs with the mask once detection asks it alone.
+
+  | File | Before step 7 | Now |
+  |---|---|---|
+  | `soft-shadows.js` | 1.38 | split |
+  | `effects/soft-shadows/mask.js` | — | 4.47 |
+  | `effects/soft-shadows/vision.js` | — | 5.52 |
+  | `effects/soft-shadows/overlays.js` | — | 6.13 |
+  | `effects/soft-shadows/walls.js` | — | 6.88 |
+  | `effects/soft-shadows/detection.js` | — | 6.98 |
+  | `effects/soft-shadows/mask-shader.js` | — | 7.58 |
+  | `effects/soft-shadows/diagnose.js` | — | 7.72 |
+  | `effects/soft-shadows/index.js` | — | 7.84 |
+  | `effects/soft-shadows/config.js` | — | 8.55 |
+  | `effects/soft-shadows/spec.js` | — | 8.79 |
+  | `effects/soft-shadows/sheet.js` | — | 8.82 |
+  | `effects/soft-shadows/service.js` | — | 9.38 |
+  | `effects/soft-shadows/state.js` | — | 10 |
+  | `bounce.js` | 2.80 | 2.82 |
+  | `directional.js` | 5.08 | 5.55 |
+  | `core/soft-geometry.js` | 3.77 | 3.92 |
+  | `volumes.js` | 2.04 | 2.04 |
+  | `light-config.js` | 2.22 | 2.22 |
+  | `penumbra.js` | 9.10 | 9.10 |
+  | `light/mask-service.js` | 10 | 10 |
+  | `light/descriptor.js` | 10 | 10 |
+
+The order from here: step 8 onward as tabled. Part 3c lands when Wall Profile offers the name it needs.
 
 | Part | Work | State |
 |---|---|---|
@@ -342,7 +404,7 @@ The order from here: step 7 onward as tabled. Part 3c lands when Wall Profile of
 | 4 | `host/occluders.js`. First add characterisation tests that pin what each of the collectors returns on shared scenes, including one edge of each `edgeRole`; the directional collector's are in `test/unit/soft-heights.test.js`. Then replace each collector with a call that reproduces its rules through options. Review the differences with the tests in hand and unify the accidental ones. | The collectors that remain after step 0b | high: shadows, bounce and beams all depend on it |
 | 5 | `host/shader-patch.js`, with the four injectors that remain as registered patches. | Four injectors, four derivers, three draw-time swaps | medium: render tests cover it |
 | 6 | Light descriptor and `source.penumbra`. Kind base shared by Spot and Directional. Mask service with declared fallback. `carrier.js` moves to `light/control-icon.js`. | 39 expando names, `softHooks`, class-name matching, six duplicated blocks | high: touches every feature |
-| 7 | Split `soft-shadows.js` into the files listed above. | The 1.27 hotspot | medium |
+| 7 | Split `soft-shadows.js` into the files listed above. The mask service answers how lit a point is. | The 1.27 hotspot, the two short-wall tests, Bounce's short-wall patch | medium |
 | 8 | `host/light-events.js`, `host/lifetime.js`, `host/schedule.js`. | 11 update listeners, 10 teardown listeners, 7 tickers | medium |
 | 9 | Move sheet sections and scene rows into `ui/`. Break the `gobo` cycle by moving `gobo-preview` to `ui/`. Gobos take a light's kind from `kindInForce` (today `lightKind` at `gobo.js:954` and `gobo.js:718`), so a spot-flagged light with Spot off gets a point light's gobo. | UI in renderer files, the cycle, panel-kit imports below `ui/` | low |
 | 10 | Split `bounce.js` by responsibility into the files listed above. `describeLight` gains named fields for what Bounce and Volumetrics now take from a kind's state by the kind's name (`kindState(light, "spot").geom.frame.h`, the directional state's `toLight`). | The 1.57 hotspot | medium |

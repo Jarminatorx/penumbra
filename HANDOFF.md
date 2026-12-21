@@ -107,7 +107,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 The notes below record details of single features that the architecture document leaves out. 
 - `scripts/core/` holds the pure files (the geometry files, `light-keys.js`, `report.js`, `ids.js`, `span-cover.js`); `scripts/host/` holds what was `shared.js`, one module per theme. `shared.js` re-exports both until its importers move.
-- `soft-shadows.js` and `soft-geometry.js`: soft-shadow masks and the soft vision edge (the shadow overlay was removed in 0.50.45).
+- `effects/soft-shadows/` and `core/soft-geometry.js`: soft-shadow masks and the soft vision edge (the shadow overlay was removed in 0.50.45).
   - The bulb is a diameter (`flags.penumbra.shadows.bulb`). An older `size` is read as a radius.
   - Bulb rings are drawn on the interface layer.
 - `spot.js`, `spot-geometry.js`: spotlights (lamp plus target, sweep, the target's own Follow).
