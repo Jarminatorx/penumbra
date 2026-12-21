@@ -2,6 +2,7 @@ import { MODULE_ID } from "../../core/ids.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { readFlag } from "../../host/flags.js";
 import { kindInForce, sourceRadius } from "../../host/lights.js";
+import { later } from "../../host/schedule.js";
 import { describeLight } from "../../light/descriptor.js";
 import { scalesFor } from "../../motion.js";
 import { S } from "./state.js";
@@ -142,6 +143,29 @@ export function setSheetPreview(doc, on) {
 
 export function refreshLights() {
   if (canvas?.ready) canvas.perception.update({ initializeLighting: true, refreshLighting: true, refreshVision: true });
+}
+
+const stale = new Set();
+let rebuild = null;
+
+/**
+ * One document's shadow settings changed: its own sources are rebuilt at the start of the next frame, where
+ * refreshLights() has Foundry rebuild every light in the scene. A sheet's preview copy shares the document's uuid.
+ */
+export function refreshLight(doc) {
+  stale.add(doc.uuid);
+  if (!rebuild?.pending) rebuild = later("softShadows.rebuild", 0, rebuildStale);
+}
+
+function rebuildStale() {
+  const uuids = new Set(stale);
+  stale.clear();
+  if (!canvas.ready) return;
+  // As Foundry's initializeLightSources does for every light: a source that draws edges (priority above 0) is left.
+  for (const source of canvas.effects.lightSources.values()) {
+    if (source.priority === 0 && uuids.has(lightDocument(source)?.uuid)) source.initialize();
+  }
+  canvas.perception.update({ refreshLighting: true, refreshVision: true });
 }
 
 export function shouldSoften(source) {

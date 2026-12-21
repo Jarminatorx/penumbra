@@ -54,6 +54,7 @@ test('frame cost in the hall of 40 lamps with mist: at rest, panning and zooming
     const ticker = canvas.app.ticker, gl = canvas.app.renderer.gl, pixel = new Uint8Array(4);
     const soft = game.modules.get('penumbra').api.softShadows;
     const times = [];
+    const hallLamps = canvas.scene.lights.filter((d) => /^hall\d+$/.test(d.flags['guided-test']?.id ?? ''));
     ticker.stop();
     soft.resetPerf();
     const began = performance.now();
@@ -64,6 +65,8 @@ test('frame cost in the hall of 40 lamps with mist: at rest, panning and zooming
         // Triangle waves: 600 px wide at 8 px a frame; from half the zoom to twice it and back over 150 frames.
         if (move === 'pan') await canvas.pan({ x: hall.x + Math.abs(((i * 8) % 1200) - 600) - 300, y: hall.y, scale: hall.scale });
         if (move === 'zoom') await canvas.pan({ x: hall.x, y: hall.y, scale: hall.scale * 2 ** (Math.abs((i % 150) - 75) / 37.5 - 1) });
+        // One lamp's bulb changes each frame, as a slider dragged on its sheet saves it.
+        if (move === 'flags') await hallLamps[i % hallLamps.length].update({ 'flags.penumbra.shadows.bulb': 1 + (i % 7) * 0.5 });
         const start = performance.now();
         ticker.update(clock += 20);
         gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
@@ -86,7 +89,7 @@ test('frame cost in the hall of 40 lamps with mist: at rest, panning and zooming
     const gl = canvas.app.renderer.gl, info = gl.getExtension('WEBGL_debug_renderer_info');
     return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'unknown';
   });
-  const result = { renderer, zoom: HALL.scale, frames: FRAMES, atRest: await measure('rest'), panning: await measure('pan'), zooming: await measure('zoom') };
+  const result = { renderer, zoom: HALL.scale, frames: FRAMES, atRest: await measure('rest'), panning: await measure('pan'), zooming: await measure('zoom'), flagging: await measure('flags') };
   console.log(`frame cost, ms: ${JSON.stringify(result)}`);
   await testInfo.attach('frame-cost.json', { body: JSON.stringify(result, null, 2), contentType: 'application/json' });
   expect(result.atRest.mean).toBeGreaterThan(0);

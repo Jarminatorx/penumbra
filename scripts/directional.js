@@ -51,7 +51,7 @@ import { MODULE_ID, makeLogger, wrapPath, pxPerUnit, lightKind, sourceRadius, nu
 import { peelLight, unpeelLight, placeIcon } from "./light/control-icon.js";
 import { edgeBounds, floorOf, lightEdgeBounds } from "./host/heights.js";
 import { occluders } from "./host/occluders.js";
-import { onLightEvent } from "./host/light-events.js";
+import { onLightEvent, rebuildLight } from "./host/light-events.js";
 import { onTearDown } from "./host/lifetime.js";
 import { everyFrame } from "./host/schedule.js";
 
@@ -538,10 +538,7 @@ function installHooks() {
     const light = doc.object;
     if (light) {
       // Flags-only updates (altitude, orbit, conversion) don't re-initialize the light.
-      if (touched) {
-        light.initializeLightSource();
-        canvas.perception.update({ refreshLighting: true, refreshVision: true });
-      }
+      if (touched) rebuildLight(light);
       if (isDirectional(doc)) markLight(light);
       else if (touched && lightKind(doc) === "point") unpeelLight(light);
       orbit.last.delete(doc.id);

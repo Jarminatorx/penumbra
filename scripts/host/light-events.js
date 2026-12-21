@@ -36,17 +36,34 @@ export function flatChange(changes) {
   return flat;
 }
 
+let rebuilt = null;
+
+/**
+ * Rebuilds a light after a change Foundry leaves alone (flags only). Within one event a light is rebuilt once,
+ * whichever subscribers ask.
+ */
+export function rebuildLight(placeable) {
+  if (rebuilt?.has(placeable)) return;
+  rebuilt?.add(placeable);
+  placeable.initializeLightSource();
+  canvas.perception.update({ refreshLighting: true, refreshVision: true });
+}
+
 const sceneOf = subject => (subject?.document ?? subject)?.parent;
 
 // Foundry reports a failed hook listener and calls the next one; a subscriber gets the same.
 function notify(hook, args) {
   const scene = sceneOf(args[0]);
   const elsewhere = !!scene && scene !== canvas.scene;
-  for (const { id, fn, everyScene } of subscribers.get(hook)) {
-    if (elsewhere && !everyScene) continue;
-    try { fn(...args); }
-    catch (err) { Hooks.onError(`${MODULE_ID}.${id}`, err, { msg: `${MODULE_ID} | ${id} failed on ${hook}`, hook, log: "error" }); }
-  }
+  const outer = rebuilt;
+  rebuilt = new Set();
+  try {
+    for (const { id, fn, everyScene } of subscribers.get(hook)) {
+      if (elsewhere && !everyScene) continue;
+      try { fn(...args); }
+      catch (err) { Hooks.onError(`${MODULE_ID}.${id}`, err, { msg: `${MODULE_ID} | ${id} failed on ${hook}`, hook, log: "error" }); }
+    }
+  } finally { rebuilt = outer; }
 }
 
 /** The subscribers that hear of a change in every scene, as `hook: id`. */

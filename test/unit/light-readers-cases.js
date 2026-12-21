@@ -144,7 +144,9 @@ export function lightReaderTests(mode = "on") {
   class PointLightSource {
     constructor({ object } = {}) { this.object = object; this.sourceId = `AmbientLight.${object.id}`; this.layers = { background: {}, coloration: {}, illumination: {} }; this.level = null; }
     get active() { return !this.data?.disabled; }
-    initialize(data) {
+    get priority() { return this.data?.priority ?? 0; }
+    initialize(data = this.data) {
+      if (data === this.data) note(`source rebuilt ${this.sourceId}`);
       this.initializing = true;
       this.data = data;
       this.radius = Math.max(data.bright, data.dim);

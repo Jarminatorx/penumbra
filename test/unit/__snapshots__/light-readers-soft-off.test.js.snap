@@ -442,9 +442,9 @@ exports[`listeners, teardown and tickers > a light updated > a spotlight's beam 
   ],
   "now": [
     "initializeLightSource spot",
+    "perception refreshLighting,refreshVision",
     "add Chain to AmbientLight",
     "renderFlags spot refresh",
-    "perception refreshLighting,refreshVision",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -461,9 +461,9 @@ exports[`listeners, teardown and tickers > a light updated > a spotlight's setti
   ],
   "now": [
     "initializeLightSource spot",
+    "perception refreshLighting,refreshVision",
     "add Chain to AmbientLight",
     "renderFlags spot refresh",
-    "perception refreshLighting,refreshVision",
     "Volumetrics looks its lights over next frame",
   ],
 }

@@ -58,7 +58,7 @@ import { goboValues, zoomFrame, slideFrame } from "./gobo.js";
 import { lampOffset, aimFor, hasMotion } from "./motion.js";
 import { followOf } from "./follow.js";
 import { registerPatch, patchReport, layerReport } from "./host/shader-patch.js";
-import { onLightEvent } from "./host/light-events.js";
+import { onLightEvent, rebuildLight } from "./host/light-events.js";
 import { onTearDown } from "./host/lifetime.js";
 import { everyFrame, nextFrame } from "./host/schedule.js";
 import { registerKind, sourceClassOf, isKindSource } from "./light/kinds/base.js";
@@ -673,12 +673,11 @@ function installHooks() {
     }
     // Flags-only updates (beam settings, re-linking, conversion) don't re-initialize the light.
     if (flagChanged(changes, FLAGS.spot) && doc.object) {
-      doc.object.initializeLightSource();
+      rebuildLight(doc.object);
       // A light that became (or stopped being) a spotlight part: redraw its controls.
       if (isSpotPart(doc)) peelAmbientLight(doc.object);
       else if (lightKind(doc) === "point") unpeelLight(doc.object);
       doc.object.renderFlags.set({ refresh: true });
-      canvas.perception.update({ refreshLighting: true, refreshVision: true });
     }
     scheduleOverlay();
   });

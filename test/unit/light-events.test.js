@@ -14,7 +14,7 @@ const flatten = (o, prefix = "", out = {}) => {
 };
 globalThis.foundry = { utils: { flattenObject: o => { flattenings++; return flatten(o); } } };
 
-const { onLightEvent, lightEventSubscribers, everySceneSubscribers, flatChange } = await import("../../scripts/host/light-events.js");
+const { onLightEvent, lightEventSubscribers, everySceneSubscribers, flatChange, rebuildLight } = await import("../../scripts/host/light-events.js");
 
 describe("light events", () => {
   const heard = [];
@@ -111,5 +111,29 @@ describe("a change, flattened", () => {
   });
   test("the change itself keeps its _id", () => {
     expect(changes._id).toBe("L1");
+  });
+});
+
+describe("a light rebuilt after a change of flags", () => {
+  const lamp = { built: 0, initializeLightSource() { this.built++; } };
+  const refreshes = [];
+  beforeAll(() => {
+    globalThis.canvas = { ...globalThis.canvas, perception: { update: flags => refreshes.push(Object.keys(flags).join(",")) } };
+    onLightEvent("updateWall", "rebuilds.one", () => rebuildLight(lamp));
+    onLightEvent("updateWall", "rebuilds.two", () => rebuildLight(lamp));
+  });
+  test("two subscribers that ask in one event get one rebuild and one refresh", () => {
+    Hooks.callAll("updateWall", {}, {});
+    expect(lamp.built).toBe(1);
+    expect(refreshes).toEqual(["refreshLighting,refreshVision"]);
+  });
+  test("the next event rebuilds it again", () => {
+    Hooks.callAll("updateWall", {}, {});
+    expect(lamp.built).toBe(2);
+  });
+  test("outside an event, every call rebuilds", () => {
+    rebuildLight(lamp);
+    rebuildLight(lamp);
+    expect(lamp.built).toBe(4);
   });
 });

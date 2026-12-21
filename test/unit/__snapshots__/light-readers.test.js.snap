@@ -754,6 +754,7 @@ exports[`listeners, teardown and tickers > a light updated > a light Bounce leav
 exports[`listeners, teardown and tickers > a light updated > a light Bounce leaves out, its shadow settings changed 1`] = `
 {
   "later": [
+    "perception refreshLighting,refreshVision",
     "destroy penumbra-bounce-simple",
     "destroy penumbra-bounce-simple-see",
     "add penumbra-bounce-simple to Node",
@@ -761,7 +762,6 @@ exports[`listeners, teardown and tickers > a light updated > a light Bounce leav
     "perception refreshVision",
   ],
   "now": [
-    "perception initializeLighting,refreshLighting,refreshVision",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -770,6 +770,7 @@ exports[`listeners, teardown and tickers > a light updated > a light Bounce leav
 exports[`listeners, teardown and tickers > a light updated > a light Bounce leaves out, its shadow settings removed 1`] = `
 {
   "later": [
+    "perception refreshLighting,refreshVision",
     "destroy penumbra-bounce-simple",
     "destroy penumbra-bounce-simple-see",
     "add penumbra-bounce-simple to Node",
@@ -777,7 +778,6 @@ exports[`listeners, teardown and tickers > a light updated > a light Bounce leav
     "perception refreshVision",
   ],
   "now": [
-    "perception initializeLighting,refreshLighting,refreshVision",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -819,9 +819,9 @@ exports[`listeners, teardown and tickers > a light updated > a spotlight's beam 
   ],
   "now": [
     "initializeLightSource spot",
+    "perception refreshLighting,refreshVision",
     "add Chain to AmbientLight",
     "renderFlags spot refresh",
-    "perception refreshLighting,refreshVision",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -838,9 +838,9 @@ exports[`listeners, teardown and tickers > a light updated > a spotlight's setti
   ],
   "now": [
     "initializeLightSource spot",
+    "perception refreshLighting,refreshVision",
     "add Chain to AmbientLight",
     "renderFlags spot refresh",
-    "perception refreshLighting,refreshVision",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -975,6 +975,8 @@ exports[`listeners, teardown and tickers > a light updated > its gobo's image ch
 exports[`listeners, teardown and tickers > a light updated > its shadow settings changed 1`] = `
 {
   "later": [
+    "source rebuilt AmbientLight.point",
+    "perception refreshLighting,refreshVision",
     "destroy penumbra-bounce-simple",
     "destroy penumbra-bounce-simple-see",
     "add penumbra-bounce-simple to Node",
@@ -982,7 +984,6 @@ exports[`listeners, teardown and tickers > a light updated > its shadow settings
     "perception refreshVision",
   ],
   "now": [
-    "perception initializeLighting,refreshLighting,refreshVision",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -991,6 +992,8 @@ exports[`listeners, teardown and tickers > a light updated > its shadow settings
 exports[`listeners, teardown and tickers > a light updated > its shadow settings removed 1`] = `
 {
   "later": [
+    "source rebuilt AmbientLight.point",
+    "perception refreshLighting,refreshVision",
     "destroy penumbra-bounce-simple",
     "destroy penumbra-bounce-simple-see",
     "add penumbra-bounce-simple to Node",
@@ -998,7 +1001,6 @@ exports[`listeners, teardown and tickers > a light updated > its shadow settings
     "perception refreshVision",
   ],
   "now": [
-    "perception initializeLighting,refreshLighting,refreshVision",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -1654,15 +1656,14 @@ exports[`listeners, teardown and tickers > tokens > a token moved, and its shado
   },
   {
     "later": [
+      "perception refreshLighting,refreshVision",
       "destroy penumbra-bounce-simple",
       "destroy penumbra-bounce-simple-see",
       "add penumbra-bounce-simple to Node",
       "add Companion to Node at 0",
       "perception refreshVision",
     ],
-    "now": [
-      "perception initializeLighting,refreshLighting,refreshVision",
-    ],
+    "now": [],
   },
 ]
 `;

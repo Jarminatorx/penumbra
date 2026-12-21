@@ -58,7 +58,7 @@ import { patchedShader } from "../../host/shader-patch.js";
 import { wrapPath } from "../../host/wrap.js";
 import { onShapesFinished } from "../../light/shape-finish.js";
 import { provideMaskService } from "../../light/mask-service.js";
-import { preview, reinit, schedulePreviewRefresh, onSettingsInput, sheetPreview, previewOff, refreshLights, lightConfig, shouldSoften } from "./config.js";
+import { preview, reinit, schedulePreviewRefresh, onSettingsInput, sheetPreview, previewOff, refreshLight, refreshLights, lightConfig, shouldSoften } from "./config.js";
 import { lightTest, eyeAt, lowWallHides, lowShadowTest, patchDetection, finishShapes } from "./detection.js";
 import { diagnose, perfReading, perfReport, resetPerf } from "./diagnose.js";
 import { cancelViewRefit, scheduleViewRefit, fail, updateMask, installMaskDraws, startMaskDraws, stopMaskDraws, flushDraws, sweepHandover, releaseMask, onMaskUpdated, onMaskDrawn, onMaskReleased } from "./mask.js";
@@ -210,7 +210,7 @@ function installHooks() {
   // Flag-only updates don't re-initialize lights on their own.
   for (const hook of ["updateAmbientLight", "updateToken"]) {
     onLightEvent(hook, "softShadows.settings", (doc, changes) => {
-      if (flagChanged(changes, FLAGS.shadows)) refreshLights();
+      if (flagChanged(changes, FLAGS.shadows)) refreshLight(doc);
     });
   }
 
