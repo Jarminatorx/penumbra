@@ -41,7 +41,8 @@ export function perfSections({ frames, softShadows, failures }) {
       rows: [
         [L("MaskDraws"), F("PerSecond", { n: rate(masks.drawnPerSec) })],
         [L("MaskDeferred"), F("PerSecond", { n: rate(masks.deferredPerSec) })],
-        [L("MaskMemory"), F("MemoryValue", { mb: megabytes(masks.bytes), lights: masks.lights, largest: masks.largest })],
+        [L("MaskMemory"), F("MemoryValue", { mb: megabytes(masks.bytes), budget: megabytes(masks.budgetBytes), lights: masks.lights, largest: masks.largest })],
+        [L("MaskDensity"), masks.texelFactor > 1 ? F("DensityCut", { factor: masks.texelFactor.toFixed(2) }) : L("DensityFull")],
         [L("WallCaches"), F("CacheValue", { hits: rate(walls.hitsPerSec), misses: rate(walls.missesPerSec), builds: walls.builds })]
       ]
     });

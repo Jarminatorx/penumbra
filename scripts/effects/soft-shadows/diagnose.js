@@ -7,7 +7,7 @@ import { describeLight } from "../../light/descriptor.js";
 import { preview, lightConfig, storedFlags, lightDocument, shouldSoften } from "./config.js";
 import { polyArea } from "./detection.js";
 import { pendingDraws, updateMask } from "./mask.js";
-import { bulbRadius } from "./spec.js";
+import { bulbRadius, maskBudget } from "./spec.js";
 import { FEATURE, KEY, perf } from "./state.js";
 import { visionPatched } from "./vision.js";
 import { wallCaches } from "./walls.js";
@@ -65,7 +65,7 @@ export function perfReading() {
     largest = Math.max(largest, st.rt.width, st.rt.height);
   }
   const reading = {
-    masks: { drawnPerSec: perf.draws / secs, deferredPerSec: perf.deferred / secs, unchangedPerSec: perf.unchanged / secs, lights, bytes, largest },
+    masks: { drawnPerSec: perf.draws / secs, deferredPerSec: perf.deferred / secs, unchangedPerSec: perf.unchanged / secs, lights, bytes, largest, budgetBytes: maskBudget().bytes, wantedBytes: maskBudget().wanted, texelFactor: maskBudget().factor },
     walls: { hitsPerSec: (perf.hits + perf.keyHits) / secs, missesPerSec: perf.misses / secs, builds: perf.builds + perf.dynBuilds }
   };
   resetPerf();

@@ -77,7 +77,8 @@ test('frame cost in the hall of 40 lamps with mist: at rest, panning and zooming
     return {
       mean: round(times.reduce((sum, ms) => sum + ms, 0) / times.length), median: round(times[times.length >> 1]), p95: round(times[Math.floor(times.length * 0.95)]),
       maskDraws: Math.round(masks.drawnPerSec * seconds), maskDrawsDeferred: Math.round(masks.deferredPerSec * seconds),
-      maskMB: Math.round(held.bytes / 2 ** 20 * 10) / 10, largestMask: held.largest
+      maskMB: Math.round(held.bytes / 2 ** 20 * 10) / 10, largestMask: held.largest,
+      wantedMB: Math.round(held.wantedBytes / 2 ** 20 * 10) / 10, texelFactor: Math.round(held.texelFactor * 100) / 100
     };
   }, [FRAMES, HALL, move]);
 

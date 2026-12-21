@@ -1,4 +1,4 @@
-import { MIN_TEXEL } from "../../core/soft-geometry.js";
+import { MIN_TEXEL, texelFactor } from "../../core/soft-geometry.js";
 import { sourceRadius } from "../../host/lights.js";
 import { lightHeights } from "../../host/heights.js";
 import { quality } from "../../host/quality.js";
@@ -47,10 +47,41 @@ export function softSpec(source) {
  */
 const MAX_TEXEL = 8;
 function zoomTexel(rect) {
+  return Math.min(MAX_TEXEL, viewTexel(rect) * maskBudget().factor);
+}
+
+function viewTexel(rect) {
   const base = quality().maskTexel ?? 1, v = viewRect(VIEW_MARGIN);
   if (!v) return base;
   const onScreen = Math.min(MAX_TEXEL, Math.max(MIN_TEXEL, base / v.zoom));
   return intersect(rect, v) ? onScreen : Math.max(base, onScreen);
+}
+
+const BYTES_A_TEXEL = 4;
+const BUDGET_EVERY_MS = 250;
+let budget = { at: -Infinity, bytes: 0, wanted: 0, factor: 1 };
+
+/**
+ * The quality's budget for every lamp's and spotlight's mask together, what they would take at the density the view
+ * asks, and the factor their texels grow by to fit: `{ bytes, wanted, factor }`. Worked out at most four times a
+ * second. A mask that follows the view (a directional light's) stands outside it: maxTexels alone bounds it. A mask
+ * is redrawn once its texel is ZOOM_SLACK off, so the masks can stand over the budget by that slack.
+ */
+export function maskBudget() {
+  const now = performance.now();
+  if (now - budget.at < BUDGET_EVERY_MS) return budget;
+  const bytes = quality().maskBudgetMB * 2 ** 20;
+  let wanted = 0;
+  for (const source of canvas.effects.lightSources.values()) {
+    const st = source[KEY];
+    if (!st?.on || !st.spec || st.spec.followView) continue;
+    const [, , w, h] = st.spec.rect;
+    const texel = Math.max(viewTexel(st.spec.rect), Math.max(w, h) / st.spec.maxTexels);
+    // A lamp with moving walls keeps a static copy of its mask beside it.
+    wanted += (w / texel) * (h / texel) * BYTES_A_TEXEL * (st.baseRt ? 2 : 1);
+  }
+  budget = { at: now, bytes, wanted, factor: texelFactor(wanted, bytes) };
+  return budget;
 }
 
 /** Whether a mask's texel is more than ZOOM_SLACK from the one the present view asks of it. */

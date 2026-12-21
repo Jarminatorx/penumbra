@@ -480,6 +480,8 @@ Recorded 2026-12-20 at `c1422c4`; part 3e added at `836a7a1`; step 7 added 2026-
 
   At 2× the door lamp's mask is 1216 × 1216 at 1 px a texel, two screen px, which is the look zoom 1 always had; the steps on the jamb's edge are gone in the screenshot. Panning at 2× now redraws the lamps that come into view (60 draws in 300 frames, 7.97 → 8.60 ms). While the zoom swings up to 4× the masks reach 89 MB.
 
+- The mask budget (2026-12-21). `quality().maskBudgetMB` is 32, 32, 64, 64 and 128 MB for Quality 1 to 5. `maskBudget()` in `effects/soft-shadows/spec.js` sums what the lamps' masks would take at the density the view asks (4 bytes a texel, 8 for a lamp that keeps a static copy) and `texelFactor` (`core/soft-geometry.js`) grows every texel by the root of the excess. A mask is redrawn once its texel is 1.3× off, so the masks can stand over the budget by that slack. In the check scene at Quality 4: 64 MB at 2× with the factor at 1; 64 MB while the zoom swings to 4×, where it reached 89 MB; 70 MB at 4× with the factor at 1.19. Frame cost with the budget is not measured: the machine's load average was 23 during those runs and every phase read 3 ms high. Open: the static copy for lamps that need none, and a two-channel mask format; each would halve a lamp's cost.
+
 The order from here: step 9 onward as tabled, after the ruling on step 8's drift list. Part 3c lands when Wall Profile offers the name it needs.
 
 | Part | Work | State |

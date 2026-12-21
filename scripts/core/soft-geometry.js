@@ -58,6 +58,11 @@ const cross = (ax, ay, bx, by) => ax * by - ay * bx;
  */
 export const MIN_TEXEL = 0.25;
 
+/** The factor every mask's texel grows by so that masks wanting `wanted` bytes fit `budget` bytes. 1 while they fit. */
+export function texelFactor(wanted, budget) {
+  return wanted > budget ? Math.sqrt(wanted / budget) : 1;
+}
+
 export function stableMaskRect(want, maxTexels, prevSize, minSize = 1) {
   const [x, y, w, h] = want;
   const side = Math.max(w, h, 1);

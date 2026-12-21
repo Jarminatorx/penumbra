@@ -2,7 +2,7 @@
 // of a sampled light disc, on scenes built to stress the hard cases.
 import { describe, expect, test } from "vitest";
 import {
-  buildWallGraph, locateLight, maskVisibility, litShare, bruteVisibility, segmentOcclusion, pointInPolygon, stableMaskRect
+  buildWallGraph, locateLight, maskVisibility, litShare, bruteVisibility, segmentOcclusion, pointInPolygon, stableMaskRect, texelFactor
 } from "../../scripts/core/soft-geometry.js";
 import { scenes, box, directional } from "../soft-scenes.mjs";
 import { parallelLitPolygon } from "../../scripts/core/directional-geometry.js";
@@ -353,4 +353,17 @@ describe("directional lights: angular size ~0 mask matches the hard shape", () =
       expect(bad, `${bad} points more than 1 px off an edge disagree, worst ${worst.toFixed(1)} px`).toBe(0);
     });
   }
+});
+
+describe("the mask budget's texel factor", () => {
+  const MB = 2 ** 20;
+  test("masks that fit keep their texels", () => {
+    expect(texelFactor(30 * MB, 64 * MB)).toBe(1);
+    expect(texelFactor(64 * MB, 64 * MB)).toBe(1);
+  });
+  test("masks over the budget grow their texels by the root of the excess, which brings their bytes to the budget", () => {
+    const factor = texelFactor(256 * MB, 64 * MB);
+    expect(factor).toBe(2);
+    expect(256 * MB / factor ** 2).toBe(64 * MB);
+  });
 });

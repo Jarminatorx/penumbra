@@ -21,7 +21,7 @@ const frames = {
   ]
 };
 const softShadows = {
-  masks: { drawnPerSec: 12.34, deferredPerSec: 0, unchangedPerSec: 3, lights: 40, bytes: 64 * 2 ** 20, largest: 1920 },
+  masks: { drawnPerSec: 12.34, deferredPerSec: 0, unchangedPerSec: 3, lights: 40, bytes: 48 * 2 ** 20, largest: 1920, budgetBytes: 64 * 2 ** 20, texelFactor: 1 },
   walls: { hitsPerSec: 80.04, missesPerSec: 0.5, builds: 3 }
 };
 const section = (sections, title) => sections.find(s => s.title === title);
@@ -47,9 +47,14 @@ describe("the performance panel's sections", () => {
     expect(section(sections, "Soft shadow masks").rows).toEqual([
       ["Masks drawn", "12.3 a second"],
       ["Draws put off to the next frame", "0 a second"],
-      ["Mask textures", "64.0 MB for 40 lights, the largest 1920 px a side"],
+      ["Mask textures", "48.0 MB of a 64.0 MB budget, for 40 lights, the largest 1920 px a side"],
+      ["Mask density", "As Quality sets it"],
       ["Wall caches", "80.0 hits and 0.5 misses a second, 3 built"]
     ]);
+  });
+  test("masks over the budget show the factor their texels grew by", () => {
+    const over = { ...softShadows, masks: { ...softShadows.masks, texelFactor: 1.414 } };
+    expect(section(perfSections({ frames, softShadows: over, failures: 0 }), "Soft shadow masks").rows[3]).toEqual(["Mask density", "Texels 1.41× larger, to fit the budget"]);
   });
   test("no failures reads None; some give the count and where to look", () => {
     expect(section(sections, "Failures").rows).toEqual([["Reported this session", "None"]]);
