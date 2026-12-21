@@ -2,7 +2,7 @@
 import { createRequire } from "node:module";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { modulesWith, wallProfileStub } from "./wall-profile-stub.js";
-import { describeLight, kindState } from "../../scripts/light/descriptor.js";
+import { describeLight, kindState, setKindState } from "../../scripts/light/descriptor.js";
 import { running } from "../../scripts/host/settings.js";
 import { maskService, provideMaskService } from "../../scripts/light/mask-service.js";
 import { installShapeFinish } from "../../scripts/light/shape-finish.js";
@@ -517,6 +517,15 @@ export function lightReaderTests(mode = "on") {
 
   describe("Volumetrics", () => {
     const kindOf = k => (k === "elevated" ? "point" : k);
+    test("a directional light or spotlight the descriptor cannot aim draws no air", () => {
+      for (const k of ["directional", "spot"]) {
+        const kept = kindState(lights[k], k);
+        setKindState(lights[k], k, null);
+        try { expect(volumesX.lightData(lights[k], k), k).toBeNull(); }
+        finally { setKindState(lights[k], k, kept); }
+        expect(volumesX.lightData(lights[k], k), k).not.toBeNull();
+      }
+    });
     test("the data each light's volume is built from", () => {
       expect(each((s, l, k) => {
         const d = volumesX.lightData(l, kindOf(k));

@@ -49,7 +49,7 @@ export function grownPolys(polys, by, Clipper) {
 
 /**
  * Triangles for the mesh: entries [{ polys, lift, tint: [r, g, b], fade: [x, y, r, from] (r 0: none), near (1: fades
- * with distance from lit ground), see (1: counts for what players see) }] → typed arrays, and each entry's vertex
+ * with distance from lit ground) }] → typed arrays, and each entry's vertex
  * range ({ start, count }, for easing its lift without rebuilding). triangulate: earcut(flat, holeIndices).
  * grow (px): each entry's polygons grown (the seeing mesh, SEE_GROW), by the Clipper passed in.
  */
@@ -67,7 +67,7 @@ export function simpleBuffers(entries, triangulate, { grow = 0, Clipper = null }
         tint.push(...e.tint);
         lift.push(e.lift);
         fade.push(...f4);
-        flags.push(e.near > 0 ? e.near : 0, e.see === false ? 0 : 1, e.areaId ? ((e.areaId - 1) % 255) + 1 : 0, e.tile ?? 0);
+        flags.push(e.near > 0 ? e.near : 0, 0, e.areaId ? ((e.areaId - 1) % 255) + 1 : 0, e.tile ?? 0);
         own.push(...o4); cap.push(c1);
       }
       for (const t of tri) index.push(base + t);
@@ -313,7 +313,7 @@ float simpleLift() {
   return b;
 }
 void main() {
-  float b = simpleLift() * vFlags.y;
+  float b = simpleLift();
   // Fully seen until the lift is almost nothing (0.51.5: from 1/8 before; Foundry's fog ends where seeing does, a
   // hard, blobby edge in dim shade): the shade has faded to black by the time the fog takes over.
   gl_FragColor = vec4(clamp(b * 40.0, 0.0, 1.0), 0.0, 0.0, 1.0);

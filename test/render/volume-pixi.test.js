@@ -107,6 +107,7 @@ const run = page => page.evaluate(async () => {
 
   const shared = await pageImport("http://test/scripts/shared.js");
   const V = await pageImport("http://test/scripts/volumes.js");
+  const { airColor } = await pageImport("http://test/scripts/core/light-color.js");
   shared.registerGeneralSettings();
   V.registerSettings();
   V.init();
@@ -121,8 +122,8 @@ const run = page => page.evaluate(async () => {
   // 0.50.12: the air's colour as Foundry treats a light's colour: black or none untinted; Color Intensity tints, never dims.
   {
     const blue = [0, 0.48, 1];
-    r.air = { none: V.airColor(null, 0.5), black: V.airColor([0, 0, 0], 0.5), blackFull: V.airColor([0, 0, 0], 1),
-      blue05: V.airColor(blue, 0.5), blue1: V.airColor(blue, 1), blue025: V.airColor(blue, 0.25), blue0: V.airColor(blue, 0) };
+    r.air = { none: airColor(null, 0.5), black: airColor([0, 0, 0], 0.5), blackFull: airColor([0, 0, 0], 1),
+      blue05: airColor(blue, 0.5), blue1: airColor(blue, 1), blue025: airColor(blue, 0.25), blue0: airColor(blue, 0) };
   }
 
   Hooks.callAll("canvasReady");

@@ -380,8 +380,7 @@ describe("planned and drawn", () => {
       expect(litOn).toBeTruthy();
       expect(farLit).toBeFalsy();
       expect(litOff).toBeFalsy();
-      flagsOff.forEach((x, i) => { if (i % 4 === 1) expect(x, `flag ${i} with Dim light off`).toBe(1); });
-      flagsOn.forEach((x, i) => { if (i % 4 === 1) expect(x, `flag ${i} with Dim light on`).toBe(1); });
+      expect([...flagsOff]).toEqual(flagsOn);
     });
     test("seen (after the Dim light round)", () => {
       expect(st.see).toBeTruthy();
@@ -533,7 +532,7 @@ describe("planned and drawn", () => {
       });
       test("Brightness scales a light's bounce: none at 0, the default at 0.5, no more than twice it", () => {
         const { brightnessGain } = parts;
-        const at = luminosity => brightnessGain({ config: { luminosity } });
+        const at = luminosity => brightnessGain({ data: { luminosity } });
         expect(at(0)).toBe(0);
         expect(at(0.5)).toBeCloseTo(brightnessGain({}), 6);
         expect(at(0.25)).toBeLessThan(at(0.5));

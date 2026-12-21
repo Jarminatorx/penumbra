@@ -2,20 +2,6 @@
 
 Open questions from restructuring steps 9 and 10, for Mark. `docs/architecture.md` holds what was done, under Progress.
 
-## Ruling needed: five differences in structure
-
-Each is two pieces of code doing one job. None changes what shows on the canvas today. My recommendation follows each.
-
-1. **Two lists of the lights on the canvas.** Bounce and Shadow Tint each walk the canvas's lights and let a light's dragged or previewed copy stand in for it. Shadow Tint's list was copied from Bounce's in 0.52.0 (`5d59fbf`) and the two loops are identical. Recommendation: one function both call.
-2. **Two readers of a light's colour.** Bounce reads the colour number itself; Volumetrics uses Foundry's colour parser and also looks at an open sheet. Both then pass it through `airColor`, which lives in `volumes.js`, so Bounce imports Volumetrics for it (the one new entry on the breach list). Recommendation: move `airColor` to `core/` now, which clears the breach, and leave the two readers until the live-preview work (item 9), since the difference between them is the open sheet.
-3. **Two readers of a light's Brightness.** `host/brightness.js` has `luminosityOf`; Bounce's `brightnessGain` reads the same fields itself. Recommendation: `brightnessGain` calls `luminosityOf`.
-4. **Volumetrics learns a directional light's angle three ways.** It asks the descriptor, then Directional's public API, then the light's own rotation; for a spotlight's target it asks the descriptor, then the light's flag. Bounce asks the descriptor alone and leaves the light out when it has no answer. The API route dates from 0.4.0 (`f2b5648`), before the descriptor existed. Recommendation: Volumetrics asks the descriptor alone, after a test shows what the two fallbacks catch today.
-5. **A dead switch in Bounce's mesh.** Each triangle carries a "players see this" value that has been 1 for every triangle since 0.51.10, when Dim light became a rules-only setting. Recommendation: remove it with step 11's shader work, since the shader reads it.
-
-## Blocking
-
-6. **Panel kit 1.11.0 is unpushed.** The kit's commit `33a3567` and tag `1.11.0` are in the local `panel-kit` checkout, with one later README commit on `main`. A fresh `npm install` in Penumbra fails until they are pushed. May I push the kit?
-
 ## Checks owed by eye in a live browser
 
 None is done. Each needs your leave to open the browser.

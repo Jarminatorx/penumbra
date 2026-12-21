@@ -1,7 +1,6 @@
 {
   "layers": [],
   "parts": [
-    "effects/bounce/emitters.js -> volumes.js",
     "effects/soft-shadows/index.js -> exposure.js"
   ],
   "coreGlobals": [],

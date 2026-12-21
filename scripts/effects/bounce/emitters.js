@@ -2,14 +2,14 @@ import * as geo from "../../core/bounce-geometry.js";
 import { litCells, tintLift } from "../../core/bounce-simple.js";
 import { parallelLitPolygon } from "../../core/directional-geometry.js";
 import { MODULE_ID } from "../../core/ids.js";
-import { brightnessScale } from "../../host/brightness.js";
+import { airColor } from "../../core/light-color.js";
+import { brightnessScale, luminosityOf } from "../../host/brightness.js";
 import { pxPerUnit } from "../../host/canvas.js";
 import { floorOf } from "../../host/heights.js";
 import { emits, isGlobalLight, kindInForce } from "../../host/lights.js";
 import { shinesThrough } from "../../host/occluders.js";
 import { describeLight } from "../../light/descriptor.js";
 import { maskService } from "../../light/mask-service.js";
-import { airColor } from "../../volumes.js";
 import { lightWalls } from "./areas.js";
 import { bounceFlags, kindBounces } from "./config.js";
 import { waitForWalls } from "./scheduling.js";
@@ -23,11 +23,8 @@ export function colorOf(doc) {
   return airColor([(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255], Number(doc?.config?.alpha ?? doc?.light?.alpha ?? 0.5));
 }
 
-/**
- * The lights with a Shadow Tint (0.52.0), on the level being viewed, as emitters { key, kind, doc, source, light,
- * tint }: any light (Bounce on or off for it), its preview winning, as emitters().
- */
-export function tintEmitters() {
+/** One entry per light on the canvas: its preview (a drag, the sheet's live preview) stands in for it. */
+function lightsByKey() {
   const byKey = new Map();
   for (const source of canvas.effects?.lightSources?.values?.() ?? []) {
     if (!source) continue;
@@ -37,8 +34,16 @@ export function tintEmitters() {
     const key = `${doc.documentName}.${doc.id}`;
     if (!byKey.has(key) || light.isPreview) byKey.set(key, { key, doc, source, light });
   }
+  return [...byKey.values()];
+}
+
+/**
+ * The lights with a Shadow Tint (0.52.0), on the level being viewed, as emitters { key, kind, doc, source, light,
+ * tint }: any light (Bounce on or off for it), its preview winning, as emitters().
+ */
+export function tintEmitters() {
   const out = [];
-  for (const e of byKey.values()) {
+  for (const e of lightsByKey()) {
     const { doc, source, light } = e;
     if (!emits(source) || doc.hidden) continue;
     const t = tintLift(maskService().shadowTintOf(source));
@@ -60,18 +65,9 @@ export function tintEmitters() {
  */
 export function emitters() {
   const tokens = kindBounces("token");
-  // One source per light: its preview (a drag, the sheet's live preview) wins, even when the preview says off.
-  const byKey = new Map();
-  for (const source of canvas.effects?.lightSources?.values?.() ?? []) {
-    if (!source) continue;
-    if (isGlobalLight(source)) continue;
-    const light = source.object, doc = light?.document;
-    if (!doc) continue;
-    const key = `${doc.documentName}.${doc.id}`;
-    if (!byKey.has(key) || light.isPreview) byKey.set(key, { key, doc, source, light });
-  }
+  // The preview stands in even when it says Bounce is off.
   const out = [];
-  for (const e of byKey.values()) {
+  for (const e of lightsByKey()) {
     const { doc, source, light } = e;
     if (!emits(source)) continue;
     let kind = null;
@@ -86,8 +82,8 @@ export function emitters() {
 }
 
 /** A light's Brightness (Foundry's Luminosity) as a bounce factor: 0 → none, 0.5 (the default) → 1, 1 → 2. */
-export function brightnessGain(doc) {
-  const lum = Number(doc?.config?.luminosity ?? doc?.light?.luminosity ?? 0.5);
+export function brightnessGain(source) {
+  const lum = Number(luminosityOf(source));
   if (!Number.isFinite(lum)) return brightnessScale(0.5);
   // On Brightness at 0.5's curve too (0.50.11): a light shown dimmer bounces as much less. Without it the fill
   // outshone the light it came from (Brightness at 0.5 below 1), and a mural's light under it was lost.

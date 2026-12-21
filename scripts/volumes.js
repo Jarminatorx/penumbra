@@ -36,6 +36,7 @@
 import { VERTEX, fragmentSource, defaultUniforms } from "./volume-shader.js";
 import { ELEMENTS, FALLOFF, normalizeVolume, isVisible, volumeFrame, intersectRect, sceneAlpha, falloffDistance, beamNorm, tintRGB, fanApex, beamSamples, motesWide, QUALITY, beamWalls } from "./core/volume-geometry.js";
 import { FLAGS } from "./core/flag-schema.js";
+import { airColor } from "./core/light-color.js";
 import { aimOf, borrowKindStates, describeLight } from "./light/descriptor.js";
 import { maskService } from "./light/mask-service.js";
 import { flagChanged, flagField, readFlag } from "./host/flags.js";
@@ -138,16 +139,6 @@ function alphaOf(doc) {
   return Number.isFinite(Number(live)) && live !== "" && live !== undefined ? Number(live) : Number(doc?.config?.alpha ?? 0.5);
 }
 
-/**
- * The air's colour, [r, g, b] 0–1 (0.50.12). As Foundry treats a light's colour: no colour or black is untinted
- * (white light); Color Intensity is how strongly it tints, not how bright: at 0.5 (the default) and above the full
- * colour, below it mixed towards white. Black used to make the air black (gone), and Intensity scaled its brightness.
- */
-export function airColor(rgb, alpha = 0.5) {
-  if (!rgb || Math.max(rgb[0], rgb[1], rgb[2]) < 1 / 255) return [1, 1, 1];
-  const k = Math.min(1, Math.max(0, 2 * (Number.isFinite(alpha) ? alpha : 0.5)));
-  return rgb.map(v => 1 + (v - 1) * k);
-}
 function colorOf(doc) { return airColor(rawColorOf(doc), alphaOf(doc)); }
 
 const AIR_INTENSITY = 1;
@@ -307,14 +298,14 @@ function lightData(light, kind) {
   const sr = d.sceneRect;
   if (kind === "directional") {
     // Penumbra keeps the direction it last built the shape for (orbiting lights included).
-    const rotation = aimOf(light).direction?.rotation
-      ?? game.modules.get(MODULE_ID)?.api?.directional?.getRotation?.(light)
-      ?? doc.rotation;
+    const direction = aimOf(light).direction;
+    if (!direction) return null;
+    const rotation = direction.rotation;
     return { rotation, sceneRect: [sr.x, sr.y, sr.width, sr.height], shape, icon: [Number(doc.x) || 0, Number(doc.y) || 0] };
   }
   if (kind === "spot") {
     const aim = aimOf(light).beam;
-    const t = aim?.target ?? canvas.scene?.lights?.get(readFlag(doc, FLAGS.spot)?.targetId);
+    const t = aim?.target;
     if (!t) return null;
     // The cone from the light's current position to its target (so it follows a drag even
     // before the spotlight re-aims); height and angles from the spot geometry. The pool

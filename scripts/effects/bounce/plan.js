@@ -42,7 +42,7 @@ export function rebuildSimple() {
     try {
       const cfg = e.kind === "token" ? sceneLook() : bounceFlags(e.doc);
       const strength = strengthCurve(num(cfg.strength, FLAGS.bounce.defaults.strength));
-      const gain = brightnessGain(e.doc);
+      const gain = brightnessGain(e.source);
       if (!(strength > 0 && gain > 0)) continue;
       const tint = goboTint(e.doc);
       const color = colorOf(e.doc).map((v, i) => v * tint[i]);
