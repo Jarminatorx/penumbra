@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- The performance panel shows each frame's cost against 60 fps' 16.7 ms: the mean, the 95th percentile and the worst over the last second, the share of the budget used, and the count of frames over it. The cost runs from a frame's start to the end of Foundry's render and leaves out what the GPU does afterwards.
 - **Changing one light's shadow settings rebuilds that light alone.** Soft Shadows had Foundry rebuild every light in the scene whenever one light's shadow settings changed, as each step of a slider on the light's sheet does. It now rebuilds that light's own sources, at the same point in the next frame. In the hall of 40 lamps, a frame in which one lamp's bulb size changes costs 33 ms where it cost 99 ms. A light whose spotlight and directional settings change in one update is rebuilt once.
 - A scene change clears what Motion, Follow and Bounce kept about the scene before, and ends an interaction that was under way. A light sheet dragged at the moment of the change left the next scene drawing at the cheaper interaction quality until its timer ran.
 - A moving gobo and the tidy of a dragged light's copy now run inside the canvas's own frame, ahead of its render. They ran on PIXI's shared ticker, which Foundry's canvas does not use, so nothing ordered them against the frame they were meant to precede.

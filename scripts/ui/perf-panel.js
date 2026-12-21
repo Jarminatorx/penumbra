@@ -1,8 +1,7 @@
 import { MODULE_ID } from "../core/ids.js";
-import { frameReading, measureFrames } from "../host/schedule.js";
+import { FRAME_MS, frameReading, measureFrames } from "../host/schedule.js";
 
 const REFRESH_MS = 1000;
-const FRAME_BUDGET_MS = 1000 / 60;
 
 const ms = value => (value === null || value === undefined ? "–" : value < 0.005 ? "0" : value.toFixed(2));
 const rate = value => (value < 0.05 ? "0" : value.toFixed(1));
@@ -18,13 +17,15 @@ const escapeHtml = text => String(text).replace(/[&<>"']/g, c => `&#${c.charCode
  */
 export function perfSections({ frames, softShadows, failures }) {
   const sections = [];
-  const interval = frames?.interval;
+  const interval = frames?.interval, cost = frames?.cost;
   const script = interval ? frames.work.reduce((sum, work) => sum + work.msPerFrame, 0) : null;
   sections.push({
     title: L("Frame"), note: L("FrameNote"),
     rows: [
       [L("Interval"), interval ? F("IntervalValue", { mean: ms(interval.mean), p95: ms(interval.p95), worst: ms(interval.worst) }) : L("NoFrames")],
-      [L("Rate"), interval ? F("RateValue", { fps: (1000 / interval.mean).toFixed(0), budget: FRAME_BUDGET_MS.toFixed(1) }) : "–"],
+      [L("Rate"), interval ? F("RateValue", { fps: (1000 / interval.mean).toFixed(0), budget: FRAME_MS.toFixed(1) }) : "–"],
+      [L("Cost"), cost ? F("IntervalValue", { mean: ms(cost.mean), p95: ms(cost.p95), worst: ms(cost.worst) }) : "–"],
+      [L("Budget"), cost ? F("BudgetValue", { share: (100 * cost.mean / FRAME_MS).toFixed(0), budget: FRAME_MS.toFixed(1), over: cost.over, frames: cost.frames }) : "–"],
       [L("Script"), interval ? F("ScriptValue", { ms: ms(script), share: (100 * script / interval.mean).toFixed(0) }) : "–"]
     ]
   });

@@ -209,7 +209,8 @@ describe("frame budgets and the report", () => {
     expect(Object.fromEntries(Object.entries(slots).map(([name, slot]) => [name, `${slot.priority}: ${slot.tasks.filter(task => task.running).map(task => task.id).join(", ")}`]))).toEqual({
       early: "25: ",
       update: "0: sweep, air",
-      draw: "-24: masks, exposure"
+      draw: "-24: masks, exposure",
+      end: "-26: "
     });
     expect(waiting).toEqual(["overlay"]);
     expect(delayed).toEqual([{ id: "refit", inMs: 100 }]);
@@ -232,6 +233,7 @@ describe("measuring", () => {
     const reading = frameReading();
     expect(reading.frames).toBe(3);
     expect(reading.interval).toEqual({ mean: 19, p95: 19, worst: 19 });
+    expect(reading.cost).toEqual({ mean: 3.5, p95: 5, worst: 5, frames: 4, over: 0 });
     const work = Object.fromEntries(reading.work.map(entry => [entry.id, entry]));
     expect(work.slow).toEqual({ id: "slow", slot: "update", msPerFrame: 4, msPerRun: 3, worst: 3, runs: 4 });
     expect(work.spike).toEqual({ id: "spike", slot: null, msPerFrame: 2 / 3, msPerRun: 2, worst: 2, runs: 1 });
@@ -245,8 +247,16 @@ describe("measuring", () => {
     expect(reading.work.find(entry => entry.id === "slow").runs).toBe(1);
     expect(reading.work.some(entry => entry.id === "spike")).toBe(false);
   });
-  test("a reading with no frame in it has no interval", () => {
-    expect(frameReading()).toMatchObject({ frames: 0, interval: null, work: [] });
+  test("a reading with no frame in it has no interval and no cost", () => {
+    expect(frameReading()).toMatchObject({ frames: 0, interval: null, cost: null, work: [] });
+  });
+  test("a frame's cost runs from its start to after the render, and a frame over 60 fps' 16.7 ms is counted", () => {
+    const render = { fn: () => { vi.advanceTimersByTime(20); }, priority: -25 };
+    canvasTicker.callbacks.push(render);
+    frame();
+    canvasTicker.callbacks.splice(canvasTicker.callbacks.indexOf(render), 1);
+    frame();
+    expect(frameReading().cost).toEqual({ mean: 13, p95: 23, worst: 23, frames: 2, over: 1 });
   });
   test("delayed work is timed under its id", () => {
     later("plan", 0, () => { vi.advanceTimersByTime(5); });

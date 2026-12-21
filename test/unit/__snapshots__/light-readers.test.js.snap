@@ -1538,6 +1538,11 @@ exports[`listeners, teardown and tickers > tickers > the slots, and the work reg
     "priority": 25,
     "tasks": [],
   },
+  "end": {
+    "attached": false,
+    "priority": -26,
+    "tasks": [],
+  },
   "update": {
     "attached": true,
     "priority": 0,

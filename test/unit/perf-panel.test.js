@@ -14,6 +14,7 @@ const { perfSections } = await import("../../scripts/ui/perf-panel.js");
 const frames = {
   ms: 1000, frames: 60,
   interval: { mean: 16.7, p95: 18.25, worst: 33.4 },
+  cost: { mean: 8.34, p95: 9.6, worst: 21.5, frames: 60, over: 1 },
   work: [
     { id: "volumes.air", slot: "update", msPerFrame: 0.8, msPerRun: 0.8, worst: 1.9, runs: 60 },
     { id: "softShadows.masks", slot: "draw", msPerFrame: 2.5, msPerRun: 2.5, worst: 6.1, runs: 60 },
@@ -33,6 +34,8 @@ describe("the performance panel's sections", () => {
     expect(section(sections, "Frame").rows).toEqual([
       ["Frame interval", "16.70 ms mean, 18.25 ms 95th, 33.40 ms worst"],
       ["Frame rate", "60 fps (60 fps is 16.7 ms a frame)"],
+      ["Frame cost", "8.34 ms mean, 9.60 ms 95th, 21.50 ms worst"],
+      ["Against the budget", "50% of 16.7 ms; 1 of 60 frames over"],
       ["Penumbra's script", "3.50 ms a frame, 21% of the interval"]
     ]);
   });
@@ -64,8 +67,8 @@ describe("the performance panel's sections", () => {
     expect(section(perfSections({ frames, softShadows: null, failures: 0 }), "Soft shadow masks")).toBeUndefined();
   });
   test("a second with no frame drawn says so and shows no figures", () => {
-    const idle = perfSections({ frames: { ms: 1000, frames: 0, interval: null, work: [] }, softShadows: null, failures: 0 });
-    expect(section(idle, "Frame").rows.map(row => row[1])).toEqual(["No frame was drawn", "–", "–"]);
+    const idle = perfSections({ frames: { ms: 1000, frames: 0, interval: null, cost: null, work: [] }, softShadows: null, failures: 0 });
+    expect(section(idle, "Frame").rows.map(row => row[1])).toEqual(["No frame was drawn", "–", "–", "–", "–"]);
     expect(section(idle, "Penumbra's work in a frame").rows).toEqual([]);
   });
   test("every string the panel uses is in the language file", () => {

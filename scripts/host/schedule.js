@@ -14,11 +14,17 @@ const HIGH = 25, NORMAL = 0, LOW = -25;
 const SLOTS = {
   early: { priority: HIGH, tasks: [], attached: false },
   update: { priority: NORMAL, tasks: [], attached: false },
-  draw: { priority: LOW + 1, tasks: [], attached: false }
+  draw: { priority: LOW + 1, tasks: [], attached: false },
+  // After Foundry's render (LOW): holds no work, and marks the end of a measured frame.
+  end: { priority: LOW - 1, tasks: [], attached: false }
 };
 for (const slot of Object.values(SLOTS)) slot.run = () => { runSlot(slot); };
 SLOTS.early.first = runDue;
 SLOTS.update.last = runOnce;
+SLOTS.end.first = () => { if (measure) recordFrameEnd(); };
+
+/** One frame at 60 fps, ms: what a frame's cost is held against. */
+export const FRAME_MS = 1000 / 60;
 
 const delayed = new Set();
 const once = new Map();
@@ -64,7 +70,7 @@ function guarded(id, fn) {
 
 // Null while nobody measures, so a frame pays for no clock reads.
 let measure = null;
-const newMeasure = now => ({ since: now, lastFrame: null, intervals: [], runs: new Map() });
+const newMeasure = now => ({ since: now, lastFrame: null, intervals: [], costs: [], runs: new Map() });
 
 function recordRun(id, ms) {
   let run = measure.runs.get(id);
@@ -80,28 +86,40 @@ function recordFrame() {
   measure.lastFrame = now;
 }
 
-/** Starts or stops the timing of each frame and of each piece of work in it. Measuring keeps the early slot on the ticker. */
+// A frame that began before measuring did has no start to count from.
+function recordFrameEnd() {
+  if (measure.lastFrame !== null) measure.costs.push(performance.now() - measure.lastFrame);
+}
+
+/** Starts or stops the timing of each frame and of each piece of work in it. Measuring keeps the early and end slots on the ticker. */
 export function measureFrames(on) {
   measure = on ? newMeasure(performance.now()) : null;
-  if (on) want(SLOTS.early);
+  if (on) { want(SLOTS.early); want(SLOTS.end); }
+}
+
+function summary(values) {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b), n = sorted.length;
+  return { mean: sorted.reduce((sum, ms) => sum + ms, 0) / n, p95: sorted[Math.min(n - 1, Math.floor(n * 0.95))], worst: sorted[n - 1] };
 }
 
 const slotOf = id => Object.keys(SLOTS).find(name => SLOTS[name].tasks.some(task => task.id === id)) ?? null;
 
 /**
  * What was measured since the last reading, then a fresh start: the time from one frame's start to the next (ms),
- * and for each piece of work that ran its script time: ms a frame, its worst run and its runs. Script time leaves
+ * each frame's cost (from its start to the end of Foundry's render, with the count of frames over FRAME_MS), and for
+ * each piece of work that ran its script time: ms a frame, its worst run and its runs. Cost and script time leave
  * out what the GPU then does with the draw calls; that shows only in the frame interval. Null while nothing measures.
  */
 export function frameReading() {
   if (!measure) return null;
   const now = performance.now();
-  const { since, intervals, runs } = measure;
-  const sorted = [...intervals].sort((a, b) => a - b), frames = intervals.length;
-  const total = sorted.reduce((sum, ms) => sum + ms, 0);
+  const { since, intervals, costs, runs } = measure;
+  const frames = intervals.length, cost = summary(costs);
   const reading = {
     ms: now - since, frames,
-    interval: frames ? { mean: total / frames, p95: sorted[Math.min(frames - 1, Math.floor(frames * 0.95))], worst: sorted[frames - 1] } : null,
+    interval: summary(intervals),
+    cost: cost && { ...cost, frames: costs.length, over: costs.filter(ms => ms > FRAME_MS).length },
     work: [...runs].map(([id, run]) => ({ id, slot: slotOf(id), msPerFrame: frames ? run.ms / frames : null, msPerRun: run.ms / run.runs, worst: run.worst, runs: run.runs }))
   };
   measure = { ...newMeasure(now), lastFrame: measure.lastFrame };
