@@ -714,7 +714,13 @@ exports[`listeners, teardown and tickers > a light updated > a light Bounce leav
 
 exports[`listeners, teardown and tickers > a light updated > a light Bounce leaves out, its Bounce settings removed 1`] = `
 {
-  "later": [],
+  "later": [
+    "destroy penumbra-bounce-simple",
+    "destroy penumbra-bounce-simple-see",
+    "add penumbra-bounce-simple to Node",
+    "add Companion to Node at 0",
+    "perception refreshVision",
+  ],
   "now": [
     "setTimeout 0 from motion.js",
     "Volumetrics looks its lights over next frame",
@@ -771,8 +777,15 @@ exports[`listeners, teardown and tickers > a light updated > a light Bounce leav
 
 exports[`listeners, teardown and tickers > a light updated > a light Bounce leaves out, its shadow settings removed 1`] = `
 {
-  "later": [],
+  "later": [
+    "destroy penumbra-bounce-simple",
+    "destroy penumbra-bounce-simple-see",
+    "add penumbra-bounce-simple to Node",
+    "add Companion to Node at 0",
+    "perception refreshVision",
+  ],
   "now": [
+    "perception initializeLighting,refreshLighting,refreshVision",
     "setTimeout 0 from motion.js",
     "Volumetrics looks its lights over next frame",
   ],
@@ -1007,6 +1020,7 @@ exports[`listeners, teardown and tickers > a light updated > its shadow settings
     "perception refreshVision",
   ],
   "now": [
+    "perception initializeLighting,refreshLighting,refreshVision",
     "setTimeout 0 from motion.js",
     "Volumetrics looks its lights over next frame",
   ],

@@ -38,7 +38,7 @@ import { ELEMENTS, FALLOFF, normalizeVolume, isVisible, volumeFrame, intersectRe
 import { FLAGS } from "./core/flag-schema.js";
 import { describeLight, kindState, setKindState } from "./light/descriptor.js";
 import { maskService } from "./light/mask-service.js";
-import { clearFlag, flagField, flagPrefix, readFlag, writeFlag } from "./host/flags.js";
+import { clearFlag, flagChanged, flagField, flagPrefix, readFlag, writeFlag } from "./host/flags.js";
 import { MODULE_ID, lightKind, kindInForce, emits, sourceRadius, pxPerUnit, quality, qualityLevel, debugOn, previewedSetting, liveSwitch, viewTransform, errorOnce } from "./shared.js";
 import { tokenHeight } from "./host/heights.js";
 import { occluders } from "./host/occluders.js";
@@ -1410,8 +1410,7 @@ export const isActive = () => active;
 
 /** A saved change to the volume flags replaces any unsaved sheet values for that light. */
 function onLightChange(doc, changes) {
-  const f = changes?.flags;
-  if (f && (readFlag(changes, FLAGS.volumes, { legacy: false }) !== undefined || f[FLAGS.volumes.legacy.id] !== undefined)) overrides.delete(doc.id);
+  if (flagChanged(changes, FLAGS.volumes) || changes?.flags?.[FLAGS.volumes.legacy.id] !== undefined) overrides.delete(doc.id);
 }
 
 /** The feature is on for this world: install everything (called during init). */

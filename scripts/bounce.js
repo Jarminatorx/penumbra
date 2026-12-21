@@ -496,7 +496,7 @@ export function init() {
     const keys = Object.keys(flat).filter(k => k !== "_id");
     const goboKey = flagPrefix(FLAGS.gobo);
     if (keys.length && keys.every(k => k.startsWith(goboKey) && !["image", "path", "strength"].includes(k.slice(goboKey.length)))) return;
-    if (lightKind(doc) === "directional" || bounceFlags(doc).on || flagChanged(changes, FLAGS.bounce, { removal: false }) || flagChanged(changes, FLAGS.shadows, { removal: false })) schedule();
+    if (lightKind(doc) === "directional" || bounceFlags(doc).on || flagChanged(changes, FLAGS.bounce) || flagChanged(changes, FLAGS.shadows)) schedule();
   });
   // Token lights: they move with their token (when the world's "Token lights bounce" is on).
   const tokenLit = t => { const l = t?.document?.light; return !!l && ((Number(l.dim) || 0) > 0 || (Number(l.bright) || 0) > 0); };
@@ -506,11 +506,11 @@ export function init() {
     if ((!tokensOn() || !tokenLit(token)) && !tokenTinted(token)) return;
     if (!flags || flags.refreshPosition || flags.refreshElevation || flags.refreshState) schedule();
   });
-  onLightEvent("updateToken", "bounce.tokens", (doc, changes) => { if ((tokensOn() && doc.light) || flagChanged(changes ?? {}, FLAGS.shadows, { removal: false }) || tokenTinted(doc.object)) schedule(); });
+  onLightEvent("updateToken", "bounce.tokens", (doc, changes) => { if ((tokensOn() && doc.light) || flagChanged(changes ?? {}, FLAGS.shadows) || tokenTinted(doc.object)) schedule(); });
   for (const h of ["createToken", "deleteToken"]) onLightEvent(h, "bounce.tokens", () => { if (tokensOn()) schedule(); });
   // The scene's own bounce settings (its config sheet).
   Hooks.on("updateScene", (scene, changes) => {
-    if (scene === canvas?.scene && flagChanged(changes, FLAGS.bounce, { removal: false })) schedule();
+    if (scene === canvas?.scene && flagChanged(changes, FLAGS.bounce)) schedule();
   });
   // Brightness at 0.5 scales every light's bounce (brightnessGain): planned again, saved or previewed.
   const brightnessKey = key => /general\.brightnessAt$/.test(String(key ?? ""));

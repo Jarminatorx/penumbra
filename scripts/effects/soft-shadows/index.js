@@ -210,7 +210,7 @@ function installHooks() {
   // Flag-only updates don't re-initialize lights on their own.
   for (const hook of ["updateAmbientLight", "updateToken"]) {
     onLightEvent(hook, "softShadows.settings", (doc, changes) => {
-      if (flagChanged(changes, FLAGS.shadows, { removal: false })) refreshLights();
+      if (flagChanged(changes, FLAGS.shadows)) refreshLights();
     });
   }
 

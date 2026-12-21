@@ -94,10 +94,6 @@ describe('updates', () => {
     expect(flagChanged(set, FLAGS.gobo)).toBe(false);
   });
 
-  test('removal: false leaves the removal out', () => {
-    expect(flagChanged(set, FLAGS.bounce, { removal: false })).toBe(true);
-    expect(flagChanged(removed, FLAGS.bounce, { removal: false })).toBe(false);
-  });
 
   test('incomingFlag reads nested and dotted updates', () => {
     expect(incomingFlag(set, FLAGS.bounce)).toEqual({ on: true });
