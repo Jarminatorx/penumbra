@@ -296,7 +296,6 @@ effects/soft-shadows/
   overlays.js     bulb rings, visualize, debug sprites
   diagnose.js
   service.js      what the mask service answers
-  sheet.js        the sheet sections (moves to ui/ in step 9)
 
 effects/bounce/
   index.js        the feature object, settings, scheduling
@@ -493,7 +492,18 @@ Recorded 2026-12-20 at `c1422c4`; part 3e added at `836a7a1`; step 7 added 2026-
   - Owed by eye in a live browser, none done: zooming over the forty lamps, dragging a shadow slider on a light's sheet, dragging a spotlight (the first-frame radius circle), a moving gobo, and the performance panel.
   - The step 6 check's test world switch for Soft Shadows is on again; `frame-cost.spec.js` still switches every feature on and restores what it found.
 
-The order from here: step 9 onward as tabled. Part 3c lands when Wall Profile offers the name it needs.
+- Step 9 is done (2026-12-21, `4132431` onward). The UI is under `scripts/ui/`.
+  - Moved, markup and field names unchanged: `panel`, `light-config`, `scene-config`, `field-menu`, `presets`, `macros`, `live-colors` and `gobo-preview` into `ui/`; each feature's sheet section into `ui/sections/` (`soft-shadows`, `spot`, `directional`, `bounce`, `volumes`, `follow`, `gobo`); the two Add tools into `ui/scene-controls.js`. `effects/soft-shadows/sheet.js` is `ui/sections/soft-shadows.js`, so Soft Shadows has twelve files. `test/render/sheet-markup.test.js` pins every sheet, token sheet, scene row, gobo row set and tool in 47 snapshot files; `test/render/light-sheet-page.mjs` holds the page both sheet tests open.
+  - `volumes.js` keeps the frame's reading of open sheets with no DOM: the tab hands each sheet to `sheetOpened` as `{ open, look, core }` and `pollSheets` calls those in its old order. `follow.js` keeps the menu a moved light opens, since it lists choices and takes the kit's menu by injection.
+  - The light sheet's `init` installs what the sections need while their feature runs: the Token sheet's section, the Volumetrics tab, the Gobo preview panel's rows. `penumbra.js` installs the Add tools after the features start, one hook for each kind that is active.
+  - Breach lists: `layers`, `cycles` and `panelKit` are empty. `gobo.js` imports neither the kit nor `gobo-preview`. Rule 6 exempts the kit's `fx.js` and names the file a breach imports.
+  - Behaviour changed, a commit and a test each: gobos take a light's kind from `kindInForce` at four sites in `gobo.js` (the plan named two; Tile and Scale in `goboConfig` are the others); the UI reads `kindInForce` too (the Gobo preview panel and card, two field defaults, the Volumetrics tab), which also stops the tab being rebuilt on each render for a flagged light whose feature is off. `effectiveKind` in `light-config.js` is `kindInForce` plus one rule: with Spotlights off a target's sheet is an ordinary light's. Presets and "apply to selected lights" keep the flagged kind, since they write flags.
+  - Mark's ruling on the differences between the sections (2026-12-21). Unified: the kind read; the nav entry of the Volumetrics and Gobo tabs (`ui/tab-nav.js`); `esc` (the kit's `escapeHtml`) and Bounce's `given`. Moved to the kit as 1.11.0: the Volumetrics tab's row, slider and colour field (`kit.form`), with the task of reconciling them with `ui.row`, and Soft Shadows' tint field with `form.color`, in the kit's README under Open. Left as they are: the two Add tools' gestures (both report a failed create; the list said only Directional's did, which was wrong), the conversions between kinds, each section's hidden fields.
+  - The three live previews are drift and stay for now: the sheet's live session (0.3.3) handles every named field, Soft Shadows' overlay (0.1.0) and Volumetrics' per-frame poll (0.4.0) predate or arrived beside it and run as well. The overlay is the Token sheet's only preview. Unifying them is its own piece of work, with a frame-cost measure and a browser check.
+  - Code Health, regression check only, none found: `volumes.js` 2.04 to 2.47, `gobo.js` 2.61 to 2.80, `follow.js` 5.27 to 5.54, `ui/light-config.js` 2.22 to 2.27; `spot.js` 4.46, `directional.js` 5.71, `bounce.js` 3.04 and `penumbra.js` 9.10 unchanged. New files: `ui/sections/volumes.js` 7.32, `gobo.js` 8.50, `soft-shadows.js` 8.87 (8.82 as `sheet.js`), `follow.js` 9.38, `bounce.js`, `spot.js`, `directional.js` and `ui/scene-controls.js` 10; `ui/gobo-preview.js` 5.62 and `ui/field-menu.js` 7.37, first scored here.
+  - Open questions are in `docs/step-9-follow-up.md`.
+
+The order from here: step 10 onward as tabled. Part 3c lands when Wall Profile offers the name it needs.
 
 | Part | Work | State |
 |---|---|---|
@@ -518,7 +528,7 @@ The order from here: step 9 onward as tabled. Part 3c lands when Wall Profile of
 | 6 | Light descriptor and `source.penumbra`. Kind base shared by Spot and Directional. Mask service with declared fallback. `carrier.js` moves to `light/control-icon.js`. | 39 expando names, `softHooks`, class-name matching, six duplicated blocks | high: touches every feature |
 | 7 | Split `soft-shadows.js` into the files listed above. The mask service answers how lit a point is. | The 1.27 hotspot, the two short-wall tests, Bounce's short-wall patch | medium |
 | 8 | `host/light-events.js`, `host/lifetime.js`, `host/schedule.js`. | 11 update listeners, 10 teardown listeners, 7 tickers | medium |
-| 9 | Move sheet sections and scene rows into `ui/`. Break the `gobo` cycle by moving `gobo-preview` to `ui/`. Gobos take a light's kind from `kindInForce` (today `lightKind` at `gobo.js:954` and `gobo.js:718`), so a spot-flagged light with Spot off gets a point light's gobo. | UI in renderer files, the cycle, panel-kit imports below `ui/` | low |
+| 9 | Move sheet sections and scene rows into `ui/`. Break the `gobo` cycle by moving `gobo-preview` to `ui/`. Gobos take a light's kind from `kindInForce` (four `lightKind` sites in `gobo.js`), so a spot-flagged light with Spot off gets a point light's gobo. | UI in renderer files, the cycle, panel-kit imports below `ui/` | low |
 | 10 | Split `bounce.js` by responsibility into the files listed above. `describeLight` gains named fields for what Bounce and Volumetrics now take from a kind's state by the kind's name (`kindState(light, "spot").geom.frame.h`, the directional state's `toLight`). | The 1.57 hotspot | medium |
 | 11 | `host/gpu.js` and the GLSL snippet library. | Inlined render-texture code, nine vertex-shader copies | low |
 | 12 | Feature contract objects and the ordered list in `penumbra.js`. Pass the host to `init`. | Init-order coupling, global stubs for migrated code | low |
