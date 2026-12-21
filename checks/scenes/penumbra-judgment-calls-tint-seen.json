@@ -284,7 +284,7 @@
       "_key": "!scenes.tokens!m7rly0mJfTw1jGHF.55XLX63ERDPOSAZ4"
     },
     {
-      "name": "Viewer",
+      "name": "Player POV",
       "x": 1000,
       "y": 800,
       "width": 1,
@@ -545,15 +545,12 @@
             "id": "viewer",
             "x": 1000,
             "y": 800
-          },
-          {
-            "do": "gm"
           }
         ],
         "steps": [
           {
             "title": "Note 10. The floor shows, the token on it stays hidden",
-            "did": "Opened a scene with a lamp whose shadows have a blue tint, and a wall. The view is the Viewer token's, which has no darkvision. Token B stands in the wall's shadow.",
+            "did": "Opened a scene with a lamp whose shadows have a blue tint, and a wall. The view is the Player POV token's, which has no darkvision. Token B stands in the wall's shadow.",
             "look": "The wall's shadow to the right of the wall, and tokens A and B.",
             "pass": "The shadow's floor shows, in blue, and token A shows. Token B, in the shadow, is hidden: a Shadow Tint colours the shadow for everyone and changes nothing in who is seen. Pass if this is how it should behave. Fail, with a note, if it should be otherwise.",
             "fail": "You would have token B seen, since the floor it stands on shows, or you would have the tinted floor hidden from players.",

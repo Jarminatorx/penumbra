@@ -103,17 +103,14 @@
           {
             "do": "viewer",
             "id": "viewer",
-            "x": 100,
-            "y": 600
-          },
-          {
-            "do": "gm"
+            "x": 800,
+            "y": 500
           }
         ],
         "steps": [
           {
             "title": "A lamp's bounce lifts a shadow",
-            "did": "Opened a scene with two rooms, each with a lamp and a pillar.",
+            "did": "Opened a scene with two rooms, each with a lamp and a pillar. The Player POV token stands in the upper room. You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see.",
             "look": "The upper room's shadow, to the right of the pillar.",
             "pass": "It is lit faintly, well above black.",
             "fail": "It is black.",
@@ -129,9 +126,9 @@
           {
             "title": "That lamp's Bounce switched off",
             "did": "Switched Bounce off for the upper lamp alone.",
-            "look": "The same shadow, compared with the one in the lower room.",
-            "pass": "The upper shadow is black and the lower one is still lit.",
-            "fail": "The two look alike.",
+            "look": "The same shadow.",
+            "pass": "It is black now, and token B, which stood in it, is gone.",
+            "fail": "It is still lit, or token B still shows.",
             "setup": [
               {
                 "do": "update",
@@ -157,7 +154,7 @@
           },
           {
             "title": "Dim light on: a token in the shadow is seen",
-            "did": "Moved the token Viewer into the upper room and selected it.",
+            "did": "Put the upper lamp's Bounce back to its default, with the Player POV token in the upper room.",
             "look": "The shadow to the right of the upper pillar.",
             "pass": "Token B shows there.",
             "fail": "Token B is missing.",
@@ -178,7 +175,7 @@
           },
           {
             "title": "Dim light off: it is hidden",
-            "did": "Moved Viewer into the lower room, where the lamp's Dim light is off.",
+            "did": "Moved the Player POV token into the lower room, where the lamp's Dim light is off.",
             "look": "The shadow to the right of the lower pillar.",
             "pass": "No token shows there, and the shadow still looks lit.",
             "fail": "Token C shows.",
@@ -280,6 +277,8 @@
         "points": []
       },
       "strokeWidth": 0,
+      "strokeColor": "#ffffff",
+      "fillColor": "#ffffff",
       "fillType": 0,
       "text": "Upper room",
       "fontSize": 26,
@@ -291,9 +290,7 @@
       "sort": 0,
       "rotation": 0,
       "bezierFactor": 0,
-      "fillColor": "#ffffff",
       "fillAlpha": 0.5,
-      "strokeColor": "#ffffff",
       "strokeAlpha": 1,
       "texture": null,
       "fontFamily": "",
@@ -314,6 +311,8 @@
         "points": []
       },
       "strokeWidth": 0,
+      "strokeColor": "#ffffff",
+      "fillColor": "#ffffff",
       "fillType": 0,
       "text": "Lower room",
       "fontSize": 26,
@@ -325,9 +324,7 @@
       "sort": 0,
       "rotation": 0,
       "bezierFactor": 0,
-      "fillColor": "#ffffff",
       "fillAlpha": 0.5,
-      "strokeColor": "#ffffff",
       "strokeAlpha": 1,
       "texture": null,
       "fontFamily": "",
@@ -546,9 +543,9 @@
       "_key": "!scenes.tokens!cbBFeHpi3zEO10bS.EVkHy9UfoAjYKGnv"
     },
     {
-      "name": "Viewer",
-      "x": 100,
-      "y": 600,
+      "name": "Player POV",
+      "x": 800,
+      "y": 500,
       "width": 1,
       "height": 1,
       "displayName": 50,

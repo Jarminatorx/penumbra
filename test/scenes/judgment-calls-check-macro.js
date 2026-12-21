@@ -20,19 +20,26 @@
   const g = 100, sq = n => n * g;
   const S = CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES, M = CONST.WALL_MOVEMENT_TYPES ?? S;
   const bounds = top => (wallProfile ? foundry.utils.expandObject(wallProfile.wallBoundsUpdate(0, top)) : {});
-  const wall = (x0, y0, x1, y1, top = 1000) => ({ c: [sq(x0), sq(y0), sq(x1), sq(y1)], move: M.NORMAL, sight: S.NORMAL, light: S.NORMAL, sound: S.NORMAL, ...bounds(top) });
+  // A wall lower than a token's eyes is seen over.
+  const wall = (x0, y0, x1, y1, top = 1000) => ({ c: [sq(x0), sq(y0), sq(x1), sq(y1)], move: M.NORMAL, sight: top < 5 ? S.NONE : S.NORMAL, light: S.NORMAL, sound: S.NORMAL, ...bounds(top) });
   const box = (x0, y0, x1, y1, top) => [wall(x0, y0, x1, y0, top), wall(x1, y0, x1, y1, top), wall(x1, y1, x0, y1, top), wall(x0, y1, x0, y0, top)];
   const label = (text, x, y) => ({ x: sq(x), y: sq(y), shape: { type: "r", width: 320, height: 40 }, strokeWidth: 0, strokeColor: "#ffffff", fillColor: "#ffffff", fillType: 0, text, fontSize: 24, textColor: "#ffffff", interface: true });
   const sceneData = (width, height) => ({
     width: sq(width), height: sq(height), padding: 0, grid: { size: g, distance: 5, units: "ft" },
-    tokenVision: false, fog: { exploration: false }, environment: { darknessLevel: 1, globalLight: { enabled: false } }
+    tokenVision: true, fog: { exploration: false }, environment: { darknessLevel: 1, globalLight: { enabled: false } }
   });
 
   const pan = (x, y, scale = 1) => ({ do: "pan", x: sq(x), y: sq(y), scale });
   const feature = (key, on) => ({ do: "setting", key: `penumbra.${key}.enabled`, value: on, reload: true });
   const features = (off = null) => ["softShadows", "spot", "directional", "bounce", "volumes"].map(key => feature(key, key !== off));
   const see = (x, y) => ({ do: "viewer", id: "viewer", x: sq(x), y: sq(y) });
-  const gm = { do: "gm" };
+  // Penumbra is made for token vision: every check is seen through the Player POV, a token with no darkvision.
+  const TOKEN_TINT = "#ff6a3d";
+  const token = (name, x, y, more = {}) => ({
+    name, x: sq(x), y: sq(y), width: 1, height: 1, displayName: CONST.TOKEN_DISPLAY_MODES.ALWAYS, texture: { src: "icons/svg/mystery-man.svg", tint: TOKEN_TINT }, sight: { enabled: false }, ...more
+  });
+  const viewer = (x, y) => token("Player POV", x, y, { texture: { src: "icons/svg/eye.svg", tint: TOKEN_TINT }, sight: { enabled: true, range: 0 }, flags: { "guided-test": { id: "viewer" } } });
+  const VIEW = "You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see.";
   const right = "Pass if this is how it should behave. Fail, with a note, if it should be otherwise.";
 
   const AT_GOBO = pan(7, 5.5);
@@ -43,11 +50,12 @@
       const pair = await api.spot.createSpotlight({ x: sq(5), y: sq(5), targetX: sq(9), targetY: sq(6), elevation: 20, cone: 45, color: "#ffe2b0", alpha: 0.5 });
       const source = pair.find(l => l.flags.penumbra.spot.role === "source");
       await source.update({ name: "Spotlight with a gobo", "flags.guided-test.id": "spot", "flags.penumbra.gobo": { image: "stained", strength: 1 } });
+      await scene.createEmbeddedDocuments("Token", [viewer(7, 9), token("A", 2.5, 4.5)]);
     },
-    baseline: [gm],
+    baseline: [see(7, 9)],
     steps: [
       {
-        title: "With Spotlights on: the pattern in the beam", did: "Opened a scene with one spotlight that throws a stained-glass pattern.",
+        title: "With Spotlights on: the pattern in the beam", did: "Opened a scene with one spotlight that throws a stained-glass pattern. You look through the Player POV token, which has no darkvision.",
         look: "The pool of light near “Target”.",
         pass: "The stained-glass pattern shows in the pool, and the floor to the left of “Light” is black.",
         fail: "There is no pattern, or light falls to the left of “Light”.",
@@ -81,11 +89,12 @@
         name: "Lamp with a blue Shadow Tint", x: sq(4.5), y: sq(5.5), elevation: 8, walls: true, config: { dim: 40, bright: 20, color: "#ffcf8a", alpha: 0.4 },
         flags: { penumbra: { shadows: { tint: "#3355aa", bulb: 2 }, bounce: { mode: "off" } }, "guided-test": { id: "lamp" } }
       }]);
+      await scene.createEmbeddedDocuments("Token", [viewer(9.5, 9.5), token("A", 11, 3)]);
     },
-    baseline: [gm],
+    baseline: [see(9.5, 9.5)],
     steps: [
       {
-        title: "The tint in a full shadow", did: "Opened a scene with a lamp, 8 ft up, whose shadows have a blue tint. A full-height pillar stands at the lower right.",
+        title: "The tint in a full shadow", did: `Opened a scene with a lamp, 8 ft up, whose shadows have a blue tint. A full-height pillar stands at the lower right. ${VIEW}`,
         look: "The pillar's shadow, running to the right.",
         pass: "The shadow is dark blue all along its length.",
         fail: "The shadow is black or grey.",
@@ -115,14 +124,10 @@
     ]
   };
 
-  const TOKEN_TINT = "#ff6a3d";
-  const token = (name, x, y, more = {}) => ({
-    name, x: sq(x), y: sq(y), width: 1, height: 1, displayName: CONST.TOKEN_DISPLAY_MODES.ALWAYS, texture: { src: "icons/svg/mystery-man.svg", tint: TOKEN_TINT }, sight: { enabled: false }, ...more
-  });
   const AT_SEEN = pan(7, 5.5);
   const tintSeen = {
     key: "tint-seen", title: "Note 10: a token in tinted shade",
-    data: { ...sceneData(14, 11), tokenVision: true, fog: { exploration: false } },
+    data: sceneData(14, 11),
     make: async scene => {
       await scene.createEmbeddedDocuments("Wall", [wall(7, 4, 7, 7)]);
       await scene.createEmbeddedDocuments("AmbientLight", [{
@@ -131,13 +136,13 @@
       }]);
       await scene.createEmbeddedDocuments("Token", [
         token("A, in the light", 6, 1.5), token("B, in the shadow", 8, 5),
-        token("Viewer", 10, 8, { texture: { src: "icons/svg/eye.svg", tint: TOKEN_TINT }, sight: { enabled: true, range: 0 }, flags: { "guided-test": { id: "viewer" } } })
+        viewer(10, 8)
       ]);
     },
-    baseline: [see(10, 8), gm],
+    baseline: [see(10, 8)],
     steps: [
       {
-        title: "Note 10. The floor shows, the token on it stays hidden", did: "Opened a scene with a lamp whose shadows have a blue tint, and a wall. The view is the Viewer token's, which has no darkvision. Token B stands in the wall's shadow.",
+        title: "Note 10. The floor shows, the token on it stays hidden", did: "Opened a scene with a lamp whose shadows have a blue tint, and a wall. The view is the Player POV token's, which has no darkvision. Token B stands in the wall's shadow.",
         look: "The wall's shadow to the right of the wall, and tokens A and B.",
         pass: `The shadow's floor shows, in blue, and token A shows. Token B, in the shadow, is hidden: a Shadow Tint colours the shadow for everyone and changes nothing in who is seen. ${right}`,
         fail: "You would have token B seen, since the floor it stands on shows, or you would have the tinted floor hidden from players.",
@@ -156,13 +161,14 @@
     key: "air-dimmed", title: "Note 11: the air round a dimmed lamp", data: sceneData(16, 11),
     make: async scene => {
       await scene.createEmbeddedDocuments("Drawing", [label("Brightness 0.5", 3.4, 0.6), label("Brightness 0.15", 9.4, 0.6)]);
-      await scene.createEmbeddedDocuments("Wall", [wall(8, 0, 8, 11)]);
+      await scene.createEmbeddedDocuments("Wall", [wall(8, 0, 8, 9.5)]);
+      await scene.createEmbeddedDocuments("Token", [viewer(7.5, 9.8), token("A", 2, 2)]);
       await scene.createEmbeddedDocuments("AmbientLight", [airLamp("full", "Lamp at Brightness 0.5", 5, 0.5), airLamp("dimmed", "Lamp at Brightness 0.15", 11, 0.15)]);
     },
-    baseline: [gm],
+    baseline: [see(7.5, 9.8)],
     steps: [
       {
-        title: "Note 11. A dimmed lamp's air dims with it", did: "Opened a scene with two lamps that have the same mist and rays, a wall between them. The right one is dimmed to Brightness 0.15.",
+        title: "Note 11. A dimmed lamp's air dims with it", did: "Opened a scene with two lamps that have the same mist and rays, a wall between them. The right one is dimmed to Brightness 0.15. You look through the Player POV token, which stands in line with the wall and has no darkvision.",
         look: "The mist and rays round each lamp.",
         pass: `The air round the right lamp is much fainter than round the left one, as its pool of light is. ${right}`,
         fail: "Both lamps have air of the same strength (what Penumbra did before step 10), or you would have the air ignore the lamp's Brightness.",

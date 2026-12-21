@@ -39,12 +39,21 @@
   const dark = { enabled: false };
   const sceneData = (width, height) => ({
     width: sq(width), height: sq(height), padding: 0, grid: { size: g, distance: 5, units: "ft" },
-    tokenVision: false, fog: { exploration: false }, environment: { darknessLevel: 1, globalLight: dark }, flags: { penumbra: { bounce: { strength: 1 } } }
+    tokenVision: true, fog: { exploration: false }, environment: { darknessLevel: 1, globalLight: dark }, flags: { penumbra: { bounce: { strength: 1 } } }
   });
   // Walls and light icons don't show on the token layer, so a scene draws the ones a check names.
   const drawn = (x, y, width, height) => ({ x: sq(x), y: sq(y), shape: { type: "r", width: sq(width), height: sq(height) }, strokeWidth: 4, strokeColor: "#ffffff", fillType: CONST.DRAWING_FILL_TYPES.SOLID, fillColor: "#000000", fillAlpha: 0.6, interface: true });
   const spot = (text, x, y) => ({ x: sq(x) - 60, y: sq(y) - 20, shape: { type: "r", width: 120, height: 40 }, strokeWidth: 0, strokeColor: "#ffffff", fillColor: "#ffffff", fillType: 0, text: `✛ ${text}`, fontSize: 26, textColor: "#ffffff", interface: true });
-  const place = async (scene, { walls = [], lights = [], drawings = [] }) => {
+  // Penumbra is made for token vision: every check is seen through the Player POV, a token with no darkvision.
+  const TOKEN_TINT = "#ff6a3d";
+  const token = (name, x, y) => ({
+    name, x: sq(x), y: sq(y), width: 1, height: 1, displayName: CONST.TOKEN_DISPLAY_MODES.ALWAYS, texture: { src: "icons/svg/mystery-man.svg", tint: TOKEN_TINT }, sight: { enabled: false }
+  });
+  const viewer = (x, y) => ({ ...token("Player POV", x, y), texture: { src: "icons/svg/eye.svg", tint: TOKEN_TINT }, sight: { enabled: true, range: 0 }, ...mark("viewer") });
+  const see = (x, y) => ({ do: "viewer", id: "viewer", x: sq(x), y: sq(y) });
+  const VIEW = "You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see.";
+  const place = async (scene, { walls = [], lights = [], drawings = [], tokens = [] }) => {
+    if (tokens.length) await scene.createEmbeddedDocuments("Token", tokens);
     if (drawings.length) await scene.createEmbeddedDocuments("Drawing", drawings);
     if (walls.length) await scene.createEmbeddedDocuments("Wall", walls);
     if (lights.length) await scene.createEmbeddedDocuments("AmbientLight", lights);
@@ -61,16 +70,15 @@
   const feature = (key, on) => ({ do: "setting", key: `penumbra.${key}.enabled`, value: on, reload: true });
   // Soft Shadows stays on in every check: it is what Penumbra is for. Spot or Directional goes off in the checks of its absence.
   const features = (off = null) => ["softShadows", "spot", "directional"].map(key => feature(key, key !== off));
-  const gm = { do: "gm" };
 
   const mistScene = {
     key: "mist", title: "Mist round a lamp", data: sceneData(16, 11),
-    make: scene => place(scene, { walls: pillar(8, 5), lights: [lamp("lamp", "Lamp", 7, 4, { volumes: mist, shadows: { bulb: 3 } })] }),
-    baseline: [update("AmbientLight", "lamp", { "flags.penumbra.shadows.mode": "default", "flags.penumbra.volumes.enabled": true }), gm],
+    make: scene => place(scene, { walls: pillar(8, 5), lights: [lamp("lamp", "Lamp", 7, 4, { volumes: mist, shadows: { bulb: 3 } })], tokens: [viewer(10.5, 8.5), token("A", 11, 3)] }),
+    baseline: [update("AmbientLight", "lamp", { "flags.penumbra.shadows.mode": "default", "flags.penumbra.volumes.enabled": true }), see(10.5, 8.5)],
     steps: [
       {
-        title: "The shadow has a soft edge", did: "Opened a scene with one lamp and one pillar. The mist is off.",
-        look: "The pillar's shadow, running down and to the right.",
+        title: "The shadow has a soft edge", did: `Opened a scene with one lamp and one pillar. The mist is off. ${VIEW}`,
+        look: "The pillar's soft shadow, running down and to the right. The hard wedge running up and to the left is what the Player POV token cannot see.",
         pass: "The shadow's two sides are blurred, and the blur gets wider further from the pillar.",
         fail: "Either side is an evenly soft line (the 8-pixel Foundry blur), or the blur is as wide at the pillar as at the far end.",
         setup: [...features(), update("AmbientLight", "lamp", { "flags.penumbra.volumes.enabled": false }), pan(6.8, 5.8, 1.1)]
@@ -95,14 +103,14 @@
   const sunMist = {
     key: "sun-mist", title: "Mist under a directional light", data: sceneData(16, 11),
     make: async scene => {
-      await place(scene, { walls: pillar(9, 4) });
+      await place(scene, { walls: pillar(9, 4), tokens: [viewer(11, 8), token("A", 5, 3)] });
       const sun = await api.directional.create({ scene, x: sq(3), y: sq(2), rotation: 45, altitude: 40, epoch: 0 });
       await sun.update({ name: "Directional light", "flags.guided-test.id": "sun", "flags.penumbra.volumes": mist });
     },
-    baseline: [gm],
+    baseline: [see(11, 8)],
     steps: [{
-      title: "Mist stays out of the shadow", did: "Opened a scene with one directional light, blue mist and one pillar.",
-      look: "The middle of the pillar's shadow, running down and to the left.",
+      title: "Mist stays out of the shadow", did: `Opened a scene with one directional light, blue mist and one pillar. ${VIEW}`,
+      look: "The middle of the pillar's grey shadow, running down and to the left.",
       pass: "The middle of the shadow has no blue haze, while haze drifts over the ground on both sides of it.",
       fail: "Blue haze drifts through the middle of the shadow, or there is no haze anywhere.",
       setup: [...features(), pan(6.5, 5.3, 1.1)]
@@ -123,15 +131,12 @@
       });
       // Under the top of an 8 ft door panel: a higher light would pass over it.
       await spotlight({ x: sq(8.5), y: sq(2.5), targetX: sq(7.5), targetY: sq(4.5), elevation: 7, cone: 60, color: "#9fd0ff", alpha: 0.5 }, { name: "Spotlight north of the door" });
-      await scene.createEmbeddedDocuments("Token", [{
-        name: "Torch bearer", x: sq(3), y: sq(3), width: 1, height: 1, texture: { src: "icons/svg/mystery-man.svg" },
-        sight: { enabled: false }, light: { dim: 25, bright: 12, color: "#ffb060", alpha: 0.4 }
-      }]);
+      await scene.createEmbeddedDocuments("Token", [{ ...token("Torch bearer", 3, 3), light: { dim: 25, bright: 12, color: "#ffb060", alpha: 0.4 } }, viewer(9, 8)]);
     },
-    baseline: [door(CLOSED), gm],
+    baseline: [door(CLOSED), see(9, 8)],
     steps: [
       {
-        title: "Shut door", did: "Opened a room cut in two by a wall with a door. A lamp, a blue spotlight and a torch bearer stand north of the wall. The door is shut.", you: still,
+        title: "Shut door", did: "Opened a room cut in two by a wall with a door. A lamp, a blue spotlight and a torch bearer stand north of the wall. The door is shut. You look through the Player POV token, south of the wall, which has no darkvision.", you: still,
         look: "The floor south of the wall.",
         pass: "The whole south half is black.",
         fail: "Any light shows south of the wall.",
@@ -156,14 +161,14 @@
 
   const globalScene = {
     key: "global", title: "Global light", data: { ...sceneData(14, 11), environment: { darknessLevel: 0, globalLight: { enabled: true } } },
-    make: scene => place(scene, { walls: [wall(7.5, 1, 7.5, 9), ...pillar(9, 5)], drawings: [drawn(7.45, 1, 0.1, 8), drawn(9, 5, 1, 1)] }),
-    baseline: [gm],
+    make: scene => place(scene, { walls: [wall(7.5, 1, 7.5, 9), ...pillar(9, 5)], drawings: [drawn(7.45, 1, 0.1, 8), drawn(9, 5, 1, 1)], tokens: [viewer(7, 9.5), token("A", 4, 4)] }),
+    baseline: [see(7, 9.5)],
     steps: [
       {
-        title: "Global light casts no shadow", did: "Opened a scene lit by Foundry's global light alone, with a wall and a pillar in it, both drawn in outline.",
+        title: "Global light casts no shadow", did: `Opened a scene lit by Foundry's global light alone, with a wall and a pillar in it, both drawn in outline. The Player POV token stands in line with the wall. ${VIEW}`,
         look: "The floor on both sides of the wall and round the pillar.",
-        pass: "The floor is equally bright everywhere.",
-        fail: "One side is darker, or a shadow leaves the wall or the pillar.",
+        pass: "The floor is equally bright everywhere that token sees, on both sides of the wall. The one black wedge, behind the pillar, is hard-edged: what the Player POV token cannot see.",
+        fail: "One side is darker, or a soft or grey shadow leaves the wall or the pillar.",
         setup: [...features(), pan(5.5, 5)]
       },
       {
@@ -181,15 +186,15 @@
   const spotScene = {
     key: "spot", title: "Spotlight with its feature off", data: sceneData(16, 11),
     make: async scene => {
-      await place(scene, { walls: pillar(9.5, 4.5), drawings: [spot("Light", 6.5, 5), spot("Target", 9, 3.4)] });
+      await place(scene, { walls: pillar(9.5, 4.5), drawings: [spot("Light", 6.5, 5), spot("Target", 9, 3.4)], tokens: [viewer(7, 8), token("A", 3.5, 4.5)] });
       const { target } = await spotlight({ x: sq(6.5), y: sq(5), targetX: sq(9), targetY: sq(3.4), elevation: 20, cone: 45, color: "#ff9fd0", alpha: 0.5 },
         { name: "Spotlight", "flags.guided-test.id": "spot", "flags.penumbra.volumes": { ...mist, enabled: false } });
       await target.update({ "flags.guided-test.id": "target" });
     },
-    baseline: [update("AmbientLight", "spot", { hidden: false, "flags.penumbra.volumes.enabled": false }), gm],
+    baseline: [update("AmbientLight", "spot", { hidden: false, "flags.penumbra.volumes.enabled": false }), see(7, 8)],
     steps: [
       {
-        title: "A beam with Spot on", did: "Opened a scene with one pink spotlight, at the mark “Light”, aimed up and to the right at “Target”.",
+        title: "A beam with Spot on", did: `Opened a scene with one pink spotlight, at the mark “Light”, aimed up and to the right at “Target”. ${VIEW}`,
         look: "The floor to the left of “Light”.",
         pass: "It is black: all the pink light falls on the side of “Target”.",
         fail: "Pink light falls to the left of “Light” too.",
@@ -223,16 +228,16 @@
   const sunScene = {
     key: "directional", title: "Directional light with its feature off", data: sceneData(17, 12),
     make: async scene => {
-      await place(scene, { walls: [...pillar(9.5, 1.5), ...pillar(10.5, 6)], drawings: [spot("Light", 7.5, 4.5)] });
+      await place(scene, { walls: [...pillar(9.5, 1.5), ...pillar(10.5, 6)], drawings: [spot("Light", 7.5, 4.5)], tokens: [viewer(5, 9), token("A", 4, 3)] });
       const sun = await api.directional.create({ scene, x: sq(7.5), y: sq(4.5), rotation: 45, altitude: 40, epoch: 0 });
       // With Directional off it is a lamp; its own 10 ft would stop short of the pillars.
       await sun.update({ name: "Directional light", "config.dim": 30, "config.bright": 15, "flags.guided-test.id": "sun" });
     },
-    baseline: [gm],
+    baseline: [see(5, 9)],
     steps: [
       {
-        title: "Parallel shadows with Directional on", did: "Opened a scene with one directional light and two pillars.",
-        look: "The shadows of the two pillars.",
+        title: "Parallel shadows with Directional on", did: `Opened a scene with one directional light and two pillars. ${VIEW}`,
+        look: "The grey shadows of the two pillars.",
         pass: "Both run down and to the left, parallel, and neither gets wider with distance.",
         fail: "They point different ways, or fan out like a lamp's shadows.",
         setup: [...features(), AT_SUN]
@@ -267,9 +272,9 @@ canvas.pan(home);
       const walls = box(2, 1, 22, 9), lights = [];
       for (let x = 4; x < 22; x += 4) for (let y = 3; y < 9; y += 3) walls.push(...pillar(x - 0.5, y - 0.5));
       for (let x = 3; x < 22; x += 2) for (let y = 2; y < 9; y += 2) lights.push(lamp(`hall${lights.length}`, "Hall lamp", x, y, {}, { dim: 15, bright: 8 }));
-      return place(scene, { walls, lights });
+      return place(scene, { walls, lights, tokens: [viewer(12, 4.5), token("A", 8, 4.5)] });
     },
-    baseline: [gm],
+    baseline: [see(12, 4.5)],
     steps: [
       {
         title: "Panning keeps up its pace", did: "Opened a hall of forty lamps.", you: "Press the button and leave the mouse alone for five seconds while the view pans itself.",

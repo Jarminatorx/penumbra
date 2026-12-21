@@ -13,7 +13,7 @@
     "color": "#000000",
     "alpha": 0.2
   },
-  "tokenVision": false,
+  "tokenVision": true,
   "fog": {
     "mode": 1,
     "colors": {
@@ -145,7 +145,218 @@
       "_key": "!scenes.drawings!4VsH8aVKiLj6c9Pn.fJHvay5WNMcWcoFu"
     }
   ],
-  "tokens": [],
+  "tokens": [
+    {
+      "name": "A",
+      "x": 200,
+      "y": 200,
+      "width": 1,
+      "height": 1,
+      "displayName": 50,
+      "texture": {
+        "src": "icons/svg/mystery-man.svg",
+        "tint": "#ff6a3d",
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "fit": "contain",
+        "scaleX": 1,
+        "scaleY": 1,
+        "alphaThreshold": 0.75
+      },
+      "sight": {
+        "enabled": false,
+        "range": 0,
+        "angle": 360,
+        "visionMode": "basic",
+        "color": null,
+        "attenuation": 0.1,
+        "brightness": 0,
+        "saturation": 0,
+        "contrast": 0
+      },
+      "shape": 4,
+      "level": "defaultLevel0000",
+      "_id": "WHTMdLMEyemuqa7t",
+      "actorId": null,
+      "actorLink": false,
+      "delta": null,
+      "elevation": 0,
+      "depth": 1,
+      "sort": 0,
+      "locked": false,
+      "lockRotation": false,
+      "rotation": 0,
+      "alpha": 1,
+      "hidden": false,
+      "disposition": -1,
+      "displayBars": 0,
+      "bar1": {
+        "attribute": "health"
+      },
+      "bar2": {
+        "attribute": "power"
+      },
+      "light": {
+        "negative": false,
+        "priority": 0,
+        "alpha": 0.5,
+        "angle": 360,
+        "bright": 0,
+        "color": null,
+        "coloration": 1,
+        "dim": 0,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "detectionModes": {},
+      "occludable": {
+        "radius": 0
+      },
+      "ring": {
+        "enabled": false,
+        "colors": {
+          "ring": null,
+          "background": null
+        },
+        "effects": 1,
+        "subject": {
+          "scale": 1,
+          "texture": null
+        }
+      },
+      "turnMarker": {
+        "mode": 1,
+        "animation": null,
+        "src": null,
+        "disposition": false
+      },
+      "movementAction": null,
+      "_movementHistory": [],
+      "_regions": [],
+      "flags": {},
+      "_key": "!scenes.tokens!4VsH8aVKiLj6c9Pn.WHTMdLMEyemuqa7t"
+    },
+    {
+      "name": "Player POV",
+      "x": 750,
+      "y": 980,
+      "width": 1,
+      "height": 1,
+      "displayName": 50,
+      "texture": {
+        "src": "icons/svg/eye.svg",
+        "tint": "#ff6a3d",
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "fit": "contain",
+        "scaleX": 1,
+        "scaleY": 1,
+        "alphaThreshold": 0.75
+      },
+      "sight": {
+        "enabled": true,
+        "range": 0,
+        "angle": 360,
+        "visionMode": "basic",
+        "color": null,
+        "attenuation": 0.1,
+        "brightness": 0,
+        "saturation": 0,
+        "contrast": 0
+      },
+      "flags": {
+        "guided-test": {
+          "id": "viewer"
+        }
+      },
+      "shape": 4,
+      "level": "defaultLevel0000",
+      "_id": "XqaAlUbhUtTK3JTu",
+      "actorId": null,
+      "actorLink": false,
+      "delta": null,
+      "elevation": 0,
+      "depth": 1,
+      "sort": 0,
+      "locked": false,
+      "lockRotation": false,
+      "rotation": 0,
+      "alpha": 1,
+      "hidden": false,
+      "disposition": -1,
+      "displayBars": 0,
+      "bar1": {
+        "attribute": "health"
+      },
+      "bar2": {
+        "attribute": "power"
+      },
+      "light": {
+        "negative": false,
+        "priority": 0,
+        "alpha": 0.5,
+        "angle": 360,
+        "bright": 0,
+        "color": null,
+        "coloration": 1,
+        "dim": 0,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "detectionModes": {},
+      "occludable": {
+        "radius": 0
+      },
+      "ring": {
+        "enabled": false,
+        "colors": {
+          "ring": null,
+          "background": null
+        },
+        "effects": 1,
+        "subject": {
+          "scale": 1,
+          "texture": null
+        }
+      },
+      "turnMarker": {
+        "mode": 1,
+        "animation": null,
+        "src": null,
+        "disposition": false
+      },
+      "movementAction": null,
+      "_movementHistory": [],
+      "_regions": [],
+      "_key": "!scenes.tokens!4VsH8aVKiLj6c9Pn.XqaAlUbhUtTK3JTu"
+    }
+  ],
   "levels": [
     {
       "_id": "defaultLevel0000",
@@ -245,13 +456,13 @@
           "id": "dimmed"
         }
       },
-      "_id": "pYzGXhj3rGdHddlv",
+      "_id": "xV7XHFoX5DYmepRB",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!4VsH8aVKiLj6c9Pn.pYzGXhj3rGdHddlv"
+      "_key": "!scenes.lights!4VsH8aVKiLj6c9Pn.xV7XHFoX5DYmepRB"
     },
     {
       "name": "Lamp at Brightness 0.5",
@@ -308,13 +519,13 @@
           "id": "full"
         }
       },
-      "_id": "ynb33xV3PAkU964y",
+      "_id": "2GhT5n7CXDnr6O6J",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!4VsH8aVKiLj6c9Pn.ynb33xV3PAkU964y"
+      "_key": "!scenes.lights!4VsH8aVKiLj6c9Pn.2GhT5n7CXDnr6O6J"
     }
   ],
   "notes": [],
@@ -327,7 +538,7 @@
         800,
         0,
         800,
-        1100
+        950
       ],
       "move": 20,
       "sight": 20,
@@ -339,7 +550,7 @@
           "top": 1000
         }
       },
-      "_id": "f5uxIlh1vnd0T2Bk",
+      "_id": "9mkGMgCSHkdtaZr3",
       "levels": [],
       "dir": 0,
       "door": 0,
@@ -351,7 +562,7 @@
         "attenuation": false
       },
       "animation": null,
-      "_key": "!scenes.walls!4VsH8aVKiLj6c9Pn.f5uxIlh1vnd0T2Bk"
+      "_key": "!scenes.walls!4VsH8aVKiLj6c9Pn.9mkGMgCSHkdtaZr3"
     }
   ],
   "playlist": null,
@@ -370,13 +581,16 @@
         "order": 3,
         "baseline": [
           {
-            "do": "gm"
+            "do": "viewer",
+            "id": "viewer",
+            "x": 750,
+            "y": 980.0000000000001
           }
         ],
         "steps": [
           {
             "title": "Note 11. A dimmed lamp's air dims with it",
-            "did": "Opened a scene with two lamps that have the same mist and rays, a wall between them. The right one is dimmed to Brightness 0.15.",
+            "did": "Opened a scene with two lamps that have the same mist and rays, a wall between them. The right one is dimmed to Brightness 0.15. You look through the Player POV token, which stands in line with the wall and has no darkvision.",
             "look": "The mist and rays round each lamp.",
             "pass": "The air round the right lamp is much fainter than round the left one, as its pool of light is. Pass if this is how it should behave. Fail, with a note, if it should be otherwise.",
             "fail": "Both lamps have air of the same strength (what Penumbra did before step 10), or you would have the air ignore the lamp's Brightness.",

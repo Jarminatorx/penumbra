@@ -36,7 +36,7 @@
   const token = (name, x, y) => ({
     name, x: sq(x), y: sq(y), width: 1, height: 1, displayName: CONST.TOKEN_DISPLAY_MODES.ALWAYS, texture: { src: "icons/svg/mystery-man.svg", tint: TOKEN_TINT }, sight: { enabled: false }
   });
-  const viewer = (x, y) => ({ ...token("Viewer", x, y), texture: { src: "icons/svg/eye.svg", tint: TOKEN_TINT }, sight: { enabled: true, range: 0 }, ...mark("viewer") });
+  const viewer = (x, y) => ({ ...token("Player POV", x, y), texture: { src: "icons/svg/eye.svg", tint: TOKEN_TINT }, sight: { enabled: true, range: 0 }, ...mark("viewer") });
   const label = (text, x, y) => ({ x: sq(x), y: sq(y), shape: { type: "r", width: sq(3), height: 40 }, strokeWidth: 0, strokeColor: "#ffffff", fillColor: "#ffffff", fillType: 0, text, fontSize: 26, textColor: "#ffffff", interface: true });
   const sceneData = (width, height) => ({
     width: sq(width), height: sq(height), padding: 0, grid: { size: g, distance: 5, units: "ft" },
@@ -60,33 +60,33 @@
   const update = (type, id, changes) => ({ do: "update", type, id, changes });
   const doorTo = (id, ds) => update("Wall", id, { ds });
   const see = (x, y) => ({ do: "viewer", id: "viewer", x: sq(x), y: sq(y) });
-  const gm = { do: "gm" };
+  const VIEW = "You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see.";
   const SOFT_SHADOWS_ON = { do: "setting", key: "penumbra.softShadows.enabled", value: true, reload: true };
 
   const AT_ROOM = pan(5.5, 5.5);
   const closedRoom = {
     key: "closed-room", title: "Closed room", data: { ...sceneData(14, 11), ...paleFloor },
     make: async scene => {
-      await place(scene, { Wall: [wall(5, 4, 6.5, 4), wall(6.5, 4, 7.5, 4, door("door", CLOSED)), wall(7.5, 4, 9, 4), wall(9, 4, 9, 8), wall(9, 8, 5, 8), wall(5, 8, 5, 4)] });
+      await place(scene, { Wall: [wall(5, 4, 6.5, 4), wall(6.5, 4, 7.5, 4, door("door", CLOSED)), wall(7.5, 4, 9, 4), wall(9, 4, 9, 8), wall(9, 8, 5, 8), wall(5, 8, 5, 4)], Token: [viewer(6.5, 6), token("A", 5, 4)] });
       await sunlight(scene, 7, 1);
     },
-    baseline: [bounce(true), doorTo("door", CLOSED), gm],
+    baseline: [bounce(true), doorTo("door", CLOSED), see(6.5, 6)],
     steps: [
       {
-        title: "Shut door keeps the room black", did: "Opened a scene with a room in daylight. Its door is shut.",
+        title: "Shut door keeps the room black", did: "Opened a scene with a room in daylight. Its door is shut. You look through the Player POV token, which stands inside the room and has no darkvision.",
         look: "The floor inside the room.", pass: "It is black.", fail: "Any light shows inside.",
         setup: [AT_ROOM]
       },
       {
         title: "Open door lights the whole room", did: "Opened the door.",
         look: "The room's two top corners, on either side of the door.",
-        pass: "Both corners are lit faintly, well above black.", fail: "Either corner is black.",
+        pass: "Both corners are lit faintly, well above black, and token A shows in the left one.", fail: "Either corner is black, or token A is missing.",
         setup: [doorTo("door", OPEN), AT_ROOM]
       },
       {
         title: "That light is Bounce's", did: "Switched Bounce off for this scene, with the door still open.",
         look: "The same two corners.",
-        pass: "Both are black: only the patch of daylight inside the doorway stays.", fail: "Either corner is still lit.",
+        pass: "Both are black and token A is gone: only the patch of daylight inside the doorway stays.", fail: "Either corner is still lit, or token A still shows.",
         setup: [doorTo("door", OPEN), bounce(false), AT_ROOM]
       }
     ]
@@ -97,12 +97,12 @@
     await place(scene, {
       Wall: [wall(1, 3, 3, 3), wall(3, 3, 5, 3, windowPane), wall(5, 3, 12, 3), wall(12, 3, 12, 8), wall(12, 8, 1, 8), wall(1, 8, 1, 3),
         wall(6, 3, 6, 4), wall(6, 4, 6, 6, door("doorA", OPEN)), wall(6, 6, 6, 8), wall(9, 3, 9, 4), wall(9, 4, 9, 6, door("doorB", CLOSED)), wall(9, 6, 9, 8)],
-      Token: [token("A", 1, 6), viewer(7, 9)],
+      Token: [token("A", 1, 6), viewer(4, 4)],
       Drawing: [label("Room 1", 2, 2.4), label("Room 2", 6, 2.4), label("Room 3", 9, 2.4)]
     });
     await sunlight(scene, 7, 0.5);
   };
-  const roomsBaseline = [bounce(true), doorTo("doorA", OPEN), doorTo("doorB", CLOSED), see(7, 9), gm];
+  const roomsBaseline = [bounce(true), doorTo("doorA", OPEN), doorTo("doorB", CLOSED), see(4, 4)];
   const AT_ROOMS = pan(2.9, 5.5, 0.72);
   const READ = "Wait until the doors stand still, then press the button.";
   const glowOf = (id, room) => ({
@@ -115,7 +115,7 @@ return \`${room}'s glow: \${lifts.find(l => l.light === \`door.\${door.id}\`)?.l
     key: "rooms", title: "Rooms and doors", data: { ...sceneData(15, 11), ...paleFloor }, make: rooms, baseline: roomsBaseline,
     steps: [
       {
-        title: "Without Bounce, room 1's shade is black", did: "Opened a scene with three rooms in a row and switched its Bounce off. Daylight enters room 1 through a window.",
+        title: "Without Bounce, room 1's shade is black", did: "Opened a scene with three rooms in a row and switched its Bounce off. Daylight enters room 1 through a window. You look through the Player POV token, which stands in room 1 and has no darkvision.",
         look: "The left part of room 1, beside the window's patch of light.", pass: "It is black.", fail: "It is lit.",
         setup: [bounce(false), AT_ROOMS]
       },
@@ -140,7 +140,7 @@ return \`${room}'s glow: \${lifts.find(l => l.light === \`door.\${door.id}\`)?.l
         setup: [doorTo("doorB", OPEN), AT_ROOMS], run: [glowOf("doorB", "Room 3")]
       },
       {
-        title: "A token in bounced light is seen", did: "Moved the token Viewer into room 1 and selected it, so you see what it sees.",
+        title: "A token in bounced light is seen", did: "Left the Player POV token in room 1, with Bounce on.",
         look: "The left part of room 1, where the token A stands in shade.", pass: "Token A shows.", fail: "Token A is missing.",
         setup: [see(4, 4), AT_ROOMS]
       }
@@ -151,13 +151,13 @@ return \`${room}'s glow: \${lifts.find(l => l.light === \`door.\${door.id}\`)?.l
   const lowWall = {
     key: "low-wall", title: "Low wall in daylight", data: { ...sceneData(14, 11), ...paleFloor },
     make: async scene => {
-      await place(scene, { Wall: [wall(5.5, 5, 9.5, 5, {}, 10)], Drawing: [label("Wall, 10 ft tall", 6, 4.3)] });
+      await place(scene, { Wall: [wall(5.5, 5, 9.5, 5, {}, 10)], Drawing: [label("Wall, 10 ft tall", 6, 4.3)], Token: [viewer(7, 8), token("A", 3, 7)] });
       await sunlight(scene, 7, 1);
     },
-    baseline: [bounce(true), update("AmbientLight", "sun", { rotation: 0 }), gm],
+    baseline: [bounce(true), update("AmbientLight", "sun", { rotation: 0 }), see(7, 8)],
     steps: [
       {
-        title: "A low wall's shade is lifted", did: "Opened a scene with one wall on open ground in daylight.",
+        title: "A low wall's shade is lifted", did: `Opened a scene with one wall on open ground in daylight. ${VIEW}`,
         look: "The strip of shade below the wall.", pass: "It is darker than the ground round it, and lighter than black.", fail: "The strip is black, or there is no strip.",
         setup: [AT_WALL]
       },
@@ -175,28 +175,28 @@ return \`${room}'s glow: \${lifts.find(l => l.light === \`door.\${door.id}\`)?.l
     make: scene => place(scene, {
       Wall: [...box(3, 1, 10, 6), ...pillar(7, 3), ...box(3, 7, 10, 12), ...pillar(7, 9)],
       AmbientLight: [lamp("lampOn", "Lamp – Bounce default", 5, 3.5), lamp("lampDimOff", "Lamp – Dim light off", 5, 9.5, { bounce: { dim: false } })],
-      Token: [token("B", 8, 3), token("C", 8, 9), viewer(1, 6)],
+      Token: [token("B", 8, 3), token("C", 8, 9), viewer(8, 5)],
       Drawing: [label("Upper room", 3, 0.4), label("Lower room", 3, 6.3)]
     }),
-    baseline: [bounce(true), update("AmbientLight", "lampOn", { "flags.penumbra.bounce.mode": "default" }), see(1, 6), gm],
+    baseline: [bounce(true), update("AmbientLight", "lampOn", { "flags.penumbra.bounce.mode": "default" }), see(8, 5)],
     steps: [
       {
-        title: "A lamp's bounce lifts a shadow", did: "Opened a scene with two rooms, each with a lamp and a pillar.",
+        title: "A lamp's bounce lifts a shadow", did: `Opened a scene with two rooms, each with a lamp and a pillar. The Player POV token stands in the upper room. ${VIEW}`,
         look: "The upper room's shadow, to the right of the pillar.", pass: "It is lit faintly, well above black.", fail: "It is black.",
         setup: [AT_LAMPS]
       },
       {
         title: "That lamp's Bounce switched off", did: "Switched Bounce off for the upper lamp alone.",
-        look: "The same shadow, compared with the one in the lower room.", pass: "The upper shadow is black and the lower one is still lit.", fail: "The two look alike.",
+        look: "The same shadow.", pass: "It is black now, and token B, which stood in it, is gone.", fail: "It is still lit, or token B still shows.",
         setup: [update("AmbientLight", "lampOn", { "flags.penumbra.bounce.mode": "off" }), AT_LAMPS]
       },
       {
-        title: "Dim light on: a token in the shadow is seen", did: "Moved the token Viewer into the upper room and selected it.",
+        title: "Dim light on: a token in the shadow is seen", did: "Put the upper lamp's Bounce back to its default, with the Player POV token in the upper room.",
         look: "The shadow to the right of the upper pillar.", pass: "Token B shows there.", fail: "Token B is missing.",
         setup: [see(8, 5), AT_LAMPS]
       },
       {
-        title: "Dim light off: it is hidden", did: "Moved Viewer into the lower room, where the lamp's Dim light is off.",
+        title: "Dim light off: it is hidden", did: "Moved the Player POV token into the lower room, where the lamp's Dim light is off.",
         look: "The shadow to the right of the lower pillar.", pass: "No token shows there, and the shadow still looks lit.", fail: "Token C shows.",
         setup: [see(8, 11), AT_LAMPS]
       },
@@ -210,20 +210,20 @@ return \`${room}'s glow: \${lifts.find(l => l.light === \`door.\${door.id}\`)?.l
 
   const tint = {
     key: "tint", title: "Shadow tint", data: sceneData(12, 9),
-    make: scene => place(scene, { Wall: [...box(3, 1, 10, 7), ...pillar(7, 3)], AmbientLight: [lamp("lamp", "Lamp – Shadow tint, Bounce off", 5, 3.5, { bounce: { mode: "off" }, shadows: { tint: "#3355aa" } })] }),
-    baseline: [gm],
+    make: scene => place(scene, { Wall: [...box(3, 1, 10, 7), ...pillar(7, 3)], AmbientLight: [lamp("lamp", "Lamp – Shadow tint, Bounce off", 5, 3.5, { bounce: { mode: "off" }, shadows: { tint: "#3355aa" } })], Token: [viewer(8, 5), token("A", 4, 5)] }),
+    baseline: [see(8, 5)],
     steps: [{
-      title: "A tinted shadow is blue", did: "Opened a room with a lamp whose shadows have a blue tint. Its Bounce is off.",
+      title: "A tinted shadow is blue", did: `Opened a room with a lamp whose shadows have a blue tint. Its Bounce is off. ${VIEW}`,
       look: "The shadow to the right of the pillar.", pass: "It is dark blue.", fail: "It is black, grey or yellow.",
       setup: [pan(4.6, 4.5)]
     }]
   };
 
   const fog = {
-    key: "fog", title: "Explored fog", data: { ...sceneData(15, 11), ...paleFloor }, make: rooms, baseline: [bounce(true), doorTo("doorA", OPEN), doorTo("doorB", OPEN), see(4, 4), gm],
+    key: "fog", title: "Explored fog", data: { ...sceneData(15, 11), ...paleFloor }, make: rooms, baseline: [bounce(true), doorTo("doorA", OPEN), doorTo("doorB", OPEN), see(4, 4)],
     steps: [{
-      title: "Fog keeps what was seen", did: "Put the token Viewer in room 1, selected it, and opened both doors.", you: "Walk Viewer through both doors into room 3 with the arrow keys.",
-      look: "Room 1, behind Viewer.", pass: "It stays on the map as a dim grey picture, with no black lines across it.", fail: "Room 1 goes black, or black lines cross it.",
+      title: "Fog keeps what was seen", did: "Put the Player POV token in room 1, selected it, and opened both doors.", you: "Walk the Player POV token through both doors into room 3 with the arrow keys.",
+      look: "Room 1, behind the Player POV token.", pass: "It stays on the map as a dim grey picture, with no black lines across it.", fail: "Room 1 goes black, or black lines cross it.",
       setup: [see(4, 4), AT_ROOMS]
     }]
   };
@@ -236,7 +236,7 @@ return \`${room}'s glow: \${lifts.find(l => l.light === \`door.\${door.id}\`)?.l
       {
         title: "Module settings preview live", did: "Opened Foundry's settings window.", you: "Choose Penumbra, find Bounce spread (default), and drag it from one end to the other. Close the window without saving.",
         look: "The glow in room 2 while you drag.", pass: "It reaches further and less far with the slider.", fail: "It changes only on saving, or not at all.",
-        setup: [pan(3.2, 3, 0.6), { do: "open", what: "settings", position: ABOVE }]
+        setup: [see(7, 4), pan(3.2, 3, 0.6), { do: "open", what: "settings", position: ABOVE }]
       },
       {
         title: "Scene configuration previews live", did: "Opened this scene's configuration.", you: "Open Environment, find Penumbra's Bounce, and drag Strength from one end to the other. Close the window without saving.",

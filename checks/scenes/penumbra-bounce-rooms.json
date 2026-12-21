@@ -105,17 +105,14 @@
           {
             "do": "viewer",
             "id": "viewer",
-            "x": 700,
-            "y": 900
-          },
-          {
-            "do": "gm"
+            "x": 400,
+            "y": 400
           }
         ],
         "steps": [
           {
             "title": "Without Bounce, room 1's shade is black",
-            "did": "Opened a scene with three rooms in a row and switched its Bounce off. Daylight enters room 1 through a window.",
+            "did": "Opened a scene with three rooms in a row and switched its Bounce off. Daylight enters room 1 through a window. You look through the Player POV token, which stands in room 1 and has no darkvision.",
             "look": "The left part of room 1, beside the window's patch of light.",
             "pass": "It is black.",
             "fail": "It is lit.",
@@ -240,7 +237,7 @@
           },
           {
             "title": "A token in bounced light is seen",
-            "did": "Moved the token Viewer into room 1 and selected it, so you see what it sees.",
+            "did": "Left the Player POV token in room 1, with Bounce on.",
             "look": "The left part of room 1, where the token A stands in shade.",
             "pass": "Token A shows.",
             "fail": "Token A is missing.",
@@ -360,6 +357,8 @@
         "points": []
       },
       "strokeWidth": 0,
+      "strokeColor": "#ffffff",
+      "fillColor": "#ffffff",
       "fillType": 0,
       "text": "Room 1",
       "fontSize": 26,
@@ -371,9 +370,7 @@
       "sort": 0,
       "rotation": 0,
       "bezierFactor": 0,
-      "fillColor": "#ffffff",
       "fillAlpha": 0.5,
-      "strokeColor": "#ffffff",
       "strokeAlpha": 1,
       "texture": null,
       "fontFamily": "",
@@ -394,6 +391,8 @@
         "points": []
       },
       "strokeWidth": 0,
+      "strokeColor": "#ffffff",
+      "fillColor": "#ffffff",
       "fillType": 0,
       "text": "Room 2",
       "fontSize": 26,
@@ -405,9 +404,7 @@
       "sort": 0,
       "rotation": 0,
       "bezierFactor": 0,
-      "fillColor": "#ffffff",
       "fillAlpha": 0.5,
-      "strokeColor": "#ffffff",
       "strokeAlpha": 1,
       "texture": null,
       "fontFamily": "",
@@ -428,6 +425,8 @@
         "points": []
       },
       "strokeWidth": 0,
+      "strokeColor": "#ffffff",
+      "fillColor": "#ffffff",
       "fillType": 0,
       "text": "Room 3",
       "fontSize": 26,
@@ -439,9 +438,7 @@
       "sort": 0,
       "rotation": 0,
       "bezierFactor": 0,
-      "fillColor": "#ffffff",
       "fillAlpha": 0.5,
-      "strokeColor": "#ffffff",
       "strokeAlpha": 1,
       "texture": null,
       "fontFamily": "",
@@ -557,9 +554,9 @@
       "_key": "!scenes.tokens!kOy32HGpoAHsEilQ.1xZDP87xhFQ6l8cM"
     },
     {
-      "name": "Viewer",
-      "x": 700,
-      "y": 900,
+      "name": "Player POV",
+      "x": 400,
+      "y": 400,
       "width": 1,
       "height": 1,
       "displayName": 50,

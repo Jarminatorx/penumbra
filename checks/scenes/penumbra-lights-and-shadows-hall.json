@@ -13,7 +13,7 @@
     "color": "#000000",
     "alpha": 0.2
   },
-  "tokenVision": false,
+  "tokenVision": true,
   "fog": {
     "mode": 1,
     "colors": {
@@ -68,7 +68,10 @@
         "order": 6,
         "baseline": [
           {
-            "do": "gm"
+            "do": "viewer",
+            "id": "viewer",
+            "x": 1200,
+            "y": 450
           }
         ],
         "steps": [
@@ -196,7 +199,218 @@
     "activeOnly": false
   },
   "drawings": [],
-  "tokens": [],
+  "tokens": [
+    {
+      "name": "A",
+      "x": 800,
+      "y": 450,
+      "width": 1,
+      "height": 1,
+      "displayName": 50,
+      "texture": {
+        "src": "icons/svg/mystery-man.svg",
+        "tint": "#ff6a3d",
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "fit": "contain",
+        "scaleX": 1,
+        "scaleY": 1,
+        "alphaThreshold": 0.75
+      },
+      "sight": {
+        "enabled": false,
+        "range": 0,
+        "angle": 360,
+        "visionMode": "basic",
+        "color": null,
+        "attenuation": 0.1,
+        "brightness": 0,
+        "saturation": 0,
+        "contrast": 0
+      },
+      "shape": 4,
+      "level": "defaultLevel0000",
+      "_id": "p4eDjbo0DARKQtyD",
+      "actorId": null,
+      "actorLink": false,
+      "delta": null,
+      "elevation": 0,
+      "depth": 1,
+      "sort": 0,
+      "locked": false,
+      "lockRotation": false,
+      "rotation": 0,
+      "alpha": 1,
+      "hidden": false,
+      "disposition": -1,
+      "displayBars": 0,
+      "bar1": {
+        "attribute": "health"
+      },
+      "bar2": {
+        "attribute": "power"
+      },
+      "light": {
+        "negative": false,
+        "priority": 0,
+        "alpha": 0.5,
+        "angle": 360,
+        "bright": 0,
+        "color": null,
+        "coloration": 1,
+        "dim": 0,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "detectionModes": {},
+      "occludable": {
+        "radius": 0
+      },
+      "ring": {
+        "enabled": false,
+        "colors": {
+          "ring": null,
+          "background": null
+        },
+        "effects": 1,
+        "subject": {
+          "scale": 1,
+          "texture": null
+        }
+      },
+      "turnMarker": {
+        "mode": 1,
+        "animation": null,
+        "src": null,
+        "disposition": false
+      },
+      "movementAction": null,
+      "_movementHistory": [],
+      "_regions": [],
+      "flags": {},
+      "_key": "!scenes.tokens!OXZY4B8qFrd1Splf.p4eDjbo0DARKQtyD"
+    },
+    {
+      "name": "Player POV",
+      "x": 1200,
+      "y": 450,
+      "width": 1,
+      "height": 1,
+      "displayName": 50,
+      "texture": {
+        "src": "icons/svg/eye.svg",
+        "tint": "#ff6a3d",
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "fit": "contain",
+        "scaleX": 1,
+        "scaleY": 1,
+        "alphaThreshold": 0.75
+      },
+      "sight": {
+        "enabled": true,
+        "range": 0,
+        "angle": 360,
+        "visionMode": "basic",
+        "color": null,
+        "attenuation": 0.1,
+        "brightness": 0,
+        "saturation": 0,
+        "contrast": 0
+      },
+      "flags": {
+        "guided-test": {
+          "id": "viewer"
+        }
+      },
+      "shape": 4,
+      "level": "defaultLevel0000",
+      "_id": "J8loJaTncZCktRvU",
+      "actorId": null,
+      "actorLink": false,
+      "delta": null,
+      "elevation": 0,
+      "depth": 1,
+      "sort": 0,
+      "locked": false,
+      "lockRotation": false,
+      "rotation": 0,
+      "alpha": 1,
+      "hidden": false,
+      "disposition": -1,
+      "displayBars": 0,
+      "bar1": {
+        "attribute": "health"
+      },
+      "bar2": {
+        "attribute": "power"
+      },
+      "light": {
+        "negative": false,
+        "priority": 0,
+        "alpha": 0.5,
+        "angle": 360,
+        "bright": 0,
+        "color": null,
+        "coloration": 1,
+        "dim": 0,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "detectionModes": {},
+      "occludable": {
+        "radius": 0
+      },
+      "ring": {
+        "enabled": false,
+        "colors": {
+          "ring": null,
+          "background": null
+        },
+        "effects": 1,
+        "subject": {
+          "scale": 1,
+          "texture": null
+        }
+      },
+      "turnMarker": {
+        "mode": 1,
+        "animation": null,
+        "src": null,
+        "disposition": false
+      },
+      "movementAction": null,
+      "_movementHistory": [],
+      "_regions": [],
+      "_key": "!scenes.tokens!OXZY4B8qFrd1Splf.J8loJaTncZCktRvU"
+    }
+  ],
   "levels": [
     {
       "_id": "defaultLevel0000",
@@ -278,13 +492,13 @@
           "id": "hall16"
         }
       },
-      "_id": "dB6EIfCdjUoP9N1m",
+      "_id": "DucyoFYijw61iRtp",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.dB6EIfCdjUoP9N1m"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.DucyoFYijw61iRtp"
     },
     {
       "name": "Hall lamp",
@@ -323,13 +537,13 @@
           "id": "hall17"
         }
       },
-      "_id": "6Yjz3wPyM1Vp95rf",
+      "_id": "hDzE2BNhCUKc1vw6",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.6Yjz3wPyM1Vp95rf"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.hDzE2BNhCUKc1vw6"
     },
     {
       "name": "Hall lamp",
@@ -368,13 +582,13 @@
           "id": "hall18"
         }
       },
-      "_id": "DucyoFYijw61iRtp",
+      "_id": "E0C8H6wDtOlpU1jk",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.DucyoFYijw61iRtp"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.E0C8H6wDtOlpU1jk"
     },
     {
       "name": "Hall lamp",
@@ -413,13 +627,13 @@
           "id": "hall19"
         }
       },
-      "_id": "hDzE2BNhCUKc1vw6",
+      "_id": "Sxp6aVwiIBJAVjEA",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.hDzE2BNhCUKc1vw6"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.Sxp6aVwiIBJAVjEA"
     },
     {
       "name": "Hall lamp",
@@ -458,13 +672,13 @@
           "id": "hall20"
         }
       },
-      "_id": "E0C8H6wDtOlpU1jk",
+      "_id": "Ufs5mrrmkGBGz3a2",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.E0C8H6wDtOlpU1jk"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.Ufs5mrrmkGBGz3a2"
     },
     {
       "name": "Hall lamp",
@@ -503,13 +717,13 @@
           "id": "hall21"
         }
       },
-      "_id": "Sxp6aVwiIBJAVjEA",
+      "_id": "hHm1Nw6clOhU8F9Y",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.Sxp6aVwiIBJAVjEA"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.hHm1Nw6clOhU8F9Y"
     },
     {
       "name": "Hall lamp",
@@ -548,13 +762,13 @@
           "id": "hall22"
         }
       },
-      "_id": "Ufs5mrrmkGBGz3a2",
+      "_id": "LlrSFyDfDHLzTGH5",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.Ufs5mrrmkGBGz3a2"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.LlrSFyDfDHLzTGH5"
     },
     {
       "name": "Hall lamp",
@@ -593,13 +807,13 @@
           "id": "hall23"
         }
       },
-      "_id": "hHm1Nw6clOhU8F9Y",
+      "_id": "ce4Oe2oiLhxXmLsz",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.hHm1Nw6clOhU8F9Y"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.ce4Oe2oiLhxXmLsz"
     },
     {
       "name": "Hall lamp",
@@ -638,13 +852,13 @@
           "id": "hall24"
         }
       },
-      "_id": "LlrSFyDfDHLzTGH5",
+      "_id": "bsl6DtfWN647UI8e",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.LlrSFyDfDHLzTGH5"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.bsl6DtfWN647UI8e"
     },
     {
       "name": "Hall lamp",
@@ -683,13 +897,13 @@
           "id": "hall25"
         }
       },
-      "_id": "ce4Oe2oiLhxXmLsz",
+      "_id": "tMU4ULFux8HgDVak",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.ce4Oe2oiLhxXmLsz"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.tMU4ULFux8HgDVak"
     },
     {
       "name": "Hall lamp",
@@ -728,13 +942,13 @@
           "id": "hall26"
         }
       },
-      "_id": "bsl6DtfWN647UI8e",
+      "_id": "bwZ8mb2bysfFCg1d",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.bsl6DtfWN647UI8e"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.bwZ8mb2bysfFCg1d"
     },
     {
       "name": "Hall lamp",
@@ -773,13 +987,13 @@
           "id": "hall27"
         }
       },
-      "_id": "tMU4ULFux8HgDVak",
+      "_id": "xu7pK8LSs7aqvOMh",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.tMU4ULFux8HgDVak"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.xu7pK8LSs7aqvOMh"
     },
     {
       "name": "Hall lamp",
@@ -818,13 +1032,13 @@
           "id": "hall28"
         }
       },
-      "_id": "bwZ8mb2bysfFCg1d",
+      "_id": "Q5Z45Fj0r8mQ5IWJ",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.bwZ8mb2bysfFCg1d"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.Q5Z45Fj0r8mQ5IWJ"
     },
     {
       "name": "Hall lamp",
@@ -863,13 +1077,13 @@
           "id": "hall29"
         }
       },
-      "_id": "xu7pK8LSs7aqvOMh",
+      "_id": "1URH87TYq11sG29Y",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.xu7pK8LSs7aqvOMh"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.1URH87TYq11sG29Y"
     },
     {
       "name": "Hall lamp",
@@ -908,13 +1122,13 @@
           "id": "hall30"
         }
       },
-      "_id": "Q5Z45Fj0r8mQ5IWJ",
+      "_id": "duFD76cWNN7cqFm0",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.Q5Z45Fj0r8mQ5IWJ"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.duFD76cWNN7cqFm0"
     },
     {
       "name": "Hall lamp",
@@ -953,13 +1167,13 @@
           "id": "hall31"
         }
       },
-      "_id": "1URH87TYq11sG29Y",
+      "_id": "eLjarpbrOIzMq2cn",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.1URH87TYq11sG29Y"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.eLjarpbrOIzMq2cn"
     },
     {
       "name": "Hall lamp",
@@ -998,13 +1212,13 @@
           "id": "hall32"
         }
       },
-      "_id": "duFD76cWNN7cqFm0",
+      "_id": "G687w5m6GZDqqSVv",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.duFD76cWNN7cqFm0"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.G687w5m6GZDqqSVv"
     },
     {
       "name": "Hall lamp",
@@ -1043,13 +1257,13 @@
           "id": "hall33"
         }
       },
-      "_id": "eLjarpbrOIzMq2cn",
+      "_id": "cGj0iGGGFxHhMUzo",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.eLjarpbrOIzMq2cn"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.cGj0iGGGFxHhMUzo"
     },
     {
       "name": "Hall lamp",
@@ -1088,13 +1302,13 @@
           "id": "hall34"
         }
       },
-      "_id": "G687w5m6GZDqqSVv",
+      "_id": "Kz0rlUgi1ST7E2m8",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.G687w5m6GZDqqSVv"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.Kz0rlUgi1ST7E2m8"
     },
     {
       "name": "Hall lamp",
@@ -1133,13 +1347,13 @@
           "id": "hall35"
         }
       },
-      "_id": "cGj0iGGGFxHhMUzo",
+      "_id": "6HH4hH2jzJ8JuZLo",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.cGj0iGGGFxHhMUzo"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.6HH4hH2jzJ8JuZLo"
     },
     {
       "name": "Hall lamp",
@@ -1178,13 +1392,13 @@
           "id": "hall36"
         }
       },
-      "_id": "Kz0rlUgi1ST7E2m8",
+      "_id": "Xjr0FYE2TD8QqW5e",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.Kz0rlUgi1ST7E2m8"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.Xjr0FYE2TD8QqW5e"
     },
     {
       "name": "Hall lamp",
@@ -1223,13 +1437,13 @@
           "id": "hall37"
         }
       },
-      "_id": "6HH4hH2jzJ8JuZLo",
+      "_id": "VKmkB4ERbQ0BFEIr",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.6HH4hH2jzJ8JuZLo"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.VKmkB4ERbQ0BFEIr"
     },
     {
       "name": "Hall lamp",
@@ -1268,13 +1482,13 @@
           "id": "hall38"
         }
       },
-      "_id": "Xjr0FYE2TD8QqW5e",
+      "_id": "e5ZN6f1G8HoDAaVR",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.Xjr0FYE2TD8QqW5e"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.e5ZN6f1G8HoDAaVR"
     },
     {
       "name": "Hall lamp",
@@ -1313,13 +1527,13 @@
           "id": "hall39"
         }
       },
-      "_id": "VKmkB4ERbQ0BFEIr",
+      "_id": "fGSkwbHFsdyTPolw",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.VKmkB4ERbQ0BFEIr"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.fGSkwbHFsdyTPolw"
     },
     {
       "name": "Hall lamp",
@@ -1358,13 +1572,13 @@
           "id": "hall0"
         }
       },
-      "_id": "e5ZN6f1G8HoDAaVR",
+      "_id": "Y44517yLnsVt5c7B",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.e5ZN6f1G8HoDAaVR"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.Y44517yLnsVt5c7B"
     },
     {
       "name": "Hall lamp",
@@ -1403,13 +1617,13 @@
           "id": "hall1"
         }
       },
-      "_id": "fGSkwbHFsdyTPolw",
+      "_id": "AlTbX27GbjbH76oT",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.fGSkwbHFsdyTPolw"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.AlTbX27GbjbH76oT"
     },
     {
       "name": "Hall lamp",
@@ -1448,13 +1662,13 @@
           "id": "hall2"
         }
       },
-      "_id": "Y44517yLnsVt5c7B",
+      "_id": "oZuphlqVZ7ZXagyC",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.Y44517yLnsVt5c7B"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.oZuphlqVZ7ZXagyC"
     },
     {
       "name": "Hall lamp",
@@ -1493,13 +1707,13 @@
           "id": "hall3"
         }
       },
-      "_id": "AlTbX27GbjbH76oT",
+      "_id": "ltrHiLuWPKzbFJBp",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.AlTbX27GbjbH76oT"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.ltrHiLuWPKzbFJBp"
     },
     {
       "name": "Hall lamp",
@@ -1538,13 +1752,13 @@
           "id": "hall4"
         }
       },
-      "_id": "oZuphlqVZ7ZXagyC",
+      "_id": "pEtFh98jJN9NuLFy",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.oZuphlqVZ7ZXagyC"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.pEtFh98jJN9NuLFy"
     },
     {
       "name": "Hall lamp",
@@ -1583,13 +1797,13 @@
           "id": "hall5"
         }
       },
-      "_id": "ltrHiLuWPKzbFJBp",
+      "_id": "SHIKBExbztG5yVMY",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.ltrHiLuWPKzbFJBp"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.SHIKBExbztG5yVMY"
     },
     {
       "name": "Hall lamp",
@@ -1628,13 +1842,13 @@
           "id": "hall6"
         }
       },
-      "_id": "pEtFh98jJN9NuLFy",
+      "_id": "lDtHk4J1Mp3dPJYB",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.pEtFh98jJN9NuLFy"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.lDtHk4J1Mp3dPJYB"
     },
     {
       "name": "Hall lamp",
@@ -1673,13 +1887,13 @@
           "id": "hall7"
         }
       },
-      "_id": "SHIKBExbztG5yVMY",
+      "_id": "HsQGOEpOEValHmNY",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.SHIKBExbztG5yVMY"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.HsQGOEpOEValHmNY"
     },
     {
       "name": "Hall lamp",
@@ -1718,13 +1932,13 @@
           "id": "hall8"
         }
       },
-      "_id": "lDtHk4J1Mp3dPJYB",
+      "_id": "yi31f7XMKcbMsGbu",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.lDtHk4J1Mp3dPJYB"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.yi31f7XMKcbMsGbu"
     },
     {
       "name": "Hall lamp",
@@ -1763,13 +1977,13 @@
           "id": "hall9"
         }
       },
-      "_id": "HsQGOEpOEValHmNY",
+      "_id": "FCij7ACJOXXV3a4G",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.HsQGOEpOEValHmNY"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.FCij7ACJOXXV3a4G"
     },
     {
       "name": "Hall lamp",
@@ -1808,13 +2022,13 @@
           "id": "hall10"
         }
       },
-      "_id": "yi31f7XMKcbMsGbu",
+      "_id": "bOZYEcmIyfR8nGEC",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.yi31f7XMKcbMsGbu"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.bOZYEcmIyfR8nGEC"
     },
     {
       "name": "Hall lamp",
@@ -1853,13 +2067,13 @@
           "id": "hall11"
         }
       },
-      "_id": "FCij7ACJOXXV3a4G",
+      "_id": "JVAL3TMZefnZ0UBJ",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.FCij7ACJOXXV3a4G"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.JVAL3TMZefnZ0UBJ"
     },
     {
       "name": "Hall lamp",
@@ -1898,13 +2112,13 @@
           "id": "hall12"
         }
       },
-      "_id": "bOZYEcmIyfR8nGEC",
+      "_id": "JG6mBx4hczgxCuCI",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.bOZYEcmIyfR8nGEC"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.JG6mBx4hczgxCuCI"
     },
     {
       "name": "Hall lamp",
@@ -1943,13 +2157,13 @@
           "id": "hall13"
         }
       },
-      "_id": "JVAL3TMZefnZ0UBJ",
+      "_id": "yF91iiGN9VmINbZL",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.JVAL3TMZefnZ0UBJ"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.yF91iiGN9VmINbZL"
     },
     {
       "name": "Hall lamp",
@@ -1988,13 +2202,13 @@
           "id": "hall14"
         }
       },
-      "_id": "JG6mBx4hczgxCuCI",
+      "_id": "UmZm2miRH6sW6iNF",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.JG6mBx4hczgxCuCI"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.UmZm2miRH6sW6iNF"
     },
     {
       "name": "Hall lamp",
@@ -2033,13 +2247,13 @@
           "id": "hall15"
         }
       },
-      "_id": "yF91iiGN9VmINbZL",
+      "_id": "GHbGAeC56lyH1t8y",
       "levels": [],
       "rotation": 0,
       "vision": false,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.yF91iiGN9VmINbZL"
+      "_key": "!scenes.lights!OXZY4B8qFrd1Splf.GHbGAeC56lyH1t8y"
     }
   ],
   "notes": [],
@@ -2053,68 +2267,6 @@
         250,
         1250,
         250
-      ],
-      "move": 20,
-      "sight": 20,
-      "light": 20,
-      "sound": 20,
-      "flags": {
-        "wall-profile": {
-          "bottom": 0,
-          "top": 1000
-        }
-      },
-      "_id": "IupEWWykzWI2cLCP",
-      "levels": [],
-      "dir": 0,
-      "door": 0,
-      "ds": 0,
-      "threshold": {
-        "light": null,
-        "sight": null,
-        "sound": null,
-        "attenuation": false
-      },
-      "animation": null,
-      "_key": "!scenes.walls!OXZY4B8qFrd1Splf.IupEWWykzWI2cLCP"
-    },
-    {
-      "c": [
-        1150,
-        350,
-        1150,
-        250
-      ],
-      "move": 20,
-      "sight": 20,
-      "light": 20,
-      "sound": 20,
-      "flags": {
-        "wall-profile": {
-          "bottom": 0,
-          "top": 1000
-        }
-      },
-      "_id": "mhlIvFOtU4AdA6Xu",
-      "levels": [],
-      "dir": 0,
-      "door": 0,
-      "ds": 0,
-      "threshold": {
-        "light": null,
-        "sight": null,
-        "sound": null,
-        "attenuation": false
-      },
-      "animation": null,
-      "_key": "!scenes.walls!OXZY4B8qFrd1Splf.mhlIvFOtU4AdA6Xu"
-    },
-    {
-      "c": [
-        1150,
-        550,
-        1250,
-        550
       ],
       "move": 20,
       "sight": 20,
@@ -2143,9 +2295,9 @@
     {
       "c": [
         1150,
-        650,
+        350,
         1150,
-        550
+        250
       ],
       "move": 20,
       "sight": 20,
@@ -2173,10 +2325,10 @@
     },
     {
       "c": [
+        1150,
+        550,
         1250,
-        250,
-        1250,
-        350
+        550
       ],
       "move": 20,
       "sight": 20,
@@ -2204,10 +2356,10 @@
     },
     {
       "c": [
-        1250,
-        350,
         1150,
-        350
+        650,
+        1150,
+        550
       ],
       "move": 20,
       "sight": 20,
@@ -2236,9 +2388,9 @@
     {
       "c": [
         1250,
-        550,
+        250,
         1250,
-        650
+        350
       ],
       "move": 20,
       "sight": 20,
@@ -2267,9 +2419,9 @@
     {
       "c": [
         1250,
-        650,
+        350,
         1150,
-        650
+        350
       ],
       "move": 20,
       "sight": 20,
@@ -2297,10 +2449,10 @@
     },
     {
       "c": [
-        1550,
-        250,
-        1650,
-        250
+        1250,
+        550,
+        1250,
+        650
       ],
       "move": 20,
       "sight": 20,
@@ -2328,10 +2480,10 @@
     },
     {
       "c": [
-        1550,
-        350,
-        1550,
-        250
+        1250,
+        650,
+        1150,
+        650
       ],
       "move": 20,
       "sight": 20,
@@ -2360,9 +2512,9 @@
     {
       "c": [
         1550,
-        550,
+        250,
         1650,
-        550
+        250
       ],
       "move": 20,
       "sight": 20,
@@ -2391,9 +2543,9 @@
     {
       "c": [
         1550,
-        650,
+        350,
         1550,
-        550
+        250
       ],
       "move": 20,
       "sight": 20,
@@ -2421,10 +2573,10 @@
     },
     {
       "c": [
+        1550,
+        550,
         1650,
-        250,
-        1650,
-        350
+        550
       ],
       "move": 20,
       "sight": 20,
@@ -2452,10 +2604,10 @@
     },
     {
       "c": [
-        1650,
-        350,
         1550,
-        350
+        650,
+        1550,
+        550
       ],
       "move": 20,
       "sight": 20,
@@ -2484,9 +2636,9 @@
     {
       "c": [
         1650,
-        550,
+        250,
         1650,
-        650
+        350
       ],
       "move": 20,
       "sight": 20,
@@ -2515,9 +2667,9 @@
     {
       "c": [
         1650,
-        650,
+        350,
         1550,
-        650
+        350
       ],
       "move": 20,
       "sight": 20,
@@ -2545,10 +2697,10 @@
     },
     {
       "c": [
-        1950,
-        250,
-        2050,
-        250
+        1650,
+        550,
+        1650,
+        650
       ],
       "move": 20,
       "sight": 20,
@@ -2576,10 +2728,10 @@
     },
     {
       "c": [
-        1950,
-        350,
-        1950,
-        250
+        1650,
+        650,
+        1550,
+        650
       ],
       "move": 20,
       "sight": 20,
@@ -2608,9 +2760,9 @@
     {
       "c": [
         1950,
-        550,
+        250,
         2050,
-        550
+        250
       ],
       "move": 20,
       "sight": 20,
@@ -2639,9 +2791,9 @@
     {
       "c": [
         1950,
-        650,
+        350,
         1950,
-        550
+        250
       ],
       "move": 20,
       "sight": 20,
@@ -2669,10 +2821,10 @@
     },
     {
       "c": [
-        200,
-        100,
-        2200,
-        100
+        1950,
+        550,
+        2050,
+        550
       ],
       "move": 20,
       "sight": 20,
@@ -2700,10 +2852,10 @@
     },
     {
       "c": [
-        200,
-        900,
-        200,
-        100
+        1950,
+        650,
+        1950,
+        550
       ],
       "move": 20,
       "sight": 20,
@@ -2731,10 +2883,10 @@
     },
     {
       "c": [
-        2050,
-        250,
-        2050,
-        350
+        200,
+        100,
+        2200,
+        100
       ],
       "move": 20,
       "sight": 20,
@@ -2762,10 +2914,10 @@
     },
     {
       "c": [
-        2050,
-        350,
-        1950,
-        350
+        200,
+        900,
+        200,
+        100
       ],
       "move": 20,
       "sight": 20,
@@ -2794,9 +2946,9 @@
     {
       "c": [
         2050,
-        550,
+        250,
         2050,
-        650
+        350
       ],
       "move": 20,
       "sight": 20,
@@ -2825,9 +2977,9 @@
     {
       "c": [
         2050,
-        650,
+        350,
         1950,
-        650
+        350
       ],
       "move": 20,
       "sight": 20,
@@ -2855,10 +3007,10 @@
     },
     {
       "c": [
-        2200,
-        100,
-        2200,
-        900
+        2050,
+        550,
+        2050,
+        650
       ],
       "move": 20,
       "sight": 20,
@@ -2886,10 +3038,10 @@
     },
     {
       "c": [
-        2200,
-        900,
-        200,
-        900
+        2050,
+        650,
+        1950,
+        650
       ],
       "move": 20,
       "sight": 20,
@@ -2917,10 +3069,10 @@
     },
     {
       "c": [
-        350,
-        250,
-        450,
-        250
+        2200,
+        100,
+        2200,
+        900
       ],
       "move": 20,
       "sight": 20,
@@ -2948,10 +3100,10 @@
     },
     {
       "c": [
-        350,
-        350,
-        350,
-        250
+        2200,
+        900,
+        200,
+        900
       ],
       "move": 20,
       "sight": 20,
@@ -2980,9 +3132,9 @@
     {
       "c": [
         350,
-        550,
+        250,
         450,
-        550
+        250
       ],
       "move": 20,
       "sight": 20,
@@ -3011,9 +3163,9 @@
     {
       "c": [
         350,
-        650,
         350,
-        550
+        350,
+        250
       ],
       "move": 20,
       "sight": 20,
@@ -3041,10 +3193,10 @@
     },
     {
       "c": [
+        350,
+        550,
         450,
-        250,
-        450,
-        350
+        550
       ],
       "move": 20,
       "sight": 20,
@@ -3072,10 +3224,10 @@
     },
     {
       "c": [
-        450,
         350,
+        650,
         350,
-        350
+        550
       ],
       "move": 20,
       "sight": 20,
@@ -3104,9 +3256,9 @@
     {
       "c": [
         450,
-        550,
+        250,
         450,
-        650
+        350
       ],
       "move": 20,
       "sight": 20,
@@ -3135,9 +3287,9 @@
     {
       "c": [
         450,
-        650,
         350,
-        650
+        350,
+        350
       ],
       "move": 20,
       "sight": 20,
@@ -3165,10 +3317,10 @@
     },
     {
       "c": [
-        750,
-        250,
-        850,
-        250
+        450,
+        550,
+        450,
+        650
       ],
       "move": 20,
       "sight": 20,
@@ -3196,10 +3348,10 @@
     },
     {
       "c": [
-        750,
+        450,
+        650,
         350,
-        750,
-        250
+        650
       ],
       "move": 20,
       "sight": 20,
@@ -3228,9 +3380,9 @@
     {
       "c": [
         750,
-        550,
+        250,
         850,
-        550
+        250
       ],
       "move": 20,
       "sight": 20,
@@ -3259,9 +3411,9 @@
     {
       "c": [
         750,
-        650,
+        350,
         750,
-        550
+        250
       ],
       "move": 20,
       "sight": 20,
@@ -3289,10 +3441,10 @@
     },
     {
       "c": [
+        750,
+        550,
         850,
-        250,
-        850,
-        350
+        550
       ],
       "move": 20,
       "sight": 20,
@@ -3320,10 +3472,10 @@
     },
     {
       "c": [
-        850,
-        350,
         750,
-        350
+        650,
+        750,
+        550
       ],
       "move": 20,
       "sight": 20,
@@ -3352,9 +3504,9 @@
     {
       "c": [
         850,
-        550,
+        250,
         850,
-        650
+        350
       ],
       "move": 20,
       "sight": 20,
@@ -3383,9 +3535,9 @@
     {
       "c": [
         850,
-        650,
+        350,
         750,
-        650
+        350
       ],
       "move": 20,
       "sight": 20,
@@ -3410,6 +3562,68 @@
       },
       "animation": null,
       "_key": "!scenes.walls!OXZY4B8qFrd1Splf.DJf1IrC7zLP7iJJe"
+    },
+    {
+      "c": [
+        850,
+        550,
+        850,
+        650
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "1es8fBUnB2aUPead",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!OXZY4B8qFrd1Splf.1es8fBUnB2aUPead"
+    },
+    {
+      "c": [
+        850,
+        650,
+        750,
+        650
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "jyxiBBd3tCcSxLdO",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!OXZY4B8qFrd1Splf.jyxiBBd3tCcSxLdO"
     }
   ],
   "playlist": null,

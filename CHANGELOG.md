@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **Every guided check is seen through a token.** Penumbra is made for token vision, and a GM with no token selected skips Foundry's vision layer, where Soft Shadows' soft vision edge, Bounce's seen shade and Volumetrics' sight cut are drawn. All 20 scenes of the four tests now have token vision on, a Player POV token that each check selects, and a placed token. Three checks also say which token appears or goes.
 - **Shadow Tint starts from the floor the lamp lights.** A lamp's Shadow Tint took the lit floor from the lamp's radius and full-height walls alone. It now takes it from the soft shadow mask, as Bounce does. A short wall's shadow is tinted as before. A space closed off by a door module's shut panels gets no tint, and neither does a space enclosed by short walls with none of its floor lit.
 - **A dimmed light's air dims with it.** Volumetrics took the strength of a light's mist, rays and motes from its own tab alone. Below Brightness 0.5 the air now fades with the light, by the curve a gobo follows, to nothing at 0. Lights at 0.5 and above look as they did.
 - `api.bounce.refresh()` cancels a plan that was waiting; the plan used to run a second time when its wait ended.

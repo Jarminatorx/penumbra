@@ -107,17 +107,14 @@
             "id": "viewer",
             "x": 400,
             "y": 400
-          },
-          {
-            "do": "gm"
           }
         ],
         "steps": [
           {
             "title": "Fog keeps what was seen",
-            "did": "Put the token Viewer in room 1, selected it, and opened both doors.",
-            "you": "Walk Viewer through both doors into room 3 with the arrow keys.",
-            "look": "Room 1, behind Viewer.",
+            "did": "Put the Player POV token in room 1, selected it, and opened both doors.",
+            "you": "Walk the Player POV token through both doors into room 3 with the arrow keys.",
+            "look": "Room 1, behind the Player POV token.",
             "pass": "It stays on the map as a dim grey picture, with no black lines across it.",
             "fail": "Room 1 goes black, or black lines cross it.",
             "setup": [
@@ -236,6 +233,8 @@
         "points": []
       },
       "strokeWidth": 0,
+      "strokeColor": "#ffffff",
+      "fillColor": "#ffffff",
       "fillType": 0,
       "text": "Room 1",
       "fontSize": 26,
@@ -247,9 +246,7 @@
       "sort": 0,
       "rotation": 0,
       "bezierFactor": 0,
-      "fillColor": "#ffffff",
       "fillAlpha": 0.5,
-      "strokeColor": "#ffffff",
       "strokeAlpha": 1,
       "texture": null,
       "fontFamily": "",
@@ -270,6 +267,8 @@
         "points": []
       },
       "strokeWidth": 0,
+      "strokeColor": "#ffffff",
+      "fillColor": "#ffffff",
       "fillType": 0,
       "text": "Room 2",
       "fontSize": 26,
@@ -281,9 +280,7 @@
       "sort": 0,
       "rotation": 0,
       "bezierFactor": 0,
-      "fillColor": "#ffffff",
       "fillAlpha": 0.5,
-      "strokeColor": "#ffffff",
       "strokeAlpha": 1,
       "texture": null,
       "fontFamily": "",
@@ -304,6 +301,8 @@
         "points": []
       },
       "strokeWidth": 0,
+      "strokeColor": "#ffffff",
+      "fillColor": "#ffffff",
       "fillType": 0,
       "text": "Room 3",
       "fontSize": 26,
@@ -315,9 +314,7 @@
       "sort": 0,
       "rotation": 0,
       "bezierFactor": 0,
-      "fillColor": "#ffffff",
       "fillAlpha": 0.5,
-      "strokeColor": "#ffffff",
       "strokeAlpha": 1,
       "texture": null,
       "fontFamily": "",
@@ -433,9 +430,9 @@
       "_key": "!scenes.tokens!7jjpU07al8WcInTy.xrmgca96Fn47ZtNG"
     },
     {
-      "name": "Viewer",
-      "x": 700,
-      "y": 900,
+      "name": "Player POV",
+      "x": 400,
+      "y": 400,
       "width": 1,
       "height": 1,
       "displayName": 50,

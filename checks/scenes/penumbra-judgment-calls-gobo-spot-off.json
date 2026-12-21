@@ -13,7 +13,7 @@
     "color": "#000000",
     "alpha": 0.2
   },
-  "tokenVision": false,
+  "tokenVision": true,
   "fog": {
     "mode": 1,
     "colors": {
@@ -145,7 +145,218 @@
       "_key": "!scenes.drawings!GZbbTzXoAd3Mueg5.Rhp0shtF1vmzddf5"
     }
   ],
-  "tokens": [],
+  "tokens": [
+    {
+      "name": "A",
+      "x": 250,
+      "y": 450,
+      "width": 1,
+      "height": 1,
+      "displayName": 50,
+      "texture": {
+        "src": "icons/svg/mystery-man.svg",
+        "tint": "#ff6a3d",
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "fit": "contain",
+        "scaleX": 1,
+        "scaleY": 1,
+        "alphaThreshold": 0.75
+      },
+      "sight": {
+        "enabled": false,
+        "range": 0,
+        "angle": 360,
+        "visionMode": "basic",
+        "color": null,
+        "attenuation": 0.1,
+        "brightness": 0,
+        "saturation": 0,
+        "contrast": 0
+      },
+      "shape": 4,
+      "level": "defaultLevel0000",
+      "_id": "lLHWkEo0hTyTFwvE",
+      "actorId": null,
+      "actorLink": false,
+      "delta": null,
+      "elevation": 0,
+      "depth": 1,
+      "sort": 0,
+      "locked": false,
+      "lockRotation": false,
+      "rotation": 0,
+      "alpha": 1,
+      "hidden": false,
+      "disposition": -1,
+      "displayBars": 0,
+      "bar1": {
+        "attribute": "health"
+      },
+      "bar2": {
+        "attribute": "power"
+      },
+      "light": {
+        "negative": false,
+        "priority": 0,
+        "alpha": 0.5,
+        "angle": 360,
+        "bright": 0,
+        "color": null,
+        "coloration": 1,
+        "dim": 0,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "detectionModes": {},
+      "occludable": {
+        "radius": 0
+      },
+      "ring": {
+        "enabled": false,
+        "colors": {
+          "ring": null,
+          "background": null
+        },
+        "effects": 1,
+        "subject": {
+          "scale": 1,
+          "texture": null
+        }
+      },
+      "turnMarker": {
+        "mode": 1,
+        "animation": null,
+        "src": null,
+        "disposition": false
+      },
+      "movementAction": null,
+      "_movementHistory": [],
+      "_regions": [],
+      "flags": {},
+      "_key": "!scenes.tokens!GZbbTzXoAd3Mueg5.lLHWkEo0hTyTFwvE"
+    },
+    {
+      "name": "Player POV",
+      "x": 700,
+      "y": 900,
+      "width": 1,
+      "height": 1,
+      "displayName": 50,
+      "texture": {
+        "src": "icons/svg/eye.svg",
+        "tint": "#ff6a3d",
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "fit": "contain",
+        "scaleX": 1,
+        "scaleY": 1,
+        "alphaThreshold": 0.75
+      },
+      "sight": {
+        "enabled": true,
+        "range": 0,
+        "angle": 360,
+        "visionMode": "basic",
+        "color": null,
+        "attenuation": 0.1,
+        "brightness": 0,
+        "saturation": 0,
+        "contrast": 0
+      },
+      "flags": {
+        "guided-test": {
+          "id": "viewer"
+        }
+      },
+      "shape": 4,
+      "level": "defaultLevel0000",
+      "_id": "CkH9vHfodSpVeBEB",
+      "actorId": null,
+      "actorLink": false,
+      "delta": null,
+      "elevation": 0,
+      "depth": 1,
+      "sort": 0,
+      "locked": false,
+      "lockRotation": false,
+      "rotation": 0,
+      "alpha": 1,
+      "hidden": false,
+      "disposition": -1,
+      "displayBars": 0,
+      "bar1": {
+        "attribute": "health"
+      },
+      "bar2": {
+        "attribute": "power"
+      },
+      "light": {
+        "negative": false,
+        "priority": 0,
+        "alpha": 0.5,
+        "angle": 360,
+        "bright": 0,
+        "color": null,
+        "coloration": 1,
+        "dim": 0,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "detectionModes": {},
+      "occludable": {
+        "radius": 0
+      },
+      "ring": {
+        "enabled": false,
+        "colors": {
+          "ring": null,
+          "background": null
+        },
+        "effects": 1,
+        "subject": {
+          "scale": 1,
+          "texture": null
+        }
+      },
+      "turnMarker": {
+        "mode": 1,
+        "animation": null,
+        "src": null,
+        "disposition": false
+      },
+      "movementAction": null,
+      "_movementHistory": [],
+      "_regions": [],
+      "_key": "!scenes.tokens!GZbbTzXoAd3Mueg5.CkH9vHfodSpVeBEB"
+    }
+  ],
   "levels": [
     {
       "_id": "defaultLevel0000",
@@ -191,7 +402,7 @@
   ],
   "lights": [
     {
-      "_id": "zSiFY1DQTozjNOq6",
+      "_id": "Yjw6xUAmS3plrWjP",
       "name": "Spotlight with a gobo target (1)",
       "x": 900,
       "y": 600,
@@ -236,10 +447,10 @@
       "rotation": 0,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!GZbbTzXoAd3Mueg5.zSiFY1DQTozjNOq6"
+      "_key": "!scenes.lights!GZbbTzXoAd3Mueg5.Yjw6xUAmS3plrWjP"
     },
     {
-      "_id": "xnZwFiV0bmy2Q5WW",
+      "_id": "JcmNJ8bOTt7fU9ea",
       "name": "Spotlight with a gobo",
       "x": 500,
       "y": 500,
@@ -275,7 +486,7 @@
         "penumbra": {
           "spot": {
             "role": "source",
-            "targetId": "zSiFY1DQTozjNOq6",
+            "targetId": "Yjw6xUAmS3plrWjP",
             "cone": 45,
             "penumbra": 6,
             "dropoff": 2,
@@ -299,7 +510,7 @@
       "rotation": 0,
       "hidden": false,
       "locked": false,
-      "_key": "!scenes.lights!GZbbTzXoAd3Mueg5.xnZwFiV0bmy2Q5WW"
+      "_key": "!scenes.lights!GZbbTzXoAd3Mueg5.JcmNJ8bOTt7fU9ea"
     }
   ],
   "notes": [],
@@ -323,13 +534,16 @@
         "order": 0,
         "baseline": [
           {
-            "do": "gm"
+            "do": "viewer",
+            "id": "viewer",
+            "x": 700,
+            "y": 900
           }
         ],
         "steps": [
           {
             "title": "With Spotlights on: the pattern in the beam",
-            "did": "Opened a scene with one spotlight that throws a stained-glass pattern.",
+            "did": "Opened a scene with one spotlight that throws a stained-glass pattern. You look through the Player POV token, which has no darkvision.",
             "look": "The pool of light near “Target”.",
             "pass": "The stained-glass pattern shows in the pool, and the floor to the left of “Light” is black.",
             "fail": "There is no pattern, or light falls to the left of “Light”.",

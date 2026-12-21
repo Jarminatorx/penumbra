@@ -4,6 +4,8 @@ Open questions from restructuring steps 9 and 10, for Mark. `docs/architecture.m
 
 ## Checks owed by eye in a live browser
 
+Every check now runs through the Player POV token (2026-12-21, after Jeremy's point that Penumbra is made for token vision). I looked at eight of the 20 rebuilt scenes in a live world: mist, sun-mist, door, global, spot and directional of Lights and shadows, the lamp and spotlight of Volumetrics, the short wall of Judgment Calls and the lamps of Bounce. The other twelve are unseen in their new form.
+
 None is done. Each needs your leave to open the browser.
 
 7. Penumbra – Bounce, stepped through with you after the split. Penumbra – Volumetrics and Penumbra – Judgment Calls (now four scenes, nine checks) have had no one step through them either; I looked at the three Judgment Calls scenes step 10 built or changed in headless Foundry.

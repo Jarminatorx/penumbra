@@ -28,13 +28,20 @@
     mist: { brightness: 1, density: 0.8, scale: 1.5, drift: 1, tint: null } };
   const sceneData = (width, height) => ({
     width: sq(width), height: sq(height), padding: 0, grid: { size: g, distance: 5, units: "ft" },
-    tokenVision: false, fog: { exploration: false }, environment: { darknessLevel: 1, globalLight: { enabled: false } }
+    tokenVision: true, fog: { exploration: false }, environment: { darknessLevel: 1, globalLight: { enabled: false } }
   });
 
   const pan = (x, y, scale = 1) => ({ do: "pan", x: sq(x), y: sq(y), scale });
   const update = (type, id, changes) => ({ do: "update", type, id, changes });
   const features = ["softShadows", "spot", "directional", "volumes"].map(key => ({ do: "setting", key: `penumbra.${key}.enabled`, value: true, reload: true }));
-  const gm = { do: "gm" };
+  // Penumbra is made for token vision: every check is seen through the Player POV, a token with no darkvision.
+  const TOKEN_TINT = "#ff6a3d";
+  const token = (name, x, y) => ({
+    name, x: sq(x), y: sq(y), width: 1, height: 1, displayName: CONST.TOKEN_DISPLAY_MODES.ALWAYS, texture: { src: "icons/svg/mystery-man.svg", tint: TOKEN_TINT }, sight: { enabled: false }
+  });
+  const viewer = (x, y) => ({ ...token("Player POV", x, y), texture: { src: "icons/svg/eye.svg", tint: TOKEN_TINT }, sight: { enabled: true, range: 0 }, flags: { "guided-test": { id: "viewer" } } });
+  const see = (x, y) => ({ do: "viewer", id: "viewer", x: sq(x), y: sq(y) });
+  const VIEW = "You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see, and it has no air in it.";
   const saved = id => update("AmbientLight", id, { "flags.penumbra.volumes": air });
   const openTab = "On the Lighting controls, double-click the light, then pick the Volumetrics tab.";
 
@@ -43,6 +50,7 @@
     key: "lamp-and-spot", title: "Air round a lamp and in a spotlight's beam", data: sceneData(26, 12),
     make: async scene => {
       await scene.createEmbeddedDocuments("Wall", [wall(13, 0, 13, 12), ...pillar(8.5, 5), ...pillar(21.5, 6.5)]);
+      await scene.createEmbeddedDocuments("Token", [viewer(9, 9.5), token("A", 4, 9), token("B", 15, 8)]);
       await scene.createEmbeddedDocuments("AmbientLight", [{
         name: "Lamp", x: sq(6), y: sq(6), elevation: 5, walls: true, config: { dim: 30, bright: 15, color: "#ffcf8a", alpha: 0.4 },
         flags: { penumbra: { volumes: air }, "guided-test": { id: "lamp" } }
@@ -51,10 +59,10 @@
       const source = pair.find(l => l.flags.penumbra.spot.role === "source");
       await source.update({ name: "Spotlight", "flags.guided-test.id": "spot", "flags.penumbra.volumes": air });
     },
-    baseline: [saved("lamp"), saved("spot"), gm],
+    baseline: [saved("lamp"), saved("spot"), see(9, 9.5)],
     steps: [
       {
-        title: "Rays, motes and mist round a lamp", did: "Opened a scene with a warm lamp on the left, with all three kinds of air on.",
+        title: "Rays, motes and mist round a lamp", did: `Opened a scene with a warm lamp on the left, with all three kinds of air on. ${VIEW}`,
         look: "The air round the lamp.",
         pass: "Pale shafts run out from the lamp, small bright specks drift, and a soft haze lies over the lit floor.",
         fail: "Any of the three is missing, or nothing moves.",
@@ -88,14 +96,14 @@
         look: "The air between the spotlight, at the top left, and its pool.",
         pass: "A pale blue shaft runs from the light into the pool, narrow at the light and wider at the pool, with specks and haze in it.",
         fail: "There is no shaft, or the air is a round patch centred on the light.",
-        setup: [...features, AT_SPOT]
+        setup: [...features, see(17, 9), AT_SPOT]
       },
       {
         title: "A tint colours one kind of air", did: "Gave the spotlight's rays a red tint.",
         look: "The shaft from the spotlight, and the haze round it.",
         pass: "The shaft is red and the haze is still blue.",
         fail: "The shaft is still blue, or the haze has turned red too.",
-        setup: [...features, update("AmbientLight", "spot", { "flags.penumbra.volumes.rays.tint": "#ff3030" }), AT_SPOT]
+        setup: [...features, update("AmbientLight", "spot", { "flags.penumbra.volumes.rays.tint": "#ff3030" }), see(17, 9), AT_SPOT]
       }
     ]
   };
@@ -105,13 +113,14 @@
     key: "sun", title: "Air under a directional light", data: sceneData(16, 12),
     make: async scene => {
       await scene.createEmbeddedDocuments("Wall", box(7, 5, 9, 7));
+      await scene.createEmbeddedDocuments("Token", [viewer(11, 9), token("A", 4, 3)]);
       const light = await api.directional.create({ scene, x: sq(3), y: sq(2), rotation: 45, altitude: 40, epoch: 0 });
       await light.update({ name: "Directional light", "config.color": "#ffe2b0", "config.alpha": 0.4, "flags.guided-test.id": "sun", "flags.penumbra.volumes": air });
     },
-    baseline: [saved("sun"), gm],
+    baseline: [saved("sun"), see(11, 9)],
     steps: [
       {
-        title: "Rays, motes and mist under a directional light", did: "Opened a scene with one directional light over a block, with all three kinds of air on.",
+        title: "Rays, motes and mist under a directional light", did: `Opened a scene with one directional light over a block, with all three kinds of air on. ${VIEW}`,
         look: "The lit floor round the block, and the block's shadow.",
         pass: "Shafts slant across the lit floor in one direction, specks drift and haze lies over it; the shadow has none.",
         fail: "Any of the three is missing from the lit floor, or the air shows inside the shadow.",

@@ -105,11 +105,8 @@
           {
             "do": "viewer",
             "id": "viewer",
-            "x": 700,
-            "y": 900
-          },
-          {
-            "do": "gm"
+            "x": 400,
+            "y": 400
           }
         ],
         "steps": [
@@ -121,6 +118,12 @@
             "pass": "It reaches further and less far with the slider.",
             "fail": "It changes only on saving, or not at all.",
             "setup": [
+              {
+                "do": "viewer",
+                "id": "viewer",
+                "x": 700,
+                "y": 400
+              },
               {
                 "do": "pan",
                 "x": 320,
@@ -264,6 +267,8 @@
         "points": []
       },
       "strokeWidth": 0,
+      "strokeColor": "#ffffff",
+      "fillColor": "#ffffff",
       "fillType": 0,
       "text": "Room 1",
       "fontSize": 26,
@@ -275,9 +280,7 @@
       "sort": 0,
       "rotation": 0,
       "bezierFactor": 0,
-      "fillColor": "#ffffff",
       "fillAlpha": 0.5,
-      "strokeColor": "#ffffff",
       "strokeAlpha": 1,
       "texture": null,
       "fontFamily": "",
@@ -298,6 +301,8 @@
         "points": []
       },
       "strokeWidth": 0,
+      "strokeColor": "#ffffff",
+      "fillColor": "#ffffff",
       "fillType": 0,
       "text": "Room 2",
       "fontSize": 26,
@@ -309,9 +314,7 @@
       "sort": 0,
       "rotation": 0,
       "bezierFactor": 0,
-      "fillColor": "#ffffff",
       "fillAlpha": 0.5,
-      "strokeColor": "#ffffff",
       "strokeAlpha": 1,
       "texture": null,
       "fontFamily": "",
@@ -332,6 +335,8 @@
         "points": []
       },
       "strokeWidth": 0,
+      "strokeColor": "#ffffff",
+      "fillColor": "#ffffff",
       "fillType": 0,
       "text": "Room 3",
       "fontSize": 26,
@@ -343,9 +348,7 @@
       "sort": 0,
       "rotation": 0,
       "bezierFactor": 0,
-      "fillColor": "#ffffff",
       "fillAlpha": 0.5,
-      "strokeColor": "#ffffff",
       "strokeAlpha": 1,
       "texture": null,
       "fontFamily": "",
@@ -461,9 +464,9 @@
       "_key": "!scenes.tokens!Qx49WWeP2zX2h8Ay.7kS7RWmooPT4GZQu"
     },
     {
-      "name": "Viewer",
-      "x": 700,
-      "y": 900,
+      "name": "Player POV",
+      "x": 400,
+      "y": 400,
       "width": 1,
       "height": 1,
       "displayName": 50,
