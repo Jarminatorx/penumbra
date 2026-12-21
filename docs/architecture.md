@@ -229,7 +229,7 @@ The layout is shared with Slow Doors and Wall Profile (decided 2026-12-20, under
 | `host/light-events.js` | One listener for each Foundry hook of a light, token or wall change. A feature subscribes with `onLightEvent(hook, id, fn)`; subscribers run in the order they registered, and one that throws is reported while the rest run. Classifying a change by flag key waits for the ruling on drift (Progress, step 8). |
 | `host/shader-patch.js` | Done. The four injectors that remained after step 0b. One function derives the shader class, handles both fragment paths and both GLSL versions, and applies registered patches in a fixed order. |
 | `host/lifetime.js` | The one `canvasTearDown` listener. A feature registers a disposer with `onTearDown(id, dispose)`; disposers run in the order they registered. |
-| `host/schedule.js` | Every ticker callback. Named slots at fixed priorities: `update` and `draw` on the canvas ticker, `early` for delayed work come due, and two on PIXI's shared ticker. `everyFrame`, `nextFrame` and `later` register work; `frameBudget` holds the mask budget. The interaction state stays in `host/interaction.js`. |
+| `host/schedule.js` | Every ticker callback. Named slots at fixed priorities: `update` and `draw` on the canvas ticker, and `early` for delayed work come due. `everyFrame`, `nextFrame` and `later` register work; `frameBudget` holds the mask budget. The interaction state stays in `host/interaction.js`. |
 | `host/gpu.js` | Inlined render-texture handling, half-float detection, render-target save and restore, re-attachment after refresh. PIXI only. |
 
 ### Light descriptor and source protocol
@@ -481,6 +481,8 @@ Recorded 2026-12-20 at `c1422c4`; part 3e added at `836a7a1`; step 7 added 2026-
   At 2× the door lamp's mask is 1216 × 1216 at 1 px a texel, two screen px, which is the look zoom 1 always had; the steps on the jamb's edge are gone in the screenshot. Panning at 2× now redraws the lamps that come into view (60 draws in 300 frames, 7.97 → 8.60 ms). While the zoom swings up to 4× the masks reach 89 MB.
 
 - The mask budget (2026-12-21). `quality().maskBudgetMB` is 32, 32, 64, 64 and 128 MB for Quality 1 to 5. `maskBudget()` in `effects/soft-shadows/spec.js` sums what the lamps' masks would take at the density the view asks (4 bytes a texel, 8 for a lamp that keeps a static copy) and `texelFactor` (`core/soft-geometry.js`) grows every texel by the root of the excess. A mask is redrawn once its texel is 1.3× off, so the masks can stand over the budget by that slack. In the check scene at Quality 4: 64 MB at 2× with the factor at 1; 64 MB while the zoom swings to 4×, where it reached 89 MB; 70 MB at 4× with the factor at 1.19. Frame cost with the budget is not measured: the machine's load average was 23 during those runs and every phase read 3 ms high. Open: the static copy for lamps that need none, and a two-channel mask format; each would halve a lamp's cost.
+
+- Drift unified after Mark's ruling (2026-12-21), a commit each: a removed flag counts as a changed one in every feature (item 1); Exposure's frame work stops at teardown (item 11); `gobo.animate` runs in the `update` slot and `lightIcons.dragCopies` in the `draw` slot, and the two slots on PIXI's shared ticker are gone, so the table above has three slots (item 13).
 
 The order from here: step 9 onward as tabled, after the ruling on step 8's drift list. Part 3c lands when Wall Profile offers the name it needs.
 

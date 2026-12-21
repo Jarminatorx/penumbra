@@ -695,10 +695,10 @@ exports[`listeners, teardown and tickers > the canvas > drawn again 1`] = `
     ],
   },
   "everyFrame": [
-    "gobo.animate in sharedFirst",
-    "lightIcons.dragCopies in sharedLast",
+    "gobo.animate in update",
     "volumes.air in update",
     "bounce.lifts in draw",
+    "lightIcons.dragCopies in draw",
   ],
 }
 `;
@@ -706,8 +706,8 @@ exports[`listeners, teardown and tickers > the canvas > drawn again 1`] = `
 exports[`listeners, teardown and tickers > the canvas > torn down: what is destroyed, in order, and what still runs in every frame 1`] = `
 {
   "everyFrame": [
-    "gobo.animate in sharedFirst",
-    "lightIcons.dragCopies in sharedLast",
+    "gobo.animate in update",
+    "lightIcons.dragCopies in draw",
   ],
   "tornDown": {
     "later": [],
@@ -927,18 +927,18 @@ exports[`listeners, teardown and tickers > tickers > a frame with nothing change
 exports[`listeners, teardown and tickers > tickers > a light given a motion is rebuilt in every frame's update slot until the motion goes 1`] = `
 {
   "everyFrame": [
-    "gobo.animate in sharedFirst",
-    "lightIcons.dragCopies in sharedLast",
+    "gobo.animate in update",
     "volumes.air in update",
     "bounce.lifts in draw",
+    "lightIcons.dragCopies in draw",
   ],
   "withMotion": {
     "everyFrame": [
-      "gobo.animate in sharedFirst",
-      "lightIcons.dragCopies in sharedLast",
+      "gobo.animate in update",
       "volumes.air in update",
       "motion.lights in update",
       "bounce.lifts in draw",
+      "lightIcons.dragCopies in draw",
     ],
     "heard": {
       "later": [
@@ -990,18 +990,18 @@ exports[`listeners, teardown and tickers > tickers > a light rebuilt at a new pl
 exports[`listeners, teardown and tickers > tickers > a spotlight set sweeping and a directional light set orbiting each run in every frame, until they stop 1`] = `
 {
   "everyFrame": [
-    "gobo.animate in sharedFirst",
-    "lightIcons.dragCopies in sharedLast",
+    "gobo.animate in update",
     "volumes.air in update",
     "bounce.lifts in draw",
+    "lightIcons.dragCopies in draw",
   ],
   "orbiting": {
     "everyFrame": [
-      "gobo.animate in sharedFirst",
-      "lightIcons.dragCopies in sharedLast",
       "directional.orbit in update",
+      "gobo.animate in update",
       "volumes.air in update",
       "bounce.lifts in draw",
+      "lightIcons.dragCopies in draw",
     ],
     "heard": {
       "later": [
@@ -1050,11 +1050,11 @@ exports[`listeners, teardown and tickers > tickers > a spotlight set sweeping an
   ],
   "sweeping": {
     "everyFrame": [
-      "gobo.animate in sharedFirst",
-      "lightIcons.dragCopies in sharedLast",
       "spot.sweep in update",
+      "gobo.animate in update",
       "volumes.air in update",
       "bounce.lifts in draw",
+      "lightIcons.dragCopies in draw",
     ],
     "heard": {
       "later": [
@@ -1087,36 +1087,16 @@ exports[`listeners, teardown and tickers > tickers > the slots, and the work reg
         "id": "bounce.lifts",
         "running": true,
       },
-    ],
-    "ticker": "canvas",
-  },
-  "early": {
-    "attached": true,
-    "priority": 25,
-    "tasks": [],
-    "ticker": "canvas",
-  },
-  "sharedFirst": {
-    "attached": true,
-    "priority": 25,
-    "tasks": [
-      {
-        "id": "gobo.animate",
-        "running": true,
-      },
-    ],
-    "ticker": "shared",
-  },
-  "sharedLast": {
-    "attached": true,
-    "priority": -24,
-    "tasks": [
       {
         "id": "lightIcons.dragCopies",
         "running": true,
       },
     ],
-    "ticker": "shared",
+  },
+  "early": {
+    "attached": true,
+    "priority": 25,
+    "tasks": [],
   },
   "update": {
     "attached": true,
@@ -1131,6 +1111,10 @@ exports[`listeners, teardown and tickers > tickers > the slots, and the work reg
         "running": false,
       },
       {
+        "id": "gobo.animate",
+        "running": true,
+      },
+      {
         "id": "volumes.air",
         "running": true,
       },
@@ -1139,7 +1123,6 @@ exports[`listeners, teardown and tickers > tickers > the slots, and the work reg
         "running": false,
       },
     ],
-    "ticker": "canvas",
   },
 }
 `;

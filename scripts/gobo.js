@@ -994,8 +994,7 @@ export function installPointGobos() {
     if (flagChanged(changes, FLAGS.gobo)) refreshGobo(doc);
   });
   onTearDown("gobo", () => { animated.clear(); inUse.clear(); clocks.clear(); });
-  // Before the canvas renders (high priority): a frame never shows a moving gobo where it was.
-  everyFrame("sharedFirst", "gobo.animate", animate).start();
+  everyFrame("update", "gobo.animate", animate).start();
 }
 
 /**

@@ -131,7 +131,7 @@ export function installLightIcons() {
   // on its first tidy instead (peelLight, below).
   // 0.50.31: and again just before every frame is drawn while a light is dragged: core adds the copy's radius circle
   // between our tidies at a drag's start (the user still saw it for one frame on spotlights and directional lights).
-  everyFrame("sharedLast", "lightIcons.dragCopies", guardDragCopies).start();
+  everyFrame("draw", "lightIcons.dragCopies", guardDragCopies).start();
 }
 
 /** Drag copies of carrier lights: their radius circle and stray children hidden before the frame is drawn. */

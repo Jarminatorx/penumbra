@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- A moving gobo and the tidy of a dragged light's copy now run inside the canvas's own frame, ahead of its render. They ran on PIXI's shared ticker, which Foundry's canvas does not use, so nothing ordered them against the frame they were meant to precede.
 - Exposure's per-frame placing stops when the canvas is torn down and starts again when a scene is drawn, as Soft Shadows' and Bounce's do. It ran between scenes and returned at once.
 - **Clearing a light's shadow or Bounce settings takes effect at once.** Soft Shadows and Bounce ignored an update that removed their flag, so a light kept its old shadows and bounce until something else rebuilt it. Every feature now treats a removed flag as a changed one. Volumetrics drops a light's live override on a removal too.
 - **A ceiling on shadow mask memory.** Every lamp's and spotlight's mask together may take 32 MB at Quality 1 and 2, 64 MB at 3 and 4, and 128 MB at 5. When the view asks for more, every mask's texels grow by one common factor until they fit. A directional light's mask stands outside the budget; its own size cap bounds it. The performance panel shows the memory against the budget and says when the factor is in force.

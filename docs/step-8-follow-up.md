@@ -29,7 +29,7 @@ None is unified. Each ruled as drift gets its own commit with the test change th
 
 ### Tickers
 
-13. **The gobo animation and the drag-copy guard run on PIXI's shared ticker.** Foundry's canvas has its own ticker (`new PIXI.Application` with no `sharedTicker`), so their priorities (HIGH, LOW + 1) order nothing against Foundry's frame: the gobo comment says "before the canvas renders", and nothing guarantees it. Recommendation: drift. Move `gobo.animate` to the `update` slot and `lightIcons.dragCopies` to the `draw` slot, and delete the two shared slots.
+13. **The gobo animation and the drag-copy guard run on PIXI's shared ticker.** Ruled drift and unified on 2026-12-21: `gobo.animate` is in the `update` slot, `lightIcons.dragCopies` in the `draw` slot, and the shared slots are deleted. Nobody has dragged a spotlight by eye since; the first-frame radius circle the guard hides is the thing to watch. The finding was: Foundry's canvas has its own ticker (`new PIXI.Application` with no `sharedTicker`), so their priorities (HIGH, LOW + 1) order nothing against Foundry's frame: the gobo comment says "before the canvas renders", and nothing guarantees it. Recommendation: drift. Move `gobo.animate` to the `update` slot and `lightIcons.dragCopies` to the `draw` slot, and delete the two shared slots.
 14. **A feature's handle is assigned in `init`.** `everyFrame` returns the handle that starts and stops the work, and each feature keeps it in a variable its `init` fills. A call ahead of `init` throws. Step 12's feature list fixes the start order; I recommend leaving it until then.
 
 ## Open questions

@@ -10,14 +10,11 @@ const HIGH = 25, NORMAL = 0, LOW = -25;
  *   two frames would have run it.
  * - update: after perception. Lights that move, the air, and work asked for once.
  * - draw: just before Foundry renders. A render to a texture inside Foundry's own work would redirect its drawing.
- * The two shared slots sit on PIXI's shared ticker, which runs outside the canvas's frame.
  */
 const SLOTS = {
-  sharedFirst: { ticker: "shared", priority: HIGH, tasks: [], attached: false },
-  sharedLast: { ticker: "shared", priority: LOW + 1, tasks: [], attached: false },
-  early: { ticker: "canvas", priority: HIGH, tasks: [], attached: false },
-  update: { ticker: "canvas", priority: NORMAL, tasks: [], attached: false },
-  draw: { ticker: "canvas", priority: LOW + 1, tasks: [], attached: false }
+  early: { priority: HIGH, tasks: [], attached: false },
+  update: { priority: NORMAL, tasks: [], attached: false },
+  draw: { priority: LOW + 1, tasks: [], attached: false }
 };
 for (const slot of Object.values(SLOTS)) slot.run = () => { runSlot(slot); };
 SLOTS.early.first = runDue;
@@ -33,12 +30,10 @@ const BUDGET_MS = { maskDraws: 6 };
 
 let waitingForCanvas = false;
 
-const tickerOf = slot => (slot.ticker === "shared" ? globalThis.PIXI?.Ticker?.shared : globalThis.canvas?.app?.ticker);
-
 /** Puts a slot on its ticker. Before Foundry has made the canvas there is none: the slot goes on when it draws. */
 function attach(slot) {
   if (slot.attached) return true;
-  const ticker = tickerOf(slot);
+  const ticker = globalThis.canvas?.app?.ticker;
   if (!ticker) {
     if (!waitingForCanvas) Hooks.once("canvasInit", attachWaiting);
     waitingForCanvas = true;
@@ -191,12 +186,12 @@ export function frameBudget(name) {
 /** The canvas's frames per second as PIXI measures them; 0 before there is a canvas. */
 export const frameRate = () => globalThis.canvas?.app?.ticker?.FPS ?? 0;
 
-/** Every slot with its ticker, priority and work, and what waits to run once or after a delay. */
+/** Every slot with its priority and work, and what waits to run once or after a delay. */
 export function scheduleReport() {
   const now = performance.now();
   return {
     slots: Object.fromEntries(Object.entries(SLOTS).map(([name, slot]) => [name, {
-      ticker: slot.ticker, priority: slot.priority, attached: slot.attached, tasks: slot.tasks.map(task => ({ id: task.id, running: task.running }))
+      priority: slot.priority, attached: slot.attached, tasks: slot.tasks.map(task => ({ id: task.id, running: task.running }))
     }])),
     once: [...once.keys()],
     delayed: [...delayed].map(work => ({ id: work.id, inMs: Math.max(0, Math.round(work.due - now)) }))

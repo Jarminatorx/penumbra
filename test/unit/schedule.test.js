@@ -9,10 +9,9 @@ function makeTicker() {
   };
 }
 
-const shared = makeTicker(), canvasTicker = makeTicker();
+const canvasTicker = makeTicker();
 const once = {};
 globalThis.Hooks = { once: (name, fn) => { (once[name] ??= []).push(fn); }, on() {} };
-globalThis.PIXI = { Ticker: { shared } };
 globalThis.canvas = { app: null };
 const drawCanvas = () => {
   globalThis.canvas.app = { ticker: canvasTicker };
@@ -32,7 +31,7 @@ beforeEach(() => { errors.length = 0; });
 const { everyFrame, nextFrame, later, frameBudget, frameRate, scheduleReport, measureFrames, frameReading } = await import("../../scripts/host/schedule.js");
 
 const ran = [];
-const frame = (ms = 16) => { vi.advanceTimersByTime(ms); ran.length = 0; shared.frame(); canvasTicker.frame(); return [...ran]; };
+const frame = (ms = 16) => { vi.advanceTimersByTime(ms); ran.length = 0; canvasTicker.frame(); return [...ran]; };
 
 describe("before Foundry has made the canvas", () => {
   let sweep;
@@ -51,14 +50,10 @@ describe("before Foundry has made the canvas", () => {
     nextFrame("early", () => ran.push("early"));
     expect(scheduleReport().once).toEqual([]);
   });
-  test("a shared slot goes on PIXI's shared ticker at once", () => {
-    everyFrame("sharedFirst", "gobo", () => ran.push("gobo")).start();
-    expect(shared.callbacks.map(callback => callback.priority)).toEqual([25]);
-  });
   test("canvasInit puts the waiting slot on the canvas ticker, and the work runs in the next frame", () => {
     drawCanvas();
     expect(canvasTicker.callbacks.map(callback => callback.priority)).toEqual([0]);
-    expect(frame()).toEqual(["gobo", "sweep"]);
+    expect(frame()).toEqual(["sweep"]);
   });
 });
 
@@ -68,21 +63,19 @@ describe("work in every frame", () => {
     air = everyFrame("update", "air", () => ran.push("air"));
     masks = everyFrame("draw", "masks", () => ran.push("masks"));
     exposure = everyFrame("draw", "exposure", () => ran.push("exposure"));
-    everyFrame("sharedLast", "dragCopies", () => ran.push("dragCopies")).start();
     for (const task of [air, masks, exposure]) task.start();
     expect(canvasTicker.callbacks.map(callback => callback.priority)).toEqual([0, -24]);
-    expect(shared.callbacks.map(callback => callback.priority)).toEqual([25, -24]);
   });
   test("a frame runs the slots by priority and, within a slot, the work in the order it registered", () => {
     exposure.stop(); masks.stop();
     exposure.start(); masks.start();
-    expect(frame()).toEqual(["gobo", "dragCopies", "sweep", "air", "masks", "exposure"]);
+    expect(frame()).toEqual(["sweep", "air", "masks", "exposure"]);
   });
   test("stopped work is skipped and keeps its place for when it starts again", () => {
     masks.stop();
-    expect(frame()).toEqual(["gobo", "dragCopies", "sweep", "air", "exposure"]);
+    expect(frame()).toEqual(["sweep", "air", "exposure"]);
     masks.start();
-    expect(frame()).toEqual(["gobo", "dragCopies", "sweep", "air", "masks", "exposure"]);
+    expect(frame()).toEqual(["sweep", "air", "masks", "exposure"]);
   });
   test("work that stops itself during a frame runs no more", () => {
     const self = everyFrame("update", "self", () => { ran.push("self"); self.stop(); });
@@ -93,7 +86,7 @@ describe("work in every frame", () => {
   test("work that throws is reported once with its id, the rest of the frame runs, and it runs again next frame", () => {
     const broken = everyFrame("update", "broken", () => { ran.push("broken"); throw new Error("boom"); });
     broken.start();
-    expect(frame()).toEqual(["gobo", "dragCopies", "sweep", "air", "broken", "masks", "exposure"]);
+    expect(frame()).toEqual(["sweep", "air", "broken", "masks", "exposure"]);
     expect(errors).toHaveLength(1);
     expect(errors[0]).toContain("broken failed in a frame");
     expect(frame()).toContain("broken");
@@ -111,7 +104,7 @@ describe("work for the next frame", () => {
   test("it runs in the next frame's update slot, after the work of every frame, and no frame after", () => {
     nextFrame("overlay", () => ran.push("overlay"));
     expect(scheduleReport().once).toEqual(["overlay"]);
-    expect(frame()).toEqual(["gobo", "dragCopies", "sweep", "air", "overlay", "masks", "exposure"]);
+    expect(frame()).toEqual(["sweep", "air", "overlay", "masks", "exposure"]);
     expect(frame()).not.toContain("overlay");
   });
   test("a second request under the same id before the frame is dropped", () => {
@@ -150,7 +143,7 @@ describe("work after a delay", () => {
     expect(refit.pending).toBe(true);
     expect(canvasTicker.callbacks.map(callback => callback.priority)).toEqual([0, -24, 25]);
     for (let elapsed = 16; elapsed < 100; elapsed += 16) expect(frame()).not.toContain("refit");
-    expect(frame()[2]).toBe("refit");
+    expect(frame()[0]).toBe("refit");
     expect(refit.pending).toBe(false);
     expect(frame()).not.toContain("refit");
   });
@@ -168,7 +161,7 @@ describe("work after a delay", () => {
   test("several that come due in one frame run in the order of their deadlines", () => {
     later("second", 30, () => ran.push("second"));
     later("first", 10, () => ran.push("first"));
-    expect(frame(100).slice(2, 4)).toEqual(["first", "second"]);
+    expect(frame(100).slice(0, 2)).toEqual(["first", "second"]);
   });
   test("work that cancels another due in the same frame stops it", () => {
     let other;
@@ -185,7 +178,7 @@ describe("work after a delay", () => {
   });
   test("work that throws is reported and the rest of the frame runs", () => {
     later("late failure", 0, () => { throw new Error("boom"); });
-    expect(frame()).toEqual(["gobo", "dragCopies", "sweep", "air", "masks", "exposure"]);
+    expect(frame()).toEqual(["sweep", "air", "masks", "exposure"]);
     expect(errors[0]).toContain("late failure failed in a frame");
   });
 });
@@ -213,12 +206,10 @@ describe("frame budgets and the report", () => {
     nextFrame("overlay", () => {});
     const refit = later("refit", 100, () => {});
     const { slots, once: waiting, delayed } = scheduleReport();
-    expect(Object.fromEntries(Object.entries(slots).map(([name, slot]) => [name, `${slot.ticker} ${slot.priority}: ${slot.tasks.filter(task => task.running).map(task => task.id).join(", ")}`]))).toEqual({
-      sharedFirst: "shared 25: gobo",
-      sharedLast: "shared -24: dragCopies",
-      early: "canvas 25: ",
-      update: "canvas 0: sweep, air",
-      draw: "canvas -24: masks, exposure"
+    expect(Object.fromEntries(Object.entries(slots).map(([name, slot]) => [name, `${slot.priority}: ${slot.tasks.filter(task => task.running).map(task => task.id).join(", ")}`]))).toEqual({
+      early: "25: ",
+      update: "0: sweep, air",
+      draw: "-24: masks, exposure"
     });
     expect(waiting).toEqual(["overlay"]);
     expect(delayed).toEqual([{ id: "refit", inMs: 100 }]);

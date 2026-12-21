@@ -601,9 +601,9 @@ export function lightReaderTests(mode = "on") {
     });
 
     describe("tickers", () => {
-      test("host/schedule.js holds the one callback for each slot on the two tickers", () => {
+      test("host/schedule.js holds the one callback for each slot on the canvas ticker, and PIXI's shared ticker holds none", () => {
         expect({ shared: tickers.shared.census(), canvas: tickers.canvas.census() }).toEqual({
-          shared: ["host/schedule.js at 25 on the shared ticker", "host/schedule.js at -24 on the shared ticker"],
+          shared: [],
           canvas: ["host/schedule.js at 25 on the canvas ticker", "host/schedule.js at 0 on the canvas ticker", "host/schedule.js at -24 on the canvas ticker"]
         });
       });

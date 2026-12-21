@@ -19,7 +19,7 @@ test('the performance panel opens from the API, shows a second of frames and sto
   const panel = gmPage.locator('#penumbra-perf');
   await expect(panel).toBeVisible();
   await expect(panel.locator('tr', { hasText: 'Frame interval' })).toContainText('ms mean', { timeout: 10_000 });
-  await expect(panel.locator('tr', { hasText: 'gobo.animate (sharedFirst)' })).toBeVisible();
+  await expect(panel.locator('tr', { hasText: 'gobo.animate (update)' })).toBeVisible();
   await expect(panel.locator('tr', { hasText: 'Reported this session' })).toContainText('None');
   if (process.env.PENUMBRA_PERF_SHOT) await panel.screenshot({ path: process.env.PENUMBRA_PERF_SHOT });
 
