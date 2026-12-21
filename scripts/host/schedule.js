@@ -1,5 +1,3 @@
-// host/schedule.js — Penumbra's work in the render loop: each feature registers it here, and no other file reaches a ticker.
-
 import { MODULE_ID } from "../core/ids.js";
 import { errorOnce } from "../core/report.js";
 
@@ -22,6 +20,8 @@ const SLOTS = {
   draw: { ticker: "canvas", priority: LOW + 1, tasks: [], attached: false }
 };
 for (const slot of Object.values(SLOTS)) slot.run = () => { runSlot(slot); };
+SLOTS.early.first = runDue;
+SLOTS.update.last = runOnce;
 
 const delayed = new Set();
 const once = new Map();
@@ -66,9 +66,9 @@ function guarded(id, fn) {
 }
 
 function runSlot(slot) {
-  if (slot === SLOTS.early) runDue();
+  if (slot.first) slot.first();
   for (const task of slot.tasks) if (task.running) guarded(task.id, task.fn);
-  if (slot === SLOTS.update) runOnce();
+  if (slot.last) slot.last();
 }
 
 function runDue() {

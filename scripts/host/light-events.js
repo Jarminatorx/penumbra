@@ -1,5 +1,3 @@
-// host/light-events.js — one listener per Foundry hook for a light, token or wall change; the features subscribe to it.
-
 import { MODULE_ID } from "../core/ids.js";
 
 const EVENTS = ["preUpdate", "update", "create", "delete", "draw", "refresh", "destroy", "control"];

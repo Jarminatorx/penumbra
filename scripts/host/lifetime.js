@@ -1,5 +1,3 @@
-// host/lifetime.js — the one path by which Penumbra lets go of a canvas: Foundry tears it down before it draws a scene.
-
 import { MODULE_ID } from "../core/ids.js";
 
 const disposers = [];

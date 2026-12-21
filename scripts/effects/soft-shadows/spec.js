@@ -37,7 +37,8 @@ export function softSpec(source) {
   const kindSpec = describeLight(source).softSpec;
   if (!kindSpec) return base;
   const spec = { ...base, ...kindSpec(base, cfg) };
-  return spec.followView ? fitToView(spec) : spec;
+  // A mask that follows the view takes its density from maxTexels.
+  return spec.followView ? fitToView({ ...spec, texel: quality().maskTexel ?? 1 }) : spec;
 }
 
 /** A mask's texel in scene px at the present zoom: a screen pixel, and never coarser than the quality's maskTexel. */
@@ -49,7 +50,7 @@ function zoomTexel() {
 /** Whether a mask in view was drawn for a zoom that differs from the present one by more than ZOOM_SLACK. */
 export function texelStale(spec) {
   const v = viewRect(0);
-  if (!v || !spec?.texel || !intersect(spec.rect, v)) return false;
+  if (!v || !intersect(spec.rect, v)) return false;
   const ratio = zoomTexel() / spec.texel;
   return ratio > ZOOM_SLACK || ratio < 1 / ZOOM_SLACK;
 }

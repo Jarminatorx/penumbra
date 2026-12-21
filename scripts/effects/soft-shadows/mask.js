@@ -111,7 +111,7 @@ export function updateMask(source) {
   // stableMaskRect: a spotlight's pool moving with its target used to shift
   // and rescale the texels every frame, so its shadows shimmered and jumped).
   // About one texel per scene pixel, capped.
-  const fitted = stableMaskRect(spec.rect, spec.maxTexels, st.texelSize, spec.followView ? quality().maskTexel ?? 1 : spec.texel);
+  const fitted = stableMaskRect(spec.rect, spec.maxTexels, st.texelSize, spec.texel);
   st.texelSize = fitted.size;
   const maskRect = fitted.rect;
   const [rx, ry, rw, rh] = maskRect;
