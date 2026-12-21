@@ -83,10 +83,10 @@
         setup: [...features(), pan(6.8, 5.8, 1.1)]
       },
       {
-        title: "Mist stops at a hard edge", did: "Switched soft shadows off for this lamp.",
-        look: "The two sides of the shadow, now crisp lines.",
-        pass: "The blue haze stops exactly at each line.",
-        fail: "Haze crosses a line into the shadow, or stops short and leaves a clear strip beside it.",
+        title: "Mist stops at the shadow's edge", did: "Switched soft shadows off for this lamp.",
+        look: "The two sides of the shadow. Each is now a narrow blur, about a twelfth of a square: Foundry softens every light's edge that much.",
+        pass: "The blur is equally narrow all along each side, and the blue haze fades out with the light.",
+        fail: "A thin blue line runs along the dark side of the blur, haze carries on past it, or a clear strip lies beside it.",
         setup: [...features(), update("AmbientLight", "lamp", { "flags.penumbra.shadows.mode": "off" }), pan(6.8, 5.8, 1.1)]
       }
     ]
