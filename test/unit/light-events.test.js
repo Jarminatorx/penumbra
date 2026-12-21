@@ -7,7 +7,14 @@ globalThis.Hooks = {
   onError: (location, err, data) => failures.push({ location, message: err.message, ...data })
 };
 
-const { onLightEvent, lightEventSubscribers, everySceneSubscribers } = await import("../../scripts/host/light-events.js");
+let flattenings = 0;
+const flatten = (o, prefix = "", out = {}) => {
+  for (const [k, v] of Object.entries(o)) { if (v && typeof v === "object" && !Array.isArray(v)) flatten(v, `${prefix}${k}.`, out); else out[`${prefix}${k}`] = v; }
+  return out;
+};
+globalThis.foundry = { utils: { flattenObject: o => { flattenings++; return flatten(o); } } };
+
+const { onLightEvent, lightEventSubscribers, everySceneSubscribers, flatChange } = await import("../../scripts/host/light-events.js");
 
 describe("light events", () => {
   const heard = [];
@@ -89,5 +96,20 @@ describe("light events", () => {
     test("the subscribers that hear every scene are listed", () => {
       expect(everySceneSubscribers()).toEqual(["deleteAmbientLight: keeps"]);
     });
+  });
+});
+
+describe("a change, flattened", () => {
+  const changes = { _id: "L1", x: 10, flags: { penumbra: { gobo: { size: 2 }, "-=spot": null } } };
+  test("its keys become paths, and _id is left out", () => {
+    expect(flatChange(changes)).toEqual({ x: 10, "flags.penumbra.gobo.size": 2, "flags.penumbra.-=spot": null });
+  });
+  test("every subscriber that asks gets the one flattening", () => {
+    const before = flattenings;
+    expect(flatChange(changes)).toBe(flatChange(changes));
+    expect(flattenings).toBe(before);
+  });
+  test("the change itself keeps its _id", () => {
+    expect(changes._id).toBe("L1");
   });
 });

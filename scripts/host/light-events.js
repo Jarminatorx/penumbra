@@ -23,6 +23,19 @@ export function onLightEvent(hook, id, fn, { everyScene = false } = {}) {
   list.push({ id, fn, everyScene });
 }
 
+const flattened = new WeakMap();
+
+/** An update's change with its keys flattened to paths and `_id` left out, worked out once for every subscriber. */
+export function flatChange(changes) {
+  let flat = flattened.get(changes);
+  if (!flat) {
+    flat = foundry.utils.flattenObject(changes);
+    delete flat._id;
+    flattened.set(changes, flat);
+  }
+  return flat;
+}
+
 const sceneOf = subject => (subject?.document ?? subject)?.parent;
 
 // Foundry reports a failed hook listener and calls the next one; a subscriber gets the same.

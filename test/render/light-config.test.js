@@ -71,6 +71,10 @@ window.foundry = {
   canvas: { sources: { PointLightSource }, placeables: { AmbientLight } },
   utils: {
     hasProperty: () => false, randomID: () => "rid" + (++idn),
+    flattenObject: function flatten(o, prefix = "", out = {}) {
+      for (const [k, v] of Object.entries(o)) { if (v && typeof v === "object" && !Array.isArray(v)) flatten(v, prefix + k + ".", out); else out[prefix + k] = v; }
+      return out;
+    },
     // Foundry's Color.from for hex strings and numbers: rgb in 0–1.
     Color: { from: c => { const n = typeof c === "string" ? parseInt(c.replace("#", ""), 16) : Number(c); return { valid: Number.isFinite(n), rgb: [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255] }; } }
   }

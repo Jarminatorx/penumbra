@@ -58,7 +58,13 @@ globalThis.PIXI = {
 class AmbientLight { initializeLightSource() { this.inits = (this.inits ?? 0) + 1; } }
 globalThis.foundry = {
   canvas: { placeables: { AmbientLight }, groups: { EffectsCanvasGroup: class { testInsideLight() { return false; } } } },
-  utils: { hasProperty: (o, p) => p.split(".").reduce((a, k) => (a == null ? undefined : a[k]), o) !== undefined }
+  utils: {
+    hasProperty: (o, p) => p.split(".").reduce((a, k) => (a == null ? undefined : a[k]), o) !== undefined,
+    flattenObject: function flatten(o, prefix = "", out = {}) {
+      for (const [k, v] of Object.entries(o)) { if (v && typeof v === "object" && !Array.isArray(v)) flatten(v, `${prefix}${k}.`, out); else out[`${prefix}${k}`] = v; }
+      return out;
+    }
+  }
 };
 
 // The scene: walls (as the macro builds them) and the directional light's direction.

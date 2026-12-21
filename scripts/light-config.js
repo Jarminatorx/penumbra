@@ -54,7 +54,7 @@ import { bindGoboPreview, installGoboPreview, setPanelDefault } from "./gobo-pre
 import * as follow from "./follow.js";
 import * as bounce from "./bounce.js";
 import { describeTree } from "./light/control-icon.js";
-import { onLightEvent } from "./host/light-events.js";
+import { flatChange, onLightEvent } from "./host/light-events.js";
 import { kit } from "./panel.js";
 export { kit };
 
@@ -491,8 +491,7 @@ function onLightUpdate(doc, changes, options) {
   if (options?.penumbraSheet) return;
   for (const session of sessions.values()) {
     if (session.doc !== doc && session.doc?.id !== doc?.id) continue;
-    const flat = foundry.utils?.flattenObject ? foundry.utils.flattenObject(changes) : changes;
-    for (const [path, v] of Object.entries(flat)) if (path !== "_id") setPath(session.snapshot, path, clone(v));
+    for (const [path, v] of Object.entries(flatChange(changes))) setPath(session.snapshot, path, clone(v));
   }
 }
 

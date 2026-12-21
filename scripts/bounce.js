@@ -31,7 +31,7 @@ import { parallelLitPolygon } from "./core/directional-geometry.js";
 import { goboTint } from "./gobo.js";
 import { airColor } from "./volumes.js";
 import { floorOf } from "./host/heights.js";
-import { onLightEvent } from "./host/light-events.js";
+import { flatChange, onLightEvent } from "./host/light-events.js";
 import { onTearDown } from "./host/lifetime.js";
 import { everyFrame, later } from "./host/schedule.js";
 import { edgesMovedAt, onWallsChanged } from "./host/edge-clock.js";
@@ -492,8 +492,7 @@ export function init() {
   onLightEvent("destroyAmbientLight", "bounce.dragEnd", light => { if (light?.isPreview) schedule(); });
   onLightEvent("updateAmbientLight", "bounce.changed", (doc, changes) => {
     // Gobo settings that don't change its colour (size, spin, drift, blur…): nothing to replan.
-    const flat = foundry.utils.flattenObject?.(changes) ?? changes;
-    const keys = Object.keys(flat).filter(k => k !== "_id");
+    const keys = Object.keys(flatChange(changes));
     const goboKey = flagPrefix(FLAGS.gobo);
     if (keys.length && keys.every(k => k.startsWith(goboKey) && !["image", "path", "strength"].includes(k.slice(goboKey.length)))) return;
     if (lightKind(doc) === "directional" || bounceFlags(doc).on || flagChanged(changes, FLAGS.bounce) || flagChanged(changes, FLAGS.shadows)) schedule();
