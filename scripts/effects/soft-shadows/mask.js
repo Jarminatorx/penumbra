@@ -3,6 +3,7 @@ import { errorOnce } from "../../core/report.js";
 import { locateLight, buildHullBuffers, stableMaskRect, FINITE_STEPS, WEDGE_VERT_HULL, WEDGE_FRAG, MAX_CONTAINING } from "../../core/soft-geometry.js";
 import { pxPerUnit } from "../../host/canvas.js";
 import { wallEpoch, isDynamicEdge, pruneEdgeMotion } from "../../host/edge-clock.js";
+import { dropTarget, sizedTarget, targetFits } from "../../host/gpu.js";
 import { sourceRadius } from "../../host/lights.js";
 import { quality } from "../../host/quality.js";
 import { everyFrame, frameBudget, later } from "../../host/schedule.js";
@@ -122,11 +123,11 @@ export function updateMask(source) {
     // recorded the shadowed floor as explored).
     const old = takeOverMask(source, tw, th);
     if (old) { st.rt = old.rt; if (old.uvRect) st.uvRect = old.uvRect; }
-    else st.rt = PIXI.RenderTexture.create({ width: tw, height: th, resolution: 1 });
+    else st.rt = sizedTarget(null, tw, th);
     st.rtGen = (st.rtGen ?? 0) + 1;
     ownMask(source, st.rt);
   }
-  else if (st.rt.width !== tw || st.rt.height !== th) { st.rt.resize(tw, th); st.rtGen = (st.rtGen ?? 0) + 1; }
+  else if (!targetFits(st.rt, tw, th)) { st.rt = sizedTarget(st.rt, tw, th); st.rtGen = (st.rtGen ?? 0) + 1; }
   const rect = new Float32Array(maskRect);
   const texels = new Float32Array([tw, th]);
   // Where the mask sits in the light's own vUvs (its bounding square).
@@ -304,8 +305,7 @@ function drawMask(renderer, source) {
   // strips) for every light near the door, every frame, was the lag on opening and closing doors.
   if (hasDyn) {
     const tw = st.rt.width, th = st.rt.height;
-    if (!st.baseRt || st.baseRt.destroyed) { st.baseRt = PIXI.RenderTexture.create({ width: tw, height: th, resolution: 1 }); st.baseKey = null; }
-    else if (st.baseRt.width !== tw || st.baseRt.height !== th) { st.baseRt.resize(tw, th); st.baseKey = null; }
+    if (!targetFits(st.baseRt, tw, th)) { st.baseRt = sizedTarget(st.baseRt, tw, th); st.baseKey = null; }
     if (st.baseKey !== job.baseKey) {
       drawStatic(renderer, st.baseRt, job);
       st.baseKey = job.baseKey;
@@ -317,7 +317,7 @@ function drawMask(renderer, source) {
     setClearColor(st.rt, 0);
     renderer.render(copy, { renderTexture: st.rt, clear: true });
   } else {
-    if (st.baseRt) { st.baseRt.destroy(true); st.baseRt = null; st.baseKey = null; }
+    if (st.baseRt) { st.baseRt = dropTarget(st.baseRt); st.baseKey = null; }
     drawStatic(renderer, st.rt, job);
   }
   // The dynamic walls (moving door panels), added on top: their own small graph, no fill.
@@ -395,7 +395,7 @@ function ownMask(source, rt) {
   const id = handoverId(source);
   if (!id) return;
   const was = maskHandover.get(id);
-  if (was && was.rt !== rt && !was.owner && !was.rt.destroyed) was.rt.destroy(true);
+  if (was && was.rt !== rt && !was.owner) dropTarget(was.rt);
   maskHandover.set(id, { rt, uvRect: null, owner: source, at: 0 });
 }
 function takeOverMask(source, tw, th) {
@@ -416,7 +416,7 @@ export function sweepHandover(all = false) {
   for (const [id, e] of maskHandover) {
     if (e.owner && !all) continue;
     if (all || e.rt.destroyed || now - e.at >= MASK_HANDOVER_MS) {
-      if (!e.owner && !e.rt.destroyed) e.rt.destroy(true);
+      if (!e.owner) dropTarget(e.rt);
       // A light torn down with the canvas still owns its mask: it destroys it itself.
       maskHandover.delete(id);
     }
@@ -427,11 +427,10 @@ export function releaseMask(source) {
   setEnabled(source, false);
   emit(listeners.released, source);
   const st = source[KEY];
-  if (st?.rt && !handMaskOver(source, st)) st.rt.destroy(true);
+  if (st?.rt && !handMaskOver(source, st)) dropTarget(st.rt);
   if (st) st.rt = null;
-  st?.baseRt?.destroy(true);
   st?.baseSprite?.destroy();
-  if (st) { st.baseRt = null; st.baseSprite = null; st.baseKey = null; }
+  if (st) { st.baseRt = dropTarget(st.baseRt); st.baseSprite = null; st.baseKey = null; }
   if (st?.dyn) { st.dyn.hull?.mesh?.destroy(); st.dyn.hull?.geometry?.destroy(); releaseDynCache(st.dyn.cache); st.dyn = null; }
   if (st?.cache) { st.cache.users--; st.cache = null; }
   if (st?.rooms) { st.rooms.users--; st.rooms = null; }

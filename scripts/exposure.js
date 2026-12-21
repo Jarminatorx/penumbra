@@ -14,7 +14,8 @@
  *
  * Targets Foundry v14 only.
  */
-import { MODULE_ID, lightBlend, lightLevel, luminosityOf, BLEND_IDS, destroyOnce, errorOnce, isGlobalLight } from "./shared.js";
+import { MODULE_ID, lightBlend, lightLevel, luminosityOf, BLEND_IDS, errorOnce, isGlobalLight } from "./shared.js";
+import { destroyOnce, dropTarget, halfFloatTargets, sizedTarget, targetFits } from "./host/gpu.js";
 import { onTearDown } from "./host/lifetime.js";
 import { everyFrame } from "./host/schedule.js";
 
@@ -95,12 +96,10 @@ export function makeExposurePass({ lights, scene, add = lightBlend }) {
     target(renderer) {
       const w = Math.max(1, Math.ceil(renderer.screen.width)), h = Math.max(1, Math.ceil(renderer.screen.height));
       const res = Math.max(0.05, renderer.resolution * SMALL);
-      if (this.rt && this.rt.width === w && this.rt.height === h && this.rt.resolution === res) return this.rt;
-      this.rt?.destroy(true);
-      const P = globalThis.PIXI;
-      const float = !this.noFloat && !!(renderer.context?.webGLVersion === 2 && (renderer.context.extensions?.colorBufferFloat || renderer.gl.getExtension?.("EXT_color_buffer_float")));
+      if (targetFits(this.rt, w, h) && this.rt.resolution === res) return this.rt;
+      const float = !this.noFloat && halfFloatTargets(renderer);
       this.sumScale = float ? 1 : BYTE_SCALE;
-      this.rt = P.RenderTexture.create({ width: w, height: h, resolution: res, ...(float ? { type: P.TYPES.HALF_FLOAT } : {}) });
+      this.rt = sizedTarget(this.rt, w, h, { resolution: res, type: float ? PIXI.TYPES.HALF_FLOAT : PIXI.TYPES.UNSIGNED_BYTE });
       this.stats.float = float;
       return this.rt;
     }
@@ -141,7 +140,7 @@ export function makeExposurePass({ lights, scene, add = lightBlend }) {
       return this._quad;
     }
     destroy(opts) {
-      this.rt?.destroy(true); this.rt = null;
+      this.rt = dropTarget(this.rt);
       this._quad?.destroy(true); this._quad = null;
       super.destroy(opts);
     }

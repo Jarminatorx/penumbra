@@ -41,6 +41,7 @@ import { aimOf, borrowKindStates, describeLight } from "./light/descriptor.js";
 import { maskService } from "./light/mask-service.js";
 import { flagChanged, flagField, readFlag } from "./host/flags.js";
 import { MODULE_ID, kindInForce, emits, sourceRadius, pxPerUnit, quality, qualityLevel, debugOn, previewedSetting, liveSwitch, viewTransform, errorOnce, filterLevel, luminosityOf } from "./shared.js";
+import { dropTarget, sizedTarget } from "./host/gpu.js";
 import { tokenHeight } from "./host/heights.js";
 import { softEdge } from "./host/lights.js";
 import { occluders } from "./host/occluders.js";
@@ -212,7 +213,7 @@ function makeEntry() {
   holder.addChild(mask, inner);
   const e = { holder, inner, mask, geometry, mesh, meshes: [mesh], quality: q, reduced, key: null, points: null, obj: null, samples: null };
   if (reduced) {
-    e.rt = PIXI.RenderTexture.create({ width: 16, height: 16, resolution: 1 });
+    e.rt = sizedTarget(null, 16, 16);
     e.sprite = new PIXI.Sprite(e.rt);
     e.sprite.blendMode = PIXI.BLEND_MODES.ADD;
     e.sprite.eventMode = "none";
@@ -233,7 +234,7 @@ function destroyEntry(e) {
   e.inner.mask = null;
   if (e.reduced) e.mesh.destroy();   // detached: not destroyed with the holder
   e.holder.destroy({ children: true });
-  e.rt?.destroy(true);
+  dropTarget(e.rt);
   e.geometry.destroy();
 }
 
@@ -610,7 +611,7 @@ function renderSoft(e, view, density) {
   tw = Math.max(1, Math.ceil(tw * fit)); th = Math.max(1, Math.ceil(th * fit));
   // Resize only when the size class changes (steps of 16 px), not every frame.
   const W = roundUp(tw, 16), H = roundUp(th, 16);
-  if (e.rt.width !== W || e.rt.height !== H) e.rt.resize(W, H, true);
+  e.rt = sizedTarget(e.rt, W, H);
   const sx = W / w, sy = H / h;
   canvas.app.renderer.render(e.mesh, { renderTexture: e.rt, clear: true, transform: new PIXI.Matrix(sx, 0, 0, sy, -x * sx, -y * sy) });
   e.sprite.visible = true;
@@ -698,10 +699,9 @@ function tokenCut(view, scale) {
   const k = Math.min(0.5 * scale, 1024 / Math.max(w, h));
   const W = roundUp(Math.max(1, Math.ceil(w * k)), 16), H = roundUp(Math.max(1, Math.ceil(h * k)), 16);
   const key = `${x.toFixed(1)},${y.toFixed(1)},${w.toFixed(1)},${W}x${H}|` + parts.map(p => `${p.M.a.toFixed(3)},${p.M.b.toFixed(3)},${p.M.tx.toFixed(1)},${p.M.ty.toFixed(1)},${p.cutBy.toFixed(2)},${p.lit.toFixed(2)},${p.m.tint},${p.m.texture.baseTexture.uid}`).join(";");
-  if (!st.rt || st.rt.destroyed) st.rt = PIXI.RenderTexture.create({ width: W, height: H, resolution: 1 });
   if (key !== st.key) {
     st.key = key;
-    if (st.rt.width !== W || st.rt.height !== H) st.rt.resize(W, H, true);
+    st.rt = sizedTarget(st.rt, W, H);
     while (st.sprites.length < parts.length) { const sp = new PIXI.Sprite(); st.sprites.push(sp); st.box.addChild(sp); }
     st.sprites.forEach((sp, i) => {
       const p = parts[i];
@@ -899,8 +899,7 @@ function renderSight(polys) {
   const k = Math.min(1, SIGHT_MAX / Math.max(w, h));
   const W = Math.max(1, Math.ceil(w * k)), H = Math.max(1, Math.ceil(h * k));
   const st = (state.seen ??= { rt: null, fill: new PIXI.Graphics(), clip: new PIXI.Graphics(), rect: new Float32Array(4) });
-  if (!st.rt || st.rt.destroyed) st.rt = PIXI.RenderTexture.create({ width: W, height: H, resolution: 1 });
-  else if (st.rt.width !== W || st.rt.height !== H) st.rt.resize(W, H, true);
+  st.rt = sizedTarget(st.rt, W, H);
   st.fill.clear().beginFill(0xffffff, 1);
   st.clip.clear().beginFill(0xffffff, 1);
   for (const pts of polys) { st.fill.drawPolygon(pts); st.clip.drawPolygon(pts); }
@@ -1058,8 +1057,8 @@ function tearDown() {
   state.sight?.parent?.removeChild(state.sight);
   state.sight?.destroy();
   state.sight = null;
-  if (state.cut) { state.cut.rt?.destroy(true); state.cut.box.destroy({ children: true }); state.cut = null; }
-  if (state.seen) { state.seen.rt?.destroy(true); state.seen.fill.destroy(); state.seen.clip.destroy(); state.seen = null; }
+  if (state.cut) { dropTarget(state.cut.rt); state.cut.box.destroy({ children: true }); state.cut = null; }
+  if (state.seen) { dropTarget(state.seen.rt); state.seen.fill.destroy(); state.seen.clip.destroy(); state.seen = null; }
   state.sightU = NO_SIGHT;
 }
 

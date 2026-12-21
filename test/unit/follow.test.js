@@ -238,7 +238,7 @@ describe("a 2×1 token with no Wall Profile height", () => {
       Matrix, Container: class { addChild() {} },
       Color: class { constructor(v) { this.v = v; } toNumber() { return this.v; } },
       Sprite: class { anchor = { set() {} }; transform = { setFromMatrix() {} }; },
-      RenderTexture: { create: ({ width, height }) => ({ width, height, resize() {} }) }
+      RenderTexture: { create: ({ width, height, resolution }) => ({ width, height, resolution, baseTexture: {}, resize() {}, destroy() {} }) }
     };
     globalThis.game.settings = { get() {} };
     Object.assign(canvas, { stage: { worldTransform: new Matrix() }, app: { renderer: { render() {} } } });
