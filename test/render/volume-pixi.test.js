@@ -107,6 +107,8 @@ const run = page => page.evaluate(async () => {
   shared.registerGeneralSettings();
   V.registerSettings();
   V.init();
+  const tab = await pageImport("http://test/scripts/ui/sections/volumes.js");
+  tab.installVolumesTab();
   shared.running.add("spot"); shared.running.add("directional"); shared.running.add("volumes");
   const api = V.ready();
   r.settingKeys = Object.keys(registered);
@@ -462,7 +464,7 @@ const run = page => page.evaluate(async () => {
   r.unticked = Number(sec2.querySelector('[name="flags.penumbra.volumes.brightness"]').value);
 
   // Scene config part: shows whether the scene has its own look; Clear drops it.
-  const sceneBox = V.buildSceneSection(ownLight.document.parent, { row: (l, h, c) => `<div class="pn-row">${l}${c}</div>`, button: (cls, i, l) => `<button type="button" class="${cls}">${l}</button>` });
+  const sceneBox = tab.buildSceneSection(ownLight.document.parent, { row: (l, h, c) => `<div class="pn-row">${l}${c}</div>`, button: (cls, i, l) => `<button type="button" class="${cls}">${l}</button>` });
   r.sceneClearButton = !!sceneBox.querySelector(".pn-scene-clear");
   sceneBox.querySelector(".pn-scene-clear").click();
   await new Promise(r => setTimeout(r, 0));

@@ -13,6 +13,7 @@ import { sectionUI } from "./light-config.js";
 import * as bounce from "../bounce.js";
 import { buildSceneSection as buildBounceRows } from "./sections/bounce.js";
 import * as volumes from "../volumes.js";
+import { buildSceneSection as buildVolumesRow } from "./sections/volumes.js";
 
 const T = k => game.i18n.localize(k);
 
@@ -29,7 +30,7 @@ function placeIn(root) {
 function build(scene) {
   const parts = [];
   if (bounce.isActive()) parts.push([`<i class="fa-solid fa-sun pn-icon"></i>${T("PENUMBRA.Bounce.SceneLegend")}`, buildBounceRows(scene, sectionUI)]);
-  if (volumes.isActive()) parts.push([`<i class="fa-solid fa-smog pn-icon"></i>${T("PENUMBRA.SceneConfig.Volumes")}`, volumes.buildSceneSection(scene, sectionUI)]);
+  if (volumes.isActive()) parts.push([`<i class="fa-solid fa-smog pn-icon"></i>${T("PENUMBRA.SceneConfig.Volumes")}`, buildVolumesRow(scene, sectionUI)]);
   if (!parts.length) return null;
   const fieldset = document.createElement("fieldset");
   fieldset.className = "pn-section pn-scene";

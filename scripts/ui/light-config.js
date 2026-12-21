@@ -52,6 +52,8 @@ import * as directional from "../directional.js";
 import { SOURCE_IGNORED_FIELDS, buildSheetSection as buildSpot } from "./sections/spot.js";
 import { IGNORED_FIELDS, buildSheetSection as buildDirectional } from "./sections/directional.js";
 import { buildSheetSection as buildBounce } from "./sections/bounce.js";
+import { installVolumesTab } from "./sections/volumes.js";
+import * as volumes from "../volumes.js";
 import * as keys from "../core/light-keys.js";
 import * as gobo from "../gobo.js";
 import { bindGoboPreview, installGoboPreview, setPanelDefault } from "../gobo-preview.js";
@@ -1317,6 +1319,7 @@ export function init() {
   onLightEvent("refreshAmbientLight", "lightConfig.drag", onRefreshForDrag);
   onLightEvent("refreshAmbientLight", "lightConfig.radius", followRadius);
   if (softShadows.isActive()) installTokenSheet();
+  if (volumes.isActive()) installVolumesTab();
   Hooks.on("renderAmbientLightConfig", onRender);
   Hooks.on("closeAmbientLightConfig", onSheetClose);
   onLightEvent("updateAmbientLight", "lightConfig.saved", onLightUpdate, { everyScene: true });
