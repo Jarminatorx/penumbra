@@ -582,22 +582,6 @@ function installHooks() {
 
   // Capture phase on window: runs before the canvas's own wheel handler (zoom).
   globalThis.addEventListener?.("wheel", onWheel, { capture: true, passive: false });
-
-  Hooks.on("getSceneControlButtons", controls => {
-    if (!game.user.isGM || !controls?.lighting?.tools) return;
-    controls.lighting.tools["penumbra-directional-add"] = {
-      name: "penumbra-directional-add",
-      title: "PENUMBRA.Directional.Tools.Add",
-      // Our own icon (icons/directional.svg, as a CSS mask): an arrow under the sky.
-      icon: "penumbra-icon penumbra-icon-directional",
-      button: true,
-      order: 100,
-      onChange: () => createDirectional().catch(err => {
-        console.error(`${MODULE_ID} | directional | failed to create a directional light`, err);
-        ui.notifications.error(L("Error"));
-      })
-    };
-  });
 }
 
 /* -------------------------------------------- */
@@ -675,46 +659,6 @@ export async function makeOrdinary(lightDoc) {
   const f = dirFlags(doc) ?? {};
   const kept = Object.fromEntries(["altitude", "orbit", "speed", "dayLength"].filter(k => f[k] !== undefined).map(k => [k, f[k]]));
   await doc.update({ ...(name ? { name } : {}), ...restoreRadius(doc), [flagField(FLAGS.directional)]: null, [flagField(FLAGS.directionalKept)]: kept });
-}
-
-/* -------------------------------------------- */
-/*  Light config sheet                          */
-/* -------------------------------------------- */
-
-/** Core Ambient Light fields a directional light ignores (dimmed on its sheet). */
-export const IGNORED_FIELDS = ["config.bright", "config.dim", "config.angle", "config.attenuation", "elevation"];
-
-/**
- * The Directional section of a directional light's Ambient Light sheet, in the
- * compact Penumbra style (see light-config.js): altitude and orbit. Fields are
- * named after the flags, so the sheet saves and previews them like its own;
- * the clock anchors are hidden fields so a save keeps them (preUpdate re-anchors).
- * @param {object} ui  helpers from light-config.js ({ row, select, number, range })
- */
-export function buildSheetSection(doc, ui) {
-  const f = dirFlags(doc) ?? DEFAULTS;
-  const name = k => flagField(FLAGS.directional, k);
-  const fieldset = document.createElement("fieldset");
-  fieldset.className = "pn-section pn-directional";
-  fieldset.dataset.pnKey = "pn:directional";
-  fieldset.innerHTML = `<legend><i class="penumbra-icon penumbra-icon-directional pn-icon"></i>${L("Section")}</legend>
-    <input type="hidden" name="${name("epoch")}" value="${Number(f.epoch) || 0}">
-    <input type="hidden" name="${name("worldEpoch")}" value="${Number(f.worldEpoch) || 0}">
-    <div class="pn-grid">
-      ${ui.row(L("Altitude"), L("AltitudeHint"), ui.range(name("altitude"), f.altitude, 1, 90, 1, "°"))}
-      ${ui.row(L("Orbit"), L("OrbitHint"), ui.select(name("orbit"), f.orbit, [["off", L("OrbitOff")], ["realtime", L("OrbitRealtime")], ["worldtime", L("OrbitWorldtime")]]))}
-      ${ui.row(L("Speed"), L("SpeedHint"), ui.number(name("speed"), f.speed, { step: 0.1, unit: L("SpeedUnit") }), { cls: "pn-orbit-realtime" })}
-      ${ui.row(L("DayLength"), L("DayLengthHint"), ui.number(name("dayLength"), f.dayLength, { min: 0.01, step: 0.01, unit: L("DayLengthUnit") }), { cls: "pn-orbit-worldtime" })}
-    </div>`;
-  // Dim the orbit rows that don't apply to the chosen mode.
-  const mode = fieldset.querySelector(`[name="${name("orbit")}"]`);
-  const sync = () => {
-    fieldset.querySelector(".pn-orbit-realtime")?.classList.toggle("pn-na", mode.value !== "realtime");
-    fieldset.querySelector(".pn-orbit-worldtime")?.classList.toggle("pn-na", mode.value !== "worldtime");
-  };
-  mode.addEventListener("change", sync);
-  sync();
-  return fieldset;
 }
 
 /** On every level: no levels listed (v14: an empty list means every level). */

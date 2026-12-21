@@ -31,6 +31,7 @@ beforeAll(async () => {
       follow.init({ menu: lc.kit.menu });
       lc.init();
       sc.init();
+      (await at("ui/scene-controls.js")).installSceneControls();
 
       const tick = () => new Promise(done => setTimeout(done, 0));
       // The kit draws the preview card's stage on a frame of its own, sized by the layout.

@@ -49,6 +49,8 @@ import * as macros from "./macros.js";
 import * as fieldMenu from "./field-menu.js";
 import * as spot from "../spot.js";
 import * as directional from "../directional.js";
+import { SOURCE_IGNORED_FIELDS, buildSheetSection as buildSpot } from "./sections/spot.js";
+import { IGNORED_FIELDS, buildSheetSection as buildDirectional } from "./sections/directional.js";
 import * as keys from "../core/light-keys.js";
 import * as gobo from "../gobo.js";
 import { bindGoboPreview, installGoboPreview, setPanelDefault } from "../gobo-preview.js";
@@ -119,14 +121,14 @@ function markIgnored(root, doc, kind = effectiveKind(doc)) {
   const want = new Map();   // row -> note
   const L = k => game.i18n.localize(`PENUMBRA.LightConfig.${k}`);
   if (kind === "spot") {
-    for (const name of spot.SOURCE_IGNORED_FIELDS) { const g = rowOf(name); if (g) want.set(g, L("IgnoredBySpot")); }
+    for (const name of SOURCE_IGNORED_FIELDS) { const g = rowOf(name); if (g) want.set(g, L("IgnoredBySpot")); }
   } else if (kind === "target") {
     for (const el of root.querySelectorAll('[name^="config."]')) {
       const g = el.closest(".form-group");
       if (g && !g.closest(".pn-section")) want.set(g, L("IgnoredByTarget"));
     }
   } else if (kind === "directional") {
-    for (const name of directional.IGNORED_FIELDS) { const g = rowOf(name); if (g) want.set(g, L("IgnoredByDirectional")); }
+    for (const name of IGNORED_FIELDS) { const g = rowOf(name); if (g) want.set(g, L("IgnoredByDirectional")); }
   }
   for (const g of root.querySelectorAll("[data-pn-ignored]")) {
     if (want.has(g)) continue;
@@ -596,10 +598,10 @@ function penumbraSections(app, root, doc) {
     out.push(el);
   };
   keep(".pn-type", kind !== "target", () => buildTypeSection(app, doc, kind));
-  keep("fieldset.pn-spot", kind === "spot", () => spot.buildSheetSection(doc, sectionUI));
+  keep("fieldset.pn-spot", kind === "spot", () => buildSpot(doc, sectionUI));
   // (A target's link to a token is the Follow row in Light Placement, as for other lights: follow.js.)
   root.querySelector("fieldset.pn-target")?.remove();
-  keep("fieldset.pn-directional", kind === "directional", () => directional.buildSheetSection(doc, sectionUI));
+  keep("fieldset.pn-directional", kind === "directional", () => buildDirectional(doc, sectionUI));
   keep("fieldset.pn-gobo", kind === "directional" || kind === "spot" || kind === "point", () => gobo.buildSheetSection(doc, sectionUI, kind));
   keep("fieldset.pn-bounce", ["directional", "spot", "point"].includes(kind) && bounce.isActive(), () => bounce.buildSheetSection(doc, sectionUI));
   keep("fieldset.pn-soft-shadows", softShadows.isActive() && kind !== "target", () => buildSoftShadows(doc, sectionUI));

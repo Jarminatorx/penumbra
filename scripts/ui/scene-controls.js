@@ -1,0 +1,37 @@
+import { MODULE_ID } from "../core/ids.js";
+import * as spot from "../spot.js";
+import * as directional from "../directional.js";
+
+function addSpotTool(controls) {
+  if (!game.user.isGM || !controls?.lighting?.tools) return;
+  controls.lighting.tools["penumbra-spot-add"] = {
+    name: "penumbra-spot-add",
+    title: "PENUMBRA.Spot.Tools.Add",
+    icon: "penumbra-icon penumbra-icon-spot",
+    button: true,
+    order: 101,
+    onChange: () => spot.armPlacement()
+  };
+}
+
+function addDirectionalTool(controls) {
+  if (!game.user.isGM || !controls?.lighting?.tools) return;
+  controls.lighting.tools["penumbra-directional-add"] = {
+    name: "penumbra-directional-add",
+    title: "PENUMBRA.Directional.Tools.Add",
+    // Our own icon (icons/directional.svg, as a CSS mask): an arrow under the sky.
+    icon: "penumbra-icon penumbra-icon-directional",
+    button: true,
+    order: 100,
+    onChange: () => directional.createDirectional().catch(err => {
+      console.error(`${MODULE_ID} | directional | failed to create a directional light`, err);
+      ui.notifications.error(game.i18n.localize("PENUMBRA.Directional.Error"));
+    })
+  };
+}
+
+/** The Lighting controls gain an Add tool for each kind whose feature runs. */
+export function installSceneControls() {
+  if (spot.isActive()) Hooks.on("getSceneControlButtons", addSpotTool);
+  if (directional.isActive()) Hooks.on("getSceneControlButtons", addDirectionalTool);
+}

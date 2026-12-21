@@ -48,6 +48,7 @@ import { installEdgeClock } from "./host/edge-clock.js";
 import { installInteraction } from "./host/interaction.js";
 import { failures } from "./core/report.js";
 import { installPerfButton, openPerfPanel } from "./ui/perf-panel.js";
+import { installSceneControls } from "./ui/scene-controls.js";
 
 const FEATURES = { softShadows, spot, directional, volumes, bounce };
 
@@ -109,6 +110,7 @@ Hooks.once("init", () => {
   try { follow.init({ menu: lightConfig.kit.menu }); } catch (err) { console.error(`${MODULE_ID} | follow failed to start`, err); }
   try { installPointGobos(); } catch (err) { console.error(`${MODULE_ID} | point-light gobos failed to start`, err); }
   try { installLightIcons(); } catch (err) { console.error(`${MODULE_ID} | light icons failed to start`, err); }
+  installSceneControls();
   installSettingsPreview();
   installPerfButton(PERF_SOURCES);
   lightConfig.init();
