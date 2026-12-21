@@ -10,7 +10,6 @@ import { kit } from "../panel.js";
  * fieldset element in the compact Penumbra style (see light-config.js). Its
  * fields are named after the flags, so the sheet saves them; edits preview
  * live while the sheet is open and are dropped on close.
- * @param {object} ui  helpers from light-config.js ({ row, select, number, tip, help })
  */
 export function buildSheetSection(doc, ui) {
   const f = storedFlags(doc) ?? {};

@@ -3,7 +3,7 @@ import { FLAGS } from "../../core/flag-schema.js";
 import { flagField, flagPrefix, readFlag } from "../../host/flags.js";
 import { kindInForce } from "../../host/lights.js";
 import { scaleOf, tileFor } from "../../gobo.js";
-import { goboPreview, setPanelRows } from "../gobo-preview.js";
+import { goboPreview } from "../gobo-preview.js";
 import { kit } from "../panel.js";
 
 const GOBO_DEFAULTS = FLAGS.gobo.defaults;
@@ -99,8 +99,7 @@ export function buildSheetSection(doc, ui, kind) {
   fieldset.addEventListener("change", sync);
   sync();
   fieldset.querySelector(".pn-gobo-browse")?.addEventListener("click", () => {
-    const FP = foundry?.applications?.apps?.FilePicker?.implementation ?? globalThis.FilePicker;
-    if (!FP) return;
+    const FP = foundry.applications.apps.FilePicker.implementation;
     new FP({
       type: "image", current: path.value,
       callback: p => {
@@ -109,7 +108,7 @@ export function buildSheetSection(doc, ui, kind) {
         path.dispatchEvent(new Event("input", { bubbles: true }));
         path.dispatchEvent(new Event("change", { bubbles: true }));
       }
-    }).browse?.(path.value);
+    }).browse(path.value);
   });
   return fieldset;
 }
@@ -124,4 +123,3 @@ export function panelRows(ctl) {
   // 0.50.30: the sheet's own layout: Image (with Blur, Brightness, Strength), Placement, Motion.
   return `${r.imageSub}${kit.ui.sub("pn:gobo:place", L("Placement"), r.place, { cls: "pn-gobo-place" })}${r.motion}`;
 }
-setPanelRows(panelRows);

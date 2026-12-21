@@ -58,8 +58,8 @@ import { addSheetRow as addFollowRow } from "./sections/follow.js";
 import * as volumes from "../volumes.js";
 import * as keys from "../core/light-keys.js";
 import * as gobo from "../gobo.js";
-import { bindGoboPreview, installGoboPreview, setPanelDefault } from "./gobo-preview.js";
-import { buildSheetSection as buildGobo } from "./sections/gobo.js";
+import { bindGoboPreview, installGoboPreview, setPanelDefault, setPanelRows } from "./gobo-preview.js";
+import { buildSheetSection as buildGobo, panelRows as goboPanelRows } from "./sections/gobo.js";
 import * as bounce from "../bounce.js";
 import { describeTree } from "../light/control-icon.js";
 import { flatChange, onLightEvent } from "../host/light-events.js";
@@ -1089,7 +1089,7 @@ function lightMover() {
   return mover ??= keys.keyMover({
     active: () => !!(game.user?.isGM && canvas?.ready && canvas.lighting?.active),
     controlled: () => (canvas.lighting?.controlled ?? []).map(l => l.document),
-    isDirectional: d => directional.isActive() && effectiveKind(d) === "directional",
+    isDirectional: d => effectiveKind(d) === "directional",
     altitudeOf: d => Number(readFlag(d, FLAGS.directional)?.altitude) || FLAGS.directional.defaults.altitude,
     rotationOf: d => {
       try { return directional.currentRotation(d); }
@@ -1115,7 +1115,7 @@ function nudgeLights(direction) {
   if (!game.user.isGM || !canvas?.ready || !canvas.lighting?.active) return false;
   const docs = (canvas.lighting.controlled ?? []).map(l => l.document).filter(d => d && !d.locked);
   if (!docs.length) return false;
-  const dirs = directional.isActive() ? docs.filter(d => effectiveKind(d) === "directional") : [];
+  const dirs = docs.filter(d => effectiveKind(d) === "directional");
   if (dirs.length) directional.nudgeAltitude(dirs, direction * ALTITUDE_STEP);
   const rest = docs.filter(d => !dirs.includes(d));
   if (rest.length) {
@@ -1304,6 +1304,7 @@ function replaceCorePreview() {
 
 export function init() {
   kit.installStyles();
+  setPanelRows(goboPanelRows);
   installGoboPreview();
   replaceCorePreview();
   snapLights();
