@@ -1,8 +1,5 @@
 {
-  "layers": [
-    "gobo.js -> gobo-preview.js (light -> ui)",
-    "gobo.js -> ui/panel.js (light -> ui)"
-  ],
+  "layers": [],
   "parts": [
     "bounce.js -> volumes.js",
     "effects/soft-shadows/index.js -> exposure.js"
@@ -15,8 +12,6 @@
     "projection.js -> panel-kit"
   ],
   "wallProfile": {},
-  "cycles": [
-    "gobo-preview.js <-> gobo.js"
-  ],
+  "cycles": [],
   "tickers": {}
 }

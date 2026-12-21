@@ -230,7 +230,7 @@ function projectionValues(source) {
   const R = sourceRadius(source) || 1;
   const L = { x: source.data.x, y: source.data.y, r: R };
   // A gobo repeats over the scene (a window's pattern on every patch of light), stretched along the light's direction.
-  descriptorOf(source).goboBase = { L, dir };   // for the Gobo tab's preview card (gobo-preview.js)
+  descriptorOf(source).goboBase = { L, dir };   // for the Gobo tab's preview card (ui/gobo-preview.js)
   const gobo = goboValues(doc, L, directionalGoboFrame(doc, dir), { tile: true, source });
   if (!isAnimated(source)) return { pnProjOn: 0, ...gobo };
   const t = dir.toLight * Math.PI / 180, size = PATTERN_SQUARES * (canvas?.dimensions?.size || 100);

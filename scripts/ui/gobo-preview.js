@@ -13,14 +13,14 @@
  *
  * Targets Foundry v14 only.
  */
-import { MODULE_ID, lightKind, errorOnce } from "./shared.js";
-import { FLAGS } from "./core/flag-schema.js";
-import { describeLight } from "./light/descriptor.js";
-import { flagData, flagField, ownFlags, readFlag } from "./host/flags.js";
-import { onLightEvent } from "./host/light-events.js";
-import { kit } from "./ui/panel.js";
-import * as fx from "../node_modules/panel-kit/fx.js";
-import { slideToFloor, goboConfig, placedFrame, motionAt, zoomFrame, directionalGoboFrame, flatFrame, omniStretch, goboPixels, preparePixels, blurFraction, coreScale, FLAT_SQUARES, EDGE_BAND } from "./gobo.js";
+import { MODULE_ID, lightKind, errorOnce } from "../shared.js";
+import { FLAGS } from "../core/flag-schema.js";
+import { describeLight } from "../light/descriptor.js";
+import { flagData, flagField, ownFlags, readFlag } from "../host/flags.js";
+import { onLightEvent } from "../host/light-events.js";
+import { kit } from "./panel.js";
+import * as fx from "../../node_modules/panel-kit/fx.js";
+import { slideToFloor, goboConfig, placedFrame, motionAt, zoomFrame, directionalGoboFrame, flatFrame, omniStretch, goboPixels, preparePixels, blurFraction, coreScale, FLAT_SQUARES, EDGE_BAND } from "../gobo.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.Gobo.Preview.${k}`);
 const KEYS = ["image", "path", "zoom", "scale", "scaleX", "scaleY", "fit", "tile", "projection", "copies", "offsetX", "offsetY", "rotation", "blur", "gain", "strength", ...fx.FX_KEYS.filter(k => k !== "tile")];
@@ -378,14 +378,14 @@ const handle = {
   }
 };
 
-/** The window's side panel: the Gobo tab's rows, the same field names (gobo.js builds them). */
-var panelRows = null;   // var: set from gobo.js while this module may still be loading (no TDZ)
+/** The window's side panel: the Gobo tab's rows, the same field names (sections/gobo.js builds them). */
+let panelRows = null;
 export function setPanelRows(fn) { panelRows = fn; }
 /**
  * The window's right-click Reset to default (0.50.30: it reset nothing on a select, Image among them): the sheet's own
  * defaults (field-menu.js defaultFor, set by light-config.js), for the light the window follows.
  */
-var panelDefault = null, panelCtl = null;
+let panelDefault = null, panelCtl = null;
 export function setPanelDefault(fn) { panelDefault = fn; }
 const menuDefault = el => {
   try {

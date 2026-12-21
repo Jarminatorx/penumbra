@@ -39,7 +39,6 @@ export const PLANNED = {
   'exposure.js': 'effects',
   'volume-shader.js': 'effects/volumes',
   'volumes.js': 'effects/volumes',
-  'gobo-preview.js': 'ui',
 };
 
 // Present in Node and in browsers alike, so a file that uses them still loads in a unit test.

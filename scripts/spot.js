@@ -269,7 +269,7 @@ function spotUniformValues(src) {
   const proj = frame ? { pnProjOn: 1, ...projMap({ x: src.data.x, y: src.data.y, r }, frame) } : { pnProjOn: 0 };
   // A gobo is one image across the pool (a slide in a projector), turned with the beam.
   const goboFrame = g.outerPts?.length >= 3 && spot.target ? (frame ?? poolFrame(g.outerPts, src.data.x, src.data.y, spot.target.x, spot.target.y)) : null;
-  // For the Gobo tab's preview card (gobo-preview.js): the pool and its frame before Size.
+  // For the Gobo tab's preview card (ui/gobo-preview.js): the pool and its frame before Size.
   // The slide thrown in perspective (0.50.27): its frame on the slide itself; px per unit there from the pool's width.
   const slide = goboFrame ? slideFrame(g, { x: src.data.x, y: src.data.y, r }, poolFrame(g.outerPts, src.data.x, src.data.y, spot.target.x, spot.target.y)?.b ?? 1) : null;
   const imgFrame = slide ?? goboFrame;

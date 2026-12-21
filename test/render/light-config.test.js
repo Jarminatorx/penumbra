@@ -413,7 +413,7 @@ beforeAll(async () => {
 
       /* 5b. 0.50.25: the Gobo tab's preview card (kit.preview): drawn where the light lands; a drag sets Offset. */
       {
-        const gp = await pageImport("http://t/scripts/gobo-preview.js");
+        const gp = await pageImport("http://t/scripts/ui/gobo-preview.js");
         const gdoc = mkDoc("G1", { penumbra: { gobo: { image: "grid", projection: "flat", scale: 4 } } });
         gdoc.object = { lightSource: { radius: 300, data: { x: 1000, y: 1000, elevation: 10 } } };
         const gapp = mkApp(gdoc, 0);

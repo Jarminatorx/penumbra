@@ -57,7 +57,8 @@ import { addSheetRow as addFollowRow } from "./sections/follow.js";
 import * as volumes from "../volumes.js";
 import * as keys from "../core/light-keys.js";
 import * as gobo from "../gobo.js";
-import { bindGoboPreview, installGoboPreview, setPanelDefault } from "../gobo-preview.js";
+import { bindGoboPreview, installGoboPreview, setPanelDefault } from "./gobo-preview.js";
+import { buildSheetSection as buildGobo } from "./sections/gobo.js";
 import * as bounce from "../bounce.js";
 import { describeTree } from "../light/control-icon.js";
 import { flatChange, onLightEvent } from "../host/light-events.js";
@@ -605,7 +606,7 @@ function penumbraSections(app, root, doc) {
   // (A target's link to a token is the Follow row in Light Placement, as for other lights: sections/follow.js.)
   root.querySelector("fieldset.pn-target")?.remove();
   keep("fieldset.pn-directional", kind === "directional", () => buildDirectional(doc, sectionUI));
-  keep("fieldset.pn-gobo", kind === "directional" || kind === "spot" || kind === "point", () => gobo.buildSheetSection(doc, sectionUI, kind));
+  keep("fieldset.pn-gobo", kind === "directional" || kind === "spot" || kind === "point", () => buildGobo(doc, sectionUI, kind));
   keep("fieldset.pn-bounce", ["directional", "spot", "point"].includes(kind) && bounce.isActive(), () => buildBounce(doc, sectionUI));
   keep("fieldset.pn-soft-shadows", softShadows.isActive() && kind !== "target", () => buildSoftShadows(doc, sectionUI));
   keep(".pn-macro-section", kind !== "target", () => buildMacroSection(doc));

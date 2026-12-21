@@ -161,7 +161,7 @@ beforeAll(async () => {
       }
 
       {
-        const gobo = await at("gobo.js");
+        const gobo = await at("ui/sections/gobo.js");
         const rows = (kind, flags) => {
           const parts = gobo.goboRows(lc.kit.ui, kind, flags);
           const box = document.createElement("div");
