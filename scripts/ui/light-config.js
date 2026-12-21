@@ -53,11 +53,11 @@ import { SOURCE_IGNORED_FIELDS, buildSheetSection as buildSpot } from "./section
 import { IGNORED_FIELDS, buildSheetSection as buildDirectional } from "./sections/directional.js";
 import { buildSheetSection as buildBounce } from "./sections/bounce.js";
 import { installVolumesTab } from "./sections/volumes.js";
+import { addSheetRow as addFollowRow } from "./sections/follow.js";
 import * as volumes from "../volumes.js";
 import * as keys from "../core/light-keys.js";
 import * as gobo from "../gobo.js";
 import { bindGoboPreview, installGoboPreview, setPanelDefault } from "../gobo-preview.js";
-import * as follow from "../follow.js";
 import * as bounce from "../bounce.js";
 import { describeTree } from "../light/control-icon.js";
 import { flatChange, onLightEvent } from "../host/light-events.js";
@@ -602,7 +602,7 @@ function penumbraSections(app, root, doc) {
   };
   keep(".pn-type", kind !== "target", () => buildTypeSection(app, doc, kind));
   keep("fieldset.pn-spot", kind === "spot", () => buildSpot(doc, sectionUI));
-  // (A target's link to a token is the Follow row in Light Placement, as for other lights: follow.js.)
+  // (A target's link to a token is the Follow row in Light Placement, as for other lights: sections/follow.js.)
   root.querySelector("fieldset.pn-target")?.remove();
   keep("fieldset.pn-directional", kind === "directional", () => buildDirectional(doc, sectionUI));
   keep("fieldset.pn-gobo", kind === "directional" || kind === "spot" || kind === "point", () => gobo.buildSheetSection(doc, sectionUI, kind));
@@ -865,7 +865,7 @@ function onRender(app, element) {
       const elevation = (basic ?? form).querySelector('input[name="elevation"]');
       const d = canvas?.dimensions?.distance || 5;
       if (elevation) kit.weighted(elevation, { min: -10 * d, max: 100 * d, curve: { mid: 5 * d }, zeroAt: 0.15, snap: "near0" });
-      if (game.user.isGM) follow.addSheetRow(basic ?? form, doc);
+      if (game.user.isGM) addFollowRow(basic ?? form, doc);
 
       root.classList.toggle("pn-compact", compact);
       if (compact) {
