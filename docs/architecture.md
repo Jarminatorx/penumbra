@@ -493,7 +493,7 @@ Recorded 2026-12-20 at `c1422c4`; part 3e added at `836a7a1`; step 7 added 2026-
   - Owed by eye in a live browser, none done: zooming over the forty lamps, dragging a shadow slider on a light's sheet, dragging a spotlight (the first-frame radius circle), a moving gobo, and the performance panel.
   - The step 6 check's test world switch for Soft Shadows is on again; `frame-cost.spec.js` still switches every feature on and restores what it found.
 
-The order from here: step 9 onward as tabled, after the ruling on step 8's drift list. Part 3c lands when Wall Profile offers the name it needs.
+The order from here: step 9 onward as tabled. Part 3c lands when Wall Profile offers the name it needs.
 
 | Part | Work | State |
 |---|---|---|
