@@ -119,7 +119,7 @@ test("start: unknown type throws", async () => {
 
 test("storm: one console warning and one notification; the light sheet's live saves don't count", () => {
   const hooks = {}, warns = [], notes = [];
-  globalThis.Hooks = { on: (n, f) => (hooks[n] ??= []).push(f) };
+  globalThis.Hooks = { on: (n, f) => (hooks[n] ??= []).push(f), once() {} };
   globalThis.game = { user: { isGM: true }, i18n: { localize: k => k } };
   globalThis.ui = { notifications: { warn: m => notes.push(m) } };
   const warn = console.warn; console.warn = m => warns.push(m);

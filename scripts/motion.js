@@ -27,7 +27,7 @@
 import { FLAGS } from "./core/flag-schema.js";
 import { flagField, readFlag } from "./host/flags.js";
 import { onLightEvent } from "./host/light-events.js";
-import { everyFrame } from "./host/schedule.js";
+import { everyFrame, nextFrame } from "./host/schedule.js";
 import { MODULE_ID, wrapPath, lightKind, quality, pxPerUnit } from "./shared.js";
 
 export const MOTION_TYPES = ["search", "scan", "pendulum", "breathe"];
@@ -203,10 +203,12 @@ export function init() {
   }, path => console.error(`${MODULE_ID} | motion | can't patch ${path}: not found`));
   run.frames = everyFrame("update", "motion.lights", tick);
   Hooks.on("canvasReady", update);
-  onLightEvent("createAmbientLight", "motion.lights", () => setTimeout(update, 0));
+  // Foundry draws or removes the light's placeable after the hook: the lights are counted in the next frame.
+  const recount = () => nextFrame("motion.recount", update);
+  onLightEvent("createAmbientLight", "motion.lights", recount);
   // The light sheet saves as you drag its sliders (penumbraSheet): that's the GM editing, not a storm.
-  onLightEvent("updateAmbientLight", "motion.lights", (doc, changes, options) => { setTimeout(update, 0); if (!options?.penumbraSheet) watchStorm(doc); });
-  onLightEvent("deleteAmbientLight", "motion.lights", () => setTimeout(update, 0));
+  onLightEvent("updateAmbientLight", "motion.lights", (doc, changes, options) => { recount(); if (!options?.penumbraSheet) watchStorm(doc); });
+  onLightEvent("deleteAmbientLight", "motion.lights", recount);
 }
 
 /*

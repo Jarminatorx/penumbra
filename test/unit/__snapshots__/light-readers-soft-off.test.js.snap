@@ -296,7 +296,6 @@ exports[`listeners, teardown and tickers > a light updated > a directional light
   ],
   "now": [
     "add Chain to AmbientLight",
-    "setTimeout 0 from motion.js",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -315,7 +314,6 @@ exports[`listeners, teardown and tickers > a light updated > a directional light
     "initializeLightSource directional",
     "perception refreshLighting,refreshVision",
     "add Chain to AmbientLight",
-    "setTimeout 0 from motion.js",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -331,7 +329,6 @@ exports[`listeners, teardown and tickers > a light updated > a light Bounce leav
     "perception refreshVision",
   ],
   "now": [
-    "setTimeout 0 from motion.js",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -347,7 +344,6 @@ exports[`listeners, teardown and tickers > a light updated > a light Bounce leav
     "perception refreshVision",
   ],
   "now": [
-    "setTimeout 0 from motion.js",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -357,7 +353,6 @@ exports[`listeners, teardown and tickers > a light updated > a light Bounce leav
 {
   "later": [],
   "now": [
-    "setTimeout 0 from motion.js",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -367,7 +362,6 @@ exports[`listeners, teardown and tickers > a light updated > a light Bounce leav
 {
   "later": [],
   "now": [
-    "setTimeout 0 from motion.js",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -377,7 +371,6 @@ exports[`listeners, teardown and tickers > a light updated > a light Bounce leav
 {
   "later": [],
   "now": [
-    "setTimeout 0 from motion.js",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -393,7 +386,6 @@ exports[`listeners, teardown and tickers > a light updated > a light Bounce leav
     "perception refreshVision",
   ],
   "now": [
-    "setTimeout 0 from motion.js",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -409,7 +401,6 @@ exports[`listeners, teardown and tickers > a light updated > a light Bounce leav
     "perception refreshVision",
   ],
   "now": [
-    "setTimeout 0 from motion.js",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -419,7 +410,6 @@ exports[`listeners, teardown and tickers > a light updated > a light Bounce leav
 {
   "later": [],
   "now": [
-    "setTimeout 0 from motion.js",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -436,7 +426,6 @@ exports[`listeners, teardown and tickers > a light updated > a spotlight renamed
     "perception refreshVision",
   ],
   "now": [
-    "setTimeout 0 from motion.js",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -456,7 +445,6 @@ exports[`listeners, teardown and tickers > a light updated > a spotlight's beam 
     "add Chain to AmbientLight",
     "renderFlags spot refresh",
     "perception refreshLighting,refreshVision",
-    "setTimeout 0 from motion.js",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -476,7 +464,6 @@ exports[`listeners, teardown and tickers > a light updated > a spotlight's setti
     "add Chain to AmbientLight",
     "renderFlags spot refresh",
     "perception refreshLighting,refreshVision",
-    "setTimeout 0 from motion.js",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -495,7 +482,6 @@ exports[`listeners, teardown and tickers > a light updated > a spotlight's targe
     "perception refreshVision",
   ],
   "now": [
-    "setTimeout 0 from motion.js",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -511,7 +497,6 @@ exports[`listeners, teardown and tickers > a light updated > its Bounce settings
     "perception refreshVision",
   ],
   "now": [
-    "setTimeout 0 from motion.js",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -527,7 +512,6 @@ exports[`listeners, teardown and tickers > a light updated > its Bounce settings
     "perception refreshVision",
   ],
   "now": [
-    "setTimeout 0 from motion.js",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -543,7 +527,6 @@ exports[`listeners, teardown and tickers > a light updated > its Volumetrics set
     "perception refreshVision",
   ],
   "now": [
-    "setTimeout 0 from motion.js",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -559,7 +542,6 @@ exports[`listeners, teardown and tickers > a light updated > its colour changed 
     "perception refreshVision",
   ],
   "now": [
-    "setTimeout 0 from motion.js",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -578,7 +560,6 @@ exports[`listeners, teardown and tickers > a light updated > its gobo removed 1`
     "uniforms written AmbientLight.point",
     "uniforms written AmbientLight.point",
     "uniforms written AmbientLight.point",
-    "setTimeout 0 from motion.js",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -591,7 +572,6 @@ exports[`listeners, teardown and tickers > a light updated > its gobo resized 1`
     "uniforms written AmbientLight.point",
     "uniforms written AmbientLight.point",
     "uniforms written AmbientLight.point",
-    "setTimeout 0 from motion.js",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -610,7 +590,6 @@ exports[`listeners, teardown and tickers > a light updated > its gobo's image ch
     "uniforms written AmbientLight.point",
     "uniforms written AmbientLight.point",
     "uniforms written AmbientLight.point",
-    "setTimeout 0 from motion.js",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -626,7 +605,6 @@ exports[`listeners, teardown and tickers > a light updated > its shadow settings
     "perception refreshVision",
   ],
   "now": [
-    "setTimeout 0 from motion.js",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -642,7 +620,6 @@ exports[`listeners, teardown and tickers > a light updated > its shadow settings
     "perception refreshVision",
   ],
   "now": [
-    "setTimeout 0 from motion.js",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -658,7 +635,6 @@ exports[`listeners, teardown and tickers > a light updated > moved 1`] = `
     "perception refreshVision",
   ],
   "now": [
-    "setTimeout 0 from motion.js",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -674,7 +650,6 @@ exports[`listeners, teardown and tickers > a light updated > moved from its shee
     "perception refreshVision",
   ],
   "now": [
-    "setTimeout 0 from motion.js",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -731,7 +706,6 @@ exports[`listeners, teardown and tickers > the other light hooks > a light creat
     "perception refreshVision",
   ],
   "now": [
-    "setTimeout 0 from motion.js",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -747,7 +721,6 @@ exports[`listeners, teardown and tickers > the other light hooks > a light delet
     "perception refreshVision",
   ],
   "now": [
-    "setTimeout 0 from motion.js",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -951,7 +924,6 @@ exports[`listeners, teardown and tickers > tickers > a light given a motion is r
         "perception refreshLighting,refreshVision",
       ],
       "now": [
-        "setTimeout 0 from motion.js",
         "Volumetrics looks its lights over next frame",
       ],
     },
@@ -965,7 +937,6 @@ exports[`listeners, teardown and tickers > tickers > a light given a motion is r
       "perception refreshVision",
     ],
     "now": [
-      "setTimeout 0 from motion.js",
       "Volumetrics looks its lights over next frame",
     ],
   },
@@ -1014,7 +985,6 @@ exports[`listeners, teardown and tickers > tickers > a spotlight set sweeping an
       "now": [
         "add Chain to AmbientLight",
         "add Sprite to AmbientLight",
-        "setTimeout 0 from motion.js",
         "Volumetrics looks its lights over next frame",
       ],
     },
@@ -1029,7 +999,6 @@ exports[`listeners, teardown and tickers > tickers > a spotlight set sweeping an
         "perception refreshVision",
       ],
       "now": [
-        "setTimeout 0 from motion.js",
         "Volumetrics looks its lights over next frame",
       ],
     },
@@ -1043,7 +1012,6 @@ exports[`listeners, teardown and tickers > tickers > a spotlight set sweeping an
       ],
       "now": [
         "add Chain to AmbientLight",
-        "setTimeout 0 from motion.js",
         "Volumetrics looks its lights over next frame",
       ],
     },
@@ -1069,7 +1037,6 @@ exports[`listeners, teardown and tickers > tickers > a spotlight set sweeping an
         "perception refreshLighting,refreshVision",
       ],
       "now": [
-        "setTimeout 0 from motion.js",
         "Volumetrics looks its lights over next frame",
       ],
     },
@@ -1136,9 +1103,7 @@ exports[`listeners, teardown and tickers > tickers > the view panned: the masks 
 
 exports[`listeners, teardown and tickers > tickers > work asked for once runs in the next frame: a spotlight's overlay and re-aim, and Soft Shadows' Visualize 1`] = `
 {
-  "asked": [
-    "setTimeout 0 from motion.js",
-  ],
+  "asked": [],
   "frame": [
     "initializeLightSource spot",
     "add Chain to AmbientLight",
@@ -1148,6 +1113,7 @@ exports[`listeners, teardown and tickers > tickers > work asked for once runs in
   "waiting": [
     "spot.overlay",
     "spot.reaim",
+    "motion.recount",
   ],
 }
 `;
