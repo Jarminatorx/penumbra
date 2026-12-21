@@ -65,9 +65,9 @@ test("the Bounce test's panel walks its scenes and sets each one up", async ({ g
   await show('2a', "Without Bounce, room 1's shade is black");
   expect(await state()).toMatchObject({ scene: 'Rooms and doors', bounce: false, doors: [null, 1, 0] });
   await show('2e', 'Light passes one doorway only');
-  expect(await state()).toMatchObject({ bounce: true, doors: [null, 1, 1], controlled: [] });
+  expect(await state()).toMatchObject({ bounce: true, doors: [null, 1, 1], controlled: ['Player POV'] });
   await show('4d', 'Dim light off: it is hidden');
-  expect(await state()).toMatchObject({ scene: 'Lamps', viewer: [800, 1100], controlled: ['Viewer'] });
+  expect(await state()).toMatchObject({ scene: 'Lamps', viewer: [800, 1100], controlled: ['Player POV'] });
   await show('3b', 'The lift turns with the light');
   expect(await state()).toMatchObject({ scene: 'Low wall in daylight', rotation: 45 });
 
@@ -80,7 +80,7 @@ test("the Bounce test's panel walks its scenes and sets each one up", async ({ g
   expect(errors).toEqual([]);
 });
 
-test('the Penumbra Test Scenes compendium holds both tests, ready to walk', async ({ gmPage }) => {
+test('the Penumbra Test Scenes compendium holds its four tests, ready to walk', async ({ gmPage }) => {
   await gmPage.waitForFunction(() => !canvas.loading && (canvas.ready || !game.scenes.viewed));
   const imported = await gmPage.evaluate(async (name) => {
     const parent = await Folder.create({ name, type: 'Scene' });
@@ -88,7 +88,7 @@ test('the Penumbra Test Scenes compendium holds both tests, ready to walk', asyn
     const spots = scenes.flatMap((s) => s.lights.filter((l) => l.flags.penumbra?.spot?.role === 'source').map((l) => s.lights.has(l.flags.penumbra.spot.targetId)));
     return { scenes: scenes.length, spots };
   }, IMPORTED);
-  expect(imported).toEqual({ scenes: 14, spots: [true, true] });
+  expect(imported).toEqual({ scenes: 20, spots: [true, true, true, true] });
   await gmPage.waitForFunction(() => !canvas.loading);
   await gmPage.evaluate(() => game.scenes.getName('Light at a moving door').view());
   const { panel, show } = panelOf(gmPage);
