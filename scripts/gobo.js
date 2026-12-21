@@ -44,7 +44,7 @@
  * Shader side: projection.js (the gobo patch); this file only picks the texture
  * and the map.
  */
-import { MODULE_ID, lightKind, wrapPath, applyFilterLevel, errorOnce } from "./shared.js";
+import { MODULE_ID, kindInForce, wrapPath, applyFilterLevel, errorOnce } from "./shared.js";
 import { maskService } from "./light/mask-service.js";
 import { FLAGS } from "./core/flag-schema.js";
 import { flagChanged, readFlag } from "./host/flags.js";
@@ -138,7 +138,7 @@ export function goboConfig(doc) {
   // Motion (0.50.25, kit fx.js): Pulse, Spin, Drift (+ Direction), Swirl, Ripple and Tile (off / repeat / mirror),
   // clamped to fx.js's ranges. Directional lights and point lights always repeat: their Off reads as Repeat.
   // 0.50.26: a Flat point light may have Tile off (one image, untiled); Omni's copies always go round.
-  const look = fx.fxLook({ ...g, tile: tileFor(g, lightKind(doc)) });
+  const look = fx.fxLook({ ...g, tile: tileFor(g, kindInForce(doc)) });
   cfg.fx = look;
   cfg.tile = look.tile;
   cfg.spin = look.spin; cfg.drift = look.drift; cfg.driftAngle = look.driftAngle;
@@ -147,7 +147,7 @@ export function goboConfig(doc) {
   cfg.offsetX = off(cfg.offsetX); cfg.offsetY = off(cfg.offsetY);
   cfg.rotation = ((Number(cfg.rotation) || 0) % 360 + 540) % 360 - 180;
   // Scale X / Y (0.50.26): blank reads the old Size (a spotlight's `zoom`, the others' `scale`).
-  Object.assign(cfg, scaleOf(g, lightKind(doc)));
+  Object.assign(cfg, scaleOf(g, kindInForce(doc)));
   cfg.fit = ["fit", "cover"].includes(cfg.fit) ? cfg.fit : "stretch";
   // The light's own Saturation and Contrast (Advanced Options) apply to the image too.
   const adj = v => Math.min(1, Math.max(-1, Number(v) || 0));
@@ -707,7 +707,7 @@ export function goboValues(doc, L, frame, { tile = false, source = null } = {}) 
   // The image's size on the floor: the frame's narrower side. A directional light (parallel): one image. A lamp or
   // spotlight: sharper near it, softer towards its edge (two images, mixed by distance), a little brighter near it.
   const span = 2 * Math.min(Math.abs(frame.a), Math.abs(frame.b)) * (frame.k ?? 1);
-  const parallel = lightKind(doc) === "directional";
+  const parallel = kindInForce(doc) === "directional";
   const tcfg = { ...cfg, tile: cfg.fx.tile };
   // 0.50.30: a spotlight's slide is focused, as a projector's: its bulb doesn't blur it (only Blur does). It blurred
   // more the smaller the pool, so the Penumbra angle changed how sharp the image was.
@@ -943,7 +943,7 @@ function animate() {
 
 const isPointLight = src => {
   const doc = src?.object?.document;
-  return doc?.documentName === "AmbientLight" && lightKind(doc) === "point";
+  return doc?.documentName === "AmbientLight" && kindInForce(doc) === "point";
 };
 
 /**

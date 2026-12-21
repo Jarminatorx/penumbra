@@ -456,6 +456,29 @@ export function lightReaderTests(mode = "on") {
       expect(on).toMatchObject({ emitters: ["point", "point", "spot", "directional"], angular: true });
       expect(off).toMatchObject({ emitters: ["point", "point", "point", "point"], angular: false });
     });
+    test("with Spot off, a spot-flagged light gets a point light's gobo", async () => {
+      const { goboConfig } = await import("../../scripts/gobo.js");
+      const doc = light("spot-gobo", 500, 500, 0, { spot: { role: "source", targetId: "target" }, gobo: { image: "stained", zoom: 3, scale: 2 } });
+      const source = { object: { document: doc }, data: { x: 500, y: 500, dim: 200, elevation: 0 }, radius: 200 };
+      const read = () => {
+        const shader = { uniforms: { pnGoboOn: 0, pnGoboMode: 0 } };
+        foundry.canvas.sources.PointLightSource.prototype._updateCommonUniforms.call(source, shader);
+        return { scaleX: goboConfig(doc).scaleX, on: shader.uniforms.pnGoboOn, mode: shader.uniforms.pnGoboMode };
+      };
+      vi.stubGlobal("document", { createElement: () => ({ getContext: () => ({ putImageData() {} }) }) });
+      vi.stubGlobal("ImageData", class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } });
+      let on, off;
+      try {
+        on = read();
+        running.delete("spot");
+        off = read();
+      } finally {
+        running.add("spot");
+        vi.unstubAllGlobals();
+      }
+      expect(on).toEqual({ scaleX: 3, on: 0, mode: 0 });
+      expect(off).toEqual({ scaleX: 2, on: 1, mode: 1 });
+    });
     test("a light switched off in its data emits for no effect: Volumetrics reads it as Bounce and Soft Shadows do", () => {
       const off = { document: DOCS.point, lightSource: { active: true, data: { disabled: true }, x: 0, y: 0, radius: 100, shape: { points: [0, 0, 100, 0, 0, 100] } } };
       expect(volumesX.lightData(off, "point")).toBeNull();
