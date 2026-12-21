@@ -436,5 +436,6 @@ export function releaseMask(source) {
   if (st?.cache) { st.cache.users--; st.cache = null; }
   if (st?.rooms) { st.rooms.users--; st.rooms = null; }
   if (st?.hull) { st.hull.mesh?.destroy(); st.hull.geometry?.destroy(); st.hull = null; }
+  if (st) { clearTimeout(st.detectTimer); st.detectTimer = null; }
   pendingDraws.delete(source);
 }

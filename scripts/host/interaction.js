@@ -1,4 +1,5 @@
 import { MODULE_ID } from "../core/ids.js";
+import { onTearDown } from "./lifetime.js";
 
 /*
  * Interacting: while the GM drags a light sheet slider (or anything else that
@@ -25,6 +26,16 @@ export const isLookOnly = () => lookOnly > 0;
 export function lookOnlyChange(fn) {
   lookOnly++;
   try { return fn(); } finally { lookOnly--; }
+}
+
+/** An interaction under way when the canvas goes ends there: its settle work would redraw a scene that is gone. */
+export function installInteraction() {
+  onTearDown("interaction", () => {
+    clearTimeout(interaction.timer);
+    interaction.timer = null;
+    interaction.settle.clear();
+    interaction.until = 0;
+  });
 }
 
 /** Mark a step of an interaction; `onSettle` runs once it's over (deduplicated by identity). */

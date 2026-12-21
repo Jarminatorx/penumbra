@@ -45,6 +45,7 @@ import { installPointGobos } from "./gobo.js";
 import { installLightIcons } from "./light/control-icon.js";
 import { migrateWorld, migrateClient, migrateVolumes } from "./migration.js";
 import { installEdgeClock } from "./host/edge-clock.js";
+import { installInteraction } from "./host/interaction.js";
 import { failures } from "./core/report.js";
 import { installPerfButton, openPerfPanel } from "./ui/perf-panel.js";
 
@@ -86,6 +87,7 @@ Hooks.once("init", () => {
   for (const feature of Object.values(FEATURES)) feature.registerSettings();
 
   installEdgeClock();
+  installInteraction();
   installShapeFinish(path => console.error(`${MODULE_ID} | ${path} not found; lights shine through door panels and keep hard shadows`));
   spot.keepTargetsDark(path => console.error(`${MODULE_ID} | ${path} not found; a spotlight's target shines as a dim lamp`));
   for (const [name, feature] of Object.entries(FEATURES)) {

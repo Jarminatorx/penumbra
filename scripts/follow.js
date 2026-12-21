@@ -27,6 +27,7 @@ import { flagField, readFlag } from "./host/flags.js";
 import { MODULE_ID, lightKind, markInteracting } from "./shared.js";
 import { tokenHeight } from "./host/heights.js";
 import { onLightEvent } from "./host/light-events.js";
+import { onTearDown } from "./host/lifetime.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.Follow.${k}`);
 const F = (k, d) => game.i18n.format(`PENUMBRA.Follow.${k}`, d);
@@ -302,6 +303,8 @@ export function init({ menu: m = null } = {}) {
   menu = m;
   if (typeof window !== "undefined") window.addEventListener?.("pointermove", ev => { pointer.x = ev.clientX; pointer.y = ev.clientY; }, { capture: true, passive: true });
   onLightEvent("refreshToken", "follow.token", followToken);
+  // The save and offset timers stay: each ends in a write to a document, which outlives the canvas.
+  onTearDown("follow", () => { dragged.clear(); lastAt.clear(); });
   // A token drag that ends without a move (cancelled): back to where the token really is.
   onLightEvent("destroyToken", "follow.dragEnd", token => {
     if (!token.isPreview || !token.document?.id) return;

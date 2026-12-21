@@ -27,6 +27,7 @@
 import { FLAGS } from "./core/flag-schema.js";
 import { flagField, readFlag } from "./host/flags.js";
 import { onLightEvent } from "./host/light-events.js";
+import { onTearDown } from "./host/lifetime.js";
 import { everyFrame, nextFrame } from "./host/schedule.js";
 import { MODULE_ID, wrapPath, lightKind, quality, pxPerUnit } from "./shared.js";
 
@@ -203,6 +204,8 @@ export function init() {
   }, path => console.error(`${MODULE_ID} | motion | can't patch ${path}: not found`));
   run.frames = everyFrame("update", "motion.lights", tick);
   Hooks.on("canvasReady", update);
+  // storms.warned and storms.notified stay: the GM is told of a light, and notified, once in a session.
+  onTearDown("motion", () => { run.breathed.clear(); storms.seen.clear(); });
   // Foundry draws or removes the light's placeable after the hook: the lights are counted in the next frame.
   const recount = () => nextFrame("motion.recount", update);
   onLightEvent("createAmbientLight", "motion.lights", recount);

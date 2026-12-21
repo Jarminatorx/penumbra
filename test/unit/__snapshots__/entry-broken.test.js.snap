@@ -117,6 +117,7 @@ exports[`settings and hooks > the subscribers to each light, token and wall chan
 exports[`settings and hooks > what is disposed of at canvas teardown, in order 1`] = `
 [
   "edgeClock",
+  "interaction",
   "exposure",
   "softShadows.rings",
   "softShadows.caches",
@@ -124,7 +125,9 @@ exports[`settings and hooks > what is disposed of at canvas teardown, in order 1
   "spot.placement",
   "volumes",
   "bounce",
+  "motion",
   "live",
+  "follow",
   "gobo",
 ]
 `;

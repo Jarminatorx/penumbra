@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- A scene change clears what Motion, Follow and Bounce kept about the scene before, and ends an interaction that was under way. A light sheet dragged at the moment of the change left the next scene drawing at the cheaper interaction quality until its timer ran.
 - A moving gobo and the tidy of a dragged light's copy now run inside the canvas's own frame, ahead of its render. They ran on PIXI's shared ticker, which Foundry's canvas does not use, so nothing ordered them against the frame they were meant to precede.
 - Exposure's per-frame placing stops when the canvas is torn down and starts again when a scene is drawn, as Soft Shadows' and Bounce's do. It ran between scenes and returned at once.
 - **Clearing a light's shadow or Bounce settings takes effect at once.** Soft Shadows and Bounce ignored an update that removed their flag, so a light kept its old shadows and bounce until something else rebuilt it. Every feature now treats a removed flag as a changed one. Volumetrics drops a light's live override on a removal too.
