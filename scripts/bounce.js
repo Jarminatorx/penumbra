@@ -740,12 +740,9 @@ function lampLitCells(grid, source) {
   const litC = litCells(grid, [[...hard]]);
   const lit = maskService().litTest(source);
   if (!lit) return litC;
-  const { rect, cell, w, h } = grid;
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-    const c = j * w + i;
-    if (litC[c] && lit(rect.x + (i + 0.5) * cell, rect.y + (j + 0.5) * cell) < LIT_SHARE) litC[c] = 0;
-  }
-  return litC;
+  const { rect, cell, w } = grid;
+  const unlit = c => lit(rect.x + (c % w + 0.5) * cell, rect.y + (Math.floor(c / w) + 0.5) * cell) < LIT_SHARE;
+  return litC.map((on, c) => (on && unlit(c) ? 0 : on));
 }
 
 /** A light's Spread (its own, else the scene's / world's): 0.1 to 3. */

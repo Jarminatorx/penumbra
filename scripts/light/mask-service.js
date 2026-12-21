@@ -49,11 +49,16 @@ const shadeSources = new Map();
  * Returns a function that withdraws the source.
  */
 export function provideShade(id, shadeOf) {
-  if (typeof id !== "string" || !id) throw new Error(`${MODULE_ID} | mask service: a shade source needs an id`);
-  if (typeof shadeOf !== "function") throw new Error(`${MODULE_ID} | mask service: the shade source "${id}" gave no function`);
-  if (shadeSources.has(id)) throw new Error(`${MODULE_ID} | mask service: the shade source "${id}" is already registered`);
+  const refusal = shadeRefusal(id, shadeOf);
+  if (refusal) throw new Error(`${MODULE_ID} | mask service: ${refusal}`);
   shadeSources.set(id, shadeOf);
   return () => { if (shadeSources.get(id) === shadeOf) shadeSources.delete(id); };
+}
+
+function shadeRefusal(id, shadeOf) {
+  if (typeof id !== "string" || !id) return "a shade source needs an id";
+  if (typeof shadeOf !== "function") return `the shade source "${id}" gave no function`;
+  return shadeSources.has(id) ? `the shade source "${id}" is already registered` : null;
 }
 
 /** Every registered module's shade for the source, `{ id, texture, rect, format }` each. An error in a module surfaces. */

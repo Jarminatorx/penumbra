@@ -504,7 +504,10 @@ export function locateLight(graph, x, y) {
 export function maskVisibility(graph, light, loc, px, py) {
   if (sealedOut(graph, loc, px, py)) return 0;
   const sums = { full: 0, limited: 0 };
-  addOcclusion(sums, graph, light, loc.face, px, py);
+  for (const e of graph.edges) {
+    const w = edgeWeight(e, light, loc.face);
+    if (w.use) tally(sums, e, casterOcclusion({ e, mode: w.mode }, light, px, py));
+  }
   return combineMask(sums.full, sums.limited);
 }
 
@@ -513,24 +516,22 @@ function sealedOut(graph, loc, px, py) {
   const own = loc.face ? graph.faces[loc.face - 1] : null;
   if (own && !pointInPolygon(own.points, px, py)) return true;
   const skip = new Set(loc.containing);
-  for (const f of graph.faces) {
-    if (skip.has(f.id)) continue;
-    if (px < f.minX || px > f.maxX || py < f.minY || py > f.maxY) continue;
-    if (pointInPolygon(f.points, px, py)) return true;
-  }
-  return false;
+  return graph.faces.some(f => !skip.has(f.id) && faceHolds(f, px, py));
 }
 
-function addOcclusion(sums, graph, light, cFace, px, py) {
-  for (const e of graph.edges) {
-    const w = edgeWeight(e, light, cFace);
-    if (w.use) addEdge(sums, e, w.mode, light, px, py);
-  }
+function faceHolds(f, px, py) {
+  if (px < f.minX || px > f.maxX) return false;
+  if (py < f.minY || py > f.maxY) return false;
+  return pointInPolygon(f.points, px, py);
 }
 
-function addEdge(sums, e, mode, light, px, py) {
-  if (mode && cross(e.bx - e.ax, e.by - e.ay, px - e.ax, py - e.ay) * mode <= 0) return;
-  const occ = segmentOcclusion(px, py, light, e.ax, e.ay, e.bx, e.by, e.topA, e.topB, e.botA, e.botB);
+/** How much of the light one casting edge `{ e, mode }` hides from (px, py); mode is the side it casts from (edgeWeight). */
+function casterOcclusion({ e, mode }, light, px, py) {
+  if (mode && cross(e.bx - e.ax, e.by - e.ay, px - e.ax, py - e.ay) * mode <= 0) return 0;
+  return segmentOcclusion(px, py, light, e.ax, e.ay, e.bx, e.by, e.topA, e.topB, e.botA, e.botB);
+}
+
+function tally(sums, e, occ) {
   if (e.weight >= 1) sums.full += occ;
   else sums.limited += 0.5 * occ;
 }
@@ -565,15 +566,24 @@ export function litShare(parts, px, py, z) {
   const from = parts.light;
   // segmentOcclusion takes a light at or under its floor for one with no height, so a point as high as the bulb sits just under it.
   const light = Number.isFinite(z) ? { ...from, floor: Math.min(z, (from.z ?? Infinity) - 1e-3) } : from;
-  // Only a wall that meets the box round the point and the bulb can stand between them.
-  const tx = from.dir ? px + from.dir[0] * from.dir[2] : from.x, ty = from.dir ? py + from.dir[1] * from.dir[2] : from.y;
-  const x0 = Math.min(px, tx - from.r), x1 = Math.max(px, tx + from.r), y0 = Math.min(py, ty - from.r), y1 = Math.max(py, ty + from.r);
+  const box = reachBox(from, px, py);
   const sums = { full: 0, limited: 0 };
   for (const c of castersOf(parts)) {
-    if (c.x1 < x0 || c.x0 > x1 || c.y1 < y0 || c.y0 > y1) continue;
-    addEdge(sums, c.e, c.mode, light, px, py);
+    if (!clearOf(c, box)) tally(sums, c.e, casterOcclusion(c, light, px, py));
   }
   return combineMask(sums.full, sums.limited);
+}
+
+/** The box round a point and the bulb it looks to: only a wall that meets it can stand between them. */
+function reachBox(light, px, py) {
+  const far = light.dir;
+  const tx = far ? px + far[0] * far[2] : light.x, ty = far ? py + far[1] * far[2] : light.y;
+  return { x0: Math.min(px, tx - light.r), y0: Math.min(py, ty - light.r), x1: Math.max(px, tx + light.r), y1: Math.max(py, ty + light.r) };
+}
+
+function clearOf(c, box) {
+  if (c.x1 < box.x0 || c.x0 > box.x1) return true;
+  return c.y1 < box.y0 || c.y0 > box.y1;
 }
 
 /** The light shader's formula: R = full occlusion, G = half the limited sum (both saturate at 1). */
