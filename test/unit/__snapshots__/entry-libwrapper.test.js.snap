@@ -101,7 +101,6 @@ exports[`settings and hooks > the subscribers to each light, token and wall chan
   "updateAmbientLight": [
     "softShadows.settings",
     "spot.changed",
-    "spot.sweeps",
     "directional.changed",
     "volumes.changed",
     "bounce.changed",

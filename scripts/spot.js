@@ -680,11 +680,12 @@ function installHooks() {
       doc.object.renderFlags.set({ refresh: true });
     }
     scheduleOverlay();
+    updateSweeps();
   });
 
   onLightEvent("createAmbientLight", "spot.sweeps", () => { scheduleOverlay(); updateSweeps(); });
-  onLightEvent("updateAmbientLight", "spot.sweeps", () => updateSweeps());
   onLightEvent("deleteAmbientLight", "spot.sweeps", () => updateSweeps());
+  // Foundry fires canvasTearDown only for a canvas that was ready: after a failed draw the disposer never ran, so the reset is repeated here.
   Hooks.on("canvasReady", () => { livePos.clear(); scheduleOverlay(); updateSweeps(); });
   onTearDown("spot.aim", () => { livePos.clear(); draggingTargets.clear(); clearOverlay(); stopSweeps(); });
   // A linked target moved with its token (follow.js moves its document locally): re-aim its spotlights at once.
