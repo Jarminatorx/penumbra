@@ -1,0 +1,519 @@
+{
+  "navigation": false,
+  "width": 1600,
+  "height": 1200,
+  "padding": 0,
+  "grid": {
+    "size": 100,
+    "distance": 5,
+    "units": "ft",
+    "type": 1,
+    "style": "solidLines",
+    "thickness": 1,
+    "color": "#000000",
+    "alpha": 0.2
+  },
+  "tokenVision": false,
+  "fog": {
+    "mode": 1,
+    "colors": {
+      "explored": null,
+      "unexplored": null
+    }
+  },
+  "environment": {
+    "darknessLevel": 1,
+    "globalLight": {
+      "enabled": false,
+      "alpha": 0.5,
+      "bright": false,
+      "color": null,
+      "coloration": 1,
+      "luminosity": 0,
+      "saturation": 0,
+      "contrast": 0,
+      "shadows": 0,
+      "darkness": {
+        "min": 0,
+        "max": 1
+      }
+    },
+    "darknessLock": false,
+    "cycle": true,
+    "base": {
+      "hue": 0,
+      "intensity": 0,
+      "luminosity": 0,
+      "saturation": 0,
+      "shadows": 0
+    },
+    "dark": {
+      "hue": 0.7138888888888889,
+      "intensity": 0,
+      "luminosity": -0.25,
+      "saturation": 0,
+      "shadows": 0
+    }
+  },
+  "name": "Air under a directional light",
+  "folder": "sEHFhp6CWVtQT9zD",
+  "sort": 200000,
+  "_id": "crG6YyysCi1q1rox",
+  "active": false,
+  "navOrder": 0,
+  "thumb": null,
+  "shiftX": 0,
+  "shiftY": 0,
+  "initial": {
+    "x": null,
+    "y": null,
+    "scale": null
+  },
+  "initialLevel": "defaultLevel0000",
+  "transition": {
+    "type": null,
+    "duration": 1500,
+    "activeOnly": false
+  },
+  "drawings": [],
+  "tokens": [],
+  "levels": [
+    {
+      "_id": "defaultLevel0000",
+      "name": "Level",
+      "elevation": {
+        "top": 20,
+        "bottom": 0
+      },
+      "background": {
+        "color": "#999999",
+        "src": null,
+        "tint": "#ffffff",
+        "alphaThreshold": 0.75
+      },
+      "foreground": {
+        "src": null,
+        "tint": "#ffffff",
+        "alphaThreshold": 0.75
+      },
+      "fog": {
+        "src": null
+      },
+      "textures": {
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "offsetX": 0,
+        "offsetY": 0,
+        "fit": "fill",
+        "scaleX": 1,
+        "scaleY": 1,
+        "rotation": 0
+      },
+      "visibility": {
+        "levels": []
+      },
+      "sort": 0,
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.371"
+      },
+      "_key": "!scenes.levels!crG6YyysCi1q1rox.defaultLevel0000"
+    }
+  ],
+  "lights": [
+    {
+      "name": "Directional light",
+      "x": 300,
+      "y": 200,
+      "rotation": 45,
+      "walls": true,
+      "vision": false,
+      "config": {
+        "bright": 5,
+        "dim": 10,
+        "negative": false,
+        "priority": 0,
+        "alpha": 0.4,
+        "angle": 360,
+        "color": "#ffe2b0",
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {
+          "directional": {
+            "altitude": 40,
+            "orbit": "off",
+            "speed": 6,
+            "dayLength": 24,
+            "epoch": 0,
+            "worldEpoch": 0
+          },
+          "volumes": {
+            "enabled": true,
+            "useDefaults": false,
+            "brightness": 1,
+            "falloff": "quadratic",
+            "distance": null,
+            "sourceBlur": 0.5,
+            "sourceGlow": 0.5,
+            "fan": 2,
+            "rays": {
+              "brightness": 1,
+              "density": 0.5,
+              "scale": 1,
+              "drift": 1,
+              "tint": null
+            },
+            "motes": {
+              "brightness": 1,
+              "density": 0.5,
+              "scale": 1,
+              "drift": 1,
+              "tint": null
+            },
+            "mist": {
+              "brightness": 1,
+              "density": 0.8,
+              "scale": 1.5,
+              "drift": 1,
+              "tint": null
+            }
+          }
+        },
+        "guided-test": {
+          "id": "sun"
+        }
+      },
+      "levels": [],
+      "_id": "N7wfqSIWkkY7iE7i",
+      "elevation": 0,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!crG6YyysCi1q1rox.N7wfqSIWkkY7iE7i"
+    }
+  ],
+  "notes": [],
+  "sounds": [],
+  "regions": [],
+  "tiles": [],
+  "walls": [
+    {
+      "c": [
+        700,
+        500,
+        900,
+        500
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "rIdVqM4ZaAnM71IN",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!crG6YyysCi1q1rox.rIdVqM4ZaAnM71IN"
+    },
+    {
+      "c": [
+        700,
+        700,
+        700,
+        500
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "T5CVW7Z1brCNVQDq",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!crG6YyysCi1q1rox.T5CVW7Z1brCNVQDq"
+    },
+    {
+      "c": [
+        900,
+        500,
+        900,
+        700
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "HYmW6FV4YuAK9jNT",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!crG6YyysCi1q1rox.HYmW6FV4YuAK9jNT"
+    },
+    {
+      "c": [
+        900,
+        700,
+        700,
+        700
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "isbfuKcQs6XS4cv2",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!crG6YyysCi1q1rox.isbfuKcQs6XS4cv2"
+    }
+  ],
+  "playlist": null,
+  "playlistSound": null,
+  "journal": null,
+  "journalEntryPage": null,
+  "weather": "",
+  "ownership": {
+    "default": 0
+  },
+  "flags": {
+    "guided-test": {
+      "checks": {
+        "test": "Penumbra – Volumetrics",
+        "key": "sun",
+        "order": 1,
+        "baseline": [
+          {
+            "do": "update",
+            "type": "AmbientLight",
+            "id": "sun",
+            "changes": {
+              "flags": {
+                "penumbra": {
+                  "volumes": {
+                    "enabled": true,
+                    "useDefaults": false,
+                    "brightness": 1,
+                    "falloff": "quadratic",
+                    "distance": null,
+                    "sourceBlur": 0.5,
+                    "sourceGlow": 0.5,
+                    "fan": 2,
+                    "rays": {
+                      "brightness": 1,
+                      "density": 0.5,
+                      "scale": 1,
+                      "drift": 1,
+                      "tint": null
+                    },
+                    "motes": {
+                      "brightness": 1,
+                      "density": 0.5,
+                      "scale": 1,
+                      "drift": 1,
+                      "tint": null
+                    },
+                    "mist": {
+                      "brightness": 1,
+                      "density": 0.8,
+                      "scale": 1.5,
+                      "drift": 1,
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "do": "gm"
+          }
+        ],
+        "steps": [
+          {
+            "title": "Rays, motes and mist under a directional light",
+            "did": "Opened a scene with one directional light over a block, with all three kinds of air on.",
+            "look": "The lit floor round the block, and the block's shadow.",
+            "pass": "Shafts slant across the lit floor in one direction, specks drift and haze lies over it; the shadow has none.",
+            "fail": "Any of the three is missing from the lit floor, or the air shows inside the shadow.",
+            "setup": [
+              {
+                "do": "setting",
+                "key": "penumbra.softShadows.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.spot.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.directional.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.volumes.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "pan",
+                "x": 800,
+                "y": 600,
+                "scale": 0.9
+              }
+            ]
+          },
+          {
+            "title": "Ray Fan spreads the shafts",
+            "did": "Set the light's Ray Fan to 30.",
+            "look": "The shafts across the lit floor.",
+            "pass": "The shafts spread apart like a fan where they ran side by side before.",
+            "fail": "The shafts run side by side as before.",
+            "setup": [
+              {
+                "do": "setting",
+                "key": "penumbra.softShadows.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.spot.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.directional.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.volumes.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "update",
+                "type": "AmbientLight",
+                "id": "sun",
+                "changes": {
+                  "flags": {
+                    "penumbra": {
+                      "volumes": {
+                        "fan": 30
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "do": "pan",
+                "x": 800,
+                "y": 600,
+                "scale": 0.9
+              }
+            ]
+          }
+        ],
+        "report": {
+          "modules": [
+            "penumbra",
+            "wall-profile"
+          ],
+          "settings": [
+            "penumbra.softShadows.enabled",
+            "penumbra.spot.enabled",
+            "penumbra.directional.enabled",
+            "penumbra.volumes.enabled",
+            "penumbra.general.quality"
+          ],
+          "calls": [
+            "penumbra:status",
+            "penumbra:volumes.diagnose"
+          ]
+        }
+      }
+    }
+  },
+  "_stats": {
+    "coreVersion": "14.371"
+  },
+  "_key": "!scenes!crG6YyysCi1q1rox"
+}

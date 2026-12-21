@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { buildScene, test, expect } from 'foundry-test';
 
 const IMPORTED = 'Imported checks';
-const FOLDERS = ['Penumbra – Bounce', 'Penumbra – Lights and shadows', IMPORTED];
+const FOLDERS = ['Penumbra – Bounce', 'Penumbra – Lights and shadows', 'Penumbra – Volumetrics', IMPORTED];
 
 test.use({ launchOptions: { args: process.platform === 'darwin' ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : [] } });
 

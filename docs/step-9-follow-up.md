@@ -12,7 +12,7 @@ None is done. Each needs your leave to open the browser.
 
 2. From step 8: zooming over the forty lamps, dragging a shadow slider on a light's sheet, dragging a spotlight (the first-frame radius circle), a moving gobo, the performance panel.
 3. From step 9:
-   - The Volumetrics tab's look. Its row, help icon and readout styles now come from the kit's injected sheet; I kept the selectors' weight, and no test covers how it looks.
+   - Done by Mark, 2026-12-21: the Volumetrics tab's sliders look right with their rows coming from the kit.
    - The Token sheet's Soft Shadows section, the Scene config rows, both Add tools, the Gobo preview card and window.
    - A light flagged as a spotlight in a world with Spot off: its gobo on the canvas, and its sheet.
 
@@ -27,6 +27,11 @@ None is done. Each needs your leave to open the browser.
 7. **The flagged kind in presets and "apply to selected lights".** Both read `lightKind`, since they write flags and convert a light. I left them. Say so if a preset captured from a flagged spotlight in a world with Spot off should be a point light's.
 8. **`volumes.js` exports twelve look helpers for its tab** (`rawVolume`, `storedVolume`, `OWN_ONLY`, `lookOnly`, `hasLook`, `usesDefaults`, `defaultLook`, `sceneLookOf`, `volumeOf`, `scheduleSync`, `sheetOpened`, `previewLook`). The C2 audit's one major finding: the tab knows how a look is stored. My recommendation: when `volumes.js` is split, a `look.js` owns reading, defaulting and saving a look, and the tab calls three or four functions.
 9. **`effectiveKind`** remains in `ui/light-config.js` as `kindInForce` plus the target rule. Should a target keep its target sheet with Spotlights off, as the effects still treat it as a target? Then the function goes.
+
+## Proposals
+
+12. **A Volumetrics guided test.** `test/scenes/volumetrics-check-macro.js` builds a third test, Penumbra – Volumetrics: a lamp and a spotlight in one scene and a directional light in another, each with rays, motes and mist on, and eight checks. I wrote the checks' wording from the code and one look at the lamp scene; nobody has stepped through them.
+13. **Three navigators (Mark's idea, 2026-12-21).** A feature test bed, a design navigator and a test scenes navigator, so there are presets and stable configurations to work from. Today's pieces: the Penumbra Test Scenes compendium with the checks panel, and the light presets. Open: what each navigator lists, where it opens from (the performance panel has Open tests today), and whether the design navigator belongs in the kit.
 
 ## Notes
 
