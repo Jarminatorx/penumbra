@@ -54,6 +54,14 @@ async function closeWindows() {
   opened.clear();
 }
 
+/** Set a field of a window the check opened, as a person's edit would: the window's own listeners see it. */
+function setField({ name, value }) {
+  const field = [...opened].map(app => app.element.querySelector(`[name="${CSS.escape(name)}"]`)).find(Boolean);
+  if (!field) throw new Error(`no window this check opened has a field named "${name}"`);
+  field.value = value;
+  for (const type of ["input", "change"]) field.dispatchEvent(new Event(type, { bubbles: true }));
+}
+
 const WINDOWS = { settings: () => game.settings.sheet, sceneConfig: scene => scene.sheet };
 
 const ACTIONS = {
@@ -62,6 +70,8 @@ const ACTIONS = {
   update: (scene, { type, id, changes }) => marked(scene, type, id).update(changes),
   sheet: (scene, { type, id, position }) => openWindow(marked(scene, type, id).sheet, position),
   open: (scene, { what, position }) => openWindow(WINDOWS[what](scene), position),
+  close: closeWindows,
+  field: (scene, action) => setField(action),
   // Foundry shows door icons on the token layer only.
   gm: () => { canvas.tokens.activate(); canvas.tokens.releaseAll(); },
   viewer: async (scene, { id, x, y }) => {
@@ -100,6 +110,11 @@ export const needsReload = (scene, index) => actionsOf(scene, index).some(change
 /** Change the settings that take effect on reload, and leave the rest of the setup for after it. */
 export async function switchForReload(scene, index) {
   for (const action of actionsOf(scene, index).filter(changesOnReload)) await run(scene, action);
+}
+
+/** A button's actions, run in order on the scene as it stands. */
+export async function perform(scene, actions) {
+  for (const action of actions) await run(scene, action);
 }
 
 export async function setUp(scene, index) {

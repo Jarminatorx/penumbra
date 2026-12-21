@@ -228,20 +228,27 @@ return \`${room}'s glow: \${lifts.find(l => l.light === \`door.\${door.id}\`)?.l
     }]
   };
 
-  const ABOVE = { left: 600, top: 80, height: 350 };
+  const slide = (name, label) => ({
+    label: `Set ${label} to 0`, actions: [{ do: "field", name, value: 0 }],
+    back: { label: `Set ${label} to 1`, actions: [{ do: "field", name, value: 1 }] }
+  });
+  const CLOSE = what => ({ label: `Close the ${what} window without saving`, actions: [{ do: "close" }] });
+  const ABOVE = { left: 600, top: 60, height: 520 };
   const preview = {
     // The windows are wide: the rooms show below them.
     key: "settings", title: "Settings windows", data: { ...sceneData(15, 11), ...paleFloor }, make: rooms, baseline: roomsBaseline,
     steps: [
       {
-        title: "Module settings preview live", did: "Opened Foundry's settings window.", you: "Choose Penumbra, find Bounce spread (default), and drag it from one end to the other. Close the window without saving.",
-        look: "The glow in room 2 while you drag.", pass: "It reaches further and less far with the slider.", fail: "It changes only on saving, or not at all.",
-        setup: [see(7, 4), pan(3.2, 3, 0.6), { do: "open", what: "settings", position: ABOVE }]
+        title: "Module settings preview live", did: "Opened Foundry's settings window.", you: "Press the first button a few times to flip Bounce spread between its two ends, then press the second.",
+        look: "The glow in room 2.", pass: "It reaches further at spread 1 than at spread 0, and returns to how it began when the settings window closes.", fail: "It changes only on saving, or not at all.",
+        setup: [see(7, 4), pan(3.2, 2, 0.6), { do: "open", what: "settings", position: ABOVE }],
+        press: [slide("penumbra.bounce.spread", "Spread"), CLOSE("settings")]
       },
       {
-        title: "Scene configuration previews live", did: "Opened this scene's configuration.", you: "Open Environment and scroll to Penumbra's Bounce at the bottom. Drag the Strength slider from one end to the other. Close the window with its X, without saving.",
-        look: "The left part of room 1 while you drag.", pass: "It gets lighter and darker with the slider, and goes back when the window closes.", fail: "It changes only on saving, or not at all.",
-        setup: [pan(3.2, 3, 0.6), { do: "open", what: "sceneConfig", position: ABOVE }]
+        title: "Scene configuration previews live", did: "Opened this scene's configuration.", you: "Press the first button a few times to flip this scene's Bounce Strength between its two ends, then press the second.",
+        look: "The left part of room 1.", pass: "It is black at Strength 0 and lit at Strength 1, and returns to how it began when the scene configuration window closes.", fail: "It changes only on saving, or not at all.",
+        setup: [pan(3.2, 2, 0.6), { do: "open", what: "sceneConfig", position: ABOVE }],
+        press: [slide("flags.penumbra.bounce.strength", "Strength"), CLOSE("scene configuration")]
       }
     ]
   };

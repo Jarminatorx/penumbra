@@ -6,9 +6,9 @@ Open questions from restructuring steps 9 and 10, for Mark. `docs/architecture.m
 
 Every check now runs through the Player POV token (2026-12-21, after Jeremy's point that Penumbra is made for token vision). I looked at eight of the 20 rebuilt scenes in a live world: mist, sun-mist, door, global, spot and directional of Lights and shadows, the lamp and spotlight of Volumetrics, the short wall of Judgment Calls and the lamps of Bounce. The other twelve are unseen in their new form.
 
-None is done. Each needs your leave to open the browser.
+Each needs your leave to open the browser.
 
-7. Penumbra – Bounce, stepped through with you after the split. Penumbra – Volumetrics and Penumbra – Judgment Calls (now four scenes, nine checks) have had no one step through them either; I looked at the three Judgment Calls scenes step 10 built or changed in headless Foundry.
+7. Penumbra – Bounce is done: you stepped through all 20 checks on 2026-12-21 and every one passed. Penumbra – Lights and shadows, Penumbra – Volumetrics and Penumbra – Judgment Calls (four scenes, nine checks) have had no one step through them in their token-vision form.
 8. From step 8: zooming over the forty lamps, dragging a shadow slider on a light's sheet, dragging a spotlight, a moving gobo, the performance panel. From step 9: the Token sheet's Soft Shadows section, the Scene config rows, both Add tools, the Gobo preview card and window, and a light flagged as a spotlight in a world with Spot off.
 
 ## Decisions carried from step 9

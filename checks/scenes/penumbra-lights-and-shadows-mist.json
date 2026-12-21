@@ -15,7 +15,7 @@
   },
   "tokenVision": true,
   "fog": {
-    "mode": 1,
+    "mode": 0,
     "colors": {
       "explored": null,
       "unexplored": null

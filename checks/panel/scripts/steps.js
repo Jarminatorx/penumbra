@@ -22,13 +22,17 @@ export function tally(entries) {
 
 const NEEDED = ["title", "did", "look", "pass", "fail"];
 
+const sides = press => [press, ...(press.back ? [press.back] : [])];
+
+const lacksPress = step => (step.press ?? []).flatMap(sides).some(side => !side.label || !Array.isArray(side.actions));
+
 /** What stops a scene list from being a guided test: every check says where to look, what passes and what fails. */
 export function testProblems(scenes) {
   const keys = scenes.map(s => s.key);
   return [
     ...keys.filter((key, i) => !key || keys.indexOf(key) !== i).map(key => (key ? `two scenes share the key "${key}"` : "a scene has no key")),
     ...scenes.flatMap(({ key, steps }) => (steps?.length ? steps.flatMap((step, i) => {
-      const missing = NEEDED.filter(field => !step[field]);
+      const missing = [...NEEDED.filter(field => !step[field]), ...(lacksPress(step) ? ["a label and actions on every press button"] : [])];
       return missing.length ? [`"${key}" check ${i + 1} (${step.title ?? "no title"}) lacks ${missing.join(", ")}`] : [];
     }) : [`"${key}" has no checks`])),
   ];

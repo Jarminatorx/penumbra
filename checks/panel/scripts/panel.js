@@ -1,5 +1,5 @@
 import { FLAG, answerOf, checksOf, entriesOf, shown, stateRows, tally, testOf, testScenes } from "./steps.js";
-import { keptSettings, needsReload, putSettingsBack, setUp, switchForReload } from "./actions.js";
+import { keptSettings, needsReload, perform, putSettingsBack, setUp, switchForReload } from "./actions.js";
 import { viewScene } from "./build.js";
 import { checkState, report, reports } from "./report.js";
 
@@ -67,6 +67,18 @@ function commands(entry) {
   });
 }
 
+/** A check's own buttons: each does its actions, and one with a `back` then offers the way back. */
+function presses(app, entry) {
+  const buttons = (entry.step.press ?? []).map((press, i) => {
+    const flipped = app.pressed.has(i);
+    const side = flipped ? press.back : press;
+    const b = el("button", { type: "button", className: "gt-press", textContent: side.label });
+    b.addEventListener("click", () => app.press(entry, i, side.actions, Boolean(press.back) && !flipped));
+    return b;
+  });
+  return buttons.length ? [el("div", { className: "gt-presses" }, buttons)] : [];
+}
+
 const said = (label, text, className = "") => (text
   ? [el("div", { className: `gt-label ${className}`, textContent: L(label) }), el("p", { textContent: text })] : []);
 
@@ -95,14 +107,15 @@ function currentCard(app) {
     el("div", { className: "gt-where", textContent: `${L("Check")} ${entry.label} · ${entry.scene.name}` }),
     el("h3", { textContent: step.title }),
     ...said("Did", step.did),
+    button("Again", () => app.show(entry), { className: "gt-again" }),
     ...said("You", step.you),
+    ...presses(app, entry),
     ...commands(entry),
     ...said("Look", step.look),
     ...said("PassIf", step.pass, "pass"),
     ...said("FailIf", step.fail, "fail"),
     el("div", { className: "gt-verdicts" }, [verdict(app, entry, "pass"), verdict(app, entry, "fail")]),
     noteField(entry),
-    button("Again", () => app.show(entry), { className: "gt-again" }),
   ]);
 }
 
@@ -198,6 +211,9 @@ function panelClass() {
 
     leaving = false;
 
+    // The check's buttons that now offer their way back, by place.
+    pressed = new Set();
+
     constructor(test) {
       super();
       this.test = test;
@@ -241,6 +257,7 @@ function panelClass() {
 
     async show({ scene, key, index }) {
       this.at = { key, index };
+      this.pressed = new Set();
       await this.working(async () => {
         if (needsReload(scene, index)) {
           await switchForReload(scene, index);
@@ -250,6 +267,14 @@ function panelClass() {
         }
         await viewScene(scene);
         await setUp(scene, index);
+      });
+    }
+
+    async press({ scene }, i, actions, flips) {
+      await this.working(async () => {
+        await perform(scene, actions);
+        if (flips) this.pressed.add(i);
+        else this.pressed.delete(i);
       });
     }
 

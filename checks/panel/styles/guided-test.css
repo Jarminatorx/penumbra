@@ -37,6 +37,9 @@
 .gt-verdict.fail.active { background: var(--gt-fail); color: #2a0d09; }
 .gt-go { border-color: var(--gt-now); margin-top: 0.8rem; align-self: flex-start; padding: 0 1.2rem; }
 .gt-again { align-self: flex-start; padding: 0 1rem; }
+.gt-presses { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.3rem; }
+.gt-press { flex: 0 1 auto; width: auto; height: 2.6rem; padding: 0 1.2rem; font-size: var(--font-size-16, 16px); border-color: var(--gt-now); background: rgba(232, 176, 74, 0.12); }
+.gt-press:hover { background: rgba(232, 176, 74, 0.24); }
 .gt-nav { display: flex; gap: 0.4rem; }
 .gt-main { user-select: text; }
 .gt-main button { user-select: none; }
