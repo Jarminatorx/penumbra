@@ -1,0 +1,50 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      # npm fetches github: dependencies over SSH and the runner has no key; the repos are public, so https works.
+      - name: Fetch git dependencies over https
+        run: |
+          for from in "ssh://git@github.com/" "git@github.com:"; do
+            git config --global --add url."https://github.com/".insteadOf "$from"
+          done
+
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
+
+      # The committed manifest names Jar's repo. A release names the repo that built it, or Foundry would update a fork's install from his.
+      - name: Stamp version and URLs in module.json
+        run: |
+          jq --arg v "${GITHUB_REF_NAME#v}" --arg releases "https://github.com/$GITHUB_REPOSITORY/releases" --arg tag "$GITHUB_REF_NAME" \
+            '.version = $v
+             | .manifest = "\($releases)/latest/download/module.json"
+             | .download = "\($releases)/download/\($tag)/penumbra.zip"' \
+            module.json > module.tmp && mv module.tmp module.json
+
+      - run: node tools/release.mjs penumbra.zip
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            penumbra.zip
+            module.json
+          fail_on_unmatched_files: true
+          generate_release_notes: true
