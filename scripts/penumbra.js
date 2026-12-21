@@ -25,6 +25,7 @@ import { feature as motion } from "./motion.js";
 import { feature as live } from "./live.js";
 import { feature as liveColors } from "./ui/live-colors.js";
 import { feature as follow } from "./follow.js";
+import { feature as sightPace } from "./host/sight-pace.js";
 import { feature as gobo } from "./gobo.js";
 import { feature as lightIcons } from "./light/control-icon.js";
 import { feature as sceneControls } from "./ui/scene-controls.js";
@@ -54,6 +55,7 @@ start([
   live,
   liveColors,
   follow,
+  sightPace,
   gobo,
   lightIcons,
   sceneControls,

@@ -522,8 +522,7 @@ export function maskVisibility(graph, light, loc, px, py) {
 function sealedOut(graph, loc, px, py) {
   const own = loc.face ? graph.faces[loc.face - 1] : null;
   if (own && !pointInPolygon(own.points, px, py)) return true;
-  const skip = new Set(loc.containing);
-  return graph.faces.some(f => !skip.has(f.id) && faceHolds(f, px, py));
+  return graph.faces.some(f => faceHolds(f, px, py) && !loc.containing.includes(f.id));
 }
 
 function faceHolds(f, px, py) {
@@ -545,18 +544,53 @@ function tally(sums, e, occ) {
 
 const casters = new WeakMap();
 
-/** The edges of `parts` that cast for its light, each with its side rule and its bounding box, worked out once. */
-function castersOf(parts) {
-  let list = casters.get(parts);
-  if (list) return list;
-  list = [];
+const CASTER_BINS = 256;
+const BIN_ANGLE = 2 * Math.PI / CASTER_BINS;
+/** Fewer casters than this are quicker to try than to sort by direction. */
+const FEW_CASTERS = 24;
+
+/**
+ * The edges of `parts` that can cast on (px, py), each with its side rule and its bounding box, sorted once by their
+ * direction from the light. A far light's rays are parallel, so its edges have no such direction and all are given.
+ */
+function castersOf(parts, px, py) {
+  let sorted = casters.get(parts);
+  if (!sorted) {
+    const list = castingEdges(parts), byDirection = !parts.light.dir && list.length > FEW_CASTERS;
+    casters.set(parts, sorted = { list, bins: byDirection ? directionBins(list, parts.light) : null });
+  }
+  if (!sorted.bins) return sorted.list;
+  return sorted.bins[binAt(Math.atan2(py - parts.light.y, px - parts.light.x))];
+}
+
+const binAt = angle => ((Math.floor(angle / BIN_ANGLE) % CASTER_BINS) + CASTER_BINS) % CASTER_BINS;
+
+/*
+ * Every ray from the bulb to a point runs within the bulb's radius r of the line from its centre, so an edge at
+ * distance d hides points up to asin(r / d) outside its own span. One that touches the bulb can hide any.
+ */
+function directionBins(list, { x, y, r }) {
+  const bins = Array.from({ length: CASTER_BINS }, () => []);
+  for (const c of list) {
+    const { ax, ay, bx, by } = c.e, near = segDist(x, y, ax, ay, bx, by);
+    if (near <= r) { for (const bin of bins) bin.push(c); continue; }
+    const from = Math.atan2(ay - y, ax - x);
+    const turn = Math.atan2(cross(ax - x, ay - y, bx - x, by - y), (ax - x) * (bx - x) + (ay - y) * (by - y));
+    const spare = Math.asin(r / near) + BIN_ANGLE;
+    const first = Math.floor((from + Math.min(0, turn) - spare) / BIN_ANGLE), last = Math.floor((from + Math.max(0, turn) + spare) / BIN_ANGLE);
+    for (let k = first; k <= Math.min(last, first + CASTER_BINS - 1); k++) bins[((k % CASTER_BINS) + CASTER_BINS) % CASTER_BINS].push(c);
+  }
+  return bins;
+}
+
+function castingEdges(parts) {
+  const list = [];
   for (const { graph, loc } of parts.walls) {
     for (const e of graph.edges) {
       const w = edgeWeight(e, parts.light, loc.face);
       if (w.use) list.push({ e, mode: w.mode, x0: Math.min(e.ax, e.bx), y0: Math.min(e.ay, e.by), x1: Math.max(e.ax, e.bx), y1: Math.max(e.ay, e.by) });
     }
   }
-  casters.set(parts, list);
   return list;
 }
 
@@ -575,8 +609,10 @@ export function litShare(parts, px, py, z) {
   const light = Number.isFinite(z) ? { ...from, floor: Math.min(z, (from.z ?? Infinity) - 1e-3) } : from;
   const box = reachBox(from, px, py);
   const sums = { full: 0, limited: 0 };
-  for (const c of castersOf(parts)) {
-    if (!clearOf(c, box)) tally(sums, c.e, casterOcclusion(c, light, px, py));
+  for (const c of castersOf(parts, px, py)) {
+    if (clearOf(c, box)) continue;
+    tally(sums, c.e, casterOcclusion(c, light, px, py));
+    if (sums.full >= 1) return 0;
   }
   return combineMask(sums.full, sums.limited);
 }

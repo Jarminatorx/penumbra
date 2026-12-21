@@ -6,7 +6,7 @@ import { active, simpleState } from "./state.js";
 
 /**
  * Rebuild at most this often (ms): moving lights ask many times a second.
- * Follows the Quality setting (400 ms at Lowest to 70 ms at Highest). An
+ * Follows the Quality setting (250 ms at Lowest to 50 ms at Highest). An
  * orbiting directional light only every orbitBounceMs (1–4 s): its patches
  * creep, and the bounce catches up in steps.
  */

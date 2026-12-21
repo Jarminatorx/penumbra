@@ -180,8 +180,8 @@ describe("bounce simple look on the big scene", () => {
       // A 1000 px square at lift 0.4. A lamp at its middle, bright 200 and dim 400 px, capped at 0.2; then no cap; then a flat cap with no lamp.
       capRes = await (async () => {
         const sq = [0, 0, 1000, 0, 1000, 1000, 0, 1000];
-        const mk = (cap, own) => simpleBuffers([{ polys: [sq], lift: 0.4, tint: [1, 1, 1], fade: [0, 0, 0, 0], near: 0, own, cap }], triangulate);
-        const bufs = [mk(0.2, [500, 500, 200, 400]), mk(0, [0, 0, 0, 0]), mk(0.2, [0, 0, 0, 0])]
+        const mk = (cap, own, fade = [0, 0, 0, 0]) => simpleBuffers([{ polys: [sq], lift: 0.4, tint: [1, 1, 1], fade, near: 0, own, cap }], triangulate);
+        const bufs = [mk(0.2, [500, 500, 200, 400]), mk(0, [0, 0, 0, 0]), mk(0.2, [0, 0, 0, 0]), mk(0, [0, 0, 0, 0], [500, 500, 400, 0.75])]
           .map(b => ({ position: [...b.position], tint: [...b.tint], lift: [...b.lift], fade: [...b.fade], flags: [...b.flags], own: [...b.own], cap: [...b.cap], index: [...b.index] }));
         return page.evaluate(async bufs => {
           const { SIMPLE_VERT, SIMPLE_FRAG } = await pageImport("http://test/scripts/core/bounce-mesh.js");
@@ -258,5 +258,11 @@ describe("bounce simple look on the big scene", () => {
     expect(none.near).toBeCloseTo(0.4, 1);
     expect(none.dim).toBeCloseTo(0.4, 1);
     expect(flat.dim).toBeCloseTo(0.2, 1);
+  });
+  test("a fade keeps the lift whole up to its start and leaves nothing past its end", () => {
+    const [, , , faded] = capRes;
+    expect(faded.near).toBeCloseTo(0.4, 1);
+    expect(faded.dim).toBeCloseTo(0.4, 1);
+    expect(faded.past).toBeLessThan(0.02);
   });
 });

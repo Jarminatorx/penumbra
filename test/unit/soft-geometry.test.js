@@ -367,3 +367,22 @@ describe("the mask budget's texel factor", () => {
     expect(256 * MB / factor ** 2).toBe(64 * MB);
   });
 });
+
+describe("litShare among many walls", () => {
+  let seed = 5;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  test("sorting walls by direction from the light changes no answer", () => {
+    for (let scene = 0; scene < 6; scene++) {
+      const sticks = Array.from({ length: 120 }, () => {
+        const x = rnd() * 1000 - 500, y = rnd() * 1000 - 500, a = rnd() * 2 * Math.PI, L = 20 + rnd() * 90;
+        return { ax: x, ay: y, bx: x + L * Math.cos(a), by: y + L * Math.sin(a), weight: rnd() < 0.3 ? 0.5 : 1, oneWay: 0 };
+      });
+      const graph = buildWallGraph(sticks), light = { x: 0, y: 0, r: 5 + scene * 12, range: 700 }, loc = locateLight(graph, 0, 0);
+      const parts = { light, rooms: { graph, loc }, walls: [{ graph, loc }] };
+      for (let i = 0; i < 300; i++) {
+        const px = rnd() * 1000 - 500, py = rnd() * 1000 - 500;
+        expect(litShare(parts, px, py), `scene ${scene} at ${px},${py}`).toBeCloseTo(maskVisibility(graph, light, loc, px, py), 9);
+      }
+    }
+  });
+});

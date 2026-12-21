@@ -8,7 +8,7 @@ A note is **Made** when the code already does it and **Proposed** when it does n
 
 Every note has a scene in the guided test **Penumbra – Judgment Calls**, which ships in Penumbra Test Scenes beside the other tests and lands in a scene folder of its own. `test/scenes/judgment-calls-check-macro.js` builds it. A new note comes with its scene in the same commit. In each check, Pass means the recommended behaviour is right; Fail, with a note, means it should be otherwise.
 
-Five notes have no scene yet; each says what its scene needs.
+Six notes have no scene yet; each says what its scene needs.
 
 ## 1. A flagged spotlight in a world with Spotlights off gets a lamp's gobo
 
@@ -89,3 +89,9 @@ Five notes have no scene yet; each says what its scene needs.
 - **Why:** Haze on a set glows in proportion to the light passing through it: dim the lamp and its beam in the haze dims too. Air brighter than the pool it hangs over reads as fog lit from somewhere else. No frame cost: the figure is worked out when the light changes.
 - **Scene:** "Note 11: the air round a dimmed lamp".
 
+## 12. A sliding token's sight is worked out 30 times a second at every Quality
+
+- **State:** Made on 2026-12-22, from Jeremy's 0.53.14 to 0.53.17, with two differences from his version.
+- **In plain terms:** While a token slides, Foundry works out what it sees in every frame. Penumbra now does it about 30 times a second, and once more when the token stops. Jeremy's version did the same at Quality 5 and slowed to 10 times a second at Quality 1. It also saved explored areas less often at lower Quality, down to twice a second, and at a lower resolution. Here the pace is 30 at every Quality, and explored areas are left to Foundry.
+- **Why:** Foundry explores only what the token saw at the moments it looked. A token that slides past an open doorway between two looks never explores the room behind it, and the final look, from where it stops, does not bring that room back. Two players making the same move would then get different maps from their Quality settings. At 30 a second the gaps are those of a machine that runs Foundry at 30 frames a second. Each look saved is worth 5.6 ms in a scene of 1500 walls.
+- **Scene owed.** It needs a corridor of narrow doorways with fog exploration on, a token that slides its length, and a switch between 30 and 10 looks a second. The pace is a constant in the code today, so the comparison needs a debug switch first.

@@ -275,7 +275,9 @@ exports[`settings and hooks > the work in each slot of a frame, in the order it 
     "exposure.place",
     "lightIcons.dragCopies",
   ],
-  "early": [],
+  "early": [
+    "sightPace.catchUp",
+  ],
   "end": [],
   "update": [
     "volumes.air",
@@ -296,6 +298,7 @@ exports[`settings and hooks > what is disposed of at canvas teardown, in order 1
   "motion",
   "live",
   "follow",
+  "sightPace",
   "gobo",
 ]
 `;

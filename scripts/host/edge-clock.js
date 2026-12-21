@@ -18,6 +18,10 @@ const listeners = new Set();
 
 const edgeShape = e => `${e.a.x},${e.a.y},${e.b.x},${e.b.y},${e.light ?? ""},${e.direction ?? ""}`;
 
+const placeOf = (e, at, used) => ({ ax: e.a.x, ay: e.a.y, bx: e.b.x, by: e.b.y, light: e.light, direction: e.direction, at, used });
+const samePlace = (rec, e) => rec.ax === e.a.x && rec.ay === e.a.y && rec.bx === e.b.x && rec.by === e.b.y
+  && rec.light === e.light && rec.direction === e.direction;
+
 /** Advances when a wall may act differently with its edge unchanged (its document, Default Wall Height, a new canvas). */
 export const wallEpoch = () => epoch;
 
@@ -34,18 +38,21 @@ export function settleEdges() {
   motion.seen.clear();
   motion.lastMoved = -Infinity;
   const now = performance.now();
-  for (const e of canvas?.edges?.values?.() ?? []) if (e?.a && e?.b) motion.seen.set(e.id ?? edgeShape(e), { shape: edgeShape(e), at: -Infinity, used: now });
+  for (const e of canvas?.edges?.values?.() ?? []) if (e?.a && e?.b) motion.seen.set(e.id ?? edgeShape(e), placeOf(e, -Infinity, now));
   motion.seeded = true;
 }
 
 export function isDynamicEdge(edge, now = performance.now()) {
   if (!edge?.a || !edge?.b) return false;
   if (!motion.seeded) settleEdges();
-  const id = edge.id ?? edgeShape(edge), shape = edgeShape(edge);
+  const id = edge.id ?? edgeShape(edge);
   const rec = motion.seen.get(id);
-  if (!rec) { motion.seen.set(id, { shape, at: now, used: now }); motion.lastMoved = now; return true; }
+  if (!rec || !samePlace(rec, edge)) {
+    motion.seen.set(id, placeOf(edge, now, now));
+    motion.lastMoved = now;
+    return true;
+  }
   rec.used = now;
-  if (rec.shape !== shape) { rec.shape = shape; rec.at = now; motion.lastMoved = now; return true; }
   return now - rec.at < MOVING_MS;
 }
 

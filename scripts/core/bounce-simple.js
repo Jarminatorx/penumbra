@@ -38,6 +38,8 @@ export const SIMPLE = {
   edgeFirst: 2,       // 0.53.6: lamps and spotlights fade their lift into shadow this many times faster (edges first)
   relCap: 0.625,     // 0.53.7: 25% more at the top (was 0.5)      // 0.53.4: the most a light's bounce may lift, as a share of its own light there (a lamp: its bright
                     // zone, half that in its dim zone, fading at its edge; × its Brightness): never brighter than the light
+  spotEnd: 2,        // a spotlight's lift ends at this many times its radius,
+  spotFadeFrom: 0.75, // fading over the last quarter of that; a lamp's cap ends its own at its radius
   circleSides: 48
 };
 
@@ -192,23 +194,43 @@ export function simpleGrid({ rect, walls, g }) {
   return { rect, cell, w, h, right, down, lineAng, lineOff };
 }
 
-/** Cells whose centre is lit (polygons with holes, even-odd), by scanlines. */
-export function litCells(grid, polys) {
-  const { rect, cell, w, h } = grid, out = new Uint8Array(w * h);
-  const edges = [];
+/** Adds to `rows` (row → x of each crossing) where the edge a→b crosses the middle lines of the grid's rows. */
+function fileCrossings({ rect, cell, h }, rows, [ax, ay, bx, by]) {
+  if (ay === by) return;
+  // A row too many at each end: the crossing test below settles it, whatever the rounding here.
+  const r0 = Math.max(0, Math.floor((Math.min(ay, by) - rect.y) / cell - 0.5)), r1 = Math.min(h - 1, Math.ceil((Math.max(ay, by) - rect.y) / cell - 0.5));
+  for (let r = r0; r <= r1; r++) {
+    const y = rect.y + (r + 0.5) * cell;
+    if ((ay > y) === (by > y)) continue;
+    if (!rows.has(r)) rows.set(r, []);
+    rows.get(r).push(ax + (y - ay) / (by - ay) * (bx - ax));
+  }
+}
+
+/**
+ * Calls visit(c) for each cell whose centre lies in the polygons (even-odd: holes left out), by scanlines. Each edge
+ * is filed under the rows it crosses: a directional light's lit area on thousands of walls has too many edges to
+ * test them all on every row.
+ */
+function eachCellInside(grid, polys, visit) {
+  const { rect, cell, w } = grid, rows = new Map();
   for (const p of polys) for (let i = 0; i < p.length; i += 2) {
     const j = (i + 2) % p.length;
-    edges.push([p[i], p[i + 1], p[j], p[j + 1]]);
+    fileCrossings(grid, rows, [p[i], p[i + 1], p[j], p[j + 1]]);
   }
-  for (let r = 0; r < h; r++) {
-    const y = rect.y + (r + 0.5) * cell, xs = [];
-    for (const [ax, ay, bx, by] of edges) if ((ay > y) !== (by > y)) xs.push(ax + (y - ay) / (by - ay) * (bx - ax));
+  for (const [r, xs] of rows) {
     xs.sort((a, b) => a - b);
     for (let k = 0; k + 1 < xs.length; k += 2) {
       const i0 = Math.max(0, Math.ceil((xs[k] - rect.x) / cell - 0.5)), i1 = Math.min(w - 1, Math.floor((xs[k + 1] - rect.x) / cell - 0.5));
-      for (let i = i0; i <= i1; i++) out[r * w + i] = 1;
+      for (let i = i0; i <= i1; i++) visit(r * w + i);
     }
   }
+}
+
+/** Cells whose centre is lit (polygons with holes, even-odd). */
+export function litCells(grid, polys) {
+  const out = new Uint8Array(grid.w * grid.h);
+  eachCellInside(grid, polys, c => { out[c] = 1; });
   return out;
 }
 
@@ -304,23 +326,12 @@ export function nearAtlas(maps, grid, maxSide = 4096) {
   return { data, w, h, cols };
 }
 
-/** Each cell's area (index + 1, 0: none), by scanlines over each area's polygons (even-odd: holes left out). */
+/** Each cell's area (index + 1, 0: none). */
 export function areaCells(grid, areas) {
-  const { rect, cell, w, h } = grid, out = new Uint16Array(w * h);
+  const out = new Uint16Array(grid.w * grid.h);
   areas.forEach((a, k) => {
     const id = Math.min(65535, k + 1);
-    const edges = [];
-    for (const p of a.polys) for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length; edges.push([p[i], p[i + 1], p[j], p[j + 1]]); }
-    const r0 = Math.max(0, Math.floor((a.bbox[1] - rect.y) / cell)), r1 = Math.min(h - 1, Math.ceil((a.bbox[3] - rect.y) / cell));
-    for (let r = r0; r <= r1; r++) {
-      const y = rect.y + (r + 0.5) * cell, xs = [];
-      for (const [ax, ay, bx, by] of edges) if ((ay > y) !== (by > y)) xs.push(ax + (y - ay) / (by - ay) * (bx - ax));
-      xs.sort((u, v) => u - v);
-      for (let q = 0; q + 1 < xs.length; q += 2) {
-        const i0 = Math.max(0, Math.ceil((xs[q] - rect.x) / cell - 0.5)), i1 = Math.min(w - 1, Math.floor((xs[q + 1] - rect.x) / cell - 0.5));
-        for (let i = i0; i <= i1; i++) out[r * w + i] = id;
-      }
-    }
+    eachCellInside(grid, a.polys, c => { out[c] = id; });
   });
   return out;
 }

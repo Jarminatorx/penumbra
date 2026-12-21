@@ -142,16 +142,32 @@ export function edgeKey(edges) {
   return out;
 }
 
-/** Content signature of a segment list (order-independent). */
+const number = new Float64Array(1), words = new Uint32Array(number.buffer);
+
+/** Mixes one number, every bit of it, into a running 32-bit hash. */
+function mix(h, value, by) {
+  number[0] = value;
+  h = Math.imul(h ^ words[0], by);
+  h = Math.imul((h ^ (h >>> 15)) ^ words[1], by);
+  return h ^ (h >>> 13);
+}
+
+/**
+ * Content signature of a segment list, the same in any order: each segment's own hash, summed. A light rebuilt on
+ * unchanged walls signs every wall of its level, so this runs on numbers alone.
+ */
 export function segmentSignature(segments) {
-  const keys = segments.map(s => `${Math.round(s.ax * 2)},${Math.round(s.ay * 2)},${Math.round(s.bx * 2)},${Math.round(s.by * 2)},${s.weight},${s.oneWay},${s.topA},${s.topB},${s.botA},${s.botB}`);
-  keys.sort();
   let h1 = 0, h2 = 0;
-  for (const k of keys) for (let i = 0; i < k.length; i++) {
-    h1 = (h1 * 31 + k.charCodeAt(i)) >>> 0;
-    h2 = (h2 * 131 + k.charCodeAt(i) + i) % 2147483647;
+  for (const s of segments) {
+    let a = 0x9e3779b9, b = 0x7f4a7c15;
+    for (const v of [Math.round(s.ax * 2), Math.round(s.ay * 2), Math.round(s.bx * 2), Math.round(s.by * 2), s.weight ?? -1, s.oneWay ?? -2, s.topA ?? Infinity, s.topB ?? Infinity, s.botA ?? -Infinity, s.botB ?? -Infinity]) {
+      a = mix(a, v, 0x85ebca6b);
+      b = mix(b, v, 0xc2b2ae35);
+    }
+    h1 = (h1 + a) >>> 0;
+    h2 = (h2 + b) >>> 0;
   }
-  return `${keys.length}:${h1}:${h2}`;
+  return `${segments.length}:${h1}:${h2}`;
 }
 
 export function getWallCache(segments) {

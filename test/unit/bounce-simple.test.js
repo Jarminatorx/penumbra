@@ -475,3 +475,31 @@ describe("outdoors", () => {
     expect(near.at(1000, 375)).toBeGreaterThan(0);
   });
 });
+
+describe("cells inside polygons", () => {
+  // Every edge tried on every row: what eachCellInside must agree with.
+  const everyRow = (grid, polys) => {
+    const { rect: r, cell, w, h } = grid, out = new Uint8Array(w * h);
+    const edges = polys.flatMap(p => p.flatMap((_, i) => (i % 2 ? [] : [[p[i], p[i + 1], p[(i + 2) % p.length], p[(i + 3) % p.length]]])));
+    for (let j = 0; j < h; j++) {
+      const y = r.y + (j + 0.5) * cell;
+      const xs = edges.filter(([, ay, , by]) => (ay > y) !== (by > y)).map(([ax, ay, bx, by]) => ax + (y - ay) / (by - ay) * (bx - ax)).sort((a, b) => a - b);
+      for (let i = 0; i < w; i++) {
+        const x = r.x + (i + 0.5) * cell;
+        for (let k = 0; k + 1 < xs.length; k += 2) if (x >= xs[k] && x <= xs[k + 1]) out[j * w + i] = 1;
+      }
+    }
+    return out;
+  };
+  let seed = 11;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  test("filing edges by row lights the same cells as trying every edge on every row", () => {
+    const grid = simpleGrid({ rect: { x: -130, y: 70, width: 2000, height: 1000 }, walls: [], g: 100 });
+    for (let n = 0; n < 40; n++) {
+      const polys = Array.from({ length: 6 }, () => Array.from({ length: 14 }, (_, i) => (i % 2 ? rnd() * 1300 - 50 : rnd() * 2400 - 300)));
+      // Corners on a row's own line, and edges along it.
+      polys.push([0, 95, 400, 95, 400, 295, 0, 295]);
+      expect(litCells(grid, polys)).toEqual(everyRow(grid, polys));
+    }
+  });
+});

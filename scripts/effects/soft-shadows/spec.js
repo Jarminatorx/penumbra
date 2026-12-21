@@ -94,7 +94,7 @@ export function texelStale(spec) {
 }
 
 const VIEW_MARGIN = 0.35;   // of the screen, each side
-const ZOOM_SLACK = 1.3;     // redraw when the zoom changes by more than this factor
+const ZOOM_SLACK = 1.3;     // redraw a lamp's mask when its texel is off by more than this factor
 
 /** The world rect in view (margin as a fraction of the screen each side), zoom and density; null without a view. */
 function viewRect(margin = 0) {
@@ -131,8 +131,8 @@ function fitToView(spec) {
 export function viewStale(spec) {
   const v = viewRect(0);
   if (!v || !spec?.view) return false;
-  const ratio = v.zoom / spec.view.zoom;
-  if (ratio > ZOOM_SLACK || ratio < 1 / ZOOM_SLACK) return true;
+  const ratio = v.zoom / spec.view.zoom, slack = quality().zoomSlack;
+  if (ratio > slack || ratio < 1 / slack) return true;
   const needed = intersect(spec.fullRect, v);
   if (!needed) return false;
   if (!spec.view.rect) return true;

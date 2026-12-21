@@ -46,7 +46,7 @@ export function rebuildSimple() {
       if (!(strength > 0 && gain > 0)) continue;
       const tint = goboTint(e.doc);
       const color = colorOf(e.doc).map((v, i) => v * tint[i]);
-      let litC, circle = null, own = [0, 0, 0, 0];
+      let litC, circle = null, own = [0, 0, 0, 0], fade = [0, 0, 0, 0];
       let tk = performance.now();
       if (e.kind === "directional") {
         // Kept while the light and walls stay the same, so a moving lamp doesn't replan it every frame.
@@ -61,6 +61,7 @@ export function rebuildSimple() {
         circle = { x: d.x, y: d.y, r };
         // A lamp (not a spotlight: its pool isn't round it): its bright and dim zones, for the cap (0.53.4).
         if (kindInForce(e.doc) !== "spot") own = [d.x, d.y, Number(d.bright) || 0, r];
+        else fade = [d.x, d.y, SIMPLE.spotEnd * r, SIMPLE.spotFadeFrom];
       }
       tm.lit += performance.now() - tk; tk = performance.now();
       // This light's own reach map, at its Spread, out to where it's as good as nothing (8 halvings).
@@ -77,7 +78,7 @@ export function rebuildSimple() {
         // (the user: edges first, not the shadow's core).
         entries.push({ key: `${e.key}|${areaIndex.get(p.area)}`, light: e.key, dim: cfg.dim !== false, near: e.kind === "directional" ? 1 : SIMPLE.edgeFirst, nearMap, spread: spreadOf(cfg), areaId: areaIndex.get(p.area) + 1, polys: p.polys, share: p.share, lift, tint: color,
           own, cap: SIMPLE.relCap * gain,
-          fade: [0, 0, 0, 0], area: p.area, squares: p.area.area / (g * g) });
+          fade, area: p.area, squares: p.area.area / (g * g) });
       }
     } catch (err) { console.error(`${MODULE_ID} | bounce | failed to plan ${e.key}`, err); }
   }

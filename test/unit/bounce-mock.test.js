@@ -417,6 +417,23 @@ describe("planned and drawn", () => {
         expect(on).toContain("AmbientLight.lamp");
         expect(off).not.toContain("AmbientLight.lamp");
       });
+      test("a spotlight's bounce ends at twice its radius; a lamp's cap ends its own", () => {
+        const { x, y } = lamp.lightSource.data;
+        const planned = () => { api.refresh(); return st.entries.filter(e => e.light === "AmbientLight.lamp"); };
+        lampDoc.flags.penumbra.bounce = { mode: "on" };
+        canvas.effects.lightSources.set("AmbientLight.lamp", lamp.lightSource);
+        const asLamp = planned();
+        lampDoc.flags.penumbra.spot = { role: "source" };
+        const asSpot = planned();
+        delete lampDoc.flags.penumbra.spot;
+        lampDoc.flags.penumbra.bounce = { on: false };
+        canvas.effects.lightSources.delete("AmbientLight.lamp");
+        api.refresh();
+        expect(asLamp.length).toBeGreaterThan(0);
+        expect(asSpot.length).toBeGreaterThan(0);
+        for (const e of asLamp) expect([e.own, e.fade]).toEqual([[x, y, 150, 300], [0, 0, 0, 0]]);
+        for (const e of asSpot) expect([e.own, e.fade]).toEqual([[0, 0, 0, 0], [x, y, 600, 0.75]]);
+      });
       test("token lights bounce only when the world says so", async () => {
         const tok = { document: { id: "tok", documentName: "Token", hidden: false, light: { dim: 6, bright: 3, color: "#ff8800" } }, isPreview: false };
         const at = { x: 16 * g, y: 6 * g };
