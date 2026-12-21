@@ -1092,7 +1092,6 @@ exports[`listeners, teardown and tickers > the canvas > torn down: what is destr
   "everyFrame": [
     "gobo.animate in sharedFirst",
     "lightIcons.dragCopies in sharedLast",
-    "exposure.place in draw",
   ],
   "tornDown": {
     "later": [],

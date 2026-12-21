@@ -24,7 +24,7 @@ None is unified. Each ruled as drift gets its own commit with the test change th
 
 9. **Resets repeated at `canvasReady`.** Spot clears `livePos`, Directional clears the orbit's last rotations, Exposure drops its pass and Volumetrics calls `tearDown()` again when the canvas is drawn. Foundry fires `canvasTearDown` only for a canvas that was ready, so a failed draw skips it; the repeats cover that case. Recommendation: leave, with a comment at each naming the failed draw.
 10. **State that no teardown clears.** Motion's breathed values and storm watches, Follow's timers and pending sets, Soft Shadows' detection throttle timer, the interaction timer, `light-config.js`'s sessions and Bounce's `dirLitCache`. Each is keyed by a light id or source that the next scene does not have, so the entries are dead weight, and the timers fire once into nothing. Recommendation: drift. Each registers a disposer.
-11. **Exposure's frame work runs through teardown.** Its `place()` stays on the draw slot between scenes and returns early with no canvas. Soft Shadows and Bounce stop theirs. Recommendation: drift. Stop it in the disposer.
+11. **Exposure's frame work runs through teardown.** Ruled drift and unified on 2026-12-21: the disposer stops it. The finding was: its `place()` stays on the draw slot between scenes and returns early with no canvas. Soft Shadows and Bounce stop theirs. Recommendation: drift. Stop it in the disposer.
 12. **Two disposers each for Soft Shadows and Spot.** Recommendation: leave until steps 10 and 12 split those files.
 
 ### Tickers

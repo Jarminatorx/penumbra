@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Exposure's per-frame placing stops when the canvas is torn down and starts again when a scene is drawn, as Soft Shadows' and Bounce's do. It ran between scenes and returned at once.
 - **Clearing a light's shadow or Bounce settings takes effect at once.** Soft Shadows and Bounce ignored an update that removed their flag, so a light kept its old shadows and bounce until something else rebuilt it. Every feature now treats a removed flag as a changed one. Volumetrics drops a light's live override on a removal too.
 - **A ceiling on shadow mask memory.** Every lamp's and spotlight's mask together may take 32 MB at Quality 1 and 2, 64 MB at 3 and 4, and 128 MB at 5. When the view asks for more, every mask's texels grow by one common factor until they fit. A directional light's mask stands outside the budget; its own size cap bounds it. The performance panel shows the memory against the budget and says when the factor is in force.
 - **A change in a scene you are not viewing costs nothing.** A light, token or wall changed in another scene (by another GM or a macro) ran every Penumbra listener: Bounce planned again, Volumetrics looked its lights over, the wall clock moved on and every wall cache was dropped. `host/light-events.js` now passes such a change only to the seven subscribers that keep documents right, such as the one that deletes a spotlight's target with it.

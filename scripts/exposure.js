@@ -204,7 +204,7 @@ export function init() {
   const frames = everyFrame("draw", "exposure.place", tick);
   Hooks.on("canvasReady", () => { pass = null; place(); frames.start(); });
   Hooks.on("lightingRefresh", () => { try { place(); } catch (err) { console.error(`${MODULE_ID} | exposure`, err); } });
-  onTearDown("exposure", () => { if (pass) destroyOnce(pass, { children: true }); pass = null; });
+  onTearDown("exposure", () => { frames.stop(); if (pass) destroyOnce(pass, { children: true }); pass = null; });
 }
 
 /** For diagnose(): where the pass is and what it did last frame. */
