@@ -9,9 +9,9 @@
  * of the form), and only for features that run.
  */
 
-import { sectionUI } from "./light-config.js";
+import { kit, sectionUI } from "./light-config.js";
 import * as bounce from "../effects/bounce/index.js";
-import { buildSceneSection as buildBounceRows } from "./sections/bounce.js";
+import { buildSceneSection as buildBounceRows, sceneSectionValues as bounceValues } from "./sections/bounce.js";
 import * as volumes from "../volumes.js";
 import { buildSceneSection as buildVolumesRow } from "./sections/volumes.js";
 
@@ -53,10 +53,34 @@ export function onRenderSceneConfig(app, html) {
   if (!fieldset) return;
   const { parent, before } = placeIn(root);
   if (before) before.before(fieldset); else parent.appendChild(fieldset);
+  kit.linkSliders(fieldset);
+  previewBounce(scene, fieldset.querySelector(".pn-scene-bounce"));
+}
+
+let previewed = null;
+
+/** The viewed scene's Bounce rows show on the canvas as they change, as the world's settings and a light's do. */
+function previewBounce(scene, rows) {
+  if (!rows || scene !== canvas?.scene) return;
+  const show = () => {
+    previewed = scene;
+    bounce.previewScene(bounceValues(rows));
+    bounce.lookChanged();
+  };
+  rows.addEventListener("input", show);
+  rows.addEventListener("change", show);
+}
+
+function endPreview(app) {
+  if (!previewed || (app?.document ?? app?.object) !== previewed) return;
+  previewed = null;
+  bounce.previewScene(null);
+  bounce.lookChanged();
 }
 
 export function init() {
   Hooks.on("renderSceneConfig", onRenderSceneConfig);
+  Hooks.on("closeSceneConfig", endPreview);
 }
 
 export const _test = { onRenderSceneConfig, placeIn };

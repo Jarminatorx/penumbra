@@ -464,6 +464,15 @@ describe("planned and drawn", () => {
         await idle();
         expect(state().timer).toBeNull();
       });
+      test("the scene sheet's unsaved values stand over the scene's saved ones until it closes", () => {
+        const saved = bounce.sceneLook().strength;
+        bounce.previewScene({ strength: "0.9", spread: "", point: "off" });
+        try {
+          expect(bounce.sceneLook().strength).toBe(0.9);
+          expect(bounce.kindBounces("point")).toBe(false);
+        } finally { bounce.previewScene(null); }
+        expect(bounce.sceneLook().strength).toBe(saved);
+      });
       test("refresh plans now and withdraws the plan that waited", async () => {
         await idle();
         parts.schedule(5000);

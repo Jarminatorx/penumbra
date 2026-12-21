@@ -43,6 +43,11 @@ export function buildSheetSection(doc, ui) {
   return fieldset;
 }
 
+/** The values the scene rows show now, by key ("" where a row is left to the world's). */
+export function sceneSectionValues(box) {
+  return Object.fromEntries([...box.querySelectorAll("[name]")].map(field => [field.name.split(".").at(-1), field.value]));
+}
+
 /** The Bounce part of a scene's config sheet: which kinds bounce here, and the look, each blank = the world's. */
 export function buildSceneSection(scene, ui) {
   const sc = readFlag(scene, FLAGS.bounce) ?? {};
@@ -53,7 +58,7 @@ export function buildSceneSection(scene, ui) {
     const w = world(key) ? L("ModeOn") : L("ModeOff");
     return ui.row(label, hint, ui.select(name(key), v, [["", `${L("SceneWorld")} (${w})`], ["on", L("ModeOn")], ["off", L("ModeOff")]]));
   };
-  const look = (key, label, hint, max, step) => ui.row(label, hint, ui.number(name(key), given(sc[key]) ? sc[key] : "", { min: 0, max, step, placeholder: world(key) }));
+  const look = (key, label, hint) => ui.row(label, hint, ui.range(name(key), given(sc[key]) ? sc[key] : "", 0, 1, 0.01, "", { placeholder: world(key) }));
   const box = document.createElement("div");
   box.className = "pn-grid pn-scene-bounce";
   box.innerHTML = `
@@ -61,8 +66,8 @@ export function buildSceneSection(scene, ui) {
     ${triState("spot", L("Kinds.spot.Name"), L("SceneKindHint"))}
     ${triState("point", L("Kinds.point.Name"), L("SceneKindHint"))}
     ${triState("tokens", L("Tokens.Name"), L("SceneKindHint"))}
-    ${look("strength", L("Strength"), L("SceneLookHint"), 2, 0.05)}
-    ${look("spread", L("Spread"), L("SceneLookHint"), 3, 0.05)}
+    ${look("strength", L("Strength"), L("SceneLookHint"))}
+    ${look("spread", L("Spread"), L("SceneLookHint"))}
 `;
   return box;
 }

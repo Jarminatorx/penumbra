@@ -28,7 +28,7 @@
     mist: { brightness: 1, density: 0.8, scale: 1.5, drift: 1, tint: null } };
   const sceneData = (width, height) => ({
     width: sq(width), height: sq(height), padding: 0, grid: { size: g, distance: 5, units: "ft" },
-    tokenVision: true, fog: { exploration: false }, environment: { darknessLevel: 1, globalLight: { enabled: false } }
+    tokenVision: true, fog: { mode: CONST.FOG_EXPLORATION_MODES.DISABLED }, environment: { darknessLevel: 1, globalLight: { enabled: false } }
   });
 
   const pan = (x, y, scale = 1) => ({ do: "pan", x: sq(x), y: sq(y), scale });

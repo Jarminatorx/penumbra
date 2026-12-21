@@ -40,7 +40,7 @@
   const label = (text, x, y) => ({ x: sq(x), y: sq(y), shape: { type: "r", width: sq(3), height: 40 }, strokeWidth: 0, strokeColor: "#ffffff", fillColor: "#ffffff", fillType: 0, text, fontSize: 26, textColor: "#ffffff", interface: true });
   const sceneData = (width, height) => ({
     width: sq(width), height: sq(height), padding: 0, grid: { size: g, distance: 5, units: "ft" },
-    tokenVision: true, fog: { exploration: true }, environment: { darknessLevel: 1, globalLight: { enabled: false } },
+    tokenVision: true, fog: { mode: CONST.FOG_EXPLORATION_MODES.DISABLED }, environment: { darknessLevel: 1, globalLight: { enabled: false } },
     // The world default (0.5) gives a lift too faint to judge.
     flags: { penumbra: { bounce: { strength: 1 } } }
   });
@@ -220,7 +220,7 @@ return \`${room}'s glow: \${lifts.find(l => l.light === \`door.\${door.id}\`)?.l
   };
 
   const fog = {
-    key: "fog", title: "Explored fog", data: { ...sceneData(15, 11), ...paleFloor }, make: rooms, baseline: [bounce(true), doorTo("doorA", OPEN), doorTo("doorB", OPEN), see(4, 4)],
+    key: "fog", title: "Explored fog", data: { ...sceneData(15, 11), ...paleFloor, fog: { mode: CONST.FOG_EXPLORATION_MODES.INDIVIDUAL } }, make: rooms, baseline: [bounce(true), doorTo("doorA", OPEN), doorTo("doorB", OPEN), see(4, 4)],
     steps: [{
       title: "Fog keeps what was seen", did: "Put the Player POV token in room 1, selected it, and opened both doors.", you: "Walk the Player POV token through both doors into room 3 with the arrow keys.",
       look: "Room 1, behind the Player POV token.", pass: "It stays on the map as a dim grey picture, with no black lines across it.", fail: "Room 1 goes black, or black lines cross it.",
@@ -239,8 +239,8 @@ return \`${room}'s glow: \${lifts.find(l => l.light === \`door.\${door.id}\`)?.l
         setup: [see(7, 4), pan(3.2, 3, 0.6), { do: "open", what: "settings", position: ABOVE }]
       },
       {
-        title: "Scene configuration previews live", did: "Opened this scene's configuration.", you: "Open Environment, find Penumbra's Bounce, and drag Strength from one end to the other. Close the window without saving.",
-        look: "The left part of room 1 while you drag.", pass: "It gets lighter and darker with the slider.", fail: "It changes only on saving, or not at all.",
+        title: "Scene configuration previews live", did: "Opened this scene's configuration.", you: "Open Environment and scroll to Penumbra's Bounce at the bottom. Drag the Strength slider from one end to the other. Close the window with its X, without saving.",
+        look: "The left part of room 1 while you drag.", pass: "It gets lighter and darker with the slider, and goes back when the window closes.", fail: "It changes only on saving, or not at all.",
         setup: [pan(3.2, 3, 0.6), { do: "open", what: "sceneConfig", position: ABOVE }]
       }
     ]

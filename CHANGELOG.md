@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **A scene's Bounce Strength and Spread are sliders that preview.** The scene configuration's two rows were number boxes with no stated range and showed nothing until saved. They are now the light sheet's sliders, 0 to 1, and the canvas follows them while the window is open; closing without saving puts the saved look back.
+- **Test scenes keep no fog of war.** The guided tests asked for fog exploration off with a field Foundry 14 ignores, so explored areas stayed grey under token vision. They set `fog.mode` now; the Explored fog scene keeps it on.
 - **Every guided check is seen through a token.** Penumbra is made for token vision, and a GM with no token selected skips Foundry's vision layer, where Soft Shadows' soft vision edge, Bounce's seen shade and Volumetrics' sight cut are drawn. All 20 scenes of the four tests now have token vision on, a Player POV token that each check selects, and a placed token. Three checks also say which token appears or goes.
 - **Shadow Tint starts from the floor the lamp lights.** A lamp's Shadow Tint took the lit floor from the lamp's radius and full-height walls alone. It now takes it from the soft shadow mask, as Bounce does. A short wall's shadow is tinted as before. A space closed off by a door module's shut panels gets no tint, and neither does a space enclosed by short walls with none of its floor lit.
 - **A dimmed light's air dims with it.** Volumetrics took the strength of a light's mist, rays and motes from its own tab alone. Below Brightness 0.5 the air now fades with the light, by the curve a gobo follows, to nothing at 0. Lights at 0.5 and above look as they did.

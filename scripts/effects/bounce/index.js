@@ -42,7 +42,7 @@ import { installLitRule, simpleLitAt } from "./rules.js";
 import { cancelPending, cancelPlan, orbitThrottle, schedule, setPlanner, state, throttle, wallsMoving } from "./scheduling.js";
 import { FEATURE, S, active, setActive, setDebug, simpleState } from "./state.js";
 
-export { bounceFlags, given, kindBounces, sceneLook, worldGet } from "./config.js";
+export { bounceFlags, given, kindBounces, previewScene, sceneLook, worldGet } from "./config.js";
 export { lookChanged } from "./scheduling.js";
 
 const isOrbiting = doc => { const o = readFlag(doc, FLAGS.directional)?.orbit; return !!o && o !== "off"; };

@@ -18,7 +18,10 @@ const LOOK = ["strength", "spread"];
 const KINDS = { directional: "directional", spot: "spot", point: "point", token: "tokens" };
 // The settings window's unsaved value first (live preview).
 export const worldGet = k => previewedSetting(S(k));
-const sceneBounce = () => readFlag(canvas?.scene, FLAGS.bounce) ?? {};
+// The viewed scene's unsaved Bounce values while its configuration sheet is open, or null.
+let scenePreview = null;
+export function previewScene(values) { scenePreview = values; }
+const sceneBounce = () => ({ ...readFlag(canvas?.scene, FLAGS.bounce), ...scenePreview });
 export const given = v => v !== null && v !== undefined && v !== "";
 
 /** The look for this scene: the world's, with the scene's values over it. */
