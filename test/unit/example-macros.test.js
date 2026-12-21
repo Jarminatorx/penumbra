@@ -5,7 +5,7 @@ let EXAMPLES;
 
 beforeAll(async () => {
   globalThis.game = { i18n: { localize: k => k, format: k => k } };
-  ({ EXAMPLES } = await import('../../scripts/macros.js'));
+  ({ EXAMPLES } = await import('../../scripts/ui/macros.js'));
 });
 
 // A world keeps its own copy of each example, so the text built from the flag schema must not drift from what shipped.

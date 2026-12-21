@@ -54,7 +54,7 @@ import { everyFrame } from "./host/schedule.js";
 import { projMap, setGoboUniforms } from "./projection.js";
 import { patchedShader, ensurePatched } from "./host/shader-patch.js";
 import * as fx from "../node_modules/panel-kit/fx.js";
-import { kit } from "./panel.js";
+import { kit } from "./ui/panel.js";
 import { goboPreview, setPanelRows } from "./gobo-preview.js";
 
 /** The preview card's definition (made on first use), guarded: a sheet without it still works. */

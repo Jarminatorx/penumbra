@@ -118,7 +118,7 @@ beforeAll(async () => {
       const soft = await pageImport("http://t/scripts/effects/soft-shadows/index.js");
       for (const kind of ["spot", "directional"]) (await pageImport("http://t/scripts/host/settings.js")).running.add(kind);
       const { settleEdges } = await pageImport("http://t/scripts/host/edge-clock.js");
-      const lc = await pageImport("http://t/scripts/light-config.js");
+      const lc = await pageImport("http://t/scripts/ui/light-config.js");
       soft.registerSettings();
       lc.registerSettings();
       (await pageImport("http://t/scripts/light/shape-finish.js")).installShapeFinish();

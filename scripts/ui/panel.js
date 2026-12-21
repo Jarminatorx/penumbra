@@ -3,8 +3,8 @@
  * Doors). Prefix "pn": every class, stored key and style sheet is
  * Penumbra's own, whatever kit version another module carries.
  */
-import { MODULE_ID } from "./shared.js";
-import { createKit } from "../node_modules/panel-kit/kit.js";
+import { MODULE_ID } from "../shared.js";
+import { createKit } from "../../node_modules/panel-kit/kit.js";
 
 export const kit = createKit({
   prefix: "pn",

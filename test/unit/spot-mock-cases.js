@@ -202,7 +202,7 @@ export function spotMockTests(mode = "configure") {
     follow = await import("../../scripts/follow.js");
     follow.init({ menu: followMenu });
     api = spot.ready();
-    lightConfig = await import("../../scripts/light-config.js");
+    lightConfig = await import("../../scripts/ui/light-config.js");
     lightConfig.registerSettings();
     shared = await import("../../scripts/shared.js");
     [srcDoc, tgtDoc] = await api.createSpotlight();

@@ -12,8 +12,8 @@
  *   from the standalone penumbra-volumes.
  * - bounce (bounce.js, bounce-simple.js): light bouncing off lit floors and walls
  *   into the shade.
- * - light-config.js: the compact Ambient Light panel with Penumbra's per-light options.
- * - scene-config.js: per-scene overrides (Bounce, Volumetrics) in the Scene config.
+ * - ui/light-config.js: the compact Ambient Light panel with Penumbra's per-light options.
+ * - ui/scene-config.js: per-scene overrides (Bounce, Volumetrics) in the Scene config.
  * - migration.js: copies the standalone modules' flags and settings, once.
  *
  * Each feature has a world master toggle (<feature>.enabled, reload to apply);
@@ -31,16 +31,16 @@ import * as spot from "./spot.js";
 import * as directional from "./directional.js";
 import * as volumes from "./volumes.js";
 import * as bounce from "./bounce.js";
-import * as lightConfig from "./light-config.js";
-import * as sceneConfig from "./scene-config.js";
-import * as presets from "./presets.js";
-import * as macros from "./macros.js";
+import * as lightConfig from "./ui/light-config.js";
+import * as sceneConfig from "./ui/scene-config.js";
+import * as presets from "./ui/presets.js";
+import * as macros from "./ui/macros.js";
 import * as elevated from "./elevated.js";
 import * as brightnessOff from "./brightness-off.js";
 import * as motion from "./motion.js";
 import * as live from "./live.js";
 import * as follow from "./follow.js";
-import * as liveColors from "./live-colors.js";
+import * as liveColors from "./ui/live-colors.js";
 import { installPointGobos } from "./gobo.js";
 import { installLightIcons } from "./light/control-icon.js";
 import { migrateWorld, migrateClient, migrateVolumes } from "./migration.js";

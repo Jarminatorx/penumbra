@@ -31,7 +31,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const load = async () => (await import('../../scripts/presets.js')).userPresets({ fresh: true });
+const load = async () => (await import('../../scripts/ui/presets.js')).userPresets({ fresh: true });
 
 test('a world with no presets folder has no presets of its own, and nothing is reported', async () => {
   expect(await load()).toEqual([]);

@@ -21,8 +21,8 @@ beforeAll(async () => {
       const vol = await at("volumes.js");
       const bnc = await at("bounce.js");
       const follow = await at("follow.js");
-      const lc = await at("light-config.js");
-      const sc = await at("scene-config.js");
+      const lc = await at("ui/light-config.js");
+      const sc = await at("ui/scene-config.js");
       const features = { softShadows: soft, spot, directional: dir, volumes: vol, bounce: bnc };
       general.registerGeneralSettings();
       lc.registerSettings();

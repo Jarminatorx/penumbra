@@ -1,7 +1,7 @@
 {
   "layers": [
     "gobo.js -> gobo-preview.js (light -> ui)",
-    "gobo.js -> panel.js (light -> ui)"
+    "gobo.js -> ui/panel.js (light -> ui)"
   ],
   "parts": [
     "bounce.js -> volumes.js",

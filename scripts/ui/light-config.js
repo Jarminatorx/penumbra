@@ -39,22 +39,22 @@
  * and hints (Penumbra's sections are still there).
  */
 
-import { MODULE_ID, lightKind, lightLabels, visualized, setVisualized, wrapPath, markInteracting, lookOnlyChange, errorOnce } from "./shared.js";
-import { FLAGS } from "./core/flag-schema.js";
-import { flagField, flagPrefix, readFlag } from "./host/flags.js";
-import * as softShadows from "./effects/soft-shadows/index.js";
+import { MODULE_ID, lightKind, lightLabels, visualized, setVisualized, wrapPath, markInteracting, lookOnlyChange, errorOnce } from "../shared.js";
+import { FLAGS } from "../core/flag-schema.js";
+import { flagField, flagPrefix, readFlag } from "../host/flags.js";
+import * as softShadows from "../effects/soft-shadows/index.js";
 import * as presets from "./presets.js";
 import * as macros from "./macros.js";
 import * as fieldMenu from "./field-menu.js";
-import * as spot from "./spot.js";
-import * as directional from "./directional.js";
-import * as keys from "./core/light-keys.js";
-import * as gobo from "./gobo.js";
-import { bindGoboPreview, installGoboPreview, setPanelDefault } from "./gobo-preview.js";
-import * as follow from "./follow.js";
-import * as bounce from "./bounce.js";
-import { describeTree } from "./light/control-icon.js";
-import { flatChange, onLightEvent } from "./host/light-events.js";
+import * as spot from "../spot.js";
+import * as directional from "../directional.js";
+import * as keys from "../core/light-keys.js";
+import * as gobo from "../gobo.js";
+import { bindGoboPreview, installGoboPreview, setPanelDefault } from "../gobo-preview.js";
+import * as follow from "../follow.js";
+import * as bounce from "../bounce.js";
+import { describeTree } from "../light/control-icon.js";
+import { flatChange, onLightEvent } from "../host/light-events.js";
 import { kit } from "./panel.js";
 export { kit };
 

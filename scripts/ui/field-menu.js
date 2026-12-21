@@ -20,13 +20,13 @@
  * so the sheet's live writing, Preview and red marks work as for typing.
  */
 
-import { MODULE_ID, lightKind } from "./shared.js";
+import { MODULE_ID, lightKind } from "../shared.js";
 import * as presets from "./presets.js";
-import * as bounce from "./bounce.js";
-import { FLAGS } from "./core/flag-schema.js";
-import { flagField, flagPrefix, readFlag } from "./host/flags.js";
+import * as bounce from "../bounce.js";
+import { FLAGS } from "../core/flag-schema.js";
+import { flagField, flagPrefix, readFlag } from "../host/flags.js";
 import { kit } from "./panel.js";
-import { FX_DEFAULTS } from "../node_modules/panel-kit/fx.js";
+import { FX_DEFAULTS } from "../../node_modules/panel-kit/fx.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.FieldMenu.${k}`);
 const F = (k, d) => game.i18n.format(`PENUMBRA.FieldMenu.${k}`, d);

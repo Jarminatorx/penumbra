@@ -1,4 +1,4 @@
-// Presets (scripts/presets.js): a built-in fills the light's Macro slot with its example macro (created once in
+// Presets (scripts/ui/presets.js): a built-in fills the light's Macro slot with its example macro (created once in
 // the "Penumbra" folder); the disco ball turns a gobo instead of a Foundry animation.
 import { beforeAll, describe, expect, test } from 'vitest';
 
@@ -17,8 +17,8 @@ describe('presets', () => {
     globalThis.canvas = { dimensions: { distance: 5 } };
     globalThis.CONFIG = { Canvas: { lightAnimations: { torch: {}, flame: {} } } };
 
-    ({ BUILTINS, applyPreset } = await import('../../scripts/presets.js'));
-    ({ EXAMPLES } = await import('../../scripts/macros.js'));
+    ({ BUILTINS, applyPreset } = await import('../../scripts/ui/presets.js'));
+    ({ EXAMPLES } = await import('../../scripts/ui/macros.js'));
     disco = BUILTINS.find(p => p.id === 'disco');
     const d1 = mkDoc();
     await applyPreset(d1, disco);

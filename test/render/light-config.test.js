@@ -1,4 +1,4 @@
-// The compact Ambient Light panel (scripts/light-config.js) in headless Chromium, with the module's real CSS, against a
+// The compact Ambient Light panel (scripts/ui/light-config.js) in headless Chromium, with the module's real CSS, against a
 // v14-style AmbientLightConfig (ApplicationV2: the app element is the form; tab parts with data-group / data-tab; a nav
 // of tab links; a footer part). It can't prove v14's markup is exactly this; the code only relies on the generic parts
 // (nav [data-tab] links, .tab[data-tab] parts, .form-group rows, field names).
@@ -18,7 +18,7 @@ beforeAll(async () => {
       for (const kind of ["spot", "directional"]) (await pageImport("http://t/scripts/host/settings.js")).running.add(kind);
       const spot = await pageImport("http://t/scripts/spot.js");
       const dir = await pageImport("http://t/scripts/directional.js");
-      const lc = await pageImport("http://t/scripts/light-config.js");
+      const lc = await pageImport("http://t/scripts/ui/light-config.js");
       const bnc = await pageImport("http://t/scripts/bounce.js");
       for (const m of [lc, soft, spot, dir, bnc]) m.registerSettings();
       soft.init(); spot.init(); dir.init(); bnc.init(); lc.init();
@@ -534,7 +534,7 @@ beforeAll(async () => {
       }
       // Scene config: Penumbra's per-scene overrides in the darkness field's tab.
       {
-        const sc = await pageImport("http://t/scripts/scene-config.js");
+        const sc = await pageImport("http://t/scripts/ui/scene-config.js");
         const form = document.createElement("form");
         form.innerHTML = `<section class="tab" data-tab="basics"></section><section class="tab" data-tab="environment"><div class="form-group"><input name="environment.darknessLevel" type="range"></div></section><footer class="form-footer"></footer>`;
         document.body.appendChild(form);
@@ -578,7 +578,7 @@ beforeAll(async () => {
         for (let i = 0; i < 5; i++) await tick();
         out.presets.applied = { dim: pdoc.config.dim, bright: pdoc.config.bright, anim: pdoc.config.animation?.type, color: pdoc.config.color, vol: pdoc.flags.penumbra?.volumes?.enabled, motes: pdoc.flags.penumbra?.volumes?.motes?.brightness, preset: pdoc.flags.penumbra?.preset, size: pdoc.flags.penumbra?.shadows?.bulb };
         // Save as (your preset), in the Data folder.
-        const p = await pageImport("http://t/scripts/presets.js");
+        const p = await pageImport("http://t/scripts/ui/presets.js");
         p._test.reset();
         await p._test.storePresets([p.capture(pdoc, "My torch")]);
         const mine = await p.userPresets({ fresh: true });

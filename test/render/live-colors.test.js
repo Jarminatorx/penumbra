@@ -1,4 +1,4 @@
-// Live colour pickers (scripts/live-colors.js) in headless Chromium: a swatch's "input" (picker still open) is
+// Live colour pickers (scripts/ui/live-colors.js) in headless Chromium: a swatch's "input" (picker still open) is
 // followed by a "change", throttled while dragging, the last one always sent.
 import path from "node:path";
 import { beforeAll, expect, test } from "vitest";
@@ -16,7 +16,7 @@ beforeAll(async () => {
     });
     await page.goto("http://t/");
     r = await page.evaluate(async () => {
-      const m = await pageImport("http://t/scripts/live-colors.js");
+      const m = await pageImport("http://t/scripts/ui/live-colors.js");
       m.init(); m.init();
       const el = document.createElement("input"); el.type = "color"; document.body.append(el);
       const seen = [];

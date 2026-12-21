@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 
 describe("right-click Reset to default", () => {
   let defaultFor;
-  beforeAll(async () => { ({ _test: { defaultFor } } = await import("../../scripts/field-menu.js")); });
+  beforeAll(async () => { ({ _test: { defaultFor } } = await import("../../scripts/ui/field-menu.js")); });
   const doc = { constructor: { schema: { getField: name => (name === "config.luminosity" ? { initial: 0.5 } : undefined) } } };
   const d = name => defaultFor(doc, name)?.value;
 

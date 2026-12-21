@@ -10,8 +10,8 @@
  */
 
 import { sectionUI } from "./light-config.js";
-import * as bounce from "./bounce.js";
-import * as volumes from "./volumes.js";
+import * as bounce from "../bounce.js";
+import * as volumes from "../volumes.js";
 
 const T = k => game.i18n.localize(k);
 

@@ -18,7 +18,7 @@ import { FLAGS } from "./core/flag-schema.js";
 import { describeLight } from "./light/descriptor.js";
 import { flagData, flagField, ownFlags, readFlag } from "./host/flags.js";
 import { onLightEvent } from "./host/light-events.js";
-import { kit } from "./panel.js";
+import { kit } from "./ui/panel.js";
 import * as fx from "../node_modules/panel-kit/fx.js";
 import { slideToFloor, goboConfig, placedFrame, motionAt, zoomFrame, directionalGoboFrame, flatFrame, omniStretch, goboPixels, preparePixels, blurFraction, coreScale, FLAT_SQUARES, EDGE_BAND } from "./gobo.js";
 
