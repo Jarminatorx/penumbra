@@ -26,6 +26,8 @@ function anyTokenSliding() {
 
 export function init() {
   // Throttle fog commits during a slide.
+  // 0.53.17: "MIXED" (not the default "WRAPPER"): when throttled, the call is skipped (no chain). "WRAPPER" demands
+  // a chain on every call; libWrapper unregistered this wrapper and Wall Murals' hit the next error.
   wrapPath("foundry.canvas.perception.FogManager.prototype.commit", function (wrapped, ...args) {
     const ms = commitMs();
     if (!(ms > 0) || !anyTokenSliding()) {
@@ -40,7 +42,7 @@ export function init() {
       return wrapped(...args);
     }
     pending = true;
-  });
+  }, undefined, "MIXED");
 
   // Cap FogManager's texture resolution. Changes its getter only; vision's own texture is untouched.
   try {
