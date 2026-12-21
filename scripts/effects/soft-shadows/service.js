@@ -4,6 +4,7 @@ import { lightHeights } from "../../host/heights.js";
 import { sourceRadius } from "../../host/lights.js";
 import { shouldSoften, lightConfig, angularSize } from "./config.js";
 import { litTest } from "./detection.js";
+import { onMaskDrawn } from "./mask.js";
 import { KEY } from "./state.js";
 
 export const MASK_SERVICE = {
@@ -39,5 +40,13 @@ export const MASK_SERVICE = {
       const r = sourceRadius(source), [u, v, w, h] = st.uvRect ?? [0, 0, 1, 1];
       return { texture: st.rt, rect: [source.data.x - r + u * 2 * r, source.data.y - r + v * 2 * r, w * 2 * r, h * 2 * r], darkness: lightConfig(source).darkness };
     } catch (err) { errorOnce("soft.maskOf", "Soft Shadows couldn't give a light's mask; its air keeps a hard edge", err); return null; }
+  },
+  // A listener outside Soft Shadows that throws must leave the draw of the next mask alone.
+  onMaskDrawn(listener) {
+    if (typeof listener !== "function") throw new Error("Soft Shadows | onMaskDrawn needs a function");
+    return onMaskDrawn(source => {
+      try { listener(source); }
+      catch (err) { errorOnce("soft.onMaskDrawn", "a listener for a drawn mask failed; the mask itself was drawn", err); }
+    });
   }
 };

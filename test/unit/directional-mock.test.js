@@ -10,7 +10,7 @@ import { provideMaskService } from "../../scripts/light/mask-service.js";
 import { onShapesFinished } from "../../scripts/light/shape-finish.js";
 import { scheduleReport } from "../../scripts/host/schedule.js";
 
-const service = { isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", litTest: () => null, maskOf: () => null };
+const service = { isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", litTest: () => null, maskOf: () => null, onMaskDrawn: () => () => {} };
 
 const wallProfile = wallProfileStub();
 

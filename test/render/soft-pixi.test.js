@@ -479,7 +479,7 @@ beforeAll(async () => {
       {
         const { finishShapes } = await pageImport("http://t/scripts/light/shape-finish.js");
         const { provideMaskService } = await pageImport("http://t/scripts/light/mask-service.js");
-        try { provideMaskService({ isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", litTest: () => null, maskOf: () => null }); }
+        try { provideMaskService({ isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", litTest: () => null, maskOf: () => null, onMaskDrawn: () => () => {} }); }
         catch (err) { out.hook = String(err.message).includes("a provider is already registered"); }
         const Base = foundry.canvas.sources.PointLightSource;
         // Pool: the box x ∈ [-150, 150], y ∈ [0, 400] (around a light at (0, 200)).

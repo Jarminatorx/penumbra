@@ -61,13 +61,13 @@ import { provideMaskService } from "../../light/mask-service.js";
 import { preview, reinit, schedulePreviewRefresh, onSettingsInput, sheetPreview, previewOff, refreshLights, lightConfig, shouldSoften } from "./config.js";
 import { lightTest, eyeAt, lowWallHides, lowShadowTest, patchDetection, finishShapes } from "./detection.js";
 import { diagnose, perfReport, resetPerf } from "./diagnose.js";
-import { cancelViewRefit, scheduleViewRefit, fail, updateMask, installMaskDraws, startMaskDraws, stopMaskDraws, flushDraws, sweepHandover, releaseMask } from "./mask.js";
+import { cancelViewRefit, scheduleViewRefit, fail, updateMask, installMaskDraws, startMaskDraws, stopMaskDraws, flushDraws, sweepHandover, releaseMask, onMaskUpdated, onMaskDrawn, onMaskReleased } from "./mask.js";
 import { applyMaskUniforms, applyBrightness, syncCompanions, ensureMaskShader } from "./mask-shader.js";
-import { drawBulbRings, clearRings, patchFieldOutline, clearViz, scheduleViz, clearDebugSprites } from "./overlays.js";
+import { drawBulbRings, clearRings, patchFieldOutline, clearViz, scheduleViz, clearDebugSprites, drawDebugSprite, dropDebugSprite } from "./overlays.js";
 import { MASK_SERVICE } from "./service.js";
 import { injectTokenSheet } from "./sheet.js";
 import { KEY, S, active, setActive, setDebug, perf } from "./state.js";
-import { softVision, syncSoftVision, tokenPictureCorners, revealEyes, withVisionShapes, patchVision, clearSoftVision, reveal, visionNudge, visionInset } from "./vision.js";
+import { softVision, syncSoftVision, refitSoftVision, dropSoftVision, tokenPictureCorners, revealEyes, withVisionShapes, patchVision, clearSoftVision, reveal, visionNudge, visionInset } from "./vision.js";
 import { inLineWith, lightEdges, edgesToSegments, clearWallCaches } from "./walls.js";
 
 export { MIN_BULB, MIN_BULB_DEG } from "./config.js";
@@ -146,6 +146,10 @@ export function init() {
   patchLightSource();
   // Ahead of Exposure in the draw slot, the order a drawn scene gave them.
   installMaskDraws();
+  onMaskUpdated(drawDebugSprite);
+  onMaskDrawn(refitSoftVision);
+  onMaskReleased(dropSoftVision);
+  onMaskReleased(dropDebugSprite);
   exposure.init();
   patchDetection();
   patchVision();

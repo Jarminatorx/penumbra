@@ -323,7 +323,7 @@ export function lightReaderTests(mode = "on") {
 
   describe("the mask service", () => {
     test("Soft Shadows provides it when it starts; a second provider is refused", () => {
-      const second = { isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", litTest: () => null, maskOf: () => null };
+      const second = { isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", litTest: () => null, maskOf: () => null, onMaskDrawn: () => () => {} };
       if (SOFT) expect(() => provideMaskService(second)).toThrow("a provider is already registered");
       else expect(Object.isFrozen(maskService())).toBe(true);
     });
@@ -651,6 +651,25 @@ export function lightReaderTests(mode = "on") {
         canvas.stage.pivot.x += 1500;
         try { expect(run(fire("canvasPan", canvas, {}))).toMatchSnapshot(); }
         finally { Object.assign(canvas.stage.pivot, pivot); delete renderer.screen; lights.directional.initializeLightSource(); settle(); }
+      });
+      test("a listener for a drawn mask hears of each draw, after it; one that throws leaves the next listener and the mask alone", () => {
+        const heard = [];
+        const stops = [
+          maskService().onMaskDrawn(() => { throw new Error("boom"); }),
+          maskService().onMaskDrawn(source => { heard.push({ source, mask: maskService().maskOf(source), after: trace.some(line => line.startsWith("render to")) }); })
+        ];
+        const trail = changed(DOCS.point, doc => { doc.x += 80; }, () => run(() => lights.point.initializeLightSource()));
+        for (const stop of stops) stop();
+        const count = heard.length;
+        const quiet = changed(DOCS.point, doc => { doc.x += 120; }, () => run(() => lights.point.initializeLightSource()));
+        run(() => lights.point.initializeLightSource());
+        if (!SOFT) return expect(heard).toEqual([]);
+        const mine = heard.find(entry => entry.source === sources.point);
+        expect(mine.after).toBe(true);
+        expect(mine.mask.texture).toBeTruthy();
+        expect(trail.later.filter(line => line.startsWith("console.error"))).toEqual(["console.error penumbra | a listener for a drawn mask failed; the mask itself was drawn"]);
+        expect(quiet.later.some(line => line.startsWith("render to"))).toBe(true);
+        expect(heard).toHaveLength(count);
       });
     });
 

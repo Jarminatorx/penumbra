@@ -334,7 +334,7 @@ describe("planned and drawn", () => {
     });
     test("a lamp's bounce lands on the cells of its hard shape that see half its bulb or more", () => {
       const grid = { rect: { x: 0, y: 0 }, cell: 50, w: 4, h: 4 }, source = { shape: { points: [0, 0, 200, 0, 200, 200, 0, 200] } };
-      const answers = { isSoft: () => true, bulbOf: () => null, shadowTintOf: () => "", maskOf: () => null };
+      const answers = { isSoft: () => true, bulbOf: () => null, shadowTintOf: () => "", maskOf: () => null, onMaskDrawn: () => () => {} };
       const withdraw = provideMaskService({ ...answers, litTest: () => (x, y) => (y > 100 && x < 100 ? 0.49 : 0.5) });
       let litC;
       try { litC = bounce._simple.lampLitCells(grid, source); }
@@ -467,7 +467,7 @@ describe("shadow tint", () => {
     const box = { children: [], addChild(m) { if (m.parent) m.parent.removeChild(m); this.children.push(m); m.parent = this; return m; }, removeChild(m) { this.children = this.children.filter(c => c !== m); m.parent = null; } };
     canvas.effects.illumination = { lights: box };
     canvas.scene.walls = walls().map((w, i) => ({ id: `w${i}`, door: w.kind === "door" || w.kind === "open" ? 1 : 0, c: [w.ax, w.ay, w.bx, w.by] }));
-    withdrawMasks = provideMaskService({ isSoft: () => false, bulbOf: () => null, litTest: () => null, maskOf: () => null, shadowTintOf: src => src?.object?.document?.flags?.penumbra?.shadows?.tint ?? "" });
+    withdrawMasks = provideMaskService({ isSoft: () => false, bulbOf: () => null, litTest: () => null, maskOf: () => null, onMaskDrawn: () => () => {}, shadowTintOf: src => src?.object?.document?.flags?.penumbra?.shadows?.tint ?? "" });
     lampDoc.flags.penumbra.bounce = { on: false };
     lampDoc.flags.penumbra.shadows = { tint: "#336699" };
     canvas.effects.lightSources.set("AmbientLight.lamp", lamp.lightSource);

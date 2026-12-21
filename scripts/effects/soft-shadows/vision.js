@@ -73,6 +73,25 @@ void main() {
 }`;
 
 /** Does this light draw its soft amount into Foundry's vision (not its shape)? */
+/**
+ * A light's soft vision edge reads its mask where the mask now lies (0.50.41: a view-following mask moves on a pan or
+ * zoom, and with the old rect the edge was drawn offset until Foundry next redrew its vision).
+ */
+export function refitSoftVision(source, { texture, rect }) {
+  const sv = softVision.meshes.get(source);
+  if (!sv || sv.mesh.destroyed) return;
+  const u = sv.mesh.shader.uniforms;
+  u.uMask = texture; u.uRect = rect;
+  if (canvas?.masks?.vision) canvas.masks.vision.renderDirty = true;
+}
+
+export function dropSoftVision(source) {
+  const sv = softVision.meshes.get(source);
+  if (!sv) return;
+  sv.mesh.destroy(); sv.geometry.destroy(); softVision.meshes.delete(source);
+  if (canvas?.masks?.vision) canvas.masks.vision.renderDirty = true;
+}
+
 function softVisionFor(src) {
   const st = src?.[KEY];
   return !!(st?.on && st.rt && !st.rt.destroyed && st.rect && st.detectShape?.points?.length >= 6 && !src.data?.vision && !src.isPreview && src.active !== false);

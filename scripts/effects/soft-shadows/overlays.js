@@ -243,7 +243,7 @@ function drawViz() {
 /* -------------------------------------------- */
 
 /** Source -> sprite showing its mask (red = blocked by full walls, green = limited). */
-export const debugSprites = new Map();
+const debugSprites = new Map();
 
 export function drawDebugSprite(source) {
   let sprite = debugSprites.get(source);
@@ -284,6 +284,11 @@ export function drawDebugSprite(source) {
   const hard = st.hardShape ?? source.shape;
   if (hard?.points?.length >= 6) g.lineStyle(w, 0xffd400, 0.9).drawPolygon(hard.points);
   if (st.detectShape?.points?.length >= 6) g.lineStyle(w, 0x00e5ff, 0.9).drawPolygon(st.detectShape.points);
+}
+
+export function dropDebugSprite(source) {
+  const sprite = debugSprites.get(source);
+  if (sprite) { sprite.destroy(); debugSprites.delete(source); }
 }
 
 export function clearDebugSprites() {

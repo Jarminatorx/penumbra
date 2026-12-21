@@ -8,10 +8,8 @@ import { quality } from "../../host/quality.js";
 import { everyFrame, frameBudget, later } from "../../host/schedule.js";
 import { shouldSoften } from "./config.js";
 import { applyMaskUniforms, setEnabled } from "./mask-shader.js";
-import { debugSprites, drawDebugSprite } from "./overlays.js";
 import { softSpec, viewStale } from "./spec.js";
 import { KEY, debug, log, logOnce, perf, recordTiming } from "./state.js";
-import { softVision } from "./vision.js";
 import {
   lightEdges, edgesToSegments, wallReport, edgeKey, segmentSignature, getWallCache, roomCacheFor, makeMesh, acquireDynCache, releaseDynCache
 } from "./walls.js";
@@ -216,7 +214,7 @@ export function updateMask(source) {
   // the _drawMesh wrapper hands them the mask then.
   const patched = setEnabled(source, true).replace(/^0\/0$/, "pending");
   if (!st.wantReport) recordTiming(source, st, performance.now() - t0);
-  drawDebugSprite(source);
+  emit(listeners.updated, source);
   if (debug) {
     log(`mask light=${source.sourceId} x=${x.toFixed(0)} y=${y.toFixed(0)} range=${range.toFixed(0)} bulb=${bulb.toFixed(1)}`
       + ` face=${loc.face} level=${source.level?.id ?? "none"} walls=${cache.graph.edges.length} edges=${from} texels=${tw}x${th}${spec.hull ? " hull" : ""}`
@@ -234,6 +232,19 @@ export function updateMask(source) {
  */
 export const pendingDraws = new Set();
 let draws = null;
+
+const listeners = { updated: new Set(), drawn: new Set(), released: new Set() };
+const subscribe = set => listener => { set.add(listener); return () => { set.delete(listener); }; };
+function emit(set, ...args) {
+  for (const listener of set) listener(...args);
+}
+
+/** `listener(source)` after a light's mask is brought up to date, whether or not a draw was queued for it. */
+export const onMaskUpdated = subscribe(listeners.updated);
+/** `listener(source, { texture, rect })` after a light's mask is drawn: its texture and the rect it now covers, scene px. */
+export const onMaskDrawn = subscribe(listeners.drawn);
+/** `listener(source)` as a light gives its mask up, before the texture goes. */
+export const onMaskReleased = subscribe(listeners.released);
 
 export function installMaskDraws() {
   draws = everyFrame("draw", "softShadows.masks", flushDraws);
@@ -324,15 +335,7 @@ function drawMask(renderer, source) {
   st.drawnKey = job.key;
   st.drawnAt = performance.now();
   if (job.uvRect && (!st.uvRect || st.uvRect.some((v, i) => v !== job.uvRect[i]))) { st.uvRect = job.uvRect; applyMaskUniforms(source); }
-  // Its soft vision edge reads this mask (0.50.39): Foundry's vision drawn again on the next frame.
-  // 0.50.41: and its mesh reads the mask where it now lies (a view-following mask moves on a pan or zoom: with the
-  // old rect the soft vision edge was drawn offset until Foundry next redrew its vision).
-  const sv = softVision.meshes.get(source);
-  if (sv && !sv.mesh.destroyed) {
-    const u = sv.mesh.shader.uniforms;
-    u.uMask = st.rt; u.uRect = job.rect;
-    if (canvas?.masks?.vision) canvas.masks.vision.renderDirty = true;
-  }
+  emit(listeners.drawn, source, { texture: st.rt, rect: job.rect });
   perf.draws++;
 }
 
@@ -422,8 +425,7 @@ export function sweepHandover(all = false) {
 
 export function releaseMask(source) {
   setEnabled(source, false);
-  const sv = softVision.meshes.get(source);
-  if (sv) { sv.mesh.destroy(); sv.geometry.destroy(); softVision.meshes.delete(source); if (canvas?.masks?.vision) canvas.masks.vision.renderDirty = true; }
+  emit(listeners.released, source);
   const st = source[KEY];
   if (st?.rt && !handMaskOver(source, st)) st.rt.destroy(true);
   if (st) st.rt = null;
@@ -435,6 +437,4 @@ export function releaseMask(source) {
   if (st?.rooms) { st.rooms.users--; st.rooms = null; }
   if (st?.hull) { st.hull.mesh?.destroy(); st.hull.geometry?.destroy(); st.hull = null; }
   pendingDraws.delete(source);
-  const sprite = debugSprites.get(source);
-  if (sprite) { sprite.destroy(); debugSprites.delete(source); }
 }

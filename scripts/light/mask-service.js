@@ -19,7 +19,13 @@ const FALLBACK = Object.freeze({
    * px, darkness the light's shadow darkness. A shader decodes a texel with MASK_DECODE_GLSL (core/soft-geometry.js).
    * Null when the source has no mask.
    */
-  maskOf: () => null
+  maskOf: () => null,
+  /**
+   * Calls `listener(source)` each time the source's mask has been drawn, which happens in the schedule's draw slot;
+   * maskOf then gives what was drawn. Returns a function that ends the subscription. With no feature started no mask
+   * is drawn and the listener is never called, so an effect subscribes after the features have started.
+   */
+  onMaskDrawn: () => () => {}
 });
 
 let provider = null;
@@ -37,7 +43,7 @@ export function provideMaskService(service) {
   return () => { if (provider === service) provider = null; };
 }
 
-/** The provider, or the fallback: hard shadows, no bulb, no Shadow Tint, no lit test, no mask. */
+/** The provider, or the fallback: hard shadows, no bulb, no Shadow Tint, no lit test, no mask, no draw to hear of. */
 export const maskService = () => provider ?? FALLBACK;
 
 const shadeSources = new Map();
