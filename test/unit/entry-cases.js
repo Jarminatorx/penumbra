@@ -4,7 +4,7 @@
 //   off: spot and directional switched off for the world
 //   libwrapper: a strict libWrapper stand-in, which refuses a second wrapper from the same package on the same method
 //   broken: Directional throws while starting; the GM must hear about it
-import { beforeAll, describe, expect, test } from "vitest";
+import { beforeAll, describe, expect, test, vi } from "vitest";
 
 export function entryTests(mode = "on") {
   const OFF = mode === "off", LIBWRAPPER = mode === "libwrapper", BROKEN = mode === "broken";
@@ -12,11 +12,21 @@ export function entryTests(mode = "on") {
   const hooks = {}, listeners = {};
   /** The file under scripts/ that is registering a hook listener. */
   const registrant = () => /\/scripts\/([\w\-/.]+\.js)/.exec(new Error().stack.split("\n").slice(2).find(l => l.includes("/scripts/")) ?? "")?.[1] ?? "unknown";
+  /** The files under scripts/ on the way to a call, innermost first, up to the file that starts the parts. */
+  const callers = () => {
+    const files = new Error().stack.split("\n").slice(2).map(l => /\/scripts\/([\w\-/.]+\.js)/.exec(l)?.[1]).filter(Boolean);
+    const upTo = files.findIndex(file => STARTERS.includes(file));
+    return [...new Set(upTo < 0 ? files : files.slice(0, upTo))].join(" < ");
+  };
+  const STARTERS = ["penumbra.js"];
+  const wraps = {};
   const registered = {}, keybindings = {}, warnings = [], errorsShown = [], errors = [], infos = [], lwRegistered = [];
   const stored = OFF ? { "penumbra.spot.enabled": false, "penumbra.directional.enabled": false, "penumbra.bounce.enabled": false } : {};
   const mod = { id: "penumbra", active: true, version: "test" };
   class PointLightSource { _createShapes() {} _configureShaders() { return {}; } _updateGeometry() {} _drawMesh() {} _updateCommonUniforms() {} initialize() {} destroy() {} }
-  class AmbientLight { _onDragLeftMove(e) { this.dragged = canvas.grid.getSnappedPoint({ x: e.x, y: e.y }, { mode: 3 }); } _onDragLeftDrop() {} initializeLightSource() {} _getLightSourceData() { const d = this.document ?? {}; return { x: d.x, y: d.y, bright: 20, dim: 40 }; } _isLightSourceDisabled() { return false; } }
+  class AmbientLight { _onDragLeftMove(e) { this.dragged = canvas.grid.getSnappedPoint({ x: e.x, y: e.y }, { mode: 3 }); } _onDragLeftDrop() {} initializeLightSource() {} _getLightSourceData() { const d = this.document ?? {}; return { x: d.x, y: d.y, bright: 20, dim: 40 }; } _isLightSourceDisabled() { return false; } _refreshField() {} _getTooltipText() { return ""; } }
+  class EffectsCanvasGroup { testInsideLight() { return false; } }
+  class CanvasVisibility { refresh() {} refreshVisibility() {} }
   class LightingLayer { getSnappedPoint(p) { return { x: Math.round(p.x / 50) * 50, y: Math.round(p.y / 50) * 50, core: true }; } }
   const original = { pls: PointLightSource.prototype.initialize, al: AmbientLight.prototype.initializeLightSource };
 
@@ -42,7 +52,7 @@ export function entryTests(mode = "on") {
     globalThis.CONST = { KEYBINDING_PRECEDENCE: { PRIORITY: 0 }, GRID_SNAPPING_MODES: { CENTER: 1, EDGE_MIDPOINT: 2, VERTEX: 65520 } };
     Math.clamp = (v, a, b) => Math.min(Math.max(v, a), b); Math.toRadians = d => d * Math.PI / 180;
     globalThis.canvas = { scene: { lights: { get: () => null } }, level: null, dimensions: { size: 100, distance: 5, distancePixels: 20, sceneRect: { x: 0, y: 0, width: 1000, height: 1000, right: 1000, bottom: 1000 }, rect: { x: -500, y: -500, width: 2000, height: 2000, right: 1500, bottom: 1500 } } };
-    globalThis.foundry = { canvas: { sources: { PointLightSource }, placeables: { AmbientLight }, groups: {}, layers: { LightingLayer } }, utils: { hasProperty: () => false } };
+    globalThis.foundry = { canvas: { sources: { PointLightSource }, placeables: { AmbientLight }, groups: { EffectsCanvasGroup, CanvasVisibility }, layers: { LightingLayer } }, utils: { hasProperty: () => false } };
     if (LIBWRAPPER) {
       globalThis.libWrapper = {
         register(pkg, target, fn) {
@@ -58,6 +68,10 @@ export function entryTests(mode = "on") {
     const origError = console.error, origInfo = console.info;
     console.info = (...a) => infos.push(a.join(" "));
     console.error = (...a) => { errors.push(a.map(String).join(" ")); };
+    vi.doMock("../../scripts/host/wrap.js", async importOriginal => {
+      const real = await importOriginal();
+      return { ...real, wrapPath: (path, ...rest) => { const found = real.wrapPath(path, ...rest); if (found) (wraps[path] ??= []).push(callers()); return found; } };
+    });
     try {
       await import("../../scripts/penumbra.js");
       await Hooks.callAll("init");
@@ -234,6 +248,18 @@ export function entryTests(mode = "on") {
     test("the files that listen for a drawn canvas, in the order they are called", () => {
       expect(listeners.canvasReady ?? []).toMatchSnapshot();
     });
+    // docs/architecture.md, step 12: the orders that follow from the order the parts start in.
+    test("the handlers on each wrapped method, outermost first, by the file that adds each", () => {
+      expect(Object.fromEntries(Object.keys(wraps).sort().map(path => [path, wraps[path]]))).toMatchSnapshot();
+    });
+    test("the work in each slot of a frame, in the order it runs", async () => {
+      const { scheduleReport } = await import("../../scripts/host/schedule.js");
+      expect(Object.fromEntries(Object.entries(scheduleReport().slots).map(([slot, { tasks }]) => [slot, tasks.map(task => task.id)]))).toMatchSnapshot();
+    });
+    test("the files that listen to every other hook, in the order they are called", () => {
+      const others = Object.keys(listeners).filter(n => n !== "canvasReady" && listeners[n].some(file => !["host/light-events.js", "host/lifetime.js"].includes(file)));
+      expect(Object.fromEntries(others.sort().map(hook => [hook, listeners[hook]]))).toMatchSnapshot();
+    });
     test("light-sheet hooks: the panel and the Volumetrics tab", () => {
       expect(hooks.renderAmbientLightConfig).toHaveLength(2);
     });
@@ -269,6 +295,9 @@ export function entryTests(mode = "on") {
     });
     test("no failure notification when everything that's on started", () => {
       expect(errorsShown).toEqual([]);
+    });
+    test("the names the API holds", () => {
+      expect(Object.keys(api).sort()).toMatchSnapshot();
     });
     test("api: migrate, softShadows, volumes", () => {
       expect(api.migrate).toBeTypeOf("function");

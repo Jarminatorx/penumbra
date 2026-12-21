@@ -1,5 +1,27 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`ready > the names the API holds 1`] = `
+[
+  "bounce",
+  "debugDrag",
+  "directional",
+  "filterLevel",
+  "follow",
+  "handlesMovingEdges",
+  "lightAppears",
+  "live",
+  "macros",
+  "migrate",
+  "motion",
+  "perf",
+  "presets",
+  "softShadows",
+  "spot",
+  "status",
+  "volumes",
+]
+`;
+
 exports[`settings and hooks > the files that listen for a drawn canvas, in the order they are called 1`] = `
 [
   "exposure.js",
@@ -12,6 +34,198 @@ exports[`settings and hooks > the files that listen for a drawn canvas, in the o
   "effects/bounce/index.js",
   "motion.js",
 ]
+`;
+
+exports[`settings and hooks > the files that listen to every other hook, in the order they are called 1`] = `
+{
+  "activateCanvasLayer": [
+    "effects/soft-shadows/index.js",
+  ],
+  "activateLightingLayer": [
+    "effects/soft-shadows/index.js",
+  ],
+  "canvasPan": [
+    "effects/soft-shadows/index.js",
+  ],
+  "clientSettingChanged": [
+    "effects/bounce/index.js",
+    "penumbra.js",
+  ],
+  "closeAmbientLightConfig": [
+    "effects/soft-shadows/index.js",
+    "volumes.js",
+    "ui/light-config.js",
+  ],
+  "closeSceneConfig": [
+    "ui/scene-config.js",
+  ],
+  "closeSettingsConfig": [
+    "effects/soft-shadows/index.js",
+    "host/settings.js",
+    "ui/light-config.js",
+  ],
+  "closeTokenConfig": [
+    "effects/soft-shadows/index.js",
+  ],
+  "deactivateLightingLayer": [
+    "effects/soft-shadows/index.js",
+  ],
+  "getSceneControlButtons": [
+    "ui/scene-controls.js",
+    "ui/scene-controls.js",
+  ],
+  "lightingRefresh": [
+    "effects/soft-shadows/index.js",
+    "exposure.js",
+    "effects/soft-shadows/index.js",
+    "effects/soft-shadows/index.js",
+    "volumes.js",
+    "effects/bounce/index.js",
+  ],
+  "penumbraDebug": [
+    "effects/soft-shadows/index.js",
+    "spot.js",
+    "directional.js",
+    "volumes.js",
+    "effects/bounce/index.js",
+  ],
+  "penumbraFollowMoved": [
+    "spot.js",
+  ],
+  "penumbraLightBlend": [
+    "effects/soft-shadows/index.js",
+  ],
+  "penumbraLive": [
+    "volumes.js",
+  ],
+  "penumbraLiveColors": [
+    "ui/live-colors.js",
+  ],
+  "penumbraQuality": [
+    "effects/soft-shadows/index.js",
+    "volumes.js",
+  ],
+  "penumbraSettingsPreview": [
+    "effects/soft-shadows/index.js",
+    "volumes.js",
+    "effects/bounce/index.js",
+  ],
+  "penumbraSheetPreview": [
+    "volumes.js",
+    "volumes.js",
+  ],
+  "penumbraVisualize": [
+    "effects/soft-shadows/index.js",
+    "spot.js",
+    "directional.js",
+  ],
+  "renderAmbientLightConfig": [
+    "ui/sections/volumes.js",
+    "ui/light-config.js",
+  ],
+  "renderSceneConfig": [
+    "ui/scene-config.js",
+  ],
+  "renderSettingsConfig": [
+    "effects/soft-shadows/index.js",
+    "host/settings.js",
+    "ui/perf-panel.js",
+    "ui/light-config.js",
+  ],
+  "renderTokenConfig": [
+    "ui/sections/soft-shadows.js",
+  ],
+  "sightRefresh": [
+    "volumes.js",
+    "effects/bounce/index.js",
+  ],
+  "slowDoors.edgesChanged": [
+    "host/edge-clock.js",
+  ],
+  "updateScene": [
+    "volumes.js",
+    "effects/bounce/index.js",
+  ],
+  "updateSetting": [
+    "effects/bounce/index.js",
+  ],
+  "updateWorldTime": [
+    "directional.js",
+  ],
+  "wallProfile.defaultWallHeightChanged": [
+    "host/heights.js",
+    "host/heights.js",
+  ],
+}
+`;
+
+exports[`settings and hooks > the handlers on each wrapped method, outermost first, by the file that adds each 1`] = `
+{
+  "foundry.canvas.groups.CanvasVisibility.prototype.refresh": [
+    "effects/soft-shadows/vision.js < effects/soft-shadows/index.js",
+  ],
+  "foundry.canvas.groups.CanvasVisibility.prototype.refreshVisibility": [
+    "effects/soft-shadows/vision.js < effects/soft-shadows/index.js",
+  ],
+  "foundry.canvas.groups.EffectsCanvasGroup.prototype.testInsideLight": [
+    "effects/soft-shadows/detection.js < effects/soft-shadows/index.js",
+    "effects/bounce/rules.js < effects/bounce/index.js",
+  ],
+  "foundry.canvas.layers.LightingLayer.prototype.getSnappedPoint": [
+    "ui/light-config.js",
+  ],
+  "foundry.canvas.placeables.AmbientLight.prototype._getLightSourceData": [
+    "light/kinds/base.js < spot.js",
+    "light/kinds/base.js < directional.js",
+    "elevated.js",
+    "brightness-off.js",
+    "motion.js",
+  ],
+  "foundry.canvas.placeables.AmbientLight.prototype._getTooltipText": [
+    "directional.js",
+  ],
+  "foundry.canvas.placeables.AmbientLight.prototype._isLightSourceDisabled": [
+    "spot.js",
+  ],
+  "foundry.canvas.placeables.AmbientLight.prototype._onDragLeftDrop": [
+    "ui/light-config.js",
+  ],
+  "foundry.canvas.placeables.AmbientLight.prototype._onDragLeftMove": [
+    "ui/light-config.js",
+  ],
+  "foundry.canvas.placeables.AmbientLight.prototype._refreshField": [
+    "effects/soft-shadows/overlays.js < effects/soft-shadows/index.js",
+  ],
+  "foundry.canvas.placeables.AmbientLight.prototype.initializeLightSource": [
+    "light/kinds/base.js < spot.js",
+    "light/kinds/base.js < directional.js",
+    "effects/bounce/index.js",
+  ],
+  "foundry.canvas.sources.PointLightSource.prototype._configureShaders": [
+    "effects/soft-shadows/index.js",
+    "gobo.js",
+  ],
+  "foundry.canvas.sources.PointLightSource.prototype._createShapes": [
+    "light/shape-finish.js",
+  ],
+  "foundry.canvas.sources.PointLightSource.prototype._drawMesh": [
+    "effects/soft-shadows/index.js",
+    "gobo.js",
+  ],
+  "foundry.canvas.sources.PointLightSource.prototype._updateCommonUniforms": [
+    "effects/soft-shadows/index.js",
+    "gobo.js",
+  ],
+  "foundry.canvas.sources.PointLightSource.prototype._updateGeometry": [
+    "effects/soft-shadows/index.js",
+  ],
+  "foundry.canvas.sources.PointLightSource.prototype.destroy": [
+    "effects/soft-shadows/index.js",
+  ],
+  "foundry.canvas.sources.PointLightSource.prototype.initialize": [
+    "effects/soft-shadows/index.js",
+  ],
+}
 `;
 
 exports[`settings and hooks > the subscribers that hear of a change in a scene off the canvas: each keeps documents right 1`] = `
@@ -117,6 +331,26 @@ exports[`settings and hooks > the subscribers to each light, token and wall chan
   ],
   "updateWall": [
     "edgeClock.walls",
+  ],
+}
+`;
+
+exports[`settings and hooks > the work in each slot of a frame, in the order it runs 1`] = `
+{
+  "draw": [
+    "softShadows.masks",
+    "exposure.place",
+    "bounce.lifts",
+    "lightIcons.dragCopies",
+  ],
+  "early": [],
+  "end": [],
+  "update": [
+    "spot.sweep",
+    "directional.orbit",
+    "volumes.air",
+    "motion.lights",
+    "gobo.animate",
   ],
 }
 `;
