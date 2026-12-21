@@ -10,7 +10,7 @@ import { SCENES, compileScenes } from './compile.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const FOUNDRY_TEST = process.env.FOUNDRY_TEST ?? join(ROOT, 'node_modules', 'foundry-test');
-const MACROS = ['test/scenes/lights-and-shadows-check-macro.js', 'test/scenes/bounce-check-macro.js', 'test/scenes/volumetrics-check-macro.js', 'test/scenes/judgment-calls-check-macro.js'];
+const MACROS = ['test/scenes/lights-and-shadows-check-macro.js', 'test/scenes/bounce-check-macro.js', 'test/scenes/volumetrics-check-macro.js', 'test/scenes/judgment-calls-check-macro.js', 'test/scenes/stress-check-macro.js'];
 const PANEL = join(ROOT, 'checks', 'panel');
 const PACKS = join(ROOT, 'packs');
 const PACK = join(PACKS, 'check-scenes');

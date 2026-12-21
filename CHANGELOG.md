@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **A speed test that ships with Penumbra.** Penumbra Test Scenes gains Stress: 3000 walls, six lights and 13 tokens, laid out as in Jar's stress scene and the same in every copy. One button times drawing, light rebuilds, a sliding token and a selected token, and shows each figure beside the last run's with what passed and what failed.
+- **The performance panel lists the tests.** A list of speed tests and developer scenes, with an Open button, takes the place of Open tests and its dialog.
 - **Jar's 0.53.9 to 0.53.17, the speed work for big scenes, brought in by hand.** On a scene of 3000 walls, in headless Chromium: a lamp's rebuild takes 2.2 ms where it took 5.8, a light that sees every wall 3.1 ms where it took 11.7, the ground a lamp lights for Bounce 7.6 ms where it took 52, and filling the grid from a directional light's lit area 4.4 ms where it took 17. The picture is the same.
 - **A spotlight's bounce ends at twice its radius** and fades from one and a half times it (Jar's 0.53.12). It used to run on through the whole open area.
 - Bounce's shader leaves a point past a lamp's radius, or past a fade's end, before it reads a texture (Jar's 0.53.12).

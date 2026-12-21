@@ -106,14 +106,23 @@ function tableHtml({ head, rows, ...title }) {
   return `<table><thead><tr><th>${heading(title)}</th>${head.map(cell => tipped("th", cell)).join("")}</tr></thead><tbody>${rows.map(row).join("")}</tbody></table>`;
 }
 
-function viewHtml({ stats, softShadows, times, limits, failures }, extraButtons) {
+/** What other code added: a list to choose from with its button, or a button alone. */
+function extraHtml({ text, tip, label, groups }, i) {
+  const press = disabled => `<button type="button" data-action="extra" data-index="${i}" data-tooltip-text="${escapeHtml(tip)}"${disabled ? " disabled" : ""}>${escapeHtml(text)}</button>`;
+  if (!groups) return press(false);
+  const option = ({ value, text: name }) => `<option value="${escapeHtml(value)}">${escapeHtml(name)}</option>`;
+  const list = groups.map(group => `<optgroup label="${escapeHtml(group.label)}">${group.options.map(option).join("")}</optgroup>`).join("");
+  return `<div class="picker"><label>${escapeHtml(label)} <select data-index="${i}">${list}</select></label>${press(!groups.length)}</div>`;
+}
+
+function viewHtml({ stats, softShadows, times, limits, failures }, extras) {
   const pair = ({ value, unit, warn, ...label }) => `<div ${mark("warn", warn)}>${tipped("dt", label)}<dd>${escapeHtml(value)}${unit ? ` <small>${unit}</small>` : ""}</dd></div>`;
   const { state } = softShadows;
   return `<dl class="stats">${stats.map(pair).join("")}</dl>`
     + `<section><h3><span>${heading(softShadows)}</span><span ${mark("warn", state.warn)}>${tipped("span", state)}</span></h3><dl class="facts">${softShadows.items.map(pair).join("")}</dl></section>`
     + `${tableHtml(times)}<dl class="facts">${limits.map(pair).join("")}</dl>`
+    + extras.map(extraHtml).join("")
     + `<footer><span ${mark("warn", failures.warn)}>${tipped("span", failures)}</span>`
-    + extraButtons.map(({ text, tip }, i) => `<button type="button" data-action="extra" data-index="${i}" data-tooltip-text="${escapeHtml(tip)}">${escapeHtml(text)}</button>`).join("")
     + `<button type="button" data-action="copy">${escapeHtml(L("Copy"))}</button></footer>`;
 }
 
@@ -123,6 +132,7 @@ function updateNode(old, fresh) {
   if (old.nodeName !== fresh.nodeName || old.childNodes.length !== fresh.childNodes.length) return old.replaceWith(fresh);
   if (old.nodeType === Node.TEXT_NODE) { old.data = fresh.data; return; }
   for (const { name, value } of fresh.attributes) old.setAttribute(name, value);
+  if (!fresh.hasAttribute("disabled")) old.removeAttribute("disabled");
   const next = [...fresh.childNodes];
   [...old.childNodes].forEach((child, i) => updateNode(child, next[i]));
 }
@@ -150,7 +160,11 @@ function init(host) {
   });
 }
 
-/** Buttons other code adds to the panel: a "penumbraPerfButtons" listener pushes `{ text, tip, onClick }`. */
+/**
+ * Buttons other code adds to the panel: a "penumbraPerfButtons" listener pushes `{ text, tip, onClick }`. With a `label`
+ * and `groups` (`[{ label, options: [{ value, text }] }]`) the button gets a list, and onClick the value chosen. The
+ * groups may be filled in later: the panel reads them each time it draws.
+ */
 function addedButtons() {
   const buttons = [];
   Hooks.callAll("penumbraPerfButtons", buttons);
@@ -169,7 +183,10 @@ export function openPerfPanel() {
       position: { width: 420, height: "auto" },
       actions: {
         copy() { game.clipboard.copyPlainText(JSON.stringify(this.reading, null, 2)); ui.notifications.info(L("Copied")); },
-        extra(event, target) { return this.extraButtons[Number(target.dataset.index)].onClick(); }
+        extra(event, target) {
+          const { index } = target.dataset;
+          return this.extraButtons[Number(index)].onClick(this.element.querySelector(`select[data-index="${index}"]`)?.value);
+        }
       }
     };
 

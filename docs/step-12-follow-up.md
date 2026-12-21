@@ -47,8 +47,27 @@ Steps 10, 11 and 12 acted on none of these.
 
 ## Measurement
 
-23. **The flags phase of the frame cost reads higher after step 12.** Mean ms, three runs each. Before (`a3d3a89`, load average 1 to 11): rest 5.29 to 5.33, pan 5.96 to 6.02, zoom 6.96 to 7.00, flags 11.75 to 11.80. After, six runs (load 5 to 14): rest 5.25 to 5.53, pan 5.93 to 6.16, zoom 6.97 to 6.99, flags 12.40 to 13.96. Rest, pan and zoom are level. Flags is 0.6 to 2.2 ms higher, and its runs spread by 1.5 ms where the runs before spread by 0.05. I found no changed code that runs in a frame, and other sessions were loading the machine, so I cannot say whether the step costs anything there. You asked to wait for a quiet machine. Then: measure `a3d3a89`'s `scripts/` and HEAD's in turn, twice each, with `PENUMBRA_FRAME_COST=1 npx playwright test frame-cost`. That needs your leave to check out the old `scripts/` folder here for about three minutes. If flags still reads higher, the suspects are Exposure's listeners, which now run after Soft Shadows', and the order of the parts' `canvasReady` listeners.
-24. **Step 11 added no frame cost.** `e843c8d`, measured in the same hour as `a3d3a89` at a load of 9 to 16: rest 5.32 to 5.45, pan 6.01 to 6.07, zoom 6.93 to 6.99, flags 11.99 to 12.19. Step 11's item 15 is settled. Step 10's measure is still owed: its two commits in turn on a quiet machine.
+23. **The flags phase of the frame cost reads higher after step 12.** Mean ms, three runs each. Before (`a3d3a89`, load average 1 to 11): rest 5.29 to 5.33, pan 5.96 to 6.02, zoom 6.96 to 7.00, flags 11.75 to 11.80. After, six runs (load 5 to 14): rest 5.25 to 5.53, pan 5.93 to 6.16, zoom 6.97 to 6.99, flags 12.40 to 13.96. Rest, pan and zoom are level. Flags is 0.6 to 2.2 ms higher, and its runs spread by 1.5 ms where the runs before spread by 0.05. I found no changed code that runs in a frame, and other sessions were loading the machine, so I cannot say whether the step costs anything there. Run A below settles it. If flags still reads higher, the suspects are Exposure's listeners, which now run after Soft Shadows', and the order of the parts' `canvasReady` listeners.
+24. **Step 11 added no frame cost.** `e843c8d`, measured in the same hour as `a3d3a89` at a load of 9 to 16: rest 5.32 to 5.45, pan 6.01 to 6.07, zoom 6.93 to 6.99, flags 11.99 to 12.19. Step 11's item 15 is settled. Step 10's measure is run B below.
+28. **Wall Profile rebuilds every light when the viewer's height changes.** Selecting a token, or changing its elevation, asks Foundry to rebuild every light, and 16 ms later rebuilds every light and token light again (`refreshPerception("all")` in `../wall-profile/scripts/vision/sight-wrappers.js`). Only lights with Advanced Lighting off follow the viewer. Jar's 0.53.9 and 0.53.10 fixed the same fault in Wall Height, and selecting a token on the "EWH Stress 3000" scene went from 869 ms of work to about 120. Those are Jar's figures, timed live on Jar's machine (`NOTES.md` in upstream 0.53.9 and 0.53.10); nobody has timed Wall Profile. Run E below does. Recommendation: rebuild once, and only the lights that follow the viewer. The change belongs in Wall Profile.
+
+### Runs waiting for a quiet machine
+
+Do these in one sitting, with no other session working and the load average under 3. Take each before and after in turn, twice each, so a change in load shows. Runs A to C check out an old `scripts/` folder here for a few minutes, which needs your leave.
+
+| Run | Question | Before | After | How |
+|---|---|---|---|---|
+| A | Did step 12 slow the flags phase? (item 23) | `a3d3a89` | `563bb2b` | `PENUMBRA_FRAME_COST=1 npx playwright test frame-cost` |
+| B | Did step 10 slow panning by 0.2 ms? | `b43c50f` | `e142488` | the same |
+| C | What do Jar's 0.53.9 to 0.53.17, as ported, save on a whole frame? | `563bb2b` | `2c63cfa` | the same, then `npx playwright test stress` |
+| D | What does pacing a sliding token's sight save at 60 frames a second? | | | `npx playwright test stress`: "Saved, a frame" |
+| E | What does selecting a token cost with Wall Profile, and what does the fix save? (item 28) | Wall Profile now | Wall Profile with the fix | `npx playwright test stress`: the "Selected" figures |
+
+Every run is ready. For C's before, `checks/` and `test/` stay as they are and only `scripts/` goes back. The same figures show in Foundry from the performance panel: choose Stress and press Open.
+
+**The stress scene** (`test/scenes/stress-check-macro.js`) follows Jar's "EWH Stress 3000" macro from a fixed seed, so every copy is the same. Jar's notes mention a directional light and at least three lamps, added by hand, and give no positions; ours has a directional light, three lamps and a spotlight with its target. Our figures compare with one another and only roughly with Jar's.
+
+**First figures**, 2026-12-22, on a loaded machine, so only a rough guide: all six lights rebuilt 94 ms; a sliding token's sight 9.5 ms each time, 29 times a second at 58 frames a second, which saves about 4.7 ms a frame; a token selected rebuilds each light twice, 68 ms.
 
 ## Tests
 

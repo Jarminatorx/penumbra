@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { buildScene, test, expect } from 'foundry-test';
 
 const IMPORTED = 'Imported checks';
-const FOLDERS = ['Penumbra – Bounce', 'Penumbra – Lights and shadows', 'Penumbra – Volumetrics', 'Penumbra – Judgment Calls', IMPORTED];
+const FOLDERS = ['Penumbra – Bounce', 'Penumbra – Lights and shadows', 'Penumbra – Volumetrics', 'Penumbra – Judgment Calls', 'Penumbra – Stress', IMPORTED];
 
 test.use({ launchOptions: { args: process.platform === 'darwin' ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : [] } });
 
@@ -82,7 +82,7 @@ test("the Bounce test's panel walks its scenes and sets each one up", async ({ g
   expect(errors).toEqual([]);
 });
 
-test('the Penumbra Test Scenes compendium holds its four tests, ready to walk', async ({ gmPage }) => {
+test('the Penumbra Test Scenes compendium holds its five tests, ready to walk', async ({ gmPage }) => {
   await gmPage.waitForFunction(() => !canvas.loading && (canvas.ready || !game.scenes.viewed));
   const imported = await gmPage.evaluate(async (name) => {
     const parent = await Folder.create({ name, type: 'Scene' });
@@ -90,7 +90,7 @@ test('the Penumbra Test Scenes compendium holds its four tests, ready to walk', 
     const spots = scenes.flatMap((s) => s.lights.filter((l) => l.flags.penumbra?.spot?.role === 'source').map((l) => s.lights.has(l.flags.penumbra.spot.targetId)));
     return { scenes: scenes.length, spots };
   }, IMPORTED);
-  expect(imported).toEqual({ scenes: 20, spots: [true, true, true, true] });
+  expect(imported).toEqual({ scenes: 21, spots: [true, true, true, true, true] });
   await gmPage.waitForFunction(() => !canvas.loading);
   await gmPage.evaluate(() => game.scenes.getName('Light at a moving door').view());
   const { panel, show } = panelOf(gmPage);
@@ -100,14 +100,23 @@ test('the Penumbra Test Scenes compendium holds its four tests, ready to walk', 
   expect(errors).toEqual([]);
 });
 
-test("the performance panel's Open tests button imports a test and opens its checks", async ({ gmPage, moduleId }) => {
+test("the performance panel's list of tests imports a test and opens its checks", async ({ gmPage, moduleId }) => {
   await gmPage.waitForFunction(() => !canvas.loading && (canvas.ready || !game.scenes.viewed));
   await gmPage.evaluate((id) => { game.modules.get(id).api.perf.open(); }, moduleId);
   const perf = gmPage.locator('#penumbra-perf');
   const choose = async () => {
-    await perf.getByRole('button', { name: 'Open tests' }).click();
-    await gmPage.locator('dialog, .dialog').getByRole('button', { name: /Penumbra – Lights and shadows/ }).click();
+    await perf.getByLabel('Tests').selectOption('Penumbra – Lights and shadows');
+    await perf.getByRole('button', { name: 'Open', exact: true }).click();
   };
+  await expect(perf.locator('.picker optgroup')).toHaveCount(2);
+  expect(await perf.locator('.picker optgroup').evaluateAll((groups) => groups.map((g) => [g.label, [...g.children].map((o) => o.text)]))).toEqual([
+    ['Speed tests', ['Stress (5 checks)']],
+    ['Developer scenes', [expect.stringMatching(/^Bounce \(/), expect.stringMatching(/^Judgment Calls \(/), expect.stringMatching(/^Lights and shadows \(/), expect.stringMatching(/^Volumetrics \(/)]],
+  ]);
+  // The panel draws itself again each second; the choice has to outlast that.
+  await perf.getByLabel('Tests').selectOption('Penumbra – Volumetrics');
+  await gmPage.waitForTimeout(1500);
+  await expect(perf.getByLabel('Tests')).toHaveValue('Penumbra – Volumetrics');
   await choose();
   const { panel, settled } = panelOf(gmPage);
   await expect(panel.locator('.window-title')).toHaveText('Penumbra – Lights and shadows', { timeout: 20_000 });

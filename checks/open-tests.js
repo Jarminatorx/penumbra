@@ -2,6 +2,7 @@ import { viewScene } from "./panel/scripts/build.js";
 import { FLAG, entriesOf, testOf, testScenes } from "./panel/scripts/steps.js";
 
 const PACK = "penumbra.check-scenes";
+const SPEED_TESTS = ["Penumbra – Stress"];
 
 /** Every guided test at hand: `[{ test, scenes, inWorld }]`. A test in the world comes before its copy in the compendium. */
 export function testsAt(worldScenes, packScenes) {
@@ -12,9 +13,25 @@ export function testsAt(worldScenes, packScenes) {
   });
 }
 
+/** The tests as the performance panel lists them: the ones that time Penumbra, then the scenes to look at. */
+export function testGroups(tests) {
+  const options = list => list.map(({ test, scenes }) => ({ value: test, text: `${test.replace(/^Penumbra – /, "")} (${entriesOf(scenes).length} checks)` }));
+  const isSpeed = ({ test }) => SPEED_TESTS.includes(test);
+  return [
+    { label: "Speed tests", options: options(tests.filter(isSpeed)) },
+    { label: "Developer scenes", options: options(tests.filter(entry => !isSpeed(entry))) }
+  ].filter(group => group.options.length);
+}
+
+/** The world's tests and the compendium's, the latter from its index: a test's scenes load when it is opened. */
+async function allTests() {
+  return testsAt(game.scenes.contents, [...await game.packs.get(PACK).getIndex({ fields: [`flags.${FLAG}`] })]);
+}
+
 async function importTest({ test, scenes }) {
+  const pack = game.packs.get(PACK), sources = await Promise.all(scenes.map(({ _id }) => pack.getDocument(_id)));
   const folder = game.folders.find(f => f.type === "Scene" && f.name === test) ?? await Folder.create({ name: test, type: "Scene" });
-  const made = await Scene.createDocuments(scenes.map(scene => ({ ...game.scenes.fromCompendium(scene), folder: folder.id })));
+  const made = await Scene.createDocuments(sources.map(scene => ({ ...game.scenes.fromCompendium(scene), folder: folder.id })));
   return testScenes(made, test);
 }
 
@@ -36,13 +53,18 @@ function clearOfChecks(perf) {
   perf?.setPosition({ left: right - perf.position.width - 16, top: 80 });
 }
 
-export async function chooseTest() {
-  const tests = testsAt(game.scenes.contents, await game.packs.get(PACK).getDocuments());
-  if (!tests.length) return ui.notifications.warn("Penumbra Test Scenes is empty. Run npm run checks in the Penumbra repo, then restart Foundry.");
-  const picked = await foundry.applications.api.DialogV2.wait({
-    window: { title: "Penumbra: tests" }, rejectClose: false,
-    content: "<p>Choose a test to step through. One that is not in this world yet is imported first.</p>",
-    buttons: tests.map(({ test, scenes }, i) => ({ action: String(i), label: `${test}: ${entriesOf(scenes).length} checks` }))
+/** The performance panel's list of tests. Its groups arrive once the compendium's index is read. */
+export function testPicker() {
+  const picker = {
+    label: "Tests", text: "Open", tip: "Open the chosen test and its checks. One that is not in this world yet is imported first.", groups: [],
+    onClick: async name => openTest((await allTests()).find(({ test }) => test === name))
+  };
+  allTests().then(tests => {
+    picker.groups = testGroups(tests);
+    if (!tests.length) ui.notifications.warn("Penumbra Test Scenes is empty. Run npm run checks in the Penumbra repo, then restart Foundry.");
+  }).catch(err => {
+    console.error("penumbra | the list of tests could not be read", err);
+    ui.notifications.error("Penumbra: the list of tests could not be read. The console has the error.");
   });
-  if (picked !== null) await openTest(tests[Number(picked)]);
+  return picker;
 }
