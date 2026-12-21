@@ -72,7 +72,7 @@
         title: "The shadow has a soft edge", did: "Opened a scene with one lamp and one pillar. The mist is off.",
         look: "The pillar's shadow, running down and to the right.",
         pass: "The shadow's two sides are blurred, and the blur gets wider further from the pillar.",
-        fail: "Either side is a crisp line, or the blur is as wide at the pillar as at the far end.",
+        fail: "Either side is an evenly soft line (the 8-pixel Foundry blur), or the blur is as wide at the pillar as at the far end.",
         setup: [...features(), update("AmbientLight", "lamp", { "flags.penumbra.volumes.enabled": false }), pan(6.8, 5.8, 1.1)]
       },
       {
@@ -84,9 +84,9 @@
       },
       {
         title: "Mist stops at the shadow's edge", did: "Switched soft shadows off for this lamp.",
-        look: "The two sides of the shadow. Each is now a narrow blur, about a twelfth of a square: Foundry softens every light's edge that much.",
-        pass: "The blur is equally narrow all along each side, and the blue haze fades out with the light.",
-        fail: "A thin blue line runs along the dark side of the blur, haze carries on past it, or a clear strip lies beside it.",
+        look: "The two sides of the shadow. Each now shows a soft line (the 8-pixel Foundry blur).",
+        pass: "The soft line is equally narrow all along each side, and the blue haze fades out with the light.",
+        fail: "A thin blue line runs along the dark side of the soft line, haze carries on past it, or a clear strip lies beside it.",
         setup: [...features(), update("AmbientLight", "lamp", { "flags.penumbra.shadows.mode": "off" }), pan(6.8, 5.8, 1.1)]
       }
     ]
