@@ -317,7 +317,7 @@ A unit test parses the imports of every file in `scripts/` and fails on a breach
 3. `core/` references no host global.
 4. Raw `flags[MODULE_ID]` access appears only in `host/flags.js`.
 5. `libWrapper` and direct prototype assignment appear only in `host/wrap.js`.
-6. The panel kit is imported only under `ui/`.
+6. The panel kit is imported only under `ui/`, apart from `fx.js`, which holds its image maths and GLSL and no UI.
 7. Wall Profile's id appears only in `host/heights.js`.
 8. No import cycles.
 9. A ticker is reached only in `host/schedule.js`.

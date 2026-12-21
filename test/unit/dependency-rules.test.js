@@ -71,7 +71,11 @@ describe('the rule checker', () => {
   });
 
   test('rule 6: the panel kit outside ui/', () => {
-    expect(breaches({ 'light/gobo.js': 'import * as fx from "../../node_modules/panel-kit/fx.js";' }).panelKit).toEqual(['light/gobo.js -> panel-kit']);
+    expect(breaches({ 'light/gobo.js': 'import { createKit } from "../../node_modules/panel-kit/kit.js";' }).panelKit).toEqual(['light/gobo.js -> panel-kit/kit.js']);
+  });
+
+  test('rule 6: fx.js, the kit\'s image maths, is free to every layer', () => {
+    expect(breaches({ 'light/gobo.js': 'import * as fx from "../../node_modules/panel-kit/fx.js";' }).panelKit).toEqual([]);
   });
 
   test("rule 7: Wall Profile's id in any file but host/heights.js, counted per file", () => {

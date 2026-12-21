@@ -7,10 +7,7 @@
   "coreGlobals": [],
   "rawFlags": {},
   "wraps": {},
-  "panelKit": [
-    "gobo.js -> panel-kit",
-    "projection.js -> panel-kit"
-  ],
+  "panelKit": [],
   "wallProfile": {},
   "cycles": [],
   "tickers": {}

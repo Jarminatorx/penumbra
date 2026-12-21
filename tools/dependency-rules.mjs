@@ -12,7 +12,7 @@ export const RULES = {
   coreGlobals: '3. core/ references no host global.',
   rawFlags: '4. Raw flags[MODULE_ID] access appears only in host/flags.js.',
   wraps: '5. libWrapper and direct prototype assignment appear only in host/wrap.js.',
-  panelKit: '6. The panel kit is imported only under ui/.',
+  panelKit: '6. The panel kit is imported only under ui/, apart from fx.js, its image maths and GLSL.',
   wallProfile: "7. Wall Profile's id appears only in host/heights.js.",
   cycles: '8. No import cycles.',
   tickers: '9. A ticker is reached only in host/schedule.js.',
@@ -160,8 +160,8 @@ function scan(source) {
 function resolve(from, specifier, known) {
   const target = specifier.startsWith('.') ? posix.normalize(posix.join(posix.dirname(from), specifier)) : `../node_modules/${specifier}`;
   if (target.startsWith('../node_modules/')) {
-    const [first, second] = target.slice('../node_modules/'.length).split('/');
-    return { external: first.startsWith('@') ? `${first}/${second}` : first };
+    const [first, second, ...rest] = target.slice('../node_modules/'.length).split('/');
+    return first.startsWith('@') ? { external: `${first}/${second}`, path: rest.join('/') } : { external: first, path: [second, ...rest].join('/') };
   }
   if (!known.has(target)) throw new Error(`scripts/${from} imports ${specifier}, which is no file under scripts/`);
   return { file: target };
@@ -194,10 +194,10 @@ function crossesParts(from, to) {
   return Boolean(part && other) && part.group === other.group && part.name !== other.name && other.name !== 'base';
 }
 
-function recordImport(breaches, file, { file: target, external }) {
+function recordImport(breaches, file, { file: target, external, path }) {
   const layer = layerOf(file);
   if (external) {
-    if (external === 'panel-kit' && layer !== 'ui') breaches.panelKit.push(`${file} -> ${external}`);
+    if (external === 'panel-kit' && layer !== 'ui' && path !== 'fx.js') breaches.panelKit.push(`${file} -> ${external}/${path}`);
     return;
   }
   const edge = `${file} -> ${target}`;
