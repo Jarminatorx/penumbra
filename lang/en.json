@@ -438,7 +438,7 @@
   "PENUMBRA.Bounce.ColourFloor": "Floor",
   "PENUMBRA.Volumes.DrawError": "Penumbra – Volumetrics hit an error while drawing. See the browser console (F12) for details.",
   "PENUMBRA.General.Quality.Name": "Quality (this client)",
-  "PENUMBRA.General.Quality.Hint": "How much work Penumbra does on this computer: soft shadow sharpness, volumetrics resolution, bounce light detail, how often bounce light and orbiting directional lights update, and how far you can zoom before a directional light's shadows are redrawn. Auto follows Foundry's Performance Mode (Core settings), so the two agree.",
+  "PENUMBRA.General.Quality.Hint": "How much work Penumbra does on this computer: soft shadow sharpness, volumetrics resolution, bounce light detail, how often bounce light and orbiting directional lights update, how far you can zoom before a directional light's shadows are redrawn, and how often a moving token's sight is updated while it slides (30 times a second at 5, down to 6 at 1). Auto follows Foundry's Performance Mode (Core settings), so the two agree.",
   "PENUMBRA.General.Quality.Short": "Detail versus speed",
   "PENUMBRA.General.Quality.Auto": "Auto (Foundry's Performance Mode)",
   "PENUMBRA.General.Quality.L1": "1 – Lowest",

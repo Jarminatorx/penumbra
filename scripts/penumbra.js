@@ -39,6 +39,7 @@ import * as brightnessOff from "./brightness-off.js";
 import * as motion from "./motion.js";
 import * as live from "./live.js";
 import { rebuildOnlyWhatFollows } from "./compat/wall-height.js";
+import * as sightPace from "./sight-pace.js";
 import * as follow from "./follow.js";
 import * as liveColors from "./live-colors.js";
 import { installPointGobos } from "./gobo.js";
@@ -68,6 +69,8 @@ Hooks.once("init", () => {
 
   registerGeneralSettings();
   lightConfig.registerSettings();
+  // 0.53.14: a sliding token's sight at Quality's pace (sight-pace.js).
+  try { sightPace.init(); } catch (err) { console.error(`${MODULE_ID} | sight pace`, err); }
   game.settings.register(MODULE_ID, "migration", {
     scope: "world", config: false, type: String, default: ""
   });
