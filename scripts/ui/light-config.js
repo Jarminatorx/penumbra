@@ -39,7 +39,7 @@
  * and hints (Penumbra's sections are still there).
  */
 
-import { MODULE_ID, lightKind, lightLabels, visualized, setVisualized, wrapPath, markInteracting, lookOnlyChange, errorOnce } from "../shared.js";
+import { MODULE_ID, lightKind, kindInForce, lightLabels, visualized, setVisualized, wrapPath, markInteracting, lookOnlyChange, errorOnce } from "../shared.js";
 import { FLAGS } from "../core/flag-schema.js";
 import { flagField, flagPrefix, readFlag } from "../host/flags.js";
 import * as softShadows from "../effects/soft-shadows/index.js";
@@ -89,15 +89,12 @@ const makeDialogCollapsibles = (app, content) => kit.compact.makeDialogCollapsib
 /* -------------------------------------------- */
 
 /**
- * What this light is, as far as the features that are on can tell: a spot
- * part counts only with Spotlights on, a directional light only with
- * Directional on; otherwise it's an ordinary ("point") light.
+ * The kind a light's sheet is laid out for: the kind in force, as the effects take it. With Spotlights off a
+ * target has no spotlight to belong to, so its sheet is an ordinary light's.
  */
 function effectiveKind(doc) {
-  const kind = lightKind(doc);
-  if ((kind === "spot" || kind === "target") && !spot.isActive()) return "point";
-  if (kind === "directional" && !directional.isActive()) return "point";
-  return kind;
+  const kind = kindInForce(doc);
+  return kind === "target" && !spot.isActive() ? "point" : kind;
 }
 
 /**

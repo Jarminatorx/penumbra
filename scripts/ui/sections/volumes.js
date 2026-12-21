@@ -2,7 +2,7 @@ import { MODULE_ID } from "../../core/ids.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { FALLOFF, normalizeVolume } from "../../core/volume-geometry.js";
 import { clearFlag, flagField, flagPrefix, writeFlag } from "../../host/flags.js";
-import { kindInForce, lightKind } from "../../host/lights.js";
+import { kindInForce } from "../../host/lights.js";
 import { OWN_ONLY, defaultLook, hasLook, lookOnly, previewLook, rawVolume, sceneLookOf, scheduleSync, sheetOpened, storedVolume, usesDefaults, volumeOf } from "../../volumes.js";
 import { kit } from "../panel.js";
 
@@ -234,7 +234,7 @@ function onRenderLightConfig(app, html) {
   const doc = app.document ?? app.object;
   const root = html instanceof HTMLElement ? html : html?.[0];
   if (!doc || !root) return;
-  const kind = lightKind(doc);
+  const kind = kindInForce(doc);
   if (kind === "target" || !game.user?.isGM) {
     root.querySelectorAll(".pv-tab, [data-tab='volumes']").forEach(el => el.remove());
     return;

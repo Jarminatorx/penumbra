@@ -13,7 +13,7 @@
  *
  * Targets Foundry v14 only.
  */
-import { MODULE_ID, lightKind, errorOnce } from "../shared.js";
+import { MODULE_ID, kindInForce, errorOnce } from "../shared.js";
 import { FLAGS } from "../core/flag-schema.js";
 import { describeLight } from "../light/descriptor.js";
 import { flagData, flagField, ownFlags, readFlag } from "../host/flags.js";
@@ -79,7 +79,7 @@ export function goboGeometry(ctl) {
 function geometryOf(d, src, fallback) {
   const cfg = goboConfig(d);
   if (!cfg) return null;
-  const kind = lightKind(d);
+  const kind = kindInForce(d);
   const kept = source => (source ? describeLight(source).goboBase : null);
   const baseOf = () => kept(src) ?? kept(fallback);
   if (kind === "spot") {

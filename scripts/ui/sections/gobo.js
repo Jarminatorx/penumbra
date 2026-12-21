@@ -1,7 +1,7 @@
 import { MODULE_ID } from "../../core/ids.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { flagField, flagPrefix, readFlag } from "../../host/flags.js";
-import { lightKind } from "../../host/lights.js";
+import { kindInForce } from "../../host/lights.js";
 import { scaleOf, tileFor } from "../../gobo.js";
 import { goboPreview, setPanelRows } from "../gobo-preview.js";
 import { kit } from "../panel.js";
@@ -119,7 +119,7 @@ const previewApi = () => { try { return goboPreview(); } catch (err) { console.e
 
 /** The preview window's side panel: the Gobo tab's rows for the light it follows (the sheet's values). */
 export function panelRows(ctl) {
-  const doc = ctl?.doc, kind = lightKind(doc);
+  const doc = ctl?.doc, kind = kindInForce(doc);
   const r = goboRows(kit.ui, kind === "target" ? "spot" : kind, { ...(readFlag(doc, FLAGS.gobo) ?? {}) });
   // 0.50.30: the sheet's own layout: Image (with Blur, Brightness, Strength), Placement, Motion.
   return `${r.imageSub}${kit.ui.sub("pn:gobo:place", L("Placement"), r.place, { cls: "pn-gobo-place" })}${r.motion}`;

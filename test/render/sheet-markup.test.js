@@ -177,6 +177,28 @@ beforeAll(async () => {
         out.goboPanel = { point: panel(lights.get("P2")), spot: panel(lights.get("S1")), target: panel(lights.get("T1")), directional: panel(lights.get("D1")) };
       }
 
+      {
+        const gobo = await at("ui/sections/gobo.js");
+        const panelNames = doc => { const box = document.createElement("div"); box.innerHTML = gobo.panelRows({ doc }); return names(box); };
+        const rerendered = async doc => {
+          const app = mkApp(doc);
+          app.render(); await tick(); await tick();
+          const tab = app.element.querySelector(".pv-tab");
+          const field = tab.querySelector('[name="flags.penumbra.volumes.brightness"]');
+          field.value = "4.5";
+          app.render(); await tick(); await tick();
+          const kept = { sameTab: app.element.querySelector(".pv-tab") === tab, value: app.element.querySelector('[name="flags.penumbra.volumes.brightness"]').value };
+          Hooks.callAll("closeAmbientLightConfig", app);
+          app.element.remove();
+          return kept;
+        };
+        const read = async () => ({ projectionRow: panelNames(lights.get("S1")).includes("flags.penumbra.gobo.projection"), volumetrics: await rerendered(lights.get("S1")) });
+        out.spotOn = await read();
+        settings.running.delete("spot");
+        try { out.spotOff = await read(); }
+        finally { settings.running.add("spot"); }
+      }
+
       // Core's own colour and range elements: the fields that use them where Foundry has them.
       for (const tag of ["color-picker", "range-picker"]) customElements.define(tag, class extends HTMLElement {});
       out.sheets["point-core-elements"] = await sheetOf(mkDoc("P6", { penumbra: structuredClone(SET) }));
@@ -191,6 +213,12 @@ const file = name => `./__snapshots__/sheet-markup/${name}`;
 
 test("no page errors", () => {
   expect(logs.filter(l => /PAGEERROR|error/i.test(l))).toEqual([]);
+});
+
+test("with Spot off, a spot-flagged light's gobo panel and Volumetrics tab are a point light's", () => {
+  const kept = { sameTab: true, value: "4.5" };
+  expect(r.spotOn).toEqual({ projectionRow: false, volumetrics: kept });
+  expect(r.spotOff).toEqual({ projectionRow: true, volumetrics: kept });
 });
 
 describe("the Ambient Light sheet", () => {

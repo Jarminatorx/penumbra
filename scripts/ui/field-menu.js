@@ -20,7 +20,7 @@
  * so the sheet's live writing, Preview and red marks work as for typing.
  */
 
-import { MODULE_ID, lightKind } from "../shared.js";
+import { MODULE_ID, lightKind, kindInForce } from "../shared.js";
 import * as presets from "./presets.js";
 import * as bounce from "../bounce.js";
 import { FLAGS } from "../core/flag-schema.js";
@@ -88,7 +88,7 @@ export function defaultFor(doc, name, el) {
     case FLAGS.gobo.key: {
       // 0.50.26: the gobo's own table and kit fx.js's (Ripple, Swirl…); Scale X / Y blank = the light's own default.
       if (key === "scaleX" || key === "scaleY") return { value: null };
-      if (key === "tile") return { value: lightKind(doc) === "spot" || lightKind(doc) === "target" ? "off" : "repeat" };   // a Flat lamp repeated before 0.50.26
+      if (key === "tile") return { value: kindInForce(doc) === "spot" || kindInForce(doc) === "target" ? "off" : "repeat" };   // a Flat lamp repeated before 0.50.26
       const table = { ...FLAGS.gobo.defaults, ...FX_DEFAULTS };
       return key in table ? { value: table[key] } : null;
     }
@@ -98,7 +98,7 @@ export function defaultFor(doc, name, el) {
 
 /** The world setting a field's value can become (string key, or { look: path } for the volumetrics look). */
 export function worldTarget(doc, name) {
-  if (name === flagField(FLAGS.shadows, "size")) return lightKind(doc) === "directional" ? "softShadows.directionalSize" : null;
+  if (name === flagField(FLAGS.shadows, "size")) return kindInForce(doc) === "directional" ? "softShadows.directionalSize" : null;
   if (name === flagField(FLAGS.shadows, "bulb")) return "softShadows.bulbSize";
   if (name === flagField(FLAGS.shadows, "darkness")) return "softShadows.shadowStrength";
   if (name === flagField(FLAGS.bounce, "strength")) return "bounce.strength";
