@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 
 const strings = JSON.parse(readFileSync(new URL("../../lang/en.json", import.meta.url), "utf8"));
@@ -9,7 +9,7 @@ globalThis.game = {
   }
 };
 
-const { perfSections } = await import("../../scripts/ui/perf-panel.js");
+const { perfView } = await import("../../scripts/ui/perf-panel.js");
 
 const frames = {
   ms: 1000, frames: 60,
@@ -25,54 +25,66 @@ const softShadows = {
   masks: { drawnPerSec: 12.34, deferredPerSec: 0, unchangedPerSec: 3, lights: 40, bytes: 48 * 2 ** 20, largest: 1920, budgetBytes: 64 * 2 ** 20, texelFactor: 1 },
   walls: { hitsPerSec: 80.04, missesPerSec: 0.5, builds: 3 }
 };
-const section = (sections, title) => sections.find(s => s.title === title);
+const values = items => Object.fromEntries(items.map(({ text, value }) => [text, value]));
+const rows = table => table.rows.map(({ text, values: cells }) => [text, ...cells]);
+const warned = items => items.filter(({ warn }) => warn).map(({ text }) => text);
 
-describe("the performance panel's sections", () => {
-  const sections = perfSections({ frames, softShadows, failures: 0 });
+describe("the performance panel", () => {
+  const view = perfView({ frames, softShadows, failures: 0 });
 
-  test("the frame: its interval, its rate against 60 fps, and Penumbra's script as a share of it", () => {
-    expect(section(sections, "Frame").rows).toEqual([
-      ["Frame interval", "16.70 ms mean, 18.25 ms 95th, 33.40 ms worst"],
-      ["Frame rate", "60 fps (60 fps is 16.7 ms a frame)"],
-      ["Frame cost", "8.34 ms mean, 9.60 ms 95th, 21.50 ms worst"],
-      ["Against the budget", "50% of 16.7 ms; 1 of 60 frames over"],
-      ["Penumbra's script", "3.50 ms a frame, 21% of the interval"]
+  test("the headline: rate, the share of the 60 fps budget used, Penumbra's share of it, frames over it", () => {
+    expect(values(view.stats)).toEqual({ fps: "60", "budget used": "50%", "by Penumbra": "21%", "frames over": "1 / 60" });
+    expect(warned(view.stats)).toEqual(["frames over"]);
+  });
+  test("a mean frame over the budget is marked", () => {
+    const slow = { ...frames, cost: { ...frames.cost, mean: 20 } };
+    expect(warned(perfView({ frames: slow, softShadows, failures: 0 }).stats)).toEqual(["budget used", "frames over"]);
+  });
+  test("the times: the whole frame, Penumbra's part, then its pieces by plain name, costliest first", () => {
+    expect(rows(view.times)).toEqual([
+      ["Between frames", "16.70", "33.40"], ["Whole frame", "8.34", "21.50"], ["Penumbra's part", "3.50", ""],
+      ["Soft shadows", "2.50", "6.10"], ["Volumetric air", "0.80", "1.90"], ["Bounce, new plan", "0.20", "12.00"]
     ]);
+    expect(view.times.rows.at(-1)).toMatchObject({ part: true, tip: "Done 1× in the last second, 12.00 ms each time. In the code: bounce.plan." });
   });
-  test("the work, costliest first, with its slot where it has one", () => {
-    expect(section(sections, "Penumbra's work in a frame").rows).toEqual([
-      ["softShadows.masks (draw)", "2.50", "2.50", "6.10", "60"],
-      ["volumes.air (update)", "0.80", "0.80", "1.90", "60"],
-      ["bounce.plan", "0.20", "12.00", "12.00", "1"]
-    ]);
+  test("work that costs next to nothing keeps one order from second to second", () => {
+    const order = (air, masks) => perfView({ frames: { ...frames, work: [{ ...frames.work[0], msPerFrame: air }, { ...frames.work[1], msPerFrame: masks }] }, softShadows: null, failures: 0 })
+      .times.rows.slice(3).map(({ text }) => text);
+    expect(order(0.01, 0.03)).toEqual(["Soft shadows", "Volumetric air"]);
+    expect(order(0.03, 0.01)).toEqual(["Soft shadows", "Volumetric air"]);
   });
-  test("the masks: draws, draws put off, texture memory and the wall caches", () => {
-    expect(section(sections, "Soft shadow masks").rows).toEqual([
-      ["Masks drawn", "12.3 a second"],
-      ["Draws put off to the next frame", "0 a second"],
-      ["Mask textures", "48.0 MB of a 64.0 MB budget, for 40 lights, the largest 1920 px a side"],
-      ["Mask density", "As Quality sets it"],
-      ["Wall caches", "80.0 hits and 0.5 misses a second, 3 built"]
-    ]);
+  test("every piece of scheduled work has a plain name", () => {
+    const scripts = new URL("../../scripts/", import.meta.url);
+    const source = readdirSync(scripts, { recursive: true }).filter(f => f.endsWith(".js") && !f.endsWith("schedule.js")).map(f => readFileSync(new URL(f, scripts), "utf8")).join("\n");
+    const ids = [...source.matchAll(/\b(?:everyFrame\("\w+", |nextFrame\(|later\()"([\w.]+)"/g)].map(([, id]) => id);
+    expect(ids.length).toBeGreaterThan(15);
+    expect(ids.filter(id => !strings[`PENUMBRA.Perf.Work.${id}`])).toEqual([]);
   });
-  test("masks over the budget show the factor their texels grew by", () => {
-    const over = { ...softShadows, masks: { ...softShadows.masks, texelFactor: 1.414 } };
-    expect(section(perfSections({ frames, softShadows: over, failures: 0 }), "Soft shadow masks").rows[3]).toEqual(["Mask density", "Texels 1.41× larger, to fit the budget"]);
+  test("the masks: memory, detail, lights, draws and the wall cache's hits", () => {
+    expect(values(view.facts.items)).toEqual({ Memory: "48 / 64 MB", Detail: "Full", Lights: "40", Largest: "1920 px", Drawn: "12.3 /s", "Cache hits": "99%" });
+    expect(warned(view.facts.items)).toEqual([]);
   });
-  test("no failures reads None; some give the count and where to look", () => {
-    expect(section(sections, "Failures").rows).toEqual([["Reported this session", "None"]]);
-    expect(section(perfSections({ frames, softShadows, failures: 2 }), "Failures").rows[0][1]).toBe("2: see api.status().failures");
+  test("masks over the budget show how much coarser they got, and draws put off show when there are some", () => {
+    const busy = { masks: { ...softShadows.masks, texelFactor: 1.414, deferredPerSec: 3 }, walls: { hitsPerSec: 0, missesPerSec: 0, builds: 3 } };
+    const { items } = perfView({ frames, softShadows: busy, failures: 0 }).facts;
+    expect(values(items)).toMatchObject({ Detail: "1.41× coarser", Drawn: "12.3 /s, 3.0 put off", "Cache hits": "–" });
+    expect(warned(items)).toEqual(["Detail"]);
+  });
+  test("failures show their count and where to look", () => {
+    expect(view.failures).toMatchObject({ text: "No failures", warn: false });
+    const { failures } = perfView({ frames, softShadows, failures: 2 });
+    expect(failures).toMatchObject({ text: "Failures: 2", warn: true });
+    expect(failures.tip).toContain("api.status().failures");
   });
   test("with Soft Shadows off there is no mask section", () => {
-    expect(section(perfSections({ frames, softShadows: null, failures: 0 }), "Soft shadow masks")).toBeUndefined();
+    expect(perfView({ frames, softShadows: null, failures: 0 }).facts).toBeNull();
   });
-  test("a second with no frame drawn says so and shows no figures", () => {
-    const idle = perfSections({ frames: { ms: 1000, frames: 0, interval: null, cost: null, work: [] }, softShadows: null, failures: 0 });
-    expect(section(idle, "Frame").rows.map(row => row[1])).toEqual(["No frame was drawn", "–", "–", "–", "–"]);
-    expect(section(idle, "Penumbra's work in a frame").rows).toEqual([]);
+  test("a second with no frame drawn shows dashes", () => {
+    const idle = perfView({ frames: { ms: 1000, frames: 0, interval: null, cost: null, work: [] }, softShadows: null, failures: 0 });
+    expect(Object.values(values(idle.stats))).toEqual(["–", "–", "–", "–"]);
+    expect(rows(idle.times)).toEqual([["Between frames", "–", "–"], ["Whole frame", "–", "–"], ["Penumbra's part", "–", ""]]);
   });
   test("every string the panel uses is in the language file", () => {
-    const flat = JSON.stringify([sections, perfSections({ frames, softShadows, failures: 2 })]);
-    expect(flat).not.toContain("PENUMBRA.");
+    expect(JSON.stringify([view, perfView({ frames, softShadows, failures: 2 })])).not.toContain("PENUMBRA.");
   });
 });

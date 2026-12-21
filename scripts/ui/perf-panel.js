@@ -5,57 +5,91 @@ const REFRESH_MS = 1000;
 
 const ms = value => (value === null || value === undefined ? "–" : value < 0.005 ? "0" : value.toFixed(2));
 const rate = value => (value < 0.05 ? "0" : value.toFixed(1));
-const megabytes = bytes => (bytes / 2 ** 20).toFixed(1);
+const megabytes = bytes => Number((bytes / 2 ** 20).toFixed(1));
+const percent = share => `${(100 * share).toFixed(0)}%`;
 const L = key => game.i18n.localize(`PENUMBRA.Perf.${key}`);
 const F = (key, data) => game.i18n.format(`PENUMBRA.Perf.${key}`, data);
 const escapeHtml = text => String(text).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+/** A label with its explanation, which the panel shows on hover. */
+const named = key => ({ text: L(key), tip: L(`${key}Tip`) });
+
+const scriptMs = work => work.reduce((sum, { msPerFrame }) => sum + msPerFrame, 0);
+
+function frameStats({ interval, cost, work }) {
+  return [
+    { ...named("Rate"), value: interval ? (1000 / interval.mean).toFixed(0) : "–" },
+    { ...named("Budget"), value: cost ? percent(cost.mean / FRAME_MS) : "–", warn: cost?.mean > FRAME_MS },
+    { ...named("Share"), value: interval ? percent(scriptMs(work) / FRAME_MS) : "–" },
+    { ...named("Over"), value: cost ? `${cost.over} / ${cost.frames}` : "–", warn: cost?.over > 0 }
+  ];
+}
+
+// Work that costs about the same keeps one order, so rows hold still from one second to the next.
+const byCost = (a, b) => Math.round(10 * b.msPerFrame) - Math.round(10 * a.msPerFrame) || a.id.localeCompare(b.id);
+
+/** The whole frame, Penumbra's part of it, then each piece of that part, costliest first. */
+function frameTimes({ interval, cost, work }) {
+  return [
+    { ...named("Interval"), values: [ms(interval?.mean), ms(interval?.worst)] },
+    { ...named("Cost"), values: [ms(cost?.mean), ms(cost?.worst)] },
+    { ...named("Script"), values: [interval ? ms(scriptMs(work)) : "–", ""] },
+    ...[...work].sort(byCost).map(({ id, msPerFrame, msPerRun, worst, runs }) => ({
+      text: L(`Work.${id}`), tip: F("WorkTip", { id, runs, ms: ms(msPerRun) }), values: [ms(msPerFrame), ms(worst)], part: true
+    }))
+  ];
+}
+
+function maskFacts({ masks, walls }) {
+  const lookups = walls.hitsPerSec + walls.missesPerSec;
+  return [
+    { ...named("MaskMemory"), value: F("MemoryValue", { mb: megabytes(masks.bytes), budget: megabytes(masks.budgetBytes) }) },
+    { ...named("MaskDensity"), value: masks.texelFactor > 1 ? F("DensityCut", { factor: masks.texelFactor.toFixed(2) }) : L("DensityFull"), warn: masks.texelFactor > 1 },
+    { ...named("MaskLights"), value: String(masks.lights) },
+    { ...named("MaskLargest"), value: F("LargestValue", { px: masks.largest }) },
+    { ...named("MaskDraws"), value: F(masks.deferredPerSec >= 0.05 ? "DrawsPutOff" : "PerSecond", { n: rate(masks.drawnPerSec), off: rate(masks.deferredPerSec) }) },
+    { ...named("WallCaches"), value: lookups ? percent(walls.hitsPerSec / lookups) : "–" }
+  ];
+}
 
 /**
- * A reading as the panel's sections: `[{ title, note, head, rows }]`, every cell text. `reading` is
+ * A reading as what the panel shows, every value text: `{ stats, times, facts, failures }`. `reading` is
  * `{ frames, softShadows, failures }`: the schedule's frameReading(), Soft Shadows' perfReading() or null with the
  * feature off, and the count of reported failures.
  */
-export function perfSections({ frames, softShadows, failures }) {
-  const sections = [];
-  const interval = frames?.interval, cost = frames?.cost;
-  const script = interval ? frames.work.reduce((sum, work) => sum + work.msPerFrame, 0) : null;
-  sections.push({
-    title: L("Frame"), note: L("FrameNote"),
-    rows: [
-      [L("Interval"), interval ? F("IntervalValue", { mean: ms(interval.mean), p95: ms(interval.p95), worst: ms(interval.worst) }) : L("NoFrames")],
-      [L("Rate"), interval ? F("RateValue", { fps: (1000 / interval.mean).toFixed(0), budget: FRAME_MS.toFixed(1) }) : "–"],
-      [L("Cost"), cost ? F("IntervalValue", { mean: ms(cost.mean), p95: ms(cost.p95), worst: ms(cost.worst) }) : "–"],
-      [L("Budget"), cost ? F("BudgetValue", { share: (100 * cost.mean / FRAME_MS).toFixed(0), budget: FRAME_MS.toFixed(1), over: cost.over, frames: cost.frames }) : "–"],
-      [L("Script"), interval ? F("ScriptValue", { ms: ms(script), share: (100 * script / interval.mean).toFixed(0) }) : "–"]
-    ]
-  });
-  sections.push({
-    title: L("Work"), note: L("WorkNote"),
-    head: [L("WorkId"), L("PerFrame"), L("PerRun"), L("Worst"), L("Runs")],
-    rows: [...(frames?.work ?? [])].sort((a, b) => b.msPerFrame - a.msPerFrame)
-      .map(work => [work.slot ? `${work.id} (${work.slot})` : work.id, ms(work.msPerFrame), ms(work.msPerRun), ms(work.worst), String(work.runs)])
-  });
-  if (softShadows) {
-    const { masks, walls } = softShadows;
-    sections.push({
-      title: L("Masks"),
-      rows: [
-        [L("MaskDraws"), F("PerSecond", { n: rate(masks.drawnPerSec) })],
-        [L("MaskDeferred"), F("PerSecond", { n: rate(masks.deferredPerSec) })],
-        [L("MaskMemory"), F("MemoryValue", { mb: megabytes(masks.bytes), budget: megabytes(masks.budgetBytes), lights: masks.lights, largest: masks.largest })],
-        [L("MaskDensity"), masks.texelFactor > 1 ? F("DensityCut", { factor: masks.texelFactor.toFixed(2) }) : L("DensityFull")],
-        [L("WallCaches"), F("CacheValue", { hits: rate(walls.hitsPerSec), misses: rate(walls.missesPerSec), builds: walls.builds })]
-      ]
-    });
-  }
-  sections.push({ title: L("Failures"), rows: [[L("FailureCount"), failures ? F("FailureValue", { n: failures }) : L("None")]] });
-  return sections;
+export function perfView({ frames, softShadows, failures }) {
+  const { interval, cost, work } = frames ?? { work: [] };
+  return {
+    stats: frameStats({ interval, cost, work }),
+    times: { ...named("Times"), head: [named("Average"), named("Slowest")], rows: frameTimes({ interval, cost, work }) },
+    facts: softShadows ? { ...named("Masks"), items: maskFacts(softShadows) } : null,
+    failures: failures ? { text: F("FailureCount", { n: failures }), tip: L("FailureTip"), warn: true } : { ...named("NoFailures"), warn: false }
+  };
 }
 
-function sectionHtml({ title, note, head, rows }) {
-  const cells = (row, tag) => row.map(cell => `<${tag}>${escapeHtml(cell)}</${tag}>`).join("");
-  return `<section><h3>${escapeHtml(title)}</h3>${note ? `<p class="hint">${escapeHtml(note)}</p>` : ""}<table>`
-    + `${head ? `<thead><tr>${cells(head, "th")}</tr></thead>` : ""}<tbody>${rows.map(row => `<tr>${cells(row, "td")}</tr>`).join("")}</tbody></table></section>`;
+const tipped = (tag, { text, tip }) => `<${tag} data-tooltip-text="${escapeHtml(tip)}">${escapeHtml(text)}</${tag}>`;
+const heading = ({ text, tip }) => `${escapeHtml(text)} <i class="fa-regular fa-circle-question" data-tooltip-text="${escapeHtml(tip)}"></i>`;
+const mark = (name, on) => `class="${on ? name : ""}"`;
+
+function tableHtml({ head, rows, ...title }) {
+  const row = ({ values, part, ...label }) => `<tr ${mark("part", part)}>${tipped("th", label)}${values.map(value => `<td>${escapeHtml(value)}</td>`).join("")}</tr>`;
+  return `<table><thead><tr><th>${heading(title)}</th>${head.map(cell => tipped("th", cell)).join("")}</tr></thead><tbody>${rows.map(row).join("")}</tbody></table>`;
+}
+
+function viewHtml({ stats, times, facts, failures }) {
+  const pair = ({ value, warn, ...label }) => `<div ${mark("warn", warn)}>${tipped("dt", label)}<dd>${escapeHtml(value)}</dd></div>`;
+  return `<dl class="stats">${stats.map(pair).join("")}</dl>${tableHtml(times)}`
+    + (facts ? `<section><h3>${heading(facts)}</h3><dl class="facts">${facts.items.map(pair).join("")}</dl></section>` : "")
+    + `<footer><span ${mark("warn", failures.warn)}>${tipped("span", failures)}</span><button type="button" data-action="copy">${escapeHtml(L("Copy"))}</button></footer>`;
+}
+
+/** Bring `old` up to date with `fresh`, keeping its elements: a tooltip closes when the element under the pointer goes. */
+function updateNode(old, fresh) {
+  if (old.isEqualNode(fresh)) return;
+  if (old.nodeName !== fresh.nodeName || old.childNodes.length !== fresh.childNodes.length) return old.replaceWith(fresh);
+  if (old.nodeType === Node.TEXT_NODE) { old.data = fresh.data; return; }
+  for (const { name, value } of fresh.attributes) old.setAttribute(name, value);
+  const next = [...fresh.childNodes];
+  [...old.childNodes].forEach((child, i) => updateNode(child, next[i]));
 }
 
 let panel = null;
@@ -88,7 +122,7 @@ export function openPerfPanel(sources) {
     static DEFAULT_OPTIONS = {
       id: `${MODULE_ID}-perf`, classes: ["penumbra-perf"],
       window: { title: "PENUMBRA.Perf.Title", icon: "fa-solid fa-gauge-high", resizable: true },
-      position: { width: 440, height: "auto" },
+      position: { width: 360, height: "auto" },
       actions: { copy() { game.clipboard.copyPlainText(JSON.stringify(this.reading, null, 2)); ui.notifications.info(L("Copied")); } }
     };
 
@@ -97,12 +131,14 @@ export function openPerfPanel(sources) {
 
     async _renderHTML() {
       const root = document.createElement("div");
-      root.innerHTML = `${perfSections(this.reading).map(sectionHtml).join("")}<footer><button type="button" data-action="copy">${escapeHtml(L("Copy"))}</button></footer>`;
+      root.dataset.tooltipDirection = "LEFT";
+      root.innerHTML = viewHtml(perfView(this.reading));
       return root;
     }
 
     _replaceHTML(result, content) {
-      content.replaceChildren(result);
+      if (content.firstElementChild) updateNode(content.firstElementChild, result);
+      else content.replaceChildren(result);
     }
 
     async _preFirstRender(context, options) {

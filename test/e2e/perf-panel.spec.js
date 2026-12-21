@@ -19,10 +19,16 @@ test('the performance panel opens from the API, shows a second of frames and sto
 
   const panel = gmPage.locator('#penumbra-perf');
   await expect(panel).toBeVisible();
-  await expect(panel.locator('tr', { hasText: 'Frame interval' })).toContainText('ms mean', { timeout: 10_000 });
-  await expect(panel.locator('tr', { hasText: 'gobo.animate (update)' })).toBeVisible();
-  await expect(panel.locator('tr', { hasText: 'Against the budget' })).toContainText('of 16.7 ms');
-  await expect(panel.locator('tr', { hasText: 'Reported this session' })).toContainText('None');
+  await expect(panel.locator('.stats dd').first()).toHaveText(/^\d+$/, { timeout: 10_000 });
+  await expect(panel.locator('tr', { hasText: 'Between frames' })).toHaveText(/Between frames(\d+\.\d\d){2}/);
+  await expect(panel.locator('tr', { hasText: 'Moving gobos' })).toBeVisible();
+  await expect(panel.locator('footer')).toContainText('No failures');
+
+  await panel.locator('dt', { hasText: 'budget used' }).hover();
+  const tooltip = gmPage.locator('#tooltip');
+  await expect(tooltip).toContainText('16.7 ms');
+  await gmPage.waitForTimeout(2500);
+  await expect(tooltip, 'the tooltip outlives the refresh each second').toContainText('16.7 ms');
   if (process.env.PENUMBRA_PERF_SHOT) await panel.screenshot({ path: process.env.PENUMBRA_PERF_SHOT });
 
   await panel.locator('[data-action="close"]').click();
