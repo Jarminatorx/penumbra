@@ -520,6 +520,7 @@ Recorded 2026-12-20 at `c1422c4`; part 3e added at `836a7a1`; step 7 added 2026-
   - One C2 audit of the step's diff: no critical or major finding in the new seams. Fixed: teardown reached into the scheduler's state (now `cancelPending` resets it), an unused `ppu` in `plan.js`. Its duplication findings are the five unified above. Noted: `aimOf` builds two small objects on each call, and `changeKey` calls it for each light each frame; the frame cost shows no sign of it.
   - Step 9's questions: step 10 acted on none. Bounce's hidden `override` field moved untouched into `config.js`. The two colour readers touch the live-preview question, so `airColor` alone moved.
   - Open questions are in `docs/step-10-follow-up.md`.
+  - After step 10 (2026-12-21, `f70421b` to `ff82f5b`). The guided tests run under token vision: every scene has a Player POV token that each check selects, since a GM with no token selected skips Foundry's vision layer, where Soft Shadows' vision edge, Bounce's seen shade and Volumetrics' sight cut draw. Test scenes set fog exploration by `fog.mode`. The scene sheet's Bounce Strength and Spread are the light sheet's sliders and preview through `previewScene` in `effects/bounce/config.js`. foundry-test is 0.8.1: a check can carry `press` buttons for changes to the scene. Mark stepped through Penumbra – Bounce; all 20 checks passed.
 
 The order from here: step 11 onward as tabled. Part 3c lands when Wall Profile offers the name it needs.
 
