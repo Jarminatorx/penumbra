@@ -1,6 +1,6 @@
 // Penumbra – Step 6 check scene. Build it with `npx foundry-test guide test/scenes/step-6-check-macro.js`, or run it as GM
 // in a world with Guided Test on; `npx foundry-test record` films it. Run it again for a fresh copy. Five stations for the
-// checks in docs/step-6-follow-up.md. The scene carries its checks (flags["guided-test"].checks), so the guided-test panel
+// checks that step 6 of docs/architecture.md left to make in Foundry. The scene carries its checks (flags["guided-test"].checks), so the guided-test panel
 // opens whenever a GM views it. A step that switches a feature reloads the page and carries on.
 // Switches Spot and Directional on when they are off, and asks for a reload. Station 2 needs Slow Doors and Wall Profile.
 (async () => {
@@ -79,7 +79,7 @@
   await sourceOf(flagSpot).update({ name: "Spotlight – feature check", "flags.guided-test.id": "spot", "flags.penumbra.volumes": mist });
   const sun = await api.directional.create({ scene, x: sq(27), y: sq(12), rotation: 45, altitude: 40 });
   // With Directional off it is a lamp; its own 10 ft would stop short of the lower pillar.
-  await sun.update({ name: "Directional – feature check", hidden: true, "config.dim": 30, "config.bright": 15, "flags.guided-test.id": "sun" });
+  await sun.update({ name: "Directional – feature check", hidden: true, "config.dim": 30, "config.bright": 15, "flags.guided-test.id": "sun", "flags.penumbra.volumes": { ...mist, enabled: false } });
 
   const DISPLAY = CONST.TOKEN_DISPLAY_MODES?.ALWAYS ?? 50;
   await scene.createEmbeddedDocuments("Token", [{
@@ -104,7 +104,7 @@
   // Feature switches stay out of the baseline: each needs a reload, so a step sets the ones it is about.
   const baseline = [
     update("Wall", "door", { ds: CLOSED }),
-    update("AmbientLight", "sun", { hidden: true }),
+    update("AmbientLight", "sun", { hidden: true, "flags.penumbra.volumes.enabled": false }),
     update("AmbientLight", "spot", { hidden: false }),
     update("AmbientLight", "airLamp", { "flags.penumbra.shadows.mode": "default" }),
     { do: "scene", changes: { "environment.globalLight.enabled": false, "environment.darknessLevel": 1 } },
@@ -122,12 +122,16 @@
   const steps = [
     step(A, "Blue mist round a lamp",
       "Moved the view to the lamp left of the pillar. Nothing was switched. The lamp's light is warm yellow; its mist is a drifting pale-blue haze, tinted blue so you can tell it from the light.",
-      "The shadows of the wall and the pillar have wide blurred edges that fan out with distance: that blur is Soft Shadows drawing a large bulb. Blue haze drifts in the lit ground round the lamp. The fully dark ground behind the wall and the pillar holds no blue haze. If you see no blue haze anywhere, or blue haze deep inside a shadow, answer Looks different.",
+      "The shadows of the wall and the pillar have wide blurred edges that fan out with distance: that blur is Soft Shadows drawing a large bulb. Blue haze drifts in the lit ground round the lamp and thins out across each blurred edge, as the light does. The fully dark ground behind the wall and the pillar holds no blue haze. If you see no blue haze anywhere, blue haze deep inside a shadow, or haze that ends at a sharp line inside a blurred edge, answer Looks different.",
       [...allOn, AT.air]),
     step(A, "The same lamp, shadows made hard",
       "Switched Soft Shadows off for this one lamp.",
       "The blur is gone: each shadow now has one crisp edge. The blue haze stops at that same edge, with none in the dark behind the wall and the pillar.",
       [...allOn, update("AmbientLight", "airLamp", { "flags.penumbra.shadows.mode": "off" }), AT.air]),
+    step(A, "Blue mist under a directional light",
+      "Hid the pink spotlight, showed the directional light and gave it the same blue mist. Moved the view to the two pillars on the right.",
+      "Both pillars throw a parallel shadow down to the left, each with a blurred edge. Blue haze drifts over the lit ground and thins out across each blurred edge. Deep inside each shadow there is no blue haze.",
+      [...allOn, hideSpot, update("AmbientLight", "sun", { hidden: false, "flags.penumbra.volumes.enabled": true }), AT.features]),
     step(D, "Door closed",
       "Closed the door in the middle wall. If it was open, it takes eight seconds to shut.",
       "Once the door is shut, the south half of the room is dark: no light from the lamp, the blue spotlight or the torch bearer crosses the middle wall.",
