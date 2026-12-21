@@ -15,7 +15,7 @@
  * Targets Foundry v14 only.
  */
 import { MODULE_ID, lightBlend, lightLevel, luminosityOf, BLEND_IDS, errorOnce, isGlobalLight } from "./shared.js";
-import { destroyOnce, dropTarget, halfFloatTargets, keepFirst, keepTarget, sizedTarget, targetFits } from "./host/gpu.js";
+import { destroyOnce, dropTarget, halfFloatTargets, keepFirst, restoreTargetAfter, sizedTarget, targetFits } from "./host/gpu.js";
 import { onTearDown } from "./host/lifetime.js";
 import { everyFrame } from "./host/schedule.js";
 
@@ -107,7 +107,7 @@ export function makeExposurePass({ lights, scene, add = lightBlend }) {
     draw(renderer, list, tex, k) {
       const rt = this.target(renderer);
       renderer.batch.flush();
-      keepTarget(renderer, () => {
+      restoreTargetAfter(renderer, () => {
         renderer.renderTexture.bind(rt);
         renderer.renderTexture.clear([0, 0, 0, 0]);
         const blend = sumBlendMode(renderer);

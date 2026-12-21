@@ -39,7 +39,7 @@ export function halfFloatTargets(renderer) {
  * Run `draw`, then bind the render target that was bound before it, with its frames. The screen is bound when it was
  * bound before, or when that target was destroyed meanwhile.
  */
-export function keepTarget(renderer, draw) {
+export function restoreTargetAfter(renderer, draw) {
   const system = renderer.renderTexture;
   const was = system.current, source = system.sourceFrame.clone(), destination = system.destinationFrame.clone();
   try { return draw(); }

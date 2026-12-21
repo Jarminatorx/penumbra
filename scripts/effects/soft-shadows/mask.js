@@ -3,7 +3,7 @@ import { errorOnce } from "../../core/report.js";
 import { locateLight, buildHullBuffers, stableMaskRect, FINITE_STEPS, WEDGE_VERT_HULL, WEDGE_FRAG, MAX_CONTAINING } from "../../core/soft-geometry.js";
 import { pxPerUnit } from "../../host/canvas.js";
 import { wallEpoch, isDynamicEdge, pruneEdgeMotion } from "../../host/edge-clock.js";
-import { dropTarget, keepTarget, sizedTarget, targetFits } from "../../host/gpu.js";
+import { dropTarget, restoreTargetAfter, sizedTarget, targetFits } from "../../host/gpu.js";
 import { sourceRadius } from "../../host/lights.js";
 import { quality } from "../../host/quality.js";
 import { everyFrame, frameBudget, later } from "../../host/schedule.js";
@@ -272,7 +272,7 @@ export function flushDraws() {
   const sources = [...pendingDraws];
   pendingDraws.clear();
   const spent = frameBudget("maskDraws");
-  keepTarget(renderer, () => {
+  restoreTargetAfter(renderer, () => {
     // Never trail: past the frame budget, the rest wait for the next frame. Each light keeps only its
     // latest job, so the states in between are dropped and shadows catch up with the walls at once.
     for (let i = 0; i < sources.length; i++) {

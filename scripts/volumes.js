@@ -611,7 +611,7 @@ function renderSoft(e, view, density) {
   tw = Math.max(1, Math.ceil(tw * fit)); th = Math.max(1, Math.ceil(th * fit));
   // Resize only when the size class changes (steps of 16 px), not every frame.
   const W = roundUp(tw, 16), H = roundUp(th, 16);
-  e.rt = sizedTarget(e.rt, W, H);
+  e.sprite.texture = e.rt = sizedTarget(e.rt, W, H);
   const sx = W / w, sy = H / h;
   canvas.app.renderer.render(e.mesh, { renderTexture: e.rt, clear: true, transform: new PIXI.Matrix(sx, 0, 0, sy, -x * sx, -y * sy) });
   e.sprite.visible = true;
