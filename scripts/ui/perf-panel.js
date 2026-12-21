@@ -24,44 +24,63 @@ function frameStats({ interval, cost, work }) {
   ];
 }
 
-// Work that costs about the same keeps one order, so rows hold still from one second to the next.
-const byCost = (a, b) => Math.round(10 * b.msPerFrame) - Math.round(10 * a.msPerFrame) || a.id.localeCompare(b.id);
+/** The schedule's work summed by effect, the part of its id before the dot: `[{ effect, msPerFrame, worst, pieces }]`. */
+function byEffect(work) {
+  const effects = new Map();
+  for (const piece of work) {
+    const effect = piece.id.split(".")[0];
+    const sum = effects.get(effect) ?? { effect, msPerFrame: 0, worst: 0, pieces: [] };
+    effects.set(effect, { effect, msPerFrame: sum.msPerFrame + piece.msPerFrame, worst: Math.max(sum.worst, piece.worst), pieces: [...sum.pieces, piece] });
+  }
+  return [...effects.values()];
+}
 
-/** The whole frame, Penumbra's part of it, then each piece of that part, costliest first. */
+// Soft Shadows leads whatever it costs. Effects that cost about the same keep one order, so rows hold still from one second to the next.
+const inOrder = (a, b) => (b.effect === "softShadows") - (a.effect === "softShadows")
+  || Math.round(10 * b.msPerFrame) - Math.round(10 * a.msPerFrame) || a.effect.localeCompare(b.effect);
+
+const piecesText = pieces => pieces.map(({ id, runs, msPerRun }) => F("Piece", { id, runs, ms: ms(msPerRun) })).join("; ");
+
+/** The whole frame, Penumbra's part of it, then each effect in that part. */
 function frameTimes({ interval, cost, work }) {
   return [
     { ...named("Interval"), values: [ms(interval?.mean), ms(interval?.worst)] },
     { ...named("Cost"), values: [ms(cost?.mean), ms(cost?.worst)] },
     { ...named("Script"), values: [interval ? ms(scriptMs(work)) : "–", ""] },
-    ...[...work].sort(byCost).map(({ id, msPerFrame, msPerRun, worst, runs }) => ({
-      text: L(`Work.${id}`), tip: F("WorkTip", { id, runs, ms: ms(msPerRun) }), values: [ms(msPerFrame), ms(worst)], part: true
+    ...byEffect(work).sort(inOrder).map(({ effect, msPerFrame, worst, pieces }) => ({
+      text: L(`Effect.${effect}`), tip: F("EffectTip", { pieces: piecesText(pieces) }), values: [ms(msPerFrame), ms(worst)], part: true
     }))
   ];
 }
 
-function maskFacts({ masks, walls }) {
-  const lookups = walls.hitsPerSec + walls.missesPerSec;
+const lightsText = lights => (lights === 0 ? L("OnNoLights") : lights === 1 ? L("OnOneLight") : F("OnLights", { n: lights }));
+
+/** Soft Shadows' state, with its figures while it is on. */
+function softShadowsView(reading) {
+  if (!reading) return { ...named("Masks"), state: { text: L("Off"), tip: L("OffTip"), warn: true }, items: [] };
+  return { ...named("Masks"), state: { text: lightsText(reading.masks.lights), tip: L("OnTip"), warn: false }, items: maskFacts(reading.masks) };
+}
+
+function maskFacts(masks) {
   return [
     { ...named("MaskMemory"), value: F("MemoryValue", { mb: megabytes(masks.bytes), budget: megabytes(masks.budgetBytes) }) },
     { ...named("MaskDensity"), value: masks.texelFactor > 1 ? F("DensityCut", { factor: masks.texelFactor.toFixed(2) }) : L("DensityFull"), warn: masks.texelFactor > 1 },
-    { ...named("MaskLights"), value: String(masks.lights) },
-    { ...named("MaskLargest"), value: F("LargestValue", { px: masks.largest }) },
     { ...named("MaskDraws"), value: F(masks.deferredPerSec >= 0.05 ? "DrawsPutOff" : "PerSecond", { n: rate(masks.drawnPerSec), off: rate(masks.deferredPerSec) }) },
-    { ...named("WallCaches"), value: lookups ? percent(walls.hitsPerSec / lookups) : "–" }
+    { ...named("MaskLargest"), value: F("LargestValue", { px: masks.largest }) }
   ];
 }
 
 /**
- * A reading as what the panel shows, every value text: `{ stats, times, facts, failures }`. `reading` is
- * `{ frames, softShadows, failures }`: the schedule's frameReading(), Soft Shadows' perfReading() or null with the
- * feature off, and the count of reported failures.
+ * A reading as what the panel shows, every value text: `{ stats, softShadows, times, failures }`. `reading` is
+ * `{ frames, softShadows, failures }`: the schedule's frameReading(), Soft Shadows' perfReading() or null when it
+ * is off for the world or this client, and the count of reported failures.
  */
 export function perfView({ frames, softShadows, failures }) {
   const { interval, cost, work } = frames ?? { work: [] };
   return {
     stats: frameStats({ interval, cost, work }),
     times: { ...named("Times"), head: [named("Average"), named("Slowest")], rows: frameTimes({ interval, cost, work }) },
-    facts: softShadows ? { ...named("Masks"), items: maskFacts(softShadows) } : null,
+    softShadows: softShadowsView(softShadows),
     failures: failures ? { text: F("FailureCount", { n: failures }), tip: L("FailureTip"), warn: true } : { ...named("NoFailures"), warn: false }
   };
 }
@@ -75,10 +94,12 @@ function tableHtml({ head, rows, ...title }) {
   return `<table><thead><tr><th>${heading(title)}</th>${head.map(cell => tipped("th", cell)).join("")}</tr></thead><tbody>${rows.map(row).join("")}</tbody></table>`;
 }
 
-function viewHtml({ stats, times, facts, failures }) {
+function viewHtml({ stats, softShadows, times, failures }) {
   const pair = ({ value, warn, ...label }) => `<div ${mark("warn", warn)}>${tipped("dt", label)}<dd>${escapeHtml(value)}</dd></div>`;
-  return `<dl class="stats">${stats.map(pair).join("")}</dl>${tableHtml(times)}`
-    + (facts ? `<section><h3>${heading(facts)}</h3><dl class="facts">${facts.items.map(pair).join("")}</dl></section>` : "")
+  const { state } = softShadows;
+  return `<dl class="stats">${stats.map(pair).join("")}</dl>`
+    + `<section><h3><span>${heading(softShadows)}</span><span ${mark("warn", state.warn)}>${tipped("span", state)}</span></h3><dl class="facts">${softShadows.items.map(pair).join("")}</dl></section>`
+    + tableHtml(times)
     + `<footer><span ${mark("warn", failures.warn)}>${tipped("span", failures)}</span><button type="button" data-action="copy">${escapeHtml(L("Copy"))}</button></footer>`;
 }
 
@@ -112,7 +133,7 @@ export function installPerfButton(sources) {
 
 /**
  * Opens the performance panel, or brings the open one forward. `sources` is `{ softShadows(), failures() }`:
- * softShadows answers Soft Shadows' reading or null with the feature off. Timing runs only while the panel is open.
+ * softShadows answers Soft Shadows' reading, or null when it is off. Timing runs only while the panel is open.
  */
 export function openPerfPanel(sources) {
   if (panel) { panel.bringToFront(); return panel; }

@@ -68,6 +68,12 @@
         "order": 6,
         "baseline": [
           {
+            "do": "setting",
+            "key": "penumbra.softShadows.enabled",
+            "value": true,
+            "reload": true
+          },
+          {
             "do": "scene",
             "changes": {
               "flags": {
@@ -269,9 +275,9 @@
       "sort": 0,
       "rotation": 0,
       "bezierFactor": 0,
-      "fillColor": "#cc3e28",
+      "fillColor": "#ffffff",
       "fillAlpha": 0.5,
-      "strokeColor": "#cc3e28",
+      "strokeColor": "#ffffff",
       "strokeAlpha": 1,
       "texture": null,
       "fontFamily": "",
@@ -303,9 +309,9 @@
       "sort": 0,
       "rotation": 0,
       "bezierFactor": 0,
-      "fillColor": "#cc3e28",
+      "fillColor": "#ffffff",
       "fillAlpha": 0.5,
-      "strokeColor": "#cc3e28",
+      "strokeColor": "#ffffff",
       "strokeAlpha": 1,
       "texture": null,
       "fontFamily": "",
@@ -337,9 +343,9 @@
       "sort": 0,
       "rotation": 0,
       "bezierFactor": 0,
-      "fillColor": "#cc3e28",
+      "fillColor": "#ffffff",
       "fillAlpha": 0.5,
-      "strokeColor": "#cc3e28",
+      "strokeColor": "#ffffff",
       "strokeAlpha": 1,
       "texture": null,
       "fontFamily": "",

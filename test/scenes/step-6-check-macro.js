@@ -8,10 +8,10 @@
   if (!guided?.active) return ui.notifications.error(`${test}: needs the Guided Test module, which foundry-test installs in test worlds. Build it with npx foundry-test guide.`);
   if (!game.modules.get("penumbra")?.active) return ui.notifications.error(`${test}: Penumbra is off in this world.`);
   const api = game.modules.get("penumbra").api;
-  // Spot and Directional start only on a reload; foundry-test reloads and runs the macro again when it answers reload.
-  if (!api?.spot || !api?.directional) {
-    for (const key of ["spot.enabled", "directional.enabled"]) await game.settings.set("penumbra", key, true);
-    ui.notifications.warn(`${test}: switched Spot and Directional on. Reload, then run this again.`);
+  // These start only on a reload; foundry-test reloads and runs the macro again when it answers reload.
+  if (!api?.softShadows || !api?.spot || !api?.directional) {
+    for (const key of ["softShadows.enabled", "spot.enabled", "directional.enabled"]) await game.settings.set("penumbra", key, true);
+    ui.notifications.warn(`${test}: switched Soft Shadows, Spot and Directional on. Reload, then run this again.`);
     return { reload: true };
   }
   const wallProfile = game.modules.get("wall-profile")?.api;
@@ -43,7 +43,7 @@
   });
   // Walls and light icons don't show on the token layer, so a scene draws the ones a check names.
   const drawn = (x, y, width, height) => ({ x: sq(x), y: sq(y), shape: { type: "r", width: sq(width), height: sq(height) }, strokeWidth: 4, strokeColor: "#ffffff", fillType: CONST.DRAWING_FILL_TYPES.SOLID, fillColor: "#000000", fillAlpha: 0.6, interface: true });
-  const spot = (text, x, y) => ({ x: sq(x) - 60, y: sq(y) - 20, shape: { type: "r", width: 120, height: 40 }, strokeWidth: 0, fillType: 0, text: `✛ ${text}`, fontSize: 26, textColor: "#ffffff", interface: true });
+  const spot = (text, x, y) => ({ x: sq(x) - 60, y: sq(y) - 20, shape: { type: "r", width: 120, height: 40 }, strokeWidth: 0, strokeColor: "#ffffff", fillColor: "#ffffff", fillType: 0, text: `✛ ${text}`, fontSize: 26, textColor: "#ffffff", interface: true });
   const place = async (scene, { walls = [], lights = [], drawings = [] }) => {
     if (drawings.length) await scene.createEmbeddedDocuments("Drawing", drawings);
     if (walls.length) await scene.createEmbeddedDocuments("Wall", walls);
@@ -59,7 +59,7 @@
   const pan = (x, y, scale = 1) => ({ do: "pan", x: sq(x), y: sq(y), scale });
   const update = (type, id, changes) => ({ do: "update", type, id, changes });
   const feature = (key, on) => ({ do: "setting", key: `penumbra.${key}.enabled`, value: on, reload: true });
-  // With one feature off, the rest stay on: each switch is a reload.
+  // Soft Shadows stays on in every check: it is what Penumbra is for. Spot or Directional goes off in the checks of its absence.
   const features = (off = null) => ["softShadows", "spot", "directional"].map(key => feature(key, key !== off));
   const gm = { do: "gm" };
 
@@ -131,39 +131,25 @@
     baseline: [door(CLOSED), gm],
     steps: [
       {
-        title: "Shut door, soft shadows on", did: "Opened a room cut in two by a wall with a door. A lamp, a blue spotlight and a torch bearer stand north of the wall. The door is shut.", you: still,
+        title: "Shut door", did: "Opened a room cut in two by a wall with a door. A lamp, a blue spotlight and a torch bearer stand north of the wall. The door is shut.", you: still,
         look: "The floor south of the wall.",
         pass: "The whole south half is black.",
         fail: "Any light shows south of the wall.",
         setup: [...features(), AT_DOOR]
       },
       {
-        title: "Opening door, soft shadows on", did: "Shut the door, then started to open it.", you: swing,
+        title: "Opening door", did: "Shut the door, then started to open it.", you: swing,
         look: "The floor on the far side of the moving panel, south of the wall.",
         pass: "Light comes in only through the gap: the floor behind the panel stays dark, and its edge turns with the panel.",
         fail: "Light shines through the panel, or the lit floor jumps when the door starts or stops.",
         setup: [...features(), door(OPEN), AT_DOOR], hold: 11
       },
       {
-        title: "Closing door, soft shadows on", did: "Opened the door, waited for it, then started to shut it.", you: "Wait for the door to open, then watch it shut: sixteen seconds in all. Run again repeats it.",
+        title: "Closing door", did: "Opened the door, waited for it, then started to shut it.", you: "Wait for the door to open, then watch it shut: sixteen seconds in all. Run again repeats it.",
         look: "The floor south of the doorway in the last second before the door is shut.",
         pass: "The light narrows with the gap and is gone as the gap closes.",
         fail: "A faint glow stays on the floor while the door is all but shut, then goes out at once when it stops. This is issue #14, open when this check was written.",
         setup: [...features(), door(OPEN), door(CLOSED), AT_DOOR], hold: 11
-      },
-      {
-        title: "Shut door, soft shadows off", did: "Switched the Soft Shadows feature off for the world and reloaded the page. The door is shut.", you: still,
-        look: "The floor south of the wall.",
-        pass: "The whole south half is black.",
-        fail: "Any light shows south of the wall.",
-        setup: [...features("softShadows"), AT_DOOR]
-      },
-      {
-        title: "Opening door, soft shadows off", did: "Started to open the door, with the Soft Shadows feature still off.", you: swing,
-        look: "The floor on the far side of the moving panel, south of the wall.",
-        pass: "Light comes in only through the gap: the floor behind the panel stays dark, now with a crisp edge that turns with the panel.",
-        fail: "Light shines through the panel onto the floor behind it.",
-        setup: [...features("softShadows"), door(OPEN), AT_DOOR], hold: 11
       }
     ]
   };

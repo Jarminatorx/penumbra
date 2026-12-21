@@ -93,7 +93,7 @@ test('the Penumbra Check Scenes compendium holds both tests, ready to walk', asy
   await gmPage.evaluate(() => game.scenes.getName('Light at a moving door').view());
   const { panel, show } = panelOf(gmPage);
   await expect(panel.locator('.window-title')).toHaveText('Penumbra – Step 6');
-  await show('3b', 'Opening door, soft shadows on');
+  await show('3b', 'Opening door');
   expect(await gmPage.evaluate(() => canvas.scene.walls.find((w) => w.flags['guided-test']?.id === 'door').ds)).toBe(1);
   expect(errors).toEqual([]);
 });

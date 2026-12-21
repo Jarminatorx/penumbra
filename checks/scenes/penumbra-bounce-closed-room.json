@@ -68,6 +68,12 @@
         "order": 0,
         "baseline": [
           {
+            "do": "setting",
+            "key": "penumbra.softShadows.enabled",
+            "value": true,
+            "reload": true
+          },
+          {
             "do": "scene",
             "changes": {
               "flags": {

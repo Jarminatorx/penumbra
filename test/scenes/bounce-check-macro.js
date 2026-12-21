@@ -8,10 +8,10 @@
   if (!guided?.active) return ui.notifications.error(`${test}: needs the Guided Test module, which foundry-test installs in test worlds. Build it with npx foundry-test guide.`);
   if (!game.modules.get("penumbra")?.active) return ui.notifications.error(`${test}: Penumbra is off in this world.`);
   const api = game.modules.get("penumbra").api;
-  // Directional starts only on a reload; foundry-test reloads and runs the macro again when it answers reload.
-  if (!api?.directional) {
-    await game.settings.set("penumbra", "directional.enabled", true);
-    ui.notifications.warn(`${test}: switched Directional on. Reload, then run this again.`);
+  // These start only on a reload; foundry-test reloads and runs the macro again when it answers reload.
+  if (!api?.softShadows || !api?.directional) {
+    for (const key of ["softShadows.enabled", "directional.enabled"]) await game.settings.set("penumbra", key, true);
+    ui.notifications.warn(`${test}: switched Soft Shadows and Directional on. Reload, then run this again.`);
     return { reload: true };
   }
   const wallProfile = game.modules.get("wall-profile")?.api;
@@ -37,7 +37,7 @@
     name, x: sq(x), y: sq(y), width: 1, height: 1, displayName: CONST.TOKEN_DISPLAY_MODES.ALWAYS, texture: { src: "icons/svg/mystery-man.svg", tint: TOKEN_TINT }, sight: { enabled: false }
   });
   const viewer = (x, y) => ({ ...token("Viewer", x, y), texture: { src: "icons/svg/eye.svg", tint: TOKEN_TINT }, sight: { enabled: true, range: 0 }, ...mark("viewer") });
-  const label = (text, x, y) => ({ x: sq(x), y: sq(y), shape: { type: "r", width: sq(3), height: 40 }, strokeWidth: 0, fillType: 0, text, fontSize: 26, textColor: "#ffffff", interface: true });
+  const label = (text, x, y) => ({ x: sq(x), y: sq(y), shape: { type: "r", width: sq(3), height: 40 }, strokeWidth: 0, strokeColor: "#ffffff", fillColor: "#ffffff", fillType: 0, text, fontSize: 26, textColor: "#ffffff", interface: true });
   const sceneData = (width, height) => ({
     width: sq(width), height: sq(height), padding: 0, grid: { size: g, distance: 5, units: "ft" },
     tokenVision: true, fog: { exploration: true }, environment: { darknessLevel: 1, globalLight: { enabled: false } },
@@ -61,6 +61,7 @@
   const doorTo = (id, ds) => update("Wall", id, { ds });
   const see = (x, y) => ({ do: "viewer", id: "viewer", x: sq(x), y: sq(y) });
   const gm = { do: "gm" };
+  const SOFT_SHADOWS_ON = { do: "setting", key: "penumbra.softShadows.enabled", value: true, reload: true };
 
   const AT_ROOM = pan(5.5, 5.5);
   const closedRoom = {
@@ -247,7 +248,7 @@ return \`${room}'s glow: \${lifts.find(l => l.light === \`door.\${door.id}\`)?.l
 
   const settings = ["bounce.enabled", "bounce.directional", "bounce.spot", "bounce.point", "bounce.tokens", "bounce.strength", "bounce.spread", "general.quality", "general.lightBlend", "general.brightnessAt"];
   return guided.api.build({
-    test, scenes: [closedRoom, threeRooms, lowWall, lamps, tint, fog, preview],
+    test, scenes: [closedRoom, threeRooms, lowWall, lamps, tint, fog, preview].map(scene => ({ ...scene, baseline: [SOFT_SHADOWS_ON, ...scene.baseline] })),
     report: { modules: ["penumbra", "wall-profile"], settings: settings.map(key => `penumbra.${key}`), calls: ["penumbra:status", "penumbra:bounce.diagnose"] }
   });
 })();

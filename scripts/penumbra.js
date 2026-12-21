@@ -59,7 +59,7 @@ const FEATURES = { softShadows, spot, directional, volumes, bounce };
 const status = { version: null, features: {} };
 const statusNow = () => ({ ...structuredClone(status), failures: failures() });
 const PERF_SOURCES = {
-  softShadows: () => (softShadows.isActive() ? softShadows.perfReading() : null),
+  softShadows: () => (softShadows.isActive() && game.settings.get(MODULE_ID, "softShadows.thisClient") ? softShadows.perfReading() : null),
   failures: () => failures().length
 };
 

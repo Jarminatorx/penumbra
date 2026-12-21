@@ -81,7 +81,7 @@
         ],
         "steps": [
           {
-            "title": "Shut door, soft shadows on",
+            "title": "Shut door",
             "did": "Opened a room cut in two by a wall with a door. A lamp, a blue spotlight and a torch bearer stand north of the wall. The door is shut.",
             "you": "Wait until the door stands still, up to eight seconds, then look.",
             "look": "The floor south of the wall.",
@@ -115,7 +115,7 @@
             ]
           },
           {
-            "title": "Opening door, soft shadows on",
+            "title": "Opening door",
             "did": "Shut the door, then started to open it.",
             "you": "Watch the door for its eight seconds. Run again repeats the swing.",
             "look": "The floor on the far side of the moving panel, south of the wall.",
@@ -158,7 +158,7 @@
             "hold": 11
           },
           {
-            "title": "Closing door, soft shadows on",
+            "title": "Closing door",
             "did": "Opened the door, waited for it, then started to shut it.",
             "you": "Wait for the door to open, then watch it shut: sixteen seconds in all. Run again repeats it.",
             "look": "The floor south of the doorway in the last second before the door is shut.",
@@ -197,83 +197,6 @@
                 "id": "door",
                 "changes": {
                   "ds": 0
-                }
-              },
-              {
-                "do": "pan",
-                "x": 450,
-                "y": 530,
-                "scale": 1
-              }
-            ],
-            "hold": 11
-          },
-          {
-            "title": "Shut door, soft shadows off",
-            "did": "Switched the Soft Shadows feature off for the world and reloaded the page. The door is shut.",
-            "you": "Wait until the door stands still, up to eight seconds, then look.",
-            "look": "The floor south of the wall.",
-            "pass": "The whole south half is black.",
-            "fail": "Any light shows south of the wall.",
-            "setup": [
-              {
-                "do": "setting",
-                "key": "penumbra.softShadows.enabled",
-                "value": false,
-                "reload": true
-              },
-              {
-                "do": "setting",
-                "key": "penumbra.spot.enabled",
-                "value": true,
-                "reload": true
-              },
-              {
-                "do": "setting",
-                "key": "penumbra.directional.enabled",
-                "value": true,
-                "reload": true
-              },
-              {
-                "do": "pan",
-                "x": 450,
-                "y": 530,
-                "scale": 1
-              }
-            ]
-          },
-          {
-            "title": "Opening door, soft shadows off",
-            "did": "Started to open the door, with the Soft Shadows feature still off.",
-            "you": "Watch the door for its eight seconds. Run again repeats the swing.",
-            "look": "The floor on the far side of the moving panel, south of the wall.",
-            "pass": "Light comes in only through the gap: the floor behind the panel stays dark, now with a crisp edge that turns with the panel.",
-            "fail": "Light shines through the panel onto the floor behind it.",
-            "setup": [
-              {
-                "do": "setting",
-                "key": "penumbra.softShadows.enabled",
-                "value": false,
-                "reload": true
-              },
-              {
-                "do": "setting",
-                "key": "penumbra.spot.enabled",
-                "value": true,
-                "reload": true
-              },
-              {
-                "do": "setting",
-                "key": "penumbra.directional.enabled",
-                "value": true,
-                "reload": true
-              },
-              {
-                "do": "update",
-                "type": "Wall",
-                "id": "door",
-                "changes": {
-                  "ds": 1
                 }
               },
               {
