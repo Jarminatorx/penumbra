@@ -43,6 +43,7 @@ import { MODULE_ID, lightKind, lightLabels, visualized, setVisualized, wrapPath,
 import { FLAGS } from "../core/flag-schema.js";
 import { flagField, flagPrefix, readFlag } from "../host/flags.js";
 import * as softShadows from "../effects/soft-shadows/index.js";
+import { buildSheetSection as buildSoftShadows, installTokenSheet } from "./sections/soft-shadows.js";
 import * as presets from "./presets.js";
 import * as macros from "./macros.js";
 import * as fieldMenu from "./field-menu.js";
@@ -601,7 +602,7 @@ function penumbraSections(app, root, doc) {
   keep("fieldset.pn-directional", kind === "directional", () => directional.buildSheetSection(doc, sectionUI));
   keep("fieldset.pn-gobo", kind === "directional" || kind === "spot" || kind === "point", () => gobo.buildSheetSection(doc, sectionUI, kind));
   keep("fieldset.pn-bounce", ["directional", "spot", "point"].includes(kind) && bounce.isActive(), () => bounce.buildSheetSection(doc, sectionUI));
-  keep("fieldset.pn-soft-shadows", softShadows.isActive() && kind !== "target", () => softShadows.buildSheetSection(doc, sectionUI));
+  keep("fieldset.pn-soft-shadows", softShadows.isActive() && kind !== "target", () => buildSoftShadows(doc, sectionUI));
   keep(".pn-macro-section", kind !== "target", () => buildMacroSection(doc));
   return out;
 }
@@ -1312,7 +1313,7 @@ export function init() {
   snapLights();
   onLightEvent("refreshAmbientLight", "lightConfig.drag", onRefreshForDrag);
   onLightEvent("refreshAmbientLight", "lightConfig.radius", followRadius);
-  softShadows.setSheetUI(sectionUI);
+  if (softShadows.isActive()) installTokenSheet();
   Hooks.on("renderAmbientLightConfig", onRender);
   Hooks.on("closeAmbientLightConfig", onSheetClose);
   onLightEvent("updateAmbientLight", "lightConfig.saved", onLightUpdate, { everyScene: true });

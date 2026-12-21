@@ -2,7 +2,8 @@ import { MODULE_ID } from "../../core/ids.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { flagField } from "../../host/flags.js";
 import { kindInForce } from "../../host/lights.js";
-import { setting, storedFlags, tintOf, sheetPreview, previewOff, refreshLights } from "./config.js";
+import { setting, storedFlags, tintOf, sheetPreview, previewOff, refreshLights } from "../../effects/soft-shadows/config.js";
+import { kit } from "../panel.js";
 
 /**
  * The Penumbra – Soft Shadows section for a light or token sheet, as a
@@ -77,18 +78,14 @@ function readSheet(root, tintRow = null) {
   return { mode: get("mode")?.value ?? "default", size: num(get("size")), bulb: num(get("bulb")), tint: own || typed || swatch || "" };
 }
 
-/** UI helpers for the token sheet: the compact layout's, when light-config.js has registered them. */
-let sheetUI = null;
-export function setSheetUI(ui) { sheetUI = ui; }
-
 /** Add the section to the Token sheet's Light tab. */
-export function injectTokenSheet(app, element) {
+function injectTokenSheet(app, element) {
   try {
     const doc = app.document;
-    if (!doc || !game.user.isGM || !sheetUI) return;
+    if (!doc || !game.user.isGM) return;
     const root = element instanceof HTMLElement ? element : element?.[0];
     if (!root || root.querySelector("fieldset.pn-soft-shadows")) return;
-    const section = buildSheetSection(doc, sheetUI);
+    const section = buildSheetSection(doc, kit.ui);
     const target = root.querySelector('.tab[data-tab="light"]');
     if (target) target.append(section);
     else {
@@ -97,9 +94,14 @@ export function injectTokenSheet(app, element) {
       if (footer) footer.before(section);
       else form.append(section);
     }
-    sheetUI.finish?.(app, root, section);
+    kit.ui.finish(app, root, section);
     app.setPosition?.({ height: "auto" });
   } catch (err) {
     console.error(`${MODULE_ID} | soft-shadows | failed to add the Penumbra section to the token sheet`, err);
   }
+}
+
+/** The Token sheet's Light tab gets the section here; the Ambient Light sheet gets it from light-config.js. */
+export function installTokenSheet() {
+  Hooks.on("renderTokenConfig", injectTokenSheet);
 }

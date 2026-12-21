@@ -65,14 +65,12 @@ import { cancelViewRefit, scheduleViewRefit, fail, updateMask, installMaskDraws,
 import { applyMaskUniforms, applyBrightness, syncCompanions, ensureMaskShader } from "./mask-shader.js";
 import { drawBulbRings, clearRings, patchFieldOutline, clearViz, scheduleViz, clearDebugSprites, drawDebugSprite, dropDebugSprite } from "./overlays.js";
 import { MASK_SERVICE } from "./service.js";
-import { injectTokenSheet } from "./sheet.js";
 import { KEY, S, active, setActive, setDebug, perf } from "./state.js";
 import { softVision, syncSoftVision, refitSoftVision, dropSoftVision, tokenPictureCorners, revealEyes, withVisionShapes, patchVision, clearSoftVision, reveal, visionNudge, visionInset } from "./vision.js";
 import { inLineWith, lightEdges, edgesToSegments, clearWallCaches } from "./walls.js";
 
 export { MIN_BULB, MIN_BULB_DEG } from "./config.js";
 export { spotOutlines } from "./overlays.js";
-export { buildSheetSection, setSheetUI } from "./sheet.js";
 export { setSheetPreview } from "./config.js";
 
 const CLASS_PATH = "foundry.canvas.sources.PointLightSource";
@@ -198,9 +196,6 @@ function installHooks() {
     schedulePreviewRefresh();
   });
 
-  // The Token sheet's Light tab gets the section here; the Ambient Light
-  // sheet gets it from light-config.js (the compact Penumbra layout).
-  Hooks.on("renderTokenConfig", (app, element) => injectTokenSheet(app, element));
   for (const hook of ["closeAmbientLightConfig", "closeTokenConfig"]) {
     Hooks.on(hook, app => {
       if (app?.document) previewOff.delete(app.document.uuid);
