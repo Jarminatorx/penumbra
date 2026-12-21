@@ -3,26 +3,34 @@ import { FRAME_MS, frameReading, measureFrames } from "../host/schedule.js";
 
 const REFRESH_MS = 1000;
 
-const ms = value => (value === null || value === undefined ? "–" : value < 0.005 ? "0" : value.toFixed(2));
+const known = value => value !== null && value !== undefined;
+const tenths = value => (value === 0 ? "0" : value < 0.05 ? "<0.1" : value.toFixed(1));
+/** Milliseconds as the panel gives every time: one decimal. */
+const ms = value => (known(value) ? tenths(value) : "–");
 const rate = value => (value < 0.05 ? "0" : value.toFixed(1));
 const megabytes = bytes => Number((bytes / 2 ** 20).toFixed(1));
-const percent = share => `${(100 * share).toFixed(0)}%`;
 const L = key => game.i18n.localize(`PENUMBRA.Perf.${key}`);
 const F = (key, data) => game.i18n.format(`PENUMBRA.Perf.${key}`, data);
 const escapeHtml = text => String(text).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 /** A label with its explanation, which the panel shows on hover. */
 const named = key => ({ text: L(key), tip: L(`${key}Tip`) });
 
-const scriptMs = work => work.reduce((sum, { msPerFrame }) => sum + msPerFrame, 0);
+// The total of the figures on show, so that the two parts add up to it as they read.
+const shownTotal = ({ rest, own }) => (rest && own ? Number(rest.mean.toFixed(1)) + Number(own.mean.toFixed(1)) : null);
 
-function frameStats({ interval, cost, work }) {
+function frameStats({ interval, cost, rest, own }) {
   return [
     { ...named("Rate"), value: interval ? (1000 / interval.mean).toFixed(0) : "–" },
-    { ...named("Budget"), value: cost ? percent(cost.mean / FRAME_MS) : "–", warn: cost?.mean > FRAME_MS },
-    { ...named("Share"), value: interval ? percent(scriptMs(work) / FRAME_MS) : "–" },
-    { ...named("Over"), value: cost ? `${cost.over} / ${cost.frames}` : "–", warn: cost?.over > 0 }
+    { ...named("Foundry"), value: ms(rest?.mean), unit: "ms" },
+    { ...named("Penumbra"), value: ms(own?.mean), unit: "ms" },
+    { ...named("Total"), value: ms(shownTotal({ rest, own })), unit: "ms", warn: cost?.mean > FRAME_MS }
   ];
 }
+
+const slowFrames = cost => [
+  { ...named("Limit"), value: F("Ms", { ms: FRAME_MS.toFixed(1) }) },
+  { ...named("SlowFrames"), value: cost ? F("SlowFramesValue", { n: cost.over, frames: cost.frames }) : "–", warn: cost?.over > 0 }
+];
 
 /** The schedule's work summed by effect, the part of its id before the dot: `[{ effect, msPerFrame, worst, pieces }]`. */
 function byEffect(work) {
@@ -41,15 +49,15 @@ const inOrder = (a, b) => (b.effect === "softShadows") - (a.effect === "softShad
 
 const piecesText = pieces => pieces.map(({ id, runs, msPerRun }) => F("Piece", { id, runs, ms: ms(msPerRun) })).join("; ");
 
-/** The whole frame, Penumbra's part of it, then each effect in that part. */
-function frameTimes({ interval, cost, work }) {
+/** Foundry's time in a frame, Penumbra's, each of Penumbra's effects, and the total. */
+function frameTimes({ cost, rest, own, work }) {
   return [
-    { ...named("Interval"), values: [ms(interval?.mean), ms(interval?.worst)] },
-    { ...named("Cost"), values: [ms(cost?.mean), ms(cost?.worst)] },
-    { ...named("Script"), values: [interval ? ms(scriptMs(work)) : "–", ""] },
+    { ...named("Foundry"), values: [ms(rest?.mean), ms(rest?.worst)] },
+    { ...named("Penumbra"), values: [ms(own?.mean), ms(own?.worst)] },
     ...byEffect(work).sort(inOrder).map(({ effect, msPerFrame, worst, pieces }) => ({
-      text: L(`Effect.${effect}`), tip: F("EffectTip", { pieces: piecesText(pieces) }), values: [ms(msPerFrame), ms(worst)], part: true
-    }))
+      text: L(`Effect.${effect}`), tip: F("EffectTip", { pieces: piecesText(pieces) }), values: [ms(msPerFrame), ms(worst)], kind: "part"
+    })),
+    { ...named("Total"), values: [ms(shownTotal({ rest, own })), ms(cost?.worst)], kind: "total" }
   ];
 }
 
@@ -71,15 +79,16 @@ function maskFacts(masks) {
 }
 
 /**
- * A reading as what the panel shows, every value text: `{ stats, softShadows, times, failures }`. `reading` is
+ * A reading as what the panel shows, every value text: `{ stats, softShadows, times, limits, failures }`. `reading` is
  * `{ frames, softShadows, failures }`: the schedule's frameReading(), Soft Shadows' perfReading() or null when it
  * is off for the world or this client, and the count of reported failures.
  */
 export function perfView({ frames, softShadows, failures }) {
-  const { interval, cost, work } = frames ?? { work: [] };
+  const reading = frames ?? { work: [] };
   return {
-    stats: frameStats({ interval, cost, work }),
-    times: { ...named("Times"), head: [named("Average"), named("Slowest")], rows: frameTimes({ interval, cost, work }) },
+    stats: frameStats(reading),
+    times: { ...named("Times"), head: [named("Average"), named("Slowest")], rows: frameTimes(reading) },
+    limits: slowFrames(reading.cost),
     softShadows: softShadowsView(softShadows),
     failures: failures ? { text: F("FailureCount", { n: failures }), tip: L("FailureTip"), warn: true } : { ...named("NoFailures"), warn: false }
   };
@@ -90,16 +99,16 @@ const heading = ({ text, tip }) => `${escapeHtml(text)} <i class="fa-regular fa-
 const mark = (name, on) => `class="${on ? name : ""}"`;
 
 function tableHtml({ head, rows, ...title }) {
-  const row = ({ values, part, ...label }) => `<tr ${mark("part", part)}>${tipped("th", label)}${values.map(value => `<td>${escapeHtml(value)}</td>`).join("")}</tr>`;
+  const row = ({ values, kind = "", ...label }) => `<tr class="${kind}">${tipped("th", label)}${values.map(value => `<td>${escapeHtml(value)}</td>`).join("")}</tr>`;
   return `<table><thead><tr><th>${heading(title)}</th>${head.map(cell => tipped("th", cell)).join("")}</tr></thead><tbody>${rows.map(row).join("")}</tbody></table>`;
 }
 
-function viewHtml({ stats, softShadows, times, failures }) {
-  const pair = ({ value, warn, ...label }) => `<div ${mark("warn", warn)}>${tipped("dt", label)}<dd>${escapeHtml(value)}</dd></div>`;
+function viewHtml({ stats, softShadows, times, limits, failures }) {
+  const pair = ({ value, unit, warn, ...label }) => `<div ${mark("warn", warn)}>${tipped("dt", label)}<dd>${escapeHtml(value)}${unit ? ` <small>${unit}</small>` : ""}</dd></div>`;
   const { state } = softShadows;
   return `<dl class="stats">${stats.map(pair).join("")}</dl>`
     + `<section><h3><span>${heading(softShadows)}</span><span ${mark("warn", state.warn)}>${tipped("span", state)}</span></h3><dl class="facts">${softShadows.items.map(pair).join("")}</dl></section>`
-    + tableHtml(times)
+    + `${tableHtml(times)}<dl class="facts">${limits.map(pair).join("")}</dl>`
     + `<footer><span ${mark("warn", failures.warn)}>${tipped("span", failures)}</span><button type="button" data-action="copy">${escapeHtml(L("Copy"))}</button></footer>`;
 }
 

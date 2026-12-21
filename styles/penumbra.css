@@ -141,6 +141,7 @@ fieldset.pn-grading > .pn-grading-note { margin: -0.1rem 0 0.15rem; font-size: v
 .penumbra-perf .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 8px; }
 .penumbra-perf .stats > div { display: flex; flex-direction: column-reverse; align-items: center; padding: 4px 2px; border-radius: 4px; background: rgb(128 128 128 / 0.15); }
 .penumbra-perf .stats dd { font-size: var(--font-size-20, 20px); font-weight: bold; line-height: 1.2; }
+.penumbra-perf .stats small { font-size: var(--font-size-14, 14px); font-weight: normal; }
 .penumbra-perf .stats dt { font-size: var(--font-size-14, 14px); font-weight: normal; white-space: nowrap; }
 .penumbra-perf .warn dd, .penumbra-perf :is(footer, h3) .warn { color: var(--color-level-warning, #ee9b3a); }
 .penumbra-perf table { margin: 0 0 8px; border: none; background: none; table-layout: fixed; }
@@ -151,6 +152,8 @@ fieldset.pn-grading > .pn-grading-note { margin: -0.1rem 0 0.15rem; font-size: v
 .penumbra-perf thead th:first-child, .penumbra-perf h3 { font-size: var(--font-size-15, 15px); font-weight: bold; border: none; }
 .penumbra-perf thead th:not(:first-child) { font-size: var(--font-size-14, 14px); opacity: 0.7; }
 .penumbra-perf :is(thead, tr) { border: none; }
+.penumbra-perf .total { border-top: 1px solid rgb(128 128 128 / 0.35); }
+.penumbra-perf .total :is(td, th) { font-weight: bold; }
 .penumbra-perf thead tr { border-bottom: 1px solid rgb(128 128 128 / 0.35); }
 .penumbra-perf .part th:first-child { padding-left: 14px; }
 .penumbra-perf .part { opacity: 0.8; }

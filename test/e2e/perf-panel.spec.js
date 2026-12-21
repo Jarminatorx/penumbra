@@ -20,12 +20,12 @@ test('the performance panel opens from the API, shows a second of frames and sto
   const panel = gmPage.locator('#penumbra-perf');
   await expect(panel).toBeVisible();
   await expect(panel.locator('.stats dd').first()).toHaveText(/^\d+$/, { timeout: 10_000 });
-  await expect(panel.locator('tr', { hasText: 'Between frames' })).toHaveText(/Between frames(\d+\.\d\d){2}/);
+  await expect(panel.locator('tr', { hasText: 'Total' })).toHaveText(/Total(\d+\.\d){2}/);
   await expect(panel.locator('tr', { hasText: 'Moving gobos' })).toBeVisible();
   await expect(panel.locator('h3')).toContainText('On, 1 light');
   await expect(panel.locator('footer')).toContainText('No failures');
 
-  await panel.locator('dt', { hasText: 'budget used' }).hover();
+  await panel.locator('dt', { hasText: '60 fps allows' }).hover();
   const tooltip = gmPage.locator('#tooltip');
   await expect(tooltip).toContainText('16.7 ms');
   await gmPage.waitForTimeout(2500);

@@ -70,7 +70,7 @@ function guarded(id, fn) {
 
 // Null while nobody measures, so a frame pays for no clock reads.
 let measure = null;
-const newMeasure = now => ({ since: now, lastFrame: null, intervals: [], costs: [], runs: new Map() });
+const newMeasure = now => ({ since: now, lastFrame: null, ownMs: 0, intervals: [], costs: [], owns: [], runs: new Map() });
 
 function recordRun(id, ms) {
   let run = measure.runs.get(id);
@@ -78,17 +78,21 @@ function recordRun(id, ms) {
   run.ms += ms;
   run.runs++;
   run.worst = Math.max(run.worst, ms);
+  measure.ownMs += ms;
 }
 
 function recordFrame() {
   const now = performance.now();
   if (measure.lastFrame !== null) measure.intervals.push(now - measure.lastFrame);
   measure.lastFrame = now;
+  measure.ownMs = 0;
 }
 
 // A frame that began before measuring did has no start to count from.
 function recordFrameEnd() {
-  if (measure.lastFrame !== null) measure.costs.push(performance.now() - measure.lastFrame);
+  if (measure.lastFrame === null) return;
+  measure.costs.push(performance.now() - measure.lastFrame);
+  measure.owns.push(measure.ownMs);
 }
 
 /** Starts or stops the timing of each frame and of each piece of work in it. Measuring keeps the early and end slots on the ticker. */
@@ -107,20 +111,22 @@ const slotOf = id => Object.keys(SLOTS).find(name => SLOTS[name].tasks.some(task
 
 /**
  * What was measured since the last reading, then a fresh start: the time from one frame's start to the next (ms),
- * each frame's cost (from its start to the end of Foundry's render, with the count of frames over FRAME_MS), and for
- * each piece of work that ran its script time: ms a frame, its worst run and its runs. Cost and script time leave
+ * each frame's cost (from its start to the end of Foundry's render, with the count of frames over FRAME_MS), that cost
+ * split into Penumbra's scheduled work (`own`) and everything else (`rest`: Foundry and other modules), and for each piece
+ * of work that ran its script time: ms a frame, its worst run and its runs. Cost and script time leave
  * out what the GPU then does with the draw calls; that shows only in the frame interval. Null while nothing measures.
  */
 export function frameReading() {
   if (!measure) return null;
   const now = performance.now();
-  const { since, intervals, costs, runs } = measure;
+  const { since, intervals, costs, owns, runs } = measure;
   const frames = intervals.length, cost = summary(costs);
   const reading = {
     ms: now - since, frames,
     interval: summary(intervals),
     cost: cost && { ...cost, frames: costs.length, over: costs.filter(ms => ms > FRAME_MS).length },
-    work: [...runs].map(([id, run]) => ({ id, slot: slotOf(id), msPerFrame: frames ? run.ms / frames : null, msPerRun: run.ms / run.runs, worst: run.worst, runs: run.runs }))
+    own: summary(owns), rest: summary(costs.map((ms, i) => ms - owns[i])),
+    work: [...runs].map(([id, run]) => ({ id, slot: slotOf(id), msPerFrame: costs.length ? run.ms / costs.length : null, msPerRun: run.ms / run.runs, worst: run.worst, runs: run.runs }))
   };
   measure = { ...newMeasure(now), lastFrame: measure.lastFrame };
   return reading;

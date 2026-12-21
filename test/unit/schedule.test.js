@@ -235,8 +235,8 @@ describe("measuring", () => {
     expect(reading.interval).toEqual({ mean: 19, p95: 19, worst: 19 });
     expect(reading.cost).toEqual({ mean: 3.5, p95: 5, worst: 5, frames: 4, over: 0 });
     const work = Object.fromEntries(reading.work.map(entry => [entry.id, entry]));
-    expect(work.slow).toEqual({ id: "slow", slot: "update", msPerFrame: 4, msPerRun: 3, worst: 3, runs: 4 });
-    expect(work.spike).toEqual({ id: "spike", slot: null, msPerFrame: 2 / 3, msPerRun: 2, worst: 2, runs: 1 });
+    expect(work.slow).toEqual({ id: "slow", slot: "update", msPerFrame: 3, msPerRun: 3, worst: 3, runs: 4 });
+    expect(work.spike).toEqual({ id: "spike", slot: null, msPerFrame: 0.5, msPerRun: 2, worst: 2, runs: 1 });
     expect(work.air).toMatchObject({ slot: "update", msPerFrame: 0, runs: 4 });
   });
   test("a reading starts afresh, and the next interval still runs from the last frame", () => {
@@ -257,6 +257,19 @@ describe("measuring", () => {
     canvasTicker.callbacks.splice(canvasTicker.callbacks.indexOf(render), 1);
     frame();
     expect(frameReading().cost).toEqual({ mean: 13, p95: 23, worst: 23, frames: 2, over: 1 });
+  });
+  test("a frame's cost splits into Penumbra's work and the rest, frame by frame", () => {
+    const render = { fn: () => { vi.advanceTimersByTime(7); }, priority: -25 };
+    canvasTicker.callbacks.push(render);
+    frame();
+    later("plan", 0, () => { vi.advanceTimersByTime(10); });
+    frame();
+    canvasTicker.callbacks.splice(canvasTicker.callbacks.indexOf(render), 1);
+    const { own, rest, cost, work } = frameReading();
+    expect(own).toEqual({ mean: 8, p95: 13, worst: 13 });
+    expect(rest).toEqual({ mean: 7, p95: 7, worst: 7 });
+    expect(cost).toMatchObject({ mean: 15, worst: 20 });
+    expect(work.reduce((sum, entry) => sum + entry.msPerFrame, 0)).toBe(own.mean);
   });
   test("delayed work is timed under its id", () => {
     later("plan", 0, () => { vi.advanceTimersByTime(5); });
