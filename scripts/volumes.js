@@ -43,6 +43,7 @@ import { MODULE_ID, lightKind, kindInForce, emits, sourceRadius, pxPerUnit, qual
 import { tokenHeight } from "./host/heights.js";
 import { occluders } from "./host/occluders.js";
 import { onLightEvent } from "./host/light-events.js";
+import { onTearDown } from "./host/lifetime.js";
 import { scalesFor } from "./motion.js";
 
 const FEATURE = "volumes";
@@ -1423,7 +1424,7 @@ export function init() {
   liveSwitch(FEATURE, scheduleSync);
   Hooks.on("penumbraQuality", scheduleSync);
   Hooks.on("canvasReady", drawRoot);
-  Hooks.on("canvasTearDown", () => { tearDown(); overrides.clear(); coreLive.clear(); sheets.clear(); proxies.clear(); previewOff.clear(); stopWatch(); });
+  onTearDown("volumes", () => { tearDown(); overrides.clear(); coreLive.clear(); sheets.clear(); proxies.clear(); previewOff.clear(); stopWatch(); });
   Hooks.on("sightRefresh", () => applyVisionFilter());
   for (const h of ["createToken", "drawToken"]) onLightEvent(h, "volumes.order", () => { state.orderDue = true; });
   onLightEvent("updateAmbientLight", "volumes.changed", (...args) => { checkLights(); onLightChange(...args); });

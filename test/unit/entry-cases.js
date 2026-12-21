@@ -220,8 +220,15 @@ export function entryTests(mode = "on") {
       const subscribers = lightEventSubscribers();
       expect(Object.fromEntries(Object.keys(subscribers).sort().map(hook => [hook, subscribers[hook]]))).toMatchSnapshot();
     });
-    test("the files that listen for canvas teardown and for a drawn canvas, in the order they are called", () => {
-      expect({ canvasTearDown: listeners.canvasTearDown ?? [], canvasReady: listeners.canvasReady ?? [] }).toMatchSnapshot();
+    test("host/lifetime.js holds the one listener for canvas teardown", () => {
+      expect(listeners.canvasTearDown).toEqual(["host/lifetime.js"]);
+    });
+    test("what is disposed of at canvas teardown, in order", async () => {
+      const { tearDownOrder } = await import("../../scripts/host/lifetime.js");
+      expect(tearDownOrder()).toMatchSnapshot();
+    });
+    test("the files that listen for a drawn canvas, in the order they are called", () => {
+      expect(listeners.canvasReady ?? []).toMatchSnapshot();
     });
     test("light-sheet hooks: the panel and the Volumetrics tab", () => {
       expect(hooks.renderAmbientLightConfig).toHaveLength(2);

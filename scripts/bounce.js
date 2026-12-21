@@ -32,6 +32,7 @@ import { goboTint } from "./gobo.js";
 import { airColor } from "./volumes.js";
 import { floorOf } from "./host/heights.js";
 import { onLightEvent } from "./host/light-events.js";
+import { onTearDown } from "./host/lifetime.js";
 import { edgesMovedAt, onWallsChanged } from "./host/edge-clock.js";
 import { occluders, shinesThrough } from "./host/occluders.js";
 import { strengthCurve, spreadCurve, DEFAULT_SPREAD, SIMPLE, REACH, simpleAreas, planByCells, litCells, areaCells, withinMap, tintLift, simpleLift, simpleBuffers, SEE_GROW, simpleGrid, nearness, nearAtlas, doorOpenness, doorGlows, easeLifts, SIMPLE_VERT, SIMPLE_FRAG, SIMPLE_SEE_FRAG } from "./bounce-simple.js";
@@ -467,7 +468,7 @@ export function init() {
     return out;
   }, path => console.error(`${MODULE_ID} | bounce | can't patch ${path}: not found`));
   Hooks.on("canvasReady", () => schedule());
-  Hooks.on("canvasTearDown", () => { ticker.remove(); clearTimeout(state.timer); state.timer = null; clearTimeout(state.settleTimer); state.settleTimer = null; state.movingUntil = 0; resetSimple(); simpleState.areas = null; simpleState.grid = null; });
+  onTearDown("bounce", () => { ticker.remove(); clearTimeout(state.timer); state.timer = null; clearTimeout(state.settleTimer); state.settleTimer = null; state.movingUntil = 0; resetSimple(); simpleState.areas = null; simpleState.grid = null; });
   // On the canvas's own ticker, just before it draws (LOW + 1: after Foundry's perception updates, before the
   // render at LOW), so a frame never shows the lifts a step behind.
   Hooks.on("canvasReady", () => {

@@ -59,6 +59,7 @@ import { lampOffset, aimFor, hasMotion } from "./motion.js";
 import { followOf } from "./follow.js";
 import { registerPatch, patchReport, layerReport } from "./host/shader-patch.js";
 import { onLightEvent } from "./host/light-events.js";
+import { onTearDown } from "./host/lifetime.js";
 import { registerKind, sourceClassOf, isKindSource } from "./light/kinds/base.js";
 import { replaceShapePoints } from "./light/polygon.js";
 import { kindState, descriptorOf } from "./light/descriptor.js";
@@ -690,7 +691,7 @@ function installHooks() {
   onLightEvent("updateAmbientLight", "spot.sweeps", () => updateSweeps());
   onLightEvent("deleteAmbientLight", "spot.sweeps", () => updateSweeps());
   Hooks.on("canvasReady", () => { livePos.clear(); scheduleOverlay(); updateSweeps(); });
-  Hooks.on("canvasTearDown", () => { livePos.clear(); draggingTargets.clear(); clearOverlay(); stopSweeps(); });
+  onTearDown("spot.aim", () => { livePos.clear(); draggingTargets.clear(); clearOverlay(); stopSweeps(); });
   // A linked target moved with its token (follow.js moves its document locally): re-aim its spotlights at once.
   Hooks.on("penumbraFollowMoved", doc => {
     if (!isTarget(doc)) return;
@@ -711,7 +712,7 @@ function installHooks() {
   });
 
   Hooks.on("penumbraVisualize", () => scheduleOverlay());
-  Hooks.on("canvasTearDown", () => endPlacement());
+  onTearDown("spot.placement", () => endPlacement());
 
   Hooks.on("getSceneControlButtons", controls => {
     if (!game.user.isGM || !controls?.lighting?.tools) return;

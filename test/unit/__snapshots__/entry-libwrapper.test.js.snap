@@ -1,32 +1,17 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`settings and hooks > the files that listen for canvas teardown and for a drawn canvas, in the order they are called 1`] = `
-{
-  "canvasReady": [
-    "exposure.js",
-    "effects/soft-shadows/index.js",
-    "effects/soft-shadows/index.js",
-    "spot.js",
-    "directional.js",
-    "volumes.js",
-    "bounce.js",
-    "bounce.js",
-    "motion.js",
-  ],
-  "canvasTearDown": [
-    "host/edge-clock.js",
-    "exposure.js",
-    "effects/soft-shadows/index.js",
-    "effects/soft-shadows/index.js",
-    "spot.js",
-    "spot.js",
-    "directional.js",
-    "volumes.js",
-    "bounce.js",
-    "live.js",
-    "gobo.js",
-  ],
-}
+exports[`settings and hooks > the files that listen for a drawn canvas, in the order they are called 1`] = `
+[
+  "exposure.js",
+  "effects/soft-shadows/index.js",
+  "effects/soft-shadows/index.js",
+  "spot.js",
+  "directional.js",
+  "volumes.js",
+  "bounce.js",
+  "bounce.js",
+  "motion.js",
+]
 `;
 
 exports[`settings and hooks > the subscribers to each light, token and wall change, in the order they are called 1`] = `
@@ -123,4 +108,20 @@ exports[`settings and hooks > the subscribers to each light, token and wall chan
     "edgeClock.walls",
   ],
 }
+`;
+
+exports[`settings and hooks > what is disposed of at canvas teardown, in order 1`] = `
+[
+  "edgeClock",
+  "exposure",
+  "softShadows.rings",
+  "softShadows.caches",
+  "spot.aim",
+  "spot.placement",
+  "directional.orbit",
+  "volumes",
+  "bounce",
+  "live",
+  "gobo",
+]
 `;

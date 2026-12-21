@@ -2,6 +2,7 @@
 
 import { onDefaultWallHeightChanged } from "./heights.js";
 import { onLightEvent } from "./light-events.js";
+import { onTearDown } from "./lifetime.js";
 
 /*
  * Edges that change frame by frame (a door module animating a door, animated walls, macros) would change every
@@ -62,7 +63,7 @@ export function installEdgeClock() {
   onDefaultWallHeightChanged(() => { epoch++; changed(); });
   // Until Wall Profile publishes its own edge-change signal, this is the one thing Penumbra knows about Slow Doors.
   Hooks.on("slowDoors.edgesChanged", changed);
-  Hooks.on("canvasTearDown", () => {
+  onTearDown("edgeClock", () => {
     epoch++;
     motion.seen.clear();
     motion.seeded = false;

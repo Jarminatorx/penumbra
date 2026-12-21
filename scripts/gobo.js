@@ -49,6 +49,7 @@ import { maskService } from "./light/mask-service.js";
 import { FLAGS } from "./core/flag-schema.js";
 import { flagChanged, flagField, flagPrefix, readFlag } from "./host/flags.js";
 import { onLightEvent } from "./host/light-events.js";
+import { onTearDown } from "./host/lifetime.js";
 import { projMap, setGoboUniforms } from "./projection.js";
 import { patchedShader, ensurePatched } from "./host/shader-patch.js";
 import * as fx from "../node_modules/panel-kit/fx.js";
@@ -991,7 +992,7 @@ export function installPointGobos() {
   onLightEvent("updateAmbientLight", "gobo.settings", (doc, changes) => {
     if (flagChanged(changes, FLAGS.gobo)) refreshGobo(doc);
   });
-  Hooks.on("canvasTearDown", () => { animated.clear(); inUse.clear(); clocks.clear(); });
+  onTearDown("gobo", () => { animated.clear(); inUse.clear(); clocks.clear(); });
   const ticker = globalThis.PIXI?.Ticker?.shared;
   // Before the canvas renders (high priority): a frame never shows a moving gobo where it was.
   ticker?.add?.(animate, null, globalThis.PIXI?.UPDATE_PRIORITY?.HIGH ?? 25);

@@ -51,6 +51,7 @@ import { errorOnce } from "../../core/report.js";
 import { flagChanged } from "../../host/flags.js";
 import { onDefaultWallHeightChanged } from "../../host/heights.js";
 import { onLightEvent } from "../../host/light-events.js";
+import { onTearDown } from "../../host/lifetime.js";
 import { sourceRadius, visualized } from "../../host/lights.js";
 import { debugOn } from "../../host/settings.js";
 import { patchedShader } from "../../host/shader-patch.js";
@@ -159,7 +160,7 @@ function installHooks() {
   // Dotted rings at point lights' bulb sizes (follow the sheet's live preview through lighting refreshes).
   for (const h of ["drawAmbientLight", "refreshAmbientLight", "deleteAmbientLight", "controlAmbientLight"]) onLightEvent(h, "softShadows.rings", drawBulbRings);
   for (const h of ["lightingRefresh", "canvasReady", "activateLightingLayer", "deactivateLightingLayer", "activateCanvasLayer"]) Hooks.on(h, drawBulbRings);
-  Hooks.on("canvasTearDown", () => { clearRings(); sweepHandover(true); });
+  onTearDown("softShadows.rings", () => { clearRings(); sweepHandover(true); });
   // Tokens whose eyes clear a low wall's shadow are drawn into vision (revealEyes): drawn again as one moves or
   // changes height, while a directional light has low-wall shadows.
   onLightEvent("refreshToken", "softShadows.revealEyes", (token, flags) => {
@@ -168,7 +169,7 @@ function installHooks() {
   });
   // Lighting initializes on a later frame, after the edge clock has advanced the wall epoch.
   onDefaultWallHeightChanged(() => reinit());
-  Hooks.on("canvasTearDown", () => {
+  onTearDown("softShadows.caches", () => {
     clearViz();
     cancelViewRefit();
     stopDrawTicker();

@@ -52,6 +52,7 @@ import { peelLight, unpeelLight, placeIcon } from "./light/control-icon.js";
 import { edgeBounds, floorOf, lightEdgeBounds } from "./host/heights.js";
 import { occluders } from "./host/occluders.js";
 import { onLightEvent } from "./host/light-events.js";
+import { onTearDown } from "./host/lifetime.js";
 
 const FEATURE = "directional";
 const S = k => `${FEATURE}.${k}`;
@@ -579,7 +580,7 @@ function installHooks() {
   onLightEvent("createAmbientLight", "directional.orbit", () => syncOrbitTicker());
   onLightEvent("deleteAmbientLight", "directional.orbit", doc => { orbit.last.delete(doc.id); syncOrbitTicker(); });
   Hooks.on("canvasReady", () => { orbit.last.clear(); syncOrbitTicker(); });
-  Hooks.on("canvasTearDown", () => {
+  onTearDown("directional.orbit", () => {
     canvas?.app?.ticker?.remove(orbit.ticker);
     orbit.ticker = null;
     orbit.last.clear();

@@ -24,6 +24,7 @@
  */
 import { MODULE_ID } from "./shared.js";
 import { onLightEvent } from "./host/light-events.js";
+import { onTearDown } from "./host/lifetime.js";
 
 export const LIVE_MS = 50;
 const CHANNEL = `module.${MODULE_ID}`;
@@ -151,7 +152,7 @@ export function init() {
     if (!st) return;
     for (const key of Object.keys(flat(changes))) for (const b of Object.keys(st.before)) if (b === key || b.startsWith(`${key}.`) || key.startsWith(`${b}.`)) delete st.before[b];
   });
-  Hooks.on("canvasTearDown", () => { for (const st of state.values()) clearTimeout(st.timer); state.clear(); });
+  onTearDown("live", () => { for (const st of state.values()) clearTimeout(st.timer); state.clear(); });
 }
 
 live.clear = clear;
