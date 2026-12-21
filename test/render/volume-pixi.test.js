@@ -108,13 +108,14 @@ const run = page => page.evaluate(async () => {
   const shared = await pageImport("http://test/scripts/shared.js");
   const V = await pageImport("http://test/scripts/volumes.js");
   const { airColor } = await pageImport("http://test/scripts/core/light-color.js");
-  shared.registerGeneralSettings();
-  V.registerSettings();
-  V.init();
+  const { host } = await pageImport("http://test/scripts/host/index.js");
+  (await pageImport("http://test/scripts/host/general-settings.js")).feature.registerSettings();
+  V.feature.registerSettings();
+  V.feature.init(host);
   const tab = await pageImport("http://test/scripts/ui/sections/volumes.js");
   tab.installVolumesTab();
   shared.running.add("spot"); shared.running.add("directional"); shared.running.add("volumes");
-  const api = V.ready();
+  const api = V.feature.ready();
   r.settingKeys = Object.keys(registered);
   r.enabledSetting = { scope: registered["volumes.enabled"].scope, requiresReload: registered["volumes.enabled"].requiresReload };
   r.keybinding = !!keybindings.volumesToggle;

@@ -14,7 +14,8 @@ const lintel = { ...edge("sd.rise", 200, 0, 300, 0), heightBounds: { bottom: 4, 
 globalThis.canvas = { edges: new Map([[wall.id, wall], [lintel.id, lintel]]) };
 
 const clock = await import("../../scripts/host/edge-clock.js");
-const { isDynamicEdge, settleEdges, edgesMovedAt, wallEpoch, onWallsChanged, installEdgeClock } = clock;
+const { isDynamicEdge, settleEdges, edgesMovedAt, wallEpoch, onWallsChanged, feature } = clock;
+const { host } = await import("../../scripts/host/index.js");
 
 describe("moving edges", () => {
   const t = 1e6;
@@ -61,7 +62,7 @@ describe("moving edges", () => {
 describe("wall changes", () => {
   let heard = 0;
   beforeAll(() => {
-    installEdgeClock();
+    feature.init(host);
     onWallsChanged(() => { heard++; });
   });
   const after = hook => {

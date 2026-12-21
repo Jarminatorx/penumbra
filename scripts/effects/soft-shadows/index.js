@@ -44,10 +44,10 @@
  * Targets Foundry v14 only.
  */
 
-import * as exposure from "../../exposure.js";
 import { MODULE_ID } from "../../core/ids.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { errorOnce } from "../../core/report.js";
+import { defineFeature } from "../../host/feature.js";
 import { flagChanged } from "../../host/flags.js";
 import { onDefaultWallHeightChanged } from "../../host/heights.js";
 import { onLightEvent } from "../../host/light-events.js";
@@ -76,7 +76,7 @@ export { setSheetPreview } from "./config.js";
 const CLASS_PATH = "foundry.canvas.sources.PointLightSource";
 
 /** Registered for every world, whether or not the feature is on (keeps values and the master toggle visible). */
-export function registerSettings() {
+function registerSettings() {
   game.settings.register(MODULE_ID, S("enabled"), {
     name: "PENUMBRA.SoftShadows.Feature.Name",
     hint: "PENUMBRA.SoftShadows.Feature.Hint",
@@ -123,8 +123,11 @@ export function registerSettings() {
   });
 }
 
+let services = null;
+
 /** The feature is on for this world: install everything (called during init). */
-export function init() {
+function init(host) {
+  services = host;
   setDebug(debugOn());
   Hooks.on("penumbraDebug", v => { setDebug(v); reinit(); });
   Hooks.on("penumbraQuality", reinit);
@@ -142,13 +145,12 @@ export function init() {
   Hooks.on("penumbraSettingsPreview", key => { if (!key || key === "general.lightBlend" || key === "general.brightnessAt") reblend(); });
 
   patchLightSource();
-  // Ahead of Exposure in the draw slot, the order a drawn scene gave them.
+  // Exposure follows Soft Shadows in penumbra.js's list: the masks are drawn ahead of it in the draw slot.
   installMaskDraws();
   onMaskUpdated(drawDebugSprite);
   onMaskDrawn(refitSoftVision);
   onMaskReleased(dropSoftVision);
   onMaskReleased(dropDebugSprite);
-  exposure.init();
   patchDetection();
   patchVision();
   patchFieldOutline();
@@ -316,7 +318,7 @@ function migrateBulb() {
   Promise.all(tasks).catch(err => console.error(`${MODULE_ID} | soft-shadows | bulb size migration`, err));
 }
 
-export function ready() {
+function ready() {
   migrateBulb();
   return {
     /** Re-initialize all lights (e.g. after changing settings from a macro). */
@@ -334,7 +336,7 @@ export function ready() {
     /** A light's bulb as gobos read it (0.50.35, for checking): { px, h } (radius, height px), { deg }, or null. */
     bulb: source => MASK_SERVICE.bulbOf(source?.lightSource ?? source),
     /** Print and return shader diagnostics for a light source (default: the first softened one). */
-    diagnose: source => diagnose(source, exposure.diagnose),
+    diagnose: diagnoseLight,
     /** Timing since the last reset: mask updates per light and per kind, wall cache hits / misses per second, draws. perf(true) resets. */
     perf: (reset = false) => { const out = perfReport(); if (reset) resetPerf(); console.log(`${MODULE_ID} | soft-shadows | perf`, out); return out; },
     resetPerf,
@@ -346,3 +348,7 @@ export function ready() {
     visionInset
   };
 }
+
+const diagnoseLight = source => diagnose(source, () => services.diagnose("exposure"));
+
+export const feature = defineFeature({ id: "softShadows", toggle: S("enabled"), registerSettings, init, ready, isActive, diagnose: diagnoseLight });

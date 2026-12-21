@@ -196,14 +196,16 @@ export function spotMockTests(mode = "configure") {
 
   beforeAll(async () => {
     spot = await import("../../scripts/spot.js");
-    spot.registerSettings();
-    spot.keepTargetsDark();
-    spot.init();
+    const { host } = await import("../../scripts/host/index.js");
+    spot.feature.registerSettings();
+    (await import("../../scripts/light/dark-targets.js")).feature.init(host);
+    spot.feature.init(host);
     follow = await import("../../scripts/follow.js");
-    follow.init({ menu: followMenu });
-    api = spot.ready();
+    follow.useMenu(followMenu);
+    follow.feature.init(host);
+    api = spot.feature.ready();
     lightConfig = await import("../../scripts/ui/light-config.js");
-    lightConfig.registerSettings();
+    (await import("../../scripts/ui/light-settings.js")).feature.registerSettings();
     shared = await import("../../scripts/shared.js");
     [srcDoc, tgtDoc] = await api.createSpotlight();
     src = srcDoc.object; tgt = tgtDoc.object;

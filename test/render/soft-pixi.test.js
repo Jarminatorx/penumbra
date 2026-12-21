@@ -119,12 +119,14 @@ beforeAll(async () => {
       for (const kind of ["spot", "directional"]) (await pageImport("http://t/scripts/host/settings.js")).running.add(kind);
       const { settleEdges } = await pageImport("http://t/scripts/host/edge-clock.js");
       const lc = await pageImport("http://t/scripts/ui/light-config.js");
-      soft.registerSettings();
-      lc.registerSettings();
-      (await pageImport("http://t/scripts/light/shape-finish.js")).installShapeFinish();
-      soft.init();
-      lc.init();
-      const api = window.__api = soft.ready();
+      const { host } = await pageImport("http://t/scripts/host/index.js");
+      soft.feature.registerSettings();
+      (await pageImport("http://t/scripts/ui/light-settings.js")).feature.registerSettings();
+      const exposure = await pageImport("http://t/scripts/exposure.js");
+      // The runner's part of the host: one listed part asks another for its diagnosis.
+      const given = { ...host, diagnose: () => exposure.feature.diagnose() };
+      for (const part of [await pageImport("http://t/scripts/light/shape-finish.js"), soft, exposure, lc]) part.feature.init(given);
+      const api = window.__api = soft.feature.ready();
       const flush = () => api.flush();
 
       // Scene: a closed room with a pillar and a gap-free wall, plus a limited wall.

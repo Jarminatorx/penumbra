@@ -1,4 +1,5 @@
 import { MODULE_ID } from "../core/ids.js";
+import { defineFeature } from "./feature.js";
 import { onTearDown } from "./lifetime.js";
 
 /*
@@ -29,7 +30,7 @@ export function lookOnlyChange(fn) {
 }
 
 /** An interaction under way when the canvas goes ends there: its settle work would redraw a scene that is gone. */
-export function installInteraction() {
+function installInteraction() {
   onTearDown("interaction", () => {
     clearTimeout(interaction.timer);
     interaction.timer = null;
@@ -37,6 +38,8 @@ export function installInteraction() {
     interaction.until = 0;
   });
 }
+
+export const feature = defineFeature({ id: "interaction", init: installInteraction });
 
 /** Mark a step of an interaction; `onSettle` runs once it's over (deduplicated by identity). */
 export function markInteracting(onSettle) {

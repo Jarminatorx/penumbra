@@ -20,8 +20,11 @@ beforeAll(async () => {
       const dir = await pageImport("http://t/scripts/directional.js");
       const lc = await pageImport("http://t/scripts/ui/light-config.js");
       const bnc = await pageImport("http://t/scripts/effects/bounce/index.js");
-      for (const m of [lc, soft, spot, dir, bnc]) m.registerSettings();
-      soft.init(); spot.init(); dir.init(); bnc.init(); lc.init();
+      const { host } = await pageImport("http://t/scripts/host/index.js");
+      const lightSettings = await pageImport("http://t/scripts/ui/light-settings.js");
+      const exposure = await pageImport("http://t/scripts/exposure.js");
+      for (const m of [lightSettings, soft, spot, dir, bnc]) m.feature.registerSettings();
+      for (const m of [soft, exposure, spot, dir, bnc, lc]) m.feature.init(host);
       const out = {};
       {
         const ALC = foundry.applications.sheets.AmbientLightConfig;

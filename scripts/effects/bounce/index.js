@@ -24,6 +24,7 @@ import { DEFAULT_SPREAD } from "../../core/bounce-simple.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { MODULE_ID } from "../../core/ids.js";
 import { onWallsChanged } from "../../host/edge-clock.js";
+import { defineFeature } from "../../host/feature.js";
 import { flagChanged, flagPrefix, readFlag } from "../../host/flags.js";
 import { isLookOnly } from "../../host/interaction.js";
 import { onTearDown } from "../../host/lifetime.js";
@@ -53,7 +54,7 @@ export const isActive = () => active;
 /*  Settings                                    */
 /* -------------------------------------------- */
 
-export function registerSettings() {
+function registerSettings() {
   game.settings.register(MODULE_ID, S("enabled"), {
     name: "PENUMBRA.Bounce.Feature.Name",
     hint: "PENUMBRA.Bounce.Feature.Hint",
@@ -116,7 +117,7 @@ setPlanner(rebuild);
 /*  Lifecycle                                   */
 /* -------------------------------------------- */
 
-export function init() {
+function init() {
   installLitRule();
   setDebug(debugOn());
   Hooks.on("penumbraDebug", setDebug);
@@ -179,23 +180,27 @@ export function init() {
   setActive();
 }
 
-export function ready() {
+/** What was planned: the areas, the doors, each light's lifts and the timings. */
+function diagnose() {
+  const report = {
+    updateMs: throttle(),
+    simple: { areas: simpleState.areas?.length ?? null, grid: simpleState.grid ? [simpleState.grid.w, simpleState.grid.h] : null, doors: simpleState.doors ?? [], lifts: simpleState.entries.map(e => ({ light: e.light, lift: +e.lift.toFixed(3), share: +e.share.toFixed(3), squares: Math.round(e.squares) })), lastMs: +simpleState.ms.toFixed(1), timing: simpleState.timing ?? null, drawn: !!simpleState.mesh?.parent, seen: !!simpleState.see?.parent, walls: simpleState.wallStats ?? null }
+  };
+  // One line to copy (the object view collapses in the console).
+  console.log(`${MODULE_ID} | bounce | diagnose ${JSON.stringify(report)}`);
+  return report;
+}
+
+function ready() {
   return {
     /** Plan again now (normally automatic). */
     refresh: () => { cancelPlan(); rebuild(); },
-    /** What was planned: the areas, the doors, each light's lifts and the timings. */
-    diagnose: () => {
-      const report = {
-        updateMs: throttle(),
-        simple: { areas: simpleState.areas?.length ?? null, grid: simpleState.grid ? [simpleState.grid.w, simpleState.grid.h] : null, doors: simpleState.doors ?? [], lifts: simpleState.entries.map(e => ({ light: e.light, lift: +e.lift.toFixed(3), share: +e.share.toFixed(3), squares: Math.round(e.squares) })), lastMs: +simpleState.ms.toFixed(1), timing: simpleState.timing ?? null, drawn: !!simpleState.mesh?.parent, seen: !!simpleState.see?.parent, walls: simpleState.wallStats ?? null }
-      };
-      // One line to copy (the object view collapses in the console).
-      console.log(`${MODULE_ID} | bounce | diagnose ${JSON.stringify(report)}`);
-      return report;
-    },
+    diagnose,
     _test: { colorOf, state }
   };
 }
+
+export const feature = defineFeature({ id: FEATURE, toggle: S("enabled"), registerSettings, init, ready, isActive, diagnose });
 
 /** For tests. */
 export const _simple = { simpleState, rebuildSimple, placeSimple, simpleTick, areaWalls, simpleLitAt, lampLitCells };

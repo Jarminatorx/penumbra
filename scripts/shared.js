@@ -1,8 +1,7 @@
 // Re-exports for importers that still name shared.js (docs/architecture.md, step 1).
 export { MODULE_ID, LEGACY_IDS, FEATURES } from "./core/ids.js";
 export { spanCover } from "./core/span-cover.js";
-export { running, getSetting, featureOn, debugOn, previewedSetting, installSettingsPreview, liveSwitch } from "./host/settings.js";
-export { registerGeneralSettings } from "./host/general-settings.js";
+export { running, getSetting, featureOn, debugOn, previewedSetting, liveSwitch } from "./host/settings.js";
 export { lightBlend, lightLevel, brightnessScale, lightAppears, filterLevel, applyFilterLevel, luminosityOf } from "./host/brightness.js";
 export { BLEND_IDS, makeCompanion, placeCompanion } from "./host/companion.js";
 export { destroyOnce } from "./host/gpu.js";

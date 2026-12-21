@@ -15,6 +15,7 @@
  * Targets Foundry v14 only.
  */
 import { MODULE_ID, lightBlend, lightLevel, luminosityOf, BLEND_IDS, errorOnce, isGlobalLight } from "./shared.js";
+import { defineFeature } from "./host/feature.js";
 import { destroyOnce, dropTarget, halfFloatTargets, keepFirst, restoreTargetAfter, sizedTarget, targetFits } from "./host/gpu.js";
 import { onTearDown } from "./host/lifetime.js";
 import { everyFrame } from "./host/schedule.js";
@@ -197,7 +198,7 @@ const tick = () => {
   try { place(); }
   catch (err) { errorOnce("exposure.place", "the exposure pass couldn't be placed; Foundry's own overexposure shows", err); }
 };
-export function init() {
+function init() {
   const frames = everyFrame("draw", "exposure.place", tick);
   // Foundry fires canvasTearDown only for a canvas that was ready: after a failed draw the disposer never ran, so the reset is repeated here.
   Hooks.on("canvasReady", () => { pass = null; place(); frames.start(); });
@@ -206,9 +207,12 @@ export function init() {
 }
 
 /** For diagnose(): where the pass is and what it did last frame. */
-export function diagnose() {
+function diagnose() {
   return {
     placed: !!pass?.parent, first: pass?.parent?.children?.[0] === pass, parentVisible: !!pass?.parent?.visible && !!pass?.parent?.worldVisible,
     failed: !!pass?.failed, ...(pass?.stats ?? {})
   };
 }
+
+// Its level reaches a light's shader through the mask patch, so it runs by Soft Shadows' switch.
+export const feature = defineFeature({ id: "exposure", toggle: "softShadows.enabled", init, diagnose });

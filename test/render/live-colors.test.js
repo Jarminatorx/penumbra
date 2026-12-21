@@ -17,7 +17,7 @@ beforeAll(async () => {
     await page.goto("http://t/");
     r = await page.evaluate(async () => {
       const m = await pageImport("http://t/scripts/ui/live-colors.js");
-      m.init(); m.init();
+      m.setOn(true); m.setOn(true);
       const el = document.createElement("input"); el.type = "color"; document.body.append(el);
       const seen = [];
       document.body.addEventListener("change", () => seen.push(el.value));

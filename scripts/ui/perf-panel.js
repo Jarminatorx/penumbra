@@ -1,4 +1,7 @@
 import { MODULE_ID } from "../core/ids.js";
+import { failures } from "../core/report.js";
+import * as softShadows from "../effects/soft-shadows/index.js";
+import { defineFeature } from "../host/feature.js";
 import { FRAME_MS, frameReading, measureFrames } from "../host/schedule.js";
 
 const REFRESH_MS = 1000;
@@ -126,9 +129,14 @@ function updateNode(old, fresh) {
 
 let panel = null;
 
-/** Puts a button that opens the panel under the Debug setting in Foundry's settings window. */
-export function installPerfButton(sources) {
-  Hooks.on("renderSettingsConfig", (app, element) => {
+const SOURCES = {
+  softShadows: () => (softShadows.isActive() && game.settings.get(MODULE_ID, "softShadows.thisClient") ? softShadows.perfReading() : null),
+  failures: () => failures().length
+};
+
+// Puts a button that opens the panel under the Debug setting in Foundry's settings window.
+function init(host) {
+  host.on("renderSettingsConfig", (app, element) => {
     const root = element instanceof HTMLElement ? element : element[0];
     const group = root.querySelector(`[name="${MODULE_ID}.general.debug"]`)?.closest(".form-group");
     // The window renders its parts separately; a render without Penumbra's settings has no place for the button.
@@ -137,7 +145,7 @@ export function installPerfButton(sources) {
     button.type = "button";
     button.className = "penumbra-perf-open";
     button.textContent = L("Open");
-    button.addEventListener("click", () => openPerfPanel(sources));
+    button.addEventListener("click", () => openPerfPanel());
     group.after(button);
   });
 }
@@ -153,7 +161,7 @@ function addedButtons() {
  * Opens the performance panel, or brings the open one forward. `sources` is `{ softShadows(), failures() }`:
  * softShadows answers Soft Shadows' reading, or null when it is off. Timing runs only while the panel is open.
  */
-export function openPerfPanel(sources) {
+export function openPerfPanel(sources = SOURCES) {
   if (panel) { panel.bringToFront(); return panel; }
   const read = () => ({ frames: frameReading(), softShadows: sources.softShadows(), failures: sources.failures() });
 
@@ -204,3 +212,5 @@ export function openPerfPanel(sources) {
   panel.render({ force: true });
   return panel;
 }
+
+export const feature = defineFeature({ id: "perf", init, ready: () => ({ open: () => openPerfPanel() }) });

@@ -41,6 +41,7 @@
 
 import { MODULE_ID, lightKind, kindInForce, lightLabels, visualized, setVisualized, wrapPath, markInteracting, lookOnlyChange, errorOnce } from "../shared.js";
 import { FLAGS } from "../core/flag-schema.js";
+import { defineFeature } from "../host/feature.js";
 import { flagField, flagPrefix, readFlag } from "../host/flags.js";
 import * as softShadows from "../effects/soft-shadows/index.js";
 import { buildSheetSection as buildSoftShadows, installTokenSheet } from "./sections/soft-shadows.js";
@@ -57,6 +58,7 @@ import { navEntry } from "./tab-nav.js";
 import { addSheetRow as addFollowRow } from "./sections/follow.js";
 import * as volumes from "../volumes.js";
 import * as keys from "../core/light-keys.js";
+import * as follow from "../follow.js";
 import * as gobo from "../gobo.js";
 import { bindGoboPreview, installGoboPreview, setPanelDefault, setPanelRows } from "./gobo-preview.js";
 import { buildSheetSection as buildGobo, panelRows as goboPanelRows } from "./sections/gobo.js";
@@ -1032,60 +1034,9 @@ function attachSettingsMenu(root, rows) {
 /*  Install                                     */
 /* -------------------------------------------- */
 
-export function registerSettings() {
-  game.settings.register(MODULE_ID, "lightConfig.compact", {
-    name: "PENUMBRA.LightConfig.Compact.Name",
-    hint: "PENUMBRA.LightConfig.Compact.Hint",
-    scope: "client", config: true, type: Boolean, default: true
-  });
-
-  game.settings.register(MODULE_ID, "lightConfig.dragSnap", {
-    name: "PENUMBRA.LightConfig.DragSnap.Name",
-    hint: "PENUMBRA.LightConfig.DragSnap.Hint",
-    scope: "client", config: true, type: String, default: "fine",
-    choices: {
-      core: "PENUMBRA.LightConfig.DragSnap.Core",
-      fine: "PENUMBRA.LightConfig.DragSnap.Fine",
-      finer: "PENUMBRA.LightConfig.DragSnap.Finer",
-      free: "PENUMBRA.LightConfig.DragSnap.Free"
-    }
-  });
-
-  // Q / E on the Lighting layer (keybindings are init-only, so registered here):
-  // directional lights change altitude, every other light its elevation.
-  const precedence = CONST.KEYBINDING_PRECEDENCE?.PRIORITY;
-  game.keybindings.register(MODULE_ID, "lightRaise", {
-    name: "PENUMBRA.Keys.Raise.Name",
-    hint: "PENUMBRA.Keys.Raise.Hint",
-    editable: [{ key: "KeyE" }],
-    repeat: true,
-    precedence,
-    onDown: () => nudgeLights(+1)
-  });
-  game.keybindings.register(MODULE_ID, "lightLower", {
-    name: "PENUMBRA.Keys.Lower.Name",
-    hint: "PENUMBRA.Keys.Lower.Hint",
-    editable: [{ key: "KeyQ" }],
-    repeat: true,
-    precedence,
-    onDown: () => nudgeLights(-1)
-  });
-  // WASD / the arrows move the selected lights (0.52.6; core only pans with them on the Lighting layer). Alt: a whole
-  // square (directional lights: bigger turns). Shift + WASD is left to core.
-  for (const [k, dir, keys] of [["lightUp", [0, -1], ["KeyW", "ArrowUp"]], ["lightDown", [0, 1], ["KeyS", "ArrowDown"]], ["lightLeft", [-1, 0], ["KeyA", "ArrowLeft"]], ["lightRight", [1, 0], ["KeyD", "ArrowRight"]]]) {
-    game.keybindings.register(MODULE_ID, k, {
-      name: `PENUMBRA.Keys.${k}.Name`, hint: "PENUMBRA.Keys.Move.Hint",
-      editable: keys.flatMap(key => [{ key }, { key, modifiers: ["Alt"] }]),
-      repeat: true,
-      precedence,
-      onDown: context => lightMover().press(dir, !!context?.isAlt)
-    });
-  }
-}
-
 let mover = null;
 /** The key mover for the Lighting layer (light-keys.js), made on first use. */
-function lightMover() {
+export function lightMover() {
   return mover ??= keys.keyMover({
     active: () => !!(game.user?.isGM && canvas?.ready && canvas.lighting?.active),
     controlled: () => (canvas.lighting?.controlled ?? []).map(l => l.document),
@@ -1111,7 +1062,7 @@ const ALTITUDE_STEP = 5;   // degrees per Q / E press
  * (ordinary, spotlight, target): elevation by one grid distance. Nothing
  * selected on the Lighting layer: the key passes on.
  */
-function nudgeLights(direction) {
+export function nudgeLights(direction) {
   if (!game.user.isGM || !canvas?.ready || !canvas.lighting?.active) return false;
   const docs = (canvas.lighting.controlled ?? []).map(l => l.document).filter(d => d && !d.locked);
   if (!docs.length) return false;
@@ -1302,8 +1253,9 @@ function replaceCorePreview() {
   }
 }
 
-export function init() {
+function init() {
   kit.installStyles();
+  follow.useMenu(kit.menu);
   setPanelRows(goboPanelRows);
   installGoboPreview();
   replaceCorePreview();
@@ -1319,6 +1271,16 @@ export function init() {
   // The settings window closed (saved or not): the saved snapping applies again.
   Hooks.on("closeSettingsConfig", () => { pendingSnap = null; });
 }
+
+export const feature = defineFeature({
+  id: "lightConfig",
+  init,
+  api: {
+    debugDrag,
+    presets: { builtins: presets.BUILTINS, list: () => presets.userPresets({ fresh: true }), capture: presets.capture, apply: (doc, preset) => presets.applyPreset(doc?.document ?? doc, preset, { convert: convertLight }) },
+    macros: { run: macros.run, installExamples: macros.installExamples, examples: macros.EXAMPLES }
+  }
+});
 
 /** For tests: the render handler and settings grouper. */
 export const _test = { fineAt, snapMode, onRender, groupSettings, markIgnored, effectiveKind, nudgeLights, removeDuplicateSections, sessions, onSheetClose };

@@ -1,8 +1,6 @@
 {
   "layers": [],
-  "parts": [
-    "effects/soft-shadows/index.js -> exposure.js"
-  ],
+  "parts": [],
   "coreGlobals": [],
   "rawFlags": {},
   "wraps": {},

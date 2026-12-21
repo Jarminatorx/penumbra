@@ -9,6 +9,8 @@ import { describeLight, kindState } from "../../scripts/light/descriptor.js";
 import { provideMaskService } from "../../scripts/light/mask-service.js";
 import { onShapesFinished } from "../../scripts/light/shape-finish.js";
 import { scheduleReport } from "../../scripts/host/schedule.js";
+import { host } from "../../scripts/host/index.js";
+import { feature as general } from "../../scripts/host/general-settings.js";
 
 const service = { isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", litTest: () => null, maskOf: () => null, onMaskDrawn: () => () => {} };
 
@@ -171,10 +173,10 @@ beforeAll(async () => {
   projectionValues = dir.__exposed.projectionValues;
   const shared = await import("../../scripts/shared.js");
   provideMaskService(service);
-  shared.registerGeneralSettings();
-  dir.registerSettings();
-  dir.init();
-  api = dir.ready();
+  general.registerSettings();
+  dir.feature.registerSettings();
+  dir.feature.init(host);
+  api = dir.feature.ready();
   onShapesFinished(() => { hookCalls++; });
   doc = await api.create({ rotation: 0, altitude: 60, color: "#fff1d0" });
   light = doc.object;
@@ -321,7 +323,7 @@ describe("icon (0.38)", () => {
     // the controls are laid out; a part hidden before it could be told apart comes back.
     const shared = await import("../../scripts/shared.js"), carrier = await import("../../scripts/light/control-icon.js");
     shared.running.add("directional");
-    carrier.installLightIcons();
+    carrier.feature.init(host);
     const copy = light.clone();
     const shownAtFirst = copy.renderable !== false;
     const ctl = copy.controls; copy.controls = null;

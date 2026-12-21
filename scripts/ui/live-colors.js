@@ -7,6 +7,8 @@
  * on it (at most every THROTTLE_MS while dragging, the last one always sent), so colours update with each click.
  */
 
+import { defineFeature } from "../host/feature.js";
+
 const THROTTLE_MS = 80;
 const pending = new WeakMap();   // swatch → { timer, last }
 const OURS = Symbol("penumbra.liveColor");
@@ -39,7 +41,9 @@ export function setOn(on) {
   if (installed) document.addEventListener("input", onColorInput, true);
   else document.removeEventListener("input", onColorInput, true);
 }
-export function init(on = true) {
-  setOn(on);
-  globalThis.Hooks?.on?.("penumbraLiveColors", v => setOn(v));
+function init(host) {
+  setOn(host.setting("general.liveColors"));
+  host.on("penumbraLiveColors", setOn);
 }
+
+export const feature = defineFeature({ id: "liveColors", init });

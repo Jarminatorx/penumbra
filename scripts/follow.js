@@ -23,6 +23,7 @@
  * token, at its elevation): still read, cleared when it's linked or detached.
  */
 import { FLAGS } from "./core/flag-schema.js";
+import { defineFeature } from "./host/feature.js";
 import { flagField, readFlag } from "./host/flags.js";
 import { MODULE_ID, lightKind, markInteracting } from "./shared.js";
 import { tokenHeight } from "./host/heights.js";
@@ -263,9 +264,12 @@ export const api = {
   of: light => followOf(light?.document ?? light)
 };
 
-/** `menu`: the panel kit's menu ({ open(x, y, items) → element }). */
-export function init({ menu: m = null } = {}) {
-  menu = m;
+/** The menu a moved light asks through: the panel kit's ({ open(x, y, items) → element }), given by the light panel. */
+export function useMenu(given) {
+  menu = given;
+}
+
+function init() {
   if (typeof window !== "undefined") window.addEventListener?.("pointermove", ev => { pointer.x = ev.clientX; pointer.y = ev.clientY; }, { capture: true, passive: true });
   onLightEvent("refreshToken", "follow.token", followToken);
   // The save and offset timers stay: each ends in a write to a document, which outlives the canvas.
@@ -308,3 +312,5 @@ export function init({ menu: m = null } = {}) {
     }, OFFSET_WAIT));
   }, { everyScene: true });
 }
+
+export const feature = defineFeature({ id: "follow", init, ready: () => api });

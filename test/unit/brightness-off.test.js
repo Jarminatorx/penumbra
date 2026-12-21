@@ -2,13 +2,14 @@
 import { beforeAll, describe, expect, test } from 'vitest';
 
 describe('brightness off', () => {
-  let offAtZero, init, AmbientLight;
+  let offAtZero, feature, host, AmbientLight;
   const doc = (luminosity, config = {}) => ({ config: { luminosity, ...config } });
 
   beforeAll(async () => {
     AmbientLight = class { _getLightSourceData() { return { luminosity: this.document.config.luminosity, dim: 100 }; } };
     globalThis.foundry = { canvas: { placeables: { AmbientLight } } };
-    ({ offAtZero, init } = await import('../../scripts/brightness-off.js'));
+    ({ offAtZero, feature } = await import('../../scripts/brightness-off.js'));
+    ({ host } = await import('../../scripts/host/index.js'));
   });
 
   test('Brightness 0 (or below): off', () => {
@@ -27,7 +28,7 @@ describe('brightness off', () => {
     expect(offAtZero({ config: {} }, {})).toBeFalsy();
   });
   test("the light's source data: disabled at 0, as it was above", () => {
-    init();
+    feature.init(host);
     const light = Object.assign(new AmbientLight(), { document: doc(0) });
     const off = light._getLightSourceData();
     light.document.config.luminosity = 0.3;

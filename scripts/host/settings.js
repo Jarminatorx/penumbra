@@ -1,7 +1,8 @@
 import { MODULE_ID } from "../core/ids.js";
+import { defineFeature } from "./feature.js";
 
 /**
- * Features that started on this client (filled by penumbra.js at init). For a
+ * Features that started on this client (filled by host/start.js at init). For a
  * feature that must not import another but behaves differently when it runs
  * (Volumetrics draws a spotlight as a beam only while Spotlights run).
  */
@@ -41,7 +42,7 @@ export function previewedSetting(key) {
  * announced (penumbraSettingsPreview, with the key); closing it drops them all
  * (announced with null).
  */
-export function installSettingsPreview() {
+function installSettingsPreview() {
   Hooks.on("renderSettingsConfig", (app, element) => {
     const root = typeof element?.addEventListener === "function" ? element : element?.[0];
     if (!root?.dataset || root.dataset.penumbraPreview) return;
@@ -67,6 +68,8 @@ export function installSettingsPreview() {
     Hooks.callAll("penumbraSettingsPreview", null);
   });
 }
+
+export const feature = defineFeature({ id: "settingsPreview", init: installSettingsPreview });
 
 /**
  * A running feature's on/off switch takes effect without a reload (it hides /

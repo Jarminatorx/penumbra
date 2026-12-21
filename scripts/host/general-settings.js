@@ -1,12 +1,10 @@
 import { MODULE_ID } from "../core/ids.js";
-import { lightBlend } from "./brightness.js";
+import { filterLevel, lightAppears, lightBlend, luminosityOf } from "./brightness.js";
+import { defineFeature } from "./feature.js";
 import { qualityLevel } from "./quality.js";
 
-/**
- * Register the general settings (penumbra.js, during init). Changes are
- * announced with hooks the features listen to: penumbraQuality, penumbraDebug.
- */
-export function registerGeneralSettings() {
+/** The general settings. Changes are announced with hooks the features listen to: penumbraQuality, penumbraDebug. */
+function registerSettings() {
   game.settings.register(MODULE_ID, "general.quality", {
     name: "PENUMBRA.General.Quality.Name",
     hint: "PENUMBRA.General.Quality.Hint",
@@ -48,3 +46,20 @@ export function registerGeneralSettings() {
     onChange: v => Hooks.callAll("penumbraDebug", !!v)
   });
 }
+
+function init(host) {
+  // Foundry's Performance Mode changing moves "auto" quality too.
+  host.on("clientSettingChanged", key => { if (key === "core.performanceMode") Hooks.callAll("penumbraQuality"); });
+}
+
+export const feature = defineFeature({
+  id: "general",
+  registerSettings,
+  init,
+  api: {
+    // 0.50.15: how bright a light shows, 0–1 (its Brightness on the Lighting Multiplier's curve), for Wall Murals' glass glow.
+    lightAppears: source => lightAppears(luminosityOf(source)),
+    // 0.50.13: how much of an image filter (gobo, mural glass) a light's background layer shows, 0–1, by its Brightness.
+    filterLevel: source => filterLevel(luminosityOf(source))
+  }
+});

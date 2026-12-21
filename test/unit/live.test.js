@@ -21,7 +21,7 @@ beforeAll(async () => {
   doc.updateSource = ch => merge(doc._source, ch);
   globalThis.canvas = { scene: { id: "S", lights: new Map([["L1", doc]]) }, perception: { update() {} } };
   L = await import("../../scripts/live.js");
-  L.init();
+  L.feature.init((await import("../../scripts/host/index.js")).host);
   hooks.ready.forEach(f => f());
 });
 

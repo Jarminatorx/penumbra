@@ -1,5 +1,6 @@
+import { MODULE_ID } from "../core/ids.js";
 import { errorOnce } from "../core/report.js";
-import { wrapPath } from "../host/wrap.js";
+import { defineFeature } from "../host/feature.js";
 import { descriptorOf } from "./descriptor.js";
 import { cutHardShape } from "./hard-cut.js";
 import { maskService } from "./mask-service.js";
@@ -35,14 +36,13 @@ export function finishShapes(source, { stopsAtLightEdges = false } = {}) {
   for (const fn of finishers) fn(source, soft);
 }
 
-let installed = false;
-
-/** Finish every ordinary light source's shapes. A kind's class calls finishShapes itself, after its own shape. */
-export function installShapeFinish(onMissing) {
-  if (installed) return;
-  installed = wrapPath("foundry.canvas.sources.PointLightSource.prototype._createShapes", function (wrapped, ...args) {
+// Finishes every ordinary light source's shapes. A kind's class calls finishShapes itself, after its own shape.
+function init(host) {
+  host.wrap("foundry.canvas.sources.PointLightSource.prototype._createShapes", function (wrapped, ...args) {
     const result = wrapped(...args);
     if (descriptorOf(this).kind === "point") finishShapes(this);
     return result;
-  }, onMissing);
+  }, path => console.error(`${MODULE_ID} | ${path} not found; lights shine through door panels and keep hard shadows`));
 }
+
+export const feature = defineFeature({ id: "shapeFinish", init });

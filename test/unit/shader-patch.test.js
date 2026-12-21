@@ -239,7 +239,7 @@ async function install({ soft, via }) {
   const world = lightPipeline(via);
   const m = await loadModules();
   if (soft) m.soft.patchLightSource();
-  m.gobo.installPointGobos();
+  m.gobo.feature.init((await import("../../scripts/host/index.js")).host);
   return { ...world, m, kinds: { point: world.PointLightSource, spot: m.base.sourceClassOf(m.spot.SPOT_KIND), directional: m.base.sourceClassOf(m.directional.DIRECTIONAL_KIND) } };
 }
 
@@ -250,11 +250,13 @@ const stackOf = (Kind, classes, animated) => {
 };
 
 describe("install order", () => {
-  test("penumbra.js starts Soft Shadows before Spot and Directional, and the point lights' gobos after all three", () => {
+  test("penumbra.js lists Soft Shadows before Spot and Directional, and the point lights' gobos after all three", () => {
     const entry = readFileSync(new URL("../../scripts/penumbra.js", import.meta.url), "utf8");
-    expect(entry).toContain("const FEATURES = { softShadows, spot, directional, volumes, bounce };");
-    expect(entry.indexOf("feature.init()")).toBeGreaterThan(0);
-    expect(entry.indexOf("installPointGobos()")).toBeGreaterThan(entry.indexOf("feature.init()"));
+    const list = entry.slice(entry.indexOf("start(["));
+    const at = id => { const i = list.search(new RegExp(`\\b${id},`)); expect(i, id).toBeGreaterThan(0); return i; };
+    expect(at("softShadows")).toBeLessThan(at("spot"));
+    expect(at("spot")).toBeLessThan(at("directional"));
+    expect(at("directional")).toBeLessThan(at("gobo"));
   });
 });
 

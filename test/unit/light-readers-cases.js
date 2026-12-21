@@ -5,7 +5,9 @@ import { modulesWith, wallProfileStub } from "./wall-profile-stub.js";
 import { describeLight, kindState, setKindState } from "../../scripts/light/descriptor.js";
 import { running } from "../../scripts/host/settings.js";
 import { maskService, provideMaskService } from "../../scripts/light/mask-service.js";
-import { installShapeFinish } from "../../scripts/light/shape-finish.js";
+import { feature as shapeFinish } from "../../scripts/light/shape-finish.js";
+import { feature as darkTargets } from "../../scripts/light/dark-targets.js";
+import { host } from "../../scripts/host/index.js";
 
 const require = createRequire(import.meta.url);
 
@@ -236,7 +238,7 @@ export function lightReaderTests(mode = "on") {
   beforeAll(async () => {
     console.error = (...a) => { errors.push(a.map(x => (x instanceof Error ? x.stack : String(x))).join(" ")); };
     shared = await import("../../scripts/shared.js");
-    shared.registerGeneralSettings();
+    (await import("../../scripts/host/general-settings.js")).feature.registerSettings();
     soft = await import("../../scripts/effects/soft-shadows/index.js");
     const { softSpec } = await import("../../scripts/effects/soft-shadows/spec.js");
     const { lightConfig, angularSize, shouldSoften } = await import("../../scripts/effects/soft-shadows/config.js");
@@ -252,16 +254,16 @@ export function lightReaderTests(mode = "on") {
     volumes = volumesModule; volumesX = volumesModule.__exposed;
     const exposureModule = await import("../../scripts/exposure.js?expose=foundryLights");
     exposure = exposureModule; exposureX = exposureModule.__exposed;
-    for (const f of [soft, spot, directional, bounce, volumes]) f.registerSettings();
-    // The order of penumbra.js: Soft Shadows, Spot, Directional, then the elevated lights and the point lights' gobos.
-    installShapeFinish();
-    spot.keepTargetsDark();
-    if (SOFT) soft.init();
-    spot.init();
-    directional.init();
+    for (const f of [soft, spot, directional, bounce, volumes]) f.feature.registerSettings();
+    // The order of penumbra.js: Soft Shadows with Exposure, Spot, Directional, then the elevated lights and the point lights' gobos.
+    shapeFinish.init(host);
+    darkTargets.init(host);
+    if (SOFT) { soft.feature.init(host); exposure.feature.init(host); }
+    spot.feature.init(host);
+    directional.feature.init(host);
     running.add("spot"); running.add("directional");
-    elevated.init();
-    gobo.installPointGobos();
+    elevated.feature.init(host);
+    gobo.feature.init(host);
 
     for (const doc of [targetDoc, ...Object.values(DOCS)]) docs.set(doc.id, doc);
     for (const doc of [targetDoc, ...Object.values(DOCS)]) canvas.lighting.placeables.push(new AmbientLight(doc));
@@ -644,18 +646,12 @@ export function lightReaderTests(mode = "on") {
         setProperty: (o, path, value) => { const keys = path.split("."), last = keys.pop(); keys.reduce((a, k) => (a[k] ??= {}), o)[last] = value; return true; }
       });
       ({ scheduleReport } = await import("../../scripts/host/schedule.js"));
-      const { installEdgeClock } = await import("../../scripts/host/edge-clock.js");
+      const edgeClock = await import("../../scripts/host/edge-clock.js");
       const motion = await import("../../scripts/motion.js");
       const live = await import("../../scripts/live.js");
       const follow = await import("../../scripts/follow.js");
-      const { installLightIcons } = await import("../../scripts/light/control-icon.js");
-      installEdgeClock();
-      volumes.init();
-      bounce.init();
-      motion.init();
-      live.init();
-      follow.init();
-      installLightIcons();
+      const lightIcons = await import("../../scripts/light/control-icon.js");
+      for (const part of [edgeClock, volumes, bounce, motion, live, follow, lightIcons]) part.feature.init(host);
       for (const doc of docs.values()) doc.update = async function (changes) { note(`update ${this.id} ${JSON.stringify(changes)}`); return this; };
       scene.tokens = { get: id => (id === tokenDoc.id ? tokenDoc : undefined) };
       canvas.tokens.placeables.push(token);

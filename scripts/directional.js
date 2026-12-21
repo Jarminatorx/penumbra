@@ -46,6 +46,7 @@ import { maskService } from "./light/mask-service.js";
 import { goboValues, directionalGoboFrame } from "./gobo.js";
 import { parallelLitPolygon } from "./core/directional-geometry.js";
 import { FLAGS } from "./core/flag-schema.js";
+import { defineFeature } from "./host/feature.js";
 import { flagChanged, flagData, flagField, incomingFlag, readFlag, setIncomingFlag } from "./host/flags.js";
 import { MODULE_ID, makeLogger, wrapPath, pxPerUnit, lightKind, sourceRadius, numberedName, renamedFor, visualized, stashRadius, restoreRadius, quality, debugOn, spanCover } from "./shared.js";
 import { peelLight, unpeelLight, placeIcon } from "./light/control-icon.js";
@@ -370,7 +371,7 @@ function reachPolygon(source, dir, levelEdges, lit) {
 /*  Settings and AmbientLight wrappers          */
 /* -------------------------------------------- */
 
-export function registerSettings() {
+function registerSettings() {
   game.settings.register(MODULE_ID, S("enabled"), {
     name: "PENUMBRA.Directional.Feature.Name",
     hint: "PENUMBRA.Directional.Feature.Hint",
@@ -382,7 +383,7 @@ let active = false;
 export const isActive = () => active;
 
 /** The feature is on for this world: install everything (called during init). */
-export function init() {
+function init() {
   debug = debugOn();
   Hooks.on("penumbraDebug", v => { debug = v; if (active) refreshAllMarks(); });
   const P = "foundry.canvas.placeables.AmbientLight.prototype";
@@ -692,7 +693,7 @@ function diagnose(light) {
 }
 
 /** The feature's API: game.modules.get("penumbra").api.directional. */
-export function ready() {
+function ready() {
   return {
     /** Create a directional light. Options: x, y, rotation, altitude, orbit, speed, dayLength, color, alpha, luminosity. */
     create: createDirectional,
@@ -706,3 +707,5 @@ export function ready() {
     diagnose
   };
 }
+
+export const feature = defineFeature({ id: FEATURE, toggle: S("enabled"), registerSettings, init, ready, isActive, diagnose });

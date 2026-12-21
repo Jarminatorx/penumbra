@@ -1,4 +1,5 @@
 import { MODULE_ID } from "../core/ids.js";
+import { defineFeature } from "../host/feature.js";
 import * as spot from "../spot.js";
 import * as directional from "../directional.js";
 
@@ -30,8 +31,10 @@ function addDirectionalTool(controls) {
   };
 }
 
-/** The Lighting controls gain an Add tool for each kind whose feature runs. */
-export function installSceneControls() {
-  if (spot.isActive()) Hooks.on("getSceneControlButtons", addSpotTool);
-  if (directional.isActive()) Hooks.on("getSceneControlButtons", addDirectionalTool);
+// The Lighting controls gain an Add tool for each kind whose feature runs.
+function init(host) {
+  if (spot.isActive()) host.on("getSceneControlButtons", addSpotTool);
+  if (directional.isActive()) host.on("getSceneControlButtons", addDirectionalTool);
 }
+
+export const feature = defineFeature({ id: "sceneControls", init });

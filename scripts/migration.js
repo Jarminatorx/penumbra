@@ -34,7 +34,9 @@
  */
 
 import { FLAGS } from "./core/flag-schema.js";
+import { defineFeature } from "./host/feature.js";
 import { flagData, flagField, readFlag } from "./host/flags.js";
+import { running } from "./host/settings.js";
 import { MODULE_ID, LEGACY_IDS, featureOn } from "./shared.js";
 
 export const MIGRATION_VERSION = "2";
@@ -309,3 +311,30 @@ export async function migrateWorld({ force = false, directional = featureOn("dir
   console.log(`${MODULE_ID} | migration | ${JSON.stringify(counts)}`);
   return counts;
 }
+
+function registerSettings() {
+  game.settings.register(MODULE_ID, "migration", { scope: "world", config: false, type: String, default: "" });
+  game.settings.register(MODULE_ID, "migrationVolumes", { scope: "world", config: false, type: String, default: "" });
+}
+
+// Each migration reports its own failure, so one that fails leaves the next to run.
+async function ready() {
+  // The standalone modules patch the same classes: running both doubles everything.
+  const still = Object.values(LEGACY_IDS).filter(id => game.modules.get(id)?.active);
+  if (still.length && game.user.isGM) {
+    ui.notifications.warn(game.i18n.format("PENUMBRA.Migration.StillActive", { modules: still.join(", ") }), { permanent: true });
+  }
+  try { await migrateClient(); }
+  catch (err) { console.error(`${MODULE_ID} | migration | client settings`, err); }
+  try { await migrateWorld({ directional: running.has("directional") }); }
+  catch (err) { console.error(`${MODULE_ID} | migration | world`, err); }
+  try { await migrateVolumes(); }
+  catch (err) { console.error(`${MODULE_ID} | migration | volumetrics`, err); }
+}
+
+export const feature = defineFeature({
+  id: "migration",
+  registerSettings,
+  ready,
+  api: { migrate: options => migrateWorld({ directional: running.has("directional"), ...options, force: true }) }
+});

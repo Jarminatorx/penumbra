@@ -7,9 +7,10 @@ globalThis.Hooks = {
   onError: (location, err) => { throw err; }
 };
 
-const { installInteraction, isInteracting, markInteracting } = await import("../../scripts/host/interaction.js");
+const { feature, isInteracting, markInteracting } = await import("../../scripts/host/interaction.js");
+const { host } = await import("../../scripts/host/index.js");
 
-beforeAll(() => { vi.useFakeTimers({ now: Date.UTC(2026, 0, 1) }); installInteraction(); });
+beforeAll(() => { vi.useFakeTimers({ now: Date.UTC(2026, 0, 1) }); feature.init(host); });
 afterAll(() => { vi.useRealTimers(); });
 
 test("an interaction settles after its last step: the settle work runs and the end is announced", () => {

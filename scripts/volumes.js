@@ -39,6 +39,7 @@ import { FLAGS } from "./core/flag-schema.js";
 import { airColor } from "./core/light-color.js";
 import { aimOf, borrowKindStates, describeLight } from "./light/descriptor.js";
 import { maskService } from "./light/mask-service.js";
+import { defineFeature } from "./host/feature.js";
 import { flagChanged, flagField, readFlag } from "./host/flags.js";
 import { MODULE_ID, kindInForce, emits, sourceRadius, pxPerUnit, quality, qualityLevel, debugOn, previewedSetting, liveSwitch, viewTransform, errorOnce, filterLevel, luminosityOf } from "./shared.js";
 import { dropTarget, keepAfter, sizedTarget } from "./host/gpu.js";
@@ -1105,7 +1106,7 @@ function pollSheets() {
 /*  Settings, hooks, API                        */
 /* -------------------------------------------- */
 
-export function registerSettings() {
+function registerSettings() {
   const reg = (key, data) => game.settings.register(MODULE_ID, S(key), {
     name: `PENUMBRA.Volumes.Settings.${key}.Name`, hint: `PENUMBRA.Volumes.Settings.${key}.Hint`, config: true, ...data
   });
@@ -1139,7 +1140,7 @@ function onLightChange(doc, changes) {
 }
 
 /** The feature is on for this world: install everything (called during init). */
-export function init() {
+function init() {
   debug = debugOn();
   state.frames = everyFrame("update", "volumes.air", tick);
   Hooks.on("penumbraDebug", v => { debug = v; });
@@ -1275,7 +1276,7 @@ function watch(on = true, seconds = 60) {
 }
 
 /** The feature's API: game.modules.get("penumbra").api.volumes. */
-export function ready() {
+function ready() {
   return {
     /** Rebuild every light's volume now. */
     refresh: () => { scheduleSync(); tick(); },
@@ -1292,6 +1293,8 @@ export function ready() {
     watch
   };
 }
+
+export const feature = defineFeature({ id: FEATURE, toggle: S("enabled"), registerSettings, init, ready, isActive, diagnose });
 
 /** For tests. */
 export const _test = { state, overrides, previewOff, sheets, volumeOf, defaultLook, usesDefaults, viewRect, tokenCut };

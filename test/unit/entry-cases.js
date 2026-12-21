@@ -11,14 +11,16 @@ export function entryTests(mode = "on") {
 
   const hooks = {}, listeners = {};
   /** The file under scripts/ that is registering a hook listener. */
-  const registrant = () => /\/scripts\/([\w\-/.]+\.js)/.exec(new Error().stack.split("\n").slice(2).find(l => l.includes("/scripts/")) ?? "")?.[1] ?? "unknown";
+  const registrant = () => /\/scripts\/([\w\-/.]+\.js)/.exec(new Error().stack.split("\n").slice(2).find(l => l.includes("/scripts/") && !l.includes(HOST_OBJECT)) ?? "")?.[1] ?? "unknown";
+  // A part that listens through the host it was handed has host/index.js between it and Foundry.
+  const HOST_OBJECT = "/scripts/host/index.js";
   /** The files under scripts/ on the way to a call, innermost first, up to the file that starts the parts. */
   const callers = () => {
-    const files = new Error().stack.split("\n").slice(2).map(l => /\/scripts\/([\w\-/.]+\.js)/.exec(l)?.[1]).filter(Boolean);
+    const files = new Error().stack.split("\n").slice(2).filter(l => !l.includes(HOST_OBJECT)).map(l => /\/scripts\/([\w\-/.]+\.js)/.exec(l)?.[1]).filter(Boolean);
     const upTo = files.findIndex(file => STARTERS.includes(file));
     return [...new Set(upTo < 0 ? files : files.slice(0, upTo))].join(" < ");
   };
-  const STARTERS = ["penumbra.js"];
+  const STARTERS = ["host/feature.js", "host/start.js", "penumbra.js"];
   const wraps = {};
   const registered = {}, keybindings = {}, warnings = [], errorsShown = [], errors = [], infos = [], lwRegistered = [];
   const stored = OFF ? { "penumbra.spot.enabled": false, "penumbra.directional.enabled": false, "penumbra.bounce.enabled": false } : {};
@@ -82,7 +84,7 @@ export function entryTests(mode = "on") {
 
   describe("init", () => {
     test("startup line in the console", () => {
-      expect(infos).toContainEqual(expect.stringMatching(/^penumbra test \| softShadows on \| spot (on|off)/));
+      expect(infos).toContainEqual(expect.stringMatching(/^penumbra test \| softShadows on \| exposure on \| spot (on|off)/));
     });
     if (BROKEN) {
       test("broken: the failure is logged", () => {
@@ -168,12 +170,14 @@ export function entryTests(mode = "on") {
     test("settings registered, feature-prefixed, in display order", () => {
       expect(Object.keys(registered)).toEqual([
         "penumbra.general.quality", "penumbra.general.lightBlend", "penumbra.general.brightnessAt", "penumbra.general.liveColors", "penumbra.general.debug",
-        "penumbra.lightConfig.compact", "penumbra.lightConfig.dragSnap", "penumbra.migration", "penumbra.migrationVolumes",
+        "penumbra.lightConfig.compact", "penumbra.lightConfig.dragSnap",
         "penumbra.softShadows.enabled", "penumbra.softShadows.thisClient", "penumbra.softShadows.bulbSize", "penumbra.softShadows.lightSize", "penumbra.softShadows.bulbMigrated", "penumbra.softShadows.directionalSize", "penumbra.softShadows.shadowStrength",
         "penumbra.spot.enabled", "penumbra.spot.visualize",
         "penumbra.directional.enabled",
         "penumbra.volumes.enabled", "penumbra.volumes.thisClient", "penumbra.volumes.daylight", "penumbra.volumes.defaultOn", "penumbra.volumes.look",
-        "penumbra.bounce.enabled", "penumbra.bounce.directional", "penumbra.bounce.spot", "penumbra.bounce.point", "penumbra.bounce.tokens", "penumbra.bounce.strength", "penumbra.bounce.spread", "penumbra.bounce.sliders"
+        "penumbra.bounce.enabled", "penumbra.bounce.directional", "penumbra.bounce.spot", "penumbra.bounce.point", "penumbra.bounce.tokens", "penumbra.bounce.strength", "penumbra.bounce.spread", "penumbra.bounce.sliders",
+        // Hidden, so their place shows nowhere.
+        "penumbra.migration", "penumbra.migrationVolumes"
       ]);
     });
     test("Bounce: world toggle, on by default (out of experimental)", () => {

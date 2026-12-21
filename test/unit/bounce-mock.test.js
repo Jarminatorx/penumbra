@@ -6,9 +6,11 @@ import { recordKind, setKindState } from "../../scripts/light/descriptor.js";
 import { running } from "../../scripts/host/settings.js";
 import { L, sceneWalls, raySweep } from "../bounce-scene.mjs";
 import { DEFAULT_SPREAD } from "../../scripts/core/bounce-simple.js";
-import { installSettingsPreview, lightBlend } from "../../scripts/shared.js";
+import { lightBlend } from "../../scripts/shared.js";
+import { feature as settingsPreview } from "../../scripts/host/settings.js";
+import { host } from "../../scripts/host/index.js";
 import { provideMaskService } from "../../scripts/light/mask-service.js";
-import { installEdgeClock } from "../../scripts/host/edge-clock.js";
+import { feature as edgeClock } from "../../scripts/host/edge-clock.js";
 import { isOpenDoor } from "../../scripts/host/occluders.js";
 import { modulesWith, wallProfileStub } from "./wall-profile-stub.js";
 
@@ -29,7 +31,7 @@ globalThis.Hooks = {
   call: (k, ...a) => { for (const f of hooks[k] ?? []) f(...a); return true; },
   callAll: (k, ...a) => { for (const f of hooks[k] ?? []) f(...a); return true; }
 };
-installEdgeClock();
+edgeClock.init(host);
 // Foundry's own performance mode (core.performanceMode), which Quality "auto" follows.
 const settings = new Map([["performanceMode", 1]]), registered = {};
 globalThis.game = {
@@ -111,11 +113,11 @@ beforeAll(async () => {
   running.add("spot"); running.add("directional");
   bounce = await import("../../scripts/effects/bounce/index.js");
   parts = { ...await import("../../scripts/effects/bounce/scheduling.js"), ...await import("../../scripts/effects/bounce/emitters.js") };
-  bounce.registerSettings();
+  bounce.feature.registerSettings();
   // init() / ready() change this setting (no reload once started), so read it as registered.
   enabledAtRegister = { ...registered["bounce.enabled"] };
-  bounce.init();
-  api = bounce.ready();
+  bounce.feature.init(host);
+  api = bounce.feature.ready();
 });
 
 describe("settings", () => {
@@ -134,7 +136,7 @@ describe("settings", () => {
   });
   // 0.49.2: Lights add up previews live from the settings window too (it's a general setting).
   test("settings window: Lights add up previews live", () => {
-    installSettingsPreview();
+    settingsPreview.init(host);
     const handlers = [], heard = [];
     Hooks.on("penumbraSettingsPreview", k => heard.push(k));
     const root = { dataset: {}, addEventListener: (t, f) => handlers.push(f) };

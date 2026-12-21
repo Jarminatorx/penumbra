@@ -15,6 +15,7 @@
  */
 
 import { MODULE_ID, lightKind, running, errorOnce } from "../shared.js";
+import { defineFeature } from "../host/feature.js";
 import { onLightEvent } from "../host/light-events.js";
 import { everyFrame } from "../host/schedule.js";
 
@@ -113,7 +114,7 @@ export function removeIcon(light) {
  * whose feature isn't running (Foundry draws it as a point light then). A target with Spotlights off too.
  * Spotlights and directional lights place their own (spot.js, directional.js).
  */
-export function installLightIcons() {
+function installLightIcons() {
   const own = doc => {
     const kind = lightKind(doc);
     if (kind === "spot" || kind === "target") return !running.has("spot");
@@ -133,6 +134,8 @@ export function installLightIcons() {
   // between our tidies at a drag's start (the user still saw it for one frame on spotlights and directional lights).
   everyFrame("draw", "lightIcons.dragCopies", guardDragCopies).start();
 }
+
+export const feature = defineFeature({ id: "lightIcons", init: installLightIcons });
 
 /** Drag copies of carrier lights: their radius circle and stray children hidden before the frame is drawn. */
 function guardDragCopies() {

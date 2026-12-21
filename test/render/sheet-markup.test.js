@@ -24,14 +24,16 @@ beforeAll(async () => {
       const lc = await at("ui/light-config.js");
       const sc = await at("ui/scene-config.js");
       const features = { softShadows: soft, spot, directional: dir, volumes: vol, bounce: bnc };
-      general.registerGeneralSettings();
-      lc.registerSettings();
-      for (const f of Object.values(features)) f.registerSettings();
-      for (const [name, f] of Object.entries(features)) { f.init(); settings.running.add(name); }
-      follow.init({ menu: lc.kit.menu });
-      lc.init();
-      sc.init();
-      (await at("ui/scene-controls.js")).installSceneControls();
+      const { host } = await at("host/index.js");
+      general.feature.registerSettings();
+      (await at("ui/light-settings.js")).feature.registerSettings();
+      for (const f of Object.values(features)) f.feature.registerSettings();
+      for (const [name, f] of Object.entries(features)) {
+        f.feature.init(host);
+        if (name === "softShadows") (await at("exposure.js")).feature.init(host);
+        settings.running.add(name);
+      }
+      for (const part of [follow, lc, sc, await at("ui/scene-controls.js")]) part.feature.init(host);
 
       const tick = () => new Promise(done => setTimeout(done, 0));
       // The kit draws the preview card's stage on a frame of its own, sized by the layout.

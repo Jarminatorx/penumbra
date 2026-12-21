@@ -1,5 +1,6 @@
 // host/edge-clock.js — when the scene's walls last changed, for every effect that caches what it built from them.
 
+import { defineFeature } from "./feature.js";
 import { onDefaultWallHeightChanged } from "./heights.js";
 import { onLightEvent } from "./light-events.js";
 import { onTearDown } from "./lifetime.js";
@@ -57,7 +58,7 @@ export function pruneEdgeMotion(now = performance.now()) {
   for (const [id, rec] of motion.seen) if (now - rec.used > FORGET_MS) motion.seen.delete(id);
 }
 
-export function installEdgeClock() {
+function installEdgeClock() {
   const changed = () => { for (const listener of listeners) listener(); };
   for (const hook of ["createWall", "updateWall", "deleteWall"]) onLightEvent(hook, "edgeClock.walls", () => { epoch++; changed(); });
   onDefaultWallHeightChanged(() => { epoch++; changed(); });
@@ -69,3 +70,6 @@ export function installEdgeClock() {
     motion.seeded = false;
   });
 }
+
+// handlesMovingEdges: Penumbra copes with edges that change every frame itself, so a door module need not throttle for it.
+export const feature = defineFeature({ id: "edgeClock", init: installEdgeClock, api: { handlesMovingEdges: true } });

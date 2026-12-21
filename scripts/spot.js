@@ -50,8 +50,9 @@
 
 import { spotGeometry, clipConvex } from "./core/spot-geometry.js";
 import { FLAGS } from "./core/flag-schema.js";
+import { defineFeature } from "./host/feature.js";
 import { flagChanged, flagData, flagField, ownFlags, readFlag } from "./host/flags.js";
-import { MODULE_ID, makeLogger, wrapPath, pxPerUnit, lightKind, sourceRadius, numberedName, pairedNumber, renamedFor, visualized, stashRadius, restoreRadius, debugOn, quality } from "./shared.js";
+import { MODULE_ID, makeLogger, pxPerUnit, lightKind, sourceRadius, numberedName, pairedNumber, renamedFor, visualized, stashRadius, restoreRadius, debugOn, quality } from "./shared.js";
 import { within, worldPos, lightHandles, peelLight, unpeelLight, placeIcon, removeIcon, hiddenByPeel } from "./light/control-icon.js";
 import { projMap, poolFrame, isAnimated, applyProjection } from "./projection.js";
 import { goboValues, zoomFrame, slideFrame } from "./gobo.js";
@@ -444,7 +445,7 @@ const SPOT_KIND = {
 /*  Settings and AmbientLight wrappers          */
 /* -------------------------------------------- */
 
-export function registerSettings() {
+function registerSettings() {
   game.settings.register(MODULE_ID, S("enabled"), {
     name: "PENUMBRA.Spot.Feature.Name",
     hint: "PENUMBRA.Spot.Feature.Hint",
@@ -479,16 +480,8 @@ function steadyRadius(light, needed) {
   return r;
 }
 
-/** A spotlight's target emits no light, with the feature on or off: a world that switches Spot off keeps its targets dark. */
-export function keepTargetsDark(onMissing) {
-  wrapPath("foundry.canvas.placeables.AmbientLight.prototype._isLightSourceDisabled", function (wrapped, ...args) {
-    const disabled = wrapped(...args);   // always chain (libWrapper requires it)
-    return isTarget(this.document) || disabled;
-  }, onMissing);
-}
-
 /** The feature is on for this world: install everything (called during init). */
-export function init() {
+function init() {
   debug = debugOn();
   Hooks.on("penumbraDebug", v => { debug = v; });
 
@@ -1107,7 +1100,7 @@ function diagnose(light) {
 }
 
 /** The feature's API: game.modules.get("penumbra").api.spot. */
-export function ready() {
+function ready() {
   return {
     /** Create a source + target pair. Options: x, y, elevation, targetX, targetY, targetElevation, and beam settings. */
     createSpotlight,
@@ -1129,3 +1122,5 @@ export function ready() {
     diagnose
   };
 }
+
+export const feature = defineFeature({ id: FEATURE, toggle: S("enabled"), registerSettings, init, ready, isActive, diagnose });

@@ -47,6 +47,7 @@
 import { MODULE_ID, kindInForce, wrapPath, applyFilterLevel, errorOnce } from "./shared.js";
 import { maskService } from "./light/mask-service.js";
 import { FLAGS } from "./core/flag-schema.js";
+import { defineFeature } from "./host/feature.js";
 import { flagChanged, readFlag } from "./host/flags.js";
 import { onLightEvent } from "./host/light-events.js";
 import { onTearDown } from "./host/lifetime.js";
@@ -952,7 +953,7 @@ const isPointLight = src => {
  * Directional set their own (their classes inject it already). Also starts
  * the spin / drift ticker.
  */
-export function installPointGobos() {
+function installPointGobos() {
   const P = "foundry.canvas.sources.PointLightSource.prototype";
   wrapPath(`${P}._configureShaders`, function (wrapped, ...args) {
     const shaders = wrapped(...args);
@@ -984,6 +985,8 @@ export function installPointGobos() {
   onTearDown("gobo", () => { animated.clear(); inUse.clear(); clocks.clear(); });
   everyFrame("update", "gobo.animate", animate).start();
 }
+
+export const feature = defineFeature({ id: "gobo", init: installPointGobos });
 
 /**
  * A light's gobo changed (its sheet, a flag): write its shaders' uniforms again

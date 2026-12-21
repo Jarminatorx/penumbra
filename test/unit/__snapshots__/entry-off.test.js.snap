@@ -21,9 +21,9 @@ exports[`ready > the names the API holds 1`] = `
 
 exports[`settings and hooks > the files that listen for a drawn canvas, in the order they are called 1`] = `
 [
+  "effects/soft-shadows/index.js",
+  "effects/soft-shadows/index.js",
   "exposure.js",
-  "effects/soft-shadows/index.js",
-  "effects/soft-shadows/index.js",
   "volumes.js",
   "motion.js",
 ]
@@ -41,7 +41,7 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
     "effects/soft-shadows/index.js",
   ],
   "clientSettingChanged": [
-    "penumbra.js",
+    "host/general-settings.js",
   ],
   "closeAmbientLightConfig": [
     "effects/soft-shadows/index.js",
@@ -64,9 +64,9 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
   ],
   "lightingRefresh": [
     "effects/soft-shadows/index.js",
+    "effects/soft-shadows/index.js",
+    "effects/soft-shadows/index.js",
     "exposure.js",
-    "effects/soft-shadows/index.js",
-    "effects/soft-shadows/index.js",
     "volumes.js",
   ],
   "penumbraDebug": [
@@ -149,7 +149,7 @@ exports[`settings and hooks > the handlers on each wrapped method, outermost fir
     "motion.js",
   ],
   "foundry.canvas.placeables.AmbientLight.prototype._isLightSourceDisabled": [
-    "spot.js",
+    "light/dark-targets.js",
   ],
   "foundry.canvas.placeables.AmbientLight.prototype._onDragLeftDrop": [
     "ui/light-config.js",
@@ -289,9 +289,9 @@ exports[`settings and hooks > what is disposed of at canvas teardown, in order 1
 [
   "edgeClock",
   "interaction",
-  "exposure",
   "softShadows.rings",
   "softShadows.caches",
+  "exposure",
   "volumes",
   "motion",
   "live",

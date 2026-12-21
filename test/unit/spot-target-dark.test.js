@@ -5,12 +5,12 @@ class AmbientLight {
   _isLightSourceDisabled() { return !!this.document.hidden; }
 }
 
-let spot;
+let darkTargets;
 
 beforeAll(async () => {
   globalThis.foundry = { canvas: { placeables: { AmbientLight } } };
-  spot = await import("../../scripts/spot.js");
-  spot.keepTargetsDark();
+  darkTargets = await import("../../scripts/light/dark-targets.js");
+  darkTargets.feature.init((await import("../../scripts/host/index.js")).host);
 });
 
 const light = (flags, hidden = false) => new AmbientLight({ hidden, flags: { penumbra: flags } });

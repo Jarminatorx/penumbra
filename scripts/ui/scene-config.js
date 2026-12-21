@@ -9,6 +9,7 @@
  * of the form), and only for features that run.
  */
 
+import { defineFeature } from "../host/feature.js";
 import { kit, sectionUI } from "./light-config.js";
 import * as bounce from "../effects/bounce/index.js";
 import { buildSceneSection as buildBounceRows, sceneSectionValues as bounceValues } from "./sections/bounce.js";
@@ -78,9 +79,11 @@ function endPreview(app) {
   bounce.lookChanged();
 }
 
-export function init() {
-  Hooks.on("renderSceneConfig", onRenderSceneConfig);
-  Hooks.on("closeSceneConfig", endPreview);
+function init(host) {
+  host.on("renderSceneConfig", onRenderSceneConfig);
+  host.on("closeSceneConfig", endPreview);
 }
+
+export const feature = defineFeature({ id: "sceneConfig", init });
 
 export const _test = { onRenderSceneConfig, placeIn };

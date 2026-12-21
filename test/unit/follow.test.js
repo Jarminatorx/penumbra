@@ -41,7 +41,8 @@ const placeable = { document: token, x: 1100, y: 1000, w: 100, h: 100, isPreview
 beforeAll(async () => {
   follow = await import("../../scripts/follow.js");
   heights = await import("../../scripts/host/heights.js");
-  follow.init({ menu });
+  follow.useMenu(menu);
+  follow.feature.init((await import("../../scripts/host/index.js")).host);
   lamp = mkLight("lamp", { x: 200, y: 200, elevation: 10 });
   lamp.parent = canvas.scene;
   lights.set("lamp", lamp);

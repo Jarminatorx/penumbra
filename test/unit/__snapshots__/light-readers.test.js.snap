@@ -1088,8 +1088,8 @@ exports[`listeners, teardown and tickers > the canvas > drawn again 1`] = `
       "perception refreshVision",
     ],
     "now": [
-      "add Pass to Node at 0",
       "setTimeout 16 from effects/soft-shadows/overlays.js",
+      "add Pass to Node at 0",
       "add penumbra-volumes to Node at 0",
       "Volumetrics rebuilds every light's air next frame",
       "Volumetrics places itself above the tokens next frame",
@@ -1115,9 +1115,9 @@ exports[`listeners, teardown and tickers > the canvas > torn down: what is destr
   "tornDown": {
     "later": [],
     "now": [
-      "destroy Pass",
       "destroy Chain",
       "destroy Mesh",
+      "destroy Pass",
       "destroy penumbra-volumes",
       "destroy penumbra-bounce-simple",
       "destroy penumbra-bounce-simple-see",

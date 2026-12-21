@@ -19,6 +19,7 @@
  * below it work the same as above (walls run down forever).
  */
 import { MODULE_ID, wrapPath, lightKind, pxPerUnit } from "./shared.js";
+import { defineFeature } from "./host/feature.js";
 import { floorElevation } from "./host/heights.js";
 
 /** How far an elevated light's Attenuation moves towards 1 as it rises (its edges dimmer, loosely as a lamp's). */
@@ -54,9 +55,9 @@ export function elevatedData(doc, data, floor = floorElevation(doc)) {
 }
 
 let active = false;
-export const isActive = () => active;
+const isActive = () => active;
 
-export function init() {
+function init() {
   const P = "foundry.canvas.placeables.AmbientLight.prototype";
   active = wrapPath(`${P}._getLightSourceData`, function (wrapped, ...args) {
     const data = wrapped(...args);
@@ -64,3 +65,5 @@ export function init() {
     catch (err) { console.error(`${MODULE_ID} | elevated lights | kept the light flat`, err); return data; }
   }, path => console.error(`${MODULE_ID} | elevated lights | can't patch ${path}: not found`));
 }
+
+export const feature = defineFeature({ id: "elevated", init, isActive });

@@ -23,6 +23,7 @@
  * Changes nobody saved are gone on reload: they're for the moment.
  */
 import { MODULE_ID } from "./shared.js";
+import { defineFeature } from "./host/feature.js";
 import { flatChange, onLightEvent } from "./host/light-events.js";
 import { onTearDown } from "./host/lifetime.js";
 
@@ -144,7 +145,7 @@ function onMessage(msg, userId) {
   else applyLocal(doc, msg.changes);
 }
 
-export function init() {
+function init() {
   Hooks.once("ready", () => game.socket?.on(CHANNEL, onMessage));
   // A real save makes the saved fields the light's own: don't restore them later.
   onLightEvent("updateAmbientLight", "live.saved", (doc, changes) => {
@@ -158,3 +159,5 @@ export function init() {
 live.clear = clear;
 live.isLive = isLive;
 export const api = live;
+
+export const feature = defineFeature({ id: "live", init, ready: () => api });

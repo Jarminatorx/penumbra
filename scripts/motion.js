@@ -25,6 +25,7 @@
  * Macros: api.motion.start(light, type, params), stop(light, type), toggle.
  */
 import { FLAGS } from "./core/flag-schema.js";
+import { defineFeature } from "./host/feature.js";
 import { flagField, readFlag } from "./host/flags.js";
 import { onLightEvent } from "./host/light-events.js";
 import { onTearDown } from "./host/lifetime.js";
@@ -192,7 +193,7 @@ export async function toggle(light, type, params = {}) {
 /*  Setup                                       */
 /* -------------------------------------------- */
 
-export function init() {
+function init() {
   // Point lights: the lamp where the pendulum has it (spotlights do it in spot.js).
   wrapPath("foundry.canvas.placeables.AmbientLight.prototype._getLightSourceData", function (wrapped, ...args) {
     const data = wrapped(...args);
@@ -235,3 +236,5 @@ function watchStorm(doc) {
 }
 
 export const api = { start, stop: stopMotion, toggle, types: MOTION_TYPES, defaults: MOTION_DEFAULTS, of: light => motionsOf(docOf(light)) };
+
+export const feature = defineFeature({ id: "motion", init, ready: () => api });
