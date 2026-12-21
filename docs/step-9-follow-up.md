@@ -33,6 +33,8 @@ None is done. Each needs your leave to open the browser.
 12. **A Volumetrics guided test.** `test/scenes/volumetrics-check-macro.js` builds a third test, Penumbra – Volumetrics: a lamp and a spotlight in one scene and a directional light in another, each with rays, motes and mist on, and eight checks. I wrote the checks' wording from the code and one look at the lamp scene; nobody has stepped through them.
 13. **Three navigators (Mark's idea, 2026-12-21).** A feature test bed, a design navigator and a test scenes navigator, so there are presets and stable configurations to work from. Today's pieces: the Penumbra Test Scenes compendium with the checks panel, and the light presets. Open: what each navigator lists, where it opens from (the performance panel has Open tests today), and whether the design navigator belongs in the kit.
 
+14. **Behaviour notes for Jeremy.** `docs/behaviour-notes.md` lists the calls about how light behaves that Claude made or recommends, each with a plain account, the reason and the test or comparison that would confirm it. New ones go there as they arise.
+
 ## Notes
 
 10. An untracked `img/` folder appeared in the checkout during the step. I did not create it.
