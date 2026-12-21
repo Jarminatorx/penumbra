@@ -298,9 +298,13 @@ effects/soft-shadows/
   service.js      what the mask service answers
 
 effects/bounce/
-  index.js        the feature object, settings, scheduling
+  index.js        the feature object, settings, the events that ask for a plan
+  state.js        the running flag, the log, the plan's state
+  config.js       a light's and a scene's Bounce settings
+  scheduling.js   the wait before a plan, walls settling
   emitters.js     the lights that bounce and what each emits
-  areas.js        wall-bounded areas, reach maps, door glows
+  areas.js        the walls areas are cut at, the reach texture
+  plan.js         one plan: areas, lit ground, lifts, tints, door glows
   draw.js         the lift mesh and the seeing mesh
   rules.js        tokens in lifted shade count as lit
 ```
@@ -501,9 +505,23 @@ Recorded 2026-12-20 at `c1422c4`; part 3e added at `836a7a1`; step 7 added 2026-
   - Mark's ruling on the differences between the sections (2026-12-21). Unified: the kind read; the nav entry of the Volumetrics and Gobo tabs (`ui/tab-nav.js`); `esc` (the kit's `escapeHtml`) and Bounce's `given`. Moved to the kit as 1.11.0: the Volumetrics tab's row, slider and colour field (`kit.form`), with the task of reconciling them with `ui.row`, and Soft Shadows' tint field with `form.color`, in the kit's README under Open. Left as they are: the two Add tools' gestures (both report a failed create; the list said only Directional's did, which was wrong), the conversions between kinds, each section's hidden fields.
   - The three live previews are drift and stay for now: the sheet's live session (0.3.3) handles every named field, Soft Shadows' overlay (0.1.0) and Volumetrics' per-frame poll (0.4.0) predate or arrived beside it and run as well. The overlay is the Token sheet's only preview. Unifying them is its own piece of work, with a frame-cost measure and a browser check.
   - Code Health, regression check only, none found: `volumes.js` 2.04 to 2.47, `gobo.js` 2.61 to 2.80, `follow.js` 5.27 to 5.54, `ui/light-config.js` 2.22 to 2.27; `spot.js` 4.46, `directional.js` 5.71, `bounce.js` 3.04 and `penumbra.js` 9.10 unchanged. New files: `ui/sections/volumes.js` 7.32, `gobo.js` 8.50, `soft-shadows.js` 8.87 (8.82 as `sheet.js`), `follow.js` 9.38, `bounce.js`, `spot.js`, `directional.js` and `ui/scene-controls.js` 10; `ui/gobo-preview.js` 5.62 and `ui/field-menu.js` 7.37, first scored here.
-  - Open questions are in `docs/step-9-follow-up.md`.
+  - Open questions moved to `docs/step-10-follow-up.md` when step 10 closed.
+- Step 10 is done bar Mark's ruling on five structural differences (2026-12-21, `b43c50f` to `7b00bc6` and the close-out commit).
+  - `bounce.js` (885 lines) is `effects/bounce/`: `index.js`, `state.js`, `config.js`, `scheduling.js`, `emitters.js`, `areas.js`, `plan.js`, `draw.js`, `rules.js`. The plan named five files; `state`, `config`, `scheduling` and `plan` hold what would otherwise make the five import each other in a ring. `bounce-simple.js` (768 lines) is `core/bounce-simple.js` (areas, grid, reach, plans, curves, tint, doors) and `core/bounce-mesh.js` (triangles, easing, the three shader sources). Both are pure: Clipper and earcut are passed in.
+  - The move is line for line. A multiset comparison of the old and new lines differs in imports, two banner comments and three seams: `setPlanner(rebuild)`, since the scheduler sits below the plan it runs; `setActive` and `setDebug`, since an imported binding cannot be assigned; `simpleBuffers` and `grownPolys` take Clipper as an argument. A dead constant `L` went.
+  - Shared variables and their owners. `state.js`: `active`, `debug`, `simpleState` (written by `plan.js` and `draw.js`, read by `rules.js`, `areas.js`, `scheduling.js`). `scheduling.js`: `state` (`timer`, `timerGap`, `last`, `movingUntil`, `settleTimer`), written there alone since the close-out. `emitters.js`: `dirLitCache`, cleared by `index.js` at teardown.
+  - `describeLight` has `direction` (`{ rotation, toLight, altitude }`) and `beam` (`{ target, lamp, frameHeight, inner, outer, dropoff }`), each from an optional function of the same name on the kind's definition. `aimOf(light)` gives the two for a placeable with no source, and `borrowKindStates` hands a drag's stand-in its light's states. No file under `effects/`, `volumes.js` or `exposure.js` calls `kindState`; `test/unit/descriptor.test.js` holds that. Bounce took a directional light's state at three sites and Volumetrics a spotlight's or directional light's at five.
+  - Pinned before the move: the characterisation scene has a wall (`wall.long`, slanted so a directional light's share changes), `test/unit/bounce-mock.test.js` has eight tests of when Bounce plans, and `test/unit/light-readers-cases.js` snapshots where each light points.
+  - Behaviour changed, a commit and a test each. Shadow Tint takes a lamp's lit ground from `lampLitCells` (note 3; forty tinted lamps plan in 3.5 ms where they took 3.2). `refresh` cancels the waiting plan: since step 8 it called `clearTimeout` on a `host/schedule.js` handle, which did nothing. A light dimmed below Brightness 0.5 dims its air by `filterLevel` (note 11). Notes 9 and 10 record two behaviours found and kept: the ring a strong tint draws at the edge of a lamp's reach, and a tinted shadow whose floor shows while a token on it stays hidden.
+  - Differences found, with the history that settles each. Reason: Bounce plans on a timer and Volumetrics compares a key each frame (a plan costs milliseconds, a key a string compare); Bounce reads `describeLight(source)` and Volumetrics `aimOf(light)` (its drag stand-ins have no source); the seeing mesh draws every entry while the lit rule honours Dim light (0.51.10, `7ed944e`, changed `see` to `dim` on purpose; two comments still said otherwise and are corrected). Drift, fixed: the `clearTimeout` above (`07bf30a`); Volumetrics never read Brightness (no commit ever added it, while Bounce gained it in 0.50.11 and gobos in 0.50.13). Drift, waiting for the ruling: items 1 to 5 of `docs/step-10-follow-up.md`. `SIMPLE_FRAG` and `SIMPLE_SEE_FRAG` share about 75 lines, which is step 11's GLSL library.
+  - Breach lists: `layers`, `cycles`, `coreGlobals` and `panelKit` are empty. `parts` holds `effects/bounce/emitters.js -> volumes.js` (for `airColor`, item 2 of the follow-up) and `effects/soft-shadows/index.js -> exposure.js`. `bounce.js` and `bounce-simple.js` are out of `PLANNED`.
+  - Frame cost, hall of 40 lamps, mean ms, before and after (three runs, the machine under load from other sessions both times): rest 5.27 and 5.19 to 5.26; pan 5.80 and 5.98 to 6.03; zoom 6.85 and 6.83 to 7.17; flags 11.6 and 11.7 to 13.8. Rest and zoom are level. Pan reads 0.2 ms higher, within what the load moved between runs; measure again on a quiet machine.
+  - Code Health. `bounce.js` 3.04 became `index.js` 7.78, `plan.js` 7.86, `emitters.js` 7.10, `draw.js` 6.49, `areas.js` 8.83, `rules.js` 8.67, `config.js` 9.09, `scheduling.js` and `state.js` 10. `bounce-simple.js` 4.87 became `core/bounce-simple.js` 5.20 and `core/bounce-mesh.js` 9.28. The 1.57 hotspot the plan names is gone: Bounce's lowest file scores 5.20, and the 127-line `rebuildSimple` in `plan.js` is what remains of it. Regression check, none found: `volumes.js` 2.47 to 2.52, `spot.js` 4.46, `directional.js` 5.71, `light/descriptor.js` 10, `penumbra.js` 9.10.
+  - One C2 audit of the step's diff: no critical or major finding in the new seams. Fixed: teardown reached into the scheduler's state (now `cancelPending` resets it), an unused `ppu` in `plan.js`. Left for the ruling: follow-up items 1 to 5. Noted: `aimOf` builds two small objects on each call, and `changeKey` calls it for each light each frame; the frame cost shows no sign of it.
+  - Step 9's questions: step 10 acted on none. Bounce's hidden `override` field moved untouched into `config.js`. Follow-up item 2 (one colour reader) touches the live-preview question, so its recommendation moves `airColor` alone.
+  - Open questions are in `docs/step-10-follow-up.md`.
 
-The order from here: step 10 onward as tabled. Part 3c lands when Wall Profile offers the name it needs.
+The order from here: the ruling on step 10's five differences, then step 11 onward as tabled. Part 3c lands when Wall Profile offers the name it needs.
 
 | Part | Work | State |
 |---|---|---|

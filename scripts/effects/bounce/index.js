@@ -134,7 +134,7 @@ export function init() {
     return out;
   }, path => console.error(`${MODULE_ID} | bounce | can't patch ${path}: not found`));
   Hooks.on("canvasReady", () => schedule());
-  onTearDown("bounce", () => { frames.stop(); cancelPending(); state.movingUntil = 0; resetSimple(); simpleState.areas = null; simpleState.grid = null; dirLitCache.clear(); });
+  onTearDown("bounce", () => { frames.stop(); cancelPending(); resetSimple(); simpleState.areas = null; simpleState.grid = null; dirLitCache.clear(); });
   // In the draw slot, just before Foundry renders (after its perception updates), so a frame never shows the lifts
   // a step behind.
   frames = everyFrame("draw", "bounce.lifts", tick);

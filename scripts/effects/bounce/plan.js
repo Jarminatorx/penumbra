@@ -34,7 +34,6 @@ export function rebuildSimple() {
   const areas = simpleState.areas, areaIndex = new Map(areas.map((a, i) => [a, i]));
   // Where light lands: the walls as they are now (a door's panels included).
   const walls = lightWalls();
-  const ppu = g / (Number(canvas.dimensions.distance) || 5);
   const entries = [];
   // A lamp that bounces and has a Shadow Tint has its lit ground worked out once in a plan.
   const lampLit = new Map();

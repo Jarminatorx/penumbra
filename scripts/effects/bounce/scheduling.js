@@ -66,6 +66,7 @@ export function cancelPending() {
   cancelPlan();
   if (state.settleTimer) state.settleTimer.cancel();
   state.settleTimer = null;
+  state.movingUntil = 0;
 }
 
 export function schedule(gap = throttle()) {
