@@ -29,7 +29,7 @@
   "packs": [
     {
       "name": "check-scenes",
-      "label": "Penumbra Check Scenes",
+      "label": "Penumbra Test Scenes",
       "path": "packs/check-scenes",
       "type": "Scene",
       "ownership": {

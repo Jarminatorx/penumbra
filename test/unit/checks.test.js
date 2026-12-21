@@ -9,7 +9,7 @@ const PANEL = path('../../checks/panel/');
 const MODULE = path('../../node_modules/foundry-test/module/');
 const SCENES = path('../../checks/scenes/');
 
-describe('checks/, the guided tests that ship with a development copy', () => {
+describe('checks/, the guided tests Penumbra ships', () => {
   it("holds foundry-test's panel unchanged: npm run checks -- --scenes copies it", () => {
     const files = readdirSync(PANEL, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => `${f.parentPath.slice(PANEL.length)}/${f.name}`);
     expect(files.length).toBeGreaterThan(5);

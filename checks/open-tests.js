@@ -38,7 +38,7 @@ function clearOfChecks(perf) {
 
 export async function chooseTest() {
   const tests = testsAt(game.scenes.contents, await game.packs.get(PACK).getDocuments());
-  if (!tests.length) return ui.notifications.warn("Penumbra Check Scenes is empty. Run npm run checks in the Penumbra repo, then restart Foundry.");
+  if (!tests.length) return ui.notifications.warn("Penumbra Test Scenes is empty. Run npm run checks in the Penumbra repo, then restart Foundry.");
   const picked = await foundry.applications.api.DialogV2.wait({
     window: { title: "Penumbra: tests" }, rejectClose: false,
     content: "<p>Choose a test to step through. One that is not in this world yet is imported first.</p>",

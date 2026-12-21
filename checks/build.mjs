@@ -1,4 +1,4 @@
-// Builds the guided-test panel and the Penumbra Check Scenes compendium.
+// Builds the guided-test panel and the Penumbra Test Scenes compendium.
 //   npm run checks            compile checks/scenes into packs/check-scenes
 //   npm run checks -- --if-stale  compile only when checks/scenes changed since the last time
 //   npm run checks -- --scenes  first build the scenes from their macros in a test Foundry, and copy the panel from foundry-test
@@ -6,14 +6,13 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { compilePack } from '@foundryvtt/foundryvtt-cli';
+import { SCENES, compileScenes } from './compile.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const FOUNDRY_TEST = process.env.FOUNDRY_TEST ?? join(ROOT, 'node_modules', 'foundry-test');
 const MACROS = ['test/scenes/step-6-check-macro.js', 'test/scenes/bounce-check-macro.js'];
 const PANEL = join(ROOT, 'checks', 'panel');
 const PACKS = join(ROOT, 'packs');
-const SCENES = join(ROOT, 'checks', 'scenes');
 const PACK = join(PACKS, 'check-scenes');
 
 const packIsCurrent = () => existsSync(PACK) && readdirSync(SCENES).every((f) => statSync(join(SCENES, f)).mtimeMs < statSync(PACK).mtimeMs);
@@ -35,7 +34,7 @@ if (process.argv.includes('--if-stale') && packIsCurrent()) process.exit();
 const staging = join(PACKS, '.staging');
 rmSync(staging, { recursive: true, force: true });
 mkdirSync(staging, { recursive: true });
-await compilePack(SCENES, join(staging, 'check-scenes'), { log: true });
+await compileScenes(join(staging, 'check-scenes'), { log: true });
 rmSync(PACK, { recursive: true, force: true });
 renameSync(join(staging, 'check-scenes'), PACK);
 rmSync(staging, { recursive: true });

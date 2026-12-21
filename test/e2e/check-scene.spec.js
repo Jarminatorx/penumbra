@@ -80,7 +80,7 @@ test("the Bounce test's panel walks its scenes and sets each one up", async ({ g
   expect(errors).toEqual([]);
 });
 
-test('the Penumbra Check Scenes compendium holds both tests, ready to walk', async ({ gmPage }) => {
+test('the Penumbra Test Scenes compendium holds both tests, ready to walk', async ({ gmPage }) => {
   await gmPage.waitForFunction(() => !canvas.loading && (canvas.ready || !game.scenes.viewed));
   const imported = await gmPage.evaluate(async (name) => {
     const parent = await Folder.create({ name, type: 'Scene' });
