@@ -103,13 +103,15 @@ function tableHtml({ head, rows, ...title }) {
   return `<table><thead><tr><th>${heading(title)}</th>${head.map(cell => tipped("th", cell)).join("")}</tr></thead><tbody>${rows.map(row).join("")}</tbody></table>`;
 }
 
-function viewHtml({ stats, softShadows, times, limits, failures }) {
+function viewHtml({ stats, softShadows, times, limits, failures }, extraButtons) {
   const pair = ({ value, unit, warn, ...label }) => `<div ${mark("warn", warn)}>${tipped("dt", label)}<dd>${escapeHtml(value)}${unit ? ` <small>${unit}</small>` : ""}</dd></div>`;
   const { state } = softShadows;
   return `<dl class="stats">${stats.map(pair).join("")}</dl>`
     + `<section><h3><span>${heading(softShadows)}</span><span ${mark("warn", state.warn)}>${tipped("span", state)}</span></h3><dl class="facts">${softShadows.items.map(pair).join("")}</dl></section>`
     + `${tableHtml(times)}<dl class="facts">${limits.map(pair).join("")}</dl>`
-    + `<footer><span ${mark("warn", failures.warn)}>${tipped("span", failures)}</span><button type="button" data-action="copy">${escapeHtml(L("Copy"))}</button></footer>`;
+    + `<footer><span ${mark("warn", failures.warn)}>${tipped("span", failures)}</span>`
+    + extraButtons.map(({ text, tip }, i) => `<button type="button" data-action="extra" data-index="${i}" data-tooltip-text="${escapeHtml(tip)}">${escapeHtml(text)}</button>`).join("")
+    + `<button type="button" data-action="copy">${escapeHtml(L("Copy"))}</button></footer>`;
 }
 
 /** Bring `old` up to date with `fresh`, keeping its elements: a tooltip closes when the element under the pointer goes. */
@@ -140,6 +142,13 @@ export function installPerfButton(sources) {
   });
 }
 
+/** Buttons other code adds to the panel: a "penumbraPerfButtons" listener pushes `{ text, tip, onClick }`. */
+function addedButtons() {
+  const buttons = [];
+  Hooks.callAll("penumbraPerfButtons", buttons);
+  return buttons;
+}
+
 /**
  * Opens the performance panel, or brings the open one forward. `sources` is `{ softShadows(), failures() }`:
  * softShadows answers Soft Shadows' reading, or null when it is off. Timing runs only while the panel is open.
@@ -153,8 +162,13 @@ export function openPerfPanel(sources) {
       id: `${MODULE_ID}-perf`, classes: ["penumbra-perf"],
       window: { title: "PENUMBRA.Perf.Title", icon: "fa-solid fa-gauge-high", resizable: true },
       position: { width: 420, height: "auto" },
-      actions: { copy() { game.clipboard.copyPlainText(JSON.stringify(this.reading, null, 2)); ui.notifications.info(L("Copied")); } }
+      actions: {
+        copy() { game.clipboard.copyPlainText(JSON.stringify(this.reading, null, 2)); ui.notifications.info(L("Copied")); },
+        extra(event, target) { return this.extraButtons[Number(target.dataset.index)].onClick(); }
+      }
     };
+
+    extraButtons = addedButtons();
 
     reading = null;
     #timer = null;
@@ -162,7 +176,7 @@ export function openPerfPanel(sources) {
     async _renderHTML() {
       const root = document.createElement("div");
       root.dataset.tooltipDirection = "LEFT";
-      root.innerHTML = viewHtml(perfView(this.reading));
+      root.innerHTML = viewHtml(perfView(this.reading), this.extraButtons);
       return root;
     }
 

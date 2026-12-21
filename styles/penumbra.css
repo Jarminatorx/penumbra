@@ -162,6 +162,7 @@ fieldset.pn-grading > .pn-grading-note { margin: -0.1rem 0 0.15rem; font-size: v
 .penumbra-perf .facts { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; }
 .penumbra-perf .facts > div { display: flex; justify-content: space-between; padding: 1px 0; white-space: nowrap; }
 .penumbra-perf .facts dt { font-weight: normal; }
-.penumbra-perf footer { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+.penumbra-perf footer { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.penumbra-perf footer > span { margin-right: auto; }
 .penumbra-perf footer button { width: auto; min-height: 0; height: 28px; font-size: var(--font-size-14, 14px); }
 button.penumbra-perf-open { margin: 2px 0 6px; }
