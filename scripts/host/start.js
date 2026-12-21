@@ -23,13 +23,19 @@ function checkNames(features) {
   }
 }
 
+function listed(features, id) {
+  const feature = features.find(candidate => candidate.id === id);
+  if (!feature) throw new Error(`${MODULE_ID} | no part named "${id}" is listed`);
+  return feature;
+}
+
 function init(features, services) {
   const mod = game.modules.get(MODULE_ID);
   status.version = mod.version;
   // The status is there from init, so a part that fails to start can still be diagnosed.
   mod.api = Object.assign({ status: statusNow }, ...features.map(feature => feature.api));
   for (const feature of features) feature.registerSettings();
-  const given = { ...services, diagnose: id => features.find(feature => feature.id === id).diagnose() };
+  const given = { ...services, diagnose: id => listed(features, id).diagnose() };
   for (const feature of features) {
     const entry = status.features[feature.id] = { on: feature.toggle ? getSetting(feature.toggle) : true, active: false, error: null };
     if (!entry.on) continue;

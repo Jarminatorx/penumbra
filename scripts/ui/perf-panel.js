@@ -157,13 +157,10 @@ function addedButtons() {
   return buttons;
 }
 
-/**
- * Opens the performance panel, or brings the open one forward. `sources` is `{ softShadows(), failures() }`:
- * softShadows answers Soft Shadows' reading, or null when it is off. Timing runs only while the panel is open.
- */
-export function openPerfPanel(sources = SOURCES) {
+/** Opens the performance panel, or brings the open one forward. Timing runs only while the panel is open. */
+export function openPerfPanel() {
   if (panel) { panel.bringToFront(); return panel; }
-  const read = () => ({ frames: frameReading(), softShadows: sources.softShadows(), failures: sources.failures() });
+  const read = () => ({ frames: frameReading(), softShadows: SOURCES.softShadows(), failures: SOURCES.failures() });
 
   class PerfPanel extends foundry.applications.api.ApplicationV2 {
     static DEFAULT_OPTIONS = {

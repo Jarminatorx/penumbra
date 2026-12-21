@@ -20,6 +20,8 @@ test.afterEach(async ({ gmPage }) => {
     await Scene.deleteDocuments(game.scenes.filter((s) => folders.includes(s.folder)).map((s) => s.id));
     await Folder.deleteDocuments(folders.map((f) => f.id));
   }, FOLDERS);
+  // The checks panel closes over a few frames once its scenes are gone; the next test must not meet it mid-close.
+  await expect(gmPage.locator('#guided-test')).toHaveCount(0);
 });
 
 const panelOf = (page) => {

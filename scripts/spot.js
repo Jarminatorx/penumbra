@@ -485,9 +485,6 @@ function init() {
   debug = debugOn();
   Hooks.on("penumbraDebug", v => { debug = v; });
 
-  const P = "foundry.canvas.placeables.AmbientLight.prototype";
-  const missing = path => console.error(`${MODULE_ID} | spot | can't patch ${path}: not found`);
-
   registerKind(SPOT_KIND);
 
   installHooks();

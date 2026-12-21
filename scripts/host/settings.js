@@ -42,25 +42,32 @@ export function previewedSetting(key) {
  * announced (penumbraSettingsPreview, with the key); closing it drops them all
  * (announced with null).
  */
+function fieldValue(el) {
+  if (el.type === "checkbox") return !!el.checked;
+  const text = el.value;
+  const numeric = typeof text === "string" && text !== "" && Number.isFinite(Number(text)) && el.type !== "text" && el.tagName !== "SELECT";
+  return numeric ? Number(text) : text;
+}
+
+function onPreviewInput(ev) {
+  const el = ev.target?.closest?.("[name]");
+  const name = el?.getAttribute?.("name") ?? "";
+  if (!name.startsWith(`${MODULE_ID}.`)) return;
+  const key = name.slice(MODULE_ID.length + 1);
+  if (!PREVIEW_PREFIXES.some(p => key.startsWith(p))) return;
+  const value = fieldValue(el);
+  if (settingsPreview.get(key) === value) return;
+  settingsPreview.set(key, value);
+  Hooks.callAll("penumbraSettingsPreview", key);
+}
+
 function installSettingsPreview(host) {
   host.on("renderSettingsConfig", (app, element) => {
     const root = typeof element?.addEventListener === "function" ? element : element?.[0];
     if (!root?.dataset || root.dataset.penumbraPreview) return;
     root.dataset.penumbraPreview = "1";
-    const onInput = ev => {
-      const el = ev.target?.closest?.("[name]");
-      const name = el?.getAttribute?.("name") ?? "";
-      if (!name.startsWith(`${MODULE_ID}.`)) return;
-      const key = name.slice(MODULE_ID.length + 1);
-      if (!PREVIEW_PREFIXES.some(p => key.startsWith(p))) return;
-      let v = el.type === "checkbox" ? !!el.checked : el.value;
-      if (typeof v === "string" && v !== "" && Number.isFinite(Number(v)) && el.type !== "text" && el.tagName !== "SELECT") v = Number(v);
-      if (settingsPreview.get(key) === v) return;
-      settingsPreview.set(key, v);
-      Hooks.callAll("penumbraSettingsPreview", key);
-    };
-    root.addEventListener("input", onInput);
-    root.addEventListener("change", onInput);
+    root.addEventListener("input", onPreviewInput);
+    root.addEventListener("change", onPreviewInput);
   });
   host.on("closeSettingsConfig", () => {
     if (!settingsPreview.size) return;

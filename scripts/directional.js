@@ -387,7 +387,6 @@ function init() {
   debug = debugOn();
   Hooks.on("penumbraDebug", v => { debug = v; if (active) refreshAllMarks(); });
   const P = "foundry.canvas.placeables.AmbientLight.prototype";
-  const missing = path => console.error(`${MODULE_ID} | directional | can't patch ${path}: not found`);
 
   registerKind(DIRECTIONAL_KIND);
 

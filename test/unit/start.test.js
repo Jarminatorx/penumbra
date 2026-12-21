@@ -23,10 +23,10 @@ beforeAll(async () => {
   const { start } = await import("../../scripts/host/start.js");
   ({ running } = await import("../../scripts/host/settings.js"));
   const marked = [];
-  let asked = null;
+  let asked = null, unlisted = null;
   features = [
     part("a", { api: { top: "there from init" } }),
-    part("b", { toggle: "b.enabled", init(host) { asked = host.diagnose("a"); } }),
+    part("b", { toggle: "b.enabled", init(host) { asked = host.diagnose("a"); try { host.diagnose("nobody"); } catch (err) { unlisted = err.message; } } }),
     part("off", { toggle: "off.enabled" }),
     part("breaks", { init() { calls.push("init breaks"); throw new Error("boom"); } }),
     part("quiet", { ready() { calls.push("ready quiet"); } }),
@@ -41,6 +41,7 @@ beforeAll(async () => {
     hooks.init();
     features.marked = marked;
     features.asked = asked;
+    features.unlisted = unlisted;
     features.apiAtInit = { ...mod.api };
     readyDone = hooks.ready();
     features.apiAtReady = { ...mod.api };
@@ -58,6 +59,7 @@ describe("start", () => {
   });
   test("init is handed the host services and a way to ask a listed part for its diagnosis", () => {
     expect(features.asked).toBe("diagnosis of a");
+    expect(features.unlisted).toBe('penumbra | no part named "nobody" is listed');
   });
   test("the status and the parts' top-level names are in the API from init", () => {
     expect(Object.keys(features.apiAtInit)).toEqual(["status", "top"]);
