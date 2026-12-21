@@ -5,6 +5,7 @@ import { clearFlag, flagField, flagPrefix, writeFlag } from "../../host/flags.js
 import { kindInForce } from "../../host/lights.js";
 import { OWN_ONLY, defaultLook, hasLook, lookOnly, previewLook, rawVolume, sceneLookOf, scheduleSync, sheetOpened, storedVolume, usesDefaults, volumeOf } from "../../volumes.js";
 import { kit } from "../panel.js";
+import { navEntry } from "../tab-nav.js";
 
 const L = key => game.i18n.localize(`PENUMBRA.Volumes.${key}`);
 const field = key => flagField(FLAGS.volumes, key);
@@ -209,19 +210,6 @@ function wireTab(section, doc) {
   for (const b of section.querySelectorAll(".pv-body")) b.classList.toggle("pv-off", !volumeOf(doc).enabled);
 }
 
-/** The nav entry, cloned from Light Animation's so it looks and behaves like core's. */
-function buildNav(model, group) {
-  const a = model.cloneNode(false);
-  a.classList.remove("active");
-  a.dataset.tab = TAB_ID;
-  a.dataset.group = group;
-  if (a.hasAttribute("aria-selected")) a.setAttribute("aria-selected", "false");
-  a.innerHTML = `<i class="fa-solid fa-smog" inert></i> <span>${L("Tab")}</span>`;
-  a.removeAttribute("data-tooltip");
-  if (!a.dataset.action && a.tagName !== "A") a.dataset.action = "tab";
-  return a;
-}
-
 /**
  * A Volumetrics tab next to Light Animation (core's tab system: the nav entry
  * and the section carry data-group / data-tab, so core's changeTab switches
@@ -260,9 +248,7 @@ function onRenderLightConfig(app, html) {
   }
   if (doc.id) sheetOpened(doc.id, { open: () => section.isConnected, look: () => readTab(section), core: () => (root.isConnected ? readCore(root) : null) });
   if (animNav && !root.querySelector(`.pv-nav[data-tab="${TAB_ID}"]`)) {
-    const nav = buildNav(animNav, group);
-    nav.classList.add("pv-nav");
-    animNav.after(nav);
+    animNav.after(navEntry(animNav, { tab: TAB_ID, group, icon: "fa-solid fa-smog", label: L("Tab"), cls: "pv-nav" }));
   }
   const active = app.tabGroups?.[group] === TAB_ID;
   root.querySelector(`.pv-nav`)?.classList.toggle("active", active);

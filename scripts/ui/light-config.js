@@ -53,6 +53,7 @@ import { SOURCE_IGNORED_FIELDS, buildSheetSection as buildSpot } from "./section
 import { IGNORED_FIELDS, buildSheetSection as buildDirectional } from "./sections/directional.js";
 import { buildSheetSection as buildBounce } from "./sections/bounce.js";
 import { installVolumesTab } from "./sections/volumes.js";
+import { navEntry } from "./tab-nav.js";
 import { addSheetRow as addFollowRow } from "./sections/follow.js";
 import * as volumes from "../volumes.js";
 import * as keys from "../core/light-keys.js";
@@ -780,15 +781,7 @@ function placeGoboTab(app, content, goboSection) {
   if (after.nextElementSibling !== tab) after.after(tab);
   if (goboSection.parentElement !== tab) tab.append(goboSection);
   if (!content.querySelector(".pn-gobo-nav")) {
-    const a = animNav.cloneNode(false);
-    a.classList.remove("active");
-    a.classList.add("pn-gobo-nav");
-    a.dataset.tab = "gobo";
-    a.dataset.group = group;
-    if (a.hasAttribute("aria-selected")) a.setAttribute("aria-selected", "false");
-    a.removeAttribute("data-tooltip");
-    if (!a.dataset.action && a.tagName !== "A") a.dataset.action = "tab";
-    a.innerHTML = `<i class="fa-solid fa-shapes" inert></i> <span>${game.i18n.localize("PENUMBRA.Gobo.Section")}</span>`;
+    const a = navEntry(animNav, { tab: "gobo", group, icon: "fa-solid fa-shapes", label: game.i18n.localize("PENUMBRA.Gobo.Section"), cls: "pn-gobo-nav" });
     (content.querySelector('.pv-nav[data-tab="volumes"]') ?? animNav).after(a);
   }
   const active = app.tabGroups?.[group] === "gobo";
