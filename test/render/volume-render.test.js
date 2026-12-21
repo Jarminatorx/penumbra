@@ -135,6 +135,7 @@ beforeAll(async () => {
       const prog = gl.createProgram();
       gl.attachShader(prog, sh(gl.VERTEX_SHADER, VERTEX)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FRAGMENT));
       gl.linkProgram(prog);
+      gl.vertexAttrib1f(gl.getAttribLocation(prog, "aDepthValue"), 1);
       if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
 
       const fprog = gl.createProgram();

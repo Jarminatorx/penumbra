@@ -41,6 +41,7 @@ import { maskService } from "./light/mask-service.js";
 import { clearFlag, flagChanged, flagField, flagPrefix, readFlag, writeFlag } from "./host/flags.js";
 import { MODULE_ID, lightKind, kindInForce, emits, sourceRadius, pxPerUnit, quality, qualityLevel, debugOn, previewedSetting, liveSwitch, viewTransform, errorOnce } from "./shared.js";
 import { tokenHeight } from "./host/heights.js";
+import { softEdge } from "./host/lights.js";
 import { occluders } from "./host/occluders.js";
 import { onLightEvent } from "./host/light-events.js";
 import { onTearDown } from "./host/lifetime.js";
@@ -205,7 +206,8 @@ const CHECK_MS = 500;
 function makeEntry() {
   const q = qualityKey();
   const reduced = Qof().resolution < 1;
-  const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(12), 2);
+  const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(8), 2)
+    .addAttribute("aDepthValue", new Float32Array(4), 1).addIndex(new Uint16Array(6));
   const mesh = new PIXI.Mesh(geometry, makeShader(reduced ? "soft" : "all", q));
   mesh.blendMode = PIXI.BLEND_MODES.ADD;
   mesh.eventMode = "none";
@@ -262,6 +264,20 @@ function airClip(light, kind) {
   if (kind !== "directional") return src.shape?.points;
   const [x, y, w, h] = visibleRect();
   return [x, y, x + w, y, x + w, y + h, x, y + h];
+}
+
+/** The width of the fade Foundry gives the edge this air is clipped to (px); 0 where something else shapes the air's edge. */
+const airEdge = (light, kind, shaded) => (shaded || kind === "spot" || light._pvProxy || !light.lightSource ? 0 : softEdge(light.lightSource));
+
+/** What the air is drawn on: its rect, or its polygon with a fade `edge` px wide inside it. */
+function shapeGeometry(geometry, [x, y, w, h], polygon, edge) {
+  if (edge > 0) {
+    new foundry.canvas.geometry.PolygonMesher(polygon, { offset: -edge }).triangulate(geometry);
+    return;
+  }
+  geometry.getBuffer("aVertexPosition").update(new Float32Array([x, y, x + w, y, x, y + h, x + w, y + h]));
+  geometry.getBuffer("aDepthValue").update(new Float32Array([1, 1, 1, 1]));
+  geometry.getIndex().update(new Uint16Array([0, 1, 2, 2, 1, 3]));
 }
 
 const NO_SHADE = { uShadeOn: 0 };
@@ -444,7 +460,7 @@ function fanUniforms(frame, vol) {
 const INVISIBLE = 0.01;
 
 /** (Re)build one light's quad, mask and uniforms. Returns false if there's nothing to draw. */
-function build(e, light, kind, vol) {
+function build(e, light, kind, vol, edge) {
   const doc = light.document;
   e.doc = doc;
   let frame = null;
@@ -459,10 +475,8 @@ function build(e, light, kind, vol) {
   // Quad: the frame's rect, trimmed to the scene (directional lights cover it all).
   const scene = visibleRect();
   const [x, y, w, h] = intersectRect(frame.rect, scene ?? frame.rect) ?? frame.rect;
-  const buf = e.geometry.getBuffer("aVertexPosition");
-  buf.data.set([x, y, x + w, y, x, y + h, x, y + h, x + w, y, x + w, y + h]);
-  buf.update();
   e.rect = [x, y, w, h];
+  shapeGeometry(e.geometry, e.rect, frame.mask, edge);
   e.beam = frame.beam ?? null;
   // The pool's floor (ft), for tokens' heights against the beam (tokenCut).
   e.floorZ = Number(kindState(light, "spot")?.target?.elevation ?? kindState(light, "spot")?.target?.document?.elevation ?? 0) || 0;
@@ -476,6 +490,7 @@ function build(e, light, kind, vol) {
   };
   const grid = canvas.dimensions.size || 100;
   setUniforms(e, {
+    uClip: new Float32Array([x, y, x + w, y + h]),
     uMoteWide: motesWide(grid, vol.motes.density, vol.motes.scale) ? 1 : 0,
     uKind: frame.kind,
     uOrigin: new Float32Array(frame.origin),
@@ -537,18 +552,19 @@ function sync() {
     const points = src ? describeLight(src).hardShape?.points ?? null : null;
     const key = changeKey(light, kind, vol);
     const shaded = shadedByMask(light, kind);
+    const edge = airEdge(light, kind, shaded);
     let e = state.entries.get(id);
-    if (e && !all && e.obj === light && e.points === points && e.pointCount === points?.length && e.key === key && e.shaded === shaded) {
+    if (e && !all && e.obj === light && e.points === points && e.pointCount === points?.length && e.key === key && e.shaded === shaded && e.edge === edge) {
       seen.add(id);
       continue;
     }
     const fresh = !e;
     e ??= makeEntry();
-    if (!build(e, light, kind, vol)) {
+    if (!build(e, light, kind, vol, edge)) {
       if (fresh) destroyEntry(e);
       continue;
     }
-    Object.assign(e, { key, points, pointCount: points?.length, obj: light, shaded, drawnOnce: false });
+    Object.assign(e, { key, points, pointCount: points?.length, obj: light, shaded, edge, drawnOnce: false });
     state.entries.set(id, e);
     seen.add(id);
   }

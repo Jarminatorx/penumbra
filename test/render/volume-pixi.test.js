@@ -59,7 +59,7 @@ const run = page => page.evaluate(async () => {
   const circle = (cx, cy, r, k = 48) => Array.from({ length: k }, (_, i) => [cx + r * Math.cos(i / k * 2 * Math.PI), cy + r * Math.sin(i / k * 2 * Math.PI)]).flat();
   const mkLight = (id, x, y, flags, shape, extra = {}) => {
     const doc = { id, name: id, x, y, rotation: 0, hidden: false, config: { color: "#ffaa55", alpha: 0.6 }, flags, ...extra.doc };
-    const light = { id, document: doc, lightSource: { active: true, x, y, radius: extra.radius ?? 150, shape: { points: shape } }, ...extra.light };
+    const light = { id, document: doc, lightSource: { active: true, x, y, radius: extra.radius ?? 150, shape: { points: shape }, _flags: { renderSoftEdges: false } }, ...extra.light };
     doc.object = light;
     for (const [kind, state] of Object.entries(extra.state ?? {})) setKindState(light, kind, state);
     return light;
@@ -541,6 +541,42 @@ const run = page => page.evaluate(async () => {
   lights.splice(0, lights.length, wallLight);
   const edge = () => { app.render(); return { inside: px(477, 300, 1), outside: px(483, 300, 1), bg: px(360, 420, 1) }; };
   const LEVEL = { high: "5", medium: "3", low: "1" };
+
+  // ---- Foundry's soft edge: the air fades over the same width as the light ----
+  {
+    // Foundry's mesher for a rectangle [x0, y0, x1, y0, x1, y1, x0, y1]: depth 0 on its outline, 1 at `offset` inside.
+    foundry.canvas = { geometry: { PolygonMesher: class {
+      constructor(points, { offset }) { Object.assign(this, { points, o: -offset }); }
+      triangulate(g) {
+        const [x0, y0, x1, , , y1] = this.points, o = this.o;
+        g.getBuffer("aVertexPosition").update(new Float32Array([...this.points, x0 + o, y0 + o, x1 - o, y0 + o, x1 - o, y1 - o, x0 + o, y1 - o]));
+        g.getBuffer("aDepthValue").update(new Float32Array([0, 0, 0, 0, 1, 1, 1, 1]));
+        g.getIndex().update(new Uint16Array([0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7, 4, 5, 6, 4, 6, 7]));
+        return g;
+      }
+    } } };
+    class SoftSource { static EDGE_OFFSET = -8; }
+    const flags = { penumbra: { volumes: { enabled: true, falloff: "constant", sourceGlow: 0, rays: { brightness: 0 }, motes: { brightness: 0 }, mist: { brightness: 3, density: 3, scale: 3 } } } };
+    const boxed = mkLight("boxed", 100, 300, flags, [-60, 220, 180, 220, 180, 380, -60, 380], { radius: 400 });
+    boxed.lightSource = Object.assign(new SoftSource(), boxed.lightSource);
+    canvas.dimensions.sceneRect = { x: 40, y: 0, width: 1160, height: 600 };
+    lights.splice(0, lights.length, boxed);
+    const releaseClock = holdClock();
+    r.softEdge = {};
+    for (const q of ["high", "medium"]) {
+      await game.settings.set("penumbra", "general.quality", LEVEL[q]);
+      const look = soft => {
+        boxed.lightSource._flags.renderSoftEdges = soft;
+        api.refresh(); app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 16); app.render();
+        const back = px(300, 500, 1);
+        return { rim: px(178, 300, 1) - back, middle: px(175, 300, 1) - back, within: px(160, 300, 1) - back, past: px(184, 300, 1) - back, offScene: px(20, 300, 1) - back };
+      };
+      r.softEdge[q] = { hard: look(false), soft: look(true), hardAgain: look(false) };
+    }
+    releaseClock();
+    canvas.dimensions.sceneRect = { x: 0, y: 0, width: 1200, height: 600 };
+    lights.splice(0, lights.length, wallLight);
+  }
   r.levels = {};
   for (const q of ["high", "medium", "low"]) {
     await game.settings.set("penumbra", "general.quality", LEVEL[q]);
@@ -896,3 +932,14 @@ test("view rect: the view now, not the last rendered frame", () => {
 test("tear down", () => {
   expect(r.tearDown).toBe(0);
 });
+  test.each(["high", "medium"])("the air fades over Foundry's soft edge and stays cut where the edge is hard (%s)", q => {
+    const { hard, soft, hardAgain } = r.softEdge[q];
+    expect(hard.rim).toBeGreaterThan(0.8 * hard.within);
+    expect(soft.rim).toBeLessThan(0.3 * hard.rim);
+    expect(soft.middle).toBeGreaterThan(soft.rim);
+    expect(soft.middle).toBeLessThan(0.9 * hard.middle);
+    expect(Math.abs(soft.within - hard.within)).toBeLessThan(2);
+    for (const look of [hard, soft]) { expect(Math.abs(look.past)).toBeLessThan(1); expect(Math.abs(look.offScene)).toBeLessThan(1); }
+    expect(hardAgain).toEqual(hard);
+  });
+

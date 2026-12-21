@@ -99,7 +99,7 @@ beforeAll(async () => {
       catch (err) { return { error: String(err.message) }; }
       const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, W, 0, 0, H, 0, H, W, 0, W, H]), gl.STATIC_DRAW);
-      const loc = gl.getAttribLocation(p, "aVertexPosition"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+      gl.vertexAttrib1f(gl.getAttribLocation(p, "aDepthValue"), 1); const loc = gl.getAttribLocation(p, "aVertexPosition"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
       const set = (k, val) => {
         const info = [...Array(gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS)).keys()].map(i => gl.getActiveUniform(p, i)).find(u => u.name === k || u.name === `${k}[0]`);
         if (!info) return;

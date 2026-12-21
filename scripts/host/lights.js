@@ -1,5 +1,6 @@
 import { FLAGS } from "../core/flag-schema.js";
 import { MODULE_ID } from "../core/ids.js";
+import { errorOnce } from "../core/report.js";
 import { flagField, readFlag } from "./flags.js";
 import { running } from "./settings.js";
 
@@ -39,6 +40,16 @@ export const emits = source => source.active !== false && !source.data?.disabled
 export function sourceRadius(source) {
   const d = source.data ?? {};
   return Number(source.radius) || Math.max(Number(d.bright) || 0, Number(d.dim) || 0, Number(d.radius) || 0);
+}
+
+/** How far inside its shape's edge Foundry fades a light, in scene px. 0 where Foundry draws the edge hard: a dragged preview, a circle no wall cuts. */
+export function softEdge(source) {
+  const soft = source._flags?.renderSoftEdges;
+  if (typeof soft !== "boolean") {
+    errorOnce("lights.softEdge", "Foundry no longer says whether a light's edge is soft; the air ends in a hard line there", new Error("no renderSoftEdges flag"));
+    return 0;
+  }
+  return soft ? Math.abs(source.constructor.EDGE_OFFSET) * canvas.dimensions.size / 100 : 0;
 }
 
 /**

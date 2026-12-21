@@ -36,11 +36,14 @@ import { MASK_DECODE_GLSL } from "./core/soft-geometry.js";
 export const VERTEX = `
 precision highp float;
 attribute vec2 aVertexPosition;
+attribute float aDepthValue;   // 0 at a soft edge, 1 inside it, as in Foundry's own light meshes
 uniform mat3 translationMatrix;
 uniform mat3 projectionMatrix;
 varying vec2 vWorld;
+varying float vDepth;
 void main() {
   vWorld = aVertexPosition;
+  vDepth = aDepthValue;
   gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0);
 }
 `;
@@ -102,7 +105,9 @@ export function fragmentSource({ part = "all", maxSamples = 16 } = {}) {
 const FRAGMENT_BODY = `
 precision highp float;
 varying vec2 vWorld;
+varying float vDepth;
 
+uniform vec4 uClip;       // the scene px drawn: x0, y0, x1, y1
 uniform float uKind;      // 0 point, 1 spot, 2 directional
 uniform vec2 uOrigin;     // light (px)
 uniform vec2 uAxis;       // spot: towards the target; directional: travel direction
@@ -321,6 +326,7 @@ float lightFall(vec2 d, float r) {
 }
 
 void main() {
+  if (any(lessThan(vWorld, uClip.xy)) || any(greaterThan(vWorld, uClip.zw))) { gl_FragColor = vec4(0.0); return; }
   vec2 d = vWorld - uOrigin;
   float r = length(d);
   vec2 seed = vec2(uSeed * 37.0, uSeed * 91.0);
@@ -440,7 +446,7 @@ void main() {
     vec2 hq = (vWorld - uShadeRect.xy) / uShadeRect.zw;
     if (hq.x >= 0.0 && hq.y >= 0.0 && hq.x <= 1.0 && hq.y <= 1.0) col *= penumbraMaskShare(texture2D(uShadeTex, hq), uShadeDark);
   }
-  col = clamp(col * uAlpha, 0.0, 1.0);
+  col = clamp(col * uAlpha * smoothstep(0.0, 1.0, vDepth), 0.0, 1.0);
   // Only what the viewer sees (0.50.22): none where a wall's height hides the floor (Wall Profile's strips, Murals' eye shadow).
   if (uSightOn > 0.5) {
     vec2 sq = (vWorld - uSightRect.xy) / uSightRect.zw;
@@ -469,7 +475,7 @@ export const FRAGMENT = fragmentSource({ part: "all", maxSamples: 16 });
 /** Uniform defaults (PIXI.Shader.from(VERTEX, FRAGMENT, defaultUniforms())). */
 export function defaultUniforms() {
   return {
-    uKind: 0, uOrigin: new Float32Array([0, 0]), uAxis: new Float32Array([1, 0]),
+    uClip: new Float32Array([-1e9, -1e9, 1e9, 1e9]), uKind: 0, uOrigin: new Float32Array([0, 0]), uAxis: new Float32Array([1, 0]),
     uLength: 100, uSpread: 0.3, uBeamOn: 0, uBeamAxis: new Float32Array([0, 0, -1]), uBeamH: 1, uBeamCos: new Float32Array([0.95, 0.9]), uBeamDrop: 0, uBeamNorm: 1, uBlur: 50, uGlow: 0.5, uTintR: new Float32Array([1, 1, 1, 0]), uTintM: new Float32Array([1, 1, 1, 0]), uTintF: new Float32Array([1, 1, 1, 0]), uFanApex: new Float32Array([0, 0]), uFanDist: 0, uFalloff: 3, uDistance: 100, uColor: new Float32Array([1, 1, 1]),
     uRays: new Float32Array([1, 0.5, 1, 1]), uMotes: new Float32Array([0.8, 0.5, 1, 1]), uMist: new Float32Array([0.7, 0.5, 1, 1]),
     uGrid: 100, uTime: 0, uAlpha: 1, uPx: 1, uOctaves: 3, uSeed: 0, uSamples: 8, uMoteWide: 1,
