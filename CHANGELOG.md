@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Restructuring step 12: every part of Penumbra that installs itself exports one `feature` object, and `scripts/penumbra.js` is the ordered list of the 26 of them. `host/start.js` runs the list: settings first, then each part that is switched on, then each running part's API at ready. A part adds its wraps, listeners and frame work through the host services its `init` receives.
+- **Any part that fails to start is reported.** The GM's red notice and `api.status()` named the five switchable features. They now name every part: a fault in the light sheet, gobos or the performance panel shows the same notice, and the parts after it still start. A part that failed to start adds no entry of its own to the API (`api.motion`, `api.live`, `api.follow`, `api.perf`).
 - Restructuring step 11: `host/gpu.js` makes, sizes and destroys every render texture, holds the half-float check, restores the render target after a draw into a texture, and keeps a part in its place in a Foundry container. `core/glsl.js` builds the vertex shader of four meshes that each wrote their own. Dependency rule 10 keeps `PIXI.RenderTexture` in `host/gpu.js`.
 - Exposure resizes its sum when the window's size changes; it destroyed the texture and made a new one each time.
 - **Checks have buttons for changes to the scene.** foundry-test 0.8.0 lets a check carry buttons for what the reviewer does. The fog check moves the Player POV token into room 3 and back with one, and the two settings checks close their window, unsaved, with one. Sliders stay the reviewer's to drag.
