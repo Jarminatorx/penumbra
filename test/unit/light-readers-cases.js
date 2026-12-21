@@ -749,6 +749,31 @@ export function lightReaderTests(mode = "on") {
       });
     });
 
+    describe("a light in a scene that is not on the canvas", () => {
+      const elsewhere = { id: "elsewhere" };
+      const away = (doc, extra = {}) => ({ ...doc, ...extra, object: null, parent: elsewhere });
+      test("changed, created and deleted: nothing is drawn, planned or rebuilt", () => {
+        const heard = run(() => {
+          Hooks.callAll("updateAmbientLight", away(DOCS.point), { x: 10, ...flag("shadows", { bulb: 2 }), ...flag("bounce", { mode: "on" }) }, {}, "u1");
+          Hooks.callAll("createAmbientLight", away(DOCS.point, { id: "new" }), {}, "u1");
+          Hooks.callAll("deleteAmbientLight", away(DOCS.spot), {}, "u1");
+        });
+        expect(heard).toEqual({ now: [], later: [] });
+      });
+      test("the same change to the viewed scene's light is heard", () => {
+        const heard = run(fire("updateAmbientLight", DOCS.point, { x: 10, ...flag("bounce", { mode: "on" }) }, {}, "u1"));
+        expect(heard.now.length + heard.later.length).toBeGreaterThan(0);
+      });
+      test("a wall changed there leaves the edge clock alone", async () => {
+        const { wallEpoch } = await import("../../scripts/host/edge-clock.js");
+        const before = wallEpoch();
+        Hooks.callAll("updateWall", { ...wallDoc, parent: elsewhere }, { c: [0, 0, 50, 0] }, {}, "u1");
+        expect(wallEpoch()).toBe(before);
+        Hooks.callAll("updateWall", wallDoc, { c: [0, 0, 50, 0] }, {}, "u1");
+        expect(wallEpoch()).toBeGreaterThan(before);
+        settle();
+      });
+    });
     describe("the other light hooks", () => {
       const each = (hook, ...rest) => Object.fromEntries([...KINDS, "target"].map(k => [k, run(fire(hook, k === "target" ? targetDoc.object : lights[k], ...rest))]));
       test("a light created", () => { expect(run(fire("createAmbientLight", spare, {}, "u1"))).toMatchSnapshot(); });

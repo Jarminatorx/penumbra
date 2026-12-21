@@ -319,11 +319,11 @@ export function init({ menu: m = null } = {}) {
   onLightEvent("updateToken", "follow.token", (tokenDoc, changes) => {
     if (!["x", "y", "elevation", "width", "height"].some(k => k in changes)) return;
     for (const doc of followersOf(tokenDoc.id)) if (!pending.has(doc.id)) save(doc);
-  });
+  }, { everyScene: true });
   onLightEvent("deleteToken", "follow.unlink", tokenDoc => {
     if (!game.user.isGM) return;
     for (const doc of followersOf(tokenDoc.id)) doc.update({ [flagField(FLAGS.follow)]: null, ...legacyClear(doc) }, { penumbraFollow: true }).catch(err => console.error(MODULE_ID, err));
-  });
+  }, { everyScene: true });
   // Moved while linked. Dragged on the canvas (x / y, not from the sheet): ask, once the moves stop. From the
   // sheet (elevation slider, X / Y boxes) or Q / E: keep it linked at the new offset, written once they stop.
   onLightEvent("updateAmbientLight", "follow.moved", (doc, changes, options, userId) => {
@@ -338,5 +338,5 @@ export function init({ menu: m = null } = {}) {
       if (byHand) askAfterMove(doc);
       else keepHere(doc).catch?.(err => console.error(MODULE_ID, err));
     }, OFFSET_WAIT));
-  });
+  }, { everyScene: true });
 }

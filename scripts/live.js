@@ -151,7 +151,7 @@ export function init() {
     const st = state.get(keyOf(doc.parent?.id, doc.id));
     if (!st) return;
     for (const key of Object.keys(flat(changes))) for (const b of Object.keys(st.before)) if (b === key || b.startsWith(`${key}.`) || key.startsWith(`${b}.`)) delete st.before[b];
-  });
+  }, { everyScene: true });
   onTearDown("live", () => { for (const st of state.values()) clearTimeout(st.timer); state.clear(); });
 }
 

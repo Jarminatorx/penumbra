@@ -705,7 +705,7 @@ function installHooks() {
     scheduleOverlay();
     if (userId !== game.user.id || !isSource(doc)) return;
     deleteTargetIfUnused(doc.parent, spotFlags(doc).targetId, doc.id);
-  });
+  }, { everyScene: true });
 
   Hooks.on("penumbraVisualize", () => scheduleOverlay());
   onTearDown("spot.placement", () => endPlacement());

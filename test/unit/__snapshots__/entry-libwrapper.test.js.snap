@@ -14,6 +14,18 @@ exports[`settings and hooks > the files that listen for a drawn canvas, in the o
 ]
 `;
 
+exports[`settings and hooks > the subscribers that hear of a change in a scene off the canvas: each keeps documents right 1`] = `
+[
+  "deleteAmbientLight: spot.target",
+  "updateAmbientLight: live.saved",
+  "updateAmbientLight: follow.moved",
+  "updateAmbientLight: lightConfig.saved",
+  "updateToken: follow.token",
+  "preUpdateAmbientLight: directional.orbitClock",
+  "deleteToken: follow.unlink",
+]
+`;
+
 exports[`settings and hooks > the subscribers to each light, token and wall change, in the order they are called 1`] = `
 {
   "controlAmbientLight": [

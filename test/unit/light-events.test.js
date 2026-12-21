@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { beforeAll, describe, expect, test } from "vitest";
 
 const hooks = {}, failures = [];
 globalThis.Hooks = {
@@ -7,7 +7,7 @@ globalThis.Hooks = {
   onError: (location, err, data) => failures.push({ location, message: err.message, ...data })
 };
 
-const { onLightEvent, lightEventSubscribers } = await import("../../scripts/host/light-events.js");
+const { onLightEvent, lightEventSubscribers, everySceneSubscribers } = await import("../../scripts/host/light-events.js");
 
 describe("light events", () => {
   const heard = [];
@@ -52,5 +52,42 @@ describe("light events", () => {
   });
   test("a subscription with no function is refused", () => {
     expect(() => onLightEvent("updateAmbientLight", "empty")).toThrow('"empty" gave no function for updateAmbientLight');
+  });
+
+  describe("a change in a scene that is not on the canvas", () => {
+    const viewed = { id: "viewed" }, other = { id: "other" };
+    const calls = [];
+    beforeAll(() => {
+      globalThis.canvas = { scene: viewed };
+      onLightEvent("deleteAmbientLight", "draws", doc => calls.push(`draws ${doc.id}`));
+      onLightEvent("deleteAmbientLight", "keeps", doc => calls.push(`keeps ${doc.id}`), { everyScene: true });
+      onLightEvent("refreshAmbientLight", "draws", light => calls.push(`draws ${light.document.id}`));
+    });
+
+    test("a document of the viewed scene reaches every subscriber", () => {
+      Hooks.callAll("deleteAmbientLight", { id: "here", parent: viewed });
+      expect(calls).toEqual(["draws here", "keeps here"]);
+    });
+    test("a document of another scene reaches only the subscribers that asked for every scene", () => {
+      calls.length = 0;
+      Hooks.callAll("deleteAmbientLight", { id: "there", parent: other });
+      expect(calls).toEqual(["keeps there"]);
+    });
+    test("a placeable is judged by its document's scene", () => {
+      calls.length = 0;
+      Hooks.callAll("refreshAmbientLight", { document: { id: "copy", parent: other } });
+      Hooks.callAll("refreshAmbientLight", { document: { id: "mine", parent: viewed } });
+      expect(calls).toEqual(["draws mine"]);
+    });
+    test("with no scene on the canvas, every scene is another one", () => {
+      calls.length = 0;
+      canvas.scene = null;
+      Hooks.callAll("deleteAmbientLight", { id: "here", parent: viewed });
+      expect(calls).toEqual(["keeps here"]);
+      canvas.scene = viewed;
+    });
+    test("the subscribers that hear every scene are listed", () => {
+      expect(everySceneSubscribers()).toEqual(["deleteAmbientLight: keeps"]);
+    });
   });
 });

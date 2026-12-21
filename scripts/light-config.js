@@ -1316,7 +1316,7 @@ export function init() {
   softShadows.setSheetUI(sectionUI);
   Hooks.on("renderAmbientLightConfig", onRender);
   Hooks.on("closeAmbientLightConfig", onSheetClose);
-  onLightEvent("updateAmbientLight", "lightConfig.saved", onLightUpdate);
+  onLightEvent("updateAmbientLight", "lightConfig.saved", onLightUpdate, { everyScene: true });
   Hooks.on("renderSettingsConfig", groupSettings);
   // The settings window closed (saved or not): the saved snapping applies again.
   Hooks.on("closeSettingsConfig", () => { pendingSnap = null; });

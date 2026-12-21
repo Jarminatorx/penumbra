@@ -215,6 +215,10 @@ export function entryTests(mode = "on") {
       expect(watched.length).toBeGreaterThan(0);
       for (const hook of watched) expect(listeners[hook], hook).toEqual(["host/light-events.js"]);
     });
+    test("the subscribers that hear of a change in a scene off the canvas: each keeps documents right", async () => {
+      const { everySceneSubscribers } = await import("../../scripts/host/light-events.js");
+      expect(everySceneSubscribers()).toMatchSnapshot();
+    });
     test("the subscribers to each light, token and wall change, in the order they are called", async () => {
       const { lightEventSubscribers } = await import("../../scripts/host/light-events.js");
       const subscribers = lightEventSubscribers();

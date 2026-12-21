@@ -6,11 +6,12 @@ const HOOKS = new Set(["AmbientLight", "Token", "Wall"].flatMap(document => EVEN
 const subscribers = new Map();
 
 /**
- * Calls `fn` with the hook's arguments each time Foundry fires `hook`, after the subscribers that came before it.
- * `id` names the subscriber in a failure report. A subscriber's return value is dropped, so none cancels a
- * `preUpdate` hook.
+ * Calls `fn` with the hook's arguments each time Foundry fires `hook` for the scene on the canvas, after the
+ * subscribers that came before it. `id` names the subscriber in a failure report. A subscriber's return value is
+ * dropped, so none cancels a `preUpdate` hook. A subscriber that keeps documents right (it writes one, or rewrites
+ * the change) passes `everyScene`: a change in a scene nobody views still needs it. One that draws leaves it out.
  */
-export function onLightEvent(hook, id, fn) {
+export function onLightEvent(hook, id, fn, { everyScene = false } = {}) {
   if (!HOOKS.has(hook)) throw new Error(`${MODULE_ID} | light events: "${hook}" is no hook for a light, token or wall`);
   if (typeof fn !== "function") throw new Error(`${MODULE_ID} | light events: "${id}" gave no function for ${hook}`);
   if (!subscribers.has(hook)) {
@@ -19,16 +20,24 @@ export function onLightEvent(hook, id, fn) {
   }
   const list = subscribers.get(hook);
   if (list.some(subscriber => subscriber.id === id)) throw new Error(`${MODULE_ID} | light events: "${id}" already listens for ${hook}`);
-  list.push({ id, fn });
+  list.push({ id, fn, everyScene });
 }
+
+const sceneOf = subject => (subject?.document ?? subject)?.parent;
 
 // Foundry reports a failed hook listener and calls the next one; a subscriber gets the same.
 function notify(hook, args) {
-  for (const { id, fn } of subscribers.get(hook)) {
+  const scene = sceneOf(args[0]);
+  const elsewhere = !!scene && scene !== canvas.scene;
+  for (const { id, fn, everyScene } of subscribers.get(hook)) {
+    if (elsewhere && !everyScene) continue;
     try { fn(...args); }
     catch (err) { Hooks.onError(`${MODULE_ID}.${id}`, err, { msg: `${MODULE_ID} | ${id} failed on ${hook}`, hook, log: "error" }); }
   }
 }
+
+/** The subscribers that hear of a change in every scene, as `hook: id`. */
+export const everySceneSubscribers = () => [...subscribers].flatMap(([hook, list]) => list.filter(subscriber => subscriber.everyScene).map(subscriber => `${hook}: ${subscriber.id}`));
 
 /** Each hook's subscribers by id, in the order they are called. */
 export const lightEventSubscribers = () => Object.fromEntries([...subscribers].map(([hook, list]) => [hook, list.map(subscriber => subscriber.id)]));

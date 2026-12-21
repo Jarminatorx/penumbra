@@ -569,7 +569,7 @@ function installHooks() {
       setIncomingFlag(changes, FLAGS.directional, "epoch", Date.now());
       setIncomingFlag(changes, FLAGS.directional, "worldEpoch", game.time.worldTime);
     }
-  });
+  }, { everyScene: true });
 
   Hooks.on("updateWorldTime", () => { if (canvas?.ready) moveLights(orbiting("worldtime"), false); });
   onLightEvent("createAmbientLight", "directional.orbit", () => syncOrbitTicker());
