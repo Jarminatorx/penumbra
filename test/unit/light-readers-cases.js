@@ -198,7 +198,7 @@ export function lightReaderTests(mode = "on") {
 
   const docs = new Map();
   const scene = { id: "s", grid: { distance: 5, units: "ft" }, background: { src: null }, lights: { get: id => docs.get(id), has: id => docs.has(id), values: () => docs.values(), [Symbol.iterator]: () => docs.values(), get size() { return docs.size; } }, walls: [] };
-  const renderer = { render(object, { renderTexture } = {}) { note(`render to ${renderTexture ? `${renderTexture.width}x${renderTexture.height}` : "the screen"}`); }, renderTexture: { current: null, sourceFrame: { clone: () => ({}) }, bind() {} }, framebuffer: { blit() {} }, batch: { flush() {} }, gl: {}, state: { blendModes: [] }, texture: { bind() {} } };
+  const renderer = { render(object, { renderTexture } = {}) { note(`render to ${renderTexture ? `${renderTexture.width}x${renderTexture.height}` : "the screen"}`); }, renderTexture: { current: null, sourceFrame: { clone: () => ({}) }, destinationFrame: { clone: () => ({}) }, bind() {} }, framebuffer: { blit() {} }, batch: { flush() {} }, gl: {}, state: { blendModes: [] }, texture: { bind() {} } };
   globalThis.canvas = {
     ready: true, scene, level: null, edges: new Map(),
     dimensions: { size: 100, distance: 5, maxR: 5000, sceneRect: { x: 0, y: 0, width: 4000, height: 3000, right: 4000, bottom: 3000 }, rect: { x: -1000, y: -750, width: 6000, height: 4500, right: 5000, bottom: 3750 } },

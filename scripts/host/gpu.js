@@ -34,3 +34,17 @@ export function dropTarget(rt) {
 export function halfFloatTargets(renderer) {
   return renderer.context.webGLVersion === 2 && !!(renderer.context.extensions.colorBufferFloat || renderer.gl.getExtension("EXT_color_buffer_float"));
 }
+
+/**
+ * Run `draw`, then bind the render target that was bound before it, with its frames. The screen is bound when it was
+ * bound before, or when that target was destroyed meanwhile.
+ */
+export function keepTarget(renderer, draw) {
+  const system = renderer.renderTexture;
+  const was = system.current, source = system.sourceFrame.clone(), destination = system.destinationFrame.clone();
+  try { return draw(); }
+  finally {
+    if (alive(was)) system.bind(was, source, destination);
+    else system.bind(null);
+  }
+}

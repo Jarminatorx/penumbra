@@ -15,7 +15,7 @@
  * Targets Foundry v14 only.
  */
 import { MODULE_ID, lightBlend, lightLevel, luminosityOf, BLEND_IDS, errorOnce, isGlobalLight } from "./shared.js";
-import { destroyOnce, dropTarget, halfFloatTargets, sizedTarget, targetFits } from "./host/gpu.js";
+import { destroyOnce, dropTarget, halfFloatTargets, keepTarget, sizedTarget, targetFits } from "./host/gpu.js";
 import { onTearDown } from "./host/lifetime.js";
 import { everyFrame } from "./host/schedule.js";
 
@@ -104,13 +104,12 @@ export function makeExposurePass({ lights, scene, add = lightBlend }) {
       return this.rt;
     }
     draw(renderer, list, tex, k) {
-      const rt = this.target(renderer), rts = renderer.renderTexture;
+      const rt = this.target(renderer);
       renderer.batch.flush();
-      const cur = rts.current, sf = rts.sourceFrame.clone(), df = rts.destinationFrame.clone();
-      rts.bind(rt);
-      rts.clear([0, 0, 0, 0]);
-      const blend = sumBlendMode(renderer);
-      try {
+      keepTarget(renderer, () => {
+        renderer.renderTexture.bind(rt);
+        renderer.renderTexture.clear([0, 0, 0, 0]);
+        const blend = sumBlendMode(renderer);
         for (const { mesh, level } of list) {
           const u = mesh?.shader?.uniforms;
           if (!u || !("penumbraExpo" in u) || mesh.destroyed || !mesh.visible || !mesh.renderable || !(mesh.worldAlpha > 0)) continue;
@@ -118,7 +117,7 @@ export function makeExposurePass({ lights, scene, add = lightBlend }) {
           try { u.penumbraExpo = Math.max(1e-4, level * this.sumScale); u.penumbraAdd = 0; mesh.blendMode = blend; mesh._render(renderer); renderer.batch.flush(); }
           finally { u.penumbraExpo = was; u.penumbraAdd = wasAdd; mesh.blendMode = wasBlend; }
         }
-      } finally { rts.bind(cur, sf, df); }
+      });
       // The scene × the total, over the screen.
       const q = this.quad(renderer);
       const w = renderer.screen.width, h = renderer.screen.height;

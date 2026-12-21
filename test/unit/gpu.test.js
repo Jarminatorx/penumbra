@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "vitest";
-import { dropTarget, halfFloatTargets, sizedTarget, targetFits } from "../../scripts/host/gpu.js";
+import { dropTarget, halfFloatTargets, keepTarget, sizedTarget, targetFits } from "../../scripts/host/gpu.js";
 
 const HALF_FLOAT = 5131, UNSIGNED_BYTE = 5121;
 let made;
@@ -89,4 +89,32 @@ describe("half-float targets", () => {
   test("WebGL 2 with the extension found on asking", () => expect(halfFloatTargets(renderer(2, null, {}))).toBe(true));
   test("WebGL 2 without the extension", () => expect(halfFloatTargets(renderer(2, null, null))).toBe(false));
   test("WebGL 1, whatever it offers", () => expect(halfFloatTargets(renderer(1, {}, {}))).toBe(false));
+});
+
+describe("keeping the render target", () => {
+  const frame = name => ({ name, clone() { return { name, copy: true }; } });
+  const rendererWith = current => {
+    const binds = [];
+    return { binds, renderTexture: { current, sourceFrame: frame("source"), destinationFrame: frame("destination"), bind(...args) { binds.push(args); this.current = args[0]; } } };
+  };
+  test("a texture bound before comes back with the frames it had", () => {
+    const was = makeTexture({ width: 4, height: 4 }), r = rendererWith(was);
+    expect(keepTarget(r, () => { r.renderTexture.bind(makeTexture({ width: 8, height: 8 })); return "drawn"; })).toBe("drawn");
+    expect(r.binds.at(-1)).toEqual([was, { name: "source", copy: true }, { name: "destination", copy: true }]);
+  });
+  test("the screen bound before comes back as the screen", () => {
+    const r = rendererWith(null);
+    keepTarget(r, () => r.renderTexture.bind(makeTexture({ width: 8, height: 8 })));
+    expect(r.binds.at(-1)).toEqual([null]);
+  });
+  test("a texture destroyed during the draw gives way to the screen", () => {
+    const was = makeTexture({ width: 4, height: 4 }), r = rendererWith(was);
+    keepTarget(r, () => was.destroy(true));
+    expect(r.binds.at(-1)).toEqual([null]);
+  });
+  test("a draw that throws still gets its target put back, and the error passes on", () => {
+    const was = makeTexture({ width: 4, height: 4 }), r = rendererWith(was);
+    expect(() => keepTarget(r, () => { throw new Error("draw failed"); })).toThrow("draw failed");
+    expect(r.binds.at(-1)[0]).toBe(was);
+  });
 });
