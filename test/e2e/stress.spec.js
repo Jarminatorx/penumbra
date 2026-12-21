@@ -36,7 +36,7 @@ test('the Stress test runs its timed tests from the panel and shows the figures'
   await testInfo.attach('stress.png', { body: await gmPage.screenshot({ path: testInfo.outputPath('stress.png') }), contentType: 'image/png' });
 
   // Times depend on the machine; these do not.
-  for (const line of ['Sight ends where the token stopped', 'Sight is worked out 35 times a second at most', 'Penumbra reported no error']) expect(text).toContain(`✓ Passed  ${line}`);
+  for (const line of ['Sight ends where the token stopped', 'Sight is worked out 35 times a second at most', 'Selecting rebuilds 0 lights at most', 'Penumbra reported no error']) expect(text).toContain(`✓ Passed  ${line}`);
   expect(text).not.toMatch(/NaN|Infinity/);
   const end = await gmPage.evaluate(() => ({ token: canvas.scene.tokens.getName('Player POV').toObject(), walls: canvas.scene.walls.size, kept: Object.keys(JSON.parse(localStorage.getItem('penumbra.stress'))).length }));
   expect([end.token.x, end.token.y, end.token.elevation]).toEqual([start.x, start.y, start.elevation]);
