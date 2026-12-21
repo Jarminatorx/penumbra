@@ -331,6 +331,37 @@ export function lightReaderTests(mode = "on") {
         };
       })).toMatchSnapshot();
     });
+    test.runIf(SOFT)("a lamp built again on the same walls asks its short-wall test once for each point", () => {
+      for (let i = 0; i < 3; i++) lights.point.initializeLightSource();
+      const st = soft._test.stateOf(sources.point), heights = st.heights;
+      let asked = 0;
+      Object.defineProperty(st, "heights", { configurable: true, get: () => { asked++; return heights; } });
+      try { expect(st.detectShape.contains(sources.point.x, sources.point.y)).toBe(true); }
+      finally { Object.defineProperty(st, "heights", { configurable: true, writable: true, value: heights }); }
+      expect(asked).toBe(1);
+    });
+    test.runIf(SOFT)("a detection shape built late, after a change inside the throttle, still leaves out short-wall shadows", () => {
+      vi.useFakeTimers();
+      const flags = DOCS.point.flags.penumbra.shadows;
+      try {
+        lights.point.initializeLightSource();
+        flags.bulb = 2;
+        lights.point.initializeLightSource();
+        const st = soft._test.stateOf(sources.point), throttled = st.detectShape, heights = st.heights;
+        vi.advanceTimersByTime(150);
+        expect(st.detectShape).not.toBe(throttled);
+        let asked = 0;
+        Object.defineProperty(st, "heights", { configurable: true, get: () => { asked++; return heights; } });
+        try { expect(st.detectShape.contains(sources.point.x, sources.point.y)).toBe(true); }
+        finally { Object.defineProperty(st, "heights", { configurable: true, writable: true, value: heights }); }
+        expect(asked).toBe(1);
+      } finally {
+        delete flags.bulb;
+        vi.advanceTimersByTime(150);
+        vi.useRealTimers();
+        lights.point.initializeLightSource();
+      }
+    });
     test("the mask uniforms on each light's illumination shader", () => {
       expect(each(s => (({ penumbraEnabled, penumbraRect, penumbraMask }) => ({ penumbraEnabled, penumbraRect, hasMask: !!penumbraMask }))(s.layers.illumination.shader.uniforms))).toMatchSnapshot();
     });

@@ -98,6 +98,18 @@ export function patchDetection() {
  * give the light its wide "lit" shape (drawn and seen everywhere in range; the
  * mask does the shadowing) and its detection shape.
  */
+/**
+ * A copy of a detection shape that leaves out the light's short-wall shadows (0.52.4, 0.53.3: a token in one stays
+ * hidden; tokens whose eyes clear it are lit). The test is read at each call, so a mask redrawn later is followed.
+ * A copy, because detectShapeFor keeps its shape between builds and a wrap on that one would stack.
+ */
+function ruledShape(source, hard, shape) {
+  const ruled = shapeLike(hard, shape.points);
+  const base = ruled.contains.bind(ruled);
+  ruled.contains = (x, y) => base(x, y) && !lowWallHides(lowShadowTest(source), x, y);
+  return ruled;
+}
+
 export function finishShapes(source, soft) {
   const st = (source[KEY] ??= {});
   st.hardShape = null;
@@ -128,14 +140,9 @@ export function finishShapes(source, soft) {
         lit = light.clipShape(lit);
         if (detect !== hard) detect = shapeLike(hard, light.clipShape(detect.points));
       }
-      // 0.52.4, 0.53.3: a light's short-wall shadows aren't lit for the rules (a token in one stays hidden); tokens
-      // whose eyes clear them are. Read when tested, so a mask redrawn later is followed.
-      if (detect === hard) detect = shapeLike(hard, hard.points);
-      const base = detect.contains.bind(detect);
-      detect.contains = (x, y) => base(x, y) && !lowWallHides(lowShadowTest(source), x, y);
       st.hardShape = hard;
       descriptorOf(source).hardShape = hard;
-      st.detectShape = detect;
+      st.detectShape = ruledShape(source, hard, detect);
       source.shape = shapeLike(hard, lit);
       const ms = performance.now() - t0;
       st.shapeInfo = `${spec.lit ? "rect" : "circle"}, detect ${mode} ${ms.toFixed(1)}ms`;
@@ -191,7 +198,7 @@ function detectShapeFor(source, hard, spec) {
         const clip = describeLight(source).clipShape;
         if (clip && detect !== hard) detect = shapeLike(hard, clip(detect.points));
         st.detectCache = { key, shape: detect, mode: out.mode, at: performance.now() };
-        st.detectShape = detect;
+        st.detectShape = ruledShape(source, hard, detect);
       } catch (err) { console.error(`${MODULE_ID} | soft-shadows | detection shape failed`, err); }
     }, DETECT_MIN_MS);
     return { shape: dc.shape, mode: `${dc.mode} (throttled)` };
