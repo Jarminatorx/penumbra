@@ -15,6 +15,8 @@ test('the Bounce check scene builds and the guided-test panel sets the scene up 
   gmPage.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   gmPage.on('pageerror', (e) => errors.push(String(e)));
   const macro = readFileSync(new URL('../scenes/bounce-check-macro.js', import.meta.url), 'utf8');
+  // Foundry refuses a scene switch while the first canvas loads, and that load may not have begun yet.
+  await gmPage.waitForFunction(() => !canvas.loading && (canvas.ready || !game.scenes.viewed));
   const made = await gmPage.evaluate((source) => (0, eval)(source), macro);
 
   const panel = gmPage.locator('#guided-test');

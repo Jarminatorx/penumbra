@@ -14,7 +14,8 @@ test('Penumbra loads and its Ambient Light panel opens', async ({ gmPage, module
   expect(status).toBeTruthy();
 
   // Foundry refuses to switch scenes while the first canvas loads.
-  await gmPage.waitForFunction(() => !canvas.loading);
+  // Foundry refuses a scene switch while the first canvas loads, and that load may not have begun yet.
+  await gmPage.waitForFunction(() => !canvas.loading && (canvas.ready || !game.scenes.viewed));
   await gmPage.evaluate(async (name) => { await (await Scene.create({ name, width: 1400, height: 1000, padding: 0 })).view(); }, SCENE);
   await gmPage.waitForFunction((name) => canvas.ready && canvas.scene?.name === name, SCENE);
   const sheetId = await gmPage.evaluate(async () => {

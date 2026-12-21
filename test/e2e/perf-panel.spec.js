@@ -10,7 +10,8 @@ test.afterEach(async ({ gmPage }) => {
 
 test('the performance panel opens from the API, shows a second of frames and stops measuring when closed', async ({ gmPage, moduleId }) => {
   // Foundry refuses to switch scenes while the first canvas loads.
-  await gmPage.waitForFunction(() => !canvas.loading);
+  // Foundry refuses a scene switch while the first canvas loads, and that load may not have begun yet.
+  await gmPage.waitForFunction(() => !canvas.loading && (canvas.ready || !game.scenes.viewed));
   await gmPage.evaluate(async (name) => { await (await Scene.create({ name, width: 1400, height: 1000, padding: 0 })).view(); }, SCENE);
   await gmPage.waitForFunction((name) => canvas.ready && canvas.scene?.name === name, SCENE);
   await gmPage.evaluate(() => canvas.scene.createEmbeddedDocuments('AmbientLight', [{ x: 700, y: 500, config: { dim: 30, bright: 15 } }]));

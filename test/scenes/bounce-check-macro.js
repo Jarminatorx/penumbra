@@ -27,7 +27,12 @@
     // The world default (0.5) gives a lift too faint to judge.
     flags: { penumbra: { bounce: { strength: 1 } } }
   });
-  await scene.view();
+  // Foundry refuses a switch while a canvas loads, and with no scene in view it draws a new scene by itself.
+  for (let waited = 0; !(canvas.ready && canvas.scene === scene); waited += 100) {
+    if (waited > 30000) throw new Error(`${name}: the scene did not draw`);
+    if (!canvas.loading && canvas.scene !== scene) await scene.view();
+    await new Promise(r => setTimeout(r, 100));
+  }
   await new Promise(r => setTimeout(r, 500));
 
   const S = CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES, M = CONST.WALL_MOVEMENT_TYPES ?? S;
