@@ -571,6 +571,7 @@ function installHooks() {
   Hooks.on("updateWorldTime", () => { if (canvas?.ready) moveLights(orbiting("worldtime"), false); });
   onLightEvent("createAmbientLight", "directional.orbit", () => syncOrbitTicker());
   onLightEvent("deleteAmbientLight", "directional.orbit", doc => { orbit.last.delete(doc.id); syncOrbitTicker(); });
+  // Foundry fires canvasTearDown only for a canvas that was ready: after a failed draw the disposer never ran, so the reset is repeated here.
   Hooks.on("canvasReady", () => { orbit.last.clear(); syncOrbitTicker(); });
   onTearDown("directional.orbit", () => {
     orbit.frames.stop();

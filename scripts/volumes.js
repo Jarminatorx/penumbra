@@ -1009,6 +1009,7 @@ function placeAboveTokens() {
 }
 
 function drawRoot() {
+  // Foundry fires canvasTearDown only for a canvas that was ready: after a failed draw the disposer never ran.
   tearDown();
   const parent = canvas.interface;
   if (!parent) return;

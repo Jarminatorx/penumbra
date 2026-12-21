@@ -202,6 +202,7 @@ const tick = () => {
 };
 export function init() {
   const frames = everyFrame("draw", "exposure.place", tick);
+  // Foundry fires canvasTearDown only for a canvas that was ready: after a failed draw the disposer never ran, so the reset is repeated here.
   Hooks.on("canvasReady", () => { pass = null; place(); frames.start(); });
   Hooks.on("lightingRefresh", () => { try { place(); } catch (err) { console.error(`${MODULE_ID} | exposure`, err); } });
   onTearDown("exposure", () => { frames.stop(); if (pass) destroyOnce(pass, { children: true }); pass = null; });
