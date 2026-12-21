@@ -26,7 +26,7 @@ test.afterEach(async ({ gmPage }) => {
 
 const runMacro = (page, source) => page.evaluate((text) => (0, eval)(text), source);
 
-test('frame cost in the hall of 40 lamps with mist, at rest and while panning', async ({ gmPage }, testInfo) => {
+test('frame cost in the hall of 40 lamps with mist: at rest, panning and zooming', async ({ gmPage }, testInfo) => {
   test.setTimeout(300_000);
   await gmPage.setViewportSize({ width: 1600, height: 1000 });
   if (before.includes(false)) {
@@ -48,7 +48,7 @@ test('frame cost in the hall of 40 lamps with mist, at rest and while panning', 
   });
   expect(lamps).toBe(40);
 
-  const measure = (panning) => gmPage.evaluate(async ([frames, hall, pan]) => {
+  const measure = (move) => gmPage.evaluate(async ([frames, hall, move]) => {
     await canvas.pan(hall);
     await new Promise((resolve) => setTimeout(resolve, 3000));
     const ticker = canvas.app.ticker, gl = canvas.app.renderer.gl, pixel = new Uint8Array(4);
@@ -61,8 +61,9 @@ test('frame cost in the hall of 40 lamps with mist, at rest and while panning', 
     let clock = Math.max(ticker.lastTime, began);
     try {
       for (let i = 0; i < frames; i++) {
-        // A triangle wave 600 px wide, 8 px a frame.
-        if (pan) await canvas.pan({ x: hall.x + Math.abs(((i * 8) % 1200) - 600) - 300, y: hall.y, scale: hall.scale });
+        // Triangle waves: 600 px wide at 8 px a frame; from half the zoom to twice it and back over 150 frames.
+        if (move === 'pan') await canvas.pan({ x: hall.x + Math.abs(((i * 8) % 1200) - 600) - 300, y: hall.y, scale: hall.scale });
+        if (move === 'zoom') await canvas.pan({ x: hall.x, y: hall.y, scale: hall.scale * 2 ** (Math.abs((i % 150) - 75) / 37.5 - 1) });
         const start = performance.now();
         ticker.update(clock += 20);
         gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
@@ -76,13 +77,13 @@ test('frame cost in the hall of 40 lamps with mist, at rest and while panning', 
       mean: round(times.reduce((sum, ms) => sum + ms, 0) / times.length), median: round(times[times.length >> 1]), p95: round(times[Math.floor(times.length * 0.95)]),
       maskDraws: Math.round(masks.drawnPerSec * seconds), maskDrawsDeferred: Math.round(masks.deferredPerSec * seconds)
     };
-  }, [FRAMES, HALL, panning]);
+  }, [FRAMES, HALL, move]);
 
   const renderer = await gmPage.evaluate(() => {
     const gl = canvas.app.renderer.gl, info = gl.getExtension('WEBGL_debug_renderer_info');
     return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'unknown';
   });
-  const result = { renderer, zoom: HALL.scale, frames: FRAMES, atRest: await measure(false), panning: await measure(true) };
+  const result = { renderer, zoom: HALL.scale, frames: FRAMES, atRest: await measure('rest'), panning: await measure('pan'), zooming: await measure('zoom') };
   console.log(`frame cost, ms: ${JSON.stringify(result)}`);
   await testInfo.attach('frame-cost.json', { body: JSON.stringify(result, null, 2), contentType: 'application/json' });
   expect(result.atRest.mean).toBeGreaterThan(0);

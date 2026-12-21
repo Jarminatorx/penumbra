@@ -56,17 +56,19 @@ const cross = (ax, ay, bx, by) => ax * by - ay * bx;
  * @param {number} [prevSize] texel size used last time
  * @returns {{ rect: number[], size: number, tw: number, th: number }}
  */
+export const MIN_TEXEL = 0.25;
+
 export function stableMaskRect(want, maxTexels, prevSize, minSize = 1) {
   const [x, y, w, h] = want;
   const side = Math.max(w, h, 1);
   const cap = Math.max(16, maxTexels);
-  const least = Math.max(1, minSize);
+  const least = Math.max(MIN_TEXEL, minSize);
   const fits = s => s >= least && side / s <= cap;
   let size;
   if (prevSize > 0 && fits(prevSize) && (prevSize === least || side / prevSize >= 0.7 * cap)) size = prevSize;
   else {
     size = null;
-    for (let e = 1; size === null; e *= 2) {
+    for (let e = MIN_TEXEL; size === null; e *= 2) {
       for (const m of [1, 1.25, 1.5, 1.75]) if (fits(m * e)) { size = m * e; break; }
     }
   }

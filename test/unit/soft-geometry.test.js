@@ -295,6 +295,14 @@ describe("stable mask rect", () => {
     expect(small.rect[0]).toBe(0);
     expect(small.rect[1]).toBe(10);
   });
+  test("a texel below a scene pixel, for a view zoomed in: the smallest on the grid at or above the least asked for, and the cap still holds", () => {
+    expect(stableMaskRect([0, 0, 600, 600], 2048, undefined, 0.5).size).toBe(0.5);
+    expect(stableMaskRect([0, 0, 600, 600], 2048, undefined, 0.55).size).toBe(0.625);
+    expect(stableMaskRect([0, 0, 600, 600], 2048, undefined, 0.1).size).toBe(0.3125);
+    const capped = stableMaskRect([0, 0, 1200, 1200], 1536, undefined, 0.5);
+    expect(capped.size).toBe(0.875);
+    expect(capped.tw).toBeLessThanOrEqual(1536);
+  });
   test("a fitted rect fits as itself", () => {
     const small = stableMaskRect([0.4, 10.7, 200, 100], 2048);
     const again = stableMaskRect(small.rect, 2048, small.size);

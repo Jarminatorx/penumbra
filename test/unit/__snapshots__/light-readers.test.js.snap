@@ -288,6 +288,7 @@ exports[`Soft Shadows > its spec for each light: the bulb, its heights, the mask
       3000,
     ],
     "skipBounds": true,
+    "texel": 2,
     "x": 2000,
     "y": -498500,
   },
@@ -314,6 +315,7 @@ exports[`Soft Shadows > its spec for each light: the bulb, its heights, the mask
       774.6,
     ],
     "skipBounds": false,
+    "texel": 2,
     "x": 2000,
     "y": 1000,
   },
@@ -340,6 +342,7 @@ exports[`Soft Shadows > its spec for each light: the bulb, its heights, the mask
       800,
     ],
     "skipBounds": false,
+    "texel": 2,
     "x": 1000,
     "y": 1000,
   },
@@ -366,6 +369,7 @@ exports[`Soft Shadows > its spec for each light: the bulb, its heights, the mask
       576.68,
     ],
     "skipBounds": false,
+    "texel": 2,
     "x": 1000,
     "y": 2000,
   },
@@ -1604,6 +1608,35 @@ exports[`listeners, teardown and tickers > tickers > the view panned: the masks 
     "render to 960x896",
   ],
   "now": [],
+}
+`;
+
+exports[`listeners, teardown and tickers > tickers > the view zoomed: a lamp in view gets a mask at the screen's density, capped, and a lamp out of view keeps its own 1`] = `
+{
+  "afterSlight": {
+    "side": 832,
+    "texel": 1,
+  },
+  "atRest": {
+    "side": 832,
+    "texel": 1,
+  },
+  "away": {
+    "side": 1280,
+    "texel": 0.625,
+  },
+  "fine": {
+    "side": 1280,
+    "texel": 0.625,
+  },
+  "finest": {
+    "side": 1280,
+    "texel": 0.625,
+  },
+  "out": {
+    "side": 448,
+    "texel": 2,
+  },
 }
 `;
 

@@ -1,3 +1,4 @@
+import { MIN_TEXEL } from "../../core/soft-geometry.js";
 import { sourceRadius } from "../../host/lights.js";
 import { lightHeights } from "../../host/heights.js";
 import { quality } from "../../host/quality.js";
@@ -30,13 +31,27 @@ export function softSpec(source) {
     x, y, radius: r, range: r,
     bulb: Math.min(cfg.size * canvas.dimensions.size, 0.95 * r),
     heights: lightHeights(source),
-    rect: [x - r, y - r, 2 * r, 2 * r], maxTexels: maskMaxTexels(),
+    rect: [x - r, y - r, 2 * r, 2 * r], maxTexels: maskMaxTexels(), texel: zoomTexel(),
     lit: null, detect: "reach", hull: false, skipBounds: false
   };
   const kindSpec = describeLight(source).softSpec;
   if (!kindSpec) return base;
   const spec = { ...base, ...kindSpec(base, cfg) };
   return spec.followView ? fitToView(spec) : spec;
+}
+
+/** A mask's texel in scene px at the present zoom: a screen pixel, and never coarser than the quality's maskTexel. */
+function zoomTexel() {
+  const coarsest = quality().maskTexel ?? 1, v = viewRect(0);
+  return v ? Math.min(coarsest, Math.max(MIN_TEXEL, 1 / v.density)) : coarsest;
+}
+
+/** Whether a mask in view was drawn for a zoom that differs from the present one by more than ZOOM_SLACK. */
+export function texelStale(spec) {
+  const v = viewRect(0);
+  if (!v || !spec?.texel || !intersect(spec.rect, v)) return false;
+  const ratio = zoomTexel() / spec.texel;
+  return ratio > ZOOM_SLACK || ratio < 1 / ZOOM_SLACK;
 }
 
 const VIEW_MARGIN = 0.35;   // of the screen, each side

@@ -652,6 +652,39 @@ export function lightReaderTests(mode = "on") {
         try { expect(run(fire("canvasPan", canvas, {}))).toMatchSnapshot(); }
         finally { Object.assign(canvas.stage.pivot, pivot); delete renderer.screen; lights.directional.initializeLightSource(); settle(); }
       });
+      test("the view zoomed: a lamp in view gets a mask at the screen's density, capped, and a lamp out of view keeps its own", async () => {
+        if (!SOFT) return;
+        const { quality } = await import("../../scripts/host/quality.js");
+        const { pivot, scale } = canvas.stage, stateOf = soft._test.stateOf;
+        const texels = k => { const st = stateOf(sources[k]); return { texel: st.texelSize, side: st.rt.width }; };
+        const zoomTo = (zoom, x = DOCS.point.x, y = DOCS.point.y) => { canvas.stage.pivot = { x, y }; canvas.stage.scale = { x: zoom, y: zoom }; return run(fire("canvasPan", canvas, {})); };
+        renderer.screen = { width: 1600, height: 1000 };
+        try {
+          zoomTo(1);
+          const atRest = texels("point");
+          const slight = zoomTo(1.2), afterSlight = texels("point");
+          const zoomed = zoomTo(2), fine = texels("point");
+          zoomTo(8);
+          const finest = texels("point");
+          zoomTo(2, DOCS.point.x + 20000);
+          const away = texels("point");
+          zoomTo(0.25);
+          const out = texels("point");
+          expect({ atRest, afterSlight, fine, finest, away, out }).toMatchSnapshot();
+          expect(slight.later.filter(line => line.startsWith("render to"))).toEqual([]);
+          expect(zoomed.later.some(line => line.startsWith("render to"))).toBe(true);
+          expect(fine.texel).toBeLessThan(atRest.texel);
+          expect(finest.side).toBeLessThanOrEqual(quality().softMask);
+          expect(away).toEqual(finest);
+          expect(afterSlight).toEqual(atRest);
+          expect(out.texel).toBe(quality().maskTexel);
+        } finally {
+          canvas.stage.pivot = pivot; canvas.stage.scale = scale; delete renderer.screen;
+          run(fire("canvasPan", canvas, {}));
+          for (const k of KINDS) lights[k].initializeLightSource();
+          settle();
+        }
+      });
       test("a listener for a drawn mask hears of each draw, after it; one that throws leaves the next listener and the mask alone", () => {
         const heard = [];
         const stops = [

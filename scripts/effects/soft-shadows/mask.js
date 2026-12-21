@@ -8,7 +8,7 @@ import { quality } from "../../host/quality.js";
 import { everyFrame, frameBudget, later } from "../../host/schedule.js";
 import { shouldSoften } from "./config.js";
 import { applyMaskUniforms, setEnabled } from "./mask-shader.js";
-import { softSpec, viewStale } from "./spec.js";
+import { softSpec, texelStale, viewStale } from "./spec.js";
 import { KEY, debug, log, logOnce, perf, recordTiming } from "./state.js";
 import {
   lightEdges, edgesToSegments, wallReport, edgeKey, segmentSignature, getWallCache, roomCacheFor, makeMesh, acquireDynCache, releaseDynCache
@@ -27,7 +27,7 @@ export function scheduleViewRefit() {
     viewTimer = null;
     for (const source of canvas?.effects?.lightSources?.values?.() ?? []) {
       const st = source?.[KEY];
-      if (!st?.on || !st.spec?.followView || !viewStale(st.spec)) continue;
+      if (!st?.on || !st.spec || !(st.spec.followView ? viewStale(st.spec) : texelStale(st.spec))) continue;
       try {
         st.spec = softSpec(source);
         updateMask(source);
@@ -111,7 +111,7 @@ export function updateMask(source) {
   // stableMaskRect: a spotlight's pool moving with its target used to shift
   // and rescale the texels every frame, so its shadows shimmered and jumped).
   // About one texel per scene pixel, capped.
-  const fitted = stableMaskRect(spec.rect, spec.maxTexels, st.texelSize, quality().maskTexel ?? 1);
+  const fitted = stableMaskRect(spec.rect, spec.maxTexels, st.texelSize, spec.followView ? quality().maskTexel ?? 1 : spec.texel);
   st.texelSize = fitted.size;
   const maskRect = fitted.rect;
   const [rx, ry, rw, rh] = maskRect;
