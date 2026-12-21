@@ -1,0 +1,93 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`settings and hooks > the files that listen for canvas teardown and for a drawn canvas, in the order they are called 1`] = `
+{
+  "canvasReady": [
+    "exposure.js",
+    "effects/soft-shadows/index.js",
+    "effects/soft-shadows/index.js",
+    "volumes.js",
+    "motion.js",
+  ],
+  "canvasTearDown": [
+    "host/edge-clock.js",
+    "exposure.js",
+    "effects/soft-shadows/index.js",
+    "effects/soft-shadows/index.js",
+    "volumes.js",
+    "live.js",
+    "gobo.js",
+  ],
+}
+`;
+
+exports[`settings and hooks > the files that listen for light, token and wall changes, in the order they are called 1`] = `
+{
+  "controlAmbientLight": [
+    "effects/soft-shadows/overlays.js",
+    "effects/soft-shadows/index.js",
+  ],
+  "createAmbientLight": [
+    "volumes.js",
+    "motion.js",
+  ],
+  "createToken": [
+    "volumes.js",
+  ],
+  "createWall": [
+    "host/edge-clock.js",
+  ],
+  "deleteAmbientLight": [
+    "effects/soft-shadows/index.js",
+    "volumes.js",
+    "motion.js",
+  ],
+  "deleteToken": [
+    "follow.js",
+  ],
+  "deleteWall": [
+    "host/edge-clock.js",
+  ],
+  "destroyAmbientLight": [
+    "volumes.js",
+  ],
+  "destroyToken": [
+    "follow.js",
+  ],
+  "drawAmbientLight": [
+    "effects/soft-shadows/index.js",
+    "light/control-icon.js",
+  ],
+  "drawToken": [
+    "volumes.js",
+  ],
+  "refreshAmbientLight": [
+    "effects/soft-shadows/index.js",
+    "volumes.js",
+    "light/control-icon.js",
+    "gobo-preview.js",
+    "light-config.js",
+    "light-config.js",
+  ],
+  "refreshToken": [
+    "effects/soft-shadows/index.js",
+    "follow.js",
+  ],
+  "updateAmbientLight": [
+    "effects/soft-shadows/index.js",
+    "volumes.js",
+    "motion.js",
+    "live.js",
+    "follow.js",
+    "gobo.js",
+    "light-config.js",
+  ],
+  "updateToken": [
+    "effects/soft-shadows/index.js",
+    "follow.js",
+  ],
+  "updateWall": [
+    "host/edge-clock.js",
+  ],
+}
+`;

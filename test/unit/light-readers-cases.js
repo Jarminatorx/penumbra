@@ -1,6 +1,6 @@
 // Soft Shadows patches the source class once per process, so each mode has its own test file: started (on) and never started (off).
 import { createRequire } from "node:module";
-import { beforeAll, describe, expect, test, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { modulesWith, wallProfileStub } from "./wall-profile-stub.js";
 import { describeLight, kindState } from "../../scripts/light/descriptor.js";
 import { running } from "../../scripts/host/settings.js";
@@ -37,6 +37,34 @@ function boundsOf(pts) {
 export function lightReaderTests(mode = "on") {
   const SOFT = mode === "on";
   const hooks = {};
+  // What the stand-ins for Foundry and PIXI were asked to do, in order, while a test records.
+  const trace = [];
+  let tracing = false;
+  const note = line => { if (tracing) trace.push(line); };
+  const labelOf = o => (typeof o?.name === "string" ? o.name : o?.constructor?.name ?? "object");
+  /** The file under scripts/ that is calling in. */
+  const callerFile = () => /\/scripts\/([\w\-/.]+\.js)/.exec(new Error().stack.split("\n").slice(2).find(l => l.includes("/scripts/")) ?? "")?.[1] ?? "unknown";
+  /** A PIXI ticker: listeners in priority order, first added first among equals, and one added during a frame runs in it. */
+  const makeTicker = name => {
+    const list = [];
+    const insert = entry => { let i = list.length; while (i > 0 && list[i - 1].priority < entry.priority) i--; list.splice(i, 0, entry); };
+    return {
+      list,
+      add(fn, context, priority = 0) { insert({ fn, priority, once: false, file: callerFile() }); },
+      addOnce(fn, context, priority = 0) { insert({ fn, priority, once: true, file: callerFile() }); },
+      remove(fn) { for (let i = list.length - 1; i >= 0; i--) if (list[i].fn === fn) { list[i].gone = true; list.splice(i, 1); } },
+      frame() {
+        const ran = new Set();
+        for (let next = list.find(e => !ran.has(e)); next; next = list.find(e => !ran.has(e))) {
+          ran.add(next);
+          if (next.once) list.splice(list.indexOf(next), 1);
+          next.fn(1);
+        }
+      },
+      census: () => list.map(e => `${e.file} at ${e.priority} on the ${name} ticker${e.once ? ", once" : ""}`)
+    };
+  };
+  const tickers = { shared: makeTicker("shared"), canvas: makeTicker("canvas") };
   globalThis.Hooks = {
     on: (n, f) => (hooks[n] ??= []).push(f), once: (n, f) => (hooks[n] ??= []).push(f),
     call: (n, ...a) => { for (const f of hooks[n] ?? []) f(...a); return true; },
@@ -67,12 +95,12 @@ export function lightReaderTests(mode = "on") {
 
   class Node {
     constructor() { this.children = []; this.x = 0; this.y = 0; this.position = { x: 0, y: 0, set() {} }; this.scale = { set() {} }; this.anchor = { set() {} }; }
-    addChild(c) { c.parent?.removeChild?.(c); this.children.push(c); c.parent = this; return c; }
-    addChildAt(c, i) { c.parent?.removeChild?.(c); this.children.splice(i, 0, c); c.parent = this; return c; }
+    addChild(c) { c.parent?.removeChild?.(c); this.children.push(c); c.parent = this; note(`add ${labelOf(c)} to ${labelOf(this)}`); return c; }
+    addChildAt(c, i) { c.parent?.removeChild?.(c); this.children.splice(i, 0, c); c.parent = this; note(`add ${labelOf(c)} to ${labelOf(this)} at ${i}`); return c; }
     removeChild(c) { this.children = this.children.filter(x => x !== c); c.parent = null; }
     getChildIndex(c) { return this.children.indexOf(c); }
     getGlobalPosition() { return { x: this.x, y: this.y }; }
-    destroy() { this.destroyed = true; }
+    destroy() { this.destroyed = true; note(`destroy ${labelOf(this)}`); }
   }
   /** Answers any drawing call with itself. */
   class Chain extends Node { constructor() { super(); return new Proxy(this, { get: (t, p, r) => (p in t || typeof p === "symbol" ? Reflect.get(t, p) : () => r) }); } }
@@ -102,7 +130,8 @@ export function lightReaderTests(mode = "on") {
     Program: { from: (v, f, name) => ({ name, fragmentSrc: f }) },
     State: Object.assign(class {}, { for2d: () => new PIXI.State() }), Matrix: class { set() { return this; } },
     BLEND_MODES: { NORMAL: 0, ADD: 1, MULTIPLY: 2, SCREEN: 3, MAX_COLOR: 30 }, DRAW_MODES: { TRIANGLES: 4 },
-    SCALE_MODES: { LINEAR: 1, NEAREST: 0 }, WRAP_MODES: { CLAMP: 33071, REPEAT: 10497 }, UPDATE_PRIORITY: { HIGH: 25, LOW: -25 },
+    SCALE_MODES: { LINEAR: 1, NEAREST: 0 }, WRAP_MODES: { CLAMP: 33071, REPEAT: 10497 }, UPDATE_PRIORITY: { HIGH: 25, NORMAL: 0, LOW: -25 },
+    Ticker: { shared: tickers.shared },
     utils: { earcut: require("earcut").default ?? require("earcut") }
   };
 
@@ -116,6 +145,7 @@ export function lightReaderTests(mode = "on") {
     constructor({ object } = {}) { this.object = object; this.sourceId = `AmbientLight.${object.id}`; this.layers = { background: {}, coloration: {}, illumination: {} }; this.level = null; }
     get active() { return !this.data?.disabled; }
     initialize(data) {
+      this.initializing = true;
       this.data = data;
       this.radius = Math.max(data.bright, data.dim);
       this.x = data.x; this.y = data.y;
@@ -124,6 +154,7 @@ export function lightReaderTests(mode = "on") {
       for (const k in this.layers) this._drawMesh(k);
       for (const k in this.layers) this._updateCommonUniforms(this.layers[k].shader);
       if (data.disabled) canvas.effects.lightSources.delete(this.sourceId); else canvas.effects.lightSources.set(this.sourceId, this);
+      this.initializing = false;
       return this;
     }
     static get _layers() { return { background: { defaultShader: Shader }, coloration: { defaultShader: Shader }, illumination: { defaultShader: Shader } }; }
@@ -132,15 +163,16 @@ export function lightReaderTests(mode = "on") {
     _createShapes() { this.shape = Polygon.create({ x: this.x, y: this.y }, this._getPolygonConfiguration()); }
     _couldShapesChange() { return false; }
     _updateGeometry() {}
-    _updateCommonUniforms(shader) { shader.uniforms.common = 1; }
+    _updateCommonUniforms(shader) { shader.uniforms.common = 1; if (!this.initializing) note(`uniforms written ${this.sourceId}`); }
     _drawMesh(k) { const shader = this._shaderClasses[k].create(); const mesh = { shader, parent: k === "illumination" ? lightBox : null }; Object.assign(this.layers[k], { shader, mesh }); return mesh; }
-    destroy() { this.destroyed = true; }
+    destroy() { this.destroyed = true; note(`destroy source ${this.sourceId}`); }
   }
   class AmbientLight extends Node {
     constructor(doc) { super(); this.document = doc; this.id = doc.id; doc.object = this; this.controls = new Node(); this.field = new Node(); }
-    renderFlags = { set() {} };
+    renderFlags = { set: flags => note(`renderFlags ${this.id} ${Object.keys(flags).join(",")}`) };
     get isPreview() { return false; }
     initializeLightSource() {
+      note(`initializeLightSource ${this.id}`);
       if (this._isLightSourceDisabled()) { this.lightSource?.destroy(); this.lightSource = undefined; return; }
       this.lightSource ??= new CONFIG.Canvas.lightSourceClass({ object: this });
       this.lightSource.initialize(this._getLightSourceData());
@@ -163,13 +195,13 @@ export function lightReaderTests(mode = "on") {
 
   const docs = new Map();
   const scene = { id: "s", grid: { distance: 5, units: "ft" }, background: { src: null }, lights: { get: id => docs.get(id), has: id => docs.has(id), values: () => docs.values(), [Symbol.iterator]: () => docs.values(), get size() { return docs.size; } }, walls: [] };
-  const renderer = { render() {}, renderTexture: { current: null, sourceFrame: { clone: () => ({}) }, bind() {} }, framebuffer: { blit() {} }, batch: { flush() {} }, gl: {}, state: { blendModes: [] }, texture: { bind() {} } };
+  const renderer = { render(object, { renderTexture } = {}) { note(`render to ${renderTexture ? `${renderTexture.width}x${renderTexture.height}` : "the screen"}`); }, renderTexture: { current: null, sourceFrame: { clone: () => ({}) }, bind() {} }, framebuffer: { blit() {} }, batch: { flush() {} }, gl: {}, state: { blendModes: [] }, texture: { bind() {} } };
   globalThis.canvas = {
     ready: true, scene, level: null, edges: new Map(),
     dimensions: { size: 100, distance: 5, maxR: 5000, sceneRect: { x: 0, y: 0, width: 4000, height: 3000, right: 4000, bottom: 3000 }, rect: { x: -1000, y: -750, width: 6000, height: 4500, right: 5000, bottom: 3750 } },
     stage: { pivot: { x: 2000, y: 1500 }, scale: { x: 1 }, toLocal: p => p, worldTransform: { a: 1, d: 1, tx: 0, ty: 0 } },
-    app: { ticker: { add() {}, addOnce() {}, remove() {} }, renderer, screen: { width: 4000, height: 3000 } },
-    perception: { update() {} },
+    app: { ticker: tickers.canvas, renderer, screen: { width: 4000, height: 3000 } },
+    perception: { update(flags) { note(`perception ${Object.keys(flags).filter(k => flags[k]).join(",")}`); } },
     interface: new Node(), tokens: { placeables: [] },
     effects: { lightSources: new Map(), illumination: { lights: lightBox }, background: { lighting: new Node() } },
     lighting: { placeables: [], preview: new Node(), controlled: [], active: true, get: id => canvas.lighting.placeables.find(p => p.id === id), activate() {} }
@@ -207,7 +239,7 @@ export function lightReaderTests(mode = "on") {
     const gobo = await import("../../scripts/gobo.js");
     const bounceModule = await import("../../scripts/bounce.js?expose=emitters,tintEmitters,directionalLit,poolMask");
     bounce = bounceModule; bounceX = bounceModule.__exposed;
-    const volumesModule = await import("../../scripts/volumes.js?expose=lightData,changeKey,spotWalls");
+    const volumesModule = await import("../../scripts/volumes.js?expose=lightData,changeKey,spotWalls,state");
     volumes = volumesModule; volumesX = volumesModule.__exposed;
     const exposureModule = await import("../../scripts/exposure.js?expose=foundryLights");
     exposure = exposureModule; exposureX = exposureModule.__exposed;
@@ -478,6 +510,239 @@ export function lightReaderTests(mode = "on") {
       const found = exposureX.foundryLights();
       const idOf = mesh => KINDS.find(k => sources[k].layers.illumination.mesh === mesh);
       expect(found.map(f => ({ light: idOf(f.mesh), level: round(f.level), background: !!f.background }))).toMatchSnapshot();
+    });
+  });
+
+  // docs/architecture.md, step 8. Each test fires one Foundry hook and records what Penumbra asks of Foundry and PIXI:
+  // `now` while the hook runs, `later` over the three seconds of timers and frames that follow (each distinct request
+  // once, in the order it first came). The parts start in this file's order, which differs from penumbra.js's;
+  // test/unit/entry-cases.js pins the order there.
+  describe("listeners, teardown and tickers", () => {
+    const FRAME_MS = 16;
+    const frame = () => { tickers.shared.frame(); tickers.canvas.frame(); };
+    const settle = (ms = 3000) => { for (let t = 0; t < ms; t += FRAME_MS) { vi.advanceTimersByTime(FRAME_MS); frame(); } };
+    const recorded = fn => {
+      const consoleError = console.error, consoleWarn = console.warn;
+      console.error = (...a) => note(`console.error ${String(a[0]).slice(0, 90)}`);
+      console.warn = (...a) => note(`console.warn ${String(a[0]).slice(0, 90)}`);
+      trace.length = 0; tracing = true;
+      try { fn(); return [...trace]; }
+      finally { tracing = false; console.error = consoleError; console.warn = consoleWarn; }
+    };
+    /** What a hook's listeners do at once, and what follows from timers and frames. */
+    const run = fire => {
+      const now = recorded(fire);
+      // Volumetrics keeps what it heard in its own state until its next frame.
+      for (const [key, means] of [["check", "looks its lights over"], ["dirty", "rebuilds every light's air"], ["orderDue", "places itself above the tokens"]]) if (volumesX.state[key]) now.push(`Volumetrics ${means} next frame`);
+      const later = [...new Set(recorded(settle))];
+      return { now, later };
+    };
+    const fire = (hook, ...args) => () => Hooks.callAll(hook, ...args);
+    const flag = (key, value) => ({ flags: { penumbra: { [key]: value } } });
+    /** Runs with a document changed, then puts it back and lets the lights settle. */
+    const changed = (doc, change, body) => {
+      const before = structuredClone({ x: doc.x, y: doc.y, name: doc.name, rotation: doc.rotation, config: doc.config, flags: doc.flags });
+      change(doc);
+      try { return body(); }
+      finally { Object.assign(doc, before); doc.object?.initializeLightSource(); settle(); }
+    };
+    const tokenDoc = { id: "walker", documentName: "Token", uuid: "Scene.s.Token.walker", name: "walker", x: 500, y: 500, elevation: 0, width: 1, height: 1, hidden: false, flags: {}, light: { dim: 0, bright: 0 }, parent: scene };
+    const token = { id: "walker", document: tokenDoc, isPreview: false, x: 500, y: 500, w: 100, h: 100, center: { x: 550, y: 550 } };
+    tokenDoc.object = token;
+    const wallDoc = { id: "w1", documentName: "Wall", c: [0, 0, 100, 0], parent: scene };
+    const spare = light("spare", 2500, 2500, 0, {});
+    // A light Bounce leaves out, so its listener's own tests of a change show.
+    const unbounced = light("unbounced", 2600, 600, 0, { bounce: { mode: "off" } });
+
+    beforeAll(async () => {
+      const consoleError = console.error;
+      console.error = (...a) => { errors.push(a.map(x => (x instanceof Error ? x.stack : String(x))).join(" ")); };
+      vi.useFakeTimers({ now: Date.UTC(2026, 0, 1) });
+      // Past any time the lights recorded on the real clock.
+      vi.advanceTimersByTime(600000);
+      globalThis.requestAnimationFrame = fn => setTimeout(fn, FRAME_MS);
+      globalThis.cancelAnimationFrame = id => clearTimeout(id);
+      const realSetTimeout = globalThis.setTimeout;
+      globalThis.setTimeout = (fn, ms, ...rest) => { note(`setTimeout ${ms ?? 0} from ${callerFile()}`); return realSetTimeout(fn, ms, ...rest); };
+      const isObject = v => v !== null && typeof v === "object" && !Array.isArray(v);
+      const flatten = (o, prefix = "", out = {}) => { for (const [k, v] of Object.entries(o)) { if (isObject(v) && Object.keys(v).length) flatten(v, `${prefix}${k}.`, out); else out[`${prefix}${k}`] = v; } return out; };
+      Object.assign(foundry.utils, {
+        flattenObject: o => flatten(o),
+        getProperty: (o, path) => path.split(".").reduce((a, k) => (isObject(a) ? a[k] : undefined), o),
+        setProperty: (o, path, value) => { const keys = path.split("."), last = keys.pop(); keys.reduce((a, k) => (a[k] ??= {}), o)[last] = value; return true; }
+      });
+      const { installEdgeClock } = await import("../../scripts/host/edge-clock.js");
+      const motion = await import("../../scripts/motion.js");
+      const live = await import("../../scripts/live.js");
+      const follow = await import("../../scripts/follow.js");
+      const { installLightIcons } = await import("../../scripts/light/control-icon.js");
+      installEdgeClock();
+      volumes.init();
+      bounce.init();
+      motion.init();
+      live.init();
+      follow.init();
+      installLightIcons();
+      for (const doc of docs.values()) doc.update = async function (changes) { note(`update ${this.id} ${JSON.stringify(changes)}`); return this; };
+      scene.tokens = { get: id => (id === tokenDoc.id ? tokenDoc : undefined) };
+      canvas.tokens.placeables.push(token);
+      Hooks.callAll("canvasReady", canvas);
+      settle();
+      console.error = consoleError;
+    });
+    afterAll(() => { vi.useRealTimers(); });
+
+    test("nothing failed while the remaining parts started and the canvas was drawn", () => {
+      expect(errors).toEqual([]);
+    });
+
+    describe("tickers", () => {
+      test("the callbacks on each ticker once the canvas is drawn, in the order a frame runs them", () => {
+        expect({ shared: tickers.shared.census(), canvas: tickers.canvas.census() }).toMatchSnapshot();
+      });
+      test("a frame with nothing changed", () => {
+        expect(recorded(frame)).toMatchSnapshot();
+      });
+      test("a light rebuilt at a new place: its mask is drawn in a frame, never while it is rebuilt", () => {
+        expect(changed(DOCS.point, doc => { doc.x += 40; }, () => run(() => lights.point.initializeLightSource()))).toMatchSnapshot();
+      });
+      test("a light given a motion is rebuilt from the ticker until the motion goes", () => {
+        const withMotion = changed(DOCS.elevated, doc => { doc.flags.penumbra.motion = { pendulum: { swing: 20, period: 2, epoch: 0 } }; }, () => {
+          const heard = run(fire("updateAmbientLight", DOCS.elevated, flag("motion", { pendulum: { swing: 20 } }), {}, "u1"));
+          return { heard, canvas: tickers.canvas.census() };
+        });
+        const without = run(fire("updateAmbientLight", DOCS.elevated, flag("motion", null), {}, "u1"));
+        expect({ withMotion, without, canvas: tickers.canvas.census() }).toMatchSnapshot();
+      });
+      test("a spotlight set sweeping and a directional light set orbiting each get a ticker callback, until they stop", () => {
+        const sweeping = changed(DOCS.spot, doc => { doc.flags.penumbra.spot.sweep = { speed: 10, arc: 90 }; }, () => {
+          const heard = run(fire("updateAmbientLight", DOCS.spot, { name: "spot" }, {}, "u1"));
+          return { heard, canvas: tickers.canvas.census() };
+        });
+        const orbiting = changed(DOCS.directional, doc => { Object.assign(doc.flags.penumbra.directional, { orbit: "realtime", speed: 3600, epoch: 0 }); }, () => {
+          const heard = run(fire("updateAmbientLight", DOCS.directional, { name: "directional" }, {}, "u1"));
+          return { heard, canvas: tickers.canvas.census() };
+        });
+        const stopped = [run(fire("updateAmbientLight", DOCS.spot, { name: "spot" }, {}, "u1")), run(fire("updateAmbientLight", DOCS.directional, { name: "directional" }, {}, "u1"))];
+        expect({ sweeping, orbiting, stopped, canvas: tickers.canvas.census() }).toMatchSnapshot();
+      });
+      test("work asked for once runs in the next frame: a spotlight's overlay and re-aim, and Soft Shadows' Visualize", () => {
+        const asked = recorded(() => { Hooks.callAll("penumbraVisualize", "point", true); Hooks.callAll("updateAmbientLight", targetDoc, { x: 1410 }, {}, "u1"); });
+        const waiting = tickers.canvas.census().filter(line => line.endsWith("once"));
+        expect({ asked, waiting, frame: recorded(frame), left: tickers.canvas.census().filter(line => line.endsWith("once")) }).toMatchSnapshot();
+        settle();
+      });
+      test("the view panned: the masks that follow the view are fitted again", () => {
+        const pivot = { ...canvas.stage.pivot };
+        // The earlier tests run with no screen, so a directional light's mask covers the scene. Here it gets one.
+        renderer.screen = { width: 1600, height: 1000 };
+        lights.directional.initializeLightSource();
+        settle();
+        canvas.stage.pivot.x += 1500;
+        try { expect(run(fire("canvasPan", canvas, {}))).toMatchSnapshot(); }
+        finally { Object.assign(canvas.stage.pivot, pivot); delete renderer.screen; lights.directional.initializeLightSource(); settle(); }
+      });
+    });
+
+    describe("a light updated", () => {
+      const update = (doc, changes, options = {}) => fire("updateAmbientLight", doc, { _id: doc.id, ...changes }, options, "u1");
+      const cases = {
+        "moved": () => update(DOCS.point, { x: 1010 }),
+        "moved from its sheet": () => update(DOCS.point, { x: 1010 }, { penumbraSheet: true }),
+        "its colour changed": () => update(DOCS.point, { config: { color: "#ffffff" } }),
+        "its shadow settings changed": () => update(DOCS.point, flag("shadows", { bulb: 2 })),
+        "its shadow settings removed": () => update(DOCS.point, flag("-=shadows", null)),
+        "its Bounce settings changed": () => update(DOCS.point, flag("bounce", { strength: 0.7 })),
+        "its Bounce settings removed": () => update(DOCS.point, flag("-=bounce", null)),
+        "its Volumetrics settings changed": () => update(DOCS.point, flag("volumes", { enabled: true })),
+        "its gobo resized": () => update(DOCS.point, flag("gobo", { size: 2 })),
+        "its gobo's image changed": () => update(DOCS.point, flag("gobo", { image: "icons/svg/sun.svg" })),
+        "its gobo removed": () => update(DOCS.point, flag("-=gobo", null)),
+        "a spotlight's beam changed": () => update(DOCS.spot, flag("spot", { cone: 40 })),
+        "a spotlight's settings removed": () => update(DOCS.spot, flag("-=spot", null)),
+        "a spotlight's target moved": () => update(targetDoc, { x: 1410 }),
+        "a directional light's altitude changed": () => update(DOCS.directional, flag("directional", { altitude: 50 })),
+        "a directional light turned": () => update(DOCS.directional, { rotation: 90 }),
+        "a light Bounce leaves out, moved": () => update(unbounced, { x: 2610 }),
+        "a light Bounce leaves out, its shadow settings changed": () => update(unbounced, flag("shadows", { bulb: 2 })),
+        "a light Bounce leaves out, its shadow settings removed": () => update(unbounced, flag("-=shadows", null)),
+        "a light Bounce leaves out, its Bounce settings changed": () => update(unbounced, flag("bounce", { mode: "off" })),
+        "a light Bounce leaves out, its Bounce settings removed": () => update(unbounced, flag("-=bounce", null)),
+        "a light Bounce leaves out, its gobo resized": () => update(unbounced, flag("gobo", { size: 2 })),
+        "a light Bounce leaves out, its gobo's image changed": () => update(unbounced, flag("gobo", { image: "icons/svg/sun.svg" })),
+        "a light Bounce leaves out, its Volumetrics settings changed": () => update(unbounced, flag("volumes", { enabled: true }))
+      };
+      for (const [name, make] of Object.entries(cases)) test(name, () => { expect(run(make())).toMatchSnapshot(); });
+      test("a spotlight renamed: its target is renamed after it", () => {
+        const renamed = changed(DOCS.spot, doc => { doc.name = "Lamp"; }, () => {
+          const before = recorded(() => { DOCS.spot.name = "spot"; Hooks.callAll("preUpdateAmbientLight", DOCS.spot, { name: "Lamp" }, {}, "u1"); DOCS.spot.name = "Lamp"; });
+          return { before, ...run(update(DOCS.spot, { name: "Lamp" })) };
+        });
+        expect(renamed).toMatchSnapshot();
+      });
+      test("a directional light about to turn while it orbits: the change gains its clock", () => {
+        const changes = { rotation: 90 };
+        changed(DOCS.directional, doc => { doc.flags.penumbra.directional.orbit = "realtime"; }, () => Hooks.callAll("preUpdateAmbientLight", DOCS.directional, changes, {}, "u1"));
+        expect(Object.keys(foundry.utils.flattenObject(changes)).sort()).toMatchSnapshot();
+      });
+    });
+
+    describe("the other light hooks", () => {
+      const each = (hook, ...rest) => Object.fromEntries([...KINDS, "target"].map(k => [k, run(fire(hook, k === "target" ? targetDoc.object : lights[k], ...rest))]));
+      test("a light created", () => { expect(run(fire("createAmbientLight", spare, {}, "u1"))).toMatchSnapshot(); });
+      test("a light deleted", () => { expect(run(fire("deleteAmbientLight", spare, {}, "u1"))).toMatchSnapshot(); });
+      test("a light drawn", () => { expect(each("drawAmbientLight")).toMatchSnapshot(); });
+      test("a light refreshed at a new position", () => { expect(each("refreshAmbientLight", { refreshPosition: true })).toMatchSnapshot(); });
+      test("a light selected", () => { expect(each("controlAmbientLight", true)).toMatchSnapshot(); });
+      test("a light's placeable destroyed", () => { expect(each("destroyAmbientLight")).toMatchSnapshot(); });
+      test("a target's drag copy moved, then dropped", () => {
+        const copy = Object.create(targetDoc.object, { isPreview: { value: true }, document: { value: { ...targetDoc, x: 1450 } } });
+        const moved = run(fire("refreshAmbientLight", copy, { refreshPosition: true }));
+        const dropped = run(fire("destroyAmbientLight", copy));
+        expect({ moved, dropped }).toMatchSnapshot();
+      });
+    });
+
+    describe("tokens", () => {
+      test("a token refreshed: at a new position, in a new state, at a new size", () => {
+        expect(["refreshPosition", "refreshState", "refreshSize"].map(f => run(fire("refreshToken", token, { [f]: true })))).toMatchSnapshot();
+      });
+      test("a token moved, and its shadow settings changed", () => {
+        expect([run(fire("updateToken", tokenDoc, { x: 600 }, {}, "u1")), run(fire("updateToken", tokenDoc, flag("shadows", { bulb: 1 }), {}, "u1"))]).toMatchSnapshot();
+      });
+      test("a token with a light, while token lights bounce: refreshed, moved, created, deleted", () => {
+        settings["bounce.tokens"].value = true;
+        tokenDoc.light = { dim: 20, bright: 10 };
+        try {
+          expect({
+            refreshed: run(fire("refreshToken", token, { refreshPosition: true })), moved: run(fire("updateToken", tokenDoc, { x: 600 }, {}, "u1")),
+            created: run(fire("createToken", tokenDoc, {}, "u1")), deleted: run(fire("deleteToken", tokenDoc, {}, "u1"))
+          }).toMatchSnapshot();
+        } finally { settings["bounce.tokens"].value = false; tokenDoc.light = { dim: 0, bright: 0 }; }
+      });
+      test("a token created, drawn, deleted and its placeable destroyed", () => {
+        expect(["createToken", "drawToken", "deleteToken", "destroyToken"].map(h => run(fire(h, h.endsWith("Token") && h.startsWith("d") && h !== "deleteToken" ? token : tokenDoc, {}, "u1")))).toMatchSnapshot();
+      });
+    });
+
+    describe("walls", () => {
+      test("a wall created, changed and deleted", () => {
+        expect(["createWall", "updateWall", "deleteWall"].map(h => run(fire(h, wallDoc, {}, {}, "u1")))).toMatchSnapshot();
+      });
+    });
+
+    describe("the canvas", () => {
+      test("torn down: what is destroyed, in order, and what stays on the tickers", () => {
+        canvas.ready = false;
+        const tornDown = run(fire("canvasTearDown", canvas, {}));
+        expect({ tornDown, shared: tickers.shared.census(), canvas: tickers.canvas.census() }).toMatchSnapshot();
+      });
+      test("drawn again", () => {
+        canvas.ready = true;
+        for (const l of canvas.lighting.placeables) l.initializeLightSource();
+        const drawn = run(fire("canvasReady", canvas));
+        expect({ drawn, shared: tickers.shared.census(), canvas: tickers.canvas.census() }).toMatchSnapshot();
+      });
     });
   });
 }

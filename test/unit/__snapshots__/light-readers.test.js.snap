@@ -648,6 +648,1114 @@ exports[`Volumetrics > the key that rebuilds each light's volume 1`] = `
 }
 `;
 
+exports[`listeners, teardown and tickers > a light updated > a directional light about to turn while it orbits: the change gains its clock 1`] = `
+[
+  "flags.penumbra.directional.epoch",
+  "flags.penumbra.directional.worldEpoch",
+  "rotation",
+]
+`;
+
+exports[`listeners, teardown and tickers > a light updated > a directional light turned 1`] = `
+{
+  "later": [
+    "destroy penumbra-bounce-simple",
+    "destroy penumbra-bounce-simple-see",
+    "add penumbra-bounce-simple to Node",
+    "add Companion to Node at 0",
+    "perception refreshVision",
+  ],
+  "now": [
+    "add Chain to AmbientLight",
+    "setTimeout 0 from bounce.js",
+    "setTimeout 0 from motion.js",
+    "Volumetrics looks its lights over next frame",
+  ],
+}
+`;
+
+exports[`listeners, teardown and tickers > a light updated > a directional light's altitude changed 1`] = `
+{
+  "later": [
+    "destroy penumbra-bounce-simple",
+    "destroy penumbra-bounce-simple-see",
+    "add penumbra-bounce-simple to Node",
+    "add Companion to Node at 0",
+    "perception refreshVision",
+  ],
+  "now": [
+    "initializeLightSource directional",
+    "setTimeout 0 from bounce.js",
+    "perception refreshLighting,refreshVision",
+    "add Chain to AmbientLight",
+    "setTimeout 0 from motion.js",
+    "Volumetrics looks its lights over next frame",
+  ],
+}
+`;
+
+exports[`listeners, teardown and tickers > a light updated > a light Bounce leaves out, its Bounce settings changed 1`] = `
+{
+  "later": [
+    "destroy penumbra-bounce-simple",
+    "destroy penumbra-bounce-simple-see",
+    "add penumbra-bounce-simple to Node",
+    "add Companion to Node at 0",
+    "perception refreshVision",
+  ],
+  "now": [
+    "setTimeout 0 from bounce.js",
+    "setTimeout 0 from motion.js",
+    "Volumetrics looks its lights over next frame",
+  ],
+}
+`;
+
+exports[`listeners, teardown and tickers > a light updated > a light Bounce leaves out, its Bounce settings removed 1`] = `
+{
+  "later": [],
+  "now": [
+    "setTimeout 0 from motion.js",
+    "Volumetrics looks its lights over next frame",
+  ],
+}
+`;
+
+exports[`listeners, teardown and tickers > a light updated > a light Bounce leaves out, its Volumetrics settings changed 1`] = `
+{
+  "later": [],
+  "now": [
+    "setTimeout 0 from motion.js",
+    "Volumetrics looks its lights over next frame",
+  ],
+}
+`;
+
+exports[`listeners, teardown and tickers > a light updated > a light Bounce leaves out, its gobo resized 1`] = `
+{
+  "later": [],
+  "now": [
+    "setTimeout 0 from motion.js",
+    "Volumetrics looks its lights over next frame",
+  ],
+}
+`;
+
+exports[`listeners, teardown and tickers > a light updated > a light Bounce leaves out, its gobo's image changed 1`] = `
+{
+  "later": [],
+  "now": [
+    "setTimeout 0 from motion.js",
+    "Volumetrics looks its lights over next frame",
+  ],
+}
+`;
+
+exports[`listeners, teardown and tickers > a light updated > a light Bounce leaves out, its shadow settings changed 1`] = `
+{
+  "later": [
+    "destroy penumbra-bounce-simple",
+    "destroy penumbra-bounce-simple-see",
+    "add penumbra-bounce-simple to Node",
+    "add Companion to Node at 0",
+    "perception refreshVision",
+  ],
+  "now": [
+    "perception initializeLighting,refreshLighting,refreshVision",
+    "setTimeout 0 from bounce.js",
+    "setTimeout 0 from motion.js",
+    "Volumetrics looks its lights over next frame",
+  ],
+}
+`;
+
+exports[`listeners, teardown and tickers > a light updated > a light Bounce leaves out, its shadow settings removed 1`] = `
+{
+  "later": [],
+  "now": [
+    "setTimeout 0 from motion.js",
+    "Volumetrics looks its lights over next frame",
+  ],
+}
+`;
+
+exports[`listeners, teardown and tickers > a light updated > a light Bounce leaves out, moved 1`] = `
+{
+  "later": [],
+  "now": [
+    "setTimeout 0 from motion.js",
+    "Volumetrics looks its lights over next frame",
+  ],
+}
+`;
+
+exports[`listeners, teardown and tickers > a light updated > a spotlight renamed: its target is renamed after it 1`] = `
+{
+  "before": [],
+  "later": [
+    "destroy penumbra-bounce-simple",
+    "destroy penumbra-bounce-simple-see",
+    "add penumbra-bounce-simple to Node",
+    "add Companion to Node at 0",
+    "perception refreshVision",
+  ],
+  "now": [
+    "setTimeout 0 from bounce.js",
+    "setTimeout 0 from motion.js",
+    "Volumetrics looks its lights over next frame",
+  ],
+}
+`;
+
+exports[`listeners, teardown and tickers > a light updated > a spotlight's beam changed 1`] = `
+{
+  "later": [
+    "destroy penumbra-bounce-simple",
+    "destroy penumbra-bounce-simple-see",
+    "add penumbra-bounce-simple to Node",
+    "add Companion to Node at 0",
+    "perception refreshVision",
+  ],
+  "now": [
+    "initializeLightSource spot",
+    "setTimeout 0 from bounce.js",
+    "add Chain to AmbientLight",
+    "renderFlags spot refresh",
+    "perception refreshLighting,refreshVision",
+    "setTimeout 0 from motion.js",
+    "Volumetrics looks its lights over next frame",
+  ],
+}
+`;
+
+exports[`listeners, teardown and tickers > a light updated > a spotlight's settings removed 1`] = `
+{
+  "later": [
+    "destroy penumbra-bounce-simple",
+    "destroy penumbra-bounce-simple-see",
+    "add penumbra-bounce-simple to Node",
+    "add Companion to Node at 0",
+    "perception refreshVision",
+  ],
+  "now": [
+    "initializeLightSource spot",
+    "setTimeout 0 from bounce.js",
+    "add Chain to AmbientLight",
+    "renderFlags spot refresh",
+    "perception refreshLighting,refreshVision",
+    "setTimeout 0 from motion.js",
+    "Volumetrics looks its lights over next frame",
+  ],
+}
+`;
+
+exports[`listeners, teardown and tickers > a light updated > a spotlight's target moved 1`] = `
+{
+  "later": [
+    "initializeLightSource spot",
+    "setTimeout 0 from bounce.js",
+    "add Chain to AmbientLight",
+    "perception refreshLighting,refreshVision",
+    "destroy penumbra-bounce-simple",
+    "destroy penumbra-bounce-simple-see",
+    "add penumbra-bounce-simple to Node",
+    "add Companion to Node at 0",
+    "perception refreshVision",
+  ],
+  "now": [
+    "setTimeout 0 from motion.js",
+    "Volumetrics looks its lights over next frame",
+  ],
+}
+`;
+
+exports[`listeners, teardown and tickers > a light updated > its Bounce settings changed 1`] = `
+{
+  "later": [
+    "destroy penumbra-bounce-simple",
+    "destroy penumbra-bounce-simple-see",
+    "add penumbra-bounce-simple to Node",
+    "add Companion to Node at 0",
+    "perception refreshVision",
+  ],
+  "now": [
+    "setTimeout 0 from bounce.js",
+    "setTimeout 0 from motion.js",
+    "Volumetrics looks its lights over next frame",
+  ],
+}
+`;
+
+exports[`listeners, teardown and tickers > a light updated > its Bounce settings removed 1`] = `
+{
+  "later": [
+    "destroy penumbra-bounce-simple",
+    "destroy penumbra-bounce-simple-see",
+    "add penumbra-bounce-simple to Node",
+    "add Companion to Node at 0",
+    "perception refreshVision",
+  ],
+  "now": [
+    "setTimeout 0 from bounce.js",
+    "setTimeout 0 from motion.js",
+    "Volumetrics looks its lights over next frame",
+  ],
+}
+`;
+
+exports[`listeners, teardown and tickers > a light updated > its Volumetrics settings changed 1`] = `
+{
+  "later": [
+    "destroy penumbra-bounce-simple",
+    "destroy penumbra-bounce-simple-see",
+    "add penumbra-bounce-simple to Node",
+    "add Companion to Node at 0",
+    "perception refreshVision",
+  ],
+  "now": [
+    "setTimeout 0 from bounce.js",
+    "setTimeout 0 from motion.js",
+    "Volumetrics looks its lights over next frame",
+  ],
+}
+`;
+
+exports[`listeners, teardown and tickers > a light updated > its colour changed 1`] = `
+{
+  "later": [
+    "destroy penumbra-bounce-simple",
+    "destroy penumbra-bounce-simple-see",
+    "add penumbra-bounce-simple to Node",
+    "add Companion to Node at 0",
+    "perception refreshVision",
+  ],
+  "now": [
+    "setTimeout 0 from bounce.js",
+    "setTimeout 0 from motion.js",
+    "Volumetrics looks its lights over next frame",
+  ],
+}
+`;
+
+exports[`listeners, teardown and tickers > a light updated > its gobo removed 1`] = `
+{
+  "later": [
+    "destroy penumbra-bounce-simple",
+    "destroy penumbra-bounce-simple-see",
+    "add penumbra-bounce-simple to Node",
+    "add Companion to Node at 0",
+    "perception refreshVision",
+  ],
+  "now": [
+    "uniforms written AmbientLight.point",
+    "uniforms written AmbientLight.point",
+    "uniforms written AmbientLight.point",
+    "setTimeout 0 from bounce.js",
+    "setTimeout 0 from motion.js",
+    "Volumetrics looks its lights over next frame",
+  ],
+}
+`;
+
+exports[`listeners, teardown and tickers > a light updated > its gobo resized 1`] = `
+{
+  "later": [],
+  "now": [
+    "uniforms written AmbientLight.point",
+    "uniforms written AmbientLight.point",
+    "uniforms written AmbientLight.point",
+    "setTimeout 0 from motion.js",
+    "Volumetrics looks its lights over next frame",
+  ],
+}
+`;
+
+exports[`listeners, teardown and tickers > a light updated > its gobo's image changed 1`] = `
+{
+  "later": [
+    "destroy penumbra-bounce-simple",
+    "destroy penumbra-bounce-simple-see",
+    "add penumbra-bounce-simple to Node",
+    "add Companion to Node at 0",
+    "perception refreshVision",
+  ],
+  "now": [
+    "uniforms written AmbientLight.point",
+    "uniforms written AmbientLight.point",
+    "uniforms written AmbientLight.point",
+    "setTimeout 0 from bounce.js",
+    "setTimeout 0 from motion.js",
+    "Volumetrics looks its lights over next frame",
+  ],
+}
+`;
+
+exports[`listeners, teardown and tickers > a light updated > its shadow settings changed 1`] = `
+{
+  "later": [
+    "destroy penumbra-bounce-simple",
+    "destroy penumbra-bounce-simple-see",
+    "add penumbra-bounce-simple to Node",
+    "add Companion to Node at 0",
+    "perception refreshVision",
+  ],
+  "now": [
+    "perception initializeLighting,refreshLighting,refreshVision",
+    "setTimeout 0 from bounce.js",
+    "setTimeout 0 from motion.js",
+    "Volumetrics looks its lights over next frame",
+  ],
+}
+`;
+
+exports[`listeners, teardown and tickers > a light updated > its shadow settings removed 1`] = `
+{
+  "later": [
+    "destroy penumbra-bounce-simple",
+    "destroy penumbra-bounce-simple-see",
+    "add penumbra-bounce-simple to Node",
+    "add Companion to Node at 0",
+    "perception refreshVision",
+  ],
+  "now": [
+    "setTimeout 0 from bounce.js",
+    "setTimeout 0 from motion.js",
+    "Volumetrics looks its lights over next frame",
+  ],
+}
+`;
+
+exports[`listeners, teardown and tickers > a light updated > moved 1`] = `
+{
+  "later": [
+    "destroy penumbra-bounce-simple",
+    "destroy penumbra-bounce-simple-see",
+    "add penumbra-bounce-simple to Node",
+    "add Companion to Node at 0",
+    "perception refreshVision",
+  ],
+  "now": [
+    "setTimeout 0 from bounce.js",
+    "setTimeout 0 from motion.js",
+    "Volumetrics looks its lights over next frame",
+  ],
+}
+`;
+
+exports[`listeners, teardown and tickers > a light updated > moved from its sheet 1`] = `
+{
+  "later": [
+    "destroy penumbra-bounce-simple",
+    "destroy penumbra-bounce-simple-see",
+    "add penumbra-bounce-simple to Node",
+    "add Companion to Node at 0",
+    "perception refreshVision",
+  ],
+  "now": [
+    "setTimeout 0 from bounce.js",
+    "setTimeout 0 from motion.js",
+    "Volumetrics looks its lights over next frame",
+  ],
+}
+`;
+
+exports[`listeners, teardown and tickers > the canvas > drawn again 1`] = `
+{
+  "canvas": [
+    "volumes.js at 0 on the canvas ticker",
+    "exposure.js at -24 on the canvas ticker",
+    "effects/soft-shadows/mask.js at -24 on the canvas ticker",
+    "bounce.js at -24 on the canvas ticker",
+  ],
+  "drawn": {
+    "later": [
+      "add penumbra-bounce-simple to Node",
+      "add Companion to Node at 1",
+      "perception refreshVision",
+      "add Chain to Node",
+    ],
+    "now": [
+      "add Pass to Node at 0",
+      "setTimeout 16 from effects/soft-shadows/overlays.js",
+      "add penumbra-volumes to Node at 0",
+      "Volumetrics rebuilds every light's air next frame",
+      "Volumetrics places itself above the tokens next frame",
+    ],
+  },
+  "shared": [
+    "gobo.js at 25 on the shared ticker",
+    "light/control-icon.js at -24 on the shared ticker",
+  ],
+}
+`;
+
+exports[`listeners, teardown and tickers > the canvas > torn down: what is destroyed, in order, and what stays on the tickers 1`] = `
+{
+  "canvas": [
+    "exposure.js at -24 on the canvas ticker",
+  ],
+  "shared": [
+    "gobo.js at 25 on the shared ticker",
+    "light/control-icon.js at -24 on the shared ticker",
+  ],
+  "tornDown": {
+    "later": [],
+    "now": [
+      "destroy Pass",
+      "destroy Chain",
+      "destroy Mesh",
+      "destroy penumbra-volumes",
+      "destroy penumbra-bounce-simple",
+      "destroy penumbra-bounce-simple-see",
+      "perception refreshVision",
+    ],
+  },
+}
+`;
+
+exports[`listeners, teardown and tickers > the other light hooks > a light created 1`] = `
+{
+  "later": [
+    "destroy penumbra-bounce-simple",
+    "destroy penumbra-bounce-simple-see",
+    "add penumbra-bounce-simple to Node",
+    "add Companion to Node at 0",
+    "perception refreshVision",
+  ],
+  "now": [
+    "setTimeout 0 from bounce.js",
+    "setTimeout 0 from motion.js",
+    "Volumetrics looks its lights over next frame",
+  ],
+}
+`;
+
+exports[`listeners, teardown and tickers > the other light hooks > a light deleted 1`] = `
+{
+  "later": [
+    "destroy penumbra-bounce-simple",
+    "destroy penumbra-bounce-simple-see",
+    "add penumbra-bounce-simple to Node",
+    "add Companion to Node at 0",
+    "perception refreshVision",
+    "add Chain to Node",
+  ],
+  "now": [
+    "setTimeout 16 from effects/soft-shadows/overlays.js",
+    "setTimeout 0 from bounce.js",
+    "setTimeout 0 from motion.js",
+    "Volumetrics looks its lights over next frame",
+  ],
+}
+`;
+
+exports[`listeners, teardown and tickers > the other light hooks > a light drawn 1`] = `
+{
+  "directional": {
+    "later": [
+      "add Chain to Node",
+    ],
+    "now": [
+      "setTimeout 16 from effects/soft-shadows/overlays.js",
+      "add Chain to AmbientLight",
+    ],
+  },
+  "elevated": {
+    "later": [
+      "add Chain to Node",
+    ],
+    "now": [
+      "setTimeout 16 from effects/soft-shadows/overlays.js",
+      "add Sprite to AmbientLight",
+    ],
+  },
+  "point": {
+    "later": [
+      "add Chain to Node",
+    ],
+    "now": [
+      "setTimeout 16 from effects/soft-shadows/overlays.js",
+      "add Sprite to AmbientLight",
+    ],
+  },
+  "spot": {
+    "later": [
+      "add Chain to Node",
+    ],
+    "now": [
+      "setTimeout 16 from effects/soft-shadows/overlays.js",
+      "add Chain to AmbientLight",
+    ],
+  },
+  "target": {
+    "later": [
+      "add Chain to Node",
+    ],
+    "now": [
+      "setTimeout 16 from effects/soft-shadows/overlays.js",
+      "add Chain to AmbientLight",
+    ],
+  },
+}
+`;
+
+exports[`listeners, teardown and tickers > the other light hooks > a light refreshed at a new position 1`] = `
+{
+  "directional": {
+    "later": [
+      "add Chain to Node",
+    ],
+    "now": [
+      "setTimeout 16 from effects/soft-shadows/overlays.js",
+      "add Chain to AmbientLight",
+      "Volumetrics looks its lights over next frame",
+    ],
+  },
+  "elevated": {
+    "later": [
+      "add Chain to Node",
+    ],
+    "now": [
+      "setTimeout 16 from effects/soft-shadows/overlays.js",
+      "Volumetrics looks its lights over next frame",
+    ],
+  },
+  "point": {
+    "later": [
+      "add Chain to Node",
+    ],
+    "now": [
+      "setTimeout 16 from effects/soft-shadows/overlays.js",
+      "Volumetrics looks its lights over next frame",
+    ],
+  },
+  "spot": {
+    "later": [
+      "add Chain to Node",
+    ],
+    "now": [
+      "setTimeout 16 from effects/soft-shadows/overlays.js",
+      "add Chain to AmbientLight",
+      "Volumetrics looks its lights over next frame",
+    ],
+  },
+  "target": {
+    "later": [
+      "add Chain to Node",
+    ],
+    "now": [
+      "setTimeout 16 from effects/soft-shadows/overlays.js",
+      "add Chain to AmbientLight",
+      "Volumetrics looks its lights over next frame",
+    ],
+  },
+}
+`;
+
+exports[`listeners, teardown and tickers > the other light hooks > a light selected 1`] = `
+{
+  "directional": {
+    "later": [
+      "add Chain to Node",
+    ],
+    "now": [
+      "renderFlags directional refreshField",
+      "setTimeout 16 from effects/soft-shadows/overlays.js",
+    ],
+  },
+  "elevated": {
+    "later": [
+      "add Chain to Node",
+    ],
+    "now": [
+      "renderFlags elevated refreshField",
+      "setTimeout 16 from effects/soft-shadows/overlays.js",
+    ],
+  },
+  "point": {
+    "later": [
+      "add Chain to Node",
+    ],
+    "now": [
+      "renderFlags point refreshField",
+      "setTimeout 16 from effects/soft-shadows/overlays.js",
+    ],
+  },
+  "spot": {
+    "later": [
+      "add Chain to Node",
+    ],
+    "now": [
+      "renderFlags spot refreshField",
+      "setTimeout 16 from effects/soft-shadows/overlays.js",
+    ],
+  },
+  "target": {
+    "later": [
+      "add Chain to Node",
+    ],
+    "now": [
+      "renderFlags target refreshField",
+      "setTimeout 16 from effects/soft-shadows/overlays.js",
+    ],
+  },
+}
+`;
+
+exports[`listeners, teardown and tickers > the other light hooks > a light's placeable destroyed 1`] = `
+{
+  "directional": {
+    "later": [],
+    "now": [
+      "Volumetrics looks its lights over next frame",
+    ],
+  },
+  "elevated": {
+    "later": [],
+    "now": [
+      "Volumetrics looks its lights over next frame",
+    ],
+  },
+  "point": {
+    "later": [],
+    "now": [
+      "Volumetrics looks its lights over next frame",
+    ],
+  },
+  "spot": {
+    "later": [],
+    "now": [
+      "Volumetrics looks its lights over next frame",
+    ],
+  },
+  "target": {
+    "later": [],
+    "now": [
+      "Volumetrics looks its lights over next frame",
+    ],
+  },
+}
+`;
+
+exports[`listeners, teardown and tickers > the other light hooks > a target's drag copy moved, then dropped 1`] = `
+{
+  "dropped": {
+    "later": [
+      "destroy penumbra-bounce-simple",
+      "destroy penumbra-bounce-simple-see",
+      "add penumbra-bounce-simple to Node",
+      "add Companion to Node at 0",
+      "perception refreshVision",
+      "initializeLightSource spot",
+      "setTimeout 144 from bounce.js",
+      "add Chain to AmbientLight",
+      "perception refreshLighting,refreshVision",
+      "render to 384x320",
+    ],
+    "now": [
+      "setTimeout 0 from bounce.js",
+      "Volumetrics looks its lights over next frame",
+    ],
+  },
+  "moved": {
+    "later": [
+      "destroy penumbra-bounce-simple",
+      "destroy penumbra-bounce-simple-see",
+      "add penumbra-bounce-simple to Node",
+      "add Companion to Node at 0",
+      "perception refreshVision",
+      "add Chain to Node",
+      "render to 448x320",
+    ],
+    "now": [
+      "setTimeout 16 from effects/soft-shadows/overlays.js",
+      "add Chain to AmbientLight",
+      "initializeLightSource spot",
+      "setTimeout 0 from bounce.js",
+      "add Chain to AmbientLight",
+      "perception refreshLighting,refreshVision",
+      "Volumetrics looks its lights over next frame",
+    ],
+  },
+}
+`;
+
+exports[`listeners, teardown and tickers > tickers > a frame with nothing changed 1`] = `[]`;
+
+exports[`listeners, teardown and tickers > tickers > a light given a motion is rebuilt from the ticker until the motion goes 1`] = `
+{
+  "canvas": [
+    "volumes.js at 0 on the canvas ticker",
+    "effects/soft-shadows/mask.js at -24 on the canvas ticker",
+    "exposure.js at -24 on the canvas ticker",
+    "bounce.js at -24 on the canvas ticker",
+  ],
+  "withMotion": {
+    "canvas": [
+      "volumes.js at 0 on the canvas ticker",
+      "motion.js at 0 on the canvas ticker",
+      "effects/soft-shadows/mask.js at -24 on the canvas ticker",
+      "exposure.js at -24 on the canvas ticker",
+      "bounce.js at -24 on the canvas ticker",
+    ],
+    "heard": {
+      "later": [
+        "destroy penumbra-bounce-simple",
+        "destroy penumbra-bounce-simple-see",
+        "add penumbra-bounce-simple to Node",
+        "add Companion to Node at 0",
+        "perception refreshVision",
+        "initializeLightSource elevated",
+        "setTimeout 144 from bounce.js",
+        "perception refreshLighting,refreshVision",
+        "render to 448x448",
+        "setTimeout 100 from effects/soft-shadows/detection.js",
+        "setTimeout 112 from bounce.js",
+      ],
+      "now": [
+        "setTimeout 0 from bounce.js",
+        "setTimeout 0 from motion.js",
+        "Volumetrics looks its lights over next frame",
+      ],
+    },
+  },
+  "without": {
+    "later": [
+      "destroy penumbra-bounce-simple",
+      "destroy penumbra-bounce-simple-see",
+      "add penumbra-bounce-simple to Node",
+      "add Companion to Node at 0",
+      "perception refreshVision",
+    ],
+    "now": [
+      "setTimeout 0 from bounce.js",
+      "setTimeout 0 from motion.js",
+      "Volumetrics looks its lights over next frame",
+    ],
+  },
+}
+`;
+
+exports[`listeners, teardown and tickers > tickers > a light rebuilt at a new place: its mask is drawn in a frame, never while it is rebuilt 1`] = `
+{
+  "later": [
+    "destroy penumbra-bounce-simple",
+    "destroy penumbra-bounce-simple-see",
+    "add penumbra-bounce-simple to Node",
+    "add Companion to Node at 0",
+    "perception refreshVision",
+    "render to 448x448",
+  ],
+  "now": [
+    "initializeLightSource point",
+    "setTimeout 0 from bounce.js",
+  ],
+}
+`;
+
+exports[`listeners, teardown and tickers > tickers > a spotlight set sweeping and a directional light set orbiting each get a ticker callback, until they stop 1`] = `
+{
+  "canvas": [
+    "volumes.js at 0 on the canvas ticker",
+    "effects/soft-shadows/mask.js at -24 on the canvas ticker",
+    "exposure.js at -24 on the canvas ticker",
+    "bounce.js at -24 on the canvas ticker",
+  ],
+  "orbiting": {
+    "canvas": [
+      "volumes.js at 0 on the canvas ticker",
+      "directional.js at 0 on the canvas ticker",
+      "effects/soft-shadows/mask.js at -24 on the canvas ticker",
+      "exposure.js at -24 on the canvas ticker",
+      "bounce.js at -24 on the canvas ticker",
+    ],
+    "heard": {
+      "later": [
+        "destroy penumbra-bounce-simple",
+        "destroy penumbra-bounce-simple-see",
+        "add penumbra-bounce-simple to Node",
+        "add Companion to Node at 0",
+        "perception refreshVision",
+      ],
+      "now": [
+        "add Chain to AmbientLight",
+        "add Sprite to AmbientLight",
+        "setTimeout 0 from bounce.js",
+        "setTimeout 0 from motion.js",
+        "Volumetrics looks its lights over next frame",
+      ],
+    },
+  },
+  "stopped": [
+    {
+      "later": [
+        "destroy penumbra-bounce-simple",
+        "destroy penumbra-bounce-simple-see",
+        "add penumbra-bounce-simple to Node",
+        "add Companion to Node at 0",
+        "perception refreshVision",
+      ],
+      "now": [
+        "setTimeout 0 from bounce.js",
+        "setTimeout 0 from motion.js",
+        "Volumetrics looks its lights over next frame",
+      ],
+    },
+    {
+      "later": [
+        "destroy penumbra-bounce-simple",
+        "destroy penumbra-bounce-simple-see",
+        "add penumbra-bounce-simple to Node",
+        "add Companion to Node at 0",
+        "perception refreshVision",
+      ],
+      "now": [
+        "add Chain to AmbientLight",
+        "setTimeout 0 from bounce.js",
+        "setTimeout 0 from motion.js",
+        "Volumetrics looks its lights over next frame",
+      ],
+    },
+  ],
+  "sweeping": {
+    "canvas": [
+      "volumes.js at 0 on the canvas ticker",
+      "spot.js at 0 on the canvas ticker",
+      "effects/soft-shadows/mask.js at -24 on the canvas ticker",
+      "exposure.js at -24 on the canvas ticker",
+      "bounce.js at -24 on the canvas ticker",
+    ],
+    "heard": {
+      "later": [
+        "destroy penumbra-bounce-simple",
+        "destroy penumbra-bounce-simple-see",
+        "add penumbra-bounce-simple to Node",
+        "add Companion to Node at 0",
+        "perception refreshVision",
+        "initializeLightSource spot",
+        "setTimeout 144 from bounce.js",
+        "add Chain to AmbientLight",
+        "add Sprite to AmbientLight",
+        "perception refreshLighting,refreshVision",
+        "render to 320x384",
+        "setTimeout 100 from effects/soft-shadows/detection.js",
+        "setTimeout 112 from bounce.js",
+      ],
+      "now": [
+        "setTimeout 0 from bounce.js",
+        "setTimeout 0 from motion.js",
+        "Volumetrics looks its lights over next frame",
+      ],
+    },
+  },
+}
+`;
+
+exports[`listeners, teardown and tickers > tickers > the callbacks on each ticker once the canvas is drawn, in the order a frame runs them 1`] = `
+{
+  "canvas": [
+    "volumes.js at 0 on the canvas ticker",
+    "effects/soft-shadows/mask.js at -24 on the canvas ticker",
+    "exposure.js at -24 on the canvas ticker",
+    "bounce.js at -24 on the canvas ticker",
+  ],
+  "shared": [
+    "gobo.js at 25 on the shared ticker",
+    "light/control-icon.js at -24 on the shared ticker",
+  ],
+}
+`;
+
+exports[`listeners, teardown and tickers > tickers > the view panned: the masks that follow the view are fitted again 1`] = `
+{
+  "later": [
+    "render to 960x896",
+  ],
+  "now": [
+    "setTimeout 100 from effects/soft-shadows/mask.js",
+  ],
+}
+`;
+
+exports[`listeners, teardown and tickers > tickers > work asked for once runs in the next frame: a spotlight's overlay and re-aim, and Soft Shadows' Visualize 1`] = `
+{
+  "asked": [
+    "setTimeout 0 from motion.js",
+  ],
+  "frame": [
+    "initializeLightSource spot",
+    "setTimeout 0 from bounce.js",
+    "add Chain to AmbientLight",
+    "perception refreshLighting,refreshVision",
+  ],
+  "left": [],
+  "waiting": [
+    "effects/soft-shadows/overlays.js at 0 on the canvas ticker, once",
+    "spot.js at 0 on the canvas ticker, once",
+    "spot.js at 0 on the canvas ticker, once",
+  ],
+}
+`;
+
+exports[`listeners, teardown and tickers > tokens > a token created, drawn, deleted and its placeable destroyed 1`] = `
+[
+  {
+    "later": [],
+    "now": [
+      "Volumetrics places itself above the tokens next frame",
+    ],
+  },
+  {
+    "later": [],
+    "now": [
+      "Volumetrics places itself above the tokens next frame",
+    ],
+  },
+  {
+    "later": [],
+    "now": [],
+  },
+  {
+    "later": [],
+    "now": [],
+  },
+]
+`;
+
+exports[`listeners, teardown and tickers > tokens > a token moved, and its shadow settings changed 1`] = `
+[
+  {
+    "later": [],
+    "now": [],
+  },
+  {
+    "later": [
+      "destroy penumbra-bounce-simple",
+      "destroy penumbra-bounce-simple-see",
+      "add penumbra-bounce-simple to Node",
+      "add Companion to Node at 0",
+      "perception refreshVision",
+    ],
+    "now": [
+      "perception initializeLighting,refreshLighting,refreshVision",
+      "setTimeout 0 from bounce.js",
+    ],
+  },
+]
+`;
+
+exports[`listeners, teardown and tickers > tokens > a token refreshed: at a new position, in a new state, at a new size 1`] = `
+[
+  {
+    "later": [],
+    "now": [],
+  },
+  {
+    "later": [],
+    "now": [],
+  },
+  {
+    "later": [],
+    "now": [],
+  },
+]
+`;
+
+exports[`listeners, teardown and tickers > tokens > a token with a light, while token lights bounce: refreshed, moved, created, deleted 1`] = `
+{
+  "created": {
+    "later": [
+      "destroy penumbra-bounce-simple",
+      "destroy penumbra-bounce-simple-see",
+      "add penumbra-bounce-simple to Node",
+      "add Companion to Node at 0",
+      "perception refreshVision",
+    ],
+    "now": [
+      "setTimeout 0 from bounce.js",
+      "Volumetrics places itself above the tokens next frame",
+    ],
+  },
+  "deleted": {
+    "later": [
+      "destroy penumbra-bounce-simple",
+      "destroy penumbra-bounce-simple-see",
+      "add penumbra-bounce-simple to Node",
+      "add Companion to Node at 0",
+      "perception refreshVision",
+    ],
+    "now": [
+      "setTimeout 0 from bounce.js",
+    ],
+  },
+  "moved": {
+    "later": [
+      "destroy penumbra-bounce-simple",
+      "destroy penumbra-bounce-simple-see",
+      "add penumbra-bounce-simple to Node",
+      "add Companion to Node at 0",
+      "perception refreshVision",
+    ],
+    "now": [
+      "setTimeout 0 from bounce.js",
+    ],
+  },
+  "refreshed": {
+    "later": [
+      "destroy penumbra-bounce-simple",
+      "destroy penumbra-bounce-simple-see",
+      "add penumbra-bounce-simple to Node",
+      "add Companion to Node at 0",
+      "perception refreshVision",
+    ],
+    "now": [
+      "setTimeout 0 from bounce.js",
+    ],
+  },
+}
+`;
+
+exports[`listeners, teardown and tickers > walls > a wall created, changed and deleted 1`] = `
+[
+  {
+    "later": [
+      "destroy penumbra-bounce-simple",
+      "destroy penumbra-bounce-simple-see",
+      "add penumbra-bounce-simple to Node",
+      "add Companion to Node at 0",
+      "perception refreshVision",
+    ],
+    "now": [
+      "setTimeout 0 from bounce.js",
+    ],
+  },
+  {
+    "later": [
+      "destroy penumbra-bounce-simple",
+      "destroy penumbra-bounce-simple-see",
+      "add penumbra-bounce-simple to Node",
+      "add Companion to Node at 0",
+      "perception refreshVision",
+    ],
+    "now": [
+      "setTimeout 0 from bounce.js",
+    ],
+  },
+  {
+    "later": [
+      "destroy penumbra-bounce-simple",
+      "destroy penumbra-bounce-simple-see",
+      "add penumbra-bounce-simple to Node",
+      "add Companion to Node at 0",
+      "perception refreshVision",
+    ],
+    "now": [
+      "setTimeout 0 from bounce.js",
+    ],
+  },
+]
+`;
+
 exports[`the kinds > each layer's shader: the patches it carries 1`] = `
 {
   "directional": {

@@ -9,7 +9,9 @@ import { beforeAll, describe, expect, test } from "vitest";
 export function entryTests(mode = "on") {
   const OFF = mode === "off", LIBWRAPPER = mode === "libwrapper", BROKEN = mode === "broken";
 
-  const hooks = {};
+  const hooks = {}, listeners = {};
+  /** The file under scripts/ that is registering a hook listener. */
+  const registrant = () => /\/scripts\/([\w\-/.]+\.js)/.exec(new Error().stack.split("\n").slice(2).find(l => l.includes("/scripts/")) ?? "")?.[1] ?? "unknown";
   const registered = {}, keybindings = {}, warnings = [], errorsShown = [], errors = [], infos = [], lwRegistered = [];
   const stored = OFF ? { "penumbra.spot.enabled": false, "penumbra.directional.enabled": false, "penumbra.bounce.enabled": false } : {};
   const mod = { id: "penumbra", active: true, version: "test" };
@@ -20,7 +22,7 @@ export function entryTests(mode = "on") {
 
   beforeAll(async () => {
     globalThis.Hooks = {
-      on: (n, f) => { if (BROKEN && n === "penumbraDebug" && /refreshAllMarks/.test(String(f))) throw new Error("boom"); (hooks[n] ??= []).push(f); }, once: (n, f) => (hooks[n] ??= []).push(f),
+      on: (n, f) => { if (BROKEN && n === "penumbraDebug" && /refreshAllMarks/.test(String(f))) throw new Error("boom"); (hooks[n] ??= []).push(f); (listeners[n] ??= []).push(registrant()); }, once: (n, f) => (hooks[n] ??= []).push(f),
       callAll: async (n, ...a) => { for (const f of hooks[n] ?? []) await f(...a); }
     };
     globalThis.localStorage = { getItem: () => null, setItem() {} };
@@ -205,6 +207,15 @@ export function entryTests(mode = "on") {
       expect(k.editable.some(b => b.key === "ArrowUp" && b.modifiers?.[0] === "Alt")).toBe(true);
       expect(k.editable.some(b => b.modifiers?.includes("Shift"))).toBe(false);
       expect(k.onDown({})).toBe(false);
+    });
+    // docs/architecture.md, step 8: every listener for a light, token or wall change, for canvas teardown and for a
+    // drawn canvas, by the file that registers it, in the order Foundry calls them.
+    test("the files that listen for light, token and wall changes, in the order they are called", () => {
+      const watched = Object.keys(listeners).filter(n => /^(preUpdate|update|create|delete|draw|refresh|destroy|control)(AmbientLight|Token|Wall)$/.test(n)).sort();
+      expect(Object.fromEntries(watched.map(n => [n, listeners[n]]))).toMatchSnapshot();
+    });
+    test("the files that listen for canvas teardown and for a drawn canvas, in the order they are called", () => {
+      expect({ canvasTearDown: listeners.canvasTearDown ?? [], canvasReady: listeners.canvasReady ?? [] }).toMatchSnapshot();
     });
     test("light-sheet hooks: the panel and the Volumetrics tab", () => {
       expect(hooks.renderAmbientLightConfig).toHaveLength(2);

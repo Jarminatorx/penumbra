@@ -1,0 +1,118 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`settings and hooks > the files that listen for canvas teardown and for a drawn canvas, in the order they are called 1`] = `
+{
+  "canvasReady": [
+    "exposure.js",
+    "effects/soft-shadows/index.js",
+    "effects/soft-shadows/index.js",
+    "spot.js",
+    "volumes.js",
+    "bounce.js",
+    "bounce.js",
+    "motion.js",
+  ],
+  "canvasTearDown": [
+    "host/edge-clock.js",
+    "exposure.js",
+    "effects/soft-shadows/index.js",
+    "effects/soft-shadows/index.js",
+    "spot.js",
+    "spot.js",
+    "volumes.js",
+    "bounce.js",
+    "live.js",
+    "gobo.js",
+  ],
+}
+`;
+
+exports[`settings and hooks > the files that listen for light, token and wall changes, in the order they are called 1`] = `
+{
+  "controlAmbientLight": [
+    "effects/soft-shadows/overlays.js",
+    "effects/soft-shadows/index.js",
+  ],
+  "createAmbientLight": [
+    "spot.js",
+    "volumes.js",
+    "bounce.js",
+    "motion.js",
+  ],
+  "createToken": [
+    "volumes.js",
+    "bounce.js",
+  ],
+  "createWall": [
+    "host/edge-clock.js",
+  ],
+  "deleteAmbientLight": [
+    "effects/soft-shadows/index.js",
+    "spot.js",
+    "spot.js",
+    "volumes.js",
+    "bounce.js",
+    "motion.js",
+  ],
+  "deleteToken": [
+    "bounce.js",
+    "follow.js",
+  ],
+  "deleteWall": [
+    "host/edge-clock.js",
+  ],
+  "destroyAmbientLight": [
+    "spot.js",
+    "volumes.js",
+    "bounce.js",
+  ],
+  "destroyToken": [
+    "follow.js",
+  ],
+  "drawAmbientLight": [
+    "effects/soft-shadows/index.js",
+    "spot.js",
+    "light/control-icon.js",
+  ],
+  "drawToken": [
+    "volumes.js",
+  ],
+  "preUpdateAmbientLight": [
+    "spot.js",
+  ],
+  "refreshAmbientLight": [
+    "effects/soft-shadows/index.js",
+    "spot.js",
+    "volumes.js",
+    "light/control-icon.js",
+    "gobo-preview.js",
+    "light-config.js",
+    "light-config.js",
+  ],
+  "refreshToken": [
+    "effects/soft-shadows/index.js",
+    "bounce.js",
+    "follow.js",
+  ],
+  "updateAmbientLight": [
+    "effects/soft-shadows/index.js",
+    "spot.js",
+    "spot.js",
+    "volumes.js",
+    "bounce.js",
+    "motion.js",
+    "live.js",
+    "follow.js",
+    "gobo.js",
+    "light-config.js",
+  ],
+  "updateToken": [
+    "effects/soft-shadows/index.js",
+    "bounce.js",
+    "follow.js",
+  ],
+  "updateWall": [
+    "host/edge-clock.js",
+  ],
+}
+`;
