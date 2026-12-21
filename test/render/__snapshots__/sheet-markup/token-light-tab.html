@@ -1,0 +1,43 @@
+<form>
+<section class="tab" data-tab="light">
+<fieldset class="pn-section pn-soft-shadows" data-pn-key="pn:shadows">
+    <legend data-pn-collapse="pn:shadows">
+<i class="fa-solid fa-chevron-down pn-chev">
+</i>
+<i class="fa-solid fa-circle-half-stroke pn-icon">
+</i>Legend</legend>
+    <div class="pn-grid">
+      <div class="pn-row ">
+      <span class="pn-label">Mode<i class="fa-regular fa-circle-question pn-help" data-tooltip="ModeHint">
+</i>
+</span>
+      <select class="pn-span" name="flags.penumbra.shadows.mode">
+<option value="default">On</option>
+<option value="off" selected="">Off</option>
+</select>
+    </div>
+      <div class="pn-row pn-needs-on pn-na">
+      <span class="pn-label">Size<i class="fa-regular fa-circle-question pn-help" data-tooltip="SizeHint">
+</i>
+</span>
+      <div class="pn-slide">
+        <input type="range" class="pn-slider" tabindex="-1" value="1.5" min="0" max="8" step="0.05" data-pn-for="flags.penumbra.shadows.bulb">
+        <input type="number" class="pn-slide-num" name="flags.penumbra.shadows.bulb" value="1.5" step="any" data-pn-step="0.05" placeholder="0.5">
+        <span class="pn-unit">SizeUnit</span>
+      </div>
+    </div>
+      <div class="pn-row pn-tint-row">
+      <span class="pn-label">Tint<i class="fa-regular fa-circle-question pn-help" data-tooltip="TintHint">
+</i>
+</span>
+      <input type="text" name="flags.penumbra.shadows.tint" value="#112233" placeholder="TintNone">
+    </div>
+    </div>
+    <p class="pn-note pn-cone-note" hidden="">
+<i class="fa-solid fa-circle-info">
+</i>ConeNote</p>
+</fieldset>
+</section>
+<footer>
+</footer>
+</form>

@@ -1,0 +1,17 @@
+name
+x
+y
+elevation
+walls
+config.dim
+config.bright
+config.angle
+rotation
+config.color
+config.alpha
+config.attenuation
+config.luminosity
+levels
+config.negative
+config.animation.type
+config.animation.speed

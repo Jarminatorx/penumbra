@@ -1,0 +1,312 @@
+<div>
+<div class="pn-sub pn-gobo-imagesub" data-pn-key="pn:gobo:image">
+        <div class="pn-sub-head">
+<span class="pn-sub-title">Image</span>
+</div>
+        <div class="pn-grid">
+<div class="pn-row pn-gobo-image">
+      <span class="pn-label">Image<i class="fa-regular fa-circle-question pn-help" data-tooltip="ImageHint">
+</i>
+</span>
+      <select class="pn-span" name="flags.penumbra.gobo.image">
+<option value="none" selected="">None</option>
+<option value="stained">Stained</option>
+<option value="window">Window</option>
+<option value="leaves">Leaves</option>
+<option value="dots">Dots</option>
+<option value="grid">Grid</option>
+<option value="custom">Custom</option>
+</select>
+    </div>
+      <div class="pn-row pn-gobo-custom pn-row-sub">
+      <span class="pn-label">Path<i class="fa-regular fa-circle-question pn-help" data-tooltip="PathHint">
+</i>
+</span>
+      <div class="pn-gobo-path" style="display:flex;gap:4px;align-items:center;width:100%">
+    <input type="text" name="flags.penumbra.gobo.path" value="" placeholder="PathPlaceholder" style="flex:1">
+    <button type="button" class="pn-gobo-browse" data-tooltip="Browse" style="flex:0 0 auto;width:28px">
+<i class="fas fa-file-import">
+</i>
+</button>
+</div>
+    </div>
+<div class="pn-row ">
+      <span class="pn-label">Blur<i class="fa-regular fa-circle-question pn-help" data-tooltip="BlurHint">
+</i>
+</span>
+      <div class="pn-slide">
+        <input type="range" class="pn-slider" tabindex="-1" value="0" min="0" max="1" step="0.05" data-pn-for="flags.penumbra.gobo.blur">
+        <input type="number" class="pn-slide-num" name="flags.penumbra.gobo.blur" value="0" step="any" data-pn-step="0.05">
+        <span class="pn-unit">
+</span>
+      </div>
+    </div>
+      <div class="pn-row ">
+      <span class="pn-label">BulbBlur<i class="fa-regular fa-circle-question pn-help" data-tooltip="BulbBlurHint">
+</i>
+</span>
+      <div class="pn-slide">
+        <input type="range" class="pn-slider" tabindex="-1" value="1" min="0" max="4" step="0.1" data-pn-for="flags.penumbra.gobo.bulbBlur">
+        <input type="number" class="pn-slide-num" name="flags.penumbra.gobo.bulbBlur" value="1" step="any" data-pn-step="0.1">
+        <span class="pn-unit">×</span>
+      </div>
+    </div>
+      <div class="pn-row ">
+      <span class="pn-label">CoreOffset<i class="fa-regular fa-circle-question pn-help" data-tooltip="CoreOffsetHint">
+</i>
+</span>
+      <div class="pn-slide">
+        <input type="range" class="pn-slider" tabindex="-1" value="0" min="-50" max="50" step="1" data-pn-for="flags.penumbra.gobo.coreOffset">
+        <input type="number" class="pn-slide-num" name="flags.penumbra.gobo.coreOffset" value="0" step="any" data-pn-step="1">
+        <span class="pn-unit">ft</span>
+      </div>
+    </div>
+      <div class="pn-row ">
+      <span class="pn-label">Brightness<i class="fa-regular fa-circle-question pn-help" data-tooltip="BrightnessHint">
+</i>
+</span>
+      <div class="pn-slide">
+        <input type="range" class="pn-slider" tabindex="-1" value="1" min="0" max="4" step="0.05" data-pn-for="flags.penumbra.gobo.gain">
+        <input type="number" class="pn-slide-num" name="flags.penumbra.gobo.gain" value="1" step="any" data-pn-step="0.05">
+        <span class="pn-unit">
+</span>
+      </div>
+    </div>
+      <div class="pn-row ">
+      <span class="pn-label">Strength<i class="fa-regular fa-circle-question pn-help" data-tooltip="StrengthHint">
+</i>
+</span>
+      <div class="pn-slide">
+        <input type="range" class="pn-slider" tabindex="-1" value="1" min="0" max="1" step="0.05" data-pn-for="flags.penumbra.gobo.strength">
+        <input type="number" class="pn-slide-num" name="flags.penumbra.gobo.strength" value="1" step="any" data-pn-step="0.05">
+        <span class="pn-unit">
+</span>
+      </div>
+    </div>
+</div>
+      </div>
+<div class="pn-sub pn-gobo-place" data-pn-key="pn:gobo:place">
+        <div class="pn-sub-head">
+<span class="pn-sub-title">Placement</span>
+</div>
+        <div class="pn-grid">
+      
+      <div class="pn-row pn-place-fit">
+      <span class="pn-label">fit<i class="fa-regular fa-circle-question pn-help" data-tooltip="fitHint">
+</i>
+</span>
+      <select class="pn-span" name="flags.penumbra.gobo.fit">
+<option value="stretch" selected="">fit_stretch</option>
+<option value="fit">fit_fit</option>
+<option value="cover">fit_cover</option>
+</select>
+    </div>
+<div class="pn-row pn-place-tile">
+      <span class="pn-label">tile<i class="fa-regular fa-circle-question pn-help" data-tooltip="tileHint">
+</i>
+</span>
+      <select class="pn-span" name="flags.penumbra.gobo.tile">
+<option value="off" selected="">tile_off</option>
+<option value="repeat">tile_repeat</option>
+<option value="mirror">tile_mirror</option>
+</select>
+    </div>
+<div class="pn-row pn-place-scale">
+      <span class="pn-label">scale<i class="fa-regular fa-circle-question pn-help" data-tooltip="ScaleHintSpot">
+</i>
+</span>
+      <div class="pn-pair">
+<span class="pn-axis">X</span>
+<input type="number" name="flags.penumbra.gobo.scaleX" value="" step="any" data-pn-step="0.05" placeholder="1">
+<span class="pn-axis">Y</span>
+<input type="number" name="flags.penumbra.gobo.scaleY" value="" step="any" data-pn-step="0.05" placeholder="1">
+<button type="button" class="pn-link" data-pn-link="flags.penumbra.gobo.scaleX|flags.penumbra.gobo.scaleY" aria-pressed="true" data-tooltip="linkScale" aria-label="linkScale">
+<i class="fa-solid fa-link">
+</i>
+</button>
+</div>
+    </div>
+<div class="pn-row pn-place-offset">
+      <span class="pn-label">offset<i class="fa-regular fa-circle-question pn-help" data-tooltip="offsetHint">
+</i>
+</span>
+      <div class="pn-pair">
+<span class="pn-axis">X</span>
+<input type="number" name="flags.penumbra.gobo.offsetX" value="0" step="any" data-pn-step="0.05" placeholder="0">
+<span class="pn-axis">Y</span>
+<input type="number" name="flags.penumbra.gobo.offsetY" value="0" step="any" data-pn-step="0.05" placeholder="0">
+</div>
+    </div>
+<div class="pn-row pn-place-rotation">
+      <span class="pn-label">rotation<i class="fa-regular fa-circle-question pn-help" data-tooltip="rotationHint">
+</i>
+</span>
+      <div class="pn-slide">
+        <input type="range" class="pn-slider" tabindex="-1" value="0" min="-180" max="180" step="1" data-pn-for="flags.penumbra.gobo.rotation">
+        <input type="number" class="pn-slide-num" name="flags.penumbra.gobo.rotation" value="0" step="any" data-pn-step="1" placeholder="0">
+        <span class="pn-unit">°</span>
+      </div>
+    </div>
+</div>
+      </div>
+<div class="pn-sub pn-gobo-motion" data-pn-key="pn:gobo:motion">
+        <div class="pn-sub-head">
+<span class="pn-sub-title">Motion</span>
+<i class="fa-regular fa-circle-question pn-help" data-tooltip="MotionHint">
+</i>
+</div>
+        <div class="pn-grid">
+<div class="pn-row pn-fx-spin">
+      <span class="pn-label">spin<i class="fa-regular fa-circle-question pn-help" data-tooltip="spinHint">
+</i>
+</span>
+      <div class="pn-wslide" data-pn-weighted="{&quot;min&quot;:-360,&quot;max&quot;:360,&quot;step&quot;:1,&quot;units&quot;:&quot;°/s&quot;,&quot;placeholder&quot;:0,&quot;curve&quot;:{&quot;mid&quot;:30,&quot;symmetric&quot;:true}}">
+        <input type="range" class="pn-wslider" tabindex="-1" min="0" max="1" step="0.001" value="0">
+        <input type="text" inputmode="decimal" class="pn-wbox" value="">
+        <input type="number" class="pn-wvalue" name="flags.penumbra.gobo.spin" value="0" step="any" hidden="">
+        <span class="pn-unit">°/s</span>
+      </div>
+    </div>
+<div class="pn-row pn-fx-drift" data-pn-types="repeat,mirror">
+      <span class="pn-label">drift<i class="fa-regular fa-circle-question pn-help" data-tooltip="driftHint">
+</i>
+</span>
+      <div class="pn-wslide" data-pn-weighted="{&quot;min&quot;:-10,&quot;max&quot;:10,&quot;step&quot;:0.05,&quot;units&quot;:&quot;sq/s&quot;,&quot;placeholder&quot;:0,&quot;curve&quot;:{&quot;mid&quot;:1,&quot;symmetric&quot;:true}}">
+        <input type="range" class="pn-wslider" tabindex="-1" min="0" max="1" step="0.001" value="0">
+        <input type="text" inputmode="decimal" class="pn-wbox" value="">
+        <input type="number" class="pn-wvalue" name="flags.penumbra.gobo.drift" value="0" step="any" hidden="">
+        <span class="pn-unit">sq/s</span>
+      </div>
+    </div>
+<div class="pn-row pn-fx-driftAngle pn-row-sub" data-pn-types="repeat,mirror" data-pn-needs="flags.penumbra.gobo.drift">
+      <span class="pn-label">driftAngle<i class="fa-regular fa-circle-question pn-help" data-tooltip="driftAngleHint">
+</i>
+</span>
+      <div class="pn-slide">
+        <input type="range" class="pn-slider" tabindex="-1" value="0" min="0" max="360" step="5" data-pn-for="flags.penumbra.gobo.driftAngle">
+        <input type="number" class="pn-slide-num" name="flags.penumbra.gobo.driftAngle" value="0" step="any" data-pn-step="5" placeholder="0">
+        <span class="pn-unit">°</span>
+      </div>
+    </div>
+<div class="pn-row pn-fx-pulse">
+      <span class="pn-label">pulse<i class="fa-regular fa-circle-question pn-help" data-tooltip="pulseHint">
+</i>
+</span>
+      <div class="pn-wslide" data-pn-weighted="{&quot;min&quot;:0,&quot;max&quot;:2,&quot;step&quot;:0.01,&quot;units&quot;:&quot;&quot;,&quot;placeholder&quot;:0,&quot;curve&quot;:{&quot;mid&quot;:0.5,&quot;symmetric&quot;:false}}">
+        <input type="range" class="pn-wslider" tabindex="-1" min="0" max="1" step="0.001" value="0">
+        <input type="text" inputmode="decimal" class="pn-wbox" value="">
+        <input type="number" class="pn-wvalue" name="flags.penumbra.gobo.pulse" value="" step="any" hidden="">
+        <span class="pn-unit">
+</span>
+      </div>
+    </div>
+<div class="pn-row pn-fx-pulseSpeed pn-row-sub" data-pn-needs="flags.penumbra.gobo.pulse">
+      <span class="pn-label">pulseSpeed<i class="fa-regular fa-circle-question pn-help" data-tooltip="pulseSpeedHint">
+</i>
+</span>
+      <div class="pn-wslide" data-pn-weighted="{&quot;min&quot;:0.05,&quot;max&quot;:4,&quot;step&quot;:0.05,&quot;units&quot;:&quot;/s&quot;,&quot;placeholder&quot;:0.5,&quot;curve&quot;:{&quot;mid&quot;:0.5,&quot;symmetric&quot;:false}}">
+        <input type="range" class="pn-wslider" tabindex="-1" min="0" max="1" step="0.001" value="0">
+        <input type="text" inputmode="decimal" class="pn-wbox" value="">
+        <input type="number" class="pn-wvalue" name="flags.penumbra.gobo.pulseSpeed" value="" step="any" hidden="">
+        <span class="pn-unit">/s</span>
+      </div>
+    </div>
+<div class="pn-row pn-fx-pulseShape pn-row-sub" data-pn-needs="flags.penumbra.gobo.pulse">
+      <span class="pn-label">pulseShape<i class="fa-regular fa-circle-question pn-help" data-tooltip="pulseShapeHint">
+</i>
+</span>
+      <select class="pn-span" name="flags.penumbra.gobo.pulseShape">
+<option value="sine" selected="">pulseShape_sine</option>
+<option value="beat">pulseShape_beat</option>
+</select>
+    </div>
+<div class="pn-row pn-fx-swirl">
+      <span class="pn-label">swirl<i class="fa-regular fa-circle-question pn-help" data-tooltip="swirlHint">
+</i>
+</span>
+      <div class="pn-wslide" data-pn-weighted="{&quot;min&quot;:-720,&quot;max&quot;:720,&quot;step&quot;:5,&quot;units&quot;:&quot;°&quot;,&quot;placeholder&quot;:0,&quot;curve&quot;:{&quot;mid&quot;:120,&quot;symmetric&quot;:true}}">
+        <input type="range" class="pn-wslider" tabindex="-1" min="0" max="1" step="0.001" value="0">
+        <input type="text" inputmode="decimal" class="pn-wbox" value="">
+        <input type="number" class="pn-wvalue" name="flags.penumbra.gobo.swirl" value="" step="any" hidden="">
+        <span class="pn-unit">°</span>
+      </div>
+    </div>
+<div class="pn-row pn-fx-swirlRadius pn-row-sub" data-pn-needs="flags.penumbra.gobo.swirl">
+      <span class="pn-label">swirlRadius<i class="fa-regular fa-circle-question pn-help" data-tooltip="swirlRadiusHint">
+</i>
+</span>
+      <div class="pn-wslide" data-pn-weighted="{&quot;min&quot;:0.05,&quot;max&quot;:10,&quot;step&quot;:0.05,&quot;units&quot;:&quot;×&quot;,&quot;placeholder&quot;:0.8,&quot;curve&quot;:{&quot;mid&quot;:1,&quot;symmetric&quot;:false}}">
+        <input type="range" class="pn-wslider" tabindex="-1" min="0" max="1" step="0.001" value="0">
+        <input type="text" inputmode="decimal" class="pn-wbox" value="">
+        <input type="number" class="pn-wvalue" name="flags.penumbra.gobo.swirlRadius" value="" step="any" hidden="">
+        <span class="pn-unit">×</span>
+      </div>
+    </div>
+<div class="pn-row pn-fx-swirlSpeed pn-row-sub" data-pn-needs="flags.penumbra.gobo.swirl">
+      <span class="pn-label">swirlSpeed<i class="fa-regular fa-circle-question pn-help" data-tooltip="swirlSpeedHint">
+</i>
+</span>
+      <div class="pn-wslide" data-pn-weighted="{&quot;min&quot;:-360,&quot;max&quot;:360,&quot;step&quot;:1,&quot;units&quot;:&quot;°/s&quot;,&quot;placeholder&quot;:0,&quot;curve&quot;:{&quot;mid&quot;:30,&quot;symmetric&quot;:true}}">
+        <input type="range" class="pn-wslider" tabindex="-1" min="0" max="1" step="0.001" value="0">
+        <input type="text" inputmode="decimal" class="pn-wbox" value="">
+        <input type="number" class="pn-wvalue" name="flags.penumbra.gobo.swirlSpeed" value="" step="any" hidden="">
+        <span class="pn-unit">°/s</span>
+      </div>
+    </div>
+<div class="pn-row pn-fx-ripple">
+      <span class="pn-label">ripple<i class="fa-regular fa-circle-question pn-help" data-tooltip="rippleHint">
+</i>
+</span>
+      <div class="pn-slide">
+        <input type="range" class="pn-slider" tabindex="-1" value="0" min="0" max="1" step="0.05" data-pn-for="flags.penumbra.gobo.ripple">
+        <input type="number" class="pn-slide-num" name="flags.penumbra.gobo.ripple" value="" step="any" data-pn-step="0.05" placeholder="0">
+        <span class="pn-unit">
+</span>
+      </div>
+    </div>
+<div class="pn-row pn-fx-rippleSize pn-row-sub" data-pn-needs="flags.penumbra.gobo.ripple">
+      <span class="pn-label">rippleSize<i class="fa-regular fa-circle-question pn-help" data-tooltip="rippleSizeHint">
+</i>
+</span>
+      <div class="pn-wslide" data-pn-weighted="{&quot;min&quot;:0.1,&quot;max&quot;:10,&quot;step&quot;:0.1,&quot;units&quot;:&quot;sq&quot;,&quot;placeholder&quot;:1,&quot;curve&quot;:{&quot;mid&quot;:1,&quot;symmetric&quot;:false}}">
+        <input type="range" class="pn-wslider" tabindex="-1" min="0" max="1" step="0.001" value="0">
+        <input type="text" inputmode="decimal" class="pn-wbox" value="">
+        <input type="number" class="pn-wvalue" name="flags.penumbra.gobo.rippleSize" value="" step="any" hidden="">
+        <span class="pn-unit">sq</span>
+      </div>
+    </div>
+<div class="pn-row pn-fx-rippleSpeed pn-row-sub" data-pn-needs="flags.penumbra.gobo.ripple">
+      <span class="pn-label">rippleSpeed<i class="fa-regular fa-circle-question pn-help" data-tooltip="rippleSpeedHint">
+</i>
+</span>
+      <div class="pn-slide">
+        <input type="range" class="pn-slider" tabindex="-1" value="0.12" min="0" max="2" step="0.01" data-pn-for="flags.penumbra.gobo.rippleSpeed">
+        <input type="number" class="pn-slide-num" name="flags.penumbra.gobo.rippleSpeed" value="" step="any" data-pn-step="0.01" placeholder="0.12">
+        <span class="pn-unit">/s</span>
+      </div>
+    </div>
+<div class="pn-row pn-fx-rippleAngle pn-row-sub" data-pn-needs="flags.penumbra.gobo.ripple">
+      <span class="pn-label">rippleAngle<i class="fa-regular fa-circle-question pn-help" data-tooltip="rippleAngleHint">
+</i>
+</span>
+      <div class="pn-wslide" data-pn-weighted="{&quot;min&quot;:0,&quot;max&quot;:360,&quot;step&quot;:5,&quot;units&quot;:&quot;°&quot;,&quot;end&quot;:{&quot;at&quot;:&quot;max&quot;,&quot;value&quot;:null,&quot;label&quot;:&quot;rippleAngle_none&quot;}}">
+        <input type="range" class="pn-wslider" tabindex="-1" min="0" max="1" step="0.001" value="0">
+        <input type="text" inputmode="decimal" class="pn-wbox" value="">
+        <input type="number" class="pn-wvalue" name="flags.penumbra.gobo.rippleAngle" value="" step="any" hidden="">
+        <span class="pn-unit">°</span>
+      </div>
+    </div>
+<div class="pn-row pn-fx-rippleTint pn-row-sub" data-pn-needs="flags.penumbra.gobo.ripple">
+      <span class="pn-label">rippleTint<i class="fa-regular fa-circle-question pn-help" data-tooltip="rippleTintHint">
+</i>
+</span>
+      <div class="pn-slide">
+        <input type="range" class="pn-slider" tabindex="-1" value="1" min="0" max="2" step="0.05" data-pn-for="flags.penumbra.gobo.rippleTint">
+        <input type="number" class="pn-slide-num" name="flags.penumbra.gobo.rippleTint" value="" step="any" data-pn-step="0.05" placeholder="1">
+        <span class="pn-unit">
+</span>
+      </div>
+    </div>
+</div>
+      </div>
+</div>

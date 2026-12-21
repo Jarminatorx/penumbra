@@ -1,0 +1,7 @@
+environment.darknessLevel
+flags.penumbra.bounce.directional
+flags.penumbra.bounce.spot
+flags.penumbra.bounce.point
+flags.penumbra.bounce.tokens
+flags.penumbra.bounce.strength
+flags.penumbra.bounce.spread
