@@ -1,5 +1,6 @@
 import * as geo from "./bounce-geometry.js";
 import { LINE_REACH, SIMPLE } from "./bounce-simple.js";
+import { meshVert } from "./glsl.js";
 import { errorOnce } from "./report.js";
 
 /** Triangles of a set of polygons, kept with it (0.51.9: an area with thousands of holes, cut again per light per plan, was slow). */
@@ -102,28 +103,10 @@ export function easeLifts(shown, dt) {
   return moved;
 }
 
-export const SIMPLE_VERT = `
-precision highp float;
-attribute vec2 aVertexPosition;
-attribute vec3 aTint;
-attribute float aLift;
-attribute vec4 aFade;
-attribute vec4 aFlags;
-attribute vec4 aOwn;
-attribute float aCap;
-uniform mat3 projectionMatrix;
-uniform mat3 translationMatrix;
-varying vec2 vWorld;
-varying vec3 vTint;
-varying float vLift;
-varying vec4 vFade;
-varying vec4 vFlags;
-varying vec4 vOwn;
-varying float vCap;
-void main() {
-  vWorld = aVertexPosition; vTint = aTint; vLift = aLift; vFade = aFade; vFlags = aFlags; vOwn = aOwn; vCap = aCap;
-  gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0);
-}`;
+export const SIMPLE_VERT = meshVert([
+  ["vec3", "aTint", "vTint"], ["float", "aLift", "vLift"], ["vec4", "aFade", "vFade"],
+  ["vec4", "aFlags", "vFlags"], ["vec4", "aOwn", "vOwn"], ["float", "aCap", "vCap"],
+]);
 
 export const SIMPLE_FRAG = `
 precision highp float;

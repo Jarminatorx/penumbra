@@ -1,3 +1,4 @@
+import { meshVert } from "../../core/glsl.js";
 import { MODULE_ID } from "../../core/ids.js";
 import { errorOnce } from "../../core/report.js";
 import { wrapPath } from "../../host/wrap.js";
@@ -20,16 +21,7 @@ import { KEY, logOnce } from "./state.js";
  * Foundry's vision (and when a light's mask is drawn again).
  */
 export const softVision = { box: null, meshes: new Map(), programs: new Map() };
-const SOFT_VISION_VERT = `
-precision highp float;
-attribute vec2 aVertexPosition;
-uniform mat3 projectionMatrix;
-uniform mat3 translationMatrix;
-varying vec2 vWorld;
-void main() {
-  vWorld = aVertexPosition;
-  gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0);
-}`;
+const SOFT_VISION_VERT = meshVert();
 const SOFT_VISION_FRAG = potential => `
 precision highp float;
 varying vec2 vWorld;
@@ -179,17 +171,7 @@ export function syncSoftVision(vision = canvas?.visibility?.vision) {
  * vision: each token standing in a softened directional light's low-wall shadow (its middle on the floor) whose eye
  * is above it there, within that light's reach. Foundry's line of sight still applies (the sight mask).
  */
-const REVEAL_VERT = `
-precision highp float;
-attribute vec2 aVertexPosition;
-attribute vec2 aTextureCoord;
-uniform mat3 projectionMatrix;
-uniform mat3 translationMatrix;
-varying vec2 vUv;
-void main() {
-  vUv = aTextureCoord;
-  gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0);
-}`;
+const REVEAL_VERT = meshVert([["vec2", "aTextureCoord", "vUv"]], { world: false });
 // Seen as much as the token's picture is solid (its alpha), so the token is cut out by its own shape (0.52.9).
 const REVEAL_FRAG = `
 precision mediump float;

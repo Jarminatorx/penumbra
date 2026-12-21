@@ -22,6 +22,7 @@ import { everyFrame } from "./host/schedule.js";
 const SMALL = 0.5;          // the sum's size, × the screen's (it's smooth: light falloff and soft shadows)
 const BYTE_SCALE = 1 / 8;   // without float targets the sum is kept ÷ 8 (levels up to 8)
 
+// Its own vertex shader, apart from meshVert: vUv is the vertex's place on the screen, taken between the two matrices.
 const VERT = `precision highp float;
 attribute vec2 aVertexPosition;
 uniform mat3 projectionMatrix;

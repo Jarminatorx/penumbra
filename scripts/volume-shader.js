@@ -31,22 +31,11 @@
  */
 
 import { goboGlsl, GOBO_UNIFORMS } from "./projection.js";
+import { meshVert } from "./core/glsl.js";
 import { MASK_DECODE_GLSL } from "./core/soft-geometry.js";
 
-export const VERTEX = `
-precision highp float;
-attribute vec2 aVertexPosition;
-attribute float aDepthValue;   // 0 at a soft edge, 1 inside it, as in Foundry's own light meshes
-uniform mat3 translationMatrix;
-uniform mat3 projectionMatrix;
-varying vec2 vWorld;
-varying float vDepth;
-void main() {
-  vWorld = aVertexPosition;
-  vDepth = aDepthValue;
-  gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0);
-}
-`;
+// aDepthValue: 0 at a soft edge, 1 inside it, as in Foundry's own light meshes.
+export const VERTEX = meshVert([["float", "aDepthValue", "vDepth"]]);
 
 /**
  * The fragment shader for one part and quality: `part` "soft" (rays, mist,
