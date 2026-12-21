@@ -122,7 +122,7 @@ export function openPerfPanel(sources) {
     static DEFAULT_OPTIONS = {
       id: `${MODULE_ID}-perf`, classes: ["penumbra-perf"],
       window: { title: "PENUMBRA.Perf.Title", icon: "fa-solid fa-gauge-high", resizable: true },
-      position: { width: 360, height: "auto" },
+      position: { width: 420, height: "auto" },
       actions: { copy() { game.clipboard.copyPlainText(JSON.stringify(this.reading, null, 2)); ui.notifications.info(L("Copied")); } }
     };
 
