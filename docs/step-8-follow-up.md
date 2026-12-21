@@ -34,7 +34,7 @@ None is unified. Each ruled as drift gets its own commit with the test change th
 
 ## Open questions
 
-15. **Texture memory of zoom-following masks.** A 1,200 px lamp's mask goes from 1.6 MB to 14.7 MB at 2× zoom, twice that with its static copy. A lamp out of view keeps the fine mask until it is in view at another zoom. If memory matters on a weak GPU, lower the floor from 0.25 scene px a texel or release the masks of lamps out of view. I have no measurement on such a machine.
+15. **Texture memory of the masks.** Settled in part on 2026-12-21: density is set on screen, so memory follows what is in view (12 MB at 0.45×, 29 MB at 1×, 64 MB at 2× in the check scene). Still open: a ceiling for scenes with many overlapping lamps; the static copy each lamp keeps, which doubles its cost; a two-channel mask format, which would halve it.
 16. **Nobody has looked at the zoom-following mask by eye in a live browser.** The check is a screenshot of the headless Foundry at 2×. The step 6 check scene's "Forty lamps" check is the place to look while zooming.
 17. **`later` and a hidden window.** Delayed work waits for a frame, and a hidden tab draws none. A Bounce plan asked for while the tab is hidden runs when it shows. A timer would have run it within a second. I see no case where that matters; say if a GM's hidden tab must keep planning.
 18. **The test world has Soft Shadows switched off.** `softShadows.enabled` was false in `foundry-test`'s world before this session; a guided test's step leaves it so. `frame-cost.spec.js` switches every feature on and restores what it found. `smoke.spec.js` and `check-scene.spec.js` run with it off.

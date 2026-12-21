@@ -71,11 +71,13 @@ test('frame cost in the hall of 40 lamps with mist: at rest, panning and zooming
       }
     } finally { ticker.start(); }
     const masks = soft.perf().masks, seconds = (performance.now() - began) / 1000;
+    const held = soft.perfReading().masks;
     times.sort((a, b) => a - b);
     const round = (ms) => Math.round(ms * 100) / 100;
     return {
       mean: round(times.reduce((sum, ms) => sum + ms, 0) / times.length), median: round(times[times.length >> 1]), p95: round(times[Math.floor(times.length * 0.95)]),
-      maskDraws: Math.round(masks.drawnPerSec * seconds), maskDrawsDeferred: Math.round(masks.deferredPerSec * seconds)
+      maskDraws: Math.round(masks.drawnPerSec * seconds), maskDrawsDeferred: Math.round(masks.deferredPerSec * seconds),
+      maskMB: Math.round(held.bytes / 2 ** 20 * 10) / 10, largestMask: held.largest
     };
   }, [FRAMES, HALL, move]);
 

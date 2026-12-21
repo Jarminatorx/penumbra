@@ -31,27 +31,31 @@ export function softSpec(source) {
     x, y, radius: r, range: r,
     bulb: Math.min(cfg.size * canvas.dimensions.size, 0.95 * r),
     heights: lightHeights(source),
-    rect: [x - r, y - r, 2 * r, 2 * r], maxTexels: maskMaxTexels(), texel: zoomTexel(),
+    rect: [x - r, y - r, 2 * r, 2 * r], maxTexels: maskMaxTexels(),
     lit: null, detect: "reach", hull: false, skipBounds: false
   };
   const kindSpec = describeLight(source).softSpec;
-  if (!kindSpec) return base;
-  const spec = { ...base, ...kindSpec(base, cfg) };
+  const spec = kindSpec ? { ...base, ...kindSpec(base, cfg) } : base;
   // A mask that follows the view takes its density from maxTexels.
-  return spec.followView ? fitToView({ ...spec, texel: quality().maskTexel ?? 1 }) : spec;
+  return spec.followView ? fitToView({ ...spec, texel: quality().maskTexel ?? 1 }) : { ...spec, texel: zoomTexel(spec.rect) };
 }
 
-/** A mask's texel in scene px at the present zoom: a screen pixel, and never coarser than the quality's maskTexel. */
-function zoomTexel() {
-  const coarsest = quality().maskTexel ?? 1, v = viewRect(0);
-  return v ? Math.min(coarsest, Math.max(MIN_TEXEL, 1 / v.density)) : coarsest;
+/*
+ * A mask's texel in scene px. The quality's maskTexel is its size on screen (in CSS px, so a dense display costs no
+ * more), which holds texture memory to what the screen shows at any zoom. A mask out of view is never finer than at
+ * zoom 1: zoomed in, only the lamps on screen pay for the detail.
+ */
+const MAX_TEXEL = 8;
+function zoomTexel(rect) {
+  const base = quality().maskTexel ?? 1, v = viewRect(VIEW_MARGIN);
+  if (!v) return base;
+  const onScreen = Math.min(MAX_TEXEL, Math.max(MIN_TEXEL, base / v.zoom));
+  return intersect(rect, v) ? onScreen : Math.max(base, onScreen);
 }
 
-/** Whether a mask in view was drawn for a zoom that differs from the present one by more than ZOOM_SLACK. */
+/** Whether a mask's texel is more than ZOOM_SLACK from the one the present view asks of it. */
 export function texelStale(spec) {
-  const v = viewRect(0);
-  if (!v || !intersect(spec.rect, v)) return false;
-  const ratio = zoomTexel() / spec.texel;
+  const ratio = zoomTexel(spec.rect) / spec.texel;
   return ratio > ZOOM_SLACK || ratio < 1 / ZOOM_SLACK;
 }
 

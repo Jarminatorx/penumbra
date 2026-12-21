@@ -1611,31 +1611,31 @@ exports[`listeners, teardown and tickers > tickers > the view panned: the masks 
 }
 `;
 
-exports[`listeners, teardown and tickers > tickers > the view zoomed: a lamp in view gets a mask at the screen's density, capped, and a lamp out of view keeps its own 1`] = `
+exports[`listeners, teardown and tickers > tickers > the view zoomed: a lamp in view gets a mask at the screen's density, in and out, capped; out of view it falls back to its density at zoom 1 1`] = `
 {
   "afterSlight": {
-    "side": 832,
-    "texel": 1,
+    "side": 448,
+    "texel": 2,
   },
   "atRest": {
-    "side": 832,
-    "texel": 1,
+    "side": 448,
+    "texel": 2,
   },
   "away": {
-    "side": 1280,
-    "texel": 0.625,
+    "side": 448,
+    "texel": 2,
   },
   "fine": {
-    "side": 1280,
-    "texel": 0.625,
+    "side": 832,
+    "texel": 1,
   },
   "finest": {
     "side": 1280,
     "texel": 0.625,
   },
   "out": {
-    "side": 448,
-    "texel": 2,
+    "side": 128,
+    "texel": 8,
   },
 }
 `;

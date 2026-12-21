@@ -469,6 +469,17 @@ Recorded 2026-12-20 at `c1422c4`; part 3e added at `836a7a1`; step 7 added 2026-
 
 - The performance panel (2026-12-21, after step 8). `host/schedule.js` times each frame and each piece of work while `measureFrames(true)` holds, and `frameReading()` hands out the figures. `ui/perf-panel.js` is the first file under `ui/`: `perfSections` turns a reading into rows, and `openPerfPanel` shows them in an `ApplicationV2` window from `api.perf.open()` or the button under Debug mode. Soft Shadows adds `perfReading()` (mask draws, texture bytes, wall caches). `test/e2e/perf-panel.spec.js` opens it in the test Foundry. `smoke.spec.js` now waits for the first canvas before it switches scenes; it failed whenever the test world's first scene was still loading.
 
+- Mask density on screen (2026-12-21, after Mark asked about texture memory). Item 5's first rule only made a mask finer on zoom-in: the check scene's masks grew from 29 MB to 76 MB at 1× and 258 MB at 2×, since at 1× a texel had become a screen pixel where Quality asks for two. The rule is now `maskTexel` in screen px (CSS px, so a dense display costs no more) at every zoom, between 0.25 and 8 scene px, with a lamp out of view never finer than at zoom 1. Measured as before, with mask memory from `perfReading()`:
+
+  | Zoom | Mask memory: fixed 2 px, first rule, now | At rest, ms: first rule → now | Zooming, ms |
+  |---|---|---|---|
+  | 0.45× | 29 MB, 29 MB, 12 MB | 6.09 → 5.24 | 6.44 → 6.34 |
+  | 0.7× | 29 MB, 40 MB, 17 MB | 5.79 → 5.72 | 7.40 → 7.55 |
+  | 1× | 29 MB, 76 MB, 29 MB | 6.68 → 6.65 | 8.11 → 8.12 |
+  | 2× | 29 MB, 258 MB, 64 MB | 7.35 → 8.21 | 8.66 → 8.79 |
+
+  At 2× the door lamp's mask is 1216 × 1216 at 1 px a texel, two screen px, which is the look zoom 1 always had; the steps on the jamb's edge are gone in the screenshot. Panning at 2× now redraws the lamps that come into view (60 draws in 300 frames, 7.97 → 8.60 ms). While the zoom swings up to 4× the masks reach 89 MB.
+
 The order from here: step 9 onward as tabled, after the ruling on step 8's drift list. Part 3c lands when Wall Profile offers the name it needs.
 
 | Part | Work | State |

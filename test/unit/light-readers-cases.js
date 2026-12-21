@@ -652,7 +652,7 @@ export function lightReaderTests(mode = "on") {
         try { expect(run(fire("canvasPan", canvas, {}))).toMatchSnapshot(); }
         finally { Object.assign(canvas.stage.pivot, pivot); delete renderer.screen; lights.directional.initializeLightSource(); settle(); }
       });
-      test("the view zoomed: a lamp in view gets a mask at the screen's density, capped, and a lamp out of view keeps its own", async () => {
+      test("the view zoomed: a lamp in view gets a mask at the screen's density, in and out, capped; out of view it falls back to its density at zoom 1", async () => {
         if (!SOFT) return;
         const { quality } = await import("../../scripts/host/quality.js");
         const { pivot, scale } = canvas.stage, stateOf = soft._test.stateOf;
@@ -675,9 +675,11 @@ export function lightReaderTests(mode = "on") {
           expect(zoomed.later.some(line => line.startsWith("render to"))).toBe(true);
           expect(fine.texel).toBeLessThan(atRest.texel);
           expect(finest.side).toBeLessThanOrEqual(quality().softMask);
-          expect(away).toEqual(finest);
+          expect(away).toEqual(atRest);
           expect(afterSlight).toEqual(atRest);
-          expect(out.texel).toBe(quality().maskTexel);
+          expect(atRest.texel).toBe(quality().maskTexel);
+          expect(out.texel).toBe(8);
+          expect(out.side).toBeLessThan(atRest.side);
         } finally {
           canvas.stage.pivot = pivot; canvas.stage.scale = scale; delete renderer.screen;
           run(fire("canvasPan", canvas, {}));
