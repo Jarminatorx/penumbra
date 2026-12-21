@@ -120,7 +120,7 @@
           {
             "title": "Opening door",
             "did": "Shut the door, then started to open it.",
-            "you": "Watch the door for its eight seconds. Run again repeats the swing.",
+            "you": "Watch the door for its eight seconds. Run test repeats the swing.",
             "look": "The floor on the far side of the moving panel, south of the wall.",
             "pass": "Light comes in only through the gap: the floor behind the panel stays dark, and its edge turns with the panel.",
             "fail": "Light shines through the panel, or the lit floor jumps when the door starts or stops.",
@@ -163,7 +163,7 @@
           {
             "title": "Closing door",
             "did": "Opened the door, waited for it, then started to shut it.",
-            "you": "Wait for the door to open, then watch it shut: sixteen seconds in all. Run again repeats it.",
+            "you": "Wait for the door to open, then watch it shut: sixteen seconds in all. Run test repeats it.",
             "look": "The floor south of the doorway in the last second before the door is shut.",
             "pass": "The light narrows with the gap and is gone as the gap closes.",
             "fail": "A faint glow stays on the floor while the door is all but shut, then goes out at once when it stops. This is issue #14, open when this check was written.",

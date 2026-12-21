@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased
-- **The two settings checks of the Bounce test have buttons.** foundry-test 0.8.0 lets a check carry buttons for what the reviewer does. One button flips Bounce Spread or the scene's Strength between 0 and 1, and another closes the window without saving.
+- **Checks have buttons for changes to the scene.** foundry-test 0.8.0 lets a check carry buttons for what the reviewer does. The fog check moves the Player POV token into room 3 and back with one, and the two settings checks close their window, unsaved, with one. Sliders stay the reviewer's to drag.
 - **A scene's Bounce Strength and Spread are sliders that preview.** The scene configuration's two rows were number boxes with no stated range and showed nothing until saved. They are now the light sheet's sliders, 0 to 1, and the canvas follows them while the window is open; closing without saving puts the saved look back.
 - **Test scenes keep no fog of war.** The guided tests asked for fog exploration off with a field Foundry 14 ignores, so explored areas stayed grey under token vision. They set `fog.mode` now; the Explored fog scene keeps it on.
 - **Every guided check is seen through a token.** Penumbra is made for token vision, and a GM with no token selected skips Foundry's vision layer, where Soft Shadows' soft vision edge, Bounce's seen shade and Volumetrics' sight cut are drawn. All 20 scenes of the four tests now have token vision on, a Player POV token that each check selects, and a placed token. Three checks also say which token appears or goes.

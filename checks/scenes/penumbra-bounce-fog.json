@@ -113,7 +113,7 @@
           {
             "title": "Fog keeps what was seen",
             "did": "Put the Player POV token in room 1, selected it, and opened both doors.",
-            "you": "Walk the Player POV token through both doors into room 3 with the arrow keys.",
+            "you": "Press the button: it moves the Player POV token through room 2 into room 3.",
             "look": "Room 1, behind the Player POV token.",
             "pass": "It stays on the map as a dim grey picture, with no black lines across it.",
             "fail": "Room 1 goes black, or black lines cross it.",
@@ -129,6 +129,42 @@
                 "x": 290,
                 "y": 550,
                 "scale": 0.72
+              }
+            ],
+            "press": [
+              {
+                "label": "Move the Player POV token into room 3",
+                "actions": [
+                  {
+                    "do": "viewer",
+                    "id": "viewer",
+                    "x": 700,
+                    "y": 400
+                  },
+                  {
+                    "do": "viewer",
+                    "id": "viewer",
+                    "x": 1000,
+                    "y": 400
+                  }
+                ],
+                "back": {
+                  "label": "Move the Player POV token back into room 1",
+                  "actions": [
+                    {
+                      "do": "viewer",
+                      "id": "viewer",
+                      "x": 700,
+                      "y": 400
+                    },
+                    {
+                      "do": "viewer",
+                      "id": "viewer",
+                      "x": 400,
+                      "y": 400
+                    }
+                  ]
+                }
               }
             ]
           }

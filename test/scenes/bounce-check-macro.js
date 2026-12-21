@@ -222,16 +222,16 @@ return \`${room}'s glow: \${lifts.find(l => l.light === \`door.\${door.id}\`)?.l
   const fog = {
     key: "fog", title: "Explored fog", data: { ...sceneData(15, 11), ...paleFloor, fog: { mode: CONST.FOG_EXPLORATION_MODES.INDIVIDUAL } }, make: rooms, baseline: [bounce(true), doorTo("doorA", OPEN), doorTo("doorB", OPEN), see(4, 4)],
     steps: [{
-      title: "Fog keeps what was seen", did: "Put the Player POV token in room 1, selected it, and opened both doors.", you: "Walk the Player POV token through both doors into room 3 with the arrow keys.",
+      title: "Fog keeps what was seen", did: "Put the Player POV token in room 1, selected it, and opened both doors.", you: "Press the button: it moves the Player POV token through room 2 into room 3.",
       look: "Room 1, behind the Player POV token.", pass: "It stays on the map as a dim grey picture, with no black lines across it.", fail: "Room 1 goes black, or black lines cross it.",
-      setup: [see(4, 4), AT_ROOMS]
+      setup: [see(4, 4), AT_ROOMS],
+      press: [{
+        label: "Move the Player POV token into room 3", actions: [see(7, 4), see(10, 4)],
+        back: { label: "Move the Player POV token back into room 1", actions: [see(7, 4), see(4, 4)] }
+      }]
     }]
   };
 
-  const slide = (name, label) => ({
-    label: `Set ${label} to 0`, actions: [{ do: "field", name, value: 0 }],
-    back: { label: `Set ${label} to 1`, actions: [{ do: "field", name, value: 1 }] }
-  });
   const CLOSE = what => ({ label: `Close the ${what} window without saving`, actions: [{ do: "close" }] });
   const ABOVE = { left: 600, top: 60, height: 520 };
   const preview = {
@@ -239,16 +239,16 @@ return \`${room}'s glow: \${lifts.find(l => l.light === \`door.\${door.id}\`)?.l
     key: "settings", title: "Settings windows", data: { ...sceneData(15, 11), ...paleFloor }, make: rooms, baseline: roomsBaseline,
     steps: [
       {
-        title: "Module settings preview live", did: "Opened Foundry's settings window.", you: "Press the first button a few times to flip Bounce spread between its two ends, then press the second.",
-        look: "The glow in room 2.", pass: "It reaches further at spread 1 than at spread 0, and returns to how it began when the settings window closes.", fail: "It changes only on saving, or not at all.",
+        title: "Module settings preview live", did: "Opened Foundry's settings window.", you: "Choose Penumbra, find Bounce spread (default), and drag its slider from one end to the other. Then press the button.",
+        look: "The glow in room 2 while you drag.", pass: "It reaches further and less far with the slider, and returns to how it began when the settings window closes.", fail: "It changes only on saving, or not at all.",
         setup: [see(7, 4), pan(3.2, 2, 0.6), { do: "open", what: "settings", position: ABOVE }],
-        press: [slide("penumbra.bounce.spread", "Spread"), CLOSE("settings")]
+        press: [CLOSE("settings")]
       },
       {
-        title: "Scene configuration previews live", did: "Opened this scene's configuration.", you: "Press the first button a few times to flip this scene's Bounce Strength between its two ends, then press the second.",
-        look: "The left part of room 1.", pass: "It is black at Strength 0 and lit at Strength 1, and returns to how it began when the scene configuration window closes.", fail: "It changes only on saving, or not at all.",
+        title: "Scene configuration previews live", did: "Opened this scene's configuration.", you: "Open Environment, scroll to Penumbra's Bounce at the bottom, and drag the Strength slider from one end to the other. Then press the button.",
+        look: "The left part of room 1 while you drag.", pass: "It gets lighter and darker with the slider, and returns to how it began when the scene configuration window closes.", fail: "It changes only on saving, or not at all.",
         setup: [pan(3.2, 2, 0.6), { do: "open", what: "sceneConfig", position: ABOVE }],
-        press: [slide("flags.penumbra.bounce.strength", "Strength"), CLOSE("scene configuration")]
+        press: [CLOSE("scene configuration")]
       }
     ]
   };

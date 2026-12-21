@@ -117,7 +117,7 @@
     }]
   };
 
-  const swing = "Watch the door for its eight seconds. Run again repeats the swing.";
+  const swing = "Watch the door for its eight seconds. Run test repeats the swing.";
   const still = "Wait until the door stands still, up to eight seconds, then look.";
   const door = ds => update("Wall", "door", { ds });
   const AT_DOOR = pan(4.5, 5.3);
@@ -150,7 +150,7 @@
         setup: [...features(), door(OPEN), AT_DOOR], hold: 11
       },
       {
-        title: "Closing door", did: "Opened the door, waited for it, then started to shut it.", you: "Wait for the door to open, then watch it shut: sixteen seconds in all. Run again repeats it.",
+        title: "Closing door", did: "Opened the door, waited for it, then started to shut it.", you: "Wait for the door to open, then watch it shut: sixteen seconds in all. Run test repeats it.",
         look: "The floor south of the doorway in the last second before the door is shut.",
         pass: "The light narrows with the gap and is gone as the gap closes.",
         fail: "A faint glow stays on the floor while the door is all but shut, then goes out at once when it stops. This is issue #14, open when this check was written.",
