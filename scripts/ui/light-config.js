@@ -60,7 +60,7 @@ import * as keys from "../core/light-keys.js";
 import * as gobo from "../gobo.js";
 import { bindGoboPreview, installGoboPreview, setPanelDefault, setPanelRows } from "./gobo-preview.js";
 import { buildSheetSection as buildGobo, panelRows as goboPanelRows } from "./sections/gobo.js";
-import * as bounce from "../bounce.js";
+import * as bounce from "../effects/bounce/index.js";
 import { describeTree } from "../light/control-icon.js";
 import { flatChange, onLightEvent } from "../host/light-events.js";
 import { kit } from "./panel.js";

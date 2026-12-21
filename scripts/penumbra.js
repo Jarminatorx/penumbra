@@ -10,7 +10,7 @@
  *   with parallel shadows; replaces the old Sun feature.
  * - volumes (volumes.js): volumetrics (rays, motes, mist) around lights; merged
  *   from the standalone penumbra-volumes.
- * - bounce (bounce.js, bounce-simple.js): light bouncing off lit floors and walls
+ * - bounce (effects/bounce/, core/bounce-simple.js, core/bounce-mesh.js): light bouncing off lit floors and walls
  *   into the shade.
  * - ui/light-config.js: the compact Ambient Light panel with Penumbra's per-light options.
  * - ui/scene-config.js: per-scene overrides (Bounce, Volumetrics) in the Scene config.
@@ -30,7 +30,7 @@ import * as softShadows from "./effects/soft-shadows/index.js";
 import * as spot from "./spot.js";
 import * as directional from "./directional.js";
 import * as volumes from "./volumes.js";
-import * as bounce from "./bounce.js";
+import * as bounce from "./effects/bounce/index.js";
 import * as lightConfig from "./ui/light-config.js";
 import * as sceneConfig from "./ui/scene-config.js";
 import * as presets from "./ui/presets.js";

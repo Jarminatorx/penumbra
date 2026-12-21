@@ -1,4 +1,4 @@
-// Bounce's Simple method (scripts/bounce-simple.js) on the big test scene (test/scenes/bounce-big.json), drawn
+// Bounce's Simple method (scripts/core/bounce-simple.js, bounce-mesh.js) on the big test scene (test/scenes/bounce-big.json), drawn
 // in headless Chromium with PIXI 7 and its own shader: the dark scene, the lifts, then the directional light
 // (and a lamp) on top. Checks the shader runs, the sealed room stays dark, shade outdoors and rooms the light gets
 // into are lifted, and how long planning takes. With PENUMBRA_SHOTS set, writes a picture.
@@ -9,7 +9,8 @@ import { dirname, join } from "node:path";
 import { beforeAll, describe, expect, test } from "vitest";
 import * as geo from "../../scripts/core/bounce-geometry.js";
 import { parallelLitPolygon } from "../../scripts/core/directional-geometry.js";
-import { simpleAreas, simplePlan, simpleLift, simpleBuffers, simpleGrid, nearness, nearAtlas, doorGlows, areaAt, REACH } from "../../scripts/bounce-simple.js";
+import { simpleAreas, simplePlan, simpleLift, simpleGrid, nearness, nearAtlas, doorGlows, areaAt, REACH } from "../../scripts/core/bounce-simple.js";
+import { simpleBuffers } from "../../scripts/core/bounce-mesh.js";
 import { raySweep } from "../bounce-scene.mjs";
 import { bigWalls } from "../bounce-big-scene.mjs";
 import { launchGL, newPage, serve, shotPath, writeDataUrl } from "./browser.mjs";
@@ -69,7 +70,8 @@ describe("bounce simple look on the big scene", () => {
       await page.goto("http://test/");
       await page.addScriptTag({ url: "http://test/pixi.js" });
       res = await page.evaluate(async ({ W, H, S, dark, buf, lit, lampLit, lampColor, sunColor, walls, near, nearRect }) => {
-        const { SIMPLE_VERT, SIMPLE_FRAG, SIMPLE_SEE_FRAG, SIMPLE } = await pageImport("http://test/scripts/bounce-simple.js");
+        const { SIMPLE_VERT, SIMPLE_FRAG, SIMPLE_SEE_FRAG } = await pageImport("http://test/scripts/core/bounce-mesh.js");
+        const { SIMPLE } = await pageImport("http://test/scripts/core/bounce-simple.js");
         const w = Math.round(W * S), h = Math.round(H * S);
         const app = new PIXI.Application({ width: w, height: h, preserveDrawingBuffer: true, backgroundColor: 0 });
         const r = app.renderer;
@@ -128,7 +130,7 @@ describe("bounce simple look on the big scene", () => {
         const ent = [{ polys: ar[0].polys, lift: 1 / 40, tint: [1, 1, 1], fade: [0, 0, 0, 0], near: 1, areaId: 1, tile: 1 }];
         const bf = simpleBuffers(ent, triangulate);
         return page.evaluate(async ({ bf, nr, rect, areas }) => {
-          const { SIMPLE_VERT, SIMPLE_SEE_FRAG } = await pageImport("http://test/scripts/bounce-simple.js");
+          const { SIMPLE_VERT, SIMPLE_SEE_FRAG } = await pageImport("http://test/scripts/core/bounce-mesh.js");
           const r = new PIXI.Renderer({ width: 250, height: 250 });
           const tex = PIXI.Texture.fromBuffer(new Uint8Array(nr.data), nr.aw, nr.ah, { scaleMode: PIXI.SCALE_MODES.NEAREST, alphaMode: PIXI.ALPHA_MODES.NPM });
           const geom = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(bf.position), 2).addAttribute("aTint", new Float32Array(bf.tint), 3)
@@ -154,7 +156,7 @@ describe("bounce simple look on the big scene", () => {
         const at2 = nearAtlas([nr.data], gr);
         const bf = simpleBuffers([{ polys: ar[0].polys, lift: 0.9 / 40, tint: [1, 1, 1], fade: [0, 0, 0, 0], near: 1, areaId: 1, tile: 0 }], triangulate);
         return page.evaluate(async ({ bf, nr, rect }) => {
-          const { SIMPLE_VERT, SIMPLE_SEE_FRAG } = await pageImport("http://test/scripts/bounce-simple.js");
+          const { SIMPLE_VERT, SIMPLE_SEE_FRAG } = await pageImport("http://test/scripts/core/bounce-mesh.js");
           const r = new PIXI.Renderer({ width: 1000, height: 1000 });
           const tex = PIXI.Texture.fromBuffer(new Uint8Array(nr.data), nr.aw, nr.ah, { scaleMode: PIXI.SCALE_MODES.NEAREST, alphaMode: PIXI.ALPHA_MODES.NPM });
           const geom = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(bf.position), 2).addAttribute("aTint", new Float32Array(bf.tint), 3)
@@ -182,7 +184,7 @@ describe("bounce simple look on the big scene", () => {
         const bufs = [mk(0.2, [500, 500, 200, 400]), mk(0, [0, 0, 0, 0]), mk(0.2, [0, 0, 0, 0])]
           .map(b => ({ position: [...b.position], tint: [...b.tint], lift: [...b.lift], fade: [...b.fade], flags: [...b.flags], own: [...b.own], cap: [...b.cap], index: [...b.index] }));
         return page.evaluate(async bufs => {
-          const { SIMPLE_VERT, SIMPLE_FRAG } = await pageImport("http://test/scripts/bounce-simple.js");
+          const { SIMPLE_VERT, SIMPLE_FRAG } = await pageImport("http://test/scripts/core/bounce-mesh.js");
           const r = new PIXI.Renderer({ width: 100, height: 100, preserveDrawingBuffer: true, backgroundAlpha: 1 });
           return bufs.map(b => {
             const geom = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(b.position), 2).addAttribute("aTint", new Float32Array(b.tint), 3)

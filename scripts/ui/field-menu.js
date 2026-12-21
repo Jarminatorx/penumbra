@@ -22,7 +22,7 @@
 
 import { MODULE_ID, lightKind, kindInForce } from "../shared.js";
 import * as presets from "./presets.js";
-import * as bounce from "../bounce.js";
+import * as bounce from "../effects/bounce/index.js";
 import { FLAGS } from "../core/flag-schema.js";
 import { flagField, flagPrefix, readFlag } from "../host/flags.js";
 import { kit } from "./panel.js";

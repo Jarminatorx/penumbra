@@ -34,8 +34,6 @@ export const PLANNED = {
   'directional.js': 'light/kinds/directional',
   'elevated.js': 'light/kinds/point',
   'spot.js': 'light/kinds/spot',
-  'bounce-simple.js': 'effects/bounce',
-  'bounce.js': 'effects/bounce',
   'exposure.js': 'effects',
   'volume-shader.js': 'effects/volumes',
   'volumes.js': 'effects/volumes',

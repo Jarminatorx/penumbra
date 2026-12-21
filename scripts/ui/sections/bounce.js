@@ -1,8 +1,8 @@
 import { FLAGS } from "../../core/flag-schema.js";
 import { flagField, readFlag } from "../../host/flags.js";
 import { kindInForce } from "../../host/lights.js";
-import { bounceFlags, given, kindBounces, sceneLook, worldGet } from "../../bounce.js";
-import { DEFAULT_SPREAD } from "../../bounce-simple.js";
+import { bounceFlags, given, kindBounces, sceneLook, worldGet } from "../../effects/bounce/index.js";
+import { DEFAULT_SPREAD } from "../../core/bounce-simple.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.Bounce.${k}`);
 

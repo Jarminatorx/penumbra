@@ -1,7 +1,8 @@
-// scripts/bounce-simple.js (Bounce's Simple method)
+// scripts/core/bounce-simple.js and bounce-mesh.js (Bounce's Simple method)
 import { createRequire } from "node:module";
 import { beforeAll, describe, expect, test } from "vitest";
-import { simpleAreas, simplePlan, simpleLift, simpleBuffers, circlePoly, SIMPLE, simpleGrid, nearness, nearAtlas, planByCells, litCells, areaCells, withinMap, tintLift, doorOpenness, doorGlows, easeLifts, areaAt, DOOR, grownPolys, SEE_GROW, strengthCurve, spreadCurve, DEFAULT_SPREAD, REACH } from "../../scripts/bounce-simple.js";
+import { simpleAreas, simplePlan, simpleLift, circlePoly, SIMPLE, simpleGrid, nearness, nearAtlas, planByCells, litCells, areaCells, withinMap, tintLift, doorOpenness, doorGlows, areaAt, DOOR, strengthCurve, spreadCurve, DEFAULT_SPREAD, REACH } from "../../scripts/core/bounce-simple.js";
+import { simpleBuffers, easeLifts, grownPolys, SEE_GROW } from "../../scripts/core/bounce-mesh.js";
 import * as geo from "../../scripts/core/bounce-geometry.js";
 import { parallelLitPolygon } from "../../scripts/core/directional-geometry.js";
 

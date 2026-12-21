@@ -1,4 +1,4 @@
-// Failure reports, with no Foundry in them, so the pure PIXI modules (bounce-simple.js) report too.
+// Failure reports, with no Foundry in them, so the pure PIXI modules (bounce-mesh.js) report too.
 
 /**
  * A failure, reported whatever the debug settings: console.error once per key, since the paths that report

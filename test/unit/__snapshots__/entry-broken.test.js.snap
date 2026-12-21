@@ -7,8 +7,8 @@ exports[`settings and hooks > the files that listen for a drawn canvas, in the o
   "effects/soft-shadows/index.js",
   "spot.js",
   "volumes.js",
-  "bounce.js",
-  "bounce.js",
+  "effects/bounce/index.js",
+  "effects/bounce/index.js",
   "motion.js",
 ]
 `;

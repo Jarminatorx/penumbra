@@ -19,7 +19,7 @@ beforeAll(async () => {
       const spot = await pageImport("http://t/scripts/spot.js");
       const dir = await pageImport("http://t/scripts/directional.js");
       const lc = await pageImport("http://t/scripts/ui/light-config.js");
-      const bnc = await pageImport("http://t/scripts/bounce.js");
+      const bnc = await pageImport("http://t/scripts/effects/bounce/index.js");
       for (const m of [lc, soft, spot, dir, bnc]) m.registerSettings();
       soft.init(); spot.init(); dir.init(); bnc.init(); lc.init();
       const out = {};

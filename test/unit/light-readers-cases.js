@@ -246,8 +246,8 @@ export function lightReaderTests(mode = "on") {
     const directional = await import("../../scripts/directional.js");
     const elevated = await import("../../scripts/elevated.js");
     const gobo = await import("../../scripts/gobo.js");
-    const bounceModule = await import("../../scripts/bounce.js?expose=emitters,tintEmitters,directionalLit,poolMask,lightWalls");
-    bounce = bounceModule; bounceX = bounceModule.__exposed;
+    bounce = await import("../../scripts/effects/bounce/index.js");
+    bounceX = { ...await import("../../scripts/effects/bounce/emitters.js"), ...await import("../../scripts/effects/bounce/areas.js") };
     const volumesModule = await import("../../scripts/volumes.js?expose=lightData,changeKey,spotWalls,state");
     volumes = volumesModule; volumesX = volumesModule.__exposed;
     const exposureModule = await import("../../scripts/exposure.js?expose=foundryLights");

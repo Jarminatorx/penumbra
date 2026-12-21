@@ -1,11 +1,11 @@
-// scripts/bounce.js on the Bounce test scene. Stand-ins: light sources, the lamp's lit area (ray casting), the
+// scripts/effects/bounce/ on the Bounce test scene. Stand-ins: light sources, the lamp's lit area (ray casting), the
 // directional light's direction, hooks and settings.
 import { createRequire } from "node:module";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { setKindState } from "../../scripts/light/descriptor.js";
 import { running } from "../../scripts/host/settings.js";
 import { L, sceneWalls, raySweep } from "../bounce-scene.mjs";
-import { DEFAULT_SPREAD } from "../../scripts/bounce-simple.js";
+import { DEFAULT_SPREAD } from "../../scripts/core/bounce-simple.js";
 import { installSettingsPreview, lightBlend } from "../../scripts/shared.js";
 import { provideMaskService } from "../../scripts/light/mask-service.js";
 import { installEdgeClock } from "../../scripts/host/edge-clock.js";
@@ -103,11 +103,12 @@ globalThis.canvas = {
   effects: { lightSources: new Map([["AmbientLight.dir", dirLight.lightSource]]) },
   perception: { update: () => { perception++; } }
 };
-let bounce, api, enabledAtRegister;
+let bounce, parts, api, enabledAtRegister;
 
 beforeAll(async () => {
   running.add("spot"); running.add("directional");
-  bounce = await import("../../scripts/bounce.js?expose=schedule,emitters,directionalLit,dirLitCache,brightnessGain");
+  bounce = await import("../../scripts/effects/bounce/index.js");
+  parts = { ...await import("../../scripts/effects/bounce/scheduling.js"), ...await import("../../scripts/effects/bounce/emitters.js") };
   bounce.registerSettings();
   // init() / ready() change this setting (no reload once started), so read it as registered.
   enabledAtRegister = { ...registered["bounce.enabled"] };
@@ -448,15 +449,15 @@ describe("planned and drawn", () => {
     });
     describe("when it plans", () => {
       const state = () => api._test.state;
-      const idle = async () => { bounce.__exposed.schedule(0); await wait(60); };
+      const idle = async () => { parts.schedule(0); await wait(60); };
       test("a faster request replaces a slower one that waits; a slower one leaves the faster in place", async () => {
         await idle();
         expect(state().timer).toBeNull();
-        bounce.__exposed.schedule(5000);
+        parts.schedule(5000);
         const slow = state().timer;
-        bounce.__exposed.schedule(8000);
+        parts.schedule(8000);
         expect(state().timer).toBe(slow);
-        bounce.__exposed.schedule(1000);
+        parts.schedule(1000);
         expect(state().timer).not.toBe(slow);
         expect(state().timerGap).toBe(1000);
         await idle();
@@ -486,21 +487,21 @@ describe("planned and drawn", () => {
         };
         const read = light => {
           canvas.effects.lightSources.set("AmbientLight.dir.preview", light.lightSource);
-          try { return bounce.__exposed.emitters().filter(e => e.key === "AmbientLight.dir").map(e => e.light); }
+          try { return parts.emitters().filter(e => e.key === "AmbientLight.dir").map(e => e.light); }
           finally { canvas.effects.lightSources.delete("AmbientLight.dir.preview"); }
         };
         const on = copy(true);
         expect(read(on)).toEqual([on]);
         expect(read(copy(false))).toEqual([]);
-        expect(bounce.__exposed.emitters().map(e => e.light)).toContain(dirLight);
+        expect(parts.emitters().map(e => e.light)).toContain(dirLight);
       });
       test("a hidden light emits nothing", () => {
         dirDoc.hidden = true;
-        try { expect(bounce.__exposed.emitters().map(e => e.key)).not.toContain("AmbientLight.dir"); }
+        try { expect(parts.emitters().map(e => e.key)).not.toContain("AmbientLight.dir"); }
         finally { dirDoc.hidden = false; }
       });
       test("where a directional light lands is kept until a wall changes; while walls move a slow answer stands and the plan waits for them", async () => {
-        const { directionalLit, dirLitCache, emitters } = bounce.__exposed;
+        const { directionalLit, dirLitCache, emitters } = parts;
         const e = emitters().find(x => x.kind === "directional");
         const open = directionalLit(e);
         expect(directionalLit(e)).toBe(open);
@@ -518,7 +519,7 @@ describe("planned and drawn", () => {
         } finally { doorOpen = true; }
       });
       test("Brightness scales a light's bounce: none at 0, the default at 0.5, no more than twice it", () => {
-        const { brightnessGain } = bounce.__exposed;
+        const { brightnessGain } = parts;
         const at = luminosity => brightnessGain({ config: { luminosity } });
         expect(at(0)).toBe(0);
         expect(at(0.5)).toBeCloseTo(brightnessGain({}), 6);

@@ -10,7 +10,7 @@
  */
 
 import { sectionUI } from "./light-config.js";
-import * as bounce from "../bounce.js";
+import * as bounce from "../effects/bounce/index.js";
 import { buildSceneSection as buildBounceRows } from "./sections/bounce.js";
 import * as volumes from "../volumes.js";
 import { buildSceneSection as buildVolumesRow } from "./sections/volumes.js";

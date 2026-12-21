@@ -1,0 +1,82 @@
+import { MODULE_ID } from "../../core/ids.js";
+import { edgesMovedAt } from "../../host/edge-clock.js";
+import { quality } from "../../host/quality.js";
+import { later } from "../../host/schedule.js";
+import { active, simpleState } from "./state.js";
+
+/**
+ * Rebuild at most this often (ms): moving lights ask many times a second.
+ * Follows the Quality setting (400 ms at Lowest to 70 ms at Highest). An
+ * orbiting directional light only every orbitBounceMs (1–4 s): its patches
+ * creep, and the bounce catches up in steps.
+ */
+export const throttle = () => quality().bounceMs;
+export const orbitThrottle = () => quality().orbitBounceMs ?? 2000;
+
+// index.js hands over the plan: it sits above the emitters, which ask here to wait for walls.
+let plan = null;
+export function setPlanner(fn) { plan = fn; }
+
+export const state = { timer: null, timerGap: 0, last: 0, movingUntil: 0, settleTimer: null };
+
+/*
+ * Walls moving, whatever moves them (a door module, animated walls, a macro,
+ * wall edits): planned again as they move (throttled), the lifts easing
+ * between plans. Both signals come from the edge clock: wall documents or a
+ * door module's edges changing, and an edge Soft Shadows met that had moved
+ * or appeared (any module that changes edges in place).
+ */
+const WALLS_SETTLE_MS = 300;
+export function wallsMoving() {
+  state.movingUntil = performance.now() + WALLS_SETTLE_MS;
+  schedule();
+}
+/** How long until the walls count as still (0: still now). */
+export function wallsBusyFor(now = performance.now()) {
+  return Math.max(0, state.movingUntil - now, edgesMovedAt() + WALLS_SETTLE_MS - now);
+}
+/** Plan again once the walls have settled. */
+export function waitForWalls() {
+  if (state.settleTimer) return;
+  state.settleTimer = later("bounce.wallsSettled", Math.max(16, wallsBusyFor()) + 20, () => {
+    state.settleTimer = null;
+    if (wallsBusyFor() > 0) { waitForWalls(); return; }
+    state.movingUntil = 0;
+    schedule();
+  });
+}
+
+/**
+ * 0.53.7: a light's Bounce look changed on its sheet (Strength, Spread, Colour, Dim light): planned at once and shown
+ * at once (no wait, no glide), nothing else rebuilt. Returns false when Bounce isn't running.
+ */
+export function lookChanged() {
+  if (!active) return false;
+  simpleState.instant = true;
+  schedule(0);
+  return true;
+}
+
+export function cancelPending() {
+  if (state.timer) state.timer.cancel();
+  if (state.settleTimer) state.settleTimer.cancel();
+  state.timer = null;
+  state.settleTimer = null;
+}
+
+export function schedule(gap = throttle()) {
+  if (!active) return;
+  if (state.timer) {
+    // A faster request wins (a light moved while an orbit step waits).
+    if (gap >= state.timerGap) return;
+    state.timer.cancel();
+    state.timer = null;
+  }
+  const wait = Math.max(0, gap - (Date.now() - state.last));
+  state.timerGap = gap;
+  state.timer = later("bounce.plan", wait, () => {
+    state.timer = null;
+    state.last = Date.now();
+    try { plan(); } catch (err) { console.error(`${MODULE_ID} | bounce | failed to plan the bounce`, err); }
+  });
+}
