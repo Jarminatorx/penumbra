@@ -18,6 +18,10 @@ const require = createRequire(import.meta.url);
 globalThis.ClipperLib = require("clipper-lib");
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
+// The tests call Bounce's tick by hand; the frames here run only the schedule's delayed work (its slot at priority 25).
+const delayedWork = [];
+const frames = setInterval(() => { for (const fn of delayedWork) fn(); }, 4);
+afterAll(() => clearInterval(frames));
 
 const hooks = {};
 globalThis.Hooks = {
@@ -89,7 +93,7 @@ globalThis.canvas = {
   scene: { id: "s", background: { src: null } }, level: null,
   get edges() { return edges(); },
   lighting: { placeables: [dirLight, lamp], preview: layerPreview },
-  app: { ticker: { add() {}, remove() {} } },
+  app: { ticker: { add: (fn, context, priority) => { if (priority === 25) delayedWork.push(fn); } } },
   effects: { lightSources: new Map([["AmbientLight.dir", dirLight.lightSource]]) },
   perception: { update: () => { perception++; } }
 };

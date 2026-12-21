@@ -61,7 +61,7 @@ import { provideMaskService } from "../../light/mask-service.js";
 import { preview, reinit, schedulePreviewRefresh, onSettingsInput, sheetPreview, previewOff, refreshLights, lightConfig, shouldSoften } from "./config.js";
 import { lightTest, eyeAt, lowWallHides, lowShadowTest, patchDetection, finishShapes } from "./detection.js";
 import { diagnose, perfReport, resetPerf } from "./diagnose.js";
-import { cancelViewRefit, scheduleViewRefit, fail, updateMask, startDrawTicker, stopDrawTicker, flushDraws, sweepHandover, releaseMask } from "./mask.js";
+import { cancelViewRefit, scheduleViewRefit, fail, updateMask, installMaskDraws, startMaskDraws, stopMaskDraws, flushDraws, sweepHandover, releaseMask } from "./mask.js";
 import { applyMaskUniforms, applyBrightness, syncCompanions, ensureMaskShader } from "./mask-shader.js";
 import { drawBulbRings, clearRings, patchFieldOutline, clearViz, scheduleViz, clearDebugSprites } from "./overlays.js";
 import { MASK_SERVICE } from "./service.js";
@@ -144,6 +144,8 @@ export function init() {
   Hooks.on("penumbraSettingsPreview", key => { if (!key || key === "general.lightBlend" || key === "general.brightnessAt") reblend(); });
 
   patchLightSource();
+  // Ahead of Exposure in the draw slot, the order a drawn scene gave them.
+  installMaskDraws();
   exposure.init();
   patchDetection();
   patchVision();
@@ -172,7 +174,7 @@ function installHooks() {
   onTearDown("softShadows.caches", () => {
     clearViz();
     cancelViewRefit();
-    stopDrawTicker();
+    stopMaskDraws();
     clearWallCaches();
     clearSoftVision();
     clearDebugSprites();
@@ -211,7 +213,7 @@ function installHooks() {
   Hooks.on("penumbraVisualize", () => scheduleViz());
   // View-following masks (directional lights) are redrawn when the view leaves them.
   Hooks.on("canvasPan", () => scheduleViewRefit());
-  Hooks.on("canvasReady", startDrawTicker);
+  Hooks.on("canvasReady", startMaskDraws);
 }
 
 /* -------------------------------------------- */

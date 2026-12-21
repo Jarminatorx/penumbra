@@ -53,6 +53,7 @@ import { edgeBounds, floorOf, lightEdgeBounds } from "./host/heights.js";
 import { occluders } from "./host/occluders.js";
 import { onLightEvent } from "./host/light-events.js";
 import { onTearDown } from "./host/lifetime.js";
+import { everyFrame } from "./host/schedule.js";
 
 const FEATURE = "directional";
 const S = k => `${FEATURE}.${k}`;
@@ -498,7 +499,7 @@ function refreshAllMarks() {
  * moves once it has turned at least the update step and the update interval
  * has passed (each move recomputes its shadows).
  */
-const orbit = { ticker: null, last: new Map() };
+const orbit = { frames: null, last: new Map() };
 
 function orbiting(mode) {
   return directionalLights().filter(l => !l.isPreview && dirFlags(l.document)?.orbit === mode);
@@ -523,18 +524,12 @@ function moveLights(lights, force) {
 }
 
 function syncOrbitTicker() {
-  const want = canvas?.ready && orbiting("realtime").length > 0;
-  const ticker = canvas?.app?.ticker;
-  if (want && !orbit.ticker && ticker) {
-    orbit.ticker = () => moveLights(orbiting("realtime"), false);
-    ticker.add(orbit.ticker);
-  } else if (!want && orbit.ticker) {
-    ticker?.remove(orbit.ticker);
-    orbit.ticker = null;
-  }
+  if (canvas?.ready && orbiting("realtime").length > 0) orbit.frames.start();
+  else orbit.frames.stop();
 }
 
 function installHooks() {
+  orbit.frames = everyFrame("update", "directional.orbit", () => { moveLights(orbiting("realtime"), false); });
   onLightEvent("drawAmbientLight", "directional.mark", light => { if (isDirectional(light.document)) markLight(light); });
   onLightEvent("refreshAmbientLight", "directional.mark", light => { if (isDirectional(light.document)) markLight(light); });
 
@@ -581,8 +576,7 @@ function installHooks() {
   onLightEvent("deleteAmbientLight", "directional.orbit", doc => { orbit.last.delete(doc.id); syncOrbitTicker(); });
   Hooks.on("canvasReady", () => { orbit.last.clear(); syncOrbitTicker(); });
   onTearDown("directional.orbit", () => {
-    canvas?.app?.ticker?.remove(orbit.ticker);
-    orbit.ticker = null;
+    orbit.frames.stop();
     orbit.last.clear();
   });
 
@@ -747,7 +741,7 @@ function diagnose(light) {
     sourceClass: src?.constructor?.name ?? "none",
     isDirectionalSource: isKindSource(src, DIRECTIONAL_KIND),
     source: src ? { x: Math.round(src.data?.x), y: Math.round(src.data?.y), radius: Math.round(src.radius ?? 0), shapePoints: (src.shape?.points?.length ?? 0) / 2, segments: describeLight(src).segments?.length ?? null } : null,
-    orbitTicker: !!orbit.ticker
+    orbitTicker: orbit.frames.running
   };
   console.log(`${MODULE_ID} | directional | diagnose`, out);
   console.log(JSON.stringify(out));

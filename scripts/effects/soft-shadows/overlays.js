@@ -2,6 +2,7 @@ import { MODULE_ID } from "../../core/ids.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { readFlag } from "../../host/flags.js";
 import { onLightEvent } from "../../host/light-events.js";
+import { nextFrame } from "../../host/schedule.js";
 import { wrapPath } from "../../host/wrap.js";
 import { kindInForce, emits, sourceRadius, visualized } from "../../host/lights.js";
 import { setting, lightConfig } from "./config.js";
@@ -173,7 +174,7 @@ export function patchFieldOutline() {
  * for ordinary lights, its radius (dim white). Lights it leaves hard get a
  * note saying why.
  */
-const viz = { container: null, scheduled: false };
+const viz = { container: null };
 
 export function clearViz() {
   viz.container?.parent?.removeChild(viz.container);
@@ -182,10 +183,7 @@ export function clearViz() {
 }
 
 export function scheduleViz() {
-  if (viz.scheduled || !canvas?.app?.ticker) return;
-  viz.scheduled = true;
-  canvas.app.ticker.addOnce(() => {
-    viz.scheduled = false;
+  nextFrame("softShadows.visualize", () => {
     try { drawViz(); } catch (err) { console.error(`${MODULE_ID} | soft-shadows | visualize failed`, err); }
   });
 }

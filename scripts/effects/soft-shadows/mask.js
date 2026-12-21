@@ -5,6 +5,7 @@ import { pxPerUnit } from "../../host/canvas.js";
 import { wallEpoch, isDynamicEdge, pruneEdgeMotion } from "../../host/edge-clock.js";
 import { sourceRadius } from "../../host/lights.js";
 import { quality } from "../../host/quality.js";
+import { everyFrame, frameBudget, later } from "../../host/schedule.js";
 import { shouldSoften } from "./config.js";
 import { applyMaskUniforms, setEnabled } from "./mask-shader.js";
 import { debugSprites, drawDebugSprite } from "./overlays.js";
@@ -24,7 +25,7 @@ let viewTimer = null;
  */
 export function scheduleViewRefit() {
   if (viewTimer) return;
-  viewTimer = setTimeout(() => {
+  viewTimer = later("softShadows.viewRefit", 100, () => {
     viewTimer = null;
     for (const source of canvas?.effects?.lightSources?.values?.() ?? []) {
       const st = source?.[KEY];
@@ -34,11 +35,11 @@ export function scheduleViewRefit() {
         updateMask(source);
       } catch (err) { fail(source, err); }
     }
-  }, 100);
+  });
 }
 
 export function cancelViewRefit() {
-  clearTimeout(viewTimer);
+  if (viewTimer) viewTimer.cancel();
   viewTimer = null;
 }
 
@@ -225,38 +226,30 @@ export function updateMask(source) {
 }
 
 /*
- * Masks are drawn once per frame, from a ticker callback that runs just before
+ * Masks are drawn once per frame, in the schedule's draw slot, which runs just before
  * Foundry renders the canvas, never from inside initialize(). PIXI's render()
  * into a texture leaves that texture bound (and fires pre/postrender), so
  * drawing in the middle of Foundry's own work could redirect its drawing. This
  * also batches a light initialized several times in one frame into one draw.
  */
 export const pendingDraws = new Set();
-let drawTickerOn = false;
-/** Mask drawing per frame, ms: past it, the remaining lights are drawn next frame (from their latest state). */
-const DRAW_BUDGET_MS = 6;
+let draws = null;
+
+export function installMaskDraws() {
+  draws = everyFrame("draw", "softShadows.masks", flushDraws);
+}
 
 function queueDraw(source) {
   pendingDraws.add(source);
-  const ticker = canvas?.app?.ticker;
-  if (!drawTickerOn && ticker) {
-    // Application's render runs at UPDATE_PRIORITY.LOW; run just before it.
-    ticker.add(flushDraws, null, (PIXI.UPDATE_PRIORITY?.LOW ?? -25) + 1);
-    drawTickerOn = true;
-  }
+  draws.start();
 }
 
-export function startDrawTicker() {
-  const ticker = canvas?.app?.ticker;
-  if (!drawTickerOn && ticker) {
-    ticker.add(flushDraws, null, (PIXI.UPDATE_PRIORITY?.LOW ?? -25) + 1);
-    drawTickerOn = true;
-  }
+export function startMaskDraws() {
+  draws.start();
 }
 
-export function stopDrawTicker() {
-  canvas?.app?.ticker?.remove(flushDraws, null);
-  drawTickerOn = false;
+export function stopMaskDraws() {
+  draws.stop();
   pendingDraws.clear();
 }
 
@@ -267,12 +260,12 @@ export function flushDraws() {
   const sources = [...pendingDraws];
   pendingDraws.clear();
   const prev = renderer.renderTexture.current ?? null;
-  const t0 = performance.now();
+  const spent = frameBudget("maskDraws");
   try {
     // Never trail: past the frame budget, the rest wait for the next frame. Each light keeps only its
     // latest job, so the states in between are dropped and shadows catch up with the walls at once.
     for (let i = 0; i < sources.length; i++) {
-      if (i > 0 && performance.now() - t0 > DRAW_BUDGET_MS) {
+      if (i > 0 && spent()) {
         for (const s of sources.slice(i)) pendingDraws.add(s);
         perf.deferred += sources.length - i;
         break;

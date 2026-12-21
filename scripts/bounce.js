@@ -33,6 +33,7 @@ import { airColor } from "./volumes.js";
 import { floorOf } from "./host/heights.js";
 import { onLightEvent } from "./host/light-events.js";
 import { onTearDown } from "./host/lifetime.js";
+import { everyFrame, later } from "./host/schedule.js";
 import { edgesMovedAt, onWallsChanged } from "./host/edge-clock.js";
 import { occluders, shinesThrough } from "./host/occluders.js";
 import { strengthCurve, spreadCurve, DEFAULT_SPREAD, SIMPLE, REACH, simpleAreas, planByCells, litCells, areaCells, withinMap, tintLift, simpleLift, simpleBuffers, SEE_GROW, simpleGrid, nearness, nearAtlas, doorOpenness, doorGlows, easeLifts, SIMPLE_VERT, SIMPLE_FRAG, SIMPLE_SEE_FRAG } from "./bounce-simple.js";
@@ -188,12 +189,12 @@ function wallsBusyFor(now = performance.now()) {
 /** Plan again once the walls have settled. */
 function waitForWalls() {
   if (state.settleTimer) return;
-  state.settleTimer = setTimeout(() => {
+  state.settleTimer = later("bounce.wallsSettled", Math.max(16, wallsBusyFor()) + 20, () => {
     state.settleTimer = null;
     if (wallsBusyFor() > 0) { waitForWalls(); return; }
     state.movingUntil = 0;
     schedule();
-  }, Math.max(16, wallsBusyFor()) + 20);
+  });
 }
 
 /**
@@ -207,21 +208,28 @@ export function lookChanged() {
   return true;
 }
 
+function cancelPending() {
+  if (state.timer) state.timer.cancel();
+  if (state.settleTimer) state.settleTimer.cancel();
+  state.timer = null;
+  state.settleTimer = null;
+}
+
 function schedule(gap = throttle()) {
   if (!active) return;
   if (state.timer) {
     // A faster request wins (a light moved while an orbit step waits).
     if (gap >= state.timerGap) return;
-    clearTimeout(state.timer);
+    state.timer.cancel();
     state.timer = null;
   }
   const wait = Math.max(0, gap - (Date.now() - state.last));
   state.timerGap = gap;
-  state.timer = setTimeout(() => {
+  state.timer = later("bounce.plan", wait, () => {
     state.timer = null;
     state.last = Date.now();
     try { rebuild(); } catch (err) { console.error(`${MODULE_ID} | bounce | failed to plan the bounce`, err); }
-  }, wait);
+  });
 }
 
 function colorOf(doc) {
@@ -326,8 +334,8 @@ export function brightnessGain(doc) {
 /** The viewed level's floor. */
 const levelBottom = () => floorOf(canvas.level ?? null);
 
-/** The canvas ticker that tick runs on, from canvasReady to teardown. */
-const ticker = { on: null, remove() { this.on?.remove(tick); this.on = null; } };
+/** tick's place in the schedule, from init(): it runs from canvasReady to teardown. */
+let frames = null;
 
 /** Where a directional light lands, every wall's height counted (geo.directionalLitArea), kept while nothing changes. */
 const dirLitCache = new Map();
@@ -468,14 +476,11 @@ export function init() {
     return out;
   }, path => console.error(`${MODULE_ID} | bounce | can't patch ${path}: not found`));
   Hooks.on("canvasReady", () => schedule());
-  onTearDown("bounce", () => { ticker.remove(); clearTimeout(state.timer); state.timer = null; clearTimeout(state.settleTimer); state.settleTimer = null; state.movingUntil = 0; resetSimple(); simpleState.areas = null; simpleState.grid = null; });
-  // On the canvas's own ticker, just before it draws (LOW + 1: after Foundry's perception updates, before the
-  // render at LOW), so a frame never shows the lifts a step behind.
-  Hooks.on("canvasReady", () => {
-    ticker.remove();
-    ticker.on = canvas?.app?.ticker ?? globalThis.PIXI?.Ticker?.shared ?? null;
-    ticker.on?.add?.(tick, null, (globalThis.PIXI?.UPDATE_PRIORITY?.LOW ?? -25) + 1);
-  });
+  onTearDown("bounce", () => { frames.stop(); cancelPending(); state.movingUntil = 0; resetSimple(); simpleState.areas = null; simpleState.grid = null; });
+  // In the draw slot, just before Foundry renders (after its perception updates), so a frame never shows the lifts
+  // a step behind.
+  frames = everyFrame("draw", "bounce.lifts", tick);
+  Hooks.on("canvasReady", () => { frames.start(); });
   // Foundry empties the illumination layer's container each time it refreshes lighting (any light moved,
   // switched, edited) and puts its lights back: the mesh goes straight back in, or that frame was
   // drawn without the bounce (a flicker everywhere it shows; twice for a light switched off and on).

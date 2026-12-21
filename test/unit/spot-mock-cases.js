@@ -138,8 +138,8 @@ export function spotMockTests(mode = "configure") {
     return diff;
   }
 
-  const tickerQueue = [];
-  const flush = () => { while (tickerQueue.length) tickerQueue.shift()(); };
+  const frameCallbacks = [];
+  const flush = () => { for (const { fn } of [...frameCallbacks].sort((a, b) => b.priority - a.priority)) fn(); };
   const lights = new Map();
   const lightsColl = {
     get: id => lights.get(id), has: id => lights.has(id),
@@ -181,7 +181,7 @@ export function spotMockTests(mode = "configure") {
     ready: true, scene, level: null,
     dimensions: { size: 100, distance: 5, sceneRect: { x: 0, y: 0, width: 4000, height: 3000 } },
     stage: { pivot: { x: 2000, y: 1500 }, toLocal: p => p },
-    app: { ticker: { addOnce: f => tickerQueue.push(f), remove() {} } },
+    app: { ticker: { add: (fn, context, priority = 0) => frameCallbacks.push({ fn, priority }) } },
     perception: { update: () => { perception++; } },
     interface: new Container(),
     lighting: {

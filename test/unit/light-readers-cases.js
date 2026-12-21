@@ -550,6 +550,9 @@ export function lightReaderTests(mode = "on") {
     const token = { id: "walker", document: tokenDoc, isPreview: false, x: 500, y: 500, w: 100, h: 100, center: { x: 550, y: 550 } };
     tokenDoc.object = token;
     const wallDoc = { id: "w1", documentName: "Wall", c: [0, 0, 100, 0], parent: scene };
+    let scheduleReport;
+    /** The work that runs in every frame now, by slot, in the order a frame runs it. */
+    const everyFrame = () => Object.entries(scheduleReport().slots).flatMap(([slot, { tasks }]) => tasks.filter(task => task.running).map(task => `${task.id} in ${slot}`));
     const spare = light("spare", 2500, 2500, 0, {});
     // A light Bounce leaves out, so its listener's own tests of a change show.
     const unbounced = light("unbounced", 2600, 600, 0, { bounce: { mode: "off" } });
@@ -571,6 +574,7 @@ export function lightReaderTests(mode = "on") {
         getProperty: (o, path) => path.split(".").reduce((a, k) => (isObject(a) ? a[k] : undefined), o),
         setProperty: (o, path, value) => { const keys = path.split("."), last = keys.pop(); keys.reduce((a, k) => (a[k] ??= {}), o)[last] = value; return true; }
       });
+      ({ scheduleReport } = await import("../../scripts/host/schedule.js"));
       const { installEdgeClock } = await import("../../scripts/host/edge-clock.js");
       const motion = await import("../../scripts/motion.js");
       const live = await import("../../scripts/live.js");
@@ -597,8 +601,14 @@ export function lightReaderTests(mode = "on") {
     });
 
     describe("tickers", () => {
-      test("the callbacks on each ticker once the canvas is drawn, in the order a frame runs them", () => {
-        expect({ shared: tickers.shared.census(), canvas: tickers.canvas.census() }).toMatchSnapshot();
+      test("host/schedule.js holds the one callback for each slot on the two tickers", () => {
+        expect({ shared: tickers.shared.census(), canvas: tickers.canvas.census() }).toEqual({
+          shared: ["host/schedule.js at 25 on the shared ticker", "host/schedule.js at -24 on the shared ticker"],
+          canvas: ["host/schedule.js at 25 on the canvas ticker", "host/schedule.js at 0 on the canvas ticker", "host/schedule.js at -24 on the canvas ticker"]
+        });
+      });
+      test("the slots, and the work registered in each, once the canvas is drawn", () => {
+        expect(scheduleReport().slots).toMatchSnapshot();
       });
       test("a frame with nothing changed", () => {
         expect(recorded(frame)).toMatchSnapshot();
@@ -606,30 +616,30 @@ export function lightReaderTests(mode = "on") {
       test("a light rebuilt at a new place: its mask is drawn in a frame, never while it is rebuilt", () => {
         expect(changed(DOCS.point, doc => { doc.x += 40; }, () => run(() => lights.point.initializeLightSource()))).toMatchSnapshot();
       });
-      test("a light given a motion is rebuilt from the ticker until the motion goes", () => {
+      test("a light given a motion is rebuilt in every frame's update slot until the motion goes", () => {
         const withMotion = changed(DOCS.elevated, doc => { doc.flags.penumbra.motion = { pendulum: { swing: 20, period: 2, epoch: 0 } }; }, () => {
           const heard = run(fire("updateAmbientLight", DOCS.elevated, flag("motion", { pendulum: { swing: 20 } }), {}, "u1"));
-          return { heard, canvas: tickers.canvas.census() };
+          return { heard, everyFrame: everyFrame() };
         });
         const without = run(fire("updateAmbientLight", DOCS.elevated, flag("motion", null), {}, "u1"));
-        expect({ withMotion, without, canvas: tickers.canvas.census() }).toMatchSnapshot();
+        expect({ withMotion, without, everyFrame: everyFrame() }).toMatchSnapshot();
       });
-      test("a spotlight set sweeping and a directional light set orbiting each get a ticker callback, until they stop", () => {
+      test("a spotlight set sweeping and a directional light set orbiting each run in every frame, until they stop", () => {
         const sweeping = changed(DOCS.spot, doc => { doc.flags.penumbra.spot.sweep = { speed: 10, arc: 90 }; }, () => {
           const heard = run(fire("updateAmbientLight", DOCS.spot, { name: "spot" }, {}, "u1"));
-          return { heard, canvas: tickers.canvas.census() };
+          return { heard, everyFrame: everyFrame() };
         });
         const orbiting = changed(DOCS.directional, doc => { Object.assign(doc.flags.penumbra.directional, { orbit: "realtime", speed: 3600, epoch: 0 }); }, () => {
           const heard = run(fire("updateAmbientLight", DOCS.directional, { name: "directional" }, {}, "u1"));
-          return { heard, canvas: tickers.canvas.census() };
+          return { heard, everyFrame: everyFrame() };
         });
         const stopped = [run(fire("updateAmbientLight", DOCS.spot, { name: "spot" }, {}, "u1")), run(fire("updateAmbientLight", DOCS.directional, { name: "directional" }, {}, "u1"))];
-        expect({ sweeping, orbiting, stopped, canvas: tickers.canvas.census() }).toMatchSnapshot();
+        expect({ sweeping, orbiting, stopped, everyFrame: everyFrame() }).toMatchSnapshot();
       });
       test("work asked for once runs in the next frame: a spotlight's overlay and re-aim, and Soft Shadows' Visualize", () => {
         const asked = recorded(() => { Hooks.callAll("penumbraVisualize", "point", true); Hooks.callAll("updateAmbientLight", targetDoc, { x: 1410 }, {}, "u1"); });
-        const waiting = tickers.canvas.census().filter(line => line.endsWith("once"));
-        expect({ asked, waiting, frame: recorded(frame), left: tickers.canvas.census().filter(line => line.endsWith("once")) }).toMatchSnapshot();
+        const waiting = scheduleReport().once;
+        expect({ asked, waiting, frame: recorded(frame), left: scheduleReport().once }).toMatchSnapshot();
         settle();
       });
       test("the view panned: the masks that follow the view are fitted again", () => {
@@ -732,16 +742,16 @@ export function lightReaderTests(mode = "on") {
     });
 
     describe("the canvas", () => {
-      test("torn down: what is destroyed, in order, and what stays on the tickers", () => {
+      test("torn down: what is destroyed, in order, and what still runs in every frame", () => {
         canvas.ready = false;
         const tornDown = run(fire("canvasTearDown", canvas, {}));
-        expect({ tornDown, shared: tickers.shared.census(), canvas: tickers.canvas.census() }).toMatchSnapshot();
+        expect({ tornDown, everyFrame: everyFrame() }).toMatchSnapshot();
       });
       test("drawn again", () => {
         canvas.ready = true;
         for (const l of canvas.lighting.placeables) l.initializeLightSource();
         const drawn = run(fire("canvasReady", canvas));
-        expect({ drawn, shared: tickers.shared.census(), canvas: tickers.canvas.census() }).toMatchSnapshot();
+        expect({ drawn, everyFrame: everyFrame() }).toMatchSnapshot();
       });
     });
   });

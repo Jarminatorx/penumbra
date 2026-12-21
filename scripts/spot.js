@@ -60,6 +60,7 @@ import { followOf } from "./follow.js";
 import { registerPatch, patchReport, layerReport } from "./host/shader-patch.js";
 import { onLightEvent } from "./host/light-events.js";
 import { onTearDown } from "./host/lifetime.js";
+import { everyFrame, nextFrame } from "./host/schedule.js";
 import { registerKind, sourceClassOf, isKindSource } from "./light/kinds/base.js";
 import { replaceShapePoints } from "./light/polygon.js";
 import { kindState, descriptorOf } from "./light/descriptor.js";
@@ -521,18 +522,14 @@ function sourcesFor(targetId) {
  * the pool flickered and its shadows jumped.
  */
 const pendingTargets = new Set();
-let reaimScheduled = false;
 
 function reaimFor(targetId, now = false) {
   pendingTargets.add(targetId);
   if (now) { flushReaim(); return; }
-  if (reaimScheduled || !canvas?.app?.ticker) return;
-  reaimScheduled = true;
-  canvas.app.ticker.addOnce(flushReaim);
+  nextFrame("spot.reaim", flushReaim);
 }
 
 function flushReaim() {
-  reaimScheduled = false;
   if (!pendingTargets.size) return;
   let n = 0;
   for (const id of pendingTargets) {
@@ -550,7 +547,7 @@ function flushReaim() {
  * Sweeping spotlights: one ticker callback while any exists, re-aiming them at
  * the Quality setting's motion pace (every frame at Highest).
  */
-const sweep = { ticker: null, last: 0 };
+const sweep = { frames: null, last: 0 };
 function sweepingLights() {
   return (canvas.lighting?.placeables ?? []).filter(l => !l.isPreview && isSource(l.document) && (Number(spotFlags(l.document)?.sweep?.speed) || hasMotion(l.document)));
 }
@@ -568,13 +565,11 @@ function sweepTick() {
   scheduleOverlay();
 }
 function updateSweeps() {
-  if (sweepingLights().length) {
-    if (!sweep.ticker && canvas?.app?.ticker) { sweep.ticker = sweepTick; canvas.app.ticker.add(sweep.ticker); }
-  } else stopSweeps();
+  if (sweepingLights().length) sweep.frames.start();
+  else stopSweeps();
 }
 function stopSweeps() {
-  if (sweep.ticker) canvas?.app?.ticker?.remove?.(sweep.ticker);
-  sweep.ticker = null;
+  sweep.frames.stop();
 }
 
 /**
@@ -629,6 +624,7 @@ function peelAmbientLight(light) {
 }
 
 function installHooks() {
+  sweep.frames = everyFrame("update", "spot.sweep", sweepTick);
   onLightEvent("drawAmbientLight", "spot.controls", light => { if (isSpotPart(light.document)) peelAmbientLight(light); });
 
   onLightEvent("refreshAmbientLight", "spot.controls", (light, flags) => {
@@ -969,7 +965,7 @@ export async function makeOrdinary(lightDoc) {
 /*  Visualize overlay (GM only, this client)    */
 /* -------------------------------------------- */
 
-const overlay = { container: null, scheduled: false };
+const overlay = { container: null };
 
 function clearOverlay() {
   if (!overlay.container) return;
@@ -979,10 +975,7 @@ function clearOverlay() {
 }
 
 function scheduleOverlay() {
-  if (overlay.scheduled || !canvas?.app?.ticker) return;
-  overlay.scheduled = true;
-  canvas.app.ticker.addOnce(() => {
-    overlay.scheduled = false;
+  nextFrame("spot.overlay", () => {
     try { drawOverlay(); } catch (err) { console.error(`${MODULE_ID} | spot | overlay failed`, err); }
   });
 }

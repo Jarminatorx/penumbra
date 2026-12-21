@@ -16,6 +16,7 @@
  */
 import { MODULE_ID, lightBlend, lightLevel, luminosityOf, BLEND_IDS, destroyOnce, errorOnce, isGlobalLight } from "./shared.js";
 import { onTearDown } from "./host/lifetime.js";
+import { everyFrame } from "./host/schedule.js";
 
 const SMALL = 0.5;          // the sum's size, × the screen's (it's smooth: light falloff and soft shadows)
 const BYTE_SCALE = 1 / 8;   // without float targets the sum is kept ÷ 8 (levels up to 8)
@@ -200,7 +201,8 @@ const tick = () => {
   catch (err) { errorOnce("exposure.place", "the exposure pass couldn't be placed; Foundry's own overexposure shows", err); }
 };
 export function init() {
-  Hooks.on("canvasReady", () => { pass = null; place(); canvas.app?.ticker?.remove(tick); canvas.app?.ticker?.add(tick, null, (globalThis.PIXI?.UPDATE_PRIORITY?.LOW ?? -25) + 1); });
+  const frames = everyFrame("draw", "exposure.place", tick);
+  Hooks.on("canvasReady", () => { pass = null; place(); frames.start(); });
   Hooks.on("lightingRefresh", () => { try { place(); } catch (err) { console.error(`${MODULE_ID} | exposure`, err); } });
   onTearDown("exposure", () => { if (pass) destroyOnce(pass, { children: true }); pass = null; });
 }

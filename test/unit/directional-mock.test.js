@@ -8,6 +8,7 @@ import { iconOf, markOf } from "../../scripts/light/control-icon.js";
 import { describeLight, kindState } from "../../scripts/light/descriptor.js";
 import { provideMaskService } from "../../scripts/light/mask-service.js";
 import { onShapesFinished } from "../../scripts/light/shape-finish.js";
+import { scheduleReport } from "../../scripts/host/schedule.js";
 
 const service = { isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", litTest: () => null, maskOf: () => null };
 
@@ -136,7 +137,9 @@ const scene = {
     });
   }
 };
-const tickers = [];
+const orbitRuns = () => scheduleReport().slots.update.tasks.find(task => task.id === "directional.orbit").running;
+const frameCallbacks = [];
+const frame = () => { for (const { fn } of [...frameCallbacks].sort((a, b) => b.priority - a.priority)) fn(); };
 globalThis.canvas = {
   ready: true, scene, level: null,
   dimensions: {
@@ -145,7 +148,7 @@ globalThis.canvas = {
     rect: { x: -500, y: -500, width: 2000, height: 2000, right: 1500, bottom: 1500 }
   },
   stage: { pivot: { x: 500, y: 500 }, toLocal: p => p },
-  app: { ticker: { add: f => tickers.push(f), remove: f => { const i = tickers.indexOf(f); if (i >= 0) tickers.splice(i, 1); }, addOnce: f => f() } },
+  app: { ticker: { add: (fn, context, priority = 0) => frameCallbacks.push({ fn, priority }) } },
   perception: { update() {} },
   edges: new Map([["w1", { id: "w1", type: "wall", a: { x: 400, y: 500 }, b: { x: 600, y: 500 }, light: 20 }]]),
   lighting: { placeables: [], preview: new Container(), controlled: [], active: true, get: id => canvas.lighting.placeables.find(p => p.id === id), activate() {} }
@@ -344,12 +347,12 @@ describe("orbit, real time", () => {
     doc.flags.penumbra.directional.epoch = Date.now() - 30000;
     expect(Math.abs(api.getRotation(doc) - ((doc.rotation + 30) % 360))).toBeLessThan(0.5);
   });
-  test("an orbit ticker runs while a light orbits in real time", () => {
-    expect(tickers).toHaveLength(1);
+  test("the orbit runs in every frame while a light orbits in real time", () => {
+    expect(orbitRuns()).toBe(true);
   });
-  test("the ticker moves the light (re-initialized at its new rotation)", () => {
+  test("a frame moves the light (re-initialized at its new rotation)", () => {
     const n0 = inits;
-    tickers[0]();
+    frame();
     expect(inits).toBeGreaterThan(n0);
     expect(Math.abs(kindState(light, "directional").rotation - api.getRotation(doc))).toBeLessThan(0.5);
   });
@@ -360,9 +363,12 @@ describe("orbit, real time", () => {
     expect(Math.abs(doc.rotation - now)).toBeLessThan(0.5);
     expect(Math.abs(doc.flags.penumbra.directional.epoch - Date.now())).toBeLessThan(1000);
   });
-  test("no ticker once nothing orbits in real time", async () => {
+  test("the orbit stops once nothing orbits in real time", async () => {
     await doc.update({ "flags.penumbra.directional.orbit": "off" });
-    expect(tickers).toHaveLength(0);
+    expect(orbitRuns()).toBe(false);
+    const n0 = inits;
+    frame();
+    expect(inits).toBe(n0);
   });
 });
 

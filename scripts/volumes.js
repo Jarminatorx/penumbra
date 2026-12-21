@@ -44,6 +44,7 @@ import { tokenHeight } from "./host/heights.js";
 import { occluders } from "./host/occluders.js";
 import { onLightEvent } from "./host/light-events.js";
 import { onTearDown } from "./host/lifetime.js";
+import { everyFrame, frameRate } from "./host/schedule.js";
 import { scalesFor } from "./motion.js";
 
 const FEATURE = "volumes";
@@ -165,7 +166,7 @@ const state = {
   root: null,          // PIXI.Container at the bottom of canvas.interface
   entries: new Map(),  // light id → { holder, mesh, mask, key, points, obj, intensity }
   dirty: true,         // rebuild everything on the next frame
-  ticker: null,
+  frames: null,        // the tick's place in the schedule, from init()
   t0: 0,
   visionFilter: null,
   rebuilds: new Map(), // light id → rebuild count (for watch())
@@ -1023,13 +1024,11 @@ function drawRoot() {
   state.t0 = performance.now();
   state.dirty = true;
   state.quality = qualityKey();
-  state.ticker = tick;
-  canvas.app.ticker.add(state.ticker);
+  state.frames.start();
 }
 
 function tearDown() {
-  if (state.ticker) canvas?.app?.ticker?.remove(state.ticker);
-  state.ticker = null;
+  state.frames.stop();
   for (const e of state.entries.values()) destroyEntry(e);
   state.entries.clear();
   if (state.root) {
@@ -1418,6 +1417,7 @@ function onLightChange(doc, changes) {
 /** The feature is on for this world: install everything (called during init). */
 export function init() {
   debug = debugOn();
+  state.frames = everyFrame("update", "volumes.air", tick);
   Hooks.on("penumbraDebug", v => { debug = v; });
   // Live: the settings window's unsaved values, and the world switch without a reload (it hides / shows).
   Hooks.on("penumbraSettingsPreview", key => { if (!key || key.startsWith(`${FEATURE}.`)) scheduleSync(); });
@@ -1496,7 +1496,7 @@ function snapshot() {
     root: !!state.root,
     parent: state.root?.parent?.constructor?.name ?? null,
     visionFilter: !!state.root?.mask, sightTexture: state.sightU?.uSightOn ? `${state.seen?.rt?.width}x${state.seen?.rt?.height}` : null, sightPolygons: state.root?.mask ? sightPolygons().length : null, order: state.order ?? null, stage: state.root ? stageTree(canvas.stage ?? canvas.app?.stage, state.root) : null,
-    tickerRunning: !!state.ticker,
+    tickerRunning: state.frames.running,
     quality: state.quality,
     previews: previews.length,
     previewContainer: canvas.lighting?.preview?.children?.length ?? null,
@@ -1536,7 +1536,7 @@ function watch(on = true, seconds = 60) {
     try {
       const s = snapshot();
       const st = state.stats, n = Math.max(1, st.frames);
-      const frame = { quality: state.quality, fps: Math.round(canvas.app?.ticker?.FPS ?? 0), cpuMs: +(st.cpuMs / n).toFixed(2),
+      const frame = { quality: state.quality, fps: Math.round(frameRate()), cpuMs: +(st.cpuMs / n).toFixed(2),
         softKpx: Math.round(st.softPx / n / 1000), motesKpx: Math.round(st.motesPx / n / 1000),
         samples: [...state.entries.values()].filter(e => e.beam).map(e => e.samples) };
       Object.assign(st, { frames: 0, cpuMs: 0, softPx: 0, motesPx: 0 });

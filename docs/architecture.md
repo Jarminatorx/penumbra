@@ -320,6 +320,7 @@ A unit test parses the imports of every file in `scripts/` and fails on a breach
 6. The panel kit is imported only under `ui/`.
 7. Wall Profile's id appears only in `host/heights.js`.
 8. No import cycles.
+9. A ticker is reached only in `host/schedule.js`.
 
 The test starts with a list of the current breaches and fails when the list grows. Each step in Part 4 shortens it.
 

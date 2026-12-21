@@ -27,6 +27,7 @@
 import { FLAGS } from "./core/flag-schema.js";
 import { flagField, readFlag } from "./host/flags.js";
 import { onLightEvent } from "./host/light-events.js";
+import { everyFrame } from "./host/schedule.js";
 import { MODULE_ID, wrapPath, lightKind, quality, pxPerUnit } from "./shared.js";
 
 export const MOTION_TYPES = ["search", "scan", "pendulum", "breathe"];
@@ -128,7 +129,7 @@ export function scalesFor(doc, now = Date.now()) {
 /*  Running                                     */
 /* -------------------------------------------- */
 
-const run = { ticker: null, last: 0, breathed: new Map() };
+const run = { frames: null, last: 0, breathed: new Map() };
 const BREATHE_MS = 100;
 
 /** Lights this ticker rebuilds: any with a motion, except spotlights (spot.js re-aims those). */
@@ -155,13 +156,11 @@ function tick() {
   if (n) canvas.perception.update({ refreshLighting: true, refreshVision: true });
 }
 function stop() {
-  if (run.ticker) globalThis.canvas?.app?.ticker?.remove?.(run.ticker);
-  run.ticker = null;
+  run.frames.stop();
 }
 export function update() {
-  if (movingLights().length) {
-    if (!run.ticker && canvas?.app?.ticker) { run.ticker = tick; canvas.app.ticker.add(run.ticker); }
-  } else stop();
+  if (movingLights().length) run.frames.start();
+  else stop();
 }
 
 /* -------------------------------------------- */
@@ -202,6 +201,7 @@ export function init() {
       return { ...data, x: data.x + o.x, y: data.y + o.y };
     } catch (err) { console.error(`${MODULE_ID} | motion`, err); return data; }
   }, path => console.error(`${MODULE_ID} | motion | can't patch ${path}: not found`));
+  run.frames = everyFrame("update", "motion.lights", tick);
   Hooks.on("canvasReady", update);
   onLightEvent("createAmbientLight", "motion.lights", () => setTimeout(update, 0));
   // The light sheet saves as you drag its sliders (penumbraSheet): that's the GM editing, not a storm.

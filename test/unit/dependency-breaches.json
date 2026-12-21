@@ -17,5 +17,6 @@
   "wallProfile": {},
   "cycles": [
     "gobo-preview.js <-> gobo.js"
-  ]
+  ],
+  "tickers": {}
 }

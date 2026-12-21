@@ -12,7 +12,7 @@ describe('scripts/ and the dependency rules of docs/architecture.md', () => {
 });
 
 describe('the rule checker', () => {
-  const clean = { layers: [], parts: [], coreGlobals: [], rawFlags: {}, wraps: {}, panelKit: [], wallProfile: {}, cycles: [] };
+  const clean = { layers: [], parts: [], coreGlobals: [], rawFlags: {}, wraps: {}, panelKit: [], wallProfile: {}, cycles: [], tickers: {} };
   const breaches = sources => findBreaches({ 'core/maths.js': '', 'host/wrap.js': '', 'ui/panel.js': '', ...sources });
 
   test('accepts imports that run downward', () => {
@@ -92,6 +92,17 @@ describe('the rule checker', () => {
       'host/c.js': 'import "./a.js"; import "./d.js";',
       'host/d.js': '',
     }).cycles).toEqual(['host/a.js <-> host/b.js <-> host/c.js']);
+  });
+
+  test('rule 9: a ticker reached in any file but host/schedule.js, counted per file', () => {
+    expect(breaches({
+      'host/schedule.js': 'canvas.app.ticker.add(run); PIXI.Ticker.shared.add(run);',
+      'effects/exposure.js': [
+        'canvas.app.ticker.add(tick, null, PIXI.UPDATE_PRIORITY.LOW);',
+        'globalThis.PIXI?.Ticker?.shared?.remove(tick);',
+        'const ticker = "ticker"; // the ticker',
+      ].join('\n'),
+    }).tickers).toEqual({ 'effects/exposure.js': 2 });
   });
 
   test('refuses a file with no layer and an import of no file', () => {

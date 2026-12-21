@@ -16,6 +16,7 @@
 
 import { MODULE_ID, lightKind, running, errorOnce } from "../shared.js";
 import { onLightEvent } from "../host/light-events.js";
+import { everyFrame } from "../host/schedule.js";
 
 /** Opacity of our markers on the canvas (the altitude arc, a target's crosshair). */
 export const MARK_ALPHA = 0.75;
@@ -130,8 +131,7 @@ export function installLightIcons() {
   // on its first tidy instead (peelLight, below).
   // 0.50.31: and again just before every frame is drawn while a light is dragged: core adds the copy's radius circle
   // between our tidies at a drag's start (the user still saw it for one frame on spotlights and directional lights).
-  const ticker = globalThis.PIXI?.Ticker?.shared;
-  ticker?.add?.(guardDragCopies, null, (globalThis.PIXI?.UPDATE_PRIORITY?.LOW ?? -25) + 1);
+  everyFrame("sharedLast", "lightIcons.dragCopies", guardDragCopies).start();
 }
 
 /** Drag copies of carrier lights: their radius circle and stray children hidden before the frame is drawn. */
