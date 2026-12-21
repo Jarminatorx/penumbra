@@ -226,10 +226,10 @@ The layout is shared with Slow Doors and Wall Profile (decided 2026-12-20, under
 | `host/occluders.js` | Done. The eight wall collectors. One function with named options returns one segment shape. Each option corresponds to a rule that differs today, so every difference becomes a visible choice at the call site. Edges are told apart by Wall Profile's `edgeRole`: `light` (a light-only copy with its own heights, kept out of Foundry's sweeps), `piece` and `lintel` (door edges with no Wall behind them), `other` (an edge its owner handles whole, with its wall's bounds), and null for a wall's own edge. |
 | `host/heights.js` | Done. Exports `wallBounds`, `edgeBounds`, `lightEdgeBounds`, `lightHeights`, `tokenHeight`, `floorOf`, `floorElevation` and `onDefaultWallHeightChanged`. The one file that names Wall Profile: it asks `game.modules.get("wall-profile").api` at each call and has no adapter. |
 | `host/edge-clock.js` | Done. `wallEpoch` and `edgeMotion` from Soft Shadows and the wall hooks behind `wallsMoving` in Bounce. One change signal for walls. It holds the module's one listener for `slowDoors.edgesChanged` until Wall Profile publishes its own edge-change signal. |
-| `host/light-events.js` | The 11 `updateAmbientLight` listeners. One listener classifies a change by flag key and by look-only or geometry, then notifies subscribers. |
+| `host/light-events.js` | One listener for each Foundry hook of a light, token or wall change. A feature subscribes with `onLightEvent(hook, id, fn)`; subscribers run in the order they registered, and one that throws is reported while the rest run. Classifying a change by flag key waits for the ruling on drift (Progress, step 8). |
 | `host/shader-patch.js` | Done. The four injectors that remained after step 0b. One function derives the shader class, handles both fragment paths and both GLSL versions, and applies registered patches in a fixed order. |
-| `host/lifetime.js` | The ten `canvasTearDown` listeners. Caches and display objects register for disposal at scene teardown. |
-| `host/schedule.js` | The seven tickers. Named slots at fixed priorities, with the frame budget and the interaction state in one place. |
+| `host/lifetime.js` | The one `canvasTearDown` listener. A feature registers a disposer with `onTearDown(id, dispose)`; disposers run in the order they registered. |
+| `host/schedule.js` | Every ticker callback. Named slots at fixed priorities: `update` and `draw` on the canvas ticker, `early` for delayed work come due, and two on PIXI's shared ticker. `everyFrame`, `nextFrame` and `later` register work; `frameBudget` holds the mask budget. The interaction state stays in `host/interaction.js`. |
 | `host/gpu.js` | Inlined render-texture handling, half-float detection, render-target save and restore, re-attachment after refresh. PIXI only. |
 
 ### Light descriptor and source protocol
@@ -247,7 +247,7 @@ The service answers in two forms, both from the data the mask is drawn from:
 - `maskOf(source)` hands out the texture (`{ texture, rect, darkness }`) as the light's own layers read it. A shader decodes a texel with `MASK_DECODE_GLSL` (`core/soft-geometry.js`). Volumetrics shades a lamp's and a directional light's air by it.
 - `litTest(source)` returns `(x, y[, z]) → 0 to 1`, the share of the bulb a point sees, or null for a light with no mask. It runs on the CPU from `litShare` (`core/soft-geometry.js`), over the wall graphs and the light's place in them that `updateMask` keeps as `maskParts`. On the floor it equals `maskVisibility`, the mask's CPU reference. Bounce takes a lamp's lit cells from it, and Soft Shadows' own rules take a light's short-wall shadows from it.
 
-`onMaskDrawn` joins the interface when an effect needs to hear of a redraw.
+`onMaskDrawn(listener)` calls `listener(source)` after each draw of a mask and returns a function that ends the subscription. No effect outside Soft Shadows uses it yet; inside, `mask.js` raises `updated`, `drawn` and `released`, and `index.js` subscribes the debug sprite and the soft vision mesh to them.
 
 **Vision and detection** stay on their own shapes. Three shapes serve them today: the lit shape Foundry draws and sees over (the whole circle), the detection shape (`detectShape`: the union of nine of Foundry's sweeps, from the centre and eight points on the bulb's rim), and the soft vision mesh (the detection shape pulled in off walls, drawn into Foundry's vision with the mask's amount). Moving them onto the mask takes four pieces of work:
 
@@ -382,7 +382,92 @@ Recorded 2026-12-20 at `c1422c4`; part 3e added at `836a7a1`; step 7 added 2026-
   | `light/mask-service.js` | 10 | 10 |
   | `light/descriptor.js` | 10 | 10 |
 
-The order from here: step 8 onward as tabled. Part 3c lands when Wall Profile offers the name it needs.
+- Step 8 is done but for the drift ruling (`b38684e` to this commit). Three host services hold what 57 hook listeners, 11 teardown listeners and 12 ticker sites did, and each move kept the calling order. No difference is unified: the list waits for Mark's ruling in `docs/step-8-follow-up.md`.
+
+  What the step found, in the order Foundry called it (the plan counted 11, 10 and 7):
+
+  | `updateAmbientLight` subscriber | File | What it does |
+  |---|---|---|
+  | `softShadows.settings` | `effects/soft-shadows/index.js` | Rebuilds the lights when the shadows flag changed (also on `updateToken`). |
+  | `spot.changed` | `spot.js` | Renames the target after its spotlight, rebuilds the spotlight when its flag changed, re-aims when a spotlight or target moved. |
+  | `spot.sweeps` | `spot.js` | Starts or stops the sweep. |
+  | `directional.changed` | `directional.js` | Rebuilds the light when its flag changed and starts or stops the orbit. |
+  | `volumes.changed` | `volumes.js` | Looks its lights over next frame and rebuilds a light's air by what changed. |
+  | `bounce.changed` | `bounce.js` | Plans again, unless only a gobo's look changed. |
+  | `motion.lights` | `motion.js` | Starts or stops the rebuilds of moving lights (after a 0 ms timer) and watches a storm. |
+  | `live.saved` | `live.js` | Drops the live values the update has now saved. |
+  | `follow.moved` | `follow.js` | Keeps or asks about a linked light's offset after a move by hand. |
+  | `gobo.settings` | `gobo.js` | Refreshes the gobo when its flag changed. |
+  | `lightConfig.saved` | `light-config.js` | Copies the change into an open sheet's snapshot. |
+
+  The other 16 hooks (`preUpdate`, `create`, `delete`, `draw`, `refresh`, `destroy` and `control` of lights; `create`, `update`, `delete`, `draw`, `refresh` and `destroy` of tokens; `create`, `update` and `delete` of walls) carry 46 more subscribers. `lightEventSubscribers()` lists them all, and `test/unit/__snapshots__/entry.test.js.snap` holds the list.
+
+  | Teardown disposer | File | What it lets go |
+  |---|---|---|
+  | `edgeClock` | `host/edge-clock.js` | The wall epoch moves on; the moving-edge record empties. |
+  | `exposure` | `exposure.js` | The exposure pass. |
+  | `softShadows.rings` | `effects/soft-shadows/index.js` | Bulb rings and masks in handover. |
+  | `softShadows.caches` | `effects/soft-shadows/index.js` | Visualize, the view refit, queued mask draws, wall caches, debug sprites, soft vision. |
+  | `spot.aim` | `spot.js` | Live target positions, drag state, the overlay, the sweep. |
+  | `spot.placement` | `spot.js` | A placement in progress. |
+  | `directional.orbit` | `directional.js` | The orbit and its last rotations. |
+  | `volumes` | `volumes.js` | Every light's air, the root container, live overrides. |
+  | `bounce` | `bounce.js` | The lifts, a pending plan, the simple plan's state. |
+  | `live` | `live.js` | Live values and their timers. |
+  | `gobo` | `gobo.js` | Animated gobos and their clocks. |
+
+  | Slot (ticker, priority) | Work, in order | Before the step |
+  |---|---|---|
+  | `sharedFirst` (PIXI shared, 25) | `gobo.animate` | `gobo.js`, permanent |
+  | `sharedLast` (PIXI shared, −24) | `lightIcons.dragCopies` | `light/control-icon.js`, permanent |
+  | `early` (canvas, 25) | Delayed work come due: `softShadows.viewRefit` (100 ms), `bounce.plan`, `bounce.wallsSettled` | Three `setTimeout`s |
+  | `update` (canvas, 0) | `spot.sweep`, `directional.orbit`, `volumes.air`, `motion.lights`, then work asked for once: `spot.reaim`, `spot.overlay`, `softShadows.visualize` | Four callbacks added and removed as needed; three `addOnce` sites |
+  | `draw` (canvas, −24) | `softShadows.masks`, `exposure.place`, `bounce.lifts` | Three callbacks; Exposure's stayed on through teardown and still does |
+
+  Four things differ from before, each a consequence of a move:
+  - Delayed work runs at the start of the first frame after its delay; a timer ran it between two frames. A hidden window draws no frames, so a Bounce plan waits until it shows.
+  - Work that throws in a frame is reported once (`api.status().failures`) and the frame goes on. Before, the throw stopped PIXI's ticker.
+  - The draw slot's order is fixed: masks, Exposure, Bounce. Before, it turned on whether a mask was queued ahead of `canvasReady`.
+  - A released mask's debug sprite is destroyed ahead of the mask's texture.
+
+  The step 7 items:
+  - Item 10: `mask.js` imports neither `overlays.js` nor `vision.js`. The mask service has `onMaskDrawn`.
+  - Item 15: `test/e2e/frame-cost.spec.js` runs with `PENUMBRA_FRAME_COST=1`. It switches every feature on, builds the step 6 check scene, gives the 40 hall lamps mist and times 300 frames drawn and read back at rest, panning and zooming. `PENUMBRA_FRAME_COST_ZOOM` sets the zoom. It feeds the ticker a clock of 20 ms a frame, since Foundry's frame cap drops a faster update, and launches Chromium on Metal; without that flag a frame takes 0.7 s in software.
+  - Item 5: a lamp's or spotlight's mask follows the zoom, and it stays. The texel is a screen pixel at the zoom the mask was drawn for, between 0.25 scene px and `maskTexel`, with the side capped by `softMask`. A mask in view is redrawn once the zoom has moved 1.3× from its own. Mean ms a frame, before to after (Apple M4 Pro, 1600 × 1000, Quality auto):
+
+    | Zoom | At rest | Panning | Zooming | Mask draws while zooming |
+    |---|---|---|---|---|
+    | 0.7× | 5.23 → 5.28 | 5.61 → 5.72 | 6.29 → 6.94 | 0 → 341 in 300 frames |
+    | 2× | 7.91 → 7.90 | 8.18 → 8.32 | 8.17 → 8.87 | 0 → 265 |
+
+    The lamp north of the door goes from a 640 × 640 mask (2 px a texel, 4 screen px at 2×) to 1920 × 1920 (0.625 px), and the steps on the jamb's shadow edge are gone in a screenshot of the headless Foundry. That mask takes nine times the texture memory while the view is zoomed in. Run-to-run spread is 0.2 ms.
+
+  Open from step 7, each waiting for Mark's ruling: the share of the bulb that counts as shadow for the rules (`SHADOW_SHARE`, 2%; recommendation: keep); Bounce's threshold (`LIT_SHARE`, 0.5; keep); Shadow Tint's lit ground on `lampLitCells` (move it in step 10); vision and detection on the mask (decide after step 12). Still standing: the Wall Murals seam is unread and needs Jar's answers on the texel layout, the redraw signal and who patches the light shader; Exposure starts inside Soft Shadows' `init` until step 12; Soft Shadows' record on a source keeps its shape until detection moves onto the mask; the characterisation scene gets its wall at the start of step 10; `NOTES.md` keeps its dated mentions of `soft-shadows.js`; a pf2e scene with rules-based vision and a look by eye in a live browser are not made.
+
+  The C2 audit of `git diff b38684e^ HEAD -- scripts tools` found no critical or major point. Three local points are fixed: `runSlot` tested which slot it ran, `mask.js` chose a texel by `followView`, and the three new files carried header comments. Left for later steps: the handle a feature gets from `everyFrame` is assigned in its `init`, so a call ahead of `init` throws (step 12's feature list sets the order); the draw slot's order follows registration order across three files; `later` takes an id as a label only, where `nextFrame` drops a second request under one id; names such as `syncOrbitTicker`, `state.timer` and the report keys `orbitTicker` and `tickerRunning` outlive the ticker.
+
+  Code Health, regression check only:
+
+  | File | Before step 8 | Now |
+  |---|---|---|
+  | `host/light-events.js`, `host/lifetime.js`, `host/schedule.js` | — | 10 |
+  | `effects/soft-shadows/mask.js` | 4.47 | 4.52 |
+  | `effects/soft-shadows/index.js` | 7.84 | 7.84 |
+  | `effects/soft-shadows/overlays.js` | 6.13 | 6.13 |
+  | `effects/soft-shadows/vision.js` | 5.52 | 5.52 |
+  | `effects/soft-shadows/spec.js` | 8.79 | 8.79 |
+  | `effects/soft-shadows/service.js` | 9.38 | 9.38 |
+  | `bounce.js` | 2.82 | 3.04 |
+  | `spot.js` | 4.46 | 4.46 |
+  | `directional.js` | 5.55 | 5.71 |
+  | `volumes.js` | 2.04 | 2.04 |
+  | `motion.js` | 9.09 | 9.09 |
+  | `exposure.js` | 6.48 | 6.64 |
+  | `gobo.js` | 2.58 | 2.61 |
+  | `follow.js` | 5.27 | 5.27 |
+  | `light/control-icon.js` | 6.30 | 6.54 |
+
+The order from here: step 9 onward as tabled, after the ruling on step 8's drift list. Part 3c lands when Wall Profile offers the name it needs.
 
 | Part | Work | State |
 |---|---|---|
