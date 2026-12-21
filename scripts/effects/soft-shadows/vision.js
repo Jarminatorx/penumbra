@@ -1,7 +1,6 @@
 import { meshVert } from "../../core/glsl.js";
 import { MODULE_ID } from "../../core/ids.js";
 import { errorOnce } from "../../core/report.js";
-import { wrapPath } from "../../host/wrap.js";
 import { destroyOnce, keepAfter, keepLast } from "../../host/gpu.js";
 import { isGlobalLight, emits, sourceRadius } from "../../host/lights.js";
 import { describeLight } from "../../light/descriptor.js";
@@ -308,14 +307,14 @@ export function withVisionShapes(wrapped, ...args) {
 
 export let visionPatched = false;
 
-export function patchVision() {
+export function patchVision(host) {
   // What a viewer sees as lit (0.50.33): Foundry draws each light's shape into the vision mask. A softened light's
   // shape is its whole circle (drawn there, the mask does the shadowing), so behind walls counted as lit: a token
   // saw a spotlight's floor through a wall. The vision mask now gets the area the bulb really reaches.
   const V = "foundry.canvas.groups.CanvasVisibility.prototype";
   const warn = path => console.warn(`${MODULE_ID} | soft-shadows | ${path} not found: what tokens see lit may reach past walls`);
-  visionPatched = wrapPath(`${V}.refreshVisibility`, withVisionShapes, warn);
-  wrapPath(`${V}.refresh`, withVisionShapes, path => logOnce(`nopath-${path}`, `${path} not found; not wrapped`));
+  visionPatched = host.wrap(`${V}.refreshVisibility`, withVisionShapes, warn);
+  host.wrap(`${V}.refresh`, withVisionShapes, path => logOnce(`nopath-${path}`, `${path} not found; not wrapped`));
 }
 
 /** Tokens revealed over a low wall's shadow by their eyes (revealEyes): reveal(false) turns it off (this client, until reload), to tell it apart from other modules' sight. */

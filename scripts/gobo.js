@@ -44,14 +44,11 @@
  * Shader side: projection.js (the gobo patch); this file only picks the texture
  * and the map.
  */
-import { MODULE_ID, kindInForce, wrapPath, applyFilterLevel, errorOnce } from "./shared.js";
+import { MODULE_ID, kindInForce, applyFilterLevel, errorOnce } from "./shared.js";
 import { maskService } from "./light/mask-service.js";
 import { FLAGS } from "./core/flag-schema.js";
 import { defineFeature } from "./host/feature.js";
 import { flagChanged, readFlag } from "./host/flags.js";
-import { onLightEvent } from "./host/light-events.js";
-import { onTearDown } from "./host/lifetime.js";
-import { everyFrame } from "./host/schedule.js";
 import { projMap, setGoboUniforms } from "./projection.js";
 import { patchedShader, ensurePatched } from "./host/shader-patch.js";
 import * as fx from "../node_modules/panel-kit/fx.js";
@@ -953,15 +950,15 @@ const isPointLight = src => {
  * Directional set their own (their classes inject it already). Also starts
  * the spin / drift ticker.
  */
-function installPointGobos() {
+function installPointGobos(host) {
   const P = "foundry.canvas.sources.PointLightSource.prototype";
-  wrapPath(`${P}._configureShaders`, function (wrapped, ...args) {
+  host.wrap(`${P}._configureShaders`, function (wrapped, ...args) {
     const shaders = wrapped(...args);
     for (const k of Object.keys(shaders ?? {})) shaders[k] = patchedShader(shaders[k], ["gobo"]);
     return shaders;
   });
   // v14 creates layer shaders when it draws the meshes: make sure each can take a gobo.
-  wrapPath(`${P}._drawMesh`, function (wrapped, layerId, ...args) {
+  host.wrap(`${P}._drawMesh`, function (wrapped, layerId, ...args) {
     const mesh = wrapped(layerId, ...args);
     try {
       ensurePatched(this, layerId, mesh, ["gobo"]);
@@ -969,7 +966,7 @@ function installPointGobos() {
     } catch (err) { console.error(`${MODULE_ID} | gobo | point light mesh`, err); }
     return mesh;
   });
-  wrapPath(`${P}._updateCommonUniforms`, function (wrapped, shader, ...args) {
+  host.wrap(`${P}._updateCommonUniforms`, function (wrapped, shader, ...args) {
     const out = wrapped(shader, ...args);
     try { if (isPointLight(this) && shader?.uniforms && "pnGoboOn" in shader.uniforms) setGoboUniforms(shader.uniforms, pointGoboValues(this.object.document, this)); }
     catch (err) { console.error(`${MODULE_ID} | gobo | point light uniforms`, err); }
@@ -979,11 +976,11 @@ function installPointGobos() {
     return out;
   });
   // Flag changes don't re-initialize a light on their own: its gobo uniforms are written again (no rebuild).
-  onLightEvent("updateAmbientLight", "gobo.settings", (doc, changes) => {
+  host.onLightEvent("updateAmbientLight", "gobo.settings", (doc, changes) => {
     if (flagChanged(changes, FLAGS.gobo)) refreshGobo(doc);
   });
-  onTearDown("gobo", () => { animated.clear(); inUse.clear(); clocks.clear(); });
-  everyFrame("update", "gobo.animate", animate).start();
+  host.onTearDown("gobo", () => { animated.clear(); inUse.clear(); clocks.clear(); });
+  host.everyFrame("update", "gobo.animate", animate).start();
 }
 
 export const feature = defineFeature({ id: "gobo", init: installPointGobos });

@@ -1,14 +1,12 @@
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
-const hooks = {}, called = [];
-globalThis.Hooks = {
-  on: (name, fn) => (hooks[name] ??= []).push(fn),
-  callAll: (name, ...args) => { called.push(name); for (const fn of hooks[name] ?? []) fn(...args); return true; },
-  onError: (location, err) => { throw err; }
-};
+import { fakeHost } from "./fake-host.js";
+
+const called = [], host = fakeHost();
+// interaction.js announces an interaction's end with a hook of its own.
+globalThis.Hooks = { callAll: name => { called.push(name); return true; } };
 
 const { feature, isInteracting, markInteracting } = await import("../../scripts/host/interaction.js");
-const { host } = await import("../../scripts/host/index.js");
 
 beforeAll(() => { vi.useFakeTimers({ now: Date.UTC(2026, 0, 1) }); feature.init(host); });
 afterAll(() => { vi.useRealTimers(); });
@@ -27,9 +25,9 @@ test("a canvas torn down in the middle of an interaction ends it: no settle work
   const settled = [];
   called.length = 0;
   markInteracting(() => settled.push("redraw"));
-  Hooks.callAll("canvasTearDown", {}, {});
+  host.installed.tearDowns.interaction();
   expect(isInteracting()).toBe(false);
   vi.advanceTimersByTime(400);
   expect(settled).toEqual([]);
-  expect(called).toEqual(["canvasTearDown"]);
+  expect(called).toEqual([]);
 });

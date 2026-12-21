@@ -1,11 +1,8 @@
 import { beforeAll, describe, expect, test } from "vitest";
+import { fakeHost } from "./fake-host.js";
 import { modulesWith, wallProfileStub } from "./wall-profile-stub.js";
 
-const hooks = {};
-globalThis.Hooks = {
-  on: (k, f) => (hooks[k] ??= []).push(f),
-  callAll: (k, ...a) => { for (const f of hooks[k] ?? []) f(...a); return true; }
-};
+const host = fakeHost();
 globalThis.game = { modules: modulesWith(wallProfileStub()) };
 
 const edge = (id, ax, ay, bx, by) => ({ id, a: { x: ax, y: ay }, b: { x: bx, y: by }, light: 20 });
@@ -15,7 +12,6 @@ globalThis.canvas = { edges: new Map([[wall.id, wall], [lintel.id, lintel]]) };
 
 const clock = await import("../../scripts/host/edge-clock.js");
 const { isDynamicEdge, settleEdges, edgesMovedAt, wallEpoch, onWallsChanged, feature } = clock;
-const { host } = await import("../../scripts/host/index.js");
 
 describe("moving edges", () => {
   const t = 1e6;
@@ -65,25 +61,25 @@ describe("wall changes", () => {
     feature.init(host);
     onWallsChanged(() => { heard++; });
   });
-  const after = hook => {
+  const after = fire => {
     const before = { epoch: wallEpoch(), heard };
-    Hooks.callAll(hook);
+    fire();
     return { epoch: wallEpoch() - before.epoch, heard: heard - before.heard };
   };
 
   test.each(["createWall", "updateWall", "deleteWall"])("%s advances the epoch and tells listeners once", hook => {
-    expect(after(hook)).toEqual({ epoch: 1, heard: 1 });
+    expect(after(() => host.fireLightEvent(hook))).toEqual({ epoch: 1, heard: 1 });
   });
   test("Default Wall Height advances the epoch and tells listeners once", () => {
-    expect(after("wallProfile.defaultWallHeightChanged")).toEqual({ epoch: 1, heard: 1 });
+    expect(after(() => { for (const listener of host.installed.heightListeners) listener(); })).toEqual({ epoch: 1, heard: 1 });
   });
   test("Slow Doors' edges changing tells listeners and leaves the epoch", () => {
-    expect(after("slowDoors.edgesChanged")).toEqual({ epoch: 0, heard: 1 });
+    expect(after(() => host.fire("slowDoors.edgesChanged"))).toEqual({ epoch: 0, heard: 1 });
   });
   test("a canvas torn down advances the epoch, and the next canvas's edges start static", () => {
     const door = edge("door", 0, 50, 50, 50);
     expect(isDynamicEdge(door, 2e6)).toBe(true);
-    expect(after("canvasTearDown")).toEqual({ epoch: 1, heard: 0 });
+    expect(after(host.installed.tearDowns.edgeClock)).toEqual({ epoch: 1, heard: 0 });
     canvas.edges.set(door.id, door);
     expect(isDynamicEdge(door, 2e6 + 1)).toBe(false);
   });

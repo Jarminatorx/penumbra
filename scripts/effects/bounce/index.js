@@ -23,16 +23,11 @@
 import { DEFAULT_SPREAD } from "../../core/bounce-simple.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { MODULE_ID } from "../../core/ids.js";
-import { onWallsChanged } from "../../host/edge-clock.js";
 import { defineFeature } from "../../host/feature.js";
 import { flagChanged, flagPrefix, readFlag } from "../../host/flags.js";
 import { isLookOnly } from "../../host/interaction.js";
-import { onTearDown } from "../../host/lifetime.js";
-import { flatChange, onLightEvent } from "../../host/light-events.js";
+import { flatChange } from "../../host/light-events.js";
 import { lightKind } from "../../host/lights.js";
-import { everyFrame } from "../../host/schedule.js";
-import { debugOn, liveSwitch } from "../../host/settings.js";
-import { wrapPath } from "../../host/wrap.js";
 import { maskService } from "../../light/mask-service.js";
 import { areaWalls } from "./areas.js";
 import { bounceFlags, kindBounces, worldGet } from "./config.js";
@@ -117,13 +112,13 @@ setPlanner(rebuild);
 /*  Lifecycle                                   */
 /* -------------------------------------------- */
 
-function init() {
-  installLitRule();
-  setDebug(debugOn());
-  Hooks.on("penumbraDebug", setDebug);
+function init(host) {
+  installLitRule(host);
+  setDebug(host.debugOn());
+  host.on("penumbraDebug", setDebug);
   const P = "foundry.canvas.placeables.AmbientLight.prototype";
   // A light re-initialized (moved, orbiting, dragged, edited): plan again (throttled).
-  wrapPath(`${P}.initializeLightSource`, function (wrapped, ...args) {
+  host.wrap(`${P}.initializeLightSource`, function (wrapped, ...args) {
     const out = wrapped(...args);
     const doc = this.document;
     // A light sheet slider that changes only the light's look (grading, colour…): the save replans, once.
@@ -134,22 +129,22 @@ function init() {
     else if ((this.lightSource && maskService().shadowTintOf(this.lightSource)) || simpleState.tintLights?.has(`AmbientLight.${doc.id}`)) schedule();
     return out;
   }, path => console.error(`${MODULE_ID} | bounce | can't patch ${path}: not found`));
-  Hooks.on("canvasReady", () => schedule());
-  onTearDown("bounce", () => { frames.stop(); cancelPending(); resetSimple(); simpleState.areas = null; simpleState.grid = null; dirLitCache.clear(); });
+  host.on("canvasReady", () => schedule());
+  host.onTearDown("bounce", () => { frames.stop(); cancelPending(); resetSimple(); simpleState.areas = null; simpleState.grid = null; dirLitCache.clear(); });
   // In the draw slot, just before Foundry renders (after its perception updates), so a frame never shows the lifts
   // a step behind.
-  frames = everyFrame("draw", "bounce.lifts", tick);
-  Hooks.on("canvasReady", () => { frames.start(); });
+  frames = host.everyFrame("draw", "bounce.lifts", tick);
+  host.on("canvasReady", () => { frames.start(); });
   // Foundry empties the illumination layer's container each time it refreshes lighting (any light moved,
   // switched, edited) and puts its lights back: the mesh goes straight back in, or that frame was
   // drawn without the bounce (a flicker everywhere it shows; twice for a light switched off and on).
-  Hooks.on("lightingRefresh", () => placeSimple());
+  host.on("lightingRefresh", () => placeSimple());
   // The seeing mesh: back into Foundry's vision whenever it's rebuilt (a new canvas draws a new one).
-  Hooks.on("sightRefresh", () => placeSee());
-  onWallsChanged(wallsMoving);
-  for (const h of ["createAmbientLight", "deleteAmbientLight"]) onLightEvent(h, "bounce.lights", () => schedule());
-  onLightEvent("destroyAmbientLight", "bounce.dragEnd", light => { if (light?.isPreview) schedule(); });
-  onLightEvent("updateAmbientLight", "bounce.changed", (doc, changes) => {
+  host.on("sightRefresh", () => placeSee());
+  host.onWallsChanged(wallsMoving);
+  for (const h of ["createAmbientLight", "deleteAmbientLight"]) host.onLightEvent(h, "bounce.lights", () => schedule());
+  host.onLightEvent("destroyAmbientLight", "bounce.dragEnd", light => { if (light?.isPreview) schedule(); });
+  host.onLightEvent("updateAmbientLight", "bounce.changed", (doc, changes) => {
     // Gobo settings that don't change its colour (size, spin, drift, blur…): nothing to replan.
     const keys = Object.keys(flatChange(changes));
     const goboKey = flagPrefix(FLAGS.gobo);
@@ -160,23 +155,23 @@ function init() {
   const tokenLit = t => { const l = t?.document?.light; return !!l && ((Number(l.dim) || 0) > 0 || (Number(l.bright) || 0) > 0); };
   const tokensOn = () => kindBounces("token");
   const tokenTinted = t => !!maskService().shadowTintOf(t?.light ?? t?.lightSource ?? { object: t }) || simpleState.tintLights?.has(`Token.${t?.document?.id}`);
-  onLightEvent("refreshToken", "bounce.tokens", (token, flags) => {
+  host.onLightEvent("refreshToken", "bounce.tokens", (token, flags) => {
     if ((!tokensOn() || !tokenLit(token)) && !tokenTinted(token)) return;
     if (!flags || flags.refreshPosition || flags.refreshElevation || flags.refreshState) schedule();
   });
-  onLightEvent("updateToken", "bounce.tokens", (doc, changes) => { if ((tokensOn() && doc.light) || flagChanged(changes ?? {}, FLAGS.shadows) || tokenTinted(doc.object)) schedule(); });
-  for (const h of ["createToken", "deleteToken"]) onLightEvent(h, "bounce.tokens", () => { if (tokensOn()) schedule(); });
+  host.onLightEvent("updateToken", "bounce.tokens", (doc, changes) => { if ((tokensOn() && doc.light) || flagChanged(changes ?? {}, FLAGS.shadows) || tokenTinted(doc.object)) schedule(); });
+  for (const h of ["createToken", "deleteToken"]) host.onLightEvent(h, "bounce.tokens", () => { if (tokensOn()) schedule(); });
   // The scene's own bounce settings (its config sheet).
-  Hooks.on("updateScene", (scene, changes) => {
+  host.on("updateScene", (scene, changes) => {
     if (scene === canvas?.scene && flagChanged(changes, FLAGS.bounce)) schedule();
   });
   // Brightness at 0.5 scales every light's bounce (brightnessGain): planned again, saved or previewed.
   const brightnessKey = key => /general\.brightnessAt$/.test(String(key ?? ""));
-  Hooks.on("updateSetting", setting => { if (active && brightnessKey(setting?.key)) schedule(0); });
-  Hooks.on("clientSettingChanged", key => { if (active && brightnessKey(key)) schedule(0); });
+  host.on("updateSetting", setting => { if (active && brightnessKey(setting?.key)) schedule(0); });
+  host.on("clientSettingChanged", key => { if (active && brightnessKey(key)) schedule(0); });
   // Live: the settings window's unsaved values, and the world switch without a reload.
-  Hooks.on("penumbraSettingsPreview", key => { if (!key || key.startsWith(`${FEATURE}.`)) schedule(0); });
-  liveSwitch(FEATURE, () => schedule(0));
+  host.on("penumbraSettingsPreview", key => { if (!key || key.startsWith(`${FEATURE}.`)) schedule(0); });
+  host.liveSwitch(FEATURE, () => schedule(0));
   setActive();
 }
 

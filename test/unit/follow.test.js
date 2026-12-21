@@ -1,9 +1,11 @@
 // Linking (scripts/follow.js): point lights, spotlights and spotlight targets moving with a token.
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { fakeHost } from "./fake-host.js";
 import { modulesWith, wallProfileStub } from "./wall-profile-stub.js";
 
-const hooks = {};
-globalThis.Hooks = { on: (n, f) => (hooks[n] ??= []).push(f), callAll: (n, ...a) => (hooks[n] ?? []).forEach(f => f(...a)) };
+const host = fakeHost();
+// follow.js announces a light it moved with a hook of its own.
+globalThis.Hooks = { callAll() {} };
 const withWallProfile = modulesWith(wallProfileStub());
 globalThis.game = { user: { isGM: true, id: "gm" }, i18n: { localize: k => k, format: (k, d) => `${k} ${JSON.stringify(d)}` }, modules: withWallProfile };
 const setProp = (o, path, v) => { const ks = path.split("."); let x = o; for (const k of ks.slice(0, -1)) x = (x[k] ??= {}); x[ks.at(-1)] = v; };
@@ -17,7 +19,7 @@ function mkLight(id, data) {
       const changes = {};
       for (const [k, v] of Object.entries(ch)) { setProp(this, k, v); setProp(changes, k, v); }
       writes.push({ id, changes, opts });
-      Hooks.callAll("updateAmbientLight", this, changes, opts, game.user.id);
+      host.fireLightEvent("updateAmbientLight", this, changes, opts, game.user.id);
       return this;
     }
   };
@@ -42,7 +44,7 @@ beforeAll(async () => {
   follow = await import("../../scripts/follow.js");
   heights = await import("../../scripts/host/heights.js");
   follow.useMenu(menu);
-  follow.feature.init((await import("../../scripts/host/index.js")).host);
+  follow.feature.init(host);
   lamp = mkLight("lamp", { x: 200, y: 200, elevation: 10 });
   lamp.parent = canvas.scene;
   lights.set("lamp", lamp);
@@ -76,7 +78,7 @@ test("token height: its size where Wall Profile's eye is at its feet", () => {
 // The token animates: the light moves locally, then the GM saves where it ends up (once).
 test("live: moved locally, not saved yet", () => {
   writes.length = 0;
-  Hooks.callAll("refreshToken", placeable);
+  host.fireLightEvent("refreshToken", placeable);
   expect(lamp.x).toBe(1150);
   expect(lamp.y).toBe(1050);
   expect(lamp.object.initialized).toBeGreaterThan(0);
@@ -84,7 +86,7 @@ test("live: moved locally, not saved yet", () => {
 });
 
 test("saved once where it stopped", async () => {
-  placeable.x = 1200; Hooks.callAll("refreshToken", placeable);
+  placeable.x = 1200; host.fireLightEvent("refreshToken", placeable);
   token.x = 1200;
   await wait(200);
   expect(writes).toHaveLength(1);
@@ -96,11 +98,11 @@ test("saved once where it stopped", async () => {
 test("drag preview followed, the real token's refreshes ignored meanwhile", () => {
   writes.length = 0;
   const preview = { document: token, x: 1500, y: 1500, w: 100, h: 100, isPreview: true };
-  Hooks.callAll("refreshToken", preview);
-  Hooks.callAll("refreshToken", placeable);   // the real token refreshing meanwhile doesn't pull it back
+  host.fireLightEvent("refreshToken", preview);
+  host.fireLightEvent("refreshToken", placeable);   // the real token refreshing meanwhile doesn't pull it back
   expect(lamp.x).toBe(1550);
   expect(lamp.y).toBe(1550);
-  Hooks.callAll("destroyToken", preview);
+  host.fireLightEvent("destroyToken", preview);
 });
 
 test("cancelled drag: back under the token", async () => {
@@ -114,13 +116,13 @@ test("hand moves: no menu while they keep coming, the token doesn't pull it back
   writes.length = 0;
   await lamp.update({ x: 1330, y: 1050 });
   await lamp.update({ x: 1350, y: 1050 });
-  placeable.x = 1210; Hooks.callAll("refreshToken", placeable);
+  placeable.x = 1210; host.fireLightEvent("refreshToken", placeable);
   expect(lamp.x).toBe(1350);
   expect(menu.opened).toBeFalsy();
 });
 
 test("then the menu: keep here, detach (keep, back to 10 ft, down to 0), cancel", async () => {
-  placeable.x = 1200; Hooks.callAll("refreshToken", placeable);
+  placeable.x = 1200; host.fireLightEvent("refreshToken", placeable);
   await wait(follow.OFFSET_WAIT + 50);
   const ids = menu.opened.filter(i => !i.info).map(i => i.id);
   expect(ids).toEqual(["keep", "detach", "detachWas", "detachFloor", "cancel"]);
@@ -141,7 +143,7 @@ test("Keep linked here: a new offset, beside the token", async () => {
 
 test("then keeps that offset as the token moves", () => {
   placeable.x = 1300; token.x = 1300;
-  Hooks.callAll("refreshToken", placeable);
+  host.fireLightEvent("refreshToken", placeable);
   expect(lamp.x).toBe(1450);
 });
 
@@ -223,7 +225,7 @@ test("point lights, spotlights and targets link; directional lights don't", () =
 });
 
 test("token deleted: no longer linked", async () => {
-  Hooks.callAll("deleteToken", token);
+  host.fireLightEvent("deleteToken", token);
   await wait(10);
   expect(follow.followOf(lamp)).toBeNull();
   expect(follow.followOf(tgt)).toBeNull();

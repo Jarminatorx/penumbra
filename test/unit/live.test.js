@@ -1,6 +1,7 @@
 // Live changes (scripts/live.js): applied locally without saving, sent to everyone (rate-capped, merged),
 // taken only from a GM, restored by clear / duration, and a real save makes a field the light's own.
 import { beforeAll, expect, test } from "vitest";
+import { fakeHost } from "./fake-host.js";
 
 const getProperty = (o, k) => k.split(".").reduce((a, p) => (a == null ? undefined : a[p]), o);
 const flattenObject = (o, pre = "", out = {}) => { for (const [k, v] of Object.entries(o)) { if (v && typeof v === "object" && !Array.isArray(v)) flattenObject(v, `${pre}${k}.`, out); else out[`${pre}${k}`] = v; } return out; };
@@ -8,12 +9,13 @@ const expandObject = o => { const out = {}; for (const [k, v] of Object.entries(
 const merge = (a, b) => { for (const [k, v] of Object.entries(b)) { if (v && typeof v === "object" && !Array.isArray(v)) merge(a[k] ??= {}, v); else a[k] = v; } return a; };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
-const hooks = {}, sent = [], handlers = {};
+const host = fakeHost(), sent = [], handlers = {};
 let rebuilds = 0, L, doc;
 
 beforeAll(async () => {
   globalThis.foundry = { utils: { getProperty, flattenObject, expandObject, deepClone: v => (v == null ? v : JSON.parse(JSON.stringify(v))) } };
-  globalThis.Hooks = { on: (n, f) => (hooks[n] ??= []).push(f), once: (n, f) => (hooks[n] ??= []).push(f), callAll() {} };
+  // live.js announces each live change with a hook of its own.
+  globalThis.Hooks = { callAll() {} };
   const gm = { id: "gm", isGM: true }, player = { id: "p1", isGM: false };
   globalThis.game = { user: gm, users: new Map([["gm", gm], ["p1", player]]), socket: { emit: (c, m) => sent.push(m), on: (c, f) => (handlers[c] = f) }, i18n: { localize: k => k } };
   globalThis.ui = { notifications: { warn() {} } };
@@ -21,8 +23,8 @@ beforeAll(async () => {
   doc.updateSource = ch => merge(doc._source, ch);
   globalThis.canvas = { scene: { id: "S", lights: new Map([["L1", doc]]) }, perception: { update() {} } };
   L = await import("../../scripts/live.js");
-  L.feature.init((await import("../../scripts/host/index.js")).host);
-  hooks.ready.forEach(f => f());
+  L.feature.init(host);
+  host.fire("ready");
 });
 
 test("applied to the local copy at once, light rebuilt", () => {
@@ -66,7 +68,7 @@ test("a GM's message is applied", () => {
 });
 
 test("after a real save, the field isn't restored", () => {
-  hooks.updateAmbientLight.forEach(f => f(doc, { config: { alpha: 0.2 } }));
+  host.fireLightEvent("updateAmbientLight", doc, { config: { alpha: 0.2 } });
   handlers["module.penumbra"]({ type: "live", scene: "S", id: "L1", clear: true }, "gm");
   expect(doc._source.config.alpha).toBe(0.2);
 });

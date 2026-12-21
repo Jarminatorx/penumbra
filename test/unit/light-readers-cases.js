@@ -255,15 +255,12 @@ export function lightReaderTests(mode = "on") {
     const exposureModule = await import("../../scripts/exposure.js?expose=foundryLights");
     exposure = exposureModule; exposureX = exposureModule.__exposed;
     for (const f of [soft, spot, directional, bounce, volumes]) f.feature.registerSettings();
-    // The order of penumbra.js: Soft Shadows with Exposure, Spot, Directional, then the elevated lights and the point lights' gobos.
-    shapeFinish.init(host);
-    darkTargets.init(host);
-    if (SOFT) { soft.feature.init(host); exposure.feature.init(host); }
-    spot.feature.init(host);
-    directional.feature.init(host);
+    // The order of penumbra.js's list. The parts are started here one by one: this file loads some of them through
+    // ?expose, which makes a second copy of a module that penumbra.js's own imports would not reach.
+    const first = [shapeFinish, darkTargets, ...(SOFT ? [soft.feature, exposure.feature] : []), spot.feature, directional.feature];
+    for (const feature of first) feature.init(host);
     running.add("spot"); running.add("directional");
-    elevated.feature.init(host);
-    gobo.feature.init(host);
+    for (const part of [elevated, gobo]) part.feature.init(host);
 
     for (const doc of [targetDoc, ...Object.values(DOCS)]) docs.set(doc.id, doc);
     for (const doc of [targetDoc, ...Object.values(DOCS)]) canvas.lighting.placeables.push(new AmbientLight(doc));
@@ -646,10 +643,10 @@ export function lightReaderTests(mode = "on") {
         setProperty: (o, path, value) => { const keys = path.split("."), last = keys.pop(); keys.reduce((a, k) => (a[k] ??= {}), o)[last] = value; return true; }
       });
       ({ scheduleReport } = await import("../../scripts/host/schedule.js"));
-      const edgeClock = await import("../../scripts/host/edge-clock.js");
       const motion = await import("../../scripts/motion.js");
       const live = await import("../../scripts/live.js");
       const follow = await import("../../scripts/follow.js");
+      const edgeClock = await import("../../scripts/host/edge-clock.js");
       const lightIcons = await import("../../scripts/light/control-icon.js");
       for (const part of [edgeClock, volumes, bounce, motion, live, follow, lightIcons]) part.feature.init(host);
       for (const doc of docs.values()) doc.update = async function (changes) { note(`update ${this.id} ${JSON.stringify(changes)}`); return this; };

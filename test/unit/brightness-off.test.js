@@ -1,15 +1,15 @@
 // Brightness 0 is no light (0.50.19, scripts/brightness-off.js): an Ambient Light at Brightness 0 is switched off.
 import { beforeAll, describe, expect, test } from 'vitest';
+import { fakeHost } from './fake-host.js';
 
 describe('brightness off', () => {
-  let offAtZero, feature, host, AmbientLight;
+  let offAtZero, feature;
+  const host = fakeHost();
+  const sourceData = luminosity => ({ luminosity, dim: 100 });
   const doc = (luminosity, config = {}) => ({ config: { luminosity, ...config } });
 
   beforeAll(async () => {
-    AmbientLight = class { _getLightSourceData() { return { luminosity: this.document.config.luminosity, dim: 100 }; } };
-    globalThis.foundry = { canvas: { placeables: { AmbientLight } } };
     ({ offAtZero, feature } = await import('../../scripts/brightness-off.js'));
-    ({ host } = await import('../../scripts/host/index.js'));
   });
 
   test('Brightness 0 (or below): off', () => {
@@ -29,10 +29,10 @@ describe('brightness off', () => {
   });
   test("the light's source data: disabled at 0, as it was above", () => {
     feature.init(host);
-    const light = Object.assign(new AmbientLight(), { document: doc(0) });
-    const off = light._getLightSourceData();
-    light.document.config.luminosity = 0.3;
-    const on = light._getLightSourceData();
+    const path = 'foundry.canvas.placeables.AmbientLight.prototype._getLightSourceData';
+    const off = host.callWrapped(path, { document: doc(0) }, () => sourceData(0));
+    const on = host.callWrapped(path, { document: doc(0.3) }, () => sourceData(0.3));
+    expect(feature.isActive()).toBe(true);
     expect(off.disabled).toBe(true);
     expect(off.dim).toBe(100);
     expect(on.disabled).toBeFalsy();

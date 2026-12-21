@@ -7,7 +7,7 @@
  * Targets Foundry v14 only.
  */
 import { defineFeature } from "./host/feature.js";
-import { MODULE_ID, wrapPath } from "./shared.js";
+import { MODULE_ID } from "./shared.js";
 
 /** Is a light with this source data off for being at Brightness 0? */
 export function offAtZero(doc, data) {
@@ -20,9 +20,9 @@ export function offAtZero(doc, data) {
 let active = false;
 const isActive = () => active;
 
-function init() {
+function init(host) {
   const P = "foundry.canvas.placeables.AmbientLight.prototype";
-  active = wrapPath(`${P}._getLightSourceData`, function (wrapped, ...args) {
+  active = host.wrap(`${P}._getLightSourceData`, function (wrapped, ...args) {
     const data = wrapped(...args);
     try { return offAtZero(this.document, data) ? { ...data, disabled: true } : data; }
     catch (err) { console.error(`${MODULE_ID} | brightness 0 | left the light on`, err); return data; }

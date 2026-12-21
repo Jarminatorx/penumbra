@@ -27,10 +27,7 @@
 import { FLAGS } from "./core/flag-schema.js";
 import { defineFeature } from "./host/feature.js";
 import { flagField, readFlag } from "./host/flags.js";
-import { onLightEvent } from "./host/light-events.js";
-import { onTearDown } from "./host/lifetime.js";
-import { everyFrame, nextFrame } from "./host/schedule.js";
-import { MODULE_ID, wrapPath, lightKind, quality, pxPerUnit } from "./shared.js";
+import { MODULE_ID, lightKind, quality, pxPerUnit } from "./shared.js";
 
 export const MOTION_TYPES = ["search", "scan", "pendulum", "breathe"];
 const MOTION_DEFAULTS = FLAGS.motion.defaults;
@@ -193,9 +190,9 @@ export async function toggle(light, type, params = {}) {
 /*  Setup                                       */
 /* -------------------------------------------- */
 
-function init() {
+function init(host) {
   // Point lights: the lamp where the pendulum has it (spotlights do it in spot.js).
-  wrapPath("foundry.canvas.placeables.AmbientLight.prototype._getLightSourceData", function (wrapped, ...args) {
+  host.wrap("foundry.canvas.placeables.AmbientLight.prototype._getLightSourceData", function (wrapped, ...args) {
     const data = wrapped(...args);
     try {
       if (lightKind(this.document) !== "point" || !motionsOf(this.document).pendulum) return data;
@@ -203,16 +200,16 @@ function init() {
       return { ...data, x: data.x + o.x, y: data.y + o.y };
     } catch (err) { console.error(`${MODULE_ID} | motion`, err); return data; }
   }, path => console.error(`${MODULE_ID} | motion | can't patch ${path}: not found`));
-  run.frames = everyFrame("update", "motion.lights", tick);
-  Hooks.on("canvasReady", update);
+  run.frames = host.everyFrame("update", "motion.lights", tick);
+  host.on("canvasReady", update);
   // storms.warned and storms.notified stay: the GM is told of a light, and notified, once in a session.
-  onTearDown("motion", () => { run.breathed.clear(); storms.seen.clear(); });
+  host.onTearDown("motion", () => { run.breathed.clear(); storms.seen.clear(); });
   // Foundry draws or removes the light's placeable after the hook: the lights are counted in the next frame.
-  const recount = () => nextFrame("motion.recount", update);
-  onLightEvent("createAmbientLight", "motion.lights", recount);
+  const recount = () => host.nextFrame("motion.recount", update);
+  host.onLightEvent("createAmbientLight", "motion.lights", recount);
   // The light sheet saves as you drag its sliders (penumbraSheet): that's the GM editing, not a storm.
-  onLightEvent("updateAmbientLight", "motion.lights", (doc, changes, options) => { recount(); if (!options?.penumbraSheet) watchStorm(doc); });
-  onLightEvent("deleteAmbientLight", "motion.lights", recount);
+  host.onLightEvent("updateAmbientLight", "motion.lights", (doc, changes, options) => { recount(); if (!options?.penumbraSheet) watchStorm(doc); });
+  host.onLightEvent("deleteAmbientLight", "motion.lights", recount);
 }
 
 /*

@@ -17,8 +17,6 @@
 import { MODULE_ID, lightBlend, lightLevel, luminosityOf, BLEND_IDS, errorOnce, isGlobalLight } from "./shared.js";
 import { defineFeature } from "./host/feature.js";
 import { destroyOnce, dropTarget, halfFloatTargets, keepFirst, restoreTargetAfter, sizedTarget, targetFits } from "./host/gpu.js";
-import { onTearDown } from "./host/lifetime.js";
-import { everyFrame } from "./host/schedule.js";
 
 const SMALL = 0.5;          // the sum's size, × the screen's (it's smooth: light falloff and soft shadows)
 const BYTE_SCALE = 1 / 8;   // without float targets the sum is kept ÷ 8 (levels up to 8)
@@ -198,12 +196,12 @@ const tick = () => {
   try { place(); }
   catch (err) { errorOnce("exposure.place", "the exposure pass couldn't be placed; Foundry's own overexposure shows", err); }
 };
-function init() {
-  const frames = everyFrame("draw", "exposure.place", tick);
+function init(host) {
+  const frames = host.everyFrame("draw", "exposure.place", tick);
   // Foundry fires canvasTearDown only for a canvas that was ready: after a failed draw the disposer never ran, so the reset is repeated here.
-  Hooks.on("canvasReady", () => { pass = null; place(); frames.start(); });
-  Hooks.on("lightingRefresh", () => { try { place(); } catch (err) { console.error(`${MODULE_ID} | exposure`, err); } });
-  onTearDown("exposure", () => { frames.stop(); if (pass) destroyOnce(pass, { children: true }); pass = null; });
+  host.on("canvasReady", () => { pass = null; place(); frames.start(); });
+  host.on("lightingRefresh", () => { try { place(); } catch (err) { console.error(`${MODULE_ID} | exposure`, err); } });
+  host.onTearDown("exposure", () => { frames.stop(); if (pass) destroyOnce(pass, { children: true }); pass = null; });
 }
 
 /** For diagnose(): where the pass is and what it did last frame. */

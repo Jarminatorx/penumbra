@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 
 globalThis.canvas = { dimensions: { size: 100, distance: 5 }, scene: { grid: { units: "ft" } } };
 const M = await import("../../scripts/motion.js");
-const { host } = await import("../../scripts/host/index.js");
+const { fakeHost } = await import("./fake-host.js");
 
 test("scan: swings ±45° for a 90° arc", () => {
   const m = { arc: 90, speed: 30, epoch: 0 };
@@ -119,18 +119,15 @@ test("start: unknown type throws", async () => {
 });
 
 test("storm: one console warning and one notification; the light sheet's live saves don't count", () => {
-  const hooks = {}, warns = [], notes = [];
-  globalThis.Hooks = { on: (n, f) => (hooks[n] ??= []).push(f), once() {} };
+  const warns = [], notes = [], host = fakeHost();
   globalThis.game = { user: { isGM: true }, i18n: { localize: k => k } };
   globalThis.ui = { notifications: { warn: m => notes.push(m) } };
   const warn = console.warn; console.warn = m => warns.push(m);
   try {
-    globalThis.foundry = { canvas: { placeables: { AmbientLight: { prototype: { _getLightSourceData() { return {}; } } } } } };
     M.feature.init(host);
     const lamp = { id: "L1", name: "Lamp", flags: {} };
-    for (let i = 0; i < 30; i++) hooks.updateAmbientLight.forEach(f => f({ id: "L2", name: "Sheet" }, {}, { penumbraSheet: true }));
-    for (let i = 0; i < 15; i++) hooks.updateAmbientLight.forEach(f => f(lamp, {}, {}));
-    for (let i = 0; i < 15; i++) hooks.updateAmbientLight.forEach(f => f(lamp, {}, {}));
+    for (let i = 0; i < 30; i++) host.fireLightEvent("updateAmbientLight", { id: "L2", name: "Sheet" }, {}, { penumbraSheet: true });
+    for (let i = 0; i < 30; i++) host.fireLightEvent("updateAmbientLight", lamp, {}, {});
   } finally {
     console.warn = warn;
   }

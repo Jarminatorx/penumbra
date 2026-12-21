@@ -42,8 +42,8 @@ export function previewedSetting(key) {
  * announced (penumbraSettingsPreview, with the key); closing it drops them all
  * (announced with null).
  */
-function installSettingsPreview() {
-  Hooks.on("renderSettingsConfig", (app, element) => {
+function installSettingsPreview(host) {
+  host.on("renderSettingsConfig", (app, element) => {
     const root = typeof element?.addEventListener === "function" ? element : element?.[0];
     if (!root?.dataset || root.dataset.penumbraPreview) return;
     root.dataset.penumbraPreview = "1";
@@ -62,7 +62,7 @@ function installSettingsPreview() {
     root.addEventListener("input", onInput);
     root.addEventListener("change", onInput);
   });
-  Hooks.on("closeSettingsConfig", () => {
+  host.on("closeSettingsConfig", () => {
     if (!settingsPreview.size) return;
     settingsPreview.clear();
     Hooks.callAll("penumbraSettingsPreview", null);

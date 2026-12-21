@@ -198,11 +198,9 @@ export function spotMockTests(mode = "configure") {
     spot = await import("../../scripts/spot.js");
     const { host } = await import("../../scripts/host/index.js");
     spot.feature.registerSettings();
-    (await import("../../scripts/light/dark-targets.js")).feature.init(host);
-    spot.feature.init(host);
     follow = await import("../../scripts/follow.js");
     follow.useMenu(followMenu);
-    follow.feature.init(host);
+    for (const part of [await import("../../scripts/light/dark-targets.js"), spot, follow]) part.feature.init(host);
     api = spot.feature.ready();
     lightConfig = await import("../../scripts/ui/light-config.js");
     (await import("../../scripts/ui/light-settings.js")).feature.registerSettings();

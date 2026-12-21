@@ -18,7 +18,7 @@
  * at hand), so they're left alone. Lights on the floor are unchanged; lights
  * below it work the same as above (walls run down forever).
  */
-import { MODULE_ID, wrapPath, lightKind, pxPerUnit } from "./shared.js";
+import { MODULE_ID, lightKind, pxPerUnit } from "./shared.js";
 import { defineFeature } from "./host/feature.js";
 import { floorElevation } from "./host/heights.js";
 
@@ -57,9 +57,9 @@ export function elevatedData(doc, data, floor = floorElevation(doc)) {
 let active = false;
 const isActive = () => active;
 
-function init() {
+function init(host) {
   const P = "foundry.canvas.placeables.AmbientLight.prototype";
-  active = wrapPath(`${P}._getLightSourceData`, function (wrapped, ...args) {
+  active = host.wrap(`${P}._getLightSourceData`, function (wrapped, ...args) {
     const data = wrapped(...args);
     try { return elevatedData(this.document, data); }
     catch (err) { console.error(`${MODULE_ID} | elevated lights | kept the light flat`, err); return data; }

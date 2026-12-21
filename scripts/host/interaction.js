@@ -1,6 +1,5 @@
 import { MODULE_ID } from "../core/ids.js";
 import { defineFeature } from "./feature.js";
-import { onTearDown } from "./lifetime.js";
 
 /*
  * Interacting: while the GM drags a light sheet slider (or anything else that
@@ -30,8 +29,8 @@ export function lookOnlyChange(fn) {
 }
 
 /** An interaction under way when the canvas goes ends there: its settle work would redraw a scene that is gone. */
-function installInteraction() {
-  onTearDown("interaction", () => {
+function installInteraction(host) {
+  host.onTearDown("interaction", () => {
     clearTimeout(interaction.timer);
     interaction.timer = null;
     interaction.settle.clear();

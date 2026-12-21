@@ -1,9 +1,7 @@
 import { MODULE_ID } from "../../core/ids.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { readFlag } from "../../host/flags.js";
-import { onLightEvent } from "../../host/light-events.js";
 import { nextFrame } from "../../host/schedule.js";
-import { wrapPath } from "../../host/wrap.js";
 import { kindInForce, emits, sourceRadius, visualized } from "../../host/lights.js";
 import { setting, lightConfig } from "./config.js";
 import { KEY, active, debug, logOnce } from "./state.js";
@@ -143,8 +141,8 @@ export function clearRings() { ringGfx?.destroy(); ringGfx = null; }
  * shadow is drawn into, 0.48): drawn from the shape that counts as lit instead, so it shows where the shadows are,
  * as with soft shadows off.
  */
-export function patchFieldOutline() {
-  wrapPath("foundry.canvas.placeables.AmbientLight.prototype._refreshField", function (wrapped, ...args) {
+export function patchFieldOutline(host) {
+  host.wrap("foundry.canvas.placeables.AmbientLight.prototype._refreshField", function (wrapped, ...args) {
     const src = this.lightSource, st = src?.[KEY];
     const shown = st?.detectShape ?? st?.hardShape;
     let out;
@@ -160,7 +158,7 @@ export function patchFieldOutline() {
     return out;
   }, path => logOnce(`nopath-${path}`, `${path} not found; not wrapped`));
   // Selecting or releasing a light draws its outline again.
-  onLightEvent("controlAmbientLight", "softShadows.outline", light => light.renderFlags.set({ refreshField: true }));
+  host.onLightEvent("controlAmbientLight", "softShadows.outline", light => light.renderFlags.set({ refreshField: true }));
 }
 
 /* -------------------------------------------- */

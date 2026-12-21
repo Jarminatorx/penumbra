@@ -49,13 +49,8 @@ import { FLAGS } from "../../core/flag-schema.js";
 import { errorOnce } from "../../core/report.js";
 import { defineFeature } from "../../host/feature.js";
 import { flagChanged } from "../../host/flags.js";
-import { onDefaultWallHeightChanged } from "../../host/heights.js";
-import { onLightEvent } from "../../host/light-events.js";
-import { onTearDown } from "../../host/lifetime.js";
 import { sourceRadius, visualized } from "../../host/lights.js";
-import { debugOn } from "../../host/settings.js";
 import { patchedShader } from "../../host/shader-patch.js";
-import { wrapPath } from "../../host/wrap.js";
 import { onShapesFinished } from "../../light/shape-finish.js";
 import { provideMaskService } from "../../light/mask-service.js";
 import { preview, reinit, schedulePreviewRefresh, onSettingsInput, sheetPreview, previewOff, rebuildSourcesOf, refreshLights, lightConfig, shouldSoften } from "./config.js";
@@ -128,9 +123,9 @@ let services = null;
 /** The feature is on for this world: install everything (called during init). */
 function init(host) {
   services = host;
-  setDebug(debugOn());
-  Hooks.on("penumbraDebug", v => { setDebug(v); reinit(); });
-  Hooks.on("penumbraQuality", reinit);
+  setDebug(host.debugOn());
+  host.on("penumbraDebug", v => { setDebug(v); reinit(); });
+  host.on("penumbraQuality", reinit);
   // How lights combine changed (saved, or previewed in the settings window): every light's uniforms and blend again.
   const reblend = () => {
     syncCompanions();
@@ -140,21 +135,21 @@ function init(host) {
     }
     if (canvas?.ready) canvas.perception.update({ refreshLighting: true });
   };
-  Hooks.on("penumbraLightBlend", reblend);
-  Hooks.on("lightingRefresh", () => { try { syncCompanions(); } catch (err) { console.error(`${MODULE_ID} | soft-shadows | lights adding up`, err); } });
-  Hooks.on("penumbraSettingsPreview", key => { if (!key || key === "general.lightBlend" || key === "general.brightnessAt") reblend(); });
+  host.on("penumbraLightBlend", reblend);
+  host.on("lightingRefresh", () => { try { syncCompanions(); } catch (err) { console.error(`${MODULE_ID} | soft-shadows | lights adding up`, err); } });
+  host.on("penumbraSettingsPreview", key => { if (!key || key === "general.lightBlend" || key === "general.brightnessAt") reblend(); });
 
-  patchLightSource();
+  patchLightSource(host);
   // Exposure follows Soft Shadows in penumbra.js's list: the masks are drawn ahead of it in the draw slot.
-  installMaskDraws();
+  installMaskDraws(host);
   onMaskUpdated(drawDebugSprite);
   onMaskDrawn(refitSoftVision);
   onMaskReleased(dropSoftVision);
   onMaskReleased(dropDebugSprite);
-  patchDetection();
-  patchVision();
-  patchFieldOutline();
-  installHooks();
+  patchDetection(host);
+  patchVision(host);
+  patchFieldOutline(host);
+  installHooks(host);
   onShapesFinished(finishShapes);
   provideMaskService(MASK_SERVICE);
   setActive();
@@ -163,20 +158,20 @@ function init(host) {
 export const isActive = () => active;
 export { perfReading };
 
-function installHooks() {
+function installHooks(host) {
   // Dotted rings at point lights' bulb sizes (follow the sheet's live preview through lighting refreshes).
-  for (const h of ["drawAmbientLight", "refreshAmbientLight", "deleteAmbientLight", "controlAmbientLight"]) onLightEvent(h, "softShadows.rings", drawBulbRings);
-  for (const h of ["lightingRefresh", "canvasReady", "activateLightingLayer", "deactivateLightingLayer", "activateCanvasLayer"]) Hooks.on(h, drawBulbRings);
-  onTearDown("softShadows.rings", () => { clearRings(); sweepHandover(true); });
+  for (const h of ["drawAmbientLight", "refreshAmbientLight", "deleteAmbientLight", "controlAmbientLight"]) host.onLightEvent(h, "softShadows.rings", drawBulbRings);
+  for (const h of ["lightingRefresh", "canvasReady", "activateLightingLayer", "deactivateLightingLayer", "activateCanvasLayer"]) host.on(h, drawBulbRings);
+  host.onTearDown("softShadows.rings", () => { clearRings(); sweepHandover(true); });
   // Tokens whose eyes clear a low wall's shadow are drawn into vision (revealEyes): drawn again as one moves or
   // changes height, while a directional light has low-wall shadows.
-  onLightEvent("refreshToken", "softShadows.revealEyes", (token, flags) => {
+  host.onLightEvent("refreshToken", "softShadows.revealEyes", (token, flags) => {
     if (!(flags?.refreshPosition || flags?.refreshElevation || flags?.refreshSize)) return;
     for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (lowShadowTest(src)) { canvas.perception.update({ refreshVision: true }); return; }
   });
   // Lighting initializes on a later frame, after the edge clock has advanced the wall epoch.
-  onDefaultWallHeightChanged(() => reinit());
-  onTearDown("softShadows.caches", () => {
+  host.onDefaultWallHeightChanged(() => reinit());
+  host.onTearDown("softShadows.caches", () => {
     clearViz();
     cancelViewRefit();
     stopMaskDraws();
@@ -185,37 +180,37 @@ function installHooks() {
     clearDebugSprites();
   });
 
-  Hooks.on("renderSettingsConfig", (app, element) => {
+  host.on("renderSettingsConfig", (app, element) => {
     const root = element instanceof HTMLElement ? element : element?.[0];
     if (!root || root.dataset.penumbraSoftPreview) return;
     root.dataset.penumbraSoftPreview = "1";
     root.addEventListener("input", onSettingsInput);
     root.addEventListener("change", onSettingsInput);
   });
-  Hooks.on("closeSettingsConfig", () => {
+  host.on("closeSettingsConfig", () => {
     if (!preview.size) return;
     preview.clear();
     schedulePreviewRefresh();
   });
 
   for (const hook of ["closeAmbientLightConfig", "closeTokenConfig"]) {
-    Hooks.on(hook, app => {
+    host.on(hook, app => {
       if (app?.document) previewOff.delete(app.document.uuid);
       if (app?.document && sheetPreview.delete(app.document.uuid)) refreshLights();
     });
   }
   // Flag-only updates don't re-initialize lights on their own.
   for (const hook of ["updateAmbientLight", "updateToken"]) {
-    onLightEvent(hook, "softShadows.settings", (doc, changes) => {
+    host.onLightEvent(hook, "softShadows.settings", (doc, changes) => {
       if (flagChanged(changes, FLAGS.shadows)) rebuildSourcesOf(doc);
     });
   }
 
-  Hooks.on("lightingRefresh", () => { if (visualized.size) scheduleViz(); });
-  Hooks.on("penumbraVisualize", () => scheduleViz());
+  host.on("lightingRefresh", () => { if (visualized.size) scheduleViz(); });
+  host.on("penumbraVisualize", () => scheduleViz());
   // View-following masks (directional lights) are redrawn when the view leaves them.
-  Hooks.on("canvasPan", () => scheduleViewRefit());
-  Hooks.on("canvasReady", startMaskDraws);
+  host.on("canvasPan", () => scheduleViewRefit());
+  host.on("canvasReady", startMaskDraws);
 }
 
 /* -------------------------------------------- */
@@ -224,17 +219,13 @@ function installHooks() {
 
 const missing = path => console.warn(`${MODULE_ID} | soft-shadows | ${path} not found; that part of soft shadows is off.`);
 
-/** Wrap a PointLightSource method. */
-function wrap(cls, method, fn) {
-  return wrapPath(`${CLASS_PATH}.prototype.${method}`, fn, missing);
-}
-
-function patchLightSource() {
+function patchLightSource(host) {
   const cls = foundry.canvas?.sources?.PointLightSource;
   if (!cls) {
     console.error(`${MODULE_ID} | soft-shadows | PointLightSource not found; soft shadows disabled.`);
     return;
   }
+  const wrap = (owner, method, fn) => host.wrap(`${CLASS_PATH}.prototype.${method}`, fn, missing);
 
   // Shapes. Foundry's shape decides where the light is drawn
   // and where observers can see; it would cut every penumbra at the hard edge

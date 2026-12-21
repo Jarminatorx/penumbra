@@ -238,8 +238,9 @@ async function install({ soft, via }) {
   stubFoundry();
   const world = lightPipeline(via);
   const m = await loadModules();
-  if (soft) m.soft.patchLightSource();
-  m.gobo.feature.init((await import("../../scripts/host/index.js")).host);
+  const { host } = await import("../../scripts/host/index.js");
+  if (soft) m.soft.patchLightSource(host);
+  m.gobo.feature.init(host);
   return { ...world, m, kinds: { point: world.PointLightSource, spot: m.base.sourceClassOf(m.spot.SPOT_KIND), directional: m.base.sourceClassOf(m.directional.DIRECTIONAL_KIND) } };
 }
 

@@ -27,8 +27,6 @@ import { defineFeature } from "./host/feature.js";
 import { flagField, readFlag } from "./host/flags.js";
 import { MODULE_ID, lightKind, markInteracting } from "./shared.js";
 import { tokenHeight } from "./host/heights.js";
-import { onLightEvent } from "./host/light-events.js";
-import { onTearDown } from "./host/lifetime.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.Follow.${k}`);
 const F = (k, d) => game.i18n.format(`PENUMBRA.Follow.${k}`, d);
@@ -269,13 +267,13 @@ export function useMenu(given) {
   menu = given;
 }
 
-function init() {
+function init(host) {
   if (typeof window !== "undefined") window.addEventListener?.("pointermove", ev => { pointer.x = ev.clientX; pointer.y = ev.clientY; }, { capture: true, passive: true });
-  onLightEvent("refreshToken", "follow.token", followToken);
+  host.onLightEvent("refreshToken", "follow.token", followToken);
   // The save and offset timers stay: each ends in a write to a document, which outlives the canvas.
-  onTearDown("follow", () => { dragged.clear(); lastAt.clear(); });
+  host.onTearDown("follow", () => { dragged.clear(); lastAt.clear(); });
   // A token drag that ends without a move (cancelled): back to where the token really is.
-  onLightEvent("destroyToken", "follow.dragEnd", token => {
+  host.onLightEvent("destroyToken", "follow.dragEnd", token => {
     if (!token.isPreview || !token.document?.id) return;
     const id = token.document.id;
     dragged.delete(id);
@@ -288,17 +286,17 @@ function init() {
     }
   });
   // A saved token move (also moves this client didn't animate).
-  onLightEvent("updateToken", "follow.token", (tokenDoc, changes) => {
+  host.onLightEvent("updateToken", "follow.token", (tokenDoc, changes) => {
     if (!["x", "y", "elevation", "width", "height"].some(k => k in changes)) return;
     for (const doc of followersOf(tokenDoc.id)) if (!pending.has(doc.id)) save(doc);
   }, { everyScene: true });
-  onLightEvent("deleteToken", "follow.unlink", tokenDoc => {
+  host.onLightEvent("deleteToken", "follow.unlink", tokenDoc => {
     if (!game.user.isGM) return;
     for (const doc of followersOf(tokenDoc.id)) doc.update({ [flagField(FLAGS.follow)]: null, ...legacyClear(doc) }, { penumbraFollow: true }).catch(err => console.error(MODULE_ID, err));
   }, { everyScene: true });
   // Moved while linked. Dragged on the canvas (x / y, not from the sheet): ask, once the moves stop. From the
   // sheet (elevation slider, X / Y boxes) or Q / E: keep it linked at the new offset, written once they stop.
-  onLightEvent("updateAmbientLight", "follow.moved", (doc, changes, options, userId) => {
+  host.onLightEvent("updateAmbientLight", "follow.moved", (doc, changes, options, userId) => {
     if (options?.penumbraFollow || options?.penumbraSnap || userId !== game.user.id || !game.user.isGM) return;
     if (!("x" in changes || "y" in changes || "elevation" in changes)) return;
     if (!followOf(doc)) return;

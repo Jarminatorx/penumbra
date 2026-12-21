@@ -24,8 +24,7 @@
  */
 import { MODULE_ID } from "./shared.js";
 import { defineFeature } from "./host/feature.js";
-import { flatChange, onLightEvent } from "./host/light-events.js";
-import { onTearDown } from "./host/lifetime.js";
+import { flatChange } from "./host/light-events.js";
 
 export const LIVE_MS = 50;
 const CHANNEL = `module.${MODULE_ID}`;
@@ -145,15 +144,15 @@ function onMessage(msg, userId) {
   else applyLocal(doc, msg.changes);
 }
 
-function init() {
-  Hooks.once("ready", () => game.socket?.on(CHANNEL, onMessage));
+function init(host) {
+  host.once("ready", () => game.socket?.on(CHANNEL, onMessage));
   // A real save makes the saved fields the light's own: don't restore them later.
-  onLightEvent("updateAmbientLight", "live.saved", (doc, changes) => {
+  host.onLightEvent("updateAmbientLight", "live.saved", (doc, changes) => {
     const st = state.get(keyOf(doc.parent?.id, doc.id));
     if (!st) return;
     for (const key of Object.keys(flatChange(changes))) for (const b of Object.keys(st.before)) if (b === key || b.startsWith(`${key}.`) || key.startsWith(`${b}.`)) delete st.before[b];
   }, { everyScene: true });
-  onTearDown("live", () => { for (const st of state.values()) clearTimeout(st.timer); state.clear(); });
+  host.onTearDown("live", () => { for (const st of state.values()) clearTimeout(st.timer); state.clear(); });
 }
 
 live.clear = clear;

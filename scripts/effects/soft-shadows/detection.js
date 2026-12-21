@@ -1,5 +1,4 @@
 import { MODULE_ID } from "../../core/ids.js";
-import { wrapPath } from "../../host/wrap.js";
 import { litShare } from "../../core/soft-geometry.js";
 import { pxPerUnit } from "../../host/canvas.js";
 import { sourceRadius } from "../../host/lights.js";
@@ -74,7 +73,7 @@ export function lowShadowTest(src) {
   return lit ? (x, y, z) => !(lit(x, y, z) > SHADOW_SHARE) : null;
 }
 
-export function patchDetection() {
+export function patchDetection(host) {
   const withDetectShapes = function (wrapped, ...args) {
     // The elevation Foundry tests at (a point's own, or the next argument: a number or { elevation }).
     const p = args[0], o = args[1];
@@ -89,7 +88,7 @@ export function patchDetection() {
     try { return wrapped(...args); }
     finally { for (const [src, wide] of swapped) src.shape = wide; }
   };
-  wrapPath("foundry.canvas.groups.EffectsCanvasGroup.prototype.testInsideLight", withDetectShapes, path => logOnce(`nopath-${path}`, `${path} not found; not wrapped`));
+  host.wrap("foundry.canvas.groups.EffectsCanvasGroup.prototype.testInsideLight", withDetectShapes, path => logOnce(`nopath-${path}`, `${path} not found; not wrapped`));
 }
 
 /**

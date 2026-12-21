@@ -6,7 +6,7 @@ import { wallEpoch, isDynamicEdge, pruneEdgeMotion } from "../../host/edge-clock
 import { dropTarget, restoreTargetAfter, sizedTarget, targetFits } from "../../host/gpu.js";
 import { sourceRadius } from "../../host/lights.js";
 import { quality } from "../../host/quality.js";
-import { everyFrame, frameBudget, later } from "../../host/schedule.js";
+import { frameBudget, later } from "../../host/schedule.js";
 import { shouldSoften } from "./config.js";
 import { applyMaskUniforms, setEnabled } from "./mask-shader.js";
 import { softSpec, texelStale, viewStale } from "./spec.js";
@@ -247,8 +247,8 @@ export const onMaskDrawn = subscribe(listeners.drawn);
 /** `listener(source)` as a light gives its mask up, before the texture goes. */
 export const onMaskReleased = subscribe(listeners.released);
 
-export function installMaskDraws() {
-  draws = everyFrame("draw", "softShadows.masks", flushDraws);
+export function installMaskDraws(host) {
+  draws = host.everyFrame("draw", "softShadows.masks", flushDraws);
 }
 
 function queueDraw(source) {

@@ -1,9 +1,6 @@
 // host/edge-clock.js — when the scene's walls last changed, for every effect that caches what it built from them.
 
 import { defineFeature } from "./feature.js";
-import { onDefaultWallHeightChanged } from "./heights.js";
-import { onLightEvent } from "./light-events.js";
-import { onTearDown } from "./lifetime.js";
 
 /*
  * Edges that change frame by frame (a door module animating a door, animated walls, macros) would change every
@@ -58,13 +55,13 @@ export function pruneEdgeMotion(now = performance.now()) {
   for (const [id, rec] of motion.seen) if (now - rec.used > FORGET_MS) motion.seen.delete(id);
 }
 
-function installEdgeClock() {
+function installEdgeClock(host) {
   const changed = () => { for (const listener of listeners) listener(); };
-  for (const hook of ["createWall", "updateWall", "deleteWall"]) onLightEvent(hook, "edgeClock.walls", () => { epoch++; changed(); });
-  onDefaultWallHeightChanged(() => { epoch++; changed(); });
+  for (const hook of ["createWall", "updateWall", "deleteWall"]) host.onLightEvent(hook, "edgeClock.walls", () => { epoch++; changed(); });
+  host.onDefaultWallHeightChanged(() => { epoch++; changed(); });
   // Until Wall Profile publishes its own edge-change signal, this is the one thing Penumbra knows about Slow Doors.
-  Hooks.on("slowDoors.edgesChanged", changed);
-  onTearDown("edgeClock", () => {
+  host.on("slowDoors.edgesChanged", changed);
+  host.onTearDown("edgeClock", () => {
     epoch++;
     motion.seen.clear();
     motion.seeded = false;

@@ -16,8 +16,6 @@
 
 import { MODULE_ID, lightKind, running, errorOnce } from "../shared.js";
 import { defineFeature } from "../host/feature.js";
-import { onLightEvent } from "../host/light-events.js";
-import { everyFrame } from "../host/schedule.js";
 
 /** Opacity of our markers on the canvas (the altitude arc, a target's crosshair). */
 export const MARK_ALPHA = 0.75;
@@ -114,7 +112,7 @@ export function removeIcon(light) {
  * whose feature isn't running (Foundry draws it as a point light then). A target with Spotlights off too.
  * Spotlights and directional lights place their own (spot.js, directional.js).
  */
-function installLightIcons() {
+function installLightIcons(host) {
   const own = doc => {
     const kind = lightKind(doc);
     if (kind === "spot" || kind === "target") return !running.has("spot");
@@ -125,14 +123,14 @@ function installLightIcons() {
     try { if (light?.document && own(light.document)) placeIcon(light, "point"); }
     catch (err) { console.error(`${MODULE_ID} | light icon`, err); }
   };
-  onLightEvent("drawAmbientLight", "lightIcons.place", place);
-  onLightEvent("refreshAmbientLight", "lightIcons.place", place);
+  host.onLightEvent("drawAmbientLight", "lightIcons.place", place);
+  host.onLightEvent("refreshAmbientLight", "lightIcons.place", place);
   // 0.39 kept a carrier light's drag copy unrendered (AmbientLight#clone wrapper) until peelLight tidied it; in
   // Foundry the copy then stayed invisible for the whole drag (0.41). Removed: the copy's radius circle is hidden
   // on its first tidy instead (peelLight, below).
   // 0.50.31: and again just before every frame is drawn while a light is dragged: core adds the copy's radius circle
   // between our tidies at a drag's start (the user still saw it for one frame on spotlights and directional lights).
-  everyFrame("draw", "lightIcons.dragCopies", guardDragCopies).start();
+  host.everyFrame("draw", "lightIcons.dragCopies", guardDragCopies).start();
 }
 
 export const feature = defineFeature({ id: "lightIcons", init: installLightIcons });

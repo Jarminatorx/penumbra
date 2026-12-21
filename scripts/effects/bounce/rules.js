@@ -1,6 +1,5 @@
 import { MODULE_ID } from "../../core/ids.js";
 import { errorOnce } from "../../core/report.js";
-import { wrapPath } from "../../host/wrap.js";
 import { active, simpleState } from "./state.js";
 
 /**
@@ -29,9 +28,9 @@ export function simpleLitAt(x, y) {
   return false;
 }
 
-export function installLitRule() {
+export function installLitRule(host) {
   // Tokens in lifted shade count as lit: Foundry asks this for each token it may show.
-  wrapPath("foundry.canvas.groups.EffectsCanvasGroup.prototype.testInsideLight", function (wrapped, point, ...rest) {
+  host.wrap("foundry.canvas.groups.EffectsCanvasGroup.prototype.testInsideLight", function (wrapped, point, ...rest) {
     const lit = wrapped(point, ...rest);
     if (lit || !active || !point) return lit;
     try { return simpleLitAt(point.x, point.y); }

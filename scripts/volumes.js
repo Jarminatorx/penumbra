@@ -34,21 +34,19 @@
  */
 
 import { VERTEX, fragmentSource, defaultUniforms } from "./volume-shader.js";
-import { ELEMENTS, FALLOFF, normalizeVolume, isVisible, volumeFrame, intersectRect, sceneAlpha, falloffDistance, beamNorm, tintRGB, fanApex, beamSamples, motesWide, QUALITY, beamWalls } from "./core/volume-geometry.js";
+import { ELEMENTS, FALLOFF, normalizeVolume, isVisible, volumeFrame, intersectRect, sceneAlpha, falloffDistance, beamNorm, tintRGB, fanApex, beamSamples, motesWide, beamWalls } from "./core/volume-geometry.js";
 import { FLAGS } from "./core/flag-schema.js";
 import { airColor } from "./core/light-color.js";
 import { aimOf, borrowKindStates, describeLight } from "./light/descriptor.js";
 import { maskService } from "./light/mask-service.js";
 import { defineFeature } from "./host/feature.js";
 import { flagChanged, flagField, readFlag } from "./host/flags.js";
-import { MODULE_ID, kindInForce, emits, sourceRadius, pxPerUnit, quality, qualityLevel, debugOn, previewedSetting, liveSwitch, viewTransform, errorOnce, filterLevel, luminosityOf } from "./shared.js";
+import { MODULE_ID, kindInForce, emits, sourceRadius, pxPerUnit, quality, qualityLevel, previewedSetting, viewTransform, errorOnce, filterLevel, luminosityOf } from "./shared.js";
 import { dropTarget, keepAfter, sizedTarget } from "./host/gpu.js";
 import { tokenHeight } from "./host/heights.js";
 import { softEdge } from "./host/lights.js";
 import { occluders } from "./host/occluders.js";
-import { onLightEvent } from "./host/light-events.js";
-import { onTearDown } from "./host/lifetime.js";
-import { everyFrame, frameRate } from "./host/schedule.js";
+import { frameRate } from "./host/schedule.js";
 import { scalesFor } from "./motion.js";
 
 const FEATURE = "volumes";
@@ -1140,29 +1138,29 @@ function onLightChange(doc, changes) {
 }
 
 /** The feature is on for this world: install everything (called during init). */
-function init() {
-  debug = debugOn();
-  state.frames = everyFrame("update", "volumes.air", tick);
-  Hooks.on("penumbraDebug", v => { debug = v; });
+function init(host) {
+  debug = host.debugOn();
+  state.frames = host.everyFrame("update", "volumes.air", tick);
+  host.on("penumbraDebug", v => { debug = v; });
   // Live: the settings window's unsaved values, and the world switch without a reload (it hides / shows).
-  Hooks.on("penumbraSettingsPreview", key => { if (!key || key.startsWith(`${FEATURE}.`)) scheduleSync(); });
-  liveSwitch(FEATURE, scheduleSync);
-  Hooks.on("penumbraQuality", scheduleSync);
-  Hooks.on("canvasReady", drawRoot);
-  onTearDown("volumes", () => { tearDown(); overrides.clear(); coreLive.clear(); sheets.clear(); proxies.clear(); previewOff.clear(); stopWatch(); });
-  Hooks.on("sightRefresh", () => applyVisionFilter());
-  for (const h of ["createToken", "drawToken"]) onLightEvent(h, "volumes.order", () => { state.orderDue = true; });
-  onLightEvent("updateAmbientLight", "volumes.changed", (...args) => { checkLights(); onLightChange(...args); });
-  for (const h of ["refreshAmbientLight", "createAmbientLight", "deleteAmbientLight", "destroyAmbientLight"]) onLightEvent(h, "volumes.check", checkLights);
-  for (const h of ["lightingRefresh", "penumbraLive", "penumbraSheetPreview"]) Hooks.on(h, checkLights);
-  Hooks.on("updateScene", (scene) => { if (scene === canvas.scene) scheduleSync(); });
-  Hooks.on("closeAmbientLightConfig", app => {
+  host.on("penumbraSettingsPreview", key => { if (!key || key.startsWith(`${FEATURE}.`)) scheduleSync(); });
+  host.liveSwitch(FEATURE, scheduleSync);
+  host.on("penumbraQuality", scheduleSync);
+  host.on("canvasReady", drawRoot);
+  host.onTearDown("volumes", () => { tearDown(); overrides.clear(); coreLive.clear(); sheets.clear(); proxies.clear(); previewOff.clear(); stopWatch(); });
+  host.on("sightRefresh", () => applyVisionFilter());
+  for (const h of ["createToken", "drawToken"]) host.onLightEvent(h, "volumes.order", () => { state.orderDue = true; });
+  host.onLightEvent("updateAmbientLight", "volumes.changed", (...args) => { checkLights(); onLightChange(...args); });
+  for (const h of ["refreshAmbientLight", "createAmbientLight", "deleteAmbientLight", "destroyAmbientLight"]) host.onLightEvent(h, "volumes.check", checkLights);
+  for (const h of ["lightingRefresh", "penumbraLive", "penumbraSheetPreview"]) host.on(h, checkLights);
+  host.on("updateScene", (scene) => { if (scene === canvas.scene) scheduleSync(); });
+  host.on("closeAmbientLightConfig", app => {
     checkLights();
     const id = (app.document ?? app.object)?.id;
     if (id) { overrides.delete(id); coreLive.delete(id); sheets.delete(id); previewOff.delete(id); }
   });
   // The light sheet's Preview switch (light-config.js).
-  Hooks.on("penumbraSheetPreview", (doc, on) => {
+  host.on("penumbraSheetPreview", (doc, on) => {
     const id = doc?.id;
     if (!id) return;
     if (on) previewOff.delete(id);
