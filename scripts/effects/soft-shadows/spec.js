@@ -61,6 +61,16 @@ const BYTES_A_TEXEL = 4;
 const BUDGET_EVERY_MS = 250;
 let budget = { at: -Infinity, bytes: 0, wanted: 0, factor: 1 };
 
+/** What a lamp's mask would take at the density the view asks of it; nothing for a mask outside the budget. */
+function wantedBytes(st) {
+  const spec = st?.on ? st.spec : null;
+  if (!spec || spec.followView) return 0;
+  const [, , w, h] = spec.rect;
+  const texel = Math.max(viewTexel(spec.rect), Math.max(w, h) / spec.maxTexels);
+  // A lamp with moving walls keeps a static copy of its mask beside it.
+  return (w / texel) * (h / texel) * BYTES_A_TEXEL * (st.baseRt ? 2 : 1);
+}
+
 /**
  * The quality's budget for every lamp's and spotlight's mask together, what they would take at the density the view
  * asks, and the factor their texels grow by to fit: `{ bytes, wanted, factor }`. Worked out at most four times a
@@ -72,14 +82,7 @@ export function maskBudget() {
   if (now - budget.at < BUDGET_EVERY_MS) return budget;
   const bytes = quality().maskBudgetMB * 2 ** 20;
   let wanted = 0;
-  for (const source of canvas.effects.lightSources.values()) {
-    const st = source[KEY];
-    if (!st?.on || !st.spec || st.spec.followView) continue;
-    const [, , w, h] = st.spec.rect;
-    const texel = Math.max(viewTexel(st.spec.rect), Math.max(w, h) / st.spec.maxTexels);
-    // A lamp with moving walls keeps a static copy of its mask beside it.
-    wanted += (w / texel) * (h / texel) * BYTES_A_TEXEL * (st.baseRt ? 2 : 1);
-  }
+  for (const source of canvas.effects.lightSources.values()) wanted += wantedBytes(source[KEY]);
   budget = { at: now, bytes, wanted, factor: texelFactor(wanted, bytes) };
   return budget;
 }

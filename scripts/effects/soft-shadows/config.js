@@ -152,7 +152,7 @@ let rebuild = null;
  * One document's shadow settings changed: its own sources are rebuilt at the start of the next frame, where
  * refreshLights() has Foundry rebuild every light in the scene. A sheet's preview copy shares the document's uuid.
  */
-export function refreshLight(doc) {
+export function rebuildSourcesOf(doc) {
   stale.add(doc.uuid);
   if (!rebuild?.pending) rebuild = later("softShadows.rebuild", 0, rebuildStale);
 }
