@@ -8,7 +8,7 @@ import { kit } from "../panel.js";
 
 const GOBO_DEFAULTS = FLAGS.gobo.defaults;
 const L = k => game.i18n.localize(`PENUMBRA.Gobo.${k}`);
-const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const esc = kit.escapeHtml;
 
 /**
  * The Gobo section's rows (also the preview window's side panel): `image` / `imageSub` (Image and its path, their

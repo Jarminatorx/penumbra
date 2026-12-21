@@ -31,7 +31,7 @@ import { FX_DEFAULTS } from "../../node_modules/panel-kit/fx.js";
 const L = k => game.i18n.localize(`PENUMBRA.FieldMenu.${k}`);
 const F = (k, d) => game.i18n.format(`PENUMBRA.FieldMenu.${k}`, d);
 const PREFIX = flagPrefix();
-const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const esc = kit.escapeHtml;
 const dig = (o, path) => path.split(".").reduce((a, k) => (a == null ? undefined : a[k]), o);
 const blank = v => v === null || v === undefined || v === "";
 

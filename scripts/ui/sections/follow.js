@@ -1,4 +1,5 @@
 import { MODULE_ID } from "../../core/ids.js";
+import { kit } from "../panel.js";
 import { canFollow, followOf, startFollowing, tokenIdFromDrop } from "../../follow.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.Follow.${k}`);
@@ -13,7 +14,7 @@ export function addSheetRow(host, doc) {
   const current = followOf(doc)?.token ?? "";
   const tokens = [...(doc.parent?.tokens ?? [])].map(t => [t.id, t.name || t.id]).sort((a, b) => a[1].localeCompare(b[1]));
   if (current && !tokens.some(([id]) => id === current)) tokens.unshift([current, L("Missing")]);
-  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const esc = kit.escapeHtml;
   const row = document.createElement("div");
   row.className = "form-group pn-follow-row";
   row.innerHTML = `<label>${L("Label")}</label>

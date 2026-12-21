@@ -1,11 +1,10 @@
 import { FLAGS } from "../../core/flag-schema.js";
 import { flagField, readFlag } from "../../host/flags.js";
 import { kindInForce } from "../../host/lights.js";
-import { bounceFlags, kindBounces, sceneLook, worldGet } from "../../bounce.js";
+import { bounceFlags, given, kindBounces, sceneLook, worldGet } from "../../bounce.js";
 import { DEFAULT_SPREAD } from "../../bounce-simple.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.Bounce.${k}`);
-const given = v => v !== null && v !== undefined && v !== "";
 
 /**
  * The Bounce section of a light's sheet: Bounce (default for its kind in this

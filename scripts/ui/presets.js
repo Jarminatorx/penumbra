@@ -25,6 +25,7 @@ import { MODULE_ID, lightKind, errorOnce } from "../shared.js";
 import { FLAGS } from "../core/flag-schema.js";
 import { clearFlag, flagField, flagPrefix, ownFlags, readFlag } from "../host/flags.js";
 import { exampleUuid } from "./macros.js";
+import { kit } from "./panel.js";
 
 const DIR = "penumbra-presets";
 const FILE = "presets.json";
@@ -275,7 +276,7 @@ async function storePresets(add) {
 /*  Sheet row                                   */
 /* -------------------------------------------- */
 
-const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const esc = kit.escapeHtml;
 
 async function askName(current) {
   return foundry.applications.api.DialogV2.prompt({
