@@ -27,7 +27,7 @@ describe('checks/, the guided tests Penumbra ships', () => {
   it('says for every check where to look, what passes and what fails', () => {
     const checks = readdirSync(SCENES).map((f) => JSON.parse(readFileSync(SCENES + f, 'utf8')).flags?.['guided-test']?.checks).filter(Boolean);
     const tests = Map.groupBy(checks, (c) => c.test);
-    expect([...tests].map(([name, scenes]) => [name, scenes.length]).sort()).toEqual([['Penumbra – Bounce', 7], ['Penumbra – Judgment Calls', 2], ['Penumbra – Lights and shadows', 7], ['Penumbra – Volumetrics', 2]]);
+    expect([...tests].map(([name, scenes]) => [name, scenes.length]).sort()).toEqual([['Penumbra – Bounce', 7], ['Penumbra – Judgment Calls', 3], ['Penumbra – Lights and shadows', 7], ['Penumbra – Volumetrics', 2]]);
     for (const scenes of tests.values()) expect(testProblems(scenes)).toEqual([]);
   });
 });

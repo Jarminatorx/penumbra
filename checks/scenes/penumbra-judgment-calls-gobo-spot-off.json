@@ -359,6 +359,12 @@
                 "reload": true
               },
               {
+                "do": "setting",
+                "key": "penumbra.volumes.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
                 "do": "pan",
                 "x": 700,
                 "y": 550,
@@ -394,6 +400,12 @@
               {
                 "do": "setting",
                 "key": "penumbra.bounce.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.volumes.enabled",
                 "value": true,
                 "reload": true
               },
@@ -438,6 +450,12 @@
                 "reload": true
               },
               {
+                "do": "setting",
+                "key": "penumbra.volumes.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
                 "do": "pan",
                 "x": 700,
                 "y": 550,
@@ -456,6 +474,7 @@
             "penumbra.spot.enabled",
             "penumbra.directional.enabled",
             "penumbra.bounce.enabled",
+            "penumbra.volumes.enabled",
             "penumbra.general.quality"
           ],
           "calls": [

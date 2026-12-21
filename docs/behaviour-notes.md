@@ -73,3 +73,11 @@ Five notes have no scene yet; each says what its scene needs.
 - **In plain terms:** The tint is one flat colour over everything the lamp reaches, and the canvas shows whichever is brighter, the lamp's light or the tint. In a shadow that is the tint. It is also the tint towards the edge of the lamp's reach, where the lamp's own light has faded below it: a strong tint draws a ring of its colour round the lamp's pool.
 - **Why keep it:** Fill light on a set covers more than the shadows, and it shows wherever the key is weak. A tint chosen darker than the lamp's dim light draws no ring. Bounce's own lift is held under the lamp's own light since 0.53.4, because a bounce brighter than its source is wrong; a tint is a colour the user chose. The alternative fades the tint with the lamp's own light, so it shows in shadows alone and is half as strong in the lamp's dim zone. No cost either way.
 - **Scene:** "Note 3: Shadow Tint behind a short wall", check 4.
+
+## 10. A Shadow Tint colours the shadow for everyone and reveals nobody
+
+- **State:** Made in 0.52.0, before the restructuring; found in step 10. The recommendation is to keep it.
+- **In plain terms:** Players see the floor of a tinted shadow, in its tint, as the GM does. A token standing in that shadow stays hidden from a viewer with no darkvision, as it would in a black shadow. A light's bounce works the same way when its Dim light box is off: the lifted floor shows and tokens on it stay hidden.
+- **Why keep it:** Shadow Tint is a colour control. A GM who picks a deep blue for a lamp's shadows expects the mood to change and the game to stay as it was; a token that appeared because of a colour choice would be a surprise. Hiding the tinted floor from players instead would give the GM and the players two different maps. A GM who wants tokens in the shade seen has Bounce with Dim light on. No cost either way.
+- **Scene:** "Note 10: a token in tinted shade". The Dim light half is the "Lamps" scene of Penumbra – Bounce.
+
