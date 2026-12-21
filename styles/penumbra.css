@@ -133,3 +133,15 @@ fieldset.pn-grading > .pn-grading-note { margin: -0.1rem 0 0.15rem; font-size: v
 /* The Name row like the Preset row under it: its box starts at the same place (not Foundry's label column). */
 .application.pn-compact .pn-section.pn-type > .form-group.pn-name-row:not(.stacked) > label { flex: 0 0 auto; max-width: none; min-width: 4.2em; }
 .application.pn-compact .pn-section.pn-type > .form-group.pn-name-row > .form-fields { flex: 1 1 auto; max-width: none; }
+/* The performance panel: figures in columns that hold still as they change. */
+.penumbra-perf .window-content { padding: 8px 12px; gap: 0; }
+.penumbra-perf section + section { margin-top: 10px; }
+.penumbra-perf h3 { margin: 0 0 2px; font-size: var(--font-size-13, 13px); border: none; }
+.penumbra-perf .hint { margin: 0 0 4px; font-size: var(--font-size-11, 11px); opacity: 0.65; }
+.penumbra-perf table { margin: 0; border: none; background: none; font-size: var(--font-size-12, 12px); font-variant-numeric: tabular-nums; }
+.penumbra-perf :is(td, th) { padding: 1px 6px 1px 0; text-align: left; }
+.penumbra-perf :is(td, th):not(:first-child):not(:only-child) { white-space: nowrap; }
+.penumbra-perf td:first-child:nth-last-child(2) { width: 11em; }
+.penumbra-perf thead th { font-weight: normal; opacity: 0.65; }
+.penumbra-perf footer { margin-top: 10px; }
+button.penumbra-perf-open { margin: 2px 0 6px; }

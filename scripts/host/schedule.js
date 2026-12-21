@@ -61,8 +61,56 @@ function want(slot) {
 
 // An error that left a ticker callback would stop PIXI's ticker, and the canvas with it.
 function guarded(id, fn) {
+  const start = measure ? performance.now() : 0;
   try { fn(); }
   catch (err) { errorOnce(`schedule.${id}`, `${id} failed in a frame; the rest of the frame went on`, err); }
+  if (measure) recordRun(id, performance.now() - start);
+}
+
+// Null while nobody measures, so a frame pays for no clock reads.
+let measure = null;
+const newMeasure = now => ({ since: now, lastFrame: null, intervals: [], runs: new Map() });
+
+function recordRun(id, ms) {
+  let run = measure.runs.get(id);
+  if (!run) measure.runs.set(id, run = { ms: 0, runs: 0, worst: 0 });
+  run.ms += ms;
+  run.runs++;
+  run.worst = Math.max(run.worst, ms);
+}
+
+function recordFrame() {
+  const now = performance.now();
+  if (measure.lastFrame !== null) measure.intervals.push(now - measure.lastFrame);
+  measure.lastFrame = now;
+}
+
+/** Starts or stops the timing of each frame and of each piece of work in it. Measuring keeps the early slot on the ticker. */
+export function measureFrames(on) {
+  measure = on ? newMeasure(performance.now()) : null;
+  if (on) want(SLOTS.early);
+}
+
+const slotOf = id => Object.keys(SLOTS).find(name => SLOTS[name].tasks.some(task => task.id === id)) ?? null;
+
+/**
+ * What was measured since the last reading, then a fresh start: the time from one frame's start to the next (ms),
+ * and for each piece of work that ran its script time: ms a frame, its worst run and its runs. Script time leaves
+ * out what the GPU then does with the draw calls; that shows only in the frame interval. Null while nothing measures.
+ */
+export function frameReading() {
+  if (!measure) return null;
+  const now = performance.now();
+  const { since, intervals, runs } = measure;
+  const sorted = [...intervals].sort((a, b) => a - b), frames = intervals.length;
+  const total = sorted.reduce((sum, ms) => sum + ms, 0);
+  const reading = {
+    ms: now - since, frames,
+    interval: frames ? { mean: total / frames, p95: sorted[Math.min(frames - 1, Math.floor(frames * 0.95))], worst: sorted[frames - 1] } : null,
+    work: [...runs].map(([id, run]) => ({ id, slot: slotOf(id), msPerFrame: frames ? run.ms / frames : null, msPerRun: run.ms / run.runs, worst: run.worst, runs: run.runs }))
+  };
+  measure = { ...newMeasure(now), lastFrame: measure.lastFrame };
+  return reading;
 }
 
 function runSlot(slot) {
@@ -72,6 +120,7 @@ function runSlot(slot) {
 }
 
 function runDue() {
+  if (measure) recordFrame();
   const now = performance.now();
   const due = [...delayed].filter(work => work.due <= now).sort((a, b) => a.due - b.due);
   for (const work of due) if (delayed.delete(work)) guarded(work.id, work.fn);

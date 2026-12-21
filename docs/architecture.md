@@ -467,6 +467,8 @@ Recorded 2026-12-20 at `c1422c4`; part 3e added at `836a7a1`; step 7 added 2026-
   | `follow.js` | 5.27 | 5.27 |
   | `light/control-icon.js` | 6.30 | 6.54 |
 
+- The performance panel (2026-12-21, after step 8). `host/schedule.js` times each frame and each piece of work while `measureFrames(true)` holds, and `frameReading()` hands out the figures. `ui/perf-panel.js` is the first file under `ui/`: `perfSections` turns a reading into rows, and `openPerfPanel` shows them in an `ApplicationV2` window from `api.perf.open()` or the button under Debug mode. Soft Shadows adds `perfReading()` (mask draws, texture bytes, wall caches). `test/e2e/perf-panel.spec.js` opens it in the test Foundry. `smoke.spec.js` now waits for the first canvas before it switches scenes; it failed whenever the test world's first scene was still loading.
+
 The order from here: step 9 onward as tabled, after the ruling on step 8's drift list. Part 3c lands when Wall Profile offers the name it needs.
 
 | Part | Work | State |

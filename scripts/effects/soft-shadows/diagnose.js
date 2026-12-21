@@ -51,6 +51,27 @@ export function perfReport() {
   };
 }
 
+const textureBytes = texture => (texture && !texture.destroyed ? texture.width * texture.height * 4 : 0);
+
+/** For the performance panel: mask and wall-cache rates since the last reading, and what the masks hold now. Resets the counters. */
+export function perfReading() {
+  const secs = Math.max(0.001, (performance.now() - perf.since) / 1000);
+  let lights = 0, bytes = 0, largest = 0;
+  for (const src of canvas?.effects?.lightSources?.values?.() ?? []) {
+    const st = src?.[KEY];
+    if (!st?.rt || st.rt.destroyed) continue;
+    lights++;
+    bytes += textureBytes(st.rt) + textureBytes(st.baseRt);
+    largest = Math.max(largest, st.rt.width, st.rt.height);
+  }
+  const reading = {
+    masks: { drawnPerSec: perf.draws / secs, deferredPerSec: perf.deferred / secs, unchangedPerSec: perf.unchanged / secs, lights, bytes, largest },
+    walls: { hitsPerSec: (perf.hits + perf.keyHits) / secs, missesPerSec: perf.misses / secs, builds: perf.builds + perf.dynBuilds }
+  };
+  resetPerf();
+  return reading;
+}
+
 /** Console helper: how a light's layer shaders look. Prints a JSON line to copy. */
 export function diagnose(source, exposureReport) {
   const all = [...(canvas.effects?.lightSources?.values?.() ?? [])];

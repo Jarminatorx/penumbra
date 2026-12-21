@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **A performance panel.** A button under Debug mode in Penumbra's settings, or `game.modules.get("penumbra").api.perf.open()`, opens a window that refreshes each second. It shows the frame interval (mean, 95th percentile and worst), Penumbra's script time for each piece of per-frame work by name, mask draws and mask texture memory, wall cache hits, and the count of reported failures. "Copy as JSON" puts the reading on the clipboard. Timing runs only while the window is open. The per-work figures are script time; what the GPU does with the drawing shows only in the frame interval.
 - **A lamp's soft shadow stays smooth when you zoom in.** A lamp's or spotlight's shadow mask was drawn at one density whatever the zoom, so at 2× a narrow shadow edge showed steps. The mask now follows the zoom, up to the Quality setting's mask size, and is drawn again when the zoom has moved by more than 1.3×. In the hall of 40 lamps a frame costs the same at rest and while panning, and 0.7 ms more while the zoom is changing.
 - **One failing effect no longer freezes the canvas.** An error in Penumbra's per-frame work stopped PIXI's ticker, and the scene with it. Each piece of work now reports its error once in `api.status().failures` and the frame goes on.
 - A Bounce plan and a view refit of a directional light's mask run at the start of a frame; a timer ran them between frames. A hidden window draws no frames, so they wait until it shows.

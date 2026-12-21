@@ -60,7 +60,7 @@ import { onShapesFinished } from "../../light/shape-finish.js";
 import { provideMaskService } from "../../light/mask-service.js";
 import { preview, reinit, schedulePreviewRefresh, onSettingsInput, sheetPreview, previewOff, refreshLights, lightConfig, shouldSoften } from "./config.js";
 import { lightTest, eyeAt, lowWallHides, lowShadowTest, patchDetection, finishShapes } from "./detection.js";
-import { diagnose, perfReport, resetPerf } from "./diagnose.js";
+import { diagnose, perfReading, perfReport, resetPerf } from "./diagnose.js";
 import { cancelViewRefit, scheduleViewRefit, fail, updateMask, installMaskDraws, startMaskDraws, stopMaskDraws, flushDraws, sweepHandover, releaseMask, onMaskUpdated, onMaskDrawn, onMaskReleased } from "./mask.js";
 import { applyMaskUniforms, applyBrightness, syncCompanions, ensureMaskShader } from "./mask-shader.js";
 import { drawBulbRings, clearRings, patchFieldOutline, clearViz, scheduleViz, clearDebugSprites, drawDebugSprite, dropDebugSprite } from "./overlays.js";
@@ -161,6 +161,7 @@ export function init() {
 }
 
 export const isActive = () => active;
+export { perfReading };
 
 function installHooks() {
   // Dotted rings at point lights' bulb sizes (follow the sheet's live preview through lighting refreshes).
@@ -342,6 +343,7 @@ export function ready() {
     /** Timing since the last reset: mask updates per light and per kind, wall cache hits / misses per second, draws. perf(true) resets. */
     perf: (reset = false) => { const out = perfReport(); if (reset) resetPerf(); console.log(`${MODULE_ID} | soft-shadows | perf`, out); return out; },
     resetPerf,
+    perfReading,
     reveal,
     visionNudge,
     /** Log each "is this point lit?" test that lands in a directional light's low-wall shadow (elevation passed, eye used, result). */

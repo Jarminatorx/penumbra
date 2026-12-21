@@ -29,7 +29,7 @@ beforeAll(() => {
 afterAll(() => { vi.useRealTimers(); console.error = consoleError; });
 beforeEach(() => { errors.length = 0; });
 
-const { everyFrame, nextFrame, later, frameBudget, frameRate, scheduleReport } = await import("../../scripts/host/schedule.js");
+const { everyFrame, nextFrame, later, frameBudget, frameRate, scheduleReport, measureFrames, frameReading } = await import("../../scripts/host/schedule.js");
 
 const ran = [];
 const frame = (ms = 16) => { vi.advanceTimersByTime(ms); ran.length = 0; shared.frame(); canvasTicker.frame(); return [...ran]; };
@@ -223,5 +223,49 @@ describe("frame budgets and the report", () => {
     expect(waiting).toEqual(["overlay"]);
     expect(delayed).toEqual([{ id: "refit", inMs: 100 }]);
     refit.cancel();
+  });
+});
+
+describe("measuring", () => {
+  let slow;
+  test("nothing is read while nothing measures", () => {
+    expect(frameReading()).toBeNull();
+  });
+  test("a reading gives the interval between frames and each piece of work's script time", () => {
+    slow = everyFrame("update", "slow", () => { vi.advanceTimersByTime(3); });
+    slow.start();
+    measureFrames(true);
+    frame(); frame(); frame();
+    nextFrame("spike", () => { ran.push("spike"); vi.advanceTimersByTime(2); });
+    frame();
+    const reading = frameReading();
+    expect(reading.frames).toBe(3);
+    expect(reading.interval).toEqual({ mean: 19, p95: 19, worst: 19 });
+    const work = Object.fromEntries(reading.work.map(entry => [entry.id, entry]));
+    expect(work.slow).toEqual({ id: "slow", slot: "update", msPerFrame: 4, msPerRun: 3, worst: 3, runs: 4 });
+    expect(work.spike).toEqual({ id: "spike", slot: null, msPerFrame: 2 / 3, msPerRun: 2, worst: 2, runs: 1 });
+    expect(work.air).toMatchObject({ slot: "update", msPerFrame: 0, runs: 4 });
+  });
+  test("a reading starts afresh, and the next interval still runs from the last frame", () => {
+    frame();
+    const reading = frameReading();
+    expect(reading.frames).toBe(1);
+    expect(reading.interval.mean).toBe(16 + 3 + 2);
+    expect(reading.work.find(entry => entry.id === "slow").runs).toBe(1);
+    expect(reading.work.some(entry => entry.id === "spike")).toBe(false);
+  });
+  test("a reading with no frame in it has no interval", () => {
+    expect(frameReading()).toMatchObject({ frames: 0, interval: null, work: [] });
+  });
+  test("delayed work is timed under its id", () => {
+    later("plan", 0, () => { vi.advanceTimersByTime(5); });
+    frame();
+    expect(frameReading().work.find(entry => entry.id === "plan")).toMatchObject({ slot: null, msPerRun: 5, runs: 1 });
+  });
+  test("stopped, nothing is read", () => {
+    measureFrames(false);
+    frame();
+    expect(frameReading()).toBeNull();
+    slow.stop();
   });
 });

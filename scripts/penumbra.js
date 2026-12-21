@@ -20,7 +20,7 @@
  * a feature that's off installs nothing (no patches, no hooks, no controls).
  *
  * API: game.modules.get("penumbra").api = { status, softShadows, spot, directional, volumes, bounce, presets, macros,
- * motion, live, follow, lightAppears, filterLevel, migrate, debugDrag }.
+ * motion, live, follow, lightAppears, filterLevel, migrate, debugDrag, perf }.
  * api.status() is there from init: which features are on, started, or failed (and why).
  */
 
@@ -46,6 +46,7 @@ import { installLightIcons } from "./light/control-icon.js";
 import { migrateWorld, migrateClient, migrateVolumes } from "./migration.js";
 import { installEdgeClock } from "./host/edge-clock.js";
 import { failures } from "./core/report.js";
+import { installPerfButton, openPerfPanel } from "./ui/perf-panel.js";
 
 const FEATURES = { softShadows, spot, directional, volumes, bounce };
 
@@ -56,6 +57,10 @@ const FEATURES = { softShadows, spot, directional, volumes, bounce };
  */
 const status = { version: null, features: {} };
 const statusNow = () => ({ ...structuredClone(status), failures: failures() });
+const PERF_SOURCES = {
+  softShadows: () => (softShadows.isActive() ? softShadows.perfReading() : null),
+  failures: () => failures().length
+};
 
 function report() {
   const parts = Object.entries(status.features).map(([name, f]) =>
@@ -103,6 +108,7 @@ Hooks.once("init", () => {
   try { installPointGobos(); } catch (err) { console.error(`${MODULE_ID} | point-light gobos failed to start`, err); }
   try { installLightIcons(); } catch (err) { console.error(`${MODULE_ID} | light icons failed to start`, err); }
   installSettingsPreview();
+  installPerfButton(PERF_SOURCES);
   lightConfig.init();
   sceneConfig.init();
   // Foundry's Performance Mode changing moves "auto" quality too.
@@ -126,7 +132,8 @@ Hooks.once("ready", async () => {
       // 0.50.13: how much of an image filter (gobo, mural glass) a light's background layer shows, 0–1, by its Brightness.
       // 0.50.15: how bright a light shows, 0–1 (its Brightness on the Lighting Multiplier's curve), for Wall Murals' glass glow.
       lightAppears: source => lightAppears(luminosityOf(source)),
-      filterLevel: source => filterLevel(luminosityOf(source))
+      filterLevel: source => filterLevel(luminosityOf(source)),
+      perf: { open: () => openPerfPanel(PERF_SOURCES) }
     };
     for (const [name, feature] of Object.entries(FEATURES)) {
       if (feature.isActive()) mod.api[name] = feature.ready();
