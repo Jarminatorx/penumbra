@@ -1,0 +1,108 @@
+// Penumbra – Judgment Calls guided test: one scene for each note in docs/behaviour-notes.md that waits for Jeremy to weigh
+// it. Pass means the recommended behaviour is right; Fail, with a note, means it should be otherwise. Build it with
+// `npx foundry-test guide test/scenes/judgment-calls-check-macro.js` (`--only <key>` builds one scene again).
+(async () => {
+  const test = "Penumbra – Judgment Calls";
+  if (!game.user.isGM) return ui.notifications.warn(`${test}: GM only.`);
+  const guided = game.modules.get("guided-test");
+  if (!guided?.active) return ui.notifications.error(`${test}: needs the Guided Test module, which foundry-test installs in test worlds. Build it with npx foundry-test guide.`);
+  if (!game.modules.get("penumbra")?.active) return ui.notifications.error(`${test}: Penumbra is off in this world.`);
+  const api = game.modules.get("penumbra").api;
+  // These start only on a reload; foundry-test reloads and runs the macro again when it answers reload.
+  if (!api?.softShadows || !api?.spot || !api?.bounce) {
+    for (const key of ["softShadows.enabled", "spot.enabled", "directional.enabled", "bounce.enabled"]) await game.settings.set("penumbra", key, true);
+    ui.notifications.warn(`${test}: switched Soft Shadows, Spot, Directional and Bounce on. Reload, then run this again.`);
+    return { reload: true };
+  }
+  const wallProfile = game.modules.get("wall-profile")?.api;
+  if (!wallProfile) ui.notifications.warn(`${test}: Wall Profile is off, so the short wall counts as full height.`);
+
+  const g = 100, sq = n => n * g;
+  const S = CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES, M = CONST.WALL_MOVEMENT_TYPES ?? S;
+  const bounds = top => (wallProfile ? foundry.utils.expandObject(wallProfile.wallBoundsUpdate(0, top)) : {});
+  const wall = (x0, y0, x1, y1, top = 1000) => ({ c: [sq(x0), sq(y0), sq(x1), sq(y1)], move: M.NORMAL, sight: S.NORMAL, light: S.NORMAL, sound: S.NORMAL, ...bounds(top) });
+  const box = (x0, y0, x1, y1) => [wall(x0, y0, x1, y0), wall(x1, y0, x1, y1), wall(x1, y1, x0, y1), wall(x0, y1, x0, y0)];
+  const label = (text, x, y) => ({ x: sq(x), y: sq(y), shape: { type: "r", width: 320, height: 40 }, strokeWidth: 0, strokeColor: "#ffffff", fillColor: "#ffffff", fillType: 0, text, fontSize: 24, textColor: "#ffffff", interface: true });
+  const sceneData = (width, height) => ({
+    width: sq(width), height: sq(height), padding: 0, grid: { size: g, distance: 5, units: "ft" },
+    tokenVision: false, fog: { exploration: false }, environment: { darknessLevel: 1, globalLight: { enabled: false } }
+  });
+
+  const pan = (x, y, scale = 1) => ({ do: "pan", x: sq(x), y: sq(y), scale });
+  const feature = (key, on) => ({ do: "setting", key: `penumbra.${key}.enabled`, value: on, reload: true });
+  const features = (off = null) => ["softShadows", "spot", "directional", "bounce"].map(key => feature(key, key !== off));
+  const gm = { do: "gm" };
+  const right = "Pass if this is how it should behave. Fail, with a note, if it should be otherwise.";
+
+  const AT_GOBO = pan(7, 5.5);
+  const goboSpotOff = {
+    key: "gobo-spot-off", title: "Notes 1 and 2: a spotlight's gobo with Spotlights off", data: sceneData(14, 11),
+    make: async scene => {
+      await scene.createEmbeddedDocuments("Drawing", [label("✛ Light", 4.2, 4.5), label("✛ Target", 8.6, 6.3)]);
+      const pair = await api.spot.createSpotlight({ x: sq(5), y: sq(5), targetX: sq(9), targetY: sq(6), elevation: 20, cone: 45, color: "#ffe2b0", alpha: 0.5 });
+      const source = pair.find(l => l.flags.penumbra.spot.role === "source");
+      await source.update({ name: "Spotlight with a gobo", "flags.guided-test.id": "spot", "flags.penumbra.gobo": { image: "stained", strength: 1 } });
+    },
+    baseline: [gm],
+    steps: [
+      {
+        title: "With Spotlights on: the pattern in the beam", did: "Opened a scene with one spotlight that throws a stained-glass pattern.",
+        look: "The pool of light near “Target”.",
+        pass: "The stained-glass pattern shows in the pool, and the floor to the left of “Light” is black.",
+        fail: "There is no pattern, or light falls to the left of “Light”.",
+        setup: [...features(), AT_GOBO]
+      },
+      {
+        title: "Note 1. With Spotlights off: the pattern all round", did: "Switched the Spot feature off for the world and reloaded. Foundry now draws the spotlight as a round lamp.",
+        look: "The round pool of light centred on “Light”.",
+        pass: `The stained-glass pattern shows all round the lamp, as a lamp's gobo does. ${right}`,
+        fail: "The pool has no pattern (what Penumbra did before), or you would have it shown some other way.",
+        setup: [...features("spot"), AT_GOBO]
+      },
+      {
+        title: "Note 2. With Spotlights off: the sheet is a lamp's", did: "Left the Spot feature off.",
+        you: "On the Lighting controls, double-click the light at “Light”. Look at the sheet's sections, then pick the Gobo tab and open its preview window from the card.",
+        look: "The sheet, the Gobo tab's rows and the preview window's rows.",
+        pass: `All three show a lamp's controls: no Spotlight section, and Projection and Copies on both sets of Gobo rows. ${right}`,
+        fail: "The preview window shows a spotlight's rows beside a lamp's sheet, or you would have the sheet stay a spotlight's.",
+        setup: [...features("spot"), AT_GOBO]
+      }
+    ]
+  };
+
+  const AT_WALL = pan(7, 5.5);
+  const tintShortWall = {
+    key: "tint-short-wall", title: "Note 3: Shadow Tint behind a short wall", data: sceneData(14, 11),
+    make: async scene => {
+      await scene.createEmbeddedDocuments("Drawing", [label("Wall, 3 ft tall", 7.1, 2.4), label("Pillar, full height", 7.1, 7.9)]);
+      await scene.createEmbeddedDocuments("Wall", [wall(7, 3, 7, 5, 3), ...box(7, 6.5, 8, 7.5)]);
+      await scene.createEmbeddedDocuments("AmbientLight", [{
+        name: "Lamp with a blue Shadow Tint", x: sq(4.5), y: sq(5.5), elevation: 8, walls: true, config: { dim: 40, bright: 20, color: "#ffcf8a", alpha: 0.4 },
+        flags: { penumbra: { shadows: { tint: "#3355aa", bulb: 2 }, bounce: { mode: "off" } }, "guided-test": { id: "lamp" } }
+      }]);
+    },
+    baseline: [gm],
+    steps: [
+      {
+        title: "The tint in a full shadow", did: "Opened a scene with a lamp, 8 ft up, whose shadows have a blue tint. A full-height pillar stands at the lower right.",
+        look: "The pillar's shadow, running to the right.",
+        pass: "The shadow is dark blue all along its length.",
+        fail: "The shadow is black or grey.",
+        setup: [...features(), AT_WALL]
+      },
+      {
+        title: "Note 3. The tint behind a short wall", did: "Left the lamp as it was. The wall at the upper right is 3 ft tall, lower than the lamp, so it casts a short shadow and the lamp lights the floor beyond it.",
+        look: "The short shadow just right of the 3 ft wall, and the lit floor beyond it.",
+        pass: `The short shadow is blue and the lit floor beyond it is not: the tint lies only where the lamp's light does not reach. ${right}`,
+        fail: "The short shadow has no blue, or blue spreads over the lit floor beyond it. Today Penumbra works the tint out from full-height walls alone, so a Fail here is the reason for note 3.",
+        setup: [...features(), AT_WALL]
+      }
+    ]
+  };
+
+  const settings = ["softShadows.enabled", "spot.enabled", "directional.enabled", "bounce.enabled", "general.quality"];
+  return guided.api.build({
+    test, scenes: [goboSpotOff, tintShortWall],
+    report: { modules: ["penumbra", "wall-profile"], settings: settings.map(key => `penumbra.${key}`), calls: ["penumbra:status"] }
+  });
+})();

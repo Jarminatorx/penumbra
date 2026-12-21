@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **A Judgment Calls test.** Penumbra Test Scenes has a fourth test, Penumbra – Judgment Calls: one scene for each call about how light behaves that waits for confirmation, listed in `docs/behaviour-notes.md`. Its first two scenes cover a spotlight's gobo and sheet with Spotlights off, and Shadow Tint behind a short wall. Pass means the recommended behaviour is right; Fail, with a note, means it should be otherwise.
 - **A Volumetrics test.** Penumbra Test Scenes has a third test, Penumbra – Volumetrics: a lamp and a spotlight in one scene and a directional light in another, each with rays, motes and mist on, and eight checks that include dragging a slider on the Volumetrics tab and switching Preview off. `test/scenes/volumetrics-check-macro.js` builds it.
 - **A light flagged as a spotlight or directional light, in a world with that feature off, gets a point light's gobo.** Foundry draws such a light as an ordinary one, and its gobo was left out. The gobo now reads its settings as a point light's does: Scale from Size in squares, Tile and the bulb's blur as a lamp's.
 - **With Spot or Directional off, such a light's sheet agrees with itself.** The Gobo preview panel showed a spotlight's rows beside a point light's sheet, and the Volumetrics tab was rebuilt on each render of the sheet, which dropped values typed and unsaved. The sheet, the preview and the tab now read one kind, the kind in force.

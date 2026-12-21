@@ -1,0 +1,530 @@
+{
+  "navigation": false,
+  "width": 1400,
+  "height": 1100,
+  "padding": 0,
+  "grid": {
+    "size": 100,
+    "distance": 5,
+    "units": "ft",
+    "type": 1,
+    "style": "solidLines",
+    "thickness": 1,
+    "color": "#000000",
+    "alpha": 0.2
+  },
+  "tokenVision": false,
+  "fog": {
+    "mode": 1,
+    "colors": {
+      "explored": null,
+      "unexplored": null
+    }
+  },
+  "environment": {
+    "darknessLevel": 1,
+    "globalLight": {
+      "enabled": false,
+      "alpha": 0.5,
+      "bright": false,
+      "color": null,
+      "coloration": 1,
+      "luminosity": 0,
+      "saturation": 0,
+      "contrast": 0,
+      "shadows": 0,
+      "darkness": {
+        "min": 0,
+        "max": 1
+      }
+    },
+    "darknessLock": false,
+    "cycle": true,
+    "base": {
+      "hue": 0,
+      "intensity": 0,
+      "luminosity": 0,
+      "saturation": 0,
+      "shadows": 0
+    },
+    "dark": {
+      "hue": 0.7138888888888889,
+      "intensity": 0,
+      "luminosity": -0.25,
+      "saturation": 0,
+      "shadows": 0
+    }
+  },
+  "name": "Note 3: Shadow Tint behind a short wall",
+  "folder": "MEu3S0axKVItDfAD",
+  "sort": 200000,
+  "_id": "TBOiaNMbOJBM5AEX",
+  "active": false,
+  "navOrder": 0,
+  "thumb": null,
+  "shiftX": 0,
+  "shiftY": 0,
+  "initial": {
+    "x": null,
+    "y": null,
+    "scale": null
+  },
+  "initialLevel": "defaultLevel0000",
+  "transition": {
+    "type": null,
+    "duration": 1500,
+    "activeOnly": false
+  },
+  "drawings": [
+    {
+      "x": 710,
+      "y": 240,
+      "shape": {
+        "type": "r",
+        "width": 320,
+        "height": 40,
+        "radius": null,
+        "points": []
+      },
+      "strokeWidth": 0,
+      "strokeColor": "#ffffff",
+      "fillColor": "#ffffff",
+      "fillType": 0,
+      "text": "Wall, 3 ft tall",
+      "fontSize": 24,
+      "textColor": "#ffffff",
+      "interface": true,
+      "_id": "jg9KOyKfCt6aLebp",
+      "elevation": 0,
+      "levels": [],
+      "sort": 0,
+      "rotation": 0,
+      "bezierFactor": 0,
+      "fillAlpha": 0.5,
+      "strokeAlpha": 1,
+      "texture": null,
+      "fontFamily": "",
+      "textAlpha": 1,
+      "hidden": false,
+      "locked": false,
+      "flags": {},
+      "_key": "!scenes.drawings!TBOiaNMbOJBM5AEX.jg9KOyKfCt6aLebp"
+    },
+    {
+      "x": 710,
+      "y": 790,
+      "shape": {
+        "type": "r",
+        "width": 320,
+        "height": 40,
+        "radius": null,
+        "points": []
+      },
+      "strokeWidth": 0,
+      "strokeColor": "#ffffff",
+      "fillColor": "#ffffff",
+      "fillType": 0,
+      "text": "Pillar, full height",
+      "fontSize": 24,
+      "textColor": "#ffffff",
+      "interface": true,
+      "_id": "gxUcuHWuFM2T78YN",
+      "elevation": 0,
+      "levels": [],
+      "sort": 0,
+      "rotation": 0,
+      "bezierFactor": 0,
+      "fillAlpha": 0.5,
+      "strokeAlpha": 1,
+      "texture": null,
+      "fontFamily": "",
+      "textAlpha": 1,
+      "hidden": false,
+      "locked": false,
+      "flags": {},
+      "_key": "!scenes.drawings!TBOiaNMbOJBM5AEX.gxUcuHWuFM2T78YN"
+    }
+  ],
+  "tokens": [],
+  "levels": [
+    {
+      "_id": "defaultLevel0000",
+      "name": "Level",
+      "elevation": {
+        "top": 20,
+        "bottom": 0
+      },
+      "background": {
+        "color": "#999999",
+        "src": null,
+        "tint": "#ffffff",
+        "alphaThreshold": 0.75
+      },
+      "foreground": {
+        "src": null,
+        "tint": "#ffffff",
+        "alphaThreshold": 0.75
+      },
+      "fog": {
+        "src": null
+      },
+      "textures": {
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "offsetX": 0,
+        "offsetY": 0,
+        "fit": "fill",
+        "scaleX": 1,
+        "scaleY": 1,
+        "rotation": 0
+      },
+      "visibility": {
+        "levels": []
+      },
+      "sort": 0,
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.371"
+      },
+      "_key": "!scenes.levels!TBOiaNMbOJBM5AEX.defaultLevel0000"
+    }
+  ],
+  "lights": [
+    {
+      "name": "Lamp with a blue Shadow Tint",
+      "x": 450,
+      "y": 550,
+      "elevation": 8,
+      "walls": true,
+      "config": {
+        "dim": 40,
+        "bright": 20,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {
+          "shadows": {
+            "tint": "#3355aa",
+            "bulb": 2
+          },
+          "bounce": {
+            "mode": "off"
+          }
+        },
+        "guided-test": {
+          "id": "lamp"
+        }
+      },
+      "_id": "IAWrdnQJEKiHv9e0",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!TBOiaNMbOJBM5AEX.IAWrdnQJEKiHv9e0"
+    }
+  ],
+  "notes": [],
+  "sounds": [],
+  "regions": [],
+  "tiles": [],
+  "walls": [
+    {
+      "c": [
+        700,
+        300,
+        700,
+        500
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 3
+        }
+      },
+      "_id": "EJNoaY9oCXippAjt",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!TBOiaNMbOJBM5AEX.EJNoaY9oCXippAjt"
+    },
+    {
+      "c": [
+        700,
+        650,
+        800,
+        650
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "Jhoex0uR6drh4HFj",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!TBOiaNMbOJBM5AEX.Jhoex0uR6drh4HFj"
+    },
+    {
+      "c": [
+        700,
+        750,
+        700,
+        650
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "oaX797WVwpcWwtyS",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!TBOiaNMbOJBM5AEX.oaX797WVwpcWwtyS"
+    },
+    {
+      "c": [
+        800,
+        650,
+        800,
+        750
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "D4g9TfovFJDwi4YJ",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!TBOiaNMbOJBM5AEX.D4g9TfovFJDwi4YJ"
+    },
+    {
+      "c": [
+        800,
+        750,
+        700,
+        750
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "aCMei5P9EjnapNy6",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!TBOiaNMbOJBM5AEX.aCMei5P9EjnapNy6"
+    }
+  ],
+  "playlist": null,
+  "playlistSound": null,
+  "journal": null,
+  "journalEntryPage": null,
+  "weather": "",
+  "ownership": {
+    "default": 0
+  },
+  "flags": {
+    "guided-test": {
+      "checks": {
+        "test": "Penumbra – Judgment Calls",
+        "key": "tint-short-wall",
+        "order": 1,
+        "baseline": [
+          {
+            "do": "gm"
+          }
+        ],
+        "steps": [
+          {
+            "title": "The tint in a full shadow",
+            "did": "Opened a scene with a lamp, 8 ft up, whose shadows have a blue tint. A full-height pillar stands at the lower right.",
+            "look": "The pillar's shadow, running to the right.",
+            "pass": "The shadow is dark blue all along its length.",
+            "fail": "The shadow is black or grey.",
+            "setup": [
+              {
+                "do": "setting",
+                "key": "penumbra.softShadows.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.spot.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.directional.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.bounce.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "pan",
+                "x": 700,
+                "y": 550,
+                "scale": 1
+              }
+            ]
+          },
+          {
+            "title": "Note 3. The tint behind a short wall",
+            "did": "Left the lamp as it was. The wall at the upper right is 3 ft tall, lower than the lamp, so it casts a short shadow and the lamp lights the floor beyond it.",
+            "look": "The short shadow just right of the 3 ft wall, and the lit floor beyond it.",
+            "pass": "The short shadow is blue and the lit floor beyond it is not: the tint lies only where the lamp's light does not reach. Pass if this is how it should behave. Fail, with a note, if it should be otherwise.",
+            "fail": "The short shadow has no blue, or blue spreads over the lit floor beyond it. Today Penumbra works the tint out from full-height walls alone, so a Fail here is the reason for note 3.",
+            "setup": [
+              {
+                "do": "setting",
+                "key": "penumbra.softShadows.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.spot.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.directional.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.bounce.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "pan",
+                "x": 700,
+                "y": 550,
+                "scale": 1
+              }
+            ]
+          }
+        ],
+        "report": {
+          "modules": [
+            "penumbra",
+            "wall-profile"
+          ],
+          "settings": [
+            "penumbra.softShadows.enabled",
+            "penumbra.spot.enabled",
+            "penumbra.directional.enabled",
+            "penumbra.bounce.enabled",
+            "penumbra.general.quality"
+          ],
+          "calls": [
+            "penumbra:status"
+          ]
+        }
+      }
+    }
+  },
+  "_stats": {
+    "coreVersion": "14.371"
+  },
+  "_key": "!scenes!TBOiaNMbOJBM5AEX"
+}

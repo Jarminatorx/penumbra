@@ -1,8 +1,8 @@
 # Penumbra's test scenes
 
-Penumbra ships three guided tests as the Penumbra Test Scenes compendium, with a panel that walks a GM through them. A release holds `index.js`, `open-tests.js`, `panel/` and the compendium; the rest of this folder builds them.
+Penumbra ships four guided tests as the Penumbra Test Scenes compendium, with a panel that walks a GM through them. A release holds `index.js`, `open-tests.js`, `panel/` and the compendium; the rest of this folder builds them.
 
-- `scenes/`: the three guided tests in `test/scenes/`, as compendium source. Generated: change the macros instead.
+- `scenes/`: the four guided tests in `test/scenes/`, as compendium source. Generated: change the macros instead.
 - `panel/`: a copy of the checks panel from foundry-test. Generated too.
 - `index.js`: shows the panel when a GM views a check scene. In a test world foundry-test's own Guided Test module does that, and this copy stays off.
 - `open-tests.js`: the performance panel's **Open tests** button. `index.js` adds it through the `penumbraPerfButtons` hook, so it goes when this folder does.
