@@ -1,202 +1,312 @@
-// Penumbra – Step 6 check scene. Build it with `npx foundry-test guide test/scenes/step-6-check-macro.js`, or run it as GM
-// in a world with Guided Test on; `npx foundry-test record` films it. Run it again for a fresh copy. Five stations for the
-// checks that step 6 of docs/architecture.md left to make in Foundry. The scene carries its checks (flags["guided-test"].checks), so the guided-test panel
-// opens whenever a GM views it. A step that switches a feature reloads the page and carries on.
-// Switches Spot and Directional on when they are off, and asks for a reload. Station 2 needs Slow Doors and Wall Profile.
+// Penumbra – Step 6 guided test: the checks that step 6 of docs/architecture.md left to make in Foundry, one scene for
+// each subject. Build it with `npx foundry-test guide test/scenes/step-6-check-macro.js` (`--only <key>` builds one scene
+// again), or run it as GM in a world with Guided Test on. The door scene needs Slow Doors and Wall Profile.
 (async () => {
-  if (!game.user.isGM) return ui.notifications.warn("Step 6 check: GM only.");
-  if (!game.modules.get("guided-test")?.active) return ui.notifications.error("Step 6 check: needs the Guided Test module, which foundry-test installs in test worlds. Build it with npx foundry-test guide.");
-  if (!game.modules.get("penumbra")?.active) return ui.notifications.error("Step 6 check: Penumbra is off in this world.");
+  const test = "Penumbra – Step 6";
+  if (!game.user.isGM) return ui.notifications.warn(`${test}: GM only.`);
+  const guided = game.modules.get("guided-test");
+  if (!guided?.active) return ui.notifications.error(`${test}: needs the Guided Test module, which foundry-test installs in test worlds. Build it with npx foundry-test guide.`);
+  if (!game.modules.get("penumbra")?.active) return ui.notifications.error(`${test}: Penumbra is off in this world.`);
   const api = game.modules.get("penumbra").api;
   // Spot and Directional start only on a reload; foundry-test reloads and runs the macro again when it answers reload.
   if (!api?.spot || !api?.directional) {
     for (const key of ["spot.enabled", "directional.enabled"]) await game.settings.set("penumbra", key, true);
-    ui.notifications.warn("Step 6 check: switched Spot and Directional on. Reload, then run this again.");
+    ui.notifications.warn(`${test}: switched Spot and Directional on. Reload, then run this again.`);
     return { reload: true };
   }
   const wallProfile = game.modules.get("wall-profile")?.api;
-  if (!wallProfile) ui.notifications.warn("Step 6 check: Wall Profile is off, so station 2 has no door panels to stop light.");
-  if (!game.modules.get("slow-doors")?.active) ui.notifications.warn("Step 6 check: Slow Doors is off, so station 2's door has no moving panels.");
+  if (!wallProfile) ui.notifications.warn(`${test}: Wall Profile is off, so the door has no panels to stop light.`);
+  if (!game.modules.get("slow-doors")?.active) ui.notifications.warn(`${test}: Slow Doors is off, so the door has no moving panels.`);
 
-  const name = "Penumbra – Step 6 check";
-  for (const s of game.scenes.filter(s => s.name === name)) await s.delete();
   const g = 100, sq = n => n * g;
-  const scene = await Scene.create({
-    name, width: sq(36), height: sq(22), padding: 0, backgroundColor: "#8a8478",
-    grid: { size: g, distance: 5, units: "ft" },
-    tokenVision: false, fog: { exploration: false },
-    environment: { darknessLevel: 1, globalLight: { enabled: false } },
-    flags: { penumbra: { bounce: { strength: 1 } } }
-  });
-  // Foundry refuses a switch while a canvas loads, and with no scene in view it draws a new scene by itself.
-  for (let waited = 0; !(canvas.ready && canvas.scene === scene); waited += 100) {
-    if (waited > 30000) throw new Error(`${name}: the scene did not draw`);
-    if (!canvas.loading && canvas.scene !== scene) await scene.view();
-    await new Promise(r => setTimeout(r, 100));
-  }
-  await new Promise(r => setTimeout(r, 500));
-
   const S = CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES, M = CONST.WALL_MOVEMENT_TYPES ?? S;
   const CLOSED = CONST.WALL_DOOR_STATES.CLOSED, OPEN = CONST.WALL_DOOR_STATES.OPEN;
-  const bounds = top => (wallProfile ? foundry.utils.expandObject(wallProfile.wallBoundsUpdate(0, top)) : {});
+  // A fresh object for each wall: a door's mark is merged into its flags.
+  const bounds = () => (wallProfile ? foundry.utils.expandObject(wallProfile.wallBoundsUpdate(0, 1000)) : {});
   const mark = id => ({ flags: { "guided-test": { id } } });
-  const walls = [];
   const wall = (x0, y0, x1, y1, extra = {}) =>
-    walls.push(foundry.utils.mergeObject({ c: [sq(x0), sq(y0), sq(x1), sq(y1)], move: M.NORMAL, sight: S.NORMAL, light: S.NORMAL, sound: S.NORMAL, ...bounds(1000) }, extra));
-  const box = (x0, y0, x1, y1) => { wall(x0, y0, x1, y0); wall(x1, y0, x1, y1); wall(x1, y1, x0, y1); wall(x0, y1, x0, y0); };
+    foundry.utils.mergeObject({ c: [sq(x0), sq(y0), sq(x1), sq(y1)], move: M.NORMAL, sight: S.NORMAL, light: S.NORMAL, sound: S.NORMAL, ...bounds() }, extra);
+  const box = (x0, y0, x1, y1) => [wall(x0, y0, x1, y0), wall(x1, y0, x1, y1), wall(x1, y1, x0, y1), wall(x0, y1, x0, y0)];
   const pillar = (x, y) => box(x, y, x + 1, y + 1);
-
-  // Station 1: a lamp with mist beside a wall that ends in the open, and a pillar.
-  wall(5, 3, 5, 7); pillar(8, 6);
-
-  // Station 2: a room cut in two by a wall with a slow door. The lights stand north of it.
-  box(13, 2, 23, 10);
-  wall(13, 6, 17, 6); wall(19, 6, 23, 6);
-  wall(17, 6, 19, 6, { door: CONST.WALL_DOOR_TYPES.DOOR, ds: CLOSED, animation: { type: "swing", duration: 8000 }, ...mark("door") });
-
-  // Station 4: a spotlight over a pillar, and a pillar for the directional light.
-  pillar(29, 5); pillar(29, 14);
-
-  // Station 5: a hall of pillars with a lamp in each bay.
-  box(2, 12, 22, 20);
-  for (let x = 4; x < 22; x += 4) for (let y = 14; y < 20; y += 3) pillar(x - 0.5, y - 0.5);
-
-  await scene.createEmbeddedDocuments("Wall", walls);
 
   const mist = { enabled: true, useDefaults: false, brightness: 1, falloff: "quadratic", distance: null, sourceBlur: 0.5, sourceGlow: 0.5, fan: 2,
     rays: { brightness: 0, density: 0.5, scale: 1, drift: 1, tint: null }, motes: { brightness: 0, density: 0.5, scale: 1, drift: 1, tint: null },
     mist: { brightness: 2, density: 0.8, scale: 1.5, drift: 1, tint: "#5fd0ff" } };
-  const lamp = (id, label, x, y, flags = {}, config = {}) => ({
-    name: label, x: sq(x), y: sq(y), elevation: 5, walls: true, config: { dim: 30, bright: 15, color: "#ffcf8a", alpha: 0.4, ...config }, flags: { penumbra: flags, "guided-test": { id } }
+  const lamp = (id, name, x, y, flags = {}, config = {}) => ({
+    name, x: sq(x), y: sq(y), elevation: 5, walls: true, config: { dim: 30, bright: 15, color: "#ffcf8a", alpha: 0.4, ...config }, flags: { penumbra: flags, "guided-test": { id } }
   });
-  const hall = [];
-  for (let x = 3; x < 22; x += 2) for (let y = 13; y < 20; y += 2) hall.push(lamp(`hall${hall.length}`, "Hall lamp", x, y, {}, { dim: 15, bright: 8 }));
-  await scene.createEmbeddedDocuments("AmbientLight", [
-    lamp("airLamp", "Lamp with mist", 7, 5, { volumes: mist, shadows: { bulb: 3 } }),
-    { ...lamp("doorLamp", "Lamp on the floor north of the door", 16, 4), elevation: 0 },
-    ...hall
-  ]);
 
-  const doorSpot = await api.spot.createSpotlight({ x: sq(20), y: sq(3), targetX: sq(18.5), targetY: sq(5.5), elevation: 20, cone: 50, color: "#9fd0ff", alpha: 0.5 });
-  const flagSpot = await api.spot.createSpotlight({ x: sq(26), y: sq(5.5), targetX: sq(29), targetY: sq(5.5), elevation: 20, cone: 45, color: "#ff9fd0", alpha: 0.5 });
-  const sourceOf = pair => pair.find(l => l.flags.penumbra.spot.role === "source");
-  await sourceOf(doorSpot).update({ name: "Spotlight north of the door" });
-  await sourceOf(flagSpot).update({ name: "Spotlight – feature check", "flags.guided-test.id": "spot", "flags.penumbra.volumes": mist });
-  const sun = await api.directional.create({ scene, x: sq(27), y: sq(12), rotation: 45, altitude: 40 });
-  // With Directional off it is a lamp; its own 10 ft would stop short of the lower pillar.
-  await sun.update({ name: "Directional – feature check", hidden: true, "config.dim": 30, "config.bright": 15, "flags.guided-test.id": "sun", "flags.penumbra.volumes": { ...mist, enabled: false } });
-
-  const DISPLAY = CONST.TOKEN_DISPLAY_MODES?.ALWAYS ?? 50;
-  await scene.createEmbeddedDocuments("Token", [{
-    name: "Torch bearer", x: sq(14), y: sq(4), width: 1, height: 1, displayName: DISPLAY, texture: { src: "icons/svg/mystery-man.svg" },
-    sight: { enabled: false }, light: { dim: 25, bright: 12, color: "#ffb060", alpha: 0.4 }, ...mark("torch")
-  }]);
-
-  const label = (text, x, y) => ({
-    x: sq(x), y: sq(y), shape: { type: "r", width: sq(10), height: 60 }, strokeWidth: 0, fillType: 0, text, fontSize: 36, textColor: "#ffffff"
+  const dark = { enabled: false };
+  const sceneData = (width, height) => ({
+    width: sq(width), height: sq(height), padding: 0, grid: { size: g, distance: 5, units: "ft" },
+    tokenVision: false, fog: { exploration: false }, environment: { darknessLevel: 1, globalLight: dark }, flags: { penumbra: { bounce: { strength: 1 } } }
   });
-  await scene.createEmbeddedDocuments("Drawing", [
-    label("1 – Mist stops at walls", 3, 1.2),
-    label("2 – Light stops at a moving door", 13, 1.2),
-    label("4 – Lights with their feature off", 25, 1.2),
-    label("5 – Many lamps at once", 2, 11.2)
-  ]);
+  // Walls and light icons don't show on the token layer, so a scene draws the ones a check names.
+  const drawn = (x, y, width, height) => ({ x: sq(x), y: sq(y), shape: { type: "r", width: sq(width), height: sq(height) }, strokeWidth: 4, strokeColor: "#ffffff", fillType: CONST.DRAWING_FILL_TYPES.SOLID, fillColor: "#000000", fillAlpha: 0.6, interface: true });
+  const spot = (text, x, y) => ({ x: sq(x) - 60, y: sq(y) - 20, shape: { type: "r", width: 120, height: 40 }, strokeWidth: 0, fillType: 0, text: `✛ ${text}`, fontSize: 26, textColor: "#ffffff", interface: true });
+  const place = async (scene, { walls = [], lights = [], drawings = [] }) => {
+    if (drawings.length) await scene.createEmbeddedDocuments("Drawing", drawings);
+    if (walls.length) await scene.createEmbeddedDocuments("Wall", walls);
+    if (lights.length) await scene.createEmbeddedDocuments("AmbientLight", lights);
+  };
+  const spotlight = async (options, changes) => {
+    const pair = await api.spot.createSpotlight(options);
+    const source = pair.find(l => l.flags.penumbra.spot.role === "source"), target = pair.find(l => l !== source);
+    await source.update(changes);
+    return { source, target };
+  };
 
   const pan = (x, y, scale = 1) => ({ do: "pan", x: sq(x), y: sq(y), scale });
   const update = (type, id, changes) => ({ do: "update", type, id, changes });
   const feature = (key, on) => ({ do: "setting", key: `penumbra.${key}.enabled`, value: on, reload: true });
-  const AT = { air: pan(7, 5), door: pan(18, 6), features: pan(28, 11, 0.6), hall: pan(12, 16, 0.7), all: pan(18, 11, 0.45) };
-  // Feature switches stay out of the baseline: each needs a reload, so a step sets the ones it is about.
-  const baseline = [
-    update("Wall", "door", { ds: CLOSED }),
-    update("AmbientLight", "sun", { hidden: true, "flags.penumbra.volumes.enabled": false }),
-    update("AmbientLight", "spot", { hidden: false }),
-    update("AmbientLight", "airLamp", { "flags.penumbra.shadows.mode": "default" }),
-    { do: "scene", changes: { "environment.globalLight.enabled": false, "environment.darknessLevel": 1 } },
-    { do: "gm" }
-  ];
-  const allOn = ["softShadows", "spot", "directional"].map(key => feature(key, true));
-  const LOOK = "Nothing to operate. Look, then answer below.";
-  // hold: seconds a recording films the check; a door takes eight to swing.
-  const step = (group, title, did, text, setup, you = LOOK) => ({ group, title, did, text, you, setup, hold: group === D ? 11 : 7 });
-  const A = "1 – Mist stops at walls", D = "2 – Light stops at a moving door", G = "3 – Global light", F = "4 – Lights with their feature off", H = "5 – Many lamps at once";
-  const WATCH = "Watch the door for its eight seconds. Run again closes the door, waits for it, and opens it again. You can also click the door icon in the doorway.";
-  const openDoor = update("Wall", "door", { ds: OPEN });
-  // The spotlight stands beside the upper pillar; its wedge of shadow reads as the directional light's.
-  const hideSpot = update("AmbientLight", "spot", { hidden: true });
-  const steps = [
-    step(A, "Blue mist round a lamp",
-      "Moved the view to the lamp left of the pillar. Nothing was switched. The lamp's light is warm yellow; its mist is a drifting pale-blue haze, tinted blue so you can tell it from the light.",
-      "The shadows of the wall and the pillar have wide blurred edges that fan out with distance: that blur is Soft Shadows drawing a large bulb. Blue haze drifts in the lit ground round the lamp and thins out across each blurred edge, as the light does. The fully dark ground behind the wall and the pillar holds no blue haze. If you see no blue haze anywhere, blue haze deep inside a shadow, or haze that ends at a sharp line inside a blurred edge, answer Looks different.",
-      [...allOn, AT.air]),
-    step(A, "The same lamp, shadows made hard",
-      "Switched Soft Shadows off for this one lamp.",
-      "The blur is gone: each shadow now has one crisp edge. The blue haze stops at that same edge, with none in the dark behind the wall and the pillar.",
-      [...allOn, update("AmbientLight", "airLamp", { "flags.penumbra.shadows.mode": "off" }), AT.air]),
-    step(A, "Blue mist under a directional light",
-      "Hid the pink spotlight, showed the directional light and gave it the same blue mist. Moved the view to the two pillars on the right.",
-      "Both pillars throw a parallel shadow down to the left, each with a blurred edge. Blue haze drifts over the lit ground and thins out across each blurred edge. Deep inside each shadow there is no blue haze.",
-      [...allOn, hideSpot, update("AmbientLight", "sun", { hidden: false, "flags.penumbra.volumes.enabled": true }), AT.features]),
-    step(D, "Door closed",
-      "Closed the door in the middle wall. If it was open, it takes eight seconds to shut.",
-      "Once the door is shut, the south half of the room is dark: no light from the lamp, the blue spotlight or the torch bearer crosses the middle wall.",
-      [...allOn, AT.door], "Wait until the door stands still, then look."),
-    step(D, "Door open and at rest",
-      "Opened the door. It takes eight seconds to swing open, then stands still.",
-      "Once the door stands open, light from all three lights falls through the doorway into the south half. The open panel throws its own shadow.",
-      [...allOn, openDoor, AT.door], "Wait until the door stands still, then look."),
-    step(D, "Door swinging",
-      "Closed the door, waited for it, then opened it. It takes eight seconds to swing.",
-      "While the door swings, the light falling through the doorway is cut off at the moving panel: the ground behind the panel is dark, and that shadow sweeps round with the panel. Nothing snaps or flashes when the door starts or stops.",
-      [...allOn, openDoor, AT.door], WATCH),
-    step(D, "Soft Shadows feature switched off, door closed",
-      "Switched the Soft Shadows feature off for the whole world and reloaded the page. The door is closed.",
-      "Every shadow in the scene has a crisp edge. The south half of the room is dark.",
-      [feature("softShadows", false), AT.door], "Wait until the door stands still, then look."),
-    step(D, "Door swinging, feature off",
-      "Opened the door, with the Soft Shadows feature still off.",
-      "As in the check before last: the ground behind the moving panel is dark and that shadow sweeps round with it. Before step 6 the three lights shone through the moving panel.",
-      [feature("softShadows", false), openDoor, AT.door], WATCH),
-    step(G, "Global light",
-      "Switched every feature back on (the page reloads if one was off), then switched the scene's global light on.",
-      "The whole scene is evenly lit and stays so. No red penumbra lines appear in the console (F12).",
-      [...allOn, { do: "scene", changes: { "environment.globalLight.enabled": true, "environment.darknessLevel": 0 } }, AT.all]),
-    step(F, "Spotlight as a spotlight",
-      "Moved the view to the pink spotlight. Spot is on.",
-      "A pink beam points east over the pillar, with blue haze in the beam and a shadow behind the pillar.",
-      [...allOn, AT.features]),
-    step(F, "Spotlight with Spot switched off",
-      "Switched the Spot feature off for the whole world and reloaded the page.",
-      "The same light is now an ordinary lamp: a round pool of light, a soft shadow behind the pillar, and blue haze in a circle round it. Its target, three squares east, is dark.",
-      [feature("spot", false), AT.features]),
-    step(F, "Directional light as a directional light",
-      "Switched Spot back on and reloaded, hid the pink spotlight, then showed the hidden directional light.",
-      "Both pillars throw a shadow of even width running diagonally down to the left, the two shadows parallel. The room walls' shadows run at the same angle.",
-      [...allOn, hideSpot, update("AmbientLight", "sun", { hidden: false }), AT.features]),
-    step(F, "Directional light with Directional switched off",
-      "Switched the Directional feature off for the whole world and reloaded the page. The pink spotlight stays hidden; the directional light is still shown.",
-      "The parallel shadows are gone. The light is an ordinary round lamp at its own position, up and left of the lower pillar. That pillar throws a soft shadow down and to the right, away from the lamp.",
-      [feature("directional", false), hideSpot, update("AmbientLight", "sun", { hidden: false }), AT.features]),
-    {
-      ...step(H, "Forty lamps",
-        "Switched every feature back on and moved the view to the hall.",
-        "The view moves smoothly while you drag it about the hall. The counts show how often each lamp's shadow mask was redrawn and how long it took.",
-        [...allOn, AT.hall], "Press Start counting, drag the view about for ten seconds, then press Read the counts. The panel keeps the counts in its report."),
-      run: [
-        { label: "Start counting", js: 'game.modules.get("penumbra").api.softShadows.perf(true);\nreturn "Counting from now.";' },
-        { label: "Read the counts", js: 'return game.modules.get("penumbra").api.softShadows.perf();' },
-      ],
+  // With one feature off, the rest stay on: each switch is a reload.
+  const features = (off = null) => ["softShadows", "spot", "directional"].map(key => feature(key, key !== off));
+  const gm = { do: "gm" };
+
+  const mistScene = {
+    key: "mist", title: "Mist round a lamp", data: sceneData(16, 11),
+    make: scene => place(scene, { walls: pillar(8, 5), lights: [lamp("lamp", "Lamp", 7, 4, { volumes: mist, shadows: { bulb: 3 } })] }),
+    baseline: [update("AmbientLight", "lamp", { "flags.penumbra.shadows.mode": "default", "flags.penumbra.volumes.enabled": true }), gm],
+    steps: [
+      {
+        title: "The shadow has a soft edge", did: "Opened a scene with one lamp and one pillar. The mist is off.",
+        look: "The pillar's shadow, running down and to the right.",
+        pass: "The shadow's two sides are blurred, and the blur gets wider further from the pillar.",
+        fail: "Either side is a crisp line, or the blur is as wide at the pillar as at the far end.",
+        setup: [...features(), update("AmbientLight", "lamp", { "flags.penumbra.volumes.enabled": false }), pan(6.8, 5.8, 1.1)]
+      },
+      {
+        title: "Mist fades out across the soft edge", did: "Switched the lamp's mist on: a drifting pale-blue haze.",
+        look: "The same shadow, from its blurred side to its dark middle.",
+        pass: "The blue haze thins out across the blurred side, and the dark middle has none.",
+        fail: "Blue haze drifts in the dark middle, or it stops at a sharp line inside the blur.",
+        setup: [...features(), pan(6.8, 5.8, 1.1)]
+      },
+      {
+        title: "Mist stops at a hard edge", did: "Switched soft shadows off for this lamp.",
+        look: "The two sides of the shadow, now crisp lines.",
+        pass: "The blue haze stops exactly at each line.",
+        fail: "Haze crosses a line into the shadow, or stops short and leaves a clear strip beside it.",
+        setup: [...features(), update("AmbientLight", "lamp", { "flags.penumbra.shadows.mode": "off" }), pan(6.8, 5.8, 1.1)]
+      }
+    ]
+  };
+
+  const sunMist = {
+    key: "sun-mist", title: "Mist under a directional light", data: sceneData(16, 11),
+    make: async scene => {
+      await place(scene, { walls: pillar(9, 4) });
+      const sun = await api.directional.create({ scene, x: sq(3), y: sq(2), rotation: 45, altitude: 40, epoch: 0 });
+      await sun.update({ name: "Directional light", "flags.guided-test.id": "sun", "flags.penumbra.volumes": mist });
     },
-    step(H, "Scene at rest",
-      "Put everything back: all features on, door closed, directional light hidden.",
-      "The scene looks as it did when you started.",
-      [...allOn, AT.all])
-  ];
+    baseline: [gm],
+    steps: [{
+      title: "Mist stays out of the shadow", did: "Opened a scene with one directional light, blue mist and one pillar.",
+      look: "The middle of the pillar's shadow, running down and to the left.",
+      pass: "The middle of the shadow has no blue haze, while haze drifts over the ground on both sides of it.",
+      fail: "Blue haze drifts through the middle of the shadow, or there is no haze anywhere.",
+      setup: [...features(), pan(6.5, 5.3, 1.1)]
+    }]
+  };
+
+  const swing = "Watch the door for its eight seconds. Run again repeats the swing.";
+  const still = "Wait until the door stands still, up to eight seconds, then look.";
+  const door = ds => update("Wall", "door", { ds });
+  const AT_DOOR = pan(4.5, 5.3);
+  const doorScene = {
+    key: "door", title: "Light at a moving door", data: sceneData(14, 12),
+    make: async scene => {
+      await place(scene, {
+        walls: [...box(2, 1, 12, 10), wall(2, 5, 6, 5), wall(8, 5, 12, 5),
+          wall(6, 5, 8, 5, { door: CONST.WALL_DOOR_TYPES.DOOR, ds: CLOSED, animation: { type: "swing", duration: 8000 }, ...mark("door") })],
+        lights: [{ ...lamp("lamp", "Lamp on the floor north of the door", 5.5, 3), elevation: 0 }]
+      });
+      // Under the top of an 8 ft door panel: a higher light would pass over it.
+      await spotlight({ x: sq(8.5), y: sq(2.5), targetX: sq(7.5), targetY: sq(4.5), elevation: 7, cone: 60, color: "#9fd0ff", alpha: 0.5 }, { name: "Spotlight north of the door" });
+      await scene.createEmbeddedDocuments("Token", [{
+        name: "Torch bearer", x: sq(3), y: sq(3), width: 1, height: 1, texture: { src: "icons/svg/mystery-man.svg" },
+        sight: { enabled: false }, light: { dim: 25, bright: 12, color: "#ffb060", alpha: 0.4 }
+      }]);
+    },
+    baseline: [door(CLOSED), gm],
+    steps: [
+      {
+        title: "Shut door, soft shadows on", did: "Opened a room cut in two by a wall with a door. A lamp, a blue spotlight and a torch bearer stand north of the wall. The door is shut.", you: still,
+        look: "The floor south of the wall.",
+        pass: "The whole south half is black.",
+        fail: "Any light shows south of the wall.",
+        setup: [...features(), AT_DOOR]
+      },
+      {
+        title: "Opening door, soft shadows on", did: "Shut the door, then started to open it.", you: swing,
+        look: "The floor on the far side of the moving panel, south of the wall.",
+        pass: "Light comes in only through the gap: the floor behind the panel stays dark, and its edge turns with the panel.",
+        fail: "Light shines through the panel, or the lit floor jumps when the door starts or stops.",
+        setup: [...features(), door(OPEN), AT_DOOR], hold: 11
+      },
+      {
+        title: "Closing door, soft shadows on", did: "Opened the door, waited for it, then started to shut it.", you: "Wait for the door to open, then watch it shut: sixteen seconds in all. Run again repeats it.",
+        look: "The floor south of the doorway in the last second before the door is shut.",
+        pass: "The light narrows with the gap and is gone as the gap closes.",
+        fail: "A faint glow stays on the floor while the door is all but shut, then goes out at once when it stops. This is issue #14, open when this check was written.",
+        setup: [...features(), door(OPEN), door(CLOSED), AT_DOOR], hold: 11
+      },
+      {
+        title: "Shut door, soft shadows off", did: "Switched the Soft Shadows feature off for the world and reloaded the page. The door is shut.", you: still,
+        look: "The floor south of the wall.",
+        pass: "The whole south half is black.",
+        fail: "Any light shows south of the wall.",
+        setup: [...features("softShadows"), AT_DOOR]
+      },
+      {
+        title: "Opening door, soft shadows off", did: "Started to open the door, with the Soft Shadows feature still off.", you: swing,
+        look: "The floor on the far side of the moving panel, south of the wall.",
+        pass: "Light comes in only through the gap: the floor behind the panel stays dark, now with a crisp edge that turns with the panel.",
+        fail: "Light shines through the panel onto the floor behind it.",
+        setup: [...features("softShadows"), door(OPEN), AT_DOOR], hold: 11
+      }
+    ]
+  };
+
+  const globalScene = {
+    key: "global", title: "Global light", data: { ...sceneData(14, 11), environment: { darknessLevel: 0, globalLight: { enabled: true } } },
+    make: scene => place(scene, { walls: [wall(7.5, 1, 7.5, 9), ...pillar(9, 5)], drawings: [drawn(7.45, 1, 0.1, 8), drawn(9, 5, 1, 1)] }),
+    baseline: [gm],
+    steps: [
+      {
+        title: "Global light casts no shadow", did: "Opened a scene lit by Foundry's global light alone, with a wall and a pillar in it, both drawn in outline.",
+        look: "The floor on both sides of the wall and round the pillar.",
+        pass: "The floor is equally bright everywhere.",
+        fail: "One side is darker, or a shadow leaves the wall or the pillar.",
+        setup: [...features(), pan(5.5, 5)]
+      },
+      {
+        title: "Nothing failed under global light", did: "Left the scene as it was.", you: "Press the button.",
+        look: "The line under the button.",
+        pass: "It reads “0 failures”.",
+        fail: "It lists one or more failures.",
+        setup: [...features(), pan(5.5, 5)],
+        run: [{ label: "Read Penumbra's failures", js: 'const failed = game.modules.get("penumbra").api.status().failures;\nreturn [`${failed.length} failures`, ...failed.map(f => f.message)].join("\\n");' }]
+      }
+    ]
+  };
+
+  const AT_SPOT = pan(5.5, 5);
+  const spotScene = {
+    key: "spot", title: "Spotlight with its feature off", data: sceneData(16, 11),
+    make: async scene => {
+      await place(scene, { walls: pillar(9.5, 4.5), drawings: [spot("Light", 6.5, 5), spot("Target", 9, 3.4)] });
+      const { target } = await spotlight({ x: sq(6.5), y: sq(5), targetX: sq(9), targetY: sq(3.4), elevation: 20, cone: 45, color: "#ff9fd0", alpha: 0.5 },
+        { name: "Spotlight", "flags.guided-test.id": "spot", "flags.penumbra.volumes": { ...mist, enabled: false } });
+      await target.update({ "flags.guided-test.id": "target" });
+    },
+    baseline: [update("AmbientLight", "spot", { hidden: false, "flags.penumbra.volumes.enabled": false }), gm],
+    steps: [
+      {
+        title: "A beam with Spot on", did: "Opened a scene with one pink spotlight, at the mark “Light”, aimed up and to the right at “Target”.",
+        look: "The floor to the left of “Light”.",
+        pass: "It is black: all the pink light falls on the side of “Target”.",
+        fail: "Pink light falls to the left of “Light” too.",
+        setup: [...features(), AT_SPOT]
+      },
+      {
+        title: "A round lamp with Spot off", did: "Switched the Spot feature off for the world and reloaded the page.",
+        look: "The floor to the left of “Light”.",
+        pass: "It is lit pink: the light is now a round pool with “Light” at its centre.",
+        fail: "It is still black, or the pool is not centred on “Light”.",
+        setup: [...features("spot"), AT_SPOT]
+      },
+      {
+        title: "Its mist is round too", did: "Switched the light's blue mist on, with Spot still off.",
+        look: "The air to the left of “Light”.",
+        pass: "Blue haze drifts there as it does on the right.",
+        fail: "The haze lies only on the side of “Target”, in the shape of the old beam.",
+        setup: [...features("spot"), update("AmbientLight", "spot", { "flags.penumbra.volumes.enabled": true }), AT_SPOT]
+      },
+      {
+        title: "Its target gives no light", did: "Switched the spotlight itself off, with Spot still off. Its target stays on the map.",
+        look: "The floor round the mark “Target”.",
+        pass: "It is black.",
+        fail: "A dim pool of light lies round “Target”.",
+        setup: [...features("spot"), update("AmbientLight", "spot", { hidden: true }), AT_SPOT]
+      }
+    ]
+  };
+
+  const AT_SUN = pan(6.5, 5, 0.9);
+  const sunScene = {
+    key: "directional", title: "Directional light with its feature off", data: sceneData(17, 12),
+    make: async scene => {
+      await place(scene, { walls: [...pillar(9.5, 1.5), ...pillar(10.5, 6)], drawings: [spot("Light", 7.5, 4.5)] });
+      const sun = await api.directional.create({ scene, x: sq(7.5), y: sq(4.5), rotation: 45, altitude: 40, epoch: 0 });
+      // With Directional off it is a lamp; its own 10 ft would stop short of the pillars.
+      await sun.update({ name: "Directional light", "config.dim": 30, "config.bright": 15, "flags.guided-test.id": "sun" });
+    },
+    baseline: [gm],
+    steps: [
+      {
+        title: "Parallel shadows with Directional on", did: "Opened a scene with one directional light and two pillars.",
+        look: "The shadows of the two pillars.",
+        pass: "Both run down and to the left, parallel, and neither gets wider with distance.",
+        fail: "They point different ways, or fan out like a lamp's shadows.",
+        setup: [...features(), AT_SUN]
+      },
+      {
+        title: "A lamp's shadow with Directional off", did: "Switched the Directional feature off for the world and reloaded the page.",
+        look: "The shadow of the lower pillar.",
+        pass: "It points away from “Light”, down and to the right, and gets wider with distance.",
+        fail: "It still runs down and to the left.",
+        setup: [...features("directional"), AT_SUN]
+      }
+    ]
+  };
+
+  // Pans for five seconds with the page's own frames, so the numbers are what the GM sees.
+  const panHall = `const soft = game.modules.get("penumbra").api.softShadows;
+const home = { ...canvas.scene._viewPosition }, times = [];
+soft.resetPerf();
+const start = performance.now();
+for (let now = start; now - start < 5000;) {
+  canvas.pan({ x: home.x + 300 * Math.sin((now - start) / 500), y: home.y, scale: home.scale });
+  const next = await new Promise(requestAnimationFrame);
+  times.push(next - now);
+  now = next;
+}
+const drawn = Math.round(soft.perf().masks.drawnPerSec * 5);
+canvas.pan(home);
+`;
+  const hallScene = {
+    key: "hall", title: "Forty lamps", data: sceneData(24, 11),
+    make: scene => {
+      const walls = box(2, 1, 22, 9), lights = [];
+      for (let x = 4; x < 22; x += 4) for (let y = 3; y < 9; y += 3) walls.push(...pillar(x - 0.5, y - 0.5));
+      for (let x = 3; x < 22; x += 2) for (let y = 2; y < 9; y += 2) lights.push(lamp(`hall${lights.length}`, "Hall lamp", x, y, {}, { dim: 15, bright: 8 }));
+      return place(scene, { walls, lights });
+    },
+    baseline: [gm],
+    steps: [
+      {
+        title: "Panning keeps up its pace", did: "Opened a hall of forty lamps.", you: "Press the button and leave the mouse alone for five seconds while the view pans itself.",
+        look: "The line under the button.",
+        pass: "It reads 55 frames a second or more.",
+        fail: "It reads fewer than 55.",
+        setup: [...features(), pan(10, 5, 0.7)],
+        run: [{ label: "Pan for five seconds", js: `${panHall}return \`\${Math.round(times.length / 5)} frames a second\`;` }]
+      },
+      {
+        title: "Panning redraws no shadow", did: "Left the hall as it was.", you: "Press the button and leave the mouse alone for five seconds while the view pans itself.",
+        look: "The line under the button.",
+        pass: "It reads “0 shadow masks redrawn”.",
+        fail: "It reads any other number.",
+        setup: [...features(), pan(10, 5, 0.7)],
+        run: [{ label: "Pan and count", js: `${panHall}return \`\${drawn} shadow masks redrawn\`;` }]
+      }
+    ]
+  };
+
   const settings = ["softShadows.enabled", "spot.enabled", "directional.enabled", "volumes.enabled", "bounce.enabled", "general.quality"];
-  await scene.update({ "flags.guided-test.checks": {
-    title: name, baseline, steps,
+  return guided.api.build({
+    test, scenes: [mistScene, sunMist, doorScene, globalScene, spotScene, sunScene, hallScene],
     report: { modules: ["penumbra", "wall-profile", "slow-doors"], settings: settings.map(key => `penumbra.${key}`), calls: ["penumbra:status", "penumbra:softShadows.diagnose"] }
-  } });
-  ui.notifications.info(`${name}: ${walls.length} walls, ${scene.lights.size} lights. Each check in the panel sets the scene up for itself.`);
-  return { scene: scene.id, walls: walls.length, lights: scene.lights.size };
+  });
 })();

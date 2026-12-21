@@ -1,0 +1,425 @@
+{
+  "navigation": false,
+  "width": 1600,
+  "height": 1100,
+  "padding": 0,
+  "grid": {
+    "size": 100,
+    "distance": 5,
+    "units": "ft",
+    "type": 1,
+    "style": "solidLines",
+    "thickness": 1,
+    "color": "#000000",
+    "alpha": 0.2
+  },
+  "tokenVision": false,
+  "fog": {
+    "mode": 1,
+    "colors": {
+      "explored": null,
+      "unexplored": null
+    }
+  },
+  "environment": {
+    "darknessLevel": 1,
+    "globalLight": {
+      "enabled": false,
+      "alpha": 0.5,
+      "bright": false,
+      "color": null,
+      "coloration": 1,
+      "luminosity": 0,
+      "saturation": 0,
+      "contrast": 0,
+      "shadows": 0,
+      "darkness": {
+        "min": 0,
+        "max": 1
+      }
+    },
+    "darknessLock": false,
+    "cycle": true,
+    "base": {
+      "hue": 0,
+      "intensity": 0,
+      "luminosity": 0,
+      "saturation": 0,
+      "shadows": 0
+    },
+    "dark": {
+      "hue": 0.7138888888888889,
+      "intensity": 0,
+      "luminosity": -0.25,
+      "saturation": 0,
+      "shadows": 0
+    }
+  },
+  "flags": {
+    "penumbra": {
+      "bounce": {
+        "strength": 1
+      }
+    },
+    "guided-test": {
+      "checks": {
+        "test": "Penumbra – Step 6",
+        "key": "sun-mist",
+        "order": 1,
+        "baseline": [
+          {
+            "do": "gm"
+          }
+        ],
+        "steps": [
+          {
+            "title": "Mist stays out of the shadow",
+            "did": "Opened a scene with one directional light, blue mist and one pillar.",
+            "look": "The middle of the pillar's shadow, running down and to the left.",
+            "pass": "The middle of the shadow has no blue haze, while haze drifts over the ground on both sides of it.",
+            "fail": "Blue haze drifts through the middle of the shadow, or there is no haze anywhere.",
+            "setup": [
+              {
+                "do": "setting",
+                "key": "penumbra.softShadows.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.spot.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.directional.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "pan",
+                "x": 650,
+                "y": 530,
+                "scale": 1.1
+              }
+            ]
+          }
+        ],
+        "report": {
+          "modules": [
+            "penumbra",
+            "wall-profile",
+            "slow-doors"
+          ],
+          "settings": [
+            "penumbra.softShadows.enabled",
+            "penumbra.spot.enabled",
+            "penumbra.directional.enabled",
+            "penumbra.volumes.enabled",
+            "penumbra.bounce.enabled",
+            "penumbra.general.quality"
+          ],
+          "calls": [
+            "penumbra:status",
+            "penumbra:softShadows.diagnose"
+          ]
+        }
+      }
+    }
+  },
+  "name": "Mist under a directional light",
+  "folder": "GfIWFZVDmxbeKOTC",
+  "sort": 200000,
+  "_id": "fVjcz9BBXwQnIl96",
+  "active": false,
+  "navOrder": 0,
+  "thumb": null,
+  "shiftX": 0,
+  "shiftY": 0,
+  "initial": {
+    "x": null,
+    "y": null,
+    "scale": null
+  },
+  "initialLevel": "defaultLevel0000",
+  "transition": {
+    "type": null,
+    "duration": 1500,
+    "activeOnly": false
+  },
+  "drawings": [],
+  "tokens": [],
+  "levels": [
+    {
+      "_id": "defaultLevel0000",
+      "name": "Level",
+      "elevation": {
+        "top": 20,
+        "bottom": 0
+      },
+      "background": {
+        "color": "#999999",
+        "src": null,
+        "tint": "#ffffff",
+        "alphaThreshold": 0.75
+      },
+      "foreground": {
+        "src": null,
+        "tint": "#ffffff",
+        "alphaThreshold": 0.75
+      },
+      "fog": {
+        "src": null
+      },
+      "textures": {
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "offsetX": 0,
+        "offsetY": 0,
+        "fit": "fill",
+        "scaleX": 1,
+        "scaleY": 1,
+        "rotation": 0
+      },
+      "visibility": {
+        "levels": []
+      },
+      "sort": 0,
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.371"
+      },
+      "_key": "!scenes.levels!fVjcz9BBXwQnIl96.defaultLevel0000"
+    }
+  ],
+  "lights": [
+    {
+      "name": "Directional light",
+      "x": 300,
+      "y": 200,
+      "rotation": 45,
+      "walls": true,
+      "vision": false,
+      "config": {
+        "bright": 5,
+        "dim": 10,
+        "negative": false,
+        "priority": 0,
+        "alpha": 0.5,
+        "angle": 360,
+        "color": null,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {
+          "directional": {
+            "altitude": 40,
+            "orbit": "off",
+            "speed": 6,
+            "dayLength": 24,
+            "epoch": 0,
+            "worldEpoch": 0
+          },
+          "volumes": {
+            "enabled": true,
+            "useDefaults": false,
+            "brightness": 1,
+            "falloff": "quadratic",
+            "distance": null,
+            "sourceBlur": 0.5,
+            "sourceGlow": 0.5,
+            "fan": 2,
+            "rays": {
+              "brightness": 0,
+              "density": 0.5,
+              "scale": 1,
+              "drift": 1,
+              "tint": null
+            },
+            "motes": {
+              "brightness": 0,
+              "density": 0.5,
+              "scale": 1,
+              "drift": 1,
+              "tint": null
+            },
+            "mist": {
+              "brightness": 2,
+              "density": 0.8,
+              "scale": 1.5,
+              "drift": 1,
+              "tint": "#5fd0ff"
+            }
+          }
+        },
+        "guided-test": {
+          "id": "sun"
+        }
+      },
+      "levels": [],
+      "_id": "Hm2ykA7zktH4nErx",
+      "elevation": 0,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!fVjcz9BBXwQnIl96.Hm2ykA7zktH4nErx"
+    }
+  ],
+  "notes": [],
+  "sounds": [],
+  "regions": [],
+  "tiles": [],
+  "walls": [
+    {
+      "c": [
+        1000,
+        400,
+        1000,
+        500
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "ujAH1v9ZpwurLRyA",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!fVjcz9BBXwQnIl96.ujAH1v9ZpwurLRyA"
+    },
+    {
+      "c": [
+        1000,
+        500,
+        900,
+        500
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "JRRAtCWJzFQpU52f",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!fVjcz9BBXwQnIl96.JRRAtCWJzFQpU52f"
+    },
+    {
+      "c": [
+        900,
+        400,
+        1000,
+        400
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "hYR2tiqtlb6doi1d",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!fVjcz9BBXwQnIl96.hYR2tiqtlb6doi1d"
+    },
+    {
+      "c": [
+        900,
+        500,
+        900,
+        400
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "2l92wZJ2H6QIMZe9",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!fVjcz9BBXwQnIl96.2l92wZJ2H6QIMZe9"
+    }
+  ],
+  "playlist": null,
+  "playlistSound": null,
+  "journal": null,
+  "journalEntryPage": null,
+  "weather": "",
+  "ownership": {
+    "default": 0
+  },
+  "_stats": {
+    "coreVersion": "14.371"
+  },
+  "_key": "!scenes!fVjcz9BBXwQnIl96"
+}

@@ -432,7 +432,7 @@ Recorded 2026-12-20 at `c1422c4`; part 3e added at `836a7a1`; step 7 added 2026-
 
   The step 7 items:
   - Item 10: `mask.js` imports neither `overlays.js` nor `vision.js`. The mask service has `onMaskDrawn`.
-  - Item 15: `test/e2e/frame-cost.spec.js` runs with `PENUMBRA_FRAME_COST=1`. It switches every feature on, builds the step 6 check scene, gives the 40 hall lamps mist and times 300 frames drawn and read back at rest, panning and zooming. `PENUMBRA_FRAME_COST_ZOOM` sets the zoom. It feeds the ticker a clock of 20 ms a frame, since Foundry's frame cap drops a faster update, and launches Chromium on Metal; without that flag a frame takes 0.7 s in software.
+  - Item 15: `test/e2e/frame-cost.spec.js` runs with `PENUMBRA_FRAME_COST=1`. It switches every feature on, builds the step 6 test's hall scene, gives its 40 lamps mist and times 300 frames drawn and read back at rest, panning and zooming. `PENUMBRA_FRAME_COST_ZOOM` sets the zoom. It feeds the ticker a clock of 20 ms a frame, since Foundry's frame cap drops a faster update, and launches Chromium on Metal; without that flag a frame takes 0.7 s in software.
   - Item 5: a lamp's or spotlight's mask follows the zoom, and it stays. The texel is a screen pixel at the zoom the mask was drawn for, between 0.25 scene px and `maskTexel`, with the side capped by `softMask`. A mask in view is redrawn once the zoom has moved 1.3× from its own. Mean ms a frame, before to after (Apple M4 Pro, 1600 × 1000, Quality auto):
 
     | Zoom | At rest | Panning | Zooming | Mask draws while zooming |

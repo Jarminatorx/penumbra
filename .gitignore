@@ -2,3 +2,4 @@ node_modules/
 test/foundry-data/
 test/e2e-report/
 test/e2e-results/
+packs/

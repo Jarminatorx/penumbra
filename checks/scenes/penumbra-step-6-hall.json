@@ -1,0 +1,3427 @@
+{
+  "navigation": false,
+  "width": 2400,
+  "height": 1100,
+  "padding": 0,
+  "grid": {
+    "size": 100,
+    "distance": 5,
+    "units": "ft",
+    "type": 1,
+    "style": "solidLines",
+    "thickness": 1,
+    "color": "#000000",
+    "alpha": 0.2
+  },
+  "tokenVision": false,
+  "fog": {
+    "mode": 1,
+    "colors": {
+      "explored": null,
+      "unexplored": null
+    }
+  },
+  "environment": {
+    "darknessLevel": 1,
+    "globalLight": {
+      "enabled": false,
+      "alpha": 0.5,
+      "bright": false,
+      "color": null,
+      "coloration": 1,
+      "luminosity": 0,
+      "saturation": 0,
+      "contrast": 0,
+      "shadows": 0,
+      "darkness": {
+        "min": 0,
+        "max": 1
+      }
+    },
+    "darknessLock": false,
+    "cycle": true,
+    "base": {
+      "hue": 0,
+      "intensity": 0,
+      "luminosity": 0,
+      "saturation": 0,
+      "shadows": 0
+    },
+    "dark": {
+      "hue": 0.7138888888888889,
+      "intensity": 0,
+      "luminosity": -0.25,
+      "saturation": 0,
+      "shadows": 0
+    }
+  },
+  "flags": {
+    "penumbra": {
+      "bounce": {
+        "strength": 1
+      }
+    },
+    "guided-test": {
+      "checks": {
+        "test": "Penumbra – Step 6",
+        "key": "hall",
+        "order": 6,
+        "baseline": [
+          {
+            "do": "gm"
+          }
+        ],
+        "steps": [
+          {
+            "title": "Panning keeps up its pace",
+            "did": "Opened a hall of forty lamps.",
+            "you": "Press the button and leave the mouse alone for five seconds while the view pans itself.",
+            "look": "The line under the button.",
+            "pass": "It reads 55 frames a second or more.",
+            "fail": "It reads fewer than 55.",
+            "setup": [
+              {
+                "do": "setting",
+                "key": "penumbra.softShadows.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.spot.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.directional.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "pan",
+                "x": 1000,
+                "y": 500,
+                "scale": 0.7
+              }
+            ],
+            "run": [
+              {
+                "label": "Pan for five seconds",
+                "js": "const soft = game.modules.get(\"penumbra\").api.softShadows;\nconst home = { ...canvas.scene._viewPosition }, times = [];\nsoft.resetPerf();\nconst start = performance.now();\nfor (let now = start; now - start < 5000;) {\n  canvas.pan({ x: home.x + 300 * Math.sin((now - start) / 500), y: home.y, scale: home.scale });\n  const next = await new Promise(requestAnimationFrame);\n  times.push(next - now);\n  now = next;\n}\nconst drawn = Math.round(soft.perf().masks.drawnPerSec * 5);\ncanvas.pan(home);\nreturn `${Math.round(times.length / 5)} frames a second`;"
+              }
+            ]
+          },
+          {
+            "title": "Panning redraws no shadow",
+            "did": "Left the hall as it was.",
+            "you": "Press the button and leave the mouse alone for five seconds while the view pans itself.",
+            "look": "The line under the button.",
+            "pass": "It reads “0 shadow masks redrawn”.",
+            "fail": "It reads any other number.",
+            "setup": [
+              {
+                "do": "setting",
+                "key": "penumbra.softShadows.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.spot.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.directional.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "pan",
+                "x": 1000,
+                "y": 500,
+                "scale": 0.7
+              }
+            ],
+            "run": [
+              {
+                "label": "Pan and count",
+                "js": "const soft = game.modules.get(\"penumbra\").api.softShadows;\nconst home = { ...canvas.scene._viewPosition }, times = [];\nsoft.resetPerf();\nconst start = performance.now();\nfor (let now = start; now - start < 5000;) {\n  canvas.pan({ x: home.x + 300 * Math.sin((now - start) / 500), y: home.y, scale: home.scale });\n  const next = await new Promise(requestAnimationFrame);\n  times.push(next - now);\n  now = next;\n}\nconst drawn = Math.round(soft.perf().masks.drawnPerSec * 5);\ncanvas.pan(home);\nreturn `${drawn} shadow masks redrawn`;"
+              }
+            ]
+          }
+        ],
+        "report": {
+          "modules": [
+            "penumbra",
+            "wall-profile",
+            "slow-doors"
+          ],
+          "settings": [
+            "penumbra.softShadows.enabled",
+            "penumbra.spot.enabled",
+            "penumbra.directional.enabled",
+            "penumbra.volumes.enabled",
+            "penumbra.bounce.enabled",
+            "penumbra.general.quality"
+          ],
+          "calls": [
+            "penumbra:status",
+            "penumbra:softShadows.diagnose"
+          ]
+        }
+      }
+    }
+  },
+  "name": "Forty lamps",
+  "folder": "GfIWFZVDmxbeKOTC",
+  "sort": 700000,
+  "_id": "rpg5GzqTf3x9rnqs",
+  "active": false,
+  "navOrder": 0,
+  "thumb": null,
+  "shiftX": 0,
+  "shiftY": 0,
+  "initial": {
+    "x": null,
+    "y": null,
+    "scale": null
+  },
+  "initialLevel": "defaultLevel0000",
+  "transition": {
+    "type": null,
+    "duration": 1500,
+    "activeOnly": false
+  },
+  "drawings": [],
+  "tokens": [],
+  "levels": [
+    {
+      "_id": "defaultLevel0000",
+      "name": "Level",
+      "elevation": {
+        "top": 20,
+        "bottom": 0
+      },
+      "background": {
+        "color": "#999999",
+        "src": null,
+        "tint": "#ffffff",
+        "alphaThreshold": 0.75
+      },
+      "foreground": {
+        "src": null,
+        "tint": "#ffffff",
+        "alphaThreshold": 0.75
+      },
+      "fog": {
+        "src": null
+      },
+      "textures": {
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "offsetX": 0,
+        "offsetY": 0,
+        "fit": "fill",
+        "scaleX": 1,
+        "scaleY": 1,
+        "rotation": 0
+      },
+      "visibility": {
+        "levels": []
+      },
+      "sort": 0,
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.371"
+      },
+      "_key": "!scenes.levels!rpg5GzqTf3x9rnqs.defaultLevel0000"
+    }
+  ],
+  "lights": [
+    {
+      "name": "Hall lamp",
+      "x": 1100,
+      "y": 200,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall16"
+        }
+      },
+      "_id": "QjI9cE7GVV0wAaat",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.QjI9cE7GVV0wAaat"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 1100,
+      "y": 400,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall17"
+        }
+      },
+      "_id": "4pLCwHhkSnZG2JoW",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.4pLCwHhkSnZG2JoW"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 1100,
+      "y": 600,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall18"
+        }
+      },
+      "_id": "95VO6d5mH2fdK0P0",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.95VO6d5mH2fdK0P0"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 1100,
+      "y": 800,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall19"
+        }
+      },
+      "_id": "zhgFpC6eta7B0kdD",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.zhgFpC6eta7B0kdD"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 1300,
+      "y": 200,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall20"
+        }
+      },
+      "_id": "AmV9zU0YHCsJFyKD",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.AmV9zU0YHCsJFyKD"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 1300,
+      "y": 400,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall21"
+        }
+      },
+      "_id": "X04RFEYmmQnG5A1Q",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.X04RFEYmmQnG5A1Q"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 1300,
+      "y": 600,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall22"
+        }
+      },
+      "_id": "vgQCf4YwxyFISiGB",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.vgQCf4YwxyFISiGB"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 1300,
+      "y": 800,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall23"
+        }
+      },
+      "_id": "uRVQXp8uEZFYoh9E",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.uRVQXp8uEZFYoh9E"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 1500,
+      "y": 200,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall24"
+        }
+      },
+      "_id": "3j6gUFV7S74cER8e",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.3j6gUFV7S74cER8e"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 1500,
+      "y": 400,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall25"
+        }
+      },
+      "_id": "GErEnBzPbqPCsrMs",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.GErEnBzPbqPCsrMs"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 1500,
+      "y": 600,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall26"
+        }
+      },
+      "_id": "JCOzb35LLAZgYWLW",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.JCOzb35LLAZgYWLW"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 1500,
+      "y": 800,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall27"
+        }
+      },
+      "_id": "InxbMXHiBA1S36Hu",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.InxbMXHiBA1S36Hu"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 1700,
+      "y": 200,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall28"
+        }
+      },
+      "_id": "7NvQLH7zCsAVI2xP",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.7NvQLH7zCsAVI2xP"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 1700,
+      "y": 400,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall29"
+        }
+      },
+      "_id": "0ZAwo8OYueOix0E2",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.0ZAwo8OYueOix0E2"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 1700,
+      "y": 600,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall30"
+        }
+      },
+      "_id": "vJlBiIt3SZssxo0D",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.vJlBiIt3SZssxo0D"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 1700,
+      "y": 800,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall31"
+        }
+      },
+      "_id": "oQNuvSeNr8k9yPQr",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.oQNuvSeNr8k9yPQr"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 1900,
+      "y": 200,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall32"
+        }
+      },
+      "_id": "9oOaiVUfs3bj7DeM",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.9oOaiVUfs3bj7DeM"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 1900,
+      "y": 400,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall33"
+        }
+      },
+      "_id": "1E7sAaOHdoCbvNA2",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.1E7sAaOHdoCbvNA2"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 1900,
+      "y": 600,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall34"
+        }
+      },
+      "_id": "KBEGmx8aqLhY70KT",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.KBEGmx8aqLhY70KT"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 1900,
+      "y": 800,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall35"
+        }
+      },
+      "_id": "dmoyAC3EVQvRG80b",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.dmoyAC3EVQvRG80b"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 2100,
+      "y": 200,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall36"
+        }
+      },
+      "_id": "2A3O2frQxskvfEG2",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.2A3O2frQxskvfEG2"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 2100,
+      "y": 400,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall37"
+        }
+      },
+      "_id": "zKvQxtlKUSB812Ox",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.zKvQxtlKUSB812Ox"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 2100,
+      "y": 600,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall38"
+        }
+      },
+      "_id": "avcnfxEdd7ERdIoc",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.avcnfxEdd7ERdIoc"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 2100,
+      "y": 800,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall39"
+        }
+      },
+      "_id": "xTzDXcbUsddzYzpP",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.xTzDXcbUsddzYzpP"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 300,
+      "y": 200,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall0"
+        }
+      },
+      "_id": "Z4WgfHlfR4z7kDLS",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.Z4WgfHlfR4z7kDLS"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 300,
+      "y": 400,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall1"
+        }
+      },
+      "_id": "RZTFXdy4jiat3PFp",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.RZTFXdy4jiat3PFp"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 300,
+      "y": 600,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall2"
+        }
+      },
+      "_id": "dj3IRDWKJFEidIsA",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.dj3IRDWKJFEidIsA"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 300,
+      "y": 800,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall3"
+        }
+      },
+      "_id": "FBZcntFljbXrHIC1",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.FBZcntFljbXrHIC1"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 500,
+      "y": 200,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall4"
+        }
+      },
+      "_id": "5y5TH73HZhH63XVg",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.5y5TH73HZhH63XVg"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 500,
+      "y": 400,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall5"
+        }
+      },
+      "_id": "QKshGvLtbWtRk9TP",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.QKshGvLtbWtRk9TP"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 500,
+      "y": 600,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall6"
+        }
+      },
+      "_id": "Fw47DffXlV5QdqAD",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.Fw47DffXlV5QdqAD"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 500,
+      "y": 800,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall7"
+        }
+      },
+      "_id": "yZ7XZkf4ptn4MfIg",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.yZ7XZkf4ptn4MfIg"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 700,
+      "y": 200,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall8"
+        }
+      },
+      "_id": "6MpH3hYwj3lA4arh",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.6MpH3hYwj3lA4arh"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 700,
+      "y": 400,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall9"
+        }
+      },
+      "_id": "LQT3BYkt99M8MwCl",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.LQT3BYkt99M8MwCl"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 700,
+      "y": 600,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall10"
+        }
+      },
+      "_id": "mO2oJfgCpd31Ck81",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.mO2oJfgCpd31Ck81"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 700,
+      "y": 800,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall11"
+        }
+      },
+      "_id": "FfFfD1U5ukRncS2N",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.FfFfD1U5ukRncS2N"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 900,
+      "y": 200,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall12"
+        }
+      },
+      "_id": "TSD0DrBf4eUhXUUV",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.TSD0DrBf4eUhXUUV"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 900,
+      "y": 400,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall13"
+        }
+      },
+      "_id": "8HjGmTKILQoPCekG",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.8HjGmTKILQoPCekG"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 900,
+      "y": 600,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall14"
+        }
+      },
+      "_id": "PGZy9lf1J85QfBB3",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.PGZy9lf1J85QfBB3"
+    },
+    {
+      "name": "Hall lamp",
+      "x": 900,
+      "y": 800,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 15,
+        "bright": 8,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "hall15"
+        }
+      },
+      "_id": "e3tScbF6lfEDYQIa",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!rpg5GzqTf3x9rnqs.e3tScbF6lfEDYQIa"
+    }
+  ],
+  "notes": [],
+  "sounds": [],
+  "regions": [],
+  "tiles": [],
+  "walls": [
+    {
+      "c": [
+        1150,
+        250,
+        1250,
+        250
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "hhwVMweNQmRvvXOn",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.hhwVMweNQmRvvXOn"
+    },
+    {
+      "c": [
+        1150,
+        350,
+        1150,
+        250
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "bUUnBSw1Zkx18Tre",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.bUUnBSw1Zkx18Tre"
+    },
+    {
+      "c": [
+        1150,
+        550,
+        1250,
+        550
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "ED5sHBYOCl0XxMLl",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.ED5sHBYOCl0XxMLl"
+    },
+    {
+      "c": [
+        1150,
+        650,
+        1150,
+        550
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "WlhVc3WHs5Nwjvye",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.WlhVc3WHs5Nwjvye"
+    },
+    {
+      "c": [
+        1250,
+        250,
+        1250,
+        350
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "qqoEa8UZkHAOQqqK",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.qqoEa8UZkHAOQqqK"
+    },
+    {
+      "c": [
+        1250,
+        350,
+        1150,
+        350
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "8YMyUR4ZW0mW6CSV",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.8YMyUR4ZW0mW6CSV"
+    },
+    {
+      "c": [
+        1250,
+        550,
+        1250,
+        650
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "d5CfGCJo7bCnCjXL",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.d5CfGCJo7bCnCjXL"
+    },
+    {
+      "c": [
+        1250,
+        650,
+        1150,
+        650
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "wIP6ift1m4IVKHEr",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.wIP6ift1m4IVKHEr"
+    },
+    {
+      "c": [
+        1550,
+        250,
+        1650,
+        250
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "MNAPFf4cvC9EP411",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.MNAPFf4cvC9EP411"
+    },
+    {
+      "c": [
+        1550,
+        350,
+        1550,
+        250
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "SGTiED5EJmHAJwra",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.SGTiED5EJmHAJwra"
+    },
+    {
+      "c": [
+        1550,
+        550,
+        1650,
+        550
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "vrxA0zRgikzQtoM9",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.vrxA0zRgikzQtoM9"
+    },
+    {
+      "c": [
+        1550,
+        650,
+        1550,
+        550
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "HoRgeEuvVQu1WzVj",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.HoRgeEuvVQu1WzVj"
+    },
+    {
+      "c": [
+        1650,
+        250,
+        1650,
+        350
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "NOBdQxcCIGP0pwB0",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.NOBdQxcCIGP0pwB0"
+    },
+    {
+      "c": [
+        1650,
+        350,
+        1550,
+        350
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "KsqqeA1SawMvv1B1",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.KsqqeA1SawMvv1B1"
+    },
+    {
+      "c": [
+        1650,
+        550,
+        1650,
+        650
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "ikwFbqgIdhSoNVMa",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.ikwFbqgIdhSoNVMa"
+    },
+    {
+      "c": [
+        1650,
+        650,
+        1550,
+        650
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "0aUakQ7O46STUucx",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.0aUakQ7O46STUucx"
+    },
+    {
+      "c": [
+        1950,
+        250,
+        2050,
+        250
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "yBjWDbtaSdHpI4Ka",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.yBjWDbtaSdHpI4Ka"
+    },
+    {
+      "c": [
+        1950,
+        350,
+        1950,
+        250
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "eu96JPJQ94h0jMbj",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.eu96JPJQ94h0jMbj"
+    },
+    {
+      "c": [
+        1950,
+        550,
+        2050,
+        550
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "PGAz3Lf1envVU6Lk",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.PGAz3Lf1envVU6Lk"
+    },
+    {
+      "c": [
+        1950,
+        650,
+        1950,
+        550
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "ZRNmS7RXyYXtR0sM",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.ZRNmS7RXyYXtR0sM"
+    },
+    {
+      "c": [
+        200,
+        100,
+        2200,
+        100
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "kfGqvkVIeZXAKQg2",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.kfGqvkVIeZXAKQg2"
+    },
+    {
+      "c": [
+        200,
+        900,
+        200,
+        100
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "HnXqGpLAi4c3f9yW",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.HnXqGpLAi4c3f9yW"
+    },
+    {
+      "c": [
+        2050,
+        250,
+        2050,
+        350
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "B0fBDFtFWWaMyNd5",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.B0fBDFtFWWaMyNd5"
+    },
+    {
+      "c": [
+        2050,
+        350,
+        1950,
+        350
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "oq52fR5OYdEBTg04",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.oq52fR5OYdEBTg04"
+    },
+    {
+      "c": [
+        2050,
+        550,
+        2050,
+        650
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "2XPvlqSqucfLWDbk",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.2XPvlqSqucfLWDbk"
+    },
+    {
+      "c": [
+        2050,
+        650,
+        1950,
+        650
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "EsJID4Cr8htGdN4X",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.EsJID4Cr8htGdN4X"
+    },
+    {
+      "c": [
+        2200,
+        100,
+        2200,
+        900
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "jJqdYcCWe05c1nzm",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.jJqdYcCWe05c1nzm"
+    },
+    {
+      "c": [
+        2200,
+        900,
+        200,
+        900
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "wjszXLBydce1tT0I",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.wjszXLBydce1tT0I"
+    },
+    {
+      "c": [
+        350,
+        250,
+        450,
+        250
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "48mzqHvHhE4Xl6dw",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.48mzqHvHhE4Xl6dw"
+    },
+    {
+      "c": [
+        350,
+        350,
+        350,
+        250
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "obAnlHEANbq5KGhG",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.obAnlHEANbq5KGhG"
+    },
+    {
+      "c": [
+        350,
+        550,
+        450,
+        550
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "3HUGgpKcTjNmkBmJ",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.3HUGgpKcTjNmkBmJ"
+    },
+    {
+      "c": [
+        350,
+        650,
+        350,
+        550
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "3Pl9DhlLTEQkcD7Y",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.3Pl9DhlLTEQkcD7Y"
+    },
+    {
+      "c": [
+        450,
+        250,
+        450,
+        350
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "xpVb2SCYX2WsmX9E",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.xpVb2SCYX2WsmX9E"
+    },
+    {
+      "c": [
+        450,
+        350,
+        350,
+        350
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "HHh2n9ZY428iayBd",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.HHh2n9ZY428iayBd"
+    },
+    {
+      "c": [
+        450,
+        550,
+        450,
+        650
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "BmaO66ifZ1l7srEX",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.BmaO66ifZ1l7srEX"
+    },
+    {
+      "c": [
+        450,
+        650,
+        350,
+        650
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "kB0TEpvPYfZRXkF0",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.kB0TEpvPYfZRXkF0"
+    },
+    {
+      "c": [
+        750,
+        250,
+        850,
+        250
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "gvCqbFUKr6F0oHEd",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.gvCqbFUKr6F0oHEd"
+    },
+    {
+      "c": [
+        750,
+        350,
+        750,
+        250
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "Bvb9ri1SuvzhHgQ4",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.Bvb9ri1SuvzhHgQ4"
+    },
+    {
+      "c": [
+        750,
+        550,
+        850,
+        550
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "13hJWGAcqNXY6XDv",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.13hJWGAcqNXY6XDv"
+    },
+    {
+      "c": [
+        750,
+        650,
+        750,
+        550
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "MEDE2EFMS12KIdp5",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.MEDE2EFMS12KIdp5"
+    },
+    {
+      "c": [
+        850,
+        250,
+        850,
+        350
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "9Ia85d5tUck5Y8HG",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.9Ia85d5tUck5Y8HG"
+    },
+    {
+      "c": [
+        850,
+        350,
+        750,
+        350
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "qhsIW6evXGeEEK94",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.qhsIW6evXGeEEK94"
+    },
+    {
+      "c": [
+        850,
+        550,
+        850,
+        650
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "M0v9S7ziTHJYS0dQ",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.M0v9S7ziTHJYS0dQ"
+    },
+    {
+      "c": [
+        850,
+        650,
+        750,
+        650
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "dyHJi84BvgDf2oZB",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!rpg5GzqTf3x9rnqs.dyHJi84BvgDf2oZB"
+    }
+  ],
+  "playlist": null,
+  "playlistSound": null,
+  "journal": null,
+  "journalEntryPage": null,
+  "weather": "",
+  "ownership": {
+    "default": 0
+  },
+  "_stats": {
+    "coreVersion": "14.371"
+  },
+  "_key": "!scenes!rpg5GzqTf3x9rnqs"
+}

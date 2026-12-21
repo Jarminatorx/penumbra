@@ -1,0 +1,524 @@
+{
+  "navigation": false,
+  "width": 1400,
+  "height": 1100,
+  "padding": 0,
+  "grid": {
+    "size": 100,
+    "distance": 5,
+    "units": "ft",
+    "type": 1,
+    "style": "solidLines",
+    "thickness": 1,
+    "color": "#000000",
+    "alpha": 0.2
+  },
+  "tokenVision": true,
+  "fog": {
+    "mode": 1,
+    "colors": {
+      "explored": null,
+      "unexplored": null
+    }
+  },
+  "environment": {
+    "darknessLevel": 1,
+    "globalLight": {
+      "enabled": false,
+      "alpha": 0.5,
+      "bright": false,
+      "color": null,
+      "coloration": 1,
+      "luminosity": 0,
+      "saturation": 0,
+      "contrast": 0,
+      "shadows": 0,
+      "darkness": {
+        "min": 0,
+        "max": 1
+      }
+    },
+    "darknessLock": false,
+    "cycle": true,
+    "base": {
+      "hue": 0,
+      "intensity": 0,
+      "luminosity": 0,
+      "saturation": 0,
+      "shadows": 0
+    },
+    "dark": {
+      "hue": 0.7138888888888889,
+      "intensity": 0,
+      "luminosity": -0.25,
+      "saturation": 0,
+      "shadows": 0
+    }
+  },
+  "flags": {
+    "penumbra": {
+      "bounce": {
+        "strength": 1
+      }
+    },
+    "guided-test": {
+      "checks": {
+        "test": "Penumbra – Bounce",
+        "key": "closed-room",
+        "order": 0,
+        "baseline": [
+          {
+            "do": "scene",
+            "changes": {
+              "flags": {
+                "penumbra": {
+                  "bounce": {
+                    "directional": "",
+                    "point": ""
+                  }
+                }
+              }
+            }
+          },
+          {
+            "do": "update",
+            "type": "Wall",
+            "id": "door",
+            "changes": {
+              "ds": 0
+            }
+          },
+          {
+            "do": "gm"
+          }
+        ],
+        "steps": [
+          {
+            "title": "Shut door keeps the room black",
+            "did": "Opened a scene with a room in daylight. Its door is shut.",
+            "look": "The floor inside the room.",
+            "pass": "It is black.",
+            "fail": "Any light shows inside.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 550,
+                "y": 550,
+                "scale": 1
+              }
+            ]
+          },
+          {
+            "title": "Open door lights the whole room",
+            "did": "Opened the door.",
+            "look": "The room's two top corners, on either side of the door.",
+            "pass": "Both corners are lit faintly, well above black.",
+            "fail": "Either corner is black.",
+            "setup": [
+              {
+                "do": "update",
+                "type": "Wall",
+                "id": "door",
+                "changes": {
+                  "ds": 1
+                }
+              },
+              {
+                "do": "pan",
+                "x": 550,
+                "y": 550,
+                "scale": 1
+              }
+            ]
+          },
+          {
+            "title": "That light is Bounce's",
+            "did": "Switched Bounce off for this scene, with the door still open.",
+            "look": "The same two corners.",
+            "pass": "Both are black: only the patch of daylight inside the doorway stays.",
+            "fail": "Either corner is still lit.",
+            "setup": [
+              {
+                "do": "update",
+                "type": "Wall",
+                "id": "door",
+                "changes": {
+                  "ds": 1
+                }
+              },
+              {
+                "do": "scene",
+                "changes": {
+                  "flags": {
+                    "penumbra": {
+                      "bounce": {
+                        "directional": "off",
+                        "point": "off"
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "do": "pan",
+                "x": 550,
+                "y": 550,
+                "scale": 1
+              }
+            ]
+          }
+        ],
+        "report": {
+          "modules": [
+            "penumbra",
+            "wall-profile"
+          ],
+          "settings": [
+            "penumbra.bounce.enabled",
+            "penumbra.bounce.directional",
+            "penumbra.bounce.spot",
+            "penumbra.bounce.point",
+            "penumbra.bounce.tokens",
+            "penumbra.bounce.strength",
+            "penumbra.bounce.spread",
+            "penumbra.general.quality",
+            "penumbra.general.lightBlend",
+            "penumbra.general.brightnessAt"
+          ],
+          "calls": [
+            "penumbra:status",
+            "penumbra:bounce.diagnose"
+          ]
+        }
+      }
+    }
+  },
+  "levels": [
+    {
+      "_id": "defaultLevel0000",
+      "name": "Level",
+      "elevation": {
+        "bottom": 0,
+        "top": 20
+      },
+      "background": {
+        "color": "#ffffff",
+        "src": null,
+        "tint": "#ffffff",
+        "alphaThreshold": 0.75
+      },
+      "foreground": {
+        "src": null,
+        "tint": "#ffffff",
+        "alphaThreshold": 0.75
+      },
+      "fog": {
+        "src": null
+      },
+      "textures": {
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "offsetX": 0,
+        "offsetY": 0,
+        "fit": "fill",
+        "scaleX": 1,
+        "scaleY": 1,
+        "rotation": 0
+      },
+      "visibility": {
+        "levels": []
+      },
+      "sort": 0,
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.371"
+      },
+      "_key": "!scenes.levels!fUCEkTdknzsI9bwX.defaultLevel0000"
+    }
+  ],
+  "name": "Closed room",
+  "folder": "IWuopyGUKaDF5Fmy",
+  "sort": 100000,
+  "_id": "fUCEkTdknzsI9bwX",
+  "active": false,
+  "navOrder": 0,
+  "thumb": null,
+  "shiftX": 0,
+  "shiftY": 0,
+  "initial": {
+    "x": null,
+    "y": null,
+    "scale": null
+  },
+  "initialLevel": null,
+  "transition": {
+    "type": null,
+    "duration": 1500,
+    "activeOnly": false
+  },
+  "drawings": [],
+  "tokens": [],
+  "lights": [
+    {
+      "name": "Directional light (1)",
+      "x": 700,
+      "y": 100,
+      "rotation": 0,
+      "walls": true,
+      "vision": false,
+      "config": {
+        "bright": 5,
+        "dim": 10,
+        "negative": false,
+        "priority": 0,
+        "alpha": 0.6,
+        "angle": 360,
+        "color": "#fff1d6",
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.6,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {
+          "directional": {
+            "altitude": 40,
+            "orbit": "off",
+            "speed": 6,
+            "dayLength": 24,
+            "epoch": 0,
+            "worldEpoch": 0
+          }
+        },
+        "guided-test": {
+          "id": "sun"
+        }
+      },
+      "levels": [],
+      "_id": "Dc5WxX5PBYLG1I25",
+      "elevation": 0,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!fUCEkTdknzsI9bwX.Dc5WxX5PBYLG1I25"
+    }
+  ],
+  "notes": [],
+  "sounds": [],
+  "regions": [],
+  "tiles": [],
+  "walls": [
+    {
+      "c": [
+        500,
+        400,
+        650,
+        400
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "cNy05Gw460IZOGfi",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!fUCEkTdknzsI9bwX.cNy05Gw460IZOGfi"
+    },
+    {
+      "c": [
+        500,
+        800,
+        500,
+        400
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "jhw6Th3v4XlnCZDF",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!fUCEkTdknzsI9bwX.jhw6Th3v4XlnCZDF"
+    },
+    {
+      "c": [
+        650,
+        400,
+        750,
+        400
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        },
+        "guided-test": {
+          "id": "door"
+        }
+      },
+      "door": 1,
+      "ds": 0,
+      "_id": "HQKsLlzCfqH757bL",
+      "levels": [],
+      "dir": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!fUCEkTdknzsI9bwX.HQKsLlzCfqH757bL"
+    },
+    {
+      "c": [
+        750,
+        400,
+        900,
+        400
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "LmOs4jrIqE1txSER",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!fUCEkTdknzsI9bwX.LmOs4jrIqE1txSER"
+    },
+    {
+      "c": [
+        900,
+        400,
+        900,
+        800
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "X44WbyHnFMafDisI",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!fUCEkTdknzsI9bwX.X44WbyHnFMafDisI"
+    },
+    {
+      "c": [
+        900,
+        800,
+        500,
+        800
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "JHtfwNZx2exIp2Sy",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!fUCEkTdknzsI9bwX.JHtfwNZx2exIp2Sy"
+    }
+  ],
+  "playlist": null,
+  "playlistSound": null,
+  "journal": null,
+  "journalEntryPage": null,
+  "weather": "",
+  "ownership": {
+    "default": 0
+  },
+  "_stats": {
+    "coreVersion": "14.371"
+  },
+  "_key": "!scenes!fUCEkTdknzsI9bwX"
+}

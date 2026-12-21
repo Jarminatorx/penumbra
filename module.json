@@ -19,16 +19,35 @@
   "bugs": "https://github.com/Jarminatorx/penumbra/issues",
   "socket": true,
   "esmodules": [
-    "scripts/penumbra.js"
+    "scripts/penumbra.js",
+    "checks/index.js"
   ],
   "styles": [
-    "styles/penumbra.css"
+    "styles/penumbra.css",
+    "checks/panel/styles/guided-test.css"
+  ],
+  "packs": [
+    {
+      "name": "check-scenes",
+      "label": "Penumbra Check Scenes",
+      "path": "packs/check-scenes",
+      "type": "Scene",
+      "ownership": {
+        "PLAYER": "NONE",
+        "ASSISTANT": "OWNER"
+      }
+    }
   ],
   "languages": [
     {
       "lang": "en",
       "name": "English",
       "path": "lang/en.json"
+    },
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "checks/panel/lang/en.json"
     }
   ],
   "relationships": {

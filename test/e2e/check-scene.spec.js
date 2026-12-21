@@ -1,79 +1,99 @@
-import { readFileSync } from 'node:fs';
-import { test, expect } from 'foundry-test';
+import { fileURLToPath } from 'node:url';
+import { buildScene, test, expect } from 'foundry-test';
 
-const SCENE = 'Penumbra – Bounce check';
+const IMPORTED = 'Imported checks';
+const FOLDERS = ['Penumbra – Bounce', 'Penumbra – Step 6', IMPORTED];
 
-test.afterEach(async ({ gmPage }) => {
-  await gmPage.evaluate(async (name) => {
-    await Scene.deleteDocuments(game.scenes.filter((s) => s.name === name).map((s) => s.id));
-    await game.settings.set('penumbra', 'bounce.enabled', true);
-  }, SCENE);
-});
+test.use({ launchOptions: { args: process.platform === 'darwin' ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : [] } });
 
-test('the Bounce check scene builds and the guided-test panel sets the scene up for each check', async ({ gmPage }) => {
-  const errors = [];
+let errors;
+
+test.beforeEach(({ gmPage }) => {
+  errors = [];
   gmPage.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   gmPage.on('pageerror', (e) => errors.push(String(e)));
-  const macro = readFileSync(new URL('../scenes/bounce-check-macro.js', import.meta.url), 'utf8');
-  // Foundry refuses a scene switch while the first canvas loads, and that load may not have begun yet.
-  await gmPage.waitForFunction(() => !canvas.loading && (canvas.ready || !game.scenes.viewed));
-  const made = await gmPage.evaluate((source) => (0, eval)(source), macro);
+});
 
-  const panel = gmPage.locator('#guided-test');
-  await expect(panel).toBeVisible();
-  const steps = panel.locator('.gt-item');
-  await expect(steps).toHaveCount(19);
-  const state = () => gmPage.evaluate((id) => {
-    const scene = game.scenes.get(id);
-    const marked = (type, mark) => scene.getEmbeddedCollection(type).find((d) => d.flags['guided-test']?.id === mark);
-    return {
-      bounce: scene.flags.penumbra.bounce.directional !== 'off', doorB: marked('Wall', 'doorB').ds, rotation: marked('AmbientLight', 'sun').rotation, doorBox: marked('Wall', 'doorBox').ds,
-      lifts: game.modules.get('penumbra').api.bounce.diagnose().simple.lifts.length,
-      viewer: [marked('Token', 'viewer').x, marked('Token', 'viewer').y], controlled: canvas.tokens.controlled.map((t) => t.name),
-      results: scene.flags['guided-test'].checks.results ?? {},
-    };
-  }, made.scene);
-  const show = async (title) => {
-    await panel.locator('.gt-picker').click();
-    await steps.locator('.gt-show', { hasText: new RegExp(`^${title.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }).click();
-    await expect(panel.locator('.gt-item.current .gt-show')).toHaveText(title);
+test.afterEach(async ({ gmPage }) => {
+  await gmPage.evaluate(async (names) => {
+    const folders = game.folders.filter((f) => names.includes(f.name));
+    await Scene.deleteDocuments(game.scenes.filter((s) => folders.includes(s.folder)).map((s) => s.id));
+    await Folder.deleteDocuments(folders.map((f) => f.id));
+  }, FOLDERS);
+});
+
+const panelOf = (page) => {
+  const panel = page.locator('#guided-test');
+  const settled = async (picked) => {
+    await expect(panel.locator('.gt-picked')).toHaveText(picked);
     await expect(panel.locator('.gt-busy')).toHaveCount(0);
   };
+  const show = async (label, title) => {
+    await panel.locator('.gt-picker').click();
+    await panel.locator('.gt-show', { hasText: title }).click();
+    await settled(`${label} · ${title}`);
+  };
+  return { panel, settled, show };
+};
 
-  await show('Door closed');
-  const closed = await state();
-  await show('Door open');
+test("the Bounce test's panel walks its scenes and sets each one up", async ({ gmPage }) => {
+  // Foundry refuses a scene switch while the first canvas loads, and that load may not have begun yet.
+  await gmPage.waitForFunction(() => !canvas.loading && (canvas.ready || !game.scenes.viewed));
+  await buildScene(gmPage, fileURLToPath(new URL('../scenes/bounce-check-macro.js', import.meta.url)));
+  const { panel, settled, show } = panelOf(gmPage);
+  await expect(panel.locator('.gt-item')).toHaveCount(20);
+  const state = () => gmPage.evaluate(() => {
+    const marked = (type, mark) => canvas.scene.getEmbeddedCollection(type).find((d) => d.flags['guided-test']?.id === mark);
+    const viewer = marked('Token', 'viewer');
+    return {
+      scene: canvas.scene.name, bounce: canvas.scene.flags.penumbra.bounce.directional !== 'off',
+      doors: ['door', 'doorA', 'doorB'].map((id) => marked('Wall', id)?.ds ?? null), rotation: marked('AmbientLight', 'sun')?.rotation ?? null,
+      lifts: game.modules.get('penumbra').api.bounce.diagnose().simple.lifts.length,
+      viewer: viewer ? [viewer.x, viewer.y] : null, controlled: canvas.tokens.controlled.map((t) => t.name),
+    };
+  });
+
+  await panel.locator('.gt-go').click();
+  await settled('1a · Shut door keeps the room black');
+  const shut = await state();
+  await show('1b', 'Open door lights the whole room');
   await gmPage.waitForTimeout(1000);
   const open = await state();
-  expect([closed.doorBox, open.doorBox]).toEqual([0, 1]);
-  expect(open.lifts).toBeGreaterThan(closed.lifts);
+  expect([shut.doors[0], open.doors[0]]).toEqual([0, 1]);
+  expect(open.lifts).toBeGreaterThan(shut.lifts);
 
-  await show('Bounce off');
-  expect(await state()).toMatchObject({ bounce: false, doorB: 0 });
-  await show('Both doors open');
-  expect(await state()).toMatchObject({ bounce: true, doorB: 1, controlled: [] });
-  await show('Viewer, Dim light off');
-  expect(await state()).toMatchObject({ doorB: 0, viewer: [3000, 1400], controlled: ['Viewer'] });
-  await panel.getByRole('button', { name: 'Previous' }).click();
-  await expect(panel.locator('.gt-item.current .gt-show')).toHaveText('Viewer, Dim light on');
-  await expect(panel.locator('.gt-busy')).toHaveCount(0);
-  await show('Light turned 90°');
-  expect(await state()).toMatchObject({ rotation: 90, viewer: [1600, 1200], controlled: [] });
+  await show('2a', "Without Bounce, room 1's shade is black");
+  expect(await state()).toMatchObject({ scene: 'Rooms and doors', bounce: false, doors: [null, 1, 0] });
+  await show('2e', 'Light passes one doorway only');
+  expect(await state()).toMatchObject({ bounce: true, doors: [null, 1, 1], controlled: [] });
+  await show('4d', 'Dim light off: it is hidden');
+  expect(await state()).toMatchObject({ scene: 'Lamps', viewer: [800, 1100], controlled: ['Viewer'] });
+  await show('3b', 'The lift turns with the light');
+  expect(await state()).toMatchObject({ scene: 'Low wall in daylight', rotation: 45 });
 
   await panel.locator('.gt-verdict.pass').click();
-  await expect(panel.locator('.gt-item.pass')).toHaveCount(1);
-  await expect(panel.locator('.gt-item.current .gt-show')).toHaveText('Both lamps');
-  await panel.getByRole('button', { name: 'Reset scene' }).click();
-  await expect(panel.locator('.gt-item.current')).toHaveCount(0);
-  expect(await state()).toMatchObject({ rotation: 0, results: { 9: 'pass' } });
-  if (process.env.PENUMBRA_SHOTS) {
-    await gmPage.evaluate(() => game.togglePause(false));
-    for (const title of ['Door closed', 'Door open', 'Door open, Bounce off']) {
-      await show(title);
-      await gmPage.waitForTimeout(2500);
-      await gmPage.screenshot({ path: `${process.env.PENUMBRA_SHOTS}/check-${title.replaceAll(/\W+/g, '-')}.png`, clip: { x: 470, y: 200, width: 500, height: 500 } });
-    }
-  }
+  await settled("4a · A lamp's bounce lifts a shadow");
+  expect(await state()).toMatchObject({ scene: 'Lamps' });
+  await expect(panel.locator('.gt-count')).toHaveText('1 of 20 answered');
+  const { checks } = await gmPage.evaluate(() => game.modules.get('guided-test').api.report());
+  expect(checks.filter((c) => c.result !== 'unchecked')).toEqual([{ label: '3b', scene: 'Low wall in daylight', title: 'The lift turns with the light', result: 'pass' }]);
   expect(errors).toEqual([]);
 });
 
+test('the Penumbra Check Scenes compendium holds both tests, ready to walk', async ({ gmPage }) => {
+  await gmPage.waitForFunction(() => !canvas.loading && (canvas.ready || !game.scenes.viewed));
+  const imported = await gmPage.evaluate(async (name) => {
+    const parent = await Folder.create({ name, type: 'Scene' });
+    const scenes = await game.packs.get('penumbra.check-scenes').importAll({ folderId: parent.id });
+    const spots = scenes.flatMap((s) => s.lights.filter((l) => l.flags.penumbra?.spot?.role === 'source').map((l) => s.lights.has(l.flags.penumbra.spot.targetId)));
+    return { scenes: scenes.length, spots };
+  }, IMPORTED);
+  expect(imported).toEqual({ scenes: 14, spots: [true, true] });
+  await gmPage.waitForFunction(() => !canvas.loading);
+  await gmPage.evaluate(() => game.scenes.getName('Light at a moving door').view());
+  const { panel, show } = panelOf(gmPage);
+  await expect(panel.locator('.window-title')).toHaveText('Penumbra – Step 6');
+  await show('3b', 'Opening door, soft shadows on');
+  expect(await gmPage.evaluate(() => canvas.scene.walls.find((w) => w.flags['guided-test']?.id === 'door').ds)).toBe(1);
+  expect(errors).toEqual([]);
+});

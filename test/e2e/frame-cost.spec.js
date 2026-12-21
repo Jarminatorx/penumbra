@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { test, expect } from 'foundry-test';
+import { fileURLToPath } from 'node:url';
+import { buildScene, test, expect } from 'foundry-test';
 
 // A minute's run whose numbers depend on the machine: PENUMBRA_FRAME_COST=1 npx playwright test frame-cost
 test.skip(!process.env.PENUMBRA_FRAME_COST, 'runs only when PENUMBRA_FRAME_COST is set');
@@ -7,24 +7,27 @@ test.skip(!process.env.PENUMBRA_FRAME_COST, 'runs only when PENUMBRA_FRAME_COST 
 // Headless Chromium draws in software unless told to use the GPU; a software frame of this scene takes 0.7 s.
 test.use({ launchOptions: { args: process.platform === 'darwin' ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : [] } });
 
-const SCENE = 'Penumbra – Step 6 check';
+const MACRO = fileURLToPath(new URL('../scenes/step-6-check-macro.js', import.meta.url));
+const MIST = {
+  enabled: true, useDefaults: false, brightness: 1, falloff: 'quadratic', distance: null, sourceBlur: 0.5, sourceGlow: 0.5, fan: 2,
+  rays: { brightness: 0, density: 0.5, scale: 1, drift: 1, tint: null }, motes: { brightness: 0, density: 0.5, scale: 1, drift: 1, tint: null },
+  mist: { brightness: 2, density: 0.8, scale: 1.5, drift: 1, tint: '#5fd0ff' },
+};
 const FRAMES = 300;
-const HALL = { x: 1200, y: 1600, scale: Number(process.env.PENUMBRA_FRAME_COST_ZOOM ?? 0.7) };
+const HALL = { x: 1200, y: 500, scale: Number(process.env.PENUMBRA_FRAME_COST_ZOOM ?? 0.7) };
 const SWITCHES = ['softShadows', 'spot', 'directional', 'volumes', 'bounce'].map((feature) => `${feature}.enabled`);
-let before;
+let before, made;
 
 test.beforeEach(async ({ gmPage }) => {
   before = await gmPage.evaluate((keys) => keys.map((key) => game.settings.get('penumbra', key)), SWITCHES);
 });
 
 test.afterEach(async ({ gmPage }) => {
-  await gmPage.evaluate(async ([name, keys, values]) => {
-    await Scene.deleteDocuments(game.scenes.filter((s) => s.name === name).map((s) => s.id));
+  await gmPage.evaluate(async ([ids, keys, values]) => {
+    await Scene.deleteDocuments(ids);
     for (const [i, key] of keys.entries()) await game.settings.set('penumbra', key, values[i]);
-  }, [SCENE, SWITCHES, before]);
+  }, [made?.scenes ?? [], SWITCHES, before]);
 });
-
-const runMacro = (page, source) => page.evaluate((text) => (0, eval)(text), source);
 
 test('frame cost in the hall of 40 lamps with mist: at rest, panning and zooming', async ({ gmPage }, testInfo) => {
   test.setTimeout(300_000);
@@ -34,18 +37,14 @@ test('frame cost in the hall of 40 lamps with mist: at rest, panning and zooming
     await gmPage.reload();
     await gmPage.waitForFunction(() => window.game?.ready === true, undefined, { timeout: 60_000 });
   }
-  const macro = readFileSync(new URL('../scenes/step-6-check-macro.js', import.meta.url), 'utf8');
-  const made = await runMacro(gmPage, macro);
-  expect(made?.scene).toBeTruthy();
+  made = await buildScene(gmPage, MACRO, { only: 'hall' });
   await gmPage.waitForFunction((id) => canvas.ready && canvas.scene?.id === id, made.scene, { timeout: 60_000 });
 
-  const lamps = await gmPage.evaluate(async () => {
-    const marked = (mark) => canvas.scene.lights.find((d) => d.flags['guided-test']?.id === mark);
-    const mist = marked('airLamp').flags.penumbra.volumes;
+  const lamps = await gmPage.evaluate(async (mist) => {
     const hall = canvas.scene.lights.filter((d) => /^hall\d+$/.test(d.flags['guided-test']?.id ?? ''));
     await canvas.scene.updateEmbeddedDocuments('AmbientLight', hall.map((d) => ({ _id: d.id, 'flags.penumbra.volumes': mist })));
     return hall.length;
-  });
+  }, MIST);
   expect(lamps).toBe(40);
 
   const measure = (move) => gmPage.evaluate(async ([frames, hall, move]) => {

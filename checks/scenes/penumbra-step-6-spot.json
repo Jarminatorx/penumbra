@@ -1,0 +1,686 @@
+{
+  "navigation": false,
+  "width": 1600,
+  "height": 1100,
+  "padding": 0,
+  "grid": {
+    "size": 100,
+    "distance": 5,
+    "units": "ft",
+    "type": 1,
+    "style": "solidLines",
+    "thickness": 1,
+    "color": "#000000",
+    "alpha": 0.2
+  },
+  "tokenVision": false,
+  "fog": {
+    "mode": 1,
+    "colors": {
+      "explored": null,
+      "unexplored": null
+    }
+  },
+  "environment": {
+    "darknessLevel": 1,
+    "globalLight": {
+      "enabled": false,
+      "alpha": 0.5,
+      "bright": false,
+      "color": null,
+      "coloration": 1,
+      "luminosity": 0,
+      "saturation": 0,
+      "contrast": 0,
+      "shadows": 0,
+      "darkness": {
+        "min": 0,
+        "max": 1
+      }
+    },
+    "darknessLock": false,
+    "cycle": true,
+    "base": {
+      "hue": 0,
+      "intensity": 0,
+      "luminosity": 0,
+      "saturation": 0,
+      "shadows": 0
+    },
+    "dark": {
+      "hue": 0.7138888888888889,
+      "intensity": 0,
+      "luminosity": -0.25,
+      "saturation": 0,
+      "shadows": 0
+    }
+  },
+  "flags": {
+    "penumbra": {
+      "bounce": {
+        "strength": 1
+      }
+    },
+    "guided-test": {
+      "checks": {
+        "test": "Penumbra – Step 6",
+        "key": "spot",
+        "order": 4,
+        "baseline": [
+          {
+            "do": "update",
+            "type": "AmbientLight",
+            "id": "spot",
+            "changes": {
+              "hidden": false,
+              "flags": {
+                "penumbra": {
+                  "volumes": {
+                    "enabled": false
+                  }
+                }
+              }
+            }
+          },
+          {
+            "do": "gm"
+          }
+        ],
+        "steps": [
+          {
+            "title": "A beam with Spot on",
+            "did": "Opened a scene with one pink spotlight, at the mark “Light”, aimed up and to the right at “Target”.",
+            "look": "The floor to the left of “Light”.",
+            "pass": "It is black: all the pink light falls on the side of “Target”.",
+            "fail": "Pink light falls to the left of “Light” too.",
+            "setup": [
+              {
+                "do": "setting",
+                "key": "penumbra.softShadows.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.spot.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.directional.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "pan",
+                "x": 550,
+                "y": 500,
+                "scale": 1
+              }
+            ]
+          },
+          {
+            "title": "A round lamp with Spot off",
+            "did": "Switched the Spot feature off for the world and reloaded the page.",
+            "look": "The floor to the left of “Light”.",
+            "pass": "It is lit pink: the light is now a round pool with “Light” at its centre.",
+            "fail": "It is still black, or the pool is not centred on “Light”.",
+            "setup": [
+              {
+                "do": "setting",
+                "key": "penumbra.softShadows.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.spot.enabled",
+                "value": false,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.directional.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "pan",
+                "x": 550,
+                "y": 500,
+                "scale": 1
+              }
+            ]
+          },
+          {
+            "title": "Its mist is round too",
+            "did": "Switched the light's blue mist on, with Spot still off.",
+            "look": "The air to the left of “Light”.",
+            "pass": "Blue haze drifts there as it does on the right.",
+            "fail": "The haze lies only on the side of “Target”, in the shape of the old beam.",
+            "setup": [
+              {
+                "do": "setting",
+                "key": "penumbra.softShadows.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.spot.enabled",
+                "value": false,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.directional.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "update",
+                "type": "AmbientLight",
+                "id": "spot",
+                "changes": {
+                  "flags": {
+                    "penumbra": {
+                      "volumes": {
+                        "enabled": true
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "do": "pan",
+                "x": 550,
+                "y": 500,
+                "scale": 1
+              }
+            ]
+          },
+          {
+            "title": "Its target gives no light",
+            "did": "Switched the spotlight itself off, with Spot still off. Its target stays on the map.",
+            "look": "The floor round the mark “Target”.",
+            "pass": "It is black.",
+            "fail": "A dim pool of light lies round “Target”.",
+            "setup": [
+              {
+                "do": "setting",
+                "key": "penumbra.softShadows.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.spot.enabled",
+                "value": false,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.directional.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "update",
+                "type": "AmbientLight",
+                "id": "spot",
+                "changes": {
+                  "hidden": true
+                }
+              },
+              {
+                "do": "pan",
+                "x": 550,
+                "y": 500,
+                "scale": 1
+              }
+            ]
+          }
+        ],
+        "report": {
+          "modules": [
+            "penumbra",
+            "wall-profile",
+            "slow-doors"
+          ],
+          "settings": [
+            "penumbra.softShadows.enabled",
+            "penumbra.spot.enabled",
+            "penumbra.directional.enabled",
+            "penumbra.volumes.enabled",
+            "penumbra.bounce.enabled",
+            "penumbra.general.quality"
+          ],
+          "calls": [
+            "penumbra:status",
+            "penumbra:softShadows.diagnose"
+          ]
+        }
+      }
+    }
+  },
+  "name": "Spotlight with its feature off",
+  "folder": "GfIWFZVDmxbeKOTC",
+  "sort": 500000,
+  "_id": "EQuzUAs4CBo6cPBA",
+  "active": false,
+  "navOrder": 0,
+  "thumb": null,
+  "shiftX": 0,
+  "shiftY": 0,
+  "initial": {
+    "x": null,
+    "y": null,
+    "scale": null
+  },
+  "initialLevel": "defaultLevel0000",
+  "transition": {
+    "type": null,
+    "duration": 1500,
+    "activeOnly": false
+  },
+  "drawings": [
+    {
+      "x": 590,
+      "y": 480,
+      "shape": {
+        "type": "r",
+        "width": 120,
+        "height": 40,
+        "radius": null,
+        "points": []
+      },
+      "strokeWidth": 0,
+      "fillType": 0,
+      "text": "✛ Light",
+      "fontSize": 26,
+      "textColor": "#ffffff",
+      "interface": true,
+      "_id": "8AxFttYnCrgnL4VM",
+      "elevation": 0,
+      "levels": [],
+      "sort": 0,
+      "rotation": 0,
+      "bezierFactor": 0,
+      "fillColor": "#cc3e28",
+      "fillAlpha": 0.5,
+      "strokeColor": "#cc3e28",
+      "strokeAlpha": 1,
+      "texture": null,
+      "fontFamily": "",
+      "textAlpha": 1,
+      "hidden": false,
+      "locked": false,
+      "flags": {},
+      "_key": "!scenes.drawings!EQuzUAs4CBo6cPBA.8AxFttYnCrgnL4VM"
+    },
+    {
+      "x": 840,
+      "y": 320,
+      "shape": {
+        "type": "r",
+        "width": 120,
+        "height": 40,
+        "radius": null,
+        "points": []
+      },
+      "strokeWidth": 0,
+      "fillType": 0,
+      "text": "✛ Target",
+      "fontSize": 26,
+      "textColor": "#ffffff",
+      "interface": true,
+      "_id": "ZUQvLtlpaEqlcULM",
+      "elevation": 0,
+      "levels": [],
+      "sort": 0,
+      "rotation": 0,
+      "bezierFactor": 0,
+      "fillColor": "#cc3e28",
+      "fillAlpha": 0.5,
+      "strokeColor": "#cc3e28",
+      "strokeAlpha": 1,
+      "texture": null,
+      "fontFamily": "",
+      "textAlpha": 1,
+      "hidden": false,
+      "locked": false,
+      "flags": {},
+      "_key": "!scenes.drawings!EQuzUAs4CBo6cPBA.ZUQvLtlpaEqlcULM"
+    }
+  ],
+  "tokens": [],
+  "levels": [
+    {
+      "_id": "defaultLevel0000",
+      "name": "Level",
+      "elevation": {
+        "top": 20,
+        "bottom": 0
+      },
+      "background": {
+        "color": "#999999",
+        "src": null,
+        "tint": "#ffffff",
+        "alphaThreshold": 0.75
+      },
+      "foreground": {
+        "src": null,
+        "tint": "#ffffff",
+        "alphaThreshold": 0.75
+      },
+      "fog": {
+        "src": null
+      },
+      "textures": {
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "offsetX": 0,
+        "offsetY": 0,
+        "fit": "fill",
+        "scaleX": 1,
+        "scaleY": 1,
+        "rotation": 0
+      },
+      "visibility": {
+        "levels": []
+      },
+      "sort": 0,
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.371"
+      },
+      "_key": "!scenes.levels!EQuzUAs4CBo6cPBA.defaultLevel0000"
+    }
+  ],
+  "lights": [
+    {
+      "_id": "CHtVB2fjUchaOwpT",
+      "name": "Spotlight target (1)",
+      "x": 900,
+      "y": 340,
+      "elevation": 0,
+      "walls": false,
+      "vision": false,
+      "config": {
+        "bright": 0,
+        "dim": 5,
+        "negative": false,
+        "priority": 0,
+        "alpha": 0.5,
+        "angle": 360,
+        "color": null,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {
+          "spot": {
+            "role": "target"
+          }
+        },
+        "guided-test": {
+          "id": "target"
+        }
+      },
+      "levels": [
+        "defaultLevel0000"
+      ],
+      "rotation": 0,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!EQuzUAs4CBo6cPBA.CHtVB2fjUchaOwpT"
+    },
+    {
+      "_id": "tEr9ulLAqYTNpJ70",
+      "name": "Spotlight",
+      "x": 650,
+      "y": 500,
+      "elevation": 20,
+      "walls": true,
+      "vision": false,
+      "config": {
+        "bright": 5,
+        "dim": 10,
+        "color": "#ff9fd0",
+        "alpha": 0.5,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {
+          "spot": {
+            "role": "source",
+            "targetId": "CHtVB2fjUchaOwpT",
+            "cone": 45,
+            "penumbra": 6,
+            "dropoff": 2,
+            "falloff": 0.5,
+            "range": 300,
+            "pool": "bright",
+            "dim": null
+          },
+          "volumes": {
+            "enabled": false,
+            "useDefaults": false,
+            "brightness": 1,
+            "falloff": "quadratic",
+            "distance": null,
+            "sourceBlur": 0.5,
+            "sourceGlow": 0.5,
+            "fan": 2,
+            "rays": {
+              "brightness": 0,
+              "density": 0.5,
+              "scale": 1,
+              "drift": 1,
+              "tint": null
+            },
+            "motes": {
+              "brightness": 0,
+              "density": 0.5,
+              "scale": 1,
+              "drift": 1,
+              "tint": null
+            },
+            "mist": {
+              "brightness": 2,
+              "density": 0.8,
+              "scale": 1.5,
+              "drift": 1,
+              "tint": "#5fd0ff"
+            }
+          }
+        },
+        "guided-test": {
+          "id": "spot"
+        }
+      },
+      "levels": [
+        "defaultLevel0000"
+      ],
+      "rotation": 0,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!EQuzUAs4CBo6cPBA.tEr9ulLAqYTNpJ70"
+    }
+  ],
+  "notes": [],
+  "sounds": [],
+  "regions": [],
+  "tiles": [],
+  "walls": [
+    {
+      "c": [
+        1050,
+        450,
+        1050,
+        550
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "pyv68jhmaDSZGfHL",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!EQuzUAs4CBo6cPBA.pyv68jhmaDSZGfHL"
+    },
+    {
+      "c": [
+        1050,
+        550,
+        950,
+        550
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "tIcsrVsT9bYOYRLg",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!EQuzUAs4CBo6cPBA.tIcsrVsT9bYOYRLg"
+    },
+    {
+      "c": [
+        950,
+        450,
+        1050,
+        450
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "405MkQA7q1hYiDcn",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!EQuzUAs4CBo6cPBA.405MkQA7q1hYiDcn"
+    },
+    {
+      "c": [
+        950,
+        550,
+        950,
+        450
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "E94RmMN1w6fKxt51",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!EQuzUAs4CBo6cPBA.E94RmMN1w6fKxt51"
+    }
+  ],
+  "playlist": null,
+  "playlistSound": null,
+  "journal": null,
+  "journalEntryPage": null,
+  "weather": "",
+  "ownership": {
+    "default": 0
+  },
+  "_stats": {
+    "coreVersion": "14.371"
+  },
+  "_key": "!scenes!EQuzUAs4CBo6cPBA"
+}

@@ -1,0 +1,877 @@
+{
+  "navigation": false,
+  "width": 1400,
+  "height": 1200,
+  "padding": 0,
+  "grid": {
+    "size": 100,
+    "distance": 5,
+    "units": "ft",
+    "type": 1,
+    "style": "solidLines",
+    "thickness": 1,
+    "color": "#000000",
+    "alpha": 0.2
+  },
+  "tokenVision": false,
+  "fog": {
+    "mode": 1,
+    "colors": {
+      "explored": null,
+      "unexplored": null
+    }
+  },
+  "environment": {
+    "darknessLevel": 1,
+    "globalLight": {
+      "enabled": false,
+      "alpha": 0.5,
+      "bright": false,
+      "color": null,
+      "coloration": 1,
+      "luminosity": 0,
+      "saturation": 0,
+      "contrast": 0,
+      "shadows": 0,
+      "darkness": {
+        "min": 0,
+        "max": 1
+      }
+    },
+    "darknessLock": false,
+    "cycle": true,
+    "base": {
+      "hue": 0,
+      "intensity": 0,
+      "luminosity": 0,
+      "saturation": 0,
+      "shadows": 0
+    },
+    "dark": {
+      "hue": 0.7138888888888889,
+      "intensity": 0,
+      "luminosity": -0.25,
+      "saturation": 0,
+      "shadows": 0
+    }
+  },
+  "flags": {
+    "penumbra": {
+      "bounce": {
+        "strength": 1
+      }
+    },
+    "guided-test": {
+      "checks": {
+        "test": "Penumbra – Step 6",
+        "key": "door",
+        "order": 2,
+        "baseline": [
+          {
+            "do": "update",
+            "type": "Wall",
+            "id": "door",
+            "changes": {
+              "ds": 0
+            }
+          },
+          {
+            "do": "gm"
+          }
+        ],
+        "steps": [
+          {
+            "title": "Shut door, soft shadows on",
+            "did": "Opened a room cut in two by a wall with a door. A lamp, a blue spotlight and a torch bearer stand north of the wall. The door is shut.",
+            "you": "Wait until the door stands still, up to eight seconds, then look.",
+            "look": "The floor south of the wall.",
+            "pass": "The whole south half is black.",
+            "fail": "Any light shows south of the wall.",
+            "setup": [
+              {
+                "do": "setting",
+                "key": "penumbra.softShadows.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.spot.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.directional.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "pan",
+                "x": 450,
+                "y": 530,
+                "scale": 1
+              }
+            ]
+          },
+          {
+            "title": "Opening door, soft shadows on",
+            "did": "Shut the door, then started to open it.",
+            "you": "Watch the door for its eight seconds. Run again repeats the swing.",
+            "look": "The floor on the far side of the moving panel, south of the wall.",
+            "pass": "Light comes in only through the gap: the floor behind the panel stays dark, and its edge turns with the panel.",
+            "fail": "Light shines through the panel, or the lit floor jumps when the door starts or stops.",
+            "setup": [
+              {
+                "do": "setting",
+                "key": "penumbra.softShadows.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.spot.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.directional.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "update",
+                "type": "Wall",
+                "id": "door",
+                "changes": {
+                  "ds": 1
+                }
+              },
+              {
+                "do": "pan",
+                "x": 450,
+                "y": 530,
+                "scale": 1
+              }
+            ],
+            "hold": 11
+          },
+          {
+            "title": "Closing door, soft shadows on",
+            "did": "Opened the door, waited for it, then started to shut it.",
+            "you": "Wait for the door to open, then watch it shut: sixteen seconds in all. Run again repeats it.",
+            "look": "The floor south of the doorway in the last second before the door is shut.",
+            "pass": "The light narrows with the gap and is gone as the gap closes.",
+            "fail": "A faint glow stays on the floor while the door is all but shut, then goes out at once when it stops. This is issue #14, open when this check was written.",
+            "setup": [
+              {
+                "do": "setting",
+                "key": "penumbra.softShadows.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.spot.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.directional.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "update",
+                "type": "Wall",
+                "id": "door",
+                "changes": {
+                  "ds": 1
+                }
+              },
+              {
+                "do": "update",
+                "type": "Wall",
+                "id": "door",
+                "changes": {
+                  "ds": 0
+                }
+              },
+              {
+                "do": "pan",
+                "x": 450,
+                "y": 530,
+                "scale": 1
+              }
+            ],
+            "hold": 11
+          },
+          {
+            "title": "Shut door, soft shadows off",
+            "did": "Switched the Soft Shadows feature off for the world and reloaded the page. The door is shut.",
+            "you": "Wait until the door stands still, up to eight seconds, then look.",
+            "look": "The floor south of the wall.",
+            "pass": "The whole south half is black.",
+            "fail": "Any light shows south of the wall.",
+            "setup": [
+              {
+                "do": "setting",
+                "key": "penumbra.softShadows.enabled",
+                "value": false,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.spot.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.directional.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "pan",
+                "x": 450,
+                "y": 530,
+                "scale": 1
+              }
+            ]
+          },
+          {
+            "title": "Opening door, soft shadows off",
+            "did": "Started to open the door, with the Soft Shadows feature still off.",
+            "you": "Watch the door for its eight seconds. Run again repeats the swing.",
+            "look": "The floor on the far side of the moving panel, south of the wall.",
+            "pass": "Light comes in only through the gap: the floor behind the panel stays dark, now with a crisp edge that turns with the panel.",
+            "fail": "Light shines through the panel onto the floor behind it.",
+            "setup": [
+              {
+                "do": "setting",
+                "key": "penumbra.softShadows.enabled",
+                "value": false,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.spot.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.directional.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "update",
+                "type": "Wall",
+                "id": "door",
+                "changes": {
+                  "ds": 1
+                }
+              },
+              {
+                "do": "pan",
+                "x": 450,
+                "y": 530,
+                "scale": 1
+              }
+            ],
+            "hold": 11
+          }
+        ],
+        "report": {
+          "modules": [
+            "penumbra",
+            "wall-profile",
+            "slow-doors"
+          ],
+          "settings": [
+            "penumbra.softShadows.enabled",
+            "penumbra.spot.enabled",
+            "penumbra.directional.enabled",
+            "penumbra.volumes.enabled",
+            "penumbra.bounce.enabled",
+            "penumbra.general.quality"
+          ],
+          "calls": [
+            "penumbra:status",
+            "penumbra:softShadows.diagnose"
+          ]
+        }
+      }
+    }
+  },
+  "name": "Light at a moving door",
+  "folder": "GfIWFZVDmxbeKOTC",
+  "sort": 300000,
+  "_id": "RDnCuxS83bSKuPfw",
+  "active": false,
+  "navOrder": 0,
+  "thumb": null,
+  "shiftX": 0,
+  "shiftY": 0,
+  "initial": {
+    "x": null,
+    "y": null,
+    "scale": null
+  },
+  "initialLevel": "defaultLevel0000",
+  "transition": {
+    "type": null,
+    "duration": 1500,
+    "activeOnly": false
+  },
+  "drawings": [],
+  "tokens": [
+    {
+      "name": "Torch bearer",
+      "x": 300,
+      "y": 300,
+      "width": 1,
+      "height": 1,
+      "texture": {
+        "src": "icons/svg/mystery-man.svg",
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "fit": "contain",
+        "scaleX": 1,
+        "scaleY": 1,
+        "tint": "#ffffff",
+        "alphaThreshold": 0.75
+      },
+      "sight": {
+        "enabled": false,
+        "range": 0,
+        "angle": 360,
+        "visionMode": "basic",
+        "color": null,
+        "attenuation": 0.1,
+        "brightness": 0,
+        "saturation": 0,
+        "contrast": 0
+      },
+      "light": {
+        "dim": 25,
+        "bright": 12,
+        "color": "#ffb060",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "shape": 4,
+      "level": "defaultLevel0000",
+      "_id": "7UuxixxE7LHKi7qy",
+      "displayName": 0,
+      "actorId": null,
+      "actorLink": false,
+      "delta": null,
+      "elevation": 0,
+      "depth": 1,
+      "sort": 0,
+      "locked": false,
+      "lockRotation": false,
+      "rotation": 0,
+      "alpha": 1,
+      "hidden": false,
+      "disposition": -1,
+      "displayBars": 0,
+      "bar1": {
+        "attribute": "health"
+      },
+      "bar2": {
+        "attribute": "power"
+      },
+      "detectionModes": {},
+      "occludable": {
+        "radius": 0
+      },
+      "ring": {
+        "enabled": false,
+        "colors": {
+          "ring": null,
+          "background": null
+        },
+        "effects": 1,
+        "subject": {
+          "scale": 1,
+          "texture": null
+        }
+      },
+      "turnMarker": {
+        "mode": 1,
+        "animation": null,
+        "src": null,
+        "disposition": false
+      },
+      "movementAction": null,
+      "_movementHistory": [],
+      "_regions": [],
+      "flags": {},
+      "_key": "!scenes.tokens!RDnCuxS83bSKuPfw.7UuxixxE7LHKi7qy"
+    }
+  ],
+  "levels": [
+    {
+      "_id": "defaultLevel0000",
+      "name": "Level",
+      "elevation": {
+        "top": 20,
+        "bottom": 0
+      },
+      "background": {
+        "color": "#999999",
+        "src": null,
+        "tint": "#ffffff",
+        "alphaThreshold": 0.75
+      },
+      "foreground": {
+        "src": null,
+        "tint": "#ffffff",
+        "alphaThreshold": 0.75
+      },
+      "fog": {
+        "src": null
+      },
+      "textures": {
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "offsetX": 0,
+        "offsetY": 0,
+        "fit": "fill",
+        "scaleX": 1,
+        "scaleY": 1,
+        "rotation": 0
+      },
+      "visibility": {
+        "levels": []
+      },
+      "sort": 0,
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.371"
+      },
+      "_key": "!scenes.levels!RDnCuxS83bSKuPfw.defaultLevel0000"
+    }
+  ],
+  "lights": [
+    {
+      "_id": "iYuOajhWZf3F1Zd2",
+      "name": "Spotlight north of the door target (2)",
+      "x": 750,
+      "y": 450,
+      "elevation": 0,
+      "walls": false,
+      "vision": false,
+      "config": {
+        "bright": 0,
+        "dim": 5,
+        "negative": false,
+        "priority": 0,
+        "alpha": 0.5,
+        "angle": 360,
+        "color": null,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {
+          "spot": {
+            "role": "target"
+          }
+        }
+      },
+      "levels": [
+        "defaultLevel0000"
+      ],
+      "rotation": 0,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!RDnCuxS83bSKuPfw.iYuOajhWZf3F1Zd2"
+    },
+    {
+      "_id": "JFx18mFCEovNPrpP",
+      "name": "Spotlight north of the door",
+      "x": 850,
+      "y": 250,
+      "elevation": 7,
+      "walls": true,
+      "vision": false,
+      "config": {
+        "bright": 5,
+        "dim": 10,
+        "color": "#9fd0ff",
+        "alpha": 0.5,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {
+          "spot": {
+            "role": "source",
+            "targetId": "iYuOajhWZf3F1Zd2",
+            "cone": 60,
+            "penumbra": 6,
+            "dropoff": 2,
+            "falloff": 0.5,
+            "range": 300,
+            "pool": "bright",
+            "dim": null
+          }
+        }
+      },
+      "levels": [
+        "defaultLevel0000"
+      ],
+      "rotation": 0,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!RDnCuxS83bSKuPfw.JFx18mFCEovNPrpP"
+    },
+    {
+      "name": "Lamp on the floor north of the door",
+      "x": 550,
+      "y": 300,
+      "elevation": 0,
+      "walls": true,
+      "config": {
+        "dim": 30,
+        "bright": 15,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {},
+        "guided-test": {
+          "id": "lamp"
+        }
+      },
+      "_id": "F8JpGq7nBrW8jBlZ",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!RDnCuxS83bSKuPfw.F8JpGq7nBrW8jBlZ"
+    }
+  ],
+  "notes": [],
+  "sounds": [],
+  "regions": [],
+  "tiles": [],
+  "walls": [
+    {
+      "c": [
+        1200,
+        100,
+        1200,
+        1000
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "g1HcH1U0S7bQ8SRr",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!RDnCuxS83bSKuPfw.g1HcH1U0S7bQ8SRr"
+    },
+    {
+      "c": [
+        1200,
+        1000,
+        200,
+        1000
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "xPh5WUdvKVmBJPNl",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!RDnCuxS83bSKuPfw.xPh5WUdvKVmBJPNl"
+    },
+    {
+      "c": [
+        200,
+        100,
+        1200,
+        100
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "P2Tl1mfMHD5G01bZ",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!RDnCuxS83bSKuPfw.P2Tl1mfMHD5G01bZ"
+    },
+    {
+      "c": [
+        200,
+        1000,
+        200,
+        100
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "aQEbkSWMJQhMdNJ1",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!RDnCuxS83bSKuPfw.aQEbkSWMJQhMdNJ1"
+    },
+    {
+      "c": [
+        200,
+        500,
+        600,
+        500
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "mr7uWwONiCCAcJet",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!RDnCuxS83bSKuPfw.mr7uWwONiCCAcJet"
+    },
+    {
+      "c": [
+        600,
+        500,
+        800,
+        500
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        },
+        "guided-test": {
+          "id": "door"
+        }
+      },
+      "door": 1,
+      "ds": 0,
+      "animation": {
+        "type": "swing",
+        "duration": 8000,
+        "direction": 1,
+        "double": false,
+        "flip": false,
+        "strength": 1,
+        "texture": null
+      },
+      "_id": "gVRwXMI3C86W3211",
+      "levels": [],
+      "dir": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "_key": "!scenes.walls!RDnCuxS83bSKuPfw.gVRwXMI3C86W3211"
+    },
+    {
+      "c": [
+        800,
+        500,
+        1200,
+        500
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "QYcX4hXxuD3GKLp5",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!RDnCuxS83bSKuPfw.QYcX4hXxuD3GKLp5"
+    }
+  ],
+  "playlist": null,
+  "playlistSound": null,
+  "journal": null,
+  "journalEntryPage": null,
+  "weather": "",
+  "ownership": {
+    "default": 0
+  },
+  "_stats": {
+    "coreVersion": "14.371"
+  },
+  "_key": "!scenes!RDnCuxS83bSKuPfw"
+}
