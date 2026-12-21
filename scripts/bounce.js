@@ -23,7 +23,7 @@
 import { FLAGS } from "./core/flag-schema.js";
 import { describeLight, kindState } from "./light/descriptor.js";
 import { maskService } from "./light/mask-service.js";
-import { flagChanged, flagField, flagPrefix, readFlag } from "./host/flags.js";
+import { flagChanged, flagPrefix, readFlag } from "./host/flags.js";
 import { MODULE_ID, makeLogger, wrapPath, lightKind, kindInForce, isGlobalLight, emits, sourceRadius, quality, debugOn, isLookOnly, previewedSetting, liveSwitch, lightBlend, makeCompanion, placeCompanion, brightnessScale, pxPerUnit, spanCover, errorOnce, destroyOnce } from "./shared.js";
 import * as geo from "./core/bounce-geometry.js";
 import { HEIGHT_EPS } from "./core/span-cover.js";
@@ -70,7 +70,7 @@ export const isActive = () => active;
 const LOOK = ["strength", "spread"];
 const KINDS = { directional: "directional", spot: "spot", point: "point", token: "tokens" };
 // The settings window's unsaved value first (live preview).
-const worldGet = k => previewedSetting(S(k));
+export const worldGet = k => previewedSetting(S(k));
 const sceneBounce = () => readFlag(canvas?.scene, FLAGS.bounce) ?? {};
 const given = v => v !== null && v !== undefined && v !== "";
 
@@ -86,7 +86,7 @@ export function sceneLook() {
 }
 
 /** Does this kind of light ("directional", "spot", "point", "token") bounce in this scene, by default? */
-function kindBounces(kind) {
+export function kindBounces(kind) {
   const key = KINDS[kind];
   if (!key) return false;
   const sc = sceneBounce()[key];
@@ -382,71 +382,6 @@ function rebuild() {
 }
 
 const num = (v, d) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? d : Number(v));
-
-/* -------------------------------------------- */
-/*  Sheet sections                              */
-/* -------------------------------------------- */
-
-/**
- * The Bounce section of a light's sheet: Bounce (default for its kind in this
- * scene / on / off), Dim light, and the look (Strength, Spread), each blank =
- * the scene's / world's (shown as the placeholder). Fields named after the
- * flags: live, previewed, reverted like the rest.
- */
-export function buildSheetSection(doc, ui) {
-  const f = bounceFlags(doc);
-  const own = readFlag(doc, FLAGS.bounce) ?? {};
-  const look = sceneLook();
-  const name = k => flagField(FLAGS.bounce, k);
-  const kind = kindInForce(doc);
-  const byDefault = kindBounces(kind) ? L("ModeDefaultOn") : L("ModeDefaultOff");
-  // Blank: the scene's / world's look (its value greyed). Values saved under an unticked Customize (before
-  // 0.24.0) show blank; the hidden override field clears that state on the next save.
-  const ownVal = k => (f.override && given(own[k]) ? own[k] : "");
-  const fieldset = document.createElement("fieldset");
-  fieldset.className = "pn-section pn-bounce";
-  fieldset.dataset.pnKey = "pn:bounce";
-  fieldset.innerHTML = `<legend><i class="fa-solid fa-sun pn-icon"></i>${L("Section")}</legend>
-    <input type="hidden" name="${name("override")}" value="true">
-    <div class="pn-grid">
-      ${ui.row(L("On"), L("OnHint"), ui.select(name("mode"), f.mode, [["default", byDefault], ["on", L("ModeOn")], ["off", L("ModeOff")]]))}
-      ${ui.row(L("Dim"), L("DimHint"), `<input type="checkbox" name="${name("dim")}" ${f.dim ? "checked" : ""}>`, { cls: "pn-bounce-dim" })}
-      ${ui.row(L("Strength"), L("StrengthHint"), ui.range(name("strength"), ownVal("strength"), 0, 1, 0.01, "", { placeholder: look.strength }), { cls: "pn-bounce-look" })}
-      ${ui.row(L("Spread"), L("SpreadHint"), ui.range(name("spread"), ownVal("spread"), 0, 1, 0.01, "", { placeholder: look.spread ?? DEFAULT_SPREAD }), { cls: "pn-bounce-look" })}
-    </div>`;
-  const mode = fieldset.querySelector(`[name="${name("mode")}"]`);
-  const sync = () => {
-    const on = mode.value === "on" || (mode.value === "default" && kindBounces(kind));
-    for (const r of fieldset.querySelectorAll(".pn-bounce-dim, .pn-bounce-look")) r.classList.toggle("pn-na", !on);
-  };
-  mode.addEventListener("change", sync);
-  sync();
-  return fieldset;
-}
-
-/** The Bounce part of a scene's config sheet: which kinds bounce here, and the look, each blank = the world's. */
-export function buildSceneSection(scene, ui) {
-  const sc = readFlag(scene, FLAGS.bounce) ?? {};
-  const name = k => flagField(FLAGS.bounce, k);
-  const world = k => worldGet(k);
-  const triState = (key, label, hint) => {
-    const v = sc[key] === true || sc[key] === "on" ? "on" : sc[key] === false || sc[key] === "off" ? "off" : "";
-    const w = world(key) ? L("ModeOn") : L("ModeOff");
-    return ui.row(label, hint, ui.select(name(key), v, [["", `${L("SceneWorld")} (${w})`], ["on", L("ModeOn")], ["off", L("ModeOff")]]));
-  };
-  const look = (key, label, hint, max, step) => ui.row(label, hint, ui.number(name(key), given(sc[key]) ? sc[key] : "", { min: 0, max, step, placeholder: world(key) }));
-  const box = document.createElement("div");
-  box.className = "pn-grid pn-scene-bounce";
-  box.innerHTML = `
-    ${triState("directional", L("Kinds.directional.Name"), L("SceneKindHint"))}
-    ${triState("spot", L("Kinds.spot.Name"), L("SceneKindHint"))}
-    ${triState("point", L("Kinds.point.Name"), L("SceneKindHint"))}
-    ${triState("tokens", L("Tokens.Name"), L("SceneKindHint"))}
-    ${look("strength", L("Strength"), L("SceneLookHint"), 2, 0.05)}
-    ${look("spread", L("Spread"), L("SceneLookHint"), 3, 0.05)}
-`;
-  return box;
-}
 
 /* -------------------------------------------- */
 /*  Lifecycle                                   */

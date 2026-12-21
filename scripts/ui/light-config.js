@@ -51,6 +51,7 @@ import * as spot from "../spot.js";
 import * as directional from "../directional.js";
 import { SOURCE_IGNORED_FIELDS, buildSheetSection as buildSpot } from "./sections/spot.js";
 import { IGNORED_FIELDS, buildSheetSection as buildDirectional } from "./sections/directional.js";
+import { buildSheetSection as buildBounce } from "./sections/bounce.js";
 import * as keys from "../core/light-keys.js";
 import * as gobo from "../gobo.js";
 import { bindGoboPreview, installGoboPreview, setPanelDefault } from "../gobo-preview.js";
@@ -603,7 +604,7 @@ function penumbraSections(app, root, doc) {
   root.querySelector("fieldset.pn-target")?.remove();
   keep("fieldset.pn-directional", kind === "directional", () => buildDirectional(doc, sectionUI));
   keep("fieldset.pn-gobo", kind === "directional" || kind === "spot" || kind === "point", () => gobo.buildSheetSection(doc, sectionUI, kind));
-  keep("fieldset.pn-bounce", ["directional", "spot", "point"].includes(kind) && bounce.isActive(), () => bounce.buildSheetSection(doc, sectionUI));
+  keep("fieldset.pn-bounce", ["directional", "spot", "point"].includes(kind) && bounce.isActive(), () => buildBounce(doc, sectionUI));
   keep("fieldset.pn-soft-shadows", softShadows.isActive() && kind !== "target", () => buildSoftShadows(doc, sectionUI));
   keep(".pn-macro-section", kind !== "target", () => buildMacroSection(doc));
   return out;
