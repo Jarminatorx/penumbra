@@ -25,6 +25,6 @@ tok.animationContexts.clear();
 sp.catchUp(1041);
 check(runs === 3, `the slide ended: its sight at once, where it stopped (${runs})`);
 settings["penumbra.general.quality"] = "1";
-check(quality().sightMs === 166, "Quality 1: 166 ms (6 a second)");
+check(quality().sightMs === 100, "Quality 1: 100 ms (10 a second)");
 console.log(failed ? `${failed} FAILED` : "sight pace checks passed");
 process.exitCode = failed ? 1 : 0;

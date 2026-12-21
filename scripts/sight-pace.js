@@ -2,7 +2,7 @@
  * Sight pace (0.53.14, the user's ask): while a token slides, Foundry works out its sight (and its own light) again
  * on every frame of the slide (Token#_onAnimationUpdate → initializeSources). On a big scene that is most of each
  * frame (3000 walls, unlimited sight: ~15–18 ms each time). Penumbra lets it happen at most every Quality's
- * `sightMs` (33 ms at Quality 5 → 30 a second … 166 ms at Quality 1 → 6 a second), and always once more as soon as
+ * `sightMs` (33 ms at Quality 5 → 30 a second … 100 ms at Quality 1 → 10 a second), and always once more as soon as
  * the slide ends, so a token that has stopped sees exactly where it stands. Only during a slide: every other change
  * (a door, a wall, the token placed) is as Foundry has it.
  */
