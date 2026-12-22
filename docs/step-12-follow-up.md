@@ -116,3 +116,17 @@ The second baseline run is a repeat: its first try could not start Foundry and m
 ## Proposals
 
 27. **Three navigators (Mark's idea, 2026-12-21).** A feature test bed, a design navigator and a test scenes navigator. Left as a proposal.
+
+## From the review before the Code Health pass, 2026-12-22
+
+`docs/architecture.md` holds what the review changed, under Progress, and the design work it leaves, as Part 5. These need your word. Each has my recommendation, and the pass goes on by it unless you say otherwise.
+
+30. **Lights add up and the Brightness curve ride Soft Shadows' shader patch.** `general.lightBlend`, `general.brightnessAt` and Exposure's hook are written into the mask patch, which only Soft Shadows applies. By my reading of the code, both general settings do nothing in a world with Soft Shadows switched off; I have not run it. Recommendation: a patch of their own, so the two settings work whatever Soft Shadows does. It changes shader text, so it needs a render check and a look in Foundry.
+31. **The elevation a lit test uses is a module variable.** `testInsideLight` and `revealEyes` set `lightTest.elevation` and nothing resets it, so a later `contains` on a detection shape reads the elevation of whichever test ran last. Recommendation: pass the elevation to the shape's test and drop the variable. It could change what a stale caller sees, so it wants the Judgment Calls scene.
+32. **A spotlight's icon ignores its motion.** The icon's turn and grab cone come from the document's position and sweep alone, so they stay still while a pendulum, scan or search moves the beam. Should the icon turn with the beam? Recommendation: yes. This is a behaviour note once ruled.
+33. **A directional light's altitude is clamped four ways.** The light uses 45° where none is set; its tooltip shows 0. The clamps are 1 to 89, 1 to 90 and 0 to 90 at different readers. Recommendation: one normaliser, 1 to 89 with 45 as the default, used by every reader.
+34. **Shadow Darkness is the constant 1.** `lightConfig().darkness` is always 1 and still travels through five files, two shaders and the mask service. Recommendation: remove it; the shaders' output is the same at 1, and the render tests check that.
+35. **`simplePlan` and five helpers serve tests alone.** `planByCells` replaced it in 0.51.9. About 90 lines in `core/bounce-simple.js` and `core/bounce-geometry.js`, with nine tests. Recommendation: delete them with their tests.
+36. **Two things with no reader in this repository.** The `spot.visualize` setting (registered, read by nothing; the migration still writes it) and the hook `penumbraInteractionEnd` (called, with no listener here). Does Wall Murals or another of Jar's modules hear the hook? Recommendation: delete both if not.
+37. **Changes to diagnosis you may notice.** `api.softShadows.diagnose(light)` reports the count of walls as `wallCount` and the wall report as `walls`; before, the report overwrote the count. It no longer redraws the light's mask as a side effect. Volumetrics' watch reports a failure once a session where it logged every second.
+38. **A render test is gone.** "Near and far images" in `test/render/gobo.test.js` set the far uniforms by hand to drive a shader branch the module never reached since the 0.53.0 bulb blur. It went with the branch.

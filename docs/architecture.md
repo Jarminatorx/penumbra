@@ -1,6 +1,6 @@
 # Penumbra architecture
 
-Written 2026-12-19 against commit `0ce6936` (module 0.54.0). Part 1 describes the system as it stands. Part 2 lists the constraints any design must meet. Part 3 sets the target design. Part 4 orders the work to reach it.
+Written 2026-12-19 against commit `0ce6936` (module 0.54.0). Part 1 describes the system as it stands. Part 2 lists the constraints any design must meet. Part 3 sets the target design. Part 4 orders the work to reach it. Part 5 holds the design work the Code Health pass carries.
 
 The measurements come from an AST census of `scripts/`, a reading of every rendering feature, the git history, CodeScene, and `NOTES.md` and `HANDOFF.md`. Line numbers refer to that commit.
 
@@ -563,6 +563,17 @@ Recorded 2026-12-20 at `c1422c4`; part 3e added at `836a7a1`; step 7 added 2026-
   - `npm test` passes: 1,977 tests in 73 files. `npm run test:e2e` passes: six tests. One failed at first on every run: the test of the Open tests button met the checks panel of the test before it, which closes over a few frames, and read its title. The clean-up waits for the panel to go (`0242ca5`). The test had passed by timing since it was written.
   - Step 11's open items moved to `docs/step-12-follow-up.md` with step 12's; step 11's item 15 (frame cost on a quiet machine) is settled above and its item 4 (the placement functions) is decided.
 
+- Review before the Code Health pass (2026-12-22, `d92f78d` and the commit after it). One C2 audit of the whole of `scripts/`, read in four parts (Volumetrics and Exposure; the light kinds, gobos and `light/`; Soft Shadows and Bounce; `host/`, `ui/` and the tools). No critical finding.
+  - Layout. The 13 files that stood outside the layers are in the homes this document gave them: `light/brightness-off.js`, `follow.js`, `gobo.js`, `live.js`, `motion.js` and `projection.js`; `light/kinds/spot/index.js`, `light/kinds/directional/index.js` and `light/kinds/point/elevated.js`; `effects/exposure.js`, `effects/volumes/index.js` and `effects/volumes/shader.js`; `host/migration.js`. `shared.js` is deleted and each of its 28 importers names the real module. The dependency rules lose `PLANNED`, their table of planned homes. The snapshots changed by paths alone.
+  - Failures that printed only with Debug on, or nowhere, reach `errorOnce` and `api.status().failures`: a Foundry method missing under five wraps (Soft Shadows' detection, vision and outline, Directional's tooltip), a light left hard for want of edges, layer shaders left unpatched, a failed class swap, a failed create with levels (Spot and Directional), a missing ClipperLib (Bounce, Directional's reach), Follow with no menu, Live with no socket, and Volumetrics' failed sheet read and failed build. Volumetrics clears its failure mark at teardown, so its notice shows again on a later canvas. `liveSwitch` throws for a setting that is not registered. Three test fakes gained the methods Foundry has, and the fakes of `game.settings` hold one object for each setting, as Foundry does.
+  - Dead code. The gobo's far image: `pnGoboFar`, `pnGoboFarOn`, `pnGoboFarK`, their GLSL branch, `goboTexture`, the two-slot bookkeeping, and the test that drove the branch by hand. `pnGoboMean`, which no shader read. Volumetrics' `QUALITY` table. Soft Shadows' `wantReport` and `wallReport` on a light's state: `diagnose()` builds the wall report itself and no longer redraws the mask to get it. `logOnce`. `FEATURES`, `isCollapsed`, the `.pn-target` queries, `draggingTargets`. The `export` keyword on about 60 names with no importer. Parameters no caller gives (`makeShader`'s `q`, `sceneAlpha`'s `strength`, `recordTiming`'s `source`, the mask wraps' `owner`, `addPreviewSwitch`'s `app`).
+  - Defects found and fixed. `diagnose()` in Soft Shadows named the key `walls` twice in one object, so the wall count was lost; the count is `wallCount`. The dependency rules could not see a flag path inside a regular expression, and the light sheet held two; both go through `host/flags.js` and the rule reads regular expressions.
+  - One definition for a fact held twice: `MAX_WALLS` and `KIND` in Volumetrics, `SEE_GAIN` between Bounce's shader and its lit rule, `ALTITUDE_STEP`, `FULL_HEIGHT`, the built-in presets' base. Module state is declared where it lives: Volumetrics' `state`, Bounce's `simpleState`, Soft Shadows' counters and `softVision`. `lightState(source)` makes Soft Shadows' record on a light at its four sites. The Gobo preview takes its rows from one `installGoboPreview` call in the light sheet's `init`.
+  - Comments that described earlier designs are corrected in 30-odd places, and `HANDOFF.md`'s map of the code names the present paths.
+  - `npm test` passes: 2,003 tests in 75 files. `npm run test:e2e` passes: eight tests, one skipped by its flag. Every breach list is empty.
+  - Code Health, regression check over the 23 files most changed. Up: `light/projection.js` 8.13 to 8.79, `effects/bounce/index.js` 7.78 to 8.28, `host/lights.js` 8.02 to 8.48, `light/control-icon.js` 6.54 to 6.93, `ui/light-config.js` 2.39 to 2.48, `light/gobo.js` 2.86 to 2.90, `effects/soft-shadows/mask.js` 4.77 to 4.81, `effects/volumes/index.js` 2.59 to 2.61. Down: `effects/soft-shadows/diagnose.js` 7.55 to 6.93, though `diagnose`'s cyclomatic complexity fell from 64 to 62; the file gained a helper and CodeScene now also marks its overall complexity. `effects/bounce/plan.js` 7.90 to 7.88. The rest are level. Neither drop is acted on: `diagnose` is a target of the pass.
+  - Open questions are in `docs/step-12-follow-up.md`, items 30 to 38. The design findings the audit left standing are Part 5.
+
 The steps of the table are done. Part 3c lands when Wall Profile offers the name it needs. Penumbra, Wall Profile and Slow Doors release together as 2.0.0.
 
 | Part | Work | State |
@@ -620,3 +631,67 @@ To consider later (raised 2026-12-20): Wall Profile as the owner of edge motion 
 **Planned features.** Heightmap integration lands in `host/heights.js`, which exists, and the mask pipeline. Torch links land in `light/follow`. Video gobos land in `light/gobo`. Each is cheaper after steps 3, 6 and 7, so they wait for those steps where the schedule allows.
 
 **Runtime toggling.** Only Volumetrics and Bounce switch without a reload. The feature contract makes live switching possible for the others, and this design does not require it.
+
+## Part 5: The Code Health pass
+
+The restructuring is done and every file sits in its layer. Four files are red: `ui/light-config.js` (2.48), `effects/volumes/index.js` (2.61), `light/gobo.js` (2.90) and `core/soft-geometry.js` (3.54). The lowest yellow files are `light/kinds/spot/index.js` (4.61), `effects/soft-shadows/mask.js` (4.81), `effects/soft-shadows/vision.js` (5.28) and `core/bounce-simple.js` (5.35). The review of 2026-12-22 found that their low scores come from size and from design points a function-by-function tidy would leave standing. The pass takes the design work first, then the long functions that remain.
+
+### Shared helpers first
+
+Each is written once and adopted at every site, so the splits below move less code.
+
+| Helper | Home | Replaces |
+|---|---|---|
+| `pointInPolygon`, `convexHull`, `segDistance`, `circle`, `polygonArea`, Clipper paths (`toPath`, `fromPath`, `offset`) | `core/polygon.js` | Two to five copies each across `core/soft-geometry.js`, `core/bounce-geometry.js`, `core/volume-geometry.js`, `core/spot-geometry.js`, `effects/volumes/index.js`, `light/control-icon.js`, `effects/soft-shadows/detection.js` and `vision.js`, `light/hard-cut.js`, Directional. `segDistance` keeps `core/soft-geometry.js`'s epsilon, which mirrors the GLSL. |
+| `lightSources()` | `host/lights.js` | `canvas?.effects?.lightSources?.values?.() ?? []` at 17 sites in 11 files |
+| `layerShaders(source)` | `host/shader-patch.js` | The walk over a source's layer shaders, written nine times |
+| `gridSize()` | `host/canvas.js` | `dimensions?.size ?? 100` at 18 sites, and `pxPerUnit` rebuilt by hand at three |
+| `rebuildLights(lights, label)` | `host/light-events.js` | Four loops that rebuild lights at a pace (Spot's sweep and re-aim, Motion, Directional's orbit) |
+| `copySortKeys` | `host/gpu.js` | The sort-key list at five sites |
+| One reporter with a once-per-key form and an every-time form | `core/report.js` | About 70 `console.error` and `console.warn` sites that `api.status().failures` cannot see |
+| A missing path reported by `wrapPath` itself, with the caller's sentence on the consequence | `host/wrap.js` | Five ways of reporting a missing method, and six callers that report nothing |
+| `isRunning(id)` | `host/start.js` | The running state held three times: `running` in `host/settings.js`, the status, each part's own `active` |
+| Limits and normalisers beside the defaults | `core/flag-schema.js` | Volumetrics' limits typed in the normaliser and again in the sliders; a directional light's altitude clamped four ways; Motion's defaults repeated |
+
+### Splits
+
+Each file's `index.js` keeps the feature object and the install order, so the snapshots in `test/unit/entry-cases.js` hold. A part takes `host` in `init` and installs through it when its file is split (Spot, Directional, `light/kinds/base.js` and the light sheet still import the services).
+
+**`effects/volumes/`** from `index.js` (1,300 lines). Imports point down this list.
+
+| File | Holds |
+|---|---|
+| `index.js` | The feature, settings, keybinding, `init`, `ready` |
+| `diagnose.js` | `lightReport`, `snapshot`, `diagnose`, the watch |
+| `root.js` | `drawRoot`, `tearDown`, calling a `dispose()` of each file below |
+| `draw.js` | `sync`, `tick`, `renderSoft`, the view rectangle |
+| `build.js` | `lightData`, `spotWalls`, `airStrength`, `changeKey`, `build` |
+| `entries.js` | `makeShader`, `makeEntry`, `destroyEntry`, `setUniforms` |
+| `lights.js` | The lights and their drag stand-ins |
+| `tokens.js` | `tokenCut` and its state; the beam maths moves to `core/volume-geometry.js` |
+| `sight.js` | `sightPolygons`, `renderSight`, the sight mask and its state |
+| `order.js` | `renderOrder`, `stageTree`, `placeAboveTokens` |
+| `sheets.js` | One record for an open sheet (`{ sheet, look, core, previewOff }`) in place of four maps keyed by id; `pollSheets`, `onLightChange` |
+| `config.js` | `volumeOf`, `defaultLook`, the world look with its writers (two UI files write the setting by its key today), the colour readers |
+| `state.js` | The key, `setting`, the log, `state` |
+
+**`light/kinds/spot/`** from `index.js` (1,120 lines): `flags.js` (the flag readers, the beam's settings), `aim.js` (`computeSpot`, the live positions), `shader.js` (the patch, `beamUniforms` as a pure function), `kind.js` (the definition), `reaim.js` (re-aim and sweep), `marker.js`, `placement.js`, `create.js` (create, convert, revert, names), `overlay.js`, `diagnose.js`, `index.js`. `spotUniformValues` is a query that writes the descriptor and the gobo's clocks; the split parts the beam's values from that one writer.
+
+**`light/kinds/`** shared by Spot and Directional: `kindFeature` for the scaffold both repeat (key, logger, `enabled` setting, `active`, the debug hook, the marker hooks), `convertKind` and `revertKind`, `createLights` with its retry without levels, and `lightsWhere` for a kind's placeables. Seventeen blocks are written twice today.
+
+**`light/gobo/`** from `gobo.js` (1,000 lines) and the gobo's two thirds of `projection.js`: `core/gobo-image.js` and `core/gobo-frame.js` (pure), then `config.js`, `textures.js`, `glsl.js`, `motion.js`, `values.js`, `index.js`. `light/projection.js` keeps the projection patch.
+
+**`ui/`** from `light-config.js` (1,280 lines): `form-values.js` (the path and field helpers that three files each define), `sheet-session.js` (live editing), `sheet-layout.js`, `light-type.js`, `light-snap.js`, `light-nudge.js`, `settings-window.js`; `light-config.js` keeps `onRender`, `init` and the feature. `tab-nav.js` gains one `ensureTab` for the Volumetrics and Gobo tabs, which inject themselves with the same code today.
+
+**`host/lights.js`** holds six concerns. Light names, the Visualize set and the radius stash move to `light/`; the file keeps what it says of a source.
+
+### Soft Shadows and Bounce
+
+Both are split already, and their imports run one way. What stands:
+
+- Soft Shadows keeps its own copy of the settings-window preview (`config.js`) beside `host/settings.js`, and the light sheet's snapping keeps a third. One preview serves all three; this joins the live-preview work (follow-up item 16).
+- Four raw timers in Soft Shadows (`detection.js`, `mask.js`, `config.js`, `overlays.js`) run outside `host/schedule.js`, so a throw in one is not reported and its time is not measured.
+- A light's record (`source[KEY]`) has 33 fields written by six files. `lightState` now makes it; its fields want declaring by owner (mask, shapes, timing) once detection moves onto the mask.
+- `ui/sections/soft-shadows.js` writes the effect's `sheetPreview` map; the effect should offer one `previewSheet(doc, values)`.
+- Bounce: `simpleState.instant` carries an argument through the plan's state, and a plan that bails leaves it set for the next one; `setPlanner` exists because `emitters.js` schedules, which a return value removes; both features keep an `active` flag that `defineFeature` already tracks. The name Simple survives in every Bounce name though it is the only method.
+- An effect names a kind in three places in Soft Shadows (`overlays.js` reads the spot flag's target, `config.js`); a descriptor field would carry it.
