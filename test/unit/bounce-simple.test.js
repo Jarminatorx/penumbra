@@ -1,7 +1,7 @@
 // scripts/core/bounce/simple.js and bounce-mesh.js (Bounce's Simple method)
 import { createRequire } from "node:module";
 import { beforeAll, describe, expect, test } from "vitest";
-import { simpleAreas, simpleLift, SIMPLE, simpleGrid, nearness, nearAtlas, planByCells, litCells, areaCells, withinMap, tintLift, doorOpenness, doorGlows, areaAt, DOOR, strengthCurve, spreadCurve, DEFAULT_SPREAD, REACH } from "../../scripts/core/bounce/simple.js";
+import { simpleAreas, simpleLift, SIMPLE, simpleGrid, nearness, halving, nearAtlas, planByCells, litCells, areaCells, withinMap, tintLift, doorOpenness, doorGlows, areaAt, DOOR, strengthCurve, spreadCurve, DEFAULT_SPREAD, REACH } from "../../scripts/core/bounce/simple.js";
 import { circle, polygonArea } from "../../scripts/core/polygon.js";
 const circlePoly = (x, y, r) => circle(x, y, r, SIMPLE.circleSides);
 import { simpleBuffers, easeLifts, grownPolys, SEE_GROW } from "../../scripts/core/bounce/mesh.js";
@@ -159,7 +159,7 @@ describe("reach (0.51.2)", () => {
   let n, nearLit, beside, round, below;
   beforeAll(() => {
     const grid = simpleGrid({ rect: r2, walls: [seg(300, 0, 300, 800)], g: 100 });
-    n = nearness(grid, [[0, 0, 200, 0, 200, 1000, 0, 1000]], 400);
+    n = nearness(grid, litCells(grid, [[0, 0, 200, 0, 200, 1000, 0, 1000]]), halving(grid, 400));
     nearLit = n.at(100, 100); beside = n.at(250, 100); round = n.at(350, 100); below = n.at(350, 900);
   });
   test("lit ground and beside it: near", () => {
@@ -181,8 +181,8 @@ describe("nearness maps and atlas", () => {
   let grid, a, b2;
   beforeAll(() => {
     grid = simpleGrid({ rect: r2, walls: [], g: 100 });
-    a = nearness(grid, [[0, 0, 100, 0, 100, 100, 0, 100]], 200, null, 400);
-    b2 = nearness(grid, [[900, 900, 1000, 900, 1000, 1000, 900, 1000]], 200);
+    a = nearness(grid, litCells(grid, [[0, 0, 100, 0, 100, 100, 0, 100]]), halving(grid, 200), { maxDist: 400 });
+    b2 = nearness(grid, litCells(grid, [[900, 900, 1000, 900, 1000, 1000, 900, 1000]]), halving(grid, 200));
   });
   test("cut off past maxDist, not otherwise", () => {
     expect(a.at(50, 50)).toBeGreaterThan(0.9);
@@ -215,7 +215,7 @@ describe("Shadow Tint (0.52.0)", () => {
     const ar = simpleAreas({ rect: r2, walls: wall, Clipper });
     const grid = simpleGrid({ rect: r2, walls: wall, g: 100 });
     const ids = areaCells(grid, ar);
-    m = withinMap(grid, 150, 150, 400, ids);
+    m = withinMap(grid, { x: 150, y: 150, r: 400 }, ids);
   });
   test("within its radius, soft at the edge", () => {
     expect(m.at(150, 150)).toBe(1);
@@ -319,7 +319,7 @@ describe("big scene", () => {
     areaMs = performance.now() - t0;
     t0 = performance.now();
     const bigGrid = simpleGrid({ rect: bigRect, walls: big, g: 100 });
-    nearness(bigGrid, [[0, 0, 2800, 0, 2800, 1400, 0, 1400]], 400);
+    nearness(bigGrid, litCells(bigGrid, [[0, 0, 2800, 0, 2800, 1400, 0, 1400]]), halving(bigGrid, 400));
     nearMs = performance.now() - t0;
 
     t = {}; let t1 = performance.now();
@@ -331,7 +331,7 @@ describe("big scene", () => {
     t1 = performance.now();
     for (const [k, l] of lights.entries()) {
       const litC = litCells(bigGridC, l);
-      nearness(bigGridC, null, 400, bigIds, 3200, litC);
+      nearness(bigGridC, litC, halving(bigGridC, 400), { areas: bigIds, maxDist: 3200 });
       for (const p of planByCells({ grid: bigGridC, ids: bigIds, areas: bigAreas, litC })) entries.push({ polys: p.polys, lift: 0.2, tint: [1, 1, 1], near: 1, tile: k });
     }
     t.lights = performance.now() - t1;
@@ -361,7 +361,7 @@ describe("0.52.1: a lamp's Shadow Tint is round", () => {
     const rect = { x: 0, y: 0, width: 4000, height: 4000 };
     const grid = simpleGrid({ rect, walls: [], g: 100 });
     const ids = new Uint16Array(grid.w * grid.h).fill(1);
-    const m = withinMap(grid, 2000, 2000, 1000, ids, litCells(grid, [[0, 0, 4000, 0, 4000, 4000, 0, 4000]]));
+    const m = withinMap(grid, { x: 2000, y: 2000, r: 1000 }, ids, { litC: litCells(grid, [[0, 0, 4000, 0, 4000, 4000, 0, 4000]]) });
     const at = (dx, dy) => m.data[(Math.floor((2000 + dy) / grid.cell) * grid.w + Math.floor((2000 + dx) / grid.cell)) * 4];
     const edge = a => { for (let d = 0; d < 1500; d += 10) if (at(Math.cos(a) * d, Math.sin(a) * d) < 128) return d; };
     const es = [0, 0.39, 0.785, 1.18].map(edge);
@@ -380,13 +380,13 @@ describe("0.52.2: a spotlight's tint only in its pool", () => {
   test("spotlight tint: only in the pool", () => {
     const mask = new Float32Array(grid.w * grid.h);
     for (let q = 0; q < mask.length; q++) mask[q] = (q % grid.w) * grid.cell > 2000 ? 1 : 0;
-    const m = withinMap(grid, 2000, 2000, 1000, ids, null, mask);
+    const m = withinMap(grid, { x: 2000, y: 2000, r: 1000 }, ids, { mask });
     const at = (x, y) => m.data[(Math.floor(y / grid.cell) * grid.w + Math.floor(x / grid.cell)) * 4];
     expect(at(1500, 2000), "outside the pool").toBe(0);
     expect(at(2500, 2000), "in the pool").toBe(255);
   });
   test("a small lamp's tint fades over cells, not one step", () => {
-    const small = withinMap(grid, 2000, 2000, 200, ids);
+    const small = withinMap(grid, { x: 2000, y: 2000, r: 200 }, ids);
     const vals = [0, 50, 100, 150, 200].map(d => small.data[(Math.floor(2000 / grid.cell) * grid.w + Math.floor((2000 + d) / grid.cell)) * 4]);
     expect(vals.filter(v => v > 0 && v < 255).length).toBeGreaterThanOrEqual(1);
     expect(vals[0]).toBe(255);
@@ -442,7 +442,7 @@ describe("outdoors", () => {
     const grid = simpleGrid({ rect: open, walls: [wall], g: 100 });
     const ids = areaCells(grid, ground), litC = litCells(grid, lit);
     lifts = planByCells({ grid, ids, areas: ground, litC }).map(p => simpleLift(p.share, strengthCurve(0.5), 1));
-    near = nearness(grid, null, REACH.half * 100 * spreadCurve(DEFAULT_SPREAD), ids, Infinity, litC);
+    near = nearness(grid, litC, halving(grid, REACH.half * 100 * spreadCurve(DEFAULT_SPREAD)), { areas: ids });
   });
   test("the wall's shadow lies in the same area as the lit ground", () => {
     expect(ground).toHaveLength(1);

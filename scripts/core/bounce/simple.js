@@ -2,7 +2,9 @@
 // and doorway. Lift = Strength × Brightness × SIMPLE.gain × share ^ exp, capped.
 
 import * as geo from "./geometry.js";
-import { circle } from "../polygon.js";
+import { cellX, cellY, insideGrid } from "./grid-cells.js";
+import { walkDistances } from "./reach-walk.js";
+import { circle, cross } from "../polygon.js";
 
 export const SIMPLE = {
   gain: 0.5,        // lift at Strength 1, Brightness 0.5, an area fully lit
@@ -35,13 +37,15 @@ const bboxOf = flat => {
 export function simpleAreas({ rect, walls, Clipper }) {
   const box = [rect.x, rect.y, rect.x + rect.width, rect.y, rect.x + rect.width, rect.y + rect.height, rect.x, rect.y + rect.height];
   const cuts = geo.wallCuts(walls ?? [], SIMPLE.cutWidth, SIMPLE.extend);
-  const out = cuts.length ? geo.clip("difference", [box], cuts, Clipper, { clipFill: "nonzero" }) : [box];
+  const out = cuts.length ? geo.cutAway([box], cuts, Clipper) : [box];
   return geo.pieces(out).filter(p => p.area > 1).map(p => ({ ...p, bbox: bboxOf(p.outer), polys: [p.outer, ...p.holes] }));
 }
 
+const outsideBox = (bbox, x, y) => x < bbox[0] || x > bbox[2] || y < bbox[1] || y > bbox[3];
+
 export function areaAt(areas, x, y) {
   for (const a of areas) {
-    if (x < a.bbox[0] || x > a.bbox[2] || y < a.bbox[1] || y > a.bbox[3]) continue;
+    if (outsideBox(a.bbox, x, y)) continue;
     if (geo.pointInPolygons(a.polys, x, y)) return a;
   }
   return null;
@@ -62,30 +66,35 @@ export const REACH = { half: 4, maxCells: 65536 };
 // How far (cells) from a cell's middle its wall line is kept (a point blends cells up to 1.5 away, 2 in the fallback).
 export const LINE_REACH = 2;
 
-function segmentsCross(ax, ay, bx, by, s) {
-  const d1 = (s.bx - s.ax) * (ay - s.ay) - (s.by - s.ay) * (ax - s.ax), d2 = (s.bx - s.ax) * (by - s.ay) - (s.by - s.ay) * (bx - s.ax);
-  if ((d1 > 0) === (d2 > 0) && d1 !== 0 && d2 !== 0) return false;
-  const d3 = (bx - ax) * (s.ay - ay) - (by - ay) * (s.ax - ax), d4 = (bx - ax) * (s.by - ay) - (by - ay) * (s.bx - ax);
-  return !((d3 > 0) === (d4 > 0) && d3 !== 0 && d4 !== 0);
+// Both strictly on one side of a line: a point on the line is on neither, so a touch counts as a crossing.
+const sameSide = (d1, d2) => (d1 > 0) === (d2 > 0) && d1 !== 0 && d2 !== 0;
+
+// A test for one wall: whether the line from (ax, ay) to (bx, by) crosses it.
+function wallCrossing(s) {
+  const ex = s.bx - s.ax, ey = s.by - s.ay;
+  return (ax, ay, bx, by) => {
+    if (sameSide(cross(ex, ey, ax - s.ax, ay - s.ay), cross(ex, ey, bx - s.ax, by - s.ay))) return false;
+    const lx = bx - ax, ly = by - ay;
+    return !sameSide(cross(lx, ly, s.ax - ax, s.ay - ay), cross(lx, ly, s.bx - ax, s.by - ay));
+  };
 }
 
-const cellX = (grid, i) => grid.rect.x + (i + 0.5) * grid.cell;
-const cellY = (grid, j) => grid.rect.y + (j + 0.5) * grid.cell;
+const outsideHalfTurn = (nx, ny) => ny < 0 || (ny === 0 && nx < 0);
 
 // A wall line's normal, pointing into the half turn [0, π), as one of 63 angles. The offset is measured along that
 // stored normal, so the shader's sides agree.
 function storedNormal(ux, uy) {
   let nx = -uy, ny = ux;
-  if (ny < 0 || (ny === 0 && nx < 0)) { nx = -nx; ny = -ny; }
+  if (outsideHalfTurn(nx, ny)) { nx = -nx; ny = -ny; }
   const ang = Math.round(Math.atan2(ny, nx) / Math.PI * 63) % 63;
   return { ang, nx: Math.cos(ang / 63 * Math.PI), ny: Math.sin(ang / 63 * Math.PI) };
 }
 
 // Marks the wall between a cell and its right and lower neighbours where the wall crosses between their middles.
-function markBlocked(grid, s, i, j) {
+function markBlocked(grid, crossesWall, i, j) {
   const c = j * grid.w + i, x = cellX(grid, i), y = cellY(grid, j);
-  if (i + 1 < grid.w && segmentsCross(x, y, cellX(grid, i + 1), y, s)) grid.right[c] = 1;
-  if (j + 1 < grid.h && segmentsCross(x, y, x, cellY(grid, j + 1), s)) grid.down[c] = 1;
+  if (i + 1 < grid.w && crossesWall(x, y, cellX(grid, i + 1), y)) grid.right[c] = 1;
+  if (j + 1 < grid.h && crossesWall(x, y, x, cellY(grid, j + 1))) grid.down[c] = 1;
 }
 
 // Keeps this wall's line for a cell when it is the nearest so far and passes within LINE_REACH cells of its middle.
@@ -106,8 +115,7 @@ function noteLine(grid, line, i, j) {
 function eachCellNear(grid, ci, cj, visit) {
   for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
     const i = ci + di, j = cj + dj;
-    if (i < 0 || j < 0 || i >= grid.w || j >= grid.h) continue;
-    visit(i, j, Math.abs(di) <= 1 && Math.abs(dj) <= 1);
+    if (insideGrid(grid, i, j)) visit(i, j, Math.abs(di) <= 1 && Math.abs(dj) <= 1);
   }
 }
 
@@ -116,11 +124,11 @@ function fileWall(grid, s) {
   const len = Math.hypot(s.bx - s.ax, s.by - s.ay), steps = Math.max(1, Math.ceil(len / (cell / 2)));
   if (!(len > 0)) return;
   const ux = (s.bx - s.ax) / len, uy = (s.by - s.ay) / len;
-  const line = { s, len, ux, uy, ...storedNormal(ux, uy) };
+  const line = { s, len, ux, uy, ...storedNormal(ux, uy) }, crossesWall = wallCrossing(s);
   const seen = new Set(), lined = new Set();
   const visit = (i, j, touching) => {
     const c = j * w + i;
-    if (touching && !seen.has(c)) { seen.add(c); markBlocked(grid, s, i, j); }
+    if (touching && !seen.has(c)) { seen.add(c); markBlocked(grid, crossesWall, i, j); }
     if (lined.has(c)) return;
     lined.add(c);
     noteLine(grid, line, i, j);
@@ -184,74 +192,46 @@ export function litCells(grid, polys) {
   return out;
 }
 
-// How near lit ground each cell is, around walls: 0.5 ^ (distance ÷ half) from the cells the lights land on (8
-// neighbours, never across a wall). Returns { data: Uint8Array RGBA (R), w, h, at(x, y) }.
-export function nearness(grid, lit, half, areas = null, maxDist = Infinity, litC = null, valueOf = null, seed = null) {
-  const { w, h, right, down, cell, rect } = grid, n = w * h;
-  const dist = new Float32Array(n).fill(Infinity);
-  const src = litC ?? litCells(grid, lit);
-  // Dijkstra (binary heap of cells).
-  let heap = new Int32Array(n * 2 + 16), key = new Float32Array(n * 2 + 16);
-  let size = 0;
-  const push = (c, d) => {
-    if (size >= heap.length) { const h2 = new Int32Array(heap.length * 2), k2 = new Float32Array(heap.length * 2); h2.set(heap); k2.set(key); heap = h2; key = k2; }
-    let i = size++; heap[i] = c; key[i] = d;
-    while (i > 0) { const p = (i - 1) >> 1; if (key[p] <= key[i]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; [key[p], key[i]] = [key[i], key[p]]; i = p; }
-  };
-  const pop = () => {
-    const c = heap[0], d = key[0];
-    size--; heap[0] = heap[size]; key[0] = key[size];
-    let i = 0;
-    for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < size && key[l] < key[m]) m = l; if (r < size && key[r] < key[m]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; [key[m], key[i]] = [key[i], key[m]]; i = m; }
-    return [c, d];
-  };
-  // `seed` gives each source cell a starting distance in cells (a lamp's straight-line distance where it sees), else 0.
-  for (let c = 0; c < n; c++) if (src[c]) { const d0 = seed ? seed[c] : 0; dist[c] = d0; push(c, d0); }
-  const open = (c, di, dj) => {
-    // Orthogonal steps need no wall between; a diagonal needs one of its two L paths clear.
-    const ok = (a, ddi, ddj) => {
-      if (ddi === 1) return !right[a];
-      if (ddi === -1) return (a % w) > 0 && !right[a - 1];
-      if (ddj === 1) return !down[a];
-      return a >= w && !down[a - w];
-    };
-    if (!di || !dj) return ok(c, di, dj);
-    const viaX = ok(c, di, 0) && ok(c + di, 0, dj), viaY = ok(c, 0, dj) && ok(c + dj * w, di, 0);
-    return viaX || viaY;
-  };
-  const D = Math.SQRT2;
-  while (size > 0) {
-    const [c, d] = pop();
-    if (d > dist[c]) continue;
-    // Past maxDist (px) it's as good as nothing: stop there (a lamp's map stays local and cheap).
-    if (d * cell > maxDist) continue;
-    const i = c % w, j = (c - i) / w;
-    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
-      if (!di && !dj) continue;
-      const ni = i + di, nj = j + dj;
-      if (ni < 0 || nj < 0 || ni >= w || nj >= h) continue;
-      if (!open(c, di, dj)) continue;
-      const nc = nj * w + ni, nd = d + (di && dj ? D : 1);
-      if (nd < dist[nc]) { dist[nc] = nd; push(nc, nd); }
-    }
-  }
-  const data = new Uint8Array(n * 4), halfCells = Math.max(1e-3, half / cell);
-  // `areas` is the areas (their cells worked out here) or their cells already (areaCells).
-  const ids = !areas ? null : areas instanceof Uint16Array ? areas : areaCells(grid, areas);
-  for (let c = 0; c < n; c++) {
-    // valueOf(distance px) → 0–1; else halving every `half`.
-    const v = !Number.isFinite(dist[c]) ? 0 : valueOf ? valueOf(dist[c] * cell) : Math.pow(0.5, dist[c] / halfCells);
-    data[c * 4] = Math.round(v * 255); data[c * 4 + 3] = grid.lineOff ? grid.lineOff[c] : 255;
-    // G: walls on the cell's right (64) and lower (128) sides plus its wall line's angle; B: its area (1–255, 0 none); A:
-    // the line's offset. Upload the texture as is (alphaMode NPM), or the browser scales R, G, B by A.
-    data[c * 4 + 1] = (right[c] ? 64 : 0) + (down[c] ? 128 : 0) + (grid.lineAng ? grid.lineAng[c] : 63);
-    if (ids) data[c * 4 + 2] = ids[c] ? ((ids[c] - 1) % 255) + 1 : 0;
-  }
+// A reach that halves every `half` px: 0.5 ^ (distance ÷ half).
+export function halving(grid, half) {
+  const halfCells = Math.max(1e-3, half / grid.cell);
+  return cells => Math.pow(0.5, cells / halfCells);
+}
+
+// How near its start cells (litCells) each cell is, around walls (8 neighbours, never across a wall). `reach` turns
+// the distance in cells into 0–1. Returns { data: Uint8Array RGBA (R), w, h, at(x, y) }.
+export function nearness(grid, start, reach, { areas = null, maxDist = Infinity, seed = null } = {}) {
+  const { w, h, cell, rect } = grid;
+  const dist = walkDistances(grid, start, seed, maxDist);
+  const data = reachTile(grid, dist, reach, areaIds(grid, areas));
   const at = (x, y) => {
     const i = Math.min(w - 1, Math.max(0, Math.floor((x - rect.x) / cell))), j = Math.min(h - 1, Math.max(0, Math.floor((y - rect.y) / cell)));
     return data[(j * w + i) * 4] / 255;
   };
   return { data, w, h, at };
+}
+
+// `areas` is the areas (their cells worked out here) or their cells already (areaCells).
+function areaIds(grid, areas) {
+  if (!areas) return null;
+  return areas instanceof Uint16Array ? areas : areaCells(grid, areas);
+}
+
+const wallBits = (grid, c) => (grid.right[c] ? 64 : 0) + (grid.down[c] ? 128 : 0) + (grid.lineAng ? grid.lineAng[c] : 63);
+
+// A reach-map tile (RGBA). R: the reach; G: walls on the cell's right (64) and lower (128) sides plus its wall line's
+// angle; B: its area (1–255, 0 none); A: the line's offset. Upload the texture as is (alphaMode NPM), or the browser
+// scales R, G, B by A.
+function reachTile(grid, dist, reach, ids) {
+  const n = grid.w * grid.h, data = new Uint8Array(n * 4);
+  for (let c = 0; c < n; c++) {
+    const v = Number.isFinite(dist[c]) ? reach(dist[c]) : 0;
+    data[c * 4] = Math.round(v * 255);
+    data[c * 4 + 1] = wallBits(grid, c);
+    data[c * 4 + 3] = grid.lineOff ? grid.lineOff[c] : 255;
+    if (ids) data[c * 4 + 2] = ids[c] ? ((ids[c] - 1) % 255) + 1 : 0;
+  }
+  return data;
 }
 
 // Each light's reach map in one texture: grid-sized tiles side by side, rows of `cols`. Each lift reads its own
@@ -280,8 +260,7 @@ export function areaCells(grid, areas) {
 // One light's lifts from the grid: its lit cells counted per area over the area's cells (a lamp: those in range).
 // Cutting at walls takes over a second per plan with 3000 walls. Areas smaller than a cell get none.
 export function planByCells({ grid, ids, areas, litC, circle = null }) {
-  const n = areas.length, lit = new Float64Array(n + 1);
-  for (let c = 0; c < grid.w * grid.h; c++) if (litC[c] && ids[c]) lit[ids[c]]++;
+  const n = areas.length, lit = litCellsPerArea(grid, ids, n, litC);
   const total = circle ? cellsInRange(grid, ids, n, circle) : cellsPerArea(grid, ids, n);
   const out = [];
   for (let id = 1; id <= n; id++) {
@@ -291,6 +270,12 @@ export function planByCells({ grid, ids, areas, litC, circle = null }) {
     out.push({ polys: areas[id - 1].polys, share, area: areas[id - 1] });
   }
   return out;
+}
+
+function litCellsPerArea(grid, ids, n, litC) {
+  const lit = new Float64Array(n + 1);
+  for (let c = 0; c < grid.w * grid.h; c++) if (litC[c] && ids[c]) lit[ids[c]]++;
+  return lit;
 }
 
 function cellsPerArea(grid, ids, n) {
@@ -315,7 +300,7 @@ function cellsInRange({ w, h, cell, rect }, ids, n, circle) {
 
 // Lit cells start at their straight-line distance, so the edge is round; an 8-way walk alone makes an octagon.
 // Adds the lit cells to `src`.
-function straightSeed(grid, x, y, litC, src) {
+function straightSeed(grid, { x, y }, litC, src) {
   const n = grid.w * grid.h, seed = new Float32Array(n);
   const c = grid.cell, ox = (x - grid.rect.x) / c - 0.5, oy = (y - grid.rect.y) / c - 0.5;
   for (let q = 0; q < n; q++) {
@@ -326,21 +311,36 @@ function straightSeed(grid, x, y, litC, src) {
   return seed;
 }
 
-// Within a radius of a point, measured round walls: { data (a reach-map tile), at, areas: Set of area ids reached }.
-export function withinMap(grid, x, y, r, ids, litC = null, mask = null) {
-  const n = grid.w * grid.h, src = new Uint8Array(n);
+function cellUnder(grid, { x, y }) {
+  const src = new Uint8Array(grid.w * grid.h);
   const i = Math.floor((x - grid.rect.x) / grid.cell), j = Math.floor((y - grid.rect.y) / grid.cell);
-  if (i >= 0 && j >= 0 && i < grid.w && j < grid.h) src[j * grid.w + i] = 1;
-  const seed = litC ? straightSeed(grid, x, y, litC, src) : null;
-  // The edge fades over the last 15% of the radius and at least 2 cells, which hides the cells' steps.
-  const fw = Math.min(r, Math.max(0.15 * r, 2 * grid.cell)), f0 = r - fw;
-  const k = d => { const t = Math.min(1, Math.max(0, (d - f0) / fw)); return 1 - t * t * (3 - 2 * t); };
-  const m = nearness(grid, null, 1, ids, r + grid.cell, src, k, seed);
-  // mask (a spotlight): 0–1 per cell, how much of it is in the beam's pool.
-  if (mask) for (let q = 0; q < n; q++) m.data[q * 4] = Math.round(m.data[q * 4] * mask[q]);
+  if (insideGrid(grid, i, j)) src[j * grid.w + i] = 1;
+  return src;
+}
+
+// A reach that is full out to the radius `r` (px). The edge fades over the last 15% of the radius and at least 2
+// cells, which hides the cells' steps.
+function edgeFade(r, cell) {
+  const fw = Math.min(r, Math.max(0.15 * r, 2 * cell)), f0 = r - fw;
+  return cells => { const t = Math.min(1, Math.max(0, (cells * cell - f0) / fw)); return 1 - t * t * (3 - 2 * t); };
+}
+
+function areasReached(data, ids) {
   const reached = new Set();
-  for (let q = 0; q < n; q++) if (m.data[q * 4] > 0 && ids?.[q]) reached.add(ids[q]);
-  m.areas = reached;
+  if (!ids) return reached;
+  for (let q = 0; q < data.length / 4; q++) if (data[q * 4] > 0 && ids[q]) reached.add(ids[q]);
+  return reached;
+}
+
+// Within radius `r` of the point `at` { x, y, r }, measured round walls: { data (a reach-map tile), at, areas: Set of
+// area ids reached }. `litC` (a lamp's lit cells) joins the start; `mask` (a spotlight) is 0–1 per cell, how much of
+// it is in the beam's pool.
+export function withinMap(grid, at, ids, { litC = null, mask = null } = {}) {
+  const src = cellUnder(grid, at);
+  const seed = litC ? straightSeed(grid, at, litC, src) : null;
+  const m = nearness(grid, src, edgeFade(at.r, grid.cell), { areas: ids, maxDist: at.r + grid.cell, seed });
+  if (mask) for (let q = 0; q < grid.w * grid.h; q++) m.data[q * 4] = Math.round(m.data[q * 4] * mask[q]);
+  m.areas = areasReached(m.data, ids);
   return m;
 }
 
@@ -385,15 +385,21 @@ export function doorGlows({ areas, doors, liftAt, Clipper, g, spread = 1 }) {
   const out = [];
   for (const d of doors) {
     const way = doorway(areas, d);
-    if (!way) continue;
-    const reach = Math.min(DOOR.maxReach * g, Math.max(DOOR.minReach * g, way.len * DOOR.widthReach));
-    for (const [from, to, side] of [[way.A, way.B, -1], [way.B, way.A, 1]]) {
-      const glow = glowThrough(d, way, { from, to, side }, { liftAt, Clipper, reach, spread });
-      if (glow) out.push(glow);
-    }
+    if (way) out.push(...glowsBothWays(d, way, { liftAt, Clipper, g, spread }));
   }
   return out;
 }
+
+function glowsBothWays(d, way, { liftAt, Clipper, g, spread }) {
+  const reach = Math.min(DOOR.maxReach * g, Math.max(DOOR.minReach * g, way.len * DOOR.widthReach));
+  const glowSettings = { liftAt, Clipper, reach, spread };
+  return [
+    glowThrough(d, way, { from: way.A, to: way.B, side: -1 }, glowSettings),
+    glowThrough(d, way, { from: way.B, to: way.A, side: 1 }, glowSettings)
+  ].filter(Boolean);
+}
+
+const joinsDifferentAreas = (A, B) => Boolean(A && B) && A !== B;
 
 // An open door's middle, normal, width and the two different areas it joins, or null.
 function doorway(areas, d) {
@@ -402,7 +408,7 @@ function doorway(areas, d) {
   if (!(len > 1)) return null;
   const nx = -(d.by - d.ay) / len, ny = (d.bx - d.ax) / len, off = SIMPLE.cutWidth;
   const A = areaAt(areas, mx + nx * off, my + ny * off), B = areaAt(areas, mx - nx * off, my - ny * off);
-  if (!A || !B || A === B) return null;
+  if (!joinsDifferentAreas(A, B)) return null;
   return { mx, my, nx, ny, len, A, B };
 }
 

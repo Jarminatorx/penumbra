@@ -1,5 +1,5 @@
 import * as geo from "../../core/bounce/geometry.js";
-import { SIMPLE, REACH, areaCells, doorGlows, doorOpenness, litCells, nearness, planByCells, simpleAreas, simpleGrid, simpleLift, strengthCurve, withinMap } from "../../core/bounce/simple.js";
+import { SIMPLE, REACH, areaCells, doorGlows, doorOpenness, halving, litCells, nearness, planByCells, simpleAreas, simpleGrid, simpleLift, strengthCurve, withinMap } from "../../core/bounce/simple.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { errorOnce } from "../../core/report.js";
 import { HEIGHT_EPS, spanCover } from "../../core/span-cover.js";
@@ -59,7 +59,7 @@ function planLight(e, plan) {
   tm.lit += performance.now() - tk; tk = performance.now();
   // This light's own reach map, at its Spread, out to 8 halvings, where the lift is as good as nothing.
   const half = REACH.half * g * spreadOf(cfg);
-  const nearMap = nearness(simpleState.grid, null, half, simpleState.ids, 8 * half, litC);
+  const nearMap = nearness(simpleState.grid, litC, halving(simpleState.grid, half), { areas: simpleState.ids, maxDist: 8 * half });
   simpleState.nearMaps.set(e.key, nearMap);
   tm.near += performance.now() - tk; tk = performance.now();
   const lifts = planByCells({ grid: simpleState.grid, ids: simpleState.ids, areas, litC, circle });
@@ -93,7 +93,7 @@ function tintLight(e, plan) {
   const litC = plan.lampLit.has(e.key) ? plan.lampLit.get(e.key) : lampLitCells(simpleState.grid, e.source);
   // A spotlight tints only its beam's pool: its range covers the whole map.
   const mask = describeLight(e.source).pool ? poolMask(simpleState.grid, e.source, d.x, d.y, r) : null;
-  const m = withinMap(simpleState.grid, d.x, d.y, r, simpleState.ids, litC, mask);
+  const m = withinMap(simpleState.grid, { x: d.x, y: d.y, r }, simpleState.ids, { litC, mask });
   simpleState.nearMaps.set(`tint.${e.key}`, m);
   return [...m.areas].filter(id => areas[id - 1])
     .map(id => ({ ...tintEntry(e, areas[id - 1], id - 1, g), near: 1, nearMap: m, share: 0 }));

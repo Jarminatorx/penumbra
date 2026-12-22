@@ -9,24 +9,41 @@ export function pointInPolygons(polys, x, y) {
   return inside;
 }
 
-// A Clipper boolean ("intersection", "difference", "union") of two sets of flat polygons. Outlines keep their given
-// orientation, so a set from Clipper keeps its holes. Returns outer rings and holes, for even-odd use.
-export function clip(op, subjects, clips, Clipper, { clipFill = "evenodd" } = {}) {
+const clipperPaths = polys => (polys ?? []).filter(f => f?.length >= 6).map(toPath);
+
+// Shapes filled non-zero are simple outlines: wind them all the same way, so overlaps add up.
+const woundAlike = (paths, Clipper) => paths.map(p => positive(p, Clipper));
+
+const clipTypeOf = (op, Clipper) => ({
+  intersection: Clipper.ClipType.ctIntersection, difference: Clipper.ClipType.ctDifference, union: Clipper.ClipType.ctUnion
+})[op];
+
+const fillTypeOf = (nonZero, Clipper) => (nonZero ? Clipper.PolyFillType.pftNonZero : Clipper.PolyFillType.pftEvenOdd);
+
+function clipPaths({ op, subjects, clips, clipNonZero }, Clipper) {
   if (!Clipper) return [];
-  const types = { intersection: Clipper.ClipType.ctIntersection, difference: Clipper.ClipType.ctDifference, union: Clipper.ClipType.ctUnion };
-  const c = new Clipper.Clipper();
-  const EO = Clipper.PolyFillType.pftEvenOdd, NZ = Clipper.PolyFillType.pftNonZero;
-  // Shapes filled non-zero are simple outlines: wind them all the same way, so overlaps add up.
-  const orient = p => positive(p, Clipper);
-  const subs = (subjects ?? []).filter(f => f?.length >= 6).map(toPath).map(p => (op === "union" ? orient(p) : p));
-  const cls = (clips ?? []).filter(f => f?.length >= 6).map(toPath).map(p => (clipFill === "nonzero" ? orient(p) : p));
+  const union = op === "union";
+  const subs = union ? woundAlike(clipperPaths(subjects), Clipper) : clipperPaths(subjects);
+  const cls = clipNonZero ? woundAlike(clipperPaths(clips), Clipper) : clipperPaths(clips);
   if (!subs.length) return [];
+  const c = new Clipper.Clipper();
   c.AddPaths(subs, Clipper.PolyType.ptSubject, true);
   if (cls.length) c.AddPaths(cls, Clipper.PolyType.ptClip, true);
   const sol = new Clipper.Paths();
   // Union: overlapping shapes merge (non-zero). Otherwise outer rings and holes (even-odd).
-  c.Execute(types[op], sol, op === "union" ? NZ : EO, op === "union" || clipFill === "nonzero" ? NZ : EO);
+  c.Execute(clipTypeOf(op, Clipper), sol, fillTypeOf(union, Clipper), fillTypeOf(union || clipNonZero, Clipper));
   return sol.map(fromPath).filter(f => f.length >= 6);
+}
+
+// A Clipper boolean ("intersection", "difference", "union") of two sets of flat polygons. Outlines keep their given
+// orientation, so a set from Clipper keeps its holes. Returns outer rings and holes, for even-odd use.
+export function clip(op, subjects, clips, Clipper) {
+  return clipPaths({ op, subjects, clips, clipNonZero: false }, Clipper);
+}
+
+// The subjects less every cut. The cuts are simple outlines that may overlap, so they fill non-zero.
+export function cutAway(subjects, cuts, Clipper) {
+  return clipPaths({ op: "difference", subjects, clips: cuts, clipNonZero: true }, Clipper);
 }
 
 // Area of a set of polygons with holes (even-odd: holes subtract).
@@ -62,22 +79,32 @@ export function shadowBand(seg, travel, near, far) {
     bx + travel.x * far, by + travel.y * far, ax + travel.x * far, ay + travel.y * far];
 }
 
+// A wall's shadow along the light's travel: where it starts and ends on the floor (px) and whether the wall reaches
+// the sky. Null for a wall below the floor, which casts no shadow here.
+function shadowSpan(s, { floor, pxPerUnit, tanAlt, sceneSpan }) {
+  const bottom = Number.isFinite(s.bottom) ? s.bottom : -Infinity, top = Number.isFinite(s.top) ? s.top : Infinity;
+  if (top <= floor) return null;
+  const near = Math.max(0, bottom - floor) * pxPerUnit / tanAlt;
+  const far = top === Infinity ? sceneSpan * 2 : (top - floor) * pxPerUnit / tanAlt;
+  return { near, far, toSky: top === Infinity };
+}
+
+// Standing on the floor and casting past the scene's far side: as good as a full-height wall (cheaper).
+const castsLikeFullHeight = (span, sceneSpan) => span.near === 0 && (span.toSky || span.far >= sceneSpan);
+
 // toLight: degrees towards the light (0 = east, 90 = south); altitude: degrees above the horizon; elevations in scene
 // units, ±Infinity for none. Walls that reach the sky go to `parallelLit`; lower ones cast a band.
 export function directionalLitArea({ rect, toLight, altitude, floor = 0, pxPerUnit, segments, parallelLit, Clipper }) {
   const t = toLight * Math.PI / 180;
   const travel = { x: -Math.cos(t), y: -Math.sin(t) };
   const tanAlt = Math.tan(Math.min(89.9, Math.max(0.1, altitude)) * Math.PI / 180);
+  const sceneSpan = Math.hypot(rect.width, rect.height);
   const tall = [], bands = [];
   for (const s of segments) {
-    const bottom = Number.isFinite(s.bottom) ? s.bottom : -Infinity, top = Number.isFinite(s.top) ? s.top : Infinity;
-    if (top <= floor) continue;                                  // below the floor: no shadow here
-    const near = Math.max(0, bottom - floor) * pxPerUnit / tanAlt;
-    if (top === Infinity && near === 0) { tall.push(s); continue; }
-    const far = top === Infinity ? Math.hypot(rect.width, rect.height) * 2 : (top - floor) * pxPerUnit / tanAlt;
-    // Standing on the floor and casting past the scene's far side: as good as a full-height wall (cheaper).
-    if (near === 0 && far >= Math.hypot(rect.width, rect.height)) { tall.push(s); continue; }
-    if (far > near + 0.5) bands.push(shadowBand(s, travel, near, far));
+    const span = shadowSpan(s, { floor, pxPerUnit, tanAlt, sceneSpan });
+    if (!span) continue;
+    if (castsLikeFullHeight(span, sceneSpan)) tall.push(s);
+    else if (span.far > span.near + 0.5) bands.push(shadowBand(s, travel, span.near, span.far));
   }
   const base = parallelLit(rect, toLight, tall);
   if (!bands.length) return [base];

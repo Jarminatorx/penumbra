@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { beforeAll, describe, expect, test } from "vitest";
 import * as geo from "../../scripts/core/bounce/geometry.js";
 import { parallelLitPolygon } from "../../scripts/core/directional-geometry.js";
-import { simpleAreas, simpleLift, simpleGrid, nearness, nearAtlas, doorGlows, areaAt, planByCells, litCells, areaCells, REACH } from "../../scripts/core/bounce/simple.js";
+import { simpleAreas, simpleLift, simpleGrid, nearness, halving, nearAtlas, doorGlows, areaAt, planByCells, litCells, areaCells, REACH } from "../../scripts/core/bounce/simple.js";
 import { simpleBuffers } from "../../scripts/core/bounce/mesh.js";
 import { raySweep } from "../bounce-scene.mjs";
 import { bigWalls } from "../bounce-big-scene.mjs";
@@ -57,7 +57,7 @@ describe("bounce simple look on the big scene", () => {
       const lampColor = [1, 0.8, 0.55];
       for (const p of planFor(lampLit, lampAt)) entries.push({ ...p, lift: simpleLift(p.share, 0.6, 1), tint: lampColor, fade: [lampAt.x, lampAt.y, lampAt.r], near: 1 });
       // Reach and door glows (0.51.2).
-      const near = nearness(grid, [...lit, ...lampLit], REACH.half * g, areas);
+      const near = nearness(grid, litCells(grid, [...lit, ...lampLit]), halving(grid, REACH.half * g), { areas });
       for (const e of entries) e.areaId = areas.indexOf(e.area) + 1;
       const doors = walls.filter(w => w.kind === "open" || w.kind === "closed").map((w, i) => ({ id: `d${i}`, ...seg(w), open: w.kind === "open" ? 1 : 0 }));
       const liftAt = (area, x, y) => { let l = 0; for (const e of entries) if (e.area === area) l += e.lift * near.at(x, y); return l > 0 ? { lift: l, tint: sunColor } : null; };
@@ -126,7 +126,7 @@ describe("bounce simple look on the big scene", () => {
         const R = { x: 0, y: 0, width: 1000, height: 1000 }, wall = [{ ax: 500, ay: 0, bx: 500, by: 800 }];
         const ar = simpleAreas({ rect: R, walls: wall, Clipper });
         const gr = simpleGrid({ rect: R, walls: ar.length ? wall : wall, g: 100 });
-        const nr = nearness(gr, [[0, 0, 400, 0, 400, 1000, 0, 1000]], 200, ar);
+        const nr = nearness(gr, litCells(gr, [[0, 0, 400, 0, 400, 1000, 0, 1000]]), halving(gr, 200), { areas: ar });
         // As the second tile of an atlas (0.51.8: a reach map per light), the first one empty.
         const at2 = nearAtlas([new Uint8Array(nr.data.length), nr.data], gr);
         const ent = [{ polys: ar[0].polys, lift: 1 / 40, tint: [1, 1, 1], fade: [0, 0, 0, 0], near: 1, areaId: 1, tile: 1 }];
@@ -154,7 +154,7 @@ describe("bounce simple look on the big scene", () => {
         const R = { x: 0, y: 0, width: 1000, height: 1000 }, wall = [{ ax: 0, ay: 300, bx: 800, by: 580 }];
         const ar = simpleAreas({ rect: R, walls: wall, Clipper });
         const gr = simpleGrid({ rect: R, walls: wall, g: 100 });
-        const nr = nearness(gr, [[0, 0, 1000, 0, 1000, 650, 0, 300]], 400, ar);
+        const nr = nearness(gr, litCells(gr, [[0, 0, 1000, 0, 1000, 650, 0, 300]]), halving(gr, 400), { areas: ar });
         const at2 = nearAtlas([nr.data], gr);
         const bf = simpleBuffers([{ polys: ar[0].polys, lift: 0.9 / 40, tint: [1, 1, 1], fade: [0, 0, 0, 0], near: 1, areaId: 1, tile: 0 }], triangulate);
         return page.evaluate(async ({ bf, nr, rect }) => {
