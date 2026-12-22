@@ -193,5 +193,4 @@ function diagnose() {
   };
 }
 
-// Its level reaches a light's shader through the mask patch, so it runs by Soft Shadows' switch.
-export const feature = defineFeature({ id: "exposure", toggle: "softShadows.enabled", init, diagnose });
+export const feature = defineFeature({ id: "exposure", init, diagnose });

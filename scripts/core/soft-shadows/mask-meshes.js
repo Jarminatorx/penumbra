@@ -344,8 +344,6 @@ precision mediump float;
 void main() { gl_FragColor = vec4(1.0, 0.0, 1.0, 1.0); }
 `;
 
-const MIX = /mix\(\s*computedBackgroundColor\s*,\s*finalColor\s*,\s*depth\s*\)/;
-
 // A mask texel: red is shadow, green past one half is a Limited wall's shadow, blue is a closed room the light is
 // outside of (no light at all, whatever the shadow darkness).
 export const MASK_DECODE_GLSL = `
@@ -377,25 +375,10 @@ float penumbraVisibility(vec2 uv) {
 
 // Foundry's illumination ends with mix(darkness, light, depth) and keeps the brightest light at each point. A
 // companion (penumbraAdd) gives only its own part above the darkness, as a share of the room left above it.
-const MIX_GLSL = `
-uniform float penumbraAdd;   // 0: as core; > 0: drawn as the light's companion, its share × this
-uniform float penumbraLevelCut; // 0.50: the light's part above the darkness × (1 − this) (Brightness on its curve; 0 = core)
-uniform float penumbraExpo;  // 0.50.32: > 0: drawn into the overexposure's sum (exposure.js): its shape × this, in every channel
-vec3 penumbraMix(vec3 bg, vec3 c, float d) {
-  if (penumbraExpo > 0.0) return vec3(clamp(d * max(c.r, max(c.g, c.b)), 0.0, 1.0) * penumbraExpo);
-  vec3 m = bg + (mix(bg, c, d) - bg) * (1.0 - penumbraLevelCut);
-  if (penumbraAdd <= 0.0) return m;
-  return clamp(max(m - bg, vec3(0.0)) / max(vec3(1.0) - bg, vec3(1e-3)), 0.0, 1.0) * penumbraAdd;
-}
-`;
-
 // Multiplies a light's output by the mask (host/render/shader-patch.js applies it). vUvs spans the source's bounding
 // square (Foundry convention), which is exactly the mask's rect.
 export const MASK_PATCH = {
   id: "mask",
-  declare: ({ tex, body }) => `${maskGlsl(tex)}\nuniform float penumbraTintCut;${MIX.test(body) ? MIX_GLSL : ""}`,
-  rewrite: body => body.replace(new RegExp(MIX, "g"), "penumbraMix(computedBackgroundColor, finalColor, depth)"),
-  // penumbraTintCut scales the coloration layer's tint by (1 − cut); 0 leaves core's. The alpha carries the same cut
-  // into the overexposure's sum.
-  leave: ({ out, body }) => `  ${out}.rgb *= 1.0 - penumbraTintCut;\n  ${out} *= penumbraVisibility(vUvs);${MIX.test(body) ? `\n  if (penumbraExpo > 0.0) ${out}.a = ${out}.r;` : ""}`
+  declare: ({ tex }) => maskGlsl(tex),
+  leave: ({ out }) => `  ${out} *= penumbraVisibility(vUvs);`
 };

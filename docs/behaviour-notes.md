@@ -110,3 +110,11 @@ Seven notes have no scene yet; each says what its scene needs.
 - **Why:** The old answer depended on the order of the tests, which no one chose. No cost: Foundry's own tests always give an elevation, and they answer as before.
 - **Bounce is separate.** Bounce's light in a shadow counts as dim light, so a token in a low wall's shadow is still lit where Bounce lifts it. The light's "counts as dim light" box switches that off.
 - **Scene owed.** It needs a directional light over a three-square wall with two tokens in its shadow, one on the ground and one five squares up, with Bounce's dim-light box off on the light.
+
+## 15. Brightness and Lights add up no longer depend on Soft Shadows
+
+- **State:** Made on 2026-12-22, on Mark's ruling (follow-up item 30).
+- **In plain terms:** Three things change how bright lights look: the Lighting Multiplier (the Brightness curve), Lights add up, and overexposure above Brightness 0.5. All three were built into the shadow code, so a world with Soft Shadows switched off for everyone got none of them and its lights looked as Foundry draws them. They now work on their own. A world with Soft Shadows on looks the same as before.
+- **Why:** The settings sit under General and say nothing about Soft Shadows. A GM who turned Soft Shadows off and moved the sliders saw nothing happen.
+- **Cost:** A world that runs with Soft Shadows off changes its look on update if its Lighting Multiplier is below 1 or Lights add up is above 0: its lights start to follow those settings. Both are at Foundry's look by default.
+- **Scene owed.** It needs two overlapping lights, one at Brightness 0.25 and one at 0.75, viewed with Soft Shadows off and Lights add up at 0 and at 1.

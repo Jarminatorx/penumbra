@@ -1801,44 +1801,53 @@ exports[`the lightTypes > each layer's shader: the patches it carries 1`] = `
     "background": [
       "projection",
       "gobo",
+      "blend",
       "mask",
     ],
     "coloration": [
       "projection",
       "gobo",
+      "blend",
       "mask",
     ],
     "illumination": [
       "projection",
       "gobo",
+      "blend",
       "mask",
     ],
   },
   "elevated": {
     "background": [
       "gobo",
+      "blend",
       "mask",
     ],
     "coloration": [
       "gobo",
+      "blend",
       "mask",
     ],
     "illumination": [
       "gobo",
+      "blend",
       "mask",
     ],
   },
   "point": {
     "background": [
       "gobo",
+      "blend",
       "mask",
     ],
     "coloration": [
       "gobo",
+      "blend",
       "mask",
     ],
     "illumination": [
       "gobo",
+      "blend",
       "mask",
     ],
   },
@@ -1847,18 +1856,21 @@ exports[`the lightTypes > each layer's shader: the patches it carries 1`] = `
       "projection",
       "gobo",
       "spot",
+      "blend",
       "mask",
     ],
     "coloration": [
       "projection",
       "gobo",
       "spot",
+      "blend",
       "mask",
     ],
     "illumination": [
       "projection",
       "gobo",
       "spot",
+      "blend",
       "mask",
     ],
   },

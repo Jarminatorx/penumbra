@@ -46,6 +46,7 @@ async function loadModules() {
   const spot = { ...await import("../../scripts/light/types/spot/type.js"), ...await import("../../scripts/light/types/spot/shader.js") };
   const directional = await import("../../scripts/light/types/directional/type.js");
   const projection = await import("../../scripts/light/look/projection.js");
+  await import("../../scripts/light/look/blend.js");
   const base = await import("../../scripts/light/types/base.js");
   const gobo = await import("../../scripts/light/gobo/index.js");
   const goboShader = await import("../../scripts/light/gobo/shader.js");
@@ -59,7 +60,7 @@ async function loadModules() {
   return { soft, spot, directional, projection, gobo, patch, base };
 }
 
-const REQUESTS = { mask: ["mask"], spot: ["spot"], projection: ["projection"], gobo: ["gobo"], "projection and gobo": ["projection", "gobo"] };
+const REQUESTS = { mask: ["mask"], blend: ["blend"], "blend and mask": ["blend", "mask"], spot: ["spot"], projection: ["projection"], gobo: ["gobo"], "projection and gobo": ["projection", "gobo"] };
 
 describe("each patch on its own", () => {
   let m;

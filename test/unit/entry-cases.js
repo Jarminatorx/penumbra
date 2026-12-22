@@ -85,7 +85,7 @@ export function entryTests(mode = "on") {
 
   describe("init", () => {
     test("startup line in the console", () => {
-      expect(infos).toContainEqual(expect.stringMatching(/^penumbra test \| softShadows on \| exposure on \| spot (on|off)/));
+      expect(infos).toContainEqual(expect.stringMatching(/^penumbra test \| softShadows on \| spot (on|off)/));
     });
     if (BROKEN) {
       test("broken: the failure is logged", () => {

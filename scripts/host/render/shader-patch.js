@@ -2,7 +2,7 @@ import { MODULE_ID } from "../../core/ids.js";
 import { errorOnce } from "../../core/report.js";
 
 // Patches go into a fragment source in this order, whoever asks first.
-const PATCH_ORDER = ["projection", "gobo", "spot", "mask"];
+const PATCH_ORDER = ["projection", "gobo", "spot", "blend", "mask"];
 
 const registry = new Map();
 const failures = {};

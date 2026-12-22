@@ -1,8 +1,10 @@
 import { beforeAll, expect, test } from "vitest";
+import { BLEND_PATCH } from "../../scripts/core/light-mix.js";
 import { MASK_PATCH } from "../../scripts/core/soft-shadows/mask-meshes.js";
 import { patchSource, registerPatch } from "../../scripts/host/render/shader-patch.js";
 registerPatch({ ...MASK_PATCH, uniforms: () => ({}) });
-const injectMask = src => patchSource(src, ["mask"]);
+registerPatch({ ...BLEND_PATCH, uniforms: () => ({}) });
+const injectMask = src => patchSource(src, ["blend", "mask"]);
 import { launchGL, newPage, serve } from "./browser.mjs";
 
 // The tail of v14's illumination shader (as printed in Foundry), cut down.

@@ -259,7 +259,8 @@ export function lightReaderTests(mode = "on") {
     for (const f of [soft, spot, directional, bounce, volumes]) f.feature.registerSettings();
     // The order of penumbra.js's list. The parts are started here one by one: this file loads some of them through
     // ?expose, which makes a second copy of a module that penumbra.js's own imports would not reach.
-    const first = [shapeFinish, darkTargets, ...(SOFT ? [soft.feature, exposure.feature] : []), spot.feature, directional.feature];
+    const blend = await import("../../scripts/light/look/blend.js");
+    const first = [shapeFinish, darkTargets, blend.feature, ...(SOFT ? [soft.feature] : []), exposure.feature, spot.feature, directional.feature];
     for (const feature of first) feature.init(host);
     running = await standInFeatures(["spot", "directional"]);
     running.add("spot"); running.add("directional");

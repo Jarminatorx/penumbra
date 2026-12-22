@@ -179,7 +179,30 @@ exports[`Bounce > where a directional light lands: from the placeable's directio
 ]
 `;
 
-exports[`Exposure > the lights it counts, each with its level and its background layer 1`] = `[]`;
+exports[`Exposure > the lights it counts, each with its level and its background layer 1`] = `
+[
+  {
+    "background": true,
+    "level": 0.5,
+    "light": "point",
+  },
+  {
+    "background": true,
+    "level": 0.5,
+    "light": "elevated",
+  },
+  {
+    "background": true,
+    "level": 0.5,
+    "light": "spot",
+  },
+  {
+    "background": true,
+    "level": 0.5,
+    "light": "directional",
+  },
+]
+`;
 
 exports[`Soft Shadows > the drawn shape of each light 1`] = `
 {
@@ -706,6 +729,7 @@ exports[`listeners, teardown and tickers > the canvas > drawn again 1`] = `
       "perception refreshVision",
     ],
     "now": [
+      "add Pass to Node at 0",
       "add penumbra-volumes to Node at 0",
       "Volumetrics rebuilds every light's air next frame",
       "Volumetrics places itself above the tokens next frame",
@@ -714,6 +738,7 @@ exports[`listeners, teardown and tickers > the canvas > drawn again 1`] = `
   "everyFrame": [
     "gobo.animate in update",
     "volumes.air in update",
+    "exposure.place in draw",
     "bounce.lifts in draw",
     "lightIcons.dragCopies in draw",
   ],
@@ -729,6 +754,7 @@ exports[`listeners, teardown and tickers > the canvas > torn down: what is destr
   "tornDown": {
     "later": [],
     "now": [
+      "destroy Pass",
       "destroy penumbra-volumes",
       "destroy penumbra-bounce-simple",
       "destroy penumbra-bounce-simple-see",
@@ -944,6 +970,7 @@ exports[`listeners, teardown and tickers > tickers > a light given a motion is r
   "everyFrame": [
     "gobo.animate in update",
     "volumes.air in update",
+    "exposure.place in draw",
     "bounce.lifts in draw",
     "lightIcons.dragCopies in draw",
   ],
@@ -952,6 +979,7 @@ exports[`listeners, teardown and tickers > tickers > a light given a motion is r
       "gobo.animate in update",
       "volumes.air in update",
       "motion.lights in update",
+      "exposure.place in draw",
       "bounce.lifts in draw",
       "lightIcons.dragCopies in draw",
     ],
@@ -1005,6 +1033,7 @@ exports[`listeners, teardown and tickers > tickers > a spotlight set sweeping an
   "everyFrame": [
     "gobo.animate in update",
     "volumes.air in update",
+    "exposure.place in draw",
     "bounce.lifts in draw",
     "lightIcons.dragCopies in draw",
   ],
@@ -1013,6 +1042,7 @@ exports[`listeners, teardown and tickers > tickers > a spotlight set sweeping an
       "directional.orbit in update",
       "gobo.animate in update",
       "volumes.air in update",
+      "exposure.place in draw",
       "bounce.lifts in draw",
       "lightIcons.dragCopies in draw",
     ],
@@ -1063,6 +1093,7 @@ exports[`listeners, teardown and tickers > tickers > a spotlight set sweeping an
       "spot.sweep in update",
       "gobo.animate in update",
       "volumes.air in update",
+      "exposure.place in draw",
       "bounce.lifts in draw",
       "lightIcons.dragCopies in draw",
     ],
@@ -1092,6 +1123,10 @@ exports[`listeners, teardown and tickers > tickers > the slots, and the work reg
     "attached": true,
     "priority": -24,
     "tasks": [
+      {
+        "id": "exposure.place",
+        "running": true,
+      },
       {
         "id": "bounce.lifts",
         "running": true,
@@ -1314,36 +1349,45 @@ exports[`the lightTypes > each layer's shader: the patches it carries 1`] = `
     "background": [
       "projection",
       "gobo",
+      "blend",
     ],
     "coloration": [
       "projection",
       "gobo",
+      "blend",
     ],
     "illumination": [
       "projection",
       "gobo",
+      "blend",
     ],
   },
   "elevated": {
     "background": [
       "gobo",
+      "blend",
     ],
     "coloration": [
       "gobo",
+      "blend",
     ],
     "illumination": [
       "gobo",
+      "blend",
     ],
   },
   "point": {
     "background": [
       "gobo",
+      "blend",
     ],
     "coloration": [
       "gobo",
+      "blend",
     ],
     "illumination": [
       "gobo",
+      "blend",
     ],
   },
   "spot": {
@@ -1351,16 +1395,19 @@ exports[`the lightTypes > each layer's shader: the patches it carries 1`] = `
       "projection",
       "gobo",
       "spot",
+      "blend",
     ],
     "coloration": [
       "projection",
       "gobo",
       "spot",
+      "blend",
     ],
     "illumination": [
       "projection",
       "gobo",
       "spot",
+      "blend",
     ],
   },
 }

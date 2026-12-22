@@ -130,7 +130,7 @@ beforeAll(async () => {
       // The runner's part of the host: one listed part asks another for its diagnosis.
       const given = { ...host, diagnose: () => exposure.feature.diagnose() };
       const settings = await pageImport("http://t/scripts/host/settings/values.js");
-      for (const part of [settings, await pageImport("http://t/scripts/light/shape/finish.js"), soft, exposure, lc]) part.feature.init(given);
+      for (const part of [settings, await pageImport("http://t/scripts/light/shape/finish.js"), await pageImport("http://t/scripts/light/look/blend.js"), soft, exposure, lc]) part.feature.init(given);
       const api = window.__api = soft.feature.ready();
       const flush = () => api.flush();
 
@@ -830,7 +830,7 @@ test("all three layer shaders (built at draw time) get the mask and are enabled;
 
 test("v14 _createFragmentShader patched", () => {
   expect(result.injected).toBeTruthy();
-  expect(result.derivedName).toBe("PenumbraMaskFakeIllumination");
+  expect(result.derivedName).toBe("PenumbraBlendMaskFakeIllumination");
 });
 
 test("draw-time swap when _configureShaders is bypassed", () => {

@@ -7,6 +7,7 @@ import { feature as edgeClock } from "./host/walls/edge-clock.js";
 import { feature as interaction } from "./host/frame/interaction.js";
 import { feature as shapeFinish } from "./light/shape/finish.js";
 import { feature as darkTargets } from "./light/look/dark-targets.js";
+import { feature as lightBlend } from "./light/look/blend.js";
 import { feature as softShadows } from "./effects/soft-shadows/index.js";
 import { feature as exposure } from "./effects/exposure.js";
 import { feature as spot } from "./light/types/spot/index.js";
@@ -37,6 +38,7 @@ start([
   interaction,
   shapeFinish,
   darkTargets,
+  lightBlend,
   softShadows,
   exposure,
   spot,

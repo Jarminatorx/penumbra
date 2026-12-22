@@ -1,9 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import * as shared from "../../scripts/host/render/brightness.js";
+import { BLEND_PATCH } from "../../scripts/core/light-mix.js";
 import { MASK_PATCH } from "../../scripts/core/soft-shadows/mask-meshes.js";
 import { patchSource, registerPatch } from "../../scripts/host/render/shader-patch.js";
 registerPatch({ ...MASK_PATCH, uniforms: () => ({}) });
-const injectMask = src => patchSource(src, ["mask"]);
+registerPatch({ ...BLEND_PATCH, uniforms: () => ({}) });
+const injectMask = src => patchSource(src, ["blend", "mask"]);
 import { launchGL, newPage, serve } from "./browser.mjs";
 
 const near = (a, b, e = 0.02) => expect(Math.abs(a - b)).toBeLessThan(e);

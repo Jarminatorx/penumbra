@@ -12,7 +12,7 @@ import { reinit, schedulePreviewRefresh, sheetClosed, rebuildSourcesOf, lightCon
 import { logLowWallTests, eyeAt, lowWallHides, lowShadowTest, patchDetection, finishShapes } from "./detection.js";
 import { diagnose, perfReading, perfReport, resetPerf } from "./diagnose.js";
 import { cancelViewRefit, scheduleViewRefit, fail, updateMask, installMaskDraws, startMaskDraws, stopMaskDraws, flushDraws, sweepHandover, releaseMask, onMaskUpdated, onMaskDrawn, onMaskReleased } from "./mask.js";
-import { applyMaskUniforms, applyBrightness, syncCompanions, ensureMaskShader } from "./mask-shader.js";
+import { applyMaskUniforms, ensureMaskShader } from "./mask-shader.js";
 import { drawBulbRings, clearRings, patchFieldOutline, clearViz, scheduleViz, clearDebugSprites, drawDebugSprite, dropDebugSprite } from "./overlays.js";
 import { MASK_SERVICE } from "./service.js";
 import { FEATURE, KEY, S, setDebug, perf } from "./state.js";
@@ -74,22 +74,9 @@ function registerSettings() {
 
 let services = null;
 
-// The way lights combine changed: every light's uniforms and blend are set again.
-function reblend() {
-  syncCompanions();
-  for (const src of lightSources()) {
-    try { applyBrightness(src); }
-    catch (err) { errorOnce("soft.reblend", "a light's brightness couldn't be blended again; it keeps the last blend", err); }
-  }
-  if (canvas?.ready) canvas.perception.update({ refreshLighting: true });
-}
-
-const BLEND_SETTINGS = ["general.lightBlend", "general.brightnessAt"];
-
 // key: the settings window changed an unsaved value; dropped: it closed and dropped those it held.
 function onSettingsPreview(key, dropped) {
   const keys = key ? [key] : dropped;
-  if (keys.some(k => BLEND_SETTINGS.includes(k))) reblend();
   if (keys.some(k => k.startsWith(`${FEATURE}.`))) schedulePreviewRefresh();
 }
 
@@ -98,8 +85,6 @@ function init(host) {
   setDebug(host.debugOn());
   host.on("penumbraDebug", v => { setDebug(v); reinit(); });
   host.on("penumbraQuality", reinit);
-  host.on("penumbraLightBlend", reblend);
-  host.on("lightingRefresh", () => { try { syncCompanions(); } catch (err) { errorOnce("soft.companions", `soft-shadows | lights adding up`, err); } });
   host.on("penumbraSettingsPreview", onSettingsPreview);
 
   patchLightSource(host);

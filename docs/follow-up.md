@@ -92,7 +92,6 @@ The second baseline run is a repeat: its first try could not start Foundry and m
 
 The review's design findings are Part 4 of `docs/architecture.md`. These need your word. Each has my recommendation, and the pass goes on by it unless you say otherwise.
 
-30. **Lights add up and the Brightness curve ride Soft Shadows' shader patch.** `general.lightBlend`, `general.brightnessAt` and Exposure's hook are written into the mask patch, which only Soft Shadows applies. By my reading of the code, both general settings do nothing in a world with Soft Shadows switched off; I have not run it. Recommendation: a patch of their own, so the two settings work whatever Soft Shadows does. It changes shader text, so it needs a render check and a look in Foundry.
 32. **A spotlight's icon ignores its motion.** The icon's turn and grab cone come from the document's position and sweep alone, so they stay still while a pendulum, scan or search moves the beam. Should the icon turn with the beam? Recommendation: yes. This is a behaviour note once ruled.
 33. **A directional light's altitude is clamped four ways.** The light uses 45° where none is set; its tooltip shows 0. The clamps are 1 to 89, 1 to 90 and 0 to 90 at different readers. Recommendation: one normaliser, 1 to 89 with 45 as the default, used by every reader.
 34. **Shadow Darkness is the constant 1.** `lightConfig().darkness` is always 1 and still travels through five files, two shaders and the mask service. Recommendation: remove it; the shaders' output is the same at 1, and the render tests check that.

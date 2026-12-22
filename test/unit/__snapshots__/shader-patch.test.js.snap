@@ -1,5 +1,357 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`each patch on its own > blend > GLSL 100 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float ratio;
+uniform float penumbraTintCut;
+void main() {
+  vec3 finalColor = vec3(ratio);
+  if (ratio < 0.0) { finalColor = vec3(0.5); }
+  gl_FragColor = vec4(finalColor, 1.0);
+
+  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
+}"
+`;
+
+exports[`each patch on its own > blend > GLSL 100, Foundry's illumination mix 1`] = `
+"precision mediump float;
+uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
+varying vec2 vUvs;
+vec3 computedBackgroundColor;
+uniform float penumbraTintCut;
+uniform float penumbraAdd;   // 0: as core; > 0: drawn as the light's companion, its share × this
+uniform float penumbraLevelCut; // the light's part above the darkness × (1 − this) (Brightness on its curve; 0 = core)
+uniform float penumbraExpo;  // > 0: drawn into the overexposure's sum (exposure.js): its shape × this, in every channel
+vec3 penumbraMix(vec3 bg, vec3 c, float d) {
+  if (penumbraExpo > 0.0) return vec3(clamp(d * max(c.r, max(c.g, c.b)), 0.0, 1.0) * penumbraExpo);
+  vec3 m = bg + (mix(bg, c, d) - bg) * (1.0 - penumbraLevelCut);
+  if (penumbraAdd <= 0.0) return m;
+  return clamp(max(m - bg, vec3(0.0)) / max(vec3(1.0) - bg, vec3(1e-3)), 0.0, 1.0) * penumbraAdd;
+}
+
+void main() {
+  computedBackgroundColor = uBg;
+  vec3 finalColor = uCol;
+  float depth = uDepth;
+  gl_FragColor = vec4(penumbraMix(computedBackgroundColor, finalColor, depth), 1.0);
+
+  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
+  if (penumbraExpo > 0.0) gl_FragColor.a = gl_FragColor.r;
+}"
+`;
+
+exports[`each patch on its own > blend > GLSL 100, a helper above main() reads vUvs 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float time;
+vec2 where() { return vUvs; }
+uniform float penumbraTintCut;
+void main(void) {
+  float dist = distance(vUvs, vec2(0.5)) * 2.0;
+  gl_FragColor = vec4(where(), dist * time, 1.0);
+
+  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
+}"
+`;
+
+exports[`each patch on its own > blend > GLSL 300 es 1`] = `
+"#version 300 es
+precision mediump float;
+in vec2 vUvs;
+out vec4 fragColor;
+uniform float penumbraTintCut;
+void main() { fragColor = vec4(vUvs, 0.0, 1.0); 
+  fragColor.rgb *= 1.0 - penumbraTintCut;
+}"
+`;
+
+exports[`each patch on its own > blend > GLSL 300 es that names gl_FragColor in a comment 1`] = `
+"#version 300 es
+precision mediump float;
+in vec2 vUvs;
+out vec4 fragColor;
+// was gl_FragColor
+uniform float penumbraTintCut;
+void main() { fragColor = vec4(1.0); 
+  fragColor.rgb *= 1.0 - penumbraTintCut;
+}"
+`;
+
+exports[`each patch on its own > blend > GLSL 300 es with no out declaration 1`] = `null`;
+
+exports[`each patch on its own > blend > GLSL 300 es, a qualified declaration and output 1`] = `
+"#version 300 es
+precision mediump float;
+in highp vec2 vUvs;
+out highp vec4 outColor;
+uniform float penumbraTintCut;
+void main() { outColor = vec4(1.0); 
+  outColor.rgb *= 1.0 - penumbraTintCut;
+}"
+`;
+
+exports[`each patch on its own > blend > main() never closes 1`] = `null`;
+
+exports[`each patch on its own > blend > no main() 1`] = `null`;
+
+exports[`each patch on its own > blend > no source 1`] = `null`;
+
+exports[`each patch on its own > blend > no vUvs 1`] = `null`;
+
+exports[`each patch on its own > blend > vUvs named but never declared 1`] = `null`;
+
+exports[`each patch on its own > blend and mask > GLSL 100 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float ratio;
+uniform float penumbraTintCut;
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+
+float penumbraMaskLit(vec4 m) { return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0)); }
+// The share of the light a texel lets through: a light of shadow darkness d lets (1 - d) of itself through its shadows.
+float penumbraMaskShare(vec4 m, float d) { return mix(1.0, penumbraMaskLit(m), d) * (1.0 - m.b); }
+
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  return penumbraMaskLit(texture2D(penumbraMask, q));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  return penumbraMaskShare(texture2D(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+}
+
+void main() {
+  vec3 finalColor = vec3(ratio);
+  if (ratio < 0.0) { finalColor = vec3(0.5); }
+  gl_FragColor = vec4(finalColor, 1.0);
+
+  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
+
+  gl_FragColor *= penumbraVisibility(vUvs);
+}"
+`;
+
+exports[`each patch on its own > blend and mask > GLSL 100, Foundry's illumination mix 1`] = `
+"precision mediump float;
+uniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;
+varying vec2 vUvs;
+vec3 computedBackgroundColor;
+uniform float penumbraTintCut;
+uniform float penumbraAdd;   // 0: as core; > 0: drawn as the light's companion, its share × this
+uniform float penumbraLevelCut; // the light's part above the darkness × (1 − this) (Brightness on its curve; 0 = core)
+uniform float penumbraExpo;  // > 0: drawn into the overexposure's sum (exposure.js): its shape × this, in every channel
+vec3 penumbraMix(vec3 bg, vec3 c, float d) {
+  if (penumbraExpo > 0.0) return vec3(clamp(d * max(c.r, max(c.g, c.b)), 0.0, 1.0) * penumbraExpo);
+  vec3 m = bg + (mix(bg, c, d) - bg) * (1.0 - penumbraLevelCut);
+  if (penumbraAdd <= 0.0) return m;
+  return clamp(max(m - bg, vec3(0.0)) / max(vec3(1.0) - bg, vec3(1e-3)), 0.0, 1.0) * penumbraAdd;
+}
+
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+
+float penumbraMaskLit(vec4 m) { return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0)); }
+// The share of the light a texel lets through: a light of shadow darkness d lets (1 - d) of itself through its shadows.
+float penumbraMaskShare(vec4 m, float d) { return mix(1.0, penumbraMaskLit(m), d) * (1.0 - m.b); }
+
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  return penumbraMaskLit(texture2D(penumbraMask, q));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  return penumbraMaskShare(texture2D(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+}
+
+void main() {
+  computedBackgroundColor = uBg;
+  vec3 finalColor = uCol;
+  float depth = uDepth;
+  gl_FragColor = vec4(penumbraMix(computedBackgroundColor, finalColor, depth), 1.0);
+
+  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
+  if (penumbraExpo > 0.0) gl_FragColor.a = gl_FragColor.r;
+
+  gl_FragColor *= penumbraVisibility(vUvs);
+}"
+`;
+
+exports[`each patch on its own > blend and mask > GLSL 100, a helper above main() reads vUvs 1`] = `
+"precision mediump float;
+varying vec2 vUvs;
+uniform float time;
+vec2 where() { return vUvs; }
+uniform float penumbraTintCut;
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+
+float penumbraMaskLit(vec4 m) { return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0)); }
+// The share of the light a texel lets through: a light of shadow darkness d lets (1 - d) of itself through its shadows.
+float penumbraMaskShare(vec4 m, float d) { return mix(1.0, penumbraMaskLit(m), d) * (1.0 - m.b); }
+
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  return penumbraMaskLit(texture2D(penumbraMask, q));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  return penumbraMaskShare(texture2D(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+}
+
+void main(void) {
+  float dist = distance(vUvs, vec2(0.5)) * 2.0;
+  gl_FragColor = vec4(where(), dist * time, 1.0);
+
+  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
+
+  gl_FragColor *= penumbraVisibility(vUvs);
+}"
+`;
+
+exports[`each patch on its own > blend and mask > GLSL 300 es 1`] = `
+"#version 300 es
+precision mediump float;
+in vec2 vUvs;
+out vec4 fragColor;
+uniform float penumbraTintCut;
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+
+float penumbraMaskLit(vec4 m) { return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0)); }
+// The share of the light a texel lets through: a light of shadow darkness d lets (1 - d) of itself through its shadows.
+float penumbraMaskShare(vec4 m, float d) { return mix(1.0, penumbraMaskLit(m), d) * (1.0 - m.b); }
+
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  return penumbraMaskLit(texture(penumbraMask, q));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  return penumbraMaskShare(texture(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+}
+
+void main() { fragColor = vec4(vUvs, 0.0, 1.0); 
+  fragColor.rgb *= 1.0 - penumbraTintCut;
+
+  fragColor *= penumbraVisibility(vUvs);
+}"
+`;
+
+exports[`each patch on its own > blend and mask > GLSL 300 es that names gl_FragColor in a comment 1`] = `
+"#version 300 es
+precision mediump float;
+in vec2 vUvs;
+out vec4 fragColor;
+// was gl_FragColor
+uniform float penumbraTintCut;
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+
+float penumbraMaskLit(vec4 m) { return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0)); }
+// The share of the light a texel lets through: a light of shadow darkness d lets (1 - d) of itself through its shadows.
+float penumbraMaskShare(vec4 m, float d) { return mix(1.0, penumbraMaskLit(m), d) * (1.0 - m.b); }
+
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  return penumbraMaskLit(texture(penumbraMask, q));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  return penumbraMaskShare(texture(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+}
+
+void main() { fragColor = vec4(1.0); 
+  fragColor.rgb *= 1.0 - penumbraTintCut;
+
+  fragColor *= penumbraVisibility(vUvs);
+}"
+`;
+
+exports[`each patch on its own > blend and mask > GLSL 300 es with no out declaration 1`] = `null`;
+
+exports[`each patch on its own > blend and mask > GLSL 300 es, a qualified declaration and output 1`] = `
+"#version 300 es
+precision mediump float;
+in highp vec2 vUvs;
+out highp vec4 outColor;
+uniform float penumbraTintCut;
+
+#define PENUMBRA_SOFT 1
+uniform sampler2D penumbraMask;
+uniform float penumbraEnabled;   // 0 = off; else 2 - the light's shadow darkness (1 = fully dark shadows)
+uniform vec4 penumbraRect;   // the mask's rect in this light's vUvs: offset xy, size zw ((0,0,1,1) = the whole square)
+
+float penumbraMaskLit(vec4 m) { return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0)); }
+// The share of the light a texel lets through: a light of shadow darkness d lets (1 - d) of itself through its shadows.
+float penumbraMaskShare(vec4 m, float d) { return mix(1.0, penumbraMaskLit(m), d) * (1.0 - m.b); }
+
+float penumbraLit(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  return penumbraMaskLit(texture(penumbraMask, q));
+}
+float penumbraVisibility(vec2 uv) {
+  if (penumbraEnabled < 0.5) return 1.0;
+  vec2 q = (uv - penumbraRect.xy) / penumbraRect.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  return penumbraMaskShare(texture(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
+}
+
+void main() { outColor = vec4(1.0); 
+  outColor.rgb *= 1.0 - penumbraTintCut;
+
+  outColor *= penumbraVisibility(vUvs);
+}"
+`;
+
+exports[`each patch on its own > blend and mask > main() never closes 1`] = `null`;
+
+exports[`each patch on its own > blend and mask > no main() 1`] = `null`;
+
+exports[`each patch on its own > blend and mask > no source 1`] = `null`;
+
+exports[`each patch on its own > blend and mask > no vUvs 1`] = `null`;
+
+exports[`each patch on its own > blend and mask > vUvs named but never declared 1`] = `null`;
+
 exports[`each patch on its own > gobo > GLSL 100 1`] = `
 "precision mediump float;
 varying vec2 vUvs;
@@ -141,13 +493,11 @@ float penumbraVisibility(vec2 uv) {
   return penumbraMaskShare(texture2D(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
 }
 
-uniform float penumbraTintCut;
 void main() {
   vec3 finalColor = vec3(ratio);
   if (ratio < 0.0) { finalColor = vec3(0.5); }
   gl_FragColor = vec4(finalColor, 1.0);
 
-  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
   gl_FragColor *= penumbraVisibility(vUvs);
 }"
 `;
@@ -180,26 +530,13 @@ float penumbraVisibility(vec2 uv) {
   return penumbraMaskShare(texture2D(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
 }
 
-uniform float penumbraTintCut;
-uniform float penumbraAdd;   // 0: as core; > 0: drawn as the light's companion, its share × this
-uniform float penumbraLevelCut; // 0.50: the light's part above the darkness × (1 − this) (Brightness on its curve; 0 = core)
-uniform float penumbraExpo;  // 0.50.32: > 0: drawn into the overexposure's sum (exposure.js): its shape × this, in every channel
-vec3 penumbraMix(vec3 bg, vec3 c, float d) {
-  if (penumbraExpo > 0.0) return vec3(clamp(d * max(c.r, max(c.g, c.b)), 0.0, 1.0) * penumbraExpo);
-  vec3 m = bg + (mix(bg, c, d) - bg) * (1.0 - penumbraLevelCut);
-  if (penumbraAdd <= 0.0) return m;
-  return clamp(max(m - bg, vec3(0.0)) / max(vec3(1.0) - bg, vec3(1e-3)), 0.0, 1.0) * penumbraAdd;
-}
-
 void main() {
   computedBackgroundColor = uBg;
   vec3 finalColor = uCol;
   float depth = uDepth;
-  gl_FragColor = vec4(penumbraMix(computedBackgroundColor, finalColor, depth), 1.0);
+  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);
 
-  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
   gl_FragColor *= penumbraVisibility(vUvs);
-  if (penumbraExpo > 0.0) gl_FragColor.a = gl_FragColor.r;
 }"
 `;
 
@@ -231,12 +568,10 @@ float penumbraVisibility(vec2 uv) {
   return penumbraMaskShare(texture2D(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
 }
 
-uniform float penumbraTintCut;
 void main(void) {
   float dist = distance(vUvs, vec2(0.5)) * 2.0;
   gl_FragColor = vec4(where(), dist * time, 1.0);
 
-  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
   gl_FragColor *= penumbraVisibility(vUvs);
 }"
 `;
@@ -269,9 +604,7 @@ float penumbraVisibility(vec2 uv) {
   return penumbraMaskShare(texture(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
 }
 
-uniform float penumbraTintCut;
 void main() { fragColor = vec4(vUvs, 0.0, 1.0); 
-  fragColor.rgb *= 1.0 - penumbraTintCut;
   fragColor *= penumbraVisibility(vUvs);
 }"
 `;
@@ -305,9 +638,7 @@ float penumbraVisibility(vec2 uv) {
   return penumbraMaskShare(texture(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
 }
 
-uniform float penumbraTintCut;
 void main() { fragColor = vec4(1.0); 
-  fragColor.rgb *= 1.0 - penumbraTintCut;
   fragColor *= penumbraVisibility(vUvs);
 }"
 `;
@@ -342,9 +673,7 @@ float penumbraVisibility(vec2 uv) {
   return penumbraMaskShare(texture(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
 }
 
-uniform float penumbraTintCut;
 void main() { outColor = vec4(1.0); 
-  outColor.rgb *= 1.0 - penumbraTintCut;
   outColor *= penumbraVisibility(vUvs);
 }"
 `;
@@ -879,38 +1208,21 @@ float penumbraVisibility(vec2 uv) {
   return penumbraMaskShare(texture2D(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
 }
 
-uniform float penumbraTintCut;
-uniform float penumbraAdd;   // 0: as core; > 0: drawn as the light's companion, its share × this
-uniform float penumbraLevelCut; // 0.50: the light's part above the darkness × (1 − this) (Brightness on its curve; 0 = core)
-uniform float penumbraExpo;  // 0.50.32: > 0: drawn into the overexposure's sum (exposure.js): its shape × this, in every channel
-vec3 penumbraMix(vec3 bg, vec3 c, float d) {
-  if (penumbraExpo > 0.0) return vec3(clamp(d * max(c.r, max(c.g, c.b)), 0.0, 1.0) * penumbraExpo);
-  vec3 m = bg + (mix(bg, c, d) - bg) * (1.0 - penumbraLevelCut);
-  if (penumbraAdd <= 0.0) return m;
-  return clamp(max(m - bg, vec3(0.0)) / max(vec3(1.0) - bg, vec3(1e-3)), 0.0, 1.0) * penumbraAdd;
-}
-
 void main() {
   computedBackgroundColor = uBg;
   vec3 finalColor = uCol;
   float depth = uDepth;
-  gl_FragColor = vec4(penumbraMix(computedBackgroundColor, finalColor, depth), 1.0);
+  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);
 
-  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
   gl_FragColor *= penumbraVisibility(vUvs);
-  if (penumbraExpo > 0.0) gl_FragColor.a = gl_FragColor.r;
 }"
 `;
 
 exports[`the class each request builds > Soft Shadows asks for mask > a class with _createFragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
 [
-  "penumbraAdd",
   "penumbraEnabled",
-  "penumbraExpo",
-  "penumbraLevelCut",
   "penumbraMask",
   "penumbraRect",
-  "penumbraTintCut",
   "ratio",
 ]
 `;
@@ -943,38 +1255,21 @@ float penumbraVisibility(vec2 uv) {
   return penumbraMaskShare(texture2D(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
 }
 
-uniform float penumbraTintCut;
-uniform float penumbraAdd;   // 0: as core; > 0: drawn as the light's companion, its share × this
-uniform float penumbraLevelCut; // 0.50: the light's part above the darkness × (1 − this) (Brightness on its curve; 0 = core)
-uniform float penumbraExpo;  // 0.50.32: > 0: drawn into the overexposure's sum (exposure.js): its shape × this, in every channel
-vec3 penumbraMix(vec3 bg, vec3 c, float d) {
-  if (penumbraExpo > 0.0) return vec3(clamp(d * max(c.r, max(c.g, c.b)), 0.0, 1.0) * penumbraExpo);
-  vec3 m = bg + (mix(bg, c, d) - bg) * (1.0 - penumbraLevelCut);
-  if (penumbraAdd <= 0.0) return m;
-  return clamp(max(m - bg, vec3(0.0)) / max(vec3(1.0) - bg, vec3(1e-3)), 0.0, 1.0) * penumbraAdd;
-}
-
 void main() {
   computedBackgroundColor = uBg;
   vec3 finalColor = uCol;
   float depth = uDepth;
-  gl_FragColor = vec4(penumbraMix(computedBackgroundColor, finalColor, depth), 1.0);
+  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);
 
-  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
   gl_FragColor *= penumbraVisibility(vUvs);
-  if (penumbraExpo > 0.0) gl_FragColor.a = gl_FragColor.r;
 }"
 `;
 
 exports[`the class each request builds > Soft Shadows asks for mask > a class with fragmentShader > its uniforms: the base's and the patch's, a new object each time 1`] = `
 [
-  "penumbraAdd",
   "penumbraEnabled",
-  "penumbraExpo",
-  "penumbraLevelCut",
   "penumbraMask",
   "penumbraRect",
-  "penumbraTintCut",
   "ratio",
 ]
 `;
@@ -2047,7 +2342,6 @@ float penumbraVisibility(vec2 uv) {
   return penumbraMaskShare(texture(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
 }
 
-uniform float penumbraTintCut;
 void main() {
   pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; fragColor = vec4(pnUvs, 0.0, 1.0); 
 #ifdef PENUMBRA_SOFT
@@ -2056,7 +2350,6 @@ void main() {
   fragColor.rgb *= penumbraGobo(vUvs, 1.0);
 #endif
 
-  fragColor.rgb *= 1.0 - penumbraTintCut;
   fragColor *= penumbraVisibility(vUvs);
 }"
 `;
@@ -2094,7 +2387,6 @@ float penumbraVisibility(vec2 uv) {
   return penumbraMaskShare(texture2D(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
 }
 
-uniform float penumbraTintCut;
 void main() {
   pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
   vec3 finalColor = vec3(ratio);
@@ -2107,7 +2399,6 @@ void main() {
   gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
 #endif
 
-  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
   gl_FragColor *= penumbraVisibility(vUvs);
 }"
 `;
@@ -2146,23 +2437,12 @@ float penumbraVisibility(vec2 uv) {
   return penumbraMaskShare(texture2D(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
 }
 
-uniform float penumbraTintCut;
-uniform float penumbraAdd;   // 0: as core; > 0: drawn as the light's companion, its share × this
-uniform float penumbraLevelCut; // 0.50: the light's part above the darkness × (1 − this) (Brightness on its curve; 0 = core)
-uniform float penumbraExpo;  // 0.50.32: > 0: drawn into the overexposure's sum (exposure.js): its shape × this, in every channel
-vec3 penumbraMix(vec3 bg, vec3 c, float d) {
-  if (penumbraExpo > 0.0) return vec3(clamp(d * max(c.r, max(c.g, c.b)), 0.0, 1.0) * penumbraExpo);
-  vec3 m = bg + (mix(bg, c, d) - bg) * (1.0 - penumbraLevelCut);
-  if (penumbraAdd <= 0.0) return m;
-  return clamp(max(m - bg, vec3(0.0)) / max(vec3(1.0) - bg, vec3(1e-3)), 0.0, 1.0) * penumbraAdd;
-}
-
 void main() {
   pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
   computedBackgroundColor = uBg;
   vec3 finalColor = uCol;
   float depth = uDepth;
-  gl_FragColor = vec4(penumbraMix(computedBackgroundColor, finalColor, depth), 1.0);
+  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);
 
 #ifdef PENUMBRA_SOFT
   gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
@@ -2170,21 +2450,15 @@ void main() {
   gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
 #endif
 
-  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
   gl_FragColor *= penumbraVisibility(vUvs);
-  if (penumbraExpo > 0.0) gl_FragColor.a = gl_FragColor.r;
 }"
 `;
 
 exports[`the stack with Soft Shadows on > a directional light > its uniforms 1`] = `
 [
-  "penumbraAdd",
   "penumbraEnabled",
-  "penumbraExpo",
-  "penumbraLevelCut",
   "penumbraMask",
   "penumbraRect",
-  "penumbraTintCut",
   "pnGobo",
   "pnGoboA",
   "pnGoboB",
@@ -2256,7 +2530,6 @@ float penumbraVisibility(vec2 uv) {
   return penumbraMaskShare(texture(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
 }
 
-uniform float penumbraTintCut;
 void main() {
   pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; fragColor = vec4(pnUvs, 0.0, 1.0); 
 #ifdef PENUMBRA_SOFT
@@ -2265,7 +2538,6 @@ void main() {
   fragColor.rgb *= penumbraGobo(vUvs, 1.0);
 #endif
 
-  fragColor.rgb *= 1.0 - penumbraTintCut;
   fragColor *= penumbraVisibility(vUvs);
 }"
 `;
@@ -2304,7 +2576,6 @@ float penumbraVisibility(vec2 uv) {
   return penumbraMaskShare(texture2D(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
 }
 
-uniform float penumbraTintCut;
 void main(void) {
   pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
   float dist = distance(pnUvs, vec2(0.5)) * 2.0;
@@ -2316,7 +2587,6 @@ void main(void) {
   gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
 #endif
 
-  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
   gl_FragColor *= penumbraVisibility(vUvs);
 }"
 `;
@@ -2355,7 +2625,6 @@ float penumbraVisibility(vec2 uv) {
   return penumbraMaskShare(texture2D(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
 }
 
-uniform float penumbraTintCut;
 void main(void) {
   pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
   float dist = distance(pnUvs, vec2(0.5)) * 2.0;
@@ -2367,20 +2636,15 @@ void main(void) {
   gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
 #endif
 
-  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
   gl_FragColor *= penumbraVisibility(vUvs);
 }"
 `;
 
 exports[`the stack with Soft Shadows on > a directional light with an animation > its uniforms 1`] = `
 [
-  "penumbraAdd",
   "penumbraEnabled",
-  "penumbraExpo",
-  "penumbraLevelCut",
   "penumbraMask",
   "penumbraRect",
-  "penumbraTintCut",
   "pnGobo",
   "pnGoboA",
   "pnGoboB",
@@ -2447,7 +2711,6 @@ float penumbraVisibility(vec2 uv) {
   return penumbraMaskShare(texture(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
 }
 
-uniform float penumbraTintCut;
 void main() { fragColor = vec4(vUvs, 0.0, 1.0); 
 #ifdef PENUMBRA_SOFT
   fragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
@@ -2455,7 +2718,6 @@ void main() { fragColor = vec4(vUvs, 0.0, 1.0);
   fragColor.rgb *= penumbraGobo(vUvs, 1.0);
 #endif
 
-  fragColor.rgb *= 1.0 - penumbraTintCut;
   fragColor *= penumbraVisibility(vUvs);
 }"
 `;
@@ -2488,7 +2750,6 @@ float penumbraVisibility(vec2 uv) {
   return penumbraMaskShare(texture2D(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
 }
 
-uniform float penumbraTintCut;
 void main() {
   vec3 finalColor = vec3(ratio);
   if (ratio < 0.0) { finalColor = vec3(0.5); }
@@ -2500,7 +2761,6 @@ void main() {
   gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
 #endif
 
-  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
   gl_FragColor *= penumbraVisibility(vUvs);
 }"
 `;
@@ -2534,22 +2794,11 @@ float penumbraVisibility(vec2 uv) {
   return penumbraMaskShare(texture2D(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
 }
 
-uniform float penumbraTintCut;
-uniform float penumbraAdd;   // 0: as core; > 0: drawn as the light's companion, its share × this
-uniform float penumbraLevelCut; // 0.50: the light's part above the darkness × (1 − this) (Brightness on its curve; 0 = core)
-uniform float penumbraExpo;  // 0.50.32: > 0: drawn into the overexposure's sum (exposure.js): its shape × this, in every channel
-vec3 penumbraMix(vec3 bg, vec3 c, float d) {
-  if (penumbraExpo > 0.0) return vec3(clamp(d * max(c.r, max(c.g, c.b)), 0.0, 1.0) * penumbraExpo);
-  vec3 m = bg + (mix(bg, c, d) - bg) * (1.0 - penumbraLevelCut);
-  if (penumbraAdd <= 0.0) return m;
-  return clamp(max(m - bg, vec3(0.0)) / max(vec3(1.0) - bg, vec3(1e-3)), 0.0, 1.0) * penumbraAdd;
-}
-
 void main() {
   computedBackgroundColor = uBg;
   vec3 finalColor = uCol;
   float depth = uDepth;
-  gl_FragColor = vec4(penumbraMix(computedBackgroundColor, finalColor, depth), 1.0);
+  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);
 
 #ifdef PENUMBRA_SOFT
   gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
@@ -2557,21 +2806,15 @@ void main() {
   gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
 #endif
 
-  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
   gl_FragColor *= penumbraVisibility(vUvs);
-  if (penumbraExpo > 0.0) gl_FragColor.a = gl_FragColor.r;
 }"
 `;
 
 exports[`the stack with Soft Shadows on > a point light > its uniforms 1`] = `
 [
-  "penumbraAdd",
   "penumbraEnabled",
-  "penumbraExpo",
-  "penumbraLevelCut",
   "penumbraMask",
   "penumbraRect",
-  "penumbraTintCut",
   "pnGobo",
   "pnGoboA",
   "pnGoboB",
@@ -2635,7 +2878,6 @@ float penumbraVisibility(vec2 uv) {
   return penumbraMaskShare(texture(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
 }
 
-uniform float penumbraTintCut;
 void main() { fragColor = vec4(vUvs, 0.0, 1.0); 
 #ifdef PENUMBRA_SOFT
   fragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
@@ -2643,7 +2885,6 @@ void main() { fragColor = vec4(vUvs, 0.0, 1.0);
   fragColor.rgb *= penumbraGobo(vUvs, 1.0);
 #endif
 
-  fragColor.rgb *= 1.0 - penumbraTintCut;
   fragColor *= penumbraVisibility(vUvs);
 }"
 `;
@@ -2677,7 +2918,6 @@ float penumbraVisibility(vec2 uv) {
   return penumbraMaskShare(texture2D(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
 }
 
-uniform float penumbraTintCut;
 void main(void) {
   float dist = distance(vUvs, vec2(0.5)) * 2.0;
   gl_FragColor = vec4(where(), dist * time, 1.0);
@@ -2688,7 +2928,6 @@ void main(void) {
   gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
 #endif
 
-  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
   gl_FragColor *= penumbraVisibility(vUvs);
 }"
 `;
@@ -2722,7 +2961,6 @@ float penumbraVisibility(vec2 uv) {
   return penumbraMaskShare(texture2D(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
 }
 
-uniform float penumbraTintCut;
 void main(void) {
   float dist = distance(vUvs, vec2(0.5)) * 2.0;
   gl_FragColor = vec4(where(), dist * time, 1.0);
@@ -2733,20 +2971,15 @@ void main(void) {
   gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
 #endif
 
-  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
   gl_FragColor *= penumbraVisibility(vUvs);
 }"
 `;
 
 exports[`the stack with Soft Shadows on > a point light with an animation > its uniforms 1`] = `
 [
-  "penumbraAdd",
   "penumbraEnabled",
-  "penumbraExpo",
-  "penumbraLevelCut",
   "penumbraMask",
   "penumbraRect",
-  "penumbraTintCut",
   "pnGobo",
   "pnGoboA",
   "pnGoboB",
@@ -2822,7 +3055,6 @@ float penumbraVisibility(vec2 uv) {
   return penumbraMaskShare(texture2D(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
 }
 
-uniform float penumbraTintCut;
 void main() {
   pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
   vec3 finalColor = vec3(ratio);
@@ -2835,7 +3067,6 @@ void main() {
   gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
 #endif
 
-  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
   gl_FragColor *= penumbraVisibility(vUvs);
 }",
 }
@@ -2875,7 +3106,6 @@ float penumbraVisibility(vec2 uv) {
   return penumbraMaskShare(texture2D(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
 }
 
-uniform float penumbraTintCut;
 void main() {
   vec3 finalColor = vec3(ratio);
   if (ratio < 0.0) { finalColor = vec3(0.5); }
@@ -2887,7 +3117,6 @@ void main() {
   gl_FragColor.rgb *= penumbraGobo(vUvs, 1.0);
 #endif
 
-  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
   gl_FragColor *= penumbraVisibility(vUvs);
 }",
 }
@@ -2935,7 +3164,6 @@ float penumbraVisibility(vec2 uv) {
   return penumbraMaskShare(texture2D(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
 }
 
-uniform float penumbraTintCut;
 void main() {
   pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
   vec3 finalColor = vec3(ratio);
@@ -2950,7 +3178,6 @@ void main() {
 
   gl_FragColor *= penumbraSpot(vUvs);
 
-  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
   gl_FragColor *= penumbraVisibility(vUvs);
 }",
 }
@@ -2991,7 +3218,6 @@ float penumbraVisibility(vec2 uv) {
   return penumbraMaskShare(texture(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
 }
 
-uniform float penumbraTintCut;
 void main() {
   pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; fragColor = vec4(pnUvs, 0.0, 1.0); 
 #ifdef PENUMBRA_SOFT
@@ -3002,7 +3228,6 @@ void main() {
 
   fragColor *= penumbraSpot(vUvs);
 
-  fragColor.rgb *= 1.0 - penumbraTintCut;
   fragColor *= penumbraVisibility(vUvs);
 }"
 `;
@@ -3041,7 +3266,6 @@ float penumbraVisibility(vec2 uv) {
   return penumbraMaskShare(texture2D(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
 }
 
-uniform float penumbraTintCut;
 void main() {
   pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
   vec3 finalColor = vec3(ratio);
@@ -3056,7 +3280,6 @@ void main() {
 
   gl_FragColor *= penumbraSpot(vUvs);
 
-  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
   gl_FragColor *= penumbraVisibility(vUvs);
 }"
 `;
@@ -3096,23 +3319,12 @@ float penumbraVisibility(vec2 uv) {
   return penumbraMaskShare(texture2D(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
 }
 
-uniform float penumbraTintCut;
-uniform float penumbraAdd;   // 0: as core; > 0: drawn as the light's companion, its share × this
-uniform float penumbraLevelCut; // 0.50: the light's part above the darkness × (1 − this) (Brightness on its curve; 0 = core)
-uniform float penumbraExpo;  // 0.50.32: > 0: drawn into the overexposure's sum (exposure.js): its shape × this, in every channel
-vec3 penumbraMix(vec3 bg, vec3 c, float d) {
-  if (penumbraExpo > 0.0) return vec3(clamp(d * max(c.r, max(c.g, c.b)), 0.0, 1.0) * penumbraExpo);
-  vec3 m = bg + (mix(bg, c, d) - bg) * (1.0 - penumbraLevelCut);
-  if (penumbraAdd <= 0.0) return m;
-  return clamp(max(m - bg, vec3(0.0)) / max(vec3(1.0) - bg, vec3(1e-3)), 0.0, 1.0) * penumbraAdd;
-}
-
 void main() {
   pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
   computedBackgroundColor = uBg;
   vec3 finalColor = uCol;
   float depth = uDepth;
-  gl_FragColor = vec4(penumbraMix(computedBackgroundColor, finalColor, depth), 1.0);
+  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);
 
 #ifdef PENUMBRA_SOFT
   gl_FragColor.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));
@@ -3122,21 +3334,15 @@ void main() {
 
   gl_FragColor *= penumbraSpot(vUvs);
 
-  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
   gl_FragColor *= penumbraVisibility(vUvs);
-  if (penumbraExpo > 0.0) gl_FragColor.a = gl_FragColor.r;
 }"
 `;
 
 exports[`the stack with Soft Shadows on > a spot light > its uniforms 1`] = `
 [
-  "penumbraAdd",
   "penumbraEnabled",
-  "penumbraExpo",
-  "penumbraLevelCut",
   "penumbraMask",
   "penumbraRect",
-  "penumbraTintCut",
   "pnGobo",
   "pnGoboA",
   "pnGoboB",
@@ -3218,7 +3424,6 @@ float penumbraVisibility(vec2 uv) {
   return penumbraMaskShare(texture(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
 }
 
-uniform float penumbraTintCut;
 void main() {
   pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs; fragColor = vec4(pnUvs, 0.0, 1.0); 
 #ifdef PENUMBRA_SOFT
@@ -3229,7 +3434,6 @@ void main() {
 
   fragColor *= penumbraSpot(vUvs);
 
-  fragColor.rgb *= 1.0 - penumbraTintCut;
   fragColor *= penumbraVisibility(vUvs);
 }"
 `;
@@ -3269,7 +3473,6 @@ float penumbraVisibility(vec2 uv) {
   return penumbraMaskShare(texture2D(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
 }
 
-uniform float penumbraTintCut;
 void main(void) {
   pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
   float dist = distance(pnUvs, vec2(0.5)) * 2.0;
@@ -3283,7 +3486,6 @@ void main(void) {
 
   gl_FragColor *= penumbraSpot(vUvs);
 
-  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
   gl_FragColor *= penumbraVisibility(vUvs);
 }"
 `;
@@ -3323,7 +3525,6 @@ float penumbraVisibility(vec2 uv) {
   return penumbraMaskShare(texture2D(penumbraMask, q), clamp(2.0 - penumbraEnabled, 0.0, 1.0));
 }
 
-uniform float penumbraTintCut;
 void main(void) {
   pnUvs = pnProjOn > 0.5 ? vec2(dot(pnProjA.xy, vUvs), dot(pnProjA.zw, vUvs)) + pnProjB : vUvs;
   float dist = distance(pnUvs, vec2(0.5)) * 2.0;
@@ -3337,20 +3538,15 @@ void main(void) {
 
   gl_FragColor *= penumbraSpot(vUvs);
 
-  gl_FragColor.rgb *= 1.0 - penumbraTintCut;
   gl_FragColor *= penumbraVisibility(vUvs);
 }"
 `;
 
 exports[`the stack with Soft Shadows on > a spot light with an animation > its uniforms 1`] = `
 [
-  "penumbraAdd",
   "penumbraEnabled",
-  "penumbraExpo",
-  "penumbraLevelCut",
   "penumbraMask",
   "penumbraRect",
-  "penumbraTintCut",
   "pnGobo",
   "pnGoboA",
   "pnGoboB",
