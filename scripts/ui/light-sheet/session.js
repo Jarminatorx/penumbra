@@ -26,8 +26,9 @@ function docSource(doc) {
 
 function writeLight(doc, changes, options = {}) {
   if (!Object.keys(changes).length || !game.user.isGM) return Promise.resolve();
-  // A deleted light, or a stand-in copy the sheet outlived, takes no write.
+  // A deleted light, a light of a deleted scene, or a stand-in copy the sheet outlived, takes no write.
   if (doc.parent && !doc.parent.lights?.get?.(doc.id)) return Promise.resolve();
+  if (doc.parent?.id && game.scenes?.get(doc.parent.id) !== doc.parent) return Promise.resolve();
   return doc.update(changes, { render: false, penumbraSheet: true, ...options }).catch(err => reportError(`light config | live change failed`, err));
 }
 

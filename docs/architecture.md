@@ -418,8 +418,8 @@ A test that runs against a hand-written stand-in for Foundry proves how the stan
 | Stand-in suite | Tests | State |
 |---|---|---|
 | `directional-mock` | 55 | Done: `test/e2e/directional.spec.js` (7 tests) and `light-types.spec.js`. Left out: a drag copy's first frame, the wheel over a hovered light, the animated projection's figures. |
-| `spot-mock-cases` (3 variants; two model shader sourcing Foundry 14 does not use) | 90 × 3 | Next |
-| `follow`, `live` (the second needs a player's page) | 33 | |
+| `spot-mock-cases` (3 variants; two modelled shader sourcing Foundry 14 does not use) | 90 × 3 | Done: `test/e2e/spot.spec.js` (10 tests, with the real mouse for placement and a target drag) and `light-types.spec.js`. Left out: a drag copy's first frame, the Visualize overlay, a uniform write that fails (an injected failure, reason 2), and motions and token follow, which go with their own suites. |
+| `follow`, `live` (the second needs a player's page) | 33 | Next |
 | `bounce-mock` | 60 | |
 | `light-config`, `sheet-markup` (a hand-written light sheet) | 89 | |
 | `light-readers-cases` (2 variants) | 71 × 2 | The values each effect reads move to specs; the call trace has no equivalent in Foundry and goes. |
