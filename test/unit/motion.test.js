@@ -1,9 +1,8 @@
-// Motions (scripts/light/animate/motion.js): the pure maths behind search, scan, pendulum and breathe, and the API's flag writes.
+// The maths behind search, scan, pendulum and breathe. The API and the save warning are in test/e2e/seams.spec.js.
 import { expect, test } from "vitest";
 
 globalThis.canvas = { dimensions: { size: 100, distance: 5 }, scene: { grid: { units: "ft" } } };
 const M = await import("../../scripts/light/animate/motion.js");
-const { fakeHost } = await import("./fake-host.js");
 
 test("scan: swings ±45° for a 90° arc", () => {
   const m = { arc: 90, speed: 30, epoch: 0 };
@@ -95,43 +94,4 @@ test("aimFor: scan turns the aim round the lamp", () => {
 test("no motion: nothing changes", () => {
   expect(M.scalesFor({ flags: {} }).bulb).toBe(1);
   expect(M.lampOffset({ flags: {} }).x).toBe(0);
-});
-
-const writes = [];
-const doc = { flags: { penumbra: {} }, update: async u => writes.push(u) };
-
-test("start: defaults + params + a start time", async () => {
-  await M.start(doc, "pendulum", { swing: 20 });
-  const w = writes[0]["flags.penumbra.motion.pendulum"];
-  expect(w.swing).toBe(20);
-  expect(w.length).toBe(5);
-  expect(w.epoch).toBeGreaterThan(0);
-  doc.flags.penumbra.motion = { pendulum: w };
-});
-
-test("toggle: stops a running motion", async () => {
-  await M.toggle(doc, "pendulum");
-  expect(writes[1]["flags.penumbra.motion.pendulum"]).toBeNull();
-});
-
-test("start: unknown type throws", async () => {
-  await expect(M.start(doc, "nope")).rejects.toThrow();
-});
-
-test("storm: one console warning and one notification; the light sheet's live saves don't count", () => {
-  const warns = [], notes = [], host = fakeHost();
-  globalThis.game = { user: { isGM: true }, i18n: { localize: k => k } };
-  globalThis.ui = { notifications: { warn: m => notes.push(m) } };
-  const warn = console.warn; console.warn = m => warns.push(m);
-  try {
-    M.feature.init(host);
-    const lamp = { id: "L1", name: "Lamp", flags: {} };
-    for (let i = 0; i < 30; i++) host.fireLightEvent("updateAmbientLight", { id: "L2", name: "Sheet" }, {}, { penumbraSheet: true });
-    for (let i = 0; i < 30; i++) host.fireLightEvent("updateAmbientLight", lamp, {}, {});
-  } finally {
-    console.warn = warn;
-  }
-  expect(warns).toHaveLength(1);
-  expect(warns[0]).toMatch(/saved 12 times/);
-  expect(notes).toHaveLength(1);
 });

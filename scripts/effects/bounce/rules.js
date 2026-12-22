@@ -30,7 +30,8 @@ export function installLitRule(host) {
   // Foundry asks this for each token it may show: tokens in lifted shade count as lit.
   host.wrap("foundry.canvas.groups.EffectsCanvasGroup.prototype.testInsideLight", function (wrapped, point, ...rest) {
     const lit = wrapped(point, ...rest);
-    if (lit || !isRunning(FEATURE) || !point) return lit;
+    // With a condition Foundry asks about chosen sources (a darkness source asks which lights outrank it); bounce light is no source.
+    if (lit || !isRunning(FEATURE) || !point || rest[0]?.condition) return lit;
     try { return simpleLitAt(point.x, point.y); }
     catch (err) { errorOnce("bounce.simpleLitAt", "Bounce couldn't say whether a token stands in its light; Foundry's answer stands", err); return lit; }
   }, "tokens in bounce light aren't revealed");

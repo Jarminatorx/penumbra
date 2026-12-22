@@ -60,7 +60,7 @@ registered("ot.other", row(350), { role: "other", bottom: 0, top: 3 }, { object:
 
 // Edges no wall and no module claims.
 edges.push(edgeAt("mod.loose", row(340), { move: 0 }));
-edges.push(edgeAt("dark.source", row(330), { type: "darkness", move: 0 }));
+edges.push(edgeAt("dark.source", row(330), { type: "source", move: 0 }));
 edges.push(edgeAt("innerBounds.top", row(320), { type: "innerBounds" }));
 edges.push(edgeAt("outerBounds.top", row(310), { type: "outerBounds" }));
 

@@ -5,6 +5,8 @@ import { modulesWith, wallProfileStub } from "./wall-profile-stub.js";
 const host = fakeHost();
 const wallProfile = wallProfileStub();
 globalThis.game = { modules: modulesWith(wallProfile) };
+const once = {};
+globalThis.Hooks = { once: (name, fn) => { once[name] = fn; } };
 
 const edge = (id, ax, ay, bx, by) => ({ id, a: { x: ax, y: ay }, b: { x: bx, y: by }, light: 20 });
 const wall = edge("wall.plain", 0, 0, 100, 0);
@@ -77,8 +79,8 @@ describe("wall changes", () => {
   test("an edge registered with Wall Profile changing tells listeners and leaves the epoch", () => {
     expect(after(() => { for (const listener of host.installed.edgeListeners) listener(); })).toEqual({ epoch: 0, heard: 1 });
   });
-  test("at ready Penumbra tells Wall Profile that it reads light edges", () => {
-    feature.ready();
+  test("at setup, before the first scene is drawn, Penumbra tells Wall Profile that it reads light edges", () => {
+    once.setup();
     expect(wallProfile.providers.get("penumbra").readsLightEdges()).toBe(true);
   });
   test("a canvas torn down advances the epoch, and the next canvas's edges start static", () => {

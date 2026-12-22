@@ -54,7 +54,8 @@ function typeCounts(edge, rules) {
   const type = edge.type ?? "";
   if (/outer/i.test(type)) return false;
   if (rules.bounds !== "inner" && isSceneBound(edge)) return false;
-  if (/darkness/i.test(type)) return rules.chosenBy === "sweep";
+  // Foundry types the edges a darkness source or a light source makes "source".
+  if (type === "source") return rules.chosenBy === "sweep";
   return true;
 }
 

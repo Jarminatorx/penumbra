@@ -1,3 +1,4 @@
+// The registry's own rules: order, refusal, and a thrower reported. A disposer that throws cannot be staged in Foundry; test/e2e/seams.spec.js reads the real list.
 import { describe, expect, test } from "vitest";
 
 const hooks = {}, failures = [];

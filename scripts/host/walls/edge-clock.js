@@ -62,6 +62,8 @@ function installEdgeClock(host) {
   for (const hook of ["createWall", "updateWall", "deleteWall"]) host.onLightEvent(hook, "edgeClock.walls", () => { epoch++; changed(); });
   host.onDefaultWallHeightChanged(() => { epoch++; changed(); });
   host.onEdgesChanged(changed);
+  // At setup: Wall Profile's api is attached by then, and Foundry draws the first scene, doors and all, before ready.
+  Hooks.once("setup", () => registerLightEdgeReader(MODULE_ID));
   host.onTearDown("edgeClock", () => {
     epoch++;
     motion.seen.clear();
@@ -70,10 +72,8 @@ function installEdgeClock(host) {
 }
 
 // handlesMovingEdges tells a door module it need not throttle its edge changes for Penumbra.
-// At ready: Wall Profile attaches its api at init, before or after Penumbra's own.
 export const feature = defineFeature({
   id: "edgeClock",
   init: installEdgeClock,
-  ready: () => { registerLightEdgeReader(MODULE_ID); },
   api: { handlesMovingEdges: true }
 });

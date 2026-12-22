@@ -25,11 +25,12 @@ function show(v, el) {
 }
 
 // { value: null } means blank: the field's placeholder shows the default it stands for.
-const RADIUS_DEFAULTS = { "config.dim": 50, "config.bright": 20 };
+// In grid squares, as the presets' radii: 50 and 20 on a 5 ft grid.
+const RADIUS_SQUARES = { "config.dim": 10, "config.bright": 4 };
 export function defaultFor(doc, name, el) {
   if (el?.type === "number" && el.placeholder) return { value: null };
   // Core's default radius of 0 leaves a light with no light.
-  if (name in RADIUS_DEFAULTS) return { value: RADIUS_DEFAULTS[name] };
+  if (name in RADIUS_SQUARES) return { value: RADIUS_SQUARES[name] * doc.parent.grid.distance };
   if (name.startsWith("config.") || name === "walls" || name === "vision") {
     const field = doc.constructor.schema.getField(name);
     let v = typeof field?.initial === "function" ? field.initial() : field?.initial;

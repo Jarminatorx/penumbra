@@ -28,7 +28,7 @@ async function makeLights(gmPage) {
     const light = (kind, x, y, extra = {}) => ({ x, y, config: { dim: 5, bright: 2 }, flags: { e2e: { name: kind }, penumbra: { volumes: { enabled: true } } }, ...extra });
     const scene = await Scene.create({
       name, width: 3000, height: 2000, padding: 0, grid: { size: 100 }, environment: { darknessLevel: 1 },
-      walls: [{ c: [1500, 200, 1500, 900] }],
+      walls: [{ c: [1500, 200, 1500, 900] }, { c: [700, 300, 800, 300], door: 1, ds: 1 }],
       lights: [light('point', 600, 500), light('elevated', 600, 1500, { elevation: 4 }), light('spot', 2200, 500), light('directional', 2200, 1500)]
     });
     await scene.view();
@@ -53,7 +53,7 @@ async function readLights(gmPage) {
       out.lights[doc.flags.e2e?.name ?? 'target'] = {
         flagged: lights.lightType(doc), inForce: lights.typeInForce(doc), source: source.constructor.name, emits: source.active, described: d.lightType,
         altitude: d.direction ? Math.round(Object.values(d.direction).at(-1)) : null, beam: d.beam ? Object.keys(d.beam) : null,
-        soft: service.isSoft(source), bulb: service.bulbOf(source), mask: m ? m.rect.map((v) => Math.round(v) + 0) : null, wider: d.hardShape !== source.shape,
+        cutBy: d.cutBy, soft: service.isSoft(source), bulb: service.bulbOf(source), mask: m ? m.rect.map((v) => Math.round(v) + 0) : null, wider: d.hardShape !== source.shape,
         shader: source.layers?.illumination?.shader?.constructor.name ?? null,
         air: api.volumes.getVolume(doc)?.enabled ?? null
       };
@@ -83,6 +83,7 @@ test('each effect reads a point light, a raised light, a spotlight and a directi
   expect([point.beam, point.altitude, elevated.beam]).toEqual([null, null, null]);
 
   expect(KINDS.every((k) => seen.lights[k].soft && seen.lights[k].mask && seen.lights[k].wider), 'each has a mask, and its hard shape kept beside the wider drawn one').toBe(true);
+  expect(point.cutBy, "a softened light is left whole: its mask draws the open door's leaf").toBe(0);
   expect(point.bulb, 'a bulb on the floor has no height').toEqual({ px: 25, h: null });
   expect(elevated.bulb, 'four units up').toEqual({ px: 25, h: 400 });
   expect(spot.bulb.h).toBeGreaterThan(0);
@@ -116,6 +117,7 @@ test.describe('with a feature switched off for the world', () => {
     expect(KINDS.map((k) => seen.lights[k].source)).toEqual(['PointLightSource', 'PointLightSource', 'SpotLightSource', 'DirectionalLightSource']);
     expect(KINDS.every((k) => !seen.lights[k].soft && seen.lights[k].mask === null && seen.lights[k].bulb === null)).toBe(true);
     expect(point.wider, 'the drawn shape is the hard shape').toBe(false);
+    expect(point.cutBy, "with no mask, the lamp's shape is cut at the open door's leaf").toBeGreaterThan(0);
     expect(point.shader).toBe('PenumbraGoboBlendAdaptiveIlluminationShader');
     expect(spot.shader).toBe('PenumbraProjectionGoboSpotBlendAdaptiveIlluminationShader');
     expect(directional.shader).toBe('PenumbraProjectionGoboBlendAdaptiveIlluminationShader');
@@ -136,6 +138,7 @@ test.describe('with a feature switched off for the world', () => {
       expect(light.shader).toBe('PenumbraGoboBlendMaskAdaptiveIlluminationShader');
     }
     expect([spot.flagged, directional.flagged], 'the flags stay for when the features come back').toEqual(['spot', 'directional']);
+    expect(seen.lights.target, "a spotlight's target still emits nothing").toMatchObject({ flagged: 'target', emits: false });
     expect(seen.emitters).toMatchObject({ point: 'point', elevated: 'point', spot: 'point', directional: 'point' });
   });
 });

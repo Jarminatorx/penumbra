@@ -125,3 +125,17 @@ Seven notes have no scene yet; each says what its scene needs.
 - **In plain terms:** With Bounce on, some of a room's bounced light glows through an open door into the next room. Each lamp has a Dim light switch that says whether its bounce lets tokens be seen. The door's glow ignored that switch and always let tokens be seen. It now follows the lamps it comes from: if half the glow comes from lamps with Dim light on, it counts half.
 - **Why:** A GM who switches Dim light off wants that lamp's bounce to be for looks only, on both sides of a door. No cost: one extra number per door glow.
 - **Scene:** owed. A lamp with Dim light off in one room, an open door, and a token beside the door in the next room: the token stays hidden.
+
+## 17. Bounce light and a beam's air pass the edge of a darkness source
+
+- **State:** Made after 2.0.0, with the walls spec.
+- **In plain terms:** Foundry draws a ring of edges round every darkness source. Penumbra meant to leave that ring out and looked for it under a name Foundry no longer uses, so Bounce's glow and a spotlight's lit air stopped at the ring as at a wall. Both now cross it, and the darkness itself covers what lies inside. Bounce also stood in when Foundry asked whether a stronger light covers a darkness source; once the ring was gone its glow switched the darkness off, so Bounce now leaves that question to the lights.
+- **Why:** A darkness source is a patch of dark, and nothing in the scene stands at its rim. No cost.
+- **Scene:** owed. A lamp with Bounce on in a room, a darkness source in the far corner: the bounced light fades into the dark with no hard rim, and the dark stays.
+
+## 18. Reset to default gives a light ten squares of Dim and four of Bright
+
+- **State:** Made after 2.0.0, with the seams spec.
+- **In plain terms:** Right-clicking Light Radius and choosing Reset to default wrote Dim 50 and Bright 20 on every grid. Those are ten and four squares on a 5 ft grid. On a grid of 1 unit a square they were fifty and twenty squares. The reset now counts in squares, as the presets do, so a 5 ft grid is unchanged.
+- **Why:** The figures were meant as a room-sized light. No cost.
+- **Scene:** none needed; the light sheet shows the figure in the menu.

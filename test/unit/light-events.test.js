@@ -1,3 +1,4 @@
+// The registry's own rules: order, refusal, a thrower reported, one flattening and one rebuild per event. A subscriber that throws cannot be staged in Foundry.
 import { beforeAll, describe, expect, test, vi } from "vitest";
 
 const hooks = {}, failures = [];

@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- **An open door shadows hard-edged lights from the moment a world loads.** Penumbra told Wall Profile that it reads a door's light-only edges after Foundry had drawn the first scene, so Slow Doors drew that scene's open doors without them, until a door moved. Penumbra now says so before the first scene is drawn.
+- **Reset to default gives a light ten squares of Dim and four of Bright on any grid.** The reset wrote 50 and 20 whatever the grid's distance: right for 5 ft squares, and fifty squares wide on a grid of 1 unit. It now counts in squares, as the presets do.
+- **A darkness source's edge is no wall to Bounce or a beam's air.** Foundry rings every darkness source with edges of their own type. Penumbra looked for that type under an older name, so Bounce stopped its glow at the ring and a spotlight's air ended there, as at a wall. Both now pass it; the darkness itself still covers them.
+- **Bounce light no longer switches a darkness source off.** Foundry asks whether a stronger light covers a darkness source, and Bounce answered yes wherever its glow reached, so the darkness vanished. Bounce now leaves that question to the lights themselves.
 - **Preview off keeps a typed radius.** With the light sheet's Preview switched off, the Dim and Bright boxes went back to the light's old radius, so switching Preview on again lost the edit. The boxes now keep what was typed.
 - **A door's glow counts for sight only as far as its lamps do.** With Bounce on, light glows through an open door into the next room. That glow counted as dim light for the rules even when the lamp behind it had Dim light switched off, so a token beside the door could show. It now counts by the share that comes from lamps with Dim light on. The look is unchanged.
 
