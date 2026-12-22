@@ -1,6 +1,6 @@
 import * as fx from "../../../node_modules/panel-kit/fx.js";
 import { EDGE_BAND, coreScale } from "../../core/gobo/frame.js";
-import { blurFraction, preparePixels } from "../../core/gobo/image.js";
+import { blurFraction, keepRecent, preparePixels } from "../../core/gobo/image.js";
 import { motionAt } from "../../light/gobo/motion.js";
 import { goboPixels } from "../../light/gobo/textures.js";
 
@@ -21,10 +21,7 @@ function preparedImage(cfg, wrap) {
   const key = imageKey(cfg, frac, wrap);
   if (blurred.has(key)) return blurred.get(key);
   const out = preparePixels(img.px, img.w, img.h, { frac, wrap, saturation: cfg.saturation, contrast: cfg.contrast });
-  const entry = { px: out.px, w: out.w, h: out.h };
-  if (blurred.size > BLURRED_MAX) blurred.delete(blurred.keys().next().value);
-  blurred.set(key, entry);
-  return entry;
+  return keepRecent(blurred, BLURRED_MAX, key, { px: out.px, w: out.w, h: out.h });
 }
 
 const tileQ = (x, mode) => (mode === 2 ? 1 - Math.abs((x - 2 * Math.floor(x / 2)) - 1) : mode === 1 ? x - Math.floor(x) : x);

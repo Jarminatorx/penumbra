@@ -1,6 +1,10 @@
+import { rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { test, expect } from 'foundry-test';
 
 const SCENE = '__e2e_penumbra_presets';
+// An import writes the GM's presets here; the folder goes after each test, so the world keeps no presets file.
+const PRESETS_DIR = join(process.cwd(), 'test', 'foundry-data', 'Data', 'penumbra-presets');
 
 test.beforeEach(async ({ gmPage }) => {
   await gmPage.waitForFunction(() => globalThis.game?.ready && !canvas.loading && (canvas.ready || !game.scenes.viewed));
@@ -14,7 +18,10 @@ test.beforeEach(async ({ gmPage }) => {
 
 test.afterEach(async ({ gmPage }) => {
   await gmPage.waitForFunction(() => !canvas.loading);
+  rmSync(PRESETS_DIR, { recursive: true, force: true });
   await gmPage.evaluate(async (name) => {
+    await game.modules.get('penumbra').api.presets.list();
+    for (const app of foundry.applications.instances.values()) if (app.document?.documentName === 'AmbientLight') await app.close();
     const before = globalThis.e2eBefore;
     await Scene.deleteDocuments(game.scenes.filter((s) => s.name === name).map((s) => s.id));
     if (before) {
@@ -59,4 +66,32 @@ test('a world with no presets file has only the built-ins, and nothing is report
 
   expect(seen.own).toEqual([]);
   expect(seen.builtins).toEqual(expect.arrayContaining(['Candle', 'Torch', 'Disco ball', 'Lava field']));
+});
+
+test("an imported file's count is the presets it stores, and one with a built-in's name is left out and said so", async ({ gmPage }) => {
+  const file = {
+    version: 1,
+    presets: [
+      { name: 'E2E lantern', config: { dim: 3, bright: 1 } },
+      { name: 'E2E brazier', config: { dim: 5, bright: 2 } },
+      { name: 'Candle', config: { dim: 9, bright: 9 } },
+      { name: 'E2E no look' }
+    ]
+  };
+  await gmPage.evaluate(() => canvas.scene.lights.contents[0].sheet.render(true));
+  const button = gmPage.locator('form.ambient-light-config .pn-preset-import');
+  await button.waitFor();
+  const [chooser] = await Promise.all([gmPage.waitForEvent('filechooser'), button.click()]);
+  await chooser.setFiles({ name: 'presets.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+  await gmPage.waitForFunction(() => [...document.querySelectorAll('#notifications li')].some((li) => /^Presets imported/.test(li.textContent.trim())));
+  const seen = await gmPage.evaluate(async () => {
+    const api = game.modules.get('penumbra').api.presets;
+    const said = [...document.querySelectorAll('#notifications li')].map((li) => li.textContent.trim()).filter((text) => text.startsWith('Presets '));
+    return { said, own: (await api.list()).map((p) => p.name), candle: api.builtins.find((p) => p.name === 'Candle').config.dim };
+  });
+
+  expect(seen.said).toContain('Presets imported: 2');
+  expect(seen.said).toContain("Presets left out, each with a built-in preset's name: 1");
+  expect(seen.own).toEqual(['E2E brazier', 'E2E lantern']);
+  expect(seen.candle, 'the built-in Candle is as it was').not.toBe(9);
 });

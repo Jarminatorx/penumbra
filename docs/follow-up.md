@@ -95,6 +95,5 @@ The review's design findings are Part 4 of `docs/architecture.md`. These need yo
 
 Each was in the code before the pass and is left as it was. Each changes behaviour, so each wants a spec in Foundry with its fix.
 
-47. **Presets and the gobo card, small counts.** Import reports `Imported n` counting presets that share a built-in's name and are then skipped. The card's cache of prepared images holds nine where its limit reads eight.
 48. **Tile has two defaults.** A blank Tile field resolves to `false` from the gobo defaults and to `"off"` from the kit's. `sheetGobo` reads the first, the field menu's reset the merged table. Which one is meant?
 

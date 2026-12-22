@@ -162,6 +162,13 @@ function hslRgb(h, s, l) {
   return [ch(h + 1 / 3), ch(h), ch(h - 1 / 3)];
 }
 
+// Holds `max` entries; the oldest goes to make room for a new one.
+export function keepRecent(cache, max, key, entry) {
+  if (cache.size >= max) cache.delete(cache.keys().next().value);
+  cache.set(key, entry);
+  return entry;
+}
+
 // Blur 0–1 as a box radius, a share of the image's width (up to 30%).
 export const blurFraction = blur => 0.3 * Math.max(0, Math.min(1, Number(blur) || 0)) ** 1.6;
 

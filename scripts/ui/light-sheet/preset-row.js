@@ -98,14 +98,21 @@ async function onExport() {
 const listIn = json => (Array.isArray(json) ? json : json?.presets ?? []);
 const hasNameAndConfig = p => hasName(p) && !!p.config;
 
+// A preset with a built-in's name is left out: the built-in keeps its name.
+function tellImported(stored, leftOut) {
+  if (stored) ui.notifications.info(F("Imported", { n: stored }));
+  if (leftOut) ui.notifications.warn(F("ImportLeftOut", { n: leftOut }));
+}
+
 async function onImport(rerender) {
   const file = await pickFile();
   if (!file) return;
   try {
-    const list = listIn(JSON.parse(await file.text())).filter(hasNameAndConfig);
-    if (!list.length) { ui.notifications.warn(L("ImportNone")); return; }
-    await storePresets(list.filter(p => !isBuiltin(p.name)));
-    ui.notifications.info(F("Imported", { n: list.length }));
+    const found = listIn(JSON.parse(await file.text())).filter(hasNameAndConfig);
+    if (!found.length) { ui.notifications.warn(L("ImportNone")); return; }
+    const list = found.filter(p => !isBuiltin(p.name));
+    if (list.length) await storePresets(list);
+    tellImported(list.length, found.length - list.length);
     rerender();
   } catch (err) {
     reportError(`presets | import failed`, err);

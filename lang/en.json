@@ -431,6 +431,7 @@
   "PENUMBRA.Presets.Deleted": "Preset deleted: {name}",
   "PENUMBRA.Presets.Imported": "Presets imported: {n}",
   "PENUMBRA.Presets.ImportNone": "No presets found in that file.",
+  "PENUMBRA.Presets.ImportLeftOut": "Presets left out, each with a built-in preset's name: {n}",
   "PENUMBRA.Presets.NothingToExport": "You have no presets of your own yet.",
   "PENUMBRA.Presets.ApplyError": "Penumbra couldn't apply the preset. See the console (F12).",
   "PENUMBRA.Presets.SaveError": "Penumbra couldn't save your presets (does your user have File Browser upload permission?). See the console (F12).",

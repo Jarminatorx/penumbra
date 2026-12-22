@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **Importing presets reports the number stored.** A preset in the file that shares a built-in preset's name is left out, and the notice counted it as imported all the same. The notice now counts the presets stored, and a second one says how many were left out.
 - **A spotlight from the standalone Spot module shows its outline while its target is selected.** A spotlight that still carries only the old module's flags lit and aimed as a spotlight, and its pool's outline showed while the lamp was selected. Selecting or dragging its target showed no outline. It now shows for either (`docs/behaviour-notes.md`, note 22).
 - `api.spot.diagnose(light)` reports Penumbra's own icon under `display.icon`. It reported `display.controlIcon` and `holdsIcon`, which read a field Foundry 14 lights lack, so both were always empty.
 - **A directional light's altitude arc always draws over its icon.** The order depended on the light's history: a new directional light drew its icon over the arc, and a light converted from a point light drew the arc over the icon. Every light now stacks the same way, from the top: Foundry's centre dot, the arc or a target's crosshair, the icon (`docs/behaviour-notes.md`, note 21).
