@@ -1,8 +1,8 @@
 import { segDistance } from "../../core/polygon.js";
 import { spanCover } from "../../core/span-cover.js";
-import {
-  buildWallGraph, buildBuffers, FINITE_STEPS, splitAtCrossings, WEDGE_VERT, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
-} from "../../core/soft-geometry.js";
+import { buildBuffers, FILL_FRAG, FILL_VERT, MAX_CONTAINING, WEDGE_FRAG, WEDGE_VERT } from "../../core/mask-glsl.js";
+import { FINITE_STEPS } from "../../core/soft-geometry.js";
+import { buildWallGraph, splitAtCrossings } from "../../core/wall-graph.js";
 import { pxPerUnit } from "../../host/canvas.js";
 import { edgeBounds } from "../../host/heights.js";
 import { isDynamicEdge } from "../../host/edge-clock.js";

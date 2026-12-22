@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import * as shared from "../../scripts/host/brightness.js";
-import { MASK_PATCH } from "../../scripts/core/soft-geometry.js";
+import { MASK_PATCH } from "../../scripts/core/mask-glsl.js";
 import { patchSource, registerPatch } from "../../scripts/host/shader-patch.js";
 registerPatch({ ...MASK_PATCH, uniforms: () => ({}) });
 const injectMask = src => patchSource(src, ["mask"]);

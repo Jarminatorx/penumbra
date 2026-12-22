@@ -116,7 +116,7 @@ beforeAll(async () => {
     await serve(page, "http://t", page_html);
     await gotoLiveGL(page, "http://t/");
     result = await page.evaluate(async () => {
-      const geo = await pageImport("http://t/scripts/core/soft-geometry.js");
+      const geo = { ...await pageImport("http://t/scripts/core/soft-geometry.js"), ...await pageImport("http://t/scripts/core/wall-graph.js") };
       const soft = await pageImport("http://t/scripts/effects/soft-shadows/index.js");
       const { settleEdges } = await pageImport("http://t/scripts/host/edge-clock.js");
       const lc = await pageImport("http://t/scripts/ui/light-config.js");
@@ -726,7 +726,7 @@ beforeAll(async () => {
           const keepTokens = canvas.tokens;
           canvas.tokens = { placeables: [{ document: { x: 150, y: -50, width: 1, height: 1, elevation: 0, testHeight: 6 }, w: 100, h: 100, mesh: sprite }] };
           // A lamp 20 ft up, 400 px north of the token, and a 12 ft wall halfway: its shadow is 4 ft tall at the token.
-          const geo = await pageImport("http://t/scripts/core/soft-geometry.js");
+          const geo = { ...await pageImport("http://t/scripts/core/soft-geometry.js"), ...await pageImport("http://t/scripts/core/wall-graph.js") };
           const k = canvas.dimensions.size / canvas.dimensions.distance;
           const lamp = { x: 200, y: -400, r: 5, range: 1e9, z: 20 * k, floor: 0 };
           const graph = geo.buildWallGraph([{ ax: 0, ay: -200, bx: 400, by: -200, weight: 1, oneWay: 0, topA: 12 * k, topB: 12 * k, botA: -Infinity, botB: -Infinity }]);

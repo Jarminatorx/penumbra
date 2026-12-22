@@ -112,7 +112,7 @@ The shadow mask is a real product that the light layer, Bounce, Volumetrics and 
 
 The service answers in two forms, both from the data the mask is drawn from:
 
-- `maskOf(source)` hands out the texture (`{ texture, rect, darkness }`) as the light's own layers read it. A shader decodes a texel with `MASK_DECODE_GLSL` (`core/soft-geometry.js`). Volumetrics shades a lamp's and a directional light's air by it.
+- `maskOf(source)` hands out the texture (`{ texture, rect, darkness }`) as the light's own layers read it. A shader decodes a texel with `MASK_DECODE_GLSL` (`core/mask-glsl.js`). Volumetrics shades a lamp's and a directional light's air by it.
 - `litTest(source)` returns `(x, y[, z]) → 0 to 1`, the share of the bulb a point sees, or null for a light with no mask. It runs on the CPU from `litShare` (`core/soft-geometry.js`), over the wall graphs and the light's place in them that `updateMask` keeps as `maskParts`. On the floor it equals `maskVisibility`, the mask's CPU reference. Bounce takes a lamp's lit cells from it, and Soft Shadows' own rules take a light's short-wall shadows from it.
 
 `onMaskDrawn(listener)` calls `listener(source)` after each draw of a mask and returns a function that ends the subscription. No effect outside Soft Shadows uses it yet; inside, `mask.js` raises `updated`, `drawn` and `released`, and `index.js` subscribes the debug sprite and the soft vision mesh to them.
@@ -267,14 +267,16 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 
 | File | Lines | Code Health |
 |---|---|---|
-| `core/soft-geometry.js` | 1,177 | 3.54 |
 | `light/types/spot/index.js` | 1,124 | 4.61 |
 | `effects/soft-shadows/mask.js` | 433 | 4.81 |
 | `effects/soft-shadows/vision.js` | 329 | 5.28 |
 | `core/bounce-simple.js` | 462 | 5.35 |
 | `light/follow.js` | 321 | 5.54 |
 | `ui/gobo-preview.js` | 450 | 5.68 |
+| `core/soft-geometry.js` | 486 | 6.08 |
 | `core/gobo-image.js` | 249 | 6.76 |
+| `core/wall-graph.js` | 215 | 7.02 |
+| `core/mask-glsl.js` | 437 | 7.03 |
 | `core/gobo-frame.js` | 98 | 7.55 |
 | `light/gobo/textures.js` | 195 | 7.80 |
 | `light/gobo/values.js` | 144 | 7.82 |
@@ -339,7 +341,7 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 8. Done: `effects/volumes/` is fourteen files, listed in Part 2. One record holds what an open sheet says of a light, in place of four maps; the beam maths a token is tested against is in `core/volume-geometry.js`; the world look has one reader and one writer in `config.js`.
 9. Done: `ui/light-config.js` keeps `onRender`, `init` and the feature. Beside it: `form-values.js` (reading a form's fields and paths, which the field menu shares), `sheet-session.js` (live editing, Preview, core's preview replaced), `sheet-layout.js` (what goes where on the sheet), `light-type.js`, `light-snap.js`, `light-nudge.js` and `settings-window.js`. `tab-nav.js` has `animationTab` and `ensureTab`, which the Volumetrics and Gobo tabs both use.
 10. Done: `light/gobo/` has `config.js` (the settings as read), `textures.js` (images loaded, prepared and freed), `glsl.js` (the gobo patch and its uniform writer, from `projection.js`), `motion.js` (clocks and the per-frame move), `values.js` (a light's uniform values and frames) and `index.js` (the feature, point lights' wraps). The image maths is `core/gobo-image.js` and the frame maths `core/gobo-frame.js`, both pure. `light/projection.js` keeps the projection patch.
-11. `core/soft-geometry.js`: the mask's GLSL apart from the wall graph and the lit-share maths.
+11. Done: `core/soft-geometry.js` keeps the mask's maths on the CPU (texel sizing, `segmentOcclusion`, `maskVisibility`, `litShare`). `core/wall-graph.js` builds the graph and finds a light in it. `core/mask-glsl.js` holds the shaders and the vertex buffers they read.
 
 **Stage 3: the light types.**
 

@@ -16,7 +16,7 @@ const FALLBACK = Object.freeze({
   litTest: () => null,
   /**
    * The source's shadow mask as its light shows it now: `{ texture, rect, darkness }`, rect `[x, y, w, h]` in scene
-   * px, darkness the light's shadow darkness. A shader decodes a texel with MASK_DECODE_GLSL (core/soft-geometry.js).
+   * px, darkness the light's shadow darkness. A shader decodes a texel with MASK_DECODE_GLSL (core/mask-glsl.js).
    * Null when the source has no mask.
    */
   maskOf: () => null,

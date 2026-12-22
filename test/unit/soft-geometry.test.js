@@ -1,9 +1,8 @@
 // scripts/core/soft-geometry.js: the mask maths (what the GPU computes) against brute-force ray casting
 // of a sampled light disc, on scenes built to stress the hard cases.
 import { describe, expect, test } from "vitest";
-import {
-  buildWallGraph, locateLight, maskVisibility, litShare, bruteVisibility, segmentOcclusion, stableMaskRect, texelFactor
-} from "../../scripts/core/soft-geometry.js";
+import { bruteVisibility, litShare, maskVisibility, segmentOcclusion, stableMaskRect, texelFactor } from "../../scripts/core/soft-geometry.js";
+import { buildWallGraph, locateLight } from "../../scripts/core/wall-graph.js";
 import { pointInPolygon } from "../../scripts/core/polygon.js";
 import { scenes, box, directional } from "../soft-scenes.mjs";
 import { parallelLitPolygon } from "../../scripts/core/directional-geometry.js";
