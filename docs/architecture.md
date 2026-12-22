@@ -419,8 +419,8 @@ A test that runs against a hand-written stand-in for Foundry proves how the stan
 |---|---|---|
 | `directional-mock` | 55 | Done: `test/e2e/directional.spec.js` (7 tests) and `light-types.spec.js`. Left out: a drag copy's first frame, the wheel over a hovered light, the animated projection's figures. |
 | `spot-mock-cases` (3 variants; two modelled shader sourcing Foundry 14 does not use) | 90 × 3 | Done: `test/e2e/spot.spec.js` (10 tests, with the real mouse for placement and a target drag) and `light-types.spec.js`. Left out: a drag copy's first frame, the Visualize overlay, a uniform write that fails (an injected failure, reason 2), and motions and token follow, which go with their own suites. |
-| `follow`, `live` (the second needs a player's page) | 33 | Next |
-| `bounce-mock` | 60 | |
+| `follow`, `live` | 33 | Done: `test/e2e/follow.spec.js` (5 tests, with a real token drag and the real menu) and `live.spec.js` (4 tests, a GM's page and a player's). The follow spec found the panel kit's menu losing every second choice (fixed in panel kit 1.11.1). Left out: a token drag that is cancelled, and a token's height read from Wall Profile's eye. |
+| `bounce-mock` | 60 | Next |
 | `light-config`, `sheet-markup` (a hand-written light sheet) | 89 | |
 | `light-readers-cases` (2 variants) | 71 × 2 | The values each effect reads move to specs; the call trace has no equivalent in Foundry and goes. |
 | `entry-cases` (4 variants) | 45 × 4 | `on`, `off` and `libwrapper` move to specs on `api.status()` and the settings; `broken` stays. |

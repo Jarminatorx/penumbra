@@ -265,10 +265,11 @@ test("a renamed spotlight renames its target, and a deleted one takes its target
 test("the standalone module's flags are read, and a null flag overrides them", async ({ gmPage }) => {
   const seen = await gmPage.evaluate(async () => {
     const { api, descriptor } = e2e;
-    const [target, other] = await canvas.scene.createEmbeddedDocuments('AmbientLight', [
+    const targets = await canvas.scene.createEmbeddedDocuments('AmbientLight', [
       { x: 900, y: 1000, config: { dim: 1, bright: 0 }, flags: { 'penumbra-spot': { spot: { role: 'target' } } } },
       { x: 900, y: 600, config: { dim: 1, bright: 0 }, flags: { 'penumbra-spot': { spot: { role: 'target' } } } }
     ]);
+    const target = targets.find((l) => l.y === 1000), other = targets.find((l) => l.y === 600);
     const [doc] = await canvas.scene.createEmbeddedDocuments('AmbientLight', [
       { x: 500, y: 1000, elevation: 4, config: { dim: 4, bright: 2 }, flags: { 'penumbra-spot': { spot: { role: 'source', targetId: target.id, cone: 44, range: 12 } } } }
     ]);

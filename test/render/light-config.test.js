@@ -712,9 +712,9 @@ test("Advanced Options become Light Grading in the Basic tab (with its note; the
   expect(r.grading.goboFx).toBe(true);
 });
 
-test("panel kit 1.11.0 installed; footer pinned in a compact sheet", () => {
+test("panel kit 1.11.1 installed; footer pinned in a compact sheet", () => {
   expect(r.pinned).toBe(true);
-  expect(r.kitRevision).toBe("1.11.0");
+  expect(r.kitRevision).toBe("1.11.1");
 });
 
 test("Light type and the tab bar in one pinned head; Penumbra's other sections inside the Basic tab, the Gobo in its own tab", () => {
