@@ -1,12 +1,6 @@
-// Volumetrics (scripts/effects/volumes/index.js, merged from penumbra-volumes 0.5.0) in headless Chromium with PIXI 7 and a small
-// Foundry stand-in (game, canvas, Hooks):
-// - settings (volumes.*) + keybinding registered, API built
-// - one mesh per light with volumes on (point, spot, directional), none for lights with volumes off or spotlight
-//   targets; Spotlights / Directional not running → drawn as point lights; the standalone module's flags still read
-// - each mesh is masked and draws light inside its mask, nothing outside
-// - the light sheet gets a Volumetrics tab; edits draw live; the sheet's Preview switch (off) shows the saved values;
-//   closing reverts
-// - drags (clones, proxies), quality levels, invisible elements skipped, this-client toggle, tear down
+// Volumetrics' own code on real PIXI 7.4 with a stand-in for Foundry. The rows left here read drawn pixels and shader values
+// a scene cannot pin (a wall's cut, a token's share of the air, sight strips, texture sizes by Quality) and one case with no
+// preview light. test/e2e/volumes.spec.js has the sheet, the defaults, dragging and the switches, in Foundry.
 import { beforeAll, describe, expect, test } from "vitest";
 import { chromium, newPage, serve, shotPath, writeDataUrl } from "./browser.mjs";
 
@@ -120,7 +114,6 @@ const run = page => page.evaluate(async () => {
   const api = V.feature.ready();
   r.settingKeys = Object.keys(registered);
   r.enabledSetting = { scope: registered["volumes.enabled"].scope, requiresReload: registered["volumes.enabled"].requiresReload };
-  r.keybinding = !!keybindings.volumesToggle;
   r.api = { refresh: typeof api.refresh, getVolume: typeof api.getVolume, active: V.feature.isActive() };
   // 0.50.12: the air's colour as Foundry treats a light's colour: black or none untinted; Color Intensity tints, never dims.
   {
@@ -131,7 +124,6 @@ const run = page => page.evaluate(async () => {
 
   Hooks.callAll("canvasReady");
   const rootC = iface.children[0];
-  r.rootName = rootC.name;
   for (let i = 0; i < 3; i++) app.ticker.update(performance.now() + i * 500);
   app.render();
   const ids = api.diagnose().lights.filter(l => l.drawn).map(l => l.id).sort();
@@ -343,25 +335,17 @@ const run = page => page.evaluate(async () => {
   el.addEventListener("click", ev => { const a = ev.target.closest("[data-action=tab]"); if (a) sheet.changeTab(a.dataset.tab, a.dataset.group); });
   Hooks.callAll("renderAmbientLightConfig", sheet, el);
   const navs = [...el.querySelectorAll("nav > [data-tab]")].map(a => a.dataset.tab);
-  r.navs = navs;
   const sec = el.querySelector(".pv-tab");
-  r.section = { previousTab: sec.previousElementSibling.dataset.tab, group: sec.dataset.group, inForm: el.contains(sec) };
   const F = n => sec.querySelector(`[name="flags.penumbra.volumes.${n}"]`);
   r.fields = Object.fromEntries(["enabled", "brightness", "falloff", "distance", "sourceBlur", "sourceGlow",
     ...["rays", "motes", "mist"].flatMap(k => ["brightness", "density", "scale", "drift"].map(f => `${k}.${f}`))].map(n => [n, !!F(n)]));
-  r.falloffOptions = F("falloff").options.length;
   const text = el.querySelector(".pv-tab").textContent + el.querySelector('nav [data-tab="volumes"]').textContent
     + [...el.querySelectorAll(".pv-tab [data-tooltip], .pv-tab option, .pv-tab [placeholder]")].map(n => (n.dataset.tooltip ?? "") + n.textContent + (n.placeholder ?? "")).join(" ");
-  r.labelText = text;
-  r.tabTitle = el.querySelector('nav [data-tab="volumes"]').textContent.trim();
   el.querySelector('nav [data-tab="volumes"]').click();
-  r.tabClick = { active: sec.classList.contains("active"), group: sheet.tabGroups.sheet };
 
   // ---- Real time: edits draw on the next frame, no Update, no hooks ----
-  r.plainEnabled = F("enabled").checked;
   F("enabled").checked = true; F("enabled").dispatchEvent(new Event("change", { bubbles: true }));
   tick();
-  r.enableDraws = !!diag("plain");
   // A light with no look of its own uses the defaults: the look's fields show them, locked.
   r.useDefaults = { checked: F("useDefaults").checked, brightnessDisabled: F("brightness").disabled, raysDisabled: F("rays.brightness").disabled,
     locked: sec.classList.contains("pv-defaults"), enabledDisabled: F("enabled").disabled };
@@ -371,17 +355,13 @@ const run = page => page.evaluate(async () => {
   F("falloff").value = "inverseSquare"; F("falloff").dispatchEvent(new Event("change", { bubbles: true }));
   F("distance").value = "10"; F("distance").dispatchEvent(new Event("input", { bubbles: true }));
   tick();
-  r.liveFalloff = diag("plain");
   for (const k of ["rays", "motes", "mist"]) { F(`${k}.brightness`).value = "0"; F(`${k}.brightness`).dispatchEvent(new Event("input", { bubbles: true })); }
   tick();
-  r.zeroDrawn = !!diag("plain");
   F("rays.brightness").value = "2"; F("rays.brightness").dispatchEvent(new Event("input", { bubbles: true }));
   tick();
-  r.perElement = diag("plain");
 
   // A slider moved with no events at all reaching us (the range-picker keeps them): read every frame.
   const rp = F("mist.brightness");
-  r.rangePicker = { tag: rp.tagName, slider: !!rp.querySelector("input[type=range]") };
   rp.querySelector("input[type=range]").value = "1.5";
   tick();
   r.dragged = diag("plain");
@@ -404,15 +384,12 @@ const run = page => page.evaluate(async () => {
   F("mist.tint").value = ""; tick();
   el.querySelector('[name="config.color"]').value = "#00ff00";
   tick();
-  r.unsavedColor = diag("plain");
 
   // The sheet's Preview switch off (light-config.js): the light shows its saved values (here: volumes off).
   Hooks.callAll("penumbraSheetPreview", lights[2].document, false);
   tick();
-  r.previewOffDrawn = !!diag("plain");
   Hooks.callAll("penumbraSheetPreview", lights[2].document, true);
   tick();
-  r.previewOn = diag("plain");
   el.querySelector('[name="config.color"]').value = "#ffaa55";
 
   // A partial re-render (core replaces the nav part): tab comes back, section and unsaved values kept.
@@ -422,10 +399,8 @@ const run = page => page.evaluate(async () => {
     sections: el.querySelectorAll(".pv-tab").length, rays: String(F("rays.brightness").value) };
 
   sheet.changeTab("basic", "sheet");
-  r.switchedBackActive = sec.classList.contains("active");
   Hooks.callAll("closeAmbientLightConfig", sheet);
   tick();
-  r.closed = { drawn: !!diag("plain"), openSheets: api.diagnose().openSheets.length };
   el.remove();
 
   // ---- Defaults: world look → scene look → light (Use defaults / own look) ----
@@ -435,14 +410,9 @@ const run = page => page.evaluate(async () => {
   const own = mkDoc({ penumbra: { volumes: { enabled: true, brightness: 3, rays: { brightness: 0.5 } } } });
   const forced = mkDoc({ penumbra: { volumes: { enabled: true, useDefaults: true, brightness: 3 } } });
   await game.settings.set("penumbra", "volumes.look", { brightness: 2, mist: { brightness: 4 } });
-  r.worldLook = { brightness: T.volumeOf(usesDef).brightness, mist: T.volumeOf(usesDef).mist.brightness, enabled: T.volumeOf(usesDef).enabled };
-  r.ownLookKept = { brightness: T.volumeOf(own).brightness, mist: T.volumeOf(own).mist.brightness };
-  r.forcedBrightness = T.volumeOf(forced).brightness;
   canvas.scene.flags = { penumbra: { volumesLook: { brightness: 1.25 } } };
-  r.sceneLook = { brightness: T.volumeOf(usesDef).brightness, mist: T.volumeOf(usesDef).mist.brightness };
   canvas.scene.flags = {};
   const offDef = mkDoc({ penumbra: { volumes: { enabled: false } } });
-  r.offEnabled = T.volumeOf(offDef).enabled;
 
   // Save as world / scene default from a tab.
   const el2 = document.createElement("form");
@@ -456,27 +426,20 @@ const run = page => page.evaluate(async () => {
     unsetFlag: async (m, k) => { delete sceneFlags[m]?.[k]; } };
   Hooks.callAll("renderAmbientLightConfig", { document: ownLight.document, tabGroups: {} }, el2);
   const sec2 = el2.querySelector(".pv-tab");
-  r.ownSheet = { useDefaults: sec2.querySelector('[name="flags.penumbra.volumes.useDefaults"]').checked, brightnessDisabled: sec2.querySelector('[name="flags.penumbra.volumes.brightness"]').disabled };
   sec2.querySelector(".pv-save-world").click();
   await new Promise(r => setTimeout(r, 0));
   const wl = settings.get("volumes.look");
-  r.savedWorld = { look: wl, toasts: toasts.length };
   sec2.querySelector(".pv-save-scene").click();
   await new Promise(r => setTimeout(r, 0));
-  r.savedScene = structuredClone(sceneFlags);
   const ub = sec2.querySelector('[name="flags.penumbra.volumes.useDefaults"]');
   sec2.querySelector('[name="flags.penumbra.volumes.brightness"]').value = "0.4";
   ub.checked = true; ub.dispatchEvent(new Event("change", { bubbles: true }));
-  r.ticked = { disabled: sec2.querySelector('[name="flags.penumbra.volumes.brightness"]').disabled, value: Number(sec2.querySelector('[name="flags.penumbra.volumes.brightness"]').value) };
   ub.checked = false; ub.dispatchEvent(new Event("change", { bubbles: true }));
-  r.unticked = Number(sec2.querySelector('[name="flags.penumbra.volumes.brightness"]').value);
 
   // Scene config part: shows whether the scene has its own look; Clear drops it.
   const sceneBox = tab.buildSceneSection(ownLight.document.parent, { row: (l, h, c) => `<div class="pn-row">${l}${c}</div>`, button: (cls, i, l) => `<button type="button" class="${cls}">${l}</button>` });
-  r.sceneClearButton = !!sceneBox.querySelector(".pn-scene-clear");
   sceneBox.querySelector(".pn-scene-clear").click();
   await new Promise(r => setTimeout(r, 0));
-  r.cleared = { look: sceneFlags.penumbra.volumesLook, button: !!sceneBox.querySelector(".pn-scene-clear") };
   Hooks.callAll("closeAmbientLightConfig", { document: ownLight.document });
   el2.remove();
   await game.settings.set("penumbra", "volumes.look", {});
@@ -484,7 +447,6 @@ const run = page => page.evaluate(async () => {
   const tel = document.createElement("form");
   tel.innerHTML = `<nav class="tabs">${navHTML}</nav><section class="tab" data-group="sheet" data-tab="animation"></section>`;
   Hooks.callAll("renderAmbientLightConfig", { document: lights[4].document, tabGroups: {} }, tel);
-  r.targetTab = !!tel.querySelector(".pv-tab, nav [data-tab=volumes]");
 
   // ---- Dragging: core's drag clone (with _original) is drawn while the original's light is off ----
   const spot = lights[3];
@@ -497,12 +459,10 @@ const run = page => page.evaluate(async () => {
   canvas.lighting.preview.addChild(placedClone);
   Hooks.callAll("refreshAmbientLight", clone);   // as Foundry does for a drag clone
   tick();
-  r.drag = diag("spot");
   canvas.lighting.preview.removeChildren();
   spot.lightSource.active = true;
   Hooks.callAll("destroyAmbientLight", clone); Hooks.callAll("lightingRefresh");
   tick();
-  r.drop = { before, now: diag("spot") };
 
   // A drag clone with no light of its own: drawn as a proxy, the saved light's shape moved to the clone.
   const point = lights[0];
@@ -519,7 +479,6 @@ const run = page => page.evaluate(async () => {
   lights[0].document.flags.penumbra.volumes.enabled = false;
   Hooks.callAll("updateAmbientLight", lights[0].document, { flags: { penumbra: { volumes: { enabled: false } } } });
   tick();
-  r.savedChangeDrawn = !!diag("point");
   lights[0].document.flags.penumbra.volumes.enabled = true;
   Hooks.callAll("updateAmbientLight", lights[0].document, { flags: { penumbra: { volumes: { enabled: true } } } });
   tick(2); app.render();
@@ -529,17 +488,14 @@ const run = page => page.evaluate(async () => {
   // Two frames: the soft part is redrawn every other frame (Quality's `every`), so one frame may show the last one.
   app.ticker.update(Math.max(performance.now(), app.ticker.lastTime) + 3000); tick(); app.render();
   const dayV = px(230, 300);
-  r.dayV = dayV;
   canvas.environment.darknessLevel = 1;
   app.ticker.update(performance.now() + 3500); app.render();
 
   // This-client toggle (setting and Shift+Alt+V).
   await game.settings.set("penumbra", "volumes.thisClient", false);
   app.ticker.update(performance.now() + 4000);
-  r.toggleVisible = rootC.visible;
   keybindings.volumesToggle.onDown();
   app.ticker.update(performance.now() + 4500); app.render();
-  r.keyToggle = { visible: rootC.visible, setting: settings.get("volumes.thisClient"), toast: toasts.at(-1) };
 
   // ---- Quality levels: a light cut by a straight wall stays sharp at every level ----
   const half = []; for (let i = 0; i <= 32; i++) { const a = Math.PI / 2 + Math.PI * i / 32; half.push(480 + 90 * Math.cos(a), 300 + 90 * Math.sin(a)); }
@@ -644,9 +600,6 @@ test("settings (volumes.*)", () => {
   expect(r.enabledSetting.scope).toBe("world");
   expect(r.enabledSetting.requiresReload).toBe(false);
 });
-test("keybinding (Shift+Alt+V)", () => {
-  expect(r.keybinding).toBe(true);
-});
 test("api", () => {
   expect(r.api).toEqual({ refresh: "function", getVolume: "function", active: true });
 });
@@ -661,9 +614,6 @@ test("air colour: full colour at Intensity 0.5 and above, paler below", () => {
   near(r.air.blue1, blue);
   near(r.air.blue025, [0.5, 0.74, 1]);
   near(r.air.blue0, [1, 1, 1]);
-});
-test("root at the bottom of the interface", () => {
-  expect(r.rootName).toBe("penumbra-volumes");
 });
 test("one mesh per light with volumes (the standalone module's flags still read)", () => {
   expect(r.ids).toEqual(["dir", "legacy", "point", "spot"]);
@@ -760,54 +710,6 @@ test("sight as Foundry draws it (sight lines all lit): air over unlit floor in s
 test("spot / directional off: still drawn, as points", () => {
   expect(r.lightTypes).toEqual(["point", "point", "point", "point"]);
 });
-test("Volumetrics tab next to Light Animation", () => {
-  expect(r.navs).toEqual(["basic", "animation", "volumes", "advanced"]);
-});
-test("tab section after the animation section, in the form", () => {
-  expect(r.section).toEqual({ previousTab: "animation", group: "sheet", inForm: true });
-});
-test("fields named after flags.penumbra.volumes: overall, falloff, distance, source blur / glow, 3 x 4 per element", () => {
-  for (const [name, found] of Object.entries(r.fields)) expect(found, name).toBe(true);
-  expect(r.falloffOptions).toBe(6);
-});
-test("all labels translated (no raw keys)", () => {
-  expect(r.labelText).not.toMatch(/PENUMBRA|Volumes\./);
-});
-test("tab titled Volumetrics", () => {
-  expect(r.tabTitle).toBe("Volumetrics");
-});
-test("clicking the tab shows it (core's changeTab)", () => {
-  expect(r.tabClick).toEqual({ active: true, group: "volumes" });
-});
-test("plain light: off by default", () => {
-  expect(r.plainEnabled).toBe(false);
-});
-test("live: enabling draws at once", () => {
-  expect(r.enableDraws).toBe(true);
-});
-test("Use defaults: ticked for a light without its own look, look locked", () => {
-  expect(r.useDefaults).toEqual({ checked: true, brightnessDisabled: true, raysDisabled: true, locked: true, enabledDisabled: false });
-});
-test("Use defaults off: the look's fields are its own (editable), starting from the defaults", () => {
-  expect(r.ownLook.brightnessDisabled).toBe(false);
-  expect(r.ownLook.raysDisabled).toBe(false);
-  expect(r.ownLook.locked).toBe(false);
-  expect(r.ownLook.field).toBe(r.ownLook.drawn);
-});
-test("live: falloff and distance (10 units = 200 px)", () => {
-  expect(r.liveFalloff.falloff).toBe(5);
-  expect(r.liveFalloff.distance).toBe(200);
-});
-test("live: all three elements at 0 hides it", () => {
-  expect(r.zeroDrawn).toBe(false);
-});
-test("live: per-element value reaches the light", () => {
-  expect(r.perElement.volume.rays.brightness).toBe(2);
-  expect(r.perElement.volume.mist.brightness).toBe(0);
-});
-test("sliders are core range-pickers here", () => {
-  expect(r.rangePicker).toEqual({ tag: "RANGE-PICKER", slider: true });
-});
 test("live: a slider still being dragged (no events, value not committed) is drawn", () => {
   expect(r.dragged.volume.mist.brightness).toBe(1.5);
 });
@@ -826,78 +728,6 @@ test("live: mist tint reaches the shader, rays keep the light's colour", () => {
   expect(r.mistTint.mist).toBe("0,0,1,1");
   expect(r.mistTint.raysAlpha).toBe(0);
 });
-test("live: the sheet's unsaved colour is drawn", () => {
-  expect(r.unsavedColor.color).toEqual([0, 255, 0]);
-});
-test("Preview off: drawn from the saved values (this light: no volumes saved)", () => {
-  expect(r.previewOffDrawn).toBe(false);
-});
-test("Preview on: the sheet's values again", () => {
-  expect(r.previewOn).toBeTruthy();
-  expect(r.previewOn.color).toEqual([0, 255, 0]);
-});
-test("re-render keeps one tab, still active, unsaved values kept", () => {
-  expect(r.rerender).toEqual({ tabs: 1, active: true, sections: 1, rays: "2" });
-});
-test("switching back hides the tab", () => {
-  expect(r.switchedBackActive).toBe(false);
-});
-test("closing without saving reverts", () => {
-  expect(r.closed.drawn).toBe(false);
-  expect(r.closed.openSheets).toBe(0);
-});
-test("world look: a light without its own look takes it (Enabled stays its own)", () => {
-  expect(r.worldLook).toEqual({ brightness: 2, mist: 4, enabled: true });
-});
-test("a light with its own look keeps it", () => {
-  expect(r.ownLookKept.brightness).toBe(3);
-  expect(r.ownLookKept.mist).not.toBe(4);
-});
-test("Use defaults ticked on a light with its own look: the defaults win", () => {
-  expect(r.forcedBrightness).toBe(2);
-});
-test("scene look over the world's (per key)", () => {
-  expect(r.sceneLook).toEqual({ brightness: 1.25, mist: 4 });
-});
-test("a light using defaults that's off stays off", () => {
-  expect(r.offEnabled).toBe(false);
-});
-test("a light with its own look: Use defaults unticked, look editable", () => {
-  expect(r.ownSheet).toEqual({ useDefaults: false, brightnessDisabled: false });
-});
-test("Save as world default: the tab's look (not Enabled / Use defaults)", () => {
-  const { look } = r.savedWorld;
-  expect(look.brightness).toBe(3.5);
-  expect(look.motes.brightness).toBe(0.7);
-  expect(look).not.toHaveProperty("enabled");
-  expect(look).not.toHaveProperty("useDefaults");
-  expect(r.savedWorld.toasts).toBeGreaterThan(0);
-});
-test("Save as scene default: on the light's scene", () => {
-  expect(r.savedScene.penumbra.volumesLook.brightness).toBe(3.5);
-});
-test("ticking Use defaults shows the defaults, locked", () => {
-  expect(r.ticked).toEqual({ disabled: true, value: 3.5 });
-});
-test("unticking brings back what the light had in the tab", () => {
-  expect(r.unticked).toBe(0.4);
-});
-test("scene part: this scene's own look, with a button to drop it", () => {
-  expect(r.sceneClearButton).toBe(true);
-});
-test("Clear drops the scene's look", () => {
-  expect(r.cleared.look).toBeFalsy();
-  expect(r.cleared.button).toBe(false);
-});
-test("no tab on spotlight targets", () => {
-  expect(r.targetTab).toBe(false);
-});
-test("drag: the volume follows the clone", () => {
-  expect(r.drag.origin).toEqual([520, 140]);
-});
-test("drop: back to the saved light", () => {
-  expect(r.drop.now.origin).toEqual(r.drop.before);
-});
 test("drag without a preview light: proxy at the clone's place", () => {
   expect(r.proxy.from).toBe("proxy");
   expect(r.proxy.origin).toEqual([260, 330]);
@@ -905,20 +735,6 @@ test("drag without a preview light: proxy at the clone's place", () => {
 test("proxy gone after the drop", () => {
   expect(r.proxyGone.from).toBe("saved");
   expect(r.proxyGone.origin).toEqual([200, 300]);
-});
-test("saved change applies", () => {
-  expect(r.savedChangeDrawn).toBe(false);
-});
-test("daylight dims volumes", () => {
-  expect(r.dayV).toBeLessThan(r.pointV);
-});
-test("client toggle hides", () => {
-  expect(r.toggleVisible).toBe(false);
-});
-test("Shift+Alt+V shows it again, with a notice", () => {
-  expect(r.keyToggle.visible).toBe(true);
-  expect(r.keyToggle.setting).toBe(true);
-  expect(r.keyToggle.toast).toMatch(/Volumetrics on/);
 });
 
 describe("quality levels: a light cut by a straight wall stays sharp at every level", () => {

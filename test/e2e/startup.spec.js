@@ -83,6 +83,8 @@ test.describe('on a scene with a light', () => {
   });
 
   test('a light dragged with the mouse snaps by the Light snapping setting', async ({ gmPage }) => {
+    // Three slow drags: about 50 s on a busy machine.
+    test.setTimeout(150000);
     const toClient = (x, y) => gmPage.evaluate(([px, py]) => {
       const p = canvas.stage.worldTransform.apply({ x: px, y: py }), r = canvas.app.view.getBoundingClientRect();
       return { x: r.left + p.x * (r.width / canvas.app.renderer.screen.width), y: r.top + p.y * (r.height / canvas.app.renderer.screen.height) };
