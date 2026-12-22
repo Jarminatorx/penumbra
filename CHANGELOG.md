@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2.1.0
+- `module.json` gives the install address of Wall Profile, so Foundry can install it with this module.
 - **Tile lists Off only where an image can end.** A directional light and an Omni lamp always tile, and their Off drew as Repeat. Their list now holds Repeat and Mirror, and a lamp gains or loses Off as its Projection changes between Flat and Omni.
 - Panel kit 2.0.0: the kit supplies the rows' components, and Penumbra supplies the Gobo tab's fields, options, defaults and words.
 - **Importing presets reports the number stored.** A preset in the file that shares a built-in preset's name is left out, and the notice counted it as imported all the same. The notice now counts the presets stored, and a second one says how many were left out.
