@@ -1,7 +1,6 @@
 import { FLAGS } from "../core/flag-schema.js";
 import { flagField } from "../host/flags.js";
 import { lightLabels } from "../host/lights.js";
-import { effectiveType } from "./light-type.js";
 import { kit } from "./panel.js";
 import { IGNORED_FIELDS } from "./sections/directional.js";
 import { SOURCE_IGNORED_FIELDS } from "./sections/spot.js";
@@ -30,7 +29,7 @@ function setNote(group, text) {
  * emission angle, rotation…; a directional light's radius, elevation…); show
  * them again for the rest. (0.3.x dimmed them with a note.)
  */
-export function markIgnored(root, doc, sheetType = effectiveType(doc)) {
+export function markIgnored(root, doc, sheetType) {
   const rowOf = name => root.querySelector(`[name="${name}"]`)?.closest(".form-group");
   const want = new Map();   // row -> note
   const L = k => game.i18n.localize(`PENUMBRA.LightConfig.${k}`);

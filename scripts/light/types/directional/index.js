@@ -38,11 +38,13 @@
  * Targets Foundry v14 only.
  */
 
-import { projMap, applyProjection, isAnimated, PATTERN_SQUARES } from "../../projection.js";
+import { projMap } from "../../../core/frame-map.js";
+import { applyProjection, isAnimated, PATTERN_SQUARES } from "../../projection.js";
 import { registerLightType, isTypeSource } from "../base.js";
 import { replaceShapePoints } from "../../polygon.js";
 import { typeState, descriptorOf, describeLight } from "../../descriptor.js";
 import { maskService } from "../../mask-service.js";
+import { setGoboUniforms } from "../../gobo/glsl.js";
 import { goboValues, directionalGoboFrame } from "../../gobo/values.js";
 import { parallelLitPolygon } from "../../../core/directional-geometry.js";
 import { FLAGS, normalAltitude } from "../../../core/flag-schema.js";
@@ -64,6 +66,7 @@ import { occluders } from "../../../host/occluders.js";
 import { onLightEvent, rebuildLight, rebuildLights } from "../../../host/light-events.js";
 import { onTearDown } from "../../../host/lifetime.js";
 import { everyFrame } from "../../../host/schedule.js";
+import { layerShaders } from "../../../host/shader-patch.js";
 
 const FEATURE = "directional";
 const S = k => `${FEATURE}.${k}`;
@@ -245,6 +248,12 @@ function projectionValues(source) {
   return { pnProjOn: 1, ...projMap(square, { cx: doc.x, cy: doc.y, ux: -Math.cos(t), uy: -Math.sin(t), a: size, b: size }), ...gobo };
 }
 
+function writeDirectionalUniforms(source, shaders = layerShaders(source)) {
+  const values = projectionValues(source);
+  applyProjection(source, values, shaders);
+  for (const shader of shaders) setGoboUniforms(shader?.uniforms, values);
+}
+
 /** The parallel lit area in place of the swept shape, and what Soft Shadows reads of it. */
 function parallelShape(source) {
   const dir = typeState(source.object, "directional");
@@ -295,7 +304,7 @@ const DIRECTIONAL_TYPE = {
   shape: parallelShape,
   // parallelShape counts door panels itself when the light is drawn without a mask (heightEdges).
   stopsAtLightEdges: true,
-  writeUniforms: (source, shaders) => applyProjection(source, projectionValues(source), shaders),
+  writeUniforms: writeDirectionalUniforms,
   direction: ({ rotation, toLight, altitude }) => ({ rotation, toLight, altitude }),
   /**
    * Soft Shadows: a bulb far upstream (BULB_DISTANCE scene diagonals), its

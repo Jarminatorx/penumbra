@@ -385,7 +385,7 @@ float penumbraMaskLit(vec4 m) { return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.
 float penumbraMaskShare(vec4 m, float d) { return mix(1.0, penumbraMaskLit(m), d) * (1.0 - m.b); }
 `;
 
-// PENUMBRA_SOFT / penumbraLit: for a gobo (projection.js), which only colours the lit part (not what a
+// PENUMBRA_SOFT / penumbraLit: for a gobo (light/gobo/glsl.js), which only colours the lit part (not what a
 // shadow lets through).
 const maskGlsl = tex => `
 #define PENUMBRA_SOFT 1

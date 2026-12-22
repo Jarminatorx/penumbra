@@ -1,5 +1,4 @@
 import { FLAGS } from "../core/flag-schema.js";
-import { MODULE_ID } from "../core/ids.js";
 import { defineFeature } from "../host/feature.js";
 import { readFlag } from "../host/flags.js";
 

@@ -60,8 +60,10 @@ import { makeLogger } from "../../../host/log.js";
 import { quality } from "../../../host/quality.js";
 import { debugOn } from "../../../host/settings.js";
 import { within, worldPos, lightHandles, peelLight, unpeelLight, placeIcon, removeIcon, hiddenByPeel } from "../../control-icon.js";
-import { projMap, poolFrame, isAnimated, applyProjection } from "../../projection.js";
+import { poolFrame, projMap } from "../../../core/frame-map.js";
+import { isAnimated, applyProjection } from "../../projection.js";
 import { slideFrame } from "../../../core/gobo-frame.js";
+import { setGoboUniforms } from "../../gobo/glsl.js";
 import { goboValues, zoomFrame } from "../../gobo/values.js";
 import { lampOffset, aimFor, hasMotion } from "../../motion.js";
 import { followOf } from "../../follow.js";
@@ -297,6 +299,7 @@ function applySpotUniforms(src, shaders = layerShaders(src)) {
     Object.assign(u, beam);
   }
   applyProjection(src, values, shaders);
+  for (const shader of shaders) setGoboUniforms(shader?.uniforms, values);
 }
 
 /** How strongly the spotlight lights a point: only its beam (the potential protocol: Bounce's emission, the soft vision edge). */

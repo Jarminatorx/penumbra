@@ -17,7 +17,7 @@ export function lightMover() {
     altitudeOf: d => normalAltitude(readFlag(d, FLAGS.directional)?.altitude),
     rotationOf: d => {
       try { return directional.currentRotation(d); }
-      catch (err) { errorOnce("light-config.rotation", "a directional light's turn couldn't be read; keys turn it from its saved rotation", err); return Number(d.rotation) || 0; }
+      catch (err) { errorOnce("lightConfig.rotation", "a directional light's turn couldn't be read; keys turn it from its saved rotation", err); return Number(d.rotation) || 0; }
     },
     snapMode: () => snapMode(),
     size: gridSize,

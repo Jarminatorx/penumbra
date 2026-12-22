@@ -1,4 +1,3 @@
-import { MODULE_ID } from "../core/ids.js";
 import { errorOnce } from "../core/report.js";
 import { defineFeature } from "../host/feature.js";
 import { descriptorOf } from "./descriptor.js";

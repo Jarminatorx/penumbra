@@ -1,5 +1,7 @@
 // Polygons as flat arrays [x0, y0, x1, y1, …] unless a function says otherwise.
 
+export const cross = (ax, ay, bx, by) => ax * by - ay * bx;
+
 /** Distance from (px, py) to the segment a–b. */
 export function segDistance(px, py, ax, ay, bx, by) {
   const ex = bx - ax, ey = by - ay;

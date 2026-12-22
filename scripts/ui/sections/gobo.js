@@ -62,7 +62,7 @@ export function goboRows(ui, lightType, gIn) {
  * The Gobo section (point lights, spotlights and directional lights). Fields are named after
  * the flags, so the sheet previews and saves them like its own. 0.50.25: the preview card (kit.preview, a GM's
  * sheet) beside Projection, Scale, Offset and Rotation, under the Image sub-group; bound by light-config.js on every render (gobo-preview.js).
- * @param {object} ui  light-config's section helpers (row, select, range)
+ * @param {object} ui  the panel kit's builders (row, select, range)
  */
 export function buildSheetSection(doc, ui, lightType) {
   const name = k => flagField(FLAGS.gobo, k);

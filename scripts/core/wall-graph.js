@@ -1,10 +1,8 @@
-import { pointInPolygon } from "./polygon.js";
-
-const cross = (ax, ay, bx, by) => ax * by - ay * bx;
+import { cross, pointInPolygon } from "./polygon.js";
 
 /**
  * Segments cut where they cross each other or one ends on another's middle (0.50.31), so the wall graph finds the
- * closed shapes they make. Exported for tests.
+ * closed shapes they make.
  */
 export function splitAtCrossings(segs, eps = 0.5) {
   const cuts = segs.map(() => []);

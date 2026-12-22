@@ -10,7 +10,8 @@ const { goboConfig, scaleOf, tileFor } = await import("../../scripts/light/gobo/
 const { motionAt } = await import("../../scripts/light/gobo/motion.js");
 const { directionalGoboFrame, zoomFrame, coreRadius } = await import("../../scripts/light/gobo/values.js");
 await import("../../scripts/light/gobo/glsl.js");
-const { projMap } = await import("../../scripts/light/projection.js");
+const { projMap } = await import("../../scripts/core/frame-map.js");
+await import("../../scripts/light/projection.js");
 const { MASK_PATCH } = await import("../../scripts/core/mask-glsl.js");
 const { patchSource, registerPatch } = await import("../../scripts/host/shader-patch.js");
 registerPatch({ ...MASK_PATCH, uniforms: () => ({}) });

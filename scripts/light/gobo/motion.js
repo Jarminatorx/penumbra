@@ -1,8 +1,8 @@
+import { projMap } from "../../core/frame-map.js";
 import { UNIT, coreZoom } from "../../core/gobo-frame.js";
 import { gridSize } from "../../host/canvas.js";
 import { layerShaders } from "../../host/shader-patch.js";
 import * as fx from "../../../node_modules/panel-kit/fx.js";
-import { projMap } from "../projection.js";
 
 /*
  * Motion (0.50.25, kit fx.js): Pulse, Spin and Drift as one map a frame on the CPU, composed with the gobo's own

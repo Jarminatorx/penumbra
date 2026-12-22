@@ -1,5 +1,5 @@
 /** A nav entry for a tab of Penumbra's, cloned from one of the sheet's own so it looks and behaves like core's. */
-export function navEntry(model, { tab, group, icon, label, cls }) {
+function navEntry(model, { tab, group, icon, label, cls }) {
   const a = model.cloneNode(false);
   a.classList.remove("active");
   a.classList.add(cls);

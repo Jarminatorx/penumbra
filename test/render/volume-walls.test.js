@@ -10,7 +10,7 @@
 import { beforeAll, describe, expect, test } from "vitest";
 import { VERTEX, FRAGMENT, defaultUniforms, MAX_WALLS } from "../../scripts/effects/volumes/shader.js";
 import { volumeFrame, normalizeVolume, falloffDistance, FALLOFF, beamNorm, beamWalls } from "../../scripts/core/volume-geometry.js";
-import { projMap } from "../../scripts/light/projection.js";
+import { projMap } from "../../scripts/core/frame-map.js";
 import { launchGL, newPage, shotPath } from "./browser.mjs";
 
 describe("beamWalls", () => {

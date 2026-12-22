@@ -27,7 +27,7 @@ export function drawRoot() {
   state.frames.start();
 }
 
-export function tearDown() {
+function tearDown() {
   state.frames.stop();
   for (const e of state.entries.values()) destroyEntry(e);
   state.entries.clear();
