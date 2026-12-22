@@ -1,6 +1,6 @@
 # Follow-up
 
-Open questions for Mark, and the figures later work is held against. `docs/architecture.md` holds the design and the plan. Items keep their numbers; the settled ones (5 to 15, 23, 24, 26, 28, 29) are removed and git holds them.
+Open questions for Mark, and the figures later work is held against. `docs/architecture.md` holds the design and the plan. Items keep their numbers; the settled ones (5 to 15, 23, 24, 26, 28, 29, 39 to 47) are removed and git holds them.
 
 ## Checks owed by eye in a live browser
 
@@ -93,7 +93,11 @@ The review's design findings are Part 4 of `docs/architecture.md`. These need yo
 
 ## Found by the audits of the hotspot pass, 2026-12-22
 
-Each was in the code before the pass and is left as it was. Each changes behaviour, so each wants a spec in Foundry with its fix.
+Items 39 to 47 are fixed, each with its spec. One question is left.
 
-48. **Tile has two defaults.** A blank Tile field resolves to `false` from the gobo defaults and to `"off"` from the kit's. `sheetGobo` reads the first, the field menu's reset the merged table. Which one is meant?
-
+48. **Tile has two defaults, and no reader takes either.** `FLAGS.gobo.defaults` says `tile: false`; the panel kit's `FX_DEFAULTS` says `tile: "off"`, and `GOBO_FIELD_DEFAULTS` in `ui/light-sheet/gobo-geometry.js` merges the two tables with the kit's on top. Read against the code on 2026-12-22:
+    - **What decides a blank Tile today.** `tileFor` in `light/gobo/config.js`, from the light's type: a directional light and a point light (Omni or Flat) repeat, a spotlight and its target do not tile. The canvas (`goboConfig`), the sheet's Tile row (`goboRows`) and the card all go through it. A light meets this when its gobo came from a preset, a macro or an older version and holds no Tile; any save from the sheet stores a Tile, and then no default applies.
+    - **Readers of `false`.** `goboConfig` and `goboRows` spread the table and then overwrite `tile` with `tileFor`'s answer, so neither uses it. `sheetGobo` reads it through `blankValue` when the sheet's Tile field reads blank. The field is a select of Off, Repeat and Mirror and always holds one of them, so no user reaches that line.
+    - **Readers of `"off"`.** The field menu's Reset to default answers Tile before it looks at the merged table: Off for a spotlight or target, Repeat for the rest, which matches `tileFor`. The kit's preview reads the table for blank number fields alone. No reader takes Tile from it.
+    - **The one place the two would differ.** A Flat point light, if `sheetGobo` ever met a blank Tile field. `false` makes the card show Repeat, as the canvas does for that light. `"off"` would make the card show Off while the canvas repeats. Every other type gives the same picture under both: Repeat for a directional light and Omni, Off for a spotlight.
+    - **The question.** A user sees no difference today. The choice is which to keep in the code: (a) `false`, which agrees with the canvas in the one case above; (b) `"off"`, the kit's word for the same state, with `tileFor` changed so a Flat point light's blank still repeats; (c) neither, with `tile` taken out of both tables' reach and `sheetGobo` asking `tileFor`. Under (c) the type's rule is the only default. Which do you want?
