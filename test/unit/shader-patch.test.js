@@ -44,7 +44,7 @@ let tokens, show;
 async function loadModules() {
   const soft = (await import("../../scripts/effects/soft-shadows/index.js?expose=patchLightSource")).__exposed;
   const spot = { ...await import("../../scripts/light/types/spot/type.js"), ...await import("../../scripts/light/types/spot/shader.js") };
-  const directional = (await import("../../scripts/light/types/directional/index.js?expose=DIRECTIONAL_TYPE")).__exposed;
+  const directional = await import("../../scripts/light/types/directional/type.js");
   const projection = await import("../../scripts/light/look/projection.js");
   const base = await import("../../scripts/light/types/base.js");
   const gobo = await import("../../scripts/light/gobo/index.js");

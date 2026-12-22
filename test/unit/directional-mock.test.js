@@ -170,8 +170,12 @@ const tick = () => new Promise(r => setTimeout(r, 0));
 let dir, api, doc, light, src, projectionValues, hookCalls = 0;
 
 beforeAll(async () => {
-  dir = await import("../../scripts/light/types/directional/index.js?expose=projectionValues");
-  projectionValues = dir.__exposed.projectionValues;
+  dir = {
+    ...await import("../../scripts/light/types/directional/index.js"),
+    ...await import("../../scripts/light/types/directional/flags.js"),
+    ...await import("../../scripts/light/types/directional/controls.js")
+  };
+  ({ projectionValues } = (await import("../../scripts/light/types/directional/type.js?expose=projectionValues")).__exposed);
   provideMaskService(service);
   general.registerSettings();
   dir.feature.registerSettings();

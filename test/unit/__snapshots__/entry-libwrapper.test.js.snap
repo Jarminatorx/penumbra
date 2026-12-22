@@ -28,7 +28,7 @@ exports[`settings and hooks > the files that listen for a drawn canvas, in the o
   "effects/soft-shadows/index.js",
   "effects/exposure.js",
   "light/types/spot/index.js",
-  "light/types/directional/index.js",
+  "light/types/directional/orbit.js",
   "effects/volumes/index.js",
   "effects/bounce/index.js",
   "effects/bounce/index.js",
@@ -148,7 +148,7 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
     "effects/bounce/index.js",
   ],
   "updateWorldTime": [
-    "light/types/directional/index.js",
+    "light/types/directional/orbit.js",
   ],
   "wallProfile.defaultWallHeightChanged": [
     "host/walls/heights.js",

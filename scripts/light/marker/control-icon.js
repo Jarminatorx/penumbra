@@ -114,7 +114,7 @@ export function removeIcon(light) {
 /**
  * Point lights' icons: every Ambient Light that's a point light to Penumbra, or a spotlight / directional light
  * whose feature isn't running (Foundry draws it as a point light then). A target with Spotlights off too.
- * Spotlights and directional lights place their own (light/types/spot/marker.js, light/types/directional/index.js).
+ * Spotlights and directional lights place their own (light/types/spot/marker.js, light/types/directional/marker.js).
  */
 function installLightIcons(host) {
   const place = light => {

@@ -3,7 +3,8 @@ import * as keys from "../../core/light-keys.js";
 import { errorOnce, reportError } from "../../core/report.js";
 import { gridSize } from "../../host/scene/canvas.js";
 import { flagField, readFlag } from "../../host/scene/flags.js";
-import * as directional from "../../light/types/directional/index.js";
+import { nudgeAltitude } from "../../light/types/directional/controls.js";
+import { currentRotation } from "../../light/types/directional/flags.js";
 import { snapMode } from "./snap.js";
 import { effectiveType } from "../light-sheet/type.js";
 
@@ -16,7 +17,7 @@ export function lightMover() {
     isDirectional: d => effectiveType(d) === "directional",
     altitudeOf: d => normalAltitude(readFlag(d, FLAGS.directional)?.altitude),
     rotationOf: d => {
-      try { return directional.currentRotation(d); }
+      try { return currentRotation(d); }
       catch (err) { errorOnce("lightConfig.rotation", "a directional light's turn couldn't be read; keys turn it from its saved rotation", err); return Number(d.rotation) || 0; }
     },
     snapMode: () => snapMode(),
@@ -38,7 +39,7 @@ export function nudgeLights(direction) {
   const docs = (canvas.lighting.controlled ?? []).map(l => l.document).filter(d => d && !d.locked);
   if (!docs.length) return false;
   const dirs = docs.filter(d => effectiveType(d) === "directional");
-  if (dirs.length) directional.nudgeAltitude(dirs, direction * keys.ALTITUDE_STEP);
+  if (dirs.length) nudgeAltitude(dirs, direction * keys.ALTITUDE_STEP);
   const rest = docs.filter(d => !dirs.includes(d));
   if (rest.length) {
     const step = Number(canvas.scene.grid.distance) || 1;

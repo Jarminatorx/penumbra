@@ -1,7 +1,7 @@
 import { reportError } from "../../core/report.js";
 import { isRunning } from "../../host/lifecycle/feature.js";
 import { typeInForce } from "../../host/scene/lights.js";
-import * as directional from "../../light/types/directional/index.js";
+import * as directional from "../../light/types/directional/create.js";
 import { makeOrdinary, makeSpotlight } from "../../light/types/spot/create.js";
 import { kit } from "../panel.js";
 import * as presets from "./presets.js";

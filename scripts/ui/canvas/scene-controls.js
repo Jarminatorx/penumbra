@@ -1,6 +1,6 @@
 import { defineFeature, isRunning } from "../../host/lifecycle/feature.js";
 import { armPlacement } from "../../light/types/spot/placement.js";
-import * as directional from "../../light/types/directional/index.js";
+import { createDirectional } from "../../light/types/directional/create.js";
 import { reportError } from "../../core/report.js";
 
 function addSpotTool(controls) {
@@ -24,7 +24,7 @@ function addDirectionalTool(controls) {
     icon: "penumbra-icon penumbra-icon-directional",
     button: true,
     order: 100,
-    onChange: () => directional.createDirectional().catch(err => {
+    onChange: () => createDirectional().catch(err => {
       reportError(`directional | failed to create a directional light`, err);
       ui.notifications.error(game.i18n.localize("PENUMBRA.Directional.Error"));
     })

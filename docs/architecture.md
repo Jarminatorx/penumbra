@@ -289,7 +289,7 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 | `ui/light-sheet/form-values.js` | 39 | 8.67 |
 | `core/volume-geometry.js` | 445 | 6.00 |
 | `effects/soft-shadows/overlays.js` | 295 | 6.13 |
-| `light/types/directional/index.js` | 714 | 6.94 |
+| `light/types/directional/index.js` | 139 | 9.31 |
 | `effects/bounce/draw.js` | 153 | 6.53 |
 | `effects/soft-shadows/walls.js` | 328 | 6.88 |
 | `ui/light-sheet/presets.js` | 386 | 6.91 |
@@ -364,7 +364,7 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
     - Tests import `ui/canvas/snap.js`, `nudge.js` and `ui/light-sheet/session.js` themselves; `ui/light-sheet/index.js` stops re-exporting them in `_test`, and `sessions` goes private.
     - Names: `sheetOpen` and `sheetOpened`; the two `goboTint` functions; `light/gobo/glsl.js` holds a uniform writer and `core/soft-shadows/mask-glsl.js` holds vertex buffers.
     - `makeSpotlight` creates the target inside the `build` callback `convertType` documents as giving flags; a failed update leaves the target behind, as it did before the split. Create the target as a step of its own.
-    - `light/types/directional/index.js` (710 lines) is split as Spot is.
+    - Done: `light/types/directional/` is ten files: `flags.js` (the flag readers, the rotation on this client's clock, altitude), `edges.js` (`collectSegments`), `shape.js` (the parallel lit area and its reach), `type.js` (the source's data, uniforms and soft-shadow bulb), `marker.js` (the arrow), `orbit.js` (the orbit's frames and clock), `controls.js` (Q / E and the wheel), `create.js`, `setup.js` and `index.js`. Each scores 9 or more.
     - Done: `host/` and `light/` are grouped by subject. `host/`: `lifecycle/` (features, start-up, teardown, wraps), `settings/` (values and their preview, the general settings, Quality, migration), `frame/` (the schedule, interaction, sight pace), `render/` (GPU helpers, shader patching, companions, brightness), `scene/` (canvas, lights, light events, flags), `walls/` (heights, occluders, the edge clock); `index.js` and `log.js` stay at its root. `light/`: `shape/` (polygon, hard cut, shape finish, the mask service), `animate/` (motions, follow, live changes), `marker/` (the control icon, Visualize), `look/` (projection, Brightness 0, dark targets), beside `gobo/` and `types/`; `descriptor.js` and `names.js` stay at its root.
 
 **Rulings.** Follow-up items 30 to 36 change behaviour or delete something another module might use. Each has a recommendation, and the pass goes on by it unless Mark says otherwise. Items 30 and 31 each need a render check and a look in Foundry before they land.

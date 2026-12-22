@@ -25,7 +25,7 @@ vi.mock("../../scripts/core/volume-geometry.js", async importOriginal => {
 });
 
 const soft = await import("../../scripts/effects/soft-shadows/walls.js?expose=lightEdges,edgesToSegments,roomSegments,wallReport");
-const { collectSegments } = (await import("../../scripts/light/types/directional/index.js?expose=collectSegments")).__exposed;
+const { collectSegments } = await import("../../scripts/light/types/directional/edges.js");
 const { lightWalls, areaWalls } = await import("../../scripts/effects/bounce/areas.js");
 const { directionalLit } = await import("../../scripts/effects/bounce/emitters.js");
 const { spotWalls } = (await import("../../scripts/effects/volumes/build.js?expose=spotWalls")).__exposed;
