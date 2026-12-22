@@ -282,7 +282,7 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 | `light/gobo/values.js` | 144 | 7.82 |
 | `light/gobo/motion.js` | 135 | 8.41 |
 | `light/gobo/config.js` | 80 | 8.50 |
-| `ui/light-sheet/layout.js` | 373 | 5.01 |
+| `ui/light-sheet/layout.js` | 372 | 4.32 |
 | `ui/light-sheet/session.js` | 279 | 7.29 |
 | `ui/canvas/snap.js` | 101 | 7.90 |
 | `ui/light-sheet/index.js` | 238 | 8.08 |
@@ -336,7 +336,7 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 
 **Stage 1: shared helpers.** Done on 2026-12-22, items 1 to 7. The table under "Shared helpers" gives each helper's home and what it replaced. "Kind" became "type", the word the sheet uses: the function is `lightType`, and a local that holds its answer takes a qualified name (`sheetType`, `iconType`, `flagged`), never a bare `type`, which Foundry and PIXI use for animations, edges and textures. A preset keeps `kind` as its stored field in `presets.json`, as the flag layout keeps its names.
 
-**Stage 2: the four red files.** Each split keeps `index.js` as the feature and its install order. The parts of a split go in one folder named for the subject; `ui/` and `core/` are grouped the same way.
+**Stage 2: the four red files.** Done. Each split keeps `index.js` as the feature and its install order. The parts of a split go in one folder named for the subject; `ui/` and `core/` are grouped the same way.
 
 8. Done: `effects/volumes/` is fourteen files, listed in Part 2. One record holds what an open sheet says of a light, in place of four maps; the beam maths a token is tested against is in `core/volume-geometry.js`; the world look has one reader and one writer in `config.js`.
 9. Done: `ui/light-sheet/index.js` keeps `onRender`, `init` and the feature. Beside it in `ui/light-sheet/`: `form-values.js` (reading a form's fields and paths, which the field menu shares), `session.js` (live editing, Preview, core's preview replaced), `layout.js` (what goes where on the sheet), `type.js`, and `tab-nav.js` with `animationTab` and `ensureTab`, which the Volumetrics and Gobo tabs both use. Snapping and Q / E are `ui/canvas/snap.js` and `nudge.js`; the settings window is `ui/settings/window.js`.
@@ -357,7 +357,14 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 
 **Stage 5: long functions.**
 
-18. Whatever is still yellow or red after the splits: `updateMask`, `diagnose` in Soft Shadows (cyclomatic complexity 62), `rebuildSimple`, `effects/soft-shadows/mask.js`, `effects/soft-shadows/vision.js`, `core/bounce/simple.js`.
+18. Whatever is still yellow or red after the splits: `updateMask`, `diagnose` in Soft Shadows (cyclomatic complexity 62), `rebuildSimple`, `effects/soft-shadows/mask.js`, `effects/soft-shadows/vision.js`, `core/bounce/simple.js`, and `markIgnored` and `placeSections` in `ui/light-sheet/layout.js`.
+19. From the stage 2 audit:
+    - Seven files write Volumetrics' `state` bag (`effects/volumes/state.js`), and `build.js` and `draw.js` add about twenty fields to the record `entries.js` creates. Each field gets one owning file with verbs, as `sheets.js`, `tokens.js` and `sight.js` have, and `makeEntry` declares the whole record.
+    - `effects/volumes/state.js` also holds setting keys, labels, the log and `roundUp`; `S`, `L` and `Qof` get full names.
+    - `sync()` moves out of `draw.js` to sit with the three change tests `build.js` exports for it.
+    - Tests import `ui/canvas/snap.js`, `nudge.js` and `ui/light-sheet/session.js` themselves; `ui/light-sheet/index.js` stops re-exporting them in `_test`, and `sessions` goes private.
+    - Names: `sheetOpen` and `sheetOpened`; the two `goboTint` functions; `light/gobo/glsl.js` holds a uniform writer and `core/soft-shadows/mask-glsl.js` holds vertex buffers.
+    - `host/` holds 24 files and `light/` 12, each flat. They are grouped by subject as `ui/` and `core/` are.
 
 **Rulings.** Follow-up items 30 to 36 change behaviour or delete something another module might use. Each has a recommendation, and the pass goes on by it unless Mark says otherwise. Items 30 and 31 each need a render check and a look in Foundry before they land.
 
