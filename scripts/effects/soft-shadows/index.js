@@ -21,7 +21,7 @@
  * - fills for closed rooms the light is outside of (fully dark).
  * Wall data is cached by content. A light moving among the same walls changes
  * only uniforms and redraws its mask: no CPU geometry, no shadow sweeps.
- * The maths is core/soft-shadows/geometry.js and core/soft-shadows/wall-graph.js, the shaders core/soft-shadows/mask-glsl.js (pure, Node/Chromium-tested).
+ * The maths is core/soft-shadows/geometry.js and core/soft-shadows/wall-graph.js, the shaders core/soft-shadows/mask-meshes.js (pure, Node/Chromium-tested).
  *
  * Shapes: source.shape becomes the light's full circle (drawn and seen
  * everywhere in range; the mask does the shadowing);

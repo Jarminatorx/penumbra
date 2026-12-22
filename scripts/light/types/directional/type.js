@@ -4,7 +4,7 @@ import { gridSize, pxPerUnit } from "../../../host/scene/canvas.js";
 import { sourceRadius } from "../../../host/scene/lights.js";
 import { layerShaders } from "../../../host/render/shader-patch.js";
 import { descriptorOf, typeState } from "../../descriptor.js";
-import { setGoboUniforms } from "../../gobo/glsl.js";
+import { setGoboUniforms } from "../../gobo/shader.js";
 import { directionalGoboFrame, goboValues } from "../../gobo/values.js";
 import { applyProjection, isAnimated, PATTERN_SQUARES } from "../../look/projection.js";
 import { currentRotation, dirFlags, isDirectional, toLightAngle } from "./flags.js";

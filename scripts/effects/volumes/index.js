@@ -32,14 +32,17 @@ import { flagField } from "../../host/scene/flags.js";
 import { volumeOf } from "./config.js";
 import { diagnose, stopWatch, watch } from "./diagnose.js";
 import { tick, viewRect } from "./draw.js";
-import { drawRoot, leaveScene } from "./root.js";
+import { drawRoot, leaveScene, runsIn, volumeRoot } from "./root.js";
 import { onLightChange, setSheetPreview, sheetClosed } from "./sheets.js";
 import { applyVisionFilter, sightTarget } from "./sight.js";
-import { FEATURE, L, S, checkLights, scheduleSync, setDebug, setting, state } from "./state.js";
+import { FEATURE, label, settingKey, setDebug, setting } from "./setup.js";
+import { checkLights, scheduleSync } from "./sync.js";
+import { orderSoon } from "./order.js";
 import { cutSprites, cutTarget, tokenCut } from "./tokens.js";
+import { entriesById } from "./entries.js";
 
 function registerSettings() {
-  const reg = (key, data) => game.settings.register(MODULE_ID, S(key), {
+  const reg = (key, data) => game.settings.register(MODULE_ID, settingKey(key), {
     name: `PENUMBRA.Volumes.Settings.${key}.Name`, hint: `PENUMBRA.Volumes.Settings.${key}.Hint`, config: true, ...data
   });
   reg("enabled", { scope: "world", type: Boolean, default: true, requiresReload: true });
@@ -47,7 +50,7 @@ function registerSettings() {
   reg("daylight", { scope: "world", type: Number, default: 0.3, range: { min: 0, max: 1, step: 0.05 } });
   reg("defaultOn", { scope: "world", type: Boolean, default: false, onChange: scheduleSync });
   // The look lights using defaults get (Volumetrics tab → Save as world default).
-  game.settings.register(MODULE_ID, S("look"), { scope: "world", config: false, type: Object, default: {}, onChange: scheduleSync });
+  game.settings.register(MODULE_ID, settingKey("look"), { scope: "world", config: false, type: Object, default: {}, onChange: scheduleSync });
 
   // Keybindings can only be registered during init; inert while the feature is off.
   game.keybindings.register(MODULE_ID, "volumesToggle", {
@@ -56,8 +59,8 @@ function registerSettings() {
     onDown: () => {
       if (!isRunning(FEATURE)) return false;
       const on = !setting("thisClient");
-      game.settings.set(MODULE_ID, S("thisClient"), on);
-      ui.notifications?.info(L(on ? "ToggledOn" : "ToggledOff"));
+      game.settings.set(MODULE_ID, settingKey("thisClient"), on);
+      ui.notifications?.info(label(on ? "ToggledOn" : "ToggledOff"));
       return true;
     }
   });
@@ -66,7 +69,7 @@ function registerSettings() {
 /** The feature is on for this world: install everything (called during init). */
 function init(host) {
   setDebug(host.debugOn());
-  state.frames = host.everyFrame("update", "volumes.air", tick);
+  runsIn(host.everyFrame("update", "volumes.air", tick));
   host.on("penumbraDebug", setDebug);
   // Live: the settings window's unsaved values, and the world switch without a reload (it hides / shows).
   host.on("penumbraSettingsPreview", key => { if (!key || key.startsWith(`${FEATURE}.`)) scheduleSync(); });
@@ -74,8 +77,8 @@ function init(host) {
   host.on("penumbraQuality", scheduleSync);
   host.on("canvasReady", drawRoot);
   host.onTearDown("volumes", () => { leaveScene(); stopWatch(); });
-  host.on("sightRefresh", () => applyVisionFilter());
-  for (const h of ["createToken", "drawToken"]) host.onLightEvent(h, "volumes.order", () => { state.orderDue = true; });
+  host.on("sightRefresh", () => applyVisionFilter(volumeRoot()));
+  for (const h of ["createToken", "drawToken"]) host.onLightEvent(h, "volumes.order", orderSoon);
   host.onLightEvent("updateAmbientLight", "volumes.changed", (...args) => { checkLights(); onLightChange(...args); });
   for (const h of ["refreshAmbientLight", "createAmbientLight", "deleteAmbientLight", "destroyAmbientLight"]) host.onLightEvent(h, "volumes.check", checkLights);
   for (const h of ["lightingRefresh", "penumbraLive", "penumbraSheetPreview"]) host.on(h, checkLights);
@@ -108,7 +111,7 @@ function ready() {
   };
 }
 
-export const feature = defineFeature({ id: FEATURE, toggle: S("enabled"), registerSettings, init, ready, diagnose });
+export const feature = defineFeature({ id: FEATURE, toggle: settingKey("enabled"), registerSettings, init, ready, diagnose });
 
 /** For tests. */
-export const _test = { state, volumeOf, viewRect, tokenCut, cutSprites, sceneTargets: () => [cutTarget(), sightTarget()] };
+export const _test = { entries: entriesById, volumeOf, viewRect, tokenCut, cutSprites, sceneTargets: () => [cutTarget(), sightTarget()] };

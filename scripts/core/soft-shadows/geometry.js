@@ -1,6 +1,6 @@
 /**
  * Penumbra – Soft Shadows: the mask's maths on the CPU (0.4.0, penumbra wedges). The wall graph is
- * wall-graph.js; the shaders that draw the mask, and their vertex buffers, are mask-glsl.js.
+ * wall-graph.js; the shaders that draw the mask, and their vertex buffers, are mask-meshes.js.
  *
  * PURE: no Foundry globals, no DOM, no canvas. Plain numbers in, plain arrays
  * and strings out, so Node and headless Chromium can test exactly the code the

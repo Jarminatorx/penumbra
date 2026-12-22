@@ -1,23 +1,18 @@
 import { errorOnce } from "../../core/report.js";
-import { beamSamples, intersectRect, isVisible, sceneAlpha } from "../../core/volume-geometry.js";
+import { beamSamples, intersectRect, roundUp, sceneAlpha } from "../../core/volume-geometry.js";
 import { viewTransform } from "../../host/scene/canvas.js";
 import { sizedTarget } from "../../host/render/gpu.js";
-import { sourceRadius, typeInForce } from "../../host/scene/lights.js";
-import { describeLight } from "../../light/descriptor.js";
+import { sourceRadius } from "../../host/scene/lights.js";
 import { maskService } from "../../light/shape/mask-service.js";
 import { scalesFor } from "../../light/animate/motion.js";
-import { airEdge, build, changeKey, shadedByMask } from "./build.js";
-import { volumeOf } from "./config.js";
-import { destroyEntry, makeEntry, setUniforms } from "./entries.js";
-import { candidates } from "./lights.js";
-import { placeAboveTokens } from "./order.js";
-import { anySheetOpen, pollSheets, sheetOpen } from "./sheets.js";
-import { applyVisionFilter, sightUniforms } from "./sight.js";
-import { L, Qof, qualityKey, roundUp, setting, state } from "./state.js";
+import { entriesById, entryCount, setUniforms } from "./entries.js";
+import { orderDue, placeAboveTokens } from "./order.js";
+import { rootAge, volumeRoot } from "./root.js";
+import { label, setting, volumeQuality } from "./setup.js";
+import { isSheetOpen, pollSheets } from "./sheets.js";
+import { sightUniforms } from "./sight.js";
+import { checkLights, noteFailure, rebuildForQuality, syncIfDue } from "./sync.js";
 import { NO_CUT, tokenCut } from "./tokens.js";
-
-/** Looked over anyway this often (ms), in case a change came by a way no hook reports. */
-const CHECK_MS = 500;
 
 const NO_SHADE = { uShadeOn: 0 };
 
@@ -25,55 +20,12 @@ function shadeUniforms(e) {
   const mask = e.shaded ? maskService().maskOf(e.obj.lightSource) : null;
   if (!mask) {
     // The mask went (Soft Shadows off for this light): sync rebuilds the clip.
-    if (e.shaded) state.check = true;
+    if (e.shaded) checkLights();
     return NO_SHADE;
   }
   e.shadeRect ??= new Float32Array(4);
   e.shadeRect.set(mask.rect);
   return { uShadeOn: 1, uShadeTex: mask.texture, uShadeRect: e.shadeRect, uShadeDark: mask.darkness };
-}
-
-/**
- * Bring every light's volume up to date: cheap checks per light, a rebuild
- * only for those that changed (or all, after scheduleSync()).
- */
-function sync() {
-  if (!state.root) return;
-  const all = state.dirty;
-  state.dirty = false;
-  const seen = new Set();
-  for (const [id, light] of candidates()) {
-    const doc = light.document;
-    const lightType = typeInForce(doc);
-    if (lightType === "target") continue; // target markers never get a volume
-    let vol;
-    try { vol = volumeOf(doc); }
-    catch (err) { errorOnce(`volumes.settings-${id}`, `light ${id}: its volume settings can't be read; it draws no volume`, err); continue; }
-    if (!isVisible(vol)) continue;
-    const src = light.lightSource;
-    const points = src ? describeLight(src).hardShape?.points ?? null : null;
-    const key = changeKey(light, lightType, vol);
-    const shaded = shadedByMask(light, lightType);
-    const edge = airEdge(light, lightType, shaded);
-    let e = state.entries.get(id);
-    if (e && !all && e.obj === light && e.points === points && e.pointCount === points?.length && e.key === key && e.shaded === shaded && e.edge === edge) {
-      seen.add(id);
-      continue;
-    }
-    const fresh = !e;
-    e ??= makeEntry();
-    if (!build(e, light, lightType, vol, edge)) {
-      if (fresh) destroyEntry(e);
-      continue;
-    }
-    Object.assign(e, { key, points, pointCount: points?.length, obj: light, shaded, edge, drawnOnce: false });
-    state.entries.set(id, e);
-    seen.add(id);
-  }
-  for (const [id, e] of state.entries) {
-    if (!seen.has(id)) { destroyEntry(e); state.entries.delete(id); }
-  }
-  if (all) applyVisionFilter();
 }
 
 /** The part of the scene on screen, in scene coordinates [x, y, w, h]. */
@@ -117,43 +69,37 @@ function renderSoft(e, view, density) {
 }
 
 /** Per frame: catch changes, then time, zoom, darkness, beam samples; draw the low-resolution parts. */
+let frame = 0;   // frames drawn, for the soft parts' turns
+const stats = { frames: 0, cpuMs: 0, softPx: 0, motesPx: 0 };
+
+/** What the frames since the last reading cost in all (watch()), then a fresh start. */
+export function takeStats() {
+  const taken = { ...stats };
+  Object.assign(stats, { frames: 0, cpuMs: 0, softPx: 0, motesPx: 0 });
+  return taken;
+}
+
 export function tick() {
-  if (!state.root) return;
+  const root = volumeRoot();
+  if (!root) return;
   // Volumetrics switched off (world, live once started) or off for this client.
   const on = setting("thisClient") && setting("enabled") !== false;
-  state.root.visible = on;
+  root.visible = on;
   if (!on) return;
   const t0 = performance.now();
-  const q = qualityKey();
-  if (q !== state.quality) {
-    // A new quality: other shaders and display objects; rebuild every light.
-    for (const e of state.entries.values()) destroyEntry(e);
-    state.entries.clear();
-    state.quality = q;
-    state.dirty = true;
-  }
+  rebuildForQuality();
   try {
-    if (state.orderDue) placeAboveTokens();
+    if (orderDue()) placeAboveTokens(root);
     pollSheets();
-    // Looked over only when something may have changed (a light refreshed, created, updated, a sheet open for
-    // live editing), or every CHECK_MS: going over every light every frame (its settings, a key of its state)
-    // cost in big scenes.
-    if (state.dirty || state.check || anySheetOpen() || t0 - state.syncedAt >= CHECK_MS) {
-      state.check = false;
-      state.syncedAt = t0;
-      sync();
-    }
+    syncIfDue(root, t0);
   } catch (err) {
     errorOnce("volumes.draw", "volumetric light couldn't be drawn; it tries again each frame", err);
-    if (!state.failed) {
-      state.failed = true;
-      if (game.user?.isGM) ui.notifications?.error(L("DrawError"));
-    }
+    if (noteFailure() && game.user?.isGM) ui.notifications?.error(label("DrawError"));
     return;
   }
-  if (!state.entries.size) return;
-  const Q = Qof();
-  const time = ((performance.now() - state.t0) / 1000) % 3600;
+  if (!entryCount()) return;
+  const Q = volumeQuality();
+  const time = rootAge() % 3600;
   const zoom = canvas.stage?.scale?.x || 1;
   const res = canvas.app?.renderer?.resolution || 1;
   const px = 1 / zoom;
@@ -166,22 +112,22 @@ export function tick() {
   // second look the same; the motes stay at full rate.
   const every = Math.max(1, Q.every);
   const viewKey = `${view ? view.map(v => Math.round(v)).join(",") : ""}|${density.toFixed(4)}`;
-  state.frame++;
+  frame++;
   let softPx = 0, motesPx = 0, turn = 0;
   let cut = null;
   try { cut = tokenCut(view, zoom * res); } catch (err) { errorOnce("volumes.tokenCut", "tokens couldn't be cut out of volumetric light; the air draws over them", err); }
-  for (const [id, e] of state.entries) {
+  for (const [id, e] of entriesById()) {
     setUniforms(e, cut ?? NO_CUT);
     setUniforms(e, sightUniforms());
     setUniforms(e, shadeUniforms(e));
     // Beam samples from how long the beam looks where it's drawn (hysteresis: no flicker while zooming).
     if (e.beam) e.samples = beamSamples(e.beam.dist * density, Q.maxSamples, e.samples);
     setUniforms(e, { uTime: time, uPx: px, uOctaves: Q.octaves, uSamples: e.samples ?? Q.maxSamples, uAlpha: base * (e.intensity ?? 1) * scalesFor(e.doc).glow });
-    goboTint(e);
+    copyGoboUniforms(e);
     const onScreen = view ? intersectRect(e.rect, view) : e.rect;
     const screenPx = onScreen ? onScreen[2] * onScreen[3] * (zoom * res) ** 2 : 0;
     if (e.reduced) {
-      const due = every === 1 || !e.drawnOnce || e.viewKey !== viewKey || sheetOpen(id) || (state.frame + turn) % every === 0;
+      const due = every === 1 || !e.drawnOnce || e.viewKey !== viewKey || isSheetOpen(id) || (frame + turn) % every === 0;
       turn++;
       if (due) {
         softPx += renderSoft(e, view, density);
@@ -193,8 +139,7 @@ export function tick() {
       softPx += screenPx;
     }
   }
-  const st = state.stats;
-  st.frames++; st.cpuMs += performance.now() - t0; st.softPx += softPx; st.motesPx += motesPx;
+  stats.frames++; stats.cpuMs += performance.now() - t0; stats.softPx += softPx; stats.motesPx += motesPx;
 }
 
 /**
@@ -202,7 +147,7 @@ export function tick() {
  * as the light has them this frame) copied from its own shader, with its
  * square. Nothing when it has none.
  */
-function goboTint(e) {
+function copyGoboUniforms(e) {
   const src = e.obj?.lightSource;
   const layer = src?.layers?.illumination;
   const lu = (layer?.shader ?? layer?.mesh?.shader)?.uniforms;

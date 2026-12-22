@@ -1,9 +1,9 @@
 import { pointInPolygon } from "../../core/polygon.js";
-import { beamCoverage, beamOver, intersectRect } from "../../core/volume-geometry.js";
+import { beamCoverage, beamOver, intersectRect, roundUp } from "../../core/volume-geometry.js";
 import { pxPerUnit } from "../../host/scene/canvas.js";
 import { dropTarget, sizedTarget } from "../../host/render/gpu.js";
 import { tokenHeight } from "../../host/walls/heights.js";
-import { roundUp, state } from "./state.js";
+import { entriesById, entryCount } from "./entries.js";
 
 let cut = null;
 
@@ -28,7 +28,7 @@ const TOKEN_SHOW = 0.15;
 export const NO_CUT = { uTokenOn: 0 };
 export function tokenCut(view, scale) {
   const tokens = canvas.tokens?.placeables ?? [];
-  if (!tokens.length || !view || !state.entries.size) return null;
+  if (!tokens.length || !view || !entryCount()) return null;
   const st = (cut ??= { box: new PIXI.Container(), sprites: [], rt: null, key: null, rect: new Float32Array(4) });
   const ppu = pxPerUnit() || 1;
   const inv = canvas.stage?.worldTransform ? canvas.stage.worldTransform.clone().invert() : new PIXI.Matrix();
@@ -43,7 +43,7 @@ export function tokenCut(view, scale) {
     // In the beam: the air over it, and the token lit (TOKEN_LIT). Under it (the beam passes over its head): the air
     // over it as well, unlit. Over it (flying above the beam): none of the air.
     let cover = 0, over = 0;
-    for (const e of state.entries.values()) {
+    for (const [, e] of entriesById()) {
       if (!e.rect || !intersectRect([c.x - 1, c.y - 1, 2, 2], e.rect) || (e.maskPts && !pointInPolygon(e.maskPts, c.x, c.y))) continue;
       cover = Math.max(cover, beamCoverage(e, c.x, c.y, bottom, top, ppu));
       if (cover < 1) over = Math.max(over, beamOver(e, c.x, c.y, top, ppu));

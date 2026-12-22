@@ -234,7 +234,7 @@ test("token deleted: no longer linked", async () => {
 // One token-height rule: a 2×1 token with no Wall Profile height is 10 ft, in tokenHeight and in Volumetrics' tokenCut.
 describe("a 2×1 token with no Wall Profile height", () => {
   const wide = { elevation: 0, width: 2, height: 1, testHeight: 0 };
-  let V;
+  let V, entries;
   beforeAll(async () => {
     class Matrix { a = 1; b = 0; tx = 0; ty = 0; clone() { return new Matrix(); } invert() { return this; } append() { return this; } }
     globalThis.PIXI = {
@@ -246,10 +246,11 @@ describe("a 2×1 token with no Wall Profile height", () => {
     globalThis.game.settings = { get() {} };
     Object.assign(canvas, { stage: { worldTransform: new Matrix() }, app: { renderer: { render() {} } } });
     V = await import("../../scripts/effects/volumes/index.js");
+    entries = await import("../../scripts/effects/volumes/entries.js");
   });
   afterAll(() => {
     delete canvas.tokens;
-    V._test.state.entries.clear();
+    entries.clearEntries();
   });
 
   test("tokenHeight: a 2×1 token is 10 ft", () => {
@@ -259,10 +260,11 @@ describe("a 2×1 token with no Wall Profile height", () => {
   // A spotlight pointing straight down with its lamp 4 ft up over the token: the beam holds the token's lowest 4 ft,
   // so a 10 ft token is lit 3 of 8 samples (× 1.5 = 0.5625); a 5 ft one would be lit fully.
   test("tokenCut: the 2×1 token is 10 ft against the beam", () => {
-    const { state, tokenCut, cutSprites } = V._test;
+    const { tokenCut, cutSprites } = V._test;
     const Matrix = PIXI.Matrix;
     const ppu = 20;
-    state.entries.set("beam", { rect: [0, 0, 400, 400], floorZ: 0, origin: [100, 50], beam: { h: 4 * ppu, axis: [0, 0, -1], inner: 0.1, outer: 0.2 } });
+    const gone = { destroy() {} };
+    entries.addEntry("beam", { holder: gone, inner: {}, geometry: gone, rect: [0, 0, 400, 400], floorZ: 0, origin: [100, 50], beam: { h: 4 * ppu, axis: [0, 0, -1], inner: 0.1, outer: 0.2 } });
     const mesh = { texture: { baseTexture: { uid: 1 } }, tint: 0xffffff, anchor: { x: 0, y: 0 }, worldTransform: new Matrix() };
     canvas.tokens = { placeables: [{ mesh, center: { x: 100, y: 50 }, document: wide }] };
     tokenCut([0, 0, 400, 400], 1);

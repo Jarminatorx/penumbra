@@ -112,7 +112,7 @@ The shadow mask is a real product that the light layer, Bounce, Volumetrics and 
 
 The service answers in two forms, both from the data the mask is drawn from:
 
-- `maskOf(source)` hands out the texture (`{ texture, rect, darkness }`) as the light's own layers read it. A shader decodes a texel with `MASK_DECODE_GLSL` (`core/soft-shadows/mask-glsl.js`). Volumetrics shades a lamp's and a directional light's air by it.
+- `maskOf(source)` hands out the texture (`{ texture, rect, darkness }`) as the light's own layers read it. A shader decodes a texel with `MASK_DECODE_GLSL` (`core/soft-shadows/mask-meshes.js`). Volumetrics shades a lamp's and a directional light's air by it.
 - `litTest(source)` returns `(x, y[, z]) → 0 to 1`, the share of the bulb a point sees, or null for a light with no mask. It runs on the CPU from `litShare` (`core/soft-shadows/geometry.js`), over the wall graphs and the light's place in them that `updateMask` keeps as `maskParts`. On the floor it equals `maskVisibility`, the mask's CPU reference. Bounce takes a lamp's lit cells from it, and Soft Shadows' own rules take a light's short-wall shadows from it.
 
 `onMaskDrawn(listener)` calls `listener(source)` after each draw of a mask and returns a function that ends the subscription. No effect outside Soft Shadows uses it yet; inside, `mask.js` raises `updated`, `drawn` and `released`, and `index.js` subscribes the debug sprite and the soft vision mesh to them.
@@ -275,7 +275,7 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 | `core/soft-shadows/geometry.js` | 486 | 6.08 |
 | `core/gobo/image.js` | 249 | 6.76 |
 | `core/soft-shadows/wall-graph.js` | 215 | 7.02 |
-| `core/soft-shadows/mask-glsl.js` | 437 | 7.03 |
+| `core/soft-shadows/mask-meshes.js` | 437 | 7.03 |
 | `core/gobo/frame.js` | 98 | 7.55 |
 | `light/gobo/textures.js` | 195 | 7.80 |
 | `light/gobo/values.js` | 144 | 7.82 |
@@ -340,7 +340,7 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 8. Done: `effects/volumes/` is fourteen files, listed in Part 2. One record holds what an open sheet says of a light, in place of four maps; the beam maths a token is tested against is in `core/volume-geometry.js`; the world look has one reader and one writer in `config.js`.
 9. Done: `ui/light-sheet/index.js` keeps `onRender`, `init` and the feature. Beside it in `ui/light-sheet/`: `form-values.js` (reading a form's fields and paths, which the field menu shares), `session.js` (live editing, Preview, core's preview replaced), `layout.js` (what goes where on the sheet), `type.js`, and `tab-nav.js` with `animationTab` and `ensureTab`, which the Volumetrics and Gobo tabs both use. Snapping and Q / E are `ui/canvas/snap.js` and `nudge.js`; the settings window is `ui/settings/window.js`.
 10. Done: `light/gobo/` has `config.js` (the settings as read), `textures.js` (images loaded, prepared and freed), `glsl.js` (the gobo patch and its uniform writer, from `projection.js`), `motion.js` (clocks and the per-frame move), `values.js` (a light's uniform values and frames) and `index.js` (the feature, point lights' wraps). The image maths is `core/gobo/image.js` and the frame maths `core/gobo/frame.js`, both pure. `light/look/projection.js` keeps the projection patch.
-11. Done: `core/soft-shadows/geometry.js` keeps the mask's maths on the CPU (texel sizing, `segmentOcclusion`, `maskVisibility`, `litShare`). `core/soft-shadows/wall-graph.js` builds the graph and finds a light in it. `core/soft-shadows/mask-glsl.js` holds the shaders and the vertex buffers they read.
+11. Done: `core/soft-shadows/geometry.js` keeps the mask's maths on the CPU (texel sizing, `segmentOcclusion`, `maskVisibility`, `litShare`). `core/soft-shadows/wall-graph.js` builds the graph and finds a light in it. `core/soft-shadows/mask-meshes.js` holds the shaders and the vertex buffers they read.
 
 **Stage 3: the light types.** Done.
 
@@ -362,7 +362,7 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
     - `effects/volumes/state.js` also holds setting keys, labels, the log and `roundUp`; `S`, `L` and `Qof` get full names.
     - `sync()` moves out of `draw.js` to sit with the three change tests `build.js` exports for it.
     - Done: the one test that used them imports `ui/canvas/snap.js` and `ui/light-sheet/session.js` itself. `ui/light-sheet/index.js` has no `_test`, and `sessions` is private.
-    - Names: `sheetOpen` and `sheetOpened`; the two `goboTint` functions; `light/gobo/glsl.js` holds a uniform writer and `core/soft-shadows/mask-glsl.js` holds vertex buffers.
+    - Names: `sheetOpen` and `sheetOpened`; the two `goboTint` functions; `light/gobo/shader.js` holds a uniform writer and `core/soft-shadows/mask-meshes.js` holds vertex buffers.
     - Done: `conversion.js` offers the two steps `convertType` is made of, `convertible` and `applyType`. `makeSpotlight` creates its target between them and deletes it when the light's save fails.
     - Done: `light/types/directional/` is ten files: `flags.js` (the flag readers, the rotation on this client's clock, altitude), `edges.js` (`collectSegments`), `shape.js` (the parallel lit area and its reach), `type.js` (the source's data, uniforms and soft-shadow bulb), `marker.js` (the arrow), `orbit.js` (the orbit's frames and clock), `controls.js` (Q / E and the wheel), `create.js`, `setup.js` and `index.js`. Each scores 9 or more.
     - Done: `host/` and `light/` are grouped by subject. `host/`: `lifecycle/` (features, start-up, teardown, wraps), `settings/` (values and their preview, the general settings, Quality, migration), `frame/` (the schedule, interaction, sight pace), `render/` (GPU helpers, shader patching, companions, brightness), `scene/` (canvas, lights, light events, flags), `walls/` (heights, occluders, the edge clock); `index.js` and `log.js` stay at its root. `light/`: `shape/` (polygon, hard cut, shape finish, the mask service), `animate/` (motions, follow, live changes), `marker/` (the control icon, Visualize), `look/` (projection, Brightness 0, dark targets), beside `gobo/` and `types/`; `descriptor.js` and `names.js` stay at its root.

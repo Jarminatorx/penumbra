@@ -29,9 +29,9 @@
  * An element at brightness 0 skips its noise entirely.
  */
 
-import { goboGlsl, GOBO_UNIFORMS } from "../../light/gobo/glsl.js";
+import { goboGlsl, GOBO_UNIFORMS } from "../../light/gobo/shader.js";
 import { meshVert } from "../../core/glsl.js";
-import { MASK_DECODE_GLSL } from "../../core/soft-shadows/mask-glsl.js";
+import { MASK_DECODE_GLSL } from "../../core/soft-shadows/mask-meshes.js";
 
 // aDepthValue: 0 at a soft edge, 1 inside it, as in Foundry's own light meshes.
 export const VERTEX = meshVert([["float", "aDepthValue", "vDepth"]]);

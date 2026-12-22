@@ -20,7 +20,7 @@ function recordOf(id) {
 
 export const unsavedLook = id => records.get(id)?.look ?? null;
 export const unsavedCore = id => records.get(id)?.core ?? null;
-export const sheetOpen = id => !!records.get(id)?.sheet;
+export const isSheetOpen = id => !!records.get(id)?.sheet;
 export const openSheetIds = () => [...records].filter(([, record]) => record.sheet).map(([id]) => id);
 export function anySheetOpen() {
   for (const record of records.values()) if (record.sheet) return true;

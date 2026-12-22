@@ -52,7 +52,7 @@ import { defineFeature } from "../../host/lifecycle/feature.js";
 import { flagChanged } from "../../host/scene/flags.js";
 import { typeInForce } from "../../host/scene/lights.js";
 import { ensurePatched, layerShaders, patchedShader } from "../../host/render/shader-patch.js";
-import { setGoboUniforms } from "./glsl.js";
+import { setGoboUniforms } from "./shader.js";
 import { animate, forgetMotion } from "./motion.js";
 import { releaseImages } from "./textures.js";
 import { pointGoboValues } from "./values.js";

@@ -11,9 +11,13 @@ import { setUniforms } from "./entries.js";
 import { idOf } from "./lights.js";
 import { MAX_WALLS } from "./shader.js";
 import { unsavedCore } from "./sheets.js";
-import { log, state } from "./state.js";
+import { log } from "./setup.js";
 
 /** A light id → a number 0–1 (so neighbouring lights don't look identical). */
+const rebuilds = new Map();
+/** How often a light's air was rebuilt (watch()). */
+export const rebuildsOf = id => rebuilds.get(id) ?? 0;
+
 function seedOf(id) {
   let h = 2166136261;
   for (const ch of String(id ?? "")) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
@@ -225,7 +229,7 @@ export function build(e, light, lightType, vol, edge) {
   // For diagnose(): the walls fed, nearest first, as [edge id, bottom, top] in the beam's height units (0 the lamp, -1 the floor).
   e.wallZ = walls ? Array.from({ length: walls.count }, (_, i) => [walls.ids?.[i] ?? i, +walls.z[2 * i].toFixed(3), +walls.z[2 * i + 1].toFixed(3)]) : [];
   e.intensity = airStrength(vol, light.lightSource, frame.lightType);
-  state.rebuilds.set(idOf(light), (state.rebuilds.get(idOf(light)) ?? 0) + 1);
+  rebuilds.set(idOf(light), rebuildsOf(idOf(light)) + 1);
   log(`light=${idOf(light)}${light._pvProxy ? "(proxy)" : light.isPreview ? "(preview)" : ""} lightType=${lightType} rect=${[x, y, w, h].map(Math.round).join(",")} mask=${frame.mask.length / 2}`);
   return true;
 }

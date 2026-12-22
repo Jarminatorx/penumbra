@@ -1,5 +1,5 @@
 import { errorOnce } from "../../core/report.js";
-import { buildHullBuffers, MAX_CONTAINING, WEDGE_FRAG, WEDGE_VERT_HULL } from "../../core/soft-shadows/mask-glsl.js";
+import { buildHullBuffers, MAX_CONTAINING, WEDGE_FRAG, WEDGE_VERT_HULL } from "../../core/soft-shadows/mask-meshes.js";
 import { FINITE_STEPS, stableMaskRect } from "../../core/soft-shadows/geometry.js";
 import { locateLight } from "../../core/soft-shadows/wall-graph.js";
 import { pxPerUnit } from "../../host/scene/canvas.js";

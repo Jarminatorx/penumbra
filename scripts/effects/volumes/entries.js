@@ -1,10 +1,10 @@
 import { dropTarget, sizedTarget } from "../../host/render/gpu.js";
 import { VERTEX, defaultUniforms, fragmentSource } from "./shader.js";
-import { Qof, qualityKey, state } from "./state.js";
+import { qualityKey, volumeQuality } from "./setup.js";
 
 /** Shaders are compiled once per part and quality (PIXI caches programs by source). */
 function makeShader(part) {
-  return PIXI.Shader.from(VERTEX, fragmentSource({ part, maxSamples: Qof().maxSamples }), defaultUniforms());
+  return PIXI.Shader.from(VERTEX, fragmentSource({ part, maxSamples: volumeQuality().maxSamples }), defaultUniforms());
 }
 
 /**
@@ -19,7 +19,7 @@ function makeShader(part) {
  */
 export function makeEntry() {
   const q = qualityKey();
-  const reduced = Qof().resolution < 1;
+  const reduced = volumeQuality().resolution < 1;
   const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(8), 2)
     .addAttribute("aDepthValue", new Float32Array(4), 1).addIndex(new Uint16Array(6));
   const mesh = new PIXI.Mesh(geometry, makeShader(reduced ? "soft" : "all"));
@@ -33,7 +33,16 @@ export function makeEntry() {
   const holder = new PIXI.Container();
   holder.eventMode = "none";
   holder.addChild(mask, inner);
-  const e = { holder, inner, mask, geometry, mesh, meshes: [mesh], quality: q, reduced, key: null, points: null, obj: null, samples: null };
+  const e = {
+    holder, inner, mask, geometry, mesh, meshes: [mesh], quality: q, reduced,
+    rt: null, sprite: null, motes: null,
+    // What sync.js last built it from.
+    key: null, points: null, pointCount: null, obj: null, shaded: false, edge: 0,
+    // build.js: the light's frame.
+    doc: null, rect: null, beam: null, origin: null, floorZ: 0, maskPts: null, walls: 0, wallZ: [], intensity: null,
+    // draw.js: what a frame keeps for the next.
+    samples: null, shadeRect: null, goboRect: null, goboOn: false, viewKey: null, drawnOnce: false
+  };
   if (reduced) {
     e.rt = sizedTarget(null, 16, 16);
     e.sprite = new PIXI.Sprite(e.rt);
@@ -47,8 +56,30 @@ export function makeEntry() {
   } else {
     inner.addChild(mesh);
   }
-  state.root.addChild(holder);
   return e;
+}
+
+const entries = new Map();   // light id → entry
+
+export const entryOf = id => entries.get(id);
+export const entryCount = () => entries.size;
+/** Each drawn light's id and entry. */
+export const entriesById = () => entries.entries();
+
+export function addEntry(id, e) {
+  entries.set(id, e);
+}
+
+/** Destroys the entry of every light not in `ids`. */
+export function keepOnly(ids) {
+  for (const [id, e] of entries) {
+    if (!ids.has(id)) { destroyEntry(e); entries.delete(id); }
+  }
+}
+
+export function clearEntries() {
+  for (const e of entries.values()) destroyEntry(e);
+  entries.clear();
 }
 
 export function destroyEntry(e) {

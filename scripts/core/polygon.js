@@ -6,7 +6,7 @@ export const cross = (ax, ay, bx, by) => ax * by - ay * bx;
 export function segDistance(px, py, ax, ay, bx, by) {
   const ex = bx - ax, ey = by - ay;
   const l2 = ex * ex + ey * ey;
-  // 1e-12 mirrors the mask shader's segDist (core/soft-shadows/mask-glsl.js).
+  // 1e-12 mirrors the mask shader's segDist (core/soft-shadows/mask-meshes.js).
   const t = l2 > 1e-12 ? Math.min(1, Math.max(0, ((px - ax) * ex + (py - ay) * ey) / l2)) : 0;
   return Math.hypot(ax + ex * t - px, ay + ey * t - py);
 }

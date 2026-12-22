@@ -253,7 +253,7 @@ export function lightReaderTests(mode = "on") {
     bounceX = { ...await import("../../scripts/effects/bounce/emitters.js"), ...await import("../../scripts/effects/bounce/areas.js") };
     volumes = await import("../../scripts/effects/volumes/index.js");
     const built = (await import("../../scripts/effects/volumes/build.js?expose=lightData,changeKey,spotWalls,airStrength")).__exposed;
-    volumesX = { ...built, state: (await import("../../scripts/effects/volumes/state.js")).state };
+    volumesX = { ...built, ...await import("../../scripts/effects/volumes/sync.js"), ...await import("../../scripts/effects/volumes/order.js") };
     const exposureModule = await import("../../scripts/effects/exposure.js?expose=foundryLights");
     exposure = exposureModule; exposureX = exposureModule.__exposed;
     for (const f of [soft, spot, directional, bounce, volumes]) f.feature.registerSettings();
@@ -606,7 +606,8 @@ export function lightReaderTests(mode = "on") {
     const run = fire => {
       const now = recorded(fire);
       // Volumetrics keeps what it heard in its own state until its next frame.
-      for (const [key, means] of [["check", "looks its lights over"], ["dirty", "rebuilds every light's air"], ["orderDue", "places itself above the tokens"]]) if (volumesX.state[key]) now.push(`Volumetrics ${means} next frame`);
+      const pending = { ...volumesX.syncPending(), orderDue: volumesX.orderDue() };
+      for (const [key, means] of [["check", "looks its lights over"], ["dirty", "rebuilds every light's air"], ["orderDue", "places itself above the tokens"]]) if (pending[key]) now.push(`Volumetrics ${means} next frame`);
       const later = [...new Set(recorded(settle))];
       return { now, later };
     };

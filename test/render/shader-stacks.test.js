@@ -6,7 +6,7 @@ import { launchGL, newPage } from "./browser.mjs";
 globalThis.PIXI ??= { Texture: { WHITE: null } };
 globalThis.Hooks ??= { on() {}, once() {} };
 await import("../../scripts/light/types/spot/index.js");
-const { MASK_PATCH } = await import("../../scripts/core/soft-shadows/mask-glsl.js");
+const { MASK_PATCH } = await import("../../scripts/core/soft-shadows/mask-meshes.js");
 const { patchSource, registerPatch } = await import("../../scripts/host/render/shader-patch.js");
 registerPatch({ ...MASK_PATCH, uniforms: () => ({}) });
 const SOURCES = {

@@ -1,6 +1,5 @@
 import { copySortKeys, keepAfter } from "../../host/render/gpu.js";
 import { keepSightMaskAfter } from "./sight.js";
-import { state } from "./state.js";
 
 /**
  * Draw the air over token art (0.50.18). Where Foundry draws a token's mesh isn't fixed (the user's v14 scene drew
@@ -10,13 +9,16 @@ import { state } from "./state.js";
  * the lighting's darkening, so then it's only reported (diagnose `order`). Checked once per scene and when tokens
  * are created, not per frame.
  */
+const isDrawn = o => !!o && o.visible !== false && o.renderable !== false;
+const textureBase = o => o.texture?.baseTexture ?? o.shader?.uniforms?.uSampler?.baseTexture ?? null;
+
 function renderOrder(stage) {
   const idx = new Map(), shown = new Map();   // shown: a render texture's base → the last object drawing it
   let i = 0;
   const walk = o => {
-    if (!o || o.visible === false || o.renderable === false) return;
+    if (!isDrawn(o)) return;
     idx.set(o, i++);
-    const base = o.texture?.baseTexture ?? o.shader?.uniforms?.uSampler?.baseTexture ?? null;
+    const base = textureBase(o);
     if (base) shown.set(base, o);
     if (o.sortableChildren && o.sortDirty) o.sortChildren?.();
     for (const c of o.children ?? []) walk(c);
@@ -52,45 +54,79 @@ export function stageTree(stage, root) {
   walk(stage, 0, "");
   return out;
 }
-export function placeAboveTokens() {
-  state.orderDue = false;
-  const root = state.root, stage = canvas.stage ?? canvas.app?.stage;
-  if (!root?.parent || !stage) return;
-  // Foundry v14's token layer (in the interface group) draws a token's own parts over its art, the art's opaque
-  // pixels included: the air goes after the whole layer (0.50.20). Borders, bars and names get the air's light too.
-  const layer = canvas.tokens;
-  if (layer && layer.parent === root.parent && layer.renderable !== false) {
-    const parent = root.parent;
-    if (parent.children.indexOf(layer) > parent.children.indexOf(root)) {
-      keepAfter(parent, root, layer);
-      copySortKeys(root, layer);
-      keepSightMaskAfter(parent, root);
-    }
-    state.order = { tokens: layer.placeables?.length ?? 0, above: true, moved: true, after: nameOf(layer) };
-    return;
-  }
-  const meshes = (canvas.tokens?.placeables ?? []).map(t => t?.mesh).filter(m => m && !m.destroyed);
-  if (!meshes.length) { state.order = { tokens: 0 }; return; }
-  const order = renderOrder(stage);
-  const at = order.get(root) ?? -1;
+let due = false, found = null;
+
+/** The root is placed above the tokens again on the next frame. */
+export function orderSoon() { due = true; }
+export const orderDue = () => due;
+/** What placeAboveTokens last found (diagnose). */
+export const orderFound = () => found;
+
+export function resetOrder() {
+  due = true;
+  found = null;
+}
+
+/** Moves `root` to just after `before` in their parent, with its sort keys (a sorted parent keeps it there; ties keep array order). */
+function moveAfter(root, before) {
+  const parent = root.parent;
+  keepAfter(parent, root, before);
+  copySortKeys(root, before);
+  keepSightMaskAfter(parent, root);
+}
+
+// Foundry v14's token layer (in the interface group) draws a token's own parts over its art, the art's opaque
+// pixels included: the air goes after the whole layer (0.50.20). Borders, bars and names get the air's light too.
+function aboveLayer(root, layer) {
+  const parent = root.parent;
+  if (parent.children.indexOf(layer) > parent.children.indexOf(root)) moveAfter(root, layer);
+  return { tokens: layer.placeables?.length ?? 0, above: true, moved: true, after: nameOf(layer) };
+}
+
+/** The token art drawn last, with where it shows in the render order and the mesh it belongs to. */
+function topArt(meshes, order) {
   let top = null, topAt = -1, sample = meshes[0];
   for (const m of meshes) {
     const s = shownAt(m, order);
     const k = s ? order.get(s) : -1;
     if (k > topAt) { top = s; topAt = k; sample = m; }
   }
-  const chain = []; for (let o = sample; o && chain.length < 10; o = o.parent) chain.push(flagsOf(o));
-  const info = { tokens: meshes.length, mesh: chain, shownBy: top ? flagsOf(top) : null };
-  if (!top) { state.order = { ...info, above: null, moved: false, why: "token art not found in the stage's render order" }; return; }
-  if (topAt < at) { state.order = { ...info, above: true }; return; }
-  // The part of the layer's own parent that holds what shows the token art (or none: it's in another group).
-  let holder = top;
-  while (holder && holder.parent !== root.parent) holder = holder.parent;
-  if (!holder) { state.order = { ...info, above: false, moved: false, why: "token art shown outside the interface group" }; return; }
-  const parent = root.parent;
-  keepAfter(parent, root, holder);
-  // A sorted parent keeps it there: the same sort keys as the holder (ties keep array order).
-  copySortKeys(root, holder);
-  keepSightMaskAfter(parent, root);
-  state.order = { ...info, above: true, moved: true, after: nameOf(holder) };
+  return { top, topAt, sample };
+}
+
+/** A mesh and up to nine of its ancestors, as diagnose prints them. */
+function ancestry(mesh) {
+  const chain = [];
+  for (let o = mesh; o && chain.length < 10; o = o.parent) chain.push(flagsOf(o));
+  return chain;
+}
+
+/** The child of `parent` that holds `o`, or null when `o` is in another group. */
+function holderIn(parent, o) {
+  let holder = o;
+  while (holder && holder.parent !== parent) holder = holder.parent;
+  return holder;
+}
+
+function aboveArt(root, stage) {
+  const meshes = (canvas.tokens?.placeables ?? []).map(t => t?.mesh).filter(m => m && !m.destroyed);
+  if (!meshes.length) return { tokens: 0 };
+  const order = renderOrder(stage);
+  const { top, topAt, sample } = topArt(meshes, order);
+  const info = { tokens: meshes.length, mesh: ancestry(sample), shownBy: top ? flagsOf(top) : null };
+  if (!top) return { ...info, above: null, moved: false, why: "token art not found in the stage's render order" };
+  if (topAt < (order.get(root) ?? -1)) return { ...info, above: true };
+  const holder = holderIn(root.parent, top);
+  if (!holder) return { ...info, above: false, moved: false, why: "token art shown outside the interface group" };
+  moveAfter(root, holder);
+  return { ...info, above: true, moved: true, after: nameOf(holder) };
+}
+
+export function placeAboveTokens(root) {
+  due = false;
+  const stage = canvas.stage ?? canvas.app?.stage;
+  if (!root?.parent || !stage) return;
+  const layer = canvas.tokens;
+  const whole = layer && layer.parent === root.parent && layer.renderable !== false;
+  found = whole ? aboveLayer(root, layer) : aboveArt(root, stage);
 }

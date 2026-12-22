@@ -1,6 +1,6 @@
 import { segDistance } from "../../core/polygon.js";
 import { spanCover } from "../../core/span-cover.js";
-import { buildBuffers, FILL_FRAG, FILL_VERT, MAX_CONTAINING, WEDGE_FRAG, WEDGE_VERT } from "../../core/soft-shadows/mask-glsl.js";
+import { buildBuffers, FILL_FRAG, FILL_VERT, MAX_CONTAINING, WEDGE_FRAG, WEDGE_VERT } from "../../core/soft-shadows/mask-meshes.js";
 import { FINITE_STEPS } from "../../core/soft-shadows/geometry.js";
 import { buildWallGraph, splitAtCrossings } from "../../core/soft-shadows/wall-graph.js";
 import { pxPerUnit } from "../../host/scene/canvas.js";

@@ -1,7 +1,6 @@
 import { MODULE_ID } from "../../core/ids.js";
 import { errorOnce } from "../../core/report.js";
 import { dropTarget, keepAfter, sizedTarget } from "../../host/render/gpu.js";
-import { state } from "./state.js";
 
 const NO_SIGHT = { uSightOn: 0 };
 
@@ -40,14 +39,14 @@ export function sightPolygons() {
   }
   return out;
 }
-export function applyVisionFilter() {
-  if (!state.root) return;
-  state.root.filters = null;
+export function applyVisionFilter(root) {
+  if (!root) return;
+  root.filters = null;
   // Masked only when this client looks through tokens: token vision on and a vision source, or a player (who sees
   // nothing without one). The GM with no token selected sees everything, as Foundry shows it (0.50.18).
   const polys = canvas.visibility?.tokenVision ? sightPolygons() : [];
   const want = !!canvas.visibility?.tokenVision && (polys.length > 0 || !game.user?.isGM);
-  state.root.mask = null;
+  root.mask = null;
   if (sight.mask) sight.mask.visible = false;
   sight.uniforms = NO_SIGHT;
   if (!want) return;
@@ -61,15 +60,15 @@ export function applyVisionFilter() {
     return;
   }
   // Foundry's vision parts not found: the sight lines alone (0.50.16), as a stencil mask.
-  const host = state.root.parent;
+  const host = root.parent;
   if (!sight.mask || sight.mask.destroyed) { sight.mask = new PIXI.Graphics(); sight.mask.eventMode = "none"; sight.mask.name = `${MODULE_ID}-volumes-sight`; }
   const g = sight.mask;
-  if (host && g.parent !== host) keepAfter(host, g, state.root);
+  if (host && g.parent !== host) keepAfter(host, g, root);
   g.visible = true;
   g.clear().beginFill(0xffffff, 1);
   for (const pts of polys) g.drawPolygon(pts);
   g.endFill();
-  state.root.mask = g;
+  root.mask = g;
 }
 
 /*

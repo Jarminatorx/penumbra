@@ -4,7 +4,7 @@ import { airColor } from "../../core/light-color.js";
 import { normalizeVolume } from "../../core/volume-geometry.js";
 import { readFlag } from "../../host/scene/flags.js";
 import { unsavedCore, unsavedLook } from "./sheets.js";
-import { S, setting } from "./state.js";
+import { settingKey, setting } from "./setup.js";
 
 /** Deep merge of plain objects (b wins). */
 function merge(a, b) {
@@ -38,8 +38,8 @@ export function lookOnly(raw) {
   return out;
 }
 export const hasLook = raw => !!raw && Object.entries(raw).some(([k, v]) => !OWN_ONLY.has(k) && v !== null && v !== undefined);
-export const worldLook = () => game.settings.get(MODULE_ID, S("look"));
-export const saveWorldLook = look => game.settings.set(MODULE_ID, S("look"), look);
+export const worldLook = () => game.settings.get(MODULE_ID, settingKey("look"));
+export const saveWorldLook = look => game.settings.set(MODULE_ID, settingKey("look"), look);
 export const sceneLookOf = scene => readFlag(scene, FLAGS.volumesLook) ?? null;
 /** The look lights using defaults get in this scene (raw, not normalized). */
 export function defaultLook(scene = canvas?.scene) {

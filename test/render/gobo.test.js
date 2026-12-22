@@ -9,10 +9,10 @@ const { builtinPixels, preparePixels, blurFraction } = await import("../../scrip
 const { goboConfig, scaleOf, tileFor } = await import("../../scripts/light/gobo/config.js");
 const { motionAt } = await import("../../scripts/light/gobo/motion.js");
 const { directionalGoboFrame, zoomFrame, coreRadius } = await import("../../scripts/light/gobo/values.js");
-await import("../../scripts/light/gobo/glsl.js");
+await import("../../scripts/light/gobo/shader.js");
 const { projMap } = await import("../../scripts/core/frame-map.js");
 await import("../../scripts/light/look/projection.js");
-const { MASK_PATCH } = await import("../../scripts/core/soft-shadows/mask-glsl.js");
+const { MASK_PATCH } = await import("../../scripts/core/soft-shadows/mask-meshes.js");
 const { patchSource, registerPatch } = await import("../../scripts/host/render/shader-patch.js");
 registerPatch({ ...MASK_PATCH, uniforms: () => ({}) });
 const injectMask = src => patchSource(src, ["mask"]);

@@ -5,9 +5,15 @@ import { frameRate } from "../../host/frame/schedule.js";
 import { rawVolume, sceneLookOf, storedVolume, usesDefaults, volumeOf, worldLook } from "./config.js";
 import { candidates, idOf, lightObjects } from "./lights.js";
 import { stageTree } from "./order.js";
-import { openSheetIds, sheetOpen, unsavedCore, unsavedLook } from "./sheets.js";
+import { isSheetOpen, openSheetIds, unsavedCore, unsavedLook } from "./sheets.js";
 import { sightPolygons, sightTarget, sightUniforms } from "./sight.js";
-import { setting, state } from "./state.js";
+import { rebuildsOf } from "./build.js";
+import { takeStats } from "./draw.js";
+import { entriesById, entryOf } from "./entries.js";
+import { orderFound } from "./order.js";
+import { framesRunning, volumeRoot } from "./root.js";
+import { setting } from "./setup.js";
+import { builtQuality, drawFailed } from "./sync.js";
 
 /** What one light looks like to the renderer right now (for diagnose / watch). */
 function lightReport(id, objs, chosen) {
@@ -17,7 +23,7 @@ function lightReport(id, objs, chosen) {
     shape: (o.lightSource?.shape?.points?.length ?? 0) / 2,
     at: [Math.round(o.document?.x ?? 0), Math.round(o.document?.y ?? 0)]
   } : null;
-  const e = state.entries.get(id);
+  const e = entryOf(id);
   const u = e?.mesh?.shader?.uniforms;
   return {
     id, name: chosen?.document?.name ?? objs[0]?.document?.name, lightType: typeInForce((chosen ?? objs[0])?.document),
@@ -27,8 +33,8 @@ function lightReport(id, objs, chosen) {
     falloff: u?.uFalloff, distance: u ? Math.round(u.uDistance) : null,
     color: u ? [...u.uColor].map(v => Math.round(v * 255)) : null,
     preview: !!chosen && chosen !== canvas.lighting?.placeables?.find?.(l => l.document?.id === id),
-    sheetOpen: sheetOpen(id), unsaved: unsavedLook(id) !== null, unsavedCore: unsavedCore(id),
-    rebuilds: state.rebuilds.get(id) ?? 0,
+    sheetOpen: isSheetOpen(id), unsaved: unsavedLook(id) !== null, unsavedCore: unsavedCore(id),
+    rebuilds: rebuildsOf(id),
     texture: e?.rt && e.sprite?.visible ? [e.rt.width, e.rt.height] : null,
     samples: e?.beam ? e.samples : null,
     beamWalls: e?.beam ? e.wallZ ?? [] : null,
@@ -47,19 +53,19 @@ function snapshot() {
     byId.get(id).push(o);
   }
   const chosen = candidates();
-  const ids = new Set([...state.entries.keys(), ...openSheetIds(), ...previews.map(idOf).filter(Boolean),
+  const ids = new Set([...[...entriesById()].map(([id]) => id), ...openSheetIds(), ...previews.map(idOf).filter(Boolean),
     ...saved.filter(o => storedVolume(o.document)).map(idOf).filter(Boolean)]);
   return {
     version: game.modules.get(MODULE_ID)?.version,
     enabled: setting("thisClient"),
-    failed: !!state.failed,
+    failed: drawFailed(),
     defaultOn: setting("defaultOn"),
     worldLook: worldLook(), sceneLook: sceneLookOf(canvas?.scene),
-    root: !!state.root,
-    parent: state.root?.parent?.constructor?.name ?? null,
-    visionFilter: !!state.root?.mask, sightTexture: sightUniforms().uSightOn ? `${sightTarget()?.width}x${sightTarget()?.height}` : null, sightPolygons: state.root?.mask ? sightPolygons().length : null, order: state.order, stage: state.root ? stageTree(canvas.stage ?? canvas.app?.stage, state.root) : null,
-    tickerRunning: state.frames.running,
-    quality: state.quality,
+    root: !!volumeRoot(),
+    parent: volumeRoot()?.parent?.constructor?.name ?? null,
+    visionFilter: !!volumeRoot()?.mask, sightTexture: sightUniforms().uSightOn ? `${sightTarget()?.width}x${sightTarget()?.height}` : null, sightPolygons: volumeRoot()?.mask ? sightPolygons().length : null, order: orderFound(), stage: volumeRoot() ? stageTree(canvas.stage ?? canvas.app?.stage, volumeRoot()) : null,
+    tickerRunning: framesRunning(),
+    quality: builtQuality(),
     previews: previews.length,
     previewContainer: canvas.lighting?.preview?.children?.length ?? null,
     openSheets: openSheetIds(),
@@ -97,11 +103,10 @@ export function watch(on = true, seconds = 60) {
     if (Date.now() > watching.until) { stopWatch(); console.log(`${MODULE_ID} | volumes | watch off`); return; }
     try {
       const s = snapshot();
-      const st = state.stats, n = Math.max(1, st.frames);
-      const frame = { quality: state.quality, fps: Math.round(frameRate()), cpuMs: +(st.cpuMs / n).toFixed(2),
+      const st = takeStats(), n = Math.max(1, st.frames);
+      const frame = { quality: builtQuality(), fps: Math.round(frameRate()), cpuMs: +(st.cpuMs / n).toFixed(2),
         softKpx: Math.round(st.softPx / n / 1000), motesKpx: Math.round(st.motesPx / n / 1000),
-        samples: [...state.entries.values()].filter(e => e.beam).map(e => e.samples) };
-      Object.assign(st, { frames: 0, cpuMs: 0, softPx: 0, motesPx: 0 });
+        samples: [...entriesById()].filter(([, e]) => e.beam).map(([, e]) => e.samples) };
       const short = { frame, previews: s.previews, sheets: s.openSheets, lights: s.lights.map(l => ({
         id: l.id, from: l.from, objects: l.objects, drawn: l.drawn, origin: l.origin, sheetOpen: l.sheetOpen,
         unsaved: l.unsaved ? { b: l.volume.brightness, rays: l.volume.rays.brightness, falloff: l.volume.falloff } : null,

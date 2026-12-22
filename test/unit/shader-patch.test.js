@@ -48,7 +48,7 @@ async function loadModules() {
   const projection = await import("../../scripts/light/look/projection.js");
   const base = await import("../../scripts/light/types/base.js");
   const gobo = await import("../../scripts/light/gobo/index.js");
-  const goboShader = await import("../../scripts/light/gobo/glsl.js");
+  const goboShader = await import("../../scripts/light/gobo/shader.js");
   const patch = await import("../../scripts/host/render/shader-patch.js");
   tokens = [
     ["«SPOT_GLSL»", spot.SPOT_GLSL],

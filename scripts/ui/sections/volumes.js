@@ -4,7 +4,7 @@ import { clearFlag, flagField, flagPrefix, writeFlag } from "../../host/scene/fl
 import { typeInForce } from "../../host/scene/lights.js";
 import { OWN_ONLY, defaultLook, hasLook, lookOnly, rawVolume, saveWorldLook, sceneLookOf, storedVolume, usesDefaults, volumeOf } from "../../effects/volumes/config.js";
 import { previewLook, sheetOpened } from "../../effects/volumes/sheets.js";
-import { scheduleSync } from "../../effects/volumes/state.js";
+import { scheduleSync } from "../../effects/volumes/sync.js";
 import { kit } from "../panel.js";
 import { animationTab, ensureTab } from "../light-sheet/tab-nav.js";
 import { reportError } from "../../core/report.js";

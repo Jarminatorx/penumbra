@@ -6,7 +6,7 @@
  * Here every light counts as a level (host/render/brightness.js lightLevel: 1 = the map's own colours, 2 = twice as bright). Each
  * frame:
  * 1. Each light's illumination mesh is drawn again, small, into a sum: its shape (falloff, shadows, flicker) × its
- *    level (shader hook penumbraExpo, core/soft-shadows/mask-glsl.js), colour channels added, alpha the brightest.
+ *    level (shader hook penumbraExpo, core/soft-shadows/mask-meshes.js), colour channels added, alpha the brightest.
  * 2. One screen-sized draw in Foundry's background layer (brightest wins, as Foundry's own lights' backgrounds) shows
  *    the scene × the total where it's past 1: the brightest light's level, plus the others' × Lights add up.
  * 3. Foundry's own overexposure is left out (background `exposure` above 0 set to 0) for the lights counted here.

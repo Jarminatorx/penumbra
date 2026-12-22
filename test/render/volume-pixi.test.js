@@ -609,7 +609,7 @@ const run = page => page.evaluate(async () => {
     stage.pivot.set(keep.px, keep.py); stage.scale.set(keep.sx, keep.sy);
   }
   const dataUrl = app.view.toDataURL("image/png");
-  const held = [...V._test.state.entries.values()].map(e => e.rt).filter(Boolean);
+  const held = [...V._test.entries()].map(([, e]) => e.rt).filter(Boolean);
   const scenewide = V._test.sceneTargets().filter(Boolean);
   r.targets = { entries: held.length, scenewide: scenewide.length, steps: held.every(t => t.width % 16 === 0 && t.height % 16 === 0), res: held.every(t => t.resolution === 1) };
   Hooks.callAll("canvasTearDown");

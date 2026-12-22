@@ -443,3 +443,6 @@ export function beamOver(entry, x, y, top, pxPerUnit) {
   for (let i = 0; i < BEAM_STEPS; i++) most = Math.max(most, beamAt(entry, x, y, top + (lamp - top) * (i + 0.5) / BEAM_STEPS, pxPerUnit));
   return most;
 }
+
+/** `v` rounded up to a multiple of `step`, and at least one step. */
+export const roundUp = (v, step) => Math.max(step, Math.ceil(v / step) * step);

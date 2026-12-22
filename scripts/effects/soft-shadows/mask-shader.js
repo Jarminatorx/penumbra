@@ -1,5 +1,5 @@
 import { errorOnce } from "../../core/report.js";
-import { MASK_PATCH } from "../../core/soft-shadows/mask-glsl.js";
+import { MASK_PATCH } from "../../core/soft-shadows/mask-meshes.js";
 import { registerPatch, ensurePatched, layerShaders } from "../../host/render/shader-patch.js";
 import { isGlobalLight, lightSources } from "../../host/scene/lights.js";
 import { lightBlend, brightnessScale, applyFilterLevel, luminosityOf } from "../../host/render/brightness.js";

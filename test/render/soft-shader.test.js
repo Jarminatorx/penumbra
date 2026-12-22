@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { buildBuffers, buildHullBuffers, FILL_FRAG, FILL_VERT, MASK_PATCH, MAX_CONTAINING, WEDGE_FRAG, WEDGE_VERT, WEDGE_VERT_HULL } from "../../scripts/core/soft-shadows/mask-glsl.js";
+import { buildBuffers, buildHullBuffers, FILL_FRAG, FILL_VERT, MASK_PATCH, MAX_CONTAINING, WEDGE_FRAG, WEDGE_VERT, WEDGE_VERT_HULL } from "../../scripts/core/soft-shadows/mask-meshes.js";
 import { maskVisibility } from "../../scripts/core/soft-shadows/geometry.js";
 import { buildWallGraph, locateLight } from "../../scripts/core/soft-shadows/wall-graph.js";
 import { patchSource, registerPatch } from "../../scripts/host/render/shader-patch.js";

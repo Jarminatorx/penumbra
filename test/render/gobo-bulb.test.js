@@ -1,5 +1,5 @@
 import { beforeAll, expect, test } from "vitest";
-import "../../scripts/light/gobo/glsl.js";
+import "../../scripts/light/gobo/shader.js";
 import { patchSource } from "../../scripts/host/render/shader-patch.js";
 import { launchGL, newPage } from "./browser.mjs";
 

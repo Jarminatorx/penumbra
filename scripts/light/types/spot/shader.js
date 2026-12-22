@@ -3,7 +3,7 @@ import { slideFrame } from "../../../core/gobo/frame.js";
 import { sourceRadius } from "../../../host/scene/lights.js";
 import { layerShaders, registerPatch } from "../../../host/render/shader-patch.js";
 import { descriptorOf, typeState } from "../../descriptor.js";
-import { setGoboUniforms } from "../../gobo/glsl.js";
+import { setGoboUniforms } from "../../gobo/shader.js";
 import { goboValues, zoomFrame } from "../../gobo/values.js";
 import { applyProjection, isAnimated } from "../../look/projection.js";
 
