@@ -23,6 +23,7 @@ import { onLightEvent } from "../host/light-events.js";
 import { kit } from "./panel.js";
 import * as fx from "../../node_modules/panel-kit/fx.js";
 import { slideToFloor, goboConfig, placedFrame, motionAt, zoomFrame, directionalGoboFrame, flatFrame, omniStretch, goboPixels, preparePixels, blurFraction, coreScale, FLAT_SQUARES, EDGE_BAND } from "../light/gobo.js";
+import { pxPerUnit, gridSize } from "../host/canvas.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.Gobo.Preview.${k}`);
 const KEYS = ["image", "path", "zoom", "scale", "scaleX", "scaleY", "fit", "tile", "projection", "copies", "offsetX", "offsetY", "rotation", "blur", "gain", "strength", ...fx.FX_KEYS.filter(k => k !== "tile")];
@@ -291,9 +292,9 @@ function draw(canvas, ctx) {
   // A point of the image's frame in the scene (a spotlight's slide: thrown onto the floor).
   const toScene = (x, y) => (f?.persp ? slideToFloor(f.persp, x, y) : { x, y });
   const inner = { x: X(ax), y: Y(ay), w: aw * s, h: ah * s };
-  const grid = globalThis.canvas?.dimensions?.size ?? 100;
+  const grid = gridSize();
   const units = globalThis.canvas?.scene?.grid?.units || "";
-  const per = (globalThis.canvas?.dimensions?.size ?? 100) / (globalThis.canvas?.dimensions?.distance || 5);
+  const per = pxPerUnit();
   const size = geo.form === "spot" ? game.i18n.format("PENUMBRA.Gobo.Preview.SizeSpot", { w: fmt(aw / per), h: fmt(ah / per), units })
     : geo.form === "omni" ? game.i18n.format("PENUMBRA.Gobo.Preview.SizeOmni", { n: geo.cfg.copies })
     : game.i18n.format("PENUMBRA.Gobo.Preview.SizeTile", { n: fmt(2 * Math.abs(geo.base?.a ?? 0) / grid) });

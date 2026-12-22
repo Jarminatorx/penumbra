@@ -1,10 +1,11 @@
 import { MIN_TEXEL, texelFactor } from "../../core/soft-geometry.js";
-import { sourceRadius } from "../../host/lights.js";
+import { sourceRadius, lightSources } from "../../host/lights.js";
 import { lightHeights } from "../../host/heights.js";
 import { quality } from "../../host/quality.js";
 import { describeLight } from "../../light/descriptor.js";
 import { lightConfig } from "./config.js";
 import { KEY } from "./state.js";
+import { gridSize } from "../../host/canvas.js";
 
 /**
  * How Soft Shadows sees a light. Defaults (an ordinary light): bulb at the
@@ -29,7 +30,7 @@ export function softSpec(source) {
   const x = source.data.x, y = source.data.y, r = sourceRadius(source);
   const base = {
     x, y, radius: r, range: r,
-    bulb: Math.min(cfg.size * canvas.dimensions.size, 0.95 * r),
+    bulb: Math.min(cfg.size * gridSize(), 0.95 * r),
     heights: lightHeights(source),
     rect: [x - r, y - r, 2 * r, 2 * r], maxTexels: maskMaxTexels(),
     lit: null, detect: "reach", hull: false, skipBounds: false
@@ -82,7 +83,7 @@ export function maskBudget() {
   if (now - budget.at < BUDGET_EVERY_MS) return budget;
   const bytes = quality().maskBudgetMB * 2 ** 20;
   let wanted = 0;
-  for (const source of canvas.effects.lightSources.values()) wanted += wantedBytes(source[KEY]);
+  for (const source of lightSources()) wanted += wantedBytes(source[KEY]);
   budget = { at: now, bytes, wanted, factor: texelFactor(wanted, bytes) };
   return budget;
 }

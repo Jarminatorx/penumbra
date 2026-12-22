@@ -81,3 +81,18 @@ export function keepBefore(box, child, sibling) {
 export function keepAfter(box, child, sibling) {
   if (box.children[indexOfSibling(box.children, sibling) + 1] !== child) moveTo(box, child, children => indexOfSibling(children, sibling) + 1);
 }
+
+const SORT_KEYS = ["zIndex", "sort", "elevation", "sortLayer"];
+
+/**
+ * Give `object` the sort keys `from` holds, so a sorted container keeps the two together. A key that already matches
+ * is left unwritten: PIXI marks the container for a sort on every write.
+ */
+export function copySortKeys(object, from) {
+  for (const key of SORT_KEYS) if (typeof from[key] === "number" && object[key] !== from[key]) object[key] = from[key];
+}
+
+/** Give every sort key of `object` one value. */
+export function setSortKeys(object, value) {
+  for (const key of SORT_KEYS) object[key] = value;
+}

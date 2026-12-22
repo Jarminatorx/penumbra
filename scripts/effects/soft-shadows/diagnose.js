@@ -1,7 +1,7 @@
 import { MODULE_ID } from "../../core/ids.js";
 import { locateLight } from "../../core/soft-geometry.js";
 import { pxPerUnit } from "../../host/canvas.js";
-import { sourceRadius } from "../../host/lights.js";
+import { sourceRadius, lightSources } from "../../host/lights.js";
 import { patchReport, layerReport } from "../../host/shader-patch.js";
 import { describeLight } from "../../light/descriptor.js";
 import { preview, lightConfig, storedFlags, lightDocument, shouldSoften } from "./config.js";
@@ -15,7 +15,7 @@ import { lightEdges, wallCaches, wallReport } from "./walls.js";
 export function resetPerf() {
   for (const k of Object.keys(perf)) perf[k] = 0;
   perf.since = performance.now();
-  for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?.[KEY]) src[KEY].perf = null;
+  for (const src of lightSources()) if (src?.[KEY]) src[KEY].perf = null;
 }
 /** What type of light a source is, for timing. */
 export function sourceLightType(source) {
@@ -26,7 +26,7 @@ export function sourceLightType(source) {
 export function perfReport() {
   const secs = Math.max(0.001, (performance.now() - perf.since) / 1000);
   const lights = [], byType = {};
-  for (const src of canvas?.effects?.lightSources?.values?.() ?? []) {
+  for (const src of lightSources()) {
     const p = src?.[KEY]?.perf;
     if (!p?.n) continue;
     const lightType = sourceLightType(src);
@@ -57,7 +57,7 @@ const textureBytes = texture => (texture && !texture.destroyed ? texture.width *
 export function perfReading() {
   const secs = Math.max(0.001, (performance.now() - perf.since) / 1000);
   let lights = 0, bytes = 0, largest = 0;
-  for (const src of canvas?.effects?.lightSources?.values?.() ?? []) {
+  for (const src of lightSources()) {
     const st = src?.[KEY];
     if (!st?.rt || st.rt.destroyed) continue;
     lights++;
@@ -82,7 +82,7 @@ function wallsOf(source, st) {
 
 /** Console helper: how a light's layer shaders look. Prints a JSON line to copy. */
 export function diagnose(source, exposureReport) {
-  const all = [...(canvas.effects?.lightSources?.values?.() ?? [])];
+  const all = [...lightSources()];
   source ??= canvas.lighting?.controlled?.[0]?.lightSource
     ?? all.filter(s => s?.[KEY]?.on).sort((a, b) => (b[KEY].cache?.graph.edges.length ?? 0) - (a[KEY].cache?.graph.edges.length ?? 0))[0]
     ?? all[0];

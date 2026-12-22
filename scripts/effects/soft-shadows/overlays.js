@@ -3,9 +3,10 @@ import { errorOnce } from "../../core/report.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { readFlag } from "../../host/flags.js";
 import { nextFrame } from "../../host/schedule.js";
-import { typeInForce, emits, sourceRadius, visualized } from "../../host/lights.js";
+import { typeInForce, emits, sourceRadius, visualized, lightSources } from "../../host/lights.js";
 import { setting, lightConfig } from "./config.js";
 import { KEY, active, debug } from "./state.js";
+import { gridSize } from "../../host/canvas.js";
 
 /* -------------------------------------------- */
 /*  Bulb ring: a dotted circle at a point light's bulb size                     */
@@ -208,9 +209,9 @@ function drawViz() {
   root.eventMode = "none";
   const g = new PIXI.Graphics();
   root.addChild(g);
-  const size = canvas.dimensions.size, w = Math.max(2, size / 25);
+  const size = gridSize(), w = Math.max(2, size / 25);
   const L = k => game.i18n.localize(`PENUMBRA.SoftShadows.Visualize.${k}`);
-  for (const source of canvas.effects?.lightSources?.values?.() ?? []) {
+  for (const source of lightSources()) {
     const id = source?.object?.document?.id;
     if (!id || !visualized.has(id) || source.object?.isPreview) continue;
     const st = source[KEY];
@@ -278,7 +279,7 @@ export function drawDebugSprite(source) {
     sprite.on("destroyed", () => g.destroy());
   }
   g.clear();
-  const w = Math.max(1.5, canvas.dimensions.size / 40);
+  const w = Math.max(1.5, gridSize() / 40);
   for (const sw of st.sweeps ?? []) if (sw.flat.length >= 6) g.lineStyle(w * 0.5, 0xffffff, 0.35).drawPolygon(sw.flat);
   const hard = st.hardShape ?? source.shape;
   if (hard?.points?.length >= 6) g.lineStyle(w, 0xffd400, 0.9).drawPolygon(hard.points);

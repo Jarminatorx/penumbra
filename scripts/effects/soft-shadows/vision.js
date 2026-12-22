@@ -3,11 +3,12 @@ import { MODULE_ID } from "../../core/ids.js";
 import { fromPath, offset, toPath } from "../../core/polygon.js";
 import { errorOnce } from "../../core/report.js";
 import { destroyOnce, keepAfter, keepLast } from "../../host/gpu.js";
-import { isGlobalLight, emits, sourceRadius } from "../../host/lights.js";
+import { isGlobalLight, emits, sourceRadius, lightSources } from "../../host/lights.js";
 import { describeLight } from "../../light/descriptor.js";
 import { angularSize } from "./config.js";
 import { lightTest, eyeAt, lowShadowTest } from "./detection.js";
 import { KEY } from "./state.js";
+import { gridSize } from "../../host/canvas.js";
 
 /*
  * Soft vision edge (0.50.39). Foundry's fog shader reads how much of a point is seen as an amount (its vision
@@ -102,7 +103,7 @@ export function syncSoftVision(vision = canvas?.visibility?.vision) {
   }
   const blend = PIXI.BLEND_MODES.MAX_COLOR ?? PIXI.BLEND_MODES.ADD;
   const keep = new Set();
-  for (const src of canvas.effects?.lightSources?.values?.() ?? []) {
+  for (const src of lightSources()) {
     if (src?.hasActiveLayer === false) continue;
     if (!softVisionFor(src)) continue;
     const st = src[KEY], pts = st.detectShape.points;
@@ -202,7 +203,7 @@ export function revealEyes(lights) {
   const box = canvas?.visibility?.vision?.light?.preview ?? softVision.box;
   if (!REVEAL_ON) lights = [];
   const keep = new Set();
-  const size = canvas.dimensions?.size ?? 100;
+  const size = gridSize();
   const blend = PIXI.BLEND_MODES.MAX_COLOR ?? PIXI.BLEND_MODES.ADD;
   for (const src of lights) {
     const test = lowShadowTest(src), detect = src[KEY]?.detectShape;
@@ -277,7 +278,7 @@ let offShape = null;
 export function withVisionShapes(wrapped, ...args) {
   try { syncSoftVision(); } catch (err) { errorOnce("soft.vision", "the lit-eye vision couldn't be drawn; vision falls back to Foundry's own", err); for (const e of softVision.meshes.values()) e.mesh.visible = false; softVision.meshes.clear(); }
   const swapped = [];
-  for (const src of canvas.effects?.lightSources?.values?.() ?? []) {
+  for (const src of lightSources()) {
     // 0.50.43: a light that's off draws nothing into what tokens see. Foundry draws every light whose layers are still
     // marked active, and a directional light switched off kept its illumination layer marked active (and its shape,
     // the scene's lit area): tokens went on seeing and exploring the whole map with no light on, until the scene was

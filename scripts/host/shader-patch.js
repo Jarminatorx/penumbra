@@ -196,6 +196,11 @@ function fragmentFacts(root) {
   };
 }
 
+/** The shaders a source's layers draw with now. v14 keeps one on the layer or on its mesh. */
+export function layerShaders(source) {
+  return Object.values(source?.layers ?? {}).map(layer => layer?.shader ?? layer?.mesh?.shader).filter(shader => shader?.uniforms);
+}
+
 /** For a diagnose(): each layer's shader class and what its root fragment source holds, with `extra(shader, layer)` merged in. */
 export function layerReport(source, extra = () => ({})) {
   const out = {};

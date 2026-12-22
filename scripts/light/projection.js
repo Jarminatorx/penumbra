@@ -25,7 +25,7 @@
 export const PATTERN_SQUARES = 8;
 
 import { FX_WARP_GLSL, fxUniformsGlsl } from "../../node_modules/panel-kit/fx.js";
-import { registerPatch } from "../host/shader-patch.js";
+import { registerPatch, layerShaders } from "../host/shader-patch.js";
 
 /** The gobo's uniforms (the lights' shaders, Volumetrics): an image the light shines through. Off by default. */
 export const GOBO_UNIFORMS = () => ({
@@ -293,8 +293,6 @@ export function poolFrame(pts, lx, ly, tx, ty) {
 
 /** Is an animation set on this source? */
 export const isAnimated = src => !!(src?.data?.animation?.type ?? src?.animation?.type);
-
-const layerShaders = src => Object.values(src?.layers ?? {}).map(layer => layer?.shader ?? layer?.mesh?.shader);
 
 /** Push projection values into `shaders` (default: every layer shader of the source). Off: identity. */
 export function applyProjection(src, values, shaders = layerShaders(src)) {

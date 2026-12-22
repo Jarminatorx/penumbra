@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "vitest";
-import { dropTarget, halfFloatTargets, keepAfter, keepBefore, keepFirst, keepLast, restoreTargetAfter, sizedTarget, targetFits } from "../../scripts/host/gpu.js";
+import { copySortKeys, dropTarget, halfFloatTargets, keepAfter, keepBefore, keepFirst, keepLast, restoreTargetAfter, setSortKeys, sizedTarget, targetFits } from "../../scripts/host/gpu.js";
 
 const HALF_FLOAT = 5131, UNSIGNED_BYTE = 5121;
 let made;
@@ -167,5 +167,24 @@ describe("keeping a part in its place in a container", () => {
   test("a sibling that is not in the container is an error", () => {
     expect(() => keepBefore(box, part, { name: "stranger" })).toThrow("not in the container");
     expect(() => keepAfter(box, part, { name: "stranger" })).toThrow("not in the container");
+  });
+});
+
+describe("sort keys", () => {
+  test("an object takes the keys its neighbour holds as numbers, and keeps its own for the rest", () => {
+    const object = { zIndex: 1, sort: 2, elevation: 3, sortLayer: 4 };
+    copySortKeys(object, { zIndex: 10, sort: 20, elevation: undefined });
+    expect(object).toEqual({ zIndex: 10, sort: 20, elevation: 3, sortLayer: 4 });
+  });
+  test("a key that already matches is not written, so the container is not sorted again", () => {
+    let writes = 0;
+    const object = { get zIndex() { return 7; }, set zIndex(value) { writes++; } };
+    copySortKeys(object, { zIndex: 7 });
+    expect(writes).toBe(0);
+  });
+  test("one value for every key", () => {
+    const object = {};
+    setSortKeys(object, -1000);
+    expect(object).toEqual({ zIndex: -1000, sort: -1000, elevation: -1000, sortLayer: -1000 });
   });
 });

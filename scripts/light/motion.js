@@ -28,7 +28,7 @@ import { FLAGS } from "../core/flag-schema.js";
 import { defineFeature } from "../host/feature.js";
 import { flagField, readFlag } from "../host/flags.js";
 import { MODULE_ID } from "../core/ids.js";
-import { pxPerUnit } from "../host/canvas.js";
+import { pxPerUnit, gridSize } from "../host/canvas.js";
 import { lightType } from "../host/lights.js";
 import { quality } from "../host/quality.js";
 
@@ -110,7 +110,7 @@ export function aimFor(doc, target, lx, ly, now = Date.now()) {
   const ms = motionsOf(doc);
   let { x, y } = target;
   if (ms.search) {
-    const o = searchOffset(ms.search, now, globalThis.canvas?.dimensions?.size ?? 100);
+    const o = searchOffset(ms.search, now, gridSize());
     x += o.x; y += o.y;
   }
   if (ms.scan) {

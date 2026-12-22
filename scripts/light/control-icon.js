@@ -20,6 +20,7 @@ import { errorOnce } from "../core/report.js";
 import { lightType } from "../host/lights.js";
 import { running } from "../host/settings.js";
 import { defineFeature } from "../host/feature.js";
+import { gridSize } from "../host/canvas.js";
 
 /** Opacity of our markers on the canvas (the altitude arc, a target's crosshair). */
 const MARK_ALPHA = 0.75;
@@ -94,7 +95,7 @@ export function placeIcon(light, iconType, { rotation = 0, at = null } = {}) {
   // A marker (the altitude arc, a crosshair) sits over the icon, under the controls.
   const mark = marks.get(light);
   if (mark && !mark.destroyed) underControls(light, mark);
-  const g = canvas.dimensions?.size ?? 100, lp = worldPos(light), p = at ?? light.document;
+  const g = gridSize(), lp = worldPos(light), p = at ?? light.document;
   s.position.set(p.x - lp.x, p.y - lp.y);
   s.width = s.height = g * (ICON_SQUARES[iconType] ?? 0.85);
   s.rotation = rotation;
@@ -250,7 +251,7 @@ function showAll(root) {
 /** The move handle: the light's handle nearest its centre (null if none is near it). */
 function centreHandle(light) {
   const doc = light.document;
-  const near = (canvas.dimensions?.size ?? 100) / 4;
+  const near = gridSize() / 4;
   let best = null, bestD = Infinity;
   for (const h of lightHandles(light)) {
     const p = worldPos(h);

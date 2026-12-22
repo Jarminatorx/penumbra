@@ -4,7 +4,7 @@ import { locateLight, buildHullBuffers, stableMaskRect, FINITE_STEPS, WEDGE_VERT
 import { pxPerUnit } from "../../host/canvas.js";
 import { wallEpoch, isDynamicEdge, pruneEdgeMotion } from "../../host/edge-clock.js";
 import { dropTarget, restoreTargetAfter, sizedTarget, targetFits } from "../../host/gpu.js";
-import { sourceRadius } from "../../host/lights.js";
+import { sourceRadius, lightSources } from "../../host/lights.js";
 import { quality } from "../../host/quality.js";
 import { frameBudget, later } from "../../host/schedule.js";
 import { shouldSoften } from "./config.js";
@@ -26,7 +26,7 @@ export function scheduleViewRefit() {
   if (viewTimer) return;
   viewTimer = later("softShadows.viewRefit", 100, () => {
     viewTimer = null;
-    for (const source of canvas?.effects?.lightSources?.values?.() ?? []) {
+    for (const source of lightSources()) {
       const st = source?.[KEY];
       if (!st?.on || !st.spec || !(st.spec.followView ? viewStale(st.spec) : texelStale(st.spec))) continue;
       try {

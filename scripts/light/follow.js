@@ -30,6 +30,7 @@ import { errorOnce } from "../core/report.js";
 import { markInteracting } from "../host/interaction.js";
 import { lightType } from "../host/lights.js";
 import { tokenHeight } from "../host/heights.js";
+import { gridSize } from "../host/canvas.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.Follow.${k}`);
 const F = (k, d) => game.i18n.format(`PENUMBRA.Follow.${k}`, d);
@@ -58,7 +59,7 @@ export const linkHeight = tokenDoc => Math.round(tokenHeight(tokenDoc) * LINK_SH
 /** A token's centre and elevation: its placeable while it moves (drag preview, animation), else its document. */
 function tokenSpot(token, tokenDoc) {
   const d = tokenDoc ?? token?.document;
-  const size = canvas.dimensions?.size ?? 100;
+  const size = gridSize();
   const w = token?.w ?? (Number(d?.width) || 1) * size, h = token?.h ?? (Number(d?.height) || 1) * size;
   const x = Number.isFinite(token?.x) ? token.x : d.x, y = Number.isFinite(token?.y) ? token.y : d.y;
   return { x: x + w / 2, y: y + h / 2, elevation: Number(d?.elevation) || 0 };
@@ -186,7 +187,7 @@ function snapBack(doc) {
 
 /** The token (other than `except`) under a point, if any. */
 function tokenAt(x, y, except) {
-  const size = canvas.dimensions?.size ?? 100;
+  const size = gridSize();
   return [...(canvas.scene?.tokens ?? [])].find(t => {
     if (t.id === except || t.hidden && !game.user.isGM) return false;
     const w = (Number(t.width) || 1) * size, h = (Number(t.height) || 1) * size;

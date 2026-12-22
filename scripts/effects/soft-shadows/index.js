@@ -50,7 +50,7 @@ import { circle } from "../../core/polygon.js";
 import { errorOnce } from "../../core/report.js";
 import { defineFeature } from "../../host/feature.js";
 import { flagChanged } from "../../host/flags.js";
-import { sourceRadius, visualized } from "../../host/lights.js";
+import { sourceRadius, visualized, lightSources } from "../../host/lights.js";
 import { patchedShader } from "../../host/shader-patch.js";
 import { onShapesFinished } from "../../light/shape-finish.js";
 import { provideMaskService } from "../../light/mask-service.js";
@@ -130,7 +130,7 @@ function init(host) {
   // How lights combine changed (saved, or previewed in the settings window): every light's uniforms and blend again.
   const reblend = () => {
     syncCompanions();
-    for (const src of canvas?.effects?.lightSources?.values?.() ?? []) {
+    for (const src of lightSources()) {
       try { applyBrightness(src); }
       catch (err) { errorOnce("soft.reblend", "a light's brightness couldn't be blended again; it keeps the last blend", err); }
     }
@@ -168,7 +168,7 @@ function installHooks(host) {
   // changes height, while a directional light has low-wall shadows.
   host.onLightEvent("refreshToken", "softShadows.revealEyes", (token, flags) => {
     if (!(flags?.refreshPosition || flags?.refreshElevation || flags?.refreshSize)) return;
-    for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (lowShadowTest(src)) { canvas.perception.update({ refreshVision: true }); return; }
+    for (const src of lightSources()) if (lowShadowTest(src)) { canvas.perception.update({ refreshVision: true }); return; }
   });
   // Lighting initializes on a later frame, after the edge clock has advanced the wall epoch.
   host.onDefaultWallHeightChanged(() => reinit());

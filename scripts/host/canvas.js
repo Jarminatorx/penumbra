@@ -5,6 +5,11 @@ export function pxPerUnit() {
   return d.distancePixels ?? ((d.size ?? 100) / (d.distance || 5));
 }
 
+/** A grid square's side in px; 100 before a canvas exists. */
+export function gridSize() {
+  return globalThis.canvas?.dimensions?.size ?? 100;
+}
+
 /**
  * The view as it is right now: canvas.stage's position, scale and pivot (the
  * same reading as Slow Doors' viewTransform). Not stage.worldTransform, which

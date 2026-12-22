@@ -1,7 +1,7 @@
 import { MODULE_ID } from "../../core/ids.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { readFlag } from "../../host/flags.js";
-import { typeInForce, sourceRadius } from "../../host/lights.js";
+import { typeInForce, sourceRadius, lightSources } from "../../host/lights.js";
 import { later } from "../../host/schedule.js";
 import { describeLight } from "../../light/descriptor.js";
 import { scalesFor } from "../../light/motion.js";
@@ -162,7 +162,7 @@ function rebuildStale() {
   stale.clear();
   if (!canvas.ready) return;
   // As Foundry's initializeLightSources does for every light: a source that draws edges (priority above 0) is left.
-  for (const source of canvas.effects.lightSources.values()) {
+  for (const source of lightSources()) {
     if (source.priority === 0 && uuids.has(lightDocument(source)?.uuid)) source.initialize();
   }
   canvas.perception.update({ refreshLighting: true, refreshVision: true });

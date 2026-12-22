@@ -1,7 +1,7 @@
 import { errorOnce } from "../../core/report.js";
 import { MASK_PATCH } from "../../core/soft-geometry.js";
-import { registerPatch, ensurePatched } from "../../host/shader-patch.js";
-import { isGlobalLight } from "../../host/lights.js";
+import { registerPatch, ensurePatched, layerShaders } from "../../host/shader-patch.js";
+import { isGlobalLight, lightSources } from "../../host/lights.js";
 import { lightBlend, brightnessScale, applyFilterLevel, luminosityOf } from "../../host/brightness.js";
 import { makeCompanion, placeCompanion } from "../../host/companion.js";
 import { lightConfig } from "./config.js";
@@ -9,16 +9,6 @@ import { KEY, lightState } from "./state.js";
 
 const MASK_UNIFORMS = () => ({ penumbraMask: PIXI.Texture.WHITE, penumbraEnabled: 0, penumbraRect: new Float32Array([0, 0, 1, 1]), penumbraAdd: 0, penumbraExpo: 0, penumbraLevelCut: 0, penumbraTintCut: 0 });
 registerPatch({ ...MASK_PATCH, uniforms: MASK_UNIFORMS });
-
-/** The shaders currently used by a source's layers (v14: on the layer or its mesh). */
-function layerShaders(source) {
-  const out = [];
-  for (const layer of Object.values(source?.layers ?? {})) {
-    const sh = layer?.shader ?? layer?.mesh?.shader;
-    if (sh?.uniforms) out.push(sh);
-  }
-  return out;
-}
 
 /** Point patched shaders at the source's mask, or switch them off. */
 export function applyMaskUniforms(source, shaders = layerShaders(source)) {
@@ -67,7 +57,7 @@ export function syncCompanions() {
   const on = lightBlend() > 0;
   for (const c of [...box.children]) if (c?._pnCompanion && c._pnLight && (!on || c.target?.parent !== box || c.target?.destroyed)) box.removeChild(c);
   if (!on) return;
-  for (const src of canvas.effects?.lightSources?.values?.() ?? []) {
+  for (const src of lightSources()) {
     if (!src || isGlobalLight(src)) continue;
     const mesh = src.layers?.illumination?.mesh;
     if (!mesh || mesh.parent !== box || !String(mesh.shader?.program?.fragmentSrc ?? "").includes("penumbraMix(")) continue;

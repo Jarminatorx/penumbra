@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "vitest";
-import { emits, isGlobalLight, typeInForce, sourceRadius } from "../../scripts/host/lights.js";
+import { emits, isGlobalLight, lightSources, typeInForce, sourceRadius } from "../../scripts/host/lights.js";
+import { gridSize } from "../../scripts/host/canvas.js";
 import { running } from "../../scripts/host/settings.js";
 
 describe("isGlobalLight: by the type Foundry declares on the class", () => {
@@ -49,5 +50,18 @@ describe("typeInForce", () => {
   });
   test("a point light with the feature off; a target stays a target", () => {
     expect([spot, target, sun].map(typeInForce)).toStrictEqual(["point", "target", "point"]);
+  });
+});
+
+describe("what the canvas holds", () => {
+  afterEach(() => { delete globalThis.canvas; });
+  test("before a canvas exists: no light sources, and a square of 100 px", () => {
+    expect([...lightSources()]).toEqual([]);
+    expect(gridSize()).toBe(100);
+  });
+  test("on a canvas: its light sources and its grid", () => {
+    globalThis.canvas = { effects: { lightSources: new Map([["a", "lamp"], ["b", "spot"]]) }, dimensions: { size: 140 } };
+    expect([...lightSources()]).toEqual(["lamp", "spot"]);
+    expect(gridSize()).toBe(140);
   });
 });

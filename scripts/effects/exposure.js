@@ -18,9 +18,9 @@ import { MODULE_ID } from "../core/ids.js";
 import { errorOnce } from "../core/report.js";
 import { lightBlend, lightLevel, luminosityOf } from "../host/brightness.js";
 import { BLEND_IDS } from "../host/companion.js";
-import { isGlobalLight } from "../host/lights.js";
+import { isGlobalLight, lightSources } from "../host/lights.js";
 import { defineFeature } from "../host/feature.js";
-import { destroyOnce, dropTarget, halfFloatTargets, keepFirst, restoreTargetAfter, sizedTarget, targetFits } from "../host/gpu.js";
+import { destroyOnce, dropTarget, halfFloatTargets, keepFirst, restoreTargetAfter, sizedTarget, targetFits, setSortKeys } from "../host/gpu.js";
 
 const SMALL = 0.5;          // the sum's size, × the screen's (it's smooth: light falloff and soft shadows)
 const BYTE_SCALE = 1 / 8;   // without float targets the sum is kept ÷ 8 (levels up to 8)
@@ -152,7 +152,7 @@ export function makeExposurePass({ lights, scene, add = lightBlend }) {
   p.lights = lights; p.scene = scene; p.add = add;
   p.sumScale = 1; p.stats = {}; p.eventMode = "none";
   // First however the layer sorts its children (it has to clear Foundry's own overexposure before they draw).
-  for (const key of ["zIndex", "elevation", "sortLayer", "sort"]) p[key] = -1e9;
+  setSortKeys(p, -1e9);
   return p;
 }
 
@@ -166,7 +166,7 @@ let pass = null;
 function foundryLights() {
   const out = [];
   const box = canvas?.effects?.illumination?.lights;
-  for (const src of canvas?.effects?.lightSources?.values?.() ?? []) {
+  for (const src of lightSources()) {
     if (!src || isGlobalLight(src) || src.data?.negative || src.isDarkness) continue;
     const mesh = src.layers?.illumination?.mesh;
     if (!mesh || (box && mesh.parent !== box) || !("penumbraExpo" in (mesh.shader?.uniforms ?? {}))) continue;
@@ -180,7 +180,7 @@ function foundryLights() {
 
 /** Where Foundry draws lights' backgrounds. */
 function backgroundBox() {
-  for (const src of canvas?.effects?.lightSources?.values?.() ?? []) {
+  for (const src of lightSources()) {
     const p = src?.layers?.background?.mesh?.parent;
     if (p) return p;
   }

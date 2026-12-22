@@ -1,4 +1,5 @@
 import { previewedSetting } from "./settings.js";
+import { layerShaders } from "./shader-patch.js";
 
 /** How much lights add up (general.lightBlend, the settings window's unsaved value first): 0 core … 1 eased. */
 export function lightBlend() {
@@ -78,7 +79,7 @@ export function luminosityOf(source) {
 /** Write pnGoboCut into a source's layer shaders (or just `shaders`): 1 for the background's, 0 for the others. */
 export function applyFilterLevel(src, shaders) {
   if (!src) return;
-  const list = shaders ?? Object.values(src.layers ?? {}).map(l => l?.shader ?? l?.mesh?.shader);
+  const list = shaders ?? layerShaders(src);
   for (const sh of list) {
     const u = sh?.uniforms;
     if (!u || !("pnGoboCut" in u)) continue;

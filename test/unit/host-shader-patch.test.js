@@ -171,3 +171,10 @@ describe("ensurePatched", () => {
     expect(mesh.shader).toBe(shader);
   });
 });
+
+test("layerShaders: the shader on each layer or on its mesh, and none for a layer without one", async () => {
+  const { layerShaders } = await import("../../scripts/host/shader-patch.js");
+  const onLayer = { uniforms: {} }, onMesh = { uniforms: {} };
+  expect(layerShaders({ layers: { background: { shader: onLayer }, coloration: { mesh: { shader: onMesh } }, illumination: {} } })).toEqual([onLayer, onMesh]);
+  expect(layerShaders({})).toEqual([]);
+});

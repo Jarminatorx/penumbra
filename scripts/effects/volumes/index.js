@@ -36,11 +36,11 @@ import { MODULE_ID } from "../../core/ids.js";
 import { pointInPolygon } from "../../core/polygon.js";
 import { errorOnce } from "../../core/report.js";
 import { filterLevel, luminosityOf } from "../../host/brightness.js";
-import { pxPerUnit, viewTransform } from "../../host/canvas.js";
+import { pxPerUnit, viewTransform, gridSize } from "../../host/canvas.js";
 import { typeInForce, emits, sourceRadius } from "../../host/lights.js";
 import { quality, qualityLevel } from "../../host/quality.js";
 import { previewedSetting } from "../../host/settings.js";
-import { dropTarget, keepAfter, sizedTarget } from "../../host/gpu.js";
+import { dropTarget, keepAfter, sizedTarget, copySortKeys, setSortKeys } from "../../host/gpu.js";
 import { tokenHeight } from "../../host/heights.js";
 import { softEdge } from "../../host/lights.js";
 import { occluders } from "../../host/occluders.js";
@@ -445,7 +445,7 @@ function changeKey(light, lightType, vol) {
     src?.radius, src?.x, src?.y, src?.active, src?.data?.disabled, luminosityOf(src),
     t ? `${t.x},${t.y}` : "", aim.direction?.rotation ?? "",
     beam ? `${beam.inner},${beam.outer},${beam.frameHeight},${beam.dropoff}` : "",
-    canvas.dimensions?.size, JSON.stringify(vol), JSON.stringify(coreLive.get(doc.id) ?? null)
+    gridSize(), JSON.stringify(vol), JSON.stringify(coreLive.get(doc.id) ?? null)
   ].join("|");
 }
 
@@ -495,7 +495,7 @@ function build(e, light, lightType, vol, edge) {
     const b = vol[k].brightness * vol.brightness < INVISIBLE ? 0 : vol[k].brightness;
     return new Float32Array([b, vol[k].density, vol[k].scale, vol[k].drift]);
   };
-  const grid = canvas.dimensions.size || 100;
+  const grid = gridSize();
   setUniforms(e, {
     uClip: new Float32Array([x, y, x + w, y + h]),
     uMoteWide: motesWide(grid, vol.motes.density, vol.motes.scale) ? 1 : 0,
@@ -982,7 +982,7 @@ function placeAboveTokens() {
     const parent = root.parent;
     if (parent.children.indexOf(layer) > parent.children.indexOf(root)) {
       keepAfter(parent, root, layer);
-      for (const k of ["zIndex", "sort", "elevation", "sortLayer"]) if (typeof layer[k] === "number") root[k] = layer[k];
+      copySortKeys(root, layer);
       if (state.sight?.parent === parent) keepAfter(parent, state.sight, root);
     }
     state.order = { tokens: layer.placeables?.length ?? 0, above: true, moved: true, after: nameOf(layer) };
@@ -1009,7 +1009,7 @@ function placeAboveTokens() {
   const parent = root.parent;
   keepAfter(parent, root, holder);
   // A sorted parent keeps it there: the same sort keys as the holder (ties keep array order).
-  for (const k of ["zIndex", "sort", "elevation", "sortLayer"]) if (typeof holder[k] === "number") root[k] = holder[k];
+  copySortKeys(root, holder);
   if (state.sight?.parent === parent) keepAfter(parent, state.sight, root);
   state.order = { ...info, above: true, moved: true, after: nameOf(holder) };
 }
@@ -1023,7 +1023,7 @@ function drawRoot() {
   root.eventMode = "none";
   root.name = `${MODULE_ID}-volumes`;
   // Under everything else in the interface group (grid, drawings, rulers); placeAboveTokens moves it past the tokens.
-  root.zIndex = -1000; root.sort = -1000; root.elevation = -1000; root.sortLayer = -1000;
+  setSortKeys(root, -1000);
   parent.addChildAt(root, 0);
   state.root = root;
   state.orderDue = true;

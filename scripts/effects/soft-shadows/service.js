@@ -1,5 +1,5 @@
 import { errorOnce } from "../../core/report.js";
-import { pxPerUnit } from "../../host/canvas.js";
+import { pxPerUnit, gridSize } from "../../host/canvas.js";
 import { lightHeights } from "../../host/heights.js";
 import { sourceRadius } from "../../host/lights.js";
 import { shouldSoften, lightConfig, angularSize } from "./config.js";
@@ -23,7 +23,7 @@ export const MASK_SERVICE = {
       // And its height above its floor (px; null without one), for how a gobo softens with distance.
       const hz = lightHeights(source);
       const h = hz?.z != null ? (hz.z - hz.floor) * pxPerUnit() : null;
-      return { px: Math.min(cfg.size * canvas.dimensions.size, 0.95 * sourceRadius(source)), h: h > 0 ? h : null };
+      return { px: Math.min(cfg.size * gridSize(), 0.95 * sourceRadius(source)), h: h > 0 ? h : null };
     } catch (err) { errorOnce("soft.bulbOf", "Soft Shadows couldn't give a light's bulb; its gobo stays sharp", err); return null; }
   },
   // For Bounce: a light's Shadow Tint, the sheet's live preview first ("" none).

@@ -52,7 +52,7 @@ import { MODULE_ID } from "../../../core/ids.js";
 import { fromPath, positive, toPath } from "../../../core/polygon.js";
 import { errorOnce } from "../../../core/report.js";
 import { spanCover } from "../../../core/span-cover.js";
-import { pxPerUnit } from "../../../host/canvas.js";
+import { pxPerUnit, gridSize } from "../../../host/canvas.js";
 import { lightType, sourceRadius, numberedName, renamedFor, visualized, stashRadius, restoreRadius } from "../../../host/lights.js";
 import { makeLogger } from "../../../host/log.js";
 import { quality } from "../../../host/quality.js";
@@ -148,7 +148,7 @@ function coverRadius(x, y) {
   const r = canvas.dimensions.sceneRect;
   const corners = [[r.x, r.y], [r.right, r.y], [r.x, r.bottom], [r.right, r.bottom]];
   const far = Math.max(...corners.map(([px, py]) => Math.hypot(px - x, py - y)));
-  return far + canvas.dimensions.size;
+  return far + gridSize();
 }
 
 
@@ -243,7 +243,7 @@ function projectionValues(source) {
   descriptorOf(source).goboBase = { L: square, dir };   // for the Gobo tab's preview card (ui/gobo-preview.js)
   const gobo = goboValues(doc, square, directionalGoboFrame(doc, dir), { tile: true, source });
   if (!isAnimated(source)) return { pnProjOn: 0, ...gobo };
-  const t = dir.toLight * Math.PI / 180, size = PATTERN_SQUARES * (canvas?.dimensions?.size || 100);
+  const t = dir.toLight * Math.PI / 180, size = PATTERN_SQUARES * gridSize();
   return { pnProjOn: 1, ...projMap(square, { cx: doc.x, cy: doc.y, ux: -Math.cos(t), uy: -Math.sin(t), a: size, b: size }), ...gobo };
 }
 
@@ -481,7 +481,7 @@ function markLight(light) {
   try {
     const doc = light.document;
     const rotation = typeState(light, "directional")?.rotation ?? currentRotation(doc);
-    const g = (canvas.dimensions?.size ?? 100);
+    const g = gridSize();
     // The whole arrow and altitude arc grab the light, not just its centre dot.
     peelLight(light, (m, cx, cy) => {
       // Altitude as a small arc: a sliver of a circle, full at 90°. (The arrows are the light's icon, 0.38.)

@@ -70,6 +70,7 @@ import * as bounce from "../effects/bounce/index.js";
 import { describeTree } from "../light/control-icon.js";
 import { flatChange, onLightEvent } from "../host/light-events.js";
 import { kit } from "./panel.js";
+import { gridSize } from "../host/canvas.js";
 export { kit };
 
 /*
@@ -1043,7 +1044,7 @@ export function lightMover() {
       catch (err) { errorOnce("light-config.rotation", "a directional light's turn couldn't be read; keys turn it from its saved rotation", err); return Number(d.rotation) || 0; }
     },
     snapMode: () => snapMode(),
-    size: () => Number(canvas.dimensions?.size) || 100,
+    size: gridSize,
     snap: p => canvas.lighting.getSnappedPoint(p),
     flagPath: flagField(FLAGS.directional, "altitude"),
     update: updates => canvas.scene.updateEmbeddedDocuments("AmbientLight", updates).catch(err => console.error(MODULE_ID, err))

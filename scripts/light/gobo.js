@@ -53,8 +53,9 @@ import { FLAGS } from "../core/flag-schema.js";
 import { defineFeature } from "../host/feature.js";
 import { flagChanged, readFlag } from "../host/flags.js";
 import { projMap, setGoboUniforms } from "./projection.js";
-import { patchedShader, ensurePatched } from "../host/shader-patch.js";
+import { patchedShader, ensurePatched, layerShaders } from "../host/shader-patch.js";
 import * as fx from "../../node_modules/panel-kit/fx.js";
+import { pxPerUnit, gridSize } from "../host/canvas.js";
 
 const GOBO_MAX = 1024;
 const GOBO_DEFAULTS = FLAGS.gobo.defaults;
@@ -568,7 +569,7 @@ export function lampBlurAt([W, c], d) {
 }
 /** The sharp core's radius (px): half the light's Bright radius, + Core offset (scene units). */
 export function coreRadius(source, doc, cfg) {
-  const ppu = (canvas?.dimensions?.size ?? 100) / (canvas?.dimensions?.distance || 5);
+  const ppu = pxPerUnit();
   const bright = Number(source?.data?.bright) || (Number(doc?.config?.bright) || 0) * ppu;
   return Math.max(0, bright / 2 + (cfg?.coreOffset || 0) * ppu);
 }
@@ -651,7 +652,7 @@ export function goboTint(doc) {
  */
 export function directionalGoboFrame(doc, dir) {
   const cfg = goboConfig(doc);
-  const g = canvas?.dimensions?.size ?? 100, r = canvas?.dimensions?.sceneRect ?? { x: 0, y: 0, width: 0, height: 0 };
+  const g = gridSize(), r = canvas?.dimensions?.sceneRect ?? { x: 0, y: 0, width: 0, height: 0 };
   const t = (Number(dir?.toLight) || 0) * Math.PI / 180;
   const alt = Math.min(90, Math.max(1, Number(dir?.altitude) || 45)) * Math.PI / 180;
   const stretch = Math.min(3, 1 / Math.sin(alt));
@@ -722,7 +723,6 @@ export function goboValues(doc, L, frame, { tile = false, source = null } = {}) 
  * (its frame, placed by Offset and Rotation); Swirl and Ripple per pixel (the warp's uniforms). One copy's size in
  * grid squares, so speeds and Ripple's wavelength read the same on any light.
  */
-const gridSize = () => canvas?.dimensions?.size ?? 100;
 /** A frame's image map (light square → image) as fx.js's { a, b, c, d, tx, ty }. */
 function frameMap(L, frame) {
   const m = projMap(L, frame);
@@ -857,15 +857,15 @@ const keep = source => (source && lastGood.get(source)) || { pnGoboOn: 0 };
  * lamp low over the floor throws the image out at a slant, stretched towards
  * the edge; a high one evenly). 3 when it has no height.
  */
-export function omniStretch(radiusPx, elevation, pxPerUnit = (canvas?.dimensions?.size ?? 100) / (canvas?.dimensions?.distance || 5)) {
-  const h = (Number(elevation) || 0) * pxPerUnit;
+export function omniStretch(radiusPx, elevation, perUnit = pxPerUnit()) {
+  const h = (Number(elevation) || 0) * perUnit;
   if (!(h > 1) || !(radiusPx > 0)) return 3;
   return Math.min(8, Math.max(0.25, radiusPx / h));
 }
 
 /** A Flat point light's frame: one copy, centred on the light (FLAT_SQUARES grid squares at Scale 1, by Fit and Scale X / Y). */
 export function flatFrame(cfg, L) {
-  const g = (canvas?.dimensions?.size ?? 100) * FLAT_SQUARES;
+  const g = gridSize() * FLAT_SQUARES;
   const h = fittedHalves(g / 2, g / 2, cfg, imageAspect(cfg));
   return { cx: L.x, cy: L.y, ux: 1, uy: 0, a: h.a, b: h.b };
 }
@@ -910,9 +910,8 @@ function animate() {
   for (const [src, a] of animated) {
     if (!src || src.destroyed || !src.layers) { animated.delete(src); continue; }
     const v = motionAt(a, nowSeconds(a.id));
-    for (const layer of Object.values(src.layers)) {
-      const u = (layer?.shader ?? layer?.mesh?.shader)?.uniforms;
-      if (!u || !("pnGoboOn" in u) || !(u.pnGoboOn > 0)) continue;
+    for (const { uniforms: u } of layerShaders(src)) {
+      if (!("pnGoboOn" in u) || !(u.pnGoboOn > 0)) continue;
       for (const [k, val] of Object.entries(v)) {
         if (!(k in u)) continue;
         if (typeof val === "number") u[k] = val;
@@ -981,7 +980,7 @@ export const feature = defineFeature({ id: "gobo", init: installPointGobos });
  */
 export function refreshGobo(doc) {
   const light = doc?.object, src = light?.lightSource;
-  const shaders = Object.values(src?.layers ?? {}).map(l => l?.shader ?? l?.mesh?.shader).filter(sh => sh?.uniforms);
+  const shaders = layerShaders(src);
   if (!src || !shaders.length || typeof src._updateCommonUniforms !== "function") { light?.initializeLightSource?.(); return; }
   try { for (const sh of shaders) src._updateCommonUniforms(sh); }
   catch (err) { console.error(`${MODULE_ID} | gobo | refresh`, err); light.initializeLightSource?.(); }

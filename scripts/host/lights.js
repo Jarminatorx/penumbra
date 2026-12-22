@@ -3,6 +3,12 @@ import { MODULE_ID } from "../core/ids.js";
 import { errorOnce } from "../core/report.js";
 import { flagField, readFlag } from "./flags.js";
 import { running } from "./settings.js";
+import { gridSize } from "./canvas.js";
+
+/** Every light source on the canvas; none before a canvas exists. */
+export function lightSources() {
+  return globalThis.canvas?.effects?.lightSources.values() ?? [];
+}
 
 /**
  * What an Ambient Light document is to Penumbra: "directional" (flags.penumbra.directional),
@@ -49,7 +55,7 @@ export function softEdge(source) {
     errorOnce("lights.softEdge", "Foundry no longer says whether a light's edge is soft; the air ends in a hard line there", new Error("no renderSoftEdges flag"));
     return 0;
   }
-  return soft ? Math.abs(source.constructor.EDGE_OFFSET) * canvas.dimensions.size / 100 : 0;
+  return soft ? Math.abs(source.constructor.EDGE_OFFSET) * gridSize() / 100 : 0;
 }
 
 /**

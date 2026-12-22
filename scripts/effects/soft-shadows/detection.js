@@ -2,8 +2,8 @@ import { MODULE_ID } from "../../core/ids.js";
 import { circle, fromPath, polygonArea, positive, toPath } from "../../core/polygon.js";
 import { errorOnce } from "../../core/report.js";
 import { litShare } from "../../core/soft-geometry.js";
-import { pxPerUnit } from "../../host/canvas.js";
-import { sourceRadius } from "../../host/lights.js";
+import { pxPerUnit, gridSize } from "../../host/canvas.js";
+import { sourceRadius, lightSources } from "../../host/lights.js";
 import { tokenHeight as tokenHeightOf } from "../../host/heights.js";
 import { describeLight, descriptorOf } from "../../light/descriptor.js";
 import { shapeLike } from "../../light/polygon.js";
@@ -29,7 +29,7 @@ export function eyeAt(x, y, elevation) {
   for (const t of canvas?.tokens?.placeables ?? []) {
     const d = t?.document;
     if (!d) continue;
-    const w = t.w ?? (Number(d.width) || 1) * canvas.dimensions.size, h = t.h ?? (Number(d.height) || 1) * canvas.dimensions.size;
+    const w = t.w ?? (Number(d.width) || 1) * gridSize(), h = t.h ?? (Number(d.height) || 1) * gridSize();
     if (x < d.x - 0.5 || y < d.y - 0.5 || x > d.x + w + 0.5 || y > d.y + h + 0.5) continue;
     const base = Number(d.elevation) || 0;
     const tall = tokenHeightOf(d);
@@ -81,7 +81,7 @@ export function patchDetection(host) {
     const p = args[0], o = args[1];
     lightTest.elevation = Number.isFinite(p?.elevation) ? p.elevation : Number.isFinite(o) ? o : Number.isFinite(o?.elevation) ? o.elevation : null;
     const swapped = [];
-    for (const src of canvas.effects?.lightSources?.values?.() ?? []) {
+    for (const src of lightSources()) {
       const detect = src?.[KEY]?.detectShape;
       if (!detect || src.shape === detect) continue;
       swapped.push([src, src.shape]);

@@ -13,6 +13,7 @@ import { setTargets } from "./draw.js";
 import { brightnessGain, colorOf, directionalLit, emitters, lampLitCells, levelBottom, poolMask, tintEmitters } from "./emitters.js";
 import { wallsBusyFor } from "./scheduling.js";
 import { log, simpleState } from "./state.js";
+import { gridSize } from "../../host/canvas.js";
 
 /** Plan every bouncing light's lifts (and door glows); they ease to their new values (simpleTick). */
 export function rebuildSimple() {
@@ -23,7 +24,7 @@ export function rebuildSimple() {
   const t0 = performance.now();
   simpleState.tintLights = new Set(tinted.map(e => e.key));
   if (!list.length && !tinted.length) { setTargets([]); simpleState.ms = 0; return; }
-  const g = canvas.dimensions.size, rect = canvas.dimensions.sceneRect, floorElev = levelBottom();
+  const g = gridSize(), rect = canvas.dimensions.sceneRect, floorElev = levelBottom();
   const aw = areaWalls();
   const key = `${canvas.scene?.id}|${canvas.level?.id ?? ""}|${rect.width}x${rect.height}|${polySig(aw.walls.flatMap(w => [w.ax, w.ay, w.bx, w.by]))}`;
   if (!simpleState.areas || simpleState.key !== key) {

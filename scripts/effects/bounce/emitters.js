@@ -6,7 +6,7 @@ import { airColor } from "../../core/light-color.js";
 import { brightnessScale, luminosityOf } from "../../host/brightness.js";
 import { pxPerUnit } from "../../host/canvas.js";
 import { floorOf } from "../../host/heights.js";
-import { emits, isGlobalLight, typeInForce } from "../../host/lights.js";
+import { emits, isGlobalLight, typeInForce, lightSources } from "../../host/lights.js";
 import { shinesThrough } from "../../host/occluders.js";
 import { describeLight } from "../../light/descriptor.js";
 import { maskService } from "../../light/mask-service.js";
@@ -26,7 +26,7 @@ export function colorOf(doc) {
 /** One entry per light on the canvas: its preview (a drag, the sheet's live preview) stands in for it. */
 function lightsByKey() {
   const byKey = new Map();
-  for (const source of canvas.effects?.lightSources?.values?.() ?? []) {
+  for (const source of lightSources()) {
     if (!source) continue;
     if (isGlobalLight(source)) continue;
     const light = source.object, doc = light?.document;

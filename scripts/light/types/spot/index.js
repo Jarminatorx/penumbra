@@ -54,7 +54,7 @@ import { defineFeature } from "../../../host/feature.js";
 import { flagChanged, flagData, flagField, ownFlags, readFlag } from "../../../host/flags.js";
 import { MODULE_ID } from "../../../core/ids.js";
 import { errorOnce } from "../../../core/report.js";
-import { pxPerUnit } from "../../../host/canvas.js";
+import { pxPerUnit, gridSize } from "../../../host/canvas.js";
 import { lightType, sourceRadius, pairedNumber, renamedFor, visualized, stashRadius, restoreRadius } from "../../../host/lights.js";
 import { makeLogger } from "../../../host/log.js";
 import { quality } from "../../../host/quality.js";
@@ -64,7 +64,7 @@ import { projMap, poolFrame, isAnimated, applyProjection } from "../../projectio
 import { goboValues, zoomFrame, slideFrame } from "../../gobo.js";
 import { lampOffset, aimFor, hasMotion } from "../../motion.js";
 import { followOf } from "../../follow.js";
-import { registerPatch, patchReport, layerReport } from "../../../host/shader-patch.js";
+import { registerPatch, patchReport, layerReport, layerShaders } from "../../../host/shader-patch.js";
 import { onLightEvent, rebuildLight } from "../../../host/light-events.js";
 import { onTearDown } from "../../../host/lifetime.js";
 import { everyFrame, nextFrame } from "../../../host/schedule.js";
@@ -249,16 +249,6 @@ registerPatch({
 /** What a spotlight's shaders carry: its animation projected onto the pool, a gobo slot and the cone. */
 const SPOT_PATCHES = ["projection", "gobo", "spot"];
 
-/** The shaders currently used by a source's layers. */
-function layerShaders(src) {
-  const out = [];
-  for (const layer of Object.values(src?.layers ?? {})) {
-    const s = layer?.shader ?? layer?.mesh?.shader;
-    if (s?.uniforms) out.push(s);
-  }
-  return out;
-}
-
 function spotUniformValues(src) {
   const spot = typeState(src.object, "spot");
   const g = spot?.geom;
@@ -369,7 +359,7 @@ function spotSourceData(light, data) {
   // light's mesh and Penumbra's maths on two different scales (shadows drawn shrunk toward the lamp, seen with
   // long pools at steep tilts). Nothing is lost: from a lamp on the canvas, maxR reaches all of it.
   const maxR = canvas.dimensions?.maxR || Infinity;
-  const radius = Math.min(steadyRadius(light, spot.geom.radius + canvas.dimensions.size / 2), maxR);
+  const radius = Math.min(steadyRadius(light, spot.geom.radius + gridSize() / 2), maxR);
   return {
     state: spot,
     data: {
@@ -480,7 +470,7 @@ const steadyRadii = new WeakMap();
 function steadyRadius(light, needed) {
   const prev = steadyRadii.get(light);
   if (prev && needed <= prev && needed >= prev / 2) return prev;
-  const step = (canvas.dimensions?.size ?? 100) / 2;
+  const step = gridSize() / 2;
   const r = Math.ceil((needed * 1.25) / step) * step;
   steadyRadii.set(light, r);
   return r;
@@ -588,7 +578,7 @@ function beamPoints(x, y, angle, len, half, steps = 12) {
 
 function peelAmbientLight(light) {
   try {
-    const g = canvas.dimensions?.size ?? 100;
+    const g = gridSize();
     const r = g * 0.3;
     const doc = light.document;
     let draw, beamGrab = null, spin = 0;
@@ -734,7 +724,7 @@ function drawPlacement(a, b) {
     g.eventMode = "none";
     canvas.interface?.addChild(g);
   }
-  const size = canvas.dimensions.size, w = Math.max(2, size / 25);
+  const size = gridSize(), w = Math.max(2, size / 25);
   g.clear();
   const d = Math.hypot(b.x - a.x, b.y - a.y);
   if (d > size * 0.25) {
@@ -782,7 +772,7 @@ export function armPlacement() {
     swallow(ev);
     const a = placing.start, b = clientToCanvas(ev);
     endPlacement();
-    const g = canvas.dimensions.size;
+    const g = gridSize();
     const dragged = Math.hypot(b.x - a.x, b.y - a.y) > g * 0.25;
     const target = dragged ? b : { x: a.x + 4 * g, y: a.y };
     createSpotlight({ x: a.x, y: a.y, targetX: target.x, targetY: target.y }).catch(err => {
@@ -847,7 +837,7 @@ async function createSpotlight(options = {}) {
     return null;
   }
   const scene = canvas.scene;
-  const g = canvas.dimensions.size;
+  const g = gridSize();
   const unit = Number(scene.grid.distance) || 5;
   const view = canvas.stage.pivot;
   const tx = Math.round(options.targetX ?? view.x), ty = Math.round(options.targetY ?? view.y);
@@ -886,7 +876,7 @@ export async function makeSpotlight(lightDoc, options = {}) {
   const doc = lightDoc?.document ?? lightDoc;
   if (!game.user.isGM || !doc || lightType(doc) !== "point") return null;
   const scene = doc.parent;
-  const g = canvas.dimensions?.size ?? 100;
+  const g = gridSize();
   const unit = Number(scene?.grid?.distance) || 5;
   // Was it a spotlight before? Its beam, and its target where it was (relative to the light), come back.
   const kept = readFlag(doc, FLAGS.spotKept) ?? null;
@@ -987,7 +977,7 @@ function drawOverlay() {
   root.eventMode = "none";
   const g = new PIXI.Graphics();
   root.addChild(g);
-  const size = canvas.dimensions.size;
+  const size = gridSize();
   const w = Math.max(2, size / 25);
   const font = Math.max(12, size / 4);
   const units = canvas.scene.grid.units || "";
