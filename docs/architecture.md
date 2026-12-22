@@ -293,7 +293,7 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 | `effects/bounce/draw.js` | 153 | 6.53 |
 | `effects/soft-shadows/walls.js` | 328 | 6.88 |
 | `ui/light-sheet/presets.js` | 386 | 6.91 |
-| `effects/soft-shadows/diagnose.js` | 157 | 7.84 |
+| `effects/soft-shadows/diagnose.js` | 154 | 7.84 |
 | `light/marker/control-icon.js` | 392 | 6.93 |
 | `core/directional-geometry.js` | 169 | 6.99 |
 | `effects/soft-shadows/detection.js` | 283 | 7.12 |
