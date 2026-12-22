@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **A light linked to a token follows it in a scene nobody is viewing.** Penumbra looked for a token's lights in the scene on screen alone. A token that a macro or another GM moved in a different scene left its lights behind, and a token deleted there left them linked. A linked light moved there stopped following its token until a reload, as did one dropped just before a change of scene. Each now works from the light's own scene. A linked light moved in a scene out of view keeps its link at the new offset, with no menu (`docs/behaviour-notes.md`, note 20).
+- **`api.follow.link` refuses a token the light's scene lacks.** The call resolved as if it had worked. It now rejects with an error that names the token, and `api.status().failures` lists it. A link that cannot be saved after a move is reported in every case.
 - **A light linked to a token stays on the token's centre on a hex grid.** Penumbra worked out a resting token's centre as if every grid were square. On a hex grid that centre sat about 8 px from the one the moving token gave, so the light shifted sideways a moment after its token stopped. Both now use the centre Foundry gives for the token's own grid and shape.
 - **A spotlight's target keeps its own sheet with Spotlights switched off.** Its sheet became a point light's, where a save could overwrite the target. It now shows name, place and height alone, and the spotlight finds its target unchanged when Spotlights comes back.
 - A light's Bounce Strength and Spread apply whenever they are saved. The hidden `override` field that could switch them off is gone.

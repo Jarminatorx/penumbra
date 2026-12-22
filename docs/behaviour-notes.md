@@ -146,3 +146,10 @@ Seven notes have no scene yet; each says what its scene needs.
 - **In plain terms:** A lamp raised above the floor lights a pool smaller than its radius: 4 units up with a reach of 4.5, the pool is about 2 units wide. Foundry decides whether a token is in a light partly by height, and it compared the token's height with the pool's radius. Once a lamp was higher than its pool was wide, a token standing in the pool was lit on screen and unlit for the rules, so a player without sight of their own could not see it. The height check now uses the lamp's own reach.
 - **Why:** The picture and the rules should agree. No cost.
 - **Scene:** owed. A lamp 4 units up with Dim 4.5 and a token under it, viewed by a player whose token has no vision range: the token shows.
+
+## 20. A linked light moved in a scene out of view keeps its link, with no menu
+
+- **State:** Made after 2.0.0, with the follow spec.
+- **In plain terms:** A light linked to a token asks what to do when the GM drags it away: keep the link, link to another token, detach or cancel. The menu opens at the pointer. A macro or a second GM can move such a light in a scene this GM is not viewing, and a GM can change scene a moment after dropping one. In both cases the light now keeps its link at the place it was put, as a move from the light's sheet does, and no menu opens.
+- **Why:** A menu about a light the GM cannot see asks a question with nothing on screen to answer it by. Keeping the link at the new offset loses nothing: the GM can still move or detach the light on its own scene. No cost.
+- **Scene:** none needed; the behaviour shows only in a scene out of view. `test/e2e/follow.spec.js` checks it.

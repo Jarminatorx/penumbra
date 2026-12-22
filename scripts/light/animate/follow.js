@@ -53,17 +53,14 @@ function followPosition(link, at) {
   return { x: Math.round(at.x + link.dx), y: Math.round(at.y + link.dy), elevation: hundredths(at.elevation + link.dz) };
 }
 
-// No scene is on the canvas while none is viewed.
-const lightsOnCanvas = () => [...(canvas.scene?.lights ?? [])];
-const tokenOnCanvas = id => canvas.scene?.tokens.get(id) ?? null;
-
 const follows = (light, tokenId) => canFollow(light) && followOf(light)?.token === tokenId;
-const followersOf = tokenId => lightsOnCanvas().filter(light => follows(light, tokenId));
+// A token's lights are those of its own scene, viewed or not.
+const followersOf = tokenDoc => tokenDoc.parent.lights.filter(light => follows(light, tokenDoc.id));
 
-// A light's link with the token it names; null for a light with no link, or whose token is gone from the canvas's scene.
+// A light's link with the token it names; null for a light with no link, or whose token is gone from the light's scene.
 function pairingOf(doc) {
   const link = followOf(doc);
-  const tokenDoc = link ? tokenOnCanvas(link.token) : null;
+  const tokenDoc = link ? doc.parent.tokens.get(link.token) : null;
   return tokenDoc ? { link, tokenDoc } : null;
 }
 
@@ -90,13 +87,13 @@ const pending = new Set();
 // From the last hand move until the menu opens or the new offset is written.
 export const OFFSET_WAIT_MS = 400;
 
-const settledFollowers = tokenId => followersOf(tokenId).filter(light => !pending.has(light.id));
+const settledFollowers = tokenDoc => followersOf(tokenDoc).filter(light => !pending.has(light.id));
 
 function writePlace(doc) {
   if (pending.has(doc.id)) return;   // moved by hand: the menu decides
   const pairing = pairingOf(doc);
   // The light may have been deleted while the timer ran.
-  if (!pairing || !canvas.scene.lights.has(doc.id)) return;
+  if (!pairing || !doc.parent.lights.has(doc.id)) return;
   const p = followPosition(pairing.link, documentSpot(pairing.tokenDoc));
   // placeLocally already moved the document, so diff: false forces the write.
   doc.update(p, { ...OURS, diff: false }).catch(err => reportError("follow | couldn't save a following light's place", err));
@@ -133,7 +130,7 @@ function followToken(token) {
   const id = token.document.id;
   // The preview of a token being created has no id.
   if (!id) return;
-  const lights = settledFollowers(id);
+  const lights = settledFollowers(token.document);
   if (!lights.length) return;
   if (token.isPreview) dragged.add(id);
   else if (dragged.has(id)) return;
@@ -153,7 +150,7 @@ function linkUpdate(doc, link) {
 export async function startFollowing(doc, tokenId) {
   if (!tokenId) return doc.update(linkUpdate(doc, null), OURS);
   const tokenDoc = doc.parent.tokens.get(tokenId);
-  if (!tokenDoc) return;
+  if (!tokenDoc) throw new Error(`follow | the light's scene has no token "${tokenId}"; the light is left as it was`);
   const link = { token: tokenId, dx: 0, dy: 0, dz: linkHeight(tokenDoc), was: followOf(doc)?.was ?? doc.elevation };
   pending.delete(doc.id);
   return doc.update({ ...linkUpdate(doc, link), ...followPosition(link, tokenSpot(tokenDoc)) }, OURS);
@@ -263,12 +260,14 @@ function onClosed(nav, done) {
   watch.observe(document.body, { childList: true });
 }
 
+const keepLinked = doc => keepHere(doc).catch(err => reportError("follow | couldn't keep a moved light linked", err));
+
 function askAfterMove(doc) {
   const items = movedItems(doc);
-  if (!items.length) return;
+  if (!items.length) { pending.delete(doc.id); return; }
   if (!menu?.open) {
     errorOnce("follow.no-menu", "no menu to ask what to do with a linked light moved by hand; it stays linked where it was dropped", new Error("follow menu is missing"));
-    keepHere(doc);
+    keepLinked(doc);
     return;
   }
   pending.add(doc.id);
@@ -303,8 +302,13 @@ export function tokenIdFromDrop(data, scene) {
 // The API takes a token's placeable, its document or its id; null unlinks.
 const tokenIdOf = token => token?.id ?? token?.document?.id ?? token;
 
+function reportAndReject(err) {
+  reportError("follow | couldn't link the light", err);
+  throw err;
+}
+
 export const api = {
-  link: (light, token) => startFollowing(documentOf(light), tokenIdOf(token)),
+  link: (light, token) => startFollowing(documentOf(light), tokenIdOf(token)).catch(reportAndReject),
   detach: (light, elevation) => detach(documentOf(light), elevation),
   of: light => followOf(documentOf(light))
 };
@@ -325,21 +329,21 @@ function endDrag(token) {
   if (!token.isPreview || !id) return;
   dragged.delete(id);
   lastAt.delete(`p:${id}`);
-  const real = tokenOnCanvas(id);
+  const real = token.document.parent.tokens.get(id);
   if (!real) return;
-  for (const doc of settledFollowers(id)) { placeFromToken(doc, tokenSpot(real)); save(doc); }
+  for (const doc of settledFollowers(real)) { placeFromToken(doc, tokenSpot(real)); save(doc); }
 }
 
 const hasAny = (changes, keys) => keys.some(k => k in changes);
 
 function saveFollowers(tokenDoc, changes) {
   if (!hasAny(changes, ["x", "y", "elevation", "width", "height"])) return;
-  for (const doc of settledFollowers(tokenDoc.id)) save(doc);
+  for (const doc of settledFollowers(tokenDoc)) save(doc);
 }
 
 function unlinkFollowers(tokenDoc) {
   if (!game.user.isGM) return;
-  for (const doc of followersOf(tokenDoc.id)) doc.update(linkUpdate(doc, null), OURS).catch(err => reportError("follow | couldn't unlink the lights of a deleted token", err));
+  for (const doc of followersOf(tokenDoc)) doc.update(linkUpdate(doc, null), OURS).catch(err => reportError("follow | couldn't unlink the lights of a deleted token", err));
 }
 
 const isOwnWrite = options => options.penumbraFollow || options.penumbraSnap;
@@ -351,9 +355,10 @@ function holdForMenu(doc) {
   if (asking.delete(doc.id)) menu.close();
 }
 
+// The menu opens at the pointer, so it asks only about a light of the scene in view; any other keeps its link where it was put.
 function settleMove(doc, byHand) {
-  if (byHand) askAfterMove(doc);
-  else keepHere(doc).catch(err => reportError("follow | couldn't keep a moved light linked", err));
+  if (byHand && doc.parent === canvas.scene) askAfterMove(doc);
+  else keepLinked(doc);
 }
 
 function onLightMoved(doc, changes, options, userId) {

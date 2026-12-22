@@ -217,6 +217,43 @@ test("a deleted token unlinks its lights, an old target link is read, and a dire
   expect(seen.afterDelete, 'a deleted token leaves its light unlinked').toBeNull();
 });
 
+test('in a scene nobody views, a linked light follows its token, keeps a new offset with no menu, and unlinks when its token goes', async ({ gmPage }) => {
+  const seen = await gmPage.evaluate(async (name) => {
+    const { api } = e2e;
+    const away = await Scene.create({
+      name, width: 2000, height: 2000, padding: 0, grid: { size: 100 },
+      tokens: [{ name: 'Cy', x: 300, y: 300, elevation: 0 }], lights: [{ x: 800, y: 900, config: { dim: 4, bright: 2 } }]
+    });
+    const cy = away.tokens.contents[0], lamp = away.lights.contents[0];
+    const out = { viewed: canvas.scene.name };
+    await api.follow.link(lamp, cy);
+    const dz = api.follow.of(lamp).dz;
+    out.linked = e2e.at(lamp).slice(0, 2);
+    await cy.update({ x: 900, y: 300 });
+    await e2e.wait(700);
+    out.followed = e2e.at(lamp);
+    out.height = dz;
+    await lamp.update({ x: 1100, y: 350 });
+    await e2e.wait(900);
+    out.moved = { flag: api.follow.of(lamp), menu: e2e.menu() };
+    await cy.update({ x: 300, y: 700 });
+    await e2e.wait(700);
+    out.carried = e2e.at(lamp).slice(0, 2);
+    await cy.delete();
+    await e2e.wait(600);
+    out.afterDelete = api.follow.of(lamp);
+    return out;
+  }, AWAY);
+
+  expect(seen.viewed, 'the first scene stays on the canvas').toBe(SCENE);
+  expect(seen.linked).toEqual([350, 350]);
+  expect(seen.followed, "saved on the token's new centre").toEqual([950, 350, seen.height]);
+  expect(seen.moved.menu, 'no menu for a light out of view').toEqual([]);
+  expect(seen.moved.flag, 'the link holds the new offset').toMatchObject({ dx: 150, dy: 0 });
+  expect(seen.carried, 'the light still follows, at its offset').toEqual([500, 750]);
+  expect(seen.afterDelete, 'a deleted token leaves its light unlinked').toBeNull();
+});
+
 test("on a hex grid a linked light sits on its token's centre while the token moves and after it stops", async ({ gmPage }) => {
   await gmPage.evaluate(async (name) => {
     const hex = await Scene.create({
@@ -247,4 +284,24 @@ test("on a hex grid a linked light sits on its token's centre while the token mo
   expect(seen.linked.at).toEqual(seen.linked.centre);
   expect(seen.stopped.at, "on the centre of the token where it stopped").toEqual(seen.stopped.centre);
   expect(seen.stopped.saves, 'one save, on that centre').toEqual([seen.stopped.centre]);
+});
+
+test.describe('a refused link', () => {
+  test.use({ ignoreErrors: [/couldn't link the light/] });
+
+  test("linking a light to a token its scene lacks is refused, listed as a failure, and leaves the light as it was", async ({ gmPage }) => {
+    const seen = await gmPage.evaluate(async () => {
+      const { api, light } = e2e;
+      const before = e2e.at();
+      const refusal = await api.follow.link(light, 'no-such-token').then(() => null, (err) => err.message);
+      const listed = game.modules.get(e2e.id).api.status().failures.filter((failure) => failure.message.includes("couldn't link the light"));
+      return { before, refusal, listed: listed.map((failure) => failure.error), after: e2e.at(), flag: api.follow.of(light) };
+    });
+
+    expect(seen.refusal, 'the call rejects and names the token').toContain('no-such-token');
+    expect(seen.listed.length).toBe(1);
+    expect(seen.listed[0]).toContain('no-such-token');
+    expect(seen.flag).toBeNull();
+    expect(seen.after).toEqual(seen.before);
+  });
 });
