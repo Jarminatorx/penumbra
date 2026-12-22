@@ -10,7 +10,7 @@ async function openScene(gmPage) {
   }, SCENE);
   await gmPage.waitForFunction((name) => canvas.ready && canvas.scene?.name === name, SCENE);
   // A notification from the scene change before must not take a click meant for the sheet.
-  await gmPage.addStyleTag({ content: '#notifications { pointer-events: none !important; }' });
+  await gmPage.addStyleTag({ content: '#notifications, #notifications * { pointer-events: none !important; }' });
   await gmPage.evaluate(async () => {
     const lights = await import('/modules/penumbra/scripts/host/scene/lights.js');
     const saves = [];
