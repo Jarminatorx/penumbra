@@ -58,20 +58,20 @@ function registerSettings() {
     game.settings.register(MODULE_ID, S(k), {
       name: `PENUMBRA.Bounce.Types.${k}.Name`, hint: `PENUMBRA.Bounce.Types.${k}.Hint`,
       scope: "world", config: true, type: Boolean, default: def,
-      onChange: () => { if (isRunning(FEATURE)) schedule(); }
+      onChange: () => { schedule(); }
     });
   }
   game.settings.register(MODULE_ID, S("tokens"), {
     name: "PENUMBRA.Bounce.Tokens.Name",
     hint: "PENUMBRA.Bounce.Tokens.Hint",
     scope: "world", config: true, type: Boolean, default: false,
-    onChange: () => { if (isRunning(FEATURE)) schedule(); }
+    onChange: () => { schedule(); }
   });
   const range = (k, def, max, step) => game.settings.register(MODULE_ID, S(k), {
     name: `PENUMBRA.Bounce.Default${k[0].toUpperCase()}${k.slice(1)}.Name`,
     hint: `PENUMBRA.Bounce.Default${k[0].toUpperCase()}${k.slice(1)}.Hint`,
     scope: "world", config: true, type: Number, default: def, range: { min: 0, max, step },
-    onChange: () => { if (isRunning(FEATURE)) schedule(); }
+    onChange: () => { schedule(); }
   });
   range("strength", FLAGS.bounce.defaults.strength, 1, 0.01);
   range("spread", DEFAULT_SPREAD, 1, 0.01);
@@ -165,9 +165,9 @@ function init(host) {
     if (scene === canvas?.scene && flagChanged(changes, FLAGS.bounce)) schedule();
   });
   // Brightness at 0.5 scales every light's bounce (brightnessGain): planned again, saved or previewed.
-  const brightnessKey = key => /general\.brightnessAt$/.test(String(key ?? ""));
-  host.on("updateSetting", setting => { if (isRunning(FEATURE) && brightnessKey(setting?.key)) schedule(0); });
-  host.on("clientSettingChanged", key => { if (isRunning(FEATURE) && brightnessKey(key)) schedule(0); });
+  const onSetting = key => { if (/general\.brightnessAt$/.test(String(key ?? ""))) schedule(0); };
+  host.on("updateSetting", setting => { onSetting(setting?.key); });
+  host.on("clientSettingChanged", onSetting);
   // Live: the settings window's unsaved values, and the world switch without a reload.
   host.on("penumbraSettingsPreview", key => { if (!key || key.startsWith(`${FEATURE}.`)) schedule(0); });
   host.liveSwitch(FEATURE, () => schedule(0));

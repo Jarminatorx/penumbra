@@ -90,7 +90,7 @@ The table lists the services a part installs through or asks. `host/` also holds
 | `host/wrap.js` | `wrapPath`. One real wrapper for each method, whichever parts wrap it; the first handler added is the outermost. The order of the list in `penumbra.js` is the order of each chain. |
 | `host/feature.js`, `host/start.js`, `host/index.js` | Start-up. `defineFeature` checks a part's feature object, `start` runs the list, and `host` is the object a part's `init` receives. See "Feature contract". |
 | `host/flags.js` | Flag access. Every function takes an entry of `FLAGS` in `core/flag-schema.js`: `readFlag` with the legacy fallback, `ownFlags`, `flagField` and `flagPrefix` for update paths and field names, `flagData`, `writeFlag`, `clearFlag`, `flagChanged`, `incomingFlag` and `setIncomingFlag` for a pending update, and `flagSource` for the text of a world macro. Raw `flags[MODULE_ID]` appears in this file only. |
-| `host/settings.js` | `getSetting`, `running`, `liveSwitch`, and the settings window's preview of unsaved values. Soft Shadows and the light sheet's snapping still keep their own copies (Part 4, item 15). |
+| `host/settings.js` | `getSetting`, `liveSwitch`, and the settings window's preview of unsaved values. Soft Shadows and the light sheet's snapping still keep their own copies (Part 4, item 15). |
 | `host/occluders.js` | The one wall reader. `occluders(edges, options)` returns one segment shape, and each option is a rule on which its eight callers differ, so every difference is a visible choice at the call site. Edges are told apart by Wall Profile's `edgeRole`: `light` (a light-only copy with its own heights, kept out of Foundry's sweeps), `piece` and `lintel` (door edges with no Wall behind them), `other` (an edge its owner handles whole, with its wall's bounds), and null for a wall's own edge. |
 | `host/heights.js` | Exports `wallBounds`, `edgeBounds`, `lightEdgeBounds`, `lightHeights`, `tokenHeight`, `floorOf`, `floorElevation` and `onDefaultWallHeightChanged`. The one file that names Wall Profile: it asks `game.modules.get("wall-profile").api` at each call and has no adapter. |
 | `host/edge-clock.js` | `wallEpoch`, `edgeMotion` and the wall hooks. One change signal for walls. It holds the module's one listener for `slowDoors.edgesChanged` until Wall Profile publishes its own edge-change signal. |
@@ -174,7 +174,7 @@ effects/soft-shadows/
 
 effects/bounce/
   index.js        the feature object, settings, the events that ask for a plan
-  state.js        the running flag, the log, the plan's state
+  state.js        the log, the plan's state
   config.js       a light's and a scene's Bounce settings
   scheduling.js   the wait before a plan, walls settling
   emitters.js     the lights that bounce and what each emits
@@ -300,15 +300,7 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 
 ### Stages
 
-**Stage 1: shared helpers.** Written once and adopted at every site, so the later splits move less code. The table under "Shared helpers" gives each one's home and what it replaces.
-
-1. Done: "kind" became "type", the word the sheet uses ("Light type"). The function is `lightType`; a local that holds its answer takes a qualified name (`sheetType`, `iconType`, `flagged`), never a bare `type`, which Foundry and PIXI use for animations, edges and textures. A preset keeps `kind` as its stored field in `presets.json`, as the flag layout keeps its names.
-2. `core/polygon.js`.
-3. `lightSources()`, `layerShaders(source)`, `gridSize()`, `copySortKeys`.
-4. One failure reporter, and `wrapPath` reporting a missing Foundry method itself.
-5. `isRunning(id)`.
-6. `rebuildLights(lights, label)`.
-7. Limits and normalisers beside the defaults in `core/flag-schema.js`.
+**Stage 1: shared helpers.** Done on 2026-12-22, items 1 to 7. The table under "Shared helpers" gives each helper's home and what it replaced. "Kind" became "type", the word the sheet uses: the function is `lightType`, and a local that holds its answer takes a qualified name (`sheetType`, `iconType`, `flagged`), never a bare `type`, which Foundry and PIXI use for animations, edges and textures. A preset keeps `kind` as its stored field in `presets.json`, as the flag layout keeps its names.
 
 **Stage 2: the four red files.** Each split keeps `index.js` as the feature and its install order.
 
@@ -337,7 +329,7 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 
 ### Shared helpers
 
-Each is written once and adopted at every site, so the splits below move less code.
+Each is written once and adopted at every site.
 
 | Helper | Home | Replaces |
 |---|---|---|
@@ -349,7 +341,7 @@ Each is written once and adopted at every site, so the splits below move less co
 | `copySortKeys` | `host/gpu.js` | The sort-key list at five sites |
 | One reporter with a once-per-key form and an every-time form | `core/report.js` | About 70 `console.error` and `console.warn` sites that `api.status().failures` cannot see |
 | A missing path reported by `wrapPath` itself, with the caller's sentence on the consequence | `host/wrap.js` | Five ways of reporting a missing method, and six callers that report nothing |
-| `isRunning(id)` | `host/start.js` | The running state held three times: `running` in `host/settings.js`, the status, each part's own `active` |
+| `isRunning(id)` | `host/feature.js`, which keeps each part `defineFeature` made | The running state held three times: `running` in `host/settings.js`, the status, each part's own `active` |
 | Limits and normalisers beside the defaults | `core/flag-schema.js` | Volumetrics' limits typed in the normaliser and again in the sliders; a directional light's altitude clamped four ways; Motion's defaults repeated |
 
 ### Splits

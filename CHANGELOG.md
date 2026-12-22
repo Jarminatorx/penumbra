@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- **A directional light's altitude runs from 1° to 89°.** The slider and Q / E stopped at 90°, where a light casts no shadow; its shadows already stopped at 89°. Every part now reads one figure, 45° where none is stored, and the tooltip of such a light reads 45° where it read 0° (`docs/behaviour-notes.md`, note 13).
+- **`api.status().failures` lists every failure.** About ninety faults went to the console alone. Each is now listed, the first of its kind with a `count` of its repeats. A Foundry method Penumbra cannot find is listed with what the user sees without it.
+- Rays and motes hold a Scale below 0.1 to 0.1, the slider's lowest; a macro could store less.
+- "Kinds of light" reads "types of light" in the settings, `api.softShadows.perf()` answers `byType`, and Volumetrics' diagnosis names a light's `lightType`.
+- Code Health pass, stage 1: polygon maths in `core/polygon.js`, one failure reporter in `core/report.js`, `isRunning(id)` in `host/feature.js`, `rebuildLights` in `host/light-events.js`, and limits beside the defaults in `core/flag-schema.js`, each adopted wherever a copy stood.
 - **A speed test that ships with Penumbra.** Penumbra Test Scenes gains Stress: 3000 walls, six lights and 13 tokens, laid out as in Jar's stress scene and the same in every copy. One button times drawing, light rebuilds, a sliding token and a selected token, and shows each figure beside the last run's with what passed and what failed.
 - **The performance panel lists the tests.** A list of speed tests and every module's test scenes, with an Open button, takes the place of Open tests and its dialog.
 - **Open test scenes in the settings lists the tests of every module that has some**, and so does All tests in the checks panel. With Slow Doors on, one panel serves both modules (foundry-test 0.9.0).
