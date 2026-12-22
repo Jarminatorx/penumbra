@@ -59,16 +59,9 @@ export function fail(source, err) {
 let emptyStage = null;
 const getEmptyStage = () => (emptyStage ??= new PIXI.Container());
 
-export function updateMask(source) {
-  if (!shouldSoften(source)) { setEnabled(source, false); return; }
-  const st = lightState(source);
-  const spec = st.spec ?? (st.spec = softSpec(source));
+/** Static walls: the cached graph while this light's static edges (and their heights) stay the same. */
+function staticWalls(source, st, { from, edges }, spec) {
   const heights = spec.heights;
-  const { from, edges, low } = lightEdges(source, heights, spec);
-  if (from === "none") { errorOnce("soft.edges", "a light has no walls to read; it keeps hard shadows", new Error(`no edges for light ${source.sourceId}`)); setEnabled(source, false); return; }
-
-  const t0 = performance.now();
-  // Static walls: the cached graph while this light's static edges (and their heights) stay the same.
   const staticEdges = [], dynamicEdges = [];
   const now = performance.now();
   for (const e of edges) (isDynamicEdge(e, now) ? dynamicEdges : staticEdges).push(e);
@@ -90,33 +83,43 @@ export function updateMask(source) {
     cache.users++;
     st.cache = cache;
   }
-  // Dynamic walls: a small graph of their own (this light's), rebuilt only when they change.
-  const dynSegments = edgesToSegments(dynamicEdges, from, heights, spec.skipBounds, source.level);
+  return { cache, segments, dynamicEdges };
+}
+
+function destroyHull(hull) {
+  hull?.mesh?.destroy();
+  hull?.geometry?.destroy();
+}
+
+/** Dynamic walls: a small graph of their own (this light's), rebuilt only when they change. */
+function dynamicWalls(source, st, from, dynamicEdges, spec) {
+  const dynSegments = edgesToSegments(dynamicEdges, from, spec.heights, spec.skipBounds, source.level);
   const dynSig = dynSegments.length ? segmentSignature(dynSegments) : null;
   if ((st.dyn?.sig ?? null) !== dynSig) {
-    if (st.dyn) { st.dyn.hull?.mesh?.destroy(); st.dyn.hull?.geometry?.destroy(); releaseDynCache(st.dyn.cache); }
+    if (st.dyn) { destroyHull(st.dyn.hull); releaseDynCache(st.dyn.cache); }
     st.dyn = dynSig ? { sig: dynSig, cache: acquireDynCache(dynSegments, dynSig), hull: null } : null;
   }
-  st.edgesFrom = from;
-  const { x, y, bulb, range } = spec;
-  // A far light's parallel rays (see segmentOcclusion): [x, y, distance], or none.
-  const farDir = spec.hull && spec.farDir ? spec.farDir : null;
-  const loc = locateLight(cache.graph, x, y);
-  // Closed rooms from the whole level: the fill (sealed off: no light at all) comes from these.
-  let rooms = null;
-  try { rooms = roomCacheFor(source, heights, spec); } catch (err) { errorOnce("soft.rooms", "a light's rooms couldn't be traced; its raised walls cast no room shadows", err); }
-  if (st.rooms !== rooms) { if (st.rooms) st.rooms.users--; if (rooms) rooms.users++; st.rooms = rooms; }
-  const rloc = rooms ? locateLight(rooms.graph, x, y) : loc;
+  return { dynSegments, dynSig };
+}
 
-  // The mask covers spec.rect (an ordinary light: its bounding square, the
-  // same square vUvs spans), grown to a rect on a stable texel grid (see
-  // stableMaskRect: a spotlight's pool moving with its target used to shift
-  // and rescale the texels every frame, so its shadows shimmered and jumped).
-  // Its texel is spec.texel (the quality's, by the zoom and the mask budget), its side capped at spec.maxTexels.
+/** Closed rooms from the whole level: the fill (sealed off: no light at all) comes from these. */
+function roomsOf(source, st, spec) {
+  let rooms = null;
+  try { rooms = roomCacheFor(source, spec.heights, spec); } catch (err) { errorOnce("soft.rooms", "a light's rooms couldn't be traced; its raised walls cast no room shadows", err); }
+  if (st.rooms !== rooms) { if (st.rooms) st.rooms.users--; if (rooms) rooms.users++; st.rooms = rooms; }
+  return rooms;
+}
+
+/*
+ * The mask covers spec.rect (an ordinary light: its bounding square, the
+ * same square vUvs spans), grown to a rect on a stable texel grid (see
+ * stableMaskRect: a spotlight's pool moving with its target used to shift
+ * and rescale the texels every frame, so its shadows shimmered and jumped).
+ * Its texel is spec.texel (the quality's, by the zoom and the mask budget), its side capped at spec.maxTexels.
+ */
+function fitTarget(source, st, spec) {
   const fitted = stableMaskRect(spec.rect, spec.maxTexels, st.texelSize, spec.texel);
   st.texelSize = fitted.size;
-  const maskRect = fitted.rect;
-  const [rx, ry, rw, rh] = maskRect;
   const { tw, th } = fitted;
   if (!st.rt || st.rt.destroyed) {
     // 0.53.2: a light rebuilt (Wall Height rebuilds every light on any token change) takes over its old mask, shown
@@ -129,6 +132,80 @@ export function updateMask(source) {
     ownMask(source, st.rt);
   }
   else if (!targetFits(st.rt, tw, th)) { st.rt = sizedTarget(st.rt, tw, th); st.rtGen = (st.rtGen ?? 0) + 1; }
+  return { maskRect: fitted.rect, tw, th };
+}
+
+const hullKey = (sig, { x, y, r }, maskRect) => `${sig}|${x.toFixed(1)},${y.toFixed(1)},${r.toFixed(2)}|${maskRect.map(v => v.toFixed(1)).join(",")}`;
+
+function hullGeometry(graph, light, maskRect) {
+  const b = buildHullBuffers(graph, light, maskRect);
+  return new PIXI.Geometry()
+    .addAttribute("aSegment", b.aSegment, 4)
+    .addAttribute("aInfo", b.aInfo, 4)
+    .addAttribute("aFaces", b.aFaces, 2)
+    .addAttribute("aBounds", b.aBounds, 4)
+    .addAttribute("aPos", b.aPos, 2)
+    .addIndex(b.index);
+}
+
+function hullShaderOf(cache) {
+  return cache.hullShader ??= PIXI.Shader.from(WEDGE_VERT_HULL, WEDGE_FRAG, {
+    uRect: new Float32Array(4), uSize: new Float32Array(2), uLight: new Float32Array(4), uFar: new Float32Array(3), uCFace: 0, uLightZ: 1e30, uFloor: 0, uMaxSteps: FINITE_STEPS
+  });
+}
+
+/** Far lights: per-light coverage polygons (cached while light and walls stay put). */
+function staticHull(st, cache, light, maskRect) {
+  const key = hullKey(cache.sig, light, maskRect);
+  if (st.hull?.key === key && st.hull.cache === cache) return st.hull;
+  destroyHull(st.hull);
+  let mesh = null, geometry = null;
+  if (cache.graph.edges.length) {
+    geometry = hullGeometry(cache.graph, light, maskRect);
+    mesh = makeMesh(geometry, hullShaderOf(cache), PIXI.BLEND_MODES.ADD);
+  }
+  st.hull = { key, cache, mesh, geometry };
+  return st.hull;
+}
+
+/** The dynamic walls' part of the mask, with their hull for a far light: rebuilt with them, or when the light / mask moves. */
+function dynamicPart(st, spec, light, maskRect) {
+  if (!st.dyn) return null;
+  const dc = st.dyn.cache;
+  const dyn = { cache: dc, loc: locateLight(dc.graph, light.x, light.y), hull: null };
+  if (!spec.hull || !dc.graph.edges.length) return dyn;
+  const key = hullKey(st.dyn.sig, light, maskRect);
+  if (st.dyn.hull?.key !== key) {
+    destroyHull(st.dyn.hull);
+    const geometry = hullGeometry(dc.graph, light, maskRect);
+    st.dyn.hull = { key, mesh: makeMesh(geometry, hullShaderOf(dc), PIXI.BLEND_MODES.ADD), geometry };
+  }
+  dyn.hull = st.dyn.hull;
+  return dyn;
+}
+
+export function updateMask(source) {
+  if (!shouldSoften(source)) { setEnabled(source, false); return; }
+  const st = lightState(source);
+  const spec = st.spec ?? (st.spec = softSpec(source));
+  const heights = spec.heights;
+  const walls = lightEdges(source, heights, spec);
+  const { from, low } = walls;
+  if (from === "none") { errorOnce("soft.edges", "a light has no walls to read; it keeps hard shadows", new Error(`no edges for light ${source.sourceId}`)); setEnabled(source, false); return; }
+
+  const t0 = performance.now();
+  const { cache, segments, dynamicEdges } = staticWalls(source, st, walls, spec);
+  const { dynSegments, dynSig } = dynamicWalls(source, st, from, dynamicEdges, spec);
+  st.edgesFrom = from;
+  const { x, y, bulb, range } = spec;
+  // A far light's parallel rays (see segmentOcclusion): [x, y, distance], or none.
+  const farDir = spec.hull && spec.farDir ? spec.farDir : null;
+  const loc = locateLight(cache.graph, x, y);
+  const rooms = roomsOf(source, st, spec);
+  const rloc = rooms ? locateLight(rooms.graph, x, y) : loc;
+
+  const { maskRect, tw, th } = fitTarget(source, st, spec);
+  const [rx, ry, rw, rh] = maskRect;
   const rect = new Float32Array(maskRect);
   const texels = new Float32Array([tw, th]);
   // Where the mask sits in the light's own vUvs (its bounding square).
@@ -138,58 +215,9 @@ export function updateMask(source) {
   const uvRect = new Float32Array([(rx - sx) / (2 * r), (ry - sy) / (2 * r), rw / (2 * r), rh / (2 * r)]);
   if (!st.uvRect || !st.drawnKey) st.uvRect = uvRect;
 
-  // Far lights: per-light coverage polygons (cached while light and walls stay put).
-  let hull = null;
-  if (spec.hull) {
-    const key = `${cache.sig}|${x.toFixed(1)},${y.toFixed(1)},${bulb.toFixed(2)}|${maskRect.map(v => v.toFixed(1)).join(",")}`;
-    if (st.hull?.key !== key || st.hull.cache !== cache) {
-      st.hull?.mesh?.destroy();
-      st.hull?.geometry?.destroy();
-      const b = buildHullBuffers(cache.graph, { x, y, r: bulb, dir: farDir }, maskRect);
-      let mesh = null, geometry = null;
-      if (cache.graph.edges.length) {
-        geometry = new PIXI.Geometry()
-          .addAttribute("aSegment", b.aSegment, 4)
-          .addAttribute("aInfo", b.aInfo, 4)
-          .addAttribute("aFaces", b.aFaces, 2)
-          .addAttribute("aBounds", b.aBounds, 4)
-          .addAttribute("aPos", b.aPos, 2)
-          .addIndex(b.index);
-        cache.hullShader ??= PIXI.Shader.from(WEDGE_VERT_HULL, WEDGE_FRAG, {
-          uRect: new Float32Array(4), uSize: new Float32Array(2), uLight: new Float32Array(4), uFar: new Float32Array(3), uCFace: 0, uLightZ: 1e30, uFloor: 0, uMaxSteps: FINITE_STEPS
-        });
-        mesh = makeMesh(geometry, cache.hullShader, PIXI.BLEND_MODES.ADD);
-      }
-      st.hull = { key, cache, mesh, geometry };
-    }
-    hull = st.hull;
-  }
-  // The dynamic walls' hull (far lights): rebuilt with them, or when the light / mask moves.
-  let dyn = null;
-  if (st.dyn) {
-    const dc = st.dyn.cache;
-    dyn = { cache: dc, loc: locateLight(dc.graph, x, y), hull: null };
-    if (spec.hull && dc.graph.edges.length) {
-      const key = `${st.dyn.sig}|${x.toFixed(1)},${y.toFixed(1)},${bulb.toFixed(2)}|${maskRect.map(v => v.toFixed(1)).join(",")}`;
-      if (st.dyn.hull?.key !== key) {
-        st.dyn.hull?.mesh?.destroy();
-        st.dyn.hull?.geometry?.destroy();
-        const b = buildHullBuffers(dc.graph, { x, y, r: bulb, dir: farDir }, maskRect);
-        const geometry = new PIXI.Geometry()
-          .addAttribute("aSegment", b.aSegment, 4)
-          .addAttribute("aInfo", b.aInfo, 4)
-          .addAttribute("aFaces", b.aFaces, 2)
-          .addAttribute("aBounds", b.aBounds, 4)
-          .addAttribute("aPos", b.aPos, 2)
-          .addIndex(b.index);
-        dc.hullShader ??= PIXI.Shader.from(WEDGE_VERT_HULL, WEDGE_FRAG, {
-          uRect: new Float32Array(4), uSize: new Float32Array(2), uLight: new Float32Array(4), uFar: new Float32Array(3), uCFace: 0, uLightZ: 1e30, uFloor: 0, uMaxSteps: FINITE_STEPS
-        });
-        st.dyn.hull = { key, mesh: makeMesh(geometry, dc.hullShader, PIXI.BLEND_MODES.ADD), geometry };
-      }
-      dyn.hull = st.dyn.hull;
-    }
-  }
+  const bulbAt = { x, y, r: bulb, dir: farDir };
+  const hull = spec.hull ? staticHull(st, cache, bulbAt, maskRect) : null;
+  const dyn = dynamicPart(st, spec, bulbAt, maskRect);
 
   const k = pxPerUnit();
   st.heights = { ...heights, low, finite: [...segments, ...dynSegments].filter(sg => Number.isFinite(sg.topA) || Number.isFinite(sg.botA)).length, dynamic: dynSegments.length };
@@ -287,48 +315,66 @@ export function flushDraws() {
   });
 }
 
+const jobIsStale = (st, job, source) => !job || !st.rt || st.rt.destroyed || job.cache.destroyed || source.destroyed || job.hull?.mesh?.destroyed;
+
+/** The mesh of a job's moving walls, or null when it has none left to draw. */
+function dynamicMesh(job) {
+  if (!job.dyn) return null;
+  const mesh = job.dyn.hull ? job.dyn.hull.mesh : job.dyn.cache.wedge;
+  return mesh && !mesh.destroyed && !job.dyn.cache.destroyed ? mesh : null;
+}
+
+/*
+ * Moving walls (a door swinging): the static walls are drawn once into a base texture and copied each
+ * frame, then only the moving ones are drawn on top. Redrawing every static wedge (with its finite-height
+ * strips) for every light near the door, every frame, was the lag on opening and closing doors.
+ */
+function copyStaticBase(renderer, st, job) {
+  const tw = st.rt.width, th = st.rt.height;
+  if (!targetFits(st.baseRt, tw, th)) { st.baseRt = sizedTarget(st.baseRt, tw, th); st.baseKey = null; }
+  if (st.baseKey !== job.baseKey) {
+    drawStatic(renderer, st.baseRt, job);
+    st.baseKey = job.baseKey;
+    perf.baseDraws++;
+  } else perf.baseCopies++;
+  const copy = (st.baseSprite ??= new PIXI.Sprite());
+  copy.texture = st.baseRt;
+  copy.blendMode = PIXI.BLEND_MODES.NONE ?? PIXI.BLEND_MODES.NORMAL;
+  setClearColor(st.rt, 0);
+  renderer.render(copy, { renderTexture: st.rt, clear: true });
+}
+
+/** The dynamic walls (moving door panels), added on top: their own small graph, no fill. */
+function drawDynamic(renderer, target, job, mesh) {
+  const u = mesh.shader.uniforms;
+  u.uRect = job.rect; u.uSize = job.texels;
+  u.uLight = job.light;
+  u.uFar = job.far;
+  u.uCFace = job.dyn.loc.face;
+  u.uLightZ = job.lightZ;
+  u.uFloor = job.floor;
+  u.uMaxSteps = quality().finiteSteps;
+  renderer.render(mesh, { renderTexture: target, clear: false });
+}
+
+const differs = (a, b) => !a || a.some((v, i) => v !== b[i]);
+
 function drawMask(renderer, source) {
   const st = source[KEY];
-  const job = st?.job;
-  if (!job || !st.rt || st.rt.destroyed || job.cache.destroyed || source.destroyed || job.hull?.mesh?.destroyed) { if (st) st.drawnKey = null; return; }
+  if (!st) return;
+  const job = st.job;
+  if (jobIsStale(st, job, source)) { st.drawnKey = null; return; }
   st.job = null;
-  const { cache, loc, rect, texels } = job;
-  const dw = job.dyn ? (job.dyn.hull ? job.dyn.hull.mesh : job.dyn.cache.wedge) : null;
-  const hasDyn = !!(dw && !dw.destroyed && !job.dyn.cache.destroyed);
-  // Moving walls (a door swinging): the static walls are drawn once into a base texture and copied each
-  // frame, then only the moving ones are drawn on top. Redrawing every static wedge (with its finite-height
-  // strips) for every light near the door, every frame, was the lag on opening and closing doors.
-  if (hasDyn) {
-    const tw = st.rt.width, th = st.rt.height;
-    if (!targetFits(st.baseRt, tw, th)) { st.baseRt = sizedTarget(st.baseRt, tw, th); st.baseKey = null; }
-    if (st.baseKey !== job.baseKey) {
-      drawStatic(renderer, st.baseRt, job);
-      st.baseKey = job.baseKey;
-      perf.baseDraws++;
-    } else perf.baseCopies++;
-    const copy = (st.baseSprite ??= new PIXI.Sprite());
-    copy.texture = st.baseRt;
-    copy.blendMode = PIXI.BLEND_MODES.NONE ?? PIXI.BLEND_MODES.NORMAL;
-    setClearColor(st.rt, 0);
-    renderer.render(copy, { renderTexture: st.rt, clear: true });
+  const moving = dynamicMesh(job);
+  if (moving) {
+    copyStaticBase(renderer, st, job);
+    drawDynamic(renderer, st.rt, job, moving);
   } else {
     if (st.baseRt) { st.baseRt = dropTarget(st.baseRt); st.baseKey = null; }
     drawStatic(renderer, st.rt, job);
   }
-  // The dynamic walls (moving door panels), added on top: their own small graph, no fill.
-  if (hasDyn) {
-    const u = dw.shader.uniforms;
-    u.uRect = rect; u.uSize = texels;
-    u.uLight = job.light;
-    u.uFar = job.far;
-    u.uCFace = job.dyn.loc.face;
-    u.uLightZ = job.lightZ;
-    u.uFloor = job.floor;
-    u.uMaxSteps = quality().finiteSteps;
-    renderer.render(dw, { renderTexture: st.rt, clear: false });
-  }
   st.drawnKey = job.key;
-  if (job.uvRect && (!st.uvRect || st.uvRect.some((v, i) => v !== job.uvRect[i]))) { st.uvRect = job.uvRect; applyMaskUniforms(source); }
+  if (job.uvRect && differs(st.uvRect, job.uvRect)) { st.uvRect = job.uvRect; applyMaskUniforms(source); }
   emit(listeners.drawn, source, { texture: st.rt, rect: job.rect });
   perf.draws++;
 }
@@ -417,18 +463,22 @@ export function sweepHandover(all = false) {
   }
 }
 
+function releaseState(source, st) {
+  if (st.rt && !handMaskOver(source, st)) dropTarget(st.rt);
+  st.rt = null;
+  st.baseSprite?.destroy();
+  st.baseRt = dropTarget(st.baseRt); st.baseSprite = null; st.baseKey = null;
+  if (st.dyn) { destroyHull(st.dyn.hull); releaseDynCache(st.dyn.cache); st.dyn = null; }
+  if (st.cache) { st.cache.users--; st.cache = null; }
+  if (st.rooms) { st.rooms.users--; st.rooms = null; }
+  if (st.hull) { destroyHull(st.hull); st.hull = null; }
+  st.detectTimer?.cancel(); st.detectTimer = null;
+}
+
 export function releaseMask(source) {
   setEnabled(source, false);
   emit(listeners.released, source);
   const st = source[KEY];
-  if (st?.rt && !handMaskOver(source, st)) dropTarget(st.rt);
-  if (st) st.rt = null;
-  st?.baseSprite?.destroy();
-  if (st) { st.baseRt = dropTarget(st.baseRt); st.baseSprite = null; st.baseKey = null; }
-  if (st?.dyn) { st.dyn.hull?.mesh?.destroy(); st.dyn.hull?.geometry?.destroy(); releaseDynCache(st.dyn.cache); st.dyn = null; }
-  if (st?.cache) { st.cache.users--; st.cache = null; }
-  if (st?.rooms) { st.rooms.users--; st.rooms = null; }
-  if (st?.hull) { st.hull.mesh?.destroy(); st.hull.geometry?.destroy(); st.hull = null; }
-  if (st) { st.detectTimer?.cancel(); st.detectTimer = null; }
+  if (st) releaseState(source, st);
   pendingDraws.delete(source);
 }
