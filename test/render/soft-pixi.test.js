@@ -1,7 +1,6 @@
-// Runs scripts/effects/soft-shadows/ in headless Chromium against real PIXI 7.4 (Foundry's renderer) with a stubbed Foundry:
-// settings, hooks, a minimal PointLightSource and canvas.edges. Checks the feature's own plumbing: patching, the
-// full-circle render mesh, shader injection, and that the mask it renders into a PIXI RenderTexture matches the CPU
-// reference texel for texel (so orientation, clear colours and blend modes are right).
+// Soft Shadows' own code on real PIXI 7.4 with a stand-in for Foundry. The rows left here are exact values a scene cannot pin
+// (the vision edge's inset and shares, a mask copied beside one drawn whole, a pool's clip, texel density by Quality) and
+// cases Foundry cannot stage (a draw that bypasses _configureShaders). test/e2e/soft-shadows.spec.js has the rest, in Foundry.
 import { beforeAll, describe, expect, test } from "vitest";
 import { collectLogs, gotoLiveGL, launchGL, newPage, serve } from "./browser.mjs";
 
@@ -147,7 +146,6 @@ beforeAll(async () => {
       canvas.edges.set("win", { id: "win", type: "wall", a: { x: -100, y: 130 }, b: { x: 140, y: 130 }, light: 30, direction: 0, skip: true });
       window.__polygonEdges = true;
       const out = {};
-      out.settingKeys = Object.keys(game.settings.get ? {} : {});
       // Mode "layers": the draw ignores _configureShaders, so the draw-time swap must kick in.
       window.__mode = "layers";
       const other = new foundry.canvas.sources.PointLightSource({ sourceId: "AmbientLight.other" });
@@ -169,9 +167,6 @@ beforeAll(async () => {
         out.shape = { info: d?.shape, hard: d?.hardPoints, shape: d?.shapePoints, areas: d?.areas, sweeps: window.__sweeps };
         out.shapeIsCircle = src.shape.points.length === 192 && src.shape instanceof FakePolygon && src.shape.edges?.size > 0
           && src.shape.contains(20, 540) && !src.shape.contains(20, 560);
-        out.detectPenumbra = canvas.effects.testInsideLight({ x: 90, y: 100 });   // inside the bulb's reach
-        out.detectFar = canvas.effects.testInsideLight({ x: 20, y: 350 });       // in range, outside the reach
-        out.restored = src.shape.points.length === 192;
         const al = new foundry.canvas.placeables.AmbientLight(); al.lightSource = src; al._refreshField();
         game.settings.set("penumbra", "general.brightnessAt", 0.25);
         for (const l of Object.values(src.layers)) src._updateCommonUniforms(l.shader);
@@ -188,12 +183,7 @@ beforeAll(async () => {
 
       out.meshIsLitShape = src.meshShape === src.shape;
       const u = src.layers.illumination.shader.uniforms;
-      out.enabled = u.penumbraEnabled;
-      out.allLayers = Object.values(src.layers).every(l => l.shader.uniforms.penumbraEnabled >= 1 && l.shader.uniforms.penumbraMask === u.penumbraMask);
-      out.derivedName = src.layers.illumination.shader.constructor.name;
-      out.injected = src.layers.illumination.shader.src.includes("fragColor *= penumbraVisibility(vUvs)");
       const rt = u.penumbraMask;
-      out.maskIsRT = rt instanceof PIXI.RenderTexture;
       // Read the mask back, top row first (as displayed).
       const px = canvas.app.renderer.extract.pixels(rt);
       const N = rt.width, NH = rt.height;
@@ -215,11 +205,6 @@ beforeAll(async () => {
       out.mask = { N, mean: sum / n, max, bigFrac: big / n, face: loc.face };
       // A spot check of orientation: the pillar's shadow is above the light (smaller y).
       const at = (x, y) => { const i = Math.floor((x - rect[0]) / rect[2] * N), j = Math.floor((y - rect[1]) / rect[3] * NH); return px[(j * N + i) * 4] / 255; };
-      out.shadowAbovePillar = at(0, -300);
-      out.belowWindowLit = at(20, 250);
-      out.edgesFrom = api.diagnose(src).edgesFrom;
-      out.litBelowLight = at(20, 300);
-      out.outsideRoom = at(20, 450 - 5) ;
       // Finite shadows: a 10 ft wall (Wall Profile's bounds) under a light at 20 ft.
       // Wall Profile drops it from Foundry's sweep (skip: true here), so the module
       // must bring it back with its height. 20 px per ft: light z 400 px, wall top
@@ -351,68 +336,6 @@ beforeAll(async () => {
         tok.destroy();
         canvas.edges.delete("low2");
         api.flush();
-      }
-      // Mask drawing: deferred to the ticker (not inside initialize), and leaves
-      // whatever render target was bound as it found it.
-      {
-        const renderer = canvas.app.renderer;
-        src.initialize({ x: 21, y: 100, bright: 300, dim: 450, walls: true, angle: 360, disabled: false });
-        out.deferred = api.diagnose(src).pendingDraws === 1;
-        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-        out.tickerDrew = api.diagnose(src).pendingDraws === 0;
-        const probe = PIXI.RenderTexture.create({ width: 4, height: 4 });
-        src.initialize({ x: 20, y: 100, bright: 300, dim: 450, walls: true, angle: 360, disabled: false });
-        flush();
-        // The same light again, nothing changed: its drawn mask is kept (no draw queued).
-        src.initialize({ x: 20, y: 100, bright: 300, dim: 450, walls: true, angle: 360, disabled: false });
-        out.unchangedKept = api.diagnose(src).pendingDraws === 0;
-        src.initialize({ x: 22, y: 100, bright: 300, dim: 450, walls: true, angle: 360, disabled: false });
-        renderer.renderTexture.bind(probe);
-        flush();
-        out.rtRestored = renderer.renderTexture.current === probe;
-        // A target destroyed while the masks drew: the screen is bound in its place.
-        src.initialize({ x: 23, y: 100, bright: 300, dim: 450, walls: true, angle: 360, disabled: false });
-        const gone = PIXI.RenderTexture.create({ width: 4, height: 4 });
-        renderer.renderTexture.bind(gone);
-        gone.destroy(true);
-        flush();
-        out.rtGoneToScreen = renderer.renderTexture.current === null;
-        src.initialize({ x: 22, y: 100, bright: 300, dim: 450, walls: true, angle: 360, disabled: false });
-        flush();
-        renderer.renderTexture.bind(null);
-      }
-      // Visualize (per light): its hard shape, detection shape and bulb drawn on the interface.
-      {
-        const shared = await pageImport("http://t/scripts/light/marker/visualize.js");
-        window.game.user ??= {}; window.game.user.isGM = true;
-        src.object = { document: { id: "V1", x: 20, y: 100, flags: {} } };
-        const before = canvas.interface.children.length;
-        shared.setVisualized("V1", true);
-        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-        const added = canvas.interface.children.length - before;
-        const gfx = canvas.interface.children.at(-1)?.children?.[0];
-        out.viz = { added, drawn: (gfx?.geometry?.graphicsData?.length ?? 0) };
-        shared.setVisualized("V1", false);
-        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-        out.viz.cleared = canvas.interface.children.length === before;
-        delete src.object;
-      }
-      // Live preview: a settings form edit applies before Save; closing drops it.
-      {
-        const form = document.createElement("form");
-        form.innerHTML = '<input type="range" name="penumbra.softShadows.bulbSize" min="0" max="2" step="0.05" value="0.25"><input type="checkbox" name="penumbra.softShadows.debug">';
-        document.body.appendChild(form);
-        Hooks.callAll("renderSettingsConfig", {}, form);
-        const n0 = canvas.perception.calls.length;
-        const range = form.querySelector("input[type=range]");
-        range.value = "1.5";
-        range.dispatchEvent(new Event("input", { bubbles: true }));
-        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-        out.previewValue = api.diagnose(src).preview.bulbSize;
-        out.previewRefreshed = canvas.perception.calls.slice(n0).some(c => c.initializeLighting);
-        Hooks.callAll("closeSettingsConfig", {});
-        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-        out.previewCleared = !("bulbSize" in api.diagnose(src).preview);
       }
       // Bulb rings: a dotted circle at each point light's bulb size, on the interface layer (Lighting layer active).
       {
@@ -665,7 +588,6 @@ beforeAll(async () => {
         let mid = 0;
         for (let i = 0; i < W * W; i++) { const v = px[i * 4] / 255; if (v > 0.1 && v < 0.9) mid++; }
         const mesh0 = soft._test.softVision.box.children[0];
-        out.softVisionDbg = { vis: mesh0?.visible, bounds: mesh0 ? (b => [b.x, b.y, b.width, b.height].map(Math.round))(mesh0.getBounds()) : null, rect: [...(mesh0?.shader.uniforms.uRect ?? [])], tex: !!mesh0?.shader.uniforms.uMask?.valid, idx: mesh0?.geometry.indexBuffer.data.length, logs: null };
         // 0.51.4: the shape drawn is pulled in 1.5 px off its edge (walls).
         {
           const g0 = mesh0?.geometry.getBuffer("aVertexPosition").data ?? [], d0 = soft._test.stateOf(src)?.detectShape?.points ?? [];
@@ -769,30 +691,13 @@ test("no page errors", () => {
 });
 
 describe("door moving", () => {
-  test("door moving: static walls copied from the base texture, not redrawn", () => {
-    const d = result.door;
-    expect(d.baseCopies).toBeGreaterThanOrEqual(1);
-    expect(d.baseDraws).toBe(0);
-    expect(d.hasBase).toBeTruthy();
-    expect(d.dyn).toBeTruthy();
-  });
   test("copied base + moving door = the same mask as drawing it all; base freed once the door stops", () => {
     expect(result.door.diff).toBeLessThanOrEqual(2);
     expect(result.door.baseFreed).toBeTruthy();
   });
 });
 
-test("source.shape = the light's circle (same class/edges); detection shape = bulb reach", () => {
-  expect(result.shapeIsCircle).toBeTruthy();
-  expect(result.shape.info).toMatch(/detect union 9/);
-  expect(result.shape.areas.detect).toBeGreaterThan(result.shape.areas.hard);
-});
 
-test("testInsideLight uses the bulb's reach, and the circle is restored after", () => {
-  expect(result.detectPenumbra).toBe(true);
-  expect(result.detectFar).toBe(false);
-  expect(result.restored).toBeTruthy();
-});
 
 test("Brightness at 0.5 = 0.25: a light at Brightness 0.5 has its tint (and, without the hook, its illumination) × 0.25; the background layer as core; 1 puts it all back", () => {
   const c = result.curve;
@@ -816,22 +721,8 @@ test("render mesh built from the light's shape", () => {
   expect(result.meshIsLitShape).toBeTruthy();
 });
 
-test("settings preview (penumbra.softShadows.*): applied on input, refreshed, dropped on close", () => {
-  expect(result.previewValue).toBe(1.5);
-  expect(result.previewRefreshed).toBeTruthy();
-  expect(result.previewCleared).toBeTruthy();
-});
 
-test("all three layer shaders (built at draw time) get the mask and are enabled; penumbraEnabled carries the shadow darkness (default 1 since 0.50.45: 2 − 1)", () => {
-  expect(Math.abs(result.enabled - (2 - 1))).toBeLessThan(1e-6);
-  expect(result.maskIsRT).toBeTruthy();
-  expect(result.allLayers).toBeTruthy();
-});
 
-test("v14 _createFragmentShader patched", () => {
-  expect(result.injected).toBeTruthy();
-  expect(result.derivedName).toBe("PenumbraBlendMaskFakeIllumination");
-});
 
 test("draw-time swap when _configureShaders is bypassed", () => {
   for (const x of result.layersMode) expect(x).toBe("1,true,true,true");
@@ -842,42 +733,11 @@ test("PIXI-rendered mask matches CPU reference", () => {
   expect(result.mask.bigFrac).toBeLessThan(0.003);
 });
 
-test("orientation: pillar shadow up, open floor down", () => {
-  expect(result.shadowAbovePillar).toBeGreaterThan(0.95);
-  expect(result.litBelowLight).toBeLessThan(0.05);
-});
 
-test("walls taken from Foundry's polygon; a wall Foundry ignores casts no shadow", () => {
-  expect(result.edgesFrom).toBe("polygon");
-  expect(result.belowWindowLit).toBeLessThan(0.05);
-});
 
-test("Visualize: this light's shapes and bulb drawn, then cleared", () => {
-  expect(result.viz.added).toBe(1);
-  expect(result.viz.drawn).toBeGreaterThanOrEqual(3);
-  expect(result.viz.cleared).toBeTruthy();
-});
 
-test("masks drawn from the ticker, not inside initialize; render target restored; re-initialized with nothing changed, the drawn mask is kept", () => {
-  expect(result.deferred).toBeTruthy();
-  expect(result.tickerDrew).toBeTruthy();
-  expect(result.rtRestored).toBeTruthy();
-  expect(result.rtGoneToScreen).toBe(true);
-  expect(result.unchangedKept).toBeTruthy();
-});
 
-test("finite shadow (v14 wall: id \"wall.<id>\", no object; bounds through Wall Profile's api): a 10 ft wall under a 20 ft light shades ~100 px behind it, then light", () => {
-  const f = result.finite;
-  expect(f.near).toBeGreaterThan(0.95);
-  expect(f.mid).toBeGreaterThan(0.6);
-  expect(f.beyond).toBeLessThan(0.05);
-  expect(f.heights).toMatchObject({ low: 1, finite: 1 });
-  expect(f.wall).toMatchObject({ bounds: "wall-profile", top: 10 });
-});
 
-test("the short shadow counts for the rules too: unlit inside it, lit past it and before the wall (0.53.3)", () => {
-  expect(result.finite.rules).toEqual({ finite: 1, shadow: true, end: false, before: false, wrapped: true });
-});
 
 test("a rebuilt light shows its old mask until its own is drawn; a drag preview never takes it (0.53.2)", () => {
   const h = result.handover;
@@ -888,22 +748,7 @@ test("a rebuilt light shows its old mask until its own is drawn; a drag preview 
   expect(h.preview).toBe(true);
 });
 
-test("default wall height: a wall with no height of its own is endless at 0 (as core), 10 ft high at 10, so a 20 ft light's shadow ends", () => {
-  const d = result.defaultHeight;
-  expect(d.off.near).toBeGreaterThan(0.95);
-  expect(d.off.beyond).toBeGreaterThan(0.95);
-  expect(d.ten.near).toBeGreaterThan(0.95);
-  expect(d.ten.beyond).toBeLessThan(0.05);
-  expect(d.ten.wall).toMatchObject({ top: 10, bounds: "wall-profile" });
-});
 
-test("token light at the top of the token (5 ft): a 2 ft wall casts a short shadow", () => {
-  const t = result.token;
-  expect(t.near).toBeGreaterThan(0.95);
-  expect(t.beyond).toBeLessThan(0.05);
-  expect(t.heights).toMatchObject({ z: 5, tokenHeight: 5 });
-  expect(t.wall.kind).toBe("finite top");
-});
 
 describe("the light sheet", () => {
   test("Shadow Tint on the sheet (previewed; black is none); Shadow Darkness gone (always 1, an old saved value ignored)", () => {
@@ -923,24 +768,9 @@ describe("the light sheet", () => {
     expect(s.previewSize).toBe(1.5);
     expect(s.afterClose.mode).toBe("default");
   });
-  test("standalone module's flags[\"penumbra-soft-shadows\"].shadows still read; flags.penumbra.shadows wins", () => {
-    expect(result.sheet.legacy).toMatchObject({ mode: "on", size: 2 });
-    expect(result.sheet.ownWins.mode).toBe("off");
-  });
 });
 
-test("v14 edge id \"wall.<id>\" → Wall → Wall Profile's getWallBounds: hanging wall 8–33 ft lets light under it near the wall, shadow further out; light elevation from its document", () => {
-  const h = result.hang;
-  expect(h.under).toBeLessThan(0.05);
-  expect(h.beyond).toBeGreaterThan(0.95);
-  expect(h.z).toBe(20);
-  expect(h.wall.bounds).toBe("wall-profile");
-  expect(h.wall.kind).toMatch(/hanging/);
-});
 
-test("Soft Shadows provided the mask service", () => {
-  expect(result.hook).toBeTruthy();
-});
 
 test("spotlight-like source: softened through the hook, lit and detection shapes clipped to its pool, heights from its spec", () => {
   const s = result.spotLike;
@@ -978,12 +808,6 @@ describe("followView", () => {
     expect(r[0] + r[2]).toBeLessThanOrEqual(400.01);
     expect(r[1] + r[3]).toBeLessThanOrEqual(300.01);
   };
-  test("followView: mask narrowed to the view + margin, inside the rect", () => {
-    const f = result.follow;
-    expect(Math.abs(f.view1[2] - Math.min(f.expectW, 400 - Math.max(-400, -300 - f.expectW / 2)))).toBeLessThan(2);
-    inside(f.view1);
-    expect(f.view1[2]).toBeLessThan(800);
-  });
   test("followView: one texel per scene px, or per 2 px at Quality 1–3 (never more), covering the view, not spread over the whole rect", () => {
     const { size1, mask1: m, view1: v } = result.follow;
     expect([1, 2].some(t => Math.abs(size1[0] * t - m[2]) < 1e-6)).toBe(true);
@@ -992,13 +816,6 @@ describe("followView", () => {
     expect(m[0] + m[2]).toBeGreaterThanOrEqual(v[0] + v[2]);
     expect(m[1] + m[3]).toBeGreaterThanOrEqual(v[1] + v[3]);
     expect(size1[0]).toBeLessThanOrEqual(64);
-  });
-  test("followView: a pan past the margin redraws it there, still = CPU", () => {
-    const f = result.follow;
-    expect(f.view2[0]).toBeGreaterThan(f.view1[0]);
-    inside(f.view2);
-    expect(f.mean).toBeLessThan(0.004);
-    expect(f.bigFrac).toBeLessThan(0.005);
   });
   test("followView: light shaders follow the new mask rect", () => {
     const f = result.follow;
@@ -1061,19 +878,6 @@ test("bulb size is a diameter (0.27.0); an older radius still reads as one", () 
 });
 
 describe("bulb rings", () => {
-  test("bulb rings: a dotted circle at the bulb size round a point light (scene coordinates), kept when the light is off, none with soft shadows off for it, hidden off the Lighting layer", () => {
-    const r = result.ring;
-    expect(r.drawn).toBeTruthy();
-    expect(Math.abs(r.w - 2 * r.size * 100)).toBeLessThan(6);
-    expect(Math.abs(r.cx - 20)).toBeLessThan(2);
-    expect(r.goneWhenOff).toBeTruthy();
-    expect(r.hiddenOffLayer).toBeTruthy();
-    expect(Math.abs(r.whenOff - r.w)).toBeLessThan(2);
-  });
-  test("bulb rings at 30% unless the light is selected", () => {
-    expect(Math.abs(result.ring.unselected - 0.27)).toBeLessThan(0.01);
-    expect(Math.abs(result.ring.selected - 0.9)).toBeLessThan(0.01);
-  });
   test("a dragged light's ring follows its drag copy (only the copy's is drawn, at full strength)", () => {
     const r = result.ring;
     expect(Math.abs(r.drag.cx - 220)).toBeLessThan(2);

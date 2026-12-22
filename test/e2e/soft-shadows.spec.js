@@ -246,3 +246,107 @@ test("on the Lighting layer each light has a dotted ring at its bulb's size, fai
   expect(seen.selected).toBeCloseTo(0.9, 2);
   expect(seen.back, 'hidden again off the Lighting layer').toBe(false);
 });
+
+test("a directional light's mask covers what is in view, follows a pan, and throws a wall's shadow to one side", async ({ gmPage }) => {
+  const seen = await gmPage.evaluate(async () => {
+    const { api } = e2e, lamp = e2e.doc('plain');
+    await game.modules.get('penumbra').api.directional.makeDirectional(lamp, { altitude: 40 });
+    await lamp.update({ rotation: 0 });
+    await e2e.frames(10);
+    const whole = api.maskRect(e2e.source('plain'));
+    await canvas.pan({ x: 4000, y: 800, scale: 2 });
+    await new Promise((r) => setTimeout(r, 600));
+    const near = api.maskRect(e2e.source('plain')), screen = canvas.app.renderer.screen;
+    const nearMask = api.maskFor(e2e.source('plain')), mask = e2e.reader(e2e.source('plain'));
+    const shadow = { north: mask.at(4000, 790), south: mask.at(4000, 910) };
+    const rectUniform = [...e2e.source('plain').layers.illumination.shader.uniforms.penumbraRect];
+    await canvas.pan({ x: 700, y: 800, scale: 2 });
+    await new Promise((r) => setTimeout(r, 600));
+    const far = api.maskRect(e2e.source('plain'));
+    return { whole, near, far, view: [screen.width / 2, screen.height / 2], texels: [nearMask.width, nearMask.height], shadow, rectUniform, d: api.diagnose(e2e.source('plain')).pendingDraws };
+  });
+
+  const covers = (rect, x, y) => rect[0] <= x && rect[1] <= y && rect[0] + rect[2] >= x && rect[1] + rect[3] >= y;
+  expect(seen.near[2], 'zoomed in, the mask is narrower than the scene').toBeLessThan(5000);
+  expect(seen.near[2]).toBeGreaterThanOrEqual(seen.view[0]);
+  expect(covers(seen.near, 4000, 800) && !covers(seen.near, 700, 800), 'round the view, and not the far end of the scene').toBe(true);
+  expect(covers(seen.far, 700, 800) && !covers(seen.far, 4000, 800), 'after a pan it is drawn round the new view').toBe(true);
+  expect(seen.texels[0] / seen.near[2], 'no more than one texel a scene pixel').toBeLessThanOrEqual(1.01);
+  const dark = Object.entries(seen.shadow).filter(([, v]) => v > 0.8).map(([side]) => side);
+  expect(dark, "the wall's shadow lies on one side of it only").toHaveLength(1);
+  expect(seen.rectUniform.every(Number.isFinite), "the light's own shader is told where the mask lies").toBe(true);
+});
+
+test("a sighted token's view takes each light's soft edge, and a tall token behind a low wall shows above its shadow", async ({ gmPage }) => {
+  const seen = await gmPage.evaluate(async () => {
+    const { T } = e2e, sv = T.softVision;
+    const [viewer, giant] = await canvas.scene.createEmbeddedDocuments('Token', [
+      { name: 'viewer', x: 1950, y: 700, sight: { enabled: true, range: 20 } },
+      { name: 'giant', x: 1950, y: 815, flags: { 'wall-profile': { tokenHeight: 3 } } }
+    ]);
+    viewer.object.control();
+    await e2e.frames(12);
+    const src = e2e.source('low'), entry = sv.meshes.get(src);
+    const hides = T.lowShadowTest(src);
+    return {
+      box: { name: sv.box?.name, inVision: !!sv.box?.parent, meshes: sv.meshes.size },
+      lowLamp: { mesh: !!entry, visible: entry?.mesh.visible, maskBound: !!entry?.mesh.shader.uniforms.uMask, rect: [...(entry?.mesh.shader.uniforms.uRect ?? [])].map(Math.round) },
+      shapeBack: src.shape.points.length > 0,
+      giant: { inShadowOnTheFloor: hides(2000, 865), eyesClear: !T.lowWallHides(hides, 2000, 865, 0), revealed: sv.revealed, revealMeshes: sv.revealMeshes.size }
+    };
+  });
+
+  expect(seen.box).toMatchObject({ name: 'penumbra-soft-vision', inVision: true });
+  expect(seen.box.meshes).toBeGreaterThanOrEqual(1);
+  expect(seen.lowLamp).toMatchObject({ mesh: true, visible: true, maskBound: true });
+  expect(seen.shapeBack, "the light's own shape is back once Foundry has drawn its vision").toBe(true);
+  expect(seen.giant.inShadowOnTheFloor).toBe(true);
+  expect(seen.giant.eyesClear, 'a token 3 units tall stands higher than the shadow of a wall 2 units high').toBe(true);
+  expect(seen.giant.revealed, "drawn into the view by its picture").toBeGreaterThanOrEqual(1);
+});
+
+test("the settings window previews a bulb size before it is saved, Visualize draws a light's shapes, and old or odd flags are read", async ({ gmPage }) => {
+  await gmPage.evaluate(async () => { await game.settings.sheet.render({ force: true }); });
+  const range = gmPage.locator('[name="penumbra.softShadows.bulbSize"]');
+  await range.waitFor({ state: 'attached' });
+  const seen = await gmPage.evaluate(async () => {
+    const { api } = e2e, src = () => e2e.source('room');
+    const stored = game.settings.get('penumbra', 'softShadows.bulbSize'), bulb0 = api.bulb(src()).px;
+    const field = document.querySelector('[name="penumbra.softShadows.bulbSize"]'), input = field.querySelector('input[type=range]') ?? field;
+    input.value = '1.5';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    await e2e.frames(6);
+    const out = { previewed: api.diagnose(src()).preview.bulbSize, bulb: [bulb0, api.bulb(src()).px], unsaved: game.settings.get('penumbra', 'softShadows.bulbSize') === stored };
+    await game.settings.sheet.close();
+    await e2e.frames(6);
+    out.dropped = !('bulbSize' in api.diagnose(src()).preview);
+    out.bulbBack = api.bulb(src()).px;
+
+    const { setVisualized } = await import('/modules/penumbra/scripts/light/marker/visualize.js');
+    const lamp = e2e.doc('room'), count = () => canvas.interface.children.length;
+    const before = count(), had = new Set(canvas.interface.children);
+    setVisualized(lamp.id, true);
+    await e2e.frames(4);
+    const drawn = (c) => (c.geometry?.graphicsData?.length ?? 0) + (c.children ?? []).reduce((n, child) => n + drawn(child), 0);
+    out.visualize = { added: count() - before, drawn: canvas.interface.children.filter((c) => !had.has(c)).reduce((n, c) => n + drawn(c), 0) };
+    setVisualized(lamp.id, false);
+    await e2e.frames(4);
+    out.visualize.cleared = count() === before;
+
+    const config = async (flags) => { await lamp.update({ flags: { '-=penumbra': null, '-=penumbra-soft-shadows': null } }); await lamp.update({ flags }); return api.config(lamp.object.lightSource); };
+    out.legacy = (await config({ 'penumbra-soft-shadows': { shadows: { mode: 'off' } } })).on;
+    out.merged = (await config({ 'penumbra-soft-shadows': { shadows: { mode: 'off' } }, penumbra: { shadows: { mode: 'on' } } })).on;
+    out.tints = [(await config({ penumbra: { shadows: { tint: '#203040' } } })).tint, (await config({ penumbra: { shadows: { tint: '#000000' } } })).tint, (await config({ penumbra: { shadows: { tint: 'junk' } } })).tint];
+    return out;
+  });
+
+  expect(seen.previewed, 'applied while the window is open').toBe(1.5);
+  expect(seen.bulb[1]).toBeGreaterThan(seen.bulb[0]);
+  expect(seen).toMatchObject({ unsaved: true, dropped: true, bulbBack: seen.bulb[0] });
+  expect(seen.visualize.added).toBeGreaterThanOrEqual(1);
+  expect(seen.visualize.drawn).toBeGreaterThan(0);
+  expect(seen.visualize.cleared).toBe(true);
+  expect([seen.legacy, seen.merged], "the standalone module's flags are read until the merged ones say otherwise").toEqual([false, true]);
+  expect(seen.tints, 'a Shadow Tint of black, or one that is no colour, is none').toEqual(['#203040', '', '']);
+});
