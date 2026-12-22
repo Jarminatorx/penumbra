@@ -1,6 +1,6 @@
 {
   "name": "penumbra",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Penumbra (Foundry VTT module): the panel kit, and test dependencies",
   "scripts": {
     "dev": "vite",
@@ -11,7 +11,7 @@
   "type": "module",
   "private": true,
   "dependencies": {
-    "panel-kit": "github:rune-goblin/panel-kit#1.11.1"
+    "panel-kit": "github:rune-goblin/panel-kit#2.0.0"
   },
   "devDependencies": {
     "@foundryvtt/foundryvtt-cli": "^3.0.5",

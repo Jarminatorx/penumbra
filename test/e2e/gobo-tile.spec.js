@@ -97,3 +97,32 @@ test('a gobo saved with the old false reads as one with no Tile, and an old true
   expect(wasTrue).toEqual({ spot: 'repeat', flat: 'repeat', omni: 'repeat', directional: 'repeat' });
   expect(saidOff, 'Off is a choice on a spotlight and a Flat lamp; the others have no edge to stop at').toEqual({ spot: 'off', flat: 'off', omni: 'repeat', directional: 'repeat' });
 });
+
+test('Tile lists Off only where an image can end: on a spotlight and a Flat lamp, and a lamp gains or loses it with its Projection', async ({ gmPage }) => {
+  await openScene(gmPage, { image: 'grid' });
+  const listed = await gmPage.evaluate(async (kinds) => {
+    const out = {};
+    for (const kind of kinds) {
+      const doc = e2e.lights[kind];
+      await doc.sheet.render({ force: true });
+      out[kind] = [...e2e.field(doc).options].map((option) => option.value);
+      await doc.sheet.close();
+    }
+    return out;
+  }, KINDS);
+
+  const id = await gmPage.evaluate(async () => { await e2e.lights.flat.sheet.render({ force: true }); return e2e.lights.flat.sheet.id; });
+  const tile = gmPage.locator(`[id="${id}"] [name="${TILE}"]`);
+  const options = () => tile.evaluate((select) => [...select.options].map((option) => option.value));
+  await gmPage.locator(`[id="${id}"] nav [data-tab]`, { hasText: 'Gobo' }).click();
+  await tile.selectOption('off');
+  await gmPage.waitForFunction(() => e2e.onCanvas('flat') === 'off');
+  await gmPage.locator(`[id="${id}"] [name="flags.penumbra.gobo.projection"]`).selectOption('omni');
+  const asOmni = { options: await options(), shown: await tile.inputValue() };
+  await gmPage.locator(`[id="${id}"] [name="flags.penumbra.gobo.projection"]`).selectOption('flat');
+  const asFlat = await options();
+
+  expect(listed).toEqual({ spot: ['off', 'repeat', 'mirror'], flat: ['off', 'repeat', 'mirror'], omni: ['repeat', 'mirror'], directional: ['repeat', 'mirror'] });
+  expect(asOmni).toEqual({ options: ['repeat', 'mirror'], shown: 'repeat' });
+  expect(asFlat).toEqual(['off', 'repeat', 'mirror']);
+});

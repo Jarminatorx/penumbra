@@ -126,7 +126,7 @@
   "PENUMBRA.Gobo.Place.tile_repeat": "Repeat",
   "PENUMBRA.Gobo.Place.tile_mirror": "Mirror",
   "PENUMBRA.Gobo.Place.scale": "Scale",
-  "PENUMBRA.Gobo.Place.linkScale": "Keep X and Y the same size",
+  "PENUMBRA.Gobo.Place.scaleLink": "Keep X and Y the same size",
   "PENUMBRA.Gobo.ScaleHintSpot": "The image's size across the pool: 1 fills it, 2 twice as big (cropped), 0.5 half (with Tile: repeated). A negative number flips it. Scroll on the preview to resize.",
   "PENUMBRA.Gobo.ScaleHintFlat": "The image's size: 1 is 8 grid squares across, 2 twice that. A negative number flips it. Scroll on the preview to resize.",
   "PENUMBRA.Gobo.ScaleHintSquares": "How many grid squares one copy of the image covers. A directional light's stretches along its direction as it gets lower. A negative number flips it. Scroll on the preview to resize.",

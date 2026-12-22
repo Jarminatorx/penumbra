@@ -93,6 +93,4 @@ The review's design findings are Part 4 of `docs/architecture.md`. These need yo
 
 ## Found by the audits of the hotspot pass, 2026-12-22
 
-Items 39 to 48 are fixed, each with its spec. One piece of item 48's ruling waits on a rework of the panel kit.
-
-49. **Tile offers Off on lights that cannot use it.** A directional light and an Omni lamp always tile, so Off on their Tile field acts as Repeat. The ruling on item 48 asked for a list of Repeat and Mirror alone on those lights. The panel kit builds the field in `rows.placement` with all three modes and takes no list of its own, so Penumbra cannot shorten it short of rewriting the kit's markup. The kit needs an option such as `rows.placement(name, values, { tiles: ["repeat", "mirror"] })`. A lamp's sheet must also swap the list when Projection changes between Flat and Omni, which Penumbra's `sync` in `ui/sections/gobo.js` can do once the kit accepts the list; the preview window's side panel builds the same rows and needs the same. Mark's direction, 2026-12-22: the panel kit should provide design system components and leave their content (options, labels, defaults) to the module. The Tile list is fixed when the kit is reworked that way; until then Off stays on offer and acts as Repeat on those lights.
+Items 39 to 49 are fixed, each with its spec.

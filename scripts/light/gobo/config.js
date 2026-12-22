@@ -10,7 +10,7 @@ const GOBO_DEFAULTS = FLAGS.gobo.defaults;
 export const defaultTile = lightType => (lightType === "spot" || lightType === "target" ? "off" : "repeat");
 
 // A directional light and an Omni lamp have no edge for an image to end at.
-const alwaysTiles = (g, lightType) => lightType === "directional" || (lightType === "point" && g?.projection !== "flat");
+export const alwaysTiles = (g, lightType) => lightType === "directional" || (lightType === "point" && g?.projection !== "flat");
 
 // The one answer to a light's Tile: "off", "repeat" or "mirror".
 // Only the word "off" switches tiling off: a blank, or the `false` older versions saved, was never a choice.
