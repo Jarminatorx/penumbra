@@ -209,6 +209,8 @@ export function followRadius(light) {
   if (!light.isPreview && (canvas?.lighting?.preview?.children ?? []).some(p => p?.document?.id === id && !p.destroyed)) return;
   for (const s of sessions.values()) {
     if (s.doc?.id !== id || !s.root?.isConnected) continue;
+    // With Preview off the light shows its opening values while the boxes hold the edits; only a drag moves them.
+    if (!s.preview && !light.isPreview) continue;
     for (const k of ["dim", "bright"]) {
       const v = Number(c[k]);
       const el = s.root.querySelector(`[name="config.${k}"]`);

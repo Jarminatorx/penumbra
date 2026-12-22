@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **Preview off keeps a typed radius.** With the light sheet's Preview switched off, the Dim and Bright boxes went back to the light's old radius, so switching Preview on again lost the edit. The boxes now keep what was typed.
 - **A door's glow counts for sight only as far as its lamps do.** With Bounce on, light glows through an open door into the next room. That glow counted as dim light for the rules even when the lamp behind it had Dim light switched off, so a token beside the door could show. It now counts by the share that comes from lamps with Dim light on. The look is unchanged.
 
 ## 2.0.0
