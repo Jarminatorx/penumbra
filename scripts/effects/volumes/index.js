@@ -33,6 +33,7 @@ import { maskService } from "../../light/mask-service.js";
 import { defineFeature } from "../../host/feature.js";
 import { flagChanged, flagField, readFlag } from "../../host/flags.js";
 import { MODULE_ID } from "../../core/ids.js";
+import { pointInPolygon } from "../../core/polygon.js";
 import { errorOnce } from "../../core/report.js";
 import { filterLevel, luminosityOf } from "../../host/brightness.js";
 import { pxPerUnit, viewTransform } from "../../host/canvas.js";
@@ -633,15 +634,6 @@ function renderSoft(e, view, density) {
  * token changes; the air's shader reads it once per pixel.
  */
 const TOKEN_SHOW = 0.15;
-/** Is (x, y) inside a flat polygon [x0, y0, x1, y1, …]? */
-function insidePolygon(pts, x, y) {
-  let inside = false;
-  for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) {
-    const xi = pts[i], yi = pts[i + 1], xj = pts[j], yj = pts[j + 1];
-    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
-}
 const NO_CUT = { uTokenOn: 0 };
 /** How much of a spotlight's beam is at (x, y) at a height (ft), 0–1 (0 outside its cone, 1 inside its inner cone). */
 function beamAt(e, x, y, zft) {
@@ -688,7 +680,7 @@ function tokenCut(view, scale) {
     // over it as well, unlit. Over it (flying above the beam): none of the air.
     let cover = 0, over = 0;
     for (const e of state.entries.values()) {
-      if (!e.rect || !intersectRect([c.x - 1, c.y - 1, 2, 2], e.rect) || (e.maskPts && !insidePolygon(e.maskPts, c.x, c.y))) continue;
+      if (!e.rect || !intersectRect([c.x - 1, c.y - 1, 2, 2], e.rect) || (e.maskPts && !pointInPolygon(e.maskPts, c.x, c.y))) continue;
       cover = Math.max(cover, beamCoverage(e, c.x, c.y, bottom, top));
       if (cover < 1) over = Math.max(over, beamOver(e, c.x, c.y, top));
       if (cover >= 1) break;

@@ -1,6 +1,7 @@
+import { segDistance } from "../../core/polygon.js";
 import { spanCover } from "../../core/span-cover.js";
 import {
-  buildWallGraph, buildBuffers, segDist, FINITE_STEPS, splitAtCrossings, WEDGE_VERT, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
+  buildWallGraph, buildBuffers, FINITE_STEPS, splitAtCrossings, WEDGE_VERT, WEDGE_FRAG, FILL_VERT, FILL_FRAG, MAX_CONTAINING
 } from "../../core/soft-geometry.js";
 import { pxPerUnit } from "../../host/canvas.js";
 import { edgeBounds } from "../../host/heights.js";
@@ -123,7 +124,7 @@ export function wallReport(source, edges, heights, spec) {
   const out = [];
   for (const e of (source.level?.edges ?? canvas.edges)?.values?.() ?? []) {
     if (!e?.a || !e?.b || isSceneBound(e)) continue;
-    if (segDist(x, y, e.a.x, e.a.y, e.b.x, e.b.y) >= r) continue;
+    if (segDistance(x, y, e.a.x, e.a.y, e.b.x, e.b.y) >= r) continue;
     const b = edgeBounds(e, source.level);
     const inUse = used.has(e) || [...used].some(u => u.id != null && u.id === e.id);
     const kind = !inUse ? "unused" : heights.z == null ? "full (light height off)"
@@ -247,7 +248,7 @@ function roomSegments(source, heights, spec) {
   const now = performance.now();
   for (const w of walls) {
     if (isDynamicEdge(w.edge, now)) continue;
-    if (known && w.id != null && !known.has(w.id) && w.role !== "light" && segDist(spec.x, spec.y, w.ax, w.ay, w.bx, w.by) < spec.range) { ignored.push(w.id); continue; }
+    if (known && w.id != null && !known.has(w.id) && w.role !== "light" && segDistance(spec.x, spec.y, w.ax, w.ay, w.bx, w.by) < spec.range) { ignored.push(w.id); continue; }
     segs.push({ ax: w.ax, ay: w.ay, bx: w.bx, by: w.by });
   }
   return { segs, ignored };

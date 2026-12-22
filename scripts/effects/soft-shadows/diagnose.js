@@ -5,7 +5,7 @@ import { sourceRadius } from "../../host/lights.js";
 import { patchReport, layerReport } from "../../host/shader-patch.js";
 import { describeLight } from "../../light/descriptor.js";
 import { preview, lightConfig, storedFlags, lightDocument, shouldSoften } from "./config.js";
-import { polyArea } from "./detection.js";
+import { polygonArea } from "../../core/polygon.js";
 import { pendingDraws } from "./mask.js";
 import { bulbRadius, maskBudget, softSpec } from "./spec.js";
 import { FEATURE, KEY, perf } from "./state.js";
@@ -101,9 +101,9 @@ export function diagnose(source, exposureReport) {
     heights: st?.heights ?? null, pxPerUnit: pxPerUnit(),
     walls: wallsOf(source, st),
     areas: {
-      hard: Math.round(polyArea(st?.hardShape?.points ?? source.shape?.points ?? [])),
-      shape: Math.round(polyArea(source.shape?.points ?? [])),
-      detect: Math.round(polyArea(st?.detectShape?.points ?? [])),
+      hard: Math.round(polygonArea(st?.hardShape?.points ?? source.shape?.points ?? [])),
+      shape: Math.round(polygonArea(source.shape?.points ?? [])),
+      detect: Math.round(polygonArea(st?.detectShape?.points ?? [])),
       circle: Math.round(Math.PI * sourceRadius(source) ** 2)
     },
     center: [Math.round(source.data?.x), Math.round(source.data?.y)], radius: Math.round(sourceRadius(source)), sweepRadius: Math.round(st?.hardShape?.config?.radius ?? source.shape?.config?.radius ?? NaN), maxR: Math.round(canvas.dimensions?.maxR ?? NaN), bulb: Math.round(bulbRadius(source)),

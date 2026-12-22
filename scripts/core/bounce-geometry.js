@@ -11,16 +11,11 @@
  * tan(altitude) long). core/bounce-simple.js plans the bounce from these.
  */
 
+import { fromPath, pointInPolygon, positive, segDistance, toPath } from "./polygon.js";
+
 /* -------------------------------------------- */
 /*  Polygons                                    */
 /* -------------------------------------------- */
-
-/** Polygon area (absolute), flat [x0, y0, x1, y1, …]. */
-export function polygonArea(flat) {
-  let a = 0;
-  for (let i = 0, j = flat.length - 2; i < flat.length; j = i, i += 2) a += flat[j] * flat[i + 1] - flat[i] * flat[j + 1];
-  return Math.abs(a) / 2;
-}
 
 /** Area-weighted centroid of a flat polygon (its first vertex if degenerate). */
 export function polygonCentroid(flat) {
@@ -33,16 +28,6 @@ export function polygonCentroid(flat) {
   return { x: cx / (3 * a), y: cy / (3 * a) };
 }
 
-/** Even-odd point in flat polygon. */
-export function pointInPolygon(flat, x, y) {
-  let inside = false;
-  for (let i = 0, j = flat.length - 2; i < flat.length; j = i, i += 2) {
-    const xi = flat[i], yi = flat[i + 1], xj = flat[j], yj = flat[j + 1];
-    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
-}
-
 /** Even-odd over several polygons (outer rings and their holes, as Clipper returns them). */
 export function pointInPolygons(polys, x, y) {
   let inside = false;
@@ -50,16 +35,10 @@ export function pointInPolygons(polys, x, y) {
   return inside;
 }
 
-function segDist(px, py, ax, ay, bx, by) {
-  const ex = bx - ax, ey = by - ay, l2 = ex * ex + ey * ey;
-  const t = l2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * ex + (py - ay) * ey) / l2)) : 0;
-  return Math.hypot(px - ax - t * ex, py - ay - t * ey);
-}
-
 /** Distance from a point to a polygon's outline. */
 export function edgeDistance(flat, x, y) {
   let d = Infinity;
-  for (let i = 0, j = flat.length - 2; i < flat.length; j = i, i += 2) d = Math.min(d, segDist(x, y, flat[j], flat[j + 1], flat[i], flat[i + 1]));
+  for (let i = 0, j = flat.length - 2; i < flat.length; j = i, i += 2) d = Math.min(d, segDistance(x, y, flat[j], flat[j + 1], flat[i], flat[i + 1]));
   return d;
 }
 
@@ -94,14 +73,6 @@ export function interiorPoint(flat, holes = []) {
 /*  Clipper                                     */
 /* -------------------------------------------- */
 
-const SC = 100;   // Clipper works in integers: 0.01 px
-
-function toPath(flat, Clipper) {
-  const p = [];
-  for (let i = 0; i + 1 < flat.length; i += 2) p.push({ X: Math.round(flat[i] * SC), Y: Math.round(flat[i + 1] * SC) });
-  return p;
-}
-
 /**
  * A Clipper boolean of two sets of flat polygons ("intersection",
  * "difference", "union"). Subjects and clips are each filled non-zero, with
@@ -114,16 +85,16 @@ export function clip(op, subjects, clips, Clipper, { clipFill = "evenodd" } = {}
   const c = new Clipper.Clipper();
   const EO = Clipper.PolyFillType.pftEvenOdd, NZ = Clipper.PolyFillType.pftNonZero;
   // Shapes filled non-zero are simple outlines: wind them all the same way, so overlaps add up.
-  const orient = p => { if (!Clipper.Clipper.Orientation(p)) p.reverse(); return p; };
-  const subs = (subjects ?? []).filter(f => f?.length >= 6).map(f => toPath(f, Clipper)).map(p => (op === "union" ? orient(p) : p));
-  const cls = (clips ?? []).filter(f => f?.length >= 6).map(f => toPath(f, Clipper)).map(p => (clipFill === "nonzero" ? orient(p) : p));
+  const orient = p => positive(p, Clipper);
+  const subs = (subjects ?? []).filter(f => f?.length >= 6).map(toPath).map(p => (op === "union" ? orient(p) : p));
+  const cls = (clips ?? []).filter(f => f?.length >= 6).map(toPath).map(p => (clipFill === "nonzero" ? orient(p) : p));
   if (!subs.length) return [];
   c.AddPaths(subs, Clipper.PolyType.ptSubject, true);
   if (cls.length) c.AddPaths(cls, Clipper.PolyType.ptClip, true);
   const sol = new Clipper.Paths();
   // Union: overlapping shapes merge (non-zero). Otherwise outer rings and holes (even-odd).
   c.Execute(types[op], sol, op === "union" ? NZ : EO, op === "union" || clipFill === "nonzero" ? NZ : EO);
-  return sol.map(p => p.flatMap(q => [q.X / SC, q.Y / SC])).filter(f => f.length >= 6);
+  return sol.map(fromPath).filter(f => f.length >= 6);
 }
 
 /** Area of a set of polygons with holes (even-odd: holes subtract). */

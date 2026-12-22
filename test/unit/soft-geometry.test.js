@@ -2,8 +2,9 @@
 // of a sampled light disc, on scenes built to stress the hard cases.
 import { describe, expect, test } from "vitest";
 import {
-  buildWallGraph, locateLight, maskVisibility, litShare, bruteVisibility, segmentOcclusion, pointInPolygon, stableMaskRect, texelFactor
+  buildWallGraph, locateLight, maskVisibility, litShare, bruteVisibility, segmentOcclusion, stableMaskRect, texelFactor
 } from "../../scripts/core/soft-geometry.js";
+import { pointInPolygon } from "../../scripts/core/polygon.js";
 import { scenes, box, directional } from "../soft-scenes.mjs";
 import { parallelLitPolygon } from "../../scripts/core/directional-geometry.js";
 

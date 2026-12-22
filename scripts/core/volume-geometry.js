@@ -14,6 +14,7 @@
  */
 
 import { FLAGS } from "./flag-schema.js";
+import { convexHull, pairs, segDistance } from "./polygon.js";
 
 /** The three kinds of particle, in the order they appear on the sheet. */
 export const ELEMENTS = ["rays", "motes", "mist"];
@@ -217,32 +218,6 @@ export function travelDirection(rotationDeg) {
   return [Math.cos(t), Math.sin(t)];
 }
 
-/** Flat [x0, y0, x1, y1, …] → [[x, y], …]. */
-export function pairs(flat) {
-  const out = [];
-  for (let i = 0; i + 1 < (flat?.length ?? 0); i += 2) out.push([flat[i], flat[i + 1]]);
-  return out;
-}
-
-/** Convex hull (monotone chain), counter-clockwise, no repeated last point. */
-export function convexHull(points) {
-  const pts = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  if (pts.length < 3) return pts;
-  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-  const lower = [], upper = [];
-  for (const p of pts) {
-    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
-    lower.push(p);
-  }
-  for (let i = pts.length - 1; i >= 0; i--) {
-    const p = pts[i];
-    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
-    upper.push(p);
-  }
-  upper.pop(); lower.pop();
-  return lower.concat(upper);
-}
-
 /** Bounding box [x, y, w, h] of points, padded. */
 export function bbox(points, pad = 0) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -410,12 +385,6 @@ export function beamWalls(walls, lamp, height, rect, max = 16, hull = null) {
   const seg = new Float32Array(4 * max), z = new Float32Array(2 * max);
   for (let i = 0; i < n; i++) { seg.set(out[i].s, 4 * i); z.set(out[i].z, 2 * i); }
   return { seg, z, count: n, ids: out.slice(0, n).map(o => o.id) };
-}
-
-function segDistance(px, py, ax, ay, bx, by) {
-  const ex = bx - ax, ey = by - ay, L2 = ex * ex + ey * ey;
-  const t = L2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * ex + (py - ay) * ey) / L2)) : 0;
-  return Math.hypot(px - ax - t * ex, py - ay - t * ey);
 }
 
 /** Does segment a–b touch a convex polygon ([[x, y], …], either winding)? */

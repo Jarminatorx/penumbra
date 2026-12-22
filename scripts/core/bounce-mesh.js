@@ -1,6 +1,7 @@
 import * as geo from "./bounce-geometry.js";
 import { LINE_REACH, SIMPLE } from "./bounce-simple.js";
 import { meshVert } from "./glsl.js";
+import { fromPath, offset, toPath } from "./polygon.js";
 import { errorOnce } from "./report.js";
 
 /** Triangles of a set of polygons, kept with it (0.51.9: an area with thousands of holes, cut again per light per plan, was slow). */
@@ -34,15 +35,12 @@ export function grownPolys(polys, by, Clipper) {
   if (g?.by === by) return g.out;
   let out = polys;
   try {
-    const S = 100, co = new Clipper.ClipperOffset(2, 0.25 * S);
-    const paths = polys.filter(p => p?.length >= 6).map(f => { const q = []; for (let i = 0; i + 1 < f.length; i += 2) q.push({ X: Math.round(f[i] * S), Y: Math.round(f[i + 1] * S) }); return q; });
+    const paths = polys.filter(p => p?.length >= 6).map(toPath);
     // Orientation as given: pieces() takes the biggest ring's as outer; ClipperOffset wants outers positive.
     const big = paths.reduce((m, q) => (Math.abs(Clipper.Clipper.Area(q)) > Math.abs(Clipper.Clipper.Area(m)) ? q : m), paths[0]);
     if (big && !Clipper.Clipper.Orientation(big)) for (const q of paths) q.reverse();
-    co.AddPaths(paths, Clipper.JoinType.jtMiter, Clipper.EndType.etClosedPolygon);
-    const res = new Clipper.Paths();
-    co.Execute(res, by * S);
-    if (res.length) out = res.map(q => q.flatMap(v => [v.X / S, v.Y / S]));
+    const res = offset(paths, by, Clipper);
+    if (res.length) out = res.map(fromPath);
   } catch (err) { out = polys; errorOnce("bounce-simple.grow", "Bounce couldn't grow an area's outline; it's lit as drawn", err); }
   grownCache.set(polys, { by, out });
   return out;

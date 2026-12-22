@@ -1,5 +1,7 @@
 import { beforeAll, describe, expect, test } from "vitest";
-import { spotGeometry, clipConvex, circle, area } from "../../scripts/core/spot-geometry.js";
+import { spotGeometry, clipConvex, area } from "../../scripts/core/spot-geometry.js";
+import { circle as flatCircle, pairs } from "../../scripts/core/polygon.js";
+const circle = (...args) => pairs(flatCircle(...args));
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 

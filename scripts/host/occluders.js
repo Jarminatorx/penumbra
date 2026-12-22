@@ -1,7 +1,7 @@
 // host/occluders.js — the edges that stand in a light's way, as one segment shape. Every wall reader calls
 // occluders(); each option is a rule on which the readers differ.
 
-import { segDist } from "../core/soft-geometry.js";
+import { segDistance } from "../core/polygon.js";
 import { HEIGHT_EPS, spanCover } from "../core/span-cover.js";
 import { wallDocumentOf } from "./canvas.js";
 import { FULL_HEIGHT, edgeBounds, edgeRole, lightEdgeBounds } from "./heights.js";
@@ -81,7 +81,7 @@ function oneWayCounts(edge, { oneWay }) {
   return !shinesThrough(edge, oneWay);
 }
 
-const inRange = (edge, { within }) => !within || segDist(within.x, within.y, edge.a.x, edge.a.y, edge.b.x, edge.b.y) < within.range;
+const inRange = (edge, { within }) => !within || segDistance(within.x, within.y, edge.a.x, edge.a.y, edge.b.x, edge.b.y) < within.range;
 
 const EDGE_TESTS = [typeCounts, stopsLight, inRange, oneWayCounts];
 

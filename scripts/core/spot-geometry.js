@@ -12,6 +12,8 @@
  * the light (its "ground point"), light at (0, 0, h).
  */
 
+import { circle, pairs } from "./polygon.js";
+
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
 /**
@@ -78,17 +80,7 @@ function footprintLocal(frame, half, range, n = 96) {
     raw.push([x, y]);
   }
   if (raw.length < 3) return [];
-  return clipConvex(raw, circle(0, 0, range, n));
-}
-
-/** Regular n-gon approximating a circle, positive orientation. */
-export function circle(cx, cy, r, n = 96) {
-  const pts = [];
-  for (let i = 0; i < n; i++) {
-    const t = 2 * Math.PI * i / n;
-    pts.push([cx + r * Math.cos(t), cy + r * Math.sin(t)]);
-  }
-  return pts;
+  return clipConvex(raw, pairs(circle(0, 0, range, n)));
 }
 
 /** Shoelace area (positive = the orientation Foundry uses). */

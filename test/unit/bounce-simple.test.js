@@ -1,7 +1,9 @@
 // scripts/core/bounce-simple.js and bounce-mesh.js (Bounce's Simple method)
 import { createRequire } from "node:module";
 import { beforeAll, describe, expect, test } from "vitest";
-import { simpleAreas, simplePlan, simpleLift, circlePoly, SIMPLE, simpleGrid, nearness, nearAtlas, planByCells, litCells, areaCells, withinMap, tintLift, doorOpenness, doorGlows, areaAt, DOOR, strengthCurve, spreadCurve, DEFAULT_SPREAD, REACH } from "../../scripts/core/bounce-simple.js";
+import { simpleAreas, simplePlan, simpleLift, SIMPLE, simpleGrid, nearness, nearAtlas, planByCells, litCells, areaCells, withinMap, tintLift, doorOpenness, doorGlows, areaAt, DOOR, strengthCurve, spreadCurve, DEFAULT_SPREAD, REACH } from "../../scripts/core/bounce-simple.js";
+import { circle, polygonArea } from "../../scripts/core/polygon.js";
+const circlePoly = (x, y, r) => circle(x, y, r, SIMPLE.circleSides);
 import { simpleBuffers, easeLifts, grownPolys, SEE_GROW } from "../../scripts/core/bounce-mesh.js";
 import * as geo from "../../scripts/core/bounce-geometry.js";
 import { parallelLitPolygon } from "../../scripts/core/directional-geometry.js";
@@ -421,7 +423,7 @@ describe("0.52.5: what tokens see reaches back out to the walls", () => {
     const left = areas.reduce((m, a) => (a.area > m.area && a.outer.every((v, i) => i % 2 || v < 600) ? a : m), { area: 0 });
     const xs = polys => { let mx = -Infinity; for (const p of polys) for (let i = 0; i < p.length; i += 2) if (p[i] < 900) mx = Math.max(mx, p[i]); return mx; };
     const grown = grownPolys(left.polys, SEE_GROW, C);
-    const holeArea = polys => geo.pieces(polys).reduce((a, p) => a + p.holes.reduce((b, h) => b + Math.abs(geo.polygonArea(h)), 0), 0);
+    const holeArea = polys => geo.pieces(polys).reduce((a, p) => a + p.holes.reduce((b, h) => b + Math.abs(polygonArea(h)), 0), 0);
     expect(xs(left.polys), "cut edge").toBeLessThan(499.5);
     expect(Math.abs(xs(grown) - 500.5), "grown edge").toBeLessThan(0.05);
     expect(holeArea(grown)).toBeLessThan(holeArea(left.polys));

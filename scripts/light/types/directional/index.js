@@ -49,6 +49,7 @@ import { FLAGS } from "../../../core/flag-schema.js";
 import { defineFeature } from "../../../host/feature.js";
 import { flagChanged, flagData, flagField, incomingFlag, readFlag, setIncomingFlag } from "../../../host/flags.js";
 import { MODULE_ID } from "../../../core/ids.js";
+import { fromPath, positive, toPath } from "../../../core/polygon.js";
 import { errorOnce } from "../../../core/report.js";
 import { spanCover } from "../../../core/span-cover.js";
 import { pxPerUnit } from "../../../host/canvas.js";
@@ -359,21 +360,21 @@ function reachPolygon(source, dir, levelEdges, lit) {
   const key = `${dir.toLight}|${deg}|${sets[0].length}|${h}`;
   const kept = reachCache.get(source);
   if (kept?.key === key) return kept.reach;
-  const SCALE = 100, path = pts => { const p = []; for (let i = 0; i + 1 < pts.length; i += 2) p.push({ X: Math.round(pts[i] * SCALE), Y: Math.round(pts[i + 1] * SCALE) }); if (!C.Clipper.Orientation(p)) p.reverse(); return p; };
+  const path = points => positive(toPath(points), C);
   const paths = [];
   angles.forEach((a, i) => {
     const poly = parallelLitPolygon(canvas.dimensions.sceneRect, a, sets[i]);
     if (poly?.length >= 6) paths.push(path(poly));
   });
   let res = null;
-  if (paths.length === 1) res = paths[0].flatMap(q => [q.X / SCALE, q.Y / SCALE]);
+  if (paths.length === 1) res = fromPath(paths[0]);
   else if (paths.length) {
     const out = new C.Paths(), c = new C.Clipper();
     c.AddPaths(paths, C.PolyType.ptSubject, true);
     c.Execute(C.ClipType.ctUnion, out, C.PolyFillType.pftNonZero, C.PolyFillType.pftNonZero);
     let best = null, area = 0;
     for (const p of out) { const a = Math.abs(C.Clipper.Area(p)); if (a > area) { area = a; best = p; } }
-    res = best ? best.flatMap(q => [q.X / SCALE, q.Y / SCALE]) : null;
+    res = best ? fromPath(best) : null;
   }
   reachCache.set(source, { key, reach: res });
   return res;

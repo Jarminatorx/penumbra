@@ -34,6 +34,8 @@
  * shadow (segmentOcclusion).
  */
 
+import { convexHull, pointInPolygon, segDistance } from "./polygon.js";
+
 /* -------------------------------------------- */
 /*  Small helpers                               */
 /* -------------------------------------------- */
@@ -83,28 +85,10 @@ export function stableMaskRect(want, maxTexels, prevSize, minSize = 1) {
   return { rect: [x0, y0, tw * size, th * size], size, tw, th };
 }
 
-/** Distance from (px, py) to the segment a–b. */
-export function segDist(px, py, ax, ay, bx, by) {
-  const ex = bx - ax, ey = by - ay;
-  const l2 = ex * ex + ey * ey;
-  const t = l2 > 1e-12 ? Math.min(1, Math.max(0, ((px - ax) * ex + (py - ay) * ey) / l2)) : 0;
-  return Math.hypot(ax + ex * t - px, ay + ey * t - py);
-}
-
 /** Fraction of a unit disc's area with lateral coordinate below x (x in disc radii). */
 function discCdf(x) {
   x = Math.min(1, Math.max(-1, x));
   return 0.5 + (x * Math.sqrt(1 - x * x) + Math.asin(x)) / Math.PI;
-}
-
-/** Even-odd point-in-polygon; pts flat [x0, y0, x1, y1, ...]. */
-export function pointInPolygon(pts, x, y) {
-  let c = false;
-  for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) {
-    const xi = pts[i], yi = pts[i + 1], xj = pts[j], yj = pts[j + 1];
-    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
-  }
-  return c;
 }
 
 /* -------------------------------------------- */
@@ -142,7 +126,7 @@ export function segmentOcclusion(px, py, light, ax, ay, bx, by, topA = Infinity,
   const dX = far ? far[0] * far[2] : cx - px, dY = far ? far[1] * far[2] : cy - py, D = Math.hypot(dX, dY);
   if (D <= 1e-3) return 0;
   const dirX = dX / D, dirY = dY / D, nX = -dirY, nY = dirX;
-  const R = Math.max(1e-4, Math.min(light.r, 0.999 * (far ? D : segDist(cx, cy, ax, ay, bx, by))));
+  const R = Math.max(1e-4, Math.min(light.r, 0.999 * (far ? D : segDistance(cx, cy, ax, ay, bx, by))));
   const ta = (ax - px) * dirX + (ay - py) * dirY;
   const tb = (bx - px) * dirX + (by - py) * dirY;
   // Capped: for a light far away (directional) 1e-4·D would skip walls right next to the point.
@@ -572,7 +556,7 @@ const binAt = angle => ((Math.floor(angle / BIN_ANGLE) % CASTER_BINS) + CASTER_B
 function directionBins(list, { x, y, r }) {
   const bins = Array.from({ length: CASTER_BINS }, () => []);
   for (const c of list) {
-    const { ax, ay, bx, by } = c.e, near = segDist(x, y, ax, ay, bx, by);
+    const { ax, ay, bx, by } = c.e, near = segDistance(x, y, ax, ay, bx, by);
     if (near <= r) { for (const bin of bins) bin.push(c); continue; }
     const from = Math.atan2(ay - y, ax - x);
     const turn = Math.atan2(cross(ax - x, ay - y, bx - x, by - y), (ax - x) * (bx - x) + (ay - y) * (by - y));
@@ -637,7 +621,7 @@ export function combineMask(r, g) {
 
 /** Whether an edge takes part for this light, and from which side (WEDGE_VERT). */
 function edgeWeight(e, light, cFace) {
-  const dist = segDist(light.x, light.y, e.ax, e.ay, e.bx, e.by);
+  const dist = segDistance(light.x, light.y, e.ax, e.ay, e.bx, e.by);
   let use = e.weight > 0 && dist < light.range && dist > 1e-3, mode = 0;
   if (e.oneWay) {
     const cr = cross(e.bx - e.ax, e.by - e.ay, light.x - e.ax, light.y - e.ay);
@@ -759,24 +743,6 @@ export function buildBuffers(graph, triangulate) {
   };
 }
 
-/** Convex hull (monotone chain) of [x, y] points, counter-clockwise in math terms. */
-function convexHull(points) {
-  const pts = [...points].sort((p, q) => p[0] - q[0] || p[1] - q[1]);
-  if (pts.length < 3) return pts;
-  const crossO = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-  const lower = [], upper = [];
-  for (const p of pts) {
-    while (lower.length >= 2 && crossO(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
-    lower.push(p);
-  }
-  for (let i = pts.length - 1; i >= 0; i--) {
-    const p = pts[i];
-    while (upper.length >= 2 && crossO(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
-    upper.push(p);
-  }
-  return lower.slice(0, -1).concat(upper.slice(0, -1));
-}
-
 /**
  * Coverage polygon of one wall for a light far away (directional): every
  * point where the wall can hide part of the bulb lies behind it, on a ray
@@ -788,7 +754,7 @@ function convexHull(points) {
  */
 function wallHull(light, ax, ay, bx, by, far) {
   const pd = light.dir;
-  const dist = pd ? pd[2] : segDist(light.x, light.y, ax, ay, bx, by);
+  const dist = pd ? pd[2] : segDistance(light.x, light.y, ax, ay, bx, by);
   const h = Math.asin(Math.min(1, light.r / Math.max(dist, 1e-3))) + 0.003;
   const pts = [[ax, ay], [bx, by]];
   for (const [ex, ey] of pts.slice()) {

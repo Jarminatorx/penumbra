@@ -15,6 +15,7 @@
  */
 
 import { MODULE_ID } from "../core/ids.js";
+import { pointInPolygon } from "../core/polygon.js";
 import { errorOnce } from "../core/report.js";
 import { lightType } from "../host/lights.js";
 import { running } from "../host/settings.js";
@@ -340,16 +341,6 @@ function setGrab(handle, grab) {
       return pointInPolygon(poly, w.x, w.y);
     }
   };
-}
-
-/** Even-odd test of (x, y) in a flat [x0, y0, x1, y1, …] polygon. */
-export function pointInPolygon(pts, x, y) {
-  let c = false;
-  for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) {
-    const xi = pts[i], yi = pts[i + 1], xj = pts[j], yj = pts[j + 1];
-    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
-  }
-  return c;
 }
 
 /**

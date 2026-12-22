@@ -1,5 +1,6 @@
 import { meshVert } from "../../core/glsl.js";
 import { MODULE_ID } from "../../core/ids.js";
+import { fromPath, offset, toPath } from "../../core/polygon.js";
 import { errorOnce } from "../../core/report.js";
 import { destroyOnce, keepAfter, keepLast } from "../../host/gpu.js";
 import { isGlobalLight, emits, sourceRadius } from "../../host/lights.js";
@@ -258,15 +259,8 @@ function insetPieces(points, by) {
   const C = globalThis.ClipperLib;
   if (!C?.ClipperOffset || !(by > 0) || !(points?.length >= 6)) return [points];
   try {
-    const S = 100, path = [];
-    for (let i = 0; i < points.length; i += 2) path.push({ X: Math.round(points[i] * S), Y: Math.round(points[i + 1] * S) });
-    const co = new C.ClipperOffset(2, 0.25 * S);
-    co.AddPath(path, C.JoinType.jtMiter, C.EndType.etClosedPolygon);
-    const out = new C.Paths();
-    co.Execute(out, -by * S);
-    const outer = C.Clipper.Orientation(path);
-    const pieces = out.filter(q => q.length >= 3 && C.Clipper.Orientation(q) === outer).map(q => q.flatMap(v => [v.X / S, v.Y / S]));
-    return pieces.length ? pieces : [];
+    const path = toPath(points), outer = C.Clipper.Orientation(path);
+    return offset([path], -by, C).filter(q => q.length >= 3 && C.Clipper.Orientation(q) === outer).map(fromPath);
   } catch (err) { errorOnce("soft.inset", "Clipper couldn't inset a shadow outline; it's used as drawn", err); return [points]; }
 }
 

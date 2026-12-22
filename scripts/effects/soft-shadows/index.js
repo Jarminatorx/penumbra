@@ -46,6 +46,7 @@
 
 import { MODULE_ID } from "../../core/ids.js";
 import { FLAGS } from "../../core/flag-schema.js";
+import { circle } from "../../core/polygon.js";
 import { errorOnce } from "../../core/report.js";
 import { defineFeature } from "../../host/feature.js";
 import { flagChanged } from "../../host/flags.js";
@@ -285,12 +286,7 @@ function patchLightSource(host) {
 
 /** A polygon of the light's full circle, of the same class as its hard shape. */
 function circleShape(hard, x, y, r, n = 64) {
-  const points = [];
-  for (let i = 0; i < n; i++) {
-    const t = 2 * Math.PI * i / n;
-    points.push(x + r * Math.cos(t), y + r * Math.sin(t));
-  }
-  const shape = new PIXI.Polygon(points);
+  const shape = new PIXI.Polygon(circle(x, y, r, n));
   // Some code reads these off source polygons.
   shape.origin = hard.origin;
   shape.config = hard.config;

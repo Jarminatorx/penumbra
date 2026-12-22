@@ -1,4 +1,5 @@
 import { MODULE_ID } from "../../core/ids.js";
+import { circle, fromPath, polygonArea, positive, toPath } from "../../core/polygon.js";
 import { errorOnce } from "../../core/report.js";
 import { litShare } from "../../core/soft-geometry.js";
 import { pxPerUnit } from "../../host/canvas.js";
@@ -161,12 +162,6 @@ export function finishShapes(source, soft) {
 
 const SHAPE_SAMPLES = 8;
 
-export function polyArea(pts) {
-  let a = 0;
-  for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) a += pts[j] * pts[i + 1] - pts[i] * pts[j + 1];
-  return Math.abs(a) / 2;
-}
-
 /*
  * The detection shape costs SHAPE_SAMPLES + 1 of Foundry's sweeps (a
  * spotlight's re-aim or a moving door re-initializes its light every frame).
@@ -241,14 +236,8 @@ function litShape(source, hard, spec) {
     }
     return tMin;
   };
-  const SC = 100;   // Clipper works in integers: 0.01 px
-  const toPath = pts => {
-    const path = [];
-    for (let i = 0; i + 1 < pts.length; i += 2) path.push({ X: Math.round(pts[i] * SC), Y: Math.round(pts[i + 1] * SC) });
-    if (!Clipper.Clipper.Orientation(path)) path.reverse();
-    return path;
-  };
-  const paths = [toPath(hard.points)];
+  const path = points => positive(toPath(points), Clipper);
+  const paths = [path(hard.points)];
   const cfg = source._getPolygonConfiguration();
   const sweeps = [];
   for (let i = 0; i < SHAPE_SAMPLES; i++) {
@@ -262,11 +251,11 @@ function litShape(source, hard, spec) {
       asked: [Math.round(o.x), Math.round(o.y)], rim: Math.round(rim),
       origin: poly?.origin ? [Math.round(poly.origin.x), Math.round(poly.origin.y)] : null,
       points: (poly?.points?.length ?? 0) / 2,
-      area: Math.round(polyArea(poly?.points ?? [])),
+      area: Math.round(polygonArea(poly?.points ?? [])),
       edges: poly?.edges?.size ?? poly?.edges?.length ?? null,
       flat: poly?.points ? [...poly.points] : []
     });
-    if (poly?.points?.length >= 6) paths.push(toPath(poly.points));
+    if (poly?.points?.length >= 6) paths.push(path(poly.points));
   }
   if (source[KEY]) source[KEY].sweeps = sweeps;
   const NZ = Clipper.PolyFillType.pftNonZero;
@@ -275,15 +264,10 @@ function litShape(source, hard, spec) {
   c.AddPaths(paths, Clipper.PolyType.ptSubject, true);
   c.Execute(Clipper.ClipType.ctUnion, union, NZ, NZ);
   // Clip to the light's circle (sweeps from rim points reach past it).
-  const circle = [];
-  for (let i = 0; i < 96; i++) {
-    const t = 2 * Math.PI * i / 96;
-    circle.push(x + r * Math.cos(t), y + r * Math.sin(t));
-  }
   const clipped = new Clipper.Paths();
   const c2 = new Clipper.Clipper();
   c2.AddPaths(union, Clipper.PolyType.ptSubject, true);
-  c2.AddPath(toPath(circle), Clipper.PolyType.ptClip, true);
+  c2.AddPath(path(circle(x, y, r)), Clipper.PolyType.ptClip, true);
   c2.Execute(Clipper.ClipType.ctIntersection, clipped, NZ, NZ);
   // The outer ring (largest area). Holes, if any, are dropped: they're umbra,
   // which the mask keeps dark anyway.
@@ -293,8 +277,7 @@ function litShape(source, hard, spec) {
     if (a > bestArea) { best = path; bestArea = a; }
   }
   if (!best) return { shape: hard, mode: "hard (empty union)" };
-  const points = [];
-  for (const p of best) points.push(p.X / SC, p.Y / SC);
+  const points = fromPath(best);
   if (points.length < 6 || !points.every(Number.isFinite)) return { shape: hard, mode: "hard (bad union)" };
   return { shape: shapeLike(hard, points), mode: `union ${paths.length}` };
 }

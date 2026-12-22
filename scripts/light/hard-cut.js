@@ -1,3 +1,4 @@
+import { fromPath, positive, toPath, toPathPoint } from "../core/polygon.js";
 import { lightHeights } from "../host/heights.js";
 import { sourceRadius } from "../host/lights.js";
 import { occluders } from "../host/occluders.js";
@@ -12,13 +13,6 @@ import { shapeLike } from "./polygon.js";
 export function heightBlockers(edges, { floor, x, y, range }) {
   return occluders(edges, { lightEdgesOnly: true, lightEdges: "standing", senses: "any", floor, heights: false, within: { x, y, range } }).map(s => s.edge);
 }
-
-const SCALE = 100;
-const toPath = points => {
-  const path = [];
-  for (let i = 0; i + 1 < points.length; i += 2) path.push({ X: Math.round(points[i] * SCALE), Y: Math.round(points[i + 1] * SCALE) });
-  return path;
-};
 
 /** The shadow of `edge` seen from the light: a wedge behind it, out past `far`. Null for an edge through the light or edge-on. */
 function wedgeBehind(edge, { x, y, far }) {
@@ -35,16 +29,14 @@ function wedgePaths(edges, light, Clipper) {
   for (const edge of edges) {
     const wedge = wedgeBehind(edge, light);
     if (!wedge) continue;
-    const path = toPath(wedge);
-    if (!Clipper.Clipper.Orientation(path)) path.reverse();
-    paths.push(path);
+    paths.push(positive(toPath(wedge), Clipper));
   }
   return paths;
 }
 
 /** Of the pieces a cut leaves, the one round the light; the largest when the light stands in none. */
 function pieceRoundLight(rings, { x, y }, Clipper) {
-  const at = { X: Math.round(x * SCALE), Y: Math.round(y * SCALE) };
+  const at = toPathPoint(x, y);
   const area = ring => Math.abs(Clipper.Clipper.Area(ring));
   return rings.find(ring => Clipper.Clipper.PointInPolygon(at, ring) !== 0) ?? rings.reduce((a, ring) => (area(ring) > area(a) ? ring : a));
 }
@@ -64,7 +56,7 @@ export function cutPolygon(points, light, edges, Clipper = globalThis.ClipperLib
   clipper.Execute(Clipper.ClipType.ctDifference, solution, Clipper.PolyFillType.pftNonZero, Clipper.PolyFillType.pftNonZero);
   const rings = solution.filter(ring => ring.length >= 3 && Clipper.Clipper.Orientation(ring));
   if (!rings.length) return points;
-  return pieceRoundLight(rings, light, Clipper).flatMap(q => [q.X / SCALE, q.Y / SCALE]);
+  return fromPath(pieceRoundLight(rings, light, Clipper));
 }
 
 /**

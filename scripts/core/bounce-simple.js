@@ -20,6 +20,7 @@
  */
 
 import * as geo from "./bounce-geometry.js";
+import { circle } from "./polygon.js";
 
 export const SIMPLE = {
   gain: 0.5,        // lift at Strength 1, Brightness 0.5, an area fully lit
@@ -73,20 +74,13 @@ export function areaAt(areas, x, y) {
   return null;
 }
 
-/** A circle as a flat polygon. */
-export function circlePoly(cx, cy, r, n = SIMPLE.circleSides) {
-  const out = [];
-  for (let i = 0; i < n; i++) { const t = (i / n) * Math.PI * 2; out.push(cx + Math.cos(t) * r, cy + Math.sin(t) * r); }
-  return out;
-}
-
 /**
  * One light's lifts: where it lands (lit: polygons with holes, even-odd), cut
  * at the walls, each piece credited to the area holding it. Returns
  * [{ polys, share, area }]: the polygons to lift (a whole area, or the area
  * within the light's range for `circle` {x, y, r}) and how much of them it lit.
  */
-export function simplePlan({ areas, lit, walls, Clipper, circle = null }) {
+export function simplePlan({ areas, lit, walls, Clipper, circle: lamp = null }) {
   if (!areas?.length || !lit?.length) return [];
   const litBox = bboxOf(lit.flat());
   // Cut where it lands at the walls (only those near it): each piece lies in one area.
@@ -106,8 +100,8 @@ export function simplePlan({ areas, lit, walls, Clipper, circle = null }) {
     // through walls as an arc).
     const polys = a.polys;
     let total = a.area;
-    if (circle) {
-      total = geo.polysArea(geo.clip("intersection", a.polys, [circlePoly(circle.x, circle.y, circle.r)], Clipper));
+    if (lamp) {
+      total = geo.polysArea(geo.clip("intersection", a.polys, [circle(lamp.x, lamp.y, lamp.r, SIMPLE.circleSides)], Clipper));
       if (!(total > 1)) continue;
     }
     const share = Math.min(1, litArea / total);
@@ -453,7 +447,7 @@ export function doorGlows({ areas, doors, liftAt, Clipper, g, spread = 1 }) {
       if (!(L?.lift > 0.003)) continue;
       const lift = Math.min(SIMPLE.cap, L.lift * DOOR.pass * d.open);
       if (!(lift > 0.003)) continue;
-      const polys = geo.clip("intersection", to.polys, [circlePoly(mx, my, R)], Clipper);
+      const polys = geo.clip("intersection", to.polys, [circle(mx, my, R, SIMPLE.circleSides)], Clipper);
       if (!(geo.polysArea(polys) > 1)) continue;
       out.push({ key: `door|${d.id}|${side}`, door: d.id, polys, lift, tint: L.tint, fade: [mx, my, R, 0], near: 0, area: to });
     }

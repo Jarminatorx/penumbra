@@ -1,6 +1,7 @@
 // Volumetrics' pure geometry (from penumbra-volumes 0.5.0).
 import { expect, test } from "vitest";
-import { normalizeVolume, isVisible, travelDirection, convexHull, volumeFrame, intersectRect, sceneAlpha, LIGHT_TYPE, ELEMENTS, FALLOFF, falloffValue, falloffDistance, normalizeBeam, beamColumn, coneSpan, normalizeTint, tintRGB, fanApex, beamSamples, motesWide } from "../../scripts/core/volume-geometry.js";
+import { normalizeVolume, isVisible, travelDirection, volumeFrame, intersectRect, sceneAlpha, LIGHT_TYPE, ELEMENTS, FALLOFF, falloffValue, falloffDistance, normalizeBeam, beamColumn, coneSpan, normalizeTint, tintRGB, fanApex, beamSamples, motesWide } from "../../scripts/core/volume-geometry.js";
+import { convexHull } from "../../scripts/core/polygon.js";
 
 const near = (a, b, eps = 1e-9) => expect(Math.abs(a - b), `${a} ≈ ${b}`).toBeLessThan(eps);
 const circle = (cx, cy, r, k = 32) => Array.from({ length: k }, (_, i) => [cx + r * Math.cos(i / k * 2 * Math.PI), cy + r * Math.sin(i / k * 2 * Math.PI)]).flat();
