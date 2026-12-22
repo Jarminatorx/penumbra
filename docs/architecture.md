@@ -396,3 +396,34 @@ Both are split already, and their imports run one way. What stands:
 - A light's record (`source[KEY]`) has 33 fields written by six files. `lightState` now makes it; its fields want declaring by owner (mask, shapes, timing) once detection moves onto the mask.
 - Bounce: the name Simple survives in every Bounce name though it is the only method.
 - An effect names a type in three places in Soft Shadows (`overlays.js` reads the spot flag's target, `config.js`); a descriptor field would carry it.
+
+## Part 5: Tests against the real application
+
+A test that runs against a hand-written stand-in for Foundry proves how the stand-in behaves. The stage 5 audit showed the cost: a fix that leaned on what Foundry does with a refused save passed only after three stand-ins were edited to agree with it. The first two specs written against Foundry itself found three places where the stand-ins and Foundry differ: a directional light's shape is the whole scene while Soft Shadows is on, its placeholder radius follows the scene's units, and altitude nudges sent faster than a save returns do not add up.
+
+**Rule.** Anything that touches documents, hooks, light sources, sheets, settings or the canvas is tested in Foundry with a spec in `test/e2e/` (`npm run test:e2e`). A spec imports Penumbra's own files by URL where it needs a value the API does not give. A stand-in stays only for a behaviour listed under "Stand-ins that stay".
+
+**Tests that need no change.** 24 files (234 tests) run Penumbra's own maths and shaders on plain data or raw WebGL with nothing standing in for Foundry: the `core/` geometry suites, `bounce-simple`, `soft-shader`, `volume-render`, `volume-walls`, `gobo-bulb`, `live-colors`. Three more test the repository's tooling.
+
+**Stand-ins that stay.** Each covers something Foundry cannot be made to do on demand:
+
+1. A part that throws while it starts, and the GM's notice for it (`start`, the `broken` variant of `entry-cases`).
+2. A failure inside a call Foundry owns: a uniform write, a hard cut, Wall Profile throwing, a draw that throws.
+3. A controlled clock: frame budgets, slot order, delayed work, the state before `canvasInit` (`schedule`, the timed rows of `edge-clock` and `sight-pace`).
+4. GPU capability branches: WebGL 1, no half-float targets, a shader source the patch cannot take (`gpu`, `host-shader-patch`).
+5. Exact pixels: the GPU mask against the CPU reference, and shader values at chosen points (`exposure`, `gobo`, `light-blend`, `projection`, `sealed`, `shader-stacks`, `spot-shader`, and the pixel rows of `soft-pixi` and `volume-pixi`). These run the real shaders; the stand-in is a setting or a cut-down copy of Foundry's fragment, and one spec per patch confirms Foundry's own shader takes it.
+
+**Replacement order.** One suite at a time: write the spec, run it in Foundry, delete the stand-in suite, list what the spec leaves out.
+
+| Stand-in suite | Tests | State |
+|---|---|---|
+| `directional-mock` | 55 | Done: `test/e2e/directional.spec.js` (7 tests) and `light-types.spec.js`. Left out: a drag copy's first frame, the wheel over a hovered light, the animated projection's figures. |
+| `spot-mock-cases` (3 variants; two model shader sourcing Foundry 14 does not use) | 90 × 3 | Next |
+| `follow`, `live` (the second needs a player's page) | 33 | |
+| `bounce-mock` | 60 | |
+| `light-config`, `sheet-markup` (a hand-written light sheet) | 89 | |
+| `light-readers-cases` (2 variants) | 71 × 2 | The values each effect reads move to specs; the call trace has no equivalent in Foundry and goes. |
+| `entry-cases` (4 variants) | 45 × 4 | `on`, `off` and `libwrapper` move to specs on `api.status()` and the settings; `broken` stays. |
+| `presets`, `presets-read`, `migration` (world run) | 40 | Old flags are planted in a scene for the migration. |
+| The interplay rows of `soft-pixi` and `volume-pixi` | about 170 | |
+| The seam stubs that a real scene serves as well: `brightness-off`, `drop-source`, `field-defaults`, `host-lights`, `host-occluders`, `occluders`, `soft-heights`, `light-events`, `motion`, `interaction`, `lifetime`, `spot-target-dark` | about 180 | The rows that are maths on plain data stay as they are. |
