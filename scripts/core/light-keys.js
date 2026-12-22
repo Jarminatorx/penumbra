@@ -11,6 +11,8 @@
  * Shift + WASD stays core's (turning to face).
  */
 
+import { normalAltitude } from "./flag-schema.js";
+
 const ROTATE_STEP = 5, ROTATE_STEP_ALT = 15, ALTITUDE_STEP_ALT = 15;
 export const ALTITUDE_STEP = 5, FLUSH_MS = 80;
 
@@ -34,10 +36,10 @@ export function stepPoint(from, dir, { mode, size, alt, snap }) {
   return { x: q.x, y: q.y };
 }
 
-/** A directional light for one press: { rotation, altitude } (rotation 0–360; altitude 1–90). */
+/** A directional light for one press: { rotation, altitude } (rotation 0–360; altitude within its limits). */
 export function stepDirectional(from, dir, alt = false) {
   const r = ((Number(from.rotation) || 0) + dir[0] * (alt ? ROTATE_STEP_ALT : ROTATE_STEP)) % 360;
-  const a = Math.min(90, Math.max(1, (Number(from.altitude) || 45) - dir[1] * (alt ? ALTITUDE_STEP_ALT : ALTITUDE_STEP)));
+  const a = normalAltitude(normalAltitude(from.altitude) - dir[1] * (alt ? ALTITUDE_STEP_ALT : ALTITUDE_STEP));
   return { rotation: (r + 360) % 360, altitude: a };
 }
 

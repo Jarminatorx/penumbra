@@ -428,7 +428,7 @@ describe("convert", () => {
   });
 });
 
-describe("Q / E: altitude in 5° steps, 1–90", () => {
+describe("Q / E: altitude in 5° steps, 1–89", () => {
   let a0;
   test("nudgeAltitude handles a directional light", () => {
     a0 = doc.flags.penumbra.directional.altitude;
@@ -438,10 +438,10 @@ describe("Q / E: altitude in 5° steps, 1–90", () => {
     await tick();
     expect(doc.flags.penumbra.directional.altitude).toBe(a0 + 5);
   });
-  test("altitude stops at 90°", async () => {
+  test("altitude stops at 89°", async () => {
     for (let i = 0; i < 30; i++) dir.nudgeAltitude([doc], 5);
     await tick();
-    expect(doc.flags.penumbra.directional.altitude).toBe(90);
+    expect(doc.flags.penumbra.directional.altitude).toBe(89);
   });
   test("nudgeAltitude ignores ordinary lights", () => {
     expect(dir.nudgeAltitude([{ flags: {} }], 5)).toBe(false);

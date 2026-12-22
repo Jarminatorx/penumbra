@@ -6,16 +6,18 @@ function deepFreeze(value) {
   return Object.freeze(value);
 }
 
-// Brightness 0–5, density 0–3, scale 0.1–8, drift 0–10. Density is the count and scale the size.
+// Density is the count and scale the size.
 const VOLUME_ELEMENTS = {
   rays: { brightness: 1, density: 0.5, scale: 1, drift: 1 },
   motes: { brightness: 0.8, density: 0.5, scale: 1, drift: 1 },
   mist: { brightness: 0.7, density: 0.5, scale: 1, drift: 1 }
 };
 
+const ELEMENT_LIMITS = { brightness: [0, 5], density: [0, 3], scale: [0.1, 8], drift: [0, 10] };
+
 /**
- * Every key under flags.penumbra: its name, the standalone module that held it before the merge, and the
- * defaults of the object it stores.
+ * Every key under flags.penumbra: its name, the standalone module that held it before the merge, the defaults of
+ * the object it stores, and the `[lowest, highest]` a reader holds a number to and a slider offers.
  */
 export const FLAGS = deepFreeze({
   shadows: { key: "shadows", legacy: { id: LEGACY_IDS.softShadows, key: "shadows" } },
@@ -36,13 +38,15 @@ export const FLAGS = deepFreeze({
   directional: {
     key: "directional",
     defaults: {
-      altitude: 45,          // degrees above the horizon (1–90)
+      altitude: 45,          // degrees above the horizon
       orbit: "off",          // "off" | "realtime" | "worldtime"
       speed: 6,              // degrees per real minute (realtime)
       dayLength: 24,         // world-time hours per full turn (worldtime)
       epoch: 0,              // realtime: Date.now() when the Rotation was saved
       worldEpoch: 0          // worldtime: game.time.worldTime when the Rotation was saved
-    }
+    },
+    // 90° would cast no shadow at all, and tan 90° is infinite.
+    limits: { altitude: [1, 89] }
   },
   directionalKept: { key: "directionalKept" },
   volumes: {
@@ -50,13 +54,17 @@ export const FLAGS = deepFreeze({
     legacy: { id: LEGACY_IDS.volumes, key: "volume" },
     defaults: {
       enabled: null,          // null = the world default (setting defaultOn)
-      brightness: 1,          // overall, 0–3
+      brightness: 1,
       falloff: "quadratic",   // a key of FALLOFF in volume-geometry.js
       distance: null,         // scene units; null = auto (point: its radius; spotlight: twice the beam)
       sourceBlur: 0.5,        // grid units: rays soften to an even glow within this radius of the light
       sourceGlow: 0.5,        // a soft hot spot at the light (0 = off)
       fan: 2,                 // directional: degrees the rays spread across the scene (0 = parallel)
       ...VOLUME_ELEMENTS
+    },
+    limits: {
+      brightness: [0, 5], sourceBlur: [0, 10], sourceGlow: [0, 5], fan: [0, 30],
+      rays: ELEMENT_LIMITS, motes: ELEMENT_LIMITS, mist: { ...ELEMENT_LIMITS, scale: [0.02, 8] }
     }
   },
   volumesLook: { key: "volumesLook" },
@@ -85,3 +93,13 @@ export const FLAGS = deepFreeze({
   pulseBefore: { key: "pulseBefore" },
   sun: { key: "sun" }
 });
+
+const stored = value => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value));
+
+/** A stored number within `[lowest, highest]`, or `fallback` where none is stored. */
+export function within(value, [lowest, highest], fallback) {
+  return stored(value) ? Math.min(highest, Math.max(lowest, Number(value))) : fallback;
+}
+
+/** A directional light's altitude in degrees above the horizon: the default where none is stored. */
+export const normalAltitude = value => within(value, FLAGS.directional.limits.altitude, FLAGS.directional.defaults.altitude);

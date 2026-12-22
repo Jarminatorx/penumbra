@@ -212,7 +212,7 @@
   "PENUMBRA.Directional.Tools.Add": "Add directional light",
   "PENUMBRA.Directional.Error": "Penumbra couldn't create the directional light. See the console (F12).",
   "PENUMBRA.Directional.Altitude": "Altitude",
-  "PENUMBRA.Directional.AltitudeHint": "Height of the light above the horizon: 90° = straight down (high noon), low = long shadows. A wall with a Wall Profile top casts a shadow height ÷ tan(altitude) long (with Soft Shadows on for this light). Walls without a top always cast full shadows.",
+  "PENUMBRA.Directional.AltitudeHint": "Height of the light above the horizon: 89° = almost straight down (high noon), low = long shadows. A wall with a Wall Profile top casts a shadow height ÷ tan(altitude) long (with Soft Shadows on for this light). Walls without a top always cast full shadows.",
   "PENUMBRA.Directional.Orbit": "Orbit",
   "PENUMBRA.Directional.OrbitHint": "Turn the light over time, from its Rotation when saved. Every client follows its own clock; nothing is written while it turns.",
   "PENUMBRA.Directional.OrbitOff": "Off (fixed)",

@@ -45,7 +45,7 @@ import { typeState, descriptorOf, describeLight } from "../../descriptor.js";
 import { maskService } from "../../mask-service.js";
 import { goboValues, directionalGoboFrame } from "../../gobo.js";
 import { parallelLitPolygon } from "../../../core/directional-geometry.js";
-import { FLAGS } from "../../../core/flag-schema.js";
+import { FLAGS, normalAltitude } from "../../../core/flag-schema.js";
 import { defineFeature, isRunning } from "../../../host/feature.js";
 import { flagChanged, flagData, flagField, incomingFlag, readFlag, setIncomingFlag } from "../../../host/flags.js";
 import { MODULE_ID } from "../../../core/ids.js";
@@ -72,8 +72,6 @@ const DEFAULTS = FLAGS.directional.defaults;
 
 /** How far away the soft-shadow bulb sits, in scene diagonals (far enough that shadows don't visibly fan). */
 const BULB_DISTANCE = 100;
-/** Steepest altitude used for shadows (tan 90° is infinite). */
-const MAX_ALTITUDE = 89;
 
 let debug = false;
 const { log } = makeLogger("directional", () => debug);
@@ -281,7 +279,7 @@ function directionalSourceData(light, data) {
   const { x, y } = lightPosition(toLight, 1);
   const radius = coverRadius(x, y);
   return {
-    state: { rotation, toLight, altitude: Number(f.altitude) || DEFAULTS.altitude },
+    state: { rotation, toLight, altitude: normalAltitude(f.altitude) },
     // Bright to the full radius with no falloff: uniform light over the scene.
     data: { ...data, x, y, bright: radius, dim: radius, attenuation: 0, angle: 360, rotation: 0, walls: true }
   };
@@ -312,7 +310,7 @@ const DIRECTIONAL_TYPE = {
     const D = BULB_DISTANCE * diag;
     const t = dir.toLight * Math.PI / 180;
     const cx = r.x + r.width / 2, cy = r.y + r.height / 2;
-    const alt = Math.min(MAX_ALTITUDE, Math.max(1, Number(dir.altitude) || DEFAULTS.altitude));
+    const alt = dir.altitude;
     const floor = levelBase(source);
     const size = Math.min(20, Math.max(0, Number(cfg.size) || 0));
     return {
@@ -414,7 +412,7 @@ function init() {
 /* -------------------------------------------- */
 
 /**
- * Q / E on directional lights: altitude down / up by `step` degrees (1–90).
+ * Q / E on directional lights: altitude down / up by `step` degrees.
  * Returns true if any selected light was a directional light.
  */
 export function nudgeAltitude(docs, step) {
@@ -422,7 +420,7 @@ export function nudgeAltitude(docs, step) {
   if (!dirs.length) return false;
   const updates = dirs.map(d => ({
     _id: d.id,
-    [flagField(FLAGS.directional, "altitude")]: Math.min(90, Math.max(1, Math.round((Number(dirFlags(d)?.altitude) || DEFAULTS.altitude) + step)))
+    [flagField(FLAGS.directional, "altitude")]: normalAltitude(Math.round(altitudeOf(d) + step))
   }));
   canvas.scene.updateEmbeddedDocuments("AmbientLight", updates).catch(err => reportError("directional | couldn't save the new altitude", err));
   return true;
@@ -462,10 +460,7 @@ function directionalLights() {
 }
 
 
-/** Altitude, 0–90°. */
-function altitudeOf(doc) {
-  return Math.min(90, Math.max(0, Number(dirFlags(doc)?.altitude) || 0));
-}
+const altitudeOf = doc => normalAltitude(dirFlags(doc)?.altitude);
 const altitudeText = doc => `${Math.round(altitudeOf(doc))}°`;
 
 /**

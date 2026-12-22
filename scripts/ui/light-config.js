@@ -44,7 +44,7 @@ import { errorOnce, reportError } from "../core/report.js";
 import { markInteracting, lookOnlyChange } from "../host/interaction.js";
 import { lightType, typeInForce, lightLabels, visualized, setVisualized } from "../host/lights.js";
 import { wrapPath } from "../host/wrap.js";
-import { FLAGS } from "../core/flag-schema.js";
+import { FLAGS, normalAltitude } from "../core/flag-schema.js";
 import { defineFeature, isRunning } from "../host/feature.js";
 import { flagField, flagPrefix, readFlag } from "../host/flags.js";
 import * as softShadows from "../effects/soft-shadows/index.js";
@@ -1038,7 +1038,7 @@ export function lightMover() {
     active: () => !!(game.user?.isGM && canvas?.ready && canvas.lighting?.active),
     controlled: () => (canvas.lighting?.controlled ?? []).map(l => l.document),
     isDirectional: d => effectiveType(d) === "directional",
-    altitudeOf: d => Number(readFlag(d, FLAGS.directional)?.altitude) || FLAGS.directional.defaults.altitude,
+    altitudeOf: d => normalAltitude(readFlag(d, FLAGS.directional)?.altitude),
     rotationOf: d => {
       try { return directional.currentRotation(d); }
       catch (err) { errorOnce("light-config.rotation", "a directional light's turn couldn't be read; keys turn it from its saved rotation", err); return Number(d.rotation) || 0; }

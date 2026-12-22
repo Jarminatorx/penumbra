@@ -48,7 +48,7 @@ import { errorOnce, reportError } from "../core/report.js";
 import { applyFilterLevel } from "../host/brightness.js";
 import { typeInForce } from "../host/lights.js";
 import { maskService } from "./mask-service.js";
-import { FLAGS } from "../core/flag-schema.js";
+import { FLAGS, normalAltitude } from "../core/flag-schema.js";
 import { defineFeature } from "../host/feature.js";
 import { flagChanged, readFlag } from "../host/flags.js";
 import { projMap, setGoboUniforms } from "./projection.js";
@@ -653,7 +653,7 @@ export function directionalGoboFrame(doc, dir) {
   const cfg = goboConfig(doc);
   const g = gridSize(), r = canvas?.dimensions?.sceneRect ?? { x: 0, y: 0, width: 0, height: 0 };
   const t = (Number(dir?.toLight) || 0) * Math.PI / 180;
-  const alt = Math.min(90, Math.max(1, Number(dir?.altitude) || 45)) * Math.PI / 180;
+  const alt = normalAltitude(dir?.altitude) * Math.PI / 180;
   const stretch = Math.min(3, 1 / Math.sin(alt));
   // One grid square, by Fit and Scale X / Y (0.50.26: Scale X / Y = the old Size in squares).
   const h = cfg ? fittedHalves(g / 2, g / 2, cfg, imageAspect(cfg)) : { a: GOBO_DEFAULTS.scale * g / 2, b: GOBO_DEFAULTS.scale * g / 2 };

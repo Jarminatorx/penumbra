@@ -116,3 +116,15 @@ describe('schema', () => {
     expect(Object.isFrozen(FLAGS.volumes.defaults.rays)).toBe(true);
   });
 });
+
+describe("limits", () => {
+  test("a stored number is held within its limits; nothing stored gives the fallback", async () => {
+    const { within } = await import("../../scripts/core/flag-schema.js");
+    expect([within(7, [0, 5], 1), within(-2, [0, 5], 1), within("2.5", [0, 5], 1), within(0, [0, 5], 1)]).toEqual([5, 0, 2.5, 0]);
+    expect([within(undefined, [0, 5], 1), within(null, [0, 5], 1), within("", [0, 5], 1), within("high", [0, 5], 1)]).toEqual([1, 1, 1, 1]);
+  });
+  test("a directional light's altitude: 45 where none is stored, 1 to 89 otherwise", async () => {
+    const { normalAltitude } = await import("../../scripts/core/flag-schema.js");
+    expect([undefined, 0, 1, 60, 89, 90, 400].map(normalAltitude)).toEqual([45, 1, 1, 60, 89, 89, 89]);
+  });
+});

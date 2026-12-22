@@ -19,15 +19,15 @@ const colorField = (name, value) => kit.form.color(name, value, L("TintNone"));
 function elementRows(key, v, lightType) {
   const e = v[key];
   const f = k => field(`${key}.${k}`);
-  const r = k => row(L(`Rows.${key}.${k}`), L(`RowHints.${key}.${k}`), slider(f(k), e[k], ...(SLIDERS[`${key}.${k}`] ?? SLIDERS[k])));
+  const r = k => row(L(`Rows.${key}.${k}`), L(`RowHints.${key}.${k}`), slider(f(k), e[k], ...LIMITS[key][k], STEPS[`${key}.${k}`] ?? 0.05));
   const tint = row(L(`Rows.${key}.tint`), L("TintHint"), colorField(f("tint"), e.tint));
   const fan = key === "rays" ? row(L("Rows.rays.fan"), lightType === "directional" ? L("FanHint") : L("FanOnlyDirectional"),
-    slider(field("fan"), v.fan, 0, 30, 0.5), lightType === "directional" ? "" : "pv-na") : "";
+    slider(field("fan"), v.fan, ...LIMITS.fan, 0.5), lightType === "directional" ? "" : "pv-na") : "";
   return `<div class="pv-group pv-body" data-element="${key}">${r("brightness")}${tint}${r("density")}${r("scale")}${r("drift")}${fan}</div>`;
 }
 
-/** Slider ranges [min, max, step] per element setting. */
-const SLIDERS = { brightness: [0, 5, 0.05], density: [0, 3, 0.05], scale: [0.1, 8, 0.05], drift: [0, 10, 0.05], "mist.scale": [0.02, 8, 0.01] };
+const LIMITS = FLAGS.volumes.limits;
+const STEPS = { "mist.scale": 0.01 };
 
 /** The tab's content. */
 function buildTab(doc, group) {
@@ -56,12 +56,12 @@ function buildTab(doc, group) {
       </div>
     </div>
     <div class="pv-group pv-body">
-      ${row(L("Brightness"), L("BrightnessHint"), slider(field("brightness"), v.brightness, 0, 5, 0.05))}
+      ${row(L("Brightness"), L("BrightnessHint"), slider(field("brightness"), v.brightness, ...LIMITS.brightness, 0.05))}
       ${row(L("Falloff"), falloffHint, `<select name="${field("falloff")}">${falloffs}</select>`, na)}
       ${row(L("Distance"), directional ? L("FalloffDirectional") : L("DistanceHint"),
         `<input type="number" name="${field("distance")}" value="${v.distance ?? ""}" min="0" step="any" placeholder="${L("Auto")}"><span class="units">${units}</span>`, na)}
-      ${row(L("SourceBlur"), directional ? L("NoSource") : L("SourceBlurHint"), slider(field("sourceBlur"), v.sourceBlur, 0, 10, 0.05), na)}
-      ${row(L("SourceGlow"), directional ? L("NoSource") : L("SourceGlowHint"), slider(field("sourceGlow"), v.sourceGlow, 0, 5, 0.05), na)}
+      ${row(L("SourceBlur"), directional ? L("NoSource") : L("SourceBlurHint"), slider(field("sourceBlur"), v.sourceBlur, ...LIMITS.sourceBlur, 0.05), na)}
+      ${row(L("SourceGlow"), directional ? L("NoSource") : L("SourceGlowHint"), slider(field("sourceGlow"), v.sourceGlow, ...LIMITS.sourceGlow, 0.05), na)}
     </div>
     ${elementRows("rays", v, lightType)}
     ${elementRows("motes", v, lightType)}

@@ -1,4 +1,4 @@
-import { FLAGS } from "../../core/flag-schema.js";
+import { FLAGS, normalAltitude } from "../../core/flag-schema.js";
 import { flagField } from "../../host/flags.js";
 import { dirFlags } from "../../light/types/directional/index.js";
 
@@ -24,7 +24,7 @@ export function buildSheetSection(doc, ui) {
     <input type="hidden" name="${name("epoch")}" value="${Number(f.epoch) || 0}">
     <input type="hidden" name="${name("worldEpoch")}" value="${Number(f.worldEpoch) || 0}">
     <div class="pn-grid">
-      ${ui.row(L("Altitude"), L("AltitudeHint"), ui.range(name("altitude"), f.altitude, 1, 90, 1, "°"))}
+      ${ui.row(L("Altitude"), L("AltitudeHint"), ui.range(name("altitude"), normalAltitude(f.altitude), ...FLAGS.directional.limits.altitude, 1, "°"))}
       ${ui.row(L("Orbit"), L("OrbitHint"), ui.select(name("orbit"), f.orbit, [["off", L("OrbitOff")], ["realtime", L("OrbitRealtime")], ["worldtime", L("OrbitWorldtime")]]))}
       ${ui.row(L("Speed"), L("SpeedHint"), ui.number(name("speed"), f.speed, { step: 0.1, unit: L("SpeedUnit") }), { cls: "pn-orbit-realtime" })}
       ${ui.row(L("DayLength"), L("DayLengthHint"), ui.number(name("dayLength"), f.dayLength, { min: 0.01, step: 0.01, unit: L("DayLengthUnit") }), { cls: "pn-orbit-worldtime" })}

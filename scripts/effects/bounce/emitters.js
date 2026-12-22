@@ -13,6 +13,7 @@ import { lightWalls } from "./areas.js";
 import { bounceFlags, typeBounces } from "./config.js";
 import { waitForWalls } from "./scheduling.js";
 import { errorOnce } from "../../core/report.js";
+import { normalAltitude } from "../../core/flag-schema.js";
 
 export function colorOf(doc) {
   const c = doc?.config?.color ?? doc?.light?.color;
@@ -101,7 +102,7 @@ export function directionalLit(e, { stale = false } = {}) {
   const floorElev = levelBottom();
   // A Limited wall stops a directional light's bounce like any wall: parallelLitPolygon is not told of it.
   const segs = lightWalls().filter(s => !shinesThrough(s.edge, { toward: dir.toLight })).map(s => ({ ...s, limited: false }));
-  const altitude = Number(dir.altitude) || 45;
+  const altitude = normalAltitude(dir.altitude);
   let h = 0;
   for (const s of segs) h = (h * 31 + s.ax * 7 + s.ay * 13 + s.bx * 17 + s.by * 19 + (Number.isFinite(s.bottom) ? s.bottom : -1) * 23 + (Number.isFinite(s.top) ? s.top : -2) * 29) % 1e9;
   const key = `${dir.toLight}|${altitude}|${floorElev}|${segs.length}|${h}`;

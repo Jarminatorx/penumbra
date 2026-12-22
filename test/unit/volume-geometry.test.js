@@ -19,7 +19,8 @@ test("normalize: defaults, clamping, defaultOn", () => {
   expect(v.brightness).toBe(5);
   expect(v.falloff).toBe("quadratic");
   expect(v.distance).toBe(null);
-  expect(v.rays).toStrictEqual({ brightness: 5, density: 2, scale: 0.02, drift: 10, tint: null });
+  expect(v.rays).toStrictEqual({ brightness: 5, density: 2, scale: 0.1, drift: 10, tint: null });
+  expect(normalizeVolume({ mist: { scale: 0 } }).mist.scale).toBe(0.02);
   expect(normalizeVolume({ rays: { density: 9, scale: 99 } }).rays.density).toBe(3);
   expect(normalizeVolume({ rays: { density: 9, scale: 99 } }).rays.scale).toBe(8);
   expect(d.sourceBlur).toBe(0.5);

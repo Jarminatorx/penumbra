@@ -52,7 +52,7 @@ const seconds = (m, now) => (now - num(m.epoch, 0)) / 1000;
 
 /** Scan: the beam's turn (radians) at time `now` (ms): ±arc/2, resting a moment at each end. */
 export function scanAngle(m, now = Date.now()) {
-  const arc = Math.abs(num(m.arc, 90)), speed = Math.abs(num(m.speed, 30));
+  const arc = Math.abs(num(m.arc, MOTION_DEFAULTS.scan.arc)), speed = Math.abs(num(m.speed, MOTION_DEFAULTS.scan.speed));
   if (!(arc > 0) || !(speed > 0)) return 0;
   const period = 2 * arc / speed;
   const s = Math.sin(2 * Math.PI * seconds(m, now) / period);
@@ -61,7 +61,7 @@ export function scanAngle(m, now = Date.now()) {
 
 /** Search: the aim's offset (px) from its target at time `now`: smooth, never repeating exactly. */
 export function searchOffset(m, now = Date.now(), grid = 100) {
-  const r = num(m.radius, 2) * grid, w = 2 * Math.PI * num(m.speed, 0.15), t = seconds(m, now);
+  const r = num(m.radius, MOTION_DEFAULTS.search.radius) * grid, w = 2 * Math.PI * num(m.speed, MOTION_DEFAULTS.search.speed), t = seconds(m, now);
   return {
     x: r * (0.62 * Math.sin(w * t + 0.3) + 0.38 * Math.sin(w * 2.31 * t + 1.7)),
     y: r * (0.62 * Math.sin(w * 1.37 * t + 2.1) + 0.38 * Math.sin(w * 2.93 * t + 0.4))
@@ -79,24 +79,24 @@ export function metresPerUnit(units = globalThis.canvas?.scene?.grid?.units) {
 
 /** Pendulum: period (s) of a rope `length` scene units long (2π √(L / g)). */
 export function pendulumPeriod(length, mPerUnit = metresPerUnit()) {
-  return 2 * Math.PI * Math.sqrt(Math.max(0.05, num(length, 5) * mPerUnit) / 9.81);
+  return 2 * Math.PI * Math.sqrt(Math.max(0.05, num(length, MOTION_DEFAULTS.pendulum.length) * mPerUnit) / 9.81);
 }
 
 /** Pendulum: the lamp's offset (px) at time `now`. */
 export function pendulumOffset(m, now = Date.now(), pxPerSceneUnit = 20, mPerUnit = metresPerUnit()) {
-  const L = Math.max(0, num(m.length, 5)) * pxPerSceneUnit;
-  const amp = num(m.swing, 15) * Math.PI / 180;
+  const L = Math.max(0, num(m.length, MOTION_DEFAULTS.pendulum.length)) * pxPerSceneUnit;
+  const amp = num(m.swing, MOTION_DEFAULTS.pendulum.swing) * Math.PI / 180;
   const ph = 2 * Math.PI * seconds(m, now) / pendulumPeriod(m.length, mPerUnit);
   const along = L * Math.sin(amp * Math.sin(ph));
-  const across = L * Math.sin(amp * Math.min(1, Math.max(0, num(m.ellipse, 0))) * Math.cos(ph));
-  const d = num(m.direction, 0) * Math.PI / 180, c = Math.cos(d), s = Math.sin(d);
+  const across = L * Math.sin(amp * Math.min(1, Math.max(0, num(m.ellipse, MOTION_DEFAULTS.pendulum.ellipse))) * Math.cos(ph));
+  const d = num(m.direction, MOTION_DEFAULTS.pendulum.direction) * Math.PI / 180, c = Math.cos(d), s = Math.sin(d);
   return { x: along * c - across * s, y: along * s + across * c };
 }
 
 /** Breathe: { bulb, glow } multipliers at time `now` (1 = unchanged). */
 export function breatheScales(m, now = Date.now()) {
-  const depth = Math.min(1, Math.max(0, num(m.depth, 0.4)));
-  const period = Math.max(0.2, num(m.period, 3));
+  const depth = Math.min(1, Math.max(0, num(m.depth, MOTION_DEFAULTS.breathe.depth)));
+  const period = Math.max(0.2, num(m.period, MOTION_DEFAULTS.breathe.period));
   const w = Math.sin(2 * Math.PI * seconds(m, now) / period);   // −1 … 1
   return { bulb: Math.max(0.05, 1 + depth * w), glow: Math.max(0, 1 + 0.8 * depth * w) };
 }

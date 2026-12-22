@@ -13,7 +13,7 @@
  *                area, rect = the scene.
  */
 
-import { FLAGS } from "./flag-schema.js";
+import { FLAGS, within } from "./flag-schema.js";
 import { convexHull, pairs, segDistance } from "./polygon.js";
 
 /** The three kinds of particle, in the order they appear on the sheet. */
@@ -23,8 +23,7 @@ export const ELEMENTS = ["rays", "motes", "mist"];
 export const FALLOFF = { constant: 0, linear: 1, smooth: 2, quadratic: 3, inverse: 4, inverseSquare: 5 };
 
 const DEFAULTS = FLAGS.volumes.defaults;
-
-const LIMITS = { brightness: [0, 5], density: [0, 3], scale: [0.02, 8], drift: [0, 10] };
+const LIMITS = FLAGS.volumes.limits;
 
 /** "#rrggbb" (any case, with or without #, 3 or 6 digits) or null. */
 export function normalizeTint(v) {
@@ -56,12 +55,12 @@ export function normalizeVolume(flags, defaultOn = false) {
   const f = flags && typeof flags === "object" ? flags : {};
   const out = {
     enabled: typeof f.enabled === "boolean" ? f.enabled : !!defaultOn,
-    brightness: clamp(num(f.brightness, DEFAULTS.brightness), 0, 5),
+    brightness: within(f.brightness, LIMITS.brightness, DEFAULTS.brightness),
     falloff: f.falloff in FALLOFF ? f.falloff : DEFAULTS.falloff,
     distance: num(f.distance, null) > 0 ? num(f.distance, null) : null,
-    sourceBlur: clamp(num(f.sourceBlur, DEFAULTS.sourceBlur), 0, 10),
-    sourceGlow: clamp(num(f.sourceGlow, DEFAULTS.sourceGlow), 0, 5),
-    fan: clamp(num(f.fan, DEFAULTS.fan), 0, 30)
+    sourceBlur: within(f.sourceBlur, LIMITS.sourceBlur, DEFAULTS.sourceBlur),
+    sourceGlow: within(f.sourceGlow, LIMITS.sourceGlow, DEFAULTS.sourceGlow),
+    fan: within(f.fan, LIMITS.fan, DEFAULTS.fan)
   };
   for (const key of ELEMENTS) {
     const raw = f[key];
@@ -74,7 +73,7 @@ export function normalizeVolume(flags, defaultOn = false) {
       scale: num(e.scale, num(f.scale, d.scale)),
       drift: num(e.drift, num(f.speed, d.drift))
     };
-    for (const [k, [lo, hi]] of Object.entries(LIMITS)) el[k] = clamp(el[k], lo, hi);
+    for (const [k, [lo, hi]] of Object.entries(LIMITS[key])) el[k] = clamp(el[k], lo, hi);
     el.tint = legacy ? null : normalizeTint(e.tint);
     out[key] = el;
   }

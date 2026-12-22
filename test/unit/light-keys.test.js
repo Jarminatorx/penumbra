@@ -34,13 +34,13 @@ describe('stepPoint', () => {
   });
 });
 
-test('a directional light: left / right turn it (wrapping), up / down its altitude (1–90; Alt bigger)', () => {
+test('a directional light: left / right turn it (wrapping), up / down its altitude (1–89; Alt bigger)', () => {
   const r = stepDirectional({ rotation: 2, altitude: 45 }, [-1, 0]);
   const u = stepDirectional({ rotation: 90, altitude: 88 }, [0, -1], true);
   const dn = stepDirectional({ rotation: 90, altitude: 3 }, [0, 1]);
   expect(r.rotation).toBe(357);
   expect(r.altitude).toBe(45);
-  expect(u.altitude).toBe(90);
+  expect(u.altitude).toBe(89);
   expect(u.rotation).toBe(90);
   expect(dn.altitude).toBe(1);
 });
