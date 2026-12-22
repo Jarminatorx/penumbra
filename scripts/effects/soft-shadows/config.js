@@ -1,63 +1,22 @@
-import { MODULE_ID } from "../../core/ids.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { readFlag } from "../../host/flags.js";
 import { typeInForce, sourceRadius, lightSources } from "../../host/lights.js";
-import { later } from "../../host/schedule.js";
+import { later, nextFrame } from "../../host/schedule.js";
 import { describeLight } from "../../light/descriptor.js";
 import { scalesFor } from "../../light/motion.js";
 import { S } from "./state.js";
+import { previewedSetting } from "../../host/settings.js";
 
-/** Unsaved values from the open settings window (live preview), by full key. */
-export const preview = new Map();
-
-/** A setting's value (short key, e.g. "lightSize"), the live preview winning over the saved value. */
-export function setting(key) {
-  const full = S(key);
-  return preview.has(full) ? preview.get(full) : game.settings.get(MODULE_ID, full);
-}
+/** A setting's value (short key, e.g. "lightSize"), the settings window's unsaved one first. */
+export const setting = key => previewedSetting(S(key));
 
 export const reinit = () => {
   if (canvas?.ready) canvas.perception.update({ initializeLighting: true });
 };
 
-/*
- * While the settings window is open, changing one of our fields applies it at
- * once (at most once per frame). Save keeps it (Foundry's onChange runs as
- * usual); closing without saving drops the preview and puts the saved values
- * back.
- */
-const PREVIEW_KEYS = new Set(["thisClient", "bulbSize", "directionalSize"].map(S));
-let previewScheduled = false;
-
+/** The settings window changed or dropped an unsaved value of ours: the lights are rebuilt, at most once a frame. */
 export function schedulePreviewRefresh() {
-  if (previewScheduled) return;
-  previewScheduled = true;
-  requestAnimationFrame(() => {
-    previewScheduled = false;
-    if (canvas?.ready) canvas.perception.update({ initializeLighting: true, refreshLighting: true, refreshVision: true });
-  });
-}
-
-/** Value of a settings field (range-picker, number, checkbox, select). */
-function fieldValue(el) {
-  if (el.type === "checkbox") return !!el.checked;
-  const v = el.value;
-  if (typeof v === "number") return v;
-  const n = Number(v);
-  return v !== "" && Number.isFinite(n) ? n : v;
-}
-
-export function onSettingsInput(event) {
-  const el = event.target?.closest?.("[name]");
-  const name = el?.getAttribute?.("name") ?? "";
-  if (!name.startsWith(`${MODULE_ID}.`)) return;
-  const key = name.slice(MODULE_ID.length + 1);
-  if (!PREVIEW_KEYS.has(key)) return;
-  let value = fieldValue(el);
-  if (key === S("bulbSize") || key === S("directionalSize")) value = Math.max(0, Number(value) || 0);
-  if (preview.get(key) === value) return;
-  preview.set(key, value);
-  schedulePreviewRefresh();
+  nextFrame("softShadows.settingsPreview", refreshLights);
 }
 
 /*
@@ -72,7 +31,20 @@ export function onSettingsInput(event) {
  */
 
 /** Unsaved values from an open light / token sheet (live preview), by document uuid. */
-export const sheetPreview = new Map();
+const sheetPreview = new Map();
+
+/** A sheet's unsaved values show on its light, unless its Preview switch is off. */
+export function previewSheet(doc, values) {
+  if (previewOff.has(doc.uuid)) return;
+  sheetPreview.set(doc.uuid, values);
+  refreshLights();
+}
+
+/** A sheet closed: the saved values show again. */
+export function sheetClosed(doc) {
+  previewOff.delete(doc.uuid);
+  if (sheetPreview.delete(doc.uuid)) refreshLights();
+}
 
 export function lightDocument(source) {
   const doc = source?.object?.document;
@@ -131,7 +103,7 @@ export function lightConfig(source, { still = false } = {}) {
 }
 
 /** Sheets whose Preview switch is off (ui/light-sheet/session.js): no live preview from them. */
-export const previewOff = new Set();
+const previewOff = new Set();
 
 /** The light sheet's Preview switch: off drops this sheet's live preview (the saved values show). */
 export function setSheetPreview(doc, on) {
@@ -141,7 +113,7 @@ export function setSheetPreview(doc, on) {
   refreshLights();
 }
 
-export function refreshLights() {
+function refreshLights() {
   if (canvas?.ready) canvas.perception.update({ initializeLighting: true, refreshLighting: true, refreshVision: true });
 }
 

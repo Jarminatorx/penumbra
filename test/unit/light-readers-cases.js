@@ -395,6 +395,7 @@ export function lightReaderTests(mode = "on") {
         lights.point.initializeLightSource();
         const st = soft._test.stateOf(sources.point), throttled = st.detectShape, heights = st.heights;
         vi.advanceTimersByTime(150);
+        tickers.canvas.frame();
         expect(st.detectShape).not.toBe(throttled);
         let asked = 0;
         Object.defineProperty(st, "heights", { configurable: true, get: () => { asked++; return heights; } });
@@ -404,6 +405,7 @@ export function lightReaderTests(mode = "on") {
       } finally {
         delete flags.bulb;
         vi.advanceTimersByTime(150);
+        tickers.canvas.frame();
         vi.useRealTimers();
         lights.point.initializeLightSource();
       }

@@ -1,7 +1,7 @@
 import { FLAGS } from "../../core/flag-schema.js";
 import { flagField } from "../../host/flags.js";
 import { typeInForce } from "../../host/lights.js";
-import { setting, storedFlags, tintOf, sheetPreview, previewOff, refreshLights } from "../../effects/soft-shadows/config.js";
+import { setting, storedFlags, tintOf, previewSheet } from "../../effects/soft-shadows/config.js";
 import { kit } from "../panel.js";
 import { reportError } from "../../core/report.js";
 
@@ -43,9 +43,7 @@ export function buildSheetSection(doc, ui) {
   };
   const onEdit = () => {
     sync();
-    if (previewOff.has(doc.uuid)) return;   // the sheet's Preview is off: show the saved values
-    sheetPreview.set(doc.uuid, readSheet(fieldset, tintRow));
-    refreshLights();
+    previewSheet(doc, readSheet(fieldset, tintRow));
   };
   // The Shadow Tint field: the light sheet moves it to Light Appearance (0.52.2), so it's watched where it is.
   const tintRow = fieldset.querySelector(`[name="${flagField(FLAGS.shadows, "tint")}"]`);

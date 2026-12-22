@@ -1,7 +1,11 @@
 import { edgesMovedAt } from "../../host/edge-clock.js";
 import { quality } from "../../host/quality.js";
 import { later } from "../../host/schedule.js";
-import { FEATURE, simpleState } from "./state.js";
+import { worldGet } from "./config.js";
+import { resetSimple } from "./draw.js";
+import { rebuildSimple } from "./plan.js";
+import { FEATURE } from "./state.js";
+import { errorOnce } from "../../core/report.js";
 import { isRunning } from "../../host/feature.js";
 
 /**
@@ -13,11 +17,18 @@ import { isRunning } from "../../host/feature.js";
 export const throttle = () => quality().bounceMs;
 export const orbitThrottle = () => quality().orbitBounceMs;
 
-// index.js hands over the plan: it sits above the emitters, which ask here to wait for walls.
-let plan = null;
-export function setPlanner(fn) { plan = fn; }
+/** `instant`: the plan that waits shows at once, with no glide. */
+export const state = { timer: null, timerGap: 0, last: 0, movingUntil: 0, settleTimer: null, instant: false };
 
-export const state = { timer: null, timerGap: 0, last: 0, movingUntil: 0, settleTimer: null };
+function plan() {
+  const instant = state.instant;
+  state.instant = false;
+  if (!canvas?.ready || !canvas.lighting) return;
+  // Switched off (live once started: no reload).
+  if (worldGet("enabled") === false) { resetSimple(); return; }
+  try { rebuildSimple({ instant, wallsBusy: wallsBusyFor() > 0, onKept: waitForWalls }); }
+  catch (err) { errorOnce("bounce.plan", `bounce | failed to plan the bounce`, err); }
+}
 
 /*
  * Walls moving, whatever moves them (a door module, animated walls, a macro,
@@ -52,14 +63,19 @@ export function waitForWalls() {
  */
 export function lookChanged() {
   if (!isRunning(FEATURE)) return false;
-  simpleState.instant = true;
-  schedule(0);
+  schedule(0, { instant: true });
   return true;
 }
 
-export function cancelPlan() {
+function cancelPlan() {
   if (state.timer) state.timer.cancel();
   state.timer = null;
+}
+
+/** Plans now, in place of any plan that waits. */
+export function planNow() {
+  cancelPlan();
+  plan();
 }
 
 export function cancelPending() {
@@ -67,10 +83,12 @@ export function cancelPending() {
   if (state.settleTimer) state.settleTimer.cancel();
   state.settleTimer = null;
   state.movingUntil = 0;
+  state.instant = false;
 }
 
-export function schedule(gap = throttle()) {
+export function schedule(gap = throttle(), { instant = false } = {}) {
   if (!isRunning(FEATURE)) return;
+  state.instant ||= instant;
   if (state.timer) {
     // A faster request wins (a light moved while an orbit step waits).
     if (gap >= state.timerGap) return;

@@ -24,7 +24,8 @@ beforeAll(async () => {
       const lightSettings = await pageImport("http://t/scripts/ui/canvas/keys.js");
       const exposure = await pageImport("http://t/scripts/effects/exposure.js");
       for (const m of [lightSettings, soft, spot, dir, bnc]) m.feature.registerSettings();
-      for (const m of [soft, exposure, spot, dir, bnc, lc]) m.feature.init(host);
+      const settings = await pageImport("http://t/scripts/host/settings.js");
+      for (const m of [settings, soft, exposure, spot, dir, bnc, lc]) m.feature.init(host);
       const out = {};
       {
         const ALC = foundry.applications.sheets.AmbientLightConfig;

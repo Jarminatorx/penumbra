@@ -8,12 +8,11 @@ import { simpleState } from "./state.js";
 
 const colorRGB = c => (Array.isArray(c?.rgb) ? c.rgb : typeof c === "number" ? [(c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255] : null);
 
-/** New targets: each lift (by its key) eases from what's shown to its new value; gone ones ease out. */
-export function setTargets(list) {
+/** New targets: each lift (by its key) eases from what's shown to its new value, or takes it at once (`now`); gone ones ease out. */
+export function setTargets(list, now) {
   simpleState.entries = list;
   const shown = simpleState.shown, keys = new Set();
   // 0.53.7: a sheet's Bounce slider shows at once (no glide: it read as a second's lag); lights and doors still glide.
-  const now = simpleState.instant; simpleState.instant = false;
   for (const e of list) {
     keys.add(e.key);
     const s = shown.get(e.key);

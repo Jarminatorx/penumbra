@@ -1082,13 +1082,12 @@ exports[`listeners, teardown and tickers > the canvas > drawn again 1`] = `
 {
   "drawn": {
     "later": [
-      "add Chain to Node",
       "add penumbra-bounce-simple to Node",
       "add Companion to Node at 1",
       "perception refreshVision",
+      "add Chain to Node",
     ],
     "now": [
-      "setTimeout 16 from effects/soft-shadows/overlays.js",
       "add Pass to Node at 0",
       "add penumbra-volumes to Node at 0",
       "Volumetrics rebuilds every light's air next frame",
@@ -1145,15 +1144,14 @@ exports[`listeners, teardown and tickers > the other light hooks > a light creat
 exports[`listeners, teardown and tickers > the other light hooks > a light deleted 1`] = `
 {
   "later": [
-    "add Chain to Node",
     "destroy penumbra-bounce-simple",
     "destroy penumbra-bounce-simple-see",
     "add penumbra-bounce-simple to Node",
     "add Companion to Node at 0",
     "perception refreshVision",
+    "add Chain to Node",
   ],
   "now": [
-    "setTimeout 16 from effects/soft-shadows/overlays.js",
     "Volumetrics looks its lights over next frame",
   ],
 }
@@ -1166,7 +1164,6 @@ exports[`listeners, teardown and tickers > the other light hooks > a light drawn
       "add Chain to Node",
     ],
     "now": [
-      "setTimeout 16 from effects/soft-shadows/overlays.js",
       "add Chain to AmbientLight",
     ],
   },
@@ -1175,7 +1172,6 @@ exports[`listeners, teardown and tickers > the other light hooks > a light drawn
       "add Chain to Node",
     ],
     "now": [
-      "setTimeout 16 from effects/soft-shadows/overlays.js",
       "add Sprite to AmbientLight",
     ],
   },
@@ -1184,7 +1180,6 @@ exports[`listeners, teardown and tickers > the other light hooks > a light drawn
       "add Chain to Node",
     ],
     "now": [
-      "setTimeout 16 from effects/soft-shadows/overlays.js",
       "add Sprite to AmbientLight",
     ],
   },
@@ -1193,7 +1188,6 @@ exports[`listeners, teardown and tickers > the other light hooks > a light drawn
       "add Chain to Node",
     ],
     "now": [
-      "setTimeout 16 from effects/soft-shadows/overlays.js",
       "add Chain to AmbientLight",
     ],
   },
@@ -1202,7 +1196,6 @@ exports[`listeners, teardown and tickers > the other light hooks > a light drawn
       "add Chain to Node",
     ],
     "now": [
-      "setTimeout 16 from effects/soft-shadows/overlays.js",
       "add Chain to AmbientLight",
     ],
   },
@@ -1216,7 +1209,6 @@ exports[`listeners, teardown and tickers > the other light hooks > a light refre
       "add Chain to Node",
     ],
     "now": [
-      "setTimeout 16 from effects/soft-shadows/overlays.js",
       "add Chain to AmbientLight",
       "Volumetrics looks its lights over next frame",
     ],
@@ -1226,7 +1218,6 @@ exports[`listeners, teardown and tickers > the other light hooks > a light refre
       "add Chain to Node",
     ],
     "now": [
-      "setTimeout 16 from effects/soft-shadows/overlays.js",
       "Volumetrics looks its lights over next frame",
     ],
   },
@@ -1235,7 +1226,6 @@ exports[`listeners, teardown and tickers > the other light hooks > a light refre
       "add Chain to Node",
     ],
     "now": [
-      "setTimeout 16 from effects/soft-shadows/overlays.js",
       "Volumetrics looks its lights over next frame",
     ],
   },
@@ -1244,7 +1234,6 @@ exports[`listeners, teardown and tickers > the other light hooks > a light refre
       "add Chain to Node",
     ],
     "now": [
-      "setTimeout 16 from effects/soft-shadows/overlays.js",
       "add Chain to AmbientLight",
       "Volumetrics looks its lights over next frame",
     ],
@@ -1254,7 +1243,6 @@ exports[`listeners, teardown and tickers > the other light hooks > a light refre
       "add Chain to Node",
     ],
     "now": [
-      "setTimeout 16 from effects/soft-shadows/overlays.js",
       "add Chain to AmbientLight",
       "Volumetrics looks its lights over next frame",
     ],
@@ -1270,7 +1258,6 @@ exports[`listeners, teardown and tickers > the other light hooks > a light selec
     ],
     "now": [
       "renderFlags directional refreshField",
-      "setTimeout 16 from effects/soft-shadows/overlays.js",
     ],
   },
   "elevated": {
@@ -1279,7 +1266,6 @@ exports[`listeners, teardown and tickers > the other light hooks > a light selec
     ],
     "now": [
       "renderFlags elevated refreshField",
-      "setTimeout 16 from effects/soft-shadows/overlays.js",
     ],
   },
   "point": {
@@ -1288,7 +1274,6 @@ exports[`listeners, teardown and tickers > the other light hooks > a light selec
     ],
     "now": [
       "renderFlags point refreshField",
-      "setTimeout 16 from effects/soft-shadows/overlays.js",
     ],
   },
   "spot": {
@@ -1297,7 +1282,6 @@ exports[`listeners, teardown and tickers > the other light hooks > a light selec
     ],
     "now": [
       "renderFlags spot refreshField",
-      "setTimeout 16 from effects/soft-shadows/overlays.js",
     ],
   },
   "target": {
@@ -1306,7 +1290,6 @@ exports[`listeners, teardown and tickers > the other light hooks > a light selec
     ],
     "now": [
       "renderFlags target refreshField",
-      "setTimeout 16 from effects/soft-shadows/overlays.js",
     ],
   },
 }
@@ -1367,16 +1350,15 @@ exports[`listeners, teardown and tickers > the other light hooks > a target's dr
   },
   "moved": {
     "later": [
-      "add Chain to Node",
       "destroy penumbra-bounce-simple",
       "destroy penumbra-bounce-simple-see",
       "add penumbra-bounce-simple to Node",
       "add Companion to Node at 0",
       "perception refreshVision",
+      "add Chain to Node",
       "render to 448x320",
     ],
     "now": [
-      "setTimeout 16 from effects/soft-shadows/overlays.js",
       "add Chain to AmbientLight",
       "initializeLightSource spot",
       "add Chain to AmbientLight",
@@ -1419,7 +1401,6 @@ exports[`listeners, teardown and tickers > tickers > a light given a motion is r
         "initializeLightSource elevated",
         "perception refreshLighting,refreshVision",
         "render to 448x448",
-        "setTimeout 100 from effects/soft-shadows/detection.js",
       ],
       "now": [
         "Volumetrics looks its lights over next frame",
@@ -1541,7 +1522,6 @@ exports[`listeners, teardown and tickers > tickers > a spotlight set sweeping an
         "add Sprite to AmbientLight",
         "perception refreshLighting,refreshVision",
         "render to 320x384",
-        "setTimeout 100 from effects/soft-shadows/detection.js",
       ],
       "now": [
         "Volumetrics looks its lights over next frame",

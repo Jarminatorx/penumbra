@@ -4,13 +4,14 @@ import { pxPerUnit } from "../../host/canvas.js";
 import { sourceRadius, lightSources } from "../../host/lights.js";
 import { patchReport, layerReport } from "../../host/shader-patch.js";
 import { describeLight } from "../../light/descriptor.js";
-import { preview, lightConfig, storedFlags, lightDocument, shouldSoften } from "./config.js";
+import { lightConfig, storedFlags, lightDocument, shouldSoften } from "./config.js";
 import { polygonArea } from "../../core/polygon.js";
 import { pendingDraws } from "./mask.js";
 import { bulbRadius, maskBudget, softSpec } from "./spec.js";
 import { FEATURE, KEY, perf } from "./state.js";
 import { visionPatched } from "./vision.js";
 import { lightEdges, wallCaches, wallReport } from "./walls.js";
+import { previewedUnder } from "../../host/settings.js";
 
 export function resetPerf() {
   for (const k of Object.keys(perf)) perf[k] = 0;
@@ -96,7 +97,7 @@ export function diagnose(source, exposureReport) {
     edgesFrom: st?.edgesFrom ?? "none", wallCount: st?.cache?.graph.edges.length ?? 0, faces: st?.cache?.graph.faces.length ?? 0, rooms: st?.rooms ? { faces: st.rooms.graph.faces.length, inside: locateLight(st.rooms.graph, source.data.x, source.data.y).face } : null,
     polygonEdges: source.shape?.edges ? (source.shape.edges.size ?? source.shape.edges.length) : "absent",
     shape: st?.shapeInfo ?? "none", hardPoints: (st?.hardShape?.points.length ?? 0) / 2, shapePoints: (source.shape?.points?.length ?? 0) / 2,
-    clipper: !!globalThis.ClipperLib, preview: Object.fromEntries([...preview].map(([k, v]) => [k.replace(`${FEATURE}.`, ""), v])), pendingDraws: pendingDraws.size,
+    clipper: !!globalThis.ClipperLib, preview: previewedUnder(`${FEATURE}.`), pendingDraws: pendingDraws.size,
     config: lightConfig(source), flags: storedFlags(lightDocument(source)),
     heights: st?.heights ?? null, pxPerUnit: pxPerUnit(),
     walls: wallsOf(source, st),

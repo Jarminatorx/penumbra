@@ -1,5 +1,5 @@
-import { MODULE_ID } from "../../core/ids.js";
 import { wrapPath } from "../../host/wrap.js";
+import { previewedSetting } from "../../host/settings.js";
 
 /**
  * Snapping while dragging lights: core snaps to grid corners and centres
@@ -59,16 +59,8 @@ export function fineAt(grid, snap, point, mode) {
  * The snapping in the settings window applies at once (0.50.27): while the window is open, its choice is used for
  * dragging (this client); Save Changes keeps it, closing without saving puts it back.
  */
-let pendingSnap = null;
 export function snapMode() {
-  if (pendingSnap) return pendingSnap;
-  return game.settings.get(MODULE_ID, "lightConfig.dragSnap");
-}
-export function watchSnapSetting(root) {
-  const sel = root?.querySelector?.(`[name="${MODULE_ID}.lightConfig.dragSnap"]`);
-  if (!sel || sel._pnSnapWatch) return;
-  sel._pnSnapWatch = true;
-  sel.addEventListener("change", () => { pendingSnap = sel.value || null; });
+  return previewedSetting("lightConfig.dragSnap");
 }
 
 /** The grid's getSnappedPoint as the light snapping setting says, for the length of fn (then put back). */
@@ -93,9 +85,4 @@ function withLightSnap(fn) {
     delete grid._penumbraSnapping;
     delete grid._penumbraOrigSnap;
   }
-}
-
-/** The settings window closed, saved or unsaved: the saved snapping applies again. */
-export function forgetPendingSnap() {
-  pendingSnap = null;
 }

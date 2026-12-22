@@ -10,19 +10,22 @@ import { areaWalls, lightWalls, polySig, segInBox } from "./areas.js";
 import { bounceFlags, num, sceneLook, spreadOf } from "./config.js";
 import { setTargets } from "./draw.js";
 import { brightnessGain, colorOf, directionalLit, emitters, lampLitCells, levelBottom, poolMask, tintEmitters } from "./emitters.js";
-import { wallsBusyFor } from "./scheduling.js";
 import { log, simpleState } from "./state.js";
 import { gridSize } from "../../host/canvas.js";
 
-/** Plan every bouncing light's lifts (and door glows); they ease to their new values (simpleTick). */
-export function rebuildSimple() {
+/**
+ * Plan every bouncing light's lifts (and door glows); they ease to their new values (simpleTick), or take them at once
+ * (`instant`). `onKept` is called when a directional light keeps its last landing area while the walls move.
+ */
+export function rebuildSimple({ instant = false, wallsBusy = false, onKept } = {}) {
+  const landing = e => directionalLit(e, { stale: wallsBusy, onKept }) ?? [];
   const Clipper = globalThis.ClipperLib;
   if (!Clipper) errorOnce("bounce.clipper", "ClipperLib is missing; Bounce and Shadow Tint light nothing", new Error("globalThis.ClipperLib is undefined"));
   const list = Clipper ? emitters() : [];
   const tinted = Clipper ? tintEmitters() : [];
   const t0 = performance.now();
   simpleState.tintLights = new Set(tinted.map(e => e.key));
-  if (!list.length && !tinted.length) { setTargets([]); simpleState.ms = 0; return; }
+  if (!list.length && !tinted.length) { setTargets([], instant); simpleState.ms = 0; return; }
   const g = gridSize(), rect = canvas.dimensions.sceneRect, floorElev = levelBottom();
   const aw = areaWalls();
   const key = `${canvas.scene?.id}|${canvas.level?.id ?? ""}|${rect.width}x${rect.height}|${polySig(aw.walls.flatMap(w => [w.ax, w.ay, w.bx, w.by]))}`;
@@ -52,7 +55,7 @@ export function rebuildSimple() {
       let tk = performance.now();
       if (e.lightType === "directional") {
         // Kept while the light and walls stay the same, so a moving lamp doesn't replan it every frame.
-        litC = litCells(simpleState.grid, directionalLit(e, { stale: wallsBusyFor() > 0 }) ?? []);
+        litC = litCells(simpleState.grid, landing(e));
       } else {
         litC = lampLitCells(simpleState.grid, e.source);
         lampLit.set(e.key, litC);
@@ -91,7 +94,7 @@ export function rebuildSimple() {
     try {
       let tk = performance.now();
       if (e.lightType === "directional") {
-        const lit = directionalLit(e, { stale: wallsBusyFor() > 0 }) ?? [];
+        const lit = landing(e);
         const litC = litCells(simpleState.grid, lit);
         for (const p of planByCells({ grid: simpleState.grid, ids: simpleState.ids, areas, litC })) {
           const i = areaIndex.get(p.area);
@@ -141,7 +144,7 @@ export function rebuildSimple() {
   }
   simpleState.doors = doors.map(d => ({ id: d.id, open: +d.open.toFixed(2) }));
   let tb = performance.now();
-  setTargets([...entries, ...glows]);
+  setTargets([...entries, ...glows], instant);
   simpleState.ms = performance.now() - t0;
   simpleState.timing = Object.fromEntries(Object.entries({ ...tm, other: tb - t0 - tm.areas - tm.lit - tm.near - tm.plan - (tm.tint ?? 0), build: performance.now() - tb }).map(([k, v]) => [k, +v.toFixed(1)]));
   log(`simple: lights=${list.length} areas=${areas.length} lifts=${entries.length} doors=${glows.length} ms=${simpleState.ms.toFixed(1)}`);

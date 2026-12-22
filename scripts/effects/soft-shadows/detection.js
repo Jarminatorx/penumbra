@@ -9,6 +9,7 @@ import { describeLight, descriptorOf } from "../../light/descriptor.js";
 import { shapeLike } from "../../light/polygon.js";
 import { softSpec } from "./spec.js";
 import { KEY, lightState, perf, recordShape } from "./state.js";
+import { later } from "../../host/schedule.js";
 
 /*
  * A directional light's low-wall shadows and tokens' eyes (0.52.7). Foundry asks "is this point lit?" for points on
@@ -183,8 +184,8 @@ function detectShapeFor(source, hard, spec) {
   const now = performance.now();
   if (dc && now - dc.at < DETECT_MIN_MS) {
     perf.sweepsSkipped++;
-    clearTimeout(st.detectTimer);
-    st.detectTimer = setTimeout(() => {
+    st.detectTimer?.cancel();
+    st.detectTimer = later("softShadows.detectShape", DETECT_MIN_MS, () => {
       if (source.destroyed || st.hardShape !== hard || !st.spec) return;
       try {
         const out = litShape(source, hard, st.spec);
@@ -194,7 +195,7 @@ function detectShapeFor(source, hard, spec) {
         st.detectCache = { key, shape: detect, mode: out.mode, at: performance.now() };
         st.detectShape = ruledShape(source, hard, detect);
       } catch (err) { errorOnce("soft.detectShape", `soft-shadows | detection shape failed`, err); }
-    }, DETECT_MIN_MS);
+    });
     return { shape: dc.shape, mode: `${dc.mode} (throttled)` };
   }
   const out = litShape(source, hard, spec);

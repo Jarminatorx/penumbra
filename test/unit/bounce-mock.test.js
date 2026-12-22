@@ -551,12 +551,26 @@ describe("planned and drawn", () => {
           expect(shut).not.toBe(open);
           dirLitCache.get(e.key).ms = 41;
           doorOpen = true;
-          expect(directionalLit(e, { stale: true })).toBe(shut);
+          let kept = 0;
+          expect(directionalLit(e, { stale: true, onKept: () => kept++ })).toBe(shut);
+          expect(kept).toBe(1);
+          parts.wallsMoving();
+          parts.planNow();
           expect(state().settleTimer).toBeTruthy();
           await wait(400);
           expect(state().settleTimer).toBeNull();
           expect(directionalLit(e)).not.toBe(shut);
         } finally { doorOpen = true; }
+      });
+      test("a sheet's change that finds no lighting layer to plan on leaves the next plan to glide", async () => {
+        const lighting = canvas.lighting;
+        canvas.lighting = null;
+        try {
+          expect(parts.lookChanged()).toBe(true);
+          expect(state().instant).toBe(true);
+          await wait(60);
+        } finally { canvas.lighting = lighting; }
+        expect(state().instant).toBe(false);
       });
       test("Brightness scales a light's bounce: none at 0, the default at 0.5, no more than twice it", () => {
         const { brightnessGain } = parts;

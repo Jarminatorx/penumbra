@@ -129,7 +129,8 @@ beforeAll(async () => {
       const exposure = await pageImport("http://t/scripts/effects/exposure.js");
       // The runner's part of the host: one listed part asks another for its diagnosis.
       const given = { ...host, diagnose: () => exposure.feature.diagnose() };
-      for (const part of [await pageImport("http://t/scripts/light/shape-finish.js"), soft, exposure, lc]) part.feature.init(given);
+      const settings = await pageImport("http://t/scripts/host/settings.js");
+      for (const part of [settings, await pageImport("http://t/scripts/light/shape-finish.js"), soft, exposure, lc]) part.feature.init(given);
       const api = window.__api = soft.feature.ready();
       const flush = () => api.flush();
 

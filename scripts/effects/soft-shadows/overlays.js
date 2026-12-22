@@ -14,7 +14,6 @@ import { visualized } from "../../light/visualize.js";
 /* -------------------------------------------- */
 
 let ringGfx = null;
-let ringFrame = 0;
 
 /**
  * A directional light's ring (0.38): its angular size shown as the soft edge of a shadow this many squares behind
@@ -74,9 +73,7 @@ function lightOff(light) {
  * object, whose layout Foundry owns), redrawn at most once a frame.
  */
 export function drawBulbRings() {
-  if (ringFrame) return;
-  ringFrame = requestAnimationFrame(() => {
-    ringFrame = 0;
+  nextFrame("softShadows.bulbRings", () => {
     try {
       const host = canvas?.interface ?? canvas?.controls;
       if (!canvas?.ready || !host) return;

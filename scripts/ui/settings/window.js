@@ -1,6 +1,5 @@
 import { MODULE_ID } from "../../core/ids.js";
 import { reportError } from "../../core/report.js";
-import { watchSnapSetting } from "../canvas/snap.js";
 import { kit } from "../panel.js";
 
 const { makeCollapsible } = kit;
@@ -19,7 +18,6 @@ export function groupSettings(app, element) {
   const root = element instanceof HTMLElement ? element : element?.[0];
   if (!root) return;
   try { combineBounceTypes(root); } catch (err) { reportError(`bounce types row`, err); }
-  try { watchSnapSetting(root); } catch (err) { reportError(`snapping setting`, err); }
   // A player: the light panel's settings mean nothing to them, and their four rows (Quality, Debug, Soft
   // shadows, Volumetrics) are one plain list, no headings.
   if (!game.user?.isGM) {

@@ -54,14 +54,14 @@ import { sourceRadius, lightSources } from "../../host/lights.js";
 import { patchedShader } from "../../host/shader-patch.js";
 import { onShapesFinished } from "../../light/shape-finish.js";
 import { provideMaskService } from "../../light/mask-service.js";
-import { preview, reinit, schedulePreviewRefresh, onSettingsInput, sheetPreview, previewOff, rebuildSourcesOf, refreshLights, lightConfig, shouldSoften } from "./config.js";
+import { reinit, schedulePreviewRefresh, sheetClosed, rebuildSourcesOf, lightConfig, shouldSoften } from "./config.js";
 import { lightTest, eyeAt, lowWallHides, lowShadowTest, patchDetection, finishShapes } from "./detection.js";
 import { diagnose, perfReading, perfReport, resetPerf } from "./diagnose.js";
 import { cancelViewRefit, scheduleViewRefit, fail, updateMask, installMaskDraws, startMaskDraws, stopMaskDraws, flushDraws, sweepHandover, releaseMask, onMaskUpdated, onMaskDrawn, onMaskReleased } from "./mask.js";
 import { applyMaskUniforms, applyBrightness, syncCompanions, ensureMaskShader } from "./mask-shader.js";
 import { drawBulbRings, clearRings, patchFieldOutline, clearViz, scheduleViz, clearDebugSprites, drawDebugSprite, dropDebugSprite } from "./overlays.js";
 import { MASK_SERVICE } from "./service.js";
-import { KEY, S, setDebug, perf } from "./state.js";
+import { FEATURE, KEY, S, setDebug, perf } from "./state.js";
 import { softVision, syncSoftVision, refitSoftVision, dropSoftVision, tokenPictureCorners, revealEyes, withVisionShapes, patchVision, clearSoftVision, reveal, visionNudge, visionInset } from "./vision.js";
 import { inLineWith, lightEdges, edgesToSegments, clearWallCaches } from "./walls.js";
 import { visualized } from "../../light/visualize.js";
@@ -122,24 +122,34 @@ function registerSettings() {
 
 let services = null;
 
+/** How lights combine changed (saved, or previewed in the settings window): every light's uniforms and blend again. */
+function reblend() {
+  syncCompanions();
+  for (const src of lightSources()) {
+    try { applyBrightness(src); }
+    catch (err) { errorOnce("soft.reblend", "a light's brightness couldn't be blended again; it keeps the last blend", err); }
+  }
+  if (canvas?.ready) canvas.perception.update({ refreshLighting: true });
+}
+
+const BLEND_SETTINGS = ["general.lightBlend", "general.brightnessAt"];
+
+/** The settings window changed an unsaved value (`key`), or closed and dropped those it held (`dropped`). */
+function onSettingsPreview(key, dropped) {
+  const keys = key ? [key] : dropped;
+  if (keys.some(k => BLEND_SETTINGS.includes(k))) reblend();
+  if (keys.some(k => k.startsWith(`${FEATURE}.`))) schedulePreviewRefresh();
+}
+
 /** The feature is on for this world: install everything (called during init). */
 function init(host) {
   services = host;
   setDebug(host.debugOn());
   host.on("penumbraDebug", v => { setDebug(v); reinit(); });
   host.on("penumbraQuality", reinit);
-  // How lights combine changed (saved, or previewed in the settings window): every light's uniforms and blend again.
-  const reblend = () => {
-    syncCompanions();
-    for (const src of lightSources()) {
-      try { applyBrightness(src); }
-      catch (err) { errorOnce("soft.reblend", "a light's brightness couldn't be blended again; it keeps the last blend", err); }
-    }
-    if (canvas?.ready) canvas.perception.update({ refreshLighting: true });
-  };
   host.on("penumbraLightBlend", reblend);
   host.on("lightingRefresh", () => { try { syncCompanions(); } catch (err) { errorOnce("soft.companions", `soft-shadows | lights adding up`, err); } });
-  host.on("penumbraSettingsPreview", key => { if (!key || key === "general.lightBlend" || key === "general.brightnessAt") reblend(); });
+  host.on("penumbraSettingsPreview", onSettingsPreview);
 
   patchLightSource(host);
   // Exposure follows Soft Shadows in penumbra.js's list: the masks are drawn ahead of it in the draw slot.
@@ -180,23 +190,9 @@ function installHooks(host) {
     clearDebugSprites();
   });
 
-  host.on("renderSettingsConfig", (app, element) => {
-    const root = element instanceof HTMLElement ? element : element?.[0];
-    if (!root || root.dataset.penumbraSoftPreview) return;
-    root.dataset.penumbraSoftPreview = "1";
-    root.addEventListener("input", onSettingsInput);
-    root.addEventListener("change", onSettingsInput);
-  });
-  host.on("closeSettingsConfig", () => {
-    if (!preview.size) return;
-    preview.clear();
-    schedulePreviewRefresh();
-  });
-
   for (const hook of ["closeAmbientLightConfig", "closeTokenConfig"]) {
     host.on(hook, app => {
-      if (app?.document) previewOff.delete(app.document.uuid);
-      if (app?.document && sheetPreview.delete(app.document.uuid)) refreshLights();
+      if (app?.document) sheetClosed(app.document);
     });
   }
   // Flag-only updates don't re-initialize lights on their own.

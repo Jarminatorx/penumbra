@@ -267,7 +267,7 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 
 | File | Lines | Code Health |
 |---|---|---|
-| `effects/soft-shadows/mask.js` | 433 | 4.81 |
+| `effects/soft-shadows/mask.js` | 434 | 4.83 |
 | `effects/soft-shadows/vision.js` | 329 | 5.28 |
 | `core/bounce/simple.js` | 462 | 5.35 |
 | `light/follow.js` | 321 | 5.54 |
@@ -283,20 +283,20 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 | `light/gobo/config.js` | 80 | 8.50 |
 | `ui/light-sheet/layout.js` | 372 | 4.32 |
 | `ui/light-sheet/session.js` | 279 | 7.29 |
-| `ui/canvas/snap.js` | 101 | 7.90 |
-| `ui/light-sheet/index.js` | 238 | 8.08 |
-| `ui/settings/window.js` | 135 | 8.18 |
+| `ui/canvas/snap.js` | 88 | 8.41 |
+| `ui/light-sheet/index.js` | 237 | 8.08 |
+| `ui/settings/window.js` | 133 | 8.21 |
 | `ui/light-sheet/form-values.js` | 39 | 8.67 |
 | `core/volume-geometry.js` | 445 | 6.00 |
-| `effects/soft-shadows/overlays.js` | 296 | 6.13 |
-| `light/types/directional/index.js` | 723 | 6.32 |
-| `effects/bounce/draw.js` | 154 | 6.53 |
+| `effects/soft-shadows/overlays.js` | 295 | 6.13 |
+| `light/types/directional/index.js` | 714 | 6.94 |
+| `effects/bounce/draw.js` | 153 | 6.53 |
 | `effects/soft-shadows/walls.js` | 328 | 6.88 |
 | `ui/light-sheet/presets.js` | 386 | 6.91 |
-| `effects/soft-shadows/diagnose.js` | 125 | 6.93 |
+| `effects/soft-shadows/diagnose.js` | 126 | 7.67 |
 | `light/control-icon.js` | 392 | 6.93 |
 | `core/directional-geometry.js` | 169 | 6.99 |
-| `effects/soft-shadows/detection.js` | 300 | 7.00 |
+| `effects/soft-shadows/detection.js` | 283 | 7.12 |
 | `host/migration.js` | 339 | 7.13 |
 | `effects/exposure.js` | 220 | 7.16 |
 | `effects/volumes/shader.js` | 476 | 7.31 |
@@ -308,13 +308,13 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 | `effects/volumes/diagnose.js` | 114 | 8.48 |
 | `effects/volumes/order.js` | 96 | 8.83 |
 | `ui/light-sheet/field-menu.js` | 194 | 7.39 |
-| `effects/bounce/emitters.js` | 155 | 7.50 |
+| `effects/bounce/emitters.js` | 155 | 7.66 |
 | `ui/sections/volumes.js` | 264 | 7.56 |
-| `effects/soft-shadows/index.js` | 345 | 7.84 |
-| `effects/bounce/plan.js` | 148 | 7.88 |
+| `effects/soft-shadows/index.js` | 337 | 7.91 |
+| `effects/bounce/plan.js` | 153 | 7.88 |
 | `core/bounce/geometry.js` | 209 | 8.24 |
 | `core/spot-geometry.js` | 199 | 8.28 |
-| `effects/bounce/index.js` | 200 | 8.28 |
+| `effects/bounce/index.js` | 190 | 8.28 |
 | `host/brightness.js` | 91 | 8.28 |
 | `effects/soft-shadows/mask-shader.js` | 101 | 8.36 |
 | `host/heights.js` | 99 | 8.36 |
@@ -323,13 +323,13 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 | `host/lights.js` | 74 | 8.77 |
 | `ui/sections/gobo.js` | 125 | 8.57 |
 | `effects/bounce/rules.js` | 40 | 8.67 |
-| `effects/soft-shadows/config.js` | 180 | 8.79 |
+| `effects/soft-shadows/config.js` | 152 | 9.07 |
 | `effects/soft-shadows/spec.js` | 151 | 8.79 |
 | `light/projection.js` | 91 | 9.68 |
 | `ui/scene-config.js` | 89 | 8.81 |
 | `effects/bounce/areas.js` | 88 | 8.83 |
 | `ui/light-sheet/macros.js` | 222 | 8.89 |
-| `ui/sections/soft-shadows.js` | 106 | 8.90 |
+| `ui/sections/soft-shadows.js` | 104 | 8.92 |
 
 ### Stages
 
@@ -348,11 +348,11 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 13. Done: `light/types/scaffold.js` holds what Spot and Directional both wrote: `typeScaffold` (setting keys, labels, the debug log, the on / off setting), `lightsWhere` and `createLights` with its retry without levels. `light/types/conversion.js` holds `convertType`, `revertType` and the radius stash. Dependency rule 2 reads a light type as a folder: a file directly under `light/types/` is shared by the types and imports none of them.
 14. Done: `host/lights.js` keeps what it says of a source and a document's type. Light names are `light/names.js`, the Visualize set `light/visualize.js`, and the radius stash sits with `convertType` and `revertType` in `light/types/conversion.js`, its one user.
 
-**Stage 4: Soft Shadows and Bounce.**
+**Stage 4: Soft Shadows and Bounce.** Done.
 
-15. One settings-window preview, done with the live-preview work (follow-up item 16).
-16. Soft Shadows' four raw timers go through `host/schedule.js`; the sheet section stops writing the effect's maps.
-17. Bounce: `instant` passed as an argument, `setPlanner` removed, the `active` flags read from the feature.
+15. Done: `host/settings.js` holds the one settings-window preview. Soft Shadows' three previewed settings and the light sheet's snapping read `previewedSetting`; their own copies are deleted. The light sheet's three live-preview routes stay as follow-up item 16, which needs a look in a browser.
+16. Done: the late detection shape and the mask handover sweep run through `later`, the bulb rings and the settings-preview rebuild through `nextFrame`. The sheet section calls `previewSheet(doc, values)`; the effect's two preview maps are private to `config.js`.
+17. Done: `schedule(gap, { instant })` carries a sheet's instant change to the plan that runs, and `rebuildSimple({ instant, wallsBusy, onKept })` calls `onKept` where a directional light keeps its last landing area, and the scheduler passes `waitForWalls`. `scheduling.js` owns the plan and imports it; `setPlanner` is gone. The `active` flags went in stage 1.
 
 **Stage 5: long functions.**
 
@@ -394,9 +394,6 @@ Each file's `index.js` keeps the feature object and the install order, so the sn
 
 Both are split already, and their imports run one way. What stands:
 
-- Soft Shadows keeps its own copy of the settings-window preview (`config.js`) beside `host/settings.js`, and the light sheet's snapping keeps a third. One preview serves all three; this joins the live-preview work (follow-up item 16).
-- Four raw timers in Soft Shadows (`detection.js`, `mask.js`, `config.js`, `overlays.js`) run outside `host/schedule.js`, so a throw in one is not reported and its time is not measured.
 - A light's record (`source[KEY]`) has 33 fields written by six files. `lightState` now makes it; its fields want declaring by owner (mask, shapes, timing) once detection moves onto the mask.
-- `ui/sections/soft-shadows.js` writes the effect's `sheetPreview` map; the effect should offer one `previewSheet(doc, values)`.
-- Bounce: `simpleState.instant` carries an argument through the plan's state, and a plan that bails leaves it set for the next one; `setPlanner` exists because `emitters.js` schedules, which a return value removes; both features keep an `active` flag that `defineFeature` already tracks. The name Simple survives in every Bounce name though it is the only method.
+- Bounce: the name Simple survives in every Bounce name though it is the only method.
 - An effect names a type in three places in Soft Shadows (`overlays.js` reads the spot flag's target, `config.js`); a descriptor field would carry it.

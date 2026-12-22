@@ -11,7 +11,6 @@ import { describeLight } from "../../light/descriptor.js";
 import { maskService } from "../../light/mask-service.js";
 import { lightWalls } from "./areas.js";
 import { bounceFlags, typeBounces } from "./config.js";
-import { waitForWalls } from "./scheduling.js";
 import { errorOnce } from "../../core/report.js";
 import { normalAltitude } from "../../core/flag-schema.js";
 
@@ -96,7 +95,7 @@ export const levelBottom = () => floorOf(canvas.level ?? null);
 
 /** Where a directional light lands, every wall's height counted (geo.directionalLitArea), kept while nothing changes. */
 export const dirLitCache = new Map();
-export function directionalLit(e, { stale = false } = {}) {
+export function directionalLit(e, { stale = false, onKept = () => {} } = {}) {
   const dir = describeLight(e.source).direction, rect = canvas.dimensions?.sceneRect;
   if (!dir || !rect) return null;
   const floorElev = levelBottom();
@@ -110,7 +109,7 @@ export function directionalLit(e, { stale = false } = {}) {
   if (hit?.key === key) return hit.polys;
   // Walls still moving (0.51.9): the last one meanwhile (with thousands of walls this takes a fifth of a
   // second), worked out again once they settle, as long as the light itself hasn't turned.
-  if (stale && hit?.polys && hit.ms > 40 && hit.dir === `${dir.toLight}|${altitude}`) { waitForWalls(); return hit.polys; }
+  if (stale && hit?.polys && hit.ms > 40 && hit.dir === `${dir.toLight}|${altitude}`) { onKept(); return hit.polys; }
   let polys = null;
   const tLit = performance.now();
   try {

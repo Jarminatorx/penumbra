@@ -16,18 +16,24 @@ export function debugOn() {
 
 /**
  * Unsaved values from the open settings window, by key ("volumes.thisClient"),
- * for the features that preview live (Volumetrics, Bounce; Soft Shadows has its
- * own). Cleared when the window closes; saving applies them as usual.
+ * for the settings that preview live. Cleared when the window closes; saving applies them as usual.
  */
 const settingsPreview = new Map();
 
-// 0.49.2: Lights add up too; 0.50: Brightness at 0.5
-const PREVIEW_PREFIXES = ["volumes.", "bounce.", "general.lightBlend", "general.brightnessAt"];
+const PREVIEW_PREFIXES = [
+  "volumes.", "bounce.", "general.lightBlend", "general.brightnessAt",
+  "softShadows.thisClient", "softShadows.bulbSize", "softShadows.directionalSize", "lightConfig.dragSnap"
+];
 
 /** A setting's value, the settings window's unsaved one first. */
 export function previewedSetting(key) {
   if (settingsPreview.has(key)) return settingsPreview.get(key);
   return game.settings.get(MODULE_ID, key);
+}
+
+/** The unsaved values under a prefix ("softShadows."), by the rest of each key. */
+export function previewedUnder(prefix) {
+  return Object.fromEntries([...settingsPreview].filter(([key]) => key.startsWith(prefix)).map(([key, value]) => [key.slice(prefix.length), value]));
 }
 
 function fieldValue(el) {
@@ -52,7 +58,7 @@ function onPreviewInput(ev) {
 /**
  * Watch the settings window: each change to a previewable field is kept and
  * announced (penumbraSettingsPreview, with the key); closing it drops them all
- * (announced with null).
+ * (announced with null and the keys dropped).
  */
 function installSettingsPreview(host) {
   host.on("renderSettingsConfig", (app, element) => {
@@ -64,8 +70,9 @@ function installSettingsPreview(host) {
   });
   host.on("closeSettingsConfig", () => {
     if (!settingsPreview.size) return;
+    const dropped = [...settingsPreview.keys()];
     settingsPreview.clear();
-    Hooks.callAll("penumbraSettingsPreview", null);
+    Hooks.callAll("penumbraSettingsPreview", null, dropped);
   });
 }
 

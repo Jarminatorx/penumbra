@@ -29,14 +29,14 @@ import { flatChange } from "../../host/light-events.js";
 import { lightType } from "../../host/lights.js";
 import { maskService } from "../../light/mask-service.js";
 import { areaWalls } from "./areas.js";
-import { bounceFlags, typeBounces, worldGet } from "./config.js";
+import { bounceFlags, typeBounces } from "./config.js";
 import { placeSee, placeSimple, resetSimple, simpleTick } from "./draw.js";
 import { colorOf, dirLitCache, lampLitCells } from "./emitters.js";
 import { rebuildSimple } from "./plan.js";
 import { installLitRule, simpleLitAt } from "./rules.js";
-import { cancelPending, cancelPlan, orbitThrottle, schedule, setPlanner, state, throttle, wallsMoving } from "./scheduling.js";
+import { cancelPending, orbitThrottle, planNow, schedule, state, throttle, wallsMoving } from "./scheduling.js";
 import { FEATURE, S, setDebug, simpleState } from "./state.js";
-import { errorOnce, reportError } from "../../core/report.js";
+import { reportError } from "../../core/report.js";
 
 export { bounceFlags, given, typeBounces, previewScene, sceneLook, worldGet } from "./config.js";
 export { lookChanged } from "./scheduling.js";
@@ -97,15 +97,6 @@ function tick() {
   placeSimple();
   simpleTick();
 }
-
-function rebuild() {
-  if (!canvas?.ready || !canvas.lighting) return;
-  // Switched off (live once started: no reload).
-  if (worldGet("enabled") === false) { resetSimple(); return; }
-  try { rebuildSimple(); } catch (err) { errorOnce("bounce.plan", `bounce | failed to plan the bounce`, err); }
-}
-
-setPlanner(rebuild);
 
 /* -------------------------------------------- */
 /*  Lifecycle                                   */
@@ -187,7 +178,7 @@ function diagnose() {
 function ready() {
   return {
     /** Plan again now (normally automatic). */
-    refresh: () => { cancelPlan(); rebuild(); },
+    refresh: planNow,
     diagnose,
     _test: { colorOf, state }
   };

@@ -49,7 +49,7 @@ import * as follow from "../../light/follow.js";
 import * as fieldMenu from "./field-menu.js";
 import { bindGoboPreview, installGoboPreview } from "./gobo-preview.js";
 import { nudgeLights } from "../canvas/nudge.js";
-import { fineAt, forgetPendingSnap, snapLights, snapMode } from "../canvas/snap.js";
+import { fineAt, snapLights, snapMode } from "../canvas/snap.js";
 import { buildTypeSection, convertLight, effectiveType } from "./type.js";
 import * as macros from "./macros.js";
 import { kit } from "../panel.js";
@@ -221,7 +221,6 @@ function init() {
   Hooks.on("closeAmbientLightConfig", onSheetClose);
   onLightEvent("updateAmbientLight", "lightConfig.saved", onLightUpdate, { everyScene: true });
   Hooks.on("renderSettingsConfig", groupSettings);
-  Hooks.on("closeSettingsConfig", forgetPendingSnap);
 }
 
 export const feature = defineFeature({

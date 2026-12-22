@@ -402,7 +402,7 @@ function handMaskOver(source, st) {
   const id = handoverId(source), e = id ? maskHandover.get(id) : null;
   if (!e || e.rt !== st?.rt || (e.owner && e.owner !== source)) return false;
   e.owner = null; e.uvRect = st.uvRect ?? null; e.at = performance.now();
-  setTimeout(sweepHandover, MASK_HANDOVER_MS + 50);
+  later("softShadows.maskHandover", MASK_HANDOVER_MS + 50, () => sweepHandover());
   return true;
 }
 export function sweepHandover(all = false) {
@@ -429,6 +429,6 @@ export function releaseMask(source) {
   if (st?.cache) { st.cache.users--; st.cache = null; }
   if (st?.rooms) { st.rooms.users--; st.rooms = null; }
   if (st?.hull) { st.hull.mesh?.destroy(); st.hull.geometry?.destroy(); st.hull = null; }
-  if (st) { clearTimeout(st.detectTimer); st.detectTimer = null; }
+  if (st) { st.detectTimer?.cancel(); st.detectTimer = null; }
   pendingDraws.delete(source);
 }

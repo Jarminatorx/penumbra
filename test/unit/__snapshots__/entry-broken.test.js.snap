@@ -37,9 +37,7 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
     "ui/scene-config.js",
   ],
   "closeSettingsConfig": [
-    "effects/soft-shadows/index.js",
     "host/settings.js",
-    "ui/light-sheet/index.js",
   ],
   "closeTokenConfig": [
     "effects/soft-shadows/index.js",
@@ -102,7 +100,6 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
     "ui/scene-config.js",
   ],
   "renderSettingsConfig": [
-    "effects/soft-shadows/index.js",
     "host/settings.js",
     "ui/settings/perf-panel.js",
     "ui/light-sheet/index.js",
