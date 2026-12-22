@@ -1,6 +1,6 @@
 // A stand-in for scripts/host/index.js: it records what a part installs, and a test runs those pieces by hand.
 export function fakeHost({ settings = {}, debug = false } = {}) {
-  const installed = { wraps: {}, hooks: {}, lightEvents: {}, tearDowns: {}, frames: {}, once: {}, wallListeners: [], heightListeners: [], liveSwitches: {} };
+  const installed = { wraps: {}, hooks: {}, lightEvents: {}, tearDowns: {}, frames: {}, once: {}, wallListeners: [], heightListeners: [], edgeListeners: [], liveSwitches: {} };
   const add = (map, key, value) => { (map[key] ??= []).push(value); };
   const host = {
     installed,
@@ -20,6 +20,7 @@ export function fakeHost({ settings = {}, debug = false } = {}) {
     nextFrame(id, fn) { installed.once[id] = fn; },
     onWallsChanged(listener) { installed.wallListeners.push(listener); },
     onDefaultWallHeightChanged(listener) { installed.heightListeners.push(listener); },
+    onEdgesChanged(listener) { installed.edgeListeners.push(listener); },
     setting: key => settings[key],
     debugOn: () => debug,
     liveSwitch(feature, onChange) { installed.liveSwitches[feature] = onChange; },

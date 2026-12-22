@@ -114,14 +114,14 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
   "sightRefresh": [
     "effects/volumes/index.js",
   ],
-  "slowDoors.edgesChanged": [
-    "host/walls/edge-clock.js",
-  ],
   "updateScene": [
     "effects/volumes/index.js",
   ],
   "wallProfile.defaultWallHeightChanged": [
     "host/walls/heights.js",
+    "host/walls/heights.js",
+  ],
+  "wallProfile.edgesChanged": [
     "host/walls/heights.js",
   ],
 }

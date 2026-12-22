@@ -1,4 +1,6 @@
+import { MODULE_ID } from "../../core/ids.js";
 import { defineFeature } from "../lifecycle/feature.js";
+import { registerLightEdgeReader } from "./heights.js";
 
 // An edge added or moved in the last MOVING_MS counts as moving, so a door animating each frame leaves the static wall signatures alone.
 const MOVING_MS = 500;
@@ -21,7 +23,7 @@ export const wallEpoch = () => epoch;
 // The performance.now() time isDynamicEdge last met an edge that moved or appeared; -Infinity for never.
 export const edgesMovedAt = () => motion.lastMoved;
 
-// Calls listener when a wall document, Default Wall Height or a door module's edges change.
+// Calls listener when a wall document, Default Wall Height or an edge registered with Wall Profile changes.
 export function onWallsChanged(listener) {
   listeners.add(listener);
 }
@@ -59,8 +61,7 @@ function installEdgeClock(host) {
   const changed = () => { for (const listener of listeners) listener(); };
   for (const hook of ["createWall", "updateWall", "deleteWall"]) host.onLightEvent(hook, "edgeClock.walls", () => { epoch++; changed(); });
   host.onDefaultWallHeightChanged(() => { epoch++; changed(); });
-  // Slow Doors' hook is read directly until Wall Profile publishes an edge-change signal.
-  host.on("slowDoors.edgesChanged", changed);
+  host.onEdgesChanged(changed);
   host.onTearDown("edgeClock", () => {
     epoch++;
     motion.seen.clear();
@@ -69,4 +70,10 @@ function installEdgeClock(host) {
 }
 
 // handlesMovingEdges tells a door module it need not throttle its edge changes for Penumbra.
-export const feature = defineFeature({ id: "edgeClock", init: installEdgeClock, api: { handlesMovingEdges: true } });
+// At ready: Wall Profile attaches its api at init, before or after Penumbra's own.
+export const feature = defineFeature({
+  id: "edgeClock",
+  init: installEdgeClock,
+  ready: () => { registerLightEdgeReader(MODULE_ID); },
+  api: { handlesMovingEdges: true }
+});

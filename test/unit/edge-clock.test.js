@@ -3,7 +3,8 @@ import { fakeHost } from "./fake-host.js";
 import { modulesWith, wallProfileStub } from "./wall-profile-stub.js";
 
 const host = fakeHost();
-globalThis.game = { modules: modulesWith(wallProfileStub()) };
+const wallProfile = wallProfileStub();
+globalThis.game = { modules: modulesWith(wallProfile) };
 
 const edge = (id, ax, ay, bx, by) => ({ id, a: { x: ax, y: ay }, b: { x: bx, y: by }, light: 20 });
 const wall = edge("wall.plain", 0, 0, 100, 0);
@@ -73,8 +74,12 @@ describe("wall changes", () => {
   test("Default Wall Height advances the epoch and tells listeners once", () => {
     expect(after(() => { for (const listener of host.installed.heightListeners) listener(); })).toEqual({ epoch: 1, heard: 1 });
   });
-  test("Slow Doors' edges changing tells listeners and leaves the epoch", () => {
-    expect(after(() => host.fire("slowDoors.edgesChanged"))).toEqual({ epoch: 0, heard: 1 });
+  test("an edge registered with Wall Profile changing tells listeners and leaves the epoch", () => {
+    expect(after(() => { for (const listener of host.installed.edgeListeners) listener(); })).toEqual({ epoch: 0, heard: 1 });
+  });
+  test("at ready Penumbra tells Wall Profile that it reads light edges", () => {
+    feature.ready();
+    expect(wallProfile.providers.get("penumbra").readsLightEdges()).toBe(true);
   });
   test("a canvas torn down advances the epoch, and the next canvas's edges start static", () => {
     const door = edge("door", 0, 50, 50, 50);

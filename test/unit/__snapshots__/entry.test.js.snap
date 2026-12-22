@@ -138,9 +138,6 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
     "effects/volumes/index.js",
     "effects/bounce/index.js",
   ],
-  "slowDoors.edgesChanged": [
-    "host/walls/edge-clock.js",
-  ],
   "updateScene": [
     "effects/volumes/index.js",
     "effects/bounce/index.js",
@@ -153,6 +150,9 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
   ],
   "wallProfile.defaultWallHeightChanged": [
     "host/walls/heights.js",
+    "host/walls/heights.js",
+  ],
+  "wallProfile.edgesChanged": [
     "host/walls/heights.js",
   ],
 }

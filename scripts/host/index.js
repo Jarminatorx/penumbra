@@ -1,5 +1,5 @@
 import { onWallsChanged } from "./walls/edge-clock.js";
-import { onDefaultWallHeightChanged } from "./walls/heights.js";
+import { onDefaultWallHeightChanged, onEdgesChanged } from "./walls/heights.js";
 import { onLightEvent } from "./scene/light-events.js";
 import { onTearDown } from "./lifecycle/lifetime.js";
 import { everyFrame, nextFrame } from "./frame/schedule.js";
@@ -17,6 +17,7 @@ export const host = Object.freeze({
   nextFrame,
   onWallsChanged,
   onDefaultWallHeightChanged,
+  onEdgesChanged,
   setting: getSetting,
   debugOn,
   liveSwitch

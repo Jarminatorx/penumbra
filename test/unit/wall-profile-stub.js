@@ -8,7 +8,7 @@ const limit = (v, none) => (Number.isFinite(v) ? v : none);
 const docOf = o => o?.document ?? o;
 
 export function wallProfileStub() {
-  const stub = { active: true, defaultHeight: 0, registered: new Map() };
+  const stub = { active: true, defaultHeight: 0, registered: new Map(), providers: new Map() };
   const floorAt = context => {
     const e = context?.level?.elevation;
     return limit(Number(e?.base ?? e?.bottom), 0);
@@ -25,7 +25,8 @@ export function wallProfileStub() {
     edgeRole: edge => stub.registered.get(edge.id)?.role ?? (edge.heightBounds ? "light" : null),
     edgeBounds: edge => ({ bottom: limit(own(edge)?.bottom, -Infinity), top: limit(own(edge)?.top, Infinity) }),
     eye: token => { const d = docOf(token); return (Number(d.elevation) || 0) + (d.testHeight ?? 5 * Math.max(d.width ?? 1, d.height ?? 1)); },
-    floorAt
+    floorAt,
+    registerProvider: (moduleId, answers) => { stub.providers.set(moduleId, answers); }
   };
   return stub;
 }

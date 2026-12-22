@@ -8,6 +8,16 @@ export function onDefaultWallHeightChanged(listener) {
   Hooks.on("wallProfile.defaultWallHeightChanged", listener);
 }
 
+// Fires once a tick after a registered edge is added, moved or removed, or changed in place by its module.
+export function onEdgesChanged(listener) {
+  Hooks.on("wallProfile.edgesChanged", listener);
+}
+
+// Slow Doors places its light-only door edges while a module says it reads them.
+export function registerLightEdgeReader(moduleId) {
+  wallProfile().registerProvider(moduleId, { readsLightEdges: () => true });
+}
+
 export const FULL_HEIGHT = Object.freeze({ bottom: -Infinity, top: Infinity });
 
 // { bottom, top } as light sweeps use them. `level` is the floor a bottomless wall's Default Wall Height counts from.

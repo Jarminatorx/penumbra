@@ -5,9 +5,11 @@
 //   libwrapper: a strict libWrapper stand-in, which refuses a second wrapper from the same package on the same method
 //   broken: Directional throws while starting; the GM must hear about it
 import { beforeAll, describe, expect, test, vi } from "vitest";
+import { wallProfileStub } from "./wall-profile-stub.js";
 
 export function entryTests(mode = "on") {
   const OFF = mode === "off", LIBWRAPPER = mode === "libwrapper", BROKEN = mode === "broken";
+  const wallProfile = wallProfileStub();
 
   const hooks = {}, listeners = {};
   /** The file under scripts/ that is registering a hook listener. */
@@ -49,7 +51,7 @@ export function entryTests(mode = "on") {
       },
       keybindings: { register: (m, k, o) => { keybindings[`${m}.${k}`] = o; } },
       i18n: { localize: k => k, format: (k, d) => `${k} ${JSON.stringify(d)}` },
-      modules: { get: id => (id === "penumbra" ? mod : id === "penumbra-sun" ? { active: true } : undefined) }
+      modules: { get: id => (id === "penumbra" ? mod : id === "penumbra-sun" ? { active: true } : id === "wall-profile" ? wallProfile : undefined) }
     };
     globalThis.ui = { notifications: { warn: (m, o) => warnings.push([m, o]), info() {}, error: (m, o) => errorsShown.push([m, o]) } };
     globalThis.CONST = { KEYBINDING_PRECEDENCE: { PRIORITY: 0 }, GRID_SNAPPING_MODES: { CENTER: 1, EDGE_MIDPOINT: 2, VERTEX: 65520 } };
