@@ -31,6 +31,7 @@ import { MODULE_ID } from "../core/ids.js";
 import { pxPerUnit, gridSize } from "../host/canvas.js";
 import { lightType } from "../host/lights.js";
 import { quality } from "../host/quality.js";
+import { errorOnce } from "../core/report.js";
 
 const MOTION_TYPES = ["search", "scan", "pendulum", "breathe"];
 const MOTION_DEFAULTS = FLAGS.motion.defaults;
@@ -153,7 +154,7 @@ function tick() {
     run.breathed.set(light.id, now);
     n++;
     try { light.initializeLightSource(); }
-    catch (err) { console.error(`${MODULE_ID} | motion | failed to move light ${light.id}`, err); }
+    catch (err) { errorOnce("motion.move", `motion | failed to move light ${light.id}`, err); }
   }
   if (n) canvas.perception.update({ refreshLighting: true, refreshVision: true });
 }
@@ -201,8 +202,8 @@ function init(host) {
       if (lightType(this.document) !== "point" || !motionsOf(this.document).pendulum) return data;
       const o = lampOffset(this.document);
       return { ...data, x: data.x + o.x, y: data.y + o.y };
-    } catch (err) { console.error(`${MODULE_ID} | motion`, err); return data; }
-  }, path => console.error(`${MODULE_ID} | motion | can't patch ${path}: not found`));
+    } catch (err) { errorOnce("motion.data", `motion`, err); return data; }
+  }, "a lamp with a pendulum motion stays still");
   run.frames = host.everyFrame("update", "motion.lights", tick);
   host.on("canvasReady", update);
   // storms.warned and storms.notified stay: the GM is told of a light, and notified, once in a session.

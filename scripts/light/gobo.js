@@ -44,8 +44,7 @@
  * Shader side: projection.js (the gobo patch); this file only picks the texture
  * and the map.
  */
-import { MODULE_ID } from "../core/ids.js";
-import { errorOnce } from "../core/report.js";
+import { errorOnce, reportError } from "../core/report.js";
 import { applyFilterLevel } from "../host/brightness.js";
 import { typeInForce } from "../host/lights.js";
 import { maskService } from "./mask-service.js";
@@ -508,7 +507,7 @@ function imageOf(cfg) {
     refreshLights();
   }).catch(err => {
     entry.loading = false;
-    console.error(`${MODULE_ID} | gobo | couldn't load ${cfg.path}`, err);
+    reportError(`gobo | couldn't load ${cfg.path}`, err);
     ui?.notifications?.warn?.(game.i18n.format("PENUMBRA.Gobo.LoadError", { path: cfg.path }));
   });
   return entry;
@@ -938,29 +937,30 @@ const isPointLight = src => {
  */
 function installPointGobos(host) {
   const P = "foundry.canvas.sources.PointLightSource.prototype";
+  const NO_POINT_GOBO = "a point light shows no gobo";
   host.wrap(`${P}._configureShaders`, function (wrapped, ...args) {
     const shaders = wrapped(...args);
     for (const k of Object.keys(shaders ?? {})) shaders[k] = patchedShader(shaders[k], ["gobo"]);
     return shaders;
-  });
+  }, NO_POINT_GOBO);
   // v14 creates layer shaders when it draws the meshes: make sure each can take a gobo.
   host.wrap(`${P}._drawMesh`, function (wrapped, layerId, ...args) {
     const mesh = wrapped(layerId, ...args);
     try {
       ensurePatched(this, layerId, mesh, ["gobo"]);
       if (isPointLight(this) && mesh?.shader?.uniforms) setGoboUniforms(mesh.shader.uniforms, pointGoboValues(this.object.document, this));
-    } catch (err) { console.error(`${MODULE_ID} | gobo | point light mesh`, err); }
+    } catch (err) { errorOnce("gobo.mesh", `gobo | point light mesh`, err); }
     return mesh;
-  });
+  }, NO_POINT_GOBO);
   host.wrap(`${P}._updateCommonUniforms`, function (wrapped, shader, ...args) {
     const out = wrapped(shader, ...args);
     try { if (isPointLight(this) && shader?.uniforms && "pnGoboOn" in shader.uniforms) setGoboUniforms(shader.uniforms, pointGoboValues(this.object.document, this)); }
-    catch (err) { console.error(`${MODULE_ID} | gobo | point light uniforms`, err); }
+    catch (err) { errorOnce("gobo.uniforms", `gobo | point light uniforms`, err); }
     // Every type of light (spotlights and directional lights call this first): the background layer's gobo by Brightness.
     try { if (shader?.uniforms && "pnGoboCut" in shader.uniforms) applyFilterLevel(this, [shader]); }
-    catch (err) { console.error(`${MODULE_ID} | gobo | level`, err); }
+    catch (err) { errorOnce("gobo.level", `gobo | level`, err); }
     return out;
-  });
+  }, NO_POINT_GOBO);
   // Flag changes don't re-initialize a light on their own: its gobo uniforms are written again (no rebuild).
   host.onLightEvent("updateAmbientLight", "gobo.settings", (doc, changes) => {
     if (flagChanged(changes, FLAGS.gobo)) refreshGobo(doc);
@@ -983,7 +983,7 @@ export function refreshGobo(doc) {
   const shaders = layerShaders(src);
   if (!src || !shaders.length || typeof src._updateCommonUniforms !== "function") { light?.initializeLightSource?.(); return; }
   try { for (const sh of shaders) src._updateCommonUniforms(sh); }
-  catch (err) { console.error(`${MODULE_ID} | gobo | refresh`, err); light.initializeLightSource?.(); }
+  catch (err) { errorOnce("gobo.refresh", `gobo | refresh`, err); light.initializeLightSource?.(); }
 }
 
 /** A spotlight's pool frame for its image: by Fit, then Scale X / Y (2: twice as big, cropped by the pool). */

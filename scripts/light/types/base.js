@@ -178,7 +178,7 @@ export function registerLightType(definition) {
   if (registered.has(definition.id)) throw new Error(`${MODULE_ID} | light type "${definition.id}" is registered twice`);
   registered.add(definition.id);
   recordLightType(definition);
-  const missing = path => console.error(`${MODULE_ID} | ${definition.id} | can't patch ${path}: not found`);
+  const missing = `a ${definition.id} light is lit as an ordinary light`;
   wrapPath(`${PLACEABLE}.initializeLightSource`, function (wrapped, ...args) { return initializeAs(definition, this, wrapped, args); }, missing);
   wrapPath(`${PLACEABLE}._getLightSourceData`, function (wrapped, ...args) { return sourceDataAs(definition, this, wrapped(...args)); }, missing);
 }

@@ -1,4 +1,5 @@
 import { MODULE_ID } from "../core/ids.js";
+import { errorOnce } from "../core/report.js";
 
 /** Handlers per wrapped path: one real wrapper per method, however many features hook it. */
 const chains = new Map();
@@ -13,16 +14,19 @@ const chains = new Map();
  * #_getLightSourceData. So each path gets a single wrapper that runs every
  * handler registered for it in turn (first registered = outermost), the last
  * one calling the original.
+ *
+ * A method Foundry lacks is reported here, with `consequence`: the caller's sentence on what the user sees without it.
  * @returns {boolean} whether the method was found and wrapped.
  */
-export function wrapPath(path, fn, onMissing, type = "WRAPPER") {
+export function wrapPath(path, fn, consequence, type = "WRAPPER") {
+  if (typeof consequence !== "string" || !consequence) throw new Error(`${MODULE_ID} | a wrap of ${path} says nothing of what happens without it`);
   const known = chains.get(path);
   if (known) { known.push(fn); return true; }
   const parts = path.split(".");
   const method = parts.pop();
   const owner = parts.reduce((o, k) => o?.[k], globalThis);
   if (typeof owner?.[method] !== "function") {
-    onMissing?.(path);
+    errorOnce(`wrap.${path}.${consequence}`, `${path} not found; ${consequence}`, new Error(path));
     return false;
   }
   const chain = [fn];

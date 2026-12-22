@@ -18,11 +18,11 @@
  * at hand), so they're left alone. Lights on the floor are unchanged; lights
  * below it work the same as above (walls run down forever).
  */
-import { MODULE_ID } from "../../../core/ids.js";
 import { pxPerUnit } from "../../../host/canvas.js";
 import { lightType } from "../../../host/lights.js";
 import { defineFeature } from "../../../host/feature.js";
 import { floorElevation } from "../../../host/heights.js";
+import { errorOnce } from "../../../core/report.js";
 
 /** How far an elevated light's Attenuation moves towards 1 as it rises (its edges dimmer, loosely as a lamp's). */
 const ELEVATED_FALLOFF = 0.6;
@@ -64,8 +64,8 @@ function init(host) {
   active = host.wrap(`${P}._getLightSourceData`, function (wrapped, ...args) {
     const data = wrapped(...args);
     try { return elevatedData(this.document, data); }
-    catch (err) { console.error(`${MODULE_ID} | elevated lights | kept the light flat`, err); return data; }
-  }, path => console.error(`${MODULE_ID} | elevated lights | can't patch ${path}: not found`));
+    catch (err) { errorOnce("elevated.data", `elevated lights | kept the light flat`, err); return data; }
+  }, "a raised light lights the floor as one lying on it");
 }
 
 export const feature = defineFeature({ id: "elevated", init, isActive });

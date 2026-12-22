@@ -4,7 +4,11 @@ export function fakeHost({ settings = {}, debug = false } = {}) {
   const add = (map, key, value) => { (map[key] ??= []).push(value); };
   const host = {
     installed,
-    wrap(path, fn) { add(installed.wraps, path, fn); return true; },
+    wrap(path, fn, consequence) {
+      if (typeof consequence !== "string" || !consequence) throw new Error(`a wrap of ${path} says nothing of what happens without it`);
+      add(installed.wraps, path, fn);
+      return true;
+    },
     on(hook, fn) { add(installed.hooks, hook, fn); },
     once(hook, fn) { add(installed.hooks, hook, fn); },
     onLightEvent(hook, id, fn, options = {}) { add(installed.lightEvents, hook, { id, fn, ...options }); },

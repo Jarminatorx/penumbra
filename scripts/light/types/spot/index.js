@@ -53,7 +53,7 @@ import { FLAGS } from "../../../core/flag-schema.js";
 import { defineFeature } from "../../../host/feature.js";
 import { flagChanged, flagData, flagField, ownFlags, readFlag } from "../../../host/flags.js";
 import { MODULE_ID } from "../../../core/ids.js";
-import { errorOnce } from "../../../core/report.js";
+import { errorOnce, reportError } from "../../../core/report.js";
 import { pxPerUnit, gridSize } from "../../../host/canvas.js";
 import { lightType, sourceRadius, pairedNumber, renamedFor, visualized, stashRadius, restoreRadius } from "../../../host/lights.js";
 import { makeLogger } from "../../../host/log.js";
@@ -347,7 +347,7 @@ function clipToPool(source) {
         + ` shader=${shaderState(source)} ms=${(performance.now() - t0).toFixed(1)}`);
     }
   } catch (err) {
-    console.error(`${MODULE_ID} | spot | failed to clip the spotlight to its pool`, err);
+    errorOnce("spot.clip", `spot | failed to clip the spotlight to its pool`, err);
   }
 }
 
@@ -523,7 +523,7 @@ function flushReaim() {
   for (const id of pendingTargets) {
     for (const light of sourcesFor(id)) {
       try { light.initializeLightSource(); peelAmbientLight(light); n++; }
-      catch (err) { console.error(`${MODULE_ID} | spot | failed to re-aim light ${light.id}`, err); }
+      catch (err) { errorOnce("spot.reaim", `spot | failed to re-aim light ${light.id}`, err); }
     }
   }
   pendingTargets.clear();
@@ -547,7 +547,7 @@ function sweepTick() {
   if (!lights.length) { stopSweeps(); return; }
   for (const light of lights) {
     try { light.initializeLightSource(); peelAmbientLight(light); }
-    catch (err) { console.error(`${MODULE_ID} | spot | failed to sweep light ${light.id}`, err); }
+    catch (err) { errorOnce("spot.sweep", `spot | failed to sweep light ${light.id}`, err); }
   }
   canvas.perception.update({ refreshLighting: true, refreshVision: true });
   scheduleOverlay();
@@ -607,7 +607,7 @@ function peelAmbientLight(light) {
     if (isTarget(doc)) removeIcon(light);
     else placeIcon(light, "spot", { rotation: spin });
   } catch (err) {
-    console.error(`${MODULE_ID} | spot | failed to tidy a spotlight's light controls`, err);
+    errorOnce("spot.controls", `spot | failed to tidy a spotlight's light controls`, err);
   }
 }
 
@@ -650,7 +650,7 @@ function installHooks() {
       oldNames.delete(doc.id);
       const target = canvas.scene?.lights?.get(spotFlags(doc)?.targetId);
       const name = target && userId === game.user?.id ? targetNameFor(before, doc.name, target.name) : null;
-      if (name) target.update({ name }).catch(err => console.error(`${MODULE_ID} | spot | renaming the target failed`, err));
+      if (name) target.update({ name }).catch(err => reportError(`spot | renaming the target failed`, err));
     }
     if (isTarget(doc)) {
       const moved = "x" in changes || "y" in changes || "elevation" in changes;
@@ -776,7 +776,7 @@ export function armPlacement() {
     const dragged = Math.hypot(b.x - a.x, b.y - a.y) > g * 0.25;
     const target = dragged ? b : { x: a.x + 4 * g, y: a.y };
     createSpotlight({ x: a.x, y: a.y, targetX: target.x, targetY: target.y }).catch(err => {
-      console.error(`${MODULE_ID} | spot | failed to create a spotlight`, err);
+      reportError(`spot | failed to create a spotlight`, err);
       ui.notifications.error(L("Error"));
     });
   }, opts);
@@ -789,7 +789,7 @@ export function armPlacement() {
 function deleteTargetIfUnused(scene, targetId, exceptId) {
   if (!targetId || !scene?.lights?.has(targetId)) return;
   const stillUsed = scene.lights.some(l => l.id !== exceptId && isSource(l) && spotFlags(l).targetId === targetId);
-  if (!stillUsed) scene.deleteEmbeddedDocuments("AmbientLight", [targetId]).catch(err => console.error(MODULE_ID, err));
+  if (!stillUsed) scene.deleteEmbeddedDocuments("AmbientLight", [targetId]).catch(err => reportError("spot | couldn't delete a spotlight's unused target", err));
 }
 
 /* -------------------------------------------- */
@@ -950,7 +950,7 @@ function clearOverlay() {
 
 function scheduleOverlay() {
   nextFrame("spot.overlay", () => {
-    try { drawOverlay(); } catch (err) { console.error(`${MODULE_ID} | spot | overlay failed`, err); }
+    try { drawOverlay(); } catch (err) { errorOnce("spot.overlay", `spot | overlay failed`, err); }
   });
 }
 

@@ -1,6 +1,6 @@
-import { MODULE_ID } from "../../core/ids.js";
 import { kit } from "../panel.js";
 import { canFollow, followOf, startFollowing, tokenIdFromDrop } from "../../light/follow.js";
+import { reportError } from "../../core/report.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.Follow.${k}`);
 
@@ -25,7 +25,7 @@ export function addSheetRow(host, doc) {
   // Not a named field: picking a token writes the link at once (unlinking keeps the light where it is).
   select.addEventListener("change", ev => {
     ev.stopPropagation();
-    startFollowing(doc, select.value || null).catch(err => console.error(MODULE_ID, err));
+    startFollowing(doc, select.value || null).catch(err => reportError("follow | couldn't link the light", err));
   });
   row.addEventListener("dragover", ev => ev.preventDefault());
   row.addEventListener("drop", ev => {
@@ -35,6 +35,6 @@ export function addSheetRow(host, doc) {
     if (!id) return;
     if (!select.querySelector(`option[value="${id}"]`)) select.insertAdjacentHTML("beforeend", `<option value="${esc(id)}">${esc(doc.parent.tokens.get(id).name ?? id)}</option>`);
     select.value = id;
-    startFollowing(doc, id).catch(err => console.error(MODULE_ID, err));
+    startFollowing(doc, id).catch(err => reportError("follow | couldn't link the light", err));
   });
 }

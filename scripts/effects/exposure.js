@@ -14,7 +14,6 @@
  *
  * Targets Foundry v14 only.
  */
-import { MODULE_ID } from "../core/ids.js";
 import { errorOnce } from "../core/report.js";
 import { lightBlend, lightLevel, luminosityOf } from "../host/brightness.js";
 import { BLEND_IDS } from "../host/companion.js";
@@ -94,7 +93,7 @@ export function makeExposurePass({ lights, scene, add = lightBlend }) {
       catch (err) { this.fail(err); }
     }
     fail(err) {
-      if (!this.failed) console.error(`${MODULE_ID} | exposure | left Foundry's own`, err);
+      errorOnce("exposure.pass", "exposure | left Foundry's own", err);
       this.failed = true;
     }
     target(renderer) {

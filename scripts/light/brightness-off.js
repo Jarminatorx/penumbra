@@ -7,7 +7,7 @@
  * Targets Foundry v14 only.
  */
 import { defineFeature } from "../host/feature.js";
-import { MODULE_ID } from "../core/ids.js";
+import { errorOnce } from "../core/report.js";
 
 /** Is a light with this source data off for being at Brightness 0? */
 export function offAtZero(doc, data) {
@@ -25,8 +25,8 @@ function init(host) {
   active = host.wrap(`${P}._getLightSourceData`, function (wrapped, ...args) {
     const data = wrapped(...args);
     try { return offAtZero(this.document, data) ? { ...data, disabled: true } : data; }
-    catch (err) { console.error(`${MODULE_ID} | brightness 0 | left the light on`, err); return data; }
-  }, path => console.error(`${MODULE_ID} | brightness 0 | can't patch ${path}: not found`));
+    catch (err) { errorOnce("brightnessOff.data", `brightness 0 | left the light on`, err); return data; }
+  }, "a light at Brightness 0 stays on");
 }
 
 export const feature = defineFeature({ id: "brightnessOff", init, isActive });

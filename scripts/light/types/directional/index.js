@@ -50,7 +50,7 @@ import { defineFeature } from "../../../host/feature.js";
 import { flagChanged, flagData, flagField, incomingFlag, readFlag, setIncomingFlag } from "../../../host/flags.js";
 import { MODULE_ID } from "../../../core/ids.js";
 import { fromPath, positive, toPath } from "../../../core/polygon.js";
-import { errorOnce } from "../../../core/report.js";
+import { errorOnce, reportError } from "../../../core/report.js";
 import { spanCover } from "../../../core/span-cover.js";
 import { pxPerUnit, gridSize } from "../../../host/canvas.js";
 import { lightType, sourceRadius, numberedName, renamedFor, visualized, stashRadius, restoreRadius } from "../../../host/lights.js";
@@ -269,7 +269,7 @@ function parallelShape(source) {
       }
     } catch (err) {
       // Keep the swept shape rather than breaking the light.
-      console.error(`${MODULE_ID} | directional | failed to build the parallel shape`, err);
+      errorOnce("directional.shape", `directional | failed to build the parallel shape`, err);
     }
   }
 }
@@ -407,7 +407,7 @@ function init() {
   wrapPath(`${P}._getTooltipText`, function (wrapped, ...args) {
     const text = wrapped(...args);   // always chain (libWrapper requires it)
     return isDirectional(this.document) ? altitudeText(this.document) : text;
-  }, () => errorOnce("directional.tooltip", "no AmbientLight#_getTooltipText in this version; a directional light's tooltip shows its elevation, as core's", new Error("AmbientLight#_getTooltipText is missing")));
+  }, "a directional light's tooltip shows its elevation, as core's");
 
   installHooks();
   active = true;
@@ -428,7 +428,7 @@ export function nudgeAltitude(docs, step) {
     _id: d.id,
     [flagField(FLAGS.directional, "altitude")]: Math.min(90, Math.max(1, Math.round((Number(dirFlags(d)?.altitude) || DEFAULTS.altitude) + step)))
   }));
-  canvas.scene.updateEmbeddedDocuments("AmbientLight", updates).catch(err => console.error(MODULE_ID, err));
+  canvas.scene.updateEmbeddedDocuments("AmbientLight", updates).catch(err => reportError("directional | couldn't save the new altitude", err));
   return true;
 }
 
@@ -455,7 +455,7 @@ function onWheel(event) {
     const next = dir > 0 ? Math.floor(r / snap + 1e-6) * snap + snap : Math.ceil(r / snap - 1e-6) * snap - snap;
     return { _id: l.id, rotation: norm(next) };
   });
-  canvas.scene.updateEmbeddedDocuments("AmbientLight", updates).catch(err => console.error(MODULE_ID, err));
+  canvas.scene.updateEmbeddedDocuments("AmbientLight", updates).catch(err => reportError("directional | couldn't save the new direction", err));
 }
 
 /** All directional light placeables (saved and dragged previews). */
@@ -500,7 +500,7 @@ function markLight(light) {
     // Core's tooltip (the light's elevation, meaningless here) shows the altitude instead.
     if (light.tooltip && !light.tooltip.destroyed) light.tooltip.text = altitudeText(doc);
   } catch (err) {
-    console.error(`${MODULE_ID} | directional | failed to draw a directional light's arrow`, err);
+    errorOnce("directional.arrow", `directional | failed to draw a directional light's arrow`, err);
   }
 }
 
@@ -531,7 +531,7 @@ function moveLights(lights, force) {
     if (delta < step && !force) continue;
     orbit.last.set(light.id, { rotation, at: now });
     try { light.initializeLightSource(); markLight(light); n++; }
-    catch (err) { console.error(`${MODULE_ID} | directional | failed to move light ${light.id}`, err); }
+    catch (err) { errorOnce("directional.orbit", `directional | failed to move light ${light.id}`, err); }
   }
   if (n) canvas.perception.update({ refreshLighting: true, refreshVision: true });
   return n;

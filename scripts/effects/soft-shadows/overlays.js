@@ -1,4 +1,3 @@
-import { MODULE_ID } from "../../core/ids.js";
 import { errorOnce } from "../../core/report.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { readFlag } from "../../host/flags.js";
@@ -102,7 +101,7 @@ export function drawBulbRings() {
         }
       }
       drawSpotOutlines(layer);
-    } catch (err) { console.warn(`${MODULE_ID} | soft-shadows | bulb rings`, err); }
+    } catch (err) { errorOnce("soft.bulbRings", `soft-shadows | bulb rings`, err); }
   });
 }
 
@@ -158,7 +157,7 @@ export function patchFieldOutline(host) {
     // Only on selected lights (0.49.2; core draws every light's outline on the Lighting layer), and on a drag copy.
     if (!this.controlled && !this.isPreview) this.field?.clear?.();
     return out;
-  }, path => errorOnce("soft.wrap.outline", `${path} not found; a soft light's outline shows its whole circle`, new Error(path)));
+  }, "a soft light's outline shows its whole circle");
   // Selecting or releasing a light draws its outline again.
   host.onLightEvent("controlAmbientLight", "softShadows.outline", light => light.renderFlags.set({ refreshField: true }));
 }
@@ -184,7 +183,7 @@ export function clearViz() {
 
 export function scheduleViz() {
   nextFrame("softShadows.visualize", () => {
-    try { drawViz(); } catch (err) { console.error(`${MODULE_ID} | soft-shadows | visualize failed`, err); }
+    try { drawViz(); } catch (err) { errorOnce("soft.visualize", `soft-shadows | visualize failed`, err); }
   });
 }
 

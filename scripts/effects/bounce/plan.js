@@ -1,7 +1,6 @@
 import * as geo from "../../core/bounce-geometry.js";
 import { SIMPLE, REACH, areaCells, doorGlows, doorOpenness, litCells, nearness, planByCells, simpleAreas, simpleGrid, simpleLift, strengthCurve, withinMap } from "../../core/bounce-simple.js";
 import { FLAGS } from "../../core/flag-schema.js";
-import { MODULE_ID } from "../../core/ids.js";
 import { errorOnce } from "../../core/report.js";
 import { HEIGHT_EPS, spanCover } from "../../core/span-cover.js";
 import { typeInForce, sourceRadius } from "../../host/lights.js";
@@ -83,7 +82,7 @@ export function rebuildSimple() {
           own, cap: SIMPLE.relCap * gain,
           fade, area: p.area, squares: p.area.area / (g * g) });
       }
-    } catch (err) { console.error(`${MODULE_ID} | bounce | failed to plan ${e.key}`, err); }
+    } catch (err) { errorOnce("bounce.planLight", `bounce | failed to plan ${e.key}`, err); }
   }
   // Shadow Tint: a flat colour in the places a light reaches (a directional light: the areas it lands in; a
   // lamp: within its radius, round walls, from the ground Bounce counts as lit). Look only (not lit for the rules),
@@ -114,7 +113,7 @@ export function rebuildSimple() {
         }
       }
       tm.tint = (tm.tint ?? 0) + performance.now() - tk;
-    } catch (err) { console.error(`${MODULE_ID} | bounce | shadow tint failed for ${e.key}`, err); }
+    } catch (err) { errorOnce("bounce.tint", `bounce | shadow tint failed for ${e.key}`, err); }
   }
   // Open doors: some of the lift on one side glows into the area behind.
   // tints: Shadow Tint's fills instead of the bounce (a tint glows through an open door too, look only).

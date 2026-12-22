@@ -25,8 +25,7 @@
 import { FLAGS } from "../core/flag-schema.js";
 import { defineFeature } from "../host/feature.js";
 import { flagField, readFlag } from "../host/flags.js";
-import { MODULE_ID } from "../core/ids.js";
-import { errorOnce } from "../core/report.js";
+import { errorOnce, reportError } from "../core/report.js";
 import { markInteracting } from "../host/interaction.js";
 import { lightType } from "../host/lights.js";
 import { tokenHeight } from "../host/heights.js";
@@ -104,7 +103,7 @@ function save(doc, wait = 150) {
     if (!f || !tokenDoc || !canvas.scene?.lights?.get(doc.id)) return;
     const p = followPosition(f, tokenSpot(null, tokenDoc));
     // Local moves already put the document there: compare with what the database has.
-    doc.update(p, { penumbraFollow: true, diff: false }).catch(err => console.error(MODULE_ID, err));
+    doc.update(p, { penumbraFollow: true, diff: false }).catch(err => reportError("follow | couldn't save a following light's place", err));
   }, wait));
 }
 
@@ -300,7 +299,7 @@ function init(host) {
   }, { everyScene: true });
   host.onLightEvent("deleteToken", "follow.unlink", tokenDoc => {
     if (!game.user.isGM) return;
-    for (const doc of followersOf(tokenDoc.id)) doc.update({ [flagField(FLAGS.follow)]: null, ...legacyClear(doc) }, { penumbraFollow: true }).catch(err => console.error(MODULE_ID, err));
+    for (const doc of followersOf(tokenDoc.id)) doc.update({ [flagField(FLAGS.follow)]: null, ...legacyClear(doc) }, { penumbraFollow: true }).catch(err => reportError("follow | couldn't unlink the lights of a deleted token", err));
   }, { everyScene: true });
   // Moved while linked. Dragged on the canvas (x / y, not from the sheet): ask, once the moves stop. From the
   // sheet (elevation slider, X / Y boxes) or Q / E: keep it linked at the new offset, written once they stop.
@@ -314,7 +313,7 @@ function init(host) {
     offsetTimers.set(doc.id, setTimeout(() => {
       offsetTimers.delete(doc.id);
       if (byHand) askAfterMove(doc);
-      else keepHere(doc).catch?.(err => console.error(MODULE_ID, err));
+      else keepHere(doc).catch(err => reportError("follow | couldn't keep a moved light linked", err));
     }, OFFSET_WAIT));
   }, { everyScene: true });
 }

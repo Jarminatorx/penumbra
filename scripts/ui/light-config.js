@@ -40,7 +40,7 @@
  */
 
 import { MODULE_ID } from "../core/ids.js";
-import { errorOnce } from "../core/report.js";
+import { errorOnce, reportError } from "../core/report.js";
 import { markInteracting, lookOnlyChange } from "../host/interaction.js";
 import { lightType, typeInForce, lightLabels, visualized, setVisualized } from "../host/lights.js";
 import { wrapPath } from "../host/wrap.js";
@@ -333,7 +333,7 @@ function writeLight(doc, changes, options = {}) {
   if (!Object.keys(changes).length || !game.user.isGM) return Promise.resolve();
   // The light is gone (deleted, or a stand-in copy the sheet outlived): nothing to write.
   if (doc.parent && !doc.parent.lights?.get?.(doc.id)) return Promise.resolve();
-  return doc.update(changes, { render: false, penumbraSheet: true, ...options }).catch(err => console.error(`${MODULE_ID} | light config | live change failed`, err));
+  return doc.update(changes, { render: false, penumbraSheet: true, ...options }).catch(err => reportError(`light config | live change failed`, err));
 }
 
 /** Fields that change only how a light looks, not where it reaches or its shadows. */
@@ -346,7 +346,7 @@ function rebuild(doc, perceptionFlags) {
     doc.object.initializeLightSource?.();
     doc.object.renderFlags?.set?.({ refresh: true });
     canvas.perception?.update?.(perceptionFlags);
-  } catch (err) { console.error(`${MODULE_ID} | light config | preview failed`, err); }
+  } catch (err) { errorOnce("lightConfig.preview", `light config | preview failed`, err); }
 }
 
 /**
@@ -373,7 +373,7 @@ function previewLocally(session, name, value) {
   if (BOUNCE_LOOK.has(name) && bounce.lookChanged()) return true;
   if (isLookOnly(name)) {
     try { lookOnlyChange(() => rebuild(doc, { refreshLighting: true })); }
-    catch (err) { console.error(`${MODULE_ID} | light config | preview failed`, err); }
+    catch (err) { errorOnce("lightConfig.preview", `light config | preview failed`, err); }
     return true;
   }
   // 0.53.5: Is Darkness Source switches the light's source between a light and a darkness source: lighting and vision
@@ -385,7 +385,7 @@ function previewLocally(session, name, value) {
   // Cheaper while dragging (host/interaction.js): coarser masks; full quality once it stops.
   session.settle ??= () => {
     try { doc.object?.initializeLightSource?.(); canvas.perception?.update?.({ refreshLighting: true, refreshVision: true }); }
-    catch (err) { console.error(`${MODULE_ID} | light config | redraw failed`, err); }
+    catch (err) { errorOnce("lightConfig.redraw", `light config | redraw failed`, err); }
   };
   markInteracting(session.settle);
   rebuild(doc, { refreshLighting: true, refreshVision: true });
@@ -572,7 +572,7 @@ function buildTypeSection(app, doc, sheetType) {
       rebase(app);
       app.render?.();
     } catch (err) {
-      console.error(`${MODULE_ID} | light config | failed to change the light's type`, err);
+      reportError(`light config | failed to change the light's type`, err);
       ui.notifications?.error(game.i18n.localize("PENUMBRA.LightConfig.TypeError"));
       for (const b of fieldset.querySelectorAll("button")) b.disabled = false;
     }
@@ -884,12 +884,12 @@ function onRender(app, element) {
       }
       // The Gobo tab's preview card (0.50.25, kit.preview): bound on every render, wherever the section is.
       try { const gf = root.querySelector("fieldset.pn-gobo"); if (gf?.querySelector(".pn-pv-card")) bindGoboPreview(app, gf); }
-      catch (err) { console.error(`${MODULE_ID} | light config | gobo preview`, err); }
+      catch (err) { errorOnce("lightConfig.goboPreview", `light config | gobo preview`, err); }
       // The sheet keeps its scroll position across re-renders (a type change, a preset): kit 1.5.
       kit.keepScroll(app, root);
       refit(app);
     } catch (err) {
-      console.error(`${MODULE_ID} | light config | failed to lay out the light sheet`, err);
+      reportError(`light config | failed to lay out the light sheet`, err);
     }
   });
 }
@@ -911,13 +911,13 @@ const SETTING_GROUPS = [
 function groupSettings(app, element) {
   const root = element instanceof HTMLElement ? element : element?.[0];
   if (!root) return;
-  try { combineBounceTypes(root); } catch (err) { console.error(`${MODULE_ID} | bounce types row`, err); }
-  try { watchSnapSetting(root); } catch (err) { console.error(`${MODULE_ID} | snapping setting`, err); }
+  try { combineBounceTypes(root); } catch (err) { reportError(`bounce types row`, err); }
+  try { watchSnapSetting(root); } catch (err) { reportError(`snapping setting`, err); }
   // A player: the light panel's settings mean nothing to them, and their four rows (Quality, Debug, Soft
   // shadows, Volumetrics) are one plain list, no headings.
   if (!game.user?.isGM) {
     for (const k of ["lightConfig.compact", "lightConfig.dragSnap"]) root.querySelector(`[name="${MODULE_ID}.${k}"]`)?.closest(".form-group")?.remove();
-    try { kit.settings.compact(root, { module: MODULE_ID }); } catch (err) { console.error(`${MODULE_ID} | compact settings`, err); }
+    try { kit.settings.compact(root, { module: MODULE_ID }); } catch (err) { reportError(`compact settings`, err); }
     return;
   }
   // The Spotlights and Directional lights switches sit with the general settings, just above Light snapping.
@@ -949,7 +949,7 @@ function groupSettings(app, element) {
   }
   // Penumbra's rows as compact lines, their descriptions behind a (?) (kit 1.6). The headings and the Default Wall
   // Height slider stay as they are.
-  try { kit.settings.compact(root, { module: MODULE_ID }); } catch (err) { console.error(`${MODULE_ID} | compact settings`, err); }
+  try { kit.settings.compact(root, { module: MODULE_ID }); } catch (err) { reportError(`compact settings`, err); }
   attachSettingsMenu(root, rows);
 }
 
@@ -1047,7 +1047,7 @@ export function lightMover() {
     size: gridSize,
     snap: p => canvas.lighting.getSnappedPoint(p),
     flagPath: flagField(FLAGS.directional, "altitude"),
-    update: updates => canvas.scene.updateEmbeddedDocuments("AmbientLight", updates).catch(err => console.error(MODULE_ID, err))
+    update: updates => canvas.scene.updateEmbeddedDocuments("AmbientLight", updates).catch(err => reportError("light config | couldn't save the nudged lights", err))
   });
 }
 
@@ -1067,7 +1067,7 @@ export function nudgeLights(direction) {
   if (rest.length) {
     const step = Number(canvas.scene.grid.distance) || 1;
     const updates = rest.map(d => ({ _id: d.id, elevation: Math.round(((Number(d.elevation) || 0) + direction * step) * 100) / 100 }));
-    canvas.scene.updateEmbeddedDocuments("AmbientLight", updates).catch(err => console.error(MODULE_ID, err));
+    canvas.scene.updateEmbeddedDocuments("AmbientLight", updates).catch(err => reportError("light config | couldn't save the new elevation", err));
   }
   return true;
 }
@@ -1088,14 +1088,14 @@ function snapLights() {
     const M = CONST.GRID_SNAPPING_MODES, grid = canvas.grid;
     if (!M || !grid || grid.isGridless || typeof grid.getSnappedPoint !== "function") return core;
     return fineAt(grid, grid._penumbraOrigSnap ?? grid.getSnappedPoint, point, mode);
-  }, path => console.warn(`${MODULE_ID} | light config | can't patch ${path}: lights snap as in core`));
+  }, "lights snap as in core");
   // 0.48: core's light drag doesn't ask the layer (AmbientLight#_onDragLeftMove moves its copies with
   // \`shape.move(…, { snap })\`, which snaps on the grid itself), so the wrapper above never ran while dragging. While
   // a light is dragged or dropped, the grid's own snapping is ours (Shift: core passes snap off, nothing is asked).
   for (const m of ["_onDragLeftMove", "_onDragLeftDrop"]) {
     wrapPath(`foundry.canvas.placeables.AmbientLight.prototype.${m}`, function (wrapped, ...args) {
       return withLightSnap(() => wrapped(...args));
-    }, path => console.warn(`${MODULE_ID} | light config | can't patch ${path}: dragged lights snap as in core`));
+    }, "dragged lights snap as in core");
   }
 }
 
@@ -1233,18 +1233,17 @@ function replaceCorePreview() {
   const cls = foundry.applications?.sheets?.AmbientLightConfig;
   if (cls?.DEFAULT_OPTIONS && typeof cls.DEFAULT_OPTIONS === "object") cls.DEFAULT_OPTIONS.preview = false;
   const base = "foundry.applications.sheets.AmbientLightConfig.prototype.";
-  if (typeof cls?.prototype?._initializePreview !== "function") return;
+  const PREVIEW_AS_CORE = "the light sheet previews on a copy of the light, as core's";
   wrapPath(base + "_initializePreview", async function (wrapped, ...args) {
     if (!game.user?.isGM || !this.document) return wrapped(...args);
     this[LIVE] = true;
     this._preview = this.document;   // GMs: live changes on the light itself
-  }, undefined, "MIXED");
+  }, PREVIEW_AS_CORE, "MIXED");
   for (const name of ["_createPreview", "_previewChanges", "_resetPreview", "_destroyPreview"]) {
-    if (typeof cls.prototype[name] !== "function") continue;
     wrapPath(base + name, function (wrapped, ...args) {
       if (this[LIVE]) return name === "_createPreview" ? this.document : undefined;
       return wrapped(...args);
-    }, undefined, "MIXED");
+    }, PREVIEW_AS_CORE, "MIXED");
   }
 }
 

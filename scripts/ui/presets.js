@@ -21,8 +21,7 @@
  * - Import / Export: your presets as a JSON file.
  */
 
-import { MODULE_ID } from "../core/ids.js";
-import { errorOnce } from "../core/report.js";
+import { errorOnce, reportError } from "../core/report.js";
 import { lightType } from "../host/lights.js";
 import { FLAGS } from "../core/flag-schema.js";
 import { clearFlag, flagField, flagPrefix, ownFlags, readFlag } from "../host/flags.js";
@@ -152,7 +151,7 @@ export async function applyPreset(doc, preset, { convert, available = () => true
   // A built-in's example macro in the Macro slot (it switches the moving part on / off).
   if (preset.macro) {
     try { const uuid = await exampleUuid(preset.macro); if (uuid) update[flagField(FLAGS.macro)] = uuid; }
-    catch (err) { console.error(`${MODULE_ID} | presets | example macro ${preset.macro}`, err); }
+    catch (err) { reportError(`presets | example macro ${preset.macro}`, err); }
   }
   // Motions start now (motion.js).
   const motion = update[flagField(FLAGS.motion)];
@@ -338,7 +337,7 @@ export function buildRow(doc, opts = {}) {
       await applyPreset(doc, preset, opts);
       opts.rerender?.();
     } catch (err) {
-      console.error(`${MODULE_ID} | presets | couldn't apply ${preset.name}`, err);
+      reportError(`presets | couldn't apply ${preset.name}`, err);
       ui.notifications?.error(L("ApplyError"));
     }
     busy(false);
@@ -350,7 +349,7 @@ export function buildRow(doc, opts = {}) {
     if (!name) return;
     if (BUILTINS.some(p => p.name === name)) return ui.notifications?.warn(L("BuiltinName"));
     try { await storePresets([capture(doc, name)]); await doc.update({ [flagField(FLAGS.preset)]: name }); ui.notifications?.info(F("Saved", { name })); opts.rerender?.(); }
-    catch (err) { console.error(`${MODULE_ID} | presets | save failed`, err); ui.notifications?.error(L("SaveError")); }
+    catch (err) { reportError(`presets | save failed`, err); ui.notifications?.error(L("SaveError")); }
   });
   row.querySelector(".pn-preset-delete").addEventListener("click", async () => {
     const v = select.value;
@@ -358,7 +357,7 @@ export function buildRow(doc, opts = {}) {
     const name = v.slice(2);
     if (!(await confirmDelete(name))) return;
     try { await saveUserPresets((await userPresets()).filter(p => p.name !== name)); ui.notifications?.info(F("Deleted", { name })); opts.rerender?.(); }
-    catch (err) { console.error(`${MODULE_ID} | presets | delete failed`, err); ui.notifications?.error(L("SaveError")); }
+    catch (err) { reportError(`presets | delete failed`, err); ui.notifications?.error(L("SaveError")); }
   });
   row.querySelector(".pn-preset-export").addEventListener("click", async () => {
     const list = await userPresets();
@@ -376,7 +375,7 @@ export function buildRow(doc, opts = {}) {
       ui.notifications?.info(F("Imported", { n: list.length }));
       opts.rerender?.();
     } catch (err) {
-      console.error(`${MODULE_ID} | presets | import failed`, err);
+      reportError(`presets | import failed`, err);
       ui.notifications?.error(L("ImportError"));
     }
   });

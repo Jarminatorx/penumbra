@@ -14,6 +14,7 @@ import { MODULE_ID } from "../core/ids.js";
 import { FLAGS } from "../core/flag-schema.js";
 import { clearFlag, flagField, flagSource, readFlag } from "../host/flags.js";
 import { kit } from "./panel.js";
+import { reportError } from "../core/report.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.Macros.${k}`);
 const F = (k, d) => game.i18n.format(`PENUMBRA.Macros.${k}`, d);
@@ -178,7 +179,7 @@ export async function run(lightOrDoc) {
   const macro = await fromUuid(uuid);
   if (!macro) return ui.notifications?.warn(L("Missing"));
   try { return await macro.execute({ light: doc }); }
-  catch (err) { console.error(`${MODULE_ID} | macros | ${macro.name} failed`, err); ui.notifications?.error(F("Failed", { name: macro.name })); }
+  catch (err) { reportError(`macros | ${macro.name} failed`, err); ui.notifications?.error(F("Failed", { name: macro.name })); }
 }
 
 /** The dropped data, if it's a Macro: its uuid. */

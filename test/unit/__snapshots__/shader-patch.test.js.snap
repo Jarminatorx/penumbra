@@ -844,8 +844,8 @@ exports[`the class each request builds > Directional asks for projection and gob
     },
   },
   "warnings": [
-    "penumbra | shader-patch | NoUvs keeps its own shader, without projection, gobo: unexpected fragment source (via _createFragmentShader)",
-    "penumbra | shader-patch | NoSource keeps its own shader, without projection, gobo: no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
+    "penumbra | shader-patch | NoUvs keeps its own shader, without projection, gobo: unexpected fragment source (via _createFragmentShader) Error: unexpected fragment source (via _createFragmentShader)",
+    "penumbra | shader-patch | NoSource keeps its own shader, without projection, gobo: no fragment source (_createFragmentShader: undefined, fragmentShader: undefined) Error: no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
     "penumbra | shader-patch | Throws keeps its own shader, without projection, gobo: Error: boom Error: boom",
   ],
 }
@@ -989,8 +989,8 @@ exports[`the class each request builds > Soft Shadows asks for mask > a source i
     },
   },
   "warnings": [
-    "penumbra | shader-patch | NoUvs keeps its own shader, without mask: unexpected fragment source (via _createFragmentShader)",
-    "penumbra | shader-patch | NoSource keeps its own shader, without mask: no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
+    "penumbra | shader-patch | NoUvs keeps its own shader, without mask: unexpected fragment source (via _createFragmentShader) Error: unexpected fragment source (via _createFragmentShader)",
+    "penumbra | shader-patch | NoSource keeps its own shader, without mask: no fragment source (_createFragmentShader: undefined, fragmentShader: undefined) Error: no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
     "penumbra | shader-patch | Throws keeps its own shader, without mask: Error: boom Error: boom",
   ],
 }
@@ -1154,8 +1154,8 @@ exports[`the class each request builds > Spot asks for projection, gobo and spot
     },
   },
   "warnings": [
-    "penumbra | shader-patch | NoUvs keeps its own shader, without projection, gobo, spot: unexpected fragment source (via _createFragmentShader)",
-    "penumbra | shader-patch | NoSource keeps its own shader, without projection, gobo, spot: no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
+    "penumbra | shader-patch | NoUvs keeps its own shader, without projection, gobo, spot: unexpected fragment source (via _createFragmentShader) Error: unexpected fragment source (via _createFragmentShader)",
+    "penumbra | shader-patch | NoSource keeps its own shader, without projection, gobo, spot: no fragment source (_createFragmentShader: undefined, fragmentShader: undefined) Error: no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
     "penumbra | shader-patch | Throws keeps its own shader, without projection, gobo, spot: Error: boom Error: boom",
   ],
 }
@@ -1267,8 +1267,8 @@ exports[`the class each request builds > point lights ask for gobo > a source it
     },
   },
   "warnings": [
-    "penumbra | shader-patch | NoUvs keeps its own shader, without gobo: unexpected fragment source (via _createFragmentShader)",
-    "penumbra | shader-patch | NoSource keeps its own shader, without gobo: no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
+    "penumbra | shader-patch | NoUvs keeps its own shader, without gobo: unexpected fragment source (via _createFragmentShader) Error: unexpected fragment source (via _createFragmentShader)",
+    "penumbra | shader-patch | NoSource keeps its own shader, without gobo: no fragment source (_createFragmentShader: undefined, fragmentShader: undefined) Error: no fragment source (_createFragmentShader: undefined, fragmentShader: undefined)",
     "penumbra | shader-patch | Throws keeps its own shader, without gobo: Error: boom Error: boom",
   ],
 }

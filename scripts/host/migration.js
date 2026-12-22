@@ -38,6 +38,7 @@ import { flagData, flagField, readFlag } from "./flags.js";
 import { running } from "./settings.js";
 import { MODULE_ID, LEGACY_IDS } from "../core/ids.js";
 import { featureOn } from "./settings.js";
+import { reportError } from "../core/report.js";
 
 export const MIGRATION_VERSION = "2";
 
@@ -208,7 +209,7 @@ function clientReader() {
 async function applySettings(copies) {
   for (const { key, value } of copies) {
     try { await game.settings.set(MODULE_ID, key, value); }
-    catch (err) { console.warn(`${MODULE_ID} | migration | couldn't copy setting ${key}:`, err); }
+    catch (err) { reportError(`migration | couldn't copy setting ${key}:`, err); }
   }
   return copies.length;
 }
@@ -239,7 +240,7 @@ export async function migrateVolumes({ force = false } = {}) {
     const updates = planVolumes({ lights: scene.lights });
     if (!updates.length) continue;
     try { await scene.updateEmbeddedDocuments("AmbientLight", updates); counts.lights += updates.length; }
-    catch (err) { counts.errors++; console.error(`${MODULE_ID} | migration | volumetrics, scene ${scene.id} (${scene.name})`, err); }
+    catch (err) { counts.errors++; reportError(`migration | volumetrics, scene ${scene.id} (${scene.name})`, err); }
   }
   counts.settings = await applySettings(planSettings(VOLUME_WORLD_SETTINGS, worldReader()));
   if (!counts.errors) await game.settings.set(MODULE_ID, "migrationVolumes", "1");
@@ -272,14 +273,14 @@ export async function migrateWorld({ force = false, directional = featureOn("dir
       if (plan.tokens.length) { await scene.updateEmbeddedDocuments("Token", plan.tokens); counts.tokens += plan.tokens.length; }
     } catch (err) {
       counts.errors++;
-      console.error(`${MODULE_ID} | migration | scene ${scene.id} (${scene.name})`, err);
+      reportError(`migration | scene ${scene.id} (${scene.name})`, err);
     }
   }
   for (const actor of game.actors ?? []) {
     const u = planActor(actor);
     if (!u) continue;
     try { await actor.update(u); counts.actors++; }
-    catch (err) { counts.errors++; console.error(`${MODULE_ID} | migration | actor ${actor.id} (${actor.name})`, err); }
+    catch (err) { counts.errors++; reportError(`migration | actor ${actor.id} (${actor.name})`, err); }
   }
   if (done < 1) counts.settings = await applySettings(planSettings(WORLD_SETTINGS, worldReader()));
 
@@ -296,7 +297,7 @@ export async function migrateWorld({ force = false, directional = featureOn("dir
       counts.directional++;
     } catch (err) {
       counts.errors++;
-      console.error(`${MODULE_ID} | migration | sun → directional, scene ${scene.id} (${scene.name})`, err);
+      reportError(`migration | sun → directional, scene ${scene.id} (${scene.name})`, err);
     }
   }
 
@@ -324,11 +325,11 @@ async function ready() {
     ui.notifications.warn(game.i18n.format("PENUMBRA.Migration.StillActive", { modules: still.join(", ") }), { permanent: true });
   }
   try { await migrateClient(); }
-  catch (err) { console.error(`${MODULE_ID} | migration | client settings`, err); }
+  catch (err) { reportError(`migration | client settings`, err); }
   try { await migrateWorld({ directional: running.has("directional") }); }
-  catch (err) { console.error(`${MODULE_ID} | migration | world`, err); }
+  catch (err) { reportError(`migration | world`, err); }
   try { await migrateVolumes(); }
-  catch (err) { console.error(`${MODULE_ID} | migration | volumetrics`, err); }
+  catch (err) { reportError(`migration | volumetrics`, err); }
 }
 
 export const feature = defineFeature({

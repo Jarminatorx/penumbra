@@ -8,7 +8,7 @@ function init(host) {
   host.wrap("foundry.canvas.placeables.AmbientLight.prototype._isLightSourceDisabled", function (wrapped, ...args) {
     const disabled = wrapped(...args);
     return readFlag(this.document, FLAGS.spot)?.role === "target" || disabled;
-  }, path => console.error(`${MODULE_ID} | ${path} not found; a spotlight's target shines as a dim lamp`));
+  }, "a spotlight's target shines as a dim lamp");
 }
 
 export const feature = defineFeature({ id: "darkTargets", init });

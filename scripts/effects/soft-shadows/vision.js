@@ -306,9 +306,8 @@ export function patchVision(host) {
   // shape is its whole circle (drawn there, the mask does the shadowing), so behind walls counted as lit: a token
   // saw a spotlight's floor through a wall. The vision mask now gets the area the bulb really reaches.
   const V = "foundry.canvas.groups.CanvasVisibility.prototype";
-  const warn = path => console.warn(`${MODULE_ID} | soft-shadows | ${path} not found: what tokens see lit may reach past walls`);
-  visionPatched = host.wrap(`${V}.refreshVisibility`, withVisionShapes, warn);
-  host.wrap(`${V}.refresh`, withVisionShapes, path => errorOnce("soft.wrap.vision", `${path} not found; a full refresh of vision may show a soft light past walls`, new Error(path)));
+  visionPatched = host.wrap(`${V}.refreshVisibility`, withVisionShapes, "what tokens see lit may reach past walls");
+  host.wrap(`${V}.refresh`, withVisionShapes, "a full refresh of vision may show a soft light past walls");
 }
 
 /** Tokens revealed over a low wall's shadow by their eyes (revealEyes): reveal(false) turns it off (this client, until reload), to tell it apart from other modules' sight. */

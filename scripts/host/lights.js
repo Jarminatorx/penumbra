@@ -1,5 +1,4 @@
 import { FLAGS } from "../core/flag-schema.js";
-import { MODULE_ID } from "../core/ids.js";
 import { errorOnce } from "../core/report.js";
 import { flagField, readFlag } from "./flags.js";
 import { running } from "./settings.js";
@@ -67,11 +66,11 @@ export function dropLightSource(light) {
   const src = light?.lightSource;
   if (!src) return;
   const id = src.sourceId ?? light.sourceId;
-  try { src.destroy(); } catch (err) { console.error(MODULE_ID, err); }
+  try { src.destroy(); } catch (err) { errorOnce("lights.drop.destroy", "a dropped light source couldn't be destroyed", err); }
   for (const c of [canvas?.effects?.lightSources, canvas?.effects?.darknessSources]) {
-    try { if (id && c?.get?.(id) === src) c.delete(id); } catch (err) { console.error(`${MODULE_ID} | dropped source left in Foundry's collection`, err); }
+    try { if (id && c?.get?.(id) === src) c.delete(id); } catch (err) { errorOnce("lights.drop.collection", `dropped source left in Foundry's collection`, err); }
   }
-  try { light.lightSource = undefined; } catch (err) { console.error(`${MODULE_ID} | dropped source still set on its light`, err); }
+  try { light.lightSource = undefined; } catch (err) { errorOnce("lights.drop.light", `dropped source still set on its light`, err); }
 }
 
 /** Labels light names start with: core's ("Ambient Light") and Penumbra's types. */

@@ -1,7 +1,7 @@
-import { MODULE_ID } from "../core/ids.js";
 import { defineFeature } from "../host/feature.js";
 import * as spot from "../light/types/spot/index.js";
 import * as directional from "../light/types/directional/index.js";
+import { reportError } from "../core/report.js";
 
 function addSpotTool(controls) {
   if (!game.user.isGM || !controls?.lighting?.tools) return;
@@ -25,7 +25,7 @@ function addDirectionalTool(controls) {
     button: true,
     order: 100,
     onChange: () => directional.createDirectional().catch(err => {
-      console.error(`${MODULE_ID} | directional | failed to create a directional light`, err);
+      reportError(`directional | failed to create a directional light`, err);
       ui.notifications.error(game.i18n.localize("PENUMBRA.Directional.Error"));
     })
   };

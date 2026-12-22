@@ -1,7 +1,6 @@
 import * as geo from "../../core/bounce-geometry.js";
 import { litCells, tintLift } from "../../core/bounce-simple.js";
 import { parallelLitPolygon } from "../../core/directional-geometry.js";
-import { MODULE_ID } from "../../core/ids.js";
 import { airColor } from "../../core/light-color.js";
 import { brightnessScale, luminosityOf } from "../../host/brightness.js";
 import { pxPerUnit } from "../../host/canvas.js";
@@ -13,6 +12,7 @@ import { maskService } from "../../light/mask-service.js";
 import { lightWalls } from "./areas.js";
 import { bounceFlags, typeBounces } from "./config.js";
 import { waitForWalls } from "./scheduling.js";
+import { errorOnce } from "../../core/report.js";
 
 export function colorOf(doc) {
   const c = doc?.config?.color ?? doc?.light?.color;
@@ -115,7 +115,7 @@ export function directionalLit(e, { stale = false } = {}) {
   try {
     polys = geo.directionalLitArea({ rect, toLight: dir.toLight, altitude, floor: floorElev, pxPerUnit: pxPerUnit(), segments: segs, parallelLit: parallelLitPolygon, Clipper: globalThis.ClipperLib })
       .filter(p => p?.length >= 6);
-  } catch (err) { console.warn(`${MODULE_ID} | bounce | directional lit area failed`, err); polys = null; }
+  } catch (err) { errorOnce("bounce.litArea", `bounce | directional lit area failed`, err); polys = null; }
   if (dirLitCache.size > 16) dirLitCache.clear();
   dirLitCache.set(e.key, { key, polys, dir: `${dir.toLight}|${altitude}`, ms: performance.now() - tLit });
   return polys;

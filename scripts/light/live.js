@@ -23,7 +23,7 @@
  * Changes nobody saved are gone on reload: they're for the moment.
  */
 import { MODULE_ID } from "../core/ids.js";
-import { errorOnce } from "../core/report.js";
+import { errorOnce, reportError } from "../core/report.js";
 import { defineFeature } from "../host/feature.js";
 import { flatChange } from "../host/light-events.js";
 
@@ -49,7 +49,7 @@ function rebuild(doc) {
     light.initializeLightSource?.();
     light.renderFlags?.set?.({ refresh: true });
     canvas.perception.update({ refreshLighting: true, refreshVision: true });
-  } catch (err) { console.error(`${MODULE_ID} | live | failed to rebuild ${doc.id}`, err); }
+  } catch (err) { errorOnce("live.rebuild", `live | failed to rebuild ${doc.id}`, err); }
   Hooks.callAll("penumbraLive", doc);
 }
 
@@ -83,7 +83,7 @@ function send(k) {
   outbox.delete(k);
   lastSent.set(k, Date.now());
   try { game.socket.emit(CHANNEL, { type: "live", scene: o.scene, id: o.id, changes: o.changes, clear: o.clear, from: game.user.id }); }
-  catch (err) { console.error(`${MODULE_ID} | live | couldn't send`, err); }
+  catch (err) { reportError(`live | couldn't send`, err); }
 }
 const lastSent = new Map();
 

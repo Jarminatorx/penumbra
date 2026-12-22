@@ -36,5 +36,5 @@ export function installLitRule(host) {
     if (lit || !active || !point) return lit;
     try { return simpleLitAt(point.x, point.y); }
     catch (err) { errorOnce("bounce.simpleLitAt", "Bounce couldn't say whether a token stands in its light; Foundry's answer stands", err); return lit; }
-  }, path => console.warn(`${MODULE_ID} | bounce | ${path} not found: tokens in bounce light aren't revealed`));
+  }, "tokens in bounce light aren't revealed");
 }

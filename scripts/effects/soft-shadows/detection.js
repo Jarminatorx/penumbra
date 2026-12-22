@@ -90,8 +90,7 @@ export function patchDetection(host) {
     try { return wrapped(...args); }
     finally { for (const [src, wide] of swapped) src.shape = wide; }
   };
-  host.wrap("foundry.canvas.groups.EffectsCanvasGroup.prototype.testInsideLight", withDetectShapes,
-    path => errorOnce("soft.wrap.detection", `${path} not found; tokens anywhere in a soft light's radius count as lit`, new Error(path)));
+  host.wrap("foundry.canvas.groups.EffectsCanvasGroup.prototype.testInsideLight", withDetectShapes, "tokens anywhere in a soft light's radius count as lit");
 }
 
 /**
@@ -152,7 +151,7 @@ export function finishShapes(source, soft) {
       recordShape(st, ms);
     } catch (err) {
       st.shapeInfo = `error: ${err.message}`;
-      console.error(`${MODULE_ID} | soft-shadows | failed to widen the light's shape; kept the hard one`, err);
+      errorOnce("soft.widen", `soft-shadows | failed to widen the light's shape; kept the hard one`, err);
     }
   } else {
     const cut = describeLight(source).cutBy;
@@ -194,7 +193,7 @@ function detectShapeFor(source, hard, spec) {
         if (clip && detect !== hard) detect = shapeLike(hard, clip(detect.points));
         st.detectCache = { key, shape: detect, mode: out.mode, at: performance.now() };
         st.detectShape = ruledShape(source, hard, detect);
-      } catch (err) { console.error(`${MODULE_ID} | soft-shadows | detection shape failed`, err); }
+      } catch (err) { errorOnce("soft.detectShape", `soft-shadows | detection shape failed`, err); }
     }, DETECT_MIN_MS);
     return { shape: dc.shape, mode: `${dc.mode} (throttled)` };
   }

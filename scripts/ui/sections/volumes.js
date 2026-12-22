@@ -6,6 +6,7 @@ import { typeInForce } from "../../host/lights.js";
 import { OWN_ONLY, defaultLook, hasLook, lookOnly, previewLook, rawVolume, sceneLookOf, scheduleSync, sheetOpened, storedVolume, usesDefaults, volumeOf } from "../../effects/volumes/index.js";
 import { kit } from "../panel.js";
 import { navEntry } from "../tab-nav.js";
+import { reportError } from "../../core/report.js";
 
 const L = key => game.i18n.localize(`PENUMBRA.Volumes.${key}`);
 const field = key => flagField(FLAGS.volumes, key);
@@ -151,7 +152,7 @@ async function saveDefault(section, doc, where) {
     }
     ui.notifications?.info(L(where === "world" ? "SavedWorld" : "SavedScene"));
   } catch (err) {
-    console.error(`${MODULE_ID} | volumes | couldn't save the default look`, err);
+    reportError(`volumes | couldn't save the default look`, err);
     ui.notifications?.error(L("SaveFailed"));
   }
   scheduleSync();
@@ -171,7 +172,7 @@ export function buildSceneSection(scene, rows) {
       `<div class="pn-field"><span class="pn-scene-state">${L(own ? "SceneLookOwn" : "SceneLookWorld")}</span>
        ${own ? rows.button("pn-scene-clear", "fa-solid fa-eraser", L("SceneLookClear"), L("SceneLookClearHint")) : ""}</div>`);
     box.querySelector(".pn-scene-clear")?.addEventListener("click", async () => {
-      try { await clearFlag(scene, FLAGS.volumesLook); } catch (err) { console.error(`${MODULE_ID} | volumes | couldn't clear the scene's look`, err); }
+      try { await clearFlag(scene, FLAGS.volumesLook); } catch (err) { reportError(`volumes | couldn't clear the scene's look`, err); }
       paint();
     });
   };

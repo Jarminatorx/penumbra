@@ -1,9 +1,9 @@
-import { MODULE_ID } from "../../core/ids.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { flagField } from "../../host/flags.js";
 import { typeInForce } from "../../host/lights.js";
 import { setting, storedFlags, tintOf, sheetPreview, previewOff, refreshLights } from "../../effects/soft-shadows/config.js";
 import { kit } from "../panel.js";
+import { reportError } from "../../core/report.js";
 
 /**
  * The Penumbra – Soft Shadows section for a light or token sheet, as a
@@ -96,7 +96,7 @@ function injectTokenSheet(app, element) {
     kit.ui.finish(app, root, section);
     app.setPosition?.({ height: "auto" });
   } catch (err) {
-    console.error(`${MODULE_ID} | soft-shadows | failed to add the Penumbra section to the token sheet`, err);
+    reportError(`soft-shadows | failed to add the Penumbra section to the token sheet`, err);
   }
 }
 

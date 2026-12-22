@@ -1,10 +1,10 @@
-import { MODULE_ID } from "../../core/ids.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { flagField, flagPrefix, readFlag } from "../../host/flags.js";
 import { typeInForce } from "../../host/lights.js";
 import { scaleOf, tileFor } from "../../light/gobo.js";
 import { goboPreview } from "../gobo-preview.js";
 import { kit } from "../panel.js";
+import { errorOnce } from "../../core/report.js";
 
 const GOBO_DEFAULTS = FLAGS.gobo.defaults;
 const L = k => game.i18n.localize(`PENUMBRA.Gobo.${k}`);
@@ -114,7 +114,7 @@ export function buildSheetSection(doc, ui, lightType) {
 }
 
 /** The preview card's definition (made on first use), guarded: a sheet without it still works. */
-const previewApi = () => { try { return goboPreview(); } catch (err) { console.error(`${MODULE_ID} | gobo preview`, err); return null; } };
+const previewApi = () => { try { return goboPreview(); } catch (err) { errorOnce("goboSection.preview", `gobo preview`, err); return null; } };
 
 /** The preview window's side panel: the Gobo tab's rows for the light it follows (the sheet's values). */
 export function panelRows(ctl) {

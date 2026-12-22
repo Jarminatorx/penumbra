@@ -1,4 +1,5 @@
 import { MODULE_ID } from "../core/ids.js";
+import { errorOnce } from "../core/report.js";
 
 /** The order patches go into a fragment source, whoever asks first. */
 const PATCH_ORDER = ["projection", "gobo", "spot", "mask"];
@@ -131,7 +132,8 @@ const derived = new WeakMap();
 
 function refuse(Root, patches, reason, err) {
   for (const patch of patches) (failures[patch.id] ??= {})[Root.name] = reason;
-  console.warn(`${MODULE_ID} | shader-patch | ${Root.name} keeps its own shader, without ${patches.map(p => p.id).join(", ")}: ${reason}`, ...(err ? [err] : []));
+  const ids = patches.map(p => p.id).join(", ");
+  errorOnce(`shaderPatch.${Root.name}.${ids}`, `shader-patch | ${Root.name} keeps its own shader, without ${ids}: ${reason}`, err ?? new Error(reason));
 }
 
 /**

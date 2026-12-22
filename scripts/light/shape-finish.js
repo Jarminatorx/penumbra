@@ -42,7 +42,7 @@ function init(host) {
     const result = wrapped(...args);
     if (descriptorOf(this).lightType === "point") finishShapes(this);
     return result;
-  }, path => console.error(`${MODULE_ID} | ${path} not found; lights shine through door panels and keep hard shadows`));
+  }, "lights shine through door panels and keep hard shadows");
 }
 
 export const feature = defineFeature({ id: "shapeFinish", init });

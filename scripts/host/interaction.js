@@ -1,5 +1,5 @@
-import { MODULE_ID } from "../core/ids.js";
 import { defineFeature } from "./feature.js";
+import { errorOnce } from "../core/report.js";
 
 /*
  * Interacting: while the GM drags a light sheet slider (or anything else that
@@ -49,7 +49,7 @@ export function markInteracting(onSettle) {
     interaction.timer = null;
     const fns = [...interaction.settle];
     interaction.settle.clear();
-    for (const fn of fns) { try { fn(); } catch (err) { console.error(`${MODULE_ID} | interaction settle`, err); } }
+    for (const fn of fns) { try { fn(); } catch (err) { errorOnce("interaction.settle", `interaction settle`, err); } }
     Hooks.callAll("penumbraInteractionEnd");
   }, INTERACT_MS + 10);
 }

@@ -47,7 +47,7 @@
 import { MODULE_ID } from "../../core/ids.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { circle } from "../../core/polygon.js";
-import { errorOnce } from "../../core/report.js";
+import { errorOnce, reportError } from "../../core/report.js";
 import { defineFeature } from "../../host/feature.js";
 import { flagChanged } from "../../host/flags.js";
 import { sourceRadius, visualized, lightSources } from "../../host/lights.js";
@@ -137,7 +137,7 @@ function init(host) {
     if (canvas?.ready) canvas.perception.update({ refreshLighting: true });
   };
   host.on("penumbraLightBlend", reblend);
-  host.on("lightingRefresh", () => { try { syncCompanions(); } catch (err) { console.error(`${MODULE_ID} | soft-shadows | lights adding up`, err); } });
+  host.on("lightingRefresh", () => { try { syncCompanions(); } catch (err) { errorOnce("soft.companions", `soft-shadows | lights adding up`, err); } });
   host.on("penumbraSettingsPreview", key => { if (!key || key === "general.lightBlend" || key === "general.brightnessAt") reblend(); });
 
   patchLightSource(host);
@@ -218,12 +218,12 @@ function installHooks(host) {
 /*  Patching                                    */
 /* -------------------------------------------- */
 
-const missing = path => console.warn(`${MODULE_ID} | soft-shadows | ${path} not found; that part of soft shadows is off.`);
+const missing = "that part of Soft Shadows is off";
 
 function patchLightSource(host) {
   const cls = foundry.canvas?.sources?.PointLightSource;
   if (!cls) {
-    console.error(`${MODULE_ID} | soft-shadows | PointLightSource not found; soft shadows disabled.`);
+    errorOnce("soft.noPointLightSource", "soft-shadows | PointLightSource not found; Soft Shadows is off", new Error(CLASS_PATH));
     return;
   }
   const wrap = (method, fn) => host.wrap(`${CLASS_PATH}.prototype.${method}`, fn, missing);
@@ -261,13 +261,13 @@ function patchLightSource(host) {
   wrap("_drawMesh", function (wrapped, layerId, ...args) {
     const mesh = wrapped(layerId, ...args);
     try { ensureMaskShader(this, layerId, mesh); }
-    catch (err) { console.error(`${MODULE_ID} | soft-shadows | failed to patch a light mesh`, err); }
+    catch (err) { errorOnce("soft.patchMesh", `soft-shadows | failed to patch a light mesh`, err); }
     return mesh;
   });
   wrap("_updateCommonUniforms", function (wrapped, shader, ...args) {
     const result = wrapped(shader, ...args);
     try { if (shader?.uniforms && "penumbraEnabled" in shader.uniforms) applyMaskUniforms(this, [shader]); }
-    catch (err) { console.error(`${MODULE_ID} | soft-shadows | failed to set mask uniforms`, err); }
+    catch (err) { errorOnce("soft.maskUniforms", `soft-shadows | failed to set mask uniforms`, err); }
     return result;
   });
 
@@ -279,7 +279,7 @@ function patchLightSource(host) {
   });
 
   wrap("destroy", function (wrapped, ...args) {
-    try { releaseMask(this); } catch (err) { console.error(MODULE_ID, err); }
+    try { releaseMask(this); } catch (err) { errorOnce("soft.release", "soft-shadows | a destroyed light kept its mask", err); }
     return wrapped(...args);
   });
 }
@@ -302,7 +302,7 @@ function migrateBulb() {
   const old = game.settings.get(MODULE_ID, S("lightSize"));
   const tasks = [game.settings.set(MODULE_ID, S("bulbMigrated"), true)];
   if (old !== 0.25 && game.settings.get(MODULE_ID, S("bulbSize")) === 0.5) tasks.push(game.settings.set(MODULE_ID, S("bulbSize"), old * 2));
-  Promise.all(tasks).catch(err => console.error(`${MODULE_ID} | soft-shadows | bulb size migration`, err));
+  Promise.all(tasks).catch(err => reportError(`soft-shadows | bulb size migration`, err));
 }
 
 function ready() {

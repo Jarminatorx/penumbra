@@ -36,6 +36,7 @@ import { rebuildSimple } from "./plan.js";
 import { installLitRule, simpleLitAt } from "./rules.js";
 import { cancelPending, cancelPlan, orbitThrottle, schedule, setPlanner, state, throttle, wallsMoving } from "./scheduling.js";
 import { FEATURE, S, active, setActive, setDebug, simpleState } from "./state.js";
+import { errorOnce, reportError } from "../../core/report.js";
 
 export { bounceFlags, given, typeBounces, previewScene, sceneLook, worldGet } from "./config.js";
 export { lookChanged } from "./scheduling.js";
@@ -84,7 +85,7 @@ function registerSettings() {
       await game.settings.set(MODULE_ID, S("strength"), FLAGS.bounce.defaults.strength);
       await game.settings.set(MODULE_ID, S("spread"), DEFAULT_SPREAD);
       await game.settings.set(MODULE_ID, S("sliders"), 1);
-    } catch (err) { console.error(`${MODULE_ID} | bounce | couldn't reset the Strength / Spread defaults`, err); }
+    } catch (err) { reportError(`bounce | couldn't reset the Strength / Spread defaults`, err); }
   });
 }
 
@@ -102,7 +103,7 @@ function rebuild() {
   if (!canvas?.ready || !canvas.lighting) return;
   // Switched off (live once started: no reload).
   if (worldGet("enabled") === false) { resetSimple(); return; }
-  try { rebuildSimple(); } catch (err) { console.error(`${MODULE_ID} | bounce | failed to plan the bounce`, err); }
+  try { rebuildSimple(); } catch (err) { errorOnce("bounce.plan", `bounce | failed to plan the bounce`, err); }
 }
 
 setPlanner(rebuild);
@@ -127,7 +128,7 @@ function init(host) {
     // Shadow Tint: a tinted light (or one that was) plans again.
     else if ((this.lightSource && maskService().shadowTintOf(this.lightSource)) || simpleState.tintLights.has(`AmbientLight.${doc.id}`)) schedule();
     return out;
-  }, path => console.error(`${MODULE_ID} | bounce | can't patch ${path}: not found`));
+  }, "Bounce keeps its plan when a light moves");
   host.on("canvasReady", () => schedule());
   host.onTearDown("bounce", () => { frames.stop(); cancelPending(); resetSimple(); simpleState.areas = null; simpleState.grid = null; dirLitCache.clear(); });
   // In the draw slot, just before Foundry renders (after its perception updates), so a frame never shows the lifts

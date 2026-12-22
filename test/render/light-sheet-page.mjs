@@ -44,7 +44,8 @@ window.game = {
 window.ui = { notifications: { warn() {}, error() {}, info() {} } };
 window.CONST = { KEYBINDING_PRECEDENCE: { PRIORITY: 0 } };
 class PointLightSource { _createShapes() {} _configureShaders() { return {}; } _updateGeometry() {} _drawMesh() {} _updateCommonUniforms() {} initialize() {} destroy() {} }
-class AmbientLight { initializeLightSource() {} _getLightSourceData() { return {}; } _isLightSourceDisabled() { return false; } _getTooltipText() { return ""; } _refreshField() {} }
+class AmbientLight { initializeLightSource() {} _getLightSourceData() { return {}; } _isLightSourceDisabled() { return false; } _getTooltipText() { return ""; } _refreshField() {} _onDragLeftMove() {} _onDragLeftDrop() {} }
+class LightingLayer { getSnappedPoint(point) { return point; } }
 class EffectsCanvasGroup { testInsideLight() { return false; } }
 class CanvasVisibility { refreshVisibility() {} refresh() {} }
 let idn = 0;
@@ -66,7 +67,7 @@ window.foundry = {
     sheets: { AmbientLightConfig },
     ux: { TextEditor: { implementation: { getDragEventData: ev => JSON.parse(ev.dataTransfer.getData("text/plain") || "{}") } } }
   },
-  canvas: { sources: { PointLightSource }, placeables: { AmbientLight }, groups: { EffectsCanvasGroup, CanvasVisibility } },
+  canvas: { sources: { PointLightSource }, placeables: { AmbientLight }, groups: { EffectsCanvasGroup, CanvasVisibility }, layers: { LightingLayer } },
   utils: {
     hasProperty: () => false, randomID: () => "rid" + (++idn),
     flattenObject: function flatten(o, prefix = "", out = {}) {

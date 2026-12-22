@@ -113,7 +113,7 @@ describe("patchedShader", () => {
     src = ES3;
     expect(cls._createFragmentShader()).toBe(sp.patchSource(ES3, ["gobo"]));
     src = "void main() {}";
-    const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(cls._createFragmentShader()).toBe(src);
     expect(cls._createFragmentShader()).toBe(src);
     expect(spy.mock.calls.map(c => c[0])).toStrictEqual(["penumbra | shader-patch | Live keeps its own shader, without gobo: unexpected fragment source at a later call (via _createFragmentShader)"]);
@@ -126,7 +126,7 @@ describe("patchedShader", () => {
     const NoUvs = shaderClass("NoUvs", "void main() { gl_FragColor = vec4(1.0); }");
     const NoSource = class NoSource {};
     const Throws = class Throws { static _createFragmentShader() { throw new Error("boom"); } };
-    const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     expect([NoUvs, NoSource, Throws].map(c => sp.patchedShader(c, ["mask"]))).toStrictEqual([NoUvs, NoSource, Throws]);
     expect(sp.patchedShader(NoUvs, ["mask"])).toBe(NoUvs);
     expect(spy.mock.calls.map(c => c[0])).toStrictEqual([
@@ -163,7 +163,7 @@ describe("ensurePatched", () => {
   test("no mesh, no shader, or a class that cannot be patched: nothing", () => {
     expect(sp.ensurePatched({}, "coloration", null, ["gobo"])).toBe(false);
     expect(sp.ensurePatched({}, "coloration", { shader: {} }, ["gobo"])).toBe(false);
-    const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     const shader = shaderClass("NoUvs2", "void main() {}").create();
     const mesh = { shader };
     expect(sp.ensurePatched({}, "coloration", mesh, ["gobo"])).toBe(false);

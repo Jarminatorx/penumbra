@@ -115,7 +115,7 @@ describe("the class each request builds", () => {
   });
   const quietly = fn => {
     errors = [];
-    const spy = vi.spyOn(console, "warn").mockImplementation((...a) => errors.push(a.map(String).join(" ")));
+    const spy = vi.spyOn(console, "error").mockImplementation((...a) => errors.push(a.map(String).join(" ")));
     try { return fn(); } finally { spy.mockRestore(); }
   };
 

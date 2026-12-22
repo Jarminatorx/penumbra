@@ -120,7 +120,7 @@ export function removeIcon(light) {
 function installLightIcons(host) {
   const place = light => {
     try { if (light?.document && !isCarrierType(lightType(light.document))) placeIcon(light, "point"); }
-    catch (err) { console.error(`${MODULE_ID} | light icon`, err); }
+    catch (err) { errorOnce("lightIcon.place", `light icon`, err); }
   };
   host.onLightEvent("drawAmbientLight", "lightIcons.place", place);
   host.onLightEvent("refreshAmbientLight", "lightIcons.place", place);

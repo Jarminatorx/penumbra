@@ -29,7 +29,7 @@ function init(host) {
     for (const token of [...held]) settle(token);
     if (!held.size) catchUp.stop();
   });
-  const missing = path => errorOnce("sightPace.wrap", `${path} not found; a sliding token's sight is worked out in every frame`, new Error(path));
+  const missing = "a sliding token's sight is worked out in every frame";
 
   host.wrap(`${TOKEN}._onAnimationUpdate`, function (wrapped, ...args) {
     const outer = updating;

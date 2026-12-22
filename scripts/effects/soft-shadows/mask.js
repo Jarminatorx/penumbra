@@ -1,4 +1,3 @@
-import { MODULE_ID } from "../../core/ids.js";
 import { errorOnce } from "../../core/report.js";
 import { locateLight, buildHullBuffers, stableMaskRect, FINITE_STEPS, WEDGE_VERT_HULL, WEDGE_FRAG, MAX_CONTAINING } from "../../core/soft-geometry.js";
 import { pxPerUnit } from "../../host/canvas.js";
@@ -44,7 +43,7 @@ export function cancelViewRefit() {
 
 let warned = false;
 export function fail(source, err) {
-  console.error(`${MODULE_ID} | soft-shadows | failed for light source ${source?.sourceId}`, err);
+  errorOnce("soft.mask", `soft-shadows | failed for light source ${source?.sourceId}`, err);
   try { setEnabled(source, false); }
   catch (err2) { errorOnce("soft.disable", "a failed light couldn't switch its soft shadows off", err2); }
   if (!warned) ui.notifications?.warn(game.i18n.localize("PENUMBRA.SoftShadows.Error"));
