@@ -99,7 +99,8 @@ test.describe('on a scene with a light', () => {
       await gmPage.mouse.move(from.x, from.y);
       await gmPage.waitForFunction(() => canvas.scene.lights.contents[0].object.hover, null, { timeout: 15000 });
       await gmPage.mouse.down();
-      await gmPage.mouse.move(to.x, to.y, { steps: 10 });
+      // Small steps: Foundry may count the drag from the first step, so a step is the most the drop can fall short.
+      await gmPage.mouse.move(to.x, to.y, { steps: 70 });
       // Foundry handles the drag a frame at a time: the drop waits until the drag copy has stopped moving.
       await gmPage.waitForFunction(() => {
         const x = canvas.lighting.preview.children[0]?.document.x, seen = (globalThis.e2eDrag ??= { x: null, since: 0 });
