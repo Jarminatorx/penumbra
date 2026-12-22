@@ -1,9 +1,7 @@
 import { FLAGS } from "../../core/flag-schema.js";
 import { flagField, readFlag } from "../../host/scene/flags.js";
-import { lightType } from "../../host/scene/lights.js";
+import { documentOf, lightType } from "../../host/scene/lights.js";
 import { renamedFor } from "../names.js";
-
-export const documentOf = light => light?.document ?? light;
 
 // Core still draws the radius of a spotlight or directional light, so a placeholder stands in and the light's own waits in pointRadius.
 function stashRadius(doc) {

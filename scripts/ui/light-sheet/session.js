@@ -4,6 +4,7 @@ import * as bounce from "../../effects/bounce/index.js";
 import { flagField, flagPrefix } from "../../host/scene/flags.js";
 import { lookOnlyChange, markInteracting } from "../../host/frame/interaction.js";
 import { flatChange } from "../../host/scene/light-events.js";
+import { dragCopies } from "../../host/scene/lights.js";
 import { wrapPath } from "../../host/lifecycle/wrap.js";
 import { refreshGobo } from "../../light/gobo/index.js";
 import * as fieldMenu from "./field-menu.js";
@@ -202,7 +203,7 @@ export function followRadius(light) {
   if (!sessions.size || !light?.document) return;
   const id = light.document.id, c = light.document.config ?? {};
   // During a drag only the drag copy counts: the original still refreshes with its old radius and the boxes would flip.
-  if (!light.isPreview && (canvas?.lighting?.preview?.children ?? []).some(p => p?.document?.id === id && !p.destroyed)) return;
+  if (!light.isPreview && dragCopies().some(p => p.document.id === id && !p.destroyed)) return;
   for (const s of sessions.values()) {
     if (s.doc?.id !== id || !s.root?.isConnected) continue;
     // With Preview off the light shows its opening values while the boxes hold the edits; only a drag moves them.

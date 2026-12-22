@@ -29,7 +29,7 @@ const jobsOf = () => {
       const wedge = light.far ? buildHullBuffers(graph, light, rect) : buffers.wedge;
       const ref = new Float32Array(N * N);
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-        ref[j * N + i] = maskVisibility(graph, light, loc, rect[0] + (i + 0.5) / N * rect[2], rect[1] + (j + 0.5) / N * rect[3]);
+        ref[j * N + i] = maskVisibility({ graph, loc }, light, rect[0] + (i + 0.5) / N * rect[2], rect[1] + (j + 0.5) / N * rect[3]);
       }
       const skip = new Array(MAX_CONTAINING).fill(-1);
       loc.containing.slice(0, MAX_CONTAINING).forEach((id, k) => { skip[k] = id; });

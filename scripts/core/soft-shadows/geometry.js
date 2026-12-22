@@ -15,22 +15,26 @@ export function texelFactor(wanted, budget) {
 export function stableMaskRect(want, maxTexels, prevSize, minSize = 1) {
   const [x, y, w, h] = want;
   const side = Math.max(w, h, 1);
-  const cap = Math.max(16, maxTexels);
-  const least = Math.max(MIN_TEXEL, minSize);
-  const fits = s => s >= least && side / s <= cap;
-  let size;
-  if (prevSize > 0 && fits(prevSize) && (prevSize === least || side / prevSize >= 0.7 * cap)) size = prevSize;
-  else {
-    size = null;
-    for (let e = MIN_TEXEL; size === null; e *= 2) {
-      for (const m of [1, 1.25, 1.5, 1.75]) if (fits(m * e)) { size = m * e; break; }
-    }
-  }
+  const size = texelSize(side, Math.max(16, maxTexels), Math.max(MIN_TEXEL, minSize), prevSize);
   const eps = 1e-6;
   const x0 = Math.floor(x / size + eps) * size, y0 = Math.floor(y / size + eps) * size;
   const nx = Math.ceil((x + w - x0) / size - eps), ny = Math.ceil((y + h - y0) / size - eps);
   const tw = Math.max(64, Math.ceil(nx / 64) * 64), th = Math.max(64, Math.ceil(ny / 64) * 64);
   return { rect: [x0, y0, tw * size, th * size], size, tw, th };
+}
+
+const TEXEL_STEPS = [1, 1.25, 1.5, 1.75];
+
+// The previous size while it still fits and fills most of the cap; otherwise the smallest step that fits.
+function texelSize(side, cap, least, prevSize) {
+  const fits = s => s >= least && side / s <= cap;
+  const stillFits = prevSize > 0 && fits(prevSize);
+  const fillsCap = prevSize === least || side / prevSize >= 0.7 * cap;
+  if (stillFits && fillsCap) return prevSize;
+  for (let e = MIN_TEXEL; ; e *= 2) {
+    const m = TEXEL_STEPS.find(step => fits(step * e));
+    if (m) return m * e;
+  }
 }
 
 // Fraction of a unit disc's area with lateral coordinate below x (x in disc radii).
@@ -45,85 +49,129 @@ export const FINITE_STEPS = 24;
 // Height of a wall top above the floor; Infinity when it has none.
 const relTop = (top, floor) => (Number.isFinite(top) ? top - floor : Infinity);
 
+// Height of a wall bottom above the floor; -Infinity when it has none.
+const relBottom = (bottom, floor) => (Number.isFinite(bottom) ? bottom - floor : -Infinity);
+
+const bothFinite = (a, b) => Number.isFinite(a) && Number.isFinite(b);
+
 // Fraction of the light disc hidden from (px, py) by one segment, whichever side the point is on. Mirrors WEDGE_FRAG.
 // light.r is the bulb radius, light.z and light.floor elevations; a wall shorter than the bulb casts a finite shadow.
-export function segmentOcclusion(px, py, light, ax, ay, bx, by, topA = Infinity, topB = Infinity, botA = -Infinity, botB = -Infinity) {
-  const cx = light.x, cy = light.y, far = light.dir;
-  // A far light (light.dir = [x, y, D]) casts parallel rays, so its soft edges meet its hard shape (parallelLitPolygon).
-  const dX = far ? far[0] * far[2] : cx - px, dY = far ? far[1] * far[2] : cy - py, D = Math.hypot(dX, dY);
-  if (D <= 1e-3) return 0;
-  const dirX = dX / D, dirY = dY / D, nX = -dirY, nY = dirX;
-  const R = Math.max(1e-4, Math.min(light.r, 0.999 * (far ? D : segDistance(cx, cy, ax, ay, bx, by))));
-  const ta = (ax - px) * dirX + (ay - py) * dirY;
-  const tb = (bx - px) * dirX + (by - py) * dirY;
-  // Capped: for a far light 1e-4·D would skip walls right next to the point.
-  const eps = 1e-4 * Math.min(D, 300);
-  // Keep only the part of the segment in front of the point (positive depth); the wall's own line (below) decides
-  // which bulb points are behind it.
-  let u0 = 0, u1 = 1;
-  const dt = tb - ta;
-  if (Math.abs(dt) < 1e-9) {
-    if (ta < eps || ta > D + R) return 0;
-  } else {
-    const ue = (eps - ta) / dt;
-    if (dt > 0) u0 = Math.max(u0, ue);
-    else u1 = Math.min(u1, ue);
-  }
-  if (!(u1 > u0)) return 0;
-  // An unclipped end uses its exact point and depth, so walls sharing a vertex project it alike (no cracks in umbrae).
-  const at = u => [u <= 0 ? ax : u >= 1 ? bx : ax + (bx - ax) * u, u <= 0 ? ay : u >= 1 ? by : ay + (by - ay) * u];
-  const [e0x, e0y] = at(u0), [e1x, e1y] = at(u1);
-  const lat0 = (e0x - px) * nX + (e0y - py) * nY, dep0 = (e0x - px) * dirX + (e0y - py) * dirY;
-  const lat1 = (e1x - px) * nX + (e1y - py) * nY, dep1 = (e1x - px) * dirX + (e1y - py) * dirY;
-
-  // The wall's wedge as seen from p, between the lines p→e0 and p→e1. Each line is a half-plane in disc units (σ
-  // across, τ along p → light, from the disc's centre): a0 + aS·σ + aT·τ ≥ 0 on the wedge side.
-  const wedge = [wedgeLine(lat0, dep0, lat1, dep1, D, R), wedgeLine(lat1, dep1, lat0, dep0, D, R)];
-  if (!wedge[0] || !wedge[1]) return 0;
+// seg is { ax, ay, bx, by } with optional elevations topA, topB, botA, botB.
+export function segmentOcclusion(px, py, light, seg) {
+  const span = frontSpan(px, py, light, seg);
+  if (!span) return 0;
+  const wedge = wedgeOf(span);
+  if (!wedge) return 0;
   // Only bulb points beyond the wall itself are hidden: its line, as a cut with scale 1.
-  const wallCut = cutLine(lat0 / R, (dep0 - D) / R, lat1 / R, (dep1 - D) / R, -D / R, true);
+  const wallCut = cutLine(span, 1, 1, true);
+  // Signed distance of the disc centre from the wall's line (disc radii), hidden side positive.
   const wallDc = wallCut ? wallCut.a0 / Math.hypot(wallCut.aS, wallCut.aT) : 1;
   if (wallDc <= -1) return 0;                             // the whole bulb is in front of the wall
-  // Exact when the whole bulb is behind the wall: the disc minus what lies outside each wedge line. Otherwise
-  // integrate with the wall's line as one more cut.
-  const full = () => (wallDc >= 1
-    ? Math.min(1, Math.max(0, 1 - wedge[0].out - wedge[1].out))
-    : clippedDiscArea([wedge[0], wedge[1], wallCut], wedge) / Math.PI);
+  const lines = heightLines(span, light, seg);
+  if (!lines) return shareBehindWall(wedge, wallCut, wallDc);
+  if (outOfReach(lines)) return 0;
+  const planes = [wedge[0], wedge[1]];
+  if (wallDc < 1) planes.push(wallCut);
+  appendHeightCuts(planes, span, lines);
+  return clippedDiscArea(planes, wedge) / Math.PI;
+}
 
+// The part of a segment in front of (px, py), seen along the ray to the light: the distance D to the light, the bulb
+// radius R, the kept range u0..u1 along the segment, and each end's lateral offset and depth. Null when none is left.
+function frontSpan(px, py, light, seg) {
+  const far = light.dir;
+  // A far light (light.dir = [x, y, D]) casts parallel rays, so its soft edges meet its hard shape (parallelLitPolygon).
+  const dX = far ? far[0] * far[2] : light.x - px, dY = far ? far[1] * far[2] : light.y - py, D = Math.hypot(dX, dY);
+  if (D <= 1e-3) return null;
+  const R = Math.max(1e-4, Math.min(light.r, 0.999 * (far ? D : segDistance(light.x, light.y, seg.ax, seg.ay, seg.bx, seg.by))));
+  const ray = { px, py, dirX: dX / D, dirY: dY / D, D, R };
+  const clip = frontClip(depthAt(ray, seg.ax, seg.ay), depthAt(ray, seg.bx, seg.by), ray);
+  if (!clip) return null;
+  return { D, R, u0: clip[0], u1: clip[1], e0: endAt(ray, seg, clip[0]), e1: endAt(ray, seg, clip[1]) };
+}
+
+const depthAt = (ray, x, y) => (x - ray.px) * ray.dirX + (y - ray.py) * ray.dirY;
+
+// Keep only the part of the segment in front of the point (positive depth); the wall's own line decides which bulb
+// points are behind it. ta and tb are the depths of the segment's ends.
+function frontClip(ta, tb, { D, R }) {
+  // Capped: for a far light 1e-4·D would skip walls right next to the point.
+  const eps = 1e-4 * Math.min(D, 300);
+  const dt = tb - ta;
+  if (Math.abs(dt) < 1e-9) return ta < eps || ta > D + R ? null : [0, 1];
+  const ue = (eps - ta) / dt;
+  const u0 = dt > 0 ? Math.max(0, ue) : 0, u1 = dt > 0 ? 1 : Math.min(1, ue);
+  return u1 > u0 ? [u0, u1] : null;
+}
+
+// An unclipped end uses its exact point and depth, so walls sharing a vertex project it alike (no cracks in umbrae).
+function along(a, b, u) {
+  if (u <= 0) return a;
+  if (u >= 1) return b;
+  return a + (b - a) * u;
+}
+
+function endAt(ray, seg, u) {
+  const x = along(seg.ax, seg.bx, u), y = along(seg.ay, seg.by, u);
+  return { lat: (x - ray.px) * -ray.dirY + (y - ray.py) * ray.dirX, dep: depthAt(ray, x, y) };
+}
+
+// The wall's wedge as seen from p, between the lines p→e0 and p→e1. Each line is a half-plane in disc units (σ
+// across, τ along p → light, from the disc's centre): a0 + aS·σ + aT·τ ≥ 0 on the wedge side.
+function wedgeOf(span) {
+  const first = wedgeLine(span.e0, span.e1, span), second = wedgeLine(span.e1, span.e0, span);
+  return first && second ? [first, second] : null;
+}
+
+// Exact when the whole bulb is behind the wall: the disc minus what lies outside each wedge line. Otherwise
+// integrate with the wall's line as one more cut.
+function shareBehindWall(wedge, wallCut, wallDc) {
+  if (wallDc >= 1) return Math.min(1, Math.max(0, 1 - wedge[0].out - wedge[1].out));
+  return clippedDiscArea([wedge[0], wedge[1], wallCut], wedge) / Math.PI;
+}
+
+// The wall's top and bottom over the span, as heights above the floor point under a bulb at height H. Null when
+// neither limits the shadow.
+function heightLines(span, light, seg) {
   const floor = light.floor ?? 0;
   const H = (light.z ?? Infinity) - floor;
-  if (!(H > 0) || !Number.isFinite(H)) return full();
-  const hA = relTop(topA, floor), hB = relTop(topB, floor);
-  const bA = Number.isFinite(botA) ? botA - floor : -Infinity, bB = Number.isFinite(botB) ? botB - floor : -Infinity;
-  const h0 = hA + (hB - hA) * u0, h1 = hA + (hB - hA) * u1;
-  const b0 = bA + (bB - bA) * u0, b1 = bA + (bB - bA) * u1;
+  if (!(H > 0) || !Number.isFinite(H)) return null;
+  const hA = relTop(seg.topA, floor), hB = relTop(seg.topB, floor);
+  const bA = relBottom(seg.botA, floor), bB = relBottom(seg.botB, floor);
+  const h0 = hA + (hB - hA) * span.u0, h1 = hA + (hB - hA) * span.u1;
+  const b0 = bA + (bB - bA) * span.u0, b1 = bA + (bB - bA) * span.u1;
   // Top line: blocked only beyond it (the ray is still below the top).
-  const topLine = Number.isFinite(h0) && Number.isFinite(h1) && (h0 < H || h1 < H);
+  const hasTop = bothFinite(h0, h1) && Math.min(h0, h1) < H;
   // Bottom line (a wall hanging above the floor): blocked only before it (the ray has already risen above the bottom).
-  const botLine = Number.isFinite(b0) && Number.isFinite(b1) && (b0 > 0 || b1 > 0);
-  if (!topLine && !botLine) return full();
-  if (topLine && h0 <= 0 && h1 <= 0) return 0;
-  if (botLine && b0 >= H && b1 >= H) return 0;
-  // Each cut: the wall's edge scaled from the floor point by H / height.
-  const cut = (z0, z1, beyond) => {
-    const k0 = H / Math.max(z0, 1e-6), k1 = H / Math.max(z1, 1e-6);
-    return cutLine(k0 * lat0 / R, (k0 * dep0 - D) / R, k1 * lat1 / R, (k1 * dep1 - D) / R, -D / R, beyond);
-  };
-  const planes = [wedge[0], wedge[1]];
-  if (wallCut && wallDc < 1) planes.push(wallCut);
-  if (topLine) { const c = cut(h0, h1, true); if (c) planes.push(c); }
-  if (botLine) { const c = cut(b0, b1, false); if (c) planes.push(c); }
-  return clippedDiscArea(planes, wedge) / Math.PI;
+  const hasBottom = bothFinite(b0, b1) && Math.max(b0, b1) > 0;
+  if (!hasTop && !hasBottom) return null;
+  return { H, hasTop, h0, h1, hasBottom, b0, b1 };
+}
+
+// A wall with its top at the floor, or its bottom at the bulb's height, stands in no ray's way.
+function outOfReach(lines) {
+  if (lines.hasTop && Math.max(lines.h0, lines.h1) <= 0) return true;
+  return lines.hasBottom && Math.min(lines.b0, lines.b1) >= lines.H;
+}
+
+// Each cut: the wall's edge scaled from the floor point by H / height.
+const heightScale = (H, z) => H / Math.max(z, 1e-6);
+
+function appendHeightCuts(planes, span, { H, hasTop, h0, h1, hasBottom, b0, b1 }) {
+  const topCut = hasTop && cutLine(span, heightScale(H, h0), heightScale(H, h1), true);
+  if (topCut) planes.push(topCut);
+  const bottomCut = hasBottom && cutLine(span, heightScale(H, b0), heightScale(H, b1), false);
+  if (bottomCut) planes.push(bottomCut);
 }
 
 // The half-plane on the wedge side of the line p→e (e at lateral `lat`, depth `dep` from p), in disc units, plus
 // `out`: the exact fraction of the disc on the other side.
-function wedgeLine(lat, dep, lat2, dep2, D, R) {
-  const len = Math.hypot(lat, dep);
+function wedgeLine(e, other, { D, R }) {
+  const len = Math.hypot(e.lat, e.dep);
   if (!(len > 1e-9)) return null;
-  const ux = lat / len, uy = dep / len;                 // direction p→e in (across, along)
+  const ux = e.lat / len, uy = e.dep / len;             // direction p→e in (across, along)
   // cross(u, v) = ux·v_along − uy·v_across; sign of the other end = wedge side.
-  const side = Math.sign(ux * dep2 - uy * lat2) || 1;
+  const side = Math.sign(ux * other.dep - uy * other.lat) || 1;
   // cross(u, q − p) for q = c + R(σ, τ): (q − p) = (Rσ, D + Rτ).
   const a0 = side * ux * D / R, aS = -side * uy, aT = side * ux;
   // Signed distance of the disc centre from the line (disc radii), wedge side positive.
@@ -131,12 +179,13 @@ function wedgeLine(lat, dep, lat2, dep2, D, R) {
   return { a0, aS, aT, out: discCdf(-dc) };
 }
 
-// Half-plane of a cut line through (sA,tA)–(sB,tB): blocked side away from (beyond) or towards the floor point (0, tP).
-function cutLine(sA, tA, sB, tB, tP, beyond) {
+// Half-plane of the cut line through the span's ends, each scaled from the floor point by k0 and k1: blocked side
+// away from (beyond) or towards the floor point (0, −D/R).
+function cutLine({ D, R, e0, e1 }, k0, k1, beyond) {
+  const sA = k0 * e0.lat / R, tA = (k0 * e0.dep - D) / R, sB = k1 * e1.lat / R, tB = (k1 * e1.dep - D) / R;
   const mS = -(tB - tA), mT = sB - sA;
   if (Math.hypot(mS, mT) < 1e-9) return null;
-  const g = (sg, tg) => mS * (sg - sA) + mT * (tg - tA);
-  const sideP = Math.sign(g(0, tP)) || 1;
+  const sideP = Math.sign(mS * (0 - sA) + mT * (-D / R - tA)) || 1;
   const sign = beyond ? -sideP : sideP;
   return { a0: sign * (-mS * sA - mT * tA), aS: sign * mS, aT: sign * mT };
 }
@@ -144,46 +193,59 @@ function cutLine(sA, tA, sB, tB, tP, beyond) {
 // Area of the unit disc inside every half-plane a0 + aS·σ + aT·τ ≥ 0, by the midpoint rule over FINITE_STEPS strips
 // in σ within the wedge's σ range. Mirrors the GLSL.
 function clippedDiscArea(planes, wedge) {
-  // σ extent of (wedge ∩ disc): the ends of each wedge line's chord, plus the disc's own extremes (σ = ±1) when
-  // they're inside the wedge.
-  let lo = Infinity, hi = -Infinity;
-  const TOL = 1e-5;
-  const inWedge = (sg, t) => wedge.every(w => w.a0 + w.aS * sg + w.aT * t >= -TOL);
-  for (const w of wedge) {
-    const other = w === wedge[0] ? wedge[1] : wedge[0];
-    const m = Math.hypot(w.aS, w.aT), dc = w.a0 / m;      // centre's distance, wedge side +
-    if (dc <= -1) return 0;                               // disc entirely outside this line
-    if (dc >= 1) continue;                                // line misses the disc
-    const fx = -dc * w.aS / m, fy = -dc * w.aT / m;       // foot of the centre on the line
-    const h = Math.sqrt(1 - dc * dc), tx = -w.aT / m, ty = w.aS / m;
-    for (const sgn of [-1, 1]) {
-      const sg = fx + sgn * h * tx, t = fy + sgn * h * ty;
-      // On its own line by construction: test only the other one.
-      if (other.a0 + other.aS * sg + other.aT * t >= -TOL) { lo = Math.min(lo, sg); hi = Math.max(hi, sg); }
-    }
-  }
-  if (inWedge(-1, 0)) lo = -1;
-  if (inWedge(1, 0)) hi = 1;
-  if (!(hi > lo)) return 0;
-  const step = (hi - lo) / FINITE_STEPS;
+  const range = sigmaRange(wedge);
+  if (!range) return 0;
+  const step = (range.hi - range.lo) / FINITE_STEPS;
   let area = 0;
-  for (let i = 0; i < FINITE_STEPS; i++) {
-    const sg = lo + (i + 0.5) * step;
-    const w = Math.sqrt(Math.max(0, 1 - sg * sg));
-    let a = -w, b = w;
-    for (const P of planes) {
-      const v = P.a0 + P.aS * sg;
-      if (Math.abs(P.aT) < 1e-12) { if (v < 0) { a = 1; b = 0; } continue; }
-      const t = -v / P.aT;
-      if (P.aT > 0) a = Math.max(a, t); else b = Math.min(b, t);
-    }
-    area += Math.max(0, b - a) * step;
-  }
+  for (let i = 0; i < FINITE_STEPS; i++) area += stripLength(planes, range.lo + (i + 0.5) * step) * step;
   return area;
 }
 
-// Visibility (1 = fully lit, 0 = dark) at (px, py): what the light shader gets from the GPU mask.
-export function maskVisibility(graph, light, loc, px, py) {
+const TOL = 1e-5;
+const onWedgeSide = (w, sg, t) => w.a0 + w.aS * sg + w.aT * t >= -TOL;
+const inWedge = (wedge, sg, t) => onWedgeSide(wedge[0], sg, t) && onWedgeSide(wedge[1], sg, t);
+
+// σ extent of (wedge ∩ disc): the ends of each wedge line's chord, plus the disc's own extremes (σ = ±1) when
+// they're inside the wedge. Null when the two share nothing.
+function sigmaRange(wedge) {
+  const range = { lo: Infinity, hi: -Infinity };
+  if (!widenByChord(range, wedge[0], wedge[1]) || !widenByChord(range, wedge[1], wedge[0])) return null;
+  if (inWedge(wedge, -1, 0)) range.lo = -1;
+  if (inWedge(wedge, 1, 0)) range.hi = 1;
+  return range.hi > range.lo ? range : null;
+}
+
+// Widens the range by the ends of w's chord of the disc; false when the disc lies wholly outside w.
+function widenByChord(range, w, other) {
+  const m = Math.hypot(w.aS, w.aT), dc = w.a0 / m;        // centre's distance, wedge side +
+  if (dc <= -1) return false;                             // disc entirely outside this line
+  if (dc >= 1) return true;                               // line misses the disc
+  const fx = -dc * w.aS / m, fy = -dc * w.aT / m;         // foot of the centre on the line
+  const h = Math.sqrt(1 - dc * dc), tx = -w.aT / m, ty = w.aS / m;
+  for (const sgn of [-1, 1]) {
+    const sg = fx + sgn * h * tx, t = fy + sgn * h * ty;
+    // On its own line by construction: test only the other one.
+    if (onWedgeSide(other, sg, t)) { range.lo = Math.min(range.lo, sg); range.hi = Math.max(range.hi, sg); }
+  }
+  return true;
+}
+
+// Length of the strip at σ = sg that lies inside the disc and every plane.
+function stripLength(planes, sg) {
+  const w = Math.sqrt(Math.max(0, 1 - sg * sg));
+  let a = -w, b = w;
+  for (const P of planes) {
+    const v = P.a0 + P.aS * sg;
+    if (Math.abs(P.aT) < 1e-12) { if (v < 0) { a = 1; b = 0; } }
+    else if (P.aT > 0) a = Math.max(a, -v / P.aT);
+    else b = Math.min(b, -v / P.aT);
+  }
+  return Math.max(0, b - a);
+}
+
+// Visibility (1 = fully lit, 0 = dark) at (px, py): what the light shader gets from the GPU mask. `graph` and `loc`
+// are the wall graph and the light's place in it.
+export function maskVisibility({ graph, loc }, light, px, py) {
   if (sealedOut(graph, loc, px, py)) return 0;
   const sums = { full: 0, limited: 0 };
   for (const e of graph.edges) {
@@ -209,7 +271,7 @@ function faceHolds(f, px, py) {
 // How much of the light one casting edge hides from (px, py); mode is the side it casts from (edgeWeight).
 function casterOcclusion({ e, mode }, light, px, py) {
   if (mode && cross(e.bx - e.ax, e.by - e.ay, px - e.ax, py - e.ay) * mode <= 0) return 0;
-  return segmentOcclusion(px, py, light, e.ax, e.ay, e.bx, e.by, e.topA, e.topB, e.botA, e.botB);
+  return segmentOcclusion(px, py, light, e);
 }
 
 function tally(sums, e, occ) {
@@ -302,73 +364,100 @@ export function combineMask(r, g) {
 
 // Whether an edge takes part for this light, and from which side (WEDGE_VERT).
 function edgeWeight(e, light, cFace) {
-  const dist = segDistance(light.x, light.y, e.ax, e.ay, e.bx, e.by);
-  let use = e.weight > 0 && dist < light.range && dist > 1e-3, mode = 0;
-  if (e.oneWay) {
-    const cr = cross(e.bx - e.ax, e.by - e.ay, light.x - e.ax, light.y - e.ay);
-    if (cr * e.oneWay <= 0) use = false;
-  }
-  if (e.left !== e.right) {
-    if (e.left === cFace) mode = 1;
-    else if (e.right === cFace) mode = -1;
-    else use = false;
-  }
-  return { use, mode };
+  const mode = castSide(e, cFace);
+  if (mode === null) return { use: false, mode: 0 };
+  return { use: withinReach(e, light) && opensTowards(e, light), mode };
 }
 
+// The side an edge casts from for a light in face cFace: 0 for either, null when the edge borders another face.
+function castSide(e, cFace) {
+  if (e.left === e.right) return 0;
+  if (e.left === cFace) return 1;
+  return e.right === cFace ? -1 : null;
+}
+
+function withinReach(e, light) {
+  if (!(e.weight > 0)) return false;
+  const dist = segDistance(light.x, light.y, e.ax, e.ay, e.bx, e.by);
+  return dist < light.range && dist > 1e-3;
+}
+
+// A one-way wall blocks only what stands on its marked side.
+function opensTowards(e, from) {
+  if (!e.oneWay) return true;
+  const cr = cross(e.bx - e.ax, e.by - e.ay, from.x - e.ax, from.y - e.ay);
+  return !(cr * e.oneWay <= 0);
+}
+
+const GOLDEN = Math.PI * (3 - Math.sqrt(5));
+
 // Ground truth: samples the light disc and tests every ray against every wall. Two limited walls block; bulb parts
-// behind a wall, seen from the bulb's centre, emit nothing.
-export function bruteVisibility(segments, light, px, py, n = 1024) {
-  const GOLDEN = Math.PI * (3 - Math.sqrt(5));
+// behind a wall, seen from the bulb's centre, emit nothing. `p` is the floor point { x, y }.
+export function bruteVisibility(segments, light, p, n = 1024) {
   let seen = 0, total = 0;
   for (let i = 0; i < n; i++) {
     const r = light.r * Math.sqrt((i + 0.5) / n), t = i * GOLDEN;
-    const qx = light.x + r * Math.cos(t), qy = light.y + r * Math.sin(t);
-    if (segments.some(s => (s.weight ?? 1) >= 1 && !s.oneWay && !isFinite3d(s, light)
-      && segmentsCross(light.x, light.y, qx, qy, s.ax, s.ay, s.bx, s.by))) continue;
+    const q = { x: light.x + r * Math.cos(t), y: light.y + r * Math.sin(t) };
+    if (segments.some(s => isOpaque(s, light) && segmentsCross(light, q, s))) continue;
     total++;
-    let limited = 0, blocked = false;
-    for (const s of segments) {
-      if (!segmentsCross(qx, qy, px, py, s.ax, s.ay, s.bx, s.by)) continue;
-      // Finite wall: the 3D ray (floor point → bulb point at height H) only hits it where it crosses below the wall's top.
-      if (isFinite3d(s, light)) {
-        const floor = light.floor ?? 0, H = light.z - floor;
-        const [t, u] = crossParams(px, py, qx, qy, s.ax, s.ay, s.bx, s.by);
-        const h = relTop(s.topA ?? Infinity, floor) * (1 - u) + relTop(s.topB ?? Infinity, floor) * u;
-        const bA = Number.isFinite(s.botA ?? -Infinity) ? s.botA - floor : -Infinity;
-        const bB = Number.isFinite(s.botB ?? -Infinity) ? s.botB - floor : -Infinity;
-        const b = bA * (1 - u) + bB * u;
-        if (!(t * H < h) || !(t * H > b || !Number.isFinite(b))) continue;
-      }
-      if (s.oneWay) {
-        const cr = cross(s.bx - s.ax, s.by - s.ay, qx - s.ax, qy - s.ay);
-        if (cr * s.oneWay <= 0) continue;
-      }
-      if ((s.weight ?? 1) >= 1) { blocked = true; break; }
-      if (++limited >= 2) { blocked = true; break; }
-    }
-    if (!blocked) seen++;
+    if (!rayBlocked(segments, light, p, q)) seen++;
   }
   return total ? seen / total : 0;
+}
+
+// A full-weight, two-way wall with no top or bottom.
+function isOpaque(s, light) {
+  if (s.oneWay || isFinite3d(s, light)) return false;
+  return (s.weight ?? 1) >= 1;
+}
+
+function rayBlocked(segments, light, p, q) {
+  let limited = 0;
+  for (const s of segments) {
+    if (!stopsRay(s, light, p, q)) continue;
+    if ((s.weight ?? 1) >= 1) return true;
+    if (++limited >= 2) return true;
+  }
+  return false;
+}
+
+function stopsRay(s, light, p, q) {
+  if (!segmentsCross(q, p, s)) return false;
+  if (isFinite3d(s, light) && !hitsWithinHeight(s, light, p, q)) return false;
+  return opensTowards(s, q);
+}
+
+// Finite wall: the 3D ray (floor point → bulb point at height H) only hits it where it crosses below the wall's top.
+function hitsWithinHeight(s, light, p, q) {
+  const floor = light.floor ?? 0, H = light.z - floor;
+  const [t, u] = crossParams(p, q, s);
+  const h = relTop(s.topA, floor) * (1 - u) + relTop(s.topB, floor) * u;
+  const b = relBottom(s.botA, floor) * (1 - u) + relBottom(s.botB, floor) * u;
+  if (!(t * H < h)) return false;
+  return t * H > b || !Number.isFinite(b);
 }
 
 // True when a segment has a top and the light is above the floor (heights apply).
 function isFinite3d(s, light) {
   const floor = light.floor ?? 0;
-  return Number.isFinite(light.z) && light.z - floor > 0
-    && (Number.isFinite(s.topA ?? Infinity) || Number.isFinite(s.topB ?? Infinity)
-      || Number.isFinite(s.botA ?? -Infinity) || Number.isFinite(s.botB ?? -Infinity));
+  const raised = Number.isFinite(light.z) && light.z - floor > 0;
+  return raised && hasHeights(s);
+}
+
+function hasHeights(s) {
+  if (Number.isFinite(s.topA) || Number.isFinite(s.topB)) return true;
+  return Number.isFinite(s.botA) || Number.isFinite(s.botB);
 }
 
 // Parameters (t along p→q, u along a→b) of the crossing of two segments.
-function crossParams(px, py, qx, qy, ax, ay, bx, by) {
-  const rx = qx - px, ry = qy - py, sx = bx - ax, sy = by - ay;
+function crossParams(p, q, s) {
+  const rx = q.x - p.x, ry = q.y - p.y, sx = s.bx - s.ax, sy = s.by - s.ay;
   const den = cross(rx, ry, sx, sy);
-  return [cross(ax - px, ay - py, sx, sy) / den, cross(ax - px, ay - py, rx, ry) / den];
+  return [cross(s.ax - p.x, s.ay - p.y, sx, sy) / den, cross(s.ax - p.x, s.ay - p.y, rx, ry) / den];
 }
 
-function segmentsCross(px, py, qx, qy, ax, ay, bx, by) {
-  const d1 = cross(qx - px, qy - py, ax - px, ay - py), d2 = cross(qx - px, qy - py, bx - px, by - py);
-  const d3 = cross(bx - ax, by - ay, px - ax, py - ay), d4 = cross(bx - ax, by - ay, qx - ax, qy - ay);
+function segmentsCross(p, q, s) {
+  const d1 = cross(q.x - p.x, q.y - p.y, s.ax - p.x, s.ay - p.y), d2 = cross(q.x - p.x, q.y - p.y, s.bx - p.x, s.by - p.y);
+  const d3 = cross(s.bx - s.ax, s.by - s.ay, p.x - s.ax, p.y - s.ay), d4 = cross(s.bx - s.ax, s.by - s.ay, q.x - s.ax, q.y - s.ay);
   return (d1 > 0) !== (d2 > 0) && (d3 > 0) !== (d4 > 0);
 }

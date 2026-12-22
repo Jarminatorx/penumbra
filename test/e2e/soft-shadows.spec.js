@@ -60,7 +60,7 @@ test("the mask Foundry's renderer draws is the worked-out one, texel for texel, 
       const x = mask.rect[0] + (i + 0.5) / mask.W * mask.rect[2], y = mask.rect[1] + (j + 0.5) / mask.H * mask.rect[3];
       if (Math.hypot(x - light.x, y - light.y) > light.range) continue;
       const o = (j * mask.W + i) * 4;
-      const error = Math.abs(geo.combineMask(mask.px[o] / 255, mask.px[o + 1] / 255) - geo.maskVisibility(graph, light, loc, x, y));
+      const error = Math.abs(geo.combineMask(mask.px[o] / 255, mask.px[o + 1] / 255) - geo.maskVisibility({ graph, loc }, light, x, y));
       n++; sum += error; if (error > 0.05) big++;
     }
     const d = e2e.api.diagnose(src);

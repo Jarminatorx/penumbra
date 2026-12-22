@@ -4,7 +4,7 @@ import { defineFeature } from "../../../host/lifecycle/feature.js";
 import { flagChanged, flagField } from "../../../host/scene/flags.js";
 import { onLightEvent, rebuildLight } from "../../../host/scene/light-events.js";
 import { onTearDown } from "../../../host/lifecycle/lifetime.js";
-import { lightType } from "../../../host/scene/lights.js";
+import { documentOf, lightType } from "../../../host/scene/lights.js";
 import { unpeelLight } from "../../marker/control-icon.js";
 import { typeState } from "../../descriptor.js";
 import { registerLightType } from "../base.js";
@@ -34,53 +34,73 @@ function init() {
   installHooks();
 }
 
+const MOVE_REFRESHES = ["refreshPosition", "refreshElevation", "refreshState"];
+const PLACE_KEYS = ["x", "y", "elevation"];
+
+const isDraggedTarget = (light, flags) => light.isPreview && isTarget(light.document) && MOVE_REFRESHES.some(name => flags[name]);
+
+function refreshControls(light, flags) {
+  const doc = light.document;
+  if (!isSpotPart(doc)) return;
+  peelAmbientLight(light);
+  // Refreshes also come for hover and state, so only a move re-aims.
+  if (isDraggedTarget(light, flags) && moveLive(doc.id, { x: doc.x, y: doc.y, elevation: doc.elevation })) reaimFor(doc.id, true);
+  scheduleOverlay();
+}
+
+// A renamed spotlight renames its target while the target still has the name it was given with it.
+function keepOldName(doc, changes) {
+  if ("name" in changes && isSource(doc)) oldNames.set(doc.id, doc.name ?? "");
+}
+
+function renameTarget(doc, changes, userId) {
+  if (!("name" in changes) || !oldNames.has(doc.id)) return;
+  const before = oldNames.get(doc.id);
+  oldNames.delete(doc.id);
+  const target = doc.parent.lights.get(spotFlags(doc)?.targetId);
+  if (!target || userId !== game.user.id) return;
+  const name = targetNameFor(before, doc.name, target.name);
+  if (name) target.update({ name }).catch(err => reportError(`spot | renaming the target failed`, err));
+}
+
+function reaimMovedTarget(doc, changes) {
+  if (!isTarget(doc) || !PLACE_KEYS.some(k => k in changes)) return;
+  dropLive(doc.id);
+  reaimFor(doc.id);
+}
+
+// Foundry skips re-initializing a light on a flags-only update.
+function redrawChangedPart(doc, changes) {
+  const light = doc.object;
+  if (!light || !flagChanged(changes, FLAGS.spot)) return;
+  rebuildLight(light);
+  // A light that became or stopped being a spotlight part redraws its controls.
+  if (isSpotPart(doc)) peelAmbientLight(light);
+  else if (lightType(doc) === "point") unpeelLight(light);
+  light.renderFlags.set({ refresh: true });
+}
+
+function onChanged(doc, changes, options, userId) {
+  renameTarget(doc, changes, userId);
+  reaimMovedTarget(doc, changes);
+  redrawChangedPart(doc, changes);
+  scheduleOverlay();
+  updateSweeps();
+}
+
 function installHooks() {
   installSweeps();
   onLightEvent("drawAmbientLight", "spot.controls", light => { if (isSpotPart(light.document)) peelAmbientLight(light); });
 
-  onLightEvent("refreshAmbientLight", "spot.controls", (light, flags) => {
-    const doc = light.document;
-    if (!isSpotPart(doc)) return;
-    peelAmbientLight(light);
-    if (light.isPreview && isTarget(doc) && (flags?.refreshPosition || flags?.refreshElevation || flags?.refreshState)) {
-      // Refreshes also come for hover and state, so only a move re-aims.
-      if (moveLive(doc.id, { x: doc.x, y: doc.y, elevation: Number(doc.elevation) || 0 })) reaimFor(doc.id, true);
-    }
-    scheduleOverlay();
-  });
+  onLightEvent("refreshAmbientLight", "spot.controls", refreshControls);
 
   onLightEvent("destroyAmbientLight", "spot.dragEnd", light => {
-    if (light.isPreview && dropLive(light.document?.id)) reaimFor(light.document.id);
+    if (light.isPreview && dropLive(light.document.id)) reaimFor(light.document.id);
     scheduleOverlay();
   });
 
-  // A renamed spotlight renames its target while the target still has the name it was given with it.
-  onLightEvent("preUpdateAmbientLight", "spot.rename", (doc, changes) => {
-    if ("name" in (changes ?? {}) && isSource(doc)) oldNames.set(doc.id, doc.name ?? "");
-  });
-  onLightEvent("updateAmbientLight", "spot.changed", (doc, changes, options, userId) => {
-    if ("name" in (changes ?? {}) && oldNames.has(doc.id)) {
-      const before = oldNames.get(doc.id);
-      oldNames.delete(doc.id);
-      const target = canvas.scene?.lights?.get(spotFlags(doc)?.targetId);
-      const name = target && userId === game.user?.id ? targetNameFor(before, doc.name, target.name) : null;
-      if (name) target.update({ name }).catch(err => reportError(`spot | renaming the target failed`, err));
-    }
-    if (isTarget(doc)) {
-      const moved = "x" in changes || "y" in changes || "elevation" in changes;
-      if (moved) { dropLive(doc.id); reaimFor(doc.id); }
-    }
-    // Foundry skips re-initializing a light on a flags-only update.
-    if (flagChanged(changes, FLAGS.spot) && doc.object) {
-      rebuildLight(doc.object);
-      // A light that became or stopped being a spotlight part redraws its controls.
-      if (isSpotPart(doc)) peelAmbientLight(doc.object);
-      else if (lightType(doc) === "point") unpeelLight(doc.object);
-      doc.object.renderFlags.set({ refresh: true });
-    }
-    scheduleOverlay();
-    updateSweeps();
-  });
+  onLightEvent("preUpdateAmbientLight", "spot.rename", keepOldName);
+  onLightEvent("updateAmbientLight", "spot.changed", onChanged);
 
   onLightEvent("createAmbientLight", "spot.sweeps", () => { scheduleOverlay(); updateSweeps(); });
   onLightEvent("deleteAmbientLight", "spot.sweeps", () => updateSweeps());
@@ -116,13 +136,13 @@ function ready() {
     makeSpotlight,
     // Deletes the target when no other spotlight uses it.
     makeOrdinary,
-    getBeam: light => beamConfig(light?.document ?? light),
+    getBeam: light => beamConfig(documentOf(light)),
     // Pool geometry (px), as last computed on this client.
     getSpot: light => typeState(light, "spot"),
     setTarget: (source, target) => {
-      const doc = source?.document ?? source;
+      const doc = documentOf(source);
       // Writing the whole object keeps the role of a light that still carries the standalone module's flags.
-      return doc.update({ [flagField(FLAGS.spot)]: { ...(spotFlags(doc) ?? {}), targetId: (target?.document ?? target)?.id ?? target } });
+      return doc.update({ [flagField(FLAGS.spot)]: { ...(spotFlags(doc) ?? {}), targetId: documentOf(target)?.id ?? target } });
     },
     diagnose
   };

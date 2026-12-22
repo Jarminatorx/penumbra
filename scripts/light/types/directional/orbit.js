@@ -1,4 +1,4 @@
-import { FLAGS } from "../../../core/flag-schema.js";
+import { FLAGS, hundredths } from "../../../core/flag-schema.js";
 import { everyFrame } from "../../../host/frame/schedule.js";
 import { onTearDown } from "../../../host/lifecycle/lifetime.js";
 import { incomingFlag, setIncomingFlag } from "../../../host/scene/flags.js";
@@ -56,7 +56,7 @@ export function installOrbit() {
     if (!("rotation" in changes) && !orbitChanged) return;
     if (!("rotation" in changes) && before.orbit !== "off") {
       // The light stays where it has turned to.
-      changes.rotation = Math.round(currentRotation(doc, before) * 100) / 100;
+      changes.rotation = hundredths(currentRotation(doc, before));
     }
     if (after.orbit !== "off" || before.orbit !== "off") {
       setIncomingFlag(changes, FLAGS.directional, "epoch", Date.now());

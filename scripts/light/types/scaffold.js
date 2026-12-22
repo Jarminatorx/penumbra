@@ -2,6 +2,7 @@ import { MODULE_ID } from "../../core/ids.js";
 import { errorOnce } from "../../core/report.js";
 import { makeLogger } from "../../host/log.js";
 import { debugOn } from "../../host/settings/values.js";
+import { dragCopies } from "../../host/scene/lights.js";
 
 // What Spot and Directional share: setting keys, labels, a debug log and the on / off setting.
 export function typeScaffold(id, labels) {
@@ -31,7 +32,7 @@ export function typeScaffold(id, labels) {
 export function lightsWhere(test) {
   const layer = canvas.lighting;
   if (!layer) return [];
-  return [...(layer.placeables ?? []), ...(layer.preview?.children ?? [])].filter(light => test(light.document));
+  return [...layer.placeables, ...dragCopies()].filter(light => test(light.document));
 }
 
 // `levels` null means the scene has none; a scene that refuses levels gets the lights without them.

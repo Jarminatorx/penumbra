@@ -198,7 +198,7 @@ beforeAll(async () => {
         if (Math.hypot(x - 20, y - 100) > r) continue;
         const o = (j * N + i) * 4;
         const gpu = geo.combineMask(px[o] / 255, px[o + 1] / 255);
-        const cpu = geo.maskVisibility(graph, light, loc, x, y);
+        const cpu = geo.maskVisibility({ graph, loc }, light, x, y);
         const e = Math.abs(gpu - cpu);
         n++; sum += e; max = Math.max(max, e); if (e > 0.05) big++;
       }
@@ -315,7 +315,7 @@ beforeAll(async () => {
         sel.value = "on"; size.value = "3";
         size.dispatchEvent(new Event("input", { bubbles: true }));
         out.sheet.previewSize = api.config(tok).size;
-        // Shadow Tint (0.52.0): previewed from the sheet, black or junk is none.
+        // Shadow Tint: previewed from the sheet, black or junk is none.
         const tintEl = form.querySelector('[name="flags.penumbra.shadows.tint"]');
         out.sheet.tintField = !!tintEl;
         tintEl.value = "#336699"; tintEl.dispatchEvent(new Event("input", { bubbles: true }));
@@ -340,21 +340,21 @@ beforeAll(async () => {
       // Bulb rings: a dotted circle at each point light's bulb size, on the interface layer (Lighting layer active).
       {
         const light = new PIXI.Container();
-        light.document = { documentName: "AmbientLight", id: "ring", uuid: "Scene.s.AmbientLight.ring", flags: {}, x: 20, y: 100 };
+        light.document = { documentName: "AmbientLight", id: "ring", uuid: "Scene.s.AmbientLight.ring", flags: {}, x: 20, y: 100, config: { bright: 300, dim: 450 } };
         light.renderFlags = { set() {} };
         light.lightSource = src;
         const keepObj = src.object;
         src.object = light;
         const keep = { iface: canvas.interface, lighting: canvas.lighting, gm: game.user };
         canvas.interface = new PIXI.Container();
-        canvas.lighting = { active: true, placeables: [light] };
+        canvas.lighting = { active: true, placeables: [light], preview: { children: [] }, get(id) { return this.placeables.find(l => l.document.id === id); } };
         game.user = { isGM: true };
         Hooks.callAll("refreshAmbientLight", light);
         await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
         const g = canvas.interface.children.find(c => c instanceof PIXI.Graphics);
         const b = g?.getLocalBounds();
         out.ring = { drawn: !!g && g.visible && g.geometry.graphicsData.length > 0, w: b?.width ?? 0, cx: b ? b.x + b.width / 2 : null, size: game.settings.get("penumbra", "softShadows.bulbSize") / 2 };
-        // 0.38: faint (×0.3) unless selected; a dragged light's ring on its drag copy; spotlights and directional lights too.
+        // Faint (×0.3) unless selected; a dragged light's ring on its drag copy; spotlights and directional lights too.
         {
           const frames = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
           const peak = () => Math.max(0, ...g.geometry.graphicsData.map(d => d.lineStyle?.alpha ?? 0));
@@ -367,11 +367,11 @@ beforeAll(async () => {
           canvas.lighting.preview = { children: [copy] };
           Hooks.callAll("refreshAmbientLight", copy); await frames();
           out.ring.drag = { ...box(), peak: +peak().toFixed(3) };
-          delete canvas.lighting.preview; light.controlled = false;
+          canvas.lighting.preview = { children: [] }; light.controlled = false;
           light.document.flags = { penumbra: { spot: { role: "source" }, shadows: { bulb: 1 } } };
           Hooks.callAll("refreshAmbientLight", light); await frames();
           out.ring.spot = box();
-          // 0.50.12: a spotlight's outline (its shape, shadows cut in) while its lamp or its target is selected.
+          // A spotlight's outline (its shape, shadows cut in) while its lamp or its target is selected.
           {
             const target = { document: { id: "tgt", documentName: "AmbientLight", flags: { penumbra: { spot: { role: "target" } } } }, controlled: false };
             light.document.flags = { penumbra: { spot: { role: "source", targetId: "tgt" }, shadows: { bulb: 1 } } };
@@ -382,7 +382,7 @@ beforeAll(async () => {
             target.controlled = false; light.controlled = true; const viaLamp = n();
             light.controlled = false;
             canvas.lighting.preview = { children: [{ document: { id: "tgt" } }] }; const viaDrag = n();
-            delete canvas.lighting.preview;
+            canvas.lighting.preview = { children: [] };
             canvas.lighting.placeables = [light];
             out.ring.spotOutline = { none, viaTarget: viaTarget.length, pts: viaTarget[0]?.length ?? 0, viaLamp, viaDrag };
           }
@@ -483,7 +483,7 @@ beforeAll(async () => {
         for (let j = 0; j < mrt.height; j += 2) for (let i = 0; i < mrt.width; i += 2) {
           const x = mr[0] + (i + 0.5) / mrt.width * mr[2], y = mr[1] + (j + 0.5) / mrt.height * mr[3];
           const o = (j * mrt.width + i) * 4;
-          const e = Math.abs(geo.combineMask(mp[o] / 255, mp[o + 1] / 255) - geo.maskVisibility(g, far, loc, x, y));
+          const e = Math.abs(geo.combineMask(mp[o] / 255, mp[o + 1] / 255) - geo.maskVisibility({ graph: g, loc }, far, x, y));
           sum += e; n++; if (e > 0.05) big++;
         }
         const dd = api.diagnose(dl);
@@ -519,7 +519,7 @@ beforeAll(async () => {
           let sum2 = 0, n2 = 0, big2 = 0;
           for (let j = 0; j < m2.height; j += 2) for (let i = 0; i < m2.width; i += 2) {
             const x = mr2[0] + (i + 0.5) / m2.width * mr2[2], y = mr2[1] + (j + 0.5) / m2.height * mr2[3];
-            const e = Math.abs(geo.combineMask(mp2[(j * m2.width + i) * 4] / 255, mp2[(j * m2.width + i) * 4 + 1] / 255) - geo.maskVisibility(g, far, loc, x, y));
+            const e = Math.abs(geo.combineMask(mp2[(j * m2.width + i) * 4] / 255, mp2[(j * m2.width + i) * 4 + 1] / 255) - geo.maskVisibility({ graph: g, loc }, far, x, y));
             sum2 += e; n2++; if (e > 0.05) big2++;
           }
           const ill2 = dl.layers.illumination.shader.uniforms.penumbraRect;

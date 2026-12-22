@@ -1,15 +1,12 @@
 import { errorOnce, reportError } from "../../core/report.js";
 import { lightType } from "../../host/scene/lights.js";
-import { FLAGS } from "../../core/flag-schema.js";
-import { clearFlag, flagField, flagPrefix, ownFlags, readFlag } from "../../host/scene/flags.js";
+import { FLAGS, hundredths } from "../../core/flag-schema.js";
+import { clearFlag, flagField, flagPrefix, ownFlags } from "../../host/scene/flags.js";
 import { exampleUuid } from "./macros.js";
-import { kit } from "../panel.js";
 
 // User presets live in the Data folder, outside the module: they survive module updates and every world shares them.
 const DIR = "penumbra-presets";
 const FILE = "presets.json";
-const L = k => game.i18n.localize(`PENUMBRA.Presets.${k}`);
-const F = (k, d) => game.i18n.format(`PENUMBRA.Presets.${k}`, d);
 
 // Built-ins start from Foundry's defaults, so nothing of the light's old look remains.
 export const BASE_CONFIG = {
@@ -71,83 +68,148 @@ const clone = o => (o === undefined ? undefined : JSON.parse(JSON.stringify(o ??
 const without = (o, keys) => { if (!o || typeof o !== "object") return o ?? null; const out = { ...o }; for (const k of keys) delete out[k]; return out; };
 // Penumbra's per-light flags a preset carries, besides spot and directional.
 const FEATURE_FLAGS = [FLAGS.shadows, FLAGS.volumes, FLAGS.bounce, FLAGS.macro, FLAGS.gobo, FLAGS.motion];
+const SPOT_LINK_KEYS = ["role", "targetId"];
+const DIRECTIONAL_CLOCKS = ["epoch", "worldEpoch"];
+
+// The API takes a document or its plain data.
+const sourceOf = doc => (typeof doc.toObject === "function" ? doc.toObject() : clone(doc._source ?? doc));
+
+function capturedSpot(own) {
+  const spot = without(clone(own[FLAGS.spot.key]), SPOT_LINK_KEYS);
+  if (spot?.sweep) spot.sweep = without(spot.sweep, ["epoch"]);
+  return spot;
+}
+
+function capturedFeatures(own) {
+  const flags = {};
+  for (const { key } of FEATURE_FLAGS) flags[key] = clone(own[key] ?? null);
+  if (flags.motion) for (const [k, v] of Object.entries(flags.motion)) flags.motion[k] = v ? without(v, ["epoch"]) : null;
+  return flags;
+}
 
 // A preset holds everything but the light's position, name and a spotlight's target.
 export function capture(doc, name) {
-  const src = typeof doc.toObject === "function" ? doc.toObject() : clone(doc._source ?? doc);
+  const src = sourceOf(doc);
   const flagged = lightType(doc);
-  const f = ownFlags(src);
-  const flags = {};
-  for (const { key } of FEATURE_FLAGS) flags[key] = clone(f[key] ?? null);
-  if (flagged === "spot") flags.spot = without(clone(f[FLAGS.spot.key]), ["role", "targetId"]);
-  if (flags.spot?.sweep) flags.spot.sweep = without(flags.spot.sweep, ["epoch"]);
-  if (flagged === "directional") flags.directional = without(clone(f[FLAGS.directional.key]), ["epoch", "worldEpoch"]);
-  if (flags.motion) for (const [k, v] of Object.entries(flags.motion)) flags.motion[k] = v ? without(v, ["epoch"]) : null;
+  const own = ownFlags(src);
+  const flags = capturedFeatures(own);
+  if (flagged === "spot") flags.spot = capturedSpot(own);
+  if (flagged === "directional") flags.directional = without(clone(own[FLAGS.directional.key]), DIRECTIONAL_CLOCKS);
   return { name, kind: flagged === "target" ? "point" : flagged, config: clone(src.config ?? {}), walls: src.walls, vision: src.vision, flags };
 }
 
+const isPlain = o => !!o && typeof o === "object" && !Array.isArray(o);
+
 // Deep merge of plain objects; b wins.
 function merge(a, b) {
-  if (!b || typeof b !== "object" || Array.isArray(b)) return b === undefined ? a : b;
-  const out = a && typeof a === "object" && !Array.isArray(a) ? { ...a } : {};
-  for (const [k, v] of Object.entries(b)) out[k] = v && typeof v === "object" && !Array.isArray(v) ? merge(out[k], v) : v;
+  if (!isPlain(b)) return b === undefined ? a : b;
+  const out = isPlain(a) ? { ...a } : {};
+  for (const [k, v] of Object.entries(b)) out[k] = isPlain(v) ? merge(out[k], v) : v;
   return out;
 }
 
-function presetConfig(preset, gridDistance = canvas?.dimensions?.distance ?? 5) {
+const sceneDistance = () => canvas?.dimensions?.distance ?? 5;
+
+function lacksAnimation(cfg) {
+  const type = cfg.animation?.type;
+  return !!type && !(type in CONFIG.Canvas.lightAnimations);
+}
+
+function presetConfig(preset, gridDistance = sceneDistance()) {
   const cfg = merge(clone(BASE_CONFIG), clone(preset.config ?? {}));
-  if (preset.grid) for (const k of ["dim", "bright"]) cfg[k] = Math.round((Number(cfg[k]) || 0) * gridDistance * 100) / 100;
+  if (preset.grid) for (const k of ["dim", "bright"]) cfg[k] = hundredths((Number(cfg[k]) || 0) * gridDistance);
   // An animation type this world lacks falls back to none.
-  const anims = globalThis.CONFIG?.Canvas?.lightAnimations;
-  if (cfg.animation?.type && anims && !(cfg.animation.type in anims)) cfg.animation.type = null;
+  if (lacksAnimation(cfg)) cfg.animation.type = null;
   return cfg;
 }
 
-// The type converts first, which may create or remove a spotlight target; feature flags are replaced whole.
-export async function applyPreset(doc, preset, { convert, available = () => true } = {}) {
+// An imported preset may carry no flags.
+const presetFlags = preset => preset.flags ?? {};
+
+async function convertTo(doc, preset, { convert, available = () => true }) {
   const want = preset.kind ?? "point";
-  if (want !== lightType(doc) && available(want) && convert) await convert(doc, want);
-  const f = ownFlags(doc);
-  for (const flag of FEATURE_FLAGS) if (f[flag.key] !== undefined) await clearFlag(doc, flag);
+  const otherTypeOffered = want !== lightType(doc) && available(want);
+  if (otherTypeOffered && convert) await convert(doc, want);
+}
+
+async function clearFeatures(doc) {
+  const own = ownFlags(doc);
+  for (const flag of FEATURE_FLAGS) if (own[flag.key] !== undefined) await clearFlag(doc, flag);
+}
+
+function baseUpdate(preset) {
   const update = { config: presetConfig(preset), [flagField(FLAGS.preset)]: preset.name };
-  if (typeof preset.walls === "boolean") update.walls = preset.walls;
-  if (typeof preset.vision === "boolean") update.vision = preset.vision;
-  for (const flag of FEATURE_FLAGS) if (preset.flags?.[flag.key]) update[flagField(flag)] = clone(preset.flags[flag.key]);
-  // A built-in's example macro fills the Macro slot; it switches the moving part on and off.
-  if (preset.macro) {
-    try { const uuid = await exampleUuid(preset.macro); if (uuid) update[flagField(FLAGS.macro)] = uuid; }
-    catch (err) { reportError(`presets | example macro ${preset.macro}`, err); }
-  }
+  for (const k of ["walls", "vision"]) if (typeof preset[k] === "boolean") update[k] = preset[k];
+  const flags = presetFlags(preset);
+  for (const flag of FEATURE_FLAGS) if (flags[flag.key]) update[flagField(flag)] = clone(flags[flag.key]);
+  return update;
+}
+
+// A built-in's example macro fills the Macro slot; it switches the moving part on and off.
+async function addExampleMacro(update, preset) {
+  if (!preset.macro) return;
+  try { const uuid = await exampleUuid(preset.macro); if (uuid) update[flagField(FLAGS.macro)] = uuid; }
+  catch (err) { reportError(`presets | example macro ${preset.macro}`, err); }
+}
+
+function startMotion(update) {
   const motion = update[flagField(FLAGS.motion)];
-  if (motion) for (const v of Object.values(motion)) if (v && typeof v === "object") v.epoch = Date.now();
-  const flagged = lightType(doc);
+  if (!motion) return;
+  for (const v of Object.values(motion)) if (isPlain(v)) v.epoch = Date.now();
+}
+
+function addSpot(update, preset) {
+  const spot = without(clone(presetFlags(preset).spot ?? {}), SPOT_LINK_KEYS);
+  spot.sweep = spot.sweep?.speed ? { speed: Number(spot.sweep.speed), epoch: Date.now() } : null;
+  for (const [k, v] of Object.entries(spot)) update[flagField(FLAGS.spot, k)] = v;
+}
+
+function addDirectional(update, preset) {
+  const directional = presetFlags(preset).directional;
+  if (!directional) return;
+  for (const [k, v] of Object.entries(without(clone(directional), DIRECTIONAL_CLOCKS))) update[flagField(FLAGS.directional, k)] = v;
+  update[flagField(FLAGS.directional, "epoch")] = Date.now();
+  update[flagField(FLAGS.directional, "worldEpoch")] = game.time.worldTime;
+}
+
+function addTypeFlags(update, preset, flagged) {
   // Spotlights and directional lights size themselves, so the preset's radius is dropped.
   if (flagged !== "point") { delete update.config.dim; delete update.config.bright; }
-  if (flagged === "spot") {
-    const spot = without(clone(preset.flags?.spot ?? {}), ["role", "targetId"]);
-    spot.sweep = spot.sweep?.speed ? { speed: Number(spot.sweep.speed), epoch: Date.now() } : null;
-    for (const [k, v] of Object.entries(spot)) update[flagField(FLAGS.spot, k)] = v;
-  }
-  if (flagged === "directional" && preset.flags?.directional) {
-    for (const [k, v] of Object.entries(without(clone(preset.flags.directional), ["epoch", "worldEpoch"]))) update[flagField(FLAGS.directional, k)] = v;
-    update[flagField(FLAGS.directional, "epoch")] = Date.now();
-    update[flagField(FLAGS.directional, "worldEpoch")] = game.time?.worldTime ?? 0;
-  }
+  if (flagged === "spot") addSpot(update, preset);
+  if (flagged === "directional") addDirectional(update, preset);
+}
+
+// The type converts first, which may create or remove a spotlight target; feature flags are replaced whole.
+export async function applyPreset(doc, preset, opts = {}) {
+  await convertTo(doc, preset, opts);
+  await clearFeatures(doc);
+  const update = baseUpdate(preset);
+  await addExampleMacro(update, preset);
+  startMotion(update);
+  addTypeFlags(update, preset, lightType(doc));
   await doc.update(update);
 }
 
 const FIELD_FLAGS = [FLAGS.shadows, FLAGS.volumes, FLAGS.bounce, FLAGS.spot, FLAGS.directional, FLAGS.gobo].map(flag => flag.key);
+const SPOT_LINK_AND_MOTION_KEYS = [...SPOT_LINK_KEYS, "follow", "sweep"];
+
+// What belongs to one light alone: a spotlight's target, follow and sweep, a directional light's clocks.
+function lightsOwn([flag, key]) {
+  if (flag === FLAGS.spot.key) return SPOT_LINK_AND_MOTION_KEYS.includes(key);
+  return flag === FLAGS.directional.key && key !== undefined && /epoch/i.test(key);
+}
+
+const isLightSwitch = field => field === "walls" || field === "vision";
 
 // "config.dim" → ["config", "dim"]; "flags.penumbra.spot.cone" → ["flags", "spot", "cone"]; null for what a preset never holds.
 export function presetPath(field) {
   if (field.startsWith("config.")) return field.split(".");
-  if (field === "walls" || field === "vision") return [field];
+  if (isLightSwitch(field)) return [field];
   const pre = flagPrefix();
   if (!field.startsWith(pre)) return null;
   const rest = field.slice(pre.length).split(".");
   if (!FIELD_FLAGS.includes(rest[0])) return null;
-  if ((rest[0] === FLAGS.spot.key && ["role", "targetId", "follow", "sweep"].includes(rest[1])) || (rest[0] === FLAGS.directional.key && /epoch/i.test(rest[1] ?? ""))) return null;
-  return ["flags", ...rest];
+  return lightsOwn(rest) ? null : ["flags", ...rest];
 }
 const dig = (o, path) => path.reduce((a, k) => (a == null ? undefined : a[k]), o);
 
@@ -179,21 +241,32 @@ export async function updatePresetValue(name, field, value) {
 
 let cache = null;
 
+const pathOf = entry => decodeURIComponent(String(entry));
+const isPresetDir = dir => pathOf(dir).replace(/\/$/, "") === DIR;
+const isPresetFile = file => pathOf(file).endsWith(`/${FILE}`) || String(file) === FILE;
+
+// Browse first: fetching a missing file logs a 404 in the browser however it is caught.
+async function presetFileListed() {
+  if (!game.user.can("FILES_BROWSE")) return true;
+  const root = await filePicker().browse("data", "");
+  if (!root.dirs.some(isPresetDir)) return false;
+  const listed = await filePicker().browse("data", DIR);
+  return listed.files.some(isPresetFile);
+}
+
+export const hasName = p => !!p && typeof p.name === "string";
+
+async function readPresetFile() {
+  const res = await fetch(`${DIR}/${FILE}?v=${Date.now()}`, { cache: "no-store" });
+  const json = res.ok ? await res.json() : null;
+  return Array.isArray(json?.presets) ? json.presets.filter(hasName) : [];
+}
+
 // Cached after the first read.
 export async function userPresets({ fresh = false } = {}) {
   if (cache && !fresh) return cache;
-  try {
-    // Browse first: fetching a missing file logs a 404 in the browser however it is caught.
-    if (game.user.can("FILES_BROWSE")) {
-      const root = await filePicker().browse("data", "");
-      if (!root.dirs.some(d => decodeURIComponent(String(d)).replace(/\/$/, "") === DIR)) { cache = []; return cache; }
-      const listed = await filePicker().browse("data", DIR);
-      if (!listed.files.some(f => decodeURIComponent(String(f)).endsWith(`/${FILE}`) || String(f) === FILE)) { cache = []; return cache; }
-    }
-    const res = await fetch(`${DIR}/${FILE}?v=${Date.now()}`, { cache: "no-store" });
-    const json = res.ok ? await res.json() : null;
-    cache = Array.isArray(json?.presets) ? json.presets.filter(p => p && typeof p.name === "string") : [];
-  } catch (err) { cache = []; errorOnce("presets.read", `your presets (${DIR}/${FILE}) can't be read; only the built-in presets are listed`, err); }
+  try { cache = (await presetFileListed()) ? await readPresetFile() : []; }
+  catch (err) { cache = []; errorOnce("presets.read", `your presets (${DIR}/${FILE}) can't be read; only the built-in presets are listed`, err); }
   return cache;
 }
 
@@ -211,7 +284,7 @@ async function saveUserPresets(list) {
   cache = list;
 }
 
-async function storePresets(add) {
+export async function storePresets(add) {
   const list = [...(await userPresets())];
   for (const p of add) {
     const i = list.findIndex(q => q.name === p.name);
@@ -221,104 +294,6 @@ async function storePresets(add) {
   await saveUserPresets(list);
 }
 
-const esc = kit.escapeHtml;
-
-async function askName(current) {
-  return foundry.applications.api.DialogV2.prompt({
-    window: { title: L("SaveTitle") },
-    content: `<div class="form-group"><label>${L("Name")}</label><input type="text" name="pnPresetName" value="${esc(current)}" autofocus></div>`,
-    ok: { label: L("Save"), callback: (event, button) => button.form.elements.pnPresetName.value.trim() },
-    rejectClose: false
-  });
+export async function removeUserPreset(name) {
+  await saveUserPresets((await userPresets()).filter(p => p.name !== name));
 }
-
-async function confirmDelete(name) {
-  const yes = await foundry.applications.api.DialogV2.confirm({ window: { title: L("DeleteTitle") }, content: `<p>${F("DeleteConfirm", { name: esc(name) })}</p>`, rejectClose: false });
-  return yes === true;
-}
-
-function pickFile() {
-  return new Promise(resolve => {
-    const input = document.createElement("input");
-    input.type = "file"; input.accept = ".json,application/json";
-    input.addEventListener("change", () => resolve(input.files?.[0] ?? null), { once: true });
-    input.click();
-  });
-}
-
-// opts: { convert, available(lightType), rerender() } from the light sheet.
-export function buildRow(doc, opts = {}) {
-  const row = document.createElement("div");
-  row.className = "pn-preset-row";
-  const btn = (cls, icon, tip) => `<button type="button" class="pn-icon-btn ${cls}" data-tooltip="${esc(L(tip))}" aria-label="${esc(L(tip))}"><i class="${icon}"></i></button>`;
-  row.innerHTML = `<span class="pn-type-label">${L("Label")}</span>
-    <select class="pn-preset-select" aria-label="${esc(L("Label"))}"><option value="">${esc(readFlag(doc, FLAGS.preset) ? F("Last", { name: readFlag(doc, FLAGS.preset) }) : L("Choose"))}</option></select>
-    ${btn("pn-preset-save", "fa-solid fa-floppy-disk", "SaveHint")}${btn("pn-preset-delete", "fa-solid fa-trash", "DeleteHint")}${btn("pn-preset-import", "fa-solid fa-file-import", "ImportHint")}${btn("pn-preset-export", "fa-solid fa-file-export", "ExportHint")}`;
-  const select = row.querySelector("select");
-  const fill = async () => {
-    const mine = await userPresets();
-    const built = BUILTINS.filter(p => opts.available?.(p.kind) ?? true);
-    const opt = (v, name) => `<option value="${esc(v)}">${esc(name)}</option>`;
-    select.insertAdjacentHTML("beforeend",
-      `<optgroup label="${esc(L("Builtin"))}">${built.map(p => opt(`b:${p.id}`, p.name)).join("")}</optgroup>`
-      + (mine.length ? `<optgroup label="${esc(L("Mine"))}">${mine.map(p => opt(`u:${p.name}`, p.name)).join("")}</optgroup>` : ""));
-  };
-  fill();
-  const find = async v => (v.startsWith("b:") ? BUILTINS.find(p => `b:${p.id}` === v) : (await userPresets()).find(p => `u:${p.name}` === v));
-  const busy = on => { for (const el of row.querySelectorAll("select, button")) el.disabled = on; };
-
-  select.addEventListener("change", async ev => {
-    ev.stopPropagation();   // not a field of the light
-    const preset = await find(select.value);
-    if (!preset) return;
-    busy(true);
-    try {
-      await applyPreset(doc, preset, opts);
-      opts.rerender?.();
-    } catch (err) {
-      reportError(`presets | couldn't apply ${preset.name}`, err);
-      ui.notifications?.error(L("ApplyError"));
-    }
-    busy(false);
-  });
-  select.addEventListener("input", ev => ev.stopPropagation());
-
-  row.querySelector(".pn-preset-save").addEventListener("click", async () => {
-    const name = await askName(readFlag(doc, FLAGS.preset) ?? doc.name ?? "");
-    if (!name) return;
-    if (BUILTINS.some(p => p.name === name)) return ui.notifications?.warn(L("BuiltinName"));
-    try { await storePresets([capture(doc, name)]); await doc.update({ [flagField(FLAGS.preset)]: name }); ui.notifications?.info(F("Saved", { name })); opts.rerender?.(); }
-    catch (err) { reportError(`presets | save failed`, err); ui.notifications?.error(L("SaveError")); }
-  });
-  row.querySelector(".pn-preset-delete").addEventListener("click", async () => {
-    const v = select.value;
-    if (!v.startsWith("u:")) return ui.notifications?.warn(L("DeletePick"));
-    const name = v.slice(2);
-    if (!(await confirmDelete(name))) return;
-    try { await saveUserPresets((await userPresets()).filter(p => p.name !== name)); ui.notifications?.info(F("Deleted", { name })); opts.rerender?.(); }
-    catch (err) { reportError(`presets | delete failed`, err); ui.notifications?.error(L("SaveError")); }
-  });
-  row.querySelector(".pn-preset-export").addEventListener("click", async () => {
-    const list = await userPresets();
-    if (!list.length) return ui.notifications?.warn(L("NothingToExport"));
-    foundry.utils.saveDataToFile(JSON.stringify({ version: 1, presets: list }, null, 2), "application/json", "penumbra-presets.json");
-  });
-  row.querySelector(".pn-preset-import").addEventListener("click", async () => {
-    const file = await pickFile();
-    if (!file) return;
-    try {
-      const json = JSON.parse(await file.text());
-      const list = (Array.isArray(json) ? json : json?.presets ?? []).filter(p => p && typeof p.name === "string" && p.config);
-      if (!list.length) return ui.notifications?.warn(L("ImportNone"));
-      await storePresets(list.filter(p => !BUILTINS.some(b => b.name === p.name)));
-      ui.notifications?.info(F("Imported", { n: list.length }));
-      opts.rerender?.();
-    } catch (err) {
-      reportError(`presets | import failed`, err);
-      ui.notifications?.error(L("ImportError"));
-    }
-  });
-  return row;
-}
-
-export const _test = { BASE_CONFIG, merge, storePresets, reset: () => { cache = null; } };

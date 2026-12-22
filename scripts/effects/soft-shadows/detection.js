@@ -100,7 +100,7 @@ export function finishShapes(source, soft) {
   st.detectShape = null;
   st.emptyShape = null;
   st.shapeInfo = "hard";
-  st.sweeps = null;
+  st.sweeps = [];
   st.spec = null;
   if (soft) {
     try {

@@ -52,8 +52,8 @@ test("single segment far from the light: our profile vs brute force", () => {
     const light = { x: 0, y: 0, r: rnd(5, 60), range: 1e9 };
     const ax = rnd(-400, 400), ay = rnd(150, 300), bx = ax + rnd(-300, 300), by = ay + rnd(-50, 50);
     const px = rnd(-800, 800), py = rnd(320, 900);
-    const ours = 1 - Math.min(1, segmentOcclusion(px, py, light, ax, ay, bx, by));
-    const truth = bruteVisibility([{ ax, ay, bx, by }], light, px, py, 2048);
+    const ours = 1 - Math.min(1, segmentOcclusion(px, py, light, { ax, ay, bx, by }));
+    const truth = bruteVisibility([{ ax, ay, bx, by }], light, { x: px, y: py }, 2048);
     worst = Math.max(worst, Math.abs(ours - truth));
   }
   expect(worst, `single segment: worst error ${worst}`).toBeLessThan(0.05);
@@ -77,8 +77,8 @@ test("bulb next to wall: occlusion vs brute force", () => {
     const light = { x: lx, y: ly, r, z: finite ? H : undefined, floor: 0, range: 1e9 };
     const px = rnd(-600, 600), py = rnd(-600, 600);
     if (Math.hypot(px - lx, py - ly) < r * 1.05) continue;   // under the bulb itself: out of scope
-    const ours = 1 - Math.min(1, segmentOcclusion(px, py, light, ax, ay, bx, by, top, top));
-    const truth = bruteVisibility([{ ax, ay, bx, by, topA: top, topB: top }], { ...light, z: finite ? H : Infinity }, px, py, 2048);
+    const ours = 1 - Math.min(1, segmentOcclusion(px, py, light, { ax, ay, bx, by, topA: top, topB: top }));
+    const truth = bruteVisibility([{ ax, ay, bx, by, topA: top, topB: top }], { ...light, z: finite ? H : Infinity }, { x: px, y: py }, 2048);
     const e = Math.abs(ours - truth);
     worst = Math.max(worst, e); sum += e; n++;
   }
@@ -99,8 +99,8 @@ describe("finite walls (heights)", () => {
       let bA = Math.random() < 0.5 ? -Infinity : rnd(0, 0.8) * H, bB = Math.random() < 0.5 ? bA : (bA === -Infinity ? -Infinity : rnd(0, 0.8) * H);
       if (Number.isFinite(tA) && Number.isFinite(bA)) { tA = Math.max(tA, bA + 1); tB = Math.max(tB, bB + 1); }
       const px = rnd(-700, 700), py = rnd(320, 900);
-      const ours = 1 - Math.min(1, segmentOcclusion(px, py, light, ax, ay, bx, by, tA, tB, bA, bB));
-      const truth = bruteVisibility([{ ax, ay, bx, by, topA: tA, topB: tB, botA: bA, botB: bB }], light, px, py, 2048);
+      const ours = 1 - Math.min(1, segmentOcclusion(px, py, light, { ax, ay, bx, by, topA: tA, topB: tB, botA: bA, botB: bB }));
+      const truth = bruteVisibility([{ ax, ay, bx, by, topA: tA, topB: tB, botA: bA, botB: bB }], light, { x: px, y: py }, 2048);
       const e = Math.abs(ours - truth);
       worst = Math.max(worst, e); sum += e; n++;
     }
@@ -111,7 +111,7 @@ describe("finite walls (heights)", () => {
   // Behind a 60 px wall 200 px from a light 150 px up, the shadow of a point light ends at 200·60/(150 − 60) ≈ 133 px past the wall.
   test("shadow length", () => {
     const L = { x: 0, y: 100, r: 0.5, z: 150, floor: 0, range: 1e9 };
-    const vis = y => 1 - Math.min(1, segmentOcclusion(0, y, L, -120, -100, 120, -100, 60, 60));
+    const vis = y => 1 - Math.min(1, segmentOcclusion(0, y, L, { ax: -120, ay: -100, bx: 120, by: -100, topA: 60, topB: 60 }));
     expect(vis(-100 - 120), `vis at 120 px ${vis(-220)}`).toBeLessThan(0.01);
     expect(vis(-100 - 146), `vis at 146 px ${vis(-246)}`).toBeGreaterThan(0.99);
   });
@@ -124,14 +124,14 @@ describe("directional far bulb", () => {
   test("shadow length", () => {
     // Light from the south (90°) at 30°: a 60 px wall along y = 0 shades up to 60/tan 30° ≈ 104 px north of it.
     const L = directional(view, 90, { altitude: 30, size: 0.01 });
-    const vis = y => 1 - Math.min(1, segmentOcclusion(0, y, L, -200, 0, 200, 0, 60, 60));
+    const vis = y => 1 - Math.min(1, segmentOcclusion(0, y, L, { ax: -200, ay: 0, bx: 200, by: 0, topA: 60, topB: 60 }));
     expect(vis(-95), `vis at 95 px ${vis(-95)}`).toBeLessThan(0.01);
     expect(vis(-113), `vis at 113 px ${vis(-113)}`).toBeGreaterThan(0.99);
   });
   test("parallel shadow, no fanning", () => {
     // Full-height wall: the umbra keeps the wall's width far behind it (parallel, not fanning).
     const F = directional(view, 90, { size: 0.01 });
-    const at = (x, y) => 1 - Math.min(1, segmentOcclusion(x, y, F, -100, 0, 100, 0));
+    const at = (x, y) => 1 - Math.min(1, segmentOcclusion(x, y, F, { ax: -100, ay: 0, bx: 100, by: 0 }));
     expect(at(-95, -350)).toBeLessThan(0.01);
     expect(at(95, -350)).toBeLessThan(0.01);
     expect(at(-106, -350)).toBeGreaterThan(0.99);
@@ -151,8 +151,8 @@ describe("whole scenes: mask vs brute force on a grid", () => {
         for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
           const px = x0 + (i + 0.5) / N * (x1 - x0), py = y0 + (j + 0.5) / N * (y1 - y0);
           if (Math.hypot(px - light.x, py - light.y) > light.range) continue;
-          const ours = maskVisibility(g, light, loc, px, py);
-          const truth = bruteVisibility(scene.walls, light, px, py, 512);
+          const ours = maskVisibility({ graph: g, loc }, light, px, py);
+          const truth = bruteVisibility(scene.walls, light, { x: px, y: py }, 512);
           errs.push(Math.abs(ours - truth));
           if (truth < 0.02 && ours > 0.1) leaks++;
           if (truth > 0.98 && ours < 0.9) overDark++;
@@ -182,7 +182,7 @@ describe("litShare: the share of a light at a point, from the parts its mask is 
         const parts = partsOf(light, scene.walls);
         for (let k = 0; k < 100; k++) {
           const px = rnd(scene.view.x0, scene.view.x1), py = rnd(scene.view.y0, scene.view.y1);
-          expect(litShare(parts, px, py), `${scene.name} at ${px},${py}`).toBe(maskVisibility(parts.rooms.graph, light, parts.rooms.loc, px, py));
+          expect(litShare(parts, px, py), `${scene.name} at ${px},${py}`).toBe(maskVisibility(parts.rooms, light, px, py));
         }
       }
     }
@@ -195,7 +195,7 @@ describe("litShare: the share of a light at a point, from the parts its mask is 
       const parts = partsOf(directional(view, toLight, { altitude: 45, size: 2 }), walls);
       for (let k = 0; k < 200; k++) {
         const px = rnd(-400, 400), py = rnd(-400, 400);
-        expect(litShare(parts, px, py), `${toLight}° at ${px},${py}`).toBe(maskVisibility(parts.rooms.graph, parts.light, parts.rooms.loc, px, py));
+        expect(litShare(parts, px, py), `${toLight}° at ${px},${py}`).toBe(maskVisibility(parts.rooms, parts.light, px, py));
       }
     }
   });
@@ -347,7 +347,7 @@ describe("directional lights: angular size ~0 mask matches the hard shape", () =
       let bad = 0, worst = 0;
       for (let y = rect.y + 3.5; y < rect.y + rect.height; y += 7) for (let x = rect.x + 3.5; x < rect.x + rect.width; x += 7) {
         const hard = pointInPolygon(pts, x, y) ? 1 : 0;
-        const soft = maskVisibility(graph, light, loc, x, y) > 0.5 ? 1 : 0;
+        const soft = maskVisibility({ graph, loc }, light, x, y) > 0.5 ? 1 : 0;
         if (hard !== soft) { const e = edgeDist(x, y); worst = Math.max(worst, e); if (e > 1) bad++; }
       }
       expect(bad, `${bad} points more than 1 px off an edge disagree, worst ${worst.toFixed(1)} px`).toBe(0);
@@ -381,7 +381,7 @@ describe("litShare among many walls", () => {
       const parts = { light, rooms: { graph, loc }, walls: [{ graph, loc }] };
       for (let i = 0; i < 300; i++) {
         const px = rnd() * 1000 - 500, py = rnd() * 1000 - 500;
-        expect(litShare(parts, px, py), `scene ${scene} at ${px},${py}`).toBeCloseTo(maskVisibility(graph, light, loc, px, py), 9);
+        expect(litShare(parts, px, py), `scene ${scene} at ${px},${py}`).toBeCloseTo(maskVisibility({ graph, loc }, light, px, py), 9);
       }
     }
   });

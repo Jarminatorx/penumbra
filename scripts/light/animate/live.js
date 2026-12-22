@@ -2,6 +2,7 @@ import { MODULE_ID } from "../../core/ids.js";
 import { errorOnce, reportError } from "../../core/report.js";
 import { defineFeature } from "../../host/lifecycle/feature.js";
 import { flatChange } from "../../host/scene/light-events.js";
+import { documentOf } from "../../host/scene/lights.js";
 
 export const LIVE_MS = 50;
 const CHANNEL = `module.${MODULE_ID}`;
@@ -74,8 +75,7 @@ function queue(doc, msg) {
   else o.timer = setTimeout(() => send(k), wait);
 }
 
-const docOf = l => l?.document ?? l;
-const asList = l => (Array.isArray(l) ? l : [l]).map(docOf).filter(d => d?.documentName === "AmbientLight" || d?.updateSource);
+const asList = l => (Array.isArray(l) ? l : [l]).map(documentOf).filter(d => d?.documentName === "AmbientLight" || d?.updateSource);
 
 // Changes lights on every client for the moment with no database write, undo history or update hooks; a reload drops them.
 // `changes` has a document update's shape; { duration } clears after that many ms.
@@ -101,7 +101,7 @@ export function clear(lights) {
   }
 }
 
-export const isLive = light => state.has(keyOf(docOf(light)?.parent?.id, docOf(light)?.id));
+export const isLive = light => state.has(keyOf(documentOf(light)?.parent?.id, documentOf(light)?.id));
 
 function onMessage(msg, userId) {
   if (msg?.type !== "live") return;

@@ -104,14 +104,30 @@ function init(host) {
 export { perfReading };
 
 function installHooks(host) {
+  installRingHooks(host);
+  installWallHooks(host);
+  installSheetHooks(host);
+  installViewHooks(host);
+}
+
+function installRingHooks(host) {
   // Dotted rings at point lights' bulb sizes follow the sheet's live preview through lighting refreshes.
   for (const h of ["drawAmbientLight", "refreshAmbientLight", "deleteAmbientLight", "controlAmbientLight"]) host.onLightEvent(h, "softShadows.rings", drawBulbRings);
   for (const h of ["lightingRefresh", "canvasReady", "activateLightingLayer", "deactivateLightingLayer", "activateCanvasLayer"]) host.on(h, drawBulbRings);
   host.onTearDown("softShadows.rings", () => { clearRings(); sweepHandover(true); });
+}
+
+const tokenMoved = flags => Boolean(flags.refreshPosition || flags.refreshElevation || flags.refreshSize);
+
+function anyLowShadow() {
+  for (const src of lightSources()) if (lowShadowTest(src)) return true;
+  return false;
+}
+
+function installWallHooks(host) {
   // A token whose eyes clear a low wall's shadow is drawn into vision, so vision refreshes as one moves or changes height.
   host.onLightEvent("refreshToken", "softShadows.revealEyes", (token, flags) => {
-    if (!(flags?.refreshPosition || flags?.refreshElevation || flags?.refreshSize)) return;
-    for (const src of lightSources()) if (lowShadowTest(src)) { canvas.perception.update({ refreshVision: true }); return; }
+    if (tokenMoved(flags) && anyLowShadow()) canvas.perception.update({ refreshVision: true });
   });
   // Lighting initializes on a later frame, after the edge clock has advanced the wall epoch.
   host.onDefaultWallHeightChanged(() => reinit());
@@ -123,19 +139,19 @@ function installHooks(host) {
     clearSoftVision();
     clearDebugSprites();
   });
+}
 
-  for (const hook of ["closeAmbientLightConfig", "closeTokenConfig"]) {
-    host.on(hook, app => {
-      if (app?.document) sheetClosed(app.document);
-    });
-  }
-  // Foundry skips re-initializing a light on a flag-only update.
-  for (const hook of ["updateAmbientLight", "updateToken"]) {
-    host.onLightEvent(hook, "softShadows.settings", (doc, changes) => {
-      if (flagChanged(changes, FLAGS.shadows)) rebuildSourcesOf(doc);
-    });
-  }
+// Foundry skips re-initializing a light on a flag-only update.
+function rebuildOnFlagChange(doc, changes) {
+  if (flagChanged(changes, FLAGS.shadows)) rebuildSourcesOf(doc);
+}
 
+function installSheetHooks(host) {
+  for (const hook of ["closeAmbientLightConfig", "closeTokenConfig"]) host.on(hook, app => sheetClosed(app.document));
+  for (const hook of ["updateAmbientLight", "updateToken"]) host.onLightEvent(hook, "softShadows.settings", rebuildOnFlagChange);
+}
+
+function installViewHooks(host) {
   host.on("lightingRefresh", () => { if (visualized.size) scheduleViz(); });
   host.on("penumbraVisualize", () => scheduleViz());
   // Directional lights' masks follow the view.
@@ -146,68 +162,95 @@ function installHooks(host) {
 const missing = "that part of Soft Shadows is off";
 
 function patchLightSource(host) {
-  const cls = foundry.canvas?.sources?.PointLightSource;
-  if (!cls) {
+  if (!foundry.canvas.sources.PointLightSource) {
     errorOnce("soft.noPointLightSource", "soft-shadows | PointLightSource not found; Soft Shadows is off", new Error(CLASS_PATH));
     return;
   }
   const wrap = (method, fn) => host.wrap(`${CLASS_PATH}.prototype.${method}`, fn, missing);
-
-  // Foundry's shape would cut each penumbra at the hard edge and turn the umbra into fog, so source.shape becomes the full circle.
-  // Detection takes the area the bulb reaches; the hard polygon is kept for its walls.
-
-  wrap("_configureShaders", function (wrapped, ...args) {
-    const shaders = wrapped(...args);
-    for (const k of Object.keys(shaders ?? {})) shaders[k] = patchedShader(shaders[k], ["mask"]);
-    return shaders;
-  });
-
-  // The render mesh spans the full circle so the penumbra can pass the hard edge; source.shape stays the hard polygon here.
-  wrap("_updateGeometry", function (wrapped, ...args) {
-    if (!shouldSoften(this) || !this.shape || this[KEY]?.hardShape) return wrapped(...args);
-    const hard = this.shape;
-    this.shape = circleShape(hard, this.data.x, this.data.y, sourceRadius(this));
-    try { return wrapped(...args); }
-    finally { this.shape = hard; }
-  });
-
-  // Foundry creates layer shaders from defaultUniforms when it draws the meshes, after initialize.
-  wrap("_drawMesh", function (wrapped, layerId, ...args) {
-    const mesh = wrapped(layerId, ...args);
-    try { ensureMaskShader(this, layerId, mesh); }
-    catch (err) { errorOnce("soft.patchMesh", `soft-shadows | failed to patch a light mesh`, err); }
-    return mesh;
-  });
-  wrap("_updateCommonUniforms", function (wrapped, shader, ...args) {
-    const result = wrapped(shader, ...args);
-    try { if (shader?.uniforms && "penumbraEnabled" in shader.uniforms) applyMaskUniforms(this, [shader]); }
-    catch (err) { errorOnce("soft.maskUniforms", `soft-shadows | failed to set mask uniforms`, err); }
-    return result;
-  });
-
-  // Foundry has set up shaders and meshes for the new position by this point.
-  wrap("initialize", function (wrapped, ...args) {
-    const result = wrapped(...args);
-    try { updateMask(this); } catch (err) { fail(this, err); }
-    return result;
-  });
-
-  wrap("destroy", function (wrapped, ...args) {
-    try { releaseMask(this); } catch (err) { errorOnce("soft.release", "soft-shadows | a destroyed light kept its mask", err); }
-    return wrapped(...args);
-  });
+  wrap("_configureShaders", configureMaskShaders);
+  wrap("_updateGeometry", updateCircleGeometry);
+  wrap("_drawMesh", drawMaskedMesh);
+  wrap("_updateCommonUniforms", commonUniformsWithMask);
+  wrap("initialize", initializeWithMask);
+  wrap("destroy", destroyWithMask);
 }
 
-function circleShape(hard, x, y, r, n = 64) {
-  const shape = new PIXI.Polygon(circle(x, y, r, n));
+// The wrappers below run with a PointLightSource as `this`.
+
+function configureMaskShaders(wrapped, ...args) {
+  const shaders = wrapped(...args);
+  for (const k of Object.keys(shaders)) shaders[k] = patchedShader(shaders[k], ["mask"]);
+  return shaders;
+}
+
+const keepsOwnGeometry = source => !shouldSoften(source) || !source.shape || Boolean(source[KEY]?.hardShape);
+
+// Foundry's shape would cut each penumbra at the hard edge and turn the umbra into fog, so source.shape becomes the full circle.
+// Detection takes the area the bulb reaches; the hard polygon is kept for its walls.
+// The render mesh spans the full circle so the penumbra can pass the hard edge; source.shape stays the hard polygon here.
+function updateCircleGeometry(wrapped, ...args) {
+  if (keepsOwnGeometry(this)) return wrapped(...args);
+  const hard = this.shape;
+  this.shape = circleShape(this);
+  try { return wrapped(...args); }
+  finally { this.shape = hard; }
+}
+
+// Foundry creates layer shaders from defaultUniforms when it draws the meshes, after initialize.
+function drawMaskedMesh(wrapped, layerId, ...args) {
+  const mesh = wrapped(layerId, ...args);
+  try { ensureMaskShader(this, layerId, mesh); }
+  catch (err) { errorOnce("soft.patchMesh", `soft-shadows | failed to patch a light mesh`, err); }
+  return mesh;
+}
+
+function commonUniformsWithMask(wrapped, shader, ...args) {
+  const result = wrapped(shader, ...args);
+  try { if ("penumbraEnabled" in shader.uniforms) applyMaskUniforms(this, [shader]); }
+  catch (err) { errorOnce("soft.maskUniforms", `soft-shadows | failed to set mask uniforms`, err); }
+  return result;
+}
+
+// Foundry has set up shaders and meshes for the new position by this point.
+function initializeWithMask(wrapped, ...args) {
+  const result = wrapped(...args);
+  try { updateMask(this); } catch (err) { fail(this, err); }
+  return result;
+}
+
+function destroyWithMask(wrapped, ...args) {
+  try { releaseMask(this); } catch (err) { errorOnce("soft.release", "soft-shadows | a destroyed light kept its mask", err); }
+  return wrapped(...args);
+}
+
+function circleShape(source) {
+  const shape = new PIXI.Polygon(circle(source.data.x, source.data.y, sourceRadius(source), 64));
   // Other code reads origin and config off source polygons.
-  shape.origin = hard.origin;
-  shape.config = hard.config;
+  shape.origin = source.shape.origin;
+  shape.config = source.shape.config;
   return shape;
 }
 
+const stateOf = source => source?.[KEY] ?? null;
+const maskFor = source => stateOf(source)?.rt ?? null;
+const graphOf = source => stateOf(source)?.cache?.graph ?? null;
+
+// The world rect [x, y, w, h] the mask covers: on a stable texel grid, so a little larger than asked.
+function maskRectOf(source) {
+  const rect = stateOf(source)?.rect;
+  return rect ? [...rect] : null;
+}
+
+// perf(true) resets the timing.
+function logPerf(reset = false) {
+  const out = perfReport();
+  if (reset) resetPerf();
+  console.log(`${MODULE_ID} | soft-shadows | perf`, out);
+  return out;
+}
+
 // Internals for the tests.
-export const _test = { KEY, lowShadowTest, lowWallHides, eyeAt, revealEyes, tokenPictureCorners, syncSoftVision, withVisionShapes, softVision, lightConfig, inLineWith, lightEdges, edgesToSegments, perfReport, resetPerf, perf: () => perf, stateOf: source => source?.[KEY] ?? null };
+export const _test = { KEY, lowShadowTest, lowWallHides, eyeAt, revealEyes, tokenPictureCorners, syncSoftVision, withVisionShapes, softVision, lightConfig, inLineWith, lightEdges, edgesToSegments, perfReport, resetPerf, perf: () => perf, stateOf };
 
 // lightSize holds a radius; bulbSize holds a diameter. The active GM converts a changed value.
 function migrateBulb() {
@@ -222,18 +265,16 @@ function ready() {
   migrateBulb();
   return {
     refresh: () => canvas.perception.update({ initializeLighting: true }),
-    maskFor: source => source?.[KEY]?.rt ?? null,
-    // The world rect [x, y, w, h] the mask covers: on a stable texel grid, so a little larger than asked.
-    maskRect: source => (source?.[KEY]?.rect ? [...source[KEY].rect] : null),
-    graph: source => source?.[KEY]?.cache?.graph ?? null,
+    maskFor,
+    maskRect: maskRectOf,
+    graph: graphOf,
     config: source => lightConfig(source),
     // Pending masks normally draw just before each canvas render.
     flush: () => flushDraws(),
     // A light's bulb as gobos read it: { px, h } (radius and height, px), { deg }, or null.
     bulb: source => MASK_SERVICE.bulbOf(source?.lightSource ?? source),
     diagnose: diagnoseLight,
-    // perf(true) resets the timing.
-    perf: (reset = false) => { const out = perfReport(); if (reset) resetPerf(); console.log(`${MODULE_ID} | soft-shadows | perf`, out); return out; },
+    perf: logPerf,
     resetPerf,
     perfReading,
     reveal,

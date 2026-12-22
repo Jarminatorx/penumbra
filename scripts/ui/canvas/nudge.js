@@ -1,4 +1,4 @@
-import { FLAGS, normalAltitude } from "../../core/flag-schema.js";
+import { FLAGS, hundredths, normalAltitude } from "../../core/flag-schema.js";
 import * as keys from "../../core/light-keys.js";
 import { errorOnce, reportError } from "../../core/report.js";
 import { gridSize } from "../../host/scene/canvas.js";
@@ -37,7 +37,7 @@ export function nudgeLights(direction) {
   const rest = docs.filter(d => !dirs.includes(d));
   if (rest.length) {
     const step = Number(canvas.scene.grid.distance) || 1;
-    const updates = rest.map(d => ({ _id: d.id, elevation: Math.round(((Number(d.elevation) || 0) + direction * step) * 100) / 100 }));
+    const updates = rest.map(d => ({ _id: d.id, elevation: hundredths((Number(d.elevation) || 0) + direction * step) }));
     canvas.scene.updateEmbeddedDocuments("AmbientLight", updates).catch(err => reportError("light config | couldn't save the new elevation", err));
   }
   return true;

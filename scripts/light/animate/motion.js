@@ -3,7 +3,7 @@ import { defineFeature } from "../../host/lifecycle/feature.js";
 import { flagField, readFlag } from "../../host/scene/flags.js";
 import { MODULE_ID } from "../../core/ids.js";
 import { pxPerUnit, gridSize } from "../../host/scene/canvas.js";
-import { lightType } from "../../host/scene/lights.js";
+import { documentOf, lightType } from "../../host/scene/lights.js";
 import { quality } from "../../host/settings/quality.js";
 import { errorOnce } from "../../core/report.js";
 import { rebuildLights } from "../../host/scene/light-events.js";
@@ -133,23 +133,22 @@ export function update() {
   else stop();
 }
 
-const docOf = light => light?.document ?? light;
 
 // Restarts a motion that is already running.
 export async function start(light, type, params = {}) {
-  const doc = docOf(light);
+  const doc = documentOf(light);
   if (!doc?.update || !MOTION_TYPES.includes(type)) throw new Error(`penumbra | motion: unknown light or type "${type}" (${MOTION_TYPES.join(", ")})`);
   return doc.update({ [flagField(FLAGS.motion, type)]: { ...MOTION_DEFAULTS[type], ...params, epoch: Date.now() } });
 }
 // With no type, stops every motion.
 async function stopMotion(light, type) {
-  const doc = docOf(light);
+  const doc = documentOf(light);
   if (!doc?.update) return;
   if (!type) return doc.update({ [flagField(FLAGS.motion)]: null });
   return doc.update({ [flagField(FLAGS.motion, type)]: null });
 }
 export async function toggle(light, type, params = {}) {
-  return motionsOf(docOf(light))[type] ? stopMotion(light, type) : start(light, type, params);
+  return motionsOf(documentOf(light))[type] ? stopMotion(light, type) : start(light, type, params);
 }
 
 function init(host) {
@@ -189,6 +188,6 @@ function watchStorm(doc) {
   if (!storms.notified) { storms.notified = true; ui.notifications?.warn?.(game.i18n.localize("PENUMBRA.Motion.Storm")); }
 }
 
-export const api = { start, stop: stopMotion, toggle, types: MOTION_TYPES, defaults: MOTION_DEFAULTS, of: light => motionsOf(docOf(light)) };
+export const api = { start, stop: stopMotion, toggle, types: MOTION_TYPES, defaults: MOTION_DEFAULTS, of: light => motionsOf(documentOf(light)) };
 
 export const feature = defineFeature({ id: "motion", init, ready: () => api });

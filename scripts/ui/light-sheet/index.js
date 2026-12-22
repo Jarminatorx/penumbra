@@ -31,25 +31,41 @@ const hintsToTooltips = content => kit.compact.hintsToTooltips(content);
 const removeDuplicateSections = root => kit.compact.removeDuplicateSections(root);
 const makeDialogCollapsibles = (app, content) => kit.compact.makeDialogCollapsibles(app, content);
 
+const LIT_TYPES = ["directional", "spot", "point"];
+
+// Each of Penumbra's sections: its selector, whether this sheet has it, its builder.
+function sectionPlans(app, doc, sheetType) {
+  const lit = LIT_TYPES.includes(sheetType), isLight = sheetType !== "target";
+  return [
+    [".pn-type", isLight, () => buildTypeSection(app, doc, sheetType)],
+    ["fieldset.pn-spot", sheetType === "spot", () => buildSpot(doc, sectionUI)],
+    ["fieldset.pn-directional", sheetType === "directional", () => buildDirectional(doc, sectionUI)],
+    ["fieldset.pn-gobo", lit, () => buildGobo(doc, sectionUI, sheetType)],
+    ["fieldset.pn-bounce", lit && isRunning("bounce"), () => buildBounce(doc, sectionUI)],
+    ["fieldset.pn-soft-shadows", isRunning("softShadows") && isLight, () => buildSoftShadows(doc, sectionUI)],
+    [".pn-macro-section", isLight, () => buildMacroSection(doc)]
+  ];
+}
+
+function keptSection(root, selector, wanted, sheetType) {
+  const el = root.querySelector(selector);
+  if (!el) return null;
+  if (wanted && el.dataset.pnLightType === sheetType) return el;
+  el.remove();
+  return null;
+}
+
 // A kept section keeps its unsaved input; a section built for another type is rebuilt.
 function penumbraSections(app, root, doc) {
   const out = [];
   if (!game.user.isGM) return out;
   const sheetType = typeInForce(doc);
-  const keep = (selector, wanted, build) => {
-    let el = root.querySelector(selector);
-    if (el && (!wanted || el.dataset.pnLightType !== sheetType)) { el.remove(); el = null; }
-    if (!wanted) return;
+  for (const [selector, wanted, build] of sectionPlans(app, doc, sheetType)) {
+    let el = keptSection(root, selector, wanted, sheetType);
+    if (!wanted) continue;
     if (!el) { el = build(); el.dataset.pnLightType = sheetType; sectionUI.finish(app, root, el); }
     out.push(el);
-  };
-  keep(".pn-type", sheetType !== "target", () => buildTypeSection(app, doc, sheetType));
-  keep("fieldset.pn-spot", sheetType === "spot", () => buildSpot(doc, sectionUI));
-  keep("fieldset.pn-directional", sheetType === "directional", () => buildDirectional(doc, sectionUI));
-  keep("fieldset.pn-gobo", sheetType === "directional" || sheetType === "spot" || sheetType === "point", () => buildGobo(doc, sectionUI, sheetType));
-  keep("fieldset.pn-bounce", ["directional", "spot", "point"].includes(sheetType) && isRunning("bounce"), () => buildBounce(doc, sectionUI));
-  keep("fieldset.pn-soft-shadows", isRunning("softShadows") && sheetType !== "target", () => buildSoftShadows(doc, sectionUI));
-  keep(".pn-macro-section", sheetType !== "target", () => buildMacroSection(doc));
+  }
   return out;
 }
 
@@ -61,68 +77,99 @@ function buildMacroSection(doc) {
   return box;
 }
 
+const sectionOf = (sections, cls) => sections.find(section => section.classList.contains(cls));
+
+function placeBasicRows(layout) {
+  const { app, content, form, basic, sections, doc } = layout;
+  const isLight = layout.sheetType !== "target";
+  // A re-render of the Basic part drops Penumbra's sections; they rebuild from the document.
+  removeAdvancedReset(content);
+  const grading = isLight ? moveGrading(app, content, basic) : null;
+  placeSections({ content, form, basic, sections, grading, app });
+  if (isLight) addBrightnessRow(layout.rows);
+  if (isLight) placeTintRow(layout.rows, sectionOf(sections, "pn-soft-shadows"));
+  weightElevation(layout.rows);
+  if (game.user.isGM) addFollowRow(layout.rows, doc);
+}
+
+// Elevation spans -10 to 100 squares, with 5 at halfway and 0 at 15% of the travel.
+function weightElevation(rows) {
+  const elevation = rows.querySelector('input[name="elevation"]');
+  const d = canvas?.dimensions?.distance || 5;
+  if (elevation) kit.weighted(elevation, { min: -10 * d, max: 100 * d, curve: { mid: 5 * d }, zeroAt: 0.15, snap: "near0" });
+}
+
+function compactLayout({ app, root, content, compact }) {
+  root.classList.toggle("pn-compact", compact);
+  if (!compact) return;
+  hintsToTooltips(content);
+  makeDialogCollapsibles(app, content);
+  kit.compact.pinFooter(root);   // Preview and Update always in view
+}
+
+function pinTypeAndTabs(layout) {
+  const typeSection = sectionOf(layout.sections, "pn-type");
+  nestNameRow(layout.rows, typeSection);
+  // The Light type section and the tab bar pin together at the top.
+  const nav = [...layout.content.querySelectorAll("nav.tabs, nav.sheet-tabs")].find(n => !n.closest(".tab"));
+  if (layout.compact) kit.compact.pinTop(layout.root, typeSection && nav ? [typeSection, nav] : []);
+}
+
+function markAndStart(layout) {
+  const { app, root, doc, sheetType, sections } = layout;
+  markIgnored(root, doc, sheetType);
+  minimalTargetSheet(app, root, sheetType);
+  const soft = sectionOf(sections, "pn-soft-shadows");
+  if (soft) watchSoftRelevance(root, soft, sheetType);
+  renameSheet(app, root, sheetType);
+  startSession(app, root, doc);
+}
+
+// Tabs differ in height, so a tab change refits the window.
+function refitOnTabChange(app, root) {
+  if (root.dataset.pnTabRefit) return;
+  root.dataset.pnTabRefit = "1";
+  root.addEventListener("click", ev => {
+    if (ev.target.closest?.("nav [data-tab]")) requestAnimationFrame(() => refit(app));
+  });
+}
+
+// Bound on every render, wherever the section is.
+function bindPreview(app, root) {
+  try { const gf = root.querySelector("fieldset.pn-gobo"); if (gf?.querySelector(".pn-pv-card")) bindGoboPreview(app, gf); }
+  catch (err) { errorOnce("lightConfig.goboPreview", `light config | gobo preview`, err); }
+}
+
+function layOut(app, root, doc, compact) {
+  const content = root.querySelector(".window-content") ?? root;
+  const form = root.tagName === "FORM" ? root : root.querySelector("form") ?? root;
+  removeDuplicateSections(root);
+  const basic = content.querySelector('.tab[data-tab="basic"]');
+  const sections = penumbraSections(app, root, doc);
+  const layout = { app, root, doc, compact, content, form, basic, sections, rows: basic ?? form, sheetType: typeInForce(doc) };
+  placeBasicRows(layout);
+  compactLayout(layout);
+  pinTypeAndTabs(layout);
+  markAndStart(layout);
+  refitOnTabChange(app, root);
+  bindPreview(app, root);
+  // The scroll position survives re-renders (a type change, a preset).
+  kit.keepScroll(app, root);
+  refit(app);
+}
+
+const sheetRoot = (app, element) => (element instanceof HTMLElement ? element : element?.[0] ?? app?.element);
+
 function onRender(app, element) {
-  const root = element instanceof HTMLElement ? element : element?.[0] ?? app?.element;
+  const root = sheetRoot(app, element);
   const doc = app?.document;
   if (!root || !doc) return;
   const compact = !!game.settings.get(MODULE_ID, "lightConfig.compact");
 
   // A microtask runs after every other render hook and before the browser paints.
   queueMicrotask(() => {
-    try {
-      const content = root.querySelector(".window-content") ?? root;
-      const form = root.tagName === "FORM" ? root : root.querySelector("form") ?? root;
-      removeDuplicateSections(root);
-      const basic = content.querySelector('.tab[data-tab="basic"]');
-      const sections = penumbraSections(app, root, doc);
-      const sheetType = typeInForce(doc);
-
-      // A re-render of the Basic part drops Penumbra's sections; they rebuild from the document.
-      removeAdvancedReset(content);
-      const grading = sheetType !== "target" ? moveGrading(app, content, basic) : null;
-      placeSections({ content, form, basic, sections, grading, app });
-      if (sheetType !== "target") addBrightnessRow(basic ?? form);
-      if (sheetType !== "target") placeTintRow(basic ?? form, sections.find(x => x.classList.contains("pn-soft-shadows")));
-      // Elevation spans -10 to 100 squares, with 5 at halfway and 0 at 15% of the travel.
-      const elevation = (basic ?? form).querySelector('input[name="elevation"]');
-      const d = canvas?.dimensions?.distance || 5;
-      if (elevation) kit.weighted(elevation, { min: -10 * d, max: 100 * d, curve: { mid: 5 * d }, zeroAt: 0.15, snap: "near0" });
-      if (game.user.isGM) addFollowRow(basic ?? form, doc);
-
-      root.classList.toggle("pn-compact", compact);
-      if (compact) {
-        hintsToTooltips(content);
-        makeDialogCollapsibles(app, content);
-        kit.compact.pinFooter(root);   // Preview and Update always in view
-      }
-      const typeSection = sections.find(s => s.classList.contains("pn-type"));
-      nestNameRow(basic ?? form, typeSection);
-      // The Light type section and the tab bar pin together at the top.
-      const nav = [...content.querySelectorAll("nav.tabs, nav.sheet-tabs")].find(n => !n.closest(".tab"));
-      if (compact) kit.compact.pinTop(root, typeSection && nav ? [typeSection, nav] : []);
-
-      markIgnored(root, doc, sheetType);
-      minimalTargetSheet(app, root, sheetType);
-      const soft = sections.find(s => s.classList.contains("pn-soft-shadows"));
-      if (soft) watchSoftRelevance(root, soft, sheetType);
-      renameSheet(app, root, sheetType);
-      startSession(app, root, doc);
-      // Tabs differ in height, so a tab change refits the window.
-      if (!root.dataset.pnTabRefit) {
-        root.dataset.pnTabRefit = "1";
-        root.addEventListener("click", ev => {
-          if (ev.target.closest?.("nav [data-tab]")) requestAnimationFrame(() => refit(app));
-        });
-      }
-      // Bound on every render, wherever the section is.
-      try { const gf = root.querySelector("fieldset.pn-gobo"); if (gf?.querySelector(".pn-pv-card")) bindGoboPreview(app, gf); }
-      catch (err) { errorOnce("lightConfig.goboPreview", `light config | gobo preview`, err); }
-      // The scroll position survives re-renders (a type change, a preset).
-      kit.keepScroll(app, root);
-      refit(app);
-    } catch (err) {
-      reportError(`light config | failed to lay out the light sheet`, err);
-    }
+    try { layOut(app, root, doc, compact); }
+    catch (err) { reportError(`light config | failed to lay out the light sheet`, err); }
   });
 }
 
@@ -133,15 +180,18 @@ export function debugDrag() {
   console.log(`${MODULE_ID} | drag report armed: drag a spotlight or directional light now`);
 }
 
+const isWatchedDrag = light => dragWatch && light.isPreview && lightType(light.document) !== "point";
+
 function onRefreshForDrag(light) {
-  if (!dragWatch || !light?.isPreview || lightType(light.document) === "point") return;
+  if (!isWatchedDrag(light)) return;
   dragWatch = false;
+  const doc = light.document;
   const report = {
-    light: light.document?.id, lightType: lightType(light.document),
-    radius: { bright: light.document?.config?.bright, dim: light.document?.config?.dim },
+    light: doc.id, lightType: lightType(doc),
+    radius: { bright: doc.config.bright, dim: doc.config.dim },
     preview: describeTree(light, 4),
-    previewLayer: describeTree(canvas.lighting?.preview, 1),
-    original: describeTree(canvas.lighting?.get?.(light.document?.id), 2)
+    previewLayer: describeTree(canvas.lighting.preview, 1),
+    original: describeTree(canvas.lighting.get(doc.id), 2)
   };
   console.log(`${MODULE_ID} | drag report`, report);
   console.log(JSON.stringify(report));

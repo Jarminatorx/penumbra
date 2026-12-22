@@ -1,7 +1,7 @@
 import { MODULE_ID } from "../../core/ids.js";
 import { pointInPolygon } from "../../core/polygon.js";
 import { errorOnce } from "../../core/report.js";
-import { lightType } from "../../host/scene/lights.js";
+import { dragCopies, lightType } from "../../host/scene/lights.js";
 import { defineFeature, isRunning } from "../../host/lifecycle/feature.js";
 import { gridSize } from "../../host/scene/canvas.js";
 
@@ -29,46 +29,53 @@ function dropMark(light) {
 
 // Loaded once; a sprite shows it when it arrives.
 function iconTexture(iconType) {
-  const file = ICON_FILES[iconType];
-  if (!file || !globalThis.PIXI?.Texture?.from) return null;
   let t = iconTextures.get(iconType);
   if (!t || t.baseTexture?.destroyed) {
-    t = PIXI.Texture.from(`modules/${MODULE_ID}/icons/${file}`);
+    t = PIXI.Texture.from(`modules/${MODULE_ID}/icons/${ICON_FILES[iconType]}`);
     iconTextures.set(iconType, t);
   }
   return t;
 }
 
+// Puts obj just under the light's controls; a light with no controls takes it on top.
 function underControls(light, obj) {
-  const kids = light.children ?? [];
-  const ci = light.controls ? kids.indexOf(light.controls) : -1;
-  const at = kids.indexOf(obj);
-  if (ci < 0) { if (at < 0) light.addChild(obj); return; }
-  if (at >= 0 && at < ci) return;
-  if (typeof light.addChildAt === "function") light.addChildAt(obj, at >= 0 ? ci - 1 : ci);
-  else { if (at >= 0) kids.splice(at, 1); kids.splice(kids.indexOf(light.controls), 0, obj); obj.parent = light; }
+  const at = light.children.indexOf(obj);
+  const controlsAt = light.children.indexOf(light.controls);
+  if (controlsAt < 0) {
+    if (at < 0) light.addChild(obj);
+  } else if (at < 0) light.addChildAt(obj, controlsAt);
+  else if (at > controlsAt) light.addChildAt(obj, controlsAt - 1);
 }
 
-// rotation is radians, clockwise on screen, with 0 pointing down; `at` defaults to the light's position.
-export function placeIcon(light, iconType, { rotation = 0, at = null } = {}) {
-  const texture = iconTexture(iconType);
-  if (!texture || !light || light.destroyed || typeof PIXI?.Sprite !== "function") return null;
+function spriteOf(light, texture) {
   let s = icons.get(light);
   if (!s || s.destroyed) {
     s = new PIXI.Sprite(texture);
     s.eventMode = "none";
-    s.anchor?.set?.(0.5, 0.5);
+    s.anchor.set(0.5, 0.5);
     icons.set(light, s);
   }
+  return s;
+}
+
+// A marker (the altitude arc, a crosshair) sits over the icon, under the controls.
+function keepMarkOver(light) {
+  const mark = marks.get(light);
+  if (mark && !mark.destroyed) underControls(light, mark);
+}
+
+// rotation is radians, clockwise on screen, with 0 pointing down; `at` defaults to the light's position.
+export function placeIcon(light, iconType, { rotation = 0, at = null } = {}) {
+  if (light.destroyed) return null;
+  const texture = iconTexture(iconType);
+  const s = spriteOf(light, texture);
   s.texture = texture;
   iconTypes.set(s, iconType);
   underControls(light, s);
-  // A marker (the altitude arc, a crosshair) sits over the icon, under the controls.
-  const mark = marks.get(light);
-  if (mark && !mark.destroyed) underControls(light, mark);
-  const g = gridSize(), lp = worldPos(light), p = at ?? light.document;
+  keepMarkOver(light);
+  const lp = worldPos(light), p = at ?? light.document;
   s.position.set(p.x - lp.x, p.y - lp.y);
-  s.width = s.height = g * (ICON_SQUARES[iconType] ?? 0.85);
+  s.width = s.height = gridSize() * ICON_SQUARES[iconType];
   s.rotation = rotation;
   s.alpha = light.isPreview ? ICON_DRAG_ALPHA : ICON_ALPHA;
   s.visible = s.renderable = true;
@@ -85,7 +92,7 @@ export function removeIcon(light) {
 // A spotlight or directional light whose feature is off is drawn by Foundry as a point light, so it takes the point icon.
 function installLightIcons(host) {
   const place = light => {
-    try { if (light?.document && !isCarrierType(lightType(light.document))) placeIcon(light, "point"); }
+    try { if (!isCarrierType(lightType(light.document))) placeIcon(light, "point"); }
     catch (err) { errorOnce("lightIcon.place", `light icon`, err); }
   };
   host.onLightEvent("drawAmbientLight", "lightIcons.place", place);
@@ -96,21 +103,26 @@ function installLightIcons(host) {
 
 export const feature = defineFeature({ id: "lightIcons", init: installLightIcons });
 
+// A drag copy with the light it copies; the copy of a light being created has none.
+function withOriginal(copy) {
+  const original = copy._original ?? canvas.lighting.get(copy.document.id);
+  return original && original !== copy ? [copy, original] : [copy];
+}
+
+const isLiveCarrier = light => !light.destroyed && isCarrierType(lightType(light.document));
+
+function hideStrays(light) {
+  hideAround(light.field, light.controlIcon);
+  for (const c of light.children) if (!isKept(light, c) && !hiddenWas.has(c)) hideBit(c);
+}
+
 // Hides the radius circle and stray children of carrier lights' drag copies before the frame is drawn.
 function guardDragCopies() {
-  const copies = globalThis.canvas?.lighting?.preview?.children;
-  if (!copies?.length) return;
-  const all = [];
-  for (const c of copies) { all.push(c); const o = c?._original ?? globalThis.canvas?.lighting?.get?.(c?.document?.id); if (o && o !== c) all.push(o); }
-  for (const light of all) {
-    try {
-      if (!light?.document || light.destroyed || !isCarrierType(lightType(light.document))) continue;
-      hideAround(light.field, light.controlIcon);
-      for (const c of light.children ?? []) {
-        if (isKept(light, c)) continue;
-        if (!hiddenWas.has(c)) hideBit(c);
-      }
-    } catch (err) { errorOnce("carrier.hide", "a carried light's controls couldn't be hidden; they show this frame", err); }
+  const copies = dragCopies();
+  if (!copies.length) return;
+  for (const light of copies.flatMap(withOriginal)) {
+    try { if (isLiveCarrier(light)) hideStrays(light); }
+    catch (err) { errorOnce("carrier.hide", "a carried light's controls couldn't be hidden; they show this frame", err); }
   }
 }
 
@@ -120,7 +132,7 @@ function isCarrierType(iconType) {
   return iconType === "directional" && isRunning("directional");
 }
 
-export function within(ancestor, node) {
+export function isInside(ancestor, node) {
   for (let n = node; n; n = n.parent) if (n === ancestor) return true;
   return false;
 }
@@ -128,7 +140,7 @@ export function within(ancestor, node) {
 // An object that holds the control icon keeps it and loses only its other children.
 function hideAround(obj, icon) {
   if (!obj) return;
-  if (!icon || !within(obj, icon)) {
+  if (!icon || !isInside(obj, icon)) {
     // renderable too: core sets `visible` again in places (the preview's radius circle while dragging) and leaves `renderable` alone.
     obj.visible = false;
     obj.renderable = false;
@@ -137,7 +149,7 @@ function hideAround(obj, icon) {
   }
   for (const child of obj.children ?? []) {
     if (child === icon) continue;
-    if (within(child, icon)) hideAround(child, icon);
+    if (isInside(child, icon)) hideAround(child, icon);
     else { child.visible = false; child.renderable = false; child.eventMode = "none"; }
   }
 }
@@ -166,9 +178,8 @@ export function lightHandles(light) {
 
 // Core's PreciseText child: the light's elevation, or a directional light's altitude.
 function isTooltip(light, c) {
-  if (light.tooltip && c === light.tooltip) return true;
-  const PT = globalThis.foundry?.canvas?.containers?.PreciseText;
-  return (PT && c instanceof PT) || c?.constructor?.name === "PreciseText";
+  if (c === light.tooltip) return true;
+  return c instanceof foundry.canvas.containers.PreciseText || c.constructor.name === "PreciseText";
 }
 
 const isKept = (light, c) => c === light.controls || c === light.field || c === marks.get(light) || c === icons.get(light) || isTooltip(light, c);
@@ -194,7 +205,7 @@ function hideAllBut(root, keep) {
   for (const child of root?.children ?? []) {
     if (child === keep) { showBit(child); continue; }
     if (child === marks.get(root)) continue;
-    if (keep && within(child, keep)) { showBit(child); hideAllBut(child, keep); }
+    if (keep && isInside(child, keep)) { showBit(child); hideAllBut(child, keep); }
     else hideBit(child);
   }
 }
@@ -216,70 +227,83 @@ function centreHandle(light) {
   return bestD <= near ? best : null;
 }
 
-// Hides a carrier light's radius circle and controls except the centre move handle, then draw(g, cx, cy) draws the marker; no draw removes it.
-// options.grab is a radius in world px or { radius, polygon } with a flat world-space polygon; options.at moves the marker off the light.
-export function peelLight(light, draw = null, options = {}) {
-  hideAround(light.field, light.controlIcon);
-  const doc = light.document;
-  const centre = centreHandle(light);
-  // With no handle at the centre the controls stay, since hiding them removes the only way to drag the light.
-  if (light.controls && centre) hideAllBut(light.controls, centre);
-  // A drag copy draws its radius circle and label as children of the light itself, so every other child is hidden too.
-  for (const c of light.children ?? []) {
+// A drag copy draws its radius circle and label as children of the light itself, so every child the light doesn't keep is hidden.
+function hideOwnChildren(light) {
+  for (const c of light.children) {
     // A kept child shows again: a pass on a drag copy's first frame can hide it before its controls or tooltip are set.
-    if (isKept(light, c)) { showBit(c); continue; }
-    hideBit(c);
+    if (isKept(light, c)) showBit(c);
+    else hideBit(c);
   }
-  if (centre) setGrab(centre, draw ? options.grab : null);
-  if (!draw) {
-    dropMark(light);
-    return;
-  }
+}
+
+function markOn(light) {
   let m = marks.get(light);
   if (!m || m.destroyed) {
     m = new PIXI.Graphics();
     m.eventMode = "none";
     marks.set(light, m);
   }
+  return m;
+}
+
+function drawMark(light, draw, at) {
+  const m = markOn(light);
   underControls(light, m);
   // The light's children are drawn in canvas coordinates, so the marker goes at the document position.
   const lp = worldPos(light);
-  const at = options.at ?? doc;
   m.alpha = MARK_ALPHA;
   m.clear();
   draw(m, at.x - lp.x, at.y - lp.y);
 }
 
-// A null grab puts the handle's own hit area back.
-function setGrab(handle, grab) {
-  const radius = typeof grab === "number" ? grab : grab?.radius;
-  if (!ownHitAreas.has(handle)) {
-    if (!radius) return;
-    ownHitAreas.set(handle, handle.hitArea ?? null);
+// Hides a carrier light's radius circle and controls except the centre move handle, then draw(g, cx, cy) draws the marker; no draw removes it.
+// options.grab is a radius in world px or { radius, polygon } with a flat world-space polygon; options.at moves the marker off the light.
+export function peelLight(light, draw = null, options = {}) {
+  hideAround(light.field, light.controlIcon);
+  // With no handle at the centre the controls stay, since hiding them removes the only way to drag the light.
+  const centre = centreHandle(light);
+  if (centre) {
+    hideAllBut(light.controls, centre);
+    setGrab(centre, draw ? options.grab : null);
   }
-  if (!radius) {
-    handle.hitArea = ownHitAreas.get(handle);
-    ownHitAreas.delete(handle);
-    return;
-  }
-  // hitArea is in the handle's own coordinates: world px over its scale relative to the stage.
-  const stageScale = Math.abs(canvas.stage?.worldTransform?.a || 1);
-  const own = Math.abs(handle.worldTransform?.a || stageScale);
-  const r = radius * stageScale / own;
-  if (!grab?.polygon) { handle.hitArea = new PIXI.Circle(0, 0, r); return; }
-  // The polygon is in world coordinates, so hit points go from the handle's space to the world's for the test.
-  const poly = grab.polygon;
-  handle.hitArea = {
+  hideOwnChildren(light);
+  if (draw) drawMark(light, draw, options.at ?? light.document);
+  else dropMark(light);
+}
+
+const grabRadius = grab => (typeof grab === "number" ? grab : grab?.radius);
+
+function restoreHitArea(handle) {
+  if (!ownHitAreas.has(handle)) return;
+  handle.hitArea = ownHitAreas.get(handle);
+  ownHitAreas.delete(handle);
+}
+
+// hitArea is in the handle's own coordinates: world px over its scale relative to the stage.
+function radiusIn(handle, radius) {
+  const stageScale = Math.abs(canvas.stage.worldTransform.a || 1);
+  return radius * stageScale / Math.abs(handle.worldTransform.a || stageScale);
+}
+
+// The polygon is in world coordinates, so hit points go from the handle's space to the world's for the test.
+function beamHitArea(handle, r, polygon) {
+  return {
     radius: r,
     contains(x, y) {
       if (x * x + y * y <= r * r) return true;
-      const wt = handle.worldTransform, st = canvas.stage?.worldTransform;
-      if (!wt || !st) return false;
-      const g = wt.apply({ x, y });
-      const w = st.applyInverse(g);
-      return pointInPolygon(poly, w.x, w.y);
+      const w = canvas.stage.worldTransform.applyInverse(handle.worldTransform.apply({ x, y }));
+      return pointInPolygon(polygon, w.x, w.y);
     }
   };
+}
+
+// A null grab puts the handle's own hit area back.
+function setGrab(handle, grab) {
+  const radius = grabRadius(grab);
+  if (!radius) { restoreHitArea(handle); return; }
+  if (!ownHitAreas.has(handle)) ownHitAreas.set(handle, handle.hitArea ?? null);
+  const r = radiusIn(handle, radius);
+  handle.hitArea = grab.polygon ? beamHitArea(handle, r, grab.polygon) : new PIXI.Circle(0, 0, r);
 }
 
 // For a light that became ordinary again; core redraws the radius circle on refresh.
@@ -291,14 +315,6 @@ export function unpeelLight(light) {
   dropMark(light);
   const icon = icons.get(light);
   if (icon && iconTypes.get(icon) !== "point") placeIcon(light, "point");
-}
-
-// White when the light has no tint.
-export function tintOf(doc) {
-  const c = doc?.config?.color;
-  if (c === null || c === undefined || c === "") return 0xffffff;
-  const n = typeof c === "string" ? Number.parseInt(c.replace("#", ""), 16) : Number(c);
-  return Number.isFinite(n) ? n : 0xffffff;
 }
 
 // For troubleshooting from the console.

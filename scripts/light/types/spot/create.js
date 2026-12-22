@@ -2,13 +2,14 @@ import { FLAGS } from "../../../core/flag-schema.js";
 import { MODULE_ID } from "../../../core/ids.js";
 import { reportError } from "../../../core/report.js";
 import { gridSize } from "../../../host/scene/canvas.js";
+import { documentOf } from "../../../host/scene/lights.js";
 import { flagData, ownFlags } from "../../../host/scene/flags.js";
 import { followOf } from "../../animate/follow.js";
 import { BEAM_DEFAULTS, beamFrom, isSource, spotFlags } from "./flags.js";
 import { L } from "./setup.js";
 import { createLights } from "../scaffold.js";
 import { pairedNumber, renamedFor } from "../../names.js";
-import { applyType, convertible, documentOf, revertType } from "../conversion.js";
+import { applyType, convertible, revertType } from "../conversion.js";
 
 // A target's new name after its spotlight's rename from `before` to `after`; null leaves it.
 // Only a target still named after its spotlight, or with the default name, follows the rename.

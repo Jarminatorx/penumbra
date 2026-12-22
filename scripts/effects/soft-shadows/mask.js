@@ -24,15 +24,24 @@ export function scheduleViewRefit() {
   if (viewTimer) return;
   viewTimer = later("softShadows.viewRefit", 100, () => {
     viewTimer = null;
-    for (const source of lightSources()) {
-      const st = source?.[KEY];
-      if (!st?.on || !st.spec || !(st.spec.followView ? viewStale(st.spec) : texelStale(st.spec))) continue;
-      try {
-        st.spec = softSpec(source);
-        updateMask(source);
-      } catch (err) { fail(source, err); }
-    }
+    for (const source of lightSources()) refitMask(source);
   });
+}
+
+function needsRefit(st) {
+  if (!st || !st.on) return false;
+  // A light left hard is on with no spec.
+  if (!st.spec) return false;
+  return st.spec.followView ? viewStale(st.spec) : texelStale(st.spec);
+}
+
+function refitMask(source) {
+  const st = source[KEY];
+  if (!needsRefit(st)) return;
+  try {
+    st.spec = softSpec(source);
+    updateMask(source);
+  } catch (err) { fail(source, err); }
 }
 
 export function cancelViewRefit() {
@@ -42,7 +51,7 @@ export function cancelViewRefit() {
 
 let warned = false;
 export function fail(source, err) {
-  errorOnce("soft.mask", `soft-shadows | failed for light source ${source?.sourceId}`, err);
+  errorOnce("soft.mask", `soft-shadows | failed for light source ${source.sourceId}`, err);
   try { setEnabled(source, false); }
   catch (err2) { errorOnce("soft.disable", "a failed light couldn't switch its soft shadows off", err2); }
   if (!warned) ui.notifications?.warn(game.i18n.localize("PENUMBRA.SoftShadows.Error"));
@@ -51,6 +60,8 @@ export function fail(source, err) {
 
 let emptyStage = null;
 const getEmptyStage = () => (emptyStage ??= new PIXI.Container());
+
+const keepsCache = (st, staticKey) => st.staticKey === staticKey && st.cache && !st.cache.destroyed;
 
 // The cached graph serves while this light's static edges and their heights stay the same.
 function staticWalls(source, st, { from, edges }, spec) {
@@ -61,7 +72,7 @@ function staticWalls(source, st, { from, edges }, spec) {
   pruneEdgeMotion(now);
   const staticKey = `${wallEpoch()}|${from}|${heights.z}|${heights.floor}|${spec.skipBounds}|${edgeKey(staticEdges)}`;
   let cache, segments;
-  if (st.staticKey === staticKey && st.cache && !st.cache.destroyed) {
+  if (keepsCache(st, staticKey)) {
     cache = st.cache;
     segments = st.segments;
     perf.keyHits++;
@@ -85,14 +96,13 @@ function destroyHull(hull) {
 }
 
 // Moving walls get a small graph of their own, rebuilt only when they change.
-function dynamicWalls(source, st, from, dynamicEdges, spec) {
-  const dynSegments = edgesToSegments(dynamicEdges, from, spec.heights, spec.skipBounds, source.level);
+function dynamicWalls(st, dynSegments) {
   const dynSig = dynSegments.length ? segmentSignature(dynSegments) : null;
   if ((st.dyn?.sig ?? null) !== dynSig) {
     if (st.dyn) { destroyHull(st.dyn.hull); releaseDynCache(st.dyn.cache); }
     st.dyn = dynSig ? { sig: dynSig, cache: acquireDynCache(dynSegments, dynSig), hull: null } : null;
   }
-  return { dynSegments, dynSig };
+  return dynSig;
 }
 
 // Closed rooms from the whole level supply the fill: sealed off, no light at all.
@@ -117,7 +127,7 @@ function fitTarget(source, st, spec) {
     ownMask(source, st.rt);
   }
   else if (!targetFits(st.rt, tw, th)) { st.rt = sizedTarget(st.rt, tw, th); st.rtGen = (st.rtGen ?? 0) + 1; }
-  return { maskRect: fitted.rect, tw, th };
+  return { maskRect: fitted.rect, rect: new Float32Array(fitted.rect), tw, th };
 }
 
 const hullKey = (sig, { x, y, r }, maskRect) => `${sig}|${x.toFixed(1)},${y.toFixed(1)},${r.toFixed(2)}|${maskRect.map(v => v.toFixed(1)).join(",")}`;
@@ -169,70 +179,119 @@ function dynamicPart(st, spec, light, maskRect) {
   return dyn;
 }
 
+// The light's walls and closed rooms, with the faces its bulb stands in; finite and dynamic count segments for st.heights.
+function wallsAround(source, st, edges, spec) {
+  const { cache, segments, dynamicEdges } = staticWalls(source, st, edges, spec);
+  const dynSegments = edgesToSegments(dynamicEdges, edges.from, spec.heights, spec.skipBounds, source.level);
+  const dynSig = dynamicWalls(st, dynSegments);
+  st.edgesFrom = edges.from;
+  const loc = locateLight(cache.graph, spec.x, spec.y);
+  const rooms = roomsOf(source, st, spec);
+  const rloc = rooms ? locateLight(rooms.graph, spec.x, spec.y) : loc;
+  return { cache, loc, rooms, rloc, dynSig, finite: countFinite(segments) + countFinite(dynSegments), dynamic: dynSegments.length };
+}
+
+function countFinite(segments) {
+  let n = 0;
+  for (const sg of segments) if (Number.isFinite(sg.topA) || Number.isFinite(sg.botA)) n++;
+  return n;
+}
+
+// The bulb in scene px: r its radius, z its height, floor the floor its shadows fall on, dir a far light's parallel rays [x, y, distance].
+function bulbOf(spec) {
+  const k = pxPerUnit(), { z, floor } = spec.heights;
+  const dir = spec.hull && spec.farDir ? spec.farDir : null;
+  return { x: spec.x, y: spec.y, r: spec.bulb, range: spec.range, dir, z: z != null ? z * k : 1e30, floor: floor * k };
+}
+
+// uvRect places the mask within the light's own vUvs, its bounding square.
+function uvRectOf(source, [rx, ry, rw, rh]) {
+  const r = sourceRadius(source), sx = source.data.x - r, sy = source.data.y - r;
+  return new Float32Array([(rx - sx) / (2 * r), (ry - sy) / (2 * r), rw / (2 * r), rh / (2 * r)]);
+}
+
+// One draw of a light's mask, built on every update and kept only when it differs from the mask drawn:
+// cache, loc: the static walls' graph cache and the faces the bulb stands in; rooms, rloc: the same for the level's closed rooms, or null;
+// dyn, dynSig: the moving walls' part; hull: a far light's coverage; bulb; maskRect, rect, tw, th, uvRect: the target.
+// queueChanged adds key, baseKey and uniforms.
+function jobFor(source, st, edges, spec) {
+  const walls = wallsAround(source, st, edges, spec);
+  const target = fitTarget(source, st, spec);
+  const uvRect = uvRectOf(source, target.maskRect);
+  // The layers move to a new mask rect in drawMask, when the mask is drawn there; earlier, shadows jump for a frame.
+  if (!st.uvRect || !st.drawnKey) st.uvRect = uvRect;
+  const bulb = bulbOf(spec);
+  const hull = spec.hull ? staticHull(st, walls.cache, bulb, target.maskRect) : null;
+  const dyn = dynamicPart(st, spec, bulb, target.maskRect);
+  st.heights = { ...spec.heights, low: edges.low, finite: walls.finite, dynamic: walls.dynamic };
+  return { ...walls, ...target, uvRect, bulb, hull, dyn };
+}
+
+// What litShare reads: the property names are core/soft-shadows/geometry.js's.
+function maskPartsOf(job) {
+  const own = { graph: job.cache.graph, loc: job.loc };
+  const casters = job.dyn ? [own, { graph: job.dyn.cache.graph, loc: job.dyn.loc }] : [own];
+  return { light: job.bulb, rooms: job.rooms ? { graph: job.rooms.graph, loc: job.rloc } : own, walls: casters };
+}
+
+const faceKey = loc => `${loc.face}|${loc.containing.join(",")}`;
+
+const roomsKey = ({ cache, rooms, rloc }) => `${cache.sig}|${rooms ? rooms.sig : ""}|${faceKey(rloc)}`;
+
+// All that the static walls' part of a mask shows of its light.
+function litKey({ loc, maskRect, tw, th, bulb, hull }) {
+  const far = bulb.dir ? bulb.dir.join(",") : "";
+  return `${faceKey(loc)}|${maskRect.join(",")}|${tw}x${th}|${bulb.x},${bulb.y},${bulb.r},${bulb.range}|${far}|${bulb.z}|${bulb.floor}|${hull ? hull.key : ""}`;
+}
+
+// The typed arrays the wedge and fill shaders take, named for their uniforms.
+function uniformsOf({ tw, th, bulb }) {
+  return { uSize: new Float32Array([tw, th]), uLight: new Float32Array([bulb.x, bulb.y, bulb.r, bulb.range]), uFar: new Float32Array(bulb.dir ?? [0, 0, 0]) };
+}
+
+// A lighting refresh with the same walls keeps the drawn mask.
+function queueChanged(source, st, job) {
+  const rooms = roomsKey(job), lit = litKey(job), dynHull = job.dyn ? job.dyn.hull : null;
+  const key = `${rooms}|${job.dynSig}|${lit}|${dynHull ? dynHull.key : ""}|${st.rtGen}`;
+  if (st.drawnKey === key && !st.job) { perf.unchanged++; return; }
+  job.key = key;
+  // While only moving walls change, the static part is copied from its own texture.
+  job.baseKey = `${rooms}|${lit}|${st.rtGen}`;
+  job.uniforms = uniformsOf(job);
+  st.job = job;
+  queueDraw(source);
+}
+
+function logMask(source, st, { cache, loc, tw, th, bulb }, tail) {
+  const h = st.heights;
+  log(`mask light=${source.sourceId} x=${bulb.x.toFixed(0)} y=${bulb.y.toFixed(0)} range=${bulb.range.toFixed(0)} bulb=${bulb.r.toFixed(1)}`
+    + ` face=${loc.face} level=${source.level?.id ?? "none"} walls=${cache.graph.edges.length} edges=${st.edgesFrom} texels=${tw}x${th}${st.spec.hull ? " hull" : ""}`
+    + ` z=${h.z ?? "off"} floor=${h.floor} finite=${h.finite} added=${h.low} ${tail}`);
+}
+
+function keepHard(source) {
+  errorOnce("soft.edges", "a light has no walls to read; it keeps hard shadows", new Error(`no edges for light ${source.sourceId}`));
+  setEnabled(source, false);
+}
+
 export function updateMask(source) {
   if (!shouldSoften(source)) { setEnabled(source, false); return; }
   const st = lightState(source);
-  const spec = st.spec ?? (st.spec = softSpec(source));
-  const heights = spec.heights;
-  const walls = lightEdges(source, heights, spec);
-  const { from, low } = walls;
-  if (from === "none") { errorOnce("soft.edges", "a light has no walls to read; it keeps hard shadows", new Error(`no edges for light ${source.sourceId}`)); setEnabled(source, false); return; }
+  const spec = (st.spec ??= softSpec(source));
+  const edges = lightEdges(source, spec.heights, spec);
+  if (edges.from === "none") { keepHard(source); return; }
 
   const t0 = performance.now();
-  const { cache, segments, dynamicEdges } = staticWalls(source, st, walls, spec);
-  const { dynSegments, dynSig } = dynamicWalls(source, st, from, dynamicEdges, spec);
-  st.edgesFrom = from;
-  const { x, y, bulb, range } = spec;
-  // A far light's parallel rays: [x, y, distance].
-  const farDir = spec.hull && spec.farDir ? spec.farDir : null;
-  const loc = locateLight(cache.graph, x, y);
-  const rooms = roomsOf(source, st, spec);
-  const rloc = rooms ? locateLight(rooms.graph, x, y) : loc;
+  const job = jobFor(source, st, edges, spec);
+  st.maskParts = maskPartsOf(job);
+  queueChanged(source, st, job);
 
-  const { maskRect, tw, th } = fitTarget(source, st, spec);
-  const [rx, ry, rw, rh] = maskRect;
-  const rect = new Float32Array(maskRect);
-  const texels = new Float32Array([tw, th]);
-  // uvRect places the mask within the light's own vUvs, its bounding square.
-  const r = sourceRadius(source), sx = source.data.x - r, sy = source.data.y - r;
-  // The layers move to a new mask rect in drawMask, when the mask is drawn there; earlier, shadows jump for a frame.
-  const uvRect = new Float32Array([(rx - sx) / (2 * r), (ry - sy) / (2 * r), rw / (2 * r), rh / (2 * r)]);
-  if (!st.uvRect || !st.drawnKey) st.uvRect = uvRect;
-
-  const bulbAt = { x, y, r: bulb, dir: farDir };
-  const hull = spec.hull ? staticHull(st, cache, bulbAt, maskRect) : null;
-  const dyn = dynamicPart(st, spec, bulbAt, maskRect);
-
-  const k = pxPerUnit();
-  st.heights = { ...heights, low, finite: [...segments, ...dynSegments].filter(sg => Number.isFinite(sg.topA) || Number.isFinite(sg.botA)).length, dynamic: dynSegments.length };
-  const lightZ = heights.z != null ? heights.z * k : 1e30, floorPx = heights.floor * k;
-  st.maskParts = {
-    light: { x, y, r: bulb, range, dir: farDir, z: lightZ, floor: floorPx },
-    rooms: rooms ? { graph: rooms.graph, loc: rloc } : { graph: cache.graph, loc },
-    walls: dyn ? [{ graph: cache.graph, loc }, { graph: dyn.cache.graph, loc: dyn.loc }] : [{ graph: cache.graph, loc }]
-  };
-  // A lighting refresh with the same walls keeps the drawn mask.
-  const drawKey = `${cache.sig}|${rooms?.sig ?? ""}|${rloc.face}|${rloc.containing.join(",")}|${dynSig}|${loc.face}|${loc.containing.join(",")}|${maskRect.join(",")}|${tw}x${th}|${x},${y},${bulb},${range}|${farDir?.join(",") ?? ""}|${lightZ}|${floorPx}|${hull?.key ?? ""}|${dyn?.hull?.key ?? ""}|${st.rtGen ?? 0}`;
-  if (st.drawnKey === drawKey && !st.job) {
-    perf.unchanged++;
-  } else {
-    // While only moving walls change, the static part is copied from its own texture.
-    const baseKey = `${cache.sig}|${rooms?.sig ?? ""}|${rloc.face}|${rloc.containing.join(",")}|${loc.face}|${loc.containing.join(",")}|${maskRect.join(",")}|${tw}x${th}|${x},${y},${bulb},${range}|${farDir?.join(",") ?? ""}|${lightZ}|${floorPx}|${hull?.key ?? ""}|${st.rtGen ?? 0}`;
-    st.job = { uvRect, cache, loc, rooms, rloc, rect, texels, hull, dyn, light: new Float32Array([x, y, bulb, range]), far: new Float32Array(farDir ?? [0, 0, 0]), lightZ, floor: floorPx, key: drawKey, baseKey };
-    queueDraw(source);
-  }
-
-  st.rect = rect;
+  st.rect = job.rect;
   // The layer shaders may not exist yet; the _drawMesh wrapper hands them the mask when the meshes are drawn.
-  const patched = setEnabled(source, true).replace(/^0\/0$/, "pending");
+  const patched = setEnabled(source, true);
   recordTiming(st, performance.now() - t0);
   emit(listeners.updated, source);
-  if (debug) {
-    log(`mask light=${source.sourceId} x=${x.toFixed(0)} y=${y.toFixed(0)} range=${range.toFixed(0)} bulb=${bulb.toFixed(1)}`
-      + ` face=${loc.face} level=${source.level?.id ?? "none"} walls=${cache.graph.edges.length} edges=${from} texels=${tw}x${th}${spec.hull ? " hull" : ""}`
-      + ` z=${heights.z ?? "off"} floor=${heights.floor} finite=${st.heights.finite} added=${low}`
-      + ` shaders=${patched} ms=${(performance.now() - t0).toFixed(2)}`);
-  }
+  if (debug) logMask(source, st, job, `shaders=${patched.replace(/^0\/0$/, "pending")} ms=${(performance.now() - t0).toFixed(2)}`);
 }
 
 // Masks draw once a frame in the draw slot, just before Foundry renders; several initializes in a frame make one draw.
@@ -273,23 +332,25 @@ export function stopMaskDraws() {
 
 export function flushDraws() {
   const renderer = canvas?.app?.renderer;
-  if (!renderer) return;
-  if (!pendingDraws.size) return;
+  if (!renderer || !pendingDraws.size) return;
   const sources = [...pendingDraws];
   pendingDraws.clear();
   const spent = frameBudget("maskDraws");
-  restoreTargetAfter(renderer, () => {
-    // Past the frame budget the rest wait a frame; each light keeps only its latest job, so shadows catch up at once.
-    for (let i = 0; i < sources.length; i++) {
-      if (i > 0 && spent()) {
-        for (const s of sources.slice(i)) pendingDraws.add(s);
-        perf.deferred += sources.length - i;
-        break;
-      }
-      try { drawMask(renderer, sources[i]); }
-      catch (err) { fail(sources[i], err); }
-    }
-  });
+  restoreTargetAfter(renderer, () => drawWithinBudget(renderer, sources, spent));
+}
+
+// Past the frame budget the rest wait a frame; each light keeps only its latest job, so shadows catch up at once.
+function drawWithinBudget(renderer, sources, spent) {
+  for (let i = 0; i < sources.length; i++) {
+    if (i > 0 && spent()) { deferFrom(sources, i); return; }
+    try { drawMask(renderer, sources[i]); }
+    catch (err) { fail(sources[i], err); }
+  }
+}
+
+function deferFrom(sources, first) {
+  for (let i = first; i < sources.length; i++) pendingDraws.add(sources[i]);
+  perf.deferred += sources.length - first;
 }
 
 const jobIsStale = (st, job, source) => !job || !st.rt || st.rt.destroyed || job.cache.destroyed || source.destroyed || job.hull?.mesh?.destroyed;
@@ -307,11 +368,14 @@ function freeBasesWhenStill() {
   if (baseTimer?.pending) return;
   baseTimer = later("softShadows.freeBases", MOVING_MS, () => {
     if (performance.now() - edgesMovedAt() < MOVING_MS) { freeBasesWhenStill(); return; }
-    for (const source of lightSources()) {
-      const st = source[KEY];
-      if (st?.baseRt) { st.baseRt = dropTarget(st.baseRt); st.baseKey = null; }
-    }
+    for (const source of lightSources()) if (source[KEY]) dropBase(source[KEY]);
   });
+}
+
+function dropBase(st) {
+  if (!st.baseRt) return;
+  st.baseRt = dropTarget(st.baseRt);
+  st.baseKey = null;
 }
 
 // Static walls draw once into a base texture and are copied each frame; redrawing them for every light near a door lags.
@@ -333,15 +397,19 @@ function copyStaticBase(renderer, st, job) {
 
 // Moving walls draw on top from their own small graph, with no fill.
 function drawDynamic(renderer, target, job, mesh) {
-  const u = mesh.shader.uniforms;
-  u.uRect = job.rect; u.uSize = job.texels;
-  u.uLight = job.light;
-  u.uFar = job.far;
-  u.uCFace = job.dyn.loc.face;
-  u.uLightZ = job.lightZ;
-  u.uFloor = job.floor;
-  u.uMaxSteps = quality().finiteSteps;
+  aimWedges(mesh, job, job.dyn.loc.face);
   renderer.render(mesh, { renderTexture: target, clear: false });
+}
+
+function aimWedges(mesh, job, face) {
+  const u = mesh.shader.uniforms;
+  u.uRect = job.rect; u.uSize = job.uniforms.uSize;
+  u.uLight = job.uniforms.uLight;
+  u.uFar = job.uniforms.uFar;
+  u.uCFace = face;
+  u.uLightZ = job.bulb.z;
+  u.uFloor = job.bulb.floor;
+  u.uMaxSteps = quality().finiteSteps;
 }
 
 const differs = (a, b) => !a || a.some((v, i) => v !== b[i]);
@@ -357,7 +425,7 @@ function drawMask(renderer, source) {
     copyStaticBase(renderer, st, job);
     drawDynamic(renderer, st.rt, job, moving);
   } else {
-    if (st.baseRt) { st.baseRt = dropTarget(st.baseRt); st.baseKey = null; }
+    dropBase(st);
     drawStatic(renderer, st.rt, job);
   }
   st.drawnKey = job.key;
@@ -366,39 +434,34 @@ function drawMask(renderer, source) {
   perf.draws++;
 }
 
+// The closed rooms come from the whole level, else from the light's own walls.
+const roomsOfJob = job => (job.rooms && !job.rooms.destroyed ? { cache: job.rooms, loc: job.rloc } : { cache: job.cache, loc: job.loc });
+
 // Clear, room fill, wedges.
 function drawStatic(renderer, target, job) {
-  const { rect, texels } = job;
-  // The closed rooms come from the whole level, else from the light's own walls.
-  const cache = job.rooms && !job.rooms.destroyed ? job.rooms : job.cache, loc = job.rooms && !job.rooms.destroyed ? job.rloc : job.loc;
+  const rooms = roomsOfJob(job);
   // A light in a closed room starts dark everywhere; its own room is erased back to clear below.
-  setClearColor(target, loc.face ? 1 : 0);
+  setClearColor(target, rooms.loc.face ? 1 : 0);
   renderer.render(getEmptyStage(), { renderTexture: target, clear: true });
-  if (cache.fill) {
-    const u = cache.fillShader.uniforms;
-    u.uRect = rect; u.uSize = texels;
-    const skip = new Float32Array(MAX_CONTAINING).fill(-1);
-    loc.containing.slice(0, MAX_CONTAINING).forEach((id, i) => { skip[i] = id; });
-    u.uSkip = skip;
-    if (loc.face) {
-      u.uOnly = loc.face;
-      renderer.render(cache.fillErase, { renderTexture: target, clear: false });
-    }
-    u.uOnly = -1;
-    renderer.render(cache.fill, { renderTexture: target, clear: false });
-  }
+  if (rooms.cache.fill) drawFill(renderer, target, job, rooms);
   const wedge = job.hull ? job.hull.mesh : job.cache.wedge;
-  if (wedge) {
-    const u = wedge.shader.uniforms;
-    u.uRect = rect; u.uSize = texels;
-    u.uLight = job.light;
-    u.uFar = job.far;
-    u.uCFace = job.loc.face;
-    u.uLightZ = job.lightZ;
-    u.uFloor = job.floor;
-    u.uMaxSteps = quality().finiteSteps;
-    renderer.render(wedge, { renderTexture: target, clear: false });
+  if (!wedge) return;
+  aimWedges(wedge, job, job.loc.face);
+  renderer.render(wedge, { renderTexture: target, clear: false });
+}
+
+function drawFill(renderer, target, job, { cache, loc }) {
+  const u = cache.fillShader.uniforms;
+  u.uRect = job.rect; u.uSize = job.uniforms.uSize;
+  const skip = new Float32Array(MAX_CONTAINING).fill(-1);
+  loc.containing.slice(0, MAX_CONTAINING).forEach((id, i) => { skip[i] = id; });
+  u.uSkip = skip;
+  if (loc.face) {
+    u.uOnly = loc.face;
+    renderer.render(cache.fillErase, { renderTexture: target, clear: false });
   }
+  u.uOnly = -1;
+  renderer.render(cache.fill, { renderTexture: target, clear: false });
 }
 
 // PIXI premultiplies the clear colour by its alpha, so alpha is 1 with red; blue marks dark as sealed.
@@ -413,48 +476,68 @@ function setClearColor(rt, red) {
 // Foundry destroys the old source before it builds the new one, so a dying light leaves its mask here for MASK_HANDOVER_MS.
 const maskHandover = new Map();
 const MASK_HANDOVER_MS = 1000;
-const handoverId = source => (source?.isPreview ? null : source?.sourceId ?? null);
+const handoverId = source => (source.isPreview ? null : source.sourceId ?? null);
+
+function handoverOf(source) {
+  const id = handoverId(source);
+  return id ? maskHandover.get(id) : undefined;
+}
+
 function ownMask(source, rt) {
   const id = handoverId(source);
   if (!id) return;
   const was = maskHandover.get(id);
-  if (was && was.rt !== rt && !was.owner) dropTarget(was.rt);
+  const unowned = was && !was.owner ? was.rt : null;
+  if (unowned && unowned !== rt) dropTarget(unowned);
   maskHandover.set(id, { rt, uvRect: null, owner: source, at: 0 });
 }
+
 function takeOverMask(source, tw, th) {
-  const id = handoverId(source), e = id ? maskHandover.get(id) : null;
-  if (!e || e.owner || e.rt.destroyed || e.rt.width !== tw || e.rt.height !== th) return null;
-  return { rt: e.rt, uvRect: e.uvRect };
+  const e = handoverOf(source);
+  if (!e || e.owner) return null;
+  return targetFits(e.rt, tw, th) ? { rt: e.rt, uvRect: e.uvRect } : null;
 }
+
 // True when the mask now belongs to the light's copy and must stay alive.
 function handMaskOver(source, st) {
-  const id = handoverId(source), e = id ? maskHandover.get(id) : null;
-  if (!e || e.rt !== st?.rt || (e.owner && e.owner !== source)) return false;
+  const e = handoverOf(source);
+  if (!e || e.rt !== st.rt) return false;
+  if (e.owner && e.owner !== source) return false;
   e.owner = null; e.uvRect = st.uvRect ?? null; e.at = performance.now();
   later("softShadows.maskHandover", MASK_HANDOVER_MS + 50, () => sweepHandover());
   return true;
 }
+
+// A mask left behind that no copy took within MASK_HANDOVER_MS, or whose texture is gone.
+const untaken = (e, now) => !e.owner && (e.rt.destroyed || now - e.at >= MASK_HANDOVER_MS);
+
 export function sweepHandover(all = false) {
   const now = performance.now();
   for (const [id, e] of maskHandover) {
-    if (e.owner && !all) continue;
-    if (all || e.rt.destroyed || now - e.at >= MASK_HANDOVER_MS) {
-      if (!e.owner) dropTarget(e.rt);
-      // A light torn down with the canvas still owns its mask and destroys it itself.
-      maskHandover.delete(id);
-    }
+    if (!all && !untaken(e, now)) continue;
+    // A light torn down with the canvas still owns its mask and destroys it itself.
+    if (!e.owner) dropTarget(e.rt);
+    maskHandover.delete(id);
   }
 }
 
-function releaseState(source, st) {
+function releaseTargets(source, st) {
   if (st.rt && !handMaskOver(source, st)) dropTarget(st.rt);
   st.rt = null;
   st.baseSprite?.destroy();
   st.baseRt = dropTarget(st.baseRt); st.baseSprite = null; st.baseKey = null;
+}
+
+function releaseWalls(st) {
   if (st.dyn) { destroyHull(st.dyn.hull); releaseDynCache(st.dyn.cache); st.dyn = null; }
   if (st.cache) { st.cache.users--; st.cache = null; }
   if (st.rooms) { st.rooms.users--; st.rooms = null; }
   if (st.hull) { destroyHull(st.hull); st.hull = null; }
+}
+
+function releaseState(source, st) {
+  releaseTargets(source, st);
+  releaseWalls(st);
   st.detectTimer?.cancel(); st.detectTimer = null;
 }
 

@@ -1,5 +1,4 @@
-// Foundry overexposes the map under one light only. This pass sums every light's level into a small texture, then one screen-sized
-// draw shows the scene × the total where it passes 1. Foundry's own overexposure is switched off for the lights counted.
+import { within } from "../core/flag-schema.js";
 import { errorOnce } from "../core/report.js";
 import { lightBlend, lightLevel, luminosityOf } from "../host/render/brightness.js";
 import { BLEND_IDS } from "../host/render/companion.js";
@@ -40,38 +39,55 @@ function sumBlendMode(renderer) {
   const id = BLEND_IDS.exposureAdd, modes = renderer.state.blendModes, gl = renderer.gl;
   if (!modes[id] || modes[id]._pn !== "exposure") {
     modes[id] = Object.assign([gl.ONE, gl.ONE, gl.ONE, gl.ONE, gl.FUNC_ADD, gl.MAX], { _pn: "exposure" });
-    const pm = globalThis.PIXI?.utils?.premultiplyBlendMode;
-    if (pm) { pm[0][id] = id; pm[1][id] = id; }
+    const pm = PIXI.utils.premultiplyBlendMode;
+    pm[0][id] = id; pm[1][id] = id;
   }
   return id;
 }
 
 // Foundry's MAX_COLOR (brightest wins), else a copy of it.
 function maxBlendMode(renderer) {
-  const B = globalThis.PIXI?.BLEND_MODES ?? {};
-  if (B.MAX_COLOR !== undefined && renderer.state.blendModes[B.MAX_COLOR]) return B.MAX_COLOR;
-  const id = BLEND_IDS.exposureAdd + 1, modes = renderer.state.blendModes, gl = renderer.gl;
+  const foundryMax = PIXI.BLEND_MODES.MAX_COLOR, modes = renderer.state.blendModes;
+  if (foundryMax !== undefined && modes[foundryMax]) return foundryMax;
+  const id = BLEND_IDS.exposureAdd + 1, gl = renderer.gl;
   if (!modes[id]) modes[id] = [gl.ONE, gl.ONE, gl.ONE, gl.ONE, gl.MAX, gl.MAX];
   return id;
 }
 
+function switchOffFoundryExposure(list) {
+  for (const { background } of list) if (background && background.exposure > 0) background.exposure = 0;
+}
+
+// The most any pixel can reach is the brightest light plus `k` × the rest.
+function canPassFull(list, k) {
+  let top = 0, sum = 0;
+  for (const l of list) { top = Math.max(top, l.level); sum += l.level; }
+  return top + k * (sum - top) > 1;
+}
+
+const isDrawn = mesh => !mesh.destroyed && mesh.visible && mesh.renderable && mesh.worldAlpha > 0;
+
+function sizeQuad(quad, w, h) {
+  const pos = quad.geometry.getBuffer("aVertexPosition");
+  const d = pos.data;
+  if (d[2] !== w || d[5] !== h) { d.set([0, 0, w, 0, w, h, 0, h]); pos.update(); }
+}
+
 let Pass = null;
-// `lights()` gives [{ mesh, level, background? }], `scene()` the screen-sized scene texture, `add()` Lights add up (0–1).
+// `lights()` gives [{ mesh, level, background? }], each mesh's shader holding the hook's uniforms; `scene()` the screen-sized
+// scene texture, `add()` Lights add up (0–1).
 export function makeExposurePass({ lights, scene, add = lightBlend }) {
-  Pass ??= class extends globalThis.PIXI.Container {
+  Pass ??= class extends PIXI.Container {
     render(renderer) {
       this.stats.drawn = false;
       let list;
-      try { list = this.lights() ?? []; } catch (err) { this.fail(err); return; }
+      try { list = this.lights(); } catch (err) { this.fail(err); return; }
       // Foundry's own overexposure is switched off for these lights before their backgrounds draw.
-      for (const l of list) if (l.background && l.background.exposure > 0) l.background.exposure = 0;
-      const k = Math.min(1, Math.max(0, Number(this.add()) || 0));
-      let top = 0, sum = 0;
-      for (const l of list) { top = Math.max(top, l.level); sum += l.level; }
+      switchOffFoundryExposure(list);
+      const k = within(this.add(), [0, 1], 0);
       this.stats.lights = list.length;
-      if (top + k * (sum - top) <= 1) return;   // nothing can pass full
+      if (!canPassFull(list, k)) return;
       const tex = this.scene();
-      if (!tex) return;
       try { this.draw(renderer, list, tex, k); this.stats.drawn = true; }
       catch (err) { this.fail(err); }
     }
@@ -96,20 +112,21 @@ export function makeExposurePass({ lights, scene, add = lightBlend }) {
         renderer.renderTexture.bind(rt);
         renderer.renderTexture.clear([0, 0, 0, 0]);
         const blend = sumBlendMode(renderer);
-        for (const { mesh, level } of list) {
-          const u = mesh?.shader?.uniforms;
-          if (!u || !("penumbraExpo" in u) || mesh.destroyed || !mesh.visible || !mesh.renderable || !(mesh.worldAlpha > 0)) continue;
-          const was = u.penumbraExpo, wasAdd = u.penumbraAdd, wasBlend = mesh.blendMode;
-          try { u.penumbraExpo = Math.max(1e-4, level * this.sumScale); u.penumbraAdd = 0; mesh.blendMode = blend; mesh._render(renderer); renderer.batch.flush(); }
-          finally { u.penumbraExpo = was; u.penumbraAdd = wasAdd; mesh.blendMode = wasBlend; }
-        }
+        for (const { mesh, level } of list) if (isDrawn(mesh)) this.addToSum(renderer, mesh, level, blend);
       });
-      // The scene × the total, over the screen.
-      const q = this.quad(renderer);
+      this.showTotal(renderer, tex, rt, k);
+    }
+    addToSum(renderer, mesh, level, blend) {
+      const u = mesh.shader.uniforms;
+      const was = u.penumbraExpo, wasAdd = u.penumbraAdd, wasBlend = mesh.blendMode;
+      try { u.penumbraExpo = Math.max(1e-4, level * this.sumScale); u.penumbraAdd = 0; mesh.blendMode = blend; mesh._render(renderer); renderer.batch.flush(); }
+      finally { u.penumbraExpo = was; u.penumbraAdd = wasAdd; mesh.blendMode = wasBlend; }
+    }
+    // The scene × the total, over the screen.
+    showTotal(renderer, tex, rt, k) {
+      const q = this.quad();
       const w = renderer.screen.width, h = renderer.screen.height;
-      const pos = q.geometry.getBuffer("aVertexPosition");
-      const d = pos.data;
-      if (d[2] !== w || d[5] !== h) { d.set([0, 0, w, 0, w, h, 0, h]); pos.update(); }
+      sizeQuad(q, w, h);
       const qu = q.shader.uniforms;
       qu.uScene = tex; qu.uSum = rt; qu.uScale = this.sumScale; qu.uAdd = k;
       qu.uScreen[0] = w; qu.uScreen[1] = h;
@@ -119,9 +136,8 @@ export function makeExposurePass({ lights, scene, add = lightBlend }) {
     }
     quad() {
       if (this._quad) return this._quad;
-      const P = globalThis.PIXI;
-      const g = new P.Geometry().addAttribute("aVertexPosition", new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2).addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
-      this._quad = new P.Mesh(g, P.Shader.from(VERT, FRAG, { uScene: P.Texture.WHITE, uSum: P.Texture.WHITE, uScale: 1, uAdd: 1, uScreen: new Float32Array([1, 1]) }));
+      const g = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2).addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
+      this._quad = new PIXI.Mesh(g, PIXI.Shader.from(VERT, FRAG, { uScene: PIXI.Texture.WHITE, uSum: PIXI.Texture.WHITE, uScale: 1, uAdd: 1, uScreen: new Float32Array([1, 1]) }));
       return this._quad;
     }
     destroy(opts) {
@@ -132,7 +148,7 @@ export function makeExposurePass({ lights, scene, add = lightBlend }) {
   };
   const p = new Pass();
   p.lights = lights; p.scene = scene; p.add = add;
-  p.sumScale = 1; p.stats = {}; p.eventMode = "none";
+  p.sumScale = 1; p.stats = {}; p.failed = false; p.eventMode = "none";
   // First however the layer sorts its children: it clears Foundry's own overexposure before the backgrounds draw.
   setSortKeys(p, -1e9);
   return p;
@@ -140,38 +156,49 @@ export function makeExposurePass({ lights, scene, add = lightBlend }) {
 
 let pass = null;
 
-// Lit lights (darkness and the global light excluded) drawn this frame, whose illumination shader took the hook.
+function drawnWithHook(mesh, box) {
+  if (!mesh) return false;
+  return mesh.parent === box && "penumbraExpo" in mesh.shader.uniforms;
+}
+
+// Null for a background shader with no overexposure of its own.
+function exposureUniforms(src) {
+  const uniforms = src.layers.background.shader.uniforms;
+  return "exposure" in uniforms ? uniforms : null;
+}
+
+// Lights (the global light excluded) drawn this frame, whose illumination shader took the hook.
+// Foundry keeps darkness sources in a collection of their own.
 function foundryLights() {
   const out = [];
-  const box = canvas?.effects?.illumination?.lights;
+  const box = canvas.effects.illumination.lights;
   for (const src of lightSources()) {
-    if (!src || isGlobalLight(src) || src.data?.negative || src.isDarkness) continue;
-    const mesh = src.layers?.illumination?.mesh;
-    if (!mesh || (box && mesh.parent !== box) || !("penumbraExpo" in (mesh.shader?.uniforms ?? {}))) continue;
+    if (isGlobalLight(src)) continue;
+    const mesh = src.layers.illumination.mesh;
+    if (!drawnWithHook(mesh, box)) continue;
     const level = lightLevel(luminosityOf(src));
-    if (!(level > 0)) continue;
-    const bgu = src.layers?.background?.shader?.uniforms ?? src.layers?.background?.mesh?.shader?.uniforms ?? null;
-    out.push({ mesh, level, background: bgu && "exposure" in bgu ? bgu : null });
+    if (level > 0) out.push({ mesh, level, background: exposureUniforms(src) });
   }
   return out;
 }
 
+// A source has no meshes until Foundry first draws it.
+const backgroundParent = src => src.layers.background.mesh?.parent;
+
 // Where Foundry draws lights' backgrounds.
 function backgroundBox() {
   for (const src of lightSources()) {
-    const p = src?.layers?.background?.mesh?.parent;
-    if (p) return p;
+    const parent = backgroundParent(src);
+    if (parent) return parent;
   }
-  return canvas?.effects?.background?.lighting ?? null;
+  return canvas.effects.background.lighting;
 }
 
 // Foundry may empty the background layer on a lighting refresh.
 function place() {
-  if (!canvas?.ready || !globalThis.PIXI) return;
-  const box = backgroundBox();
-  if (!box) return;
-  if (!pass || pass.destroyed) pass = makeExposurePass({ lights: foundryLights, scene: () => canvas.primary?.renderTexture ?? null });
-  keepFirst(box, pass);
+  if (!canvas.ready) return;
+  if (!pass || pass.destroyed) pass = makeExposurePass({ lights: foundryLights, scene: () => canvas.primary.renderTexture });
+  keepFirst(backgroundBox(), pass);
 }
 
 const tick = () => {
@@ -186,11 +213,16 @@ function init(host) {
   host.onTearDown("exposure", () => { frames.stop(); if (pass) destroyOnce(pass, { children: true }); pass = null; });
 }
 
+const UNPLACED = { placed: false, first: false, parentVisible: false };
+
+function placement(box) {
+  if (!box) return UNPLACED;
+  return { placed: true, first: box.children[0] === pass, parentVisible: !!box.visible && !!box.worldVisible };
+}
+
 function diagnose() {
-  return {
-    placed: !!pass?.parent, first: pass?.parent?.children?.[0] === pass, parentVisible: !!pass?.parent?.visible && !!pass?.parent?.worldVisible,
-    failed: !!pass?.failed, ...(pass?.stats ?? {})
-  };
+  if (!pass) return { ...UNPLACED, failed: false };
+  return { ...placement(pass.parent), failed: pass.failed, ...pass.stats };
 }
 
 export const feature = defineFeature({ id: "exposure", init, diagnose });

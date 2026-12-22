@@ -4,6 +4,17 @@ import { readFlag } from "./flags.js";
 import { gridSize } from "./canvas.js";
 import { isRunning } from "../lifecycle/feature.js";
 
+// A light's document, given the document or its placeable.
+export const documentOf = light => light?.document ?? light;
+
+const NO_COPIES = Object.freeze([]);
+
+// The lights Foundry is dragging or placing. No lighting layer is drawn between scenes.
+export function dragCopies() {
+  const preview = globalThis.canvas?.lighting?.preview;
+  return preview ? preview.children : NO_COPIES;
+}
+
 export function lightSources() {
   return globalThis.canvas?.effects?.lightSources.values() ?? [];
 }

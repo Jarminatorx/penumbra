@@ -99,4 +99,6 @@ export function within(value, [lowest, highest], fallback) {
   return stored(value) ? Math.min(highest, Math.max(lowest, Number(value))) : fallback;
 }
 
+export const hundredths = value => Math.round(value * 100) / 100;
+
 export const normalAltitude = value => within(value, FLAGS.directional.limits.altitude, FLAGS.directional.defaults.altitude);

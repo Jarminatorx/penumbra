@@ -5,9 +5,9 @@ import * as bounce from "../../effects/bounce/index.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { flagField, flagPrefix, readFlag } from "../../host/scene/flags.js";
 import { kit } from "../panel.js";
-import { FX_DEFAULTS } from "../../../node_modules/panel-kit/fx.js";
 import { saveWorldLook, worldLook } from "../../effects/volumes/config.js";
 import { blank, fieldValue, getPath, liveFields, same } from "./form-values.js";
+import { GOBO_FIELD_DEFAULTS } from "./gobo-geometry.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.FieldMenu.${k}`);
 const F = (k, d) => game.i18n.format(`PENUMBRA.FieldMenu.${k}`, d);
@@ -16,55 +16,89 @@ const PREFIX = flagPrefix();
 // Sets the field as if typed, so the sheet's live writing, Preview and red marks follow.
 export const setFieldValue = (el, v) => kit.setFieldValue(el, v);
 
-function show(v, el) {
-  if (blank(v)) return el?.placeholder ? F("Blank", { value: el.placeholder }) : "—";
-  if (typeof v === "boolean") return v ? L("On") : L("Off");
-  if (typeof v === "number") return String(Math.round(v * 1000) / 1000);
-  if (el?.tagName === "SELECT") return [...el.options].find(o => o.value === String(v))?.textContent?.trim() ?? String(v);
-  return String(v);
+function optionLabel(el, v) {
+  const option = [...el.options].find(o => o.value === String(v));
+  return option ? option.textContent.trim() : String(v);
 }
 
-// { value: null } means blank: the field's placeholder shows the default it stands for.
+function show(v, el) {
+  if (blank(v)) return el.placeholder ? F("Blank", { value: el.placeholder }) : "—";
+  if (typeof v === "boolean") return v ? L("On") : L("Off");
+  if (typeof v === "number") return String(Math.round(v * 1000) / 1000);
+  return el.tagName === "SELECT" ? optionLabel(el, v) : String(v);
+}
+
 // In grid squares, as the presets' radii: 50 and 20 on a 5 ft grid.
 const RADIUS_SQUARES = { "config.dim": 10, "config.bright": 4 };
+const CORE_SWITCHES = { walls: true, vision: false };
+const isFoundryField = name => name.startsWith("config.") || Object.hasOwn(CORE_SWITCHES, name);
+
+function schemaInitial(doc, name) {
+  const field = doc.constructor.schema.getField(name);
+  if (!field) return undefined;
+  return typeof field.initial === "function" ? field.initial() : field.initial;
+}
+
+function foundryDefault(doc, name) {
+  let v = schemaInitial(doc, name);
+  if (v === undefined) v = Object.hasOwn(CORE_SWITCHES, name) ? CORE_SWITCHES[name] : getPath(presets.BASE_CONFIG, name.slice(7));
+  return v === undefined ? null : { value: v };
+}
+
+const shadowsDefault = key => (key === "mode" ? { value: "default" } : null);
+const spotDefault = key => (key in FLAGS.spot.defaults ? { value: FLAGS.spot.defaults[key] } : null);
+
+function directionalDefault(key) {
+  if (/epoch/i.test(key)) return null;
+  return key in FLAGS.directional.defaults ? { value: FLAGS.directional.defaults[key] } : null;
+}
+
+function bounceDefault(key) {
+  if (key === "mode") return { value: "default" };
+  const look = bounce.sceneLook();
+  return look && key in look ? { value: look[key] } : null;
+}
+
+const blankByDefault = key => /\.tint$/.test(key) || key === "distance";
+
+function volumesDefault(key) {
+  if (key === "useDefaults") return { value: true };
+  if (key === "enabled") return null;
+  const v = getPath(FLAGS.volumes.defaults, key);
+  if (v !== undefined) return { value: v };
+  return blankByDefault(key) ? { value: null } : null;
+}
+
+// Scale X / Y blank means the light's own default.
+const GOBO_BLANK = ["scaleX", "scaleY"];
+
+function goboDefault(key, doc) {
+  if (GOBO_BLANK.includes(key)) return { value: null };
+  if (key === "tile") return { value: ["spot", "target"].includes(typeInForce(doc)) ? "off" : "repeat" };
+  return key in GOBO_FIELD_DEFAULTS ? { value: GOBO_FIELD_DEFAULTS[key] } : null;
+}
+
+const FEATURE_DEFAULTS = new Map([
+  [FLAGS.shadows.key, shadowsDefault],
+  [FLAGS.spot.key, spotDefault],
+  [FLAGS.directional.key, directionalDefault],
+  [FLAGS.bounce.key, bounceDefault],
+  [FLAGS.volumes.key, volumesDefault],
+  [FLAGS.gobo.key, goboDefault]
+]);
+
+const showsDefaultAsPlaceholder = el => !!el && el.type === "number" && !!el.placeholder;
+
+// { value: null } means blank: the field's placeholder shows the default it stands for.
 export function defaultFor(doc, name, el) {
-  if (el?.type === "number" && el.placeholder) return { value: null };
+  if (showsDefaultAsPlaceholder(el)) return { value: null };
   // Core's default radius of 0 leaves a light with no light.
   if (name in RADIUS_SQUARES) return { value: RADIUS_SQUARES[name] * doc.parent.grid.distance };
-  if (name.startsWith("config.") || name === "walls" || name === "vision") {
-    const field = doc.constructor.schema.getField(name);
-    let v = typeof field?.initial === "function" ? field.initial() : field?.initial;
-    if (v === undefined && name.startsWith("config.")) v = getPath(presets.BASE_CONFIG, name.slice(7));
-    if (v === undefined && (name === "walls" || name === "vision")) v = name === "walls";
-    return v === undefined ? null : { value: v };
-  }
+  if (isFoundryField(name)) return foundryDefault(doc, name);
   if (!name.startsWith(PREFIX)) return null;
   const [feature, ...rest] = name.slice(PREFIX.length).split(".");
-  const key = rest.join(".");
-  switch (feature) {
-    case FLAGS.shadows.key: return key === "mode" ? { value: "default" } : null;
-    case FLAGS.spot.key: return key in FLAGS.spot.defaults ? { value: FLAGS.spot.defaults[key] } : null;
-    case FLAGS.directional.key: return key in FLAGS.directional.defaults && !/epoch/i.test(key) ? { value: FLAGS.directional.defaults[key] } : null;
-    case FLAGS.bounce.key: {
-      if (key === "mode") return { value: "default" };
-      const look = bounce.sceneLook();
-      return look && key in look ? { value: look[key] } : null;
-    }
-    case FLAGS.volumes.key: {
-      if (key === "useDefaults") return { value: true };
-      if (key === "enabled") return null;
-      const v = getPath(FLAGS.volumes.defaults, key);
-      return v === undefined ? (/\.tint$/.test(key) || key === "distance" ? { value: null } : null) : { value: v };
-    }
-    case FLAGS.gobo.key: {
-      // Scale X / Y blank means the light's own default.
-      if (key === "scaleX" || key === "scaleY") return { value: null };
-      if (key === "tile") return { value: typeInForce(doc) === "spot" || typeInForce(doc) === "target" ? "off" : "repeat" };
-      const table = { ...FLAGS.gobo.defaults, ...FX_DEFAULTS };
-      return key in table ? { value: table[key] } : null;
-    }
-    default: return null;
-  }
+  const featureDefault = FEATURE_DEFAULTS.get(feature);
+  return featureDefault ? featureDefault(rest.join("."), doc) : null;
 }
 
 // A string names a world setting; { look: path } names a path in the volumetrics look.
@@ -96,40 +130,79 @@ function otherSelected(doc, name) {
 
 const closeMenu = () => kit.menu.close();
 
-async function fieldItems(session, el) {
-  const doc = session.doc;
-  const name = el.getAttribute("name");
+// What the menu knows of one field: its values now, before, by default and in the light's preset.
+async function fieldFacts(session, el) {
+  const doc = session.doc, name = el.getAttribute("name");
   const was = getPath(session.snapshot, name);
   const now = fieldValue(el, was);
   const def = defaultFor(doc, name, el);
   const presetName = readFlag(doc, FLAGS.preset) ?? null;
   const preset = presetName ? await presets.findPreset(presetName) : null;
-  const pv = preset ? presets.presetValue(preset, name) : undefined;
-  const builtin = presetName ? presets.isBuiltin(presetName) : false;
-  const inPreset = presets.presetPath(name) !== null;
-  const world = worldTarget(doc, name);
-  const others = otherSelected(doc, name);
+  return {
+    doc, name, el, was, now, def, presetName, preset,
+    pv: preset ? presets.presetValue(preset, name) : undefined,
+    builtin: presetName ? presets.isBuiltin(presetName) : false,
+    inPreset: presets.presetPath(name) !== null
+  };
+}
 
-  const from = preset && pv !== undefined && same(now, pv) ? F("FromPreset", { name: presetName })
-    : def && same(now, def.value) ? L("FromDefault")
-    : L("FromLight");
+const matchesPreset = f => f.pv !== undefined && same(f.now, f.pv);
+const matchesDefault = f => !!f.def && same(f.now, f.def.value);
+
+function sourceLabel(f) {
+  if (f.preset && matchesPreset(f)) return F("FromPreset", { name: f.presetName });
+  return matchesDefault(f) ? L("FromDefault") : L("FromLight");
+}
+
+function resetDefaultItem(f) {
+  const def = f.def;
+  return { label: def ? F("ResetDefault", { value: show(def.value, f.el) }) : L("ResetDefaultNone"), icon: "fa-solid fa-arrow-rotate-left", disabled: !def || matchesDefault(f), action: () => setFieldValue(f.el, def.value) };
+}
+
+function resetPresetItem(f) {
+  const held = f.pv !== undefined;
+  return { label: held ? F("ResetPreset", { value: show(f.pv, f.el) }) : L("ResetPresetNone"), icon: "fa-solid fa-swatchbook", disabled: !held || same(f.now, f.pv), action: () => setFieldValue(f.el, f.pv) };
+}
+
+function updatePresetLabel(f) {
+  if (f.builtin) return F("UpdatePresetBuiltin", { name: f.presetName });
+  return f.presetName && f.inPreset ? F("UpdatePreset", { name: f.presetName }) : L("UpdatePresetNone");
+}
+
+const updatable = f => !!f.presetName && !f.builtin && f.inPreset;
+
+function updatePresetItem(f) {
+  return { label: updatePresetLabel(f), icon: "fa-solid fa-floppy-disk", disabled: !updatable(f) || matchesPreset(f),
+    action: async () => { if (await presets.updatePresetValue(f.presetName, f.name, f.now)) ui.notifications.info(F("PresetUpdated", { name: f.presetName })); } };
+}
+
+function worldItem(f) {
+  const world = worldTarget(f.doc, f.name);
+  return { label: L("SetWorld"), icon: "fa-solid fa-globe", disabled: !world || blank(f.now),
+    action: async () => { await setWorldDefault(world, f.now); ui.notifications.info(L("WorldSet")); } };
+}
+
+function applySelectedItem(f) {
+  const others = otherSelected(f.doc, f.name);
+  return { label: others.length ? F("ApplySelected", { n: others.length }) : L("ApplySelectedNone"), icon: "fa-solid fa-object-group", disabled: !others.length,
+    action: async () => {
+      await f.doc.parent.updateEmbeddedDocuments("AmbientLight", others.map(d => ({ _id: d.id, [f.name]: f.now })));
+      ui.notifications.info(F("Applied", { n: others.length }));
+    } };
+}
+
+async function fieldItems(session, el) {
+  const f = await fieldFacts(session, el);
   return [
-    { info: true, label: from },
-    { label: F("ResetPrevious", { value: show(was, el) }), icon: "fa-solid fa-rotate-left", disabled: same(now, was), action: () => setFieldValue(el, was ?? null) },
-    { label: def ? F("ResetDefault", { value: show(def.value, el) }) : L("ResetDefaultNone"), icon: "fa-solid fa-arrow-rotate-left", disabled: !def || same(now, def.value), action: () => setFieldValue(el, def.value) },
-    { label: pv !== undefined ? F("ResetPreset", { value: show(pv, el) }) : L("ResetPresetNone"), icon: "fa-solid fa-swatchbook", disabled: pv === undefined || same(now, pv), action: () => setFieldValue(el, pv) },
-    { label: presetName && !builtin && inPreset ? F("UpdatePreset", { name: presetName }) : builtin ? F("UpdatePresetBuiltin", { name: presetName }) : L("UpdatePresetNone"),
-      icon: "fa-solid fa-floppy-disk", disabled: !presetName || builtin || !inPreset || (pv !== undefined && same(now, pv)),
-      action: async () => { if (await presets.updatePresetValue(presetName, name, now)) ui.notifications?.info(F("PresetUpdated", { name: presetName })); } },
-    { label: L("SetWorld"), icon: "fa-solid fa-globe", disabled: !world || blank(now),
-      action: async () => { await setWorldDefault(world, now); ui.notifications?.info(L("WorldSet")); } },
-    kit.menu.copyItem(el, now, L("Copy")),
+    { info: true, label: sourceLabel(f) },
+    { label: F("ResetPrevious", { value: show(f.was, el) }), icon: "fa-solid fa-rotate-left", disabled: same(f.now, f.was), action: () => setFieldValue(el, f.was ?? null) },
+    resetDefaultItem(f),
+    resetPresetItem(f),
+    updatePresetItem(f),
+    worldItem(f),
+    kit.menu.copyItem(el, f.now, L("Copy")),
     kit.menu.pasteItem(el, { some: v => F("Paste", { value: v }), none: L("PasteNone") }, show),
-    { label: others.length ? F("ApplySelected", { n: others.length }) : L("ApplySelectedNone"), icon: "fa-solid fa-object-group", disabled: !others.length,
-      action: async () => {
-        await doc.parent.updateEmbeddedDocuments("AmbientLight", others.map(d => ({ _id: d.id, [name]: now })));
-        ui.notifications?.info(F("Applied", { n: others.length }));
-      } }
+    applySelectedItem(f)
   ];
 }
 
