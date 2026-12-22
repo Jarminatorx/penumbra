@@ -112,13 +112,14 @@ function entryLiftAt(e, x, y) {
 
 // An area's lift at a point, from the bounce entries or (tints) from Shadow Tint's fills.
 const liftFrom = (entries, tints) => (area, x, y) => {
-  let lift = 0, spread = 0; const tint = [0, 0, 0];
+  let lift = 0, spread = 0, dim = 0; const tint = [0, 0, 0];
   for (const e of entries) {
     if (e.area !== area || !e.isTint !== !tints) continue;
     const b = entryLiftAt(e, x, y);
     lift += b; spread += b * (e.spread ?? 1); for (let k = 0; k < 3; k++) tint[k] += b * e.tint[k];
+    if (e.dim) dim += b;
   }
-  return lift > 0 ? { lift: Math.min(SIMPLE.cap, lift), tint: tint.map(v => v / lift), spread: spread / lift } : null;
+  return lift > 0 ? { lift: Math.min(SIMPLE.cap, lift), tint: tint.map(v => v / lift), spread: spread / lift, dimShare: dim / lift } : null;
 };
 
 function doorsNow(aw, walls, floorElev) {
@@ -132,7 +133,7 @@ function doorsNow(aw, walls, floorElev) {
 function doorEntries(entries, doors, { areas, g, Clipper }, withTints) {
   const squares = x => geo.polysArea(x.polys) / (g * g);
   const glows = doorGlows({ areas, doors, liftAt: liftFrom(entries, false), Clipper, g })
-    .map(x => ({ ...x, light: `door.${x.door}`, dim: true, share: 0, squares: squares(x) }));
+    .map(x => ({ ...x, light: `door.${x.door}`, dim: x.dimShare > 0, share: 0, squares: squares(x) }));
   if (!withTints) return glows;
   for (const x of doorGlows({ areas, doors, liftAt: liftFrom(entries, true), Clipper, g })) {
     glows.push({ ...x, key: `tint|${x.key}`, light: `doortint.${x.door}`, isTint: true, dim: false, share: 0, squares: squares(x) });

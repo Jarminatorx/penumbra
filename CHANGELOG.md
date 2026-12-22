@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- **A door's glow counts for sight only as far as its lamps do.** With Bounce on, light glows through an open door into the next room. That glow counted as dim light for the rules even when the lamp behind it had Dim light switched off, so a token beside the door could show. It now counts by the share that comes from lamps with Dim light on. The look is unchanged.
+
 ## 2.0.0
 - **Penumbra, Wall Profile and Slow Doors release together as 2.0.0.** Penumbra and Slow Doors read every height and edge change through Wall Profile's new API, so both need Wall Profile 2.0.0, and Slow Doors works with Penumbra from 2.0.0. Update all three together.
 - **Edge changes come from Wall Profile.** Penumbra listens for `wallProfile.edgesChanged` in place of `slowDoors.edgesChanged`, and tells Wall Profile at start-up that it reads light-only edges. Needs Wall Profile 0.9.0 and the Slow Doors release that goes with it.

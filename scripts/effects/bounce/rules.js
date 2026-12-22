@@ -16,7 +16,7 @@ export function simpleLitAt(x, y) {
   let b = 0;
   for (const e of simpleState.entries) {
     if (!e.dim || e.area !== area) continue;
-    let v = e.lift;
+    let v = e.lift * (e.dimShare ?? 1);
     const f = e.fade;
     if (f?.[2] > 0) { const t = Math.min(1, Math.max(0, (Math.hypot(x - f[0], y - f[1]) / f[2] - f[3]) / (1 - f[3]))); v *= 1 - t * t * (3 - 2 * t); }
     if (e.nearMap) v *= e.nearMap.at(x, y);

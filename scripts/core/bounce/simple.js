@@ -416,5 +416,6 @@ function glowThrough(d, { mx, my, nx, ny }, { from, to, side }, { liftAt, Clippe
   const R = reach * (L.spread ?? spread);
   const polys = geo.clip("intersection", to.polys, [circle(mx, my, R, SIMPLE.circleSides)], Clipper);
   if (!(geo.polysArea(polys) > 1)) return null;
-  return { key: `door|${d.id}|${side}`, door: d.id, polys, lift, tint: L.tint, fade: [mx, my, R, 0], near: 0, area: to };
+  // dimShare: the part of the glow that comes from lights whose Dim light counts for the rules.
+  return { key: `door|${d.id}|${side}`, door: d.id, polys, lift, tint: L.tint, fade: [mx, my, R, 0], near: 0, area: to, dimShare: L.dimShare ?? 1 };
 }

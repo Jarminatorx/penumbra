@@ -118,3 +118,10 @@ Seven notes have no scene yet; each says what its scene needs.
 - **Why:** The settings sit under General and say nothing about Soft Shadows. A GM who turned Soft Shadows off and moved the sliders saw nothing happen.
 - **Cost:** A world that runs with Soft Shadows off changes its look on update if its Lighting Multiplier is below 1 or Lights add up is above 0: its lights start to follow those settings. Both are at Foundry's look by default.
 - **Scene owed.** It needs two overlapping lights, one at Brightness 0.25 and one at 0.75, viewed with Soft Shadows off and Lights add up at 0 and at 1.
+
+## 16. A door's glow counts for sight only as far as its lamps do
+
+- **State:** Made after 2.0.0, with the Bounce spec.
+- **In plain terms:** With Bounce on, some of a room's bounced light glows through an open door into the next room. Each lamp has a Dim light switch that says whether its bounce lets tokens be seen. The door's glow ignored that switch and always let tokens be seen. It now follows the lamps it comes from: if half the glow comes from lamps with Dim light on, it counts half.
+- **Why:** A GM who switches Dim light off wants that lamp's bounce to be for looks only, on both sides of a door. No cost: one extra number per door glow.
+- **Scene:** owed. A lamp with Dim light off in one room, an open door, and a token beside the door in the next room: the token stays hidden.
