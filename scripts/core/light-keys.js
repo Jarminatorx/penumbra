@@ -11,7 +11,8 @@
  * Shift + WASD stays core's (turning to face).
  */
 
-export const ROTATE_STEP = 5, ROTATE_STEP_ALT = 15, ALTITUDE_STEP = 5, ALTITUDE_STEP_ALT = 15, FLUSH_MS = 80;
+const ROTATE_STEP = 5, ROTATE_STEP_ALT = 15, ALTITUDE_STEP_ALT = 15;
+export const ALTITUDE_STEP = 5, FLUSH_MS = 80;
 
 /** One key step in px for a Light snapping mode ("core", "fine", "finer", "free") on a grid of `size` px; Alt: a whole square. */
 export function keyStep(mode, size, alt = false) {
@@ -66,7 +67,7 @@ export function keyMover(deps) {
     for (const d of docs) {
       const was = pending.get(d.id);
       if (deps.isDirectional(d)) {
-        pending.set(d.id, stepDirectional(was ?? { rotation: deps.rotationOf?.(d) ?? d.rotation, altitude: deps.altitudeOf(d) }, dir, alt));
+        pending.set(d.id, stepDirectional(was ?? { rotation: deps.rotationOf(d), altitude: deps.altitudeOf(d) }, dir, alt));
       } else {
         pending.set(d.id, stepPoint(was ?? { x: d.x, y: d.y }, dir, { mode, size, alt, snap: deps.snap }));
       }

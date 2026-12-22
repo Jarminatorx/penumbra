@@ -26,6 +26,7 @@ import { FLAGS } from "../core/flag-schema.js";
 import { defineFeature } from "../host/feature.js";
 import { flagField, readFlag } from "../host/flags.js";
 import { MODULE_ID } from "../core/ids.js";
+import { errorOnce } from "../core/report.js";
 import { markInteracting } from "../host/interaction.js";
 import { lightKind } from "../host/lights.js";
 import { tokenHeight } from "../host/heights.js";
@@ -34,7 +35,7 @@ const L = k => game.i18n.localize(`PENUMBRA.Follow.${k}`);
 const F = (k, d) => game.i18n.format(`PENUMBRA.Follow.${k}`, d);
 
 /** Where on a token a new link sits: this share of its height. */
-export const LINK_SHARE = 2 / 3;
+const LINK_SHARE = 2 / 3;
 
 /** A light's link, or null. */
 export function followOf(doc) {
@@ -55,7 +56,7 @@ export const canFollow = doc => ["point", "spot", "target"].includes(lightKind(d
 export const linkHeight = tokenDoc => Math.round(tokenHeight(tokenDoc) * LINK_SHARE * 100) / 100;
 
 /** A token's centre and elevation: its placeable while it moves (drag preview, animation), else its document. */
-export function tokenSpot(token, tokenDoc) {
+function tokenSpot(token, tokenDoc) {
   const d = tokenDoc ?? token?.document;
   const size = canvas.dimensions?.size ?? 100;
   const w = token?.w ?? (Number(d?.width) || 1) * size, h = token?.h ?? (Number(d?.height) || 1) * size;
@@ -64,7 +65,7 @@ export function tokenSpot(token, tokenDoc) {
 }
 
 /** Where a linked light goes for a token position. */
-export function followPosition(f, at) {
+function followPosition(f, at) {
   return { x: Math.round(at.x + f.dx), y: Math.round(at.y + f.dy), elevation: Math.round((at.elevation + f.dz) * 100) / 100 };
 }
 
@@ -79,7 +80,7 @@ function placeLocally(doc, p) {
     light.initializeLightSource?.();
     light.renderFlags?.set?.({ refreshPosition: true, refreshElevation: true, refreshField: true });
   }
-  // Spotlights re-aim at a target that moved this way (spot.js).
+  // Spotlights re-aim at a target that moved this way (light/kinds/spot/index.js).
   Hooks.callAll("penumbraFollowMoved", doc);
   return true;
 }
@@ -164,7 +165,7 @@ export async function detach(doc, elevation = "keep") {
 }
 
 /** Keep a light linked at where it is now (its new offset from the token). */
-export async function keepHere(doc) {
+async function keepHere(doc) {
   pending.delete(doc.id);
   const f = followOf(doc), tokenDoc = canvas.scene?.tokens?.get(f?.token);
   if (!f || !tokenDoc) return;
@@ -175,7 +176,7 @@ export async function keepHere(doc) {
 }
 
 /** Back to its place by the token (the hand move undone). */
-export function snapBack(doc) {
+function snapBack(doc) {
   pending.delete(doc.id);
   const f = followOf(doc), tokenDoc = canvas.scene?.tokens?.get(f?.token);
   if (!f || !tokenDoc) return;
@@ -204,7 +205,7 @@ const fmtElevation = v => `${Math.round(v * 100) / 100} ${canvas.scene?.grid?.un
  * The moved-by-hand menu: what to do with a linked light that was dragged.
  * The choices (and `null`, closed without one: cancel) are also returned for tests.
  */
-export function movedItems(doc) {
+function movedItems(doc) {
   const f = followOf(doc), tokenDoc = canvas.scene?.tokens?.get(f?.token);
   if (!f || !tokenDoc) return [];
   const other = tokenAt(doc.x, doc.y, f.token);
@@ -228,7 +229,11 @@ const asking = new Map();
 function askAfterMove(doc) {
   const items = movedItems(doc);
   if (!items.length) return;
-  if (!menu?.open) { keepHere(doc); return; }   // no menu (shouldn't happen): keep it linked here, as before 0.29
+  if (!menu?.open) {
+    errorOnce("follow.no-menu", "no menu to ask what to do with a linked light moved by hand; it stays linked where it was dropped", new Error("follow menu is missing"));
+    keepHere(doc);
+    return;
+  }
   pending.add(doc.id);
   let chosen = false;
   const ask = {};

@@ -28,20 +28,15 @@ export function debugOn() {
  */
 const settingsPreview = new Map();
 
+// 0.49.2: Lights add up too; 0.50: Brightness at 0.5
 const PREVIEW_PREFIXES = ["volumes.", "bounce.", "general.lightBlend", "general.brightnessAt"];
 
-// 0.49.2: Lights add up too; 0.50: Brightness at 0.5
 /** A setting's value, the settings window's unsaved one first. */
 export function previewedSetting(key) {
   if (settingsPreview.has(key)) return settingsPreview.get(key);
   return game.settings.get(MODULE_ID, key);
 }
 
-/**
- * Watch the settings window: each change to a previewable field is kept and
- * announced (penumbraSettingsPreview, with the key); closing it drops them all
- * (announced with null).
- */
 function fieldValue(el) {
   if (el.type === "checkbox") return !!el.checked;
   const text = el.value;
@@ -61,6 +56,11 @@ function onPreviewInput(ev) {
   Hooks.callAll("penumbraSettingsPreview", key);
 }
 
+/**
+ * Watch the settings window: each change to a previewable field is kept and
+ * announced (penumbraSettingsPreview, with the key); closing it drops them all
+ * (announced with null).
+ */
 function installSettingsPreview(host) {
   host.on("renderSettingsConfig", (app, element) => {
     const root = typeof element?.addEventListener === "function" ? element : element?.[0];
@@ -84,7 +84,7 @@ export const feature = defineFeature({ id: "settingsPreview", init: installSetti
  */
 export function liveSwitch(feature, onChange) {
   const cfg = game.settings.settings?.get?.(`${MODULE_ID}.${feature}.enabled`);
-  if (!cfg) return;
+  if (!cfg) throw new Error(`${MODULE_ID} | liveSwitch: the setting ${MODULE_ID}.${feature}.enabled is not registered`);
   cfg.requiresReload = false;
   cfg.onChange = onChange;
 }

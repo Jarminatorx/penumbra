@@ -499,15 +499,6 @@ const polarRun = opts => page.evaluate(([fs, opts]) => {
   gl.uniform1i(U("pnGobo"), 0); gl.uniform1f(U("pnGoboOn"), 1); gl.uniform1f(U("pnGoboTile"), 1); gl.uniform2fv(U("pnGoboFx"), [0, 1]);
   gl.uniform1f(U("pnGoboMode"), 1); gl.uniform2fv(U("pnGoboPolar"), [2, 1]); gl.uniform2fv(U("pnGoboMove"), [0, 0]);
   gl.uniform3fv(U("pnGoboMean"), [0.5, 0.0, 0.5]);
-  // 0.39: a softer copy towards the edge (here plain green, to see it mixed in) and the lift near the light.
-  if (opts.far) {
-    gl.activeTexture(gl.TEXTURE1);
-    const ft = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, ft);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 255, 0, 255]));
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.uniform1i(U("pnGoboFar"), 1); gl.uniform1f(U("pnGoboFarOn"), 1);
-    gl.activeTexture(gl.TEXTURE0);
-  }
   gl.uniform1f(U("pnGoboNear"), opts.near ?? 0);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   const px = new Uint8Array(N * N * 4); gl.readPixels(0, 0, N, N, gl.RGBA, gl.UNSIGNED_BYTE, px);
@@ -516,7 +507,7 @@ const polarRun = opts => page.evaluate(([fs, opts]) => {
 
 describe("the injected shader in WebGL", () => {
   let browser, fxm, WU, WF;
-  let tiled, single, dimmer, singleBright, brighter, white, banded, polar, polarFar, shadowA, shadowB, litSoft, cutAll, cutHalf, warped, clampTiled, clampMirror, flowed, es3, es3Log;
+  let tiled, single, dimmer, singleBright, brighter, white, banded, polar, polarLift, shadowA, shadowB, litSoft, cutAll, cutHalf, warped, clampTiled, clampMirror, flowed, es3, es3Log;
   beforeAll(async () => {
     browser = await launchGL();
     page = await newPage(browser);
@@ -525,7 +516,7 @@ describe("the injected shader in WebGL", () => {
     // 0.50.28 (kit 1.10.0): Tile Off fades out past the image's edge over the band in pnGoboFx.x (as wide as its blur).
     banded = await run(0, [0.2, 1]);
     polar = await polarRun({});
-    polarFar = await polarRun({ far: true, near: 0.4 });
+    polarLift = await polarRun({ near: 0.4 });
     // With Soft Shadows (either patch first): in a shadow (darkness 0.8), what gets through came through the image too (0.50.30).
     const softFirst = injectGobo(injectMask(frag)), goboFirst = injectMask(injectGobo(frag));
     shadowA = await run(1, [0, 3], softFirst, { r: 255, enabled: 1.2 }); shadowB = await run(1, [0, 3], goboFirst, { r: 255, enabled: 1.2 });
@@ -699,18 +690,8 @@ describe("the injected shader in WebGL", () => {
       expect(isRed(cl), "core left").toBe(true);
       expect(isBlue(cr), "core right").toBe(true);
     });
-    test("near and far images: the far one (green here) at the light's edge, a quarter halfway, little at the core", () => {
-      // 0.39: towards the edge the softer copy takes over; near the light the image is lifted.
-      const fEdge = at(polarFar, 88, 30), fMid = at(polarFar, 45, 15), fCore = at(polarFar, -5, 0);
-      // 0.50.34: along the bulb's curve (no height given: d²), so a quarter of it halfway out.
-      expect(fEdge[1], "edge green").toBeGreaterThan(200);
-      expect(fEdge[0], "edge red").toBeLessThan(60);
-      expect(fMid[1], "halfway green").toBeGreaterThan(30);
-      expect(fMid[1], "halfway green").toBeLessThan(110);
-      expect(fCore[1], "core green").toBeLessThan(60);
-    });
     test("brighter near the light", () => {
-      const lift = at(polarFar, -5, 0), plain = at(polar, -5, 0);
+      const lift = at(polarLift, -5, 0), plain = at(polar, -5, 0);
       expect(lift[0]).toBeGreaterThanOrEqual(plain[0]);
       expect(lift.slice(0, 3).reduce((a, b) => a + b)).toBeGreaterThan(plain.slice(0, 3).reduce((a, b) => a + b) + 30);
     });

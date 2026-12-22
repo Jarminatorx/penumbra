@@ -16,8 +16,7 @@
  * dragged, sheet edits), walls move or the canvas is drawn; lifts ease
  * between plans.
  *
- * Settings: bounce.enabled (world master toggle, on by default), bounce.debug
- * (client: log).
+ * Settings: bounce.enabled (world master toggle, on by default); it logs with the module's debug setting.
  */
 
 import { DEFAULT_SPREAD } from "../../core/bounce-simple.js";
@@ -126,7 +125,7 @@ function init(host) {
     if (lightKind(doc) === "directional" && isOrbiting(doc) && !this.isPreview) schedule(orbitThrottle());
     else if (lightKind(doc) === "directional" || bounceFlags(doc).on) schedule();
     // Shadow Tint: a tinted light (or one that was) plans again.
-    else if ((this.lightSource && maskService().shadowTintOf(this.lightSource)) || simpleState.tintLights?.has(`AmbientLight.${doc.id}`)) schedule();
+    else if ((this.lightSource && maskService().shadowTintOf(this.lightSource)) || simpleState.tintLights.has(`AmbientLight.${doc.id}`)) schedule();
     return out;
   }, path => console.error(`${MODULE_ID} | bounce | can't patch ${path}: not found`));
   host.on("canvasReady", () => schedule());
@@ -154,7 +153,7 @@ function init(host) {
   // Token lights: they move with their token (when the world's "Token lights bounce" is on).
   const tokenLit = t => { const l = t?.document?.light; return !!l && ((Number(l.dim) || 0) > 0 || (Number(l.bright) || 0) > 0); };
   const tokensOn = () => kindBounces("token");
-  const tokenTinted = t => !!maskService().shadowTintOf(t?.light ?? t?.lightSource ?? { object: t }) || simpleState.tintLights?.has(`Token.${t?.document?.id}`);
+  const tokenTinted = t => !!maskService().shadowTintOf(t?.light ?? t?.lightSource ?? { object: t }) || simpleState.tintLights.has(`Token.${t?.document?.id}`);
   host.onLightEvent("refreshToken", "bounce.tokens", (token, flags) => {
     if ((!tokensOn() || !tokenLit(token)) && !tokenTinted(token)) return;
     if (!flags || flags.refreshPosition || flags.refreshElevation || flags.refreshState) schedule();
@@ -179,7 +178,7 @@ function init(host) {
 function diagnose() {
   const report = {
     updateMs: throttle(),
-    simple: { areas: simpleState.areas?.length ?? null, grid: simpleState.grid ? [simpleState.grid.w, simpleState.grid.h] : null, doors: simpleState.doors ?? [], lifts: simpleState.entries.map(e => ({ light: e.light, lift: +e.lift.toFixed(3), share: +e.share.toFixed(3), squares: Math.round(e.squares) })), lastMs: +simpleState.ms.toFixed(1), timing: simpleState.timing ?? null, drawn: !!simpleState.mesh?.parent, seen: !!simpleState.see?.parent, walls: simpleState.wallStats ?? null }
+    simple: { areas: simpleState.areas?.length ?? null, grid: simpleState.grid ? [simpleState.grid.w, simpleState.grid.h] : null, doors: simpleState.doors, lifts: simpleState.entries.map(e => ({ light: e.light, lift: +e.lift.toFixed(3), share: +e.share.toFixed(3), squares: Math.round(e.squares) })), lastMs: +simpleState.ms.toFixed(1), timing: simpleState.timing, drawn: !!simpleState.mesh?.parent, seen: !!simpleState.see?.parent, walls: simpleState.wallStats }
   };
   // One line to copy (the object view collapses in the console).
   console.log(`${MODULE_ID} | bounce | diagnose ${JSON.stringify(report)}`);

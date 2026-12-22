@@ -37,7 +37,7 @@ export function softSpec(source) {
   const kindSpec = describeLight(source).softSpec;
   const spec = kindSpec ? { ...base, ...kindSpec(base, cfg) } : base;
   // A mask that follows the view takes its density from maxTexels.
-  return spec.followView ? fitToView({ ...spec, texel: quality().maskTexel ?? 1 }) : { ...spec, texel: zoomTexel(spec.rect) };
+  return spec.followView ? fitToView({ ...spec, texel: quality().maskTexel }) : { ...spec, texel: zoomTexel(spec.rect) };
 }
 
 /*
@@ -51,7 +51,7 @@ function zoomTexel(rect) {
 }
 
 function viewTexel(rect) {
-  const base = quality().maskTexel ?? 1, v = viewRect(VIEW_MARGIN);
+  const base = quality().maskTexel, v = viewRect(VIEW_MARGIN);
   if (!v) return base;
   const onScreen = Math.min(MAX_TEXEL, Math.max(MIN_TEXEL, base / v.zoom));
   return intersect(rect, v) ? onScreen : Math.max(base, onScreen);
@@ -145,11 +145,7 @@ export function bulbRadius(source) {
   return (source[KEY]?.spec ?? softSpec(source)).bulb;
 }
 
-/**
- * Largest mask side, from the client's quality setting (1024 / 2048 / 4096).
- * A mask never gets more than one texel per scene pixel. (Was a fixed 1024:
- * big lights, spotlights over a wide area especially, came out blocky.)
- */
+/** Largest mask side, texels: the quality's softMask. */
 function maskMaxTexels() {
   return quality().softMask;
 }

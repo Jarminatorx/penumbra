@@ -1,3 +1,4 @@
+import { SEE_GAIN } from "../../core/bounce-mesh.js";
 import { MODULE_ID } from "../../core/ids.js";
 import { errorOnce } from "../../core/report.js";
 import { active, simpleState } from "./state.js";
@@ -5,9 +6,9 @@ import { active, simpleState } from "./state.js";
 /**
  * Is this point lit by the bounce, for the game's rules (0.51.10)? Tokens standing in lifted shade are seen
  * (Foundry's light test, testInsideLight). Only lights with Dim light on count; the look doesn't depend on it.
- * Lit where the lift is enough to be seen (as the seeing mesh: 1/80 and up, half seen).
+ * Lit where the seeing mesh (core/bounce-mesh.js SIMPLE_SEE_FRAG) shows the point half seen or more.
  */
-export const SEEN_LIFT = 1 / 80;
+const SEEN_LIFT = 0.5 / SEE_GAIN;
 export function simpleLitAt(x, y) {
   const grid = simpleState.grid, ids = simpleState.ids;
   if (!grid || !ids || !simpleState.entries.length) return false;

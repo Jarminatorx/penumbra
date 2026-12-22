@@ -53,8 +53,9 @@ import { FLAGS } from "../../../core/flag-schema.js";
 import { defineFeature } from "../../../host/feature.js";
 import { flagChanged, flagData, flagField, ownFlags, readFlag } from "../../../host/flags.js";
 import { MODULE_ID } from "../../../core/ids.js";
+import { errorOnce } from "../../../core/report.js";
 import { pxPerUnit } from "../../../host/canvas.js";
-import { lightKind, sourceRadius, numberedName, pairedNumber, renamedFor, visualized, stashRadius, restoreRadius } from "../../../host/lights.js";
+import { lightKind, sourceRadius, pairedNumber, renamedFor, visualized, stashRadius, restoreRadius } from "../../../host/lights.js";
 import { makeLogger } from "../../../host/log.js";
 import { quality } from "../../../host/quality.js";
 import { debugOn } from "../../../host/settings.js";
@@ -258,12 +259,6 @@ function layerShaders(src) {
   return out;
 }
 
-/**
- * Push the beam's 3D description into shaders. Called whenever Foundry
- * refreshes a layer's uniforms and whenever a mesh is created, as well as after
- * initialize: shaders can be built after initialize (when the meshes are first
- * drawn), and they start with the spot effect switched off.
- */
 function spotUniformValues(src) {
   const spot = kindState(src.object, "spot");
   const g = spot?.geom;
@@ -296,6 +291,12 @@ function spotUniformValues(src) {
   };
 }
 
+/**
+ * Push the beam's 3D description into shaders. Called whenever Foundry
+ * refreshes a layer's uniforms and whenever a mesh is created, as well as after
+ * initialize: shaders can be built after initialize (when the meshes are first
+ * drawn), and they start with the spot effect switched off.
+ */
 function applySpotUniforms(src, shaders = layerShaders(src)) {
   const values = spotUniformValues(src);
   const beam = Object.fromEntries(Object.entries(values).filter(([k]) => k.startsWith("spot")));
@@ -331,6 +332,14 @@ function shaderState(src) {
 /*  Light source                                */
 /* -------------------------------------------- */
 
+function clippedToPool(source, flat, geom) {
+  const pts = [];
+  for (let i = 0; i < flat.length; i += 2) pts.push([flat[i], flat[i + 1]]);
+  const out = clipConvex(pts, geom.outerPts);
+  // Pool entirely in shadow: keep a sub-pixel sliver so the mesh stays valid.
+  return out.length >= 3 ? out.flat() : [source.x, source.y, source.x + 0.5, source.y, source.x, source.y + 0.5];
+}
+
 /** Clip the swept shape to the pool. */
 function clipToPool(source) {
   const spot = kindState(source.object, "spot");
@@ -338,17 +347,13 @@ function clipToPool(source) {
   try {
     const t0 = performance.now();
     const flat = source.shape.points;
-    const swept = [];
-    for (let i = 0; i < flat.length; i += 2) swept.push([flat[i], flat[i + 1]]);
-    let pts = clipConvex(swept, spot.geom.outerPts);
-    // Pool entirely in shadow: keep a sub-pixel sliver so the mesh stays valid.
-    if (pts.length < 3) pts = [[source.x, source.y], [source.x + 0.5, source.y], [source.x, source.y + 0.5]];
-    replaceShapePoints(source.shape, pts.flat());
+    const clipped = clippedToPool(source, flat, spot.geom);
+    replaceShapePoints(source.shape, clipped);
     if (debug) {
       const k = pxPerUnit(), g = spot.geom;
       log(`reshape light=${source.object?.id}${source.object?.isPreview ? "(preview)" : ""}`
         + ` height=${(g.frame.h / k).toFixed(1)} tilt=${(g.frame.tilt * 180 / Math.PI).toFixed(1)}`
-        + ` pool=${(g.length / k).toFixed(1)}x${(g.width / k).toFixed(1)} swept=${swept.length} points=${pts.length}`
+        + ` pool=${(g.length / k).toFixed(1)}x${(g.width / k).toFixed(1)} swept=${flat.length / 2} points=${clipped.length / 2}`
         + ` shader=${shaderState(source)} ms=${(performance.now() - t0).toFixed(1)}`);
     }
   } catch (err) {
@@ -408,11 +413,7 @@ const SPOT_KIND = {
   /** Soft Shadows: lit area and detection stop at the pool too. */
   clipShape(source, flat) {
     const g = kindState(source.object, "spot")?.geom;
-    if (!g) return flat;
-    const pts = [];
-    for (let i = 0; i < flat.length; i += 2) pts.push([flat[i], flat[i + 1]]);
-    const out = clipConvex(pts, g.outerPts);
-    return out.length >= 3 ? out.flat() : [source.x, source.y, source.x + 0.5, source.y, source.x, source.y + 0.5];
+    return g ? clippedToPool(source, flat, g) : flat;
   },
 
   /**
@@ -509,11 +510,11 @@ function sourcesFor(targetId) {
 }
 
 /*
- * Re-aim queue: at most one pass per canvas ticker frame.
+ * Re-aim queue: at most one pass per frame (host/schedule.js).
  *
  * `now`: re-aim at once. Used from refresh hooks (a dragged target, a moving
  * token), which run while the canvas applies its render flags, before
- * perception and the render. Queued for the ticker instead, the re-aim ran
+ * perception and the render. Queued for the next frame instead, the re-aim ran
  * after perception had been applied for that frame: the light's source was
  * rebuilt but lighting refreshed a frame later, every frame of the drag, so
  * the pool flickered and its shadows jumped.
@@ -541,7 +542,7 @@ function flushReaim() {
 }
 
 /*
- * Sweeping spotlights: one ticker callback while any exists, re-aiming them at
+ * Sweeping spotlights: work in every frame while any exists, re-aiming them at
  * the Quality setting's motion pace (every frame at Highest).
  */
 const sweep = { frames: null, last: 0 };
@@ -629,7 +630,6 @@ function installHooks() {
     if (!isSpotPart(doc)) return;
     peelAmbientLight(light);
     if (light.isPreview && isTarget(doc) && (flags?.refreshPosition || flags?.refreshElevation || flags?.refreshState)) {
-      draggingTargets.add(doc.id);
       const p = { x: doc.x, y: doc.y, elevation: Number(doc.elevation) || 0 };
       const was = livePos.get(doc.id);
       // Refreshes come for other reasons too (hover, state): re-aim only on a move.
@@ -642,7 +642,6 @@ function installHooks() {
   });
 
   onLightEvent("destroyAmbientLight", "spot.dragEnd", light => {
-    if (light.isPreview) draggingTargets.delete(light.document?.id);
     if (light.isPreview && livePos.has(light.document?.id)) {
       livePos.delete(light.document.id);
       reaimFor(light.document.id);
@@ -684,7 +683,7 @@ function installHooks() {
   onLightEvent("deleteAmbientLight", "spot.sweeps", () => updateSweeps());
   // Foundry fires canvasTearDown only for a canvas that was ready: after a failed draw the disposer never ran, so the reset is repeated here.
   Hooks.on("canvasReady", () => { livePos.clear(); scheduleOverlay(); updateSweeps(); });
-  onTearDown("spot.aim", () => { livePos.clear(); draggingTargets.clear(); clearOverlay(); stopSweeps(); });
+  onTearDown("spot.aim", () => { livePos.clear(); clearOverlay(); stopSweeps(); });
   // A linked target moved with its token (follow.js moves its document locally): re-aim its spotlights at once.
   Hooks.on("penumbraFollowMoved", doc => {
     if (!isTarget(doc)) return;
@@ -822,7 +821,7 @@ async function createLights(scene, docs) {
       level ? docs.map(d => ({ ...d, levels: [level] })) : docs, { keepId: true });
   } catch (err) {
     if (!level) throw err;
-    log(`create with levels failed (${err.message}); retrying without`);
+    errorOnce("spot.create-levels", "creating lights on the viewed level failed; created without levels", err);
     return scene.createEmbeddedDocuments("AmbientLight", docs, { keepId: true });
   }
 }
@@ -1051,9 +1050,6 @@ function drawOverlay() {
   canvas.interface.addChild(root);
   overlay.container = root;
 }
-
-/** Targets being dragged by hand right now (a token's moves don't pull them meanwhile). */
-const draggingTargets = new Set();
 
 /* -------------------------------------------- */
 /*  API                                         */

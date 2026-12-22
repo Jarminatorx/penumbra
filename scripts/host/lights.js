@@ -80,15 +80,19 @@ export function lightLabels() {
   };
 }
 
+function namesTaken(scene) {
+  const lights = scene?.lights;
+  const all = lights?.contents ?? (typeof lights?.[Symbol.iterator] === "function" ? [...lights] : []);
+  return all.map(l => l?.name);
+}
+
 /**
  * A new light's name the way core numbers them: "<label> (n)", n = the
  * number of lights in the scene + 1, raised past any name already taken.
  * `extra`: names about to be created alongside (so two new lights differ).
  */
 export function numberedName(scene, label, extra = []) {
-  const lights = scene?.lights;
-  const all = lights?.contents ?? (typeof lights?.[Symbol.iterator] === "function" ? [...lights] : []);
-  const taken = new Set(all.map(l => l?.name).concat(extra));
+  const taken = new Set([...namesTaken(scene), ...extra]);
   let n = (scene?.lights?.size ?? 0) + 1 + extra.length;
   while (taken.has(`${label} (${n})`)) n++;
   return `${label} (${n})`;
@@ -99,9 +103,7 @@ export function numberedName(scene, label, extra = []) {
  * and "Spotlight target (12)"), starting at `prefer` (else after the scene's lights).
  */
 export function pairedNumber(scene, labels, prefer = null) {
-  const lights = scene?.lights;
-  const all = lights?.contents ?? (typeof lights?.[Symbol.iterator] === "function" ? [...lights] : []);
-  const taken = new Set(all.map(l => l?.name));
+  const taken = new Set(namesTaken(scene));
   let n = Number.isFinite(prefer) && prefer > 0 ? prefer : (scene?.lights?.size ?? 0) + 1;
   while (labels.some(l => taken.has(`${l} (${n})`))) n++;
   return n;

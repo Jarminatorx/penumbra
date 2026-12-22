@@ -2,6 +2,7 @@ import * as geo from "../../core/bounce-geometry.js";
 import { SIMPLE, REACH, areaCells, doorGlows, doorOpenness, litCells, nearness, planByCells, simpleAreas, simpleGrid, simpleLift, strengthCurve, withinMap } from "../../core/bounce-simple.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { MODULE_ID } from "../../core/ids.js";
+import { errorOnce } from "../../core/report.js";
 import { HEIGHT_EPS, spanCover } from "../../core/span-cover.js";
 import { kindInForce, sourceRadius } from "../../host/lights.js";
 import { describeLight } from "../../light/descriptor.js";
@@ -16,6 +17,7 @@ import { log, simpleState } from "./state.js";
 /** Plan every bouncing light's lifts (and door glows); they ease to their new values (simpleTick). */
 export function rebuildSimple() {
   const Clipper = globalThis.ClipperLib;
+  if (!Clipper) errorOnce("bounce.clipper", "ClipperLib is missing; Bounce and Shadow Tint light nothing", new Error("globalThis.ClipperLib is undefined"));
   const list = Clipper ? emitters() : [];
   const tinted = Clipper ? tintEmitters() : [];
   const t0 = performance.now();

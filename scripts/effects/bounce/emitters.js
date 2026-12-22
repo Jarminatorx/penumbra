@@ -105,7 +105,7 @@ export function directionalLit(e, { stale = false } = {}) {
   let h = 0;
   for (const s of segs) h = (h * 31 + s.ax * 7 + s.ay * 13 + s.bx * 17 + s.by * 19 + (Number.isFinite(s.bottom) ? s.bottom : -1) * 23 + (Number.isFinite(s.top) ? s.top : -2) * 29) % 1e9;
   const key = `${dir.toLight}|${altitude}|${floorElev}|${segs.length}|${h}`;
-  const hit = dirLitCache.get(e.key ?? e.source?.sourceId);
+  const hit = dirLitCache.get(e.key);
   if (hit?.key === key) return hit.polys;
   // Walls still moving (0.51.9): the last one meanwhile (with thousands of walls this takes a fifth of a
   // second), worked out again once they settle, as long as the light itself hasn't turned.
@@ -117,7 +117,7 @@ export function directionalLit(e, { stale = false } = {}) {
       .filter(p => p?.length >= 6);
   } catch (err) { console.warn(`${MODULE_ID} | bounce | directional lit area failed`, err); polys = null; }
   if (dirLitCache.size > 16) dirLitCache.clear();
-  dirLitCache.set(e.key ?? e.source?.sourceId, { key, polys, dir: `${dir.toLight}|${altitude}`, ms: performance.now() - tLit });
+  dirLitCache.set(e.key, { key, polys, dir: `${dir.toLight}|${altitude}`, ms: performance.now() - tLit });
   return polys;
 }
 

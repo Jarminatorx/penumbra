@@ -188,6 +188,7 @@ export function lightReaderTests(mode = "on") {
     }
     _isLightSourceDisabled() { return !!this.document.hidden; }
     _getTooltipText() { return ""; }
+    _refreshField() {}
     control() {}
   }
   class EffectsCanvasGroup { testInsideLight() { return false; } }
@@ -195,7 +196,7 @@ export function lightReaderTests(mode = "on") {
   const hasProperty = (o, path) => path.split(".").reduce((a, k) => (a && typeof a === "object" && k in a ? a[k] : undefined), o) !== undefined;
   globalThis.foundry = {
     utils: { hasProperty, randomID: () => "id" },
-    canvas: { placeables: { AmbientLight }, sources: { PointLightSource }, groups: { EffectsCanvasGroup, CanvasVisibility: class { refreshVisibility() {} } }, layers: {} }
+    canvas: { placeables: { AmbientLight }, sources: { PointLightSource }, groups: { EffectsCanvasGroup, CanvasVisibility: class { refreshVisibility() {} refresh() {} } }, layers: {} }
   };
 
   const docs = new Map();

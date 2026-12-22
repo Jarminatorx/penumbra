@@ -31,10 +31,10 @@ import { registerPatch } from "../host/shader-patch.js";
 export const GOBO_UNIFORMS = () => ({
   pnGoboOn: 0, pnGobo: globalThis.PIXI?.Texture?.WHITE ?? null, pnGoboA: new Float32Array([1, 0, 0, 1]), pnGoboB: new Float32Array([0, 0]), pnGoboTile: 0,
   pnGoboFx: new Float32Array([0, 1]),   // blur (0-1), brightness (0-4)
-  pnGoboMode: 0, pnGoboPolar: new Float32Array([8, 0]), pnGoboMove: new Float32Array([0, 0]), pnGoboMean: new Float32Array([1, 1, 1]),
-  // 0.39: a softer copy towards the light's edge (mixed in by distance), and a brightness lift near the light.
-  pnGoboFar: globalThis.PIXI?.Texture?.WHITE ?? null, pnGoboFarOn: 0, pnGoboNear: 0, pnGoboFarK: 0, pnGoboBulb: new Float32Array([0, 0]),
-  // 0.50.13: how much of the gobo is held back in this layer (the background layer: by the light's Brightness, shared.js filterLevel)
+  pnGoboMode: 0, pnGoboPolar: new Float32Array([8, 0]), pnGoboMove: new Float32Array([0, 0]),
+  // 0.39: a brightness lift near the light. 0.53.0: the bulb's blur.
+  pnGoboNear: 0, pnGoboBulb: new Float32Array([0, 0]),
+  // 0.50.13: how much of the gobo is held back in this layer (the background layer: by the light's Brightness, host/brightness.js filterLevel)
   pnGoboCut: 0,
   // 0.50.25 (kit fx.js): the warp (Swirl, Ripple) per pixel; Omni's Pulse and Swirl (pulse scale, twist, reach).
   pnGoboFxA: new Float32Array([0, 0.8, 0, 1]), pnGoboFxB: new Float32Array([0, 1, 0, -1]), pnGoboFxC: new Float32Array([0.5, 0.5, 1, 1]), pnGoboFxTile: 0,
@@ -114,11 +114,7 @@ uniform vec2 pnGoboCoreZ;  // 0.50.30: Omni's core zoom with Drift (phase 0-1, o
 uniform float pnGoboMode;  // 0 through a frame, 1 round the light (Omni)
 uniform vec2 pnGoboPolar;  // Omni: copies round, perspective k (the light's reach / its height: edges stretched)
 uniform vec2 pnGoboMove;   // Omni: spin (turns of one copy), drift (image heights)
-uniform vec3 pnGoboMean;   // Omni: the image's mean colour (kept for readers; the core shows the image laid flat since 0.38)
-uniform sampler2D pnGoboFar;  // 0.39: the image blurred more, for the light's edge (a lamp's or spotlight's bulb)
-uniform float pnGoboFarOn;
 uniform vec2 pnGoboBulb;     // 0.53.0: the bulb's blur at the light's edge (image widths; 0: none), the sharp core (0-1 of the radius)
-uniform float pnGoboFarK;     // 0.50.34: the light's radius ÷ its height: how the blurred image comes in (gobo.js lampMix)
 uniform float pnGoboNear;     // 0.39: brightness lift at the light (× 1 + this), fading out by half its radius
 uniform float pnGoboCut;      // 0.50.13: the gobo shows × (1 − this) here (0; the background layer: by the light's Brightness; unset = 0 = as before)
 uniform vec3 pnGoboOmni;      // 0.50.25: Omni's Pulse scale, Swirl twist (radians at the bulb), Swirl reach (share of the radius)
@@ -175,8 +171,7 @@ vec3 pnGoboColour(vec2 g) {
 // Shadows), so what a shadow lets through stays plain light. One texture read: Blur, Saturation and
 // Contrast are baked into the image (gobo.js). Brightness acts on the image (up to 1 it scales it; past 1
 // it washes towards white, all white at 4), then Strength mixes it in (0: no gobo at all).
-// The image at g, d (0-1) of the light's radius from it: sharper near the light, the softer copy towards its edge
-// (0.39, as a shadow's penumbra widens with distance).
+// The image at g, d (0-1) of the light's radius from it.
 vec3 pnGoboTap(vec2 g, vec2 gd, float d) {
 #ifdef PN_GOBO_BULB
   // 0.53.0: sharp out to the core, then blurred by the bulb towards the light's edge (gobo.js lampBlurAt).
@@ -185,14 +180,7 @@ vec3 pnGoboTap(vec2 g, vec2 gd, float d) {
     if (t > 0.0) return pnGoboReadBlur(pnGobo, g, gd, min(0.5, pnGoboBulb.x * t));
   }
 #endif
-  vec3 c = pnGoboRead(pnGobo, g, gd);
-  if (pnGoboFarOn > 0.5) {
-    // 0.50.34: as a bulb's penumbra widens with how much further the light travels than straight down (gobo.js lampMix).
-    float x = clamp(d, 0.0, 1.0), k = pnGoboFarK;
-    float t = k > 1e-3 ? (sqrt(1.0 + k * k * x * x) - 1.0) / (sqrt(1.0 + k * k) - 1.0) : x * x;
-    c = mix(c, pnGoboRead(pnGoboFar, g, gd), t);
-  }
-  return c;
+  return pnGoboRead(pnGobo, g, gd);
 }
 // Omni's core (0.38) at uv, d of the radius out: the image laid flat on the bulb, turned as the copies (Spin) and by
 // Swirl's twist there (extra: Swirl speed's turn), rippled, and zoomed out with Drift (0.50.30: two zooms crossfaded,
@@ -326,9 +314,7 @@ export function setGoboUniforms(u, v) {
   if (!u || !("pnGoboOn" in u)) return;
   u.pnGoboOn = v.pnGoboOn ?? 0;
   if (v.pnGobo) u.pnGobo = v.pnGobo;
-  if ("pnGoboFarOn" in u) { u.pnGoboFarOn = v.pnGoboFar ? (v.pnGoboFarOn ?? 1) : 0; if (v.pnGoboFar) u.pnGoboFar = v.pnGoboFar; }
   if ("pnGoboNear" in u) u.pnGoboNear = v.pnGoboNear ?? 0;
-  if ("pnGoboFarK" in u) u.pnGoboFarK = v.pnGoboFarK ?? 0;
   u.pnGoboTile = v.pnGoboTile ?? 0;
   if ("pnGoboMode" in u) u.pnGoboMode = v.pnGoboMode ?? 0;
   const vec = (k, d) => {
@@ -337,7 +323,7 @@ export function setGoboUniforms(u, v) {
     if (!val) return;
     if (u[k] instanceof Float32Array && u[k].length === val.length) u[k].set(val); else u[k] = new Float32Array(val);
   };
-  vec("pnGoboFx", [0, 1]); vec("pnGoboPolar", [8, 0]); vec("pnGoboMove", [0, 0]); vec("pnGoboMean", [1, 1, 1]);
+  vec("pnGoboFx", [0, 1]); vec("pnGoboPolar", [8, 0]); vec("pnGoboMove", [0, 0]);
   vec("pnGoboA", null); vec("pnGoboB", null);
   vec("pnGoboFxA", [0, 0.8, 0, 1]); vec("pnGoboFxB", [0, 1, 0, -1]); vec("pnGoboFxC", [0.5, 0.5, 1, 1]); vec("pnGoboOmni", [1, 0, 0.8]);
   vec("pnGoboFxD", [0, 0, 0, 0]); vec("pnGoboFlow", [0, 0, 0, 0]); vec("pnGoboP", [0, 0, 0]); vec("pnGoboCoreZ", [0, 0]); vec("pnGoboBulb", [0, 0]);

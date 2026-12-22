@@ -23,6 +23,7 @@
  * Changes nobody saved are gone on reload: they're for the moment.
  */
 import { MODULE_ID } from "../core/ids.js";
+import { errorOnce } from "../core/report.js";
 import { defineFeature } from "../host/feature.js";
 import { flatChange } from "../host/light-events.js";
 
@@ -31,7 +32,7 @@ const CHANNEL = `module.${MODULE_ID}`;
 
 /** Per light (scene id + light id): { before: flat key → value before live changes, timer } */
 const state = new Map();
-const outbox = new Map();   // key → { scene, id, changes (flat), clear, timer, last }
+const outbox = new Map();   // key → { scene, id, changes (flat), clear, timer }
 
 const flat = o => foundry.utils.flattenObject(o ?? {});
 const keyOf = (scene, id) => `${scene}.${id}`;
@@ -53,7 +54,7 @@ function rebuild(doc) {
 }
 
 /** Apply live changes (flat keys) to this client's copy of a light. */
-export function applyLocal(doc, changes) {
+function applyLocal(doc, changes) {
   if (!doc || !changes) return;
   const k = keyOf(doc.parent?.id, doc.id);
   const st = state.get(k) ?? { before: {} };
@@ -65,7 +66,7 @@ export function applyLocal(doc, changes) {
 }
 
 /** Put a light's pre-live values back on this client. */
-export function clearLocal(doc) {
+function clearLocal(doc) {
   if (!doc) return;
   const k = keyOf(doc.parent?.id, doc.id);
   const st = state.get(k);
@@ -80,8 +81,7 @@ function send(k) {
   const o = outbox.get(k);
   if (!o) return;
   outbox.delete(k);
-  o.last = Date.now();
-  lastSent.set(k, o.last);
+  lastSent.set(k, Date.now());
   try { game.socket.emit(CHANNEL, { type: "live", scene: o.scene, id: o.id, changes: o.changes, clear: o.clear, from: game.user.id }); }
   catch (err) { console.error(`${MODULE_ID} | live | couldn't send`, err); }
 }
@@ -145,7 +145,13 @@ function onMessage(msg, userId) {
 }
 
 function init(host) {
-  host.once("ready", () => game.socket?.on(CHANNEL, onMessage));
+  host.once("ready", () => {
+    if (!game.socket) {
+      errorOnce("live.socket", "no socket at ready; live changes from the GM don't reach this client", new Error("game.socket is missing"));
+      return;
+    }
+    game.socket.on(CHANNEL, onMessage);
+  });
   // A real save makes the saved fields the light's own: don't restore them later.
   host.onLightEvent("updateAmbientLight", "live.saved", (doc, changes) => {
     const st = state.get(keyOf(doc.parent?.id, doc.id));

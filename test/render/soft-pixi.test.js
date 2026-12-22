@@ -96,7 +96,7 @@ class EffectsCanvasGroup {
   testInsideLight(p) { return [...this.lightSources.values()].some(s => s.shape.contains(p.x, p.y)); }
 }
 class AmbientLight { constructor() { this.field = { cleared: 0, clear() { this.cleared++; } }; } _refreshField() { this.fieldPoints = this.lightSource?.shape?.points?.length; } }
-window.foundry = { canvas: { sources: { PointLightSource }, groups: { EffectsCanvasGroup }, placeables: { AmbientLight } }, utils: { hasProperty: () => false } };
+window.foundry = { canvas: { sources: { PointLightSource }, groups: { EffectsCanvasGroup, CanvasVisibility: class { refreshVisibility() {} refresh() {} } }, placeables: { AmbientLight } }, utils: { hasProperty: () => false } };
 const app = new PIXI.Application({ width: 64, height: 64, antialias: false });
 window.canvas = {
   app, ready: true, dimensions: { size: 100, distance: 5, rect: new PIXI.Rectangle(-600, -600, 1200, 1400) }, interface: new PIXI.Container(),

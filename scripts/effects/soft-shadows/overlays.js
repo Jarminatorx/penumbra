@@ -1,10 +1,11 @@
 import { MODULE_ID } from "../../core/ids.js";
+import { errorOnce } from "../../core/report.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { readFlag } from "../../host/flags.js";
 import { nextFrame } from "../../host/schedule.js";
 import { kindInForce, emits, sourceRadius, visualized } from "../../host/lights.js";
 import { setting, lightConfig } from "./config.js";
-import { KEY, active, debug, logOnce } from "./state.js";
+import { KEY, active, debug } from "./state.js";
 
 /* -------------------------------------------- */
 /*  Bulb ring: a dotted circle at a point light's bulb size                     */
@@ -17,14 +18,14 @@ let ringFrame = 0;
  * A directional light's ring (0.38): its angular size shown as the soft edge of a shadow this many squares behind
  * a wall (ring diameter = 2 × squares × tan(angular radius)). 1° is 0.35 squares across, 10° 3.5.
  */
-export const DIRECTIONAL_RING_SQUARES = 10;
+const DIRECTIONAL_RING_SQUARES = 10;
 
 /**
  * A light's bulb ring radius in px (0: no soft shadows, or a spotlight's target). Point lights and spotlights:
  * their bulb (a point light's capped at 0.95 of its radius, as its shadows are); directional lights: see
  * DIRECTIONAL_RING_SQUARES. A drag copy counts too (its ring follows the drag).
  */
-export function bulbRadiusOf(light) {
+function bulbRadiusOf(light) {
   const doc = light?.document;
   if (!active || !doc) return 0;
   const kind = kindInForce(doc);
@@ -41,7 +42,7 @@ export function bulbRadiusOf(light) {
 }
 
 /** How strongly a light's ring shows: full while it's selected or dragged, else this. */
-export const RING_UNSELECTED = 0.3;
+const RING_UNSELECTED = 0.3;
 
 /**
  * The lights whose rings are drawn, with where and how strongly: each saved light, except that a light being
@@ -156,7 +157,7 @@ export function patchFieldOutline(host) {
     // Only on selected lights (0.49.2; core draws every light's outline on the Lighting layer), and on a drag copy.
     if (!this.controlled && !this.isPreview) this.field?.clear?.();
     return out;
-  }, path => logOnce(`nopath-${path}`, `${path} not found; not wrapped`));
+  }, path => errorOnce("soft.wrap.outline", `${path} not found; a soft light's outline shows its whole circle`, new Error(path)));
   // Selecting or releasing a light draws its outline again.
   host.onLightEvent("controlAmbientLight", "softShadows.outline", light => light.renderFlags.set({ refreshField: true }));
 }

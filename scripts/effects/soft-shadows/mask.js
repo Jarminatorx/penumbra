@@ -10,9 +10,9 @@ import { frameBudget, later } from "../../host/schedule.js";
 import { shouldSoften } from "./config.js";
 import { applyMaskUniforms, setEnabled } from "./mask-shader.js";
 import { softSpec, texelStale, viewStale } from "./spec.js";
-import { KEY, debug, log, logOnce, perf, recordTiming } from "./state.js";
+import { KEY, debug, lightState, log, perf, recordTiming } from "./state.js";
 import {
-  lightEdges, edgesToSegments, wallReport, edgeKey, segmentSignature, getWallCache, roomCacheFor, makeMesh, acquireDynCache, releaseDynCache
+  lightEdges, edgesToSegments, edgeKey, segmentSignature, getWallCache, roomCacheFor, makeMesh, acquireDynCache, releaseDynCache
 } from "./walls.js";
 
 let viewTimer = null;
@@ -60,11 +60,11 @@ const getEmptyStage = () => (emptyStage ??= new PIXI.Container());
 
 export function updateMask(source) {
   if (!shouldSoften(source)) { setEnabled(source, false); return; }
-  const st = (source[KEY] ??= {});
+  const st = lightState(source);
   const spec = st.spec ?? (st.spec = softSpec(source));
   const heights = spec.heights;
   const { from, edges, low } = lightEdges(source, heights, spec);
-  if (from === "none") { logOnce("edges", "no edges for this light; left hard-edged"); setEnabled(source, false); return; }
+  if (from === "none") { errorOnce("soft.edges", "a light has no walls to read; it keeps hard shadows", new Error(`no edges for light ${source.sourceId}`)); setEnabled(source, false); return; }
 
   const t0 = performance.now();
   // Static walls: the cached graph while this light's static edges (and their heights) stay the same.
@@ -111,7 +111,7 @@ export function updateMask(source) {
   // same square vUvs spans), grown to a rect on a stable texel grid (see
   // stableMaskRect: a spotlight's pool moving with its target used to shift
   // and rescale the texels every frame, so its shadows shimmered and jumped).
-  // About one texel per scene pixel, capped.
+  // Its texel is spec.texel (the quality's, by the zoom and the mask budget), its side capped at spec.maxTexels.
   const fitted = stableMaskRect(spec.rect, spec.maxTexels, st.texelSize, spec.texel);
   st.texelSize = fitted.size;
   const maskRect = fitted.rect;
@@ -192,7 +192,6 @@ export function updateMask(source) {
 
   const k = pxPerUnit();
   st.heights = { ...heights, low, finite: [...segments, ...dynSegments].filter(sg => Number.isFinite(sg.topA) || Number.isFinite(sg.botA)).length, dynamic: dynSegments.length };
-  st.wallReport = debug || st.wantReport ? wallReport(source, edges, heights, spec) : null;
   const lightZ = heights.z != null ? heights.z * k : 1e30, floorPx = heights.floor * k;
   st.maskParts = {
     light: { x, y, r: bulb, range, dir: farDir, z: lightZ, floor: floorPx },
@@ -214,7 +213,7 @@ export function updateMask(source) {
   // In v14 the layer shaders may not exist yet (built when meshes are drawn);
   // the _drawMesh wrapper hands them the mask then.
   const patched = setEnabled(source, true).replace(/^0\/0$/, "pending");
-  if (!st.wantReport) recordTiming(source, st, performance.now() - t0);
+  recordTiming(st, performance.now() - t0);
   emit(listeners.updated, source);
   if (debug) {
     log(`mask light=${source.sourceId} x=${x.toFixed(0)} y=${y.toFixed(0)} range=${range.toFixed(0)} bulb=${bulb.toFixed(1)}`
@@ -304,8 +303,8 @@ function drawMask(renderer, source) {
     if (st.baseKey !== job.baseKey) {
       drawStatic(renderer, st.baseRt, job);
       st.baseKey = job.baseKey;
-      perf.baseDraws = (perf.baseDraws ?? 0) + 1;
-    } else perf.baseCopies = (perf.baseCopies ?? 0) + 1;
+      perf.baseDraws++;
+    } else perf.baseCopies++;
     const copy = (st.baseSprite ??= new PIXI.Sprite());
     copy.texture = st.baseRt;
     copy.blendMode = PIXI.BLEND_MODES.NONE ?? PIXI.BLEND_MODES.NORMAL;
@@ -324,11 +323,10 @@ function drawMask(renderer, source) {
     u.uCFace = job.dyn.loc.face;
     u.uLightZ = job.lightZ;
     u.uFloor = job.floor;
-    u.uMaxSteps = quality().finiteSteps ?? FINITE_STEPS;
+    u.uMaxSteps = quality().finiteSteps;
     renderer.render(dw, { renderTexture: st.rt, clear: false });
   }
   st.drawnKey = job.key;
-  st.drawnAt = performance.now();
   if (job.uvRect && (!st.uvRect || st.uvRect.some((v, i) => v !== job.uvRect[i]))) { st.uvRect = job.uvRect; applyMaskUniforms(source); }
   emit(listeners.drawn, source, { texture: st.rt, rect: job.rect });
   perf.draws++;
@@ -365,7 +363,7 @@ function drawStatic(renderer, target, job) {
     u.uCFace = job.loc.face;
     u.uLightZ = job.lightZ;
     u.uFloor = job.floor;
-    u.uMaxSteps = quality().finiteSteps ?? FINITE_STEPS;
+    u.uMaxSteps = quality().finiteSteps;
     renderer.render(wedge, { renderTexture: target, clear: false });
   }
 }

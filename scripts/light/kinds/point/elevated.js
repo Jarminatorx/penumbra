@@ -25,7 +25,7 @@ import { defineFeature } from "../../../host/feature.js";
 import { floorElevation } from "../../../host/heights.js";
 
 /** How far an elevated light's Attenuation moves towards 1 as it rises (its edges dimmer, loosely as a lamp's). */
-export const ELEVATED_FALLOFF = 0.6;
+const ELEVATED_FALLOFF = 0.6;
 
 /** A light's floor radii from its sphere radii and its height above the floor. */
 export function floorRadii({ dim = 0, bright = 0 }, h) {

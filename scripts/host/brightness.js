@@ -8,7 +8,7 @@ export function lightBlend() {
 
 /**
  * A light's level (0.50.32), from its Brightness (Luminosity) v and Lighting Multiplier (general.brightnessAt = L):
- * how much light it gives, where 1 shows the map at its own colours and above 1 overexposes it (exposure.js).
+ * how much light it gives, where 1 shows the map at its own colours and above 1 overexposes it (effects/exposure.js).
  * Up to 0.5 as before: v^p, with 0.5 giving L (L 1: core's 2v). Above 0.5 one stop (×2) per 0.25 of Brightness:
  * L × 4^(2v − 1), so Brightness 1 gives 4 × L (Multiplier 0.5: 2, twice the map's colours; 0.25: the map itself).
  */
@@ -27,7 +27,7 @@ export function lightLevel(v) {
 /**
  * A light's brightness on the curve (0.50; 0.50.32 from lightLevel): the share of its light above the darkness it
  * shows, × this. Core gives min(1, 2v); this makes it min(1, lightLevel(v)). Never past 1 (what's past full is
- * Penumbra's overexposure, exposure.js).
+ * Penumbra's overexposure, effects/exposure.js).
  */
 export function brightnessScale(v) {
   v = Number(v);
@@ -75,10 +75,9 @@ export function luminosityOf(source) {
   return v ?? 0.5;
 }
 
-/** Write pnGoboCut into a source's layer shaders (or just `shaders`): the background's by its Brightness (1 − level), others 0. */
+/** Write pnGoboCut into a source's layer shaders (or just `shaders`): 1 for the background's, 0 for the others. */
 export function applyFilterLevel(src, shaders) {
   if (!src) return;
-  const level = filterLevel(luminosityOf(src));
   const list = shaders ?? Object.values(src.layers ?? {}).map(l => l?.shader ?? l?.mesh?.shader);
   for (const sh of list) {
     const u = sh?.uniforms;
@@ -86,8 +85,7 @@ export function applyFilterLevel(src, shaders) {
     // 0.50.31: the background layer never takes the gobo (it painted the image over the scene, other lights
     // included: dark parts of the image darkened them, its colours laid on top). The light's own layers carry it,
     // so a gobo is light: it blends with other lights (Lights add up, Lighting Multiplier) and its dark parts only
-    // take away this light. `level` kept for readers (api.filterLevel).
-    void level;
+    // take away this light.
     u.pnGoboCut = isBackgroundShader(src, sh) ? 1 : 0;
   }
 }

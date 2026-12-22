@@ -29,8 +29,9 @@
  * - A light disc that crosses a wall would leak through it, so for each
  *   segment R is capped at the light's distance to that segment.
  *
- * Coordinates are canvas pixels, y down. Heights (finite shadows) are not
- * modelled yet; see NOTES.md "Finite shadows" for where they slot in.
+ * Coordinates are canvas pixels, y down. Heights (a wall's top and bottom, the
+ * light's own) are elevations in px; a wall lower than the bulb casts a finite
+ * shadow (segmentOcclusion).
  */
 
 /* -------------------------------------------- */
@@ -39,7 +40,13 @@
 
 const cross = (ax, ay, bx, by) => ax * by - ay * bx;
 
-/** Distance from (px, py) to the segment a–b. */
+export const MIN_TEXEL = 0.25;
+
+/** The factor every mask's texel grows by so that masks wanting `wanted` bytes fit `budget` bytes. 1 while they fit. */
+export function texelFactor(wanted, budget) {
+  return wanted > budget ? Math.sqrt(wanted / budget) : 1;
+}
+
 /**
  * A mask rect that stays put while the area it must cover moves or changes
  * size a little (a spotlight's pool as its target is dragged, a light being
@@ -53,16 +60,8 @@ const cross = (ax, ay, bx, by) => ax * by - ay * bx;
  * @param {number} maxTexels  largest texture side
  * @param {number} [prevSize]  last texel size (kept while it still fits)
  * @param {number} [minSize]  smallest texel size, px (2: half resolution, Quality 1–3)
- * @param {number} [prevSize] texel size used last time
  * @returns {{ rect: number[], size: number, tw: number, th: number }}
  */
-export const MIN_TEXEL = 0.25;
-
-/** The factor every mask's texel grows by so that masks wanting `wanted` bytes fit `budget` bytes. 1 while they fit. */
-export function texelFactor(wanted, budget) {
-  return wanted > budget ? Math.sqrt(wanted / budget) : 1;
-}
-
 export function stableMaskRect(want, maxTexels, prevSize, minSize = 1) {
   const [x, y, w, h] = want;
   const side = Math.max(w, h, 1);
@@ -84,6 +83,7 @@ export function stableMaskRect(want, maxTexels, prevSize, minSize = 1) {
   return { rect: [x0, y0, tw * size, th * size], size, tw, th };
 }
 
+/** Distance from (px, py) to the segment a–b. */
 export function segDist(px, py, ax, ay, bx, by) {
   const ex = bx - ax, ey = by - ay;
   const l2 = ex * ex + ey * ey;
@@ -92,7 +92,7 @@ export function segDist(px, py, ax, ay, bx, by) {
 }
 
 /** Fraction of a unit disc's area with lateral coordinate below x (x in disc radii). */
-export function discCdf(x) {
+function discCdf(x) {
   x = Math.min(1, Math.max(-1, x));
   return 0.5 + (x * Math.sqrt(1 - x * x) + Math.asin(x)) / Math.PI;
 }
@@ -786,7 +786,7 @@ function convexHull(points) {
  * `far` px) holds them all, whatever the wall's orientation.
  * @returns {number[][]} up to 6 [x, y] corners, convex.
  */
-export function wallHull(light, ax, ay, bx, by, far) {
+function wallHull(light, ax, ay, bx, by, far) {
   const pd = light.dir;
   const dist = pd ? pd[2] : segDist(light.x, light.y, ax, ay, bx, by);
   const h = Math.asin(Math.min(1, light.r / Math.max(dist, 1e-3))) + 0.003;
@@ -830,7 +830,7 @@ export function buildHullBuffers(graph, light, rect) {
 /* -------------------------------------------- */
 
 /** Elevations at or above this (px) mean "none" (no wall top, light height unknown) on the GPU. */
-export const NO_TOP = "1.0e29";
+const NO_TOP = "1.0e29";
 const NO_TOP_JS = 1e30;
 
 /** Most faces a light can sit inside (nested rooms) that are kept unfilled. */
@@ -1148,7 +1148,7 @@ float penumbraVisibility(vec2 uv) {
 `;
 
 // Lights adding up (0.49): Foundry's illumination ends with mix(darkness, light, depth) and keeps the brightest
-// light at each point. Drawn as a light's companion (shared.js makeCompanion: penumbraAdd = how much lights add
+// light at each point. Drawn as a light's companion (host/companion.js makeCompanion: penumbraAdd = how much lights add
 // up), the light gives only its own part above the darkness, as a share of the room left above it, × that.
 const MIX_GLSL = `
 uniform float penumbraAdd;   // 0: as core; > 0: drawn as the light's companion, its share × this

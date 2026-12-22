@@ -12,8 +12,8 @@
  * Walls: the edges Foundry's own sweep used for this light (source.shape.edges),
  * so doors, thresholds, wall heights and other modules agree with Foundry.
  * Finite shadows: with Wall Profile tops, a wall below the light's bulb casts a
- * shadow only as long as its height allows (d·h / (H − h)); see lightHeights,
- * lightEdges and segmentOcclusion in soft-geometry.js.
+ * shadow only as long as its height allows (d·h / (H − h)); see lightHeights
+ * (host/heights.js), lightEdges (walls.js) and segmentOcclusion (core/soft-geometry.js).
  *
  * The mask is drawn in one pass from data shared by lights that see the same walls:
  * - one fan per wall from the light's centre; its fragment shader works out
@@ -225,7 +225,7 @@ function patchLightSource(host) {
     console.error(`${MODULE_ID} | soft-shadows | PointLightSource not found; soft shadows disabled.`);
     return;
   }
-  const wrap = (owner, method, fn) => host.wrap(`${CLASS_PATH}.prototype.${method}`, fn, missing);
+  const wrap = (method, fn) => host.wrap(`${CLASS_PATH}.prototype.${method}`, fn, missing);
 
   // Shapes. Foundry's shape decides where the light is drawn
   // and where observers can see; it would cut every penumbra at the hard edge
@@ -238,7 +238,7 @@ function patchLightSource(host) {
   // - the hard polygon is kept for its walls (the mask's edges).
 
   // Swap each layer's shader class for one that multiplies by the mask.
-  wrap(cls, "_configureShaders", function (wrapped, ...args) {
+  wrap("_configureShaders", function (wrapped, ...args) {
     const shaders = wrapped(...args);
     for (const k of Object.keys(shaders ?? {})) shaders[k] = patchedShader(shaders[k], ["mask"]);
     return shaders;
@@ -246,7 +246,7 @@ function patchLightSource(host) {
 
   // Render mesh: the light's full circle, so the penumbra can pass the hard
   // edge. source.shape (vision, detection) stays Foundry's hard polygon.
-  wrap(cls, "_updateGeometry", function (wrapped, ...args) {
+  wrap("_updateGeometry", function (wrapped, ...args) {
     if (!shouldSoften(this) || !this.shape || this[KEY]?.hardShape) return wrapped(...args);
     const hard = this.shape;
     this.shape = circleShape(hard, this.data.x, this.data.y, sourceRadius(this));
@@ -257,13 +257,13 @@ function patchLightSource(host) {
   // v14 creates layer shaders when it draws the meshes (after initialize),
   // starting from defaultUniforms. Make sure each mesh gets a mask-aware shader
   // and the mask uniforms, and keep them on every uniform refresh.
-  wrap(cls, "_drawMesh", function (wrapped, layerId, ...args) {
+  wrap("_drawMesh", function (wrapped, layerId, ...args) {
     const mesh = wrapped(layerId, ...args);
     try { ensureMaskShader(this, layerId, mesh); }
     catch (err) { console.error(`${MODULE_ID} | soft-shadows | failed to patch a light mesh`, err); }
     return mesh;
   });
-  wrap(cls, "_updateCommonUniforms", function (wrapped, shader, ...args) {
+  wrap("_updateCommonUniforms", function (wrapped, shader, ...args) {
     const result = wrapped(shader, ...args);
     try { if (shader?.uniforms && "penumbraEnabled" in shader.uniforms) applyMaskUniforms(this, [shader]); }
     catch (err) { console.error(`${MODULE_ID} | soft-shadows | failed to set mask uniforms`, err); }
@@ -271,13 +271,13 @@ function patchLightSource(host) {
   });
 
   // Once shaders and meshes are set up for the new position, draw the mask.
-  wrap(cls, "initialize", function (wrapped, ...args) {
+  wrap("initialize", function (wrapped, ...args) {
     const result = wrapped(...args);
     try { updateMask(this); } catch (err) { fail(this, err); }
     return result;
   });
 
-  wrap(cls, "destroy", function (wrapped, ...args) {
+  wrap("destroy", function (wrapped, ...args) {
     try { releaseMask(this); } catch (err) { console.error(MODULE_ID, err); }
     return wrapped(...args);
   });

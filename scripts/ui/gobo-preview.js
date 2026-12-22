@@ -268,7 +268,7 @@ function draw(canvas, ctx) {
   const X = x => ox + x * s, Y = y => oy + y * s;
   // The whole canvas (light and overscan), at the canvas's own size: the kit drafts when drawing is slow.
   const view = [-ox / s, -oy / s, W / s, H / s];
-  // Playing: the card's own motion clocks (gobo.js motionTimes: a new speed carries on from where the image is).
+  // Playing: the card's own motion clocks (light/gobo.js motionTimes: a new speed carries on from where the image is).
   const playing = ctx.now !== null && ctx.now !== undefined;
   const id = ctx.ctl?.doc?.id ?? null;
   const t = playing ? fx.fxTime({ id }) : 0;
@@ -380,18 +380,19 @@ const handle = {
   }
 };
 
-/** The window's side panel: the Gobo tab's rows, the same field names (sections/gobo.js builds them). */
-let panelRows = null;
-export function setPanelRows(fn) { panelRows = fn; }
 /**
- * The window's right-click Reset to default (0.50.30: it reset nothing on a select, Image among them): the sheet's own
- * defaults (field-menu.js defaultFor, set by light-config.js), for the light the window follows.
+ * What the light sheet gives the window (installGoboPreview). rows: the side panel, the Gobo tab's rows under the same
+ * field names (sections/gobo.js builds them). defaultOf: the right-click Reset to default (0.50.30: it reset nothing on
+ * a select, Image among them), the sheet's own defaults (field-menu.js defaultFor) for the light the window follows.
  */
-let panelDefault = null, panelCtl = null;
-export function setPanelDefault(fn) { panelDefault = fn; }
+let sheet = null, panelCtl = null;
+function fromSheet() {
+  if (!sheet) throw new Error("gobo-preview: the Gobo window was used before installGoboPreview({ rows, defaultOf }) ran");
+  return sheet;
+}
 const menuDefault = el => {
   try {
-    const d = panelDefault?.(panelCtl?.doc, el.getAttribute("name"), el);
+    const d = fromSheet().defaultOf(panelCtl?.doc, el.getAttribute("name"), el);
     return d ? (d.value ?? "") : undefined;
   } catch (err) { errorOnce("gobo-preview.default", "the Gobo panel couldn't find a field's default; its menu offers none", err); return undefined; }
 };
@@ -411,7 +412,7 @@ export function goboPreview() {
     title: () => L("Title"), label: ctl => ctl?.doc?.name || ctl?.doc?.id || "",
     text,
     views: [{ id: "snap", label: L("Snap"), icon: "fa-solid fa-magnet", default: true }],
-    panel: ctl => { panelCtl = ctl; return panelRows ? panelRows(ctl) : ""; },
+    panel: ctl => { panelCtl = ctl; return fromSheet().rows(ctl); },
     menu: { defaultOf: menuDefault },
     draw, handle
   });
@@ -433,11 +434,10 @@ export function bindGoboPreview(app, section) {
 }
 const ctlOf = app => defined?.control?.(app) ?? null;
 
-let hooked = false;
-/** The light moved or changed on the canvas: its card redraws (once a frame, the kit's pacing). */
-export function installGoboPreview() {
-  if (hooked) return;
-  hooked = true;
+/** Takes the sheet's rows and defaults. The light moved or changed on the canvas: its card redraws (once a frame, the kit's pacing). */
+export function installGoboPreview({ rows, defaultOf }) {
+  if (sheet) return;
+  sheet = { rows, defaultOf };
   onLightEvent("refreshAmbientLight", "goboPreview.handle", light => {
     const ctl = bound.get(light?.document?.id);
     if (!ctl) return;

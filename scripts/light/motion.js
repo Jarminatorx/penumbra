@@ -17,11 +17,11 @@
  *                         and fall together. { period: seconds, depth: 0–1 }
  *
  * The maths is pure (exported for tests). Where it's applied:
- * - spot.js: lamp position (pendulum), aim (search, scan); its sweep ticker
+ * - light/kinds/spot/index.js: lamp position (pendulum), aim (search, scan); its sweep
  *   re-aims spotlights with motions.
- * - here: point lights' position (pendulum), and the ticker that rebuilds
- *   moving or breathing lights other than spotlights.
- * - effects/soft-shadows/config.js: bulb size × breathe; volumes.js: glow × breathe.
+ * - here: point lights' position (pendulum), and the work in every frame (host/schedule.js)
+ *   that rebuilds moving or breathing lights other than spotlights.
+ * - effects/soft-shadows/config.js: bulb size × breathe; effects/volumes/index.js: glow × breathe.
  * Macros: api.motion.start(light, type, params), stop(light, type), toggle.
  */
 import { FLAGS } from "../core/flag-schema.js";
@@ -32,7 +32,7 @@ import { pxPerUnit } from "../host/canvas.js";
 import { lightKind } from "../host/lights.js";
 import { quality } from "../host/quality.js";
 
-export const MOTION_TYPES = ["search", "scan", "pendulum", "breathe"];
+const MOTION_TYPES = ["search", "scan", "pendulum", "breathe"];
 const MOTION_DEFAULTS = FLAGS.motion.defaults;
 
 /** A light document's active motions: { type: params } (defaults filled in). */
@@ -81,8 +81,8 @@ export function pendulumPeriod(length, mPerUnit = metresPerUnit()) {
 }
 
 /** Pendulum: the lamp's offset (px) at time `now`. */
-export function pendulumOffset(m, now = Date.now(), pxPerUnit = 20, mPerUnit = metresPerUnit()) {
-  const L = Math.max(0, num(m.length, 5)) * pxPerUnit;
+export function pendulumOffset(m, now = Date.now(), pxPerSceneUnit = 20, mPerUnit = metresPerUnit()) {
+  const L = Math.max(0, num(m.length, 5)) * pxPerSceneUnit;
   const amp = num(m.swing, 15) * Math.PI / 180;
   const ph = 2 * Math.PI * seconds(m, now) / pendulumPeriod(m.length, mPerUnit);
   const along = L * Math.sin(amp * Math.sin(ph));
@@ -134,7 +134,7 @@ export function scalesFor(doc, now = Date.now()) {
 const run = { frames: null, last: 0, breathed: new Map() };
 const BREATHE_MS = 100;
 
-/** Lights this ticker rebuilds: any with a motion, except spotlights (spot.js re-aims those). */
+/** Lights `tick` rebuilds: any with a motion, except spotlights (light/kinds/spot/index.js re-aims those). */
 function movingLights() {
   return (globalThis.canvas?.lighting?.placeables ?? []).filter(l => !l.isPreview && lightKind(l.document) !== "spot" && hasMotion(l.document));
 }
@@ -178,7 +178,7 @@ export async function start(light, type, params = {}) {
   return doc.update({ [flagField(FLAGS.motion, type)]: { ...MOTION_DEFAULTS[type], ...params, epoch: Date.now() } });
 }
 /** Stop one motion, or all of them (no type). */
-export async function stopMotion(light, type) {
+async function stopMotion(light, type) {
   const doc = docOf(light);
   if (!doc?.update) return;
   if (!type) return doc.update({ [flagField(FLAGS.motion)]: null });
@@ -194,7 +194,7 @@ export async function toggle(light, type, params = {}) {
 /* -------------------------------------------- */
 
 function init(host) {
-  // Point lights: the lamp where the pendulum has it (spotlights do it in spot.js).
+  // Point lights: the lamp where the pendulum has it (spotlights do it in light/kinds/spot/index.js).
   host.wrap("foundry.canvas.placeables.AmbientLight.prototype._getLightSourceData", function (wrapped, ...args) {
     const data = wrapped(...args);
     try {

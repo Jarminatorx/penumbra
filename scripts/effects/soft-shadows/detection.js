@@ -1,4 +1,5 @@
 import { MODULE_ID } from "../../core/ids.js";
+import { errorOnce } from "../../core/report.js";
 import { litShare } from "../../core/soft-geometry.js";
 import { pxPerUnit } from "../../host/canvas.js";
 import { sourceRadius } from "../../host/lights.js";
@@ -6,12 +7,8 @@ import { tokenHeight as tokenHeightOf } from "../../host/heights.js";
 import { describeLight, descriptorOf } from "../../light/descriptor.js";
 import { shapeLike } from "../../light/polygon.js";
 import { softSpec } from "./spec.js";
-import { KEY, logOnce, perf } from "./state.js";
+import { KEY, lightState, perf, recordShape } from "./state.js";
 
-/**
- * Detection ("is this point lit?") uses the bulb's reach, not the full
- * circle: a token in a penumbra is revealed, a token in an umbra is not.
- */
 /*
  * A directional light's low-wall shadows and tokens' eyes (0.52.7). Foundry asks "is this point lit?" for points on
  * a token, with an elevation; the token whose footprint holds the point at that elevation gives its eye (Wall
@@ -73,6 +70,10 @@ export function lowShadowTest(src) {
   return lit ? (x, y, z) => !(lit(x, y, z) > SHADOW_SHARE) : null;
 }
 
+/**
+ * Detection ("is this point lit?") uses the bulb's reach, not the full
+ * circle: a token in a penumbra is revealed, a token in an umbra is not.
+ */
 export function patchDetection(host) {
   const withDetectShapes = function (wrapped, ...args) {
     // The elevation Foundry tests at (a point's own, or the next argument: a number or { elevation }).
@@ -88,15 +89,10 @@ export function patchDetection(host) {
     try { return wrapped(...args); }
     finally { for (const [src, wide] of swapped) src.shape = wide; }
   };
-  host.wrap("foundry.canvas.groups.EffectsCanvasGroup.prototype.testInsideLight", withDetectShapes, path => logOnce(`nopath-${path}`, `${path} not found; not wrapped`));
+  host.wrap("foundry.canvas.groups.EffectsCanvasGroup.prototype.testInsideLight", withDetectShapes,
+    path => errorOnce("soft.wrap.detection", `${path} not found; tokens anywhere in a soft light's radius count as lit`, new Error(path)));
 }
 
-/**
- * After the light's hard shape exists (Foundry's sweep, and for Spot /
- * Directional their own pool clip or parallel shape): keep it for its walls,
- * give the light its wide "lit" shape (drawn and seen everywhere in range; the
- * mask does the shadowing) and its detection shape.
- */
 /**
  * A copy of a detection shape that leaves out the light's short-wall shadows (0.52.4, 0.53.3: a token in one stays
  * hidden; tokens whose eyes clear it are lit). The test is read at each call, so a mask redrawn later is followed.
@@ -109,8 +105,14 @@ function ruledShape(source, hard, shape) {
   return ruled;
 }
 
+/**
+ * After the light's hard shape exists (Foundry's sweep, and for Spot /
+ * Directional their own pool clip or parallel shape): keep it for its walls,
+ * give the light its wide "lit" shape (drawn and seen everywhere in range; the
+ * mask does the shadowing) and its detection shape.
+ */
 export function finishShapes(source, soft) {
-  const st = (source[KEY] ??= {});
+  const st = lightState(source);
   st.hardShape = null;
   st.detectShape = null;
   st.emptyShape = null;
@@ -146,8 +148,7 @@ export function finishShapes(source, soft) {
       const ms = performance.now() - t0;
       st.shapeInfo = `${spec.lit ? "rect" : "circle"}, detect ${mode} ${ms.toFixed(1)}ms`;
       perf.shapes++; perf.shapeMs += ms;
-      const p = (st.perf ??= { n: 0, ms: 0, max: 0, last: 0, shapeMs: 0, shapes: 0 });
-      p.shapes++; p.shapeMs += ms;
+      recordShape(st, ms);
     } catch (err) {
       st.shapeInfo = `error: ${err.message}`;
       console.error(`${MODULE_ID} | soft-shadows | failed to widen the light's shape; kept the hard one`, err);

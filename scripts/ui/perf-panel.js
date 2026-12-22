@@ -172,7 +172,7 @@ function addedButtons() {
 }
 
 /** Opens the performance panel, or brings the open one forward. Timing runs only while the panel is open. */
-export function openPerfPanel() {
+function openPerfPanel() {
   if (panel) { panel.bringToFront(); return panel; }
   const read = () => ({ frames: frameReading(), softShadows: SOURCES.softShadows(), failures: SOURCES.failures() });
 

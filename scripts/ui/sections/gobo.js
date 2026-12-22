@@ -71,7 +71,7 @@ export function buildSheetSection(doc, ui, kind) {
   fieldset.dataset.pnKey = "pn:gobo";
   const point = kind === "point";
   const rows = goboRows(ui, kind, readFlag(doc, FLAGS.gobo));
-  const card = game.user?.isGM && previewApi?.() ? ui.sub("pn:gobo:place", L("Placement"), previewApi().cardHtml({ side: rows.place, sideGrid: true }), { grid: false, cls: "pn-gobo-place" }) : `<div class="pn-grid">${rows.place}</div>`;
+  const card = game.user?.isGM && previewApi() ? ui.sub("pn:gobo:place", L("Placement"), previewApi().cardHtml({ side: rows.place, sideGrid: true }), { grid: false, cls: "pn-gobo-place" }) : `<div class="pn-grid">${rows.place}</div>`;
   fieldset.innerHTML = `<legend><i class="fas fa-shapes pn-icon"></i>${L("Section")}</legend>
     ${rows.imageSub}
     ${card}

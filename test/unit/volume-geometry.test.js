@@ -1,6 +1,6 @@
 // Volumetrics' pure geometry (from penumbra-volumes 0.5.0).
 import { expect, test } from "vitest";
-import { normalizeVolume, isVisible, travelDirection, convexHull, volumeFrame, intersectRect, sceneAlpha, KIND, ELEMENTS, FALLOFF, falloffValue, falloffDistance, normalizeBeam, beamColumn, coneSpan, normalizeTint, tintRGB, fanApex, beamSamples, motesWide, QUALITY } from "../../scripts/core/volume-geometry.js";
+import { normalizeVolume, isVisible, travelDirection, convexHull, volumeFrame, intersectRect, sceneAlpha, KIND, ELEMENTS, FALLOFF, falloffValue, falloffDistance, normalizeBeam, beamColumn, coneSpan, normalizeTint, tintRGB, fanApex, beamSamples, motesWide } from "../../scripts/core/volume-geometry.js";
 
 const near = (a, b, eps = 1e-9) => expect(Math.abs(a - b), `${a} ≈ ${b}`).toBeLessThan(eps);
 const circle = (cx, cy, r, k = 32) => Array.from({ length: k }, (_, i) => [cx + r * Math.cos(i / k * 2 * Math.PI), cy + r * Math.sin(i / k * 2 * Math.PI)]).flat();
@@ -125,7 +125,7 @@ test("beam samples follow on-screen length, capped per quality, with hysteresis"
   expect(beamSamples(40, 16)).toBe(3);              // short beam: the minimum
   expect(beamSamples(400, 16)).toBe(10);
   expect(beamSamples(4000, 16)).toBe(16);           // capped
-  expect(beamSamples(4000, QUALITY.low.maxSamples)).toBe(4);
+  expect(beamSamples(4000, 4)).toBe(4);
   expect(beamSamples(410, 16, 10)).toBe(10);        // small change: keeps its count
   expect(beamSamples(480, 16, 10)).toBe(12);        // clear change: follows
 });
@@ -214,7 +214,7 @@ test("directional frame: scene rect, travel axis", () => {
 test("intersectRect and sceneAlpha", () => {
   expect(intersectRect([0, 0, 10, 10], [5, 5, 10, 10])).toStrictEqual([5, 5, 5, 5]);
   expect(intersectRect([0, 0, 1, 1], [2, 2, 1, 1])).toBe(null);
-  near(sceneAlpha(1, 0.3, 1), 1);
-  near(sceneAlpha(0, 0.3, 1), 0.3);
-  near(sceneAlpha(0.5, 0, 2), 1);
+  near(sceneAlpha(1, 0.3), 1);
+  near(sceneAlpha(0, 0.3), 0.3);
+  near(sceneAlpha(0.5, 0), 0.5);
 });

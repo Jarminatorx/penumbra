@@ -67,8 +67,8 @@ export function onSettingsInput(event) {
  *   mode: "default" (follow the world setting) | "on" | "off"
  *   size: bulb radius in grid units, or null (default)
  *   tint: Shadow Tint, "#rrggbb" or "" (0.52.0; darkness, before, is no longer read)
- * Lights with soft shadows off behave exactly as in core Foundry; in the
- * a viewer sees them lit inside their own (hard) shape.
+ * Lights with soft shadows off behave exactly as in core Foundry: a viewer
+ * sees them lit inside their own (hard) shape.
  */
 
 /** Unsaved values from an open light / token sheet (live preview), by document uuid. */
@@ -87,10 +87,6 @@ export function angularSize(source) {
   return describeLight(source).sizeUnit === "deg" || kindInForce(lightDocument(source)) === "directional";
 }
 
-/**
- * This light's effective config: { on, size, darkness, mode }. size is in grid
- * units, or in degrees (angular radius) for directional lights.
- */
 /** A point light's bulb radius (grid units) from its flags: its diameter halved, an older radius, or the world's. */
 function bulbFromFlags(f) {
   const n = v => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
@@ -106,7 +102,11 @@ export function tintOf(v) {
   return /^#[0-9a-f]{6}$/.test(t) && t !== "#000000" ? t : "";
 }
 
-/** still: without Breathe's swing (a gobo's blur follows the bulb as set, not every step of a breath). */
+/**
+ * This light's effective config: { on, size, darkness, mode }. size is in grid
+ * units, or in degrees (angular radius) for directional lights.
+ * still: without Breathe's swing (a gobo's blur follows the bulb as set, not every step of a breath).
+ */
 export function lightConfig(source, { still = false } = {}) {
   const doc = lightDocument(source);
   const f = (doc && (sheetPreview.get(doc.uuid) ?? storedFlags(doc))) ?? {};

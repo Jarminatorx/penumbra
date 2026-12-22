@@ -5,7 +5,7 @@
  * the style of Slow Doors' wall panel (wall-config.js):
  * - Penumbra's sections live in the Basic tab, in a core light's order: Light
  *   type (a plain row), Name, core's rows, the type's own section after Light
- *   Appearance, Soft Shadows last;
+ *   Appearance, then Soft Shadows, Bounce, Gobo and the Macro row;
  * - every fieldset legend and h2–h4 header collapses its section; collapsed
  *   state is remembered per client;
  * - hints become (?) tooltips; tight spacing;
@@ -64,7 +64,7 @@ import * as volumes from "../effects/volumes/index.js";
 import * as keys from "../core/light-keys.js";
 import * as follow from "../light/follow.js";
 import * as gobo from "../light/gobo.js";
-import { bindGoboPreview, installGoboPreview, setPanelDefault, setPanelRows } from "./gobo-preview.js";
+import { bindGoboPreview, installGoboPreview } from "./gobo-preview.js";
 import { buildSheetSection as buildGobo, panelRows as goboPanelRows } from "./sections/gobo.js";
 import * as bounce from "../effects/bounce/index.js";
 import { describeTree } from "../light/control-icon.js";
@@ -78,10 +78,7 @@ export { kit };
  * collapsing (remembered per client), whole-sheet tightening, the field menu's
  * plumbing. Everything here is about lights.
  */
-export const { escapeAttr, isCollapsed } = kit;
-const { refit, addHelp, helpOf, makeCollapsible } = kit;
-// The gobo window's Reset to default: the sheet's own defaults (0.50.30).
-setPanelDefault((doc, name, el) => (name ? fieldMenu.defaultFor(doc, name, el) : null));
+const { escapeAttr, refit, addHelp, helpOf, makeCollapsible } = kit;
 const titleOf = el => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
 
 /** Helpers the feature sections build their rows with (the kit's builders). */
@@ -305,11 +302,11 @@ function same(a, b) {
   return (blank(a) && blank(b)) || a === b || (typeof a === "number" && typeof b === "number" && Math.abs(a - b) < 1e-9);
 }
 
-/** Fields the sheet writes live: every named field but hidden bookkeeping and the target's Follow (it saves itself). */
+/** Fields the sheet writes live: every named field but hidden bookkeeping. */
 function liveFields(root) {
   return [...root.querySelectorAll("[name]")].filter(el =>
     el.tagName !== "BUTTON" && el.type !== "submit" && el.type !== "hidden" && !el.disabled
-    && !el.closest(".pn-target") && el.getAttribute("name")
+    && el.getAttribute("name")
     // Parts inside Foundry's own form elements (multi-select…): the element itself carries the value.
     && !el.parentElement?.closest("multi-select, multi-checkbox, range-picker, color-picker, string-tags, document-tags"));
 }
@@ -339,7 +336,17 @@ function writeLight(doc, changes, options = {}) {
 }
 
 /** Fields that change only how a light looks, not where it reaches or its shadows. */
-const LOOK_ONLY = new RegExp(`^(config\\.(color|alpha|luminosity|saturation|contrast|shadows|coloration|attenuation)$|config\\.(animation|darkness)\\.|flags\\.${MODULE_ID}\\.volumes\\.)`);
+const LOOK_ONLY_CORE = /^(config\.(color|alpha|luminosity|saturation|contrast|shadows|coloration|attenuation)$|config\.(animation|darkness)\.)/;
+const isLookOnly = name => LOOK_ONLY_CORE.test(name) || name.startsWith(flagPrefix(FLAGS.volumes));
+const BOUNCE_LOOK = new Set(["strength", "spread", "dim"].map(key => flagField(FLAGS.bounce, key)));
+
+function rebuild(doc, perceptionFlags) {
+  try {
+    doc.object.initializeLightSource?.();
+    doc.object.renderFlags?.set?.({ refresh: true });
+    canvas.perception?.update?.(perceptionFlags);
+  } catch (err) { console.error(`${MODULE_ID} | light config | preview failed`, err); }
+}
 
 /**
  * While a slider is dragged (or a box typed in): the light changes on this
@@ -362,38 +369,25 @@ function previewLocally(session, name, value) {
   // waits for the save.
   // 0.53.7: a light's Bounce look (Strength, Spread, Dim light): Bounce plans again at once; the light
   // itself is the same (rebuilding it, and waiting for that, was most of a second's lag on the sliders).
-  if (/^flags\.penumbra\.bounce\.(strength|spread|dim)$/.test(name) && bounce.lookChanged?.()) return true;
-  if (LOOK_ONLY.test(name)) {
-    try {
-      lookOnlyChange(() => {
-        doc.object.initializeLightSource?.();
-        doc.object.renderFlags?.set?.({ refresh: true });
-        canvas.perception?.update?.({ refreshLighting: true });
-      });
-    } catch (err) { console.error(`${MODULE_ID} | light config | preview failed`, err); }
+  if (BOUNCE_LOOK.has(name) && bounce.lookChanged()) return true;
+  if (isLookOnly(name)) {
+    try { lookOnlyChange(() => rebuild(doc, { refreshLighting: true })); }
+    catch (err) { console.error(`${MODULE_ID} | light config | preview failed`, err); }
     return true;
   }
   // 0.53.5: Is Darkness Source switches the light's source between a light and a darkness source: lighting and vision
   // set up again (only the light being rebuilt left the token's vision greyed until something else changed).
   if (name === "config.negative") {
-    try {
-      doc.object.initializeLightSource?.();
-      doc.object.renderFlags?.set?.({ refresh: true });
-      canvas.perception?.update?.({ initializeLighting: true, initializeVision: true, refreshLighting: true, refreshVision: true });
-    } catch (err) { console.error(`${MODULE_ID} | light config | preview failed`, err); }
+    rebuild(doc, { initializeLighting: true, initializeVision: true, refreshLighting: true, refreshVision: true });
     return true;
   }
-  // Cheaper while dragging (shared.js): coarser masks; full quality once it stops.
+  // Cheaper while dragging (host/interaction.js): coarser masks; full quality once it stops.
   session.settle ??= () => {
     try { doc.object?.initializeLightSource?.(); canvas.perception?.update?.({ refreshLighting: true, refreshVision: true }); }
     catch (err) { console.error(`${MODULE_ID} | light config | redraw failed`, err); }
   };
   markInteracting(session.settle);
-  try {
-    doc.object.initializeLightSource?.();
-    doc.object.renderFlags?.set?.({ refresh: true });
-    canvas.perception?.update?.({ refreshLighting: true, refreshVision: true });
-  } catch (err) { console.error(`${MODULE_ID} | light config | preview failed`, err); }
+  rebuild(doc, { refreshLighting: true, refreshVision: true });
   return true;
 }
 
@@ -424,14 +418,14 @@ function setPreview(session, on) {
   const write = {};
   for (const [name, c] of Object.entries(changes)) write[name] = on ? c.now : (c.was ?? null);
   writeLight(session.doc, write);
-  softShadows.setSheetPreview?.(session.doc, on);
+  softShadows.setSheetPreview(session.doc, on);
   // Features that preview from the sheet's fields themselves (Volumetrics) show the saved values meanwhile.
   Hooks.callAll("penumbraSheetPreview", session.doc, on);
   markChanged(session);
 }
 
 /** The Preview switch, beside the submit button (the kit's footer switch, kit 1.4). */
-function addPreviewSwitch(app, root, session) {
+function addPreviewSwitch(root, session) {
   kit.footerSwitch(root, { key: "preview", label: game.i18n.localize("PENUMBRA.LightConfig.Preview"),
     hint: game.i18n.localize("PENUMBRA.LightConfig.PreviewHint"), checked: session.preview,
     onChange: on => setPreview(session, on) });
@@ -450,7 +444,7 @@ function startSession(app, root, doc) {
     const name = el.getAttribute("name");
     if (getPath(session.snapshot, name) === undefined) setPath(session.snapshot, name, fieldValue(el));
   }
-  addPreviewSwitch(app, root, session);
+  addPreviewSwitch(root, session);
   watchLiveChanges(app, root, session);
   fieldMenu.attach(root, { session, liveFields, fieldValue, getPath, same });
   markChanged(session);
@@ -527,7 +521,7 @@ function onSheetClose(app) {
 /* -------------------------------------------- */
 
 /** Turn a light into another Penumbra kind ("point", "spot", "directional"). Writes at once. */
-export async function convertLight(doc, to) {
+async function convertLight(doc, to) {
   const from = effectiveKind(doc);
   if (from === to || from === "target") return;
   if (from === "spot") await spot.makeOrdinary(doc);
@@ -591,7 +585,7 @@ function buildTypeSection(app, doc, kind) {
 
 /**
  * Build (or keep) the Penumbra sections for this light; returns them in
- * display order: Light type, the type's own section, Soft Shadows. A kept
+ * display order: Light type, the type's own section, Gobo, Bounce, Soft Shadows, the Macro row. A kept
  * section keeps unsaved input; one built for another kind is rebuilt.
  */
 function penumbraSections(app, root, doc) {
@@ -607,8 +601,6 @@ function penumbraSections(app, root, doc) {
   };
   keep(".pn-type", kind !== "target", () => buildTypeSection(app, doc, kind));
   keep("fieldset.pn-spot", kind === "spot", () => buildSpot(doc, sectionUI));
-  // (A target's link to a token is the Follow row in Light Placement, as for other lights: sections/follow.js.)
-  root.querySelector("fieldset.pn-target")?.remove();
   keep("fieldset.pn-directional", kind === "directional", () => buildDirectional(doc, sectionUI));
   keep("fieldset.pn-gobo", kind === "directional" || kind === "spot" || kind === "point", () => buildGobo(doc, sectionUI, kind));
   keep("fieldset.pn-bounce", ["directional", "spot", "point"].includes(kind) && bounce.isActive(), () => buildBounce(doc, sectionUI));
@@ -796,7 +788,7 @@ function placeGoboTab(app, content, goboSection) {
   return true;
 }
 
-function placeSections(content, form, basic, sections, grading = null, app = null) {
+function placeSections(content, form, basic, sections, grading, app) {
   const host = basic ?? form;
   const footer = basic ? null : form.querySelector(":scope > footer, .form-footer");
   const type = sections.find(s => s.classList.contains("pn-type"));
@@ -804,7 +796,7 @@ function placeSections(content, form, basic, sections, grading = null, app = nul
   const macro = sections.find(s => s.classList.contains("pn-macro-section"));
   const goboSection = sections.find(s => s.classList.contains("pn-gobo"));
   const bounceSection = sections.find(s => s.classList.contains("pn-bounce"));
-  const goboTabbed = app ? placeGoboTab(app, content, goboSection) : false;
+  const goboTabbed = placeGoboTab(app, content, goboSection);
   const tail = [soft, bounceSection, goboTabbed ? null : goboSection, macro].filter(Boolean);
   const own = sections.filter(s => s !== type && !tail.includes(s) && !(goboTabbed && s === goboSection));
   // Light type (with Name and Preset) at the very top: above the tab bar, so it's there on every tab and stays
@@ -850,8 +842,8 @@ function onRender(app, element) {
 
       // In the Basic tab (or the form, without tabs), in the order of a core
       // light: Light type first, then the light's Name, core's rows, the
-      // type's own section (Spotlight / Directional / Follow) after Light
-      // Appearance, Soft Shadows last. A re-render of the Basic part drops
+      // type's own section (Spotlight / Directional) after Light Appearance,
+      // then Soft Shadows, Bounce, Gobo and the Macro row. A re-render of the Basic part drops
       // them; they're rebuilt from the document (their fields save live).
       removeAdvancedReset(content);
       const grading = kind !== "target" ? moveGrading(app, content, basic) : null;
@@ -1058,8 +1050,6 @@ export function lightMover() {
   });
 }
 
-const ALTITUDE_STEP = 5;   // degrees per Q / E press
-
 /**
  * Q / E: the selected lights up or down. Directional lights: altitude by
  * ALTITUDE_STEP degrees (their elevation means nothing). Any other light
@@ -1071,7 +1061,7 @@ export function nudgeLights(direction) {
   const docs = (canvas.lighting.controlled ?? []).map(l => l.document).filter(d => d && !d.locked);
   if (!docs.length) return false;
   const dirs = docs.filter(d => effectiveKind(d) === "directional");
-  if (dirs.length) directional.nudgeAltitude(dirs, direction * ALTITUDE_STEP);
+  if (dirs.length) directional.nudgeAltitude(dirs, direction * keys.ALTITUDE_STEP);
   const rest = docs.filter(d => !dirs.includes(d));
   if (rest.length) {
     const step = Number(canvas.scene.grid.distance) || 1;
@@ -1152,7 +1142,7 @@ function watchSnapSetting(root) {
 }
 
 /** The grid's getSnappedPoint as the light snapping setting says, for the length of fn (then put back). */
-export function withLightSnap(fn) {
+function withLightSnap(fn) {
   const mode = snapMode();
   const grid = canvas?.grid;
   if (mode === "core" || !grid || grid.isGridless || typeof grid.getSnappedPoint !== "function" || grid._penumbraSnapping) return fn();
@@ -1260,8 +1250,7 @@ function replaceCorePreview() {
 function init() {
   kit.installStyles();
   follow.useMenu(kit.menu);
-  setPanelRows(goboPanelRows);
-  installGoboPreview();
+  installGoboPreview({ rows: goboPanelRows, defaultOf: (doc, name, el) => (name ? fieldMenu.defaultFor(doc, name, el) : null) });
   replaceCorePreview();
   snapLights();
   onLightEvent("refreshAmbientLight", "lightConfig.drag", onRefreshForDrag);

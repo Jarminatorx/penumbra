@@ -106,41 +106,41 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 `docs/architecture.md` is the map. Part 1 lists every file with its size, its Code Health and what it imports; Part 3 gives the layer each file moves into; Part 4 orders the work. `docs/code-health-baseline.md` holds the score of every file before the restructuring, and `test/unit/dependency-rules.test.js` enforces the dependency rules against the breaches recorded in `test/unit/dependency-breaches.json`.
 
 The notes below record details of single features that the architecture document leaves out. 
-- `scripts/core/` holds the pure files (the geometry files, `light-keys.js`, `report.js`, `ids.js`, `span-cover.js`); `scripts/host/` holds what was `shared.js`, one module per theme. `shared.js` re-exports both until its importers move.
+- `scripts/core/` holds the pure files (the geometry files, `light-keys.js`, `report.js`, `ids.js`, `span-cover.js`); `scripts/host/` holds the Foundry and PIXI services, one module per theme. Every file sits under a layer directory: `core/`, `host/`, `light/`, `effects/`, `ui/`.
 - `effects/soft-shadows/` and `core/soft-geometry.js`: soft-shadow masks and the soft vision edge (the shadow overlay was removed in 0.50.45).
   - The bulb is a diameter (`flags.penumbra.shadows.bulb`). An older `size` is read as a radius.
   - Bulb rings are drawn on the interface layer.
-- `spot.js`, `spot-geometry.js`: spotlights (lamp plus target, sweep, the target's own Follow).
-- `directional.js`, `directional-geometry.js`: directional lights (rotation, altitude, orbit).
-- `bounce.js`, `bounce-simple.js`, `bounce-geometry.js`: Bounce. Since 0.55.0 it has one method, the one 0.51 added as Simple; the tag `bounce-light-field-and-rooms` holds the Light field and Rooms methods.
+- `light/kinds/spot/` and `core/spot-geometry.js`: spotlights (lamp plus target, sweep, the target's own Follow).
+- `light/kinds/directional/` and `core/directional-geometry.js`: directional lights (rotation, altitude, orbit).
+- `effects/bounce/`, `core/bounce-simple.js`, `core/bounce-mesh.js` and `core/bounce-geometry.js`: Bounce. Since 0.55.0 it has one method, the one 0.51 added as Simple; the tag `bounce-light-field-and-rooms` holds the Light field and Rooms methods.
   - Areas: the scene cut at every wall and doorway (`simpleAreas`), kept until walls change.
   - Per light: the cells it lights (`litCells`), a lift per area by lit share (`planByCells`, `simpleLift`), fading by a reach map around walls (`nearness`, Spread).
   - Open doors glow into the area behind (`doorGlows`); Shadow Tint draws through the same mesh.
   - One mesh in `canvas.effects.illumination.lights` and one in Foundry's vision; lifts ease between plans (`simpleTick`).
   - Tokens in lifted shade count as lit (`simpleLitAt` through `testInsideLight`) unless the light's Dim light box is off.
-- `volumes.js`, `volume-shader.js`, `volume-geometry.js`: Volumetrics. A spotlight's beam is stopped in the air by walls (0.50.13: `spotWalls` → `beamWalls` → `uWallSeg` / `uWallZ`, checked per air sample in `beamColumn`).
+- `effects/volumes/` (`index.js`, `shader.js`) and `core/volume-geometry.js`: Volumetrics. A spotlight's beam is stopped in the air by walls (0.50.13: `spotWalls` → `beamWalls` → `uWallSeg` / `uWallZ`, checked per air sample in `beamColumn`).
   - It is tinted by the gobo: each frame it copies the light's own gobo uniforms.
-  - Spotlight beams have a dense core (`CORE_BODY` in volume-shader.js).
-- `gobo.js` and `projection.js`: gobos.
+  - Spotlight beams have a dense core (`CORE_BODY` in `effects/volumes/shader.js`).
+- `light/gobo.js` and `light/projection.js`: gobos.
   - Built-in images: stained, window, leaves, dots, grid (a numbered test card).
   - Each light shows a prepared copy (`preparePixels`: Saturation, Contrast and a box Blur baked in on the CPU, shared, at most 24 kept): one texture read per pixel.
   - Point lights get "omni" (polar, `copies`, perspective stretch `omniStretch`, mean colour at the bulb, no-mipmap texture) or "flat".
-  - Spin and drift run on a PIXI ticker (`animate`: drift along the image itself, turning round the frame's middle; a directional light's frame is centred on its arrow).
+  - Spin and drift run each frame through `host/schedule.js` (`animate`: drift along the image itself, turning round the frame's middle; a directional light's frame is centred on its arrow).
   - The shared GLSL is `goboGlsl`. Brightness acts on the image, then Strength mixes it in. Only the lit part is coloured (`PENUMBRA_SOFT` / `penumbraLit`).
-- `light-config.js`: the light sheet.
+- `ui/light-config.js`: the light sheet.
   - Live editing and the Preview switch.
   - Sheet order: Light type/Name/Preset above the tab bar (both in one pinned block `.pn-pin-top` in a compact sheet, `kit.compact.pinTop`), then in Basic: core rows, Light Appearance, Light Grading (core's Advanced Options moved in, `moveGrading`), the type's own section, then Soft Shadows → Bounce → Macro. Gobo has its own tab (`placeGoboTab`); the Advanced tab is hidden.
   - The Brightness row is built here; Elevation uses the kit's weighted slider (`kit.weighted`: −10 … 100 squares, halfway = 5). The Preview switch is the kit's footer switch; `kit.keepScroll` keeps the sheet's scroll; Game Settings rows go through `kit.settings.compact` (short descriptions are `.Short` keys in lang/en.json).
 - `light/control-icon.js`: Ambient Lights as carriers for spotlights and directional lights (radius circle and controls hidden, a marker drawn), and every light's icon (0.38: `placeIcon`, `installLightIcons`, pictures in `icons/light-*.webp`, 85% / 30% while dragged, under the controls so core's centre dot stays on top).
-- `follow.js`: linking point lights, spotlight lamps and targets to a token (all the same since 0.29).
+- `light/follow.js`: linking point lights, spotlight lamps and targets to a token (all the same since 0.29).
   - Stored as `flags.penumbra.follow = { token, dx, dy, dz, was }`; a new link sits at ⅔ of the token's height. A target's pre-0.29 `flags.penumbra.spot.follow` is still read.
   - It moves live (the document locally; `penumbraFollowMoved` re-aims spotlights) and the GM saves the result.
   - Dragged by hand: a menu (kit menu, passed in `init({ menu })`) asks: keep linked here, link to the token dropped on, detach (keep / back to `was` / 0), cancel. Sheet and Q / E moves keep the link at the new offset.
   - `api.follow`.
-- `presets.js`: built-in and user presets.
+- `ui/presets.js`: built-in and user presets.
   - User presets live in `Data/penumbra-presets/presets.json`.
   - A built-in's `macro` names an example macro, which goes into the light's Macro slot.
-- `macros.js`: example macros (`EXAMPLES`, `exampleUuid`).
+- `ui/macros.js`: example macros (`EXAMPLES`, `exampleUuid`).
 
 ## High priority when the user is back (2026-11-19, notes and screenshots to come)
 

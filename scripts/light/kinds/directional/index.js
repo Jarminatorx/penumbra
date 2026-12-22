@@ -49,6 +49,7 @@ import { FLAGS } from "../../../core/flag-schema.js";
 import { defineFeature } from "../../../host/feature.js";
 import { flagChanged, flagData, flagField, incomingFlag, readFlag, setIncomingFlag } from "../../../host/flags.js";
 import { MODULE_ID } from "../../../core/ids.js";
+import { errorOnce } from "../../../core/report.js";
 import { spanCover } from "../../../core/span-cover.js";
 import { pxPerUnit } from "../../../host/canvas.js";
 import { lightKind, sourceRadius, numberedName, renamedFor, visualized, stashRadius, restoreRadius } from "../../../host/lights.js";
@@ -108,7 +109,7 @@ export function currentRotation(doc, f = dirFlags(doc)) {
  * Screen angle (degrees, 0 = east, 90 = south) pointing from the scene towards
  * the light: opposite to where it travels. Rotation 0 travels south (90°).
  */
-export const toLightAngle = rotation => norm(rotation + 270);
+const toLightAngle = rotation => norm(rotation + 270);
 
 /**
  * Where the light source sits for a direction (`angleDeg` = towards the light): on a ray from the scene centre,
@@ -236,13 +237,13 @@ function projectionValues(source) {
   const dir = kindState(source.object, "directional"), doc = source.object?.document;
   if (!dir || !doc) return { pnProjOn: 0, pnGoboOn: 0 };
   const R = sourceRadius(source) || 1;
-  const L = { x: source.data.x, y: source.data.y, r: R };
+  const square = { x: source.data.x, y: source.data.y, r: R };
   // A gobo repeats over the scene (a window's pattern on every patch of light), stretched along the light's direction.
-  descriptorOf(source).goboBase = { L, dir };   // for the Gobo tab's preview card (ui/gobo-preview.js)
-  const gobo = goboValues(doc, L, directionalGoboFrame(doc, dir), { tile: true, source });
+  descriptorOf(source).goboBase = { L: square, dir };   // for the Gobo tab's preview card (ui/gobo-preview.js)
+  const gobo = goboValues(doc, square, directionalGoboFrame(doc, dir), { tile: true, source });
   if (!isAnimated(source)) return { pnProjOn: 0, ...gobo };
   const t = dir.toLight * Math.PI / 180, size = PATTERN_SQUARES * (canvas?.dimensions?.size || 100);
-  return { pnProjOn: 1, ...projMap(L, { cx: doc.x, cy: doc.y, ux: -Math.cos(t), uy: -Math.sin(t), a: size, b: size }), ...gobo };
+  return { pnProjOn: 1, ...projMap(square, { cx: doc.x, cy: doc.y, ux: -Math.cos(t), uy: -Math.sin(t), a: size, b: size }), ...gobo };
 }
 
 /** The parallel lit area in place of the swept shape, and what Soft Shadows reads of it. */
@@ -338,7 +339,11 @@ const reachCache = new WeakMap();
 function reachPolygon(source, dir, levelEdges, lit) {
   const C = globalThis.ClipperLib;
   const deg = Math.max(0, Number(maskService().bulbOf(source)?.deg) || 0);
-  if (!C || !(lit?.length >= 6)) return null;
+  if (!C) {
+    errorOnce("directional.no-clipper", "ClipperLib is missing; a directional light's lit area isn't widened by its angular size", new Error("ClipperLib is missing"));
+    return null;
+  }
+  if (!(lit?.length >= 6)) return null;
   // Only walls as tall as the sky stop it here. A wall with a top (Wall Profile) casts a finite shadow, which
   // Soft Shadows' mask draws; counted here it cut what tokens see off in a long strip behind it, out to the scene's
   // edge (seen only where Bounce's lift happened to show it). As Wall Profile's own rule: a light above a wall's top
@@ -354,21 +359,21 @@ function reachPolygon(source, dir, levelEdges, lit) {
   const key = `${dir.toLight}|${deg}|${sets[0].length}|${h}`;
   const kept = reachCache.get(source);
   if (kept?.key === key) return kept.reach;
-  const S = 100, path = pts => { const p = []; for (let i = 0; i + 1 < pts.length; i += 2) p.push({ X: Math.round(pts[i] * S), Y: Math.round(pts[i + 1] * S) }); if (!C.Clipper.Orientation(p)) p.reverse(); return p; };
+  const SCALE = 100, path = pts => { const p = []; for (let i = 0; i + 1 < pts.length; i += 2) p.push({ X: Math.round(pts[i] * SCALE), Y: Math.round(pts[i + 1] * SCALE) }); if (!C.Clipper.Orientation(p)) p.reverse(); return p; };
   const paths = [];
   angles.forEach((a, i) => {
     const poly = parallelLitPolygon(canvas.dimensions.sceneRect, a, sets[i]);
     if (poly?.length >= 6) paths.push(path(poly));
   });
   let res = null;
-  if (paths.length === 1) res = paths[0].flatMap(q => [q.X / S, q.Y / S]);
+  if (paths.length === 1) res = paths[0].flatMap(q => [q.X / SCALE, q.Y / SCALE]);
   else if (paths.length) {
     const out = new C.Paths(), c = new C.Clipper();
     c.AddPaths(paths, C.PolyType.ptSubject, true);
     c.Execute(C.ClipType.ctUnion, out, C.PolyFillType.pftNonZero, C.PolyFillType.pftNonZero);
     let best = null, area = 0;
     for (const p of out) { const a = Math.abs(C.Clipper.Area(p)); if (a > area) { area = a; best = p; } }
-    res = best ? best.flatMap(q => [q.X / S, q.Y / S]) : null;
+    res = best ? best.flatMap(q => [q.X / SCALE, q.Y / SCALE]) : null;
   }
   reachCache.set(source, { key, reach: res });
   return res;
@@ -401,7 +406,7 @@ function init() {
   wrapPath(`${P}._getTooltipText`, function (wrapped, ...args) {
     const text = wrapped(...args);   // always chain (libWrapper requires it)
     return isDirectional(this.document) ? altitudeText(this.document) : text;
-  }, () => log("no AmbientLight#_getTooltipText in this version: tooltip left as core's"));
+  }, () => errorOnce("directional.tooltip", "no AmbientLight#_getTooltipText in this version; a directional light's tooltip shows its elevation, as core's", new Error("AmbientLight#_getTooltipText is missing")));
 
   installHooks();
   active = true;
@@ -503,7 +508,7 @@ function refreshAllMarks() {
 }
 
 /*
- * Orbit: one ticker callback while any light orbits in real time. A light
+ * Orbit: work in every frame (host/schedule.js) while any light orbits in real time. A light
  * moves once it has turned at least the update step and the update interval
  * has passed (each move recomputes its shadows).
  */
@@ -531,7 +536,7 @@ function moveLights(lights, force) {
   return n;
 }
 
-function syncOrbitTicker() {
+function syncOrbit() {
   if (canvas?.ready && orbiting("realtime").length > 0) orbit.frames.start();
   else orbit.frames.stop();
 }
@@ -551,7 +556,7 @@ function installHooks() {
       else if (touched && lightKind(doc) === "point") unpeelLight(light);
       orbit.last.delete(doc.id);
     }
-    syncOrbitTicker();
+    syncOrbit();
   });
 
   /*
@@ -577,10 +582,10 @@ function installHooks() {
   }, { everyScene: true });
 
   Hooks.on("updateWorldTime", () => { if (canvas?.ready) moveLights(orbiting("worldtime"), false); });
-  onLightEvent("createAmbientLight", "directional.orbit", () => syncOrbitTicker());
-  onLightEvent("deleteAmbientLight", "directional.orbit", doc => { orbit.last.delete(doc.id); syncOrbitTicker(); });
+  onLightEvent("createAmbientLight", "directional.orbit", () => syncOrbit());
+  onLightEvent("deleteAmbientLight", "directional.orbit", doc => { orbit.last.delete(doc.id); syncOrbit(); });
   // Foundry fires canvasTearDown only for a canvas that was ready: after a failed draw the disposer never ran, so the reset is repeated here.
-  Hooks.on("canvasReady", () => { orbit.last.clear(); syncOrbitTicker(); });
+  Hooks.on("canvasReady", () => { orbit.last.clear(); syncOrbit(); });
   onTearDown("directional.orbit", () => {
     orbit.frames.stop();
     orbit.last.clear();
@@ -635,6 +640,7 @@ export async function createDirectional(options = {}) {
     created = await scene.createEmbeddedDocuments("AmbientLight", [canvas.level ? { ...data, levels } : data]);
   } catch (err) {
     if (!canvas.level) throw err;
+    errorOnce("directional.create-levels", "creating a directional light with levels failed; created without them", err);
     created = await scene.createEmbeddedDocuments("AmbientLight", [data]);
   }
   if (scene === canvas.scene) {

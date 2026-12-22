@@ -1,12 +1,12 @@
 /**
  * Overexposure (0.50.32). Foundry overexposes the map under one light above Brightness 0.5 (its background layer, the
- * `exposure` uniform), but lights that add up (shared.js companions) stop at the map's own colours: six half lights
+ * `exposure` uniform), but lights that add up (host/companion.js) stop at the map's own colours: six half lights
  * never got near one bright light, and the Lighting Multiplier didn't touch what's past full.
  *
- * Here every light counts as a level (shared.js lightLevel: 1 = the map's own colours, 2 = twice as bright). Each
+ * Here every light counts as a level (host/brightness.js lightLevel: 1 = the map's own colours, 2 = twice as bright). Each
  * frame:
  * 1. Each light's illumination mesh is drawn again, small, into a sum: its shape (falloff, shadows, flicker) × its
- *    level (shader hook penumbraExpo, soft-geometry.js), colour channels added, alpha the brightest.
+ *    level (shader hook penumbraExpo, core/soft-geometry.js), colour channels added, alpha the brightest.
  * 2. One screen-sized draw in Foundry's background layer (brightest wins, as Foundry's own lights' backgrounds) shows
  *    the scene × the total where it's past 1: the brightest light's level, plus the others' × Lights add up.
  * 3. Foundry's own overexposure is left out (background `exposure` above 0 set to 0) for the lights counted here.
@@ -51,7 +51,7 @@ void main() {
 }`;
 
 /** The sum's blend: colour added, alpha the brightest. */
-export function sumBlendMode(renderer) {
+function sumBlendMode(renderer) {
   const id = BLEND_IDS.exposureAdd, modes = renderer.state.blendModes, gl = renderer.gl;
   if (!modes[id] || modes[id]._pn !== "exposure") {
     modes[id] = Object.assign([gl.ONE, gl.ONE, gl.ONE, gl.ONE, gl.FUNC_ADD, gl.MAX], { _pn: "exposure" });
@@ -150,7 +150,7 @@ export function makeExposurePass({ lights, scene, add = lightBlend }) {
   };
   const p = new Pass();
   p.lights = lights; p.scene = scene; p.add = add;
-  p.sumScale = 1; p.stats = {}; p.eventMode = "none"; p._pnExposure = true;
+  p.sumScale = 1; p.stats = {}; p.eventMode = "none";
   // First however the layer sorts its children (it has to clear Foundry's own overexposure before they draw).
   for (const key of ["zIndex", "elevation", "sortLayer", "sort"]) p[key] = -1e9;
   return p;
@@ -204,7 +204,7 @@ function init(host) {
   const frames = host.everyFrame("draw", "exposure.place", tick);
   // Foundry fires canvasTearDown only for a canvas that was ready: after a failed draw the disposer never ran, so the reset is repeated here.
   host.on("canvasReady", () => { pass = null; place(); frames.start(); });
-  host.on("lightingRefresh", () => { try { place(); } catch (err) { console.error(`${MODULE_ID} | exposure`, err); } });
+  host.on("lightingRefresh", tick);
   host.onTearDown("exposure", () => { frames.stop(); if (pass) destroyOnce(pass, { children: true }); pass = null; });
 }
 

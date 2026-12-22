@@ -21,7 +21,7 @@ import { running } from "../host/settings.js";
 import { defineFeature } from "../host/feature.js";
 
 /** Opacity of our markers on the canvas (the altitude arc, a target's crosshair). */
-export const MARK_ALPHA = 0.75;
+const MARK_ALPHA = 0.75;
 
 /*
  * Light icons (0.38): a picture per light type, drawn under the light's controls so core's centre dot (orange when
@@ -29,9 +29,9 @@ export const MARK_ALPHA = 0.75;
  * the middle of a directional light's arrows). A spotlight's cone points at its target, a directional light's
  * arrows the way it travels (both point down, +y, unturned).
  */
-export const ICON_ALPHA = 0.85;        // at rest
-export const ICON_DRAG_ALPHA = 0.3;    // a drag copy, so what's under it shows
-export const ICON_SQUARES = { point: 0.85, spot: 1.7, directional: 0.85 };   // the picture's side, in grid squares
+const ICON_ALPHA = 0.85;        // at rest
+const ICON_DRAG_ALPHA = 0.3;    // a drag copy, so what's under it shows
+const ICON_SQUARES = { point: 0.85, spot: 1.7, directional: 0.85 };   // the picture's side, in grid squares
 const ICON_FILES = { point: "light-point.webp", spot: "light-spot.webp", directional: "light-directional.webp" };
 const iconTextures = new Map();
 
@@ -51,7 +51,7 @@ function dropMark(light) {
 }
 
 /** The texture for a light type's icon (loaded once; a sprite shows it once it arrives). */
-export function iconTexture(kind) {
+function iconTexture(kind) {
   const file = ICON_FILES[kind];
   if (!file || !globalThis.PIXI?.Texture?.from) return null;
   let t = iconTextures.get(kind);
@@ -113,17 +113,11 @@ export function removeIcon(light) {
 /**
  * Point lights' icons: every Ambient Light that's a point light to Penumbra, or a spotlight / directional light
  * whose feature isn't running (Foundry draws it as a point light then). A target with Spotlights off too.
- * Spotlights and directional lights place their own (spot.js, directional.js).
+ * Spotlights and directional lights place their own (light/kinds/spot/index.js, light/kinds/directional/index.js).
  */
 function installLightIcons(host) {
-  const own = doc => {
-    const kind = lightKind(doc);
-    if (kind === "spot" || kind === "target") return !running.has("spot");
-    if (kind === "directional") return !running.has("directional");
-    return true;
-  };
   const place = light => {
-    try { if (light?.document && own(light.document)) placeIcon(light, "point"); }
+    try { if (light?.document && !isCarrierKind(lightKind(light.document))) placeIcon(light, "point"); }
     catch (err) { console.error(`${MODULE_ID} | light icon`, err); }
   };
   host.onLightEvent("drawAmbientLight", "lightIcons.place", place);
@@ -149,7 +143,7 @@ function guardDragCopies() {
       if (!light?.document || light.destroyed || !isCarrierKind(lightKind(light.document))) continue;
       hideAround(light.field, light.controlIcon);
       for (const c of light.children ?? []) {
-        if (c === light.controls || c === light.field || c === marks.get(light) || c === icons.get(light) || isTooltip(light, c)) continue;
+        if (isKept(light, c)) continue;
         if (!hiddenWas.has(c)) hideBit(c);
       }
     } catch (err) { errorOnce("carrier.hide", "a carried light's controls couldn't be hidden; they show this frame", err); }
@@ -157,7 +151,7 @@ function guardDragCopies() {
 }
 
 /** Spotlights (and their targets) and directional lights while their feature runs: Penumbra draws their markers. */
-export function isCarrierKind(kind) {
+function isCarrierKind(kind) {
   if (kind === "spot" || kind === "target") return running.has("spot");
   return kind === "directional" && running.has("directional");
 }
@@ -169,7 +163,7 @@ export function within(ancestor, node) {
 }
 
 /** Hide a display object, or, if it holds the control icon, only its other children. */
-export function hideAround(obj, icon) {
+function hideAround(obj, icon) {
   if (!obj) return;
   if (!icon || !within(obj, icon)) {
     // renderable too: core sets `visible` again in places (while dragging, the
@@ -217,6 +211,9 @@ function isTooltip(light, c) {
   const PT = globalThis.foundry?.canvas?.containers?.PreciseText;
   return (PT && c instanceof PT) || c?.constructor?.name === "PreciseText";
 }
+
+/** The light's children a tidy leaves showing: its controls, radius field, our marker and icon, its tooltip. */
+const isKept = (light, c) => c === light.controls || c === light.field || c === marks.get(light) || c === icons.get(light) || isTooltip(light, c);
 
 /** Hide a control bit for good: core may set `visible` again on hover or selection, never `renderable`. */
 function hideBit(obj) {
@@ -287,7 +284,7 @@ export function peelLight(light, draw = null, options = {}) {
   for (const c of light.children ?? []) {
     // What's kept is shown again if an earlier pass hid it before it could be told apart (a drag copy's first frame,
     // before its controls or tooltip were set: hidden for good, the copy's icon, numbers and centre dot with them).
-    if (c === light.controls || c === light.field || c === marks.get(light) || c === icons.get(light) || isTooltip(light, c)) { showBit(c); continue; }
+    if (isKept(light, c)) { showBit(c); continue; }
     hideBit(c);
   }
   if (centre) setGrab(centre, draw ? options.grab : null);
@@ -385,9 +382,8 @@ export function tintOf(doc) {
  */
 export function describeTree(obj, depth = 3) {
   if (!obj) return null;
-  let bounds = null;
   const b = obj.getLocalBounds();
-  bounds = [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)];
+  const bounds = [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)];
   return {
     cls: obj.constructor?.name, name: obj.name ?? null, visible: obj.visible, renderable: obj.renderable, eventMode: obj.eventMode,
     x: Math.round(obj.x ?? 0), y: Math.round(obj.y ?? 0), bounds, hiddenByUs: hiddenWas.has(obj),

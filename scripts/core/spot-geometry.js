@@ -24,7 +24,7 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
  *   targetDist: light-to-target distance (px). tilt: radians from straight down.
  *   azimuth: screen angle (radians, 0 = east, π/2 = south) the beam leans towards.
  */
-export function spotFrame({ lx, ly, lz, tx, ty, tz }) {
+function spotFrame({ lx, ly, lz, tx, ty, tz }) {
   const h = lz - tz;
   if (!(h > 0)) return null;
   const d = [tx - lx, ty - ly, -h];
@@ -53,7 +53,7 @@ export function spotFrame({ lx, ly, lz, tx, ty, tz }) {
  *
  * @returns {number[][]}  [[x, y], ...] positive orientation, or [] if empty.
  */
-export function footprintLocal(frame, half, range, n = 96) {
+function footprintLocal(frame, half, range, n = 96) {
   if (!frame || !(half > 0) || !(range > 0)) return [];
   half = Math.min(half, Math.PI / 2 - 1e-6);
   const { h, axis: a, u, w } = frame;
@@ -146,7 +146,7 @@ export function clipConvex(subject, clip) {
 }
 
 /** Extent of points along a unit direction: {min, max}. */
-export function extent(pts, dx, dy) {
+function extent(pts, dx, dy) {
   let min = Infinity, max = -Infinity;
   for (const [x, y] of pts) {
     const t = x * dx + y * dy;

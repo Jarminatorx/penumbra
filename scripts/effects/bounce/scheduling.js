@@ -1,4 +1,3 @@
-import { MODULE_ID } from "../../core/ids.js";
 import { edgesMovedAt } from "../../host/edge-clock.js";
 import { quality } from "../../host/quality.js";
 import { later } from "../../host/schedule.js";
@@ -11,7 +10,7 @@ import { active, simpleState } from "./state.js";
  * creep, and the bounce catches up in steps.
  */
 export const throttle = () => quality().bounceMs;
-export const orbitThrottle = () => quality().orbitBounceMs ?? 2000;
+export const orbitThrottle = () => quality().orbitBounceMs;
 
 // index.js hands over the plan: it sits above the emitters, which ask here to wait for walls.
 let plan = null;
@@ -81,6 +80,6 @@ export function schedule(gap = throttle()) {
   state.timer = later("bounce.plan", wait, () => {
     state.timer = null;
     state.last = Date.now();
-    try { plan(); } catch (err) { console.error(`${MODULE_ID} | bounce | failed to plan the bounce`, err); }
+    plan();
   });
 }

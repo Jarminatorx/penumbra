@@ -148,7 +148,10 @@ function initializeAs(definition, light, wrapped, args) {
   } finally {
     CONFIG.Canvas.lightSourceClass = prev;
     const src = light.lightSource;
-    if (src && !(src instanceof Source)) definition.log(`light=${light.id} did not get a ${Source.name} (class swap failed)`);
+    if (src && !(src instanceof Source)) {
+      errorOnce(`kind.class-swap-${definition.id}`, `a ${definition.id} light did not get a ${Source.name} (class swap failed); it's lit as the class it got`, new Error(`light ${light.id} is a ${src.constructor?.name}`));
+      definition.log(`light=${light.id} did not get a ${Source.name} (class swap failed)`);
+    }
     if (definition.afterInitialize) definition.afterInitialize(light, src);
   }
 }

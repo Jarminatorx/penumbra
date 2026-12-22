@@ -56,9 +56,9 @@ import { projMap, setGoboUniforms } from "./projection.js";
 import { patchedShader, ensurePatched } from "../host/shader-patch.js";
 import * as fx from "../../node_modules/panel-kit/fx.js";
 
-export const GOBO_MAX = 1024;
+const GOBO_MAX = 1024;
 const GOBO_DEFAULTS = FLAGS.gobo.defaults;
-export const BUILTIN_GOBOS = ["stained", "window", "leaves", "dots", "grid"];
+const BUILTIN_GOBOS = ["stained", "window", "leaves", "dots", "grid"];
 /** A Flat point light's image at Scale 1, in grid squares (0.50.28, kit 1.10.0: the user's "Scale 1 = today's 8"). */
 export const FLAT_SQUARES = 8;
 /** Tile Off (0.50.30): half the width of the image's soft edge (centred on it), × the blur's radius. */
@@ -111,7 +111,7 @@ export function fittedHalves(a, b, cfg, aspect = 1) {
 }
 
 /** A gobo image's shape (width / height): 1 for the built-ins and while a custom image loads. */
-export function imageAspect(cfg) {
+function imageAspect(cfg) {
   if (!cfg || cfg.image !== "custom") return 1;
   const ar = textures.get(`custom:${cfg.path}`)?.aspect;
   return ar > 0 && Number.isFinite(ar) ? ar : 1;
@@ -285,8 +285,8 @@ export function builtinPixels(name, size = 256) {
     const line = Math.max(1, Math.round(cs / 32));
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
       const i = (y * size + x) * 4, col = Math.floor(x / cs), row = Math.floor(y / cs);
-      const fx = x - col * cs, fy = y - row * cs;
-      const edge = fx < line || fy < line;
+      const inX = x - col * cs, inY = y - row * cs;
+      const edge = inX < line || inY < line;
       let [r, g, b] = hslRgb(col / cells, 0.7, 0.3 + 0.35 * row / (cells - 1));
       if (edge) [r, g, b] = [20, 20, 20];
       const k = ink[y * size + x];
@@ -410,7 +410,7 @@ function boxPass(c, W, H, r, wrap, horizontal) {
 const textures = new Map();
 /** Prepared copies: key (image + blur + saturation + contrast + mipmaps + wrap) → { texture, mean, used }. */
 const prepared = new Map();
-/** Which prepared copy each light source shows (copies in use are never freed). */
+/** The prepared copy each light source shows (copies in use are never freed). */
 const inUse = new Map();
 /** Prepared copies kept before the least recently used ones not in use are freed. */
 const PREPARED_MAX = 24;
@@ -514,7 +514,7 @@ function imageOf(cfg) {
 }
 
 /** A built-in's size: sharp-edged ones at 1024 (0.50.30: crisp blown up over a spotlight's pool); the soft leaves at 256. */
-export const builtinSize = name => (name === "leaves" ? 256 : 1024);
+const builtinSize = name => (name === "leaves" ? 256 : 1024);
 
 /** A gobo's image pixels ({ px, w, h }; null while a custom image loads, px null when it can't be read): the preview card. */
 const builtinPx = new Map();
@@ -534,23 +534,12 @@ export function goboPixels(cfg) {
 function prune() {
   if (prepared.size <= PREPARED_MAX) return;
   for (const [src] of inUse) if (!src || src.destroyed) inUse.delete(src);
-  const shown = new Set([...inUse.values()].flat());
+  const shown = new Set(inUse.values());
   const old = [...prepared].filter(([k]) => !shown.has(k)).sort((a, b) => a[1].used - b[1].used);
   for (const [k, e] of old.slice(0, prepared.size - PREPARED_MAX)) {
     prepared.delete(k);
     e.texture?.destroy(true);
   }
-}
-
-/**
- * The texture a light shows for a gobo config, or null while it loads (lights
- * refresh when it arrives): the image prepared with the config's Blur,
- * Saturation and Contrast (shared by every light with the same settings).
- * mip false: no mipmaps (Omni); slide: blurred into black at its edges (a
- * single slide), else round them. `source`: the light showing it (kept while shown).
- */
-export function goboTexture(cfg, mip = true, { slide = false, source = null, soften = 0, slot = 0 } = {}) {
-  return preparedOf(cfg, mip, slide, source, soften, slot)?.texture ?? null;
 }
 
 /*
@@ -561,7 +550,7 @@ export function goboTexture(cfg, mip = true, { slide = false, source = null, sof
  * (0.50.36–0.52: by the lamp's height, B × (√(1 + (k·d)²) − 1), no controls.)
  */
 /** The gobo a little brighter near the light (0.39): × (1 + this) at the bulb, fading out by half the radius. */
-export const GOBO_NEAR_GAIN = 0.4;
+const GOBO_NEAR_GAIN = 0.4;
 /** How much of the bulb's width the image's box blur takes (the box blur reads wider than a penumbra of the same width). */
 export const GOBO_BULB_SHARE = 0.7;
 /**
@@ -585,26 +574,23 @@ export function coreRadius(source, doc, cfg) {
 }
 
 /** A lamp's or spotlight's image: sharp (only Pre-blur), with mipmaps; the bulb's blur is read from them. */
-function nearFar(cfg, mip, slide, source, spanPx, radiusPx, doc = null) {
+function lampImage(cfg, mip, slide, source, spanPx, radiusPx, doc = null) {
   const bulb = maskService().bulbOf(source);
   const B = lampBlur(bulb, radiusPx, spanPx, coreRadius(source, doc ?? source?.object?.document, cfg), cfg.bulbBlur);
-  const near = preparedOf(cfg, mip || B[0] > 0, slide, source, 0, 0);
-  if (source) { const keys = inUse.get(source); if (keys?.length > 1) inUse.set(source, keys.slice(0, 1)); }
-  return { near, far: null, k: 0, bulb: B };
+  return { image: preparedOf(cfg, mip || B[0] > 0, slide, source), bulb: B };
 }
-/** 1 when the near (and far) image's own wrap does what Tile says (0.50.30: read as it is, no seam). */
-const hwOf = (nf, tile) => (nf?.near?.wrap === tile && (!nf.far || nf.far.wrap === tile) ? 1 : 0);
-/** The near / far uniforms (0.39): the far image, whether to read it, and the brightness lift near the light. */
-const nearFarUniforms = (far, nearLift, k = 0, bulb = [0, 0]) => ({ pnGoboFar: far?.texture ?? null, pnGoboFarOn: far?.texture ? 1 : 0, pnGoboNear: nearLift, pnGoboFarK: k, pnGoboBulb: new Float32Array(bulb) });
+/** 1 when the image's own wrap does what Tile says (0.50.30: read as it is, no seam). */
+const hwOf = (image, tile) => (image?.wrap === tile ? 1 : 0);
+/** The brightness lift near the light (0.39) and the bulb's blur. */
+const lampUniforms = (nearLift, bulb = [0, 0]) => ({ pnGoboNear: nearLift, pnGoboBulb: new Float32Array(bulb) });
 
-function preparedOf(cfg, mip, slide, source, soften = 0, slot = 0) {
+function preparedOf(cfg, mip, slide, source) {
   if (!cfg || !globalThis.PIXI) return null;
   const img = imageOf(cfg);
   if (!img?.texture) return null;
   // An image that can't be read (another site's) is shown as it is: its texture repeats.
   if (!img.px) return { texture: mip ? img.texture : (img.flat ??= twin(img.texture, false)), mean: averages.get(cfg.image === "custom" ? `custom:${cfg.path}` : cfg.image) ?? [1, 1, 1], wrap: "repeat" };
-  // The gobo's own Blur and its bulb's (0.38), added as two blurs add.
-  const frac = Math.min(0.3, Math.hypot(blurFraction(cfg.blur), soften || 0));
+  const frac = blurFraction(cfg.blur);
   const mirror = !slide && cfg.tile === "mirror";
   const key = [cfg.image === "custom" ? `custom:${cfg.path}` : cfg.image, frac.toFixed(4), cfg.saturation || 0, cfg.contrast || 0, mip ? 1 : 0, slide ? 0 : 1, mirror ? "m" : ""].join("|");
   let e = prepared.get(key);
@@ -616,8 +602,7 @@ function preparedOf(cfg, mip, slide, source, soften = 0, slot = 0) {
     prepared.set(key, e);
   }
   e.used = Date.now();
-  // A light can show two images (near and far, 0.39): both kept while it does.
-  if (source) { const was = inUse.get(source) ?? []; const keys = [...was]; keys[slot] = key; inUse.set(source, keys); }
+  if (source) inUse.set(source, key);
   prune();
   return e;
 }
@@ -629,7 +614,7 @@ function preparedOf(cfg, mip, slide, source, soften = 0, slot = 0) {
 const averages = new Map();   // texture key → [r, g, b] (0–1)
 
 /** The mean colour of RGBA pixels (sampled on a coarse grid: cheap). */
-export function meanColour(px, w, h, step = 4) {
+function meanColour(px, w, h, step = 4) {
   let r = 0, g = 0, b = 0, n = 0;
   for (let y = 0; y < h; y += step) for (let x = 0; x < w; x += step) {
     const i = (y * w + x) * 4;
@@ -706,7 +691,7 @@ export function goboValues(doc, L, frame, { tile = false, source = null } = {}) 
   if (tile && cfg.fx.tile === "off") cfg.fx = { ...cfg.fx, tile: "repeat" };
   const tiled = cfg.fx.tile !== "off";
   // The image's size on the floor: the frame's narrower side. A directional light (parallel): one image. A lamp or
-  // spotlight: sharper near it, softer towards its edge (two images, mixed by distance), a little brighter near it.
+  // spotlight: sharp near it, blurred by its bulb towards its edge, a little brighter near it.
   const span = 2 * Math.min(Math.abs(frame.a), Math.abs(frame.b)) * (frame.k ?? 1);
   const parallel = kindInForce(doc) === "directional";
   const tcfg = { ...cfg, tile: cfg.fx.tile };
@@ -714,9 +699,8 @@ export function goboValues(doc, L, frame, { tile = false, source = null } = {}) 
   // more the smaller the pool, so the Penumbra angle changed how sharp the image was.
   // 0.53.0: a spotlight's slide blurs by its bulb as a lamp's does (sharp core, Bulb blur, Core offset); a
   // directional light's only by Pre-blur.
-  const nf = parallel ? { near: preparedOf(tcfg, true, !tiled, source, 0, 0), far: null } : nearFar(tcfg, true, !tiled, source, span, L?.r, doc);
-  if (parallel && source) { const keys = inUse.get(source); if (keys?.length > 1) inUse.set(source, keys.slice(0, 1)); }
-  const texture = nf.near?.texture ?? null;
+  const lamp = parallel ? { image: preparedOf(tcfg, true, !tiled, source) } : lampImage(tcfg, true, !tiled, source, span, L?.r, doc);
+  const texture = lamp.image?.texture ?? null;
   if (!texture) return keep(source);
   const a = { cfg, L, frame, polar: false, id: doc?.id ?? null };
   const moving = fx.fxMoving(cfg.fx);
@@ -726,9 +710,9 @@ export function goboValues(doc, L, frame, { tile = false, source = null } = {}) 
   }
   // Tile Off (0.50.30): a soft edge as wide as the image's blur, centred on its edge, so a slide's edge is as soft as
   // its picture.
-  const band = tiled ? 0 : EDGE_BAND * Math.max(nf.near?.frac ?? 0, nf.far?.frac ?? 0, blurFraction(cfg.blur));
-  const out = { pnGoboOn: cfg.strength, pnGobo: texture, pnGoboTile: tiled ? 1 : 0, pnGoboHw: hwOf(nf, cfg.fx.tile),
-    pnGoboFx: new Float32Array([band, cfg.gain]), pnGoboMode: 0, ...nearFarUniforms(nf.far, parallel ? 0 : GOBO_NEAR_GAIN, nf.k ?? 0, nf.bulb), ...motionAt(a, nowSeconds(a.id)) };
+  const band = tiled ? 0 : EDGE_BAND * Math.max(lamp.image?.frac ?? 0, blurFraction(cfg.blur));
+  const out = { pnGoboOn: cfg.strength, pnGobo: texture, pnGoboTile: tiled ? 1 : 0, pnGoboHw: hwOf(lamp.image, cfg.fx.tile),
+    pnGoboFx: new Float32Array([band, cfg.gain]), pnGoboMode: 0, ...lampUniforms(parallel ? 0 : GOBO_NEAR_GAIN, lamp.bulb), ...motionAt(a, nowSeconds(a.id)) };
   if (source) lastGood.set(source, out);
   return out;
 }
@@ -760,14 +744,14 @@ export function slideFrame(geom, L, k = 1) {
   // grew it: `outer` is the cone's edge for any angle below 0). Cone and Penumbra angle scale it about the beam's axis.
   const edge = Number.isFinite(geom.inner) ? (geom.inner + geom.outer) / 2 : geom.outer;
   const tan = Math.tan(Math.min(Math.PI / 2 - 0.01, Math.max(0.005, edge)));
-  let fx = A[0], fy = A[1];
-  const fl = Math.hypot(fx, fy);
-  if (fl < 1e-6) { fx = 1; fy = 0; } else { fx /= fl; fy /= fl; }
-  const V = [-fy, fx, 0];
+  let dx = A[0], dy = A[1];
+  const fl = Math.hypot(dx, dy);
+  if (fl < 1e-6) { dx = 1; dy = 0; } else { dx /= fl; dy /= fl; }
+  const V = [-dy, dx, 0];
   const U = [A[1] * V[2] - A[2] * V[1], A[2] * V[0] - A[0] * V[2], A[0] * V[1] - A[1] * V[0]];
   const row = (X, div) => [2 * L.r * X[0] / div, 2 * L.r * X[1] / div, (-L.r * X[0] - L.r * X[1] - h * X[2]) / div];
   const persp = { s: row(U, tan * n), t: row(V, tan * n), w: row(A, n), lx: L.x, ly: L.y, h, A, U, V, tan };
-  return { cx: 0, cy: 0, ux: 1, uy: 0, a: 1, b: 1, k, fdir: [fx, fy], persp };
+  return { cx: 0, cy: 0, ux: 1, uy: 0, a: 1, b: 1, k, fdir: [dx, dy], persp };
 }
 /** A point on the slide (σ) where it lands on the floor (scene px), or null (it never does: at or past the horizon). */
 export function slideToFloor(persp, x, y) {
@@ -825,7 +809,7 @@ function warpUniforms(look, T, size, map) {
   return U;
 }
 /** Omni's core zoom with Drift (0.50.30): doublings per image height drifted out, near the bulb (a fifth of the radius). */
-export const coreZoom = (outImages, k) => outImages * (k > 0.01 ? Math.atan(k) / k : 1) / (0.2 * Math.LN2);
+const coreZoom = (outImages, k) => outImages * (k > 0.01 ? Math.atan(k) / k : 1) / (0.2 * Math.LN2);
 /** Omni's core: images per radius laid flat (the shader's pnGoboCore). */
 export const coreScale = (copies, k) => Math.sqrt(Math.max(copies, 1) / 1.2566 * (k > 0.01 ? k / Math.atan(k) : 1)) * Math.max(1, (Math.max(copies, 1) / 5) ** 0.44);
 
@@ -887,7 +871,7 @@ export function flatFrame(cfg, L) {
 }
 
 /** A point light's gobo: Omni (round it, a lantern) or flat (centred on it, repeating). */
-export function pointGoboValues(doc, source) {
+function pointGoboValues(doc, source) {
   const cfg = goboConfig(doc);
   const r = source?.radius || source?.data?.dim || 1;
   const L = { x: source?.data?.x ?? doc.x, y: source?.data?.y ?? doc.y, r };
@@ -896,17 +880,17 @@ export function pointGoboValues(doc, source) {
     return goboValues(doc, L, flatFrame(cfg, L), { tile: false, source });
   }
   // Round the light, one image height runs from the bulb to the light's edge.
-  const nf = nearFar(cfg, false, false, source, r, r, doc);
-  const prep = nf.near;
+  const lamp = lampImage(cfg, false, false, source, r, r, doc);
+  const prep = lamp.image;
   if (!prep?.texture) return keep(source);
   // One image height from the bulb to the light's edge, stretched towards the edge by the light's height.
   const polar = new Float32Array([cfg.copies, omniStretch(r, source?.data?.elevation ?? doc.elevation)]);
   const a = { cfg, L, polar: true, id: doc?.id ?? null, k: polar[1] };
   if (fx.fxMoving(cfg.fx)) animated.set(source, a);
   else animated.delete(source);
-  const out = { pnGoboOn: cfg.strength, pnGobo: prep.texture, pnGoboTile: 1, pnGoboHw: hwOf(nf, cfg.fx.tile), pnGoboFx: new Float32Array([0, cfg.gain]),
-    pnGoboMode: 1, pnGoboPolar: polar, pnGoboMean: new Float32Array(prep.mean ?? [1, 1, 1]),
-    ...nearFarUniforms(nf.far, GOBO_NEAR_GAIN, nf.k ?? 0, nf.bulb), ...motionAt(a, nowSeconds(a.id)) };
+  const out = { pnGoboOn: cfg.strength, pnGobo: prep.texture, pnGoboTile: 1, pnGoboHw: hwOf(prep, cfg.fx.tile), pnGoboFx: new Float32Array([0, cfg.gain]),
+    pnGoboMode: 1, pnGoboPolar: polar,
+    ...lampUniforms(GOBO_NEAR_GAIN, lamp.bulb), ...motionAt(a, nowSeconds(a.id)) };
   if (source) lastGood.set(source, out);
   return out;
 }
@@ -951,7 +935,7 @@ const isPointLight = src => {
  * Point lights' shaders get the gobo (off unless the light has one: one
  * uniform test per pixel), and their uniforms from pointGoboValues. Spot and
  * Directional set their own (their classes inject it already). Also starts
- * the spin / drift ticker.
+ * the spin / drift work in every frame.
  */
 function installPointGobos(host) {
   const P = "foundry.canvas.sources.PointLightSource.prototype";

@@ -1,17 +1,17 @@
 /**
  * Penumbra – Volumetrics: the shader (GLSL ES 1.0, PIXI v7 Mesh).
- * (Merged from the standalone penumbra-volumes 0.5.0, unchanged.)
  *
- * One quad per light, in scene coordinates (vWorld). Everything is
- * procedural (no textures): value-noise fbm for mist and rays, a hashed grid
- * for motes. Output is added on top of the scene (ADD blend), tinted by the
+ * One mesh per light, in scene coordinates (vWorld). The air is procedural:
+ * value-noise fbm for mist and rays, a hashed grid for motes. Textures only
+ * cut or tint it (tokens, the viewer's sight, the light's shadow mask, its
+ * gobo). Output is added on top of the scene (ADD blend), tinted by the
  * light's colour, so it reads as light scattering in the air.
  *
  *   rays   discrete streaks across lanes (density = share of lanes lit, scale =
  *          streak width), each brightening and fading along its length;
  *          point: 32 lanes around (seamless);
  *          spot: streaks fanning out along the beam; the beam itself is
- *          Penumbra's 3D cone seen from above (8 height samples), so it fades
+ *          Penumbra's 3D cone seen from above (uSamples height samples), so it fades
  *          across the cone's penumbra like the light does;
  *          directional: long shafts along the travel direction, optionally
  *          fanning a few degrees from an apex far upstream.
@@ -26,7 +26,6 @@
  * No `discard`: in some WebGL implementations it broke later stencil-masked
  * draws (seen in headless Chromium); an early transparent return is as cheap.
  *
- * Cost per pixel: ≤ 3 fbm (2–3 octaves of value noise each) + one hash cell.
  * An element at brightness 0 skips its noise entirely.
  */
 
@@ -38,12 +37,6 @@ import { MASK_DECODE_GLSL } from "../../core/soft-geometry.js";
 export const VERTEX = meshVert([["float", "aDepthValue", "vDepth"]]);
 
 /**
- * The fragment shader for one part and quality: `part` "soft" (rays, mist,
- * glow: drawn at reduced resolution), "motes" (full resolution) or "all";
- * `maxSamples` caps the spotlight beam's samples (loops need a constant bound
- * in GLSL ES 1.0, so each quality compiles its own variant).
- */
-/**
  * A dense core (0.29.0, replacing 0.18.1's fake depth, which lifted the thin
  * edges and so flattened the beam): lit air seen from above is thickest along
  * a beam's middle and near a lamp, so a smooth body of light is added there,
@@ -53,38 +46,44 @@ export const VERTEX = meshVert([["float", "aDepthValue", "vDepth"]]);
  * falloff curve already gives it a core (with Constant falloff a body would be
  * a flat disc), and directional lights' air is flat.
  */
-export const CORE_BODY = 0.9;
+const CORE_BODY = 0.9;
 /** How much a token in a beam is lit by it (0.50.27): its own colours × the light's, added over it. */
-export const TOKEN_LIT = 0.35;
+const TOKEN_LIT = 0.35;
 /** A spotlight's rays and mist follow the air value to this power: thinner at the beam's edges, the core kept. */
-export const CORE_EDGE = 1.8;
+const CORE_EDGE = 1.8;
 /**
  * And a beam's air is graded across it (0.31): its edges at CORE_GRADE[0] and
  * its core (where CORE_AXIS and CORE_NEAR put it) at CORE_GRADE[1] of the brightness set. From the user's look: with
  * mist alone at 0.7 (the default), the core as mist 1.3 looked, the edges as
  * mist 0.5 did (1.3 / 0.7, 0.5 / 0.7).
  */
-export const CORE_GRADE = [0.5 / 0.7, 1.3 / 0.7];
+const CORE_GRADE = [0.5 / 0.7, 1.3 / 0.7];
 /**
  * Where a beam's core is (0.32.0, from the user's sketch): along its axis
  * (fading to the edges by CORE_AXIS of its half-angle) and near its lamp
  * (fading along it as exp(−CORE_NEAR × distance / reach)), not just where the
  * air is thick (a wide pool's whole middle).
  */
-export const CORE_AXIS = 0.5;
-export const CORE_NEAR = 2.0;
+const CORE_AXIS = 0.5;
+const CORE_NEAR = 2.0;
 
 /**
  * Walls in a spotlight's beam (0.50.13): the air past a wall the light can't reach is dark. The beam's hull mask
- * (volume-geometry.js) is drawn over walls, as the beam is in the air above them, but a wall as tall as the lamp
- * stopped none of it. Up to MAX_WALLS walls (the nearest to the lamp in the beam, volumes.js beamWalls), each its
+ * (core/volume-geometry.js) is drawn over walls, as the beam is in the air above them, but a wall as tall as the lamp
+ * stopped none of it. Up to MAX_WALLS walls (the nearest to the lamp in the beam, core/volume-geometry.js beamWalls), each its
  * segment and its bottom and top in the beam's height units (0 the lamp, −1 the floor): each air sample the wall
  * hides from the lamp counts for nothing. A low wall shades only the low air behind it, so the air past it fades
  * back in with distance as light passes over it (and under a raised one). WALL_SOFT softens the cut in height.
  */
 export const MAX_WALLS = 16;
-export const WALL_SOFT = 0.02;
+const WALL_SOFT = 0.02;
 
+/**
+ * The fragment shader for one part and quality: `part` "soft" (rays, mist,
+ * glow: drawn at reduced resolution), "motes" (full resolution) or "all";
+ * `maxSamples` caps the spotlight beam's samples (loops need a constant bound
+ * in GLSL ES 1.0, so each quality compiles its own variant).
+ */
 export function fragmentSource({ part = "all", maxSamples = 16 } = {}) {
   const soft = part === "all" || part === "soft" ? 1 : 0;
   const motes = part === "all" || part === "motes" ? 1 : 0;
@@ -133,7 +132,7 @@ uniform sampler2D uShadeTex;  // the light's shadow mask (light/mask-service.js 
 uniform vec4 uShadeRect;      // its rect in scene px
 uniform float uShadeOn;
 uniform float uShadeDark;     // the light's shadow darkness
-uniform float uAlpha;     // overall (brightness x strength x darkness x light intensity)
+uniform float uAlpha;     // overall (brightness x darkness x light intensity)
 uniform float uPx;        // scene px per screen px (zoom)
 uniform float uOctaves;   // noise layers for mist (2 or 3)
 uniform float uSamples;   // spot: beam samples for this light (<= MAX_SAMPLES)

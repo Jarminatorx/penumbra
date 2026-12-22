@@ -10,7 +10,7 @@ export function onDefaultWallHeightChanged(listener) {
   Hooks.on("wallProfile.defaultWallHeightChanged", listener);
 }
 
-const FULL_HEIGHT = Object.freeze({ bottom: -Infinity, top: Infinity });
+export const FULL_HEIGHT = Object.freeze({ bottom: -Infinity, top: Infinity });
 
 /**
  * { bottom, top } of a Wall placeable or WallDocument as light sweeps use them; full height for no wall.

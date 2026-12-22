@@ -1,10 +1,11 @@
+import { errorOnce } from "../../core/report.js";
 import { MASK_PATCH } from "../../core/soft-geometry.js";
 import { registerPatch, ensurePatched } from "../../host/shader-patch.js";
 import { isGlobalLight } from "../../host/lights.js";
 import { lightBlend, brightnessScale, applyFilterLevel, luminosityOf } from "../../host/brightness.js";
 import { makeCompanion, placeCompanion } from "../../host/companion.js";
 import { lightConfig } from "./config.js";
-import { KEY, logOnce } from "./state.js";
+import { KEY, lightState } from "./state.js";
 
 const MASK_UNIFORMS = () => ({ penumbraMask: PIXI.Texture.WHITE, penumbraEnabled: 0, penumbraRect: new Float32Array([0, 0, 1, 1]), penumbraAdd: 0, penumbraExpo: 0, penumbraLevelCut: 0, penumbraTintCut: 0 });
 registerPatch({ ...MASK_PATCH, uniforms: MASK_UNIFORMS });
@@ -57,7 +58,7 @@ export function applyBrightness(source, shaders) {
 
 /**
  * Lights adding up (0.49, general.lightBlend): each light whose illumination shader took the hook (penumbraMix)
- * gets a companion drawn just before it in the illumination layer (shared.js makeCompanion). Never the global light
+ * gets a companion drawn just before it in the illumination layer (host/companion.js makeCompanion). Never the global light
  * (the scene's daylight itself). Foundry empties and refills the layer on each lighting refresh: placed again then.
  */
 export function syncCompanions() {
@@ -70,7 +71,7 @@ export function syncCompanions() {
     if (!src || isGlobalLight(src)) continue;
     const mesh = src.layers?.illumination?.mesh;
     if (!mesh || mesh.parent !== box || !String(mesh.shader?.program?.fragmentSrc ?? "").includes("penumbraMix(")) continue;
-    const st = (src[KEY] ??= {});
+    const st = lightState(src);
     if (st.companion?.target !== mesh || st.companion.destroyed) { st.companion = makeCompanion(mesh, "penumbraAdd"); st.companion._pnLight = true; }
     placeCompanion(st.companion);
   }
@@ -78,13 +79,13 @@ export function syncCompanions() {
 
 /** Switch the mask on or off for a source. Returns "patched/layers" (for the log). */
 export function setEnabled(source, on) {
-  const st = (source[KEY] ??= {});
+  const st = lightState(source);
   st.on = on;
   const shaders = layerShaders(source);
   applyMaskUniforms(source, shaders);
   const patched = shaders.filter(sh => "penumbraEnabled" in sh.uniforms).length;
   if (on && shaders.length && patched < shaders.length) {
-    logOnce(`shaders-${source.sourceId}`, `light=${source.sourceId}: ${patched} of ${shaders.length} layer shaders patched; the rest stay hard-edged`);
+    errorOnce("soft.shaders", `${patched} of light ${source.sourceId}'s ${shaders.length} layer shaders read its shadow mask; the rest draw hard shadows`, new Error("layer shaders left unpatched"));
   }
   return `${patched}/${shaders.length}`;
 }

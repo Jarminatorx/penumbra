@@ -22,7 +22,7 @@ function fire(el) {
 }
 
 /** A swatch's "input": a "change" now, or once THROTTLE_MS has passed since the last one. */
-export function onColorInput(ev) {
+function onColorInput(ev) {
   const el = ev.target;
   if (!(el instanceof HTMLInputElement) || el.type !== "color" || ev[OURS]) return;
   let p = pending.get(el);

@@ -4,7 +4,7 @@ import { dirFlags } from "../../light/kinds/directional/index.js";
 
 const L = key => game.i18n.localize(`PENUMBRA.Directional.${key}`);
 
-/** Core Ambient Light fields a directional light ignores (dimmed on its sheet). */
+/** Core Ambient Light fields a directional light ignores (light-config.js hides their rows). */
 export const IGNORED_FIELDS = ["config.bright", "config.dim", "config.angle", "config.attenuation", "elevation"];
 
 /**

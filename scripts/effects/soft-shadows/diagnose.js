@@ -6,11 +6,11 @@ import { patchReport, layerReport } from "../../host/shader-patch.js";
 import { describeLight } from "../../light/descriptor.js";
 import { preview, lightConfig, storedFlags, lightDocument, shouldSoften } from "./config.js";
 import { polyArea } from "./detection.js";
-import { pendingDraws, updateMask } from "./mask.js";
-import { bulbRadius, maskBudget } from "./spec.js";
+import { pendingDraws } from "./mask.js";
+import { bulbRadius, maskBudget, softSpec } from "./spec.js";
 import { FEATURE, KEY, perf } from "./state.js";
 import { visionPatched } from "./vision.js";
-import { wallCaches } from "./walls.js";
+import { lightEdges, wallCaches, wallReport } from "./walls.js";
 
 export function resetPerf() {
   for (const k of Object.keys(perf)) perf[k] = 0;
@@ -72,6 +72,14 @@ export function perfReading() {
   return reading;
 }
 
+/** The walls in a softened light's range and how its mask used them, from the edges its mask is drawn from. */
+function wallsOf(source, st) {
+  if (!st || !shouldSoften(source)) return null;
+  const spec = st.spec ?? softSpec(source);
+  const { from, edges } = lightEdges(source, spec.heights, spec);
+  return from === "none" ? null : wallReport(source, edges, spec.heights, spec);
+}
+
 /** Console helper: how a light's layer shaders look. Prints a JSON line to copy. */
 export function diagnose(source, exposureReport) {
   const all = [...(canvas.effects?.lightSources?.values?.() ?? [])];
@@ -85,13 +93,13 @@ export function diagnose(source, exposureReport) {
   const out = {
     source: source.sourceId, class: source.constructor?.name, softened: shouldSoften(source),
     maskOn: !!st?.on, maskSize: st?.rt ? `${st.rt.width}x${st.rt.height}` : "none",
-    edgesFrom: st?.edgesFrom ?? "none", walls: st?.cache?.graph.edges.length ?? 0, faces: st?.cache?.graph.faces.length ?? 0, rooms: st?.rooms ? { faces: st.rooms.graph.faces.length, inside: locateLight(st.rooms.graph, source.data.x, source.data.y).face } : null,
+    edgesFrom: st?.edgesFrom ?? "none", wallCount: st?.cache?.graph.edges.length ?? 0, faces: st?.cache?.graph.faces.length ?? 0, rooms: st?.rooms ? { faces: st.rooms.graph.faces.length, inside: locateLight(st.rooms.graph, source.data.x, source.data.y).face } : null,
     polygonEdges: source.shape?.edges ? (source.shape.edges.size ?? source.shape.edges.length) : "absent",
     shape: st?.shapeInfo ?? "none", hardPoints: (st?.hardShape?.points.length ?? 0) / 2, shapePoints: (source.shape?.points?.length ?? 0) / 2,
     clipper: !!globalThis.ClipperLib, preview: Object.fromEntries([...preview].map(([k, v]) => [k.replace(`${FEATURE}.`, ""), v])), pendingDraws: pendingDraws.size,
     config: lightConfig(source), flags: storedFlags(lightDocument(source)),
     heights: st?.heights ?? null, pxPerUnit: pxPerUnit(),
-    walls: (() => { if (st) { st.wantReport = true; try { updateMask(source); } finally { st.wantReport = false; } } return st?.wallReport ?? null; })(),
+    walls: wallsOf(source, st),
     areas: {
       hard: Math.round(polyArea(st?.hardShape?.points ?? source.shape?.points ?? [])),
       shape: Math.round(polyArea(source.shape?.points ?? [])),

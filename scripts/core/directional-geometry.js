@@ -1,10 +1,5 @@
 /**
  * Penumbra – Directional: pure geometry (was Penumbra – Sun's parallel shadows).
- *
- * PURE: no Foundry globals (not even Math.clamp / Math.toRadians), no DOM, no
- * canvas. Meant to move to a shared geometry file used by penumbra and
- * heightmap-elevation (the light-aligned sweep is the same shape of problem as
- * a heightmap line-of-sight / shadow raycast).
  */
 
 /**

@@ -56,7 +56,7 @@ function show(v, el) {
  * The default for a field: { value } (null = blank, the field's placeholder
  * shows the default it stands for) or null when there's none to go back to.
  */
-export const RADIUS_DEFAULTS = { "config.dim": 50, "config.bright": 20 };
+const RADIUS_DEFAULTS = { "config.dim": 50, "config.bright": 20 };
 export function defaultFor(doc, name, el) {
   if (el?.type === "number" && el.placeholder) return { value: null };
   // 0.53.5: Light Radius resets to Dim 50, Bright 20 (scene units; the user's pick): core's 0 left a light with no light.
@@ -64,7 +64,7 @@ export function defaultFor(doc, name, el) {
   if (name.startsWith("config.") || name === "walls" || name === "vision") {
     const field = doc.constructor.schema.getField(name);
     let v = typeof field?.initial === "function" ? field.initial() : field?.initial;
-    if (v === undefined && name.startsWith("config.")) v = dig(presets._test.BASE_CONFIG, name.slice(7));
+    if (v === undefined && name.startsWith("config.")) v = dig(presets.BASE_CONFIG, name.slice(7));
     if (v === undefined && (name === "walls" || name === "vision")) v = name === "walls";
     return v === undefined ? null : { value: v };
   }
@@ -77,7 +77,7 @@ export function defaultFor(doc, name, el) {
     case FLAGS.directional.key: return key in FLAGS.directional.defaults && !/epoch/i.test(key) ? { value: FLAGS.directional.defaults[key] } : null;
     case FLAGS.bounce.key: {
       if (key === "mode") return { value: "default" };
-      const look = bounce.sceneLook?.();
+      const look = bounce.sceneLook();
       return look && key in look ? { value: look[key] } : null;
     }
     case FLAGS.volumes.key: {
@@ -98,7 +98,7 @@ export function defaultFor(doc, name, el) {
 }
 
 /** The world setting a field's value can become (string key, or { look: path } for the volumetrics look). */
-export function worldTarget(doc, name) {
+function worldTarget(doc, name) {
   if (name === flagField(FLAGS.shadows, "size")) return kindInForce(doc) === "directional" ? "softShadows.directionalSize" : null;
   if (name === flagField(FLAGS.shadows, "bulb")) return "softShadows.bulbSize";
   if (name === flagField(FLAGS.shadows, "darkness")) return "softShadows.shadowStrength";

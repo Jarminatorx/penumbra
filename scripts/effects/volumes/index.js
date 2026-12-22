@@ -1,40 +1,31 @@
 /**
- * Penumbra – Volumetrics (feature "volumes"; merged from the standalone
- * penumbra-volumes 0.5.0).
- *
- * Lightweight volumetrics for Ambient Lights: rays, motes and mist in the air,
- * tinted by the light. Works for all three Penumbra light types:
+ * Volumetrics (feature "volumes"): rays, motes and mist in the air of an Ambient Light, tinted by the light.
  *   point        rays radiating from the light, cut by walls (its lit shape)
  *   spotlight    a visible beam from the light to its pool
  *   directional  parallel shafts across the scene, through gaps in walls
  *
- * How (kept cheap on purpose)
- * - One PIXI.Mesh per light with volumes on: a quad with a procedural
- *   fragment shader (volume-shader.js), no textures, ADD blend. Lights with
- *   volumes off cost nothing; an element too faint to see is skipped.
- * - Clipped by a Graphics mask = the light source's own lit polygon (the hull
- *   of light + pool for a spotlight), so walls block it exactly as they block
- *   the light. Nothing touches walls, edges or perception.
- * - Real time: every frame, each light is checked cheaply (its source's
- *   shape, position, colour, settings); only a light that changed has its
- *   quad, mask and uniforms rebuilt. Drag clones are drawn instead of the
- *   saved light while they exist, so volumes follow drags; an open sheet's
- *   Volumetrics tab is read every frame (light-config.js also saves its
- *   fields live; its Preview switch, when off, shows the saved values).
- * - Drawn at the bottom of the interface group (above lighting and fog), so a
- *   vision-mask filter keeps it inside what the viewer can see.
+ * - One entry per light with volumes on (makeEntry): a procedural fragment shader (shader.js), ADD blend. Lights
+ *   with volumes off cost nothing; an element too faint to see is skipped.
+ * - Clipped to the light's lit polygon (airClip; the hull of light + pool for a spotlight) and, where the light has
+ *   a shadow mask, shaded by it (shadeUniforms). A spotlight's beam is stopped by the walls in it (spotWalls).
+ *   Walls, edges and perception are read, never changed.
+ * - Each light is checked cheaply (changeKey) when a hook reports a change, and every CHECK_MS; only a light that
+ *   changed is rebuilt. Drag clones are drawn instead of the saved light while they exist; an open sheet's
+ *   Volumetrics tab is read every frame (pollSheets; its Preview switch, when off, shows the saved values).
+ * - Drawn in the interface group after the token layer (placeAboveTokens), and kept inside what the viewer sees by
+ *   a texture of Foundry's vision (renderSight), or a mask of the sight lines where that can't be drawn.
  *
- * Per light: flags.penumbra.volumes (flags["penumbra-volumes"].volume, the
- * standalone module's, still read until migrated).
- * Settings: volumes.enabled (world master toggle), volumes.thisClient,
- * strength, quality, daylight, defaultOn, debug. Shift+Alt+V toggles this client.
+ * Per light: flags.penumbra.volumes (flags["penumbra-volumes"].volume, the standalone module's, still read until
+ * migrated).
+ * Settings: volumes.enabled (world master toggle), volumes.thisClient, volumes.daylight, volumes.defaultOn,
+ * volumes.look. Shift+Alt+V toggles this client.
  * API: game.modules.get("penumbra").api.volumes.
  *
  * Targets Foundry v14 only.
  */
 
-import { VERTEX, fragmentSource, defaultUniforms } from "./shader.js";
-import { ELEMENTS, FALLOFF, normalizeVolume, isVisible, volumeFrame, intersectRect, sceneAlpha, falloffDistance, beamNorm, tintRGB, fanApex, beamSamples, motesWide, beamWalls } from "../../core/volume-geometry.js";
+import { VERTEX, MAX_WALLS, fragmentSource, defaultUniforms } from "./shader.js";
+import { ELEMENTS, FALLOFF, KIND, normalizeVolume, isVisible, volumeFrame, intersectRect, sceneAlpha, falloffDistance, beamNorm, tintRGB, fanApex, beamSamples, motesWide, beamWalls } from "../../core/volume-geometry.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { airColor } from "../../core/light-color.js";
 import { aimOf, borrowKindStates, describeLight } from "../../light/descriptor.js";
@@ -64,9 +55,7 @@ const L = key => game.i18n.localize(`PENUMBRA.Volumes.${key}`);
 const setting = key => previewedSetting(S(key));
 
 let debug = false;
-const logged = new Set();
 const log = (...parts) => { if (debug) console.log(`${MODULE_ID} | volumes | ${parts.join(" ")}`); };
-const logOnce = (key, ...parts) => { if (!logged.has(key)) { logged.add(key); log(...parts); } };
 
 /* -------------------------------------------- */
 /*  Flags and light kinds                       */
@@ -147,8 +136,6 @@ function alphaOf(doc) {
 
 function colorOf(doc) { return airColor(rawColorOf(doc), alphaOf(doc)); }
 
-const AIR_INTENSITY = 1;
-
 /** A light id → a number 0–1 (so neighbouring lights don't look identical). */
 function seedOf(id) {
   let h = 2166136261;
@@ -160,13 +147,25 @@ function seedOf(id) {
 /*  Renderer                                    */
 /* -------------------------------------------- */
 
+const NO_SIGHT = { uSightOn: 0 };
+
 const state = {
-  root: null,          // PIXI.Container at the bottom of canvas.interface
+  root: null,          // PIXI.Container in canvas.interface
   entries: new Map(),  // light id → { holder, mesh, mask, key, points, obj, intensity }
   dirty: true,         // rebuild everything on the next frame
+  check: false,        // look the lights over on the next frame
+  syncedAt: -Infinity, // when the lights were last looked over (ms)
+  failed: false,       // the GM has been told drawing failed
   frames: null,        // the tick's place in the schedule, from init()
   t0: 0,
-  visionFilter: null,
+  frame: 0,            // frames drawn, for the soft parts' turns
+  cut: null,           // tokens' silhouettes (tokenCut)
+  sight: null,         // the sight lines as a stencil mask (applyVisionFilter)
+  seen: null,          // the viewer's vision as a texture (renderSight)
+  sightU: NO_SIGHT,    // the sight uniforms every entry takes
+  sightAgain: false,   // a second renderSight is queued for the next frame
+  orderDue: false,     // placeAboveTokens runs on the next frame
+  order: null,         // what placeAboveTokens found (diagnose)
   rebuilds: new Map(), // light id → rebuild count (for watch())
   quality: null,       // the quality the entries were built for
   stats: { frames: 0, cpuMs: 0, softPx: 0, motesPx: 0, since: 0 }   // for watch()
@@ -176,16 +175,16 @@ const state = {
 function qualityKey() {
   return String(qualityLevel());
 }
-/** The numbers for a quality key (the general Quality setting's volumetrics part). */
+/** The general Quality setting's volumetrics part. */
 const Qof = () => quality().volumes;
 
 /** Shaders are compiled once per part and quality (PIXI caches programs by source). */
-function makeShader(part, q) {
+function makeShader(part) {
   return PIXI.Shader.from(VERTEX, fragmentSource({ part, maxSamples: Qof().maxSamples }), defaultUniforms());
 }
 
 export function scheduleSync() { state.dirty = true; }
-/** Something about the lights may have changed: they're looked over on the next frame (0.36: every frame). */
+/** Something about the lights may have changed: they're looked over on the next frame. */
 function checkLights() { state.check = true; }
 /** Looked over anyway this often (ms), in case a change came by a way no hook reports. */
 const CHECK_MS = 500;
@@ -195,17 +194,17 @@ const CHECK_MS = 500;
  *   holder
  *   ├─ mask      Graphics: the light's lit shape, full resolution (walls cut here)
  *   └─ inner     Container masked by it
- *      ├─ High:  one mesh, everything at full resolution
- *      └─ Medium / Low: a sprite showing `rt` (rays, mist, glow drawn at ½ / ¼
- *                resolution into it each frame by a detached mesh) and a
- *                full-resolution motes mesh (specks stay crisp).
+ *      ├─ resolution 1:  one mesh, everything at full resolution
+ *      └─ below 1 (every level in host/quality.js): a sprite showing `rt` (rays, mist, glow drawn into it at
+ *                that share of the screen's resolution by a detached mesh) and a full-resolution motes mesh
+ *                (specks stay crisp).
  */
 function makeEntry() {
   const q = qualityKey();
   const reduced = Qof().resolution < 1;
   const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(8), 2)
     .addAttribute("aDepthValue", new Float32Array(4), 1).addIndex(new Uint16Array(6));
-  const mesh = new PIXI.Mesh(geometry, makeShader(reduced ? "soft" : "all", q));
+  const mesh = new PIXI.Mesh(geometry, makeShader(reduced ? "soft" : "all"));
   mesh.blendMode = PIXI.BLEND_MODES.ADD;
   mesh.eventMode = "none";
   const mask = new PIXI.Graphics();
@@ -222,7 +221,7 @@ function makeEntry() {
     e.sprite = new PIXI.Sprite(e.rt);
     e.sprite.blendMode = PIXI.BLEND_MODES.ADD;
     e.sprite.eventMode = "none";
-    e.motes = new PIXI.Mesh(geometry, makeShader("motes", q));
+    e.motes = new PIXI.Mesh(geometry, makeShader("motes"));
     e.motes.blendMode = PIXI.BLEND_MODES.ADD;
     e.motes.eventMode = "none";
     e.meshes.push(e.motes);
@@ -333,13 +332,13 @@ function lightData(light, kind) {
 }
 
 /**
- * The walls that stop a spotlight's beam in the air (volume-shader.js uWallSeg / uWallZ): those that stop
+ * The walls that stop a spotlight's beam in the air (shader.js uWallSeg / uWallZ): those that stop
  * light (not an open door's own edge, not Distance walls, not one-way walls the lamp shines through), with their
  * heights from host/heights.js. A light-only edge in an open doorway (a moving door's panel) still stops it.
  * None for a light that isn't stopped by walls.
  */
 function spotWalls(light, frame) {
-  const none = { seg: new Float32Array(64), z: new Float32Array(32), count: 0 };
+  const none = { seg: new Float32Array(4 * MAX_WALLS), z: new Float32Array(2 * MAX_WALLS), count: 0 };
   const doc = light.document;
   if (!frame?.beam || doc?.walls === false) return none;
   const ppu = pxPerUnit() || 1;
@@ -351,7 +350,7 @@ function spotWalls(light, frame) {
     level, oneWay: { from: lamp },
     onHeightError: err => errorOnce("volumes.wallBounds", "volumes | a wall's heights failed; the beam's air treats it as full height", err)
   });
-  return beamWalls(walls, lamp, H, frame.rect, 16, frame.mask);
+  return beamWalls(walls, lamp, H, frame.rect, MAX_WALLS, frame.mask);
 }
 
 /** The saved light a placeable stands for (a drag clone's original, a sheet preview's id). */
@@ -431,7 +430,7 @@ function candidates() {
  * up the air keeps its own Brightness alone.
  */
 function airStrength(vol, source, frameKind) {
-  return AIR_INTENSITY * vol.brightness * filterLevel(luminosityOf(source)) * (frameKind === 2 ? 0.6 : 1);
+  return vol.brightness * filterLevel(luminosityOf(source)) * (frameKind === KIND.directional ? 0.6 : 1);
 }
 
 /** Everything that changes a light's volume, as one string (compared each frame). */
@@ -474,7 +473,7 @@ function build(e, light, kind, vol, edge) {
     const data = lightData(light, kind);
     frame = data ? volumeFrame(kind, data) : null;
   } catch (err) {
-    console.error(`${MODULE_ID} | volumes | failed to build the volume of light ${doc.id}`, err);
+    errorOnce(`volumes.build-${doc.id}`, `light ${doc.id}: its volume couldn't be built; it draws none`, err);
   }
   if (!frame) return false;
 
@@ -511,22 +510,22 @@ function build(e, light, kind, vol, edge) {
     uBeamDrop: frame.beam?.dropoff ?? 0,
     uBeamNorm: frame.beam ? beamNorm(frame.beam) : 1,
     // No source to blur or glow for a directional light.
-    uBlur: frame.kind === 2 ? 0 : vol.sourceBlur * (canvas.dimensions.size || 100),
-    uGlow: frame.kind === 2 || vol.sourceGlow * vol.brightness < INVISIBLE ? 0 : vol.sourceGlow,
+    uBlur: frame.kind === KIND.directional ? 0 : vol.sourceBlur * grid,
+    uGlow: frame.kind === KIND.directional || vol.sourceGlow * vol.brightness < INVISIBLE ? 0 : vol.sourceGlow,
     uTintR: tintVec(vol.rays.tint), uTintM: tintVec(vol.motes.tint), uTintF: tintVec(vol.mist.tint),
     ...fanUniforms(frame, vol),
     uFalloff: FALLOFF[vol.falloff],
     uDistance: Math.max(1, falloffDistance(vol, frame, pxPerUnit())),
     uColor: new Float32Array(colorOf(doc)),
     uRays: el("rays"), uMotes: el("motes"), uMist: el("mist"),
-    uGrid: canvas.dimensions.size || 100,
+    uGrid: grid,
     uSeed: seedOf(idOf(light))
   });
   // Walls in a spotlight's beam (0.50.13): the air the lamp can't reach behind them stays dark.
   let walls = null;
-  try { walls = frame.kind === 1 ? spotWalls(light, frame) : null; }
+  try { walls = frame.kind === KIND.spot ? spotWalls(light, frame) : null; }
   catch (err) { errorOnce(`volumes.walls-${idOf(light)}`, `light ${idOf(light)}: the walls in its beam couldn't be read; its volume ignores them`, err); }
-  setUniforms(e, { uWallSeg: walls?.seg ?? new Float32Array(64), uWallZ: walls?.z ?? new Float32Array(32), uWallCount: walls?.count ?? 0 });
+  setUniforms(e, { uWallSeg: walls?.seg ?? new Float32Array(4 * MAX_WALLS), uWallZ: walls?.z ?? new Float32Array(2 * MAX_WALLS), uWallCount: walls?.count ?? 0 });
   e.walls = walls?.count ?? 0;
   // For diagnose(): the walls fed, nearest first, as [edge id, bottom, top] in the beam's height units (0 the lamp, -1 the floor).
   e.wallZ = walls ? Array.from({ length: walls.count }, (_, i) => [walls.ids?.[i] ?? i, +walls.z[2 * i].toFixed(3), +walls.z[2 * i + 1].toFixed(3)]) : [];
@@ -600,9 +599,9 @@ const RT_MAX = 2048;
 const roundUp = (v, step) => Math.max(step, Math.ceil(v / step) * step);
 
 /**
- * Medium / Low: draw the light's rays, mist and glow into its small texture,
- * covering only the part of the light on screen, at ½ / ¼ of the screen's
- * pixel density. The sprite stretches it back over that part (smoothly), and
+ * A reduced entry: draw the light's rays, mist and glow into its small texture,
+ * covering only the part of the light on screen, at `density` texture px per
+ * scene px. The sprite stretches it back over that part (smoothly), and
  * the full-resolution mask cuts it. Returns the pixels shaded.
  */
 function renderSoft(e, view, density) {
@@ -750,16 +749,15 @@ function tick() {
     // Looked over only when something may have changed (a light refreshed, created, updated, a sheet open for
     // live editing), or every CHECK_MS: going over every light every frame (its settings, a key of its state)
     // cost in big scenes.
-    if (state.dirty || state.check || sheets.size || t0 - (state.syncedAt ?? -Infinity) >= CHECK_MS) {
+    if (state.dirty || state.check || sheets.size || t0 - state.syncedAt >= CHECK_MS) {
       state.check = false;
       state.syncedAt = t0;
       sync();
     }
   } catch (err) {
-    // Never silently: once per session in the console (and to the GM), then keep trying each frame.
+    errorOnce("volumes.draw", "volumetric light couldn't be drawn; it tries again each frame", err);
     if (!state.failed) {
       state.failed = true;
-      console.error(`${MODULE_ID} | volumes | drawing failed`, err);
       if (game.user?.isGM) ui.notifications?.error(L("DrawError"));
     }
     return;
@@ -771,21 +769,21 @@ function tick() {
   const res = canvas.app?.renderer?.resolution || 1;
   const px = 1 / zoom;
   const darkness = canvas.environment?.darknessLevel ?? canvas.darknessLevel ?? 1;
-  const base = sceneAlpha(darkness, setting("daylight"), 1);
+  const base = sceneAlpha(darkness, setting("daylight"));
   const view = viewRect();
   const density = zoom * res * Q.resolution;   // texture px per scene px for the soft part
   // The soft part (rays, mist, glow; low resolution) every `every` frames, the lights taking turns; at once when
   // the view moves, a light is (re)built or its sheet is open. Its noise drifts slowly, so 30 or 20 updates a
   // second look the same; the motes stay at full rate.
-  const every = Math.max(1, Q.every ?? 1);
+  const every = Math.max(1, Q.every);
   const viewKey = `${view ? view.map(v => Math.round(v)).join(",") : ""}|${density.toFixed(4)}`;
-  state.frame = (state.frame ?? 0) + 1;
+  state.frame++;
   let softPx = 0, motesPx = 0, turn = 0;
   let cut = null;
   try { cut = tokenCut(view, zoom * res); } catch (err) { errorOnce("volumes.tokenCut", "tokens couldn't be cut out of volumetric light; the air draws over them", err); }
   for (const [id, e] of state.entries) {
     setUniforms(e, cut ?? NO_CUT);
-    setUniforms(e, state.sightU ?? NO_SIGHT);
+    setUniforms(e, state.sightU);
     setUniforms(e, shadeUniforms(e));
     // Beam samples from how long the beam looks where it's drawn (hysteresis: no flicker while zooming).
     if (e.beam) e.samples = beamSamples(e.beam.dist * density, Q.maxSamples, e.samples);
@@ -827,7 +825,7 @@ function goboTint(e) {
   e.goboRect ??= new Float32Array(3);
   e.goboRect[0] = (src.data?.x ?? 0) - r; e.goboRect[1] = (src.data?.y ?? 0) - r; e.goboRect[2] = 2 * r;
   const v = { pnGoboOn: lu.pnGoboOn, pnGobo: lu.pnGobo, pnGoboTile: lu.pnGoboTile ?? 0, pnGoboMode: lu.pnGoboMode ?? 0, uGoboRect: e.goboRect };
-  for (const k of ["pnGoboA", "pnGoboB", "pnGoboPolar", "pnGoboMove", "pnGoboMean", "pnGoboFxA", "pnGoboFxB", "pnGoboFxC", "pnGoboFxD", "pnGoboOmni", "pnGoboFlow", "pnGoboP", "pnGoboFx", "pnGoboCoreZ"]) if (lu[k]) v[k] = lu[k];
+  for (const k of ["pnGoboA", "pnGoboB", "pnGoboPolar", "pnGoboMove", "pnGoboFxA", "pnGoboFxB", "pnGoboFxC", "pnGoboFxD", "pnGoboOmni", "pnGoboFlow", "pnGoboP", "pnGoboFx", "pnGoboCoreZ"]) if (lu[k]) v[k] = lu[k];
   if ("pnGoboFxTile" in lu) v.pnGoboFxTile = lu.pnGoboFxTile;
   if ("pnGoboHw" in lu) v.pnGoboHw = lu.pnGoboHw;   // 0.50.30: the texture's own wrap (no seam in the air either)
   setUniforms(e, v);
@@ -841,7 +839,7 @@ function goboTint(e) {
  * in the token's own vision range, hiding most of a beam crossing unlit floor. Without token vision (the GM with no
  * token selected) everything shows, as for lights; with token vision and no vision source, nothing does.
  */
-export function sightPolygons() {
+function sightPolygons() {
   const out = [];
   for (const src of canvas.effects?.visionSources?.values?.() ?? []) {
     if (!src || src.active === false || src.destroyed) continue;
@@ -891,7 +889,6 @@ function applyVisionFilter() {
  * wherever a wall's height hides the floor (the strips, the eye shadow), or darkness, the air is gone too. Redrawn on
  * each sight refresh (and the frame after); the air's shader reads it once per pixel.
  */
-const NO_SIGHT = { uSightOn: 0 };
 const SIGHT_MAX = 1024;   // a texel ≈ 6 px on a 6000 px scene: strips stay crisp enough at their soft edge
 function renderSight(polys) {
   const vision = canvas.visibility?.vision;
@@ -940,7 +937,7 @@ function renderSight(polys) {
  * the lighting's darkening, so then it's only reported (diagnose `order`). Checked once per scene and when tokens
  * are created, not per frame.
  */
-export function renderOrder(stage) {
+function renderOrder(stage) {
   const idx = new Map(), shown = new Map();   // shown: a render texture's base → the last object drawing it
   let i = 0;
   const walk = o => {
@@ -1056,7 +1053,7 @@ function tearDown() {
     state.root.destroy({ children: true });
   }
   state.root = null;
-  state.visionFilter = null;
+  state.failed = false;
   state.sight?.parent?.removeChild(state.sight);
   state.sight?.destroy();
   state.sight = null;
@@ -1101,7 +1098,7 @@ function pollSheets() {
       const core = sheet.core();
       if (core) coreLive.set(id, core);
     } catch (err) {
-      logOnce(`poll-${id}`, `couldn't read the sheet of light ${id}: ${err.message}`);
+      errorOnce(`volumes.sheet-${id}`, `light ${id}: its open sheet couldn't be read; its volume keeps the values last read`, err);
     }
   }
 }
@@ -1223,7 +1220,7 @@ function snapshot() {
     worldLook: worldLook(), sceneLook: sceneLookOf(canvas?.scene),
     root: !!state.root,
     parent: state.root?.parent?.constructor?.name ?? null,
-    visionFilter: !!state.root?.mask, sightTexture: state.sightU?.uSightOn ? `${state.seen?.rt?.width}x${state.seen?.rt?.height}` : null, sightPolygons: state.root?.mask ? sightPolygons().length : null, order: state.order ?? null, stage: state.root ? stageTree(canvas.stage ?? canvas.app?.stage, state.root) : null,
+    visionFilter: !!state.root?.mask, sightTexture: state.sightU.uSightOn ? `${state.seen?.rt?.width}x${state.seen?.rt?.height}` : null, sightPolygons: state.root?.mask ? sightPolygons().length : null, order: state.order, stage: state.root ? stageTree(canvas.stage ?? canvas.app?.stage, state.root) : null,
     tickerRunning: state.frames.running,
     quality: state.quality,
     previews: previews.length,
@@ -1274,7 +1271,7 @@ function watch(on = true, seconds = 60) {
         core: l.unsavedCore, color: l.color, rebuilds: l.rebuilds })) };
       console.log(`${MODULE_ID} | volumes | watch ${JSON.stringify(short)}`);
     } catch (err) {
-      console.error(`${MODULE_ID} | volumes | watch failed`, err);
+      errorOnce("volumes.watch", "the volumetrics watch couldn't take its snapshot", err);
     }
   }, 1000);
 }
@@ -1301,4 +1298,4 @@ function ready() {
 export const feature = defineFeature({ id: FEATURE, toggle: S("enabled"), registerSettings, init, ready, isActive, diagnose });
 
 /** For tests. */
-export const _test = { state, overrides, previewOff, sheets, volumeOf, defaultLook, usesDefaults, viewRect, tokenCut };
+export const _test = { state, volumeOf, viewRect, tokenCut };

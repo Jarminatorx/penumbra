@@ -38,7 +38,8 @@ const run = page => page.evaluate(async () => {
     settings: {
       register: (m, k, d) => { registered[k] = d; settings.set(k, d.default); },
       get: (m, k) => settings.get(k),
-      set: async (m, k, v) => { settings.set(k, v); registered[k]?.onChange?.(v); }
+      set: async (m, k, v) => { settings.set(k, v); registered[k]?.onChange?.(v); },
+      settings: { get: key => registered[key.replace(/^penumbra\./, "")] }
     },
     keybindings: { register: (m, k, d) => { keybindings[k] = d; } },
     modules: new Map([["penumbra", { active: true, version: "test", api: {} }], ["wall-profile", wallProfileStub()]]),
@@ -639,7 +640,7 @@ test("settings (volumes.*)", () => {
   expect(r.settingKeys).not.toContain("volumes.quality");
   expect(r.settingKeys).toContain("general.quality");
   expect(r.enabledSetting.scope).toBe("world");
-  expect(r.enabledSetting.requiresReload).toBeTruthy();
+  expect(r.enabledSetting.requiresReload).toBe(false);
 });
 test("keybinding (Shift+Alt+V)", () => {
   expect(r.keybinding).toBe(true);

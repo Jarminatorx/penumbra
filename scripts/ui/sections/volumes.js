@@ -162,14 +162,14 @@ async function saveDefault(section, doc, where) {
  * own default look (saved from a light's tab) and a button to drop it (back to
  * the world's). The button acts at once; nothing here is a form field.
  */
-export function buildSceneSection(scene, ui) {
+export function buildSceneSection(scene, rows) {
   const box = document.createElement("div");
   box.className = "pn-grid pn-scene-volumes";
   const paint = () => {
     const own = hasLook(sceneLookOf(scene));
-    box.innerHTML = ui.row(L("SceneLook"), L("SceneLookHint"),
+    box.innerHTML = rows.row(L("SceneLook"), L("SceneLookHint"),
       `<div class="pn-field"><span class="pn-scene-state">${L(own ? "SceneLookOwn" : "SceneLookWorld")}</span>
-       ${own ? ui.button("pn-scene-clear", "fa-solid fa-eraser", L("SceneLookClear"), L("SceneLookClearHint")) : ""}</div>`);
+       ${own ? rows.button("pn-scene-clear", "fa-solid fa-eraser", L("SceneLookClear"), L("SceneLookClearHint")) : ""}</div>`);
     box.querySelector(".pn-scene-clear")?.addEventListener("click", async () => {
       try { await clearFlag(scene, FLAGS.volumesLook); } catch (err) { console.error(`${MODULE_ID} | volumes | couldn't clear the scene's look`, err); }
       paint();
@@ -203,7 +203,7 @@ function wireTab(section, doc) {
     kit.form.readouts(section);
     const live = readTab(section);
     for (const b of section.querySelectorAll(".pv-body")) b.classList.toggle("pv-off", !live.enabled);
-    previewLook(doc.id, live);   // also read every frame (volumes.js pollSheets); this just saves a frame
+    previewLook(doc.id, live);   // also read every frame (effects/volumes pollSheets); this just saves a frame
   };
   section.addEventListener("input", sync);
   section.addEventListener("change", sync);

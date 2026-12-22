@@ -13,8 +13,8 @@
  * - Lift = Strength × Brightness × SIMPLE.gain × share ^ exp, capped; in the
  *   light's colour (its gobo's mean colour too).
  * Drawn as one mesh in Foundry's illumination layer, blended like a light
- * (brightest wins; Lights add up adds it). Drawing only: it doesn't count as
- * light for the game's rules.
+ * (brightest wins; Lights add up adds it). Tokens in lifted shade count as lit
+ * for the game's rules (effects/bounce/rules.js) unless the light's Dim light box is off.
  *
  * Pure geometry here (tested in node); bounce-mesh.js holds the triangles and shaders, effects/bounce/ finds the lights and draws.
  */
@@ -36,8 +36,9 @@ export const SIMPLE = {
   spreadMax: 1,       // Spread 1: the lift halves every 4 squares × this (0.5 by default: every square)
   spreadMin: 0.2,     // 0.53.7: Spread 0 still halves over 0.8 squares: shorter than the reach map's cells (half a square) showed as blobs
   edgeFirst: 2,       // 0.53.6: lamps and spotlights fade their lift into shadow this many times faster (edges first)
-  relCap: 0.625,     // 0.53.7: 25% more at the top (was 0.5)      // 0.53.4: the most a light's bounce may lift, as a share of its own light there (a lamp: its bright
+  relCap: 0.625,    // 0.53.4: the most a light's bounce may lift, as a share of its own light there (a lamp: its bright
                     // zone, half that in its dim zone, fading at its edge; × its Brightness): never brighter than the light
+                    // (0.53.7: 25% more at the top, was 0.5)
   spotEnd: 2,        // a spotlight's lift ends at this many times its radius,
   spotFadeFrom: 0.75, // fading over the last quarter of that; a lamp's cap ends its own at its radius
   circleSides: 48
@@ -131,13 +132,13 @@ export function simpleLift(share, strength, gain) {
 
 export const REACH = { half: 4, maxCells: 65536 };
 
+/** How far (cells) from a cell's middle its wall line is kept (a point blends cells up to 1.5 away, 2 in the fallback). */
+export const LINE_REACH = 2;
+
 /**
  * A coarse grid over the scene with the walls between its cells (cell centre to neighbour centre crossing a wall).
  * Kept with the areas (same walls). Half a square a cell, coarser for big scenes (at most REACH.maxCells).
  */
-/** How far (cells) from a cell's middle its wall line is kept (a point blends cells up to 1.5 away, 2 in the fallback). */
-export const LINE_REACH = 2;
-
 export function simpleGrid({ rect, walls, g }) {
   let cell = g / 2;
   if ((rect.width * rect.height) / (cell * cell) > REACH.maxCells) cell = Math.sqrt((rect.width * rect.height) / REACH.maxCells);

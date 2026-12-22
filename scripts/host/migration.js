@@ -7,11 +7,10 @@
  *                        flags["penumbra-spot"].spot            → flags.penumbra.spot
  * - Token flags (placed tokens and actors' prototype tokens)
  *                        flags["penumbra-soft-shadows"].shadows → flags.penumbra.shadows
- * - World settings  penumbra-soft-shadows.{defaultOn, lightSize, shadowStrength}
+ * - World settings  penumbra-soft-shadows.{lightSize, shadowStrength}
  *                   → penumbra.softShadows.*
- * - Client settings (each browser, once): soft shadows on/off and debug, spot
- *   visualize and debug, sun update step / interval and debug (→ directional.*,
- *   from the standalone module or Penumbra 0.1.0's sun.* keys).
+ * - Client settings (each browser, once): soft shadows on/off
+ *   (→ softShadows.thisClient), spot visualize.
  * A value already present under the new key always wins (never overwritten).
  *
  * Version 2: the Sun became directional lights. Each scene whose sun was
@@ -23,7 +22,7 @@
  * "migrationVolumes" so it runs whatever version the world is at):
  * flags["penumbra-volumes"].volume → flags.penumbra.volumes on Ambient Lights;
  * world settings penumbra-volumes.{daylight, defaultOn} → penumbra.volumes.*;
- * client settings enabled (→ volumes.thisClient), strength, quality, debug.
+ * client setting enabled (→ volumes.thisClient).
  *
  * Data is migrated once per world by the active GM, then the world setting
  * "migration" records the version. Until then, every feature also reads the
@@ -43,19 +42,19 @@ import { featureOn } from "./settings.js";
 export const MIGRATION_VERSION = "2";
 
 /** World settings: old full key → new key (under MODULE_ID). */
-export const WORLD_SETTINGS = {
+const WORLD_SETTINGS = {
   [`${LEGACY_IDS.softShadows}.lightSize`]: "softShadows.lightSize",
   [`${LEGACY_IDS.softShadows}.shadowStrength`]: "softShadows.shadowStrength"
 };
 
 /** Volumetrics' world settings (its own step, see migrateVolumes). */
-export const VOLUME_WORLD_SETTINGS = {
+const VOLUME_WORLD_SETTINGS = {
   [`${LEGACY_IDS.volumes}.daylight`]: "volumes.daylight",
   [`${LEGACY_IDS.volumes}.defaultOn`]: "volumes.defaultOn"
 };
 
 /** Client settings: old full key → new key (under MODULE_ID). */
-export const CLIENT_SETTINGS = {
+const CLIENT_SETTINGS = {
   [`${LEGACY_IDS.softShadows}.enabled`]: "softShadows.thisClient",
   [`${LEGACY_IDS.spot}.visualize`]: "spot.visualize",
   [`${LEGACY_IDS.volumes}.enabled`]: "volumes.thisClient"
@@ -70,7 +69,7 @@ const clone = v => (v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) :
  * @param {object} flags
  * @param {{key:string, from:[string, string][]}[]} map  new key ← first present [legacyId, legacyKey]
  */
-export function planFlags(flags, map) {
+function planFlags(flags, map) {
   const out = [];
   if (!flags) return out;
   for (const entry of map) {
@@ -172,7 +171,7 @@ export function planDirectionalFromSun(flags, rect, unit = 5, id = null) {
  * @param {Record<string,string>} map  old full key → new key
  * @param {(fullKey:string) => {has:boolean, value?:any}} read  stored value of a full key
  */
-export function planSettings(map, read) {
+function planSettings(map, read) {
   const out = [];
   for (const [oldKey, newKey] of Object.entries(map)) {
     if (read(`${MODULE_ID}.${newKey}`).has) continue;
@@ -284,8 +283,7 @@ export async function migrateWorld({ force = false, directional = featureOn("dir
   }
   if (done < 1) counts.settings = await applySettings(planSettings(WORLD_SETTINGS, worldReader()));
 
-  // Version 2: suns → directional lights (only with the Directional feature on).
-  // Only when the Directional feature is running (not just switched on: it may have failed to start).
+  // Version 2: suns → directional lights, while the Directional feature runs (one switched on may have failed to start).
   let v2 = !!directional;
   if (v2) for (const scene of game.scenes ?? []) {
     const rect = scene.dimensions?.sceneRect ?? { x: 0, y: 0, width: scene.width ?? 0, height: scene.height ?? 0 };

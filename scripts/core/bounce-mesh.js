@@ -211,14 +211,17 @@ void main() {
   gl_FragColor = vec4(max(c, vec3(0.0)), 1.0);
 }`;
 
+/** How seen a lifted point is: its lift × this, so fully seen from a lift of 1 / SEE_GAIN up. */
+export const SEE_GAIN = 40;
+
 /**
  * Seeing (0.51.1): the same triangles drawn into Foundry's vision (its `vision.light`, brightest wins, under the
  * sight mask so walls still hide): a lifted area counts as lit for what players see and explore, fully from a
- * lift of 1/8 up, fading out with a lamp's lift. Every light and Shadow Tint, whatever its Dim light box says.
+ * lift of 1 / SEE_GAIN up, fading out with a lamp's lift. Every light and Shadow Tint, whatever its Dim light box says.
  */
 export const SIMPLE_SEE_FRAG = `${LIFT_FRAG}void main() {
   float b = simpleLift();
   // Fully seen until the lift is almost nothing (0.51.5: from 1/8 before; Foundry's fog ends where seeing does, a
   // hard, blobby edge in dim shade): the shade has faded to black by the time the fog takes over.
-  gl_FragColor = vec4(clamp(b * 40.0, 0.0, 1.0), 0.0, 0.0, 1.0);
+  gl_FragColor = vec4(clamp(b * ${SEE_GAIN.toFixed(1)}, 0.0, 1.0), 0.0, 0.0, 1.0);
 }`;

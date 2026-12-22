@@ -35,7 +35,7 @@ const L = k => game.i18n.localize(`PENUMBRA.Presets.${k}`);
 const F = (k, d) => game.i18n.format(`PENUMBRA.Presets.${k}`, d);
 
 /** Foundry's light defaults: built-ins start from these, so nothing from the light's old look is left over. */
-const BASE_CONFIG = {
+export const BASE_CONFIG = {
   alpha: 0.5, angle: 360, bright: 0, color: null, coloration: 1, dim: 0, attenuation: 0.5, luminosity: 0.5,
   saturation: 0, contrast: 0, shadows: 0, animation: { type: null, speed: 5, intensity: 5, reverse: false },
   darkness: { min: 0, max: 1 }, negative: false, priority: 0
@@ -125,7 +125,7 @@ function merge(a, b) {
 }
 
 /** The core config a preset writes: Foundry's defaults, then the preset; radii scaled for grid presets. */
-export function presetConfig(preset, gridDistance = canvas?.dimensions?.distance ?? 5) {
+function presetConfig(preset, gridDistance = canvas?.dimensions?.distance ?? 5) {
   const cfg = merge(clone(BASE_CONFIG), clone(preset.config ?? {}));
   if (preset.grid) for (const k of ["dim", "bright"]) cfg[k] = Math.round((Number(cfg[k]) || 0) * gridDistance * 100) / 100;
   // An animation this world doesn't have (another module's, removed) falls back to none.
@@ -254,10 +254,11 @@ function filePicker() {
 }
 
 /** Write your presets back to the Data folder (GM). */
-export async function saveUserPresets(list) {
+async function saveUserPresets(list) {
   const FP = filePicker();
-  // Foundry throws when the folder exists; any other failure shows at the upload.
-  try { await FP.createDirectory("data", DIR); } catch { /* exists */ }
+  // Foundry throws when the folder exists ("EEXIST: file already exists"; S3: "already exists and cannot be created").
+  try { await FP.createDirectory("data", DIR); }
+  catch (err) { if (!/EEXIST|already exists/i.test(String(err?.message))) errorOnce("presets.folder", `the folder for your presets (${DIR}) couldn't be made`, err); }
   const file = new File([JSON.stringify({ version: 1, presets: list }, null, 2)], FILE, { type: "application/json" });
   await FP.upload("data", DIR, file, {}, { notify: false });
   cache = list;

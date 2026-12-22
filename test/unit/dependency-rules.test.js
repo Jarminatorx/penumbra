@@ -63,6 +63,16 @@ describe('the rule checker', () => {
     }).rawFlags).toEqual({ 'light/gobo.js': 7 });
   });
 
+  test('rule 4: a flag path inside a regular expression, as a literal and as an escaped template', () => {
+    expect(breaches({
+      'ui/sheet.js': [
+        'const look = /^flags\\.penumbra\\.bounce\\.(strength|spread)$/;',
+        'const volumes = new RegExp(`^flags\\\\.${MODULE_ID}\\\\.volumes\\\\.`);',
+        'const core = /^config\\.(color|alpha)$/;',
+      ].join('\n'),
+    }).rawFlags).toEqual({ 'ui/sheet.js': 2 });
+  });
+
   test('rule 5: libWrapper and prototype assignment outside host/wrap.js', () => {
     expect(breaches({
       'effects/exposure.js': 'if (globalThis.libWrapper) libWrapper.register(); Mesh.prototype.draw = draw; Object.defineProperty(Mesh.prototype, "x", {});',

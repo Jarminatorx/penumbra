@@ -232,7 +232,7 @@ function buildWallCache(segments, sig, { dynamic = false } = {}) {
  * cross or meet another's middle (splitAtCrossings), so rooms drawn with T-junctions close too. Walls that are moving
  * (a door swinging) are left out until they settle: the room is open meanwhile.
  */
-export const roomCaches = new Map();
+const roomCaches = new Map();
 const MAX_ROOM_CACHES = 8;
 function roomSegments(source, heights, spec) {
   const level = source.level?.edges ?? canvas.edges;
@@ -275,7 +275,6 @@ export function roomCacheFor(source, heights, spec) {
       c.fillErase = makeMesh(g, c.fillShader, PIXI.BLEND_MODES.ERASE);
     }
   }
-  perf.roomBuilds = (perf.roomBuilds ?? 0) + 1;
   log(`rooms built walls=${got.segs.length} faces=${graph.faces.length} ms=${(performance.now() - t0).toFixed(1)}`);
   roomCaches.set(sig, c);
   return c;
@@ -298,7 +297,7 @@ export function acquireDynCache(segments, sig) {
   if (!cache || cache.destroyed) {
     cache = buildWallCache(segments, sig, { dynamic: true });
     dynCaches.set(sig, cache);
-  } else perf.dynShared = (perf.dynShared ?? 0) + 1;
+  }
   cache.users++;
   return cache;
 }
@@ -311,7 +310,7 @@ export function releaseDynCache(cache) {
   }
 }
 
-export function destroyCache(cache) {
+function destroyCache(cache) {
   cache.destroyed = true;
   const geoms = new Set([cache.wedge?.geometry, cache.fill?.geometry].filter(Boolean));
   for (const m of [cache.wedge, cache.fill, cache.fillErase]) m?.destroy();

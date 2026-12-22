@@ -1,6 +1,5 @@
 /**
  * Penumbra – Volumetrics: pure geometry (no Foundry, no PIXI; Node-tested).
- * (Merged from the standalone penumbra-volumes 0.5.0, unchanged.)
  *
  * Works out, per light, the frame the shader draws in and the polygon that
  * clips it:
@@ -86,7 +85,7 @@ export const isVisible = v => v.enabled && v.brightness > 0 && ELEMENTS.some(k =
 
 /**
  * Falloff (1 at the light, 0 at the distance) for k = distance / falloff
- * distance. The same curves as the shader, for tests and the sheet's preview.
+ * distance. The same curves as the shader, for tests.
  */
 export function falloffValue(mode, k) {
   const x = clamp(k, 0, 1);
@@ -330,13 +329,10 @@ export function intersectRect(a, b) {
   return x1 > x0 && y1 > y0 ? [x0, y0, x1 - x0, y1 - y0] : null;
 }
 
-/**
- * Overall brightness for the scene's darkness: full at night, `daylight`
- * (0–1) at noon, times the client's strength.
- */
-export function sceneAlpha(darkness, daylight, strength) {
+/** Overall brightness for the scene's darkness: full at night, `daylight` (0–1) at noon. */
+export function sceneAlpha(darkness, daylight) {
   const dk = clamp(Number(darkness) || 0, 0, 1);
-  return clamp(Number(strength) || 0, 0, 3) * (clamp(Number(daylight) || 0, 0, 1) + (1 - clamp(Number(daylight) || 0, 0, 1)) * dk);
+  return clamp(Number(daylight) || 0, 0, 1) + (1 - clamp(Number(daylight) || 0, 0, 1)) * dk;
 }
 
 /**
@@ -376,15 +372,8 @@ export function motesWide(grid, density, scale) {
   return maxRadius > 0.13 * cell;
 }
 
-/** Quality levels: render resolution of the soft part, beam sample cap, mist noise layers. */
-export const QUALITY = {
-  low: { resolution: 0.25, maxSamples: 4, octaves: 2 },
-  medium: { resolution: 0.5, maxSamples: 8, octaves: 3 },
-  high: { resolution: 1, maxSamples: 16, octaves: 3 }
-};
-
 /**
- * The walls a spotlight's beam is stopped by (0.50.13), for the shader (volume-shader.js MAX_WALLS): those crossing
+ * The walls a spotlight's beam is stopped by (0.50.13), for the shader (effects/volumes/shader.js MAX_WALLS): those crossing
  * the beam's rect, nearest the lamp first, at most `max`. `walls`: { ax, ay, bx, by, bottom, top } (px; elevations
  * in scene units, ±Infinity for none). `lamp`: { x, y, z } (z its elevation), `height`: the lamp above the floor
  * (scene units). Returns { seg: [ax, ay, bx, by] relative to the lamp ×n, z: [bottom, top] in the beam's height

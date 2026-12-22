@@ -4,10 +4,9 @@
 import { segDist } from "../core/soft-geometry.js";
 import { HEIGHT_EPS, spanCover } from "../core/span-cover.js";
 import { wallDocumentOf } from "./canvas.js";
-import { edgeBounds, edgeRole, lightEdgeBounds } from "./heights.js";
+import { FULL_HEIGHT, edgeBounds, edgeRole, lightEdgeBounds } from "./heights.js";
 
 const SENSE = () => CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES ?? {};
-const FULL_HEIGHT = Object.freeze({ bottom: -Infinity, top: Infinity });
 
 const DEFAULTS = Object.freeze({
   level: undefined,        // the level bounds count from; omitted: the level in view

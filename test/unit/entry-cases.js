@@ -44,6 +44,7 @@ export function entryTests(mode = "on") {
         register: (m, k, o) => { registered[`${m}.${k}`] = o; },
         get: (m, k) => (`${m}.${k}` in stored ? stored[`${m}.${k}`] : registered[`${m}.${k}`]?.default),
         set: async (m, k, v) => { stored[`${m}.${k}`] = v; },
+        settings: { get: key => registered[key] },
         storage: { get: () => ({ getSetting: () => null }) }
       },
       keybindings: { register: (m, k, o) => { keybindings[`${m}.${k}`] = o; } },
@@ -181,10 +182,14 @@ export function entryTests(mode = "on") {
       ]);
     });
     test("Bounce: world toggle, on by default (out of experimental)", () => {
-      expect(registered["penumbra.bounce.enabled"]).toMatchObject({ default: true, requiresReload: true });
+      expect(registered["penumbra.bounce.enabled"]).toMatchObject({ default: true, scope: "world" });
     });
     test("a world master toggle per feature, applied on reload", () => {
-      for (const f of ["softShadows", "spot", "directional", "volumes"]) expect(registered[`penumbra.${f}.enabled`], f).toMatchObject({ scope: "world", requiresReload: true });
+      for (const f of ["softShadows", "spot", "directional"]) expect(registered[`penumbra.${f}.enabled`], f).toMatchObject({ scope: "world", requiresReload: true });
+    });
+    test("Volumetrics and Bounce switch without a reload once they run", () => {
+      const running = game.modules.get("penumbra").api.status().features;
+      for (const f of ["volumes", "bounce"]) expect(registered[`penumbra.${f}.enabled`].requiresReload, f).toBe(!running[f].active);
     });
     test("Soft Shadows patched PointLightSource", () => {
       expect(PointLightSource.prototype.initialize).not.toBe(original.pls);

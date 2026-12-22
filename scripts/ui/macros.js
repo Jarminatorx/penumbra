@@ -138,6 +138,10 @@ for (const doc of lights) {
   }
 ];
 
+async function macroFolder() {
+  return game.folders?.find(f => f.type === "Macro" && f.name === "Penumbra") ?? await Folder.create({ name: "Penumbra", type: "Macro" });
+}
+
 /**
  * One example macro (by name), created in the "Penumbra" folder if it isn't
  * there yet; its uuid. Presets use it to fill a light's Macro slot. GM.
@@ -147,8 +151,7 @@ export async function exampleUuid(name) {
   if (!ex || !game.user?.isGM) return null;
   let macro = game.macros?.find(m => m.name === name);
   if (!macro) {
-    let folder = game.folders?.find(f => f.type === "Macro" && f.name === "Penumbra");
-    if (!folder) folder = await Folder.create({ name: "Penumbra", type: "Macro" });
+    const folder = await macroFolder();
     macro = await Macro.create({ name: ex.name, type: "script", img: ex.img, command: ex.command, folder: folder?.id });
   }
   return macro?.uuid ?? null;
@@ -157,8 +160,7 @@ export async function exampleUuid(name) {
 /** Create the example macros in a "Penumbra" folder (missing ones only). GM. */
 export async function installExamples() {
   if (!game.user?.isGM) return [];
-  let folder = game.folders?.find(f => f.type === "Macro" && f.name === "Penumbra");
-  if (!folder) folder = await Folder.create({ name: "Penumbra", type: "Macro" });
+  const folder = await macroFolder();
   const made = [];
   for (const ex of EXAMPLES) {
     if (game.macros?.find(m => m.name === ex.name)) continue;

@@ -28,11 +28,12 @@ window.Hooks = {
   callAll: (n, ...a) => (hooks[n] ?? []).forEach(f => f(...a))
 };
 // Foundry's own Performance Mode, Medium: Quality "auto" reads it (Quality 3).
-const settings = { performanceMode: 1 };
+const settings = { performanceMode: 1 }, configs = new Map();
 window.game = {
   settings: {
-    register: (m, k, o) => { settings[k] = o.default; },
-    get: (m, k) => settings[k], set: (m, k, v) => { settings[k] = v; }
+    register: (m, k, o) => { settings[k] = o.default; configs.set(m + "." + k, o); },
+    get: (m, k) => settings[k], set: (m, k, v) => { settings[k] = v; },
+    settings: configs
   },
   keybindings: { register() {} },
   i18n: { localize: k => (k === "DOCUMENT.AmbientLight" ? "Ambient Light" : k.split(".").pop()), format: (k, d) => k.split(".").pop() + " " + Object.values(d ?? {}).join(" ") },
@@ -43,7 +44,9 @@ window.game = {
 window.ui = { notifications: { warn() {}, error() {}, info() {} } };
 window.CONST = { KEYBINDING_PRECEDENCE: { PRIORITY: 0 } };
 class PointLightSource { _createShapes() {} _configureShaders() { return {}; } _updateGeometry() {} _drawMesh() {} _updateCommonUniforms() {} initialize() {} destroy() {} }
-class AmbientLight { initializeLightSource() {} _getLightSourceData() { return {}; } _isLightSourceDisabled() { return false; } }
+class AmbientLight { initializeLightSource() {} _getLightSourceData() { return {}; } _isLightSourceDisabled() { return false; } _getTooltipText() { return ""; } _refreshField() {} }
+class EffectsCanvasGroup { testInsideLight() { return false; } }
+class CanvasVisibility { refreshVisibility() {} refresh() {} }
 let idn = 0;
 let corePreviewCalls = 0;
 class AmbientLightConfig {
@@ -63,7 +66,7 @@ window.foundry = {
     sheets: { AmbientLightConfig },
     ux: { TextEditor: { implementation: { getDragEventData: ev => JSON.parse(ev.dataTransfer.getData("text/plain") || "{}") } } }
   },
-  canvas: { sources: { PointLightSource }, placeables: { AmbientLight } },
+  canvas: { sources: { PointLightSource }, placeables: { AmbientLight }, groups: { EffectsCanvasGroup, CanvasVisibility } },
   utils: {
     hasProperty: () => false, randomID: () => "rid" + (++idn),
     flattenObject: function flatten(o, prefix = "", out = {}) {

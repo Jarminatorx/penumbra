@@ -6,7 +6,7 @@ import { analyze } from 'eslint-scope';
 
 const LAYERS = ['core', 'host', 'light', 'effects', 'ui', 'root'];
 
-export const RULES = {
+const RULES = {
   layers: '1. A file imports only from its own layer or a lower one.',
   parts: '2. Effects never import each other. Kinds never import each other.',
   coreGlobals: '3. core/ references no host global.',
@@ -31,7 +31,8 @@ const RUNTIME_GLOBALS = new Set([
   'parseFloat', 'parseInt', 'setTimeout', 'structuredClone', 'undefined',
 ]);
 
-const FLAG_PATH = /flags\??\.(?:penumbra|\$\{MODULE_ID\})/g;
+// The backslash: a path escaped inside a regular expression.
+const FLAG_PATH = /flags\??\\?\.(?:penumbra|\$\{MODULE_ID\})/g;
 const WALL_PROFILE_ID = /wall-profile/g;
 const FLAG_CALLS = new Set(['getFlag', 'setFlag', 'unsetFlag']);
 const PROTOTYPE_WRITERS = new Set(['assign', 'defineProperty', 'defineProperties']);
@@ -76,10 +77,14 @@ function templateText(node) {
   }).join('');
 }
 
-function textMatches(node, pattern) {
-  if (node.type === 'Literal') return typeof node.value === 'string' ? [...node.value.matchAll(pattern)].length : 0;
-  return node.type === 'TemplateLiteral' ? [...templateText(node).matchAll(pattern)].length : 0;
+function textOf(node) {
+  if (node.type === 'TemplateLiteral') return templateText(node);
+  if (node.type !== 'Literal') return '';
+  if (node.regex) return node.regex.pattern;
+  return typeof node.value === 'string' ? node.value : '';
 }
+
+const textMatches = (node, pattern) => [...textOf(node).matchAll(pattern)].length;
 
 function flagSites(node) {
   switch (node.type) {
