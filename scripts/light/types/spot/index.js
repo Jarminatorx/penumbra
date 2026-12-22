@@ -65,7 +65,7 @@ import { goboValues, zoomFrame, slideFrame } from "../../gobo.js";
 import { lampOffset, aimFor, hasMotion } from "../../motion.js";
 import { followOf } from "../../follow.js";
 import { registerPatch, patchReport, layerReport, layerShaders } from "../../../host/shader-patch.js";
-import { onLightEvent, rebuildLight } from "../../../host/light-events.js";
+import { onLightEvent, rebuildLight, rebuildLights } from "../../../host/light-events.js";
 import { onTearDown } from "../../../host/lifetime.js";
 import { everyFrame, nextFrame } from "../../../host/schedule.js";
 import { registerLightType, sourceClassOf, isTypeSource } from "../base.js";
@@ -515,15 +515,9 @@ function reaimFor(targetId, now = false) {
 
 function flushReaim() {
   if (!pendingTargets.size) return;
-  let n = 0;
-  for (const id of pendingTargets) {
-    for (const light of sourcesFor(id)) {
-      try { light.initializeLightSource(); peelAmbientLight(light); n++; }
-      catch (err) { errorOnce("spot.reaim", `spot | failed to re-aim light ${light.id}`, err); }
-    }
-  }
+  const lights = [...pendingTargets].flatMap(id => sourcesFor(id));
   pendingTargets.clear();
-  if (n) canvas.perception.update({ refreshLighting: true, refreshVision: true });
+  rebuildLights(lights, "spot.reaim", peelAmbientLight);
   scheduleOverlay();
 }
 
@@ -541,11 +535,7 @@ function sweepTick() {
   sweep.last = now;
   const lights = sweepingLights();
   if (!lights.length) { stopSweeps(); return; }
-  for (const light of lights) {
-    try { light.initializeLightSource(); peelAmbientLight(light); }
-    catch (err) { errorOnce("spot.sweep", `spot | failed to sweep light ${light.id}`, err); }
-  }
-  canvas.perception.update({ refreshLighting: true, refreshVision: true });
+  rebuildLights(lights, "spot.sweep", peelAmbientLight);
   scheduleOverlay();
 }
 function updateSweeps() {

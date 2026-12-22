@@ -1,4 +1,5 @@
 import { MODULE_ID } from "../core/ids.js";
+import { errorOnce } from "../core/report.js";
 
 const EVENTS = ["preUpdate", "update", "create", "delete", "draw", "refresh", "destroy", "control"];
 const HOOKS = new Set(["AmbientLight", "Token", "Wall"].flatMap(document => EVENTS.map(event => `${event}${document}`)));
@@ -46,7 +47,26 @@ export function rebuildLight(placeable) {
   if (rebuilt?.has(placeable)) return;
   rebuilt?.add(placeable);
   placeable.initializeLightSource();
-  canvas.perception.update({ refreshLighting: true, refreshVision: true });
+  canvas.perception.update(REFRESH);
+}
+
+const REFRESH = { refreshLighting: true, refreshVision: true };
+
+/**
+ * Rebuilds each light, calls `after(light)` for it, and asks for one refresh of lighting and vision when any was
+ * rebuilt. A light that fails is reported under `label` ("spot.sweep") and the rest go on. Returns the number rebuilt.
+ */
+export function rebuildLights(lights, label, after) {
+  let count = 0;
+  for (const light of lights) {
+    try {
+      light.initializeLightSource();
+      if (after) after(light);
+      count++;
+    } catch (err) { errorOnce(label, `${label} | failed to rebuild light ${light.id}`, err); }
+  }
+  if (count) canvas.perception.update(REFRESH);
+  return count;
 }
 
 const sceneOf = subject => (subject?.document ?? subject)?.parent;

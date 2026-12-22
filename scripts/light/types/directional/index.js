@@ -61,7 +61,7 @@ import { wrapPath } from "../../../host/wrap.js";
 import { peelLight, unpeelLight, placeIcon } from "../../control-icon.js";
 import { edgeBounds, floorOf, lightEdgeBounds } from "../../../host/heights.js";
 import { occluders } from "../../../host/occluders.js";
-import { onLightEvent, rebuildLight } from "../../../host/light-events.js";
+import { onLightEvent, rebuildLight, rebuildLights } from "../../../host/light-events.js";
 import { onTearDown } from "../../../host/lifetime.js";
 import { everyFrame } from "../../../host/schedule.js";
 
@@ -518,7 +518,7 @@ function orbiting(mode) {
 function moveLights(lights, force) {
   const now = performance.now();
   const { orbitStep: step, orbitMs: interval } = quality();
-  let n = 0;
+  const due = [];
   for (const light of lights) {
     const prev = orbit.last.get(light.id) ?? { rotation: typeState(light, "directional")?.rotation ?? 0, at: -Infinity };
     if (!force && now - prev.at < interval) continue;
@@ -526,11 +526,9 @@ function moveLights(lights, force) {
     const delta = Math.abs(((rotation - prev.rotation + 540) % 360) - 180);
     if (delta < step && !force) continue;
     orbit.last.set(light.id, { rotation, at: now });
-    try { light.initializeLightSource(); markLight(light); n++; }
-    catch (err) { errorOnce("directional.orbit", `directional | failed to move light ${light.id}`, err); }
+    due.push(light);
   }
-  if (n) canvas.perception.update({ refreshLighting: true, refreshVision: true });
-  return n;
+  return rebuildLights(due, "directional.orbit", markLight);
 }
 
 function syncOrbit() {

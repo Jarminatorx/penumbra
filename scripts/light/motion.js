@@ -32,6 +32,7 @@ import { pxPerUnit, gridSize } from "../host/canvas.js";
 import { lightType } from "../host/lights.js";
 import { quality } from "../host/quality.js";
 import { errorOnce } from "../core/report.js";
+import { rebuildLights } from "../host/light-events.js";
 
 const MOTION_TYPES = ["search", "scan", "pendulum", "breathe"];
 const MOTION_DEFAULTS = FLAGS.motion.defaults;
@@ -140,23 +141,21 @@ function movingLights() {
   return (globalThis.canvas?.lighting?.placeables ?? []).filter(l => !l.isPreview && lightType(l.document) !== "spot" && hasMotion(l.document));
 }
 
+// Breathing alone changes slowly and doesn't move the light: a rebuild every BREATHE_MS is plenty.
+function breathedLately(light, now) {
+  const motions = motionsOf(light.document);
+  return !motions.pendulum && !!motions.breathe && now - (run.breathed.get(light.id) ?? 0) < BREATHE_MS;
+}
+
 function tick() {
   const now = performance.now();
   if (now - run.last < (quality().motionMs ?? 33)) return;
   run.last = now;
   const lights = movingLights();
   if (!lights.length) { stop(); return; }
-  let n = 0;
-  for (const light of lights) {
-    // Breathing alone changes slowly and doesn't move the light: a rebuild every BREATHE_MS is plenty.
-    const ms = motionsOf(light.document);
-    if (!ms.pendulum && ms.breathe && now - (run.breathed.get(light.id) ?? 0) < BREATHE_MS) continue;
-    run.breathed.set(light.id, now);
-    n++;
-    try { light.initializeLightSource(); }
-    catch (err) { errorOnce("motion.move", `motion | failed to move light ${light.id}`, err); }
-  }
-  if (n) canvas.perception.update({ refreshLighting: true, refreshVision: true });
+  const due = lights.filter(light => !breathedLately(light, now));
+  for (const light of due) run.breathed.set(light.id, now);
+  rebuildLights(due, "motion.move");
 }
 function stop() {
   run.frames.stop();

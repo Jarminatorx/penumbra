@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, test } from "vitest";
+import { beforeAll, describe, expect, test, vi } from "vitest";
 
 const hooks = {}, failures = [];
 globalThis.Hooks = {
@@ -14,7 +14,7 @@ const flatten = (o, prefix = "", out = {}) => {
 };
 globalThis.foundry = { utils: { flattenObject: o => { flattenings++; return flatten(o); } } };
 
-const { onLightEvent, lightEventSubscribers, everySceneSubscribers, flatChange, rebuildLight } = await import("../../scripts/host/light-events.js");
+const { onLightEvent, lightEventSubscribers, everySceneSubscribers, flatChange, rebuildLight, rebuildLights } = await import("../../scripts/host/light-events.js");
 
 describe("light events", () => {
   const heard = [];
@@ -135,5 +135,41 @@ describe("a light rebuilt after a change of flags", () => {
     rebuildLight(lamp);
     rebuildLight(lamp);
     expect(lamp.built).toBe(4);
+  });
+});
+
+describe("rebuildLights", () => {
+  const lampNamed = (id, fails = false) => ({ id, built: 0, initializeLightSource() { if (fails) throw new Error(`${id} broke`); this.built++; } });
+  const withRefreshes = () => {
+    const refreshes = [];
+    globalThis.canvas = { ...globalThis.canvas, perception: { update: flags => refreshes.push(flags) } };
+    return refreshes;
+  };
+
+  test("every light is rebuilt and finished, and lighting and vision refresh once", () => {
+    const refreshes = withRefreshes(), finished = [];
+    const lamps = [lampNamed("a"), lampNamed("b")];
+    expect(rebuildLights(lamps, "test.pace", lamp => finished.push(lamp.id))).toBe(2);
+    expect(lamps.map(lamp => lamp.built)).toEqual([1, 1]);
+    expect(finished).toEqual(["a", "b"]);
+    expect(refreshes).toEqual([{ refreshLighting: true, refreshVision: true }]);
+  });
+
+  test("no light, no refresh", () => {
+    const refreshes = withRefreshes();
+    expect(rebuildLights([], "test.none")).toBe(0);
+    expect(refreshes).toEqual([]);
+  });
+
+  test("a light that fails is reported under the label and the rest are rebuilt", () => {
+    const refreshes = withRefreshes();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const lamps = [lampNamed("bad", true), lampNamed("good")];
+    try {
+      expect(rebuildLights(lamps, "test.fails")).toBe(1);
+      expect(logged.mock.calls.map(call => call[0])).toEqual(["penumbra | test.fails | failed to rebuild light bad"]);
+    } finally { logged.mockRestore(); }
+    expect(lamps[1].built).toBe(1);
+    expect(refreshes).toHaveLength(1);
   });
 });
