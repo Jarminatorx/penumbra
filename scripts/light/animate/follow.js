@@ -5,7 +5,6 @@ import { errorOnce, reportError } from "../../core/report.js";
 import { markInteracting } from "../../host/frame/interaction.js";
 import { documentOf, lightType } from "../../host/scene/lights.js";
 import { tokenHeight } from "../../host/walls/heights.js";
-import { gridSize } from "../../host/scene/canvas.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.Follow.${k}`);
 const F = (k, d) => game.i18n.format(`PENUMBRA.Follow.${k}`, d);
@@ -42,17 +41,10 @@ export const canFollow = doc => ["point", "spot", "target"].includes(lightType(d
 
 export const linkHeight = tokenDoc => hundredths(tokenHeight(tokenDoc) * LINK_SHARE);
 
-const centreOf = (corner, size, elevation) => ({ x: corner.x + size.w / 2, y: corner.y + size.h / 2, elevation });
-
-// A token document is sized in grid squares.
-function footprint(tokenDoc) {
-  const size = gridSize();
-  return { w: tokenDoc.width * size, h: tokenDoc.height * size };
-}
-
-const documentSpot = tokenDoc => centreOf(tokenDoc, footprint(tokenDoc), tokenDoc.elevation);
+// Foundry's own centre, which knows the token's scene, its grid and a hex token's shape.
+const documentSpot = tokenDoc => tokenDoc.getCenterPoint();
 // A moving token's placeable (drag preview, animation) leads its document.
-const placeableSpot = token => centreOf({ x: token.x, y: token.y }, { w: token.w, h: token.h }, token.document.elevation);
+const placeableSpot = token => token.document.getCenterPoint({ x: token.x, y: token.y });
 const tokenSpot = tokenDoc => (tokenDoc.object ? placeableSpot(tokenDoc.object) : documentSpot(tokenDoc));
 
 const sameSpot = (a, b) => a.x === b.x && a.y === b.y && a.elevation === b.elevation;
@@ -209,8 +201,8 @@ function snapBack(doc) {
 const hiddenFromUser = tokenDoc => tokenDoc.hidden && !game.user.isGM;
 
 function covers(tokenDoc, x, y) {
-  const { w, h } = footprint(tokenDoc);
-  return x >= tokenDoc.x && x <= tokenDoc.x + w && y >= tokenDoc.y && y <= tokenDoc.y + h;
+  const { width, height } = tokenDoc.getSize();
+  return x >= tokenDoc.x && x <= tokenDoc.x + width && y >= tokenDoc.y && y <= tokenDoc.y + height;
 }
 
 // Another token of the linked token's scene that the light sits on.

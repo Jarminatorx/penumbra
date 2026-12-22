@@ -1,6 +1,7 @@
 import { test, expect } from 'foundry-test';
 
 const SCENE = '__e2e_penumbra_follow';
+const AWAY = `${SCENE}_away`;
 
 async function openScene(gmPage) {
   await gmPage.waitForFunction(() => !canvas.loading && (canvas.ready || !game.scenes.viewed));
@@ -43,7 +44,7 @@ test.afterEach(async ({ gmPage }) => {
     document.querySelectorAll('nav.pn-field-menu').forEach((el) => el.remove());
     if (globalThis.e2e) Hooks.off('updateAmbientLight', e2e.hook);
     delete globalThis.e2e;
-    await Scene.deleteDocuments(game.scenes.filter((s) => s.name === name).map((s) => s.id));
+    await Scene.deleteDocuments(game.scenes.filter((s) => s.name.startsWith(name)).map((s) => s.id));
   }, SCENE);
 });
 
@@ -214,4 +215,36 @@ test("a deleted token unlinks its lights, an old target link is read, and a dire
   expect(seen.relinked.at.slice(0, 2)).toEqual([1300, 350]);
   expect(seen.aim, 'the spotlight aims at its target as the token carries it').toEqual([1300, 950]);
   expect(seen.afterDelete, 'a deleted token leaves its light unlinked').toBeNull();
+});
+
+test("on a hex grid a linked light sits on its token's centre while the token moves and after it stops", async ({ gmPage }) => {
+  await gmPage.evaluate(async (name) => {
+    const hex = await Scene.create({
+      name, width: 3000, height: 3000, padding: 0, grid: { type: CONST.GRID_TYPES.HEXODDQ, size: 100 },
+      tokens: [{ name: 'Hex', x: 600, y: 600 }], lights: [{ x: 1500, y: 1500, config: { dim: 4, bright: 2 } }]
+    });
+    await hex.view();
+  }, AWAY);
+  await gmPage.waitForFunction((name) => canvas.ready && !canvas.loading && canvas.scene?.name === name, AWAY);
+  const seen = await gmPage.evaluate(async () => {
+    const { api } = e2e;
+    const tok = canvas.scene.tokens.contents[0], lamp = canvas.scene.lights.contents[0];
+    const centre = () => { const c = tok.getCenterPoint(); return [Math.round(c.x), Math.round(c.y)]; };
+    const out = { squareCentre: [tok.x + 50, tok.y + 50] };
+    await api.follow.link(lamp, tok);
+    await e2e.wait(300);
+    out.linked = { at: e2e.at(lamp).slice(0, 2), centre: centre(), drawn: [Math.round(tok.object.center.x), Math.round(tok.object.center.y)] };
+    e2e.saves.length = 0;
+    const to = tok.getSnappedPosition({ x: 1400, y: 900 });
+    await tok.update({ x: to.x, y: to.y });
+    await e2e.wait(2000);
+    out.stopped = { at: e2e.at(lamp).slice(0, 2), centre: centre(), saves: e2e.saves.map((save) => save.slice(0, 2)) };
+    return out;
+  });
+
+  expect(seen.linked.centre, 'a hex is wider than a square of the same size').not.toEqual(seen.squareCentre);
+  expect(seen.linked.centre).toEqual(seen.linked.drawn);
+  expect(seen.linked.at).toEqual(seen.linked.centre);
+  expect(seen.stopped.at, "on the centre of the token where it stopped").toEqual(seen.stopped.centre);
+  expect(seen.stopped.saves, 'one save, on that centre').toEqual([seen.stopped.centre]);
 });

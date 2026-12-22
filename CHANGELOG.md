@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **A light linked to a token stays on the token's centre on a hex grid.** Penumbra worked out a resting token's centre as if every grid were square. On a hex grid that centre sat about 8 px from the one the moving token gave, so the light shifted sideways a moment after its token stopped. Both now use the centre Foundry gives for the token's own grid and shape.
 - **A spotlight's target keeps its own sheet with Spotlights switched off.** Its sheet became a point light's, where a save could overwrite the target. It now shows name, place and height alone, and the spotlight finds its target unchanged when Spotlights comes back.
 - A light's Bounce Strength and Spread apply whenever they are saved. The hidden `override` field that could switch them off is gone.
 - **One live preview on the light sheet.** Soft Shadows and Volumetrics each read an open light sheet their own way, Volumetrics once a frame. Both now draw from the light itself, which the sheet already changes as each field moves. A light with no Volumetrics look of its own takes the look its tab shows when Use defaults is unticked. The Token sheet keeps its unsaved Soft Shadows preview.
