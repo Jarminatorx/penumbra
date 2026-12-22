@@ -141,7 +141,7 @@ exports[`settings and hooks > the handlers on each wrapped method, outermost fir
     "effects/soft-shadows/detection.js < effects/soft-shadows/index.js",
   ],
   "foundry.canvas.layers.LightingLayer.prototype.getSnappedPoint": [
-    "ui/light-config.js",
+    "ui/light-snap.js < ui/light-config.js",
   ],
   "foundry.canvas.placeables.AmbientLight.prototype._getLightSourceData": [
     "light/types/point/elevated.js",
@@ -152,10 +152,10 @@ exports[`settings and hooks > the handlers on each wrapped method, outermost fir
     "light/dark-targets.js",
   ],
   "foundry.canvas.placeables.AmbientLight.prototype._onDragLeftDrop": [
-    "ui/light-config.js",
+    "ui/light-snap.js < ui/light-config.js",
   ],
   "foundry.canvas.placeables.AmbientLight.prototype._onDragLeftMove": [
-    "ui/light-config.js",
+    "ui/light-snap.js < ui/light-config.js",
   ],
   "foundry.canvas.placeables.AmbientLight.prototype._refreshField": [
     "effects/soft-shadows/overlays.js < effects/soft-shadows/index.js",

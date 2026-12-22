@@ -10,10 +10,12 @@
  */
 
 import { defineFeature, isRunning } from "../host/feature.js";
-import { kit, sectionUI } from "./light-config.js";
+import { kit } from "./panel.js";
 import * as bounce from "../effects/bounce/index.js";
 import { buildSceneSection as buildBounceRows, sceneSectionValues as bounceValues } from "./sections/bounce.js";
 import { buildSceneSection as buildVolumesRow } from "./sections/volumes.js";
+
+const sectionUI = kit.ui;
 
 const T = k => game.i18n.localize(k);
 

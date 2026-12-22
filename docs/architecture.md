@@ -79,7 +79,7 @@ The layout is shared with Slow Doors and Wall Profile (decided 2026-12-20, under
 | `host/` | The services listed below | `game`, `canvas`, `CONFIG`, `foundry`, `Hooks`, `PIXI` |
 | `light/` | `types/` (point and elevated, spot, directional, and their shared base), `control-icon` (what replaces Foundry's `controlIcon` for a spotlight or directional light), `projection`, `gobo`, `motion`, `follow`, `live`, the descriptor | as `host/` |
 | `effects/` | `soft-shadows/`, `bounce/`, `volumes/`, `exposure` | as `host/` |
-| `ui/` | `light-config`, `scene-config`, `field-menu`, `presets`, `macros`, `gobo-preview`, one sheet section per feature | as `host/`, plus `document` and the panel kit |
+| `ui/` | `light-config` with its session, layout, type, snap, nudge and settings-window files, `scene-config`, `field-menu`, `presets`, `macros`, `gobo-preview`, one sheet section per feature | as `host/`, plus `document` and the panel kit |
 
 ### Host services
 
@@ -267,7 +267,6 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 
 | File | Lines | Code Health |
 |---|---|---|
-| `ui/light-config.js` | 1,279 | 2.48 |
 | `light/gobo.js` | 997 | 2.90 |
 | `core/soft-geometry.js` | 1,177 | 3.54 |
 | `light/types/spot/index.js` | 1,124 | 4.61 |
@@ -276,6 +275,12 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 | `core/bounce-simple.js` | 462 | 5.35 |
 | `light/follow.js` | 321 | 5.54 |
 | `ui/gobo-preview.js` | 450 | 5.68 |
+| `ui/sheet-layout.js` | 373 | 5.01 |
+| `ui/sheet-session.js` | 279 | 7.29 |
+| `ui/light-snap.js` | 101 | 7.90 |
+| `ui/light-config.js` | 238 | 8.08 |
+| `ui/settings-window.js` | 135 | 8.18 |
+| `ui/form-values.js` | 39 | 8.67 |
 | `core/volume-geometry.js` | 445 | 6.00 |
 | `effects/soft-shadows/overlays.js` | 296 | 6.13 |
 | `light/types/directional/index.js` | 723 | 6.32 |
@@ -327,7 +332,7 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 **Stage 2: the four red files.** Each split keeps `index.js` as the feature and its install order.
 
 8. Done: `effects/volumes/` is fourteen files, listed in Part 2. One record holds what an open sheet says of a light, in place of four maps; the beam maths a token is tested against is in `core/volume-geometry.js`; the world look has one reader and one writer in `config.js`.
-9. `ui/light-config.js`.
+9. Done: `ui/light-config.js` keeps `onRender`, `init` and the feature. Beside it: `form-values.js` (reading a form's fields and paths, which the field menu shares), `sheet-session.js` (live editing, Preview, core's preview replaced), `sheet-layout.js` (what goes where on the sheet), `light-type.js`, `light-snap.js`, `light-nudge.js` and `settings-window.js`. `tab-nav.js` has `animationTab` and `ensureTab`, which the Volumetrics and Gobo tabs both use.
 10. `light/gobo/`.
 11. `core/soft-geometry.js`: the mask's GLSL apart from the wall graph and the lit-share maths.
 
@@ -375,8 +380,6 @@ Each file's `index.js` keeps the feature object and the install order, so the sn
 **`light/types/`** shared by Spot and Directional: `typeFeature` for the scaffold both repeat (key, logger, `enabled` setting, `active`, the debug hook, the marker hooks), `convertType` and `revertType`, `createLights` with its retry without levels, and `lightsWhere` for a type's placeables. Seventeen blocks are written twice today.
 
 **`light/gobo/`** from `gobo.js` (1,000 lines) and the gobo's two thirds of `projection.js`: `core/gobo-image.js` and `core/gobo-frame.js` (pure), then `config.js`, `textures.js`, `glsl.js`, `motion.js`, `values.js`, `index.js`. `light/projection.js` keeps the projection patch.
-
-**`ui/`** from `light-config.js` (1,280 lines): `form-values.js` (the path and field helpers that three files each define), `sheet-session.js` (live editing), `sheet-layout.js`, `light-type.js`, `light-snap.js`, `light-nudge.js`, `settings-window.js`; `light-config.js` keeps `onRender`, `init` and the feature. `tab-nav.js` gains one `ensureTab` for the Volumetrics and Gobo tabs, which inject themselves with the same code today.
 
 **`host/lights.js`** holds six concerns. Light names, the Visualize set and the radius stash move to `light/`; the file keeps what it says of a source.
 

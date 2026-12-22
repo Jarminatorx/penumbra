@@ -6,7 +6,7 @@ import { OWN_ONLY, defaultLook, hasLook, lookOnly, rawVolume, saveWorldLook, sce
 import { previewLook, sheetOpened } from "../../effects/volumes/sheets.js";
 import { scheduleSync } from "../../effects/volumes/state.js";
 import { kit } from "../panel.js";
-import { navEntry } from "../tab-nav.js";
+import { animationTab, ensureTab } from "../tab-nav.js";
 import { reportError } from "../../core/report.js";
 
 const L = key => game.i18n.localize(`PENUMBRA.Volumes.${key}`);
@@ -229,9 +229,8 @@ function onRenderLightConfig(app, html) {
     root.querySelectorAll(".pv-tab, [data-tab='volumes']").forEach(el => el.remove());
     return;
   }
-  const animSection = root.querySelector(`.tab[data-tab="animation"]`);
-  const group = animSection?.dataset.group ?? "sheet";
-  const animNav = [...root.querySelectorAll(`[data-tab="animation"]`)].find(el => el !== animSection && !el.classList.contains("tab"));
+  const anim = animationTab(root);
+  const { section: animSection, nav: animNav, group } = anim;
 
   let section = root.querySelector(".pv-tab");
   // A different light, or one that changed type (rows differ per type): rebuild.
@@ -249,12 +248,7 @@ function onRenderLightConfig(app, html) {
     }
   }
   if (doc.id) sheetOpened(doc.id, { open: () => section.isConnected, look: () => readTab(section), core: () => (root.isConnected ? readCore(root) : null) });
-  if (animNav && !root.querySelector(`.pv-nav[data-tab="${TAB_ID}"]`)) {
-    animNav.after(navEntry(animNav, { tab: TAB_ID, group, icon: "fa-solid fa-smog", label: L("Tab"), cls: "pv-nav" }));
-  }
-  const active = app.tabGroups?.[group] === TAB_ID;
-  root.querySelector(`.pv-nav`)?.classList.toggle("active", active);
-  if (animNav) section.classList.toggle("active", active);
+  ensureTab(app, root, anim, { tab: TAB_ID, section, cls: "pv-nav", icon: "fa-solid fa-smog", label: L("Tab") });
 }
 
 /** Each Ambient Light sheet gains the Volumetrics tab as it renders. */

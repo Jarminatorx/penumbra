@@ -22,6 +22,7 @@ beforeAll(async () => {
       const bnc = await at("effects/bounce/index.js");
       const follow = await at("light/follow.js");
       const lc = await at("ui/light-config.js");
+      const { kit } = await at("ui/panel.js");
       const sc = await at("ui/scene-config.js");
       const features = { softShadows: soft, spot, directional: dir, volumes: vol, bounce: bnc };
       const { host } = await at("host/index.js");
@@ -164,7 +165,7 @@ beforeAll(async () => {
       {
         const gobo = await at("ui/sections/gobo.js");
         const rows = (kind, flags) => {
-          const parts = gobo.goboRows(lc.kit.ui, kind, flags);
+          const parts = gobo.goboRows(kit.ui, kind, flags);
           const box = document.createElement("div");
           box.innerHTML = Object.entries(parts).map(([part, text]) => `<section data-part="${part}">${text}</section>`).join("");
           return { html: html(box), names: names(box) };

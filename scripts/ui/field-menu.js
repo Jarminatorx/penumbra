@@ -29,13 +29,11 @@ import { flagField, flagPrefix, readFlag } from "../host/flags.js";
 import { kit } from "./panel.js";
 import { FX_DEFAULTS } from "../../node_modules/panel-kit/fx.js";
 import { saveWorldLook, worldLook } from "../effects/volumes/config.js";
+import { blank, fieldValue, getPath, liveFields, same } from "./form-values.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.FieldMenu.${k}`);
 const F = (k, d) => game.i18n.format(`PENUMBRA.FieldMenu.${k}`, d);
 const PREFIX = flagPrefix();
-const esc = kit.escapeHtml;
-const dig = (o, path) => path.split(".").reduce((a, k) => (a == null ? undefined : a[k]), o);
-const blank = v => v === null || v === undefined || v === "";
 
 /* -------------------------------------------- */
 /*  Fields                                      */
@@ -65,7 +63,7 @@ export function defaultFor(doc, name, el) {
   if (name.startsWith("config.") || name === "walls" || name === "vision") {
     const field = doc.constructor.schema.getField(name);
     let v = typeof field?.initial === "function" ? field.initial() : field?.initial;
-    if (v === undefined && name.startsWith("config.")) v = dig(presets.BASE_CONFIG, name.slice(7));
+    if (v === undefined && name.startsWith("config.")) v = getPath(presets.BASE_CONFIG, name.slice(7));
     if (v === undefined && (name === "walls" || name === "vision")) v = name === "walls";
     return v === undefined ? null : { value: v };
   }
@@ -84,7 +82,7 @@ export function defaultFor(doc, name, el) {
     case FLAGS.volumes.key: {
       if (key === "useDefaults") return { value: true };
       if (key === "enabled") return null;
-      const v = dig(FLAGS.volumes.defaults, key);
+      const v = getPath(FLAGS.volumes.defaults, key);
       return v === undefined ? (/\.tint$/.test(key) || key === "distance" ? { value: null } : null) : { value: v };
     }
     case FLAGS.gobo.key: {
@@ -128,8 +126,7 @@ function otherSelected(doc, name) {
 const closeMenu = () => kit.menu.close();
 
 /** The menu's items for one field. */
-async function fieldItems(ctx, el) {
-  const { session, fieldValue, getPath, same } = ctx;
+async function fieldItems(session, el) {
   const doc = session.doc;
   const name = el.getAttribute("name");
   const was = getPath(session.snapshot, name);
@@ -167,8 +164,7 @@ async function fieldItems(ctx, el) {
 }
 
 /** Items for a whole section (its heading). */
-function sectionItems(ctx, fields) {
-  const { session, fieldValue, getPath, same } = ctx;
+function sectionItems(session, fields) {
   const changed = fields.filter(el => !same(fieldValue(el, getPath(session.snapshot, el.getAttribute("name"))), getPath(session.snapshot, el.getAttribute("name"))));
   const withDefault = fields.map(el => [el, defaultFor(session.doc, el.getAttribute("name"), el)]).filter(([, d]) => d);
   return [
@@ -181,13 +177,12 @@ function sectionItems(ctx, fields) {
 
 /**
  * Install the menu on a light sheet (each render; replaces the last one), through the panel kit.
- * ctx: { session, liveFields(root), fieldValue(el, like), getPath, same }.
  */
-export function attach(root, ctx) {
+export function attach(root, session) {
   kit.menu.attach(root, {
-    fields: () => ctx.liveFields(root),
-    fieldItems: el => fieldItems(ctx, el),
-    sectionItems: fields => sectionItems(ctx, fields),
+    fields: () => liveFields(root),
+    fieldItems: el => fieldItems(session, el),
+    sectionItems: fields => sectionItems(session, fields),
     enabled: () => !!game.user?.isGM
   });
 }
