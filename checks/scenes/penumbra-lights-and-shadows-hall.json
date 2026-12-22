@@ -78,7 +78,7 @@
           {
             "title": "Panning keeps up its pace",
             "did": "Opened a hall of forty lamps.",
-            "you": "Press the button and leave the mouse alone for five seconds while the view pans itself.",
+            "you": "Press Pan the view and leave the mouse alone for two and a half seconds while the view pans itself.",
             "look": "The line under the button.",
             "pass": "It reads 55 frames a second or more.",
             "fail": "It reads fewer than 55.",
@@ -110,15 +110,15 @@
             ],
             "run": [
               {
-                "label": "Pan for five seconds",
-                "js": "const soft = game.modules.get(\"penumbra\").api.softShadows;\nconst home = { ...canvas.scene._viewPosition }, times = [];\nsoft.resetPerf();\nconst start = performance.now();\nfor (let now = start; now - start < 5000;) {\n  canvas.pan({ x: home.x + 300 * Math.sin((now - start) / 500), y: home.y, scale: home.scale });\n  const next = await new Promise(requestAnimationFrame);\n  times.push(next - now);\n  now = next;\n}\nconst drawn = Math.round(soft.perf().masks.drawnPerSec * 5);\ncanvas.pan(home);\nreturn `${Math.round(times.length / 5)} frames a second`;"
+                "label": "Pan the view",
+                "js": "const soft = game.modules.get(\"penumbra\").api.softShadows;\nconst home = { ...canvas.scene._viewPosition }, times = [];\nsoft.resetPerf();\nconst start = performance.now();\nfor (let now = start; now - start < 2500;) {\n  canvas.pan({ x: home.x + 300 * Math.sin((now - start) / 500), y: home.y, scale: home.scale });\n  const next = await new Promise(requestAnimationFrame);\n  times.push(next - now);\n  now = next;\n}\nconst drawn = Math.round(soft.perf().masks.drawnPerSec * 2.5);\ncanvas.pan(home);\nreturn `${Math.round(times.length / 2.5)} frames a second`;"
               }
             ]
           },
           {
             "title": "Panning redraws no shadow",
             "did": "Left the hall as it was.",
-            "you": "Press the button and leave the mouse alone for five seconds while the view pans itself.",
+            "you": "Press Pan and count and leave the mouse alone for two and a half seconds while the view pans itself.",
             "look": "The line under the button.",
             "pass": "It reads “0 shadow masks redrawn”.",
             "fail": "It reads any other number.",
@@ -151,7 +151,7 @@
             "run": [
               {
                 "label": "Pan and count",
-                "js": "const soft = game.modules.get(\"penumbra\").api.softShadows;\nconst home = { ...canvas.scene._viewPosition }, times = [];\nsoft.resetPerf();\nconst start = performance.now();\nfor (let now = start; now - start < 5000;) {\n  canvas.pan({ x: home.x + 300 * Math.sin((now - start) / 500), y: home.y, scale: home.scale });\n  const next = await new Promise(requestAnimationFrame);\n  times.push(next - now);\n  now = next;\n}\nconst drawn = Math.round(soft.perf().masks.drawnPerSec * 5);\ncanvas.pan(home);\nreturn `${drawn} shadow masks redrawn`;"
+                "js": "const soft = game.modules.get(\"penumbra\").api.softShadows;\nconst home = { ...canvas.scene._viewPosition }, times = [];\nsoft.resetPerf();\nconst start = performance.now();\nfor (let now = start; now - start < 2500;) {\n  canvas.pan({ x: home.x + 300 * Math.sin((now - start) / 500), y: home.y, scale: home.scale });\n  const next = await new Promise(requestAnimationFrame);\n  times.push(next - now);\n  now = next;\n}\nconst drawn = Math.round(soft.perf().masks.drawnPerSec * 2.5);\ncanvas.pan(home);\nreturn `${drawn} shadow masks redrawn`;"
               }
             ]
           }

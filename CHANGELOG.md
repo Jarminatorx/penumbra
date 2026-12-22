@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- **The test scenes' buttons say what they do.** A check now has a button named for its action, such as Open the door, Turn the mist off or Turn Bounce on, and most of them flip back so the two states can be compared. "Run test" stays on the checks that have no single action to name.
+- **The moving-door checks take half the time.** The door swings in four seconds, down from eight, and the hall's panning checks run for two and a half seconds, down from five.
+
 ## 2.1.0
 - `module.json` gives the install address of Wall Profile, so Foundry can install it with this module.
 - **Tile lists Off only where an image can end.** A directional light and an Omni lamp always tile, and their Off drew as Repeat. Their list now holds Repeat and Mirror, and a lamp gains or loses Off as its Projection changes between Flat and Omni.

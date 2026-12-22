@@ -790,6 +790,20 @@
         "order": 1,
         "baseline": [
           {
+            "do": "update",
+            "type": "AmbientLight",
+            "id": "lamp",
+            "changes": {
+              "flags": {
+                "penumbra": {
+                  "shadows": {
+                    "tint": "#3355aa"
+                  }
+                }
+              }
+            }
+          },
+          {
             "do": "viewer",
             "id": "viewer",
             "x": 950,
@@ -840,6 +854,46 @@
                 "y": 550,
                 "scale": 1
               }
+            ],
+            "press": [
+              {
+                "label": "Remove the shadow tint",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "lamp",
+                    "changes": {
+                      "flags": {
+                        "penumbra": {
+                          "shadows": {
+                            "tint": ""
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Tint the shadows blue",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "lamp",
+                      "changes": {
+                        "flags": {
+                          "penumbra": {
+                            "shadows": {
+                              "tint": "#3355aa"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
             ]
           },
           {
@@ -884,6 +938,46 @@
                 "x": 700,
                 "y": 550,
                 "scale": 1
+              }
+            ],
+            "press": [
+              {
+                "label": "Remove the shadow tint",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "lamp",
+                    "changes": {
+                      "flags": {
+                        "penumbra": {
+                          "shadows": {
+                            "tint": ""
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Tint the shadows blue",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "lamp",
+                      "changes": {
+                        "flags": {
+                          "penumbra": {
+                            "shadows": {
+                              "tint": "#3355aa"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
               }
             ]
           },
@@ -930,6 +1024,46 @@
                 "y": 550,
                 "scale": 1
               }
+            ],
+            "press": [
+              {
+                "label": "Remove the shadow tint",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "lamp",
+                    "changes": {
+                      "flags": {
+                        "penumbra": {
+                          "shadows": {
+                            "tint": ""
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Tint the shadows blue",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "lamp",
+                      "changes": {
+                        "flags": {
+                          "penumbra": {
+                            "shadows": {
+                              "tint": "#3355aa"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
             ]
           },
           {
@@ -974,6 +1108,46 @@
                 "x": 700,
                 "y": 550,
                 "scale": 1
+              }
+            ],
+            "press": [
+              {
+                "label": "Remove the shadow tint",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "lamp",
+                    "changes": {
+                      "flags": {
+                        "penumbra": {
+                          "shadows": {
+                            "tint": ""
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Tint the shadows blue",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "lamp",
+                      "changes": {
+                        "flags": {
+                          "penumbra": {
+                            "shadows": {
+                              "tint": "#3355aa"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
               }
             ]
           }

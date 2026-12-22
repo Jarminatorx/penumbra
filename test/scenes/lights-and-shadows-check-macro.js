@@ -71,31 +71,38 @@
   // Soft Shadows stays on in every check: it is what Penumbra is for. Spot or Directional goes off in the checks of its absence.
   const features = (off = null) => ["softShadows", "spot", "directional"].map(key => feature(key, key !== off));
 
+  const flip = (label, actions, backLabel, backActions) => [{ label, actions, back: { label: backLabel, actions: backActions } }];
+  const compare = label => `Look, then press ${label} to compare.`;
+  const lampShadows = mode => update("AmbientLight", "lamp", { "flags.penumbra.shadows.mode": mode });
+  const mistOf = (id, on) => update("AmbientLight", id, { "flags.penumbra.volumes.enabled": on });
+  const SOFT_OFF = flip("Turn the lamp's soft shadows off", [lampShadows("off")], "Turn the lamp's soft shadows on", [lampShadows("default")]);
+  const SOFT_ON = flip("Turn the lamp's soft shadows on", [lampShadows("default")], "Turn the lamp's soft shadows off", [lampShadows("off")]);
+  const mistOff = id => flip("Turn the mist off", [mistOf(id, false)], "Turn the mist on", [mistOf(id, true)]);
   const mistScene = {
     key: "mist", title: "Mist round a lamp", data: sceneData(16, 11),
     make: scene => place(scene, { walls: pillar(8, 5), lights: [lamp("lamp", "Lamp", 7, 4, { volumes: mist, shadows: { bulb: 3 } })], tokens: [viewer(10.5, 8.5), token("A", 11, 3)] }),
     baseline: [update("AmbientLight", "lamp", { "flags.penumbra.shadows.mode": "default", "flags.penumbra.volumes.enabled": true }), see(10.5, 8.5)],
     steps: [
       {
-        title: "The shadow has a soft edge", did: `Opened a scene with one lamp and one pillar. The mist is off. ${VIEW}`,
+        title: "The shadow has a soft edge", did: `Opened a scene with one lamp and one pillar. The mist is off. ${VIEW}`, you: compare("Turn the lamp's soft shadows off"),
         look: "The pillar's soft shadow, running down and to the right. The hard wedge running up and to the left is what the Player POV token cannot see.",
         pass: "The shadow's two sides are blurred, and the blur gets wider further from the pillar.",
         fail: "Either side is an evenly soft line (the 8-pixel Foundry blur), or the blur is as wide at the pillar as at the far end.",
-        setup: [...features(), update("AmbientLight", "lamp", { "flags.penumbra.volumes.enabled": false }), pan(6.8, 5.8, 1.1)]
+        setup: [...features(), mistOf("lamp", false), pan(6.8, 5.8, 1.1)], press: SOFT_OFF
       },
       {
-        title: "Mist fades out across the soft edge", did: "Switched the lamp's mist on: a drifting pale-blue haze.",
+        title: "Mist fades out across the soft edge", did: "Switched the lamp's mist on: a drifting pale-blue haze.", you: compare("Turn the mist off"),
         look: "The same shadow, from its blurred side to its dark middle.",
         pass: "The blue haze thins out across the blurred side, and the dark middle has none.",
         fail: "Blue haze drifts in the dark middle, or it stops at a sharp line inside the blur.",
-        setup: [...features(), pan(6.8, 5.8, 1.1)]
+        setup: [...features(), pan(6.8, 5.8, 1.1)], press: mistOff("lamp")
       },
       {
-        title: "Mist stops at the shadow's edge", did: "Switched soft shadows off for this lamp.",
+        title: "Mist stops at the shadow's edge", did: "Switched soft shadows off for this lamp.", you: compare("Turn the lamp's soft shadows on"),
         look: "The two sides of the shadow. Each now shows a soft line (the 8-pixel Foundry blur).",
         pass: "The soft line is equally narrow all along each side, and the blue haze fades out with the light.",
         fail: "A thin blue line runs along the dark side of the soft line, haze carries on past it, or a clear strip lies beside it.",
-        setup: [...features(), update("AmbientLight", "lamp", { "flags.penumbra.shadows.mode": "off" }), pan(6.8, 5.8, 1.1)]
+        setup: [...features(), lampShadows("off"), pan(6.8, 5.8, 1.1)], press: SOFT_ON
       }
     ]
   };
@@ -107,26 +114,26 @@
       const sun = await api.directional.create({ scene, x: sq(3), y: sq(2), rotation: 45, altitude: 40, epoch: 0 });
       await sun.update({ name: "Directional light", "flags.guided-test.id": "sun", "flags.penumbra.volumes": mist });
     },
-    baseline: [see(11, 8)],
+    baseline: [mistOf("sun", true), see(11, 8)],
     steps: [{
-      title: "Mist stays out of the shadow", did: `Opened a scene with one directional light, blue mist and one pillar. ${VIEW}`,
+      title: "Mist stays out of the shadow", did: `Opened a scene with one directional light, blue mist and one pillar. ${VIEW}`, you: compare("Turn the mist off"),
       look: "The middle of the pillar's grey shadow, running down and to the left.",
       pass: "The middle of the shadow has no blue haze, while haze drifts over the ground on both sides of it.",
       fail: "Blue haze drifts through the middle of the shadow, or there is no haze anywhere.",
-      setup: [...features(), pan(6.5, 5.3, 1.1)]
+      setup: [...features(), pan(6.5, 5.3, 1.1)], press: mistOff("sun")
     }]
   };
 
-  const swing = "Watch the door for its eight seconds. Run test repeats the swing.";
-  const still = "Wait until the door stands still, up to eight seconds, then look.";
   const door = ds => update("Wall", "door", { ds });
+  const OPEN_DOOR = flip("Open the door", [door(OPEN)], "Shut the door", [door(CLOSED)]);
+  const SHUT_DOOR = flip("Shut the door", [door(CLOSED)], "Open the door", [door(OPEN)]);
   const AT_DOOR = pan(4.5, 5.3);
   const doorScene = {
     key: "door", title: "Light at a moving door", data: sceneData(14, 12),
     make: async scene => {
       await place(scene, {
         walls: [...box(2, 1, 12, 10), wall(2, 5, 6, 5), wall(8, 5, 12, 5),
-          wall(6, 5, 8, 5, { door: CONST.WALL_DOOR_TYPES.DOOR, ds: CLOSED, animation: { type: "swing", duration: 8000 }, ...mark("door") })],
+          wall(6, 5, 8, 5, { door: CONST.WALL_DOOR_TYPES.DOOR, ds: CLOSED, animation: { type: "swing", duration: 4000 }, ...mark("door") })],
         lights: [{ ...lamp("lamp", "Lamp on the floor north of the door", 5.5, 3), elevation: 0 }]
       });
       // Under the top of an 8 ft door panel: a higher light would pass over it.
@@ -136,25 +143,25 @@
     baseline: [door(CLOSED), see(9, 8)],
     steps: [
       {
-        title: "Shut door", did: "Opened a room cut in two by a wall with a door. A lamp, a blue spotlight and a torch bearer stand north of the wall. The door is shut. You look through the Player POV token, south of the wall, which has no darkvision.", you: still,
+        title: "Shut door", did: "Opened a room cut in two by a wall with a door. A lamp, a blue spotlight and a torch bearer stand north of the wall. The door is shut. You look through the Player POV token, south of the wall, which has no darkvision.", you: "Look while the door is shut. Open the door lets the light in, and Shut the door stops it again.",
         look: "The floor south of the wall.",
-        pass: "The whole south half is black.",
-        fail: "Any light shows south of the wall.",
-        setup: [...features(), AT_DOOR]
+        pass: "With the door shut, the whole south half is black.",
+        fail: "Any light shows south of the shut door.",
+        setup: [...features(), AT_DOOR], press: OPEN_DOOR
       },
       {
-        title: "Opening door", did: "Shut the door, then started to open it.", you: swing,
+        title: "Opening door", did: "Shut the door.", you: "Press Open the door and watch it for four seconds.",
         look: "The floor on the far side of the moving panel, south of the wall.",
         pass: "Light comes in only through the gap: the floor behind the panel stays dark, and its edge turns with the panel.",
         fail: "Light shines through the panel, or the lit floor jumps when the door starts or stops.",
-        setup: [...features(), door(OPEN), AT_DOOR], hold: 11
+        setup: [...features(), AT_DOOR], press: OPEN_DOOR
       },
       {
-        title: "Closing door", did: "Opened the door, waited for it, then started to shut it.", you: "Wait for the door to open, then watch it shut: sixteen seconds in all. Run test repeats it.",
-        look: "The floor south of the doorway in the last second before the door is shut.",
+        title: "Closing door", did: "Opened the door.", you: "Wait until the door stands open, four seconds. Press Shut the door and watch it.",
+        look: "The floor south of the doorway in the last half second before the door is shut.",
         pass: "The light narrows with the gap and is gone as the gap closes.",
         fail: "A faint glow stays on the floor while the door is all but shut, then goes out at once when it stops. This is issue #14, open when this check was written.",
-        setup: [...features(), door(OPEN), door(CLOSED), AT_DOOR], hold: 11
+        setup: [...features(), door(OPEN), AT_DOOR], press: SHUT_DOOR
       }
     ]
   };
@@ -208,18 +215,19 @@
         setup: [...features("spot"), AT_SPOT]
       },
       {
-        title: "Its mist is round too", did: "Switched the light's blue mist on, with Spot still off.",
+        title: "Its mist is round too", did: "Switched the light's blue mist on, with Spot still off.", you: compare("Turn the mist off"),
         look: "The air to the left of “Light”.",
         pass: "Blue haze drifts there as it does on the right.",
         fail: "The haze lies only on the side of “Target”, in the shape of the old beam.",
-        setup: [...features("spot"), update("AmbientLight", "spot", { "flags.penumbra.volumes.enabled": true }), AT_SPOT]
+        setup: [...features("spot"), mistOf("spot", true), AT_SPOT], press: mistOff("spot")
       },
       {
-        title: "Its target gives no light", did: "Switched the spotlight itself off, with Spot still off. Its target stays on the map.",
+        title: "Its target gives no light", did: "Switched the spotlight itself off, with Spot still off. Its target stays on the map.", you: compare("Turn the spotlight on"),
         look: "The floor round the mark “Target”.",
         pass: "It is black.",
         fail: "A dim pool of light lies round “Target”.",
-        setup: [...features("spot"), update("AmbientLight", "spot", { hidden: true }), AT_SPOT]
+        setup: [...features("spot"), update("AmbientLight", "spot", { hidden: true }), AT_SPOT],
+        press: flip("Turn the spotlight on", [update("AmbientLight", "spot", { hidden: false })], "Turn the spotlight off", [update("AmbientLight", "spot", { hidden: true })])
       }
     ]
   };
@@ -252,18 +260,19 @@
     ]
   };
 
-  // Pans for five seconds with the page's own frames, so the numbers are what the GM sees.
+  // Pans for PAN_SECONDS with the page's own frames, so the numbers are what the GM sees.
+  const PAN_SECONDS = 2.5;
   const panHall = `const soft = game.modules.get("penumbra").api.softShadows;
 const home = { ...canvas.scene._viewPosition }, times = [];
 soft.resetPerf();
 const start = performance.now();
-for (let now = start; now - start < 5000;) {
+for (let now = start; now - start < ${PAN_SECONDS * 1000};) {
   canvas.pan({ x: home.x + 300 * Math.sin((now - start) / 500), y: home.y, scale: home.scale });
   const next = await new Promise(requestAnimationFrame);
   times.push(next - now);
   now = next;
 }
-const drawn = Math.round(soft.perf().masks.drawnPerSec * 5);
+const drawn = Math.round(soft.perf().masks.drawnPerSec * ${PAN_SECONDS});
 canvas.pan(home);
 `;
   const hallScene = {
@@ -277,15 +286,15 @@ canvas.pan(home);
     baseline: [see(12, 4.5)],
     steps: [
       {
-        title: "Panning keeps up its pace", did: "Opened a hall of forty lamps.", you: "Press the button and leave the mouse alone for five seconds while the view pans itself.",
+        title: "Panning keeps up its pace", did: "Opened a hall of forty lamps.", you: "Press Pan the view and leave the mouse alone for two and a half seconds while the view pans itself.",
         look: "The line under the button.",
         pass: "It reads 55 frames a second or more.",
         fail: "It reads fewer than 55.",
         setup: [...features(), pan(10, 5, 0.7)],
-        run: [{ label: "Pan for five seconds", js: `${panHall}return \`\${Math.round(times.length / 5)} frames a second\`;` }]
+        run: [{ label: "Pan the view", js: `${panHall}return \`\${Math.round(times.length / ${PAN_SECONDS})} frames a second\`;` }]
       },
       {
-        title: "Panning redraws no shadow", did: "Left the hall as it was.", you: "Press the button and leave the mouse alone for five seconds while the view pans itself.",
+        title: "Panning redraws no shadow", did: "Left the hall as it was.", you: "Press Pan and count and leave the mouse alone for two and a half seconds while the view pans itself.",
         look: "The line under the button.",
         pass: "It reads “0 shadow masks redrawn”.",
         fail: "It reads any other number.",

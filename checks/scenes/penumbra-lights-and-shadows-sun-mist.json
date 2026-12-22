@@ -68,6 +68,20 @@
         "order": 1,
         "baseline": [
           {
+            "do": "update",
+            "type": "AmbientLight",
+            "id": "sun",
+            "changes": {
+              "flags": {
+                "penumbra": {
+                  "volumes": {
+                    "enabled": true
+                  }
+                }
+              }
+            }
+          },
+          {
             "do": "viewer",
             "id": "viewer",
             "x": 1100,
@@ -78,6 +92,7 @@
           {
             "title": "Mist stays out of the shadow",
             "did": "Opened a scene with one directional light, blue mist and one pillar. You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see.",
+            "you": "Look, then press Turn the mist off to compare.",
             "look": "The middle of the pillar's grey shadow, running down and to the left.",
             "pass": "The middle of the shadow has no blue haze, while haze drifts over the ground on both sides of it.",
             "fail": "Blue haze drifts through the middle of the shadow, or there is no haze anywhere.",
@@ -105,6 +120,46 @@
                 "x": 650,
                 "y": 530,
                 "scale": 1.1
+              }
+            ],
+            "press": [
+              {
+                "label": "Turn the mist off",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "sun",
+                    "changes": {
+                      "flags": {
+                        "penumbra": {
+                          "volumes": {
+                            "enabled": false
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Turn the mist on",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "sun",
+                      "changes": {
+                        "flags": {
+                          "penumbra": {
+                            "volumes": {
+                              "enabled": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
               }
             ]
           }

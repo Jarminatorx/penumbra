@@ -534,6 +534,20 @@
         "order": 0,
         "baseline": [
           {
+            "do": "update",
+            "type": "AmbientLight",
+            "id": "spot",
+            "changes": {
+              "flags": {
+                "penumbra": {
+                  "gobo": {
+                    "image": "stained"
+                  }
+                }
+              }
+            }
+          },
+          {
             "do": "viewer",
             "id": "viewer",
             "x": 700,
@@ -544,6 +558,7 @@
           {
             "title": "With Spotlights on: the pattern in the beam",
             "did": "Opened a scene with one spotlight that throws a stained-glass pattern. You look through the Player POV token, which has no darkvision.",
+            "you": "Look, then press Remove the gobo to compare.",
             "look": "The pool of light near “Target”.",
             "pass": "The stained-glass pattern shows in the pool, and the floor to the left of “Light” is black.",
             "fail": "There is no pattern, or light falls to the left of “Light”.",
@@ -584,11 +599,52 @@
                 "y": 550,
                 "scale": 1
               }
+            ],
+            "press": [
+              {
+                "label": "Remove the gobo",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "spot",
+                    "changes": {
+                      "flags": {
+                        "penumbra": {
+                          "gobo": {
+                            "image": "none"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Put the gobo back",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "spot",
+                      "changes": {
+                        "flags": {
+                          "penumbra": {
+                            "gobo": {
+                              "image": "stained"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
             ]
           },
           {
             "title": "Note 1. With Spotlights off: the pattern all round",
             "did": "Switched the Spot feature off for the world and reloaded. Foundry now draws the spotlight as a round lamp.",
+            "you": "Look, then press Remove the gobo to compare.",
             "look": "The round pool of light centred on “Light”.",
             "pass": "The stained-glass pattern shows all round the lamp, as a lamp's gobo does. Pass if this is how it should behave. Fail, with a note, if it should be otherwise.",
             "fail": "The pool has no pattern (what Penumbra did before), or you would have it shown some other way.",
@@ -628,6 +684,46 @@
                 "x": 700,
                 "y": 550,
                 "scale": 1
+              }
+            ],
+            "press": [
+              {
+                "label": "Remove the gobo",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "spot",
+                    "changes": {
+                      "flags": {
+                        "penumbra": {
+                          "gobo": {
+                            "image": "none"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Put the gobo back",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "spot",
+                      "changes": {
+                        "flags": {
+                          "penumbra": {
+                            "gobo": {
+                              "image": "stained"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
               }
             ]
           },

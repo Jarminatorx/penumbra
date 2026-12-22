@@ -616,6 +616,7 @@
           {
             "title": "Rays, motes and mist under a directional light",
             "did": "Opened a scene with one directional light over a block, with all three kinds of air on. You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see, and it has no air in it.",
+            "you": "Look, then press Turn the air off to compare.",
             "look": "The lit floor round the block, and the block's shadow.",
             "pass": "Shafts slant across the lit floor in one direction, specks drift and haze lies over it; the shadow has none.",
             "fail": "Any of the three is missing from the lit floor, or the air shows inside the shadow.",
@@ -650,11 +651,52 @@
                 "y": 600,
                 "scale": 0.9
               }
+            ],
+            "press": [
+              {
+                "label": "Turn the air off",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "sun",
+                    "changes": {
+                      "flags": {
+                        "penumbra": {
+                          "volumes": {
+                            "enabled": false
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Turn the air on",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "sun",
+                      "changes": {
+                        "flags": {
+                          "penumbra": {
+                            "volumes": {
+                              "enabled": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
             ]
           },
           {
             "title": "Ray Fan spreads the shafts",
             "did": "Set the light's Ray Fan to 30.",
+            "you": "Look, then press Set Ray Fan back to 2 to compare.",
             "look": "The shafts across the lit floor.",
             "pass": "The shafts spread apart like a fan where they ran side by side before.",
             "fail": "The shafts run side by side as before.",
@@ -702,6 +744,46 @@
                 "x": 800,
                 "y": 600,
                 "scale": 0.9
+              }
+            ],
+            "press": [
+              {
+                "label": "Set Ray Fan back to 2",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "sun",
+                    "changes": {
+                      "flags": {
+                        "penumbra": {
+                          "volumes": {
+                            "fan": 2
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Set Ray Fan to 30",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "sun",
+                      "changes": {
+                        "flags": {
+                          "penumbra": {
+                            "volumes": {
+                              "fan": 30
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
               }
             ]
           }

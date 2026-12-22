@@ -74,6 +74,20 @@
             "reload": true
           },
           {
+            "do": "update",
+            "type": "AmbientLight",
+            "id": "lamp",
+            "changes": {
+              "flags": {
+                "penumbra": {
+                  "shadows": {
+                    "tint": "#3355aa"
+                  }
+                }
+              }
+            }
+          },
+          {
             "do": "viewer",
             "id": "viewer",
             "x": 800,
@@ -84,6 +98,7 @@
           {
             "title": "A tinted shadow is blue",
             "did": "Opened a room with a lamp whose shadows have a blue tint. Its Bounce is off. You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see.",
+            "you": "Look, then press Remove the shadow tint to compare.",
             "look": "The shadow to the right of the pillar.",
             "pass": "It is dark blue.",
             "fail": "It is black, grey or yellow.",
@@ -93,6 +108,46 @@
                 "x": 459.99999999999994,
                 "y": 450,
                 "scale": 1
+              }
+            ],
+            "press": [
+              {
+                "label": "Remove the shadow tint",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "lamp",
+                    "changes": {
+                      "flags": {
+                        "penumbra": {
+                          "shadows": {
+                            "tint": ""
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Tint the shadows blue",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "lamp",
+                      "changes": {
+                        "flags": {
+                          "penumbra": {
+                            "shadows": {
+                              "tint": "#3355aa"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
               }
             ]
           }

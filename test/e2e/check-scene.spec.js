@@ -71,7 +71,11 @@ test("the Bounce test's panel walks its scenes and sets each one up", async ({ g
   await show('4d', 'Dim light off: it is hidden');
   expect(await state()).toMatchObject({ scene: 'Lamps', viewer: [800, 1100], controlled: ['Player POV'] });
   await show('3b', 'The lift turns with the light');
-  expect(await state()).toMatchObject({ scene: 'Low wall in daylight', rotation: 45 });
+  expect(await state()).toMatchObject({ scene: 'Low wall in daylight', rotation: 0 });
+  await panel.locator('.gt-press', { hasText: 'Turn the daylight by 45°' }).click();
+  await expect.poll(async () => (await state()).rotation).toBe(45);
+  await panel.locator('.gt-press', { hasText: 'Turn the daylight back' }).click();
+  await expect.poll(async () => (await state()).rotation).toBe(0);
 
   await panel.locator('.gt-verdict.pass').click();
   await settled("4a · A lamp's bounce lifts a shadow");
@@ -88,15 +92,23 @@ test('the Penumbra Test Scenes compendium holds its five tests, ready to walk', 
     const parent = await Folder.create({ name, type: 'Scene' });
     const scenes = await game.packs.get('penumbra.check-scenes').importAll({ folderId: parent.id });
     const spots = scenes.flatMap((s) => s.lights.filter((l) => l.flags.penumbra?.spot?.role === 'source').map((l) => s.lights.has(l.flags.penumbra.spot.targetId)));
-    return { scenes: scenes.length, spots };
+    const marked = (scene, { type, id }) => scene.getEmbeddedCollection(type).some((d) => d.flags['guided-test']?.id === id);
+    const buttons = scenes.flatMap((scene) => (scene.flags['guided-test']?.checks?.steps ?? []).flatMap((step) => (step.press ?? []).flatMap((press) => [press, press.back].filter(Boolean).map((side) => ({ scene, side })))));
+    const lost = buttons.flatMap(({ scene, side }) => side.actions.filter((a) => ['update', 'viewer', 'sheet'].includes(a.do) && !marked(scene, { type: a.type ?? 'Token', id: a.id })).map(() => `${scene.name}: ${side.label}`));
+    return { scenes: scenes.length, spots, buttons: buttons.length, lost };
   }, IMPORTED);
-  expect(imported).toEqual({ scenes: 21, spots: [true, true, true, true, true] });
+  expect(imported).toEqual({ scenes: 21, spots: [true, true, true, true, true], buttons: 78, lost: [] });
   await gmPage.waitForFunction(() => !canvas.loading);
   await gmPage.evaluate(() => game.scenes.getName('Light at a moving door').view());
   const { panel, show } = panelOf(gmPage);
   await expect(panel.locator('.window-title')).toHaveText('Penumbra – Lights and shadows');
   await show('3b', 'Opening door');
-  expect(await gmPage.evaluate(() => canvas.scene.walls.find((w) => w.flags['guided-test']?.id === 'door').ds)).toBe(1);
+  const door = () => gmPage.evaluate(() => canvas.scene.walls.find((w) => w.flags['guided-test']?.id === 'door').ds);
+  expect(await door()).toBe(0);
+  await panel.locator('.gt-press', { hasText: 'Open the door' }).click();
+  await expect.poll(door).toBe(1);
+  await panel.locator('.gt-press', { hasText: 'Shut the door' }).click();
+  await expect.poll(door).toBe(0);
   expect(errors).toEqual([]);
 });
 

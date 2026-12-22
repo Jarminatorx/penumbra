@@ -105,9 +105,10 @@
           {
             "title": "Shut door keeps the room black",
             "did": "Opened a scene with a room in daylight. Its door is shut. You look through the Player POV token, which stands inside the room and has no darkvision.",
+            "you": "Look while the door is shut. Open the door lets the daylight in, and Shut the door stops it again.",
             "look": "The floor inside the room.",
-            "pass": "It is black.",
-            "fail": "Any light shows inside.",
+            "pass": "With the door shut, it is black.",
+            "fail": "Any light shows inside while the door is shut.",
             "setup": [
               {
                 "do": "pan",
@@ -115,11 +116,40 @@
                 "y": 550,
                 "scale": 1
               }
+            ],
+            "press": [
+              {
+                "label": "Open the door",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "Wall",
+                    "id": "door",
+                    "changes": {
+                      "ds": 1
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Shut the door",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "Wall",
+                      "id": "door",
+                      "changes": {
+                        "ds": 0
+                      }
+                    }
+                  ]
+                }
+              }
             ]
           },
           {
             "title": "Open door lights the whole room",
             "did": "Opened the door.",
+            "you": "Look, then press Shut the door to compare.",
             "look": "The room's two top corners, on either side of the door.",
             "pass": "Both corners are lit faintly, well above black, and token A shows in the left one.",
             "fail": "Either corner is black, or token A is missing.",
@@ -138,11 +168,40 @@
                 "y": 550,
                 "scale": 1
               }
+            ],
+            "press": [
+              {
+                "label": "Shut the door",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "Wall",
+                    "id": "door",
+                    "changes": {
+                      "ds": 0
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Open the door",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "Wall",
+                      "id": "door",
+                      "changes": {
+                        "ds": 1
+                      }
+                    }
+                  ]
+                }
+              }
             ]
           },
           {
             "title": "That light is Bounce's",
             "did": "Switched Bounce off for this scene, with the door still open.",
+            "you": "Look, then press Turn Bounce on to compare.",
             "look": "The same two corners.",
             "pass": "Both are black and token A is gone: only the patch of daylight inside the doorway stays.",
             "fail": "Either corner is still lit, or token A still shows.",
@@ -173,6 +232,44 @@
                 "x": 550,
                 "y": 550,
                 "scale": 1
+              }
+            ],
+            "press": [
+              {
+                "label": "Turn Bounce on",
+                "actions": [
+                  {
+                    "do": "scene",
+                    "changes": {
+                      "flags": {
+                        "penumbra": {
+                          "bounce": {
+                            "directional": "",
+                            "point": ""
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Turn Bounce off",
+                  "actions": [
+                    {
+                      "do": "scene",
+                      "changes": {
+                        "flags": {
+                          "penumbra": {
+                            "bounce": {
+                              "directional": "off",
+                              "point": "off"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
               }
             ]
           }

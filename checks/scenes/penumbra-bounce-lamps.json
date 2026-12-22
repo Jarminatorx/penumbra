@@ -111,6 +111,7 @@
           {
             "title": "A lamp's bounce lifts a shadow",
             "did": "Opened a scene with two rooms, each with a lamp and a pillar. The Player POV token stands in the upper room. You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see.",
+            "you": "Look, then press Turn the lamp's Bounce off to compare.",
             "look": "The upper room's shadow, to the right of the pillar.",
             "pass": "It is lit faintly, well above black.",
             "fail": "It is black.",
@@ -121,11 +122,52 @@
                 "y": 690,
                 "scale": 0.65
               }
+            ],
+            "press": [
+              {
+                "label": "Turn the lamp's Bounce off",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "lampOn",
+                    "changes": {
+                      "flags": {
+                        "penumbra": {
+                          "bounce": {
+                            "mode": "off"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Turn the lamp's Bounce on",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "lampOn",
+                      "changes": {
+                        "flags": {
+                          "penumbra": {
+                            "bounce": {
+                              "mode": "default"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
             ]
           },
           {
             "title": "That lamp's Bounce switched off",
             "did": "Switched Bounce off for the upper lamp alone.",
+            "you": "Look, then press Turn the lamp's Bounce on to compare.",
             "look": "The same shadow.",
             "pass": "It is black now, and token B, which stood in it, is gone.",
             "fail": "It is still lit, or token B still shows.",
@@ -150,6 +192,46 @@
                 "y": 690,
                 "scale": 0.65
               }
+            ],
+            "press": [
+              {
+                "label": "Turn the lamp's Bounce on",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "lampOn",
+                    "changes": {
+                      "flags": {
+                        "penumbra": {
+                          "bounce": {
+                            "mode": "default"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Turn the lamp's Bounce off",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "lampOn",
+                      "changes": {
+                        "flags": {
+                          "penumbra": {
+                            "bounce": {
+                              "mode": "off"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
             ]
           },
           {
@@ -171,6 +253,30 @@
                 "y": 690,
                 "scale": 0.65
               }
+            ],
+            "press": [
+              {
+                "label": "Move the Player POV token into the lower room",
+                "actions": [
+                  {
+                    "do": "viewer",
+                    "id": "viewer",
+                    "x": 800,
+                    "y": 1100
+                  }
+                ],
+                "back": {
+                  "label": "Move the Player POV token back into the upper room",
+                  "actions": [
+                    {
+                      "do": "viewer",
+                      "id": "viewer",
+                      "x": 800,
+                      "y": 500
+                    }
+                  ]
+                }
+              }
             ]
           },
           {
@@ -191,6 +297,30 @@
                 "x": 459.99999999999994,
                 "y": 690,
                 "scale": 0.65
+              }
+            ],
+            "press": [
+              {
+                "label": "Move the Player POV token into the upper room",
+                "actions": [
+                  {
+                    "do": "viewer",
+                    "id": "viewer",
+                    "x": 800,
+                    "y": 500
+                  }
+                ],
+                "back": {
+                  "label": "Move the Player POV token back into the lower room",
+                  "actions": [
+                    {
+                      "do": "viewer",
+                      "id": "viewer",
+                      "x": 800,
+                      "y": 1100
+                    }
+                  ]
+                }
               }
             ]
           },
@@ -215,6 +345,30 @@
                 "position": {
                   "left": 900,
                   "top": 80
+                }
+              }
+            ],
+            "press": [
+              {
+                "label": "Close the lamp's sheet",
+                "actions": [
+                  {
+                    "do": "close"
+                  }
+                ],
+                "back": {
+                  "label": "Open the lamp's sheet",
+                  "actions": [
+                    {
+                      "do": "sheet",
+                      "type": "AmbientLight",
+                      "id": "lampOn",
+                      "position": {
+                        "left": 900,
+                        "top": 80
+                      }
+                    }
+                  ]
                 }
               }
             ]

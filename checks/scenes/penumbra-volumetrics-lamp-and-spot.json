@@ -1046,6 +1046,7 @@
           {
             "title": "Rays, motes and mist round a lamp",
             "did": "Opened a scene with a warm lamp on the left, with all three kinds of air on. You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see, and it has no air in it.",
+            "you": "Look, then press Turn the air off to compare.",
             "look": "The air round the lamp.",
             "pass": "Pale shafts run out from the lamp, small bright specks drift, and a soft haze lies over the lit floor.",
             "fail": "Any of the three is missing, or nothing moves.",
@@ -1080,11 +1081,52 @@
                 "y": 600,
                 "scale": 0.9
               }
+            ],
+            "press": [
+              {
+                "label": "Turn the air off",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "lamp",
+                    "changes": {
+                      "flags": {
+                        "penumbra": {
+                          "volumes": {
+                            "enabled": false
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Turn the air on",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "lamp",
+                      "changes": {
+                        "flags": {
+                          "penumbra": {
+                            "volumes": {
+                              "enabled": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
             ]
           },
           {
             "title": "The air stays out of the pillar's shadow",
             "did": "Left the lamp as it was.",
+            "you": "Look, then press Turn the air off to compare.",
             "look": "The pillar's shadow, running to the right of the lamp.",
             "pass": "The shadow is dark: no shafts, specks or haze inside it.",
             "fail": "Shafts, specks or haze show inside the shadow.",
@@ -1118,6 +1160,46 @@
                 "x": 650,
                 "y": 600,
                 "scale": 0.9
+              }
+            ],
+            "press": [
+              {
+                "label": "Turn the air off",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "lamp",
+                    "changes": {
+                      "flags": {
+                        "penumbra": {
+                          "volumes": {
+                            "enabled": false
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Turn the air on",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "lamp",
+                      "changes": {
+                        "flags": {
+                          "penumbra": {
+                            "volumes": {
+                              "enabled": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
               }
             ]
           },
@@ -1204,6 +1286,7 @@
           {
             "title": "A spotlight's beam shows in the air",
             "did": "Moved the view to the blue spotlight on the right.",
+            "you": "Look, then press Turn the air off to compare.",
             "look": "The air between the spotlight, at the top left, and its pool.",
             "pass": "A pale blue shaft runs from the light into the pool, narrow at the light and wider at the pool, with specks and haze in it.",
             "fail": "There is no shaft, or the air is a round patch centred on the light.",
@@ -1244,11 +1327,52 @@
                 "y": 600,
                 "scale": 0.9
               }
+            ],
+            "press": [
+              {
+                "label": "Turn the air off",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "spot",
+                    "changes": {
+                      "flags": {
+                        "penumbra": {
+                          "volumes": {
+                            "enabled": false
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Turn the air on",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "spot",
+                      "changes": {
+                        "flags": {
+                          "penumbra": {
+                            "volumes": {
+                              "enabled": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
             ]
           },
           {
             "title": "A tint colours one kind of air",
             "did": "Gave the spotlight's rays a red tint.",
+            "you": "Look, then press Remove the red tint to compare.",
             "look": "The shaft from the spotlight, and the haze round it.",
             "pass": "The shaft is red and the haze is still blue.",
             "fail": "The shaft is still blue, or the haze has turned red too.",
@@ -1304,6 +1428,50 @@
                 "x": 1900,
                 "y": 600,
                 "scale": 0.9
+              }
+            ],
+            "press": [
+              {
+                "label": "Remove the red tint",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "spot",
+                    "changes": {
+                      "flags": {
+                        "penumbra": {
+                          "volumes": {
+                            "rays": {
+                              "tint": null
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Tint the rays red",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "spot",
+                      "changes": {
+                        "flags": {
+                          "penumbra": {
+                            "volumes": {
+                              "rays": {
+                                "tint": "#ff3030"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
               }
             ]
           }

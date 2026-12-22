@@ -105,6 +105,7 @@
           {
             "title": "A low wall's shade is lifted",
             "did": "Opened a scene with one wall on open ground in daylight. You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see.",
+            "you": "Look, then press Turn Bounce off to compare.",
             "look": "The strip of shade below the wall.",
             "pass": "It is darker than the ground round it, and lighter than black.",
             "fail": "The strip is black, or there is no strip.",
@@ -115,28 +116,87 @@
                 "y": 550,
                 "scale": 1
               }
+            ],
+            "press": [
+              {
+                "label": "Turn Bounce off",
+                "actions": [
+                  {
+                    "do": "scene",
+                    "changes": {
+                      "flags": {
+                        "penumbra": {
+                          "bounce": {
+                            "directional": "off",
+                            "point": "off"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Turn Bounce on",
+                  "actions": [
+                    {
+                      "do": "scene",
+                      "changes": {
+                        "flags": {
+                          "penumbra": {
+                            "bounce": {
+                              "directional": "",
+                              "point": ""
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
             ]
           },
           {
             "title": "The lift turns with the light",
-            "did": "Turned the daylight by 45°.",
-            "look": "The strip of shade, now slanting to one side.",
+            "did": "Left the daylight as it was.",
+            "you": "Press Turn the daylight by 45°.",
+            "look": "The strip of shade once it slants to one side.",
             "pass": "The whole slanted strip is as light as before.",
             "fail": "Part of the strip is black, or a lifted patch stays where the old shade was.",
             "setup": [
-              {
-                "do": "update",
-                "type": "AmbientLight",
-                "id": "sun",
-                "changes": {
-                  "rotation": 45
-                }
-              },
               {
                 "do": "pan",
                 "x": 550,
                 "y": 550,
                 "scale": 1
+              }
+            ],
+            "press": [
+              {
+                "label": "Turn the daylight by 45°",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "sun",
+                    "changes": {
+                      "rotation": 45
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Turn the daylight back",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "sun",
+                      "changes": {
+                        "rotation": 0
+                      }
+                    }
+                  ]
+                }
               }
             ]
           }

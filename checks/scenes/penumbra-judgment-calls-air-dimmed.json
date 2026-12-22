@@ -581,6 +581,34 @@
         "order": 3,
         "baseline": [
           {
+            "do": "update",
+            "type": "AmbientLight",
+            "id": "full",
+            "changes": {
+              "flags": {
+                "penumbra": {
+                  "volumes": {
+                    "enabled": true
+                  }
+                }
+              }
+            }
+          },
+          {
+            "do": "update",
+            "type": "AmbientLight",
+            "id": "dimmed",
+            "changes": {
+              "flags": {
+                "penumbra": {
+                  "volumes": {
+                    "enabled": true
+                  }
+                }
+              }
+            }
+          },
+          {
             "do": "viewer",
             "id": "viewer",
             "x": 750,
@@ -630,6 +658,74 @@
                 "x": 390,
                 "y": 550,
                 "scale": 0.7
+              }
+            ],
+            "press": [
+              {
+                "label": "Turn the air off",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "full",
+                    "changes": {
+                      "flags": {
+                        "penumbra": {
+                          "volumes": {
+                            "enabled": false
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "dimmed",
+                    "changes": {
+                      "flags": {
+                        "penumbra": {
+                          "volumes": {
+                            "enabled": false
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Turn the air on",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "full",
+                      "changes": {
+                        "flags": {
+                          "penumbra": {
+                            "volumes": {
+                              "enabled": true
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "dimmed",
+                      "changes": {
+                        "flags": {
+                          "penumbra": {
+                            "volumes": {
+                              "enabled": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
               }
             ]
           }

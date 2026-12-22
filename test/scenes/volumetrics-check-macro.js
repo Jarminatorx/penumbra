@@ -45,7 +45,12 @@
   const saved = id => update("AmbientLight", id, { "flags.penumbra.volumes": air });
   const openTab = "On the Lighting controls, double-click the light, then pick the Volumetrics tab.";
 
+  const flip = (label, actions, backLabel, backActions) => [{ label, actions, back: { label: backLabel, actions: backActions } }];
+  const compare = label => `Look, then press ${label} to compare.`;
+  const airOf = (id, on) => update("AmbientLight", id, { "flags.penumbra.volumes.enabled": on });
+  const airOff = id => flip("Turn the air off", [airOf(id, false)], "Turn the air on", [airOf(id, true)]);
   const AT_LAMP = pan(6.5, 6, 0.9), AT_SPOT = pan(19, 6, 0.9);
+  const raysTint = tint => update("AmbientLight", "spot", { "flags.penumbra.volumes.rays.tint": tint });
   const lampAndSpot = {
     key: "lamp-and-spot", title: "Air round a lamp and in a spotlight's beam", data: sceneData(26, 12),
     make: async scene => {
@@ -62,18 +67,18 @@
     baseline: [saved("lamp"), saved("spot"), see(9, 9.5)],
     steps: [
       {
-        title: "Rays, motes and mist round a lamp", did: `Opened a scene with a warm lamp on the left, with all three kinds of air on. ${VIEW}`,
+        title: "Rays, motes and mist round a lamp", did: `Opened a scene with a warm lamp on the left, with all three kinds of air on. ${VIEW}`, you: compare("Turn the air off"),
         look: "The air round the lamp.",
         pass: "Pale shafts run out from the lamp, small bright specks drift, and a soft haze lies over the lit floor.",
         fail: "Any of the three is missing, or nothing moves.",
-        setup: [...features, AT_LAMP]
+        setup: [...features, AT_LAMP], press: airOff("lamp")
       },
       {
-        title: "The air stays out of the pillar's shadow", did: "Left the lamp as it was.",
+        title: "The air stays out of the pillar's shadow", did: "Left the lamp as it was.", you: compare("Turn the air off"),
         look: "The pillar's shadow, running to the right of the lamp.",
         pass: "The shadow is dark: no shafts, specks or haze inside it.",
         fail: "Shafts, specks or haze show inside the shadow.",
-        setup: [...features, AT_LAMP]
+        setup: [...features, AT_LAMP], press: airOff("lamp")
       },
       {
         title: "A slider changes the air while you drag", did: "Left the lamp as it was.",
@@ -92,23 +97,24 @@
         setup: [...features, AT_LAMP]
       },
       {
-        title: "A spotlight's beam shows in the air", did: "Moved the view to the blue spotlight on the right.",
+        title: "A spotlight's beam shows in the air", did: "Moved the view to the blue spotlight on the right.", you: compare("Turn the air off"),
         look: "The air between the spotlight, at the top left, and its pool.",
         pass: "A pale blue shaft runs from the light into the pool, narrow at the light and wider at the pool, with specks and haze in it.",
         fail: "There is no shaft, or the air is a round patch centred on the light.",
-        setup: [...features, see(17, 9), AT_SPOT]
+        setup: [...features, see(17, 9), AT_SPOT], press: airOff("spot")
       },
       {
-        title: "A tint colours one kind of air", did: "Gave the spotlight's rays a red tint.",
+        title: "A tint colours one kind of air", did: "Gave the spotlight's rays a red tint.", you: compare("Remove the red tint"),
         look: "The shaft from the spotlight, and the haze round it.",
         pass: "The shaft is red and the haze is still blue.",
         fail: "The shaft is still blue, or the haze has turned red too.",
-        setup: [...features, update("AmbientLight", "spot", { "flags.penumbra.volumes.rays.tint": "#ff3030" }), see(17, 9), AT_SPOT]
+        setup: [...features, raysTint("#ff3030"), see(17, 9), AT_SPOT], press: flip("Remove the red tint", [raysTint(null)], "Tint the rays red", [raysTint("#ff3030")])
       }
     ]
   };
 
   const AT_SUN = pan(8, 6, 0.9);
+  const fan = degrees => update("AmbientLight", "sun", { "flags.penumbra.volumes.fan": degrees });
   const sun = {
     key: "sun", title: "Air under a directional light", data: sceneData(16, 12),
     make: async scene => {
@@ -120,18 +126,18 @@
     baseline: [saved("sun"), see(11, 9)],
     steps: [
       {
-        title: "Rays, motes and mist under a directional light", did: `Opened a scene with one directional light over a block, with all three kinds of air on. ${VIEW}`,
+        title: "Rays, motes and mist under a directional light", did: `Opened a scene with one directional light over a block, with all three kinds of air on. ${VIEW}`, you: compare("Turn the air off"),
         look: "The lit floor round the block, and the block's shadow.",
         pass: "Shafts slant across the lit floor in one direction, specks drift and haze lies over it; the shadow has none.",
         fail: "Any of the three is missing from the lit floor, or the air shows inside the shadow.",
-        setup: [...features, AT_SUN]
+        setup: [...features, AT_SUN], press: airOff("sun")
       },
       {
-        title: "Ray Fan spreads the shafts", did: "Set the light's Ray Fan to 30.",
+        title: "Ray Fan spreads the shafts", did: "Set the light's Ray Fan to 30.", you: compare("Set Ray Fan back to 2"),
         look: "The shafts across the lit floor.",
         pass: "The shafts spread apart like a fan where they ran side by side before.",
         fail: "The shafts run side by side as before.",
-        setup: [...features, update("AmbientLight", "sun", { "flags.penumbra.volumes.fan": 30 }), AT_SUN]
+        setup: [...features, fan(30), AT_SUN], press: flip("Set Ray Fan back to 2", [fan(2)], "Set Ray Fan to 30", [fan(30)])
       }
     ]
   };

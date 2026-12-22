@@ -113,6 +113,7 @@
           {
             "title": "Without Bounce, room 1's shade is black",
             "did": "Opened a scene with three rooms in a row and switched its Bounce off. Daylight enters room 1 through a window. You look through the Player POV token, which stands in room 1 and has no darkvision.",
+            "you": "Look, then press Turn Bounce on to compare.",
             "look": "The left part of room 1, beside the window's patch of light.",
             "pass": "It is black.",
             "fail": "It is lit.",
@@ -136,11 +137,50 @@
                 "y": 550,
                 "scale": 0.72
               }
+            ],
+            "press": [
+              {
+                "label": "Turn Bounce on",
+                "actions": [
+                  {
+                    "do": "scene",
+                    "changes": {
+                      "flags": {
+                        "penumbra": {
+                          "bounce": {
+                            "directional": "",
+                            "point": ""
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Turn Bounce off",
+                  "actions": [
+                    {
+                      "do": "scene",
+                      "changes": {
+                        "flags": {
+                          "penumbra": {
+                            "bounce": {
+                              "directional": "off",
+                              "point": "off"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
             ]
           },
           {
             "title": "Bounce lifts room 1's shade",
             "did": "Switched Bounce on.",
+            "you": "Look, then press Turn Bounce off to compare.",
             "look": "The left part of room 1 again.",
             "pass": "It is lit faintly and evenly.",
             "fail": "It is black, or lit in blotches.",
@@ -150,6 +190,44 @@
                 "x": 290,
                 "y": 550,
                 "scale": 0.72
+              }
+            ],
+            "press": [
+              {
+                "label": "Turn Bounce off",
+                "actions": [
+                  {
+                    "do": "scene",
+                    "changes": {
+                      "flags": {
+                        "penumbra": {
+                          "bounce": {
+                            "directional": "off",
+                            "point": "off"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Turn Bounce on",
+                  "actions": [
+                    {
+                      "do": "scene",
+                      "changes": {
+                        "flags": {
+                          "penumbra": {
+                            "bounce": {
+                              "directional": "",
+                              "point": ""
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
               }
             ]
           },
@@ -238,6 +316,7 @@
           {
             "title": "A token in bounced light is seen",
             "did": "Left the Player POV token in room 1, with Bounce on.",
+            "you": "Look, then press Turn Bounce off to compare.",
             "look": "The left part of room 1, where the token A stands in shade.",
             "pass": "Token A shows.",
             "fail": "Token A is missing.",
@@ -253,6 +332,44 @@
                 "x": 290,
                 "y": 550,
                 "scale": 0.72
+              }
+            ],
+            "press": [
+              {
+                "label": "Turn Bounce off",
+                "actions": [
+                  {
+                    "do": "scene",
+                    "changes": {
+                      "flags": {
+                        "penumbra": {
+                          "bounce": {
+                            "directional": "off",
+                            "point": "off"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Turn Bounce on",
+                  "actions": [
+                    {
+                      "do": "scene",
+                      "changes": {
+                        "flags": {
+                          "penumbra": {
+                            "bounce": {
+                              "directional": "",
+                              "point": ""
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
               }
             ]
           }

@@ -159,6 +159,7 @@
           {
             "title": "Its mist is round too",
             "did": "Switched the light's blue mist on, with Spot still off.",
+            "you": "Look, then press Turn the mist off to compare.",
             "look": "The air to the left of “Light”.",
             "pass": "Blue haze drifts there as it does on the right.",
             "fail": "The haze lies only on the side of “Target”, in the shape of the old beam.",
@@ -201,11 +202,52 @@
                 "y": 500,
                 "scale": 1
               }
+            ],
+            "press": [
+              {
+                "label": "Turn the mist off",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "spot",
+                    "changes": {
+                      "flags": {
+                        "penumbra": {
+                          "volumes": {
+                            "enabled": false
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Turn the mist on",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "spot",
+                      "changes": {
+                        "flags": {
+                          "penumbra": {
+                            "volumes": {
+                              "enabled": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
             ]
           },
           {
             "title": "Its target gives no light",
             "did": "Switched the spotlight itself off, with Spot still off. Its target stays on the map.",
+            "you": "Look, then press Turn the spotlight on to compare.",
             "look": "The floor round the mark “Target”.",
             "pass": "It is black.",
             "fail": "A dim pool of light lies round “Target”.",
@@ -241,6 +283,34 @@
                 "x": 550,
                 "y": 500,
                 "scale": 1
+              }
+            ],
+            "press": [
+              {
+                "label": "Turn the spotlight on",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "spot",
+                    "changes": {
+                      "hidden": false
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Turn the spotlight off",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "spot",
+                      "changes": {
+                        "hidden": true
+                      }
+                    }
+                  ]
+                }
               }
             ]
           }
