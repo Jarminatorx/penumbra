@@ -30,15 +30,15 @@ function restoreRadius(doc) {
   return { "config.bright": Number(kept.bright) || 0, "config.dim": Number(kept.dim) || 0, [flagField(FLAGS.pointRadius)]: null };
 }
 
-/**
- * Turns a point light into a type: `build(doc, kept)` gives the type's flags and any other changes, `kept` being what the
- * light held when it last was this type. Its radius is stashed. Null for a player, or a light of another type.
- */
-export async function convertType(light, { flag, keptFlag, build }) {
+/** The point light a GM may convert, with what it held when it last was this type (`kept`); null for a player or a light of another type. */
+export function convertible(light, keptFlag) {
   const doc = documentOf(light);
   if (!game.user.isGM || !doc || lightType(doc) !== "point") return null;
-  const kept = readFlag(doc, keptFlag) ?? null;
-  const { flags, changes = {} } = await build(doc, kept);
+  return { doc, kept: readFlag(doc, keptFlag) ?? null };
+}
+
+/** Saves a point light as a type: its flags, any other changes, its radius stashed and what it kept cleared. */
+export async function applyType(doc, { flag, keptFlag, kept, flags, changes = {} }) {
   await doc.update({
     ...changes,
     ...stashRadius(doc),
@@ -46,6 +46,13 @@ export async function convertType(light, { flag, keptFlag, build }) {
     ...(kept ? { [flagField(keptFlag)]: null } : {})
   });
   return doc;
+}
+
+/** Turns a point light into a type: `build(doc, kept)` gives the type's flags and any other changes. Null when it cannot be converted. */
+export async function convertType(light, { flag, keptFlag, build }) {
+  const found = convertible(light, keptFlag);
+  if (!found) return null;
+  return applyType(found.doc, { flag, keptFlag, kept: found.kept, ...build(found.doc, found.kept) });
 }
 
 /** Turns a light of a type back into a point light, keeping `keep(doc)` for a later conversion. Null when it is not of the type. */

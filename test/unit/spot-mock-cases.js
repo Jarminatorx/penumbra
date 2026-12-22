@@ -811,6 +811,15 @@ export function spotMockTests(mode = "configure") {
     test("an ordinary light has an ordinary source", () => {
       expect(plain.object.lightSource.constructor.penumbraOwn).toBeFalsy();
     });
+    test("makeSpotlight: a light whose save fails stays ordinary and leaves no target behind", async () => {
+      const update = plain.update, before = lights.size;
+      plain.update = async () => { throw new Error("save refused"); };
+      try { await expect(api.makeSpotlight(plain)).rejects.toThrow("save refused"); }
+      finally { plain.update = update; }
+      await wait(0);
+      expect(lights.size).toBe(before);
+      expect(spot.isSource(plain)).toBeFalsy();
+    });
     test("makeSpotlight: creates a target and links the light to it", async () => {
       target = await api.makeSpotlight(plain);
       flush();

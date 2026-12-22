@@ -22,7 +22,7 @@ import { kit } from "../panel.js";
  * Changes made elsewhere while the sheet is open (dragging the light, Q / E,
  * another user) count as the starting point, not as the sheet's changes.
  */
-export const sessions = new Map();   // app -> { doc, snapshot, preview, submitted, root }
+const sessions = new Map();   // app -> { doc, snapshot, preview, submitted, root }
 
 const clone = o => structuredClone(o);
 /** The light's saved data (its source; a plain copy of its own fields when it has none). */

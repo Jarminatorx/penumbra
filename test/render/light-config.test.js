@@ -18,6 +18,8 @@ beforeAll(async () => {
       const spot = await pageImport("http://t/scripts/light/types/spot/index.js");
       const dir = await pageImport("http://t/scripts/light/types/directional/index.js");
       const lc = await pageImport("http://t/scripts/ui/light-sheet/index.js");
+      const { onSheetClose } = await pageImport("http://t/scripts/ui/light-sheet/session.js");
+      const { snapMode } = await pageImport("http://t/scripts/ui/canvas/snap.js");
       await pageImport("http://t/scripts/effects/volumes/index.js");
       const bnc = await pageImport("http://t/scripts/effects/bounce/index.js");
       const { host } = await pageImport("http://t/scripts/host/index.js");
@@ -231,7 +233,7 @@ beforeAll(async () => {
         await tick();
         out.preview.on = { x: doc.x, y: doc.y, dim: doc.config?.dim, red: el.querySelectorAll(".pn-changed").length };
         // Closing without saving: back to how it was at opening.
-        lc._test.onSheetClose(app);
+        onSheetClose(app);
         await tick();
         out.preview.closed = { x: doc.x, y: doc.y, dim: doc.config?.dim ?? null, size: doc.flags?.penumbra?.shadows?.bulb ?? null };
         // Open again (a new session): a move made elsewhere isn't the sheet's to undo.
@@ -239,7 +241,7 @@ beforeAll(async () => {
         await doc.update({ x: 1500 });
         Hooks.callAll("updateAmbientLight", doc, { x: 1500 }, {}, "gm");
         el.querySelector('[name="x"]').value = "1500";
-        lc._test.onSheetClose(app);
+        onSheetClose(app);
         await tick();
         out.preview.outsideKept = doc.x;
         doc.x = 1000;
@@ -503,11 +505,11 @@ beforeAll(async () => {
         types: typeRows.length, typeBoxes: [...(typeRows[0]?.querySelectorAll("input[type=checkbox]") ?? [])].map(i => [i.name.split(".").pop(), i.checked, i.closest("label").textContent.trim()]) };
       // 0.50.27: Light snapping applies as soon as it's chosen (this client), back to the saved one when the window closes.
       { const snapEl = sform.querySelector('[name="penumbra.lightConfig.dragSnap"]');
-        const before = lc._test.snapMode();
+        const before = snapMode();
         snapEl.value = "free"; snapEl.dispatchEvent(new Event("change", { bubbles: true }));
-        const live = lc._test.snapMode();
+        const live = snapMode();
         Hooks.callAll("closeSettingsConfig", {});
-        out.settings.snapLive = [before, live, lc._test.snapMode()]; }
+        out.settings.snapLive = [before, live, snapMode()]; }
       sform.querySelector('.pn-settings-head[data-pn-feature="bounce"]').click();
       out.settings.bounceCollapsed = !shown(typeRows[0]) && shown(sform.querySelector('[data-setting-id="penumbra.spot.enabled"]'));
       sform.querySelector('.pn-settings-head[data-pn-feature="bounce"]').click();

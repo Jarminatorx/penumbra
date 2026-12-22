@@ -48,8 +48,7 @@ import { describeTree } from "../../light/marker/control-icon.js";
 import * as follow from "../../light/animate/follow.js";
 import * as fieldMenu from "./field-menu.js";
 import { bindGoboPreview, installGoboPreview } from "./gobo-preview.js";
-import { nudgeLights } from "../canvas/nudge.js";
-import { fineAt, snapLights, snapMode } from "../canvas/snap.js";
+import { snapLights } from "../canvas/snap.js";
 import { buildTypeSection, convertLight, effectiveType } from "./type.js";
 import * as macros from "./macros.js";
 import { kit } from "../panel.js";
@@ -63,7 +62,7 @@ import { buildSheetSection as buildSpot } from "../sections/spot.js";
 import { installVolumesTab } from "../sections/volumes.js";
 import { groupSettings } from "../settings/window.js";
 import { addBrightnessRow, markIgnored, minimalTargetSheet, moveGrading, nestNameRow, placeSections, placeTintRow, removeAdvancedReset, renameSheet, watchSoftRelevance } from "./layout.js";
-import { followRadius, onLightUpdate, onSheetClose, replaceCorePreview, sessions, startSession } from "./session.js";
+import { followRadius, onLightUpdate, onSheetClose, replaceCorePreview, startSession } from "./session.js";
 
 /*
  * The look and its behaviour come from the panel kit (the panel-kit npm package,
@@ -234,4 +233,3 @@ export const feature = defineFeature({
 });
 
 /** For tests: the render handler and settings grouper. */
-export const _test = { fineAt, snapMode, onRender, groupSettings, markIgnored, effectiveType, nudgeLights, removeDuplicateSections, sessions, onSheetClose };

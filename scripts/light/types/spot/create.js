@@ -8,7 +8,7 @@ import { BEAM_DEFAULTS, beamFrom, isSource, spotFlags } from "./flags.js";
 import { L } from "./setup.js";
 import { createLights } from "../scaffold.js";
 import { pairedNumber, renamedFor } from "../../names.js";
-import { convertType, revertType, documentOf } from "../conversion.js";
+import { applyType, convertible, documentOf, revertType } from "../conversion.js";
 
 /**
  * A target's new name after its spotlight was renamed from `before` to `after`, or null to leave it: only a
@@ -93,27 +93,30 @@ export async function createSpotlight(options = {}) {
  * Was it a spotlight before? Its beam, and its target where it was (relative to the light), come back.
  */
 export async function makeSpotlight(lightDoc, options = {}) {
-  let targetId = null;
-  const doc = await convertType(lightDoc, {
-    flag: FLAGS.spot,
-    keptFlag: FLAGS.spotKept,
-    async build(doc, kept) {
-      const scene = doc.parent;
-      const unit = Number(scene?.grid?.distance) || 5;
-      const floor = options.targetElevation ?? kept?.target?.elevation ?? 0;
-      const names = pairNames(doc);
-      const target = targetData(foundry.utils.randomID(), ...targetPlace(doc, kept, options), floor, unit, names.target);
-      if (kept?.target?.follow) target.flags = flagData({ ...ownFlags(target), [FLAGS.follow.key]: followFlag(kept.target.follow) });
-      await createLights(scene, [target], viewedLevel(), "spot");
-      targetId = target._id;
-      const elevation = kept ? (Number(doc.elevation) || 0) : Math.max(Number(doc.elevation) || 0, floor + 6 * unit);
-      return {
-        flags: { role: "source", targetId, ...beamFrom({ ...(kept?.beam ?? {}), ...options }) },
-        changes: { elevation, ...(names.source ? { name: names.source } : {}) }
-      };
-    }
-  });
-  return doc ? doc.parent.lights.get(targetId) ?? null : null;
+  const found = convertible(lightDoc, FLAGS.spotKept);
+  if (!found) return null;
+  const { doc, kept } = found;
+  const scene = doc.parent;
+  const unit = Number(scene?.grid?.distance) || 5;
+  const floor = options.targetElevation ?? kept?.target?.elevation ?? 0;
+  const names = pairNames(doc);
+  const target = targetData(foundry.utils.randomID(), ...targetPlace(doc, kept, options), floor, unit, names.target);
+  if (kept?.target?.follow) target.flags = flagData({ ...ownFlags(target), [FLAGS.follow.key]: followFlag(kept.target.follow) });
+  await createLights(scene, [target], viewedLevel(), "spot");
+  const elevation = kept ? (Number(doc.elevation) || 0) : Math.max(Number(doc.elevation) || 0, floor + 6 * unit);
+  try {
+    await applyType(doc, {
+      flag: FLAGS.spot, keptFlag: FLAGS.spotKept, kept,
+      flags: { role: "source", targetId: target._id, ...beamFrom({ ...(kept?.beam ?? {}), ...options }) },
+      changes: { elevation, ...(names.source ? { name: names.source } : {}) }
+    });
+  } catch (err) {
+    // The light stayed ordinary: its new target would be left with no spotlight.
+    await scene.deleteEmbeddedDocuments("AmbientLight", [target._id])
+      .catch(gone => reportError("spot | the target of a light that could not become a spotlight was left on the scene", gone));
+    throw err;
+  }
+  return scene.lights.get(target._id) ?? null;
 }
 
 function targetPlace(doc, kept, options) {
