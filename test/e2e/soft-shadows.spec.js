@@ -1,0 +1,248 @@
+import { test, expect } from 'foundry-test';
+
+const SCENE = '__e2e_penumbra_soft';
+
+// Four lamps, far apart: one in a room with a pillar, one 4 units up beside a low wall, one over a hanging wall, one over a plain wall.
+test.beforeEach(async ({ gmPage }) => {
+  await gmPage.waitForFunction(() => globalThis.game?.ready && !canvas.loading && (canvas.ready || !game.scenes.viewed));
+  await gmPage.evaluate(async (name) => {
+    await Scene.deleteDocuments(game.scenes.filter((s) => s.name === name).map((s) => s.id));
+    const heights = (bottom, top) => ({ 'wall-profile': { bottom, top } });
+    const lamp = (label, x, y, elevation = 0) => ({ x, y, elevation, config: { dim: 4.5, bright: 3 }, flags: { e2e: { name: label } } });
+    const scene = await Scene.create({
+      name, width: 5000, height: 1600, padding: 0, grid: { size: 100 }, environment: { darknessLevel: 1 },
+      walls: [
+        { c: [600, 300, 1100, 300] }, { c: [1100, 300, 1100, 1300] }, { c: [1100, 1300, 300, 1300] }, { c: [300, 1300, 300, 300] }, { c: [300, 300, 480, 300] },
+        { c: [660, 560, 740, 560] }, { c: [740, 560, 740, 640] }, { c: [740, 640, 660, 640] }, { c: [660, 640, 660, 560] },
+        { c: [1920, 850, 2080, 850], flags: heights(0, 2) },
+        { c: [2920, 850, 3080, 850], flags: heights(1.6, null) },
+        { c: [3920, 850, 4080, 850] }
+      ],
+      lights: [lamp('room', 700, 800), lamp('low', 2000, 800, 4), lamp('hang', 3000, 800, 4), lamp('plain', 4000, 800, 4)]
+    });
+    await scene.view();
+  }, SCENE);
+  await gmPage.waitForFunction((name) => canvas.ready && !canvas.loading && canvas.scene?.name === name, SCENE);
+  await gmPage.evaluate(async () => {
+    const soft = await import('/modules/penumbra/scripts/effects/soft-shadows/index.js');
+    const api = game.modules.get('penumbra').api.softShadows;
+    const doc = (name) => canvas.scene.lights.find((l) => l.flags.e2e?.name === name);
+    const source = (name) => doc(name).object.lightSource;
+    // The mask's red channel is the share of the bulb a point cannot see.
+    const reader = (src) => {
+      api.flush();
+      const rt = api.maskFor(src), rect = api.maskRect(src), px = canvas.app.renderer.extract.pixels(rt), W = rt.width, H = rt.height;
+      const at = (x, y) => px[(Math.floor((y - rect[1]) / rect[3] * H) * W + Math.floor((x - rect[0]) / rect[2] * W)) * 4] / 255;
+      return { at, px, rect, W, H };
+    };
+    globalThis.e2e = { soft, api, doc, source, reader, T: soft._test, frames: (n) => new Promise((done) => { const step = () => (n-- > 0 ? requestAnimationFrame(step) : done()); step(); }) };
+  });
+  await gmPage.waitForFunction(() => ['room', 'low', 'hang', 'plain'].every((name) => e2e.api.maskFor(e2e.source(name))));
+});
+
+test.afterEach(async ({ gmPage }) => {
+  await gmPage.waitForFunction(() => !canvas.loading);
+  await gmPage.evaluate(async (name) => {
+    if (globalThis.e2eDefault !== undefined) await game.settings.set('wall-profile', 'defaultWallHeight', globalThis.e2eDefault);
+    await Scene.deleteDocuments(game.scenes.filter((s) => s.name === name).map((s) => s.id));
+    delete globalThis.e2e; delete globalThis.e2eDefault;
+  }, SCENE);
+});
+
+test("the mask Foundry's renderer draws is the worked-out one, texel for texel, with each shadow on the far side of its wall", async ({ gmPage }) => {
+  const seen = await gmPage.evaluate(async () => {
+    const at = (path) => import(`/modules/penumbra/scripts/core/soft-shadows/${path}`);
+    const geo = { ...await at('geometry.js'), ...await at('wall-graph.js') };
+    const src = e2e.source('room'), mask = e2e.reader(src), graph = e2e.api.graph(src), bulb = e2e.api.bulb(src);
+    const light = { x: src.x, y: src.y, r: bulb.px, range: 450 }, loc = geo.locateLight(graph, light.x, light.y);
+    let sum = 0, big = 0, n = 0;
+    for (let j = 0; j < mask.H; j++) for (let i = 0; i < mask.W; i++) {
+      const x = mask.rect[0] + (i + 0.5) / mask.W * mask.rect[2], y = mask.rect[1] + (j + 0.5) / mask.H * mask.rect[3];
+      if (Math.hypot(x - light.x, y - light.y) > light.range) continue;
+      const o = (j * mask.W + i) * 4;
+      const error = Math.abs(geo.combineMask(mask.px[o] / 255, mask.px[o + 1] / 255) - geo.maskVisibility(graph, light, loc, x, y));
+      n++; sum += error; if (error > 0.05) big++;
+    }
+    const d = e2e.api.diagnose(src);
+    return {
+      texels: n, mean: sum / n, off: big / n, bulb,
+      behindPillar: mask.at(700, 450), besidePillar: mask.at(900, 500), below: mask.at(700, 1100), outside: mask.at(1130, 800),
+      diagnose: { softened: d.softened, maskOn: d.maskOn, edgesFrom: d.edgesFrom, walls: d.wallCount, pending: d.pendingDraws, layers: Object.values(d.layers).map((l) => [l.patched, l.maskBound]) },
+      drawnIsWide: d.areas.shape > d.areas.hard, detectIsWider: d.areas.detect > d.areas.hard
+    };
+  });
+
+  expect(seen.texels).toBeGreaterThan(10000);
+  expect(seen.mean, 'mean difference from the reference').toBeLessThan(0.01);
+  expect(seen.off, 'share of texels more than 0.05 off').toBeLessThan(0.02);
+  expect(seen.behindPillar, 'the pillar shades the floor north of it').toBeGreaterThan(0.9);
+  expect([seen.besidePillar, seen.below].every((v) => v < 0.05), 'open floor is lit').toBe(true);
+  expect(seen.outside, 'the room wall shades the floor east of it').toBeGreaterThan(0.9);
+  expect(seen.diagnose).toMatchObject({ softened: true, maskOn: true, edgesFrom: 'polygon', pending: 0, layers: [[true, true], [true, true], [true, true]] });
+  expect(seen.diagnose.walls, 'the walls Foundry swept for this lamp').toBeGreaterThanOrEqual(5);
+  expect([seen.drawnIsWide, seen.detectIsWider], 'the drawn shape and the detection shape reach past the hard one').toEqual([true, true]);
+});
+
+test('a low wall casts a short shadow and a hanging wall lets light under it, for the picture and for the rules', async ({ gmPage }) => {
+  const seen = await gmPage.evaluate(async () => {
+    const { T, api } = e2e;
+    const read = (name) => {
+      const src = e2e.source(name), mask = e2e.reader(src), d = api.diagnose(src), hides = T.lowShadowTest(src);
+      const rule = (y, z) => (hides ? T.lowWallHides(hides, src.x, y, z) : null);
+      return {
+        px: { justBehind: mask.at(src.x, 870), past: mask.at(src.x, 950), before: mask.at(src.x, 830) },
+        rules: { justBehind: rule(870, 0), past: rule(950, 0), before: rule(830, 0) },
+        heights: { z: d.heights?.z, floor: d.heights?.floor, finite: T.stateOf(src).heights.finite },
+        wall: d.walls?.find((w) => w.kind !== 'unused')?.kind ?? null
+      };
+    };
+    const out = { low: read('low'), hang: read('hang'), plain: read('plain') };
+    globalThis.e2eDefault = game.settings.get('wall-profile', 'defaultWallHeight');
+    await game.settings.set('wall-profile', 'defaultWallHeight', 2);
+    await e2e.frames(6);
+    out.plainWithDefault = read('plain');
+    const rules = await import('/modules/penumbra/scripts/effects/bounce/rules.js'), lowLamp = e2e.source('low'), alone = { condition: (source) => source === lowLamp };
+    out.inside = { justBehind: canvas.effects.testInsideLight({ x: 2000, y: 870, elevation: 0 }, alone), past: canvas.effects.testInsideLight({ x: 2000, y: 950, elevation: 0 }, alone) };
+    out.under = canvas.effects.testInsideLight({ x: 2000, y: 790, elevation: 0 }, alone);
+    out.withBounce = { justBehind: canvas.effects.testInsideLight({ x: 2000, y: 870, elevation: 0 }), bounceLit: rules.simpleLitAt(2000, 870) };
+    return out;
+  });
+
+  // A wall 2 units high, 50 px from a bulb 4 units up: its shadow is 50 × 2 / (4 − 2) = 50 px long.
+  expect(seen.low.heights).toMatchObject({ z: 4, floor: 0 });
+  expect(seen.low.heights.finite).toBeGreaterThan(0);
+  expect(seen.low.wall).toBe('finite top');
+  expect(seen.low.px.justBehind, 'shaded just behind the wall').toBeGreaterThan(0.8);
+  expect(seen.low.px.past, 'lit again past the end of the shadow').toBeLessThan(0.1);
+  expect(seen.low.px.before).toBeLessThan(0.05);
+  expect(seen.low.rules, 'the rules follow the picture: unlit in the shadow, lit before the wall and past the shadow').toEqual({ justBehind: true, past: false, before: false });
+
+  // A wall hanging from 1.6 units: light passes under it out to 50 × 1.6 / (4 − 1.6) = 33 px, then shadow.
+  expect(seen.hang.wall).toBe('full top, hanging');
+  expect(seen.hang.px.justBehind, 'lit under the hanging wall').toBeLessThan(0.1);
+  expect(seen.hang.px.past, 'shaded further out').toBeGreaterThan(0.8);
+
+  expect(seen.plain.px.past, 'a wall with no height shades all the floor behind it').toBeGreaterThan(0.9);
+  expect(seen.plainWithDefault.px.justBehind, "with Wall Profile's Default Wall Height 2 it is a low wall").toBeGreaterThan(0.8);
+  expect(seen.plainWithDefault.px.past).toBeLessThan(0.1);
+  expect(seen.inside, "Foundry's lit test of the lamp alone: unlit in the short shadow, lit past it").toEqual({ justBehind: false, past: true });
+  expect(seen.under, 'a token on the floor right under a lamp 4 units up, whose pool is 2 units wide, is lit').toBe(true);
+  expect(seen.withBounce, "with every light counted, Bounce's glow in the shadow lets a token there be seen").toEqual({ justBehind: true, bounceLit: true });
+});
+
+test('a light draws its mask on the next frame, keeps it when nothing changed, and shows its old mask until the new one is drawn', async ({ gmPage }) => {
+  const seen = await gmPage.evaluate(async () => {
+    const { api } = e2e, lamp = e2e.doc('room');
+    const before = api.maskFor(lamp.object.lightSource);
+    const out = {};
+    await lamp.update({ x: 720 });
+    out.afterMove = { pending: api.diagnose(lamp.object.lightSource).pendingDraws, hasMask: !!api.maskFor(lamp.object.lightSource), bound: !!lamp.object.lightSource.layers.illumination.shader?.uniforms.penumbraMask };
+    await e2e.frames(4);
+    out.afterFrames = { pending: api.diagnose(lamp.object.lightSource).pendingDraws, rect: api.maskRect(lamp.object.lightSource).map(Math.round) };
+    const drawn = api.maskFor(lamp.object.lightSource), current = canvas.app.renderer.renderTexture.current;
+    lamp.object.initializeLightSource();
+    out.unchanged = { pending: api.diagnose(lamp.object.lightSource).pendingDraws, sameMask: api.maskFor(lamp.object.lightSource) === drawn, targetLeft: canvas.app.renderer.renderTexture.current === current };
+    out.hadMaskBefore = !!before;
+    return out;
+  });
+
+  expect(seen.hadMaskBefore).toBe(true);
+  expect(seen.afterMove.pending, 'the draw waits for the ticker').toBeGreaterThanOrEqual(1);
+  expect(seen.afterMove, 'the rebuilt light is never without a mask').toMatchObject({ hasMask: true, bound: true });
+  expect(seen.afterFrames.pending).toBe(0);
+  expect(seen.unchanged, 'the same light again, nothing changed: its drawn mask is kept').toEqual({ pending: 0, sameMask: true, targetLeft: true });
+});
+
+test("a token in a soft edge counts as lit, one in full shadow does not, and the light's drawn shape is back afterwards", async ({ gmPage }) => {
+  const seen = await gmPage.evaluate(() => {
+    const src = e2e.source('room'), state = e2e.T.stateOf(src), wide = src.shape, alone = { condition: (source) => source === src };
+    // Points along a line that crosses the pillar's shadow edge, 150 px north of the pillar.
+    const row = [];
+    for (let x = 560; x <= 700; x += 4) row.push({ x, hard: state.hardShape.contains(x, 420), detect: state.detectShape.contains(x, 420), lit: canvas.effects.testInsideLight({ x, y: 420, elevation: 0 }, alone) });
+    return {
+      softEdge: row.filter((p) => !p.hard && p.detect), umbra: row.filter((p) => !p.detect),
+      restored: src.shape === wide && src.shape !== state.detectShape
+    };
+  });
+
+  expect(seen.softEdge.length, "points the hard shadow covers and the bulb's reach lights").toBeGreaterThan(0);
+  expect(seen.softEdge.every((p) => p.lit)).toBe(true);
+  expect(seen.umbra.length).toBeGreaterThan(0);
+  expect(seen.umbra.every((p) => !p.lit)).toBe(true);
+  expect(seen.restored).toBe(true);
+});
+
+test("a token's light shines from the top of the token, so a wall lower than the token casts a short shadow", async ({ gmPage }) => {
+  const seen = await gmPage.evaluate(async () => {
+    await canvas.scene.createEmbeddedDocuments('Wall', [{ c: [4520, 1300, 4680, 1300], flags: { 'wall-profile': { bottom: 0, top: 0.4 } } }]);
+    const [token] = await canvas.scene.createEmbeddedDocuments('Token', [{ name: 'torch', x: 4550, y: 1200, light: { dim: 4, bright: 2 }, flags: { 'wall-profile': { tokenHeight: 1 } } }]);
+    await e2e.frames(8);
+    const src = token.object.light, mask = e2e.reader(src), d = e2e.api.diagnose(src);
+    // The bulb is 1 unit up and 50 px from a wall 0.4 units high: its shadow is 50 × 0.4 / (1 − 0.4) = 33 px long.
+    return { heights: { z: d.heights.z, isToken: d.heights.isToken }, justBehind: mask.at(4600, 1315), past: mask.at(4600, 1370), wall: d.walls.find((w) => w.kind !== 'unused')?.kind };
+  });
+
+  expect(seen.heights).toEqual({ z: 1, isToken: true });
+  expect(seen.wall).toBe('finite top');
+  expect(seen.justBehind).toBeGreaterThan(0.6);
+  expect(seen.past).toBeLessThan(0.1);
+});
+
+test('while a door swings, the still walls are copied from a kept picture and only the door is drawn; the picture is freed when it stops', async ({ gmPage }) => {
+  await gmPage.evaluate(async () => {
+    const [door] = await canvas.scene.createEmbeddedDocuments('Wall', [{ c: [560, 950, 660, 950], door: 1, ds: 0 }]);
+    await e2e.frames(8);
+    const perf = e2e.T.perf(), src = e2e.source('room');
+    globalThis.e2eDoor = { door, base: { draws: perf.baseDraws ?? 0, copies: perf.baseCopies ?? 0 }, closed: e2e.reader(src).at(610, 1000), samples: [] };
+    const sample = () => {
+      const state = e2e.T.stateOf(e2e.source('room')), p = e2e.T.perf();
+      e2eDoor.samples.push({ base: !!state.baseRt, dyn: !!state.dyn, copies: (p.baseCopies ?? 0) - e2eDoor.base.copies, moving: game.modules.get('slow-doors').api.isDoorMoving(door.id) });
+      if (!e2eDoor.done) requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+    await door.update({ ds: 1 });
+  });
+  await gmPage.waitForFunction(() => e2eDoor.samples.some((s) => s.moving) && !e2eDoor.samples.at(-1).moving && !e2eDoor.samples.at(-1).base, null, { timeout: 30000 });
+  const seen = await gmPage.evaluate(async () => {
+    e2eDoor.done = true;
+    await e2e.frames(4);
+    const moving = e2eDoor.samples.filter((s) => s.moving), src = e2e.source('room');
+    const out = { frames: moving.length, withBase: moving.filter((s) => s.base && s.dyn).length, copies: Math.max(...e2eDoor.samples.map((s) => s.copies)), freed: !e2e.T.stateOf(src).baseRt, closed: e2eDoor.closed, open: e2e.reader(src).at(610, 1000) };
+    delete globalThis.e2eDoor;
+    return out;
+  });
+
+  expect(seen.frames, 'frames with the door in motion').toBeGreaterThan(3);
+  expect(seen.withBase, 'the still walls kept as a picture while it moves').toBeGreaterThan(0);
+  expect(seen.copies).toBeGreaterThan(0);
+  expect(seen.freed).toBe(true);
+  expect(seen.closed, 'the shut door shades the floor behind it').toBeGreaterThan(0.9);
+  expect(seen.open, 'the open doorway lets the light through').toBeLessThan(0.5);
+});
+
+test("on the Lighting layer each light has a dotted ring at its bulb's size, faint until the light is selected, and none off the layer", async ({ gmPage }) => {
+  const seen = await gmPage.evaluate(async () => {
+    const ring = () => canvas.interface.children.find((c) => c instanceof PIXI.Graphics && c.eventMode === 'none' && c.geometry.graphicsData.some((d) => d.lineStyle?.cap === 'round'));
+    const peakAt = (g, x) => Math.max(0, ...g.geometry.graphicsData.filter((d) => Math.abs((d.shape.points?.[0] ?? d.shape.x) - x) < 60).map((d) => d.lineStyle?.alpha ?? 0));
+    const out = { offLayer: !!ring()?.visible };
+    canvas.lighting.activate();
+    await e2e.frames(4);
+    const g = ring(), lamp = e2e.doc('room'), bounds = g.getLocalBounds();
+    out.onLayer = { visible: g.visible, drawn: g.geometry.graphicsData.length > 0, spansLamps: bounds.x < 700 && bounds.x + bounds.width > 4000, bulb: e2e.api.bulb(e2e.source('room')).px };
+    out.faint = +peakAt(g, lamp.x).toFixed(2);
+    lamp.object.control();
+    await e2e.frames(4);
+    out.selected = +peakAt(ring(), lamp.x).toFixed(2);
+    lamp.object.release();
+    canvas.tokens.activate();
+    await e2e.frames(4);
+    out.back = !!ring()?.visible;
+    return out;
+  });
+
+  expect(seen.offLayer).toBe(false);
+  expect(seen.onLayer).toMatchObject({ visible: true, drawn: true, spansLamps: true });
+  expect(seen.faint, 'an unselected light: 30% of the ring').toBeCloseTo(0.27, 2);
+  expect(seen.selected).toBeCloseTo(0.9, 2);
+  expect(seen.back, 'hidden again off the Lighting layer').toBe(false);
+});

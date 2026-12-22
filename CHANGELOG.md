@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **A token under a high lamp counts as lit.** A light raised above the floor lights a smaller pool, and Foundry measured a token's height against that pool's radius. A lamp higher than about 0.7 of its reach therefore lit the floor on screen while the rules counted every token under it as unlit. Foundry now measures against the lamp's own radius.
+- **A door that stops frees its lights' spare shadow texture.** While a door moves, each light near it keeps a second texture of its still walls. That texture stayed until the light was next rebuilt; it is now freed half a second after the last edge stops.
 - **An open door shadows hard-edged lights from the moment a world loads.** Penumbra told Wall Profile that it reads a door's light-only edges after Foundry had drawn the first scene, so Slow Doors drew that scene's open doors without them, until a door moved. Penumbra now says so before the first scene is drawn.
 - **Reset to default gives a light ten squares of Dim and four of Bright on any grid.** The reset wrote 50 and 20 whatever the grid's distance: right for 5 ft squares, and fifty squares wide on a grid of 1 unit. It now counts in squares, as the presets do.
 - **A darkness source's edge is no wall to Bounce or a beam's air.** Foundry rings every darkness source with edges of their own type. Penumbra looked for that type under an older name, so Bounce stopped its glow at the ring and a spotlight's air ended there, as at a wall. Both now pass it; the darkness itself still covers them.

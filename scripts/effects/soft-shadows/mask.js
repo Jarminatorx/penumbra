@@ -3,7 +3,7 @@ import { buildHullBuffers, MAX_CONTAINING, WEDGE_FRAG, WEDGE_VERT_HULL } from ".
 import { FINITE_STEPS, stableMaskRect } from "../../core/soft-shadows/geometry.js";
 import { locateLight } from "../../core/soft-shadows/wall-graph.js";
 import { pxPerUnit } from "../../host/scene/canvas.js";
-import { wallEpoch, isDynamicEdge, pruneEdgeMotion } from "../../host/walls/edge-clock.js";
+import { MOVING_MS, edgesMovedAt, wallEpoch, isDynamicEdge, pruneEdgeMotion } from "../../host/walls/edge-clock.js";
 import { dropTarget, restoreTargetAfter, sizedTarget, targetFits } from "../../host/render/gpu.js";
 import { sourceRadius, lightSources } from "../../host/scene/lights.js";
 import { quality } from "../../host/settings/quality.js";
@@ -301,8 +301,22 @@ function dynamicMesh(job) {
   return mesh && !mesh.destroyed && !job.dyn.cache.destroyed ? mesh : null;
 }
 
+// A door that stops asks for no further draw, so its lights' base textures are freed once every edge has been still for MOVING_MS.
+let baseTimer = null;
+function freeBasesWhenStill() {
+  if (baseTimer?.pending) return;
+  baseTimer = later("softShadows.freeBases", MOVING_MS, () => {
+    if (performance.now() - edgesMovedAt() < MOVING_MS) { freeBasesWhenStill(); return; }
+    for (const source of lightSources()) {
+      const st = source[KEY];
+      if (st?.baseRt) { st.baseRt = dropTarget(st.baseRt); st.baseKey = null; }
+    }
+  });
+}
+
 // Static walls draw once into a base texture and are copied each frame; redrawing them for every light near a door lags.
 function copyStaticBase(renderer, st, job) {
+  freeBasesWhenStill();
   const tw = st.rt.width, th = st.rt.height;
   if (!targetFits(st.baseRt, tw, th)) { st.baseRt = sizedTarget(st.baseRt, tw, th); st.baseKey = null; }
   if (st.baseKey !== job.baseKey) {

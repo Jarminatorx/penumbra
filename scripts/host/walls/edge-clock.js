@@ -3,7 +3,7 @@ import { defineFeature } from "../lifecycle/feature.js";
 import { registerLightEdgeReader } from "./heights.js";
 
 // An edge added or moved in the last MOVING_MS counts as moving, so a door animating each frame leaves the static wall signatures alone.
-const MOVING_MS = 500;
+export const MOVING_MS = 500;
 const FORGET_MS = 30000;
 const PRUNE_EVERY = 500;
 

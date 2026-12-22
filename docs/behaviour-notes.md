@@ -139,3 +139,10 @@ Seven notes have no scene yet; each says what its scene needs.
 - **In plain terms:** Right-clicking Light Radius and choosing Reset to default wrote Dim 50 and Bright 20 on every grid. Those are ten and four squares on a 5 ft grid. On a grid of 1 unit a square they were fifty and twenty squares. The reset now counts in squares, as the presets do, so a 5 ft grid is unchanged.
 - **Why:** The figures were meant as a room-sized light. No cost.
 - **Scene:** none needed; the light sheet shows the figure in the menu.
+
+## 19. A token under a high lamp counts as lit
+
+- **State:** Made after 2.0.0, with the Soft Shadows spec.
+- **In plain terms:** A lamp raised above the floor lights a pool smaller than its radius: 4 units up with a reach of 4.5, the pool is about 2 units wide. Foundry decides whether a token is in a light partly by height, and it compared the token's height with the pool's radius. Once a lamp was higher than its pool was wide, a token standing in the pool was lit on screen and unlit for the rules, so a player without sight of their own could not see it. The height check now uses the lamp's own reach.
+- **Why:** The picture and the rules should agree. No cost.
+- **Scene:** owed. A lamp 4 units up with Dim 4.5 and a token under it, viewed by a player whose token has no vision range: the token shows.
