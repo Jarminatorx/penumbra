@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { testGroups, testsAt } from '../../checks/open-tests.js';
+import { testGroups } from '../../checks/open-tests.js';
 import { resultText } from '../../checks/stress.js';
 import { testProblems } from '../../checks/panel/scripts/steps.js';
 
@@ -17,19 +17,13 @@ describe('checks/, the guided tests Penumbra ships', () => {
     for (const file of files) expect(readFileSync(PANEL + file, 'utf8'), file).toBe(readFileSync(MODULE + file, 'utf8'));
   });
 
-  it('lists each test once, with the copy in the world ahead of the one in the compendium', () => {
-    const scene = (id, test, order) => ({ id, flags: { 'guided-test': { checks: { test, order } } } });
-    const world = [scene('w2', 'B', 1), scene('w1', 'B', 0), { id: 'plain', flags: {} }];
-    const pack = [scene('p1', 'B', 0), scene('p3', 'A', 1), scene('p2', 'A', 0)];
-    expect(testsAt(world, pack).map(({ test, inWorld, scenes }) => [test, inWorld, scenes.map((s) => s.id)])).toEqual([['A', false, ['p2', 'p3']], ['B', true, ['w1', 'w2']]]);
-    expect(testsAt([], [])).toEqual([]);
-  });
-
-  it('lists the tests that time Penumbra apart from the scenes to look at', () => {
-    const entry = (test, steps) => ({ test, scenes: [{ flags: { 'guided-test': { checks: { steps } } } }] });
-    expect(testGroups([entry('Penumbra – A', [{}, {}]), entry('Penumbra – Stress', [{}, {}])])).toEqual([
+  it('lists the tests that time Penumbra first, then the scenes to look at by module', () => {
+    const entry = (module, test, steps) => ({ test, module, scenes: [{ flags: { 'guided-test': { checks: { steps } } } }] });
+    expect(testGroups([entry('Doors', 'Doors – All', [{}]), entry('Penumbra', 'Penumbra – A', [{}, {}]), entry('Penumbra', 'Penumbra – Stress', [{}, {}]), entry(null, 'Draft', [{}])])).toEqual([
       { label: 'Speed tests', options: [{ value: 'Penumbra – Stress', text: 'Stress (2 checks)' }] },
-      { label: 'Developer scenes', options: [{ value: 'Penumbra – A', text: 'A (2 checks)' }] },
+      { label: 'Doors', options: [{ value: 'Doors – All', text: 'All (1 checks)' }] },
+      { label: 'Penumbra', options: [{ value: 'Penumbra – A', text: 'A (2 checks)' }] },
+      { label: 'This world', options: [{ value: 'Draft', text: 'Draft (1 checks)' }] },
     ]);
     expect(testGroups([])).toEqual([]);
   });

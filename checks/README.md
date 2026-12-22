@@ -4,15 +4,15 @@ Penumbra ships five guided tests as the Penumbra Test Scenes compendium, with a 
 
 - `scenes/`: the five guided tests in `test/scenes/`, as compendium source. Generated: change the macros instead.
 - `panel/`: a copy of the checks panel from foundry-test. Generated too.
-- `index.js`: shows the panel when a GM views a check scene. In a test world foundry-test's own Guided Test module does that, and this copy stays off.
+- `index.js`: starts the panel. Slow Doors ships the panel too, and the newest copy in the world runs for both. foundry-test's `guided-test` skill has the whole setup, in `references/shipping.md`.
 - `stress.js`: the timed runs behind the Stress test's buttons.
-- `open-tests.js`: the performance panel's **Tests** list, speed tests first and then the developer scenes. `index.js` adds it through the `penumbraPerfButtons` hook, so it goes when this folder does.
+- `open-tests.js`: the performance panel's **Tests** list, speed tests first and then every module's test scenes. `index.js` adds it through the `penumbraPerfButtons` hook, so it goes when this folder does.
 
 ## Use
 
 1. In a copy of the repo, run `npm install`, then `npm run checks`, with Foundry closed. That compiles `packs/check-scenes`, which git ignores. A release comes with it; `tools/release.mjs` compiles its own.
 2. Start Foundry.
-3. In Penumbra's settings, press **Open the performance panel**, choose a test from the **Tests** list, and press **Open**. A test that is not in the world yet is imported, and the checks panel opens with its first scene. To get a newer copy of a test, delete its scene folder first.
+3. In Penumbra's settings, press **Open test scenes** and choose a test. The performance panel's **Tests** list opens them too. A test that is not in the world yet is imported, and the checks panel opens with its first scene. To get a newer copy of a test, delete its scene folder first.
 
 ## Speed test
 

@@ -30,7 +30,7 @@ test('the Stress test runs its timed tests from the panel and shows the figures'
   const text = await output.textContent();
   console.log(text);
   await gmPage.evaluate((id) => { game.modules.get(id).api.perf.open(); }, 'penumbra');
-  await expect(gmPage.locator('#penumbra-perf .picker optgroup')).toHaveCount(2);
+  await expect(gmPage.locator('#penumbra-perf .picker optgroup[label="Penumbra"]')).toHaveCount(1);
   await output.scrollIntoViewIfNeeded();
   await testInfo.attach('stress.txt', { body: text, contentType: 'text/plain' });
   await testInfo.attach('stress.png', { body: await gmPage.screenshot({ path: testInfo.outputPath('stress.png') }), contentType: 'image/png' });

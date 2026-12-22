@@ -3,7 +3,7 @@
 //   npm run checks -- --if-stale  compile only when checks/scenes changed since the last time
 //   npm run checks -- --scenes  first build the scenes from their macros in a test Foundry, and copy the panel from foundry-test
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SCENES, compileScenes } from './compile.mjs';
@@ -11,19 +11,17 @@ import { SCENES, compileScenes } from './compile.mjs';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const FOUNDRY_TEST = process.env.FOUNDRY_TEST ?? join(ROOT, 'node_modules', 'foundry-test');
 const MACROS = ['test/scenes/lights-and-shadows-check-macro.js', 'test/scenes/bounce-check-macro.js', 'test/scenes/volumetrics-check-macro.js', 'test/scenes/judgment-calls-check-macro.js', 'test/scenes/stress-check-macro.js'];
-const PANEL = join(ROOT, 'checks', 'panel');
 const PACKS = join(ROOT, 'packs');
 const PACK = join(PACKS, 'check-scenes');
+
+const foundryTest = (...args) => execFileSync(process.execPath, [join(FOUNDRY_TEST, 'cli', 'foundry-test.js'), ...args], { cwd: ROOT, stdio: 'inherit' });
 
 const packIsCurrent = () => existsSync(PACK) && readdirSync(SCENES).every((f) => statSync(join(SCENES, f)).mtimeMs < statSync(PACK).mtimeMs);
 
 if (process.argv.includes('--scenes')) {
   // The panel first: Foundry refuses a module whose manifest names a missing file.
-  rmSync(PANEL, { recursive: true, force: true });
-  for (const part of ['scripts', 'styles', 'lang']) cpSync(join(FOUNDRY_TEST, 'module', part), join(PANEL, part), { recursive: true });
-  // The module's own entry; checks/index.js takes its place.
-  rmSync(join(PANEL, 'scripts', 'guided-test.js'));
-  execFileSync(process.execPath, [join(FOUNDRY_TEST, 'cli', 'foundry-test.js'), 'export', ...MACROS, '--out', 'checks/scenes'], { cwd: ROOT, stdio: 'inherit' });
+  foundryTest('panel', '--out', 'checks/panel');
+  foundryTest('export', ...MACROS, '--out', 'checks/scenes');
 }
 
 // A desktop Foundry may have the pack open, so leave it alone unless it is out of date.

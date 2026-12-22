@@ -56,3 +56,8 @@
 .gt-label.pass { color: var(--gt-pass); opacity: 1; }
 .gt-label.fail { color: var(--gt-fail); opacity: 1; }
 .gt-note { font-size: var(--font-size-14, 14px); }
+.gt-turn { width: auto; margin: 0.4rem 0 0; padding: 0 0.8rem; font-size: var(--font-size-14, 14px); }
+.gt-test { width: 100%; height: auto; min-height: 2.2rem; display: flex; justify-content: space-between; gap: 1rem; padding: 0.3rem 0.6rem; font-size: var(--font-size-15, 15px); text-align: left; }
+.gt-test.current { border-color: var(--gt-now); background: rgba(232, 176, 74, 0.12); }
+.gt-browser { gap: 0.4rem; }
+.gt-browser p, .gt-none { margin: 0; font-size: var(--font-size-16, 16px); line-height: 1.5; }

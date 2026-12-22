@@ -8,6 +8,25 @@ export const testOf = scene => checksOf(scene)?.test ?? null;
 /** A guided test's scenes, in the order its macro lists them. */
 export const testScenes = (scenes, test) => scenes.filter(s => testOf(s) === test).sort((a, b) => checksOf(a).order - checksOf(b).order);
 
+/**
+ * Every guided test at hand, by module and then by name: `{ test, module, pack, inWorld, scenes }`. `packs` holds
+ * `{ pack, module, scenes }`. A test's scenes in the world come before their copies in a compendium.
+ */
+export function testsAt(worldScenes, packs) {
+  const names = scenes => new Set(scenes.map(testOf).filter(Boolean));
+  const shipped = packs.flatMap(({ pack, module, scenes }) => [...names(scenes)].map(test => ({ test, module, pack, scenes: testScenes(scenes, test) })));
+  const known = new Set(shipped.map(({ test }) => test));
+  const own = [...names(worldScenes)].filter(test => !known.has(test)).map(test => ({ test, module: null, pack: null, scenes: [] }));
+  const byName = (a, b) => (a.module ?? "").localeCompare(b.module ?? "") || a.test.localeCompare(b.test);
+  return [...shipped.sort(byName), ...own.sort(byName)].map(entry => {
+    const inWorld = testScenes(worldScenes, entry.test);
+    return { ...entry, inWorld: inWorld.length > 0, scenes: inWorld.length ? inWorld : entry.scenes };
+  });
+}
+
+/** A test's name without its module's in front: "Penumbra – Bounce" is "Bounce" in Penumbra's group. */
+export const shortName = ({ test, module }) => (module && test.startsWith(`${module} – `) ? test.slice(module.length + 3) : test);
+
 /** Every check of a test in order, labelled by its scene's number and its place in the scene: "2b". */
 export const entriesOf = scenes => scenes.flatMap((scene, s) => checksOf(scene).steps.map((step, index) => ({
   scene, index, step, key: checksOf(scene).key, label: `${s + 1}${String.fromCharCode(97 + index)}`,

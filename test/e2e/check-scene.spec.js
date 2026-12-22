@@ -108,10 +108,12 @@ test("the performance panel's list of tests imports a test and opens its checks"
     await perf.getByLabel('Tests').selectOption('Penumbra – Lights and shadows');
     await perf.getByRole('button', { name: 'Open', exact: true }).click();
   };
-  await expect(perf.locator('.picker optgroup')).toHaveCount(2);
-  expect(await perf.locator('.picker optgroup').evaluateAll((groups) => groups.map((g) => [g.label, [...g.children].map((o) => o.text)]))).toEqual([
+  await expect(perf.locator('.picker optgroup[label="Penumbra"]')).toHaveCount(1);
+  const listed = await perf.locator('.picker optgroup').evaluateAll((groups) => groups.map((g) => [g.label, [...g.children].map((o) => o.text)]));
+  // Slow Doors, on in the shared test world, may list its own.
+  expect(listed.filter(([label]) => ['Speed tests', 'Penumbra'].includes(label))).toEqual([
     ['Speed tests', ['Stress (5 checks)']],
-    ['Developer scenes', [expect.stringMatching(/^Bounce \(/), expect.stringMatching(/^Judgment Calls \(/), expect.stringMatching(/^Lights and shadows \(/), expect.stringMatching(/^Volumetrics \(/)]],
+    ['Penumbra', [expect.stringMatching(/^Bounce \(/), expect.stringMatching(/^Judgment Calls \(/), expect.stringMatching(/^Lights and shadows \(/), expect.stringMatching(/^Volumetrics \(/)]],
   ]);
   // The panel draws itself again each second; the choice has to outlast that.
   await perf.getByLabel('Tests').selectOption('Penumbra – Volumetrics');

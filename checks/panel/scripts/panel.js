@@ -1,6 +1,9 @@
-import { FLAG, answerOf, checksOf, entriesOf, shown, stateRows, tally, testOf, testScenes } from "./steps.js";
+import { FLAG, answerOf, checksOf, entriesOf, shortName, shown, stateRows, tally, testOf, testScenes } from "./steps.js";
 import { keptSettings, needsReload, perform, putSettingsBack, setUp, switchForReload } from "./actions.js";
 import { viewScene } from "./build.js";
+import { tests, viewTest } from "./browse.js";
+import { offer, running } from "./copies.js";
+import { VERSION } from "./version.js";
 import { checkState, report, reports } from "./report.js";
 
 export { report, reports };
@@ -133,16 +136,43 @@ function bar(app) {
     el("span", { className: "gt-count", textContent: game.i18n.format(`GUIDED_TEST.${count.failed ? "CountFailed" : "Count"}`, count) }),
     el("span", { className: "gt-caret", textContent: "▾" }),
   ]);
-  picker.addEventListener("click", () => { app.listOpen = !app.listOpen; app.render(); });
+  picker.addEventListener("click", () => { app.listOpen = !app.listOpen; app.browsing = false; app.render(); });
   return el("header", { className: "gt-bar" }, [arrow("Previous", "‹", entries[place - 1]), picker, arrow("Next", "›", entries[place + 1])]);
 }
 
-function list(app) {
+function testRow(app, entry) {
+  const checks = entriesOf(entry.scenes);
+  const count = game.i18n.format("GUIDED_TEST.Checks", { count: checks.length });
+  const open = el("button", { type: "button", className: "gt-test" }, [
+    el("span", { textContent: shortName(entry) }),
+    el("span", { className: "gt-count", textContent: entry.inWorld ? count : `${count} · ${L("Imports")}` }),
+  ]);
+  open.classList.toggle("current", entry.test === app.test);
+  open.addEventListener("click", () => app.openTest(entry));
+  return el("li", {}, [open]);
+}
+
+/** The tests of every module, for choosing another. */
+function testList(app) {
+  if (!app.tests) return [el("p", { className: "gt-none", textContent: L("Reading") })];
+  if (!app.tests.length) return [el("p", { className: "gt-none", textContent: L("NoTests") })];
+  return [...Map.groupBy(app.tests, entry => entry.module)].map(([module, group]) => el("section", {}, [
+    el("h4", { textContent: module ?? L("ThisWorld") }),
+    el("ul", {}, group.map(entry => testRow(app, entry))),
+  ]));
+}
+
+function checkList(app) {
   const { entries } = app;
-  const node = el("div", { className: "gt-list" }, app.scenes.map((scene, i) => el("section", {}, [
+  return app.scenes.map((scene, i) => el("section", {}, [
     el("h4", { textContent: `${i + 1} · ${scene.name}` }),
     el("ul", {}, entries.filter(e => e.scene === scene).map(e => entryRow(app, e))),
-  ])));
+  ]));
+}
+
+function list(app) {
+  const turn = button(app.browsing ? "ThisTest" : "OtherTests", () => app.browse(!app.browsing), { className: "gt-turn" });
+  const node = el("div", { className: "gt-list" }, [turn, ...(app.browsing ? testList(app) : checkList(app))]);
   node.classList.toggle("open", app.listOpen);
   return node;
 }
@@ -165,13 +195,21 @@ function foot(app) {
   ]);
 }
 
+const busyLine = app => (app.busy ? [el("div", { className: "gt-busy", textContent: L("Busy") })] : []);
+
+function browserBody(app) {
+  return el("div", { className: "gt-panel" }, [el("div", { className: "gt-main gt-browser" }, [
+    ...busyLine(app), el("p", { textContent: L("BrowseIntro") }), ...testList(app),
+  ])]);
+}
+
 function panelBody(app) {
+  if (!app.test) return browserBody(app);
   return el("div", { className: "gt-panel" }, [
     bar(app),
     list(app),
     el("div", { className: "gt-main" }, [
-      ...(app.busy ? [el("div", { className: "gt-busy", textContent: L("Busy") })] : []),
-      currentCard(app), foot(app),
+      ...busyLine(app), currentCard(app), foot(app),
     ]),
   ]);
 }
@@ -209,6 +247,11 @@ function panelClass() {
 
     listOpen = false;
 
+    // Whether the list shows every test instead of this one's checks, and the tests once they are read.
+    browsing = false;
+
+    tests = null;
+
     leaving = false;
 
     // The check's buttons that now offer their way back, by place.
@@ -220,7 +263,7 @@ function panelClass() {
     }
 
     get title() {
-      return this.test;
+      return this.test ?? L("Browser");
     }
 
     get scenes() {
@@ -278,6 +321,20 @@ function panelClass() {
       });
     }
 
+    /** Show the tests of every module, or go back to this test's checks. */
+    async browse(browsing = true) {
+      Object.assign(this, { browsing, listOpen: true, tests: null });
+      await this.render();
+      if (!browsing) return;
+      this.tests = await tests();
+      await this.render();
+    }
+
+    async openTest(entry) {
+      if (entry.test === this.test) return this.browse(false);
+      return this.working(() => viewTest(entry));
+    }
+
     async reset() {
       this.at = null;
       await this.working(async () => {
@@ -299,13 +356,16 @@ function panelClass() {
 
     async _renderFrame(options) {
       const frame = await super._renderFrame(options);
-      frame.querySelector('[data-action="close"]').remove();
+      if (this.test) frame.querySelector('[data-action="close"]').remove();
       return frame;
     }
 
     // Escape closes the active window: the panel folds to its title bar instead, so the checks can't be lost.
     async close(options = {}) {
-      if (this.leaving) return super.close(options);
+      if (this.leaving || !this.test) {
+        if (panel === this) panel = null;
+        return super.close(options);
+      }
       await this.minimize();
       return this;
     }
@@ -314,10 +374,12 @@ function panelClass() {
       const open = content.querySelector(".gt-report details")?.open;
       const PANES = [".gt-list", ".gt-main"];
       const scroll = PANES.map(pane => content.querySelector(pane)?.scrollTop ?? 0);
-      const same = content.querySelector(".gt-picked")?.textContent === result.querySelector(".gt-picked").textContent;
+      const at = node => `${this.browsing} ${node.querySelector(".gt-picked")?.textContent}`;
+      const same = this.shownAt === at(result);
+      this.shownAt = at(result);
       content.replaceChildren(result);
       if (open) result.querySelector(".gt-report details").open = true;
-      if (same) PANES.forEach((pane, i) => { result.querySelector(pane).scrollTop = scroll[i]; });
+      if (same) PANES.forEach((pane, i) => { if (result.querySelector(pane)) result.querySelector(pane).scrollTop = scroll[i]; });
     }
   };
   return GuidedTestPanel;
@@ -337,18 +399,19 @@ async function openPanel(test) {
   await panel.render({ force: true });
 }
 
-/** Carry on with the check that reloaded the page. Answers whether there was one. */
+/** Carry on where the page reloaded: with a check, or with a scene (index null). Answers whether there was one. */
 async function resume() {
   const saved = JSON.parse(sessionStorage.getItem(RESUME));
   if (!saved) return false;
   sessionStorage.removeItem(RESUME);
-  const entry = entriesOf(testScenes(game.scenes, saved.test)).find(e => e.key === saved.key && e.index === saved.index);
+  const entry = entriesOf(testScenes(game.scenes, saved.test)).find(e => e.key === saved.key && e.index === (saved.index ?? 0));
   if (!entry) {
     console.error(`${FLAG} | the check that reloaded the page is gone`, saved);
     return false;
   }
   await openPanel(saved.test);
-  await panel.show(entry);
+  if (saved.index === null) await viewScene(entry.scene);
+  else await panel.show(entry);
   return true;
 }
 
@@ -356,9 +419,10 @@ async function sync() {
   if (!game.user.isGM || await resume()) return;
   const test = testOf(canvas.scene);
   const kept = keptSettings();
-  if (kept && kept.test !== test) await restoreSettings();
+  // The reload would land on the active scene: this keeps the test that was chosen.
+  if (kept && kept.test !== test && await restoreSettings() && test) sessionStorage.setItem(RESUME, JSON.stringify({ test, key: checksOf(canvas.scene).key, index: null }));
   if (!test) {
-    if (panel) await closePanel();
+    if (panel?.test) await closePanel();
     return;
   }
   if (panel?.test === test) await panel.arrived();
@@ -366,7 +430,7 @@ async function sync() {
 }
 
 async function onSceneChange(scene) {
-  if (panel?.test !== testOf(scene)) return;
+  if (!panel?.test || panel.test !== testOf(scene)) return;
   if (panel.scenes.length) await panel.render();
   else await closePanel();
 }
@@ -383,8 +447,25 @@ export function willReload(position) {
 export const outline = () => entriesOf(testScenes(game.scenes, testOf(canvas.scene)))
   .map(({ label, scene, step }) => ({ label, scene: scene.name, title: step.title, hold: step.hold }));
 
-/** Open the panel whenever a GM views a guided test's scene. */
-export function install() {
+async function toFront() {
+  if (panel.minimized) await panel.maximize();
+  panel.bringToFront();
+}
+
+/** Open the list of every module's tests. */
+async function browse() {
+  if (!panel) await openPanel(null);
+  await toFront();
+  await panel.browse();
+}
+
+/** Open a test by an entry of `tests()`. A scene of it already in view stays. */
+async function openTest(entry) {
+  if (testOf(canvas.scene) !== entry.test) await viewTest(entry);
+  if (panel) await toFront();
+}
+
+function start() {
   Hooks.once("ready", () => {
     Hooks.on("canvasReady", sync);
     Hooks.on("updateScene", (scene, changes) => {
@@ -396,4 +477,25 @@ export function install() {
     // While a first scene is still loading, canvasReady does this.
     if (canvas.ready || !game.scenes.viewed) sync();
   });
+  return { browse, tests, openTest };
+}
+
+/** The settings window opens a menu by rendering its class. */
+const menuClass = () => class extends foundry.applications.api.ApplicationV2 {
+  async render() {
+    await running().browse();
+    return this;
+  }
+};
+
+/**
+ * Open the panel whenever a GM views a guided test's scene, and give `module`'s settings a button that lists every test.
+ * Call it as the module loads. With several copies in a world, the newest runs for all of them.
+ */
+export function install(module) {
+  offer(VERSION, start);
+  Hooks.once("init", () => game.settings.registerMenu(module, FLAG, {
+    name: "GUIDED_TEST.Browser", label: "GUIDED_TEST.OpenBrowser", hint: "GUIDED_TEST.BrowserHint", icon: "fa-solid fa-list-check",
+    type: menuClass(), restricted: true,
+  }));
 }
