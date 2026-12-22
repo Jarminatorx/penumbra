@@ -1,5 +1,5 @@
-import * as geo from "../../core/bounce-geometry.js";
-import { SIMPLE, REACH, areaCells, doorGlows, doorOpenness, litCells, nearness, planByCells, simpleAreas, simpleGrid, simpleLift, strengthCurve, withinMap } from "../../core/bounce-simple.js";
+import * as geo from "../../core/bounce/geometry.js";
+import { SIMPLE, REACH, areaCells, doorGlows, doorOpenness, litCells, nearness, planByCells, simpleAreas, simpleGrid, simpleLift, strengthCurve, withinMap } from "../../core/bounce/simple.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { errorOnce } from "../../core/report.js";
 import { HEIGHT_EPS, spanCover } from "../../core/span-cover.js";

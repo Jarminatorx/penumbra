@@ -21,12 +21,12 @@
  * - Import / Export: your presets as a JSON file.
  */
 
-import { errorOnce, reportError } from "../core/report.js";
-import { lightType } from "../host/lights.js";
-import { FLAGS } from "../core/flag-schema.js";
-import { clearFlag, flagField, flagPrefix, ownFlags, readFlag } from "../host/flags.js";
+import { errorOnce, reportError } from "../../core/report.js";
+import { lightType } from "../../host/lights.js";
+import { FLAGS } from "../../core/flag-schema.js";
+import { clearFlag, flagField, flagPrefix, ownFlags, readFlag } from "../../host/flags.js";
 import { exampleUuid } from "./macros.js";
-import { kit } from "./panel.js";
+import { kit } from "../panel.js";
 
 const DIR = "penumbra-presets";
 const FILE = "presets.json";

@@ -7,7 +7,7 @@ import { reportError } from "../../core/report.js";
 
 /**
  * The Penumbra – Soft Shadows section for a light or token sheet, as a
- * fieldset element in the compact Penumbra style (see light-config.js). Its
+ * fieldset element in the compact Penumbra style (see light-sheet/index.js). Its
  * fields are named after the flags, so the sheet saves them; edits preview
  * live while the sheet is open and are dropped on close.
  */
@@ -100,7 +100,7 @@ function injectTokenSheet(app, element) {
   }
 }
 
-/** The Token sheet's Light tab gets the section here; the Ambient Light sheet gets it from light-config.js. */
+/** The Token sheet's Light tab gets the section here; the Ambient Light sheet gets it from light-sheet/index.js. */
 export function installTokenSheet() {
   Hooks.on("renderTokenConfig", injectTokenSheet);
 }

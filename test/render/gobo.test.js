@@ -1,18 +1,18 @@
-// Gobos (scripts/light/gobo/, core/gobo-image.js, core/gobo-frame.js): settings, built-in images (seamless), placement, and the
+// Gobos (scripts/light/gobo/, core/gobo/image.js, core/gobo/frame.js): settings, built-in images (seamless), placement, and the
 // injected shader in WebGL (tiled: repeats; single: dark outside the image; its call reads the real vUvs).
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { launchGL, newPage } from "./browser.mjs";
 
 globalThis.canvas = { dimensions: { size: 100, sceneRect: { x: 0, y: 0, width: 2000, height: 1000 } } };
-const { placedFrame, omniStretch, fittedHalves, slideFrame, slideToFloor, FLAT_SQUARES, coreScale, lampBlur, lampBlurAt, GOBO_BULB_SHARE } = await import("../../scripts/core/gobo-frame.js");
-const { builtinPixels, preparePixels, blurFraction } = await import("../../scripts/core/gobo-image.js");
+const { placedFrame, omniStretch, fittedHalves, slideFrame, slideToFloor, FLAT_SQUARES, coreScale, lampBlur, lampBlurAt, GOBO_BULB_SHARE } = await import("../../scripts/core/gobo/frame.js");
+const { builtinPixels, preparePixels, blurFraction } = await import("../../scripts/core/gobo/image.js");
 const { goboConfig, scaleOf, tileFor } = await import("../../scripts/light/gobo/config.js");
 const { motionAt } = await import("../../scripts/light/gobo/motion.js");
 const { directionalGoboFrame, zoomFrame, coreRadius } = await import("../../scripts/light/gobo/values.js");
 await import("../../scripts/light/gobo/glsl.js");
 const { projMap } = await import("../../scripts/core/frame-map.js");
 await import("../../scripts/light/projection.js");
-const { MASK_PATCH } = await import("../../scripts/core/mask-glsl.js");
+const { MASK_PATCH } = await import("../../scripts/core/soft-shadows/mask-glsl.js");
 const { patchSource, registerPatch } = await import("../../scripts/host/shader-patch.js");
 registerPatch({ ...MASK_PATCH, uniforms: () => ({}) });
 const injectMask = src => patchSource(src, ["mask"]);

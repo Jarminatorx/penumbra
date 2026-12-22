@@ -1,4 +1,4 @@
-import { SEE_GROW, SIMPLE_FRAG, SIMPLE_SEE_FRAG, SIMPLE_VERT, easeLifts, simpleBuffers } from "../../core/bounce-mesh.js";
+import { SEE_GROW, SIMPLE_FRAG, SIMPLE_SEE_FRAG, SIMPLE_VERT, easeLifts, simpleBuffers } from "../../core/bounce/mesh.js";
 import { MODULE_ID } from "../../core/ids.js";
 import { lightBlend } from "../../host/brightness.js";
 import { makeCompanion, placeCompanion } from "../../host/companion.js";

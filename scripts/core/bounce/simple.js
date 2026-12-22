@@ -19,8 +19,8 @@
  * Pure geometry here (tested in node); bounce-mesh.js holds the triangles and shaders, effects/bounce/ finds the lights and draws.
  */
 
-import * as geo from "./bounce-geometry.js";
-import { circle } from "./polygon.js";
+import * as geo from "./geometry.js";
+import { circle } from "../polygon.js";
 
 export const SIMPLE = {
   gain: 0.5,        // lift at Strength 1, Brightness 0.5, an area fully lit

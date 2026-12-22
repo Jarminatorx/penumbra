@@ -1,6 +1,6 @@
 import { FLAGS, normalAltitude } from "../../core/flag-schema.js";
-import { EDGE_BAND, FLAT_SQUARES, fittedHalves, lampBlur, omniStretch, placedFrame } from "../../core/gobo-frame.js";
-import { blurFraction } from "../../core/gobo-image.js";
+import { EDGE_BAND, FLAT_SQUARES, fittedHalves, lampBlur, omniStretch, placedFrame } from "../../core/gobo/frame.js";
+import { blurFraction } from "../../core/gobo/image.js";
 import { gridSize, pxPerUnit } from "../../host/canvas.js";
 import { readFlag } from "../../host/flags.js";
 import { typeInForce } from "../../host/lights.js";

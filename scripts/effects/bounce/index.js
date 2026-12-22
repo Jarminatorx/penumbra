@@ -3,7 +3,7 @@
  * of that area is lifted a little.
  *
  * For each light with Bounce on, on the level being viewed (the maths is in
- * core/bounce-simple.js):
+ * core/bounce/simple.js):
  * - where it lands: a directional light's parallel lit area, with lower walls
  *   (their heights are Wall Profile's, its Default Wall Height included) each
  *   casting a band height ÷ tan(altitude) long; other lights' own lit area;
@@ -19,7 +19,7 @@
  * Settings: bounce.enabled (world master toggle, on by default); it logs with the module's debug setting.
  */
 
-import { DEFAULT_SPREAD } from "../../core/bounce-simple.js";
+import { DEFAULT_SPREAD } from "../../core/bounce/simple.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { MODULE_ID } from "../../core/ids.js";
 import { defineFeature, isRunning } from "../../host/feature.js";

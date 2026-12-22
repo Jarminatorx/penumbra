@@ -54,7 +54,7 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
   "closeAmbientLightConfig": [
     "effects/soft-shadows/index.js",
     "effects/volumes/index.js",
-    "ui/light-config.js",
+    "ui/light-sheet/index.js",
   ],
   "closeSceneConfig": [
     "ui/scene-config.js",
@@ -62,7 +62,7 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
   "closeSettingsConfig": [
     "effects/soft-shadows/index.js",
     "host/settings.js",
-    "ui/light-config.js",
+    "ui/light-sheet/index.js",
   ],
   "closeTokenConfig": [
     "effects/soft-shadows/index.js",
@@ -71,8 +71,8 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
     "effects/soft-shadows/index.js",
   ],
   "getSceneControlButtons": [
-    "ui/scene-controls.js",
-    "ui/scene-controls.js",
+    "ui/canvas/scene-controls.js",
+    "ui/canvas/scene-controls.js",
   ],
   "lightingRefresh": [
     "effects/soft-shadows/index.js",
@@ -121,7 +121,7 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
   ],
   "renderAmbientLightConfig": [
     "ui/sections/volumes.js",
-    "ui/light-config.js",
+    "ui/light-sheet/index.js",
   ],
   "renderSceneConfig": [
     "ui/scene-config.js",
@@ -129,8 +129,8 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
   "renderSettingsConfig": [
     "effects/soft-shadows/index.js",
     "host/settings.js",
-    "ui/perf-panel.js",
-    "ui/light-config.js",
+    "ui/settings/perf-panel.js",
+    "ui/light-sheet/index.js",
   ],
   "renderTokenConfig": [
     "ui/sections/soft-shadows.js",
@@ -172,7 +172,7 @@ exports[`settings and hooks > the handlers on each wrapped method, outermost fir
     "effects/bounce/rules.js < effects/bounce/index.js",
   ],
   "foundry.canvas.layers.LightingLayer.prototype.getSnappedPoint": [
-    "ui/light-snap.js < ui/light-config.js",
+    "ui/canvas/snap.js < ui/light-sheet/index.js",
   ],
   "foundry.canvas.placeables.AmbientLight.prototype._getLightSourceData": [
     "light/types/base.js < light/types/spot/index.js",
@@ -188,10 +188,10 @@ exports[`settings and hooks > the handlers on each wrapped method, outermost fir
     "light/dark-targets.js",
   ],
   "foundry.canvas.placeables.AmbientLight.prototype._onDragLeftDrop": [
-    "ui/light-snap.js < ui/light-config.js",
+    "ui/canvas/snap.js < ui/light-sheet/index.js",
   ],
   "foundry.canvas.placeables.AmbientLight.prototype._onDragLeftMove": [
-    "ui/light-snap.js < ui/light-config.js",
+    "ui/canvas/snap.js < ui/light-sheet/index.js",
   ],
   "foundry.canvas.placeables.AmbientLight.prototype._refreshField": [
     "effects/soft-shadows/overlays.js < effects/soft-shadows/index.js",

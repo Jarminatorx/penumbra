@@ -13,7 +13,7 @@
  * so doors, thresholds, wall heights and other modules agree with Foundry.
  * Finite shadows: with Wall Profile tops, a wall below the light's bulb casts a
  * shadow only as long as its height allows (d·h / (H − h)); see lightHeights
- * (host/heights.js), lightEdges (walls.js) and segmentOcclusion (core/soft-geometry.js).
+ * (host/heights.js), lightEdges (walls.js) and segmentOcclusion (core/soft-shadows/geometry.js).
  *
  * The mask is drawn in one pass from data shared by lights that see the same walls:
  * - one fan per wall from the light's centre; its fragment shader works out
@@ -21,7 +21,7 @@
  * - fills for closed rooms the light is outside of (fully dark).
  * Wall data is cached by content. A light moving among the same walls changes
  * only uniforms and redraws its mask: no CPU geometry, no shadow sweeps.
- * The maths is core/soft-geometry.js and core/wall-graph.js, the shaders core/mask-glsl.js (pure, Node/Chromium-tested).
+ * The maths is core/soft-shadows/geometry.js and core/soft-shadows/wall-graph.js, the shaders core/soft-shadows/mask-glsl.js (pure, Node/Chromium-tested).
  *
  * Shapes: source.shape becomes the light's full circle (drawn and seen
  * everywhere in range; the mask does the shadowing);

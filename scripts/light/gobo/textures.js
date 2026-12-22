@@ -1,4 +1,4 @@
-import { BUILTIN_GOBOS, blurFraction, builtinPixels, builtinSize, meanColour, preparePixels } from "../../core/gobo-image.js";
+import { BUILTIN_GOBOS, blurFraction, builtinPixels, builtinSize, meanColour, preparePixels } from "../../core/gobo/image.js";
 import { errorOnce, reportError } from "../../core/report.js";
 import { goboConfig } from "./config.js";
 

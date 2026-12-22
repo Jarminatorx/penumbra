@@ -43,7 +43,7 @@
  *
  * Shader side: glsl.js (the gobo patch). config.js reads the settings, textures.js prepares the image,
  * values.js picks the texture and the map, motion.js moves it. The image and frame maths are
- * core/gobo-image.js and core/gobo-frame.js.
+ * core/gobo/image.js and core/gobo/frame.js.
  */
 import { FLAGS } from "../../core/flag-schema.js";
 import { errorOnce } from "../../core/report.js";

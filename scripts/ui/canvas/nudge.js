@@ -1,11 +1,11 @@
-import { FLAGS, normalAltitude } from "../core/flag-schema.js";
-import * as keys from "../core/light-keys.js";
-import { errorOnce, reportError } from "../core/report.js";
-import { gridSize } from "../host/canvas.js";
-import { flagField, readFlag } from "../host/flags.js";
-import * as directional from "../light/types/directional/index.js";
-import { snapMode } from "./light-snap.js";
-import { effectiveType } from "./light-type.js";
+import { FLAGS, normalAltitude } from "../../core/flag-schema.js";
+import * as keys from "../../core/light-keys.js";
+import { errorOnce, reportError } from "../../core/report.js";
+import { gridSize } from "../../host/canvas.js";
+import { flagField, readFlag } from "../../host/flags.js";
+import * as directional from "../../light/types/directional/index.js";
+import { snapMode } from "./snap.js";
+import { effectiveType } from "../light-sheet/type.js";
 
 let mover = null;
 /** The key mover for the Lighting layer (light-keys.js), made on first use. */

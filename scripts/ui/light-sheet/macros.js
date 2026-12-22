@@ -10,11 +10,11 @@
  * - API: api.macros.run(light), api.macros.installExamples().
  */
 
-import { MODULE_ID } from "../core/ids.js";
-import { FLAGS } from "../core/flag-schema.js";
-import { clearFlag, flagField, flagSource, readFlag } from "../host/flags.js";
-import { kit } from "./panel.js";
-import { reportError } from "../core/report.js";
+import { MODULE_ID } from "../../core/ids.js";
+import { FLAGS } from "../../core/flag-schema.js";
+import { clearFlag, flagField, flagSource, readFlag } from "../../host/flags.js";
+import { kit } from "../panel.js";
+import { reportError } from "../../core/report.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.Macros.${k}`);
 const F = (k, d) => game.i18n.format(`PENUMBRA.Macros.${k}`, d);

@@ -35,7 +35,7 @@
  * shadow (segmentOcclusion).
  */
 
-import { cross, pointInPolygon, segDistance } from "./polygon.js";
+import { cross, pointInPolygon, segDistance } from "../polygon.js";
 
 export const MIN_TEXEL = 0.25;
 

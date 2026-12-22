@@ -1,7 +1,7 @@
-import { MODULE_ID } from "../core/ids.js";
-import { reportError } from "../core/report.js";
-import { watchSnapSetting } from "./light-snap.js";
-import { kit } from "./panel.js";
+import { MODULE_ID } from "../../core/ids.js";
+import { reportError } from "../../core/report.js";
+import { watchSnapSetting } from "../canvas/snap.js";
+import { kit } from "../panel.js";
 
 const { makeCollapsible } = kit;
 

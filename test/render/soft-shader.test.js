@@ -1,8 +1,8 @@
 import { createRequire } from "node:module";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { buildBuffers, buildHullBuffers, FILL_FRAG, FILL_VERT, MASK_PATCH, MAX_CONTAINING, WEDGE_FRAG, WEDGE_VERT, WEDGE_VERT_HULL } from "../../scripts/core/mask-glsl.js";
-import { maskVisibility } from "../../scripts/core/soft-geometry.js";
-import { buildWallGraph, locateLight } from "../../scripts/core/wall-graph.js";
+import { buildBuffers, buildHullBuffers, FILL_FRAG, FILL_VERT, MASK_PATCH, MAX_CONTAINING, WEDGE_FRAG, WEDGE_VERT, WEDGE_VERT_HULL } from "../../scripts/core/soft-shadows/mask-glsl.js";
+import { maskVisibility } from "../../scripts/core/soft-shadows/geometry.js";
+import { buildWallGraph, locateLight } from "../../scripts/core/soft-shadows/wall-graph.js";
 import { patchSource, registerPatch } from "../../scripts/host/shader-patch.js";
 registerPatch({ ...MASK_PATCH, uniforms: () => ({}) });
 const injectMask = src => patchSource(src, ["mask"]);

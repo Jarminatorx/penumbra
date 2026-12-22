@@ -20,15 +20,15 @@
  * so the sheet's live writing, Preview and red marks work as for typing.
  */
 
-import { MODULE_ID } from "../core/ids.js";
-import { lightType, typeInForce } from "../host/lights.js";
+import { MODULE_ID } from "../../core/ids.js";
+import { lightType, typeInForce } from "../../host/lights.js";
 import * as presets from "./presets.js";
-import * as bounce from "../effects/bounce/index.js";
-import { FLAGS } from "../core/flag-schema.js";
-import { flagField, flagPrefix, readFlag } from "../host/flags.js";
-import { kit } from "./panel.js";
-import { FX_DEFAULTS } from "../../node_modules/panel-kit/fx.js";
-import { saveWorldLook, worldLook } from "../effects/volumes/config.js";
+import * as bounce from "../../effects/bounce/index.js";
+import { FLAGS } from "../../core/flag-schema.js";
+import { flagField, flagPrefix, readFlag } from "../../host/flags.js";
+import { kit } from "../panel.js";
+import { FX_DEFAULTS } from "../../../node_modules/panel-kit/fx.js";
+import { saveWorldLook, worldLook } from "../../effects/volumes/config.js";
 import { blank, fieldValue, getPath, liveFields, same } from "./form-values.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.FieldMenu.${k}`);

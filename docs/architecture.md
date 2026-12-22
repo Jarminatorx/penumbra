@@ -75,11 +75,11 @@ The layout is shared with Slow Doors and Wall Profile (decided 2026-12-20, under
 
 | Layer | Contents | Globals permitted |
 |---|---|---|
-| `core/` | The five `*-geometry.js` files, `bounce-simple` and `bounce-mesh`, `light-keys`, colour and brightness maths, `spanCover`, the flag schema (defaults and normalisers for every key), GLSL source and shared snippets, `report` | none |
+| `core/` | `bounce/`, `gobo/` and `soft-shadows/` (each feature's maths), the spot, directional and volume geometry files, `polygon`, `frame-map`, `light-keys`, colour and brightness maths, `spanCover`, the flag schema (defaults and normalisers for every key), GLSL source and shared snippets, `report` | none |
 | `host/` | The services listed below | `game`, `canvas`, `CONFIG`, `foundry`, `Hooks`, `PIXI` |
 | `light/` | `types/` (point and elevated, spot, directional, and their shared base), `control-icon` (what replaces Foundry's `controlIcon` for a spotlight or directional light), `projection`, `gobo/` (settings, textures, the shader patch, motion, uniform values), `motion`, `follow`, `live`, the descriptor | as `host/` |
 | `effects/` | `soft-shadows/`, `bounce/`, `volumes/`, `exposure` | as `host/` |
-| `ui/` | `light-config` with its session, layout, type, snap, nudge and settings-window files, `scene-config`, `field-menu`, `presets`, `macros`, `gobo-preview`, one sheet section per feature | as `host/`, plus `document` and the panel kit |
+| `ui/` | `light-sheet/` (the Ambient Light sheet: its feature, live session, layout, type buttons, field menu, presets, macros, Gobo preview), `canvas/` (snapping, Q / E, keybindings, the Lighting tools), `settings/` (the settings window, the performance panel), `sections/` (one sheet section per feature), `scene-config`, `live-colors`, `panel` | as `host/`, plus `document` and the panel kit |
 
 ### Host services
 
@@ -112,8 +112,8 @@ The shadow mask is a real product that the light layer, Bounce, Volumetrics and 
 
 The service answers in two forms, both from the data the mask is drawn from:
 
-- `maskOf(source)` hands out the texture (`{ texture, rect, darkness }`) as the light's own layers read it. A shader decodes a texel with `MASK_DECODE_GLSL` (`core/mask-glsl.js`). Volumetrics shades a lamp's and a directional light's air by it.
-- `litTest(source)` returns `(x, y[, z]) → 0 to 1`, the share of the bulb a point sees, or null for a light with no mask. It runs on the CPU from `litShare` (`core/soft-geometry.js`), over the wall graphs and the light's place in them that `updateMask` keeps as `maskParts`. On the floor it equals `maskVisibility`, the mask's CPU reference. Bounce takes a lamp's lit cells from it, and Soft Shadows' own rules take a light's short-wall shadows from it.
+- `maskOf(source)` hands out the texture (`{ texture, rect, darkness }`) as the light's own layers read it. A shader decodes a texel with `MASK_DECODE_GLSL` (`core/soft-shadows/mask-glsl.js`). Volumetrics shades a lamp's and a directional light's air by it.
+- `litTest(source)` returns `(x, y[, z]) → 0 to 1`, the share of the bulb a point sees, or null for a light with no mask. It runs on the CPU from `litShare` (`core/soft-shadows/geometry.js`), over the wall graphs and the light's place in them that `updateMask` keeps as `maskParts`. On the floor it equals `maskVisibility`, the mask's CPU reference. Bounce takes a lamp's lit cells from it, and Soft Shadows' own rules take a light's short-wall shadows from it.
 
 `onMaskDrawn(listener)` calls `listener(source)` after each draw of a mask and returns a function that ends the subscription. No effect outside Soft Shadows uses it yet; inside, `mask.js` raises `updated`, `drawn` and `released`, and `index.js` subscribes the debug sprite and the soft vision mesh to them.
 
@@ -270,30 +270,30 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 | `light/types/spot/index.js` | 1,124 | 4.61 |
 | `effects/soft-shadows/mask.js` | 433 | 4.81 |
 | `effects/soft-shadows/vision.js` | 329 | 5.28 |
-| `core/bounce-simple.js` | 462 | 5.35 |
+| `core/bounce/simple.js` | 462 | 5.35 |
 | `light/follow.js` | 321 | 5.54 |
-| `ui/gobo-preview.js` | 450 | 5.68 |
-| `core/soft-geometry.js` | 486 | 6.08 |
-| `core/gobo-image.js` | 249 | 6.76 |
-| `core/wall-graph.js` | 215 | 7.02 |
-| `core/mask-glsl.js` | 437 | 7.03 |
-| `core/gobo-frame.js` | 98 | 7.55 |
+| `ui/light-sheet/gobo-preview.js` | 450 | 5.68 |
+| `core/soft-shadows/geometry.js` | 486 | 6.08 |
+| `core/gobo/image.js` | 249 | 6.76 |
+| `core/soft-shadows/wall-graph.js` | 215 | 7.02 |
+| `core/soft-shadows/mask-glsl.js` | 437 | 7.03 |
+| `core/gobo/frame.js` | 98 | 7.55 |
 | `light/gobo/textures.js` | 195 | 7.80 |
 | `light/gobo/values.js` | 144 | 7.82 |
 | `light/gobo/motion.js` | 135 | 8.41 |
 | `light/gobo/config.js` | 80 | 8.50 |
-| `ui/sheet-layout.js` | 373 | 5.01 |
-| `ui/sheet-session.js` | 279 | 7.29 |
-| `ui/light-snap.js` | 101 | 7.90 |
-| `ui/light-config.js` | 238 | 8.08 |
-| `ui/settings-window.js` | 135 | 8.18 |
-| `ui/form-values.js` | 39 | 8.67 |
+| `ui/light-sheet/layout.js` | 373 | 5.01 |
+| `ui/light-sheet/session.js` | 279 | 7.29 |
+| `ui/canvas/snap.js` | 101 | 7.90 |
+| `ui/light-sheet/index.js` | 238 | 8.08 |
+| `ui/settings/window.js` | 135 | 8.18 |
+| `ui/light-sheet/form-values.js` | 39 | 8.67 |
 | `core/volume-geometry.js` | 445 | 6.00 |
 | `effects/soft-shadows/overlays.js` | 296 | 6.13 |
 | `light/types/directional/index.js` | 723 | 6.32 |
 | `effects/bounce/draw.js` | 154 | 6.53 |
 | `effects/soft-shadows/walls.js` | 328 | 6.88 |
-| `ui/presets.js` | 386 | 6.91 |
+| `ui/light-sheet/presets.js` | 386 | 6.91 |
 | `effects/soft-shadows/diagnose.js` | 125 | 6.93 |
 | `light/control-icon.js` | 392 | 6.93 |
 | `core/directional-geometry.js` | 169 | 6.99 |
@@ -308,19 +308,19 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 | `effects/volumes/tokens.js` | 84 | 8.15 |
 | `effects/volumes/diagnose.js` | 114 | 8.48 |
 | `effects/volumes/order.js` | 96 | 8.83 |
-| `ui/field-menu.js` | 194 | 7.39 |
+| `ui/light-sheet/field-menu.js` | 194 | 7.39 |
 | `effects/bounce/emitters.js` | 155 | 7.50 |
 | `ui/sections/volumes.js` | 264 | 7.56 |
 | `effects/soft-shadows/index.js` | 345 | 7.84 |
 | `effects/bounce/plan.js` | 148 | 7.88 |
-| `core/bounce-geometry.js` | 209 | 8.24 |
+| `core/bounce/geometry.js` | 209 | 8.24 |
 | `core/spot-geometry.js` | 199 | 8.28 |
 | `effects/bounce/index.js` | 200 | 8.28 |
 | `host/brightness.js` | 91 | 8.28 |
 | `effects/soft-shadows/mask-shader.js` | 101 | 8.36 |
 | `host/heights.js` | 99 | 8.36 |
 | `host/companion.js` | 55 | 8.41 |
-| `core/bounce-mesh.js` | 227 | 8.47 |
+| `core/bounce/mesh.js` | 227 | 8.47 |
 | `host/lights.js` | 166 | 8.48 |
 | `ui/sections/gobo.js` | 125 | 8.57 |
 | `effects/bounce/rules.js` | 40 | 8.67 |
@@ -329,19 +329,19 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 | `light/projection.js` | 91 | 9.68 |
 | `ui/scene-config.js` | 89 | 8.81 |
 | `effects/bounce/areas.js` | 88 | 8.83 |
-| `ui/macros.js` | 222 | 8.89 |
+| `ui/light-sheet/macros.js` | 222 | 8.89 |
 | `ui/sections/soft-shadows.js` | 106 | 8.90 |
 
 ### Stages
 
 **Stage 1: shared helpers.** Done on 2026-12-22, items 1 to 7. The table under "Shared helpers" gives each helper's home and what it replaced. "Kind" became "type", the word the sheet uses: the function is `lightType`, and a local that holds its answer takes a qualified name (`sheetType`, `iconType`, `flagged`), never a bare `type`, which Foundry and PIXI use for animations, edges and textures. A preset keeps `kind` as its stored field in `presets.json`, as the flag layout keeps its names.
 
-**Stage 2: the four red files.** Each split keeps `index.js` as the feature and its install order.
+**Stage 2: the four red files.** Each split keeps `index.js` as the feature and its install order. The parts of a split go in one folder named for the subject; `ui/` and `core/` are grouped the same way.
 
 8. Done: `effects/volumes/` is fourteen files, listed in Part 2. One record holds what an open sheet says of a light, in place of four maps; the beam maths a token is tested against is in `core/volume-geometry.js`; the world look has one reader and one writer in `config.js`.
-9. Done: `ui/light-config.js` keeps `onRender`, `init` and the feature. Beside it: `form-values.js` (reading a form's fields and paths, which the field menu shares), `sheet-session.js` (live editing, Preview, core's preview replaced), `sheet-layout.js` (what goes where on the sheet), `light-type.js`, `light-snap.js`, `light-nudge.js` and `settings-window.js`. `tab-nav.js` has `animationTab` and `ensureTab`, which the Volumetrics and Gobo tabs both use.
-10. Done: `light/gobo/` has `config.js` (the settings as read), `textures.js` (images loaded, prepared and freed), `glsl.js` (the gobo patch and its uniform writer, from `projection.js`), `motion.js` (clocks and the per-frame move), `values.js` (a light's uniform values and frames) and `index.js` (the feature, point lights' wraps). The image maths is `core/gobo-image.js` and the frame maths `core/gobo-frame.js`, both pure. `light/projection.js` keeps the projection patch.
-11. Done: `core/soft-geometry.js` keeps the mask's maths on the CPU (texel sizing, `segmentOcclusion`, `maskVisibility`, `litShare`). `core/wall-graph.js` builds the graph and finds a light in it. `core/mask-glsl.js` holds the shaders and the vertex buffers they read.
+9. Done: `ui/light-sheet/index.js` keeps `onRender`, `init` and the feature. Beside it in `ui/light-sheet/`: `form-values.js` (reading a form's fields and paths, which the field menu shares), `session.js` (live editing, Preview, core's preview replaced), `layout.js` (what goes where on the sheet), `type.js`, and `tab-nav.js` with `animationTab` and `ensureTab`, which the Volumetrics and Gobo tabs both use. Snapping and Q / E are `ui/canvas/snap.js` and `nudge.js`; the settings window is `ui/settings/window.js`.
+10. Done: `light/gobo/` has `config.js` (the settings as read), `textures.js` (images loaded, prepared and freed), `glsl.js` (the gobo patch and its uniform writer, from `projection.js`), `motion.js` (clocks and the per-frame move), `values.js` (a light's uniform values and frames) and `index.js` (the feature, point lights' wraps). The image maths is `core/gobo/image.js` and the frame maths `core/gobo/frame.js`, both pure. `light/projection.js` keeps the projection patch.
+11. Done: `core/soft-shadows/geometry.js` keeps the mask's maths on the CPU (texel sizing, `segmentOcclusion`, `maskVisibility`, `litShare`). `core/soft-shadows/wall-graph.js` builds the graph and finds a light in it. `core/soft-shadows/mask-glsl.js` holds the shaders and the vertex buffers they read.
 
 **Stage 3: the light types.**
 
@@ -357,7 +357,7 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 
 **Stage 5: long functions.**
 
-18. Whatever is still yellow or red after the splits: `updateMask`, `diagnose` in Soft Shadows (cyclomatic complexity 62), `rebuildSimple`, `effects/soft-shadows/mask.js`, `effects/soft-shadows/vision.js`, `core/bounce-simple.js`.
+18. Whatever is still yellow or red after the splits: `updateMask`, `diagnose` in Soft Shadows (cyclomatic complexity 62), `rebuildSimple`, `effects/soft-shadows/mask.js`, `effects/soft-shadows/vision.js`, `core/bounce/simple.js`.
 
 **Rulings.** Follow-up items 30 to 36 change behaviour or delete something another module might use. Each has a recommendation, and the pass goes on by it unless Mark says otherwise. Items 30 and 31 each need a render check and a look in Foundry before they land.
 
@@ -367,7 +367,7 @@ Each is written once and adopted at every site.
 
 | Helper | Home | Replaces |
 |---|---|---|
-| `pointInPolygon`, `convexHull`, `segDistance`, `circle`, `polygonArea`, Clipper paths (`toPath`, `fromPath`, `offset`) | `core/polygon.js` | Two to five copies each across `core/soft-geometry.js`, `core/bounce-geometry.js`, `core/volume-geometry.js`, `core/spot-geometry.js`, `effects/volumes/index.js`, `light/control-icon.js`, `effects/soft-shadows/detection.js` and `vision.js`, `light/hard-cut.js`, Directional. `segDistance` keeps `core/soft-geometry.js`'s epsilon, which mirrors the GLSL. |
+| `pointInPolygon`, `convexHull`, `segDistance`, `circle`, `polygonArea`, Clipper paths (`toPath`, `fromPath`, `offset`) | `core/polygon.js` | Two to five copies each across `core/soft-shadows/geometry.js`, `core/bounce/geometry.js`, `core/volume-geometry.js`, `core/spot-geometry.js`, `effects/volumes/index.js`, `light/control-icon.js`, `effects/soft-shadows/detection.js` and `vision.js`, `light/hard-cut.js`, Directional. `segDistance` keeps `core/soft-shadows/geometry.js`'s epsilon, which mirrors the GLSL. |
 | `lightSources()` | `host/lights.js` | `canvas?.effects?.lightSources?.values?.() ?? []` at 17 sites in 11 files |
 | `layerShaders(source)` | `host/shader-patch.js` | The walk over a source's layer shaders, written nine times |
 | `gridSize()` | `host/canvas.js` | `dimensions?.size ?? 100` at 18 sites, and `pxPerUnit` rebuilt by hand at three |

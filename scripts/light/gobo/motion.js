@@ -1,5 +1,5 @@
 import { projMap } from "../../core/frame-map.js";
-import { UNIT, coreZoom } from "../../core/gobo-frame.js";
+import { UNIT, coreZoom } from "../../core/gobo/frame.js";
 import { gridSize } from "../../host/canvas.js";
 import { layerShaders } from "../../host/shader-patch.js";
 import * as fx from "../../../node_modules/panel-kit/fx.js";

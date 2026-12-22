@@ -1,4 +1,4 @@
-import { cross, pointInPolygon } from "./polygon.js";
+import { cross, pointInPolygon } from "../polygon.js";
 
 /**
  * Segments cut where they cross each other or one ends on another's middle (0.50.31), so the wall graph finds the

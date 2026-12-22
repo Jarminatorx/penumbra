@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { SIMPLE_VERT } from "../../scripts/core/bounce-mesh.js";
+import { SIMPLE_VERT } from "../../scripts/core/bounce/mesh.js";
 import { VERTEX } from "../../scripts/effects/volumes/shader.js";
 
 const vision = await import("../../scripts/effects/soft-shadows/vision.js?expose=SOFT_VISION_VERT,REVEAL_VERT");

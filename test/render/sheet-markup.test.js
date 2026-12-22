@@ -21,19 +21,19 @@ beforeAll(async () => {
       const vol = await at("effects/volumes/index.js");
       const bnc = await at("effects/bounce/index.js");
       const follow = await at("light/follow.js");
-      const lc = await at("ui/light-config.js");
+      const lc = await at("ui/light-sheet/index.js");
       const { kit } = await at("ui/panel.js");
       const sc = await at("ui/scene-config.js");
       const features = { softShadows: soft, spot, directional: dir, volumes: vol, bounce: bnc };
       const { host } = await at("host/index.js");
       general.feature.registerSettings();
-      (await at("ui/light-settings.js")).feature.registerSettings();
+      (await at("ui/canvas/keys.js")).feature.registerSettings();
       for (const f of Object.values(features)) f.feature.registerSettings();
       for (const [name, f] of Object.entries(features)) {
         f.feature.init(host);
         if (name === "softShadows") (await at("effects/exposure.js")).feature.init(host);
       }
-      for (const part of [follow, lc, sc, await at("ui/scene-controls.js")]) part.feature.init(host);
+      for (const part of [follow, lc, sc, await at("ui/canvas/scene-controls.js")]) part.feature.init(host);
 
       const tick = () => new Promise(done => setTimeout(done, 0));
       // The kit draws the preview card's stage on a frame of its own, sized by the layout.

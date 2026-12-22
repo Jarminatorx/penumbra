@@ -1,7 +1,7 @@
-import { defineFeature, isRunning } from "../host/feature.js";
-import * as spot from "../light/types/spot/index.js";
-import * as directional from "../light/types/directional/index.js";
-import { reportError } from "../core/report.js";
+import { defineFeature, isRunning } from "../../host/feature.js";
+import * as spot from "../../light/types/spot/index.js";
+import * as directional from "../../light/types/directional/index.js";
+import { reportError } from "../../core/report.js";
 
 function addSpotTool(controls) {
   if (!game.user.isGM || !controls?.lighting?.tools) return;

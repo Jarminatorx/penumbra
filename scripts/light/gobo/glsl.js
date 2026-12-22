@@ -132,7 +132,7 @@ vec3 pnGoboColour(vec2 g) {
 // The image at g, d (0-1) of the light's radius from it.
 vec3 pnGoboTap(vec2 g, vec2 gd, float d) {
 #ifdef PN_GOBO_BULB
-  // 0.53.0: sharp out to the core, then blurred by the bulb towards the light's edge (core/gobo-frame.js lampBlurAt).
+  // 0.53.0: sharp out to the core, then blurred by the bulb towards the light's edge (core/gobo/frame.js lampBlurAt).
   if (pnGoboBulb.x > 0.0 && pnGoboBulb.y < 1.0) {
     float t = clamp((d - pnGoboBulb.y) / max(1.0 - pnGoboBulb.y, 1e-4), 0.0, 1.0);
     if (t > 0.0) return pnGoboReadBlur(pnGobo, g, gd, min(0.5, pnGoboBulb.x * t));

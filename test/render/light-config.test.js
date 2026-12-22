@@ -1,4 +1,4 @@
-// The compact Ambient Light panel (scripts/ui/light-config.js) in headless Chromium, with the module's real CSS, against a
+// The compact Ambient Light panel (scripts/ui/light-sheet/index.js) in headless Chromium, with the module's real CSS, against a
 // v14-style AmbientLightConfig (ApplicationV2: the app element is the form; tab parts with data-group / data-tab; a nav
 // of tab links; a footer part). It can't prove v14's markup is exactly this; the code only relies on the generic parts
 // (nav [data-tab] links, .tab[data-tab] parts, .form-group rows, field names).
@@ -17,11 +17,11 @@ beforeAll(async () => {
       const soft = await pageImport("http://t/scripts/effects/soft-shadows/index.js");
       const spot = await pageImport("http://t/scripts/light/types/spot/index.js");
       const dir = await pageImport("http://t/scripts/light/types/directional/index.js");
-      const lc = await pageImport("http://t/scripts/ui/light-config.js");
+      const lc = await pageImport("http://t/scripts/ui/light-sheet/index.js");
       await pageImport("http://t/scripts/effects/volumes/index.js");
       const bnc = await pageImport("http://t/scripts/effects/bounce/index.js");
       const { host } = await pageImport("http://t/scripts/host/index.js");
-      const lightSettings = await pageImport("http://t/scripts/ui/light-settings.js");
+      const lightSettings = await pageImport("http://t/scripts/ui/canvas/keys.js");
       const exposure = await pageImport("http://t/scripts/effects/exposure.js");
       for (const m of [lightSettings, soft, spot, dir, bnc]) m.feature.registerSettings();
       for (const m of [soft, exposure, spot, dir, bnc, lc]) m.feature.init(host);
@@ -416,7 +416,7 @@ beforeAll(async () => {
 
       /* 5b. 0.50.25: the Gobo tab's preview card (kit.preview): drawn where the light lands; a drag sets Offset. */
       {
-        const gp = await pageImport("http://t/scripts/ui/gobo-preview.js");
+        const gp = await pageImport("http://t/scripts/ui/light-sheet/gobo-preview.js");
         const gdoc = mkDoc("G1", { penumbra: { gobo: { image: "grid", projection: "flat", scale: 4 } } });
         gdoc.object = { lightSource: { radius: 300, data: { x: 1000, y: 1000, elevation: 10 } } };
         const gapp = mkApp(gdoc, 0);
@@ -581,7 +581,7 @@ beforeAll(async () => {
         for (let i = 0; i < 5; i++) await tick();
         out.presets.applied = { dim: pdoc.config.dim, bright: pdoc.config.bright, anim: pdoc.config.animation?.type, color: pdoc.config.color, vol: pdoc.flags.penumbra?.volumes?.enabled, motes: pdoc.flags.penumbra?.volumes?.motes?.brightness, preset: pdoc.flags.penumbra?.preset, size: pdoc.flags.penumbra?.shadows?.bulb };
         // Save as (your preset), in the Data folder.
-        const p = await pageImport("http://t/scripts/ui/presets.js");
+        const p = await pageImport("http://t/scripts/ui/light-sheet/presets.js");
         p._test.reset();
         await p._test.storePresets([p.capture(pdoc, "My torch")]);
         const mine = await p.userPresets({ fresh: true });

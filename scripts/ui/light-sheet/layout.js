@@ -1,9 +1,9 @@
-import { FLAGS } from "../core/flag-schema.js";
-import { flagField } from "../host/flags.js";
-import { lightLabels } from "../host/lights.js";
-import { kit } from "./panel.js";
-import { IGNORED_FIELDS } from "./sections/directional.js";
-import { SOURCE_IGNORED_FIELDS } from "./sections/spot.js";
+import { FLAGS } from "../../core/flag-schema.js";
+import { flagField } from "../../host/flags.js";
+import { lightLabels } from "../../host/lights.js";
+import { kit } from "../panel.js";
+import { IGNORED_FIELDS } from "../sections/directional.js";
+import { SOURCE_IGNORED_FIELDS } from "../sections/spot.js";
 import { animationTab, ensureTab } from "./tab-nav.js";
 
 const { helpOf } = kit;

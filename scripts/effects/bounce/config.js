@@ -1,5 +1,5 @@
 import { FLAGS } from "../../core/flag-schema.js";
-import { spreadCurve, DEFAULT_SPREAD } from "../../core/bounce-simple.js";
+import { spreadCurve, DEFAULT_SPREAD } from "../../core/bounce/simple.js";
 import { readFlag } from "../../host/flags.js";
 import { typeInForce } from "../../host/lights.js";
 import { previewedSetting } from "../../host/settings.js";

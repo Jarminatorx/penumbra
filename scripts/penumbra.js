@@ -8,7 +8,7 @@
  */
 
 import { feature as general } from "./host/general-settings.js";
-import { feature as lightSettings } from "./ui/light-settings.js";
+import { feature as lightSettings } from "./ui/canvas/keys.js";
 import { feature as edgeClock } from "./host/edge-clock.js";
 import { feature as interaction } from "./host/interaction.js";
 import { feature as shapeFinish } from "./light/shape-finish.js";
@@ -28,10 +28,10 @@ import { feature as follow } from "./light/follow.js";
 import { feature as sightPace } from "./host/sight-pace.js";
 import { feature as gobo } from "./light/gobo/index.js";
 import { feature as lightIcons } from "./light/control-icon.js";
-import { feature as sceneControls } from "./ui/scene-controls.js";
+import { feature as sceneControls } from "./ui/canvas/scene-controls.js";
 import { feature as settingsPreview } from "./host/settings.js";
-import { feature as perf } from "./ui/perf-panel.js";
-import { feature as lightConfig } from "./ui/light-config.js";
+import { feature as perf } from "./ui/settings/perf-panel.js";
+import { feature as lightConfig } from "./ui/light-sheet/index.js";
 import { feature as sceneConfig } from "./ui/scene-config.js";
 import { feature as migration } from "./host/migration.js";
 import { start } from "./host/start.js";

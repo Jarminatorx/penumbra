@@ -39,31 +39,31 @@
  * and hints (Penumbra's sections are still there).
  */
 
-import { MODULE_ID } from "../core/ids.js";
-import { errorOnce, reportError } from "../core/report.js";
-import { defineFeature, isRunning } from "../host/feature.js";
-import { onLightEvent } from "../host/light-events.js";
-import { lightType } from "../host/lights.js";
-import { describeTree } from "../light/control-icon.js";
-import * as follow from "../light/follow.js";
+import { MODULE_ID } from "../../core/ids.js";
+import { errorOnce, reportError } from "../../core/report.js";
+import { defineFeature, isRunning } from "../../host/feature.js";
+import { onLightEvent } from "../../host/light-events.js";
+import { lightType } from "../../host/lights.js";
+import { describeTree } from "../../light/control-icon.js";
+import * as follow from "../../light/follow.js";
 import * as fieldMenu from "./field-menu.js";
 import { bindGoboPreview, installGoboPreview } from "./gobo-preview.js";
-import { nudgeLights } from "./light-nudge.js";
-import { fineAt, forgetPendingSnap, snapLights, snapMode } from "./light-snap.js";
-import { buildTypeSection, convertLight, effectiveType } from "./light-type.js";
+import { nudgeLights } from "../canvas/nudge.js";
+import { fineAt, forgetPendingSnap, snapLights, snapMode } from "../canvas/snap.js";
+import { buildTypeSection, convertLight, effectiveType } from "./type.js";
 import * as macros from "./macros.js";
-import { kit } from "./panel.js";
+import { kit } from "../panel.js";
 import * as presets from "./presets.js";
-import { buildSheetSection as buildBounce } from "./sections/bounce.js";
-import { buildSheetSection as buildDirectional } from "./sections/directional.js";
-import { addSheetRow as addFollowRow } from "./sections/follow.js";
-import { buildSheetSection as buildGobo, panelRows as goboPanelRows } from "./sections/gobo.js";
-import { buildSheetSection as buildSoftShadows, installTokenSheet } from "./sections/soft-shadows.js";
-import { buildSheetSection as buildSpot } from "./sections/spot.js";
-import { installVolumesTab } from "./sections/volumes.js";
-import { groupSettings } from "./settings-window.js";
-import { addBrightnessRow, markIgnored, minimalTargetSheet, moveGrading, nestNameRow, placeSections, placeTintRow, removeAdvancedReset, renameSheet, watchSoftRelevance } from "./sheet-layout.js";
-import { followRadius, onLightUpdate, onSheetClose, replaceCorePreview, sessions, startSession } from "./sheet-session.js";
+import { buildSheetSection as buildBounce } from "../sections/bounce.js";
+import { buildSheetSection as buildDirectional } from "../sections/directional.js";
+import { addSheetRow as addFollowRow } from "../sections/follow.js";
+import { buildSheetSection as buildGobo, panelRows as goboPanelRows } from "../sections/gobo.js";
+import { buildSheetSection as buildSoftShadows, installTokenSheet } from "../sections/soft-shadows.js";
+import { buildSheetSection as buildSpot } from "../sections/spot.js";
+import { installVolumesTab } from "../sections/volumes.js";
+import { groupSettings } from "../settings/window.js";
+import { addBrightnessRow, markIgnored, minimalTargetSheet, moveGrading, nestNameRow, placeSections, placeTintRow, removeAdvancedReset, renameSheet, watchSoftRelevance } from "./layout.js";
+import { followRadius, onLightUpdate, onSheetClose, replaceCorePreview, sessions, startSession } from "./session.js";
 
 /*
  * The look and its behaviour come from the panel kit (the panel-kit npm package,

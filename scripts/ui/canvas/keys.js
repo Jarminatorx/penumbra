@@ -1,6 +1,6 @@
-import { MODULE_ID } from "../core/ids.js";
-import { defineFeature } from "../host/feature.js";
-import { lightMover, nudgeLights } from "./light-nudge.js";
+import { MODULE_ID } from "../../core/ids.js";
+import { defineFeature } from "../../host/feature.js";
+import { lightMover, nudgeLights } from "./nudge.js";
 
 function registerSettings() {
   game.settings.register(MODULE_ID, "lightConfig.compact", {

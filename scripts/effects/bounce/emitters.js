@@ -1,5 +1,5 @@
-import * as geo from "../../core/bounce-geometry.js";
-import { litCells, tintLift } from "../../core/bounce-simple.js";
+import * as geo from "../../core/bounce/geometry.js";
+import { litCells, tintLift } from "../../core/bounce/simple.js";
 import { parallelLitPolygon } from "../../core/directional-geometry.js";
 import { airColor } from "../../core/light-color.js";
 import { brightnessScale, luminosityOf } from "../../host/brightness.js";

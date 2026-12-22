@@ -9,7 +9,7 @@ globalThis.game = {
   }
 };
 
-const { perfView } = await import("../../scripts/ui/perf-panel.js");
+const { perfView } = await import("../../scripts/ui/settings/perf-panel.js");
 
 const frames = {
   ms: 1000, frames: 60,

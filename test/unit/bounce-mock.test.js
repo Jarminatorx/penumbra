@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { recordLightType, setTypeState } from "../../scripts/light/descriptor.js";
 import { standInFeatures } from "./running.js";
 import { L, sceneWalls, raySweep } from "../bounce-scene.mjs";
-import { DEFAULT_SPREAD } from "../../scripts/core/bounce-simple.js";
+import { DEFAULT_SPREAD } from "../../scripts/core/bounce/simple.js";
 import { lightBlend } from "../../scripts/host/brightness.js";
 import { feature as settingsPreview } from "../../scripts/host/settings.js";
 import { host } from "../../scripts/host/index.js";

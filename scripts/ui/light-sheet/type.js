@@ -1,11 +1,11 @@
-import { reportError } from "../core/report.js";
-import { isRunning } from "../host/feature.js";
-import { setVisualized, typeInForce, visualized } from "../host/lights.js";
-import * as directional from "../light/types/directional/index.js";
-import * as spot from "../light/types/spot/index.js";
-import { kit } from "./panel.js";
+import { reportError } from "../../core/report.js";
+import { isRunning } from "../../host/feature.js";
+import { setVisualized, typeInForce, visualized } from "../../host/lights.js";
+import * as directional from "../../light/types/directional/index.js";
+import * as spot from "../../light/types/spot/index.js";
+import { kit } from "../panel.js";
 import * as presets from "./presets.js";
-import { rebase } from "./sheet-session.js";
+import { rebase } from "./session.js";
 
 const { escapeAttr } = kit;
 

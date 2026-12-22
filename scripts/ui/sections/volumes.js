@@ -6,7 +6,7 @@ import { OWN_ONLY, defaultLook, hasLook, lookOnly, rawVolume, saveWorldLook, sce
 import { previewLook, sheetOpened } from "../../effects/volumes/sheets.js";
 import { scheduleSync } from "../../effects/volumes/state.js";
 import { kit } from "../panel.js";
-import { animationTab, ensureTab } from "../tab-nav.js";
+import { animationTab, ensureTab } from "../light-sheet/tab-nav.js";
 import { reportError } from "../../core/report.js";
 
 const L = key => game.i18n.localize(`PENUMBRA.Volumes.${key}`);

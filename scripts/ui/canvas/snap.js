@@ -1,5 +1,5 @@
-import { MODULE_ID } from "../core/ids.js";
-import { wrapPath } from "../host/wrap.js";
+import { MODULE_ID } from "../../core/ids.js";
+import { wrapPath } from "../../host/wrap.js";
 
 /**
  * Snapping while dragging lights: core snaps to grid corners and centres

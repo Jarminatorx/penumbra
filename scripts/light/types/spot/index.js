@@ -18,7 +18,7 @@
  * - The source emits the spotlight (its colour, intensity, luminosity and
  *   animation come from its own light config). The target emits nothing.
  * - Several sources may point at one target.
- * - Q / E (ui/light-nudge.js) raise and lower selected lights, spotlight parts included.
+ * - Q / E (ui/canvas/nudge.js) raise and lower selected lights, spotlight parts included.
  * - Any Ambient Light can be made a spotlight from its sheet (a target is
  *   created for it), and turned back into an ordinary light.
  *
@@ -62,7 +62,7 @@ import { debugOn } from "../../../host/settings.js";
 import { within, worldPos, lightHandles, peelLight, unpeelLight, placeIcon, removeIcon, hiddenByPeel } from "../../control-icon.js";
 import { poolFrame, projMap } from "../../../core/frame-map.js";
 import { isAnimated, applyProjection } from "../../projection.js";
-import { slideFrame } from "../../../core/gobo-frame.js";
+import { slideFrame } from "../../../core/gobo/frame.js";
 import { setGoboUniforms } from "../../gobo/glsl.js";
 import { goboValues, zoomFrame } from "../../gobo/values.js";
 import { lampOffset, aimFor, hasMotion } from "../../motion.js";
@@ -263,7 +263,7 @@ function spotUniformValues(src) {
   const proj = frame ? { pnProjOn: 1, ...projMap({ x: src.data.x, y: src.data.y, r }, frame) } : { pnProjOn: 0 };
   // A gobo is one image across the pool (a slide in a projector), turned with the beam.
   const goboFrame = g.outerPts?.length >= 3 && spot.target ? (frame ?? poolFrame(g.outerPts, src.data.x, src.data.y, spot.target.x, spot.target.y)) : null;
-  // For the Gobo tab's preview card (ui/gobo-preview.js): the pool and its frame before Size.
+  // For the Gobo tab's preview card (ui/light-sheet/gobo-preview.js): the pool and its frame before Size.
   // The slide thrown in perspective (0.50.27): its frame on the slide itself; px per unit there from the pool's width.
   const slide = goboFrame ? slideFrame(g, { x: src.data.x, y: src.data.y, r }, poolFrame(g.outerPts, src.data.x, src.data.y, spot.target.x, spot.target.y)?.b ?? 1) : null;
   const imgFrame = slide ?? goboFrame;

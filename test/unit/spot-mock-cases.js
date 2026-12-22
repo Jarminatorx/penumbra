@@ -202,8 +202,8 @@ export function spotMockTests(mode = "configure") {
     follow.useMenu(followMenu);
     for (const part of [await import("../../scripts/light/dark-targets.js"), spot, follow]) part.feature.init(host);
     api = spot.feature.ready();
-    lightConfig = await import("../../scripts/ui/light-config.js");
-    (await import("../../scripts/ui/light-settings.js")).feature.registerSettings();
+    lightConfig = await import("../../scripts/ui/light-sheet/index.js");
+    (await import("../../scripts/ui/canvas/keys.js")).feature.registerSettings();
     shared = await import("../../scripts/host/lights.js");
     [srcDoc, tgtDoc] = await api.createSpotlight();
     src = srcDoc.object; tgt = tgtDoc.object;

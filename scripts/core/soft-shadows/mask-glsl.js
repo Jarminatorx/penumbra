@@ -1,5 +1,5 @@
-import { convexHull, segDistance } from "./polygon.js";
-import { FINITE_STEPS } from "./soft-geometry.js";
+import { convexHull, segDistance } from "../polygon.js";
+import { FINITE_STEPS } from "./geometry.js";
 
 /** Elevations at or above this (px) mean "none" (no wall top, light height unknown) on the GPU. */
 const NO_TOP = "1.0e29";

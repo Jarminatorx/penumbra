@@ -1,7 +1,7 @@
 import { errorOnce } from "../../core/report.js";
-import { buildHullBuffers, MAX_CONTAINING, WEDGE_FRAG, WEDGE_VERT_HULL } from "../../core/mask-glsl.js";
-import { FINITE_STEPS, stableMaskRect } from "../../core/soft-geometry.js";
-import { locateLight } from "../../core/wall-graph.js";
+import { buildHullBuffers, MAX_CONTAINING, WEDGE_FRAG, WEDGE_VERT_HULL } from "../../core/soft-shadows/mask-glsl.js";
+import { FINITE_STEPS, stableMaskRect } from "../../core/soft-shadows/geometry.js";
+import { locateLight } from "../../core/soft-shadows/wall-graph.js";
 import { pxPerUnit } from "../../host/canvas.js";
 import { wallEpoch, isDynamicEdge, pruneEdgeMotion } from "../../host/edge-clock.js";
 import { dropTarget, restoreTargetAfter, sizedTarget, targetFits } from "../../host/gpu.js";

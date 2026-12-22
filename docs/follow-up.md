@@ -18,7 +18,7 @@ Each check needs your leave to open the browser.
 16. **Live preview.** Three routes run on the Ambient Light sheet for the same fields. Recommendation: one piece of work that moves Soft Shadows and Volumetrics onto the sheet's live session, keeps Soft Shadows' overlay for the Token sheet alone, and removes the per-frame poll after a browser check. It is item 15 of the plan.
 17. **Bounce's hidden `override` field** (in `effects/bounce/config.js`). It clears a state lights saved before 0.24.0 may hold. Has every world been saved since? If so the field and its reader can go.
 18. **The flagged light type in presets and "apply to selected lights".** Both read `lightType`. Say so if a preset captured from a flagged spotlight in a world with Spot off should be a point light's.
-20. **`effectiveType`** in `ui/light-type.js`. Should a target keep its target sheet with Spotlights off? Then the function goes.
+20. **`effectiveType`** in `ui/light-sheet/type.js`. Should a target keep its target sheet with Spotlights off? Then the function goes.
 
 ## Behaviour notes
 
@@ -97,7 +97,7 @@ The review's design findings are Part 4 of `docs/architecture.md`. These need yo
 32. **A spotlight's icon ignores its motion.** The icon's turn and grab cone come from the document's position and sweep alone, so they stay still while a pendulum, scan or search moves the beam. Should the icon turn with the beam? Recommendation: yes. This is a behaviour note once ruled.
 33. **A directional light's altitude is clamped four ways.** The light uses 45° where none is set; its tooltip shows 0. The clamps are 1 to 89, 1 to 90 and 0 to 90 at different readers. Recommendation: one normaliser, 1 to 89 with 45 as the default, used by every reader.
 34. **Shadow Darkness is the constant 1.** `lightConfig().darkness` is always 1 and still travels through five files, two shaders and the mask service. Recommendation: remove it; the shaders' output is the same at 1, and the render tests check that.
-35. **`simplePlan` and five helpers serve tests alone.** `planByCells` replaced it in 0.51.9. About 90 lines in `core/bounce-simple.js` and `core/bounce-geometry.js`, with nine tests. Recommendation: delete them with their tests.
+35. **`simplePlan` and five helpers serve tests alone.** `planByCells` replaced it in 0.51.9. About 90 lines in `core/bounce/simple.js` and `core/bounce/geometry.js`, with nine tests. Recommendation: delete them with their tests.
 36. **Two things with no reader in this repository.** The `spot.visualize` setting (registered, read by nothing; the migration still writes it) and the hook `penumbraInteractionEnd` (called, with no listener here). Does Wall Murals or another of Jar's modules hear the hook? Recommendation: delete both if not.
 37. **Changes to diagnosis you may notice.** `api.softShadows.diagnose(light)` reports the count of walls as `wallCount` and the wall report as `walls`; before, the report overwrote the count. It no longer redraws the light's mask as a side effect. Volumetrics' watch reports a failure once a session where it logged every second.
 38. **A render test is gone.** "Near and far images" in `test/render/gobo.test.js` set the far uniforms by hand to drive a shader branch the module never reached since the 0.53.0 bulb blur. It went with the branch.

@@ -1,5 +1,5 @@
 import { MODULE_ID } from "../../core/ids.js";
-import { locateLight } from "../../core/wall-graph.js";
+import { locateLight } from "../../core/soft-shadows/wall-graph.js";
 import { pxPerUnit } from "../../host/canvas.js";
 import { sourceRadius, lightSources } from "../../host/lights.js";
 import { patchReport, layerReport } from "../../host/shader-patch.js";

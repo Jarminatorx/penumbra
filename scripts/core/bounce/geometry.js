@@ -8,10 +8,10 @@
  * Polygon helpers, Clipper operations, wall cuts, and where a directional
  * light lands (directionalLitArea): its parallel lit area for the walls that
  * reach the sky, minus each lower wall's shadow band (its height ÷
- * tan(altitude) long). core/bounce-simple.js plans the bounce from these.
+ * tan(altitude) long). core/bounce/simple.js plans the bounce from these.
  */
 
-import { fromPath, pointInPolygon, positive, segDistance, toPath } from "./polygon.js";
+import { fromPath, pointInPolygon, positive, segDistance, toPath } from "../polygon.js";
 
 /* -------------------------------------------- */
 /*  Polygons                                    */

@@ -1,8 +1,8 @@
-import * as geo from "./bounce-geometry.js";
-import { LINE_REACH, SIMPLE } from "./bounce-simple.js";
-import { meshVert } from "./glsl.js";
-import { fromPath, offset, toPath } from "./polygon.js";
-import { errorOnce } from "./report.js";
+import * as geo from "./geometry.js";
+import { LINE_REACH, SIMPLE } from "./simple.js";
+import { meshVert } from "../glsl.js";
+import { fromPath, offset, toPath } from "../polygon.js";
+import { errorOnce } from "../report.js";
 
 /** Triangles of a set of polygons, kept with it (0.51.9: an area with thousands of holes, cut again per light per plan, was slow). */
 const triCache = new WeakMap();

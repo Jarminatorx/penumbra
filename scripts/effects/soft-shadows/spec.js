@@ -1,4 +1,4 @@
-import { MIN_TEXEL, texelFactor } from "../../core/soft-geometry.js";
+import { MIN_TEXEL, texelFactor } from "../../core/soft-shadows/geometry.js";
 import { sourceRadius, lightSources } from "../../host/lights.js";
 import { lightHeights } from "../../host/heights.js";
 import { quality } from "../../host/quality.js";

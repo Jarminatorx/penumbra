@@ -1,7 +1,7 @@
 import { MODULE_ID } from "../../core/ids.js";
 import { circle, fromPath, polygonArea, positive, toPath } from "../../core/polygon.js";
 import { errorOnce } from "../../core/report.js";
-import { litShare } from "../../core/soft-geometry.js";
+import { litShare } from "../../core/soft-shadows/geometry.js";
 import { pxPerUnit, gridSize } from "../../host/canvas.js";
 import { sourceRadius, lightSources } from "../../host/lights.js";
 import { tokenHeight as tokenHeightOf } from "../../host/heights.js";
@@ -52,7 +52,7 @@ const SHADOW_SHARE = 0.02;
 
 /**
  * How lit a point is for a light: `(x, y[, z]) → 0 to 1`, the share of its bulb the point sees, from the parts its
- * mask is drawn from (core/soft-geometry.js litShare). z is an elevation; without it the point is on the light's
+ * mask is drawn from (core/soft-shadows/geometry.js litShare). z is an elevation; without it the point is on the light's
  * floor. Null for a light with no mask.
  */
 export function litTest(src) {

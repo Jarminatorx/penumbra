@@ -116,16 +116,16 @@ beforeAll(async () => {
     await serve(page, "http://t", page_html);
     await gotoLiveGL(page, "http://t/");
     result = await page.evaluate(async () => {
-      const geo = { ...await pageImport("http://t/scripts/core/soft-geometry.js"), ...await pageImport("http://t/scripts/core/wall-graph.js") };
+      const geo = { ...await pageImport("http://t/scripts/core/soft-shadows/geometry.js"), ...await pageImport("http://t/scripts/core/soft-shadows/wall-graph.js") };
       const soft = await pageImport("http://t/scripts/effects/soft-shadows/index.js");
       const { settleEdges } = await pageImport("http://t/scripts/host/edge-clock.js");
-      const lc = await pageImport("http://t/scripts/ui/light-config.js");
+      const lc = await pageImport("http://t/scripts/ui/light-sheet/index.js");
       await pageImport("http://t/scripts/effects/volumes/index.js");
       const { defineFeature } = await pageImport("http://t/scripts/host/feature.js");
       for (const id of ["spot", "directional"]) defineFeature({ id, isActive: () => true });
       const { host } = await pageImport("http://t/scripts/host/index.js");
       soft.feature.registerSettings();
-      (await pageImport("http://t/scripts/ui/light-settings.js")).feature.registerSettings();
+      (await pageImport("http://t/scripts/ui/canvas/keys.js")).feature.registerSettings();
       const exposure = await pageImport("http://t/scripts/effects/exposure.js");
       // The runner's part of the host: one listed part asks another for its diagnosis.
       const given = { ...host, diagnose: () => exposure.feature.diagnose() };
@@ -726,7 +726,7 @@ beforeAll(async () => {
           const keepTokens = canvas.tokens;
           canvas.tokens = { placeables: [{ document: { x: 150, y: -50, width: 1, height: 1, elevation: 0, testHeight: 6 }, w: 100, h: 100, mesh: sprite }] };
           // A lamp 20 ft up, 400 px north of the token, and a 12 ft wall halfway: its shadow is 4 ft tall at the token.
-          const geo = { ...await pageImport("http://t/scripts/core/soft-geometry.js"), ...await pageImport("http://t/scripts/core/wall-graph.js") };
+          const geo = { ...await pageImport("http://t/scripts/core/soft-shadows/geometry.js"), ...await pageImport("http://t/scripts/core/soft-shadows/wall-graph.js") };
           const k = canvas.dimensions.size / canvas.dimensions.distance;
           const lamp = { x: 200, y: -400, r: 5, range: 1e9, z: 20 * k, floor: 0 };
           const graph = geo.buildWallGraph([{ ax: 0, ay: -200, bx: 400, by: -200, weight: 1, oneWay: 0, topA: 12 * k, topB: 12 * k, botA: -Infinity, botB: -Infinity }]);
