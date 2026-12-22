@@ -259,10 +259,11 @@ const run = page => page.evaluate(async () => {
     delete canvas.tokens; stage.removeChild(tw.mesh);
     r.tokenLit = { litW, black: inAir.point };
     // Under a beam (it passes over the token's head): the air over it; in it: the same; above it: none.
-    const e = { beam: { inner: 0.2, outer: 0.3, axis: [0, 0, -1], h: 400 }, floorZ: 0, mesh: { shader: { uniforms: { uOrigin: [0, 0] } } } };
+    const e = { beam: { inner: 0.2, outer: 0.3, axis: [0, 0, -1], h: 400 }, floorZ: 0, origin: [0, 0] };
     const ppu = shared.pxPerUnit();
+    const geo = await pageImport("http://test/scripts/core/volume-geometry.js");
     const lampFt = 400 / ppu;
-    const under = V.beamOver(e, 60, 0, lampFt * 0.3), aside = V.beamOver(e, 400, 0, lampFt * 0.3), inside = V.beamCoverage(e, 0, 0, 0, lampFt * 0.3);
+    const under = geo.beamOver(e, 60, 0, lampFt * 0.3, ppu), aside = geo.beamOver(e, 400, 0, lampFt * 0.3, ppu), inside = geo.beamCoverage(e, 0, 0, 0, lampFt * 0.3, ppu);
     r.beamOver = { under, aside, inside };
     tex.destroy(true);
   }
@@ -609,7 +610,7 @@ const run = page => page.evaluate(async () => {
   }
   const dataUrl = app.view.toDataURL("image/png");
   const held = [...V._test.state.entries.values()].map(e => e.rt).filter(Boolean);
-  const scenewide = [V._test.state.cut?.rt, V._test.state.seen?.rt].filter(Boolean);
+  const scenewide = V._test.sceneTargets().filter(Boolean);
   r.targets = { entries: held.length, scenewide: scenewide.length, steps: held.every(t => t.width % 16 === 0 && t.height % 16 === 0), res: held.every(t => t.resolution === 1) };
   Hooks.callAll("canvasTearDown");
   r.targets.destroyed = [...held, ...scenewide].every(t => t.destroyed === true);

@@ -120,6 +120,7 @@ beforeAll(async () => {
       const soft = await pageImport("http://t/scripts/effects/soft-shadows/index.js");
       const { settleEdges } = await pageImport("http://t/scripts/host/edge-clock.js");
       const lc = await pageImport("http://t/scripts/ui/light-config.js");
+      await pageImport("http://t/scripts/effects/volumes/index.js");
       const { defineFeature } = await pageImport("http://t/scripts/host/feature.js");
       for (const id of ["spot", "directional"]) defineFeature({ id, isActive: () => true });
       const { host } = await pageImport("http://t/scripts/host/index.js");

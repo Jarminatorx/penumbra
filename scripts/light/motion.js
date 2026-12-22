@@ -21,7 +21,7 @@
  *   re-aims spotlights with motions.
  * - here: point lights' position (pendulum), and the work in every frame (host/schedule.js)
  *   that rebuilds moving or breathing lights other than spotlights.
- * - effects/soft-shadows/config.js: bulb size × breathe; effects/volumes/index.js: glow × breathe.
+ * - effects/soft-shadows/config.js: bulb size × breathe; effects/volumes/draw.js: glow × breathe.
  * Macros: api.motion.start(light, type, params), stop(light, type), toggle.
  */
 import { FLAGS } from "../core/flag-schema.js";

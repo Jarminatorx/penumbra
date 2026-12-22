@@ -18,6 +18,7 @@ beforeAll(async () => {
       const spot = await pageImport("http://t/scripts/light/types/spot/index.js");
       const dir = await pageImport("http://t/scripts/light/types/directional/index.js");
       const lc = await pageImport("http://t/scripts/ui/light-config.js");
+      await pageImport("http://t/scripts/effects/volumes/index.js");
       const bnc = await pageImport("http://t/scripts/effects/bounce/index.js");
       const { host } = await pageImport("http://t/scripts/host/index.js");
       const lightSettings = await pageImport("http://t/scripts/ui/light-settings.js");

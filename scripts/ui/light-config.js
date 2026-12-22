@@ -60,7 +60,6 @@ import { buildSheetSection as buildBounce } from "./sections/bounce.js";
 import { installVolumesTab } from "./sections/volumes.js";
 import { navEntry } from "./tab-nav.js";
 import { addSheetRow as addFollowRow } from "./sections/follow.js";
-import * as volumes from "../effects/volumes/index.js";
 import * as keys from "../core/light-keys.js";
 import * as follow from "../light/follow.js";
 import * as gobo from "../light/gobo.js";

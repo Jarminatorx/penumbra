@@ -78,7 +78,7 @@ The layout is shared with Slow Doors and Wall Profile (decided 2026-12-20, under
 | `core/` | The five `*-geometry.js` files, `bounce-simple` and `bounce-mesh`, `light-keys`, colour and brightness maths, `spanCover`, the flag schema (defaults and normalisers for every key), GLSL source and shared snippets, `report` | none |
 | `host/` | The services listed below | `game`, `canvas`, `CONFIG`, `foundry`, `Hooks`, `PIXI` |
 | `light/` | `types/` (point and elevated, spot, directional, and their shared base), `control-icon` (what replaces Foundry's `controlIcon` for a spotlight or directional light), `projection`, `gobo`, `motion`, `follow`, `live`, the descriptor | as `host/` |
-| `effects/` | `soft-shadows/`, `bounce/`, `volumes/` (`index.js` and `shader.js`), `exposure` | as `host/` |
+| `effects/` | `soft-shadows/`, `bounce/`, `volumes/`, `exposure` | as `host/` |
 | `ui/` | `light-config`, `scene-config`, `field-menu`, `presets`, `macros`, `gobo-preview`, one sheet section per feature | as `host/`, plus `document` and the panel kit |
 
 ### Host services
@@ -182,6 +182,22 @@ effects/bounce/
   plan.js         one plan: areas, lit ground, lifts, tints, door glows
   draw.js         the lift mesh and the seeing mesh
   rules.js        tokens in lifted shade count as lit
+
+effects/volumes/    imports point down this list
+  index.js        the feature object, settings, the keybinding, the events, the API
+  diagnose.js     what the renderer sees of each light, the watch
+  root.js         the layer's container, tear-down
+  draw.js         sync, the frame's work, the reduced-resolution pass
+  build.js        one light's frame, clip, walls and uniforms
+  entries.js      a light's display objects
+  lights.js       the lights to draw and their drag stand-ins
+  tokens.js       tokens' silhouettes in the air
+  sight.js        the viewer's vision as a texture, or the sight lines as a mask
+  order.js        the layer's place above the tokens
+  config.js       a light's look, the scene's and the world's, the air's colour
+  sheets.js       one record for each open light sheet
+  state.js        the key, the settings reader, the log, the renderer's state
+  shader.js       the fragment shader
 ```
 
 Bounce has one method, Simple, so it carries no method interface. If a second method returns, Bounce takes an engine-and-providers shape: `index.js`, `emitters.js` and the scheduling become the engine, and each method becomes an object with `start`, `invalidate`, `tick`, `litAt` and `stop`, plus declared capabilities that features such as Shadow Tint query.
@@ -252,7 +268,6 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 | File | Lines | Code Health |
 |---|---|---|
 | `ui/light-config.js` | 1,279 | 2.48 |
-| `effects/volumes/index.js` | 1,301 | 2.61 |
 | `light/gobo.js` | 997 | 2.90 |
 | `core/soft-geometry.js` | 1,177 | 3.54 |
 | `light/types/spot/index.js` | 1,124 | 4.61 |
@@ -274,6 +289,13 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 | `host/migration.js` | 339 | 7.13 |
 | `effects/exposure.js` | 220 | 7.16 |
 | `effects/volumes/shader.js` | 476 | 7.31 |
+| `effects/volumes/build.js` | 231 | 7.17 |
+| `effects/volumes/draw.js` | 222 | 7.47 |
+| `effects/volumes/sight.js` | 122 | 8.04 |
+| `effects/volumes/lights.js` | 77 | 8.15 |
+| `effects/volumes/tokens.js` | 84 | 8.15 |
+| `effects/volumes/diagnose.js` | 114 | 8.48 |
+| `effects/volumes/order.js` | 96 | 8.83 |
 | `ui/field-menu.js` | 194 | 7.39 |
 | `effects/bounce/emitters.js` | 155 | 7.50 |
 | `ui/sections/volumes.js` | 264 | 7.56 |
@@ -304,7 +326,7 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 
 **Stage 2: the four red files.** Each split keeps `index.js` as the feature and its install order.
 
-8. `effects/volumes/`.
+8. Done: `effects/volumes/` is fourteen files, listed in Part 2. One record holds what an open sheet says of a light, in place of four maps; the beam maths a token is tested against is in `core/volume-geometry.js`; the world look has one reader and one writer in `config.js`.
 9. `ui/light-config.js`.
 10. `light/gobo/`.
 11. `core/soft-geometry.js`: the mask's GLSL apart from the wall graph and the lit-share maths.
@@ -347,24 +369,6 @@ Each is written once and adopted at every site.
 ### Splits
 
 Each file's `index.js` keeps the feature object and the install order, so the snapshots in `test/unit/entry-cases.js` hold. A part takes `host` in `init` and installs through it when its file is split (Spot, Directional, `light/types/base.js` and the light sheet still import the services).
-
-**`effects/volumes/`** from `index.js` (1,300 lines). Imports point down this list.
-
-| File | Holds |
-|---|---|
-| `index.js` | The feature, settings, keybinding, `init`, `ready` |
-| `diagnose.js` | `lightReport`, `snapshot`, `diagnose`, the watch |
-| `root.js` | `drawRoot`, `tearDown`, calling a `dispose()` of each file below |
-| `draw.js` | `sync`, `tick`, `renderSoft`, the view rectangle |
-| `build.js` | `lightData`, `spotWalls`, `airStrength`, `changeKey`, `build` |
-| `entries.js` | `makeShader`, `makeEntry`, `destroyEntry`, `setUniforms` |
-| `lights.js` | The lights and their drag stand-ins |
-| `tokens.js` | `tokenCut` and its state; the beam maths moves to `core/volume-geometry.js` |
-| `sight.js` | `sightPolygons`, `renderSight`, the sight mask and its state |
-| `order.js` | `renderOrder`, `stageTree`, `placeAboveTokens` |
-| `sheets.js` | One record for an open sheet (`{ sheet, look, core, previewOff }`) in place of four maps keyed by id; `pollSheets`, `onLightChange` |
-| `config.js` | `volumeOf`, `defaultLook`, the world look with its writers (two UI files write the setting by its key today), the colour readers |
-| `state.js` | The key, `setting`, the log, `state` |
 
 **`light/types/spot/`** from `index.js` (1,120 lines): `flags.js` (the flag readers, the beam's settings), `aim.js` (`computeSpot`, the live positions), `shader.js` (the patch, `beamUniforms` as a pure function), `type.js` (the definition), `reaim.js` (re-aim and sweep), `marker.js`, `placement.js`, `create.js` (create, convert, revert, names), `overlay.js`, `diagnose.js`, `index.js`. `spotUniformValues` is a query that writes the descriptor and the gobo's clocks; the split parts the beam's values from that one writer.
 

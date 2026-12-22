@@ -259,14 +259,14 @@ describe("a 2×1 token with no Wall Profile height", () => {
   // A spotlight pointing straight down with its lamp 4 ft up over the token: the beam holds the token's lowest 4 ft,
   // so a 10 ft token is lit 3 of 8 samples (× 1.5 = 0.5625); a 5 ft one would be lit fully.
   test("tokenCut: the 2×1 token is 10 ft against the beam", () => {
-    const { state, tokenCut } = V._test;
+    const { state, tokenCut, cutSprites } = V._test;
     const Matrix = PIXI.Matrix;
     const ppu = 20;
-    state.entries.set("beam", { rect: [0, 0, 400, 400], floorZ: 0, mesh: { shader: { uniforms: { uOrigin: [100, 50] } } }, beam: { h: 4 * ppu, axis: [0, 0, -1], inner: 0.1, outer: 0.2 } });
+    state.entries.set("beam", { rect: [0, 0, 400, 400], floorZ: 0, origin: [100, 50], beam: { h: 4 * ppu, axis: [0, 0, -1], inner: 0.1, outer: 0.2 } });
     const mesh = { texture: { baseTexture: { uid: 1 } }, tint: 0xffffff, anchor: { x: 0, y: 0 }, worldTransform: new Matrix() };
     canvas.tokens = { placeables: [{ mesh, center: { x: 100, y: 50 }, document: wide }] };
     tokenCut([0, 0, 400, 400], 1);
     const lit = Math.round(255 * 0.5625);
-    expect(state.cut.sprites[0].tint).toBe((lit << 16) | (lit << 8) | lit);
+    expect(cutSprites()[0].tint).toBe((lit << 16) | (lit << 8) | lit);
   });
 });

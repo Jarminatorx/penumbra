@@ -1,9 +1,10 @@
-import { MODULE_ID } from "../../core/ids.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { FALLOFF, normalizeVolume } from "../../core/volume-geometry.js";
 import { clearFlag, flagField, flagPrefix, writeFlag } from "../../host/flags.js";
 import { typeInForce } from "../../host/lights.js";
-import { OWN_ONLY, defaultLook, hasLook, lookOnly, previewLook, rawVolume, sceneLookOf, scheduleSync, sheetOpened, storedVolume, usesDefaults, volumeOf } from "../../effects/volumes/index.js";
+import { OWN_ONLY, defaultLook, hasLook, lookOnly, rawVolume, saveWorldLook, sceneLookOf, storedVolume, usesDefaults, volumeOf } from "../../effects/volumes/config.js";
+import { previewLook, sheetOpened } from "../../effects/volumes/sheets.js";
+import { scheduleSync } from "../../effects/volumes/state.js";
 import { kit } from "../panel.js";
 import { navEntry } from "../tab-nav.js";
 import { reportError } from "../../core/report.js";
@@ -143,7 +144,7 @@ function lockLook(section, locked) {
 async function saveDefault(section, doc, where) {
   const look = lookOnly(readTab(section, { all: true }));
   try {
-    if (where === "world") await game.settings.set(MODULE_ID, "volumes.look", look);
+    if (where === "world") await saveWorldLook(look);
     else {
       const scene = doc?.parent ?? canvas?.scene;
       if (!scene) return;

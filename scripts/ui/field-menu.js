@@ -28,6 +28,7 @@ import { FLAGS } from "../core/flag-schema.js";
 import { flagField, flagPrefix, readFlag } from "../host/flags.js";
 import { kit } from "./panel.js";
 import { FX_DEFAULTS } from "../../node_modules/panel-kit/fx.js";
+import { saveWorldLook, worldLook } from "../effects/volumes/config.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.FieldMenu.${k}`);
 const F = (k, d) => game.i18n.format(`PENUMBRA.FieldMenu.${k}`, d);
@@ -109,12 +110,12 @@ function worldTarget(doc, name) {
 
 async function setWorldDefault(target, value) {
   if (typeof target === "string") return game.settings.set(MODULE_ID, target, value);
-  const look = foundry.utils.deepClone(game.settings.get(MODULE_ID, "volumes.look") ?? {});
+  const look = foundry.utils.deepClone(worldLook() ?? {});
   const ks = target.look.split(".");
   let o = look;
   for (const k of ks.slice(0, -1)) o = (o[k] && typeof o[k] === "object") ? o[k] : (o[k] = {});
   o[ks.at(-1)] = value;
-  return game.settings.set(MODULE_ID, "volumes.look", look);
+  return saveWorldLook(look);
 }
 
 /** Selected lights a field can go to (spot / directional settings only to their own type). */

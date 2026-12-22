@@ -28,7 +28,7 @@ const soft = await import("../../scripts/effects/soft-shadows/walls.js?expose=li
 const { collectSegments } = (await import("../../scripts/light/types/directional/index.js?expose=collectSegments")).__exposed;
 const { lightWalls, areaWalls } = await import("../../scripts/effects/bounce/areas.js");
 const { directionalLit } = await import("../../scripts/effects/bounce/emitters.js");
-const { spotWalls } = (await import("../../scripts/effects/volumes/index.js?expose=spotWalls")).__exposed;
+const { spotWalls } = (await import("../../scripts/effects/volumes/build.js?expose=spotWalls")).__exposed;
 const { lightEdges, edgesToSegments, roomSegments, wallReport } = soft.__exposed;
 
 const level = { id: "L", edges: levelEdges };

@@ -411,3 +411,35 @@ export function segmentMeetsConvex(ax, ay, bx, by, poly) {
   }
   return false;
 }
+
+/** How much of a spotlight's beam is at (x, y) at a height (scene units), 0–1: 0 outside its cone, 1 inside its inner cone. */
+function beamAt({ beam, origin, floorZ = 0 }, x, y, height, pxPerUnit) {
+  const cosInner = Math.cos(beam.inner), cosOuter = Math.cos(beam.outer);
+  const z = (height - floorZ) * pxPerUnit - beam.h;   // below the lamp: negative
+  const vx = x - origin[0], vy = y - origin[1], len = Math.hypot(vx, vy, z) || 1;
+  const c = (vx * beam.axis[0] + vy * beam.axis[1] + z * beam.axis[2]) / len;
+  return clamp((c - cosOuter) / Math.max(cosInner - cosOuter, 1e-4), 0, 1);
+}
+
+const BEAM_STEPS = 8;
+
+/**
+ * How much of a token's height is inside a spotlight's beam, 0–1, at its centre from `bottom` to `top`. `entry` holds
+ * the beam (`volumeFrame`'s), its `origin` in px and the pool's `floorZ`; an entry with no beam covers it all.
+ */
+export function beamCoverage(entry, x, y, bottom, top, pxPerUnit) {
+  if (!entry.beam) return 1;
+  let sum = 0;
+  for (let i = 0; i < BEAM_STEPS; i++) sum += beamAt(entry, x, y, bottom + (top - bottom) * (i + 0.5) / BEAM_STEPS, pxPerUnit);
+  return Math.min(1, sum / BEAM_STEPS * 1.5);   // most of a token in the beam: fully in
+}
+
+/** Whether a spotlight's beam passes over a token, between its top and the lamp, 0–1. */
+export function beamOver(entry, x, y, top, pxPerUnit) {
+  if (!entry.beam) return 0;
+  const lamp = (entry.floorZ ?? 0) + entry.beam.h / pxPerUnit;
+  if (!(lamp > top)) return 0;
+  let most = 0;
+  for (let i = 0; i < BEAM_STEPS; i++) most = Math.max(most, beamAt(entry, x, y, top + (lamp - top) * (i + 0.5) / BEAM_STEPS, pxPerUnit));
+  return most;
+}

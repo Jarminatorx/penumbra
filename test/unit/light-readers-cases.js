@@ -251,8 +251,9 @@ export function lightReaderTests(mode = "on") {
     const gobo = await import("../../scripts/light/gobo.js");
     bounce = await import("../../scripts/effects/bounce/index.js");
     bounceX = { ...await import("../../scripts/effects/bounce/emitters.js"), ...await import("../../scripts/effects/bounce/areas.js") };
-    const volumesModule = await import("../../scripts/effects/volumes/index.js?expose=lightData,changeKey,spotWalls,state,airStrength");
-    volumes = volumesModule; volumesX = volumesModule.__exposed;
+    volumes = await import("../../scripts/effects/volumes/index.js");
+    const built = (await import("../../scripts/effects/volumes/build.js?expose=lightData,changeKey,spotWalls,airStrength")).__exposed;
+    volumesX = { ...built, state: (await import("../../scripts/effects/volumes/state.js")).state };
     const exposureModule = await import("../../scripts/effects/exposure.js?expose=foundryLights");
     exposure = exposureModule; exposureX = exposureModule.__exposed;
     for (const f of [soft, spot, directional, bounce, volumes]) f.feature.registerSettings();
