@@ -95,7 +95,6 @@ The review's design findings are Part 4 of `docs/architecture.md`. These need yo
 
 Each was in the code before the pass and is left as it was. Each changes behaviour, so each wants a spec in Foundry with its fix.
 
-41. **The icon and its mark stack by history.** `underControls` in `light/marker/control-icon.js` inserts one child too low for an object above the controls and throws when the controls are child 0; Foundry 14 never reaches that branch. `keepMarkOver` does nothing when the mark already sits below the controls, so a fresh spotlight draws its icon over its arc and a converted one the other way. Recommendation: insert at the controls' index, and place the mark against the icon.
 42. **A destroyed icon texture would be reused.** `iconTexture` tests `baseTexture?.destroyed`, which is undefined once the texture itself is destroyed. Nothing destroys it today. Recommendation: test `t.destroyed` first.
 43. **`light.controlIcon` is null on a Foundry 14 light.** `hideAround(light.field, light.controlIcon)` always hides the whole field, and the loop that keeps the icon never runs. Recommendation: delete the loop and hide the field.
 45. **A far light's hull key leaves out its direction.** `hullKey` in `effects/soft-shadows/mask.js` holds x, y, radius and rect. A directional light that turns while those stay equal would keep a stale hull. No test shows it. Recommendation: add the direction, with a spec that turns a directional light in place.

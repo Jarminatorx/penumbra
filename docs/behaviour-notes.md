@@ -8,7 +8,7 @@ A note is **Made** when the code already does it and **Proposed** when it does n
 
 Every note has a scene in the guided test **Penumbra – Judgment Calls**, which ships in Penumbra Test Scenes beside the other tests and lands in a scene folder of its own. `test/scenes/judgment-calls-check-macro.js` builds it. A new note comes with its scene in the same commit. In each check, Pass means the recommended behaviour is right; Fail, with a note, means it should be otherwise.
 
-Seven notes have no scene yet; each says what its scene needs.
+Thirteen notes have no scene yet; each says what its scene needs.
 
 ## 1. A flagged spotlight in a world with Spotlights off gets a lamp's gobo
 
@@ -153,3 +153,10 @@ Seven notes have no scene yet; each says what its scene needs.
 - **In plain terms:** A light linked to a token asks what to do when the GM drags it away: keep the link, link to another token, detach or cancel. The menu opens at the pointer. A macro or a second GM can move such a light in a scene this GM is not viewing, and a GM can change scene a moment after dropping one. In both cases the light now keeps its link at the place it was put, as a move from the light's sheet does, and no menu opens.
 - **Why:** A menu about a light the GM cannot see asks a question with nothing on screen to answer it by. Keeping the link at the new offset loses nothing: the GM can still move or detach the light on its own scene. No cost.
 - **Scene:** none needed; the behaviour shows only in a scene out of view. `test/e2e/follow.spec.js` checks it.
+
+## 21. A light's marker draws over its icon
+
+- **State:** Made after 2.0.0, with the directional spec.
+- **In plain terms:** A directional light shows two things on the Lighting layer: its icon, a picture of arrows, and a thin yellow arc for its altitude. With Visualize on, the arc's layer also holds the outline of the light's shape and its walls. Which of the two drew on top depended on how the light was made. The arc and those lines now always draw over the icon, and Foundry's centre dot over both.
+- **Why:** The arc and the outlines are thin lines that carry a reading; a picture over them hides the reading where they cross. A 2 px line over the picture hides almost none of it. No cost: the order is set when a light is refreshed.
+- **Scene:** owed. A directional light made with the Add tool beside a point light converted on its sheet, both with Visualize on: the lines cross each icon the same way.

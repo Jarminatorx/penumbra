@@ -308,3 +308,39 @@ test('the whole arrow grabs a directional light, and its resize handle is hidden
   expect(seen.directional.filter((h) => !h.visible).length, 'the resize handle is hidden').toBeGreaterThan(0);
   expect(seen.back.map((h) => h.hit), "an ordinary light has core's own hit areas again").toEqual(seen.ordinary.map((h) => h.hit));
 });
+
+test('the altitude arc sits over the icon and under the controls: on a new directional light, a converted one, and after either is moved', async ({ gmPage }) => {
+  const seen = await gmPage.evaluate(async () => {
+    const { api, icon } = e2e;
+    // [the arc's place above the icon, the controls' place above the arc]
+    const order = (light) => {
+      const kids = light.children, mark = kids.indexOf(icon.markOf(light));
+      return [mark - kids.indexOf(icon.iconOf(light)), kids.indexOf(light.controls) - mark];
+    };
+    const made = await api.create({ rotation: 0, altitude: 60 });
+    const plain = (await canvas.scene.createEmbeddedDocuments('AmbientLight', [{ x: 300, y: 300, config: { dim: 4, bright: 2 } }]))[0];
+    await e2e.frames();
+    const out = { plainHasIcon: !!icon.iconOf(plain.object) };
+    await api.makeDirectional(plain);
+    await e2e.frames();
+    out.made = order(made.object);
+    out.converted = order(plain.object);
+    const light = made.object;
+    light.addChild(icon.markOf(light));
+    light.addChild(icon.iconOf(light));
+    await made.update({ rotation: 45 });
+    await e2e.frames();
+    out.fromTop = order(light);
+    light.addChildAt(icon.markOf(light), 0);
+    await made.update({ rotation: 90 });
+    await e2e.frames();
+    out.fromBottom = order(light);
+    return out;
+  });
+
+  expect(seen.plainHasIcon, 'an ordinary light has its icon before it is converted').toBe(true);
+  expect(seen.made).toEqual([1, 1]);
+  expect(seen.converted).toEqual([1, 1]);
+  expect(seen.fromTop, 'an arc and icon found above the controls go back under them').toEqual([1, 1]);
+  expect(seen.fromBottom, 'an arc found under the icon goes back over it').toEqual([1, 1]);
+});

@@ -37,15 +37,28 @@ function iconTexture(iconType) {
   return t;
 }
 
-// Puts obj just under the light's controls; a light with no controls takes it on top.
-function underControls(light, obj) {
-  const at = light.children.indexOf(obj);
-  const controlsAt = light.children.indexOf(light.controls);
-  if (controlsAt < 0) {
+// Puts obj directly under `over`; where `over` is no child of the light (a copy not yet drawn has no controls), obj goes on top.
+function putUnder(light, obj, over) {
+  const at = light.children.indexOf(obj), overAt = light.children.indexOf(over);
+  if (overAt < 0) {
     if (at < 0) light.addChild(obj);
-  } else if (at < 0) light.addChildAt(obj, controlsAt);
-  else if (at > controlsAt) light.addChildAt(obj, controlsAt - 1);
+    return;
+  }
+  const below = at >= 0 && at < overAt;
+  if (below && at === overAt - 1) return;
+  // addChildAt takes obj out first, which moves `over` down one when obj sat below it.
+  light.addChildAt(obj, below ? overAt - 1 : overAt);
 }
+
+// From the top: core's centre dot in the controls, the marker (the altitude arc, a crosshair), the icon.
+const underControls = (light, mark) => putUnder(light, mark, light.controls);
+
+function markAmong(light) {
+  const mark = marks.get(light);
+  return mark && mark.parent === light ? mark : null;
+}
+
+const underMark = (light, icon) => putUnder(light, icon, markAmong(light) ?? light.controls);
 
 function spriteOf(light, texture) {
   let s = icons.get(light);
@@ -58,12 +71,6 @@ function spriteOf(light, texture) {
   return s;
 }
 
-// A marker (the altitude arc, a crosshair) sits over the icon, under the controls.
-function keepMarkOver(light) {
-  const mark = marks.get(light);
-  if (mark && !mark.destroyed) underControls(light, mark);
-}
-
 // rotation is radians, clockwise on screen, with 0 pointing down; `at` defaults to the light's position.
 export function placeIcon(light, iconType, { rotation = 0, at = null } = {}) {
   if (light.destroyed) return null;
@@ -71,8 +78,7 @@ export function placeIcon(light, iconType, { rotation = 0, at = null } = {}) {
   const s = spriteOf(light, texture);
   s.texture = texture;
   iconTypes.set(s, iconType);
-  underControls(light, s);
-  keepMarkOver(light);
+  underMark(light, s);
   const lp = worldPos(light), p = at ?? light.document;
   s.position.set(p.x - lp.x, p.y - lp.y);
   s.width = s.height = gridSize() * ICON_SQUARES[iconType];
