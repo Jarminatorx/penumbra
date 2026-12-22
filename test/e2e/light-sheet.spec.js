@@ -9,6 +9,8 @@ async function openScene(gmPage) {
     await scene.view();
   }, SCENE);
   await gmPage.waitForFunction((name) => canvas.ready && canvas.scene?.name === name, SCENE);
+  // A notification from the scene change before must not take a click meant for the sheet.
+  await gmPage.addStyleTag({ content: '#notifications { pointer-events: none !important; }' });
   await gmPage.evaluate(async () => {
     const lights = await import('/modules/penumbra/scripts/host/scene/lights.js');
     const saves = [];
@@ -283,4 +285,132 @@ test("a right-click on a row offers its resets, and each choice lands", async ({
   expect(bounce.bright).toBe(3);
   expect(bounce.strength, 'the section is back as it was').not.toBe(0.9);
   expect(bounce.spread).not.toBe(0.9);
+});
+
+test('choosing a preset applies it to the light, and the row menu then offers the preset value', async ({ gmPage }) => {
+  const sheet = gmPage.locator('form.ambient-light-config');
+  const listed = await gmPage.evaluate(() => [...e2e.root().querySelectorAll('.pn-preset-select option')].map((o) => e2e.text(o)));
+  await sheet.locator('.pn-preset-select').selectOption({ label: 'Torch' });
+  await gmPage.waitForFunction(() => e2e.saves.length > 0 && e2e.light.sheet.rendered);
+  await gmPage.waitForTimeout(800);
+  const torch = await gmPage.evaluate(() => ({
+    dim: e2e.light.config.dim, bright: e2e.light.config.bright, animation: e2e.light.config.animation.type, color: String(e2e.light.config.color),
+    fields: [e2e.field('config.dim').value, e2e.field('config.bright').value], macro: e2e.text(e2e.root().querySelector('.pn-macro-slot'))
+  }));
+  await setField(sheet, 'config.bright', 1);
+  await gmPage.waitForFunction(() => e2e.light.config.bright === 1);
+  await sheet.locator('[name="config.bright"]').click({ button: 'right' });
+  const offered = await gmPage.evaluate(() => e2e.menu());
+  await pick(gmPage, 'Reset to preset value');
+  await gmPage.waitForFunction((bright) => e2e.light.config.bright === bright, torch.bright);
+
+  expect(listed.slice(0, 4)).toEqual(['Choose a preset…', 'Candle', 'Torch', 'Campfire']);
+  expect(torch.dim, "the preset's radius replaces the light's").not.toBe(6);
+  expect(torch.animation).toBe('torch');
+  expect(torch.color).toMatch(/^#/);
+  expect(torch.fields.map(Number)).toEqual([torch.dim, torch.bright]);
+  expect(torch.macro).toBe('Drop a macro here');
+  expect(offered.find(([label]) => label.startsWith('Reset to preset value'))).toEqual([`Reset to preset value (${torch.bright})`, true]);
+  expect(offered.find(([label]) => label.startsWith('Update preset')), 'a built-in preset takes no update').toEqual(['Update preset ("Torch" is built-in)', false]);
+});
+
+test("the settings window groups Penumbra's settings under a heading per feature, and a right-click resets one", async ({ gmPage }) => {
+  await gmPage.evaluate(async () => { await e2e.light.sheet.close(); await game.settings.sheet.render({ force: true }); });
+  const tab = gmPage.locator('.application .tab[data-tab="penumbra"], .application section[data-category="penumbra"]').first();
+  await gmPage.locator('.application nav [data-tab="penumbra"]').first().click();
+  await expect(tab.locator('.pn-settings-head').first()).toBeVisible();
+  const read = () => gmPage.evaluate(() => {
+    const tab = game.settings.sheet.element.querySelector('.tab[data-tab="penumbra"], section[data-category="penumbra"]');
+    const row = (name) => tab.querySelector(`[name="penumbra.${name}"]`).closest('.form-group');
+    return {
+      headings: [...tab.querySelectorAll('.pn-settings-head')].map((h) => e2e.text(h)),
+      compact: [...tab.querySelectorAll('.form-group.pn-setting')].length,
+      types: [...row('bounce.point').querySelectorAll('input[type="checkbox"]')].map((i) => [i.name.replace('penumbra.', ''), i.checked]),
+      order: [...tab.querySelectorAll('.form-group')].map((g) => g.querySelector('[name]')?.name.replace('penumbra.', '')).filter(Boolean),
+      tokens: tab.querySelector('[name="penumbra.bounce.tokens"]').checked,
+      softShown: e2e.shown(row('softShadows.bulbSize'))
+    };
+  });
+  const first = await read();
+  await tab.locator('.pn-settings-head', { hasText: 'Soft Shadows' }).click();
+  const collapsed = await read();
+  await tab.locator('.pn-settings-head', { hasText: 'Soft Shadows' }).click();
+  await tab.locator('[name="penumbra.bounce.tokens"]').check();
+  await tab.locator('.form-group', { has: gmPage.locator('[name="penumbra.bounce.tokens"]') }).locator('label').first().click({ button: 'right' });
+  const offered = await gmPage.evaluate(() => e2e.menu());
+  await pick(gmPage, 'Reset to default');
+  const reset = await read();
+  await gmPage.evaluate(() => game.settings.sheet.close());
+
+  expect(first.headings).toEqual(['Penumbra', 'Soft Shadows', 'Volumetrics', 'Bounce light']);
+  expect(first.compact).toBeGreaterThan(15);
+  expect(first.types, 'the three bounce types share a row').toEqual([['bounce.directional', true], ['bounce.spot', true], ['bounce.point', true]]);
+  expect(first.order.indexOf('lightConfig.dragSnap') - first.order.indexOf('spot.enabled'), 'Spotlights and Directional lights sit just above Light snapping').toBe(2);
+  expect(first.softShown).toBe(true);
+  expect(collapsed.softShown, 'a heading collapses its settings').toBe(false);
+  expect(offered.some(([label, on]) => label.startsWith('Reset to default') && on)).toBe(true);
+  expect(reset.tokens, 'back to off, the default').toBe(false);
+});
+
+test("the scene sheet holds Bounce's overrides, blank for the world's, and its unsaved values show until it closes", async ({ gmPage }) => {
+  await gmPage.evaluate(async () => { await e2e.light.sheet.close(); await canvas.scene.sheet.render({ force: true }); });
+  const sheet = gmPage.locator(`[id="${await gmPage.evaluate(() => canvas.scene.sheet.id)}"]`);
+  await sheet.locator('nav [data-tab="environment"]').first().click();
+  const strength = sheet.locator('[name="flags.penumbra.bounce.strength"]');
+  await expect(strength).toBeVisible();
+  const first = await gmPage.evaluate(async () => {
+    const config = await import('/modules/penumbra/scripts/effects/bounce/config.js');
+    globalThis.e2e.config = config;
+    const root = canvas.scene.sheet.element;
+    const fields = [...root.querySelectorAll('[name^="flags.penumbra.bounce"]')];
+    return {
+      names: fields.map((f) => f.name.replace('flags.penumbra.bounce.', '')), legend: e2e.text(fields[0].closest('fieldset').querySelector('legend')),
+      once: root.querySelectorAll('[name="flags.penumbra.bounce.strength"]').length,
+      blank: fields.every((f) => f.value === ''), placeholder: Number(root.querySelector('[name="flags.penumbra.bounce.strength"]').placeholder),
+      world: game.settings.get('penumbra', 'bounce.strength'), look: config.sceneLook().strength, point: config.typeBounces('point')
+    };
+  });
+  await strength.fill('0.9');
+  await strength.press('Tab');
+  await sheet.locator('[name="flags.penumbra.bounce.point"]').selectOption({ index: 2 });
+  await gmPage.waitForTimeout(400);
+  const typed = await gmPage.evaluate(() => ({ look: e2e.config.sceneLook().strength, saved: canvas.scene.flags.penumbra?.bounce?.strength ?? null, point: e2e.config.typeBounces('point'), choice: canvas.scene.sheet.element.querySelector('[name="flags.penumbra.bounce.point"]').value }));
+  await gmPage.evaluate(() => canvas.scene.sheet.close());
+  await gmPage.waitForTimeout(400);
+  const closed = await gmPage.evaluate(() => ({ look: e2e.config.sceneLook().strength, point: e2e.config.typeBounces('point') }));
+
+  expect(first.names).toEqual(['directional', 'spot', 'point', 'tokens', 'strength', 'spread']);
+  expect(first).toMatchObject({ legend: 'Penumbra', once: 1, blank: true, point: true });
+  expect(first.placeholder, "a blank box shows the world's value").toBe(first.world);
+  expect(first.look).toBe(first.world);
+  expect(typed, 'shown before it is saved').toMatchObject({ look: 0.9, saved: null });
+  expect(typed.point, `the scene's choice (${typed.choice}) stands over the world's`).toBe(typed.choice === 'on');
+  expect(closed, 'closed without saving').toEqual({ look: first.world, point: true });
+});
+
+test("a token's sheet has the Soft Shadows section, and the Lighting controls gain the two Add tools for a GM alone", async ({ gmPage, playerPage }) => {
+  const tools = () => Object.values(ui.controls.controls.lighting?.tools ?? {}).map((t) => t.name).filter((n) => /spot|directional/i.test(n));
+  const gm = await gmPage.evaluate(async () => {
+    await e2e.light.sheet.close();
+    // Foundry's token sheet needs the token's actor.
+    const actor = await Actor.create({ name: '__e2e_penumbra_sheet', type: game.documentTypes.Actor.find((t) => t !== 'base') });
+    const [token] = await canvas.scene.createEmbeddedDocuments('Token', [{ name: 'Ann', actorId: actor.id, x: 300, y: 300, light: { dim: 4, bright: 2 } }]);
+    await token.sheet.render({ force: true });
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    const root = token.sheet.element;
+    const fields = [...root.querySelectorAll('[name^="flags.penumbra"]')];
+    const out = { names: fields.map((f) => f.name), legend: e2e.text(fields[0]?.closest('fieldset')?.querySelector('legend')), tab: fields[0]?.closest('.tab')?.dataset.tab ?? null };
+    await token.sheet.close();
+    await actor.delete();
+    return out;
+  });
+  const gmTools = await gmPage.evaluate(tools);
+  await playerPage.waitForFunction(() => globalThis.game?.ready && !!ui.controls?.controls);
+  const playerTools = await playerPage.evaluate(tools);
+
+  expect(gm.names).toEqual(expect.arrayContaining(['flags.penumbra.shadows.mode', 'flags.penumbra.shadows.bulb']));
+  expect(gm.legend).toBe('Soft Shadows');
+  expect(gm.tab).toBe('light');
+  expect(gmTools).toHaveLength(2);
+  expect(playerTools).toEqual([]);
 });

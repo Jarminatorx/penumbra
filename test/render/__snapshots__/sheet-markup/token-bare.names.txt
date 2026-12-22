@@ -1,3 +1,0 @@
-flags.penumbra.shadows.mode
-flags.penumbra.shadows.bulb
-flags.penumbra.shadows.tint
