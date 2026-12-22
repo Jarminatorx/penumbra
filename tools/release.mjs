@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { compileScenes } from '../checks/compile.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const SHIPPED = ['module.json', 'NOTES.md', 'scripts', 'styles', 'icons', 'lang', 'node_modules/panel-kit', 'checks/index.js', 'checks/open-tests.js', 'checks/stress.js', 'checks/panel'];
+const SHIPPED = ['module.json', 'LICENSE', 'README.md', 'CHANGELOG.md', 'NOTES.md', 'scripts', 'styles', 'icons', 'lang', 'node_modules/panel-kit', 'checks/index.js', 'checks/open-tests.js', 'checks/stress.js', 'checks/panel'];
 const TEST_SCENES = 'packs/check-scenes';
 
 export function forbidden(entry) {
