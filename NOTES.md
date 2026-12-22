@@ -1,116 +1,74 @@
 # Penumbra (merged module) — notes
 
-**Module id:** `penumbra` · **Version:** 0.53.17 · **Target:** Foundry v14 only · **Status:** 0.11.4: Bounce waits for moving walls to settle (doors smooth with Bounce on) (see "0.11.4"). 0.11.3: bounce colour no longer shares with the sun's (the last dark border, directional lights only) (see "0.11.3"). 0.11.2: the dark border round the sun patch, second cause (see "0.11.2"). 0.11.1: no dark line between a sun patch and its bounce; a halo round the patch (see "0.11.1"). 0.11.0: Soft Shadows copes with moving edges (door animations) cheaply; masks kept when nothing changed; timing in diagnose (see "0.11.0"). 0.10.3: bounce much less bright, never brighter than its light (see "0.10.3"). 0.10.2: no more Scene#background deprecation warning from Bounce. 0.10.1: fixes open scenes counting as one enclosed room for Bounce (whole map lit white) (see "0.10.1"). 0.10.0: a right-click menu on every light sheet field (see "0.10.0"). 0.9.0: settings decluttered (one Quality, one Debug), light presets, a macro slot per light, spotlight sweep (see "0.9.0"). 0.8.0: Bounce gets wall occlusion and a glow near where light lands, no new inputs (see "0.8.0"). 0.7.1: Bounce colour faked stronger, Light ↔ Floor slider, Toe renamed Lift, Volumetrics errors surfaced (see "0.7.1"). 0.7.0: world → scene → light defaults for Bounce and Volumetrics, a Penumbra section in the Scene config, notices on Shift+Alt+S / V (see "0.7.0"). 0.6.0: Bounce from every light type (spotlights, point lights, token lights), merged per area, cheap while lights move (see "0.6.0"). 0.5.6: Bounce ranges recentred, courtyards lift less, tint in the brightness (see "0.5.6"). 0.5.5: Bounce: no dark line in the penumbra, stronger tint (see "0.5.5"). 0.5.4: Bounce: no more dark circles, soft edges where it meets the sun (see "0.5.4"). 0.5.3: Slow Doors' doorway edges (light only where a moving door is open) supported (see "0.5.3"). 0.5.2: Bounce reworked from testing: only the shade is lifted, courtyards count, new controls (see "0.5.2"). 0.5.1: Bounce no longer reads the deprecated CONST.WALL_SENSE_TYPES. 0.5.0: first Bounce prototype (experimental, off by default; see "0.5.0"). 0.4.4: a Bounce test scene to build bounce light against (see "0.4.4"). 0.4.3: spotlights follow a token while it's dragged, drag circle gone, directional tooltip shows altitude, number boxes aligned, All levels box removed (see "0.4.3"). 0.4.2: another go at spotlights flickering while a target is dragged (see "0.4.2"). 0.4.1: fixes the light sheet error (libWrapper) and spotlight shadows shimmering while a target is dragged (see "0.4.1"). 0.4.0: Volumetrics merged in as a fourth feature, directional lights on all levels (see "0.4.0"). 0.3.5: shadow darkness really controls the shadow, spotlights / directional lights remember their settings across type switches, tighter sheet rows (see "0.3.5"). 0.3.4 let you move a light (and its target) with its sheet open, links sliders to number boxes, and fixes Levels showing as changed (see "0.3.4"). 0.3.3 reordered the light sheet like a core light, hides fields a type ignores, and adds a Preview switch with cancel-on-close (see "0.3.3"). 0.3.2 added a default wall height (all shadows respond to light height), finer drag snapping and own toolbar icons (see "0.3.2"). 0.3.1 tidied spotlight / directional controls and fixes token following (see "0.3.1"). 0.3.0 worked through the first round of notes from testing in v14 (see "0.3.0"). 0.2.2 added startup diagnostics (Directional still reported missing in 0.2.1). 0.2.1 fixes Directional not starting with libWrapper active and makes soft shadows sharper (see "0.2.1"). 0.2.0 replaced the Sun with **directional lights** (placeables, any number, rotation = direction, altitude, optional orbit) and gives **spotlights and directional lights the same soft shadows** as ordinary lights (finite Wall Height shadows included). The light panel gets a **Light type** switch. All tests pass in Node / headless Chromium / PIXI 7.4; **not yet run in Foundry** (0.1.0 neither).
+**Module id:** `penumbra` · **Version:** 2.1.0 · **Target:** Foundry v14 only · **Status:** 0.11.4: Bounce waits for moving walls to settle (doors smooth with Bounce on) (see "0.11.4"). 0.11.3: bounce colour no longer shares with the sun's (the last dark border, directional lights only) (see "0.11.3"). 0.11.2: the dark border round the sun patch, second cause (see "0.11.2"). 0.11.1: no dark line between a sun patch and its bounce; a halo round the patch (see "0.11.1"). 0.11.0: Soft Shadows copes with moving edges (door animations) cheaply; masks kept when nothing changed; timing in diagnose (see "0.11.0"). 0.10.3: bounce much less bright, never brighter than its light (see "0.10.3"). 0.10.2: no more Scene#background deprecation warning from Bounce. 0.10.1: fixes open scenes counting as one enclosed room for Bounce (whole map lit white) (see "0.10.1"). 0.10.0: a right-click menu on every light sheet field (see "0.10.0"). 0.9.0: settings decluttered (one Quality, one Debug), light presets, a macro slot per light, spotlight sweep (see "0.9.0"). 0.8.0: Bounce gets wall occlusion and a glow near where light lands, no new inputs (see "0.8.0"). 0.7.1: Bounce colour faked stronger, Light ↔ Floor slider, Toe renamed Lift, Volumetrics errors surfaced (see "0.7.1"). 0.7.0: world → scene → light defaults for Bounce and Volumetrics, a Penumbra section in the Scene config, notices on Shift+Alt+S / V (see "0.7.0"). 0.6.0: Bounce from every light type (spotlights, point lights, token lights), merged per area, cheap while lights move (see "0.6.0"). 0.5.6: Bounce ranges recentred, courtyards lift less, tint in the brightness (see "0.5.6"). 0.5.5: Bounce: no dark line in the penumbra, stronger tint (see "0.5.5"). 0.5.4: Bounce: no more dark circles, soft edges where it meets the sun (see "0.5.4"). 0.5.3: Slow Doors' doorway edges (light only where a moving door is open) supported (see "0.5.3"). 0.5.2: Bounce reworked from testing: only the shade is lifted, courtyards count, new controls (see "0.5.2"). 0.5.1: Bounce no longer reads the deprecated CONST.WALL_SENSE_TYPES. 0.5.0: first Bounce prototype (experimental, off by default; see "0.5.0"). 0.4.4: a Bounce test scene to build bounce light against (see "0.4.4"). 0.4.3: spotlights follow a token while it's dragged, drag circle gone, directional tooltip shows altitude, number boxes aligned, All levels box removed (see "0.4.3"). 0.4.2: another go at spotlights flickering while a target is dragged (see "0.4.2"). 0.4.1: fixes the light sheet error (libWrapper) and spotlight shadows shimmering while a target is dragged (see "0.4.1"). 0.4.0: Volumetrics merged in as a fourth feature, directional lights on all levels (see "0.4.0"). 0.3.5: shadow darkness really controls the shadow, spotlights / directional lights remember their settings across type switches, tighter sheet rows (see "0.3.5"). 0.3.4 let you move a light (and its target) with its sheet open, links sliders to number boxes, and fixes Levels showing as changed (see "0.3.4"). 0.3.3 reordered the light sheet like a core light, hides fields a type ignores, and adds a Preview switch with cancel-on-close (see "0.3.3"). 0.3.2 added a default wall height (all shadows respond to light height), finer drag snapping and own toolbar icons (see "0.3.2"). 0.3.1 tidied spotlight / directional controls and fixes token following (see "0.3.1"). 0.3.0 worked through the first round of notes from testing in v14 (see "0.3.0"). 0.2.2 added startup diagnostics (Directional still reported missing in 0.2.1). 0.2.1 fixes Directional not starting with libWrapper active and makes soft shadows sharper (see "0.2.1"). 0.2.0 replaced the Sun with **directional lights** (placeables, any number, rotation = direction, altitude, optional orbit) and gives **spotlights and directional lights the same soft shadows** as ordinary lights (finite Wall Height shadows included). The light panel gets a **Light type** switch. All tests pass in Node / headless Chromium / PIXI 7.4; **not yet run in Foundry** (0.1.0 neither).
 
 Terms (shared with heightmap-elevation and slow-doors): **Wall** = WallDocument (persisted). **Edge** = canvas.edges entry (client-local). **Segment** = plain `{ax, ay, bx, by}` geometry. **Sense** = move/sight/light/sound values.
 
 Feature design and history before the merge stay in the standalone NOTES (`soft-shadows/NOTES.md`, `spot/NOTES.md`, `sun/NOTES.md`). This file covers the merged module.
 
-## 0.53.17 (fog pace: wrap type MIXED)
+## Unreleased (check scenes and the Bounce check scene)
 
-- The user hit a libWrapper error on the first token move after 0.53.16: the fog commit wrapper was registered as
-  "WRAPPER" (chain required on every call), but throttled calls skip the chain. libWrapper unregistered it and
-  Wall Murals' own commit wrapper then failed to re-register. Now "MIXED" (may or may not chain).
+For the looks in Foundry that the tests cannot give (vision, fog, the feel of a slider).
 
-## 0.53.16 (fog of war speed-ups)
+- **Guided tests:** a guided test is a macro in `test/scenes/` that builds a folder of scenes, one for each subject, through `game.modules.get("guided-test").api.build({ test, report, scenes })`. Each check says what was set up, where to look, what passes and what fails. foundry-test's Guided Test module shows the checks panel, which moves from scene to scene. `npx foundry-test guide <macro>` builds the test in the running test Foundry and reloads the tab open on it; `--only <key>` builds one scene again; `guide --report` prints the answers; `record <macro>` films a run. The `guided-test` skill in the foundry plugin says how to write one. Documents a check acts on are marked with `flags["guided-test"].id`; setting keys name their module (`penumbra.spot.enabled`).
+- **`test/scenes/lights-and-shadows-check-macro.js`:** seven scenes, 17 checks. Both tests switch Soft Shadows on and no check switches it off. **`test/scenes/bounce-check-macro.js`:** seven scenes, 20 checks, several as a pair with Bounce off and on. Its first scene is the test that Bounce works: a closed room, a directional light outside, and a door that opens. Bounce goes off through the scene's own switches, because the world's switch at off stops Bounce starting after a reload. The daylight scenes set Bounce strength 1 and a white floor: at the world default (0.5) on Foundry's grey floor the lift is too faint to judge. The glow through a door stays faint, so a button reads it from `api.bounce.diagnose()`.
+- **`checks/`:** the same two tests as the Penumbra Test Scenes compendium, with a copy of the panel. Releases ship both; `tools/release.mjs` compiles the compendium afresh. `checks/README.md` says how to build it and how to remove it.
+- **Measured on the closed room** (headless, software GL, grey level of the room's floor out of 255, lit ground outside about 72): door shut 21. Door open at Strength 1: Bounce 24; at the tag `bounce-light-field-and-rooms`, Simple 24, Light field 33, Rooms 27 to 45. At the world default Strength 0.5, Bounce gives 22. The room barely brightens.
+- **Dev server:** `npm run dev` runs Vite as a proxy (`vite.config.js`): http://localhost:30001/game, with Foundry on 30000 (`FOUNDRY_URL`, `PORT` to change either). It serves `scripts/penumbra.js` from disk with an import of Vite's client added, and sends a full reload when a file in `scripts/`, `styles/`, `lang/` or `module.json` is saved. Everything else passes through to Foundry. There is no module swapping in place: Penumbra wraps Foundry's classes once at startup, and a second wrap would double them.
+- **Tests:** e2e `check-scene.spec.js` runs the Bounce macro in the test world, clicks five checks and reads the door, the light's rotation, the Bounce setting and the viewing token back from the scene, then marks one and resets.
 
-- The user watched live (4K monitor, "EWH Stress 3000"): a long token slide dropped frame rate the further it
-  travelled; fog exploration off kept it at ~50 fps. Found in Foundry's FogManager: a 4096 fog texture restamped
-  ~10 times a second as the token moves. Penumbra's share of a frame is under 1 ms.
-- fog-pace.js (the user acknowledged this is outside Penumbra, so one setting turns it off):
-  - commits throttled during a slide — 10 a second at Quality 5 (as Foundry: no change), down to 2 at Quality 1;
-    one more the moment every slide ends, so the explored area is always exact when the token stops;
-  - FogManager's textureConfiguration capped — Quality 5 is unchanged (the user), 3072 / 2048 / 1536 / 1024 below.
-    Vision's own texture is not touched (the getter on FogManager changes, not on CanvasVisibility).
-  - Setting "general.fogThrottle" (client, default on): off → Foundry's default behaviour; the resolution cap
-    takes effect on the next canvas load.
-- Tests: fog-pace (new); entry (new setting in the list).
+## Unreleased (restructuring step 1: `core/` and `host/`)
 
-## 0.53.15 (sight pace: 10 a second at the slowest)
+Step 1 of `docs/architecture.md`. Code moved; none changed.
 
-- The user: 6 sight updates a second (Quality 1) is too slow to watch. Now 100 / 83 / 66 / 50 / 33 ms: 10, 12, 15,
-  20, 30 a second for Quality 1–5.
-- Found while measuring on the user's 4K screen: my Foundry window and theirs share one graphics card, so each
-  roughly halves the other's frame rate (mine: 16 ms of GPU and 1.4 ms of CPU a frame at rest, yet 46 fps). Close the
-  extra window when timing.
+- **`scripts/core/`:** the five `*-geometry.js` files, `light-keys.js` and `report.js` moved here. Two new files come out of `shared.js`: `ids.js` (`MODULE_ID`, `LEGACY_IDS`, `FEATURES`) and `span-cover.js`.
+- **`scripts/host/`:** the rest of `shared.js`, by theme: `settings`, `general-settings`, `brightness`, `companion`, `gpu` (`destroyOnce`), `interaction`, `quality`, `log`, `flags`, `wrap`, `lights` (kind, names, radius, visualize, `dropLightSource`), `soft-hooks`, `canvas` (`pxPerUnit`, `viewTransform`).
+- **`shared.js`** only re-exports these. Every importer still names it; each later step points its files at the module they need.
+- **Exports dropped** (no importer): `QUALITY_LEVELS`, `INTERACT_MS`, `companionBlendMode`, `isBackgroundShader`, and `isInteracting` from `shared.js` (`host/settings/quality.js` imports it from `host/frame/interaction.js`). The architecture document counted seven. A search of `scripts/` for each export name finds these five; `isInteracting` lost its last outside user in step 0b.
+- **Dependency rules:** `wraps` is empty (`host/lifecycle/wrap.js` is the one home), and raw flag sites fall from 7 in `shared.js` to 5 in `host/scene/lights.js`.
+- **Left for later steps:** the brightness maths reads settings, so it sits in `host/` until its inputs are passed in; `host/scene/lights.js` mixes kind, naming and radius, which step 6 sorts into `light/`.
 
-## 0.53.14 (sight pace while a token slides)
+## 0.55.0 (Bounce: the Light field and Rooms methods removed)
 
-- Watched live with the user ("EWH Stress 3000", Sequencer off): at rest 60 fps (the cap); each token move dipped to
-  ~35–46 for about a second. Per frame of a slide, Foundry works out the token's sight again
-  (Token#_onAnimationUpdate → initializeSources): 5–18 ms a frame on average with 3000 walls and unlimited sight
-  (EWH's share is small now; Penumbra's under 1 ms).
-- sight-pace.js: during a slide, a token's sight (and its own light) at most every Quality's `sightMs` (33 ms at
-  Quality 5 = 30 a second; 50 / 66 / 100 / 166 below: the user, "as low as 6 times a second"), and once more at once
-  when the slide ends. Nothing else changes (doors, walls, a token placed: as Foundry).
-- Quality help text mentions it.
-- Tests: sight-pace (new).
+Step 0b of `docs/architecture.md`, decided 2026-12-20: Simple is the method, and the restructuring serves one method. The tag `bounce-light-field-and-rooms` marks the last commit that holds the other two. The fallbacks, in order: restore Light field first, Rooms only if both others fail.
 
-## 0.53.13 (Bounce replanning: lit cells by row)
+- **Removed:** `scripts/bounce-field.js`; in `bounce.js` the field mode, the room planner, the bounce light source and its lift shader, the floor-colour sampling and the debug drawing (2,061 lines to 971); in `bounce-geometry.js` everything but the polygon helpers, the Clipper operations, `wallCuts` and `directionalLitArea` (1,096 lines to 241).
+- **Settings gone:** `bounce.method`, `bounce.outdoor`, `bounce.toe`, `bounce.floorBlend` and the nine tuning keys (`fieldFill`, `roomFill`, `fieldReach`, `fieldCap`, `fieldHue`, `litWalls`, `wallGlowHeight`, `wallGlowColour`, `fieldRoomReach`), with their strings. A light's and a scene's saved `toe` and `floorBlend` flags are ignored.
+- **No migration:** with no method setting, every world runs what was Simple. A world on the old default (Light field) looks different.
+- **Rules:** Bounce counts for token visibility only (`testInsideLight`). Rooms' light sources fed stealth and light-level automation.
+- **Outdoors:** checked. Open ground is one area, so a directional light lifts a free-standing wall's shade from the lit ground round it (bounce-simple test "outdoors"). Lit wall faces no longer spill light.
+- **Soft Shadows:** `softHooks.onMaskDrawn`, the `_penumbraSoftOverrides` hook and the "bounce" source kind had Bounce's light sources as their only user and are gone.
+- **Names kept:** `simpleState`, `rebuildSimple`, `_simple` and `diagnose().simple` keep their names; step 10 splits the file.
+- **Tests:** bounce-field, bounce-big, bounce-look and perf-bench removed; bounce-geometry keeps the helpers and shadow bands; bounce-mock rebuilt around the one method (which lights bounce, world → scene → light, switching off, tear-down); bounce-simple gains "outdoors".
+- **Needs a look in Foundry:** a world that was on Light field; the Bounce section and the settings window; tokens in lifted shade; fog.
 
-- Measured live on 0.53.12 + EWH 0.6.9 ("EWH Stress 3000"): a frame ~10 ms of graphics card (was ~30); Bounce ~6 of
-  it (was ~11); Sequencer's empty layer still ~13; token sight with EWH ~18 ms, the same as with its bypass (EWH
-  fixed its share); all lights 33 ms; selecting a token 60–250 ms busy.
-- A Bounce replan was ~200 ms, ~150 of it "lit": the directional light's lit area (1169 pieces, ~15 000 corners) put
-  into grid cells by testing every edge on every row (~120 ms). `litCells` now files each edge under the rows it
-  crosses: the same cells (tested against the old way), ~130 → ~7 ms (benched).
-- Tests: bounce-simple (litCells by rows = every edge on every row).
+## 0.54.0 (Default Wall Height in Wall Profile; one span rule; one token height)
 
-## 0.53.12 (Bounce: cheaper drawing and replanning)
+Plan: `docs/plans/wall-profile-ownership.md` as of `ff2b8c5`, deleted since. Wall Profile stores wall and token heights and applies them to sight, movement and light sweeps. Penumbra holds light information, reads every height through Wall Profile's api, and compares a light's height range with those heights in one helper. Ships with the Unreleased items below.
 
-- 0.53.11's cut of each lamp's areas to its reach replaced: cutting a big open area (10 000 corners) took 90–170 ms per
-  lamp position (benched), redone as a lamp moves. Instead the shader stops at once (no texture reads) past a lamp's
-  dim radius (its cap is its own light there: 0, so nothing is lost) and past a fade's end.
-- The user: a spotlight's bounce ends by twice its radius (fading from 1.5×). A lamp's already ends at its radius.
-- Replanning: a lamp's short-wall shadow test (`inPointShadow`, run for each of its lit cells) looks only at walls
-  in that direction (512 angle bins, built once per light): ~20 → ~8.5 ms a lamp (benched, 430 walls). Measured live
-  before: a replan ~92 ms (lit 48, build 27, near 11, areas 6).
-- Tests: bounce-mock (lamp cap, spotlight fade), soft-heights (bins give the same answers as all walls).
+- **Default Wall Height is Wall Profile's** (its world setting `defaultWallHeight`, Wall Profile 0.8.0). Penumbra's `softShadows.wallHeight`, its slider, its live preview, its CSS rule and the `PENUMBRA.SoftShadows.DefaultWall.*` strings are gone; a world sets the height again in Wall Profile. Nothing is carried across.
+- `wallBounds(edge, floor, level)` passes the light's level to `getWallBounds(wall, { level })`; `docWallBounds` is folded into `rawWallBounds`. Callers with a light pass `source.level`; Bounce's field (no light) passes none, so Wall Profile uses the viewed level, as `levelBottom()` does.
+- **Behaviour change:** a wall with no top and no bottom counts the default from its level's floor. Before, it counted from the light's floor (a token light's elevation).
+- Soft Shadows (`wallEpoch++`, then `reinit`) and Bounce (`markFieldDirty(true)`) redraw on Wall Profile's `wallProfile.defaultWallHeightChanged` hook, through `onDefaultWallHeightChanged` in `host/walls/heights.js`.
+- Adapter: `getWallBounds(wall, context)` returns `{ bottom, top, from }` (`wall-profile` or `full height`); `wallBoundsProvider` is gone. A wall with no parent passes an undefined scene, so Wall Profile falls back to the viewed one. An api that throws is logged once per name. `levelBase` is `baseElevation`.
+- **spanCover** (`shared.js`, re-exported by `soft-shadows.js`, because features don't import each other): `"none"`, `"partial"` or `"full"`, to within 1e-6. Soft Shadows' `lightEdges`, `edgesToSegments`, `blocksHeightless` and `roomSegments`, Directional's `reachPolygon` and `lowWallShadows`, and Bounce's doorways decide with it. A wall wholly below the floor is now `"none"` everywhere; `lightEdges` and `edgesToSegments` used to keep it.
+- **One token height:** `follow.tokenHeight` (Wall Profile's eye, else max(width, height) × grid distance). Volumetrics' `tokenCut` uses it, so a 2×1 token is 10 ft there (was 5); `eyeAt` returns elevation + that height.
+- Version notes are out of the comments in the functions this work touched.
+- **Tests:** soft-heights (spanCover at the tolerance edge, a heightBounds edge with Wall Profile off, the adapter, the default through a stubbed Wall Profile api), follow (a 2×1 token in `tokenHeight` and `tokenCut`), entry (no `softShadows.wallHeight`). soft-pixi and light-config edited to match; they need Playwright and stay unrun.
+- **Needs a look in Foundry:** Wall Profile's Default Wall Height at 10 with a flying token; a directional light over a wall with no top.
 
-## 0.53.11 (Bounce: a lamp draws only where it reaches)
+## Unreleased
 
-- Measured live with the GPU timer ("EWH Stress 3000", Quality 5): Bounce on/off ~11 ms of graphics card a frame
-  (Soft Shadows ~1, Volumetrics ~1). Three lamps' bounce each covered the scene's whole open area (one area of ~9500
-  squares: random walls connect everything).
-- A lamp's or spotlight's bounce is cut to a square of its radius plus its reach (8 halvings of its Spread): beyond
-  it the lift is already nothing. Cut areas kept per area and box (`clippedPolys`), so their triangles are reused.
-  (Replaced in 0.53.12: too slow for a moving lamp.)
-- Also measured, not changed yet: Bounce's planning "lit" step ~95 ms on that scene (on a light or door change);
-  EWH adds ~6–17 ms to each token sight rebuild (15 ms with its bypass).
-- Tests: bounce-mock (a lamp's lifts stay within its reach).
-
-## 0.53.10 (selecting a token: no full light rebuild)
-
-- The user's timing macro on "EWH Stress 3000": 0.53.8 → 0.53.9 all lights 208 → 40 ms, selecting a token 869 → 209 ms busy.
-- Measured live what was left: every light was still rebuilt (~137 ms). Wall Height's `schedulePerceptionUpdate` asks
-  Foundry for `initializeLightSources`, which v14 reads as a full light rebuild, right after its own (now selective)
-  rebuild. compat/wall-height.js replaces it with the same update without that flag. Selecting a token: ~250 → ~120 ms
-  busy (A/B live); what's left is the token's own sight (Foundry's sweep over 3000 walls, ~20 ms, done twice) and drawing.
-- Found while measuring (not Penumbra): Sequencer's interface layer costs ~6–15 ms of GPU a frame on that scene with no
-  effects playing (empty containers with an alpha filter); the lighting meshes ~9 ms.
-- Tests: wall-height-rebuild (the perception update).
-
-## 0.53.9 (speed: big scenes)
-
-Measured live on "EWH Stress 3000" (0.53.8): a full light rebuild ~135 ms (directional ~60, each lamp ~20, ~11 of it the
-mask's "nothing changed" check), and Wall Height rebuilds every light whenever the viewer's height changes (a token
-selected or released, a selected token's elevation).
-- Wall Height's rebuild (compat/wall-height.js `rebuildOnlyWhatFollows`): only lights that follow the viewer's height
-  are rebuilt (no Advanced Lighting: Wall Height's own rule), and tokens that shine. With Advanced Lighting on for the
-  world (as in the user's), selecting a token no longer rebuilds any ambient light. The world switch changing rebuilds
-  everything once; any error falls back to Wall Height's own.
-- Directional lights keep their shapes (sweep, parallel lit area, reach, low-wall shadows) while the walls, the light
-  and the viewer's height are the same (`_penumbraShapeKey`, `softHooks.wallsKey`: the level's edges' signature, the
-  walls' epoch, the default wall height, edges moving).
-- Soft Shadows, per light: wall bounds kept until a wall changes; a light's rooms found by what decides them (no walk
-  over every wall); a rebuilt light finds its walls' cache by its key (no sorted string per wall); lightEdges' three
-  passes over the level merged into one with a box test first; edge motion and the static key compared as numbers.
-  Bench (test/bench-lights.mjs, 3000 walls, headless): a lamp's rebuild 21 → 4 ms, a light seeing every wall 16 → 4 ms.
-- Quality re-tuned: Bounce waits less (bounceMs 250/160/110/80/50), its reach grid coarser below Quality 4
-  (reachCells), a directional light's view-following mask has more zoom slack below Quality 4 (zoomSlack 2/1.8/1.5/1.3/1.3).
-- Tests: wall-height-rebuild (new), directional-mock (kept shapes), soft-pixi (a wall update fires the hook).
-
+- **Heights come from Wall Profile** (`wall-profile`, formerly Enhanced Wall Height). Penumbra reads wall and edge bounds, a token's eye and a level's floor only through `scripts/host/walls/heights.js`, which calls Wall Profile's API directly (Wall Profile is required since the edge-bounds contract); `compat/wall-bounds.js`, `compat/wall-height.js` and `compat/enhanced-wall-height.js` are gone.
+- **Wall Height is no longer read**: no `flags["wall-height"]`, no `globalThis.WallHeight`, no `Token#losHeight`. Scenes made for Wall Height load with full-height walls.
+- `module.json` recommends `wall-profile` in place of `wall-height`.
+- Without Wall Profile active, walls are full height, as before without Wall Height, and a token is its size × the grid tall (Follow's link height, a token light's bulb).
+- Default Wall Height left Penumbra in 0.54.0 (above): Wall Profile's setting now, and Penumbra keeps no setting key or strings for it.
+- `api.softShadows.diagnose()` reports `wallProfileModule` (was `wallHeightModule`); a wall's `bounds` reads `wall-profile` or `full height`.
+- **Tests:** soft-heights, soft-pixi, follow and elevated stub `game.modules.get("wall-profile")` with an api. The scene macros in `test/scenes/` save wall heights through `api.wallBoundsUpdate`.
 ## 0.53.8 (Default wall height redraws the shadows)
+
+**In this fork:** none of 0.53.8's code is merged. Default Wall Height is Wall Profile's setting since 0.54.0, and `onDefaultWallHeightChanged` already redraws the shadows when it changes. The entry below is upstream's record.
 
 - Changing Soft Shadows' Default wall height seemed to do nothing: each light's wall shadows are cached by its walls, and the cache key didn't include the default height, so lights kept their old (endless) shadows until a light or a wall changed. Found live on the 3000-wall scene (a directional light at 89°: the screen 26 → 64 brightness once it was nudged). The key now includes it; the setting's change (and its live preview in the settings window) also bumps the walls' epoch.
 - Still drawing only: what tokens see comes from Wall Height / EWH (walls with no top are endless for sight). To cap them for everything, give the walls a real top (Wall Height).
@@ -2006,7 +1964,7 @@ Reported from Slow Doors: a 3 s door animation took ~6 s and was choppy with a d
 - **Directional lights light every level.** New directional lights are created with an empty `levels` list (core's `includedInLevel` treats an empty list as every level). The Directional section gets an **All levels** checkbox (shown when the scene has levels): off = only the level being viewed (`[canvas.level.id]`). If creating with `levels: []` throws, it retries without. **Not yet checked in Foundry:** whether v14 re-draws an all-levels light against the new level's walls when you switch the viewed level.
 - **Volumetrics is part of Penumbra** (feature `volumes`, files `volumes.js`, `volume-geometry.js`, `volume-shader.js`, taken over from penumbra-volumes 0.5.0). Same world master toggle as the others (`volumes.enabled`, reload); the old module's client switch becomes `volumes.thisClient`; `strength`, `quality`, `debug` (client), `daylight`, `defaultOn` (world); keybinding Shift+Alt+V (`volumesToggle`). Tab **Volumetrics** in the light sheet (GM only, not on spotlight targets).
 - **Flags:** `flags.penumbra.volumes`; the standalone `flags["penumbra-volumes"].volume` is still read (`readFlag`). Migration (`migrateVolumes`, world setting `migrationVolumes`, runs once for the GM at ready) copies scene flags and the world / client settings across. `module.json` lists penumbra-volumes as a conflict: disable it.
-- **Spotlights / Directional off:** their lights get point-light volumes (`kindOf` checks `shared.running`, a Set penumbra.js fills with the started features, so features still don't import each other). Spotlight targets never get a volume.
+- **Spotlights / Directional off:** their lights get point-light volumes (`kindOf` checks `shared.running`, a Set `host/lifecycle/start.js` fills with the started parts, so features still don't import each other). Spotlight targets never get a volume.
 - **Preview switch:** the light sheet fires `penumbraSheetPreview(doc, on)`; while off, Volumetrics draws the saved values instead of the sheet's.
 - **Invisible elements skipped:** an element (rays, mist, motes, fan) or glow whose brightness × overall brightness is below 0.01 (`INVISIBLE`) is sent to the shader as 0, which skips its noise work. Exactly 0 always did; a whole light at 0 has no mesh at all.
 - Tests: `volume-geometry`, `volume-render`, `volume-pixi` (51 checks) in run-all.sh.
@@ -2090,54 +2048,15 @@ The missing Directional light in 0.2.x was the world toggle `directional.enabled
   - the shadow overlay was one texture over the whole canvas including padding, ≤ 3072 texels. Now it covers what's on screen plus a 25 % margin, at the screen's own density (zoom × resolution, ≤ 4096 per side), recomposed on `canvasPan` (cheap: one quad per light). Without a view (tests) it falls back to the old whole-canvas texture.
 
 ## Layout
-```
-penumbra/                       (the folder must be named "penumbra" in Foundry's modules dir)
-  module.json                   id penumbra; one esmodule; styles; conflicts with the 3 standalone ids
-  scripts/penumbra.js           entry: registers settings, starts features whose master toggle is on, builds the API, runs the migration
-  scripts/shared.js             MODULE_ID, legacy ids, logger, readFlag (legacy fallback), wrapPath, lightKind, softHooks, pxPerUnit
-  scripts/carrier.js            Ambient Lights as carriers: hide radius circle / resize handle, draw our marker (Spot, Directional)
-  scripts/soft-shadows.js       + soft-geometry.js (pure)
-  scripts/spot.js               + spot-geometry.js (pure)
-  scripts/directional.js        + directional-geometry.js (pure; the Sun's parallel shadows)
-  scripts/light-config.js       the compact Ambient Light panel, Light type switch, settings-window headings
-  scripts/scene-config.js       Penumbra's section in the Scene config (per-scene Bounce / Volumetrics overrides)
-  scripts/presets.js            light presets (built-ins, yours in Data/penumbra-presets)
-  scripts/macros.js             a light's macro slot, example macros
-  scripts/field-menu.js         right-click menu on the light sheet's fields
-  scripts/migration.js          one-time copies from the standalone modules; v2: suns → directional lights
-  styles/penumbra.css
-  lang/en.json
-  test/                         see Tests
-```
-Features don't import each other; they meet through `shared.js` (`lightKind`, `softHooks`). `light-config.js` imports all three for their sheet sections and conversions.
+See `docs/architecture.md`. Part 1 describes the files in `scripts/` and their coupling as they stand, and Part 3 gives the layer each file moves into. `test/unit/dependency-rules.test.js` enforces the dependency rules of Part 3. The layout recorded here until 2026-12-20 described 0.2 to 0.3.
 
 ## Settings (all under `penumbra.`)
-| Key | Scope | Notes |
-|---|---|---|
-| `lightConfig.compact` | client | compact light panel |
-| `softShadows.enabled` | world, master, reloads | |
-| `softShadows.thisClient` | client (Shift+Alt+S) | was `penumbra-soft-shadows.enabled` |
-| `softShadows.defaultOn` / `lightSize` / `shadowStrength` | world | defaults for lights |
-| `softShadows.directionalSize` | world | **new**: default angular size of directional lights (°, default 1) |
-| `softShadows.quality` | client | **0.2.1**: mask resolution cap, 1024 / 2048 / 4096 (default 2048) |
-| `softShadows.debug` | client | |
-| `spot.enabled` | world, master, reloads | |
-| `spot.visualize` (hidden) / `spot.debug` | client | |
-| `directional.enabled` | world, master, reloads | **new** (replaces `sun.enabled`) |
-| `directional.updateStep` / `updateInterval` / `debug` | client | orbit throttle (were the sun's) |
-| `migration` (hidden) | world | migration version done ("2") |
-
-Gone: `sun.*` (the Sun dialog, its scene-control button, `sun.shadowShape` — directional lights are always parallel). Keybindings: `penumbra.softShadowsToggle`, `penumbra.spotRaise`, `penumbra.spotLower`.
+Each feature registers its own keys in its `registerSettings`; `shared.js` registers the general ones. The keys are part of the stable external surface (`docs/architecture.md`, Part 2, constraint 14), and `host/settings/values.js` in Part 3 is their planned home. The table recorded here until 2026-12-20 described 0.2 to 0.3.
 
 ## Flags
-| Where | Key | Was (still read) |
-|---|---|---|
-| Ambient Light, Token, prototype token | `flags.penumbra.shadows` = `{mode, size, darkness}` | `flags["penumbra-soft-shadows"].shadows` |
-| Ambient Light | `flags.penumbra.spot` = `{role, targetId, cone, …}` | `flags["penumbra-spot"].spot` |
-| Ambient Light | `flags.penumbra.directional` = `{altitude, orbit, speed, dayLength, epoch, worldEpoch}` | new |
-| Scene | `flags.penumbra.sun` (kept, read only by the migration; gets `directionalId`) | `flags["penumbra-sun"].sun` / `.config` |
+Every flag sits under `flags.penumbra`. `docs/architecture.md` describes the access as it stands (Part 1, Data) and the planned schema and accessor (Part 3, `host/scene/flags.js`). The table recorded here until 2026-12-20 described 0.2 to 0.3.
 
-A null flag means "not that kind" and wins over the standalone module's (how converting back to an ordinary light clears it). `lightKind(doc)` in shared.js: `"directional"`, `"spot"`, `"target"` or `"point"`. `shadows.size` is in grid units, or degrees (angular radius) on a directional light.
+A null flag means "not that kind" and wins over the standalone module's (how converting back to an ordinary light clears it). `lightKind(doc)` in shared.js: `"directional"`, `"spot"`, `"target"` or `"point"`.
 
 ## Directional lights (`directional.js`) — new in 0.2.0
 - **Placeable:** an Ambient Light with `flags.penumbra.directional`. Any number per scene (sun, moons, an off-screen lava field). Create one from the Lighting controls (**Add directional light**, arrow-to-ground icon), or turn any light into one with the panel's Light type switch.
@@ -2177,22 +2096,10 @@ Core's tabs since 0.3.0 (see "0.3.0"; 0.1.0–0.2.x stacked them in one column);
 - World notification counts the converted suns.
 
 ## API
-`game.modules.get("penumbra").api` → `{ softShadows, spot, directional, migrate }`.
-- `directional`: `create(options)`, `makeDirectional(light, options)`, `makeOrdinary(light)`, `getRotation(light)`, `diagnose(light?)`.
-- `spot` as 0.1.0 (`makeSpotlight` / `makeOrdinary` also exported for the panel).
-- `softShadows.diagnose()` adds `spec` and `maskRect`.
+`game.modules.get("penumbra").api` is built by `scripts/host/lifecycle/start.js` from the list of parts in `scripts/penumbra.js`: `status`, the names each part's `feature.api` gives (`handlesMovingEdges`, `lightAppears`, `filterLevel`, `debugDrag`, `presets`, `macros`, `migrate`), and each running part's `ready()` answer under its id (`softShadows`, `spot`, `directional`, `volumes`, `bounce`, `motion`, `live`, `follow`, `perf`). `docs/architecture.md`, Part 2, constraint 14 names the members other modules rely on: `handlesMovingEdges`, `lightAppears` and `filterLevel`.
 
-## Tests (`test/`, run `sh test/run-all.sh` from the module folder)
-Needs Node 22; browser tests need Playwright (`PLAYWRIGHT_PATH`), and `npm install` here for pixi.js@7, clipper-lib@6.4.2, earcut.
-- `entry.test.mjs [off|libwrapper]`: settings keys, master toggles, soft hook registered, API, migration version, no feature failing to start; `libwrapper`: a strict libWrapper stand-in (one wrapper per package per method), both Spot's and Directional's handlers running through the one wrapper.
-- `migration.test.mjs`: v1 copies; v2 planner (rotation mapping, carried fields, once only); from version 1 with Directional off then on.
-- `soft-geometry.test.mjs`: + directional scenes (pillar/wall/building; low walls at 45°; steep 80° sun, big disc) vs 3D brute-force rays; shadow length h/tan(altitude); no fanning.
-- `soft-shader.test.mjs [out.png]`: + the directional scenes through the hull vertex shader in WebGL2 (float32) vs CPU.
-- `soft-pixi.test.mjs`: + the overlay following a zoomed view at screen density; a spotlight-like source (hook, pool clip of lit/detection shapes, spec heights, custom overlay potential) and a directional-like source (mask over its rect, hull coverage, PIXI = CPU, penumbraRect mapping, parallel shadow).
-- `spot-mock.test.mjs [configure|layers|none]`: + soft hook after the pool clip, `_penumbraClipShape`, spec heights, mask rect = the pool, potential.
-- `directional-mock.test.mjs`: class swap, data rewrite, rotation → direction (0 / 90 / 180), parallel shape, soft spec, tinted arrow pointing the right way, real-time orbit (ticker, re-anchoring on speed change), world-time orbit, convert both ways.
-- 0.3.0 additions: `entry broken`; directional-mock: names, default colour, Q/E altitude, wheel rotation (snap, swallow, hover), grab area; spot-mock: triangle icon, grab, per-light visualize, click-drag placement and Esc, follow a token (live, saved, token deleted); soft-pixi: followView mask (narrowed, density, refit after a pan = CPU, shader rect), idle overlay freed, Visualize drawing; light-config: tabs and section placement, tab refit, Tagger once, live x, Visualize button, minimal target sheet, titles.
-- `light-config.test.mjs [shot.png]`: + Light type buttons, Point → Spotlight → Directional → Point, sections per kind, angular size label, dimmed fields and Rotation note, orbit rows, target note.
+## Tests
+`npm test` runs the unit and render tiers under vitest. `docs/architecture.md` describes the three tiers and their seams (Part 1, Tests) and the planned fake host (Part 3, Testing under the target design). `HANDOFF.md`, Tests, holds the setup and the commands. The list recorded here until 2026-12-20 described the 0.3 scripts, which are gone.
 
 ## Test checklist (0.3.0, in Foundry)
 New in 0.3.0: Ctrl/Shift + wheel on a selected directional light; Q / E on directional (altitude) and other lights (elevation); grabbing by the arrow / triangle; big-scene directional shadows sharp at any zoom, and while panning far; Add spotlight by click-drag-release; target *Follows token* (drag the token, and as a player with the GM online); tabs back, Tagger once, target sheet minimal, titles with (n); Visualize per light; live x/y/elevation/rotation in the sheet.

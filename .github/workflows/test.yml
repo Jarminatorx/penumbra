@@ -1,0 +1,33 @@
+name: Tests
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      # npm fetches github: dependencies over SSH and the runner has no key; the repos are public, so https works.
+      - name: Fetch git dependencies over https
+        run: |
+          for from in "ssh://git@github.com/" "git@github.com:"; do
+            git config --global --add url."https://github.com/".insteadOf "$from"
+          done
+
+      - run: npm ci
+
+      - run: npx playwright install --with-deps chromium
+
+      # Unit and render tiers. e2e needs a licensed Foundry and a test world, so it runs locally only.
+      - run: npm test

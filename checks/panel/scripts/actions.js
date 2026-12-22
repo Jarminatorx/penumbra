@@ -1,0 +1,130 @@
+import { FLAG, checksOf, splitKey, testOf } from "./steps.js";
+
+const KEPT = () => `${FLAG}.${game.world.id}.kept`;
+
+/** The settings a test changed, as they were before it: { test, settings: { key: value } }, or null. */
+export const keptSettings = () => JSON.parse(localStorage.getItem(KEPT()));
+
+function keep(test, key, value) {
+  const kept = keptSettings() ?? { test, settings: {} };
+  if (key in kept.settings) return;
+  kept.settings[key] = value;
+  localStorage.setItem(KEPT(), JSON.stringify(kept));
+}
+
+const settingOf = key => game.settings.get(...splitKey(key));
+
+async function setSetting(scene, { key, value }) {
+  const before = settingOf(key);
+  if (before === value) return;
+  keep(testOf(scene), key, before);
+  await game.settings.set(...splitKey(key), value);
+}
+
+/** Put back every setting the test changed. Answers whether any was changed. */
+export async function putSettingsBack() {
+  const kept = keptSettings();
+  if (!kept) return false;
+  const changed = Object.entries(kept.settings).filter(([key, value]) => settingOf(key) !== value);
+  for (const [key, value] of changed) await game.settings.set(...splitKey(key), value);
+  localStorage.removeItem(KEPT());
+  return changed.length > 0;
+}
+
+function marked(scene, type, id) {
+  const doc = scene.getEmbeddedCollection(type).find(d => d.flags[FLAG]?.id === id);
+  if (!doc) throw new Error(`the scene has no ${type} marked "${id}"`);
+  return doc;
+}
+
+// The panel stands at the top left, 580 px wide with its margin.
+const CLEAR = { left: 600, top: 80 };
+
+const opened = new Map();
+
+async function openWindow(app, position = CLEAR) {
+  await app.render({ force: true });
+  app.setPosition(position);
+  opened.set(app, position);
+}
+
+/** Close the windows the last check opened, unsaved. */
+async function closeWindows() {
+  for (const app of opened.keys()) await app.close({ animate: false });
+  opened.clear();
+}
+
+/** Set a field of a window the check opened, as a person's edit would: the window's own listeners see it. */
+async function setField({ name, value }) {
+  // The person may have closed the window, or saved it, which closes it too.
+  for (const [app, position] of opened) if (!app.rendered) await openWindow(app, position);
+  const field = [...opened.keys()].map(app => app.element.querySelector(`[name="${CSS.escape(name)}"]`)).find(Boolean);
+  if (!field) throw new Error(`no window this check opened has a field named "${name}"`);
+  field.value = value;
+  for (const type of ["input", "change"]) field.dispatchEvent(new Event(type, { bubbles: true }));
+}
+
+const WINDOWS = { settings: () => game.settings.sheet, sceneConfig: scene => scene.sheet };
+
+const ACTIONS = {
+  setting: setSetting,
+  scene: (scene, { changes }) => scene.update(changes),
+  update: (scene, { type, id, changes }) => marked(scene, type, id).update(changes),
+  sheet: (scene, { type, id, position }) => openWindow(marked(scene, type, id).sheet, position),
+  open: (scene, { what, position }) => openWindow(WINDOWS[what](scene), position),
+  close: closeWindows,
+  field: (scene, action) => setField(action),
+  // Foundry shows door icons on the token layer only.
+  gm: () => { canvas.tokens.activate(); canvas.tokens.releaseAll(); },
+  viewer: async (scene, { id, x, y }) => {
+    const token = marked(scene, "Token", id);
+    await token.move([{ x, y, action: "displace" }]);
+    canvas.tokens.activate();
+    token.object.control({ releaseOthers: true });
+  },
+  pan: (scene, { x, y, scale }) => canvas.animatePan({ x, y, scale, duration: 300 }),
+};
+
+async function run(scene, action) {
+  const perform = ACTIONS[action.do];
+  if (!perform) throw new Error(`unknown check action "${action.do}"`);
+  await perform(scene, action);
+}
+
+const movesDoor = action => action.do === "update" && action.type === "Wall" && action.changes.ds !== undefined;
+
+const movedAgain = (action, later) => later.some(next => movesDoor(next) && next.id === action.id);
+
+/** How long to wait after a door's move: its whole swing when a later action moves the same door again, so both moves show. */
+function doorSwing(scene, action, later) {
+  if (!movesDoor(action) || !movedAgain(action, later)) return 0;
+  const door = marked(scene, "Wall", action.id);
+  return door.ds === action.changes.ds ? 0 : (door.animation?.duration ?? 0) + 250;
+}
+
+/** A check's actions (index null: none of its own): the scene's baseline first, so every check starts from the same state. */
+const actionsOf = (scene, index) => [...checksOf(scene).baseline, ...(index === null ? [] : checksOf(scene).steps[index].setup)];
+
+const changesOnReload = action => action.do === "setting" && action.reload === true && settingOf(action.key) !== action.value;
+
+export const needsReload = (scene, index) => actionsOf(scene, index).some(changesOnReload);
+
+/** Change the settings that take effect on reload, and leave the rest of the setup for after it. */
+export async function switchForReload(scene, index) {
+  for (const action of actionsOf(scene, index).filter(changesOnReload)) await run(scene, action);
+}
+
+/** A button's actions, run in order on the scene as it stands. */
+export async function perform(scene, actions) {
+  for (const action of actions) await run(scene, action);
+}
+
+export async function setUp(scene, index) {
+  await closeWindows();
+  const actions = actionsOf(scene, index);
+  for (const [i, action] of actions.entries()) {
+    const swing = doorSwing(scene, action, actions.slice(i + 1));
+    await run(scene, action);
+    if (swing) await new Promise(resolve => setTimeout(resolve, swing));
+  }
+}

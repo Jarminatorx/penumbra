@@ -1,0 +1,645 @@
+{
+  "navigation": false,
+  "width": 1400,
+  "height": 1100,
+  "padding": 0,
+  "grid": {
+    "size": 100,
+    "distance": 5,
+    "units": "ft",
+    "type": 1,
+    "style": "solidLines",
+    "thickness": 1,
+    "color": "#000000",
+    "alpha": 0.2
+  },
+  "tokenVision": true,
+  "fog": {
+    "mode": 0,
+    "colors": {
+      "explored": null,
+      "unexplored": null
+    }
+  },
+  "environment": {
+    "darknessLevel": 1,
+    "globalLight": {
+      "enabled": false,
+      "alpha": 0.5,
+      "bright": false,
+      "color": null,
+      "coloration": 1,
+      "luminosity": 0,
+      "saturation": 0,
+      "contrast": 0,
+      "shadows": 0,
+      "darkness": {
+        "min": 0,
+        "max": 1
+      }
+    },
+    "darknessLock": false,
+    "cycle": true,
+    "base": {
+      "hue": 0,
+      "intensity": 0,
+      "luminosity": 0,
+      "saturation": 0,
+      "shadows": 0
+    },
+    "dark": {
+      "hue": 0.7138888888888889,
+      "intensity": 0,
+      "luminosity": -0.25,
+      "saturation": 0,
+      "shadows": 0
+    }
+  },
+  "flags": {
+    "penumbra": {
+      "bounce": {
+        "strength": 1
+      }
+    },
+    "guided-test": {
+      "checks": {
+        "test": "Penumbra – Bounce",
+        "key": "low-wall",
+        "order": 2,
+        "baseline": [
+          {
+            "do": "setting",
+            "key": "penumbra.softShadows.enabled",
+            "value": true,
+            "reload": true
+          },
+          {
+            "do": "scene",
+            "changes": {
+              "flags": {
+                "penumbra": {
+                  "bounce": {
+                    "directional": "",
+                    "point": ""
+                  }
+                }
+              }
+            }
+          },
+          {
+            "do": "update",
+            "type": "AmbientLight",
+            "id": "sun",
+            "changes": {
+              "rotation": 0
+            }
+          },
+          {
+            "do": "viewer",
+            "id": "viewer",
+            "x": 700,
+            "y": 800
+          }
+        ],
+        "steps": [
+          {
+            "title": "A low wall's shade is lifted",
+            "did": "Opened a scene with one wall on open ground in daylight. You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see.",
+            "you": "Look, then press Turn Bounce off to compare.",
+            "look": "The strip of shade below the wall.",
+            "pass": "It is darker than the ground round it, and lighter than black.",
+            "fail": "The strip is black, or there is no strip.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 550,
+                "y": 550,
+                "scale": 1
+              }
+            ],
+            "press": [
+              {
+                "label": "Turn Bounce off",
+                "actions": [
+                  {
+                    "do": "scene",
+                    "changes": {
+                      "flags": {
+                        "penumbra": {
+                          "bounce": {
+                            "directional": "off",
+                            "point": "off"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Turn Bounce on",
+                  "actions": [
+                    {
+                      "do": "scene",
+                      "changes": {
+                        "flags": {
+                          "penumbra": {
+                            "bounce": {
+                              "directional": "",
+                              "point": ""
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "The lift turns with the light",
+            "did": "Left the daylight as it was.",
+            "you": "Press Turn the daylight by 45°.",
+            "look": "The strip of shade once it slants to one side.",
+            "pass": "The whole slanted strip is as light as before.",
+            "fail": "Part of the strip is black, or a lifted patch stays where the old shade was.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 550,
+                "y": 550,
+                "scale": 1
+              }
+            ],
+            "press": [
+              {
+                "label": "Turn the daylight by 45°",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "sun",
+                    "changes": {
+                      "rotation": 45
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Turn the daylight back",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "sun",
+                      "changes": {
+                        "rotation": 0
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "report": {
+          "modules": [
+            "penumbra",
+            "wall-profile"
+          ],
+          "settings": [
+            "penumbra.bounce.enabled",
+            "penumbra.bounce.directional",
+            "penumbra.bounce.spot",
+            "penumbra.bounce.point",
+            "penumbra.bounce.tokens",
+            "penumbra.bounce.strength",
+            "penumbra.bounce.spread",
+            "penumbra.general.quality",
+            "penumbra.general.lightBlend",
+            "penumbra.general.brightnessAt"
+          ],
+          "calls": [
+            "penumbra:status",
+            "penumbra:bounce.diagnose"
+          ]
+        }
+      }
+    }
+  },
+  "levels": [
+    {
+      "_id": "defaultLevel0000",
+      "name": "Level",
+      "elevation": {
+        "bottom": 0,
+        "top": 20
+      },
+      "background": {
+        "color": "#ffffff",
+        "src": null,
+        "tint": "#ffffff",
+        "alphaThreshold": 0.75
+      },
+      "foreground": {
+        "src": null,
+        "tint": "#ffffff",
+        "alphaThreshold": 0.75
+      },
+      "fog": {
+        "src": null
+      },
+      "textures": {
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "offsetX": 0,
+        "offsetY": 0,
+        "fit": "fill",
+        "scaleX": 1,
+        "scaleY": 1,
+        "rotation": 0
+      },
+      "visibility": {
+        "levels": []
+      },
+      "sort": 0,
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.371"
+      },
+      "_key": "!scenes.levels!xeUn4ureguBc3gg4.defaultLevel0000"
+    }
+  ],
+  "name": "Low wall in daylight",
+  "folder": "IWuopyGUKaDF5Fmy",
+  "sort": 300000,
+  "_id": "xeUn4ureguBc3gg4",
+  "active": false,
+  "navOrder": 0,
+  "thumb": null,
+  "shiftX": 0,
+  "shiftY": 0,
+  "initial": {
+    "x": null,
+    "y": null,
+    "scale": null
+  },
+  "initialLevel": null,
+  "transition": {
+    "type": null,
+    "duration": 1500,
+    "activeOnly": false
+  },
+  "drawings": [
+    {
+      "x": 600,
+      "y": 430,
+      "shape": {
+        "type": "r",
+        "width": 300,
+        "height": 40,
+        "radius": null,
+        "points": []
+      },
+      "strokeWidth": 0,
+      "strokeColor": "#ffffff",
+      "fillColor": "#ffffff",
+      "fillType": 0,
+      "text": "Wall, 10 ft tall",
+      "fontSize": 26,
+      "textColor": "#ffffff",
+      "interface": true,
+      "_id": "dudiOM9RDq0ArGog",
+      "elevation": 0,
+      "levels": [],
+      "sort": 0,
+      "rotation": 0,
+      "bezierFactor": 0,
+      "fillAlpha": 0.5,
+      "strokeAlpha": 1,
+      "texture": null,
+      "fontFamily": "",
+      "textAlpha": 1,
+      "hidden": false,
+      "locked": false,
+      "flags": {},
+      "_key": "!scenes.drawings!xeUn4ureguBc3gg4.dudiOM9RDq0ArGog"
+    }
+  ],
+  "tokens": [
+    {
+      "name": "A",
+      "x": 300,
+      "y": 700,
+      "width": 1,
+      "height": 1,
+      "displayName": 50,
+      "texture": {
+        "src": "icons/svg/mystery-man.svg",
+        "tint": "#ff6a3d",
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "fit": "contain",
+        "scaleX": 1,
+        "scaleY": 1,
+        "alphaThreshold": 0.75
+      },
+      "sight": {
+        "enabled": false,
+        "range": 0,
+        "angle": 360,
+        "visionMode": "basic",
+        "color": null,
+        "attenuation": 0.1,
+        "brightness": 0,
+        "saturation": 0,
+        "contrast": 0
+      },
+      "shape": 4,
+      "level": "defaultLevel0000",
+      "_id": "bwWqcPBXQDISFbmy",
+      "actorId": null,
+      "actorLink": false,
+      "delta": null,
+      "elevation": 0,
+      "depth": 1,
+      "sort": 0,
+      "locked": false,
+      "lockRotation": false,
+      "rotation": 0,
+      "alpha": 1,
+      "hidden": false,
+      "disposition": -1,
+      "displayBars": 0,
+      "bar1": {
+        "attribute": "health"
+      },
+      "bar2": {
+        "attribute": "power"
+      },
+      "light": {
+        "negative": false,
+        "priority": 0,
+        "alpha": 0.5,
+        "angle": 360,
+        "bright": 0,
+        "color": null,
+        "coloration": 1,
+        "dim": 0,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "detectionModes": {},
+      "occludable": {
+        "radius": 0
+      },
+      "ring": {
+        "enabled": false,
+        "colors": {
+          "ring": null,
+          "background": null
+        },
+        "effects": 1,
+        "subject": {
+          "scale": 1,
+          "texture": null
+        }
+      },
+      "turnMarker": {
+        "mode": 1,
+        "animation": null,
+        "src": null,
+        "disposition": false
+      },
+      "movementAction": null,
+      "_movementHistory": [],
+      "_regions": [],
+      "flags": {},
+      "_key": "!scenes.tokens!xeUn4ureguBc3gg4.bwWqcPBXQDISFbmy"
+    },
+    {
+      "name": "Player POV",
+      "x": 700,
+      "y": 800,
+      "width": 1,
+      "height": 1,
+      "displayName": 50,
+      "texture": {
+        "src": "icons/svg/eye.svg",
+        "tint": "#ff6a3d",
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "fit": "contain",
+        "scaleX": 1,
+        "scaleY": 1,
+        "alphaThreshold": 0.75
+      },
+      "sight": {
+        "enabled": true,
+        "range": 0,
+        "angle": 360,
+        "visionMode": "basic",
+        "color": null,
+        "attenuation": 0.1,
+        "brightness": 0,
+        "saturation": 0,
+        "contrast": 0
+      },
+      "flags": {
+        "guided-test": {
+          "id": "viewer"
+        }
+      },
+      "shape": 4,
+      "level": "defaultLevel0000",
+      "_id": "pYmUOHzr8ZwyGBRn",
+      "actorId": null,
+      "actorLink": false,
+      "delta": null,
+      "elevation": 0,
+      "depth": 1,
+      "sort": 0,
+      "locked": false,
+      "lockRotation": false,
+      "rotation": 0,
+      "alpha": 1,
+      "hidden": false,
+      "disposition": -1,
+      "displayBars": 0,
+      "bar1": {
+        "attribute": "health"
+      },
+      "bar2": {
+        "attribute": "power"
+      },
+      "light": {
+        "negative": false,
+        "priority": 0,
+        "alpha": 0.5,
+        "angle": 360,
+        "bright": 0,
+        "color": null,
+        "coloration": 1,
+        "dim": 0,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "detectionModes": {},
+      "occludable": {
+        "radius": 0
+      },
+      "ring": {
+        "enabled": false,
+        "colors": {
+          "ring": null,
+          "background": null
+        },
+        "effects": 1,
+        "subject": {
+          "scale": 1,
+          "texture": null
+        }
+      },
+      "turnMarker": {
+        "mode": 1,
+        "animation": null,
+        "src": null,
+        "disposition": false
+      },
+      "movementAction": null,
+      "_movementHistory": [],
+      "_regions": [],
+      "_key": "!scenes.tokens!xeUn4ureguBc3gg4.pYmUOHzr8ZwyGBRn"
+    }
+  ],
+  "lights": [
+    {
+      "name": "Directional light (1)",
+      "x": 700,
+      "y": 100,
+      "rotation": 0,
+      "walls": true,
+      "vision": false,
+      "config": {
+        "bright": 5,
+        "dim": 10,
+        "negative": false,
+        "priority": 0,
+        "alpha": 0.6,
+        "angle": 360,
+        "color": "#fff1d6",
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.6,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {
+          "directional": {
+            "altitude": 40,
+            "orbit": "off",
+            "speed": 6,
+            "dayLength": 24,
+            "epoch": 0,
+            "worldEpoch": 0
+          }
+        },
+        "guided-test": {
+          "id": "sun"
+        }
+      },
+      "levels": [],
+      "_id": "Jw2YbNEFwkgucD7y",
+      "elevation": 0,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!xeUn4ureguBc3gg4.Jw2YbNEFwkgucD7y"
+    }
+  ],
+  "notes": [],
+  "sounds": [],
+  "regions": [],
+  "tiles": [],
+  "walls": [
+    {
+      "c": [
+        550,
+        500,
+        950,
+        500
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 10
+        }
+      },
+      "_id": "L6vpocCec2EoDlgX",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!xeUn4ureguBc3gg4.L6vpocCec2EoDlgX"
+    }
+  ],
+  "playlist": null,
+  "playlistSound": null,
+  "journal": null,
+  "journalEntryPage": null,
+  "weather": "",
+  "ownership": {
+    "default": 0
+  },
+  "_stats": {
+    "coreVersion": "14.371"
+  },
+  "_key": "!scenes!xeUn4ureguBc3gg4"
+}

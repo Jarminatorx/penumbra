@@ -1,0 +1,177 @@
+# Behaviour notes for Jeremy
+
+Calls about how Penumbra's light behaves that Claude made, or recommends, during the restructuring. Mark has not ruled on them: each waits for Jeremy to confirm it by the test or comparison named.
+
+Each recommendation weighs three things: how it looks, how light behaves on a stage or a film set, and what it costs a frame.
+
+A note is **Made** when the code already does it and **Proposed** when it does not yet.
+
+Every note has a scene in the guided test **Penumbra – Judgment Calls**, which ships in Penumbra Test Scenes beside the other tests and lands in a scene folder of its own. `test/scenes/judgment-calls-check-macro.js` builds it. A new note comes with its scene in the same commit. In each check, Pass means the recommended behaviour is right; Fail, with a note, means it should be otherwise.
+
+Fourteen notes have no scene yet; each says what its scene needs.
+
+## 1. A flagged spotlight in a world with Spotlights off gets a lamp's gobo
+
+- **State:** Made in step 9 (`5e841ab`).
+- **In plain terms:** With the Spot feature off, Foundry draws a spotlight as a round lamp. Its gobo (the patterned image it throws) was left out altogether. It now shows as a lamp's gobo would. The same holds for a directional light with Directional off.
+- **Why:** A lamp with a gobo in front of it throws the pattern in every direction; a light that has become a lamp should do the same. Showing nothing read as a bug. No cost: one gobo, drawn the way a lamp's already is.
+- **Scene:** "Notes 1 and 2: a spotlight's gobo with Spotlights off", checks 1 and 2.
+
+## 2. Such a light's sheet shows a lamp's controls throughout
+
+- **State:** Made in step 9 (`bdc8f7e`).
+- **In plain terms:** With Spot off, the sheet showed a lamp's sections but the Gobo preview showed a spotlight's rows, and the Volumetrics tab forgot values typed and unsaved each time the sheet redrew. All of it now treats the light as the lamp Foundry draws.
+- **Why:** The sheet should describe the light on the canvas. No cost.
+- **Scene:** the same scene, check 3.
+
+## 3. Shadow Tint starts from the floor the lamp lights
+
+- **State:** Made in step 10.
+- **In plain terms:** Shadow Tint puts a colour into a light's shadows. It spreads from the floor the lamp lights, round walls, out to the lamp's radius. It used to take "the floor the lamp lights" from the lamp's radius and the full-height walls alone, so it missed short walls and a door module's moving panels. It now takes it from the soft shadow mask, as Bounce does.
+- **What changes on the canvas:** A short wall's shadow is blue as before: the tint reaches it from the lit floor on either side. Two cases differ. A space closed off by a shut door's panels gets no tint; before, the tint passed through the panels. A space enclosed by short walls, with none of its floor lit, gets no tint either; before, it was tinted, because the lamp shines over its walls.
+- **Why:** On a set, the colour in a shadow comes from fill light, and fill is judged against where the key light falls. One answer to "where does this lamp's light fall" keeps the tint, the bounce and the shadow itself in agreement: Bounce already leaves such a box unlifted. The low box is the case to weigh, since a set's fill would reach over a 3 ft wall. Cost: 0.3 ms a plan for forty tinted lamps (3.2 to 3.5 ms in the hall of forty lamps), paid when a light or wall changes and not each frame; a lamp that also bounces shares the work.
+- **Scene:** "Note 3: Shadow Tint behind a short wall", checks 2 and 3. Still owed: a door module's shut door, which needs Slow Doors in the test world.
+
+## 4. A token counts as in shadow when it sees under 2% of the bulb
+
+- **State:** Made in step 7; recommendation is to keep it.
+- **In plain terms:** A soft shadow has a dark middle and a blurred edge. For the rules (can this token be seen, is it lit), a point counts as in shadow only in the dark middle, where under 2% of the lamp's bulb is visible.
+- **Why:** Anything standing in the blurred edge is visibly lit on screen, so the rules agree with the picture. A higher figure would make tokens that look lit count as hidden.
+- **Scene owed.** It needs a token walked across a soft shadow edge and a button that reads whether the rules count it as lit, at 2% and at 10%. The figure is a constant in the code today, so the comparison needs a setting or a debug switch first.
+
+## 5. Ground bounces light when it sees at least half the bulb
+
+- **State:** Made in step 7; recommendation is to keep it.
+- **In plain terms:** Bounce lifts the shade near lit ground. Ground counts as lit, and so as a source of bounce, when at least half the bulb is visible from it.
+- **Why:** Half is the middle of the blurred edge, so the bounce starts where the eye puts the edge of the light. A real floor bounces in proportion to the light on it; one cut at the half-way point is the cheap stand-in, since Bounce plans by grid cell.
+- **Scene owed.** It needs the Bounce test's "Low wall in daylight" layout at 0.25, 0.5 and 0.75. The figure is a constant in the code today, so the comparison needs a debug switch first.
+
+## 6. The ceiling on shadow mask memory
+
+- **State:** Made on 2026-12-21; the figures are untested on Jeremy's machine.
+- **In plain terms:** All the lamps' shadow masks together may use 32 MB at Quality 1 and 2, 64 MB at 3 and 4, and 128 MB at 5. Past that, every mask gets coarser by the same amount.
+- **Why:** A scene with many lamps took memory without limit. Coarser masks soften shadow edges slightly, which a soft shadow hides well.
+- **Scene owed.** The Lights and shadows test's "Forty lamps" scene serves until then: step through it at each Quality, zoomed in on a shadow edge, with the performance panel open for the memory figure.
+
+## 7. Vision and detection read the soft shadow mask
+
+- **State:** Proposed, to be decided after step 12.
+- **In plain terms:** What a token can see and whether it is detected are worked out from separate shapes, swept nine times per light. The soft shadow mask already holds how lit every point is. The proposal is that vision and detection ask the mask.
+- **Why:** One source of truth, and nine sweeps fewer per light. The risk is the threshold in note 4: today any sight of the bulb counts as lit.
+- **Scene owed** when the change is made: a pf2e scene with rules-based vision, before and after, and the frame cost.
+
+## 8. One live preview for the light sheet
+
+- **State:** Proposed, as its own piece of work.
+- **In plain terms:** Dragging a slider on a light's sheet changes the canvas before you save. Three mechanisms do this at once for Soft Shadows and Volumetrics fields; two are older than the third and were never removed.
+- **Why:** Less work per drag and one behaviour to reason about. The risk is that a slider stops previewing.
+- **Scene owed** when the change is made. The Volumetrics test's two slider checks cover half of it today.
+
+## 9. Shadow Tint shows where the lamp's own light is weaker than it
+
+- **State:** Made in 0.52.0, before the restructuring; found in step 10. The recommendation is to keep it.
+- **In plain terms:** The tint is one flat colour over everything the lamp reaches, and the canvas shows whichever is brighter, the lamp's light or the tint. In a shadow that is the tint. It is also the tint towards the edge of the lamp's reach, where the lamp's own light has faded below it: a strong tint draws a ring of its colour round the lamp's pool.
+- **Why keep it:** Fill light on a set covers more than the shadows, and it shows wherever the key is weak. A tint chosen darker than the lamp's dim light draws no ring. Bounce's own lift is held under the lamp's own light since 0.53.4, because a bounce brighter than its source is wrong; a tint is a colour the user chose. The alternative fades the tint with the lamp's own light, so it shows in shadows alone and is half as strong in the lamp's dim zone. No cost either way.
+- **Scene:** "Note 3: Shadow Tint behind a short wall", check 4.
+
+## 10. A Shadow Tint colours the shadow for everyone and reveals nobody
+
+- **State:** Made in 0.52.0, before the restructuring; found in step 10. The recommendation is to keep it.
+- **In plain terms:** Players see the floor of a tinted shadow, in its tint, as the GM does. A token standing in that shadow stays hidden from a viewer with no darkvision, as it would in a black shadow. A light's bounce works the same way when its Dim light box is off: the lifted floor shows and tokens on it stay hidden.
+- **Why keep it:** Shadow Tint is a colour control. A GM who picks a deep blue for a lamp's shadows expects the mood to change and the game to stay as it was; a token that appeared because of a colour choice would be a surprise. Hiding the tinted floor from players instead would give the GM and the players two different maps. A GM who wants tokens in the shade seen has Bounce with Dim light on. No cost either way.
+- **Scene:** "Note 10: a token in tinted shade". The Dim light half is the "Lamps" scene of Penumbra – Bounce.
+
+## 11. A dimmed lamp's air dims with it
+
+- **State:** Made in step 10.
+- **In plain terms:** Volumetrics draws the air a light shines through: mist, rays and motes. Its strength came from the Volumetrics tab alone, so a lamp turned down to Brightness 0.15 kept air as bright as at 0.5, round a pool of light a fraction as strong. Bounce has followed a light's Brightness since 0.50.11, and a gobo since 0.50.13. The air now fades with Brightness below 0.5, by the same curve as a gobo, down to nothing at 0.
+- **What changes on the canvas:** Lights at Brightness 0.5 or more look as they did. A light below 0.5 has fainter air. Above 0.5 the air keeps the strength its own tab gives it, so no scene tuned today gets brighter.
+- **Why:** Haze on a set glows in proportion to the light passing through it: dim the lamp and its beam in the haze dims too. Air brighter than the pool it hangs over reads as fog lit from somewhere else. No frame cost: the figure is worked out when the light changes.
+- **Scene:** "Note 11: the air round a dimmed lamp".
+
+## 12. A sliding token's sight is worked out 30 times a second at every Quality
+
+- **State:** Made on 2026-12-22, from Jeremy's 0.53.14 to 0.53.17, with two differences from his version.
+- **In plain terms:** While a token slides, Foundry works out what it sees in every frame. Penumbra now does it about 30 times a second, and once more when the token stops. Jeremy's version did the same at Quality 5 and slowed to 10 times a second at Quality 1. It also saved explored areas less often at lower Quality, down to twice a second, and at a lower resolution. Here the pace is 30 at every Quality, and explored areas are left to Foundry.
+- **Why:** Foundry explores only what the token saw at the moments it looked. A token that slides past an open doorway between two looks never explores the room behind it, and the final look, from where it stops, does not bring that room back. Two players making the same move would then get different maps from their Quality settings. At 30 a second the gaps are those of a machine that runs Foundry at 30 frames a second. Each look saved is worth 5.6 ms in a scene of 1500 walls.
+- **Scene owed.** It needs a corridor of narrow doorways with fog exploration on, a token that slides its length, and a switch between 30 and 10 looks a second. The pace is a constant in the code today, so the comparison needs a debug switch first.
+
+## 13. A directional light's altitude runs from 1° to 89°
+
+- **State:** Made on 2026-12-22, in stage 1 of the Code Health pass.
+- **In plain terms:** A directional light's altitude is its height above the horizon. The slider and the Q / E keys used to stop at 90°, straight down. Its shadows already stopped at 89°, its gobo and its marker at 90°, and the tooltip of a light with no altitude stored read 0° while the light shone from 45°. Every part now reads one figure: 45° where none is stored, held between 1° and 89°. The slider and the keys stop at 89°. A light saved at 90° draws as 89°.
+- **Why:** A light straight overhead casts no shadow at all, so a wall under it would lose its shadow the moment the slider reached the top. At 89° a wall ten feet tall casts a shadow two inches long, which reads as noon. No cost.
+- **Scene owed.** It needs a directional light over one tall wall, set to 89°, and a check that the shadow is a thin line and the tooltip reads 89°.
+
+## 14. A lit test reads the elevation it was asked about
+
+- **State:** Made on 2026-12-22, on Mark's ruling (follow-up item 31).
+- **In plain terms:** Foundry asks whether a point on a token is lit, and gives the token's elevation. Behind a low wall the answer depends on the eye height: a token whose eyes are under the shadow's top is unlit, one whose eyes clear it is lit. Penumbra kept the elevation of the last question in one shared place and never cleared it, so a question asked without an elevation was answered for whichever token was tested last. Each question now carries its own elevation, and one asked without any is answered for the floor.
+- **Why:** The old answer depended on the order of the tests, which no one chose. No cost: Foundry's own tests always give an elevation, and they answer as before.
+- **Bounce is separate.** Bounce's light in a shadow counts as dim light, so a token in a low wall's shadow is still lit where Bounce lifts it. The light's "counts as dim light" box switches that off.
+- **Scene owed.** It needs a directional light over a three-square wall with two tokens in its shadow, one on the ground and one five squares up, with Bounce's dim-light box off on the light.
+
+## 15. Brightness and Lights add up no longer depend on Soft Shadows
+
+- **State:** Made on 2026-12-22, on Mark's ruling (follow-up item 30).
+- **In plain terms:** Three things change how bright lights look: the Lighting Multiplier (the Brightness curve), Lights add up, and overexposure above Brightness 0.5. All three were built into the shadow code, so a world with Soft Shadows switched off for everyone got none of them and its lights looked as Foundry draws them. They now work on their own. A world with Soft Shadows on looks the same as before.
+- **Why:** The settings sit under General and say nothing about Soft Shadows. A GM who turned Soft Shadows off and moved the sliders saw nothing happen.
+- **Cost:** A world that runs with Soft Shadows off changes its look on update if its Lighting Multiplier is below 1 or Lights add up is above 0: its lights start to follow those settings. Both are at Foundry's look by default.
+- **Scene owed.** It needs two overlapping lights, one at Brightness 0.25 and one at 0.75, viewed with Soft Shadows off and Lights add up at 0 and at 1.
+
+## 16. A door's glow counts for sight only as far as its lamps do
+
+- **State:** Made after 2.0.0, with the Bounce spec.
+- **In plain terms:** With Bounce on, some of a room's bounced light glows through an open door into the next room. Each lamp has a Dim light switch that says whether its bounce lets tokens be seen. The door's glow ignored that switch and always let tokens be seen. It now follows the lamps it comes from: if half the glow comes from lamps with Dim light on, it counts half.
+- **Why:** A GM who switches Dim light off wants that lamp's bounce to be for looks only, on both sides of a door. No cost: one extra number per door glow.
+- **Scene:** owed. A lamp with Dim light off in one room, an open door, and a token beside the door in the next room: the token stays hidden.
+
+## 17. Bounce light and a beam's air pass the edge of a darkness source
+
+- **State:** Made after 2.0.0, with the walls spec.
+- **In plain terms:** Foundry draws a ring of edges round every darkness source. Penumbra meant to leave that ring out and looked for it under a name Foundry no longer uses, so Bounce's glow and a spotlight's lit air stopped at the ring as at a wall. Both now cross it, and the darkness itself covers what lies inside. Bounce also stood in when Foundry asked whether a stronger light covers a darkness source; once the ring was gone its glow switched the darkness off, so Bounce now leaves that question to the lights.
+- **Why:** A darkness source is a patch of dark, and nothing in the scene stands at its rim. No cost.
+- **Scene:** owed. A lamp with Bounce on in a room, a darkness source in the far corner: the bounced light fades into the dark with no hard rim, and the dark stays.
+
+## 18. Reset to default gives a light ten squares of Dim and four of Bright
+
+- **State:** Made after 2.0.0, with the seams spec.
+- **In plain terms:** Right-clicking Light Radius and choosing Reset to default wrote Dim 50 and Bright 20 on every grid. Those are ten and four squares on a 5 ft grid. On a grid of 1 unit a square they were fifty and twenty squares. The reset now counts in squares, as the presets do, so a 5 ft grid is unchanged.
+- **Why:** The figures were meant as a room-sized light. No cost.
+- **Scene:** none needed; the light sheet shows the figure in the menu.
+
+## 19. A token under a high lamp counts as lit
+
+- **State:** Made after 2.0.0, with the Soft Shadows spec.
+- **In plain terms:** A lamp raised above the floor lights a pool smaller than its radius: 4 units up with a reach of 4.5, the pool is about 2 units wide. Foundry decides whether a token is in a light partly by height, and it compared the token's height with the pool's radius. Once a lamp was higher than its pool was wide, a token standing in the pool was lit on screen and unlit for the rules, so a player without sight of their own could not see it. The height check now uses the lamp's own reach.
+- **Why:** The picture and the rules should agree. No cost.
+- **Scene:** owed. A lamp 4 units up with Dim 4.5 and a token under it, viewed by a player whose token has no vision range: the token shows.
+
+## 20. A linked light moved in a scene out of view keeps its link, with no menu
+
+- **State:** Made after 2.0.0, with the follow spec.
+- **In plain terms:** A light linked to a token asks what to do when the GM drags it away: keep the link, link to another token, detach or cancel. The menu opens at the pointer. A macro or a second GM can move such a light in a scene this GM is not viewing, and a GM can change scene a moment after dropping one. In both cases the light now keeps its link at the place it was put, as a move from the light's sheet does, and no menu opens.
+- **Why:** A menu about a light the GM cannot see asks a question with nothing on screen to answer it by. Keeping the link at the new offset loses nothing: the GM can still move or detach the light on its own scene. No cost.
+- **Scene:** none needed; the behaviour shows only in a scene out of view. `test/e2e/follow.spec.js` checks it.
+
+## 21. A light's marker draws over its icon
+
+- **State:** Made after 2.0.0, with the directional spec.
+- **In plain terms:** A directional light shows two things on the Lighting layer: its icon, a picture of arrows, and a thin yellow arc for its altitude. With Visualize on, the arc's layer also holds the outline of the light's shape and its walls. Which of the two drew on top depended on how the light was made. The arc and those lines now always draw over the icon, and Foundry's centre dot over both.
+- **Why:** The arc and the outlines are thin lines that carry a reading; a picture over them hides the reading where they cross. A 2 px line over the picture hides almost none of it. No cost: the order is set when a light is refreshed.
+- **Scene:** owed. A directional light made with the Add tool beside a point light converted on its sheet, both with Visualize on: the lines cross each icon the same way.
+
+## 22. A spotlight with the old module's flags gets the same outline as any other
+
+- **State:** Made after 2.0.0, with the spot spec.
+- **In plain terms:** On the Lighting layer a selected spotlight shows the outline of its pool, and so does a spotlight whose target is selected or dragged. A spotlight made by the standalone Spot module, never saved by Penumbra, showed the outline for the lamp alone: selecting its target showed nothing. It now shows for the target too.
+- **Why:** Penumbra treats such a light as a spotlight everywhere else: it aims, lights and takes a spotlight's sheet. The outline tells the GM where the pool falls while the target moves, and an old light needs that as much as a new one. No cost.
+- **Scene:** owed. It needs a lamp and target that carry the old module's flags alone, which a macro can plant: select the target and the pool's outline shows.
+
+## 23. A gobo's Tile, when none is saved, comes from the light's type
+
+- **State:** Made after 2.0.0 on Mark's ruling of 2026-12-22, with the gobo Tile spec.
+- **In plain terms:** Tile says what a gobo does past the edge of its image: Off shows one image, Repeat lays copies side by side, Mirror flips every second copy. A gobo set by a preset, a macro or an older version can hold no Tile. Such a gobo takes a real mode from its light: Off on a spotlight and its target, Repeat on a Flat lamp, an Omni lamp and a directional light. Reset to default on the Tile field gives the same mode. An Omni lamp and a directional light have no edge for one image to stop at, so Off on them acts as Repeat.
+- **What changes on the canvas:** Nothing. The lights already behaved this way; the rule was written in three places with two stored defaults, `false` and "off", that no reader used. One function now answers, and the stored defaults are gone. A gobo saved with the old `false` reads as one with no Tile, and an old `true` repeats.
+- **Why:** A spotlight is a projector with one slide; a lamp or a sun with a patterned shade throws the pattern all round. One default could not be right for both. No cost.
+- **Scene:** none needed; `test/e2e/gobo-tile.spec.js` checks each kind of light. Off stays on offer on Omni and directional lights, where it acts as Repeat, until the panel kit is reworked (follow-up item 49).

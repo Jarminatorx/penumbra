@@ -1,0 +1,193 @@
+// Penumbra – Judgment Calls guided test: one scene for each note in docs/behaviour-notes.md that waits for Jeremy to weigh
+// it. Pass means the recommended behaviour is right; Fail, with a note, means it should be otherwise. Build it with
+// `npx foundry-test guide test/scenes/judgment-calls-check-macro.js` (`--only <key>` builds one scene again).
+(async () => {
+  const test = "Penumbra – Judgment Calls";
+  if (!game.user.isGM) return ui.notifications.warn(`${test}: GM only.`);
+  const guided = game.modules.get("guided-test");
+  if (!guided?.active) return ui.notifications.error(`${test}: needs the Guided Test module, which foundry-test installs in test worlds. Build it with npx foundry-test guide.`);
+  if (!game.modules.get("penumbra")?.active) return ui.notifications.error(`${test}: Penumbra is off in this world.`);
+  const api = game.modules.get("penumbra").api;
+  // These start only on a reload; foundry-test reloads and runs the macro again when it answers reload.
+  if (!api?.softShadows || !api?.spot || !api?.bounce || !api?.volumes) {
+    for (const key of ["softShadows.enabled", "spot.enabled", "directional.enabled", "bounce.enabled", "volumes.enabled"]) await game.settings.set("penumbra", key, true);
+    ui.notifications.warn(`${test}: switched Soft Shadows, Spot, Directional, Bounce and Volumetrics on. Reload, then run this again.`);
+    return { reload: true };
+  }
+  const wallProfile = game.modules.get("wall-profile")?.api;
+  if (!wallProfile) ui.notifications.warn(`${test}: Wall Profile is off, so the short wall counts as full height.`);
+
+  const g = 100, sq = n => n * g;
+  const S = CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES, M = CONST.WALL_MOVEMENT_TYPES ?? S;
+  const bounds = top => (wallProfile ? foundry.utils.expandObject(wallProfile.wallBoundsUpdate(0, top)) : {});
+  // A wall lower than a token's eyes is seen over.
+  const wall = (x0, y0, x1, y1, top = 1000) => ({ c: [sq(x0), sq(y0), sq(x1), sq(y1)], move: M.NORMAL, sight: top < 5 ? S.NONE : S.NORMAL, light: S.NORMAL, sound: S.NORMAL, ...bounds(top) });
+  const box = (x0, y0, x1, y1, top) => [wall(x0, y0, x1, y0, top), wall(x1, y0, x1, y1, top), wall(x1, y1, x0, y1, top), wall(x0, y1, x0, y0, top)];
+  const label = (text, x, y) => ({ x: sq(x), y: sq(y), shape: { type: "r", width: 320, height: 40 }, strokeWidth: 0, strokeColor: "#ffffff", fillColor: "#ffffff", fillType: 0, text, fontSize: 24, textColor: "#ffffff", interface: true });
+  const sceneData = (width, height) => ({
+    width: sq(width), height: sq(height), padding: 0, grid: { size: g, distance: 5, units: "ft" },
+    tokenVision: true, fog: { mode: CONST.FOG_EXPLORATION_MODES.DISABLED }, environment: { darknessLevel: 1, globalLight: { enabled: false } }
+  });
+
+  const pan = (x, y, scale = 1) => ({ do: "pan", x: sq(x), y: sq(y), scale });
+  const feature = (key, on) => ({ do: "setting", key: `penumbra.${key}.enabled`, value: on, reload: true });
+  const features = (off = null) => ["softShadows", "spot", "directional", "bounce", "volumes"].map(key => feature(key, key !== off));
+  const see = (x, y) => ({ do: "viewer", id: "viewer", x: sq(x), y: sq(y) });
+  // Penumbra is made for token vision: every check is seen through the Player POV, a token with no darkvision.
+  const TOKEN_TINT = "#ff6a3d";
+  const token = (name, x, y, more = {}) => ({
+    name, x: sq(x), y: sq(y), width: 1, height: 1, displayName: CONST.TOKEN_DISPLAY_MODES.ALWAYS, texture: { src: "icons/svg/mystery-man.svg", tint: TOKEN_TINT }, sight: { enabled: false }, ...more
+  });
+  const viewer = (x, y) => token("Player POV", x, y, { texture: { src: "icons/svg/eye.svg", tint: TOKEN_TINT }, sight: { enabled: true, range: 0 }, flags: { "guided-test": { id: "viewer" } } });
+  const VIEW = "You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see.";
+  const right = "Pass if this is how it should behave. Fail, with a note, if it should be otherwise.";
+
+  const update = (type, id, changes) => ({ do: "update", type, id, changes });
+  const flip = (label, actions, backLabel, backActions) => [{ label, actions, back: { label: backLabel, actions: backActions } }];
+  const compare = label => `Look, then press ${label} to compare.`;
+  const gobo = image => update("AmbientLight", "spot", { "flags.penumbra.gobo.image": image });
+  const GOBO_OFF = flip("Remove the gobo", [gobo("none")], "Put the gobo back", [gobo("stained")]);
+  const shadowTint = tint => update("AmbientLight", "lamp", { "flags.penumbra.shadows.tint": tint });
+  const TINT_OFF = flip("Remove the shadow tint", [shadowTint("")], "Tint the shadows blue", [shadowTint("#3355aa")]);
+  const AT_GOBO = pan(7, 5.5);
+  const goboSpotOff = {
+    key: "gobo-spot-off", title: "Notes 1 and 2: a spotlight's gobo with Spotlights off", data: sceneData(14, 11),
+    make: async scene => {
+      await scene.createEmbeddedDocuments("Drawing", [label("✛ Light", 4.2, 4.5), label("✛ Target", 8.6, 6.3)]);
+      const pair = await api.spot.createSpotlight({ x: sq(5), y: sq(5), targetX: sq(9), targetY: sq(6), elevation: 20, cone: 45, color: "#ffe2b0", alpha: 0.5 });
+      const source = pair.find(l => l.flags.penumbra.spot.role === "source");
+      await source.update({ name: "Spotlight with a gobo", "flags.guided-test.id": "spot", "flags.penumbra.gobo": { image: "stained", strength: 1 } });
+      await scene.createEmbeddedDocuments("Token", [viewer(7, 9), token("A", 2.5, 4.5)]);
+    },
+    baseline: [gobo("stained"), see(7, 9)],
+    steps: [
+      {
+        title: "With Spotlights on: the pattern in the beam", did: "Opened a scene with one spotlight that throws a stained-glass pattern. You look through the Player POV token, which has no darkvision.", you: compare("Remove the gobo"),
+        look: "The pool of light near “Target”.",
+        pass: "The stained-glass pattern shows in the pool, and the floor to the left of “Light” is black.",
+        fail: "There is no pattern, or light falls to the left of “Light”.",
+        setup: [...features(), AT_GOBO], press: GOBO_OFF
+      },
+      {
+        title: "Note 1. With Spotlights off: the pattern all round", did: "Switched the Spot feature off for the world and reloaded. Foundry now draws the spotlight as a round lamp.", you: compare("Remove the gobo"),
+        look: "The round pool of light centred on “Light”.",
+        pass: `The stained-glass pattern shows all round the lamp, as a lamp's gobo does. ${right}`,
+        fail: "The pool has no pattern (what Penumbra did before), or you would have it shown some other way.",
+        setup: [...features("spot"), AT_GOBO], press: GOBO_OFF
+      },
+      {
+        title: "Note 2. With Spotlights off: the sheet is a lamp's", did: "Left the Spot feature off.",
+        you: "On the Lighting controls, double-click the light at “Light”. Look at the sheet's sections, then pick the Gobo tab and open its preview window from the card.",
+        look: "The sheet, the Gobo tab's rows and the preview window's rows.",
+        pass: `All three show a lamp's controls: no Spotlight section, and Projection and Copies on both sets of Gobo rows. ${right}`,
+        fail: "The preview window shows a spotlight's rows beside a lamp's sheet, or you would have the sheet stay a spotlight's.",
+        setup: [...features("spot"), AT_GOBO]
+      }
+    ]
+  };
+
+  const AT_WALL = pan(7, 5.5);
+  const tintShortWall = {
+    key: "tint-short-wall", title: "Note 3: Shadow Tint behind a short wall", data: sceneData(14, 11),
+    make: async scene => {
+      await scene.createEmbeddedDocuments("Drawing", [label("Wall, 3 ft tall", 7.1, 2.4), label("Pillar, full height", 7.1, 7.9), label("Box, 3 ft walls", 3.6, 9.2)]);
+      await scene.createEmbeddedDocuments("Wall", [wall(7, 3, 7, 5, 3), ...box(7, 6.5, 8, 7.5), ...box(4, 8, 5, 9, 3)]);
+      await scene.createEmbeddedDocuments("AmbientLight", [{
+        name: "Lamp with a blue Shadow Tint", x: sq(4.5), y: sq(5.5), elevation: 8, walls: true, config: { dim: 40, bright: 20, color: "#ffcf8a", alpha: 0.4 },
+        flags: { penumbra: { shadows: { tint: "#3355aa", bulb: 2 }, bounce: { mode: "off" } }, "guided-test": { id: "lamp" } }
+      }]);
+      await scene.createEmbeddedDocuments("Token", [viewer(9.5, 9.5), token("A", 11, 3)]);
+    },
+    baseline: [shadowTint("#3355aa"), see(9.5, 9.5)],
+    steps: [
+      {
+        title: "The tint in a full shadow", did: `Opened a scene with a lamp, 8 ft up, whose shadows have a blue tint. A full-height pillar stands at the lower right. ${VIEW}`,
+        look: "The pillar's shadow, running to the right.",
+        pass: "The shadow is dark blue all along its length.",
+        fail: "The shadow is black or grey.",
+        setup: [...features(), AT_WALL], press: TINT_OFF
+      },
+      {
+        title: "Note 3. The tint behind a short wall", did: "Left the lamp as it was. The wall at the upper right is 3 ft tall, lower than the lamp, so it casts a short shadow and the lamp lights the floor beyond it.",
+        look: "The short shadow just right of the 3 ft wall, and the lit floor beyond it.",
+        pass: `The short shadow is blue and the lit floor beyond it is not: the tint lies only where the lamp's light does not reach. ${right}`,
+        fail: "The short shadow has no blue, or blue lies on the lit floor just beyond it. (Towards the edge of the lamp's reach the floor turns blue all the way round: that is note 9, not this check.)",
+        setup: [...features(), AT_WALL], press: TINT_OFF
+      },
+      {
+        title: "Note 3. A low box none of the light lands in", did: "Left the lamp as it was. The box below the lamp has 3 ft walls, and it is small enough that its near walls shade all of the floor inside.",
+        look: "The floor inside the box, and the shadow the box casts on its far side.",
+        pass: `The floor inside the box is dark with no blue, as a closed room's would be, and the shadow on its far side is blue. The tint starts from the floor the lamp lights and goes round walls from there, as Bounce does. ${right}`,
+        fail: "You would have the floor inside the box blue, since the lamp shines over its walls (what Penumbra did before step 10).",
+        setup: [...features(), AT_WALL], press: TINT_OFF
+      },
+      {
+        title: "Note 9. The tint at the edge of the lamp's reach", did: "Left the lamp as it was.",
+        look: "The floor to the right, where the lamp's light fades out, away from any wall.",
+        pass: `The floor turns blue in a ring before the dark: where the lamp's own light is weaker than the tint, the tint shows. ${right}`,
+        fail: "You would have the tint only in shadows, fading out with the lamp's own light, so no blue ring.",
+        setup: [...features(), AT_WALL], press: TINT_OFF
+      }
+    ]
+  };
+
+  const AT_SEEN = pan(7, 5.5);
+  const tintSeen = {
+    key: "tint-seen", title: "Note 10: a token in tinted shade",
+    data: sceneData(14, 11),
+    make: async scene => {
+      await scene.createEmbeddedDocuments("Wall", [wall(7, 4, 7, 7)]);
+      await scene.createEmbeddedDocuments("AmbientLight", [{
+        name: "Lamp with a blue Shadow Tint", x: sq(4.5), y: sq(5.5), elevation: 8, walls: true, config: { dim: 40, bright: 20, color: "#ffcf8a", alpha: 0.4 },
+        flags: { penumbra: { shadows: { tint: "#3355aa" }, bounce: { mode: "off" } }, "guided-test": { id: "lamp" } }
+      }]);
+      await scene.createEmbeddedDocuments("Token", [
+        token("A, in the light", 6, 1.5), token("B, in the shadow", 8, 5),
+        viewer(10, 8)
+      ]);
+    },
+    baseline: [shadowTint("#3355aa"), see(10, 8)],
+    steps: [
+      {
+        title: "Note 10. The floor shows, the token on it stays hidden", did: "Opened a scene with a lamp whose shadows have a blue tint, and a wall. The view is the Player POV token's, which has no darkvision. Token B stands in the wall's shadow.",
+        look: "The wall's shadow to the right of the wall, and tokens A and B.",
+        pass: `The shadow's floor shows, in blue, and token A shows. Token B, in the shadow, is hidden: a Shadow Tint colours the shadow for everyone and changes nothing in who is seen. ${right}`,
+        fail: "You would have token B seen, since the floor it stands on shows, or you would have the tinted floor hidden from players.",
+        setup: [...features(), see(10, 8), AT_SEEN], press: TINT_OFF
+      }
+    ]
+  };
+
+  const air = { enabled: true, useDefaults: false, brightness: 1, rays: { brightness: 0.6 }, motes: { brightness: 0.3 }, mist: { brightness: 0.8 } };
+  const airLamp = (id, name, x, luminosity) => ({
+    name, x: sq(x), y: sq(5.5), elevation: 8, walls: true, config: { dim: 20, bright: 10, color: "#ffcf8a", alpha: 0.4, luminosity },
+    flags: { penumbra: { volumes: air, bounce: { mode: "off" } }, "guided-test": { id } }
+  });
+  const AT_AIR = pan(3.9, 5.5, 0.7);
+  const airIn = on => ["full", "dimmed"].map(id => update("AmbientLight", id, { "flags.penumbra.volumes.enabled": on }));
+  const airDimmed = {
+    key: "air-dimmed", title: "Note 11: the air round a dimmed lamp", data: sceneData(16, 11),
+    make: async scene => {
+      await scene.createEmbeddedDocuments("Drawing", [label("Brightness 0.5", 3.4, 0.6), label("Brightness 0.15", 9.4, 0.6)]);
+      await scene.createEmbeddedDocuments("Wall", [wall(8, 0, 8, 9.5)]);
+      await scene.createEmbeddedDocuments("Token", [viewer(7.5, 9.8), token("A", 2, 2)]);
+      await scene.createEmbeddedDocuments("AmbientLight", [airLamp("full", "Lamp at Brightness 0.5", 5, 0.5), airLamp("dimmed", "Lamp at Brightness 0.15", 11, 0.15)]);
+    },
+    baseline: [...airIn(true), see(7.5, 9.8)],
+    steps: [
+      {
+        title: "Note 11. A dimmed lamp's air dims with it", did: "Opened a scene with two lamps that have the same mist and rays, a wall between them. The right one is dimmed to Brightness 0.15. You look through the Player POV token, which stands in line with the wall and has no darkvision.",
+        look: "The mist and rays round each lamp.",
+        pass: `The air round the right lamp is much fainter than round the left one, as its pool of light is. ${right}`,
+        fail: "Both lamps have air of the same strength (what Penumbra did before step 10), or you would have the air ignore the lamp's Brightness.",
+        setup: [...features(), AT_AIR], press: flip("Turn the air off", airIn(false), "Turn the air on", airIn(true))
+      }
+    ]
+  };
+
+  const settings = ["softShadows.enabled", "spot.enabled", "directional.enabled", "bounce.enabled", "volumes.enabled", "general.quality"];
+  return guided.api.build({
+    test, scenes: [goboSpotOff, tintShortWall, tintSeen, airDimmed],
+    report: { modules: ["penumbra", "wall-profile"], settings: settings.map(key => `penumbra.${key}`), calls: ["penumbra:status"] }
+  });
+})();

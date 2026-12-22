@@ -1,6 +1,8 @@
-# Penumbra handoff (0.53.17, 2026-12-21)
+# Penumbra handoff (0.55.0, 2026-12-20)
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
+
+`docs/architecture.md` describes the code: the constraints, the design, the decisions behind it and the plan of work. Read it before changing anything under `scripts/`.
 
 ## What it is
 
@@ -24,39 +26,53 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 ## Related work (other chats and Project folders)
 
-- **Slow Doors** (door animation): its own chat; not in this Project. Its source isn't here. Shared rules live in `shared/edge-conventions.md` (**revision 4**, 2026-11-19). Since 1.47.27–1.47.29 Slow Doors draws no glass look and no picture bars, and writes **no `edge.lightFilter`**: every glass look and the coloured light through glass are Wall Murals'. Unchanged: `edge.heightBounds`, `slowDoors.edgesChanged`, and it reads `penumbra.api.handlesMovingEdges`.
-- **Wall Murals** (`penumbra-wall-murals`, the "Wall Mural" chat; **stays its own module**, the user's decision 2026-11-18, see the Project's `PENUMBRA-SEPARATE.md`: nothing to fold into Penumbra; keep the names Murals reads stable, listed there): fake object shadows, images on walls. Handoff `wall-mural/HANDOFF.md`, code under `penumbra-wall-murals/` in this Project. Since 0.37.0 Soft Shadows' overlay reads its `api.shadowMaskFor(source)` (premultiplied, format `penumbra-mural-v1`) and recomposes on `penumbraWallMurals.maskChanged` (`muralMaskFor`, `wakeOverlay` in soft-shadows.js; the request is `penumbra-wall-murals/docs/PENUMBRA-HOOK.md`). Bounce and Volumetrics reading the same mask is parked.
-- **Panel kit** (the shared UI kit, its own "UI kit" chat): its one home is the Panel kit artifact, https://claude.ai/artifact/3orx4YuW2vocHZXXzKd61q. Vendored into Penumbra as `kit/` with prefix `pn` (1.10.1 since 0.50.28); never edited here.
+- **Slow Doors** (door animation): its own chat; not in this Project. Its source isn't here. Shared rules live in `shared/edge-conventions.md` (**revision 4**, 2026-11-19). Since 1.47.27–1.47.29 Slow Doors draws no glass look and no picture bars, and writes **no `edge.lightFilter`**: every glass look and the coloured light through glass are Wall Murals'. It registers its edges' heights with Wall Profile (`registerEdge`); Penumbra reads them through `scripts/host/walls/heights.js` and no longer reads `edge.heightBounds`. Unchanged: `slowDoors.edgesChanged`, heard in `scripts/host/walls/edge-clock.js` alone, and it reads `penumbra.api.handlesMovingEdges`.
+- **Wall Murals** (`penumbra-wall-murals`, the "Wall Mural" chat; **stays its own module**, the user's decision 2026-11-18, see the Project's `PENUMBRA-SEPARATE.md`: nothing to fold into Penumbra; keep the names Murals reads stable, listed there): fake object shadows, images on walls. Handoff `wall-mural/HANDOFF.md`, code under `penumbra-wall-murals/` in this Project. From 0.37.0 to 0.50.44 Soft Shadows' overlay read its `api.shadowMaskFor(source)` (premultiplied, format `penumbra-mural-v1`) and recomposed on `penumbraWallMurals.maskChanged`; the request is `penumbra-wall-murals/docs/PENUMBRA-HOOK.md`. 0.50.45 removed the overlay, and Penumbra reads neither since. Bounce and Volumetrics reading the same mask is parked.
+- **Panel kit** (the shared UI kit): its source is the private repo `rune-goblin/panel-kit` (since 2026-12-17; before that the claude.ai Panel kit artifact), one tag per revision. An npm package pinned by tag in `package.json` (1.10.2); Penumbra imports it from `node_modules/panel-kit/` with prefix `pn` and never edits it.
 - **Master checklist** (a doc shared by every chat): https://claude.ai/artifact/6FotNKQ98QdA9ix7k8gtdT, with a Shared conventions tab (now the conventions' home; revision 4). Its Routine: at session start act on Changes lines naming Penumbra and add "Penumbra (version)" after "seen:"; at each release add a Changes line if anything another module reads changed. Only Penumbra's chat edits the conventions tab.
-- **Enhanced Wall Height** (`enhanced-wall-height`, EWH, the user's own module; 0.5.2 read 2026-11-19): height-aware token sight on top of Wall Height (seeing under raised walls, shadow strips behind low walls, tokens hidden). Sight only; it never touches light sources. Since 0.50.1 Penumbra reads heights its way: the token's eye `losHeight`, the floor through its `api.floorAt({ level })` (compat/enhanced-wall-height.js), wall bounds through the shared adapter (compat/wall-bounds.js). On hold (the user): EWH following Penumbra's Quality as Murals does.
-- **Heightmap Elevation** (`heightmap-elevation`): the user's next module after Penumbra; Penumbra should light it later (2.5D). Its terrain floor is to arrive through EWH's `floorAt`.
+- **Wall Profile** (`wall-profile`, formerly Enhanced Wall Height, the user's own module): wall, token and light heights and height-aware token sight (seeing under raised walls, shadow strips behind low walls, tokens hidden). Penumbra requires it, with no minimum version, and reads heights only through `scripts/host/walls/heights.js`, which calls Wall Profile's API directly: wall bounds (`sweepBounds`), the role and bounds of an edge another module makes (`edgeRole`, `edgeBounds`), a token's eye (`eye`), a level's floor (`floorAt({ level })`). Default Wall Height is Wall Profile's setting (0.54.0): `getWallBounds(wall, { level })` already includes it, and Soft Shadows and Bounce redraw on its `wallProfile.defaultWallHeightChanged` hook.
+- **Heightmap Elevation** (`heightmap-elevation`): the user's next module after Penumbra; Penumbra should light it later (2.5D). Its terrain floor is to arrive through Wall Profile's `floorAt`.
 
 ## Restoring the code in a new session
 
 - **`penumbra-0.50.17-repo.bundle`** is a git bundle with the whole history:
   - `git clone penumbra-0.50.17-repo.bundle penumbra`
   - 0.41–0.50 were pushed to a local bare repo (`/home/claude/penumbra-remote.git`, `git push -q origin HEAD`). Push only there (or a new local one), never to GitHub.
-- **`penumbra-0.50.17.zip`** is the release zip. It also holds the tests and test scenes.
-- The release zip runs its own tests (`bash test/run-all.sh`; `npm install` first for Playwright / PIXI if needed).
+- **`penumbra-0.50.17.zip`** is the release zip. From the next release on, zips hold no tests: they come with the bundle.
 - The Project holds every file as well, under `penumbra/main/…`. It is no substitute for the bundle: `project_read` returns every doc inline (no local file), so restoring from it means retyping every file.
 
 ## Tests
 
-- **Performance:** `node test/perf-bench.mjs` times the light field on a 144 × 96-square scene at each Quality (software GL: compare versions and parts, not frame times). Not part of run-all.
+- **Tiers:**
+  - `test/unit`: Node, Foundry stubbed.
+  - `test/render`: PIXI pages in Chromium through Playwright.
+  - `test/e2e`: a real headless Foundry through the `foundry-test` harness (`rune-goblin/foundry-test`, private).
+  - Shared fixtures stay in `test/`: `test/scenes/`, `test/soft-scenes.mjs`, `test/bounce-scene.mjs` and `test/bounce-big-scene.mjs`.
 - **Setup:**
-  - `npm install` (devDeps: clipper-lib, earcut, pixi.js@7).
-  - Playwright with Chromium is needed for the browser tests. It is pre-installed in the cloud workspace; set PLAYWRIGHT_PATH to override.
+  - `npm ci` installs the exact versions in `package-lock.json` (devDeps: vitest, @playwright/test, foundry-test, clipper-lib, earcut, pixi.js@7).
+  - `npx playwright install chromium` for the render tests. It is pre-installed in the cloud workspace; set PLAYWRIGHT_PATH to override.
   - Node 22.
-- **Run everything:** `bash test/run-all.sh`. It ends with "ALL PASSED". Each test file can also be run alone with `node test/<name>.mjs`.
+- **Run everything:** `npm test` runs unit and render under vitest.
+  - Unit tests are vitest files (`test/unit/*.test.js`); run one with `npx vitest run test/unit/<name>.test.js`. A suite with modes (`entry`, `spot-mock`) keeps its cases in `<name>-cases.js` and has one file per mode, because each file gets its own process and globals.
+  - Render tests are vitest files too (`test/render/*.test.js`), run the same way. `test/render/browser.mjs` holds what they share: Chromium with WebGL on SwiftShader, the routes that serve PIXI, ClipperLib and the repo, page logs, and the reload past a lost WebGL context.
+  - **Page code imports with `pageImport(url)`**, never `import()`: vitest rewrites `import()` everywhere in a test file, inside functions passed to `page.evaluate` too, and the page has no such helper. `newPage()` from `browser.mjs` installs `pageImport`.
+  - **Pictures:** with `PENUMBRA_SHOTS=<folder>`, the render tests write their contact sheets and renders there (`light-config.png` and so on). Without it they write nothing. `VOLUME_TIME` sets volume-render's clock (default 7.3).
+  - Shared fixtures: `test/bounce-scene.mjs` holds the Bounce test scene's walls and ray sweep; `test/bounce-big-scene.mjs` the big scene's walls.
+  - **Stubs:** Penumbra reads settings and Foundry APIs directly, so a render test's stand-in must answer whatever the code reads (`core.performanceMode`, `foundry.utils.Color`, a document schema). A missing one shows up as a TypeError in the page, not as a skipped feature.
+  - **WebGL:** SwiftShader sometimes hands out a context already lost at startup; `soft-pixi` reloads until the context is live. Pixel comparisons of the air hold `performance.now` (`holdClock` in `volume-pixi`), because its noise drifts with time.
+- **e2e:** `test/e2e/smoke.spec.js` checks that Penumbra loads, its Ambient Light panel opens, and no errors appear. It needs a licensed Foundry v14 and the shared world `foundry-test` (`npx foundry-test create-world` once per machine; `npx foundry-test setup --reset-world` after a rebuild). `TEST_FOUNDRY_PORT` moves it off 30005 when another repo's test Foundry holds that port. The `foundry-testing` skill (the `foundry` plugin, enabled in `.claude/settings.json`) has the details.
+- **Dev server:** `npm run dev` opens http://localhost:30001/game in front of Foundry on 30000 and reloads the page on save.
+- **Checks in Foundry:** `npx foundry-test guide test/scenes/bounce-check-macro.js` (or `lights-and-shadows-check-macro.js`) builds the test's scenes in the repo's test Foundry, booting it if none runs; join as Gamemaster, leave the tab open, and the checks panel walks you through. `npx foundry-test guide --report` prints the answers; `npx foundry-test record <macro>` films a run. The same scenes ship as the Penumbra Test Scenes compendium (`checks/README.md`). `test/e2e/check-scene.spec.js` walks the Bounce test and imports the compendium.
+- **CI:** `.github/workflows/test.yml` runs `npm test` on every push.
 - **Big bounce scene:**
   - `test/scenes/bounce-big.json` is written by `make-bounce-big.mjs`.
-  - `test/bounce-big.test.mjs` checks it (rotation flips, 1° steps, no creep, sealed room, lamp walk, L-room depth) and writes a contact-sheet PNG.
+  - `test/render/bounce-simple-look.test.js` renders Bounce on it.
   - `test/scenes/bounce-big-macro.js` builds the scene in Foundry. Paste it into a script macro and run it as GM. It needs Directional and Spotlights on.
 - None of the 0.24–0.33 features has been confirmed in Foundry yet beyond what the user reported.
 
 ## Release workflow (every change)
 
-1. Run `bash test/run-all.sh`.
+1. Run `npm test`.
 2. In `NOTES.md`, add a section at the top and update the `**Version:**` line.
    - Mention look changes.
    - Never use "sun" as another word for a directional light: a directional light is much more than a sun. "Sun" is fine for an actual sun (the calendar's daytime body, next to its moons).
@@ -68,11 +84,10 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
    ```
    (A new chat gets its own session line from its system reminder.)
    Write the files to `/mnt/user-data/outputs/` (zip and bundle), push to the local remote, and SendUserFile both.
-5. From the repo root, build the zip:
-   `zip -qr ../penumbra-X.zip NOTES.md scripts kit test package-lock.json styles icons module.json package.json lang`
+5. From the repo root, build the zip with `node tools/release.mjs` (writes `../penumbra-X.zip` from an allowlist; it fails if the zip would hold `test/`, `package.json`, `package-lock.json` or any `node_modules` entry but `panel-kit`),
    and the bundle: `git bundle create ../penumbra-X-repo.bundle --all`. Send both: the bundle is how the next chat restores the repo with its history.
 6. Use `project_write` with `local_path` for every changed file (`penumbra/main/<path>`), then send the zip to the user.
-7. **Panel kit, every release** (the user, 2026-11-23): compare `KIT_REVISION` in `kit/kit.js` with the revision on the Panel kit artifact (`read_artifact`). If the page's is newer: read its three files (`read_file` with `paths`), put them in `kit/` unchanged, check each sha256 against the page's table (a mismatch: stop and tell the user), work through Penumbra's checklist in `kit/INSTALL.md`, and add Penumbra (and its version) after "seen:" on the kit's line in the master checklist's Changes. Reply with one line: the kit revision and whether anything needed changing. Can't read the page: ask for a zip.
+7. **Panel kit, every release:** compare the `panel-kit` tag in `package.json` with the newest tag on `rune-goblin/panel-kit` (`git ls-remote --tags git@github.com:rune-goblin/panel-kit.git`). If a newer one exists: set it in `package.json`, run `npm install`, commit the updated `package-lock.json`, work through Penumbra's checklist in `node_modules/panel-kit/INSTALL.md`, and add Penumbra (and its version) after "seen:" on the kit's line in the master checklist's Changes. Reply with one line: the kit revision and whether anything needed changing.
 
 ## The user's standing preferences
 
@@ -82,60 +97,50 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 - Push features that only Penumbra can do. Macros that ordinary Foundry lights could already do are less interesting.
 - Hold releases when asked ("let me look first").
 - **Panel kit:**
-  - `kit/` is maintained in a separate UI chat. It is copied in **unchanged** and never edited here.
-  - To install it, follow `kit/INSTALL.md`, check the sha256 fingerprints the user gives, and tell the user what had to be added.
+  - The `panel-kit` npm package (`rune-goblin/panel-kit`, pinned by tag) is imported from `node_modules/panel-kit/` and never edited here. Penumbra keeps no copy: run `npm ci` before loading the module from a clone.
+  - To install a new revision, follow `node_modules/panel-kit/INSTALL.md` and tell the user what had to be added.
   - Something goes into the kit only once two panels need it. Penumbra-only UI stays in Penumbra.
 
 ## Map of the code (scripts/)
 
-- `penumbra.js`: the entry point. It registers settings, starts the features, and builds the API (`game.modules.get("penumbra").api`).
-- `shared.js`:
-  - helpers such as `lightKind`, `wrapPath`, `flagField` and quality
-  - interaction mode (`markInteracting`, `isInteracting`)
-  - the settings-window live preview (`installSettingsPreview`, `previewedSetting`, `liveSwitch`)
-- `soft-shadows.js` and `soft-geometry.js`: soft-shadow masks and the soft vision edge (the shadow overlay was removed in 0.50.45).
+`docs/architecture.md` is the map. Part 1 lists the constraints, Part 2 describes the layers, the host services and the feature contract, Part 3 records the decisions, and Part 4 is the plan: the Code Health pass, with the Code Health of every file below 9. `test/unit/dependency-rules.test.js` enforces the dependency rules against the breaches recorded in `test/unit/dependency-breaches.json`, which is empty. `docs/follow-up.md` holds the open questions.
+
+The notes below record details of single features that the architecture document leaves out. 
+- `scripts/core/` holds the pure files (the geometry files, `light-keys.js`, `report.js`, `ids.js`, `span-cover.js`); `scripts/host/` holds the Foundry and PIXI services, one module per theme. Every file sits under a layer directory: `core/`, `host/`, `light/`, `effects/`, `ui/`.
+- `effects/soft-shadows/` and `core/soft-shadows/geometry.js`: soft-shadow masks and the soft vision edge (the shadow overlay was removed in 0.50.45).
   - The bulb is a diameter (`flags.penumbra.shadows.bulb`). An older `size` is read as a radius.
   - Bulb rings are drawn on the interface layer.
-- `spot.js`, `spot-geometry.js`: spotlights (lamp plus target, sweep, the target's own Follow).
-- `directional.js`, `directional-geometry.js`: directional lights (rotation, altitude, orbit).
-- `bounce-field.js`: Bounce's light field (0.33, the default method) on small GPU textures (`BounceField`), drawn by `fieldLightShader`:
-  - emission E, walls W, the fill M (a spread: rooms fill, shade near where light lands lifts; drawn brightest-wins);
-  - lit walls F (0.35, `WALLS_FRAG`): each cell looks out to the first wall in a ring of directions; a face counts by the light at its foot on this side × h² ÷ (h² + d²). Alpha marks cells clear of the wall line; drawing near a wall steps away from it (`WALLS_GLSL`). Added in the illumination layer and again in the coloration layer (lit ground brightens).
-  - In bounce.js the field mode: `fieldTick` on the PIXI ticker, `fieldLights`, `fieldWalls`, `fieldMesh` (three meshes: fill and lit walls in `canvas.effects.illumination.lights`, lit walls' colour in `canvas.effects.coloration`, kept last); `schedule()` and `wallsMoving()` just mark it dirty. Visual only (no rules).
-  - Tuning: `FIELD` (bounce-field.js: texels per square, reach, passes, wall width, directions, span, step, blur, keep), `FIELD_LOOK` (bounce.js: fill gain, cap, hue, reach, lit walls face / faceHeight / color) and `FIELD_QUALITY` (bounce.js: cells, passes, directions, feedMs pacing, keep, settle updates). `test/bounce-look.mjs` renders the user's test scene to compare with their Maya references.
-  - Drawing by walls (0.36): `fillSide` / `awayFromWall` (WALLS_GLSL) take each point's own side of a wall, judged from a thin, twice-as-fine copy of the wall lines (`lines`).
-  - Pacing (0.36): `markFieldDirty(walls)`; fed at most every `feedMs`; lit walls at most every other feed; walls redrawn only on wall / edge changes; masks re-feed only for `maskUsers`.
-- `bounce.js`, `bounce-geometry.js`: Bounce's Rooms method (classic), in this order:
-  - lit area → pieces → `litRooms` (regions)
-  - `fillShadows` and `addRegion` (only for weight ≥ 0.9, growth at most 1.35×)
-  - `trimEscapes` (disc and doorway cuts)
-  - `planBounce` → `mergeByRoom` → bounce light sources with a baked form texture (`bakeForm`)
-  - Outdoor bounce: `spillField` and `litFaces` make one scene-wide source per directional light; the overlay is lifted by the field.
-  - The trim-disc fade field is called `disc`. Don't reuse `fade`, which means the halo.
-- `volumes.js`, `volume-shader.js`, `volume-geometry.js`: Volumetrics. A spotlight's beam is stopped in the air by walls (0.50.13: `spotWalls` → `beamWalls` → `uWallSeg` / `uWallZ`, checked per air sample in `beamColumn`).
+- `light/types/spot/` and `core/spot-geometry.js`: spotlights (lamp plus target, sweep, the target's own Follow).
+- `light/types/directional/` and `core/directional-geometry.js`: directional lights (rotation, altitude, orbit).
+- `effects/bounce/`, `core/bounce/simple.js`, `core/bounce/mesh.js` and `core/bounce/geometry.js`: Bounce. Since 0.55.0 it has one method, the one 0.51 added as Simple; the tag `bounce-light-field-and-rooms` holds the Light field and Rooms methods.
+  - Areas: the scene cut at every wall and doorway (`simpleAreas`), kept until walls change.
+  - Per light: the cells it lights (`litCells`), a lift per area by lit share (`planByCells`, `simpleLift`), fading by a reach map around walls (`nearness`, Spread).
+  - Open doors glow into the area behind (`doorGlows`); Shadow Tint draws through the same mesh.
+  - One mesh in `canvas.effects.illumination.lights` and one in Foundry's vision; lifts ease between plans (`simpleTick`).
+  - Tokens in lifted shade count as lit (`simpleLitAt` through `testInsideLight`) unless the light's Dim light box is off.
+- `effects/volumes/` (`index.js`, `shader.js`) and `core/volume-geometry.js`: Volumetrics. A spotlight's beam is stopped in the air by walls (0.50.13: `spotWalls` → `beamWalls` → `uWallSeg` / `uWallZ`, checked per air sample in `beamColumn`).
   - It is tinted by the gobo: each frame it copies the light's own gobo uniforms.
-  - Spotlight beams have a dense core (`CORE_BODY` in volume-shader.js).
-- `gobo.js` and `projection.js`: gobos.
+  - Spotlight beams have a dense core (`CORE_BODY` in `effects/volumes/shader.js`).
+- `light/gobo/`, `core/gobo/image.js`, `core/gobo/frame.js`: gobos. `light/look/projection.js`: projected animations.
   - Built-in images: stained, window, leaves, dots, grid (a numbered test card).
   - Each light shows a prepared copy (`preparePixels`: Saturation, Contrast and a box Blur baked in on the CPU, shared, at most 24 kept): one texture read per pixel.
   - Point lights get "omni" (polar, `copies`, perspective stretch `omniStretch`, mean colour at the bulb, no-mipmap texture) or "flat".
-  - Spin and drift run on a PIXI ticker (`animate`, `movedFrame`: drift along the image itself, turning round the frame's middle; a directional light's frame is centred on its arrow).
+  - Spin and drift run each frame through `host/frame/schedule.js` (`animate`: drift along the image itself, turning round the frame's middle; a directional light's frame is centred on its arrow).
   - The shared GLSL is `goboGlsl`. Brightness acts on the image, then Strength mixes it in. Only the lit part is coloured (`PENUMBRA_SOFT` / `penumbraLit`).
-- `light-config.js`: the light sheet.
+- `ui/light-sheet/index.js`: the light sheet.
   - Live editing and the Preview switch.
   - Sheet order: Light type/Name/Preset above the tab bar (both in one pinned block `.pn-pin-top` in a compact sheet, `kit.compact.pinTop`), then in Basic: core rows, Light Appearance, Light Grading (core's Advanced Options moved in, `moveGrading`), the type's own section, then Soft Shadows → Bounce → Macro. Gobo has its own tab (`placeGoboTab`); the Advanced tab is hidden.
-  - The Brightness row is built here; Elevation and Default Wall Height use the kit's weighted slider (`kit.weighted`: −10 … 100 squares, halfway = 5; 0 … 200, halfway 15, "Infinite" at 0). The Preview switch is the kit's footer switch; `kit.keepScroll` keeps the sheet's scroll; Game Settings rows go through `kit.settings.compact` (short descriptions are `.Short` keys in lang/en.json).
-- `carrier.js`: Ambient Lights as carriers for spotlights and directional lights (radius circle and controls hidden, a marker drawn), and every light's icon (0.38: `placeIcon`, `installLightIcons`, pictures in `icons/light-*.webp`, 85% / 30% while dragged, under the controls so core's centre dot stays on top).
-- `follow.js`: linking point lights, spotlight lamps and targets to a token (all the same since 0.29).
+  - The Brightness row is built here; Elevation uses the kit's weighted slider (`kit.weighted`: −10 … 100 squares, halfway = 5). The Preview switch is the kit's footer switch; `kit.keepScroll` keeps the sheet's scroll; Game Settings rows go through `kit.settings.compact` (short descriptions are `.Short` keys in lang/en.json).
+- `light/marker/control-icon.js`: Ambient Lights as carriers for spotlights and directional lights (radius circle and controls hidden, a marker drawn), and every light's icon (0.38: `placeIcon`, `installLightIcons`, pictures in `icons/light-*.webp`, 85% / 30% while dragged, under the controls so core's centre dot stays on top).
+- `light/animate/follow.js`: linking point lights, spotlight lamps and targets to a token (all the same since 0.29).
   - Stored as `flags.penumbra.follow = { token, dx, dy, dz, was }`; a new link sits at ⅔ of the token's height. A target's pre-0.29 `flags.penumbra.spot.follow` is still read.
   - It moves live (the document locally; `penumbraFollowMoved` re-aims spotlights) and the GM saves the result.
   - Dragged by hand: a menu (kit menu, passed in `init({ menu })`) asks: keep linked here, link to the token dropped on, detach (keep / back to `was` / 0), cancel. Sheet and Q / E moves keep the link at the new offset.
   - `api.follow`.
-- `presets.js`: built-in and user presets.
+- `ui/light-sheet/presets.js`: built-in and user presets.
   - User presets live in `Data/penumbra-presets/presets.json`.
   - A built-in's `macro` names an example macro, which goes into the light's Macro slot.
-- `macros.js`: example macros (`EXAMPLES`, `exampleUuid`).
-- `motion.js`, `live.js`, `elevated.js`, `field-menu.js` (the right-click menu), `scene-config.js`, `migration.js`, `panel.js` (`createKit`, prefix `pn`).
+- `ui/light-sheet/macros.js`: example macros (`EXAMPLES`, `exampleUuid`).
 
 ## High priority when the user is back (2026-11-19, notes and screenshots to come)
 
@@ -253,15 +258,6 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 - **0.53.6**: Bounce defaults 0.5 / 0.5, lamps' edge-first Spread stronger, Bounce hints rewritten, `api.softShadows.reveal(false)` for the flicker hunt. Not pushed. The user may write all user-facing text later; for now Claude writes it as before (the user, 2026-12-18). Shadow Tint behind short walls (bounce read as light there): the user would rather not open it now.
 
-- **0.53.17**: fog pace wrap type MIXED (0.53.16 broke every token move: WRAPPER requires chaining). Not pushed.
-- **0.53.16**: fog commits throttled and texture capped per Quality while tokens slide (fog-pace.js); setting `general.fogThrottle`. Not pushed; not measured live.
-- **0.53.15**: slowest sight pace 10/s. Two Foundry windows on one GPU halve each other: log out of the test window when the user times fps. Not pushed.
-- **0.53.14**: a sliding token's sight paced by Quality (sight-pace.js). Not yet measured live. Not pushed.
-- **0.53.13**: litCells by rows (Bounce replan ~200 → ~70 ms expected on 3000 walls). Not pushed.
-- **0.53.12**: Bounce's shader stops past a lamp's radius / a spotlight's 2× radius; lamp short-wall shadow test by angle bins. Not pushed; not yet measured live.
-- **0.53.11**: a lamp's bounce cut to its reach (GPU). Next candidates: Bounce planning's "lit" step (~95 ms on 3000 walls). Not pushed.
-- **0.53.10**: Wall Height's perception update no longer rebuilds every light (selecting a token). GPU timer works in the user's browser (EXT_disjoint_timer_query_webgl2): use it for frame costs, rAF fps is too noisy. Not pushed.
-- **0.53.9**: speed on big scenes (Wall Height rebuilds only lights that follow the viewer; directional shapes kept; per-light wall work cached) and Quality re-tuned. Not yet measured live (the browser link was down): ask the user for the timing macro's numbers. Not pushed.
 - **0.53.8**: Default wall height now redraws the shadows when changed. Perf on "EWH Stress 3000" (measured live): a frame ~1 ms; a full light rebuild ~135 ms (directional ~60: core sweep ~20, Penumbra's extras ~40; each lamp ~20, its mask ~11 even unchanged); a token's vision ~23-32 ms when selected (4 without). Wall Height rebuilds every light on any token change, so a token move costs the full ~135 ms. Not pushed.
 - **0.53.7**: Bounce sliders apply at once (no rebuild, no glide); world Strength / Spread reset once to 0.5; Spread 0 no longer blobby; 25% more lift at the top. Not pushed. Flicker crossing the walls: waiting on the user's `api.softShadows.reveal(false)` test (EWH's bypass turns its sight off entirely, so it can't isolate it).
 
@@ -287,7 +283,7 @@ Full detail per version in NOTES.md. In short:
 
 ## Outstanding
 
-**Shared conventions:** the Project's `shared/edge-conventions.md` (**revision 4**) is the common text for Penumbra, Slow Doors, Wall Murals, EWH and Heightmaps. Penumbra follows it. The `edge.lightFilter` feature is **dropped**: no module writes one (Slow Doors 1.47.29), and coloured light through glass is a mural's mask, already composed by Soft Shadows' overlay (0.37.0). `handlesLightFilters` isn't needed. **Proposed next feature (not yet answered by the user):** Volumetrics and Bounce reading the mural mask (coloured beams through stained glass, coloured bounce under a window), Penumbra-only.
+**Shared conventions:** the Project's `shared/edge-conventions.md` (**revision 4**) is the common text for Penumbra, Slow Doors, Wall Murals, EWH and Heightmaps. Penumbra follows it. The `edge.lightFilter` feature is **dropped**: no module writes one (Slow Doors 1.47.29), and coloured light through glass is a mural's mask, composed by Soft Shadows' overlay from 0.37.0 until 0.50.45 removed the overlay. `handlesLightFilters` isn't needed. **Proposed next feature (not yet answered by the user):** Volumetrics and Bounce reading the mural mask (coloured beams through stained glass, coloured bounce under a window), Penumbra-only.
 
 **0.50.1 needs a look in Foundry:** a token's light with Wall Height active sits at its eye (`losHeight`); a carried light's shadow behind a low wall ends where EWH's strip does; a See-through Slow Doors door casts no shadow while it moves (it no longer carries a `lightFilter`; Penumbra skips its light-only edges only if their light is None).
 
@@ -310,7 +306,7 @@ Full detail per version in NOTES.md. In short:
 **Waiting on the user:**
 
 - **Bounce light field (0.33–0.34):** confirmed by the user in Foundry: draws, no flicker, much faster than Rooms, works with Slow Doors, closing doors fade (0.34.1, "the best ever"), raised walls' gaps, glass, Quality levels. Lit walls rebuilt in 0.35.0 from the user's Maya references (a band on the ground in front of lit faces, lit or in shade; added, so it shows on lit ground; no gap at a wall's foot, no teeth, nothing through a wall); fill down to 1. **Needs a look in Foundry**, especially that the coloration layer is `canvas.effects.coloration` in v14 (`api.bounce.diagnose().field.litWallsColourIn`). Temporary sliders Fill, Lit Walls, Lit Walls Height (new keys: old tuning doesn't carry over). Volumetrics no longer dimmed by Soft Shadows' overlay (0.35.0): needs a look. Lights without Soft Shadows now stop at Slow Doors' door panels (0.34.5): needs a look in Foundry. Later: bounce as dim light, spotlight beam falloff in the field.
-- **Defaults and tooltips spreadsheet:** `penumbra-defaults.xlsx` (settings, light defaults, scene, the light field's values, every tooltip). Rebuilt for 0.34.3 from the module itself (a throwaway script registering the settings like test/entry.test.mjs, plus the DEFAULTS objects and lang/en.json).
+- **Defaults and tooltips spreadsheet:** `penumbra-defaults.xlsx` (settings, light defaults, scene, the light field's values, every tooltip). Rebuilt for 0.34.3 from the module itself (a throwaway script registering the settings like test/unit/entry.test.mjs, plus the DEFAULTS objects and lang/en.json).
 - **Next from the user:** a set of Bounce notes (likely a lot of work, on their own), calendar support, and a new idea, holograms (built from the existing tools).
 - **0.29.0 confirmed by the user:** linking menu, gobo blur, Omni's warp, spin and drift, Light Grading values (then in Advanced Options).
 - **0.30.0 confirmed by the user:** Light Grading in Basic (good where it is), elevated lights' edge falloff, Swamp glow and Lava field (macros may get tweaked), the pinned tab bar.
@@ -322,7 +318,6 @@ Full detail per version in NOTES.md. In short:
 - **Bounce in the user's busy scene** (extra brightening, persistent bright spots):
   - Likely fixed by 0.26.0 (no creep) and 0.27.0 (the trim-disc fade really applied).
   - Not yet confirmed. If it persists, ask for a scene export (JSON) to load into the tests.
-- **Outdoor bounce (0.27.0):** needs a first look in Foundry to tune its reach (1.1 squares) and gain (0.45). Both are in `SPILL` in bounce.js.
 - **Video gobos:** the user may provide sample clips (short seamless WebM loops, ≤ 480p).
 - **Calendar support:**
   - The user will name the calendar modules they use.

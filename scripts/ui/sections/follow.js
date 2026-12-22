@@ -1,0 +1,40 @@
+import { kit } from "../panel.js";
+import { canFollow, followOf, startFollowing, tokenIdFromDrop } from "../../light/animate/follow.js";
+import { reportError } from "../../core/report.js";
+
+const L = k => game.i18n.localize(`PENUMBRA.Follow.${k}`);
+
+// The Follow row goes after the Elevation row, in core's form-group look.
+export function addSheetRow(host, doc) {
+  if (!host || !doc || !game.user.isGM) return;
+  host.querySelector(".pn-follow-row")?.remove();
+  if (!canFollow(doc)) return;
+  const anchor = host.querySelector('input[name="elevation"]')?.closest(".form-group");
+  if (!anchor) return;
+  const current = followOf(doc)?.token ?? "";
+  const tokens = [...(doc.parent?.tokens ?? [])].map(t => [t.id, t.name || t.id]).sort((a, b) => a[1].localeCompare(b[1]));
+  if (current && !tokens.some(([id]) => id === current)) tokens.unshift([current, L("Missing")]);
+  const esc = kit.escapeHtml;
+  const row = document.createElement("div");
+  row.className = "form-group pn-follow-row";
+  row.innerHTML = `<label>${L("Label")}</label>
+    <div class="form-fields"><select class="pn-follow">${[["", L("None")], ...tokens].map(([v, t]) => `<option value="${esc(v)}" ${v === current ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></div>
+    <p class="hint">${L("Hint")}</p>`;
+  anchor.after(row);
+  const select = row.querySelector("select");
+  // The select has no name: picking a token writes the link at once.
+  select.addEventListener("change", ev => {
+    ev.stopPropagation();
+    startFollowing(doc, select.value || null).catch(err => reportError("follow | couldn't link the light", err));
+  });
+  row.addEventListener("dragover", ev => ev.preventDefault());
+  row.addEventListener("drop", ev => {
+    ev.preventDefault();
+    const data = foundry.applications.ux.TextEditor.implementation.getDragEventData(ev);
+    const id = tokenIdFromDrop(data, doc.parent);
+    if (!id) return;
+    if (!select.querySelector(`option[value="${id}"]`)) select.insertAdjacentHTML("beforeend", `<option value="${esc(id)}">${esc(doc.parent.tokens.get(id).name ?? id)}</option>`);
+    select.value = id;
+    startFollowing(doc, id).catch(err => reportError("follow | couldn't link the light", err));
+  });
+}

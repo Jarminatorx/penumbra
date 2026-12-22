@@ -1,6 +1,6 @@
 // Penumbra – Bounce big test scene. Paste into a Script macro and run it as GM.
 // Builds the scene from modules/penumbra/test/scenes/bounce-big.json (the layout Penumbra's
-// headless test bounce-big.test.mjs uses): a cave with a grate and doors, a turned room, an
+// headless test test/render/bounce-big.test.js uses): a cave with a grate and doors, a turned room, an
 // L-shaped room, a courtyard (10 ft walls), a slit hall, a room with a low (5 ft) side, a sealed
 // room, pillars and freestanding walls; one directional light, one spotlight, four point lights
 // (one 50 ft up over the courtyard). Needs Penumbra with Directional and Spotlights on, and Wall
@@ -24,9 +24,11 @@
   const S = CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES, M = CONST.WALL_MOVEMENT_TYPES ?? S;
   const px = ([x, y]) => [x * g, y * g];
   const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  const wallProfile = game.modules.get("wall-profile")?.api;
+  const wallBounds = (bottom, top) => (wallProfile ? foundry.utils.expandObject(wallProfile.wallBoundsUpdate(bottom, top)) : {});
   const walls = [];
   const add = (a, b, kind, top) => {
-    const w = { c: [...px(a), ...px(b)], move: M.NORMAL, sight: S.NORMAL, light: S.NORMAL, sound: S.NORMAL, flags: { "wall-height": { bottom: 0, top } } };
+    const w = { c: [...px(a), ...px(b)], move: M.NORMAL, sight: S.NORMAL, light: S.NORMAL, sound: S.NORMAL, ...wallBounds(0, top) };
     if (kind === "window") Object.assign(w, { sight: S.NONE, light: S.NONE });
     if (kind === "open" || kind === "closed") Object.assign(w, { door: CONST.WALL_DOOR_TYPES.DOOR, ds: kind === "open" ? CONST.WALL_DOOR_STATES.OPEN : CONST.WALL_DOOR_STATES.CLOSED });
     walls.push(w);

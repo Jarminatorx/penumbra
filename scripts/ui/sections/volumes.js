@@ -1,0 +1,236 @@
+import { FLAGS } from "../../core/flag-schema.js";
+import { FALLOFF, normalizeVolume } from "../../core/volume-geometry.js";
+import { clearFlag, flagField, flagPrefix, writeFlag } from "../../host/scene/flags.js";
+import { typeInForce } from "../../host/scene/lights.js";
+import { OWN_ONLY, defaultLook, hasLook, lookOnly, saveWorldLook, sceneLookOf, storedVolume, usesDefaults, volumeOf } from "../../effects/volumes/config.js";
+import { sheetOpened } from "../../effects/volumes/sheets.js";
+import { scheduleSync } from "../../effects/volumes/sync.js";
+import { kit } from "../panel.js";
+import { animationTab, ensureTab } from "../light-sheet/tab-nav.js";
+import { reportError } from "../../core/report.js";
+
+const L = key => game.i18n.localize(`PENUMBRA.Volumes.${key}`);
+const field = key => flagField(FLAGS.volumes, key);
+const TAB_ID = "volumes";
+
+const { row, slider } = kit.form;
+const colorField = (name, value) => kit.form.color(name, value, L("TintNone"));
+
+function elementRows(key, v, lightType) {
+  const e = v[key];
+  const f = k => field(`${key}.${k}`);
+  const r = k => row(L(`Rows.${key}.${k}`), L(`RowHints.${key}.${k}`), slider(f(k), e[k], ...LIMITS[key][k], STEPS[`${key}.${k}`] ?? 0.05));
+  const tint = row(L(`Rows.${key}.tint`), L("TintHint"), colorField(f("tint"), e.tint));
+  const fan = key === "rays" ? row(L("Rows.rays.fan"), lightType === "directional" ? L("FanHint") : L("FanOnlyDirectional"),
+    slider(field("fan"), v.fan, ...LIMITS.fan, 0.5), lightType === "directional" ? "" : "pv-na") : "";
+  return `<div class="pv-group pv-body" data-element="${key}">${r("brightness")}${tint}${r("density")}${r("scale")}${r("drift")}${fan}</div>`;
+}
+
+const LIMITS = FLAGS.volumes.limits;
+const STEPS = { "mist.scale": 0.01 };
+
+function buildTab(doc, group) {
+  const v = volumeOf(doc);
+  const lightType = typeInForce(doc);
+  const units = canvas.scene?.grid?.units || "";
+  const section = document.createElement("section");
+  section.className = "tab pv-tab";
+  section.dataset.group = group;
+  section.dataset.tab = TAB_ID;
+  section.dataset.pvFor = doc.id ?? "";
+  section.dataset.pvLightType = lightType;
+  const falloffs = Object.keys(FALLOFF).map(k => `<option value="${k}" ${k === v.falloff ? "selected" : ""}>${L(`FalloffModes.${k}`)}</option>`).join("");
+  const directional = lightType === "directional";
+  const na = directional ? "pv-na" : "";
+  const falloffHint = directional ? L("FalloffDirectional") : L("FalloffHint");
+  const defaults = usesDefaults(storedVolume(doc));
+  section.classList.toggle("pv-defaults", defaults);
+  section.innerHTML = `
+    <div class="pv-group">
+      ${row(L("Enabled"), L("EnabledHint"), `<input type="checkbox" name="${field("enabled")}" ${v.enabled ? "checked" : ""}>`)}
+      ${row(L("UseDefaults"), L("UseDefaultsHint"), `<input type="checkbox" name="${field("useDefaults")}" ${defaults ? "checked" : ""}>`)}
+      <div class="pv-actions">
+        <button type="button" class="pv-save-world" data-tooltip="${L("SaveWorldHint")}"><i class="fa-solid fa-globe"></i>${L("SaveWorld")}</button>
+        <button type="button" class="pv-save-scene" data-tooltip="${L("SaveSceneHint")}"><i class="fa-solid fa-map"></i>${L("SaveScene")}</button>
+      </div>
+    </div>
+    <div class="pv-group pv-body">
+      ${row(L("Brightness"), L("BrightnessHint"), slider(field("brightness"), v.brightness, ...LIMITS.brightness, 0.05))}
+      ${row(L("Falloff"), falloffHint, `<select name="${field("falloff")}">${falloffs}</select>`, na)}
+      ${row(L("Distance"), directional ? L("FalloffDirectional") : L("DistanceHint"),
+        `<input type="number" name="${field("distance")}" value="${v.distance ?? ""}" min="0" step="any" placeholder="${L("Auto")}"><span class="units">${units}</span>`, na)}
+      ${row(L("SourceBlur"), directional ? L("NoSource") : L("SourceBlurHint"), slider(field("sourceBlur"), v.sourceBlur, ...LIMITS.sourceBlur, 0.05), na)}
+      ${row(L("SourceGlow"), directional ? L("NoSource") : L("SourceGlowHint"), slider(field("sourceGlow"), v.sourceGlow, ...LIMITS.sourceGlow, 0.05), na)}
+    </div>
+    ${elementRows("rays", v, lightType)}
+    ${elementRows("motes", v, lightType)}
+    ${elementRows("mist", v, lightType)}`;
+  return section;
+}
+
+// Core's <range-picker> and <color-picker> update their own value on release, so the inner input is read while it moves.
+function liveValue(el) {
+  if (!el) return undefined;
+  const tag = el.tagName?.toLowerCase();
+  if (tag === "range-picker") return el.querySelector('input[type="range"]')?.value ?? el.value;
+  if (tag === "color-picker") {
+    const text = el.querySelector('input[type="text"]');
+    return text ? text.value : el.value;
+  }
+  if (el.type === "checkbox") return el.checked;
+  return el.value;
+}
+
+// Disabled fields are skipped, as a save skips them.
+function readTab(section, { all = false } = {}) {
+  const out = {};
+  for (const input of section.querySelectorAll("[name]")) {
+    const name = input.getAttribute("name");
+    if (!name?.startsWith(flagPrefix(FLAGS.volumes))) continue;
+    if (input.disabled && !all) continue;
+    const path = name.slice(flagPrefix(FLAGS.volumes).length).split(".");
+    const raw = liveValue(input);
+    let value;
+    if (input.type === "checkbox") value = !!raw;
+    else if (input.tagName === "SELECT" || name.endsWith(".tint")) value = raw ? String(raw) : null;
+    else if (input.type === "number") value = raw === "" ? null : Number(raw);
+    else value = Number(raw);
+    let o = out;
+    for (const k of path.slice(0, -1)) o = (o[k] ??= {});
+    o[path.at(-1)] = value;
+  }
+  return out;
+}
+
+function fillTab(section, v) {
+  for (const input of section.querySelectorAll("[name]")) {
+    const name = input.getAttribute("name");
+    if (!name?.startsWith(flagPrefix(FLAGS.volumes))) continue;
+    const path = name.slice(flagPrefix(FLAGS.volumes).length).split(".");
+    if (OWN_ONLY.has(path[0])) continue;
+    let value = v;
+    for (const k of path) value = value?.[k];
+    const text = value === null || value === undefined ? "" : String(value);
+    kit.form.show(section, input, text);
+  }
+}
+
+// Use defaults: the look's fields show the defaults, locked and unsaved.
+function lockLook(section, locked) {
+  section.classList.toggle("pv-defaults", locked);
+  for (const b of section.querySelectorAll(".pv-body")) {
+    for (const el of b.querySelectorAll("[name], input, select")) el.disabled = locked;
+  }
+}
+
+async function saveDefault(section, doc, where) {
+  const look = lookOnly(readTab(section, { all: true }));
+  try {
+    if (where === "world") await saveWorldLook(look);
+    else {
+      const scene = doc?.parent ?? canvas?.scene;
+      if (!scene) return;
+      await clearFlag(scene, FLAGS.volumesLook);
+      await writeFlag(scene, FLAGS.volumesLook, look);
+    }
+    ui.notifications?.info(L(where === "world" ? "SavedWorld" : "SavedScene"));
+  } catch (err) {
+    reportError(`volumes | couldn't save the default look`, err);
+    ui.notifications?.error(L("SaveFailed"));
+  }
+  scheduleSync();
+}
+
+// Shows whether the scene has its own default look, with a button to drop it; the button acts at once.
+export function buildSceneSection(scene, rows) {
+  const box = document.createElement("div");
+  box.className = "pn-grid pn-scene-volumes";
+  const paint = () => {
+    const own = hasLook(sceneLookOf(scene));
+    box.innerHTML = rows.row(L("SceneLook"), L("SceneLookHint"),
+      `<div class="pn-field"><span class="pn-scene-state">${L(own ? "SceneLookOwn" : "SceneLookWorld")}</span>
+       ${own ? rows.button("pn-scene-clear", "fa-solid fa-eraser", L("SceneLookClear"), L("SceneLookClearHint")) : ""}</div>`);
+    box.querySelector(".pn-scene-clear")?.addEventListener("click", async () => {
+      try { await clearFlag(scene, FLAGS.volumesLook); } catch (err) { reportError(`volumes | couldn't clear the scene's look`, err); }
+      paint();
+    });
+  };
+  paint();
+  return box;
+}
+
+// A light with no look of its own starts from the defaults its tab shows, so they become its look.
+function adoptShownLook(section, doc) {
+  const look = lookOnly(readTab(section, { all: true }));
+  const changes = Object.fromEntries(Object.entries(foundry.utils.flattenObject(look)).map(([key, value]) => [field(key), value]));
+  doc.update(changes, { render: false, penumbraSheet: true }).catch(err => reportError(`volumes | couldn't give the light the look its tab shows`, err));
+}
+
+// The light sheet's live session (light-sheet/session.js) carries each edit to the light.
+function wireTab(section, doc) {
+  const useDefaults = section.querySelector(`[name="${field("useDefaults")}"]`);
+  if (useDefaults) {
+    lockLook(section, useDefaults.checked);
+    useDefaults.addEventListener("change", () => {
+      if (useDefaults.checked) {
+        section._pvOwn = readTab(section, { all: true });
+        fillTab(section, normalizeVolume({ ...defaultLook(doc?.parent ?? canvas?.scene), enabled: true }));
+      } else {
+        const stored = storedVolume(doc);
+        const own = section._pvOwn ?? (hasLook(stored) ? normalizeVolume(stored, true) : null);
+        if (own) fillTab(section, own);
+        else adoptShownLook(section, doc);
+      }
+      lockLook(section, useDefaults.checked);
+    }, true);   // before sync (below) reads the tab
+  }
+  section.querySelector(".pv-save-world")?.addEventListener("click", () => saveDefault(section, doc, "world"));
+  section.querySelector(".pv-save-scene")?.addEventListener("click", () => saveDefault(section, doc, "scene"));
+  kit.form.wire(section);
+  const sync = () => {
+    kit.form.readouts(section);
+    const live = readTab(section);
+    for (const b of section.querySelectorAll(".pv-body")) b.classList.toggle("pv-off", !live.enabled);
+  };
+  section.addEventListener("input", sync);
+  section.addEventListener("change", sync);
+  for (const b of section.querySelectorAll(".pv-body")) b.classList.toggle("pv-off", !volumeOf(doc).enabled);
+}
+
+// The section sits outside the sheet's parts, so partial re-renders keep it; ensureTab re-adds the nav entry.
+function onRenderLightConfig(app, html) {
+  const doc = app.document ?? app.object;
+  const root = html instanceof HTMLElement ? html : html?.[0];
+  if (!doc || !root) return;
+  const lightType = typeInForce(doc);
+  if (lightType === "target" || !game.user?.isGM) {
+    root.querySelectorAll(".pv-tab, [data-tab='volumes']").forEach(el => el.remove());
+    return;
+  }
+  const anim = animationTab(root);
+  const { section: animSection, nav: animNav, group } = anim;
+
+  let section = root.querySelector(".pv-tab");
+  // Rows differ per light type, so a changed type rebuilds the tab.
+  if (section && (section.dataset.pvFor !== (doc.id ?? "") || section.dataset.pvLightType !== lightType)) { section.remove(); section = null; }
+  if (!section) {
+    section = buildTab(doc, group);
+    wireTab(section, doc);
+    if (animSection && animNav) animSection.after(section);
+    else {
+      // A sheet without tabs takes the section at the end of its form.
+      section.classList.remove("tab");
+      const form = root.querySelector("form") ?? root;
+      const footer = form.querySelector(".form-footer, footer");
+      if (footer) footer.before(section); else form.appendChild(section);
+    }
+  }
+  if (doc.id) sheetOpened(doc.id, () => section.isConnected);
+  ensureTab(app, root, anim, { tab: TAB_ID, section, cls: "pv-nav", icon: "fa-solid fa-smog", label: L("Tab") });
+}
+
+export function installVolumesTab() {
+  Hooks.on("renderAmbientLightConfig", onRenderLightConfig);
+}
+
+export const _test = { readTab, fillTab };

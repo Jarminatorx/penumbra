@@ -33,10 +33,12 @@
     return t1 > 1e-6 && t0 < 1 - 1e-6 ? [Math.max(0, t0), Math.min(1, t1)] : null;
   };
   const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  const wallProfile = game.modules.get("wall-profile")?.api;
+  const wallBounds = (bottom, top) => (wallProfile ? foundry.utils.expandObject(wallProfile.wallBoundsUpdate(bottom, top)) : {});
   const walls = [];
   const add = (a, b, top, kind = "wall") => {
     const w = { c: [...px(a), ...px(b)], move: M.NORMAL, sight: S.NORMAL, light: S.NORMAL, sound: S.NORMAL,
-      flags: { "wall-height": { bottom: 0, top } } };
+      ...wallBounds(0, top) };
     if (kind === "window") Object.assign(w, { sight: S.NONE, light: S.NONE });
     if (kind === "open" || kind === "closed") Object.assign(w, { door: CONST.WALL_DOOR_TYPES.DOOR, ds: kind === "open" ? CONST.WALL_DOOR_STATES.OPEN : CONST.WALL_DOOR_STATES.CLOSED });
     walls.push(w);

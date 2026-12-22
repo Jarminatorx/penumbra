@@ -1,0 +1,801 @@
+{
+  "navigation": false,
+  "width": 1400,
+  "height": 1100,
+  "padding": 0,
+  "grid": {
+    "size": 100,
+    "distance": 5,
+    "units": "ft",
+    "type": 1,
+    "style": "solidLines",
+    "thickness": 1,
+    "color": "#000000",
+    "alpha": 0.2
+  },
+  "tokenVision": true,
+  "fog": {
+    "mode": 0,
+    "colors": {
+      "explored": null,
+      "unexplored": null
+    }
+  },
+  "environment": {
+    "darknessLevel": 1,
+    "globalLight": {
+      "enabled": false,
+      "alpha": 0.5,
+      "bright": false,
+      "color": null,
+      "coloration": 1,
+      "luminosity": 0,
+      "saturation": 0,
+      "contrast": 0,
+      "shadows": 0,
+      "darkness": {
+        "min": 0,
+        "max": 1
+      }
+    },
+    "darknessLock": false,
+    "cycle": true,
+    "base": {
+      "hue": 0,
+      "intensity": 0,
+      "luminosity": 0,
+      "saturation": 0,
+      "shadows": 0
+    },
+    "dark": {
+      "hue": 0.7138888888888889,
+      "intensity": 0,
+      "luminosity": -0.25,
+      "saturation": 0,
+      "shadows": 0
+    }
+  },
+  "name": "Notes 1 and 2: a spotlight's gobo with Spotlights off",
+  "folder": "MEu3S0axKVItDfAD",
+  "sort": 100000,
+  "_id": "GZbbTzXoAd3Mueg5",
+  "active": false,
+  "navOrder": 0,
+  "thumb": null,
+  "shiftX": 0,
+  "shiftY": 0,
+  "initial": {
+    "x": null,
+    "y": null,
+    "scale": null
+  },
+  "initialLevel": "defaultLevel0000",
+  "transition": {
+    "type": null,
+    "duration": 1500,
+    "activeOnly": false
+  },
+  "drawings": [
+    {
+      "x": 420,
+      "y": 450,
+      "shape": {
+        "type": "r",
+        "width": 320,
+        "height": 40,
+        "radius": null,
+        "points": []
+      },
+      "strokeWidth": 0,
+      "strokeColor": "#ffffff",
+      "fillColor": "#ffffff",
+      "fillType": 0,
+      "text": "✛ Light",
+      "fontSize": 24,
+      "textColor": "#ffffff",
+      "interface": true,
+      "_id": "XCgp8MQL9NdUPz0Q",
+      "elevation": 0,
+      "levels": [],
+      "sort": 0,
+      "rotation": 0,
+      "bezierFactor": 0,
+      "fillAlpha": 0.5,
+      "strokeAlpha": 1,
+      "texture": null,
+      "fontFamily": "",
+      "textAlpha": 1,
+      "hidden": false,
+      "locked": false,
+      "flags": {},
+      "_key": "!scenes.drawings!GZbbTzXoAd3Mueg5.XCgp8MQL9NdUPz0Q"
+    },
+    {
+      "x": 860,
+      "y": 630,
+      "shape": {
+        "type": "r",
+        "width": 320,
+        "height": 40,
+        "radius": null,
+        "points": []
+      },
+      "strokeWidth": 0,
+      "strokeColor": "#ffffff",
+      "fillColor": "#ffffff",
+      "fillType": 0,
+      "text": "✛ Target",
+      "fontSize": 24,
+      "textColor": "#ffffff",
+      "interface": true,
+      "_id": "Rhp0shtF1vmzddf5",
+      "elevation": 0,
+      "levels": [],
+      "sort": 0,
+      "rotation": 0,
+      "bezierFactor": 0,
+      "fillAlpha": 0.5,
+      "strokeAlpha": 1,
+      "texture": null,
+      "fontFamily": "",
+      "textAlpha": 1,
+      "hidden": false,
+      "locked": false,
+      "flags": {},
+      "_key": "!scenes.drawings!GZbbTzXoAd3Mueg5.Rhp0shtF1vmzddf5"
+    }
+  ],
+  "tokens": [
+    {
+      "name": "A",
+      "x": 250,
+      "y": 450,
+      "width": 1,
+      "height": 1,
+      "displayName": 50,
+      "texture": {
+        "src": "icons/svg/mystery-man.svg",
+        "tint": "#ff6a3d",
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "fit": "contain",
+        "scaleX": 1,
+        "scaleY": 1,
+        "alphaThreshold": 0.75
+      },
+      "sight": {
+        "enabled": false,
+        "range": 0,
+        "angle": 360,
+        "visionMode": "basic",
+        "color": null,
+        "attenuation": 0.1,
+        "brightness": 0,
+        "saturation": 0,
+        "contrast": 0
+      },
+      "shape": 4,
+      "level": "defaultLevel0000",
+      "_id": "lLHWkEo0hTyTFwvE",
+      "actorId": null,
+      "actorLink": false,
+      "delta": null,
+      "elevation": 0,
+      "depth": 1,
+      "sort": 0,
+      "locked": false,
+      "lockRotation": false,
+      "rotation": 0,
+      "alpha": 1,
+      "hidden": false,
+      "disposition": -1,
+      "displayBars": 0,
+      "bar1": {
+        "attribute": "health"
+      },
+      "bar2": {
+        "attribute": "power"
+      },
+      "light": {
+        "negative": false,
+        "priority": 0,
+        "alpha": 0.5,
+        "angle": 360,
+        "bright": 0,
+        "color": null,
+        "coloration": 1,
+        "dim": 0,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "detectionModes": {},
+      "occludable": {
+        "radius": 0
+      },
+      "ring": {
+        "enabled": false,
+        "colors": {
+          "ring": null,
+          "background": null
+        },
+        "effects": 1,
+        "subject": {
+          "scale": 1,
+          "texture": null
+        }
+      },
+      "turnMarker": {
+        "mode": 1,
+        "animation": null,
+        "src": null,
+        "disposition": false
+      },
+      "movementAction": null,
+      "_movementHistory": [],
+      "_regions": [],
+      "flags": {},
+      "_key": "!scenes.tokens!GZbbTzXoAd3Mueg5.lLHWkEo0hTyTFwvE"
+    },
+    {
+      "name": "Player POV",
+      "x": 700,
+      "y": 900,
+      "width": 1,
+      "height": 1,
+      "displayName": 50,
+      "texture": {
+        "src": "icons/svg/eye.svg",
+        "tint": "#ff6a3d",
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "fit": "contain",
+        "scaleX": 1,
+        "scaleY": 1,
+        "alphaThreshold": 0.75
+      },
+      "sight": {
+        "enabled": true,
+        "range": 0,
+        "angle": 360,
+        "visionMode": "basic",
+        "color": null,
+        "attenuation": 0.1,
+        "brightness": 0,
+        "saturation": 0,
+        "contrast": 0
+      },
+      "flags": {
+        "guided-test": {
+          "id": "viewer"
+        }
+      },
+      "shape": 4,
+      "level": "defaultLevel0000",
+      "_id": "CkH9vHfodSpVeBEB",
+      "actorId": null,
+      "actorLink": false,
+      "delta": null,
+      "elevation": 0,
+      "depth": 1,
+      "sort": 0,
+      "locked": false,
+      "lockRotation": false,
+      "rotation": 0,
+      "alpha": 1,
+      "hidden": false,
+      "disposition": -1,
+      "displayBars": 0,
+      "bar1": {
+        "attribute": "health"
+      },
+      "bar2": {
+        "attribute": "power"
+      },
+      "light": {
+        "negative": false,
+        "priority": 0,
+        "alpha": 0.5,
+        "angle": 360,
+        "bright": 0,
+        "color": null,
+        "coloration": 1,
+        "dim": 0,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "detectionModes": {},
+      "occludable": {
+        "radius": 0
+      },
+      "ring": {
+        "enabled": false,
+        "colors": {
+          "ring": null,
+          "background": null
+        },
+        "effects": 1,
+        "subject": {
+          "scale": 1,
+          "texture": null
+        }
+      },
+      "turnMarker": {
+        "mode": 1,
+        "animation": null,
+        "src": null,
+        "disposition": false
+      },
+      "movementAction": null,
+      "_movementHistory": [],
+      "_regions": [],
+      "_key": "!scenes.tokens!GZbbTzXoAd3Mueg5.CkH9vHfodSpVeBEB"
+    }
+  ],
+  "levels": [
+    {
+      "_id": "defaultLevel0000",
+      "name": "Level",
+      "elevation": {
+        "top": 20,
+        "bottom": 0
+      },
+      "background": {
+        "color": "#999999",
+        "src": null,
+        "tint": "#ffffff",
+        "alphaThreshold": 0.75
+      },
+      "foreground": {
+        "src": null,
+        "tint": "#ffffff",
+        "alphaThreshold": 0.75
+      },
+      "fog": {
+        "src": null
+      },
+      "textures": {
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "offsetX": 0,
+        "offsetY": 0,
+        "fit": "fill",
+        "scaleX": 1,
+        "scaleY": 1,
+        "rotation": 0
+      },
+      "visibility": {
+        "levels": []
+      },
+      "sort": 0,
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.371"
+      },
+      "_key": "!scenes.levels!GZbbTzXoAd3Mueg5.defaultLevel0000"
+    }
+  ],
+  "lights": [
+    {
+      "_id": "Yjw6xUAmS3plrWjP",
+      "name": "Spotlight with a gobo target (1)",
+      "x": 900,
+      "y": 600,
+      "elevation": 0,
+      "walls": false,
+      "vision": false,
+      "config": {
+        "bright": 0,
+        "dim": 5,
+        "negative": false,
+        "priority": 0,
+        "alpha": 0.5,
+        "angle": 360,
+        "color": null,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {
+          "spot": {
+            "role": "target"
+          }
+        }
+      },
+      "levels": [
+        "defaultLevel0000"
+      ],
+      "rotation": 0,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!GZbbTzXoAd3Mueg5.Yjw6xUAmS3plrWjP"
+    },
+    {
+      "_id": "JcmNJ8bOTt7fU9ea",
+      "name": "Spotlight with a gobo",
+      "x": 500,
+      "y": 500,
+      "elevation": 20,
+      "walls": true,
+      "vision": false,
+      "config": {
+        "bright": 5,
+        "dim": 10,
+        "color": "#ffe2b0",
+        "alpha": 0.5,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {
+          "spot": {
+            "role": "source",
+            "targetId": "Yjw6xUAmS3plrWjP",
+            "cone": 45,
+            "penumbra": 6,
+            "dropoff": 2,
+            "falloff": 0.5,
+            "range": 300,
+            "pool": "bright",
+            "dim": null
+          },
+          "gobo": {
+            "image": "stained",
+            "strength": 1
+          }
+        },
+        "guided-test": {
+          "id": "spot"
+        }
+      },
+      "levels": [
+        "defaultLevel0000"
+      ],
+      "rotation": 0,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!GZbbTzXoAd3Mueg5.JcmNJ8bOTt7fU9ea"
+    }
+  ],
+  "notes": [],
+  "sounds": [],
+  "regions": [],
+  "tiles": [],
+  "walls": [],
+  "playlist": null,
+  "playlistSound": null,
+  "journal": null,
+  "journalEntryPage": null,
+  "weather": "",
+  "ownership": {
+    "default": 0
+  },
+  "flags": {
+    "guided-test": {
+      "checks": {
+        "test": "Penumbra – Judgment Calls",
+        "key": "gobo-spot-off",
+        "order": 0,
+        "baseline": [
+          {
+            "do": "update",
+            "type": "AmbientLight",
+            "id": "spot",
+            "changes": {
+              "flags": {
+                "penumbra": {
+                  "gobo": {
+                    "image": "stained"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "do": "viewer",
+            "id": "viewer",
+            "x": 700,
+            "y": 900
+          }
+        ],
+        "steps": [
+          {
+            "title": "With Spotlights on: the pattern in the beam",
+            "did": "Opened a scene with one spotlight that throws a stained-glass pattern. You look through the Player POV token, which has no darkvision.",
+            "you": "Look, then press Remove the gobo to compare.",
+            "look": "The pool of light near “Target”.",
+            "pass": "The stained-glass pattern shows in the pool, and the floor to the left of “Light” is black.",
+            "fail": "There is no pattern, or light falls to the left of “Light”.",
+            "setup": [
+              {
+                "do": "setting",
+                "key": "penumbra.softShadows.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.spot.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.directional.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.bounce.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.volumes.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "pan",
+                "x": 700,
+                "y": 550,
+                "scale": 1
+              }
+            ],
+            "press": [
+              {
+                "label": "Remove the gobo",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "spot",
+                    "changes": {
+                      "flags": {
+                        "penumbra": {
+                          "gobo": {
+                            "image": "none"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Put the gobo back",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "spot",
+                      "changes": {
+                        "flags": {
+                          "penumbra": {
+                            "gobo": {
+                              "image": "stained"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "Note 1. With Spotlights off: the pattern all round",
+            "did": "Switched the Spot feature off for the world and reloaded. Foundry now draws the spotlight as a round lamp.",
+            "you": "Look, then press Remove the gobo to compare.",
+            "look": "The round pool of light centred on “Light”.",
+            "pass": "The stained-glass pattern shows all round the lamp, as a lamp's gobo does. Pass if this is how it should behave. Fail, with a note, if it should be otherwise.",
+            "fail": "The pool has no pattern (what Penumbra did before), or you would have it shown some other way.",
+            "setup": [
+              {
+                "do": "setting",
+                "key": "penumbra.softShadows.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.spot.enabled",
+                "value": false,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.directional.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.bounce.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.volumes.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "pan",
+                "x": 700,
+                "y": 550,
+                "scale": 1
+              }
+            ],
+            "press": [
+              {
+                "label": "Remove the gobo",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "spot",
+                    "changes": {
+                      "flags": {
+                        "penumbra": {
+                          "gobo": {
+                            "image": "none"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Put the gobo back",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "spot",
+                      "changes": {
+                        "flags": {
+                          "penumbra": {
+                            "gobo": {
+                              "image": "stained"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "Note 2. With Spotlights off: the sheet is a lamp's",
+            "did": "Left the Spot feature off.",
+            "you": "On the Lighting controls, double-click the light at “Light”. Look at the sheet's sections, then pick the Gobo tab and open its preview window from the card.",
+            "look": "The sheet, the Gobo tab's rows and the preview window's rows.",
+            "pass": "All three show a lamp's controls: no Spotlight section, and Projection and Copies on both sets of Gobo rows. Pass if this is how it should behave. Fail, with a note, if it should be otherwise.",
+            "fail": "The preview window shows a spotlight's rows beside a lamp's sheet, or you would have the sheet stay a spotlight's.",
+            "setup": [
+              {
+                "do": "setting",
+                "key": "penumbra.softShadows.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.spot.enabled",
+                "value": false,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.directional.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.bounce.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.volumes.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "pan",
+                "x": 700,
+                "y": 550,
+                "scale": 1
+              }
+            ]
+          }
+        ],
+        "report": {
+          "modules": [
+            "penumbra",
+            "wall-profile"
+          ],
+          "settings": [
+            "penumbra.softShadows.enabled",
+            "penumbra.spot.enabled",
+            "penumbra.directional.enabled",
+            "penumbra.bounce.enabled",
+            "penumbra.volumes.enabled",
+            "penumbra.general.quality"
+          ],
+          "calls": [
+            "penumbra:status"
+          ]
+        }
+      }
+    }
+  },
+  "_stats": {
+    "coreVersion": "14.371"
+  },
+  "_key": "!scenes!GZbbTzXoAd3Mueg5"
+}

@@ -8,8 +8,8 @@
   for (const [id, l] of Object.entries(src?.layers ?? {})) {
     const u = (l?.shader ?? l?.mesh?.shader)?.uniforms;
     if (!u || !("pnGoboOn" in u)) { layers[id] = "no gobo slot"; continue; }
-    layers[id] = { on: u.pnGoboOn, farOn: u.pnGoboFarOn, farK: "pnGoboFarK" in u ? u.pnGoboFarK : "missing", mode: u.pnGoboMode,
-      near: u.pnGobo?.width ?? null, far: u.pnGoboFar?.width ?? null, sameImage: u.pnGoboFar === u.pnGobo, cls: (l?.shader ?? l?.mesh?.shader)?.constructor?.name };
+    layers[id] = { on: u.pnGoboOn, mode: u.pnGoboMode,
+      near: u.pnGobo?.width ?? null, cls: (l?.shader ?? l?.mesh?.shader)?.constructor?.name };
   }
   const out = { penumbra: game.modules.get("penumbra")?.version, kind: src?.constructor?.name, radius: src?.radius, elevation: light.document.elevation,
     shadows: light.document.flags?.penumbra?.shadows ?? null, gobo: light.document.flags?.penumbra?.gobo ?? null,

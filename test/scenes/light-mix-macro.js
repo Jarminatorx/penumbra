@@ -2,8 +2,8 @@
 // For trying Lights add up (Game Settings → Penumbra): six lights in different colours and brightnesses, two of each
 // kind, placed so their light overlaps, and fifteen walls of all sorts: full height, low (3–20 ft), a 1-square pillar,
 // slanted ones, and two hanging off the ground (light passes under them). 24 × 18 squares, dark (0.85).
-// Every light bounces. Needs Penumbra with Directional lights and Spotlights on; Wall Height (or Penumbra's own
-// reading of its flags) for the heights. Run it again for a fresh copy.
+// Every light bounces. Needs Penumbra with Directional lights and Spotlights on, and Wall Profile
+// for the heights. Run it again for a fresh copy.
 // Tip: hide one directional light (or both) to see the lamps and spotlights add up on their own.
 (async () => {
   const api = game.modules.get("penumbra")?.api;
@@ -41,9 +41,11 @@
   const P = [10, 5.5], h = 0.45;
   const pillar = [[P[0] - h, P[1] - h], [P[0] + h, P[1] - h], [P[0] + h, P[1] + h], [P[0] - h, P[1] + h]];
   for (let i = 0; i < 4; i++) list.push([pillar[i], pillar[(i + 1) % 4], 0, null]);
+  const wallProfile = game.modules.get("wall-profile")?.api;
+  const wallBounds = (bottom, top) => (wallProfile ? foundry.utils.expandObject(wallProfile.wallBoundsUpdate(bottom, top)) : {});
   const walls = list.map(([a, b, bottom, top]) => ({
     c: [a[0] * g, a[1] * g, b[0] * g, b[1] * g], move: M.NORMAL, sight: S.NORMAL, light: S.NORMAL, sound: S.NORMAL,
-    ...(top === null && !bottom ? {} : { flags: { "wall-height": { bottom, top: top ?? null } } })
+    ...(top === null && !bottom ? {} : wallBounds(bottom, top))
   }));
   await scene.createEmbeddedDocuments("Wall", walls);
 

@@ -1,0 +1,333 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`settings and hooks > the files that listen for a drawn canvas, in the order they are called 1`] = `
+[
+  "effects/soft-shadows/index.js",
+  "effects/soft-shadows/index.js",
+  "effects/exposure.js",
+  "light/types/spot/index.js",
+  "effects/volumes/index.js",
+  "effects/bounce/index.js",
+  "effects/bounce/index.js",
+  "light/animate/motion.js",
+]
+`;
+
+exports[`settings and hooks > the files that listen to every other hook, in the order they are called 1`] = `
+{
+  "activateCanvasLayer": [
+    "effects/soft-shadows/index.js",
+  ],
+  "activateLightingLayer": [
+    "effects/soft-shadows/index.js",
+  ],
+  "canvasPan": [
+    "effects/soft-shadows/index.js",
+  ],
+  "clientSettingChanged": [
+    "host/settings/general.js",
+    "effects/bounce/index.js",
+  ],
+  "closeAmbientLightConfig": [
+    "effects/soft-shadows/index.js",
+    "effects/volumes/index.js",
+    "ui/light-sheet/index.js",
+  ],
+  "closeSceneConfig": [
+    "ui/scene-config.js",
+  ],
+  "closeSettingsConfig": [
+    "host/settings/values.js",
+  ],
+  "closeTokenConfig": [
+    "effects/soft-shadows/index.js",
+  ],
+  "deactivateLightingLayer": [
+    "effects/soft-shadows/index.js",
+  ],
+  "getSceneControlButtons": [
+    "ui/canvas/scene-controls.js",
+  ],
+  "lightingRefresh": [
+    "light/look/blend.js",
+    "effects/soft-shadows/index.js",
+    "effects/soft-shadows/index.js",
+    "effects/exposure.js",
+    "effects/volumes/index.js",
+    "effects/bounce/index.js",
+  ],
+  "penumbraDebug": [
+    "effects/soft-shadows/index.js",
+    "light/types/scaffold.js",
+    "light/types/scaffold.js",
+    "effects/volumes/index.js",
+    "effects/bounce/index.js",
+  ],
+  "penumbraFollowMoved": [
+    "light/types/spot/index.js",
+  ],
+  "penumbraLightBlend": [
+    "light/look/blend.js",
+  ],
+  "penumbraLive": [
+    "effects/volumes/index.js",
+  ],
+  "penumbraLiveColors": [
+    "ui/live-colors.js",
+  ],
+  "penumbraQuality": [
+    "effects/soft-shadows/index.js",
+    "effects/volumes/index.js",
+  ],
+  "penumbraSettingsPreview": [
+    "light/look/blend.js",
+    "effects/soft-shadows/index.js",
+    "effects/volumes/index.js",
+    "effects/bounce/index.js",
+  ],
+  "penumbraVisualize": [
+    "effects/soft-shadows/index.js",
+    "light/types/spot/index.js",
+  ],
+  "renderAmbientLightConfig": [
+    "ui/sections/volumes.js",
+    "ui/light-sheet/index.js",
+  ],
+  "renderSceneConfig": [
+    "ui/scene-config.js",
+  ],
+  "renderSettingsConfig": [
+    "host/settings/values.js",
+    "ui/settings/perf-panel.js",
+    "ui/light-sheet/index.js",
+  ],
+  "renderTokenConfig": [
+    "ui/sections/soft-shadows.js",
+  ],
+  "sightRefresh": [
+    "effects/volumes/index.js",
+    "effects/bounce/index.js",
+  ],
+  "updateScene": [
+    "effects/volumes/index.js",
+    "effects/bounce/index.js",
+  ],
+  "updateSetting": [
+    "effects/bounce/index.js",
+  ],
+  "wallProfile.defaultWallHeightChanged": [
+    "host/walls/heights.js",
+    "host/walls/heights.js",
+  ],
+  "wallProfile.edgesChanged": [
+    "host/walls/heights.js",
+  ],
+}
+`;
+
+exports[`settings and hooks > the handlers on each wrapped method, outermost first, by the file that adds each 1`] = `
+{
+  "foundry.canvas.groups.CanvasVisibility.prototype.refresh": [
+    "effects/soft-shadows/vision.js < effects/soft-shadows/index.js",
+  ],
+  "foundry.canvas.groups.CanvasVisibility.prototype.refreshVisibility": [
+    "effects/soft-shadows/vision.js < effects/soft-shadows/index.js",
+  ],
+  "foundry.canvas.groups.EffectsCanvasGroup.prototype.testInsideLight": [
+    "effects/soft-shadows/detection.js < effects/soft-shadows/index.js",
+    "effects/bounce/rules.js < effects/bounce/index.js",
+  ],
+  "foundry.canvas.layers.LightingLayer.prototype.getSnappedPoint": [
+    "ui/canvas/snap.js < ui/light-sheet/index.js",
+  ],
+  "foundry.canvas.placeables.AmbientLight.prototype._getLightSourceData": [
+    "light/types/base.js < light/types/spot/index.js",
+    "light/types/point/elevated.js",
+    "light/look/brightness-off.js",
+    "light/animate/motion.js",
+  ],
+  "foundry.canvas.placeables.AmbientLight.prototype._isLightSourceDisabled": [
+    "light/look/dark-targets.js",
+  ],
+  "foundry.canvas.placeables.AmbientLight.prototype._onDragLeftDrop": [
+    "ui/canvas/snap.js < ui/light-sheet/index.js",
+  ],
+  "foundry.canvas.placeables.AmbientLight.prototype._onDragLeftMove": [
+    "ui/canvas/snap.js < ui/light-sheet/index.js",
+  ],
+  "foundry.canvas.placeables.AmbientLight.prototype._refreshField": [
+    "effects/soft-shadows/overlays.js < effects/soft-shadows/index.js",
+  ],
+  "foundry.canvas.placeables.AmbientLight.prototype.initializeLightSource": [
+    "light/types/base.js < light/types/spot/index.js",
+    "effects/bounce/index.js",
+  ],
+  "foundry.canvas.sources.PointLightSource.prototype._configureShaders": [
+    "light/look/blend.js",
+    "effects/soft-shadows/index.js",
+    "light/gobo/index.js",
+  ],
+  "foundry.canvas.sources.PointLightSource.prototype._createShapes": [
+    "light/shape/finish.js",
+  ],
+  "foundry.canvas.sources.PointLightSource.prototype._drawMesh": [
+    "light/look/blend.js",
+    "effects/soft-shadows/index.js",
+    "light/gobo/index.js",
+  ],
+  "foundry.canvas.sources.PointLightSource.prototype._updateCommonUniforms": [
+    "light/look/blend.js",
+    "effects/soft-shadows/index.js",
+    "light/gobo/index.js",
+  ],
+  "foundry.canvas.sources.PointLightSource.prototype._updateGeometry": [
+    "effects/soft-shadows/index.js",
+  ],
+  "foundry.canvas.sources.PointLightSource.prototype.destroy": [
+    "effects/soft-shadows/index.js",
+  ],
+  "foundry.canvas.sources.PointLightSource.prototype.initialize": [
+    "effects/soft-shadows/index.js",
+  ],
+}
+`;
+
+exports[`settings and hooks > the subscribers that hear of a change in a scene off the canvas: each keeps documents right 1`] = `
+[
+  "deleteAmbientLight: spot.target",
+  "updateAmbientLight: live.saved",
+  "updateAmbientLight: follow.moved",
+  "updateAmbientLight: lightConfig.saved",
+  "updateToken: follow.token",
+  "deleteToken: follow.unlink",
+]
+`;
+
+exports[`settings and hooks > the subscribers to each light, token and wall change, in the order they are called 1`] = `
+{
+  "controlAmbientLight": [
+    "softShadows.outline",
+    "softShadows.rings",
+  ],
+  "createAmbientLight": [
+    "spot.sweeps",
+    "volumes.check",
+    "bounce.lights",
+    "motion.lights",
+  ],
+  "createToken": [
+    "volumes.order",
+    "bounce.tokens",
+  ],
+  "createWall": [
+    "edgeClock.walls",
+  ],
+  "deleteAmbientLight": [
+    "softShadows.rings",
+    "spot.sweeps",
+    "spot.target",
+    "volumes.check",
+    "bounce.lights",
+    "motion.lights",
+  ],
+  "deleteToken": [
+    "bounce.tokens",
+    "follow.unlink",
+  ],
+  "deleteWall": [
+    "edgeClock.walls",
+  ],
+  "destroyAmbientLight": [
+    "spot.dragEnd",
+    "volumes.check",
+    "bounce.dragEnd",
+  ],
+  "destroyToken": [
+    "follow.dragEnd",
+  ],
+  "drawAmbientLight": [
+    "softShadows.rings",
+    "spot.controls",
+    "lightIcons.place",
+  ],
+  "drawToken": [
+    "volumes.order",
+  ],
+  "preUpdateAmbientLight": [
+    "spot.rename",
+  ],
+  "refreshAmbientLight": [
+    "softShadows.rings",
+    "spot.controls",
+    "volumes.check",
+    "lightIcons.place",
+    "goboPreview.handle",
+    "lightConfig.drag",
+    "lightConfig.radius",
+  ],
+  "refreshToken": [
+    "softShadows.revealEyes",
+    "bounce.tokens",
+    "follow.token",
+  ],
+  "updateAmbientLight": [
+    "softShadows.settings",
+    "spot.changed",
+    "volumes.check",
+    "bounce.changed",
+    "motion.lights",
+    "live.saved",
+    "follow.moved",
+    "gobo.settings",
+    "lightConfig.saved",
+  ],
+  "updateToken": [
+    "softShadows.settings",
+    "bounce.tokens",
+    "follow.token",
+  ],
+  "updateWall": [
+    "edgeClock.walls",
+  ],
+}
+`;
+
+exports[`settings and hooks > the work in each slot of a frame, in the order it runs 1`] = `
+{
+  "draw": [
+    "softShadows.masks",
+    "exposure.place",
+    "bounce.lifts",
+    "lightIcons.dragCopies",
+  ],
+  "early": [
+    "sightPace.catchUp",
+  ],
+  "end": [],
+  "update": [
+    "spot.sweep",
+    "volumes.air",
+    "motion.lights",
+    "gobo.animate",
+  ],
+}
+`;
+
+exports[`settings and hooks > what is disposed of at canvas teardown, in order 1`] = `
+[
+  "edgeClock",
+  "interaction",
+  "softShadows.rings",
+  "softShadows.caches",
+  "exposure",
+  "spot.aim",
+  "spot.placement",
+  "volumes",
+  "bounce",
+  "motion",
+  "live",
+  "follow",
+  "sightPace",
+  "gobo",
+]
+`;

@@ -7,12 +7,10 @@
    the compact sheet, the field menu) comes from the panel kit (kit/kit.js,
    injected at init with the "pn" prefix). Below: Penumbra's own pieces. */
 .pn-settings-head.pn-collapsed .pn-chev { transform: rotate(-90deg); }
-/* Settings window: Default Wall Height has no unit, so its box lines up with the other boxes. */
-.pn-weighted-fields:has(> input[name="penumbra.softShadows.wallHeight"]) > .pn-wunit:empty { display: none; }
 /* Settings window: the three "Bounce by default" tick boxes on one line. */
-.pn-bounce-kinds > .form-fields { justify-content: flex-end; gap: 0.9rem; }
-.pn-bounce-kinds .pn-bounce-kind { display: inline-flex; align-items: center; gap: 0.3rem; white-space: nowrap; cursor: pointer; }
-.pn-bounce-kinds .pn-bounce-kind > input { margin: 0; }
+.pn-bounce-types > .form-fields { justify-content: flex-end; gap: 0.9rem; }
+.pn-bounce-types .pn-bounce-type { display: inline-flex; align-items: center; gap: 0.3rem; white-space: nowrap; cursor: pointer; }
+.pn-bounce-types .pn-bounce-type > input { margin: 0; }
 
 /* Rows a light type ignores (a spotlight's radius, emission angle…), and fieldsets left empty. */
 .pn-hidden-row, fieldset.pn-emptied { display: none !important; }
@@ -80,14 +78,6 @@
 /* ---------- Volumetrics tab (merged from Penumbra Volumetrics), kept compact ---------- */
 .pv-tab .pv-group { padding: 0.25em 0; }
 .pv-tab .pv-group + .pv-group { border-top: 1px solid var(--color-border-light-2, rgba(255, 255, 255, 0.12)); }
-.pv-tab .pv-row { margin: 0; padding: 0; min-height: 0; align-items: center; }
-.pv-tab .pv-row + .pv-row { margin-top: 2px; }
-.pv-tab .pv-row > label { flex: 0 0 38%; max-width: 38%; display: flex; align-items: center; gap: 0.35em; line-height: 1.2; white-space: nowrap; }
-.pv-tab .pv-row > .form-fields { flex: 1; gap: 0.5em; }
-.pv-tab .pv-help { font-size: 0.8em; opacity: 0.55; cursor: help; }
-.pv-tab .pv-help:hover { opacity: 1; }
-.pv-tab .form-fields input[type="range"] { flex: 1; }
-.pv-tab .pv-value { min-width: 2.6em; text-align: right; font-variant-numeric: tabular-nums; opacity: 0.8; }
 .pv-tab .form-fields .units { opacity: 0.7; }
 .pv-tab .pv-na, .pv-tab .pv-off { opacity: 0.45; }
 
@@ -135,3 +125,39 @@ fieldset.pn-grading > .pn-grading-note { margin: -0.1rem 0 0.15rem; font-size: v
 /* The Name row like the Preset row under it: its box starts at the same place (not Foundry's label column). */
 .application.pn-compact .pn-section.pn-type > .form-group.pn-name-row:not(.stacked) > label { flex: 0 0 auto; max-width: none; min-width: 4.2em; }
 .application.pn-compact .pn-section.pn-type > .form-group.pn-name-row > .form-fields { flex: 1 1 auto; max-width: none; }
+/* The performance panel: figures in columns that hold still as they change. */
+.penumbra-perf .window-content { padding: 8px 12px; gap: 0; font-size: var(--font-size-14, 14px); font-variant-numeric: tabular-nums; }
+.penumbra-perf :is(dl, dd, dt, h3) { margin: 0; }
+.penumbra-perf [data-tooltip-text] { cursor: help; }
+.penumbra-perf i[data-tooltip-text] { opacity: 0.6; font-size: 0.85em; }
+.penumbra-perf .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 8px; }
+.penumbra-perf .stats > div { display: flex; flex-direction: column-reverse; align-items: center; padding: 4px 2px; border-radius: 4px; background: rgb(128 128 128 / 0.15); }
+.penumbra-perf .stats dd { font-size: var(--font-size-20, 20px); font-weight: bold; line-height: 1.2; }
+.penumbra-perf .stats small { font-size: var(--font-size-14, 14px); font-weight: normal; }
+.penumbra-perf .stats dt { font-size: var(--font-size-14, 14px); font-weight: normal; white-space: nowrap; }
+.penumbra-perf .warn dd, .penumbra-perf :is(footer, h3) .warn { color: var(--color-level-warning, #ee9b3a); }
+.penumbra-perf table { margin: 0 0 8px; border: none; background: none; table-layout: fixed; }
+.penumbra-perf :is(thead, tbody, tr, tr:nth-child(even)) { background: none; }
+.penumbra-perf :is(td, th) { width: 62px; padding: 1px 0; text-align: right; white-space: nowrap; }
+.penumbra-perf th { font-weight: normal; }
+.penumbra-perf th:first-child { width: auto; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+.penumbra-perf thead th:first-child, .penumbra-perf h3 { font-size: var(--font-size-15, 15px); font-weight: bold; border: none; }
+.penumbra-perf thead th:not(:first-child) { font-size: var(--font-size-14, 14px); opacity: 0.7; }
+.penumbra-perf :is(thead, tr) { border: none; }
+.penumbra-perf .total { border-top: 1px solid rgb(128 128 128 / 0.35); }
+.penumbra-perf .total :is(td, th) { font-weight: bold; }
+.penumbra-perf thead tr { border-bottom: 1px solid rgb(128 128 128 / 0.35); }
+.penumbra-perf .part th:first-child { padding-left: 14px; }
+.penumbra-perf .part { opacity: 0.8; }
+.penumbra-perf section { margin-bottom: 8px; }
+.penumbra-perf h3 { display: flex; justify-content: space-between; border-bottom: 1px solid rgb(128 128 128 / 0.35); }
+.penumbra-perf .facts { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; }
+.penumbra-perf .facts > div { display: flex; justify-content: space-between; padding: 1px 0; white-space: nowrap; }
+.penumbra-perf .facts dt { font-weight: normal; }
+.penumbra-perf .picker { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.penumbra-perf .picker label { display: flex; flex: 1; gap: 8px; align-items: center; min-width: 0; }
+.penumbra-perf .picker select { flex: 1; min-width: 0; height: 28px; font-size: var(--font-size-14, 14px); }
+.penumbra-perf footer { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.penumbra-perf footer > span { margin-right: auto; }
+.penumbra-perf :is(footer, .picker) button { width: auto; min-height: 0; height: 28px; font-size: var(--font-size-14, 14px); }
+button.penumbra-perf-open { margin: 2px 0 6px; }

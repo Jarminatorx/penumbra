@@ -1,0 +1,1503 @@
+{
+  "navigation": false,
+  "width": 2600,
+  "height": 1200,
+  "padding": 0,
+  "grid": {
+    "size": 100,
+    "distance": 5,
+    "units": "ft",
+    "type": 1,
+    "style": "solidLines",
+    "thickness": 1,
+    "color": "#000000",
+    "alpha": 0.2
+  },
+  "tokenVision": true,
+  "fog": {
+    "mode": 0,
+    "colors": {
+      "explored": null,
+      "unexplored": null
+    }
+  },
+  "environment": {
+    "darknessLevel": 1,
+    "globalLight": {
+      "enabled": false,
+      "alpha": 0.5,
+      "bright": false,
+      "color": null,
+      "coloration": 1,
+      "luminosity": 0,
+      "saturation": 0,
+      "contrast": 0,
+      "shadows": 0,
+      "darkness": {
+        "min": 0,
+        "max": 1
+      }
+    },
+    "darknessLock": false,
+    "cycle": true,
+    "base": {
+      "hue": 0,
+      "intensity": 0,
+      "luminosity": 0,
+      "saturation": 0,
+      "shadows": 0
+    },
+    "dark": {
+      "hue": 0.7138888888888889,
+      "intensity": 0,
+      "luminosity": -0.25,
+      "saturation": 0,
+      "shadows": 0
+    }
+  },
+  "name": "Air round a lamp and in a spotlight's beam",
+  "folder": "sEHFhp6CWVtQT9zD",
+  "sort": 100000,
+  "_id": "9lmMCpqdtArWHFPd",
+  "active": false,
+  "navOrder": 0,
+  "thumb": null,
+  "shiftX": 0,
+  "shiftY": 0,
+  "initial": {
+    "x": null,
+    "y": null,
+    "scale": null
+  },
+  "initialLevel": "defaultLevel0000",
+  "transition": {
+    "type": null,
+    "duration": 1500,
+    "activeOnly": false
+  },
+  "drawings": [],
+  "tokens": [
+    {
+      "name": "A",
+      "x": 400,
+      "y": 900,
+      "width": 1,
+      "height": 1,
+      "displayName": 50,
+      "texture": {
+        "src": "icons/svg/mystery-man.svg",
+        "tint": "#ff6a3d",
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "fit": "contain",
+        "scaleX": 1,
+        "scaleY": 1,
+        "alphaThreshold": 0.75
+      },
+      "sight": {
+        "enabled": false,
+        "range": 0,
+        "angle": 360,
+        "visionMode": "basic",
+        "color": null,
+        "attenuation": 0.1,
+        "brightness": 0,
+        "saturation": 0,
+        "contrast": 0
+      },
+      "shape": 4,
+      "level": "defaultLevel0000",
+      "_id": "YMTsOHTzzMoYZrrx",
+      "actorId": null,
+      "actorLink": false,
+      "delta": null,
+      "elevation": 0,
+      "depth": 1,
+      "sort": 0,
+      "locked": false,
+      "lockRotation": false,
+      "rotation": 0,
+      "alpha": 1,
+      "hidden": false,
+      "disposition": -1,
+      "displayBars": 0,
+      "bar1": {
+        "attribute": "health"
+      },
+      "bar2": {
+        "attribute": "power"
+      },
+      "light": {
+        "negative": false,
+        "priority": 0,
+        "alpha": 0.5,
+        "angle": 360,
+        "bright": 0,
+        "color": null,
+        "coloration": 1,
+        "dim": 0,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "detectionModes": {},
+      "occludable": {
+        "radius": 0
+      },
+      "ring": {
+        "enabled": false,
+        "colors": {
+          "ring": null,
+          "background": null
+        },
+        "effects": 1,
+        "subject": {
+          "scale": 1,
+          "texture": null
+        }
+      },
+      "turnMarker": {
+        "mode": 1,
+        "animation": null,
+        "src": null,
+        "disposition": false
+      },
+      "movementAction": null,
+      "_movementHistory": [],
+      "_regions": [],
+      "flags": {},
+      "_key": "!scenes.tokens!9lmMCpqdtArWHFPd.YMTsOHTzzMoYZrrx"
+    },
+    {
+      "name": "B",
+      "x": 1500,
+      "y": 800,
+      "width": 1,
+      "height": 1,
+      "displayName": 50,
+      "texture": {
+        "src": "icons/svg/mystery-man.svg",
+        "tint": "#ff6a3d",
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "fit": "contain",
+        "scaleX": 1,
+        "scaleY": 1,
+        "alphaThreshold": 0.75
+      },
+      "sight": {
+        "enabled": false,
+        "range": 0,
+        "angle": 360,
+        "visionMode": "basic",
+        "color": null,
+        "attenuation": 0.1,
+        "brightness": 0,
+        "saturation": 0,
+        "contrast": 0
+      },
+      "shape": 4,
+      "level": "defaultLevel0000",
+      "_id": "hkqm0SpOVxCjpm0o",
+      "actorId": null,
+      "actorLink": false,
+      "delta": null,
+      "elevation": 0,
+      "depth": 1,
+      "sort": 0,
+      "locked": false,
+      "lockRotation": false,
+      "rotation": 0,
+      "alpha": 1,
+      "hidden": false,
+      "disposition": -1,
+      "displayBars": 0,
+      "bar1": {
+        "attribute": "health"
+      },
+      "bar2": {
+        "attribute": "power"
+      },
+      "light": {
+        "negative": false,
+        "priority": 0,
+        "alpha": 0.5,
+        "angle": 360,
+        "bright": 0,
+        "color": null,
+        "coloration": 1,
+        "dim": 0,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "detectionModes": {},
+      "occludable": {
+        "radius": 0
+      },
+      "ring": {
+        "enabled": false,
+        "colors": {
+          "ring": null,
+          "background": null
+        },
+        "effects": 1,
+        "subject": {
+          "scale": 1,
+          "texture": null
+        }
+      },
+      "turnMarker": {
+        "mode": 1,
+        "animation": null,
+        "src": null,
+        "disposition": false
+      },
+      "movementAction": null,
+      "_movementHistory": [],
+      "_regions": [],
+      "flags": {},
+      "_key": "!scenes.tokens!9lmMCpqdtArWHFPd.hkqm0SpOVxCjpm0o"
+    },
+    {
+      "name": "Player POV",
+      "x": 900,
+      "y": 950,
+      "width": 1,
+      "height": 1,
+      "displayName": 50,
+      "texture": {
+        "src": "icons/svg/eye.svg",
+        "tint": "#ff6a3d",
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "fit": "contain",
+        "scaleX": 1,
+        "scaleY": 1,
+        "alphaThreshold": 0.75
+      },
+      "sight": {
+        "enabled": true,
+        "range": 0,
+        "angle": 360,
+        "visionMode": "basic",
+        "color": null,
+        "attenuation": 0.1,
+        "brightness": 0,
+        "saturation": 0,
+        "contrast": 0
+      },
+      "flags": {
+        "guided-test": {
+          "id": "viewer"
+        }
+      },
+      "shape": 4,
+      "level": "defaultLevel0000",
+      "_id": "wRAAcIqpgRKE5DMx",
+      "actorId": null,
+      "actorLink": false,
+      "delta": null,
+      "elevation": 0,
+      "depth": 1,
+      "sort": 0,
+      "locked": false,
+      "lockRotation": false,
+      "rotation": 0,
+      "alpha": 1,
+      "hidden": false,
+      "disposition": -1,
+      "displayBars": 0,
+      "bar1": {
+        "attribute": "health"
+      },
+      "bar2": {
+        "attribute": "power"
+      },
+      "light": {
+        "negative": false,
+        "priority": 0,
+        "alpha": 0.5,
+        "angle": 360,
+        "bright": 0,
+        "color": null,
+        "coloration": 1,
+        "dim": 0,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "detectionModes": {},
+      "occludable": {
+        "radius": 0
+      },
+      "ring": {
+        "enabled": false,
+        "colors": {
+          "ring": null,
+          "background": null
+        },
+        "effects": 1,
+        "subject": {
+          "scale": 1,
+          "texture": null
+        }
+      },
+      "turnMarker": {
+        "mode": 1,
+        "animation": null,
+        "src": null,
+        "disposition": false
+      },
+      "movementAction": null,
+      "_movementHistory": [],
+      "_regions": [],
+      "_key": "!scenes.tokens!9lmMCpqdtArWHFPd.wRAAcIqpgRKE5DMx"
+    }
+  ],
+  "levels": [
+    {
+      "_id": "defaultLevel0000",
+      "name": "Level",
+      "elevation": {
+        "top": 20,
+        "bottom": 0
+      },
+      "background": {
+        "color": "#999999",
+        "src": null,
+        "tint": "#ffffff",
+        "alphaThreshold": 0.75
+      },
+      "foreground": {
+        "src": null,
+        "tint": "#ffffff",
+        "alphaThreshold": 0.75
+      },
+      "fog": {
+        "src": null
+      },
+      "textures": {
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "offsetX": 0,
+        "offsetY": 0,
+        "fit": "fill",
+        "scaleX": 1,
+        "scaleY": 1,
+        "rotation": 0
+      },
+      "visibility": {
+        "levels": []
+      },
+      "sort": 0,
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.371"
+      },
+      "_key": "!scenes.levels!9lmMCpqdtArWHFPd.defaultLevel0000"
+    }
+  ],
+  "lights": [
+    {
+      "_id": "AmFLOo2QoMGkXgi7",
+      "name": "Spotlight target (2)",
+      "x": 2000,
+      "y": 700,
+      "elevation": 0,
+      "walls": false,
+      "vision": false,
+      "config": {
+        "bright": 0,
+        "dim": 5,
+        "negative": false,
+        "priority": 0,
+        "alpha": 0.5,
+        "angle": 360,
+        "color": null,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {
+          "spot": {
+            "role": "target"
+          }
+        }
+      },
+      "levels": [
+        "defaultLevel0000"
+      ],
+      "rotation": 0,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!9lmMCpqdtArWHFPd.AmFLOo2QoMGkXgi7"
+    },
+    {
+      "_id": "9VFAqLHqAxD6l1vV",
+      "name": "Spotlight",
+      "x": 1600,
+      "y": 300,
+      "elevation": 60,
+      "walls": true,
+      "vision": false,
+      "config": {
+        "bright": 5,
+        "dim": 10,
+        "color": "#9fd0ff",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {
+          "spot": {
+            "role": "source",
+            "targetId": "AmFLOo2QoMGkXgi7",
+            "cone": 30,
+            "penumbra": 6,
+            "dropoff": 2,
+            "falloff": 0.5,
+            "range": 300,
+            "pool": "bright",
+            "dim": null
+          },
+          "volumes": {
+            "enabled": true,
+            "useDefaults": false,
+            "brightness": 1,
+            "falloff": "quadratic",
+            "distance": null,
+            "sourceBlur": 0.5,
+            "sourceGlow": 0.5,
+            "fan": 2,
+            "rays": {
+              "brightness": 1,
+              "density": 0.5,
+              "scale": 1,
+              "drift": 1,
+              "tint": null
+            },
+            "motes": {
+              "brightness": 1,
+              "density": 0.5,
+              "scale": 1,
+              "drift": 1,
+              "tint": null
+            },
+            "mist": {
+              "brightness": 1,
+              "density": 0.8,
+              "scale": 1.5,
+              "drift": 1,
+              "tint": null
+            }
+          }
+        },
+        "guided-test": {
+          "id": "spot"
+        }
+      },
+      "levels": [
+        "defaultLevel0000"
+      ],
+      "rotation": 0,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!9lmMCpqdtArWHFPd.9VFAqLHqAxD6l1vV"
+    },
+    {
+      "name": "Lamp",
+      "x": 600,
+      "y": 600,
+      "elevation": 5,
+      "walls": true,
+      "config": {
+        "dim": 30,
+        "bright": 15,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {
+          "volumes": {
+            "enabled": true,
+            "useDefaults": false,
+            "brightness": 1,
+            "falloff": "quadratic",
+            "distance": null,
+            "sourceBlur": 0.5,
+            "sourceGlow": 0.5,
+            "fan": 2,
+            "rays": {
+              "brightness": 1,
+              "density": 0.5,
+              "scale": 1,
+              "drift": 1,
+              "tint": null
+            },
+            "motes": {
+              "brightness": 1,
+              "density": 0.5,
+              "scale": 1,
+              "drift": 1,
+              "tint": null
+            },
+            "mist": {
+              "brightness": 1,
+              "density": 0.8,
+              "scale": 1.5,
+              "drift": 1,
+              "tint": null
+            }
+          }
+        },
+        "guided-test": {
+          "id": "lamp"
+        }
+      },
+      "_id": "zt7Pky3Mua7DfSO6",
+      "levels": [],
+      "rotation": 0,
+      "vision": false,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!9lmMCpqdtArWHFPd.zt7Pky3Mua7DfSO6"
+    }
+  ],
+  "notes": [],
+  "sounds": [],
+  "regions": [],
+  "tiles": [],
+  "walls": [
+    {
+      "c": [
+        1300,
+        0,
+        1300,
+        1200
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "pxzCPFMpDxRC5lGY",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!9lmMCpqdtArWHFPd.pxzCPFMpDxRC5lGY"
+    },
+    {
+      "c": [
+        2150,
+        650,
+        2250,
+        650
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "oGGu0h6yofE2eEc3",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!9lmMCpqdtArWHFPd.oGGu0h6yofE2eEc3"
+    },
+    {
+      "c": [
+        2150,
+        750,
+        2150,
+        650
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "CvCAazLWfddeMvNn",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!9lmMCpqdtArWHFPd.CvCAazLWfddeMvNn"
+    },
+    {
+      "c": [
+        2250,
+        650,
+        2250,
+        750
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "XUMgPbKDIsKr0J3b",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!9lmMCpqdtArWHFPd.XUMgPbKDIsKr0J3b"
+    },
+    {
+      "c": [
+        2250,
+        750,
+        2150,
+        750
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "lQTMH2BXHT7TH1oy",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!9lmMCpqdtArWHFPd.lQTMH2BXHT7TH1oy"
+    },
+    {
+      "c": [
+        850,
+        500,
+        950,
+        500
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "4BiG7SJvie7ES1gx",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!9lmMCpqdtArWHFPd.4BiG7SJvie7ES1gx"
+    },
+    {
+      "c": [
+        850,
+        600,
+        850,
+        500
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "r9lAOGsBahmD4nKL",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!9lmMCpqdtArWHFPd.r9lAOGsBahmD4nKL"
+    },
+    {
+      "c": [
+        950,
+        500,
+        950,
+        600
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "IGHHRNWDRLjZA3Uw",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!9lmMCpqdtArWHFPd.IGHHRNWDRLjZA3Uw"
+    },
+    {
+      "c": [
+        950,
+        600,
+        850,
+        600
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 1000
+        }
+      },
+      "_id": "EijKwVHHi6jby7ZD",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!9lmMCpqdtArWHFPd.EijKwVHHi6jby7ZD"
+    }
+  ],
+  "playlist": null,
+  "playlistSound": null,
+  "journal": null,
+  "journalEntryPage": null,
+  "weather": "",
+  "ownership": {
+    "default": 0
+  },
+  "flags": {
+    "guided-test": {
+      "checks": {
+        "test": "Penumbra – Volumetrics",
+        "key": "lamp-and-spot",
+        "order": 0,
+        "baseline": [
+          {
+            "do": "update",
+            "type": "AmbientLight",
+            "id": "lamp",
+            "changes": {
+              "flags": {
+                "penumbra": {
+                  "volumes": {
+                    "enabled": true,
+                    "useDefaults": false,
+                    "brightness": 1,
+                    "falloff": "quadratic",
+                    "distance": null,
+                    "sourceBlur": 0.5,
+                    "sourceGlow": 0.5,
+                    "fan": 2,
+                    "rays": {
+                      "brightness": 1,
+                      "density": 0.5,
+                      "scale": 1,
+                      "drift": 1,
+                      "tint": null
+                    },
+                    "motes": {
+                      "brightness": 1,
+                      "density": 0.5,
+                      "scale": 1,
+                      "drift": 1,
+                      "tint": null
+                    },
+                    "mist": {
+                      "brightness": 1,
+                      "density": 0.8,
+                      "scale": 1.5,
+                      "drift": 1,
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "do": "update",
+            "type": "AmbientLight",
+            "id": "spot",
+            "changes": {
+              "flags": {
+                "penumbra": {
+                  "volumes": {
+                    "enabled": true,
+                    "useDefaults": false,
+                    "brightness": 1,
+                    "falloff": "quadratic",
+                    "distance": null,
+                    "sourceBlur": 0.5,
+                    "sourceGlow": 0.5,
+                    "fan": 2,
+                    "rays": {
+                      "brightness": 1,
+                      "density": 0.5,
+                      "scale": 1,
+                      "drift": 1,
+                      "tint": null
+                    },
+                    "motes": {
+                      "brightness": 1,
+                      "density": 0.5,
+                      "scale": 1,
+                      "drift": 1,
+                      "tint": null
+                    },
+                    "mist": {
+                      "brightness": 1,
+                      "density": 0.8,
+                      "scale": 1.5,
+                      "drift": 1,
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "do": "viewer",
+            "id": "viewer",
+            "x": 900,
+            "y": 950
+          }
+        ],
+        "steps": [
+          {
+            "title": "Rays, motes and mist round a lamp",
+            "did": "Opened a scene with a warm lamp on the left, with all three kinds of air on. You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see, and it has no air in it.",
+            "you": "Look, then press Turn the air off to compare.",
+            "look": "The air round the lamp.",
+            "pass": "Pale shafts run out from the lamp, small bright specks drift, and a soft haze lies over the lit floor.",
+            "fail": "Any of the three is missing, or nothing moves.",
+            "setup": [
+              {
+                "do": "setting",
+                "key": "penumbra.softShadows.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.spot.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.directional.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.volumes.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "pan",
+                "x": 650,
+                "y": 600,
+                "scale": 0.9
+              }
+            ],
+            "press": [
+              {
+                "label": "Turn the air off",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "lamp",
+                    "changes": {
+                      "flags": {
+                        "penumbra": {
+                          "volumes": {
+                            "enabled": false
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Turn the air on",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "lamp",
+                      "changes": {
+                        "flags": {
+                          "penumbra": {
+                            "volumes": {
+                              "enabled": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "The air stays out of the pillar's shadow",
+            "did": "Left the lamp as it was.",
+            "you": "Look, then press Turn the air off to compare.",
+            "look": "The pillar's shadow, running to the right of the lamp.",
+            "pass": "The shadow is dark: no shafts, specks or haze inside it.",
+            "fail": "Shafts, specks or haze show inside the shadow.",
+            "setup": [
+              {
+                "do": "setting",
+                "key": "penumbra.softShadows.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.spot.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.directional.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.volumes.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "pan",
+                "x": 650,
+                "y": 600,
+                "scale": 0.9
+              }
+            ],
+            "press": [
+              {
+                "label": "Turn the air off",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "lamp",
+                    "changes": {
+                      "flags": {
+                        "penumbra": {
+                          "volumes": {
+                            "enabled": false
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Turn the air on",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "lamp",
+                      "changes": {
+                        "flags": {
+                          "penumbra": {
+                            "volumes": {
+                              "enabled": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "A slider changes the air while you drag",
+            "did": "Left the lamp as it was.",
+            "you": "On the Lighting controls, double-click the light, then pick the Volumetrics tab. Drag Ray Brightness slowly to 0 and back to 1, without letting go until the end.",
+            "look": "The shafts round the lamp while you drag.",
+            "pass": "The shafts fade out and come back in step with the slider.",
+            "fail": "The shafts change only when you let go, or not at all.",
+            "setup": [
+              {
+                "do": "setting",
+                "key": "penumbra.softShadows.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.spot.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.directional.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.volumes.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "pan",
+                "x": 650,
+                "y": 600,
+                "scale": 0.9
+              }
+            ]
+          },
+          {
+            "title": "Preview off shows the saved air",
+            "did": "Left the lamp as it was.",
+            "you": "On the Lighting controls, double-click the light, then pick the Volumetrics tab. Drag Mist Brightness to 5, then untick Preview at the foot of the sheet. Tick it again, then close the sheet without saving.",
+            "look": "The haze round the lamp at each step.",
+            "pass": "The haze thickens at 5, thins to what it was with Preview off, thickens again with Preview on, and is as it was once the sheet is closed.",
+            "fail": "The haze stays thick with Preview off or after the sheet is closed.",
+            "setup": [
+              {
+                "do": "setting",
+                "key": "penumbra.softShadows.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.spot.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.directional.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.volumes.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "pan",
+                "x": 650,
+                "y": 600,
+                "scale": 0.9
+              }
+            ]
+          },
+          {
+            "title": "A spotlight's beam shows in the air",
+            "did": "Moved the view to the blue spotlight on the right.",
+            "you": "Look, then press Turn the air off to compare.",
+            "look": "The air between the spotlight, at the top left, and its pool.",
+            "pass": "A pale blue shaft runs from the light into the pool, narrow at the light and wider at the pool, with specks and haze in it.",
+            "fail": "There is no shaft, or the air is a round patch centred on the light.",
+            "setup": [
+              {
+                "do": "setting",
+                "key": "penumbra.softShadows.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.spot.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.directional.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.volumes.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "viewer",
+                "id": "viewer",
+                "x": 1700,
+                "y": 900
+              },
+              {
+                "do": "pan",
+                "x": 1900,
+                "y": 600,
+                "scale": 0.9
+              }
+            ],
+            "press": [
+              {
+                "label": "Turn the air off",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "spot",
+                    "changes": {
+                      "flags": {
+                        "penumbra": {
+                          "volumes": {
+                            "enabled": false
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Turn the air on",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "spot",
+                      "changes": {
+                        "flags": {
+                          "penumbra": {
+                            "volumes": {
+                              "enabled": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "A tint colours one kind of air",
+            "did": "Gave the spotlight's rays a red tint.",
+            "you": "Look, then press Remove the red tint to compare.",
+            "look": "The shaft from the spotlight, and the haze round it.",
+            "pass": "The shaft is red and the haze is still blue.",
+            "fail": "The shaft is still blue, or the haze has turned red too.",
+            "setup": [
+              {
+                "do": "setting",
+                "key": "penumbra.softShadows.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.spot.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.directional.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.volumes.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "update",
+                "type": "AmbientLight",
+                "id": "spot",
+                "changes": {
+                  "flags": {
+                    "penumbra": {
+                      "volumes": {
+                        "rays": {
+                          "tint": "#ff3030"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "do": "viewer",
+                "id": "viewer",
+                "x": 1700,
+                "y": 900
+              },
+              {
+                "do": "pan",
+                "x": 1900,
+                "y": 600,
+                "scale": 0.9
+              }
+            ],
+            "press": [
+              {
+                "label": "Remove the red tint",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "spot",
+                    "changes": {
+                      "flags": {
+                        "penumbra": {
+                          "volumes": {
+                            "rays": {
+                              "tint": null
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Tint the rays red",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "spot",
+                      "changes": {
+                        "flags": {
+                          "penumbra": {
+                            "volumes": {
+                              "rays": {
+                                "tint": "#ff3030"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "report": {
+          "modules": [
+            "penumbra",
+            "wall-profile"
+          ],
+          "settings": [
+            "penumbra.softShadows.enabled",
+            "penumbra.spot.enabled",
+            "penumbra.directional.enabled",
+            "penumbra.volumes.enabled",
+            "penumbra.general.quality"
+          ],
+          "calls": [
+            "penumbra:status",
+            "penumbra:volumes.diagnose"
+          ]
+        }
+      }
+    }
+  },
+  "_stats": {
+    "coreVersion": "14.371"
+  },
+  "_key": "!scenes!9lmMCpqdtArWHFPd"
+}

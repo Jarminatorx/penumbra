@@ -1,0 +1,26 @@
+import { MODULE_ID } from "../../core/ids.js";
+import { makeLogger } from "../../host/log.js";
+
+export const FEATURE = "softShadows";
+export const KEY = Symbol(`${MODULE_ID}.${FEATURE}`);
+export const S = k => `${FEATURE}.${k}`;
+
+export let debug = false;
+export function setDebug(on) { debug = on; }
+export const { log } = makeLogger("soft-shadows", () => debug);
+
+// Timing for diagnose().perf and api.perf(): wall cache hits and misses, builds, draws, unchanged masks, deferred draws.
+export const perf = { since: performance.now(), hits: 0, misses: 0, keyHits: 0, builds: 0, buildMs: 0, dynBuilds: 0, draws: 0, unchanged: 0, deferred: 0, shapeMs: 0, shapes: 0, sweepsSkipped: 0, baseDraws: 0, baseCopies: 0 };
+
+// Soft Shadows keeps everything it knows of a light here; finishShapes fills shapeInfo and sweeps for a light whose shape it sees.
+export const lightState = source => (source[KEY] ??= { shapeInfo: "none", sweeps: [] });
+
+const lightPerf = st => (st.perf ??= { n: 0, ms: 0, max: 0, last: 0, shapeMs: 0, shapes: 0 });
+export function recordTiming(st, ms) {
+  const p = lightPerf(st);
+  p.n++; p.ms += ms; p.last = ms; p.max = Math.max(p.max, ms);
+}
+export function recordShape(st, ms) {
+  const p = lightPerf(st);
+  p.shapes++; p.shapeMs += ms;
+}
