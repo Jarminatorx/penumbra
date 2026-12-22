@@ -26,7 +26,7 @@ import { feature as live } from "./light/live.js";
 import { feature as liveColors } from "./ui/live-colors.js";
 import { feature as follow } from "./light/follow.js";
 import { feature as sightPace } from "./host/sight-pace.js";
-import { feature as gobo } from "./light/gobo.js";
+import { feature as gobo } from "./light/gobo/index.js";
 import { feature as lightIcons } from "./light/control-icon.js";
 import { feature as sceneControls } from "./ui/scene-controls.js";
 import { feature as settingsPreview } from "./host/settings.js";

@@ -121,7 +121,7 @@ The notes below record details of single features that the architecture document
 - `effects/volumes/` (`index.js`, `shader.js`) and `core/volume-geometry.js`: Volumetrics. A spotlight's beam is stopped in the air by walls (0.50.13: `spotWalls` → `beamWalls` → `uWallSeg` / `uWallZ`, checked per air sample in `beamColumn`).
   - It is tinted by the gobo: each frame it copies the light's own gobo uniforms.
   - Spotlight beams have a dense core (`CORE_BODY` in `effects/volumes/shader.js`).
-- `light/gobo.js` and `light/projection.js`: gobos.
+- `light/gobo/`, `core/gobo-image.js`, `core/gobo-frame.js`: gobos. `light/projection.js`: projected animations.
   - Built-in images: stained, window, leaves, dots, grid (a numbered test card).
   - Each light shows a prepared copy (`preparePixels`: Saturation, Contrast and a box Blur baked in on the CPU, shared, at most 24 kept): one texture read per pixel.
   - Point lights get "omni" (polar, `copies`, perspective stretch `omniStretch`, mean colour at the bulb, no-mipmap texture) or "flat".

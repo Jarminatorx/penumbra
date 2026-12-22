@@ -29,7 +29,7 @@
  * An element at brightness 0 skips its noise entirely.
  */
 
-import { goboGlsl, GOBO_UNIFORMS } from "../../light/projection.js";
+import { goboGlsl, GOBO_UNIFORMS } from "../../light/gobo/glsl.js";
 import { meshVert } from "../../core/glsl.js";
 import { MASK_DECODE_GLSL } from "../../core/soft-geometry.js";
 

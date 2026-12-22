@@ -77,7 +77,7 @@ The layout is shared with Slow Doors and Wall Profile (decided 2026-12-20, under
 |---|---|---|
 | `core/` | The five `*-geometry.js` files, `bounce-simple` and `bounce-mesh`, `light-keys`, colour and brightness maths, `spanCover`, the flag schema (defaults and normalisers for every key), GLSL source and shared snippets, `report` | none |
 | `host/` | The services listed below | `game`, `canvas`, `CONFIG`, `foundry`, `Hooks`, `PIXI` |
-| `light/` | `types/` (point and elevated, spot, directional, and their shared base), `control-icon` (what replaces Foundry's `controlIcon` for a spotlight or directional light), `projection`, `gobo`, `motion`, `follow`, `live`, the descriptor | as `host/` |
+| `light/` | `types/` (point and elevated, spot, directional, and their shared base), `control-icon` (what replaces Foundry's `controlIcon` for a spotlight or directional light), `projection`, `gobo/` (settings, textures, the shader patch, motion, uniform values), `motion`, `follow`, `live`, the descriptor | as `host/` |
 | `effects/` | `soft-shadows/`, `bounce/`, `volumes/`, `exposure` | as `host/` |
 | `ui/` | `light-config` with its session, layout, type, snap, nudge and settings-window files, `scene-config`, `field-menu`, `presets`, `macros`, `gobo-preview`, one sheet section per feature | as `host/`, plus `document` and the panel kit |
 
@@ -267,7 +267,6 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 
 | File | Lines | Code Health |
 |---|---|---|
-| `light/gobo.js` | 997 | 2.90 |
 | `core/soft-geometry.js` | 1,177 | 3.54 |
 | `light/types/spot/index.js` | 1,124 | 4.61 |
 | `effects/soft-shadows/mask.js` | 433 | 4.81 |
@@ -275,6 +274,12 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 | `core/bounce-simple.js` | 462 | 5.35 |
 | `light/follow.js` | 321 | 5.54 |
 | `ui/gobo-preview.js` | 450 | 5.68 |
+| `core/gobo-image.js` | 249 | 6.76 |
+| `core/gobo-frame.js` | 98 | 7.55 |
+| `light/gobo/textures.js` | 195 | 7.80 |
+| `light/gobo/values.js` | 144 | 7.82 |
+| `light/gobo/motion.js` | 135 | 8.41 |
+| `light/gobo/config.js` | 80 | 8.50 |
 | `ui/sheet-layout.js` | 373 | 5.01 |
 | `ui/sheet-session.js` | 279 | 7.29 |
 | `ui/light-snap.js` | 101 | 7.90 |
@@ -319,7 +324,7 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 | `effects/bounce/rules.js` | 40 | 8.67 |
 | `effects/soft-shadows/config.js` | 180 | 8.79 |
 | `effects/soft-shadows/spec.js` | 151 | 8.79 |
-| `light/projection.js` | 332 | 8.79 |
+| `light/projection.js` | 91 | 9.68 |
 | `ui/scene-config.js` | 89 | 8.81 |
 | `effects/bounce/areas.js` | 88 | 8.83 |
 | `ui/macros.js` | 222 | 8.89 |
@@ -333,7 +338,7 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 
 8. Done: `effects/volumes/` is fourteen files, listed in Part 2. One record holds what an open sheet says of a light, in place of four maps; the beam maths a token is tested against is in `core/volume-geometry.js`; the world look has one reader and one writer in `config.js`.
 9. Done: `ui/light-config.js` keeps `onRender`, `init` and the feature. Beside it: `form-values.js` (reading a form's fields and paths, which the field menu shares), `sheet-session.js` (live editing, Preview, core's preview replaced), `sheet-layout.js` (what goes where on the sheet), `light-type.js`, `light-snap.js`, `light-nudge.js` and `settings-window.js`. `tab-nav.js` has `animationTab` and `ensureTab`, which the Volumetrics and Gobo tabs both use.
-10. `light/gobo/`.
+10. Done: `light/gobo/` has `config.js` (the settings as read), `textures.js` (images loaded, prepared and freed), `glsl.js` (the gobo patch and its uniform writer, from `projection.js`), `motion.js` (clocks and the per-frame move), `values.js` (a light's uniform values and frames) and `index.js` (the feature, point lights' wraps). The image maths is `core/gobo-image.js` and the frame maths `core/gobo-frame.js`, both pure. `light/projection.js` keeps the projection patch.
 11. `core/soft-geometry.js`: the mask's GLSL apart from the wall graph and the lit-share maths.
 
 **Stage 3: the light types.**
@@ -378,8 +383,6 @@ Each file's `index.js` keeps the feature object and the install order, so the sn
 **`light/types/spot/`** from `index.js` (1,120 lines): `flags.js` (the flag readers, the beam's settings), `aim.js` (`computeSpot`, the live positions), `shader.js` (the patch, `beamUniforms` as a pure function), `type.js` (the definition), `reaim.js` (re-aim and sweep), `marker.js`, `placement.js`, `create.js` (create, convert, revert, names), `overlay.js`, `diagnose.js`, `index.js`. `spotUniformValues` is a query that writes the descriptor and the gobo's clocks; the split parts the beam's values from that one writer.
 
 **`light/types/`** shared by Spot and Directional: `typeFeature` for the scaffold both repeat (key, logger, `enabled` setting, `active`, the debug hook, the marker hooks), `convertType` and `revertType`, `createLights` with its retry without levels, and `lightsWhere` for a type's placeables. Seventeen blocks are written twice today.
-
-**`light/gobo/`** from `gobo.js` (1,000 lines) and the gobo's two thirds of `projection.js`: `core/gobo-image.js` and `core/gobo-frame.js` (pure), then `config.js`, `textures.js`, `glsl.js`, `motion.js`, `values.js`, `index.js`. `light/projection.js` keeps the projection patch.
 
 **`host/lights.js`** holds six concerns. Light names, the Visualize set and the radius stash move to `light/`; the file keeps what it says of a source.
 

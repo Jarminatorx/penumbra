@@ -6,7 +6,7 @@ import { flagField, flagPrefix } from "../host/flags.js";
 import { lookOnlyChange, markInteracting } from "../host/interaction.js";
 import { flatChange } from "../host/light-events.js";
 import { wrapPath } from "../host/wrap.js";
-import * as gobo from "../light/gobo.js";
+import { refreshGobo } from "../light/gobo/index.js";
 import * as fieldMenu from "./field-menu.js";
 import { fieldValue, getPath, liveFields, same, setPath } from "./form-values.js";
 import { kit } from "./panel.js";
@@ -69,7 +69,7 @@ function previewLocally(session, name, value) {
   catch { return false; }
   session.local.add(name);
   // A gobo setting changes only the image's uniforms: written again, no rebuild (no flicker, nothing else redone).
-  if (name.startsWith(flagPrefix(FLAGS.gobo))) { gobo.refreshGobo(doc); return true; }
+  if (name.startsWith(flagPrefix(FLAGS.gobo))) { refreshGobo(doc); return true; }
   // A setting that changes only how the light looks (colour, brightness, Light Grading, animation, volumetrics):
   // rebuilt at full quality (no drag-quality shadow masks, which then snapped back: the flicker), and Bounce
   // waits for the save.

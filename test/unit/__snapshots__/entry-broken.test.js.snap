@@ -169,18 +169,18 @@ exports[`settings and hooks > the handlers on each wrapped method, outermost fir
   ],
   "foundry.canvas.sources.PointLightSource.prototype._configureShaders": [
     "effects/soft-shadows/index.js",
-    "light/gobo.js",
+    "light/gobo/index.js",
   ],
   "foundry.canvas.sources.PointLightSource.prototype._createShapes": [
     "light/shape-finish.js",
   ],
   "foundry.canvas.sources.PointLightSource.prototype._drawMesh": [
     "effects/soft-shadows/index.js",
-    "light/gobo.js",
+    "light/gobo/index.js",
   ],
   "foundry.canvas.sources.PointLightSource.prototype._updateCommonUniforms": [
     "effects/soft-shadows/index.js",
-    "light/gobo.js",
+    "light/gobo/index.js",
   ],
   "foundry.canvas.sources.PointLightSource.prototype._updateGeometry": [
     "effects/soft-shadows/index.js",

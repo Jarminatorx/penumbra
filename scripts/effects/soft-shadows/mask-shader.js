@@ -42,7 +42,7 @@ export function applyBrightness(source, shaders) {
     u.penumbraLevelCut = mixes ? 1 - k : 0;
     u.penumbraTintCut = id === "coloration" || (id === "illumination" && !mixes) ? 1 - k : 0;
   }
-  // A gobo in the background layer by the same Brightness (0.50.13; also on each uniform update, gobo.js).
+  // A gobo in the background layer by the same Brightness (0.50.13; also on each uniform update, light/gobo/index.js).
   if (!global) applyFilterLevel(source, shaders);
 }
 

@@ -248,7 +248,7 @@ export function lightReaderTests(mode = "on") {
     const spot = await import("../../scripts/light/types/spot/index.js");
     const directional = await import("../../scripts/light/types/directional/index.js");
     const elevated = await import("../../scripts/light/types/point/elevated.js");
-    const gobo = await import("../../scripts/light/gobo.js");
+    const gobo = await import("../../scripts/light/gobo/index.js");
     bounce = await import("../../scripts/effects/bounce/index.js");
     bounceX = { ...await import("../../scripts/effects/bounce/emitters.js"), ...await import("../../scripts/effects/bounce/areas.js") };
     volumes = await import("../../scripts/effects/volumes/index.js");
@@ -486,7 +486,7 @@ export function lightReaderTests(mode = "on") {
       expect(off).toMatchObject({ emitters: ["point", "point", "point", "point"], angular: false });
     });
     test("with Spot off, a spot-flagged light gets a point light's gobo", async () => {
-      const { goboConfig } = await import("../../scripts/light/gobo.js");
+      const { goboConfig } = await import("../../scripts/light/gobo/config.js");
       const doc = light("spot-gobo", 500, 500, 0, { spot: { role: "source", targetId: "target" }, gobo: { image: "stained", zoom: 3, scale: 2 } });
       const source = { object: { document: doc }, data: { x: 500, y: 500, dim: 200, elevation: 0 }, radius: 200 };
       const read = () => {

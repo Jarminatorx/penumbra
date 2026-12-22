@@ -5,7 +5,7 @@ import { errorOnce } from "../../core/report.js";
 import { HEIGHT_EPS, spanCover } from "../../core/span-cover.js";
 import { typeInForce, sourceRadius } from "../../host/lights.js";
 import { describeLight } from "../../light/descriptor.js";
-import { goboTint } from "../../light/gobo.js";
+import { goboTint } from "../../light/gobo/textures.js";
 import { areaWalls, lightWalls, polySig, segInBox } from "./areas.js";
 import { bounceFlags, num, sceneLook, spreadOf } from "./config.js";
 import { setTargets } from "./draw.js";

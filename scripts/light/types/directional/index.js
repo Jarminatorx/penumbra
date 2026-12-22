@@ -43,7 +43,7 @@ import { registerLightType, isTypeSource } from "../base.js";
 import { replaceShapePoints } from "../../polygon.js";
 import { typeState, descriptorOf, describeLight } from "../../descriptor.js";
 import { maskService } from "../../mask-service.js";
-import { goboValues, directionalGoboFrame } from "../../gobo.js";
+import { goboValues, directionalGoboFrame } from "../../gobo/values.js";
 import { parallelLitPolygon } from "../../../core/directional-geometry.js";
 import { FLAGS, normalAltitude } from "../../../core/flag-schema.js";
 import { defineFeature, isRunning } from "../../../host/feature.js";

@@ -47,12 +47,13 @@ async function loadModules() {
   const directional = (await import("../../scripts/light/types/directional/index.js?expose=DIRECTIONAL_TYPE")).__exposed;
   const projection = await import("../../scripts/light/projection.js");
   const base = await import("../../scripts/light/types/base.js");
-  const gobo = await import("../../scripts/light/gobo.js");
+  const gobo = await import("../../scripts/light/gobo/index.js");
+  const goboShader = await import("../../scripts/light/gobo/glsl.js");
   const patch = await import("../../scripts/host/shader-patch.js");
   tokens = [
     ["«SPOT_GLSL»", spot.SPOT_GLSL],
-    ["«goboGlsl(texture2D)»", projection.goboGlsl("texture2D")],
-    ["«goboGlsl(texture)»", projection.goboGlsl("texture")]
+    ["«goboGlsl(texture2D)»", goboShader.goboGlsl("texture2D")],
+    ["«goboGlsl(texture)»", goboShader.goboGlsl("texture")]
   ];
   show = text => (typeof text === "string" ? tokens.reduce((t, [token, block]) => t.split(block).join(token), text) : text);
   return { soft, spot, directional, projection, gobo, patch, base };

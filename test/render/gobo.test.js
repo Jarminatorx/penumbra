@@ -1,10 +1,15 @@
-// Gobos (scripts/light/gobo.js, projection.js injectGobo): settings, built-in images (seamless), placement, and the
+// Gobos (scripts/light/gobo/, core/gobo-image.js, core/gobo-frame.js): settings, built-in images (seamless), placement, and the
 // injected shader in WebGL (tiled: repeats; single: dark outside the image; its call reads the real vUvs).
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { launchGL, newPage } from "./browser.mjs";
 
 globalThis.canvas = { dimensions: { size: 100, sceneRect: { x: 0, y: 0, width: 2000, height: 1000 } } };
-const { goboConfig, placedFrame, motionAt, builtinPixels, directionalGoboFrame, zoomFrame, preparePixels, blurFraction, omniStretch, scaleOf, fittedHalves, tileFor, slideFrame, slideToFloor, FLAT_SQUARES, coreScale } = await import("../../scripts/light/gobo.js");
+const { placedFrame, omniStretch, fittedHalves, slideFrame, slideToFloor, FLAT_SQUARES, coreScale, lampBlur, lampBlurAt, GOBO_BULB_SHARE } = await import("../../scripts/core/gobo-frame.js");
+const { builtinPixels, preparePixels, blurFraction } = await import("../../scripts/core/gobo-image.js");
+const { goboConfig, scaleOf, tileFor } = await import("../../scripts/light/gobo/config.js");
+const { motionAt } = await import("../../scripts/light/gobo/motion.js");
+const { directionalGoboFrame, zoomFrame, coreRadius } = await import("../../scripts/light/gobo/values.js");
+await import("../../scripts/light/gobo/glsl.js");
 const { projMap } = await import("../../scripts/light/projection.js");
 const { MASK_PATCH } = await import("../../scripts/core/soft-geometry.js");
 const { patchSource, registerPatch } = await import("../../scripts/host/shader-patch.js");
@@ -12,7 +17,6 @@ registerPatch({ ...MASK_PATCH, uniforms: () => ({}) });
 const injectMask = src => patchSource(src, ["mask"]);
 const injectGobo = src => patchSource(src, ["gobo"]);
 const projectSource = src => patchSource(src, ["projection", "gobo"]);
-const { lampBlur, lampBlurAt, coreRadius, GOBO_BULB_SHARE } = await import("../../scripts/light/gobo.js");
 
 describe("bulb blur and core", () => {
   // 0.53.0: sharp out to the core, then blurred towards the edge, reaching Bulb blur × the bulb there.

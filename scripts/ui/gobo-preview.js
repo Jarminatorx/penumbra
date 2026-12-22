@@ -22,7 +22,12 @@ import { flagData, flagField, ownFlags, readFlag } from "../host/flags.js";
 import { onLightEvent } from "../host/light-events.js";
 import { kit } from "./panel.js";
 import * as fx from "../../node_modules/panel-kit/fx.js";
-import { slideToFloor, goboConfig, placedFrame, motionAt, zoomFrame, directionalGoboFrame, flatFrame, omniStretch, goboPixels, preparePixels, blurFraction, coreScale, FLAT_SQUARES, EDGE_BAND } from "../light/gobo.js";
+import { EDGE_BAND, FLAT_SQUARES, coreScale, omniStretch, placedFrame, slideToFloor } from "../core/gobo-frame.js";
+import { blurFraction, preparePixels } from "../core/gobo-image.js";
+import { goboConfig } from "../light/gobo/config.js";
+import { motionAt } from "../light/gobo/motion.js";
+import { goboPixels } from "../light/gobo/textures.js";
+import { directionalGoboFrame, flatFrame, zoomFrame } from "../light/gobo/values.js";
 import { pxPerUnit, gridSize } from "../host/canvas.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.Gobo.Preview.${k}`);
@@ -113,7 +118,7 @@ function geometryOf(d, src, fallback) {
     const f = flatFrame(cfg, Lq);
     return { form: "flat", cfg, L: Lq, frame: placedFrame(f, cfg), polar: false, area, outline: { circle: [Lq.x, Lq.y, r] }, base: f };
   }
-  return { form: "omni", cfg, L: Lq, frame: null, polar: true, area, outline: { circle: [Lq.x, Lq.y, r] }, stretch: omniStretch(r, s.data?.elevation ?? d.elevation), base: null };
+  return { form: "omni", cfg, L: Lq, frame: null, polar: true, area, outline: { circle: [Lq.x, Lq.y, r] }, stretch: omniStretch(r, s.data?.elevation ?? d.elevation, pxPerUnit()), base: null };
 }
 
 const smooth01 = x => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 - 2 * u); };
@@ -269,7 +274,7 @@ function draw(canvas, ctx) {
   const X = x => ox + x * s, Y = y => oy + y * s;
   // The whole canvas (light and overscan), at the canvas's own size: the kit drafts when drawing is slow.
   const view = [-ox / s, -oy / s, W / s, H / s];
-  // Playing: the card's own motion clocks (light/gobo.js motionTimes: a new speed carries on from where the image is).
+  // Playing: the card's own motion clocks (light/gobo/motion.js motionTimes: a new speed carries on from where the image is).
   const playing = ctx.now !== null && ctx.now !== undefined;
   const id = ctx.ctl?.doc?.id ?? null;
   const t = playing ? fx.fxTime({ id }) : 0;
