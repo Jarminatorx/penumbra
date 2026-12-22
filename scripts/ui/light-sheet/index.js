@@ -135,7 +135,7 @@ function onRender(app, element) {
       // them; they're rebuilt from the document (their fields save live).
       removeAdvancedReset(content);
       const grading = sheetType !== "target" ? moveGrading(app, content, basic) : null;
-      placeSections(content, form, basic, sections, grading, app);
+      placeSections({ content, form, basic, sections, grading, app });
       if (sheetType !== "target") addBrightnessRow(basic ?? form);
       if (sheetType !== "target") placeTintRow(basic ?? form, sections.find(x => x.classList.contains("pn-soft-shadows")));
       // Elevation on the kit's weighted slider (kit 1.4): -10 to 100 squares, 5 at halfway, 0 at 15% of the travel.

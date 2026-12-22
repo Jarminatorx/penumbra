@@ -24,65 +24,94 @@ function setNote(group, text) {
   helpOf(label).dataset.tooltip = !text ? core : core ? `${core}<br><em>${text}</em>` : `<em>${text}</em>`;
 }
 
-/**
- * Hide the core rows this type of light ignores (a spotlight's radius,
- * emission angle, rotation…; a directional light's radius, elevation…); show
- * them again for the rest. (0.3.x dimmed them with a note.)
- */
-export function markIgnored(root, doc, sheetType) {
-  const rowOf = name => root.querySelector(`[name="${name}"]`)?.closest(".form-group");
-  const want = new Map();   // row -> note
-  const L = k => game.i18n.localize(`PENUMBRA.LightConfig.${k}`);
-  if (sheetType === "spot") {
-    for (const name of SOURCE_IGNORED_FIELDS) { const g = rowOf(name); if (g) want.set(g, L("IgnoredBySpot")); }
-  } else if (sheetType === "target") {
-    for (const el of root.querySelectorAll('[name^="config."]')) {
-      const g = el.closest(".form-group");
-      if (g && !g.closest(".pn-section")) want.set(g, L("IgnoredByTarget"));
-    }
-  } else if (sheetType === "directional") {
-    for (const name of IGNORED_FIELDS) { const g = rowOf(name); if (g) want.set(g, L("IgnoredByDirectional")); }
+const L = k => game.i18n.localize(`PENUMBRA.LightConfig.${k}`);
+const rowOf = (root, name) => root.querySelector(`[name="${name}"]`)?.closest(".form-group");
+
+function namedRows(root, names, note) {
+  const rows = new Map();
+  for (const name of names) { const g = rowOf(root, name); if (g) rows.set(g, note); }
+  return rows;
+}
+
+/** A target's core config rows outside Penumbra's own sections. */
+function targetRows(root) {
+  const rows = new Map();
+  for (const el of root.querySelectorAll('[name^="config."]')) {
+    const g = el.closest(".form-group");
+    if (g && !g.closest(".pn-section")) rows.set(g, L("IgnoredByTarget"));
   }
+  return rows;
+}
+
+/** The rows this type of light ignores, each with its note. */
+function ignoredRows(root, sheetType) {
+  if (sheetType === "spot") return namedRows(root, SOURCE_IGNORED_FIELDS, L("IgnoredBySpot"));
+  if (sheetType === "directional") return namedRows(root, IGNORED_FIELDS, L("IgnoredByDirectional"));
+  if (sheetType === "target") return targetRows(root);
+  return new Map();
+}
+
+function showRowsNoLongerIgnored(root, want) {
   for (const g of root.querySelectorAll("[data-pn-ignored]")) {
     if (want.has(g)) continue;
     g.classList.remove("pn-na", "pn-hidden-row");
     delete g.dataset.pnIgnored;
     setNote(g, null);
   }
+}
+
+/** A fieldset left with nothing to show goes too. */
+function markEmptiedFieldsets(root, sheetType) {
+  for (const fs of root.querySelectorAll("fieldset.pn-emptied")) fs.classList.remove("pn-emptied");
+  if (sheetType !== "spot" && sheetType !== "directional") return;
+  for (const fs of root.querySelectorAll("fieldset:not(.pn-section)")) {
+    if (fs.querySelector(".form-group") && !fs.querySelector(".form-group:not(.pn-hidden-row):not(.pn-grading-hidden)")) fs.classList.add("pn-emptied");
+  }
+}
+
+const isFullCircle = angleEl => !angleEl || angleEl.value === "" || !(Number(angleEl.value) < 360);
+
+/**
+ * A point light's Rotation only turns its emission angle: greyed while that's a full circle (0.39), following
+ * the Emission Angle field as it changes.
+ */
+function followEmissionAngle(root, rot, sheetType) {
+  const point = sheetType === "point";
+  const angleEl = root.querySelector('[name="config.angle"]');
+  const update = () => {
+    const full = point && isFullCircle(angleEl);
+    rot.classList.toggle("pn-na", full);
+    if (point) setNote(rot, full ? L("RotationNeedsCone") : null);
+  };
+  update();
+  if (!point || !angleEl) return;
+  const watch = root._pnRotWatch = new AbortController();
+  const on = ev => { if (ev.target?.name === "config.angle") update(); };
+  root.addEventListener("input", on, { signal: watch.signal });
+  root.addEventListener("change", on, { signal: watch.signal });
+}
+
+/**
+ * Hide the core rows this type of light ignores (a spotlight's radius,
+ * emission angle, rotation…; a directional light's radius, elevation…); show
+ * them again for the rest. (0.3.x dimmed them with a note.)
+ */
+export function markIgnored(root, doc, sheetType) {
+  const want = ignoredRows(root, sheetType);
+  showRowsNoLongerIgnored(root, want);
   for (const [g, note] of want) {
     // A target's rows are hidden by minimalTargetSheet; others are hidden here.
     g.classList.add(sheetType === "target" ? "pn-na" : "pn-hidden-row");
     g.dataset.pnIgnored = "1";
     setNote(g, note);
   }
-  // A fieldset left with nothing to show goes too.
-  for (const fs of root.querySelectorAll("fieldset.pn-emptied")) fs.classList.remove("pn-emptied");
-  if (sheetType === "spot" || sheetType === "directional") {
-    for (const fs of root.querySelectorAll("fieldset:not(.pn-section)")) {
-      if (fs.querySelector(".form-group") && !fs.querySelector(".form-group:not(.pn-hidden-row):not(.pn-grading-hidden)")) fs.classList.add("pn-emptied");
-    }
-  }
-  // A directional light's Rotation is its direction: say so (not dimmed).
-  const rot = rowOf("rotation");
-  if (rot && !want.has(rot)) setNote(rot, sheetType === "directional" ? L("RotationIsDirection") : null);
-  // A point light's Rotation only turns its emission angle: greyed while that's a full circle (0.39), following
-  // the Emission Angle field as it changes.
+  markEmptiedFieldsets(root, sheetType);
   root._pnRotWatch?.abort();
-  if (rot && !want.has(rot)) {
-    const angleEl = root.querySelector('[name="config.angle"]');
-    const update = () => {
-      const full = sheetType === "point" && (!angleEl || angleEl.value === "" || !(Number(angleEl.value) < 360));
-      rot.classList.toggle("pn-na", full);
-      if (sheetType === "point") setNote(rot, full ? L("RotationNeedsCone") : null);
-    };
-    update();
-    if (sheetType === "point" && angleEl) {
-      const watch = root._pnRotWatch = new AbortController();
-      const on = ev => { if (ev.target?.name === "config.angle") update(); };
-      root.addEventListener("input", on, { signal: watch.signal });
-      root.addEventListener("change", on, { signal: watch.signal });
-    }
-  }
+  const rot = rowOf(root, "rotation");
+  if (!rot || want.has(rot)) return;
+  // A directional light's Rotation is its direction: say so (not dimmed).
+  setNote(rot, sheetType === "directional" ? L("RotationIsDirection") : null);
+  followEmissionAngle(root, rot, sheetType);
 }
 
 /**
@@ -123,6 +152,11 @@ export function minimalTargetSheet(app, root, sheetType) {
   for (const el of root.querySelectorAll(".pn-target-hide")) el.classList.remove("pn-target-hide");
   if (!on) return;
   const content = root.querySelector(".window-content") ?? root;
+  hideRowsATargetIgnores(content);
+  showOnlyBasicTab(app, content);
+}
+
+function hideRowsATargetIgnores(content) {
   for (const group of content.querySelectorAll(".form-group")) {
     if (group.closest(".pn-section") || group.classList.contains("pn-follow-row")) continue;
     const names = [...group.querySelectorAll("[name]")].map(f => f.getAttribute("name").replace(/\.\d+$/, ""));
@@ -131,7 +165,10 @@ export function minimalTargetSheet(app, root, sheetType) {
   for (const fs of content.querySelectorAll("fieldset:not(.pn-section)")) {
     if (!fs.querySelector(".form-group:not(.pn-target-hide)")) fs.classList.add("pn-target-hide");
   }
-  // Only the Basic tab: switch to it, then hide the tab bar and the other tabs.
+}
+
+/** Switches to the Basic tab, then hides the tab bar and the other tabs. */
+function showOnlyBasicTab(app, content) {
   const basicLink = content.querySelector('nav [data-tab="basic"]');
   const basic = content.querySelector('.tab[data-tab="basic"]');
   if (basic && !basic.classList.contains("active")) app.changeTab("basic", basicLink?.dataset.group ?? basic.dataset.group ?? "sheet");
@@ -148,26 +185,39 @@ export function minimalTargetSheet(app, root, sheetType) {
 export function renameSheet(app, root, sheetType) {
   const titleEl = app.window?.title ?? root.querySelector(".window-title");
   const button = root.querySelector('button[type="submit"]');
-  if (titleEl && titleEl.dataset.pnCore === undefined) titleEl.dataset.pnCore = titleEl.textContent;
-  if (button && button.dataset.pnCore === undefined) button.dataset.pnCore = button.innerHTML;
+  rememberCore(titleEl, "textContent");
+  rememberCore(button, "innerHTML");
   const labels = lightLabels();
   if (!["spot", "target", "directional"].includes(sheetType)) {
-    if (titleEl?.dataset.pnRenamed) { titleEl.textContent = titleEl.dataset.pnCore; delete titleEl.dataset.pnRenamed; }
-    if (button?.dataset.pnRenamed) { button.innerHTML = button.dataset.pnCore; delete button.dataset.pnRenamed; }
+    restoreCore(titleEl, "textContent");
+    restoreCore(button, "innerHTML");
     return;
   }
   const what = labels[sheetType];
-  if (titleEl) {
-    const core = titleEl.dataset.pnCore;
-    const name = String(app.document?.name ?? "").trim();
-    const title = name && core.includes(name) ? core : core.replace(labels.point, what);
-    if (title !== core || titleEl.dataset.pnRenamed) { titleEl.textContent = title; titleEl.dataset.pnRenamed = "1"; }
-  }
+  if (titleEl) retitle(titleEl, String(app.document?.name ?? "").trim(), labels.point, what);
   if (button) {
     const icon = button.querySelector("i");
     button.replaceChildren(...(icon ? [icon, " "] : []), game.i18n.format("PENUMBRA.Spot.UpdateButton", { what }));
     button.dataset.pnRenamed = "1";
   }
+}
+
+function rememberCore(el, prop) {
+  if (el && el.dataset.pnCore === undefined) el.dataset.pnCore = el[prop];
+}
+
+function restoreCore(el, prop) {
+  if (!el?.dataset.pnRenamed) return;
+  el[prop] = el.dataset.pnCore;
+  delete el.dataset.pnRenamed;
+}
+
+function retitle(titleEl, name, pointLabel, what) {
+  const core = titleEl.dataset.pnCore;
+  const title = name && core.includes(name) ? core : core.replace(pointLabel, what);
+  if (title === core && !titleEl.dataset.pnRenamed) return;
+  titleEl.textContent = title;
+  titleEl.dataset.pnRenamed = "1";
 }
 
 /**
@@ -214,16 +264,20 @@ export function placeTintRow(host, soft) {
   const field = soft?.querySelector(`[name="${name}"]`);
   let row = appearance.querySelector(".pn-tint-moved");
   if (!field) { if (!soft) row?.remove(); return; }
-  const L = k => game.i18n.localize(`PENUMBRA.SoftShadows.Sheet.${k}`);
-  if (!row) {
-    row = document.createElement("div");
-    row.className = "form-group pn-tint-moved";
-    row.innerHTML = `<label>${L("Tint")}</label><div class="form-fields"></div><p class="hint">${L("TintHint")}</p>`;
-  }
+  row ??= newTintRow();
   row.querySelector(".form-fields").replaceChildren(field);
   soft.querySelector(".pn-tint-row")?.remove();
   const after = appearance.querySelector(".pn-brightness") ?? appearance.querySelector('[name="config.alpha"]')?.closest(".form-group");
-  if (after) { if (after.nextElementSibling !== row) after.after(row); } else if (row.parentElement !== appearance) appearance.append(row);
+  if (!after) { if (row.parentElement !== appearance) appearance.append(row); }
+  else if (after.nextElementSibling !== row) after.after(row);
+}
+
+function newTintRow() {
+  const text = k => game.i18n.localize(`PENUMBRA.SoftShadows.Sheet.${k}`);
+  const row = document.createElement("div");
+  row.className = "form-group pn-tint-moved";
+  row.innerHTML = `<label>${text("Tint")}</label><div class="form-fields"></div><p class="hint">${text("TintHint")}</p>`;
+  return row;
 }
 
 /**
@@ -248,12 +302,7 @@ export function removeAdvancedReset(content) {
  */
 export function nestNameRow(host, typeSection) {
   if (!host) return;
-  if (!typeSection) {
-    // No Light type section (a spotlight's target): the Name row first.
-    const row = host.querySelector('[name="name"]')?.closest(".form-group");
-    if (row && host.firstElementChild !== row) host.prepend(row);
-    return;
-  }
+  if (!typeSection) { nameRowFirst(host); return; }
   const rows = [...new Set([...host.querySelectorAll('[name="name"]'), ...typeSection.querySelectorAll('[name="name"]')])].map(i => i.closest(".form-group")).filter(Boolean);
   const keepRow = rows.find(r => !r.classList.contains("pn-name-row")) ?? rows[0];
   if (!keepRow) return;
@@ -261,6 +310,12 @@ export function nestNameRow(host, typeSection) {
   keepRow.classList.add("pn-name-row");
   const typeRow = typeSection.querySelector(".pn-type-row");
   if (typeRow && typeRow.nextElementSibling !== keepRow) typeRow.after(keepRow);
+}
+
+/** No Light type section (a spotlight's target): the Name row first. */
+function nameRowFirst(host) {
+  const row = host.querySelector('[name="name"]')?.closest(".form-group");
+  if (row && host.firstElementChild !== row) host.prepend(row);
 }
 
 /** The fieldset holding core's light appearance (colour, intensity…), or null. */
@@ -283,29 +338,38 @@ export function moveGrading(app, content, basic) {
   const adv = content.querySelector('.tab[data-tab="advanced"]');
   if (!adv || !basic) return null;
   // Kept on the app too: a re-render of the Basic part alone drops it, and its rows aren't in the tab any more.
-  let fs = basic.querySelector("fieldset.pn-grading") ?? app._pnGrading ?? null;
+  const fs = basic.querySelector("fieldset.pn-grading") ?? app._pnGrading ?? newGradingFieldset();
   const fresh = [...adv.children].filter(el => !el.classList.contains("pn-grading"));
-  if (!fs) {
-    fs = document.createElement("fieldset");
-    fs.className = "pn-grading";
-    fs.innerHTML = `<legend>${game.i18n.localize("PENUMBRA.LightConfig.Grading")}</legend><p class="pn-grading-note">${game.i18n.localize("PENUMBRA.LightConfig.GradingNote")}</p>`;
-  }
-  if (fresh.length) {
-    for (const el of [...fs.children]) if (el.tagName !== "LEGEND" && !el.classList.contains("pn-grading-note")) el.remove();
-    // Core's own fieldsets inside the tab: their rows come out (one section, not one inside another).
-    for (const el of fresh) {
-      if (el.tagName === "FIELDSET") { for (const c of [...el.children]) if (c.tagName !== "LEGEND") fs.append(c); el.remove(); }
-      else fs.append(el);
-    }
-  }
+  if (fresh.length) adoptRows(fs, fresh);
   app._pnGrading = fs;
   fs.querySelector('[name="config.luminosity"]')?.closest(".form-group")?.classList.add("pn-grading-hidden");
-  // The Advanced tab and its nav entry go (back to Basic if it was showing).
+  hideAdvancedTab(app, content, adv);
+  return fs;
+}
+
+function newGradingFieldset() {
+  const fs = document.createElement("fieldset");
+  fs.className = "pn-grading";
+  fs.innerHTML = `<legend>${game.i18n.localize("PENUMBRA.LightConfig.Grading")}</legend><p class="pn-grading-note">${game.i18n.localize("PENUMBRA.LightConfig.GradingNote")}</p>`;
+  return fs;
+}
+
+/** Core's fresh rows replace the ones moved before. Its own fieldsets' rows come out (one section, not one inside another). */
+function adoptRows(fs, fresh) {
+  for (const el of [...fs.children]) if (el.tagName !== "LEGEND" && !el.classList.contains("pn-grading-note")) el.remove();
+  for (const el of fresh) {
+    if (el.tagName !== "FIELDSET") { fs.append(el); continue; }
+    fs.append(...[...el.children].filter(c => c.tagName !== "LEGEND"));
+    el.remove();
+  }
+}
+
+/** The Advanced tab and its nav entry go (back to Basic if it was showing). */
+function hideAdvancedTab(app, content, adv) {
   const group = adv.dataset.group ?? "sheet";
   for (const nav of content.querySelectorAll('[data-tab="advanced"]')) if (!nav.classList.contains("tab")) nav.classList.add("pn-hidden-tab");
   adv.classList.add("pn-hidden-tab");
   if (adv.classList.contains("active")) app.changeTab("basic", group);
-  return fs;
 }
 
 /**
@@ -335,38 +399,53 @@ function placeGoboTab(app, content, goboSection) {
   return true;
 }
 
-export function placeSections(content, form, basic, sections, grading, app) {
-  const host = basic ?? form;
-  const footer = basic ? null : form.querySelector(":scope > footer, .form-footer");
-  const type = sections.find(s => s.classList.contains("pn-type"));
-  const soft = sections.find(s => s.classList.contains("pn-soft-shadows"));
-  const macro = sections.find(s => s.classList.contains("pn-macro-section"));
-  const goboSection = sections.find(s => s.classList.contains("pn-gobo"));
-  const bounceSection = sections.find(s => s.classList.contains("pn-bounce"));
-  const goboTabbed = placeGoboTab(app, content, goboSection);
-  const tail = [soft, bounceSection, goboTabbed ? null : goboSection, macro].filter(Boolean);
-  const own = sections.filter(s => s !== type && !tail.includes(s) && !(goboTabbed && s === goboSection));
-  // Light type (with Name and Preset) at the very top: above the tab bar, so it's there on every tab and stays
-  // pinned with it (kit.compact.pinTop); without tabs, first in the form (after a header).
+/**
+ * Light type (with Name and Preset) at the very top: above the tab bar, so it's there on every tab and stays
+ * pinned with it (kit.compact.pinTop); without tabs, first in the form (after a header).
+ */
+function placeTypeFirst({ content, form, basic }, type) {
+  if (!type) return;
   const nav = basic ? [...content.querySelectorAll("nav.tabs, nav.sheet-tabs")].find(n => !n.closest(".tab")) : null;
-  if (type && nav) { if (nav.previousElementSibling !== type && type.parentElement !== nav.parentElement) nav.before(type); }
-  else if (type) {
-    const first = basic ? basic.firstElementChild : form.querySelector(":scope > :not(header)");
-    if (first !== type) host.insertBefore(type, first ?? null);
+  if (nav) {
+    if (nav.previousElementSibling !== type && type.parentElement !== nav.parentElement) nav.before(type);
+    return;
   }
-  // (The Name row goes inside the Light type section: nestNameRow, once hints are tooltips.)
-  // Light Grading right after Light Appearance, then the type's own section (else at the end).
+  const first = basic ? basic.firstElementChild : form.querySelector(":scope > :not(header)");
+  if (first !== type) (basic ?? form).insertBefore(type, first ?? null);
+}
+
+/** Light Grading right after Light Appearance, then each of `own` in turn (else at the end). */
+function placeAfterAppearance(host, footer, grading, own) {
   let anchor = appearanceFieldset(host);
   if (grading && anchor) { if (anchor.nextElementSibling !== grading) anchor.after(grading); anchor = grading; }
   else if (grading && grading.parentElement !== host) host.append(grading);
   for (const s of own) {
     if (anchor) { if (anchor.nextElementSibling !== s) anchor.after(s); }
-    else if (footer) footer.before(s); else host.append(s);
+    else if (footer) footer.before(s);
+    else host.append(s);
     anchor = s;
   }
-  // Soft Shadows, Bounce, Gobo, then the Macro row last (just above other modules' sections, e.g. Tagger, which come after ours).
+}
+
+function placeLast(host, footer, tail) {
   for (const s of tail) {
     if (footer) { if (footer.previousElementSibling !== s) footer.before(s); }
     else if (host.lastElementChild !== s) host.append(s);
   }
+}
+
+export function placeSections(sheet) {
+  const { content, form, basic, sections, grading, app } = sheet;
+  const host = basic ?? form;
+  const footer = basic ? null : form.querySelector(":scope > footer, .form-footer");
+  const withClass = name => sections.find(s => s.classList.contains(name));
+  const type = withClass("pn-type"), goboSection = withClass("pn-gobo");
+  const goboTabbed = placeGoboTab(app, content, goboSection);
+  // Soft Shadows, Bounce, Gobo, then the Macro row last (just above other modules' sections, e.g. Tagger, which come after ours).
+  const tail = [withClass("pn-soft-shadows"), withClass("pn-bounce"), goboTabbed ? null : goboSection, withClass("pn-macro-section")].filter(Boolean);
+  const own = sections.filter(s => s !== type && !tail.includes(s) && !(goboTabbed && s === goboSection));
+  placeTypeFirst(sheet, type);
+  // (The Name row goes inside the Light type section: nestNameRow, once hints are tooltips.)
+  placeAfterAppearance(host, footer, grading, own);
+  placeLast(host, footer, tail);
 }
