@@ -1,6 +1,7 @@
 # Changelog
 
-## Unreleased
+## 2.0.0
+- **Penumbra, Wall Profile and Slow Doors release together as 2.0.0.** Penumbra and Slow Doors read every height and edge change through Wall Profile's new API, so both need Wall Profile 2.0.0, and Slow Doors works with Penumbra from 2.0.0. Update all three together.
 - **Edge changes come from Wall Profile.** Penumbra listens for `wallProfile.edgesChanged` in place of `slowDoors.edgesChanged`, and tells Wall Profile at start-up that it reads light-only edges. Needs Wall Profile 0.9.0 and the Slow Doors release that goes with it.
 - **A directional light's altitude runs from 1° to 89°.** The slider and Q / E stopped at 90°, where a light casts no shadow; its shadows already stopped at 89°. Every part now reads one figure, 45° where none is stored, and the tooltip of such a light reads 45° where it read 0° (`docs/behaviour-notes.md`, note 13).
 - **`api.status().failures` lists every failure.** About ninety faults went to the console alone. Each is now listed, the first of its kind with a `count` of its repeats. A Foundry method Penumbra cannot find is listed with what the user sees without it.
