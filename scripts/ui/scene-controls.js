@@ -1,7 +1,7 @@
 import { MODULE_ID } from "../core/ids.js";
 import { defineFeature } from "../host/feature.js";
-import * as spot from "../spot.js";
-import * as directional from "../directional.js";
+import * as spot from "../light/kinds/spot/index.js";
+import * as directional from "../light/kinds/directional/index.js";
 
 function addSpotTool(controls) {
   if (!game.user.isGM || !controls?.lighting?.tools) return;

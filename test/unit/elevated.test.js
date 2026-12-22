@@ -1,11 +1,11 @@
-// Elevated point lights (scripts/elevated.js): the floor gets only the part of a light's sphere that reaches it.
+// Elevated point lights (scripts/light/kinds/point/elevated.js): the floor gets only the part of a light's sphere that reaches it.
 import { expect, test } from "vitest";
 import { modulesWith, wallProfileStub } from "./wall-profile-stub.js";
 
 const wallProfile = wallProfileStub();
 globalThis.game = { modules: modulesWith(wallProfile) };
 globalThis.canvas = { dimensions: { size: 100, distance: 5 }, level: null, scene: { levels: new Map([["up", { elevation: { bottom: 20 } }], ["down", { elevation: { bottom: 0 } }]]) } };
-const { floorRadii, elevatedData } = await import("../../scripts/elevated.js");
+const { floorRadii, elevatedData } = await import("../../scripts/light/kinds/point/elevated.js");
 const { floorElevation } = await import("../../scripts/host/heights.js");
 
 const doc = (elevation, extra = {}) => ({ elevation, config: {}, flags: {}, ...extra });

@@ -22,24 +22,6 @@ export const RULES = {
 // The one file each of rules 4, 5, 7, 9 and 10 exempts.
 const SOLE_HOME = { rawFlags: 'host/flags.js', wraps: 'host/wrap.js', wallProfile: 'host/heights.js', tickers: 'host/schedule.js', renderTextures: 'host/gpu.js' };
 
-// The directory docs/architecture.md gives each file that still sits outside the layers. An entry leaves when its file moves.
-export const PLANNED = {
-  'migration.js': 'host',
-  'shared.js': 'host',
-  'brightness-off.js': 'light',
-  'follow.js': 'light',
-  'gobo.js': 'light',
-  'live.js': 'light',
-  'motion.js': 'light',
-  'projection.js': 'light',
-  'directional.js': 'light/kinds/directional',
-  'elevated.js': 'light/kinds/point',
-  'spot.js': 'light/kinds/spot',
-  'exposure.js': 'effects',
-  'volume-shader.js': 'effects/volumes',
-  'volumes.js': 'effects/volumes',
-};
-
 // Present in Node and in browsers alike, so a file that uses them still loads in a unit test.
 const RUNTIME_GLOBALS = new Set([
   'Array', 'ArrayBuffer', 'BigInt', 'Boolean', 'DataView', 'Date', 'Error', 'Float32Array', 'Float64Array', 'Infinity',
@@ -54,17 +36,15 @@ const WALL_PROFILE_ID = /wall-profile/g;
 const FLAG_CALLS = new Set(['getFlag', 'setFlag', 'unsetFlag']);
 const PROTOTYPE_WRITERS = new Set(['assign', 'defineProperty', 'defineProperties']);
 
-const homeOf = path => (path in PLANNED ? `${PLANNED[path]}/${posix.basename(path)}` : path);
-
 function layerOf(path) {
   if (path === 'penumbra.js') return 'root';
-  const top = homeOf(path).split('/')[0];
-  if (!LAYERS.includes(top)) throw new Error(`scripts/${path} has no layer: move it under a layer directory or add it to PLANNED`);
+  const top = path.split('/')[0];
+  if (!LAYERS.includes(top)) throw new Error(`scripts/${path} has no layer: move it under a layer directory`);
   return top;
 }
 
 function partOf(path) {
-  const [layer, second, third] = homeOf(path).replace(/\.js$/, '').split('/');
+  const [layer, second, third] = path.replace(/\.js$/, '').split('/');
   if (layer === 'effects') return { group: 'effect', name: second };
   if (layer === 'light' && second === 'kinds') return { group: 'kind', name: third };
   return null;

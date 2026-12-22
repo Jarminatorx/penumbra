@@ -20,7 +20,8 @@
  * so the sheet's live writing, Preview and red marks work as for typing.
  */
 
-import { MODULE_ID, lightKind, kindInForce } from "../shared.js";
+import { MODULE_ID } from "../core/ids.js";
+import { lightKind, kindInForce } from "../host/lights.js";
 import * as presets from "./presets.js";
 import * as bounce from "../effects/bounce/index.js";
 import { FLAGS } from "../core/flag-schema.js";

@@ -14,9 +14,13 @@
  *
  * Targets Foundry v14 only.
  */
-import { MODULE_ID, lightBlend, lightLevel, luminosityOf, BLEND_IDS, errorOnce, isGlobalLight } from "./shared.js";
-import { defineFeature } from "./host/feature.js";
-import { destroyOnce, dropTarget, halfFloatTargets, keepFirst, restoreTargetAfter, sizedTarget, targetFits } from "./host/gpu.js";
+import { MODULE_ID } from "../core/ids.js";
+import { errorOnce } from "../core/report.js";
+import { lightBlend, lightLevel, luminosityOf } from "../host/brightness.js";
+import { BLEND_IDS } from "../host/companion.js";
+import { isGlobalLight } from "../host/lights.js";
+import { defineFeature } from "../host/feature.js";
+import { destroyOnce, dropTarget, halfFloatTargets, keepFirst, restoreTargetAfter, sizedTarget, targetFits } from "../host/gpu.js";
 
 const SMALL = 0.5;          // the sum's size, × the screen's (it's smooth: light falloff and soft shadows)
 const BYTE_SCALE = 1 / 8;   // without float targets the sum is kept ÷ 8 (levels up to 8)

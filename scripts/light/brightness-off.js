@@ -6,8 +6,8 @@
  *
  * Targets Foundry v14 only.
  */
-import { defineFeature } from "./host/feature.js";
-import { MODULE_ID } from "./shared.js";
+import { defineFeature } from "../host/feature.js";
+import { MODULE_ID } from "../core/ids.js";
 
 /** Is a light with this source data off for being at Brightness 0? */
 export function offAtZero(doc, data) {

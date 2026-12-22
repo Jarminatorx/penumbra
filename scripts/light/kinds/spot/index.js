@@ -48,23 +48,28 @@
  * Targets Foundry v14 only.
  */
 
-import { spotGeometry, clipConvex } from "./core/spot-geometry.js";
-import { FLAGS } from "./core/flag-schema.js";
-import { defineFeature } from "./host/feature.js";
-import { flagChanged, flagData, flagField, ownFlags, readFlag } from "./host/flags.js";
-import { MODULE_ID, makeLogger, pxPerUnit, lightKind, sourceRadius, numberedName, pairedNumber, renamedFor, visualized, stashRadius, restoreRadius, debugOn, quality } from "./shared.js";
-import { within, worldPos, lightHandles, peelLight, unpeelLight, placeIcon, removeIcon, hiddenByPeel } from "./light/control-icon.js";
-import { projMap, poolFrame, isAnimated, applyProjection } from "./projection.js";
-import { goboValues, zoomFrame, slideFrame } from "./gobo.js";
-import { lampOffset, aimFor, hasMotion } from "./motion.js";
-import { followOf } from "./follow.js";
-import { registerPatch, patchReport, layerReport } from "./host/shader-patch.js";
-import { onLightEvent, rebuildLight } from "./host/light-events.js";
-import { onTearDown } from "./host/lifetime.js";
-import { everyFrame, nextFrame } from "./host/schedule.js";
-import { registerKind, sourceClassOf, isKindSource } from "./light/kinds/base.js";
-import { replaceShapePoints } from "./light/polygon.js";
-import { kindState, descriptorOf } from "./light/descriptor.js";
+import { spotGeometry, clipConvex } from "../../../core/spot-geometry.js";
+import { FLAGS } from "../../../core/flag-schema.js";
+import { defineFeature } from "../../../host/feature.js";
+import { flagChanged, flagData, flagField, ownFlags, readFlag } from "../../../host/flags.js";
+import { MODULE_ID } from "../../../core/ids.js";
+import { pxPerUnit } from "../../../host/canvas.js";
+import { lightKind, sourceRadius, numberedName, pairedNumber, renamedFor, visualized, stashRadius, restoreRadius } from "../../../host/lights.js";
+import { makeLogger } from "../../../host/log.js";
+import { quality } from "../../../host/quality.js";
+import { debugOn } from "../../../host/settings.js";
+import { within, worldPos, lightHandles, peelLight, unpeelLight, placeIcon, removeIcon, hiddenByPeel } from "../../control-icon.js";
+import { projMap, poolFrame, isAnimated, applyProjection } from "../../projection.js";
+import { goboValues, zoomFrame, slideFrame } from "../../gobo.js";
+import { lampOffset, aimFor, hasMotion } from "../../motion.js";
+import { followOf } from "../../follow.js";
+import { registerPatch, patchReport, layerReport } from "../../../host/shader-patch.js";
+import { onLightEvent, rebuildLight } from "../../../host/light-events.js";
+import { onTearDown } from "../../../host/lifetime.js";
+import { everyFrame, nextFrame } from "../../../host/schedule.js";
+import { registerKind, sourceClassOf, isKindSource } from "../base.js";
+import { replaceShapePoints } from "../../polygon.js";
+import { kindState, descriptorOf } from "../../descriptor.js";
 
 const FEATURE = "spot";
 const S = k => `${FEATURE}.${k}`;

@@ -1,9 +1,9 @@
 import { expect, test } from "vitest";
 import { SIMPLE_VERT } from "../../scripts/core/bounce-mesh.js";
-import { VERTEX } from "../../scripts/volume-shader.js";
+import { VERTEX } from "../../scripts/effects/volumes/shader.js";
 
 const vision = await import("../../scripts/effects/soft-shadows/vision.js?expose=SOFT_VISION_VERT,REVEAL_VERT");
-const exposure = await import("../../scripts/exposure.js?expose=VERT");
+const exposure = await import("../../scripts/effects/exposure.js?expose=VERT");
 
 // Statement order and layout are free; what a shader declares and assigns is pinned.
 const statements = source => source.replace(/\/\/.*$/gm, "").split(/[;{}]/).map(part => part.replace(/\s+/g, " ").trim()).filter(Boolean).sort();

@@ -18,9 +18,11 @@
  * at hand), so they're left alone. Lights on the floor are unchanged; lights
  * below it work the same as above (walls run down forever).
  */
-import { MODULE_ID, lightKind, pxPerUnit } from "./shared.js";
-import { defineFeature } from "./host/feature.js";
-import { floorElevation } from "./host/heights.js";
+import { MODULE_ID } from "../../../core/ids.js";
+import { pxPerUnit } from "../../../host/canvas.js";
+import { lightKind } from "../../../host/lights.js";
+import { defineFeature } from "../../../host/feature.js";
+import { floorElevation } from "../../../host/heights.js";
 
 /** How far an elevated light's Attenuation moves towards 1 as it rises (its edges dimmer, loosely as a lamp's). */
 export const ELEVATED_FALLOFF = 0.6;

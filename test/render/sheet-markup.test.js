@@ -16,11 +16,11 @@ beforeAll(async () => {
       const settings = await at("host/settings.js");
       const general = await at("host/general-settings.js");
       const soft = await at("effects/soft-shadows/index.js");
-      const spot = await at("spot.js");
-      const dir = await at("directional.js");
-      const vol = await at("volumes.js");
+      const spot = await at("light/kinds/spot/index.js");
+      const dir = await at("light/kinds/directional/index.js");
+      const vol = await at("effects/volumes/index.js");
       const bnc = await at("effects/bounce/index.js");
-      const follow = await at("follow.js");
+      const follow = await at("light/follow.js");
       const lc = await at("ui/light-config.js");
       const sc = await at("ui/scene-config.js");
       const features = { softShadows: soft, spot, directional: dir, volumes: vol, bounce: bnc };
@@ -30,7 +30,7 @@ beforeAll(async () => {
       for (const f of Object.values(features)) f.feature.registerSettings();
       for (const [name, f] of Object.entries(features)) {
         f.feature.init(host);
-        if (name === "softShadows") (await at("exposure.js")).feature.init(host);
+        if (name === "softShadows") (await at("effects/exposure.js")).feature.init(host);
         settings.running.add(name);
       }
       for (const part of [follow, lc, sc, await at("ui/scene-controls.js")]) part.feature.init(host);

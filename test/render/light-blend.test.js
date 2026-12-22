@@ -28,7 +28,7 @@ beforeAll(async () => {
     await page.goto("http://test/");
     await page.addScriptTag({ url: "http://test/pixi.js" });
     res = await page.evaluate(async ({ frag }) => {
-  const { makeCompanion, placeCompanion, BLEND_IDS } = await pageImport("http://test/scripts/shared.js");
+  const { makeCompanion, placeCompanion, BLEND_IDS } = await pageImport("http://test/scripts/host/companion.js");
   const app = new PIXI.Application({ width: 8, height: 8 });
   const r = app.renderer, gl = r.gl;
   r.state.blendModes[30] = [gl.ONE, gl.ONE, gl.ONE, gl.ONE, gl.MAX, gl.MAX];   // core's MAX_COLOR (30 in v14, the user's console)

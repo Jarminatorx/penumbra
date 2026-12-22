@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from "vitest";
-import { projMap, poolFrame } from "../../scripts/projection.js";
+import { projMap, poolFrame } from "../../scripts/light/projection.js";
 import { patchSource } from "../../scripts/host/shader-patch.js";
 const projectUvs = src => patchSource(src, ["projection"]);
 import { launchGL, newPage } from "./browser.mjs";

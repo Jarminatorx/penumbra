@@ -122,7 +122,7 @@ beforeAll(async () => {
       const { host } = await pageImport("http://t/scripts/host/index.js");
       soft.feature.registerSettings();
       (await pageImport("http://t/scripts/ui/light-settings.js")).feature.registerSettings();
-      const exposure = await pageImport("http://t/scripts/exposure.js");
+      const exposure = await pageImport("http://t/scripts/effects/exposure.js");
       // The runner's part of the host: one listed part asks another for its diagnosis.
       const given = { ...host, diagnose: () => exposure.feature.diagnose() };
       for (const part of [await pageImport("http://t/scripts/light/shape-finish.js"), soft, exposure, lc]) part.feature.init(given);
@@ -378,7 +378,7 @@ beforeAll(async () => {
       }
       // Visualize (per light): its hard shape, detection shape and bulb drawn on the interface.
       {
-        const shared = await pageImport("http://t/scripts/shared.js");
+        const shared = await pageImport("http://t/scripts/host/lights.js");
         window.game.user ??= {}; window.game.user.isGM = true;
         src.object = { document: { id: "V1", x: 20, y: 100, flags: {} } };
         const before = canvas.interface.children.length;

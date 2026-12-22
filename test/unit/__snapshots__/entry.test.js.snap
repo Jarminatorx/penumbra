@@ -26,13 +26,13 @@ exports[`settings and hooks > the files that listen for a drawn canvas, in the o
 [
   "effects/soft-shadows/index.js",
   "effects/soft-shadows/index.js",
-  "exposure.js",
-  "spot.js",
-  "directional.js",
-  "volumes.js",
+  "effects/exposure.js",
+  "light/kinds/spot/index.js",
+  "light/kinds/directional/index.js",
+  "effects/volumes/index.js",
   "effects/bounce/index.js",
   "effects/bounce/index.js",
-  "motion.js",
+  "light/motion.js",
 ]
 `;
 
@@ -53,7 +53,7 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
   ],
   "closeAmbientLightConfig": [
     "effects/soft-shadows/index.js",
-    "volumes.js",
+    "effects/volumes/index.js",
     "ui/light-config.js",
   ],
   "closeSceneConfig": [
@@ -78,46 +78,46 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
     "effects/soft-shadows/index.js",
     "effects/soft-shadows/index.js",
     "effects/soft-shadows/index.js",
-    "exposure.js",
-    "volumes.js",
+    "effects/exposure.js",
+    "effects/volumes/index.js",
     "effects/bounce/index.js",
   ],
   "penumbraDebug": [
     "effects/soft-shadows/index.js",
-    "spot.js",
-    "directional.js",
-    "volumes.js",
+    "light/kinds/spot/index.js",
+    "light/kinds/directional/index.js",
+    "effects/volumes/index.js",
     "effects/bounce/index.js",
   ],
   "penumbraFollowMoved": [
-    "spot.js",
+    "light/kinds/spot/index.js",
   ],
   "penumbraLightBlend": [
     "effects/soft-shadows/index.js",
   ],
   "penumbraLive": [
-    "volumes.js",
+    "effects/volumes/index.js",
   ],
   "penumbraLiveColors": [
     "ui/live-colors.js",
   ],
   "penumbraQuality": [
     "effects/soft-shadows/index.js",
-    "volumes.js",
+    "effects/volumes/index.js",
   ],
   "penumbraSettingsPreview": [
     "effects/soft-shadows/index.js",
-    "volumes.js",
+    "effects/volumes/index.js",
     "effects/bounce/index.js",
   ],
   "penumbraSheetPreview": [
-    "volumes.js",
-    "volumes.js",
+    "effects/volumes/index.js",
+    "effects/volumes/index.js",
   ],
   "penumbraVisualize": [
     "effects/soft-shadows/index.js",
-    "spot.js",
-    "directional.js",
+    "light/kinds/spot/index.js",
+    "light/kinds/directional/index.js",
   ],
   "renderAmbientLightConfig": [
     "ui/sections/volumes.js",
@@ -136,21 +136,21 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
     "ui/sections/soft-shadows.js",
   ],
   "sightRefresh": [
-    "volumes.js",
+    "effects/volumes/index.js",
     "effects/bounce/index.js",
   ],
   "slowDoors.edgesChanged": [
     "host/edge-clock.js",
   ],
   "updateScene": [
-    "volumes.js",
+    "effects/volumes/index.js",
     "effects/bounce/index.js",
   ],
   "updateSetting": [
     "effects/bounce/index.js",
   ],
   "updateWorldTime": [
-    "directional.js",
+    "light/kinds/directional/index.js",
   ],
   "wallProfile.defaultWallHeightChanged": [
     "host/heights.js",
@@ -175,14 +175,14 @@ exports[`settings and hooks > the handlers on each wrapped method, outermost fir
     "ui/light-config.js",
   ],
   "foundry.canvas.placeables.AmbientLight.prototype._getLightSourceData": [
-    "light/kinds/base.js < spot.js",
-    "light/kinds/base.js < directional.js",
-    "elevated.js",
-    "brightness-off.js",
-    "motion.js",
+    "light/kinds/base.js < light/kinds/spot/index.js",
+    "light/kinds/base.js < light/kinds/directional/index.js",
+    "light/kinds/point/elevated.js",
+    "light/brightness-off.js",
+    "light/motion.js",
   ],
   "foundry.canvas.placeables.AmbientLight.prototype._getTooltipText": [
-    "directional.js",
+    "light/kinds/directional/index.js",
   ],
   "foundry.canvas.placeables.AmbientLight.prototype._isLightSourceDisabled": [
     "light/dark-targets.js",
@@ -197,24 +197,24 @@ exports[`settings and hooks > the handlers on each wrapped method, outermost fir
     "effects/soft-shadows/overlays.js < effects/soft-shadows/index.js",
   ],
   "foundry.canvas.placeables.AmbientLight.prototype.initializeLightSource": [
-    "light/kinds/base.js < spot.js",
-    "light/kinds/base.js < directional.js",
+    "light/kinds/base.js < light/kinds/spot/index.js",
+    "light/kinds/base.js < light/kinds/directional/index.js",
     "effects/bounce/index.js",
   ],
   "foundry.canvas.sources.PointLightSource.prototype._configureShaders": [
     "effects/soft-shadows/index.js",
-    "gobo.js",
+    "light/gobo.js",
   ],
   "foundry.canvas.sources.PointLightSource.prototype._createShapes": [
     "light/shape-finish.js",
   ],
   "foundry.canvas.sources.PointLightSource.prototype._drawMesh": [
     "effects/soft-shadows/index.js",
-    "gobo.js",
+    "light/gobo.js",
   ],
   "foundry.canvas.sources.PointLightSource.prototype._updateCommonUniforms": [
     "effects/soft-shadows/index.js",
-    "gobo.js",
+    "light/gobo.js",
   ],
   "foundry.canvas.sources.PointLightSource.prototype._updateGeometry": [
     "effects/soft-shadows/index.js",

@@ -1,4 +1,4 @@
-// Brightness 0 is no light (0.50.19, scripts/brightness-off.js): an Ambient Light at Brightness 0 is switched off.
+// Brightness 0 is no light (0.50.19, scripts/light/brightness-off.js): an Ambient Light at Brightness 0 is switched off.
 import { beforeAll, describe, expect, test } from 'vitest';
 import { fakeHost } from './fake-host.js';
 
@@ -9,7 +9,7 @@ describe('brightness off', () => {
   const doc = (luminosity, config = {}) => ({ config: { luminosity, ...config } });
 
   beforeAll(async () => {
-    ({ offAtZero, feature } = await import('../../scripts/brightness-off.js'));
+    ({ offAtZero, feature } = await import('../../scripts/light/brightness-off.js'));
   });
 
   test('Brightness 0 (or below): off', () => {

@@ -2,7 +2,7 @@
 // a wall cutting its shape, a spotlight, a directional light through two openings. Checks the shader compiles and that
 // each element draws something. With PENUMBRA_SHOTS set, writes a PNG to look at. (From penumbra-volumes 0.5.0.)
 import { beforeAll, expect, test } from "vitest";
-import { VERTEX, FRAGMENT, defaultUniforms } from "../../scripts/volume-shader.js";
+import { VERTEX, FRAGMENT, defaultUniforms } from "../../scripts/effects/volumes/shader.js";
 import { volumeFrame, normalizeVolume, falloffDistance, FALLOFF, beamNorm, tintRGB, fanApex } from "../../scripts/core/volume-geometry.js";
 import { chromium, newPage, shotPath, writeDataUrl } from "./browser.mjs";
 

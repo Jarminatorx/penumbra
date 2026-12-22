@@ -39,7 +39,11 @@
  * and hints (Penumbra's sections are still there).
  */
 
-import { MODULE_ID, lightKind, kindInForce, lightLabels, visualized, setVisualized, wrapPath, markInteracting, lookOnlyChange, errorOnce } from "../shared.js";
+import { MODULE_ID } from "../core/ids.js";
+import { errorOnce } from "../core/report.js";
+import { markInteracting, lookOnlyChange } from "../host/interaction.js";
+import { lightKind, kindInForce, lightLabels, visualized, setVisualized } from "../host/lights.js";
+import { wrapPath } from "../host/wrap.js";
 import { FLAGS } from "../core/flag-schema.js";
 import { defineFeature } from "../host/feature.js";
 import { flagField, flagPrefix, readFlag } from "../host/flags.js";
@@ -48,18 +52,18 @@ import { buildSheetSection as buildSoftShadows, installTokenSheet } from "./sect
 import * as presets from "./presets.js";
 import * as macros from "./macros.js";
 import * as fieldMenu from "./field-menu.js";
-import * as spot from "../spot.js";
-import * as directional from "../directional.js";
+import * as spot from "../light/kinds/spot/index.js";
+import * as directional from "../light/kinds/directional/index.js";
 import { SOURCE_IGNORED_FIELDS, buildSheetSection as buildSpot } from "./sections/spot.js";
 import { IGNORED_FIELDS, buildSheetSection as buildDirectional } from "./sections/directional.js";
 import { buildSheetSection as buildBounce } from "./sections/bounce.js";
 import { installVolumesTab } from "./sections/volumes.js";
 import { navEntry } from "./tab-nav.js";
 import { addSheetRow as addFollowRow } from "./sections/follow.js";
-import * as volumes from "../volumes.js";
+import * as volumes from "../effects/volumes/index.js";
 import * as keys from "../core/light-keys.js";
-import * as follow from "../follow.js";
-import * as gobo from "../gobo.js";
+import * as follow from "../light/follow.js";
+import * as gobo from "../light/gobo.js";
 import { bindGoboPreview, installGoboPreview, setPanelDefault, setPanelRows } from "./gobo-preview.js";
 import { buildSheetSection as buildGobo, panelRows as goboPanelRows } from "./sections/gobo.js";
 import * as bounce from "../effects/bounce/index.js";

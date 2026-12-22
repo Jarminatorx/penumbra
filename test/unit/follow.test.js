@@ -1,4 +1,4 @@
-// Linking (scripts/follow.js): point lights, spotlights and spotlight targets moving with a token.
+// Linking (scripts/light/follow.js): point lights, spotlights and spotlight targets moving with a token.
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { fakeHost } from "./fake-host.js";
 import { modulesWith, wallProfileStub } from "./wall-profile-stub.js";
@@ -41,7 +41,7 @@ let follow, heights, lamp, tgt;
 const placeable = { document: token, x: 1100, y: 1000, w: 100, h: 100, isPreview: false };
 
 beforeAll(async () => {
-  follow = await import("../../scripts/follow.js");
+  follow = await import("../../scripts/light/follow.js");
   heights = await import("../../scripts/host/heights.js");
   follow.useMenu(menu);
   follow.feature.init(host);
@@ -245,7 +245,7 @@ describe("a 2×1 token with no Wall Profile height", () => {
     };
     globalThis.game.settings = { get() {} };
     Object.assign(canvas, { stage: { worldTransform: new Matrix() }, app: { renderer: { render() {} } } });
-    V = await import("../../scripts/volumes.js");
+    V = await import("../../scripts/effects/volumes/index.js");
   });
   afterAll(() => {
     delete canvas.tokens;

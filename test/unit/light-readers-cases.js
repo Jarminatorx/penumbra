@@ -237,22 +237,22 @@ export function lightReaderTests(mode = "on") {
 
   beforeAll(async () => {
     console.error = (...a) => { errors.push(a.map(x => (x instanceof Error ? x.stack : String(x))).join(" ")); };
-    shared = await import("../../scripts/shared.js");
+    shared = await import("../../scripts/host/lights.js");
     (await import("../../scripts/host/general-settings.js")).feature.registerSettings();
     soft = await import("../../scripts/effects/soft-shadows/index.js");
     const { softSpec } = await import("../../scripts/effects/soft-shadows/spec.js");
     const { lightConfig, angularSize, shouldSoften } = await import("../../scripts/effects/soft-shadows/config.js");
     const { sourceKind } = await import("../../scripts/effects/soft-shadows/diagnose.js");
     softX = { softSpec, lightConfig, angularSize, sourceKind, shouldSoften, sourceRadius: shared.sourceRadius };
-    const spot = await import("../../scripts/spot.js");
-    const directional = await import("../../scripts/directional.js");
-    const elevated = await import("../../scripts/elevated.js");
-    const gobo = await import("../../scripts/gobo.js");
+    const spot = await import("../../scripts/light/kinds/spot/index.js");
+    const directional = await import("../../scripts/light/kinds/directional/index.js");
+    const elevated = await import("../../scripts/light/kinds/point/elevated.js");
+    const gobo = await import("../../scripts/light/gobo.js");
     bounce = await import("../../scripts/effects/bounce/index.js");
     bounceX = { ...await import("../../scripts/effects/bounce/emitters.js"), ...await import("../../scripts/effects/bounce/areas.js") };
-    const volumesModule = await import("../../scripts/volumes.js?expose=lightData,changeKey,spotWalls,state,airStrength");
+    const volumesModule = await import("../../scripts/effects/volumes/index.js?expose=lightData,changeKey,spotWalls,state,airStrength");
     volumes = volumesModule; volumesX = volumesModule.__exposed;
-    const exposureModule = await import("../../scripts/exposure.js?expose=foundryLights");
+    const exposureModule = await import("../../scripts/effects/exposure.js?expose=foundryLights");
     exposure = exposureModule; exposureX = exposureModule.__exposed;
     for (const f of [soft, spot, directional, bounce, volumes]) f.feature.registerSettings();
     // The order of penumbra.js's list. The parts are started here one by one: this file loads some of them through
@@ -483,7 +483,7 @@ export function lightReaderTests(mode = "on") {
       expect(off).toMatchObject({ emitters: ["point", "point", "point", "point"], angular: false });
     });
     test("with Spot off, a spot-flagged light gets a point light's gobo", async () => {
-      const { goboConfig } = await import("../../scripts/gobo.js");
+      const { goboConfig } = await import("../../scripts/light/gobo.js");
       const doc = light("spot-gobo", 500, 500, 0, { spot: { role: "source", targetId: "target" }, gobo: { image: "stained", zoom: 3, scale: 2 } });
       const source = { object: { document: doc }, data: { x: 500, y: 500, dim: 200, elevation: 0 }, radius: 200 };
       const read = () => {
@@ -643,9 +643,9 @@ export function lightReaderTests(mode = "on") {
         setProperty: (o, path, value) => { const keys = path.split("."), last = keys.pop(); keys.reduce((a, k) => (a[k] ??= {}), o)[last] = value; return true; }
       });
       ({ scheduleReport } = await import("../../scripts/host/schedule.js"));
-      const motion = await import("../../scripts/motion.js");
-      const live = await import("../../scripts/live.js");
-      const follow = await import("../../scripts/follow.js");
+      const motion = await import("../../scripts/light/motion.js");
+      const live = await import("../../scripts/light/live.js");
+      const follow = await import("../../scripts/light/follow.js");
       const edgeClock = await import("../../scripts/host/edge-clock.js");
       const lightIcons = await import("../../scripts/light/control-icon.js");
       for (const part of [edgeClock, volumes, bounce, motion, live, follow, lightIcons]) part.feature.init(host);

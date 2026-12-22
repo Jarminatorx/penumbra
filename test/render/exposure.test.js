@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import * as shared from "../../scripts/shared.js";
+import * as shared from "../../scripts/host/brightness.js";
 import { MASK_PATCH } from "../../scripts/core/soft-geometry.js";
 import { patchSource, registerPatch } from "../../scripts/host/shader-patch.js";
 registerPatch({ ...MASK_PATCH, uniforms: () => ({}) });
@@ -62,7 +62,7 @@ beforeAll(async () => {
     await page.goto("http://test/");
     await page.addScriptTag({ url: "http://test/pixi.js" });
     res = await page.evaluate(async ({ frag }) => {
-  const { makeExposurePass } = await pageImport("http://test/scripts/exposure.js");
+  const { makeExposurePass } = await pageImport("http://test/scripts/effects/exposure.js");
   const app = new PIXI.Application({ width: 8, height: 8 });
   const r = app.renderer;
   const vert = `precision highp float; attribute vec2 aVertexPosition; attribute vec2 aTextureCoord; uniform mat3 projectionMatrix; uniform mat3 translationMatrix; varying vec2 vUvs;

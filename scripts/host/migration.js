@@ -33,11 +33,12 @@
  * objects in, plain update lists out (tested in Node, test/unit/migration.test.js).
  */
 
-import { FLAGS } from "./core/flag-schema.js";
-import { defineFeature } from "./host/feature.js";
-import { flagData, flagField, readFlag } from "./host/flags.js";
-import { running } from "./host/settings.js";
-import { MODULE_ID, LEGACY_IDS, featureOn } from "./shared.js";
+import { FLAGS } from "../core/flag-schema.js";
+import { defineFeature } from "./feature.js";
+import { flagData, flagField, readFlag } from "./flags.js";
+import { running } from "./settings.js";
+import { MODULE_ID, LEGACY_IDS } from "../core/ids.js";
+import { featureOn } from "./settings.js";
 
 export const MIGRATION_VERSION = "2";
 

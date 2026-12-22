@@ -6,7 +6,7 @@ import { recordKind, setKindState } from "../../scripts/light/descriptor.js";
 import { running } from "../../scripts/host/settings.js";
 import { L, sceneWalls, raySweep } from "../bounce-scene.mjs";
 import { DEFAULT_SPREAD } from "../../scripts/core/bounce-simple.js";
-import { lightBlend } from "../../scripts/shared.js";
+import { lightBlend } from "../../scripts/host/brightness.js";
 import { feature as settingsPreview } from "../../scripts/host/settings.js";
 import { host } from "../../scripts/host/index.js";
 import { provideMaskService } from "../../scripts/light/mask-service.js";

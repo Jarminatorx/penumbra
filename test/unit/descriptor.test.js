@@ -75,7 +75,7 @@ describe("where a light points", () => {
   });
   test("no effect takes a kind's state by the kind's name", () => {
     const scripts = new URL("../../scripts/", import.meta.url);
-    const files = [...readdirSync(new URL("effects/", scripts), { recursive: true }).filter(f => f.endsWith(".js")).map(f => `effects/${f}`), "volumes.js", "exposure.js"];
+    const files = [...readdirSync(new URL("effects/", scripts), { recursive: true }).filter(f => f.endsWith(".js")).map(f => `effects/${f}`)];
     expect(files.filter(f => /\bkindState\(/.test(readFileSync(new URL(f, scripts), "utf8")))).toEqual([]);
   });
 });

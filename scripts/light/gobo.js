@@ -44,14 +44,17 @@
  * Shader side: projection.js (the gobo patch); this file only picks the texture
  * and the map.
  */
-import { MODULE_ID, kindInForce, applyFilterLevel, errorOnce } from "./shared.js";
-import { maskService } from "./light/mask-service.js";
-import { FLAGS } from "./core/flag-schema.js";
-import { defineFeature } from "./host/feature.js";
-import { flagChanged, readFlag } from "./host/flags.js";
+import { MODULE_ID } from "../core/ids.js";
+import { errorOnce } from "../core/report.js";
+import { applyFilterLevel } from "../host/brightness.js";
+import { kindInForce } from "../host/lights.js";
+import { maskService } from "./mask-service.js";
+import { FLAGS } from "../core/flag-schema.js";
+import { defineFeature } from "../host/feature.js";
+import { flagChanged, readFlag } from "../host/flags.js";
 import { projMap, setGoboUniforms } from "./projection.js";
-import { patchedShader, ensurePatched } from "./host/shader-patch.js";
-import * as fx from "../node_modules/panel-kit/fx.js";
+import { patchedShader, ensurePatched } from "../host/shader-patch.js";
+import * as fx from "../../node_modules/panel-kit/fx.js";
 
 export const GOBO_MAX = 1024;
 const GOBO_DEFAULTS = FLAGS.gobo.defaults;

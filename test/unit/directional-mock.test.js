@@ -1,4 +1,4 @@
-// scripts/directional.js against a small mock of Foundry's light pipeline: class swap, data rewrite, rotation →
+// scripts/light/kinds/directional/index.js against a small mock of Foundry's light pipeline: class swap, data rewrite, rotation →
 // direction, parallel shape, the Soft Shadows protocol (hook, spec), the arrow, orbit (real time, world time,
 // re-anchoring), create / convert. The mock cannot prove Foundry behaves the same; it catches our bugs.
 import { createRequire } from "node:module";
@@ -169,9 +169,8 @@ const tick = () => new Promise(r => setTimeout(r, 0));
 let dir, api, doc, light, src, projectionValues, hookCalls = 0;
 
 beforeAll(async () => {
-  dir = await import("../../scripts/directional.js?expose=projectionValues");
+  dir = await import("../../scripts/light/kinds/directional/index.js?expose=projectionValues");
   projectionValues = dir.__exposed.projectionValues;
-  const shared = await import("../../scripts/shared.js");
   provideMaskService(service);
   general.registerSettings();
   dir.feature.registerSettings();
@@ -321,7 +320,7 @@ describe("icon (0.38)", () => {
     await doc.update({ rotation: 90 });
     // 0.41: 0.39's unrendered-until-tidied copy stayed invisible in Foundry. The radius circle is hidden even before
     // the controls are laid out; a part hidden before it could be told apart comes back.
-    const shared = await import("../../scripts/shared.js"), carrier = await import("../../scripts/light/control-icon.js");
+    const shared = await import("../../scripts/host/settings.js"), carrier = await import("../../scripts/light/control-icon.js");
     shared.running.add("directional");
     carrier.feature.init(host);
     const copy = light.clone();

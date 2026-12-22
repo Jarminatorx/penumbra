@@ -1,5 +1,5 @@
 import { beforeAll, expect, test } from "vitest";
-import "../../scripts/projection.js";
+import "../../scripts/light/projection.js";
 import { patchSource } from "../../scripts/host/shader-patch.js";
 import { launchGL, newPage } from "./browser.mjs";
 

@@ -2,7 +2,7 @@ import { MODULE_ID } from "../../core/ids.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { flagField, flagPrefix, readFlag } from "../../host/flags.js";
 import { kindInForce } from "../../host/lights.js";
-import { scaleOf, tileFor } from "../../gobo.js";
+import { scaleOf, tileFor } from "../../light/gobo.js";
 import { goboPreview } from "../gobo-preview.js";
 import { kit } from "../panel.js";
 

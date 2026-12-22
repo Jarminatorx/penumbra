@@ -22,9 +22,9 @@
  *
  * Changes nobody saved are gone on reload: they're for the moment.
  */
-import { MODULE_ID } from "./shared.js";
-import { defineFeature } from "./host/feature.js";
-import { flatChange } from "./host/light-events.js";
+import { MODULE_ID } from "../core/ids.js";
+import { defineFeature } from "../host/feature.js";
+import { flatChange } from "../host/light-events.js";
 
 export const LIVE_MS = 50;
 const CHANNEL = `module.${MODULE_ID}`;

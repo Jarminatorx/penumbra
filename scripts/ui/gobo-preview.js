@@ -13,14 +13,16 @@
  *
  * Targets Foundry v14 only.
  */
-import { MODULE_ID, kindInForce, errorOnce } from "../shared.js";
+import { MODULE_ID } from "../core/ids.js";
+import { errorOnce } from "../core/report.js";
+import { kindInForce } from "../host/lights.js";
 import { FLAGS } from "../core/flag-schema.js";
 import { describeLight } from "../light/descriptor.js";
 import { flagData, flagField, ownFlags, readFlag } from "../host/flags.js";
 import { onLightEvent } from "../host/light-events.js";
 import { kit } from "./panel.js";
 import * as fx from "../../node_modules/panel-kit/fx.js";
-import { slideToFloor, goboConfig, placedFrame, motionAt, zoomFrame, directionalGoboFrame, flatFrame, omniStretch, goboPixels, preparePixels, blurFraction, coreScale, FLAT_SQUARES, EDGE_BAND } from "../gobo.js";
+import { slideToFloor, goboConfig, placedFrame, motionAt, zoomFrame, directionalGoboFrame, flatFrame, omniStretch, goboPixels, preparePixels, blurFraction, coreScale, FLAT_SQUARES, EDGE_BAND } from "../light/gobo.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.Gobo.Preview.${k}`);
 const KEYS = ["image", "path", "zoom", "scale", "scaleX", "scaleY", "fit", "tile", "projection", "copies", "offsetX", "offsetY", "rotation", "blur", "gain", "strength", ...fx.FX_KEYS.filter(k => k !== "tile")];

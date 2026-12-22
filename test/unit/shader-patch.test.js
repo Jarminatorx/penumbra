@@ -43,11 +43,11 @@ const fragmentOf = cls => (typeof cls._createFragmentShader === "function" ? cls
 let tokens, show;
 async function loadModules() {
   const soft = (await import("../../scripts/effects/soft-shadows/index.js?expose=patchLightSource")).__exposed;
-  const spot = (await import("../../scripts/spot.js?expose=SPOT_KIND,SPOT_GLSL")).__exposed;
-  const directional = (await import("../../scripts/directional.js?expose=DIRECTIONAL_KIND")).__exposed;
-  const projection = await import("../../scripts/projection.js");
+  const spot = (await import("../../scripts/light/kinds/spot/index.js?expose=SPOT_KIND,SPOT_GLSL")).__exposed;
+  const directional = (await import("../../scripts/light/kinds/directional/index.js?expose=DIRECTIONAL_KIND")).__exposed;
+  const projection = await import("../../scripts/light/projection.js");
   const base = await import("../../scripts/light/kinds/base.js");
-  const gobo = await import("../../scripts/gobo.js");
+  const gobo = await import("../../scripts/light/gobo.js");
   const patch = await import("../../scripts/host/shader-patch.js");
   tokens = [
     ["«SPOT_GLSL»", spot.SPOT_GLSL],

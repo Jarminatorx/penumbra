@@ -8,9 +8,9 @@
 // - the air before the wall is untouched.
 // Also beamWalls (volume-geometry.js): which walls are fed and in what units. With PENUMBRA_SHOTS set, writes a PNG.
 import { beforeAll, describe, expect, test } from "vitest";
-import { VERTEX, FRAGMENT, defaultUniforms, MAX_WALLS } from "../../scripts/volume-shader.js";
+import { VERTEX, FRAGMENT, defaultUniforms, MAX_WALLS } from "../../scripts/effects/volumes/shader.js";
 import { volumeFrame, normalizeVolume, falloffDistance, FALLOFF, beamNorm, beamWalls } from "../../scripts/core/volume-geometry.js";
-import { projMap } from "../../scripts/projection.js";
+import { projMap } from "../../scripts/light/projection.js";
 import { launchGL, newPage, shotPath } from "./browser.mjs";
 
 describe("beamWalls", () => {

@@ -22,11 +22,13 @@
  * Before 0.29 a target kept its token in flags.penumbra.spot.follow (under the
  * token, at its elevation): still read, cleared when it's linked or detached.
  */
-import { FLAGS } from "./core/flag-schema.js";
-import { defineFeature } from "./host/feature.js";
-import { flagField, readFlag } from "./host/flags.js";
-import { MODULE_ID, lightKind, markInteracting } from "./shared.js";
-import { tokenHeight } from "./host/heights.js";
+import { FLAGS } from "../core/flag-schema.js";
+import { defineFeature } from "../host/feature.js";
+import { flagField, readFlag } from "../host/flags.js";
+import { MODULE_ID } from "../core/ids.js";
+import { markInteracting } from "../host/interaction.js";
+import { lightKind } from "../host/lights.js";
+import { tokenHeight } from "../host/heights.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.Follow.${k}`);
 const F = (k, d) => game.i18n.format(`PENUMBRA.Follow.${k}`, d);

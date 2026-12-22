@@ -1,4 +1,4 @@
-// Smoke test: loads scripts/spot.js against a small mock of Foundry's light pipeline and checks the wiring (class swap,
+// Smoke test: loads scripts/light/kinds/spot/index.js against a small mock of Foundry's light pipeline and checks the wiring (class swap,
 // data rewrite, pool clip, uniforms reaching shaders created after initialize, Q/E, target drag, visualize, delete
 // cascade, make / unmake spotlight, the standalone module's old flags). It cannot prove Foundry behaves like the mock;
 // it catches our bugs. Each mode has its own test file:
@@ -195,16 +195,16 @@ export function spotMockTests(mode = "configure") {
   const followMenu = { opened: null, open(x, y, items) { this.opened = items; return null; }, close() {} };
 
   beforeAll(async () => {
-    spot = await import("../../scripts/spot.js");
+    spot = await import("../../scripts/light/kinds/spot/index.js");
     const { host } = await import("../../scripts/host/index.js");
     spot.feature.registerSettings();
-    follow = await import("../../scripts/follow.js");
+    follow = await import("../../scripts/light/follow.js");
     follow.useMenu(followMenu);
     for (const part of [await import("../../scripts/light/dark-targets.js"), spot, follow]) part.feature.init(host);
     api = spot.feature.ready();
     lightConfig = await import("../../scripts/ui/light-config.js");
     (await import("../../scripts/ui/light-settings.js")).feature.registerSettings();
-    shared = await import("../../scripts/shared.js");
+    shared = await import("../../scripts/host/lights.js");
     [srcDoc, tgtDoc] = await api.createSpotlight();
     src = srcDoc.object; tgt = tgtDoc.object;
   });

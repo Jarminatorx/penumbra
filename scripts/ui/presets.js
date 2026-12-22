@@ -21,7 +21,9 @@
  * - Import / Export: your presets as a JSON file.
  */
 
-import { MODULE_ID, lightKind, errorOnce } from "../shared.js";
+import { MODULE_ID } from "../core/ids.js";
+import { errorOnce } from "../core/report.js";
+import { lightKind } from "../host/lights.js";
 import { FLAGS } from "../core/flag-schema.js";
 import { clearFlag, flagField, flagPrefix, ownFlags, readFlag } from "../host/flags.js";
 import { exampleUuid } from "./macros.js";

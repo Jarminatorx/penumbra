@@ -3,7 +3,7 @@ import { FLAGS } from "../../core/flag-schema.js";
 import { FALLOFF, normalizeVolume } from "../../core/volume-geometry.js";
 import { clearFlag, flagField, flagPrefix, writeFlag } from "../../host/flags.js";
 import { kindInForce } from "../../host/lights.js";
-import { OWN_ONLY, defaultLook, hasLook, lookOnly, previewLook, rawVolume, sceneLookOf, scheduleSync, sheetOpened, storedVolume, usesDefaults, volumeOf } from "../../volumes.js";
+import { OWN_ONLY, defaultLook, hasLook, lookOnly, previewLook, rawVolume, sceneLookOf, scheduleSync, sheetOpened, storedVolume, usesDefaults, volumeOf } from "../../effects/volumes/index.js";
 import { kit } from "../panel.js";
 import { navEntry } from "../tab-nav.js";
 

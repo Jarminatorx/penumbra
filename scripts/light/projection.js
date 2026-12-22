@@ -24,8 +24,8 @@
 /** Grid squares from a directional light's arrow to the edge of its animation's disc. */
 export const PATTERN_SQUARES = 8;
 
-import { FX_WARP_GLSL, fxUniformsGlsl } from "../node_modules/panel-kit/fx.js";
-import { registerPatch } from "./host/shader-patch.js";
+import { FX_WARP_GLSL, fxUniformsGlsl } from "../../node_modules/panel-kit/fx.js";
+import { registerPatch } from "../host/shader-patch.js";
 
 /** The gobo's uniforms (the lights' shaders, Volumetrics): an image the light shines through. Off by default. */
 export const GOBO_UNIFORMS = () => ({

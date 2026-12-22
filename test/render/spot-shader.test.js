@@ -4,7 +4,7 @@ import { launchGL, newPage, shotPath } from "./browser.mjs";
 
 globalThis.PIXI ??= { Texture: { WHITE: null } };
 globalThis.Hooks ??= { on() {}, once() {} };
-await import("../../scripts/spot.js");
+await import("../../scripts/light/kinds/spot/index.js");
 const { patchSource } = await import("../../scripts/host/shader-patch.js");
 const injectSpot = source => patchSource(source, ["spot"]);
 // penumbraSpot (SPOT_GLSL) worked out in JS, at a floor point (px, py) in units of the source radius: the shader must agree with it.

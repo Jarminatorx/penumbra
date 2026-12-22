@@ -24,10 +24,13 @@
  * - effects/soft-shadows/config.js: bulb size × breathe; volumes.js: glow × breathe.
  * Macros: api.motion.start(light, type, params), stop(light, type), toggle.
  */
-import { FLAGS } from "./core/flag-schema.js";
-import { defineFeature } from "./host/feature.js";
-import { flagField, readFlag } from "./host/flags.js";
-import { MODULE_ID, lightKind, quality, pxPerUnit } from "./shared.js";
+import { FLAGS } from "../core/flag-schema.js";
+import { defineFeature } from "../host/feature.js";
+import { flagField, readFlag } from "../host/flags.js";
+import { MODULE_ID } from "../core/ids.js";
+import { pxPerUnit } from "../host/canvas.js";
+import { lightKind } from "../host/lights.js";
+import { quality } from "../host/quality.js";
 
 export const MOTION_TYPES = ["search", "scan", "pendulum", "breathe"];
 const MOTION_DEFAULTS = FLAGS.motion.defaults;

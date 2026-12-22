@@ -1,4 +1,4 @@
-// scripts/migration.js: the pure planners, then migrateWorld / migrateClient against a small mock world.
+// scripts/host/migration.js: the pure planners, then migrateWorld / migrateClient against a small mock world.
 import { beforeAll, describe, expect, test } from "vitest";
 
 // Mocks: just enough for migration.js.
@@ -87,7 +87,7 @@ store.set("penumbra-volumes.quality", "\"low\"");
 worldDocs.set("penumbra-volumes.daylight", { key: "penumbra-volumes.daylight", value: "0.6" });
 
 let m;
-beforeAll(async () => { m = await import("../../scripts/migration.js"); });
+beforeAll(async () => { m = await import("../../scripts/host/migration.js"); });
 
 describe("pure planners", () => {
   const rect = { x: 0, y: 0, width: 1000, height: 600 };

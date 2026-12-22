@@ -38,23 +38,30 @@
  * Targets Foundry v14 only.
  */
 
-import { projMap, applyProjection, isAnimated, PATTERN_SQUARES } from "./projection.js";
-import { registerKind, isKindSource } from "./light/kinds/base.js";
-import { replaceShapePoints } from "./light/polygon.js";
-import { kindState, descriptorOf, describeLight } from "./light/descriptor.js";
-import { maskService } from "./light/mask-service.js";
-import { goboValues, directionalGoboFrame } from "./gobo.js";
-import { parallelLitPolygon } from "./core/directional-geometry.js";
-import { FLAGS } from "./core/flag-schema.js";
-import { defineFeature } from "./host/feature.js";
-import { flagChanged, flagData, flagField, incomingFlag, readFlag, setIncomingFlag } from "./host/flags.js";
-import { MODULE_ID, makeLogger, wrapPath, pxPerUnit, lightKind, sourceRadius, numberedName, renamedFor, visualized, stashRadius, restoreRadius, quality, debugOn, spanCover } from "./shared.js";
-import { peelLight, unpeelLight, placeIcon } from "./light/control-icon.js";
-import { edgeBounds, floorOf, lightEdgeBounds } from "./host/heights.js";
-import { occluders } from "./host/occluders.js";
-import { onLightEvent, rebuildLight } from "./host/light-events.js";
-import { onTearDown } from "./host/lifetime.js";
-import { everyFrame } from "./host/schedule.js";
+import { projMap, applyProjection, isAnimated, PATTERN_SQUARES } from "../../projection.js";
+import { registerKind, isKindSource } from "../base.js";
+import { replaceShapePoints } from "../../polygon.js";
+import { kindState, descriptorOf, describeLight } from "../../descriptor.js";
+import { maskService } from "../../mask-service.js";
+import { goboValues, directionalGoboFrame } from "../../gobo.js";
+import { parallelLitPolygon } from "../../../core/directional-geometry.js";
+import { FLAGS } from "../../../core/flag-schema.js";
+import { defineFeature } from "../../../host/feature.js";
+import { flagChanged, flagData, flagField, incomingFlag, readFlag, setIncomingFlag } from "../../../host/flags.js";
+import { MODULE_ID } from "../../../core/ids.js";
+import { spanCover } from "../../../core/span-cover.js";
+import { pxPerUnit } from "../../../host/canvas.js";
+import { lightKind, sourceRadius, numberedName, renamedFor, visualized, stashRadius, restoreRadius } from "../../../host/lights.js";
+import { makeLogger } from "../../../host/log.js";
+import { quality } from "../../../host/quality.js";
+import { debugOn } from "../../../host/settings.js";
+import { wrapPath } from "../../../host/wrap.js";
+import { peelLight, unpeelLight, placeIcon } from "../../control-icon.js";
+import { edgeBounds, floorOf, lightEdgeBounds } from "../../../host/heights.js";
+import { occluders } from "../../../host/occluders.js";
+import { onLightEvent, rebuildLight } from "../../../host/light-events.js";
+import { onTearDown } from "../../../host/lifetime.js";
+import { everyFrame } from "../../../host/schedule.js";
 
 const FEATURE = "directional";
 const S = k => `${FEATURE}.${k}`;

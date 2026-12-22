@@ -4,7 +4,7 @@ import { readFlag } from "../../host/flags.js";
 import { kindInForce, sourceRadius } from "../../host/lights.js";
 import { later } from "../../host/schedule.js";
 import { describeLight } from "../../light/descriptor.js";
-import { scalesFor } from "../../motion.js";
+import { scalesFor } from "../../light/motion.js";
 import { S } from "./state.js";
 
 /** Unsaved values from the open settings window (live preview), by full key. */

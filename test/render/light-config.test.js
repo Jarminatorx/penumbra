@@ -16,13 +16,13 @@ beforeAll(async () => {
     r = await page.evaluate(async (SHEET) => {
       const soft = await pageImport("http://t/scripts/effects/soft-shadows/index.js");
       for (const kind of ["spot", "directional"]) (await pageImport("http://t/scripts/host/settings.js")).running.add(kind);
-      const spot = await pageImport("http://t/scripts/spot.js");
-      const dir = await pageImport("http://t/scripts/directional.js");
+      const spot = await pageImport("http://t/scripts/light/kinds/spot/index.js");
+      const dir = await pageImport("http://t/scripts/light/kinds/directional/index.js");
       const lc = await pageImport("http://t/scripts/ui/light-config.js");
       const bnc = await pageImport("http://t/scripts/effects/bounce/index.js");
       const { host } = await pageImport("http://t/scripts/host/index.js");
       const lightSettings = await pageImport("http://t/scripts/ui/light-settings.js");
-      const exposure = await pageImport("http://t/scripts/exposure.js");
+      const exposure = await pageImport("http://t/scripts/effects/exposure.js");
       for (const m of [lightSettings, soft, spot, dir, bnc]) m.feature.registerSettings();
       for (const m of [soft, exposure, spot, dir, bnc, lc]) m.feature.init(host);
       const out = {};
@@ -131,7 +131,7 @@ beforeAll(async () => {
       out.tipsOnHelp = { labels: el.querySelectorAll(".pn-label[data-tooltip], .form-group > label[data-tooltip]").length, help: el.querySelectorAll(".pn-help[data-tooltip]").length };
       out.type = [...el.querySelectorAll(".pn-type .pn-seg button")].map(b => [b.dataset.pnKind, b.classList.contains("pn-active")]);
       {
-        const shared = await pageImport("http://t/scripts/shared.js");
+        const shared = await pageImport("http://t/scripts/host/lights.js");
         const seen = [];
         Hooks.on("penumbraVisualize", (id, on) => seen.push([id, on]));
         const vb = el.querySelector(".pn-type .pn-visualize");

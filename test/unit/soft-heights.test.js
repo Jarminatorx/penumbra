@@ -187,7 +187,7 @@ describe("directional: doorway edges in the parallel lit shape", () => {
   let collectSegments;
   beforeAll(async () => {
     Math.toRadians ??= deg => deg * Math.PI / 180;
-    ({ collectSegments } = (await import("../../scripts/directional.js"))._test);
+    ({ collectSegments } = (await import("../../scripts/light/kinds/directional/index.js"))._test);
   });
   const sweep = { edges: new Set([plainEdge, rising, sinkLow, full, glass]) };
   const ids = r => r.segments.map(s => s.id).sort();
@@ -206,7 +206,7 @@ describe("directional: doorway edges in the parallel lit shape", () => {
     expect(ids(collectSegments({ edges: new Set([rising]) }, 90, new Map([[rising.id, rising]]), { heightEdges: true, floor: 4 }))).toStrictEqual(["sd.rise"]);
   });
   test("Directional softens its doorway edges only when Soft Shadows does not", () => {
-    expect(fs.readFileSync(new URL("../../scripts/directional.js", import.meta.url), "utf8")).toMatch(/heightEdges: !soft/);
+    expect(fs.readFileSync(new URL("../../scripts/light/kinds/directional/index.js", import.meta.url), "utf8")).toMatch(/heightEdges: !soft/);
   });
 });
 

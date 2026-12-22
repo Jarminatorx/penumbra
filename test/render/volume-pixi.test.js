@@ -1,4 +1,4 @@
-// Volumetrics (scripts/volumes.js, merged from penumbra-volumes 0.5.0) in headless Chromium with PIXI 7 and a small
+// Volumetrics (scripts/effects/volumes/index.js, merged from penumbra-volumes 0.5.0) in headless Chromium with PIXI 7 and a small
 // Foundry stand-in (game, canvas, Hooks):
 // - settings (volumes.*) + keybinding registered, API built
 // - one mesh per light with volumes on (point, spot, directional), none for lights with volumes off or spotlight
@@ -105,8 +105,8 @@ const run = page => page.evaluate(async () => {
     set value(v) { this._v = String(v); if (this._r) this._r.value = String(v); }
   });
 
-  const shared = await pageImport("http://test/scripts/shared.js");
-  const V = await pageImport("http://test/scripts/volumes.js");
+  const shared = { ...await pageImport("http://test/scripts/host/settings.js"), ...await pageImport("http://test/scripts/host/quality.js"), ...await pageImport("http://test/scripts/host/canvas.js") };
+  const V = await pageImport("http://test/scripts/effects/volumes/index.js");
   const { airColor } = await pageImport("http://test/scripts/core/light-color.js");
   const { host } = await pageImport("http://test/scripts/host/index.js");
   (await pageImport("http://test/scripts/host/general-settings.js")).feature.registerSettings();

@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 
 describe("dropLightSource (0.53.5)", () => {
   let dropLightSource;
-  beforeAll(async () => { ({ dropLightSource } = await import("../../scripts/shared.js")); });
+  beforeAll(async () => { ({ dropLightSource } = await import("../../scripts/host/lights.js")); });
 
   test("a darkness source switched back to a light: destroyed, out of darknessSources, the light's source cleared", () => {
     const dark = { sourceId: "AmbientLight.a", destroyed: false, destroy() { this.destroyed = true; } };

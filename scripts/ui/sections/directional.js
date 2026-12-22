@@ -1,6 +1,6 @@
 import { FLAGS } from "../../core/flag-schema.js";
 import { flagField } from "../../host/flags.js";
-import { dirFlags } from "../../directional.js";
+import { dirFlags } from "../../light/kinds/directional/index.js";
 
 const L = key => game.i18n.localize(`PENUMBRA.Directional.${key}`);
 

@@ -33,21 +33,27 @@
  * Targets Foundry v14 only.
  */
 
-import { VERTEX, fragmentSource, defaultUniforms } from "./volume-shader.js";
-import { ELEMENTS, FALLOFF, normalizeVolume, isVisible, volumeFrame, intersectRect, sceneAlpha, falloffDistance, beamNorm, tintRGB, fanApex, beamSamples, motesWide, beamWalls } from "./core/volume-geometry.js";
-import { FLAGS } from "./core/flag-schema.js";
-import { airColor } from "./core/light-color.js";
-import { aimOf, borrowKindStates, describeLight } from "./light/descriptor.js";
-import { maskService } from "./light/mask-service.js";
-import { defineFeature } from "./host/feature.js";
-import { flagChanged, flagField, readFlag } from "./host/flags.js";
-import { MODULE_ID, kindInForce, emits, sourceRadius, pxPerUnit, quality, qualityLevel, previewedSetting, viewTransform, errorOnce, filterLevel, luminosityOf } from "./shared.js";
-import { dropTarget, keepAfter, sizedTarget } from "./host/gpu.js";
-import { tokenHeight } from "./host/heights.js";
-import { softEdge } from "./host/lights.js";
-import { occluders } from "./host/occluders.js";
-import { frameRate } from "./host/schedule.js";
-import { scalesFor } from "./motion.js";
+import { VERTEX, fragmentSource, defaultUniforms } from "./shader.js";
+import { ELEMENTS, FALLOFF, normalizeVolume, isVisible, volumeFrame, intersectRect, sceneAlpha, falloffDistance, beamNorm, tintRGB, fanApex, beamSamples, motesWide, beamWalls } from "../../core/volume-geometry.js";
+import { FLAGS } from "../../core/flag-schema.js";
+import { airColor } from "../../core/light-color.js";
+import { aimOf, borrowKindStates, describeLight } from "../../light/descriptor.js";
+import { maskService } from "../../light/mask-service.js";
+import { defineFeature } from "../../host/feature.js";
+import { flagChanged, flagField, readFlag } from "../../host/flags.js";
+import { MODULE_ID } from "../../core/ids.js";
+import { errorOnce } from "../../core/report.js";
+import { filterLevel, luminosityOf } from "../../host/brightness.js";
+import { pxPerUnit, viewTransform } from "../../host/canvas.js";
+import { kindInForce, emits, sourceRadius } from "../../host/lights.js";
+import { quality, qualityLevel } from "../../host/quality.js";
+import { previewedSetting } from "../../host/settings.js";
+import { dropTarget, keepAfter, sizedTarget } from "../../host/gpu.js";
+import { tokenHeight } from "../../host/heights.js";
+import { softEdge } from "../../host/lights.js";
+import { occluders } from "../../host/occluders.js";
+import { frameRate } from "../../host/schedule.js";
+import { scalesFor } from "../../light/motion.js";
 
 const FEATURE = "volumes";
 /** Full setting key for this feature. */
