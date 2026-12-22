@@ -49,7 +49,6 @@
 .gt-code { opacity: 0.7; }
 .gt-output { margin: 0; max-height: 14rem; overflow: auto; padding: 0.5rem 0.6rem; border-radius: 6px; background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255, 255, 255, 0.12); }
 .gt-nav button { flex: 1; }
-.gt-busy { padding: 0.5rem 0.7rem; border-radius: 6px; background: rgba(232, 176, 74, 0.18); border: 1px solid var(--gt-now); font-size: var(--font-size-14, 14px); }
 .gt-report { display: flex; flex-direction: column; gap: 0.5rem; padding-top: 0.9rem; border-top: 1px solid rgba(255, 255, 255, 0.1); }
 .gt-row { display: flex; justify-content: space-between; gap: 1rem; font-size: var(--font-size-14, 14px); }
 .gt-state { margin: 0.3rem 0; }

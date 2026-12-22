@@ -147,7 +147,21 @@
                   {
                     "do": "close"
                   }
-                ]
+                ],
+                "back": {
+                  "label": "Open the settings window",
+                  "actions": [
+                    {
+                      "do": "open",
+                      "what": "settings",
+                      "position": {
+                        "left": 600,
+                        "top": 60,
+                        "height": 520
+                      }
+                    }
+                  ]
+                }
               }
             ]
           },
@@ -182,7 +196,21 @@
                   {
                     "do": "close"
                   }
-                ]
+                ],
+                "back": {
+                  "label": "Open the scene configuration window",
+                  "actions": [
+                    {
+                      "do": "open",
+                      "what": "sceneConfig",
+                      "position": {
+                        "left": 600,
+                        "top": 60,
+                        "height": 520
+                      }
+                    }
+                  ]
+                }
               }
             ]
           }

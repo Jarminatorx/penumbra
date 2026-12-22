@@ -39,6 +39,9 @@ export function tally(entries) {
   return { total: answers.length, done: answers.filter(Boolean).length, failed: answers.filter(a => a === "fail").length };
 }
 
+/** Whether a check needs "Run test": one with buttons of its own names what each does. */
+export const needsRunTest = step => !step.press?.length && !step.run?.length;
+
 const NEEDED = ["title", "did", "look", "pass", "fail"];
 
 const sides = press => [press, ...(press.back ? [press.back] : [])];

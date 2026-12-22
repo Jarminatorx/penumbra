@@ -40,23 +40,25 @@ function marked(scene, type, id) {
 // The panel stands at the top left, 580 px wide with its margin.
 const CLEAR = { left: 600, top: 80 };
 
-const opened = new Set();
+const opened = new Map();
 
 async function openWindow(app, position = CLEAR) {
   await app.render({ force: true });
   app.setPosition(position);
-  opened.add(app);
+  opened.set(app, position);
 }
 
 /** Close the windows the last check opened, unsaved. */
 async function closeWindows() {
-  for (const app of opened) await app.close({ animate: false });
+  for (const app of opened.keys()) await app.close({ animate: false });
   opened.clear();
 }
 
 /** Set a field of a window the check opened, as a person's edit would: the window's own listeners see it. */
-function setField({ name, value }) {
-  const field = [...opened].map(app => app.element.querySelector(`[name="${CSS.escape(name)}"]`)).find(Boolean);
+async function setField({ name, value }) {
+  // The person may have closed the window, or saved it, which closes it too.
+  for (const [app, position] of opened) if (!app.rendered) await openWindow(app, position);
+  const field = [...opened.keys()].map(app => app.element.querySelector(`[name="${CSS.escape(name)}"]`)).find(Boolean);
   if (!field) throw new Error(`no window this check opened has a field named "${name}"`);
   field.value = value;
   for (const type of ["input", "change"]) field.dispatchEvent(new Event(type, { bubbles: true }));

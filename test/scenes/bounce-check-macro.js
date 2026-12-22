@@ -239,8 +239,9 @@ return \`${room}'s glow: \${lifts.find(l => l.light === \`door.\${door.id}\`)?.l
     }]
   };
 
-  const CLOSE = what => ({ label: `Close the ${what} window without saving`, actions: [{ do: "close" }] });
   const ABOVE = { left: 600, top: 60, height: 520 };
+  const windowOf = what => ({ do: "open", what, position: ABOVE });
+  const CLOSE = (name, what) => flip(`Close the ${name} window without saving`, [{ do: "close" }], `Open the ${name} window`, [windowOf(what)]);
   const preview = {
     // The windows are wide: the rooms show below them.
     key: "settings", title: "Settings windows", data: { ...sceneData(15, 11), ...paleFloor }, make: rooms, baseline: roomsBaseline,
@@ -248,14 +249,14 @@ return \`${room}'s glow: \${lifts.find(l => l.light === \`door.\${door.id}\`)?.l
       {
         title: "Module settings preview live", did: "Opened Foundry's settings window.", you: "Choose Penumbra, find Bounce spread (default), and drag its slider from one end to the other. Then press the button.",
         look: "The glow in room 2 while you drag.", pass: "It reaches further and less far with the slider, and returns to how it began when the settings window closes.", fail: "It changes only on saving, or not at all.",
-        setup: [see(7, 4), pan(3.2, 2, 0.6), { do: "open", what: "settings", position: ABOVE }],
-        press: [CLOSE("settings")]
+        setup: [see(7, 4), pan(3.2, 2, 0.6), windowOf("settings")],
+        press: CLOSE("settings", "settings")
       },
       {
         title: "Scene configuration previews live", did: "Opened this scene's configuration.", you: "Open Environment, scroll to Penumbra's Bounce at the bottom, and drag the Strength slider from one end to the other. Then press the button.",
         look: "The left part of room 1 while you drag.", pass: "It gets lighter and darker with the slider, and returns to how it began when the scene configuration window closes.", fail: "It changes only on saving, or not at all.",
-        setup: [pan(3.2, 2, 0.6), { do: "open", what: "sceneConfig", position: ABOVE }],
-        press: [CLOSE("scene configuration")]
+        setup: [pan(3.2, 2, 0.6), windowOf("sceneConfig")],
+        press: CLOSE("scene configuration", "sceneConfig")
       }
     ]
   };

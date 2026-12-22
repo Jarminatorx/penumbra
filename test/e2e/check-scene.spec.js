@@ -2,7 +2,9 @@ import { fileURLToPath } from 'node:url';
 import { buildScene, test, expect } from 'foundry-test';
 
 const IMPORTED = 'Imported checks';
-const FOLDERS = ['Penumbra – Bounce', 'Penumbra – Lights and shadows', 'Penumbra – Volumetrics', 'Penumbra – Judgment Calls', 'Penumbra – Stress', IMPORTED];
+// importAll() makes a folder of its own, named after the compendium.
+const PACK_FOLDER = 'Penumbra Check Scenes';
+const FOLDERS = ['Penumbra – Bounce', 'Penumbra – Lights and shadows', 'Penumbra – Volumetrics', 'Penumbra – Judgment Calls', 'Penumbra – Stress', IMPORTED, PACK_FOLDER];
 
 test.use({ launchOptions: { args: process.platform === 'darwin' ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : [] } });
 
@@ -19,7 +21,8 @@ test.afterEach(async ({ gmPage }) => {
     const folders = game.folders.filter((f) => names.includes(f.name));
     await Scene.deleteDocuments(game.scenes.filter((s) => folders.includes(s.folder)).map((s) => s.id));
     await Folder.deleteDocuments(folders.map((f) => f.id));
-  }, FOLDERS);
+    return game.folders.filter((f) => f.type === 'Scene').map((f) => f.name);
+  }, FOLDERS).then((left) => expect(left).toEqual([]));
   // The checks panel closes over a few frames once its scenes are gone; the next test must not meet it mid-close.
   await expect(gmPage.locator('#guided-test')).toHaveCount(0);
 });
@@ -97,18 +100,21 @@ test('the Penumbra Test Scenes compendium holds its five tests, ready to walk', 
     const lost = buttons.flatMap(({ scene, side }) => side.actions.filter((a) => ['update', 'viewer', 'sheet'].includes(a.do) && !marked(scene, { type: a.type ?? 'Token', id: a.id })).map(() => `${scene.name}: ${side.label}`));
     return { scenes: scenes.length, spots, buttons: buttons.length, lost };
   }, IMPORTED);
-  expect(imported).toEqual({ scenes: 21, spots: [true, true, true, true, true], buttons: 78, lost: [] });
+  expect(imported).toEqual({ scenes: 21, spots: [true, true, true, true, true], buttons: 80, lost: [] });
   await gmPage.waitForFunction(() => !canvas.loading);
   await gmPage.evaluate(() => game.scenes.getName('Light at a moving door').view());
   const { panel, show } = panelOf(gmPage);
   await expect(panel.locator('.window-title')).toHaveText('Penumbra – Lights and shadows');
   await show('3b', 'Opening door');
+  await expect(panel.locator('.gt-again')).toHaveCount(0);
   const door = () => gmPage.evaluate(() => canvas.scene.walls.find((w) => w.flags['guided-test']?.id === 'door').ds);
   expect(await door()).toBe(0);
   await panel.locator('.gt-press', { hasText: 'Open the door' }).click();
   await expect.poll(door).toBe(1);
   await panel.locator('.gt-press', { hasText: 'Shut the door' }).click();
   await expect.poll(door).toBe(0);
+  await show('4a', 'Global light casts no shadow');
+  await expect(panel.locator('.gt-again')).toHaveText('Run test');
   expect(errors).toEqual([]);
 });
 

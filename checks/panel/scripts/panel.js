@@ -1,4 +1,5 @@
-import { FLAG, answerOf, checksOf, entriesOf, shortName, shown, stateRows, tally, testOf, testScenes } from "./steps.js";
+import { redraw } from "./redraw.js";
+import { FLAG, answerOf, checksOf, entriesOf, needsRunTest, shortName, shown, stateRows, tally, testOf, testScenes } from "./steps.js";
 import { keptSettings, needsReload, perform, putSettingsBack, setUp, switchForReload } from "./actions.js";
 import { viewScene } from "./build.js";
 import { tests, viewTest } from "./browse.js";
@@ -37,11 +38,11 @@ function entryRow(app, entry) {
 }
 
 function introCard(app) {
-  return el("div", { className: "gt-card" }, [
+  return keyed(`${canvas.scene?.id} start`, el("div", { className: "gt-card" }, [
     el("h3", { textContent: L("IntroTitle") }),
     el("ol", { className: "gt-how" }, ["Intro1", "Intro2", "Intro3"].map(key => el("li", { textContent: L(key) }))),
     button("Start", () => app.show(app.entries.find(e => e.scene === canvas.scene)), { className: "gt-go" }),
-  ]);
+  ]));
 }
 
 const AsyncFunction = (async () => {}).constructor;
@@ -64,7 +65,7 @@ function commands(entry) {
     run.addEventListener("click", () => runCommand(entry, i, command));
     return el("div", { className: "gt-command" }, [
       run,
-      ...(kept?.[i] ? [el("pre", { className: "gt-output", textContent: kept[i].output })] : []),
+      el("pre", { className: "gt-output", textContent: kept?.[i]?.output ?? "", hidden: !kept?.[i] }),
       el("details", {}, [el("summary", { textContent: L("Code") }), el("code", { className: "gt-code", textContent: command.js })]),
     ]);
   });
@@ -73,10 +74,9 @@ function commands(entry) {
 /** A check's own buttons: each does its actions, and one with a `back` then offers the way back. */
 function presses(app, entry) {
   const buttons = (entry.step.press ?? []).map((press, i) => {
-    const flipped = app.pressed.has(i);
-    const side = flipped ? press.back : press;
-    const b = el("button", { type: "button", className: "gt-press", textContent: side.label });
-    b.addEventListener("click", () => app.press(entry, i, side.actions, Boolean(press.back) && !flipped));
+    const side = () => (app.pressed.has(i) ? press.back : press);
+    const b = el("button", { type: "button", className: "gt-press", textContent: side().label });
+    b.addEventListener("click", () => app.press(entry, i, side().actions, Boolean(press.back) && !app.pressed.has(i)));
     return b;
   });
   return buttons.length ? [el("div", { className: "gt-presses" }, buttons)] : [];
@@ -86,13 +86,13 @@ const said = (label, text, className = "") => (text
   ? [el("div", { className: `gt-label ${className}`, textContent: L(label) }), el("p", { textContent: text })] : []);
 
 function verdict(app, entry, value) {
-  const answered = answerOf(entry) === value;
   const b = button(VERDICT[value], async () => {
+    const answered = answerOf(entry) === value;
     await entry.scene.update({ [`flags.${FLAG}.checks.results.${entry.index}`]: answered ? null : value });
     const next = app.entries[app.place + 1];
     if (!answered && next) await app.show(next);
   }, { className: `gt-verdict ${value}` });
-  b.classList.toggle("active", answered);
+  b.classList.toggle("active", answerOf(entry) === value);
   return b;
 }
 
@@ -106,11 +106,11 @@ function currentCard(app) {
   const entry = app.entries[app.place];
   if (!entry) return introCard(app);
   const { step } = entry;
-  return el("div", { className: "gt-card" }, [
+  return keyed(`${entry.scene.id} ${entry.index}`, el("div", { className: "gt-card" }, [
     el("div", { className: "gt-where", textContent: `${L("Check")} ${entry.label} · ${entry.scene.name}` }),
     el("h3", { textContent: step.title }),
     ...said("Did", step.did),
-    button("Again", () => app.show(entry), { className: "gt-again" }),
+    ...(needsRunTest(step) ? [button("Again", () => app.show(entry), { className: "gt-again" })] : []),
     ...said("You", step.you),
     ...presses(app, entry),
     ...commands(entry),
@@ -119,15 +119,16 @@ function currentCard(app) {
     ...said("FailIf", step.fail, "fail"),
     el("div", { className: "gt-verdicts" }, [verdict(app, entry, "pass"), verdict(app, entry, "fail")]),
     noteField(entry),
-  ]);
+  ]));
 }
 
 function bar(app) {
   const { entries, place } = app;
   const count = tally(entries);
-  const arrow = (label, glyph, to) => {
-    const b = el("button", { type: "button", className: "gt-arrow", textContent: glyph, title: L(label), ariaLabel: L(label), disabled: !to });
-    b.addEventListener("click", () => app.show(to));
+  const arrow = (label, glyph, by) => {
+    const to = () => app.entries[app.place + by];
+    const b = el("button", { type: "button", className: "gt-arrow", textContent: glyph, title: L(label), ariaLabel: L(label), disabled: !to() });
+    b.addEventListener("click", () => app.show(to()));
     return b;
   };
   const current = entries[place];
@@ -137,7 +138,7 @@ function bar(app) {
     el("span", { className: "gt-caret", textContent: "▾" }),
   ]);
   picker.addEventListener("click", () => { app.listOpen = !app.listOpen; app.browsing = false; app.render(); });
-  return el("header", { className: "gt-bar" }, [arrow("Previous", "‹", entries[place - 1]), picker, arrow("Next", "›", entries[place + 1])]);
+  return el("header", { className: "gt-bar" }, [arrow("Previous", "‹", -1), picker, arrow("Next", "›", 1)]);
 }
 
 function testRow(app, entry) {
@@ -174,7 +175,7 @@ function list(app) {
   const turn = button(app.browsing ? "ThisTest" : "OtherTests", () => app.browse(!app.browsing), { className: "gt-turn" });
   const node = el("div", { className: "gt-list" }, [turn, ...(app.browsing ? testList(app) : checkList(app))]);
   node.classList.toggle("open", app.listOpen);
-  return node;
+  return keyed(`${app.browsing} ${app.tests?.length}`, node);
 }
 
 const rowsOf = scene => stateRows(checkState(checksOf(scene).report))
@@ -195,23 +196,25 @@ function foot(app) {
   ]);
 }
 
-const busyLine = app => (app.busy ? [el("div", { className: "gt-busy", textContent: L("Busy") })] : []);
-
 function browserBody(app) {
   return el("div", { className: "gt-panel" }, [el("div", { className: "gt-main gt-browser" }, [
-    ...busyLine(app), el("p", { textContent: L("BrowseIntro") }), ...testList(app),
+    el("p", { textContent: L("BrowseIntro") }), ...testList(app),
   ])]);
+}
+
+/** Name what an element was made for: a redraw replaces it, listeners and all, once that changes. */
+function keyed(key, node) {
+  node.dataset.key = key;
+  return node;
 }
 
 function panelBody(app) {
   if (!app.test) return browserBody(app);
-  return el("div", { className: "gt-panel" }, [
+  return keyed(app.scenes.map(s => s.id).join(" "), el("div", { className: "gt-panel" }, [
     bar(app),
     list(app),
-    el("div", { className: "gt-main" }, [
-      ...busyLine(app), currentCard(app), foot(app),
-    ]),
-  ]);
+    el("div", { className: "gt-main" }, [currentCard(app), foot(app)]),
+  ]));
 }
 
 const RESUME = `${FLAG}.resume`;
@@ -314,6 +317,7 @@ function panelClass() {
     }
 
     async press({ scene }, i, actions, flips) {
+      if (this.busy) return;
       await this.working(async () => {
         await perform(scene, actions);
         if (flips) this.pressed.add(i);
@@ -351,7 +355,10 @@ function panelClass() {
     }
 
     async _renderHTML() {
-      return panelBody(this);
+      const body = panelBody(this);
+      // No style shows this: it tells the recorder and e2e specs when the scene is set up.
+      body.classList.toggle("gt-busy", this.busy);
+      return body;
     }
 
     async _renderFrame(options) {
@@ -371,15 +378,15 @@ function panelClass() {
     }
 
     _replaceHTML(result, content) {
-      const open = content.querySelector(".gt-report details")?.open;
-      const PANES = [".gt-list", ".gt-main"];
-      const scroll = PANES.map(pane => content.querySelector(pane)?.scrollTop ?? 0);
-      const at = node => `${this.browsing} ${node.querySelector(".gt-picked")?.textContent}`;
-      const same = this.shownAt === at(result);
-      this.shownAt = at(result);
-      content.replaceChildren(result);
-      if (open) result.querySelector(".gt-report details").open = true;
-      if (same) PANES.forEach((pane, i) => { if (result.querySelector(pane)) result.querySelector(pane).scrollTop = scroll[i]; });
+      const [shown] = content.children;
+      if (!shown) {
+        content.replaceChildren(result);
+        return;
+      }
+      const card = () => content.querySelector(".gt-card")?.dataset.key;
+      const before = card();
+      redraw(shown, result);
+      if (card() !== before) content.querySelector(".gt-main").scrollTop = 0;
     }
   };
   return GuidedTestPanel;
