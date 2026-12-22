@@ -289,6 +289,12 @@ test("on a hex grid a linked light sits on its token's centre while the token mo
 test.describe('a refused link', () => {
   test.use({ ignoreErrors: [/couldn't link the light/] });
 
+  // The page lists a failure until it reloads, and later specs expect that list empty.
+  test.afterEach(async ({ gmPage }) => {
+    await gmPage.reload();
+    await gmPage.waitForFunction(() => globalThis.game?.ready && !canvas.loading);
+  });
+
   test("linking a light to a token its scene lacks is refused, listed as a failure, and leaves the light as it was", async ({ gmPage }) => {
     const seen = await gmPage.evaluate(async () => {
       const { api, light } = e2e;
