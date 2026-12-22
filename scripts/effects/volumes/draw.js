@@ -9,7 +9,7 @@ import { entriesById, entryCount, setUniforms } from "./entries.js";
 import { orderDue, placeAboveTokens } from "./order.js";
 import { rootAge, volumeRoot } from "./root.js";
 import { label, setting, volumeQuality } from "./setup.js";
-import { isSheetOpen, pollSheets } from "./sheets.js";
+import { isSheetOpen } from "./sheets.js";
 import { sightUniforms } from "./sight.js";
 import { checkLights, noteFailure, rebuildForQuality, syncIfDue } from "./sync.js";
 import { NO_CUT, tokenCut } from "./tokens.js";
@@ -85,7 +85,6 @@ export function tick() {
   rebuildForQuality();
   try {
     if (orderDue()) placeAboveTokens(root);
-    pollSheets();
     syncIfDue(root, t0);
   } catch (err) {
     errorOnce("volumes.draw", "volumetric light couldn't be drawn; it tries again each frame", err);

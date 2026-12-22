@@ -21,18 +21,16 @@ export function schedulePreviewRefresh() {
 
 // Per-light override on Ambient Lights and Tokens: flags.penumbra.shadows = { mode: "default" | "on" | "off", bulb, size, tint }.
 
-// Unsaved values from an open light or token sheet, by document uuid.
+// Unsaved values from an open Token sheet, by document uuid. The Ambient Light sheet changes its light itself
+// (ui/light-sheet/session.js).
 const sheetPreview = new Map();
 
-// A sheet's unsaved values show on its light unless its Preview switch is off.
 export function previewSheet(doc, values) {
-  if (previewOff.has(doc.uuid)) return;
   sheetPreview.set(doc.uuid, values);
   refreshLights();
 }
 
 export function sheetClosed(doc) {
-  previewOff.delete(doc.uuid);
   if (sheetPreview.delete(doc.uuid)) refreshLights();
 }
 
@@ -81,16 +79,6 @@ export function lightConfig(source, { still = false } = {}) {
     tint: tintOf(f.tint)
   };
   return cfg;
-}
-
-// Sheets whose Preview switch is off.
-const previewOff = new Set();
-
-export function setSheetPreview(doc, on) {
-  if (!doc?.uuid) return;
-  if (on) previewOff.delete(doc.uuid);
-  else { previewOff.add(doc.uuid); sheetPreview.delete(doc.uuid); }
-  refreshLights();
 }
 
 function refreshLights() {

@@ -22,7 +22,6 @@ import { visualized } from "../../light/marker/visualize.js";
 
 export { MIN_BULB, MIN_BULB_DEG } from "./config.js";
 export { spotOutlines } from "./overlays.js";
-export { setSheetPreview } from "./config.js";
 
 const CLASS_PATH = "foundry.canvas.sources.PointLightSource";
 

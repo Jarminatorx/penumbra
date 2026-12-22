@@ -2,8 +2,8 @@ import { FLAGS } from "../../core/flag-schema.js";
 import { FALLOFF, normalizeVolume } from "../../core/volume-geometry.js";
 import { clearFlag, flagField, flagPrefix, writeFlag } from "../../host/scene/flags.js";
 import { typeInForce } from "../../host/scene/lights.js";
-import { OWN_ONLY, defaultLook, hasLook, lookOnly, rawVolume, saveWorldLook, sceneLookOf, storedVolume, usesDefaults, volumeOf } from "../../effects/volumes/config.js";
-import { previewLook, sheetOpened } from "../../effects/volumes/sheets.js";
+import { OWN_ONLY, defaultLook, hasLook, lookOnly, saveWorldLook, sceneLookOf, storedVolume, usesDefaults, volumeOf } from "../../effects/volumes/config.js";
+import { sheetOpened } from "../../effects/volumes/sheets.js";
 import { scheduleSync } from "../../effects/volumes/sync.js";
 import { kit } from "../panel.js";
 import { animationTab, ensureTab } from "../light-sheet/tab-nav.js";
@@ -43,7 +43,7 @@ function buildTab(doc, group) {
   const directional = lightType === "directional";
   const na = directional ? "pv-na" : "";
   const falloffHint = directional ? L("FalloffDirectional") : L("FalloffHint");
-  const defaults = usesDefaults(rawVolume(doc));
+  const defaults = usesDefaults(storedVolume(doc));
   section.classList.toggle("pv-defaults", defaults);
   section.innerHTML = `
     <div class="pv-group">
@@ -99,16 +99,6 @@ function readTab(section, { all = false } = {}) {
     for (const k of path.slice(0, -1)) o = (o[k] ??= {});
     o[path.at(-1)] = value;
   }
-  return out;
-}
-
-// The open sheet's unsaved colour and intensity, for drawing before Update.
-function readCore(root) {
-  const out = {};
-  const color = root.querySelector('[name="config.color"]');
-  if (color) out.color = liveValue(color) ?? "";
-  const alpha = root.querySelector('[name="config.alpha"]');
-  if (alpha) out.alpha = Number(liveValue(alpha));
   return out;
 }
 
@@ -169,7 +159,14 @@ export function buildSceneSection(scene, rows) {
   return box;
 }
 
-// Every edit in the tab draws at once on this client.
+// A light with no look of its own starts from the defaults its tab shows, so they become its look.
+function adoptShownLook(section, doc) {
+  const look = lookOnly(readTab(section, { all: true }));
+  const changes = Object.fromEntries(Object.entries(foundry.utils.flattenObject(look)).map(([key, value]) => [field(key), value]));
+  doc.update(changes, { render: false, penumbraSheet: true }).catch(err => reportError(`volumes | couldn't give the light the look its tab shows`, err));
+}
+
+// The light sheet's live session (light-sheet/session.js) carries each edit to the light.
 function wireTab(section, doc) {
   const useDefaults = section.querySelector(`[name="${field("useDefaults")}"]`);
   if (useDefaults) {
@@ -181,7 +178,8 @@ function wireTab(section, doc) {
       } else {
         const stored = storedVolume(doc);
         const own = section._pvOwn ?? (hasLook(stored) ? normalizeVolume(stored, true) : null);
-        if (own) fillTab(section, own);   // else: start from the defaults shown
+        if (own) fillTab(section, own);
+        else adoptShownLook(section, doc);
       }
       lockLook(section, useDefaults.checked);
     }, true);   // before sync (below) reads the tab
@@ -193,7 +191,6 @@ function wireTab(section, doc) {
     kit.form.readouts(section);
     const live = readTab(section);
     for (const b of section.querySelectorAll(".pv-body")) b.classList.toggle("pv-off", !live.enabled);
-    previewLook(doc.id, live);   // also read every frame (effects/volumes pollSheets); this just saves a frame
   };
   section.addEventListener("input", sync);
   section.addEventListener("change", sync);
@@ -228,7 +225,7 @@ function onRenderLightConfig(app, html) {
       if (footer) footer.before(section); else form.appendChild(section);
     }
   }
-  if (doc.id) sheetOpened(doc.id, { open: () => section.isConnected, look: () => readTab(section), core: () => (root.isConnected ? readCore(root) : null) });
+  if (doc.id) sheetOpened(doc.id, () => section.isConnected);
   ensureTab(app, root, anim, { tab: TAB_ID, section, cls: "pv-nav", icon: "fa-solid fa-smog", label: L("Tab") });
 }
 

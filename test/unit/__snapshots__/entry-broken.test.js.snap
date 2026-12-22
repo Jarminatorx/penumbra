@@ -85,10 +85,6 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
     "effects/volumes/index.js",
     "effects/bounce/index.js",
   ],
-  "penumbraSheetPreview": [
-    "effects/volumes/index.js",
-    "effects/volumes/index.js",
-  ],
   "penumbraVisualize": [
     "effects/soft-shadows/index.js",
     "light/types/spot/index.js",
@@ -277,7 +273,7 @@ exports[`settings and hooks > the subscribers to each light, token and wall chan
   "updateAmbientLight": [
     "softShadows.settings",
     "spot.changed",
-    "volumes.changed",
+    "volumes.check",
     "bounce.changed",
     "motion.lights",
     "live.saved",

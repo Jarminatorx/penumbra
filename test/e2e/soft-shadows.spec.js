@@ -350,3 +350,77 @@ test("the settings window previews a bulb size before it is saved, Visualize dra
   expect([seen.legacy, seen.merged], "the standalone module's flags are read until the merged ones say otherwise").toEqual([false, true]);
   expect(seen.tints, 'a Shadow Tint of black, or one that is no colour, is none').toEqual(['#203040', '', '']);
 });
+
+test("the light sheet's Soft Shadows fields change the light as they change, Preview off shows it as it was, and closing unsaved puts it back", async ({ gmPage }) => {
+  const id = await gmPage.evaluate(async () => { const sheet = e2e.doc('room').sheet; await sheet.render({ force: true }); return sheet.id; });
+  const sheet = gmPage.locator(`[id="${id}"]`);
+  await expect(sheet.locator('fieldset.pn-soft-shadows')).toBeAttached();
+  const state = () => gmPage.evaluate(() => { const c = e2e.api.config(e2e.source('room')); return { on: c.on, size: c.size, saved: e2e.doc('room')._source.flags.penumbra?.shadows ?? null }; });
+  const set = (name, value) => gmPage.evaluate(([field, v]) => {
+    const el = e2e.doc('room').sheet.element.querySelector(`[name="flags.penumbra.shadows.${field}"]`);
+    el.value = v;
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }, [name, value]);
+
+  const before = await state();
+  await set('bulb', '3');
+  await gmPage.waitForFunction(() => e2e.api.config(e2e.source('room')).size === 1.5);
+  const edited = await state();
+  const preview = sheet.locator('footer .pn-footer-switch input');
+  await preview.uncheck();
+  await gmPage.waitForFunction((size) => e2e.api.config(e2e.source('room')).size === size, before.size);
+  await preview.check();
+  await gmPage.waitForFunction(() => e2e.api.config(e2e.source('room')).size === 1.5);
+  await set('mode', 'off');
+  await gmPage.waitForFunction(() => !e2e.api.config(e2e.source('room')).on);
+  await gmPage.evaluate(() => e2e.doc('room').sheet.close());
+  await gmPage.waitForFunction((size) => { const c = e2e.api.config(e2e.source('room')); return c.on && c.size === size; }, before.size);
+  const closed = await state();
+
+  expect(before.on).toBe(true);
+  expect(edited.saved, 'the field saves as it changes').toMatchObject({ bulb: 3 });
+  expect(closed.on).toBe(true);
+  expect(closed.saved?.bulb ?? null, 'closed without saving, the bulb is the default again').toBeNull();
+});
+
+test("the Token sheet's Soft Shadows fields show on the token's light unsaved and drop when the sheet closes", async ({ gmPage }) => {
+  const seen = await gmPage.evaluate(async () => {
+    // Foundry's Token sheet needs the token's actor.
+    const actor = await Actor.create({ name: '__e2e_penumbra_torch', type: Object.keys(CONFIG.Actor.dataModels)[0] ?? game.documentTypes.Actor.find((t) => t !== 'base') });
+    const [token] = await canvas.scene.createEmbeddedDocuments('Token', [{ name: 'torch', actorId: actor.id, x: 600, y: 700, light: { dim: 4, bright: 2 } }]);
+    await e2e.frames(8);
+    // While its sheet is open, Foundry draws the token's light from a preview copy.
+    const light = () => canvas.effects.lightSources.find((source) => source.sourceId.startsWith(`Token.${token.id}`) && source.active), config = () => e2e.api.config(light()), saves = [];
+    const settled = async () => { for (let i = 0; i < 120 && !light(); i++) await e2e.frames(1); };
+    const hook = Hooks.on('updateToken', () => saves.push(1));
+    await token.sheet.render({ force: true });
+    await settled();
+    const root = token.sheet.element, mode = root.querySelector('.tab[data-tab="light"] [name="flags.penumbra.shadows.mode"]');
+    const out = { section: !!mode, before: config().on };
+    mode.value = 'off';
+    mode.dispatchEvent(new Event('change', { bubbles: true }));
+    await e2e.frames(4);
+    await settled();
+    out.off = { on: config().on, dimmed: root.querySelectorAll('.pn-needs-on.pn-na').length, saves: saves.length };
+    const bulb = root.querySelector('[name="flags.penumbra.shadows.bulb"]');
+    mode.value = 'default';
+    bulb.value = '3';
+    bulb.dispatchEvent(new Event('input', { bubbles: true }));
+    await e2e.frames(4);
+    await settled();
+    out.sized = { on: config().on, size: config().size, saves: saves.length };
+    await token.sheet.close();
+    await e2e.frames(4);
+    await settled();
+    out.closed = { on: config().on, sized: config().size === 1.5, flags: token.flags.penumbra?.shadows ?? null };
+    Hooks.off('updateToken', hook);
+    await token.delete();
+    await actor.delete();
+    return out;
+  });
+
+  expect(seen).toMatchObject({ section: true, before: true });
+  expect(seen.off).toEqual({ on: false, dimmed: 1, saves: 0 });
+  expect(seen.sized).toEqual({ on: true, size: 1.5, saves: 0 });
+  expect(seen.closed).toEqual({ on: true, sized: false, flags: null });
+});

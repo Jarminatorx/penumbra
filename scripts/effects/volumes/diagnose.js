@@ -2,10 +2,10 @@ import { MODULE_ID } from "../../core/ids.js";
 import { errorOnce } from "../../core/report.js";
 import { emits, typeInForce } from "../../host/scene/lights.js";
 import { frameRate } from "../../host/frame/schedule.js";
-import { rawVolume, sceneLookOf, storedVolume, usesDefaults, volumeOf, worldLook } from "./config.js";
+import { sceneLookOf, storedVolume, usesDefaults, volumeOf, worldLook } from "./config.js";
 import { candidates, idOf, lightObjects } from "./lights.js";
 import { stageTree } from "./order.js";
-import { isSheetOpen, openSheetIds, unsavedCore, unsavedLook } from "./sheets.js";
+import { isSheetOpen, openSheetIds } from "./sheets.js";
 import { sightPolygons, sightTarget, sightUniforms } from "./sight.js";
 import { rebuildsOf } from "./build.js";
 import { takeStats } from "./draw.js";
@@ -33,14 +33,14 @@ function lightReport(id, objs, chosen) {
     falloff: u?.uFalloff, distance: u ? Math.round(u.uDistance) : null,
     color: u ? [...u.uColor].map(v => Math.round(v * 255)) : null,
     preview: !!chosen && chosen !== canvas.lighting?.placeables?.find?.(l => l.document?.id === id),
-    sheetOpen: isSheetOpen(id), unsaved: unsavedLook(id) !== null, unsavedCore: unsavedCore(id),
+    sheetOpen: isSheetOpen(id),
     rebuilds: rebuildsOf(id),
     texture: e?.rt && e.sprite?.visible ? [e.rt.width, e.rt.height] : null,
     samples: e?.beam ? e.samples : null,
     beamWalls: e?.beam ? e.wallZ ?? [] : null,
     volume: volumeOf((chosen ?? objs[0])?.document),
     stored: storedVolume((chosen ?? objs[0])?.document) ?? null,
-    usesDefaults: usesDefaults(rawVolume((chosen ?? objs[0])?.document))
+    usesDefaults: usesDefaults(storedVolume((chosen ?? objs[0])?.document))
   };
 }
 
@@ -104,8 +104,8 @@ export function watch(on = true, seconds = 60) {
         samples: [...entriesById()].filter(([, e]) => e.beam).map(([, e]) => e.samples) };
       const short = { frame, previews: s.previews, sheets: s.openSheets, lights: s.lights.map(l => ({
         id: l.id, from: l.from, objects: l.objects, drawn: l.drawn, origin: l.origin, sheetOpen: l.sheetOpen,
-        unsaved: l.unsaved ? { b: l.volume.brightness, rays: l.volume.rays.brightness, falloff: l.volume.falloff } : null,
-        core: l.unsavedCore, color: l.color, rebuilds: l.rebuilds })) };
+        look: l.sheetOpen ? { b: l.volume.brightness, rays: l.volume.rays.brightness, falloff: l.volume.falloff } : null,
+        color: l.color, rebuilds: l.rebuilds })) };
       console.log(`${MODULE_ID} | volumes | watch ${JSON.stringify(short)}`);
     } catch (err) {
       errorOnce("volumes.watch", "the volumetrics watch couldn't take its snapshot", err);

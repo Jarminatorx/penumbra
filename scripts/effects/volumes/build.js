@@ -10,7 +10,6 @@ import { colorOf } from "./config.js";
 import { setUniforms } from "./entries.js";
 import { idOf } from "./lights.js";
 import { MAX_WALLS } from "./shader.js";
-import { unsavedCore } from "./sheets.js";
 import { log } from "./setup.js";
 
 const rebuilds = new Map();
@@ -140,7 +139,7 @@ export function changeKey(light, lightType, vol) {
     src?.radius, src?.x, src?.y, src?.active, src?.data?.disabled, luminosityOf(src),
     t ? `${t.x},${t.y}` : "", aim.direction?.rotation ?? "",
     beam ? `${beam.inner},${beam.outer},${beam.frameHeight},${beam.dropoff}` : "",
-    gridSize(), JSON.stringify(vol), JSON.stringify(unsavedCore(doc.id))
+    gridSize(), JSON.stringify(vol)
   ].join("|");
 }
 

@@ -15,7 +15,6 @@ Each check needs your leave to open the browser.
 
 ## Open decisions
 
-16. **Live preview.** Three routes run on the Ambient Light sheet for the same fields. Recommendation: one piece of work that moves Soft Shadows and Volumetrics onto the sheet's live session, keeps Soft Shadows' overlay for the Token sheet alone, and removes the per-frame poll. The poll exists for inputs that send no event while they move, so the work needs a browser open on a light's sheet and your leave to open it. The settings window's preview is already one (stage 4 of the Code Health pass).
 17. **Bounce's hidden `override` field** (in `effects/bounce/config.js`). It clears a state lights saved before 0.24.0 may hold. Has every world been saved since? If so the field and its reader can go.
 18. **The flagged light type in presets and "apply to selected lights".** Both read `lightType`. Say so if a preset captured from a flagged spotlight in a world with Spot off should be a point light's.
 20. **`effectiveType`** in `ui/light-sheet/type.js`. Should a target keep its target sheet with Spotlights off? Then the function goes.

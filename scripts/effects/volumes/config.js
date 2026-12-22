@@ -3,7 +3,6 @@ import { MODULE_ID } from "../../core/ids.js";
 import { airColor } from "../../core/light-color.js";
 import { normalizeVolume } from "../../core/volume-geometry.js";
 import { readFlag } from "../../host/scene/flags.js";
-import { unsavedCore, unsavedLook } from "./sheets.js";
 import { settingKey, setting } from "./setup.js";
 
 // Deep merge of plain objects; b wins.
@@ -16,12 +15,6 @@ function merge(a, b) {
 
 export const storedVolume = doc => readFlag(doc, FLAGS.volumes);
 
-// The raw flags a light is drawn from: unsaved sheet edits over saved values.
-export function rawVolume(doc) {
-  const saved = storedVolume(doc);
-  const live = unsavedLook(doc?.id);
-  return live ? merge(saved, live) : saved;
-}
 
 // A light using defaults takes the scene's look, else the world's, and keeps only its own Enabled.
 export const OWN_ONLY = new Set(["enabled", "useDefaults"]);
@@ -41,26 +34,20 @@ export function defaultLook(scene = canvas?.scene) {
 }
 export const usesDefaults = raw => (typeof raw?.useDefaults === "boolean" ? raw.useDefaults : !hasLook(raw));
 
-// Unsaved sheet edits come first.
 export function volumeOf(doc) {
-  const raw = rawVolume(doc);
+  const raw = storedVolume(doc);
   const flags = usesDefaults(raw) ? { ...defaultLook(), enabled: raw?.enabled } : raw;
   return normalizeVolume(flags, setting("defaultOn"));
 }
 
-// [r, g, b] 0–1, null when untinted; an open sheet's unsaved colour comes first.
+// [r, g, b] 0–1, null when untinted.
 function rawColorOf(doc) {
-  const live = unsavedCore(doc?.id);
-  const c = live && live.color !== undefined ? live.color : doc?.config?.color;
+  const c = doc?.config?.color;
   if (c === null || c === undefined || c === "") return null;
   const col = foundry.utils.Color.from(c);
   return col.valid ? [...col.rgb] : null;
 }
 
-// Color Intensity; an open sheet's unsaved value comes first.
-function alphaOf(doc) {
-  const live = unsavedCore(doc?.id)?.alpha;
-  return Number.isFinite(Number(live)) && live !== "" && live !== undefined ? Number(live) : Number(doc?.config?.alpha ?? 0.5);
-}
+const alphaOf = doc => Number(doc?.config?.alpha ?? 0.5);
 
 export function colorOf(doc) { return airColor(rawColorOf(doc), alphaOf(doc)); }

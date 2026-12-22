@@ -7,7 +7,7 @@ import { volumeOf } from "./config.js";
 import { diagnose, stopWatch, watch } from "./diagnose.js";
 import { tick, viewRect } from "./draw.js";
 import { drawRoot, leaveScene, runsIn, volumeRoot } from "./root.js";
-import { onLightChange, setSheetPreview, sheetClosed } from "./sheets.js";
+import { sheetClosed } from "./sheets.js";
 import { applyVisionFilter, sightTarget } from "./sight.js";
 import { FEATURE, label, settingKey, setDebug, setting } from "./setup.js";
 import { checkLights, scheduleSync } from "./sync.js";
@@ -52,17 +52,14 @@ function init(host) {
   host.onTearDown("volumes", () => { leaveScene(); stopWatch(); });
   host.on("sightRefresh", () => applyVisionFilter(volumeRoot()));
   for (const h of ["createToken", "drawToken"]) host.onLightEvent(h, "volumes.order", orderSoon);
-  host.onLightEvent("updateAmbientLight", "volumes.changed", (...args) => { checkLights(); onLightChange(...args); });
-  for (const h of ["refreshAmbientLight", "createAmbientLight", "deleteAmbientLight", "destroyAmbientLight"]) host.onLightEvent(h, "volumes.check", checkLights);
-  for (const h of ["lightingRefresh", "penumbraLive", "penumbraSheetPreview"]) host.on(h, checkLights);
+  for (const h of ["updateAmbientLight", "refreshAmbientLight", "createAmbientLight", "deleteAmbientLight", "destroyAmbientLight"]) host.onLightEvent(h, "volumes.check", checkLights);
+  for (const h of ["lightingRefresh", "penumbraLive"]) host.on(h, checkLights);
   host.on("updateScene", (scene) => { if (scene === canvas.scene) scheduleSync(); });
   host.on("closeAmbientLightConfig", app => {
     checkLights();
     const id = (app.document ?? app.object)?.id;
     if (id) sheetClosed(id);
   });
-  // The light sheet's Preview switch (ui/light-sheet/session.js).
-  host.on("penumbraSheetPreview", (doc, on) => { if (doc?.id) setSheetPreview(doc.id, on); });
 }
 
 function ready() {

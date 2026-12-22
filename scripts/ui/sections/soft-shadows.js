@@ -5,8 +5,10 @@ import { setting, storedFlags, tintOf, previewSheet } from "../../effects/soft-s
 import { kit } from "../panel.js";
 import { reportError } from "../../core/report.js";
 
-// Fields are named after the flags, so the sheet saves them; edits preview live and drop on close.
+// Fields are named after the flags, so the sheet saves them. A Token sheet's edits show through previewSheet and drop on
+// close; the Ambient Light sheet's live session carries its own.
 export function buildSheetSection(doc, ui) {
+  const previews = doc.documentName === "Token";
   const f = storedFlags(doc) ?? {};
   const L = k => game.i18n.localize(`PENUMBRA.SoftShadows.Sheet.${k}`);
   const angular = typeInForce(doc) === "directional";
@@ -37,7 +39,7 @@ export function buildSheetSection(doc, ui) {
   };
   const onEdit = () => {
     sync();
-    previewSheet(doc, readSheet(fieldset, tintRow));
+    if (previews) previewSheet(doc, readSheet(fieldset, tintRow));
   };
   const tintRow = fieldset.querySelector(`[name="${flagField(FLAGS.shadows, "tint")}"]`);
   // A colour picker sets its own value after its swatch's event, so read again once the event is done.

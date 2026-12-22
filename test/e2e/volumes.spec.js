@@ -177,7 +177,7 @@ test("the Volumetrics tab draws each edit at once, Preview off shows the light a
   await setField(sheet, F('distance'), 10);
   await sheet.locator(`[name="${F('falloff')}"]`).selectOption('linear');
   await gmPage.waitForFunction(() => e2e.report('plain')?.volume.brightness === 1.5 && e2e.report('plain')?.distance === 1000);
-  const live = await gmPage.evaluate(() => { const r = e2e.report('plain'); return { drawn: r.drawn, unsaved: r.unsaved, sheetOpen: r.sheetOpen, falloff: r.volume.falloff, distance: r.distance, saves: e2e.saves.splice(0), unlocked: !e2e.doc('plain').sheet.element.querySelector('[name="flags.penumbra.volumes.brightness"]').disabled }; });
+  const live = await gmPage.evaluate(() => { const r = e2e.report('plain'); return { drawn: r.drawn, sheetOpen: r.sheetOpen, falloff: r.volume.falloff, distance: r.distance, saves: e2e.saves.splice(0), unlocked: !e2e.doc('plain').sheet.element.querySelector('[name="flags.penumbra.volumes.brightness"]').disabled }; });
 
   await setField(sheet, F('rays.brightness'), 2);
   await setField(sheet, F('mist.brightness'), 0);
@@ -186,7 +186,7 @@ test("the Volumetrics tab draws each edit at once, Preview off shows the light a
     const lamp = e2e.doc('plain'), tab = () => lamp.sheet.element.querySelector('section.pv-tab'), named = (key) => tab().querySelector(`[name="flags.penumbra.volumes.${key}"]`);
     const out = {
       missing: ['brightness', 'falloff', 'distance', 'sourceBlur', 'sourceGlow', ...['rays', 'motes', 'mist'].flatMap((el) => ['brightness', 'density', 'scale', 'drift', 'tint'].map((k) => `${el}.${k}`))].filter((key) => !named(key)),
-      falloffs: named('falloff').options.length, slider: named('brightness').tagName
+      falloffs: named('falloff').options.length, slider: named('brightness').tagName, fanDimmed: named('fan').closest('.form-group').classList.contains('pv-na')
     };
     const colour = lamp.sheet.element.querySelector('[name="config.color"]');
     colour.value = '#00ff00';
@@ -201,6 +201,17 @@ test("the Volumetrics tab draws each edit at once, Preview off shows the light a
     out.hidden = !tab().classList.contains('active');
     return out;
   });
+
+  await sheet.locator('nav [data-tab="volumes"]').click();
+  const track = await sheet.locator(`[name="${F('brightness')}"] input[type="range"]`).boundingBox();
+  await gmPage.evaluate(() => { e2e.saves.length = 0; });
+  await gmPage.mouse.move(track.x + track.width * 0.5, track.y + track.height / 2);
+  await gmPage.mouse.down();
+  await gmPage.mouse.move(track.x + track.width * 0.1, track.y + track.height / 2, { steps: 12 });
+  await gmPage.waitForFunction(() => e2e.report('plain')?.volume.brightness < 1);
+  const dragged = await gmPage.evaluate(() => ({ drawn: e2e.report('plain').volume.brightness, saves: e2e.saves.length }));
+  await gmPage.mouse.up();
+  await gmPage.waitForFunction(() => e2e.saves.length === 1);
 
   const preview = sheet.locator('footer .pn-footer-switch input');
   await preview.uncheck();
@@ -221,8 +232,10 @@ test("the Volumetrics tab draws each edit at once, Preview off shows the light a
   });
 
   expect(first).toMatchObject({ title: 'Volumetrics', active: true, rawKeys: [], enabled: false, defaults: true, locked: true, drawn: false });
-  expect(live).toMatchObject({ drawn: true, unsaved: true, sheetOpen: true, falloff: 'linear', distance: 1000, unlocked: true });
-  expect(form).toEqual({ missing: [], falloffs: 6, slider: 'RANGE-PICKER', colour: [0, 255, 0], rerender: { tabs: 1, sections: 1, active: true, rays: 2 }, hidden: true });
+  expect(live).toMatchObject({ drawn: true, sheetOpen: true, falloff: 'linear', distance: 1000, unlocked: true });
+  expect(form).toEqual({ missing: [], falloffs: 6, slider: 'RANGE-PICKER', fanDimmed: true, colour: [0, 255, 0], rerender: { tabs: 1, sections: 1, active: true, rays: 2 }, hidden: true });
+  expect(dragged.drawn, 'a slider still held draws on this client').toBeLessThan(1);
+  expect(dragged.saves, 'and saves on release').toBe(0);
   expect(live.saves.length, 'each field saves as it changes, so every client sees it').toBeGreaterThan(0);
   expect(live.saves.every(Boolean), "marked as the sheet's own saves").toBe(true);
   expect(closed, 'closed without saving, the light has no air again').toEqual({ air: false, source: false });

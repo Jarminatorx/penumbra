@@ -1,7 +1,6 @@
 import { FLAGS } from "../../core/flag-schema.js";
 import { errorOnce, reportError } from "../../core/report.js";
 import * as bounce from "../../effects/bounce/index.js";
-import * as softShadows from "../../effects/soft-shadows/index.js";
 import { flagField, flagPrefix } from "../../host/scene/flags.js";
 import { lookOnlyChange, markInteracting } from "../../host/frame/interaction.js";
 import { flatChange } from "../../host/scene/light-events.js";
@@ -105,9 +104,6 @@ function setPreview(session, on) {
   const write = {};
   for (const [name, c] of Object.entries(changes)) write[name] = on ? c.now : (c.was ?? null);
   writeLight(session.doc, write);
-  softShadows.setSheetPreview(session.doc, on);
-  // Features that preview from the sheet's own fields (Volumetrics) show the saved values meanwhile.
-  Hooks.callAll("penumbraSheetPreview", session.doc, on);
   markChanged(session);
 }
 
