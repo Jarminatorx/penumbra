@@ -1,6 +1,6 @@
 import { FLAGS } from "../../core/flag-schema.js";
 import { flagField } from "../../host/flags.js";
-import { beamConfig, isDim } from "../../light/kinds/spot/index.js";
+import { beamConfig, isDim } from "../../light/types/spot/index.js";
 
 const L = key => game.i18n.localize(`PENUMBRA.Spot.${key}`);
 

@@ -2,7 +2,7 @@
 // with its own options. The private readers come through `?expose=` (vitest.config.js).
 import { createRequire } from "node:module";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
-import { describeLight, recordKind, setKindState } from "../../scripts/light/descriptor.js";
+import { describeLight, recordLightType, setTypeState } from "../../scripts/light/descriptor.js";
 import { heightBlockers } from "../../scripts/light/hard-cut.js";
 import { provideMaskService } from "../../scripts/light/mask-service.js";
 import { finishShapes } from "../../scripts/light/shape-finish.js";
@@ -25,7 +25,7 @@ vi.mock("../../scripts/core/volume-geometry.js", async importOriginal => {
 });
 
 const soft = await import("../../scripts/effects/soft-shadows/walls.js?expose=lightEdges,edgesToSegments,roomSegments,wallReport");
-const { collectSegments } = (await import("../../scripts/light/kinds/directional/index.js?expose=collectSegments")).__exposed;
+const { collectSegments } = (await import("../../scripts/light/types/directional/index.js?expose=collectSegments")).__exposed;
 const { lightWalls, areaWalls } = await import("../../scripts/effects/bounce/areas.js");
 const { directionalLit } = await import("../../scripts/effects/bounce/emitters.js");
 const { spotWalls } = (await import("../../scripts/effects/volumes/index.js?expose=spotWalls")).__exposed;
@@ -224,10 +224,10 @@ describe("Bounce's lit walls: lightWalls", () => {
 });
 
 describe("Bounce's directional landing area: directionalLit", () => {
-  recordKind({ id: "directional", sizeUnit: "deg", direction: state => ({ ...state }) });
+  recordLightType({ id: "directional", sizeUnit: "deg", direction: state => ({ ...state }) });
   const sun = key => {
     const light = {};
-    setKindState(light, "directional", { toLight: 90, altitude: 45 });
+    setTypeState(light, "directional", { toLight: 90, altitude: 45 });
     return { key, light, source: { object: light } };
   };
   const litWith = (key, edges) => {

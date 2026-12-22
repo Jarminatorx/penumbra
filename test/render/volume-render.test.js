@@ -97,7 +97,7 @@ for (const l of lights) {
   const el = k => [v[k].brightness, v[k].density, v[k].scale, v[k].drift];
   const bm = l.frame.beam;
   l.u = { uBeamOn: bm ? 1 : 0, uBeamAxis: bm?.axis ?? [0, 0, -1], uBeamH: bm?.h ?? 1, uBeamCos: bm ? [Math.cos(bm.inner), Math.cos(bm.outer)] : [0.95, 0.9], uBeamDrop: bm?.dropoff ?? 0, uFalloff: FALLOFF[v.falloff], uDistance: falloffDistance(v, l.frame, G / 5), uRays: el("rays"), uMotes: el("motes"), uMist: el("mist"),
-    uBeamNorm: bm ? beamNorm(bm) : 1, uBlur: l.frame.kind === 2 ? 0 : v.sourceBlur * G, uGlow: l.frame.kind === 2 ? 0 : v.sourceGlow,
+    uBeamNorm: bm ? beamNorm(bm) : 1, uBlur: l.frame.lightType === 2 ? 0 : v.sourceBlur * G, uGlow: l.frame.lightType === 2 ? 0 : v.sourceGlow,
     uTintR: tv(v.rays.tint), uTintM: tv(v.motes.tint), uTintF: tv(v.mist.tint),
     uFanDist: fanApex(l.frame, v.fan).dist, uFanApex: fanApex(l.frame, v.fan).apex };
 }
@@ -174,7 +174,7 @@ beforeAll(async () => {
         gl.colorMask(true, true, true, true);
         gl.stencilFunc(gl.NOTEQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
         gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-        const set = { ...uniforms, uKind: f.kind, uOrigin: f.origin, uAxis: f.axis, uLength: f.length, uSpread: f.spread || 0.3,
+        const set = { ...uniforms, uLightType: f.lightType, uOrigin: f.origin, uAxis: f.axis, uLength: f.length, uSpread: f.spread || 0.3,
           uColor: l.color, uTime: time, uGrid: G, uSeed: l.seed, uAlpha: 1, ...l.u };
         for (const [k, v] of Object.entries(set)) {
           const loc = u(k); if (!loc) continue;

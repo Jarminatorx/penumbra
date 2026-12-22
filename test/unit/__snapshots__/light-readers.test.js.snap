@@ -13,7 +13,7 @@ exports[`Bounce > the Shadow Tint emitters 1`] = `
 [
   {
     "key": "AmbientLight.point",
-    "kind": "point",
+    "lightType": "point",
     "tint": {
       "lift": 0.6,
       "tint": [
@@ -26,31 +26,31 @@ exports[`Bounce > the Shadow Tint emitters 1`] = `
 ]
 `;
 
-exports[`Bounce > the emitters: one per light with Bounce on, by kind 1`] = `
+exports[`Bounce > the emitters: one per light with Bounce on, by light type 1`] = `
 [
   {
     "isLight": true,
     "isSource": true,
     "key": "AmbientLight.point",
-    "kind": "point",
+    "lightType": "point",
   },
   {
     "isLight": true,
     "isSource": true,
     "key": "AmbientLight.elevated",
-    "kind": "point",
+    "lightType": "point",
   },
   {
     "isLight": true,
     "isSource": true,
     "key": "AmbientLight.spot",
-    "kind": "spot",
+    "lightType": "spot",
   },
   {
     "isLight": true,
     "isSource": true,
     "key": "AmbientLight.directional",
-    "kind": "directional",
+    "lightType": "directional",
   },
 ]
 `;
@@ -248,7 +248,7 @@ exports[`Soft Shadows > its config for each light 1`] = `
       "size": 1,
       "tint": "",
     },
-    "kind": "directional",
+    "lightType": "directional",
     "radius": 4305.95,
     "softened": true,
   },
@@ -261,7 +261,7 @@ exports[`Soft Shadows > its config for each light 1`] = `
       "size": 0.25,
       "tint": "",
     },
-    "kind": "point",
+    "lightType": "point",
     "radius": 387.3,
     "softened": true,
   },
@@ -274,7 +274,7 @@ exports[`Soft Shadows > its config for each light 1`] = `
       "size": 0.25,
       "tint": "#336699",
     },
-    "kind": "point",
+    "lightType": "point",
     "radius": 400,
     "softened": true,
   },
@@ -287,7 +287,7 @@ exports[`Soft Shadows > its config for each light 1`] = `
       "size": 0.25,
       "tint": "",
     },
-    "kind": "spot",
+    "lightType": "spot",
     "radius": 1150,
     "softened": true,
   },
@@ -1815,7 +1815,7 @@ exports[`listeners, teardown and tickers > walls > a wall created, changed and d
 ]
 `;
 
-exports[`the kinds > each layer's shader: the patches it carries 1`] = `
+exports[`the lightTypes > each layer's shader: the patches it carries 1`] = `
 {
   "directional": {
     "background": [
@@ -1885,7 +1885,7 @@ exports[`the kinds > each layer's shader: the patches it carries 1`] = `
 }
 `;
 
-exports[`the kinds > each light's source class and the data Foundry gets 1`] = `
+exports[`the lightTypes > each light's source class and the data Foundry gets 1`] = `
 {
   "directional": {
     "class": "DirectionalLightSource",
@@ -1956,13 +1956,13 @@ exports[`the kinds > each light's source class and the data Foundry gets 1`] = `
 }
 `;
 
-exports[`the kinds > the descriptor Penumbra keeps on each source 1`] = `
+exports[`the lightTypes > the descriptor Penumbra keeps on each source 1`] = `
 {
   "directional": [
     "cutBy",
     "goboBase",
     "hardShape",
-    "kind",
+    "lightType",
     "reach",
     "segments",
   ],
@@ -1970,7 +1970,7 @@ exports[`the kinds > the descriptor Penumbra keeps on each source 1`] = `
     "cutBy",
     "goboBase",
     "hardShape",
-    "kind",
+    "lightType",
     "reach",
     "segments",
   ],
@@ -1978,7 +1978,7 @@ exports[`the kinds > the descriptor Penumbra keeps on each source 1`] = `
     "cutBy",
     "goboBase",
     "hardShape",
-    "kind",
+    "lightType",
     "reach",
     "segments",
   ],
@@ -1986,14 +1986,14 @@ exports[`the kinds > the descriptor Penumbra keeps on each source 1`] = `
     "cutBy",
     "goboBase",
     "hardShape",
-    "kind",
+    "lightType",
     "reach",
     "segments",
   ],
 }
 `;
 
-exports[`the kinds > the expando names each light carries: on its placeable, its source and its source class 1`] = `
+exports[`the lightTypes > the expando names each light carries: on its placeable, its source and its source class 1`] = `
 {
   "directional": {
     "class": [],
@@ -2018,7 +2018,7 @@ exports[`the kinds > the expando names each light carries: on its placeable, its
 }
 `;
 
-exports[`the kinds > what the placeable expandos hold 1`] = `
+exports[`the lightTypes > what the placeable expandos hold 1`] = `
 {
   "directional": {
     "_penumbraDir": {
@@ -2082,7 +2082,7 @@ exports[`the kinds > what the placeable expandos hold 1`] = `
 }
 `;
 
-exports[`the kinds > what the source expandos hold 1`] = `
+exports[`the lightTypes > what the source expandos hold 1`] = `
 {
   "directional": {
     "finishesShapes": null,
@@ -2162,7 +2162,7 @@ exports[`the kinds > what the source expandos hold 1`] = `
 }
 `;
 
-exports[`the kinds > where each light points: a directional light's direction, a spotlight's beam 1`] = `
+exports[`the lightTypes > where each light points: a directional light's direction, a spotlight's beam 1`] = `
 {
   "directional": {
     "beam": null,

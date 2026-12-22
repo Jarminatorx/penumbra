@@ -4,7 +4,7 @@ import { FLAGS } from "../../core/flag-schema.js";
 import { MODULE_ID } from "../../core/ids.js";
 import { errorOnce } from "../../core/report.js";
 import { HEIGHT_EPS, spanCover } from "../../core/span-cover.js";
-import { kindInForce, sourceRadius } from "../../host/lights.js";
+import { typeInForce, sourceRadius } from "../../host/lights.js";
 import { describeLight } from "../../light/descriptor.js";
 import { goboTint } from "../../light/gobo.js";
 import { areaWalls, lightWalls, polySig, segInBox } from "./areas.js";
@@ -42,7 +42,7 @@ export function rebuildSimple() {
   const tm = { areas: performance.now() - t0, lit: 0, plan: 0, near: 0 };
   for (const e of list) {
     try {
-      const cfg = e.kind === "token" ? sceneLook() : bounceFlags(e.doc);
+      const cfg = e.lightType === "token" ? sceneLook() : bounceFlags(e.doc);
       const strength = strengthCurve(num(cfg.strength, FLAGS.bounce.defaults.strength));
       const gain = brightnessGain(e.source);
       if (!(strength > 0 && gain > 0)) continue;
@@ -50,7 +50,7 @@ export function rebuildSimple() {
       const color = colorOf(e.doc).map((v, i) => v * tint[i]);
       let litC, circle = null, own = [0, 0, 0, 0], fade = [0, 0, 0, 0];
       let tk = performance.now();
-      if (e.kind === "directional") {
+      if (e.lightType === "directional") {
         // Kept while the light and walls stay the same, so a moving lamp doesn't replan it every frame.
         litC = litCells(simpleState.grid, directionalLit(e, { stale: wallsBusyFor() > 0 }) ?? []);
       } else {
@@ -62,7 +62,7 @@ export function rebuildSimple() {
         if (!(r > 0)) continue;
         circle = { x: d.x, y: d.y, r };
         // A lamp (not a spotlight: its pool isn't round it): its bright and dim zones, for the cap (0.53.4).
-        if (kindInForce(e.doc) !== "spot") own = [d.x, d.y, Number(d.bright) || 0, r];
+        if (typeInForce(e.doc) !== "spot") own = [d.x, d.y, Number(d.bright) || 0, r];
         else fade = [d.x, d.y, SIMPLE.spotEnd * r, SIMPLE.spotFadeFrom];
       }
       tm.lit += performance.now() - tk; tk = performance.now();
@@ -78,7 +78,7 @@ export function rebuildSimple() {
         if (!(lift > 0.003)) continue;
         // 0.53.6: a lamp's or spotlight's lift fades into its short-wall shadows faster than a directional light's
         // (the user: edges first, not the shadow's core).
-        entries.push({ key: `${e.key}|${areaIndex.get(p.area)}`, light: e.key, dim: cfg.dim !== false, near: e.kind === "directional" ? 1 : SIMPLE.edgeFirst, nearMap, spread: spreadOf(cfg), areaId: areaIndex.get(p.area) + 1, polys: p.polys, share: p.share, lift, tint: color,
+        entries.push({ key: `${e.key}|${areaIndex.get(p.area)}`, light: e.key, dim: cfg.dim !== false, near: e.lightType === "directional" ? 1 : SIMPLE.edgeFirst, nearMap, spread: spreadOf(cfg), areaId: areaIndex.get(p.area) + 1, polys: p.polys, share: p.share, lift, tint: color,
           own, cap: SIMPLE.relCap * gain,
           fade, area: p.area, squares: p.area.area / (g * g) });
       }
@@ -90,7 +90,7 @@ export function rebuildSimple() {
   for (const e of tinted) {
     try {
       let tk = performance.now();
-      if (e.kind === "directional") {
+      if (e.lightType === "directional") {
         const lit = directionalLit(e, { stale: wallsBusyFor() > 0 }) ?? [];
         const litC = litCells(simpleState.grid, lit);
         for (const p of planByCells({ grid: simpleState.grid, ids: simpleState.ids, areas, litC })) {

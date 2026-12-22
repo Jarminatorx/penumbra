@@ -7,9 +7,9 @@ import { running } from "./settings.js";
 /**
  * What an Ambient Light document is to Penumbra: "directional" (flags.penumbra.directional),
  * "spot" / "target" (flags.penumbra.spot, or the standalone module's), or "point".
- * A null flag means "not that kind" and wins over the standalone module's flag.
+ * A null flag means "not that type" and wins over the standalone module's flag.
  */
-export function lightKind(doc) {
+export function lightType(doc) {
   if (!doc?.flags) return "point";
   const dir = readFlag(doc, FLAGS.directional);
   if (dir && typeof dir === "object") return "directional";
@@ -24,10 +24,10 @@ export function lightKind(doc) {
  * with the feature off Foundry draws it as an ordinary light, and so do the effects. A spotlight's target stays a
  * target: no effect treats one as a light.
  */
-export function kindInForce(doc) {
-  const kind = lightKind(doc);
-  if (kind === "spot" || kind === "directional") return running.has(kind) ? kind : "point";
-  return kind;
+export function typeInForce(doc) {
+  const flagged = lightType(doc);
+  if (flagged === "spot" || flagged === "directional") return running.has(flagged) ? flagged : "point";
+  return flagged;
 }
 
 /** Foundry's scene-wide light: it has no placeable, no radius and no walls. */
@@ -68,7 +68,7 @@ export function dropLightSource(light) {
   try { light.lightSource = undefined; } catch (err) { console.error(`${MODULE_ID} | dropped source still set on its light`, err); }
 }
 
-/** Labels light names start with: core's ("Ambient Light") and Penumbra's kinds. */
+/** Labels light names start with: core's ("Ambient Light") and Penumbra's types. */
 export function lightLabels() {
   const L = k => game.i18n.localize(k);
   const core = globalThis.CONFIG?.AmbientLight?.documentClass?.metadata?.label;
@@ -110,13 +110,13 @@ export function pairedNumber(scene, labels, prefer = null) {
 }
 
 /**
- * A light's name after it becomes another kind: a default name ("Ambient
- * Light (5)", "Spotlight", empty) takes the new kind's label and keeps its
+ * A light's name after it becomes another type: a default name ("Ambient
+ * Light (5)", "Spotlight", empty) takes the new type's label and keeps its
  * number; a name the user chose is kept (null = leave as is).
  */
-export function renamedFor(doc, kind) {
+export function renamedFor(doc, toType) {
   const labels = lightLabels();
-  const label = labels[kind];
+  const label = labels[toType];
   if (!label) return null;
   const name = String(doc?.name ?? "").trim();
   const known = Object.values(labels);

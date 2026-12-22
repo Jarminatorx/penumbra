@@ -69,7 +69,7 @@ describe("shape finishing", () => {
     expect(seen).toStrictEqual([["a", source], ["b", source], ["b", source]]);
   });
   test("each run clears the hard shape a finisher kept last time", () => {
-    const source = { shape: null, penumbra: { kind: "point", hardShape: { points: [] }, cutBy: 3 } };
+    const source = { shape: null, penumbra: { lightType: "point", hardShape: { points: [] }, cutBy: 3 } };
     finishShapes(source);
     expect(source.penumbra).toMatchObject({ hardShape: null, cutBy: 0 });
   });

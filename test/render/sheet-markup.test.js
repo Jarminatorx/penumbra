@@ -1,5 +1,5 @@
 // The markup and field names of everything Penumbra builds on a sheet, pinned whole: the Ambient Light sheet for each
-// kind of light, the Token sheet's section, the Scene config's rows, the Gobo window's panel and the scene-control
+// type of light, the Token sheet's section, the Scene config's rows, the Gobo window's panel and the scene-control
 // tools. A file under __snapshots__/sheet-markup/ holds each; a move of a builder leaves them as they are.
 import { beforeAll, describe, expect, test } from "vitest";
 import { chromium } from "./browser.mjs";
@@ -16,8 +16,8 @@ beforeAll(async () => {
       const settings = await at("host/settings.js");
       const general = await at("host/general-settings.js");
       const soft = await at("effects/soft-shadows/index.js");
-      const spot = await at("light/kinds/spot/index.js");
-      const dir = await at("light/kinds/directional/index.js");
+      const spot = await at("light/types/spot/index.js");
+      const dir = await at("light/types/directional/index.js");
       const vol = await at("effects/volumes/index.js");
       const bnc = await at("effects/bounce/index.js");
       const follow = await at("light/follow.js");

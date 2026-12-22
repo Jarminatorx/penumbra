@@ -96,7 +96,7 @@ varying vec2 vWorld;
 varying float vDepth;
 
 uniform vec4 uClip;       // the scene px drawn: x0, y0, x1, y1
-uniform float uKind;      // 0 point, 1 spot, 2 directional
+uniform float uLightType;      // 0 point, 1 spot, 2 directional
 uniform vec2 uOrigin;     // light (px)
 uniform vec2 uAxis;       // spot: towards the target; directional: travel direction
 uniform float uLength;    // point: radius; spot: reach along the axis (px)
@@ -300,8 +300,8 @@ float streaks(float x, float along, float wrapN, float t) {
 // How strongly the air here is lit (0–1): falloff from a point light, the
 // beam column of a spotlight, flat for a directional light.
 float lightFall(vec2 d, float r) {
-  if (uKind < 0.5) return falloff(r / uDistance) * step(r, uLength);
-  if (uKind < 1.5) {
+  if (uLightType < 0.5) return falloff(r / uDistance) * step(r, uLength);
+  if (uLightType < 1.5) {
     if (uBeamOn > 0.5) return beamColumn(d);
     // No 3D cone (Penumbra's spot data missing): the beam's outline, softened.
     float along = dot(d, uAxis), across = dot(d, vec2(-uAxis.y, uAxis.x));
@@ -352,7 +352,7 @@ void main() {
 #if PART_SOFT
   float air = lightFall(d, r);
   // A spotlight's beam: rays and mist thinner towards its edges (CORE_EDGE), its body solid in the core (CORE_BODY).
-  bool beam = uKind > 0.5 && uKind < 1.5;
+  bool beam = uLightType > 0.5 && uLightType < 1.5;
   float fall = beam && air > 0.0 ? pow(air, CORE_EDGE) : air;
   // Its core: along the beam's axis and near its lamp.
   float coreW = 0.0;
@@ -364,10 +364,10 @@ void main() {
   float grade = beam ? mix(CORE_GRADE.x, CORE_GRADE.y, coreW) : 1.0;
   // Source glow: a soft hot spot at the light (spot: only in front of it, within the beam's angle).
   float glow = 0.0;
-  if (uGlow > 0.0 && uKind < 1.5) {
+  if (uGlow > 0.0 && uLightType < 1.5) {
     float gr = max(uBlur, 0.35 * uGrid);
     glow = uGlow * exp(-(r * r) / (gr * gr));
-    if (uKind > 0.5) {
+    if (uLightType > 0.5) {
       float along = dot(d, uAxis), across = dot(d, vec2(-uAxis.y, uAxis.x));
       glow *= 1.0 - smoothstep(0.5, 1.0, abs(atan(across, max(along, 1e-3))) / uSpread);
     }
@@ -378,11 +378,11 @@ void main() {
     float tR = uTime * uRays.w, tF = uTime * uMist.w;
     float rays = 0.0;
     if (uRays.x > 0.0 && fall > 0.0) {
-      if (uKind < 0.5) {
+      if (uLightType < 0.5) {
         // Point: 32 lanes around the light.
         float a = atan(d.y, d.x) / 6.2831853 + 0.5;
         rays = mix(0.25, streaks(a * 32.0, r / (uGrid * 2.0), 32.0, tR * 0.4), sharp);
-      } else if (uKind < 1.5) {
+      } else if (uLightType < 1.5) {
         // Spot: 12 lanes across the beam's angle.
         float along = dot(d, uAxis), across = dot(d, vec2(-uAxis.y, uAxis.x));
         float ang = atan(across, max(along, 1e-3));
@@ -427,7 +427,7 @@ void main() {
   // A spotlight's beam: its air takes the image where its light lands (gFloorK), so a single slide colours the whole
   // beam from the lamp on (0.50.14: read where the air itself was, the beam outside the pool's frame went dark).
   if (pnGoboOn > 0.0) {
-    vec2 gp = uKind > 0.5 && uKind < 1.5 && uBeamOn > 0.5 ? uOrigin + d / max(gFloorK, 0.02) : vWorld;
+    vec2 gp = uLightType > 0.5 && uLightType < 1.5 && uBeamOn > 0.5 ? uOrigin + d / max(gFloorK, 0.02) : vWorld;
     col *= pnGoboColour(pnGoboUv((gp - uGoboRect.xy) / uGoboRect.z));
   }
   if (uShadeOn > 0.5) {
@@ -463,7 +463,7 @@ export const FRAGMENT = fragmentSource({ part: "all", maxSamples: 16 });
 /** Uniform defaults (PIXI.Shader.from(VERTEX, FRAGMENT, defaultUniforms())). */
 export function defaultUniforms() {
   return {
-    uClip: new Float32Array([-1e9, -1e9, 1e9, 1e9]), uKind: 0, uOrigin: new Float32Array([0, 0]), uAxis: new Float32Array([1, 0]),
+    uClip: new Float32Array([-1e9, -1e9, 1e9, 1e9]), uLightType: 0, uOrigin: new Float32Array([0, 0]), uAxis: new Float32Array([1, 0]),
     uLength: 100, uSpread: 0.3, uBeamOn: 0, uBeamAxis: new Float32Array([0, 0, -1]), uBeamH: 1, uBeamCos: new Float32Array([0.95, 0.9]), uBeamDrop: 0, uBeamNorm: 1, uBlur: 50, uGlow: 0.5, uTintR: new Float32Array([1, 1, 1, 0]), uTintM: new Float32Array([1, 1, 1, 0]), uTintF: new Float32Array([1, 1, 1, 0]), uFanApex: new Float32Array([0, 0]), uFanDist: 0, uFalloff: 3, uDistance: 100, uColor: new Float32Array([1, 1, 1]),
     uRays: new Float32Array([1, 0.5, 1, 1]), uMotes: new Float32Array([0.8, 0.5, 1, 1]), uMist: new Float32Array([0.7, 0.5, 1, 1]),
     uGrid: 100, uTime: 0, uAlpha: 1, uPx: 1, uOctaves: 3, uSeed: 0, uSamples: 8, uMoteWide: 1,

@@ -2,7 +2,7 @@ import { MODULE_ID } from "../../core/ids.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { FALLOFF, normalizeVolume } from "../../core/volume-geometry.js";
 import { clearFlag, flagField, flagPrefix, writeFlag } from "../../host/flags.js";
-import { kindInForce } from "../../host/lights.js";
+import { typeInForce } from "../../host/lights.js";
 import { OWN_ONLY, defaultLook, hasLook, lookOnly, previewLook, rawVolume, sceneLookOf, scheduleSync, sheetOpened, storedVolume, usesDefaults, volumeOf } from "../../effects/volumes/index.js";
 import { kit } from "../panel.js";
 import { navEntry } from "../tab-nav.js";
@@ -15,13 +15,13 @@ const { row, slider } = kit.form;
 const colorField = (name, value) => kit.form.color(name, value, L("TintNone"));
 
 /** One particle kind's rows. */
-function elementRows(key, v, kind) {
+function elementRows(key, v, lightType) {
   const e = v[key];
   const f = k => field(`${key}.${k}`);
   const r = k => row(L(`Rows.${key}.${k}`), L(`RowHints.${key}.${k}`), slider(f(k), e[k], ...(SLIDERS[`${key}.${k}`] ?? SLIDERS[k])));
   const tint = row(L(`Rows.${key}.tint`), L("TintHint"), colorField(f("tint"), e.tint));
-  const fan = key === "rays" ? row(L("Rows.rays.fan"), kind === "directional" ? L("FanHint") : L("FanOnlyDirectional"),
-    slider(field("fan"), v.fan, 0, 30, 0.5), kind === "directional" ? "" : "pv-na") : "";
+  const fan = key === "rays" ? row(L("Rows.rays.fan"), lightType === "directional" ? L("FanHint") : L("FanOnlyDirectional"),
+    slider(field("fan"), v.fan, 0, 30, 0.5), lightType === "directional" ? "" : "pv-na") : "";
   return `<div class="pv-group pv-body" data-element="${key}">${r("brightness")}${tint}${r("density")}${r("scale")}${r("drift")}${fan}</div>`;
 }
 
@@ -31,16 +31,16 @@ const SLIDERS = { brightness: [0, 5, 0.05], density: [0, 3, 0.05], scale: [0.1, 
 /** The tab's content. */
 function buildTab(doc, group) {
   const v = volumeOf(doc);
-  const kind = kindInForce(doc);
+  const lightType = typeInForce(doc);
   const units = canvas.scene?.grid?.units || "";
   const section = document.createElement("section");
   section.className = "tab pv-tab";
   section.dataset.group = group;
   section.dataset.tab = TAB_ID;
   section.dataset.pvFor = doc.id ?? "";
-  section.dataset.pvKind = kind;
+  section.dataset.pvLightType = lightType;
   const falloffs = Object.keys(FALLOFF).map(k => `<option value="${k}" ${k === v.falloff ? "selected" : ""}>${L(`FalloffModes.${k}`)}</option>`).join("");
-  const directional = kind === "directional";
+  const directional = lightType === "directional";
   const na = directional ? "pv-na" : "";
   const falloffHint = directional ? L("FalloffDirectional") : L("FalloffHint");
   const defaults = usesDefaults(rawVolume(doc));
@@ -62,9 +62,9 @@ function buildTab(doc, group) {
       ${row(L("SourceBlur"), directional ? L("NoSource") : L("SourceBlurHint"), slider(field("sourceBlur"), v.sourceBlur, 0, 10, 0.05), na)}
       ${row(L("SourceGlow"), directional ? L("NoSource") : L("SourceGlowHint"), slider(field("sourceGlow"), v.sourceGlow, 0, 5, 0.05), na)}
     </div>
-    ${elementRows("rays", v, kind)}
-    ${elementRows("motes", v, kind)}
-    ${elementRows("mist", v, kind)}`;
+    ${elementRows("rays", v, lightType)}
+    ${elementRows("motes", v, lightType)}
+    ${elementRows("mist", v, lightType)}`;
   return section;
 }
 
@@ -222,8 +222,8 @@ function onRenderLightConfig(app, html) {
   const doc = app.document ?? app.object;
   const root = html instanceof HTMLElement ? html : html?.[0];
   if (!doc || !root) return;
-  const kind = kindInForce(doc);
-  if (kind === "target" || !game.user?.isGM) {
+  const lightType = typeInForce(doc);
+  if (lightType === "target" || !game.user?.isGM) {
     root.querySelectorAll(".pv-tab, [data-tab='volumes']").forEach(el => el.remove());
     return;
   }
@@ -232,8 +232,8 @@ function onRenderLightConfig(app, html) {
   const animNav = [...root.querySelectorAll(`[data-tab="animation"]`)].find(el => el !== animSection && !el.classList.contains("tab"));
 
   let section = root.querySelector(".pv-tab");
-  // A different light, or one that changed kind (rows differ per kind): rebuild.
-  if (section && (section.dataset.pvFor !== (doc.id ?? "") || section.dataset.pvKind !== kind)) { section.remove(); section = null; }
+  // A different light, or one that changed type (rows differ per type): rebuild.
+  if (section && (section.dataset.pvFor !== (doc.id ?? "") || section.dataset.pvLightType !== lightType)) { section.remove(); section = null; }
   if (!section) {
     section = buildTab(doc, group);
     wireTab(section, doc);

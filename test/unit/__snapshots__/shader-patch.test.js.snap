@@ -710,8 +710,8 @@ exports[`each patch on its own > spot > vUvs named but never declared 1`] = `nul
 exports[`each patch on its own > the GLSL blocks the tokens stand for 1`] = `
 {
   "«SPOT_GLSL»": "1143 chars, sha256 9d77aa2f23760e75",
-  "«goboGlsl(texture)»": "11884 chars, sha256 6a4d1924d0d30f78",
-  "«goboGlsl(texture2D)»": "11209 chars, sha256 7aa372deea0a1b26",
+  "«goboGlsl(texture)»": "11884 chars, sha256 78d3c917696125ed",
+  "«goboGlsl(texture2D)»": "11209 chars, sha256 73312d0ab8d049a2",
 }
 `;
 

@@ -39,9 +39,9 @@
  */
 
 import { projMap, applyProjection, isAnimated, PATTERN_SQUARES } from "../../projection.js";
-import { registerKind, isKindSource } from "../base.js";
+import { registerLightType, isTypeSource } from "../base.js";
 import { replaceShapePoints } from "../../polygon.js";
-import { kindState, descriptorOf, describeLight } from "../../descriptor.js";
+import { typeState, descriptorOf, describeLight } from "../../descriptor.js";
 import { maskService } from "../../mask-service.js";
 import { goboValues, directionalGoboFrame } from "../../gobo.js";
 import { parallelLitPolygon } from "../../../core/directional-geometry.js";
@@ -52,7 +52,7 @@ import { MODULE_ID } from "../../../core/ids.js";
 import { errorOnce } from "../../../core/report.js";
 import { spanCover } from "../../../core/span-cover.js";
 import { pxPerUnit } from "../../../host/canvas.js";
-import { lightKind, sourceRadius, numberedName, renamedFor, visualized, stashRadius, restoreRadius } from "../../../host/lights.js";
+import { lightType, sourceRadius, numberedName, renamedFor, visualized, stashRadius, restoreRadius } from "../../../host/lights.js";
 import { makeLogger } from "../../../host/log.js";
 import { quality } from "../../../host/quality.js";
 import { debugOn } from "../../../host/settings.js";
@@ -87,7 +87,7 @@ export function dirFlags(doc) {
   const f = readFlag(doc, FLAGS.directional);
   return f && typeof f === "object" ? { ...DEFAULTS, ...f } : null;
 }
-export const isDirectional = doc => lightKind(doc) === "directional";
+export const isDirectional = doc => lightType(doc) === "directional";
 
 const norm = a => ((a % 360) + 360) % 360;
 
@@ -234,7 +234,7 @@ const DIRECTIONAL_PATCHES = ["projection", "gobo"];
  * stretched over the whole scene.
  */
 function projectionValues(source) {
-  const dir = kindState(source.object, "directional"), doc = source.object?.document;
+  const dir = typeState(source.object, "directional"), doc = source.object?.document;
   if (!dir || !doc) return { pnProjOn: 0, pnGoboOn: 0 };
   const R = sourceRadius(source) || 1;
   const square = { x: source.data.x, y: source.data.y, r: R };
@@ -248,7 +248,7 @@ function projectionValues(source) {
 
 /** The parallel lit area in place of the swept shape, and what Soft Shadows reads of it. */
 function parallelShape(source) {
-  const dir = kindState(source.object, "directional");
+  const dir = typeState(source.object, "directional");
   if (source.shape && dir) {
     try {
       const t0 = performance.now();
@@ -286,9 +286,9 @@ function directionalSourceData(light, data) {
   };
 }
 
-const DIRECTIONAL_KIND = {
+const DIRECTIONAL_TYPE = {
   id: "directional",
-  isKind: doc => isDirectional(doc),
+  isType: doc => isDirectional(doc),
   patches: DIRECTIONAL_PATCHES,
   log: (...args) => log(...args),
   sizeUnit: "deg",
@@ -304,7 +304,7 @@ const DIRECTIONAL_KIND = {
    * covers the scene; the light lights the whole scene.
    */
   softSpec(source, base, cfg) {
-    const dir = kindState(source.object, "directional");
+    const dir = typeState(source.object, "directional");
     if (!dir) return {};
     const r = canvas.dimensions.sceneRect;
     const diag = Math.hypot(r.width, r.height);
@@ -400,7 +400,7 @@ function init() {
   Hooks.on("penumbraDebug", v => { debug = v; if (active) refreshAllMarks(); });
   const P = "foundry.canvas.placeables.AmbientLight.prototype";
 
-  registerKind(DIRECTIONAL_KIND);
+  registerLightType(DIRECTIONAL_TYPE);
 
   // Core's tooltip shows a light's elevation; a directional light's is meaningless: its altitude instead.
   wrapPath(`${P}._getTooltipText`, function (wrapped, ...args) {
@@ -479,7 +479,7 @@ const altitudeText = doc => `${Math.round(altitudeOf(doc))}°`;
 function markLight(light) {
   try {
     const doc = light.document;
-    const rotation = kindState(light, "directional")?.rotation ?? currentRotation(doc);
+    const rotation = typeState(light, "directional")?.rotation ?? currentRotation(doc);
     const g = (canvas.dimensions?.size ?? 100);
     // The whole arrow and altitude arc grab the light, not just its centre dot.
     peelLight(light, (m, cx, cy) => {
@@ -523,7 +523,7 @@ function moveLights(lights, force) {
   const { orbitStep: step, orbitMs: interval } = quality();
   let n = 0;
   for (const light of lights) {
-    const prev = orbit.last.get(light.id) ?? { rotation: kindState(light, "directional")?.rotation ?? 0, at: -Infinity };
+    const prev = orbit.last.get(light.id) ?? { rotation: typeState(light, "directional")?.rotation ?? 0, at: -Infinity };
     if (!force && now - prev.at < interval) continue;
     const rotation = currentRotation(light.document);
     const delta = Math.abs(((rotation - prev.rotation + 540) % 360) - 180);
@@ -553,7 +553,7 @@ function installHooks() {
       // Flags-only updates (altitude, orbit, conversion) don't re-initialize the light.
       if (touched) rebuildLight(light);
       if (isDirectional(doc)) markLight(light);
-      else if (touched && lightKind(doc) === "point") unpeelLight(light);
+      else if (touched && lightType(doc) === "point") unpeelLight(light);
       orbit.last.delete(doc.id);
     }
     syncOrbit();
@@ -653,7 +653,7 @@ export async function createDirectional(options = {}) {
 /** Turn an ordinary Ambient Light into a directional light (keeps its rotation, colour, animation). */
 export async function makeDirectional(lightDoc, options = {}) {
   const doc = lightDoc?.document ?? lightDoc;
-  if (!game.user.isGM || !doc || lightKind(doc) !== "point") return null;
+  if (!game.user.isGM || !doc || lightType(doc) !== "point") return null;
   const name = renamedFor(doc, "directional");
   // Was it a directional light before? Its altitude and orbit come back (flags.penumbra.directionalKept).
   const kept = readFlag(doc, FLAGS.directionalKept) ?? null;
@@ -693,9 +693,9 @@ function diagnose(light) {
   const src = light.lightSource;
   const out = {
     light: light.id, flags: dirFlags(light.document), rotation: light.document.rotation,
-    current: kindState(light, "directional"),
+    current: typeState(light, "directional"),
     sourceClass: src?.constructor?.name ?? "none",
-    isDirectionalSource: isKindSource(src, DIRECTIONAL_KIND),
+    isDirectionalSource: isTypeSource(src, DIRECTIONAL_TYPE),
     source: src ? { x: Math.round(src.data?.x), y: Math.round(src.data?.y), radius: Math.round(src.radius ?? 0), shapePoints: (src.shape?.points?.length ?? 0) / 2, segments: describeLight(src).segments?.length ?? null } : null,
     orbitTicker: orbit.frames.running
   };

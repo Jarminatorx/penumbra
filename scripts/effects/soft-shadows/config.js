@@ -1,7 +1,7 @@
 import { MODULE_ID } from "../../core/ids.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { readFlag } from "../../host/flags.js";
-import { kindInForce, sourceRadius } from "../../host/lights.js";
+import { typeInForce, sourceRadius } from "../../host/lights.js";
 import { later } from "../../host/schedule.js";
 import { describeLight } from "../../light/descriptor.js";
 import { scalesFor } from "../../light/motion.js";
@@ -84,7 +84,7 @@ export const storedFlags = doc => readFlag(doc, FLAGS.shadows) ?? null;
 
 /** True for lights whose bulb size is an angle (directional): the class says so, or the document is one. */
 export function angularSize(source) {
-  return describeLight(source).sizeUnit === "deg" || kindInForce(lightDocument(source)) === "directional";
+  return describeLight(source).sizeUnit === "deg" || typeInForce(lightDocument(source)) === "directional";
 }
 
 /** A point light's bulb radius (grid units) from its flags: its diameter halved, an older radius, or the world's. */

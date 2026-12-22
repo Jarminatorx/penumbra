@@ -69,7 +69,7 @@ const frame = volumeFrame("spot", { x: L.x, y: L.y, target: { x: L.tx, y: L.ty }
 const v = normalizeVolume({ enabled: true, sourceGlow: 0, rays: { brightness: 0 }, motes: { brightness: 0 }, mist: { brightness: 2, density: 1 } });
 const base = {
   ...Object.fromEntries(Object.entries(defaultUniforms()).filter(([, val]) => typeof val === "number" || val instanceof Float32Array).map(([k, val]) => [k, typeof val === "number" ? val : [...val]])),
-  uKind: 1, uOrigin: frame.origin, uAxis: frame.axis, uLength: frame.length, uSpread: frame.spread,
+  uLightType: 1, uOrigin: frame.origin, uAxis: frame.axis, uLength: frame.length, uSpread: frame.spread,
   uBeamOn: 1, uBeamAxis: frame.beam.axis, uBeamH: frame.beam.h, uBeamCos: [Math.cos(frame.beam.inner), Math.cos(frame.beam.outer)], uBeamDrop: 0,
   uBeamNorm: beamNorm(frame.beam), uBlur: 0, uGlow: 0, uFalloff: FALLOFF[v.falloff], uDistance: falloffDistance(v, frame, 20),
   uColor: [1, 1, 1], uRays: [0, 0.5, 1, 0], uMotes: [0, 0.5, 1, 0], uMist: [2, 1, 1, 0], uGrid: 100, uTime: 3, uAlpha: 1, uPx: 1, uOctaves: 2, uSamples: 16, uSeed: 0.4, pnGoboOn: 0

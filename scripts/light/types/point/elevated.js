@@ -20,7 +20,7 @@
  */
 import { MODULE_ID } from "../../../core/ids.js";
 import { pxPerUnit } from "../../../host/canvas.js";
-import { lightKind } from "../../../host/lights.js";
+import { lightType } from "../../../host/lights.js";
 import { defineFeature } from "../../../host/feature.js";
 import { floorElevation } from "../../../host/heights.js";
 
@@ -36,7 +36,7 @@ export function floorRadii({ dim = 0, bright = 0 }, h) {
 
 /** The data rewrite (exported for tests): `data` radii are in pixels, elevations in grid units. */
 export function elevatedData(doc, data, floor = floorElevation(doc)) {
-  if (!doc || !data || doc.config?.negative || lightKind(doc) !== "point") return data;
+  if (!doc || !data || doc.config?.negative || lightType(doc) !== "point") return data;
   const elev = Number(doc.elevation) || 0;
   // Below the floor too (walls run down forever): the floor gets what reaches up to it.
   const h = Math.abs(elev - floor) * pxPerUnit();

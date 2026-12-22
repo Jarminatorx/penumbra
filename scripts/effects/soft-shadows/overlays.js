@@ -3,7 +3,7 @@ import { errorOnce } from "../../core/report.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { readFlag } from "../../host/flags.js";
 import { nextFrame } from "../../host/schedule.js";
-import { kindInForce, emits, sourceRadius, visualized } from "../../host/lights.js";
+import { typeInForce, emits, sourceRadius, visualized } from "../../host/lights.js";
 import { setting, lightConfig } from "./config.js";
 import { KEY, active, debug } from "./state.js";
 
@@ -28,15 +28,15 @@ const DIRECTIONAL_RING_SQUARES = 10;
 function bulbRadiusOf(light) {
   const doc = light?.document;
   if (!active || !doc) return 0;
-  const kind = kindInForce(doc);
-  if (kind === "target") return 0;
+  const lightType = typeInForce(doc);
+  if (lightType === "target") return 0;
   // A light that's off may have no source: its settings are read from the document all the same.
   const source = light.lightSource ?? { object: light, data: { bright: doc.config?.bright, dim: doc.config?.dim } };
   const cfg = lightConfig(source);
   if (!cfg.on || !(cfg.size > 0)) return 0;
   const d = canvas.dimensions;
-  if (kind === "directional") return DIRECTIONAL_RING_SQUARES * d.size * Math.tan(Math.min(cfg.size, 80) * Math.PI / 180);
-  if (kind === "spot") return cfg.size * d.size;
+  if (lightType === "directional") return DIRECTIONAL_RING_SQUARES * d.size * Math.tan(Math.min(cfg.size, 80) * Math.PI / 180);
+  if (lightType === "spot") return cfg.size * d.size;
   const radius = source.radius || Math.max(Number(doc.config?.bright) || 0, Number(doc.config?.dim) || 0) * (d.size / (d.distance || 1));
   return radius > 0 ? Math.min(cfg.size * d.size, 0.95 * radius) : cfg.size * d.size;
 }
@@ -116,7 +116,7 @@ export function spotOutlines(layer) {
   const out = [];
   for (const lamp of layer?.placeables ?? []) {
     const doc = lamp.document;
-    if (!doc || kindInForce(doc) !== "spot") continue;
+    if (!doc || typeInForce(doc) !== "spot") continue;
     const targetId = readFlag(doc, FLAGS.spot, { legacy: false })?.targetId;
     const target = targetId ? layer.get?.(targetId) ?? (layer.placeables ?? []).find(l => l.document?.id === targetId) : null;
     const copy = previewOf.get(doc.id);
@@ -214,7 +214,7 @@ function drawViz() {
     const id = source?.object?.document?.id;
     if (!id || !visualized.has(id) || source.object?.isPreview) continue;
     const st = source[KEY];
-    const kind = kindInForce(source.object.document);
+    const lightType = typeInForce(source.object.document);
     if (!st?.on) {
       const note = foundry.canvas?.containers?.PreciseText ?? PIXI.Text;
       const doc = source.object.document;
@@ -225,7 +225,7 @@ function drawViz() {
       root.addChild(t);
       continue;
     }
-    if (kind === "point") g.lineStyle(w * 0.5, 0xffffff, 0.35).drawCircle(source.data.x, source.data.y, sourceRadius(source));
+    if (lightType === "point") g.lineStyle(w * 0.5, 0xffffff, 0.35).drawCircle(source.data.x, source.data.y, sourceRadius(source));
     if (st.hardShape?.points?.length) g.lineStyle(w, 0xff8800, 0.95).drawPolygon(st.hardShape.points);
     if (st.detectShape && st.detectShape !== st.hardShape && st.detectShape.points?.length) g.lineStyle(w * 0.6, 0x40ff80, 0.9).drawPolygon(st.detectShape.points);
     const spec = st.spec;

@@ -25,10 +25,10 @@
  */
 
 import { VERTEX, MAX_WALLS, fragmentSource, defaultUniforms } from "./shader.js";
-import { ELEMENTS, FALLOFF, KIND, normalizeVolume, isVisible, volumeFrame, intersectRect, sceneAlpha, falloffDistance, beamNorm, tintRGB, fanApex, beamSamples, motesWide, beamWalls } from "../../core/volume-geometry.js";
+import { ELEMENTS, FALLOFF, LIGHT_TYPE, normalizeVolume, isVisible, volumeFrame, intersectRect, sceneAlpha, falloffDistance, beamNorm, tintRGB, fanApex, beamSamples, motesWide, beamWalls } from "../../core/volume-geometry.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { airColor } from "../../core/light-color.js";
-import { aimOf, borrowKindStates, describeLight } from "../../light/descriptor.js";
+import { aimOf, borrowTypeStates, describeLight } from "../../light/descriptor.js";
 import { maskService } from "../../light/mask-service.js";
 import { defineFeature } from "../../host/feature.js";
 import { flagChanged, flagField, readFlag } from "../../host/flags.js";
@@ -36,7 +36,7 @@ import { MODULE_ID } from "../../core/ids.js";
 import { errorOnce } from "../../core/report.js";
 import { filterLevel, luminosityOf } from "../../host/brightness.js";
 import { pxPerUnit, viewTransform } from "../../host/canvas.js";
-import { kindInForce, emits, sourceRadius } from "../../host/lights.js";
+import { typeInForce, emits, sourceRadius } from "../../host/lights.js";
 import { quality, qualityLevel } from "../../host/quality.js";
 import { previewedSetting } from "../../host/settings.js";
 import { dropTarget, keepAfter, sizedTarget } from "../../host/gpu.js";
@@ -58,7 +58,7 @@ let debug = false;
 const log = (...parts) => { if (debug) console.log(`${MODULE_ID} | volumes | ${parts.join(" ")}`); };
 
 /* -------------------------------------------- */
-/*  Flags and light kinds                       */
+/*  Flags and light types                       */
 /* -------------------------------------------- */
 
 /** Unsaved values from an open light sheet's Volumetrics tab, by light id (this client). */
@@ -251,19 +251,19 @@ function setUniforms(e, values) {
  * Whether a light's shadow mask shades its air. A spotlight's air is a beam above the floor, cut by its own walls
  * (spotWalls); a dragged preview's mask sits where the saved light is.
  */
-const shadedByMask = (light, kind) => kind !== "spot" && !light._pvProxy && !!light.lightSource && maskService().maskOf(light.lightSource) !== null;
+const shadedByMask = (light, lightType) => lightType !== "spot" && !light._pvProxy && !!light.lightSource && maskService().maskOf(light.lightSource) !== null;
 
 /** The polygon the air is clipped to: the hard shape, or where the mask shades the air, all the light can reach. */
-function airClip(light, kind) {
+function airClip(light, lightType) {
   const src = light.lightSource;
-  if (!shadedByMask(light, kind)) return describeLight(src).hardShape?.points;
-  if (kind !== "directional") return src.shape?.points;
+  if (!shadedByMask(light, lightType)) return describeLight(src).hardShape?.points;
+  if (lightType !== "directional") return src.shape?.points;
   const [x, y, w, h] = visibleRect();
   return [x, y, x + w, y, x + w, y + h, x, y + h];
 }
 
 /** The width of the fade Foundry gives the edge this air is clipped to (px); 0 where something else shapes the air's edge. */
-const airEdge = (light, kind, shaded) => (shaded || kind === "spot" || light._pvProxy || !light.lightSource ? 0 : softEdge(light.lightSource));
+const airEdge = (light, lightType, shaded) => (shaded || lightType === "spot" || light._pvProxy || !light.lightSource ? 0 : softEdge(light.lightSource));
 
 /** What the air is drawn on: its rect, or its polygon with a fade `edge` px wide inside it. */
 function shapeGeometry(geometry, [x, y, w, h], polygon, edge) {
@@ -291,24 +291,24 @@ function shadeUniforms(e) {
 }
 
 /** The data volumeFrame needs for one light placeable (or proxy), or null (nothing to draw). */
-function lightData(light, kind) {
+function lightData(light, lightType) {
   const src = light.lightSource;
   const doc = light.document;
   // A proxy may borrow a source core has switched off during the drag: its last shape is still good.
   if (!src || (!light._pvProxy && !emits(src)) || doc.hidden || doc.config?.negative) return null;
-  let shape = airClip(light, kind);
+  let shape = airClip(light, lightType);
   if (!shape || shape.length < 6) return null;
   const shift = light._pvShift;   // a proxy: the saved light's shape, moved to where the preview is
   const d = canvas.dimensions;
   const sr = d.sceneRect;
-  if (kind === "directional") {
+  if (lightType === "directional") {
     // Penumbra keeps the direction it last built the shape for (orbiting lights included).
     const direction = aimOf(light).direction;
     if (!direction) return null;
     const rotation = direction.rotation;
     return { rotation, sceneRect: [sr.x, sr.y, sr.width, sr.height], shape, icon: [Number(doc.x) || 0, Number(doc.y) || 0] };
   }
-  if (kind === "spot") {
+  if (lightType === "spot") {
     const aim = aimOf(light).beam;
     const t = aim?.target;
     if (!t) return null;
@@ -398,7 +398,7 @@ function proxyFor(id, preview, original) {
     document: pd, lightSource: original.lightSource,
     _pvShift: { dx: (Number(pd.x) || 0) - (Number(od.x) || 0), dy: (Number(pd.y) || 0) - (Number(od.y) || 0) }
   });
-  borrowKindStates(p, [preview, original]);
+  borrowTypeStates(p, [preview, original]);
   return p;
 }
 
@@ -429,18 +429,18 @@ function candidates() {
  * light is dialled down. A light dimmed below Brightness 0.5 dims its air as it dims its gobo (filterLevel); from 0.5
  * up the air keeps its own Brightness alone.
  */
-function airStrength(vol, source, frameKind) {
-  return vol.brightness * filterLevel(luminosityOf(source)) * (frameKind === KIND.directional ? 0.6 : 1);
+function airStrength(vol, source, frameType) {
+  return vol.brightness * filterLevel(luminosityOf(source)) * (frameType === LIGHT_TYPE.directional ? 0.6 : 1);
 }
 
 /** Everything that changes a light's volume, as one string (compared each frame). */
-function changeKey(light, kind, vol) {
+function changeKey(light, lightType, vol) {
   const doc = light.document, src = light.lightSource;
   const aim = aimOf(light);
-  const beam = kind === "spot" ? aim.beam : null;
+  const beam = lightType === "spot" ? aim.beam : null;
   const t = beam?.target ?? null;
   return [
-    kind, doc.x, doc.y, doc.rotation, doc.hidden, doc.config?.color, doc.config?.alpha, doc.config?.negative,
+    lightType, doc.x, doc.y, doc.rotation, doc.hidden, doc.config?.color, doc.config?.alpha, doc.config?.negative,
     src?.radius, src?.x, src?.y, src?.active, src?.data?.disabled, luminosityOf(src),
     t ? `${t.x},${t.y}` : "", aim.direction?.rotation ?? "",
     beam ? `${beam.inner},${beam.outer},${beam.frameHeight},${beam.dropoff}` : "",
@@ -465,13 +465,13 @@ function fanUniforms(frame, vol) {
 const INVISIBLE = 0.01;
 
 /** (Re)build one light's quad, mask and uniforms. Returns false if there's nothing to draw. */
-function build(e, light, kind, vol, edge) {
+function build(e, light, lightType, vol, edge) {
   const doc = light.document;
   e.doc = doc;
   let frame = null;
   try {
-    const data = lightData(light, kind);
-    frame = data ? volumeFrame(kind, data) : null;
+    const data = lightData(light, lightType);
+    frame = data ? volumeFrame(lightType, data) : null;
   } catch (err) {
     errorOnce(`volumes.build-${doc.id}`, `light ${doc.id}: its volume couldn't be built; it draws none`, err);
   }
@@ -498,7 +498,7 @@ function build(e, light, kind, vol, edge) {
   setUniforms(e, {
     uClip: new Float32Array([x, y, x + w, y + h]),
     uMoteWide: motesWide(grid, vol.motes.density, vol.motes.scale) ? 1 : 0,
-    uKind: frame.kind,
+    uLightType: frame.lightType,
     uOrigin: new Float32Array(frame.origin),
     uAxis: new Float32Array(frame.axis),
     uLength: Math.max(1, frame.length),
@@ -510,8 +510,8 @@ function build(e, light, kind, vol, edge) {
     uBeamDrop: frame.beam?.dropoff ?? 0,
     uBeamNorm: frame.beam ? beamNorm(frame.beam) : 1,
     // No source to blur or glow for a directional light.
-    uBlur: frame.kind === KIND.directional ? 0 : vol.sourceBlur * grid,
-    uGlow: frame.kind === KIND.directional || vol.sourceGlow * vol.brightness < INVISIBLE ? 0 : vol.sourceGlow,
+    uBlur: frame.lightType === LIGHT_TYPE.directional ? 0 : vol.sourceBlur * grid,
+    uGlow: frame.lightType === LIGHT_TYPE.directional || vol.sourceGlow * vol.brightness < INVISIBLE ? 0 : vol.sourceGlow,
     uTintR: tintVec(vol.rays.tint), uTintM: tintVec(vol.motes.tint), uTintF: tintVec(vol.mist.tint),
     ...fanUniforms(frame, vol),
     uFalloff: FALLOFF[vol.falloff],
@@ -523,15 +523,15 @@ function build(e, light, kind, vol, edge) {
   });
   // Walls in a spotlight's beam (0.50.13): the air the lamp can't reach behind them stays dark.
   let walls = null;
-  try { walls = frame.kind === KIND.spot ? spotWalls(light, frame) : null; }
+  try { walls = frame.lightType === LIGHT_TYPE.spot ? spotWalls(light, frame) : null; }
   catch (err) { errorOnce(`volumes.walls-${idOf(light)}`, `light ${idOf(light)}: the walls in its beam couldn't be read; its volume ignores them`, err); }
   setUniforms(e, { uWallSeg: walls?.seg ?? new Float32Array(4 * MAX_WALLS), uWallZ: walls?.z ?? new Float32Array(2 * MAX_WALLS), uWallCount: walls?.count ?? 0 });
   e.walls = walls?.count ?? 0;
   // For diagnose(): the walls fed, nearest first, as [edge id, bottom, top] in the beam's height units (0 the lamp, -1 the floor).
   e.wallZ = walls ? Array.from({ length: walls.count }, (_, i) => [walls.ids?.[i] ?? i, +walls.z[2 * i].toFixed(3), +walls.z[2 * i + 1].toFixed(3)]) : [];
-  e.intensity = airStrength(vol, light.lightSource, frame.kind);
+  e.intensity = airStrength(vol, light.lightSource, frame.lightType);
   state.rebuilds.set(idOf(light), (state.rebuilds.get(idOf(light)) ?? 0) + 1);
-  log(`light=${idOf(light)}${light._pvProxy ? "(proxy)" : light.isPreview ? "(preview)" : ""} kind=${kind} rect=${[x, y, w, h].map(Math.round).join(",")} mask=${frame.mask.length / 2}`);
+  log(`light=${idOf(light)}${light._pvProxy ? "(proxy)" : light.isPreview ? "(preview)" : ""} lightType=${lightType} rect=${[x, y, w, h].map(Math.round).join(",")} mask=${frame.mask.length / 2}`);
   return true;
 }
 
@@ -546,17 +546,17 @@ function sync() {
   const seen = new Set();
   for (const [id, light] of candidates()) {
     const doc = light.document;
-    const kind = kindInForce(doc);
-    if (kind === "target") continue; // target markers never get a volume
+    const lightType = typeInForce(doc);
+    if (lightType === "target") continue; // target markers never get a volume
     let vol;
     try { vol = volumeOf(doc); }
     catch (err) { errorOnce(`volumes.settings-${id}`, `light ${id}: its volume settings can't be read; it draws no volume`, err); continue; }
     if (!isVisible(vol)) continue;
     const src = light.lightSource;
     const points = src ? describeLight(src).hardShape?.points ?? null : null;
-    const key = changeKey(light, kind, vol);
-    const shaded = shadedByMask(light, kind);
-    const edge = airEdge(light, kind, shaded);
+    const key = changeKey(light, lightType, vol);
+    const shaded = shadedByMask(light, lightType);
+    const edge = airEdge(light, lightType, shaded);
     let e = state.entries.get(id);
     if (e && !all && e.obj === light && e.points === points && e.pointCount === points?.length && e.key === key && e.shaded === shaded && e.edge === edge) {
       seen.add(id);
@@ -564,7 +564,7 @@ function sync() {
     }
     const fresh = !e;
     e ??= makeEntry();
-    if (!build(e, light, kind, vol, edge)) {
+    if (!build(e, light, lightType, vol, edge)) {
       if (fresh) destroyEntry(e);
       continue;
     }
@@ -1183,7 +1183,7 @@ function lightReport(id, objs, chosen) {
   const e = state.entries.get(id);
   const u = e?.mesh?.shader?.uniforms;
   return {
-    id, name: chosen?.document?.name ?? objs[0]?.document?.name, kind: kindInForce((chosen ?? objs[0])?.document),
+    id, name: chosen?.document?.name ?? objs[0]?.document?.name, lightType: typeInForce((chosen ?? objs[0])?.document),
     from: !chosen ? "nothing" : chosen._pvProxy ? "proxy" : (chosen.isPreview || chosen._original) ? "preview" : "saved",
     objects: objs.map(desc),
     drawn: !!e, origin: u ? [...u.uOrigin].map(Math.round) : null,

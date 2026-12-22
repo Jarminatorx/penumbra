@@ -55,7 +55,7 @@ import { flagChanged, flagData, flagField, ownFlags, readFlag } from "../../../h
 import { MODULE_ID } from "../../../core/ids.js";
 import { errorOnce } from "../../../core/report.js";
 import { pxPerUnit } from "../../../host/canvas.js";
-import { lightKind, sourceRadius, pairedNumber, renamedFor, visualized, stashRadius, restoreRadius } from "../../../host/lights.js";
+import { lightType, sourceRadius, pairedNumber, renamedFor, visualized, stashRadius, restoreRadius } from "../../../host/lights.js";
 import { makeLogger } from "../../../host/log.js";
 import { quality } from "../../../host/quality.js";
 import { debugOn } from "../../../host/settings.js";
@@ -68,9 +68,9 @@ import { registerPatch, patchReport, layerReport } from "../../../host/shader-pa
 import { onLightEvent, rebuildLight } from "../../../host/light-events.js";
 import { onTearDown } from "../../../host/lifetime.js";
 import { everyFrame, nextFrame } from "../../../host/schedule.js";
-import { registerKind, sourceClassOf, isKindSource } from "../base.js";
+import { registerLightType, sourceClassOf, isTypeSource } from "../base.js";
 import { replaceShapePoints } from "../../polygon.js";
-import { kindState, descriptorOf } from "../../descriptor.js";
+import { typeState, descriptorOf } from "../../descriptor.js";
 
 const FEATURE = "spot";
 const S = k => `${FEATURE}.${k}`;
@@ -260,7 +260,7 @@ function layerShaders(src) {
 }
 
 function spotUniformValues(src) {
-  const spot = kindState(src.object, "spot");
+  const spot = typeState(src.object, "spot");
   const g = spot?.geom;
   const r = sourceRadius(src) || 1;
   if (!g) return { spotEnabled: 0, pnProjOn: 0, pnGoboOn: 0 };
@@ -342,7 +342,7 @@ function clippedToPool(source, flat, geom) {
 
 /** Clip the swept shape to the pool. */
 function clipToPool(source) {
-  const spot = kindState(source.object, "spot");
+  const spot = typeState(source.object, "spot");
   if (!source.shape || !spot?.geom) return;
   try {
     const t0 = performance.now();
@@ -386,9 +386,9 @@ function spotSourceData(light, data) {
   };
 }
 
-const SPOT_KIND = {
+const SPOT_TYPE = {
   id: "spot",
-  isKind: doc => isSource(doc),
+  isType: doc => isSource(doc),
   patches: SPOT_PATCHES,
   log: (...args) => log(...args),
   sizeUnit: "px",
@@ -406,13 +406,13 @@ const SPOT_KIND = {
 
   /** The pool lies on the target's floor. */
   floor(source) {
-    const target = kindState(source.object, "spot")?.target;
+    const target = typeState(source.object, "spot")?.target;
     return source.object?.document && target ? Number(target.elevation) || 0 : null;
   },
 
   /** Soft Shadows: lit area and detection stop at the pool too. */
   clipShape(source, flat) {
-    const g = kindState(source.object, "spot")?.geom;
+    const g = typeState(source.object, "spot")?.geom;
     return g ? clippedToPool(source, flat, g) : flat;
   },
 
@@ -423,8 +423,8 @@ const SPOT_KIND = {
    * its texels go where the light is.
    */
   softSpec(source, base) {
-    const doc = source.object?.document, spot = kindState(source.object, "spot");
-    const floor = SPOT_KIND.floor(source);
+    const doc = source.object?.document, spot = typeState(source.object, "spot");
+    const floor = SPOT_TYPE.floor(source);
     if (floor === null) return {};
     const z = Number(doc.elevation) || 0;
     const out = { heights: { ...base.heights, z: z > floor ? z : null, floor, elev: z, on: z > floor } };
@@ -491,7 +491,7 @@ function init() {
   debug = debugOn();
   Hooks.on("penumbraDebug", v => { debug = v; });
 
-  registerKind(SPOT_KIND);
+  registerLightType(SPOT_TYPE);
 
   installHooks();
   active = true;
@@ -672,7 +672,7 @@ function installHooks() {
       rebuildLight(doc.object);
       // A light that became (or stopped being) a spotlight part: redraw its controls.
       if (isSpotPart(doc)) peelAmbientLight(doc.object);
-      else if (lightKind(doc) === "point") unpeelLight(doc.object);
+      else if (lightType(doc) === "point") unpeelLight(doc.object);
       doc.object.renderFlags.set({ refresh: true });
     }
     scheduleOverlay();
@@ -884,7 +884,7 @@ async function createSpotlight(options = {}) {
  */
 export async function makeSpotlight(lightDoc, options = {}) {
   const doc = lightDoc?.document ?? lightDoc;
-  if (!game.user.isGM || !doc || lightKind(doc) !== "point") return null;
+  if (!game.user.isGM || !doc || lightType(doc) !== "point") return null;
   const scene = doc.parent;
   const g = canvas.dimensions?.size ?? 100;
   const unit = Number(scene?.grid?.distance) || 5;
@@ -916,7 +916,7 @@ export async function makeSpotlight(lightDoc, options = {}) {
 }
 
 /*
- * A spotlight turned into another kind keeps what it was in
+ * A spotlight turned into another type keeps what it was in
  * flags.penumbra.spotKept: { beam, target: { dx, dy, elevation, follow } }
  * (the target's place relative to the light), so turning it back into a
  * spotlight restores its beam and puts its target back.
@@ -998,7 +998,7 @@ function drawOverlay() {
   const sources = [...(layer.placeables ?? []), ...(layer.preview?.children ?? [])].filter(l => isSource(l.document) && visualized.has(l.document.id));
   for (const light of sources) {
     const doc = light.document;
-    const spot = kindState(light, "spot") ?? computeSpot(doc);
+    const spot = typeState(light, "spot") ?? computeSpot(doc);
     const a = { x: doc.x, y: doc.y };
     const alpha = light.isPreview ? 0.6 : 1;
 
@@ -1064,9 +1064,9 @@ function diagnose(light) {
   const out = {
     light: light.id,
     sourceClass: src?.constructor?.name ?? "none",
-    isSpotSource: isKindSource(src, SPOT_KIND),
+    isSpotSource: isTypeSource(src, SPOT_TYPE),
     shader: src ? shaderState(src) : "none",
-    pool: kindState(light, "spot")?.geom ? "yes" : (kindState(light, "spot")?.reason ?? "unknown"),
+    pool: typeState(light, "spot")?.geom ? "yes" : (typeState(light, "spot")?.reason ?? "unknown"),
     failures: patchReport().failures.spot ?? {},
     layers: {}
   };
@@ -1085,7 +1085,7 @@ function diagnose(light) {
   });
   out.display.controlsProps = light.controls ? Object.keys(light.controls).filter(k => !k.startsWith("_") && typeof light.controls[k] === "object").slice(0, 30) : [];
   try {
-    out.layerTable = Object.fromEntries(Object.entries(sourceClassOf(SPOT_KIND)._layers ?? {})
+    out.layerTable = Object.fromEntries(Object.entries(sourceClassOf(SPOT_TYPE)._layers ?? {})
       .map(([k, v]) => [k, v?.defaultShader?.name ?? typeof v?.defaultShader]));
   } catch (err) { out.layerTable = String(err); }
   out.layers = !src ? {} : layerReport(src, shader => {
@@ -1109,7 +1109,7 @@ function ready() {
     /** Beam config of a source light (placeable or document). */
     getBeam: light => beamConfig(light?.document ?? light),
     /** Pool geometry (px) of a source light placeable, as last computed on this client. */
-    getSpot: light => kindState(light, "spot"),
+    getSpot: light => typeState(light, "spot"),
     /** Point a source at another target light. */
     setTarget: (source, target) => {
       const doc = source?.document ?? source;

@@ -2,7 +2,7 @@
 import { createRequire } from "node:module";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { modulesWith, wallProfileStub } from "./wall-profile-stub.js";
-import { describeLight, kindState, setKindState } from "../../scripts/light/descriptor.js";
+import { describeLight, typeState, setTypeState } from "../../scripts/light/descriptor.js";
 import { running } from "../../scripts/host/settings.js";
 import { maskService, provideMaskService } from "../../scripts/light/mask-service.js";
 import { feature as shapeFinish } from "../../scripts/light/shape-finish.js";
@@ -11,7 +11,7 @@ import { host } from "../../scripts/host/index.js";
 
 const require = createRequire(import.meta.url);
 
-const KINDS = ["point", "elevated", "spot", "directional"];
+const LIGHT_TYPES = ["point", "elevated", "spot", "directional"];
 const EXPANDOS = [
   "_penumbraSpot", "_penumbraDir", "_penumbraRadius", "_penumbraLit", "_penumbraReach", "_penumbraHoles", "_penumbraSegments",
   "_penumbraReachKey", "_penumbraReachCached", "_pnGoboBase", "_penumbraSoftSpec", "_penumbraClipShape", "_penumbraPotentialUniforms",
@@ -243,11 +243,11 @@ export function lightReaderTests(mode = "on") {
     soft = await import("../../scripts/effects/soft-shadows/index.js");
     const { softSpec } = await import("../../scripts/effects/soft-shadows/spec.js");
     const { lightConfig, angularSize, shouldSoften } = await import("../../scripts/effects/soft-shadows/config.js");
-    const { sourceKind } = await import("../../scripts/effects/soft-shadows/diagnose.js");
-    softX = { softSpec, lightConfig, angularSize, sourceKind, shouldSoften, sourceRadius: shared.sourceRadius };
-    const spot = await import("../../scripts/light/kinds/spot/index.js");
-    const directional = await import("../../scripts/light/kinds/directional/index.js");
-    const elevated = await import("../../scripts/light/kinds/point/elevated.js");
+    const { sourceLightType } = await import("../../scripts/effects/soft-shadows/diagnose.js");
+    softX = { softSpec, lightConfig, angularSize, sourceLightType, shouldSoften, sourceRadius: shared.sourceRadius };
+    const spot = await import("../../scripts/light/types/spot/index.js");
+    const directional = await import("../../scripts/light/types/directional/index.js");
+    const elevated = await import("../../scripts/light/types/point/elevated.js");
     const gobo = await import("../../scripts/light/gobo.js");
     bounce = await import("../../scripts/effects/bounce/index.js");
     bounceX = { ...await import("../../scripts/effects/bounce/emitters.js"), ...await import("../../scripts/effects/bounce/areas.js") };
@@ -266,17 +266,17 @@ export function lightReaderTests(mode = "on") {
     for (const doc of [targetDoc, ...Object.values(DOCS)]) docs.set(doc.id, doc);
     for (const doc of [targetDoc, ...Object.values(DOCS)]) canvas.lighting.placeables.push(new AmbientLight(doc));
     for (const l of canvas.lighting.placeables) l.initializeLightSource();
-    for (const k of KINDS) { lights[k] = DOCS[k].object; sources[k] = lights[k].lightSource; }
+    for (const k of LIGHT_TYPES) { lights[k] = DOCS[k].object; sources[k] = lights[k].lightSource; }
     console.error = consoleError;
   });
 
-  const each = fn => Object.fromEntries(KINDS.map(k => [k, plain(fn(sources[k], lights[k], k))]));
+  const each = fn => Object.fromEntries(LIGHT_TYPES.map(k => [k, plain(fn(sources[k], lights[k], k))]));
 
   test("nothing failed while the lights were built", () => {
     expect(errors).toEqual([]);
   });
 
-  describe("the kinds", () => {
+  describe("the lightTypes", () => {
     test("each light's source class and the data Foundry gets", () => {
       expect(each(s => ({ class: s.constructor.name, data: s.data, radius: s.radius }))).toMatchSnapshot();
     });
@@ -291,9 +291,9 @@ export function lightReaderTests(mode = "on") {
       expect(each(s => (s.penumbra ? Object.keys(s.penumbra).sort() : null))).toMatchSnapshot();
     });
     test("what the placeable expandos hold", () => {
-      const spotOf = l => kindState(l, "spot");
+      const spotOf = l => typeState(l, "spot");
       expect(each((s, l) => ({
-        _penumbraDir: kindState(l, "directional"),
+        _penumbraDir: typeState(l, "directional"),
         _penumbraSpot: spotOf(l) ? { keys: Object.keys(spotOf(l)).sort(), geom: Object.keys(spotOf(l).geom ?? {}).sort(), target: spotOf(l).target, lamp: spotOf(l).lamp ?? null, cfg: spotOf(l).cfg } : null
       }))).toMatchSnapshot();
     });
@@ -322,7 +322,7 @@ export function lightReaderTests(mode = "on") {
       } finally { s._updateCommonUniforms(coloration); }
       expect(coloration.uniforms.pnProjOn).toBe(0);
     });
-    test("a spotlight with no gobo writes the gobo uniforms' defaults, as the other kinds do", () => {
+    test("a spotlight with no gobo writes the gobo uniforms' defaults, as the other lightTypes do", () => {
       const shader = sources.spot.layers.coloration.shader;
       shader.uniforms.pnGoboTile = 1;
       sources.spot._updateCommonUniforms(shader);
@@ -360,7 +360,7 @@ export function lightReaderTests(mode = "on") {
     });
     if (!SOFT) return;
     test("its config for each light", () => {
-      expect(each(s => ({ softened: softX.shouldSoften(s), config: softX.lightConfig(s), angular: softX.angularSize(s), kind: softX.sourceKind(s), radius: softX.sourceRadius(s) }))).toMatchSnapshot();
+      expect(each(s => ({ softened: softX.shouldSoften(s), config: softX.lightConfig(s), angular: softX.angularSize(s), lightType: softX.sourceLightType(s), radius: softX.sourceRadius(s) }))).toMatchSnapshot();
     });
     test("its spec for each light: the bulb, its heights, the mask's rect, the lit shape, the detection", () => {
       expect(each(s => (({ lit, maxTexels, ...spec }) => ({ ...spec, lit: lit ? boundsOf(lit) : null }))(softX.softSpec(s)))).toMatchSnapshot();
@@ -412,11 +412,11 @@ export function lightReaderTests(mode = "on") {
   });
 
   describe("Bounce", () => {
-    test("the emitters: one per light with Bounce on, by kind", () => {
-      expect(bounceX.emitters().map(e => ({ key: e.key, kind: e.kind, isSource: e.source === sources[e.doc.id], isLight: e.light === lights[e.doc.id] }))).toMatchSnapshot();
+    test("the emitters: one per light with Bounce on, by light type", () => {
+      expect(bounceX.emitters().map(e => ({ key: e.key, lightType: e.lightType, isSource: e.source === sources[e.doc.id], isLight: e.light === lights[e.doc.id] }))).toMatchSnapshot();
     });
     test("the Shadow Tint emitters", () => {
-      expect(bounceX.tintEmitters().map(e => ({ key: e.key, kind: e.kind, tint: plain(e.tint) }))).toMatchSnapshot();
+      expect(bounceX.tintEmitters().map(e => ({ key: e.key, lightType: e.lightType, tint: plain(e.tint) }))).toMatchSnapshot();
     });
     test("what the plan takes from each emitter: the lit area, its circle, its bright and dim zones", () => {
       const asked = { litTest: [] };
@@ -466,13 +466,13 @@ export function lightReaderTests(mode = "on") {
       expect({ count: packed.count, first: plain([...packed.seg.slice(0, 4)]) }).toMatchSnapshot();
     });
     test("where a directional light lands: from the placeable's direction, the source's shape unread", () => {
-      const e = bounceX.emitters().find(x => x.kind === "directional");
+      const e = bounceX.emitters().find(x => x.lightType === "directional");
       expect(bounceX.directionalLit(e).map(boundsOf)).toMatchSnapshot();
     });
     test("with Spot and Directional off, the effects take their lights for point lights", () => {
       const unclaimed = doc => ({ object: { document: doc }, data: { bright: 100, dim: 200 } });
       const read = () => ({
-        emitters: bounceX.emitters().map(e => e.kind),
+        emitters: bounceX.emitters().map(e => e.lightType),
         angular: softX.angularSize(unclaimed(DOCS.directional))
       });
       const on = read();
@@ -516,34 +516,34 @@ export function lightReaderTests(mode = "on") {
   });
 
   describe("Volumetrics", () => {
-    const kindOf = k => (k === "elevated" ? "point" : k);
+    const lightTypeOf = k => (k === "elevated" ? "point" : k);
     test("a directional light or spotlight the descriptor cannot aim draws no air", () => {
       for (const k of ["directional", "spot"]) {
-        const kept = kindState(lights[k], k);
-        setKindState(lights[k], k, null);
+        const kept = typeState(lights[k], k);
+        setTypeState(lights[k], k, null);
         try { expect(volumesX.lightData(lights[k], k), k).toBeNull(); }
-        finally { setKindState(lights[k], k, kept); }
+        finally { setTypeState(lights[k], k, kept); }
         expect(volumesX.lightData(lights[k], k), k).not.toBeNull();
       }
     });
     test("the data each light's volume is built from", () => {
       expect(each((s, l, k) => {
-        const d = volumesX.lightData(l, kindOf(k));
+        const d = volumesX.lightData(l, lightTypeOf(k));
         return d ? { ...d, shape: { points: pointCount(d.shape), bounds: boundsOf(d.shape), isDrawnShape: d.shape === s.shape.points } } : null;
       })).toMatchSnapshot();
     });
     test("a spotlight's air, and any light's without a mask, is cut where its hard shape is", () => {
-      for (const k of KINDS) {
-        if (maskService().maskOf(sources[k]) && kindOf(k) !== "spot") continue;
-        expect(volumesX.lightData(lights[k], kindOf(k)).shape, k).toBe(describeLight(sources[k]).hardShape.points);
+      for (const k of LIGHT_TYPES) {
+        if (maskService().maskOf(sources[k]) && lightTypeOf(k) !== "spot") continue;
+        expect(volumesX.lightData(lights[k], lightTypeOf(k)).shape, k).toBe(describeLight(sources[k]).hardShape.points);
       }
     });
     test("a masked light's air reaches all the light can: its drawn shape, or the scene for a directional light", () => {
-      const masked = KINDS.filter(k => maskService().maskOf(sources[k]) && kindOf(k) !== "spot");
+      const masked = LIGHT_TYPES.filter(k => maskService().maskOf(sources[k]) && lightTypeOf(k) !== "spot");
       expect(masked.length > 0).toBe(SOFT);
       for (const k of masked) {
-        const shape = volumesX.lightData(lights[k], kindOf(k)).shape;
-        if (kindOf(k) !== "directional") expect(shape, k).toBe(sources[k].shape.points);
+        const shape = volumesX.lightData(lights[k], lightTypeOf(k)).shape;
+        if (lightTypeOf(k) !== "directional") expect(shape, k).toBe(sources[k].shape.points);
         else {
           const r = canvas.dimensions.sceneRect;
           expect(shape, k).toStrictEqual([r.x, r.y, r.x + r.width, r.y, r.x + r.width, r.y + r.height, r.x, r.y + r.height]);
@@ -551,7 +551,7 @@ export function lightReaderTests(mode = "on") {
       }
     });
     test("the mask a light's air is shaded by is the one its own layers read", () => {
-      for (const k of KINDS) {
+      for (const k of LIGHT_TYPES) {
         const mask = maskService().maskOf(sources[k]);
         if (!mask) continue;
         const u = sources[k].layers.illumination.shader.uniforms, r = softX.sourceRadius(sources[k]);
@@ -562,7 +562,7 @@ export function lightReaderTests(mode = "on") {
       }
     });
     test("the key that rebuilds each light's volume", () => {
-      expect(each((s, l, k) => volumesX.changeKey(l, kindOf(k), {}))).toMatchSnapshot();
+      expect(each((s, l, k) => volumesX.changeKey(l, lightTypeOf(k), {}))).toMatchSnapshot();
     });
     test("a light dimmed below Brightness 0.5 dims its air; from 0.5 up the air keeps its own Brightness", () => {
       const at = luminosity => volumesX.airStrength({ brightness: 0.8 }, { data: { luminosity } }, 0);
@@ -577,7 +577,7 @@ export function lightReaderTests(mode = "on") {
   describe("Exposure", () => {
     test("the lights it counts, each with its level and its background layer", () => {
       const found = exposureX.foundryLights();
-      const idOf = mesh => KINDS.find(k => sources[k].layers.illumination.mesh === mesh);
+      const idOf = mesh => LIGHT_TYPES.find(k => sources[k].layers.illumination.mesh === mesh);
       expect(found.map(f => ({ light: idOf(f.mesh), level: round(f.level), background: !!f.background }))).toMatchSnapshot();
     });
   });
@@ -746,7 +746,7 @@ export function lightReaderTests(mode = "on") {
         } finally {
           canvas.stage.pivot = pivot; canvas.stage.scale = scale; delete renderer.screen;
           run(fire("canvasPan", canvas, {}));
-          for (const k of KINDS) lights[k].initializeLightSource();
+          for (const k of LIGHT_TYPES) lights[k].initializeLightSource();
           settle();
         }
       });
@@ -840,7 +840,7 @@ export function lightReaderTests(mode = "on") {
       });
     });
     describe("the other light hooks", () => {
-      const each = (hook, ...rest) => Object.fromEntries([...KINDS, "target"].map(k => [k, run(fire(hook, k === "target" ? targetDoc.object : lights[k], ...rest))]));
+      const each = (hook, ...rest) => Object.fromEntries([...LIGHT_TYPES, "target"].map(k => [k, run(fire(hook, k === "target" ? targetDoc.object : lights[k], ...rest))]));
       test("a light created", () => { expect(run(fire("createAmbientLight", spare, {}, "u1"))).toMatchSnapshot(); });
       test("a light deleted", () => { expect(run(fire("deleteAmbientLight", spare, {}, "u1"))).toMatchSnapshot(); });
       test("a light drawn", () => { expect(each("drawAmbientLight")).toMatchSnapshot(); });

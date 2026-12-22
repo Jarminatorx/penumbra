@@ -1,7 +1,7 @@
 import { MODULE_ID } from "../core/ids.js";
 import { defineFeature } from "../host/feature.js";
-import * as spot from "../light/kinds/spot/index.js";
-import * as directional from "../light/kinds/directional/index.js";
+import * as spot from "../light/types/spot/index.js";
+import * as directional from "../light/types/directional/index.js";
 
 function addSpotTool(controls) {
   if (!game.user.isGM || !controls?.lighting?.tools) return;
@@ -31,7 +31,7 @@ function addDirectionalTool(controls) {
   };
 }
 
-// The Lighting controls gain an Add tool for each kind whose feature runs.
+// The Lighting controls gain an Add tool for each type whose feature runs.
 function init(host) {
   if (spot.isActive()) host.on("getSceneControlButtons", addSpotTool);
   if (directional.isActive()) host.on("getSceneControlButtons", addDirectionalTool);

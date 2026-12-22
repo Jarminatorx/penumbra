@@ -2,7 +2,7 @@
 // directional light's direction, hooks and settings.
 import { createRequire } from "node:module";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
-import { recordKind, setKindState } from "../../scripts/light/descriptor.js";
+import { recordLightType, setTypeState } from "../../scripts/light/descriptor.js";
 import { running } from "../../scripts/host/settings.js";
 import { L, sceneWalls, raySweep } from "../bounce-scene.mjs";
 import { DEFAULT_SPREAD } from "../../scripts/core/bounce-simple.js";
@@ -85,9 +85,9 @@ const toLight = Math.atan2(-travel.y, -travel.x) * 180 / Math.PI;
 
 const dirDoc = { id: "dir", documentName: "AmbientLight", hidden: false, config: { color: "#fff2d0" }, flags: { penumbra: { directional: { altitude: 35 }, bounce: { on: true, strength: 1 } } } };
 const dirLight = Object.assign(new AmbientLight(), { id: "dir", document: dirDoc, isPreview: false });
-// The directional kind as far as the descriptor reads it.
-recordKind({ id: "directional", sizeUnit: "deg", direction: state => ({ ...state }) });
-setKindState(dirLight, "directional", { toLight, altitude: L.directional.altitude });
+// The directional type as far as the descriptor reads it.
+recordLightType({ id: "directional", sizeUnit: "deg", direction: state => ({ ...state }) });
+setTypeState(dirLight, "directional", { toLight, altitude: L.directional.altitude });
 dirLight.lightSource = { sourceId: "AmbientLight.dir", object: dirLight, active: true, data: { elevation: 0 } };
 const layerPreview = { children: [] };
 // A lamp (point light) in room A, off to the side of the directional light strip; its lit area: a sweep that light walls stop.
@@ -488,7 +488,7 @@ describe("planned and drawn", () => {
         bounce.previewScene({ strength: "0.9", spread: "", point: "off" });
         try {
           expect(bounce.sceneLook().strength).toBe(0.9);
-          expect(bounce.kindBounces("point")).toBe(false);
+          expect(bounce.typeBounces("point")).toBe(false);
         } finally { bounce.previewScene(null); }
         expect(bounce.sceneLook().strength).toBe(saved);
       });
@@ -521,7 +521,7 @@ describe("planned and drawn", () => {
       test("a light's drag copy stands in for it, even one that says Bounce is off", () => {
         const copy = on => {
           const light = Object.assign(new AmbientLight(), { id: "dir", isPreview: true, document: { ...dirDoc, flags: { penumbra: { directional: { altitude: 35 }, bounce: { mode: on ? "on" : "off" } } } } });
-          setKindState(light, "directional", { toLight, altitude: L.directional.altitude });
+          setTypeState(light, "directional", { toLight, altitude: L.directional.altitude });
           light.lightSource = { sourceId: "AmbientLight.dir.preview", object: light, active: true, data: { elevation: 0 } };
           return light;
         };
@@ -542,7 +542,7 @@ describe("planned and drawn", () => {
       });
       test("where a directional light lands is kept until a wall changes; while walls move a slow answer stands and the plan waits for them", async () => {
         const { directionalLit, dirLitCache, emitters } = parts;
-        const e = emitters().find(x => x.kind === "directional");
+        const e = emitters().find(x => x.lightType === "directional");
         const open = directionalLit(e);
         expect(directionalLit(e)).toBe(open);
         doorOpen = false;

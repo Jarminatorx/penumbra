@@ -1,21 +1,21 @@
 import { FLAGS } from "../../core/flag-schema.js";
 import { spreadCurve, DEFAULT_SPREAD } from "../../core/bounce-simple.js";
 import { readFlag } from "../../host/flags.js";
-import { kindInForce } from "../../host/lights.js";
+import { typeInForce } from "../../host/lights.js";
 import { previewedSetting } from "../../host/settings.js";
 import { S } from "./state.js";
 
 /*
  * Settings, three levels (each fills in what the one above leaves blank):
- * - world (module settings): the look (Strength, Spread) and which kinds of light bounce (directional, spotlights,
+ * - world (module settings): the look (Strength, Spread) and which types of light bounce (directional, spotlights,
  *   point lights, token lights);
  * - scene (flags.penumbra.bounce on the Scene, from its config sheet): any
  *   of the same, blank = the world's;
- * - light (flags.penumbra.bounce on the light): mode "default" (as its kind
+ * - light (flags.penumbra.bounce on the light): mode "default" (as its type
  *   does in this scene) / "on" / "off", and its own look (each blank: the scene's / world's).
  */
 const LOOK = ["strength", "spread"];
-const KINDS = { directional: "directional", spot: "spot", point: "point", token: "tokens" };
+const LIGHT_TYPES = { directional: "directional", spot: "spot", point: "point", token: "tokens" };
 // The settings window's unsaved value first (live preview).
 export const worldGet = k => previewedSetting(S(k));
 // The viewed scene's unsaved Bounce values while its configuration sheet is open, or null.
@@ -35,9 +35,9 @@ export function sceneLook() {
   return out;
 }
 
-/** Does this kind of light ("directional", "spot", "point", "token") bounce in this scene, by default? */
-export function kindBounces(kind) {
-  const key = KINDS[kind];
+/** Does this type of light ("directional", "spot", "point", "token") bounce in this scene, by default? */
+export function typeBounces(lightType) {
+  const key = LIGHT_TYPES[lightType];
   if (!key) return false;
   const sc = sceneBounce()[key];
   if (sc === true || sc === "on") return true;
@@ -58,14 +58,14 @@ export function bounceFlags(doc) {
   const own = readFlag(doc, FLAGS.bounce) ?? {};
   const out = sceneLook();
   const mode = modeOf(own);
-  const k = kindInForce(doc);
+  const k = typeInForce(doc);
   out.mode = mode;
   // A light's own look applies whenever given (blank: the scene's / world's). Before 0.24.0 a Customize box
   // had to be ticked; a light that had it unticked keeps ignoring the values it had saved then.
   out.override = !(own.override === false || own.override === "false");
   // Counts as dim light (game rules: vision, stealth): on unless switched off.
   out.dim = own.dim !== false;
-  out.on = mode === "on" || (mode === "default" && kindBounces(k === "target" ? null : k));
+  out.on = mode === "on" || (mode === "default" && typeBounces(k === "target" ? null : k));
   if (out.override) for (const key of LOOK) if (given(own[key]) && Number.isFinite(Number(own[key]))) out[key] = Number(own[key]);
   return out;
 }

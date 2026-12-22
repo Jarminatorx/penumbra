@@ -26,10 +26,10 @@ import { defineFeature } from "../../host/feature.js";
 import { flagChanged, flagPrefix, readFlag } from "../../host/flags.js";
 import { isLookOnly } from "../../host/interaction.js";
 import { flatChange } from "../../host/light-events.js";
-import { lightKind } from "../../host/lights.js";
+import { lightType } from "../../host/lights.js";
 import { maskService } from "../../light/mask-service.js";
 import { areaWalls } from "./areas.js";
-import { bounceFlags, kindBounces, worldGet } from "./config.js";
+import { bounceFlags, typeBounces, worldGet } from "./config.js";
 import { placeSee, placeSimple, resetSimple, simpleTick } from "./draw.js";
 import { colorOf, dirLitCache, lampLitCells } from "./emitters.js";
 import { rebuildSimple } from "./plan.js";
@@ -37,7 +37,7 @@ import { installLitRule, simpleLitAt } from "./rules.js";
 import { cancelPending, cancelPlan, orbitThrottle, schedule, setPlanner, state, throttle, wallsMoving } from "./scheduling.js";
 import { FEATURE, S, active, setActive, setDebug, simpleState } from "./state.js";
 
-export { bounceFlags, given, kindBounces, previewScene, sceneLook, worldGet } from "./config.js";
+export { bounceFlags, given, typeBounces, previewScene, sceneLook, worldGet } from "./config.js";
 export { lookChanged } from "./scheduling.js";
 
 const isOrbiting = doc => { const o = readFlag(doc, FLAGS.directional)?.orbit; return !!o && o !== "off"; };
@@ -56,7 +56,7 @@ function registerSettings() {
   });
   for (const [k, def] of [["directional", true], ["spot", true], ["point", true]]) {
     game.settings.register(MODULE_ID, S(k), {
-      name: `PENUMBRA.Bounce.Kinds.${k}.Name`, hint: `PENUMBRA.Bounce.Kinds.${k}.Hint`,
+      name: `PENUMBRA.Bounce.Types.${k}.Name`, hint: `PENUMBRA.Bounce.Types.${k}.Hint`,
       scope: "world", config: true, type: Boolean, default: def,
       onChange: () => { if (active) schedule(); }
     });
@@ -122,8 +122,8 @@ function init(host) {
     const doc = this.document;
     // A light sheet slider that changes only the light's look (grading, colour…): the save replans, once.
     if (isLookOnly()) return out;
-    if (lightKind(doc) === "directional" && isOrbiting(doc) && !this.isPreview) schedule(orbitThrottle());
-    else if (lightKind(doc) === "directional" || bounceFlags(doc).on) schedule();
+    if (lightType(doc) === "directional" && isOrbiting(doc) && !this.isPreview) schedule(orbitThrottle());
+    else if (lightType(doc) === "directional" || bounceFlags(doc).on) schedule();
     // Shadow Tint: a tinted light (or one that was) plans again.
     else if ((this.lightSource && maskService().shadowTintOf(this.lightSource)) || simpleState.tintLights.has(`AmbientLight.${doc.id}`)) schedule();
     return out;
@@ -148,11 +148,11 @@ function init(host) {
     const keys = Object.keys(flatChange(changes));
     const goboKey = flagPrefix(FLAGS.gobo);
     if (keys.length && keys.every(k => k.startsWith(goboKey) && !["image", "path", "strength"].includes(k.slice(goboKey.length)))) return;
-    if (lightKind(doc) === "directional" || bounceFlags(doc).on || flagChanged(changes, FLAGS.bounce) || flagChanged(changes, FLAGS.shadows)) schedule();
+    if (lightType(doc) === "directional" || bounceFlags(doc).on || flagChanged(changes, FLAGS.bounce) || flagChanged(changes, FLAGS.shadows)) schedule();
   });
   // Token lights: they move with their token (when the world's "Token lights bounce" is on).
   const tokenLit = t => { const l = t?.document?.light; return !!l && ((Number(l.dim) || 0) > 0 || (Number(l.bright) || 0) > 0); };
-  const tokensOn = () => kindBounces("token");
+  const tokensOn = () => typeBounces("token");
   const tokenTinted = t => !!maskService().shadowTintOf(t?.light ?? t?.lightSource ?? { object: t }) || simpleState.tintLights.has(`Token.${t?.document?.id}`);
   host.onLightEvent("refreshToken", "bounce.tokens", (token, flags) => {
     if ((!tokensOn() || !tokenLit(token)) && !tokenTinted(token)) return;

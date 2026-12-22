@@ -328,7 +328,7 @@ function ready() {
     bulb: source => MASK_SERVICE.bulbOf(source?.lightSource ?? source),
     /** Print and return shader diagnostics for a light source (default: the first softened one). */
     diagnose: diagnoseLight,
-    /** Timing since the last reset: mask updates per light and per kind, wall cache hits / misses per second, draws. perf(true) resets. */
+    /** Timing since the last reset: mask updates per light and per type, wall cache hits / misses per second, draws. perf(true) resets. */
     perf: (reset = false) => { const out = perfReport(); if (reset) resetPerf(); console.log(`${MODULE_ID} | soft-shadows | perf`, out); return out; },
     resetPerf,
     perfReading,

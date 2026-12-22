@@ -15,9 +15,9 @@ beforeAll(async () => {
     logs = opened.logs;
     r = await page.evaluate(async (SHEET) => {
       const soft = await pageImport("http://t/scripts/effects/soft-shadows/index.js");
-      for (const kind of ["spot", "directional"]) (await pageImport("http://t/scripts/host/settings.js")).running.add(kind);
-      const spot = await pageImport("http://t/scripts/light/kinds/spot/index.js");
-      const dir = await pageImport("http://t/scripts/light/kinds/directional/index.js");
+      for (const id of ["spot", "directional"]) (await pageImport("http://t/scripts/host/settings.js")).running.add(id);
+      const spot = await pageImport("http://t/scripts/light/types/spot/index.js");
+      const dir = await pageImport("http://t/scripts/light/types/directional/index.js");
       const lc = await pageImport("http://t/scripts/ui/light-config.js");
       const bnc = await pageImport("http://t/scripts/effects/bounce/index.js");
       const { host } = await pageImport("http://t/scripts/host/index.js");
@@ -129,7 +129,7 @@ beforeAll(async () => {
       out.kit = { styles: !!document.getElementById("kit-styles-pn"), grid: getComputedStyle(el.querySelector(".pn-section .pn-grid") ?? document.body).display,
         collapsedHidden: (() => { const fs = el.querySelector("fieldset.pn-section[data-pn-key]"); if (!fs) return null; fs.classList.add("pn-collapsed"); const r = [...fs.children].filter(c => c.tagName !== "LEGEND").every(c => getComputedStyle(c).display === "none"); fs.classList.remove("pn-collapsed"); return r; })() };
       out.tipsOnHelp = { labels: el.querySelectorAll(".pn-label[data-tooltip], .form-group > label[data-tooltip]").length, help: el.querySelectorAll(".pn-help[data-tooltip]").length };
-      out.type = [...el.querySelectorAll(".pn-type .pn-seg button")].map(b => [b.dataset.pnKind, b.classList.contains("pn-active")]);
+      out.type = [...el.querySelectorAll(".pn-type .pn-seg button")].map(b => [b.dataset.pnLightType, b.classList.contains("pn-active")]);
       {
         const shared = await pageImport("http://t/scripts/host/lights.js");
         const seen = [];
@@ -261,12 +261,12 @@ beforeAll(async () => {
       out.backOn = !el.querySelector(".pn-soft-shadows").classList.contains("pn-na-section") && !shown(el.querySelector(".pn-cone-note"));
 
       /* 2. Light type: Spotlight. */
-      const kinds = () => [...el.querySelectorAll(".pn-type button.pn-active")].map(b => b.dataset.pnKind).join();
-      const clickType = async k => { el.querySelector(`.pn-type button[data-pn-kind="${k}"]`).click(); for (let i = 0; i < 4; i++) await tick(); };
+      const activeTypes = () => [...el.querySelectorAll(".pn-type button.pn-active")].map(b => b.dataset.pnLightType).join();
+      const clickType = async k => { el.querySelector(`.pn-type button[data-pn-light-type="${k}"]`).click(); for (let i = 0; i < 4; i++) await tick(); };
       await clickType("spot");
       out.converted = { role: doc.flags.penumbra?.spot?.role, target: lights.get(doc.flags.penumbra?.spot?.targetId)?.flags?.penumbra?.spot?.role, elevation: doc.elevation, rerendered: app.renders > 0 };
       out.spotSheet = {
-        active: kinds(),
+        active: activeTypes(),
         soft: !!el.querySelector(".pn-soft-shadows"),
         beam: [...el.querySelectorAll(".pn-spot [name]")].map(f => f.name),
         dimmed: [...el.querySelectorAll(".form-group.pn-hidden-row [name]")].map(f => f.name).sort(),
@@ -342,7 +342,7 @@ beforeAll(async () => {
       await clickType("directional");
       out.dirSheet = {
         spotFlags: doc.flags.penumbra.spot, targetDeleted: !lights.has(targetId), dirFlags: doc.flags.penumbra.directional,
-        active: kinds(), order: basicOrder(el),
+        active: activeTypes(), order: basicOrder(el),
         fields: [...el.querySelectorAll(".pn-directional [name]")].map(f => f.name),
         softSizeUnit: el.querySelector('.pn-soft-shadows [name="flags.penumbra.shadows.size"]')?.closest(".pn-row")?.querySelector(".pn-unit")?.textContent.trim(),
         softSizeLabel: el.querySelector('.pn-soft-shadows [name="flags.penumbra.shadows.size"]')?.closest(".pn-row")?.querySelector(".pn-label")?.textContent.trim(),
@@ -374,7 +374,7 @@ beforeAll(async () => {
 
       /* 4. Directional → Point: everything back to core. */
       await clickType("point");
-      out.unconverted = { flags: doc.flags.penumbra.directional, active: kinds(), sections: [...el.querySelectorAll(".pn-section")].map(f => f.dataset.pnKey),
+      out.unconverted = { flags: doc.flags.penumbra.directional, active: activeTypes(), sections: [...el.querySelectorAll(".pn-section")].map(f => f.dataset.pnKey),
         // A point light's Rotation is greyed while its emission angle is a full circle (0.39): only that one.
         dimmed: [...el.querySelectorAll(".form-group.pn-na [name]")].map(f => f.name).join(),
         rotationNote: el.querySelector('[name="rotation"]').closest(".form-group").querySelector("label .pn-help")?.dataset.tooltip ?? "",
@@ -485,7 +485,7 @@ beforeAll(async () => {
       napp.element.remove(); papp.element.remove();
 
       /* 8. Settings window: a heading per feature, collapsible; the Spotlights / Directional lights switches with the
-         general ones, above Light snapping; the three bounce kinds as one row; right-click resets to default. */
+         general ones, above Light snapping; the three bounce types as one row; right-click resets to default. */
       const sform = document.createElement("form");
       const row = id => `<div class="form-group" data-setting-id="${id}"><label>${id}</label><input name="${id}"></div>`;
       const tickRow = (id, on) => `<div class="form-group" data-setting-id="${id}"><label>${id}</label><div class="form-fields"><input type="checkbox" name="${id}"${on ? " checked" : ""}></div></div>`;
@@ -496,10 +496,10 @@ beforeAll(async () => {
         ["penumbra.bounce.point", { key: "bounce.point", default: false }], ["penumbra.bounce.strength", { key: "bounce.strength", default: 0.5 }]]);
       Hooks.callAll("renderSettingsConfig", { setPosition() {} }, sform);
       Hooks.callAll("renderSettingsConfig", { setPosition() {} }, sform);   // twice: no duplicate headings or rows
-      const ids = [...sform.querySelectorAll(".form-group, .pn-settings-head")].map(e => e.dataset.settingId ?? (e.classList.contains("pn-bounce-kinds") ? "kinds" : "H:" + e.dataset.pnFeature));
-      const kindRows = sform.querySelectorAll(".pn-bounce-kinds");
+      const ids = [...sform.querySelectorAll(".form-group, .pn-settings-head")].map(e => e.dataset.settingId ?? (e.classList.contains("pn-bounce-types") ? "types" : "H:" + e.dataset.pnFeature));
+      const typeRows = sform.querySelectorAll(".pn-bounce-types");
       out.settings = { heads: [...sform.querySelectorAll(".pn-settings-head")].map(h => h.textContent.trim()), ids,
-        kinds: kindRows.length, kindBoxes: [...(kindRows[0]?.querySelectorAll("input[type=checkbox]") ?? [])].map(i => [i.name.split(".").pop(), i.checked, i.closest("label").textContent.trim()]) };
+        types: typeRows.length, typeBoxes: [...(typeRows[0]?.querySelectorAll("input[type=checkbox]") ?? [])].map(i => [i.name.split(".").pop(), i.checked, i.closest("label").textContent.trim()]) };
       // 0.50.27: Light snapping applies as soon as it's chosen (this client), back to the saved one when the window closes.
       { const snapEl = sform.querySelector('[name="penumbra.lightConfig.dragSnap"]');
         const before = lc._test.snapMode();
@@ -508,7 +508,7 @@ beforeAll(async () => {
         Hooks.callAll("closeSettingsConfig", {});
         out.settings.snapLive = [before, live, lc._test.snapMode()]; }
       sform.querySelector('.pn-settings-head[data-pn-feature="bounce"]').click();
-      out.settings.bounceCollapsed = !shown(kindRows[0]) && shown(sform.querySelector('[data-setting-id="penumbra.spot.enabled"]'));
+      out.settings.bounceCollapsed = !shown(typeRows[0]) && shown(sform.querySelector('[data-setting-id="penumbra.spot.enabled"]'));
       sform.querySelector('.pn-settings-head[data-pn-feature="bounce"]').click();
       // Right-click a tick box's label: "Reset to default (On)"; right-click the heading: the whole section.
       const menuItems = () => [...document.querySelectorAll(".pn-field-menu [data-i], .pn-field-menu button, .pn-field-menu li")].map(b => b.textContent.trim());
@@ -906,7 +906,7 @@ test("a spotlight's Soft Shadows don't dim for an emission angle (it's ignored)"
   expect(r.spotSheet.coneIgnored).toBe(true);
 });
 
-test("sheet title and button follow the kind", () => {
+test("sheet title and button follow the light type", () => {
   expect(r.spotSheet.title).toBe("SourceName Configuration");
   expect(r.spotSheet.button).toMatch(/UpdateButton/);
 });
@@ -1017,7 +1017,7 @@ test("spotlight target: only name, position, elevation and its link to a token (
   expect(r.target.otherTabs.every(v => !v)).toBe(true);
 });
 
-test("target title: kind, or left alone when it shows the light's numbered name", () => {
+test("target title: light type, or left alone when it shows the light's numbered name", () => {
   expect(r.target.title).toBe("TargetName Configuration");
   expect(r.target.titleWithName).toBe("Ambient Light: TargetName (7)");
 });
@@ -1085,14 +1085,14 @@ describe("settings window", () => {
     expect(r.settings.bounceCollapsed).toBe(true);
   });
 
-  test("settings window: Spotlights / Directional lights just above Light snapping; the bounce kinds as one row", () => {
+  test("settings window: Spotlights / Directional lights just above Light snapping; the bounce types as one row", () => {
     expect(r.settings.ids).toEqual(["core.x", "H:general", "penumbra.lightConfig.compact", "penumbra.spot.enabled", "penumbra.directional.enabled", "penumbra.lightConfig.dragSnap",
-      "H:softShadows", "penumbra.softShadows.enabled", "penumbra.softShadows.lightSize", "H:bounce", "kinds", "penumbra.bounce.strength"]);
+      "H:softShadows", "penumbra.softShadows.enabled", "penumbra.softShadows.lightSize", "H:bounce", "types", "penumbra.bounce.strength"]);
   });
 
-  test("bounce kinds row: the three real tick boxes, kept as they were", () => {
-    expect(r.settings.kinds).toBe(1);
-    expect(r.settings.kindBoxes).toEqual([["directional", true, "Short"], ["spot", false, "Short"], ["point", true, "Short"]]);
+  test("bounce types row: the three real tick boxes, kept as they were", () => {
+    expect(r.settings.types).toBe(1);
+    expect(r.settings.typeBoxes).toEqual([["directional", true, "Short"], ["spot", false, "Short"], ["point", true, "Short"]]);
   });
 
   test("right-click a setting: Reset to default (On); it sets the box", () => {

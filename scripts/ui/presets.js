@@ -23,7 +23,7 @@
 
 import { MODULE_ID } from "../core/ids.js";
 import { errorOnce } from "../core/report.js";
-import { lightKind } from "../host/lights.js";
+import { lightType } from "../host/lights.js";
 import { FLAGS } from "../core/flag-schema.js";
 import { clearFlag, flagField, flagPrefix, ownFlags, readFlag } from "../host/flags.js";
 import { exampleUuid } from "./macros.js";
@@ -105,15 +105,15 @@ const FEATURE_FLAGS = [FLAGS.shadows, FLAGS.volumes, FLAGS.bounce, FLAGS.macro, 
 /** A light as a preset (everything but where it is, its name and a spotlight's target). */
 export function capture(doc, name) {
   const src = typeof doc.toObject === "function" ? doc.toObject() : clone(doc._source ?? doc);
-  const kind = lightKind(doc);
+  const flagged = lightType(doc);
   const f = ownFlags(src);
   const flags = {};
   for (const { key } of FEATURE_FLAGS) flags[key] = clone(f[key] ?? null);
-  if (kind === "spot") flags.spot = without(clone(f[FLAGS.spot.key]), ["role", "targetId"]);
+  if (flagged === "spot") flags.spot = without(clone(f[FLAGS.spot.key]), ["role", "targetId"]);
   if (flags.spot?.sweep) flags.spot.sweep = without(flags.spot.sweep, ["epoch"]);
-  if (kind === "directional") flags.directional = without(clone(f[FLAGS.directional.key]), ["epoch", "worldEpoch"]);
+  if (flagged === "directional") flags.directional = without(clone(f[FLAGS.directional.key]), ["epoch", "worldEpoch"]);
   if (flags.motion) for (const [k, v] of Object.entries(flags.motion)) flags.motion[k] = v ? without(v, ["epoch"]) : null;
-  return { name, kind: kind === "target" ? "point" : kind, config: clone(src.config ?? {}), walls: src.walls, vision: src.vision, flags };
+  return { name, kind: flagged === "target" ? "point" : flagged, config: clone(src.config ?? {}), walls: src.walls, vision: src.vision, flags };
 }
 
 /** Deep merge (b wins), plain objects only. */
@@ -138,11 +138,11 @@ function presetConfig(preset, gridDistance = canvas?.dimensions?.distance ?? 5) 
  * Apply a preset to a light: its type first (converting it, which may create
  * or remove a spotlight target), then Foundry's settings and Penumbra's.
  * Penumbra's feature flags are replaced, not merged (no leftovers).
- * `convert(doc, kind)`: the light sheet's type conversion.
+ * `convert(doc, lightType)`: the light sheet's type conversion.
  */
 export async function applyPreset(doc, preset, { convert, available = () => true } = {}) {
   const want = preset.kind ?? "point";
-  if (want !== lightKind(doc) && available(want) && convert) await convert(doc, want);
+  if (want !== lightType(doc) && available(want) && convert) await convert(doc, want);
   const f = ownFlags(doc);
   for (const flag of FEATURE_FLAGS) if (f[flag.key] !== undefined) await clearFlag(doc, flag);
   const update = { config: presetConfig(preset), [flagField(FLAGS.preset)]: preset.name };
@@ -157,15 +157,15 @@ export async function applyPreset(doc, preset, { convert, available = () => true
   // Motions start now (motion.js).
   const motion = update[flagField(FLAGS.motion)];
   if (motion) for (const v of Object.values(motion)) if (v && typeof v === "object") v.epoch = Date.now();
-  const kind = lightKind(doc);
+  const flagged = lightType(doc);
   // Spotlights and directional lights size themselves (pool, whole scene): their radius isn't the preset's.
-  if (kind !== "point") { delete update.config.dim; delete update.config.bright; }
-  if (kind === "spot") {
+  if (flagged !== "point") { delete update.config.dim; delete update.config.bright; }
+  if (flagged === "spot") {
     const spot = without(clone(preset.flags?.spot ?? {}), ["role", "targetId"]);
     spot.sweep = spot.sweep?.speed ? { speed: Number(spot.sweep.speed), epoch: Date.now() } : null;
     for (const [k, v] of Object.entries(spot)) update[flagField(FLAGS.spot, k)] = v;
   }
-  if (kind === "directional" && preset.flags?.directional) {
+  if (flagged === "directional" && preset.flags?.directional) {
     for (const [k, v] of Object.entries(without(clone(preset.flags.directional), ["epoch", "worldEpoch"]))) update[flagField(FLAGS.directional, k)] = v;
     update[flagField(FLAGS.directional, "epoch")] = Date.now();
     update[flagField(FLAGS.directional, "worldEpoch")] = game.time?.worldTime ?? 0;
@@ -307,7 +307,7 @@ function pickFile() {
 /**
  * The Preset row: a dropdown (built-ins, then yours; choosing one applies it
  * at once) and Save as / Delete / Import / Export. `opts`: { convert,
- * available(kind), rerender() } from the light sheet.
+ * available(lightType), rerender() } from the light sheet.
  */
 export function buildRow(doc, opts = {}) {
   const row = document.createElement("div");

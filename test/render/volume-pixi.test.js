@@ -56,16 +56,16 @@ const run = page => page.evaluate(async () => {
   floor.beginFill(0x15171c).drawRect(0, 0, 1200, 600).endFill();
   stage.addChild(floor, iface);
 
-  const { setKindState, kindState, recordKind } = await pageImport("http://test/scripts/light/descriptor.js");
-  // The two kinds as far as the descriptor reads them.
-  recordKind({ id: "spot", sizeUnit: "px", beam: ({ target, lamp, geom, cfg }) => ({ target, lamp, frameHeight: geom?.frame.h, inner: geom?.inner, outer: geom?.outer, dropoff: cfg?.dropoff }) });
-  recordKind({ id: "directional", sizeUnit: "deg", direction: state => ({ ...state }) });
+  const { setTypeState, typeState, recordLightType } = await pageImport("http://test/scripts/light/descriptor.js");
+  // The two types as far as the descriptor reads them.
+  recordLightType({ id: "spot", sizeUnit: "px", beam: ({ target, lamp, geom, cfg }) => ({ target, lamp, frameHeight: geom?.frame.h, inner: geom?.inner, outer: geom?.outer, dropoff: cfg?.dropoff }) });
+  recordLightType({ id: "directional", sizeUnit: "deg", direction: state => ({ ...state }) });
   const circle = (cx, cy, r, k = 48) => Array.from({ length: k }, (_, i) => [cx + r * Math.cos(i / k * 2 * Math.PI), cy + r * Math.sin(i / k * 2 * Math.PI)]).flat();
   const mkLight = (id, x, y, flags, shape, extra = {}) => {
     const doc = { id, name: id, x, y, rotation: 0, hidden: false, config: { color: "#ffaa55", alpha: 0.6 }, flags, ...extra.doc };
     const light = { id, document: doc, lightSource: { active: true, x, y, radius: extra.radius ?? 150, shape: { points: shape }, _flags: { renderSoftEdges: false } }, ...extra.light };
     doc.object = light;
-    for (const [kind, state] of Object.entries(extra.state ?? {})) setKindState(light, kind, state);
+    for (const [lightType, state] of Object.entries(extra.state ?? {})) setTypeState(light, lightType, state);
     return light;
   };
   const vol = (extra = {}) => ({ enabled: true, falloff: "linear", rays: { brightness: 1.6 }, motes: { brightness: 1.2 }, mist: { brightness: 1.2 }, ...extra });
@@ -308,8 +308,8 @@ const run = page => page.evaluate(async () => {
   // Spotlights and Directional not running: those lights are drawn as point lights.
   shared.running.delete("spot"); shared.running.delete("directional");
   api.refresh();
-  const kinds = api.diagnose().lights.filter(l => l.drawn).map(l => l.kind);
-  r.kinds = kinds;
+  const lightTypes = api.diagnose().lights.filter(l => l.drawn).map(l => l.lightType);
+  r.lightTypes = lightTypes;
   shared.running.add("spot"); shared.running.add("directional");
   api.refresh();
 
@@ -387,17 +387,17 @@ const run = page => page.evaluate(async () => {
   // An element too faint to see is sent as 0 (its noise is skipped).
   rp.querySelector("input[type=range]").value = "0.005";
   tick();
-  const fu = rootC.children.map(uniformsOf).find(u => u.uKind === 0 && Math.abs(u.uRays[0] - 2) < 1e-6);
+  const fu = rootC.children.map(uniformsOf).find(u => u.uLightType === 0 && Math.abs(u.uRays[0] - 2) < 1e-6);
   r.invisible = fu ? { mist0: fu.uMist[0] } : null;
   rp.querySelector("input[type=range]").value = "1.5";
 
   F("sourceBlur").value = "1.5"; F("rays.density").value = "2.5"; F("motes.scale").value = "6";
   tick();
-  const pu = rootC.children.map(uniformsOf).find(u => u.uKind === 0 && Math.abs(u.uRays[0] - 2) < 1e-6);
+  const pu = rootC.children.map(uniformsOf).find(u => u.uLightType === 0 && Math.abs(u.uRays[0] - 2) < 1e-6);
   r.shaderLook = pu ? { blur: pu.uBlur, raysDensity: pu.uRays[1], motesScale: pu.uMotes[2] } : null;
   r.tintFields = { rays: !!F("rays.tint"), motes: !!F("motes.tint"), mist: !!F("mist.tint"), fanDimmed: F("fan").closest(".form-group").classList.contains("pv-na") };
   F("mist.tint").value = "#0000ff"; tick();
-  const tu = rootC.children.map(uniformsOf).find(u => u.uKind === 0 && Math.abs(u.uRays[0] - 2) < 1e-6);
+  const tu = rootC.children.map(uniformsOf).find(u => u.uLightType === 0 && Math.abs(u.uRays[0] - 2) < 1e-6);
   r.mistTint = tu ? { mist: [...tu.uTintF].join(), raysAlpha: tu.uTintR[3] } : null;
   F("mist.tint").value = ""; tick();
   el.querySelector('[name="config.color"]').value = "#00ff00";
@@ -491,7 +491,7 @@ const run = page => page.evaluate(async () => {
   clone.document.id = null;
   spot.lightSource.active = false;
   const placedClone = Object.assign(new PIXI.Container(), clone);
-  setKindState(placedClone, "spot", kindState(clone, "spot"));
+  setTypeState(placedClone, "spot", typeState(clone, "spot"));
   canvas.lighting.preview.addChild(placedClone);
   Hooks.callAll("refreshAmbientLight", clone);   // as Foundry does for a drag clone
   tick();
@@ -756,7 +756,7 @@ test("sight as Foundry draws it (sight lines all lit): air over unlit floor in s
   expect(r.sight.back).toBeGreaterThan(r.bg + 4);
 });
 test("spot / directional off: still drawn, as points", () => {
-  expect(r.kinds).toEqual(["point", "point", "point", "point"]);
+  expect(r.lightTypes).toEqual(["point", "point", "point", "point"]);
 });
 test("Volumetrics tab next to Light Animation", () => {
   expect(r.navs).toEqual(["basic", "animation", "volumes", "advanced"]);

@@ -48,10 +48,10 @@ Before the restructuring the code was one flat directory of 36 files in which So
 
 Soft Shadows, Spot, Directional, Volumetrics and Bounce look like five parallel features. They are two different things:
 
-- **Light kinds** define a light: its source class, its shape, its projection, and how strongly it lights a point. Point, elevated, spot and directional are kinds. Gobo, motion and follow are attributes of a light.
+- **Light types** define a light: its source class, its shape, its projection, and how strongly it lights a point. Point, elevated, spot and directional are types. Gobo, motion and follow are attributes of a light.
 - **Effects** render something for any light: Soft Shadows, Bounce, Volumetrics, Exposure.
 
-Kinds produce a description of each light. Effects consume it. The services that both need (walls, heights, flags, shader patching, scheduling) sit below both. Under this split no effect needs to know a kind by name.
+Types produce a description of each light. Effects consume it. The services that both need (walls, heights, flags, shader patching, scheduling) sit below both. Under this split no effect needs to know a type by name.
 
 ### Layers
 
@@ -62,7 +62,7 @@ penumbra.js          composition root: the list of parts and their order
     │
 effects/             soft-shadows, bounce, volumes, exposure
     │
- light/              kinds, attributes, the light descriptor
+ light/              types, attributes, the light descriptor
     │
  host/               Foundry and PIXI services
     │
@@ -77,7 +77,7 @@ The layout is shared with Slow Doors and Wall Profile (decided 2026-12-20, under
 |---|---|---|
 | `core/` | The five `*-geometry.js` files, `bounce-simple` and `bounce-mesh`, `light-keys`, colour and brightness maths, `spanCover`, the flag schema (defaults and normalisers for every key), GLSL source and shared snippets, `report` | none |
 | `host/` | The services listed below | `game`, `canvas`, `CONFIG`, `foundry`, `Hooks`, `PIXI` |
-| `light/` | `kinds/` (point and elevated, spot, directional, and their shared base), `control-icon` (what replaces Foundry's `controlIcon` for a spotlight or directional light), `projection`, `gobo`, `motion`, `follow`, `live`, the descriptor | as `host/` |
+| `light/` | `types/` (point and elevated, spot, directional, and their shared base), `control-icon` (what replaces Foundry's `controlIcon` for a spotlight or directional light), `projection`, `gobo`, `motion`, `follow`, `live`, the descriptor | as `host/` |
 | `effects/` | `soft-shadows/`, `bounce/`, `volumes/` (`index.js` and `shader.js`), `exposure` | as `host/` |
 | `ui/` | `light-config`, `scene-config`, `field-menu`, `presets`, `macros`, `gobo-preview`, one sheet section per feature | as `host/`, plus `document` and the panel kit |
 
@@ -102,9 +102,9 @@ The table lists the services a part installs through or asks. `host/` also holds
 
 ### Light descriptor and source protocol
 
-One function, `describeLight(source)` in `light/descriptor.js`, returns what the effects read of a light: its kind, the unit of its bulb size, the kind's state for its placeable, its hard shape, the count of door panels that cut it, its floor, its reach, its short-wall shadows, its segments, its gobo frame, and the kind's `softSpec`, `clipShape`, `pool` and `potential`. Position and radius are Foundry's own accessors on the source, with `sourceRadius` in `host/lights.js`.
+One function, `describeLight(source)` in `light/descriptor.js`, returns what the effects read of a light: its type, the unit of its bulb size, the type's state for its placeable, its hard shape, the count of door panels that cut it, its floor, its reach, its short-wall shadows, its segments, its gobo frame, and the type's `softSpec`, `clipShape`, `pool` and `potential`. Position and radius are Foundry's own accessors on the source, with `sourceRadius` in `host/lights.js`.
 
-Each kind registers one definition with `registerKind` and fills one declared object on the source, `source.penumbra`, with a fixed set of fields. This replaced the expando names and the class-name pattern match in `soft-shadows.js`. A kind that omits a required field fails at registration with a message naming the field.
+Each type registers one definition with `registerLightType` and fills one declared object on the source, `source.penumbra`, with a fixed set of fields. This replaced the expando names and the class-name pattern match in `soft-shadows.js`. A type that omits a required field fails at registration with a message naming the field.
 
 ### Services between effects
 
@@ -191,7 +191,7 @@ Bounce has one method, Simple, so it carries no method interface. If a second me
 A unit test parses the imports of every file in `scripts/` and fails on a breach. The rules:
 
 1. A file imports only from its own layer or a lower one.
-2. Effects never import each other. Kinds never import each other.
+2. Effects never import each other. Types never import each other.
 3. `core/` references no host global.
 4. Raw `flags[MODULE_ID]` access appears only in `host/flags.js`.
 5. `libWrapper` and direct prototype assignment appear only in `host/wrap.js`.
@@ -255,7 +255,7 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 | `effects/volumes/index.js` | 1,301 | 2.61 |
 | `light/gobo.js` | 997 | 2.90 |
 | `core/soft-geometry.js` | 1,177 | 3.54 |
-| `light/kinds/spot/index.js` | 1,124 | 4.61 |
+| `light/types/spot/index.js` | 1,124 | 4.61 |
 | `effects/soft-shadows/mask.js` | 433 | 4.81 |
 | `effects/soft-shadows/vision.js` | 329 | 5.28 |
 | `core/bounce-simple.js` | 462 | 5.35 |
@@ -263,7 +263,7 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 | `ui/gobo-preview.js` | 450 | 5.68 |
 | `core/volume-geometry.js` | 445 | 6.00 |
 | `effects/soft-shadows/overlays.js` | 296 | 6.13 |
-| `light/kinds/directional/index.js` | 723 | 6.32 |
+| `light/types/directional/index.js` | 723 | 6.32 |
 | `effects/bounce/draw.js` | 154 | 6.53 |
 | `effects/soft-shadows/walls.js` | 328 | 6.88 |
 | `ui/presets.js` | 386 | 6.91 |
@@ -302,7 +302,7 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 
 **Stage 1: shared helpers.** Written once and adopted at every site, so the later splits move less code. The table under "Shared helpers" gives each one's home and what it replaces.
 
-1. Rename "kind" to "type", the word the sheet uses ("Light type"): `lightType`, `registerLightType`, `typeInForce`, `typeState`, `light/types/`. About 150 sites, the snapshots and the documents. Always `lightType`, never a bare `type`, which Foundry and PIXI use for animations, edges and textures. The flag layout and the public API do not hold the word. The rest of this part uses the present names.
+1. Done: "kind" became "type", the word the sheet uses ("Light type"). The function is `lightType`; a local that holds its answer takes a qualified name (`sheetType`, `iconType`, `flagged`), never a bare `type`, which Foundry and PIXI use for animations, edges and textures. A preset keeps `kind` as its stored field in `presets.json`, as the flag layout keeps its names.
 2. `core/polygon.js`.
 3. `lightSources()`, `layerShaders(source)`, `gridSize()`, `copySortKeys`.
 4. One failure reporter, and `wrapPath` reporting a missing Foundry method itself.
@@ -317,9 +317,9 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 10. `light/gobo/`.
 11. `core/soft-geometry.js`: the mask's GLSL apart from the wall graph and the lit-share maths.
 
-**Stage 3: the light kinds.**
+**Stage 3: the light types.**
 
-12. `light/kinds/spot/`.
+12. `light/types/spot/`.
 13. The scaffold Spot and Directional share.
 14. `host/lights.js`.
 
@@ -354,7 +354,7 @@ Each is written once and adopted at every site, so the splits below move less co
 
 ### Splits
 
-Each file's `index.js` keeps the feature object and the install order, so the snapshots in `test/unit/entry-cases.js` hold. A part takes `host` in `init` and installs through it when its file is split (Spot, Directional, `light/kinds/base.js` and the light sheet still import the services).
+Each file's `index.js` keeps the feature object and the install order, so the snapshots in `test/unit/entry-cases.js` hold. A part takes `host` in `init` and installs through it when its file is split (Spot, Directional, `light/types/base.js` and the light sheet still import the services).
 
 **`effects/volumes/`** from `index.js` (1,300 lines). Imports point down this list.
 
@@ -374,9 +374,9 @@ Each file's `index.js` keeps the feature object and the install order, so the sn
 | `config.js` | `volumeOf`, `defaultLook`, the world look with its writers (two UI files write the setting by its key today), the colour readers |
 | `state.js` | The key, `setting`, the log, `state` |
 
-**`light/kinds/spot/`** from `index.js` (1,120 lines): `flags.js` (the flag readers, the beam's settings), `aim.js` (`computeSpot`, the live positions), `shader.js` (the patch, `beamUniforms` as a pure function), `kind.js` (the definition), `reaim.js` (re-aim and sweep), `marker.js`, `placement.js`, `create.js` (create, convert, revert, names), `overlay.js`, `diagnose.js`, `index.js`. `spotUniformValues` is a query that writes the descriptor and the gobo's clocks; the split parts the beam's values from that one writer.
+**`light/types/spot/`** from `index.js` (1,120 lines): `flags.js` (the flag readers, the beam's settings), `aim.js` (`computeSpot`, the live positions), `shader.js` (the patch, `beamUniforms` as a pure function), `type.js` (the definition), `reaim.js` (re-aim and sweep), `marker.js`, `placement.js`, `create.js` (create, convert, revert, names), `overlay.js`, `diagnose.js`, `index.js`. `spotUniformValues` is a query that writes the descriptor and the gobo's clocks; the split parts the beam's values from that one writer.
 
-**`light/kinds/`** shared by Spot and Directional: `kindFeature` for the scaffold both repeat (key, logger, `enabled` setting, `active`, the debug hook, the marker hooks), `convertKind` and `revertKind`, `createLights` with its retry without levels, and `lightsWhere` for a kind's placeables. Seventeen blocks are written twice today.
+**`light/types/`** shared by Spot and Directional: `typeFeature` for the scaffold both repeat (key, logger, `enabled` setting, `active`, the debug hook, the marker hooks), `convertType` and `revertType`, `createLights` with its retry without levels, and `lightsWhere` for a type's placeables. Seventeen blocks are written twice today.
 
 **`light/gobo/`** from `gobo.js` (1,000 lines) and the gobo's two thirds of `projection.js`: `core/gobo-image.js` and `core/gobo-frame.js` (pure), then `config.js`, `textures.js`, `glsl.js`, `motion.js`, `values.js`, `index.js`. `light/projection.js` keeps the projection patch.
 
@@ -393,4 +393,4 @@ Both are split already, and their imports run one way. What stands:
 - A light's record (`source[KEY]`) has 33 fields written by six files. `lightState` now makes it; its fields want declaring by owner (mask, shapes, timing) once detection moves onto the mask.
 - `ui/sections/soft-shadows.js` writes the effect's `sheetPreview` map; the effect should offer one `previewSheet(doc, values)`.
 - Bounce: `simpleState.instant` carries an argument through the plan's state, and a plan that bails leaves it set for the next one; `setPlanner` exists because `emitters.js` schedules, which a return value removes; both features keep an `active` flag that `defineFeature` already tracks. The name Simple survives in every Bounce name though it is the only method.
-- An effect names a kind in three places in Soft Shadows (`overlays.js` reads the spot flag's target, `config.js`); a descriptor field would carry it.
+- An effect names a type in three places in Soft Shadows (`overlays.js` reads the spot flag's target, `config.js`); a descriptor field would carry it.

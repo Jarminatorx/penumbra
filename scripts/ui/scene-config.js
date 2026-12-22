@@ -1,7 +1,7 @@
 /**
  * Penumbra's part of the Scene config sheet: per-scene overrides of the
  * world's defaults (world → scene → light).
- * - Bounce: which kinds of light bounce here, and the look (form fields named
+ * - Bounce: which types of light bounce here, and the look (form fields named
  *   flags.penumbra.bounce.*, saved by core's Save; blank = the world's).
  * - Volumetrics: whether this scene has its own default look, and a button to
  *   drop it.

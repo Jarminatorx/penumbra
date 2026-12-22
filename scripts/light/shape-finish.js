@@ -21,7 +21,7 @@ export function onShapesFinished(fn) {
 
 /**
  * The last step of a light source's `_createShapes`. A light drawn without a shadow mask is first cut by the door
- * panels it stops at, unless its kind's own shape already stops at them. `source.shape` is then the hard shape; a
+ * panels it stops at, unless its type's own shape already stops at them. `source.shape` is then the hard shape; a
  * finisher that puts a wider shape in its place keeps the hard one in `source.penumbra.hardShape`.
  */
 export function finishShapes(source, { stopsAtLightEdges = false } = {}) {
@@ -36,11 +36,11 @@ export function finishShapes(source, { stopsAtLightEdges = false } = {}) {
   for (const fn of finishers) fn(source, soft);
 }
 
-// Finishes every ordinary light source's shapes. A kind's class calls finishShapes itself, after its own shape.
+// Finishes every ordinary light source's shapes. A type's class calls finishShapes itself, after its own shape.
 function init(host) {
   host.wrap("foundry.canvas.sources.PointLightSource.prototype._createShapes", function (wrapped, ...args) {
     const result = wrapped(...args);
-    if (descriptorOf(this).kind === "point") finishShapes(this);
+    if (descriptorOf(this).lightType === "point") finishShapes(this);
     return result;
   }, path => console.error(`${MODULE_ID} | ${path} not found; lights shine through door panels and keep hard shadows`));
 }

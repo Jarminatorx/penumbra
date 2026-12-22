@@ -9,7 +9,7 @@ import { KEY } from "./state.js";
 /**
  * How Soft Shadows sees a light. Defaults (an ordinary light): bulb at the
  * light's position and height, mask over its bounding square, potential =
- * full to the bright radius then fading. A kind may adjust it with its
+ * full to the bright radius then fading. A type may adjust it with its
  * softSpec(source, spec, cfg) (Spot: floor at the target; Directional: a
  * bulb far away, mask over the scene).
  * - x, y: bulb centre (px); bulb: its radius (px); range: walls further than
@@ -34,8 +34,8 @@ export function softSpec(source) {
     rect: [x - r, y - r, 2 * r, 2 * r], maxTexels: maskMaxTexels(),
     lit: null, detect: "reach", hull: false, skipBounds: false
   };
-  const kindSpec = describeLight(source).softSpec;
-  const spec = kindSpec ? { ...base, ...kindSpec(base, cfg) } : base;
+  const typeSpec = describeLight(source).softSpec;
+  const spec = typeSpec ? { ...base, ...typeSpec(base, cfg) } : base;
   // A mask that follows the view takes its density from maxTexels.
   return spec.followView ? fitToView({ ...spec, texel: quality().maskTexel }) : { ...spec, texel: zoomTexel(spec.rect) };
 }

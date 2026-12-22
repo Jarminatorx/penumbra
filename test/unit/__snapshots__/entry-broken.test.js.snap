@@ -5,7 +5,7 @@ exports[`settings and hooks > the files that listen for a drawn canvas, in the o
   "effects/soft-shadows/index.js",
   "effects/soft-shadows/index.js",
   "effects/exposure.js",
-  "light/kinds/spot/index.js",
+  "light/types/spot/index.js",
   "effects/volumes/index.js",
   "effects/bounce/index.js",
   "effects/bounce/index.js",
@@ -60,12 +60,12 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
   ],
   "penumbraDebug": [
     "effects/soft-shadows/index.js",
-    "light/kinds/spot/index.js",
+    "light/types/spot/index.js",
     "effects/volumes/index.js",
     "effects/bounce/index.js",
   ],
   "penumbraFollowMoved": [
-    "light/kinds/spot/index.js",
+    "light/types/spot/index.js",
   ],
   "penumbraLightBlend": [
     "effects/soft-shadows/index.js",
@@ -91,7 +91,7 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
   ],
   "penumbraVisualize": [
     "effects/soft-shadows/index.js",
-    "light/kinds/spot/index.js",
+    "light/types/spot/index.js",
   ],
   "renderAmbientLightConfig": [
     "ui/sections/volumes.js",
@@ -146,8 +146,8 @@ exports[`settings and hooks > the handlers on each wrapped method, outermost fir
     "ui/light-config.js",
   ],
   "foundry.canvas.placeables.AmbientLight.prototype._getLightSourceData": [
-    "light/kinds/base.js < light/kinds/spot/index.js",
-    "light/kinds/point/elevated.js",
+    "light/types/base.js < light/types/spot/index.js",
+    "light/types/point/elevated.js",
     "light/brightness-off.js",
     "light/motion.js",
   ],
@@ -164,7 +164,7 @@ exports[`settings and hooks > the handlers on each wrapped method, outermost fir
     "effects/soft-shadows/overlays.js < effects/soft-shadows/index.js",
   ],
   "foundry.canvas.placeables.AmbientLight.prototype.initializeLightSource": [
-    "light/kinds/base.js < light/kinds/spot/index.js",
+    "light/types/base.js < light/types/spot/index.js",
     "effects/bounce/index.js",
   ],
   "foundry.canvas.sources.PointLightSource.prototype._configureShaders": [

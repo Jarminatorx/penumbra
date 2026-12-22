@@ -1,7 +1,7 @@
 import { MODULE_ID } from "../../core/ids.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { flagField } from "../../host/flags.js";
-import { kindInForce } from "../../host/lights.js";
+import { typeInForce } from "../../host/lights.js";
 import { setting, storedFlags, tintOf, sheetPreview, previewOff, refreshLights } from "../../effects/soft-shadows/config.js";
 import { kit } from "../panel.js";
 
@@ -14,7 +14,7 @@ import { kit } from "../panel.js";
 export function buildSheetSection(doc, ui) {
   const f = storedFlags(doc) ?? {};
   const L = k => game.i18n.localize(`PENUMBRA.SoftShadows.Sheet.${k}`);
-  const angular = kindInForce(doc) === "directional";
+  const angular = typeInForce(doc) === "directional";
   const size = angular
     ? { label: L("AngularSize"), hint: L("AngularSizeHint"), max: 20, step: 0.1, placeholder: setting("directionalSize"), unit: "°" }
     : { label: L("Size"), hint: L("SizeHint"), max: 8, step: 0.05, placeholder: setting("bulbSize"), unit: L("SizeUnit") };

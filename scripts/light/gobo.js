@@ -47,7 +47,7 @@
 import { MODULE_ID } from "../core/ids.js";
 import { errorOnce } from "../core/report.js";
 import { applyFilterLevel } from "../host/brightness.js";
-import { kindInForce } from "../host/lights.js";
+import { typeInForce } from "../host/lights.js";
 import { maskService } from "./mask-service.js";
 import { FLAGS } from "../core/flag-schema.js";
 import { defineFeature } from "../host/feature.js";
@@ -65,13 +65,13 @@ export const FLAT_SQUARES = 8;
 export const EDGE_BAND = 1;
 
 /**
- * A gobo's Tile on this kind of light: directional lights and Omni always tile (Off reads as Repeat); a Flat point
+ * A gobo's Tile on this type of light: directional lights and Omni always tile (Off reads as Repeat); a Flat point
  * light always did until 0.50.26, so one never set to Off (no string saved) still repeats; a spotlight as saved.
  */
-export function tileFor(g, kind) {
+export function tileFor(g, lightType) {
   const t = fx.tileOf(g?.tile);
-  if (kind === "directional" || (kind === "point" && g?.projection !== "flat")) return t === "off" ? "repeat" : t;
-  if (kind === "point" && typeof g?.tile !== "string") return "repeat";
+  if (lightType === "directional" || (lightType === "point" && g?.projection !== "flat")) return t === "off" ? "repeat" : t;
+  if (lightType === "point" && typeof g?.tile !== "string") return "repeat";
   return t;
 }
 
@@ -79,11 +79,11 @@ export function tileFor(g, kind) {
  * Scale X / Y as the light shows them (0.50.26): each the field's value, else the old Size (a spotlight's `zoom`,
  * × its pool; the others' `scale`, squares per copy). Kept off 0 (its sign flips the image).
  */
-export function scaleOf(g, kind) {
-  const spot = kind === "spot" || kind === "target";
+export function scaleOf(g, lightType) {
+  const spot = lightType === "spot" || lightType === "target";
   // A Flat point light (0.50.28, kit 1.10.0): Scale 1 = FLAT_SQUARES squares (its default); an older one's `scale`
   // (squares) is read in those units. Directional lights keep squares.
-  const flat = kind === "point" && g?.projection === "flat";
+  const flat = lightType === "point" && g?.projection === "flat";
   const lo = spot ? 0.05 : flat ? 0.25 / FLAT_SQUARES : 0.25, hi = spot ? 8 : flat ? 80 / FLAT_SQUARES : 80;
   const old = spot ? Math.min(8, Math.max(0.1, Number(g?.zoom) || 1))
     : flat ? (g?.scale != null && Number(g.scale) > 0 ? Math.max(0.25, Number(g.scale)) / FLAT_SQUARES : 1)
@@ -139,7 +139,7 @@ export function goboConfig(doc) {
   // Motion (0.50.25, kit fx.js): Pulse, Spin, Drift (+ Direction), Swirl, Ripple and Tile (off / repeat / mirror),
   // clamped to fx.js's ranges. Directional lights and point lights always repeat: their Off reads as Repeat.
   // 0.50.26: a Flat point light may have Tile off (one image, untiled); Omni's copies always go round.
-  const look = fx.fxLook({ ...g, tile: tileFor(g, kindInForce(doc)) });
+  const look = fx.fxLook({ ...g, tile: tileFor(g, typeInForce(doc)) });
   cfg.fx = look;
   cfg.tile = look.tile;
   cfg.spin = look.spin; cfg.drift = look.drift; cfg.driftAngle = look.driftAngle;
@@ -148,7 +148,7 @@ export function goboConfig(doc) {
   cfg.offsetX = off(cfg.offsetX); cfg.offsetY = off(cfg.offsetY);
   cfg.rotation = ((Number(cfg.rotation) || 0) % 360 + 540) % 360 - 180;
   // Scale X / Y (0.50.26): blank reads the old Size (a spotlight's `zoom`, the others' `scale`).
-  Object.assign(cfg, scaleOf(g, kindInForce(doc)));
+  Object.assign(cfg, scaleOf(g, typeInForce(doc)));
   cfg.fit = ["fit", "cover"].includes(cfg.fit) ? cfg.fit : "stretch";
   // The light's own Saturation and Contrast (Advanced Options) apply to the image too.
   const adj = v => Math.min(1, Math.max(-1, Number(v) || 0));
@@ -693,7 +693,7 @@ export function goboValues(doc, L, frame, { tile = false, source = null } = {}) 
   // The image's size on the floor: the frame's narrower side. A directional light (parallel): one image. A lamp or
   // spotlight: sharp near it, blurred by its bulb towards its edge, a little brighter near it.
   const span = 2 * Math.min(Math.abs(frame.a), Math.abs(frame.b)) * (frame.k ?? 1);
-  const parallel = kindInForce(doc) === "directional";
+  const parallel = typeInForce(doc) === "directional";
   const tcfg = { ...cfg, tile: cfg.fx.tile };
   // 0.50.30: a spotlight's slide is focused, as a projector's: its bulb doesn't blur it (only Blur does). It blurred
   // more the smaller the pool, so the Penumbra angle changed how sharp the image was.
@@ -928,7 +928,7 @@ function animate() {
 
 const isPointLight = src => {
   const doc = src?.object?.document;
-  return doc?.documentName === "AmbientLight" && kindInForce(doc) === "point";
+  return doc?.documentName === "AmbientLight" && typeInForce(doc) === "point";
 };
 
 /**
@@ -957,7 +957,7 @@ function installPointGobos(host) {
     const out = wrapped(shader, ...args);
     try { if (isPointLight(this) && shader?.uniforms && "pnGoboOn" in shader.uniforms) setGoboUniforms(shader.uniforms, pointGoboValues(this.object.document, this)); }
     catch (err) { console.error(`${MODULE_ID} | gobo | point light uniforms`, err); }
-    // Every kind of light (spotlights and directional lights call this first): the background layer's gobo by Brightness.
+    // Every type of light (spotlights and directional lights call this first): the background layer's gobo by Brightness.
     try { if (shader?.uniforms && "pnGoboCut" in shader.uniforms) applyFilterLevel(this, [shader]); }
     catch (err) { console.error(`${MODULE_ID} | gobo | level`, err); }
     return out;
@@ -974,7 +974,7 @@ export const feature = defineFeature({ id: "gobo", init: installPointGobos });
 
 /**
  * A light's gobo changed (its sheet, a flag): write its shaders' uniforms again
- * through Foundry's own uniform update (which every kind of light hooks), with
+ * through Foundry's own uniform update (which every type of light hooks), with
  * no rebuild of the light. Rebuilding on every slider step (shape, masks, Bounce
  * planning) made the image flicker before it settled. Falls back to a rebuild
  * if the light has no shaders yet.
@@ -991,7 +991,7 @@ export function refreshGobo(doc) {
 export function zoomFrame(doc, frame) {
   const cfg = goboConfig(doc);
   if (!frame || !cfg) return frame;
-  // A spotlight's Scale (its own blank: the old Zoom), whatever kind the document reads as.
+  // A spotlight's Scale (its own blank: the old Zoom), whatever type the document reads as.
   const h = fittedHalves(frame.a, frame.b, { ...cfg, ...scaleOf(readFlag(doc, FLAGS.gobo), "spot") }, imageAspect(cfg));
   return h.a === frame.a && h.b === frame.b ? frame : { ...frame, a: h.a, b: h.b };
 }

@@ -43,10 +43,10 @@ const fragmentOf = cls => (typeof cls._createFragmentShader === "function" ? cls
 let tokens, show;
 async function loadModules() {
   const soft = (await import("../../scripts/effects/soft-shadows/index.js?expose=patchLightSource")).__exposed;
-  const spot = (await import("../../scripts/light/kinds/spot/index.js?expose=SPOT_KIND,SPOT_GLSL")).__exposed;
-  const directional = (await import("../../scripts/light/kinds/directional/index.js?expose=DIRECTIONAL_KIND")).__exposed;
+  const spot = (await import("../../scripts/light/types/spot/index.js?expose=SPOT_TYPE,SPOT_GLSL")).__exposed;
+  const directional = (await import("../../scripts/light/types/directional/index.js?expose=DIRECTIONAL_TYPE")).__exposed;
   const projection = await import("../../scripts/light/projection.js");
-  const base = await import("../../scripts/light/kinds/base.js");
+  const base = await import("../../scripts/light/types/base.js");
   const gobo = await import("../../scripts/light/gobo.js");
   const patch = await import("../../scripts/host/shader-patch.js");
   tokens = [
@@ -241,11 +241,11 @@ async function install({ soft, via }) {
   const { host } = await import("../../scripts/host/index.js");
   if (soft) m.soft.patchLightSource(host);
   m.gobo.feature.init(host);
-  return { ...world, m, kinds: { point: world.PointLightSource, spot: m.base.sourceClassOf(m.spot.SPOT_KIND), directional: m.base.sourceClassOf(m.directional.DIRECTIONAL_KIND) } };
+  return { ...world, m, lightTypes: { point: world.PointLightSource, spot: m.base.sourceClassOf(m.spot.SPOT_TYPE), directional: m.base.sourceClassOf(m.directional.DIRECTIONAL_TYPE) } };
 }
 
-const stackOf = (Kind, classes, animated) => {
-  const source = new Kind();
+const stackOf = (Source, classes, animated) => {
+  const source = new Source();
   if (animated) source.animation = { illuminationShader: classes.animated, colorationShader: classes.animated };
   return source._configureShaders();
 };
@@ -267,15 +267,15 @@ for (const soft of [true, false]) {
     beforeAll(async () => {
       fixed = await install({ soft, via: "fragmentShader" });
       fixed.stacks = {};
-      for (const [kind, Kind] of Object.entries(fixed.kinds)) for (const animated of [false, true]) fixed.stacks[`${kind} ${animated}`] = Object.values(stackOf(Kind, fixed.classes, animated)).map(fragmentOf);
+      for (const [lightType, Source] of Object.entries(fixed.lightTypes)) for (const animated of [false, true]) fixed.stacks[`${lightType} ${animated}`] = Object.values(stackOf(Source, fixed.classes, animated)).map(fragmentOf);
       world = await install({ soft, via: "_createFragmentShader" });
     });
 
-    for (const kind of ["point", "spot", "directional"]) {
+    for (const lightType of ["point", "spot", "directional"]) {
       for (const animated of [false, true]) {
-        describe(`a ${kind} light${animated ? " with an animation" : ""}`, () => {
+        describe(`a ${lightType} light${animated ? " with an animation" : ""}`, () => {
           let shaders;
-          beforeAll(() => { shaders = stackOf(world.kinds[kind], world.classes, animated); });
+          beforeAll(() => { shaders = stackOf(world.lightTypes[lightType], world.classes, animated); });
           test("the class each layer draws with", () => {
             expect(Object.fromEntries(Object.entries(shaders).map(([id, cls]) => [id, cls.name]))).toMatchSnapshot();
           });
@@ -288,14 +288,14 @@ for (const soft of [true, false]) {
             expect(Object.keys(shaders.illumination.defaultUniforms).sort()).toMatchSnapshot();
           });
           test("the same sources from classes with a fixed fragmentShader", () => {
-            expect(fixed.stacks[`${kind} ${animated}`]).toStrictEqual(Object.values(shaders).map(fragmentOf));
+            expect(fixed.stacks[`${lightType} ${animated}`]).toStrictEqual(Object.values(shaders).map(fragmentOf));
           });
         });
       }
     }
 
     test("a layer's default shader and an animation's shader carry the same patches, in PATCH_ORDER", () => {
-      const carried = (kind, animated) => stackOf(world.kinds[kind], world.classes, animated).illumination.penumbraPatches;
+      const carried = (lightType, animated) => stackOf(world.lightTypes[lightType], world.classes, animated).illumination.penumbraPatches;
       const mask = soft ? ["mask"] : [];
       for (const animated of [false, true]) {
         expect(carried("point", animated)).toStrictEqual(["gobo", ...mask]);
@@ -305,9 +305,9 @@ for (const soft of [true, false]) {
     });
 
     describe("a shader that reaches a mesh unpatched", () => {
-      for (const kind of ["point", "spot", "directional"]) {
-        test(`${kind}: swapped at draw, its uniform values kept, on the mesh and the layer`, () => {
-          const source = new world.kinds[kind]();
+      for (const lightType of ["point", "spot", "directional"]) {
+        test(`${lightType}: swapped at draw, its uniform values kept, on the mesh and the layer`, () => {
+          const source = new world.lightTypes[lightType]();
           const raw = world.classes.late.create();
           raw.uniforms.ratio = 7;
           source.layers.coloration.shader = raw;

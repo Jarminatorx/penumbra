@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "vitest";
-import { emits, isGlobalLight, kindInForce, sourceRadius } from "../../scripts/host/lights.js";
+import { emits, isGlobalLight, typeInForce, sourceRadius } from "../../scripts/host/lights.js";
 import { running } from "../../scripts/host/settings.js";
 
 describe("isGlobalLight: by the type Foundry declares on the class", () => {
@@ -39,15 +39,15 @@ describe("sourceRadius", () => {
   });
 });
 
-describe("kindInForce", () => {
+describe("typeInForce", () => {
   const doc = flags => ({ flags: { penumbra: flags } });
   const spot = doc({ spot: { role: "source" } }), target = doc({ spot: { role: "target" } }), sun = doc({ directional: { altitude: 45 } });
   afterEach(() => running.clear());
-  test("the flagged kind while its feature runs", () => {
+  test("the flagged light type while its feature runs", () => {
     running.add("spot"); running.add("directional");
-    expect([spot, target, sun, doc({})].map(kindInForce)).toStrictEqual(["spot", "target", "directional", "point"]);
+    expect([spot, target, sun, doc({})].map(typeInForce)).toStrictEqual(["spot", "target", "directional", "point"]);
   });
   test("a point light with the feature off; a target stays a target", () => {
-    expect([spot, target, sun].map(kindInForce)).toStrictEqual(["point", "target", "point"]);
+    expect([spot, target, sun].map(typeInForce)).toStrictEqual(["point", "target", "point"]);
   });
 });

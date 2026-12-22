@@ -1,7 +1,7 @@
 import { MODULE_ID } from "../../core/ids.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { flagField, flagPrefix, readFlag } from "../../host/flags.js";
-import { kindInForce } from "../../host/lights.js";
+import { typeInForce } from "../../host/lights.js";
 import { scaleOf, tileFor } from "../../light/gobo.js";
 import { goboPreview } from "../gobo-preview.js";
 import { kit } from "../panel.js";
@@ -16,28 +16,28 @@ const esc = kit.escapeHtml;
  * Scale, Offset, Rotation), `rest` (Blur, Brightness, Strength) and `motion` (kit
  * fx.js's rows, a collapsible sub-group). values: the gobo's flags (the sheet's, for the window).
  */
-export function goboRows(ui, kind, gIn) {
+export function goboRows(ui, lightType, gIn) {
   const g = { ...GOBO_DEFAULTS, ...(gIn ?? {}) };
   const name = k => flagField(FLAGS.gobo, k);
   const choices = [["none", L("None")], ["stained", L("Stained")], ["window", L("Window")], ["leaves", L("Leaves")], ["dots", L("Dots")], ["grid", L("Grid")], ["custom", L("Custom")]];
   const pathControl = `<div class="pn-gobo-path" style="display:flex;gap:4px;align-items:center;width:100%">
     <input type="text" name="${name("path")}" value="${esc(g.path)}" placeholder="${esc(L("PathPlaceholder"))}" style="flex:1">
     <button type="button" class="pn-gobo-browse" data-tooltip="${esc(L("Browse"))}" style="flex:0 0 auto;width:28px"><i class="fas fa-file-import"></i></button></div>`;
-  const point = kind === "point";
+  const point = lightType === "point";
   // Directional lights and Omni always tile (their Off reads as Repeat); a Flat point light and a spotlight may not.
-  const fxValues = { ...g, tile: tileFor(gIn ?? {}, kind) };
+  const fxValues = { ...g, tile: tileFor(gIn ?? {}, lightType) };
   const fxText = k => { const key = `PENUMBRA.Gobo.Fx.${k}`; const t = game.i18n.localize(key); return t === key ? null : t; };
   // Placement (0.50.26): the kit's rows, as Wall Murals' (Fit, Tile, Scale X / Y linked, Offset X / Y, Rotation), plain
   // numbers. Scale: a spotlight's × its pool, the others' squares per copy; blank shows the old Size.
-  const sc = scaleOf(g, kind);
+  const sc = scaleOf(g, lightType);
   const placeText = k => {
-    const own = k === "scaleHint" ? (kind === "spot" ? "ScaleHintSpot" : kind === "point" ? "ScaleHintFlat" : "ScaleHintSquares") : `Place.${k}`;
+    const own = k === "scaleHint" ? (lightType === "spot" ? "ScaleHintSpot" : lightType === "point" ? "ScaleHintFlat" : "ScaleHintSquares") : `Place.${k}`;
     const key = `PENUMBRA.Gobo.${own}`; const t = game.i18n.localize(key); return t === key ? null : t;
   };
-  const old = (kind === "spot" ? gIn?.zoom : gIn?.scale) != null;   // an older light's Size: shown in the boxes
+  const old = (lightType === "spot" ? gIn?.zoom : gIn?.scale) != null;   // an older light's Size: shown in the boxes
   const placement = kit.rows.placement(flagPrefix(FLAGS.gobo), { ...fxValues, scaleX: g.scaleX ?? (old ? sc.scaleX : null), scaleY: g.scaleY ?? (old ? sc.scaleY : null), offsetX: g.offsetX, offsetY: g.offsetY, rotation: g.rotation, fit: g.fit },
     { only: ["fit", "tile", "scale", "offset", "rotation"], fits: ["stretch", "fit", "cover"], text: placeText,
-      defaults: { scaleX: kind === "directional" ? GOBO_DEFAULTS.scale : 1, scaleY: kind === "directional" ? GOBO_DEFAULTS.scale : 1 } });
+      defaults: { scaleX: lightType === "directional" ? GOBO_DEFAULTS.scale : 1, scaleY: lightType === "directional" ? GOBO_DEFAULTS.scale : 1 } });
   // Kit 1.10.1: Image and Custom image in their own sub-group above Placement (as the mural's Image); 0.50.30: with
   // Blur, Brightness and Strength (how the image looks) under them.
   const image = `${ui.row(L("Image"), L("ImageHint"), ui.select(name("image"), g.image, choices), { cls: "pn-gobo-image" })}
@@ -47,7 +47,7 @@ export function goboRows(ui, kind, gIn) {
       ${placement}`;
   // 0.53.0: Pre-blur (the image's own), then the bulb's: Bulb blur and Core offset (lamps and spotlights).
   const units = canvas?.scene?.grid?.units || "ft";
-  const bulbRows = kind === "directional" ? "" : `
+  const bulbRows = lightType === "directional" ? "" : `
       ${ui.row(L("BulbBlur"), L("BulbBlurHint"), ui.range(name("bulbBlur"), g.bulbBlur ?? GOBO_DEFAULTS.bulbBlur, 0, 4, 0.1, "×"))}
       ${ui.row(L("CoreOffset"), L("CoreOffsetHint"), ui.range(name("coreOffset"), g.coreOffset ?? 0, -50, 50, 1, units))}`;
   const rest = `${ui.row(L("Blur"), L("BlurHint"), ui.range(name("blur"), g.blur, 0, 1, 0.05))}${bulbRows}
@@ -64,13 +64,13 @@ export function goboRows(ui, kind, gIn) {
  * sheet) beside Projection, Scale, Offset and Rotation, under the Image sub-group; bound by light-config.js on every render (gobo-preview.js).
  * @param {object} ui  light-config's section helpers (row, select, range)
  */
-export function buildSheetSection(doc, ui, kind) {
+export function buildSheetSection(doc, ui, lightType) {
   const name = k => flagField(FLAGS.gobo, k);
   const fieldset = document.createElement("fieldset");
   fieldset.className = "pn-section pn-gobo";
   fieldset.dataset.pnKey = "pn:gobo";
-  const point = kind === "point";
-  const rows = goboRows(ui, kind, readFlag(doc, FLAGS.gobo));
+  const point = lightType === "point";
+  const rows = goboRows(ui, lightType, readFlag(doc, FLAGS.gobo));
   const card = game.user?.isGM && previewApi() ? ui.sub("pn:gobo:place", L("Placement"), previewApi().cardHtml({ side: rows.place, sideGrid: true }), { grid: false, cls: "pn-gobo-place" }) : `<div class="pn-grid">${rows.place}</div>`;
   fieldset.innerHTML = `<legend><i class="fas fa-shapes pn-icon"></i>${L("Section")}</legend>
     ${rows.imageSub}
@@ -118,8 +118,8 @@ const previewApi = () => { try { return goboPreview(); } catch (err) { console.e
 
 /** The preview window's side panel: the Gobo tab's rows for the light it follows (the sheet's values). */
 export function panelRows(ctl) {
-  const doc = ctl?.doc, kind = kindInForce(doc);
-  const r = goboRows(kit.ui, kind === "target" ? "spot" : kind, { ...(readFlag(doc, FLAGS.gobo) ?? {}) });
+  const doc = ctl?.doc, lightType = typeInForce(doc);
+  const r = goboRows(kit.ui, lightType === "target" ? "spot" : lightType, { ...(readFlag(doc, FLAGS.gobo) ?? {}) });
   // 0.50.30: the sheet's own layout: Image (with Blur, Brightness, Strength), Placement, Motion.
   return `${r.imageSub}${kit.ui.sub("pn:gobo:place", L("Placement"), r.place, { cls: "pn-gobo-place" })}${r.motion}`;
 }

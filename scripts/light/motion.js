@@ -17,7 +17,7 @@
  *                         and fall together. { period: seconds, depth: 0–1 }
  *
  * The maths is pure (exported for tests). Where it's applied:
- * - light/kinds/spot/index.js: lamp position (pendulum), aim (search, scan); its sweep
+ * - light/types/spot/index.js: lamp position (pendulum), aim (search, scan); its sweep
  *   re-aims spotlights with motions.
  * - here: point lights' position (pendulum), and the work in every frame (host/schedule.js)
  *   that rebuilds moving or breathing lights other than spotlights.
@@ -29,7 +29,7 @@ import { defineFeature } from "../host/feature.js";
 import { flagField, readFlag } from "../host/flags.js";
 import { MODULE_ID } from "../core/ids.js";
 import { pxPerUnit } from "../host/canvas.js";
-import { lightKind } from "../host/lights.js";
+import { lightType } from "../host/lights.js";
 import { quality } from "../host/quality.js";
 
 const MOTION_TYPES = ["search", "scan", "pendulum", "breathe"];
@@ -134,9 +134,9 @@ export function scalesFor(doc, now = Date.now()) {
 const run = { frames: null, last: 0, breathed: new Map() };
 const BREATHE_MS = 100;
 
-/** Lights `tick` rebuilds: any with a motion, except spotlights (light/kinds/spot/index.js re-aims those). */
+/** Lights `tick` rebuilds: any with a motion, except spotlights (light/types/spot/index.js re-aims those). */
 function movingLights() {
-  return (globalThis.canvas?.lighting?.placeables ?? []).filter(l => !l.isPreview && lightKind(l.document) !== "spot" && hasMotion(l.document));
+  return (globalThis.canvas?.lighting?.placeables ?? []).filter(l => !l.isPreview && lightType(l.document) !== "spot" && hasMotion(l.document));
 }
 
 function tick() {
@@ -194,11 +194,11 @@ export async function toggle(light, type, params = {}) {
 /* -------------------------------------------- */
 
 function init(host) {
-  // Point lights: the lamp where the pendulum has it (spotlights do it in light/kinds/spot/index.js).
+  // Point lights: the lamp where the pendulum has it (spotlights do it in light/types/spot/index.js).
   host.wrap("foundry.canvas.placeables.AmbientLight.prototype._getLightSourceData", function (wrapped, ...args) {
     const data = wrapped(...args);
     try {
-      if (lightKind(this.document) !== "point" || !motionsOf(this.document).pendulum) return data;
+      if (lightType(this.document) !== "point" || !motionsOf(this.document).pendulum) return data;
       const o = lampOffset(this.document);
       return { ...data, x: data.x + o.x, y: data.y + o.y };
     } catch (err) { console.error(`${MODULE_ID} | motion`, err); return data; }

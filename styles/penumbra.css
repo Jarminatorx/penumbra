@@ -8,9 +8,9 @@
    injected at init with the "pn" prefix). Below: Penumbra's own pieces. */
 .pn-settings-head.pn-collapsed .pn-chev { transform: rotate(-90deg); }
 /* Settings window: the three "Bounce by default" tick boxes on one line. */
-.pn-bounce-kinds > .form-fields { justify-content: flex-end; gap: 0.9rem; }
-.pn-bounce-kinds .pn-bounce-kind { display: inline-flex; align-items: center; gap: 0.3rem; white-space: nowrap; cursor: pointer; }
-.pn-bounce-kinds .pn-bounce-kind > input { margin: 0; }
+.pn-bounce-types > .form-fields { justify-content: flex-end; gap: 0.9rem; }
+.pn-bounce-types .pn-bounce-type { display: inline-flex; align-items: center; gap: 0.3rem; white-space: nowrap; cursor: pointer; }
+.pn-bounce-types .pn-bounce-type > input { margin: 0; }
 
 /* Rows a light type ignores (a spotlight's radius, emission angle…), and fieldsets left empty. */
 .pn-hidden-row, fieldset.pn-emptied { display: none !important; }

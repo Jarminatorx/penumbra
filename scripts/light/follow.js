@@ -28,7 +28,7 @@ import { flagField, readFlag } from "../host/flags.js";
 import { MODULE_ID } from "../core/ids.js";
 import { errorOnce } from "../core/report.js";
 import { markInteracting } from "../host/interaction.js";
-import { lightKind } from "../host/lights.js";
+import { lightType } from "../host/lights.js";
 import { tokenHeight } from "../host/heights.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.Follow.${k}`);
@@ -45,12 +45,12 @@ export function followOf(doc) {
     return { token: String(f.token), dx: Number(f.dx) || 0, dy: Number(f.dy) || 0, dz: Number(f.dz) || 0, was: Number.isFinite(was) ? was : null };
   }
   const legacy = readFlag(doc, FLAGS.spot, { legacy: false })?.follow;
-  if (typeof legacy === "string" && legacy && lightKind(doc) === "target") return { token: legacy, dx: 0, dy: 0, dz: 0, was: null, legacy: true };
+  if (typeof legacy === "string" && legacy && lightType(doc) === "target") return { token: legacy, dx: 0, dy: 0, dz: 0, was: null, legacy: true };
   return null;
 }
 
-/** Kinds that can be linked (a directional light's position barely matters). */
-export const canFollow = doc => ["point", "spot", "target"].includes(lightKind(doc));
+/** Types that can be linked (a directional light's position barely matters). */
+export const canFollow = doc => ["point", "spot", "target"].includes(lightType(doc));
 
 /** Where a new link sits above the token's elevation. */
 export const linkHeight = tokenDoc => Math.round(tokenHeight(tokenDoc) * LINK_SHARE * 100) / 100;
@@ -80,7 +80,7 @@ function placeLocally(doc, p) {
     light.initializeLightSource?.();
     light.renderFlags?.set?.({ refreshPosition: true, refreshElevation: true, refreshField: true });
   }
-  // Spotlights re-aim at a target that moved this way (light/kinds/spot/index.js).
+  // Spotlights re-aim at a target that moved this way (light/types/spot/index.js).
   Hooks.callAll("penumbraFollowMoved", doc);
   return true;
 }

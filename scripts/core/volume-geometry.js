@@ -40,8 +40,8 @@ export function tintRGB(hex) {
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 }
 
-/** Shader kind codes. */
-export const KIND = { point: 0, spot: 1, directional: 2 };
+/** Shader codes for the light types. */
+export const LIGHT_TYPE = { point: 0, spot: 1, directional: 2 };
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const num = (v, d) => (v !== null && v !== "" && v !== undefined && Number.isFinite(Number(v)) ? Number(v) : d);
@@ -106,13 +106,13 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t
  */
 export function falloffDistance(vol, frame, pxPerUnit) {
   if (vol.distance > 0) return vol.distance * pxPerUnit;
-  if (frame.kind !== KIND.spot) return frame.length;
+  if (frame.lightType !== LIGHT_TYPE.spot) return frame.length;
   // With the 3D beam: twice the light-to-target distance; else twice the beam's reach on the floor.
   return 2 * (frame.beam ? frame.beam.dist : frame.length);
 }
 
 /**
- * A spotlight's 3D cone, from Penumbra's spot geometry (the spot kind's state):
+ * A spotlight's 3D cone, from Penumbra's spot geometry (the spot type's state):
  * height above the floor (px), unit axis (light → target, z down negative),
  * inner / outer half-angles (rad), dropoff. Null if anything is missing.
  */
@@ -256,7 +256,7 @@ export function bbox(points, pad = 0) {
 
 /**
  * Everything the renderer needs for one light, or null (nothing to draw).
- * @param {"point"|"spot"|"directional"} kind
+ * @param {"point"|"spot"|"directional"} lightType
  * @param {object} d
  *   x, y        light position (px)
  *   radius      point: light radius (px)
@@ -265,19 +265,19 @@ export function bbox(points, pad = 0) {
  *   beam        spot: Penumbra's 3D cone {h, axis, inner, outer, dropoff, dist} (optional)
  *   rotation    directional: degrees
  *   sceneRect   directional: [x, y, w, h]
- * @returns {{kind, origin, axis, length, spread, rect, mask}|null}
+ * @returns {{lightType, origin, axis, length, spread, rect, mask}|null}
  *   mask: flat points of the clip polygon; rect: the quad to draw [x, y, w, h].
  */
-export function volumeFrame(kind, d) {
+export function volumeFrame(lightType, d) {
   const shape = pairs(d.shape);
   if (shape.length < 3) return null;
 
-  if (kind === "directional") {
+  if (lightType === "directional") {
     const r = d.sceneRect;
     if (!r) return null;
     const axis = travelDirection(d.rotation);
     return {
-      kind: KIND.directional,
+      lightType: LIGHT_TYPE.directional,
       origin: [r[0] + r[2] / 2, r[1] + r[3] / 2],
       axis, length: Math.hypot(r[2], r[3]), spread: 0, icon: d.icon ?? null,
       rect: [r[0], r[1], r[2], r[3]],
@@ -285,7 +285,7 @@ export function volumeFrame(kind, d) {
     };
   }
 
-  if (kind === "spot" && d.target) {
+  if (lightType === "spot" && d.target) {
     const dx = d.target.x - d.x, dy = d.target.y - d.y, dist = Math.hypot(dx, dy);
     // Pointing straight down: seen from above it's a round pool around the light.
     if (dist > 1) {
@@ -301,14 +301,14 @@ export function volumeFrame(kind, d) {
       }
       spread = Math.min(Math.max(spread, 0.02), Math.PI / 2);
       return {
-        kind: KIND.spot, origin: [d.x, d.y], axis, length, spread, beam: normalizeBeam(d.beam),
+        lightType: LIGHT_TYPE.spot, origin: [d.x, d.y], axis, length, spread, beam: normalizeBeam(d.beam),
         rect: bbox(hull, 2), mask: hull.flat()
       };
     }
     let far = 1;
     for (const [px, py] of shape) far = Math.max(far, Math.hypot(px - d.x, py - d.y));
     return {
-      kind: KIND.point, origin: [d.x, d.y], axis: [1, 0], length: far, spread: 0,
+      lightType: LIGHT_TYPE.point, origin: [d.x, d.y], axis: [1, 0], length: far, spread: 0,
       rect: [d.x - far, d.y - far, 2 * far, 2 * far], mask: d.shape.slice()
     };
   }
@@ -316,7 +316,7 @@ export function volumeFrame(kind, d) {
   const radius = Number(d.radius) || 0;
   if (radius <= 0) return null;
   return {
-    kind: KIND.point, origin: [d.x, d.y], axis: [1, 0], length: radius, spread: 0,
+    lightType: LIGHT_TYPE.point, origin: [d.x, d.y], axis: [1, 0], length: radius, spread: 0,
     rect: [d.x - radius, d.y - radius, 2 * radius, 2 * radius],
     mask: d.shape.slice()
   };
@@ -342,7 +342,7 @@ export function sceneAlpha(darkness, daylight) {
  * angle. Returns { dist, apex } (dist 0 = parallel rays).
  */
 export function fanApex(frame, fanDeg) {
-  if (frame?.kind !== KIND.directional || !(fanDeg > 0)) return { dist: 0, apex: [0, 0] };
+  if (frame?.lightType !== LIGHT_TYPE.directional || !(fanDeg > 0)) return { dist: 0, apex: [0, 0] };
   const [cx, cy] = frame.icon ?? frame.origin;
   const diag = Math.hypot(frame.rect[2], frame.rect[3]);
   const dist = diag / (2 * Math.tan((Math.min(fanDeg, 30) * Math.PI / 180) / 2));

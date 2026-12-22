@@ -144,7 +144,7 @@ exports[`settings and hooks > the handlers on each wrapped method, outermost fir
     "ui/light-config.js",
   ],
   "foundry.canvas.placeables.AmbientLight.prototype._getLightSourceData": [
-    "light/kinds/point/elevated.js",
+    "light/types/point/elevated.js",
     "light/brightness-off.js",
     "light/motion.js",
   ],

@@ -1,11 +1,11 @@
-// The patches each kind of light carries, compiled and drawn in WebGL. With every patch switched
+// The patches each type of light carries, compiled and drawn in WebGL. With every patch switched
 // off (uniforms at zero) a stack must draw what Foundry's own source draws.
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { launchGL, newPage } from "./browser.mjs";
 
 globalThis.PIXI ??= { Texture: { WHITE: null } };
 globalThis.Hooks ??= { on() {}, once() {} };
-await import("../../scripts/light/kinds/spot/index.js");
+await import("../../scripts/light/types/spot/index.js");
 const { MASK_PATCH } = await import("../../scripts/core/soft-geometry.js");
 const { patchSource, registerPatch } = await import("../../scripts/host/shader-patch.js");
 registerPatch({ ...MASK_PATCH, uniforms: () => ({}) });

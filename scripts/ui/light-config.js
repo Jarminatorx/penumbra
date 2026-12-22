@@ -42,7 +42,7 @@
 import { MODULE_ID } from "../core/ids.js";
 import { errorOnce } from "../core/report.js";
 import { markInteracting, lookOnlyChange } from "../host/interaction.js";
-import { lightKind, kindInForce, lightLabels, visualized, setVisualized } from "../host/lights.js";
+import { lightType, typeInForce, lightLabels, visualized, setVisualized } from "../host/lights.js";
 import { wrapPath } from "../host/wrap.js";
 import { FLAGS } from "../core/flag-schema.js";
 import { defineFeature } from "../host/feature.js";
@@ -52,8 +52,8 @@ import { buildSheetSection as buildSoftShadows, installTokenSheet } from "./sect
 import * as presets from "./presets.js";
 import * as macros from "./macros.js";
 import * as fieldMenu from "./field-menu.js";
-import * as spot from "../light/kinds/spot/index.js";
-import * as directional from "../light/kinds/directional/index.js";
+import * as spot from "../light/types/spot/index.js";
+import * as directional from "../light/types/directional/index.js";
 import { SOURCE_IGNORED_FIELDS, buildSheetSection as buildSpot } from "./sections/spot.js";
 import { IGNORED_FIELDS, buildSheetSection as buildDirectional } from "./sections/directional.js";
 import { buildSheetSection as buildBounce } from "./sections/bounce.js";
@@ -93,12 +93,12 @@ const makeDialogCollapsibles = (app, content) => kit.compact.makeDialogCollapsib
 /* -------------------------------------------- */
 
 /**
- * The kind a light's sheet is laid out for: the kind in force, as the effects take it. With Spotlights off a
+ * The type a light's sheet is laid out for: the type in force, as the effects take it. With Spotlights off a
  * target has no spotlight to belong to, so its sheet is an ordinary light's.
  */
-function effectiveKind(doc) {
-  const kind = kindInForce(doc);
-  return kind === "target" && !spot.isActive() ? "point" : kind;
+function effectiveType(doc) {
+  const sheetType = typeInForce(doc);
+  return sheetType === "target" && !spot.isActive() ? "point" : sheetType;
 }
 
 /**
@@ -117,22 +117,22 @@ function setNote(group, text) {
 }
 
 /**
- * Hide the core rows this kind of light ignores (a spotlight's radius,
+ * Hide the core rows this type of light ignores (a spotlight's radius,
  * emission angle, rotation…; a directional light's radius, elevation…); show
  * them again for the rest. (0.3.x dimmed them with a note.)
  */
-function markIgnored(root, doc, kind = effectiveKind(doc)) {
+function markIgnored(root, doc, sheetType = effectiveType(doc)) {
   const rowOf = name => root.querySelector(`[name="${name}"]`)?.closest(".form-group");
   const want = new Map();   // row -> note
   const L = k => game.i18n.localize(`PENUMBRA.LightConfig.${k}`);
-  if (kind === "spot") {
+  if (sheetType === "spot") {
     for (const name of SOURCE_IGNORED_FIELDS) { const g = rowOf(name); if (g) want.set(g, L("IgnoredBySpot")); }
-  } else if (kind === "target") {
+  } else if (sheetType === "target") {
     for (const el of root.querySelectorAll('[name^="config."]')) {
       const g = el.closest(".form-group");
       if (g && !g.closest(".pn-section")) want.set(g, L("IgnoredByTarget"));
     }
-  } else if (kind === "directional") {
+  } else if (sheetType === "directional") {
     for (const name of IGNORED_FIELDS) { const g = rowOf(name); if (g) want.set(g, L("IgnoredByDirectional")); }
   }
   for (const g of root.querySelectorAll("[data-pn-ignored]")) {
@@ -143,32 +143,32 @@ function markIgnored(root, doc, kind = effectiveKind(doc)) {
   }
   for (const [g, note] of want) {
     // A target's rows are hidden by minimalTargetSheet; others are hidden here.
-    g.classList.add(kind === "target" ? "pn-na" : "pn-hidden-row");
+    g.classList.add(sheetType === "target" ? "pn-na" : "pn-hidden-row");
     g.dataset.pnIgnored = "1";
     setNote(g, note);
   }
   // A fieldset left with nothing to show goes too.
   for (const fs of root.querySelectorAll("fieldset.pn-emptied")) fs.classList.remove("pn-emptied");
-  if (kind === "spot" || kind === "directional") {
+  if (sheetType === "spot" || sheetType === "directional") {
     for (const fs of root.querySelectorAll("fieldset:not(.pn-section)")) {
       if (fs.querySelector(".form-group") && !fs.querySelector(".form-group:not(.pn-hidden-row):not(.pn-grading-hidden)")) fs.classList.add("pn-emptied");
     }
   }
   // A directional light's Rotation is its direction: say so (not dimmed).
   const rot = rowOf("rotation");
-  if (rot && !want.has(rot)) setNote(rot, kind === "directional" ? L("RotationIsDirection") : null);
+  if (rot && !want.has(rot)) setNote(rot, sheetType === "directional" ? L("RotationIsDirection") : null);
   // A point light's Rotation only turns its emission angle: greyed while that's a full circle (0.39), following
   // the Emission Angle field as it changes.
   root._pnRotWatch?.abort();
   if (rot && !want.has(rot)) {
     const angleEl = root.querySelector('[name="config.angle"]');
     const update = () => {
-      const full = kind === "point" && (!angleEl || angleEl.value === "" || !(Number(angleEl.value) < 360));
+      const full = sheetType === "point" && (!angleEl || angleEl.value === "" || !(Number(angleEl.value) < 360));
       rot.classList.toggle("pn-na", full);
-      if (kind === "point") setNote(rot, full ? L("RotationNeedsCone") : null);
+      if (sheetType === "point") setNote(rot, full ? L("RotationNeedsCone") : null);
     };
     update();
-    if (kind === "point" && angleEl) {
+    if (sheetType === "point" && angleEl) {
       const watch = root._pnRotWatch = new AbortController();
       const on = ev => { if (ev.target?.name === "config.angle") update(); };
       root.addEventListener("input", on, { signal: watch.signal });
@@ -182,12 +182,12 @@ function markIgnored(root, doc, kind = effectiveKind(doc)) {
  * lights, full-circle ones (spotlights and directional lights ignore the
  * emission angle): dim the section and show why, following the form.
  */
-function watchSoftRelevance(root, section, kind) {
+function watchSoftRelevance(root, section, sheetType) {
   const note = section.querySelector(".pn-cone-note");
   const update = () => {
     const angle = root.querySelector('[name="config.angle"]');
     const walls = root.querySelector('[name="walls"]');
-    const cone = kind === "point" && angle && angle.value !== "" && Number(angle.value) < 360;
+    const cone = sheetType === "point" && angle && angle.value !== "" && Number(angle.value) < 360;
     const off = walls && walls.type === "checkbox" && !walls.checked;
     const na = !!(cone || off);
     section.classList.toggle("pn-na-section", na);
@@ -209,8 +209,8 @@ const TARGET_FIELDS = new Set(["name", "x", "y", "elevation", "levels"]);
  * other rows, fieldsets and tabs are hidden (and shown again if it stops
  * being a target).
  */
-function minimalTargetSheet(app, root, kind) {
-  const on = kind === "target";
+function minimalTargetSheet(app, root, sheetType) {
+  const on = sheetType === "target";
   root.classList.toggle("pn-target-sheet", on);
   for (const el of root.querySelectorAll(".pn-target-hide")) el.classList.remove("pn-target-hide");
   if (!on) return;
@@ -235,20 +235,20 @@ function minimalTargetSheet(app, root, kind) {
  * Window title and submit button for Penumbra's light types (core's wording
  * otherwise). The light's name already says what it is ("Spotlight (12)"):
  * a title showing the name is left alone; otherwise core's "Ambient Light"
- * in it becomes the kind ("Spotlight Configuration").
+ * in it becomes the type ("Spotlight Configuration").
  */
-function renameSheet(app, root, kind) {
+function renameSheet(app, root, sheetType) {
   const titleEl = app.window?.title ?? root.querySelector(".window-title");
   const button = root.querySelector('button[type="submit"]');
   if (titleEl && titleEl.dataset.pnCore === undefined) titleEl.dataset.pnCore = titleEl.textContent;
   if (button && button.dataset.pnCore === undefined) button.dataset.pnCore = button.innerHTML;
   const labels = lightLabels();
-  if (!["spot", "target", "directional"].includes(kind)) {
+  if (!["spot", "target", "directional"].includes(sheetType)) {
     if (titleEl?.dataset.pnRenamed) { titleEl.textContent = titleEl.dataset.pnCore; delete titleEl.dataset.pnRenamed; }
     if (button?.dataset.pnRenamed) { button.innerHTML = button.dataset.pnCore; delete button.dataset.pnRenamed; }
     return;
   }
-  const what = labels[kind];
+  const what = labels[sheetType];
   if (titleEl) {
     const core = titleEl.dataset.pnCore;
     const name = String(app.document?.name ?? "").trim();
@@ -520,9 +520,9 @@ function onSheetClose(app) {
 /*  Light type                                  */
 /* -------------------------------------------- */
 
-/** Turn a light into another Penumbra kind ("point", "spot", "directional"). Writes at once. */
+/** Turn a light into another Penumbra type ("point", "spot", "directional"). Writes at once. */
 async function convertLight(doc, to) {
-  const from = effectiveKind(doc);
+  const from = effectiveType(doc);
   if (from === to || from === "target") return;
   if (from === "spot") await spot.makeOrdinary(doc);
   if (from === "directional") await directional.makeOrdinary(doc);
@@ -532,20 +532,20 @@ async function convertLight(doc, to) {
 
 /**
  * The Light type section: Point (core) / Spotlight / Directional, as one row
- * of buttons (only the kinds whose feature is on). Clicking converts the light
+ * of buttons (only the types whose feature is on). Clicking converts the light
  * at once and redraws the sheet. A spotlight target shows a note instead.
  */
-function buildTypeSection(app, doc, kind) {
+function buildTypeSection(app, doc, sheetType) {
   const L = k => game.i18n.localize(`PENUMBRA.LightConfig.${k}`);
   // A plain row (no legend, not collapsible): the first thing in the sheet.
   const fieldset = document.createElement("div");
   fieldset.className = "pn-section pn-type pn-plain";
   fieldset.dataset.pnKey = "pn:type";   // no legend, so finish() doesn't make it collapsible
-  const kinds = [["point", "fa-solid fa-lightbulb", L("TypePoint"), L("TypePointHint")]];
-  if (spot.isActive()) kinds.push(["spot", "penumbra-icon penumbra-icon-spot", L("TypeSpot"), L("TypeSpotHint")]);
-  if (directional.isActive()) kinds.push(["directional", "penumbra-icon penumbra-icon-directional", L("TypeDirectional"), L("TypeDirectionalHint")]);
-  const seg = kinds.length > 1 ? `<div class="pn-seg" role="group">${kinds.map(([k, icon, label, hint]) =>
-    `<button type="button" data-pn-kind="${k}" class="${k === kind ? "pn-active" : ""}" aria-pressed="${k === kind}" data-tooltip="${escapeAttr(hint)}"><i class="${icon}"></i>${label}</button>`).join("")}</div>` : "";
+  const lightTypes = [["point", "fa-solid fa-lightbulb", L("TypePoint"), L("TypePointHint")]];
+  if (spot.isActive()) lightTypes.push(["spot", "penumbra-icon penumbra-icon-spot", L("TypeSpot"), L("TypeSpotHint")]);
+  if (directional.isActive()) lightTypes.push(["directional", "penumbra-icon penumbra-icon-directional", L("TypeDirectional"), L("TypeDirectionalHint")]);
+  const seg = lightTypes.length > 1 ? `<div class="pn-seg" role="group">${lightTypes.map(([k, icon, label, hint]) =>
+    `<button type="button" data-pn-light-type="${k}" class="${k === sheetType ? "pn-active" : ""}" aria-pressed="${k === sheetType}" data-tooltip="${escapeAttr(hint)}"><i class="${icon}"></i>${label}</button>`).join("")}</div>` : "";
   // Visualize: this light's workings drawn on the canvas (this client, not saved).
   const on = visualized.has(doc.id);
   const viz = `<button type="button" class="pn-visualize${on ? " pn-active" : ""}" aria-pressed="${on}" data-tooltip="${escapeAttr(L("VisualizeHint"))}"><i class="fa-solid fa-draw-polygon"></i>${L("Visualize")}</button>`;
@@ -562,12 +562,12 @@ function buildTypeSection(app, doc, kind) {
     b.setAttribute("aria-pressed", String(next));
   });
   fieldset.querySelector(".pn-seg")?.addEventListener("click", async ev => {
-    const button = ev.target.closest("button[data-pn-kind]");
-    if (!button || button.dataset.pnKind === kind) return;
+    const button = ev.target.closest("button[data-pn-light-type]");
+    if (!button || button.dataset.pnLightType === sheetType) return;
     ev.preventDefault();
     for (const b of fieldset.querySelectorAll("button")) b.disabled = true;
     try {
-      await convertLight(doc, button.dataset.pnKind);
+      await convertLight(doc, button.dataset.pnLightType);
       rebase(app);
       app.render?.();
     } catch (err) {
@@ -586,26 +586,26 @@ function buildTypeSection(app, doc, kind) {
 /**
  * Build (or keep) the Penumbra sections for this light; returns them in
  * display order: Light type, the type's own section, Gobo, Bounce, Soft Shadows, the Macro row. A kept
- * section keeps unsaved input; one built for another kind is rebuilt.
+ * section keeps unsaved input; one built for another type is rebuilt.
  */
 function penumbraSections(app, root, doc) {
   const out = [];
   if (!game.user.isGM) return out;
-  const kind = effectiveKind(doc);
+  const sheetType = effectiveType(doc);
   const keep = (selector, wanted, build) => {
     let el = root.querySelector(selector);
-    if (el && (!wanted || el.dataset.pnKind !== kind)) { el.remove(); el = null; }
+    if (el && (!wanted || el.dataset.pnLightType !== sheetType)) { el.remove(); el = null; }
     if (!wanted) return;
-    if (!el) { el = build(); el.dataset.pnKind = kind; sectionUI.finish(app, root, el); }
+    if (!el) { el = build(); el.dataset.pnLightType = sheetType; sectionUI.finish(app, root, el); }
     out.push(el);
   };
-  keep(".pn-type", kind !== "target", () => buildTypeSection(app, doc, kind));
-  keep("fieldset.pn-spot", kind === "spot", () => buildSpot(doc, sectionUI));
-  keep("fieldset.pn-directional", kind === "directional", () => buildDirectional(doc, sectionUI));
-  keep("fieldset.pn-gobo", kind === "directional" || kind === "spot" || kind === "point", () => buildGobo(doc, sectionUI, kind));
-  keep("fieldset.pn-bounce", ["directional", "spot", "point"].includes(kind) && bounce.isActive(), () => buildBounce(doc, sectionUI));
-  keep("fieldset.pn-soft-shadows", softShadows.isActive() && kind !== "target", () => buildSoftShadows(doc, sectionUI));
-  keep(".pn-macro-section", kind !== "target", () => buildMacroSection(doc));
+  keep(".pn-type", sheetType !== "target", () => buildTypeSection(app, doc, sheetType));
+  keep("fieldset.pn-spot", sheetType === "spot", () => buildSpot(doc, sectionUI));
+  keep("fieldset.pn-directional", sheetType === "directional", () => buildDirectional(doc, sectionUI));
+  keep("fieldset.pn-gobo", sheetType === "directional" || sheetType === "spot" || sheetType === "point", () => buildGobo(doc, sectionUI, sheetType));
+  keep("fieldset.pn-bounce", ["directional", "spot", "point"].includes(sheetType) && bounce.isActive(), () => buildBounce(doc, sectionUI));
+  keep("fieldset.pn-soft-shadows", softShadows.isActive() && sheetType !== "target", () => buildSoftShadows(doc, sectionUI));
+  keep(".pn-macro-section", sheetType !== "target", () => buildMacroSection(doc));
   return out;
 }
 
@@ -838,7 +838,7 @@ function onRender(app, element) {
       removeDuplicateSections(root);
       const basic = content.querySelector('.tab[data-tab="basic"]');
       const sections = penumbraSections(app, root, doc);
-      const kind = effectiveKind(doc);
+      const sheetType = effectiveType(doc);
 
       // In the Basic tab (or the form, without tabs), in the order of a core
       // light: Light type first, then the light's Name, core's rows, the
@@ -846,10 +846,10 @@ function onRender(app, element) {
       // then Soft Shadows, Bounce, Gobo and the Macro row. A re-render of the Basic part drops
       // them; they're rebuilt from the document (their fields save live).
       removeAdvancedReset(content);
-      const grading = kind !== "target" ? moveGrading(app, content, basic) : null;
+      const grading = sheetType !== "target" ? moveGrading(app, content, basic) : null;
       placeSections(content, form, basic, sections, grading, app);
-      if (kind !== "target") addBrightnessRow(basic ?? form);
-      if (kind !== "target") placeTintRow(basic ?? form, sections.find(x => x.classList.contains("pn-soft-shadows")));
+      if (sheetType !== "target") addBrightnessRow(basic ?? form);
+      if (sheetType !== "target") placeTintRow(basic ?? form, sections.find(x => x.classList.contains("pn-soft-shadows")));
       // Elevation on the kit's weighted slider (kit 1.4): -10 to 100 squares, 5 at halfway, 0 at 15% of the travel.
       const elevation = (basic ?? form).querySelector('input[name="elevation"]');
       const d = canvas?.dimensions?.distance || 5;
@@ -868,11 +868,11 @@ function onRender(app, element) {
       const nav = [...content.querySelectorAll("nav.tabs, nav.sheet-tabs")].find(n => !n.closest(".tab"));
       if (compact) kit.compact.pinTop(root, typeSection && nav ? [typeSection, nav] : []);
 
-      markIgnored(root, doc, kind);
-      minimalTargetSheet(app, root, kind);
+      markIgnored(root, doc, sheetType);
+      minimalTargetSheet(app, root, sheetType);
       const soft = sections.find(s => s.classList.contains("pn-soft-shadows"));
-      if (soft) watchSoftRelevance(root, soft, kind);
-      renameSheet(app, root, kind);
+      if (soft) watchSoftRelevance(root, soft, sheetType);
+      renameSheet(app, root, sheetType);
       startSession(app, root, doc);
       // Tabs differ in height: fit the window to the one shown.
       if (!root.dataset.pnTabRefit) {
@@ -910,7 +910,7 @@ const SETTING_GROUPS = [
 function groupSettings(app, element) {
   const root = element instanceof HTMLElement ? element : element?.[0];
   if (!root) return;
-  try { combineBounceKinds(root); } catch (err) { console.error(`${MODULE_ID} | bounce kinds row`, err); }
+  try { combineBounceTypes(root); } catch (err) { console.error(`${MODULE_ID} | bounce types row`, err); }
   try { watchSnapSetting(root); } catch (err) { console.error(`${MODULE_ID} | snapping setting`, err); }
   // A player: the light panel's settings mean nothing to them, and their four rows (Quality, Debug, Soft
   // shadows, Volumetrics) are one plain list, no headings.
@@ -956,21 +956,21 @@ function groupSettings(app, element) {
  * Directional lights bounce / Spotlights bounce / Point lights bounce, as one row of three tick boxes ("Bounce by
  * default: Directional, Spot, Point"). The boxes themselves are moved, so the form saves them as before.
  */
-function combineBounceKinds(root) {
-  if (root.querySelector(".pn-bounce-kinds")) return;
-  const kinds = ["directional", "spot", "point"];
-  const boxes = kinds.map(k => root.querySelector(`[name="${MODULE_ID}.bounce.${k}"]`));
+function combineBounceTypes(root) {
+  if (root.querySelector(".pn-bounce-types")) return;
+  const lightTypes = ["directional", "spot", "point"];
+  const boxes = lightTypes.map(k => root.querySelector(`[name="${MODULE_ID}.bounce.${k}"]`));
   if (boxes.some(b => !b)) return;
   const old = boxes.map(b => b.closest(".form-group"));
-  const L = k => game.i18n.localize(`PENUMBRA.Bounce.Kinds.${k}`);
+  const L = k => game.i18n.localize(`PENUMBRA.Bounce.Types.${k}`);
   const row = document.createElement("div");
-  row.className = "form-group pn-bounce-kinds";
+  row.className = "form-group pn-bounce-types";
   row.innerHTML = `<label>${L("Label")}</label><div class="form-fields"></div><p class="hint">${L("Hint")}</p>`;
   const fields = row.querySelector(".form-fields");
   boxes.forEach((box, i) => {
     const lab = document.createElement("label");
-    lab.className = "pn-bounce-kind";
-    lab.append(box, ` ${L(`${kinds[i]}.Short`)}`);
+    lab.className = "pn-bounce-type";
+    lab.append(box, ` ${L(`${lightTypes[i]}.Short`)}`);
     fields.append(lab);
   });
   old[0]?.before(row);
@@ -1036,7 +1036,7 @@ export function lightMover() {
   return mover ??= keys.keyMover({
     active: () => !!(game.user?.isGM && canvas?.ready && canvas.lighting?.active),
     controlled: () => (canvas.lighting?.controlled ?? []).map(l => l.document),
-    isDirectional: d => effectiveKind(d) === "directional",
+    isDirectional: d => effectiveType(d) === "directional",
     altitudeOf: d => Number(readFlag(d, FLAGS.directional)?.altitude) || FLAGS.directional.defaults.altitude,
     rotationOf: d => {
       try { return directional.currentRotation(d); }
@@ -1060,7 +1060,7 @@ export function nudgeLights(direction) {
   if (!game.user.isGM || !canvas?.ready || !canvas.lighting?.active) return false;
   const docs = (canvas.lighting.controlled ?? []).map(l => l.document).filter(d => d && !d.locked);
   if (!docs.length) return false;
-  const dirs = docs.filter(d => effectiveKind(d) === "directional");
+  const dirs = docs.filter(d => effectiveType(d) === "directional");
   if (dirs.length) directional.nudgeAltitude(dirs, direction * keys.ALTITUDE_STEP);
   const rest = docs.filter(d => !dirs.includes(d));
   if (rest.length) {
@@ -1200,10 +1200,10 @@ export function debugDrag() {
 }
 
 function onRefreshForDrag(light) {
-  if (!dragWatch || !light?.isPreview || lightKind(light.document) === "point") return;
+  if (!dragWatch || !light?.isPreview || lightType(light.document) === "point") return;
   dragWatch = false;
   const report = {
-    light: light.document?.id, kind: lightKind(light.document),
+    light: light.document?.id, lightType: lightType(light.document),
     radius: { bright: light.document?.config?.bright, dim: light.document?.config?.dim },
     preview: describeTree(light, 4),
     previewLayer: describeTree(canvas.lighting?.preview, 1),
@@ -1276,4 +1276,4 @@ export const feature = defineFeature({
 });
 
 /** For tests: the render handler and settings grouper. */
-export const _test = { fineAt, snapMode, onRender, groupSettings, markIgnored, effectiveKind, nudgeLights, removeDuplicateSections, sessions, onSheetClose };
+export const _test = { fineAt, snapMode, onRender, groupSettings, markIgnored, effectiveType, nudgeLights, removeDuplicateSections, sessions, onSheetClose };

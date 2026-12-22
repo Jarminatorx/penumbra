@@ -19,10 +19,10 @@ describe('the rule checker', () => {
     expect(breaches({
       'penumbra.js': 'import "./ui/sheet.js"; import "./effects/bounce/index.js";',
       'ui/sheet.js': 'import { kit } from "./panel.js"; import "../effects/bounce/index.js"; import "../../node_modules/panel-kit/fx.js";',
-      'effects/bounce/index.js': 'import "./draw.js"; import "../../light/kinds/spot.js"; export * from "../../core/maths.js";',
+      'effects/bounce/index.js': 'import "./draw.js"; import "../../light/types/spot.js"; export * from "../../core/maths.js";',
       'effects/bounce/draw.js': 'const load = () => import("../../host/wrap.js");',
-      'light/kinds/spot.js': 'import "./base.js"; import "../../host/wrap.js";',
-      'light/kinds/base.js': 'import "../../core/maths.js";',
+      'light/types/spot.js': 'import "./base.js"; import "../../host/wrap.js";',
+      'light/types/base.js': 'import "../../core/maths.js";',
     })).toEqual(clean);
   });
 
@@ -30,17 +30,17 @@ describe('the rule checker', () => {
     expect(breaches({ 'host/gpu.js': 'import "../ui/panel.js";' }).layers).toEqual(['host/gpu.js -> ui/panel.js (host -> ui)']);
   });
 
-  test('rule 2: an effect imports an effect, a kind imports a kind', () => {
+  test('rule 2: an effect imports an effect, a light type imports a light type', () => {
     expect(breaches({
       'effects/bounce/index.js': 'import "../volumes/index.js"; import "../exposure.js";',
       'effects/volumes/index.js': '',
       'effects/exposure.js': '',
-      'light/kinds/spot.js': 'export { x } from "./directional.js";',
-      'light/kinds/directional.js': '',
+      'light/types/spot.js': 'export { x } from "./directional.js";',
+      'light/types/directional.js': '',
     }).parts).toEqual([
       'effects/bounce/index.js -> effects/exposure.js',
       'effects/bounce/index.js -> effects/volumes/index.js',
-      'light/kinds/spot.js -> light/kinds/directional.js',
+      'light/types/spot.js -> light/types/directional.js',
     ]);
   });
 

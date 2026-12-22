@@ -154,7 +154,7 @@ float pnGoboInside(vec2 g) {
   float h = max(pnGoboFx.x, 0.0015);
   return pnGoboEdge(g.x, h) * pnGoboEdge(1.0 - g.x, h) * pnGoboEdge(g.y, h) * pnGoboEdge(1.0 - g.y, h);
 }
-// One reading of an image at g, tiled here (kit fx.js's fxTile: Repeat and Mirror on every kind of light, 0.50.26;
+// One reading of an image at g, tiled here (kit fx.js's fxTile: Repeat and Mirror on every type of light, 0.50.26;
 // the texture's own wrap alone didn't tile on the canvas). ES 3: the level of detail from g before tiling, so a
 // copy's edge has no mipmap seam.
 ${es3Read(tex)}

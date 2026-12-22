@@ -21,7 +21,7 @@
  */
 
 import { MODULE_ID } from "../core/ids.js";
-import { lightKind, kindInForce } from "../host/lights.js";
+import { lightType, typeInForce } from "../host/lights.js";
 import * as presets from "./presets.js";
 import * as bounce from "../effects/bounce/index.js";
 import { FLAGS } from "../core/flag-schema.js";
@@ -89,7 +89,7 @@ export function defaultFor(doc, name, el) {
     case FLAGS.gobo.key: {
       // 0.50.26: the gobo's own table and kit fx.js's (Ripple, Swirl…); Scale X / Y blank = the light's own default.
       if (key === "scaleX" || key === "scaleY") return { value: null };
-      if (key === "tile") return { value: kindInForce(doc) === "spot" || kindInForce(doc) === "target" ? "off" : "repeat" };   // a Flat lamp repeated before 0.50.26
+      if (key === "tile") return { value: typeInForce(doc) === "spot" || typeInForce(doc) === "target" ? "off" : "repeat" };   // a Flat lamp repeated before 0.50.26
       const table = { ...FLAGS.gobo.defaults, ...FX_DEFAULTS };
       return key in table ? { value: table[key] } : null;
     }
@@ -99,7 +99,7 @@ export function defaultFor(doc, name, el) {
 
 /** The world setting a field's value can become (string key, or { look: path } for the volumetrics look). */
 function worldTarget(doc, name) {
-  if (name === flagField(FLAGS.shadows, "size")) return kindInForce(doc) === "directional" ? "softShadows.directionalSize" : null;
+  if (name === flagField(FLAGS.shadows, "size")) return typeInForce(doc) === "directional" ? "softShadows.directionalSize" : null;
   if (name === flagField(FLAGS.shadows, "bulb")) return "softShadows.bulbSize";
   if (name === flagField(FLAGS.shadows, "darkness")) return "softShadows.shadowStrength";
   if (name === flagField(FLAGS.bounce, "strength")) return "bounce.strength";
@@ -117,11 +117,11 @@ async function setWorldDefault(target, value) {
   return game.settings.set(MODULE_ID, "volumes.look", look);
 }
 
-/** Selected lights a field can go to (spot / directional settings only to their own kind). */
+/** Selected lights a field can go to (spot / directional settings only to their own type). */
 function otherSelected(doc, name) {
-  const kindNeeded = name.startsWith(flagPrefix(FLAGS.spot)) ? "spot" : name.startsWith(flagPrefix(FLAGS.directional)) ? "directional" : null;
+  const typeNeeded = name.startsWith(flagPrefix(FLAGS.spot)) ? "spot" : name.startsWith(flagPrefix(FLAGS.directional)) ? "directional" : null;
   return (canvas?.lighting?.controlled ?? []).map(l => l.document)
-    .filter(d => d && d.id !== doc.id && (!kindNeeded || lightKind(d) === kindNeeded));
+    .filter(d => d && d.id !== doc.id && (!typeNeeded || lightType(d) === typeNeeded));
 }
 
 const closeMenu = () => kit.menu.close();

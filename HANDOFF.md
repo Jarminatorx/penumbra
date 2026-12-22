@@ -110,8 +110,8 @@ The notes below record details of single features that the architecture document
 - `effects/soft-shadows/` and `core/soft-geometry.js`: soft-shadow masks and the soft vision edge (the shadow overlay was removed in 0.50.45).
   - The bulb is a diameter (`flags.penumbra.shadows.bulb`). An older `size` is read as a radius.
   - Bulb rings are drawn on the interface layer.
-- `light/kinds/spot/` and `core/spot-geometry.js`: spotlights (lamp plus target, sweep, the target's own Follow).
-- `light/kinds/directional/` and `core/directional-geometry.js`: directional lights (rotation, altitude, orbit).
+- `light/types/spot/` and `core/spot-geometry.js`: spotlights (lamp plus target, sweep, the target's own Follow).
+- `light/types/directional/` and `core/directional-geometry.js`: directional lights (rotation, altitude, orbit).
 - `effects/bounce/`, `core/bounce-simple.js`, `core/bounce-mesh.js` and `core/bounce-geometry.js`: Bounce. Since 0.55.0 it has one method, the one 0.51 added as Simple; the tag `bounce-light-field-and-rooms` holds the Light field and Rooms methods.
   - Areas: the scene cut at every wall and doorway (`simpleAreas`), kept until walls change.
   - Per light: the cells it lights (`litCells`), a lift per area by lit share (`planByCells`, `simpleLift`), fading by a reach map around walls (`nearness`, Spread).

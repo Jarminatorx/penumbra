@@ -1,11 +1,11 @@
-// scripts/light/kinds/directional/index.js against a small mock of Foundry's light pipeline: class swap, data rewrite, rotation →
+// scripts/light/types/directional/index.js against a small mock of Foundry's light pipeline: class swap, data rewrite, rotation →
 // direction, parallel shape, the Soft Shadows protocol (hook, spec), the arrow, orbit (real time, world time,
 // re-anchoring), create / convert. The mock cannot prove Foundry behaves the same; it catches our bugs.
 import { createRequire } from "node:module";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { wallProfileStub } from "./wall-profile-stub.js";
 import { iconOf, markOf } from "../../scripts/light/control-icon.js";
-import { describeLight, kindState } from "../../scripts/light/descriptor.js";
+import { describeLight, typeState } from "../../scripts/light/descriptor.js";
 import { provideMaskService } from "../../scripts/light/mask-service.js";
 import { onShapesFinished } from "../../scripts/light/shape-finish.js";
 import { scheduleReport } from "../../scripts/host/schedule.js";
@@ -169,7 +169,7 @@ const tick = () => new Promise(r => setTimeout(r, 0));
 let dir, api, doc, light, src, projectionValues, hookCalls = 0;
 
 beforeAll(async () => {
-  dir = await import("../../scripts/light/kinds/directional/index.js?expose=projectionValues");
+  dir = await import("../../scripts/light/types/directional/index.js?expose=projectionValues");
   projectionValues = dir.__exposed.projectionValues;
   provideMaskService(service);
   general.registerSettings();
@@ -206,7 +206,7 @@ describe("creating a directional light", () => {
   });
   test("a DirectionalLightSource (finishes its own shapes; size in degrees)", () => {
     expect(src.constructor.name).toBe("DirectionalLightSource");
-    expect(src.penumbra.kind).toBe("directional");
+    expect(src.penumbra.lightType).toBe("directional");
     expect(describeLight(src).sizeUnit).toBe("deg");
   });
   test("CONFIG light class restored", () => {
@@ -355,7 +355,7 @@ describe("orbit, real time", () => {
     const n0 = inits;
     frame();
     expect(inits).toBeGreaterThan(n0);
-    expect(Math.abs(kindState(light, "directional").rotation - api.getRotation(doc))).toBeLessThan(0.5);
+    expect(Math.abs(typeState(light, "directional").rotation - api.getRotation(doc))).toBeLessThan(0.5);
   });
   test("changing the speed re-anchors at the current rotation", async () => {
     // The light stays where it is: rotation re-anchored at its current value.
@@ -381,7 +381,7 @@ describe("orbit, world time", () => {
     const n0 = inits;
     Hooks.call("updateWorldTime");
     expect(inits).toBeGreaterThan(n0);
-    expect(Math.abs(kindState(light, "directional").rotation - 90)).toBeLessThan(0.01);
+    expect(Math.abs(typeState(light, "directional").rotation - 90)).toBeLessThan(0.01);
   });
 });
 

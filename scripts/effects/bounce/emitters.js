@@ -6,12 +6,12 @@ import { airColor } from "../../core/light-color.js";
 import { brightnessScale, luminosityOf } from "../../host/brightness.js";
 import { pxPerUnit } from "../../host/canvas.js";
 import { floorOf } from "../../host/heights.js";
-import { emits, isGlobalLight, kindInForce } from "../../host/lights.js";
+import { emits, isGlobalLight, typeInForce } from "../../host/lights.js";
 import { shinesThrough } from "../../host/occluders.js";
 import { describeLight } from "../../light/descriptor.js";
 import { maskService } from "../../light/mask-service.js";
 import { lightWalls } from "./areas.js";
-import { bounceFlags, kindBounces } from "./config.js";
+import { bounceFlags, typeBounces } from "./config.js";
 import { waitForWalls } from "./scheduling.js";
 
 export function colorOf(doc) {
@@ -38,7 +38,7 @@ function lightsByKey() {
 }
 
 /**
- * The lights with a Shadow Tint (0.52.0), on the level being viewed, as emitters { key, kind, doc, source, light,
+ * The lights with a Shadow Tint (0.52.0), on the level being viewed, as emitters { key, lightType, doc, source, light,
  * tint }: any light (Bounce on or off for it), its preview winning, as emitters().
  */
 export function tintEmitters() {
@@ -48,35 +48,35 @@ export function tintEmitters() {
     if (!emits(source) || doc.hidden) continue;
     const t = tintLift(maskService().shadowTintOf(source));
     if (!t) continue;
-    const kind = doc.documentName === "Token" ? "token" : kindInForce(doc);
-    if (kind === "target" || (kind === "directional" && !describeLight(source).direction)) continue;
-    out.push({ ...e, kind, tint: t });
+    const lightType = doc.documentName === "Token" ? "token" : typeInForce(doc);
+    if (lightType === "target" || (lightType === "directional" && !describeLight(source).direction)) continue;
+    out.push({ ...e, lightType, tint: t });
   }
   return out;
 }
 
 /**
  * The lights that bounce, on the level being viewed, as emitters:
- * { key, kind, doc, source, light } (kind "directional" | "spot" | "point" | "token").
+ * { key, lightType, doc, source, light } (lightType "directional" | "spot" | "point" | "token").
  * - Ambient lights with Bounce on (their own flag): directional ones (their
  *   parallel lit area), spotlights (their pool), point lights.
  * - Token lights, when the world's "Token lights bounce" is on.
  * A dragged light counts as its copy (core hides the light itself meanwhile).
  */
 export function emitters() {
-  const tokens = kindBounces("token");
+  const tokens = typeBounces("token");
   // The preview stands in even when it says Bounce is off.
   const out = [];
   for (const e of lightsByKey()) {
     const { doc, source, light } = e;
     if (!emits(source)) continue;
-    let kind = null;
-    if (doc.documentName === "Token") kind = tokens && !doc.hidden ? "token" : null;
+    let lightType = null;
+    if (doc.documentName === "Token") lightType = tokens && !doc.hidden ? "token" : null;
     else if (doc.documentName === "AmbientLight" && !doc.hidden && bounceFlags(doc).on) {
-      const k = kindInForce(doc);
-      kind = k === "directional" ? (describeLight(source).direction ? "directional" : null) : k === "spot" ? "spot" : k === "point" ? "point" : null;
+      const k = typeInForce(doc);
+      lightType = k === "directional" ? (describeLight(source).direction ? "directional" : null) : k === "spot" ? "spot" : k === "point" ? "point" : null;
     }
-    if (kind) out.push({ ...e, kind });
+    if (lightType) out.push({ ...e, lightType });
   }
   return out;
 }

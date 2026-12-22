@@ -15,7 +15,7 @@
  */
 import { MODULE_ID } from "../core/ids.js";
 import { errorOnce } from "../core/report.js";
-import { kindInForce } from "../host/lights.js";
+import { typeInForce } from "../host/lights.js";
 import { FLAGS } from "../core/flag-schema.js";
 import { describeLight } from "../light/descriptor.js";
 import { flagData, flagField, ownFlags, readFlag } from "../host/flags.js";
@@ -65,7 +65,7 @@ function liveDoc(ctl) {
 const lastGeo = new Map();
 
 /**
- * Where this light's gobo lands now: its kind, the light's square (L), the image's frame (placed: Offset and
+ * Where this light's gobo lands now: its type, the light's square (L), the image's frame (placed: Offset and
  * Rotation), the area to show (scene px), the light's own outline (a pool polygon, a circle or a patch), the config.
  */
 export function goboGeometry(ctl) {
@@ -81,10 +81,10 @@ export function goboGeometry(ctl) {
 function geometryOf(d, src, fallback) {
   const cfg = goboConfig(d);
   if (!cfg) return null;
-  const kind = kindInForce(d);
+  const lightType = typeInForce(d);
   const kept = source => (source ? describeLight(source).goboBase : null);
   const baseOf = () => kept(src) ?? kept(fallback);
-  if (kind === "spot") {
+  if (lightType === "spot") {
     const base = baseOf();
     if (!base?.frame) return null;
     const sized = zoomFrame(d, base.frame);
@@ -93,15 +93,15 @@ function geometryOf(d, src, fallback) {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
     if (!Number.isFinite(x0)) return null;
-    return { kind, cfg, L: base.L, frame, polar: false, area: [x0, y0, x1 - x0, y1 - y0], outline: { poly: pts }, base: sized };
+    return { form: lightType, cfg, L: base.L, frame, polar: false, area: [x0, y0, x1 - x0, y1 - y0], outline: { poly: pts }, base: sized };
   }
-  if (kind === "directional") {
+  if (lightType === "directional") {
     const base = baseOf();
     if (!base?.dir) return null;
     const f = directionalGoboFrame(d, base.dir);
     const frame = placedFrame(f, cfg), half = 1.5 * Math.max(Math.abs(f.a), Math.abs(f.b));
     const area = [f.cx - half, f.cy - half, 2 * half, 2 * half];
-    return { kind, cfg, L: base.L, frame, polar: false, area, outline: { rect: area }, base: f };
+    return { form: lightType, cfg, L: base.L, frame, polar: false, area, outline: { rect: area }, base: f };
   }
   const s = src ?? fallback;
   if (!s) return null;
@@ -110,9 +110,9 @@ function geometryOf(d, src, fallback) {
   const area = [Lq.x - r, Lq.y - r, 2 * r, 2 * r];
   if (cfg.projection === "flat") {
     const f = flatFrame(cfg, Lq);
-    return { kind: "flat", cfg, L: Lq, frame: placedFrame(f, cfg), polar: false, area, outline: { circle: [Lq.x, Lq.y, r] }, base: f };
+    return { form: "flat", cfg, L: Lq, frame: placedFrame(f, cfg), polar: false, area, outline: { circle: [Lq.x, Lq.y, r] }, base: f };
   }
-  return { kind: "omni", cfg, L: Lq, frame: null, polar: true, area, outline: { circle: [Lq.x, Lq.y, r] }, stretch: omniStretch(r, s.data?.elevation ?? d.elevation), base: null };
+  return { form: "omni", cfg, L: Lq, frame: null, polar: true, area, outline: { circle: [Lq.x, Lq.y, r] }, stretch: omniStretch(r, s.data?.elevation ?? d.elevation), base: null };
 }
 
 const smooth01 = x => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 - 2 * u); };
@@ -294,8 +294,8 @@ function draw(canvas, ctx) {
   const grid = globalThis.canvas?.dimensions?.size ?? 100;
   const units = globalThis.canvas?.scene?.grid?.units || "";
   const per = (globalThis.canvas?.dimensions?.size ?? 100) / (globalThis.canvas?.dimensions?.distance || 5);
-  const size = geo.kind === "spot" ? game.i18n.format("PENUMBRA.Gobo.Preview.SizeSpot", { w: fmt(aw / per), h: fmt(ah / per), units })
-    : geo.kind === "omni" ? game.i18n.format("PENUMBRA.Gobo.Preview.SizeOmni", { n: geo.cfg.copies })
+  const size = geo.form === "spot" ? game.i18n.format("PENUMBRA.Gobo.Preview.SizeSpot", { w: fmt(aw / per), h: fmt(ah / per), units })
+    : geo.form === "omni" ? game.i18n.format("PENUMBRA.Gobo.Preview.SizeOmni", { n: geo.cfg.copies })
     : game.i18n.format("PENUMBRA.Gobo.Preview.SizeTile", { n: fmt(2 * Math.abs(geo.base?.a ?? 0) / grid) });
   const look = geo.cfg.fx;
   const marks = ({ px = 1 } = {}) => {
@@ -337,7 +337,7 @@ const handle = {
   drag(ctl, e) {
     const S = e.state;
     if (!S?.geo) return null;
-    if (S.geo.kind === "omni") {
+    if (S.geo.form === "omni") {
       // Round the light: the angle the pointer has turned round it, since the start.
       const a1 = Math.atan2(e.point.y, e.point.x), a0 = Math.atan2(e.start.y, e.start.x);
       let d = (a1 - a0) * 180 / Math.PI;
@@ -365,9 +365,9 @@ const handle = {
   // Scroll: Scale X and Y together, by the same factor, each keeping its sign (Snap: a spotlight's onto 1).
   scale(ctl, e) {
     const geo = goboGeometry(ctl);
-    if (!geo || geo.kind === "omni") return;
+    if (!geo || geo.form === "omni") return;
     // A Flat point light's Scale is FLAT_SQUARES squares at 1 (0.50.28): snaps onto 1 as a spotlight's does.
-    const spot = geo.kind === "spot", flat = geo.kind === "flat";
+    const spot = geo.form === "spot", flat = geo.form === "flat";
     const lo = spot ? 0.05 : flat ? 0.25 / FLAT_SQUARES : 0.25, hi = spot ? 8 : flat ? 80 / FLAT_SQUARES : 80;
     const one = v => Math.sign(v || 1) * Math.min(hi, Math.max(lo, kit.preview.scaleStep(Math.abs(v), e.factor, e.snap && (spot || flat))));
     const x = one(geo.cfg.scaleX), y = geo.cfg.scaleY === geo.cfg.scaleX ? x : one(geo.cfg.scaleY);

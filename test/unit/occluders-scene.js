@@ -1,4 +1,4 @@
-// One scene for every wall collector: a lamp at (500, 500), 10 ft up over a floor at 0, and one edge of each kind
+// One scene for every wall collector: a lamp at (500, 500), 10 ft up over a floor at 0, and one edge of each type
 // the collectors tell apart. Every edge has its own coordinates, so a segment names the edge it came from.
 import { modulesWith, wallProfileStub } from "./wall-profile-stub.js";
 

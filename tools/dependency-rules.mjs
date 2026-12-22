@@ -47,7 +47,7 @@ function layerOf(path) {
 function partOf(path) {
   const [layer, second, third] = path.replace(/\.js$/, '').split('/');
   if (layer === 'effects') return { group: 'effect', name: second };
-  if (layer === 'light' && second === 'kinds') return { group: 'kind', name: third };
+  if (layer === 'light' && second === 'types') return { group: 'lightType', name: third };
   return null;
 }
 

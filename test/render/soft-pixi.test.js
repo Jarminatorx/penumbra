@@ -116,7 +116,7 @@ beforeAll(async () => {
     result = await page.evaluate(async () => {
       const geo = await pageImport("http://t/scripts/core/soft-geometry.js");
       const soft = await pageImport("http://t/scripts/effects/soft-shadows/index.js");
-      for (const kind of ["spot", "directional"]) (await pageImport("http://t/scripts/host/settings.js")).running.add(kind);
+      for (const id of ["spot", "directional"]) (await pageImport("http://t/scripts/host/settings.js")).running.add(id);
       const { settleEdges } = await pageImport("http://t/scripts/host/edge-clock.js");
       const lc = await pageImport("http://t/scripts/ui/light-config.js");
       const { host } = await pageImport("http://t/scripts/host/index.js");
@@ -495,21 +495,21 @@ beforeAll(async () => {
         const Base = foundry.canvas.sources.PointLightSource;
         // Pool: the box x ∈ [-150, 150], y ∈ [0, 400] (around a light at (0, 200)).
         const clipBox = flat => { const out = []; for (let i = 0; i < flat.length; i += 2) out.push(Math.max(-150, Math.min(150, flat[i])), Math.max(0, Math.min(400, flat[i + 1]))); return out; };
-        const { recordKind, descriptorOf } = await pageImport("http://t/scripts/light/descriptor.js");
-        const stand = { isKind: () => false, patches: [], sourceData: (l, d) => ({ state: null, data: d }), writeUniforms() {}, log() {} };
-        recordKind({
+        const { recordLightType, descriptorOf } = await pageImport("http://t/scripts/light/descriptor.js");
+        const stand = { isType: () => false, patches: [], sourceData: (l, d) => ({ state: null, data: d }), writeUniforms() {}, log() {} };
+        recordLightType({
           ...stand, id: "spotlike", sizeUnit: "px",
           potential: { key: "test", glsl: "uniform float uTest;\nfloat penumbraPotential(vec2 uv) { if (length(uv * 2.0 - 1.0) > 1.0) return -1.0; if (uv.y < 0.3) return 0.0; return uTest; }\n", uniforms: { uTest: 0 } }, potentialUniforms: () => ({ uTest: 0.5 }),
           clipShape: (source, flat) => clipBox(flat),
           softSpec: (source, base) => ({ heights: { ...base.heights, z: 30, floor: 10, on: true } })
         });
-        recordKind({
+        recordLightType({
           ...stand, id: "dirlike", sizeUnit: "deg",
           softSpec: () => ({ x: far.x, y: far.y, bulb: R, range: far.range, heights: { z: null, floor: 0 }, rect: rectD, maxTexels: 400,
             lit: [-400, -300, 400, -300, 400, 300, -400, 300], detect: "hard", hull: true, skipBounds: true, followView: follow })
         });
         class SpotLike extends Base {
-          constructor(...args) { super(...args); descriptorOf(this).kind = "spotlike"; }
+          constructor(...args) { super(...args); descriptorOf(this).lightType = "spotlike"; }
           _createShapes() { super._createShapes(); this.shape.points = clipBox(this.shape.points); finishShapes(this); }
         }
         const sp = new SpotLike({ sourceId: "AmbientLight.spotlike" });
@@ -538,7 +538,7 @@ beforeAll(async () => {
         let follow = false;
         const rectD = [-400, -300, 800, 600];
         class DirLike extends Base {
-          constructor(...args) { super(...args); descriptorOf(this).kind = "dirlike"; }
+          constructor(...args) { super(...args); descriptorOf(this).lightType = "dirlike"; }
           _createShapes() { super._createShapes(); finishShapes(this); }
         }
         settleEdges();   // the walls set up so far are the scene's static walls
@@ -727,7 +727,7 @@ beforeAll(async () => {
           const lamp = { x: 200, y: -400, r: 5, range: 1e9, z: 20 * k, floor: 0 };
           const graph = geo.buildWallGraph([{ ax: 0, ay: -200, bx: 400, by: -200, weight: 1, oneWay: 0, topA: 12 * k, topB: 12 * k, botA: -Infinity, botB: -Infinity }]);
           const walls = { graph, loc: geo.locateLight(graph, lamp.x, lamp.y) };
-          const fake = { penumbra: { kind: "point", hardShape: null, reach: null, segments: null, goboBase: null } };
+          const fake = { penumbra: { lightType: "point", hardShape: null, reach: null, segments: null, goboBase: null } };
           fake[soft._test.KEY] = { on: true, heights: { finite: 1 }, maskParts: { light: lamp, rooms: walls, walls: [walls] }, detectShape: { contains: () => true } };
           const corners = soft._test.tokenPictureCorners(canvas.tokens.placeables[0]);
           soft._test.revealEyes([fake]);

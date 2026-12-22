@@ -1,6 +1,6 @@
 // Volumetrics' pure geometry (from penumbra-volumes 0.5.0).
 import { expect, test } from "vitest";
-import { normalizeVolume, isVisible, travelDirection, convexHull, volumeFrame, intersectRect, sceneAlpha, KIND, ELEMENTS, FALLOFF, falloffValue, falloffDistance, normalizeBeam, beamColumn, coneSpan, normalizeTint, tintRGB, fanApex, beamSamples, motesWide } from "../../scripts/core/volume-geometry.js";
+import { normalizeVolume, isVisible, travelDirection, convexHull, volumeFrame, intersectRect, sceneAlpha, LIGHT_TYPE, ELEMENTS, FALLOFF, falloffValue, falloffDistance, normalizeBeam, beamColumn, coneSpan, normalizeTint, tintRGB, fanApex, beamSamples, motesWide } from "../../scripts/core/volume-geometry.js";
 
 const near = (a, b, eps = 1e-9) => expect(Math.abs(a - b), `${a} ≈ ${b}`).toBeLessThan(eps);
 const circle = (cx, cy, r, k = 32) => Array.from({ length: k }, (_, i) => [cx + r * Math.cos(i / k * 2 * Math.PI), cy + r * Math.sin(i / k * 2 * Math.PI)]).flat();
@@ -61,7 +61,7 @@ test("falloff curves: 1 at the light, 0 at the distance, decreasing", () => {
   near(falloffValue("constant", 0.5), 1);
 });
 
-test("falloff distance: auto per kind, or the light's own (units → px)", () => {
+test("falloff distance: auto per light type, or the light's own (units → px)", () => {
   const point = volumeFrame("point", { x: 0, y: 0, radius: 200, shape: circle(0, 0, 200) });
   const spot = volumeFrame("spot", { x: 0, y: 0, target: { x: 300, y: 0 }, shape: circle(300, 0, 60) });
   near(falloffDistance(normalizeVolume({}), point, 20), 200);
@@ -162,7 +162,7 @@ test("convex hull", () => {
 test("point frame: rect around the light, mask = its shape", () => {
   const shape = circle(100, 200, 50);
   const f = volumeFrame("point", { x: 100, y: 200, radius: 50, shape });
-  expect(f.kind).toBe(KIND.point);
+  expect(f.lightType).toBe(LIGHT_TYPE.point);
   expect(f.rect).toStrictEqual([50, 150, 100, 100]);
   expect(f.mask).toStrictEqual(shape);
   expect(volumeFrame("point", { x: 0, y: 0, radius: 0, shape })).toBe(null);
@@ -171,7 +171,7 @@ test("point frame: rect around the light, mask = its shape", () => {
 
 test("spot frame: hull of light + pool, axis, spread, reach", () => {
   const f = volumeFrame("spot", { x: 0, y: 0, target: { x: 300, y: 0 }, shape: circle(300, 0, 60) });
-  expect(f.kind).toBe(KIND.spot);
+  expect(f.lightType).toBe(LIGHT_TYPE.spot);
   near(f.axis[0], 1); near(f.axis[1], 0);
   near(f.length, 360, 1e-6);
   near(f.spread, Math.asin(60 / 300), 0.02);   // tangent half-angle
@@ -183,7 +183,7 @@ test("spot frame: hull of light + pool, axis, spread, reach", () => {
 
 test("spot straight down: treated as a round pool", () => {
   const f = volumeFrame("spot", { x: 10, y: 10, target: { x: 10, y: 10 }, shape: circle(10, 10, 40) });
-  expect(f.kind).toBe(KIND.point);
+  expect(f.lightType).toBe(LIGHT_TYPE.point);
   near(f.length, 40, 1e-6);
 });
 
@@ -206,7 +206,7 @@ test("directional frame carries the light's arrow position (fan apex)", () => {
 test("directional frame: scene rect, travel axis", () => {
   const shape = [0, 0, 1000, 0, 1000, 800, 0, 800];
   const f = volumeFrame("directional", { rotation: 0, sceneRect: [0, 0, 1000, 800], shape });
-  expect(f.kind).toBe(KIND.directional);
+  expect(f.lightType).toBe(LIGHT_TYPE.directional);
   expect(f.rect).toStrictEqual([0, 0, 1000, 800]);
   near(f.axis[1], 1);
 });

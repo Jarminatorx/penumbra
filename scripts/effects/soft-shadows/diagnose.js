@@ -17,26 +17,26 @@ export function resetPerf() {
   perf.since = performance.now();
   for (const src of canvas?.effects?.lightSources?.values?.() ?? []) if (src?.[KEY]) src[KEY].perf = null;
 }
-/** What kind of light a source is, for timing. */
-export function sourceKind(source) {
-  const kind = describeLight(source).kind;
-  return kind === "point" && source.object?.document?.documentName === "Token" ? "token" : kind;
+/** What type of light a source is, for timing. */
+export function sourceLightType(source) {
+  const lightType = describeLight(source).lightType;
+  return lightType === "point" && source.object?.document?.documentName === "Token" ? "token" : lightType;
 }
 
 export function perfReport() {
   const secs = Math.max(0.001, (performance.now() - perf.since) / 1000);
-  const lights = [], byKind = {};
+  const lights = [], byType = {};
   for (const src of canvas?.effects?.lightSources?.values?.() ?? []) {
     const p = src?.[KEY]?.perf;
     if (!p?.n) continue;
-    const kind = sourceKind(src);
-    lights.push({ id: src.sourceId, kind, updates: p.n, perSec: +(p.n / secs).toFixed(1), avgMs: +(p.ms / p.n).toFixed(2), lastMs: +p.last.toFixed(2), maxMs: +p.max.toFixed(2),
+    const lightType = sourceLightType(src);
+    lights.push({ id: src.sourceId, lightType, updates: p.n, perSec: +(p.n / secs).toFixed(1), avgMs: +(p.ms / p.n).toFixed(2), lastMs: +p.last.toFixed(2), maxMs: +p.max.toFixed(2),
       shapeAvgMs: p.shapes ? +(p.shapeMs / p.shapes).toFixed(2) : 0, walls: src[KEY].cache?.graph.edges.length ?? 0, dynamicWalls: src[KEY].dyn?.cache.graph.edges.length ?? 0,
       mask: src[KEY].rt ? `${src[KEY].rt.width}x${src[KEY].rt.height}` : "none" });
-    const k = (byKind[kind] ??= { lights: 0, updates: 0, ms: 0, shapeMs: 0, shapes: 0 });
+    const k = (byType[lightType] ??= { lights: 0, updates: 0, ms: 0, shapeMs: 0, shapes: 0 });
     k.lights++; k.updates += p.n; k.ms += p.ms; k.shapeMs += p.shapeMs; k.shapes += p.shapes;
   }
-  for (const k of Object.values(byKind)) {
+  for (const k of Object.values(byType)) {
     k.avgMaskMs = +(k.ms / Math.max(1, k.updates)).toFixed(2);
     k.avgShapeMs = +(k.shapeMs / Math.max(1, k.shapes)).toFixed(2);
     delete k.ms; delete k.shapeMs;
@@ -47,7 +47,7 @@ export function perfReport() {
     cache: { hitsPerSec: rate(perf.hits + perf.keyHits), missesPerSec: rate(perf.misses), staticBuilds: perf.builds, avgBuildMs: perf.builds ? +(perf.buildMs / perf.builds).toFixed(2) : 0, dynamicBuilds: perf.dynBuilds, cached: wallCaches.size },
     masks: { drawnPerSec: rate(perf.draws), unchangedPerSec: rate(perf.unchanged), deferredPerSec: rate(perf.deferred) },
     shapes: { perSec: rate(perf.shapes), avgMs: perf.shapes ? +(perf.shapeMs / perf.shapes).toFixed(2) : 0, sweepsSkipped: perf.sweepsSkipped },
-    byKind, lights
+    byType, lights
   };
 }
 

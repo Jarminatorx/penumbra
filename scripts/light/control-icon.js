@@ -16,7 +16,7 @@
 
 import { MODULE_ID } from "../core/ids.js";
 import { errorOnce } from "../core/report.js";
-import { lightKind } from "../host/lights.js";
+import { lightType } from "../host/lights.js";
 import { running } from "../host/settings.js";
 import { defineFeature } from "../host/feature.js";
 
@@ -35,7 +35,7 @@ const ICON_SQUARES = { point: 0.85, spot: 1.7, directional: 0.85 };   // the pic
 const ICON_FILES = { point: "light-point.webp", spot: "light-spot.webp", directional: "light-directional.webp" };
 const iconTextures = new Map();
 
-const icons = new WeakMap(), iconKinds = new WeakMap(), marks = new WeakMap(), hiddenWas = new WeakMap(), ownHitAreas = new WeakMap();
+const icons = new WeakMap(), iconTypes = new WeakMap(), marks = new WeakMap(), hiddenWas = new WeakMap(), ownHitAreas = new WeakMap();
 
 /** The icon sprite placeIcon gave a light, or null. */
 export const iconOf = light => icons.get(light) ?? null;
@@ -51,13 +51,13 @@ function dropMark(light) {
 }
 
 /** The texture for a light type's icon (loaded once; a sprite shows it once it arrives). */
-function iconTexture(kind) {
-  const file = ICON_FILES[kind];
+function iconTexture(iconType) {
+  const file = ICON_FILES[iconType];
   if (!file || !globalThis.PIXI?.Texture?.from) return null;
-  let t = iconTextures.get(kind);
+  let t = iconTextures.get(iconType);
   if (!t || t.baseTexture?.destroyed) {
     t = PIXI.Texture.from(`modules/${MODULE_ID}/icons/${file}`);
-    iconTextures.set(kind, t);
+    iconTextures.set(iconType, t);
   }
   return t;
 }
@@ -74,11 +74,11 @@ function underControls(light, obj) {
 }
 
 /**
- * Show a light type's icon on a light: `kind` "point" | "spot" | "directional", turned by `rotation` (radians,
+ * Show a light type's icon on a light: `iconType` "point" | "spot" | "directional", turned by `rotation` (radians,
  * clockwise on screen; 0 points down), at `at` (default the light's position). A drag copy shows it faint.
  */
-export function placeIcon(light, kind, { rotation = 0, at = null } = {}) {
-  const texture = iconTexture(kind);
+export function placeIcon(light, iconType, { rotation = 0, at = null } = {}) {
+  const texture = iconTexture(iconType);
   if (!texture || !light || light.destroyed || typeof PIXI?.Sprite !== "function") return null;
   let s = icons.get(light);
   if (!s || s.destroyed) {
@@ -88,14 +88,14 @@ export function placeIcon(light, kind, { rotation = 0, at = null } = {}) {
     icons.set(light, s);
   }
   s.texture = texture;
-  iconKinds.set(s, kind);
+  iconTypes.set(s, iconType);
   underControls(light, s);
   // A marker (the altitude arc, a crosshair) sits over the icon, under the controls.
   const mark = marks.get(light);
   if (mark && !mark.destroyed) underControls(light, mark);
   const g = canvas.dimensions?.size ?? 100, lp = worldPos(light), p = at ?? light.document;
   s.position.set(p.x - lp.x, p.y - lp.y);
-  s.width = s.height = g * (ICON_SQUARES[kind] ?? 0.85);
+  s.width = s.height = g * (ICON_SQUARES[iconType] ?? 0.85);
   s.rotation = rotation;
   s.alpha = light.isPreview ? ICON_DRAG_ALPHA : ICON_ALPHA;
   s.visible = s.renderable = true;
@@ -113,11 +113,11 @@ export function removeIcon(light) {
 /**
  * Point lights' icons: every Ambient Light that's a point light to Penumbra, or a spotlight / directional light
  * whose feature isn't running (Foundry draws it as a point light then). A target with Spotlights off too.
- * Spotlights and directional lights place their own (light/kinds/spot/index.js, light/kinds/directional/index.js).
+ * Spotlights and directional lights place their own (light/types/spot/index.js, light/types/directional/index.js).
  */
 function installLightIcons(host) {
   const place = light => {
-    try { if (light?.document && !isCarrierKind(lightKind(light.document))) placeIcon(light, "point"); }
+    try { if (light?.document && !isCarrierType(lightType(light.document))) placeIcon(light, "point"); }
     catch (err) { console.error(`${MODULE_ID} | light icon`, err); }
   };
   host.onLightEvent("drawAmbientLight", "lightIcons.place", place);
@@ -140,7 +140,7 @@ function guardDragCopies() {
   for (const c of copies) { all.push(c); const o = c?._original ?? globalThis.canvas?.lighting?.get?.(c?.document?.id); if (o && o !== c) all.push(o); }
   for (const light of all) {
     try {
-      if (!light?.document || light.destroyed || !isCarrierKind(lightKind(light.document))) continue;
+      if (!light?.document || light.destroyed || !isCarrierType(lightType(light.document))) continue;
       hideAround(light.field, light.controlIcon);
       for (const c of light.children ?? []) {
         if (isKept(light, c)) continue;
@@ -151,9 +151,9 @@ function guardDragCopies() {
 }
 
 /** Spotlights (and their targets) and directional lights while their feature runs: Penumbra draws their markers. */
-function isCarrierKind(kind) {
-  if (kind === "spot" || kind === "target") return running.has("spot");
-  return kind === "directional" && running.has("directional");
+function isCarrierType(iconType) {
+  if (iconType === "spot" || iconType === "target") return running.has("spot");
+  return iconType === "directional" && running.has("directional");
 }
 
 /** True if `node` is `ancestor` or sits somewhere inside it. */
@@ -364,7 +364,7 @@ export function unpeelLight(light) {
   dropMark(light);
   // An ordinary light again: the point light's icon (the hooks place it on its next refresh too).
   const icon = icons.get(light);
-  if (icon && iconKinds.get(icon) !== "point") placeIcon(light, "point");
+  if (icon && iconTypes.get(icon) !== "point") placeIcon(light, "point");
 }
 
 /** A light's tint as a number (white when it has none). */
