@@ -1,12 +1,13 @@
 import { FLAGS } from "../../../core/flag-schema.js";
 import { MODULE_ID } from "../../../core/ids.js";
-import { errorOnce, reportError } from "../../../core/report.js";
+import { reportError } from "../../../core/report.js";
 import { gridSize } from "../../../host/canvas.js";
-import { flagData, flagField, ownFlags, readFlag } from "../../../host/flags.js";
-import { lightType, pairedNumber, renamedFor, restoreRadius, stashRadius } from "../../../host/lights.js";
+import { flagData, ownFlags } from "../../../host/flags.js";
+import { pairedNumber, renamedFor } from "../../../host/lights.js";
 import { followOf } from "../../follow.js";
 import { BEAM_DEFAULTS, beamFrom, isSource, spotFlags } from "./flags.js";
-import { L } from "./log.js";
+import { L } from "./scaffold.js";
+import { convertType, createLights, revertType } from "../scaffold.js";
 
 /**
  * A target's new name after its spotlight was renamed from `before` to `after`, or null to leave it: only a
@@ -31,18 +32,7 @@ export function deleteTargetIfUnused(scene, targetId, exceptId) {
   if (!stillUsed) scene.deleteEmbeddedDocuments("AmbientLight", [targetId]).catch(err => reportError("spot | couldn't delete a spotlight's unused target", err));
 }
 
-/** Create Ambient Lights on the viewed level (retrying without levels if this scene refuses them). */
-async function createLights(scene, docs) {
-  const level = canvas.level?.id;
-  try {
-    return await scene.createEmbeddedDocuments("AmbientLight",
-      level ? docs.map(d => ({ ...d, levels: [level] })) : docs, { keepId: true });
-  } catch (err) {
-    if (!level) throw err;
-    errorOnce("spot.create-levels", "creating lights on the viewed level failed; created without levels", err);
-    return scene.createEmbeddedDocuments("AmbientLight", docs, { keepId: true });
-  }
-}
+const viewedLevel = () => (canvas.level?.id ? [canvas.level.id] : null);
 
 /** A target light's data. */
 function targetData(id, x, y, elevation, unit, name = L("TargetName")) {
@@ -89,7 +79,7 @@ export async function createSpotlight(options = {}) {
     },
     targetData(targetId, tx, ty, tz, unit, targetName)
   ];
-  const created = await createLights(scene, docs);
+  const created = await createLights(scene, docs, viewedLevel(), "spot");
   if (canvas.lighting && !canvas.lighting.active) canvas.lighting.activate();
   canvas.lighting?.get(sourceId)?.control({ releaseOthers: true });
   return created;
@@ -99,38 +89,52 @@ export async function createSpotlight(options = {}) {
  * Turn an existing Ambient Light into a spotlight: create a target two grid
  * squares east of it on the floor below, and raise the light to at least six
  * squares above that floor. Its colour, animation and the rest stay as they are.
+ * Was it a spotlight before? Its beam, and its target where it was (relative to the light), come back.
  */
 export async function makeSpotlight(lightDoc, options = {}) {
-  const doc = lightDoc?.document ?? lightDoc;
-  if (!game.user.isGM || !doc || lightType(doc) !== "point") return null;
-  const scene = doc.parent;
-  const g = gridSize();
-  const unit = Number(scene?.grid?.distance) || 5;
-  // Was it a spotlight before? Its beam, and its target where it was (relative to the light), come back.
-  const kept = readFlag(doc, FLAGS.spotKept) ?? null;
-  const floor = options.targetElevation ?? kept?.target?.elevation ?? 0;
-  const tx = options.targetX ?? (kept?.target ? doc.x + kept.target.dx : doc.x + 2 * g);
-  const ty = options.targetY ?? (kept?.target ? doc.y + kept.target.dy : doc.y);
-  const targetId = foundry.utils.randomID();
-  // The target takes the spotlight's number: a default name ("Ambient Light (5)") becomes "Spotlight (n)" with
-  // n free for both; a name the user chose keeps it, and the target takes its number if it has one.
-  let name = renamedFor(doc, "spot");
-  const numOf = v => Number(String(v ?? "").match(/\((\d+)\)\s*$/)?.[1]);
-  let n;
-  if (name) { n = pairedNumber(scene, [L("SourceName"), L("TargetName")], numOf(name)); name = `${L("SourceName")} (${n})`; }
-  else n = pairedNumber(scene, [L("TargetName")], numOf(doc.name));
-  const target = targetData(targetId, Math.round(tx), Math.round(ty), floor, unit, `${L("TargetName")} (${n})`);
-  if (kept?.target?.follow) target.flags = flagData({ ...ownFlags(target), [FLAGS.follow.key]: typeof kept.target.follow === "string" ? { token: kept.target.follow, dx: 0, dy: 0, dz: 0 } : kept.target.follow });
-  await createLights(scene, [target]);
-  const elevation = kept ? (Number(doc.elevation) || 0) : Math.max(Number(doc.elevation) || 0, floor + 6 * unit);
-  await doc.update({
-    elevation,
-    ...(name ? { name } : {}),
-    ...stashRadius(doc),
-    [flagField(FLAGS.spot)]: { role: "source", targetId, ...beamFrom({ ...(kept?.beam ?? {}), ...options }) },
-    ...(kept ? { [flagField(FLAGS.spotKept)]: null } : {})
+  let targetId = null;
+  const doc = await convertType(lightDoc, {
+    flag: FLAGS.spot,
+    keptFlag: FLAGS.spotKept,
+    async build(doc, kept) {
+      const scene = doc.parent;
+      const unit = Number(scene?.grid?.distance) || 5;
+      const floor = options.targetElevation ?? kept?.target?.elevation ?? 0;
+      const names = pairNames(doc);
+      const target = targetData(foundry.utils.randomID(), ...targetPlace(doc, kept, options), floor, unit, names.target);
+      if (kept?.target?.follow) target.flags = flagData({ ...ownFlags(target), [FLAGS.follow.key]: followFlag(kept.target.follow) });
+      await createLights(scene, [target], viewedLevel(), "spot");
+      targetId = target._id;
+      const elevation = kept ? (Number(doc.elevation) || 0) : Math.max(Number(doc.elevation) || 0, floor + 6 * unit);
+      return {
+        flags: { role: "source", targetId, ...beamFrom({ ...(kept?.beam ?? {}), ...options }) },
+        changes: { elevation, ...(names.source ? { name: names.source } : {}) }
+      };
+    }
   });
-  return scene.lights.get(targetId) ?? null;
+  return doc ? doc.parent.lights.get(targetId) ?? null : null;
+}
+
+function targetPlace(doc, kept, options) {
+  const tx = options.targetX ?? (kept?.target ? doc.x + kept.target.dx : doc.x + 2 * gridSize());
+  const ty = options.targetY ?? (kept?.target ? doc.y + kept.target.dy : doc.y);
+  return [Math.round(tx), Math.round(ty)];
+}
+
+/** A link kept as a bare token id reads as a link with no offset. */
+const followFlag = follow => (typeof follow === "string" ? { token: follow, dx: 0, dy: 0, dz: 0 } : follow);
+
+/**
+ * The target takes the spotlight's number: a default name ("Ambient Light (5)") becomes "Spotlight (n)" with
+ * n free for both; a name the user chose keeps it, and the target takes its number if it has one.
+ */
+function pairNames(doc) {
+  const numOf = v => Number(String(v ?? "").match(/\((\d+)\)\s*$/)?.[1]);
+  const renamed = renamedFor(doc, "spot");
+  const n = renamed
+    ? pairedNumber(doc.parent, [L("SourceName"), L("TargetName")], numOf(renamed))
+    : pairedNumber(doc.parent, [L("TargetName")], numOf(doc.name));
+  return { source: renamed ? `${L("SourceName")} (${n})` : null, target: `${L("TargetName")} (${n})` };
 }
 
 /*
@@ -139,6 +143,17 @@ export async function makeSpotlight(lightDoc, options = {}) {
  * (the target's place relative to the light), so turning it back into a
  * spotlight restores its beam and puts its target back.
  */
+function keptOf(doc) {
+  const f = spotFlags(doc);
+  const t = doc.parent?.lights?.get(f.targetId);
+  const beam = {};
+  for (const k of Object.keys(BEAM_DEFAULTS)) if (f[k] !== undefined) beam[k] = f[k];
+  const follow = t && followOf(t);
+  return {
+    beam,
+    target: t ? { dx: t.x - doc.x, dy: t.y - doc.y, elevation: Number(t.elevation) || 0, follow: follow ? (({ legacy, ...rest }) => rest)(follow) : null } : null
+  };
+}
 
 /**
  * Turn a spotlight back into an ordinary light: its spot flags become null
@@ -147,18 +162,7 @@ export async function makeSpotlight(lightDoc, options = {}) {
  * spotlight points at it.
  */
 export async function makeOrdinary(lightDoc) {
-  const doc = lightDoc?.document ?? lightDoc;
-  if (!game.user.isGM || !isSource(doc)) return;
-  const f = spotFlags(doc);
-  const targetId = f.targetId;
-  const t = doc.parent?.lights?.get(targetId);
-  const beam = {};
-  for (const k of Object.keys(BEAM_DEFAULTS)) if (f[k] !== undefined) beam[k] = f[k];
-  const kept = {
-    beam,
-    target: t ? { dx: t.x - doc.x, dy: t.y - doc.y, elevation: Number(t.elevation) || 0, follow: followOf(t) ? (({ legacy, ...f }) => f)(followOf(t)) : null } : null
-  };
-  const name = renamedFor(doc, "point");
-  await doc.update({ ...(name ? { name } : {}), ...restoreRadius(doc), [flagField(FLAGS.spot)]: null, [flagField(FLAGS.spotKept)]: kept });
-  deleteTargetIfUnused(doc.parent, targetId, doc.id);
+  const targetId = spotFlags(lightDoc?.document ?? lightDoc)?.targetId;
+  const doc = await revertType(lightDoc, { isType: isSource, flag: FLAGS.spot, keptFlag: FLAGS.spotKept, keep: keptOf });
+  if (doc) deleteTargetIfUnused(doc.parent, targetId, doc.id);
 }

@@ -6,7 +6,7 @@ import { typeState } from "../../descriptor.js";
 import { replaceShapePoints } from "../../polygon.js";
 import { computeSpot } from "./aim.js";
 import { isDim, isSource } from "./flags.js";
-import { debugging, log } from "./log.js";
+import { debugging, log } from "./scaffold.js";
 import { scheduleOverlay } from "./overlay.js";
 import { SPOT_PATCHES, SPOT_POTENTIAL, applySpotUniforms, shaderState, spotPool, spotUniformValues } from "./shader.js";
 

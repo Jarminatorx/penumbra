@@ -8,7 +8,7 @@ const LAYERS = ['core', 'host', 'light', 'effects', 'ui', 'root'];
 
 const RULES = {
   layers: '1. A file imports only from its own layer or a lower one.',
-  parts: '2. Effects never import each other. Kinds never import each other.',
+  parts: '2. Effects never import each other. Light types never import each other.',
   coreGlobals: '3. core/ references no host global.',
   rawFlags: '4. Raw flags[MODULE_ID] access appears only in host/flags.js.',
   wraps: '5. libWrapper and direct prototype assignment appear only in host/wrap.js.',
@@ -45,9 +45,10 @@ function layerOf(path) {
 }
 
 function partOf(path) {
-  const [layer, second, third] = path.replace(/\.js$/, '').split('/');
+  const [layer, second, third, inFolder] = path.replace(/\.js$/, '').split('/');
   if (layer === 'effects') return { group: 'effect', name: second };
-  if (layer === 'light' && second === 'types') return { group: 'lightType', name: third };
+  // A file directly under light/types/ is shared by the types; a type is a folder.
+  if (layer === 'light' && second === 'types' && inFolder) return { group: 'lightType', name: third };
   return null;
 }
 
@@ -181,7 +182,7 @@ function cyclesIn(graph) {
 
 function crossesParts(from, to) {
   const part = partOf(from), other = partOf(to);
-  return Boolean(part && other) && part.group === other.group && part.name !== other.name && other.name !== 'base';
+  return Boolean(part && other) && part.group === other.group && part.name !== other.name;
 }
 
 function recordImport(breaches, file, { file: target, external, path }) {

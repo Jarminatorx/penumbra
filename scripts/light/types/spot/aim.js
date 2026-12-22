@@ -2,6 +2,7 @@ import { spotGeometry } from "../../../core/spot-geometry.js";
 import { pxPerUnit } from "../../../host/canvas.js";
 import { aimFor, lampOffset } from "../../motion.js";
 import { BEAM_DEFAULTS, beamConfig, isSource, spotFlags } from "./flags.js";
+import { lightsWhere } from "../scaffold.js";
 
 /** Live positions of targets being dragged (preview clones), by target id. */
 const livePos = new Map();
@@ -78,8 +79,5 @@ export function computeSpot(doc) {
 
 /** Source placeables (saved and dragged previews) that point at a target. */
 export function sourcesFor(targetId) {
-  const layer = canvas.lighting;
-  if (!layer) return [];
-  const all = [...(layer.placeables ?? []), ...(layer.preview?.children ?? [])];
-  return all.filter(l => isSource(l.document) && spotFlags(l.document).targetId === targetId);
+  return lightsWhere(doc => isSource(doc) && spotFlags(doc).targetId === targetId);
 }

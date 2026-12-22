@@ -28,7 +28,7 @@ A design must meet these. Each is recorded in the notes or enforced by the host.
 10. **Each feature switches off independently.** With Soft Shadows off, Spot, Directional, Volumetrics and Bounce still run.
 11. **Explicit frame budgets.** Mask drawing has 6 ms per frame; quality drops for 350 ms after a drag step; the stated preference is speed over fidelity.
 12. **No build step.** The module ships raw ES modules. `tools/release.mjs` ships the whole `scripts/` tree, so subdirectories are permitted.
-13. **Pure files stay pure.** Unit and render tests import them directly.
+13. Done: `light/types/scaffold.js` holds what Spot and Directional both wrote: `typeScaffold` (setting keys, labels, the debug log, the on / off setting), `lightsWhere`, `createLights` with its retry without levels, and `convertType` and `revertType`. Dependency rule 2 reads a light type as a folder, so a file directly under `light/types/` is shared.
 14. **Stable external surface.** `api.handlesMovingEdges`, `api.lightAppears`, `api.filterLevel`, the flag layout under `flags.penumbra`, the settings keys, and the two third-party hooks.
 15. **Wall Profile owns heights and is a required module.** `module.json` requires Wall Profile and libWrapper, with no minimum version: the three modules ship against the latest Wall Profile. Penumbra reads heights through `host/heights.js` alone, stores none, and carries no branch for an absent Wall Profile. An error inside Wall Profile's API surfaces.
 
@@ -387,8 +387,6 @@ Each is written once and adopted at every site.
 ### Splits
 
 Each file's `index.js` keeps the feature object and the install order, so the snapshots in `test/unit/entry-cases.js` hold. A part takes `host` in `init` and installs through it when its file is split (Spot, Directional, `light/types/base.js` and the light sheet still import the services).
-
-**`light/types/`** shared by Spot and Directional: `typeFeature` for the scaffold both repeat (key, logger, `enabled` setting, `active`, the debug hook, the marker hooks), `convertType` and `revertType`, `createLights` with its retry without levels, and `lightsWhere` for a type's placeables. Seventeen blocks are written twice today.
 
 **`host/lights.js`** holds six concerns. Light names, the Visualize set and the radius stash move to `light/`; the file keeps what it says of a source.
 

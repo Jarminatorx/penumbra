@@ -59,7 +59,6 @@ import { flagChanged, flagField } from "../../../host/flags.js";
 import { onLightEvent, rebuildLight } from "../../../host/light-events.js";
 import { onTearDown } from "../../../host/lifetime.js";
 import { lightType } from "../../../host/lights.js";
-import { debugOn } from "../../../host/settings.js";
 import { unpeelLight } from "../../control-icon.js";
 import { typeState } from "../../descriptor.js";
 import { registerLightType } from "../base.js";
@@ -67,36 +66,28 @@ import { clearLive, dropLive, moveLive } from "./aim.js";
 import { createSpotlight, deleteTargetIfUnused, makeOrdinary, makeSpotlight, targetNameFor } from "./create.js";
 import { diagnose } from "./diagnose.js";
 import { beamConfig, isSource, isSpotPart, isTarget, spotFlags } from "./flags.js";
-import { setDebug } from "./log.js";
+import { key, registerEnabled, watchDebug } from "./scaffold.js";
 import { peelAmbientLight } from "./marker.js";
 import { clearOverlay, scheduleOverlay } from "./overlay.js";
 import { endPlacement } from "./placement.js";
 import { installSweeps, reaimFor, stopSweeps, updateSweeps } from "./reaim.js";
 import { SPOT_TYPE } from "./type.js";
 
-const FEATURE = "spot";
-const S = k => `${FEATURE}.${k}`;
-
 /** A spotlight's name before a rename (preUpdate → update), by id. */
 const oldNames = new Map();
 
 function registerSettings() {
-  game.settings.register(MODULE_ID, S("enabled"), {
-    name: "PENUMBRA.Spot.Feature.Name",
-    hint: "PENUMBRA.Spot.Feature.Hint",
-    scope: "world", config: true, type: Boolean, default: true, requiresReload: true
-  });
+  registerEnabled();
   // No longer used (Visualize is per light now, from its sheet); kept so the
   // migration from the standalone module has somewhere to write.
-  game.settings.register(MODULE_ID, S("visualize"), {
+  game.settings.register(MODULE_ID, key("visualize"), {
     scope: "client", config: false, type: Boolean, default: false
   });
 }
 
 /** The feature is on for this world: install everything (called during init). */
 function init() {
-  setDebug(debugOn());
-  Hooks.on("penumbraDebug", setDebug);
+  watchDebug();
 
   registerLightType(SPOT_TYPE);
 
@@ -204,4 +195,4 @@ function ready() {
   };
 }
 
-export const feature = defineFeature({ id: FEATURE, toggle: S("enabled"), registerSettings, init, ready, diagnose });
+export const feature = defineFeature({ id: "spot", toggle: key("enabled"), registerSettings, init, ready, diagnose });

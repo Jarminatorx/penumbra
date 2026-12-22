@@ -55,10 +55,8 @@ import { fromPath, positive, toPath } from "../../../core/polygon.js";
 import { errorOnce, reportError } from "../../../core/report.js";
 import { spanCover } from "../../../core/span-cover.js";
 import { pxPerUnit, gridSize } from "../../../host/canvas.js";
-import { lightType, sourceRadius, numberedName, renamedFor, visualized, stashRadius, restoreRadius } from "../../../host/lights.js";
-import { makeLogger } from "../../../host/log.js";
+import { lightType, sourceRadius, numberedName, renamedFor, visualized } from "../../../host/lights.js";
 import { quality } from "../../../host/quality.js";
-import { debugOn } from "../../../host/settings.js";
 import { wrapPath } from "../../../host/wrap.js";
 import { peelLight, unpeelLight, placeIcon } from "../../control-icon.js";
 import { edgeBounds, floorOf, lightEdgeBounds } from "../../../host/heights.js";
@@ -67,18 +65,16 @@ import { onLightEvent, rebuildLight, rebuildLights } from "../../../host/light-e
 import { onTearDown } from "../../../host/lifetime.js";
 import { everyFrame } from "../../../host/schedule.js";
 import { layerShaders } from "../../../host/shader-patch.js";
+import { convertType, createLights, lightsWhere, revertType, typeScaffold } from "../scaffold.js";
 
 const FEATURE = "directional";
-const S = k => `${FEATURE}.${k}`;
+const { key: S, log, debugging, label: L, registerEnabled, watchDebug } = typeScaffold(FEATURE, "Directional");
 
 const DEFAULTS = FLAGS.directional.defaults;
 
 /** How far away the soft-shadow bulb sits, in scene diagonals (far enough that shadows don't visibly fan). */
 const BULB_DISTANCE = 100;
 
-let debug = false;
-const { log } = makeLogger("directional", () => debug);
-const L = key => game.i18n.localize(`PENUMBRA.Directional.${key}`);
 
 /* -------------------------------------------- */
 /*  Flags and direction                         */
@@ -270,7 +266,7 @@ function parallelShape(source) {
       const own = descriptorOf(source);
       own.reach = soft ? reachPolygon(source, dir, levelEdges, lit) : null;
       own.segments = segments;
-      if (debug) {
+      if (debugging()) {
         const canvasCount = from === "sweep" ? ` canvas=${collectSegmentsFromCanvasCount(dir.toLight, levelEdges)}` : "";
         log(`reshape light=${source.object?.id} toLight=${dir.toLight.toFixed(1)} altitude=${dir.altitude} level=${source.level?.id ?? "none"} edges=${from} ${describeEdges(segments)}${canvasCount} ms=${(performance.now() - t0).toFixed(1)}`);
       }
@@ -392,17 +388,13 @@ function reachPolygon(source, dir, levelEdges, lit) {
 /* -------------------------------------------- */
 
 function registerSettings() {
-  game.settings.register(MODULE_ID, S("enabled"), {
-    name: "PENUMBRA.Directional.Feature.Name",
-    hint: "PENUMBRA.Directional.Feature.Hint",
-    scope: "world", config: true, type: Boolean, default: true, requiresReload: true
-  });
+  registerEnabled();
 }
 
 /** The feature is on for this world: install everything (called during init). */
 function init() {
-  debug = debugOn();
-  Hooks.on("penumbraDebug", v => { debug = v; if (isRunning(FEATURE)) refreshAllMarks(); });
+  watchDebug();
+  Hooks.on("penumbraDebug", () => { if (isRunning(FEATURE)) refreshAllMarks(); });
   const P = "foundry.canvas.placeables.AmbientLight.prototype";
 
   registerLightType(DIRECTIONAL_TYPE);
@@ -463,9 +455,7 @@ function onWheel(event) {
 
 /** All directional light placeables (saved and dragged previews). */
 function directionalLights() {
-  const layer = canvas.lighting;
-  if (!layer) return [];
-  return [...(layer.placeables ?? []), ...(layer.preview?.children ?? [])].filter(l => isDirectional(l.document));
+  return lightsWhere(isDirectional);
 }
 
 
@@ -487,7 +477,7 @@ function markLight(light) {
       // Altitude as a small arc: a sliver of a circle, full at 90°. (The arrows are the light's icon, 0.38.)
       const alt = altitudeOf(doc);
       m.lineStyle(Math.max(2, g / 25), 0xffe600, 0.9).arc(cx, cy, g * 0.55, -Math.PI / 2, -Math.PI / 2 + (alt / 90) * Math.PI);
-      const segs = debug || visualized.has(doc.id) ? (light.lightSource ? describeLight(light.lightSource).segments : null) : null;
+      const segs = debugging() || visualized.has(doc.id) ? (light.lightSource ? describeLight(light.lightSource).segments : null) : null;
       if (segs && light.lightSource?.shape?.points) {
         const w = Math.max(2, g / 20);
         m.lineStyle(w, 0xff8800, 1).drawPolygon(light.lightSource.shape.points.map((v, i) => v - (i % 2 ? doc.y - cy : doc.x - cx)));
@@ -603,7 +593,7 @@ function installHooks() {
 /** The flags for a new directional light (clock anchored now). */
 function newFlags(options = {}) {
   const f = {};
-  for (const k of ["altitude", "orbit", "speed", "dayLength"]) f[k] = options[k] ?? DEFAULTS[k];
+  for (const k of KEPT) f[k] = options[k] ?? DEFAULTS[k];
   f.epoch = options.epoch ?? Date.now();
   f.worldEpoch = options.worldEpoch ?? game.time?.worldTime ?? 0;
   return f;
@@ -634,14 +624,7 @@ export async function createDirectional(options = {}) {
   // (CanvasDocument#includedInLevel), so a directional light lights each floor with that
   // floor's walls, without a copy per level. options.levels: a list to limit it.
   const levels = Array.isArray(options.levels) ? options.levels : [];
-  let created;
-  try {
-    created = await scene.createEmbeddedDocuments("AmbientLight", [canvas.level ? { ...data, levels } : data]);
-  } catch (err) {
-    if (!canvas.level) throw err;
-    errorOnce("directional.create-levels", "creating a directional light with levels failed; created without them", err);
-    created = await scene.createEmbeddedDocuments("AmbientLight", [data]);
-  }
+  const created = await createLights(scene, [data], canvas.level ? levels : null, FEATURE);
   if (scene === canvas.scene) {
     if (canvas.lighting && !canvas.lighting.active) canvas.lighting.activate();
     canvas.lighting?.get(created[0]?.id)?.control({ releaseOthers: true });
@@ -649,29 +632,34 @@ export async function createDirectional(options = {}) {
   return created[0];
 }
 
-/** Turn an ordinary Ambient Light into a directional light (keeps its rotation, colour, animation). */
-export async function makeDirectional(lightDoc, options = {}) {
-  const doc = lightDoc?.document ?? lightDoc;
-  if (!game.user.isGM || !doc || lightType(doc) !== "point") return null;
-  const name = renamedFor(doc, "directional");
-  // Was it a directional light before? Its altitude and orbit come back (flags.penumbra.directionalKept).
-  const kept = readFlag(doc, FLAGS.directionalKept) ?? null;
-  await doc.update({
-    ...(name ? { name } : {}), ...stashRadius(doc),
-    [flagField(FLAGS.directional)]: newFlags({ ...(kept ?? {}), ...options }),
-    ...(kept ? { [flagField(FLAGS.directionalKept)]: null } : {})
+/**
+ * Turn an ordinary Ambient Light into a directional light (keeps its rotation, colour, animation).
+ * Was it a directional light before? Its altitude and orbit come back (flags.penumbra.directionalKept).
+ */
+export function makeDirectional(lightDoc, options = {}) {
+  return convertType(lightDoc, {
+    flag: FLAGS.directional,
+    keptFlag: FLAGS.directionalKept,
+    build(doc, kept) {
+      const name = renamedFor(doc, "directional");
+      return { flags: newFlags({ ...(kept ?? {}), ...options }), changes: name ? { name } : {} };
+    }
   });
-  return doc;
 }
+
+const KEPT = ["altitude", "orbit", "speed", "dayLength"];
 
 /** Turn a directional light back into an ordinary light (flags null). */
 export async function makeOrdinary(lightDoc) {
-  const doc = lightDoc?.document ?? lightDoc;
-  if (!game.user.isGM || !isDirectional(doc)) return;
-  const name = renamedFor(doc, "point");
-  const f = dirFlags(doc) ?? {};
-  const kept = Object.fromEntries(["altitude", "orbit", "speed", "dayLength"].filter(k => f[k] !== undefined).map(k => [k, f[k]]));
-  await doc.update({ ...(name ? { name } : {}), ...restoreRadius(doc), [flagField(FLAGS.directional)]: null, [flagField(FLAGS.directionalKept)]: kept });
+  await revertType(lightDoc, {
+    isType: isDirectional,
+    flag: FLAGS.directional,
+    keptFlag: FLAGS.directionalKept,
+    keep(doc) {
+      const f = dirFlags(doc) ?? {};
+      return Object.fromEntries(KEPT.filter(k => f[k] !== undefined).map(k => [k, f[k]]));
+    }
+  });
 }
 
 /** On every level: no levels listed (v14: an empty list means every level). */

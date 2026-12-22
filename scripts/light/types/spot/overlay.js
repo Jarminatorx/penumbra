@@ -5,8 +5,9 @@ import { nextFrame } from "../../../host/schedule.js";
 import { typeState } from "../../descriptor.js";
 import { computeSpot, sourcesFor } from "./aim.js";
 import { isSource, isTarget } from "./flags.js";
-import { L } from "./log.js";
+import { L } from "./scaffold.js";
 import { shaderState } from "./shader.js";
+import { lightsWhere } from "../scaffold.js";
 
 const overlay = { container: null };
 
@@ -54,7 +55,7 @@ function drawOverlay() {
   const fmt = v => `${Math.round(v * 10) / 10} ${units}`.trim();
 
   // Visualized sources (per light, from the sheet); a dragged preview follows its light.
-  const sources = [...(layer.placeables ?? []), ...(layer.preview?.children ?? [])].filter(l => isSource(l.document) && visualized.has(l.document.id));
+  const sources = lightsWhere(doc => isSource(doc) && visualized.has(doc.id));
   for (const light of sources) {
     const doc = light.document;
     const spot = typeState(light, "spot") ?? computeSpot(doc);
