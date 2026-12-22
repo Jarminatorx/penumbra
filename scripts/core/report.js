@@ -1,4 +1,4 @@
-// Failure reports, with no Foundry in them, so the pure PIXI modules (bounce-mesh.js) report too.
+// This file imports no Foundry, so the pure PIXI modules can report too.
 
 const reported = new Map();
 
@@ -9,16 +9,15 @@ function record(key, message, err) {
   return true;
 }
 
-/** A failure on a path that runs for every wall or in every frame: console.error for the first of its key, counted after. */
+// For paths that run per wall or per frame: console.error for the first failure of a key, a count for the rest.
 export function errorOnce(key, message, err) {
   if (record(key, message, err)) console.error(`penumbra | ${message}`, err);
 }
 
-/** A failure of something done once or by hand: console.error every time. */
 export function reportError(message, err) {
   record(message, message, err);
   console.error(`penumbra | ${message}`, err);
 }
 
-/** Every failure reported this session, the first of each key with the count of its repeats, for api.status(). */
+// Every failure reported this session, the first of each key with its repeat count, for api.status().
 export const failures = () => [...reported.values()].map(f => ({ ...f }));

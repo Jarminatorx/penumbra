@@ -6,12 +6,8 @@ const HOOKS = new Set(["AmbientLight", "Token", "Wall"].flatMap(document => EVEN
 
 const subscribers = new Map();
 
-/**
- * Calls `fn` with the hook's arguments each time Foundry fires `hook` for the scene on the canvas, after the
- * subscribers that came before it. `id` names the subscriber in a failure report. A subscriber's return value is
- * dropped, so none cancels a `preUpdate` hook. A subscriber that keeps documents right (it writes one, or rewrites
- * the change) passes `everyScene`: a change in a scene nobody views still needs it. One that draws leaves it out.
- */
+// Subscribers run in registration order for the scene on the canvas; a return value is dropped, so none cancels a preUpdate.
+// A subscriber that writes documents passes `everyScene`: a change in a scene nobody views still needs it.
 export function onLightEvent(hook, id, fn, { everyScene = false } = {}) {
   if (!HOOKS.has(hook)) throw new Error(`${MODULE_ID} | light events: "${hook}" is no hook for a light, token or wall`);
   if (typeof fn !== "function") throw new Error(`${MODULE_ID} | light events: "${id}" gave no function for ${hook}`);
@@ -26,7 +22,7 @@ export function onLightEvent(hook, id, fn, { everyScene = false } = {}) {
 
 const flattened = new WeakMap();
 
-/** An update's change with its keys flattened to paths and `_id` left out, worked out once for every subscriber. */
+// Flattened to paths with `_id` left out, worked out once for every subscriber.
 export function flatChange(changes) {
   let flat = flattened.get(changes);
   if (!flat) {
@@ -39,10 +35,7 @@ export function flatChange(changes) {
 
 let rebuilt = null;
 
-/**
- * Rebuilds a light after a change Foundry leaves alone (flags only). Within one event a light is rebuilt once,
- * whichever subscribers ask.
- */
+// Foundry leaves a flags-only change alone; within one event a light is rebuilt once, whichever subscribers ask.
 export function rebuildLight(placeable) {
   if (rebuilt?.has(placeable)) return;
   rebuilt?.add(placeable);
@@ -52,10 +45,7 @@ export function rebuildLight(placeable) {
 
 const REFRESH = { refreshLighting: true, refreshVision: true };
 
-/**
- * Rebuilds each light, calls `after(light)` for it, and asks for one refresh of lighting and vision when any was
- * rebuilt. A light that fails is reported under `label` ("spot.sweep") and the rest go on. Returns the number rebuilt.
- */
+// One refresh for all; a light that fails is reported under `label` ("spot.sweep") and the rest go on.
 export function rebuildLights(lights, label, after) {
   let count = 0;
   for (const light of lights) {
@@ -86,8 +76,6 @@ function notify(hook, args) {
   } finally { rebuilt = outer; }
 }
 
-/** The subscribers that hear of a change in every scene, as `hook: id`. */
 export const everySceneSubscribers = () => [...subscribers].flatMap(([hook, list]) => list.filter(subscriber => subscriber.everyScene).map(subscriber => `${hook}: ${subscriber.id}`));
 
-/** Each hook's subscribers by id, in the order they are called. */
 export const lightEventSubscribers = () => Object.fromEntries([...subscribers].map(([hook, list]) => [hook, list.map(subscriber => subscriber.id)]));

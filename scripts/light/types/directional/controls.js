@@ -3,10 +3,7 @@ import { reportError } from "../../../core/report.js";
 import { flagField } from "../../../host/scene/flags.js";
 import { altitudeOf, currentRotation, isDirectional, norm } from "./flags.js";
 
-/**
- * Q / E on directional lights: altitude down / up by `step` degrees.
- * Returns true if any selected light was a directional light.
- */
+// Q / E turn the altitude down / up by `step` degrees; true when any selected light is directional.
 export function nudgeAltitude(docs, step) {
   const dirs = docs.filter(isDirectional);
   if (!dirs.length) return false;
@@ -18,11 +15,7 @@ export function nudgeAltitude(docs, step) {
   return true;
 }
 
-/*
- * Mouse wheel over the canvas with Ctrl (15°) or Shift (45°): rotate the
- * selected directional lights (or the hovered one). Core doesn't rotate
- * Ambient Lights; caught before the canvas sees it, so the view doesn't zoom.
- */
+// Ctrl (15°) or Shift (45°) with the wheel turns directional lights; the canvas never sees the event, so the view keeps its zoom.
 export function onWheel(event) {
   if (!(event.ctrlKey || event.metaKey || event.shiftKey) || !canvas?.ready || !canvas.lighting?.active) return;
   if (event.target !== canvas.app?.view) return;
@@ -37,7 +30,7 @@ export function onWheel(event) {
   const dir = Math.sign(delta);
   const updates = lights.map(l => {
     const r = currentRotation(l.document);
-    // Snap to the step in the direction turned (from an off-step angle, to the next step).
+    // Snap to the next step in the direction turned.
     const next = dir > 0 ? Math.floor(r / snap + 1e-6) * snap + snap : Math.ceil(r / snap - 1e-6) * snap - snap;
     return { _id: l.id, rotation: norm(next) };
   });

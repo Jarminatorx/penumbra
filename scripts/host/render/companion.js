@@ -1,17 +1,7 @@
 import { lightBlend } from "./brightness.js";
 import { keepBefore, copySortKeys } from "./gpu.js";
 
-/*
- * Lights adding up (0.49). Core draws every light into the illumination layer brightest-wins (MAX). A light's
- * companion is drawn just before it: the light again, giving only its share above the darkness (× how much lights
- * add up, uniform `uniform`), blended dst + src × (1 − dst), so it adds what fits over what's there. The light
- * itself then draws as core does (MAX). A light alone looks as in core; over another, out = max(s, t + k·s·(1 − t))
- * (as shares of the room above the darkness): 0 core, 1 eased (two half lights: three quarters). Never darker.
- */
-/**
- * Penumbra's own blend mode numbers, in one place (0.50.29: two features once picked the same number, and one
- * drew with the other's blend). exposureAdd uses the next number too.
- */
+// Penumbra's blend mode ids live here so that each feature gets its own; exposureAdd also takes the next id.
 export const BLEND_IDS = Object.freeze({ companion: 7181, exposureAdd: 7182 });
 
 const COMPANION_BLEND = BLEND_IDS.companion;
@@ -29,7 +19,8 @@ function companionBlendMode(renderer) {
 
 let Companion = null;
 
-/** A companion for a light's mesh (drawn through the mesh's own draw, with its uniform and blend swapped meanwhile). */
+// Core draws lights brightest-wins; a companion drawn just before each light adds its share with dst + src × (1 − dst).
+// A light alone looks as in core, and an overlap only gets brighter.
 export function makeCompanion(target, uniform) {
   Companion ??= class extends (globalThis.PIXI?.Container ?? class {}) {
     render(renderer) {
@@ -46,7 +37,7 @@ export function makeCompanion(target, uniform) {
   return c;
 }
 
-/** Put a companion just before its target in the target's container (same sort keys); out if `on` is false. */
+// Just before its target in the target's container, with the same sort keys; removed when `on` is false.
 export function placeCompanion(c, on = true) {
   const t = c?.target, box = t?.parent;
   if (!on || !box || t.destroyed) { c?.parent?.removeChild(c); return; }

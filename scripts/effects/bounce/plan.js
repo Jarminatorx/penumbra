@@ -13,7 +13,7 @@ import { brightnessGain, colorOf, directionalLit, emitters, lampLitCells, levelB
 import { log, simpleState } from "./state.js";
 import { gridSize } from "../../host/scene/canvas.js";
 
-/** The areas, grid and area ids of the scene's walls, worked out again only when the walls or the scene change. */
+// The areas, grid and area ids, worked out again only when the walls or the scene change.
 function sceneAreas(aw, rect, g, Clipper) {
   const key = `${canvas.scene?.id}|${canvas.level?.id ?? ""}|${rect.width}x${rect.height}|${polySig(aw.walls.flatMap(w => [w.ax, w.ay, w.bx, w.by]))}`;
   if (simpleState.areas && simpleState.key === key) return simpleState.areas;
@@ -25,13 +25,11 @@ function sceneAreas(aw, rect, g, Clipper) {
   return simpleState.areas;
 }
 
-/**
- * The cells a bouncing light lands on, with a lamp's range and its zones: { litC, circle, own, fade }, or null when
- * it lights nothing. A lamp's lit cells are kept in `lampLit` for its Shadow Tint.
- */
+// The cells a bouncing light lands on, with a lamp's range and zones; null when it lights nothing.
+// `lampLit` keeps a lamp's lit cells for its Shadow Tint.
 function landingOf(e, plan) {
   const none = () => [0, 0, 0, 0];
-  // Kept while the light and walls stay the same, so a moving lamp doesn't replan it every frame.
+  // The landing is cached while the light and walls stay the same.
   if (e.lightType === "directional") return { litC: litCells(simpleState.grid, plan.landing(e)), circle: null, own: none(), fade: none() };
   const litC = lampLitCells(simpleState.grid, e.source);
   plan.lampLit.set(e.key, litC);
@@ -40,12 +38,12 @@ function landingOf(e, plan) {
   const r = sourceRadius(e.source);
   if (!(r > 0)) return null;
   const circle = { x: d.x, y: d.y, r };
-  // A lamp (not a spotlight: its pool isn't round it): its bright and dim zones, for the cap (0.53.4).
+  // A lamp's bright and dim zones feed the cap; a spotlight's pool sits away from its position.
   if (typeInForce(e.doc) !== "spot") return { litC, circle, own: [d.x, d.y, Number(d.bright) || 0, r], fade: none() };
   return { litC, circle, own: none(), fade: [d.x, d.y, SIMPLE.spotEnd * r, SIMPLE.spotFadeFrom] };
 }
 
-/** One bouncing light's lifts, an entry for each area it reaches. */
+// One bouncing light's lifts: an entry for each area it reaches.
 function planLight(e, plan) {
   const { g, areas, areaIndex, tm } = plan;
   const cfg = e.lightType === "token" ? sceneLook() : bounceFlags(e.doc);
@@ -59,7 +57,7 @@ function planLight(e, plan) {
   if (!lands) return [];
   const { litC, circle, own, fade } = lands;
   tm.lit += performance.now() - tk; tk = performance.now();
-  // This light's own reach map, at its Spread, out to where it's as good as nothing (8 halvings).
+  // This light's own reach map, at its Spread, out to 8 halvings, where the lift is as good as nothing.
   const half = REACH.half * g * spreadOf(cfg);
   const nearMap = nearness(simpleState.grid, null, half, simpleState.ids, 8 * half, litC);
   simpleState.nearMaps.set(e.key, nearMap);
@@ -70,8 +68,7 @@ function planLight(e, plan) {
   for (const p of lifts) {
     const lift = simpleLift(p.share, strength, gain);
     if (!(lift > 0.003)) continue;
-    // 0.53.6: a lamp's or spotlight's lift fades into its short-wall shadows faster than a directional light's
-    // (the user: edges first, not the shadow's core).
+    // A lamp's or spotlight's lift fades into its short-wall shadows faster than a directional light's.
     entries.push({ key: `${e.key}|${areaIndex.get(p.area)}`, light: e.key, dim: cfg.dim !== false, near: e.lightType === "directional" ? 1 : SIMPLE.edgeFirst, nearMap, spread: spreadOf(cfg), areaId: areaIndex.get(p.area) + 1, polys: p.polys, share: p.share, lift, tint: color,
       own, cap: SIMPLE.relCap * gain,
       fade, area: p.area, squares: p.area.area / (g * g) });
@@ -81,11 +78,8 @@ function planLight(e, plan) {
 
 const tintEntry = (e, area, index, g) => ({ key: `tint|${e.key}|${index}`, light: `tint.${e.key}`, isTint: true, dim: false, areaId: index + 1, polys: area.polys, lift: e.tint.lift, tint: e.tint.tint, fade: [0, 0, 0, 0], area, squares: area.area / (g * g) });
 
-/**
- * Shadow Tint: a flat colour in the places a light reaches (a directional light: the areas it lands in; a
- * lamp: within its radius, round walls, from the ground Bounce counts as lit). Look only (not lit for the rules),
- * no door glows.
- */
+// Shadow Tint: a flat colour where a light reaches (a directional light's landing areas; a lamp's radius, round walls).
+// Look only: its areas stay unlit for the rules.
 function tintLight(e, plan) {
   const { g, areas, areaIndex } = plan;
   if (e.lightType === "directional") {
@@ -97,7 +91,7 @@ function tintLight(e, plan) {
   const r = sourceRadius(e.source);
   if (!(r > 0)) return [];
   const litC = plan.lampLit.has(e.key) ? plan.lampLit.get(e.key) : lampLitCells(simpleState.grid, e.source);
-  // A spotlight: only its beam's pool (its range covered the whole map).
+  // A spotlight tints only its beam's pool: its range covers the whole map.
   const mask = describeLight(e.source).pool ? poolMask(simpleState.grid, e.source, d.x, d.y, r) : null;
   const m = withinMap(simpleState.grid, d.x, d.y, r, simpleState.ids, litC, mask);
   simpleState.nearMaps.set(`tint.${e.key}`, m);
@@ -105,7 +99,7 @@ function tintLight(e, plan) {
     .map(id => ({ ...tintEntry(e, areas[id - 1], id - 1, g), near: 1, nearMap: m, share: 0 }));
 }
 
-/** An entry's lift at a point: faded by distance from its light and by its reach map. */
+// An entry's lift at a point, faded by distance from its light and by its reach map.
 function entryLiftAt(e, x, y) {
   let b = e.lift;
   if (e.fade[2] > 0) {
@@ -116,7 +110,7 @@ function entryLiftAt(e, x, y) {
   return e.nearMap ? b * e.nearMap.at(x, y) : b;
 }
 
-/** The lift an area has at a point, from the bounce entries or (tints) from Shadow Tint's fills. */
+// An area's lift at a point, from the bounce entries or (tints) from Shadow Tint's fills.
 const liftFrom = (entries, tints) => (area, x, y) => {
   let lift = 0, spread = 0; const tint = [0, 0, 0];
   for (const e of entries) {
@@ -128,17 +122,13 @@ const liftFrom = (entries, tints) => (area, x, y) => {
 };
 
 function doorsNow(aw, walls, floorElev) {
-  // Only what stands on the floor closes a doorway: Slow Doors' wall over an open doorway (its lintel,
-  // raised: light passes under it) lies along the doorway too, and counted as shutting every door.
+  // Only what stands on the floor closes a doorway: Slow Doors' raised lintel lies along an open doorway and lets light under.
   const onFloor = w => spanCover(w, floorElev, Infinity) !== "none" && !(w.bottom > floorElev + HEIGHT_EPS);
   const lightEdges = walls.filter(onFloor).map(({ ax, ay, bx, by }) => ({ ax, ay, bx, by }));
   return aw.doors.map(d => ({ ...d, open: doorOpenness(d, lightEdges.filter(s => segInBox(s, [Math.min(d.ax, d.bx), Math.min(d.ay, d.by), Math.max(d.ax, d.bx), Math.max(d.ay, d.by)], 4))) }));
 }
 
-/**
- * Open doors: some of the lift on one side glows into the area behind. A Shadow Tint glows through an open door too
- * (look only).
- */
+// Open doors: some of the lift on one side glows into the area behind; a Shadow Tint glows through too, for the look only.
 function doorEntries(entries, doors, { areas, g, Clipper }, withTints) {
   const squares = x => geo.polysArea(x.polys) / (g * g);
   const glows = doorGlows({ areas, doors, liftAt: liftFrom(entries, false), Clipper, g })
@@ -150,10 +140,8 @@ function doorEntries(entries, doors, { areas, g, Clipper }, withTints) {
   return glows;
 }
 
-/**
- * Plan every bouncing light's lifts (and door glows); they ease to their new values (simpleTick), or take them at once
- * (`instant`). `onKept` is called when a directional light keeps its last landing area while the walls move.
- */
+// Plans every bouncing light's lifts and door glows; they ease to their new values (simpleTick) or take them at once (`instant`).
+// `onKept` runs when a directional light keeps its last landing area while the walls move.
 export function rebuildSimple({ instant = false, wallsBusy = false, onKept } = {}) {
   const Clipper = globalThis.ClipperLib;
   if (!Clipper) errorOnce("bounce.clipper", "ClipperLib is missing; Bounce and Shadow Tint light nothing", new Error("globalThis.ClipperLib is undefined"));
@@ -165,14 +153,14 @@ export function rebuildSimple({ instant = false, wallsBusy = false, onKept } = {
   const g = gridSize(), rect = canvas.dimensions.sceneRect, floorElev = levelBottom();
   const aw = areaWalls();
   const areas = sceneAreas(aw, rect, g, Clipper);
-  // Where light lands: the walls as they are now (a door's panels included).
+  // Light lands by the walls as they are now, a door's panels included.
   const walls = lightWalls();
   const tm = { areas: performance.now() - t0, lit: 0, plan: 0, near: 0 };
   const plan = {
     g, areas, Clipper, tm,
     areaIndex: new Map(areas.map((a, i) => [a, i])),
     landing: e => directionalLit(e, { stale: wallsBusy, onKept }) ?? [],
-    // A lamp that bounces and has a Shadow Tint has its lit ground worked out once in a plan.
+    // A lamp with both Bounce and a Shadow Tint has its lit ground worked out once per plan.
     lampLit: new Map()
   };
   const entries = [];

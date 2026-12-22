@@ -9,7 +9,6 @@ import { snapMode } from "./snap.js";
 import { effectiveType } from "../light-sheet/type.js";
 
 let mover = null;
-/** The key mover for the Lighting layer (light-keys.js), made on first use. */
 export function lightMover() {
   return mover ??= keys.keyMover({
     active: () => !!(game.user?.isGM && canvas?.ready && canvas.lighting?.active),
@@ -28,12 +27,7 @@ export function lightMover() {
   });
 }
 
-/**
- * Q / E: the selected lights up or down. Directional lights: altitude by
- * ALTITUDE_STEP degrees (their elevation means nothing). Any other light
- * (ordinary, spotlight, target): elevation by one grid distance. Nothing
- * selected on the Lighting layer: the key passes on.
- */
+// Q / E: a directional light's altitude by ALTITUDE_STEP degrees (its elevation means nothing); any other light's elevation by one grid distance.
 export function nudgeLights(direction) {
   if (!game.user.isGM || !canvas?.ready || !canvas.lighting?.active) return false;
   const docs = (canvas.lighting.controlled ?? []).map(l => l.document).filter(d => d && !d.locked);

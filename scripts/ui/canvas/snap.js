@@ -1,15 +1,10 @@
 import { wrapPath } from "../../host/lifecycle/wrap.js";
 import { previewedSetting } from "../../host/settings/values.js";
 
-/**
- * Snapping while dragging lights: core snaps to grid corners and centres
- * (half a square); "fine" adds the points between (a quarter square),
- * "finer" an eighth, "free" none (whole pixels). Shadows move in smaller
- * steps. Shift still drags freely, as in core.
- */
+// "fine" adds quarter-square points to core's half squares, "finer" eighths, "free" whole pixels; Shift drags freely, as in core.
 export function snapLights() {
   wrapPath("foundry.canvas.layers.LightingLayer.prototype.getSnappedPoint", function (wrapped, point, ...args) {
-    // Always chain (libWrapper requires it; pasting lights calls this too), then refine.
+    // libWrapper requires the chained call; pasting lights calls this too.
     const core = wrapped(point, ...args);
     const mode = snapMode();
     if (mode === "core" || !point) return core;
@@ -18,9 +13,7 @@ export function snapLights() {
     if (!M || !grid || grid.isGridless || typeof grid.getSnappedPoint !== "function") return core;
     return fineAt(grid, grid._penumbraOrigSnap ?? grid.getSnappedPoint, point, mode);
   }, "lights snap as in core");
-  // 0.48: core's light drag doesn't ask the layer (AmbientLight#_onDragLeftMove moves its copies with
-  // \`shape.move(…, { snap })\`, which snaps on the grid itself), so the wrapper above never ran while dragging. While
-  // a light is dragged or dropped, the grid's own snapping is ours (Shift: core passes snap off, nothing is asked).
+  // Core's light drag snaps on the grid itself and never asks the layer, so the grid's snapping is swapped during a drag.
   for (const m of ["_onDragLeftMove", "_onDragLeftDrop"]) {
     wrapPath(`foundry.canvas.placeables.AmbientLight.prototype.${m}`, function (wrapped, ...args) {
       return withLightSnap(() => wrapped(...args));
@@ -28,21 +21,13 @@ export function snapLights() {
   }
 }
 
-/**
- * The grid snapping for "fine" (a quarter square) and "finer" (an eighth): the vertices of a grid 4 or 8 times as
- * fine. (0.48 asked for centres and vertices at resolution 2: v14 snaps those to half squares, as core already did.)
- */
+// Vertices of a grid 4 or 8 times as fine: v14 snaps centres and vertices at resolution 2 to half squares.
 function fineSnap(mode) {
   const M = CONST.GRID_SNAPPING_MODES;
   return { mode: M.VERTEX, resolution: mode === "finer" ? 8 : 4 };
 }
 
-/**
- * A point snapped for "fine" / "finer" (0.50.27). Square grids: steps of a quarter (an eighth) of a square, counted
- * from the middle of the square it's in (core's own CENTER snap), so the grid's lines and centres are always among
- * them. (Core's VERTEX snap at resolution 4 also takes token-corner modes, which a light has no size for: lights
- * landed between the lines.) Other grids: core's vertices at that resolution.
- */
+// Square grids step from the square's centre: core's VERTEX snap at resolution 4 adds token-corner modes and lands lights between lines.
 function fineAt(grid, snap, point, mode) {
   const M = CONST.GRID_SNAPPING_MODES;
   const square = grid.isSquare ?? (grid.type === (CONST.GRID_TYPES?.SQUARE ?? 1));
@@ -55,15 +40,12 @@ function fineAt(grid, snap, point, mode) {
   return { x: at(point.x, c.x), y: at(point.y, c.y) };
 }
 
-/*
- * The snapping in the settings window applies at once (0.50.27): while the window is open, its choice is used for
- * dragging (this client); Save Changes keeps it, closing without saving puts it back.
- */
+// The settings window's unsaved choice applies while the window is open.
 export function snapMode() {
   return previewedSetting("lightConfig.dragSnap");
 }
 
-/** The grid's getSnappedPoint as the light snapping setting says, for the length of fn (then put back). */
+// Swaps the grid's getSnappedPoint for the length of fn.
 function withLightSnap(fn) {
   const mode = snapMode();
   const grid = canvas?.grid;

@@ -8,17 +8,16 @@ const REFRESH_MS = 1000;
 
 const known = value => value !== null && value !== undefined;
 const tenths = value => (value === 0 ? "0" : value < 0.05 ? "<0.1" : value.toFixed(1));
-/** Milliseconds as the panel gives every time: one decimal. */
+// Milliseconds show to one decimal throughout the panel.
 const ms = value => (known(value) ? tenths(value) : "–");
 const rate = value => (value < 0.05 ? "0" : value.toFixed(1));
 const megabytes = bytes => Number((bytes / 2 ** 20).toFixed(1));
 const L = key => game.i18n.localize(`PENUMBRA.Perf.${key}`);
 const F = (key, data) => game.i18n.format(`PENUMBRA.Perf.${key}`, data);
 const escapeHtml = text => String(text).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-/** A label with its explanation, which the panel shows on hover. */
 const named = key => ({ text: L(key), tip: L(`${key}Tip`) });
 
-// The total of the figures on show, so that the two parts add up to it as they read.
+// Summed from the rounded figures on show, so the two parts add up as read.
 const shownTotal = ({ rest, own }) => (rest && own ? Number(rest.mean.toFixed(1)) + Number(own.mean.toFixed(1)) : null);
 
 function frameStats({ interval, cost, rest, own }) {
@@ -35,7 +34,7 @@ const slowFrames = cost => [
   { ...named("SlowFrames"), value: cost ? F("SlowFramesValue", { n: cost.over, frames: cost.frames }) : "–", warn: cost?.over > 0 }
 ];
 
-/** The schedule's work summed by effect, the part of its id before the dot: `[{ effect, msPerFrame, worst, pieces }]`. */
+// The schedule's work summed by effect (the id's part before the dot): [{ effect, msPerFrame, worst, pieces }].
 function byEffect(work) {
   const effects = new Map();
   for (const piece of work) {
@@ -46,13 +45,12 @@ function byEffect(work) {
   return [...effects.values()];
 }
 
-// Soft Shadows leads whatever it costs. Effects that cost about the same keep one order, so rows hold still from one second to the next.
+// Soft Shadows leads; rounding to tenths holds near-equal rows in one order from second to second.
 const inOrder = (a, b) => (b.effect === "softShadows") - (a.effect === "softShadows")
   || Math.round(10 * b.msPerFrame) - Math.round(10 * a.msPerFrame) || a.effect.localeCompare(b.effect);
 
 const piecesText = pieces => pieces.map(({ id, runs, msPerRun }) => F("Piece", { id, runs, ms: ms(msPerRun) })).join("; ");
 
-/** Foundry's time in a frame, Penumbra's, each of Penumbra's effects, and the total. */
 function frameTimes({ cost, rest, own, work }) {
   return [
     { ...named("Foundry"), values: [ms(rest?.mean), ms(rest?.worst)] },
@@ -66,7 +64,6 @@ function frameTimes({ cost, rest, own, work }) {
 
 const lightsText = lights => (lights === 0 ? L("OnNoLights") : lights === 1 ? L("OnOneLight") : F("OnLights", { n: lights }));
 
-/** Soft Shadows' state, with its figures while it is on. */
 function softShadowsView(reading) {
   if (!reading) return { ...named("Masks"), state: { text: L("Off"), tip: L("OffTip"), warn: true }, items: [] };
   return { ...named("Masks"), state: { text: lightsText(reading.masks.lights), tip: L("OnTip"), warn: false }, items: maskFacts(reading.masks) };
@@ -81,11 +78,7 @@ function maskFacts(masks) {
   ];
 }
 
-/**
- * A reading as what the panel shows, every value text: `{ stats, softShadows, times, limits, failures }`. `reading` is
- * `{ frames, softShadows, failures }`: the schedule's frameReading(), Soft Shadows' perfReading() or null when it
- * is off for the world or this client, and the count of reported failures.
- */
+// A reading as the panel shows it, every value text: { stats, softShadows, times, limits, failures }.
 export function perfView({ frames, softShadows, failures }) {
   const reading = frames ?? { work: [] };
   return {
@@ -106,7 +99,7 @@ function tableHtml({ head, rows, ...title }) {
   return `<table><thead><tr><th>${heading(title)}</th>${head.map(cell => tipped("th", cell)).join("")}</tr></thead><tbody>${rows.map(row).join("")}</tbody></table>`;
 }
 
-/** What other code added: a list to choose from with its button, or a button alone. */
+// A button other code added, with a list to choose from when it has groups.
 function extraHtml({ text, tip, label, groups }, i) {
   const press = disabled => `<button type="button" data-action="extra" data-index="${i}" data-tooltip-text="${escapeHtml(tip)}"${disabled ? " disabled" : ""}>${escapeHtml(text)}</button>`;
   if (!groups) return press(false);
@@ -126,7 +119,7 @@ function viewHtml({ stats, softShadows, times, limits, failures }, extras) {
     + `<button type="button" data-action="copy">${escapeHtml(L("Copy"))}</button></footer>`;
 }
 
-/** Bring `old` up to date with `fresh`, keeping its elements: a tooltip closes when the element under the pointer goes. */
+// Elements stay in place: a tooltip closes when the element under the pointer goes.
 function updateNode(old, fresh) {
   if (old.isEqualNode(fresh)) return;
   if (old.nodeName !== fresh.nodeName || old.childNodes.length !== fresh.childNodes.length) return old.replaceWith(fresh);
@@ -144,7 +137,6 @@ const SOURCES = {
   failures: () => failures().length
 };
 
-// Puts a button that opens the panel under the Debug setting in Foundry's settings window.
 function init(host) {
   host.on("renderSettingsConfig", (app, element) => {
     const root = element instanceof HTMLElement ? element : element[0];
@@ -160,18 +152,14 @@ function init(host) {
   });
 }
 
-/**
- * Buttons other code adds to the panel: a "penumbraPerfButtons" listener pushes `{ text, tip, onClick }`. With a `label`
- * and `groups` (`[{ label, options: [{ value, text }] }]`) the button gets a list, and onClick the value chosen. The
- * groups may be filled in later: the panel reads them each time it draws.
- */
+// A "penumbraPerfButtons" listener pushes { text, tip, onClick }, plus label and groups for a list; groups are read at each draw.
 function addedButtons() {
   const buttons = [];
   Hooks.callAll("penumbraPerfButtons", buttons);
   return buttons;
 }
 
-/** Opens the performance panel, or brings the open one forward. Timing runs only while the panel is open. */
+// Timing runs only while the panel is open.
 function openPerfPanel() {
   if (panel) { panel.bringToFront(); return panel; }
   const read = () => ({ frames: frameReading(), softShadows: SOURCES.softShadows(), failures: SOURCES.failures() });

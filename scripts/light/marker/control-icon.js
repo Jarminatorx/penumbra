@@ -1,19 +1,3 @@
-/**
- * Penumbra: Ambient Lights as carriers for Penumbra's own light types.
- *
- * Modules can't add placeable types, so spotlights and directional lights are
- * Ambient Lights. Their radius circle, selection outline, resize handle and
- * radius ruler mean nothing for them; this hides those (keeping the centre
- * handle, through which v14 lights are dragged) and draws a marker of our own
- * at the light (a target's crosshair, a spotlight's beam, a directional
- * light's arrow).
- *
- * v14 findings (Spot 0.3.3/0.3.4 diagnose): `controlIcon` is null; the light's
- * children are drawn in canvas coordinates; `light.controls` holds an outline
- * and a passive container with the move handle (at the centre) and the resize
- * handle (at the radius).
- */
-
 import { MODULE_ID } from "../../core/ids.js";
 import { pointInPolygon } from "../../core/polygon.js";
 import { errorOnce } from "../../core/report.js";
@@ -21,15 +5,10 @@ import { lightType } from "../../host/scene/lights.js";
 import { defineFeature, isRunning } from "../../host/lifecycle/feature.js";
 import { gridSize } from "../../host/scene/canvas.js";
 
-/** Opacity of our markers on the canvas (the altitude arc, a target's crosshair). */
+// Opacity of the markers (the altitude arc, a target's crosshair), so the scene shows through.
 const MARK_ALPHA = 0.75;
 
-/*
- * Light icons (0.38): a picture per light type, drawn under the light's controls so core's centre dot (orange when
- * selected, grey otherwise) stays on top. Each picture's centre is the light's position (a spotlight's cone tip,
- * the middle of a directional light's arrows). A spotlight's cone points at its target, a directional light's
- * arrows the way it travels (both point down, +y, unturned).
- */
+// Icons sit under the light's controls so core's centre dot stays on top; unturned, a cone or arrow points down (+y).
 const ICON_ALPHA = 0.85;        // at rest
 const ICON_DRAG_ALPHA = 0.3;    // a drag copy, so what's under it shows
 const ICON_SQUARES = { point: 0.85, spot: 1.7, directional: 0.85 };   // the picture's side, in grid squares
@@ -38,11 +17,8 @@ const iconTextures = new Map();
 
 const icons = new WeakMap(), iconTypes = new WeakMap(), marks = new WeakMap(), hiddenWas = new WeakMap(), ownHitAreas = new WeakMap();
 
-/** The icon sprite placeIcon gave a light, or null. */
 export const iconOf = light => icons.get(light) ?? null;
-/** The marker peelLight drew on a light, or null. */
 export const markOf = light => marks.get(light) ?? null;
-/** Whether the peel hid this display object. */
 export const hiddenByPeel = obj => hiddenWas.has(obj);
 function dropMark(light) {
   const m = marks.get(light);
@@ -51,7 +27,7 @@ function dropMark(light) {
   marks.delete(light);
 }
 
-/** The texture for a light type's icon (loaded once; a sprite shows it once it arrives). */
+// Loaded once; a sprite shows it when it arrives.
 function iconTexture(iconType) {
   const file = ICON_FILES[iconType];
   if (!file || !globalThis.PIXI?.Texture?.from) return null;
@@ -63,7 +39,6 @@ function iconTexture(iconType) {
   return t;
 }
 
-/** Put a display object just under the light's controls (core's centre dot stays on top). */
 function underControls(light, obj) {
   const kids = light.children ?? [];
   const ci = light.controls ? kids.indexOf(light.controls) : -1;
@@ -74,10 +49,7 @@ function underControls(light, obj) {
   else { if (at >= 0) kids.splice(at, 1); kids.splice(kids.indexOf(light.controls), 0, obj); obj.parent = light; }
 }
 
-/**
- * Show a light type's icon on a light: `iconType` "point" | "spot" | "directional", turned by `rotation` (radians,
- * clockwise on screen; 0 points down), at `at` (default the light's position). A drag copy shows it faint.
- */
+// rotation is radians, clockwise on screen, with 0 pointing down; `at` defaults to the light's position.
 export function placeIcon(light, iconType, { rotation = 0, at = null } = {}) {
   const texture = iconTexture(iconType);
   if (!texture || !light || light.destroyed || typeof PIXI?.Sprite !== "function") return null;
@@ -103,7 +75,6 @@ export function placeIcon(light, iconType, { rotation = 0, at = null } = {}) {
   return s;
 }
 
-/** Take a light's icon away (a spotlight's target has none). */
 export function removeIcon(light) {
   const s = icons.get(light);
   if (!s) return;
@@ -111,11 +82,7 @@ export function removeIcon(light) {
   icons.delete(light);
 }
 
-/**
- * Point lights' icons: every Ambient Light that's a point light to Penumbra, or a spotlight / directional light
- * whose feature isn't running (Foundry draws it as a point light then). A target with Spotlights off too.
- * Spotlights and directional lights place their own (light/types/spot/marker.js, light/types/directional/marker.js).
- */
+// A spotlight or directional light whose feature is off is drawn by Foundry as a point light, so it takes the point icon.
 function installLightIcons(host) {
   const place = light => {
     try { if (light?.document && !isCarrierType(lightType(light.document))) placeIcon(light, "point"); }
@@ -123,17 +90,13 @@ function installLightIcons(host) {
   };
   host.onLightEvent("drawAmbientLight", "lightIcons.place", place);
   host.onLightEvent("refreshAmbientLight", "lightIcons.place", place);
-  // 0.39 kept a carrier light's drag copy unrendered (AmbientLight#clone wrapper) until peelLight tidied it; in
-  // Foundry the copy then stayed invisible for the whole drag (0.41). Removed: the copy's radius circle is hidden
-  // on its first tidy instead (peelLight, below).
-  // 0.50.31: and again just before every frame is drawn while a light is dragged: core adds the copy's radius circle
-  // between our tidies at a drag's start (the user still saw it for one frame on spotlights and directional lights).
+  // Core adds a drag copy's radius circle between tidies at a drag's start, so the copies are tidied again before every frame.
   host.everyFrame("draw", "lightIcons.dragCopies", guardDragCopies).start();
 }
 
 export const feature = defineFeature({ id: "lightIcons", init: installLightIcons });
 
-/** Drag copies of carrier lights: their radius circle and stray children hidden before the frame is drawn. */
+// Hides the radius circle and stray children of carrier lights' drag copies before the frame is drawn.
 function guardDragCopies() {
   const copies = globalThis.canvas?.lighting?.preview?.children;
   if (!copies?.length) return;
@@ -151,24 +114,22 @@ function guardDragCopies() {
   }
 }
 
-/** Spotlights (and their targets) and directional lights while their feature runs: Penumbra draws their markers. */
+// Modules can't add placeable types, so spotlights, their targets and directional lights ride on Ambient Lights.
 function isCarrierType(iconType) {
   if (iconType === "spot" || iconType === "target") return isRunning("spot");
   return iconType === "directional" && isRunning("directional");
 }
 
-/** True if `node` is `ancestor` or sits somewhere inside it. */
 export function within(ancestor, node) {
   for (let n = node; n; n = n.parent) if (n === ancestor) return true;
   return false;
 }
 
-/** Hide a display object, or, if it holds the control icon, only its other children. */
+// An object that holds the control icon keeps it and loses only its other children.
 function hideAround(obj, icon) {
   if (!obj) return;
   if (!icon || !within(obj, icon)) {
-    // renderable too: core sets `visible` again in places (while dragging, the
-    // preview's radius circle), never `renderable`.
+    // renderable too: core sets `visible` again in places (the preview's radius circle while dragging) and leaves `renderable` alone.
     obj.visible = false;
     obj.renderable = false;
     obj.eventMode = "none";
@@ -181,15 +142,12 @@ function hideAround(obj, icon) {
   }
 }
 
-/** World (canvas) position of a display object. */
+// Canvas coordinates.
 export function worldPos(obj) {
   return canvas.stage.toLocal(obj.getGlobalPosition());
 }
 
-/**
- * The shape-control handles of a v14 light: interactive descendants of
- * `light.controls`, or failing that the children of its passive container.
- */
+// Interactive descendants of light.controls, else the children of its passive container.
 export function lightHandles(light) {
   const controls = light.controls;
   if (!controls) return [];
@@ -206,17 +164,15 @@ export function lightHandles(light) {
   return (controls.children ?? []).filter(c => c.eventMode === "passive").flatMap(c => c.children ?? []);
 }
 
-/** The light's own tooltip (its elevation; a directional light's altitude): core's PreciseText child. */
+// Core's PreciseText child: the light's elevation, or a directional light's altitude.
 function isTooltip(light, c) {
   if (light.tooltip && c === light.tooltip) return true;
   const PT = globalThis.foundry?.canvas?.containers?.PreciseText;
   return (PT && c instanceof PT) || c?.constructor?.name === "PreciseText";
 }
 
-/** The light's children a tidy leaves showing: its controls, radius field, our marker and icon, its tooltip. */
 const isKept = (light, c) => c === light.controls || c === light.field || c === marks.get(light) || c === icons.get(light) || isTooltip(light, c);
 
-/** Hide a control bit for good: core may set `visible` again on hover or selection, never `renderable`. */
 function hideBit(obj) {
   if (!hiddenWas.has(obj)) hiddenWas.set(obj, { visible: obj.visible, renderable: obj.renderable, eventMode: obj.eventMode });
   obj.visible = false;
@@ -233,7 +189,7 @@ function showBit(obj) {
   hiddenWas.delete(obj);
 }
 
-/** Everything under `root` except `keep` and the containers it sits in: hidden (outline, resize handle, radius ruler and its label…). */
+// Hides everything under root except `keep` and the containers it sits in (outline, resize handle, radius ruler and label).
 function hideAllBut(root, keep) {
   for (const child of root?.children ?? []) {
     if (child === keep) { showBit(child); continue; }
@@ -247,7 +203,7 @@ function showAll(root) {
   for (const child of root?.children ?? []) { showBit(child); showAll(child); }
 }
 
-/** The move handle: the light's handle nearest its centre (null if none is near it). */
+// The handle nearest the light's centre; null when none is near.
 function centreHandle(light) {
   const doc = light.document;
   const near = gridSize() / 4;
@@ -260,31 +216,17 @@ function centreHandle(light) {
   return bestD <= near ? best : null;
 }
 
-/**
- * Tidy a carrier light: hide its radius circle and all of its controls but
- * the move handle at its centre (the selection outline, the resize handle,
- * the radius ruler and its label), then let `draw(g, cx, cy)` draw our
- * marker into a Graphics owned by the light (cx, cy = the light's position in
- * that Graphics). No `draw`: remove the marker. options.grab: what grabs the
- * light (the centre handle's hit area; default: the handle's own): a radius
- * (world px) around the centre, or { radius, polygon } with a flat polygon in
- * world coordinates as well (a spotlight's beam). options.at: draw the marker there instead of at
- * the light (a target following a token, before its move is saved).
- */
+// Hides a carrier light's radius circle and controls except the centre move handle, then draw(g, cx, cy) draws the marker; no draw removes it.
+// options.grab is a radius in world px or { radius, polygon } with a flat world-space polygon; options.at moves the marker off the light.
 export function peelLight(light, draw = null, options = {}) {
   hideAround(light.field, light.controlIcon);
   const doc = light.document;
   const centre = centreHandle(light);
-  // No handle at the centre (unexpected markup): leave the controls alone rather than hide the only way to drag it.
+  // With no handle at the centre the controls stay, since hiding them removes the only way to drag the light.
   if (light.controls && centre) hideAllBut(light.controls, centre);
-  // A drag copy draws the radius circle and its "10 ft" label as children of
-  // the light itself, not in its controls (seen with debugDrag in v14): hide
-  // every other child too, keeping the controls, our marker and the tooltip.
-  // Not waiting for the centre handle (0.39): on a drag copy's first frame its controls may not be laid out yet,
-  // and the radius circle showed for that frame (a flash as a drag started).
+  // A drag copy draws its radius circle and label as children of the light itself, so every other child is hidden too.
   for (const c of light.children ?? []) {
-    // What's kept is shown again if an earlier pass hid it before it could be told apart (a drag copy's first frame,
-    // before its controls or tooltip were set: hidden for good, the copy's icon, numbers and centre dot with them).
+    // A kept child shows again: a pass on a drag copy's first frame can hide it before its controls or tooltip are set.
     if (isKept(light, c)) { showBit(c); continue; }
     hideBit(c);
   }
@@ -299,18 +241,16 @@ export function peelLight(light, draw = null, options = {}) {
     m.eventMode = "none";
     marks.set(light, m);
   }
-  // Under the controls: core's centre dot is drawn over our marker and icon.
   underControls(light, m);
-  // The light's children are drawn in canvas coordinates: draw at the document position.
+  // The light's children are drawn in canvas coordinates, so the marker goes at the document position.
   const lp = worldPos(light);
   const at = options.at ?? doc;
-  // Markers at 75 % so the scene shows through.
   m.alpha = MARK_ALPHA;
   m.clear();
   draw(m, at.x - lp.x, at.y - lp.y);
 }
 
-/** Give a handle a circular hit area of `radius` world px (null: put its own back). */
+// A null grab puts the handle's own hit area back.
 function setGrab(handle, grab) {
   const radius = typeof grab === "number" ? grab : grab?.radius;
   if (!ownHitAreas.has(handle)) {
@@ -327,8 +267,7 @@ function setGrab(handle, grab) {
   const own = Math.abs(handle.worldTransform?.a || stageScale);
   const r = radius * stageScale / own;
   if (!grab?.polygon) { handle.hitArea = new PIXI.Circle(0, 0, r); return; }
-  // A circle around the centre, plus a shape in world coordinates (a spotlight's beam):
-  // hit points are taken from the handle's coordinates to the world's to test it.
+  // The polygon is in world coordinates, so hit points go from the handle's space to the world's for the test.
   const poly = grab.polygon;
   handle.hitArea = {
     radius: r,
@@ -343,22 +282,18 @@ function setGrab(handle, grab) {
   };
 }
 
-/**
- * Put back what peelLight hid, for a light that became ordinary again:
- * handles we hid, and the radius circle (core redraws it on refresh).
- */
+// For a light that became ordinary again; core redraws the radius circle on refresh.
 export function unpeelLight(light) {
   for (const h of lightHandles(light)) { showBit(h); setGrab(h, null); }
   for (const c of light.children ?? []) showBit(c);
   if (light.controls) showAll(light.controls);
   if (light.field) { light.field.visible = true; light.field.renderable = true; light.field.eventMode = "auto"; }
   dropMark(light);
-  // An ordinary light again: the point light's icon (the hooks place it on its next refresh too).
   const icon = icons.get(light);
   if (icon && iconTypes.get(icon) !== "point") placeIcon(light, "point");
 }
 
-/** A light's tint as a number (white when it has none). */
+// White when the light has no tint.
 export function tintOf(doc) {
   const c = doc?.config?.color;
   if (c === null || c === undefined || c === "") return 0xffffff;
@@ -366,11 +301,7 @@ export function tintOf(doc) {
   return Number.isFinite(n) ? n : 0xffffff;
 }
 
-/**
- * A display object's tree, for troubleshooting from the console: class,
- * name, visible / renderable, eventMode, position and size, ours or hidden by
- * us, to `depth` levels.
- */
+// For troubleshooting from the console.
 export function describeTree(obj, depth = 3) {
   if (!obj) return null;
   const b = obj.getLocalBounds();

@@ -2,21 +2,13 @@ import { dropTarget, sizedTarget } from "../../host/render/gpu.js";
 import { VERTEX, defaultUniforms, fragmentSource } from "./shader.js";
 import { qualityKey, volumeQuality } from "./setup.js";
 
-/** Shaders are compiled once per part and quality (PIXI caches programs by source). */
+// PIXI caches programs by source: one compile per part and quality.
 function makeShader(part) {
   return PIXI.Shader.from(VERTEX, fragmentSource({ part, maxSamples: volumeQuality().maxSamples }), defaultUniforms());
 }
 
-/**
- * One light's display objects:
- *   holder
- *   ├─ mask      Graphics: the light's lit shape, full resolution (walls cut here)
- *   └─ inner     Container masked by it
- *      ├─ resolution 1:  one mesh, everything at full resolution
- *      └─ below 1 (every level in host/settings/quality.js): a sprite showing `rt` (rays, mist, glow drawn into it at
- *                that share of the screen's resolution by a detached mesh) and a full-resolution motes mesh
- *                (specks stay crisp).
- */
+// holder → mask (the lit shape, full resolution) and inner (masked by it). At resolution 1 inner holds one mesh.
+// Below 1 it holds a sprite showing `rt` (rays, mist, glow from a detached mesh) and a full-resolution motes mesh.
 export function makeEntry() {
   const q = qualityKey();
   const reduced = volumeQuality().resolution < 1;
@@ -89,7 +81,6 @@ export function destroyEntry(e) {
   e.geometry.destroy();
 }
 
-/** Set uniforms on every mesh of an entry. */
 export function setUniforms(e, values) {
   for (const m of e.meshes) Object.assign(m.shader.uniforms, values);
 }

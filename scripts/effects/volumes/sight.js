@@ -7,7 +7,6 @@ const NO_SIGHT = { uSightOn: 0 };
 // mask: the sight lines as a stencil; seen: the viewer's vision as a texture; again: a second renderSight is queued.
 const sight = { mask: null, seen: null, uniforms: NO_SIGHT, again: false };
 
-/** The sight uniforms every entry takes. */
 export const sightUniforms = () => sight.uniforms;
 export const sightTarget = () => sight.seen?.rt ?? null;
 
@@ -23,13 +22,8 @@ export function disposeSight() {
   sight.uniforms = NO_SIGHT;
 }
 
-/**
- * Keep volumes inside what the viewer's tokens can see (0.50.16): their lines of sight (each vision source's `los`,
- * not limited by its vision range), as a mask. The air is lit, so a token sees a beam anywhere in its sight, as it
- * sees a lit floor there; Foundry's vision mask (0.50.15 and before) also cut it to where the floor below was lit or
- * in the token's own vision range, hiding most of a beam crossing unlit floor. Without token vision (the GM with no
- * token selected) everything shows, as for lights; with token vision and no vision source, nothing does.
- */
+// The viewer's lines of sight (each vision source's `los`, beyond its vision range). The air is lit, so a token sees a beam
+// anywhere in its sight, as it sees a lit floor there.
 export function sightPolygons() {
   const out = [];
   for (const src of canvas.effects?.visionSources?.values?.() ?? []) {
@@ -42,16 +36,14 @@ export function sightPolygons() {
 export function applyVisionFilter(root) {
   if (!root) return;
   root.filters = null;
-  // Masked only when this client looks through tokens: token vision on and a vision source, or a player (who sees
-  // nothing without one). The GM with no token selected sees everything, as Foundry shows it (0.50.18).
+  // A GM with no token selected sees everything; a player without a vision source sees nothing.
   const polys = canvas.visibility?.tokenVision ? sightPolygons() : [];
   const want = !!canvas.visibility?.tokenVision && (polys.length > 0 || !game.user?.isGM);
   root.mask = null;
   if (sight.mask) sight.mask.visible = false;
   sight.uniforms = NO_SIGHT;
   if (!want) return;
-  // Foundry's own vision with every place in sight lines counted as lit (0.50.22): the air follows what a token
-  // sees, and what a wall's height hides from it (Wall Profile's strips, Murals' eye shadow) stays dark.
+  // Foundry's vision with every place in the sight lines counted as lit: what a wall's height hides stays dark.
   let ok = false;
   try { ok = renderSight(polys); } catch (err) { errorOnce("volumes.sight", "volumetric light couldn't read Foundry's vision; it's masked by the sight lines alone", err); }
   if (ok) {
@@ -59,7 +51,7 @@ export function applyVisionFilter(root) {
     if (!sight.again) { sight.again = true; requestAnimationFrame(() => { sight.again = false; try { if (sight.uniforms !== NO_SIGHT) renderSight(sightPolygons()); } catch (err) { errorOnce("volumes.sightAgain", "volumetric light couldn't redraw what the viewer sees; it keeps the last view", err); } }); }
     return;
   }
-  // Foundry's vision parts not found: the sight lines alone (0.50.16), as a stencil mask.
+  // Foundry's vision parts are missing: the sight lines alone mask the air, as a stencil.
   const host = root.parent;
   if (!sight.mask || sight.mask.destroyed) { sight.mask = new PIXI.Graphics(); sight.mask.eventMode = "none"; sight.mask.name = `${MODULE_ID}-volumes-sight`; }
   const g = sight.mask;
@@ -71,15 +63,8 @@ export function applyVisionFilter(root) {
   root.mask = g;
 }
 
-/*
- * What the viewer sees, for the air (0.50.22, the user: "sight is sight"). Foundry draws a viewer's vision from parts
- * (canvas.visibility.vision: `light`, masked by the lines of sight; `sight`; `darkness`), and other modules cut into
- * it: Wall Profile's strips behind low walls, Murals' eye shadow beside it. Drawn into a small texture of the
- * whole scene with one change: every place in the lines of sight counts as lit (a white fill first in `light`, and
- * `light` masked by the lines of sight drawn here). So the air shows over unlit floor in sight (0.50.16), and
- * wherever a wall's height hides the floor (the strips, the eye shadow), or darkness, the air is gone too. Redrawn on
- * each sight refresh (and the frame after); the air's shader reads it once per pixel.
- */
+// Draws Foundry's vision parts into a small texture of the whole scene, a white fill first in `light` so sight lines count as lit.
+// Other modules' cuts into the vision (Wall Profile's strips, Murals' eye shadow) carry through.
 const SIGHT_MAX = 1024;   // a texel ≈ 6 px on a 6000 px scene: strips stay crisp enough at their soft edge
 function renderSight(polys) {
   const vision = canvas.visibility?.vision;

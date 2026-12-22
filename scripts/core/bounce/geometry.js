@@ -1,39 +1,16 @@
-/**
- * Penumbra – Bounce: pure geometry.
- *
- * PURE: no Foundry globals, no DOM, no canvas. Clipper (clipper-lib, Foundry's
- * ClipperLib global) is passed in where it's needed. Node-tested
- * (test/unit/bounce-geometry.test.js).
- *
- * Polygon helpers, Clipper operations, wall cuts, and where a directional
- * light lands (directionalLitArea): its parallel lit area for the walls that
- * reach the sky, minus each lower wall's shadow band (its height ÷
- * tan(altitude) long). core/bounce/simple.js plans the bounce from these.
- */
+// Clipper (Foundry's ClipperLib global) is passed in where it's needed, which keeps this file free of Foundry globals.
 
 import { fromPath, pointInPolygon, positive, toPath } from "../polygon.js";
 
-/* -------------------------------------------- */
-/*  Polygons                                    */
-/* -------------------------------------------- */
-
-/** Even-odd over several polygons (outer rings and their holes, as Clipper returns them). */
+// Even-odd over several polygons (outer rings and their holes, as Clipper returns them).
 export function pointInPolygons(polys, x, y) {
   let inside = false;
   for (const p of polys ?? []) if (pointInPolygon(p, x, y)) inside = !inside;
   return inside;
 }
 
-/* -------------------------------------------- */
-/*  Clipper                                     */
-/* -------------------------------------------- */
-
-/**
- * A Clipper boolean of two sets of flat polygons ("intersection",
- * "difference", "union"). Subjects and clips are each filled non-zero, with
- * their outlines oriented as given (so a set from Clipper keeps its holes).
- * Returns flat polygons: outer rings and holes, for even-odd use.
- */
+// A Clipper boolean ("intersection", "difference", "union") of two sets of flat polygons. Outlines keep their given
+// orientation, so a set from Clipper keeps its holes. Returns outer rings and holes, for even-odd use.
 export function clip(op, subjects, clips, Clipper, { clipFill = "evenodd" } = {}) {
   if (!Clipper) return [];
   const types = { intersection: Clipper.ClipType.ctIntersection, difference: Clipper.ClipType.ctDifference, union: Clipper.ClipType.ctUnion };
@@ -52,7 +29,7 @@ export function clip(op, subjects, clips, Clipper, { clipFill = "evenodd" } = {}
   return sol.map(fromPath).filter(f => f.length >= 6);
 }
 
-/** Area of a set of polygons with holes (even-odd: holes subtract). */
+// Area of a set of polygons with holes (even-odd: holes subtract).
 export function polysArea(polys) {
   let a = 0;
   for (const p of polys ?? []) {
@@ -63,10 +40,7 @@ export function polysArea(polys) {
   return Math.abs(a);
 }
 
-/**
- * Split a Clipper result (outer rings and holes) into separate pieces: each
- * outer ring with the holes inside it. Orientation tells them apart.
- */
+// Splits a Clipper result into pieces: each outer ring with the holes inside it. Orientation tells them apart.
 export function pieces(polys) {
   const signed = p => { let s = 0; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) s += p[j] * p[i + 1] - p[i] * p[j + 1]; return s / 2; };
   if (!polys?.length) return [];
@@ -81,26 +55,15 @@ export function pieces(polys) {
   return outers;
 }
 
-/* -------------------------------------------- */
-/*  Where a directional light lands             */
-/* -------------------------------------------- */
-
-/** The band a wall's shadow covers on the floor: from where its bottom's shadow falls to where its top's does. */
+// The band a wall's shadow covers on the floor: from where its bottom's shadow falls to where its top's does.
 export function shadowBand(seg, travel, near, far) {
   const { ax, ay, bx, by } = seg;
   return [ax + travel.x * near, ay + travel.y * near, bx + travel.x * near, by + travel.y * near,
     bx + travel.x * far, by + travel.y * far, ax + travel.x * far, ay + travel.y * far];
 }
 
-/**
- * Where a directional light lands on the floor, as polygons with holes.
- * - rect: the scene rectangle; toLight: degrees (0 = east, 90 = south), the way to the light;
- *   altitude: degrees above the horizon; floor: the floor's elevation (scene units);
- *   pxPerUnit: pixels per scene unit.
- * - segments: walls that stop light {ax, ay, bx, by, bottom, top} (elevations;
- *   ±Infinity for none); walls that reach the sky go to `parallelLit`
- *   (Directional's parallelLitPolygon), lower ones cast a band.
- */
+// toLight: degrees towards the light (0 = east, 90 = south); altitude: degrees above the horizon; elevations in scene
+// units, ±Infinity for none. Walls that reach the sky go to `parallelLit`; lower ones cast a band.
 export function directionalLitArea({ rect, toLight, altitude, floor = 0, pxPerUnit, segments, parallelLit, Clipper }) {
   const t = toLight * Math.PI / 180;
   const travel = { x: -Math.cos(t), y: -Math.sin(t) };
@@ -121,7 +84,7 @@ export function directionalLitArea({ rect, toLight, altitude, floor = 0, pxPerUn
   return clip("difference", [base], clip("union", bands, [], Clipper), Clipper);
 }
 
-/** Thin rectangles along walls (to cut the lit area apart at every wall). */
+// Thin rectangles along walls (to cut the lit area apart at every wall).
 export function wallCuts(segments, width = 1.5, extend = 0) {
   const out = [];
   for (const s of segments) {

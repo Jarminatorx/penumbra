@@ -20,7 +20,7 @@ function addDirectionalTool(controls) {
   controls.lighting.tools["penumbra-directional-add"] = {
     name: "penumbra-directional-add",
     title: "PENUMBRA.Directional.Tools.Add",
-    // Our own icon (icons/directional.svg, as a CSS mask): an arrow under the sky.
+    // icons/directional.svg, drawn as a CSS mask.
     icon: "penumbra-icon penumbra-icon-directional",
     button: true,
     order: 100,
@@ -31,7 +31,6 @@ function addDirectionalTool(controls) {
   };
 }
 
-// The Lighting controls gain an Add tool for each type whose feature runs.
 function init(host) {
   if (isRunning("spot")) host.on("getSceneControlButtons", addSpotTool);
   if (isRunning("directional")) host.on("getSceneControlButtons", addDirectionalTool);

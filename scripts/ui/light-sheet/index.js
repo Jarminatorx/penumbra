@@ -1,44 +1,3 @@
-/**
- * Penumbra: the Ambient Light config panel.
- *
- * Core's tabbed sheet (Basic, Light Animation, Advanced Options), tightened in
- * the style of Slow Doors' wall panel (wall-config.js):
- * - Penumbra's sections live in the Basic tab, in a core light's order: Light
- *   type (a plain row), Name, core's rows, the type's own section after Light
- *   Appearance, then Soft Shadows, Bounce, Gobo and the Macro row;
- * - every fieldset legend and h2–h4 header collapses its section; collapsed
- *   state is remembered per client;
- * - hints become (?) tooltips; tight spacing;
- * - the window shrinks back to fit whenever a section opens or closes, or the
- *   tab changes;
- * - copies of other modules' sections that pile up on re-render (Tagger) are
- *   removed (the newest is kept).
- *
- * Penumbra sections (GM only, since they write flags):
- * - Light type: Point / Spotlight / Directional buttons that convert the
- *   light at once (a spotlight gets a target light), and Visualize (this
- *   light's workings drawn on the canvas, this client only).
- * - Spotlight (beam settings) or Directional (altitude, orbit), by type.
- * - Soft Shadows: per-light mode, bulb size (an angle for directional
- *   lights), darkness (flags.penumbra.shadows); dimmed with a note when the
- *   light can't be softened (emission cone, or walls off).
- * Core fields a type ignores are hidden (a spotlight: radius, emission
- * angle, rotation; a directional light: radius, emission angle, elevation;
- * its Rotation is its direction, said in its tooltip). A spotlight target shows only
- * its name, position, elevation (and levels): nothing else applies to it.
- *
- * Core fields are left as core's: same names, same saving, same preview. The
- * Penumbra fields are named after their flags, so the sheet saves them too.
- * Every field applies live (saved as it changes); a Preview switch by the
- * submit button shows the light as it was (changed fields in red); closing
- * without saving puts it back (sheet-session.js).
- * Everything is done to the rendered DOM after every render hook (ours and
- * other modules'), before the browser paints.
- *
- * Client setting lightConfig.compact (default on): off = core's own spacing
- * and hints (Penumbra's sections are still there).
- */
-
 import { MODULE_ID } from "../../core/ids.js";
 import { errorOnce, reportError } from "../../core/report.js";
 import { defineFeature, isRunning } from "../../host/lifecycle/feature.js";
@@ -64,12 +23,7 @@ import { groupSettings } from "../settings/window.js";
 import { addBrightnessRow, markIgnored, minimalTargetSheet, moveGrading, nestNameRow, placeSections, placeTintRow, removeAdvancedReset, renameSheet, watchSoftRelevance } from "./layout.js";
 import { followRadius, onLightUpdate, onSheetClose, replaceCorePreview, startSession } from "./session.js";
 
-/*
- * The look and its behaviour come from the panel kit (the panel-kit npm package,
- * shared with Slow Doors): section builders, (?) tooltips,
- * collapsing (remembered per client), whole-sheet tightening, the field menu's
- * plumbing. Everything here is about lights.
- */
+// The look and behaviour come from the panel kit; everything here is about lights.
 const { refit } = kit;
 const sectionUI = kit.ui;
 
@@ -77,11 +31,7 @@ const hintsToTooltips = content => kit.compact.hintsToTooltips(content);
 const removeDuplicateSections = root => kit.compact.removeDuplicateSections(root);
 const makeDialogCollapsibles = (app, content) => kit.compact.makeDialogCollapsibles(app, content);
 
-/**
- * Build (or keep) the Penumbra sections for this light; returns them in
- * display order: Light type, the type's own section, Gobo, Bounce, Soft Shadows, the Macro row. A kept
- * section keeps unsaved input; one built for another type is rebuilt.
- */
+// A kept section keeps its unsaved input; a section built for another type is rebuilt.
 function penumbraSections(app, root, doc) {
   const out = [];
   if (!game.user.isGM) return out;
@@ -103,7 +53,6 @@ function penumbraSections(app, root, doc) {
   return out;
 }
 
-/** The Macro row as its own plain section (placed last, just above other modules' sections). */
 function buildMacroSection(doc) {
   const box = document.createElement("div");
   box.className = "pn-section pn-plain pn-macro-section";
@@ -118,7 +67,7 @@ function onRender(app, element) {
   if (!root || !doc) return;
   const compact = !!game.settings.get(MODULE_ID, "lightConfig.compact");
 
-  // After every other render hook (ours and anyone else's), before the browser paints.
+  // A microtask runs after every other render hook and before the browser paints.
   queueMicrotask(() => {
     try {
       const content = root.querySelector(".window-content") ?? root;
@@ -128,17 +77,13 @@ function onRender(app, element) {
       const sections = penumbraSections(app, root, doc);
       const sheetType = effectiveType(doc);
 
-      // In the Basic tab (or the form, without tabs), in the order of a core
-      // light: Light type first, then the light's Name, core's rows, the
-      // type's own section (Spotlight / Directional) after Light Appearance,
-      // then Soft Shadows, Bounce, Gobo and the Macro row. A re-render of the Basic part drops
-      // them; they're rebuilt from the document (their fields save live).
+      // A re-render of the Basic part drops Penumbra's sections; they rebuild from the document.
       removeAdvancedReset(content);
       const grading = sheetType !== "target" ? moveGrading(app, content, basic) : null;
       placeSections({ content, form, basic, sections, grading, app });
       if (sheetType !== "target") addBrightnessRow(basic ?? form);
       if (sheetType !== "target") placeTintRow(basic ?? form, sections.find(x => x.classList.contains("pn-soft-shadows")));
-      // Elevation on the kit's weighted slider (kit 1.4): -10 to 100 squares, 5 at halfway, 0 at 15% of the travel.
+      // Elevation spans -10 to 100 squares, with 5 at halfway and 0 at 15% of the travel.
       const elevation = (basic ?? form).querySelector('input[name="elevation"]');
       const d = canvas?.dimensions?.distance || 5;
       if (elevation) kit.weighted(elevation, { min: -10 * d, max: 100 * d, curve: { mid: 5 * d }, zeroAt: 0.15, snap: "near0" });
@@ -152,7 +97,7 @@ function onRender(app, element) {
       }
       const typeSection = sections.find(s => s.classList.contains("pn-type"));
       nestNameRow(basic ?? form, typeSection);
-      // One pinned block at the top: the Light type section (type, Name, Preset) and the tab bar (kit 1.4).
+      // The Light type section and the tab bar pin together at the top.
       const nav = [...content.querySelectorAll("nav.tabs, nav.sheet-tabs")].find(n => !n.closest(".tab"));
       if (compact) kit.compact.pinTop(root, typeSection && nav ? [typeSection, nav] : []);
 
@@ -162,17 +107,17 @@ function onRender(app, element) {
       if (soft) watchSoftRelevance(root, soft, sheetType);
       renameSheet(app, root, sheetType);
       startSession(app, root, doc);
-      // Tabs differ in height: fit the window to the one shown.
+      // Tabs differ in height, so a tab change refits the window.
       if (!root.dataset.pnTabRefit) {
         root.dataset.pnTabRefit = "1";
         root.addEventListener("click", ev => {
           if (ev.target.closest?.("nav [data-tab]")) requestAnimationFrame(() => refit(app));
         });
       }
-      // The Gobo tab's preview card (0.50.25, kit.preview): bound on every render, wherever the section is.
+      // Bound on every render, wherever the section is.
       try { const gf = root.querySelector("fieldset.pn-gobo"); if (gf?.querySelector(".pn-pv-card")) bindGoboPreview(app, gf); }
       catch (err) { errorOnce("lightConfig.goboPreview", `light config | gobo preview`, err); }
-      // The sheet keeps its scroll position across re-renders (a type change, a preset): kit 1.5.
+      // The scroll position survives re-renders (a type change, a preset).
       kit.keepScroll(app, root);
       refit(app);
     } catch (err) {
@@ -181,11 +126,7 @@ function onRender(app, element) {
   });
 }
 
-/*
- * Troubleshooting the circle seen while dragging a spotlight / directional
- * light: api.debugDrag() arms a one-shot report of the next dragged light
- * preview (its display tree), and of the layer's other drag bits.
- */
+// debugDrag arms a one-shot report of the next dragged light preview's display tree.
 let dragWatch = false;
 export function debugDrag() {
   dragWatch = true;

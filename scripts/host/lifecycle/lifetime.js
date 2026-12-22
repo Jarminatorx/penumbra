@@ -2,10 +2,7 @@ import { MODULE_ID } from "../../core/ids.js";
 
 const disposers = [];
 
-/**
- * Calls `dispose` each time Foundry tears the canvas down, after the disposers registered before it. `id` names it
- * in a failure report.
- */
+// Disposers run in registration order at each canvas teardown; `id` names one in a failure report.
 export function onTearDown(id, dispose) {
   if (typeof dispose !== "function") throw new Error(`${MODULE_ID} | lifetime: "${id}" gave no function`);
   if (disposers.some(disposer => disposer.id === id)) throw new Error(`${MODULE_ID} | lifetime: "${id}" is already registered`);
@@ -21,5 +18,4 @@ function tearDown() {
   }
 }
 
-/** The disposers by id, in the order a teardown calls them. */
 export const tearDownOrder = () => disposers.map(disposer => disposer.id);

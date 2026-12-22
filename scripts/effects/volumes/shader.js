@@ -1,34 +1,3 @@
-/**
- * Penumbra – Volumetrics: the shader (GLSL ES 1.0, PIXI v7 Mesh).
- *
- * One mesh per light, in scene coordinates (vWorld). The air is procedural:
- * value-noise fbm for mist and rays, a hashed grid for motes. Textures only
- * cut or tint it (tokens, the viewer's sight, the light's shadow mask, its
- * gobo). Output is added on top of the scene (ADD blend), tinted by the
- * light's colour, so it reads as light scattering in the air.
- *
- *   rays   discrete streaks across lanes (density = share of lanes lit, scale =
- *          streak width), each brightening and fading along its length;
- *          point: 32 lanes around (seamless);
- *          spot: streaks fanning out along the beam; the beam itself is
- *          Penumbra's 3D cone seen from above (uSamples height samples), so it fades
- *          across the cone's penumbra like the light does;
- *          directional: long shafts along the travel direction, optionally
- *          fanning a few degrees from an apex far upstream.
- *   mist   slow drifting fbm, scaled by the falloff like the rest.
- *   motes  sparse specks drifting and twinkling, brighter inside rays.
- *
- * Each element has its own vec4 (brightness, density, scale, drift). The
- * falloff curve (uFalloff) runs from the light to uDistance: from the light
- * for a point light, along the beam for a spotlight; directional lights have
- * no source to fall off from.
- *
- * No `discard`: in some WebGL implementations it broke later stencil-masked
- * draws (seen in headless Chromium); an early transparent return is as cheap.
- *
- * An element at brightness 0 skips its noise entirely.
- */
-
 import { goboGlsl, GOBO_UNIFORMS } from "../../light/gobo/shader.js";
 import { meshVert } from "../../core/glsl.js";
 import { MASK_DECODE_GLSL } from "../../core/soft-shadows/mask-meshes.js";
@@ -36,60 +5,32 @@ import { MASK_DECODE_GLSL } from "../../core/soft-shadows/mask-meshes.js";
 // aDepthValue: 0 at a soft edge, 1 inside it, as in Foundry's own light meshes.
 export const VERTEX = meshVert([["float", "aDepthValue", "vDepth"]]);
 
-/**
- * A dense core (0.29.0, replacing 0.18.1's fake depth, which lifted the thin
- * edges and so flattened the beam): lit air seen from above is thickest along
- * a beam's middle and near a lamp, so a smooth body of light is added there,
- * CORE_BODY × the core's weight (CORE_AXIS, CORE_NEAR) × the air value × the
- * stronger of the rays' and mist's brightness. No noise in it: it reads as the
- * beam's own body under the rays and mist. Spotlights only: a point light's
- * falloff curve already gives it a core (with Constant falloff a body would be
- * a flat disc), and directional lights' air is flat.
- */
+// Lit air seen from above is thickest along a beam's middle and near its lamp: a smooth body of light goes there, spotlights only.
 const CORE_BODY = 0.9;
-/** How much a token in a beam is lit by it (0.50.27): its own colours × the light's, added over it. */
+// How much a beam lights a token in it: its own colours × the light's, added over it.
 const TOKEN_LIT = 0.35;
-/** A spotlight's rays and mist follow the air value to this power: thinner at the beam's edges, the core kept. */
+// A spotlight's rays and mist follow the air value to this power: thinner at the beam's edges.
 const CORE_EDGE = 1.8;
-/**
- * And a beam's air is graded across it (0.31): its edges at CORE_GRADE[0] and
- * its core (where CORE_AXIS and CORE_NEAR put it) at CORE_GRADE[1] of the brightness set. From the user's look: with
- * mist alone at 0.7 (the default), the core as mist 1.3 looked, the edges as
- * mist 0.5 did (1.3 / 0.7, 0.5 / 0.7).
- */
+// The share of the set brightness at the beam's edges and at its core.
 const CORE_GRADE = [0.5 / 0.7, 1.3 / 0.7];
-/**
- * Where a beam's core is (0.32.0, from the user's sketch): along its axis
- * (fading to the edges by CORE_AXIS of its half-angle) and near its lamp
- * (fading along it as exp(−CORE_NEAR × distance / reach)), not just where the
- * air is thick (a wide pool's whole middle).
- */
+// The core runs along the axis (fading by CORE_AXIS of the half-angle) and near the lamp (exp(−CORE_NEAR × distance / reach)).
 const CORE_AXIS = 0.5;
 const CORE_NEAR = 2.0;
 
-/**
- * Walls in a spotlight's beam (0.50.13): the air past a wall the light can't reach is dark. The beam's hull mask
- * (core/volume-geometry.js) is drawn over walls, as the beam is in the air above them, but a wall as tall as the lamp
- * stopped none of it. Up to MAX_WALLS walls (the nearest to the lamp in the beam, core/volume-geometry.js beamWalls), each its
- * segment and its bottom and top in the beam's height units (0 the lamp, −1 the floor): each air sample the wall
- * hides from the lamp counts for nothing. A low wall shades only the low air behind it, so the air past it fades
- * back in with distance as light passes over it (and under a raised one). WALL_SOFT softens the cut in height.
- */
+// The nearest MAX_WALLS walls in a spotlight's beam hide air samples from the lamp; a low wall shades only the low air behind it.
+// Heights are in the beam's units (0 the lamp, −1 the floor); WALL_SOFT softens the cut in height.
 export const MAX_WALLS = 16;
 const WALL_SOFT = 0.02;
 
-/**
- * The fragment shader for one part and quality: `part` "soft" (rays, mist,
- * glow: drawn at reduced resolution), "motes" (full resolution) or "all";
- * `maxSamples` caps the spotlight beam's samples (loops need a constant bound
- * in GLSL ES 1.0, so each quality compiles its own variant).
- */
+// `part`: "soft" (rays, mist, glow, at reduced resolution), "motes" (full resolution) or "all".
+// GLSL ES 1.0 loops need a constant bound, so each quality compiles its own variant.
 export function fragmentSource({ part = "all", maxSamples = 16 } = {}) {
   const soft = part === "all" || part === "soft" ? 1 : 0;
   const motes = part === "all" || part === "motes" ? 1 : 0;
   return `#define PART_SOFT ${soft}\n#define PART_MOTES ${motes}\n#define MAX_SAMPLES ${Math.max(1, Math.round(maxSamples))}\n#define MAX_WALLS ${MAX_WALLS}\n#define WALL_SOFT ${WALL_SOFT.toFixed(4)}\n#define CORE_BODY ${CORE_BODY.toFixed(3)}\n#define TOKEN_LIT ${TOKEN_LIT.toFixed(3)}\n#define CORE_EDGE ${CORE_EDGE.toFixed(3)}\n#define CORE_GRADE vec2(${CORE_GRADE.map(v => v.toFixed(4)).join(", ")})\n#define CORE_AXIS ${CORE_AXIS.toFixed(3)}\n#define CORE_NEAR ${CORE_NEAR.toFixed(3)}\n${FRAGMENT_BODY}`;
 }
 
+// The shader returns transparent in place of discard, which broke later stencil-masked draws in headless Chromium.
 const FRAGMENT_BODY = `
 precision highp float;
 varying vec2 vWorld;
@@ -456,11 +397,9 @@ void main() {
 }
 `;
 
-/** Everything in one pass, 16 samples (the raw WebGL render test uses this). */
+// Everything in one pass, 16 samples: the raw WebGL render test uses this.
 export const FRAGMENT = fragmentSource({ part: "all", maxSamples: 16 });
 
-
-/** Uniform defaults (PIXI.Shader.from(VERTEX, FRAGMENT, defaultUniforms())). */
 export function defaultUniforms() {
   return {
     uClip: new Float32Array([-1e9, -1e9, 1e9, 1e9]), uLightType: 0, uOrigin: new Float32Array([0, 0]), uAxis: new Float32Array([1, 0]),

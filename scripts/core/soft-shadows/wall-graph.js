@@ -1,9 +1,6 @@
 import { cross, pointInPolygon } from "../polygon.js";
 
-/**
- * Segments cut where they cross each other or one ends on another's middle (0.50.31), so the wall graph finds the
- * closed shapes they make.
- */
+// Cuts segments where they cross or where one ends on another's middle, so the wall graph finds the closed shapes.
 export function splitAtCrossings(segs, eps = 0.5) {
   const cuts = segs.map(() => []);
   const n = segs.length;
@@ -38,24 +35,8 @@ export function splitAtCrossings(segs, eps = 0.5) {
   return out;
 }
 
-
-/**
- * Build the planar graph of fully blocking walls and its faces.
- *
- * @param {{ax:number, ay:number, bx:number, by:number, weight?:number, oneWay?:number}[]} segments
- *   topA/topB (optional): the wall's top elevation at each end; walls with a
- *   top stay out of the graph (light can pass over them).
- *   weight: 1 = blocks, 0.5 = limited (two block). oneWay: 0, or ±1 = blocks
- *   only when cross(b - a, light - a) has that sign.
- * @param {{snap?:number}} [options]  endpoints closer than `snap` px are joined.
- * @returns {{
- *   edges: {ax:number, ay:number, bx:number, by:number, weight:number, oneWay:number, left:number, right:number}[],
- *   faces: {id:number, points:number[], area:number, minX:number, minY:number, maxX:number, maxY:number}[]
- * }}
- *   left/right: face on the side where cross(b - a, p - a) is > 0 / < 0.
- *   0 = the unbounded face. -1 on both = not in the graph (always counts).
- *   Faces are the bounded ones only (id ≥ 1), points flat and positive.
- */
+// The planar graph of fully blocking walls and its bounded faces (id ≥ 1, points flat and positive). left / right is the
+// face where cross(b - a, p - a) is > 0 / < 0: 0 is the unbounded face, -1 on both an edge outside the graph.
 export function buildWallGraph(segments, { snap = 0.5 } = {}) {
   const edges = [];
   const graphEdges = [];               // indices into edges
@@ -73,7 +54,7 @@ export function buildWallGraph(segments, { snap = 0.5 } = {}) {
       const ka = vKey(e.ax, e.ay), kb = vKey(e.bx, e.by);
       if (ka === kb) continue;
       const k = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
-      if (seen.has(k)) continue;         // duplicate wall: would double-count
+      if (seen.has(k)) continue;         // a duplicate wall would double-count
       seen.add(k);
       e.ka = ka; e.kb = kb;
       graphEdges.push(edges.length);
@@ -105,8 +86,7 @@ export function buildWallGraph(segments, { snap = 0.5 } = {}) {
     list.sort((p, q) => ang(p) - ang(q));
     list.forEach((h, i) => { pos[h] = i; });
   }
-  // Face on the left (cross > 0): at the head of h, take the edge just
-  // clockwise of h's twin.
+  // Face on the left (cross > 0): at the head of h, take the edge just clockwise of h's twin.
   const next = h => {
     const t = h ^ 1, list = out[hFrom[t]];
     return list[(pos[t] - 1 + list.length) % list.length];
@@ -125,7 +105,7 @@ export function buildWallGraph(segments, { snap = 0.5 } = {}) {
     cycles.push({ hs, area: area / 2 });
   }
 
-  // Connected components (to tell a component's own faces from enclosing ones).
+  // Connected components tell a component's own faces from enclosing ones.
   const parent = vx.map((_, i) => i);
   const find = i => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
   for (let h = 0; h < H; h += 2) parent[find(hFrom[h])] = find(hTo[h]);
@@ -165,7 +145,7 @@ export function buildWallGraph(segments, { snap = 0.5 } = {}) {
   return { edges, faces };
 }
 
-/** Drop zero-width spikes (a dangling wall walked out and back); returns flat points. */
+// Drops zero-width spikes (a dangling wall walked out and back); returns flat points.
 function removeSpurs(pts) {
   const same = (p, q) => Math.abs(p[0] - q[0]) < 1e-9 && Math.abs(p[1] - q[1]) < 1e-9;
   let changed = true, list = pts;
@@ -198,11 +178,7 @@ function smallestFaceAt(faces, x, y, filter = () => true) {
   return best;
 }
 
-/**
- * Where a light sits in the graph.
- * @returns {{face:number, containing:number[]}}  face = smallest bounded face
- *   around (x, y), 0 if none; containing = every face around it (never filled).
- */
+// face is the smallest bounded face around (x, y), 0 if none; containing lists every face around it (never filled).
 export function locateLight(graph, x, y) {
   const containing = [];
   for (const f of graph.faces) {

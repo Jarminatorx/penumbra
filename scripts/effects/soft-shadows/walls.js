@@ -9,43 +9,20 @@ import { isDynamicEdge } from "../../host/walls/edge-clock.js";
 import { occluders, isSceneBound } from "../../host/walls/occluders.js";
 import { KEY, log, perf } from "./state.js";
 
-/*
- * Which walls block a light is Foundry's call, not ours: open doors, proximity
- * and distance thresholds, one-way walls, wall heights / levels and other
- * modules (Wall Profile, Slow Doors) all feed into it. So we take the edges
- * Foundry's own sweep used for this light's hard polygon (source.shape.edges,
- * already filtered for this light), and fall back to the level's edges with
- * our own filter only if the polygon doesn't expose them.
- *
- * Wall data is cached by content: lights that see the same set of walls (a
- * light moving inside a room, several lights in one area) share one graph and
- * one set of GPU buffers.
- */
+// Foundry decides which walls block a light, so the edges come from its own sweep; lights that see the same walls share one cache.
 
-/** Signature -> cache, most recently used last. */
+// Keyed by signature, most recently used last.
 export const wallCaches = new Map();
 const MAX_CACHES = 24;
 
-/* Heights (finite shadows) --------------------------------------------- */
-
-/**
- * occluders' height rules for a light: `keep` of the span from its floor to its bulb. A light with no height
- * (z null) counts every wall whole, and of the light-only edges stops at those standing on its floor.
- */
+// A light with no height counts every wall whole and stops at light-only edges standing on its floor.
 function heightRules(heights, keep) {
   const on = heights?.z != null;
   return { floor: heights?.floor ?? 0, lightEdges: on ? "all" : "standing", heights: on, cover: on ? { z: heights.z, keep } : null };
 }
 
-/**
- * The edges that shadow this light, and where they came from.
- * - Foundry's own sweep for this light (source.shape.edges): the walls it
- *   blocks with (doors, thresholds, direction, Wall Profile, other modules).
- * - Plus walls on the level that only partly block this light: a top below
- *   the bulb, or a bottom above the floor (hanging). Wall Profile drops walls
- *   outside the source's elevation from Foundry's sweep, but they still cast
- *   a finite shadow on the floor.
- */
+// The edges that shadow this light and their origin: Foundry's sweep, plus walls that only partly block it.
+// Wall Profile drops walls outside the source's elevation from Foundry's sweep, yet they still cast a finite shadow on the floor.
 export function lightEdges(source, heights, spec) {
   const polyEdges = (source[KEY]?.hardShape ?? source.shape)?.edges;
   const level = source.level?.edges ?? canvas.edges;
@@ -70,23 +47,17 @@ export function lightEdges(source, heights, spec) {
     const have = new Set(edges.map(key));
     low += add(candidates.filter(e => !have.has(key(e))), { bounds: "inner", cover: { z: heights.z, keep: "partial" } });
   }
-  // Walls exactly in line with the light: Foundry's sweep leaves them out (seen
-  // edge-on they cast no hard shadow), but the bulb has width, so they cast a
-  // soft one. Without them the corner they close looked open and light wrapped
-  // round it.
+  // Foundry's sweep leaves out walls exactly in line with the light; the bulb has width, so they still cast a soft shadow.
   const swept = new Set(edges), sweptIds = new Set(edges.map(e => e.id).filter(id => id != null));
   const unswept = e => !swept.has(e) && !(e.id != null && sweptIds.has(e.id));
   add(candidates.filter(e => unswept(e) && inLineWith(e, spec.x, spec.y)), { heights: false });
-  // Light-only edges with their own heights are kept out of Foundry's
-  // sweeps, so they're never polygon edges: add those in range, whatever the
-  // light's height. A light with no height stops at those standing on its floor
-  // (a raised one lets its light through underneath). Glass among them casts no shadow.
+  // Light-only edges with their own heights stay out of Foundry's sweeps; a raised one lets a heightless light through underneath.
   const have = new Set(edges);
   low += add(candidates.filter(e => !have.has(e)), { heights: false, lightEdgesOnly: true });
   return { from, edges, low };
 }
 
-/** Whether a point lies on the line through an edge, beyond its ends (the edge seen exactly edge-on). */
+// Whether a point lies on the edge's line beyond its ends: the edge seen exactly edge-on.
 export function inLineWith(e, x, y, tol = 0.5) {
   const ex = e.b.x - e.a.x, ey = e.b.y - e.a.y, L = Math.hypot(ex, ey);
   if (!(L > 0)) return false;
@@ -95,14 +66,8 @@ export function inLineWith(e, x, y, tol = 0.5) {
   return t < 0 || t > 1;
 }
 
-/**
- * Edges → segments for the graph: weight (1 full, 0.5 limited), one-way side,
- * and the wall's top in px when it's below the bulb and its bottom when it's
- * above the floor (finite shadows; such walls never close a room). Polygon edges were chosen by
- * Foundry for this light, so every one that restricts light at all counts.
- * Level edges get our own (rougher) filter: thresholds aren't modelled,
- * proximity walls block, distance walls pass.
- */
+// Edges become graph segments: weight 1 full, 0.5 limited; tops and bottoms in px give finite shadows.
+// Level edges take a rougher filter: proximity walls block, distance walls pass.
 export function edgesToSegments(edges, from, heights, skipBounds = false, level) {
   const k = pxPerUnit(), on = heights?.z != null, swept = from === "polygon";
   const walls = occluders(edges, {
@@ -117,7 +82,7 @@ export function edgesToSegments(edges, from, heights, skipBounds = false, level)
   });
 }
 
-/** For diagnose(): walls in this light's range, their bounds and how they were used. */
+// For diagnose(): walls in range, their bounds and their use.
 export function wallReport(source, edges, heights, spec) {
   const x = spec.x, y = spec.y, r = spec.range;
   const used = new Set(edges);
@@ -136,7 +101,7 @@ export function wallReport(source, edges, heights, spec) {
   return out;
 }
 
-/** A cheap, order-dependent key of an edge list (Foundry hands them in a stable order). */
+// Order-dependent: Foundry hands edges in a stable order.
 export function edgeKey(edges) {
   let out = "";
   for (const e of edges) out += `${e.id ?? ""}:${e.a.x},${e.a.y},${e.b.x},${e.b.y},${e.light ?? ""},${e.direction ?? ""};`;
@@ -145,7 +110,7 @@ export function edgeKey(edges) {
 
 const number = new Float64Array(1), words = new Uint32Array(number.buffer);
 
-/** Mixes one number, every bit of it, into a running 32-bit hash. */
+// Mixes every bit of one number into a running 32-bit hash.
 function mix(h, value, by) {
   number[0] = value;
   h = Math.imul(h ^ words[0], by);
@@ -153,10 +118,7 @@ function mix(h, value, by) {
   return h ^ (h >>> 13);
 }
 
-/**
- * Content signature of a segment list, the same in any order: each segment's own hash, summed. A light rebuilt on
- * unchanged walls signs every wall of its level, so this runs on numbers alone.
- */
+// A content signature, the same in any order: each segment's hash is summed.
 export function segmentSignature(segments) {
   let h1 = 0, h2 = 0;
   for (const s of segments) {
@@ -225,21 +187,14 @@ function buildWallCache(segments, sig, { dynamic = false } = {}) {
   return cache;
 }
 
-/*
- * Rooms: which closed places seal a light out, from every wall on its level that stops it completely, not
- * only the walls in its reach. A room bigger than a light's reach had its far side missing from the light's own wall
- * graph, so it never counted as closed, and the light's shadow darkness let its share (and its gobo) into it, and on
- * through the next wall. Built once per set of walls (and light height), shared by every light; walls cut where they
- * cross or meet another's middle (splitAtCrossings), so rooms drawn with T-junctions close too. Walls that are moving
- * (a door swinging) are left out until they settle: the room is open meanwhile.
- */
+// Rooms use every wall on the level: a room wider than a light's reach never closes in the light's own graph.
+// Moving walls stay out until they settle; splitAtCrossings lets rooms drawn with T-junctions close.
 const roomCaches = new Map();
 const MAX_ROOM_CACHES = 8;
 function roomSegments(source, heights, spec) {
   const level = source.level?.edges ?? canvas.edges;
   if (!level?.values) return null;
-  // Walls in the light's reach that Foundry's own sweep left out for it (a window within its proximity, a threshold):
-  // not walls for it, so not part of a room either (point lights and spotlights; a directional light's shape is its own).
+  // A wall in reach that Foundry's sweep left out, such as a window within its proximity, closes no room for this light.
   const poly = (source[KEY]?.hardShape ?? source.shape)?.edges;
   const known = !spec.hull && poly?.values ? new Set([...poly.values()].map(e => e.id).filter(id => id != null)) : null;
   // Only a wall that stops light completely closes a room: Normal, two-way, from the floor to the bulb.
@@ -287,11 +242,7 @@ export function makeMesh(geometry, shader, blendMode) {
   return new PIXI.Mesh(geometry, shader, state, PIXI.DRAW_MODES.TRIANGLES);
 }
 
-/*
- * Moving walls' graphs, shared between lights: a door swinging in front of
- * five lights is the same few segments for each of them (the signature covers
- * the segments and their heights), so it's built once per frame, not five times.
- */
+// A door swinging in front of five lights is the same few segments for each, so its graph is built once and shared.
 const dynCaches = new Map();
 export function acquireDynCache(segments, sig) {
   let cache = dynCaches.get(sig);

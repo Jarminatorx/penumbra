@@ -10,12 +10,7 @@ const GOBO_DEFAULTS = FLAGS.gobo.defaults;
 const L = k => game.i18n.localize(`PENUMBRA.Gobo.${k}`);
 const esc = kit.escapeHtml;
 
-/**
- * The Gobo section's rows (also the preview window's side panel): `image` / `imageSub` (Image and its path, their
- * own sub-group above Placement since kit 1.10.1), `place` (beside the preview card: Projection, Copies, Fit, Tile,
- * Scale, Offset, Rotation), `rest` (Blur, Brightness, Strength) and `motion` (kit
- * fx.js's rows, a collapsible sub-group). values: the gobo's flags (the sheet's, for the window).
- */
+// image / imageSub, place (beside the preview card), rest (Blur, Brightness, Strength) and motion; also the preview window's side panel.
 export function goboRows(ui, lightType, gIn) {
   const g = { ...GOBO_DEFAULTS, ...(gIn ?? {}) };
   const name = k => flagField(FLAGS.gobo, k);
@@ -24,28 +19,25 @@ export function goboRows(ui, lightType, gIn) {
     <input type="text" name="${name("path")}" value="${esc(g.path)}" placeholder="${esc(L("PathPlaceholder"))}" style="flex:1">
     <button type="button" class="pn-gobo-browse" data-tooltip="${esc(L("Browse"))}" style="flex:0 0 auto;width:28px"><i class="fas fa-file-import"></i></button></div>`;
   const point = lightType === "point";
-  // Directional lights and Omni always tile (their Off reads as Repeat); a Flat point light and a spotlight may not.
+  // Directional lights and Omni always tile: their Off reads as Repeat.
   const fxValues = { ...g, tile: tileFor(gIn ?? {}, lightType) };
   const fxText = k => { const key = `PENUMBRA.Gobo.Fx.${k}`; const t = game.i18n.localize(key); return t === key ? null : t; };
-  // Placement (0.50.26): the kit's rows, as Wall Murals' (Fit, Tile, Scale X / Y linked, Offset X / Y, Rotation), plain
-  // numbers. Scale: a spotlight's × its pool, the others' squares per copy; blank shows the old Size.
+  // Scale multiplies a spotlight's pool; for other lights it counts squares per copy.
   const sc = scaleOf(g, lightType);
   const placeText = k => {
     const own = k === "scaleHint" ? (lightType === "spot" ? "ScaleHintSpot" : lightType === "point" ? "ScaleHintFlat" : "ScaleHintSquares") : `Place.${k}`;
     const key = `PENUMBRA.Gobo.${own}`; const t = game.i18n.localize(key); return t === key ? null : t;
   };
-  const old = (lightType === "spot" ? gIn?.zoom : gIn?.scale) != null;   // an older light's Size: shown in the boxes
+  const old = (lightType === "spot" ? gIn?.zoom : gIn?.scale) != null;   // a legacy Size (zoom / scale) fills the Scale boxes
   const placement = kit.rows.placement(flagPrefix(FLAGS.gobo), { ...fxValues, scaleX: g.scaleX ?? (old ? sc.scaleX : null), scaleY: g.scaleY ?? (old ? sc.scaleY : null), offsetX: g.offsetX, offsetY: g.offsetY, rotation: g.rotation, fit: g.fit },
     { only: ["fit", "tile", "scale", "offset", "rotation"], fits: ["stretch", "fit", "cover"], text: placeText,
       defaults: { scaleX: lightType === "directional" ? GOBO_DEFAULTS.scale : 1, scaleY: lightType === "directional" ? GOBO_DEFAULTS.scale : 1 } });
-  // Kit 1.10.1: Image and Custom image in their own sub-group above Placement (as the mural's Image); 0.50.30: with
-  // Blur, Brightness and Strength (how the image looks) under them.
   const image = `${ui.row(L("Image"), L("ImageHint"), ui.select(name("image"), g.image, choices), { cls: "pn-gobo-image" })}
       ${ui.row(L("Path"), L("PathHint"), pathControl, { cls: "pn-gobo-custom pn-row-sub" })}`;
   const place = `${point ? ui.row(L("Projection"), L("ProjectionHint"), ui.select(name("projection"), g.projection === "flat" ? "flat" : "omni", [["omni", L("Omni")], ["flat", L("Flat")]])) : ""}
       ${point ? ui.row(L("Copies"), L("CopiesHint"), ui.range(name("copies"), g.copies, 1, 24, 1, "×"), { cls: "pn-gobo-around pn-row-sub" }) : ""}
       ${placement}`;
-  // 0.53.0: Pre-blur (the image's own), then the bulb's: Bulb blur and Core offset (lamps and spotlights).
+  // Blur is the image's own; Bulb blur and Core offset belong to lamps and spotlights.
   const units = canvas?.scene?.grid?.units || "ft";
   const bulbRows = lightType === "directional" ? "" : `
       ${ui.row(L("BulbBlur"), L("BulbBlurHint"), ui.range(name("bulbBlur"), g.bulbBlur ?? GOBO_DEFAULTS.bulbBlur, 0, 4, 0.1, "×"))}
@@ -58,12 +50,6 @@ export function goboRows(ui, lightType, gIn) {
   return { image, imageSub, place, rest, motion };
 }
 
-/**
- * The Gobo section (point lights, spotlights and directional lights). Fields are named after
- * the flags, so the sheet previews and saves them like its own. 0.50.25: the preview card (kit.preview, a GM's
- * sheet) beside Projection, Scale, Offset and Rotation, under the Image sub-group; bound by light-config.js on every render (gobo-preview.js).
- * @param {object} ui  the panel kit's builders (row, select, range)
- */
 export function buildSheetSection(doc, ui, lightType) {
   const name = k => flagField(FLAGS.gobo, k);
   const fieldset = document.createElement("fieldset");
@@ -79,7 +65,7 @@ export function buildSheetSection(doc, ui, lightType) {
   const image = fieldset.querySelector(`[name="${name("image")}"]`);
   const path = fieldset.querySelector(`[name="${name("path")}"]`);
   const projection = fieldset.querySelector(`[name="${name("projection")}"]`);
-  // Drift and its Direction dim while Tile is off (the kit's rule); then ours on top (Omni: no Direction, no Offset).
+  // The kit dims Drift and its Direction while Tile is off; sync adds Omni's rules on top.
   const follow = kit.followSelect(fieldset, fieldset, () => fieldset.querySelector(`[name="${name("tile")}"]`));
   const sync = () => {
     fieldset.querySelector(".pn-gobo-custom")?.classList.toggle("pn-na", image.value !== "custom");
@@ -87,12 +73,11 @@ export function buildSheetSection(doc, ui, lightType) {
     for (const el of fieldset.querySelectorAll(".pn-row")) if (!el.classList.contains("pn-gobo-custom") && !el.classList.contains("pn-gobo-image")) el.classList.toggle("pn-na", none);
     fieldset.querySelector(".pn-gobo-motion")?.classList.toggle("pn-na", none);
     if (none) return;
-    // 0.50.30: Tile's dimming again (the loop above had just undone it: Drift never greyed out with Tile Off).
+    // The loop above clears the kit's Tile dimming, so it runs again.
     follow?.();
     const around = point && projection?.value !== "flat";   // Omni
     fieldset.querySelector(".pn-gobo-around")?.classList.toggle("pn-na", !around);
-    // Round a lamp (Omni) the image has no place to move to, nor a frame to fit or scale to: Rotation turns it round the
-    // light; it drifts outwards.
+    // Omni gives the image no place to move to and no frame to fit or scale to.
     for (const el of fieldset.querySelectorAll(".pn-place-offset, .pn-place-scale, .pn-place-fit")) el.classList.toggle("pn-na", around);
     if (around) fieldset.querySelector(".pn-fx-driftAngle")?.classList.add("pn-na");
   };
@@ -113,13 +98,12 @@ export function buildSheetSection(doc, ui, lightType) {
   return fieldset;
 }
 
-/** The preview card's definition (made on first use), guarded: a sheet without it still works. */
+// A sheet without the preview card still works.
 const previewApi = () => { try { return goboPreview(); } catch (err) { errorOnce("goboSection.preview", `gobo preview`, err); return null; } };
 
-/** The preview window's side panel: the Gobo tab's rows for the light it follows (the sheet's values). */
+// The preview window's side panel: the Gobo tab's rows for the light it follows.
 export function panelRows(ctl) {
   const doc = ctl?.doc, lightType = typeInForce(doc);
   const r = goboRows(kit.ui, lightType === "target" ? "spot" : lightType, { ...(readFlag(doc, FLAGS.gobo) ?? {}) });
-  // 0.50.30: the sheet's own layout: Image (with Blur, Brightness, Strength), Placement, Motion.
   return `${r.imageSub}${kit.ui.sub("pn:gobo:place", L("Placement"), r.place, { cls: "pn-gobo-place" })}${r.motion}`;
 }

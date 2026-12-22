@@ -4,13 +4,7 @@ import { peelLight, placeIcon, removeIcon } from "../../marker/control-icon.js";
 import { swept, targetPosition } from "./aim.js";
 import { isTarget, spotFlags } from "./flags.js";
 
-/**
- * Spotlight parts don't use the light's radius: hide its field (the radius
- * circle) and the resize handle (light/marker/control-icon.js). Targets get a crosshair; a
- * source gets a triangle in its tint, its tip at the light and its wide side
- * towards the target (a disc when the target is straight below it).
- */
-/** A pie slice: tip at (x, y), pointing at `angle`, `len` long, ±`half` radians, its far side an arc. */
+// A pie slice: its tip at (x, y), its far side an arc; `half` is in radians.
 export function beamPoints(x, y, angle, len, half, steps = 12) {
   const pts = [x, y];
   for (let i = 0; i <= steps; i++) {
@@ -20,6 +14,7 @@ export function beamPoints(x, y, angle, len, half, steps = 12) {
   return pts;
 }
 
+// Hides the radius circle and resize handle; a target gets a crosshair, a source its cone icon turned to the target.
 export function peelAmbientLight(light) {
   try {
     const g = gridSize();
@@ -36,16 +31,14 @@ export function peelAmbientLight(light) {
       const t0 = targetPosition(spotFlags(doc).targetId), sw = spotFlags(doc).sweep;
       const t = t0 && sw ? swept(doc, t0, sw) : t0;
       const dx = t ? t.x - doc.x : 0, dy = t ? t.y - doc.y : 0, d = Math.hypot(dx, dy);
-      // The whole cone grabs the light (world coordinates), with a little slack: the icon's cone (1.7 squares across,
-      // 0.39) is about 0.85 grid long from its tip and 0.7 wide at its end.
+      // The whole cone grabs the light, with a little slack: the icon's cone is about 0.85 grid long and 0.7 wide at its end.
       if (d >= g * 0.05) beamGrab = beamPoints(doc.x, doc.y, Math.atan2(dy, dx), g * 1.05, Math.atan2(0.42, 0.85));
-      // The cone is the light's icon (0.38); the marker itself draws nothing (it keeps the grab).
+      // The cone is the light's icon; the marker draws nothing and keeps the grab.
       draw = () => {};
-      // Unturned, the icon's cone points down; turned to the target (straight below it: pointing down).
+      // Unturned, the icon's cone points down.
       spin = d >= g * 0.05 ? Math.atan2(dy, dx) - Math.PI / 2 : 0;
     }
-    // The whole marker grabs the light, not just its centre dot. (A linked target moves its document locally
-    // while its token moves, follow.js, so the marker is simply where the target is.)
+    // The whole marker grabs the light; follow.js moves a linked target's document locally, so the marker sits on the target.
     const grab = isTarget(doc) ? r * 1.3 : beamGrab ? { radius: g * 0.3, polygon: beamGrab } : g * 0.3;
     peelLight(light, draw, { grab });
     if (isTarget(doc)) removeIcon(light);

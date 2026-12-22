@@ -1,27 +1,3 @@
-/**
- * Live changes: api.live(light, changes) changes a light on every client for
- * the moment, without saving it. For macro writers' one-off effects that
- * motions don't cover (a spell flaring a lamp, a strobe, a colour flash):
- * no database write, no undo history, no update hooks, so no rebuild storm.
- *
- * - `changes`: the same shape as a document update ({ "config.alpha": 0.9 },
- *   { config: { color: "#ff0000" } }, { "flags.penumbra.shadows.bulb": 4 },
- *   { x, y }…), applied to each client's local copy of the light
- *   (updateSource) and the light rebuilt.
- * - The GM's call is sent to everyone (a module socket message); other
- *   clients take live changes only from a GM.
- * - Rate cap: per light at most one message per LIVE_MS; calls in between
- *   merge and go out together with the latest values (the light changes
- *   locally at once).
- * - What a value was before its first live change is remembered;
- *   api.live.clear(light) puts it back everywhere. { duration: ms } clears by
- *   itself after that long. A real save of a field (the sheet, a macro's
- *   update) makes it the light's own again: it's no longer restored.
- * - Saving the light's sheet while a live change is showing saves what the
- *   sheet shows (it reads the local copy).
- *
- * Changes nobody saved are gone on reload: they're for the moment.
- */
 import { MODULE_ID } from "../../core/ids.js";
 import { errorOnce, reportError } from "../../core/report.js";
 import { defineFeature } from "../../host/lifecycle/feature.js";
@@ -30,7 +6,7 @@ import { flatChange } from "../../host/scene/light-events.js";
 export const LIVE_MS = 50;
 const CHANNEL = `module.${MODULE_ID}`;
 
-/** Per light (scene id + light id): { before: flat key → value before live changes, timer } */
+// Keyed by scene id + light id: { before: flat key → value before live changes, timer }.
 const state = new Map();
 const outbox = new Map();   // key → { scene, id, changes (flat), clear, timer }
 
@@ -53,7 +29,6 @@ function rebuild(doc) {
   Hooks.callAll("penumbraLive", doc);
 }
 
-/** Apply live changes (flat keys) to this client's copy of a light. */
 function applyLocal(doc, changes) {
   if (!doc || !changes) return;
   const k = keyOf(doc.parent?.id, doc.id);
@@ -65,7 +40,6 @@ function applyLocal(doc, changes) {
   rebuild(doc);
 }
 
-/** Put a light's pre-live values back on this client. */
 function clearLocal(doc) {
   if (!doc) return;
   const k = keyOf(doc.parent?.id, doc.id);
@@ -87,6 +61,7 @@ function send(k) {
 }
 const lastSent = new Map();
 
+// At most one message per light per LIVE_MS; calls in between merge and go out with the latest values.
 function queue(doc, msg) {
   const k = keyOf(doc.parent?.id, doc.id);
   let o = outbox.get(k);
@@ -102,12 +77,8 @@ function queue(doc, msg) {
 const docOf = l => l?.document ?? l;
 const asList = l => (Array.isArray(l) ? l : [l]).map(docOf).filter(d => d?.documentName === "AmbientLight" || d?.updateSource);
 
-/**
- * Change lights on every client without saving (GM).
- * @param {AmbientLight|AmbientLightDocument|Array} lights
- * @param {object} changes  like a document update
- * @param {{ duration?: number }} options  clear by itself after `duration` ms
- */
+// Changes lights on every client for the moment with no database write, undo history or update hooks; a reload drops them.
+// `changes` has a document update's shape; { duration } clears after that many ms.
 export function live(lights, changes, { duration } = {}) {
   if (!game.user?.isGM) { ui.notifications?.warn?.(game.i18n.localize("PENUMBRA.Live.GMOnly")); return; }
   const f = flat(changes);
@@ -122,7 +93,6 @@ export function live(lights, changes, { duration } = {}) {
   }
 }
 
-/** Put the lights back (everywhere) as they were before their live changes. */
 export function clear(lights) {
   if (!game.user?.isGM) return;
   for (const doc of asList(lights)) {
@@ -131,7 +101,6 @@ export function clear(lights) {
   }
 }
 
-/** Is a light showing live changes on this client? */
 export const isLive = light => state.has(keyOf(docOf(light)?.parent?.id, docOf(light)?.id));
 
 function onMessage(msg, userId) {
@@ -152,7 +121,7 @@ function init(host) {
     }
     game.socket.on(CHANNEL, onMessage);
   });
-  // A real save makes the saved fields the light's own: don't restore them later.
+  // A real save makes the saved fields the light's own, so a clear leaves them alone.
   host.onLightEvent("updateAmbientLight", "live.saved", (doc, changes) => {
     const st = state.get(keyOf(doc.parent?.id, doc.id));
     if (!st) return;

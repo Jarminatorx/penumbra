@@ -4,16 +4,10 @@ import { dirFlags } from "../../light/types/directional/flags.js";
 
 const L = key => game.i18n.localize(`PENUMBRA.Directional.${key}`);
 
-/** Core Ambient Light fields a directional light ignores (sheet-layout.js hides their rows). */
+// Core fields a directional light ignores; layout.js hides their rows.
 export const IGNORED_FIELDS = ["config.bright", "config.dim", "config.angle", "config.attenuation", "elevation"];
 
-/**
- * The Directional section of a directional light's Ambient Light sheet, in the
- * compact Penumbra style (see light-config.js): altitude and orbit. Fields are
- * named after the flags, so the sheet saves and previews them like its own;
- * the clock anchors are hidden fields so a save keeps them (preUpdate re-anchors).
- * @param {object} ui  the panel kit's builders ({ row, select, number, range })
- */
+// The clock anchors are hidden fields so a save keeps them.
 export function buildSheetSection(doc, ui) {
   const f = dirFlags(doc) ?? FLAGS.directional.defaults;
   const name = k => flagField(FLAGS.directional, k);
@@ -29,7 +23,6 @@ export function buildSheetSection(doc, ui) {
       ${ui.row(L("Speed"), L("SpeedHint"), ui.number(name("speed"), f.speed, { step: 0.1, unit: L("SpeedUnit") }), { cls: "pn-orbit-realtime" })}
       ${ui.row(L("DayLength"), L("DayLengthHint"), ui.number(name("dayLength"), f.dayLength, { min: 0.01, step: 0.01, unit: L("DayLengthUnit") }), { cls: "pn-orbit-worldtime" })}
     </div>`;
-  // Dim the orbit rows that don't apply to the chosen mode.
   const mode = fieldset.querySelector(`[name="${name("orbit")}"]`);
   const sync = () => {
     fieldset.querySelector(".pn-orbit-realtime")?.classList.toggle("pn-na", mode.value !== "realtime");

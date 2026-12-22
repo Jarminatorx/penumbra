@@ -1,18 +1,3 @@
-/**
- * The Gobo tab's preview card and its pop-out window (0.50.25), on the Panel kit's shell (kit.preview, kit 1.7.0).
- * The kit owns the card, the window, the controller (the sheet stays the one source of truth: every gesture sets the
- * sheet's own fields by name) and the handle; Penumbra owns what's drawn and how a gesture becomes fields.
- *
- * - What it draws: where the light lands. A spotlight: its pool (the image placed in it, the pool's edge marked).
- *   A point light: its circle, the image round it (Omni) or repeating (Flat). A directional light: a patch a few
- *   images wide round its arrow. Drawn on the CPU from the same maths as the shader (placedFrame, motionAt, kit
- *   fx.js's warp), from the sheet's values, so it shows what the fields say even with the sheet's Preview off.
- * - The handle: drag moves Offset X / Y (Omni: drag round the light turns Rotation); scroll: Size; Shift + scroll:
- *   Rotation; arrow keys: Offset. Snap: offsets in quarter images (kit 1.10.0), Scale onto 1
- *   (spotlight), turns in steps.
- *
- * Targets Foundry v14 only.
- */
 import { MODULE_ID } from "../../core/ids.js";
 import { errorOnce } from "../../core/report.js";
 import { typeInForce } from "../../host/scene/lights.js";
@@ -35,7 +20,7 @@ const KEYS = ["image", "path", "zoom", "scale", "scaleX", "scaleY", "fit", "tile
 const fieldName = k => flagField(FLAGS.gobo, k);
 const GOBO_DEFAULTS = FLAGS.gobo.defaults;
 
-/** The gobo as the sheet's fields have it now (blank fields: the saved value, else the default). */
+// The gobo as the sheet's fields have it: a blank field takes the saved value, else the default.
 function sheetGobo(ctl) {
   const doc = ctl?.doc;
   const saved = readFlag(doc, FLAGS.gobo) ?? {};
@@ -48,17 +33,14 @@ function sheetGobo(ctl) {
   return g;
 }
 
-/**
- * The light as it is on the canvas now: while Foundry drags it, its drag copy (0.50.26: the original keeps its old
- * place and loses its gobo frame meanwhile, so the card went blank); else the light itself.
- */
+// While Foundry drags a light, its drag copy holds the position and the original loses its gobo frame.
 function onCanvas(doc) {
   const id = doc?.id;
   const copy = id ? (globalThis.canvas?.lighting?.preview?.children ?? []).find(p => p?.document?.id === id && !p.destroyed && p.lightSource) : null;
   return copy ?? doc?.object ?? null;
 }
 
-/** A stand-in for the light's document with the sheet's gobo (the frame helpers read a document). */
+// The frame helpers read a document, so this stands in for one with the sheet's gobo.
 function liveDoc(ctl) {
   const doc = ctl?.doc;
   if (!doc) return null;
@@ -67,18 +49,14 @@ function liveDoc(ctl) {
   return { id: doc.id, x: at.x, y: at.y, elevation: at.elevation, rotation: at.rotation, config: doc.config, flags, documentName: "AmbientLight" };
 }
 
-/** Last geometry per light, kept through a step where the light has none (a drag's first frame). */
+// A drag's first frame gives a light no geometry; its last geometry shows meanwhile.
 const lastGeo = new Map();
 
-/**
- * Where this light's gobo lands now: its type, the light's square (L), the image's frame (placed: Offset and
- * Rotation), the area to show (scene px), the light's own outline (a pool polygon, a circle or a patch), the config.
- */
+// Where the gobo lands: its type, the light's square (L), the placed frame, the area to show (scene px), the outline, the config.
 export function goboGeometry(ctl) {
   const d = liveDoc(ctl);
   const geo = d ? geometryOf(d, onCanvas(ctl.doc)?.lightSource, ctl.doc?.object?.lightSource) : null;
   if (geo) { lastGeo.set(d.id, geo); return geo; }
-  // No frame this time (the drag copy's first frame, a rebuild): what it showed last, with the sheet's gobo.
   const was = d?.id ? lastGeo.get(d.id) : null;
   const cfg = d ? goboConfig(d) : null;
   return was && cfg ? { ...was, cfg } : null;
@@ -123,10 +101,7 @@ function geometryOf(d, src, fallback) {
 
 const smooth01 = x => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 - 2 * u); };
 
-/**
- * The image as the shader reads it (0.50.26): Blur, and the light's Saturation and Contrast, baked in (cached).
- * wrap false (Tile Off, 0.50.28): blurred into black at its edges, as the shader's single slide.
- */
+// Matches the shader: Blur, Saturation and Contrast are baked in; wrap false blurs into black at the edges.
 const blurred = new Map();
 function preparedImage(cfg, wrap = true) {
   const img = goboPixels(cfg);
@@ -143,10 +118,7 @@ function preparedImage(cfg, wrap = true) {
   return e;
 }
 
-/**
- * The light's colour (0–1 RGB): its tint by Color Intensity (0.50.30: 0 is white, as on the canvas; was the full
- * colour whatever the intensity), else white. The sheet's fields when it has them (as typed), else the light's.
- */
+// Color Intensity 0 gives white, as on the canvas.
 function lightColour(doc, ctl = null) {
   const field = k => { const el = ctl?.scope?.querySelector?.(`[name="config.${k}"]`); return el ? el.value : undefined; };
   const c = field("color") ?? doc?.config?.color;
@@ -160,11 +132,7 @@ function lightColour(doc, ctl = null) {
 
 const tileQ = (x, mode) => (mode === 2 ? 1 - Math.abs((x - 2 * Math.floor(x / 2)) - 1) : mode === 1 ? x - Math.floor(x) : x);
 
-/**
- * The card's picture: what the light gives where it lands, for the scene rectangle `rect` ([x, y, w, h]) at w × h
- * pixels, as the shader does (0.50.26): the image (blurred as Blur), read twice and mixed while Swirl speed turns
- * it, tiled, × Ripple's shimmer, by Brightness and Strength, on the light's colour.
- */
+// The card's picture for scene rect [x, y, w, h], drawn on the CPU from the shader's maths and the sheet's values.
 function paint(geo, w, h, t, id, rect = geo.area, colour = [1, 1, 1], clock = null) {
   const tile = geo.polar ? Math.max(1, fx.tileIndex(geo.cfg.fx.tile)) : fx.tileIndex(geo.cfg.fx.tile);
   const img = preparedImage(geo.cfg, tile !== 0);
@@ -174,7 +142,7 @@ function paint(geo, w, h, t, id, rect = geo.area, colour = [1, 1, 1], clock = nu
   const a = { cfg: geo.cfg, L: L0, frame: geo.frame, polar: geo.polar, id: null, clock, k: geo.stretch ?? 0 };
   const u = motionAt(a, t);
   const U = { A: [...u.pnGoboFxA], B: [...u.pnGoboFxB], C: [...u.pnGoboFxC], D: [...(u.pnGoboFxD ?? [0, 0, 0, 0])] };
-  // Tile Off (0.50.30): a soft edge as wide as its blur, centred on the image's edge (the shader's pnGoboInside).
+  // Tile Off: a soft edge as wide as the blur, centred on the image's edge (the shader's pnGoboInside).
   const band = tile === 0 ? Math.max(0.0015, EDGE_BAND * blurFraction(geo.cfg.blur)) : 0;
   const edge = x => smooth01((x + band) / (2 * band));
   const insideOf = q => (tile !== 0 ? 1 : edge(q.x) * edge(1 - q.x) * edge(q.y) * edge(1 - q.y));
@@ -221,7 +189,7 @@ function paint(geo, w, h, t, id, rect = geo.area, colour = [1, 1, 1], clock = nu
       let g;
       if (geo.polar) g = polarAt(uu, v, flow[3] > 0.5 ? flow[0] : 0);
       else {
-        // A spotlight's slide in perspective (0.50.27): divided by w, as the shader does.
+        // A spotlight's slide is in perspective: divide by w, as the shader does.
         const w = Pw[0] * uu + Pw[1] * v + Pw[2] + 1;
         g = w > 1e-5 ? { x: (A[0] * uu + A[1] * v + B[0]) / w, y: (A[2] * uu + A[3] * v + B[1]) / w } : { x: -64, y: -64 };
       }
@@ -237,7 +205,7 @@ function paint(geo, w, h, t, id, rect = geo.area, colour = [1, 1, 1], clock = nu
       if (geo.polar) {
         const dd = Math.hypot(uu - 0.5, v - 0.5) * 2, wgt = smooth01((dd - 0.06) / 0.26);
         if (wgt < 1) {
-          // 0.50.30 (the shader's pnGoboCoreAt): turned by Spin and Swirl, rippled, zoomed out with Drift.
+          // The shader's pnGoboCoreAt: turned by Spin and Swirl, rippled, zoomed out with Drift.
           const kc = coreAt(uu, v, dd, flow[3] > 0.5 ? flow[0] : 0, c3);
           for (let n = 0; n < 3; n++) c1[n] = c3[n] + (c1[n] - c3[n]) * wgt;
           kk = kc + (kk - kc) * wgt;
@@ -258,14 +226,13 @@ function paint(geo, w, h, t, id, rect = geo.area, colour = [1, 1, 1], clock = nu
 const scratch = typeof document !== "undefined" ? document.createElement("canvas") : null;
 const fmt = v => (Math.round(v * 10) / 10).toString();
 
-/** How the gobo's area sits in the card: the scale, scene → card coordinates, and the scene rect the card shows. */
+// The scale, the scene → card transforms, and the scene rect the card shows.
 function fitToCard(geo, W, H, frame) {
-  // The kit's margin round the light (ctx.frame, 1.9.0): the overscan, where the image shows faintly past the light.
+  // pad is the kit's margin round the light, where the image shows faintly.
   const pad = Math.max(0, Math.min(Number(frame ?? 12) || 0, Math.min(W, H) / 2 - 1));
   const [ax, ay, aw, ah] = geo.area;
   const s = Math.max(1e-6, Math.min((W - 2 * pad) / aw, (H - 2 * pad) / ah));
   const ox = W / 2 - (ax + aw / 2) * s, oy = H / 2 - (ay + ah / 2) * s;
-  // The whole canvas (light and overscan), at the canvas's own size: the kit drafts when drawing is slow.
   return { s, X: x => ox + x * s, Y: y => oy + y * s, view: [-ox / s, -oy / s, W / s, H / s] };
 }
 
@@ -277,7 +244,7 @@ function outlinePath(outline, { s, X, Y }) {
   return path;
 }
 
-/** Past the light: the image faintly (where it would land with more light); in it: as it is. */
+// Past the light's outline the image shows faintly; inside it, at full strength.
 function showPicture(g2, pic, path) {
   if (!scratch) return;
   scratch.width = g2.canvas.width; scratch.height = g2.canvas.height;
@@ -298,10 +265,10 @@ function sizeText(geo) {
     : game.i18n.format("PENUMBRA.Gobo.Preview.SizeTile", { n: fmt(2 * Math.abs(geo.base?.a ?? 0) / grid) });
 }
 
-/** A point of the image's frame in the scene (a spotlight's slide: thrown onto the floor). */
+// A point of the image's frame in the scene; a spotlight's slide is thrown onto the floor.
 const frameToScene = (f, x, y) => (f?.persp ? slideToFloor(f.persp, x, y) : { x, y });
 
-/** The outline and Drift's arrow as SVG, at `px` card pixels per unit. */
+// The outline and Drift's arrow as SVG, at px card pixels per unit.
 function marksSvg(geo, { s, X, Y }, px) {
   const f = geo.frame, look = geo.cfg.fx;
   const [, , aw, ah] = geo.area;
@@ -310,7 +277,7 @@ function marksSvg(geo, { s, X, Y }, px) {
   let svg = "";
   if (geo.outline?.poly) svg += `<polygon points="${geo.outline.poly.map(([x, y]) => P(x, y)).join(" ")}" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="1.2" stroke-dasharray="4 3"/>`;
   if (geo.outline?.circle) { const [cx, cy, r] = geo.outline.circle; svg += `<circle cx="${(X(cx) * px).toFixed(1)}" cy="${(Y(cy) * px).toFixed(1)}" r="${(r * s * px).toFixed(1)}" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="1.2" stroke-dasharray="4 3"/>`; }
-  // Drift's way, from the image's middle (along the image's axes as Rotation turns them).
+  // Drift's arrow starts at the image's middle and follows the image's axes as Rotation turns them.
   const p0 = f ? toScene(f.cx, f.cy) : null;
   if (look.drift && look.tile !== "off" && f && p0) {
     const ang = Math.atan2(f.uy, f.ux) + look.driftAngle * Math.PI / 180, len = 0.25 * Math.min(aw, ah) / (f.k ?? 1);
@@ -321,7 +288,7 @@ function marksSvg(geo, { s, X, Y }, px) {
   return svg;
 }
 
-/** The draw contract (kit.preview): the canvas drawn, the subject's box and scale, the marks, the readout. */
+// The kit.preview draw contract: the canvas drawn, the subject's box and scale, the marks, the readout.
 function draw(canvas, ctx) {
   const W = Math.max(1, Math.round(ctx.width)), H = Math.max(1, Math.round(ctx.height));
   canvas.width = W; canvas.height = H;
@@ -331,7 +298,7 @@ function draw(canvas, ctx) {
   if (!geo) return { inner: { x: 0, y: 0, w: W, h: H }, scale: 1, note: L("NoLight") };
   const fit = fitToCard(geo, W, H, ctx.frame);
   const { s, X, Y } = fit;
-  // Playing: the card's own motion clocks (light/gobo/motion.js motionTimes: a new speed carries on from where the image is).
+  // The card runs its own motion clocks, so a new speed carries on from where the image is.
   const playing = ctx.now !== null && ctx.now !== undefined;
   const id = ctx.ctl?.doc?.id ?? null;
   const t = playing ? fx.fxTime({ id }) : 0;
@@ -342,15 +309,14 @@ function draw(canvas, ctx) {
   const [ax, ay, aw, ah] = geo.area;
   const inner = { x: X(ax), y: Y(ay), w: aw * s, h: ah * s };
   const marks = ({ px = 1 } = {}) => marksSvg(geo, fit, px);
-  // The turning point (kit 1.9.0 marks it): the image's own middle; Omni: the light.
+  // The turning point is the image's middle; for Omni, the light.
   const mid = f ? frameToScene(f, f.cx, f.cy) : null;
   const axis = mid ? { x: X(mid.x), y: Y(mid.y) } : { x: X(geo.L.x), y: Y(geo.L.y) };
   return { inner, scale: s, marks, size: sizeText(geo), axis, moving: fx.fxMoving(geo.cfg.fx), note: pic.loading ? L("Loading") : (!goboPixels(geo.cfg)?.px && goboPixels(geo.cfg) ? L("Unreadable") : "") };
 }
 
-/* ---------- the handle: gestures → the gobo's fields ---------- */
 const round4 = v => Math.round(v * 1e4) / 1e4;
-/** Offset snaps in quarters of the image (kit 1.10.0). */
+// Offset snaps in quarters of the image.
 const SNAP_STEP = 0.25;
 const clampOff = v => Math.min(4, Math.max(-4, v));
 
@@ -358,8 +324,7 @@ const handle = {
   begin(ctl) {
     const geo = goboGeometry(ctl);
     const b = geo?.base ?? geo?.frame ?? { a: 1, b: 1, ux: 1, uy: 0 };
-    // A spotlight's slide (0.50.27): its frame is on the slide; drags in scene px through its scale there and the
-    // floor direction of its axis.
+    // A spotlight's frame lies on its slide: scene-px drags go through the slide's scale and its axis's floor direction.
     const k = b.k ?? 1, ux = b.fdir ? b.fdir[0] : (b.ux ?? 1), uy = b.fdir ? b.fdir[1] : (b.uy ?? 0);
     return { geo, ox: ctl.num("offsetX", 0), oy: ctl.num("offsetY", 0), rot: ctl.num("rotation", 0), a: (Math.abs(b.a) || 1) * k, b: (Math.abs(b.b) || 1) * k, ux, uy };
   },
@@ -367,7 +332,7 @@ const handle = {
     const S = e.state;
     if (!S?.geo) return null;
     if (S.geo.form === "omni") {
-      // Round the light: the angle the pointer has turned round it, since the start.
+      // Omni: the angle the pointer has turned round the light since the drag began.
       const a1 = Math.atan2(e.point.y, e.point.x), a0 = Math.atan2(e.start.y, e.start.x);
       let d = (a1 - a0) * 180 / Math.PI;
       let r = S.rot + d;
@@ -380,8 +345,7 @@ const handle = {
     let y = S.oy + (-e.tx * S.uy + e.ty * S.ux) / (2 * S.b);
     let text = "";
     if (e.snap) {
-      // Quarter steps of the image as it shows (kit 1.10.0, snapGrid): Offset is already in shares of the scaled
-      // image, so a quarter is 0.25 at any Scale.
+      // Offset is in shares of the scaled image, so a quarter step is 0.25 at any Scale.
       const thx = (e.near?.scene ?? 6) / (2 * S.a), thy = (e.near?.scene ?? 6) / (2 * S.b);
       const sx = kit.preview.snapGrid(x, SNAP_STEP, thx), sy = kit.preview.snapGrid(y, SNAP_STEP, thy);
       if (sx !== null) x = sx;
@@ -391,11 +355,11 @@ const handle = {
     ctl.set({ offsetX: round4(clampOff(x)), offsetY: round4(clampOff(y)) });
     return { snapText: text };
   },
-  // Scroll: Scale X and Y together, by the same factor, each keeping its sign (Snap: a spotlight's onto 1).
+  // Scroll scales X and Y by the same factor, each keeping its sign.
   scale(ctl, e) {
     const geo = goboGeometry(ctl);
     if (!geo || geo.form === "omni") return;
-    // A Flat point light's Scale is FLAT_SQUARES squares at 1 (0.50.28): snaps onto 1 as a spotlight's does.
+    // A Flat point light's Scale is FLAT_SQUARES squares at 1, so it snaps onto 1 as a spotlight's does.
     const spot = geo.form === "spot", flat = geo.form === "flat";
     const lo = spot ? 0.05 : flat ? 0.25 / FLAT_SQUARES : 0.25, hi = spot ? 8 : flat ? 80 / FLAT_SQUARES : 80;
     const one = v => Math.sign(v || 1) * Math.min(hi, Math.max(lo, kit.preview.scaleStep(Math.abs(v), e.factor, e.snap && (spot || flat))));
@@ -409,11 +373,7 @@ const handle = {
   }
 };
 
-/**
- * What the light sheet gives the window (installGoboPreview). rows: the side panel, the Gobo tab's rows under the same
- * field names (sections/gobo.js builds them). defaultOf: the right-click Reset to default (0.50.30: it reset nothing on
- * a select, Image among them), the sheet's own defaults (field-menu.js defaultFor) for the light the window follows.
- */
+// rows builds the side panel; defaultOf gives the sheet's defaults for the right-click reset.
 let sheet = null, panelCtl = null;
 function fromSheet() {
   if (!sheet) throw new Error("gobo-preview: the Gobo window was used before installGoboPreview({ rows, defaultOf }) ran");
@@ -428,7 +388,7 @@ const menuDefault = el => {
 
 const TEXT_KEYS = ["tip", "cardTip", "popOut", "play", "pause", "playHint", "following", "pinned", "pin", "unpin", "empty", "emptyHint", "cardLabel"];
 let defined = null;
-/** The one definition (made on first use: game.i18n is ready by then). */
+// Defined on first use: game.i18n is ready by then.
 export function goboPreview() {
   if (defined) return defined;
   const text = {};
@@ -448,9 +408,8 @@ export function goboPreview() {
   return defined;
 }
 
-/** Light sheets bound to the preview, by light id (an outside change redraws their card). */
+// Light sheets bound to the preview, by light id: an outside change redraws their card.
 const bound = new Map();
-/** Bind the light sheet's Gobo section (every render of the panel). */
 export function bindGoboPreview(app, section) {
   const doc = app?.document ?? app?.object;
   if (!section || !doc || !game.user?.isGM) return null;
@@ -463,7 +422,7 @@ export function bindGoboPreview(app, section) {
 }
 const ctlOf = app => defined?.control?.(app) ?? null;
 
-/** Takes the sheet's rows and defaults. The light moved or changed on the canvas: its card redraws (once a frame, the kit's pacing). */
+// A light that moves or changes on the canvas redraws its card.
 export function installGoboPreview({ rows, defaultOf }) {
   if (sheet) return;
   sheet = { rows, defaultOf };
@@ -475,5 +434,4 @@ export function installGoboPreview({ rows, defaultOf }) {
   });
 }
 
-/** For tests. */
 export const _test = { draw, handle, goboGeometry, sheetGobo, paint };

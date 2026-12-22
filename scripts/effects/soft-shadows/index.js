@@ -1,49 +1,3 @@
-/**
- * Penumbra – Soft Shadows (feature of the merged module; was penumbra-soft-shadows 0.7.5)
- *
- * Real penumbrae, computed per pixel on the GPU, cheap enough to redo every
- * frame, so moving lights get moving soft shadows.
- *
- * Each light is a disc (its "bulb", radius = its bulb size). For a floor
- * point, the light reaching it is the fraction of that disc it can see. A
- * small mask texture per light holds that fraction; the light's own shaders
- * multiply their output by it.
- *
- * Walls: the edges Foundry's own sweep used for this light (source.shape.edges),
- * so doors, thresholds, wall heights and other modules agree with Foundry.
- * Finite shadows: with Wall Profile tops, a wall below the light's bulb casts a
- * shadow only as long as its height allows (d·h / (H − h)); see lightHeights
- * (host/walls/heights.js), lightEdges (walls.js) and segmentOcclusion (core/soft-shadows/geometry.js).
- *
- * The mask is drawn in one pass from data shared by lights that see the same walls:
- * - one fan per wall from the light's centre; its fragment shader works out
- *   exactly how much of the disc that wall hides (additive blend);
- * - fills for closed rooms the light is outside of (fully dark).
- * Wall data is cached by content. A light moving among the same walls changes
- * only uniforms and redraws its mask: no CPU geometry, no shadow sweeps.
- * The maths is core/soft-shadows/geometry.js and core/soft-shadows/wall-graph.js, the shaders core/soft-shadows/mask-meshes.js (pure, Node/Chromium-tested).
- *
- * Shapes: source.shape becomes the light's full circle (drawn and seen
- * everywhere in range; the mask does the shadowing);
- * detection (testInsideLight) uses the area the bulb reaches; Foundry's hard
- * polygon is kept for its walls.
- *
- * Penumbra's own lights (Spot, Directional) are softened too. Their source
- * classes finish their own shapes (pool clip, parallel lit area) and then call
- * finishShapes (light/shape/finish.js) themselves. Soft Shadows reads each through
- * describeLight(source) (light/descriptor.js): softSpec(spec, cfg) (bulb,
- * heights, mask rect, ...), clipShape(points) (detection and lit area clipped
- * to a spot's pool), potential with potentialUniforms() (how strongly the
- * light lights a point, for the soft vision edge), sizeUnit "deg" (bulb size
- * as an angle).
- *
- * Settings: softShadows.* (see registerSettings). Per light:
- *   flags.penumbra.shadows = { mode, bulb, size, tint } on Ambient Lights and Tokens
- *   (was flags["penumbra-soft-shadows"].shadows; still read as a fallback).
- *
- * Targets Foundry v14 only.
- */
-
 import { MODULE_ID } from "../../core/ids.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { circle } from "../../core/polygon.js";
@@ -72,7 +26,7 @@ export { setSheetPreview } from "./config.js";
 
 const CLASS_PATH = "foundry.canvas.sources.PointLightSource";
 
-/** Registered for every world, whether or not the feature is on (keeps values and the master toggle visible). */
+// Registered whether or not the feature is on, so the values and the master toggle stay visible.
 function registerSettings() {
   game.settings.register(MODULE_ID, S("enabled"), {
     name: "PENUMBRA.SoftShadows.Feature.Name",
@@ -85,8 +39,7 @@ function registerSettings() {
     scope: "client", config: true, type: Boolean, default: true,
     onChange: reinit
   });
-  // The default bulb's diameter. lightSize (a radius, before) stays registered, hidden: a world
-  // that changed it gets its diameter once (ready()).
+  // bulbSize is a diameter; lightSize, a radius, stays registered and hidden for migrateBulb.
   game.settings.register(MODULE_ID, S("bulbSize"), {
     name: "PENUMBRA.SoftShadows.LightSize.Name",
     hint: "PENUMBRA.SoftShadows.LightSize.Hint",
@@ -103,10 +56,9 @@ function registerSettings() {
     range: { min: 0, max: 20, step: 0.1 },
     onChange: reinit
   });
-  // Shadow Darkness is gone (shadows are all of a light's light kept out; Shadow Tint lifts them instead).
-  // Kept registered, hidden, for the migration from the standalone module (it writes it).
+  // Stays registered and hidden: the migration from the standalone module writes it.
   game.settings.register(MODULE_ID, S("shadowStrength"), { scope: "world", config: false, type: Number, default: 1 });
-  // Keybindings can only be registered during init; inert while the feature is off.
+  // Foundry registers keybindings only during init; this one is inert while the feature is off.
   game.keybindings.register(MODULE_ID, "softShadowsToggle", {
     name: "PENUMBRA.SoftShadows.Toggle",
     editable: [{ key: "KeyS", modifiers: ["Shift", "Alt"] }],
@@ -122,7 +74,7 @@ function registerSettings() {
 
 let services = null;
 
-/** How lights combine changed (saved, or previewed in the settings window): every light's uniforms and blend again. */
+// The way lights combine changed: every light's uniforms and blend are set again.
 function reblend() {
   syncCompanions();
   for (const src of lightSources()) {
@@ -134,14 +86,13 @@ function reblend() {
 
 const BLEND_SETTINGS = ["general.lightBlend", "general.brightnessAt"];
 
-/** The settings window changed an unsaved value (`key`), or closed and dropped those it held (`dropped`). */
+// key: the settings window changed an unsaved value; dropped: it closed and dropped those it held.
 function onSettingsPreview(key, dropped) {
   const keys = key ? [key] : dropped;
   if (keys.some(k => BLEND_SETTINGS.includes(k))) reblend();
   if (keys.some(k => k.startsWith(`${FEATURE}.`))) schedulePreviewRefresh();
 }
 
-/** The feature is on for this world: install everything (called during init). */
 function init(host) {
   services = host;
   setDebug(host.debugOn());
@@ -152,7 +103,7 @@ function init(host) {
   host.on("penumbraSettingsPreview", onSettingsPreview);
 
   patchLightSource(host);
-  // Exposure follows Soft Shadows in penumbra.js's list: the masks are drawn ahead of it in the draw slot.
+  // Exposure follows Soft Shadows in penumbra.js's list, so the masks draw ahead of it in the draw slot.
   installMaskDraws(host);
   onMaskUpdated(drawDebugSprite);
   onMaskDrawn(refitSoftVision);
@@ -169,12 +120,11 @@ function init(host) {
 export { perfReading };
 
 function installHooks(host) {
-  // Dotted rings at point lights' bulb sizes (follow the sheet's live preview through lighting refreshes).
+  // Dotted rings at point lights' bulb sizes follow the sheet's live preview through lighting refreshes.
   for (const h of ["drawAmbientLight", "refreshAmbientLight", "deleteAmbientLight", "controlAmbientLight"]) host.onLightEvent(h, "softShadows.rings", drawBulbRings);
   for (const h of ["lightingRefresh", "canvasReady", "activateLightingLayer", "deactivateLightingLayer", "activateCanvasLayer"]) host.on(h, drawBulbRings);
   host.onTearDown("softShadows.rings", () => { clearRings(); sweepHandover(true); });
-  // Tokens whose eyes clear a low wall's shadow are drawn into vision (revealEyes): drawn again as one moves or
-  // changes height, while a directional light has low-wall shadows.
+  // A token whose eyes clear a low wall's shadow is drawn into vision, so vision refreshes as one moves or changes height.
   host.onLightEvent("refreshToken", "softShadows.revealEyes", (token, flags) => {
     if (!(flags?.refreshPosition || flags?.refreshElevation || flags?.refreshSize)) return;
     for (const src of lightSources()) if (lowShadowTest(src)) { canvas.perception.update({ refreshVision: true }); return; }
@@ -195,7 +145,7 @@ function installHooks(host) {
       if (app?.document) sheetClosed(app.document);
     });
   }
-  // Flag-only updates don't re-initialize lights on their own.
+  // Foundry skips re-initializing a light on a flag-only update.
   for (const hook of ["updateAmbientLight", "updateToken"]) {
     host.onLightEvent(hook, "softShadows.settings", (doc, changes) => {
       if (flagChanged(changes, FLAGS.shadows)) rebuildSourcesOf(doc);
@@ -204,14 +154,10 @@ function installHooks(host) {
 
   host.on("lightingRefresh", () => { if (visualized.size) scheduleViz(); });
   host.on("penumbraVisualize", () => scheduleViz());
-  // View-following masks (directional lights) are redrawn when the view leaves them.
+  // Directional lights' masks follow the view.
   host.on("canvasPan", () => scheduleViewRefit());
   host.on("canvasReady", startMaskDraws);
 }
-
-/* -------------------------------------------- */
-/*  Patching                                    */
-/* -------------------------------------------- */
 
 const missing = "that part of Soft Shadows is off";
 
@@ -223,25 +169,16 @@ function patchLightSource(host) {
   }
   const wrap = (method, fn) => host.wrap(`${CLASS_PATH}.prototype.${method}`, fn, missing);
 
-  // Shapes. Foundry's shape decides where the light is drawn
-  // and where observers can see; it would cut every penumbra at the hard edge
-  // and turn the umbra into fog. So:
-  // - source.shape = the light's full circle: drawn everywhere in range; the
-  //   mask darkens the light in its shadows, so the shadow seen is the soft
-  //   one (what a viewer sees lit: the soft vision edge, withVisionShapes);
-  // - detection (testInsideLight) = the area some part of the bulb reaches,
-  //   so tokens in a penumbra are visible and tokens in an umbra are not;
-  // - the hard polygon is kept for its walls (the mask's edges).
+  // Foundry's shape would cut each penumbra at the hard edge and turn the umbra into fog, so source.shape becomes the full circle.
+  // Detection takes the area the bulb reaches; the hard polygon is kept for its walls.
 
-  // Swap each layer's shader class for one that multiplies by the mask.
   wrap("_configureShaders", function (wrapped, ...args) {
     const shaders = wrapped(...args);
     for (const k of Object.keys(shaders ?? {})) shaders[k] = patchedShader(shaders[k], ["mask"]);
     return shaders;
   });
 
-  // Render mesh: the light's full circle, so the penumbra can pass the hard
-  // edge. source.shape (vision, detection) stays Foundry's hard polygon.
+  // The render mesh spans the full circle so the penumbra can pass the hard edge; source.shape stays the hard polygon here.
   wrap("_updateGeometry", function (wrapped, ...args) {
     if (!shouldSoften(this) || !this.shape || this[KEY]?.hardShape) return wrapped(...args);
     const hard = this.shape;
@@ -250,9 +187,7 @@ function patchLightSource(host) {
     finally { this.shape = hard; }
   });
 
-  // v14 creates layer shaders when it draws the meshes (after initialize),
-  // starting from defaultUniforms. Make sure each mesh gets a mask-aware shader
-  // and the mask uniforms, and keep them on every uniform refresh.
+  // Foundry creates layer shaders from defaultUniforms when it draws the meshes, after initialize.
   wrap("_drawMesh", function (wrapped, layerId, ...args) {
     const mesh = wrapped(layerId, ...args);
     try { ensureMaskShader(this, layerId, mesh); }
@@ -266,7 +201,7 @@ function patchLightSource(host) {
     return result;
   });
 
-  // Once shaders and meshes are set up for the new position, draw the mask.
+  // Foundry has set up shaders and meshes for the new position by this point.
   wrap("initialize", function (wrapped, ...args) {
     const result = wrapped(...args);
     try { updateMask(this); } catch (err) { fail(this, err); }
@@ -279,19 +214,18 @@ function patchLightSource(host) {
   });
 }
 
-/** A polygon of the light's full circle, of the same class as its hard shape. */
 function circleShape(hard, x, y, r, n = 64) {
   const shape = new PIXI.Polygon(circle(x, y, r, n));
-  // Some code reads these off source polygons.
+  // Other code reads origin and config off source polygons.
   shape.origin = hard.origin;
   shape.config = hard.config;
   return shape;
 }
 
-/** Internals for the tests. */
+// Internals for the tests.
 export const _test = { KEY, lowShadowTest, lowWallHides, eyeAt, revealEyes, tokenPictureCorners, syncSoftVision, withVisionShapes, softVision, lightConfig, inLineWith, lightEdges, edgesToSegments, perfReport, resetPerf, perf: () => perf, stateOf: source => source?.[KEY] ?? null };
 
-/** A world that changed the old default bulb (a radius) gets it as a diameter, once (active GM). */
+// lightSize holds a radius; bulbSize holds a diameter. The active GM converts a changed value.
 function migrateBulb() {
   if (!game.user.isGM || game.settings.get(MODULE_ID, S("bulbMigrated"))) return;
   const old = game.settings.get(MODULE_ID, S("lightSize"));
@@ -303,29 +237,24 @@ function migrateBulb() {
 function ready() {
   migrateBulb();
   return {
-    /** Re-initialize all lights (e.g. after changing settings from a macro). */
     refresh: () => canvas.perception.update({ initializeLighting: true }),
-    /** The mask texture of a light source (debugging). */
     maskFor: source => source?.[KEY]?.rt ?? null,
-    /** The world rect [x, y, w, h] a light source's mask covers (its texels on a stable grid, so a little larger than asked). */
+    // The world rect [x, y, w, h] the mask covers: on a stable texel grid, so a little larger than asked.
     maskRect: source => (source?.[KEY]?.rect ? [...source[KEY].rect] : null),
-    /** The wall graph (segments and closed faces) a light source's mask was drawn from (debugging). */
     graph: source => source?.[KEY]?.cache?.graph ?? null,
-    /** A light source's effective Penumbra config: { mode, on, size, darkness }. */
     config: source => lightConfig(source),
-    /** Draw any pending masks now (normally done just before each canvas render). */
+    // Pending masks normally draw just before each canvas render.
     flush: () => flushDraws(),
-    /** A light's bulb as gobos read it (0.50.35, for checking): { px, h } (radius, height px), { deg }, or null. */
+    // A light's bulb as gobos read it: { px, h } (radius and height, px), { deg }, or null.
     bulb: source => MASK_SERVICE.bulbOf(source?.lightSource ?? source),
-    /** Print and return shader diagnostics for a light source (default: the first softened one). */
     diagnose: diagnoseLight,
-    /** Timing since the last reset: mask updates per light and per type, wall cache hits / misses per second, draws. perf(true) resets. */
+    // perf(true) resets the timing.
     perf: (reset = false) => { const out = perfReport(); if (reset) resetPerf(); console.log(`${MODULE_ID} | soft-shadows | perf`, out); return out; },
     resetPerf,
     perfReading,
     reveal,
     visionNudge,
-    /** Log each "is this point lit?" test that lands in a directional light's low-wall shadow (elevation passed, eye used, result). */
+    // Logs each lit test that lands in a directional light's low-wall shadow.
     lowWallLog: logLowWallTests,
     visionInset
   };

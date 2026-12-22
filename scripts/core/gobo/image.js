@@ -1,8 +1,8 @@
 export const BUILTIN_GOBOS = ["stained", "window", "leaves", "dots", "grid"];
-/** A built-in's size: sharp-edged ones at 1024 (0.50.30: crisp blown up over a spotlight's pool); the soft leaves at 256. */
+// Sharp-edged built-ins are 1024 px to stay crisp across a spotlight's pool; the soft leaves are 256.
 export const builtinSize = name => (name === "leaves" ? 256 : 1024);
 
-/** Small seeded RNG (mulberry32): the same image on every client. */
+// Small seeded RNG (mulberry32): the same image on every client.
 function rng(seed) {
   return () => {
     seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
@@ -12,16 +12,13 @@ function rng(seed) {
   };
 }
 
-/**
- * A built-in gobo as RGBA pixels (size × size), seamless (it repeats without
- * a join). Exported for tests.
- */
+// A built-in gobo as RGBA pixels (size × size) that repeats without a join.
 export function builtinPixels(name, size = 256) {
   const px = new Uint8ClampedArray(size * size * 4);
   const put = (i, r, g, b) => { px[i] = r; px[i + 1] = g; px[i + 2] = b; px[i + 3] = 255; };
   const rand = rng(name.length * 7919 + name.charCodeAt(0));
   if (name === "stained") {
-    // Voronoi cells of jewel colours, lead between them; distances wrap round (seamless).
+    // Voronoi cells of jewel colours, lead between them; distances wrap round.
     const palette = [[220, 40, 40], [40, 80, 220], [235, 190, 40], [40, 170, 80], [150, 50, 200], [235, 120, 30], [60, 190, 210]];
     const n = 28, seeds = [];
     for (let i = 0; i < n; i++) {
@@ -32,7 +29,7 @@ export function builtinPixels(name, size = 256) {
     const lead = size * 0.012;
     const half = size / 2;
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-      // Squared distances (0.50.30: at 1024 px, square roots only for the nearest two).
+      // Squared distances: only the nearest two need a square root.
       let q1 = Infinity, q2 = Infinity, best = null;
       for (let k = 0; k < n; k++) {
         const s = seeds[k];
@@ -44,16 +41,16 @@ export function builtinPixels(name, size = 256) {
       }
       const d1 = Math.sqrt(q1), d2 = Math.sqrt(q2);
       const i = (y * size + x) * 4;
-      // Anti-aliased lead (a pixel's worth of blend): no stair-steps when the image is blown up.
+      // A one-pixel blend on the lead avoids stair-steps when the image is blown up.
       const glass = Math.min(1, Math.max(0, (d2 - d1 - lead) / 1.5 + 0.5));
       const shade = 0.88 + 0.12 * Math.min(1, (d2 - d1) / (size * 0.08));
       put(i, 18 + (best.c[0] * shade - 18) * glass, 14 + (best.c[1] * shade - 14) * glass, 10 + (best.c[2] * shade - 10) * glass);
     }
   } else if (name === "window") {
-    // Four panes and a frame: clear glass, dark wood (a mullion and transom through the middle).
+    // Four panes of clear glass in a dark wood frame, with a mullion and transom through the middle.
     const bar = Math.round(size * 0.06);
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-      // Distance (px) into the glass from the nearest bar; blended over a pixel (anti-aliased).
+      // Distance (px) into the glass from the nearest bar, blended over a pixel.
       const cx = x + 0.5, cy = y + 0.5;
       const dEdge = Math.min(cx, size - cx, cy, size - cy) - bar / 2;
       const dMid = Math.min(Math.abs(cx - size / 2), Math.abs(cy - size / 2)) - bar / 2;
@@ -98,8 +95,8 @@ export function builtinPixels(name, size = 256) {
       }
     }
   } else if (name === "grid") {
-    // A test card for lining gobos up: 8 × 8 cells numbered 1–64 from the top left, each column its own
-    // hue, darker to lighter down the rows, dark lines between (wrapping, so copies join).
+    // A test card for lining gobos up: 8 × 8 cells numbered 1–64 from the top left, each column its own hue, darker to
+    // lighter down the rows, dark lines between (wrapping, so copies join).
     const cells = 8, cs = size / cells, ds = Math.max(1, Math.floor(cs / 20));
     const ink = new Uint8Array(size * size);   // 0 none, 1 outline, 2 digit
     for (let n = 1; n <= cells * cells; n++) {
@@ -140,7 +137,7 @@ export function builtinPixels(name, size = 256) {
   return px;
 }
 
-/** 5 × 7 digits for the grid test card. */
+// 5 × 7 digits for the grid test card.
 const DIGITS = {
   0: ["01110", "10001", "10011", "10101", "11001", "10001", "01110"],
   1: ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
@@ -154,7 +151,7 @@ const DIGITS = {
   9: ["01110", "10001", "10001", "01111", "00001", "00010", "01100"]
 };
 
-/** HSL (0–1 each) to RGB (0–255). */
+// HSL (0–1 each) to RGB (0–255).
 function hslRgb(h, s, l) {
   const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
   const ch = t => {
@@ -165,23 +162,13 @@ function hslRgb(h, s, l) {
   return [ch(h + 1 / 3), ch(h), ch(h - 1 / 3)];
 }
 
-/**
- * Blur 0–1 as a box radius, a share of the image's width (up to 30%). 0.50.30: 0 is no blur at all (was a 0.15% touch,
- * which softened every image: the built-ins are drawn smooth already, and mipmaps smooth a small one).
- */
+// Blur 0–1 as a box radius, a share of the image's width (up to 30%).
 export const blurFraction = blur => 0.3 * Math.max(0, Math.min(1, Number(blur) || 0)) ** 1.6;
 
-/**
- * An image's pixels prepared for a light: Saturation and Contrast (as Foundry's,
- * -1–1), then a box blur (two passes, so it reads smooth) of `frac` of its
- * width, wrapping round (a repeating image) or, for a single slide, with its own
- * edge colours carried on past the edge (0.50.30; was into black, which left a dark
- * rim inside the edge: the shader fades the edge itself). A big blur needs no detail: it's done on a smaller copy (at most
- * 256, or 128 px), which also keeps it quick. Returns { px, w, h, mean }.
- * Exported for tests.
- */
+// Saturation and Contrast (as Foundry's, -1–1), then a two-pass box blur of `frac` of the width. A repeating image
+// wraps; a single slide carries its edge colours past the edge, which keeps a dark rim out of the blur.
 export function preparePixels(src, w, h, { frac = 0, wrap = true, saturation = 0, contrast = 0 } = {}) {
-  // A smaller copy for big blurs (whole-texel factors: the sizes are powers of two).
+  // Big blurs run on a smaller copy; the sizes are powers of two, so the factors are whole texels.
   const side = Math.max(w, h), want = frac >= 0.04 ? 128 : frac >= 0.012 ? 256 : side;
   const f = Math.max(1, Math.floor(side / Math.max(1, want)));
   const W = Math.max(1, Math.floor(w / f)), H = Math.max(1, Math.floor(h / f));
@@ -200,7 +187,7 @@ export function preparePixels(src, w, h, { frac = 0, wrap = true, saturation = 0
     }
     c[o] = Math.min(1, Math.max(0, R)); c[o + 1] = Math.min(1, Math.max(0, G)); c[o + 2] = Math.min(1, Math.max(0, B));
   }
-  // Two box passes per axis (a box of radius r twice is close to a smooth bell); 0.75 r each ≈ one box of r.
+  // Two box passes per axis come close to a smooth bell; 0.75 r each ≈ one box of r.
   const rx = Math.round(frac * W * 0.75), ry = Math.round(frac * H * 0.75);
   for (let pass = 0; pass < 2; pass++) {
     if (rx > 0) boxPass(c, W, H, rx, wrap, true);
@@ -216,7 +203,7 @@ export function preparePixels(src, w, h, { frac = 0, wrap = true, saturation = 0
   return { px, w: W, h: H, mean: [mr / n, mg / n, mb / n] };
 }
 
-/** One box-blur pass along rows (horizontal) or columns, radius r texels: running sums, wrapping or held at the edge. */
+// One box-blur pass along rows or columns, radius r texels: running sums, wrapping or held at the edge.
 function boxPass(c, W, H, r, wrap, horizontal) {
   const len = horizontal ? W : H, lines = horizontal ? H : W, span = 2 * r + 1;
   const line = new Float32Array(len * 3);
@@ -238,7 +225,7 @@ function boxPass(c, W, H, r, wrap, horizontal) {
   }
 }
 
-/** The mean colour of RGBA pixels (sampled on a coarse grid: cheap). */
+// The mean colour of RGBA pixels, sampled on a coarse grid.
 export function meanColour(px, w, h, step = 4) {
   let r = 0, g = 0, b = 0, n = 0;
   for (let y = 0; y < h; y += step) for (let x = 0; x < w; x += step) {

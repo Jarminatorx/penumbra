@@ -1,31 +1,19 @@
-/**
- * Penumbra – Volumetrics: pure geometry (no Foundry, no PIXI; Node-tested).
- *
- * Works out, per light, the frame the shader draws in and the polygon that
- * clips it:
- * - point:       origin = the light, length = its radius, mask = its lit shape
- *                (so walls cut the rays and mist exactly as they cut the light).
- * - spot:        origin = the light, axis = towards the target, mask = hull of
- *                the light and its pool (the beam is in the air above walls),
- *                spread = the hull's half-angle at the light, length = how far
- *                the pool reaches along the axis.
- * - directional: axis = the way the light travels, mask = its parallel lit
- *                area, rect = the scene.
- */
+// Per light, the frame the shader draws in and the polygon that clips it. Point: its lit shape. Spot: the hull of
+// the light and its pool. Directional: its parallel lit area over the scene rect.
 
 import { FLAGS, within } from "./flag-schema.js";
 import { convexHull, pairs, segDistance } from "./polygon.js";
 
-/** The three kinds of particle, in the order they appear on the sheet. */
+// In the order they appear on the sheet.
 export const ELEMENTS = ["rays", "motes", "mist"];
 
-/** Falloff curves (shader codes). */
+// Shader codes for the falloff curves.
 export const FALLOFF = { constant: 0, linear: 1, smooth: 2, quadratic: 3, inverse: 4, inverseSquare: 5 };
 
 const DEFAULTS = FLAGS.volumes.defaults;
 const LIMITS = FLAGS.volumes.limits;
 
-/** "#rrggbb" (any case, with or without #, 3 or 6 digits) or null. */
+// "#rrggbb" (any case, with or without #, 3 or 6 digits) or null.
 export function normalizeTint(v) {
   if (typeof v === "number" && Number.isFinite(v)) return `#${(v & 0xffffff).toString(16).padStart(6, "0")}`;
   const m = String(v ?? "").trim().match(/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i);
@@ -34,23 +22,20 @@ export function normalizeTint(v) {
   return `#${h.toLowerCase()}`;
 }
 
-/** "#rrggbb" → [r, g, b] 0–1. */
+// "#rrggbb" → [r, g, b] 0–1.
 export function tintRGB(hex) {
   const n = parseInt(hex.slice(1), 16);
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 }
 
-/** Shader codes for the light types. */
+// Shader codes for the light types.
 export const LIGHT_TYPE = { point: 0, spot: 1, directional: 2 };
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const num = (v, d) => (v !== null && v !== "" && v !== undefined && Number.isFinite(Number(v)) ? Number(v) : d);
 
-/**
- * A light's settings, merged with defaults and clamped. `defaultOn` fills a
- * missing `enabled`. Reads 0.1.0 flags too (rays/motes/mist as 0–1 amounts,
- * one speed and scale for all).
- */
+// A light's settings, merged with defaults and clamped. Also reads the first flag shape: rays, motes and mist as
+// 0–1 amounts with one speed and scale for all.
 export function normalizeVolume(flags, defaultOn = false) {
   const f = flags && typeof flags === "object" ? flags : {};
   const out = {
@@ -80,13 +65,9 @@ export function normalizeVolume(flags, defaultOn = false) {
   return out;
 }
 
-/** Does this config draw anything? */
 export const isVisible = v => v.enabled && v.brightness > 0 && ELEMENTS.some(k => v[k].brightness > 0);
 
-/**
- * Falloff (1 at the light, 0 at the distance) for k = distance / falloff
- * distance. The same curves as the shader, for tests.
- */
+// Falloff (1 at the light, 0 at the distance) for k = distance / falloff distance; mirrors the shader.
 export function falloffValue(mode, k) {
   const x = clamp(k, 0, 1);
   switch (FALLOFF[mode] ?? FALLOFF.quadratic) {
@@ -100,22 +81,16 @@ export function falloffValue(mode, k) {
 }
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
-/**
- * Falloff distance in px. Point: the light's radius; spotlight: twice the
- * beam's length (so the pool is still lit); unless the light sets one.
- */
+// Falloff distance in px, unless the light sets one: a point light's radius, twice a spotlight's beam.
 export function falloffDistance(vol, frame, pxPerUnit) {
   if (vol.distance > 0) return vol.distance * pxPerUnit;
   if (frame.lightType !== LIGHT_TYPE.spot) return frame.length;
-  // With the 3D beam: twice the light-to-target distance; else twice the beam's reach on the floor.
+  // Twice the reach keeps the pool lit: the light-to-target distance with a 3D beam, else the beam's reach on the floor.
   return 2 * (frame.beam ? frame.beam.dist : frame.length);
 }
 
-/**
- * A spotlight's 3D cone, from Penumbra's spot geometry (the spot type's state):
- * height above the floor (px), unit axis (light → target, z down negative),
- * inner / outer half-angles (rad), dropoff. Null if anything is missing.
- */
+// A spotlight's 3D cone: h in px above the floor, unit axis light → target (z down negative), inner / outer
+// half-angles in radians, dropoff. Null if anything is missing.
 export function normalizeBeam(b) {
   if (!b) return null;
   const h = Number(b.h), axis = b.axis;
@@ -132,14 +107,8 @@ export function normalizeBeam(b) {
   };
 }
 
-/**
- * Where the vertical line above floor point q (in units of the light's
- * height, relative to the point below the light) runs inside a cone of
- * half-angle acos(c) around `axis` (light at height 1): [t0, t1] with t the
- * height relative to the light (-1 = floor, 0 = the light), or null.
- * Exact: the cone is a quadric, the line meets it in at most two points; the
- * forward half-space (in front of the light) picks the nappe.
- */
+// Where the vertical line above floor point q runs inside a cone of half-angle acos(c) round `axis`: [t0, t1] or null.
+// Units of the light's height: q from the point below the light; t = -1 is the floor, 0 the light.
 export function coneSpan(qx, qy, axis, c) {
   const az = Math.min(axis[2], -1e-4);
   const p = qx * axis[0] + qy * axis[1];
@@ -169,17 +138,8 @@ export function coneSpan(qx, qy, axis, c) {
   return t1 > t0 ? [t0, t1] : null;
 }
 
-/**
- * How brightly the air above floor point (dx, dy) px (relative to the point
- * below the light) glows, looking straight down: the light scattered along
- * the part of the vertical column inside the cone. Same sum as the shader:
- * n samples spread over exactly that part (no gaps between samples), closer
- * together towards the light, each
- * full inside the inner cone, fading across the penumbra, times cos^dropoff,
- * the falloff (by 3D distance from the light) and 1 / distance (the same
- * beam is a smaller target further away: brightest at the source). `blur`
- * (px) caps 1 / distance near the light. 0–1 after a soft saturation.
- */
+// How brightly the air above floor point (dx, dy) glows seen from above, 0–1. Mirrors the shader's sum: n samples
+// over the column inside the cone, × cos^dropoff, the falloff and 1 / distance; `blur` (px) caps 1 / distance.
 export function beamColumn(beam, dx, dy, falloff = () => 1, { blur = 0, n = 8 } = {}) {
   const H = beam.h;
   const qx = dx / H, qy = dy / H;
@@ -203,21 +163,18 @@ export function beamColumn(beam, dx, dy, falloff = () => 1, { blur = 0, n = 8 } 
   return 1 - Math.exp(-BEAM_GAIN * acc / beamNorm(beam));
 }
 
-/** Column sums are divided by this (about the cone's width as an angle), so beams of any angle look alike. */
+// Column sums are divided by this (about the cone's width as an angle), so beams of any angle look alike.
 export const beamNorm = beam => 2 * Math.tan(beam.outer);
-/** Soft saturation strength of the beam column. */
+// Soft saturation strength of the beam column.
 export const BEAM_GAIN = 2;
 
-/**
- * Unit vector the light travels along for a directional light's Rotation
- * (Penumbra's convention: 0 = travelling south, clockwise on screen).
- */
+// Unit vector a directional light travels along: Rotation 0 travels south, clockwise on screen.
 export function travelDirection(rotationDeg) {
   const t = ((Number(rotationDeg) || 0) + 90) * Math.PI / 180;
   return [Math.cos(t), Math.sin(t)];
 }
 
-/** Bounding box [x, y, w, h] of points, padded. */
+// Bounding box [x, y, w, h] of points, padded.
 export function bbox(points, pad = 0) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const [x, y] of points) {
@@ -228,20 +185,8 @@ export function bbox(points, pad = 0) {
   return [x0 - pad, y0 - pad, x1 - x0 + 2 * pad, y1 - y0 + 2 * pad];
 }
 
-/**
- * Everything the renderer needs for one light, or null (nothing to draw).
- * @param {"point"|"spot"|"directional"} lightType
- * @param {object} d
- *   x, y        light position (px)
- *   radius      point: light radius (px)
- *   shape       the light source's lit polygon (flat points)
- *   target      spot: {x, y}
- *   beam        spot: Penumbra's 3D cone {h, axis, inner, outer, dropoff, dist} (optional)
- *   rotation    directional: degrees
- *   sceneRect   directional: [x, y, w, h]
- * @returns {{lightType, origin, axis, length, spread, rect, mask}|null}
- *   mask: flat points of the clip polygon; rect: the quad to draw [x, y, w, h].
- */
+// Returns { lightType, origin, axis, length, spread, rect, mask } or null: mask is the flat clip polygon, rect the
+// quad to draw [x, y, w, h]. Positions and radius are px; rotation is degrees.
 export function volumeFrame(lightType, d) {
   const shape = pairs(d.shape);
   if (shape.length < 3) return null;
@@ -261,7 +206,7 @@ export function volumeFrame(lightType, d) {
 
   if (lightType === "spot" && d.target) {
     const dx = d.target.x - d.x, dy = d.target.y - d.y, dist = Math.hypot(dx, dy);
-    // Pointing straight down: seen from above it's a round pool around the light.
+    // A spotlight pointing straight down reads from above as a round pool around the light.
     if (dist > 1) {
       const axis = [dx / dist, dy / dist];
       const hull = convexHull([[d.x, d.y], ...shape]);
@@ -296,25 +241,21 @@ export function volumeFrame(lightType, d) {
   };
 }
 
-/** Two rects [x, y, w, h] intersected, or null. */
+// Two rects [x, y, w, h] intersected, or null.
 export function intersectRect(a, b) {
   const x0 = Math.max(a[0], b[0]), y0 = Math.max(a[1], b[1]);
   const x1 = Math.min(a[0] + a[2], b[0] + b[2]), y1 = Math.min(a[1] + a[3], b[1] + b[3]);
   return x1 > x0 && y1 > y0 ? [x0, y0, x1 - x0, y1 - y0] : null;
 }
 
-/** Overall brightness for the scene's darkness: full at night, `daylight` (0–1) at noon. */
+// Overall brightness for the scene's darkness: full at night, `daylight` (0–1) at noon.
 export function sceneAlpha(darkness, daylight) {
   const dk = clamp(Number(darkness) || 0, 0, 1);
   return clamp(Number(daylight) || 0, 0, 1) + (1 - clamp(Number(daylight) || 0, 0, 1)) * dk;
 }
 
-/**
- * Directional rays fanning `fanDeg` degrees across the scene: they spread
- * from an apex far upstream on the line through the light's arrow (frame.icon,
- * or the scene centre), at the distance where the scene's diagonal spans that
- * angle. Returns { dist, apex } (dist 0 = parallel rays).
- */
+// Directional rays fan from an apex far upstream on the line through the light's arrow (or the scene centre), where
+// the scene's diagonal spans `fanDeg`. dist 0 means parallel rays.
 export function fanApex(frame, fanDeg) {
   if (frame?.lightType !== LIGHT_TYPE.directional || !(fanDeg > 0)) return { dist: 0, apex: [0, 0] };
   const [cx, cy] = frame.icon ?? frame.origin;
@@ -323,37 +264,23 @@ export function fanApex(frame, fanDeg) {
   return { dist, apex: [cx - frame.axis[0] * dist, cy - frame.axis[1] * dist] };
 }
 
-/**
- * How many beam samples a spotlight gets: from how long its beam looks on
- * screen (light-to-target distance in screen px, after zoom and the render
- * resolution), 3 to `max`. `current` adds hysteresis: the count only changes
- * when the new value is clearly different, so zooming doesn't make it flicker.
- */
+// A spotlight's beam samples, 3 to `max`, from the beam's length in screen px. `current` adds hysteresis, so
+// zooming leaves the count steady.
 export function beamSamples(screenLength, max, current = null) {
   const raw = Math.min(max, Math.max(3, screenLength / 40));
   if (current !== null && Math.abs(raw - current) < 0.75) return Math.min(current, max);
   return Math.min(max, Math.max(3, Math.round(raw)));
 }
 
-/**
- * Do motes need their neighbouring cells checked? Specks sit 0.25–0.75 into
- * their cell, wobbling ±0.12: at least 0.13 of a cell from its edge. Bigger
- * specks than that can spill over.
- */
+// Specks sit 0.25–0.75 into their cell and wobble ±0.12, so only specks wider than 0.13 of a cell reach a neighbour.
 export function motesWide(grid, density, scale) {
   const cell = grid / (1 + 4 * density);
   const maxRadius = Math.max(grid * 0.035 * scale * 1.6, 1.5);
   return maxRadius > 0.13 * cell;
 }
 
-/**
- * The walls a spotlight's beam is stopped by (0.50.13), for the shader (effects/volumes/shader.js MAX_WALLS): those crossing
- * the beam's rect, nearest the lamp first, at most `max`. `walls`: { ax, ay, bx, by, bottom, top } (px; elevations
- * in scene units, ±Infinity for none). `lamp`: { x, y, z } (z its elevation), `height`: the lamp above the floor
- * (scene units). Returns { seg: [ax, ay, bx, by] relative to the lamp ×n, z: [bottom, top] in the beam's height
- * units (0 the lamp, −1 the floor; ±1e4 for none) ×n, count }. A wall entirely above the lamp is left out (light
- * goes down), as is one entirely below the floor.
- */
+// The walls crossing a spotlight's beam, nearest the lamp first, at most `max` (the shader's MAX_WALLS). Returns seg
+// relative to the lamp and z in beam height units (0 the lamp, −1 the floor, ±1e4 for none).
 export function beamWalls(walls, lamp, height, rect, max = 16, hull = null) {
   const poly = hull?.length >= 6 ? pairs(hull) : null;
   const H = Math.max(1e-6, Number(height) || 0);
@@ -365,15 +292,14 @@ export function beamWalls(walls, lamp, height, rect, max = 16, hull = null) {
     if (bottom >= lamp.z) continue;
     if (top <= lamp.z - H) continue;
     if (Math.max(w.ax, w.bx) < rx || Math.min(w.ax, w.bx) > rx + rw || Math.max(w.ay, w.by) < ry || Math.min(w.ay, w.by) > ry + rh) continue;
-    // 0.50.15: only walls that cross the beam itself (its hull); the rect round it also took in walls well off
-    // to the side, and with doors nearby (a revolving door is many edges) those filled the slots first.
+    // Only walls crossing the beam's hull take a slot; walls beside it would fill the slots first.
     if (poly && !segmentMeetsConvex(w.ax, w.ay, w.bx, w.by, poly)) continue;
     const dist = segDistance(lamp.x, lamp.y, w.ax, w.ay, w.bx, w.by);
     const zb = Number.isFinite(bottom) ? Math.max(-1e4, (bottom - lamp.z) / H) : -1e4;
     const zt = Number.isFinite(top) ? Math.min(1e4, (top - lamp.z) / H) : 1e4;
     out.push({ dist, id: w.id ?? null, s: [w.ax - lamp.x, w.ay - lamp.y, w.bx - lamp.x, w.by - lamp.y], z: [zb, zt] });
   }
-  // The same edge twice (a wall and an edge on top of it): once.
+  // A wall and an edge on top of it count once.
   const seen = new Set();
   for (let i = out.length - 1; i >= 0; i--) {
     const k = out[i].s.map(v => Math.round(v)).join(",") + "|" + out[i].z.join(",");
@@ -386,7 +312,7 @@ export function beamWalls(walls, lamp, height, rect, max = 16, hull = null) {
   return { seg, z, count: n, ids: out.slice(0, n).map(o => o.id) };
 }
 
-/** Does segment a–b touch a convex polygon ([[x, y], …], either winding)? */
+// Does segment a–b touch a convex polygon ([[x, y], …], either winding)?
 export function segmentMeetsConvex(ax, ay, bx, by, poly) {
   const n = poly.length;
   if (n < 3) return true;
@@ -412,7 +338,7 @@ export function segmentMeetsConvex(ax, ay, bx, by, poly) {
   return false;
 }
 
-/** How much of a spotlight's beam is at (x, y) at a height (scene units), 0–1: 0 outside its cone, 1 inside its inner cone. */
+// How much of a spotlight's beam is at (x, y) at a height (scene units): 0 outside its cone, 1 inside its inner cone.
 function beamAt({ beam, origin, floorZ = 0 }, x, y, height, pxPerUnit) {
   const cosInner = Math.cos(beam.inner), cosOuter = Math.cos(beam.outer);
   const z = (height - floorZ) * pxPerUnit - beam.h;   // below the lamp: negative
@@ -423,10 +349,8 @@ function beamAt({ beam, origin, floorZ = 0 }, x, y, height, pxPerUnit) {
 
 const BEAM_STEPS = 8;
 
-/**
- * How much of a token's height is inside a spotlight's beam, 0–1, at its centre from `bottom` to `top`. `entry` holds
- * the beam (`volumeFrame`'s), its `origin` in px and the pool's `floorZ`; an entry with no beam covers it all.
- */
+// How much of a token's height, `bottom` to `top` at its centre, is inside a spotlight's beam, 0–1. An entry with no
+// beam covers it all.
 export function beamCoverage(entry, x, y, bottom, top, pxPerUnit) {
   if (!entry.beam) return 1;
   let sum = 0;
@@ -434,7 +358,7 @@ export function beamCoverage(entry, x, y, bottom, top, pxPerUnit) {
   return Math.min(1, sum / BEAM_STEPS * 1.5);   // most of a token in the beam: fully in
 }
 
-/** Whether a spotlight's beam passes over a token, between its top and the lamp, 0–1. */
+// Whether a spotlight's beam passes over a token, between its top and the lamp, 0–1.
 export function beamOver(entry, x, y, top, pxPerUnit) {
   if (!entry.beam) return 0;
   const lamp = (entry.floorZ ?? 0) + entry.beam.h / pxPerUnit;
@@ -444,5 +368,5 @@ export function beamOver(entry, x, y, top, pxPerUnit) {
   return most;
 }
 
-/** `v` rounded up to a multiple of `step`, and at least one step. */
+// `v` rounded up to a multiple of `step`, and at least one step.
 export const roundUp = (v, step) => Math.max(step, Math.ceil(v / step) * step);

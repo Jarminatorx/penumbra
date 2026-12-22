@@ -4,10 +4,10 @@ import { aimFor, lampOffset } from "../../animate/motion.js";
 import { BEAM_DEFAULTS, beamConfig, isSource, spotFlags } from "./flags.js";
 import { lightsWhere } from "../scaffold.js";
 
-/** Live positions of targets being dragged (preview clones), by target id. */
+// Dragged targets' preview positions, by target id.
 const livePos = new Map();
 
-/** A dragged target is at `at`; false when it was there already. */
+// False when the target was there already.
 export function moveLive(targetId, at) {
   const was = livePos.get(targetId);
   if (was && was.x === at.x && was.y === at.y && was.elevation === at.elevation) return false;
@@ -15,7 +15,7 @@ export function moveLive(targetId, at) {
   return true;
 }
 
-/** The target is where its document says again; true when a drag had it elsewhere. */
+// True when a drag had the target elsewhere.
 export function dropLive(targetId) {
   return livePos.delete(targetId);
 }
@@ -24,7 +24,7 @@ export function clearLive() {
   livePos.clear();
 }
 
-/** A target's current position: a dragged preview wins over the saved document. */
+// A dragged preview wins over the saved document.
 export function targetPosition(targetId) {
   if (!targetId) return null;
   const live = livePos.get(targetId);
@@ -34,18 +34,13 @@ export function targetPosition(targetId) {
   return { x: doc.x, y: doc.y, elevation: Number(doc.elevation) || 0 };
 }
 
-/*
- * Sweep (a siren): flags.penumbra.spot.sweep = { speed (° per second; negative
- * turns the other way), epoch (Date.now() when it started) }. The beam turns
- * round the light at the target's distance, on every client from the flag and
- * its own clock: no document writes while it turns. Null: still.
- */
+// Every client turns the beam from the flag and its own clock, so a sweep writes no documents; speed is in degrees per second.
 export function sweepAngle(sweep, now = Date.now()) {
   const speed = Number(sweep?.speed) || 0;
   if (!speed) return 0;
   return ((speed * (now - (Number(sweep.epoch) || 0))) / 1000) * Math.PI / 180;
 }
-/** The target point turned round the light by the sweep. */
+// The target point turned round the light by the sweep.
 export function swept(doc, target, sweep) {
   const a = sweepAngle(sweep);
   if (!a) return target;
@@ -53,15 +48,12 @@ export function swept(doc, target, sweep) {
   return { ...target, x: doc.x + dx * c - dy * s, y: doc.y + dx * s + dy * c };
 }
 
-/**
- * Everything a source light needs: its beam config, target position and pool
- * geometry (px). `reason` explains a missing pool.
- */
+// A source's beam config, target position and pool geometry (px); `reason` explains a missing pool.
 export function computeSpot(doc) {
   const cfg = beamConfig(doc);
   const at = targetPosition(cfg.targetId);
   if (!at) return { cfg, target: null, geom: null, reason: "noTarget" };
-  // Motions (motion.js): the lamp swings (pendulum), the aim turns (scan) and wanders (search).
+  // The lamp swings (pendulum); the aim turns (scan) and wanders (search).
   const off = lampOffset(doc);
   const lamp = { x: doc.x + off.x, y: doc.y + off.y };
   const turned = cfg.sweep ? swept(lamp, at, cfg.sweep) : at;
@@ -77,7 +69,7 @@ export function computeSpot(doc) {
   return { cfg, target, lamp, geom, reason: geom ? null : "below" };
 }
 
-/** Source placeables (saved and dragged previews) that point at a target. */
+// Saved and dragged source placeables that point at a target.
 export function sourcesFor(targetId) {
   return lightsWhere(doc => isSource(doc) && spotFlags(doc).targetId === targetId);
 }

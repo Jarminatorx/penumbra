@@ -11,24 +11,14 @@ import { softSpec } from "./spec.js";
 import { KEY, lightState, perf, recordShape } from "./state.js";
 import { later } from "../../host/frame/schedule.js";
 
-/*
- * A directional light's low-wall shadows and tokens' eyes (0.52.7). Foundry asks "is this point lit?" for points on
- * a token, with an elevation; the token whose footprint holds the point at that elevation gives its eye (Wall
- * Profile's eye, else its height, as Follow reads it): hidden only while its eyes are under the shadow's top.
- * No such token: the elevation as given. api.softShadows.lowWallLog(true) logs each test that lands in one.
- */
+// api.softShadows.lowWallLog(true) logs each lit test that lands in a low-wall shadow.
 let logging = false;
 export function logLowWallTests(on) { logging = on !== false; return logging; }
 
-// Foundry calls a shape's contains(x, y) with no elevation: the wrap of testInsideLight holds the one it was asked
-// about here for the length of that call, and puts back what was there.
+// Foundry calls a shape's contains(x, y) with no elevation; the testInsideLight wrap holds the asked one here for that call.
 let askedElevation = null;
-/**
- * The eye of the token Foundry is testing a point of (Foundry v14 tests a token at its elevation + half its
- * own height, e.g. 2.5 ft for a 1x1 token on a 5 ft grid, never at its feet): the token whose footprint holds the point
- * and whose height span holds the elevation; its eye is its elevation + its height (Wall Profile's, else its size).
- * None: the elevation as given.
- */
+// The eye of the token whose footprint and height span hold the tested point; with no such token, the elevation as given.
+// Foundry tests a token at its elevation plus half its height; the eye is the token's elevation plus its full height.
 export function eyeAt(x, y, elevation) {
   if (!Number.isFinite(elevation)) return undefined;
   const dist = Number(canvas?.dimensions?.distance) || 5;
@@ -53,14 +43,11 @@ export function lowWallHides(test, x, y, passed) {
   return hidden;
 }
 
-/** Under this share of its bulb a point is in a light's shadow for the rules. */
+// Below this share of its bulb in view, a point counts as shadowed for the rules.
 const SHADOW_SHARE = 0.02;
 
-/**
- * How lit a point is for a light: `(x, y[, z]) → 0 to 1`, the share of its bulb the point sees, from the parts its
- * mask is drawn from (core/soft-shadows/geometry.js litShare). z is an elevation; without it the point is on the light's
- * floor. Null for a light with no mask.
- */
+// The share of its bulb a point sees, 0 to 1, from the parts the mask is drawn from; null for a light with no mask.
+// z is an elevation in scene units; without it the point sits on the light's floor.
 export function litTest(src) {
   const st = src?.[KEY];
   if (!st?.on || !st.maskParts) return null;
@@ -68,22 +55,16 @@ export function litTest(src) {
   return (x, y, z) => litShare(parts, x, y, Number.isFinite(z) ? z * k : undefined);
 }
 
-/**
- * A light's short-wall shadow test (x, y[, z]) → in shadow, or null while its mask has no wall with a top or a raised
- * bottom. Without z: on the floor.
- */
+// Null while the mask has no wall with a top or a raised bottom; without z the point is on the floor.
 export function lowShadowTest(src) {
   const lit = src?.[KEY]?.heights?.finite > 0 ? litTest(src) : null;
   return lit ? (x, y, z) => !(lit(x, y, z) > SHADOW_SHARE) : null;
 }
 
-/**
- * Detection ("is this point lit?") uses the bulb's reach, not the full
- * circle: a token in a penumbra is revealed, a token in an umbra is not.
- */
+// Detection uses the bulb's reach: a token in a penumbra is revealed, a token in an umbra stays hidden.
 export function patchDetection(host) {
   const withDetectShapes = function (wrapped, ...args) {
-    // The elevation Foundry tests at (a point's own, or the next argument: a number or { elevation }).
+    // The elevation arrives on the point, or as the next argument: a number or { elevation }.
     const p = args[0], o = args[1];
     const outer = askedElevation;
     askedElevation = Number.isFinite(p?.elevation) ? p.elevation : Number.isFinite(o) ? o : Number.isFinite(o?.elevation) ? o.elevation : null;
@@ -103,12 +84,8 @@ export function patchDetection(host) {
   host.wrap("foundry.canvas.groups.EffectsCanvasGroup.prototype.testInsideLight", withDetectShapes, "tokens anywhere in a soft light's radius count as lit");
 }
 
-/**
- * A copy of a detection shape that leaves out the light's short-wall shadows (0.52.4, 0.53.3: a token in one stays
- * hidden; tokens whose eyes clear it are lit). The test is read at each call, so a mask redrawn later is followed.
- * Its contains takes the elevation tested as a third argument; Foundry's own calls give none and read the wrap's.
- * A copy, because detectShapeFor keeps its shape between builds and a wrap on that one would stack.
- */
+// A detection shape that leaves out the light's low-wall shadows; contains takes the tested elevation as a third argument.
+// A copy: detectShapeFor keeps its shape between builds, and a wrap on that one would stack.
 function ruledShape(source, hard, shape) {
   const ruled = shapeLike(hard, shape.points);
   const base = ruled.contains.bind(ruled);
@@ -116,12 +93,7 @@ function ruledShape(source, hard, shape) {
   return ruled;
 }
 
-/**
- * After the light's hard shape exists (Foundry's sweep, and for Spot /
- * Directional their own pool clip or parallel shape): keep it for its walls,
- * give the light its wide "lit" shape (drawn and seen everywhere in range; the
- * mask does the shadowing) and its detection shape.
- */
+// The hard shape is kept for its walls; source.shape becomes the wide lit shape and the mask does the shadowing.
 export function finishShapes(source, soft) {
   const st = lightState(source);
   st.hardShape = null;
@@ -137,7 +109,7 @@ export function finishShapes(source, soft) {
       const spec = st.spec = softSpec(source);
       let detect = hard, mode = "hard";
       if (spec.detect !== "hard") ({ shape: detect, mode } = detectShapeFor(source, hard, spec));
-      // A directional light's reach (0.50.38): its lit area from the edges of its disc too.
+      // A directional light's reach covers its lit area from the edges of its disc too.
       else if (light.reach?.length >= 6) { detect = shapeLike(hard, light.reach); mode = "reach (parallel)"; }
       let lit = spec.lit;
       if (!lit) {
@@ -172,13 +144,7 @@ export function finishShapes(source, soft) {
 
 const SHAPE_SAMPLES = 8;
 
-/*
- * The detection shape costs SHAPE_SAMPLES + 1 of Foundry's sweeps (a
- * spotlight's re-aim or a moving door re-initializes its light every frame).
- * So: the same hard shape and bulb as last time, the same detection shape;
- * a new one at most every DETECT_MIN_MS, the last state always computed
- * shortly after (trailing), so tokens' visibility catches up.
- */
+// A detection shape costs SHAPE_SAMPLES + 1 Foundry sweeps, so one is built at most every DETECT_MIN_MS, the last one trailing.
 const DETECT_MIN_MS = 100;
 function hardKey(hard, spec) {
   const P = hard.points ?? [];
@@ -213,14 +179,8 @@ function detectShapeFor(source, hard, spec) {
   return out;
 }
 
-/**
- * The area where some part of the bulb is visible: the union of Foundry's own
- * sweeps from the light's centre and from SHAPE_SAMPLES points on the bulb's
- * rim (pulled in so none is behind a wall), clipped to the light's circle.
- * Sampling only misses slivers at the outer edge of a penumbra, where the
- * light is close to zero anyway. Returns a polygon of the hard shape's class
- * (same origin, config and edges).
- */
+// The area where some part of the bulb shows: Foundry's sweeps from the centre and SHAPE_SAMPLES rim points, united.
+// Sampling the rim misses only slivers at a penumbra's outer edge, where the light is near zero.
 function litShape(source, hard, spec) {
   const x = source.data.x, y = source.data.y, r = sourceRadius(source);
   const bulb = spec.bulb;
@@ -230,10 +190,7 @@ function litShape(source, hard, spec) {
   if (typeof Backend?.create !== "function" || typeof source._getPolygonConfiguration !== "function") {
     return { shape: hard, mode: "hard (no polygon backend)" };
   }
-  // Each rim point sits on its own ray from the centre, pulled in to 0.9 of
-  // the distance to the hard polygon's edge along that ray: never behind a
-  // wall, but a wall close on one side doesn't shrink the rim on the others.
-  // (The hard polygon is star-shaped around the centre.)
+  // Each rim point sits at 0.9 of the distance to the hard polygon's edge along its own ray, so none lies behind a wall.
   const reach = theta => {
     const dx = Math.cos(theta), dy = Math.sin(theta), P = hard.points;
     let tMin = Infinity;
@@ -256,7 +213,7 @@ function litShape(source, hard, spec) {
     if (!(rim > 0.5)) continue;
     const o = { x: x + rim * Math.cos(t), y: y + rim * Math.sin(t) };
     const poly = Backend.create(o, { ...cfg });
-    // What Foundry actually swept from: its origin, size and wall count (diagnose).
+    // What Foundry swept from, for diagnose.
     sweeps.push({
       asked: [Math.round(o.x), Math.round(o.y)], rim: Math.round(rim),
       origin: poly?.origin ? [Math.round(poly.origin.x), Math.round(poly.origin.y)] : null,
@@ -273,14 +230,13 @@ function litShape(source, hard, spec) {
   const c = new Clipper.Clipper();
   c.AddPaths(paths, Clipper.PolyType.ptSubject, true);
   c.Execute(Clipper.ClipType.ctUnion, union, NZ, NZ);
-  // Clip to the light's circle (sweeps from rim points reach past it).
+  // Sweeps from rim points reach past the light's circle.
   const clipped = new Clipper.Paths();
   const c2 = new Clipper.Clipper();
   c2.AddPaths(union, Clipper.PolyType.ptSubject, true);
   c2.AddPath(path(circle(x, y, r)), Clipper.PolyType.ptClip, true);
   c2.Execute(Clipper.ClipType.ctIntersection, clipped, NZ, NZ);
-  // The outer ring (largest area). Holes, if any, are dropped: they're umbra,
-  // which the mask keeps dark anyway.
+  // Holes are umbra, which the mask keeps dark, so only the largest ring is kept.
   let best = null, bestArea = 0;
   for (const path of clipped) {
     const a = Math.abs(Clipper.Clipper.Area(path));

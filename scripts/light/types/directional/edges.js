@@ -1,49 +1,35 @@
 import { lightEdgeBounds } from "../../../host/walls/heights.js";
 import { occluders } from "../../../host/walls/occluders.js";
 
-/**
- * Convert the edges that should shade a directional light into segments for
- * parallelLitPolygon. Prefers the edge set Foundry's own sweep chose for this
- * source (so door states, one-way edges, darkness sources and any module that
- * mutates canvas.edges — Slow Doors included — are already accounted for),
- * falling back to reading the source level's edges directly.
- *
- * @returns {{segments: object[], from: "sweep"|"canvas"}} host/walls/occluders.js segments, at full height.
- */
+// The edges that shade a directional light, as segments for parallelLitPolygon.
+// Foundry's sweep set already accounts for door states, one-way edges and modules that change canvas.edges.
 export function collectSegments(shape, angleDeg, levelEdges = canvas.edges, { heightEdges = false, floor = 0 } = {}) {
-  // Light-only edges with their own heights aren't full-height walls: Soft Shadows' mask draws their finite
-  // shadows. Without soft shadows (heightEdges), those standing on the floor count as walls (a moving door's
-  // panels: else it cast nothing until its own wall came back); raised ones and glass still pass.
+  // Soft Shadows' mask draws light-only edges' finite shadows; without it, those standing on the floor count as walls.
   const rules = { heights: false, floor, lightEdges: heightEdges ? "standing" : "none" };
   const pick = (edges, more) => ({ segments: occluders(edges, { ...rules, ...more }) });
 
   const sweepEdges = shape?.edges;
-  // Light-only edges are never in the sweep (their maker keeps them out): added from the level when wanted.
+  // Light-only edges never enter the sweep, so they come from the level.
   const extra = [];
   if (heightEdges && levelEdges?.values) for (const e of levelEdges.values()) if (lightEdgeBounds(e) && !sweepEdges?.has?.(e)) extra.push(e);
-  // In v14 each Level has its own edges; canvas.edges is only the viewed level's.
+  // In v14 each Level has its own edges; canvas.edges holds the viewed level's.
   const canvasEdges = () => (levelEdges?.values ? [...levelEdges.values()] : []);
   if (sweepEdges && typeof sweepEdges[Symbol.iterator] === "function") {
     const chosen = [...sweepEdges, ...extra].map(item => (Array.isArray(item) ? item[1] : item));
     const r = pick(chosen, { chosenBy: "sweep" });
-    // An empty sweep set while the canvas has blocking edges means the sweep
-    // didn't keep its edges; use the canvas instead.
+    // An empty sweep set beside blocking canvas edges means the sweep lost its edges, so the canvas supplies them.
     if (r.segments.length || !pick(canvasEdges()).segments.length) return { ...r, from: "sweep" };
   }
-  // One-way edges: those the light shines through are left out (same test as the sweep).
+  // One-way edges the light shines through are left out, as in the sweep.
   return { ...pick(canvasEdges(), { oneWay: { toward: angleDeg } }), from: "canvas" };
 }
 
-/** Debug only: how many of the level's edges would shade a directional light at this angle. */
+// Debug only.
 export function collectSegmentsFromCanvasCount(angleDeg, levelEdges) {
   return collectSegments(null, angleDeg, levelEdges).segments.length;
 }
 
-/**
- * One-line summary of the edges behind a shape, for the debug log. "synthetic"
- * edges have no WallDocument behind them (e.g. Slow Doors' animated door edges);
- * their ids are listed so they can be matched against Slow Doors' own log.
- */
+// A debug summary. Synthetic edges have no WallDocument (Slow Doors' moving door edges); their ids match Slow Doors' own log.
 export function describeEdges(segments) {
   const used = segments.map(s => s.edge);
   const synthetic = used.filter(e => !e?.object?.document);

@@ -1,18 +1,14 @@
 import { convexHull, segDistance } from "../polygon.js";
 import { FINITE_STEPS } from "./geometry.js";
 
-/** Elevations at or above this (px) mean "none" (no wall top, light height unknown) on the GPU. */
+// Elevations at or above this (px) mean "none" on the GPU: no wall top, or light height unknown.
 const NO_TOP = "1.0e29";
 const NO_TOP_JS = 1e30;
 
-/** Most faces a light can sit inside (nested rooms) that are kept unfilled. */
+// Most faces a light can sit inside (nested rooms) that are kept unfilled.
 export const MAX_CONTAINING = 16;
 
-/**
- * Vertex data for the two passes, shared by every light on a level.
- * @param {ReturnType<typeof buildWallGraph>} graph
- * @param {(flat:number[]) => number[]} triangulate  e.g. PIXI.utils.earcut
- */
+// Vertex data for the two passes, shared by every light on a level. triangulate: e.g. PIXI.utils.earcut.
 export function buildBuffers(graph, triangulate) {
   const n = graph.edges.length;
   const V = 6;   // vertices per wall: the light's centre + 5 on the far circle (see WEDGE_VERT)
@@ -48,15 +44,8 @@ export function buildBuffers(graph, triangulate) {
   };
 }
 
-/**
- * Coverage polygon of one wall for a light far away (directional): every
- * point where the wall can hide part of the bulb lies behind it, on a ray
- * from a point of the wall pointing away from some bulb point. Those rays
- * leave each end within asin(R / distance) of the direction from the light's
- * centre; the hull of both ends and both extreme rays from each end (out to
- * `far` px) holds them all, whatever the wall's orientation.
- * @returns {number[][]} up to 6 [x, y] corners, convex.
- */
+// One wall's coverage polygon for a far light: shadow rays leave each end within asin(R / distance) of the direction
+// from the light's centre, so the hull of both ends and both extreme rays from each (out to `far` px) holds them all.
 function wallHull(light, ax, ay, bx, by, far) {
   const pd = light.dir;
   const dist = pd ? pd[2] : segDistance(light.x, light.y, ax, ay, bx, by);
@@ -70,13 +59,8 @@ function wallHull(light, ax, ay, bx, by, far) {
   return convexHull(pts);
 }
 
-/**
- * Wedge buffers for a far light (WEDGE_VERT_HULL): the same per-wall data as
- * buildBuffers, plus aPos, each wall's coverage polygon as a fan of 4
- * triangles over 6 corners (repeated corners make empty triangles).
- * @param {{x:number, y:number, r:number}} light  far light: centre and bulb radius (px)
- * @param {number[]} rect  the mask's world rect [x, y, w, h]
- */
+// Wedge buffers for a far light: buildBuffers' per-wall data plus aPos, each wall's coverage polygon as a fan of 4
+// triangles over 6 corners (repeated corners make empty triangles).
 export function buildHullBuffers(graph, light, rect) {
   const base = buildBuffers(graph, () => []).wedge;
   const n = graph.edges.length, V = 6;
@@ -104,16 +88,8 @@ float segDist(vec2 p, vec2 a, vec2 b) {
 }
 `;
 
-/**
- * Wedge pass vertex shader, in two flavours:
- * - fan (point lights): one fan per wall from the light's centre, wide enough
- *   to cover every point where the wall can hide part of the disc;
- * - hull (lights far away, e.g. directional): each wall's coverage polygon is
- *   computed on the CPU (buildHullBuffers) and passed in aPos; a fan from a
- *   light a million px away would cover the whole mask for every wall.
- * projectionMatrix maps mask texels to clip space (PIXI's render-texture one:
- * texel row 0 at clip y = −1, so gl_FragCoord.y counts texels from the rect's top).
- */
+// Point lights draw one fan per wall from the light's centre; far lights take CPU hulls in aPos, since a fan from a
+// million px away covers the whole mask. PIXI puts texel row 0 at clip y = −1, so gl_FragCoord.y counts from the rect's top.
 function wedgeVert(hull) {
   return `#version 300 es
 precision highp float;
@@ -178,7 +154,6 @@ ${hull ? `  vec2 p = aPos;` : `  // Coverage: a fan from the light's centre over
 }
 
 export const WEDGE_VERT = wedgeVert(false);
-/** Wedge pass for far lights: coverage polygons from buildHullBuffers (aPos). */
 export const WEDGE_VERT_HULL = wedgeVert(true);
 
 export const WEDGE_FRAG = `#version 300 es
@@ -342,12 +317,8 @@ void main() {
 }
 `;
 
-/**
- * Fill passes.
- * - uOnly < 0: closed faces the light is outside of (all but uSkip) → dark.
- * - uOnly ≥ 0: only that face, drawn with an erase blend over a mask cleared
- *   to dark: the light's own closed room is the only place it can reach.
- */
+// uOnly < 0 darkens every closed face but uSkip. uOnly ≥ 0 erases that one face from a mask cleared to dark: the
+// light reaches only its own closed room.
 export const FILL_VERT = `
 precision highp float;
 attribute vec2 aPos;
@@ -375,18 +346,15 @@ void main() { gl_FragColor = vec4(1.0, 0.0, 1.0, 1.0); }
 
 const MIX = /mix\(\s*computedBackgroundColor\s*,\s*finalColor\s*,\s*depth\s*\)/;
 
-/**
- * How every reader decodes a mask texel: red is shadow, green past one half is a Limited wall's shadow, blue is a
- * closed room the light is outside of (no light at all, whatever the shadow darkness).
- */
+// A mask texel: red is shadow, green past one half is a Limited wall's shadow, blue is a closed room the light is
+// outside of (no light at all, whatever the shadow darkness).
 export const MASK_DECODE_GLSL = `
 float penumbraMaskLit(vec4 m) { return (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0)); }
 // The share of the light a texel lets through: a light of shadow darkness d lets (1 - d) of itself through its shadows.
 float penumbraMaskShare(vec4 m, float d) { return mix(1.0, penumbraMaskLit(m), d) * (1.0 - m.b); }
 `;
 
-// PENUMBRA_SOFT / penumbraLit: for a gobo (light/gobo/shader.js), which only colours the lit part (not what a
-// shadow lets through).
+// PENUMBRA_SOFT / penumbraLit serve a gobo (light/gobo/shader.js), which colours only the lit part.
 const maskGlsl = tex => `
 #define PENUMBRA_SOFT 1
 uniform sampler2D penumbraMask;
@@ -407,9 +375,8 @@ float penumbraVisibility(vec2 uv) {
 }
 `;
 
-// Lights adding up (0.49): Foundry's illumination ends with mix(darkness, light, depth) and keeps the brightest
-// light at each point. Drawn as a light's companion (host/render/companion.js makeCompanion: penumbraAdd = how much lights add
-// up), the light gives only its own part above the darkness, as a share of the room left above it, × that.
+// Foundry's illumination ends with mix(darkness, light, depth) and keeps the brightest light at each point. A
+// companion (penumbraAdd) gives only its own part above the darkness, as a share of the room left above it.
 const MIX_GLSL = `
 uniform float penumbraAdd;   // 0: as core; > 0: drawn as the light's companion, its share × this
 uniform float penumbraLevelCut; // 0.50: the light's part above the darkness × (1 − this) (Brightness on its curve; 0 = core)
@@ -422,16 +389,13 @@ vec3 penumbraMix(vec3 bg, vec3 c, float d) {
 }
 `;
 
-/**
- * Multiplies a light's output by the mask (host/render/shader-patch.js applies it). vUvs spans the source's bounding
- * square (Foundry convention), which is exactly the mask's rect.
- */
+// Multiplies a light's output by the mask (host/render/shader-patch.js applies it). vUvs spans the source's bounding
+// square (Foundry convention), which is exactly the mask's rect.
 export const MASK_PATCH = {
   id: "mask",
   declare: ({ tex, body }) => `${maskGlsl(tex)}\nuniform float penumbraTintCut;${MIX.test(body) ? MIX_GLSL : ""}`,
   rewrite: body => body.replace(new RegExp(MIX, "g"), "penumbraMix(computedBackgroundColor, finalColor, depth)"),
-  // penumbraTintCut (0.50): the coloration layer's tint × (1 − this): the light's level on the Brightness curve
-  // (0 = core: a shader built without it, unset, is left as it was).
-  // 0.50.32: drawn into the overexposure's sum, its alpha carries the same (the sum keeps the brightest there).
+  // penumbraTintCut scales the coloration layer's tint by (1 − cut); 0 leaves core's. The alpha carries the same cut
+  // into the overexposure's sum.
   leave: ({ out, body }) => `  ${out}.rgb *= 1.0 - penumbraTintCut;\n  ${out} *= penumbraVisibility(vUvs);${MIX.test(body) ? `\n  if (penumbraExpo > 0.0) ${out}.a = ${out}.r;` : ""}`
 };

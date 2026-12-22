@@ -4,13 +4,8 @@ import { createSpotlight } from "./create.js";
 import { L } from "./setup.js";
 import { beamPoints } from "./marker.js";
 
-/*
- * After the Add spotlight tool: press on the canvas where the light goes,
- * drag to where it points, release (target there). A click without a drag
- * aims it four squares east. Escape or right click cancels. Pointer events
- * are caught (capture phase, on window) before the canvas sees them, so core
- * doesn't start its own light drag.
- */
+// Press where the light goes, drag to where it points, release; a click aims four squares east; Escape or right click cancels.
+// Pointer events are caught in the capture phase on window, before the canvas, so core starts no light drag of its own.
 const placing = { armed: false, start: null, preview: null, abort: null };
 
 function clientToCanvas(ev) {
@@ -48,7 +43,6 @@ export function endPlacement() {
   Object.assign(placing, { armed: false, start: null, preview: null, abort: null });
 }
 
-/** Arm click-drag-release placement (GM, Lighting layer). */
 export function armPlacement() {
   if (!game.user.isGM || !canvas?.ready) return;
   endPlacement();

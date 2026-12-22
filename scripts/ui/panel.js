@@ -1,8 +1,4 @@
-/**
- * Penumbra's panel kit instance (the panel-kit npm package, shared with Slow
- * Doors). Prefix "pn": every class, stored key and style sheet is
- * Penumbra's own, whatever kit version another module carries.
- */
+// The "pn" prefix keeps every class, stored key and style sheet Penumbra's own, whatever kit version another module carries.
 import { MODULE_ID } from "../core/ids.js";
 import { createKit } from "../../node_modules/panel-kit/kit.js";
 

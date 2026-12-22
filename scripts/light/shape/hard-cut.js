@@ -5,16 +5,13 @@ import { occluders } from "../../host/walls/occluders.js";
 import { describeLight } from "../descriptor.js";
 import { shapeLike } from "./polygon.js";
 
-/**
- * Light-only edges with their own heights (a moving door's panels, the wall over a doorway) that a
- * light without soft shadows should stop at: standing on its floor, in range, blocking light, not glass. A
- * raised one (light passes under) or glass is left out: a hard shape can't show part of a wall.
- */
+// Light-only edges with their own heights (a moving door's panels, the wall over a doorway) that a hard-shadow light stops at.
+// A raised or glass edge is left out: a hard shape can't show part of a wall.
 export function heightBlockers(edges, { floor, x, y, range }) {
   return occluders(edges, { lightEdgesOnly: true, lightEdges: "standing", senses: "any", floor, heights: false, within: { x, y, range } }).map(s => s.edge);
 }
 
-/** The shadow of `edge` seen from the light: a wedge behind it, out past `far`. Null for an edge through the light or edge-on. */
+// The wedge of shadow behind `edge`, out past `far`; null for an edge through the light or edge-on.
 function wedgeBehind(edge, { x, y, far }) {
   const ax = edge.a.x - x, ay = edge.a.y - y, bx = edge.b.x - x, by = edge.b.y - y;
   const la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
@@ -34,17 +31,14 @@ function wedgePaths(edges, light, Clipper) {
   return paths;
 }
 
-/** Of the pieces a cut leaves, the one round the light; the largest when the light stands in none. */
+// The piece round the light; the largest when the light stands in none.
 function pieceRoundLight(rings, { x, y }, Clipper) {
   const at = toPathPoint(x, y);
   const area = ring => Math.abs(Clipper.Clipper.Area(ring));
   return rings.find(ring => Clipper.Clipper.PointInPolygon(at, ring) !== 0) ?? rings.reduce((a, ring) => (area(ring) > area(a) ? ring : a));
 }
 
-/**
- * A light polygon (flat points, star-shaped around the light) less the shadows of `edges` seen from `light`
- * ({ x, y, far }): a wedge behind each, out to `far`. The piece around the light is kept. Unchanged with no edges.
- */
+// A star-shaped light polygon (flat points) less the shadow wedges of `edges`; the piece around the light is kept.
 export function cutPolygon(points, light, edges, Clipper = globalThis.ClipperLib) {
   if (!edges.length || points.length < 6) return points;
   const wedges = wedgePaths(edges, light, Clipper);
@@ -59,10 +53,7 @@ export function cutPolygon(points, light, edges, Clipper = globalThis.ClipperLib
   return fromPath(pieceRoundLight(rings, light, Clipper));
 }
 
-/**
- * Cut a light's hard shape by the door panels it stops at (heightBlockers). Another module keeps those edges out of
- * Foundry's sweep, so a light drawn without a shadow mask would shine through them. Returns how many cut it.
- */
+// Another module keeps these edges out of Foundry's sweep, so an unmasked light would shine through them. Returns how many cut it.
 export function cutHardShape(source) {
   const level = source.level?.edges ?? canvas.edges;
   if (!level?.values) return 0;

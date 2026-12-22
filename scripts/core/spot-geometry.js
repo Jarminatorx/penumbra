@@ -1,38 +1,19 @@
-/**
- * Penumbra – Spot: pure geometry.
- *
- * PURE: no Foundry globals, no DOM, no canvas. Plain numbers in, plain arrays
- * out, so it can be tested in Node (see test/unit/spot-geometry.test.js) and shared later.
- *
- * Coordinates: x, y are canvas pixels (y points down). z is height, also in
- * pixels (the caller converts scene units). The floor is the horizontal plane
- * at the target's height; the light must be above it.
- *
- * Local frame used internally: origin at the point on the floor directly below
- * the light (its "ground point"), light at (0, 0, h).
- */
+// x, y are canvas pixels (y down); z is height in pixels. The local frame has its origin on the floor below the
+// light, with the light at (0, 0, h).
 
 import { circle, pairs } from "./polygon.js";
 
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
-/**
- * The beam's frame.
- * @param {{lx:number, ly:number, lz:number, tx:number, ty:number, tz:number}} p
- * @returns {null | {h:number, axis:number[], u:number[], w:number[], targetDist:number, tilt:number, azimuth:number}}
- *   null when the light is not above the target's floor.
- *   axis: unit vector from the light to the target (local frame).
- *   u, w: unit vectors completing an orthonormal basis with axis.
- *   targetDist: light-to-target distance (px). tilt: radians from straight down.
- *   azimuth: screen angle (radians, 0 = east, π/2 = south) the beam leans towards.
- */
+// The beam's frame, or null when the light is not above the target's floor. axis is the unit vector light → target;
+// tilt is radians from straight down; azimuth is the screen angle the beam leans towards (0 = east, π/2 = south).
 function spotFrame({ lx, ly, lz, tx, ty, tz }) {
   const h = lz - tz;
   if (!(h > 0)) return null;
   const d = [tx - lx, ty - ly, -h];
   const len = Math.hypot(d[0], d[1], d[2]);
   const axis = d.map(v => v / len);
-  // u = axis × up, horizontal and across the beam. Straight down: any horizontal.
+  // u = axis × up, horizontal and across the beam; a beam pointing straight down takes any horizontal.
   let u = [axis[1], -axis[0], 0];
   const ul = Math.hypot(u[0], u[1]);
   u = ul < 1e-9 ? [1, 0, 0] : u.map(v => v / ul);
@@ -45,16 +26,8 @@ function spotFrame({ lx, ly, lz, tx, ty, tz }) {
   };
 }
 
-/**
- * Where a cone of half-angle `half` (radians) around the axis meets the floor,
- * capped to `range` px from the ground point. Convex. Local coordinates.
- *
- * Without the cap this is an exact ellipse while tilt + half < 90°. Beyond that
- * the cone never fully meets the floor (parabola / hyperbola); the cap turns it
- * into a long-throw pool ending at `range`.
- *
- * @returns {number[][]}  [[x, y], ...] positive orientation, or [] if empty.
- */
+// Where a cone of half-angle `half` (radians) meets the floor, in local coordinates, convex, positive orientation.
+// Past tilt + half = 90° the cone never closes on the floor, so `range` caps the pool.
 function footprintLocal(frame, half, range, n = 96) {
   if (!frame || !(half > 0) || !(range > 0)) return [];
   half = Math.min(half, Math.PI / 2 - 1e-6);
@@ -83,7 +56,7 @@ function footprintLocal(frame, half, range, n = 96) {
   return clipConvex(raw, pairs(circle(0, 0, range, n)));
 }
 
-/** Shoelace area (positive = the orientation Foundry uses). */
+// Shoelace area (positive = the orientation Foundry uses).
 export function area(pts) {
   let a = 0;
   for (let i = 0; i < pts.length; i++) {
@@ -93,16 +66,8 @@ export function area(pts) {
   return a / 2;
 }
 
-/**
- * Sutherland–Hodgman: clip any simple polygon `subject` to a CONVEX polygon
- * `clip`. Where the result falls apart into several pieces (a wall shadow cuts
- * the pool in two), the pieces come back joined by zero-width bridges running
- * along the clip boundary: one ring, zero extra area (a "keyhole" ring).
- *
- * @param {number[][]} subject
- * @param {number[][]} clip  convex
- * @returns {number[][]}  positive orientation; [] if empty.
- */
+// Sutherland–Hodgman: clips a simple polygon to a CONVEX one. Split pieces come back as one ring, joined by
+// zero-width bridges along the clip boundary.
 export function clipConvex(subject, clip) {
   if (subject.length < 3 || clip.length < 3) return [];
   const C = area(clip) < 0 ? [...clip].reverse() : clip;
@@ -137,7 +102,7 @@ export function clipConvex(subject, clip) {
   return pts.length >= 3 && Math.abs(area(pts)) > 1e-6 ? pts : [];
 }
 
-/** Extent of points along a unit direction: {min, max}. */
+// Extent of points along a unit direction: {min, max}.
 function extent(pts, dx, dy) {
   let min = Infinity, max = -Infinity;
   for (const [x, y] of pts) {
@@ -148,23 +113,8 @@ function extent(pts, dx, dy) {
   return { min, max };
 }
 
-/**
- * Everything the light needs, in canvas pixels.
- *
- * @param {object} p
- * @param {number} p.lx, p.ly, p.lz  light position (z in px)
- * @param {number} p.tx, p.ty, p.tz  target position (z in px)
- * @param {number} p.cone      full cone angle, degrees (Maya: cone angle)
- * @param {number} p.penumbra  degrees added outside (+) or inside (−) the cone edge (Maya: penumbra angle)
- * @param {number} p.range     max reach from the ground point, px
- * @returns {null | {
- *   frame: object, inner: number, outer: number,
- *   outerPts: number[][], innerPts: number[][],   // world coordinates
- *   radius: number,                               // px, from the ground point; covers outerPts
- *   range: number,                                // px, the cap used
- *   length: number, width: number                 // pool size (outer) along / across the beam, px
- * }}
- */
+// Positions and lengths are canvas px (z too); cone is the full angle in degrees; penumbra is degrees outside (+) or
+// inside (−) the cone edge. Returns world coordinates; length and width are the pool along and across the beam.
 export function spotGeometry(p) {
   const frame = spotFrame(p);
   if (!frame) return null;

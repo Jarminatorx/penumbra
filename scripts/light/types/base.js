@@ -123,7 +123,7 @@ function buildSourceClass(definition) {
 
 const sourceClasses = new Map();
 
-/** The source class of a type, built on first use from Foundry's own light source class. */
+// Built on first use from Foundry's own light source class.
 export function sourceClassOf(definition) {
   if (!sourceClasses.has(definition)) {
     check(definition);
@@ -135,7 +135,7 @@ export function sourceClassOf(definition) {
 
 const takes = (definition, doc) => definition.isType(doc) && !doc.config?.negative;
 
-/** Give a light of the type the type's source class; drop a source of the wrong class first. */
+// A source of the wrong class is dropped first.
 function initializeAs(definition, light, wrapped, args) {
   const want = takes(definition, light.document);
   if (light.lightSource && want !== isTypeSource(light.lightSource, definition)) dropLightSource(light);
@@ -156,7 +156,7 @@ function initializeAs(definition, light, wrapped, args) {
   }
 }
 
-/** The data Foundry gets for a light: the type's own for its lights, with the type's state kept for the placeable. */
+// A type's lights get the type's own data; the type's state stays with the placeable.
 function sourceDataAs(definition, light, data) {
   if (!takes(definition, light.document)) {
     setTypeState(light, definition.id, null);
@@ -169,10 +169,7 @@ function sourceDataAs(definition, light, data) {
 
 const registered = new Set();
 
-/**
- * Install a light type: its lights get its source class and the data it writes. Throws when the definition lacks a
- * required field or holds an unknown one.
- */
+// Throws when the definition lacks a required field or holds an unknown one.
 export function registerLightType(definition) {
   check(definition);
   if (registered.has(definition.id)) throw new Error(`${MODULE_ID} | light type "${definition.id}" is registered twice`);
@@ -183,7 +180,6 @@ export function registerLightType(definition) {
   wrapPath(`${PLACEABLE}._getLightSourceData`, function (wrapped, ...args) { return sourceDataAs(definition, this, wrapped(...args)); }, missing);
 }
 
-/** Whether a source is of a registered type's own class. */
 export function isTypeSource(source, definition) {
   const Source = sourceClasses.get(definition);
   return Boolean(Source) && source instanceof Source;

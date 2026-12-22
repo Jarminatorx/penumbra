@@ -8,11 +8,7 @@ import { typeState } from "../../descriptor.js";
 import { currentRotation, DEFAULTS, dirFlags, isDirectional } from "./flags.js";
 import { directionalLights, markLight } from "./marker.js";
 
-/*
- * Orbit: work in every frame (host/frame/schedule.js) while any light orbits in real time. A light
- * moves once it has turned at least the update step and the update interval
- * has passed (each move recomputes its shadows).
- */
+// Each move recomputes shadows, so a light moves only after it turns the update step and the update interval passes.
 const orbit = { frames: null, last: new Map() };
 
 function orbiting(mode) {
@@ -40,7 +36,7 @@ export function syncOrbit() {
   else orbit.frames.stop();
 }
 
-/** A light changed: its next orbit step is measured from where it is now. */
+// A changed light measures its next orbit step from where it is.
 export function forgetTurn(id) {
   orbit.last.delete(id);
 }
@@ -50,11 +46,7 @@ export const orbitRunning = () => orbit.frames.running;
 export function installOrbit() {
   orbit.frames = everyFrame("update", "directional.orbit", () => { moveLights(orbiting("realtime"), false); });
 
-  /*
-   * Orbiting lights: re-anchor the clock whenever the direction or the orbit
-   * settings change, so the light carries on from where it is. Runs on the
-   * client making the change (changes are already diffed).
-   */
+  // Re-anchoring the clock on a direction or orbit change lets the light carry on from where it is.
   onLightEvent("preUpdateAmbientLight", "directional.orbitClock", (doc, changes) => {
     const incoming = incomingFlag(changes, FLAGS.directional);
     if (!isDirectional(doc) && !incoming) return;
@@ -63,7 +55,7 @@ export function installOrbit() {
     const orbitChanged = ["orbit", "speed", "dayLength"].some(k => incoming && k in incoming && incoming[k] !== before[k]);
     if (!("rotation" in changes) && !orbitChanged) return;
     if (!("rotation" in changes) && before.orbit !== "off") {
-      // Keep the light where it is now (not where it was at the last anchor).
+      // The light stays where it has turned to.
       changes.rotation = Math.round(currentRotation(doc, before) * 100) / 100;
     }
     if (after.orbit !== "off" || before.orbit !== "off") {
@@ -75,7 +67,7 @@ export function installOrbit() {
   Hooks.on("updateWorldTime", () => { if (canvas?.ready) moveLights(orbiting("worldtime"), false); });
   onLightEvent("createAmbientLight", "directional.orbit", () => syncOrbit());
   onLightEvent("deleteAmbientLight", "directional.orbit", doc => { orbit.last.delete(doc.id); syncOrbit(); });
-  // Foundry fires canvasTearDown only for a canvas that was ready: after a failed draw the disposer never ran, so the reset is repeated here.
+  // Foundry fires canvasTearDown only for a canvas that was ready, so a failed draw skips the disposer and this repeats its reset.
   Hooks.on("canvasReady", () => { orbit.last.clear(); syncOrbit(); });
   onTearDown("directional.orbit", () => {
     orbit.frames.stop();

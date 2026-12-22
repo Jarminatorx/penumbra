@@ -16,7 +16,6 @@ const TAB_ID = "volumes";
 const { row, slider } = kit.form;
 const colorField = (name, value) => kit.form.color(name, value, L("TintNone"));
 
-/** One particle kind's rows. */
 function elementRows(key, v, lightType) {
   const e = v[key];
   const f = k => field(`${key}.${k}`);
@@ -30,7 +29,6 @@ function elementRows(key, v, lightType) {
 const LIMITS = FLAGS.volumes.limits;
 const STEPS = { "mist.scale": 0.01 };
 
-/** The tab's content. */
 function buildTab(doc, group) {
   const v = volumeOf(doc);
   const lightType = typeInForce(doc);
@@ -70,11 +68,7 @@ function buildTab(doc, group) {
   return section;
 }
 
-/**
- * A field's current value, as shown (not only once committed): core's
- * <range-picker> may update its own value only when the slider is released,
- * so its inner slider is read while it moves; <color-picker> likewise.
- */
+// Core's <range-picker> and <color-picker> update their own value on release, so the inner input is read while it moves.
 function liveValue(el) {
   if (!el) return undefined;
   const tag = el.tagName?.toLowerCase();
@@ -87,7 +81,7 @@ function liveValue(el) {
   return el.value;
 }
 
-/** Read the tab's fields into a nested object (what a save would write; disabled fields aren't saved). */
+// Disabled fields are skipped, as a save skips them.
 function readTab(section, { all = false } = {}) {
   const out = {};
   for (const input of section.querySelectorAll("[name]")) {
@@ -108,7 +102,7 @@ function readTab(section, { all = false } = {}) {
   return out;
 }
 
-/** The open sheet's unsaved colour and intensity (core fields), for drawing before Update. */
+// The open sheet's unsaved colour and intensity, for drawing before Update.
 function readCore(root) {
   const out = {};
   const color = root.querySelector('[name="config.color"]');
@@ -118,7 +112,6 @@ function readCore(root) {
   return out;
 }
 
-/** Show a look in the tab's fields (Use defaults ticked / unticked). */
 function fillTab(section, v) {
   for (const input of section.querySelectorAll("[name]")) {
     const name = input.getAttribute("name");
@@ -132,7 +125,7 @@ function fillTab(section, v) {
   }
 }
 
-/** Use defaults: the look's fields show the defaults and can't be edited (nor are they saved). */
+// Use defaults: the look's fields show the defaults, locked and unsaved.
 function lockLook(section, locked) {
   section.classList.toggle("pv-defaults", locked);
   for (const b of section.querySelectorAll(".pv-body")) {
@@ -140,7 +133,6 @@ function lockLook(section, locked) {
   }
 }
 
-/** Save the tab's look as the world's / this scene's default (GM). */
 async function saveDefault(section, doc, where) {
   const look = lookOnly(readTab(section, { all: true }));
   try {
@@ -159,11 +151,7 @@ async function saveDefault(section, doc, where) {
   scheduleSync();
 }
 
-/**
- * The Volumetrics part of a scene's config sheet: whether this scene has its
- * own default look (saved from a light's tab) and a button to drop it (back to
- * the world's). The button acts at once; nothing here is a form field.
- */
+// Shows whether the scene has its own default look, with a button to drop it; the button acts at once.
 export function buildSceneSection(scene, rows) {
   const box = document.createElement("div");
   box.className = "pn-grid pn-scene-volumes";
@@ -181,7 +169,7 @@ export function buildSceneSection(scene, rows) {
   return box;
 }
 
-/** Live: every edit in the tab is drawn at once (this client). */
+// Every edit in the tab draws at once on this client.
 function wireTab(section, doc) {
   const useDefaults = section.querySelector(`[name="${field("useDefaults")}"]`);
   if (useDefaults) {
@@ -212,14 +200,7 @@ function wireTab(section, doc) {
   for (const b of section.querySelectorAll(".pv-body")) b.classList.toggle("pv-off", !volumeOf(doc).enabled);
 }
 
-/**
- * A Volumetrics tab next to Light Animation (core's tab system: the nav entry
- * and the section carry data-group / data-tab, so core's changeTab switches
- * to and from it). Its fields are in the form, so Update saves them (and
- * sheet-session.js saves them live). The section isn't one of the sheet's
- * parts, so partial re-renders keep it; the nav entry is re-added when the
- * nav is re-rendered. GMs only (it writes the light's flags).
- */
+// The section sits outside the sheet's parts, so partial re-renders keep it; ensureTab re-adds the nav entry.
 function onRenderLightConfig(app, html) {
   const doc = app.document ?? app.object;
   const root = html instanceof HTMLElement ? html : html?.[0];
@@ -233,14 +214,14 @@ function onRenderLightConfig(app, html) {
   const { section: animSection, nav: animNav, group } = anim;
 
   let section = root.querySelector(".pv-tab");
-  // A different light, or one that changed type (rows differ per type): rebuild.
+  // Rows differ per light type, so a changed type rebuilds the tab.
   if (section && (section.dataset.pvFor !== (doc.id ?? "") || section.dataset.pvLightType !== lightType)) { section.remove(); section = null; }
   if (!section) {
     section = buildTab(doc, group);
     wireTab(section, doc);
     if (animSection && animNav) animSection.after(section);
     else {
-      // No tabs found: as a section at the end of the form.
+      // A sheet without tabs takes the section at the end of its form.
       section.classList.remove("tab");
       const form = root.querySelector("form") ?? root;
       const footer = form.querySelector(".form-footer, footer");
@@ -251,10 +232,8 @@ function onRenderLightConfig(app, html) {
   ensureTab(app, root, anim, { tab: TAB_ID, section, cls: "pv-nav", icon: "fa-solid fa-smog", label: L("Tab") });
 }
 
-/** Each Ambient Light sheet gains the Volumetrics tab as it renders. */
 export function installVolumesTab() {
   Hooks.on("renderAmbientLightConfig", onRenderLightConfig);
 }
 
-/** For tests. */
 export const _test = { readTab, fillTab };

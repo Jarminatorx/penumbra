@@ -6,10 +6,7 @@ import { maskService } from "./mask-service.js";
 
 const finishers = [];
 
-/**
- * Run `fn(source, soft)` each time a light source's hard shape has been built; `soft` is the mask service's answer
- * for the source. Returns a function that takes `fn` out.
- */
+// Runs fn(source, soft) after each light source's hard shape is built; returns a function that takes fn out.
 export function onShapesFinished(fn) {
   finishers.push(fn);
   return () => {
@@ -18,11 +15,8 @@ export function onShapesFinished(fn) {
   };
 }
 
-/**
- * The last step of a light source's `_createShapes`. A light drawn without a shadow mask is first cut by the door
- * panels it stops at, unless its type's own shape already stops at them. `source.shape` is then the hard shape; a
- * finisher that puts a wider shape in its place keeps the hard one in `source.penumbra.hardShape`.
- */
+// A light drawn without a shadow mask is cut by the door panels it stops at, unless its type's shape already stops there.
+// A finisher that puts a wider shape in source.shape keeps the hard one in source.penumbra.hardShape.
 export function finishShapes(source, { stopsAtLightEdges = false } = {}) {
   const own = descriptorOf(source);
   own.hardShape = null;
@@ -35,7 +29,7 @@ export function finishShapes(source, { stopsAtLightEdges = false } = {}) {
   for (const fn of finishers) fn(source, soft);
 }
 
-// Finishes every ordinary light source's shapes. A type's class calls finishShapes itself, after its own shape.
+// A type's class calls finishShapes itself, after its own shape.
 function init(host) {
   host.wrap("foundry.canvas.sources.PointLightSource.prototype._createShapes", function (wrapped, ...args) {
     const result = wrapped(...args);

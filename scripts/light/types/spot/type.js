@@ -10,14 +10,7 @@ import { debugging, log } from "./setup.js";
 import { scheduleOverlay } from "./overlay.js";
 import { SPOT_PATCHES, SPOT_POTENTIAL, applySpotUniforms, shaderState, spotPool, spotUniformValues } from "./shader.js";
 
-/**
- * The light's radius only has to cover the pool, but a new radius rebuilds
- * the light's geometry, so while a target is dragged it changed every frame.
- * Keep the last radius while it still covers the pool and isn't over twice
- * what's needed; otherwise take what's needed plus a quarter, rounded up to
- * half a grid square. The beam's shader works in units of the radius and the
- * light is clipped to the pool, so a larger radius looks the same.
- */
+// A new radius rebuilds the light's geometry, so the radius holds while it covers the pool at up to twice the need.
 const steadyRadii = new WeakMap();
 
 function steadyRadius(light, needed) {
@@ -33,11 +26,10 @@ function clippedToPool(source, flat, geom) {
   const pts = [];
   for (let i = 0; i < flat.length; i += 2) pts.push([flat[i], flat[i + 1]]);
   const out = clipConvex(pts, geom.outerPts);
-  // Pool entirely in shadow: keep a sub-pixel sliver so the mesh stays valid.
+  // A pool entirely in shadow keeps a sub-pixel sliver so the mesh stays valid.
   return out.length >= 3 ? out.flat() : [source.x, source.y, source.x + 0.5, source.y, source.x, source.y + 0.5];
 }
 
-/** Clip the swept shape to the pool. */
 function clipToPool(source) {
   const spot = typeState(source.object, "spot");
   if (!source.shape || !spot?.geom) return;
@@ -58,13 +50,11 @@ function clipToPool(source) {
   }
 }
 
-/** The data Foundry gets for a spotlight: a light round the pool, on the target's floor. */
+// A light round the pool, on the target's floor.
 function spotSourceData(light, data) {
   const spot = computeSpot(light.document);
   if (!spot.geom) return { state: spot, data: { ...data, disabled: true } };
-  // Never past the canvas's diagonal (maxR): Foundry caps a light's sweep there, so a longer radius left the
-  // light's mesh and Penumbra's maths on two different scales (shadows drawn shrunk toward the lamp, seen with
-  // long pools at steep tilts). Nothing is lost: from a lamp on the canvas, maxR reaches all of it.
+  // Foundry caps a light's sweep at the canvas diagonal; a longer radius puts the mesh and Penumbra's maths on two scales.
   const maxR = canvas.dimensions?.maxR || Infinity;
   const radius = Math.min(steadyRadius(light, spot.geom.radius + gridSize() / 2), maxR);
   return {
@@ -77,7 +67,7 @@ function spotSourceData(light, data) {
       attenuation: 0,
       angle: 360,
       rotation: 0,
-      // The pool lies on the target's floor; keeps the light on that level.
+      // The pool lies on the target's floor; this keeps the light on that level.
       elevation: spot.target.elevation
     }
   };
@@ -98,27 +88,23 @@ export const SPOT_TYPE = {
   },
   potential: SPOT_POTENTIAL,
   potentialUniforms: source => spotUniformValues(source),
-  // A spotlight with no pool (no target, or aimed from below) has no geometry: its lengths are undefined.
+  // A spotlight with no pool (no target, or aimed from below) has no geometry, so its lengths are undefined.
   beam: ({ target, lamp, geom, cfg }) => ({ target, lamp, frameHeight: geom?.frame.h, inner: geom?.inner, outer: geom?.outer, dropoff: cfg.dropoff }),
 
-  /** The pool lies on the target's floor. */
+  // The pool lies on the target's floor.
   floor(source) {
     const target = typeState(source.object, "spot")?.target;
     return source.object?.document && target ? Number(target.elevation) || 0 : null;
   },
 
-  /** Soft Shadows: lit area and detection stop at the pool too. */
+  // Soft Shadows: lit area and detection stop at the pool too.
   clipShape(source, flat) {
     const g = typeState(source.object, "spot")?.geom;
     return g ? clippedToPool(source, flat, g) : flat;
   },
 
-  /**
-   * Soft Shadows: the bulb is at the light's height, its shadows fall on the
-   * target's floor, and the mask covers only the pool (the light's square is
-   * much bigger: it's centred below the light, the pool off to one side), so
-   * its texels go where the light is.
-   */
+  // Soft Shadows: the bulb is at the light's height and its shadows fall on the target's floor.
+  // The mask covers only the pool, off to one side of the light's much bigger square, so its texels go where the light is.
   softSpec(source, base) {
     const doc = source.object?.document, spot = typeState(source.object, "spot");
     const floor = SPOT_TYPE.floor(source);
@@ -135,7 +121,7 @@ export const SPOT_TYPE = {
     return out;
   },
 
-  /** The beam's pool as a function (x, y) → 0–1, or null when the beam isn't aimed (Shadow Tint, 0.52.2). */
+  // The beam's pool as a function (x, y) → 0–1; null when the beam has no aim.
   pool(source) {
     const v = spotUniformValues(source);
     if (!v.spotEnabled) return null;

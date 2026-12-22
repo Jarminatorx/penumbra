@@ -1,25 +1,3 @@
-/**
- * The light sheet's field menu: right-click a row (its label or its control)
- * for that field's options. Shift + right-click: the browser's own menu.
- *
- * - A greyed line saying where the value comes from (this light, a preset,
- *   the default).
- * - Reset to previous value (as when the sheet opened; its red mark goes).
- * - Reset to default value (the scene's / world's for Penumbra's fields with
- *   one, the built-in default otherwise, Foundry's for Foundry's fields).
- * - Reset to preset value / Update preset with this value (the preset last
- *   applied; built-ins can't be updated).
- * - Set as world default (fields that have one: bulb size, shadow darkness,
- *   bounce strength / lift / colour, the volumetrics look).
- * - Copy value / Paste value (between lights' sheets, this client).
- * - Apply to selected lights (this field only).
- * Right-click a section's heading: reset the whole section to its previous or
- * default values.
- *
- * Everything goes through the field itself (set, then input + change events),
- * so the sheet's live writing, Preview and red marks work as for typing.
- */
-
 import { MODULE_ID } from "../../core/ids.js";
 import { lightType, typeInForce } from "../../host/scene/lights.js";
 import * as presets from "./presets.js";
@@ -35,14 +13,9 @@ const L = k => game.i18n.localize(`PENUMBRA.FieldMenu.${k}`);
 const F = (k, d) => game.i18n.format(`PENUMBRA.FieldMenu.${k}`, d);
 const PREFIX = flagPrefix();
 
-/* -------------------------------------------- */
-/*  Fields                                      */
-/* -------------------------------------------- */
-
-/** Show a value in a field and let the sheet react as if typed (the panel kit's). */
+// Sets the field as if typed, so the sheet's live writing, Preview and red marks follow.
 export const setFieldValue = (el, v) => kit.setFieldValue(el, v);
 
-/** A value as the menu shows it. */
 function show(v, el) {
   if (blank(v)) return el?.placeholder ? F("Blank", { value: el.placeholder }) : "—";
   if (typeof v === "boolean") return v ? L("On") : L("Off");
@@ -51,14 +24,11 @@ function show(v, el) {
   return String(v);
 }
 
-/**
- * The default for a field: { value } (null = blank, the field's placeholder
- * shows the default it stands for) or null when there's none to go back to.
- */
+// { value: null } means blank: the field's placeholder shows the default it stands for.
 const RADIUS_DEFAULTS = { "config.dim": 50, "config.bright": 20 };
 export function defaultFor(doc, name, el) {
   if (el?.type === "number" && el.placeholder) return { value: null };
-  // 0.53.5: Light Radius resets to Dim 50, Bright 20 (scene units; the user's pick): core's 0 left a light with no light.
+  // Core's default radius of 0 leaves a light with no light.
   if (name in RADIUS_DEFAULTS) return { value: RADIUS_DEFAULTS[name] };
   if (name.startsWith("config.") || name === "walls" || name === "vision") {
     const field = doc.constructor.schema.getField(name);
@@ -86,9 +56,9 @@ export function defaultFor(doc, name, el) {
       return v === undefined ? (/\.tint$/.test(key) || key === "distance" ? { value: null } : null) : { value: v };
     }
     case FLAGS.gobo.key: {
-      // 0.50.26: the gobo's own table and kit fx.js's (Ripple, Swirl…); Scale X / Y blank = the light's own default.
+      // Scale X / Y blank means the light's own default.
       if (key === "scaleX" || key === "scaleY") return { value: null };
-      if (key === "tile") return { value: typeInForce(doc) === "spot" || typeInForce(doc) === "target" ? "off" : "repeat" };   // a Flat lamp repeated before 0.50.26
+      if (key === "tile") return { value: typeInForce(doc) === "spot" || typeInForce(doc) === "target" ? "off" : "repeat" };
       const table = { ...FLAGS.gobo.defaults, ...FX_DEFAULTS };
       return key in table ? { value: table[key] } : null;
     }
@@ -96,7 +66,7 @@ export function defaultFor(doc, name, el) {
   }
 }
 
-/** The world setting a field's value can become (string key, or { look: path } for the volumetrics look). */
+// A string names a world setting; { look: path } names a path in the volumetrics look.
 function worldTarget(doc, name) {
   if (name === flagField(FLAGS.shadows, "size")) return typeInForce(doc) === "directional" ? "softShadows.directionalSize" : null;
   if (name === flagField(FLAGS.shadows, "bulb")) return "softShadows.bulbSize";
@@ -116,7 +86,7 @@ async function setWorldDefault(target, value) {
   return saveWorldLook(look);
 }
 
-/** Selected lights a field can go to (spot / directional settings only to their own type). */
+// Spot and directional settings go only to lights of their own type.
 function otherSelected(doc, name) {
   const typeNeeded = name.startsWith(flagPrefix(FLAGS.spot)) ? "spot" : name.startsWith(flagPrefix(FLAGS.directional)) ? "directional" : null;
   return (canvas?.lighting?.controlled ?? []).map(l => l.document)
@@ -125,7 +95,6 @@ function otherSelected(doc, name) {
 
 const closeMenu = () => kit.menu.close();
 
-/** The menu's items for one field. */
 async function fieldItems(session, el) {
   const doc = session.doc;
   const name = el.getAttribute("name");
@@ -163,7 +132,7 @@ async function fieldItems(session, el) {
   ];
 }
 
-/** Items for a whole section (its heading). */
+// Items for a whole section, from its heading.
 function sectionItems(session, fields) {
   const changed = fields.filter(el => !same(fieldValue(el, getPath(session.snapshot, el.getAttribute("name"))), getPath(session.snapshot, el.getAttribute("name"))));
   const withDefault = fields.map(el => [el, defaultFor(session.doc, el.getAttribute("name"), el)]).filter(([, d]) => d);
@@ -175,9 +144,7 @@ function sectionItems(session, fields) {
   ];
 }
 
-/**
- * Install the menu on a light sheet (each render; replaces the last one), through the panel kit.
- */
+// Attached on each render, replacing the last; Shift + right-click gives the browser's own menu.
 export function attach(root, session) {
   kit.menu.attach(root, {
     fields: () => liveFields(root),

@@ -7,24 +7,19 @@ import { lightsWhere } from "../scaffold.js";
 import { altitudeOf, altitudeText, currentRotation, isDirectional } from "./flags.js";
 import { debugging } from "./setup.js";
 
-/** All directional light placeables (saved and dragged previews). */
 export function directionalLights() {
   return lightsWhere(isDirectional);
 }
 
-/**
- * Hide the radius circle and resize handle, and draw the arrow: pointing the
- * way the light travels, filled with its tint. Debug: also the parallel
- * shape's outline and the walls it used.
- */
+// Hides the radius circle and resize handle and draws the arrow; with debug on, also the parallel shape's outline and its walls.
 export function markLight(light) {
   try {
     const doc = light.document;
     const rotation = typeState(light, "directional")?.rotation ?? currentRotation(doc);
     const g = gridSize();
-    // The whole arrow and altitude arc grab the light, not just its centre dot.
+    // The whole arrow and altitude arc grab the light.
     peelLight(light, (m, cx, cy) => {
-      // Altitude as a small arc: a sliver of a circle, full at 90°. (The arrows are the light's icon, 0.38.)
+      // The altitude draws as an arc: half a circle at 90°.
       const alt = altitudeOf(doc);
       m.lineStyle(Math.max(2, g / 25), 0xffe600, 0.9).arc(cx, cy, g * 0.55, -Math.PI / 2, -Math.PI / 2 + (alt / 90) * Math.PI);
       const segs = debugging() || visualized.has(doc.id) ? (light.lightSource ? describeLight(light.lightSource).segments : null) : null;
@@ -35,9 +30,9 @@ export function markLight(light) {
           .moveTo(s.ax - doc.x + cx, s.ay - doc.y + cy).lineTo(s.bx - doc.x + cx, s.by - doc.y + cy);
       }
     }, { grab: g * 0.6 });
-    // The icon: arrows pointing the way the light travels (unturned they point down: rotation 0, south).
+    // Unturned, the icon's arrows point down: rotation 0, south.
     placeIcon(light, "directional", { rotation: rotation * Math.PI / 180 });
-    // Core's tooltip (the light's elevation, meaningless here) shows the altitude instead.
+    // Core's tooltip shows the light's elevation; the altitude takes its place.
     if (light.tooltip && !light.tooltip.destroyed) light.tooltip.text = altitudeText(doc);
   } catch (err) {
     errorOnce("directional.arrow", `directional | failed to draw a directional light's arrow`, err);

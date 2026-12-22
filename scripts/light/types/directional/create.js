@@ -9,7 +9,6 @@ import { FEATURE, L } from "./setup.js";
 
 const KEPT = ["altitude", "orbit", "speed", "dayLength"];
 
-/** The flags for a new directional light (clock anchored now). */
 function newFlags(options = {}) {
   const f = {};
   for (const k of KEPT) f[k] = options[k] ?? DEFAULTS[k];
@@ -18,10 +17,7 @@ function newFlags(options = {}) {
   return f;
 }
 
-/**
- * Create a directional light at the centre of the view (or options.x, y).
- * Options: rotation, altitude, orbit, speed, dayLength, color, alpha, luminosity.
- */
+// At the centre of the view unless options.x, y place it. Options: rotation, altitude, orbit, speed, dayLength, color, alpha, luminosity.
 export async function createDirectional(options = {}) {
   if (!game.user.isGM) {
     console.warn(`${MODULE_ID} | directional | createDirectional is GM only`);
@@ -34,14 +30,11 @@ export async function createDirectional(options = {}) {
     name: numberedName(scene, L("Name")),
     x: Math.round(options.x ?? view.x), y: Math.round(options.y ?? view.y),
     rotation: norm(options.rotation ?? 45), walls: true, vision: false,
-    // Radius is only a placeholder (non-zero so the light is enabled): it covers the scene itself.
-    // Colour, intensity and the rest: core's defaults, as for any new light.
+    // A non-zero placeholder radius keeps the light enabled; the light covers the scene itself.
     config: { bright: unit, dim: 2 * unit, ...Object.fromEntries(["color", "alpha", "luminosity"].filter(k => options[k] !== undefined).map(k => [k, options[k]])) },
     flags: flagData({ [FLAGS.directional.key]: newFlags(options) })
   };
-  // On every level by default: an empty levels list means "every level" in v14
-  // (CanvasDocument#includedInLevel), so a directional light lights each floor with that
-  // floor's walls, without a copy per level. options.levels: a list to limit it.
+  // In v14 an empty levels list means every level, so one light lights each floor with that floor's walls.
   const levels = Array.isArray(options.levels) ? options.levels : [];
   const created = await createLights(scene, [data], canvas.level ? levels : null, FEATURE);
   if (scene === canvas.scene) {
@@ -51,10 +44,7 @@ export async function createDirectional(options = {}) {
   return created[0];
 }
 
-/**
- * Turn an ordinary Ambient Light into a directional light (keeps its rotation, colour, animation).
- * Was it a directional light before? Its altitude and orbit come back (flags.penumbra.directionalKept).
- */
+// A light that was directional before gets its altitude and orbit back from directionalKept.
 export function makeDirectional(lightDoc, options = {}) {
   return convertType(lightDoc, {
     flag: FLAGS.directional,
@@ -66,7 +56,6 @@ export function makeDirectional(lightDoc, options = {}) {
   });
 }
 
-/** Turn a directional light back into an ordinary light (flags null). */
 export async function makeOrdinary(lightDoc) {
   await revertType(lightDoc, {
     isType: isDirectional,

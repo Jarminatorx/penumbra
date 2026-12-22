@@ -9,29 +9,19 @@ import { gridSize } from "../../host/scene/canvas.js";
 import { isRunning } from "../../host/lifecycle/feature.js";
 import { visualized } from "../../light/marker/visualize.js";
 
-/* -------------------------------------------- */
-/*  Bulb ring: a dotted circle at a point light's bulb size                     */
-/* -------------------------------------------- */
-
 let ringGfx = null;
 
-/**
- * A directional light's ring (0.38): its angular size shown as the soft edge of a shadow this many squares behind
- * a wall (ring diameter = 2 × squares × tan(angular radius)). 1° is 0.35 squares across, 10° 3.5.
- */
+// A directional light's ring shows the soft edge of a shadow this many squares behind a wall.
+// Ring diameter = 2 × squares × tan(angular radius).
 const DIRECTIONAL_RING_SQUARES = 10;
 
-/**
- * A light's bulb ring radius in px (0: no soft shadows, or a spotlight's target). Point lights and spotlights:
- * their bulb (a point light's capped at 0.95 of its radius, as its shadows are); directional lights: see
- * DIRECTIONAL_RING_SQUARES. A drag copy counts too (its ring follows the drag).
- */
+// A light's bulb ring radius in px; 0 without soft shadows or for a spotlight's target. A point light's is capped as its shadows are.
 function bulbRadiusOf(light) {
   const doc = light?.document;
   if (!isRunning("softShadows") || !doc) return 0;
   const lightType = typeInForce(doc);
   if (lightType === "target") return 0;
-  // A light that's off may have no source: its settings are read from the document all the same.
+  // A light that is off may have no source, so the document supplies its settings.
   const source = light.lightSource ?? { object: light, data: { bright: doc.config?.bright, dim: doc.config?.dim } };
   const cfg = lightConfig(source);
   if (!cfg.on || !(cfg.size > 0)) return 0;
@@ -42,13 +32,10 @@ function bulbRadiusOf(light) {
   return radius > 0 ? Math.min(cfg.size * d.size, 0.95 * radius) : cfg.size * d.size;
 }
 
-/** How strongly a light's ring shows: full while it's selected or dragged, else this. */
+// A ring's strength unless its light is selected or dragged.
 const RING_UNSELECTED = 0.3;
 
-/**
- * The lights whose rings are drawn, with where and how strongly: each saved light, except that a light being
- * dragged shows its ring on its drag copy (which moves) instead.
- */
+// A light being dragged shows its ring on its drag copy.
 function ringLights(layer) {
   const previews = (layer.preview?.children ?? []).filter(l => l?.document && !l.destroyed);
   const dragged = new Set(previews.map(l => l.document.id));
@@ -58,7 +45,7 @@ function ringLights(layer) {
   return out;
 }
 
-/** Is this light switched off (hidden, i.e. core's "off"), or outside its darkness range? */
+// Hidden is core's "off"; a light outside its darkness range counts as off too.
 function lightOff(light) {
   const doc = light?.document;
   if (doc?.hidden) return true;
@@ -66,12 +53,8 @@ function lightOff(light) {
   return Boolean(src) && !emits(src);
 }
 
-/**
- * Bulb rings: a dotted circle at each point light's bulb size, GM only, while
- * the Lighting layer is active (where lights show). One Graphics on the
- * interface layer, in scene coordinates (not inside each light's own display
- * object, whose layout Foundry owns), redrawn at most once a frame.
- */
+// Dotted circles at bulb size, GM only, while the Lighting layer is active.
+// One Graphics on the interface layer, in scene coordinates: Foundry owns the layout of each light's own display object.
 export function drawBulbRings() {
   nextFrame("softShadows.bulbRings", () => {
     try {
@@ -88,7 +71,7 @@ export function drawBulbRings() {
         if (!(r > 1)) continue;
         const cx = light.document.x, cy = light.document.y;
         const n = Math.max(12, Math.round((2 * Math.PI * r) / 16)) * 2;
-        // A light that's off keeps its ring, in a dim red-grey (where its bulb is, without the glow).
+        // A light that is off keeps its ring in a dim red-grey.
         const fg = lightOff(light) ? [1.5, 0xc08080, 0.6] : [1.5, 0xffffff, 0.9];
         for (const [w, c, a] of [[3, 0x000000, 0.45], fg]) {
           ringGfx.lineStyle({ width: w, color: c, alpha: a * strength, cap: "round" });
@@ -104,11 +87,8 @@ export function drawBulbRings() {
   });
 }
 
-/**
- * Spotlights' outlines (0.50.12): core's light outline (its walls cut in, as a point light's shows) for a spotlight
- * whose lamp or target is selected or dragged: the pool's oval with the shadows in it. Core's own outline on a
- * spotlight is hidden (it's the carrier's placeholder circle), and a target has no light of its own.
- */
+// Outlines for spotlights whose lamp or target is selected or dragged: the pool's oval with the shadows in it.
+// Core's outline on a spotlight is the carrier's placeholder circle, and a target has no light of its own.
 export function spotOutlines(layer) {
   const previews = (layer?.preview?.children ?? []).filter(l => l?.document && !l.destroyed);
   const previewOf = new Map(previews.map(l => [l.document.id, l]));
@@ -136,11 +116,7 @@ function drawSpotOutlines(layer) {
 
 export function clearRings() { ringGfx?.destroy(); ringGfx = null; }
 
-/**
- * The light's outline on the Lighting layer (core draws its shape: with soft shadows that's the wide circle every
- * shadow is drawn into, 0.48): drawn from the shape that counts as lit instead, so it shows where the shadows are,
- * as with soft shadows off.
- */
+// Core draws the light's shape, the wide circle; the outline comes from the shape that counts as lit and shows the shadows.
 export function patchFieldOutline(host) {
   host.wrap("foundry.canvas.placeables.AmbientLight.prototype._refreshField", function (wrapped, ...args) {
     const src = this.lightSource, st = src?.[KEY];
@@ -153,7 +129,7 @@ export function patchFieldOutline(host) {
       try { out = wrapped(...args); }
       finally { src.shape = wide; }
     }
-    // Only on selected lights (0.49.2; core draws every light's outline on the Lighting layer), and on a drag copy.
+    // Core draws every light's outline on the Lighting layer; this keeps it to selected lights and drag copies.
     if (!this.controlled && !this.isPreview) this.field?.clear?.();
     return out;
   }, "a soft light's outline shows its whole circle");
@@ -161,17 +137,7 @@ export function patchFieldOutline(host) {
   host.onLightEvent("controlAmbientLight", "softShadows.outline", light => light.renderFlags.set({ refreshField: true }));
 }
 
-/* -------------------------------------------- */
-/*  Visualize (per light, GM, this client)      */
-/* -------------------------------------------- */
-
-/*
- * For each visualized light Soft Shadows works on: its hard shape (where its
- * light reaches with no penumbra; orange), its detection shape (where tokens
- * count as lit; green), its bulb (yellow, when it's near enough to draw) and,
- * for ordinary lights, its radius (dim white). Lights it leaves hard get a
- * note saying why.
- */
+// Orange: hard shape. Green: detection shape. Yellow: bulb. Dim white: radius. A light left hard gets a note with the reason.
 const viz = { container: null };
 
 export function clearViz() {
@@ -219,7 +185,7 @@ function drawViz() {
       const doc = source.object.document;
       const t = new note(L(whyHard(source)), { fontSize: Math.max(12, size / 6), fill: 0xff9090, stroke: 0x000000, strokeThickness: 3 });
       t.anchor?.set?.(0.5, 0);
-      // Just under the light's dot, above its elevation label (other spots got covered by labels and outlines).
+      // Just under the light's dot, above its elevation label.
       t.position.set(doc.x, doc.y + size * 0.18);
       root.addChild(t);
       continue;
@@ -236,11 +202,7 @@ function drawViz() {
   viz.container = root;
 }
 
-/* -------------------------------------------- */
-/*  Debug overlay                               */
-/* -------------------------------------------- */
-
-/** Source -> sprite showing its mask (red = blocked by full walls, green = limited). */
+// Red marks full walls' shadow, green limited walls'.
 const debugSprites = new Map();
 
 export function drawDebugSprite(source) {
@@ -255,7 +217,7 @@ export function drawDebugSprite(source) {
     sprite = new PIXI.Sprite(st.rt);
     sprite.alpha = 0.45;
     sprite.eventMode = "none";
-    // Only the light's circle matters (the mask's corners are never used).
+    // The mask's corners lie outside the light's circle and are never used.
     sprite.penumbraClip = sprite.addChild(new PIXI.Graphics());
     sprite.mask = sprite.penumbraClip;
     canvas.interface.addChild(sprite);
@@ -266,8 +228,7 @@ export function drawDebugSprite(source) {
   sprite.position.set(st.rect[0], st.rect[1]);
   sprite.width = st.rect[2];
   sprite.height = st.rect[3];
-  // Outlines: yellow = Foundry's hard polygon, cyan = the lit shape we gave the
-  // light, thin white = each sweep from the bulb's rim.
+  // Yellow: Foundry's hard polygon. Cyan: the lit shape. Thin white: each sweep from the bulb's rim.
   let g = sprite.penumbraOutlines;
   if (!g || g.destroyed) {
     g = new PIXI.Graphics();

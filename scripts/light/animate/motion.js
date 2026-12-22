@@ -1,29 +1,3 @@
-/**
- * Motions: Penumbra-only animation a light runs on every client from one small
- * flag and the client's own clock (like a spotlight's sweep). Nothing is
- * written while it moves, so it costs no network traffic and every client sees
- * the same thing.
- *
- * flags.penumbra.motion = { <type>: { ...params, epoch } | null, ... }
- *   search   (spotlight)  the aim wanders round its target: a guard scanning a
- *                         yard. { radius: grid squares, speed: wanders per second }
- *   scan     (spotlight)  the beam swings back and forth, resting at each end.
- *                         { arc: degrees, speed: degrees per second }
- *   pendulum (point, spotlight) the lamp swings on a rope; its shadows swing
- *                         with it. Period from the rope's length (real physics).
- *                         { length: scene units, swing: degrees, direction:
- *                         degrees (0 = east), ellipse: 0–1 (0 a line, 1 a circle) }
- *   breathe  (any light)  bulb size (shadow softness) and volumetric glow rise
- *                         and fall together. { period: seconds, depth: 0–1 }
- *
- * The maths is pure (exported for tests). Where it's applied:
- * - light/types/spot/aim.js: lamp position (pendulum), aim (search, scan); its sweep
- *   re-aims spotlights with motions.
- * - here: point lights' position (pendulum), and the work in every frame (host/frame/schedule.js)
- *   that rebuilds moving or breathing lights other than spotlights.
- * - effects/soft-shadows/config.js: bulb size × breathe; effects/volumes/draw.js: glow × breathe.
- * Macros: api.motion.start(light, type, params), stop(light, type), toggle.
- */
 import { FLAGS } from "../../core/flag-schema.js";
 import { defineFeature } from "../../host/lifecycle/feature.js";
 import { flagField, readFlag } from "../../host/scene/flags.js";
@@ -37,7 +11,7 @@ import { rebuildLights } from "../../host/scene/light-events.js";
 const MOTION_TYPES = ["search", "scan", "pendulum", "breathe"];
 const MOTION_DEFAULTS = FLAGS.motion.defaults;
 
-/** A light document's active motions: { type: params } (defaults filled in). */
+// flags.penumbra.motion = { <type>: { ...params, epoch } }; each client animates from the flag and its own clock, with no writes.
 export function motionsOf(doc) {
   const m = readFlag(doc, FLAGS.motion);
   if (!m || typeof m !== "object") return {};
@@ -50,7 +24,7 @@ export const hasMotion = doc => Object.keys(motionsOf(doc)).length > 0;
 const num = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const seconds = (m, now) => (now - num(m.epoch, 0)) / 1000;
 
-/** Scan: the beam's turn (radians) at time `now` (ms): ±arc/2, resting a moment at each end. */
+// Radians within ±arc/2; the 1.35 gain clips the sine so the beam rests at each end.
 export function scanAngle(m, now = Date.now()) {
   const arc = Math.abs(num(m.arc, MOTION_DEFAULTS.scan.arc)), speed = Math.abs(num(m.speed, MOTION_DEFAULTS.scan.speed));
   if (!(arc > 0) || !(speed > 0)) return 0;
@@ -59,7 +33,7 @@ export function scanAngle(m, now = Date.now()) {
   return (arc / 2) * Math.max(-1, Math.min(1, 1.35 * s)) * Math.PI / 180;
 }
 
-/** Search: the aim's offset (px) from its target at time `now`: smooth, never repeating exactly. */
+// px; the unrelated frequencies keep the wander from repeating.
 export function searchOffset(m, now = Date.now(), grid = 100) {
   const r = num(m.radius, MOTION_DEFAULTS.search.radius) * grid, w = 2 * Math.PI * num(m.speed, MOTION_DEFAULTS.search.speed), t = seconds(m, now);
   return {
@@ -68,7 +42,7 @@ export function searchOffset(m, now = Date.now(), grid = 100) {
   };
 }
 
-/** Metres per scene unit (ft and m known; anything else is taken as feet). */
+// An unknown unit counts as feet.
 export function metresPerUnit(units = globalThis.canvas?.scene?.grid?.units) {
   const u = String(units ?? "ft").trim().toLowerCase();
   if (["m", "meter", "meters", "metre", "metres"].includes(u)) return 1;
@@ -77,12 +51,12 @@ export function metresPerUnit(units = globalThis.canvas?.scene?.grid?.units) {
   return 0.3048;
 }
 
-/** Pendulum: period (s) of a rope `length` scene units long (2π √(L / g)). */
+// Seconds, for a rope `length` scene units long: 2π √(L / g).
 export function pendulumPeriod(length, mPerUnit = metresPerUnit()) {
   return 2 * Math.PI * Math.sqrt(Math.max(0.05, num(length, MOTION_DEFAULTS.pendulum.length) * mPerUnit) / 9.81);
 }
 
-/** Pendulum: the lamp's offset (px) at time `now`. */
+// px; direction is degrees with 0 east, ellipse runs from 0 (a line) to 1 (a circle).
 export function pendulumOffset(m, now = Date.now(), pxPerSceneUnit = 20, mPerUnit = metresPerUnit()) {
   const L = Math.max(0, num(m.length, MOTION_DEFAULTS.pendulum.length)) * pxPerSceneUnit;
   const amp = num(m.swing, MOTION_DEFAULTS.pendulum.swing) * Math.PI / 180;
@@ -93,7 +67,7 @@ export function pendulumOffset(m, now = Date.now(), pxPerSceneUnit = 20, mPerUni
   return { x: along * c - across * s, y: along * s + across * c };
 }
 
-/** Breathe: { bulb, glow } multipliers at time `now` (1 = unchanged). */
+// { bulb, glow } multipliers; 1 leaves the value unchanged.
 export function breatheScales(m, now = Date.now()) {
   const depth = Math.min(1, Math.max(0, num(m.depth, MOTION_DEFAULTS.breathe.depth)));
   const period = Math.max(0.2, num(m.period, MOTION_DEFAULTS.breathe.period));
@@ -101,13 +75,12 @@ export function breatheScales(m, now = Date.now()) {
   return { bulb: Math.max(0.05, 1 + depth * w), glow: Math.max(0, 1 + 0.8 * depth * w) };
 }
 
-/** The lamp's offset (px) for a document now: pendulum, else none. */
 export function lampOffset(doc, now = Date.now()) {
   const m = motionsOf(doc).pendulum;
   return m ? pendulumOffset(m, now, pxPerUnit()) : { x: 0, y: 0 };
 }
 
-/** The aim for a spotlight now: target point turned (scan) and moved (search) round the lamp at (lx, ly). */
+// The target point moved by search, then turned by scan round the lamp at (lx, ly).
 export function aimFor(doc, target, lx, ly, now = Date.now()) {
   const ms = motionsOf(doc);
   let { x, y } = target;
@@ -123,20 +96,15 @@ export function aimFor(doc, target, lx, ly, now = Date.now()) {
   return { ...target, x, y };
 }
 
-/** Breathe multipliers for a document now ({ bulb: 1, glow: 1 } without breathe). */
 export function scalesFor(doc, now = Date.now()) {
   const m = motionsOf(doc).breathe;
   return m ? breatheScales(m, now) : { bulb: 1, glow: 1 };
 }
 
-/* -------------------------------------------- */
-/*  Running                                     */
-/* -------------------------------------------- */
-
 const run = { frames: null, last: 0, breathed: new Map() };
 const BREATHE_MS = 100;
 
-/** Lights `tick` rebuilds: any with a motion, except spotlights (light/types/spot/reaim.js re-aims those). */
+// Spotlights re-aim themselves in light/types/spot/reaim.js.
 function movingLights() {
   return (globalThis.canvas?.lighting?.placeables ?? []).filter(l => !l.isPreview && lightType(l.document) !== "spot" && hasMotion(l.document));
 }
@@ -165,36 +133,27 @@ export function update() {
   else stop();
 }
 
-/* -------------------------------------------- */
-/*  API (macros)                                */
-/* -------------------------------------------- */
-
 const docOf = light => light?.document ?? light;
 
-/** Start (or restart) a motion on a light (GM): api.motion.start(light, "pendulum", { swing: 20 }). */
+// Restarts a motion that is already running.
 export async function start(light, type, params = {}) {
   const doc = docOf(light);
   if (!doc?.update || !MOTION_TYPES.includes(type)) throw new Error(`penumbra | motion: unknown light or type "${type}" (${MOTION_TYPES.join(", ")})`);
   return doc.update({ [flagField(FLAGS.motion, type)]: { ...MOTION_DEFAULTS[type], ...params, epoch: Date.now() } });
 }
-/** Stop one motion, or all of them (no type). */
+// With no type, stops every motion.
 async function stopMotion(light, type) {
   const doc = docOf(light);
   if (!doc?.update) return;
   if (!type) return doc.update({ [flagField(FLAGS.motion)]: null });
   return doc.update({ [flagField(FLAGS.motion, type)]: null });
 }
-/** Start it if it's off, stop it if it's on. */
 export async function toggle(light, type, params = {}) {
   return motionsOf(docOf(light))[type] ? stopMotion(light, type) : start(light, type, params);
 }
 
-/* -------------------------------------------- */
-/*  Setup                                       */
-/* -------------------------------------------- */
-
 function init(host) {
-  // Point lights: the lamp where the pendulum has it (spotlights do it in light/types/spot/aim.js).
+  // Spotlights apply the pendulum in light/types/spot/aim.js.
   host.wrap("foundry.canvas.placeables.AmbientLight.prototype._getLightSourceData", function (wrapped, ...args) {
     const data = wrapped(...args);
     try {
@@ -210,17 +169,12 @@ function init(host) {
   // Foundry draws or removes the light's placeable after the hook: the lights are counted in the next frame.
   const recount = () => host.nextFrame("motion.recount", update);
   host.onLightEvent("createAmbientLight", "motion.lights", recount);
-  // The light sheet saves as you drag its sliders (penumbraSheet): that's the GM editing, not a storm.
+  // The light sheet saves as its sliders drag (penumbraSheet); those saves are the GM editing.
   host.onLightEvent("updateAmbientLight", "motion.lights", (doc, changes, options) => { recount(); if (!options?.penumbraSheet) watchStorm(doc); });
   host.onLightEvent("deleteAmbientLight", "motion.lights", recount);
 }
 
-/*
- * Update storms: a macro saving a light many times a second (an animation
- * loop) makes the server write it and every client rebuild it each time.
- * Tell the GM once (console every time a new light does it, a notification
- * once per session), pointing at motions.
- */
+// A macro that saves a light many times a second costs a server write and a rebuild on every client each time; the GM is told.
 const STORM_COUNT = 12, STORM_MS = 2000;
 const storms = { seen: new Map(), warned: new Set(), notified: false };
 function watchStorm(doc) {

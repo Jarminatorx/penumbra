@@ -3,11 +3,8 @@ import { errorOnce } from "../../core/report.js";
 import { FEATURE, simpleState } from "./state.js";
 import { isRunning } from "../../host/lifecycle/feature.js";
 
-/**
- * Is this point lit by the bounce, for the game's rules (0.51.10)? Tokens standing in lifted shade are seen
- * (Foundry's light test, testInsideLight). Only lights with Dim light on count; the look doesn't depend on it.
- * Lit where the seeing mesh (core/bounce/mesh.js SIMPLE_SEE_FRAG) shows the point half seen or more.
- */
+// Tokens standing in lifted shade are seen (Foundry's testInsideLight); only lights with Dim light on count.
+// A point is lit where the seeing mesh (core/bounce/mesh.js SIMPLE_SEE_FRAG) shows it half seen or more.
 const SEEN_LIFT = 0.5 / SEE_GAIN;
 export function simpleLitAt(x, y) {
   const grid = simpleState.grid, ids = simpleState.ids;
@@ -30,7 +27,7 @@ export function simpleLitAt(x, y) {
 }
 
 export function installLitRule(host) {
-  // Tokens in lifted shade count as lit: Foundry asks this for each token it may show.
+  // Foundry asks this for each token it may show: tokens in lifted shade count as lit.
   host.wrap("foundry.canvas.groups.EffectsCanvasGroup.prototype.testInsideLight", function (wrapped, point, ...rest) {
     const lit = wrapped(point, ...rest);
     if (lit || !isRunning(FEATURE) || !point) return lit;

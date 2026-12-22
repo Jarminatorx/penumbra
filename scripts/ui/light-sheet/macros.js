@@ -1,15 +1,3 @@
-/**
- * A light's macro: one drag-and-drop slot on the light sheet.
- *
- * - Drop a Macro on the slot (flags.penumbra.macro = its uuid); ▶ runs it with
- *   `scope.light` = this light's document (a script macro also gets `light`
- *   as a variable). ✕ clears the slot.
- * - Examples: ready-made macros (Siren sweep, Search, Scan, Pendulum, Breathe, Flash, Pulse, Gobo spin, Gobo drift, Aim at target),
- *   created on request in a "Penumbra" macro folder, to use as they are or to
- *   copy from. Run from the hotbar they act on the selected lights.
- * - API: api.macros.run(light), api.macros.installExamples().
- */
-
 import { MODULE_ID } from "../../core/ids.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { clearFlag, flagField, flagSource, readFlag } from "../../host/scene/flags.js";
@@ -20,13 +8,12 @@ const L = k => game.i18n.localize(`PENUMBRA.Macros.${k}`);
 const F = (k, d) => game.i18n.format(`PENUMBRA.Macros.${k}`, d);
 const esc = kit.escapeHtml;
 
-/** Lights a macro acts on: the one it was run for, else the selected ones (as documents). */
+// Lights a macro acts on: the one it ran for, else the selected ones.
 const LIGHTS = `const lights = scope.light ? [scope.light] : canvas.lighting.controlled.map(l => l.document);
 if (!lights.length) return ui.notifications.warn("Select a light first (or run this from a light's Macro slot).");`;
 
 const GOBO = flagSource(FLAGS.gobo, { optional: false });
 
-/** The example macros (script, run by the GM). */
 export const EXAMPLES = [
   {
     name: "Penumbra: Siren sweep",
@@ -143,10 +130,7 @@ async function macroFolder() {
   return game.folders?.find(f => f.type === "Macro" && f.name === "Penumbra") ?? await Folder.create({ name: "Penumbra", type: "Macro" });
 }
 
-/**
- * One example macro (by name), created in the "Penumbra" folder if it isn't
- * there yet; its uuid. Presets use it to fill a light's Macro slot. GM.
- */
+// The example macro's uuid, created in the "Penumbra" folder when missing; presets fill a light's Macro slot with it.
 export async function exampleUuid(name) {
   const ex = EXAMPLES.find(e => e.name === name);
   if (!ex || !game.user?.isGM) return null;
@@ -158,7 +142,6 @@ export async function exampleUuid(name) {
   return macro?.uuid ?? null;
 }
 
-/** Create the example macros in a "Penumbra" folder (missing ones only). GM. */
 export async function installExamples() {
   if (!game.user?.isGM) return [];
   const folder = await macroFolder();
@@ -171,7 +154,7 @@ export async function installExamples() {
   return made;
 }
 
-/** Run a light's macro (scope.light = the light's document). */
+// The macro runs with scope.light set to the light's document.
 export async function run(lightOrDoc) {
   const doc = lightOrDoc?.document ?? lightOrDoc;
   const uuid = readFlag(doc, FLAGS.macro);
@@ -182,14 +165,13 @@ export async function run(lightOrDoc) {
   catch (err) { reportError(`macros | ${macro.name} failed`, err); ui.notifications?.error(F("Failed", { name: macro.name })); }
 }
 
-/** The dropped data, if it's a Macro: its uuid. */
+// The dropped Macro's uuid, or null.
 function droppedMacro(event) {
   const data = foundry.applications.ux.TextEditor.implementation.getDragEventData(event);
   if (data?.type !== "Macro") return null;
   return data.uuid ?? (data.id ? `Macro.${data.id}` : null);
 }
 
-/** The Macro row: a drop slot showing the macro, ▶ run, ✕ clear, and Examples. */
 export function buildRow(doc) {
   const row = document.createElement("div");
   row.className = "pn-macro-row";

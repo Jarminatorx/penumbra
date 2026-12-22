@@ -1,13 +1,6 @@
-// host/walls/edge-clock.js — when the scene's walls last changed, for every effect that caches what it built from them.
-
 import { defineFeature } from "../lifecycle/feature.js";
 
-/*
- * Edges that change frame by frame (a door module animating a door, animated walls, macros) would change every
- * light's wall signature each frame. Nothing here is keyed on any module: an edge that was added or moved in the
- * last MOVING_MS counts as moving, and one that stays put that long is static again. The edges present when the
- * canvas is drawn start as static.
- */
+// An edge added or moved in the last MOVING_MS counts as moving, so a door animating each frame leaves the static wall signatures alone.
 const MOVING_MS = 500;
 const FORGET_MS = 30000;
 const PRUNE_EVERY = 500;
@@ -22,18 +15,18 @@ const placeOf = (e, at, used) => ({ ax: e.a.x, ay: e.a.y, bx: e.b.x, by: e.b.y, 
 const samePlace = (rec, e) => rec.ax === e.a.x && rec.ay === e.a.y && rec.bx === e.b.x && rec.by === e.b.y
   && rec.light === e.light && rec.direction === e.direction;
 
-/** Advances when a wall may act differently with its edge unchanged (its document, Default Wall Height, a new canvas). */
+// Advances when a wall may act differently with its edge unchanged (its document, Default Wall Height, a new canvas).
 export const wallEpoch = () => epoch;
 
-/** When isDynamicEdge last met an edge that moved or appeared (performance.now() time; -Infinity for never). */
+// The performance.now() time isDynamicEdge last met an edge that moved or appeared; -Infinity for never.
 export const edgesMovedAt = () => motion.lastMoved;
 
-/** Calls listener when a wall document, Default Wall Height or a door module's edges change. */
+// Calls listener when a wall document, Default Wall Height or a door module's edges change.
 export function onWallsChanged(listener) {
   listeners.add(listener);
 }
 
-/** Counts every edge on the canvas as static from now. */
+// Counts every edge on the canvas as static from now.
 export function settleEdges() {
   motion.seen.clear();
   motion.lastMoved = -Infinity;
@@ -56,7 +49,7 @@ export function isDynamicEdge(edge, now = performance.now()) {
   return now - rec.at < MOVING_MS;
 }
 
-/** Forgets edges not seen for a while (ids of edges long gone). */
+// Forgets edges unseen for FORGET_MS (ids of edges long gone).
 export function pruneEdgeMotion(now = performance.now()) {
   if (++motion.checks % PRUNE_EVERY) return;
   for (const [id, rec] of motion.seen) if (now - rec.used > FORGET_MS) motion.seen.delete(id);
@@ -66,7 +59,7 @@ function installEdgeClock(host) {
   const changed = () => { for (const listener of listeners) listener(); };
   for (const hook of ["createWall", "updateWall", "deleteWall"]) host.onLightEvent(hook, "edgeClock.walls", () => { epoch++; changed(); });
   host.onDefaultWallHeightChanged(() => { epoch++; changed(); });
-  // Until Wall Profile publishes its own edge-change signal, this is the one thing Penumbra knows about Slow Doors.
+  // Slow Doors' hook is read directly until Wall Profile publishes an edge-change signal.
   host.on("slowDoors.edgesChanged", changed);
   host.onTearDown("edgeClock", () => {
     epoch++;
@@ -75,5 +68,5 @@ function installEdgeClock(host) {
   });
 }
 
-// handlesMovingEdges: Penumbra copes with edges that change every frame itself, so a door module need not throttle for it.
+// handlesMovingEdges tells a door module it need not throttle its edge changes for Penumbra.
 export const feature = defineFeature({ id: "edgeClock", init: installEdgeClock, api: { handlesMovingEdges: true } });

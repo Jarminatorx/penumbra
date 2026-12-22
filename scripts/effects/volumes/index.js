@@ -1,29 +1,3 @@
-/**
- * Volumetrics (feature "volumes"): rays, motes and mist in the air of an Ambient Light, tinted by the light.
- *   point        rays radiating from the light, cut by walls (its lit shape)
- *   spotlight    a visible beam from the light to its pool
- *   directional  parallel shafts across the scene, through gaps in walls
- *
- * - One entry per light with volumes on (entries.js): a procedural fragment shader (shader.js), ADD blend. Lights
- *   with volumes off cost nothing; an element too faint to see is skipped.
- * - Clipped to the light's lit polygon (build.js; the hull of light + pool for a spotlight) and, where the light has
- *   a shadow mask, shaded by it (draw.js). A spotlight's beam is stopped by the walls in it (spotWalls).
- *   Walls, edges and perception are read, never changed.
- * - Each light is checked cheaply (changeKey) when a hook reports a change, and every CHECK_MS; only a light that
- *   changed is rebuilt. Drag clones are drawn instead of the saved light while they exist (lights.js); an open
- *   sheet's Volumetrics tab is read every frame (sheets.js; its Preview switch, when off, shows the saved values).
- * - Drawn in the interface group after the token layer (order.js), and kept inside what the viewer sees by
- *   a texture of Foundry's vision (sight.js), or a mask of the sight lines where that can't be drawn.
- *
- * Per light: flags.penumbra.volumes (flags["penumbra-volumes"].volume, the standalone module's, still read until
- * migrated).
- * Settings: volumes.enabled (world master toggle), volumes.thisClient, volumes.daylight, volumes.defaultOn,
- * volumes.look. Shift+Alt+V toggles this client.
- * API: game.modules.get("penumbra").api.volumes.
- *
- * Targets Foundry v14 only.
- */
-
 import { FLAGS } from "../../core/flag-schema.js";
 import { MODULE_ID } from "../../core/ids.js";
 import { ELEMENTS, FALLOFF } from "../../core/volume-geometry.js";
@@ -52,7 +26,7 @@ function registerSettings() {
   // The look lights using defaults get (Volumetrics tab → Save as world default).
   game.settings.register(MODULE_ID, settingKey("look"), { scope: "world", config: false, type: Object, default: {}, onChange: scheduleSync });
 
-  // Keybindings can only be registered during init; inert while the feature is off.
+  // Foundry registers keybindings only during init; this one stays inert while the feature is off.
   game.keybindings.register(MODULE_ID, "volumesToggle", {
     name: "PENUMBRA.Volumes.Settings.toggle.Name",
     editable: [{ key: "KeyV", modifiers: ["Shift", "Alt"] }],
@@ -66,7 +40,6 @@ function registerSettings() {
   });
 }
 
-/** The feature is on for this world: install everything (called during init). */
 function init(host) {
   setDebug(host.debugOn());
   runsIn(host.everyFrame("update", "volumes.air", tick));
@@ -92,26 +65,22 @@ function init(host) {
   host.on("penumbraSheetPreview", (doc, on) => { if (doc?.id) setSheetPreview(doc.id, on); });
 }
 
-/** The feature's API: game.modules.get("penumbra").api.volumes. */
 function ready() {
   return {
-    /** Rebuild every light's volume now. */
+    // Rebuilds every light's volume at once.
     refresh: () => { scheduleSync(); tick(); },
-    /** Element keys and falloff modes. */
     ELEMENTS, FALLOFF: Object.keys(FALLOFF),
-    /** Defaults for a light's volume settings. */
     DEFAULTS: FLAGS.volumes.defaults,
-    /** A light's (placeable or document) effective volume settings. */
+    // Takes a placeable or a document.
     getVolume: light => volumeOf(light?.document ?? light),
-    /** Set a light's volume settings (GM): { enabled, brightness, falloff, distance, rays: { brightness, density, scale, drift, tint }, motes, mist }. */
+    // GM only: { enabled, brightness, falloff, distance, rays: { brightness, density, scale, drift, tint }, motes, mist }.
     setVolume: (light, values) => (light?.document ?? light).update({ [flagField(FLAGS.volumes)]: values }),
     diagnose,
-    /** Log what the renderer sees once a second (for a minute): watch(), watch(false). */
+    // Logs what the renderer sees once a second for a minute: watch(), watch(false).
     watch
   };
 }
 
 export const feature = defineFeature({ id: FEATURE, toggle: settingKey("enabled"), registerSettings, init, ready, diagnose });
 
-/** For tests. */
 export const _test = { entries: entriesById, volumeOf, viewRect, tokenCut, cutSprites, sceneTargets: () => [cutTarget(), sightTarget()] };

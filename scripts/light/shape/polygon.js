@@ -1,8 +1,4 @@
-/**
- * A polygon with these points, as a real instance of the hard shape's class
- * (so its own private state is initialised), carrying the hard shape's origin,
- * config and edges.
- */
+// A real instance of the hard shape's class, so its private state is initialised.
 export function shapeLike(hard, points) {
   const Backend = hard.constructor;
   const shape = new Backend(points);
@@ -15,7 +11,7 @@ export function shapeLike(hard, points) {
   return shape;
 }
 
-/** Swap a source polygon's points in place (keeps its class, origin and config). */
+// Keeps the polygon's class, origin and config.
 export function replaceShapePoints(shape, points) {
   shape.points = points;
   if ("_isPositive" in shape) shape._isPositive = undefined;

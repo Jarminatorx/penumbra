@@ -10,11 +10,8 @@ import { createLights } from "../scaffold.js";
 import { pairedNumber, renamedFor } from "../../names.js";
 import { applyType, convertible, documentOf, revertType } from "../conversion.js";
 
-/**
- * A target's new name after its spotlight was renamed from `before` to `after`, or null to leave it: only a
- * target still named after its spotlight (or the default "Spotlight target (n)") follows. "Name (10)" →
- * "Name target (10)"; the number is the spotlight's, else the target's own.
- */
+// A target's new name after its spotlight's rename from `before` to `after`; null leaves it.
+// Only a target still named after its spotlight, or with the default name, follows the rename.
 export function targetNameFor(before, after, current) {
   const parse = n => { const m = String(n ?? "").trim().match(/^(.*?)\s*\((\d+)\)\s*$/); return m ? { base: m[1].trim(), num: m[2] } : { base: String(n ?? "").trim(), num: null }; };
   const word = L("TargetName").replace(/^\S+\s*/, "") || "target";   // "Spotlight target" → "target"
@@ -26,7 +23,7 @@ export function targetNameFor(before, after, current) {
   return next === String(current).trim() ? null : next;
 }
 
-/** Delete a target light unless a source other than `exceptId` still points at it. */
+// Deletes a target unless a source other than `exceptId` still points at it.
 export function deleteTargetIfUnused(scene, targetId, exceptId) {
   if (!targetId || !scene?.lights?.has(targetId)) return;
   const stillUsed = scene.lights.some(l => l.id !== exceptId && isSource(l) && spotFlags(l).targetId === targetId);
@@ -35,21 +32,16 @@ export function deleteTargetIfUnused(scene, targetId, exceptId) {
 
 const viewedLevel = () => (canvas.level?.id ? [canvas.level.id] : null);
 
-/** A target light's data. */
 function targetData(id, x, y, elevation, unit, name = L("TargetName")) {
   return {
     _id: id, name, x, y, elevation, walls: false, vision: false,
-    // Non-zero radius so the placeable has a normal size; it emits nothing.
+    // A non-zero radius gives the placeable a normal size; the target emits nothing.
     config: { bright: 0, dim: unit },
     flags: flagData({ [FLAGS.spot.key]: { role: "target" } })
   };
 }
 
-/**
- * Create a spotlight: a source light and its target. Defaults: target at the
- * centre of the view on the floor (elevation 0), light four squares west of it
- * at twelve squares up.
- */
+// Defaults: the target at the centre of the view on the floor, the light four squares west of it and twelve squares up.
 export async function createSpotlight(options = {}) {
   if (!game.user.isGM) {
     console.warn(`${MODULE_ID} | spot | createSpotlight is GM only`);
@@ -65,12 +57,10 @@ export async function createSpotlight(options = {}) {
   const sz = options.elevation ?? tz + 12 * unit;
 
   const sourceId = foundry.utils.randomID(), targetId = foundry.utils.randomID();
-  // Numbered like core's lights, a spotlight and its target with the same number: "Spotlight (12)", "Spotlight target (12)".
+  // A spotlight and its target share one number, numbered as core's lights.
   const n = pairedNumber(scene, [L("SourceName"), L("TargetName")]);
   const sourceName = `${L("SourceName")} (${n})`, targetName = `${L("TargetName")} (${n})`;
-  // Colour, intensity and the rest: core's defaults, as for any new light
-  // (options.color etc. override). Radius is only a placeholder: the
-  // spotlight sizes itself to its pool.
+  // The radius is a placeholder: the spotlight sizes itself to its pool.
   const config = { bright: unit, dim: 2 * unit };
   for (const k of ["color", "alpha", "luminosity"]) if (options[k] !== undefined) config[k] = options[k];
   const docs = [
@@ -86,12 +76,8 @@ export async function createSpotlight(options = {}) {
   return created;
 }
 
-/**
- * Turn an existing Ambient Light into a spotlight: create a target two grid
- * squares east of it on the floor below, and raise the light to at least six
- * squares above that floor. Its colour, animation and the rest stay as they are.
- * Was it a spotlight before? Its beam, and its target where it was (relative to the light), come back.
- */
+// Creates a target two squares east on the floor below and raises the light to at least six squares above that floor.
+// A light that was a spotlight before gets its beam and its target's place back.
 export async function makeSpotlight(lightDoc, options = {}) {
   const found = convertible(lightDoc, FLAGS.spotKept);
   if (!found) return null;
@@ -111,7 +97,7 @@ export async function makeSpotlight(lightDoc, options = {}) {
       changes: { elevation, ...(names.source ? { name: names.source } : {}) }
     });
   } catch (err) {
-    // The light stayed ordinary: its new target would be left with no spotlight.
+    // The light stayed ordinary, so its new target has no spotlight.
     await scene.deleteEmbeddedDocuments("AmbientLight", [target._id])
       .catch(gone => reportError("spot | the target of a light that could not become a spotlight was left on the scene", gone));
     throw err;
@@ -125,13 +111,10 @@ function targetPlace(doc, kept, options) {
   return [Math.round(tx), Math.round(ty)];
 }
 
-/** A link kept as a bare token id reads as a link with no offset. */
+// A kept link may be a bare token id, which reads as a link with no offset.
 const followFlag = follow => (typeof follow === "string" ? { token: follow, dx: 0, dy: 0, dz: 0 } : follow);
 
-/**
- * The target takes the spotlight's number: a default name ("Ambient Light (5)") becomes "Spotlight (n)" with
- * n free for both; a name the user chose keeps it, and the target takes its number if it has one.
- */
+// A default name becomes "Spotlight (n)" with n free for both; a chosen name stays and the target takes its number.
 function pairNames(doc) {
   const numOf = v => Number(String(v ?? "").match(/\((\d+)\)\s*$/)?.[1]);
   const renamed = renamedFor(doc, "spot");
@@ -141,12 +124,7 @@ function pairNames(doc) {
   return { source: renamed ? `${L("SourceName")} (${n})` : null, target: `${L("TargetName")} (${n})` };
 }
 
-/*
- * A spotlight turned into another type keeps what it was in
- * flags.penumbra.spotKept: { beam, target: { dx, dy, elevation, follow } }
- * (the target's place relative to the light), so turning it back into a
- * spotlight restores its beam and puts its target back.
- */
+// spotKept holds the beam and the target's place relative to the light, for turning it back into a spotlight.
 function keptOf(doc) {
   const f = spotFlags(doc);
   const t = doc.parent?.lights?.get(f.targetId);
@@ -159,12 +137,7 @@ function keptOf(doc) {
   };
 }
 
-/**
- * Turn a spotlight back into an ordinary light: its spot flags become null
- * (so the standalone module's old flags, if any, aren't read either), what
- * it was is kept (spotKept), and its target is deleted unless another
- * spotlight points at it.
- */
+// Null spot flags also keep the standalone module's flags from being read; the target goes unless another spotlight uses it.
 export async function makeOrdinary(lightDoc) {
   const targetId = spotFlags(documentOf(lightDoc))?.targetId;
   const doc = await revertType(lightDoc, { isType: isSource, flag: FLAGS.spot, keptFlag: FLAGS.spotKept, keep: keptOf });

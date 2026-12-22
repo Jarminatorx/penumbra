@@ -4,7 +4,7 @@ import { lightType } from "../../../host/scene/lights.js";
 
 export const DEFAULTS = FLAGS.directional.defaults;
 
-/** The directional flags object (merged with defaults), or null. */
+// Merged with the defaults; null for a light with no directional flags.
 export function dirFlags(doc) {
   const f = readFlag(doc, FLAGS.directional);
   return f && typeof f === "object" ? { ...DEFAULTS, ...f } : null;
@@ -13,10 +13,7 @@ export const isDirectional = doc => lightType(doc) === "directional";
 
 export const norm = a => ((a % 360) + 360) % 360;
 
-/**
- * The light's current rotation (degrees, 0 = travelling south), on this
- * client's clock: its saved Rotation, plus how far it has orbited since.
- */
+// Degrees, 0 = travelling south, on this client's clock: the saved Rotation plus the orbit since.
 export function currentRotation(doc, f = dirFlags(doc)) {
   let a = Number(doc?.rotation) || 0;
   if (f?.orbit === "realtime") {
@@ -27,16 +24,13 @@ export function currentRotation(doc, f = dirFlags(doc)) {
   return norm(a);
 }
 
-/**
- * Screen angle (degrees, 0 = east, 90 = south) pointing from the scene towards
- * the light: opposite to where it travels. Rotation 0 travels south (90°).
- */
+// A screen angle (0 = east, 90 = south) from the scene towards the light, opposite to its travel.
 export const toLightAngle = rotation => norm(rotation + 270);
 
 export const altitudeOf = doc => normalAltitude(dirFlags(doc)?.altitude);
 export const altitudeText = doc => `${Math.round(altitudeOf(doc))}°`;
 
-/** On every level: no levels listed (v14: an empty list means every level). */
+// In v14 an empty levels list means every level.
 export function onAllLevels(doc) {
   const l = doc?.levels;
   return !l || (l.size ?? l.length ?? 0) === 0;

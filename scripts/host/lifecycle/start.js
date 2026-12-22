@@ -3,7 +3,7 @@ import { failures } from "../../core/report.js";
 import { host } from "../index.js";
 import { getSetting } from "../settings/values.js";
 
-/** `{ version, features: { id: { on, active, error } } }`; api.status() adds the failures met while running. */
+// api.status() adds the failures met while running.
 const status = { version: null, features: {} };
 const statusNow = () => ({ ...structuredClone(status), failures: failures() });
 
@@ -74,11 +74,7 @@ function reportReady(feature, err) {
   console.error(`${MODULE_ID} | ${feature.id} failed at ready`, err);
 }
 
-/**
- * Starts the parts in the order of the list: at Foundry's init every part registers its settings, then every part
- * that is switched on installs itself; at ready each running part gives its API. A part that throws is reported,
- * named in the status, and the parts after it start.
- */
+// Every part registers its settings, then each switched-on part installs itself; a part that throws is reported and the rest start.
 export function start(features, services = host) {
   checkNames(features);
   Hooks.once("init", () => { init(features, services); });

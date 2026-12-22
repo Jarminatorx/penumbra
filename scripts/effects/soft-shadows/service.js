@@ -8,31 +8,30 @@ import { onMaskDrawn } from "./mask.js";
 import { KEY } from "./state.js";
 
 export const MASK_SERVICE = {
-  // For Directional: is this light softened (else it counts door panels with heights itself)?
+  // For Directional: an unsoftened light counts its door panels with heights itself.
   isSoft(source) {
     try { return shouldSoften(source); }
     catch (err) { errorOnce("soft.isSoft", "Soft Shadows couldn't say whether a light is softened; Directional counts its door panels itself", err); return false; }
   },
-  // For gobos: a softened light's bulb, as set (no Breathe): { px } (a radius) for lamps and spotlights,
-  // { deg } (an angular radius) for directional lights. Null when its shadows aren't soft.
+  // For gobos: the bulb as set, without Breathe: { px } is a radius, { deg } an angular radius. Null for hard shadows.
   bulbOf(source) {
     try {
       if (!source?.data || !shouldSoften(source)) return null;
       const cfg = lightConfig(source, { still: true });
       if (angularSize(source)) return { deg: cfg.size };
-      // And its height above its floor (px; null without one), for how a gobo softens with distance.
+      // h is the bulb's height above its floor in px, for a gobo's softening with distance.
       const hz = lightHeights(source);
       const h = hz?.z != null ? (hz.z - hz.floor) * pxPerUnit() : null;
       return { px: Math.min(cfg.size * gridSize(), 0.95 * sourceRadius(source)), h: h > 0 ? h : null };
     } catch (err) { errorOnce("soft.bulbOf", "Soft Shadows couldn't give a light's bulb; its gobo stays sharp", err); return null; }
   },
-  // For Bounce: a light's Shadow Tint, the sheet's live preview first ("" none).
+  // For Bounce: a light's Shadow Tint, the sheet's live preview first; "" for none.
   shadowTintOf(source) {
     try { return lightConfig(source).tint ?? ""; }
     catch (err) { errorOnce("soft.shadowTintOf", "Soft Shadows couldn't give a light's Shadow Tint; Bounce uses none", err); return ""; }
   },
   litTest: source => litTest(source),
-  // For Volumetrics: the mask where the light's own layers read it (uvRect: the rect it was last drawn at).
+  // For Volumetrics: uvRect is the rect the mask was last drawn at.
   maskOf(source) {
     try {
       const st = source?.[KEY];
@@ -41,7 +40,7 @@ export const MASK_SERVICE = {
       return { texture: st.rt, rect: [source.data.x - r + u * 2 * r, source.data.y - r + v * 2 * r, w * 2 * r, h * 2 * r], darkness: lightConfig(source).darkness };
     } catch (err) { errorOnce("soft.maskOf", "Soft Shadows couldn't give a light's mask; its air keeps a hard edge", err); return null; }
   },
-  // A listener outside Soft Shadows that throws must leave the draw of the next mask alone.
+  // A throwing listener from outside must leave the next mask's draw alone.
   onMaskDrawn(listener) {
     if (typeof listener !== "function") throw new Error("Soft Shadows | onMaskDrawn needs a function");
     return onMaskDrawn(source => {

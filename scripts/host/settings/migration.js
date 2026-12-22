@@ -1,3 +1,5 @@
+// Copies the standalone modules' flags and settings under Penumbra's keys, once per world, and deletes nothing.
+// Until it has run, every feature reads the old flags directly.
 import { FLAGS } from "../../core/flag-schema.js";
 import { defineFeature, isRunning } from "../lifecycle/feature.js";
 import { flagData, flagField, readFlag } from "../scene/flags.js";
@@ -81,6 +83,7 @@ export function planActor(actor) {
   return toUpdate(changes);
 }
 
+// The directional light that replaces a scene's enabled sun, and the mark on the scene that records it.
 export function planDirectionalFromSun(flags, rect, unit = 5, id = null) {
   const cfg = readFlag({ flags }, FLAGS.sun) ?? flags?.[LEGACY_IDS.sun]?.sun ?? flags?.[LEGACY_IDS.sun]?.config;
   if (!cfg || !cfg.enabled || cfg.directionalId) return null;
@@ -145,6 +148,7 @@ async function applySettings(copies) {
 const CLIENT_MARKER = `${MODULE_ID}.clientMigration`;
 const CLIENT_STAMP = `${MIGRATION_VERSION}+volumes`;
 
+// Client settings live in each browser, so every browser copies its own.
 export async function migrateClient() {
   if (localStorage.getItem(CLIENT_MARKER) === CLIENT_STAMP) return 0;
   const n = await applySettings(planSettings(CLIENT_SETTINGS, clientReader()));

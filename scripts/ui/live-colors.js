@@ -1,12 +1,3 @@
-/**
- * Live colour pickers (0.52.1), everywhere in Foundry.
- *
- * A browser's colour swatch (<input type="color">) sends "input" while its picker is open and "change" only when the
- * picker closes. Foundry (its <color-picker> element, sheets that save or preview on change) listens for "change", so
- * a colour updated only after clicking outside the picker. Here every "input" from a swatch is followed by a "change"
- * on it (at most every THROTTLE_MS while dragging, the last one always sent), so colours update with each click.
- */
-
 import { defineFeature } from "../host/lifecycle/feature.js";
 
 const THROTTLE_MS = 80;
@@ -21,7 +12,7 @@ function fire(el) {
   el.dispatchEvent(ev);
 }
 
-/** A swatch's "input": a "change" now, or once THROTTLE_MS has passed since the last one. */
+// A browser swatch sends "change" only when its picker closes, and Foundry listens for "change": each "input" is followed by one.
 function onColorInput(ev) {
   const el = ev.target;
   if (!(el instanceof HTMLInputElement) || el.type !== "color" || ev[OURS]) return;
@@ -34,7 +25,6 @@ function onColorInput(ev) {
 }
 
 let installed = false;
-/** Listening or not (the client setting general.liveColors, 0.52.3; on by default). */
 export function setOn(on) {
   if (typeof document === "undefined" || !!on === installed) return;
   installed = !!on;

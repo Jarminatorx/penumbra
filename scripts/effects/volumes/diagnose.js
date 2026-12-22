@@ -15,7 +15,7 @@ import { framesRunning, volumeRoot } from "./root.js";
 import { setting } from "./setup.js";
 import { builtQuality, drawFailed } from "./sync.js";
 
-/** What one light looks like to the renderer right now (for diagnose / watch). */
+// What one light looks like to the renderer, for diagnose and watch.
 function lightReport(id, objs, chosen) {
   const desc = o => o ? {
     preview: !!(o.isPreview || o._original), source: !!o.lightSource,
@@ -80,13 +80,8 @@ export function diagnose() {
   return out;
 }
 
-/*
- * watch(): one console line a second for a minute (or until watch(false)),
- * each a JSON snapshot: which objects exist for each light (saved, previews),
- * which one is drawn, whether a sheet is open and its unsaved values are
- * read, how often each light was rebuilt, and frame stats (fps, this
- * feature's CPU ms per frame, kilo-pixels shaded per frame).
- */
+// One console line a second for a minute, or until watch(false): a JSON snapshot of each light's objects and frame stats
+// (fps, this feature's CPU ms per frame, kilo-pixels shaded per frame).
 const watching = { timer: null, until: 0 };
 
 export function stopWatch() {

@@ -1,34 +1,30 @@
 import { FX_WARP_GLSL, fxUniformsGlsl } from "../../../node_modules/panel-kit/fx.js";
 import { registerPatch } from "../../host/render/shader-patch.js";
 
-/** The gobo's uniforms (the lights' shaders, Volumetrics): an image the light shines through. Off by default. */
+// Shared by the lights' shaders and Volumetrics; off by default.
 export const GOBO_UNIFORMS = () => ({
   pnGoboOn: 0, pnGobo: globalThis.PIXI?.Texture?.WHITE ?? null, pnGoboA: new Float32Array([1, 0, 0, 1]), pnGoboB: new Float32Array([0, 0]), pnGoboTile: 0,
-  pnGoboFx: new Float32Array([0, 1]),   // blur (0-1), brightness (0-4)
+  pnGoboFx: new Float32Array([0, 1]), // soft edge half-width (image units), brightness (0-4)
   pnGoboMode: 0, pnGoboPolar: new Float32Array([8, 0]), pnGoboMove: new Float32Array([0, 0]),
-  // 0.39: a brightness lift near the light. 0.53.0: the bulb's blur.
+  // A brightness lift near the light; the bulb's blur.
   pnGoboNear: 0, pnGoboBulb: new Float32Array([0, 0]),
-  // 0.50.13: how much of the gobo is held back in this layer (the background layer: by the light's Brightness, host/render/brightness.js filterLevel)
+  // The share of the gobo held back in this layer (the background layer, by the light's Brightness).
   pnGoboCut: 0,
-  // 0.50.25 (kit fx.js): the warp (Swirl, Ripple) per pixel; Omni's Pulse and Swirl (pulse scale, twist, reach).
+  // The per-pixel warp (Swirl, Ripple); Omni's Pulse scale, Swirl twist and reach.
   pnGoboFxA: new Float32Array([0, 0.8, 0, 1]), pnGoboFxB: new Float32Array([0, 1, 0, -1]), pnGoboFxC: new Float32Array([0.5, 0.5, 1, 1]), pnGoboFxTile: 0,
   pnGoboOmni: new Float32Array([1, 0, 0.8]),
-  // 0.50.26 (kit fx.js 1.9.0): Swirl speed's two readings (turn A, turn B, mix, on); Omni's the same, round the light.
+  // Swirl speed's two readings (turn A, turn B, mix, on); Omni's the same, round the light.
   pnGoboFxD: new Float32Array([0, 0, 0, 0]), pnGoboFlow: new Float32Array([0, 0, 0, 0]),
-  // 0.50.27: a spotlight's slide thrown in perspective: the map's denominator w − 1 (u, v, 1 coefficients); 0: flat.
+  // A spotlight's slide in perspective: the map's denominator w − 1 (u, v, 1 coefficients); 0 is flat.
   pnGoboP: new Float32Array([0, 0, 0]),
-  // 0.50.30: the texture's own wrap already tiles (or clamps) as Tile says: read it as it is (no fract: no seam line).
+  // 1 when the texture's own wrap already tiles or clamps as Tile says.
   pnGoboHw: 0,
-  // 0.50.30: Omni's core zooming out with Drift (zoom phase 0-1, on).
+  // Omni's core zoom with Drift (phase 0-1, on).
   pnGoboCoreZ: new Float32Array([0, 0])
 });
 
-/**
- * pnGoboRead in this shader's GLSL: textureGrad (ES 3) from the untiled coordinates, else a plain read.
- * 0.50.30: when the texture's own wrap already does what Tile says (pnGoboHw: Repeat, Mirror, or clamped at the edge
- * for Off), it's read as it is: no fract, so no mipmap seam where copies join (a dotted line in a WebGL 1 shader).
- * Otherwise tiled here, or (Tile Off on a texture that wraps) read just inside the edge.
- */
+// pnGoboRead uses textureGrad (ES 3) from the untiled coordinates, else a plain read.
+// A texture whose own wrap matches Tile is read without fract, which avoids a mipmap seam where copies join.
 const PN_GOBO_AT = "vec2 pnGoboAt(vec2 g) { if (pnGoboHw > 0.5) return g; return pnGoboFxTile > 0.5 ? fxTile(g, pnGoboFxTile) : pnGoboTile > 0.5 ? g : clamp(g, 0.002, 0.998); }";
 const es3Read = tex => `${PN_GOBO_AT}\n` + (tex === "texture"
   ? `vec3 pnGoboRead(sampler2D s, vec2 g, vec2 gd) { return textureGrad(s, pnGoboAt(g), dFdx(gd), dFdy(gd)).rgb; }
@@ -47,18 +43,8 @@ vec3 pnGoboReadBlur(sampler2D s, vec2 g, vec2 gd, float w) {
 #define PN_GOBO_BULB 1`
   : `vec3 pnGoboRead(sampler2D s, vec2 g, vec2 gd) { return ${tex}(s, pnGoboAt(g)).rgb; }`);
 
-/**
- * The gobo's GLSL (uniforms and functions), shared by the lights' shaders
- * (the gobo patch below) and Volumetrics (which tints its air by the same image).
- * - pnGoboMode 0: through a frame, an affine map from the light's square
- *   (pnGoboA, pnGoboB; spin and drift move the frame, motion.js). 1: round the
- *   light (point lights, a lantern): angle → across the image, `copies` times
- *   round; distance → up it, `radial` image heights per light radius;
- *   pnGoboMove shifts it (spin: turns, drift: outwards).
- * - Round the light (Omni) the image has no mipmaps (the angle's seam would
- *   pick the blurriest level along a line). Near the light, where the copies
- *   crowd together, it blends into the image laid flat, centred on the light.
- */
+// Shared by the lights' shaders and Volumetrics, which tints its air by the same image.
+// pnGoboMode 0 maps through a frame (pnGoboA, pnGoboB); 1 wraps the image round the light, `copies` times.
 export function goboGlsl(tex) {
   return `
 uniform float pnGoboOn;
@@ -202,15 +188,8 @@ vec3 penumbraGobo(vec2 uv, float lit) {
 `;
 }
 
-/**
- * Gobo: the light's output multiplied by an image, placed by an affine map from
- * the light's real vUvs (pnGoboA, pnGoboB → image uv). pnGoboTile 1: the image
- * repeats (its texture wraps); 0: one image, nothing outside it (a slide in a
- * projector, its edge softened by the blur). pnGoboOn: 0 off, else how strongly the image tints (0–1).
- * pnGoboFx: (blur 0-1, brightness 0-4). Only the lit part is coloured (PENUMBRA_SOFT: penumbraLit).
- * Appended at the end of main(), like Soft Shadows' mask: it reads vUvs, so it
- * never moves with a projected animation.
- */
+// Multiplies the light's output by the image; pnGoboOn is 0 for off, else how strongly it tints (0–1).
+// Appended at the end of main() and reading the real vUvs, so the gobo stays put under a projected animation.
 registerPatch({
   id: "gobo",
   uniforms: GOBO_UNIFORMS,
@@ -218,7 +197,7 @@ registerPatch({
   leave: ({ out }) => `#ifdef PENUMBRA_SOFT\n  ${out}.rgb *= penumbraGobo(vUvs, penumbraLit(vUvs));\n#else\n  ${out}.rgb *= penumbraGobo(vUvs, 1.0);\n#endif`
 });
 
-/** Write gobo values into a shader's uniforms (those it has). */
+// Writes only the uniforms the shader has.
 export function setGoboUniforms(u, v) {
   if (!u || !("pnGoboOn" in u)) return;
   u.pnGoboOn = v.pnGoboOn ?? 0;

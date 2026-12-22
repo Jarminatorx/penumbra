@@ -33,11 +33,8 @@ function makeText(text, size, color) {
   return t;
 }
 
-/**
- * For each spotlight: orange = final lit shape (pool after walls), yellow =
- * outer pool, pale yellow = inner (full-strength) pool, cyan line = light to
- * target, elevations at both ends, and a readout under the target.
- */
+// Orange: the final lit shape. Yellow: the outer pool. Pale yellow: the inner, full-strength pool.
+// Cyan: light to target, with elevations at both ends and a readout under the target.
 function drawOverlay() {
   clearOverlay();
   if (!canvas?.ready || !game.user.isGM || !visualized.size) return;
@@ -54,7 +51,7 @@ function drawOverlay() {
   const k = pxPerUnit();
   const fmt = v => `${Math.round(v * 10) / 10} ${units}`.trim();
 
-  // Visualized sources (per light, from the sheet); a dragged preview follows its light.
+  // A dragged preview follows its light.
   const sources = lightsWhere(doc => isSource(doc) && visualized.has(doc.id));
   for (const light of sources) {
     const doc = light.document;

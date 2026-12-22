@@ -7,7 +7,7 @@ import { isSource } from "./flags.js";
 import { shaderState } from "./shader.js";
 import { SPOT_TYPE } from "./type.js";
 
-/** Console helper: what the selected (or first) spotlight's shaders look like. */
+// Console helper: the shader state of the selected (or first) spotlight.
 export function diagnose(light) {
   light ??= canvas.lighting?.controlled?.find(l => isSource(l.document))
     ?? canvas.lighting?.placeables?.find(l => isSource(l.document));

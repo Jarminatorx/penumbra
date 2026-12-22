@@ -1,14 +1,3 @@
-/**
- * Penumbra's part of the Scene config sheet: per-scene overrides of the
- * world's defaults (world → scene → light).
- * - Bounce: which types of light bounce here, and the look (form fields named
- *   flags.penumbra.bounce.*, saved by core's Save; blank = the world's).
- * - Volumetrics: whether this scene has its own default look, and a button to
- *   drop it.
- * Shown to GMs only, in the tab holding the scene's darkness (else at the end
- * of the form), and only for features that run.
- */
-
 import { defineFeature, isRunning } from "../host/lifecycle/feature.js";
 import { kit } from "./panel.js";
 import * as bounce from "../effects/bounce/index.js";
@@ -19,7 +8,7 @@ const sectionUI = kit.ui;
 
 const T = k => game.i18n.localize(k);
 
-/** Where the section goes: the darkness field's tab, or the lighting / environment tab, or the form. */
+// The darkness field's tab, else the lighting / environment tab, else the form.
 function placeIn(root) {
   const darkness = root.querySelector('[name="environment.darknessLevel"], [name="darkness"]');
   const tab = darkness?.closest(".tab")
@@ -61,7 +50,7 @@ export function onRenderSceneConfig(app, html) {
 
 let previewed = null;
 
-/** The viewed scene's Bounce rows show on the canvas as they change, as the world's settings and a light's do. */
+// The viewed scene's Bounce rows show on the canvas as they change.
 function previewBounce(scene, rows) {
   if (!rows || scene !== canvas?.scene) return;
   const show = () => {

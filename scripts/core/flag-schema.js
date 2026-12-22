@@ -15,10 +15,8 @@ const VOLUME_ELEMENTS = {
 
 const ELEMENT_LIMITS = { brightness: [0, 5], density: [0, 3], scale: [0.1, 8], drift: [0, 10] };
 
-/**
- * Every key under flags.penumbra: its name, the standalone module that held it before the merge, the defaults of
- * the object it stores, and the `[lowest, highest]` a reader holds a number to and a slider offers.
- */
+// Every key under flags.penumbra: its name, its standalone module id, the defaults of the object it stores, and the
+// `[lowest, highest]` a reader holds a number to and a slider offers.
 export const FLAGS = deepFreeze({
   shadows: { key: "shadows", legacy: { id: LEGACY_IDS.softShadows, key: "shadows" } },
   spot: {
@@ -30,7 +28,7 @@ export const FLAGS = deepFreeze({
       dropoff: 2,        // cos^dropoff towards the edge (0 = flat)
       falloff: 0.5,      // 0 = even pool, 1 = physical (near side brighter)
       range: 300,        // scene units from the point below the light
-      pool: "bright",    // legacy: "bright" | "dim" (read when `dim` isn't set)
+      pool: "bright",    // "bright" | "dim"; read when `dim` is unset
       dim: null          // true: the pool counts as dim light (game rules: vision, stealth); null = from `pool`
     }
   },
@@ -96,10 +94,9 @@ export const FLAGS = deepFreeze({
 
 const stored = value => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value));
 
-/** A stored number within `[lowest, highest]`, or `fallback` where none is stored. */
+// A stored number within `[lowest, highest]`, or `fallback` where none is stored.
 export function within(value, [lowest, highest], fallback) {
   return stored(value) ? Math.min(highest, Math.max(lowest, Number(value))) : fallback;
 }
 
-/** A directional light's altitude in degrees above the horizon: the default where none is stored. */
 export const normalAltitude = value => within(value, FLAGS.directional.limits.altitude, FLAGS.directional.defaults.altitude);

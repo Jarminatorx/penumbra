@@ -2,11 +2,8 @@ import { FLAGS } from "../../core/flag-schema.js";
 import { errorOnce } from "../../core/report.js";
 import { flagChanged } from "../../host/scene/flags.js";
 
-/**
- * Open light sheets by light id: `sheet` as ui/sections/volumes.js hands it to sheetOpened, `look` the unsaved values
- * of its Volumetrics tab, `core` its unsaved colour and intensity, `previewOff` while its Preview switch is off
- * (the light then draws from its saved values).
- */
+// Open light sheets by light id: `look` and `core` hold a sheet's unsaved values; `previewOff` while its Preview switch is off
+// (the light then draws from its saved values).
 const records = new Map();
 
 function recordOf(id) {
@@ -27,15 +24,12 @@ export function anySheetOpen() {
   return false;
 }
 
-/**
- * An open light sheet, read every frame: `open()` while it is on the page, `look()` what its Volumetrics tab shows,
- * `core()` its colour and intensity fields, or null once they are off the page.
- */
+// The sheet gives open() while it is on the page, look() for its Volumetrics tab and core() for its colour and intensity fields.
 export function sheetOpened(id, sheet) {
   recordOf(id).sheet = sheet;
 }
 
-/** What a sheet's Volumetrics tab shows now, drawn ahead of the next frame's reading; its saved values while its Preview is off. */
+// What a sheet's Volumetrics tab shows, drawn ahead of the next frame's reading; ignored while its Preview is off.
 export function previewLook(id, look) {
   const record = recordOf(id);
   if (!record.previewOff) record.look = look;
@@ -67,18 +61,12 @@ function readSheet(id, record) {
   }
 }
 
-/**
- * Every frame, for each open light sheet: what its Volumetrics tab and its
- * colour / intensity fields show right now. Needs no events, so it works
- * whatever the inputs send (or don't) while they move. A closed sheet
- * (off the page) drops its values: the saved light is drawn.
- * A sheet with Preview off is skipped (its light shows its saved values).
- */
+// Each frame reads every open sheet. Polling needs no events, so it works whatever the inputs send while they move.
 export function pollSheets() {
   for (const [id, record] of records) if (record.sheet) readSheet(id, record);
 }
 
-/** A saved change to the volume flags replaces any unsaved sheet values for that light. */
+// A saved change to the volume flags replaces the light's unsaved sheet values.
 export function onLightChange(doc, changes) {
   const record = records.get(doc.id);
   if (record && (flagChanged(changes, FLAGS.volumes) || changes?.flags?.[FLAGS.volumes.legacy.id] !== undefined)) record.look = null;

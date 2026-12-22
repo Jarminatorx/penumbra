@@ -1,19 +1,8 @@
 import { isInteracting } from "../frame/interaction.js";
 import { getSetting } from "./values.js";
 
-/**
- * One quality setting for the whole module (this client), driving every
- * feature's cost: Soft Shadows' mask resolution cap, Volumetrics' resolution /
- * beam samples / noise layers, how often Bounce rebuilds and how finely a
- * directional light's orbit steps. "auto" follows Foundry's own Performance
- * Mode (Low → 2, Medium → 3, High → 4, Maximum → 5), so the two never fight;
- * 1 (Lowest) only when chosen.
- */
+// One quality setting drives every feature's cost. "auto" follows Foundry's Performance Mode; 1 (Lowest) only when chosen.
 const QUALITY_LEVELS = {
-  // 0.17.0: every level one step cheaper (finite-height strips, mask size and density, volumetrics at the top).
-  // 0.36.0 (performance pass): finite strips 6/8/12/16/20 → 5/6/8/12/16; volumetrics a little cheaper from Quality 3
-  // up, their soft part drawn every `every` frames; orbits stepped less often (orbitMs 500/250/100/50/16 → 500/300/150/100/50) and in bigger
-  // steps at the top. Quality 5's largest mask 3072 → 2560.
   // zoomSlack: how far the zoom may change before a directional light's mask, which covers the view, is drawn again.
   // maskBudgetMB: what every lamp's mask may take together, about one scene background's worth of texture.
   1: { finiteSteps: 5, softMask: 768, maskBudgetMB: 32, maskTexel: 3, volumes: { resolution: 0.25, maxSamples: 4, octaves: 2, every: 3 }, bounceMs: 250, orbitBounceMs: 4000, orbitStep: 2, orbitMs: 500, motionMs: 100, zoomSlack: 2 },
@@ -25,14 +14,13 @@ const QUALITY_LEVELS = {
 
 const FROM_PERFORMANCE_MODE = { 0: 2, 1: 3, 2: 4, 3: 5 };
 
-/** This client's quality level, 1–5. */
 export function qualityLevel() {
   const n = Number(getSetting("general.quality"));
   if (n >= 1 && n <= 5) return Math.round(n);
   return FROM_PERFORMANCE_MODE[game.settings.get("core", "performanceMode")];
 }
 
-/** The current level's numbers (cheaper while interacting). */
+// Cheaper while interacting.
 export const quality = () => {
   const q = QUALITY_LEVELS[qualityLevel()];
   if (!isInteracting()) return q;

@@ -21,8 +21,7 @@ function registerSettings() {
     }
   });
 
-  // Q / E on the Lighting layer (keybindings are init-only, so registered here):
-  // directional lights change altitude, every other light its elevation.
+  // Q / E on the Lighting layer; keybindings register at init only.
   const precedence = CONST.KEYBINDING_PRECEDENCE?.PRIORITY;
   game.keybindings.register(MODULE_ID, "lightRaise", {
     name: "PENUMBRA.Keys.Raise.Name",
@@ -40,8 +39,7 @@ function registerSettings() {
     precedence,
     onDown: () => nudgeLights(-1)
   });
-  // WASD / the arrows move the selected lights (0.52.6; core only pans with them on the Lighting layer). Alt: a whole
-  // square (directional lights: bigger turns). Shift + WASD is left to core.
+  // WASD and the arrows move the selected lights (core only pans with them here); Alt moves a whole square; Shift + WASD stays core's.
   for (const [k, dir, keys] of [["lightUp", [0, -1], ["KeyW", "ArrowUp"]], ["lightDown", [0, 1], ["KeyS", "ArrowDown"]], ["lightLeft", [-1, 0], ["KeyA", "ArrowLeft"]], ["lightRight", [1, 0], ["KeyD", "ArrowRight"]]]) {
     game.keybindings.register(MODULE_ID, k, {
       name: `PENUMBRA.Keys.${k}.Name`, hint: "PENUMBRA.Keys.Move.Hint",
@@ -53,6 +51,5 @@ function registerSettings() {
   }
 }
 
-// Foundry lists settings in the order they are registered: the light panel's sit above the features', and its
-// listeners come after theirs. So the panel's settings and keys are a part of their own, ahead of the features.
+// Foundry lists settings in registration order, so the panel's settings form their own feature ahead of the others.
 export const feature = defineFeature({ id: "lightSettings", registerSettings });

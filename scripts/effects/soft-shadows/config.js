@@ -7,40 +7,30 @@ import { scalesFor } from "../../light/animate/motion.js";
 import { S } from "./state.js";
 import { previewedSetting } from "../../host/settings/values.js";
 
-/** A setting's value (short key, e.g. "lightSize"), the settings window's unsaved one first. */
+// A setting's value by short key, the settings window's unsaved one first.
 export const setting = key => previewedSetting(S(key));
 
 export const reinit = () => {
   if (canvas?.ready) canvas.perception.update({ initializeLighting: true });
 };
 
-/** The settings window changed or dropped an unsaved value of ours: the lights are rebuilt, at most once a frame. */
+// The settings window changed or dropped an unsaved value: the lights rebuild, at most once a frame.
 export function schedulePreviewRefresh() {
   nextFrame("softShadows.settingsPreview", refreshLights);
 }
 
-/*
- * Each Ambient Light and each Token (for its own light) can override the
- * world defaults, in one flags object:
- *   flags.penumbra.shadows = { mode, bulb, size, tint }
- *   mode: "default" (follow the world setting) | "on" | "off"
- *   size: bulb radius in grid units, or null (default)
- *   tint: Shadow Tint, "#rrggbb" or "" (0.52.0; darkness, before, is no longer read)
- * Lights with soft shadows off behave exactly as in core Foundry: a viewer
- * sees them lit inside their own (hard) shape.
- */
+// Per-light override on Ambient Lights and Tokens: flags.penumbra.shadows = { mode: "default" | "on" | "off", bulb, size, tint }.
 
-/** Unsaved values from an open light / token sheet (live preview), by document uuid. */
+// Unsaved values from an open light or token sheet, by document uuid.
 const sheetPreview = new Map();
 
-/** A sheet's unsaved values show on its light, unless its Preview switch is off. */
+// A sheet's unsaved values show on its light unless its Preview switch is off.
 export function previewSheet(doc, values) {
   if (previewOff.has(doc.uuid)) return;
   sheetPreview.set(doc.uuid, values);
   refreshLights();
 }
 
-/** A sheet closed: the saved values show again. */
 export function sheetClosed(doc) {
   previewOff.delete(doc.uuid);
   if (sheetPreview.delete(doc.uuid)) refreshLights();
@@ -51,34 +41,29 @@ export function lightDocument(source) {
   return doc?.documentName === "AmbientLight" || doc?.documentName === "Token" ? doc : null;
 }
 
-/** The stored per-light flags (merged module first, then the standalone module's). */
 export const storedFlags = doc => readFlag(doc, FLAGS.shadows) ?? null;
 
-/** True for lights whose bulb size is an angle (directional): the class says so, or the document is one. */
+// True for a light whose bulb size is an angle: a directional light.
 export function angularSize(source) {
   return describeLight(source).sizeUnit === "deg" || typeInForce(lightDocument(source)) === "directional";
 }
 
-/** A point light's bulb radius (grid units) from its flags: its diameter halved, an older radius, or the world's. */
+// bulb holds a diameter; size, from older data, holds a radius. Both are grid units.
 function bulbFromFlags(f) {
   const n = v => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
   return n(f?.bulb) !== null ? n(f.bulb) / 2 : n(f?.size) !== null ? n(f.size) : (Number(setting("bulbSize")) || 0) / 2;
 }
 
-/** The smallest bulb (0.39): a radius in grid units (lamps, spotlights), an angular radius (directional lights). */
+// A radius in grid units for lamps and spotlights; an angular radius in degrees for directional lights.
 export const MIN_BULB = 0.01, MIN_BULB_DEG = 0.02;
 
-/** A Shadow Tint value as "#rrggbb", or "" (none: blank, or black). */
+// A Shadow Tint as "#rrggbb"; blank and black both give "".
 export function tintOf(v) {
   const t = typeof v === "string" ? v.trim().toLowerCase() : "";
   return /^#[0-9a-f]{6}$/.test(t) && t !== "#000000" ? t : "";
 }
 
-/**
- * This light's effective config: { on, size, darkness, mode }. size is in grid
- * units, or in degrees (angular radius) for directional lights.
- * still: without Breathe's swing (a gobo's blur follows the bulb as set, not every step of a breath).
- */
+// size is a radius in grid units, or an angular radius in degrees for directional lights; still drops Breathe's swing.
 export function lightConfig(source, { still = false } = {}) {
   const doc = lightDocument(source);
   const f = (doc && (sheetPreview.get(doc.uuid) ?? storedFlags(doc))) ?? {};
@@ -88,24 +73,19 @@ export function lightConfig(source, { still = false } = {}) {
   const cfg = {
     mode,
     on: mode !== "off",
-    // × breathe (motion.js): the penumbra widens and tightens.
-    // Bulb: a radius from here on. Point lights and spotlights give a diameter (`bulb`, 0.27.0; an older
-    // `size` was a radius); directional lights an angle (`size`, degrees).
-    // At least a tiny bulb (0.39): 0 used to switch the light's soft shadows off (back to Foundry's hard ones, which
-    // look nothing like the soft ones); now it's the sharpest soft shadow, a touch sharper than the smallest step.
+    // A bulb of 0 gives the sharpest soft shadow; Foundry's hard shadows look nothing like the soft ones.
     size: Math.max(angular ? MIN_BULB_DEG : MIN_BULB, Math.max(0, angular ? num(f.size, Number(setting("directionalSize")) || 0) : bulbFromFlags(f)) * (doc && !still ? scalesFor(doc).bulb : 1)),
-    // 0.52.0: always 1 (Shadow Darkness removed: below 1 it let a light's light through walls).
+    // Below 1, a light shows through walls.
     darkness: 1,
-    // Shadow Tint (0.52.0): a colour lifting this light's shade (drawn by Bounce), "" none.
+    // Bounce draws the tint; "" means none.
     tint: tintOf(f.tint)
   };
   return cfg;
 }
 
-/** Sheets whose Preview switch is off (ui/light-sheet/session.js): no live preview from them. */
+// Sheets whose Preview switch is off.
 const previewOff = new Set();
 
-/** The light sheet's Preview switch: off drops this sheet's live preview (the saved values show). */
 export function setSheetPreview(doc, on) {
   if (!doc?.uuid) return;
   if (on) previewOff.delete(doc.uuid);
@@ -120,10 +100,7 @@ function refreshLights() {
 const stale = new Set();
 let rebuild = null;
 
-/**
- * One document's shadow settings changed: its own sources are rebuilt at the start of the next frame, where
- * refreshLights() has Foundry rebuild every light in the scene. A sheet's preview copy shares the document's uuid.
- */
+// Rebuilds one document's sources at the start of the next frame; a sheet's preview copy shares the document's uuid.
 export function rebuildSourcesOf(doc) {
   stale.add(doc.uuid);
   if (!rebuild?.pending) rebuild = later("softShadows.rebuild", 0, rebuildStale);
@@ -133,7 +110,7 @@ function rebuildStale() {
   const uuids = new Set(stale);
   stale.clear();
   if (!canvas.ready) return;
-  // As Foundry's initializeLightSources does for every light: a source that draws edges (priority above 0) is left.
+  // Foundry's initializeLightSources also leaves a source that draws edges (priority above 0).
   for (const source of lightSources()) {
     if (source.priority === 0 && uuids.has(lightDocument(source)?.uuid)) source.initialize();
   }
@@ -145,7 +122,7 @@ export function shouldSoften(source) {
   const d = source.data ?? {};
   if (!d.walls || d.disabled) return false;
   if (!(sourceRadius(source) > 0)) return false;
-  // Spike limit: only full-circle lights (an emission cone needs its own mesh).
+  // An emission cone needs its own mesh.
   if ((d.angle ?? 360) < 360) return false;
   const cfg = lightConfig(source);
   return cfg.on && cfg.size > 0;

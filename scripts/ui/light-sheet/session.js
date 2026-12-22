@@ -11,21 +11,11 @@ import * as fieldMenu from "./field-menu.js";
 import { fieldValue, getPath, liveFields, same, setPath } from "./form-values.js";
 import { kit } from "../panel.js";
 
-/*
- * Every field in the light sheet applies as you change it: written to the
- * light straight away (render: false, so the sheet isn't rebuilt; marked
- * penumbraSheet). A Preview switch beside the submit button (on each time the
- * sheet opens) puts the light back the way it was when the sheet opened while
- * it's off, and marks the fields changed since in red; on again, the sheet's
- * values come back. Closing without saving puts the light back too (like
- * core's preview); saving keeps the sheet's values.
- * Changes made elsewhere while the sheet is open (dragging the light, Q / E,
- * another user) count as the starting point, not as the sheet's changes.
- */
+// Each field writes to the light as it changes; Preview off shows the light as it was when the sheet opened.
 const sessions = new Map();   // app -> { doc, snapshot, preview, submitted, root }
 
 const clone = o => structuredClone(o);
-/** The light's saved data (its source; a plain copy of its own fields when it has none). */
+// The light's saved data: its source, or a plain copy of its own fields.
 function docSource(doc) {
   const src = doc?._source ?? (typeof doc?.toObject === "function" ? doc.toObject() : null);
   if (src) return clone(src);
@@ -36,12 +26,12 @@ function docSource(doc) {
 
 function writeLight(doc, changes, options = {}) {
   if (!Object.keys(changes).length || !game.user.isGM) return Promise.resolve();
-  // The light is gone (deleted, or a stand-in copy the sheet outlived): nothing to write.
+  // A deleted light, or a stand-in copy the sheet outlived, takes no write.
   if (doc.parent && !doc.parent.lights?.get?.(doc.id)) return Promise.resolve();
   return doc.update(changes, { render: false, penumbraSheet: true, ...options }).catch(err => reportError(`light config | live change failed`, err));
 }
 
-/** Fields that change only how a light looks, not where it reaches or its shadows. */
+// Fields that change only a light's look, leaving its reach and shadows alone.
 const LOOK_ONLY_CORE = /^(config\.(color|alpha|luminosity|saturation|contrast|shadows|coloration|attenuation)$|config\.(animation|darkness)\.)/;
 const isLookOnly = name => LOOK_ONLY_CORE.test(name) || name.startsWith(flagPrefix(FLAGS.volumes));
 const BOUNCE_LOOK = new Set(["strength", "spread", "dim"].map(key => flagField(FLAGS.bounce, key)));
@@ -54,40 +44,30 @@ function rebuild(doc, perceptionFlags) {
   } catch (err) { errorOnce("lightConfig.preview", `light config | preview failed`, err); }
 }
 
-/**
- * While a slider is dragged (or a box typed in): the light changes on this
- * client only (its local copy, rebuilt), with no save. The save comes once,
- * on release (change). Saving every step went to the server and rebuilt the
- * light (and Bounce) on every client each time: the canvas lagged behind the
- * slider. Returns false when it can't (no local copy to change): then it saves.
- */
+// A drag previews on this client's copy: saving each step rebuilds the light and Bounce on every client and lags the slider.
 function previewLocally(session, name, value) {
   const doc = session.doc;
   if (!doc.object) return false;
-  // A half-typed value fails validation: not previewed until it's whole.
+  // A half-typed value fails validation and waits until it is whole.
   try { doc.updateSource(foundry.utils.expandObject({ [name]: value })); }
   catch { return false; }
   session.local.add(name);
-  // A gobo setting changes only the image's uniforms: written again, no rebuild (no flicker, nothing else redone).
+  // A gobo setting changes only the image's uniforms, so the light needs no rebuild.
   if (name.startsWith(flagPrefix(FLAGS.gobo))) { refreshGobo(doc); return true; }
-  // A setting that changes only how the light looks (colour, brightness, Light Grading, animation, volumetrics):
-  // rebuilt at full quality (no drag-quality shadow masks, which then snapped back: the flicker), and Bounce
-  // waits for the save.
-  // 0.53.7: a light's Bounce look (Strength, Spread, Dim light): Bounce plans again at once; the light
-  // itself is the same (rebuilding it, and waiting for that, was most of a second's lag on the sliders).
+  // Bounce's look replans Bounce alone; rebuilding the light for it lags the sliders by most of a second.
   if (BOUNCE_LOOK.has(name) && bounce.lookChanged()) return true;
+  // A look-only change rebuilds at full quality: drag-quality shadow masks snap back and flicker.
   if (isLookOnly(name)) {
     try { lookOnlyChange(() => rebuild(doc, { refreshLighting: true })); }
     catch (err) { errorOnce("lightConfig.preview", `light config | preview failed`, err); }
     return true;
   }
-  // 0.53.5: Is Darkness Source switches the light's source between a light and a darkness source: lighting and vision
-  // set up again (only the light being rebuilt left the token's vision greyed until something else changed).
+  // Is Darkness Source swaps the source's kind: lighting and vision initialize again, or a token's vision stays grey.
   if (name === "config.negative") {
     rebuild(doc, { initializeLighting: true, initializeVision: true, refreshLighting: true, refreshVision: true });
     return true;
   }
-  // Cheaper while dragging (host/frame/interaction.js): coarser masks; full quality once it stops.
+  // Masks are coarser during a drag; settle restores full quality once it stops.
   session.settle ??= () => {
     try { doc.object?.initializeLightSource?.(); canvas.perception?.update?.({ refreshLighting: true, refreshVision: true }); }
     catch (err) { errorOnce("lightConfig.redraw", `light config | redraw failed`, err); }
@@ -97,7 +77,7 @@ function previewLocally(session, name, value) {
   return true;
 }
 
-/** Paths where the sheet differs from the light as it was when the sheet opened. */
+// Paths where the sheet differs from the light as it was when the sheet opened.
 function sheetChanges(session) {
   const out = {};
   for (const el of liveFields(session.root)) {
@@ -125,12 +105,11 @@ function setPreview(session, on) {
   for (const [name, c] of Object.entries(changes)) write[name] = on ? c.now : (c.was ?? null);
   writeLight(session.doc, write);
   softShadows.setSheetPreview(session.doc, on);
-  // Features that preview from the sheet's fields themselves (Volumetrics) show the saved values meanwhile.
+  // Features that preview from the sheet's own fields (Volumetrics) show the saved values meanwhile.
   Hooks.callAll("penumbraSheetPreview", session.doc, on);
   markChanged(session);
 }
 
-/** The Preview switch, beside the submit button (the kit's footer switch, kit 1.4). */
 function addPreviewSwitch(root, session) {
   kit.footerSwitch(root, { key: "preview", label: game.i18n.localize("PENUMBRA.LightConfig.Preview"),
     hint: game.i18n.localize("PENUMBRA.LightConfig.PreviewHint"), checked: session.preview,
@@ -144,8 +123,7 @@ export function startSession(app, root, doc) {
     sessions.set(app, session);
   }
   session.root = root;
-  // Fields the light has no value for yet (a flag never set): their value as
-  // the sheet shows it is the starting point (so "Default" isn't a change).
+  // A field the light has no value for starts from what the sheet shows, so "Default" counts as unchanged.
   for (const el of liveFields(root)) {
     const name = el.getAttribute("name");
     if (getPath(session.snapshot, name) === undefined) setPath(session.snapshot, name, fieldValue(el));
@@ -157,7 +135,7 @@ export function startSession(app, root, doc) {
   return session;
 }
 
-/** After a committed change (type switch): the light as it is now is the new starting point. */
+// After a committed change (a type switch), the light as it stands is the new starting point.
 export function rebase(app) {
   const s = sessions.get(app);
   if (s) s.snapshot = docSource(s.doc);
@@ -174,9 +152,9 @@ function watchLiveChanges(app, root, session) {
     if (!session.preview) { markChanged(session); return; }
     if (typeof value === "number" && !Number.isFinite(value)) return;
     const current = getPath(docSource(session.doc), name);
-    // Dragging: this client only, no save (see previewLocally).
+    // Dragging previews on this client only (previewLocally).
     if (!commit) { if (!same(current, value) && previewLocally(session, name, value)) return; if (same(current, value)) return; }
-    // Released: save. A field shown locally already matches the local copy, so send it whatever the diff says.
+    // A field shown locally already matches the local copy, so its save skips the diff.
     const wasLocal = session.local.delete(name);
     if (same(current, value) && !wasLocal) return;
     writeLight(session.doc, { [name]: value }, wasLocal ? { diff: false } : {});
@@ -185,9 +163,9 @@ function watchLiveChanges(app, root, session) {
     const el = ev.target?.closest?.("[name]");
     if (!el || !liveFields(root).includes(el) || el.readOnly || !game.user.isGM) return;
     const name = el.getAttribute("name");
-    // Sliders and typing: shown on this client at most every 40 ms; a change (release) saves.
+    // Sliders and typing show at most every 40 ms; a change (release) saves.
     clearTimeout(timers.get(name));
-    // A colour picker sets its own value after its parts' events (0.52.1): read it once they're done.
+    // A colour picker sets its own value after its parts' events, so read it on the next tick.
     if (ev.type === "change") { timers.delete(name); if (el.tagName === "COLOR-PICKER") setTimeout(() => push(el, true), 0); else push(el, true); }
     else timers.set(name, setTimeout(() => { timers.delete(name); push(el, false); }, 40));
   };
@@ -197,7 +175,7 @@ function watchLiveChanges(app, root, session) {
   root.querySelector('button[type="submit"]')?.addEventListener("click", () => { session.submitted = true; }, { signal: watch.signal });
 }
 
-/** Changes from outside the sheet become part of its starting point. */
+// Changes from outside the sheet join its starting point.
 export function onLightUpdate(doc, changes, options) {
   if (options?.penumbraSheet) return;
   for (const session of sessions.values()) {
@@ -206,7 +184,7 @@ export function onLightUpdate(doc, changes, options) {
   }
 }
 
-/** Closing without saving: the light goes back to how it was when the sheet opened. */
+// Closing without saving returns the light to how it was when the sheet opened.
 export function onSheetClose(app) {
   const session = sessions.get(app);
   if (!session) return;
@@ -222,16 +200,11 @@ export function onSheetClose(app) {
   writeLight(session.doc, revert);
 }
 
-/**
- * The sheet's Dim and Bright follow the light's radius while it's dragged on the canvas (0.49): core's radius
- * handle changes the drag copy's radii; the open sheet's boxes show them, written as values only (no input
- * event, so nothing is saved by the sheet: the drop saves as core does).
- */
+// Values are set with no input event, so the sheet saves nothing; the drop saves as core does.
 export function followRadius(light) {
   if (!sessions.size || !light?.document) return;
   const id = light.document.id, c = light.document.config ?? {};
-  // While the light is dragged (its radius too), only its drag copy counts: the original still refreshes with its
-  // old radius, and following both made the boxes flip between the two on every mouse move (0.50.3).
+  // During a drag only the drag copy counts: the original still refreshes with its old radius and the boxes would flip.
   if (!light.isPreview && (canvas?.lighting?.preview?.children ?? []).some(p => p?.document?.id === id && !p.destroyed)) return;
   for (const s of sessions.values()) {
     if (s.doc?.id !== id || !s.root?.isConnected) continue;
@@ -245,20 +218,7 @@ export function followRadius(light) {
   }
 }
 
-/*
- * Core's own preview (v14 PlaceableConfig, option `preview`) draws a copy of
- * the light while its sheet is open and hides the real one: the light can't
- * be dragged, and a spotlight's copy doesn't follow its target. The sheet
- * writes every change to the light itself instead, so for
- * GMs the sheet's "preview" is the light's own document: core's
- * _prepareContext reads `this._preview` (model, parent…) so it can't be left
- * null (0.3.4–0.4.0 skipped _initializePreview and crashed there), and the
- * steps that would change or destroy the preview (_createPreview,
- * _previewChanges, _resetPreview, _destroyPreview) do nothing while it is the
- * real document: they'd edit it locally (updateSource, so a later
- * doc.update would see no change and not save) or destroy the real light.
- * These wrappers may skip core, hence libWrapper type MIXED.
- */
+// The live sheet's _preview is the real document: core reads it, and core's preview steps would edit or destroy the real light.
 const LIVE = Symbol("penumbraLiveSheet");
 export function replaceCorePreview() {
   const cls = foundry.applications?.sheets?.AmbientLightConfig;

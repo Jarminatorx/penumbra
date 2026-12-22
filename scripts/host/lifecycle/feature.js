@@ -2,7 +2,6 @@ import { MODULE_ID } from "../../core/ids.js";
 
 const defined = new Map();
 
-/** Whether the part with this id started on this client. Throws for an id no part was defined with. */
 export function isRunning(id) {
   const feature = defined.get(id);
   if (!feature) throw new Error(`${MODULE_ID} | no feature named "${id}" is defined`);
@@ -12,14 +11,8 @@ export function isRunning(id) {
 const FUNCTIONS = ["registerSettings", "init", "ready", "isActive", "diagnose"];
 const MEMBERS = new Set(["id", "toggle", "api", ...FUNCTIONS]);
 
-/**
- * A part that installs itself (docs/architecture.md, "Feature contract"). `id` names it in the status, in a failure
- * report and, for a part whose `ready` answers an object, in the API. `toggle` is the world setting that switches it
- * on; a part without one always runs. `api` holds names for the top of the API, there from init. `init(host)`
- * installs the part with the services in host/index.js. A part that gives no `isActive` counts as active once its
- * `init` has returned, and `isRunning(id)` asks the part defined last under an id. Throws for a member the contract
- * lacks or one of the wrong type.
- */
+// `toggle` is the world setting that switches a part on; a part without one always runs.
+// A part with no `isActive` counts as active once its `init` has returned.
 export function defineFeature(spec) {
   const id = spec.id;
   if (typeof id !== "string" || !id) throw new Error(`${MODULE_ID} | a feature needs an id`);

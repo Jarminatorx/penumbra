@@ -1,43 +1,3 @@
-/**
- * Penumbra – Directional (replaces Penumbra – Sun)
- *
- * A directional light: light arriving from one direction across the whole
- * scene, with truly parallel shadows: daylight, moonlight, an off-screen lava field.
- * Any number per scene.
- *
- * Placeable
- * - Modules can't add placeable types, so a directional light is an Ambient
- *   Light with flags.penumbra.directional = { altitude, orbit, speed,
- *   dayLength, epoch, worldEpoch }. A null flag = not directional.
- * - Its Rotation is its direction (0 = light travelling south, like an
- *   emission cone's rotation), so the usual controls turn it (Shift + mouse
- *   wheel, the sheet). Its position only places its icon: an arrow pointing
- *   the way the light travels, filled with the light's tint.
- * - Altitude: degrees above the horizon (90 = straight down, high noon). A
- *   wall with a Wall Profile top casts a shadow height / tan(altitude) long
- *   (needs Soft Shadows on for this light: the mask draws it). Walls without
- *   a top cast full shadows.
- * - Orbit (optional): real time (degrees per real minute) or world time (a
- *   full turn per N in-game hours), from the Rotation saved at `epoch`. Each
- *   client derives the current direction from its own clock; nothing is
- *   written while it turns. Saving a change re-anchors the clock.
- * - Colour, intensity, luminosity, animation: the light's own core fields.
- *   Radius, emission angle, attenuation and elevation are ignored.
- *
- * Light source
- * - DirectionalLightSource (a PointLightSource subclass) is swapped in by
- *   wrapping AmbientLight#initializeLightSource (as Spot does). Its data is
- *   rewritten: placed in the scene padding upstream of the scene (so
- *   Foundry's sweep sees every edge, with one-way walls judged from the right
- *   side), radius covering the scene, uniform light.
- * - _createShapes lets the sweep run and replaces the polygon with the
- *   parallel lit area (directional-geometry.js); everything downstream
- *   (meshes, vision, detection) reads source.shape. Then Soft Shadows (if on)
- *   softens it: a bulb far away in the light's direction, its size an angle.
- *
- * Targets Foundry v14 only.
- */
-
 import { FLAGS } from "../../../core/flag-schema.js";
 import { MODULE_ID } from "../../../core/ids.js";
 import { defineFeature, isRunning } from "../../../host/lifecycle/feature.js";
@@ -60,18 +20,17 @@ function registerSettings() {
   registerEnabled();
 }
 
-/** The feature is on for this world: install everything (called during init). */
 function init() {
-  // After watchDebug's own listener, so the marks are redrawn with the new setting.
   watchDebug();
+  // This listener registers after watchDebug's own, so the marks redraw with the new setting.
   Hooks.on("penumbraDebug", () => { if (isRunning(FEATURE)) refreshAllMarks(); });
   const P = "foundry.canvas.placeables.AmbientLight.prototype";
 
   registerLightType(DIRECTIONAL_TYPE);
 
-  // Core's tooltip shows a light's elevation; a directional light's is meaningless: its altitude instead.
+  // A directional light's elevation means nothing, so the tooltip shows its altitude.
   wrapPath(`${P}._getTooltipText`, function (wrapped, ...args) {
-    const text = wrapped(...args);   // always chain (libWrapper requires it)
+    const text = wrapped(...args);   // libWrapper requires the chained call.
     return isDirectional(this.document) ? altitudeText(this.document) : text;
   }, "a directional light's tooltip shows its elevation, as core's");
 
@@ -87,7 +46,7 @@ function installHooks() {
     const touched = flagChanged(changes, FLAGS.directional);
     const light = doc.object;
     if (light) {
-      // Flags-only updates (altitude, orbit, conversion) don't re-initialize the light.
+      // Foundry skips re-initializing a light on a flags-only update.
       if (touched) rebuildLight(light);
       if (isDirectional(doc)) markLight(light);
       else if (touched && lightType(doc) === "point") unpeelLight(light);
@@ -98,11 +57,11 @@ function installHooks() {
 
   Hooks.on("penumbraVisualize", id => { const l = canvas.lighting?.get?.(id); if (l && isDirectional(l.document)) markLight(l); });
 
-  // Capture phase on window: runs before the canvas's own wheel handler (zoom).
+  // The capture phase on window runs before the canvas's own wheel handler, which zooms.
   globalThis.addEventListener?.("wheel", onWheel, { capture: true, passive: false });
 }
 
-/** Console helper: a directional light's state. Prints a JSON line to copy. */
+// Console helper: prints a JSON line to copy.
 function diagnose(light) {
   light ??= canvas.lighting?.controlled?.find(l => isDirectional(l.document)) ?? directionalLights()[0];
   if (!light) return console.log(`${MODULE_ID} | directional | no directional light found`);
@@ -120,18 +79,15 @@ function diagnose(light) {
   return out;
 }
 
-/** The feature's API: game.modules.get("penumbra").api.directional. */
+// The feature's API: game.modules.get("penumbra").api.directional.
 function ready() {
   return {
-    /** Create a directional light. Options: x, y, rotation, altitude, orbit, speed, dayLength, color, alpha, luminosity. */
+    // Options: x, y, rotation, altitude, orbit, speed, dayLength, color, alpha, luminosity.
     create: createDirectional,
-    /** Turn an Ambient Light (placeable or document) into a directional light. */
     makeDirectional,
-    /** Turn a directional light back into an ordinary light. */
     makeOrdinary,
-    /** A directional light's current rotation on this client (0 = travelling south). */
+    // The current rotation on this client (0 = travelling south).
     getRotation: light => currentRotation(light?.document ?? light),
-    /** Print and return the state of the selected (or first) directional light. */
     diagnose
   };
 }

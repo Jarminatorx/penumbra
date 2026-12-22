@@ -1,11 +1,5 @@
-/**
- * Penumbra: improved lights and shadows for Foundry VTT v14.
- *
- * The parts, in the order they start (docs/architecture.md, "Feature contract"). Each registers its settings, then
- * each that is switched on installs itself, both in this order. Listeners, wraps and frame work run in the order
- * they were added, so this list is the order of every chain: the first part to wrap a method is its outermost
- * handler. host/lifecycle/start.js runs the list and builds game.modules.get("penumbra").api from it.
- */
+// The parts, in the order they start: each registers its settings, then each switched-on part installs itself.
+// Listeners, wraps and frame work run in the order they were added, so the list given to start() is the order of every chain.
 
 import { feature as general } from "./host/settings/general.js";
 import { feature as lightSettings } from "./ui/canvas/keys.js";

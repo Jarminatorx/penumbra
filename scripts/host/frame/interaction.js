@@ -1,24 +1,15 @@
 import { defineFeature } from "../lifecycle/feature.js";
 import { errorOnce } from "../../core/report.js";
 
-/*
- * Interacting: while the GM drags a light sheet slider (or anything else that
- * rebuilds lights many times a second), Penumbra works cheaper: soft-shadow
- * masks coarser with fewer finite-height strips. INTERACT_MS after the last step, everything is redrawn at full
- * quality once (settle listeners).
- */
+// While something rebuilds lights many times a second (a dragged slider), Penumbra works cheaper.
+// INTERACT_MS after the last step, the settle listeners redraw at full quality.
 const INTERACT_MS = 350;
 
 const interaction = { until: 0, timer: null, settle: new Set() };
 
 export const isInteracting = (now = Date.now()) => now < interaction.until;
 
-/**
- * A change that only alters how a light looks (its colour, brightness, grading,
- * animation), not where it reaches or what shadows it: while `fn` runs, the
- * light's rebuild is that (isLookOnly): Bounce doesn't replan for it (its save
- * still does, once).
- */
+// While `fn` runs, a light's rebuild changes only its look, so Bounce skips its replan.
 let lookOnly = 0;
 
 export const isLookOnly = () => lookOnly > 0;
@@ -28,7 +19,7 @@ export function lookOnlyChange(fn) {
   try { return fn(); } finally { lookOnly--; }
 }
 
-/** An interaction under way when the canvas goes ends there: its settle work would redraw a scene that is gone. */
+// An interaction ends with the canvas: its settle work would redraw a scene that is gone.
 function installInteraction(host) {
   host.onTearDown("interaction", () => {
     clearTimeout(interaction.timer);
@@ -40,7 +31,7 @@ function installInteraction(host) {
 
 export const feature = defineFeature({ id: "interaction", init: installInteraction });
 
-/** Mark a step of an interaction; `onSettle` runs once it's over (deduplicated by identity). */
+// `onSettle` runs once the interaction is over.
 export function markInteracting(onSettle) {
   interaction.until = Date.now() + INTERACT_MS;
   if (onSettle) interaction.settle.add(onSettle);

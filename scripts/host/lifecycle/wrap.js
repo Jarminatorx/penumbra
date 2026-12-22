@@ -1,23 +1,10 @@
 import { MODULE_ID } from "../../core/ids.js";
 import { errorOnce } from "../../core/report.js";
 
-/** Handlers per wrapped path: one real wrapper per method, however many features hook it. */
 const chains = new Map();
 
-/**
- * Wrap a method by dotted path (libWrapper when available, a plain wrapper
- * otherwise). `fn(wrapped, ...args)` must always call `wrapped`, unless `type`
- * is "MIXED" (libWrapper's type for wrappers that may replace the call).
- *
- * libWrapper allows one wrapper per method per package, and Spot and
- * Directional both wrap AmbientLight#initializeLightSource and
- * #_getLightSourceData. So each path gets a single wrapper that runs every
- * handler registered for it in turn (first registered = outermost), the last
- * one calling the original.
- *
- * A method Foundry lacks is reported here, with `consequence`: the caller's sentence on what the user sees without it.
- * @returns {boolean} whether the method was found and wrapped.
- */
+// libWrapper allows one wrapper per method per package, so each path gets one wrapper that runs every handler, first registered outermost.
+// `fn(wrapped, ...args)` must call `wrapped` unless `type` is "MIXED"; `consequence` says what the user sees without the method.
 export function wrapPath(path, fn, consequence, type = "WRAPPER") {
   if (typeof consequence !== "string" || !consequence) throw new Error(`${MODULE_ID} | a wrap of ${path} says nothing of what happens without it`);
   const known = chains.get(path);

@@ -4,7 +4,7 @@ import { reportError } from "../../core/report.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.Follow.${k}`);
 
-/** The Follow row for Light Placement (core's form-group look), after the Elevation row. */
+// The Follow row goes after the Elevation row, in core's form-group look.
 export function addSheetRow(host, doc) {
   if (!host || !doc || !game.user.isGM) return;
   host.querySelector(".pn-follow-row")?.remove();
@@ -22,7 +22,7 @@ export function addSheetRow(host, doc) {
     <p class="hint">${L("Hint")}</p>`;
   anchor.after(row);
   const select = row.querySelector("select");
-  // Not a named field: picking a token writes the link at once (unlinking keeps the light where it is).
+  // The select has no name: picking a token writes the link at once.
   select.addEventListener("change", ev => {
     ev.stopPropagation();
     startFollowing(doc, select.value || null).catch(err => reportError("follow | couldn't link the light", err));

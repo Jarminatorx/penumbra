@@ -10,17 +10,8 @@ import { eyeAt, lowShadowTest } from "./detection.js";
 import { KEY } from "./state.js";
 import { gridSize } from "../../host/scene/canvas.js";
 
-/*
- * Soft vision edge (0.50.39). Foundry's fog shader reads how much of a point is seen as an amount (its vision
- * texture's red: mix(fog, scene, v)), but every light draws its shape into it at full strength, so the view
- * stopped at a line where the soft shadow ended (fog on one side, the scene at the other). A softened light now
- * draws its lit area (detectShape: where any of its bulb reaches, the same area as before) with its own light
- * amount from its mask instead: seeing fades out across its soft shadow into the fog. Nothing is seen that wasn't
- * before; tokens are detected as before (testInsideLight). Only lights that don't provide vision (those draw into
- * Foundry's mask, a cut-out) and aren't drag copies; Foundry draws nothing of their own for them (an empty shape),
- * and the meshes sit in vision.light (MAX, under Foundry's sight mask, so walls still hide). Redrawn only with
- * Foundry's vision (and when a light's mask is drawn again).
- */
+// Foundry draws each light's shape into its vision texture at full strength; a softened light draws its mask's light amount there.
+// The meshes sit in vision.light under Foundry's sight mask, so walls still hide; lights that provide vision and drag copies keep Foundry's.
 export const softVision = { box: null, meshes: new Map(), programs: new Map(), revealMeshes: new Map(), revealProgram: null, revealed: 0 };
 const SOFT_VISION_VERT = meshVert();
 const SOFT_VISION_FRAG = potential => `
@@ -65,10 +56,7 @@ void main() {
   gl_FragColor = vec4(clamp(lit, 0.0, 1.0), 0.0, 0.0, 1.0);
 }`;
 
-/**
- * A light's soft vision edge reads its mask where the mask now lies (0.50.41: a view-following mask moves on a pan or
- * zoom, and with the old rect the edge was drawn offset until Foundry next redrew its vision).
- */
+// A view-following mask moves on a pan or zoom, so the edge reads it at its new rect.
 export function refitSoftVision(source, { texture, rect }) {
   const sv = softVision.meshes.get(source);
   if (!sv || sv.mesh.destroyed) return;
@@ -84,7 +72,7 @@ export function dropSoftVision(source) {
   if (canvas?.masks?.vision) canvas.masks.vision.renderDirty = true;
 }
 
-/** Whether a light draws its soft amount into Foundry's vision in place of its shape. */
+// Whether a light draws its soft amount into Foundry's vision in place of its shape.
 function softVisionFor(src) {
   const st = src?.[KEY];
   return !!(st?.on && st.rt && !st.rt.destroyed && st.rect && st.detectShape?.points?.length >= 6 && !src.data?.vision && !src.isPreview && src.active !== false);
@@ -92,7 +80,7 @@ function softVisionFor(src) {
 
 const maxBlend = () => PIXI.BLEND_MODES.MAX_COLOR ?? PIXI.BLEND_MODES.ADD;
 
-/** The container of the soft vision meshes, in Foundry's vision light; made again when Foundry made that again. */
+// The soft vision meshes' container, made again when Foundry remakes its vision light.
 function visionBox(light) {
   if (softVision.box && !softVision.box.destroyed && softVision.box.parent === light) return softVision.box;
   softVision.meshes.clear();
@@ -110,10 +98,7 @@ function programFor(pot) {
   return { pkey, program };
 }
 
-/**
- * A light's detection shape as triangles, pulled in off the walls it stops at (0.51.4): the shape's edge lies on the
- * wall line, so a token seeing that wall from the far side saw it as a faint lit line round a dark room.
- */
+// The shape's edge lies on the wall line, so the inset stops a far-side viewer seeing the wall as a faint lit line.
 function insetGeometry(pts) {
   const flat = [], idx = [];
   for (const piece of insetPieces(pts, VISION_INSET)) {
@@ -127,7 +112,6 @@ function insetGeometry(pts) {
 
 const meshIsCurrent = (e, pts, pkey) => !!e && !e.mesh.destroyed && e.points === pts && e.pkey === pkey && e.inset === VISION_INSET;
 
-/** A light's soft vision mesh: kept while its shape and program stay the same, else made again. */
 function visionMesh(src, st, pot) {
   const pts = st.detectShape.points;
   const { pkey, program } = programFor(pot);
@@ -143,7 +127,7 @@ function visionMesh(src, st, pot) {
   return e;
 }
 
-/** Towards the light (0.52.4): a directional light's direction, else its bulb. */
+// uToward: a directional light's direction (z 0), else its bulb's position (z 1).
 function aimToward(u, src, st) {
   const fd = st.spec?.farDir;
   if (fd) { u.uToward[0] = fd[0]; u.uToward[1] = fd[1]; u.uToward[2] = 0; return; }
@@ -171,8 +155,7 @@ function setVisionUniforms(u, src, st, light) {
   u.uMask = st.rt; u.uRect = st.rect;
   aimToward(u, src, st);
   u.uNudge = VISION_NUDGE * (st.rect[2] / Math.max(1, st.rt.width || 1));
-  // Plain point lights (an Ambient Light's or a token's): their falloff. Spotlights fade by their own beam, a
-  // directional light lights everything evenly.
+  // Spotlights fade by their own beam and a directional light lights evenly; only plain point lights take the falloff.
   const plain = !angularSize(src) && !pot;
   u.uPot = pot ? 1 : 0;
   if (pot) beamUniforms(u, src, light);
@@ -180,7 +163,7 @@ function setVisionUniforms(u, src, st, light) {
   if (plain) falloffUniforms(u, src);
 }
 
-/** The soft vision meshes in Foundry's vision container, one per light it applies to (made, kept, dropped). */
+// One soft vision mesh per light it applies to: made, kept, dropped.
 export function syncSoftVision(vision = canvas?.visibility?.vision) {
   const visionLight = vision?.light;
   if (!visionLight || visionLight.destroyed) return 0;
@@ -203,21 +186,16 @@ export function syncSoftVision(vision = canvas?.visibility?.vision) {
   return keep.size;
 }
 
-/**
- * Tokens whose eyes clear a low wall's shadow (0.52.8): Foundry counts them as seen, but the floor under them is in
- * shadow, so not seen, and Foundry drew its fog over them (a name over a black patch). Their footprints are drawn into
- * vision: each token standing in a softened directional light's low-wall shadow (its middle on the floor) whose eye
- * is above it there, within that light's reach. Foundry's line of sight still applies (the sight mask).
- */
+// Foundry counts a token whose eyes clear a low wall's shadow as seen yet fogs the floor under it; its picture goes into vision.
 const REVEAL_VERT = meshVert([["vec2", "aTextureCoord", "vUv"]], { world: false });
-// Seen as much as the token's picture is solid (its alpha), so the token is cut out by its own shape (0.52.9).
+// The token's picture alpha gives the amount seen, so the token is cut out by its own shape.
 const REVEAL_FRAG = `
 precision mediump float;
 varying vec2 vUv;
 uniform sampler2D uSampler;
 void main() { gl_FragColor = vec4(texture2D(uSampler, vUv).a, 0.0, 0.0, 1.0); }`;
 
-/** The four corners of a token's picture (its mesh: anchor, scale, rotation, mirroring) in canvas coordinates, or null. */
+// The four corners of a token's picture in canvas coordinates, or null.
 export function tokenPictureCorners(t) {
   const m = t?.mesh, tex = m?.texture;
   if (!m || m.destroyed || !tex?.valid || !tex.orig) return null;
@@ -241,7 +219,7 @@ function tokenBox(t, size) {
   return { w, h, cx: d.x + w / 2, cy: d.y + h / 2 };
 }
 
-/** Does this token stand in the light's low-wall shadow with its eye above it, within the light's reach? */
+// The token stands in the light's low-wall shadow with its eye above it, within the light's reach.
 function eyeClearsShadow(t, box, test, detect) {
   const { cx, cy } = box, elevation = Number(t.document.elevation) || 0;
   if (!test(cx, cy)) return false;
@@ -249,7 +227,7 @@ function eyeClearsShadow(t, box, test, detect) {
   return detect.contains(cx, cy, elevation);
 }
 
-/** A token's picture as a quad: its own shape (alpha); its square if it has no picture to read. */
+// A token's picture as a quad; its square when it has no picture to read.
 function pictureQuad(t, { w, h }) {
   const d = t.document;
   const corners = tokenPictureCorners(t), tex = t.mesh?.texture;
@@ -291,8 +269,7 @@ function revealUnder(src, box, size, keep) {
 }
 
 export function revealEyes(lights) {
-  // 0.53.3: drawn into Foundry's light preview, which it hides while it records explored fog: a token walking through
-  // shade was stamped into the fog as it went (a blobby trail of its picture).
+  // Foundry hides its light preview while it records explored fog, so a token walking through shade leaves no trail in the fog.
   const box = canvas?.visibility?.vision?.light?.preview ?? softVision.box;
   const keep = new Set();
   const size = gridSize();
@@ -306,13 +283,13 @@ export function revealEyes(lights) {
   softVision.revealed = keep.size;
 }
 
-/** How far the soft vision edge reads the mask towards the light, in mask texels (0.52.4; api.softShadows.visionNudge). */
+// Mask texels the soft vision edge reads towards the light.
 let VISION_NUDGE = 1;
 
-/** How far (px) the soft vision shape is pulled in off walls (0.52.2: changeable for testing, api.softShadows.visionInset). */
+// Px the soft vision shape is pulled in off walls.
 let VISION_INSET = 1.5;
 
-/** A polygon pulled in by `by` px (Clipper offset): its pieces (a narrow neck may split it); itself if that fails. */
+// A polygon pulled in by `by` px; a narrow neck may split it into pieces.
 function insetPieces(points, by) {
   const C = globalThis.ClipperLib;
   if (!C?.ClipperOffset || !(by > 0) || !(points?.length >= 6)) return [points];
@@ -322,7 +299,7 @@ function insetPieces(points, by) {
   } catch (err) { errorOnce("soft.inset", "Clipper couldn't inset a shadow outline; it's used as drawn", err); return [points]; }
 }
 
-/** An empty shape standing in for a light's own in Foundry's vision drawing (its soft amount is drawn instead). */
+// Stands in for a light's own shape in Foundry's vision drawing.
 function emptyLike(shape) {
   const e = new PIXI.Polygon([]);
   if (shape?.surfaceExposure) e.surfaceExposure = shape.surfaceExposure;
@@ -331,15 +308,11 @@ function emptyLike(shape) {
 
 let offShape = null;
 
-/** Foundry's vision drawing: softened lights draw nothing of their own (their soft amount is drawn), others as before. */
 export function withVisionShapes(wrapped, ...args) {
   try { syncSoftVision(); } catch (err) { errorOnce("soft.vision", "the lit-eye vision couldn't be drawn; vision falls back to Foundry's own", err); for (const e of softVision.meshes.values()) e.mesh.visible = false; softVision.meshes.clear(); }
   const swapped = [];
   for (const src of lightSources()) {
-    // 0.50.43: a light that's off draws nothing into what tokens see. Foundry draws every light whose layers are still
-    // marked active, and a directional light switched off kept its illumination layer marked active (and its shape,
-    // the scene's lit area): tokens went on seeing and exploring the whole map with no light on, until the scene was
-    // drawn again.
+    // Foundry draws every light whose layers are marked active, and a directional light switched off keeps its layer active.
     if (src && !isGlobalLight(src) && !emits(src) && src.shape) {
       swapped.push([src, src.shape]);
       src.shape = offShape ??= new PIXI.Polygon([]);
@@ -359,19 +332,15 @@ export function withVisionShapes(wrapped, ...args) {
 export let visionPatched = false;
 
 export function patchVision(host) {
-  // What a viewer sees as lit (0.50.33): Foundry draws each light's shape into the vision mask. A softened light's
-  // shape is its whole circle (drawn there, the mask does the shadowing), so behind walls counted as lit: a token
-  // saw a spotlight's floor through a wall. The vision mask now gets the area the bulb really reaches.
+  // A softened light's shape is its whole circle, so Foundry's vision mask gets the area the bulb reaches in its place.
   const V = "foundry.canvas.groups.CanvasVisibility.prototype";
   visionPatched = host.wrap(`${V}.refreshVisibility`, withVisionShapes, "what tokens see lit may reach past walls");
   host.wrap(`${V}.refresh`, withVisionShapes, "a full refresh of vision may show a soft light past walls");
 }
 
-/** Tokens revealed over a low wall's shadow by their eyes (revealEyes): reveal(false) turns it off (this client, until reload), to tell it apart from other modules' sight. */
+// These three set a value on this client until reload; reveal(false) tells the eye reveal apart from other modules' sight.
 export function reveal(on) { if (on !== undefined) { REVEAL_ON = !!on; canvas.perception.update({ refreshVision: true }); } return REVEAL_ON; }
-/** How far (mask texels) what tokens see reads the shadow mask towards the light; visionNudge(n) sets it (this client, until reload). */
 export function visionNudge(n) { if (Number.isFinite(Number(n))) { VISION_NUDGE = Math.max(0, Number(n)); canvas.perception.update({ refreshLighting: true, refreshVision: true }); } return VISION_NUDGE; }
-/** How far (px) what tokens see of a softened light is pulled in off walls; visionInset(px) sets it (this client, until reload). */
 export function visionInset(px) { if (Number.isFinite(Number(px))) { VISION_INSET = Math.max(0, Number(px)); canvas.perception.update({ refreshLighting: true, refreshVision: true }); } return VISION_INSET; }
 
 export function clearSoftVision() {

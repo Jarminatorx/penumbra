@@ -13,13 +13,11 @@ const SETTING_GROUPS = [
   ["bounce", "PENUMBRA.Settings.Bounce"]
 ];
 
-/** Penumbra's rows in the core settings window, grouped under a collapsible heading per feature. */
 export function groupSettings(app, element) {
   const root = element instanceof HTMLElement ? element : element?.[0];
   if (!root) return;
   try { combineBounceTypes(root); } catch (err) { reportError(`bounce types row`, err); }
-  // A player: the light panel's settings mean nothing to them, and their four rows (Quality, Debug, Soft
-  // shadows, Volumetrics) are one plain list, no headings.
+  // The light panel's settings mean nothing to a player.
   if (!game.user?.isGM) {
     for (const k of ["lightConfig.compact", "lightConfig.dragSnap"]) root.querySelector(`[name="${MODULE_ID}.${k}"]`)?.closest(".form-group")?.remove();
     try { kit.settings.compact(root, { module: MODULE_ID }); } catch (err) { reportError(`compact settings`, err); }
@@ -34,7 +32,6 @@ export function groupSettings(app, element) {
   for (const el of root.querySelectorAll(`[name^="${MODULE_ID}."], [data-setting-id^="${MODULE_ID}."]`)) {
     const id = el.dataset?.settingId ?? el.getAttribute("name");
     let feature = id.slice(MODULE_ID.length + 1).split(".")[0];
-    // The light panel's settings, and the Spotlights / Directional lights switches, sit with the general ones.
     if (["lightConfig", "spot", "directional"].includes(feature)) feature = "general";
     const row = el.dataset?.settingId ? el : rowOf(el);
     if (!row) continue;
@@ -52,16 +49,12 @@ export function groupSettings(app, element) {
     const key = `set:${feature}`;
     makeCollapsible(app, head, () => list, key);
   }
-  // Penumbra's rows as compact lines, their descriptions behind a (?) (kit 1.6). The headings and the Default Wall
-  // Height slider stay as they are.
+  // The headings and the Default Wall Height slider stay as they are.
   try { kit.settings.compact(root, { module: MODULE_ID }); } catch (err) { reportError(`compact settings`, err); }
   attachSettingsMenu(root, rows);
 }
 
-/**
- * Directional lights bounce / Spotlights bounce / Point lights bounce, as one row of three tick boxes ("Bounce by
- * default: Directional, Spot, Point"). The boxes themselves are moved, so the form saves them as before.
- */
+// Three tick boxes in one row; the boxes themselves move, so the form saves them as before.
 function combineBounceTypes(root) {
   if (root.querySelector(".pn-bounce-types")) return;
   const lightTypes = ["directional", "spot", "point"];
@@ -83,11 +76,7 @@ function combineBounceTypes(root) {
   for (const r of old) if (r && r !== row) r.remove();
 }
 
-/*
- * Right-click a Penumbra setting in the settings window: reset it to its default. Right-click a Penumbra heading:
- * reset that whole section. Like Foundry's own Reset Defaults (which resets every option on the page), nothing is
- * kept until Save Changes. Shift + right-click: the browser's own menu.
- */
+// Right-click resets a setting, or a heading's whole section; as with Foundry's Reset Defaults, it holds only after Save Changes.
 function settingDefault(name) {
   const cfg = game.settings.settings?.get?.(name);
   return cfg ? { cfg, value: cfg.default } : null;
@@ -123,7 +112,7 @@ function attachSettingsMenu(root, rows) {
     if (!row) return;
     const inRow = fieldsIn(row);
     if (!inRow.length) return;
-    // The field under the pointer (a tick box's own label in the bounce row), else the row's first.
+    // The bounce row holds three fields: take the one under the pointer, or under its label.
     const f = inRow.find(x => x === ev.target || x.contains(ev.target) || x.closest("label")?.contains(ev.target)) ?? inRow[0];
     const d = settingDefault(f.getAttribute("name"));
     ev.preventDefault();

@@ -9,10 +9,7 @@ import { lightLabels } from "../../light/names.js";
 const { helpOf } = kit;
 const titleOf = el => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
 
-/**
- * Add a note to a row's label tooltip, or (text null) put its tooltip back
- * the way it was. Remembers the original under data-pn-tip-core.
- */
+// Adds a note to a row's label tooltip; null restores the original, kept under data-pn-tip-core.
 function setNote(group, text) {
   const label = group?.querySelector(":scope > label, label");
   if (!label) return;
@@ -33,7 +30,7 @@ function namedRows(root, names, note) {
   return rows;
 }
 
-/** A target's core config rows outside Penumbra's own sections. */
+// A target's core config rows outside Penumbra's own sections.
 function targetRows(root) {
   const rows = new Map();
   for (const el of root.querySelectorAll('[name^="config."]')) {
@@ -59,7 +56,7 @@ function showRowsNoLongerIgnored(root, want) {
   }
 }
 
-/** A fieldset left with nothing to show goes too. */
+// A fieldset left with nothing to show hides too.
 function markEmptiedFieldsets(root, sheetType) {
   for (const fs of root.querySelectorAll("fieldset.pn-emptied")) fs.classList.remove("pn-emptied");
   if (sheetType !== "spot" && sheetType !== "directional") return;
@@ -70,10 +67,7 @@ function markEmptiedFieldsets(root, sheetType) {
 
 const isFullCircle = angleEl => !angleEl || angleEl.value === "" || !(Number(angleEl.value) < 360);
 
-/**
- * A point light's Rotation only turns its emission angle: greyed while that's a full circle (0.39), following
- * the Emission Angle field as it changes.
- */
+// A point light's Rotation turns only its emission angle, so the row greys at a full circle.
 function followEmissionAngle(root, rot, sheetType) {
   const point = sheetType === "point";
   const angleEl = root.querySelector('[name="config.angle"]');
@@ -90,16 +84,12 @@ function followEmissionAngle(root, rot, sheetType) {
   root.addEventListener("change", on, { signal: watch.signal });
 }
 
-/**
- * Hide the core rows this type of light ignores (a spotlight's radius,
- * emission angle, rotation…; a directional light's radius, elevation…); show
- * them again for the rest. (0.3.x dimmed them with a note.)
- */
+// Hides the core rows this light type ignores and shows them again for the rest.
 export function markIgnored(root, doc, sheetType) {
   const want = ignoredRows(root, sheetType);
   showRowsNoLongerIgnored(root, want);
   for (const [g, note] of want) {
-    // A target's rows are hidden by minimalTargetSheet; others are hidden here.
+    // minimalTargetSheet hides a target's rows.
     g.classList.add(sheetType === "target" ? "pn-na" : "pn-hidden-row");
     g.dataset.pnIgnored = "1";
     setNote(g, note);
@@ -108,16 +98,12 @@ export function markIgnored(root, doc, sheetType) {
   root._pnRotWatch?.abort();
   const rot = rowOf(root, "rotation");
   if (!rot || want.has(rot)) return;
-  // A directional light's Rotation is its direction: say so (not dimmed).
+  // A directional light's Rotation is its direction: the tooltip says so.
   setNote(rot, sheetType === "directional" ? L("RotationIsDirection") : null);
   followEmissionAngle(root, rot, sheetType);
 }
 
-/**
- * Soft shadows only apply to lights that walls block and, for ordinary
- * lights, full-circle ones (spotlights and directional lights ignore the
- * emission angle): dim the section and show why, following the form.
- */
+// Soft shadows apply only to lights that walls block and, among point lights, to full circles.
 export function watchSoftRelevance(root, section, sheetType) {
   const note = section.querySelector(".pn-cone-note");
   const update = () => {
@@ -137,14 +123,10 @@ export function watchSoftRelevance(root, section, sheetType) {
   update();
 }
 
-/** Fields a spotlight target keeps in its sheet (everything else means nothing for it). */
+// Fields a spotlight target keeps in its sheet.
 const TARGET_FIELDS = new Set(["name", "x", "y", "elevation", "levels"]);
 
-/**
- * A spotlight target: only its name, position, elevation, its link to a token and levels; the
- * other rows, fieldsets and tabs are hidden (and shown again if it stops
- * being a target).
- */
+// A target shows only its name, position, elevation and levels; the other rows, fieldsets and tabs hide.
 export function minimalTargetSheet(app, root, sheetType) {
   const on = sheetType === "target";
   root.classList.toggle("pn-target-sheet", on);
@@ -174,12 +156,7 @@ function showOnlyBasicTab(app, content) {
   for (const tab of content.querySelectorAll(".tab[data-tab]")) if (tab.dataset.tab !== "basic") tab.classList.add("pn-target-hide");
 }
 
-/**
- * Window title and submit button for Penumbra's light types (core's wording
- * otherwise). The light's name already says what it is ("Spotlight (12)"):
- * a title showing the name is left alone; otherwise core's "Ambient Light"
- * in it becomes the type ("Spotlight Configuration").
- */
+// A title that shows the light's name stays; otherwise core's "Ambient Light" in it becomes the type.
 export function renameSheet(app, root, sheetType) {
   const titleEl = app.window?.title ?? root.querySelector(".window-title");
   const button = root.querySelector('button[type="submit"]');
@@ -218,16 +195,9 @@ function retitle(titleEl, name, pointLabel, what) {
   titleEl.dataset.pnRenamed = "1";
 }
 
-/**
- * A Brightness row in Light Appearance, under Color Intensity: a stand-in for
- * core's Luminosity (Advanced tab), which is the light's basic brightness but
- * buried. It has no name of its own (the form saves core's field only): moving
- * it sets core's field as if typed (so the sheet previews and saves it live),
- * and it follows core's field when that changes.
- */
+// The row has no name: it writes core's Luminosity field, and the form saves that field alone.
 export function addBrightnessRow(host) {
-  // Its number box takes any value (kit 1.10.0: a value off its step, e.g. 0.33 from core's slider, stops the browser
-  // saving the whole form, even with no name of its own).
+  // step="any": a value off the step (0.33 from core's slider) stops the browser saving the whole form.
   const real = host.closest("form, .window-content, .application")?.querySelector('[name="config.luminosity"]')
     ?? host.querySelector('[name="config.luminosity"]');
   const appearance = appearanceFieldset(host);
@@ -250,11 +220,7 @@ export function addBrightnessRow(host) {
   real.addEventListener("change", pull);
 }
 
-/**
- * Shadow Tint in Light Appearance, under Brightness (0.52.2; built by Soft Shadows, which still watches its field).
- * Its field moves into a row of core's kind; a Soft Shadows section built again brings a fresh field, which replaces
- * the one moved before.
- */
+// A rebuilt Soft Shadows section brings a fresh field, which replaces the one moved before.
 export function placeTintRow(host, soft) {
   const appearance = appearanceFieldset(host);
   if (!appearance) return;
@@ -278,11 +244,7 @@ function newTintRow() {
   return row;
 }
 
-/**
- * Core's "Reset Advanced Options" button goes: it reset through core's preview,
- * which the live sheet replaces, so it did nothing. Each field's right-click
- * menu resets that field; a section heading's resets the section.
- */
+// Core's reset works through core's preview, which the live sheet replaces, so the button does nothing.
 export function removeAdvancedReset(content) {
   const adv = content.querySelector('.tab[data-tab="advanced"]');
   if (!adv) return;
@@ -292,12 +254,7 @@ export function removeAdvancedReset(content) {
   }
 }
 
-/**
- * Core's Name row inside the Light type section, right after the type row
- * (so the top reads Light type → Name → Preset). Core re-renders its Name row:
- * the one without our class is the newest and is kept; stale copies we moved
- * earlier are removed.
- */
+// Core re-renders its Name row: the row without pn-name-row is the newest.
 export function nestNameRow(host, typeSection) {
   if (!host) return;
   if (!typeSection) { nameRowFirst(host); return; }
@@ -310,13 +267,13 @@ export function nestNameRow(host, typeSection) {
   if (typeRow && typeRow.nextElementSibling !== keepRow) typeRow.after(keepRow);
 }
 
-/** No Light type section (a spotlight's target): the Name row first. */
+// A target has no Light type section: its Name row goes first.
 function nameRowFirst(host) {
   const row = host.querySelector('[name="name"]')?.closest(".form-group");
   if (row && host.firstElementChild !== row) host.prepend(row);
 }
 
-/** The fieldset holding core's light appearance (colour, intensity…), or null. */
+// The fieldset holding core's light appearance (colour, intensity), or null.
 function appearanceFieldset(host) {
   const color = host.querySelector('[name="config.color"]');
   const fs = color?.closest("fieldset");
@@ -324,18 +281,11 @@ function appearanceFieldset(host) {
   return [...host.querySelectorAll("fieldset > legend")].find(l => /appearance/i.test(titleOf(l)))?.parentElement ?? null;
 }
 
-/**
- * Core's Advanced Options, in the Basic tab as "Light Grading" right after
- * Light Appearance (with a note: formerly Advanced Options); the Advanced tab
- * itself is hidden. Its rows are moved, not copied: whenever core renders its
- * Advanced part again (fresh rows in the tab), they replace the ones moved
- * before. Core's Luminosity row stays hidden there: the Brightness row in
- * Light Appearance stands in for it.
- */
+// Rows move here; when core renders its Advanced part again, the fresh rows replace them.
 export function moveGrading(app, content, basic) {
   const adv = content.querySelector('.tab[data-tab="advanced"]');
   if (!adv || !basic) return null;
-  // Kept on the app too: a re-render of the Basic part alone drops it, and its rows aren't in the tab any more.
+  // A re-render of the Basic part alone drops the fieldset, so the app holds it too.
   const fs = basic.querySelector("fieldset.pn-grading") ?? app._pnGrading ?? newGradingFieldset();
   const fresh = [...adv.children].filter(el => !el.classList.contains("pn-grading"));
   if (fresh.length) adoptRows(fs, fresh);
@@ -352,7 +302,7 @@ function newGradingFieldset() {
   return fs;
 }
 
-/** Core's fresh rows replace the ones moved before. Its own fieldsets' rows come out (one section, not one inside another). */
+// Core's fresh rows replace the moved ones; its own fieldsets flatten into the one section.
 function adoptRows(fs, fresh) {
   for (const el of [...fs.children]) if (el.tagName !== "LEGEND" && !el.classList.contains("pn-grading-note")) el.remove();
   for (const el of fresh) {
@@ -369,12 +319,7 @@ function hideAdvancedTab(app, content, adv) {
   if (adv.classList.contains("active")) app.changeTab("basic", group);
 }
 
-/**
- * The Gobo tab, after Volumetrics (or Light Animation): its section moves
- * there, out of the Basic tab. Like the Volumetrics tab, the section isn't one
- * of core's parts (re-renders keep it) and its nav entry is a copy of Light
- * Animation's, so core's tabs switch to it. No tabs: it stays in the Basic tab.
- */
+// The nav entry copies Light Animation's, so core's tabs switch to it.
 function placeGoboTab(app, content, goboSection) {
   const anim = animationTab(content);
   let tab = content.querySelector(".tab.pn-gobo-tab");
@@ -396,10 +341,7 @@ function placeGoboTab(app, content, goboSection) {
   return true;
 }
 
-/**
- * Light type (with Name and Preset) at the very top: above the tab bar, so it's there on every tab and stays
- * pinned with it (kit.compact.pinTop); without tabs, first in the form (after a header).
- */
+// Above the tab bar, so it shows on every tab; without tabs, first in the form after a header.
 function placeTypeFirst({ content, form, basic }, type) {
   if (!type) return;
   const nav = basic ? [...content.querySelectorAll("nav.tabs, nav.sheet-tabs")].find(n => !n.closest(".tab")) : null;
@@ -411,7 +353,7 @@ function placeTypeFirst({ content, form, basic }, type) {
   if (first !== type) (basic ?? form).insertBefore(type, first ?? null);
 }
 
-/** Light Grading right after Light Appearance, then each of `own` in turn (else at the end). */
+// Light Grading follows Light Appearance, then each of `own` in turn.
 function placeAfterAppearance(host, footer, grading, own) {
   let anchor = appearanceFieldset(host);
   if (grading && anchor) { if (anchor.nextElementSibling !== grading) anchor.after(grading); anchor = grading; }
@@ -438,11 +380,10 @@ export function placeSections(sheet) {
   const withClass = name => sections.find(s => s.classList.contains(name));
   const type = withClass("pn-type"), goboSection = withClass("pn-gobo");
   const goboTabbed = placeGoboTab(app, content, goboSection);
-  // Soft Shadows, Bounce, Gobo, then the Macro row last (just above other modules' sections, e.g. Tagger, which come after ours).
+  // The Macro row comes last, just above other modules' sections.
   const tail = [withClass("pn-soft-shadows"), withClass("pn-bounce"), goboTabbed ? null : goboSection, withClass("pn-macro-section")].filter(Boolean);
   const own = sections.filter(s => s !== type && !tail.includes(s) && !(goboTabbed && s === goboSection));
   placeTypeFirst(sheet, type);
-  // (The Name row goes inside the Light type section: nestNameRow, once hints are tooltips.)
   placeAfterAppearance(host, footer, grading, own);
   placeLast(host, footer, tail);
 }

@@ -5,12 +5,7 @@ import { setting, storedFlags, tintOf, previewSheet } from "../../effects/soft-s
 import { kit } from "../panel.js";
 import { reportError } from "../../core/report.js";
 
-/**
- * The Penumbra – Soft Shadows section for a light or token sheet, as a
- * fieldset element in the compact Penumbra style (see light-sheet/index.js). Its
- * fields are named after the flags, so the sheet saves them; edits preview
- * live while the sheet is open and are dropped on close.
- */
+// Fields are named after the flags, so the sheet saves them; edits preview live and drop on close.
 export function buildSheetSection(doc, ui) {
   const f = storedFlags(doc) ?? {};
   const L = k => game.i18n.localize(`PENUMBRA.SoftShadows.Sheet.${k}`);
@@ -18,7 +13,7 @@ export function buildSheetSection(doc, ui) {
   const size = angular
     ? { label: L("AngularSize"), hint: L("AngularSizeHint"), max: 20, step: 0.1, placeholder: setting("directionalSize"), unit: "°" }
     : { label: L("Size"), hint: L("SizeHint"), max: 8, step: 0.05, placeholder: setting("bulbSize"), unit: L("SizeUnit") };
-  // Point lights: a diameter (an older radius shows doubled; saving writes the diameter).
+  // A point light's size is a diameter; a legacy radius in size shows doubled.
   const sizeKey = angular ? "size" : "bulb";
   const sizeVal = angular ? f.size : (f.bulb ?? (f.size === null || f.size === undefined || f.size === "" ? null : Number(f.size) * 2));
   const val = v => (v === null || v === undefined ? "" : v);
@@ -35,7 +30,6 @@ export function buildSheetSection(doc, ui) {
     </div>
     <p class="pn-note pn-cone-note" hidden><i class="fa-solid fa-circle-info"></i>${L("ConeNote")}</p>`;
 
-  // Live preview while the sheet is open; dim the size / darkness rows when off.
   const mode = fieldset.querySelector("select");
   const sync = () => {
     const on = mode.value !== "off";
@@ -45,29 +39,27 @@ export function buildSheetSection(doc, ui) {
     sync();
     previewSheet(doc, readSheet(fieldset, tintRow));
   };
-  // The Shadow Tint field: the light sheet moves it to Light Appearance (0.52.2), so it's watched where it is.
   const tintRow = fieldset.querySelector(`[name="${flagField(FLAGS.shadows, "tint")}"]`);
-  // 0.52.1: also once the event is done, so a colour picker's own value (set after its swatch's event) is read.
+  // A colour picker sets its own value after its swatch's event, so read again once the event is done.
   const onEditSoon = () => { onEdit(); setTimeout(onEdit, 0); };
   fieldset.addEventListener("input", onEditSoon);
   fieldset.addEventListener("change", onEditSoon);
-  // Moved out of the section, its events no longer pass through it.
+  // The light sheet moves the tint field out of the section, and its events then bypass the fieldset.
   for (const t of ["input", "change"]) tintRow?.addEventListener(t, ev => { if (!fieldset.contains(tintRow)) onEditSoon(ev); });
   sync();
   return fieldset;
 }
 
-/** Shadow Tint's colour field: core's <color-picker> when there is one (blank = none), else text and a swatch. */
+// Core's <color-picker> when there is one (blank = none), else text and a swatch.
 function tintField(name, value, none) {
   if (globalThis.customElements?.get?.("color-picker")) return `<color-picker name="${name}" value="${value}" placeholder="${none}"></color-picker>`;
   return `<input type="text" name="${name}" value="${value}" placeholder="${none}">`;
 }
 
-/** Read our fields from a sheet section (for the live preview). */
 function readSheet(root, tintRow = null) {
   const get = k => root.querySelector(`[name="${flagField(FLAGS.shadows, k)}"]`) ?? (k === "tint" ? tintRow : null);
   const num = el => (el && el.value !== "" && Number.isFinite(Number(el.value)) ? Number(el.value) : null);
-  // Shadow Tint: core's <color-picker> (its own value; else its text box, else its swatch) or the plain text box.
+  // A <color-picker> holds its own value; otherwise its text box, then its swatch.
   const tintEl = get("tint");
   const parts = tintEl?.querySelectorAll?.("input") ?? [];
   const typed = [...parts].find(i => i.type === "text")?.value, swatch = [...parts].find(i => i.type === "color")?.value;
@@ -75,7 +67,6 @@ function readSheet(root, tintRow = null) {
   return { mode: get("mode")?.value ?? "default", size: num(get("size")), bulb: num(get("bulb")), tint: own || typed || swatch || "" };
 }
 
-/** Add the section to the Token sheet's Light tab. */
 function injectTokenSheet(app, element) {
   try {
     const doc = app.document;
@@ -98,7 +89,7 @@ function injectTokenSheet(app, element) {
   }
 }
 
-/** The Token sheet's Light tab gets the section here; the Ambient Light sheet gets it from light-sheet/index.js. */
+// The Ambient Light sheet gets the section from light-sheet/index.js.
 export function installTokenSheet() {
   Hooks.on("renderTokenConfig", injectTokenSheet);
 }

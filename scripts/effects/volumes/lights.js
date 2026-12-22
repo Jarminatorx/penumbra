@@ -1,21 +1,16 @@
 import { emits } from "../../host/scene/lights.js";
 import { borrowTypeStates } from "../../light/descriptor.js";
 
-/** The saved light a placeable stands for (a drag clone's original, a sheet preview's id). */
+// The saved light a placeable stands for: a drag clone's original, a sheet preview's id.
 export const idOf = light => light?._original?.document?.id ?? light?._original?.id ?? light?.document?.id ?? light?.id ?? null;
 
-/** Does a placeable have a light shape to draw from right now? */
 const hasShape = light => (light?.lightSource?.shape?.points?.length ?? 0) >= 6
   && emits(light.lightSource);
 
 const isLightObject = o => !!o?.document && (o.document.documentName === "AmbientLight" || "lightSource" in o);
 
-/**
- * Every Ambient Light object on the lighting layer: its placeables, plus
- * anything light-like in its containers (core's preview container holds drag
- * clones).
- * @returns {{saved: object[], previews: object[]}}
- */
+// Every Ambient Light object on the lighting layer, plus anything light-like in its containers: core's preview container
+// holds drag clones.
 export function lightObjects() {
   const layer = canvas.lighting;
   const saved = new Set(), previews = new Set();
@@ -32,7 +27,7 @@ export function lightObjects() {
   return { saved: [...saved], previews: [...previews] };
 }
 
-/** Proxies, by light id: a preview's document with the saved light's source (kept, so they compare equal frame to frame). */
+// Proxies by light id: a preview's document with the saved light's source, kept so they compare equal from frame to frame.
 const proxies = new Map();
 
 function proxyFor(id, preview, original) {
@@ -50,12 +45,8 @@ function proxyFor(id, preview, original) {
   return p;
 }
 
-/**
- * The object to draw for each light id. A preview (drag clone) wins while one
- * exists: from its own light shape if it has one, else as a proxy (the saved
- * light's shape moved to the preview's place), since core may hide the saved
- * light's source meanwhile, or leave it where it was.
- */
+// The object to draw for each light id. A preview wins: from its own shape, or as a proxy (the saved light's shape moved to
+// the preview's place), since core may hide the saved light's source meanwhile or leave it in place.
 export function candidates() {
   const { saved, previews } = lightObjects();
   const out = new Map();

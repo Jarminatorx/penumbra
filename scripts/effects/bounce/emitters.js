@@ -19,11 +19,11 @@ export function colorOf(doc) {
   if (c === null || c === undefined || c === "") return [1, 1, 1];
   const n = typeof c === "number" ? c : typeof c === "string" ? Number.parseInt(c.replace("#", ""), 16) : Number(c);
   if (!Number.isFinite(n)) return [1, 1, 1];
-  // As the light shows it (0.50.27): Color Intensity tints it (0: white light; 0.5 and up: the full colour), as Volumetrics.
+  // As the light shows it: Color Intensity tints it (0: white light; 0.5 and up: the full colour), as in Volumetrics.
   return airColor([(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255], Number(doc?.config?.alpha ?? doc?.light?.alpha ?? 0.5));
 }
 
-/** One entry per light on the canvas: its preview (a drag, the sheet's live preview) stands in for it. */
+// One entry per light on the canvas: its preview (a drag, the sheet's live preview) stands in for it.
 function lightsByKey() {
   const byKey = new Map();
   for (const source of lightSources()) {
@@ -37,10 +37,7 @@ function lightsByKey() {
   return [...byKey.values()];
 }
 
-/**
- * The lights with a Shadow Tint (0.52.0), on the level being viewed, as emitters { key, lightType, doc, source, light,
- * tint }: any light (Bounce on or off for it), its preview winning, as emitters().
- */
+// The lights with a Shadow Tint on the viewed level, as emitters with `tint`: any light, Bounce on or off, its preview winning.
 export function tintEmitters() {
   const out = [];
   for (const e of lightsByKey()) {
@@ -55,14 +52,8 @@ export function tintEmitters() {
   return out;
 }
 
-/**
- * The lights that bounce, on the level being viewed, as emitters:
- * { key, lightType, doc, source, light } (lightType "directional" | "spot" | "point" | "token").
- * - Ambient lights with Bounce on (their own flag): directional ones (their
- *   parallel lit area), spotlights (their pool), point lights.
- * - Token lights, when the world's "Token lights bounce" is on.
- * A dragged light counts as its copy (core hides the light itself meanwhile).
- */
+// The lights that bounce on the viewed level, as { key, lightType, doc, source, light }: Ambient lights with Bounce on, and
+// token lights when the world's "Token lights bounce" is on. A dragged light counts as its copy: core hides the light itself.
 export function emitters() {
   const tokens = typeBounces("token");
   // The preview stands in even when it says Bounce is off.
@@ -81,25 +72,23 @@ export function emitters() {
   return out;
 }
 
-/** A light's Brightness (Foundry's Luminosity) as a bounce factor: 0 → none, 0.5 (the default) → 1, 1 → 2. */
+// A light's Brightness (Foundry's Luminosity) as a bounce factor: 0 → none, 0.5 (the default) → 1, 1 → 2.
 export function brightnessGain(source) {
   const lum = Number(luminosityOf(source));
   if (!Number.isFinite(lum)) return brightnessScale(0.5);
-  // On Brightness at 0.5's curve too (0.50.11): a light shown dimmer bounces as much less. Without it the fill
-  // outshone the light it came from (Brightness at 0.5 below 1), and a mural's light under it was lost.
+  // The Brightness at 0.5 curve applies too: a light shown dimmer bounces as much less, so the fill stays under its light.
   return Math.min(2, Math.max(0, lum / 0.5)) * brightnessScale(lum);
 }
 
-/** The viewed level's floor. */
 export const levelBottom = () => floorOf(canvas.level ?? null);
 
-/** Where a directional light lands, every wall's height counted (geo.directionalLitArea), kept while nothing changes. */
+// Where a directional light lands, every wall's height counted (geo.directionalLitArea), kept while nothing changes.
 export const dirLitCache = new Map();
 export function directionalLit(e, { stale = false, onKept = () => {} } = {}) {
   const dir = describeLight(e.source).direction, rect = canvas.dimensions?.sceneRect;
   if (!dir || !rect) return null;
   const floorElev = levelBottom();
-  // A Limited wall stops a directional light's bounce like any wall: parallelLitPolygon is not told of it.
+  // A Limited wall stops a directional light's bounce like any wall, so parallelLitPolygon gets it as a plain one.
   const segs = lightWalls().filter(s => !shinesThrough(s.edge, { toward: dir.toLight })).map(s => ({ ...s, limited: false }));
   const altitude = normalAltitude(dir.altitude);
   let h = 0;
@@ -107,8 +96,7 @@ export function directionalLit(e, { stale = false, onKept = () => {} } = {}) {
   const key = `${dir.toLight}|${altitude}|${floorElev}|${segs.length}|${h}`;
   const hit = dirLitCache.get(e.key);
   if (hit?.key === key) return hit.polys;
-  // Walls still moving (0.51.9): the last one meanwhile (with thousands of walls this takes a fifth of a
-  // second), worked out again once they settle, as long as the light itself hasn't turned.
+  // While walls still move, a slow landing keeps its last result until they settle, as long as the light keeps its direction.
   if (stale && hit?.polys && hit.ms > 40 && hit.dir === `${dir.toLight}|${altitude}`) { onKept(); return hit.polys; }
   let polys = null;
   const tLit = performance.now();
@@ -121,7 +109,7 @@ export function directionalLit(e, { stale = false, onKept = () => {} } = {}) {
   return polys;
 }
 
-/** A spotlight's pool per grid cell (0–1, at the cells' middles; only those within r of the lamp), or null. */
+// A spotlight's pool per grid cell (0–1, at the cells' middles; only those within r of the lamp), or null.
 export function poolMask(grid, source, x, y, r) {
   const at = describeLight(source).pool();
   if (!at) return null;
@@ -135,14 +123,11 @@ export function poolMask(grid, source, x, y, r) {
   return out;
 }
 
-/** A cell is lit ground when its middle sees at least this share of the light's bulb. */
+// A cell is lit ground when its middle sees at least this share of the light's bulb.
 const LIT_SHARE = 0.5;
 
-/**
- * The grid cells a lamp or spotlight lights, or null for a light with no shape: the cells of its hard shape that the
- * mask service counts as lit. A softened light's hard shape runs over short walls and through a door's panels, which
- * its mask alone draws. A light with no mask has its hard shape whole.
- */
+// The cells of a lamp's or spotlight's hard shape that the mask service counts as lit; null for a light with no shape.
+// A softened light's hard shape runs over short walls and through a door's panels, which only its mask draws.
 export function lampLitCells(grid, source) {
   const hard = describeLight(source).hardShape?.points;
   if (!(hard?.length >= 6)) return null;

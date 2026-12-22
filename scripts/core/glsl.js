@@ -1,9 +1,7 @@
 const MESH_POSITION = "vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0)";
 
-/**
- * The vertex shader of a mesh PIXI draws in its container's coordinates. Each `[type, attribute, varying]` in `pass`
- * reaches the fragment shader unchanged. `world` passes the vertex's own place as vWorld.
- */
+// The vertex shader of a mesh PIXI draws in its container's coordinates. Each `[type, attribute, varying]` in `pass`
+// reaches the fragment shader unchanged; `world` passes the vertex's own place as vWorld.
 export function meshVert(pass = [], { world = true } = {}) {
   const passed = world ? [["vec2", "aVertexPosition", "vWorld"], ...pass] : pass;
   const attributes = [["vec2", "aVertexPosition"], ...pass];

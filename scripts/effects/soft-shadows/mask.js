@@ -18,11 +18,8 @@ import {
 
 let viewTimer = null;
 
-/**
- * During and after a pan / zoom: redraw followView masks that no longer fit
- * the view. Throttled (not debounced), so a long drag doesn't run past the
- * mask's margin (outside its mask a light is unshadowed).
- */
+// Redraws masks that no longer fit the view during and after a pan or zoom.
+// Throttled so a long drag stays inside the mask's margin; outside its mask a light is unshadowed.
 export function scheduleViewRefit() {
   if (viewTimer) return;
   viewTimer = later("softShadows.viewRefit", 100, () => {
@@ -52,14 +49,10 @@ export function fail(source, err) {
   warned = true;
 }
 
-/* -------------------------------------------- */
-/*  Per-light mask                              */
-/* -------------------------------------------- */
-
 let emptyStage = null;
 const getEmptyStage = () => (emptyStage ??= new PIXI.Container());
 
-/** Static walls: the cached graph while this light's static edges (and their heights) stay the same. */
+// The cached graph serves while this light's static edges and their heights stay the same.
 function staticWalls(source, st, { from, edges }, spec) {
   const heights = spec.heights;
   const staticEdges = [], dynamicEdges = [];
@@ -91,7 +84,7 @@ function destroyHull(hull) {
   hull?.geometry?.destroy();
 }
 
-/** Dynamic walls: a small graph of their own (this light's), rebuilt only when they change. */
+// Moving walls get a small graph of their own, rebuilt only when they change.
 function dynamicWalls(source, st, from, dynamicEdges, spec) {
   const dynSegments = edgesToSegments(dynamicEdges, from, spec.heights, spec.skipBounds, source.level);
   const dynSig = dynSegments.length ? segmentSignature(dynSegments) : null;
@@ -102,7 +95,7 @@ function dynamicWalls(source, st, from, dynamicEdges, spec) {
   return { dynSegments, dynSig };
 }
 
-/** Closed rooms from the whole level: the fill (sealed off: no light at all) comes from these. */
+// Closed rooms from the whole level supply the fill: sealed off, no light at all.
 function roomsOf(source, st, spec) {
   let rooms = null;
   try { rooms = roomCacheFor(source, spec.heights, spec); } catch (err) { errorOnce("soft.rooms", "a light's rooms couldn't be traced; its raised walls cast no room shadows", err); }
@@ -110,21 +103,13 @@ function roomsOf(source, st, spec) {
   return rooms;
 }
 
-/*
- * The mask covers spec.rect (an ordinary light: its bounding square, the
- * same square vUvs spans), grown to a rect on a stable texel grid (see
- * stableMaskRect: a spotlight's pool moving with its target used to shift
- * and rescale the texels every frame, so its shadows shimmered and jumped).
- * Its texel is spec.texel (the quality's, by the zoom and the mask budget), its side capped at spec.maxTexels.
- */
+// The rect snaps to a stable texel grid so a spotlight's moving pool keeps its shadows steady.
 function fitTarget(source, st, spec) {
   const fitted = stableMaskRect(spec.rect, spec.maxTexels, st.texelSize, spec.texel);
   st.texelSize = fitted.size;
   const { tw, th } = fitted;
   if (!st.rt || st.rt.destroyed) {
-    // 0.53.2: a light rebuilt (Wall Height rebuilds every light on any token change) takes over its old mask, shown
-    // until its own is drawn: a new, blank mask read as lit everywhere for a frame (a flash, and Foundry's fog
-    // recorded the shadowed floor as explored).
+    // A rebuilt light shows its old mask until its own is drawn; a blank mask reads as lit and marks shadowed floor explored.
     const old = takeOverMask(source, tw, th);
     if (old) { st.rt = old.rt; if (old.uvRect) st.uvRect = old.uvRect; }
     else st.rt = sizedTarget(null, tw, th);
@@ -154,7 +139,7 @@ function hullShaderOf(cache) {
   });
 }
 
-/** Far lights: per-light coverage polygons (cached while light and walls stay put). */
+// Far lights: per-light coverage polygons, cached while light and walls stay put.
 function staticHull(st, cache, light, maskRect) {
   const key = hullKey(cache.sig, light, maskRect);
   if (st.hull?.key === key && st.hull.cache === cache) return st.hull;
@@ -168,7 +153,7 @@ function staticHull(st, cache, light, maskRect) {
   return st.hull;
 }
 
-/** The dynamic walls' part of the mask, with their hull for a far light: rebuilt with them, or when the light / mask moves. */
+// The moving walls' part of the mask, with their hull for a far light.
 function dynamicPart(st, spec, light, maskRect) {
   if (!st.dyn) return null;
   const dc = st.dyn.cache;
@@ -198,7 +183,7 @@ export function updateMask(source) {
   const { dynSegments, dynSig } = dynamicWalls(source, st, from, dynamicEdges, spec);
   st.edgesFrom = from;
   const { x, y, bulb, range } = spec;
-  // A far light's parallel rays (see segmentOcclusion): [x, y, distance], or none.
+  // A far light's parallel rays: [x, y, distance].
   const farDir = spec.hull && spec.farDir ? spec.farDir : null;
   const loc = locateLight(cache.graph, x, y);
   const rooms = roomsOf(source, st, spec);
@@ -208,10 +193,9 @@ export function updateMask(source) {
   const [rx, ry, rw, rh] = maskRect;
   const rect = new Float32Array(maskRect);
   const texels = new Float32Array([tw, th]);
-  // Where the mask sits in the light's own vUvs (its bounding square).
+  // uvRect places the mask within the light's own vUvs, its bounding square.
   const r = sourceRadius(source), sx = source.data.x - r, sy = source.data.y - r;
-  // The light's layers move to a new mask rect when the mask is drawn there (drawMask), not before: a
-  // view-following mask refit on a pan was read at its new place a frame before it was drawn (shadows jumped).
+  // The layers move to a new mask rect in drawMask, when the mask is drawn there; earlier, shadows jump for a frame.
   const uvRect = new Float32Array([(rx - sx) / (2 * r), (ry - sy) / (2 * r), rw / (2 * r), rh / (2 * r)]);
   if (!st.uvRect || !st.drawnKey) st.uvRect = uvRect;
 
@@ -227,20 +211,19 @@ export function updateMask(source) {
     rooms: rooms ? { graph: rooms.graph, loc: rloc } : { graph: cache.graph, loc },
     walls: dyn ? [{ graph: cache.graph, loc }, { graph: dyn.cache.graph, loc: dyn.loc }] : [{ graph: cache.graph, loc }]
   };
-  // Nothing that changes the mask changed (a lighting refresh with the same walls, a tile turning): keep the drawn one.
+  // A lighting refresh with the same walls keeps the drawn mask.
   const drawKey = `${cache.sig}|${rooms?.sig ?? ""}|${rloc.face}|${rloc.containing.join(",")}|${dynSig}|${loc.face}|${loc.containing.join(",")}|${maskRect.join(",")}|${tw}x${th}|${x},${y},${bulb},${range}|${farDir?.join(",") ?? ""}|${lightZ}|${floorPx}|${hull?.key ?? ""}|${dyn?.hull?.key ?? ""}|${st.rtGen ?? 0}`;
   if (st.drawnKey === drawKey && !st.job) {
     perf.unchanged++;
   } else {
-    // The static part alone: while only moving walls change, it's copied from its own texture, not redrawn.
+    // While only moving walls change, the static part is copied from its own texture.
     const baseKey = `${cache.sig}|${rooms?.sig ?? ""}|${rloc.face}|${rloc.containing.join(",")}|${loc.face}|${loc.containing.join(",")}|${maskRect.join(",")}|${tw}x${th}|${x},${y},${bulb},${range}|${farDir?.join(",") ?? ""}|${lightZ}|${floorPx}|${hull?.key ?? ""}|${st.rtGen ?? 0}`;
     st.job = { uvRect, cache, loc, rooms, rloc, rect, texels, hull, dyn, light: new Float32Array([x, y, bulb, range]), far: new Float32Array(farDir ?? [0, 0, 0]), lightZ, floor: floorPx, key: drawKey, baseKey };
     queueDraw(source);
   }
 
   st.rect = rect;
-  // In v14 the layer shaders may not exist yet (built when meshes are drawn);
-  // the _drawMesh wrapper hands them the mask then.
+  // The layer shaders may not exist yet; the _drawMesh wrapper hands them the mask when the meshes are drawn.
   const patched = setEnabled(source, true).replace(/^0\/0$/, "pending");
   recordTiming(st, performance.now() - t0);
   emit(listeners.updated, source);
@@ -252,13 +235,8 @@ export function updateMask(source) {
   }
 }
 
-/*
- * Masks are drawn once per frame, in the schedule's draw slot, which runs just before
- * Foundry renders the canvas, never from inside initialize(). PIXI's render()
- * into a texture leaves that texture bound (and fires pre/postrender), so
- * drawing in the middle of Foundry's own work could redirect its drawing. This
- * also batches a light initialized several times in one frame into one draw.
- */
+// Masks draw once a frame in the draw slot, just before Foundry renders; several initializes in a frame make one draw.
+// PIXI's render() into a texture leaves it bound, which would redirect Foundry's own drawing mid-work.
 export const pendingDraws = new Set();
 let draws = null;
 
@@ -268,11 +246,11 @@ function emit(set, ...args) {
   for (const listener of set) listener(...args);
 }
 
-/** `listener(source)` after a light's mask is brought up to date, whether or not a draw was queued for it. */
+// listener(source) after a mask is brought up to date, whether or not a draw was queued.
 export const onMaskUpdated = subscribe(listeners.updated);
-/** `listener(source, { texture, rect })` after a light's mask is drawn: its texture and the rect it now covers, scene px. */
+// listener(source, { texture, rect }) after a mask is drawn; rect in scene px.
 export const onMaskDrawn = subscribe(listeners.drawn);
-/** `listener(source)` as a light gives its mask up, before the texture goes. */
+// listener(source) as a light gives its mask up, before the texture goes.
 export const onMaskReleased = subscribe(listeners.released);
 
 export function installMaskDraws(host) {
@@ -301,8 +279,7 @@ export function flushDraws() {
   pendingDraws.clear();
   const spent = frameBudget("maskDraws");
   restoreTargetAfter(renderer, () => {
-    // Never trail: past the frame budget, the rest wait for the next frame. Each light keeps only its
-    // latest job, so the states in between are dropped and shadows catch up with the walls at once.
+    // Past the frame budget the rest wait a frame; each light keeps only its latest job, so shadows catch up at once.
     for (let i = 0; i < sources.length; i++) {
       if (i > 0 && spent()) {
         for (const s of sources.slice(i)) pendingDraws.add(s);
@@ -317,18 +294,14 @@ export function flushDraws() {
 
 const jobIsStale = (st, job, source) => !job || !st.rt || st.rt.destroyed || job.cache.destroyed || source.destroyed || job.hull?.mesh?.destroyed;
 
-/** The mesh of a job's moving walls, or null when it has none left to draw. */
+// The mesh of a job's moving walls, or null with none left to draw.
 function dynamicMesh(job) {
   if (!job.dyn) return null;
   const mesh = job.dyn.hull ? job.dyn.hull.mesh : job.dyn.cache.wedge;
   return mesh && !mesh.destroyed && !job.dyn.cache.destroyed ? mesh : null;
 }
 
-/*
- * Moving walls (a door swinging): the static walls are drawn once into a base texture and copied each
- * frame, then only the moving ones are drawn on top. Redrawing every static wedge (with its finite-height
- * strips) for every light near the door, every frame, was the lag on opening and closing doors.
- */
+// Static walls draw once into a base texture and are copied each frame; redrawing them for every light near a door lags.
 function copyStaticBase(renderer, st, job) {
   const tw = st.rt.width, th = st.rt.height;
   if (!targetFits(st.baseRt, tw, th)) { st.baseRt = sizedTarget(st.baseRt, tw, th); st.baseKey = null; }
@@ -344,7 +317,7 @@ function copyStaticBase(renderer, st, job) {
   renderer.render(copy, { renderTexture: st.rt, clear: true });
 }
 
-/** The dynamic walls (moving door panels), added on top: their own small graph, no fill. */
+// Moving walls draw on top from their own small graph, with no fill.
 function drawDynamic(renderer, target, job, mesh) {
   const u = mesh.shader.uniforms;
   u.uRect = job.rect; u.uSize = job.texels;
@@ -379,13 +352,12 @@ function drawMask(renderer, source) {
   perf.draws++;
 }
 
-/** The static walls of a mask job into a render texture: clear, room fill, wedges. */
+// Clear, room fill, wedges.
 function drawStatic(renderer, target, job) {
   const { rect, texels } = job;
-  // The closed rooms (0.50.37: the whole level's, else the light's own walls').
+  // The closed rooms come from the whole level, else from the light's own walls.
   const cache = job.rooms && !job.rooms.destroyed ? job.rooms : job.cache, loc = job.rooms && !job.rooms.destroyed ? job.rloc : job.loc;
-  // Clear: dark everywhere if the light is in a closed room (its room is
-  // erased back to clear below), otherwise clear.
+  // A light in a closed room starts dark everywhere; its own room is erased back to clear below.
   setClearColor(target, loc.face ? 1 : 0);
   renderer.render(getEmptyStage(), { renderTexture: target, clear: true });
   if (cache.fill) {
@@ -415,7 +387,7 @@ function drawStatic(renderer, target, job) {
   }
 }
 
-/** Alpha must be 1 with red: PIXI premultiplies the clear colour by its alpha. Dark here is sealed too (blue, 0.50.34). */
+// PIXI premultiplies the clear colour by its alpha, so alpha is 1 with red; blue marks dark as sealed.
 function setClearColor(rt, red) {
   const c = [red, 0, red, red];
   const base = rt.baseTexture;
@@ -423,11 +395,8 @@ function setClearColor(rt, red) {
   else base.clearColor = c;
 }
 
-/*
- * Masks handed from a light to its rebuilt copy (0.53.2), by source id: { rt, uvRect, owner, at }. A light being
- * destroyed leaves its mask here (owner null) for up to MASK_HANDOVER_MS; its copy, if it comes, takes it over and shows
- * it until its own is drawn (Foundry v14 destroys the old source before it builds the new one). Never a drag preview's.
- */
+// Masks handed from a light to its rebuilt copy, by source id: { rt, uvRect, owner, at }.
+// Foundry destroys the old source before it builds the new one, so a dying light leaves its mask here for MASK_HANDOVER_MS.
 const maskHandover = new Map();
 const MASK_HANDOVER_MS = 1000;
 const handoverId = source => (source?.isPreview ? null : source?.sourceId ?? null);
@@ -443,7 +412,7 @@ function takeOverMask(source, tw, th) {
   if (!e || e.owner || e.rt.destroyed || e.rt.width !== tw || e.rt.height !== th) return null;
   return { rt: e.rt, uvRect: e.uvRect };
 }
-/** True when this light's mask now belongs to another light (its copy): leave it alive. */
+// True when the mask now belongs to the light's copy and must stay alive.
 function handMaskOver(source, st) {
   const id = handoverId(source), e = id ? maskHandover.get(id) : null;
   if (!e || e.rt !== st?.rt || (e.owner && e.owner !== source)) return false;
@@ -457,7 +426,7 @@ export function sweepHandover(all = false) {
     if (e.owner && !all) continue;
     if (all || e.rt.destroyed || now - e.at >= MASK_HANDOVER_MS) {
       if (!e.owner) dropTarget(e.rt);
-      // A light torn down with the canvas still owns its mask: it destroys it itself.
+      // A light torn down with the canvas still owns its mask and destroys it itself.
       maskHandover.delete(id);
     }
   }

@@ -1,19 +1,5 @@
-/**
- * Overexposure (0.50.32). Foundry overexposes the map under one light above Brightness 0.5 (its background layer, the
- * `exposure` uniform), but lights that add up (host/render/companion.js) stop at the map's own colours: six half lights
- * never got near one bright light, and the Lighting Multiplier didn't touch what's past full.
- *
- * Here every light counts as a level (host/render/brightness.js lightLevel: 1 = the map's own colours, 2 = twice as bright). Each
- * frame:
- * 1. Each light's illumination mesh is drawn again, small, into a sum: its shape (falloff, shadows, flicker) × its
- *    level (shader hook penumbraExpo, core/soft-shadows/mask-meshes.js), colour channels added, alpha the brightest.
- * 2. One screen-sized draw in Foundry's background layer (brightest wins, as Foundry's own lights' backgrounds) shows
- *    the scene × the total where it's past 1: the brightest light's level, plus the others' × Lights add up.
- * 3. Foundry's own overexposure is left out (background `exposure` above 0 set to 0) for the lights counted here.
- * Lights shown on their own under full go on as before; nothing is drawn while no light can pass full.
- *
- * Targets Foundry v14 only.
- */
+// Foundry overexposes the map under one light only. This pass sums every light's level into a small texture, then one screen-sized
+// draw shows the scene × the total where it passes 1. Foundry's own overexposure is switched off for the lights counted.
 import { errorOnce } from "../core/report.js";
 import { lightBlend, lightLevel, luminosityOf } from "../host/render/brightness.js";
 import { BLEND_IDS } from "../host/render/companion.js";
@@ -24,7 +10,7 @@ import { destroyOnce, dropTarget, halfFloatTargets, keepFirst, restoreTargetAfte
 const SMALL = 0.5;          // the sum's size, × the screen's (it's smooth: light falloff and soft shadows)
 const BYTE_SCALE = 1 / 8;   // without float targets the sum is kept ÷ 8 (levels up to 8)
 
-// Its own vertex shader, apart from meshVert: vUv is the vertex's place on the screen, taken between the two matrices.
+// vUv is the vertex's place on the screen, taken between the two matrices.
 const VERT = `precision highp float;
 attribute vec2 aVertexPosition;
 uniform mat3 projectionMatrix;
@@ -49,7 +35,7 @@ void main() {
   gl_FragColor = vec4(c * max(t, 1.0), 1.0);
 }`;
 
-/** The sum's blend: colour added, alpha the brightest. */
+// The sum's blend: colour added, alpha the brightest.
 function sumBlendMode(renderer) {
   const id = BLEND_IDS.exposureAdd, modes = renderer.state.blendModes, gl = renderer.gl;
   if (!modes[id] || modes[id]._pn !== "exposure") {
@@ -60,7 +46,7 @@ function sumBlendMode(renderer) {
   return id;
 }
 
-/** Foundry's MAX_COLOR (brightest wins), else our own copy of it. */
+// Foundry's MAX_COLOR (brightest wins), else a copy of it.
 function maxBlendMode(renderer) {
   const B = globalThis.PIXI?.BLEND_MODES ?? {};
   if (B.MAX_COLOR !== undefined && renderer.state.blendModes[B.MAX_COLOR]) return B.MAX_COLOR;
@@ -70,17 +56,14 @@ function maxBlendMode(renderer) {
 }
 
 let Pass = null;
-/**
- * The overexposure draw. `lights()` gives [{ mesh, level, background? }] (the illumination mesh, its level, its
- * background layer's shader uniforms), `scene()` the scene's texture (screen-sized), `add()` Lights add up (0–1).
- */
+// `lights()` gives [{ mesh, level, background? }], `scene()` the screen-sized scene texture, `add()` Lights add up (0–1).
 export function makeExposurePass({ lights, scene, add = lightBlend }) {
   Pass ??= class extends globalThis.PIXI.Container {
     render(renderer) {
       this.stats.drawn = false;
       let list;
       try { list = this.lights() ?? []; } catch (err) { this.fail(err); return; }
-      // Foundry's own overexposure off for the lights counted here, before their backgrounds draw (this is first).
+      // Foundry's own overexposure is switched off for these lights before their backgrounds draw.
       for (const l of list) if (l.background && l.background.exposure > 0) l.background.exposure = 0;
       const k = Math.min(1, Math.max(0, Number(this.add()) || 0));
       let top = 0, sum = 0;
@@ -150,18 +133,14 @@ export function makeExposurePass({ lights, scene, add = lightBlend }) {
   const p = new Pass();
   p.lights = lights; p.scene = scene; p.add = add;
   p.sumScale = 1; p.stats = {}; p.eventMode = "none";
-  // First however the layer sorts its children (it has to clear Foundry's own overexposure before they draw).
+  // First however the layer sorts its children: it clears Foundry's own overexposure before the backgrounds draw.
   setSortKeys(p, -1e9);
   return p;
 }
 
-/* -------------------------------------------- */
-/*  In Foundry                                  */
-/* -------------------------------------------- */
-
 let pass = null;
 
-/** The lights counted: lit (not darkness, not the global light), drawn this frame, whose illumination took the hook. */
+// Lit lights (darkness and the global light excluded) drawn this frame, whose illumination shader took the hook.
 function foundryLights() {
   const out = [];
   const box = canvas?.effects?.illumination?.lights;
@@ -177,7 +156,7 @@ function foundryLights() {
   return out;
 }
 
-/** Where Foundry draws lights' backgrounds. */
+// Where Foundry draws lights' backgrounds.
 function backgroundBox() {
   for (const src of lightSources()) {
     const p = src?.layers?.background?.mesh?.parent;
@@ -186,7 +165,7 @@ function backgroundBox() {
   return canvas?.effects?.background?.lighting ?? null;
 }
 
-/** Keep the pass first in the background layer (Foundry may empty it on a lighting refresh). */
+// Foundry may empty the background layer on a lighting refresh.
 function place() {
   if (!canvas?.ready || !globalThis.PIXI) return;
   const box = backgroundBox();
@@ -201,13 +180,12 @@ const tick = () => {
 };
 function init(host) {
   const frames = host.everyFrame("draw", "exposure.place", tick);
-  // Foundry fires canvasTearDown only for a canvas that was ready: after a failed draw the disposer never ran, so the reset is repeated here.
+  // Foundry fires canvasTearDown only for a ready canvas, so a failed draw leaves the reset to this hook.
   host.on("canvasReady", () => { pass = null; place(); frames.start(); });
   host.on("lightingRefresh", tick);
   host.onTearDown("exposure", () => { frames.stop(); if (pass) destroyOnce(pass, { children: true }); pass = null; });
 }
 
-/** For diagnose(): where the pass is and what it did last frame. */
 function diagnose() {
   return {
     placed: !!pass?.parent, first: pass?.parent?.children?.[0] === pass, parentVisible: !!pass?.parent?.visible && !!pass?.parent?.worldVisible,

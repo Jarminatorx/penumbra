@@ -1,24 +1,3 @@
-/**
- * Penumbra – Bounce: where light lands in an area bounded by walls, the rest
- * of that area is lifted a little.
- *
- * For each light with Bounce on, on the level being viewed (the maths is in
- * core/bounce/simple.js):
- * - where it lands: a directional light's parallel lit area, with lower walls
- *   (their heights are Wall Profile's, its Default Wall Height included) each
- *   casting a band height ÷ tan(altitude) long; other lights' own lit area;
- * - each area it reaches gets an even lift, more the more of the area it
- *   lands on, in the light's colour, fading with distance by Spread;
- * - an open door lets some of the lift glow into the area behind it.
- * Drawn as one mesh in Foundry's illumination layer. Tokens in lifted shade
- * count as lit (testInsideLight) unless the light's Dim light box is off.
- * Planned again (throttled) when a light re-initializes (moves, orbits, is
- * dragged, sheet edits), walls move or the canvas is drawn; lifts ease
- * between plans.
- *
- * Settings: bounce.enabled (world master toggle, on by default); it logs with the module's debug setting.
- */
-
 import { DEFAULT_SPREAD } from "../../core/bounce/simple.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { MODULE_ID } from "../../core/ids.js";
@@ -42,11 +21,6 @@ export { bounceFlags, given, typeBounces, previewScene, sceneLook, worldGet } fr
 export { lookChanged } from "./scheduling.js";
 
 const isOrbiting = doc => { const o = readFlag(doc, FLAGS.directional)?.orbit; return !!o && o !== "off"; };
-
-
-/* -------------------------------------------- */
-/*  Settings                                    */
-/* -------------------------------------------- */
 
 function registerSettings() {
   game.settings.register(MODULE_ID, S("enabled"), {
@@ -75,8 +49,7 @@ function registerSettings() {
   });
   range("strength", FLAGS.bounce.defaults.strength, 1, 0.01);
   range("spread", DEFAULT_SPREAD, 1, 0.01);
-  // 0.53.7: Strength and Spread moved to 0–1 (0.53.5) with new defaults (0.5): a world's saved values from before
-  // (0.6 and 1) are set to the new defaults once, by the GM.
+  // One reset by the GM puts Strength and Spread values saved on the earlier scale onto the 0–1 defaults.
   game.settings.register(MODULE_ID, S("sliders"), { scope: "world", config: false, type: Number, default: 0 });
   Hooks.once("ready", async () => {
     try {
@@ -88,60 +61,53 @@ function registerSettings() {
   });
 }
 
-/** tick's place in the schedule, from init(): it runs from canvasReady to teardown. */
+// tick's place in the schedule: it runs from canvasReady to teardown.
 let frames = null;
 
-/** Each frame: keep the mesh in Foundry's containers and ease the lifts. */
+// Each frame: keep the mesh in Foundry's containers and ease the lifts.
 function tick() {
   if (!isRunning(FEATURE) || !canvas?.ready) return;
   placeSimple();
   simpleTick();
 }
 
-/* -------------------------------------------- */
-/*  Lifecycle                                   */
-/* -------------------------------------------- */
-
 function init(host) {
   installLitRule(host);
   setDebug(host.debugOn());
   host.on("penumbraDebug", setDebug);
   const P = "foundry.canvas.placeables.AmbientLight.prototype";
-  // A light re-initialized (moved, orbiting, dragged, edited): plan again (throttled).
+  // A light re-initialized (moved, orbiting, dragged, edited): plan again, throttled.
   host.wrap(`${P}.initializeLightSource`, function (wrapped, ...args) {
     const out = wrapped(...args);
     const doc = this.document;
-    // A light sheet slider that changes only the light's look (grading, colour…): the save replans, once.
+    // A sheet slider that changes only the light's look leaves the plan alone: the save replans.
     if (isLookOnly()) return out;
     if (lightType(doc) === "directional" && isOrbiting(doc) && !this.isPreview) schedule(orbitThrottle());
     else if (lightType(doc) === "directional" || bounceFlags(doc).on) schedule();
-    // Shadow Tint: a tinted light (or one that was) plans again.
+    // A light with a Shadow Tint, or one that had it, plans again.
     else if ((this.lightSource && maskService().shadowTintOf(this.lightSource)) || simpleState.tintLights.has(`AmbientLight.${doc.id}`)) schedule();
     return out;
   }, "Bounce keeps its plan when a light moves");
   host.on("canvasReady", () => schedule());
   host.onTearDown("bounce", () => { frames.stop(); cancelPending(); resetSimple(); simpleState.areas = null; simpleState.grid = null; dirLitCache.clear(); });
-  // In the draw slot, just before Foundry renders (after its perception updates), so a frame never shows the lifts
-  // a step behind.
+  // The draw slot runs just before Foundry renders, after its perception updates, so the lifts keep up with the frame.
   frames = host.everyFrame("draw", "bounce.lifts", tick);
   host.on("canvasReady", () => { frames.start(); });
-  // Foundry empties the illumination layer's container each time it refreshes lighting (any light moved,
-  // switched, edited) and puts its lights back: the mesh goes straight back in, or that frame was
-  // drawn without the bounce (a flicker everywhere it shows; twice for a light switched off and on).
+  // Foundry empties the illumination container on each lighting refresh: the mesh goes straight back in, or that frame flickers.
   host.on("lightingRefresh", () => placeSimple());
-  // The seeing mesh: back into Foundry's vision whenever it's rebuilt (a new canvas draws a new one).
+  // Foundry rebuilds its vision container: the seeing mesh goes back in each time.
   host.on("sightRefresh", () => placeSee());
   host.onWallsChanged(wallsMoving);
   for (const h of ["createAmbientLight", "deleteAmbientLight"]) host.onLightEvent(h, "bounce.lights", () => schedule());
   host.onLightEvent("destroyAmbientLight", "bounce.dragEnd", light => { if (light?.isPreview) schedule(); });
   host.onLightEvent("updateAmbientLight", "bounce.changed", (doc, changes) => {
-    // Gobo settings that don't change its colour (size, spin, drift, blur…): nothing to replan.
+    // Gobo settings that leave its colour alone (size, spin, drift, blur) need no replan.
     const keys = Object.keys(flatChange(changes));
     const goboKey = flagPrefix(FLAGS.gobo);
     if (keys.length && keys.every(k => k.startsWith(goboKey) && !["image", "path", "strength"].includes(k.slice(goboKey.length)))) return;
     if (lightType(doc) === "directional" || bounceFlags(doc).on || flagChanged(changes, FLAGS.bounce) || flagChanged(changes, FLAGS.shadows)) schedule();
   });
-  // Token lights: they move with their token (when the world's "Token lights bounce" is on).
+  // Token lights move with their token (when the world's "Token lights bounce" is on).
   const tokenLit = t => { const l = t?.document?.light; return !!l && ((Number(l.dim) || 0) > 0 || (Number(l.bright) || 0) > 0); };
   const tokensOn = () => typeBounces("token");
   const tokenTinted = t => !!maskService().shadowTintOf(t?.light ?? t?.lightSource ?? { object: t }) || simpleState.tintLights.has(`Token.${t?.document?.id}`);
@@ -151,7 +117,6 @@ function init(host) {
   });
   host.onLightEvent("updateToken", "bounce.tokens", (doc, changes) => { if ((tokensOn() && doc.light) || flagChanged(changes ?? {}, FLAGS.shadows) || tokenTinted(doc.object)) schedule(); });
   for (const h of ["createToken", "deleteToken"]) host.onLightEvent(h, "bounce.tokens", () => { if (tokensOn()) schedule(); });
-  // The scene's own bounce settings (its config sheet).
   host.on("updateScene", (scene, changes) => {
     if (scene === canvas?.scene && flagChanged(changes, FLAGS.bounce)) schedule();
   });
@@ -164,20 +129,20 @@ function init(host) {
   host.liveSwitch(FEATURE, () => schedule(0));
 }
 
-/** What was planned: the areas, the doors, each light's lifts and the timings. */
+// What was planned: the areas, the doors, each light's lifts and the timings.
 function diagnose() {
   const report = {
     updateMs: throttle(),
     simple: { areas: simpleState.areas?.length ?? null, grid: simpleState.grid ? [simpleState.grid.w, simpleState.grid.h] : null, doors: simpleState.doors, lifts: simpleState.entries.map(e => ({ light: e.light, lift: +e.lift.toFixed(3), share: +e.share.toFixed(3), squares: Math.round(e.squares) })), lastMs: +simpleState.ms.toFixed(1), timing: simpleState.timing, drawn: !!simpleState.mesh?.parent, seen: !!simpleState.see?.parent, walls: simpleState.wallStats }
   };
-  // One line to copy (the object view collapses in the console).
+  // The object view collapses in the console: this line copies whole.
   console.log(`${MODULE_ID} | bounce | diagnose ${JSON.stringify(report)}`);
   return report;
 }
 
 function ready() {
   return {
-    /** Plan again now (normally automatic). */
+    // Plans again at once; planning is otherwise automatic.
     refresh: planNow,
     diagnose,
     _test: { colorOf, state }
@@ -186,5 +151,4 @@ function ready() {
 
 export const feature = defineFeature({ id: FEATURE, toggle: S("enabled"), registerSettings, init, ready, diagnose });
 
-/** For tests. */
 export const _simple = { simpleState, rebuildSimple, placeSimple, simpleTick, areaWalls, simpleLitAt, lampLitCells };

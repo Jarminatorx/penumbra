@@ -18,7 +18,6 @@ export function resetPerf() {
   perf.since = performance.now();
   for (const src of lightSources()) if (src?.[KEY]) src[KEY].perf = null;
 }
-/** What type of light a source is, for timing. */
 export function sourceLightType(source) {
   const lightType = describeLight(source).lightType;
   return lightType === "point" && source.object?.document?.documentName === "Token" ? "token" : lightType;
@@ -54,7 +53,7 @@ export function perfReport() {
 
 const textureBytes = texture => (texture && !texture.destroyed ? texture.width * texture.height * 4 : 0);
 
-/** For the performance panel: mask and wall-cache rates since the last reading, and what the masks hold now. Resets the counters. */
+// For the performance panel: rates since the last reading and what the masks hold; resets the counters.
 export function perfReading() {
   const secs = Math.max(0.001, (performance.now() - perf.since) / 1000);
   let lights = 0, bytes = 0, largest = 0;
@@ -73,7 +72,7 @@ export function perfReading() {
   return reading;
 }
 
-/** The walls in a softened light's range and how its mask used them, from the edges its mask is drawn from. */
+// The walls in a softened light's range and how its mask used them.
 function wallsOf(source, st) {
   if (!st || !shouldSoften(source)) return null;
   const spec = st.spec ?? softSpec(source);
@@ -81,7 +80,7 @@ function wallsOf(source, st) {
   return from === "none" ? null : wallReport(source, edges, spec.heights, spec);
 }
 
-/** The light to report on: the one given (a placeable works too), else the selected one, else the softened light with most walls. */
+// The light given (a placeable works too), else the selected one, else the softened light with most walls.
 function pickSource(source) {
   const all = [...lightSources()];
   const walls = s => s[KEY].cache?.graph.edges.length ?? 0;
@@ -124,7 +123,7 @@ function reachReport(source, st) {
   };
 }
 
-/** Console helper: how a light's layer shaders look. Prints a JSON line to copy. */
+// Console helper: prints a JSON line to copy.
 export function diagnose(source, exposureReport) {
   source = pickSource(source);
   if (!source) return console.log(`${MODULE_ID} | soft-shadows | no light source found (light off or out of reach?)`);

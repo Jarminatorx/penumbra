@@ -8,11 +8,10 @@ import { simpleState } from "./state.js";
 
 const colorRGB = c => (Array.isArray(c?.rgb) ? c.rgb : typeof c === "number" ? [(c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255] : null);
 
-/** New targets: each lift (by its key) eases from what's shown to its new value, or takes it at once (`now`); gone ones ease out. */
+// Each lift (by its key) eases from what's shown to its new value, or takes it at once (`now`); gone ones ease out.
 export function setTargets(list, now) {
   simpleState.entries = list;
   const shown = simpleState.shown, keys = new Set();
-  // 0.53.7: a sheet's Bounce slider shows at once (no glide: it read as a second's lag); lights and doors still glide.
   for (const e of list) {
     keys.add(e.key);
     const s = shown.get(e.key);
@@ -23,13 +22,13 @@ export function setTargets(list, now) {
   buildSimple();
 }
 
-/** The mesh from what's shown (each lift at its current value; ranges kept for easing). */
+// The mesh from what's shown: each lift at its current value, with ranges kept for easing.
 function buildSimple() {
   const shown = simpleState.shown;
   if (!shown.size) { destroySimple(); return; }
   const order = [...shown.values()];
   const tiles = setNearTexture(order);
-  // A lift whose light has no map (a door's glow): no reach fade.
+  // A lift whose light has no map (a door's glow) gets no reach fade.
   const list = order.map(s => ({ ...s.entry, lift: s.cur, near: tiles.has(s.entry.light) ? s.entry.near : 0, tile: tiles.get(s.entry.light) ?? 0 }));
   const b = simpleBuffers(list, PIXI.utils.earcut);
   if (!b.index.length) { destroySimple(); return; }
@@ -43,7 +42,7 @@ function buildSimple() {
     .addAttribute("aCap", x.cap, 1)
     .addIndex(x.index);
   const geom = geometryOf(b);
-  // Seeing (0.52.5): the same areas grown back out to the walls (SEE_GROW), so no strip along a wall goes unseen.
+  // Seeing: the same areas grown back out to the walls (SEE_GROW), so every strip along a wall is seen.
   const bs = simpleBuffers(list, PIXI.utils.earcut, { grow: SEE_GROW, Clipper: globalThis.ClipperLib });
   const seeGeom = geometryOf(bs);
   const near = simpleState.nearTex ?? PIXI.Texture.WHITE;
@@ -55,7 +54,7 @@ function buildSimple() {
   mesh.eventMode = "none";
   mesh.blendMode = PIXI.BLEND_MODES.MAX_COLOR ?? PIXI.BLEND_MODES.SCREEN;
   mesh.name = `${MODULE_ID}-bounce-simple`;
-  // Seeing: into Foundry's vision, every entry (Dim light decides the rules alone: rules.js).
+  // Seeing goes into Foundry's vision for every entry; Dim light decides the rules alone (rules.js).
   const see = new PIXI.Mesh(seeGeom, seeShader);
   see.eventMode = "none";
   see.blendMode = PIXI.BLEND_MODES.MAX_COLOR ?? PIXI.BLEND_MODES.ADD;
@@ -70,11 +69,11 @@ function buildSimple() {
   simpleState.order = order; simpleState.ranges = b.ranges; simpleState.seeRanges = bs.ranges;
   placeSimple();
   if (canvas?.masks?.vision) canvas.masks.vision.renderDirty = true;
-  // What players see and explore follows (once per plan; easing marks the vision dirty each frame).
+  // What players see and explore follows, once per plan; easing marks the vision dirty each frame.
   canvas.perception.update({ refreshVision: true });
 }
 
-/** Each frame: ease the shown lifts toward their targets (only the lift numbers change). */
+// Each frame: ease the shown lifts toward their targets; only the lift numbers change.
 export function simpleTick() {
   const now = performance.now(), dt = simpleState.lastTick ? Math.min(100, now - simpleState.lastTick) : 16;
   simpleState.lastTick = now;
@@ -82,7 +81,7 @@ export function simpleTick() {
   if (!easeLifts(simpleState.shown, dt)) {
     if (simpleState.easing) {
       simpleState.easing = false;
-      // Settled: drop the ones that eased out, and let Foundry's fog record what's seen now.
+      // Settled: drop the ones that eased out, and let Foundry's fog record what's seen.
       if ([...simpleState.shown.values()].some(s => s.cur <= 0 && s.target <= 0)) {
         for (const [k, s] of simpleState.shown) if (s.cur <= 0 && s.target <= 0) simpleState.shown.delete(k);
         buildSimple();
@@ -103,7 +102,7 @@ export function simpleTick() {
   if (canvas?.masks?.vision) canvas.masks.vision.renderDirty = true;
 }
 
-/** Into Foundry's vision (its lights' part, under the sight mask), once per vision Foundry builds. */
+// Into Foundry's vision (its lights' part, under the sight mask), once per vision Foundry builds.
 export function placeSee() {
   const s = simpleState.see, light = canvas?.visibility?.vision?.light;
   if (!s || s.destroyed || !light || light.destroyed || s.parent === light) return;
@@ -111,7 +110,7 @@ export function placeSee() {
   if (canvas.masks?.vision) canvas.masks.vision.renderDirty = true;
 }
 
-/** Into Foundry's illumination layer, last (Foundry empties it on each lighting refresh); its colours follow the scene's darkness. */
+// Into Foundry's illumination layer, last (Foundry empties it on each lighting refresh); its colours follow the scene's darkness.
 export function placeSimple() {
   const m = simpleState.mesh;
   if (!m || m.destroyed) return;
@@ -122,7 +121,7 @@ export function placeSimple() {
   const u = m.shader.uniforms;
   u.uDark.set(colorRGB(canvas.colors?.ambientDarkness) ?? [0, 0, 0]);
   u.uBright.set(colorRGB(canvas.colors?.ambientBrightest) ?? [1, 1, 1]);
-  // Lights adding up (0.49): a companion just before it adds its share over the lights.
+  // With lights adding up, a companion just before it adds its share over the lights.
   const adding = lightBlend() > 0;
   if (adding && simpleState.companion?.target !== m) { simpleState.companion?.parent?.removeChild(simpleState.companion); simpleState.companion = makeCompanion(m, "uAdd"); }
   if (simpleState.companion) placeCompanion(simpleState.companion, adding);
@@ -143,7 +142,7 @@ function destroySimple() {
   }
 }
 
-/** Bounce switched off, or a new canvas: everything shown goes at once. */
+// Bounce switched off, or a new canvas: everything shown goes at once.
 export function resetSimple() {
   simpleState.shown.clear();
   simpleState.entries = [];

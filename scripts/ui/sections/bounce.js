@@ -6,12 +6,7 @@ import { DEFAULT_SPREAD } from "../../core/bounce/simple.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.Bounce.${k}`);
 
-/**
- * The Bounce section of a light's sheet: Bounce (default for its type in this
- * scene / on / off), Dim light, and the look (Strength, Spread), each blank =
- * the scene's / world's (shown as the placeholder). Fields named after the
- * flags: live, previewed, reverted like the rest.
- */
+// Each look field left blank takes the scene's or world's value, shown as its placeholder.
 export function buildSheetSection(doc, ui) {
   const f = bounceFlags(doc);
   const own = readFlag(doc, FLAGS.bounce) ?? {};
@@ -19,8 +14,7 @@ export function buildSheetSection(doc, ui) {
   const name = k => flagField(FLAGS.bounce, k);
   const lightType = typeInForce(doc);
   const byDefault = typeBounces(lightType) ? L("ModeDefaultOn") : L("ModeDefaultOff");
-  // Blank: the scene's / world's look (its value greyed). Values saved under an unticked Customize (before
-  // 0.24.0) show blank; the hidden override field clears that state on the next save.
+  // A value saved under an unticked Customize shows blank; the hidden override field clears that state on the next save.
   const ownVal = k => (f.override && given(own[k]) ? own[k] : "");
   const fieldset = document.createElement("fieldset");
   fieldset.className = "pn-section pn-bounce";
@@ -43,12 +37,11 @@ export function buildSheetSection(doc, ui) {
   return fieldset;
 }
 
-/** The values the scene rows show now, by key ("" where a row is left to the world's). */
+// The scene rows' values by key; "" where a row is left to the world's.
 export function sceneSectionValues(box) {
   return Object.fromEntries([...box.querySelectorAll("[name]")].map(field => [field.name.split(".").at(-1), field.value]));
 }
 
-/** The Bounce part of a scene's config sheet: which types bounce here, and the look, each blank = the world's. */
 export function buildSceneSection(scene, ui) {
   const sc = readFlag(scene, FLAGS.bounce) ?? {};
   const name = k => flagField(FLAGS.bounce, k);

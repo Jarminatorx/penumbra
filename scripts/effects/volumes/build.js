@@ -14,29 +14,27 @@ import { unsavedCore } from "./sheets.js";
 import { log } from "./setup.js";
 
 const rebuilds = new Map();
-/** How often a light's air was rebuilt (watch()). */
+// How often a light's air was rebuilt, for watch().
 export const rebuildsOf = id => rebuilds.get(id) ?? 0;
 
-/** A light id → a number 0–1 (so neighbouring lights don't look identical). */
+// A light id as a number 0–1, so neighbouring lights look different.
 function seedOf(id) {
   let h = 2166136261;
   for (const ch of String(id ?? "")) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
   return ((h >>> 0) % 1000) / 1000;
 }
 
-/** The scene rect (masks and quads never need to go past it). */
+// Masks and quads stay inside the scene rect.
 function visibleRect() {
   const r = canvas.dimensions?.sceneRect;
   return r ? [r.x, r.y, r.width, r.height] : null;
 }
 
-/**
- * Whether a light's shadow mask shades its air. A spotlight's air is a beam above the floor, cut by its own walls
- * (spotWalls); a dragged preview's mask sits where the saved light is.
- */
+// Whether a light's shadow mask shades its air. A spotlight's own walls cut its air (spotWalls); a dragged preview's mask
+// sits where the saved light is.
 export const shadedByMask = (light, lightType) => lightType !== "spot" && !light._pvProxy && !!light.lightSource && maskService().maskOf(light.lightSource) !== null;
 
-/** The polygon the air is clipped to: the hard shape, or where the mask shades the air, all the light can reach. */
+// The polygon the air is clipped to: the hard shape, or all the light can reach where the mask shades the air.
 function airClip(light, lightType) {
   const src = light.lightSource;
   if (!shadedByMask(light, lightType)) return describeLight(src).hardShape?.points;
@@ -45,10 +43,10 @@ function airClip(light, lightType) {
   return [x, y, x + w, y, x + w, y + h, x, y + h];
 }
 
-/** The width of the fade Foundry gives the edge this air is clipped to (px); 0 where something else shapes the air's edge. */
+// The width (px) of Foundry's edge fade; 0 where something else shapes the air's edge.
 export const airEdge = (light, lightType, shaded) => (shaded || lightType === "spot" || light._pvProxy || !light.lightSource ? 0 : softEdge(light.lightSource));
 
-/** What the air is drawn on: its rect, or its polygon with a fade `edge` px wide inside it. */
+// The air draws on its rect, or on its polygon with a fade `edge` px wide inside it.
 function shapeGeometry(geometry, [x, y, w, h], polygon, edge) {
   if (edge > 0) {
     new foundry.canvas.geometry.PolygonMesher(polygon, { offset: -edge }).triangulate(geometry);
@@ -60,24 +58,21 @@ function shapeGeometry(geometry, [x, y, w, h], polygon, edge) {
 }
 
 function directionalData(light, shape) {
-  // Penumbra keeps the direction it last built the shape for (orbiting lights included).
+  // aimOf holds the direction the shape was last built for, orbiting lights included.
   const direction = aimOf(light).direction;
   if (!direction) return null;
   const doc = light.document, sr = canvas.dimensions.sceneRect;
   return { rotation: direction.rotation, sceneRect: [sr.x, sr.y, sr.width, sr.height], shape, icon: [Number(doc.x) || 0, Number(doc.y) || 0] };
 }
 
-/**
- * The cone from the light's current position to its target (so it follows a drag even
- * before the spotlight re-aims); height and angles from the spot geometry. The pool
- * (shape) stays where the target is.
- */
+// The cone runs from the light's current position to its target, so it follows a drag before the spotlight re-aims.
+// The pool (shape) stays where the target is.
 function spotData(light, shape) {
   const aim = aimOf(light).beam;
   const t = aim?.target;
   if (!t) return null;
   const doc = light.document;
-  // The lamp where a pendulum motion has it (spot.lamp), else the document.
+  // A pendulum motion moves the lamp off the document's position.
   const lx = aim.lamp?.x ?? doc.x, ly = aim.lamp?.y ?? doc.y;
   let beam = null;
   if (aim.frameHeight > 0) {
@@ -94,14 +89,14 @@ function pointData(light, shape) {
   return { x: doc.x, y: doc.y, radius: sourceRadius(src), shape: shape.map((v, i) => v + (i % 2 ? shift.dy : shift.dx)) };
 }
 
-/** A proxy may borrow a source core has switched off during the drag: its last shape is still good. */
+// A proxy may borrow a source core switched off during the drag: its last shape is still good.
 function drawsAir(light) {
   const src = light.lightSource, doc = light.document;
   if (!src || doc.hidden || doc.config?.negative) return false;
   return !!light._pvProxy || emits(src);
 }
 
-/** The data volumeFrame needs for one light placeable (or proxy), or null (nothing to draw). */
+// The data volumeFrame needs for one light or proxy; null when there is nothing to draw.
 function lightData(light, lightType) {
   if (!drawsAir(light)) return null;
   const shape = airClip(light, lightType);
@@ -111,12 +106,8 @@ function lightData(light, lightType) {
   return pointData(light, shape);
 }
 
-/**
- * The walls that stop a spotlight's beam in the air (shader.js uWallSeg / uWallZ): those that stop
- * light (not an open door's own edge, not Distance walls, not one-way walls the lamp shines through), with their
- * heights from host/walls/heights.js. A light-only edge in an open doorway (a moving door's panel) still stops it.
- * None for a light that isn't stopped by walls.
- */
+// The walls that stop a spotlight's beam in the air, with their heights (shader.js uWallSeg / uWallZ).
+// A light-only edge in an open doorway (a moving door's panel) still stops it.
 function spotWalls(light, frame) {
   const none = { seg: new Float32Array(4 * MAX_WALLS), z: new Float32Array(2 * MAX_WALLS), count: 0 };
   const doc = light.document;
@@ -133,16 +124,12 @@ function spotWalls(light, frame) {
   return beamWalls(walls, lamp, H, frame.rect, MAX_WALLS, frame.mask);
 }
 
-/**
- * How bright a light's air draws. Color Intensity tints, it doesn't brighten (airColor); a whole-scene directional
- * light is dialled down. A light dimmed below Brightness 0.5 dims its air as it dims its gobo (filterLevel); from 0.5
- * up the air keeps its own Brightness alone.
- */
+// Color Intensity only tints. A whole-scene directional light draws at 0.6. Below Brightness 0.5 the air dims as the gobo does.
 function airStrength(vol, source, frameType) {
   return vol.brightness * filterLevel(luminosityOf(source)) * (frameType === LIGHT_TYPE.directional ? 0.6 : 1);
 }
 
-/** Everything that changes a light's volume, as one string (compared each frame). */
+// Everything that changes a light's volume, as one string.
 export function changeKey(light, lightType, vol) {
   const doc = light.document, src = light.lightSource;
   const aim = aimOf(light);
@@ -157,20 +144,15 @@ export function changeKey(light, lightType, vol) {
   ].join("|");
 }
 
-/** A tint as a shader vec4: rgb, w = 1 when set. */
+// A tint as a shader vec4: rgb, w = 1 when set.
 const tintVec = hex => new Float32Array(hex ? [...tintRGB(hex), 1] : [1, 1, 1, 0]);
 
-/** Directional fan (see fanApex). */
 function fanUniforms(frame, vol) {
   const { dist, apex } = fanApex(frame, vol.fan);
   return { uFanDist: dist, uFanApex: new Float32Array(apex) };
 }
 
-/**
- * An element whose brightness × the light's overall brightness is below this
- * can't be seen (a fraction of one colour step): it's sent as 0, and the
- * shader skips its noise entirely.
- */
+// Below this, an element's brightness × the light's is under one colour step: it goes as 0 and the shader skips its noise.
 const INVISIBLE = 0.01;
 
 function frameOf(light, lightType) {
@@ -203,7 +185,7 @@ function frameUniforms(light, frame, vol, [x, y, w, h]) {
     uBeamCos: new Float32Array(frame.beam ? [Math.cos(frame.beam.inner), Math.cos(frame.beam.outer)] : [0.95, 0.9]),
     uBeamDrop: frame.beam?.dropoff ?? 0,
     uBeamNorm: frame.beam ? beamNorm(frame.beam) : 1,
-    // No source to blur or glow for a directional light.
+    // A directional light has no source to blur or glow.
     uBlur: frame.lightType === LIGHT_TYPE.directional ? 0 : vol.sourceBlur * grid,
     uGlow: frame.lightType === LIGHT_TYPE.directional || vol.sourceGlow * vol.brightness < INVISIBLE ? 0 : vol.sourceGlow,
     uTintR: tintVec(vol.rays.tint), uTintM: tintVec(vol.motes.tint), uTintF: tintVec(vol.mist.tint),
@@ -217,31 +199,31 @@ function frameUniforms(light, frame, vol, [x, y, w, h]) {
   };
 }
 
-/** Walls in a spotlight's beam (0.50.13): the air the lamp can't reach behind them stays dark. */
+// The air a spotlight's lamp cannot reach behind walls stays dark.
 function feedWalls(e, light, frame) {
   let walls = null;
   try { walls = frame.lightType === LIGHT_TYPE.spot ? spotWalls(light, frame) : null; }
   catch (err) { errorOnce(`volumes.walls-${idOf(light)}`, `light ${idOf(light)}: the walls in its beam couldn't be read; its volume ignores them`, err); }
   setUniforms(e, { uWallSeg: walls?.seg ?? new Float32Array(4 * MAX_WALLS), uWallZ: walls?.z ?? new Float32Array(2 * MAX_WALLS), uWallCount: walls?.count ?? 0 });
   e.walls = walls?.count ?? 0;
-  // For diagnose(): the walls fed, nearest first, as [edge id, bottom, top] in the beam's height units (0 the lamp, -1 the floor).
+  // For diagnose: [edge id, bottom, top], nearest first, in beam height units (0 the lamp, -1 the floor).
   e.wallZ = walls ? Array.from({ length: walls.count }, (_, i) => [walls.ids?.[i] ?? i, +walls.z[2 * i].toFixed(3), +walls.z[2 * i + 1].toFixed(3)]) : [];
 }
 
-/** (Re)build one light's quad, mask and uniforms. Returns false if there's nothing to draw. */
+// Rebuilds one light's quad, mask and uniforms; false when there is nothing to draw.
 export function build(e, light, lightType, vol, edge) {
   e.doc = light.document;
   const frame = frameOf(light, lightType);
   if (!frame) return false;
 
-  // Quad: the frame's rect, trimmed to the scene (directional lights cover it all).
+  // The quad is the frame's rect, trimmed to the scene.
   const scene = visibleRect();
   const [x, y, w, h] = intersectRect(frame.rect, scene ?? frame.rect) ?? frame.rect;
   e.rect = [x, y, w, h];
   shapeGeometry(e.geometry, e.rect, frame.mask, edge);
   e.beam = frame.beam ?? null;
   e.origin = frame.origin;
-  // The pool's floor (ft), for tokens' heights against the beam (tokenCut).
+  // The pool's floor (ft), for token heights against the beam (tokenCut).
   const target = aimOf(light).beam?.target;
   e.floorZ = Number(target?.elevation ?? target?.document?.elevation ?? 0) || 0;
 

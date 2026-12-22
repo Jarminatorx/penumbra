@@ -4,7 +4,7 @@ import { meshVert } from "../glsl.js";
 import { fromPath, offset, toPath } from "../polygon.js";
 import { errorOnce } from "../report.js";
 
-/** Triangles of a set of polygons, kept with it (0.51.9: an area with thousands of holes, cut again per light per plan, was slow). */
+// Triangles of a set of polygons, kept with it: cutting thousands of holes again per light per plan is slow.
 const triCache = new WeakMap();
 function trianglesOf(polys, triangulate) {
   let t = triCache.get(polys);
@@ -20,15 +20,11 @@ function trianglesOf(polys, triangulate) {
   return t;
 }
 
-/**
- * How far what tokens see of the bounce reaches back out to the walls (0.52.5): the areas are cut cutWidth (2 px) at
- * every wall, so a strip along each wall was never seen, never explored, and Foundry's fog kept it as a black line
- * (thinner than a screen pixel, so it came and went as the view panned). Grown back by half the cut and half a pixel
- * past the wall line; Foundry's line of sight still stops at the wall, so nothing beyond it is seen.
- */
+// The areas are cut cutWidth at every wall, and Foundry's fog keeps that unseen strip as a black line. The seeing mesh
+// grows back half the cut and half a pixel past the wall line; line of sight still stops at the wall.
 export const SEE_GROW = SIMPLE.cutWidth / 2 + 0.5;
 const grownCache = new WeakMap();
-/** Polygons (outer rings and holes, as Clipper gives them) grown by `by` px; themselves without ClipperLib. */
+// Polygons (outer rings and holes, as Clipper gives them) grown by `by` px.
 export function grownPolys(polys, by, Clipper) {
   if (!(by > 0) || !Clipper?.ClipperOffset || !polys?.length) return polys;
   let g = grownCache.get(polys);
@@ -46,12 +42,8 @@ export function grownPolys(polys, by, Clipper) {
   return out;
 }
 
-/**
- * Triangles for the mesh: entries [{ polys, lift, tint: [r, g, b], fade: [x, y, r, from] (r 0: none), near (1: fades
- * with distance from lit ground) }] → typed arrays, and each entry's vertex
- * range ({ start, count }, for easing its lift without rebuilding). triangulate: earcut(flat, holeIndices).
- * grow (px): each entry's polygons grown (the seeing mesh, SEE_GROW), by the Clipper passed in.
- */
+// entries: [{ polys, lift, tint: [r, g, b], fade: [x, y, r, from] (r 0: none), near }] → typed arrays and each
+// entry's vertex range, for easing its lift without rebuilding. triangulate: earcut(flat, holeIndices).
 export function simpleBuffers(entries, triangulate, { grow = 0, Clipper = null } = {}) {
   const pos = [], tint = [], lift = [], fade = [], flags = [], own = [], cap = [], index = [], ranges = [];
   for (const e of entries) {
@@ -81,14 +73,10 @@ export function simpleBuffers(entries, triangulate, { grow = 0, Clipper = null }
   };
 }
 
-/* ---- Easing (0.51.2): lifts glide to their new values ---- */
-
 export const EASE_MS = 300;
 
-/**
- * Step shown lifts toward their targets: shown Map key → { cur, target }. Linear, EASE_MS for a full change
- * (at least 1/8 of the way per second's step so tiny changes finish). Returns whether anything moved.
- */
+// Steps shown lifts (key → { cur, target }) linearly towards their targets, EASE_MS for a full change; tiny changes
+// still finish. Returns whether anything moved.
 export function easeLifts(shown, dt) {
   let moved = false;
   const step = Math.max(0, dt) / EASE_MS;
@@ -106,7 +94,7 @@ export const SIMPLE_VERT = meshVert([
   ["vec4", "aFlags", "vFlags"], ["vec4", "aOwn", "vOwn"], ["float", "aCap", "vCap"],
 ]);
 
-/** How much a light lifts this point: what both fragments below start from. */
+// How much a light lifts this point: what both fragments below start from.
 const LIFT_FRAG = `
 precision highp float;
 varying vec2 vWorld;
@@ -209,14 +197,11 @@ void main() {
   gl_FragColor = vec4(max(c, vec3(0.0)), 1.0);
 }`;
 
-/** How seen a lifted point is: its lift × this, so fully seen from a lift of 1 / SEE_GAIN up. */
+// How seen a lifted point is: its lift × this, so fully seen from a lift of 1 / SEE_GAIN up.
 export const SEE_GAIN = 40;
 
-/**
- * Seeing (0.51.1): the same triangles drawn into Foundry's vision (its `vision.light`, brightest wins, under the
- * sight mask so walls still hide): a lifted area counts as lit for what players see and explore, fully from a
- * lift of 1 / SEE_GAIN up, fading out with a lamp's lift. Every light and Shadow Tint, whatever its Dim light box says.
- */
+// The same triangles drawn into Foundry's vision.light, under the sight mask so walls still hide: a lifted area counts
+// as lit for what players see and explore.
 export const SIMPLE_SEE_FRAG = `${LIFT_FRAG}void main() {
   float b = simpleLift();
   // Fully seen until the lift is almost nothing (0.51.5: from 1/8 before; Foundry's fog ends where seeing does, a

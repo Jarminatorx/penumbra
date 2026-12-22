@@ -1,7 +1,7 @@
 import { MODULE_ID } from "../../core/ids.js";
 import { errorOnce } from "../../core/report.js";
 
-/** The order patches go into a fragment source, whoever asks first. */
+// Patches go into a fragment source in this order, whoever asks first.
 const PATCH_ORDER = ["projection", "gobo", "spot", "mask"];
 
 const registry = new Map();
@@ -15,11 +15,8 @@ const OUT = /out\s+(?:(?:highp|mediump|lowp)\s+)?vec4\s+(\w+)\s*;/;
 const rank = id => PATCH_ORDER.indexOf(id);
 const inOrder = ids => [...new Set(ids)].sort((a, b) => rank(a) - rank(b));
 
-/**
- * A patch: { id, uniforms(), declare(at), rewrite?(body, at), leave(at), transform?(src, at) }.
- * `declare` returns GLSL placed before main(), `leave` the statements placed at the end of main(), `rewrite` an edited
- * body of main(). A patch with `transform` rewrites the whole source itself.
- */
+// A patch: { id, uniforms(), declare(at), rewrite?(body, at), leave(at), transform?(src, at) }.
+// declare() goes before main(), leave() at its end, rewrite() edits its body; transform() rewrites the whole source itself.
 const PATCH_RULES = [
   [patch => rank(patch.id) >= 0, "has no place in PATCH_ORDER"],
   [patch => !registry.has(patch.id), "is registered already"],
@@ -73,14 +70,14 @@ function applyPatch(src, patch) {
 
 const applyAll = (src, patches) => patches.reduce(applyPatch, typeof src === "string" ? src : null);
 
-/** Null when the source lacks the vUvs declaration, a closed main() or an output variable. */
+// Null when the source lacks the vUvs declaration, a closed main() or an output variable.
 export const patchSource = (src, ids) => applyAll(src, inOrder(ids).map(patchOf));
 
 const carriedBy = cls => cls?.penumbraPatches ?? [];
 
 export const rootShader = cls => cls?.penumbraRoot ?? cls;
 
-/** v14 builds the source in _createFragmentShader(); older versions kept a static string. */
+// v14 builds the source in _createFragmentShader(); older versions kept a static string.
 function fragmentPath(Base) {
   if (typeof Base._createFragmentShader === "function") return "_createFragmentShader";
   if (typeof Base.fragmentShader === "string") return "fragmentShader";
@@ -136,11 +133,7 @@ function refuse(Root, patches, reason, err) {
   errorOnce(`shaderPatch.${Root.name}.${ids}`, `shader-patch | ${Root.name} keeps its own shader, without ${ids}: ${reason}`, err ?? new Error(reason));
 }
 
-/**
- * The class is built from Foundry's own with every patch it is to carry, in PATCH_ORDER, so the source is the same
- * whichever feature asked first. A class whose source cannot take the patches comes back as given; patchReport()
- * holds the reason.
- */
+// A class whose source refuses the patches comes back as given; patchReport() holds the reason.
 export function patchedShader(Base, ids) {
   if (!Base) return Base;
   const all = inOrder([...carriedBy(Base), ...ids]);
@@ -162,7 +155,7 @@ export function patchedShader(Base, ids) {
   return result;
 }
 
-/** v14 creates a layer's shader when it draws the mesh, so a mesh can hold a shader no wrapper saw: swap it here. */
+// v14 creates a layer's shader when it draws the mesh, so a mesh can hold a shader no wrapper saw: swap it here.
 export function ensurePatched(source, layerId, mesh, ids) {
   const shader = mesh?.shader;
   if (!shader?.uniforms) return false;
@@ -184,7 +177,7 @@ function countSwap(From, To) {
   for (const id of added) { swaps[id] ??= {}; swaps[id][name] = (swaps[id][name] ?? 0) + 1; }
 }
 
-/** What a shader class's root fragment source holds, `{ error }` when it can't be read, or the type of a source that is no string. */
+// `{ error }` when the source can't be read; the type name of a source that is no string.
 function fragmentFacts(root) {
   if (!root) return "undefined";
   let frag;
@@ -198,12 +191,12 @@ function fragmentFacts(root) {
   };
 }
 
-/** The shaders a source's layers draw with now. v14 keeps one on the layer or on its mesh. */
+// v14 keeps a layer's shader on the layer or on its mesh.
 export function layerShaders(source) {
   return Object.values(source?.layers ?? {}).map(layer => layer?.shader ?? layer?.mesh?.shader).filter(shader => shader?.uniforms);
 }
 
-/** For a diagnose(): each layer's shader class and what its root fragment source holds, with `extra(shader, layer)` merged in. */
+// For a diagnose(): each layer's shader class and what its root fragment source holds.
 export function layerReport(source, extra = () => ({})) {
   const out = {};
   for (const [name, layer] of Object.entries(source.layers ?? {})) {

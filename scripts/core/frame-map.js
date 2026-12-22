@@ -1,8 +1,5 @@
-/**
- * The affine map from a light's square (centre x, y, radius r: vUvs) to a
- * frame's disc (centre cx, cy; unit axis ux, uy; half extents a along it, b
- * across): { pnProjA: [row0, row1], pnProjB }.
- */
+// The affine map from a light's square (centre x, y, radius r: vUvs) to a frame's disc (centre cx, cy; unit axis
+// ux, uy; half extents a along it, b across).
 export function projMap({ x, y, r }, { cx, cy, ux, uy, a, b }) {
   const vx = -uy, vy = ux;
   const x0 = x - r - cx, y0 = y - r - cy;
@@ -12,7 +9,7 @@ export function projMap({ x, y, r }, { cx, cy, ux, uy, a, b }) {
   };
 }
 
-/** A spotlight's pool as a frame: its oval's middle, the beam's direction on the floor, its half length and width. */
+// A spotlight's pool as a frame: its oval's middle, the beam's direction on the floor, its half length and width.
 export function poolFrame(pts, lx, ly, tx, ty) {
   let ux = tx - lx, uy = ty - ly;
   const L = Math.hypot(ux, uy);

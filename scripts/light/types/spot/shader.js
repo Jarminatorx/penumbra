@@ -7,11 +7,7 @@ import { setGoboUniforms } from "../../gobo/shader.js";
 import { goboValues, zoomFrame } from "../../gobo/values.js";
 import { applyProjection, isAnimated } from "../../look/projection.js";
 
-/*
- * Appended to each of the light's fragment shaders. vUvs spans the light's
- * bounding square: (0.5, 0.5) is the source position (below the light), and
- * ±0.5 is ±radius. All lengths below are in units of the source radius.
- */
+// vUvs spans the light's bounding square: (0.5, 0.5) is the source position and ±0.5 is ±radius; lengths are in source radii.
 export const SPOT_GLSL = `
 uniform float spotEnabled;
 uniform vec3 spotLight;       // light position (0, 0, height)
@@ -39,7 +35,7 @@ float penumbraSpot(vec2 uv) {
 }
 `;
 
-/** How much a floor point is inside the beam's pool, 0–1 (0.52.2, Shadow Tint): its edge and range only, no dropoff. */
+// How far a floor point lies inside the pool, 0–1: penumbraSpot's edge and range terms only.
 export function spotPool(v, px, py) {
   const [lx, ly, lz] = v.spotLight, [ax, ay, az] = v.spotAxis;
   const dx = px - lx, dy = py - ly, dz = -lz;
@@ -61,7 +57,7 @@ const SPOT_UNIFORMS = () => ({
   spotRange: 1
 });
 
-/** The beam's cone over the light's output. A source the patcher refuses keeps its normal shader, and the pool is hard-edged. */
+// A source the patcher refuses keeps its normal shader, and the pool is hard-edged.
 registerPatch({
   id: "spot",
   uniforms: SPOT_UNIFORMS,
@@ -69,10 +65,10 @@ registerPatch({
   leave: ({ out }) => `  ${out} *= penumbraSpot(vUvs);`
 });
 
-/** What a spotlight's shaders carry: its animation projected onto the pool, a gobo slot and the cone. */
+// A spotlight's shaders carry its animation projected onto the pool, a gobo slot and the cone.
 export const SPOT_PATCHES = ["projection", "gobo", "spot"];
 
-/** The beam's uniform values from its pool geometry and settings; lengths in units of the light's radius `r`. */
+// Lengths are in units of the light's radius `r`.
 export function beamUniforms(geom, cfg, r) {
   return {
     spotEnabled: 1,
@@ -87,7 +83,7 @@ export function beamUniforms(geom, cfg, r) {
   };
 }
 
-/** The pool as a frame, where the beam is aimed and its pool has an outline. */
+// The pool as a frame, when the beam has an aim and its pool has an outline.
 function poolFrameOf(src, spot) {
   const pts = spot.geom.outerPts;
   return pts?.length >= 3 && spot.target ? poolFrame(pts, src.data.x, src.data.y, spot.target.x, spot.target.y) : null;
@@ -100,24 +96,18 @@ export function spotUniformValues(src) {
   const r = sourceRadius(src) || 1;
   const square = { x: src.data.x, y: src.data.y, r };
   const pool = poolFrameOf(src, spot);
-  // An animation is drawn across the pool (see projection.js), not round the point below the lamp.
+  // An animation draws across the pool.
   const proj = pool && isAnimated(src) ? { pnProjOn: 1, ...projMap(square, pool) } : { pnProjOn: 0 };
-  // A gobo is one image across the pool, thrown in perspective (0.50.27): its frame on the slide itself, px per unit
-  // there from the pool's width.
+  // A gobo is one image across the pool, thrown in perspective: its frame lies on the slide itself.
   const imgFrame = pool ? (slideFrame(g, square, pool.b ?? 1) ?? pool) : null;
-  // For the Gobo tab's preview card (ui/light-sheet/gobo-preview.js): the pool and its frame before Size.
+  // The Gobo tab's preview card reads the pool and its frame before Size applies.
   descriptorOf(src).goboBase = imgFrame ? { L: square, frame: imgFrame, pool: g.outerPts } : null;
   const doc = src.object?.document;
   const gobo = goboValues(doc, square, imgFrame ? zoomFrame(doc, imgFrame) : null, { tile: false, source: src });
   return { ...proj, ...gobo, ...beamUniforms(g, spot.cfg, r) };
 }
 
-/**
- * Push the beam's 3D description into shaders. Called whenever Foundry
- * refreshes a layer's uniforms and whenever a mesh is created, as well as after
- * initialize: shaders can be built after initialize (when the meshes are first
- * drawn), and they start with the spot effect switched off.
- */
+// Shaders can be built after initialize, when the meshes first draw, and they start with the spot effect off.
 export function applySpotUniforms(src, shaders = layerShaders(src)) {
   const values = spotUniformValues(src);
   const beam = Object.fromEntries(Object.entries(values).filter(([k]) => k.startsWith("spot")));
@@ -130,7 +120,7 @@ export function applySpotUniforms(src, shaders = layerShaders(src)) {
   for (const shader of shaders) setGoboUniforms(shader?.uniforms, values);
 }
 
-/** How strongly the spotlight lights a point: only its beam (the potential protocol: Bounce's emission, the soft vision edge). */
+// How strongly the spotlight lights a point, by its beam alone: Bounce's emission and the soft vision edge read it.
 export const SPOT_POTENTIAL = {
   key: "spot",
   glsl: `${SPOT_GLSL}
@@ -142,7 +132,7 @@ float penumbraPotential(vec2 uv) {
   get uniforms() { return SPOT_UNIFORMS(); }
 };
 
-/** "on" | "partial" | "off" | "none": whether the source's shaders are patched. */
+// "on" | "partial" | "off" | "none": how many of the source's shaders are patched.
 export function shaderState(src) {
   const shaders = layerShaders(src);
   if (!shaders.length) return "none";

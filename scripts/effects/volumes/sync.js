@@ -10,7 +10,7 @@ import { qualityKey } from "./setup.js";
 import { anySheetOpen } from "./sheets.js";
 import { applyVisionFilter } from "./sight.js";
 
-/** Looked over anyway this often (ms), in case a change came by a way no hook reports. */
+// A fallback interval (ms) that catches changes no hook reports.
 const CHECK_MS = 500;
 
 let dirty = true;           // rebuild every light on the next frame
@@ -20,13 +20,12 @@ let builtFor = null;        // the quality the entries were built for
 let failed = false;         // the GM has been told drawing failed
 
 export function scheduleSync() { dirty = true; }
-/** Something about the lights may have changed: they're looked over on the next frame. */
 export function checkLights() { check = true; }
 export const syncPending = () => ({ dirty, check });
 export const builtQuality = () => builtFor;
 export const drawFailed = () => failed;
 
-/** True the first time drawing fails on this canvas. */
+// True the first time drawing fails on this canvas.
 export function noteFailure() {
   const first = !failed;
   failed = true;
@@ -34,13 +33,13 @@ export function noteFailure() {
 }
 export function forgetFailure() { failed = false; }
 
-/** A new root: every light is built again, for the quality now in force. */
+// A new root: every light is built again, for the quality in force.
 export function startOver() {
   dirty = true;
   builtFor = qualityKey();
 }
 
-/** A new quality has other shaders and display objects: every light is built again. */
+// A new quality has other shaders and display objects: every light is built again.
 export function rebuildForQuality() {
   const q = qualityKey();
   if (q === builtFor) return;
@@ -49,11 +48,7 @@ export function rebuildForQuality() {
   dirty = true;
 }
 
-/**
- * Looks the lights over only when something may have changed (a light refreshed, created, updated, a sheet open for
- * live editing), or every CHECK_MS: going over every light every frame (its settings, a key of its state) cost in
- * big scenes.
- */
+// Checking every light every frame costs too much in big scenes: it runs on a reported change, an open sheet, or every CHECK_MS.
 export function syncIfDue(root, now) {
   if (!(dirty || check || anySheetOpen() || now - syncedAt >= CHECK_MS)) return;
   check = false;
@@ -61,10 +56,7 @@ export function syncIfDue(root, now) {
   sync(root);
 }
 
-/**
- * Bring every light's volume up to date: cheap checks per light, a rebuild
- * only for those that changed (or all, after scheduleSync()).
- */
+// Cheap checks per light; a rebuild only for those that changed, or for all after scheduleSync().
 function sync(root) {
   const all = dirty;
   dirty = false;

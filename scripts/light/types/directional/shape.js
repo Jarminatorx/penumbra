@@ -9,18 +9,16 @@ import { replaceShapePoints } from "../../shape/polygon.js";
 import { collectSegments, collectSegmentsFromCanvasCount, describeEdges } from "./edges.js";
 import { debugging, log } from "./setup.js";
 
-/** Flat points of the scene rectangle. */
 export function sceneRectPoints() {
   const r = canvas.dimensions.sceneRect;
   return [r.x, r.y, r.x + r.width, r.y, r.x + r.width, r.y + r.height, r.x, r.y + r.height];
 }
 
-/** The floor of a light's level; 0 if unknown. */
 export function levelBase(source) {
   return floorOf(source?.level ?? canvas.level ?? null);
 }
 
-/** The parallel lit area in place of the swept shape, and what Soft Shadows reads of it. */
+// The parallel lit area replaces the swept shape; Soft Shadows reads what is stored beside it.
 export function parallelShape(source) {
   const dir = typeState(source.object, "directional");
   if (source.shape && dir) {
@@ -31,8 +29,7 @@ export function parallelShape(source) {
       const { segments, from } = collectSegments(source.shape, dir.toLight, levelEdges, { heightEdges: !soft, floor: levelBase(source) });
       const lit = parallelLitPolygon(canvas.dimensions.sceneRect, dir.toLight, segments);
       replaceShapePoints(source.shape, lit);
-      // Where some of the light reaches (0.50.38): its lit area from the edges of its disc too (± its angular size).
-      // What tokens see as lit: the hard area alone cut the vision off in the middle of every soft edge.
+      // Tokens see by the reach: the hard area alone cuts vision off in the middle of every soft edge.
       const own = descriptorOf(source);
       own.reach = soft ? reachPolygon(source, dir, levelEdges, lit) : null;
       own.segments = segments;
@@ -41,19 +38,16 @@ export function parallelShape(source) {
         log(`reshape light=${source.object?.id} toLight=${dir.toLight.toFixed(1)} altitude=${dir.altitude} level=${source.level?.id ?? "none"} edges=${from} ${describeEdges(segments)}${canvasCount} ms=${(performance.now() - t0).toFixed(1)}`);
       }
     } catch (err) {
-      // Keep the swept shape rather than breaking the light.
+      // A failure leaves the swept shape in place.
       errorOnce("directional.shape", `directional | failed to build the parallel shape`, err);
     }
   }
 }
 
-/**
- * A directional light's lit area widened to where any of its disc reaches: the union of its parallel lit
- * area from the light's direction turned by ± its angular size (Soft Shadows' bulb), counting only walls as tall as
- * the sky. Kept while the light's direction, size and those walls stay the same. Null without ClipperLib.
- */
+// Valid while the light's direction, angular size and sky-high walls stay the same.
 const reachCache = new WeakMap();
 
+// The lit area widened to where any of the light's disc reaches: the union over its direction ± its angular size.
 function reachPolygon(source, dir, levelEdges, lit) {
   const C = globalThis.ClipperLib;
   const deg = Math.max(0, Number(maskService().bulbOf(source)?.deg) || 0);
@@ -62,10 +56,7 @@ function reachPolygon(source, dir, levelEdges, lit) {
     return null;
   }
   if (!(lit?.length >= 6)) return null;
-  // Only walls as tall as the sky stop it here. A wall with a top (Wall Profile) casts a finite shadow, which
-  // Soft Shadows' mask draws; counted here it cut what tokens see off in a long strip behind it, out to the scene's
-  // edge (seen only where Bounce's lift happened to show it). As Wall Profile's own rule: a light above a wall's top
-  // isn't stopped by it.
+  // A wall with a top casts a finite shadow that Soft Shadows' mask draws; counted here it cuts token vision off in a strip behind it.
   const floor = levelBase(source);
   const full = edge => spanCover(edgeBounds(edge, source.level), floor, Infinity) === "full";
   const angles = deg > 0.01 ? [dir.toLight, dir.toLight - deg, dir.toLight + deg] : [dir.toLight];

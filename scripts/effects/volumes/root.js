@@ -13,9 +13,8 @@ let frames = null;    // the tick's place in the schedule
 let drawnAt = 0;
 
 export const volumeRoot = () => root;
-/** Seconds since the root was drawn, for the air's drift. */
+// Seconds since the root was drawn, for the air's drift.
 export const rootAge = () => (performance.now() - drawnAt) / 1000;
-/** The tick's place in the schedule: it runs while a root is drawn. */
 export function runsIn(schedule) { frames = schedule; }
 export const framesRunning = () => frames.running;
 
@@ -51,7 +50,7 @@ function tearDown() {
   disposeTokens();
 }
 
-/** The scene is gone: what was drawn, and what open sheets and dragged lights had said of it. */
+// The scene is gone, and with it what open sheets and dragged lights said of it.
 export function leaveScene() {
   tearDown();
   forgetSheets();

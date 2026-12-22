@@ -1,4 +1,4 @@
-/** Labels light names start with: core's ("Ambient Light") and Penumbra's types. */
+// Labels that light names start with: core's ("Ambient Light") and Penumbra's types.
 export function lightLabels() {
   const L = k => game.i18n.localize(k);
   const core = globalThis.CONFIG?.AmbientLight?.documentClass?.metadata?.label;
@@ -16,11 +16,7 @@ function namesTaken(scene) {
   return all.map(l => l?.name);
 }
 
-/**
- * A new light's name the way core numbers them: "<label> (n)", n = the
- * number of lights in the scene + 1, raised past any name already taken.
- * `extra`: names about to be created alongside (so two new lights differ).
- */
+// Core numbers a new light as the scene's light count + 1; `extra` holds names about to be created alongside.
 export function numberedName(scene, label, extra = []) {
   const taken = new Set([...namesTaken(scene), ...extra]);
   let n = (scene?.lights?.size ?? 0) + 1 + extra.length;
@@ -28,10 +24,7 @@ export function numberedName(scene, label, extra = []) {
   return `${label} (${n})`;
 }
 
-/**
- * One number free for every label (a spotlight and its target: "Spotlight (12)"
- * and "Spotlight target (12)"), starting at `prefer` (else after the scene's lights).
- */
+// A spotlight and its target share one number, starting at `prefer`.
 export function pairedNumber(scene, labels, prefer = null) {
   const taken = new Set(namesTaken(scene));
   let n = Number.isFinite(prefer) && prefer > 0 ? prefer : (scene?.lights?.size ?? 0) + 1;
@@ -39,11 +32,7 @@ export function pairedNumber(scene, labels, prefer = null) {
   return n;
 }
 
-/**
- * A light's name after it becomes another type: a default name ("Ambient
- * Light (5)", "Spotlight", empty) takes the new type's label and keeps its
- * number; a name the user chose is kept (null = leave as is).
- */
+// A default name takes the new type's label and keeps its number; a name the user chose stays (null).
 export function renamedFor(doc, toType) {
   const labels = lightLabels();
   const label = labels[toType];

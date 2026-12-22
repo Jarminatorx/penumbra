@@ -4,13 +4,8 @@ import { errorOnce } from "../../core/report.js";
 // PIXI.UPDATE_PRIORITY. Foundry applies render flags at 23 and 22, perception at 2, and renders at LOW.
 const HIGH = 25, NORMAL = 0, LOW = -25;
 
-/*
- * The slots, in the order a frame reaches them. Within a slot, work runs in the order it was registered.
- * - early: delayed work that has come due, ahead of Foundry's render flags and perception, where a timer between
- *   two frames would have run it.
- * - update: after perception. Lights that move, the air, and work asked for once.
- * - draw: just before Foundry renders. A render to a texture inside Foundry's own work would redirect its drawing.
- */
+// Slots in frame order: early runs ahead of Foundry's render flags and perception, update after perception, draw just before its render.
+// Draw exists because a render to a texture inside Foundry's own work would redirect its drawing.
 const SLOTS = {
   early: { priority: HIGH, tasks: [], attached: false },
   update: { priority: NORMAL, tasks: [], attached: false },
@@ -23,7 +18,7 @@ SLOTS.early.first = runDue;
 SLOTS.update.last = runOnce;
 SLOTS.end.first = () => { if (measure) recordFrameEnd(); };
 
-/** One frame at 60 fps, ms: what a frame's cost is held against. */
+// One frame at 60 fps, ms: what a frame's cost is held against.
 export const FRAME_MS = 1000 / 60;
 
 const delayed = new Set();
@@ -31,12 +26,12 @@ const once = new Map();
 // One piece of work that asks for itself again each time it runs would hold a frame for ever.
 const ONCE_LIMIT = 1000;
 
-/** The share of a frame each kind of budgeted work may take, ms. */
+// The share of a frame each kind of budgeted work may take, ms.
 const BUDGET_MS = { maskDraws: 6 };
 
 let waitingForCanvas = false;
 
-/** Puts a slot on its ticker. Before Foundry has made the canvas there is none: the slot goes on when it draws. */
+// Before Foundry has made the canvas there is no ticker: the slot goes on at canvasInit.
 function attach(slot) {
   if (slot.attached) return true;
   const ticker = globalThis.canvas?.app?.ticker;
@@ -95,7 +90,7 @@ function recordFrameEnd() {
   measure.owns.push(measure.ownMs);
 }
 
-/** Starts or stops the timing of each frame and of each piece of work in it. Measuring keeps the early and end slots on the ticker. */
+// Measuring keeps the early and end slots on the ticker.
 export function measureFrames(on) {
   measure = on ? newMeasure(performance.now()) : null;
   if (on) { want(SLOTS.early); want(SLOTS.end); }
@@ -109,13 +104,8 @@ function summary(values) {
 
 const slotOf = id => Object.keys(SLOTS).find(name => SLOTS[name].tasks.some(task => task.id === id)) ?? null;
 
-/**
- * What was measured since the last reading, then a fresh start: the time from one frame's start to the next (ms),
- * each frame's cost (from its start to the end of Foundry's render, with the count of frames over FRAME_MS), that cost
- * split into Penumbra's scheduled work (`own`) and everything else (`rest`: Foundry and other modules), and for each piece
- * of work that ran its script time: ms a frame, its worst run and its runs. Cost and script time leave
- * out what the GPU then does with the draw calls; that shows only in the frame interval. Null while nothing measures.
- */
+// What was measured since the last reading, then a fresh start. `own` is Penumbra's scheduled work, `rest` Foundry and other modules.
+// Cost and script time leave out the GPU's work on the draw calls; that shows only in the frame interval.
 export function frameReading() {
   if (!measure) return null;
   const now = performance.now();
@@ -158,10 +148,7 @@ function runOnce() {
   }
 }
 
-/**
- * Registers `fn` to run in every frame, in `slot`, after the work registered there before it. It runs from
- * `start()` until `stop()`. `id` names it in a failure report and in scheduleReport().
- */
+// Runs from `start()` until `stop()`, after the work registered in the slot before it.
 export function everyFrame(slotName, id, fn) {
   const slot = SLOTS[slotName];
   if (!slot) throw new Error(`${MODULE_ID} | schedule: "${slotName}" is no slot (${Object.keys(SLOTS).join(", ")})`);
@@ -176,19 +163,14 @@ export function everyFrame(slotName, id, fn) {
   };
 }
 
-/**
- * Runs `fn` once in the next frame's update slot. A second request under the same `id` before then is dropped.
- * With no canvas there is no frame to wait for, and nothing is queued.
- */
+// Runs `fn` once in the next frame's update slot; a second request under the same `id` before then is dropped.
+// With no canvas there is no frame to wait for, and nothing is queued.
 export function nextFrame(id, fn) {
   if (once.has(id) || !want(SLOTS.update)) return;
   once.set(id, fn);
 }
 
-/**
- * Runs `fn` once in the first frame that starts `ms` or more from now. Returns `{ cancel(), pending }`. A hidden
- * window draws no frames, so the work waits until it shows.
- */
+// Runs `fn` in the first frame that starts `ms` or more from now. A hidden window draws no frames, so the work waits until it shows.
 export function later(id, ms, fn) {
   const work = { id, fn, due: performance.now() + ms };
   delayed.add(work);
@@ -199,7 +181,7 @@ export function later(id, ms, fn) {
   };
 }
 
-/** Starts the clock on a frame budget. The function it returns says whether the budget is spent. */
+// The function it returns says whether the budget is spent.
 export function frameBudget(name) {
   const ms = BUDGET_MS[name];
   if (ms === undefined) throw new Error(`${MODULE_ID} | schedule: "${name}" is no frame budget (${Object.keys(BUDGET_MS).join(", ")})`);
@@ -207,10 +189,9 @@ export function frameBudget(name) {
   return () => performance.now() - start > ms;
 }
 
-/** The canvas's frames per second as PIXI measures them; 0 before there is a canvas. */
+// As PIXI measures them; 0 before there is a canvas.
 export const frameRate = () => globalThis.canvas?.app?.ticker?.FPS ?? 0;
 
-/** Every slot with its priority and work, and what waits to run once or after a delay. */
 export function scheduleReport() {
   const now = performance.now();
   return {

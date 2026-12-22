@@ -3,7 +3,7 @@ import { errorOnce } from "../../core/report.js";
 import { makeLogger } from "../../host/log.js";
 import { debugOn } from "../../host/settings/values.js";
 
-/** What Spot and Directional each need before they define anything: setting keys, labels, a debug log and the on / off setting. */
+// What Spot and Directional share: setting keys, labels, a debug log and the on / off setting.
 export function typeScaffold(id, labels) {
   let debug = false;
   const { log } = makeLogger(id, () => debug);
@@ -27,14 +27,14 @@ export function typeScaffold(id, labels) {
   };
 }
 
-/** Light placeables, saved and dragged previews, whose document passes `test`. */
+// Saved placeables and dragged previews whose document passes `test`.
 export function lightsWhere(test) {
   const layer = canvas.lighting;
   if (!layer) return [];
   return [...(layer.placeables ?? []), ...(layer.preview?.children ?? [])].filter(light => test(light.document));
 }
 
-/** Creates Ambient Lights on `levels`, and without levels when the scene refuses them. `levels` null: the scene has none. */
+// `levels` null means the scene has none; a scene that refuses levels gets the lights without them.
 export async function createLights(scene, docs, levels, type) {
   if (!levels) return scene.createEmbeddedDocuments("AmbientLight", docs, { keepId: true });
   try {

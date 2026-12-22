@@ -1,6 +1,6 @@
 export const MODULE_ID = "penumbra";
 
-/** Old standalone module ids, by feature. */
+// Standalone module ids from before the merge, by feature.
 export const LEGACY_IDS = {
   softShadows: "penumbra-soft-shadows",
   spot: "penumbra-spot",
