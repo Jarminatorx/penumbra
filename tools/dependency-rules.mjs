@@ -180,8 +180,11 @@ function cyclesIn(graph) {
   return cycles.sort();
 }
 
+const sharedByLightTypes = path => /^light\/types\/[^/]+\.js$/.test(path);
+
 function crossesParts(from, to) {
   const part = partOf(from), other = partOf(to);
+  if (sharedByLightTypes(from) && other?.group === 'lightType') return true;
   return Boolean(part && other) && part.group === other.group && part.name !== other.name;
 }
 

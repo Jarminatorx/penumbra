@@ -4,7 +4,7 @@ import { nextFrame } from "../../../host/schedule.js";
 import { typeState } from "../../descriptor.js";
 import { computeSpot, sourcesFor } from "./aim.js";
 import { isSource, isTarget } from "./flags.js";
-import { L } from "./scaffold.js";
+import { L } from "./setup.js";
 import { shaderState } from "./shader.js";
 import { lightsWhere } from "../scaffold.js";
 import { visualized } from "../../visualize.js";

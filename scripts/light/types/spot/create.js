@@ -5,9 +5,10 @@ import { gridSize } from "../../../host/canvas.js";
 import { flagData, ownFlags } from "../../../host/flags.js";
 import { followOf } from "../../follow.js";
 import { BEAM_DEFAULTS, beamFrom, isSource, spotFlags } from "./flags.js";
-import { L } from "./scaffold.js";
-import { convertType, createLights, revertType } from "../scaffold.js";
+import { L } from "./setup.js";
+import { createLights } from "../scaffold.js";
 import { pairedNumber, renamedFor } from "../../names.js";
+import { convertType, revertType, documentOf } from "../conversion.js";
 
 /**
  * A target's new name after its spotlight was renamed from `before` to `after`, or null to leave it: only a
@@ -162,7 +163,7 @@ function keptOf(doc) {
  * spotlight points at it.
  */
 export async function makeOrdinary(lightDoc) {
-  const targetId = spotFlags(lightDoc?.document ?? lightDoc)?.targetId;
+  const targetId = spotFlags(documentOf(lightDoc))?.targetId;
   const doc = await revertType(lightDoc, { isType: isSource, flag: FLAGS.spot, keptFlag: FLAGS.spotKept, keep: keptOf });
   if (doc) deleteTargetIfUnused(doc.parent, targetId, doc.id);
 }

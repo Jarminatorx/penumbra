@@ -344,9 +344,9 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 
 **Stage 3: the light types.** Done.
 
-12. Done: `light/types/spot/` is twelve files: `flags.js` (the flag readers, the beam's settings), `aim.js` (`computeSpot`, a dragged target's live position behind `moveLive` and `dropLive`), `shader.js` (the patch; `beamUniforms` is pure, apart from the writer), `type.js` (the definition), `reaim.js` (re-aim and sweep), `marker.js`, `placement.js`, `create.js` (create, convert, revert, names), `overlay.js`, `diagnose.js`, `log.js` and `index.js`. Each scores 8.5 or more.
-13. Done: `light/types/scaffold.js` holds what Spot and Directional both wrote: `typeScaffold` (setting keys, labels, the debug log, the on / off setting), `lightsWhere`, `createLights` with its retry without levels, and `convertType` and `revertType`. Dependency rule 2 reads a light type as a folder, so a file directly under `light/types/` is shared.
-14. Done: `host/lights.js` keeps what it says of a source and a document's type. Light names are `light/names.js`, the Visualize set `light/visualize.js`, and the radius stash sits with `convertType` and `revertType` in `light/types/scaffold.js`, its one user.
+12. Done: `light/types/spot/` is twelve files: `flags.js` (the flag readers, the beam's settings), `aim.js` (`computeSpot`, a dragged target's live position behind `moveLive` and `dropLive`), `shader.js` (the patch; `beamUniforms` is pure, apart from the writer), `type.js` (the definition), `reaim.js` (re-aim and sweep), `marker.js`, `placement.js`, `create.js` (create, convert, revert, names), `overlay.js`, `diagnose.js`, `setup.js` (its keys, labels and log) and `index.js`. Each scores 8.5 or more.
+13. Done: `light/types/scaffold.js` holds what Spot and Directional both wrote: `typeScaffold` (setting keys, labels, the debug log, the on / off setting), `lightsWhere` and `createLights` with its retry without levels. `light/types/conversion.js` holds `convertType`, `revertType` and the radius stash. Dependency rule 2 reads a light type as a folder: a file directly under `light/types/` is shared by the types and imports none of them.
+14. Done: `host/lights.js` keeps what it says of a source and a document's type. Light names are `light/names.js`, the Visualize set `light/visualize.js`, and the radius stash sits with `convertType` and `revertType` in `light/types/conversion.js`, its one user.
 
 **Stage 4: Soft Shadows and Bounce.**
 
@@ -363,6 +363,8 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
     - `sync()` moves out of `draw.js` to sit with the three change tests `build.js` exports for it.
     - Tests import `ui/canvas/snap.js`, `nudge.js` and `ui/light-sheet/session.js` themselves; `ui/light-sheet/index.js` stops re-exporting them in `_test`, and `sessions` goes private.
     - Names: `sheetOpen` and `sheetOpened`; the two `goboTint` functions; `light/gobo/glsl.js` holds a uniform writer and `core/soft-shadows/mask-glsl.js` holds vertex buffers.
+    - `makeSpotlight` creates the target inside the `build` callback `convertType` documents as giving flags; a failed update leaves the target behind, as it did before the split. Create the target as a step of its own.
+    - `light/types/directional/index.js` (710 lines) is split as Spot is.
     - `host/` holds 24 files and `light/` 12, each flat. They are grouped by subject as `ui/` and `core/` are.
 
 **Rulings.** Follow-up items 30 to 36 change behaviour or delete something another module might use. Each has a recommendation, and the pass goes on by it unless Mark says otherwise. Items 30 and 31 each need a render check and a look in Foundry before they land.

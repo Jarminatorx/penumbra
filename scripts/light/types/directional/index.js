@@ -65,9 +65,10 @@ import { onLightEvent, rebuildLight, rebuildLights } from "../../../host/light-e
 import { onTearDown } from "../../../host/lifetime.js";
 import { everyFrame } from "../../../host/schedule.js";
 import { layerShaders } from "../../../host/shader-patch.js";
-import { convertType, createLights, lightsWhere, revertType, typeScaffold } from "../scaffold.js";
+import { createLights, lightsWhere, typeScaffold } from "../scaffold.js";
 import { numberedName, renamedFor } from "../../names.js";
 import { visualized } from "../../visualize.js";
+import { convertType, revertType } from "../conversion.js";
 
 const FEATURE = "directional";
 const { key: S, log, debugging, label: L, registerEnabled, watchDebug } = typeScaffold(FEATURE, "Directional");
@@ -395,6 +396,7 @@ function registerSettings() {
 
 /** The feature is on for this world: install everything (called during init). */
 function init() {
+  // After watchDebug's own listener, so the marks are redrawn with the new setting.
   watchDebug();
   Hooks.on("penumbraDebug", () => { if (isRunning(FEATURE)) refreshAllMarks(); });
   const P = "foundry.canvas.placeables.AmbientLight.prototype";
@@ -592,6 +594,8 @@ function installHooks() {
 /*  Creating and converting                     */
 /* -------------------------------------------- */
 
+const KEPT = ["altitude", "orbit", "speed", "dayLength"];
+
 /** The flags for a new directional light (clock anchored now). */
 function newFlags(options = {}) {
   const f = {};
@@ -648,8 +652,6 @@ export function makeDirectional(lightDoc, options = {}) {
     }
   });
 }
-
-const KEPT = ["altitude", "orbit", "speed", "dayLength"];
 
 /** Turn a directional light back into an ordinary light (flags null). */
 export async function makeOrdinary(lightDoc) {

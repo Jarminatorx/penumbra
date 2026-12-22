@@ -38,9 +38,11 @@ describe('the rule checker', () => {
       'effects/exposure.js': '',
       'light/types/spot/index.js': 'export { x } from "../directional/index.js";',
       'light/types/directional/index.js': '',
+      'light/types/base.js': 'import "./spot/index.js";',
     }).parts).toEqual([
       'effects/bounce/index.js -> effects/exposure.js',
       'effects/bounce/index.js -> effects/volumes/index.js',
+      'light/types/base.js -> light/types/spot/index.js',
       'light/types/spot/index.js -> light/types/directional/index.js',
     ]);
   });

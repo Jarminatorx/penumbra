@@ -66,7 +66,7 @@ import { clearLive, dropLive, moveLive } from "./aim.js";
 import { createSpotlight, deleteTargetIfUnused, makeOrdinary, makeSpotlight, targetNameFor } from "./create.js";
 import { diagnose } from "./diagnose.js";
 import { beamConfig, isSource, isSpotPart, isTarget, spotFlags } from "./flags.js";
-import { key, registerEnabled, watchDebug } from "./scaffold.js";
+import { key, registerEnabled, watchDebug } from "./setup.js";
 import { peelAmbientLight } from "./marker.js";
 import { clearOverlay, scheduleOverlay } from "./overlay.js";
 import { endPlacement } from "./placement.js";

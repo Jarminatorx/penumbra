@@ -1,7 +1,7 @@
 import { reportError } from "../../../core/report.js";
 import { gridSize } from "../../../host/canvas.js";
 import { createSpotlight } from "./create.js";
-import { L } from "./scaffold.js";
+import { L } from "./setup.js";
 import { beamPoints } from "./marker.js";
 
 /*
