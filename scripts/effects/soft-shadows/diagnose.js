@@ -81,36 +81,64 @@ function wallsOf(source, st) {
   return from === "none" ? null : wallReport(source, edges, spec.heights, spec);
 }
 
+/** The light to report on: the one given (a placeable works too), else the selected one, else the softened light with most walls. */
+function pickSource(source) {
+  const all = [...lightSources()];
+  const walls = s => s[KEY].cache?.graph.edges.length ?? 0;
+  source ??= canvas.lighting?.controlled?.[0]?.lightSource
+    ?? all.filter(s => s?.[KEY]?.on).sort((a, b) => walls(b) - walls(a))[0]
+    ?? all[0];
+  if (source && !source.data && "lightSource" in source) source = source.lightSource;
+  return source?.data ? source : null;
+}
+
+function maskReport(source, st) {
+  return {
+    maskOn: !!st?.on, maskSize: st?.rt ? `${st.rt.width}x${st.rt.height}` : "none",
+    edgesFrom: st?.edgesFrom ?? "none", wallCount: st?.cache?.graph.edges.length ?? 0, faces: st?.cache?.graph.faces.length ?? 0, rooms: st?.rooms ? { faces: st.rooms.graph.faces.length, inside: locateLight(st.rooms.graph, source.data.x, source.data.y).face } : null
+  };
+}
+
+function shapeReport(source, st) {
+  return {
+    polygonEdges: source.shape?.edges ? (source.shape.edges.size ?? source.shape.edges.length) : "absent",
+    shape: st?.shapeInfo ?? "none", hardPoints: (st?.hardShape?.points.length ?? 0) / 2, shapePoints: (source.shape?.points?.length ?? 0) / 2
+  };
+}
+
+function areaReport(source, st) {
+  return {
+    hard: Math.round(polygonArea(st?.hardShape?.points ?? source.shape?.points ?? [])),
+    shape: Math.round(polygonArea(source.shape?.points ?? [])),
+    detect: Math.round(polygonArea(st?.detectShape?.points ?? [])),
+    circle: Math.round(Math.PI * sourceRadius(source) ** 2)
+  };
+}
+
+function reachReport(source, st) {
+  return {
+    center: [Math.round(source.data?.x), Math.round(source.data?.y)], radius: Math.round(sourceRadius(source)), sweepRadius: Math.round(st?.hardShape?.config?.radius ?? source.shape?.config?.radius ?? NaN), maxR: Math.round(canvas.dimensions?.maxR ?? NaN), bulb: Math.round(bulbRadius(source)),
+    sweeps: (st?.sweeps ?? []).map(({ flat, ...rest }) => rest),
+    spec: st?.spec ? { x: Math.round(st.spec.x), y: Math.round(st.spec.y), bulb: Math.round(st.spec.bulb), range: Math.round(st.spec.range), rect: st.spec.rect.map(Math.round), hull: st.spec.hull, detect: st.spec.detect, heights: st.spec.heights } : null,
+    maskRect: st?.uvRect ? [...st.uvRect].map(v => +v.toFixed(4)) : null
+  };
+}
+
 /** Console helper: how a light's layer shaders look. Prints a JSON line to copy. */
 export function diagnose(source, exposureReport) {
-  const all = [...lightSources()];
-  source ??= canvas.lighting?.controlled?.[0]?.lightSource
-    ?? all.filter(s => s?.[KEY]?.on).sort((a, b) => (b[KEY].cache?.graph.edges.length ?? 0) - (a[KEY].cache?.graph.edges.length ?? 0))[0]
-    ?? all[0];
-  // A placeable (canvas.lighting.controlled[0]) works too: its light source.
-  if (source && !source.data && "lightSource" in source) source = source.lightSource;
-  if (!source?.data) return console.log(`${MODULE_ID} | soft-shadows | no light source found (light off or out of reach?)`);
+  source = pickSource(source);
+  if (!source) return console.log(`${MODULE_ID} | soft-shadows | no light source found (light off or out of reach?)`);
   const st = source[KEY];
   const out = {
     source: source.sourceId, class: source.constructor?.name, softened: shouldSoften(source),
-    maskOn: !!st?.on, maskSize: st?.rt ? `${st.rt.width}x${st.rt.height}` : "none",
-    edgesFrom: st?.edgesFrom ?? "none", wallCount: st?.cache?.graph.edges.length ?? 0, faces: st?.cache?.graph.faces.length ?? 0, rooms: st?.rooms ? { faces: st.rooms.graph.faces.length, inside: locateLight(st.rooms.graph, source.data.x, source.data.y).face } : null,
-    polygonEdges: source.shape?.edges ? (source.shape.edges.size ?? source.shape.edges.length) : "absent",
-    shape: st?.shapeInfo ?? "none", hardPoints: (st?.hardShape?.points.length ?? 0) / 2, shapePoints: (source.shape?.points?.length ?? 0) / 2,
+    ...maskReport(source, st),
+    ...shapeReport(source, st),
     clipper: !!globalThis.ClipperLib, preview: previewedUnder(`${FEATURE}.`), pendingDraws: pendingDraws.size,
     config: lightConfig(source), flags: storedFlags(lightDocument(source)),
     heights: st?.heights ?? null, pxPerUnit: pxPerUnit(),
     walls: wallsOf(source, st),
-    areas: {
-      hard: Math.round(polygonArea(st?.hardShape?.points ?? source.shape?.points ?? [])),
-      shape: Math.round(polygonArea(source.shape?.points ?? [])),
-      detect: Math.round(polygonArea(st?.detectShape?.points ?? [])),
-      circle: Math.round(Math.PI * sourceRadius(source) ** 2)
-    },
-    center: [Math.round(source.data?.x), Math.round(source.data?.y)], radius: Math.round(sourceRadius(source)), sweepRadius: Math.round(st?.hardShape?.config?.radius ?? source.shape?.config?.radius ?? NaN), maxR: Math.round(canvas.dimensions?.maxR ?? NaN), bulb: Math.round(bulbRadius(source)),
-    sweeps: (st?.sweeps ?? []).map(({ flat, ...rest }) => rest),
-    spec: st?.spec ? { x: Math.round(st.spec.x), y: Math.round(st.spec.y), bulb: Math.round(st.spec.bulb), range: Math.round(st.spec.range), rect: st.spec.rect.map(Math.round), hull: st.spec.hull, detect: st.spec.detect, heights: st.spec.heights } : null,
-    maskRect: st?.uvRect ? [...st.uvRect].map(v => +v.toFixed(4)) : null,
+    areas: areaReport(source, st),
+    ...reachReport(source, st),
     failures: patchReport().failures.mask ?? {}, drawSwaps: patchReport().swaps.mask ?? {}, layers: {}, exposure: exposureReport(), visionPatched,
     perf: perfReport()
   };

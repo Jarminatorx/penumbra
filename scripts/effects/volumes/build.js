@@ -59,45 +59,56 @@ function shapeGeometry(geometry, [x, y, w, h], polygon, edge) {
   geometry.getIndex().update(new Uint16Array([0, 1, 2, 2, 1, 3]));
 }
 
+function directionalData(light, shape) {
+  // Penumbra keeps the direction it last built the shape for (orbiting lights included).
+  const direction = aimOf(light).direction;
+  if (!direction) return null;
+  const doc = light.document, sr = canvas.dimensions.sceneRect;
+  return { rotation: direction.rotation, sceneRect: [sr.x, sr.y, sr.width, sr.height], shape, icon: [Number(doc.x) || 0, Number(doc.y) || 0] };
+}
+
+/**
+ * The cone from the light's current position to its target (so it follows a drag even
+ * before the spotlight re-aims); height and angles from the spot geometry. The pool
+ * (shape) stays where the target is.
+ */
+function spotData(light, shape) {
+  const aim = aimOf(light).beam;
+  const t = aim?.target;
+  if (!t) return null;
+  const doc = light.document;
+  // The lamp where a pendulum motion has it (spot.lamp), else the document.
+  const lx = aim.lamp?.x ?? doc.x, ly = aim.lamp?.y ?? doc.y;
+  let beam = null;
+  if (aim.frameHeight > 0) {
+    const h = aim.frameHeight, dx = t.x - lx, dy = t.y - ly, len = Math.hypot(dx, dy, h);
+    beam = { h, axis: [dx / len, dy / len, -h / len], inner: aim.inner, outer: aim.outer, dropoff: Number(aim.dropoff) || 0, dist: len };
+  }
+  return { x: lx, y: ly, target: { x: t.x, y: t.y }, shape, beam };
+}
+
+function pointData(light, shape) {
+  const src = light.lightSource, doc = light.document;
+  const shift = light._pvShift;   // a proxy: the saved light's shape, moved to where the preview is
+  if (!shift) return { x: src.x, y: src.y, radius: sourceRadius(src), shape };
+  return { x: doc.x, y: doc.y, radius: sourceRadius(src), shape: shape.map((v, i) => v + (i % 2 ? shift.dy : shift.dx)) };
+}
+
+/** A proxy may borrow a source core has switched off during the drag: its last shape is still good. */
+function drawsAir(light) {
+  const src = light.lightSource, doc = light.document;
+  if (!src || doc.hidden || doc.config?.negative) return false;
+  return !!light._pvProxy || emits(src);
+}
+
 /** The data volumeFrame needs for one light placeable (or proxy), or null (nothing to draw). */
 function lightData(light, lightType) {
-  const src = light.lightSource;
-  const doc = light.document;
-  // A proxy may borrow a source core has switched off during the drag: its last shape is still good.
-  if (!src || (!light._pvProxy && !emits(src)) || doc.hidden || doc.config?.negative) return null;
-  let shape = airClip(light, lightType);
+  if (!drawsAir(light)) return null;
+  const shape = airClip(light, lightType);
   if (!shape || shape.length < 6) return null;
-  const shift = light._pvShift;   // a proxy: the saved light's shape, moved to where the preview is
-  const d = canvas.dimensions;
-  const sr = d.sceneRect;
-  if (lightType === "directional") {
-    // Penumbra keeps the direction it last built the shape for (orbiting lights included).
-    const direction = aimOf(light).direction;
-    if (!direction) return null;
-    const rotation = direction.rotation;
-    return { rotation, sceneRect: [sr.x, sr.y, sr.width, sr.height], shape, icon: [Number(doc.x) || 0, Number(doc.y) || 0] };
-  }
-  if (lightType === "spot") {
-    const aim = aimOf(light).beam;
-    const t = aim?.target;
-    if (!t) return null;
-    // The cone from the light's current position to its target (so it follows a drag even
-    // before the spotlight re-aims); height and angles from the spot geometry. The pool
-    // (shape) stays where the target is.
-    let beam = null;
-    // The lamp where a pendulum motion has it (spot.lamp), else the document.
-    const lx = aim?.lamp?.x ?? doc.x, ly = aim?.lamp?.y ?? doc.y;
-    if (aim?.frameHeight > 0) {
-      const h = aim.frameHeight, dx = t.x - lx, dy = t.y - ly, len = Math.hypot(dx, dy, h);
-      beam = { h, axis: [dx / len, dy / len, -h / len], inner: aim.inner, outer: aim.outer, dropoff: Number(aim.dropoff) || 0, dist: len };
-    }
-    return { x: lx, y: ly, target: { x: t.x, y: t.y }, shape, beam };
-  }
-  if (shift) {
-    shape = shape.map((v, i) => v + (i % 2 ? shift.dy : shift.dx));
-    return { x: doc.x, y: doc.y, radius: sourceRadius(src), shape };
-  }
-  return { x: src.x, y: src.y, radius: sourceRadius(src), shape };
+  if (lightType === "directional") return directionalData(light, shape);
+  if (lightType === "spot") return spotData(light, shape);
+  return pointData(light, shape);
 }
 
 /**
@@ -162,39 +173,23 @@ function fanUniforms(frame, vol) {
  */
 const INVISIBLE = 0.01;
 
-/** (Re)build one light's quad, mask and uniforms. Returns false if there's nothing to draw. */
-export function build(e, light, lightType, vol, edge) {
-  const doc = light.document;
-  e.doc = doc;
-  let frame = null;
+function frameOf(light, lightType) {
   try {
     const data = lightData(light, lightType);
-    frame = data ? volumeFrame(lightType, data) : null;
+    return data ? volumeFrame(lightType, data) : null;
   } catch (err) {
-    errorOnce(`volumes.build-${doc.id}`, `light ${doc.id}: its volume couldn't be built; it draws none`, err);
+    errorOnce(`volumes.build-${light.document.id}`, `light ${light.document.id}: its volume couldn't be built; it draws none`, err);
+    return null;
   }
-  if (!frame) return false;
+}
 
-  // Quad: the frame's rect, trimmed to the scene (directional lights cover it all).
-  const scene = visibleRect();
-  const [x, y, w, h] = intersectRect(frame.rect, scene ?? frame.rect) ?? frame.rect;
-  e.rect = [x, y, w, h];
-  shapeGeometry(e.geometry, e.rect, frame.mask, edge);
-  e.beam = frame.beam ?? null;
-  e.origin = frame.origin;
-  // The pool's floor (ft), for tokens' heights against the beam (tokenCut).
-  const target = aimOf(light).beam?.target;
-  e.floorZ = Number(target?.elevation ?? target?.document?.elevation ?? 0) || 0;
-
-  e.mask.clear().beginFill(0xffffff, 1).drawPolygon(frame.mask).endFill();
-  e.maskPts = frame.mask;
-
+function frameUniforms(light, frame, vol, [x, y, w, h]) {
   const el = k => {
     const b = vol[k].brightness * vol.brightness < INVISIBLE ? 0 : vol[k].brightness;
     return new Float32Array([b, vol[k].density, vol[k].scale, vol[k].drift]);
   };
   const grid = gridSize();
-  setUniforms(e, {
+  return {
     uClip: new Float32Array([x, y, x + w, y + h]),
     uMoteWide: motesWide(grid, vol.motes.density, vol.motes.scale) ? 1 : 0,
     uLightType: frame.lightType,
@@ -215,12 +210,15 @@ export function build(e, light, lightType, vol, edge) {
     ...fanUniforms(frame, vol),
     uFalloff: FALLOFF[vol.falloff],
     uDistance: Math.max(1, falloffDistance(vol, frame, pxPerUnit())),
-    uColor: new Float32Array(colorOf(doc)),
+    uColor: new Float32Array(colorOf(light.document)),
     uRays: el("rays"), uMotes: el("motes"), uMist: el("mist"),
     uGrid: grid,
     uSeed: seedOf(idOf(light))
-  });
-  // Walls in a spotlight's beam (0.50.13): the air the lamp can't reach behind them stays dark.
+  };
+}
+
+/** Walls in a spotlight's beam (0.50.13): the air the lamp can't reach behind them stays dark. */
+function feedWalls(e, light, frame) {
   let walls = null;
   try { walls = frame.lightType === LIGHT_TYPE.spot ? spotWalls(light, frame) : null; }
   catch (err) { errorOnce(`volumes.walls-${idOf(light)}`, `light ${idOf(light)}: the walls in its beam couldn't be read; its volume ignores them`, err); }
@@ -228,6 +226,30 @@ export function build(e, light, lightType, vol, edge) {
   e.walls = walls?.count ?? 0;
   // For diagnose(): the walls fed, nearest first, as [edge id, bottom, top] in the beam's height units (0 the lamp, -1 the floor).
   e.wallZ = walls ? Array.from({ length: walls.count }, (_, i) => [walls.ids?.[i] ?? i, +walls.z[2 * i].toFixed(3), +walls.z[2 * i + 1].toFixed(3)]) : [];
+}
+
+/** (Re)build one light's quad, mask and uniforms. Returns false if there's nothing to draw. */
+export function build(e, light, lightType, vol, edge) {
+  e.doc = light.document;
+  const frame = frameOf(light, lightType);
+  if (!frame) return false;
+
+  // Quad: the frame's rect, trimmed to the scene (directional lights cover it all).
+  const scene = visibleRect();
+  const [x, y, w, h] = intersectRect(frame.rect, scene ?? frame.rect) ?? frame.rect;
+  e.rect = [x, y, w, h];
+  shapeGeometry(e.geometry, e.rect, frame.mask, edge);
+  e.beam = frame.beam ?? null;
+  e.origin = frame.origin;
+  // The pool's floor (ft), for tokens' heights against the beam (tokenCut).
+  const target = aimOf(light).beam?.target;
+  e.floorZ = Number(target?.elevation ?? target?.document?.elevation ?? 0) || 0;
+
+  e.mask.clear().beginFill(0xffffff, 1).drawPolygon(frame.mask).endFill();
+  e.maskPts = frame.mask;
+
+  setUniforms(e, frameUniforms(light, frame, vol, e.rect));
+  feedWalls(e, light, frame);
   e.intensity = airStrength(vol, light.lightSource, frame.lightType);
   rebuilds.set(idOf(light), rebuildsOf(idOf(light)) + 1);
   log(`light=${idOf(light)}${light._pvProxy ? "(proxy)" : light.isPreview ? "(preview)" : ""} lightType=${lightType} rect=${[x, y, w, h].map(Math.round).join(",")} mask=${frame.mask.length / 2}`);
