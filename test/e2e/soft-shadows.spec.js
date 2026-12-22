@@ -277,6 +277,36 @@ test("a directional light's mask covers what is in view, follows a pan, and thro
   expect(seen.rectUniform.every(Number.isFinite), "the light's own shader is told where the mask lies").toBe(true);
 });
 
+test("a directional light turned in place throws a wall's shadow to the other side, from a hull built for the new direction", async ({ gmPage }) => {
+  const seen = await gmPage.evaluate(async () => {
+    const { T } = e2e, lamp = e2e.doc('plain');
+    await game.modules.get('penumbra').api.directional.makeDirectional(lamp, { altitude: 40 });
+    await lamp.update({ rotation: 0 });
+    await canvas.pan({ x: 4000, y: 800, scale: 2 });
+    await new Promise((r) => setTimeout(r, 600));
+    const look = () => {
+      const src = e2e.source('plain'), mask = e2e.reader(src), hull = T.stateOf(src).hull;
+      return { north: mask.at(4000, 790), south: mask.at(4000, 910), hull, key: hull.key, at: [lamp.x, lamp.y], rect: e2e.api.maskRect(src).map(Math.round) };
+    };
+    const before = look();
+    await lamp.update({ rotation: 180 });
+    await new Promise((r) => setTimeout(r, 600));
+    const after = look();
+    const out = { rebuilt: after.hull !== before.hull, keys: [before.key, after.key] };
+    for (const side of [before, after]) delete side.hull;
+    return { ...out, before, after };
+  });
+
+  const dark = (side) => Object.entries({ north: side.north, south: side.south }).filter(([, v]) => v > 0.8).map(([name]) => name);
+  expect(seen.after.at, 'the light stays where it is').toEqual(seen.before.at);
+  expect(seen.after.rect, 'and so does its mask').toEqual(seen.before.rect);
+  expect(dark(seen.before)).toHaveLength(1);
+  expect(dark(seen.after)).toHaveLength(1);
+  expect(dark(seen.after), 'the shadow lies on the other side of the wall').not.toEqual(dark(seen.before));
+  expect(seen.rebuilt, "the wall's coverage is built again").toBe(true);
+  expect(seen.keys[0]).not.toBe(seen.keys[1]);
+});
+
 test("a sighted token's view takes each light's soft edge, and a tall token behind a low wall shows above its shadow", async ({ gmPage }) => {
   const seen = await gmPage.evaluate(async () => {
     const { T } = e2e, sv = T.softVision;

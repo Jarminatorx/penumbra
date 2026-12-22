@@ -130,7 +130,10 @@ function fitTarget(source, st, spec) {
   return { maskRect: fitted.rect, rect: new Float32Array(fitted.rect), tw, th };
 }
 
-const hullKey = (sig, { x, y, r }, maskRect) => `${sig}|${x.toFixed(1)},${y.toFixed(1)},${r.toFixed(2)}|${maskRect.map(v => v.toFixed(1)).join(",")}`;
+// A far light's hull runs along its rays, so their direction is part of the key beside the bulb's place.
+const raysKey = dir => (dir ? `${dir[0].toFixed(5)},${dir[1].toFixed(5)}` : "");
+
+const hullKey = (sig, { x, y, r, dir }, maskRect) => `${sig}|${x.toFixed(1)},${y.toFixed(1)},${r.toFixed(2)}|${raysKey(dir)}|${maskRect.map(v => v.toFixed(1)).join(",")}`;
 
 function hullGeometry(graph, light, maskRect) {
   const b = buildHullBuffers(graph, light, maskRect);
