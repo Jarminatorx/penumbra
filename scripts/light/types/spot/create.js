@@ -3,11 +3,11 @@ import { MODULE_ID } from "../../../core/ids.js";
 import { reportError } from "../../../core/report.js";
 import { gridSize } from "../../../host/canvas.js";
 import { flagData, ownFlags } from "../../../host/flags.js";
-import { pairedNumber, renamedFor } from "../../../host/lights.js";
 import { followOf } from "../../follow.js";
 import { BEAM_DEFAULTS, beamFrom, isSource, spotFlags } from "./flags.js";
 import { L } from "./scaffold.js";
 import { convertType, createLights, revertType } from "../scaffold.js";
+import { pairedNumber, renamedFor } from "../../names.js";
 
 /**
  * A target's new name after its spotlight was renamed from `before` to `after`, or null to leave it: only a

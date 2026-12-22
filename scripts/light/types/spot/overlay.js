@@ -1,6 +1,5 @@
 import { errorOnce } from "../../../core/report.js";
 import { gridSize, pxPerUnit } from "../../../host/canvas.js";
-import { visualized } from "../../../host/lights.js";
 import { nextFrame } from "../../../host/schedule.js";
 import { typeState } from "../../descriptor.js";
 import { computeSpot, sourcesFor } from "./aim.js";
@@ -8,6 +7,7 @@ import { isSource, isTarget } from "./flags.js";
 import { L } from "./scaffold.js";
 import { shaderState } from "./shader.js";
 import { lightsWhere } from "../scaffold.js";
+import { visualized } from "../../visualize.js";
 
 const overlay = { container: null };
 

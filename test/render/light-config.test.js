@@ -131,7 +131,7 @@ beforeAll(async () => {
       out.tipsOnHelp = { labels: el.querySelectorAll(".pn-label[data-tooltip], .form-group > label[data-tooltip]").length, help: el.querySelectorAll(".pn-help[data-tooltip]").length };
       out.type = [...el.querySelectorAll(".pn-type .pn-seg button")].map(b => [b.dataset.pnLightType, b.classList.contains("pn-active")]);
       {
-        const shared = await pageImport("http://t/scripts/host/lights.js");
+        const shared = await pageImport("http://t/scripts/light/visualize.js");
         const seen = [];
         Hooks.on("penumbraVisualize", (id, on) => seen.push([id, on]));
         const vb = el.querySelector(".pn-type .pn-visualize");

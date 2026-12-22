@@ -55,7 +55,7 @@ import { fromPath, positive, toPath } from "../../../core/polygon.js";
 import { errorOnce, reportError } from "../../../core/report.js";
 import { spanCover } from "../../../core/span-cover.js";
 import { pxPerUnit, gridSize } from "../../../host/canvas.js";
-import { lightType, sourceRadius, numberedName, renamedFor, visualized } from "../../../host/lights.js";
+import { lightType, sourceRadius } from "../../../host/lights.js";
 import { quality } from "../../../host/quality.js";
 import { wrapPath } from "../../../host/wrap.js";
 import { peelLight, unpeelLight, placeIcon } from "../../control-icon.js";
@@ -66,6 +66,8 @@ import { onTearDown } from "../../../host/lifetime.js";
 import { everyFrame } from "../../../host/schedule.js";
 import { layerShaders } from "../../../host/shader-patch.js";
 import { convertType, createLights, lightsWhere, revertType, typeScaffold } from "../scaffold.js";
+import { numberedName, renamedFor } from "../../names.js";
+import { visualized } from "../../visualize.js";
 
 const FEATURE = "directional";
 const { key: S, log, debugging, label: L, registerEnabled, watchDebug } = typeScaffold(FEATURE, "Directional");

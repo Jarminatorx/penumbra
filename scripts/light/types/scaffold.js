@@ -1,7 +1,9 @@
 import { MODULE_ID } from "../../core/ids.js";
+import { FLAGS } from "../../core/flag-schema.js";
 import { errorOnce } from "../../core/report.js";
 import { flagField, readFlag } from "../../host/flags.js";
-import { lightType, renamedFor, restoreRadius, stashRadius } from "../../host/lights.js";
+import { lightType } from "../../host/lights.js";
+import { renamedFor } from "../names.js";
 import { makeLogger } from "../../host/log.js";
 import { debugOn } from "../../host/settings.js";
 
@@ -48,6 +50,30 @@ export async function createLights(scene, docs, levels, type) {
 }
 
 const documentOf = light => light?.document ?? light;
+
+/*
+ * Spotlights and directional lights don't use the light's radius (core still
+ * draws it in places, e.g. while dragging), so converting one sets a small
+ * placeholder radius and keeps the ordinary light's own in
+ * flags.penumbra.pointRadius; turning it back into an ordinary light puts it
+ * back.
+ */
+/** Update data for a light becoming a spotlight or directional light. */
+function stashRadius(doc) {
+  const unit = Number(doc?.parent?.grid?.distance) || 5;
+  const kept = readFlag(doc, FLAGS.pointRadius);
+  return {
+    "config.bright": unit, "config.dim": 2 * unit,
+    ...(kept ? {} : { [flagField(FLAGS.pointRadius)]: { bright: Number(doc?.config?.bright) || 0, dim: Number(doc?.config?.dim) || 0 } })
+  };
+}
+
+/** Update data for a light becoming ordinary again. */
+function restoreRadius(doc) {
+  const kept = readFlag(doc, FLAGS.pointRadius);
+  if (!kept) return {};
+  return { "config.bright": Number(kept.bright) || 0, "config.dim": Number(kept.dim) || 0, [flagField(FLAGS.pointRadius)]: null };
+}
 
 /**
  * Turns a point light into a type: `build(doc, kept)` gives the type's flags and any other changes, `kept` being what the

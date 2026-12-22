@@ -2,11 +2,12 @@ import { errorOnce } from "../../core/report.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { readFlag } from "../../host/flags.js";
 import { nextFrame } from "../../host/schedule.js";
-import { typeInForce, emits, sourceRadius, visualized, lightSources } from "../../host/lights.js";
+import { typeInForce, emits, sourceRadius, lightSources } from "../../host/lights.js";
 import { setting, lightConfig } from "./config.js";
 import { KEY, debug } from "./state.js";
 import { gridSize } from "../../host/canvas.js";
 import { isRunning } from "../../host/feature.js";
+import { visualized } from "../../light/visualize.js";
 
 /* -------------------------------------------- */
 /*  Bulb ring: a dotted circle at a point light's bulb size                     */

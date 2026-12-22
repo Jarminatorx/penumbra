@@ -210,7 +210,7 @@ export function spotMockTests(mode = "configure") {
     api = spot.feature.ready();
     lightConfig = await import("../../scripts/ui/light-sheet/index.js");
     (await import("../../scripts/ui/canvas/keys.js")).feature.registerSettings();
-    shared = await import("../../scripts/host/lights.js");
+    shared = { ...await import("../../scripts/host/lights.js"), ...await import("../../scripts/light/visualize.js") };
     [srcDoc, tgtDoc] = await api.createSpotlight();
     src = srcDoc.object; tgt = tgtDoc.object;
   });

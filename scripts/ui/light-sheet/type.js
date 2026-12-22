@@ -1,11 +1,12 @@
 import { reportError } from "../../core/report.js";
 import { isRunning } from "../../host/feature.js";
-import { setVisualized, typeInForce, visualized } from "../../host/lights.js";
+import { typeInForce } from "../../host/lights.js";
 import * as directional from "../../light/types/directional/index.js";
 import { makeOrdinary, makeSpotlight } from "../../light/types/spot/create.js";
 import { kit } from "../panel.js";
 import * as presets from "./presets.js";
 import { rebase } from "./session.js";
+import { setVisualized, visualized } from "../../light/visualize.js";
 
 const { escapeAttr } = kit;
 

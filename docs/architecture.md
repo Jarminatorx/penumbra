@@ -28,7 +28,7 @@ A design must meet these. Each is recorded in the notes or enforced by the host.
 10. **Each feature switches off independently.** With Soft Shadows off, Spot, Directional, Volumetrics and Bounce still run.
 11. **Explicit frame budgets.** Mask drawing has 6 ms per frame; quality drops for 350 ms after a drag step; the stated preference is speed over fidelity.
 12. **No build step.** The module ships raw ES modules. `tools/release.mjs` ships the whole `scripts/` tree, so subdirectories are permitted.
-13. Done: `light/types/scaffold.js` holds what Spot and Directional both wrote: `typeScaffold` (setting keys, labels, the debug log, the on / off setting), `lightsWhere`, `createLights` with its retry without levels, and `convertType` and `revertType`. Dependency rule 2 reads a light type as a folder, so a file directly under `light/types/` is shared.
+13. **Pure files stay pure.** Unit and render tests import them directly.
 14. **Stable external surface.** `api.handlesMovingEdges`, `api.lightAppears`, `api.filterLevel`, the flag layout under `flags.penumbra`, the settings keys, and the two third-party hooks.
 15. **Wall Profile owns heights and is a required module.** `module.json` requires Wall Profile and libWrapper, with no minimum version: the three modules ship against the latest Wall Profile. Penumbra reads heights through `host/heights.js` alone, stores none, and carries no branch for an absent Wall Profile. An error inside Wall Profile's API surfaces.
 
@@ -320,7 +320,7 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 | `host/heights.js` | 99 | 8.36 |
 | `host/companion.js` | 55 | 8.41 |
 | `core/bounce/mesh.js` | 227 | 8.47 |
-| `host/lights.js` | 166 | 8.48 |
+| `host/lights.js` | 74 | 8.77 |
 | `ui/sections/gobo.js` | 125 | 8.57 |
 | `effects/bounce/rules.js` | 40 | 8.67 |
 | `effects/soft-shadows/config.js` | 180 | 8.79 |
@@ -342,11 +342,11 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 10. Done: `light/gobo/` has `config.js` (the settings as read), `textures.js` (images loaded, prepared and freed), `glsl.js` (the gobo patch and its uniform writer, from `projection.js`), `motion.js` (clocks and the per-frame move), `values.js` (a light's uniform values and frames) and `index.js` (the feature, point lights' wraps). The image maths is `core/gobo/image.js` and the frame maths `core/gobo/frame.js`, both pure. `light/projection.js` keeps the projection patch.
 11. Done: `core/soft-shadows/geometry.js` keeps the mask's maths on the CPU (texel sizing, `segmentOcclusion`, `maskVisibility`, `litShare`). `core/soft-shadows/wall-graph.js` builds the graph and finds a light in it. `core/soft-shadows/mask-glsl.js` holds the shaders and the vertex buffers they read.
 
-**Stage 3: the light types.**
+**Stage 3: the light types.** Done.
 
 12. Done: `light/types/spot/` is twelve files: `flags.js` (the flag readers, the beam's settings), `aim.js` (`computeSpot`, a dragged target's live position behind `moveLive` and `dropLive`), `shader.js` (the patch; `beamUniforms` is pure, apart from the writer), `type.js` (the definition), `reaim.js` (re-aim and sweep), `marker.js`, `placement.js`, `create.js` (create, convert, revert, names), `overlay.js`, `diagnose.js`, `log.js` and `index.js`. Each scores 8.5 or more.
-13. The scaffold Spot and Directional share.
-14. `host/lights.js`.
+13. Done: `light/types/scaffold.js` holds what Spot and Directional both wrote: `typeScaffold` (setting keys, labels, the debug log, the on / off setting), `lightsWhere`, `createLights` with its retry without levels, and `convertType` and `revertType`. Dependency rule 2 reads a light type as a folder, so a file directly under `light/types/` is shared.
+14. Done: `host/lights.js` keeps what it says of a source and a document's type. Light names are `light/names.js`, the Visualize set `light/visualize.js`, and the radius stash sits with `convertType` and `revertType` in `light/types/scaffold.js`, its one user.
 
 **Stage 4: Soft Shadows and Bounce.**
 
@@ -387,8 +387,6 @@ Each is written once and adopted at every site.
 ### Splits
 
 Each file's `index.js` keeps the feature object and the install order, so the snapshots in `test/unit/entry-cases.js` hold. A part takes `host` in `init` and installs through it when its file is split (Spot, Directional, `light/types/base.js` and the light sheet still import the services).
-
-**`host/lights.js`** holds six concerns. Light names, the Visualize set and the radius stash move to `light/`; the file keeps what it says of a source.
 
 ### Soft Shadows and Bounce
 

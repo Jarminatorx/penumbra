@@ -382,7 +382,7 @@ beforeAll(async () => {
       }
       // Visualize (per light): its hard shape, detection shape and bulb drawn on the interface.
       {
-        const shared = await pageImport("http://t/scripts/host/lights.js");
+        const shared = await pageImport("http://t/scripts/light/visualize.js");
         window.game.user ??= {}; window.game.user.isGM = true;
         src.object = { document: { id: "V1", x: 20, y: 100, flags: {} } };
         const before = canvas.interface.children.length;

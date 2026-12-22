@@ -50,7 +50,7 @@ import { circle } from "../../core/polygon.js";
 import { errorOnce, reportError } from "../../core/report.js";
 import { defineFeature, isRunning } from "../../host/feature.js";
 import { flagChanged } from "../../host/flags.js";
-import { sourceRadius, visualized, lightSources } from "../../host/lights.js";
+import { sourceRadius, lightSources } from "../../host/lights.js";
 import { patchedShader } from "../../host/shader-patch.js";
 import { onShapesFinished } from "../../light/shape-finish.js";
 import { provideMaskService } from "../../light/mask-service.js";
@@ -64,6 +64,7 @@ import { MASK_SERVICE } from "./service.js";
 import { KEY, S, setDebug, perf } from "./state.js";
 import { softVision, syncSoftVision, refitSoftVision, dropSoftVision, tokenPictureCorners, revealEyes, withVisionShapes, patchVision, clearSoftVision, reveal, visionNudge, visionInset } from "./vision.js";
 import { inLineWith, lightEdges, edgesToSegments, clearWallCaches } from "./walls.js";
+import { visualized } from "../../light/visualize.js";
 
 export { MIN_BULB, MIN_BULB_DEG } from "./config.js";
 export { spotOutlines } from "./overlays.js";
