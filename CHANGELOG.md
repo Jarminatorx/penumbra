@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **A spotlight from the standalone Spot module shows its outline while its target is selected.** A spotlight that still carries only the old module's flags lit and aimed as a spotlight, and its pool's outline showed while the lamp was selected. Selecting or dragging its target showed no outline. It now shows for either (`docs/behaviour-notes.md`, note 22).
 - `api.spot.diagnose(light)` reports Penumbra's own icon under `display.icon`. It reported `display.controlIcon` and `holdsIcon`, which read a field Foundry 14 lights lack, so both were always empty.
 - **A directional light's altitude arc always draws over its icon.** The order depended on the light's history: a new directional light drew its icon over the arc, and a light converted from a point light drew the arc over the icon. Every light now stacks the same way, from the top: Foundry's centre dot, the arc or a target's crosshair, the icon (`docs/behaviour-notes.md`, note 21).
 - **A light linked to a token follows it in a scene nobody is viewing.** Penumbra looked for a token's lights in the scene on screen alone. A token that a macro or another GM moved in a different scene left its lights behind, and a token deleted there left them linked. A linked light moved there stopped following its token until a reload, as did one dropped just before a change of scene. Each now works from the light's own scene. A linked light moved in a scene out of view keeps its link at the new offset, with no menu (`docs/behaviour-notes.md`, note 20).

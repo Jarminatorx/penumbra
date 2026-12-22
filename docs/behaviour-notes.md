@@ -8,7 +8,7 @@ A note is **Made** when the code already does it and **Proposed** when it does n
 
 Every note has a scene in the guided test **Penumbra – Judgment Calls**, which ships in Penumbra Test Scenes beside the other tests and lands in a scene folder of its own. `test/scenes/judgment-calls-check-macro.js` builds it. A new note comes with its scene in the same commit. In each check, Pass means the recommended behaviour is right; Fail, with a note, means it should be otherwise.
 
-Thirteen notes have no scene yet; each says what its scene needs.
+Fourteen notes have no scene yet; each says what its scene needs.
 
 ## 1. A flagged spotlight in a world with Spotlights off gets a lamp's gobo
 
@@ -160,3 +160,10 @@ Thirteen notes have no scene yet; each says what its scene needs.
 - **In plain terms:** A directional light shows two things on the Lighting layer: its icon, a picture of arrows, and a thin yellow arc for its altitude. With Visualize on, the arc's layer also holds the outline of the light's shape and its walls. Which of the two drew on top depended on how the light was made. The arc and those lines now always draw over the icon, and Foundry's centre dot over both.
 - **Why:** The arc and the outlines are thin lines that carry a reading; a picture over them hides the reading where they cross. A 2 px line over the picture hides almost none of it. No cost: the order is set when a light is refreshed.
 - **Scene:** owed. A directional light made with the Add tool beside a point light converted on its sheet, both with Visualize on: the lines cross each icon the same way.
+
+## 22. A spotlight with the old module's flags gets the same outline as any other
+
+- **State:** Made after 2.0.0, with the spot spec.
+- **In plain terms:** On the Lighting layer a selected spotlight shows the outline of its pool, and so does a spotlight whose target is selected or dragged. A spotlight made by the standalone Spot module, never saved by Penumbra, showed the outline for the lamp alone: selecting its target showed nothing. It now shows for the target too.
+- **Why:** Penumbra treats such a light as a spotlight everywhere else: it aims, lights and takes a spotlight's sheet. The outline tells the GM where the pool falls while the target moves, and an old light needs that as much as a new one. No cost.
+- **Scene:** owed. It needs a lamp and target that carry the old module's flags alone, which a macro can plant: select the target and the pool's outline shows.

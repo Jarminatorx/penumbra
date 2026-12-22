@@ -128,7 +128,7 @@ export function drawBulbRings() {
   });
 }
 
-const spotTargetId = doc => readFlag(doc, FLAGS.spot, { legacy: false })?.targetId;
+const spotTargetId = doc => readFlag(doc, FLAGS.spot)?.targetId;
 
 function outlineShown(layer, lamp, previewOf) {
   if (lamp.controlled || previewOf.has(lamp.document.id)) return true;

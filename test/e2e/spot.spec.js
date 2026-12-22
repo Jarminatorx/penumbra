@@ -358,3 +358,31 @@ test('dragging a target with the mouse re-aims the spotlight during the drag and
   expect(after).toEqual([Math.round(saved[0]), Math.round(saved[1])]);
   expect(saved.slice(2), 'the light stays where it is').toEqual([500, 1000]);
 });
+
+test("a spotlight that carries only the standalone module's flags shows its pool's outline while it or its target is selected", async ({ gmPage }) => {
+  const seen = await gmPage.evaluate(async () => {
+    const overlays = await import(`/modules/${e2e.id}/scripts/effects/soft-shadows/overlays.js`);
+    const [target] = await canvas.scene.createEmbeddedDocuments('AmbientLight', [
+      { x: 900, y: 1000, config: { dim: 1, bright: 0 }, flags: { 'penumbra-spot': { spot: { role: 'target' } } } }
+    ]);
+    const [doc] = await canvas.scene.createEmbeddedDocuments('AmbientLight', [
+      { x: 500, y: 1000, elevation: 4, config: { dim: 4, bright: 2 }, flags: { 'penumbra-spot': { spot: { role: 'source', targetId: target.id, cone: 44, range: 12 } } } }
+    ]);
+    canvas.lighting.activate();
+    await e2e.settle(600);
+    const outlines = () => overlays.spotOutlines(canvas.lighting).length;
+    const out = { ownFlag: e2e.flags(doc), unselected: outlines() };
+    target.object.control();
+    await e2e.frames();
+    out.targetSelected = outlines();
+    doc.object.control();
+    await e2e.frames();
+    out.lampSelected = outlines();
+    return out;
+  });
+
+  expect(seen.ownFlag, 'the lamp has the old flag alone').toBeNull();
+  expect(seen.unselected).toBe(0);
+  expect(seen.targetSelected, 'the outline shows with the target selected').toBe(1);
+  expect(seen.lampSelected).toBe(1);
+});
