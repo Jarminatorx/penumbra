@@ -300,13 +300,13 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 | `host/settings/migration.js` | 339 | 7.13 |
 | `effects/exposure.js` | 220 | 7.16 |
 | `effects/volumes/shader.js` | 476 | 7.31 |
-| `effects/volumes/build.js` | 231 | 7.17 |
-| `effects/volumes/draw.js` | 222 | 7.47 |
-| `effects/volumes/sight.js` | 122 | 8.04 |
+| `effects/volumes/build.js` | 235 | 7.17 |
+| `effects/volumes/draw.js` | 167 | 8.59 |
+| `effects/volumes/sight.js` | 121 | 8.04 |
 | `effects/volumes/lights.js` | 77 | 8.15 |
 | `effects/volumes/tokens.js` | 84 | 8.15 |
-| `effects/volumes/diagnose.js` | 114 | 8.48 |
-| `effects/volumes/order.js` | 96 | 8.83 |
+| `effects/volumes/diagnose.js` | 119 | 8.48 |
+| `effects/volumes/order.js` | 132 | 9.68 |
 | `ui/light-sheet/field-menu.js` | 194 | 7.39 |
 | `effects/bounce/emitters.js` | 155 | 7.66 |
 | `ui/sections/volumes.js` | 264 | 7.56 |
@@ -358,11 +358,10 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 
 18. Whatever is still yellow or red after the splits: `updateMask`, `diagnose` in Soft Shadows (cyclomatic complexity 62), `rebuildSimple`, `effects/soft-shadows/mask.js`, `effects/soft-shadows/vision.js`, `core/bounce/simple.js`, and `markIgnored` and `placeSections` in `ui/light-sheet/layout.js`.
 19. From the stage 2 audit:
-    - Seven files write Volumetrics' `state` bag (`effects/volumes/state.js`), and `build.js` and `draw.js` add about twenty fields to the record `entries.js` creates. Each field gets one owning file with verbs, as `sheets.js`, `tokens.js` and `sight.js` have, and `makeEntry` declares the whole record.
-    - `effects/volumes/state.js` also holds setting keys, labels, the log and `roundUp`; `S`, `L` and `Qof` get full names.
-    - `sync()` moves out of `draw.js` to sit with the three change tests `build.js` exports for it.
+    - Done: Volumetrics has no shared `state` bag. `root.js` owns the root, its age and the tick's frames; `entries.js` the entries, behind `entryOf`, `entriesById`, `addEntry`, `keepOnly` and `clearEntries`; `order.js` the token order; `sync.js` (new, with `sync` out of `draw.js`) the dirty and check flags, the quality built for and the failure notice; `build.js` the rebuild counts; `draw.js` the frame count and its statistics. `makeEntry` declares the whole record, grouped by the file that writes each part.
+    - Done: `effects/volumes/state.js` is `setup.js` and holds the feature's id, keys, labels, log and quality. `S`, `L` and `Qof` are `settingKey`, `label` and `volumeQuality`; `roundUp` is in `core/volume-geometry.js`.
     - Done: the one test that used them imports `ui/canvas/snap.js` and `ui/light-sheet/session.js` itself. `ui/light-sheet/index.js` has no `_test`, and `sessions` is private.
-    - Names: `sheetOpen` and `sheetOpened`; the two `goboTint` functions; `light/gobo/shader.js` holds a uniform writer and `core/soft-shadows/mask-meshes.js` holds vertex buffers.
+    - Done: `isSheetOpen` beside `sheetOpened`; the air's copy of a light's gobo uniforms is `copyGoboUniforms`; `light/gobo/shader.js` (was `glsl.js`) and `core/soft-shadows/mask-meshes.js` (was `mask-glsl.js`) are named for all they hold.
     - Done: `conversion.js` offers the two steps `convertType` is made of, `convertible` and `applyType`. `makeSpotlight` creates its target between them and deletes it when the light's save fails.
     - Done: `light/types/directional/` is ten files: `flags.js` (the flag readers, the rotation on this client's clock, altitude), `edges.js` (`collectSegments`), `shape.js` (the parallel lit area and its reach), `type.js` (the source's data, uniforms and soft-shadow bulb), `marker.js` (the arrow), `orbit.js` (the orbit's frames and clock), `controls.js` (Q / E and the wheel), `create.js`, `setup.js` and `index.js`. Each scores 9 or more.
     - Done: `host/` and `light/` are grouped by subject. `host/`: `lifecycle/` (features, start-up, teardown, wraps), `settings/` (values and their preview, the general settings, Quality, migration), `frame/` (the schedule, interaction, sight pace), `render/` (GPU helpers, shader patching, companions, brightness), `scene/` (canvas, lights, light events, flags), `walls/` (heights, occluders, the edge clock); `index.js` and `log.js` stay at its root. `light/`: `shape/` (polygon, hard cut, shape finish, the mask service), `animate/` (motions, follow, live changes), `marker/` (the control icon, Visualize), `look/` (projection, Brightness 0, dark targets), beside `gobo/` and `types/`; `descriptor.js` and `names.js` stay at its root.
