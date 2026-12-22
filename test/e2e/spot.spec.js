@@ -308,7 +308,8 @@ test("a spotlight's icon points at its target, and both lights hide their radius
       targetIcon: !!icon.iconOf(target.object),
       fields: [doc.object.field?.visible !== false && doc.object.field?.renderable !== false, target.object.field?.visible !== false && target.object.field?.renderable !== false],
       grab: [grab(doc.object), grab(target.object)],
-      underControls: doc.object.children.indexOf(ic) < doc.object.children.indexOf(doc.object.controls)
+      underControls: doc.object.children.indexOf(ic) < doc.object.children.indexOf(doc.object.controls),
+      diagnosed: [e2e.api.diagnose(doc.object).display, e2e.api.diagnose(target.object).display].map((display) => [display.field, display.icon])
     };
   });
 
@@ -319,6 +320,9 @@ test("a spotlight's icon points at its target, and both lights hide their radius
   expect(seen.grab[0], 'the whole cone grabs the spotlight').toEqual(['shape']);
   expect(seen.grab[1], 'a circle grabs the target').toEqual(['circle']);
   expect(seen.underControls, "core's centre dot is drawn over the icon").toBe(true);
+  expect(seen.diagnosed[0][0], 'the diagnosis reports the hidden radius circle').toMatch(/visible=false/);
+  expect(seen.diagnosed[0][1], "and the spotlight's own icon").toMatch(/visible=true, eventMode=none/);
+  expect(seen.diagnosed[1][1], 'a target has none').toBe('none');
 });
 
 test('dragging a target with the mouse re-aims the spotlight during the drag and saves on release', async ({ gmPage }) => {

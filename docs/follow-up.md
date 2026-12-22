@@ -95,8 +95,6 @@ The review's design findings are Part 4 of `docs/architecture.md`. These need yo
 
 Each was in the code before the pass and is left as it was. Each changes behaviour, so each wants a spec in Foundry with its fix.
 
-42. **A destroyed icon texture would be reused.** `iconTexture` tests `baseTexture?.destroyed`, which is undefined once the texture itself is destroyed. Nothing destroys it today. Recommendation: test `t.destroyed` first.
-43. **`light.controlIcon` is null on a Foundry 14 light.** `hideAround(light.field, light.controlIcon)` always hides the whole field, and the loop that keeps the icon never runs. Recommendation: delete the loop and hide the field.
 45. **A far light's hull key leaves out its direction.** `hullKey` in `effects/soft-shadows/mask.js` holds x, y, radius and rect. A directional light that turns while those stay equal would keep a stale hull. No test shows it. Recommendation: add the direction, with a spec that turns a directional light in place.
 46. **A spotlight's outline ignores the old flag.** `spotOutlines` reads the spot flag with `legacy: false`, while `typeInForce` accepts the standalone module's flag. A lamp carrying only the old flag counts as a spotlight and gets no outline to its target.
 47. **Presets and the gobo card, small counts.** Import reports `Imported n` counting presets that share a built-in's name and are then skipped. The card's cache of prepared images holds nine where its limit reads eight.

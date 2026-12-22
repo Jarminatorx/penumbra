@@ -1,6 +1,6 @@
 import { MODULE_ID } from "../../../core/ids.js";
 import { layerReport, patchReport } from "../../../host/render/shader-patch.js";
-import { hiddenByPeel, isInside, lightHandles, worldPos } from "../../marker/control-icon.js";
+import { hiddenByPeel, iconOf, lightHandles, worldPos } from "../../marker/control-icon.js";
 import { typeState } from "../../descriptor.js";
 import { isTypeSource, sourceClassOf } from "../base.js";
 import { isSource } from "./flags.js";
@@ -23,8 +23,8 @@ export function diagnose(light) {
     layers: {}
   };
   out.drawSwaps = patchReport().swaps.spot ?? {};
-  const shown = o => o ? `${o.constructor?.name}(children=${o.children?.length ?? 0}, visible=${o.visible}, eventMode=${o.eventMode}, holdsIcon=${isInside(o, light.controlIcon)})` : "none";
-  out.display = { field: shown(light.field), controls: shown(light.controls), controlIcon: shown(light.controlIcon) };
+  const shown = o => o ? `${o.constructor?.name}(children=${o.children?.length ?? 0}, visible=${o.visible}, eventMode=${o.eventMode})` : "none";
+  out.display = { field: shown(light.field), controls: shown(light.controls), icon: shown(iconOf(light)) };
   const kids = o => (o?.children ?? []).map(c => ({
     cls: c.constructor?.name, name: c.name ?? null, visible: c.visible, eventMode: c.eventMode,
     x: Math.round(c.x ?? 0), y: Math.round(c.y ?? 0), children: c.children?.length ?? 0

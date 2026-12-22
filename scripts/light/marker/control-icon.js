@@ -27,10 +27,13 @@ function dropMark(light) {
   marks.delete(light);
 }
 
+// A destroyed texture has no baseTexture, so it is asked first.
+const isSpent = texture => texture.destroyed || texture.baseTexture.destroyed;
+
 // Loaded once; a sprite shows it when it arrives.
 function iconTexture(iconType) {
   let t = iconTextures.get(iconType);
-  if (!t || t.baseTexture?.destroyed) {
+  if (!t || isSpent(t)) {
     t = PIXI.Texture.from(`modules/${MODULE_ID}/icons/${ICON_FILES[iconType]}`);
     iconTextures.set(iconType, t);
   }
@@ -118,7 +121,7 @@ function withOriginal(copy) {
 const isLiveCarrier = light => !light.destroyed && isCarrierType(lightType(light.document));
 
 function hideStrays(light) {
-  hideAround(light.field, light.controlIcon);
+  hideField(light);
   for (const c of light.children) if (!isKept(light, c) && !hiddenWas.has(c)) hideBit(c);
 }
 
@@ -138,26 +141,19 @@ function isCarrierType(iconType) {
   return iconType === "directional" && isRunning("directional");
 }
 
-export function isInside(ancestor, node) {
+function isInside(ancestor, node) {
   for (let n = node; n; n = n.parent) if (n === ancestor) return true;
   return false;
 }
 
-// An object that holds the control icon keeps it and loses only its other children.
-function hideAround(obj, icon) {
-  if (!obj) return;
-  if (!icon || !isInside(obj, icon)) {
-    // renderable too: core sets `visible` again in places (the preview's radius circle while dragging) and leaves `renderable` alone.
-    obj.visible = false;
-    obj.renderable = false;
-    obj.eventMode = "none";
-    return;
-  }
-  for (const child of obj.children ?? []) {
-    if (child === icon) continue;
-    if (isInside(child, icon)) hideAround(child, icon);
-    else { child.visible = false; child.renderable = false; child.eventMode = "none"; }
-  }
+// The radius circle. A drag copy has none until Foundry draws it.
+function hideField(light) {
+  const field = light.field;
+  if (!field) return;
+  // renderable too: core sets `visible` again in places (the preview's radius circle while dragging) and leaves `renderable` alone.
+  field.visible = false;
+  field.renderable = false;
+  field.eventMode = "none";
 }
 
 // Canvas coordinates.
@@ -265,7 +261,7 @@ function drawMark(light, draw, at) {
 // Hides a carrier light's radius circle and controls except the centre move handle, then draw(g, cx, cy) draws the marker; no draw removes it.
 // options.grab is a radius in world px or { radius, polygon } with a flat world-space polygon; options.at moves the marker off the light.
 export function peelLight(light, draw = null, options = {}) {
-  hideAround(light.field, light.controlIcon);
+  hideField(light);
   // With no handle at the centre the controls stay, since hiding them removes the only way to drag the light.
   const centre = centreHandle(light);
   if (centre) {

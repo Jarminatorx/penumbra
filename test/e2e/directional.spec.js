@@ -344,3 +344,22 @@ test('the altitude arc sits over the icon and under the controls: on a new direc
   expect(seen.fromTop, 'an arc and icon found above the controls go back under them').toEqual([1, 1]);
   expect(seen.fromBottom, 'an arc found under the icon goes back over it').toEqual([1, 1]);
 });
+
+test('an icon picture that was destroyed is loaded again', async ({ gmPage }) => {
+  const seen = await gmPage.evaluate(async () => {
+    const { api, icon } = e2e;
+    const doc = await api.create({ rotation: 0, altitude: 60 });
+    await e2e.frames();
+    const light = doc.object, old = icon.iconOf(light).texture;
+    old.destroy(true);
+    light.renderFlags.set({ refreshState: true });
+    light.applyRenderFlags();
+    const now = icon.iconOf(light).texture;
+    await e2e.frames(6);
+    return { same: now === old, destroyed: now.destroyed, picture: now.baseTexture?.cacheId ?? '' };
+  });
+
+  expect(seen.same).toBe(false);
+  expect(seen.destroyed).toBe(false);
+  expect(seen.picture).toMatch(/light-directional\.webp/);
+});
