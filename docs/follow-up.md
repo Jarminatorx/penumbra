@@ -1,6 +1,6 @@
-# Step 12 follow-up
+# Follow-up
 
-Open questions from restructuring steps 9 to 12, for Mark. `docs/architecture.md` holds what was done, under Progress.
+Open questions for Mark, and the figures later work is held against. `docs/architecture.md` holds the design and the plan. Items keep their numbers; the settled ones (5 to 15, 23, 24, 26, 28, 29) are removed and git holds them.
 
 ## Checks owed by eye in a live browser
 
@@ -13,31 +13,12 @@ Each check needs your leave to open the browser.
 3. Penumbra – Bounce is done: you stepped through all 20 checks on 2026-12-21 and every one passed. Penumbra – Lights and shadows, Penumbra – Volumetrics and Penumbra – Judgment Calls have had no one step through them in their token-vision form. Twelve of the 20 rebuilt scenes are unseen in that form.
 4. From step 8: zooming over the forty lamps, dragging a shadow slider on a light's sheet, dragging a spotlight, a moving gobo, the performance panel. From step 9: the Token sheet's Soft Shadows section, the Scene config rows, both Add tools, the Gobo preview card and window, and a light flagged as a spotlight in a world with Spot off.
 
-## Decisions from step 12
+## Open decisions
 
-5. **The contract has an eighth member, `api`.** The plan named seven. `handlesMovingEdges` must be at the top of the API from Foundry's init, before any part's `ready`, and six more names sit at the top beside it (`lightAppears`, `filterLevel`, `debugDrag`, `presets`, `macros`, `migrate`). A part states its names in `api`, and the runner places them at init; the six were set at ready before. Recommendation: keep it. Say so if `presets`, `macros`, `debugDrag` and `migrate` should move under their part's id (`api.lightConfig.presets`); that changes names other code may call.
-6. **Every part has a status entry and a failure notice.** `api.status().features` held the five switchable features and now holds all 26 parts. The GM's notice named a failed feature and now names any failed part. Eight small parts each had a line that logged a failure and went on; the rest had none, so a throw in one stopped every part after it. Recommendation: keep it. `test/e2e/smoke.spec.js` is the one reader of the status in this repository, and it passes.
-7. **A part's API is absent when the part failed.** `api.motion`, `api.live`, `api.follow` and `api.perf` were set whether or not the part had started. They are now set by the part's `ready`, which runs only for a running part. Say so if a caller of yours relies on the name being there.
-8. **Spot, Directional, the kind base and the light sheet import the services.** Their `init` receives the host and their install code still calls the imported `wrapPath`, `onLightEvent` and `registerKind`. Their tests are the large mock suites, which stub Foundry whole and gain nothing from a fake host until the files are split. Recommendation: move each when its file is split.
-9. **Eight test files start their parts one by one.** `light-readers-cases.js`, `spot-mock-cases.js`, `directional-mock.test.js`, `bounce-mock.test.js` and the render tests `light-config`, `sheet-markup`, `soft-pixi` and `volume-pixi` call `feature.init(host)` for the parts they need, in the list's order, by hand. A helper that read the order from `penumbra.js` was tried and dropped: these files load some parts through `?expose`, which makes a second copy of a module, and the list's own imports start the first copy. The eighth file, `sheet-markup`, came after the count of seven. Recommendation: leave them; `test/unit/entry-cases.js` holds the real order.
-10. **Bounce resets two sliders from `registerSettings`.** It adds a `Hooks.once("ready")` listener there, which runs with Bounce switched off as well. `init` runs only when the part is on, so the listener stays where it is. Recommendation: leave it.
-11. **The placement functions stay in `host/gpu.js`.** Step 11's item 4 asked whether the feature list would give `keepFirst`, `keepLast`, `keepBefore` and `keepAfter` a second kind of user. It did not: the list orders wraps, listeners and frame work, and no part places a display object through the host. Decided: they stay. `host/gpu.js` keeps two concerns.
-12. **Soft Shadows reaches Exposure through the host.** The list starts Exposure as its own part, so `effects/soft-shadows/index.js` no longer imports it and the dependency rules' `parts` list is empty. Soft Shadows' diagnosis of a light still includes Exposure's, asked through `host.diagnose("exposure")`. That call is the one place a part names another. Say so if you would sooner have the performance panel join the two diagnoses.
-
-## Decisions from step 11
-
-13. **Volumetrics binds no target back.** `renderSoft`, `tokenCut` and `renderSight` draw into textures with `renderer.render` from the frame's `update` slot and leave the last texture bound. Foundry's render binds its own target at the start of the frame, and no fault has shown. Recommendation: leave them; wrap them in `restoreTargetAfter` only if a fault appears.
-14. **The mask's two vertex shaders.** The wedge and fill shaders in `core/soft-geometry.js` share one line that maps a scene point to a mask texel. They are in one file, in two GLSL versions. Recommendation: leave them.
-15. **Rule 10.** The dependency rules gained a tenth: a render texture is made only in `host/gpu.js`. Say so if you would sooner keep the list at nine.
-
-## Decisions carried from step 9
-
-Steps 10, 11 and 12 acted on none of these.
-
-16. **Live preview.** Three routes run on the Ambient Light sheet for the same fields. Recommendation: one piece of work that moves Soft Shadows and Volumetrics onto the sheet's live session, keeps Soft Shadows' overlay for the Token sheet alone, and removes the per-frame poll after a browser check. Step 12 is done, so this can start.
+16. **Live preview.** Three routes run on the Ambient Light sheet for the same fields. Recommendation: one piece of work that moves Soft Shadows and Volumetrics onto the sheet's live session, keeps Soft Shadows' overlay for the Token sheet alone, and removes the per-frame poll after a browser check. It is item 15 of the plan.
 17. **Bounce's hidden `override` field** (in `effects/bounce/config.js`). It clears a state lights saved before 0.24.0 may hold. Has every world been saved since? If so the field and its reader can go.
 18. **The flagged kind in presets and "apply to selected lights".** Both read `lightKind`. Say so if a preset captured from a flagged spotlight in a world with Spot off should be a point light's.
-19. **`volumes.js` exports twelve look helpers for its tab.** Recommendation: when `volumes.js` is split, a `look.js` owns reading, defaulting and saving a look.
+19. **`effects/volumes/index.js` exports twelve look helpers for its tab.** The plan's split gives them to `effects/volumes/config.js`.
 20. **`effectiveKind`** in `ui/light-config.js`. Should a target keep its target sheet with Spotlights off? Then the function goes.
 
 ## Behaviour notes
@@ -45,14 +26,7 @@ Steps 10, 11 and 12 acted on none of these.
 21. Notes 3, 9, 10 and 11 have scenes in Penumbra – Judgment Calls. Note 3 still owes a door module's shut door, which needs Slow Doors in the test world. Notes 4 to 8 owe scenes; step 12 touched none of them.
 22. **Found while building note 10's scene, left alone.** With Soft Shadows on and a wide bulb (size 2), a token directly behind a one-square pillar counts as lit, though the floor there draws as shadow. Soft Shadows counts a point as lit when any part of the bulb reaches it. Is that the rule you want for a shadow that looks solid?
 
-## Measurement
-
-23. **Settled by run A, 2026-12-22: step 12 did not slow the flags phase.** It takes 11.4 to 12.1 ms before and 11.3 to 11.4 after. The higher readings at the step's close came from the load of other sessions.
-24. **Step 11 added no frame cost.** `e843c8d`, measured in the same hour as `a3d3a89` at a load of 9 to 16: rest 5.32 to 5.45, pan 6.01 to 6.07, zoom 6.93 to 6.99, flags 11.99 to 12.19. Step 11's item 15 is settled. Run B below shows the same for step 10.
-28. **Fixed in Wall Profile, 2026-12-22: selecting a token rebuilt every light twice.** On the stress scene, 12 rebuilds of six lights became none. Jar's 0.53.9 and 0.53.10 fixed the same fault in Wall Height, and selecting a token on Jar's own scene and machine went from 869 ms of work to about 120. Ours went from 65 ms on lights to none, and the longest wait for a frame from 89 ms to 18 to 33 (run E).
-29. **Fixed in Wall Profile, 2026-12-22: a token's new elevation was read too early.** Foundry slides a token to its new elevation, and Wall Profile read the eye when the slide started, so doors and the lights that follow the eye kept the old height until the next change. It now reads the eye again when the slide ends.
-
-### Quiet-machine runs, 2026-12-22
+## Baselines: the quiet-machine runs of 2026-12-22
 
 An M4 Pro in headless Chromium on its GPU, no other session working, load average 1.5 to 3.0 at each start. The runs went one at a time, each before and after in turn, twice each. Every figure is in ms and shows both runs.
 
@@ -111,15 +85,13 @@ The second baseline run is a repeat: its first try could not start Foundry and m
 
 25. **`soft-geometry.test.js`, "bulb next to wall", failed once.** It failed in one full run of the unit tests while the machine was loaded, passed alone in 10.8 s, and passed in every later full run. It may share `spot-mock-none.test.js`'s weakness to load. Watch it.
 
-26. **An end-to-end test passed by timing.** The test of the performance panel's Open tests button read the title of the checks panel left by the test before it, which was still closing. It failed on every run at this step's close and had passed until then. The clean-up now waits for the panel to go. The cause of the change in timing is unknown; it may be the same thing item 23 shows.
-
 ## Proposals
 
 27. **Three navigators (Mark's idea, 2026-12-21).** A feature test bed, a design navigator and a test scenes navigator. Left as a proposal.
 
 ## From the review before the Code Health pass, 2026-12-22
 
-`docs/architecture.md` holds what the review changed, under Progress, and the design work it leaves, as Part 5. These need your word. Each has my recommendation, and the pass goes on by it unless you say otherwise.
+The review's design findings are Part 4 of `docs/architecture.md`. These need your word. Each has my recommendation, and the pass goes on by it unless you say otherwise.
 
 30. **Lights add up and the Brightness curve ride Soft Shadows' shader patch.** `general.lightBlend`, `general.brightnessAt` and Exposure's hook are written into the mask patch, which only Soft Shadows applies. By my reading of the code, both general settings do nothing in a world with Soft Shadows switched off; I have not run it. Recommendation: a patch of their own, so the two settings work whatever Soft Shadows does. It changes shader text, so it needs a render check and a look in Foundry.
 31. **The elevation a lit test uses is a module variable.** `testInsideLight` and `revealEyes` set `lightTest.elevation` and nothing resets it, so a later `contains` on a detection shape reads the elevation of whichever test ran last. Recommendation: pass the elevation to the shape's test and drop the variable. It could change what a stale caller sees, so it wants the Judgment Calls scene.

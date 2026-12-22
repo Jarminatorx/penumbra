@@ -2,7 +2,7 @@
 
 This is for starting a fresh chat. Read it first, then `NOTES.md`, which has the full history, newest first, with a section per version.
 
-`docs/architecture.md` describes the code: its files, their coupling, the constraints, the target design and the order of the restructuring. Read it before changing anything under `scripts/`.
+`docs/architecture.md` describes the code: the constraints, the design, the decisions behind it and the plan of work. Read it before changing anything under `scripts/`.
 
 ## What it is
 
@@ -103,7 +103,7 @@ It is synced to the claude.ai Project "Penumbra" under `penumbra/main/<path>`.
 
 ## Map of the code (scripts/)
 
-`docs/architecture.md` is the map. Part 1 lists every file with its size, its Code Health and what it imports; Part 3 gives the layer each file moves into; Part 4 orders the work. `docs/code-health-baseline.md` holds the score of every file before the restructuring, and `test/unit/dependency-rules.test.js` enforces the dependency rules against the breaches recorded in `test/unit/dependency-breaches.json`.
+`docs/architecture.md` is the map. Part 1 lists the constraints, Part 2 describes the layers, the host services and the feature contract, Part 3 records the decisions, and Part 4 is the plan: the Code Health pass, with the Code Health of every file below 9. `test/unit/dependency-rules.test.js` enforces the dependency rules against the breaches recorded in `test/unit/dependency-breaches.json`, which is empty. `docs/follow-up.md` holds the open questions.
 
 The notes below record details of single features that the architecture document leaves out. 
 - `scripts/core/` holds the pure files (the geometry files, `light-keys.js`, `report.js`, `ids.js`, `span-cover.js`); `scripts/host/` holds the Foundry and PIXI services, one module per theme. Every file sits under a layer directory: `core/`, `host/`, `light/`, `effects/`, `ui/`.
