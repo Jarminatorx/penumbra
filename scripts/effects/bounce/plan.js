@@ -30,9 +30,9 @@ function sceneAreas(aw, rect, g, Clipper) {
  * it lights nothing. A lamp's lit cells are kept in `lampLit` for its Shadow Tint.
  */
 function landingOf(e, plan) {
-  const none = [0, 0, 0, 0];
+  const none = () => [0, 0, 0, 0];
   // Kept while the light and walls stay the same, so a moving lamp doesn't replan it every frame.
-  if (e.lightType === "directional") return { litC: litCells(simpleState.grid, plan.landing(e)), circle: null, own: none, fade: none };
+  if (e.lightType === "directional") return { litC: litCells(simpleState.grid, plan.landing(e)), circle: null, own: none(), fade: none() };
   const litC = lampLitCells(simpleState.grid, e.source);
   plan.lampLit.set(e.key, litC);
   if (!litC) return null;
@@ -41,8 +41,8 @@ function landingOf(e, plan) {
   if (!(r > 0)) return null;
   const circle = { x: d.x, y: d.y, r };
   // A lamp (not a spotlight: its pool isn't round it): its bright and dim zones, for the cap (0.53.4).
-  if (typeInForce(e.doc) !== "spot") return { litC, circle, own: [d.x, d.y, Number(d.bright) || 0, r], fade: none };
-  return { litC, circle, own: none, fade: [d.x, d.y, SIMPLE.spotEnd * r, SIMPLE.spotFadeFrom] };
+  if (typeInForce(e.doc) !== "spot") return { litC, circle, own: [d.x, d.y, Number(d.bright) || 0, r], fade: none() };
+  return { litC, circle, own: none(), fade: [d.x, d.y, SIMPLE.spotEnd * r, SIMPLE.spotFadeFrom] };
 }
 
 /** One bouncing light's lifts, an entry for each area it reaches. */
@@ -127,7 +127,6 @@ const liftFrom = (entries, tints) => (area, x, y) => {
   return lift > 0 ? { lift: Math.min(SIMPLE.cap, lift), tint: tint.map(v => v / lift), spread: spread / lift } : null;
 };
 
-/** The doorways with how open each is now. */
 function doorsNow(aw, walls, floorElev) {
   // Only what stands on the floor closes a doorway: Slow Doors' wall over an open doorway (its lintel,
   // raised: light passes under it) lies along the doorway too, and counted as shutting every door.
@@ -166,6 +165,8 @@ export function rebuildSimple({ instant = false, wallsBusy = false, onKept } = {
   const g = gridSize(), rect = canvas.dimensions.sceneRect, floorElev = levelBottom();
   const aw = areaWalls();
   const areas = sceneAreas(aw, rect, g, Clipper);
+  // Where light lands: the walls as they are now (a door's panels included).
+  const walls = lightWalls();
   const tm = { areas: performance.now() - t0, lit: 0, plan: 0, near: 0 };
   const plan = {
     g, areas, Clipper, tm,
@@ -174,8 +175,6 @@ export function rebuildSimple({ instant = false, wallsBusy = false, onKept } = {
     // A lamp that bounces and has a Shadow Tint has its lit ground worked out once in a plan.
     lampLit: new Map()
   };
-  // Where light lands: the walls as they are now (a door's panels included).
-  const walls = lightWalls();
   const entries = [];
   for (const e of list) {
     try { entries.push(...planLight(e, plan)); }

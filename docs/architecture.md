@@ -267,11 +267,11 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 
 | File | Lines | Code Health |
 |---|---|---|
-| `effects/soft-shadows/mask.js` | 434 | 4.83 |
-| `effects/soft-shadows/vision.js` | 329 | 5.28 |
-| `core/bounce/simple.js` | 462 | 5.35 |
+| `effects/soft-shadows/mask.js` | 484 | 6.29 |
+| `effects/soft-shadows/vision.js` | 381 | 6.32 |
+| `core/bounce/simple.js` | 483 | 6.73 |
 | `light/animate/follow.js` | 321 | 5.54 |
-| `ui/light-sheet/gobo-preview.js` | 450 | 5.68 |
+| `ui/light-sheet/gobo-preview.js` | 479 | 5.95 |
 | `core/soft-shadows/geometry.js` | 486 | 6.08 |
 | `core/gobo/image.js` | 249 | 6.76 |
 | `core/soft-shadows/wall-graph.js` | 215 | 7.02 |
@@ -281,7 +281,7 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 | `light/gobo/values.js` | 144 | 7.82 |
 | `light/gobo/motion.js` | 135 | 8.41 |
 | `light/gobo/config.js` | 80 | 8.50 |
-| `ui/light-sheet/layout.js` | 372 | 4.32 |
+| `ui/light-sheet/layout.js` | 448 | 7.12 |
 | `ui/light-sheet/session.js` | 279 | 7.29 |
 | `ui/canvas/snap.js` | 88 | 8.41 |
 | `ui/light-sheet/index.js` | 237 | 8.08 |
@@ -293,7 +293,7 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 | `effects/bounce/draw.js` | 153 | 6.53 |
 | `effects/soft-shadows/walls.js` | 328 | 6.88 |
 | `ui/light-sheet/presets.js` | 386 | 6.91 |
-| `effects/soft-shadows/diagnose.js` | 126 | 7.67 |
+| `effects/soft-shadows/diagnose.js` | 157 | 7.84 |
 | `light/marker/control-icon.js` | 392 | 6.93 |
 | `core/directional-geometry.js` | 169 | 6.99 |
 | `effects/soft-shadows/detection.js` | 283 | 7.12 |
@@ -354,9 +354,9 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 16. Done: the late detection shape and the mask handover sweep run through `later`, the bulb rings and the settings-preview rebuild through `nextFrame`. The sheet section calls `previewSheet(doc, values)`; the effect's two preview maps are private to `config.js`.
 17. Done: `schedule(gap, { instant })` carries a sheet's instant change to the plan that runs, and `rebuildSimple({ instant, wallsBusy, onKept })` calls `onKept` where a directional light keeps its last landing area, and the scheduler passes `waitForWalls`. `scheduling.js` owns the plan and imports it; `setPlanner` is gone. The `active` flags went in stage 1.
 
-**Stage 5: long functions.**
+**Stage 5: long functions.** Done.
 
-18. Whatever is still yellow or red after the splits: `updateMask`, `diagnose` in Soft Shadows (cyclomatic complexity 62), `rebuildSimple`, `effects/soft-shadows/mask.js`, `effects/soft-shadows/vision.js`, `core/bounce/simple.js`, and `markIgnored` and `placeSections` in `ui/light-sheet/layout.js`.
+18. Done: `markIgnored`, `placeSections` and five more functions of `ui/light-sheet/layout.js` (4.32 to 7.12); `updateMask`, `drawMask` and `releaseMask` (`effects/soft-shadows/mask.js`, 4.83 to 6.29); `syncSoftVision` and `revealEyes` (`vision.js`, 5.37 to 6.32); `simpleGrid`, `planByCells`, `withinMap` and the door functions (`core/bounce/simple.js`, 5.35 to 6.73); `rebuildSimple` (`effects/bounce/plan.js`, 7.88 to 9.09); `build` and `lightData` (`effects/volumes/build.js`, 7.17 to 7.99); Soft Shadows' `diagnose` (7.67 to 7.84); the gobo preview's `draw` (5.79 to 5.95). Each calls small functions named for what they do. The stage's audit found a spotlight's target left behind when a hook refuses the save; `applyType` now treats a refused save as a failure, and `test/e2e/light-types.spec.js` checks it in Foundry. Frame cost at the gate: at rest 4.79 / 4.60 ms, panning 4.74 / 4.72, zooming 5.43 / 5.54, a flag changed each frame 12.59 / 11.51, measured on a loaded machine; the last figure is owed a run on a quiet one.
 19. From the stage 2 audit:
     - Done: Volumetrics has no shared `state` bag. `root.js` owns the root, its age and the tick's frames; `entries.js` the entries, behind `entryOf`, `entriesById`, `addEntry`, `keepOnly` and `clearEntries`; `order.js` the token order; `sync.js` (new, with `sync` out of `draw.js`) the dirty and check flags, the quality built for and the failure notice; `build.js` the rebuild counts; `draw.js` the frame count and its statistics. `makeEntry` declares the whole record, grouped by the file that writes each part.
     - Done: `effects/volumes/state.js` is `setup.js` and holds the feature's id, keys, labels, log and quality. `S`, `L` and `Qof` are `settingKey`, `label` and `volumeQuality`; `roundUp` is in `core/volume-geometry.js`.

@@ -13,11 +13,11 @@ import { MAX_WALLS } from "./shader.js";
 import { unsavedCore } from "./sheets.js";
 import { log } from "./setup.js";
 
-/** A light id → a number 0–1 (so neighbouring lights don't look identical). */
 const rebuilds = new Map();
 /** How often a light's air was rebuilt (watch()). */
 export const rebuildsOf = id => rebuilds.get(id) ?? 0;
 
+/** A light id → a number 0–1 (so neighbouring lights don't look identical). */
 function seedOf(id) {
   let h = 2166136261;
   for (const ch of String(id ?? "")) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);

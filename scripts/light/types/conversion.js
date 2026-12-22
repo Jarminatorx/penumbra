@@ -39,12 +39,14 @@ export function convertible(light, keptFlag) {
 
 /** Saves a point light as a type: its flags, any other changes, its radius stashed and what it kept cleared. */
 export async function applyType(doc, { flag, keptFlag, kept, flags, changes = {} }) {
-  await doc.update({
+  const saved = await doc.update({
     ...changes,
     ...stashRadius(doc),
     [flagField(flag)]: flags,
     ...(kept ? { [flagField(keptFlag)]: null } : {})
   });
+  // Foundry resolves with nothing, without throwing, when a preUpdate hook refuses the save.
+  if (!saved) throw new Error(`light ${doc.id}: the save that changes its type was refused`);
   return doc;
 }
 
@@ -52,7 +54,7 @@ export async function applyType(doc, { flag, keptFlag, kept, flags, changes = {}
 export async function convertType(light, { flag, keptFlag, build }) {
   const found = convertible(light, keptFlag);
   if (!found) return null;
-  return applyType(found.doc, { flag, keptFlag, kept: found.kept, ...build(found.doc, found.kept) });
+  return applyType(found.doc, { flag, keptFlag, kept: found.kept, ...await build(found.doc, found.kept) });
 }
 
 /** Turns a light of a type back into a point light, keeping `keep(doc)` for a later conversion. Null when it is not of the type. */

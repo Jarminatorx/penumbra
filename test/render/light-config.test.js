@@ -52,7 +52,7 @@ beforeAll(async () => {
       class AmbientLightDocument { static schema = { getField: () => undefined }; }
       const mkDoc = (id, flags = {}) => {
         const doc = Object.assign(new AmbientLightDocument(), { id, uuid: "Scene.s.AmbientLight." + id, documentName: "AmbientLight", name: "", x: 1000, y: 1000, elevation: 10, rotation: 0, levels: ["lvA"], flags, parent: scene });
-        doc.update = async (u, o) => { doc.lastOptions = o; for (const [p, v] of Object.entries(u)) { const ks = p.split("."); let o = doc; for (const k of ks.slice(0, -1)) o = (o[k] ??= {}); o[ks.at(-1)] = v; } };
+        doc.update = async (u, o) => { doc.lastOptions = o; for (const [p, v] of Object.entries(u)) { const ks = p.split("."); let o = doc; for (const k of ks.slice(0, -1)) o = (o[k] ??= {}); o[ks.at(-1)] = v; } return doc; };
         lights.set(id, doc);
         return doc;
       };

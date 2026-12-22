@@ -232,4 +232,3 @@ export const feature = defineFeature({
   }
 });
 
-/** For tests: the render handler and settings grouper. */

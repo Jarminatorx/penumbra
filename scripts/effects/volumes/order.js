@@ -56,7 +56,6 @@ export function stageTree(stage, root) {
 }
 let due = false, found = null;
 
-/** The root is placed above the tokens again on the next frame. */
 export function orderSoon() { due = true; }
 export const orderDue = () => due;
 /** What placeAboveTokens last found (diagnose). */

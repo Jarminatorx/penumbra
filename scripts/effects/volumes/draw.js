@@ -68,7 +68,6 @@ function renderSoft(e, view, density) {
   return W * H;
 }
 
-/** Per frame: catch changes, then time, zoom, darkness, beam samples; draw the low-resolution parts. */
 let frame = 0;   // frames drawn, for the soft parts' turns
 const stats = { frames: 0, cpuMs: 0, softPx: 0, motesPx: 0 };
 
@@ -79,6 +78,7 @@ export function takeStats() {
   return taken;
 }
 
+/** Per frame: catch changes, then time, zoom, darkness, beam samples; draw the low-resolution parts. */
 export function tick() {
   const root = volumeRoot();
   if (!root) return;

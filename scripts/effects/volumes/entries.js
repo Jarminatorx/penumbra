@@ -63,14 +63,12 @@ const entries = new Map();   // light id → entry
 
 export const entryOf = id => entries.get(id);
 export const entryCount = () => entries.size;
-/** Each drawn light's id and entry. */
 export const entriesById = () => entries.entries();
 
 export function addEntry(id, e) {
   entries.set(id, e);
 }
 
-/** Destroys the entry of every light not in `ids`. */
 export function keepOnly(ids) {
   for (const [id, e] of entries) {
     if (!ids.has(id)) { destroyEntry(e); entries.delete(id); }

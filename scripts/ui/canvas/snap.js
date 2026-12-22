@@ -43,7 +43,7 @@ function fineSnap(mode) {
  * them. (Core's VERTEX snap at resolution 4 also takes token-corner modes, which a light has no size for: lights
  * landed between the lines.) Other grids: core's vertices at that resolution.
  */
-export function fineAt(grid, snap, point, mode) {
+function fineAt(grid, snap, point, mode) {
   const M = CONST.GRID_SNAPPING_MODES;
   const square = grid.isSquare ?? (grid.type === (CONST.GRID_TYPES?.SQUARE ?? 1));
   const size = Number(grid.size) || 0;

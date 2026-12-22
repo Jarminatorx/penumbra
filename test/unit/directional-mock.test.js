@@ -130,6 +130,7 @@ const scene = {
         Hooks.call("updateAmbientLight", doc, changes);
         // Like core: changing anything but flags re-initializes the light and refreshes it.
         if (Object.keys(changes).some(k => k !== "flags")) { doc.object.initializeLightSource(); Hooks.call("refreshAmbientLight", doc.object); }
+        return doc;
       };
       lights.set(doc.id, doc);
       const light = new AmbientLight(doc);

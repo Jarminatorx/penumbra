@@ -154,7 +154,7 @@ export function spotMockTests(mode = "configure") {
       const out = [];
       for (const d of docs) {
         const doc = { ...d, id: d._id, parent: scene, hidden: false };
-        doc.update = async (u, opts = {}) => { const diff = applyUpdate(doc, u); Hooks.call("updateAmbientLight", doc, diff, opts, "u1"); };
+        doc.update = async (u, opts = {}) => { const diff = applyUpdate(doc, u); Hooks.call("updateAmbientLight", doc, diff, opts, "u1"); return doc; };
         doc.updateSource = u => applyUpdate(doc, u);
         lights.set(doc.id, doc);
         const placeable = new AmbientLight(doc);

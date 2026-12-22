@@ -43,7 +43,6 @@ function targetRows(root) {
   return rows;
 }
 
-/** The rows this type of light ignores, each with its note. */
 function ignoredRows(root, sheetType) {
   if (sheetType === "spot") return namedRows(root, SOURCE_IGNORED_FIELDS, L("IgnoredBySpot"));
   if (sheetType === "directional") return namedRows(root, IGNORED_FIELDS, L("IgnoredByDirectional"));
@@ -167,7 +166,6 @@ function hideRowsATargetIgnores(content) {
   }
 }
 
-/** Switches to the Basic tab, then hides the tab bar and the other tabs. */
 function showOnlyBasicTab(app, content) {
   const basicLink = content.querySelector('nav [data-tab="basic"]');
   const basic = content.querySelector('.tab[data-tab="basic"]');
@@ -364,7 +362,6 @@ function adoptRows(fs, fresh) {
   }
 }
 
-/** The Advanced tab and its nav entry go (back to Basic if it was showing). */
 function hideAdvancedTab(app, content, adv) {
   const group = adv.dataset.group ?? "sheet";
   for (const nav of content.querySelectorAll('[data-tab="advanced"]')) if (!nav.classList.contains("tab")) nav.classList.add("pn-hidden-tab");

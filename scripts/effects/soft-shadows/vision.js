@@ -235,7 +235,6 @@ export function tokenPictureCorners(t) {
 
 let REVEAL_ON = true;
 
-/** A token's size and middle on the canvas. */
 function tokenBox(t, size) {
   const d = t.document;
   const w = t.w ?? (Number(d.width) || 1) * size, h = t.h ?? (Number(d.height) || 1) * size;
