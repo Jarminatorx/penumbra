@@ -46,19 +46,17 @@ function modeOf(own) {
   return "default";
 }
 
-// A light's bounce config, resolved: { on, mode, override, dim, strength, spread }.
+// A light's bounce config, resolved: { on, mode, dim, strength, spread }.
 export function bounceFlags(doc) {
   const own = readFlag(doc, FLAGS.bounce) ?? {};
   const out = sceneLook();
   const mode = modeOf(own);
   const k = typeInForce(doc);
   out.mode = mode;
-  // A light's own look applies whenever given; a light saved with override false ignores its own saved values.
-  out.override = !(own.override === false || own.override === "false");
   // Dim counts for the game's rules (vision, stealth): on unless switched off.
   out.dim = own.dim !== false;
   out.on = mode === "on" || (mode === "default" && typeBounces(k === "target" ? null : k));
-  if (out.override) for (const key of LOOK) if (given(own[key]) && Number.isFinite(Number(own[key]))) out[key] = Number(own[key]);
+  for (const key of LOOK) if (given(own[key]) && Number.isFinite(Number(own[key]))) out[key] = Number(own[key]);
   return out;
 }
 

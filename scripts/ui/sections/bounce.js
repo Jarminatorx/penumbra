@@ -14,13 +14,11 @@ export function buildSheetSection(doc, ui) {
   const name = k => flagField(FLAGS.bounce, k);
   const lightType = typeInForce(doc);
   const byDefault = typeBounces(lightType) ? L("ModeDefaultOn") : L("ModeDefaultOff");
-  // A value saved under an unticked Customize shows blank; the hidden override field clears that state on the next save.
-  const ownVal = k => (f.override && given(own[k]) ? own[k] : "");
+  const ownVal = k => (given(own[k]) ? own[k] : "");
   const fieldset = document.createElement("fieldset");
   fieldset.className = "pn-section pn-bounce";
   fieldset.dataset.pnKey = "pn:bounce";
   fieldset.innerHTML = `<legend><i class="fa-solid fa-sun pn-icon"></i>${L("Section")}</legend>
-    <input type="hidden" name="${name("override")}" value="true">
     <div class="pn-grid">
       ${ui.row(L("On"), L("OnHint"), ui.select(name("mode"), f.mode, [["default", byDefault], ["on", L("ModeOn")], ["off", L("ModeOff")]]))}
       ${ui.row(L("Dim"), L("DimHint"), `<input type="checkbox" name="${name("dim")}" ${f.dim ? "checked" : ""}>`, { cls: "pn-bounce-dim" })}

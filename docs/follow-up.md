@@ -15,9 +15,7 @@ Each check needs your leave to open the browser.
 
 ## Open decisions
 
-17. **Bounce's hidden `override` field** (in `effects/bounce/config.js`). It clears a state lights saved before 0.24.0 may hold. Has every world been saved since? If so the field and its reader can go.
 18. **The flagged light type in presets and "apply to selected lights".** Both read `lightType`. Say so if a preset captured from a flagged spotlight in a world with Spot off should be a point light's.
-20. **`effectiveType`** in `ui/light-sheet/type.js`. Should a target keep its target sheet with Spotlights off? Then the function goes.
 
 ## Behaviour notes
 

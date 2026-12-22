@@ -2,13 +2,13 @@ import { MODULE_ID } from "../../core/ids.js";
 import { errorOnce, reportError } from "../../core/report.js";
 import { defineFeature, isRunning } from "../../host/lifecycle/feature.js";
 import { onLightEvent } from "../../host/scene/light-events.js";
-import { lightType } from "../../host/scene/lights.js";
+import { lightType, typeInForce } from "../../host/scene/lights.js";
 import { describeTree } from "../../light/marker/control-icon.js";
 import * as follow from "../../light/animate/follow.js";
 import * as fieldMenu from "./field-menu.js";
 import { bindGoboPreview, installGoboPreview } from "./gobo-preview.js";
 import { snapLights } from "../canvas/snap.js";
-import { buildTypeSection, convertLight, effectiveType } from "./type.js";
+import { buildTypeSection, convertLight } from "./type.js";
 import * as macros from "./macros.js";
 import { kit } from "../panel.js";
 import * as presets from "./presets.js";
@@ -35,7 +35,7 @@ const makeDialogCollapsibles = (app, content) => kit.compact.makeDialogCollapsib
 function penumbraSections(app, root, doc) {
   const out = [];
   if (!game.user.isGM) return out;
-  const sheetType = effectiveType(doc);
+  const sheetType = typeInForce(doc);
   const keep = (selector, wanted, build) => {
     let el = root.querySelector(selector);
     if (el && (!wanted || el.dataset.pnLightType !== sheetType)) { el.remove(); el = null; }
@@ -75,7 +75,7 @@ function onRender(app, element) {
       removeDuplicateSections(root);
       const basic = content.querySelector('.tab[data-tab="basic"]');
       const sections = penumbraSections(app, root, doc);
-      const sheetType = effectiveType(doc);
+      const sheetType = typeInForce(doc);
 
       // A re-render of the Basic part drops Penumbra's sections; they rebuild from the document.
       removeAdvancedReset(content);

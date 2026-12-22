@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **A spotlight's target keeps its own sheet with Spotlights switched off.** Its sheet became a point light's, where a save could overwrite the target. It now shows name, place and height alone, and the spotlight finds its target unchanged when Spotlights comes back.
+- A light's Bounce Strength and Spread apply whenever they are saved. The hidden `override` field that could switch them off is gone.
 - **One live preview on the light sheet.** Soft Shadows and Volumetrics each read an open light sheet their own way, Volumetrics once a frame. Both now draw from the light itself, which the sheet already changes as each field moves. A light with no Volumetrics look of its own takes the look its tab shows when Use defaults is unticked. The Token sheet keeps its unsaved Soft Shadows preview.
 - **A token under a high lamp counts as lit.** A light raised above the floor lights a smaller pool, and Foundry measured a token's height against that pool's radius. A lamp higher than about 0.7 of its reach therefore lit the floor on screen while the rules counted every token under it as unlit. Foundry now measures against the lamp's own radius.
 - **A door that stops frees its lights' spare shadow texture.** While a door moves, each light near it keeps a second texture of its still walls. That texture stayed until the light was next rebuilt; it is now freed half a second after the last edge stops.

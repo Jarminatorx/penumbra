@@ -140,5 +140,17 @@ test.describe('with a feature switched off for the world', () => {
     expect([spot.flagged, directional.flagged], 'the flags stay for when the features come back').toEqual(['spot', 'directional']);
     expect(seen.lights.target, "a spotlight's target still emits nothing").toMatchObject({ flagged: 'target', emits: false });
     expect(seen.emitters).toMatchObject({ point: 'point', elevated: 'point', spot: 'point', directional: 'point' });
+
+    const sheet = await gmPage.evaluate(async () => {
+      const doc = canvas.scene.lights.find((l) => l.flags.penumbra?.spot?.role === 'target');
+      await doc.sheet.render({ force: true });
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      const root = doc.sheet.element, shown = (el) => el.getClientRects().length > 0;
+      const out = { fields: [...root.querySelectorAll('.form-group [name]')].filter(shown).map((f) => f.name), type: !!root.querySelector('.pn-type') };
+      await doc.sheet.close();
+      return out;
+    });
+    expect(sheet.type, 'a target cannot be made another type while Spotlights is off').toBe(false);
+    expect(sheet.fields, "a target keeps its target sheet, so nothing overwrites it before Spotlights comes back").toEqual(['name', 'levels', 'x', 'y']);
   });
 });

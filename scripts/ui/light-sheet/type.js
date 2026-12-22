@@ -10,14 +10,8 @@ import { setVisualized, visualized } from "../../light/marker/visualize.js";
 
 const { escapeAttr } = kit;
 
-// With Spotlights off a target belongs to no spotlight, so its sheet is a point light's.
-export function effectiveType(doc) {
-  const sheetType = typeInForce(doc);
-  return sheetType === "target" && !isRunning("spot") ? "point" : sheetType;
-}
-
 export async function convertLight(doc, to) {
-  const from = effectiveType(doc);
+  const from = typeInForce(doc);
   if (from === to || from === "target") return;
   if (from === "spot") await makeOrdinary(doc);
   if (from === "directional") await directional.makeOrdinary(doc);

@@ -156,9 +156,7 @@ test('the world, the scene and the light each decide whether a light bounces and
     out.sceneWeak = await lift();
     await e2e.lamp.update({ 'flags.penumbra.bounce.strength': 1 });
     out.lightStrong = await lift();
-    await e2e.lamp.update({ 'flags.penumbra.bounce.override': false });
-    out.ownIgnored = await lift();
-    await e2e.lamp.update({ 'flags.penumbra.bounce.override': true, 'flags.penumbra.bounce.strength': 0 });
+    await e2e.lamp.update({ 'flags.penumbra.bounce.strength': 0 });
     out.lightZero = await lift();
     await e2e.lamp.update({ 'flags.penumbra.bounce.-=strength': null });
     await canvas.scene.update({ 'flags.penumbra.bounce.-=strength': null });
@@ -188,7 +186,6 @@ test('the world, the scene and the light each decide whether a light bounces and
   expect(seen.worldStrong).toBeGreaterThan(seen.default);
   expect(seen.sceneWeak, "the scene's Strength stands over the world's").toBeLessThan(seen.default);
   expect(seen.lightStrong, "the light's own stands over both").toBe(seen.worldStrong);
-  expect(seen.ownIgnored, 'saved under an unticked Customize').toBe(seen.sceneWeak);
   expect(seen.lightZero).toBe(0);
   expect(seen).toMatchObject({ hidden: 0, dark: 0 });
   expect(seen.bright, 'Brightness scales the bounce, to twice at most').toBeGreaterThan(seen.default);
