@@ -167,3 +167,11 @@ Fourteen notes have no scene yet; each says what its scene needs.
 - **In plain terms:** On the Lighting layer a selected spotlight shows the outline of its pool, and so does a spotlight whose target is selected or dragged. A spotlight made by the standalone Spot module, never saved by Penumbra, showed the outline for the lamp alone: selecting its target showed nothing. It now shows for the target too.
 - **Why:** Penumbra treats such a light as a spotlight everywhere else: it aims, lights and takes a spotlight's sheet. The outline tells the GM where the pool falls while the target moves, and an old light needs that as much as a new one. No cost.
 - **Scene:** owed. It needs a lamp and target that carry the old module's flags alone, which a macro can plant: select the target and the pool's outline shows.
+
+## 23. A gobo's Tile, when none is saved, comes from the light's type
+
+- **State:** Made after 2.0.0 on Mark's ruling of 2026-12-22, with the gobo Tile spec.
+- **In plain terms:** Tile says what a gobo does past the edge of its image: Off shows one image, Repeat lays copies side by side, Mirror flips every second copy. A gobo set by a preset, a macro or an older version can hold no Tile. Such a gobo takes a real mode from its light: Off on a spotlight and its target, Repeat on a Flat lamp, an Omni lamp and a directional light. Reset to default on the Tile field gives the same mode. An Omni lamp and a directional light have no edge for one image to stop at, so Off on them acts as Repeat.
+- **What changes on the canvas:** Nothing. The lights already behaved this way; the rule was written in three places with two stored defaults, `false` and "off", that no reader used. One function now answers, and the stored defaults are gone. A gobo saved with the old `false` reads as one with no Tile, and an old `true` repeats.
+- **Why:** A spotlight is a projector with one slide; a lamp or a sun with a patterned shade throws the pattern all round. One default could not be right for both. No cost.
+- **Scene:** none needed; `test/e2e/gobo-tile.spec.js` checks each kind of light. Off stays on offer on Omni and directional lights, where it acts as Repeat, until the panel kit is reworked (follow-up item 49).

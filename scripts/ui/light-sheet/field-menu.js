@@ -8,6 +8,7 @@ import { kit } from "../panel.js";
 import { saveWorldLook, worldLook } from "../../effects/volumes/config.js";
 import { blank, fieldValue, getPath, liveFields, same } from "./form-values.js";
 import { GOBO_FIELD_DEFAULTS } from "./gobo-geometry.js";
+import { defaultTile } from "../../light/gobo/config.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.FieldMenu.${k}`);
 const F = (k, d) => game.i18n.format(`PENUMBRA.FieldMenu.${k}`, d);
@@ -74,7 +75,7 @@ const GOBO_BLANK = ["scaleX", "scaleY"];
 
 function goboDefault(key, doc) {
   if (GOBO_BLANK.includes(key)) return { value: null };
-  if (key === "tile") return { value: ["spot", "target"].includes(typeInForce(doc)) ? "off" : "repeat" };
+  if (key === "tile") return { value: defaultTile(typeInForce(doc)) };
   return key in GOBO_FIELD_DEFAULTS ? { value: GOBO_FIELD_DEFAULTS[key] } : null;
 }
 

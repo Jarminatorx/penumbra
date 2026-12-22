@@ -4,16 +4,21 @@ import { describeLight } from "../../light/descriptor.js";
 import { flagData, ownFlags, readFlag } from "../../host/scene/flags.js";
 import * as fx from "../../../node_modules/panel-kit/fx.js";
 import { omniStretch, placedFrame } from "../../core/gobo/frame.js";
-import { goboConfig } from "../../light/gobo/config.js";
+import { goboConfig, tileFor } from "../../light/gobo/config.js";
 import { directionalGoboFrame, flatFrame, zoomFrame } from "../../light/gobo/values.js";
 import { pxPerUnit } from "../../host/scene/canvas.js";
 
 const KEYS = ["image", "path", "zoom", "scale", "scaleX", "scaleY", "fit", "tile", "projection", "copies", "offsetX", "offsetY", "rotation", "blur", "gain", "strength", ...fx.FX_KEYS.filter(k => k !== "tile")];
 const GOBO_DEFAULTS = FLAGS.gobo.defaults;
-// Every gobo field's default, the kit's motion fields included.
-export const GOBO_FIELD_DEFAULTS = { ...GOBO_DEFAULTS, ...fx.FX_DEFAULTS };
+// Tile's default depends on the light's type, so tileFor gives it and neither table holds one.
+const FX_FIELD_DEFAULTS = Object.fromEntries(Object.entries(fx.FX_DEFAULTS).filter(([k]) => k !== "tile"));
+// Every other gobo field's default, the kit's motion fields included.
+export const GOBO_FIELD_DEFAULTS = { ...GOBO_DEFAULTS, ...FX_FIELD_DEFAULTS };
 
-const blankValue = (saved, k) => (k in saved ? saved[k] : GOBO_DEFAULTS[k] ?? fx.FX_DEFAULTS[k] ?? null);
+function blankValue(doc, saved, k) {
+  if (k === "tile") return tileFor(saved, typeInForce(doc));
+  return k in saved ? saved[k] : GOBO_FIELD_DEFAULTS[k] ?? null;
+}
 
 // The gobo as the sheet's fields have it: a blank field takes the saved value, else the default.
 function sheetGobo(ctl) {
@@ -22,7 +27,7 @@ function sheetGobo(ctl) {
   for (const k of KEYS) {
     if (!ctl.field(k)) continue;
     const v = ctl.value(k);
-    g[k] = v === null || v === undefined ? blankValue(saved, k) : v;
+    g[k] = v === null || v === undefined ? blankValue(ctl.doc, saved, k) : v;
   }
   return g;
 }

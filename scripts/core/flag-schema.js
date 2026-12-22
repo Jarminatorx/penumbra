@@ -70,7 +70,7 @@ export const FLAGS = deepFreeze({
   gobo: {
     key: "gobo",
     defaults: {
-      image: "none", path: "", scale: 6, zoom: 1, scaleX: null, scaleY: null, fit: "stretch", tile: false, blur: 0,
+      image: "none", path: "", scale: 6, zoom: 1, scaleX: null, scaleY: null, fit: "stretch", blur: 0,
       bulbBlur: 1, coreOffset: 0, gain: 1, strength: 1, projection: "omni", copies: 6, spin: 0, drift: 0,
       driftAngle: 0, offsetX: 0, offsetY: 0, rotation: 0
     }

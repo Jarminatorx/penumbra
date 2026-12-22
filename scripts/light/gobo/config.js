@@ -6,12 +6,18 @@ import * as fx from "../../../node_modules/panel-kit/fx.js";
 
 const GOBO_DEFAULTS = FLAGS.gobo.defaults;
 
-// Directional lights and Omni always tile; a Flat point light with no saved Tile string repeats.
+// The Tile of a gobo with none saved: a spotlight throws one slide, every other light repeats its image.
+export const defaultTile = lightType => (lightType === "spot" || lightType === "target" ? "off" : "repeat");
+
+// A directional light and an Omni lamp have no edge for an image to end at.
+const alwaysTiles = (g, lightType) => lightType === "directional" || (lightType === "point" && g?.projection !== "flat");
+
+// The one answer to a light's Tile: "off", "repeat" or "mirror".
+// Only the word "off" switches tiling off: a blank, or the `false` older versions saved, was never a choice.
 export function tileFor(g, lightType) {
-  const t = fx.tileOf(g?.tile);
-  if (lightType === "directional" || (lightType === "point" && g?.projection !== "flat")) return t === "off" ? "repeat" : t;
-  if (lightType === "point" && typeof g?.tile !== "string") return "repeat";
-  return t;
+  const saved = fx.tileOf(g?.tile);
+  const mode = saved === "off" && typeof g?.tile !== "string" ? defaultTile(lightType) : saved;
+  return mode === "off" && alwaysTiles(g, lightType) ? "repeat" : mode;
 }
 
 // A blank Scale falls back to zoom (spotlight) or scale (others); 0 is refused because the sign flips the image.
