@@ -258,6 +258,69 @@ function paint(geo, w, h, t, id, rect = geo.area, colour = [1, 1, 1], clock = nu
 const scratch = typeof document !== "undefined" ? document.createElement("canvas") : null;
 const fmt = v => (Math.round(v * 10) / 10).toString();
 
+/** How the gobo's area sits in the card: the scale, scene → card coordinates, and the scene rect the card shows. */
+function fitToCard(geo, W, H, frame) {
+  // The kit's margin round the light (ctx.frame, 1.9.0): the overscan, where the image shows faintly past the light.
+  const pad = Math.max(0, Math.min(Number(frame ?? 12) || 0, Math.min(W, H) / 2 - 1));
+  const [ax, ay, aw, ah] = geo.area;
+  const s = Math.max(1e-6, Math.min((W - 2 * pad) / aw, (H - 2 * pad) / ah));
+  const ox = W / 2 - (ax + aw / 2) * s, oy = H / 2 - (ay + ah / 2) * s;
+  // The whole canvas (light and overscan), at the canvas's own size: the kit drafts when drawing is slow.
+  return { s, X: x => ox + x * s, Y: y => oy + y * s, view: [-ox / s, -oy / s, W / s, H / s] };
+}
+
+function outlinePath(outline, { s, X, Y }) {
+  const path = new Path2D();
+  if (outline?.poly) outline.poly.forEach(([x, y], i) => (i ? path.lineTo(X(x), Y(y)) : path.moveTo(X(x), Y(y))));
+  else if (outline?.circle) { const [cx, cy, r] = outline.circle; path.arc(X(cx), Y(cy), r * s, 0, 2 * Math.PI); }
+  else if (outline?.rect) { const [x, y, w, h] = outline.rect; path.rect(X(x), Y(y), w * s, h * s); }
+  return path;
+}
+
+/** Past the light: the image faintly (where it would land with more light); in it: as it is. */
+function showPicture(g2, pic, path) {
+  if (!scratch) return;
+  scratch.width = g2.canvas.width; scratch.height = g2.canvas.height;
+  scratch.getContext("2d").putImageData(pic.data, 0, 0);
+  g2.globalAlpha = 0.22;
+  g2.drawImage(scratch, 0, 0);
+  g2.save(); g2.clip(path); g2.globalAlpha = 1; g2.drawImage(scratch, 0, 0); g2.restore();
+  g2.globalAlpha = 1;
+}
+
+function sizeText(geo) {
+  const [, , aw, ah] = geo.area;
+  const grid = gridSize();
+  const units = globalThis.canvas?.scene?.grid?.units || "";
+  const per = pxPerUnit();
+  return geo.form === "spot" ? game.i18n.format("PENUMBRA.Gobo.Preview.SizeSpot", { w: fmt(aw / per), h: fmt(ah / per), units })
+    : geo.form === "omni" ? game.i18n.format("PENUMBRA.Gobo.Preview.SizeOmni", { n: geo.cfg.copies })
+    : game.i18n.format("PENUMBRA.Gobo.Preview.SizeTile", { n: fmt(2 * Math.abs(geo.base?.a ?? 0) / grid) });
+}
+
+/** A point of the image's frame in the scene (a spotlight's slide: thrown onto the floor). */
+const frameToScene = (f, x, y) => (f?.persp ? slideToFloor(f.persp, x, y) : { x, y });
+
+/** The outline and Drift's arrow as SVG, at `px` card pixels per unit. */
+function marksSvg(geo, { s, X, Y }, px) {
+  const f = geo.frame, look = geo.cfg.fx;
+  const [, , aw, ah] = geo.area;
+  const toScene = (x, y) => frameToScene(f, x, y);
+  const P = (x, y) => `${(X(x) * px).toFixed(1)},${(Y(y) * px).toFixed(1)}`;
+  let svg = "";
+  if (geo.outline?.poly) svg += `<polygon points="${geo.outline.poly.map(([x, y]) => P(x, y)).join(" ")}" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="1.2" stroke-dasharray="4 3"/>`;
+  if (geo.outline?.circle) { const [cx, cy, r] = geo.outline.circle; svg += `<circle cx="${(X(cx) * px).toFixed(1)}" cy="${(Y(cy) * px).toFixed(1)}" r="${(r * s * px).toFixed(1)}" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="1.2" stroke-dasharray="4 3"/>`; }
+  // Drift's way, from the image's middle (along the image's axes as Rotation turns them).
+  const p0 = f ? toScene(f.cx, f.cy) : null;
+  if (look.drift && look.tile !== "off" && f && p0) {
+    const ang = Math.atan2(f.uy, f.ux) + look.driftAngle * Math.PI / 180, len = 0.25 * Math.min(aw, ah) / (f.k ?? 1);
+    const p2 = toScene(f.cx + Math.cos(ang) * len, f.cy + Math.sin(ang) * len) ?? p0;
+    svg += `<line x1="${(X(p0.x) * px).toFixed(1)}" y1="${(Y(p0.y) * px).toFixed(1)}" x2="${(X(p2.x) * px).toFixed(1)}" y2="${(Y(p2.y) * px).toFixed(1)}" stroke="rgba(255,210,120,0.9)" stroke-width="2" marker-end="url(#pn-gobo-arrow)"/>`;
+    svg = `<defs><marker id="pn-gobo-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="rgba(255,210,120,0.9)"/></marker></defs>` + svg;
+  }
+  return svg;
+}
+
 /** The draw contract (kit.preview): the canvas drawn, the subject's box and scale, the marks, the readout. */
 function draw(canvas, ctx) {
   const W = Math.max(1, Math.round(ctx.width)), H = Math.max(1, Math.round(ctx.height));
@@ -266,63 +329,23 @@ function draw(canvas, ctx) {
   g2.fillStyle = "#101114"; g2.fillRect(0, 0, W, H);
   const geo = goboGeometry(ctx.ctl);
   if (!geo) return { inner: { x: 0, y: 0, w: W, h: H }, scale: 1, note: L("NoLight") };
-  // The kit's margin round the light (ctx.frame, 1.9.0): the overscan, where the image shows faintly past the light.
-  const pad = Math.max(0, Math.min(Number(ctx.frame ?? 12) || 0, Math.min(W, H) / 2 - 1));
-  const [ax, ay, aw, ah] = geo.area;
-  const s = Math.max(1e-6, Math.min((W - 2 * pad) / aw, (H - 2 * pad) / ah));
-  const ox = W / 2 - (ax + aw / 2) * s, oy = H / 2 - (ay + ah / 2) * s;
-  const X = x => ox + x * s, Y = y => oy + y * s;
-  // The whole canvas (light and overscan), at the canvas's own size: the kit drafts when drawing is slow.
-  const view = [-ox / s, -oy / s, W / s, H / s];
+  const fit = fitToCard(geo, W, H, ctx.frame);
+  const { s, X, Y } = fit;
   // Playing: the card's own motion clocks (light/gobo/motion.js motionTimes: a new speed carries on from where the image is).
   const playing = ctx.now !== null && ctx.now !== undefined;
   const id = ctx.ctl?.doc?.id ?? null;
   const t = playing ? fx.fxTime({ id }) : 0;
-  const pic = paint(geo, W, H, t, id, view, lightColour(ctx.ctl?.doc, ctx.ctl), playing ? `card:${id}` : null);
-  if (scratch) {
-    scratch.width = W; scratch.height = H;
-    scratch.getContext("2d").putImageData(pic.data, 0, 0);
-    const path = new Path2D();
-    if (geo.outline?.poly) geo.outline.poly.forEach(([x, y], i) => (i ? path.lineTo(X(x), Y(y)) : path.moveTo(X(x), Y(y))));
-    else if (geo.outline?.circle) { const [cx, cy, r] = geo.outline.circle; path.arc(X(cx), Y(cy), r * s, 0, 2 * Math.PI); }
-    else if (geo.outline?.rect) { const [x, y, w, h] = geo.outline.rect; path.rect(X(x), Y(y), w * s, h * s); }
-    // Past the light: the image faintly (where it would land with more light); in it: as it is.
-    g2.globalAlpha = 0.22;
-    g2.drawImage(scratch, 0, 0);
-    g2.save(); g2.clip(path); g2.globalAlpha = 1; g2.drawImage(scratch, 0, 0); g2.restore();
-    g2.globalAlpha = 1;
-  }
+  const pic = paint(geo, W, H, t, id, fit.view, lightColour(ctx.ctl?.doc, ctx.ctl), playing ? `card:${id}` : null);
+  showPicture(g2, pic, outlinePath(geo.outline, fit));
   if (pic.loading) setTimeout(() => ctx.ctl?.changed?.(), 300);
   const f = geo.frame;
-  // A point of the image's frame in the scene (a spotlight's slide: thrown onto the floor).
-  const toScene = (x, y) => (f?.persp ? slideToFloor(f.persp, x, y) : { x, y });
+  const [ax, ay, aw, ah] = geo.area;
   const inner = { x: X(ax), y: Y(ay), w: aw * s, h: ah * s };
-  const grid = gridSize();
-  const units = globalThis.canvas?.scene?.grid?.units || "";
-  const per = pxPerUnit();
-  const size = geo.form === "spot" ? game.i18n.format("PENUMBRA.Gobo.Preview.SizeSpot", { w: fmt(aw / per), h: fmt(ah / per), units })
-    : geo.form === "omni" ? game.i18n.format("PENUMBRA.Gobo.Preview.SizeOmni", { n: geo.cfg.copies })
-    : game.i18n.format("PENUMBRA.Gobo.Preview.SizeTile", { n: fmt(2 * Math.abs(geo.base?.a ?? 0) / grid) });
-  const look = geo.cfg.fx;
-  const marks = ({ px = 1 } = {}) => {
-    const P = (x, y) => `${(X(x) * px).toFixed(1)},${(Y(y) * px).toFixed(1)}`;
-    let svg = "";
-    if (geo.outline?.poly) svg += `<polygon points="${geo.outline.poly.map(([x, y]) => P(x, y)).join(" ")}" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="1.2" stroke-dasharray="4 3"/>`;
-    if (geo.outline?.circle) { const [cx, cy, r] = geo.outline.circle; svg += `<circle cx="${(X(cx) * px).toFixed(1)}" cy="${(Y(cy) * px).toFixed(1)}" r="${(r * s * px).toFixed(1)}" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="1.2" stroke-dasharray="4 3"/>`; }
-    // Drift's way, from the image's middle (along the image's axes as Rotation turns them).
-    const p0 = f ? toScene(f.cx, f.cy) : null;
-    if (look.drift && look.tile !== "off" && f && p0) {
-      const ang = Math.atan2(f.uy, f.ux) + look.driftAngle * Math.PI / 180, len = 0.25 * Math.min(aw, ah) / (f.k ?? 1);
-      const p2 = toScene(f.cx + Math.cos(ang) * len, f.cy + Math.sin(ang) * len) ?? p0;
-      svg += `<line x1="${(X(p0.x) * px).toFixed(1)}" y1="${(Y(p0.y) * px).toFixed(1)}" x2="${(X(p2.x) * px).toFixed(1)}" y2="${(Y(p2.y) * px).toFixed(1)}" stroke="rgba(255,210,120,0.9)" stroke-width="2" marker-end="url(#pn-gobo-arrow)"/>`;
-      svg = `<defs><marker id="pn-gobo-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="rgba(255,210,120,0.9)"/></marker></defs>` + svg;
-    }
-    return svg;
-  };
+  const marks = ({ px = 1 } = {}) => marksSvg(geo, fit, px);
   // The turning point (kit 1.9.0 marks it): the image's own middle; Omni: the light.
-  const mid = f ? toScene(f.cx, f.cy) : null;
+  const mid = f ? frameToScene(f, f.cx, f.cy) : null;
   const axis = mid ? { x: X(mid.x), y: Y(mid.y) } : { x: X(geo.L.x), y: Y(geo.L.y) };
-  return { inner, scale: s, marks, size, axis, moving: fx.fxMoving(look), note: pic.loading ? L("Loading") : (!goboPixels(geo.cfg)?.px && goboPixels(geo.cfg) ? L("Unreadable") : "") };
+  return { inner, scale: s, marks, size: sizeText(geo), axis, moving: fx.fxMoving(geo.cfg.fx), note: pic.loading ? L("Loading") : (!goboPixels(geo.cfg)?.px && goboPixels(geo.cfg) ? L("Unreadable") : "") };
 }
 
 /* ---------- the handle: gestures → the gobo's fields ---------- */
