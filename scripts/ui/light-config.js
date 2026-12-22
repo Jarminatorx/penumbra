@@ -45,7 +45,7 @@ import { markInteracting, lookOnlyChange } from "../host/interaction.js";
 import { lightType, typeInForce, lightLabels, visualized, setVisualized } from "../host/lights.js";
 import { wrapPath } from "../host/wrap.js";
 import { FLAGS } from "../core/flag-schema.js";
-import { defineFeature } from "../host/feature.js";
+import { defineFeature, isRunning } from "../host/feature.js";
 import { flagField, flagPrefix, readFlag } from "../host/flags.js";
 import * as softShadows from "../effects/soft-shadows/index.js";
 import { buildSheetSection as buildSoftShadows, installTokenSheet } from "./sections/soft-shadows.js";
@@ -99,7 +99,7 @@ const makeDialogCollapsibles = (app, content) => kit.compact.makeDialogCollapsib
  */
 function effectiveType(doc) {
   const sheetType = typeInForce(doc);
-  return sheetType === "target" && !spot.isActive() ? "point" : sheetType;
+  return sheetType === "target" && !isRunning("spot") ? "point" : sheetType;
 }
 
 /**
@@ -543,8 +543,8 @@ function buildTypeSection(app, doc, sheetType) {
   fieldset.className = "pn-section pn-type pn-plain";
   fieldset.dataset.pnKey = "pn:type";   // no legend, so finish() doesn't make it collapsible
   const lightTypes = [["point", "fa-solid fa-lightbulb", L("TypePoint"), L("TypePointHint")]];
-  if (spot.isActive()) lightTypes.push(["spot", "penumbra-icon penumbra-icon-spot", L("TypeSpot"), L("TypeSpotHint")]);
-  if (directional.isActive()) lightTypes.push(["directional", "penumbra-icon penumbra-icon-directional", L("TypeDirectional"), L("TypeDirectionalHint")]);
+  if (isRunning("spot")) lightTypes.push(["spot", "penumbra-icon penumbra-icon-spot", L("TypeSpot"), L("TypeSpotHint")]);
+  if (isRunning("directional")) lightTypes.push(["directional", "penumbra-icon penumbra-icon-directional", L("TypeDirectional"), L("TypeDirectionalHint")]);
   const seg = lightTypes.length > 1 ? `<div class="pn-seg" role="group">${lightTypes.map(([k, icon, label, hint]) =>
     `<button type="button" data-pn-light-type="${k}" class="${k === sheetType ? "pn-active" : ""}" aria-pressed="${k === sheetType}" data-tooltip="${escapeAttr(hint)}"><i class="${icon}"></i>${label}</button>`).join("")}</div>` : "";
   // Visualize: this light's workings drawn on the canvas (this client, not saved).
@@ -552,7 +552,7 @@ function buildTypeSection(app, doc, sheetType) {
   const viz = `<button type="button" class="pn-visualize${on ? " pn-active" : ""}" aria-pressed="${on}" data-tooltip="${escapeAttr(L("VisualizeHint"))}"><i class="fa-solid fa-draw-polygon"></i>${L("Visualize")}</button>`;
   fieldset.innerHTML = `<div class="pn-type-row"><span class="pn-type-label">${L("Type")}</span>${seg}${viz}</div>`;
   // The Preset row under it (a tool for the whole light; it writes at once). The Macro row is its own section, last.
-  const available = k => k === "point" || (k === "spot" && spot.isActive()) || (k === "directional" && directional.isActive());
+  const available = k => k === "point" || (k === "spot" && isRunning("spot")) || (k === "directional" && isRunning("directional"));
   fieldset.append(presets.buildRow(doc, { convert: convertLight, available, rerender: () => { rebase(app); app.render?.(); } }));
   fieldset.querySelector(".pn-visualize").addEventListener("click", ev => {
     ev.preventDefault();
@@ -604,8 +604,8 @@ function penumbraSections(app, root, doc) {
   keep("fieldset.pn-spot", sheetType === "spot", () => buildSpot(doc, sectionUI));
   keep("fieldset.pn-directional", sheetType === "directional", () => buildDirectional(doc, sectionUI));
   keep("fieldset.pn-gobo", sheetType === "directional" || sheetType === "spot" || sheetType === "point", () => buildGobo(doc, sectionUI, sheetType));
-  keep("fieldset.pn-bounce", ["directional", "spot", "point"].includes(sheetType) && bounce.isActive(), () => buildBounce(doc, sectionUI));
-  keep("fieldset.pn-soft-shadows", softShadows.isActive() && sheetType !== "target", () => buildSoftShadows(doc, sectionUI));
+  keep("fieldset.pn-bounce", ["directional", "spot", "point"].includes(sheetType) && isRunning("bounce"), () => buildBounce(doc, sectionUI));
+  keep("fieldset.pn-soft-shadows", isRunning("softShadows") && sheetType !== "target", () => buildSoftShadows(doc, sectionUI));
   keep(".pn-macro-section", sheetType !== "target", () => buildMacroSection(doc));
   return out;
 }
@@ -1255,8 +1255,8 @@ function init() {
   snapLights();
   onLightEvent("refreshAmbientLight", "lightConfig.drag", onRefreshForDrag);
   onLightEvent("refreshAmbientLight", "lightConfig.radius", followRadius);
-  if (softShadows.isActive()) installTokenSheet();
-  if (volumes.isActive()) installVolumesTab();
+  if (isRunning("softShadows")) installTokenSheet();
+  if (isRunning("volumes")) installVolumesTab();
   Hooks.on("renderAmbientLightConfig", onRender);
   Hooks.on("closeAmbientLightConfig", onSheetClose);
   onLightEvent("updateAmbientLight", "lightConfig.saved", onLightUpdate, { everyScene: true });

@@ -33,9 +33,8 @@
  */
 
 import { FLAGS } from "../core/flag-schema.js";
-import { defineFeature } from "./feature.js";
+import { defineFeature, isRunning } from "./feature.js";
 import { flagData, flagField, readFlag } from "./flags.js";
-import { running } from "./settings.js";
 import { MODULE_ID, LEGACY_IDS } from "../core/ids.js";
 import { featureOn } from "./settings.js";
 import { reportError } from "../core/report.js";
@@ -326,7 +325,7 @@ async function ready() {
   }
   try { await migrateClient(); }
   catch (err) { reportError(`migration | client settings`, err); }
-  try { await migrateWorld({ directional: running.has("directional") }); }
+  try { await migrateWorld({ directional: isRunning("directional") }); }
   catch (err) { reportError(`migration | world`, err); }
   try { await migrateVolumes(); }
   catch (err) { reportError(`migration | volumetrics`, err); }
@@ -336,5 +335,5 @@ export const feature = defineFeature({
   id: "migration",
   registerSettings,
   ready,
-  api: { migrate: options => migrateWorld({ directional: running.has("directional"), ...options, force: true }) }
+  api: { migrate: options => migrateWorld({ directional: isRunning("directional"), ...options, force: true }) }
 });

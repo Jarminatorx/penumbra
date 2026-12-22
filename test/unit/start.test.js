@@ -1,11 +1,11 @@
 // host/start.js: the parts start in the order of the list, a part that fails is reported and the rest go on.
 import { beforeAll, describe, expect, test } from "vitest";
-import { defineFeature } from "../../scripts/host/feature.js";
+import { defineFeature, isRunning } from "../../scripts/host/feature.js";
 
 const hooks = {}, calls = [], errors = [], infos = [], shown = [];
 const mod = { version: "1.2.3" };
 const settings = { "b.enabled": true, "off.enabled": false };
-let features, readyDone, running;
+let features, readyDone;
 
 const part = (id, more = {}) => defineFeature({
   id,
@@ -21,7 +21,6 @@ beforeAll(async () => {
   globalThis.game = { modules: { get: () => mod }, settings: { get: (m, key) => settings[key] }, user: { isGM: true }, i18n: { format: (key, data) => `${key} ${data.features}` } };
   globalThis.ui = { notifications: { error: (message, options) => shown.push([message, options]) } };
   const { start } = await import("../../scripts/host/start.js");
-  ({ running } = await import("../../scripts/host/settings.js"));
   const marked = [];
   let asked = null, unlisted = null;
   features = [
@@ -77,7 +76,7 @@ describe("start", () => {
     });
   });
   test("the parts that started are the running ones", () => {
-    expect([...running]).toEqual(["a", "b", "quiet", "slow", "late"]);
+    expect(features.map(feature => feature.id).filter(isRunning)).toEqual(["a", "b", "quiet", "slow", "late"]);
   });
   test("the console line names the parts with a switch and any part that failed", () => {
     expect(infos).toEqual(["penumbra 1.2.3 | b on | off off (world setting) | breaks FAILED (boom)"]);

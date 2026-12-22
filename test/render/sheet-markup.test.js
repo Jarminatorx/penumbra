@@ -31,7 +31,6 @@ beforeAll(async () => {
       for (const [name, f] of Object.entries(features)) {
         f.feature.init(host);
         if (name === "softShadows") (await at("effects/exposure.js")).feature.init(host);
-        settings.running.add(name);
       }
       for (const part of [follow, lc, sc, await at("ui/scene-controls.js")]) part.feature.init(host);
 
@@ -196,9 +195,11 @@ beforeAll(async () => {
         };
         const read = async () => ({ projectionRow: panelNames(lights.get("S1")).includes("flags.penumbra.gobo.projection"), volumetrics: await rerendered(lights.get("S1")) });
         out.spotOn = await read();
-        settings.running.delete("spot");
+        const { defineFeature } = await at("host/feature.js");
+        let spotRuns = false;
+        defineFeature({ id: "spot", isActive: () => spotRuns });
         try { out.spotOff = await read(); }
-        finally { settings.running.add("spot"); }
+        finally { spotRuns = true; }
       }
 
       // Core's own colour and range elements: the fields that use them where Foundry has them.

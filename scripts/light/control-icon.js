@@ -18,8 +18,7 @@ import { MODULE_ID } from "../core/ids.js";
 import { pointInPolygon } from "../core/polygon.js";
 import { errorOnce } from "../core/report.js";
 import { lightType } from "../host/lights.js";
-import { running } from "../host/settings.js";
-import { defineFeature } from "../host/feature.js";
+import { defineFeature, isRunning } from "../host/feature.js";
 import { gridSize } from "../host/canvas.js";
 
 /** Opacity of our markers on the canvas (the altitude arc, a target's crosshair). */
@@ -154,8 +153,8 @@ function guardDragCopies() {
 
 /** Spotlights (and their targets) and directional lights while their feature runs: Penumbra draws their markers. */
 function isCarrierType(iconType) {
-  if (iconType === "spot" || iconType === "target") return running.has("spot");
-  return iconType === "directional" && running.has("directional");
+  if (iconType === "spot" || iconType === "target") return isRunning("spot");
+  return iconType === "directional" && isRunning("directional");
 }
 
 /** True if `node` is `ancestor` or sits somewhere inside it. */

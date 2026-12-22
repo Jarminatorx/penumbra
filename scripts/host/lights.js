@@ -1,8 +1,8 @@
 import { FLAGS } from "../core/flag-schema.js";
 import { errorOnce } from "../core/report.js";
 import { flagField, readFlag } from "./flags.js";
-import { running } from "./settings.js";
 import { gridSize } from "./canvas.js";
+import { isRunning } from "./feature.js";
 
 /** Every light source on the canvas; none before a canvas exists. */
 export function lightSources() {
@@ -31,7 +31,7 @@ export function lightType(doc) {
  */
 export function typeInForce(doc) {
   const flagged = lightType(doc);
-  if (flagged === "spot" || flagged === "directional") return running.has(flagged) ? flagged : "point";
+  if (flagged === "spot" || flagged === "directional") return isRunning(flagged) ? flagged : "point";
   return flagged;
 }
 

@@ -46,7 +46,7 @@ import { maskService } from "../../mask-service.js";
 import { goboValues, directionalGoboFrame } from "../../gobo.js";
 import { parallelLitPolygon } from "../../../core/directional-geometry.js";
 import { FLAGS } from "../../../core/flag-schema.js";
-import { defineFeature } from "../../../host/feature.js";
+import { defineFeature, isRunning } from "../../../host/feature.js";
 import { flagChanged, flagData, flagField, incomingFlag, readFlag, setIncomingFlag } from "../../../host/flags.js";
 import { MODULE_ID } from "../../../core/ids.js";
 import { fromPath, positive, toPath } from "../../../core/polygon.js";
@@ -392,13 +392,10 @@ function registerSettings() {
   });
 }
 
-let active = false;
-export const isActive = () => active;
-
 /** The feature is on for this world: install everything (called during init). */
 function init() {
   debug = debugOn();
-  Hooks.on("penumbraDebug", v => { debug = v; if (active) refreshAllMarks(); });
+  Hooks.on("penumbraDebug", v => { debug = v; if (isRunning(FEATURE)) refreshAllMarks(); });
   const P = "foundry.canvas.placeables.AmbientLight.prototype";
 
   registerLightType(DIRECTIONAL_TYPE);
@@ -410,7 +407,6 @@ function init() {
   }, "a directional light's tooltip shows its elevation, as core's");
 
   installHooks();
-  active = true;
 }
 
 /* -------------------------------------------- */
@@ -721,4 +717,4 @@ function ready() {
   };
 }
 
-export const feature = defineFeature({ id: FEATURE, toggle: S("enabled"), registerSettings, init, ready, isActive, diagnose });
+export const feature = defineFeature({ id: FEATURE, toggle: S("enabled"), registerSettings, init, ready, diagnose });

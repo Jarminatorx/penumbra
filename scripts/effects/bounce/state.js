@@ -3,8 +3,6 @@ import { makeLogger } from "../../host/log.js";
 export const FEATURE = "bounce";
 export const S = k => `${FEATURE}.${k}`;
 
-export let active = false;
-export function setActive() { active = true; }
 export let debug = false;
 export function setDebug(on) { debug = on; }
 export const { log } = makeLogger("bounce", () => debug);

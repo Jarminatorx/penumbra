@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { defineFeature } from "../../scripts/host/feature.js";
+import { defineFeature, isRunning } from "../../scripts/host/feature.js";
 
 describe("defineFeature", () => {
   test("a part with an id alone gets the rest of the contract", () => {
@@ -39,5 +39,22 @@ describe("defineFeature", () => {
     expect(() => defineFeature({ id: "typo", redy() {} })).toThrow('feature "typo" has an unknown member "redy"');
     expect(() => defineFeature({ id: "wrong", init: true })).toThrow('feature "wrong": init is no function');
     expect(() => defineFeature({ id: "wrong", toggle: true })).toThrow('feature "wrong": toggle is no setting key');
+  });
+});
+
+describe("isRunning", () => {
+  test("a part runs once its init has returned", () => {
+    const feature = defineFeature({ id: "lamp" });
+    expect(isRunning("lamp")).toBe(false);
+    feature.init({});
+    expect(isRunning("lamp")).toBe(true);
+  });
+  test("a part whose init throws does not run", () => {
+    const feature = defineFeature({ id: "broken", init() { throw new Error("boom"); } });
+    expect(() => feature.init({})).toThrow("boom");
+    expect(isRunning("broken")).toBe(false);
+  });
+  test("an id no part was defined with is an error", () => {
+    expect(() => isRunning("nobody")).toThrow('no feature named "nobody" is defined');
   });
 });

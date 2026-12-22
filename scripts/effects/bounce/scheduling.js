@@ -1,7 +1,8 @@
 import { edgesMovedAt } from "../../host/edge-clock.js";
 import { quality } from "../../host/quality.js";
 import { later } from "../../host/schedule.js";
-import { active, simpleState } from "./state.js";
+import { FEATURE, simpleState } from "./state.js";
+import { isRunning } from "../../host/feature.js";
 
 /**
  * Rebuild at most this often (ms): moving lights ask many times a second.
@@ -50,7 +51,7 @@ export function waitForWalls() {
  * at once (no wait, no glide), nothing else rebuilt. Returns false when Bounce isn't running.
  */
 export function lookChanged() {
-  if (!active) return false;
+  if (!isRunning(FEATURE)) return false;
   simpleState.instant = true;
   schedule(0);
   return true;
@@ -69,7 +70,7 @@ export function cancelPending() {
 }
 
 export function schedule(gap = throttle()) {
-  if (!active) return;
+  if (!isRunning(FEATURE)) return;
   if (state.timer) {
     // A faster request wins (a light moved while an orbit step waits).
     if (gap >= state.timerGap) return;

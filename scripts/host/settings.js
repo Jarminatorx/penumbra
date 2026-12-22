@@ -1,13 +1,6 @@
 import { MODULE_ID } from "../core/ids.js";
 import { defineFeature } from "./feature.js";
 
-/**
- * Features that started on this client (filled by host/start.js at init). For a
- * feature that must not import another but behaves differently when it runs
- * (Volumetrics draws a spotlight as a beam only while Spotlights run).
- */
-export const running = new Set();
-
 /** game.settings.get for this module. */
 export const getSetting = key => game.settings.get(MODULE_ID, key);
 

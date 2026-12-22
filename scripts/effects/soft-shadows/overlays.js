@@ -4,8 +4,9 @@ import { readFlag } from "../../host/flags.js";
 import { nextFrame } from "../../host/schedule.js";
 import { typeInForce, emits, sourceRadius, visualized, lightSources } from "../../host/lights.js";
 import { setting, lightConfig } from "./config.js";
-import { KEY, active, debug } from "./state.js";
+import { KEY, debug } from "./state.js";
 import { gridSize } from "../../host/canvas.js";
+import { isRunning } from "../../host/feature.js";
 
 /* -------------------------------------------- */
 /*  Bulb ring: a dotted circle at a point light's bulb size                     */
@@ -27,7 +28,7 @@ const DIRECTIONAL_RING_SQUARES = 10;
  */
 function bulbRadiusOf(light) {
   const doc = light?.document;
-  if (!active || !doc) return 0;
+  if (!isRunning("softShadows") || !doc) return 0;
   const lightType = typeInForce(doc);
   if (lightType === "target") return 0;
   // A light that's off may have no source: its settings are read from the document all the same.

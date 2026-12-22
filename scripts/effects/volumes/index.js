@@ -30,7 +30,7 @@ import { FLAGS } from "../../core/flag-schema.js";
 import { airColor } from "../../core/light-color.js";
 import { aimOf, borrowTypeStates, describeLight } from "../../light/descriptor.js";
 import { maskService } from "../../light/mask-service.js";
-import { defineFeature } from "../../host/feature.js";
+import { defineFeature, isRunning } from "../../host/feature.js";
 import { flagChanged, flagField, readFlag } from "../../host/flags.js";
 import { MODULE_ID } from "../../core/ids.js";
 import { pointInPolygon } from "../../core/polygon.js";
@@ -1115,7 +1115,7 @@ function registerSettings() {
     name: "PENUMBRA.Volumes.Settings.toggle.Name",
     editable: [{ key: "KeyV", modifiers: ["Shift", "Alt"] }],
     onDown: () => {
-      if (!active) return false;
+      if (!isRunning(FEATURE)) return false;
       const on = !setting("thisClient");
       game.settings.set(MODULE_ID, S("thisClient"), on);
       ui.notifications?.info(L(on ? "ToggledOn" : "ToggledOff"));
@@ -1123,9 +1123,6 @@ function registerSettings() {
     }
   });
 }
-
-let active = false;
-export const isActive = () => active;
 
 /** A saved change to the volume flags replaces any unsaved sheet values for that light. */
 function onLightChange(doc, changes) {
@@ -1161,7 +1158,6 @@ function init(host) {
     if (on) previewOff.delete(id);
     else { previewOff.add(id); overrides.delete(id); coreLive.delete(id); }
   });
-  active = true;
 }
 
 /** What one light looks like to the renderer right now (for diagnose / watch). */
@@ -1287,7 +1283,7 @@ function ready() {
   };
 }
 
-export const feature = defineFeature({ id: FEATURE, toggle: S("enabled"), registerSettings, init, ready, isActive, diagnose });
+export const feature = defineFeature({ id: FEATURE, toggle: S("enabled"), registerSettings, init, ready, diagnose });
 
 /** For tests. */
 export const _test = { state, volumeOf, viewRect, tokenCut };

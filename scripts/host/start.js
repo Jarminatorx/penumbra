@@ -1,7 +1,7 @@
 import { MODULE_ID } from "../core/ids.js";
 import { failures } from "../core/report.js";
 import { host } from "./index.js";
-import { getSetting, running } from "./settings.js";
+import { getSetting } from "./settings.js";
 
 /** `{ version, features: { id: { on, active, error } } }`; api.status() adds the failures met while running. */
 const status = { version: null, features: {} };
@@ -45,7 +45,6 @@ function init(features, services) {
       console.error(`${MODULE_ID} | ${feature.id} failed to start`, err);
     }
     entry.active = feature.isActive();
-    if (entry.active) running.add(feature.id);
   }
   console.info(report(features));
 }

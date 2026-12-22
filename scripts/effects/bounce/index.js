@@ -22,7 +22,7 @@
 import { DEFAULT_SPREAD } from "../../core/bounce-simple.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { MODULE_ID } from "../../core/ids.js";
-import { defineFeature } from "../../host/feature.js";
+import { defineFeature, isRunning } from "../../host/feature.js";
 import { flagChanged, flagPrefix, readFlag } from "../../host/flags.js";
 import { isLookOnly } from "../../host/interaction.js";
 import { flatChange } from "../../host/light-events.js";
@@ -35,7 +35,7 @@ import { colorOf, dirLitCache, lampLitCells } from "./emitters.js";
 import { rebuildSimple } from "./plan.js";
 import { installLitRule, simpleLitAt } from "./rules.js";
 import { cancelPending, cancelPlan, orbitThrottle, schedule, setPlanner, state, throttle, wallsMoving } from "./scheduling.js";
-import { FEATURE, S, active, setActive, setDebug, simpleState } from "./state.js";
+import { FEATURE, S, setDebug, simpleState } from "./state.js";
 import { errorOnce, reportError } from "../../core/report.js";
 
 export { bounceFlags, given, typeBounces, previewScene, sceneLook, worldGet } from "./config.js";
@@ -43,7 +43,6 @@ export { lookChanged } from "./scheduling.js";
 
 const isOrbiting = doc => { const o = readFlag(doc, FLAGS.directional)?.orbit; return !!o && o !== "off"; };
 
-export const isActive = () => active;
 
 /* -------------------------------------------- */
 /*  Settings                                    */
@@ -59,20 +58,20 @@ function registerSettings() {
     game.settings.register(MODULE_ID, S(k), {
       name: `PENUMBRA.Bounce.Types.${k}.Name`, hint: `PENUMBRA.Bounce.Types.${k}.Hint`,
       scope: "world", config: true, type: Boolean, default: def,
-      onChange: () => { if (active) schedule(); }
+      onChange: () => { if (isRunning(FEATURE)) schedule(); }
     });
   }
   game.settings.register(MODULE_ID, S("tokens"), {
     name: "PENUMBRA.Bounce.Tokens.Name",
     hint: "PENUMBRA.Bounce.Tokens.Hint",
     scope: "world", config: true, type: Boolean, default: false,
-    onChange: () => { if (active) schedule(); }
+    onChange: () => { if (isRunning(FEATURE)) schedule(); }
   });
   const range = (k, def, max, step) => game.settings.register(MODULE_ID, S(k), {
     name: `PENUMBRA.Bounce.Default${k[0].toUpperCase()}${k.slice(1)}.Name`,
     hint: `PENUMBRA.Bounce.Default${k[0].toUpperCase()}${k.slice(1)}.Hint`,
     scope: "world", config: true, type: Number, default: def, range: { min: 0, max, step },
-    onChange: () => { if (active) schedule(); }
+    onChange: () => { if (isRunning(FEATURE)) schedule(); }
   });
   range("strength", FLAGS.bounce.defaults.strength, 1, 0.01);
   range("spread", DEFAULT_SPREAD, 1, 0.01);
@@ -94,7 +93,7 @@ let frames = null;
 
 /** Each frame: keep the mesh in Foundry's containers and ease the lifts. */
 function tick() {
-  if (!active || !canvas?.ready) return;
+  if (!isRunning(FEATURE) || !canvas?.ready) return;
   placeSimple();
   simpleTick();
 }
@@ -167,12 +166,11 @@ function init(host) {
   });
   // Brightness at 0.5 scales every light's bounce (brightnessGain): planned again, saved or previewed.
   const brightnessKey = key => /general\.brightnessAt$/.test(String(key ?? ""));
-  host.on("updateSetting", setting => { if (active && brightnessKey(setting?.key)) schedule(0); });
-  host.on("clientSettingChanged", key => { if (active && brightnessKey(key)) schedule(0); });
+  host.on("updateSetting", setting => { if (isRunning(FEATURE) && brightnessKey(setting?.key)) schedule(0); });
+  host.on("clientSettingChanged", key => { if (isRunning(FEATURE) && brightnessKey(key)) schedule(0); });
   // Live: the settings window's unsaved values, and the world switch without a reload.
   host.on("penumbraSettingsPreview", key => { if (!key || key.startsWith(`${FEATURE}.`)) schedule(0); });
   host.liveSwitch(FEATURE, () => schedule(0));
-  setActive();
 }
 
 /** What was planned: the areas, the doors, each light's lifts and the timings. */
@@ -195,7 +193,7 @@ function ready() {
   };
 }
 
-export const feature = defineFeature({ id: FEATURE, toggle: S("enabled"), registerSettings, init, ready, isActive, diagnose });
+export const feature = defineFeature({ id: FEATURE, toggle: S("enabled"), registerSettings, init, ready, diagnose });
 
 /** For tests. */
 export const _simple = { simpleState, rebuildSimple, placeSimple, simpleTick, areaWalls, simpleLitAt, lampLitCells };

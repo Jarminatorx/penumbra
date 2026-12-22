@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { modulesWith, wallProfileStub } from "./wall-profile-stub.js";
 import { describeLight, typeState, setTypeState } from "../../scripts/light/descriptor.js";
-import { running } from "../../scripts/host/settings.js";
+import { standInFeatures } from "./running.js";
 import { maskService, provideMaskService } from "../../scripts/light/mask-service.js";
 import { feature as shapeFinish } from "../../scripts/light/shape-finish.js";
 import { feature as darkTargets } from "../../scripts/light/dark-targets.js";
@@ -232,7 +232,7 @@ export function lightReaderTests(mode = "on") {
   };
   const targetDoc = light("target", 1400, 2000, 0, { spot: { role: "target" }, bounce: undefined });
 
-  let soft, bounce, volumes, exposure, shared, softX, bounceX, volumesX, exposureX;
+  let soft, bounce, volumes, exposure, shared, softX, bounceX, volumesX, exposureX, running;
   const lights = {}, sources = {};
   const consoleError = console.error;
 
@@ -260,6 +260,7 @@ export function lightReaderTests(mode = "on") {
     // ?expose, which makes a second copy of a module that penumbra.js's own imports would not reach.
     const first = [shapeFinish, darkTargets, ...(SOFT ? [soft.feature, exposure.feature] : []), spot.feature, directional.feature];
     for (const feature of first) feature.init(host);
+    running = await standInFeatures(["spot", "directional"]);
     running.add("spot"); running.add("directional");
     for (const part of [elevated, gobo]) part.feature.init(host);
 

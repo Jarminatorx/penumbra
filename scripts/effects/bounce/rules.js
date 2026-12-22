@@ -1,7 +1,8 @@
 import { SEE_GAIN } from "../../core/bounce-mesh.js";
 import { MODULE_ID } from "../../core/ids.js";
 import { errorOnce } from "../../core/report.js";
-import { active, simpleState } from "./state.js";
+import { FEATURE, simpleState } from "./state.js";
+import { isRunning } from "../../host/feature.js";
 
 /**
  * Is this point lit by the bounce, for the game's rules (0.51.10)? Tokens standing in lifted shade are seen
@@ -33,7 +34,7 @@ export function installLitRule(host) {
   // Tokens in lifted shade count as lit: Foundry asks this for each token it may show.
   host.wrap("foundry.canvas.groups.EffectsCanvasGroup.prototype.testInsideLight", function (wrapped, point, ...rest) {
     const lit = wrapped(point, ...rest);
-    if (lit || !active || !point) return lit;
+    if (lit || !isRunning(FEATURE) || !point) return lit;
     try { return simpleLitAt(point.x, point.y); }
     catch (err) { errorOnce("bounce.simpleLitAt", "Bounce couldn't say whether a token stands in its light; Foundry's answer stands", err); return lit; }
   }, "tokens in bounce light aren't revealed");

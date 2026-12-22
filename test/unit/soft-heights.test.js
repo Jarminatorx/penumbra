@@ -45,7 +45,7 @@ const soft = await import("../../scripts/effects/soft-shadows/index.js");
 const { spanCover } = await import("../../scripts/core/span-cover.js");
 const heights = await import("../../scripts/host/heights.js");
 const { heightBlockers, cutPolygon } = await import("../../scripts/light/hard-cut.js");
-const { running } = await import("../../scripts/host/settings.js");
+const { standInFeatures } = await import("./running.js");
 const { lightEdges, edgesToSegments } = soft._test;
 const { isOpenDoor } = await import("../../scripts/host/occluders.js");
 const wallBounds = (edge, floor, level) => heights.edgeBounds(edge, level);
@@ -248,8 +248,8 @@ describe("lightConfig", () => {
     expect(zero.size).toBeGreaterThan(0);
     expect(zero.size, `${zero.size} vs ${small.size}`).toBeLessThan(small.size);
   });
-  test("a directional light's angular size 0: the smallest disc", () => {
-    running.add("directional");
+  test("a directional light's angular size 0: the smallest disc", async () => {
+    (await standInFeatures(["directional"])).add("directional");
     const dir0 = lightConfig(src({ directional: { altitude: 45 }, shadows: { size: 0 } }));
     expect(dir0.on).toBeTruthy();
     expect(dir0.size).toBe(soft.MIN_BULB_DEG);

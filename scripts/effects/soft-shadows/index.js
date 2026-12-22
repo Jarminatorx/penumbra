@@ -48,7 +48,7 @@ import { MODULE_ID } from "../../core/ids.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { circle } from "../../core/polygon.js";
 import { errorOnce, reportError } from "../../core/report.js";
-import { defineFeature } from "../../host/feature.js";
+import { defineFeature, isRunning } from "../../host/feature.js";
 import { flagChanged } from "../../host/flags.js";
 import { sourceRadius, visualized, lightSources } from "../../host/lights.js";
 import { patchedShader } from "../../host/shader-patch.js";
@@ -61,7 +61,7 @@ import { cancelViewRefit, scheduleViewRefit, fail, updateMask, installMaskDraws,
 import { applyMaskUniforms, applyBrightness, syncCompanions, ensureMaskShader } from "./mask-shader.js";
 import { drawBulbRings, clearRings, patchFieldOutline, clearViz, scheduleViz, clearDebugSprites, drawDebugSprite, dropDebugSprite } from "./overlays.js";
 import { MASK_SERVICE } from "./service.js";
-import { KEY, S, active, setActive, setDebug, perf } from "./state.js";
+import { KEY, S, setDebug, perf } from "./state.js";
 import { softVision, syncSoftVision, refitSoftVision, dropSoftVision, tokenPictureCorners, revealEyes, withVisionShapes, patchVision, clearSoftVision, reveal, visionNudge, visionInset } from "./vision.js";
 import { inLineWith, lightEdges, edgesToSegments, clearWallCaches } from "./walls.js";
 
@@ -110,7 +110,7 @@ function registerSettings() {
     name: "PENUMBRA.SoftShadows.Toggle",
     editable: [{ key: "KeyS", modifiers: ["Shift", "Alt"] }],
     onDown: () => {
-      if (!active) return false;
+      if (!isRunning("softShadows")) return false;
       const on = !game.settings.get(MODULE_ID, S("thisClient"));
       game.settings.set(MODULE_ID, S("thisClient"), on);
       ui.notifications?.info(game.i18n.localize(`PENUMBRA.SoftShadows.Toggled${on ? "On" : "Off"}`));
@@ -153,10 +153,8 @@ function init(host) {
   installHooks(host);
   onShapesFinished(finishShapes);
   provideMaskService(MASK_SERVICE);
-  setActive();
 }
 
-export const isActive = () => active;
 export { perfReading };
 
 function installHooks(host) {
@@ -338,4 +336,4 @@ function ready() {
 
 const diagnoseLight = source => diagnose(source, () => services.diagnose("exposure"));
 
-export const feature = defineFeature({ id: "softShadows", toggle: S("enabled"), registerSettings, init, ready, isActive, diagnose: diagnoseLight });
+export const feature = defineFeature({ id: "softShadows", toggle: S("enabled"), registerSettings, init, ready, diagnose: diagnoseLight });

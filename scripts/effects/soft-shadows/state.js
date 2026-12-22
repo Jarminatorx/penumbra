@@ -11,8 +11,6 @@ export function setDebug(on) { debug = on; }
 export const { log } = makeLogger("soft-shadows", () => debug);
 
 /** Whether init() ran (the feature is on): the light sheet only shows the section then. */
-export let active = false;
-export function setActive() { active = true; }
 
 /*
  * Timing (diagnose().perf, api.perf()): per light, how long its mask update

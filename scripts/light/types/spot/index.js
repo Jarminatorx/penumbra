@@ -454,9 +454,6 @@ function registerSettings() {
   });
 }
 
-let active = false;
-export const isActive = () => active;
-
 /**
  * The light's radius only has to cover the pool, but a new radius rebuilds
  * the light's geometry, so while a target is dragged it changed every frame.
@@ -484,7 +481,6 @@ function init() {
   registerLightType(SPOT_TYPE);
 
   installHooks();
-  active = true;
 }
 
 /* -------------------------------------------- */
@@ -1111,4 +1107,4 @@ function ready() {
   };
 }
 
-export const feature = defineFeature({ id: FEATURE, toggle: S("enabled"), registerSettings, init, ready, isActive, diagnose });
+export const feature = defineFeature({ id: FEATURE, toggle: S("enabled"), registerSettings, init, ready, diagnose });

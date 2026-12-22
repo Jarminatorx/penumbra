@@ -15,7 +15,6 @@ beforeAll(async () => {
     logs = opened.logs;
     r = await page.evaluate(async (SHEET) => {
       const soft = await pageImport("http://t/scripts/effects/soft-shadows/index.js");
-      for (const id of ["spot", "directional"]) (await pageImport("http://t/scripts/host/settings.js")).running.add(id);
       const spot = await pageImport("http://t/scripts/light/types/spot/index.js");
       const dir = await pageImport("http://t/scripts/light/types/directional/index.js");
       const lc = await pageImport("http://t/scripts/ui/light-config.js");

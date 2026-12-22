@@ -1,4 +1,4 @@
-import { defineFeature } from "../host/feature.js";
+import { defineFeature, isRunning } from "../host/feature.js";
 import * as spot from "../light/types/spot/index.js";
 import * as directional from "../light/types/directional/index.js";
 import { reportError } from "../core/report.js";
@@ -33,8 +33,8 @@ function addDirectionalTool(controls) {
 
 // The Lighting controls gain an Add tool for each type whose feature runs.
 function init(host) {
-  if (spot.isActive()) host.on("getSceneControlButtons", addSpotTool);
-  if (directional.isActive()) host.on("getSceneControlButtons", addDirectionalTool);
+  if (isRunning("spot")) host.on("getSceneControlButtons", addSpotTool);
+  if (isRunning("directional")) host.on("getSceneControlButtons", addDirectionalTool);
 }
 
 export const feature = defineFeature({ id: "sceneControls", init });

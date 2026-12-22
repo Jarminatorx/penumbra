@@ -118,9 +118,10 @@ beforeAll(async () => {
     result = await page.evaluate(async () => {
       const geo = await pageImport("http://t/scripts/core/soft-geometry.js");
       const soft = await pageImport("http://t/scripts/effects/soft-shadows/index.js");
-      for (const id of ["spot", "directional"]) (await pageImport("http://t/scripts/host/settings.js")).running.add(id);
       const { settleEdges } = await pageImport("http://t/scripts/host/edge-clock.js");
       const lc = await pageImport("http://t/scripts/ui/light-config.js");
+      const { defineFeature } = await pageImport("http://t/scripts/host/feature.js");
+      for (const id of ["spot", "directional"]) defineFeature({ id, isActive: () => true });
       const { host } = await pageImport("http://t/scripts/host/index.js");
       soft.feature.registerSettings();
       (await pageImport("http://t/scripts/ui/light-settings.js")).feature.registerSettings();

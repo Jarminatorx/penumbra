@@ -9,7 +9,7 @@
  * of the form), and only for features that run.
  */
 
-import { defineFeature } from "../host/feature.js";
+import { defineFeature, isRunning } from "../host/feature.js";
 import { kit, sectionUI } from "./light-config.js";
 import * as bounce from "../effects/bounce/index.js";
 import { buildSceneSection as buildBounceRows, sceneSectionValues as bounceValues } from "./sections/bounce.js";
@@ -30,8 +30,8 @@ function placeIn(root) {
 
 function build(scene) {
   const parts = [];
-  if (bounce.isActive()) parts.push([`<i class="fa-solid fa-sun pn-icon"></i>${T("PENUMBRA.Bounce.SceneLegend")}`, buildBounceRows(scene, sectionUI)]);
-  if (volumes.isActive()) parts.push([`<i class="fa-solid fa-smog pn-icon"></i>${T("PENUMBRA.SceneConfig.Volumes")}`, buildVolumesRow(scene, sectionUI)]);
+  if (isRunning("bounce")) parts.push([`<i class="fa-solid fa-sun pn-icon"></i>${T("PENUMBRA.Bounce.SceneLegend")}`, buildBounceRows(scene, sectionUI)]);
+  if (isRunning("volumes")) parts.push([`<i class="fa-solid fa-smog pn-icon"></i>${T("PENUMBRA.SceneConfig.Volumes")}`, buildVolumesRow(scene, sectionUI)]);
   if (!parts.length) return null;
   const fieldset = document.createElement("fieldset");
   fieldset.className = "pn-section pn-scene";

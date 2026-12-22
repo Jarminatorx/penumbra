@@ -2,6 +2,7 @@
 // direction, parallel shape, the Soft Shadows protocol (hook, spec), the arrow, orbit (real time, world time,
 // re-anchoring), create / convert. The mock cannot prove Foundry behaves the same; it catches our bugs.
 import { createRequire } from "node:module";
+import { standInFeatures } from "./running.js";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { wallProfileStub } from "./wall-profile-stub.js";
 import { iconOf, markOf } from "../../scripts/light/control-icon.js";
@@ -320,8 +321,8 @@ describe("icon (0.38)", () => {
     await doc.update({ rotation: 90 });
     // 0.41: 0.39's unrendered-until-tidied copy stayed invisible in Foundry. The radius circle is hidden even before
     // the controls are laid out; a part hidden before it could be told apart comes back.
-    const shared = await import("../../scripts/host/settings.js"), carrier = await import("../../scripts/light/control-icon.js");
-    shared.running.add("directional");
+    const carrier = await import("../../scripts/light/control-icon.js");
+    (await standInFeatures(["directional"])).add("directional");
     carrier.feature.init(host);
     const copy = light.clone();
     const shownAtFirst = copy.renderable !== false;

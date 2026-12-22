@@ -3,7 +3,7 @@
 import { createRequire } from "node:module";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { recordLightType, setTypeState } from "../../scripts/light/descriptor.js";
-import { running } from "../../scripts/host/settings.js";
+import { standInFeatures } from "./running.js";
 import { L, sceneWalls, raySweep } from "../bounce-scene.mjs";
 import { DEFAULT_SPREAD } from "../../scripts/core/bounce-simple.js";
 import { lightBlend } from "../../scripts/host/brightness.js";
@@ -110,7 +110,7 @@ globalThis.canvas = {
 let bounce, parts, api, enabledAtRegister;
 
 beforeAll(async () => {
-  running.add("spot"); running.add("directional");
+  for (const id of ["spot", "directional"]) (await standInFeatures([id])).add(id);
   bounce = await import("../../scripts/effects/bounce/index.js");
   parts = { ...await import("../../scripts/effects/bounce/scheduling.js"), ...await import("../../scripts/effects/bounce/emitters.js") };
   bounce.feature.registerSettings();

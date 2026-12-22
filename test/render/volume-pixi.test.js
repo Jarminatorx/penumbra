@@ -115,12 +115,13 @@ const run = page => page.evaluate(async () => {
   V.feature.init(host);
   const tab = await pageImport("http://test/scripts/ui/sections/volumes.js");
   tab.installVolumesTab();
-  shared.running.add("spot"); shared.running.add("directional"); shared.running.add("volumes");
+  const running = new Set(["spot", "directional"]);
+  for (const id of ["spot", "directional"]) (await pageImport("http://test/scripts/host/feature.js")).defineFeature({ id, isActive: () => running.has(id) });
   const api = V.feature.ready();
   r.settingKeys = Object.keys(registered);
   r.enabledSetting = { scope: registered["volumes.enabled"].scope, requiresReload: registered["volumes.enabled"].requiresReload };
   r.keybinding = !!keybindings.volumesToggle;
-  r.api = { refresh: typeof api.refresh, getVolume: typeof api.getVolume, active: V.isActive() };
+  r.api = { refresh: typeof api.refresh, getVolume: typeof api.getVolume, active: V.feature.isActive() };
   // 0.50.12: the air's colour as Foundry treats a light's colour: black or none untinted; Color Intensity tints, never dims.
   {
     const blue = [0, 0.48, 1];
@@ -306,11 +307,11 @@ const run = page => page.evaluate(async () => {
   }
 
   // Spotlights and Directional not running: those lights are drawn as point lights.
-  shared.running.delete("spot"); shared.running.delete("directional");
+  running.clear();
   api.refresh();
   const lightTypes = api.diagnose().lights.filter(l => l.drawn).map(l => l.lightType);
   r.lightTypes = lightTypes;
-  shared.running.add("spot"); shared.running.add("directional");
+  running.add("spot").add("directional");
   api.refresh();
 
   const uniformsOf = h => h.children[1].children.find(c => c.shader).shader.uniforms;

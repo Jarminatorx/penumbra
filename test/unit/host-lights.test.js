@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { emits, isGlobalLight, lightSources, typeInForce, sourceRadius } from "../../scripts/host/lights.js";
 import { gridSize } from "../../scripts/host/canvas.js";
-import { running } from "../../scripts/host/settings.js";
+import { standInFeatures } from "./running.js";
+
+const running = await standInFeatures(["spot", "directional"]);
 
 describe("isGlobalLight: by the type Foundry declares on the class", () => {
   class GlobalLightSource { static sourceType = "GlobalLight"; }
