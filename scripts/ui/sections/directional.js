@@ -4,7 +4,7 @@ import { dirFlags } from "../../light/types/directional/index.js";
 
 const L = key => game.i18n.localize(`PENUMBRA.Directional.${key}`);
 
-/** Core Ambient Light fields a directional light ignores (light-config.js hides their rows). */
+/** Core Ambient Light fields a directional light ignores (sheet-layout.js hides their rows). */
 export const IGNORED_FIELDS = ["config.bright", "config.dim", "config.angle", "config.attenuation", "elevation"];
 
 /**
@@ -12,7 +12,7 @@ export const IGNORED_FIELDS = ["config.bright", "config.dim", "config.angle", "c
  * compact Penumbra style (see light-config.js): altitude and orbit. Fields are
  * named after the flags, so the sheet saves and previews them like its own;
  * the clock anchors are hidden fields so a save keeps them (preUpdate re-anchors).
- * @param {object} ui  helpers from light-config.js ({ row, select, number, range })
+ * @param {object} ui  the panel kit's builders ({ row, select, number, range })
  */
 export function buildSheetSection(doc, ui) {
   const f = dirFlags(doc) ?? FLAGS.directional.defaults;

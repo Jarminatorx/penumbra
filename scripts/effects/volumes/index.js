@@ -85,7 +85,7 @@ function init(host) {
     const id = (app.document ?? app.object)?.id;
     if (id) sheetClosed(id);
   });
-  // The light sheet's Preview switch (light-config.js).
+  // The light sheet's Preview switch (ui/sheet-session.js).
   host.on("penumbraSheetPreview", (doc, on) => { if (doc?.id) setSheetPreview(doc.id, on); });
 }
 

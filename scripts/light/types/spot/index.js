@@ -18,7 +18,7 @@
  * - The source emits the spotlight (its colour, intensity, luminosity and
  *   animation come from its own light config). The target emits nothing.
  * - Several sources may point at one target.
- * - Q / E (light-config.js) raise and lower selected lights, spotlight parts included.
+ * - Q / E (ui/light-nudge.js) raise and lower selected lights, spotlight parts included.
  * - Any Ambient Light can be made a spotlight from its sheet (a target is
  *   created for it), and turned back into an ordinary light.
  *

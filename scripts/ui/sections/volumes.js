@@ -216,7 +216,7 @@ function wireTab(section, doc) {
  * A Volumetrics tab next to Light Animation (core's tab system: the nav entry
  * and the section carry data-group / data-tab, so core's changeTab switches
  * to and from it). Its fields are in the form, so Update saves them (and
- * light-config.js saves them live). The section isn't one of the sheet's
+ * sheet-session.js saves them live). The section isn't one of the sheet's
  * parts, so partial re-renders keep it; the nav entry is re-added when the
  * nav is re-rendered. GMs only (it writes the light's flags).
  */

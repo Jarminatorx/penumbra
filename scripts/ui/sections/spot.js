@@ -4,7 +4,7 @@ import { beamConfig, isDim } from "../../light/types/spot/index.js";
 
 const L = key => game.i18n.localize(`PENUMBRA.Spot.${key}`);
 
-/** Core Ambient Light fields a spotlight source ignores (light-config.js hides their rows). */
+/** Core Ambient Light fields a spotlight source ignores (sheet-layout.js hides their rows). */
 export const SOURCE_IGNORED_FIELDS = ["config.bright", "config.dim", "config.angle", "config.attenuation", "rotation"];
 
 /**
@@ -13,7 +13,7 @@ export const SOURCE_IGNORED_FIELDS = ["config.bright", "config.dim", "config.ang
  * beam fields, named after the flags so the sheet saves and previews them
  * like its own fields. (Converting a light, and the note on targets, are in
  * the panel's Light type section.)
- * @param {object} ui  helpers from light-config.js ({ row, select, number, range })
+ * @param {object} ui  the panel kit's builders ({ row, select, number, range })
  */
 export function buildSheetSection(doc, ui) {
   const fieldset = document.createElement("fieldset");

@@ -130,7 +130,7 @@ export function lightConfig(source, { still = false } = {}) {
   return cfg;
 }
 
-/** Sheets whose Preview switch is off (light-config.js): no live preview from them. */
+/** Sheets whose Preview switch is off (ui/sheet-session.js): no live preview from them. */
 export const previewOff = new Set();
 
 /** The light sheet's Preview switch: off drops this sheet's live preview (the saved values show). */
