@@ -42,408 +42,43 @@
  * Architecture (shared Penumbra conventions)
  * - One flags object per feature (flags.penumbra.spot), written only on
  *   explicit user action (sheet, Q/E, drag, create).
- * - Pure geometry lives in spot-geometry.js (Node-tested).
+ * - Pure geometry lives in core/spot-geometry.js (Node-tested).
+ * - flags.js reads the flags; aim.js works out the pool; shader.js is the beam's patch; type.js the light type;
+ *   reaim.js keeps sources on their targets; marker.js, placement.js, create.js, overlay.js and diagnose.js as named.
  * - Elevations are absolute, in scene units.
  *
  * Targets Foundry v14 only.
  */
 
-import { spotGeometry, clipConvex } from "../../../core/spot-geometry.js";
+
 import { FLAGS } from "../../../core/flag-schema.js";
-import { defineFeature } from "../../../host/feature.js";
-import { flagChanged, flagData, flagField, ownFlags, readFlag } from "../../../host/flags.js";
 import { MODULE_ID } from "../../../core/ids.js";
-import { errorOnce, reportError } from "../../../core/report.js";
-import { pxPerUnit, gridSize } from "../../../host/canvas.js";
-import { lightType, sourceRadius, pairedNumber, renamedFor, visualized, stashRadius, restoreRadius } from "../../../host/lights.js";
-import { makeLogger } from "../../../host/log.js";
-import { quality } from "../../../host/quality.js";
-import { debugOn } from "../../../host/settings.js";
-import { within, worldPos, lightHandles, peelLight, unpeelLight, placeIcon, removeIcon, hiddenByPeel } from "../../control-icon.js";
-import { poolFrame, projMap } from "../../../core/frame-map.js";
-import { isAnimated, applyProjection } from "../../projection.js";
-import { slideFrame } from "../../../core/gobo/frame.js";
-import { setGoboUniforms } from "../../gobo/glsl.js";
-import { goboValues, zoomFrame } from "../../gobo/values.js";
-import { lampOffset, aimFor, hasMotion } from "../../motion.js";
-import { followOf } from "../../follow.js";
-import { registerPatch, patchReport, layerReport, layerShaders } from "../../../host/shader-patch.js";
-import { onLightEvent, rebuildLight, rebuildLights } from "../../../host/light-events.js";
+import { reportError } from "../../../core/report.js";
+import { defineFeature } from "../../../host/feature.js";
+import { flagChanged, flagField } from "../../../host/flags.js";
+import { onLightEvent, rebuildLight } from "../../../host/light-events.js";
 import { onTearDown } from "../../../host/lifetime.js";
-import { everyFrame, nextFrame } from "../../../host/schedule.js";
-import { registerLightType, sourceClassOf, isTypeSource } from "../base.js";
-import { replaceShapePoints } from "../../polygon.js";
-import { typeState, descriptorOf } from "../../descriptor.js";
+import { lightType } from "../../../host/lights.js";
+import { debugOn } from "../../../host/settings.js";
+import { unpeelLight } from "../../control-icon.js";
+import { typeState } from "../../descriptor.js";
+import { registerLightType } from "../base.js";
+import { clearLive, dropLive, moveLive } from "./aim.js";
+import { createSpotlight, deleteTargetIfUnused, makeOrdinary, makeSpotlight, targetNameFor } from "./create.js";
+import { diagnose } from "./diagnose.js";
+import { beamConfig, isSource, isSpotPart, isTarget, spotFlags } from "./flags.js";
+import { setDebug } from "./log.js";
+import { peelAmbientLight } from "./marker.js";
+import { clearOverlay, scheduleOverlay } from "./overlay.js";
+import { endPlacement } from "./placement.js";
+import { installSweeps, reaimFor, stopSweeps, updateSweeps } from "./reaim.js";
+import { SPOT_TYPE } from "./type.js";
 
 const FEATURE = "spot";
 const S = k => `${FEATURE}.${k}`;
 
-const BEAM_DEFAULTS = FLAGS.spot.defaults;
-
 /** A spotlight's name before a rename (preUpdate → update), by id. */
 const oldNames = new Map();
-
-/**
- * A target's new name after its spotlight was renamed from `before` to `after`, or null to leave it: only a
- * target still named after its spotlight (or the default "Spotlight target (n)") follows. "Name (10)" →
- * "Name target (10)"; the number is the spotlight's, else the target's own.
- */
-export function targetNameFor(before, after, current) {
-  const parse = n => { const m = String(n ?? "").trim().match(/^(.*?)\s*\((\d+)\)\s*$/); return m ? { base: m[1].trim(), num: m[2] } : { base: String(n ?? "").trim(), num: null }; };
-  const word = L("TargetName").replace(/^\S+\s*/, "") || "target";   // "Spotlight target" → "target"
-  const make = (base, num) => `${base} ${word}${num ? ` (${num})` : ""}`.trim();
-  const b = parse(before), a = parse(after), t = parse(current);
-  const auto = new Set([make(b.base, b.num), make(b.base, t.num), `${L("TargetName")}${t.num ? ` (${t.num})` : ""}`]);
-  if (!auto.has(String(current ?? "").trim()) || !a.base) return null;
-  const next = make(a.base, a.num ?? t.num);
-  return next === String(current).trim() ? null : next;
-}
-
-/** Live positions of targets being dragged (preview clones), by target id. */
-const livePos = new Map();
-
-/* -------------------------------------------- */
-/*  Debug logging                               */
-/* -------------------------------------------- */
-
-let debug = false;
-const { log } = makeLogger("spot", () => debug);
-
-const L = key => game.i18n.localize(`PENUMBRA.Spot.${key}`);
-
-/* -------------------------------------------- */
-/*  Flags                                       */
-/* -------------------------------------------- */
-
-/** The spot flags object, or null (merged module first, then the standalone module's). */
-export function spotFlags(doc) {
-  return readFlag(doc, FLAGS.spot) ?? null;
-}
-export const isSource = doc => spotFlags(doc)?.role === "source";
-export const isTarget = doc => spotFlags(doc)?.role === "target";
-export const isSpotPart = doc => isSource(doc) || isTarget(doc);
-
-/** Does the pool count as dim light? The checkbox (`dim`), else the old "Pool light" select (`pool`). */
-export const isDim = cfg => (typeof cfg?.dim === "boolean" ? cfg.dim : cfg?.pool === "dim");
-
-export function beamConfig(doc) {
-  return { ...BEAM_DEFAULTS, ...(spotFlags(doc) ?? {}) };
-}
-
-/** A target's current position: a dragged preview wins over the saved document. */
-function targetPosition(targetId) {
-  if (!targetId) return null;
-  const live = livePos.get(targetId);
-  if (live) return live;
-  const doc = canvas.scene?.lights?.get(targetId);
-  if (!doc) return null;
-  return { x: doc.x, y: doc.y, elevation: Number(doc.elevation) || 0 };
-}
-
-/*
- * Sweep (a siren): flags.penumbra.spot.sweep = { speed (° per second; negative
- * turns the other way), epoch (Date.now() when it started) }. The beam turns
- * round the light at the target's distance, on every client from the flag and
- * its own clock: no document writes while it turns. Null: still.
- */
-export function sweepAngle(sweep, now = Date.now()) {
-  const speed = Number(sweep?.speed) || 0;
-  if (!speed) return 0;
-  return ((speed * (now - (Number(sweep.epoch) || 0))) / 1000) * Math.PI / 180;
-}
-/** The target point turned round the light by the sweep. */
-function swept(doc, target, sweep) {
-  const a = sweepAngle(sweep);
-  if (!a) return target;
-  const dx = target.x - doc.x, dy = target.y - doc.y, c = Math.cos(a), s = Math.sin(a);
-  return { ...target, x: doc.x + dx * c - dy * s, y: doc.y + dx * s + dy * c };
-}
-
-/**
- * Everything a source light needs: its beam config, target position and pool
- * geometry (px). `reason` explains a missing pool.
- */
-function computeSpot(doc) {
-  const cfg = beamConfig(doc);
-  const at = targetPosition(cfg.targetId);
-  if (!at) return { cfg, target: null, geom: null, reason: "noTarget" };
-  // Motions (motion.js): the lamp swings (pendulum), the aim turns (scan) and wanders (search).
-  const off = lampOffset(doc);
-  const lamp = { x: doc.x + off.x, y: doc.y + off.y };
-  const turned = cfg.sweep ? swept(lamp, at, cfg.sweep) : at;
-  const target = aimFor(doc, turned, lamp.x, lamp.y);
-  const k = pxPerUnit();
-  const geom = spotGeometry({
-    lx: lamp.x, ly: lamp.y, lz: (Number(doc.elevation) || 0) * k,
-    tx: target.x, ty: target.y, tz: target.elevation * k,
-    cone: Number(cfg.cone) || BEAM_DEFAULTS.cone,
-    penumbra: Number(cfg.penumbra) || 0,
-    range: Math.max(1, Number(cfg.range) || BEAM_DEFAULTS.range) * k
-  });
-  return { cfg, target, lamp, geom, reason: geom ? null : "below" };
-}
-
-/* -------------------------------------------- */
-/*  Shader patch                                */
-/* -------------------------------------------- */
-
-/*
- * Appended to each of the light's fragment shaders. vUvs spans the light's
- * bounding square: (0.5, 0.5) is the source position (below the light), and
- * ±0.5 is ±radius. All lengths below are in units of the source radius.
- */
-const SPOT_GLSL = `
-uniform float spotEnabled;
-uniform vec3 spotLight;       // light position (0, 0, height)
-uniform vec3 spotAxis;        // unit vector, light -> target
-uniform float spotCosInner;   // cos(inner half-angle): full light inside
-uniform float spotCosOuter;   // cos(outer half-angle): dark outside
-uniform float spotDropoff;    // cos^dropoff towards the edge
-uniform float spotFalloff;    // 0 = even, 1 = physical irradiance
-uniform float spotTargetDist; // light-to-target distance
-uniform float spotRange;      // max reach from the ground point; fades over the last 10%
-
-float penumbraSpot(vec2 uv) {
-  if (spotEnabled < 0.5) return 1.0;
-  vec3 p = vec3((uv - 0.5) * 2.0, 0.0);
-  vec3 d = p - spotLight;
-  float len = max(length(d), 1e-6);
-  float c = dot(d / len, spotAxis);
-  float f = smoothstep(spotCosOuter, spotCosInner, c);
-  f *= pow(max(c, 1e-4), spotDropoff);
-  // Irradiance on the floor ~ cos(incidence) / len^2 = height / len^3; 1 at the target.
-  float phys = pow(spotTargetDist / len, 3.0);
-  f *= mix(1.0, phys, spotFalloff);
-  f *= 1.0 - smoothstep(0.9 * spotRange, spotRange, length(p.xy));
-  return clamp(f, 0.0, 1.0);
-}
-`;
-
-/** How much a floor point is inside the beam's pool, 0–1 (0.52.2, Shadow Tint): its edge and range only, no dropoff. */
-export function spotPool(v, px, py) {
-  const [lx, ly, lz] = v.spotLight, [ax, ay, az] = v.spotAxis;
-  const dx = px - lx, dy = py - ly, dz = -lz;
-  const len = Math.max(Math.hypot(dx, dy, dz), 1e-6);
-  const c = (dx * ax + dy * ay + dz * az) / len;
-  const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a || 1e-9))); return t * t * (3 - 2 * t); };
-  return ss(v.spotCosOuter, v.spotCosInner, c) * (1 - ss(0.9 * v.spotRange, v.spotRange, Math.hypot(px, py)));
-}
-
-const SPOT_UNIFORMS = () => ({
-  spotEnabled: 0,
-  spotLight: [0, 0, 1],
-  spotAxis: [0, 0, -1],
-  spotCosInner: 0.9,
-  spotCosOuter: 0.8,
-  spotDropoff: 0,
-  spotFalloff: 0,
-  spotTargetDist: 1,
-  spotRange: 1
-});
-
-/** The beam's cone over the light's output. A source the patcher refuses keeps its normal shader, and the pool is hard-edged. */
-registerPatch({
-  id: "spot",
-  uniforms: SPOT_UNIFORMS,
-  declare: () => SPOT_GLSL,
-  leave: ({ out }) => `  ${out} *= penumbraSpot(vUvs);`
-});
-
-/** What a spotlight's shaders carry: its animation projected onto the pool, a gobo slot and the cone. */
-const SPOT_PATCHES = ["projection", "gobo", "spot"];
-
-function spotUniformValues(src) {
-  const spot = typeState(src.object, "spot");
-  const g = spot?.geom;
-  const r = sourceRadius(src) || 1;
-  if (!g) return { spotEnabled: 0, pnProjOn: 0, pnGoboOn: 0 };
-  // An animation is drawn across the pool (see projection.js), not round the point below the lamp.
-  const frame = isAnimated(src) && g.outerPts?.length >= 3 && spot.target
-    ? poolFrame(g.outerPts, src.data.x, src.data.y, spot.target.x, spot.target.y) : null;
-  const proj = frame ? { pnProjOn: 1, ...projMap({ x: src.data.x, y: src.data.y, r }, frame) } : { pnProjOn: 0 };
-  // A gobo is one image across the pool (a slide in a projector), turned with the beam.
-  const goboFrame = g.outerPts?.length >= 3 && spot.target ? (frame ?? poolFrame(g.outerPts, src.data.x, src.data.y, spot.target.x, spot.target.y)) : null;
-  // For the Gobo tab's preview card (ui/light-sheet/gobo-preview.js): the pool and its frame before Size.
-  // The slide thrown in perspective (0.50.27): its frame on the slide itself; px per unit there from the pool's width.
-  const slide = goboFrame ? slideFrame(g, { x: src.data.x, y: src.data.y, r }, poolFrame(g.outerPts, src.data.x, src.data.y, spot.target.x, spot.target.y)?.b ?? 1) : null;
-  const imgFrame = slide ?? goboFrame;
-  descriptorOf(src).goboBase = imgFrame ? { L: { x: src.data.x, y: src.data.y, r }, frame: imgFrame, pool: g.outerPts } : null;
-  const gobo = goboValues(src.object?.document, { x: src.data.x, y: src.data.y, r }, imgFrame ? zoomFrame(src.object?.document, imgFrame) : null, { tile: false, source: src });
-  return {
-    ...proj,
-    ...gobo,
-    spotEnabled: 1,
-    spotLight: new Float32Array([0, 0, g.frame.h / r]),
-    spotAxis: new Float32Array(g.frame.axis),
-    spotCosInner: Math.cos(g.inner),
-    spotCosOuter: Math.cos(g.outer),
-    spotDropoff: Math.max(0, Number(spot.cfg.dropoff) || 0),
-    spotFalloff: Math.clamp(Number(spot.cfg.falloff) || 0, 0, 1),
-    spotTargetDist: g.frame.targetDist / r,
-    spotRange: g.range / r
-  };
-}
-
-/**
- * Push the beam's 3D description into shaders. Called whenever Foundry
- * refreshes a layer's uniforms and whenever a mesh is created, as well as after
- * initialize: shaders can be built after initialize (when the meshes are first
- * drawn), and they start with the spot effect switched off.
- */
-function applySpotUniforms(src, shaders = layerShaders(src)) {
-  const values = spotUniformValues(src);
-  const beam = Object.fromEntries(Object.entries(values).filter(([k]) => k.startsWith("spot")));
-  for (const shader of shaders) {
-    const u = shader?.uniforms;
-    if (!u || !("spotEnabled" in u)) continue;
-    Object.assign(u, beam);
-  }
-  applyProjection(src, values, shaders);
-  for (const shader of shaders) setGoboUniforms(shader?.uniforms, values);
-}
-
-/** How strongly the spotlight lights a point: only its beam (the potential protocol: Bounce's emission, the soft vision edge). */
-const SPOT_POTENTIAL = {
-  key: "spot",
-  glsl: `${SPOT_GLSL}
-float penumbraPotential(vec2 uv) {
-  if (length(uv * 2.0 - 1.0) > 1.0) return -1.0;
-  return penumbraSpot(uv);
-}
-`,
-  get uniforms() { return SPOT_UNIFORMS(); }
-};
-
-/** "on" | "partial" | "off" | "none": whether the source's shaders are patched. */
-function shaderState(src) {
-  const shaders = layerShaders(src);
-  if (!shaders.length) return "none";
-  const patched = shaders.filter(s => "spotEnabled" in s.uniforms).length;
-  return patched === shaders.length ? "on" : patched ? "partial" : "off";
-}
-
-/* -------------------------------------------- */
-/*  Light source                                */
-/* -------------------------------------------- */
-
-function clippedToPool(source, flat, geom) {
-  const pts = [];
-  for (let i = 0; i < flat.length; i += 2) pts.push([flat[i], flat[i + 1]]);
-  const out = clipConvex(pts, geom.outerPts);
-  // Pool entirely in shadow: keep a sub-pixel sliver so the mesh stays valid.
-  return out.length >= 3 ? out.flat() : [source.x, source.y, source.x + 0.5, source.y, source.x, source.y + 0.5];
-}
-
-/** Clip the swept shape to the pool. */
-function clipToPool(source) {
-  const spot = typeState(source.object, "spot");
-  if (!source.shape || !spot?.geom) return;
-  try {
-    const t0 = performance.now();
-    const flat = source.shape.points;
-    const clipped = clippedToPool(source, flat, spot.geom);
-    replaceShapePoints(source.shape, clipped);
-    if (debug) {
-      const k = pxPerUnit(), g = spot.geom;
-      log(`reshape light=${source.object?.id}${source.object?.isPreview ? "(preview)" : ""}`
-        + ` height=${(g.frame.h / k).toFixed(1)} tilt=${(g.frame.tilt * 180 / Math.PI).toFixed(1)}`
-        + ` pool=${(g.length / k).toFixed(1)}x${(g.width / k).toFixed(1)} swept=${flat.length / 2} points=${clipped.length / 2}`
-        + ` shader=${shaderState(source)} ms=${(performance.now() - t0).toFixed(1)}`);
-    }
-  } catch (err) {
-    errorOnce("spot.clip", `spot | failed to clip the spotlight to its pool`, err);
-  }
-}
-
-/** The data Foundry gets for a spotlight: a light round the pool, on the target's floor. */
-function spotSourceData(light, data) {
-  const spot = computeSpot(light.document);
-  if (!spot.geom) return { state: spot, data: { ...data, disabled: true } };
-  // Never past the canvas's diagonal (maxR): Foundry caps a light's sweep there, so a longer radius left the
-  // light's mesh and Penumbra's maths on two different scales (shadows drawn shrunk toward the lamp, seen with
-  // long pools at steep tilts). Nothing is lost: from a lamp on the canvas, maxR reaches all of it.
-  const maxR = canvas.dimensions?.maxR || Infinity;
-  const radius = Math.min(steadyRadius(light, spot.geom.radius + gridSize() / 2), maxR);
-  return {
-    state: spot,
-    data: {
-      ...data,
-      ...(spot.lamp ? { x: spot.lamp.x, y: spot.lamp.y } : {}),
-      bright: isDim(spot.cfg) ? 0 : radius,
-      dim: radius,
-      attenuation: 0,
-      angle: 360,
-      rotation: 0,
-      // The pool lies on the target's floor; keeps the light on that level.
-      elevation: spot.target.elevation
-    }
-  };
-}
-
-const SPOT_TYPE = {
-  id: "spot",
-  isType: doc => isSource(doc),
-  patches: SPOT_PATCHES,
-  log: (...args) => log(...args),
-  sizeUnit: "px",
-  sourceData: spotSourceData,
-  shape: clipToPool,
-  writeUniforms: applySpotUniforms,
-  afterInitialize(light, source) {
-    if (source) applySpotUniforms(source);
-    scheduleOverlay();
-  },
-  potential: SPOT_POTENTIAL,
-  potentialUniforms: source => spotUniformValues(source),
-  // A spotlight with no pool (no target, or aimed from below) has no geometry: its lengths are undefined.
-  beam: ({ target, lamp, geom, cfg }) => ({ target, lamp, frameHeight: geom?.frame.h, inner: geom?.inner, outer: geom?.outer, dropoff: cfg.dropoff }),
-
-  /** The pool lies on the target's floor. */
-  floor(source) {
-    const target = typeState(source.object, "spot")?.target;
-    return source.object?.document && target ? Number(target.elevation) || 0 : null;
-  },
-
-  /** Soft Shadows: lit area and detection stop at the pool too. */
-  clipShape(source, flat) {
-    const g = typeState(source.object, "spot")?.geom;
-    return g ? clippedToPool(source, flat, g) : flat;
-  },
-
-  /**
-   * Soft Shadows: the bulb is at the light's height, its shadows fall on the
-   * target's floor, and the mask covers only the pool (the light's square is
-   * much bigger: it's centred below the light, the pool off to one side), so
-   * its texels go where the light is.
-   */
-  softSpec(source, base) {
-    const doc = source.object?.document, spot = typeState(source.object, "spot");
-    const floor = SPOT_TYPE.floor(source);
-    if (floor === null) return {};
-    const z = Number(doc.elevation) || 0;
-    const out = { heights: { ...base.heights, z: z > floor ? z : null, floor, elev: z, on: z > floor } };
-    const pts = spot.geom?.outerPts;
-    if (pts?.length >= 3) {
-      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-      for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
-      const pad = 2;
-      out.rect = [x0 - pad, y0 - pad, x1 - x0 + 2 * pad, y1 - y0 + 2 * pad];
-    }
-    return out;
-  },
-
-  /** The beam's pool as a function (x, y) → 0–1, or null when the beam isn't aimed (Shadow Tint, 0.52.2). */
-  pool(source) {
-    const v = spotUniformValues(source);
-    if (!v.spotEnabled) return null;
-    const r = sourceRadius(source) || 1, cx = source.data.x, cy = source.data.y;
-    return (x, y) => spotPool(v, (x - cx) / r, (y - cy) / r);
-  }
-};
-
-/* -------------------------------------------- */
-/*  Settings and AmbientLight wrappers          */
-/* -------------------------------------------- */
 
 function registerSettings() {
   game.settings.register(MODULE_ID, S("enabled"), {
@@ -458,151 +93,18 @@ function registerSettings() {
   });
 }
 
-/**
- * The light's radius only has to cover the pool, but a new radius rebuilds
- * the light's geometry, so while a target is dragged it changed every frame.
- * Keep the last radius while it still covers the pool and isn't over twice
- * what's needed; otherwise take what's needed plus a quarter, rounded up to
- * half a grid square. The beam's shader works in units of the radius and the
- * light is clipped to the pool, so a larger radius looks the same.
- */
-const steadyRadii = new WeakMap();
-
-function steadyRadius(light, needed) {
-  const prev = steadyRadii.get(light);
-  if (prev && needed <= prev && needed >= prev / 2) return prev;
-  const step = gridSize() / 2;
-  const r = Math.ceil((needed * 1.25) / step) * step;
-  steadyRadii.set(light, r);
-  return r;
-}
-
 /** The feature is on for this world: install everything (called during init). */
 function init() {
-  debug = debugOn();
-  Hooks.on("penumbraDebug", v => { debug = v; });
+  setDebug(debugOn());
+  Hooks.on("penumbraDebug", setDebug);
 
   registerLightType(SPOT_TYPE);
 
   installHooks();
 }
 
-/* -------------------------------------------- */
-/*  Keeping sources in step with targets        */
-/* -------------------------------------------- */
-
-/** Source placeables (saved and dragged previews) that point at a target. */
-function sourcesFor(targetId) {
-  const layer = canvas.lighting;
-  if (!layer) return [];
-  const all = [...(layer.placeables ?? []), ...(layer.preview?.children ?? [])];
-  return all.filter(l => isSource(l.document) && spotFlags(l.document).targetId === targetId);
-}
-
-/*
- * Re-aim queue: at most one pass per frame (host/schedule.js).
- *
- * `now`: re-aim at once. Used from refresh hooks (a dragged target, a moving
- * token), which run while the canvas applies its render flags, before
- * perception and the render. Queued for the next frame instead, the re-aim ran
- * after perception had been applied for that frame: the light's source was
- * rebuilt but lighting refreshed a frame later, every frame of the drag, so
- * the pool flickered and its shadows jumped.
- */
-const pendingTargets = new Set();
-
-function reaimFor(targetId, now = false) {
-  pendingTargets.add(targetId);
-  if (now) { flushReaim(); return; }
-  nextFrame("spot.reaim", flushReaim);
-}
-
-function flushReaim() {
-  if (!pendingTargets.size) return;
-  const lights = [...pendingTargets].flatMap(id => sourcesFor(id));
-  pendingTargets.clear();
-  rebuildLights(lights, "spot.reaim", peelAmbientLight);
-  scheduleOverlay();
-}
-
-/*
- * Sweeping spotlights: work in every frame while any exists, re-aiming them at
- * the Quality setting's motion pace (every frame at Highest).
- */
-const sweep = { frames: null, last: 0 };
-function sweepingLights() {
-  return (canvas.lighting?.placeables ?? []).filter(l => !l.isPreview && isSource(l.document) && (Number(spotFlags(l.document)?.sweep?.speed) || hasMotion(l.document)));
-}
-function sweepTick() {
-  const now = performance.now();
-  if (now - sweep.last < quality().motionMs) return;
-  sweep.last = now;
-  const lights = sweepingLights();
-  if (!lights.length) { stopSweeps(); return; }
-  rebuildLights(lights, "spot.sweep", peelAmbientLight);
-  scheduleOverlay();
-}
-function updateSweeps() {
-  if (sweepingLights().length) sweep.frames.start();
-  else stopSweeps();
-}
-function stopSweeps() {
-  sweep.frames.stop();
-}
-
-/**
- * Spotlight parts don't use the light's radius: hide its field (the radius
- * circle) and the resize handle (light/control-icon.js). Targets get a crosshair; a
- * source gets a triangle in its tint, its tip at the light and its wide side
- * towards the target (a disc when the target is straight below it).
- */
-/** A pie slice: tip at (x, y), pointing at `angle`, `len` long, ±`half` radians, its far side an arc. */
-function beamPoints(x, y, angle, len, half, steps = 12) {
-  const pts = [x, y];
-  for (let i = 0; i <= steps; i++) {
-    const t = angle - half + (2 * half * i) / steps;
-    pts.push(x + len * Math.cos(t), y + len * Math.sin(t));
-  }
-  return pts;
-}
-
-function peelAmbientLight(light) {
-  try {
-    const g = gridSize();
-    const r = g * 0.3;
-    const doc = light.document;
-    let draw, beamGrab = null, spin = 0;
-    if (isTarget(doc)) {
-      draw = (m, cx, cy) => {
-        m.lineStyle(Math.max(2, r / 8), 0x00d0ff, 1).drawCircle(cx, cy, r * 0.7)
-          .moveTo(cx - r * 1.3, cy).lineTo(cx - r * 0.35, cy).moveTo(cx + r * 0.35, cy).lineTo(cx + r * 1.3, cy)
-          .moveTo(cx, cy - r * 1.3).lineTo(cx, cy - r * 0.35).moveTo(cx, cy + r * 0.35).lineTo(cx, cy + r * 1.3);
-      };
-    } else {
-      const t0 = targetPosition(spotFlags(doc).targetId), sw = spotFlags(doc).sweep;
-      const t = t0 && sw ? swept(doc, t0, sw) : t0;
-      const dx = t ? t.x - doc.x : 0, dy = t ? t.y - doc.y : 0, d = Math.hypot(dx, dy);
-      // The whole cone grabs the light (world coordinates), with a little slack: the icon's cone (1.7 squares across,
-      // 0.39) is about 0.85 grid long from its tip and 0.7 wide at its end.
-      if (d >= g * 0.05) beamGrab = beamPoints(doc.x, doc.y, Math.atan2(dy, dx), g * 1.05, Math.atan2(0.42, 0.85));
-      // The cone is the light's icon (0.38); the marker itself draws nothing (it keeps the grab).
-      draw = () => {};
-      // Unturned, the icon's cone points down; turned to the target (straight below it: pointing down).
-      spin = d >= g * 0.05 ? Math.atan2(dy, dx) - Math.PI / 2 : 0;
-    }
-    // The whole marker grabs the light, not just its centre dot. (A linked target moves its document locally
-    // while its token moves, follow.js, so the marker is simply where the target is.)
-    const grab = isTarget(doc) ? r * 1.3 : beamGrab ? { radius: g * 0.3, polygon: beamGrab } : g * 0.3;
-    peelLight(light, draw, { grab });
-    if (isTarget(doc)) removeIcon(light);
-    else placeIcon(light, "spot", { rotation: spin });
-  } catch (err) {
-    errorOnce("spot.controls", `spot | failed to tidy a spotlight's light controls`, err);
-  }
-}
-
 function installHooks() {
-  sweep.frames = everyFrame("update", "spot.sweep", sweepTick);
+  installSweeps();
   onLightEvent("drawAmbientLight", "spot.controls", light => { if (isSpotPart(light.document)) peelAmbientLight(light); });
 
   onLightEvent("refreshAmbientLight", "spot.controls", (light, flags) => {
@@ -610,22 +112,14 @@ function installHooks() {
     if (!isSpotPart(doc)) return;
     peelAmbientLight(light);
     if (light.isPreview && isTarget(doc) && (flags?.refreshPosition || flags?.refreshElevation || flags?.refreshState)) {
-      const p = { x: doc.x, y: doc.y, elevation: Number(doc.elevation) || 0 };
-      const was = livePos.get(doc.id);
       // Refreshes come for other reasons too (hover, state): re-aim only on a move.
-      if (!was || was.x !== p.x || was.y !== p.y || was.elevation !== p.elevation) {
-        livePos.set(doc.id, p);
-        reaimFor(doc.id, true);
-      }
+      if (moveLive(doc.id, { x: doc.x, y: doc.y, elevation: Number(doc.elevation) || 0 })) reaimFor(doc.id, true);
     }
     scheduleOverlay();
   });
 
   onLightEvent("destroyAmbientLight", "spot.dragEnd", light => {
-    if (light.isPreview && livePos.has(light.document?.id)) {
-      livePos.delete(light.document.id);
-      reaimFor(light.document.id);
-    }
+    if (light.isPreview && dropLive(light.document?.id)) reaimFor(light.document.id);
     scheduleOverlay();
   });
 
@@ -644,8 +138,7 @@ function installHooks() {
     }
     if (isTarget(doc)) {
       const moved = "x" in changes || "y" in changes || "elevation" in changes;
-      if (moved) livePos.delete(doc.id);
-      if (moved) reaimFor(doc.id);
+      if (moved) { dropLive(doc.id); reaimFor(doc.id); }
     }
     // Flags-only updates (beam settings, re-linking, conversion) don't re-initialize the light.
     if (flagChanged(changes, FLAGS.spot) && doc.object) {
@@ -662,12 +155,12 @@ function installHooks() {
   onLightEvent("createAmbientLight", "spot.sweeps", () => { scheduleOverlay(); updateSweeps(); });
   onLightEvent("deleteAmbientLight", "spot.sweeps", () => updateSweeps());
   // Foundry fires canvasTearDown only for a canvas that was ready: after a failed draw the disposer never ran, so the reset is repeated here.
-  Hooks.on("canvasReady", () => { livePos.clear(); scheduleOverlay(); updateSweeps(); });
-  onTearDown("spot.aim", () => { livePos.clear(); clearOverlay(); stopSweeps(); });
+  Hooks.on("canvasReady", () => { clearLive(); scheduleOverlay(); updateSweeps(); });
+  onTearDown("spot.aim", () => { clearLive(); clearOverlay(); stopSweeps(); });
   // A linked target moved with its token (follow.js moves its document locally): re-aim its spotlights at once.
   Hooks.on("penumbraFollowMoved", doc => {
     if (!isTarget(doc)) return;
-    livePos.delete(doc.id);
+    dropLive(doc.id);
     reaimFor(doc.id, true);
     if (doc.object) peelAmbientLight(doc.object);
   });
@@ -677,7 +170,7 @@ function installHooks() {
    * points at it. Deleting a target leaves its sources dark (Visualize says so).
    */
   onLightEvent("deleteAmbientLight", "spot.target", (doc, options, userId) => {
-    livePos.delete(doc.id);
+    dropLive(doc.id);
     scheduleOverlay();
     if (userId !== game.user.id || !isSource(doc)) return;
     deleteTargetIfUnused(doc.parent, spotFlags(doc).targetId, doc.id);
@@ -685,396 +178,6 @@ function installHooks() {
 
   Hooks.on("penumbraVisualize", () => scheduleOverlay());
   onTearDown("spot.placement", () => endPlacement());
-}
-
-/* -------------------------------------------- */
-/*  Placing a spotlight: click, drag, release   */
-/* -------------------------------------------- */
-
-/*
- * After the Add spotlight tool: press on the canvas where the light goes,
- * drag to where it points, release (target there). A click without a drag
- * aims it four squares east. Escape or right click cancels. Pointer events
- * are caught (capture phase, on window) before the canvas sees them, so core
- * doesn't start its own light drag.
- */
-const placing = { armed: false, start: null, preview: null, abort: null };
-
-function clientToCanvas(ev) {
-  if (typeof canvas.canvasCoordinatesFromClient === "function") return canvas.canvasCoordinatesFromClient({ x: ev.clientX, y: ev.clientY });
-  const view = canvas.app.view, r = view.getBoundingClientRect();
-  const p = { x: (ev.clientX - r.left) * (canvas.app.renderer.screen.width / r.width), y: (ev.clientY - r.top) * (canvas.app.renderer.screen.height / r.height) };
-  return canvas.stage.worldTransform.applyInverse(p);
-}
-
-function drawPlacement(a, b) {
-  let g = placing.preview;
-  if (!g || g.destroyed) {
-    g = placing.preview = new PIXI.Graphics();
-    g.eventMode = "none";
-    canvas.interface?.addChild(g);
-  }
-  const size = gridSize(), w = Math.max(2, size / 25);
-  g.clear();
-  const d = Math.hypot(b.x - a.x, b.y - a.y);
-  if (d > size * 0.25) {
-    const ux = (b.x - a.x) / d, uy = (b.y - a.y) / d, len = size * 0.75, half = size * 0.3;
-    g.lineStyle(w * 0.6, 0x00d0ff, 0.9).moveTo(a.x, a.y).lineTo(b.x, b.y);
-    g.lineStyle(w * 0.6, 0x000000, 0.85).beginFill(0xffffff, 0.9)
-      .drawPolygon(beamPoints(a.x, a.y, Math.atan2(uy, ux), len, Math.atan2(half, len))).endFill();
-    g.lineStyle(w * 0.75, 0x00d0ff, 1).drawCircle(b.x, b.y, size * 0.2);
-  } else {
-    g.lineStyle(w * 0.6, 0x000000, 0.85).beginFill(0xffffff, 0.9).drawCircle(a.x, a.y, size * 0.2).endFill();
-  }
-}
-
-function endPlacement() {
-  placing.abort?.abort();
-  placing.preview?.parent?.removeChild(placing.preview);
-  placing.preview?.destroy();
-  Object.assign(placing, { armed: false, start: null, preview: null, abort: null });
-}
-
-/** Arm click-drag-release placement (GM, Lighting layer). */
-export function armPlacement() {
-  if (!game.user.isGM || !canvas?.ready) return;
-  endPlacement();
-  if (canvas.lighting && !canvas.lighting.active) canvas.lighting.activate();
-  placing.armed = true;
-  const abort = placing.abort = new AbortController();
-  const opts = { capture: true, signal: abort.signal };
-  const onCanvas = ev => ev.target === canvas.app?.view;
-  const swallow = ev => { ev.preventDefault(); ev.stopImmediatePropagation(); };
-  globalThis.addEventListener("pointerdown", ev => {
-    if (!onCanvas(ev)) return;
-    swallow(ev);
-    if (ev.button !== 0) { endPlacement(); return; }
-    placing.start = clientToCanvas(ev);
-    drawPlacement(placing.start, placing.start);
-  }, opts);
-  globalThis.addEventListener("pointermove", ev => {
-    if (!placing.start) return;
-    swallow(ev);
-    drawPlacement(placing.start, clientToCanvas(ev));
-  }, opts);
-  globalThis.addEventListener("pointerup", ev => {
-    if (!placing.start) return;
-    swallow(ev);
-    const a = placing.start, b = clientToCanvas(ev);
-    endPlacement();
-    const g = gridSize();
-    const dragged = Math.hypot(b.x - a.x, b.y - a.y) > g * 0.25;
-    const target = dragged ? b : { x: a.x + 4 * g, y: a.y };
-    createSpotlight({ x: a.x, y: a.y, targetX: target.x, targetY: target.y }).catch(err => {
-      reportError(`spot | failed to create a spotlight`, err);
-      ui.notifications.error(L("Error"));
-    });
-  }, opts);
-  globalThis.addEventListener("keydown", ev => { if (ev.key === "Escape") { swallow(ev); endPlacement(); } }, opts);
-  globalThis.addEventListener("contextmenu", ev => { if (onCanvas(ev)) { swallow(ev); endPlacement(); } }, opts);
-  ui.notifications?.info(L("PlaceHint"));
-}
-
-/** Delete a target light unless a source other than `exceptId` still points at it. */
-function deleteTargetIfUnused(scene, targetId, exceptId) {
-  if (!targetId || !scene?.lights?.has(targetId)) return;
-  const stillUsed = scene.lights.some(l => l.id !== exceptId && isSource(l) && spotFlags(l).targetId === targetId);
-  if (!stillUsed) scene.deleteEmbeddedDocuments("AmbientLight", [targetId]).catch(err => reportError("spot | couldn't delete a spotlight's unused target", err));
-}
-
-/* -------------------------------------------- */
-/*  Creating spotlights                         */
-/* -------------------------------------------- */
-
-/** The beam defaults, overridden by any of `options`. */
-function beamFrom(options = {}) {
-  const beam = {};
-  for (const k of Object.keys(BEAM_DEFAULTS)) beam[k] = options[k] ?? BEAM_DEFAULTS[k];
-  return beam;
-}
-
-/** Create Ambient Lights on the viewed level (retrying without levels if this scene refuses them). */
-async function createLights(scene, docs) {
-  const level = canvas.level?.id;
-  try {
-    return await scene.createEmbeddedDocuments("AmbientLight",
-      level ? docs.map(d => ({ ...d, levels: [level] })) : docs, { keepId: true });
-  } catch (err) {
-    if (!level) throw err;
-    errorOnce("spot.create-levels", "creating lights on the viewed level failed; created without levels", err);
-    return scene.createEmbeddedDocuments("AmbientLight", docs, { keepId: true });
-  }
-}
-
-/** A target light's data. */
-function targetData(id, x, y, elevation, unit, name = L("TargetName")) {
-  return {
-    _id: id, name, x, y, elevation, walls: false, vision: false,
-    // Non-zero radius so the placeable has a normal size; it emits nothing.
-    config: { bright: 0, dim: unit },
-    flags: flagData({ [FLAGS.spot.key]: { role: "target" } })
-  };
-}
-
-/**
- * Create a spotlight: a source light and its target. Defaults: target at the
- * centre of the view on the floor (elevation 0), light four squares west of it
- * at twelve squares up.
- */
-async function createSpotlight(options = {}) {
-  if (!game.user.isGM) {
-    console.warn(`${MODULE_ID} | spot | createSpotlight is GM only`);
-    return null;
-  }
-  const scene = canvas.scene;
-  const g = gridSize();
-  const unit = Number(scene.grid.distance) || 5;
-  const view = canvas.stage.pivot;
-  const tx = Math.round(options.targetX ?? view.x), ty = Math.round(options.targetY ?? view.y);
-  const sx = Math.round(options.x ?? tx - 4 * g), sy = Math.round(options.y ?? ty);
-  const tz = options.targetElevation ?? 0;
-  const sz = options.elevation ?? tz + 12 * unit;
-
-  const sourceId = foundry.utils.randomID(), targetId = foundry.utils.randomID();
-  // Numbered like core's lights, a spotlight and its target with the same number: "Spotlight (12)", "Spotlight target (12)".
-  const n = pairedNumber(scene, [L("SourceName"), L("TargetName")]);
-  const sourceName = `${L("SourceName")} (${n})`, targetName = `${L("TargetName")} (${n})`;
-  // Colour, intensity and the rest: core's defaults, as for any new light
-  // (options.color etc. override). Radius is only a placeholder: the
-  // spotlight sizes itself to its pool.
-  const config = { bright: unit, dim: 2 * unit };
-  for (const k of ["color", "alpha", "luminosity"]) if (options[k] !== undefined) config[k] = options[k];
-  const docs = [
-    {
-      _id: sourceId, name: sourceName, x: sx, y: sy, elevation: sz, walls: true, vision: false, config,
-      flags: flagData({ [FLAGS.spot.key]: { role: "source", targetId, ...beamFrom(options) } })
-    },
-    targetData(targetId, tx, ty, tz, unit, targetName)
-  ];
-  const created = await createLights(scene, docs);
-  if (canvas.lighting && !canvas.lighting.active) canvas.lighting.activate();
-  canvas.lighting?.get(sourceId)?.control({ releaseOthers: true });
-  return created;
-}
-
-/**
- * Turn an existing Ambient Light into a spotlight: create a target two grid
- * squares east of it on the floor below, and raise the light to at least six
- * squares above that floor. Its colour, animation and the rest stay as they are.
- */
-export async function makeSpotlight(lightDoc, options = {}) {
-  const doc = lightDoc?.document ?? lightDoc;
-  if (!game.user.isGM || !doc || lightType(doc) !== "point") return null;
-  const scene = doc.parent;
-  const g = gridSize();
-  const unit = Number(scene?.grid?.distance) || 5;
-  // Was it a spotlight before? Its beam, and its target where it was (relative to the light), come back.
-  const kept = readFlag(doc, FLAGS.spotKept) ?? null;
-  const floor = options.targetElevation ?? kept?.target?.elevation ?? 0;
-  const tx = options.targetX ?? (kept?.target ? doc.x + kept.target.dx : doc.x + 2 * g);
-  const ty = options.targetY ?? (kept?.target ? doc.y + kept.target.dy : doc.y);
-  const targetId = foundry.utils.randomID();
-  // The target takes the spotlight's number: a default name ("Ambient Light (5)") becomes "Spotlight (n)" with
-  // n free for both; a name the user chose keeps it, and the target takes its number if it has one.
-  let name = renamedFor(doc, "spot");
-  const numOf = v => Number(String(v ?? "").match(/\((\d+)\)\s*$/)?.[1]);
-  let n;
-  if (name) { n = pairedNumber(scene, [L("SourceName"), L("TargetName")], numOf(name)); name = `${L("SourceName")} (${n})`; }
-  else n = pairedNumber(scene, [L("TargetName")], numOf(doc.name));
-  const target = targetData(targetId, Math.round(tx), Math.round(ty), floor, unit, `${L("TargetName")} (${n})`);
-  if (kept?.target?.follow) target.flags = flagData({ ...ownFlags(target), [FLAGS.follow.key]: typeof kept.target.follow === "string" ? { token: kept.target.follow, dx: 0, dy: 0, dz: 0 } : kept.target.follow });
-  await createLights(scene, [target]);
-  const elevation = kept ? (Number(doc.elevation) || 0) : Math.max(Number(doc.elevation) || 0, floor + 6 * unit);
-  await doc.update({
-    elevation,
-    ...(name ? { name } : {}),
-    ...stashRadius(doc),
-    [flagField(FLAGS.spot)]: { role: "source", targetId, ...beamFrom({ ...(kept?.beam ?? {}), ...options }) },
-    ...(kept ? { [flagField(FLAGS.spotKept)]: null } : {})
-  });
-  return scene.lights.get(targetId) ?? null;
-}
-
-/*
- * A spotlight turned into another type keeps what it was in
- * flags.penumbra.spotKept: { beam, target: { dx, dy, elevation, follow } }
- * (the target's place relative to the light), so turning it back into a
- * spotlight restores its beam and puts its target back.
- */
-
-/**
- * Turn a spotlight back into an ordinary light: its spot flags become null
- * (so the standalone module's old flags, if any, aren't read either), what
- * it was is kept (spotKept), and its target is deleted unless another
- * spotlight points at it.
- */
-export async function makeOrdinary(lightDoc) {
-  const doc = lightDoc?.document ?? lightDoc;
-  if (!game.user.isGM || !isSource(doc)) return;
-  const f = spotFlags(doc);
-  const targetId = f.targetId;
-  const t = doc.parent?.lights?.get(targetId);
-  const beam = {};
-  for (const k of Object.keys(BEAM_DEFAULTS)) if (f[k] !== undefined) beam[k] = f[k];
-  const kept = {
-    beam,
-    target: t ? { dx: t.x - doc.x, dy: t.y - doc.y, elevation: Number(t.elevation) || 0, follow: followOf(t) ? (({ legacy, ...f }) => f)(followOf(t)) : null } : null
-  };
-  const name = renamedFor(doc, "point");
-  await doc.update({ ...(name ? { name } : {}), ...restoreRadius(doc), [flagField(FLAGS.spot)]: null, [flagField(FLAGS.spotKept)]: kept });
-  deleteTargetIfUnused(doc.parent, targetId, doc.id);
-}
-
-/* -------------------------------------------- */
-/*  Visualize overlay (GM only, this client)    */
-/* -------------------------------------------- */
-
-const overlay = { container: null };
-
-function clearOverlay() {
-  if (!overlay.container) return;
-  overlay.container.parent?.removeChild(overlay.container);
-  overlay.container.destroy({ children: true });
-  overlay.container = null;
-}
-
-function scheduleOverlay() {
-  nextFrame("spot.overlay", () => {
-    try { drawOverlay(); } catch (err) { errorOnce("spot.overlay", `spot | overlay failed`, err); }
-  });
-}
-
-function makeText(text, size, color) {
-  const Precise = foundry.canvas?.containers?.PreciseText ?? globalThis.PreciseText;
-  const style = Precise?.getTextStyle?.({ fontSize: size, fill: color, strokeThickness: Math.max(2, size / 6) })
-    ?? { fontSize: size, fill: color, stroke: 0x000000, strokeThickness: Math.max(2, size / 6) };
-  const t = Precise ? new Precise(text, style) : new PIXI.Text(text, style);
-  t.anchor?.set?.(0.5, 0);
-  return t;
-}
-
-/**
- * For each spotlight: orange = final lit shape (pool after walls), yellow =
- * outer pool, pale yellow = inner (full-strength) pool, cyan line = light to
- * target, elevations at both ends, and a readout under the target.
- */
-function drawOverlay() {
-  clearOverlay();
-  if (!canvas?.ready || !game.user.isGM || !visualized.size) return;
-  const layer = canvas.lighting;
-  if (!layer) return;
-  const root = new PIXI.Container();
-  root.eventMode = "none";
-  const g = new PIXI.Graphics();
-  root.addChild(g);
-  const size = gridSize();
-  const w = Math.max(2, size / 25);
-  const font = Math.max(12, size / 4);
-  const units = canvas.scene.grid.units || "";
-  const k = pxPerUnit();
-  const fmt = v => `${Math.round(v * 10) / 10} ${units}`.trim();
-
-  // Visualized sources (per light, from the sheet); a dragged preview follows its light.
-  const sources = [...(layer.placeables ?? []), ...(layer.preview?.children ?? [])].filter(l => isSource(l.document) && visualized.has(l.document.id));
-  for (const light of sources) {
-    const doc = light.document;
-    const spot = typeState(light, "spot") ?? computeSpot(doc);
-    const a = { x: doc.x, y: doc.y };
-    const alpha = light.isPreview ? 0.6 : 1;
-
-    if (spot.geom) {
-      const shape = light.lightSource?.shape?.points;
-      if (shape?.length) g.lineStyle(w, 0xff8800, alpha).drawPolygon(shape);
-      g.lineStyle(w * 0.75, 0xffe600, alpha).drawPolygon(spot.geom.outerPts.flat());
-      if (spot.geom.innerPts.length) g.lineStyle(w * 0.5, 0xfff7a0, alpha).drawPolygon(spot.geom.innerPts.flat());
-    }
-    const t = spot.target;
-    if (t) {
-      const ok = !!spot.geom;
-      g.lineStyle(w * 0.6, ok ? 0x00d0ff : 0xff3030, alpha).moveTo(a.x, a.y).lineTo(t.x, t.y);
-      g.lineStyle(w * 0.75, ok ? 0x00d0ff : 0xff3030, alpha)
-        .moveTo(t.x - w * 5, t.y).lineTo(t.x + w * 5, t.y)
-        .moveTo(t.x, t.y - w * 5).lineTo(t.x, t.y + w * 5)
-        .drawCircle(t.x, t.y, w * 3);
-      const tLabel = makeText(fmt(t.elevation), font, 0x9be9ff);
-      tLabel.position.set(t.x, t.y + size * 0.45);
-      root.addChild(tLabel);
-      let info;
-      if (ok) {
-        const tilt = (spot.geom.frame.tilt * 180 / Math.PI).toFixed(0);
-        info = game.i18n.format("PENUMBRA.Spot.Readout", {
-          tilt, length: (spot.geom.length / k).toFixed(0), width: (spot.geom.width / k).toFixed(0), units
-        });
-        const state = light.lightSource ? shaderState(light.lightSource) : "none";
-        if (state !== "on") info += ` · ${game.i18n.format("PENUMBRA.Spot.ShaderState", { state })}`;
-      } else info = L("ReadoutBelow");
-      const infoLabel = makeText(info, font * 0.8, ok ? 0xffffff : 0xff8080);
-      infoLabel.position.set(t.x, t.y + size * 0.45 + font * 1.2);
-      root.addChild(infoLabel);
-    } else {
-      const label = makeText(L("ReadoutNoTarget"), font * 0.8, 0xff8080);
-      label.position.set(a.x, a.y + size * 0.45 + font * 1.2);
-      root.addChild(label);
-    }
-    const sLabel = makeText(fmt(Number(doc.elevation) || 0), font, 0xffe600);
-    sLabel.position.set(a.x, a.y + size * 0.45);
-    root.addChild(sLabel);
-  }
-  // Targets nobody points at.
-  for (const light of layer.placeables ?? []) {
-    if (!isTarget(light.document) || sourcesFor(light.id).length) continue;
-    const label = makeText(L("OrphanTarget"), font * 0.8, 0xff8080);
-    label.position.set(light.document.x, light.document.y + size * 0.45);
-    root.addChild(label);
-  }
-  canvas.interface.addChild(root);
-  overlay.container = root;
-}
-
-/* -------------------------------------------- */
-/*  API                                         */
-/* -------------------------------------------- */
-
-/** Console helper: what the selected (or first) spotlight's shaders look like. */
-function diagnose(light) {
-  light ??= canvas.lighting?.controlled?.find(l => isSource(l.document))
-    ?? canvas.lighting?.placeables?.find(l => isSource(l.document));
-  if (!light) return console.log(`${MODULE_ID} | spot | no spotlight source found`);
-  const src = light.lightSource;
-  const out = {
-    light: light.id,
-    sourceClass: src?.constructor?.name ?? "none",
-    isSpotSource: isTypeSource(src, SPOT_TYPE),
-    shader: src ? shaderState(src) : "none",
-    pool: typeState(light, "spot")?.geom ? "yes" : (typeState(light, "spot")?.reason ?? "unknown"),
-    failures: patchReport().failures.spot ?? {},
-    layers: {}
-  };
-  out.drawSwaps = patchReport().swaps.spot ?? {};
-  const shown = o => o ? `${o.constructor?.name}(children=${o.children?.length ?? 0}, visible=${o.visible}, eventMode=${o.eventMode}, holdsIcon=${within(o, light.controlIcon)})` : "none";
-  out.display = { field: shown(light.field), controls: shown(light.controls), controlIcon: shown(light.controlIcon) };
-  const kids = o => (o?.children ?? []).map(c => ({
-    cls: c.constructor?.name, name: c.name ?? null, visible: c.visible, eventMode: c.eventMode,
-    x: Math.round(c.x ?? 0), y: Math.round(c.y ?? 0), children: c.children?.length ?? 0
-  }));
-  out.display.controlsChildren = kids(light.controls);
-  out.display.lightChildren = kids(light);
-  out.display.handles = lightHandles(light).map(h => {
-    const p = worldPos(h);
-    return { dx: Math.round(p.x - light.document.x), dy: Math.round(p.y - light.document.y), visible: h.visible, eventMode: h.eventMode, hiddenByUs: hiddenByPeel(h) };
-  });
-  out.display.controlsProps = light.controls ? Object.keys(light.controls).filter(k => !k.startsWith("_") && typeof light.controls[k] === "object").slice(0, 30) : [];
-  try {
-    out.layerTable = Object.fromEntries(Object.entries(sourceClassOf(SPOT_TYPE)._layers ?? {})
-      .map(([k, v]) => [k, v?.defaultShader?.name ?? typeof v?.defaultShader]));
-  } catch (err) { out.layerTable = String(err); }
-  out.layers = !src ? {} : layerReport(src, shader => {
-    const u = shader?.uniforms ?? {};
-    return { patched: "spotEnabled" in u, spotEnabled: u.spotEnabled, cosInner: u.spotCosInner, cosOuter: u.spotCosOuter, dropoff: u.spotDropoff };
-  });
-  console.log(`${MODULE_ID} | spot | diagnose`, out);
-  console.log(JSON.stringify(out));
-  return out;
 }
 
 /** The feature's API: game.modules.get("penumbra").api.spot. */

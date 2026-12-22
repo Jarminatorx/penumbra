@@ -80,7 +80,7 @@ function placeLocally(doc, p) {
     light.initializeLightSource?.();
     light.renderFlags?.set?.({ refreshPosition: true, refreshElevation: true, refreshField: true });
   }
-  // Spotlights re-aim at a target that moved this way (light/types/spot/index.js).
+  // Spotlights re-aim at a target that moved this way (light/types/spot/reaim.js).
   Hooks.callAll("penumbraFollowMoved", doc);
   return true;
 }

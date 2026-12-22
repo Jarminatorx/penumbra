@@ -17,7 +17,7 @@
  *                         and fall together. { period: seconds, depth: 0–1 }
  *
  * The maths is pure (exported for tests). Where it's applied:
- * - light/types/spot/index.js: lamp position (pendulum), aim (search, scan); its sweep
+ * - light/types/spot/aim.js: lamp position (pendulum), aim (search, scan); its sweep
  *   re-aims spotlights with motions.
  * - here: point lights' position (pendulum), and the work in every frame (host/schedule.js)
  *   that rebuilds moving or breathing lights other than spotlights.
@@ -136,7 +136,7 @@ export function scalesFor(doc, now = Date.now()) {
 const run = { frames: null, last: 0, breathed: new Map() };
 const BREATHE_MS = 100;
 
-/** Lights `tick` rebuilds: any with a motion, except spotlights (light/types/spot/index.js re-aims those). */
+/** Lights `tick` rebuilds: any with a motion, except spotlights (light/types/spot/reaim.js re-aims those). */
 function movingLights() {
   return (globalThis.canvas?.lighting?.placeables ?? []).filter(l => !l.isPreview && lightType(l.document) !== "spot" && hasMotion(l.document));
 }
@@ -194,7 +194,7 @@ export async function toggle(light, type, params = {}) {
 /* -------------------------------------------- */
 
 function init(host) {
-  // Point lights: the lamp where the pendulum has it (spotlights do it in light/types/spot/index.js).
+  // Point lights: the lamp where the pendulum has it (spotlights do it in light/types/spot/aim.js).
   host.wrap("foundry.canvas.placeables.AmbientLight.prototype._getLightSourceData", function (wrapped, ...args) {
     const data = wrapped(...args);
     try {

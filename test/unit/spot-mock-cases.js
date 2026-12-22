@@ -195,7 +195,13 @@ export function spotMockTests(mode = "configure") {
   const followMenu = { opened: null, open(x, y, items) { this.opened = items; return null; }, close() {} };
 
   beforeAll(async () => {
-    spot = await import("../../scripts/light/types/spot/index.js");
+    spot = {
+      ...await import("../../scripts/light/types/spot/index.js"),
+      ...await import("../../scripts/light/types/spot/flags.js"),
+      ...await import("../../scripts/light/types/spot/aim.js"),
+      ...await import("../../scripts/light/types/spot/create.js"),
+      ...await import("../../scripts/light/types/spot/placement.js")
+    };
     const { host } = await import("../../scripts/host/index.js");
     spot.feature.registerSettings();
     follow = await import("../../scripts/light/follow.js");

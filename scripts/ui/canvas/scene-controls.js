@@ -1,5 +1,5 @@
 import { defineFeature, isRunning } from "../../host/feature.js";
-import * as spot from "../../light/types/spot/index.js";
+import { armPlacement } from "../../light/types/spot/placement.js";
 import * as directional from "../../light/types/directional/index.js";
 import { reportError } from "../../core/report.js";
 
@@ -11,7 +11,7 @@ function addSpotTool(controls) {
     icon: "penumbra-icon penumbra-icon-spot",
     button: true,
     order: 101,
-    onChange: () => spot.armPlacement()
+    onChange: () => armPlacement()
   };
 }
 

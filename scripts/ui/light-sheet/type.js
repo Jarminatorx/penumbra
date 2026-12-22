@@ -2,7 +2,7 @@ import { reportError } from "../../core/report.js";
 import { isRunning } from "../../host/feature.js";
 import { setVisualized, typeInForce, visualized } from "../../host/lights.js";
 import * as directional from "../../light/types/directional/index.js";
-import * as spot from "../../light/types/spot/index.js";
+import { makeOrdinary, makeSpotlight } from "../../light/types/spot/create.js";
 import { kit } from "../panel.js";
 import * as presets from "./presets.js";
 import { rebase } from "./session.js";
@@ -22,9 +22,9 @@ export function effectiveType(doc) {
 export async function convertLight(doc, to) {
   const from = effectiveType(doc);
   if (from === to || from === "target") return;
-  if (from === "spot") await spot.makeOrdinary(doc);
+  if (from === "spot") await makeOrdinary(doc);
   if (from === "directional") await directional.makeOrdinary(doc);
-  if (to === "spot") await spot.makeSpotlight(doc);
+  if (to === "spot") await makeSpotlight(doc);
   if (to === "directional") await directional.makeDirectional(doc);
 }
 

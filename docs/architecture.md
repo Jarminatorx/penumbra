@@ -267,7 +267,6 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 
 | File | Lines | Code Health |
 |---|---|---|
-| `light/types/spot/index.js` | 1,124 | 4.61 |
 | `effects/soft-shadows/mask.js` | 433 | 4.81 |
 | `effects/soft-shadows/vision.js` | 329 | 5.28 |
 | `core/bounce/simple.js` | 462 | 5.35 |
@@ -345,7 +344,7 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 
 **Stage 3: the light types.**
 
-12. `light/types/spot/`.
+12. Done: `light/types/spot/` is twelve files: `flags.js` (the flag readers, the beam's settings), `aim.js` (`computeSpot`, a dragged target's live position behind `moveLive` and `dropLive`), `shader.js` (the patch; `beamUniforms` is pure, apart from the writer), `type.js` (the definition), `reaim.js` (re-aim and sweep), `marker.js`, `placement.js`, `create.js` (create, convert, revert, names), `overlay.js`, `diagnose.js`, `log.js` and `index.js`. Each scores 8.5 or more.
 13. The scaffold Spot and Directional share.
 14. `host/lights.js`.
 
@@ -388,8 +387,6 @@ Each is written once and adopted at every site.
 ### Splits
 
 Each file's `index.js` keeps the feature object and the install order, so the snapshots in `test/unit/entry-cases.js` hold. A part takes `host` in `init` and installs through it when its file is split (Spot, Directional, `light/types/base.js` and the light sheet still import the services).
-
-**`light/types/spot/`** from `index.js` (1,120 lines): `flags.js` (the flag readers, the beam's settings), `aim.js` (`computeSpot`, the live positions), `shader.js` (the patch, `beamUniforms` as a pure function), `type.js` (the definition), `reaim.js` (re-aim and sweep), `marker.js`, `placement.js`, `create.js` (create, convert, revert, names), `overlay.js`, `diagnose.js`, `index.js`. `spotUniformValues` is a query that writes the descriptor and the gobo's clocks; the split parts the beam's values from that one writer.
 
 **`light/types/`** shared by Spot and Directional: `typeFeature` for the scaffold both repeat (key, logger, `enabled` setting, `active`, the debug hook, the marker hooks), `convertType` and `revertType`, `createLights` with its retry without levels, and `lightsWhere` for a type's placeables. Seventeen blocks are written twice today.
 
