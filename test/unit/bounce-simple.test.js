@@ -1,7 +1,7 @@
 // scripts/core/bounce/simple.js and bounce-mesh.js (Bounce's Simple method)
 import { createRequire } from "node:module";
 import { beforeAll, describe, expect, test } from "vitest";
-import { simpleAreas, simplePlan, simpleLift, SIMPLE, simpleGrid, nearness, nearAtlas, planByCells, litCells, areaCells, withinMap, tintLift, doorOpenness, doorGlows, areaAt, DOOR, strengthCurve, spreadCurve, DEFAULT_SPREAD, REACH } from "../../scripts/core/bounce/simple.js";
+import { simpleAreas, simpleLift, SIMPLE, simpleGrid, nearness, nearAtlas, planByCells, litCells, areaCells, withinMap, tintLift, doorOpenness, doorGlows, areaAt, DOOR, strengthCurve, spreadCurve, DEFAULT_SPREAD, REACH } from "../../scripts/core/bounce/simple.js";
 import { circle, polygonArea } from "../../scripts/core/polygon.js";
 const circlePoly = (x, y, r) => circle(x, y, r, SIMPLE.circleSides);
 import { simpleBuffers, easeLifts, grownPolys, SEE_GROW } from "../../scripts/core/bounce/mesh.js";
@@ -27,6 +27,11 @@ const walls = [
 
 let areas, outdoors, closed, doored, lit, plan, outP, roomP, lamp, lampLit;
 
+function cellPlan(litPolys, circle = null) {
+  const grid = simpleGrid({ rect, walls, g: 50 });
+  return planByCells({ grid, ids: areaCells(grid, areas), areas, litC: litCells(grid, litPolys), circle });
+}
+
 beforeAll(() => {
   areas = simpleAreas({ rect, walls, Clipper });
   const at = (x, y) => areas.find(a => geo.pointInPolygons(a.polys, x, y));
@@ -34,7 +39,7 @@ beforeAll(() => {
   // A directional light landing on the open ground's left half and, through the doorway, a strip of the doored room.
   // (A real light's lit area already stops at walls: none inside the closed room.)
   lit = [...geo.clip("difference", [[0, 0, 1000, 0, 1000, 1000, 0, 1000]], [[400, 200, 800, 200, 800, 600, 400, 600]], Clipper), [1200, 350, 1400, 350, 1400, 450, 1200, 450]];
-  plan = simplePlan({ areas, lit, walls, Clipper });
+  plan = cellPlan(lit);
   outP = plan.find(p => p.area === outdoors); roomP = plan.find(p => p.area === doored);
   lamp = { x: 1000, y: 800, r: 200 };
   lampLit = [circlePoly(lamp.x, lamp.y, 150)];
@@ -91,7 +96,7 @@ describe("plan", () => {
 describe("lamps", () => {
   // A lamp outdoors (200 range at 1000, 800): only its circle within the area, never into the closed room next door.
   let lp;
-  beforeAll(() => { lp = simplePlan({ areas, lit: lampLit, walls, Clipper, circle: lamp }); });
+  beforeAll(() => { lp = cellPlan(lampLit, lamp); });
   test("a lamp lifts the area it's in", () => {
     expect(lp).toHaveLength(1);
     expect(lp[0].area).toBe(outdoors);
@@ -106,7 +111,7 @@ describe("lamps", () => {
     // A lamp by the closed room's wall: lit inside the room only (its shape stops at the wall), so the outside gets none.
     const inLamp = { x: 780, y: 400, r: 300 };
     const inLit = geo.clip("intersection", [circlePoly(inLamp.x, inLamp.y, 300)], [[400, 200, 800, 200, 800, 600, 400, 600]], Clipper);
-    const ip = simplePlan({ areas, lit: inLit, walls, Clipper, circle: inLamp });
+    const ip = cellPlan(inLit, inLamp);
     expect(ip).toHaveLength(1);
     expect(ip[0].area).toBe(closed);
   });
@@ -302,7 +307,7 @@ describe("big scene", () => {
   const bigRect = { x: 0, y: 0, width: 2800, height: 2800 };
   const N = 25, S = 100;
   const big = [];
-  let bigAreas, areaMs, planMs, nearMs, t;
+  let bigAreas, areaMs, nearMs, t;
   beforeAll(() => {
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const x0 = 100 + i * S, y0 = 100 + j * S;
@@ -312,9 +317,6 @@ describe("big scene", () => {
     let t0 = performance.now();
     bigAreas = simpleAreas({ rect: bigRect, walls: big, Clipper });
     areaMs = performance.now() - t0;
-    t0 = performance.now();
-    simplePlan({ areas: bigAreas, lit: [[0, 0, 2800, 0, 2800, 1400, 0, 1400]], walls: big, Clipper });
-    planMs = performance.now() - t0;
     t0 = performance.now();
     const bigGrid = simpleGrid({ rect: bigRect, walls: big, g: 100 });
     nearness(bigGrid, [[0, 0, 2800, 0, 2800, 1400, 0, 1400]], 400);
@@ -339,28 +341,8 @@ describe("big scene", () => {
   test("big scene: reach worked out quickly", () => {
     expect(nearMs).toBeLessThan(1500);
   });
-  // 0.51.9: planning by grid cells. The same shares as the exact plan (within a cell's worth), and a whole update for
+  // 0.51.9: planning by grid cells. A whole update for
   // three lights over the big scene (areas once, then per light: lit cells, reach map, plan; triangles once) quickly.
-  test("cell plan matches the exact one", () => {
-    const grid = simpleGrid({ rect, walls, g: 50 });
-    const ids = areaCells(grid, areas);
-    const byCells = planByCells({ grid, ids, areas, litC: litCells(grid, lit) });
-    const exact = simplePlan({ areas, lit, walls, Clipper });
-    expect(byCells).toHaveLength(exact.length);
-    for (const p of exact) {
-      const q = byCells.find(x => x.area === p.area);
-      expect(q, "area in the cell plan").toBeTruthy();
-      expect(Math.abs(q.share - p.share)).toBeLessThan(0.05);
-    }
-  });
-  test("a lamp's share by cells, within its range", () => {
-    const grid = simpleGrid({ rect, walls, g: 50 });
-    const ids = areaCells(grid, areas);
-    const lampC = planByCells({ grid, ids, areas, litC: litCells(grid, lampLit), circle: lamp });
-    expect(lampC).toHaveLength(1);
-    expect(lampC[0].area).toBe(outdoors);
-    expect(Math.abs(lampC[0].share - 0.5625)).toBeLessThan(0.06);
-  });
   test("big scene: three lights planned and built well under a second (triangles kept)", () => {
     expect(t.lights).toBeLessThan(300);
     expect(t.nextBuild).toBeLessThan(200);
@@ -370,7 +352,6 @@ describe("big scene", () => {
   });
   test("big scene: worked out in seconds at most", () => {
     expect(areaMs).toBeLessThan(3000);
-    expect(planMs).toBeLessThan(3000);
   });
 });
 

@@ -13,9 +13,6 @@ describe("basics", () => {
   test("area", () => {
     expect(polygonArea([0, 0, 10, 0, 10, 10, 0, 10])).toBe(100);
   });
-  test("centroid", () => {
-    expect(geo.polygonCentroid([0, 0, 10, 0, 10, 10, 0, 10])).toMatchObject({ x: 5, y: 5 });
-  });
 });
 
 describe("pieces", () => {
@@ -24,11 +21,6 @@ describe("pieces", () => {
     expect(ring).toHaveLength(1);
     expect(ring[0].holes).toHaveLength(1);
     expect(Math.abs(ring[0].area - 7500)).toBeLessThan(1);
-  });
-  test("interior point avoids the hole", () => {
-    const ip = geo.interiorPoint(ring[0].outer, ring[0].holes);
-    expect(pointInPolygon([25, 25, 75, 25, 75, 75, 25, 75], ip.x, ip.y)).toBe(false);
-    expect(pointInPolygon(sq, ip.x, ip.y)).toBe(true);
   });
 });
 

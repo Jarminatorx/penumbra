@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { beforeAll, describe, expect, test } from "vitest";
 import * as geo from "../../scripts/core/bounce/geometry.js";
 import { parallelLitPolygon } from "../../scripts/core/directional-geometry.js";
-import { simpleAreas, simplePlan, simpleLift, simpleGrid, nearness, nearAtlas, doorGlows, areaAt, REACH } from "../../scripts/core/bounce/simple.js";
+import { simpleAreas, simpleLift, simpleGrid, nearness, nearAtlas, doorGlows, areaAt, planByCells, litCells, areaCells, REACH } from "../../scripts/core/bounce/simple.js";
 import { simpleBuffers } from "../../scripts/core/bounce/mesh.js";
 import { raySweep } from "../bounce-scene.mjs";
 import { bigWalls } from "../bounce-big-scene.mjs";
@@ -47,14 +47,16 @@ describe("bounce simple look on the big scene", () => {
       t0 = performance.now();
       lit = geo.directionalLitArea({ rect, toLight, altitude: dir.altitude, floor: 0, pxPerUnit: ppu, segments: lightWithTop, parallelLit: parallelLitPolygon, Clipper });
       const sunColor = [1, 0.95, 0.85];
-      const entries = simplePlan({ areas, lit, walls: cutWalls, Clipper }).map(p => ({ ...p, lift: simpleLift(p.share, 0.6, 1), tint: sunColor, fade: [0, 0, 0, 0], near: 1 }));
+      const grid = simpleGrid({ rect, walls: cutWalls, g });
+      const ids = areaCells(grid, areas);
+      const planFor = (litPolys, circle = null) => planByCells({ grid, ids, areas, litC: litCells(grid, litPolys), circle });
+      const entries = planFor(lit).map(p => ({ ...p, lift: simpleLift(p.share, 0.6, 1), tint: sunColor, fade: [0, 0, 0, 0], near: 1 }));
       const p0 = B.lights.points[0];
       const lampAt = { x: p0.x * g, y: p0.y * g, r: p0.dim * g };
       const lampLit = [raySweep(lampAt, lightFull, lampAt.r, 720)];
       const lampColor = [1, 0.8, 0.55];
-      for (const p of simplePlan({ areas, lit: lampLit, walls: cutWalls, Clipper, circle: lampAt })) entries.push({ ...p, lift: simpleLift(p.share, 0.6, 1), tint: lampColor, fade: [lampAt.x, lampAt.y, lampAt.r], near: 1 });
+      for (const p of planFor(lampLit, lampAt)) entries.push({ ...p, lift: simpleLift(p.share, 0.6, 1), tint: lampColor, fade: [lampAt.x, lampAt.y, lampAt.r], near: 1 });
       // Reach and door glows (0.51.2).
-      const grid = simpleGrid({ rect, walls: cutWalls, g });
       const near = nearness(grid, [...lit, ...lampLit], REACH.half * g, areas);
       for (const e of entries) e.areaId = areas.indexOf(e.area) + 1;
       const doors = walls.filter(w => w.kind === "open" || w.kind === "closed").map((w, i) => ({ id: `d${i}`, ...seg(w), open: w.kind === "open" ? 1 : 0 }));

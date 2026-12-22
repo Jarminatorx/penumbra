@@ -11,62 +11,17 @@
  * tan(altitude) long). core/bounce/simple.js plans the bounce from these.
  */
 
-import { fromPath, pointInPolygon, positive, segDistance, toPath } from "../polygon.js";
+import { fromPath, pointInPolygon, positive, toPath } from "../polygon.js";
 
 /* -------------------------------------------- */
 /*  Polygons                                    */
 /* -------------------------------------------- */
-
-/** Area-weighted centroid of a flat polygon (its first vertex if degenerate). */
-export function polygonCentroid(flat) {
-  let a = 0, cx = 0, cy = 0;
-  for (let i = 0, j = flat.length - 2; i < flat.length; j = i, i += 2) {
-    const f = flat[j] * flat[i + 1] - flat[i] * flat[j + 1];
-    a += f; cx += (flat[j] + flat[i]) * f; cy += (flat[j + 1] + flat[i + 1]) * f;
-  }
-  if (Math.abs(a) < 1e-9) return { x: flat[0] ?? 0, y: flat[1] ?? 0 };
-  return { x: cx / (3 * a), y: cy / (3 * a) };
-}
 
 /** Even-odd over several polygons (outer rings and their holes, as Clipper returns them). */
 export function pointInPolygons(polys, x, y) {
   let inside = false;
   for (const p of polys ?? []) if (pointInPolygon(p, x, y)) inside = !inside;
   return inside;
-}
-
-/** Distance from a point to a polygon's outline. */
-export function edgeDistance(flat, x, y) {
-  let d = Infinity;
-  for (let i = 0, j = flat.length - 2; i < flat.length; j = i, i += 2) d = Math.min(d, segDistance(x, y, flat[j], flat[j + 1], flat[i], flat[i + 1]));
-  return d;
-}
-
-/**
- * A point well inside a polygon (holes, if any, given as the rest of `polys`):
- * its centroid when that's inside and not hugging an edge, else the sample
- * point furthest from every edge.
- */
-export function interiorPoint(flat, holes = []) {
-  const polys = [flat, ...holes];
-  const inside = (x, y) => pointInPolygons(polys, x, y);
-  const clearance = (x, y) => Math.min(...polys.map(p => edgeDistance(p, x, y)));
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (let i = 0; i < flat.length; i += 2) {
-    x0 = Math.min(x0, flat[i]); x1 = Math.max(x1, flat[i]); y0 = Math.min(y0, flat[i + 1]); y1 = Math.max(y1, flat[i + 1]);
-  }
-  const c = polygonCentroid(flat);
-  const size = Math.min(x1 - x0, y1 - y0);
-  if (inside(c.x, c.y) && clearance(c.x, c.y) >= 0.2 * size) return c;
-  let best = inside(c.x, c.y) ? { ...c, d: clearance(c.x, c.y) } : null;
-  const N = 12;
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const x = x0 + (i + 0.5) / N * (x1 - x0), y = y0 + (j + 0.5) / N * (y1 - y0);
-    if (!inside(x, y)) continue;
-    const d = clearance(x, y);
-    if (!best || d > best.d) best = { x, y, d };
-  }
-  return best ? { x: best.x, y: best.y } : { x: flat[0], y: flat[1] };
 }
 
 /* -------------------------------------------- */
