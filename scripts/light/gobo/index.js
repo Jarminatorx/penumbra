@@ -47,11 +47,11 @@
  */
 import { FLAGS } from "../../core/flag-schema.js";
 import { errorOnce } from "../../core/report.js";
-import { applyFilterLevel } from "../../host/brightness.js";
-import { defineFeature } from "../../host/feature.js";
-import { flagChanged } from "../../host/flags.js";
-import { typeInForce } from "../../host/lights.js";
-import { ensurePatched, layerShaders, patchedShader } from "../../host/shader-patch.js";
+import { applyFilterLevel } from "../../host/render/brightness.js";
+import { defineFeature } from "../../host/lifecycle/feature.js";
+import { flagChanged } from "../../host/scene/flags.js";
+import { typeInForce } from "../../host/scene/lights.js";
+import { ensurePatched, layerShaders, patchedShader } from "../../host/render/shader-patch.js";
 import { setGoboUniforms } from "./glsl.js";
 import { animate, forgetMotion } from "./motion.js";
 import { releaseImages } from "./textures.js";

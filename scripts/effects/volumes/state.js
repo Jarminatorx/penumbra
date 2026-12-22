@@ -1,6 +1,6 @@
 import { MODULE_ID } from "../../core/ids.js";
-import { quality, qualityLevel } from "../../host/quality.js";
-import { previewedSetting } from "../../host/settings.js";
+import { quality, qualityLevel } from "../../host/settings/quality.js";
+import { previewedSetting } from "../../host/settings/values.js";
 
 export const FEATURE = "volumes";
 export const S = k => `${FEATURE}.${k}`;

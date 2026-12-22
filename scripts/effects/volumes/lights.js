@@ -1,4 +1,4 @@
-import { emits } from "../../host/lights.js";
+import { emits } from "../../host/scene/lights.js";
 import { borrowTypeStates } from "../../light/descriptor.js";
 
 /** The saved light a placeable stands for (a drag clone's original, a sheet preview's id). */

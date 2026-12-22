@@ -12,7 +12,7 @@
 
 import { MODULE_ID } from "../../core/ids.js";
 import { FLAGS } from "../../core/flag-schema.js";
-import { clearFlag, flagField, flagSource, readFlag } from "../../host/flags.js";
+import { clearFlag, flagField, flagSource, readFlag } from "../../host/scene/flags.js";
 import { kit } from "../panel.js";
 import { reportError } from "../../core/report.js";
 

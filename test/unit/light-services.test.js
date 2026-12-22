@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { maskService, provideMaskService, provideShade, shadesOf } from "../../scripts/light/mask-service.js";
-import { finishShapes, onShapesFinished } from "../../scripts/light/shape-finish.js";
+import { maskService, provideMaskService, provideShade, shadesOf } from "../../scripts/light/shape/mask-service.js";
+import { finishShapes, onShapesFinished } from "../../scripts/light/shape/finish.js";
 
 describe("the mask service", () => {
   const whole = () => ({ isSoft: () => true, bulbOf: () => ({ px: 9 }), shadowTintOf: () => "#102030", litTest: () => () => 1, maskOf: () => ({ rect: [0, 0, 1, 1] }), onMaskDrawn: () => () => {} });

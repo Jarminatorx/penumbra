@@ -1,5 +1,5 @@
 import { MODULE_ID } from "../../core/ids.js";
-import { setSortKeys } from "../../host/gpu.js";
+import { setSortKeys } from "../../host/render/gpu.js";
 import { destroyEntry } from "./entries.js";
 import { forgetProxies } from "./lights.js";
 import { forgetSheets } from "./sheets.js";

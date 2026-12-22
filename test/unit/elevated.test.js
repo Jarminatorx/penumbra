@@ -6,7 +6,7 @@ const wallProfile = wallProfileStub();
 globalThis.game = { modules: modulesWith(wallProfile) };
 globalThis.canvas = { dimensions: { size: 100, distance: 5 }, level: null, scene: { levels: new Map([["up", { elevation: { bottom: 20 } }], ["down", { elevation: { bottom: 0 } }]]) } };
 const { floorRadii, elevatedData } = await import("../../scripts/light/types/point/elevated.js");
-const { floorElevation } = await import("../../scripts/host/heights.js");
+const { floorElevation } = await import("../../scripts/host/walls/heights.js");
 
 const doc = (elevation, extra = {}) => ({ elevation, config: {}, flags: {}, ...extra });
 const data = { x: 0, y: 0, dim: 1000, bright: 500 };   // 50 / 25 ft at 20 px per ft

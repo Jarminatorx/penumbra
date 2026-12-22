@@ -20,7 +20,7 @@ export function entryTests(mode = "on") {
     const upTo = files.findIndex(file => STARTERS.includes(file));
     return [...new Set(upTo < 0 ? files : files.slice(0, upTo))].join(" < ");
   };
-  const STARTERS = ["host/feature.js", "host/start.js", "penumbra.js"];
+  const STARTERS = ["host/lifecycle/feature.js", "host/lifecycle/start.js", "penumbra.js"];
   const wraps = {};
   const registered = {}, keybindings = {}, warnings = [], errorsShown = [], errors = [], infos = [], lwRegistered = [];
   const stored = OFF ? { "penumbra.spot.enabled": false, "penumbra.directional.enabled": false, "penumbra.bounce.enabled": false } : {};
@@ -71,7 +71,7 @@ export function entryTests(mode = "on") {
     const origError = console.error, origInfo = console.info;
     console.info = (...a) => infos.push(a.join(" "));
     console.error = (...a) => { errors.push(a.map(String).join(" ")); };
-    vi.doMock("../../scripts/host/wrap.js", async importOriginal => {
+    vi.doMock("../../scripts/host/lifecycle/wrap.js", async importOriginal => {
       const real = await importOriginal();
       return { ...real, wrapPath: (path, ...rest) => { const found = real.wrapPath(path, ...rest); if (found) (wraps[path] ??= []).push(callers()); return found; } };
     });
@@ -195,7 +195,7 @@ export function entryTests(mode = "on") {
       expect(PointLightSource.prototype.initialize).not.toBe(original.pls);
     });
     test("Soft Shadows provided the mask service", async () => {
-      const { provideMaskService } = await import("../../scripts/light/mask-service.js");
+      const { provideMaskService } = await import("../../scripts/light/shape/mask-service.js");
       const second = { isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", litTest: () => null, maskOf: () => null, onMaskDrawn: () => () => {} };
       expect(() => provideMaskService(second)).toThrow("a provider is already registered");
     });
@@ -233,25 +233,25 @@ export function entryTests(mode = "on") {
     });
     // docs/architecture.md, step 8: every listener for a light, token or wall change, for canvas teardown and for a
     // drawn canvas, by the file that registers it, in the order Foundry calls them.
-    test("host/light-events.js holds the one listener for each light, token and wall change", () => {
+    test("host/scene/light-events.js holds the one listener for each light, token and wall change", () => {
       const watched = Object.keys(listeners).filter(n => /^(preUpdate|update|create|delete|draw|refresh|destroy|control)(AmbientLight|Token|Wall)$/.test(n));
       expect(watched.length).toBeGreaterThan(0);
-      for (const hook of watched) expect(listeners[hook], hook).toEqual(["host/light-events.js"]);
+      for (const hook of watched) expect(listeners[hook], hook).toEqual(["host/scene/light-events.js"]);
     });
     test("the subscribers that hear of a change in a scene off the canvas: each keeps documents right", async () => {
-      const { everySceneSubscribers } = await import("../../scripts/host/light-events.js");
+      const { everySceneSubscribers } = await import("../../scripts/host/scene/light-events.js");
       expect(everySceneSubscribers()).toMatchSnapshot();
     });
     test("the subscribers to each light, token and wall change, in the order they are called", async () => {
-      const { lightEventSubscribers } = await import("../../scripts/host/light-events.js");
+      const { lightEventSubscribers } = await import("../../scripts/host/scene/light-events.js");
       const subscribers = lightEventSubscribers();
       expect(Object.fromEntries(Object.keys(subscribers).sort().map(hook => [hook, subscribers[hook]]))).toMatchSnapshot();
     });
-    test("host/lifetime.js holds the one listener for canvas teardown", () => {
-      expect(listeners.canvasTearDown).toEqual(["host/lifetime.js"]);
+    test("host/lifecycle/lifetime.js holds the one listener for canvas teardown", () => {
+      expect(listeners.canvasTearDown).toEqual(["host/lifecycle/lifetime.js"]);
     });
     test("what is disposed of at canvas teardown, in order", async () => {
-      const { tearDownOrder } = await import("../../scripts/host/lifetime.js");
+      const { tearDownOrder } = await import("../../scripts/host/lifecycle/lifetime.js");
       expect(tearDownOrder()).toMatchSnapshot();
     });
     test("the files that listen for a drawn canvas, in the order they are called", () => {
@@ -262,11 +262,11 @@ export function entryTests(mode = "on") {
       expect(Object.fromEntries(Object.keys(wraps).sort().map(path => [path, wraps[path]]))).toMatchSnapshot();
     });
     test("the work in each slot of a frame, in the order it runs", async () => {
-      const { scheduleReport } = await import("../../scripts/host/schedule.js");
+      const { scheduleReport } = await import("../../scripts/host/frame/schedule.js");
       expect(Object.fromEntries(Object.entries(scheduleReport().slots).map(([slot, { tasks }]) => [slot, tasks.map(task => task.id)]))).toMatchSnapshot();
     });
     test("the files that listen to every other hook, in the order they are called", () => {
-      const others = Object.keys(listeners).filter(n => n !== "canvasReady" && listeners[n].some(file => !["host/light-events.js", "host/lifetime.js"].includes(file)));
+      const others = Object.keys(listeners).filter(n => n !== "canvasReady" && listeners[n].some(file => !["host/scene/light-events.js", "host/lifecycle/lifetime.js"].includes(file)));
       expect(Object.fromEntries(others.sort().map(hook => [hook, listeners[hook]]))).toMatchSnapshot();
     });
     test("light-sheet hooks: the panel and the Volumetrics tab", () => {

@@ -408,7 +408,7 @@ float penumbraVisibility(vec2 uv) {
 `;
 
 // Lights adding up (0.49): Foundry's illumination ends with mix(darkness, light, depth) and keeps the brightest
-// light at each point. Drawn as a light's companion (host/companion.js makeCompanion: penumbraAdd = how much lights add
+// light at each point. Drawn as a light's companion (host/render/companion.js makeCompanion: penumbraAdd = how much lights add
 // up), the light gives only its own part above the darkness, as a share of the room left above it, × that.
 const MIX_GLSL = `
 uniform float penumbraAdd;   // 0: as core; > 0: drawn as the light's companion, its share × this
@@ -423,7 +423,7 @@ vec3 penumbraMix(vec3 bg, vec3 c, float d) {
 `;
 
 /**
- * Multiplies a light's output by the mask (host/shader-patch.js applies it). vUvs spans the source's bounding
+ * Multiplies a light's output by the mask (host/render/shader-patch.js applies it). vUvs spans the source's bounding
  * square (Foundry convention), which is exactly the mask's rect.
  */
 export const MASK_PATCH = {

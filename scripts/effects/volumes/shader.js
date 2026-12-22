@@ -128,7 +128,7 @@ uniform float uTokenOn;
 uniform sampler2D uSightTex;  // 0.50.22: what the viewer sees, every place in its sight lines counted as lit
 uniform vec4 uSightRect;      // its rect in scene px
 uniform float uSightOn;
-uniform sampler2D uShadeTex;  // the light's shadow mask (light/mask-service.js maskOf): the air is shaded as the floor is
+uniform sampler2D uShadeTex;  // the light's shadow mask (light/shape/mask-service.js maskOf): the air is shaded as the floor is
 uniform vec4 uShadeRect;      // its rect in scene px
 uniform float uShadeOn;
 uniform float uShadeDark;     // the light's shadow darkness

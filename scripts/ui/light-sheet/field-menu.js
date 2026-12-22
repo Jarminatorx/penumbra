@@ -21,11 +21,11 @@
  */
 
 import { MODULE_ID } from "../../core/ids.js";
-import { lightType, typeInForce } from "../../host/lights.js";
+import { lightType, typeInForce } from "../../host/scene/lights.js";
 import * as presets from "./presets.js";
 import * as bounce from "../../effects/bounce/index.js";
 import { FLAGS } from "../../core/flag-schema.js";
-import { flagField, flagPrefix, readFlag } from "../../host/flags.js";
+import { flagField, flagPrefix, readFlag } from "../../host/scene/flags.js";
 import { kit } from "../panel.js";
 import { FX_DEFAULTS } from "../../../node_modules/panel-kit/fx.js";
 import { saveWorldLook, worldLook } from "../../effects/volumes/config.js";

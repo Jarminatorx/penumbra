@@ -1,4 +1,4 @@
-import { dropTarget, sizedTarget } from "../../host/gpu.js";
+import { dropTarget, sizedTarget } from "../../host/render/gpu.js";
 import { VERTEX, defaultUniforms, fragmentSource } from "./shader.js";
 import { Qof, qualityKey, state } from "./state.js";
 
@@ -13,7 +13,7 @@ function makeShader(part) {
  *   ├─ mask      Graphics: the light's lit shape, full resolution (walls cut here)
  *   └─ inner     Container masked by it
  *      ├─ resolution 1:  one mesh, everything at full resolution
- *      └─ below 1 (every level in host/quality.js): a sprite showing `rt` (rays, mist, glow drawn into it at
+ *      └─ below 1 (every level in host/settings/quality.js): a sprite showing `rt` (rays, mist, glow drawn into it at
  *                that share of the screen's resolution by a detached mesh) and a full-resolution motes mesh
  *                (specks stay crisp).
  */

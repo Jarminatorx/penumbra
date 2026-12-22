@@ -2,7 +2,7 @@ import { FLAGS } from "../../core/flag-schema.js";
 import { MODULE_ID } from "../../core/ids.js";
 import { airColor } from "../../core/light-color.js";
 import { normalizeVolume } from "../../core/volume-geometry.js";
-import { readFlag } from "../../host/flags.js";
+import { readFlag } from "../../host/scene/flags.js";
 import { unsavedCore, unsavedLook } from "./sheets.js";
 import { S, setting } from "./state.js";
 

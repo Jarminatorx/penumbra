@@ -1,6 +1,6 @@
 import { FLAGS } from "../../core/flag-schema.js";
-import { flagField, flagPrefix, readFlag } from "../../host/flags.js";
-import { typeInForce } from "../../host/lights.js";
+import { flagField, flagPrefix, readFlag } from "../../host/scene/flags.js";
+import { typeInForce } from "../../host/scene/lights.js";
 import { scaleOf, tileFor } from "../../light/gobo/config.js";
 import { goboPreview } from "../light-sheet/gobo-preview.js";
 import { kit } from "../panel.js";

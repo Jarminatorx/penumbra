@@ -4,9 +4,9 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { modulesWith, wallProfileStub } from "./wall-profile-stub.js";
 import { describeLight, typeState, setTypeState } from "../../scripts/light/descriptor.js";
 import { standInFeatures } from "./running.js";
-import { maskService, provideMaskService } from "../../scripts/light/mask-service.js";
-import { feature as shapeFinish } from "../../scripts/light/shape-finish.js";
-import { feature as darkTargets } from "../../scripts/light/dark-targets.js";
+import { maskService, provideMaskService } from "../../scripts/light/shape/mask-service.js";
+import { feature as shapeFinish } from "../../scripts/light/shape/finish.js";
+import { feature as darkTargets } from "../../scripts/light/look/dark-targets.js";
 import { host } from "../../scripts/host/index.js";
 
 const require = createRequire(import.meta.url);
@@ -238,8 +238,8 @@ export function lightReaderTests(mode = "on") {
 
   beforeAll(async () => {
     console.error = (...a) => { errors.push(a.map(x => (x instanceof Error ? x.stack : String(x))).join(" ")); };
-    shared = await import("../../scripts/host/lights.js");
-    (await import("../../scripts/host/general-settings.js")).feature.registerSettings();
+    shared = await import("../../scripts/host/scene/lights.js");
+    (await import("../../scripts/host/settings/general.js")).feature.registerSettings();
     soft = await import("../../scripts/effects/soft-shadows/index.js");
     const { softSpec } = await import("../../scripts/effects/soft-shadows/spec.js");
     const { lightConfig, angularSize, shouldSoften } = await import("../../scripts/effects/soft-shadows/config.js");
@@ -647,12 +647,12 @@ export function lightReaderTests(mode = "on") {
         getProperty: (o, path) => path.split(".").reduce((a, k) => (isObject(a) ? a[k] : undefined), o),
         setProperty: (o, path, value) => { const keys = path.split("."), last = keys.pop(); keys.reduce((a, k) => (a[k] ??= {}), o)[last] = value; return true; }
       });
-      ({ scheduleReport } = await import("../../scripts/host/schedule.js"));
-      const motion = await import("../../scripts/light/motion.js");
-      const live = await import("../../scripts/light/live.js");
-      const follow = await import("../../scripts/light/follow.js");
-      const edgeClock = await import("../../scripts/host/edge-clock.js");
-      const lightIcons = await import("../../scripts/light/control-icon.js");
+      ({ scheduleReport } = await import("../../scripts/host/frame/schedule.js"));
+      const motion = await import("../../scripts/light/animate/motion.js");
+      const live = await import("../../scripts/light/animate/live.js");
+      const follow = await import("../../scripts/light/animate/follow.js");
+      const edgeClock = await import("../../scripts/host/walls/edge-clock.js");
+      const lightIcons = await import("../../scripts/light/marker/control-icon.js");
       for (const part of [edgeClock, volumes, bounce, motion, live, follow, lightIcons]) part.feature.init(host);
       for (const doc of docs.values()) doc.update = async function (changes) { note(`update ${this.id} ${JSON.stringify(changes)}`); return this; };
       scene.tokens = { get: id => (id === tokenDoc.id ? tokenDoc : undefined) };
@@ -668,10 +668,10 @@ export function lightReaderTests(mode = "on") {
     });
 
     describe("tickers", () => {
-      test("host/schedule.js holds the one callback for each slot on the canvas ticker, and PIXI's shared ticker holds none", () => {
+      test("host/frame/schedule.js holds the one callback for each slot on the canvas ticker, and PIXI's shared ticker holds none", () => {
         expect({ shared: tickers.shared.census(), canvas: tickers.canvas.census() }).toEqual({
           shared: [],
-          canvas: ["host/schedule.js at 25 on the canvas ticker", "host/schedule.js at 0 on the canvas ticker", "host/schedule.js at -24 on the canvas ticker"]
+          canvas: ["host/frame/schedule.js at 25 on the canvas ticker", "host/frame/schedule.js at 0 on the canvas ticker", "host/frame/schedule.js at -24 on the canvas ticker"]
         });
       });
       test("the slots, and the work registered in each, once the canvas is drawn", () => {
@@ -721,7 +721,7 @@ export function lightReaderTests(mode = "on") {
       });
       test("the view zoomed: a lamp in view gets a mask at the screen's density, in and out, capped; out of view it falls back to its density at zoom 1", async () => {
         if (!SOFT) return;
-        const { quality } = await import("../../scripts/host/quality.js");
+        const { quality } = await import("../../scripts/host/settings/quality.js");
         const { pivot, scale } = canvas.stage, stateOf = soft._test.stateOf;
         const texels = k => { const st = stateOf(sources[k]); return { texel: st.texelSize, side: st.rt.width }; };
         const zoomTo = (zoom, x = DOCS.point.x, y = DOCS.point.y) => { canvas.stage.pivot = { x, y }; canvas.stage.scale = { x: zoom, y: zoom }; return run(fire("canvasPan", canvas, {})); };
@@ -834,7 +834,7 @@ export function lightReaderTests(mode = "on") {
         expect(heard.now.length + heard.later.length).toBeGreaterThan(0);
       });
       test("a wall changed there leaves the edge clock alone", async () => {
-        const { wallEpoch } = await import("../../scripts/host/edge-clock.js");
+        const { wallEpoch } = await import("../../scripts/host/walls/edge-clock.js");
         const before = wallEpoch();
         Hooks.callAll("updateWall", { ...wallDoc, parent: elsewhere }, { c: [0, 0, 50, 0] }, {}, "u1");
         expect(wallEpoch()).toBe(before);

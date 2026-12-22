@@ -5,13 +5,13 @@ import { createRequire } from "node:module";
 import { standInFeatures } from "./running.js";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { wallProfileStub } from "./wall-profile-stub.js";
-import { iconOf, markOf } from "../../scripts/light/control-icon.js";
+import { iconOf, markOf } from "../../scripts/light/marker/control-icon.js";
 import { describeLight, typeState } from "../../scripts/light/descriptor.js";
-import { provideMaskService } from "../../scripts/light/mask-service.js";
-import { onShapesFinished } from "../../scripts/light/shape-finish.js";
-import { scheduleReport } from "../../scripts/host/schedule.js";
+import { provideMaskService } from "../../scripts/light/shape/mask-service.js";
+import { onShapesFinished } from "../../scripts/light/shape/finish.js";
+import { scheduleReport } from "../../scripts/host/frame/schedule.js";
 import { host } from "../../scripts/host/index.js";
-import { feature as general } from "../../scripts/host/general-settings.js";
+import { feature as general } from "../../scripts/host/settings/general.js";
 
 const service = { isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", litTest: () => null, maskOf: () => null, onMaskDrawn: () => () => {} };
 
@@ -321,7 +321,7 @@ describe("icon (0.38)", () => {
     await doc.update({ rotation: 90 });
     // 0.41: 0.39's unrendered-until-tidied copy stayed invisible in Foundry. The radius circle is hidden even before
     // the controls are laid out; a part hidden before it could be told apart comes back.
-    const carrier = await import("../../scripts/light/control-icon.js");
+    const carrier = await import("../../scripts/light/marker/control-icon.js");
     (await standInFeatures(["directional"])).add("directional");
     carrier.feature.init(host);
     const copy = light.clone();

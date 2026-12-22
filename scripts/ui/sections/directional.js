@@ -1,5 +1,5 @@
 import { FLAGS, normalAltitude } from "../../core/flag-schema.js";
-import { flagField } from "../../host/flags.js";
+import { flagField } from "../../host/scene/flags.js";
 import { dirFlags } from "../../light/types/directional/index.js";
 
 const L = key => game.i18n.localize(`PENUMBRA.Directional.${key}`);

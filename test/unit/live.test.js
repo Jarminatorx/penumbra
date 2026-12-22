@@ -1,4 +1,4 @@
-// Live changes (scripts/light/live.js): applied locally without saving, sent to everyone (rate-capped, merged),
+// Live changes (scripts/light/animate/live.js): applied locally without saving, sent to everyone (rate-capped, merged),
 // taken only from a GM, restored by clear / duration, and a real save makes a field the light's own.
 import { beforeAll, expect, test } from "vitest";
 import { fakeHost } from "./fake-host.js";
@@ -22,7 +22,7 @@ beforeAll(async () => {
   doc = { id: "L1", documentName: "AmbientLight", parent: { id: "S" }, _source: { config: { alpha: 0.5, color: "#ff9900" }, flags: { penumbra: {} } }, object: { initializeLightSource: () => rebuilds++ } };
   doc.updateSource = ch => merge(doc._source, ch);
   globalThis.canvas = { scene: { id: "S", lights: new Map([["L1", doc]]) }, perception: { update() {} } };
-  L = await import("../../scripts/light/live.js");
+  L = await import("../../scripts/light/animate/live.js");
   L.feature.init(host);
   host.fire("ready");
 });

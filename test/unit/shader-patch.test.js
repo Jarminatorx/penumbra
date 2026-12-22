@@ -45,11 +45,11 @@ async function loadModules() {
   const soft = (await import("../../scripts/effects/soft-shadows/index.js?expose=patchLightSource")).__exposed;
   const spot = { ...await import("../../scripts/light/types/spot/type.js"), ...await import("../../scripts/light/types/spot/shader.js") };
   const directional = (await import("../../scripts/light/types/directional/index.js?expose=DIRECTIONAL_TYPE")).__exposed;
-  const projection = await import("../../scripts/light/projection.js");
+  const projection = await import("../../scripts/light/look/projection.js");
   const base = await import("../../scripts/light/types/base.js");
   const gobo = await import("../../scripts/light/gobo/index.js");
   const goboShader = await import("../../scripts/light/gobo/glsl.js");
-  const patch = await import("../../scripts/host/shader-patch.js");
+  const patch = await import("../../scripts/host/render/shader-patch.js");
   tokens = [
     ["«SPOT_GLSL»", spot.SPOT_GLSL],
     ["«goboGlsl(texture2D)»", goboShader.goboGlsl("texture2D")],

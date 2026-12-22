@@ -1,6 +1,6 @@
 import { FLAGS } from "../../core/flag-schema.js";
-import { flagField } from "../../host/flags.js";
-import { typeInForce } from "../../host/lights.js";
+import { flagField } from "../../host/scene/flags.js";
+import { typeInForce } from "../../host/scene/lights.js";
 import { setting, storedFlags, tintOf, previewSheet } from "../../effects/soft-shadows/config.js";
 import { kit } from "../panel.js";
 import { reportError } from "../../core/report.js";

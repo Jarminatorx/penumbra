@@ -3,7 +3,7 @@ import { SIMPLE, REACH, areaCells, doorGlows, doorOpenness, litCells, nearness, 
 import { FLAGS } from "../../core/flag-schema.js";
 import { errorOnce } from "../../core/report.js";
 import { HEIGHT_EPS, spanCover } from "../../core/span-cover.js";
-import { typeInForce, sourceRadius } from "../../host/lights.js";
+import { typeInForce, sourceRadius } from "../../host/scene/lights.js";
 import { describeLight } from "../../light/descriptor.js";
 import { goboTint } from "../../light/gobo/textures.js";
 import { areaWalls, lightWalls, polySig, segInBox } from "./areas.js";
@@ -11,7 +11,7 @@ import { bounceFlags, num, sceneLook, spreadOf } from "./config.js";
 import { setTargets } from "./draw.js";
 import { brightnessGain, colorOf, directionalLit, emitters, lampLitCells, levelBottom, poolMask, tintEmitters } from "./emitters.js";
 import { log, simpleState } from "./state.js";
-import { gridSize } from "../../host/canvas.js";
+import { gridSize } from "../../host/scene/canvas.js";
 
 /**
  * Plan every bouncing light's lifts (and door glows); they ease to their new values (simpleTick), or take them at once

@@ -1,11 +1,11 @@
 import { poolFrame, projMap } from "../../../core/frame-map.js";
 import { slideFrame } from "../../../core/gobo/frame.js";
-import { sourceRadius } from "../../../host/lights.js";
-import { layerShaders, registerPatch } from "../../../host/shader-patch.js";
+import { sourceRadius } from "../../../host/scene/lights.js";
+import { layerShaders, registerPatch } from "../../../host/render/shader-patch.js";
 import { descriptorOf, typeState } from "../../descriptor.js";
 import { setGoboUniforms } from "../../gobo/glsl.js";
 import { goboValues, zoomFrame } from "../../gobo/values.js";
-import { applyProjection, isAnimated } from "../../projection.js";
+import { applyProjection, isAnimated } from "../../look/projection.js";
 
 /*
  * Appended to each of the light's fragment shaders. vUvs spans the light's

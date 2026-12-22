@@ -1,7 +1,7 @@
 import { errorOnce } from "../../core/report.js";
-import { pxPerUnit, gridSize } from "../../host/canvas.js";
-import { lightHeights } from "../../host/heights.js";
-import { sourceRadius } from "../../host/lights.js";
+import { pxPerUnit, gridSize } from "../../host/scene/canvas.js";
+import { lightHeights } from "../../host/walls/heights.js";
+import { sourceRadius } from "../../host/scene/lights.js";
 import { shouldSoften, lightConfig, angularSize } from "./config.js";
 import { litTest } from "./detection.js";
 import { onMaskDrawn } from "./mask.js";

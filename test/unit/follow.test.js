@@ -1,4 +1,4 @@
-// Linking (scripts/light/follow.js): point lights, spotlights and spotlight targets moving with a token.
+// Linking (scripts/light/animate/follow.js): point lights, spotlights and spotlight targets moving with a token.
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { fakeHost } from "./fake-host.js";
 import { modulesWith, wallProfileStub } from "./wall-profile-stub.js";
@@ -41,8 +41,8 @@ let follow, heights, lamp, tgt;
 const placeable = { document: token, x: 1100, y: 1000, w: 100, h: 100, isPreview: false };
 
 beforeAll(async () => {
-  follow = await import("../../scripts/light/follow.js");
-  heights = await import("../../scripts/host/heights.js");
+  follow = await import("../../scripts/light/animate/follow.js");
+  heights = await import("../../scripts/host/walls/heights.js");
   follow.useMenu(menu);
   follow.feature.init(host);
   lamp = mkLight("lamp", { x: 200, y: 200, elevation: 10 });

@@ -27,8 +27,8 @@
 import { FLAGS } from "../../core/flag-schema.js";
 import { MODULE_ID } from "../../core/ids.js";
 import { ELEMENTS, FALLOFF } from "../../core/volume-geometry.js";
-import { defineFeature, isRunning } from "../../host/feature.js";
-import { flagField } from "../../host/flags.js";
+import { defineFeature, isRunning } from "../../host/lifecycle/feature.js";
+import { flagField } from "../../host/scene/flags.js";
 import { volumeOf } from "./config.js";
 import { diagnose, stopWatch, watch } from "./diagnose.js";
 import { tick, viewRect } from "./draw.js";

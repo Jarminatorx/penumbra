@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { failures } from "../../scripts/core/report.js";
-import { wrapPath } from "../../scripts/host/wrap.js";
+import { wrapPath } from "../../scripts/host/lifecycle/wrap.js";
 
 let logged;
 beforeAll(() => {

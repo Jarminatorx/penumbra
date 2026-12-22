@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { feature } from "../../scripts/light/dark-targets.js";
+import { feature } from "../../scripts/light/look/dark-targets.js";
 import { fakeHost } from "./fake-host.js";
 
 const host = fakeHost();

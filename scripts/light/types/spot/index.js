@@ -54,12 +54,12 @@
 import { FLAGS } from "../../../core/flag-schema.js";
 import { MODULE_ID } from "../../../core/ids.js";
 import { reportError } from "../../../core/report.js";
-import { defineFeature } from "../../../host/feature.js";
-import { flagChanged, flagField } from "../../../host/flags.js";
-import { onLightEvent, rebuildLight } from "../../../host/light-events.js";
-import { onTearDown } from "../../../host/lifetime.js";
-import { lightType } from "../../../host/lights.js";
-import { unpeelLight } from "../../control-icon.js";
+import { defineFeature } from "../../../host/lifecycle/feature.js";
+import { flagChanged, flagField } from "../../../host/scene/flags.js";
+import { onLightEvent, rebuildLight } from "../../../host/scene/light-events.js";
+import { onTearDown } from "../../../host/lifecycle/lifetime.js";
+import { lightType } from "../../../host/scene/lights.js";
+import { unpeelLight } from "../../marker/control-icon.js";
 import { typeState } from "../../descriptor.js";
 import { registerLightType } from "../base.js";
 import { clearLive, dropLive, moveLive } from "./aim.js";

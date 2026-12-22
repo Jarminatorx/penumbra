@@ -24,9 +24,9 @@ Step 1 of `docs/architecture.md`. Code moved; none changed.
 - **`scripts/core/`:** the five `*-geometry.js` files, `light-keys.js` and `report.js` moved here. Two new files come out of `shared.js`: `ids.js` (`MODULE_ID`, `LEGACY_IDS`, `FEATURES`) and `span-cover.js`.
 - **`scripts/host/`:** the rest of `shared.js`, by theme: `settings`, `general-settings`, `brightness`, `companion`, `gpu` (`destroyOnce`), `interaction`, `quality`, `log`, `flags`, `wrap`, `lights` (kind, names, radius, visualize, `dropLightSource`), `soft-hooks`, `canvas` (`pxPerUnit`, `viewTransform`).
 - **`shared.js`** only re-exports these. Every importer still names it; each later step points its files at the module they need.
-- **Exports dropped** (no importer): `QUALITY_LEVELS`, `INTERACT_MS`, `companionBlendMode`, `isBackgroundShader`, and `isInteracting` from `shared.js` (`host/quality.js` imports it from `host/interaction.js`). The architecture document counted seven. A search of `scripts/` for each export name finds these five; `isInteracting` lost its last outside user in step 0b.
-- **Dependency rules:** `wraps` is empty (`host/wrap.js` is the one home), and raw flag sites fall from 7 in `shared.js` to 5 in `host/lights.js`.
-- **Left for later steps:** the brightness maths reads settings, so it sits in `host/` until its inputs are passed in; `host/lights.js` mixes kind, naming and radius, which step 6 sorts into `light/`.
+- **Exports dropped** (no importer): `QUALITY_LEVELS`, `INTERACT_MS`, `companionBlendMode`, `isBackgroundShader`, and `isInteracting` from `shared.js` (`host/settings/quality.js` imports it from `host/frame/interaction.js`). The architecture document counted seven. A search of `scripts/` for each export name finds these five; `isInteracting` lost its last outside user in step 0b.
+- **Dependency rules:** `wraps` is empty (`host/lifecycle/wrap.js` is the one home), and raw flag sites fall from 7 in `shared.js` to 5 in `host/scene/lights.js`.
+- **Left for later steps:** the brightness maths reads settings, so it sits in `host/` until its inputs are passed in; `host/scene/lights.js` mixes kind, naming and radius, which step 6 sorts into `light/`.
 
 ## 0.55.0 (Bounce: the Light field and Rooms methods removed)
 
@@ -49,7 +49,7 @@ Plan: `docs/plans/wall-profile-ownership.md` as of `ff2b8c5`, deleted since. Wal
 - **Default Wall Height is Wall Profile's** (its world setting `defaultWallHeight`, Wall Profile 0.8.0). Penumbra's `softShadows.wallHeight`, its slider, its live preview, its CSS rule and the `PENUMBRA.SoftShadows.DefaultWall.*` strings are gone; a world sets the height again in Wall Profile. Nothing is carried across.
 - `wallBounds(edge, floor, level)` passes the light's level to `getWallBounds(wall, { level })`; `docWallBounds` is folded into `rawWallBounds`. Callers with a light pass `source.level`; Bounce's field (no light) passes none, so Wall Profile uses the viewed level, as `levelBottom()` does.
 - **Behaviour change:** a wall with no top and no bottom counts the default from its level's floor. Before, it counted from the light's floor (a token light's elevation).
-- Soft Shadows (`wallEpoch++`, then `reinit`) and Bounce (`markFieldDirty(true)`) redraw on Wall Profile's `wallProfile.defaultWallHeightChanged` hook, through `onDefaultWallHeightChanged` in `host/heights.js`.
+- Soft Shadows (`wallEpoch++`, then `reinit`) and Bounce (`markFieldDirty(true)`) redraw on Wall Profile's `wallProfile.defaultWallHeightChanged` hook, through `onDefaultWallHeightChanged` in `host/walls/heights.js`.
 - Adapter: `getWallBounds(wall, context)` returns `{ bottom, top, from }` (`wall-profile` or `full height`); `wallBoundsProvider` is gone. A wall with no parent passes an undefined scene, so Wall Profile falls back to the viewed one. An api that throws is logged once per name. `levelBase` is `baseElevation`.
 - **spanCover** (`shared.js`, re-exported by `soft-shadows.js`, because features don't import each other): `"none"`, `"partial"` or `"full"`, to within 1e-6. Soft Shadows' `lightEdges`, `edgesToSegments`, `blocksHeightless` and `roomSegments`, Directional's `reachPolygon` and `lowWallShadows`, and Bounce's doorways decide with it. A wall wholly below the floor is now `"none"` everywhere; `lightEdges` and `edgesToSegments` used to keep it.
 - **One token height:** `follow.tokenHeight` (Wall Profile's eye, else max(width, height) × grid distance). Volumetrics' `tokenCut` uses it, so a 2×1 token is 10 ft there (was 5); `eyeAt` returns elevation + that height.
@@ -59,7 +59,7 @@ Plan: `docs/plans/wall-profile-ownership.md` as of `ff2b8c5`, deleted since. Wal
 
 ## Unreleased
 
-- **Heights come from Wall Profile** (`wall-profile`, formerly Enhanced Wall Height). Penumbra reads wall and edge bounds, a token's eye and a level's floor only through `scripts/host/heights.js`, which calls Wall Profile's API directly (Wall Profile is required since the edge-bounds contract); `compat/wall-bounds.js`, `compat/wall-height.js` and `compat/enhanced-wall-height.js` are gone.
+- **Heights come from Wall Profile** (`wall-profile`, formerly Enhanced Wall Height). Penumbra reads wall and edge bounds, a token's eye and a level's floor only through `scripts/host/walls/heights.js`, which calls Wall Profile's API directly (Wall Profile is required since the edge-bounds contract); `compat/wall-bounds.js`, `compat/wall-height.js` and `compat/enhanced-wall-height.js` are gone.
 - **Wall Height is no longer read**: no `flags["wall-height"]`, no `globalThis.WallHeight`, no `Token#losHeight`. Scenes made for Wall Height load with full-height walls.
 - `module.json` recommends `wall-profile` in place of `wall-height`.
 - Without Wall Profile active, walls are full height, as before without Wall Height, and a token is its size × the grid tall (Follow's link height, a token light's bulb).
@@ -1964,7 +1964,7 @@ Reported from Slow Doors: a 3 s door animation took ~6 s and was choppy with a d
 - **Directional lights light every level.** New directional lights are created with an empty `levels` list (core's `includedInLevel` treats an empty list as every level). The Directional section gets an **All levels** checkbox (shown when the scene has levels): off = only the level being viewed (`[canvas.level.id]`). If creating with `levels: []` throws, it retries without. **Not yet checked in Foundry:** whether v14 re-draws an all-levels light against the new level's walls when you switch the viewed level.
 - **Volumetrics is part of Penumbra** (feature `volumes`, files `volumes.js`, `volume-geometry.js`, `volume-shader.js`, taken over from penumbra-volumes 0.5.0). Same world master toggle as the others (`volumes.enabled`, reload); the old module's client switch becomes `volumes.thisClient`; `strength`, `quality`, `debug` (client), `daylight`, `defaultOn` (world); keybinding Shift+Alt+V (`volumesToggle`). Tab **Volumetrics** in the light sheet (GM only, not on spotlight targets).
 - **Flags:** `flags.penumbra.volumes`; the standalone `flags["penumbra-volumes"].volume` is still read (`readFlag`). Migration (`migrateVolumes`, world setting `migrationVolumes`, runs once for the GM at ready) copies scene flags and the world / client settings across. `module.json` lists penumbra-volumes as a conflict: disable it.
-- **Spotlights / Directional off:** their lights get point-light volumes (`kindOf` checks `shared.running`, a Set `host/start.js` fills with the started parts, so features still don't import each other). Spotlight targets never get a volume.
+- **Spotlights / Directional off:** their lights get point-light volumes (`kindOf` checks `shared.running`, a Set `host/lifecycle/start.js` fills with the started parts, so features still don't import each other). Spotlight targets never get a volume.
 - **Preview switch:** the light sheet fires `penumbraSheetPreview(doc, on)`; while off, Volumetrics draws the saved values instead of the sheet's.
 - **Invisible elements skipped:** an element (rays, mist, motes, fan) or glow whose brightness × overall brightness is below 0.01 (`INVISIBLE`) is sent to the shader as 0, which skips its noise work. Exactly 0 always did; a whole light at 0 has no mesh at all.
 - Tests: `volume-geometry`, `volume-render`, `volume-pixi` (51 checks) in run-all.sh.
@@ -2051,10 +2051,10 @@ The missing Directional light in 0.2.x was the world toggle `directional.enabled
 See `docs/architecture.md`. Part 1 describes the files in `scripts/` and their coupling as they stand, and Part 3 gives the layer each file moves into. `test/unit/dependency-rules.test.js` enforces the dependency rules of Part 3. The layout recorded here until 2026-12-20 described 0.2 to 0.3.
 
 ## Settings (all under `penumbra.`)
-Each feature registers its own keys in its `registerSettings`; `shared.js` registers the general ones. The keys are part of the stable external surface (`docs/architecture.md`, Part 2, constraint 14), and `host/settings.js` in Part 3 is their planned home. The table recorded here until 2026-12-20 described 0.2 to 0.3.
+Each feature registers its own keys in its `registerSettings`; `shared.js` registers the general ones. The keys are part of the stable external surface (`docs/architecture.md`, Part 2, constraint 14), and `host/settings/values.js` in Part 3 is their planned home. The table recorded here until 2026-12-20 described 0.2 to 0.3.
 
 ## Flags
-Every flag sits under `flags.penumbra`. `docs/architecture.md` describes the access as it stands (Part 1, Data) and the planned schema and accessor (Part 3, `host/flags.js`). The table recorded here until 2026-12-20 described 0.2 to 0.3.
+Every flag sits under `flags.penumbra`. `docs/architecture.md` describes the access as it stands (Part 1, Data) and the planned schema and accessor (Part 3, `host/scene/flags.js`). The table recorded here until 2026-12-20 described 0.2 to 0.3.
 
 A null flag means "not that kind" and wins over the standalone module's (how converting back to an ordinary light clears it). `lightKind(doc)` in shared.js: `"directional"`, `"spot"`, `"target"` or `"point"`.
 
@@ -2096,7 +2096,7 @@ Core's tabs since 0.3.0 (see "0.3.0"; 0.1.0–0.2.x stacked them in one column);
 - World notification counts the converted suns.
 
 ## API
-`game.modules.get("penumbra").api` is built by `scripts/host/start.js` from the list of parts in `scripts/penumbra.js`: `status`, the names each part's `feature.api` gives (`handlesMovingEdges`, `lightAppears`, `filterLevel`, `debugDrag`, `presets`, `macros`, `migrate`), and each running part's `ready()` answer under its id (`softShadows`, `spot`, `directional`, `volumes`, `bounce`, `motion`, `live`, `follow`, `perf`). `docs/architecture.md`, Part 2, constraint 14 names the members other modules rely on: `handlesMovingEdges`, `lightAppears` and `filterLevel`.
+`game.modules.get("penumbra").api` is built by `scripts/host/lifecycle/start.js` from the list of parts in `scripts/penumbra.js`: `status`, the names each part's `feature.api` gives (`handlesMovingEdges`, `lightAppears`, `filterLevel`, `debugDrag`, `presets`, `macros`, `migrate`), and each running part's `ready()` answer under its id (`softShadows`, `spot`, `directional`, `volumes`, `bounce`, `motion`, `live`, `follow`, `perf`). `docs/architecture.md`, Part 2, constraint 14 names the members other modules rely on: `handlesMovingEdges`, `lightAppears` and `filterLevel`.
 
 ## Tests
 `npm test` runs the unit and render tiers under vitest. `docs/architecture.md` describes the three tiers and their seams (Part 1, Tests) and the planned fake host (Part 3, Testing under the target design). `HANDOFF.md`, Tests, holds the setup and the commands. The list recorded here until 2026-12-20 described the 0.3 scripts, which are gone.

@@ -34,7 +34,7 @@ test('the performance panel opens from the API, shows a second of frames and sto
 
   await panel.locator('[data-action="close"]').click();
   await expect(panel).toHaveCount(0);
-  const measuring = await gmPage.evaluate(async () => (await import('/modules/penumbra/scripts/host/schedule.js')).frameReading());
+  const measuring = await gmPage.evaluate(async () => (await import('/modules/penumbra/scripts/host/frame/schedule.js')).frameReading());
   expect(measuring).toBeNull();
 });
 

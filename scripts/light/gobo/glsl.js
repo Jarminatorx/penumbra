@@ -1,5 +1,5 @@
 import { FX_WARP_GLSL, fxUniformsGlsl } from "../../../node_modules/panel-kit/fx.js";
-import { registerPatch } from "../../host/shader-patch.js";
+import { registerPatch } from "../../host/render/shader-patch.js";
 
 /** The gobo's uniforms (the lights' shaders, Volumetrics): an image the light shines through. Off by default. */
 export const GOBO_UNIFORMS = () => ({
@@ -8,7 +8,7 @@ export const GOBO_UNIFORMS = () => ({
   pnGoboMode: 0, pnGoboPolar: new Float32Array([8, 0]), pnGoboMove: new Float32Array([0, 0]),
   // 0.39: a brightness lift near the light. 0.53.0: the bulb's blur.
   pnGoboNear: 0, pnGoboBulb: new Float32Array([0, 0]),
-  // 0.50.13: how much of the gobo is held back in this layer (the background layer: by the light's Brightness, host/brightness.js filterLevel)
+  // 0.50.13: how much of the gobo is held back in this layer (the background layer: by the light's Brightness, host/render/brightness.js filterLevel)
   pnGoboCut: 0,
   // 0.50.25 (kit fx.js): the warp (Swirl, Ripple) per pixel; Omni's Pulse and Swirl (pulse scale, twist, reach).
   pnGoboFxA: new Float32Array([0, 0.8, 0, 1]), pnGoboFxB: new Float32Array([0, 1, 0, -1]), pnGoboFxC: new Float32Array([0.5, 0.5, 1, 1]), pnGoboFxTile: 0,

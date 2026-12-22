@@ -1,7 +1,7 @@
 import { SEE_GAIN } from "../../core/bounce/mesh.js";
 import { errorOnce } from "../../core/report.js";
 import { FEATURE, simpleState } from "./state.js";
-import { isRunning } from "../../host/feature.js";
+import { isRunning } from "../../host/lifecycle/feature.js";
 
 /**
  * Is this point lit by the bounce, for the game's rules (0.51.10)? Tokens standing in lifted shade are seen

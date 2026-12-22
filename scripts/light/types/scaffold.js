@@ -1,7 +1,7 @@
 import { MODULE_ID } from "../../core/ids.js";
 import { errorOnce } from "../../core/report.js";
 import { makeLogger } from "../../host/log.js";
-import { debugOn } from "../../host/settings.js";
+import { debugOn } from "../../host/settings/values.js";
 
 /** What Spot and Directional each need before they define anything: setting keys, labels, a debug log and the on / off setting. */
 export function typeScaffold(id, labels) {

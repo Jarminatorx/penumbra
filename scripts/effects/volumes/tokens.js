@@ -1,8 +1,8 @@
 import { pointInPolygon } from "../../core/polygon.js";
 import { beamCoverage, beamOver, intersectRect } from "../../core/volume-geometry.js";
-import { pxPerUnit } from "../../host/canvas.js";
-import { dropTarget, sizedTarget } from "../../host/gpu.js";
-import { tokenHeight } from "../../host/heights.js";
+import { pxPerUnit } from "../../host/scene/canvas.js";
+import { dropTarget, sizedTarget } from "../../host/render/gpu.js";
+import { tokenHeight } from "../../host/walls/heights.js";
 import { roundUp, state } from "./state.js";
 
 let cut = null;

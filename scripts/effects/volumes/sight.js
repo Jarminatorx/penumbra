@@ -1,6 +1,6 @@
 import { MODULE_ID } from "../../core/ids.js";
 import { errorOnce } from "../../core/report.js";
-import { dropTarget, keepAfter, sizedTarget } from "../../host/gpu.js";
+import { dropTarget, keepAfter, sizedTarget } from "../../host/render/gpu.js";
 import { state } from "./state.js";
 
 const NO_SIGHT = { uSightOn: 0 };

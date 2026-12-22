@@ -1,12 +1,12 @@
 import { errorOnce } from "../../../core/report.js";
-import { gridSize } from "../../../host/canvas.js";
-import { peelLight, placeIcon, removeIcon } from "../../control-icon.js";
+import { gridSize } from "../../../host/scene/canvas.js";
+import { peelLight, placeIcon, removeIcon } from "../../marker/control-icon.js";
 import { swept, targetPosition } from "./aim.js";
 import { isTarget, spotFlags } from "./flags.js";
 
 /**
  * Spotlight parts don't use the light's radius: hide its field (the radius
- * circle) and the resize handle (light/control-icon.js). Targets get a crosshair; a
+ * circle) and the resize handle (light/marker/control-icon.js). Targets get a crosshair; a
  * source gets a triangle in its tint, its tip at the light and its wide side
  * towards the target (a disc when the target is straight below it).
  */

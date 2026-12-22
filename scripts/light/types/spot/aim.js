@@ -1,6 +1,6 @@
 import { spotGeometry } from "../../../core/spot-geometry.js";
-import { pxPerUnit } from "../../../host/canvas.js";
-import { aimFor, lampOffset } from "../../motion.js";
+import { pxPerUnit } from "../../../host/scene/canvas.js";
+import { aimFor, lampOffset } from "../../animate/motion.js";
 import { BEAM_DEFAULTS, beamConfig, isSource, spotFlags } from "./flags.js";
 import { lightsWhere } from "../scaffold.js";
 

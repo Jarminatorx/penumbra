@@ -1,11 +1,11 @@
 import { errorOnce } from "../../core/report.js";
 import { beamSamples, intersectRect, isVisible, sceneAlpha } from "../../core/volume-geometry.js";
-import { viewTransform } from "../../host/canvas.js";
-import { sizedTarget } from "../../host/gpu.js";
-import { sourceRadius, typeInForce } from "../../host/lights.js";
+import { viewTransform } from "../../host/scene/canvas.js";
+import { sizedTarget } from "../../host/render/gpu.js";
+import { sourceRadius, typeInForce } from "../../host/scene/lights.js";
 import { describeLight } from "../../light/descriptor.js";
-import { maskService } from "../../light/mask-service.js";
-import { scalesFor } from "../../light/motion.js";
+import { maskService } from "../../light/shape/mask-service.js";
+import { scalesFor } from "../../light/animate/motion.js";
 import { airEdge, build, changeKey, shadedByMask } from "./build.js";
 import { volumeOf } from "./config.js";
 import { destroyEntry, makeEntry, setUniforms } from "./entries.js";

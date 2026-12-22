@@ -1,11 +1,11 @@
 import { FLAGS } from "../../core/flag-schema.js";
-import { readFlag } from "../../host/flags.js";
-import { typeInForce, sourceRadius, lightSources } from "../../host/lights.js";
-import { later, nextFrame } from "../../host/schedule.js";
+import { readFlag } from "../../host/scene/flags.js";
+import { typeInForce, sourceRadius, lightSources } from "../../host/scene/lights.js";
+import { later, nextFrame } from "../../host/frame/schedule.js";
 import { describeLight } from "../../light/descriptor.js";
-import { scalesFor } from "../../light/motion.js";
+import { scalesFor } from "../../light/animate/motion.js";
 import { S } from "./state.js";
-import { previewedSetting } from "../../host/settings.js";
+import { previewedSetting } from "../../host/settings/values.js";
 
 /** A setting's value (short key, e.g. "lightSize"), the settings window's unsaved one first. */
 export const setting = key => previewedSetting(S(key));

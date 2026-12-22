@@ -1,11 +1,11 @@
 import { MIN_TEXEL, texelFactor } from "../../core/soft-shadows/geometry.js";
-import { sourceRadius, lightSources } from "../../host/lights.js";
-import { lightHeights } from "../../host/heights.js";
-import { quality } from "../../host/quality.js";
+import { sourceRadius, lightSources } from "../../host/scene/lights.js";
+import { lightHeights } from "../../host/walls/heights.js";
+import { quality } from "../../host/settings/quality.js";
 import { describeLight } from "../../light/descriptor.js";
 import { lightConfig } from "./config.js";
 import { KEY } from "./state.js";
-import { gridSize } from "../../host/canvas.js";
+import { gridSize } from "../../host/scene/canvas.js";
 
 /**
  * How Soft Shadows sees a light. Defaults (an ordinary light): bulb at the

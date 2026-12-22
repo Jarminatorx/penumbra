@@ -3,10 +3,10 @@ import { spanCover } from "../../core/span-cover.js";
 import { buildBuffers, FILL_FRAG, FILL_VERT, MAX_CONTAINING, WEDGE_FRAG, WEDGE_VERT } from "../../core/soft-shadows/mask-glsl.js";
 import { FINITE_STEPS } from "../../core/soft-shadows/geometry.js";
 import { buildWallGraph, splitAtCrossings } from "../../core/soft-shadows/wall-graph.js";
-import { pxPerUnit } from "../../host/canvas.js";
-import { edgeBounds } from "../../host/heights.js";
-import { isDynamicEdge } from "../../host/edge-clock.js";
-import { occluders, isSceneBound } from "../../host/occluders.js";
+import { pxPerUnit } from "../../host/scene/canvas.js";
+import { edgeBounds } from "../../host/walls/heights.js";
+import { isDynamicEdge } from "../../host/walls/edge-clock.js";
+import { occluders, isSceneBound } from "../../host/walls/occluders.js";
 import { KEY, log, perf } from "./state.js";
 
 /*

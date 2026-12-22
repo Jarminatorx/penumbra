@@ -118,10 +118,10 @@ beforeAll(async () => {
     result = await page.evaluate(async () => {
       const geo = { ...await pageImport("http://t/scripts/core/soft-shadows/geometry.js"), ...await pageImport("http://t/scripts/core/soft-shadows/wall-graph.js") };
       const soft = await pageImport("http://t/scripts/effects/soft-shadows/index.js");
-      const { settleEdges } = await pageImport("http://t/scripts/host/edge-clock.js");
+      const { settleEdges } = await pageImport("http://t/scripts/host/walls/edge-clock.js");
       const lc = await pageImport("http://t/scripts/ui/light-sheet/index.js");
       await pageImport("http://t/scripts/effects/volumes/index.js");
-      const { defineFeature } = await pageImport("http://t/scripts/host/feature.js");
+      const { defineFeature } = await pageImport("http://t/scripts/host/lifecycle/feature.js");
       for (const id of ["spot", "directional"]) defineFeature({ id, isActive: () => true });
       const { host } = await pageImport("http://t/scripts/host/index.js");
       soft.feature.registerSettings();
@@ -129,8 +129,8 @@ beforeAll(async () => {
       const exposure = await pageImport("http://t/scripts/effects/exposure.js");
       // The runner's part of the host: one listed part asks another for its diagnosis.
       const given = { ...host, diagnose: () => exposure.feature.diagnose() };
-      const settings = await pageImport("http://t/scripts/host/settings.js");
-      for (const part of [settings, await pageImport("http://t/scripts/light/shape-finish.js"), soft, exposure, lc]) part.feature.init(given);
+      const settings = await pageImport("http://t/scripts/host/settings/values.js");
+      for (const part of [settings, await pageImport("http://t/scripts/light/shape/finish.js"), soft, exposure, lc]) part.feature.init(given);
       const api = window.__api = soft.feature.ready();
       const flush = () => api.flush();
 
@@ -383,7 +383,7 @@ beforeAll(async () => {
       }
       // Visualize (per light): its hard shape, detection shape and bulb drawn on the interface.
       {
-        const shared = await pageImport("http://t/scripts/light/visualize.js");
+        const shared = await pageImport("http://t/scripts/light/marker/visualize.js");
         window.game.user ??= {}; window.game.user.isGM = true;
         src.object = { document: { id: "V1", x: 20, y: 100, flags: {} } };
         const before = canvas.interface.children.length;
@@ -489,12 +489,12 @@ beforeAll(async () => {
         canvas.interface = keep.iface; canvas.lighting = keep.lighting; game.user = keep.gm;
         src.object = keepObj;
       }
-      // Penumbra's own light types finish their shapes through light/shape-finish.js
+      // Penumbra's own light types finish their shapes through light/shape/finish.js
       // and the protocol: a spotlight-like source clipped to a pool, with its own
       // potential; a directional-like source with a bulb far away.
       {
-        const { finishShapes } = await pageImport("http://t/scripts/light/shape-finish.js");
-        const { provideMaskService } = await pageImport("http://t/scripts/light/mask-service.js");
+        const { finishShapes } = await pageImport("http://t/scripts/light/shape/finish.js");
+        const { provideMaskService } = await pageImport("http://t/scripts/light/shape/mask-service.js");
         try { provideMaskService({ isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", litTest: () => null, maskOf: () => null, onMaskDrawn: () => () => {} }); }
         catch (err) { out.hook = String(err.message).includes("a provider is already registered"); }
         const Base = foundry.canvas.sources.PointLightSource;

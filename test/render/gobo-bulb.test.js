@@ -1,6 +1,6 @@
 import { beforeAll, expect, test } from "vitest";
 import "../../scripts/light/gobo/glsl.js";
-import { patchSource } from "../../scripts/host/shader-patch.js";
+import { patchSource } from "../../scripts/host/render/shader-patch.js";
 import { launchGL, newPage } from "./browser.mjs";
 
 const fs = patchSource("#version 300 es\nprecision highp float;\nin vec2 vUvs;\nout vec4 fragColor;\nvoid main() { fragColor = vec4(1.0); }", ["gobo"]);

@@ -1,8 +1,8 @@
 import { MODULE_ID } from "../../core/ids.js";
 import { locateLight } from "../../core/soft-shadows/wall-graph.js";
-import { pxPerUnit } from "../../host/canvas.js";
-import { sourceRadius, lightSources } from "../../host/lights.js";
-import { patchReport, layerReport } from "../../host/shader-patch.js";
+import { pxPerUnit } from "../../host/scene/canvas.js";
+import { sourceRadius, lightSources } from "../../host/scene/lights.js";
+import { patchReport, layerReport } from "../../host/render/shader-patch.js";
 import { describeLight } from "../../light/descriptor.js";
 import { lightConfig, storedFlags, lightDocument, shouldSoften } from "./config.js";
 import { polygonArea } from "../../core/polygon.js";
@@ -11,7 +11,7 @@ import { bulbRadius, maskBudget, softSpec } from "./spec.js";
 import { FEATURE, KEY, perf } from "./state.js";
 import { visionPatched } from "./vision.js";
 import { lightEdges, wallCaches, wallReport } from "./walls.js";
-import { previewedUnder } from "../../host/settings.js";
+import { previewedUnder } from "../../host/settings/values.js";
 
 export function resetPerf() {
   for (const k of Object.keys(perf)) perf[k] = 0;

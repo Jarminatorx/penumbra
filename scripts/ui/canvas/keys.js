@@ -1,5 +1,5 @@
 import { MODULE_ID } from "../../core/ids.js";
-import { defineFeature } from "../../host/feature.js";
+import { defineFeature } from "../../host/lifecycle/feature.js";
 import { lightMover, nudgeLights } from "./nudge.js";
 
 function registerSettings() {

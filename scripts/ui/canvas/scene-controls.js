@@ -1,4 +1,4 @@
-import { defineFeature, isRunning } from "../../host/feature.js";
+import { defineFeature, isRunning } from "../../host/lifecycle/feature.js";
 import { armPlacement } from "../../light/types/spot/placement.js";
 import * as directional from "../../light/types/directional/index.js";
 import { reportError } from "../../core/report.js";

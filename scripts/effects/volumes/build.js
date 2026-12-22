@@ -1,11 +1,11 @@
 import { FALLOFF, LIGHT_TYPE, beamNorm, beamWalls, falloffDistance, fanApex, intersectRect, motesWide, tintRGB, volumeFrame } from "../../core/volume-geometry.js";
 import { errorOnce } from "../../core/report.js";
-import { filterLevel, luminosityOf } from "../../host/brightness.js";
-import { gridSize, pxPerUnit } from "../../host/canvas.js";
-import { emits, softEdge, sourceRadius } from "../../host/lights.js";
-import { occluders } from "../../host/occluders.js";
+import { filterLevel, luminosityOf } from "../../host/render/brightness.js";
+import { gridSize, pxPerUnit } from "../../host/scene/canvas.js";
+import { emits, softEdge, sourceRadius } from "../../host/scene/lights.js";
+import { occluders } from "../../host/walls/occluders.js";
 import { aimOf, describeLight } from "../../light/descriptor.js";
-import { maskService } from "../../light/mask-service.js";
+import { maskService } from "../../light/shape/mask-service.js";
 import { colorOf } from "./config.js";
 import { setUniforms } from "./entries.js";
 import { idOf } from "./lights.js";
@@ -99,7 +99,7 @@ function lightData(light, lightType) {
 /**
  * The walls that stop a spotlight's beam in the air (shader.js uWallSeg / uWallZ): those that stop
  * light (not an open door's own edge, not Distance walls, not one-way walls the lamp shines through), with their
- * heights from host/heights.js. A light-only edge in an open doorway (a moving door's panel) still stops it.
+ * heights from host/walls/heights.js. A light-only edge in an open doorway (a moving door's panel) still stops it.
  * None for a light that isn't stopped by walls.
  */
 function spotWalls(light, frame) {

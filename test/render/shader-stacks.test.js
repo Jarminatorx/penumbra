@@ -7,7 +7,7 @@ globalThis.PIXI ??= { Texture: { WHITE: null } };
 globalThis.Hooks ??= { on() {}, once() {} };
 await import("../../scripts/light/types/spot/index.js");
 const { MASK_PATCH } = await import("../../scripts/core/soft-shadows/mask-glsl.js");
-const { patchSource, registerPatch } = await import("../../scripts/host/shader-patch.js");
+const { patchSource, registerPatch } = await import("../../scripts/host/render/shader-patch.js");
 registerPatch({ ...MASK_PATCH, uniforms: () => ({}) });
 const SOURCES = {
   "GLSL 100, Foundry's illumination mix": "precision mediump float;\nuniform vec3 uBg; uniform vec3 uCol; uniform float uDepth;\nvarying vec2 vUvs;\nvec3 computedBackgroundColor;\nvoid main() {\n  computedBackgroundColor = uBg;\n  vec3 finalColor = uCol;\n  float depth = uDepth * vUvs.x;\n  gl_FragColor = vec4(mix(computedBackgroundColor, finalColor, depth), 1.0);\n}",

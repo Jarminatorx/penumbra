@@ -1,6 +1,6 @@
 import { FLAGS } from "../../core/flag-schema.js";
-import { flagField, readFlag } from "../../host/flags.js";
-import { lightType } from "../../host/lights.js";
+import { flagField, readFlag } from "../../host/scene/flags.js";
+import { lightType } from "../../host/scene/lights.js";
 import { renamedFor } from "../names.js";
 
 /** The document of a light given as a placeable or as its document. */

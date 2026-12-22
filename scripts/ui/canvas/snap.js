@@ -1,5 +1,5 @@
-import { wrapPath } from "../../host/wrap.js";
-import { previewedSetting } from "../../host/settings.js";
+import { wrapPath } from "../../host/lifecycle/wrap.js";
+import { previewedSetting } from "../../host/settings/values.js";
 
 /**
  * Snapping while dragging lights: core snaps to grid corners and centres

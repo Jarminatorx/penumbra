@@ -43,11 +43,11 @@ globalThis.canvas = {
 
 const soft = await import("../../scripts/effects/soft-shadows/index.js");
 const { spanCover } = await import("../../scripts/core/span-cover.js");
-const heights = await import("../../scripts/host/heights.js");
-const { heightBlockers, cutPolygon } = await import("../../scripts/light/hard-cut.js");
+const heights = await import("../../scripts/host/walls/heights.js");
+const { heightBlockers, cutPolygon } = await import("../../scripts/light/shape/hard-cut.js");
 const { standInFeatures } = await import("./running.js");
 const { lightEdges, edgesToSegments } = soft._test;
-const { isOpenDoor } = await import("../../scripts/host/occluders.js");
+const { isOpenDoor } = await import("../../scripts/host/walls/occluders.js");
 const wallBounds = (edge, floor, level) => heights.edgeBounds(edge, level);
 const edgeHeightBounds = heights.lightEdgeBounds;
 

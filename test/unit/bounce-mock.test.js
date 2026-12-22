@@ -6,12 +6,12 @@ import { recordLightType, setTypeState } from "../../scripts/light/descriptor.js
 import { standInFeatures } from "./running.js";
 import { L, sceneWalls, raySweep } from "../bounce-scene.mjs";
 import { DEFAULT_SPREAD } from "../../scripts/core/bounce/simple.js";
-import { lightBlend } from "../../scripts/host/brightness.js";
-import { feature as settingsPreview } from "../../scripts/host/settings.js";
+import { lightBlend } from "../../scripts/host/render/brightness.js";
+import { feature as settingsPreview } from "../../scripts/host/settings/values.js";
 import { host } from "../../scripts/host/index.js";
-import { provideMaskService } from "../../scripts/light/mask-service.js";
-import { feature as edgeClock } from "../../scripts/host/edge-clock.js";
-import { isOpenDoor } from "../../scripts/host/occluders.js";
+import { provideMaskService } from "../../scripts/light/shape/mask-service.js";
+import { feature as edgeClock } from "../../scripts/host/walls/edge-clock.js";
+import { isOpenDoor } from "../../scripts/host/walls/occluders.js";
 import { modulesWith, wallProfileStub } from "./wall-profile-stub.js";
 
 vi.setConfig({ testTimeout: 20000, hookTimeout: 20000 });
@@ -504,7 +504,7 @@ describe("planned and drawn", () => {
         expect(state().timer).toBeNull();
       });
       test("a light rebuilt asks at the usual pace; an orbiting directional light at the orbit's", async () => {
-        const { quality } = await import("../../scripts/host/quality.js");
+        const { quality } = await import("../../scripts/host/settings/quality.js");
         await idle();
         dirLight.initializeLightSource();
         const usual = state().timerGap;

@@ -1,5 +1,5 @@
 import { FLAGS } from "../../core/flag-schema.js";
-import { flagField } from "../../host/flags.js";
+import { flagField } from "../../host/scene/flags.js";
 import { kit } from "../panel.js";
 import { IGNORED_FIELDS } from "../sections/directional.js";
 import { SOURCE_IGNORED_FIELDS } from "../sections/spot.js";

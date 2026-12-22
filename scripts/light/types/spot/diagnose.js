@@ -1,6 +1,6 @@
 import { MODULE_ID } from "../../../core/ids.js";
-import { layerReport, patchReport } from "../../../host/shader-patch.js";
-import { hiddenByPeel, lightHandles, within, worldPos } from "../../control-icon.js";
+import { layerReport, patchReport } from "../../../host/render/shader-patch.js";
+import { hiddenByPeel, lightHandles, within, worldPos } from "../../marker/control-icon.js";
 import { typeState } from "../../descriptor.js";
 import { isTypeSource, sourceClassOf } from "../base.js";
 import { isSource } from "./flags.js";

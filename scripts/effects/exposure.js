@@ -1,9 +1,9 @@
 /**
  * Overexposure (0.50.32). Foundry overexposes the map under one light above Brightness 0.5 (its background layer, the
- * `exposure` uniform), but lights that add up (host/companion.js) stop at the map's own colours: six half lights
+ * `exposure` uniform), but lights that add up (host/render/companion.js) stop at the map's own colours: six half lights
  * never got near one bright light, and the Lighting Multiplier didn't touch what's past full.
  *
- * Here every light counts as a level (host/brightness.js lightLevel: 1 = the map's own colours, 2 = twice as bright). Each
+ * Here every light counts as a level (host/render/brightness.js lightLevel: 1 = the map's own colours, 2 = twice as bright). Each
  * frame:
  * 1. Each light's illumination mesh is drawn again, small, into a sum: its shape (falloff, shadows, flicker) × its
  *    level (shader hook penumbraExpo, core/soft-shadows/mask-glsl.js), colour channels added, alpha the brightest.
@@ -15,11 +15,11 @@
  * Targets Foundry v14 only.
  */
 import { errorOnce } from "../core/report.js";
-import { lightBlend, lightLevel, luminosityOf } from "../host/brightness.js";
-import { BLEND_IDS } from "../host/companion.js";
-import { isGlobalLight, lightSources } from "../host/lights.js";
-import { defineFeature } from "../host/feature.js";
-import { destroyOnce, dropTarget, halfFloatTargets, keepFirst, restoreTargetAfter, sizedTarget, targetFits, setSortKeys } from "../host/gpu.js";
+import { lightBlend, lightLevel, luminosityOf } from "../host/render/brightness.js";
+import { BLEND_IDS } from "../host/render/companion.js";
+import { isGlobalLight, lightSources } from "../host/scene/lights.js";
+import { defineFeature } from "../host/lifecycle/feature.js";
+import { destroyOnce, dropTarget, halfFloatTargets, keepFirst, restoreTargetAfter, sizedTarget, targetFits, setSortKeys } from "../host/render/gpu.js";
 
 const SMALL = 0.5;          // the sum's size, × the screen's (it's smooth: light falloff and soft shadows)
 const BYTE_SCALE = 1 / 8;   // without float targets the sum is kept ÷ 8 (levels up to 8)

@@ -19,7 +19,7 @@ const shaderClass = (name, src, via = "_createFragmentShader") => {
 
 let sp;
 beforeAll(async () => {
-  sp = await import("../../scripts/host/shader-patch.js");
+  sp = await import("../../scripts/host/render/shader-patch.js");
   sp.registerPatch(fake("gobo"));
   sp.registerPatch(fake("spot"));
   sp.registerPatch(fake("mask", { rewrite: body => body.replace("vec4(1.0)", "vec4(0.5)") }));
@@ -44,7 +44,7 @@ describe("patchSource", () => {
   });
   test("an id with no patch registered throws", async () => {
     vi.resetModules();
-    const fresh = await import("../../scripts/host/shader-patch.js");
+    const fresh = await import("../../scripts/host/render/shader-patch.js");
     expect(() => fresh.patchSource(SRC, ["gobo"])).toThrow(/no patch registered as "gobo"/);
   });
   test("no patches: the source", () => {
@@ -66,7 +66,7 @@ describe("registerPatch", () => {
     expect(() => sp.registerPatch(fake("lift"))).toThrow(/"lift" has no place in PATCH_ORDER/);
     expect(() => sp.registerPatch(fake("gobo"))).toThrow(/"gobo" is registered already/);
     vi.resetModules();
-    const fresh = await import("../../scripts/host/shader-patch.js");
+    const fresh = await import("../../scripts/host/render/shader-patch.js");
     expect(() => fresh.registerPatch({ id: "mask", declare: () => "", leave: () => "" })).toThrow(/"mask" has no uniforms\(\)/);
     expect(() => fresh.registerPatch({ id: "mask", uniforms: () => ({}), declare: () => "" })).toThrow(/"mask" needs transform\(\), or declare\(\) and leave\(\)/);
   });
@@ -173,7 +173,7 @@ describe("ensurePatched", () => {
 });
 
 test("layerShaders: the shader on each layer or on its mesh, and none for a layer without one", async () => {
-  const { layerShaders } = await import("../../scripts/host/shader-patch.js");
+  const { layerShaders } = await import("../../scripts/host/render/shader-patch.js");
   const onLayer = { uniforms: {} }, onMesh = { uniforms: {} };
   expect(layerShaders({ layers: { background: { shader: onLayer }, coloration: { mesh: { shader: onMesh } }, illumination: {} } })).toEqual([onLayer, onMesh]);
   expect(layerShaders({})).toEqual([]);

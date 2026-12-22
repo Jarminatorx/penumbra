@@ -1,12 +1,12 @@
-import { edgesMovedAt } from "../../host/edge-clock.js";
-import { quality } from "../../host/quality.js";
-import { later } from "../../host/schedule.js";
+import { edgesMovedAt } from "../../host/walls/edge-clock.js";
+import { quality } from "../../host/settings/quality.js";
+import { later } from "../../host/frame/schedule.js";
 import { worldGet } from "./config.js";
 import { resetSimple } from "./draw.js";
 import { rebuildSimple } from "./plan.js";
 import { FEATURE } from "./state.js";
 import { errorOnce } from "../../core/report.js";
-import { isRunning } from "../../host/feature.js";
+import { isRunning } from "../../host/lifecycle/feature.js";
 
 /**
  * Rebuild at most this often (ms): moving lights ask many times a second.

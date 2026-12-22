@@ -1,9 +1,9 @@
 import { clipConvex } from "../../../core/spot-geometry.js";
 import { errorOnce } from "../../../core/report.js";
-import { gridSize, pxPerUnit } from "../../../host/canvas.js";
-import { sourceRadius } from "../../../host/lights.js";
+import { gridSize, pxPerUnit } from "../../../host/scene/canvas.js";
+import { sourceRadius } from "../../../host/scene/lights.js";
 import { typeState } from "../../descriptor.js";
-import { replaceShapePoints } from "../../polygon.js";
+import { replaceShapePoints } from "../../shape/polygon.js";
 import { computeSpot } from "./aim.js";
 import { isDim, isSource } from "./flags.js";
 import { debugging, log } from "./setup.js";

@@ -1,6 +1,6 @@
-// host/start.js: the parts start in the order of the list, a part that fails is reported and the rest go on.
+// host/lifecycle/start.js: the parts start in the order of the list, a part that fails is reported and the rest go on.
 import { beforeAll, describe, expect, test } from "vitest";
-import { defineFeature, isRunning } from "../../scripts/host/feature.js";
+import { defineFeature, isRunning } from "../../scripts/host/lifecycle/feature.js";
 
 const hooks = {}, calls = [], errors = [], infos = [], shown = [];
 const mod = { version: "1.2.3" };
@@ -20,7 +20,7 @@ beforeAll(async () => {
   globalThis.Hooks = { once: (name, fn) => { hooks[name] = fn; } };
   globalThis.game = { modules: { get: () => mod }, settings: { get: (m, key) => settings[key] }, user: { isGM: true }, i18n: { format: (key, data) => `${key} ${data.features}` } };
   globalThis.ui = { notifications: { error: (message, options) => shown.push([message, options]) } };
-  const { start } = await import("../../scripts/host/start.js");
+  const { start } = await import("../../scripts/host/lifecycle/start.js");
   const marked = [];
   let asked = null, unlisted = null;
   features = [
@@ -94,7 +94,7 @@ describe("start", () => {
     expect(shown).toEqual([["PENUMBRA.FeatureFailed breaks (boom)", { permanent: true }]]);
   });
   test("two parts with one name are refused", async () => {
-    const { start } = await import("../../scripts/host/start.js");
+    const { start } = await import("../../scripts/host/lifecycle/start.js");
     expect(() => start([part("x"), part("x")])).toThrow('two features give the name "x"');
     expect(() => start([part("x", { api: { status: 1 } })])).toThrow('two features give the name "status"');
   });

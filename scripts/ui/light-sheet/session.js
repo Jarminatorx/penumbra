@@ -2,10 +2,10 @@ import { FLAGS } from "../../core/flag-schema.js";
 import { errorOnce, reportError } from "../../core/report.js";
 import * as bounce from "../../effects/bounce/index.js";
 import * as softShadows from "../../effects/soft-shadows/index.js";
-import { flagField, flagPrefix } from "../../host/flags.js";
-import { lookOnlyChange, markInteracting } from "../../host/interaction.js";
-import { flatChange } from "../../host/light-events.js";
-import { wrapPath } from "../../host/wrap.js";
+import { flagField, flagPrefix } from "../../host/scene/flags.js";
+import { lookOnlyChange, markInteracting } from "../../host/frame/interaction.js";
+import { flatChange } from "../../host/scene/light-events.js";
+import { wrapPath } from "../../host/lifecycle/wrap.js";
 import { refreshGobo } from "../../light/gobo/index.js";
 import * as fieldMenu from "./field-menu.js";
 import { fieldValue, getPath, liveFields, same, setPath } from "./form-values.js";
@@ -87,7 +87,7 @@ function previewLocally(session, name, value) {
     rebuild(doc, { initializeLighting: true, initializeVision: true, refreshLighting: true, refreshVision: true });
     return true;
   }
-  // Cheaper while dragging (host/interaction.js): coarser masks; full quality once it stops.
+  // Cheaper while dragging (host/frame/interaction.js): coarser masks; full quality once it stops.
   session.settle ??= () => {
     try { doc.object?.initializeLightSource?.(); canvas.perception?.update?.({ refreshLighting: true, refreshVision: true }); }
     catch (err) { errorOnce("lightConfig.redraw", `light config | redraw failed`, err); }

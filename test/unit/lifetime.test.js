@@ -7,7 +7,7 @@ globalThis.Hooks = {
   onError: (location, err, data) => failures.push({ location, message: err.message, ...data })
 };
 
-const { onTearDown, tearDownOrder } = await import("../../scripts/host/lifetime.js");
+const { onTearDown, tearDownOrder } = await import("../../scripts/host/lifecycle/lifetime.js");
 
 describe("canvas teardown", () => {
   const disposed = [];

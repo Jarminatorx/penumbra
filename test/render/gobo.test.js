@@ -11,9 +11,9 @@ const { motionAt } = await import("../../scripts/light/gobo/motion.js");
 const { directionalGoboFrame, zoomFrame, coreRadius } = await import("../../scripts/light/gobo/values.js");
 await import("../../scripts/light/gobo/glsl.js");
 const { projMap } = await import("../../scripts/core/frame-map.js");
-await import("../../scripts/light/projection.js");
+await import("../../scripts/light/look/projection.js");
 const { MASK_PATCH } = await import("../../scripts/core/soft-shadows/mask-glsl.js");
-const { patchSource, registerPatch } = await import("../../scripts/host/shader-patch.js");
+const { patchSource, registerPatch } = await import("../../scripts/host/render/shader-patch.js");
 registerPatch({ ...MASK_PATCH, uniforms: () => ({}) });
 const injectMask = src => patchSource(src, ["mask"]);
 const injectGobo = src => patchSource(src, ["gobo"]);
@@ -708,7 +708,7 @@ describe("filter level", () => {
   let filterLevel, applyFilterLevel, bg, src;
   beforeAll(async () => {
     globalThis.game = { settings: { get: (m, k) => ({ "general.brightnessAt": 1 })[k] } };
-    ({ filterLevel, applyFilterLevel } = await import("../../scripts/host/brightness.js"));
+    ({ filterLevel, applyFilterLevel } = await import("../../scripts/host/render/brightness.js"));
     const mk = name => ({ constructor: { name }, uniforms: { pnGoboCut: 0.3 } });
     bg = mk("X");
     src = { data: { luminosity: 0 }, layers: { background: { shader: bg }, illumination: { shader: mk("Y") }, coloration: { mesh: { shader: mk("Z") } } } };

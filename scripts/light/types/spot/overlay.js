@@ -1,13 +1,13 @@
 import { errorOnce } from "../../../core/report.js";
-import { gridSize, pxPerUnit } from "../../../host/canvas.js";
-import { nextFrame } from "../../../host/schedule.js";
+import { gridSize, pxPerUnit } from "../../../host/scene/canvas.js";
+import { nextFrame } from "../../../host/frame/schedule.js";
 import { typeState } from "../../descriptor.js";
 import { computeSpot, sourcesFor } from "./aim.js";
 import { isSource, isTarget } from "./flags.js";
 import { L } from "./setup.js";
 import { shaderState } from "./shader.js";
 import { lightsWhere } from "../scaffold.js";
-import { visualized } from "../../visualize.js";
+import { visualized } from "../../marker/visualize.js";
 
 const overlay = { container: null };
 

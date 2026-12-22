@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { fakeHost } from "./fake-host.js";
-import { feature } from "../../scripts/host/sight-pace.js";
+import { feature } from "../../scripts/host/frame/sight-pace.js";
 
 const TOKEN = "foundry.canvas.placeables.Token.prototype";
 const host = fakeHost();

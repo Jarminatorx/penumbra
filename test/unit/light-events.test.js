@@ -14,7 +14,7 @@ const flatten = (o, prefix = "", out = {}) => {
 };
 globalThis.foundry = { utils: { flattenObject: o => { flattenings++; return flatten(o); } } };
 
-const { onLightEvent, lightEventSubscribers, everySceneSubscribers, flatChange, rebuildLight, rebuildLights } = await import("../../scripts/host/light-events.js");
+const { onLightEvent, lightEventSubscribers, everySceneSubscribers, flatChange, rebuildLight, rebuildLights } = await import("../../scripts/host/scene/light-events.js");
 
 describe("light events", () => {
   const heard = [];

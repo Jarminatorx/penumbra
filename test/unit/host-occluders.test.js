@@ -1,4 +1,4 @@
-// host/occluders.js on the collectors' scene (occluders-scene.js): each option, one rule.
+// host/walls/occluders.js on the collectors' scene (occluders-scene.js): each option, one rule.
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { LAMP, edge, levelEdges, modules, sceneCanvas, wallProfile } from "./occluders-scene.js";
 
@@ -9,7 +9,7 @@ globalThis.CONST = {
 };
 globalThis.canvas = sceneCanvas();
 
-const { occluders, isOpenDoor, shinesThrough, isSceneBound } = await import("../../scripts/host/occluders.js");
+const { occluders, isOpenDoor, shinesThrough, isSceneBound } = await import("../../scripts/host/walls/occluders.js");
 
 const BASE = ["mod.loose", "ot.other", "sd.lintel", "sd.panel", "sd.piece", "sd.rise", "sd.sink", "wall.blocks", "wall.doorShut", "wall.far", "wall.hang", "wall.inline", "wall.limited", "wall.low", "wall.over", "wall.passes", "wall.plain", "wall.proximity"];
 const ids = options => occluders(levelEdges.values(), options).map(s => s.id).sort();

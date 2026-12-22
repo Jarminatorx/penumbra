@@ -1,11 +1,11 @@
-// What each wall reader returns on one scene (occluders-scene.js). Each reads its edges through host/occluders.js
+// What each wall reader returns on one scene (occluders-scene.js). Each reads its edges through host/walls/occluders.js
 // with its own options. The private readers come through `?expose=` (vitest.config.js).
 import { createRequire } from "node:module";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { describeLight, recordLightType, setTypeState } from "../../scripts/light/descriptor.js";
-import { heightBlockers } from "../../scripts/light/hard-cut.js";
-import { provideMaskService } from "../../scripts/light/mask-service.js";
-import { finishShapes } from "../../scripts/light/shape-finish.js";
+import { heightBlockers } from "../../scripts/light/shape/hard-cut.js";
+import { provideMaskService } from "../../scripts/light/shape/mask-service.js";
+import { finishShapes } from "../../scripts/light/shape/finish.js";
 import { LAMP, edge, idOf, idsOf, levelEdges, modules, sceneCanvas, sweepEdges, viewedEdges, wallProfile } from "./occluders-scene.js";
 
 globalThis.Hooks = { on() {}, once() {}, call: () => true, callAll: () => true };
@@ -178,7 +178,7 @@ describe("Directional's parallel shape: collectSegments", () => {
   const TO_LAMP = 90;   // the light stands on the lamp's side of every row
   const sweep = () => ({ edges: sweepEdges() });
 
-  test("a segment: the shape host/occluders.js returns, at full height", () => {
+  test("a segment: the shape host/walls/occluders.js returns, at full height", () => {
     const got = collectSegments({ edges: new Set([edge("wall.limited")]) }, TO_LAMP, levelEdges);
     const segment = { id: "wall.limited", ax: 300, ay: 420, bx: 700, by: 420, bottom: -Infinity, top: Infinity, limited: true, oneWay: 0, role: null, edge: edge("wall.limited") };
     expect(got).toStrictEqual({ segments: [segment], from: "sweep" });
@@ -209,7 +209,7 @@ describe("Directional's parallel shape: collectSegments", () => {
 describe("Bounce's lit walls: lightWalls", () => {
   const WHOLE = { bottom: -Infinity, top: Infinity };
   const bounds = segments => byId(segments.map(({ ax, ay, bx, by, bottom, top }) => ({ ax, ay, bx, by, bottom, top })));
-  test("a segment: the shape host/occluders.js returns", () => {
+  test("a segment: the shape host/walls/occluders.js returns", () => {
     expect(lightWalls().find(s => s.id === "wall.low")).toStrictEqual({ id: "wall.low", ax: 300, ay: 450, bx: 700, by: 450, bottom: 0, top: 4, limited: false, oneWay: 0, role: null, edge: edge("wall.low") });
   });
   test("every edge that stops light, at any distance and height, one-way walls with the side they block from; no bounds, darkness, open door or distance wall", () => {
@@ -269,7 +269,7 @@ describe("Volumetrics' beam walls: spotWalls", () => {
     const packed = spotWalls(light, { beam: { h: 200 }, origin: [LAMP.x, LAMP.y], rect: [0, 0, 1000, 1000], mask: null });
     return { walls: beamInput, packed };
   };
-  test("a segment: the shape host/occluders.js returns", () => {
+  test("a segment: the shape host/walls/occluders.js returns", () => {
     expect(beam().walls.find(w => w.id === "wall.low")).toStrictEqual({ id: "wall.low", ax: 300, ay: 450, bx: 700, by: 450, bottom: 0, top: 4, limited: false, oneWay: 0, role: null, edge: edge("wall.low") });
   });
   test("every edge that stops light, at any distance and height, less one-way walls the lamp shines through; no bounds, darkness, open door or distance wall", () => {

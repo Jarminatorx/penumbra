@@ -1,4 +1,4 @@
-import { copySortKeys, keepAfter } from "../../host/gpu.js";
+import { copySortKeys, keepAfter } from "../../host/render/gpu.js";
 import { keepSightMaskAfter } from "./sight.js";
 import { state } from "./state.js";
 

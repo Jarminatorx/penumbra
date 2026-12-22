@@ -1,8 +1,8 @@
-// Motions (scripts/light/motion.js): the pure maths behind search, scan, pendulum and breathe, and the API's flag writes.
+// Motions (scripts/light/animate/motion.js): the pure maths behind search, scan, pendulum and breathe, and the API's flag writes.
 import { expect, test } from "vitest";
 
 globalThis.canvas = { dimensions: { size: 100, distance: 5 }, scene: { grid: { units: "ft" } } };
-const M = await import("../../scripts/light/motion.js");
+const M = await import("../../scripts/light/animate/motion.js");
 const { fakeHost } = await import("./fake-host.js");
 
 test("scan: swings ±45° for a 90° arc", () => {

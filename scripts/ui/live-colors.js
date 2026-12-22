@@ -7,7 +7,7 @@
  * on it (at most every THROTTLE_MS while dragging, the last one always sent), so colours update with each click.
  */
 
-import { defineFeature } from "../host/feature.js";
+import { defineFeature } from "../host/lifecycle/feature.js";
 
 const THROTTLE_MS = 80;
 const pending = new WeakMap();   // swatch → { timer, last }

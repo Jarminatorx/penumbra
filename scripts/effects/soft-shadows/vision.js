@@ -2,13 +2,13 @@ import { meshVert } from "../../core/glsl.js";
 import { MODULE_ID } from "../../core/ids.js";
 import { fromPath, offset, toPath } from "../../core/polygon.js";
 import { errorOnce } from "../../core/report.js";
-import { destroyOnce, keepAfter, keepLast } from "../../host/gpu.js";
-import { isGlobalLight, emits, sourceRadius, lightSources } from "../../host/lights.js";
+import { destroyOnce, keepAfter, keepLast } from "../../host/render/gpu.js";
+import { isGlobalLight, emits, sourceRadius, lightSources } from "../../host/scene/lights.js";
 import { describeLight } from "../../light/descriptor.js";
 import { angularSize } from "./config.js";
 import { lightTest, eyeAt, lowShadowTest } from "./detection.js";
 import { KEY } from "./state.js";
-import { gridSize } from "../../host/canvas.js";
+import { gridSize } from "../../host/scene/canvas.js";
 
 /*
  * Soft vision edge (0.50.39). Foundry's fog shader reads how much of a point is seen as an amount (its vision

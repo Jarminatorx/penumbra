@@ -1,8 +1,8 @@
 import { SEE_GROW, SIMPLE_FRAG, SIMPLE_SEE_FRAG, SIMPLE_VERT, easeLifts, simpleBuffers } from "../../core/bounce/mesh.js";
 import { MODULE_ID } from "../../core/ids.js";
-import { lightBlend } from "../../host/brightness.js";
-import { makeCompanion, placeCompanion } from "../../host/companion.js";
-import { destroyOnce, keepLast } from "../../host/gpu.js";
+import { lightBlend } from "../../host/render/brightness.js";
+import { makeCompanion, placeCompanion } from "../../host/render/companion.js";
+import { destroyOnce, keepLast } from "../../host/render/gpu.js";
 import { setNearTexture } from "./areas.js";
 import { simpleState } from "./state.js";
 

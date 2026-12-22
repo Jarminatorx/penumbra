@@ -1,5 +1,5 @@
 import { FLAGS } from "../../../core/flag-schema.js";
-import { readFlag } from "../../../host/flags.js";
+import { readFlag } from "../../../host/scene/flags.js";
 
 export const BEAM_DEFAULTS = FLAGS.spot.defaults;
 

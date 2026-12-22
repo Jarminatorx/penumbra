@@ -1,7 +1,7 @@
 import { MODULE_ID } from "../../core/ids.js";
 import { errorOnce } from "../../core/report.js";
-import { emits, typeInForce } from "../../host/lights.js";
-import { frameRate } from "../../host/schedule.js";
+import { emits, typeInForce } from "../../host/scene/lights.js";
+import { frameRate } from "../../host/frame/schedule.js";
 import { rawVolume, sceneLookOf, storedVolume, usesDefaults, volumeOf, worldLook } from "./config.js";
 import { candidates, idOf, lightObjects } from "./lights.js";
 import { stageTree } from "./order.js";

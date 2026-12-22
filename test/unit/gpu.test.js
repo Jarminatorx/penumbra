@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "vitest";
-import { copySortKeys, dropTarget, halfFloatTargets, keepAfter, keepBefore, keepFirst, keepLast, restoreTargetAfter, setSortKeys, sizedTarget, targetFits } from "../../scripts/host/gpu.js";
+import { copySortKeys, dropTarget, halfFloatTargets, keepAfter, keepBefore, keepFirst, keepLast, restoreTargetAfter, setSortKeys, sizedTarget, targetFits } from "../../scripts/host/render/gpu.js";
 
 const HALF_FLOAT = 5131, UNSIGNED_BYTE = 5121;
 let made;

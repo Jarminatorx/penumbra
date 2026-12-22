@@ -3,7 +3,7 @@
  * id, so call this after importing the real parts.
  */
 export async function standInFeatures(ids) {
-  const { defineFeature } = await import("../../scripts/host/feature.js");
+  const { defineFeature } = await import("../../scripts/host/lifecycle/feature.js");
   const on = new Set();
   for (const id of ids) defineFeature({ id, isActive: () => on.has(id) });
   return on;

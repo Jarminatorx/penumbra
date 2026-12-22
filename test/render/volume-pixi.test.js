@@ -106,17 +106,17 @@ const run = page => page.evaluate(async () => {
     set value(v) { this._v = String(v); if (this._r) this._r.value = String(v); }
   });
 
-  const shared = { ...await pageImport("http://test/scripts/host/settings.js"), ...await pageImport("http://test/scripts/host/quality.js"), ...await pageImport("http://test/scripts/host/canvas.js") };
+  const shared = { ...await pageImport("http://test/scripts/host/settings/values.js"), ...await pageImport("http://test/scripts/host/settings/quality.js"), ...await pageImport("http://test/scripts/host/scene/canvas.js") };
   const V = await pageImport("http://test/scripts/effects/volumes/index.js");
   const { airColor } = await pageImport("http://test/scripts/core/light-color.js");
   const { host } = await pageImport("http://test/scripts/host/index.js");
-  (await pageImport("http://test/scripts/host/general-settings.js")).feature.registerSettings();
+  (await pageImport("http://test/scripts/host/settings/general.js")).feature.registerSettings();
   V.feature.registerSettings();
   V.feature.init(host);
   const tab = await pageImport("http://test/scripts/ui/sections/volumes.js");
   tab.installVolumesTab();
   const running = new Set(["spot", "directional"]);
-  for (const id of ["spot", "directional"]) (await pageImport("http://test/scripts/host/feature.js")).defineFeature({ id, isActive: () => running.has(id) });
+  for (const id of ["spot", "directional"]) (await pageImport("http://test/scripts/host/lifecycle/feature.js")).defineFeature({ id, isActive: () => running.has(id) });
   const api = V.feature.ready();
   r.settingKeys = Object.keys(registered);
   r.enabledSetting = { scope: registered["volumes.enabled"].scope, requiresReload: registered["volumes.enabled"].requiresReload };

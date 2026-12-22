@@ -1,8 +1,8 @@
 import { MODULE_ID } from "../../core/ids.js";
 import { failures } from "../../core/report.js";
 import * as softShadows from "../../effects/soft-shadows/index.js";
-import { defineFeature, isRunning } from "../../host/feature.js";
-import { FRAME_MS, frameReading, measureFrames } from "../../host/schedule.js";
+import { defineFeature, isRunning } from "../../host/lifecycle/feature.js";
+import { FRAME_MS, frameReading, measureFrames } from "../../host/frame/schedule.js";
 
 const REFRESH_MS = 1000;
 

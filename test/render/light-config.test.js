@@ -24,7 +24,7 @@ beforeAll(async () => {
       const lightSettings = await pageImport("http://t/scripts/ui/canvas/keys.js");
       const exposure = await pageImport("http://t/scripts/effects/exposure.js");
       for (const m of [lightSettings, soft, spot, dir, bnc]) m.feature.registerSettings();
-      const settings = await pageImport("http://t/scripts/host/settings.js");
+      const settings = await pageImport("http://t/scripts/host/settings/values.js");
       for (const m of [settings, soft, exposure, spot, dir, bnc, lc]) m.feature.init(host);
       const out = {};
       {
@@ -132,7 +132,7 @@ beforeAll(async () => {
       out.tipsOnHelp = { labels: el.querySelectorAll(".pn-label[data-tooltip], .form-group > label[data-tooltip]").length, help: el.querySelectorAll(".pn-help[data-tooltip]").length };
       out.type = [...el.querySelectorAll(".pn-type .pn-seg button")].map(b => [b.dataset.pnLightType, b.classList.contains("pn-active")]);
       {
-        const shared = await pageImport("http://t/scripts/light/visualize.js");
+        const shared = await pageImport("http://t/scripts/light/marker/visualize.js");
         const seen = [];
         Hooks.on("penumbraVisualize", (id, on) => seen.push([id, on]));
         const vb = el.querySelector(".pn-type .pn-visualize");

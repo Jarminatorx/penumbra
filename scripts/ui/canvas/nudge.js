@@ -1,8 +1,8 @@
 import { FLAGS, normalAltitude } from "../../core/flag-schema.js";
 import * as keys from "../../core/light-keys.js";
 import { errorOnce, reportError } from "../../core/report.js";
-import { gridSize } from "../../host/canvas.js";
-import { flagField, readFlag } from "../../host/flags.js";
+import { gridSize } from "../../host/scene/canvas.js";
+import { flagField, readFlag } from "../../host/scene/flags.js";
 import * as directional from "../../light/types/directional/index.js";
 import { snapMode } from "./snap.js";
 import { effectiveType } from "../light-sheet/type.js";

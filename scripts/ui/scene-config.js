@@ -9,7 +9,7 @@
  * of the form), and only for features that run.
  */
 
-import { defineFeature, isRunning } from "../host/feature.js";
+import { defineFeature, isRunning } from "../host/lifecycle/feature.js";
 import { kit } from "./panel.js";
 import * as bounce from "../effects/bounce/index.js";
 import { buildSceneSection as buildBounceRows, sceneSectionValues as bounceValues } from "./sections/bounce.js";

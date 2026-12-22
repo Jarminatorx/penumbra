@@ -15,11 +15,11 @@
  */
 import { MODULE_ID } from "../../core/ids.js";
 import { errorOnce } from "../../core/report.js";
-import { typeInForce } from "../../host/lights.js";
+import { typeInForce } from "../../host/scene/lights.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { describeLight } from "../../light/descriptor.js";
-import { flagData, flagField, ownFlags, readFlag } from "../../host/flags.js";
-import { onLightEvent } from "../../host/light-events.js";
+import { flagData, flagField, ownFlags, readFlag } from "../../host/scene/flags.js";
+import { onLightEvent } from "../../host/scene/light-events.js";
 import { kit } from "../panel.js";
 import * as fx from "../../../node_modules/panel-kit/fx.js";
 import { EDGE_BAND, FLAT_SQUARES, coreScale, omniStretch, placedFrame, slideToFloor } from "../../core/gobo/frame.js";
@@ -28,7 +28,7 @@ import { goboConfig } from "../../light/gobo/config.js";
 import { motionAt } from "../../light/gobo/motion.js";
 import { goboPixels } from "../../light/gobo/textures.js";
 import { directionalGoboFrame, flatFrame, zoomFrame } from "../../light/gobo/values.js";
-import { pxPerUnit, gridSize } from "../../host/canvas.js";
+import { pxPerUnit, gridSize } from "../../host/scene/canvas.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.Gobo.Preview.${k}`);
 const KEYS = ["image", "path", "zoom", "scale", "scaleX", "scaleY", "fit", "tile", "projection", "copies", "offsetX", "offsetY", "rotation", "blur", "gain", "strength", ...fx.FX_KEYS.filter(k => k !== "tile")];

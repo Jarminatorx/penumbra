@@ -54,7 +54,7 @@ export function descriptorOf(source) {
  * What the effects read of a light source. A source no type has claimed is a point light.
  * - lightType: "point" or a registered type's id; sizeUnit: "px" or "deg", the unit of the bulb size
  * - hardShape: the polygon Foundry's walls cut, whether or not a wider one is drawn in its place
- * - cutBy: how many door panels cut the hard shape (light/hard-cut.js)
+ * - cutBy: how many door panels cut the hard shape (light/shape/hard-cut.js)
  * - floor: the elevation the type's shadows fall on, or null for the light's own floor
  * - reach, segments, goboBase: what the type's shape and uniforms left for other readers
  * - direction: { rotation, toLight, altitude } in degrees, or null; beam: { target, lamp, frameHeight, inner, outer,

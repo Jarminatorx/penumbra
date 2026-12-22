@@ -6,7 +6,7 @@ const called = [], host = fakeHost();
 // interaction.js announces an interaction's end with a hook of its own.
 globalThis.Hooks = { callAll: name => { called.push(name); return true; } };
 
-const { feature, isInteracting, markInteracting } = await import("../../scripts/host/interaction.js");
+const { feature, isInteracting, markInteracting } = await import("../../scripts/host/frame/interaction.js");
 
 beforeAll(() => { vi.useFakeTimers({ now: Date.UTC(2026, 0, 1) }); feature.init(host); });
 afterAll(() => { vi.useRealTimers(); });

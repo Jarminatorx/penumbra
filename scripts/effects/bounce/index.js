@@ -22,12 +22,12 @@
 import { DEFAULT_SPREAD } from "../../core/bounce/simple.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { MODULE_ID } from "../../core/ids.js";
-import { defineFeature, isRunning } from "../../host/feature.js";
-import { flagChanged, flagPrefix, readFlag } from "../../host/flags.js";
-import { isLookOnly } from "../../host/interaction.js";
-import { flatChange } from "../../host/light-events.js";
-import { lightType } from "../../host/lights.js";
-import { maskService } from "../../light/mask-service.js";
+import { defineFeature, isRunning } from "../../host/lifecycle/feature.js";
+import { flagChanged, flagPrefix, readFlag } from "../../host/scene/flags.js";
+import { isLookOnly } from "../../host/frame/interaction.js";
+import { flatChange } from "../../host/scene/light-events.js";
+import { lightType } from "../../host/scene/lights.js";
+import { maskService } from "../../light/shape/mask-service.js";
 import { areaWalls } from "./areas.js";
 import { bounceFlags, typeBounces } from "./config.js";
 import { placeSee, placeSimple, resetSimple, simpleTick } from "./draw.js";

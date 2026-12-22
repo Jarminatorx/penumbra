@@ -7,10 +7,10 @@
 //   none:      shaders ignore both (only the draw-time swap can patch them)
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { wallProfileStub } from "./wall-profile-stub.js";
-import { iconOf, markOf } from "../../scripts/light/control-icon.js";
+import { iconOf, markOf } from "../../scripts/light/marker/control-icon.js";
 import { failures } from "../../scripts/core/report.js";
 import { describeLight, typeState } from "../../scripts/light/descriptor.js";
-import { onShapesFinished } from "../../scripts/light/shape-finish.js";
+import { onShapesFinished } from "../../scripts/light/shape/finish.js";
 
 const wallProfile = wallProfileStub();
 
@@ -204,13 +204,13 @@ export function spotMockTests(mode = "configure") {
     };
     const { host } = await import("../../scripts/host/index.js");
     spot.feature.registerSettings();
-    follow = await import("../../scripts/light/follow.js");
+    follow = await import("../../scripts/light/animate/follow.js");
     follow.useMenu(followMenu);
-    for (const part of [await import("../../scripts/light/dark-targets.js"), spot, follow]) part.feature.init(host);
+    for (const part of [await import("../../scripts/light/look/dark-targets.js"), spot, follow]) part.feature.init(host);
     api = spot.feature.ready();
     lightConfig = await import("../../scripts/ui/light-sheet/index.js");
     (await import("../../scripts/ui/canvas/keys.js")).feature.registerSettings();
-    shared = { ...await import("../../scripts/host/lights.js"), ...await import("../../scripts/light/visualize.js") };
+    shared = { ...await import("../../scripts/host/scene/lights.js"), ...await import("../../scripts/light/marker/visualize.js") };
     [srcDoc, tgtDoc] = await api.createSpotlight();
     src = srcDoc.object; tgt = tgtDoc.object;
   });

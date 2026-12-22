@@ -28,7 +28,7 @@ beforeAll(() => {
 afterAll(() => { vi.useRealTimers(); console.error = consoleError; });
 beforeEach(() => { errors.length = 0; });
 
-const { everyFrame, nextFrame, later, frameBudget, frameRate, scheduleReport, measureFrames, frameReading } = await import("../../scripts/host/schedule.js");
+const { everyFrame, nextFrame, later, frameBudget, frameRate, scheduleReport, measureFrames, frameReading } = await import("../../scripts/host/frame/schedule.js");
 
 const ran = [];
 const frame = (ms = 16) => { vi.advanceTimersByTime(ms); ran.length = 0; canvasTicker.frame(); return [...ran]; };

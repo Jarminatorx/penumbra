@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import { FLAGS } from '../../scripts/core/flag-schema.js';
 import {
   clearFlag, flagChanged, flagData, flagField, flagPrefix, flagSource, incomingFlag, ownFlags, readFlag, setIncomingFlag, writeFlag,
-} from '../../scripts/host/flags.js';
+} from '../../scripts/host/scene/flags.js';
 
 const walk = (object, path) => path.split('.').reduce((at, key) => at?.[key], object);
 

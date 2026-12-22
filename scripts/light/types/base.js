@@ -1,10 +1,10 @@
 import { MODULE_ID } from "../../core/ids.js";
 import { errorOnce } from "../../core/report.js";
-import { wrapPath } from "../../host/wrap.js";
-import { dropLightSource } from "../../host/lights.js";
-import { patchedShader, ensurePatched } from "../../host/shader-patch.js";
+import { wrapPath } from "../../host/lifecycle/wrap.js";
+import { dropLightSource } from "../../host/scene/lights.js";
+import { patchedShader, ensurePatched } from "../../host/render/shader-patch.js";
 import { descriptorOf, recordLightType, setTypeState } from "../descriptor.js";
-import { finishShapes } from "../shape-finish.js";
+import { finishShapes } from "../shape/finish.js";
 
 const PLACEABLE = "foundry.canvas.placeables.AmbientLight.prototype";
 

@@ -2,14 +2,14 @@ import { MODULE_ID } from "../../core/ids.js";
 import { circle, fromPath, polygonArea, positive, toPath } from "../../core/polygon.js";
 import { errorOnce } from "../../core/report.js";
 import { litShare } from "../../core/soft-shadows/geometry.js";
-import { pxPerUnit, gridSize } from "../../host/canvas.js";
-import { sourceRadius, lightSources } from "../../host/lights.js";
-import { tokenHeight as tokenHeightOf } from "../../host/heights.js";
+import { pxPerUnit, gridSize } from "../../host/scene/canvas.js";
+import { sourceRadius, lightSources } from "../../host/scene/lights.js";
+import { tokenHeight as tokenHeightOf } from "../../host/walls/heights.js";
 import { describeLight, descriptorOf } from "../../light/descriptor.js";
-import { shapeLike } from "../../light/polygon.js";
+import { shapeLike } from "../../light/shape/polygon.js";
 import { softSpec } from "./spec.js";
 import { KEY, lightState, perf, recordShape } from "./state.js";
-import { later } from "../../host/schedule.js";
+import { later } from "../../host/frame/schedule.js";
 
 /*
  * A directional light's low-wall shadows and tokens' eyes (0.52.7). Foundry asks "is this point lit?" for points on

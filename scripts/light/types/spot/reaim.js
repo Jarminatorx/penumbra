@@ -1,14 +1,14 @@
-import { rebuildLights } from "../../../host/light-events.js";
-import { quality } from "../../../host/quality.js";
-import { everyFrame, nextFrame } from "../../../host/schedule.js";
-import { hasMotion } from "../../motion.js";
+import { rebuildLights } from "../../../host/scene/light-events.js";
+import { quality } from "../../../host/settings/quality.js";
+import { everyFrame, nextFrame } from "../../../host/frame/schedule.js";
+import { hasMotion } from "../../animate/motion.js";
 import { sourcesFor } from "./aim.js";
 import { isSource, spotFlags } from "./flags.js";
 import { peelAmbientLight } from "./marker.js";
 import { scheduleOverlay } from "./overlay.js";
 
 /*
- * Re-aim queue: at most one pass per frame (host/schedule.js).
+ * Re-aim queue: at most one pass per frame (host/frame/schedule.js).
  *
  * `now`: re-aim at once. Used from refresh hooks (a dragged target, a moving
  * token), which run while the canvas applies its render flags, before

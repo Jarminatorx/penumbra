@@ -1,5 +1,5 @@
 import { kit } from "../panel.js";
-import { canFollow, followOf, startFollowing, tokenIdFromDrop } from "../../light/follow.js";
+import { canFollow, followOf, startFollowing, tokenIdFromDrop } from "../../light/animate/follow.js";
 import { reportError } from "../../core/report.js";
 
 const L = k => game.i18n.localize(`PENUMBRA.Follow.${k}`);

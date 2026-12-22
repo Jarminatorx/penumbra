@@ -10,17 +10,17 @@ const RULES = {
   layers: '1. A file imports only from its own layer or a lower one.',
   parts: '2. Effects never import each other. Light types never import each other.',
   coreGlobals: '3. core/ references no host global.',
-  rawFlags: '4. Raw flags[MODULE_ID] access appears only in host/flags.js.',
-  wraps: '5. libWrapper and direct prototype assignment appear only in host/wrap.js.',
+  rawFlags: '4. Raw flags[MODULE_ID] access appears only in host/scene/flags.js.',
+  wraps: '5. libWrapper and direct prototype assignment appear only in host/lifecycle/wrap.js.',
   panelKit: '6. The panel kit is imported only under ui/, apart from fx.js, its image maths and GLSL.',
-  wallProfile: "7. Wall Profile's id appears only in host/heights.js.",
+  wallProfile: "7. Wall Profile's id appears only in host/walls/heights.js.",
   cycles: '8. No import cycles.',
-  tickers: '9. A ticker is reached only in host/schedule.js.',
-  renderTextures: '10. A render texture is made only in host/gpu.js.',
+  tickers: '9. A ticker is reached only in host/frame/schedule.js.',
+  renderTextures: '10. A render texture is made only in host/render/gpu.js.',
 };
 
 // The one file each of rules 4, 5, 7, 9 and 10 exempts.
-const SOLE_HOME = { rawFlags: 'host/flags.js', wraps: 'host/wrap.js', wallProfile: 'host/heights.js', tickers: 'host/schedule.js', renderTextures: 'host/gpu.js' };
+const SOLE_HOME = { rawFlags: 'host/scene/flags.js', wraps: 'host/lifecycle/wrap.js', wallProfile: 'host/walls/heights.js', tickers: 'host/frame/schedule.js', renderTextures: 'host/render/gpu.js' };
 
 // Present in Node and in browsers alike, so a file that uses them still loads in a unit test.
 const RUNTIME_GLOBALS = new Set([

@@ -39,35 +39,35 @@
  */
 
 import { projMap } from "../../../core/frame-map.js";
-import { applyProjection, isAnimated, PATTERN_SQUARES } from "../../projection.js";
+import { applyProjection, isAnimated, PATTERN_SQUARES } from "../../look/projection.js";
 import { registerLightType, isTypeSource } from "../base.js";
-import { replaceShapePoints } from "../../polygon.js";
+import { replaceShapePoints } from "../../shape/polygon.js";
 import { typeState, descriptorOf, describeLight } from "../../descriptor.js";
-import { maskService } from "../../mask-service.js";
+import { maskService } from "../../shape/mask-service.js";
 import { setGoboUniforms } from "../../gobo/glsl.js";
 import { goboValues, directionalGoboFrame } from "../../gobo/values.js";
 import { parallelLitPolygon } from "../../../core/directional-geometry.js";
 import { FLAGS, normalAltitude } from "../../../core/flag-schema.js";
-import { defineFeature, isRunning } from "../../../host/feature.js";
-import { flagChanged, flagData, flagField, incomingFlag, readFlag, setIncomingFlag } from "../../../host/flags.js";
+import { defineFeature, isRunning } from "../../../host/lifecycle/feature.js";
+import { flagChanged, flagData, flagField, incomingFlag, readFlag, setIncomingFlag } from "../../../host/scene/flags.js";
 import { MODULE_ID } from "../../../core/ids.js";
 import { fromPath, positive, toPath } from "../../../core/polygon.js";
 import { errorOnce, reportError } from "../../../core/report.js";
 import { spanCover } from "../../../core/span-cover.js";
-import { pxPerUnit, gridSize } from "../../../host/canvas.js";
-import { lightType, sourceRadius } from "../../../host/lights.js";
-import { quality } from "../../../host/quality.js";
-import { wrapPath } from "../../../host/wrap.js";
-import { peelLight, unpeelLight, placeIcon } from "../../control-icon.js";
-import { edgeBounds, floorOf, lightEdgeBounds } from "../../../host/heights.js";
-import { occluders } from "../../../host/occluders.js";
-import { onLightEvent, rebuildLight, rebuildLights } from "../../../host/light-events.js";
-import { onTearDown } from "../../../host/lifetime.js";
-import { everyFrame } from "../../../host/schedule.js";
-import { layerShaders } from "../../../host/shader-patch.js";
+import { pxPerUnit, gridSize } from "../../../host/scene/canvas.js";
+import { lightType, sourceRadius } from "../../../host/scene/lights.js";
+import { quality } from "../../../host/settings/quality.js";
+import { wrapPath } from "../../../host/lifecycle/wrap.js";
+import { peelLight, unpeelLight, placeIcon } from "../../marker/control-icon.js";
+import { edgeBounds, floorOf, lightEdgeBounds } from "../../../host/walls/heights.js";
+import { occluders } from "../../../host/walls/occluders.js";
+import { onLightEvent, rebuildLight, rebuildLights } from "../../../host/scene/light-events.js";
+import { onTearDown } from "../../../host/lifecycle/lifetime.js";
+import { everyFrame } from "../../../host/frame/schedule.js";
+import { layerShaders } from "../../../host/render/shader-patch.js";
 import { createLights, lightsWhere, typeScaffold } from "../scaffold.js";
 import { numberedName, renamedFor } from "../../names.js";
-import { visualized } from "../../visualize.js";
+import { visualized } from "../../marker/visualize.js";
 import { convertType, revertType } from "../conversion.js";
 
 const FEATURE = "directional";
@@ -163,7 +163,7 @@ function coverRadius(x, y) {
  * mutates canvas.edges — Slow Doors included — are already accounted for),
  * falling back to reading the source level's edges directly.
  *
- * @returns {{segments: object[], from: "sweep"|"canvas"}} host/occluders.js segments, at full height.
+ * @returns {{segments: object[], from: "sweep"|"canvas"}} host/walls/occluders.js segments, at full height.
  */
 function collectSegments(shape, angleDeg, levelEdges = canvas.edges, { heightEdges = false, floor = 0 } = {}) {
   // Light-only edges with their own heights aren't full-height walls: Soft Shadows' mask draws their finite
@@ -503,7 +503,7 @@ function refreshAllMarks() {
 }
 
 /*
- * Orbit: work in every frame (host/schedule.js) while any light orbits in real time. A light
+ * Orbit: work in every frame (host/frame/schedule.js) while any light orbits in real time. A light
  * moves once it has turned at least the update step and the update interval
  * has passed (each move recomputes its shadows).
  */

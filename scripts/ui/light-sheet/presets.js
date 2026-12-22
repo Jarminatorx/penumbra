@@ -22,9 +22,9 @@
  */
 
 import { errorOnce, reportError } from "../../core/report.js";
-import { lightType } from "../../host/lights.js";
+import { lightType } from "../../host/scene/lights.js";
 import { FLAGS } from "../../core/flag-schema.js";
-import { clearFlag, flagField, flagPrefix, ownFlags, readFlag } from "../../host/flags.js";
+import { clearFlag, flagField, flagPrefix, ownFlags, readFlag } from "../../host/scene/flags.js";
 import { exampleUuid } from "./macros.js";
 import { kit } from "../panel.js";
 

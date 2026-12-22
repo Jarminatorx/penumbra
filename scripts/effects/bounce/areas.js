@@ -1,6 +1,6 @@
 import { doorOpenness, nearAtlas } from "../../core/bounce/simple.js";
 import { errorOnce } from "../../core/report.js";
-import { occluders } from "../../host/occluders.js";
+import { occluders } from "../../host/walls/occluders.js";
 import { simpleState } from "./state.js";
 
 /**

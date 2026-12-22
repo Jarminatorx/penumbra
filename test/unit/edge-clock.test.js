@@ -10,7 +10,7 @@ const wall = edge("wall.plain", 0, 0, 100, 0);
 const lintel = { ...edge("sd.rise", 200, 0, 300, 0), heightBounds: { bottom: 4, top: Infinity } };
 globalThis.canvas = { edges: new Map([[wall.id, wall], [lintel.id, lintel]]) };
 
-const clock = await import("../../scripts/host/edge-clock.js");
+const clock = await import("../../scripts/host/walls/edge-clock.js");
 const { isDynamicEdge, settleEdges, edgesMovedAt, wallEpoch, onWallsChanged, feature } = clock;
 
 describe("moving edges", () => {

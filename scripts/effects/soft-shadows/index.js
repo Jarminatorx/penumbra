@@ -13,7 +13,7 @@
  * so doors, thresholds, wall heights and other modules agree with Foundry.
  * Finite shadows: with Wall Profile tops, a wall below the light's bulb casts a
  * shadow only as long as its height allows (d·h / (H − h)); see lightHeights
- * (host/heights.js), lightEdges (walls.js) and segmentOcclusion (core/soft-shadows/geometry.js).
+ * (host/walls/heights.js), lightEdges (walls.js) and segmentOcclusion (core/soft-shadows/geometry.js).
  *
  * The mask is drawn in one pass from data shared by lights that see the same walls:
  * - one fan per wall from the light's centre; its fragment shader works out
@@ -30,7 +30,7 @@
  *
  * Penumbra's own lights (Spot, Directional) are softened too. Their source
  * classes finish their own shapes (pool clip, parallel lit area) and then call
- * finishShapes (light/shape-finish.js) themselves. Soft Shadows reads each through
+ * finishShapes (light/shape/finish.js) themselves. Soft Shadows reads each through
  * describeLight(source) (light/descriptor.js): softSpec(spec, cfg) (bulb,
  * heights, mask rect, ...), clipShape(points) (detection and lit area clipped
  * to a spot's pool), potential with potentialUniforms() (how strongly the
@@ -48,12 +48,12 @@ import { MODULE_ID } from "../../core/ids.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { circle } from "../../core/polygon.js";
 import { errorOnce, reportError } from "../../core/report.js";
-import { defineFeature, isRunning } from "../../host/feature.js";
-import { flagChanged } from "../../host/flags.js";
-import { sourceRadius, lightSources } from "../../host/lights.js";
-import { patchedShader } from "../../host/shader-patch.js";
-import { onShapesFinished } from "../../light/shape-finish.js";
-import { provideMaskService } from "../../light/mask-service.js";
+import { defineFeature, isRunning } from "../../host/lifecycle/feature.js";
+import { flagChanged } from "../../host/scene/flags.js";
+import { sourceRadius, lightSources } from "../../host/scene/lights.js";
+import { patchedShader } from "../../host/render/shader-patch.js";
+import { onShapesFinished } from "../../light/shape/finish.js";
+import { provideMaskService } from "../../light/shape/mask-service.js";
 import { reinit, schedulePreviewRefresh, sheetClosed, rebuildSourcesOf, lightConfig, shouldSoften } from "./config.js";
 import { lightTest, eyeAt, lowWallHides, lowShadowTest, patchDetection, finishShapes } from "./detection.js";
 import { diagnose, perfReading, perfReport, resetPerf } from "./diagnose.js";
@@ -64,7 +64,7 @@ import { MASK_SERVICE } from "./service.js";
 import { FEATURE, KEY, S, setDebug, perf } from "./state.js";
 import { softVision, syncSoftVision, refitSoftVision, dropSoftVision, tokenPictureCorners, revealEyes, withVisionShapes, patchVision, clearSoftVision, reveal, visionNudge, visionInset } from "./vision.js";
 import { inLineWith, lightEdges, edgesToSegments, clearWallCaches } from "./walls.js";
-import { visualized } from "../../light/visualize.js";
+import { visualized } from "../../light/marker/visualize.js";
 
 export { MIN_BULB, MIN_BULB_DEG } from "./config.js";
 export { spotOutlines } from "./overlays.js";

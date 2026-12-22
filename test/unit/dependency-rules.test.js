@@ -13,22 +13,22 @@ describe('scripts/ and the dependency rules of docs/architecture.md', () => {
 
 describe('the rule checker', () => {
   const clean = { layers: [], parts: [], coreGlobals: [], rawFlags: {}, wraps: {}, panelKit: [], wallProfile: {}, cycles: [], tickers: {}, renderTextures: {} };
-  const breaches = sources => findBreaches({ 'core/maths.js': '', 'host/wrap.js': '', 'ui/panel.js': '', ...sources });
+  const breaches = sources => findBreaches({ 'core/maths.js': '', 'host/lifecycle/wrap.js': '', 'ui/panel.js': '', ...sources });
 
   test('accepts imports that run downward', () => {
     expect(breaches({
       'penumbra.js': 'import "./ui/sheet.js"; import "./effects/bounce/index.js";',
       'ui/sheet.js': 'import { kit } from "./panel.js"; import "../effects/bounce/index.js"; import "../../node_modules/panel-kit/fx.js";',
       'effects/bounce/index.js': 'import "./draw.js"; import "../../light/types/spot/index.js"; export * from "../../core/maths.js";',
-      'effects/bounce/draw.js': 'const load = () => import("../../host/wrap.js");',
-      'light/types/spot/index.js': 'import "../base.js"; import "../scaffold.js"; import "../../../host/wrap.js";',
+      'effects/bounce/draw.js': 'const load = () => import("../../host/lifecycle/wrap.js");',
+      'light/types/spot/index.js': 'import "../base.js"; import "../scaffold.js"; import "../../../host/lifecycle/wrap.js";',
       'light/types/base.js': 'import "../../core/maths.js";',
       'light/types/scaffold.js': 'import "../../core/maths.js";',
     })).toEqual(clean);
   });
 
   test('rule 1: an import from a higher layer', () => {
-    expect(breaches({ 'host/gpu.js': 'import "../ui/panel.js";' }).layers).toEqual(['host/gpu.js -> ui/panel.js (host -> ui)']);
+    expect(breaches({ 'host/render/gpu.js': 'import "../../ui/panel.js";' }).layers).toEqual(['host/render/gpu.js -> ui/panel.js (host -> ui)']);
   });
 
   test('rule 2: an effect imports an effect, a light type imports a light type', () => {
@@ -62,7 +62,7 @@ describe('the rule checker', () => {
         'doc.getFlag(MODULE_ID, "gobo"); doc.setFlag("penumbra", "gobo", 1);',
         'const c = `flags.${MODULE_ID}.gobo.` + "flags.penumbra.spot";',
       ].join('\n'),
-      'host/flags.js': 'export const read = (doc, key) => doc.flags[MODULE_ID]?.[key];',
+      'host/scene/flags.js': 'export const read = (doc, key) => doc.flags[MODULE_ID]?.[key];',
     }).rawFlags).toEqual({ 'light/gobo.js': 7 });
   });
 
@@ -76,10 +76,10 @@ describe('the rule checker', () => {
     }).rawFlags).toEqual({ 'ui/sheet.js': 2 });
   });
 
-  test('rule 5: libWrapper and prototype assignment outside host/wrap.js', () => {
+  test('rule 5: libWrapper and prototype assignment outside host/lifecycle/wrap.js', () => {
     expect(breaches({
       'effects/exposure.js': 'if (globalThis.libWrapper) libWrapper.register(); Mesh.prototype.draw = draw; Object.defineProperty(Mesh.prototype, "x", {});',
-      'host/wrap.js': 'libWrapper.register(); Mesh.prototype.draw = draw;',
+      'host/lifecycle/wrap.js': 'libWrapper.register(); Mesh.prototype.draw = draw;',
     }).wraps).toEqual({ 'effects/exposure.js': 4 });
   });
 
@@ -91,9 +91,9 @@ describe('the rule checker', () => {
     expect(breaches({ 'light/gobo.js': 'import * as fx from "../../node_modules/panel-kit/fx.js";' }).panelKit).toEqual([]);
   });
 
-  test("rule 7: Wall Profile's id in any file but host/heights.js, counted per file", () => {
+  test("rule 7: Wall Profile's id in any file but host/walls/heights.js, counted per file", () => {
     expect(breaches({
-      'host/heights.js': 'const api = () => game.modules.get("wall-profile").api; const from = "wall-profile edge";',
+      'host/walls/heights.js': 'const api = () => game.modules.get("wall-profile").api; const from = "wall-profile edge";',
       'effects/exposure.js': [
         'const on = game.modules.get("wall-profile")?.active;',
         'const key = `wall-profile.${name}`;',
@@ -111,9 +111,9 @@ describe('the rule checker', () => {
     }).cycles).toEqual(['host/a.js <-> host/b.js <-> host/c.js']);
   });
 
-  test('rule 9: a ticker reached in any file but host/schedule.js, counted per file', () => {
+  test('rule 9: a ticker reached in any file but host/frame/schedule.js, counted per file', () => {
     expect(breaches({
-      'host/schedule.js': 'canvas.app.ticker.add(run); PIXI.Ticker.shared.add(run);',
+      'host/frame/schedule.js': 'canvas.app.ticker.add(run); PIXI.Ticker.shared.add(run);',
       'effects/exposure.js': [
         'canvas.app.ticker.add(tick, null, PIXI.UPDATE_PRIORITY.LOW);',
         'globalThis.PIXI?.Ticker?.shared?.remove(tick);',
@@ -122,9 +122,9 @@ describe('the rule checker', () => {
     }).tickers).toEqual({ 'effects/exposure.js': 2 });
   });
 
-  test('rule 10: a render texture made in any file but host/gpu.js, counted per file', () => {
+  test('rule 10: a render texture made in any file but host/render/gpu.js, counted per file', () => {
     expect(breaches({
-      'host/gpu.js': 'PIXI.RenderTexture.create({ width, height });',
+      'host/render/gpu.js': 'PIXI.RenderTexture.create({ width, height });',
       'effects/volumes.js': [
         'e.rt = PIXI.RenderTexture.create({ width: 16, height: 16 });',
         'renderer.render(mesh, { renderTexture: e.rt });',
@@ -141,8 +141,8 @@ describe('the rule checker', () => {
     const known = { ...clean, cycles: ['a.js <-> b.js'], rawFlags: { 'a.js': 3 } };
     expect(growth({ ...clean, rawFlags: { 'a.js': 2 } }, known)).toEqual([]);
     expect(growth({ ...clean, cycles: ['a.js <-> b.js', 'c.js <-> d.js'], rawFlags: { 'a.js': 4, 'b.js': 1 } }, known)).toEqual([
-      '4. Raw flags[MODULE_ID] access appears only in host/flags.js. a.js has 4 sites, 3 recorded',
-      '4. Raw flags[MODULE_ID] access appears only in host/flags.js. b.js has 1 sites, 0 recorded',
+      '4. Raw flags[MODULE_ID] access appears only in host/scene/flags.js. a.js has 4 sites, 3 recorded',
+      '4. Raw flags[MODULE_ID] access appears only in host/scene/flags.js. b.js has 1 sites, 0 recorded',
       '8. No import cycles. c.js <-> d.js',
     ]);
   });

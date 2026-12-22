@@ -13,14 +13,14 @@ beforeAll(async () => {
     logs = opened.logs;
     r = await opened.page.evaluate(async (SHEET) => {
       const at = path => pageImport(`http://t/scripts/${path}`);
-      const settings = await at("host/settings.js");
-      const general = await at("host/general-settings.js");
+      const settings = await at("host/settings/values.js");
+      const general = await at("host/settings/general.js");
       const soft = await at("effects/soft-shadows/index.js");
       const spot = await at("light/types/spot/index.js");
       const dir = await at("light/types/directional/index.js");
       const vol = await at("effects/volumes/index.js");
       const bnc = await at("effects/bounce/index.js");
-      const follow = await at("light/follow.js");
+      const follow = await at("light/animate/follow.js");
       const lc = await at("ui/light-sheet/index.js");
       const { kit } = await at("ui/panel.js");
       const sc = await at("ui/scene-config.js");
@@ -196,7 +196,7 @@ beforeAll(async () => {
         };
         const read = async () => ({ projectionRow: panelNames(lights.get("S1")).includes("flags.penumbra.gobo.projection"), volumetrics: await rerendered(lights.get("S1")) });
         out.spotOn = await read();
-        const { defineFeature } = await at("host/feature.js");
+        const { defineFeature } = await at("host/lifecycle/feature.js");
         let spotRuns = false;
         defineFeature({ id: "spot", isActive: () => spotRuns });
         try { out.spotOff = await read(); }

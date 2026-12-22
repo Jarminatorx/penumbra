@@ -41,11 +41,11 @@
 
 import { MODULE_ID } from "../../core/ids.js";
 import { errorOnce, reportError } from "../../core/report.js";
-import { defineFeature, isRunning } from "../../host/feature.js";
-import { onLightEvent } from "../../host/light-events.js";
-import { lightType } from "../../host/lights.js";
-import { describeTree } from "../../light/control-icon.js";
-import * as follow from "../../light/follow.js";
+import { defineFeature, isRunning } from "../../host/lifecycle/feature.js";
+import { onLightEvent } from "../../host/scene/light-events.js";
+import { lightType } from "../../host/scene/lights.js";
+import { describeTree } from "../../light/marker/control-icon.js";
+import * as follow from "../../light/animate/follow.js";
 import * as fieldMenu from "./field-menu.js";
 import { bindGoboPreview, installGoboPreview } from "./gobo-preview.js";
 import { nudgeLights } from "../canvas/nudge.js";

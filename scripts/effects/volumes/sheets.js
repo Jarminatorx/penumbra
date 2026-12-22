@@ -1,6 +1,6 @@
 import { FLAGS } from "../../core/flag-schema.js";
 import { errorOnce } from "../../core/report.js";
-import { flagChanged } from "../../host/flags.js";
+import { flagChanged } from "../../host/scene/flags.js";
 
 /**
  * Open light sheets by light id: `sheet` as ui/sections/volumes.js hands it to sheetOpened, `look` the unsaved values

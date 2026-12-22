@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { registerLightType, sourceClassOf } from "../../scripts/light/types/base.js";
-import { replaceShapePoints } from "../../scripts/light/polygon.js";
+import { replaceShapePoints } from "../../scripts/light/shape/polygon.js";
 
 const whole = () => ({ id: "lamp", isType: () => true, patches: ["gobo"], sizeUnit: "px", sourceData: (light, data) => ({ state: {}, data }), writeUniforms() {}, log() {} });
 const without = field => { const d = whole(); delete d[field]; return d; };

@@ -32,7 +32,7 @@ exports[`settings and hooks > the files that listen for a drawn canvas, in the o
   "effects/volumes/index.js",
   "effects/bounce/index.js",
   "effects/bounce/index.js",
-  "light/motion.js",
+  "light/animate/motion.js",
 ]
 `;
 
@@ -48,7 +48,7 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
     "effects/soft-shadows/index.js",
   ],
   "clientSettingChanged": [
-    "host/general-settings.js",
+    "host/settings/general.js",
     "effects/bounce/index.js",
   ],
   "closeAmbientLightConfig": [
@@ -60,7 +60,7 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
     "ui/scene-config.js",
   ],
   "closeSettingsConfig": [
-    "host/settings.js",
+    "host/settings/values.js",
   ],
   "closeTokenConfig": [
     "effects/soft-shadows/index.js",
@@ -126,7 +126,7 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
     "ui/scene-config.js",
   ],
   "renderSettingsConfig": [
-    "host/settings.js",
+    "host/settings/values.js",
     "ui/settings/perf-panel.js",
     "ui/light-sheet/index.js",
   ],
@@ -138,7 +138,7 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
     "effects/bounce/index.js",
   ],
   "slowDoors.edgesChanged": [
-    "host/edge-clock.js",
+    "host/walls/edge-clock.js",
   ],
   "updateScene": [
     "effects/volumes/index.js",
@@ -151,8 +151,8 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
     "light/types/directional/index.js",
   ],
   "wallProfile.defaultWallHeightChanged": [
-    "host/heights.js",
-    "host/heights.js",
+    "host/walls/heights.js",
+    "host/walls/heights.js",
   ],
 }
 `;
@@ -176,14 +176,14 @@ exports[`settings and hooks > the handlers on each wrapped method, outermost fir
     "light/types/base.js < light/types/spot/index.js",
     "light/types/base.js < light/types/directional/index.js",
     "light/types/point/elevated.js",
-    "light/brightness-off.js",
-    "light/motion.js",
+    "light/look/brightness-off.js",
+    "light/animate/motion.js",
   ],
   "foundry.canvas.placeables.AmbientLight.prototype._getTooltipText": [
     "light/types/directional/index.js",
   ],
   "foundry.canvas.placeables.AmbientLight.prototype._isLightSourceDisabled": [
-    "light/dark-targets.js",
+    "light/look/dark-targets.js",
   ],
   "foundry.canvas.placeables.AmbientLight.prototype._onDragLeftDrop": [
     "ui/canvas/snap.js < ui/light-sheet/index.js",
@@ -204,7 +204,7 @@ exports[`settings and hooks > the handlers on each wrapped method, outermost fir
     "light/gobo/index.js",
   ],
   "foundry.canvas.sources.PointLightSource.prototype._createShapes": [
-    "light/shape-finish.js",
+    "light/shape/finish.js",
   ],
   "foundry.canvas.sources.PointLightSource.prototype._drawMesh": [
     "effects/soft-shadows/index.js",

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { defineFeature, isRunning } from "../../scripts/host/feature.js";
+import { defineFeature, isRunning } from "../../scripts/host/lifecycle/feature.js";
 
 describe("defineFeature", () => {
   test("a part with an id alone gets the rest of the contract", () => {

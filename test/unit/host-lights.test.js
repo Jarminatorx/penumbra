@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "vitest";
-import { emits, isGlobalLight, lightSources, typeInForce, sourceRadius } from "../../scripts/host/lights.js";
-import { gridSize } from "../../scripts/host/canvas.js";
+import { emits, isGlobalLight, lightSources, typeInForce, sourceRadius } from "../../scripts/host/scene/lights.js";
+import { gridSize } from "../../scripts/host/scene/canvas.js";
 import { standInFeatures } from "./running.js";
 
 const running = await standInFeatures(["spot", "directional"]);

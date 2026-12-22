@@ -1,7 +1,7 @@
 import { FLAGS } from "../../core/flag-schema.js";
 import { FALLOFF, normalizeVolume } from "../../core/volume-geometry.js";
-import { clearFlag, flagField, flagPrefix, writeFlag } from "../../host/flags.js";
-import { typeInForce } from "../../host/lights.js";
+import { clearFlag, flagField, flagPrefix, writeFlag } from "../../host/scene/flags.js";
+import { typeInForce } from "../../host/scene/lights.js";
 import { OWN_ONLY, defaultLook, hasLook, lookOnly, rawVolume, saveWorldLook, sceneLookOf, storedVolume, usesDefaults, volumeOf } from "../../effects/volumes/config.js";
 import { previewLook, sheetOpened } from "../../effects/volumes/sheets.js";
 import { scheduleSync } from "../../effects/volumes/state.js";
