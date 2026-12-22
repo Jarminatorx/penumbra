@@ -173,7 +173,7 @@ export function entryTests(mode = "on") {
         "penumbra.general.quality", "penumbra.general.lightBlend", "penumbra.general.brightnessAt", "penumbra.general.liveColors", "penumbra.general.debug",
         "penumbra.lightConfig.compact", "penumbra.lightConfig.dragSnap",
         "penumbra.softShadows.enabled", "penumbra.softShadows.thisClient", "penumbra.softShadows.bulbSize", "penumbra.softShadows.lightSize", "penumbra.softShadows.bulbMigrated", "penumbra.softShadows.directionalSize", "penumbra.softShadows.shadowStrength",
-        "penumbra.spot.enabled", "penumbra.spot.visualize",
+        "penumbra.spot.enabled",
         "penumbra.directional.enabled",
         "penumbra.volumes.enabled", "penumbra.volumes.thisClient", "penumbra.volumes.daylight", "penumbra.volumes.defaultOn", "penumbra.volumes.look",
         "penumbra.bounce.enabled", "penumbra.bounce.directional", "penumbra.bounce.spot", "penumbra.bounce.point", "penumbra.bounce.tokens", "penumbra.bounce.strength", "penumbra.bounce.spread", "penumbra.bounce.sliders",

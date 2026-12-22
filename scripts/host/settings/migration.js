@@ -1,37 +1,3 @@
-/**
- * Penumbra: one-time migration from the standalone modules.
- *
- * Copies, without deleting anything:
- * - Scene flags  flags["penumbra-sun"].sun (or its older .config) → flags.penumbra.sun
- * - Ambient Light flags  flags["penumbra-soft-shadows"].shadows → flags.penumbra.shadows
- *                        flags["penumbra-spot"].spot            → flags.penumbra.spot
- * - Token flags (placed tokens and actors' prototype tokens)
- *                        flags["penumbra-soft-shadows"].shadows → flags.penumbra.shadows
- * - World settings  penumbra-soft-shadows.{lightSize, shadowStrength}
- *                   → penumbra.softShadows.*
- * - Client settings (each browser, once): soft shadows on/off
- *   (→ softShadows.thisClient), spot visualize.
- * A value already present under the new key always wins (never overwritten).
- *
- * Version 2: the Sun became directional lights. Each scene whose sun was
- * enabled gets a directional Ambient Light with the same direction, orbit,
- * colour and luminosity (scene centre, altitude 45°); the scene's sun flags
- * are kept and marked with the new light's id, so it's done once.
- *
- * Volumetrics (merged in 0.4.0, its own step, recorded in the world setting
- * "migrationVolumes" so it runs whatever version the world is at):
- * flags["penumbra-volumes"].volume → flags.penumbra.volumes on Ambient Lights;
- * world settings penumbra-volumes.{daylight, defaultOn} → penumbra.volumes.*;
- * client setting enabled (→ volumes.thisClient).
- *
- * Data is migrated once per world by the active GM, then the world setting
- * "migration" records the version. Until then, every feature also reads the
- * old flags directly (host/scene/flags.js readFlag), so nothing looks different meanwhile.
- *
- * The planning functions (planScene, planActor, planSettings) are pure: plain
- * objects in, plain update lists out (tested in Node, test/unit/migration.test.js).
- */
-
 import { FLAGS } from "../../core/flag-schema.js";
 import { defineFeature, isRunning } from "../lifecycle/feature.js";
 import { flagData, flagField, readFlag } from "../scene/flags.js";
@@ -41,34 +7,24 @@ import { reportError } from "../../core/report.js";
 
 export const MIGRATION_VERSION = "2";
 
-/** World settings: old full key → new key (under MODULE_ID). */
 const WORLD_SETTINGS = {
   [`${LEGACY_IDS.softShadows}.lightSize`]: "softShadows.lightSize",
   [`${LEGACY_IDS.softShadows}.shadowStrength`]: "softShadows.shadowStrength"
 };
 
-/** Volumetrics' world settings (its own step, see migrateVolumes). */
 const VOLUME_WORLD_SETTINGS = {
   [`${LEGACY_IDS.volumes}.daylight`]: "volumes.daylight",
   [`${LEGACY_IDS.volumes}.defaultOn`]: "volumes.defaultOn"
 };
 
-/** Client settings: old full key → new key (under MODULE_ID). */
 const CLIENT_SETTINGS = {
   [`${LEGACY_IDS.softShadows}.enabled`]: "softShadows.thisClient",
-  [`${LEGACY_IDS.spot}.visualize`]: "spot.visualize",
   [`${LEGACY_IDS.volumes}.enabled`]: "volumes.thisClient"
 };
 
 const clone = v => (v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : v);
 
-/**
- * Flag copies for one document's flags: [{ path, value }], path relative to
- * the document (e.g. "flags.penumbra.shadows"). Only where the old flag exists
- * and the new one doesn't (null counts as set: a light made ordinary again).
- * @param {object} flags
- * @param {{key:string, from:[string, string][]}[]} map  new key ← first present [legacyId, legacyKey]
- */
+// A flag already under the new key is left alone, and null counts as set: a light made ordinary again.
 function planFlags(flags, map) {
   const out = [];
   if (!flags) return out;
@@ -89,7 +45,6 @@ const LIGHT_MAP = [copyOf(FLAGS.shadows), copyOf(FLAGS.spot)];
 const TOKEN_MAP = [copyOf(FLAGS.shadows)];
 const VOLUME_MAP = [copyOf(FLAGS.volumes)];
 
-/** Volumetrics' light flag copies for one scene: update objects (with _id). Pure. */
 export function planVolumes(scene) {
   const out = [];
   for (const l of scene.lights ?? []) {
@@ -99,7 +54,6 @@ export function planVolumes(scene) {
   return out;
 }
 
-/** Turn [{path, value}] into one update object, optionally with an _id. */
 function toUpdate(changes, id) {
   if (!changes.length) return null;
   const u = id ? { _id: id } : {};
@@ -107,12 +61,6 @@ function toUpdate(changes, id) {
   return u;
 }
 
-/**
- * What to write for one scene.
- * @param {{id?:string, flags?:object, lights?:Iterable<object>, tokens?:Iterable<object>}} scene
- *   lights / tokens: objects with `_id` or `id`, and `flags`.
- * @returns {{scene: object|null, lights: object[], tokens: object[]}}
- */
 export function planScene(scene) {
   const idOf = d => d._id ?? d.id;
   const lights = [], tokens = [];
@@ -127,27 +75,16 @@ export function planScene(scene) {
   return { scene: toUpdate(planFlags(scene.flags, SCENE_MAP)), lights, tokens };
 }
 
-/** What to write for one actor's prototype token: an update object or null. */
 export function planActor(actor) {
   const changes = planFlags(actor.prototypeToken?.flags, TOKEN_MAP)
     .map(c => ({ ...c, path: `prototypeToken.${c.path}` }));
   return toUpdate(changes);
 }
 
-/**
- * Version 2: the directional light replacing a scene's sun, or null (no sun,
- * not enabled, or already done). Pure.
- * @param {object} flags  the scene's flags
- * @param {{x:number, y:number, width:number, height:number}} rect  the scene rectangle
- * @param {number} unit  grid distance (for the light's placeholder radius)
- * @returns {null | {light: object, mark: object}}  light: AmbientLight data;
- *   mark: the scene update recording it (flags.penumbra.sun with directionalId)
- */
 export function planDirectionalFromSun(flags, rect, unit = 5, id = null) {
   const cfg = readFlag({ flags }, FLAGS.sun) ?? flags?.[LEGACY_IDS.sun]?.sun ?? flags?.[LEGACY_IDS.sun]?.config;
   if (!cfg || !cfg.enabled || cfg.directionalId) return null;
-  // The sun's angle pointed towards it (0 = east); a directional light's
-  // rotation is the way its light travels (0 = south): rotation = angle - 270.
+  // A sun's angle points at it (0 = east); a directional light's rotation is the way its light travels (0 = south).
   const angle = Number(cfg.angle) || 0;
   const rotation = (((angle - 270) % 360) + 360) % 360;
   const { defaults } = FLAGS.directional;
@@ -166,11 +103,6 @@ export function planDirectionalFromSun(flags, rect, unit = 5, id = null) {
   return { light, mark: { [flagField(FLAGS.sun)]: { ...clone(cfg), directionalId: id } } };
 }
 
-/**
- * Setting copies: [{ key (new, under MODULE_ID), value }].
- * @param {Record<string,string>} map  old full key → new key
- * @param {(fullKey:string) => {has:boolean, value?:any}} read  stored value of a full key
- */
 function planSettings(map, read) {
   const out = [];
   for (const [oldKey, newKey] of Object.entries(map)) {
@@ -181,13 +113,11 @@ function planSettings(map, read) {
   return out;
 }
 
-/** A stored setting's raw value, parsed from JSON when it is a JSON string. */
 function parseStored(raw) {
   if (typeof raw !== "string") return raw;
   try { return JSON.parse(raw); } catch { return raw; }
 }
 
-/** Reader for world settings (the Setting documents in game.settings.storage). */
 function worldReader() {
   const storage = game.settings.storage?.get?.("world");
   return key => {
@@ -197,7 +127,6 @@ function worldReader() {
   };
 }
 
-/** Reader for client settings (localStorage). */
 function clientReader() {
   return key => {
     const raw = localStorage.getItem(key);
@@ -214,10 +143,8 @@ async function applySettings(copies) {
 }
 
 const CLIENT_MARKER = `${MODULE_ID}.clientMigration`;
-/** What this browser's client settings were last migrated for (re-runs when it changes; set keys are left alone). */
 const CLIENT_STAMP = `${MIGRATION_VERSION}+volumes`;
 
-/** This browser's client settings, once. */
 export async function migrateClient() {
   if (localStorage.getItem(CLIENT_MARKER) === CLIENT_STAMP) return 0;
   const n = await applySettings(planSettings(CLIENT_SETTINGS, clientReader()));
@@ -225,10 +152,7 @@ export async function migrateClient() {
   return n;
 }
 
-/**
- * Volumetrics' flags and world settings, once per world (active GM), whatever
- * the main migration's version (it was merged later). Returns counts.
- */
+// Volumetrics has its own record: it joined after worlds had already migrated.
 export async function migrateVolumes({ force = false } = {}) {
   const counts = { lights: 0, settings: 0, errors: 0 };
   if (!game.user.isGM) return counts;
@@ -251,10 +175,6 @@ export async function migrateVolumes({ force = false } = {}) {
   return counts;
 }
 
-/**
- * The world's data and world settings. Runs for the active GM only, once
- * (unless `force`). Returns counts.
- */
 export async function migrateWorld({ force = false, directional = featureOn("directional") } = {}) {
   const counts = { scenes: 0, lights: 0, tokens: 0, actors: 0, settings: 0, errors: 0 };
   if (!game.user.isGM) return counts;
@@ -283,7 +203,7 @@ export async function migrateWorld({ force = false, directional = featureOn("dir
   }
   if (done < 1) counts.settings = await applySettings(planSettings(WORLD_SETTINGS, worldReader()));
 
-  // Version 2: suns → directional lights, while the Directional feature runs (one switched on may have failed to start).
+  // Only while Directional runs: switched on, it may still have failed to start.
   let v2 = !!directional;
   if (v2) for (const scene of game.scenes ?? []) {
     const rect = scene.dimensions?.sceneRect ?? { x: 0, y: 0, width: scene.width ?? 0, height: scene.height ?? 0 };

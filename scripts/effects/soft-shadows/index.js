@@ -55,7 +55,7 @@ import { patchedShader } from "../../host/render/shader-patch.js";
 import { onShapesFinished } from "../../light/shape/finish.js";
 import { provideMaskService } from "../../light/shape/mask-service.js";
 import { reinit, schedulePreviewRefresh, sheetClosed, rebuildSourcesOf, lightConfig, shouldSoften } from "./config.js";
-import { lightTest, eyeAt, lowWallHides, lowShadowTest, patchDetection, finishShapes } from "./detection.js";
+import { logLowWallTests, eyeAt, lowWallHides, lowShadowTest, patchDetection, finishShapes } from "./detection.js";
 import { diagnose, perfReading, perfReport, resetPerf } from "./diagnose.js";
 import { cancelViewRefit, scheduleViewRefit, fail, updateMask, installMaskDraws, startMaskDraws, stopMaskDraws, flushDraws, sweepHandover, releaseMask, onMaskUpdated, onMaskDrawn, onMaskReleased } from "./mask.js";
 import { applyMaskUniforms, applyBrightness, syncCompanions, ensureMaskShader } from "./mask-shader.js";
@@ -326,7 +326,7 @@ function ready() {
     reveal,
     visionNudge,
     /** Log each "is this point lit?" test that lands in a directional light's low-wall shadow (elevation passed, eye used, result). */
-    lowWallLog: on => { lightTest.log = on !== false; return lightTest.log; },
+    lowWallLog: logLowWallTests,
     visionInset
   };
 }

@@ -50,6 +50,5 @@ export function markInteracting(onSettle) {
     const fns = [...interaction.settle];
     interaction.settle.clear();
     for (const fn of fns) { try { fn(); } catch (err) { errorOnce("interaction.settle", `interaction settle`, err); } }
-    Hooks.callAll("penumbraInteractionEnd");
   }, INTERACT_MS + 10);
 }

@@ -17,7 +17,12 @@ import { later } from "../../host/frame/schedule.js";
  * Profile's eye, else its height, as Follow reads it): hidden only while its eyes are under the shadow's top.
  * No such token: the elevation as given. api.softShadows.lowWallLog(true) logs each test that lands in one.
  */
-export const lightTest = { elevation: null, log: false };
+let logging = false;
+export function logLowWallTests(on) { logging = on !== false; return logging; }
+
+// Foundry calls a shape's contains(x, y) with no elevation: the wrap of testInsideLight holds the one it was asked
+// about here for the length of that call, and puts back what was there.
+let askedElevation = null;
 /**
  * The eye of the token Foundry is testing a point of (Foundry v14 tests a token at its elevation + half its
  * own height, e.g. 2.5 ft for a 1x1 token on a 5 ft grid, never at its feet): the token whose footprint holds the point
@@ -40,11 +45,11 @@ export function eyeAt(x, y, elevation) {
   }
   return elevation;
 }
-export function lowWallHides(test, x, y) {
+export function lowWallHides(test, x, y, passed) {
   if (!test || !test(x, y)) return false;
-  const passed = lightTest.elevation, eye = eyeAt(x, y, passed);
+  const eye = eyeAt(x, y, passed);
   const hidden = test(x, y, eye);
-  if (lightTest.log) console.log(`${MODULE_ID} | soft-shadows | low-wall shadow test at ${Math.round(x)},${Math.round(y)}: elevation passed ${passed}, eye ${eye}, ${hidden ? "hidden" : "lit (eyes above the shadow)"}`);
+  if (logging) console.log(`${MODULE_ID} | soft-shadows | low-wall shadow test at ${Math.round(x)},${Math.round(y)}: elevation passed ${passed}, eye ${eye}, ${hidden ? "hidden" : "lit (eyes above the shadow)"}`);
   return hidden;
 }
 
@@ -80,7 +85,8 @@ export function patchDetection(host) {
   const withDetectShapes = function (wrapped, ...args) {
     // The elevation Foundry tests at (a point's own, or the next argument: a number or { elevation }).
     const p = args[0], o = args[1];
-    lightTest.elevation = Number.isFinite(p?.elevation) ? p.elevation : Number.isFinite(o) ? o : Number.isFinite(o?.elevation) ? o.elevation : null;
+    const outer = askedElevation;
+    askedElevation = Number.isFinite(p?.elevation) ? p.elevation : Number.isFinite(o) ? o : Number.isFinite(o?.elevation) ? o.elevation : null;
     const swapped = [];
     for (const src of lightSources()) {
       const detect = src?.[KEY]?.detectShape;
@@ -89,7 +95,10 @@ export function patchDetection(host) {
       src.shape = detect;
     }
     try { return wrapped(...args); }
-    finally { for (const [src, wide] of swapped) src.shape = wide; }
+    finally {
+      for (const [src, wide] of swapped) src.shape = wide;
+      askedElevation = outer;
+    }
   };
   host.wrap("foundry.canvas.groups.EffectsCanvasGroup.prototype.testInsideLight", withDetectShapes, "tokens anywhere in a soft light's radius count as lit");
 }
@@ -97,12 +106,13 @@ export function patchDetection(host) {
 /**
  * A copy of a detection shape that leaves out the light's short-wall shadows (0.52.4, 0.53.3: a token in one stays
  * hidden; tokens whose eyes clear it are lit). The test is read at each call, so a mask redrawn later is followed.
+ * Its contains takes the elevation tested as a third argument; Foundry's own calls give none and read the wrap's.
  * A copy, because detectShapeFor keeps its shape between builds and a wrap on that one would stack.
  */
 function ruledShape(source, hard, shape) {
   const ruled = shapeLike(hard, shape.points);
   const base = ruled.contains.bind(ruled);
-  ruled.contains = (x, y) => base(x, y) && !lowWallHides(lowShadowTest(source), x, y);
+  ruled.contains = (x, y, elevation = askedElevation) => base(x, y) && !lowWallHides(lowShadowTest(source), x, y, elevation);
   return ruled;
 }
 

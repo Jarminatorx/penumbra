@@ -102,3 +102,11 @@ Seven notes have no scene yet; each says what its scene needs.
 - **In plain terms:** A directional light's altitude is its height above the horizon. The slider and the Q / E keys used to stop at 90°, straight down. Its shadows already stopped at 89°, its gobo and its marker at 90°, and the tooltip of a light with no altitude stored read 0° while the light shone from 45°. Every part now reads one figure: 45° where none is stored, held between 1° and 89°. The slider and the keys stop at 89°. A light saved at 90° draws as 89°.
 - **Why:** A light straight overhead casts no shadow at all, so a wall under it would lose its shadow the moment the slider reached the top. At 89° a wall ten feet tall casts a shadow two inches long, which reads as noon. No cost.
 - **Scene owed.** It needs a directional light over one tall wall, set to 89°, and a check that the shadow is a thin line and the tooltip reads 89°.
+
+## 14. A lit test reads the elevation it was asked about
+
+- **State:** Made on 2026-12-22, on Mark's ruling (follow-up item 31).
+- **In plain terms:** Foundry asks whether a point on a token is lit, and gives the token's elevation. Behind a low wall the answer depends on the eye height: a token whose eyes are under the shadow's top is unlit, one whose eyes clear it is lit. Penumbra kept the elevation of the last question in one shared place and never cleared it, so a question asked without an elevation was answered for whichever token was tested last. Each question now carries its own elevation, and one asked without any is answered for the floor.
+- **Why:** The old answer depended on the order of the tests, which no one chose. No cost: Foundry's own tests always give an elevation, and they answer as before.
+- **Bounce is separate.** Bounce's light in a shadow counts as dim light, so a token in a low wall's shadow is still lit where Bounce lifts it. The light's "counts as dim light" box switches that off.
+- **Scene owed.** It needs a directional light over a three-square wall with two tokens in its shadow, one on the ground and one five squares up, with Bounce's dim-light box off on the light.

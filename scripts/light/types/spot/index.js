@@ -52,7 +52,6 @@
 
 
 import { FLAGS } from "../../../core/flag-schema.js";
-import { MODULE_ID } from "../../../core/ids.js";
 import { reportError } from "../../../core/report.js";
 import { defineFeature } from "../../../host/lifecycle/feature.js";
 import { flagChanged, flagField } from "../../../host/scene/flags.js";
@@ -78,11 +77,6 @@ const oldNames = new Map();
 
 function registerSettings() {
   registerEnabled();
-  // No longer used (Visualize is per light now, from its sheet); kept so the
-  // migration from the standalone module has somewhere to write.
-  game.settings.register(MODULE_ID, key("visualize"), {
-    scope: "client", config: false, type: Boolean, default: false
-  });
 }
 
 /** The feature is on for this world: install everything (called during init). */

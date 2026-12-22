@@ -6,7 +6,7 @@ import { destroyOnce, keepAfter, keepLast } from "../../host/render/gpu.js";
 import { isGlobalLight, emits, sourceRadius, lightSources } from "../../host/scene/lights.js";
 import { describeLight } from "../../light/descriptor.js";
 import { angularSize } from "./config.js";
-import { lightTest, eyeAt, lowShadowTest } from "./detection.js";
+import { eyeAt, lowShadowTest } from "./detection.js";
 import { KEY } from "./state.js";
 import { gridSize } from "../../host/scene/canvas.js";
 
@@ -246,8 +246,7 @@ function eyeClearsShadow(t, box, test, detect) {
   const { cx, cy } = box, elevation = Number(t.document.elevation) || 0;
   if (!test(cx, cy)) return false;
   if (test(cx, cy, eyeAt(cx, cy, elevation))) return false;
-  lightTest.elevation = elevation;
-  return detect.contains(cx, cy);
+  return detect.contains(cx, cy, elevation);
 }
 
 /** A token's picture as a quad: its own shape (alpha); its square if it has no picture to read. */
