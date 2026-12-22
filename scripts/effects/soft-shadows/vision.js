@@ -90,72 +90,109 @@ function softVisionFor(src) {
   return !!(st?.on && st.rt && !st.rt.destroyed && st.rect && st.detectShape?.points?.length >= 6 && !src.data?.vision && !src.isPreview && src.active !== false);
 }
 
+const maxBlend = () => PIXI.BLEND_MODES.MAX_COLOR ?? PIXI.BLEND_MODES.ADD;
+
+/** The container of the soft vision meshes, in Foundry's vision light; made again when Foundry made that again. */
+function visionBox(light) {
+  if (softVision.box && !softVision.box.destroyed && softVision.box.parent === light) return softVision.box;
+  softVision.meshes.clear();
+  softVision.box = new PIXI.Container();
+  softVision.box.name = `${MODULE_ID}-soft-vision`;
+  if (light.children.includes(light.cached)) keepAfter(light, softVision.box, light.cached);
+  else keepLast(light, softVision.box);
+  return softVision.box;
+}
+
+function programFor(pot) {
+  const pkey = pot?.key ?? "none";
+  let program = softVision.programs.get(pkey);
+  if (!program) { program = PIXI.Program.from(SOFT_VISION_VERT, SOFT_VISION_FRAG(pot), `penumbra-soft-vision-${pkey}`); softVision.programs.set(pkey, program); }
+  return { pkey, program };
+}
+
+/**
+ * A light's detection shape as triangles, pulled in off the walls it stops at (0.51.4): the shape's edge lies on the
+ * wall line, so a token seeing that wall from the far side saw it as a faint lit line round a dark room.
+ */
+function insetGeometry(pts) {
+  const flat = [], idx = [];
+  for (const piece of insetPieces(pts, VISION_INSET)) {
+    const base = flat.length / 2;
+    for (const t of PIXI.utils.earcut(piece)) idx.push(base + t);
+    flat.push(...piece);
+  }
+  return new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(flat), 2)
+    .addIndex(flat.length / 2 > 65535 ? new Uint32Array(idx) : new Uint16Array(idx));
+}
+
+const meshIsCurrent = (e, pts, pkey) => !!e && !e.mesh.destroyed && e.points === pts && e.pkey === pkey && e.inset === VISION_INSET;
+
+/** A light's soft vision mesh: kept while its shape and program stay the same, else made again. */
+function visionMesh(src, st, pot) {
+  const pts = st.detectShape.points;
+  const { pkey, program } = programFor(pot);
+  let e = softVision.meshes.get(src);
+  if (meshIsCurrent(e, pts, pkey)) return e;
+  if (e) { e.mesh.destroy(); e.geometry.destroy(); }
+  const geometry = insetGeometry(pts);
+  const mesh = new PIXI.Mesh(geometry, new PIXI.Shader(program, { uMask: st.rt, uRect: new Float32Array(st.rect), uFall: 0, uCenter: new Float32Array(2), uRadii: new Float32Array(2), uAtten: 0.5, uPot: 0, uLightRect: new Float32Array(4), uToward: new Float32Array(3), uNudge: 0, ...(pot?.uniforms ?? {}) }));
+  mesh.blendMode = maxBlend();
+  softVision.box.addChild(mesh);
+  e = { mesh, geometry, points: pts, pkey, inset: VISION_INSET };
+  softVision.meshes.set(src, e);
+  return e;
+}
+
+/** Towards the light (0.52.4): a directional light's direction, else its bulb. */
+function aimToward(u, src, st) {
+  const fd = st.spec?.farDir;
+  if (fd) { u.uToward[0] = fd[0]; u.uToward[1] = fd[1]; u.uToward[2] = 0; return; }
+  u.uToward[0] = Number(st.spec?.x ?? src.data?.x) || 0;
+  u.uToward[1] = Number(st.spec?.y ?? src.data?.y) || 0;
+  u.uToward[2] = 1;
+}
+
+function beamUniforms(u, src, light) {
+  const r = sourceRadius(src), d = src.data ?? {};
+  u.uLightRect[0] = d.x - r; u.uLightRect[1] = d.y - r; u.uLightRect[2] = 2 * r; u.uLightRect[3] = 2 * r;
+  try { Object.assign(u, light.potentialUniforms()); }
+  catch (err) { u.uPot = 0; errorOnce("soft.potential", "a spotlight's beam couldn't reach the lit-eye vision; it lights as a plain pool", err); }
+}
+
+function falloffUniforms(u, src) {
+  const d = src.data ?? {}, r = sourceRadius(src);
+  u.uCenter[0] = d.x; u.uCenter[1] = d.y;
+  u.uRadii[0] = Math.min(r, Number(d.bright) || 0); u.uRadii[1] = r;
+  u.uAtten = Number.isFinite(Number(d.attenuation)) ? Number(d.attenuation) : 0.5;
+}
+
+function setVisionUniforms(u, src, st, light) {
+  const pot = light.potential;
+  u.uMask = st.rt; u.uRect = st.rect;
+  aimToward(u, src, st);
+  u.uNudge = VISION_NUDGE * (st.rect[2] / Math.max(1, st.rt.width || 1));
+  // Plain point lights (an Ambient Light's or a token's): their falloff. Spotlights fade by their own beam, a
+  // directional light lights everything evenly.
+  const plain = !angularSize(src) && !pot;
+  u.uPot = pot ? 1 : 0;
+  if (pot) beamUniforms(u, src, light);
+  u.uFall = plain ? 1 : 0;
+  if (plain) falloffUniforms(u, src);
+}
+
 /** The soft vision meshes in Foundry's vision container, one per light it applies to (made, kept, dropped). */
 export function syncSoftVision(vision = canvas?.visibility?.vision) {
-  const light = vision?.light;
-  if (!light || light.destroyed) return 0;
-  if (!softVision.box || softVision.box.destroyed || softVision.box.parent !== light) {
-    softVision.meshes.clear();
-    softVision.box = new PIXI.Container();
-    softVision.box.name = `${MODULE_ID}-soft-vision`;
-    if (light.children.includes(light.cached)) keepAfter(light, softVision.box, light.cached);
-    else keepLast(light, softVision.box);
-  }
-  const blend = PIXI.BLEND_MODES.MAX_COLOR ?? PIXI.BLEND_MODES.ADD;
+  const visionLight = vision?.light;
+  if (!visionLight || visionLight.destroyed) return 0;
+  visionBox(visionLight);
   const keep = new Set();
   for (const src of lightSources()) {
-    if (src?.hasActiveLayer === false) continue;
-    if (!softVisionFor(src)) continue;
-    const st = src[KEY], pts = st.detectShape.points;
+    if (src?.hasActiveLayer === false || !softVisionFor(src)) continue;
+    const st = src[KEY];
     keep.add(src);
     const light = describeLight(src);
-    const pot = light.potential;
-    const pkey = pot?.key ?? "none";
-    let program = softVision.programs.get(pkey);
-    if (!program) { program = PIXI.Program.from(SOFT_VISION_VERT, SOFT_VISION_FRAG(pot), `penumbra-soft-vision-${pkey}`); softVision.programs.set(pkey, program); }
-    let e = softVision.meshes.get(src);
-    if (!e || e.mesh.destroyed || e.points !== pts || e.pkey !== pkey || e.inset !== VISION_INSET) {
-      if (e) { e.mesh.destroy(); e.geometry.destroy(); }
-      // Pulled in off the walls it stops at (0.51.4): the shape's edge lies on the wall line, so a token seeing
-      // that wall from the far side saw it as a faint lit line round a dark room.
-      const flat = [], idx = [];
-      for (const piece of insetPieces(pts, VISION_INSET)) {
-        const base = flat.length / 2;
-        for (const t of PIXI.utils.earcut(piece)) idx.push(base + t);
-        flat.push(...piece);
-      }
-      const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(flat), 2)
-        .addIndex(flat.length / 2 > 65535 ? new Uint32Array(idx) : new Uint16Array(idx));
-      const mesh = new PIXI.Mesh(geometry, new PIXI.Shader(program, { uMask: st.rt, uRect: new Float32Array(st.rect), uFall: 0, uCenter: new Float32Array(2), uRadii: new Float32Array(2), uAtten: 0.5, uPot: 0, uLightRect: new Float32Array(4), uToward: new Float32Array(3), uNudge: 0, ...(pot?.uniforms ?? {}) }));
-      mesh.blendMode = blend;
-      softVision.box.addChild(mesh);
-      e = { mesh, geometry, points: pts, pkey, inset: VISION_INSET };
-      softVision.meshes.set(src, e);
-    }
-    const u = e.mesh.shader.uniforms;
-    u.uMask = st.rt; u.uRect = st.rect;
-    // Towards the light (0.52.4): a directional light's direction, else its bulb.
-    const fd = st.spec?.farDir;
-    if (fd) { u.uToward[0] = fd[0]; u.uToward[1] = fd[1]; u.uToward[2] = 0; }
-    else { u.uToward[0] = Number(st.spec?.x ?? src.data?.x) || 0; u.uToward[1] = Number(st.spec?.y ?? src.data?.y) || 0; u.uToward[2] = 1; }
-    u.uNudge = VISION_NUDGE * (st.rect[2] / Math.max(1, st.rt.width || 1));
-    // Plain point lights (an Ambient Light's or a token's): their falloff. Spotlights fade by their own beam, a
-    // directional light lights everything evenly.
-    const plain = !angularSize(src) && !pot;
-    u.uPot = pot ? 1 : 0;
-    if (pot) {
-      const r = sourceRadius(src), d = src.data ?? {};
-      u.uLightRect[0] = d.x - r; u.uLightRect[1] = d.y - r; u.uLightRect[2] = 2 * r; u.uLightRect[3] = 2 * r;
-      try { Object.assign(u, light.potentialUniforms()); }
-      catch (err) { u.uPot = 0; errorOnce("soft.potential", "a spotlight's beam couldn't reach the lit-eye vision; it lights as a plain pool", err); }
-    }
-    u.uFall = plain ? 1 : 0;
-    if (plain) {
-      const d = src.data ?? {}, r = sourceRadius(src);
-      u.uCenter[0] = d.x; u.uCenter[1] = d.y;
-      u.uRadii[0] = Math.min(r, Number(d.bright) || 0); u.uRadii[1] = r;
-      u.uAtten = Number.isFinite(Number(d.attenuation)) ? Number(d.attenuation) : 0.5;
-    }
+    const e = visionMesh(src, st, light.potential);
+    setVisionUniforms(e.mesh.shader.uniforms, src, st, light);
   }
   for (const [src, e] of softVision.meshes) {
     if (keep.has(src)) continue;
@@ -197,49 +234,71 @@ export function tokenPictureCorners(t) {
 }
 
 let REVEAL_ON = true;
+
+/** A token's size and middle on the canvas. */
+function tokenBox(t, size) {
+  const d = t.document;
+  const w = t.w ?? (Number(d.width) || 1) * size, h = t.h ?? (Number(d.height) || 1) * size;
+  return { w, h, cx: d.x + w / 2, cy: d.y + h / 2 };
+}
+
+/** Does this token stand in the light's low-wall shadow with its eye above it, within the light's reach? */
+function eyeClearsShadow(t, box, test, detect) {
+  const { cx, cy } = box, elevation = Number(t.document.elevation) || 0;
+  if (!test(cx, cy)) return false;
+  if (test(cx, cy, eyeAt(cx, cy, elevation))) return false;
+  lightTest.elevation = elevation;
+  return detect.contains(cx, cy);
+}
+
+/** A token's picture as a quad: its own shape (alpha); its square if it has no picture to read. */
+function pictureQuad(t, { w, h }) {
+  const d = t.document;
+  const corners = tokenPictureCorners(t), tex = t.mesh?.texture;
+  return {
+    pos: new Float32Array(corners ?? [d.x, d.y, d.x + w, d.y, d.x + w, d.y + h, d.x, d.y + h]),
+    uvs: corners && tex?._uvs?.uvsFloat32 ? new Float32Array(tex._uvs.uvsFloat32) : new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]),
+    texture: corners ? tex : PIXI.Texture.WHITE
+  };
+}
+
+function showPicture(t, box, { pos, uvs, texture }) {
+  const e = softVision.revealMeshes.get(t);
+  if (e && !e.mesh.destroyed && e.mesh.parent === box) {
+    e.mesh.geometry.getBuffer("aVertexPosition").update(pos);
+    e.mesh.geometry.getBuffer("aTextureCoord").update(uvs);
+    e.mesh.shader.uniforms.uSampler = texture;
+    return;
+  }
+  if (e) { destroyOnce(e.mesh); e.geometry.destroy(); }
+  softVision.revealProgram ??= PIXI.Program.from(REVEAL_VERT, REVEAL_FRAG, "penumbra-reveal-eyes");
+  const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", pos, 2).addAttribute("aTextureCoord", uvs, 2).addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
+  const mesh = new PIXI.Mesh(geometry, new PIXI.Shader(softVision.revealProgram, { uSampler: texture }));
+  mesh.blendMode = maxBlend();
+  box.addChild(mesh);
+  softVision.revealMeshes.set(t, { mesh, geometry });
+}
+
+function revealUnder(src, box, size, keep) {
+  const test = lowShadowTest(src), detect = src[KEY]?.detectShape;
+  if (!test || !detect) return;
+  for (const t of canvas.tokens?.placeables ?? []) {
+    const d = t?.document;
+    if (!d || d.hidden || keep.has(t)) continue;
+    const at = tokenBox(t, size);
+    if (!eyeClearsShadow(t, at, test, detect)) continue;
+    showPicture(t, box, pictureQuad(t, at));
+    keep.add(t);
+  }
+}
+
 export function revealEyes(lights) {
   // 0.53.3: drawn into Foundry's light preview, which it hides while it records explored fog: a token walking through
   // shade was stamped into the fog as it went (a blobby trail of its picture).
   const box = canvas?.visibility?.vision?.light?.preview ?? softVision.box;
-  if (!REVEAL_ON) lights = [];
   const keep = new Set();
   const size = gridSize();
-  const blend = PIXI.BLEND_MODES.MAX_COLOR ?? PIXI.BLEND_MODES.ADD;
-  for (const src of lights) {
-    const test = lowShadowTest(src), detect = src[KEY]?.detectShape;
-    if (!test || !detect) continue;
-    for (const t of canvas.tokens?.placeables ?? []) {
-      const d = t?.document;
-      if (!d || d.hidden || keep.has(t)) continue;
-      const w = t.w ?? (Number(d.width) || 1) * size, h = t.h ?? (Number(d.height) || 1) * size;
-      const cx = d.x + w / 2, cy = d.y + h / 2;
-      if (!test(cx, cy)) continue;
-      const eye = eyeAt(cx, cy, Number(d.elevation) || 0);
-      if (test(cx, cy, eye)) continue;
-      lightTest.elevation = Number(d.elevation) || 0;
-      if (!detect.contains(cx, cy)) continue;
-      // Its picture's own shape (alpha); its square if it has no picture to read.
-      const corners = tokenPictureCorners(t), tex = t.mesh?.texture;
-      const pos = new Float32Array(corners ?? [d.x, d.y, d.x + w, d.y, d.x + w, d.y + h, d.x, d.y + h]);
-      const uvs = corners && tex?._uvs?.uvsFloat32 ? new Float32Array(tex._uvs.uvsFloat32) : new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]);
-      let e = softVision.revealMeshes.get(t);
-      if (!e || e.mesh.destroyed || e.mesh.parent !== box) {
-        if (e) { destroyOnce(e.mesh); e.geometry.destroy(); }
-        softVision.revealProgram ??= PIXI.Program.from(REVEAL_VERT, REVEAL_FRAG, "penumbra-reveal-eyes");
-        const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", pos, 2).addAttribute("aTextureCoord", uvs, 2).addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
-        const mesh = new PIXI.Mesh(geometry, new PIXI.Shader(softVision.revealProgram, { uSampler: corners ? tex : PIXI.Texture.WHITE }));
-        mesh.blendMode = blend;
-        box.addChild(mesh);
-        e = { mesh, geometry };
-        softVision.revealMeshes.set(t, e);
-      } else {
-        e.mesh.geometry.getBuffer("aVertexPosition").update(pos);
-        e.mesh.geometry.getBuffer("aTextureCoord").update(uvs);
-        e.mesh.shader.uniforms.uSampler = corners ? tex : PIXI.Texture.WHITE;
-      }
-      keep.add(t);
-    }
-  }
+  for (const src of REVEAL_ON ? lights : []) revealUnder(src, box, size, keep);
   for (const [t, e] of softVision.revealMeshes) {
     if (keep.has(t)) continue;
     destroyOnce(e.mesh);
