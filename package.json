@@ -1,6 +1,6 @@
 {
   "name": "penumbra",
-  "version": "2.4.0",
+  "version": "2.4.1",
   "description": "Penumbra (Foundry VTT module): the panel kit, and test dependencies",
   "scripts": {
     "dev": "vite",
