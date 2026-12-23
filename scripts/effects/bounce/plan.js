@@ -1,5 +1,6 @@
 import * as geo from "../../core/bounce/geometry.js";
-import { SIMPLE, REACH, areaCells, doorGlows, doorOpenness, halving, litCells, nearness, planByCells, simpleAreas, simpleGrid, simpleLift, strengthCurve, withinMap } from "../../core/bounce/simple.js";
+import { edgeSeed } from "../../core/bounce/coverage.js";
+import { SIMPLE, REACH, areaCells, doorGap, doorGlows, halving, nearness, planByCells, simpleAreas, simpleGrid, simpleLift, strengthCurve, withinMap } from "../../core/bounce/simple.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { errorOnce } from "../../core/report.js";
 import { HEIGHT_EPS, spanCover } from "../../core/span-cover.js";
@@ -9,7 +10,7 @@ import { goboTint } from "../../light/gobo/textures.js";
 import { areaWalls, lightWalls, polySig, segInBox } from "./areas.js";
 import { bounceFlags, num, sceneLook, spreadOf } from "./config.js";
 import { setTargets } from "./draw.js";
-import { brightnessGain, colorOf, directionalLit, emitters, lampLitCells, levelBottom, poolMask, tintEmitters } from "./emitters.js";
+import { brightnessGain, colorOf, directionalLit, emitters, lampLitCells, landingCells, levelBottom, poolMask, tintEmitters } from "./emitters.js";
 import { log, simpleState } from "./state.js";
 import { gridSize } from "../../host/scene/canvas.js";
 
@@ -30,7 +31,10 @@ function sceneAreas(aw, rect, g, Clipper) {
 function landingOf(e, plan) {
   const none = () => [0, 0, 0, 0];
   // The landing is cached while the light and walls stay the same.
-  if (e.lightType === "directional") return { litC: litCells(simpleState.grid, plan.landing(e)), circle: null, own: none(), fade: none() };
+  if (e.lightType === "directional") {
+    const litC = landingCells(simpleState.grid, plan.landing(e));
+    return { litC, seed: edgeSeed(litC), circle: null, own: none(), fade: none() };
+  }
   const litC = lampLitCells(simpleState.grid, e.source);
   plan.lampLit.set(e.key, litC);
   if (!litC) return null;
@@ -55,11 +59,11 @@ function planLight(e, plan) {
   let tk = performance.now();
   const lands = landingOf(e, plan);
   if (!lands) return [];
-  const { litC, circle, own, fade } = lands;
+  const { litC, seed = null, circle, own, fade } = lands;
   tm.lit += performance.now() - tk; tk = performance.now();
   // This light's own reach map, at its Spread, out to 8 halvings, where the lift is as good as nothing.
   const half = REACH.half * g * spreadOf(cfg);
-  const nearMap = nearness(simpleState.grid, litC, halving(simpleState.grid, half), { areas: simpleState.ids, maxDist: 8 * half });
+  const nearMap = nearness(simpleState.grid, litC, halving(simpleState.grid, half), { areas: simpleState.ids, maxDist: 8 * half, seed });
   simpleState.nearMaps.set(e.key, nearMap);
   tm.near += performance.now() - tk; tk = performance.now();
   const lifts = planByCells({ grid: simpleState.grid, ids: simpleState.ids, areas, litC, circle });
@@ -83,7 +87,7 @@ const tintEntry = (e, area, index, g) => ({ key: `tint|${e.key}|${index}`, light
 function tintLight(e, plan) {
   const { g, areas, areaIndex } = plan;
   if (e.lightType === "directional") {
-    const litC = litCells(simpleState.grid, plan.landing(e));
+    const litC = landingCells(simpleState.grid, plan.landing(e));
     return planByCells({ grid: simpleState.grid, ids: simpleState.ids, areas, litC })
       .map(p => ({ ...tintEntry(e, p.area, areaIndex.get(p.area), g), near: 0, share: p.share }));
   }
@@ -126,7 +130,7 @@ function doorsNow(aw, walls, floorElev) {
   // Only what stands on the floor closes a doorway: Slow Doors' raised lintel lies along an open doorway and lets light under.
   const onFloor = w => spanCover(w, floorElev, Infinity) !== "none" && !(w.bottom > floorElev + HEIGHT_EPS);
   const lightEdges = walls.filter(onFloor).map(({ ax, ay, bx, by }) => ({ ax, ay, bx, by }));
-  return aw.doors.map(d => ({ ...d, open: doorOpenness(d, lightEdges.filter(s => segInBox(s, [Math.min(d.ax, d.bx), Math.min(d.ay, d.by), Math.max(d.ax, d.bx), Math.max(d.ay, d.by)], 4))) }));
+  return aw.doors.map(d => ({ ...d, open: doorGap(d, lightEdges.filter(s => segInBox(s, [Math.min(d.ax, d.bx), Math.min(d.ay, d.by), Math.max(d.ax, d.bx), Math.max(d.ay, d.by)], 4))) }));
 }
 
 // Open doors: some of the lift on one side glows into the area behind; a Shadow Tint glows through too, for the look only.
@@ -180,7 +184,7 @@ export function rebuildSimple({ instant = false, wallsBusy = false, onKept } = {
   const glows = doorEntries(entries, doors, plan, tinted.length > 0);
   simpleState.doors = doors.map(d => ({ id: d.id, open: +d.open.toFixed(2) }));
   const tb = performance.now();
-  setTargets([...entries, ...glows], instant);
+  setTargets([...entries, ...glows], instant, wallsBusy);
   simpleState.ms = performance.now() - t0;
   simpleState.timing = Object.fromEntries(Object.entries({ ...tm, other: tb - t0 - tm.areas - tm.lit - tm.near - tm.plan - (tm.tint ?? 0), build: performance.now() - tb }).map(([k, v]) => [k, +v.toFixed(1)]));
   log(`simple: lights=${list.length} areas=${areas.length} lifts=${entries.length} doors=${glows.length} ms=${simpleState.ms.toFixed(1)}`);

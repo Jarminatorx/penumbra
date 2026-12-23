@@ -1,4 +1,5 @@
-import { doorOpenness, nearAtlas } from "../../core/bounce/simple.js";
+import { aimReach, easeReach } from "../../core/bounce/reach-glide.js";
+import { doorOpenness, nearAtlas, writeTile } from "../../core/bounce/simple.js";
 import { errorOnce } from "../../core/report.js";
 import { occluders } from "../../host/walls/occluders.js";
 import { simpleState } from "./state.js";
@@ -60,19 +61,34 @@ export function areaWalls() {
 }
 
 // The lights' reach maps as one atlas texture, a tile per light still shown; lights that left drop their maps.
-export function setNearTexture(order) {
+// `glide`: maps that changed glide to their new reach (easeNear); else they take it at once.
+export function setNearTexture(order, glide) {
   const grid = simpleState.grid, maps = simpleState.nearMaps;
   const lights = [...new Set(order.map(x => x.entry.light).filter(k => maps.has(k)))];
   for (const k of [...maps.keys()]) if (!lights.includes(k)) maps.delete(k);
+  const shown = simpleState.nearShown;
+  for (const k of [...shown.keys()]) if (!maps.has(k)) shown.delete(k);
   simpleState.nearTex?.destroy(true);
   simpleState.nearTex = null;
-  const tiles = new Map(lights.map((k, i) => [k, i]));
+  simpleState.nearData = null;
+  const tiles = simpleState.nearTiles = new Map(lights.map((k, i) => [k, i]));
   if (!grid || !lights.length) return tiles;
   const maxSide = canvas?.app?.renderer?.gl?.getParameter?.(canvas.app.renderer.gl.MAX_TEXTURE_SIZE) ?? 4096;
-  const atlas = nearAtlas(lights.map(k => maps.get(k).data), grid, maxSide);
+  for (const k of lights) shown.set(k, aimReach(shown.get(k), maps.get(k).data, glide));
+  const atlas = simpleState.nearData = nearAtlas(lights.map(k => shown.get(k).data), grid, maxSide);
   simpleState.nearTex = PIXI.Texture.fromBuffer(atlas.data, atlas.w, atlas.h, { scaleMode: PIXI.SCALE_MODES.NEAREST, wrapMode: PIXI.WRAP_MODES.CLAMP, alphaMode: PIXI.ALPHA_MODES?.NPM ?? 0 });
   simpleState.nearRect.set([grid.rect.x, grid.rect.y, grid.w * grid.cell, grid.h * grid.cell]);
   simpleState.nearSize.set([grid.w, grid.h]);
   simpleState.nearAtlas.set([atlas.w, atlas.h, atlas.cols]);
   return tiles;
+}
+
+// Each frame: the gliding maps' next step, into the texture. Returns whether any moved.
+export function easeNear(dt) {
+  const { nearShown, nearTiles, nearData, nearTex, grid } = simpleState;
+  const moved = easeReach(nearShown, dt);
+  if (!moved.length || !nearData || !nearTex) return false;
+  for (const k of moved) writeTile(nearData, grid, nearShown.get(k).data, nearTiles.get(k));
+  nearTex.baseTexture.update();
+  return true;
 }

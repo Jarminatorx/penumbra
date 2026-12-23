@@ -175,3 +175,11 @@ Fourteen notes have no scene yet; each says what its scene needs.
 - **What changes on the canvas:** Nothing. The lights already behaved this way; the rule was written in three places with two stored defaults, `false` and "off", that no reader used. One function now answers, and the stored defaults are gone. A gobo saved with the old `false` reads as one with no Tile, and an old `true` repeats.
 - **Why:** A spotlight is a projector with one slide; a lamp or a sun with a patterned shade throws the pattern all round. One default could not be right for both. No cost.
 - **Scene:** none needed; `test/e2e/gobo-tile.spec.js` checks each kind of light. Off stays on offer on Omni and directional lights, where it acts as Repeat, until the panel kit is reworked (follow-up item 49).
+
+## 24. A door ajar passes less bounced light than an open one
+
+- **State:** Made after 2.1.0, from Jeremy's note on the Bounce test's first check.
+- **In plain terms:** With Bounce on, a doorway passes some of one side's bounced light to the other. A door that swings on a hinge counted as fully open from the moment it left its frame, so the glow stayed at full strength until the door was shut. The glow now follows the gap between the door's free edge and the frame: full from about 60° open, half at about 30°, none when shut. A sliding door already worked this way. A room's lift from a directional light now counts part-lit cells of floor too, so a thin beam through a door ajar gives a faint lift where it gave none.
+- **What the rules see:** A token in bounced light counts as lit by the same threshold as before. Beside a door left ajar it can now drop below it, and in a room with a thin beam it can now pass it.
+- **Why:** Less gap, less light, with no jump as the door moves. Cost: about 2 ms a plan for each directional light in a scene of 3000 walls and 57,600 cells, and nothing in a frame unless walls move.
+- **Scene:** Penumbra – Bounce, "Shut door keeps the room black": press Open the door and Shut the door, and the light rises and falls with no jump.

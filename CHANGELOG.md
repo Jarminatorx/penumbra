@@ -2,6 +2,7 @@
 
 ## Unreleased
 - **Bounce and Shadow Tint fade out with no pop at the end.** A shade they lift counts as seen by a token until its light is almost gone, so on the last frames of a fade the fog closed over it at once and the shadow jumped to a fatter, softer shape. What a token sees now fades over the same time as the light. A shade that stays lifted looks as before.
+- **A room's Bounce dims evenly as its door shuts.** It fell in three jumps. A directional light's lit floor was counted in half-square cells, so a one-square doorway was two cells wide; each cell now counts by the share of it that is lit. The map of how far a light's bounce reaches changed at once, which cut the light before its fade could show; it now fades over the same 0.3 seconds while walls move. The glow through a doorway held at full strength until the door was shut; it now narrows with the door's gap. A door that opens is smoother too, and an open or shut door ends where it did (`docs/behaviour-notes.md`, note 24).
 - **The test scenes' buttons say what they do.** A check now has a button named for its action, such as Open the door, Turn the mist off or Turn Bounce on, and most of them flip back so the two states can be compared. "Run test" stays on the checks that have no single action to name.
 - **The moving-door checks take half the time.** The door swings in four seconds, down from eight, and the hall's panning checks run for two and a half seconds, down from five.
 

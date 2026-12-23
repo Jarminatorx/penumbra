@@ -2,6 +2,7 @@
 // and doorway. Lift = Strength × Brightness × SIMPLE.gain × share ^ exp, capped.
 
 import * as geo from "./geometry.js";
+import { markCut } from "./coverage.js";
 import { cellX, cellY, insideGrid } from "./grid-cells.js";
 import { walkDistances } from "./reach-walk.js";
 import { circle, cross } from "../polygon.js";
@@ -128,7 +129,7 @@ function fileWall(grid, s) {
   const seen = new Set(), lined = new Set();
   const visit = (i, j, touching) => {
     const c = j * w + i;
-    if (touching && !seen.has(c)) { seen.add(c); markBlocked(grid, crossesWall, i, j); }
+    if (touching && !seen.has(c)) { seen.add(c); markBlocked(grid, crossesWall, i, j); markCut(grid, s, i, j); }
     if (lined.has(c)) return;
     lined.add(c);
     noteLine(grid, line, i, j);
@@ -148,7 +149,7 @@ export function simpleGrid({ rect, walls, g }) {
   // Each cell keeps its nearest wall's line (angle 0–62, 63 none, and offset from the middle), so the shader can tell
   // which side of a slanted wall a point is on.
   const building = {
-    rect, cell, w, h, right: new Uint8Array(w * h), down: new Uint8Array(w * h),
+    rect, cell, w, h, right: new Uint8Array(w * h), down: new Uint8Array(w * h), cut: new Uint8Array(w * h),
     lineAng: new Uint8Array(w * h).fill(63), lineOff: new Uint8Array(w * h).fill(255), lineD: new Float32Array(w * h).fill(Infinity)
   };
   for (const s of walls) fileWall(building, s);
@@ -240,11 +241,15 @@ export function nearAtlas(maps, grid, maxSide = 4096) {
   const cols = Math.max(1, Math.min(maps.length, Math.floor(maxSide / grid.w)));
   const rows = Math.max(1, Math.ceil(maps.length / cols));
   const w = cols * grid.w, h = rows * grid.h, data = new Uint8Array(w * h * 4);
-  maps.forEach((m, k) => {
-    const ox = (k % cols) * grid.w, oy = Math.floor(k / cols) * grid.h;
-    for (let j = 0; j < grid.h; j++) data.set(m.subarray(j * grid.w * 4, (j + 1) * grid.w * 4), ((oy + j) * w + ox) * 4);
-  });
-  return { data, w, h, cols };
+  const atlas = { data, w, h, cols };
+  maps.forEach((m, k) => writeTile(atlas, grid, m, k));
+  return atlas;
+}
+
+// Puts a map in the atlas as tile `k`.
+export function writeTile({ data, w, cols }, grid, map, k) {
+  const ox = (k % cols) * grid.w, oy = Math.floor(k / cols) * grid.h;
+  for (let j = 0; j < grid.h; j++) data.set(map.subarray(j * grid.w * 4, (j + 1) * grid.w * 4), ((oy + j) * w + ox) * 4);
 }
 
 // Each cell's area (index + 1, 0: none).
@@ -257,7 +262,7 @@ export function areaCells(grid, areas) {
   return out;
 }
 
-// One light's lifts from the grid: its lit cells counted per area over the area's cells (a lamp: those in range).
+// One light's lifts from the grid: its lit cells (0 or 1, or each cell's lit share) counted per area over the area's cells (a lamp: those in range).
 // Cutting at walls takes over a second per plan with 3000 walls. Areas smaller than a cell get none.
 export function planByCells({ grid, ids, areas, litC, circle = null }) {
   const n = areas.length, lit = litCellsPerArea(grid, ids, n, litC);
@@ -274,7 +279,7 @@ export function planByCells({ grid, ids, areas, litC, circle = null }) {
 
 function litCellsPerArea(grid, ids, n, litC) {
   const lit = new Float64Array(n + 1);
-  for (let c = 0; c < grid.w * grid.h; c++) if (litC[c] && ids[c]) lit[ids[c]]++;
+  for (let c = 0; c < grid.w * grid.h; c++) if (litC[c] && ids[c]) lit[ids[c]] += litC[c];
   return lit;
 }
 
@@ -377,6 +382,26 @@ export function doorOpenness(door, edges) {
   const along = { ux: dx / len, uy: dy / len, len };
   const spans = edges.map(e => spanAlong(door, e, along)).filter(Boolean);
   return Math.max(0, Math.min(1, 1 - coveredLength(spans) / len));
+}
+
+// How open a doorway is (0–1): the share of it free of edges lying along it, or the gap the leaves hinged at its ends
+// leave to each other and to the frame, whichever is less. The gap closes with the leaf: a door ajar passes less light.
+export function doorGap(door, edges) {
+  const len = Math.hypot(door.bx - door.ax, door.by - door.ay);
+  if (!(len > 1)) return 0;
+  const near = (x, y, px, py) => Math.hypot(x - px, y - py) <= 3;
+  const freeEnds = (hx, hy) => {
+    const ends = [[hx, hy]];
+    for (const e of edges) {
+      if (Math.hypot(e.bx - e.ax, e.by - e.ay) > len + 3) continue;
+      if (near(e.ax, e.ay, hx, hy)) ends.push([e.bx, e.by]);
+      else if (near(e.bx, e.by, hx, hy)) ends.push([e.ax, e.ay]);
+    }
+    return ends;
+  };
+  let gap = doorOpenness(door, edges) * len;
+  for (const [ax, ay] of freeEnds(door.ax, door.ay)) for (const [bx, by] of freeEnds(door.bx, door.by)) gap = Math.min(gap, Math.hypot(ax - bx, ay - by));
+  return gap / len;
 }
 
 // For each open doorway between two areas, the lift on one side passes into the other as a glow from the doorway:

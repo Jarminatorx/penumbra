@@ -3,13 +3,14 @@ import { MODULE_ID } from "../../core/ids.js";
 import { lightBlend } from "../../host/render/brightness.js";
 import { makeCompanion, placeCompanion } from "../../host/render/companion.js";
 import { destroyOnce, keepLast } from "../../host/render/gpu.js";
-import { setNearTexture } from "./areas.js";
+import { easeNear, setNearTexture } from "./areas.js";
 import { simpleState } from "./state.js";
 
 const colorRGB = c => (Array.isArray(c?.rgb) ? c.rgb : typeof c === "number" ? [(c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255] : null);
 
 // Each lift (by its key) eases from what's shown to its new value, or takes it at once (`now`); gone ones ease out.
-export function setTargets(list, now) {
+// `glide`: the reach maps glide too, as walls move.
+export function setTargets(list, now, glide = false) {
   simpleState.entries = list;
   const shown = simpleState.shown, keys = new Set();
   for (const e of list) {
@@ -20,15 +21,15 @@ export function setTargets(list, now) {
     shown.set(e.key, s);
   }
   for (const [k, s] of shown) if (!keys.has(k)) { aimLift(s, 0, now); if (s.cur <= 0) shown.delete(k); }
-  buildSimple();
+  buildSimple(glide && !now);
 }
 
 // The mesh from what's shown: each lift at its current value, with ranges kept for easing.
-function buildSimple() {
+function buildSimple(glide = false) {
   const shown = simpleState.shown;
   if (!shown.size) { destroySimple(); return; }
   const order = [...shown.values()];
-  const tiles = setNearTexture(order);
+  const tiles = setNearTexture(order, glide);
   // A lift whose light has no map (a door's glow) gets no reach fade.
   const list = order.map(s => ({ ...s.entry, lift: s.cur, seen: s.seen, near: tiles.has(s.entry.light) ? s.entry.near : 0, tile: tiles.get(s.entry.light) ?? 0 }));
   const b = simpleBuffers(list, PIXI.utils.earcut);
@@ -88,7 +89,8 @@ export function simpleTick() {
   const now = performance.now(), dt = simpleState.lastTick ? Math.min(100, now - simpleState.lastTick) : 16;
   simpleState.lastTick = now;
   if (!simpleState.mesh || simpleState.mesh.destroyed) return;
-  if (!easeLifts(simpleState.shown, dt)) {
+  const lifting = easeLifts(simpleState.shown, dt), reaching = easeNear(dt);
+  if (!lifting && !reaching) {
     if (simpleState.easing) {
       simpleState.easing = false;
       // Settled: drop the ones that eased out, and let Foundry's fog record what's seen.
@@ -161,5 +163,6 @@ export function resetSimple() {
   simpleState.entries = [];
   destroySimple();
   simpleState.nearTex?.destroy(true);
-  simpleState.nearTex = null; simpleState.nearMaps.clear();
+  simpleState.nearTex = null; simpleState.nearData = null;
+  simpleState.nearMaps.clear(); simpleState.nearShown.clear(); simpleState.nearTiles.clear();
 }

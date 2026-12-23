@@ -1,4 +1,5 @@
 import * as geo from "../../core/bounce/geometry.js";
+import { coverage } from "../../core/bounce/coverage.js";
 import { litCells, tintLift } from "../../core/bounce/simple.js";
 import { parallelLitPolygon } from "../../core/directional-geometry.js";
 import { airColor } from "../../core/light-color.js";
@@ -122,6 +123,9 @@ export function poolMask(grid, source, x, y, r) {
   }
   return out;
 }
+
+// The share of each cell a directional light lands on, from its landing area: a narrowing beam dims bit by bit.
+export const landingCells = (grid, polys) => coverage(grid, polys, litCells(grid, polys));
 
 // A cell is lit ground when its middle sees at least this share of the light's bulb.
 const LIT_SHARE = 0.5;
