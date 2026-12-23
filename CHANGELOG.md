@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.2.1
 - **A roof's shadow has the light's soft edge.** It was hard while the walls' shadows are soft, so a faint line of light ran where the two met. Both now fade over the same width, set by the light's size, and leave no gap. The patch under a hole has the soft edge too.
 - **A token on a roof counts as lit by a directional light.** It showed as a dim cut-out with no name and could not be targeted. Foundry looks along a line from the light's icon to the token, and the roof crossed it. A directional light's rays do not start at its icon, so Penumbra's own rule now decides (`docs/behaviour-notes.md`, note 25).
 
