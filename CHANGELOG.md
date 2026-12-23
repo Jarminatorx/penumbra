@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **Bounce and Shadow Tint fade out with no pop at the end.** A shade they lift counts as seen by a token until its light is almost gone, so on the last frames of a fade the fog closed over it at once and the shadow jumped to a fatter, softer shape. What a token sees now fades over the same time as the light. A shade that stays lifted looks as before.
 - **The test scenes' buttons say what they do.** A check now has a button named for its action, such as Open the door, Turn the mist off or Turn Bounce on, and most of them flip back so the two states can be compared. "Run test" stays on the checks that have no single action to name.
 - **The moving-door checks take half the time.** The door swings in four seconds, down from eight, and the hall's panning checks run for two and a half seconds, down from five.
 

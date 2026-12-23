@@ -145,7 +145,13 @@ describe("bounce simple look on the big scene", () => {
           const px = r.extract.pixels(rt);
           // The seeing shader gives lift × 40, clamped: compare raw lift via a dim lift instead.
           const at = (x, y) => px[(Math.floor(y / 4) * 250 + Math.floor(x / 4)) * 4] / 255;
-          return { left: at(470, 100), right: at(530, 100), rightFar: at(700, 100) };
+          const full = { left: at(470, 100), right: at(530, 100), rightFar: at(700, 100) };
+          // The same lift with its seen share at a half, changed in place as a fade does.
+          const flags = geom.getBuffer("aFlags");
+          for (let v = 1; v < flags.data.length; v += 4) flags.data[v] = 0.5;
+          flags.update(flags.data);
+          r.render(st, { renderTexture: rt, clear: true });
+          return { ...full, halfSeen: r.extract.pixels(rt)[(25 * 250 + 117) * 4] / 255 };
         }, { bf: { position: [...bf.position], tint: [...bf.tint], lift: [...bf.lift], fade: [...bf.fade], flags: [...bf.flags], own: [...bf.own], cap: [...bf.cap], index: [...bf.index] }, nr: { data: [...at2.data], w: nr.w, h: nr.h, aw: at2.w, ah: at2.h, cols: at2.cols }, rect: [0, 0, gr.w * gr.cell, gr.h * gr.cell], areas: ar.length });
       })();
       // 0.52.2: along a slanted wall with the same area round its end, no sawtooth of the other side's light: just past the
@@ -248,6 +254,9 @@ describe("bounce simple look on the big scene", () => {
   test("the reach never blends across a wall with the same area round its end", () => {
     expect(near2.left, "just left").toBeGreaterThan(0.6);
     expect(near2.right, "just right").toBeLessThan(0.15);
+  });
+  test("a lift with its seen share at a half is half as seen", () => {
+    expect(near2.halfSeen).toBeCloseTo(near2.left / 2, 1);
   });
   test("a lamp's lift is capped by its own light: full cap in its bright zone, half in its dim zone, none past it (0.53.4)", () => {
     const [capped] = capRes;

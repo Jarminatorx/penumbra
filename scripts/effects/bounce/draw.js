@@ -1,4 +1,4 @@
-import { SEE_GROW, SIMPLE_FRAG, SIMPLE_SEE_FRAG, SIMPLE_VERT, easeLifts, simpleBuffers } from "../../core/bounce/mesh.js";
+import { SEE_GROW, SIMPLE_FRAG, SIMPLE_SEE_FRAG, SIMPLE_VERT, aimLift, easeLifts, simpleBuffers } from "../../core/bounce/mesh.js";
 import { MODULE_ID } from "../../core/ids.js";
 import { lightBlend } from "../../host/render/brightness.js";
 import { makeCompanion, placeCompanion } from "../../host/render/companion.js";
@@ -14,11 +14,12 @@ export function setTargets(list, now) {
   const shown = simpleState.shown, keys = new Set();
   for (const e of list) {
     keys.add(e.key);
-    const s = shown.get(e.key);
-    if (s) { s.entry = e; s.target = e.lift; s.span = e.lift - s.cur; if (now) { s.cur = e.lift; s.span = 0; } }
-    else shown.set(e.key, { cur: now ? e.lift : 0, target: e.lift, span: now ? 0 : e.lift, entry: e });
+    const s = shown.get(e.key) ?? { cur: 0, seen: 0 };
+    s.entry = e;
+    aimLift(s, e.lift, now);
+    shown.set(e.key, s);
   }
-  for (const [k, s] of shown) if (!keys.has(k)) { s.target = 0; s.span = -s.cur; if (now) s.cur = 0; if (s.cur <= 0) shown.delete(k); }
+  for (const [k, s] of shown) if (!keys.has(k)) { aimLift(s, 0, now); if (s.cur <= 0) shown.delete(k); }
   buildSimple();
 }
 
@@ -29,7 +30,7 @@ function buildSimple() {
   const order = [...shown.values()];
   const tiles = setNearTexture(order);
   // A lift whose light has no map (a door's glow) gets no reach fade.
-  const list = order.map(s => ({ ...s.entry, lift: s.cur, near: tiles.has(s.entry.light) ? s.entry.near : 0, tile: tiles.get(s.entry.light) ?? 0 }));
+  const list = order.map(s => ({ ...s.entry, lift: s.cur, seen: s.seen, near: tiles.has(s.entry.light) ? s.entry.near : 0, tile: tiles.get(s.entry.light) ?? 0 }));
   const b = simpleBuffers(list, PIXI.utils.earcut);
   if (!b.index.length) { destroySimple(); return; }
   const geometryOf = x => new PIXI.Geometry()
@@ -73,7 +74,16 @@ function buildSimple() {
   canvas.perception.update({ refreshVision: true });
 }
 
-// Each frame: ease the shown lifts toward their targets; only the lift numbers change.
+// The seen shares into the seeing mesh: the second of each vertex's four flags.
+function easeSeen(geom, ranges) {
+  const buf = geom?.getBuffer?.("aFlags");
+  if (!buf) return;
+  const data = buf.data;
+  simpleState.order.forEach((s, i) => { const r = ranges?.[i]; if (r) for (let v = r.start; v < r.start + r.count; v++) data[v * 4 + 1] = s.seen; });
+  buf.update(data);
+}
+
+// Each frame: ease the shown lifts toward their targets; only the lifts and their seen shares change.
 export function simpleTick() {
   const now = performance.now(), dt = simpleState.lastTick ? Math.min(100, now - simpleState.lastTick) : 16;
   simpleState.lastTick = now;
@@ -98,7 +108,10 @@ export function simpleTick() {
     buf.update(data);
   };
   ease(simpleState.mesh.geometry, simpleState.ranges);
-  if (simpleState.see && !simpleState.see.destroyed) ease(simpleState.see.geometry, simpleState.seeRanges);
+  if (simpleState.see && !simpleState.see.destroyed) {
+    ease(simpleState.see.geometry, simpleState.seeRanges);
+    easeSeen(simpleState.see.geometry, simpleState.seeRanges);
+  }
   if (canvas?.masks?.vision) canvas.masks.vision.renderDirty = true;
 }
 

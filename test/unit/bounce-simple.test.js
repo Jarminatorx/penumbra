@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import { simpleAreas, simpleLift, SIMPLE, simpleGrid, nearness, halving, nearAtlas, planByCells, litCells, areaCells, withinMap, tintLift, doorOpenness, doorGlows, areaAt, DOOR, strengthCurve, spreadCurve, DEFAULT_SPREAD, REACH } from "../../scripts/core/bounce/simple.js";
 import { circle, polygonArea } from "../../scripts/core/polygon.js";
 const circlePoly = (x, y, r) => circle(x, y, r, SIMPLE.circleSides);
-import { simpleBuffers, easeLifts, grownPolys, SEE_GROW } from "../../scripts/core/bounce/mesh.js";
+import { simpleBuffers, aimLift, easeLifts, EASE_MS, SEE_GAIN, grownPolys, SEE_GROW } from "../../scripts/core/bounce/mesh.js";
 import * as geo from "../../scripts/core/bounce/geometry.js";
 import { parallelLitPolygon } from "../../scripts/core/directional-geometry.js";
 
@@ -299,6 +299,49 @@ describe("easing", () => {
     expect(shown.get("a").cur).toBe(0.4);
     expect(shown.get("b").cur).toBe(0);
     expect(easeLifts(shown, 16)).toBeFalsy();
+  });
+
+  // What a viewer sees of a lift, as SIMPLE_SEE_FRAG works it out with nothing else fading it.
+  const seenOf = s => Math.min(1, s.cur * SEE_GAIN) * s.seen;
+  const FRAME = 1000 / 60;
+  const play = s => {
+    const steps = [seenOf(s)];
+    while (easeLifts(new Map([["a", s]]), FRAME)) steps.push(seenOf(s));
+    return steps;
+  };
+  const biggestStep = steps => Math.max(...steps.slice(1).map((v, i) => Math.abs(v - steps[i])));
+
+  test.each([0.05, 0.2, 0.667])("a lift of %s leaves sight evenly, with no pop on its last frames", lift => {
+    const s = { cur: lift, seen: 1 };
+    aimLift(s, 0);
+    const steps = play(s);
+    expect(steps.at(-1)).toBe(0);
+    expect(biggestStep(steps)).toBeLessThan(2 * FRAME / EASE_MS);
+  });
+  test("a new lift comes into sight evenly and ends fully seen", () => {
+    const s = { cur: 0, seen: 0 };
+    aimLift(s, 0.2);
+    const steps = play(s);
+    expect(steps.at(-1)).toBe(1);
+    expect(biggestStep(steps)).toBeLessThan(2 * FRAME / EASE_MS);
+  });
+  test("a lift that only changes stays fully seen", () => {
+    const s = { cur: 0.4, seen: 1 };
+    aimLift(s, 0.1);
+    expect(Math.min(...play(s))).toBe(1);
+  });
+  test("a lift brought back half way out is fully seen again", () => {
+    const s = { cur: 0.2, seen: 1 };
+    aimLift(s, 0);
+    easeLifts(new Map([["a", s]]), EASE_MS / 2);
+    aimLift(s, 0.2);
+    expect(play(s).at(-1)).toBe(1);
+  });
+  test("at once: no glide", () => {
+    const s = { cur: 0.2, seen: 1 };
+    aimLift(s, 0, true);
+    expect([s.cur, s.seen]).toEqual([0, 0]);
+    expect(easeLifts(new Map([["a", s]]), 16)).toBe(false);
   });
 });
 

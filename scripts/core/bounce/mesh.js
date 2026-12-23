@@ -43,7 +43,7 @@ export function grownPolys(polys, by, Clipper) {
 }
 
 // entries: [{ polys, lift, tint: [r, g, b], fade: [x, y, r, from] (r 0: none), near }] → typed arrays and each
-// entry's vertex range, for easing its lift without rebuilding. triangulate: earcut(flat, holeIndices).
+// entry's vertex range, for easing its lift without rebuilding. `seen` (0–1, 1 when left out): how much of it a viewer sees. triangulate: earcut(flat, holeIndices).
 export function simpleBuffers(entries, triangulate, { grow = 0, Clipper = null } = {}) {
   const pos = [], tint = [], lift = [], fade = [], flags = [], own = [], cap = [], index = [], ranges = [];
   for (const e of entries) {
@@ -58,7 +58,7 @@ export function simpleBuffers(entries, triangulate, { grow = 0, Clipper = null }
         tint.push(...e.tint);
         lift.push(e.lift);
         fade.push(...f4);
-        flags.push(e.near > 0 ? e.near : 0, 0, e.areaId ? ((e.areaId - 1) % 255) + 1 : 0, e.tile ?? 0);
+        flags.push(e.near > 0 ? e.near : 0, e.seen ?? 1, e.areaId ? ((e.areaId - 1) % 255) + 1 : 0, e.tile ?? 0);
         own.push(...o4); cap.push(c1);
       }
       for (const t of tri) index.push(base + t);
@@ -75,18 +75,30 @@ export function simpleBuffers(entries, triangulate, { grow = 0, Clipper = null }
 
 export const EASE_MS = 300;
 
-// Steps shown lifts (key → { cur, target }) linearly towards their targets, EASE_MS for a full change; tiny changes
-// still finish. Returns whether anything moved.
+// One linear step from `cur` towards `target`, `step` being the share of `span` to cover; tiny changes still finish.
+function glide(cur, target, span, step) {
+  const d = target - cur, k = Math.max(Math.abs(span ?? d), 0.02) * step;
+  return Math.abs(d) <= k ? target : cur + Math.sign(d) * k;
+}
+
+// Steps shown lifts (key → { cur, target, span, seen, seenTarget, seenSpan }) towards their targets, EASE_MS for a full
+// change. Returns whether anything moved.
 export function easeLifts(shown, dt) {
   let moved = false;
   const step = Math.max(0, dt) / EASE_MS;
   for (const s of shown.values()) {
-    if (s.cur === s.target) continue;
-    const d = s.target - s.cur, k = Math.max(Math.abs(s.span ?? d), 0.02) * step;
-    s.cur = Math.abs(d) <= k ? s.target : s.cur + Math.sign(d) * k;
-    moved = true;
+    if (s.cur !== s.target) { s.cur = glide(s.cur, s.target, s.span, step); moved = true; }
+    if (s.seen !== s.seenTarget) { s.seen = glide(s.seen, s.seenTarget, s.seenSpan, step); moved = true; }
   }
   return moved;
+}
+
+// Sends a shown lift to a new value, at once with `now`. Its seen share goes to 1, or to 0 with a lift that leaves:
+// SEE_GAIN holds a fading lift fully seen until its last frames, and the fog would then close over the shade in one pop.
+export function aimLift(s, target, now = false) {
+  s.target = target; s.seenTarget = target > 0 ? 1 : 0;
+  if (now) { s.cur = s.target; s.seen = s.seenTarget; }
+  s.span = s.target - s.cur; s.seenSpan = s.seenTarget - s.seen;
 }
 
 export const SIMPLE_VERT = meshVert([
@@ -206,5 +218,6 @@ export const SIMPLE_SEE_FRAG = `${LIFT_FRAG}void main() {
   float b = simpleLift();
   // Fully seen until the lift is almost nothing (0.51.5: from 1/8 before; Foundry's fog ends where seeing does, a
   // hard, blobby edge in dim shade): the shade has faded to black by the time the fog takes over.
-  gl_FragColor = vec4(clamp(b * ${SEE_GAIN.toFixed(1)}, 0.0, 1.0), 0.0, 0.0, 1.0);
+  // Times the lift's seen share, which fades with a lift that comes or goes.
+  gl_FragColor = vec4(clamp(b * ${SEE_GAIN.toFixed(1)}, 0.0, 1.0) * vFlags.y, 0.0, 0.0, 1.0);
 }`;
