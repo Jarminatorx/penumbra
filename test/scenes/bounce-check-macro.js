@@ -96,11 +96,12 @@
     ]
   };
 
-  // Three rooms in a row. Daylight enters the first through a window in its top wall.
+  // Three rooms in a row. Daylight enters the first through a window in its top wall. The doors are 7.5 ft wide, off the
+// grid, so an open one doesn't line up with a grid line across the window's light.
   const rooms = async scene => {
     await place(scene, {
       Wall: [wall(1, 3, 3, 3), wall(3, 3, 5, 3, windowPane), wall(5, 3, 12, 3), wall(12, 3, 12, 8), wall(12, 8, 1, 8), wall(1, 8, 1, 3),
-        wall(6, 3, 6, 4), wall(6, 4, 6, 6, door("doorA", OPEN)), wall(6, 6, 6, 8), wall(9, 3, 9, 4), wall(9, 4, 9, 6, door("doorB", CLOSED)), wall(9, 6, 9, 8)],
+        wall(6, 3, 6, 4.25), wall(6, 4.25, 6, 5.75, door("doorA", OPEN)), wall(6, 5.75, 6, 8), wall(9, 3, 9, 4.25), wall(9, 4.25, 9, 5.75, door("doorB", CLOSED)), wall(9, 5.75, 9, 8)],
       Token: [token("A", 1, 6), viewer(4, 4)],
       Drawing: [label("Room 1", 2, 2.4), label("Room 2", 6, 2.4), label("Room 3", 9, 2.4)]
     });
