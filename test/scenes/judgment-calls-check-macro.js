@@ -40,7 +40,7 @@
   });
   const viewer = (x, y) => token("Player POV", x, y, { texture: { src: "icons/svg/eye.svg", tint: TOKEN_TINT }, sight: { enabled: true, range: 0 }, flags: { "guided-test": { id: "viewer" } } });
   const VIEW = "You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see.";
-  const right = "Pass if this is how it should behave. Fail, with a note, if it should be otherwise.";
+  const right = "Pass if this is how it should behave, with a note if a detail should change. Fail, with a note, if it should be otherwise.";
 
   const update = (type, id, changes) => ({ do: "update", type, id, changes });
   const flip = (label, actions, backLabel, backActions) => [{ label, actions, back: { label: backLabel, actions: backActions } }];

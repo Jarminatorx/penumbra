@@ -646,7 +646,7 @@
             "conditions": "The Spot feature is off for the world, so Foundry draws the spotlight as a round lamp.",
             "you": "Look, then press Remove the gobo to compare.",
             "expect": "The stained-glass pattern shows all round “Light”, as a lamp's gobo does.",
-            "pass": "The pattern shows all round. Pass if this is how it should behave. Fail, with a note, if it should be otherwise.",
+            "pass": "The pattern shows all round. Pass if this is how it should behave, with a note if a detail should change. Fail, with a note, if it should be otherwise.",
             "fail": "The pool has no pattern (what Penumbra did before), or you would have it shown some other way.",
             "setup": [
               {
@@ -732,7 +732,7 @@
             "conditions": "The Spot feature is off for the world.",
             "you": "On the Lighting controls, double-click the light at “Light”. Look at the sheet's sections, then pick the Gobo tab and open its preview window from the card.",
             "expect": "The sheet, the Gobo tab and the preview window all show a lamp's controls.",
-            "pass": "There is no Spotlight section, and both sets of Gobo rows have Projection and Copies. Pass if this is how it should behave. Fail, with a note, if it should be otherwise.",
+            "pass": "There is no Spotlight section, and both sets of Gobo rows have Projection and Copies. Pass if this is how it should behave, with a note if a detail should change. Fail, with a note, if it should be otherwise.",
             "fail": "The preview window shows a spotlight's rows beside a lamp's sheet, or you would have the sheet stay a spotlight's.",
             "setup": [
               {

@@ -1,11 +1,11 @@
 import { redraw } from "./redraw.js";
-import { FLAG, answerOf, checksOf, conditionsOf, entriesOf, noteOf, plays, shortName, shown, stateRows, tally, testOf, testScenes } from "./steps.js";
+import { FLAG, NOTES, answerOf, checksOf, conditionsOf, entriesOf, noteFor, noteOf, plays, shortName, shown, stateRows, tally, testOf, testScenes } from "./steps.js";
 import { keptSettings, needsReload, perform, putSettingsBack, setUp, switchForReload } from "./actions.js";
 import { viewScene } from "./build.js";
 import { tests, viewTest } from "./browse.js";
 import { offer, running, panelHeld } from "./copies.js";
 import { VERSION } from "./version.js";
-import { checkState, report, reports } from "./report.js";
+import { checkState, report, reportText, reports } from "./report.js";
 
 export { report, reports };
 
@@ -100,32 +100,41 @@ function verdict(app, entry, value) {
   return b;
 }
 
-function noteField({ scene, index }) {
-  const field = el("textarea", { className: "gt-note", value: checksOf(scene).notes?.[index] ?? "", ariaLabel: L("Notes"), rows: 2 });
-  field.addEventListener("change", () => scene.update({ [`flags.${FLAG}.checks.notes.${index}`]: field.value }));
+function noteField(entry) {
+  const { scene, index } = entry;
+  const answer = answerOf(entry);
+  const field = el("textarea", { className: "gt-note", value: noteOf(entry) ?? "", ariaLabel: L("Notes"), rows: 2 });
+  field.addEventListener("change", () => scene.update({ [`flags.${FLAG}.checks.${NOTES[answer]}.${index}`]: field.value }));
   return field;
 }
 
-/** A failed check's note, there once it has text or "Fail with note" asks for it. */
+/** An answered check's note, there once it has text or a "with note" button asks for it. */
 function noteBox(app, entry) {
-  if (answerOf(entry) !== "fail" || !(app.noteOpen || noteOf(entry))) return [];
+  const answer = answerOf(entry);
+  if (!answer || !(app.noteOpen || noteOf(entry))) return [];
   const next = () => app.entries[app.place + 1];
-  return [el("div", { className: "gt-note-box" }, [
+  return [keyed(answer, el("div", { className: "gt-note-box" }, [
     noteField(entry),
     next() ? button("NextCheck", () => app.show(next()), { className: "gt-small" }) : button("SeeResults", () => app.showTest(), { className: "gt-small" }),
-  ])];
+  ]))];
 }
 
-/** Fail a check and open its note, begun with `opening` when there is one. */
-async function failAndNote(app, { scene, index }, opening = "") {
+/** Answer a check and open its note, begun with `opening` when there is one. */
+async function answerAndNote(app, entry, answer, opening = "") {
+  const { scene, index } = entry;
   // The field holds what was typed last; the scene may not have it yet.
-  const written = app.element.querySelector(".gt-note")?.value ?? checksOf(scene).notes?.[index] ?? "";
+  const field = answerOf(entry) === answer ? app.element.querySelector(".gt-note") : null;
+  const written = field?.value ?? noteFor(entry, answer) ?? "";
   const note = written.startsWith(opening) ? written : `${opening} ${written}`;
-  await scene.update({ [`flags.${FLAG}.checks`]: { results: { [index]: "fail" }, notes: { [index]: note } } });
+  await scene.update({ [`flags.${FLAG}.checks`]: { results: { [index]: answer }, [NOTES[answer]]: { [index]: note } } });
   await app.openNote();
 }
 
-const failWithNote = (app, entry) => button("FailNote", () => failAndNote(app, entry), { className: "gt-verdict fail gt-fail-note" });
+/** An answer's two buttons: one goes straight on, the other waits for a note. */
+const answerButtons = (app, entry, answer) => el("div", { className: "gt-answer" }, [
+  verdict(app, entry, answer),
+  button(`${VERDICT[answer]}Note`, () => answerAndNote(app, entry, answer), { className: `gt-with-note ${answer}` }),
+]);
 
 /** One part of a check: an icon and a sentence, then a row of buttons that stays put, then what they print. */
 const part = ({ icon, name, text, beside = [], buttons = [], printed = [] }) => el("section", { className: "gt-part" }, [
@@ -146,7 +155,7 @@ function parts(app, entry) {
   return [...(step.you || buttons.length ? [act] : []), see];
 }
 
-/** The test's page: every check with its answer. A title goes to its check, and a failure's comment opens under it. */
+/** The test's page: every check with its answer. A title goes to its check, and a check's comment opens under it. */
 function testCard(app) {
   const { entries } = app;
   const comments = () => [...(app.element?.querySelectorAll(".gt-comment") ?? [])];
@@ -195,7 +204,10 @@ function testDock(app) {
   const open = () => app.entries.filter(e => !answerOf(e));
   const go = () => app.show(open().find(e => e.scene === canvas.scene) ?? open()[0]);
   return keyed(`${done > 0} ${done < total}`, el("div", { className: "gt-dock gt-test-dock" }, [
-    ...(done > 0 ? [button("Copy", () => copyReport(app.test), { className: done < total ? "gt-copy" : "gt-copy gt-go" })] : []),
+    ...(done > 0 ? [
+      button("Copy", () => copyReport(app.test), { className: done < total ? "gt-copy" : "gt-copy gt-go" }),
+      button("Export", () => exportReport(app.test), { className: "gt-export" }),
+    ] : []),
     ...(done < total ? [button(done ? "Continue" : "Start", go, { className: "gt-go" })] : []),
   ]));
 }
@@ -207,7 +219,7 @@ function conditions(app, entry) {
     el("p", { textContent: conditionsOf(entry.step) }),
     button("ConditionsWrong", () => {
       drawer.open = false;
-      return failAndNote(app, entry, L("ConditionsNote"));
+      return answerAndNote(app, entry, "fail", L("ConditionsNote"));
     }, { className: "gt-small gt-wrong" }),
   ]);
   return el("div", { className: "gt-drawer-slot" }, [drawer]);
@@ -219,10 +231,7 @@ function checkDock(app, entry) {
   return keyed(`${entry.scene.id} ${entry.index}`, el("div", { className: "gt-dock" }, [
     conditions(app, entry),
     el("div", { className: "gt-criteria" }, [criterion("FailIf", fail, "fail"), criterion("PassIf", pass, "pass")]),
-    el("div", { className: "gt-verdicts" }, [
-      el("div", { className: "gt-fails" }, [verdict(app, entry, "fail"), failWithNote(app, entry)]),
-      verdict(app, entry, "pass"),
-    ]),
+    el("div", { className: "gt-verdicts" }, [answerButtons(app, entry, "fail"), answerButtons(app, entry, "pass")]),
   ]));
 }
 
@@ -323,9 +332,11 @@ const rowsOf = scene => stateRows(checkState(checksOf(scene).report))
   .map(([k, v]) => el("div", { className: "gt-row" }, [el("span", { textContent: k }), el("b", { textContent: v })]));
 
 async function copyReport(test) {
-  await game.clipboard.copyPlainText(JSON.stringify(report(test), null, 2));
+  await game.clipboard.copyPlainText(reportText(test));
   ui.notifications.info(L("Copied"));
 }
+
+const exportReport = test => foundry.utils.saveDataToFile(reportText(test), "application/json", `${test.slugify({ strict: true }) || FLAG}-results.json`);
 
 const systemInfo = app => el("details", { className: "gt-fold" }, [el("summary", { textContent: L("System") }), ...rowsOf(app.scenes[0])]);
 
@@ -578,6 +589,7 @@ function panelClass() {
       if (!this.test) return controls;
       return [
         { icon: "fa-solid fa-copy", label: "GUIDED_TEST.Copy", onClick: () => copyReport(this.test) },
+        { icon: "fa-solid fa-file-export", label: "GUIDED_TEST.Export", onClick: () => exportReport(this.test) },
         { icon: "fa-solid fa-rotate-left", label: "GUIDED_TEST.Reset", onClick: () => this.reset() },
         ...controls,
       ];

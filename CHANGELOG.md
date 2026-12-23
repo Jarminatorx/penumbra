@@ -2,7 +2,8 @@
 
 ## Unreleased
 - **Every check in the test scenes says what you should see.** One full sentence states the expected result, such as "The floor inside the room is black while the door is shut." Initial conditions, at the foot of the panel, lists what is true before you start, with a button that reports wrong conditions.
-- **A test opens on its first check.** The panel has three pages: the test library, a check, and the results with every answer and comment (foundry-test 0.11.0).
+- **A test opens on its first check.** The panel has three pages: the test library, a check, and the results with every answer and comment (foundry-test 0.12.0).
+- **A pass can have a note, as a failure can.** Pass with note stands under Pass. The results page has **Copy results** and **Export results**, which saves the answers and notes as a file.
 - **Open test scenes in the settings is now Open test library.**
 
 ## 2.2.0

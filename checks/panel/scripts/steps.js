@@ -37,8 +37,13 @@ export const entriesOf = scenes => scenes.flatMap((scene, s) => checksOf(scene).
 
 export const answerOf = ({ scene, index }) => checksOf(scene).results?.[index] ?? null;
 
-/** A failure's note. One written before the answer changed stays on the scene, and comes back if the check fails again. */
-export const noteOf = entry => (answerOf(entry) === "fail" && checksOf(entry.scene).notes?.[entry.index]) || null;
+/** Where each answer keeps its notes, so a failure's note never reads as a pass's. `notes` held only failures before 0.12.0. */
+export const NOTES = { pass: "passNotes", fail: "notes" };
+
+export const noteFor = ({ scene, index }, answer) => checksOf(scene)[NOTES[answer]]?.[index] || null;
+
+/** The note on a check's answer. The other answer's note stays on the scene, and comes back with that answer. */
+export const noteOf = entry => noteFor(entry, answerOf(entry));
 
 export function tally(entries) {
   const answers = entries.map(answerOf);

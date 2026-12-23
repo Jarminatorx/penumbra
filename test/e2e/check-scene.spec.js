@@ -79,7 +79,9 @@ test("the Bounce test's panel walks its scenes and sets each one up", async ({ g
   await panel.locator('.gt-press', { hasText: 'Turn the daylight back' }).click();
   await expect.poll(async () => (await state()).rotation).toBe(0);
 
-  await panel.locator('.gt-verdict.pass').click();
+  await panel.getByRole('button', { name: 'Pass with note' }).click();
+  await panel.locator('.gt-note').fill('It turns smoothly.');
+  await panel.getByRole('button', { name: 'Next check' }).click();
   await settled('4a', "A lamp's bounce lifts a shadow");
   expect(await state()).toMatchObject({ scene: 'Lamps' });
   await panel.locator('.gt-picker').click();
@@ -87,7 +89,7 @@ test("the Bounce test's panel walks its scenes and sets each one up", async ({ g
   await expect(panel.locator('.gt-results .gt-item')).toHaveCount(20);
   await expect(panel.locator('.gt-counts')).toHaveText('1 passed, 19 unanswered');
   const { checks } = await gmPage.evaluate(() => game.modules.get('guided-test').api.report());
-  expect(checks.filter((c) => c.result !== 'unchecked')).toEqual([{ label: '3b', scene: 'Low wall in daylight', title: 'The lift turns with the light', conditions: expect.any(String), result: 'pass' }]);
+  expect(checks.filter((c) => c.result !== 'unchecked')).toMatchObject([{ label: '3b', scene: 'Low wall in daylight', title: 'The lift turns with the light', conditions: expect.any(String), result: 'pass', note: 'It turns smoothly.' }]);
   expect(errors).toEqual([]);
 });
 

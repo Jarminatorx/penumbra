@@ -76,8 +76,8 @@
 .gt-criterion.fail .gt-label { color: var(--gt-fail); }
 .gt-verdicts { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; }
 .gt-verdict, .gt-go { height: 2.6rem; font-size: 16px; }
-.gt-verdict.pass { border-color: var(--gt-pass); --button-hover-background-color: rgba(111, 191, 122, 0.18); }
-.gt-verdict.fail { border-color: var(--gt-fail); --button-hover-background-color: rgba(224, 106, 90, 0.18); }
+.gt-panel :is(.gt-verdict, .gt-with-note).pass { border-color: var(--gt-pass); --button-hover-background-color: rgba(111, 191, 122, 0.18); }
+.gt-panel :is(.gt-verdict, .gt-with-note).fail { border-color: var(--gt-fail); --button-hover-background-color: rgba(224, 106, 90, 0.18); }
 .gt-verdict.active { outline: 0; box-shadow: none; font-weight: 600; }
 .gt-verdict.pass.active { background: var(--gt-pass); color: #10200f; }
 .gt-verdict.fail.active { background: var(--gt-fail); color: #2a0d09; }
@@ -108,9 +108,8 @@
 @media (prefers-reduced-motion: reduce) { .gt-drawer, .gt-drawer::details-content { transition: none; } }
 .gt-note-box { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; margin-left: 2.3rem; }
 .gt-small { width: auto; height: auto; min-height: 1.6rem; padding: 0 0.6rem; font-size: 14px; }
-.gt-verdicts > .gt-verdict { height: auto; }
-.gt-fails { display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; }
-.gt-fails .gt-fail-note { height: 2rem; min-height: 0; font-size: 14px; }
+.gt-answer { display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; }
+.gt-answer .gt-with-note { height: 2rem; min-height: 0; font-size: 14px; }
 .gt-note { width: 100%; font-family: inherit; font-weight: 400; font-size: 14px; }
 .gt-test { width: 100%; height: auto; min-height: 2.2rem; display: flex; justify-content: space-between; gap: 1rem; padding: 0.3rem 0.6rem; font-size: 14px; text-align: left; }
 .gt-test.current { border-color: var(--gt-now); background: rgba(232, 176, 74, 0.12); }
