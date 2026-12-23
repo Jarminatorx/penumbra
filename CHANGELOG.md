@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- The Penumbra – Roofs test shows its whole house. The checks panel covered tokens B and C.
+
 ## 2.4.0
 - **Bounce takes notice of roofs.** A directional light's Bounce started from floor its light no longer reached, so a dark room under a roof glowed, and with Dim light on its tokens counted as lit. It now starts from the floor the light reaches: a patch of moonlight through a hole lifts the shade of its room, and a room under a whole roof stays dark. A lamp or spotlight whose light comes into a closed room through a hole bounces there too.
 - **Regions at the same height are one roof.** Where two of them met inside a patch of light, a faint line of light came through the seam.

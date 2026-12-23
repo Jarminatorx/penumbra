@@ -46,7 +46,8 @@
   const sides = top => SIDES.map(id => update("Wall", id, heights(top)));
   // Full-height walls keep the light outside from bouncing in.
   const bounce = on => ({ do: "scene", changes: { "flags.penumbra.bounce": Object.fromEntries(["directional", "point", "spot"].map(type => [type, on ? "on" : "off"])) } });
-  const pan = { do: "pan", x: sq(5.2), y: sq(6), scale: 0.85 };
+  // The house stands clear of the checks panel, which would cover tokens B and C.
+  const pan = { do: "pan", x: sq(3.75), y: sq(6), scale: 0.85 };
   const flip = (label, actions, backLabel, backActions) => [{ label, actions, back: { label: backLabel, actions: backActions } }];
   const compare = label => `Look, then press ${label} to compare.`;
   const VIEW = "You look through the Player POV token, which stands inside and has no darkvision.";
