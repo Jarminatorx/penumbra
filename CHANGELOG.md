@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.3.1
 - **A token out of sight leaves no ghost.** A token on a roof that stops sight, or behind a wall, showed as a dim shape with no name when its eyes were in the light. Penumbra cut its picture out of the dark without asking whether the viewer sees it. Foundry now decides.
 - **A wall's shadow keeps its shape where it meets the edge of a patch of light.** Under a roof's hole the two soft edges were added up, which darkened the corner between them and made the wall's shadow flare.
 - **Bounce follows a roof that is hidden, shown or changed.** It kept the glow of the old patch until a light or a wall changed.
