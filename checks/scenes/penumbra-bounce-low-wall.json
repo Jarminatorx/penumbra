@@ -74,6 +74,43 @@
             "reload": true
           },
           {
+            "do": "setting",
+            "key": "penumbra.directional.enabled",
+            "value": true,
+            "reload": true
+          },
+          {
+            "do": "setting",
+            "key": "penumbra.bounce.enabled",
+            "value": true,
+            "reload": true
+          },
+          {
+            "do": "setting",
+            "key": "penumbra.bounce.directional",
+            "value": true
+          },
+          {
+            "do": "setting",
+            "key": "penumbra.bounce.point",
+            "value": true
+          },
+          {
+            "do": "setting",
+            "key": "penumbra.bounce.tokens",
+            "value": false
+          },
+          {
+            "do": "setting",
+            "key": "penumbra.bounce.strength",
+            "value": 0.5
+          },
+          {
+            "do": "setting",
+            "key": "penumbra.bounce.spread",
+            "value": 0.5
+          },
+          {
             "do": "scene",
             "changes": {
               "flags": {
