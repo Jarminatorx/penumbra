@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+- **Every check in the test scenes says what you should see.** One full sentence states the expected result, such as "The floor inside the room is black while the door is shut." Initial conditions, at the foot of the panel, lists what is true before you start, with a button that reports wrong conditions.
+- **A test opens on its first check.** The panel has three pages: the test library, a check, and the results with every answer and comment (foundry-test 0.11.0).
+- **Open test scenes in the settings is now Open test library.**
+
 ## 2.2.0
 - **Roofs cast shadows from directional lights.** A region with Foundry's Define Surface behavior that restricts light, above the light's floor, darkens the floor by the light's direction and altitude. Holes in the region let the light through, and walls inside the patch of light keep their shadows. Light through a hole meets walls no taller than the roof, so it reaches the floor of a room whose walls have no top. A token in the roof's shadow is unlit by that light; one in the patch, or on top of the roof, is lit (`docs/behaviour-notes.md`, note 25). Lamps, spotlights, lights with Soft Shadows off, and Bounce take no notice of roofs yet.
 - A sixth guided test, Penumbra – Roofs.

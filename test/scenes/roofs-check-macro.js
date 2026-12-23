@@ -70,33 +70,33 @@
     ],
     steps: [
       {
-        title: "Moonlight falls through the hole", did: `Opened a scene with a house in moonlight. Its roof is a region 10 ft up with a hole in it. ${VIEW}`, you: compare("Take the roof away"),
-        look: "The floor inside the house.", pass: "One patch is lit, about 3 squares wide with a hard edge, and the rest of the floor is black.", fail: "The whole floor is lit, no patch shows, or the patch has no clear edge.",
+        title: "Moonlight falls through the hole", conditions: `The house stands in moonlight, and its roof is a region 10 ft up with a hole in it. ${VIEW}`, you: compare("Take the roof away"),
+        expect: "One patch of the floor inside the house is lit, about 3 squares wide with a hard edge, and the rest is black.", pass: "One hard-edged patch is lit on a black floor.", fail: "The whole floor is lit, no patch shows, or the patch has no clear edge.",
         setup: [pan], press: flip("Take the roof away", [roof("roof", false)], "Put the roof back", [roof("roof", true)])
       },
       {
-        title: "A wall inside keeps its shadow", did: "Left the roof as it was. A short wall stands inside the house, in the left half of the patch.", you: "Look.",
-        look: "The patch, below that short wall.", pass: "A dark strip runs down from the wall to the patch's lower edge.", fail: "The patch is lit on both sides of the wall.",
+        title: "A wall inside keeps its shadow", conditions: "The roof is in place, and a short wall stands inside the house, in the left half of the lit patch.",
+        expect: "A dark strip runs down from the short wall to the patch's lower edge.", pass: "The strip shows.", fail: "The patch is lit on both sides of the wall.",
         setup: [pan]
       },
       {
-        title: "Tokens: lit in the patch, hidden in the dark", did: "Left the roof as it was. Token A stands in the patch, token B in the dark at the lower left, and token C above it on the left, on top of the roof, 10 ft up.", you: compare("Take the roof away"),
-        look: "The three tokens.", pass: "A and C show, and B does not. With the roof away, B shows too.", fail: "B shows under the roof, or A or C is missing.",
+        title: "Tokens: lit in the patch, hidden in the dark", conditions: "The roof is in place. Token A stands in the patch, token B in the dark at the lower left, and token C above it on the left, on top of the roof, 10 ft up.", you: compare("Take the roof away"),
+        expect: "Tokens A and C show, and token B is hidden.", pass: "A and C show, and B does not. With the roof away, B shows too.", fail: "B shows under the roof, or A or C is missing.",
         setup: [pan], press: flip("Take the roof away", [roof("roof", false)], "Put the roof back", [roof("roof", true)])
       },
       {
-        title: "A second roof adds its own shadow", did: "Left the roof as it was. A small canopy, 15 ft up, is hidden.", you: compare("Show the canopy"),
-        look: "The patch's right side.", pass: "The canopy darkens part of it, and the rest of the patch stays lit.", fail: "Nothing changes, or the whole patch goes dark.",
+        title: "A second roof adds its own shadow", conditions: "The roof is in place, and a small canopy, 15 ft up, is hidden.", you: compare("Show the canopy"),
+        expect: "Once the canopy is there, part of the patch's right side is dark.", pass: "Part of it goes dark, and the rest of the patch stays lit.", fail: "Nothing changes, or the whole patch goes dark.",
         setup: [pan], press: flip("Show the canopy", [roof("canopy", true)], "Hide the canopy", [roof("canopy", false)])
       },
       {
-        title: "The patch moves with the light", did: "Left the roof as it was.", you: "Press Turn the moon by 30°.",
-        look: "The patch of moonlight.", pass: "It moves to one side in one piece, and nothing stays lit where it was.", fail: "It stays where it was, or leaves a lit piece behind.",
+        title: "The patch moves with the light", conditions: "The roof is in place, and the moonlight falls straight down the map.", you: "Press Turn the moon by 30°.",
+        expect: "After the turn, the patch of moonlight lies to one side in one piece, and nothing stays lit where it was.", pass: "The whole patch moves.", fail: "It stays where it was, or leaves a lit piece behind.",
         setup: [pan], press: flip("Turn the moon by 30°", [light(30)], "Turn the moon back", [light(0)])
       },
       {
-        title: "It works with walls of full height", did: "Gave the house's outer walls full height, so without a hole no light could enter.", you: compare("Take the roof away"),
-        look: "The patch of moonlight.", pass: "It looks as it did with 10 ft walls. With the roof away the whole floor is black, because such walls have no end.", fail: "There is no patch while the roof is there.",
+        title: "It works with walls of full height", conditions: "The house's outer walls have full height, so light enters only through the hole in the roof.", you: compare("Take the roof away"),
+        expect: "The patch of moonlight looks as it did with 10 ft walls: about 3 squares wide with a hard edge.", pass: "The patch shows. With the roof away the whole floor is black, because such walls have no end.", fail: "There is no patch while the roof is there.",
         setup: [...sides(TALL), pan], press: flip("Take the roof away", [roof("roof", false)], "Put the roof back", [roof("roof", true)])
       }
     ]

@@ -112,9 +112,9 @@
         "steps": [
           {
             "title": "Without Bounce, room 1's shade is black",
-            "did": "Opened a scene with three rooms in a row and switched its Bounce off. Daylight enters room 1 through a window. You look through the Player POV token, which stands in room 1 and has no darkvision.",
+            "conditions": "Daylight enters room 1 through a window, and Bounce is off for this scene. You look through the Player POV token, which stands in room 1 and has no darkvision.",
             "you": "Look, then press Turn Bounce on to compare.",
-            "look": "The left part of room 1, beside the window's patch of light.",
+            "expect": "The left part of room 1, beside the window's patch of light, is black.",
             "pass": "It is black.",
             "fail": "It is lit.",
             "setup": [
@@ -179,10 +179,10 @@
           },
           {
             "title": "Bounce lifts room 1's shade",
-            "did": "Switched Bounce on.",
+            "conditions": "Daylight enters room 1 through a window, and Bounce is on.",
             "you": "Look, then press Turn Bounce off to compare.",
-            "look": "The left part of room 1 again.",
-            "pass": "It is lit faintly and evenly.",
+            "expect": "The left part of room 1, beside the window's patch of light, is lit faintly and evenly.",
+            "pass": "It is lit, with no blotches.",
             "fail": "It is black, or lit in blotches.",
             "setup": [
               {
@@ -233,10 +233,10 @@
           },
           {
             "title": "Light passes an open door",
-            "did": "Left the door from room 1 to room 2 open.",
+            "conditions": "The door from room 1 to room 2 is open, the door from room 2 to room 3 is shut, and Bounce is on.",
             "you": "Wait until the doors stand still, then press the button.",
-            "look": "The line under the button.",
-            "pass": "It reads 0.02 or more: the faint glow in room 2 beside its door.",
+            "expect": "Room 2's glow reads 0.02 or more: the floor beside its open door is faintly lit.",
+            "pass": "It reads 0.02 or more.",
             "fail": "It reads less than 0.02.",
             "setup": [
               {
@@ -255,9 +255,9 @@
           },
           {
             "title": "A shut door stops it",
-            "did": "Shut the door from room 1 to room 2.",
+            "conditions": "The doors on both sides of room 2 are shut, and Bounce is on.",
             "you": "Wait until the doors stand still, then press the button.",
-            "look": "The line under the button.",
+            "expect": "Room 2's glow reads 0.",
             "pass": "It reads 0.",
             "fail": "It reads more than 0.",
             "setup": [
@@ -285,10 +285,10 @@
           },
           {
             "title": "Light passes one doorway only",
-            "did": "Opened both doors.",
+            "conditions": "Both doors are open, and Bounce is on.",
             "you": "Wait until the doors stand still, then press the button.",
-            "look": "The line under the button.",
-            "pass": "It reads 0: Bounce carries light through one doorway and no further.",
+            "expect": "Room 3's glow reads 0: Bounce carries light through one doorway and no further.",
+            "pass": "It reads 0.",
             "fail": "It reads more than 0.",
             "setup": [
               {
@@ -315,9 +315,9 @@
           },
           {
             "title": "A token in bounced light is seen",
-            "did": "Left the Player POV token in room 1, with Bounce on.",
+            "conditions": "The Player POV token stands in room 1, and Bounce is on.",
             "you": "Look, then press Turn Bounce off to compare.",
-            "look": "The left part of room 1, where the token A stands in shade.",
+            "expect": "Token A shows in the shade in the left part of room 1.",
             "pass": "Token A shows.",
             "fail": "Token A is missing.",
             "setup": [

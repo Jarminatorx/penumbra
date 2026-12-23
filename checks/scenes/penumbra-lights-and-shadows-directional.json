@@ -77,9 +77,9 @@
         "steps": [
           {
             "title": "Parallel shadows with Directional on",
-            "did": "Opened a scene with one directional light and two pillars. You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see.",
-            "look": "The grey shadows of the two pillars.",
-            "pass": "Both run down and to the left, parallel, and neither gets wider with distance.",
+            "conditions": "One directional light shines on two pillars, and the Directional feature is on. You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see.",
+            "expect": "The grey shadows of the two pillars run down and to the left, parallel to each other.",
+            "pass": "They are parallel, and neither gets wider with distance.",
             "fail": "They point different ways, or fan out like a lamp's shadows.",
             "setup": [
               {
@@ -110,9 +110,9 @@
           },
           {
             "title": "A lamp's shadow with Directional off",
-            "did": "Switched the Directional feature off for the world and reloaded the page.",
-            "look": "The shadow of the lower pillar.",
-            "pass": "It points away from “Light”, down and to the right, and gets wider with distance.",
+            "conditions": "The Directional feature is off for the world, so the light at “Light” is a lamp.",
+            "expect": "The lower pillar's shadow points away from “Light”, down and to the right, and gets wider with distance.",
+            "pass": "It points away from “Light” and widens.",
             "fail": "It still runs down and to the left.",
             "setup": [
               {

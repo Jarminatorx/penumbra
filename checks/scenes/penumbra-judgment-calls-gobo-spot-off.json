@@ -557,10 +557,10 @@
         "steps": [
           {
             "title": "With Spotlights on: the pattern in the beam",
-            "did": "Opened a scene with one spotlight that throws a stained-glass pattern. You look through the Player POV token, which has no darkvision.",
+            "conditions": "The Spot feature is on, and the spotlight throws a stained-glass pattern. You look through the Player POV token, which has no darkvision.",
             "you": "Look, then press Remove the gobo to compare.",
-            "look": "The pool of light near “Target”.",
-            "pass": "The stained-glass pattern shows in the pool, and the floor to the left of “Light” is black.",
+            "expect": "The stained-glass pattern shows in the pool of light near “Target”.",
+            "pass": "The pattern shows there, and the floor to the left of “Light” is black.",
             "fail": "There is no pattern, or light falls to the left of “Light”.",
             "setup": [
               {
@@ -643,10 +643,10 @@
           },
           {
             "title": "Note 1. With Spotlights off: the pattern all round",
-            "did": "Switched the Spot feature off for the world and reloaded. Foundry now draws the spotlight as a round lamp.",
+            "conditions": "The Spot feature is off for the world, so Foundry draws the spotlight as a round lamp.",
             "you": "Look, then press Remove the gobo to compare.",
-            "look": "The round pool of light centred on “Light”.",
-            "pass": "The stained-glass pattern shows all round the lamp, as a lamp's gobo does. Pass if this is how it should behave. Fail, with a note, if it should be otherwise.",
+            "expect": "The stained-glass pattern shows all round “Light”, as a lamp's gobo does.",
+            "pass": "The pattern shows all round. Pass if this is how it should behave. Fail, with a note, if it should be otherwise.",
             "fail": "The pool has no pattern (what Penumbra did before), or you would have it shown some other way.",
             "setup": [
               {
@@ -729,10 +729,10 @@
           },
           {
             "title": "Note 2. With Spotlights off: the sheet is a lamp's",
-            "did": "Left the Spot feature off.",
+            "conditions": "The Spot feature is off for the world.",
             "you": "On the Lighting controls, double-click the light at “Light”. Look at the sheet's sections, then pick the Gobo tab and open its preview window from the card.",
-            "look": "The sheet, the Gobo tab's rows and the preview window's rows.",
-            "pass": "All three show a lamp's controls: no Spotlight section, and Projection and Copies on both sets of Gobo rows. Pass if this is how it should behave. Fail, with a note, if it should be otherwise.",
+            "expect": "The sheet, the Gobo tab and the preview window all show a lamp's controls.",
+            "pass": "There is no Spotlight section, and both sets of Gobo rows have Projection and Copies. Pass if this is how it should behave. Fail, with a note, if it should be otherwise.",
             "fail": "The preview window shows a spotlight's rows beside a lamp's sheet, or you would have the sheet stay a spotlight's.",
             "setup": [
               {

@@ -20,8 +20,8 @@ test('the Stress test runs its timed tests from the panel and shows the figures'
   await gmPage.waitForFunction(() => !canvas.loading && (canvas.ready || !game.scenes.viewed));
   await buildScene(gmPage, MACRO);
   const panel = gmPage.locator('#guided-test');
-  await panel.locator('.gt-go').click();
-  await expect(panel.locator('.gt-picked')).toHaveText('1a · Every timed test');
+  await expect(panel.locator('.gt-where')).toHaveText('1a. 3000 walls');
+  await expect(panel.locator('.gt-heading h2')).toHaveText('Every timed test');
   await expect(panel.locator('.gt-busy')).toHaveCount(0);
   const start = await gmPage.evaluate(() => canvas.scene.tokens.getName('Player POV').toObject());
   await panel.locator('.gt-run').click();

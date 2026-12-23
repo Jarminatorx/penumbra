@@ -12,7 +12,7 @@ Penumbra ships six guided tests as the Penumbra Test Scenes compendium, with a p
 
 1. In a copy of the repo, run `npm install`, then `npm run checks`, with Foundry closed. That compiles `packs/check-scenes`, which git ignores. A release comes with it; `tools/release.mjs` compiles its own.
 2. Start Foundry.
-3. In Penumbra's settings, press **Open test scenes** and choose a test. The performance panel's **Tests** list opens them too. A test that is not in the world yet is imported, and the checks panel opens with its first scene. To get a newer copy of a test, delete its scene folder first.
+3. In Penumbra's settings, press **Open test library** and choose a test. The performance panel's **Tests** list opens them too. A test that is not in the world yet is imported, and the checks panel opens on its first check. To get a newer copy of a test, delete its scene folder first.
 
 ## Speed test
 

@@ -77,9 +77,9 @@
         "steps": [
           {
             "title": "Panning keeps up its pace",
-            "did": "Opened a hall of forty lamps.",
+            "conditions": "Forty lamps light the hall, and the view stands still.",
             "you": "Press Pan the view and leave the mouse alone for two and a half seconds while the view pans itself.",
-            "look": "The line under the button.",
+            "expect": "The pan runs at 55 frames a second or more.",
             "pass": "It reads 55 frames a second or more.",
             "fail": "It reads fewer than 55.",
             "setup": [
@@ -117,9 +117,9 @@
           },
           {
             "title": "Panning redraws no shadow",
-            "did": "Left the hall as it was.",
+            "conditions": "Forty lamps light the hall, and the view stands still.",
             "you": "Press Pan and count and leave the mouse alone for two and a half seconds while the view pans itself.",
-            "look": "The line under the button.",
+            "expect": "The count reads “0 shadow masks redrawn” after the pan.",
             "pass": "It reads “0 shadow masks redrawn”.",
             "fail": "It reads any other number.",
             "setup": [

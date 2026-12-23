@@ -112,10 +112,10 @@
         "steps": [
           {
             "title": "Fog keeps what was seen",
-            "did": "Put the Player POV token in room 1, selected it, and opened both doors.",
+            "conditions": "The Player POV token is in room 1 and selected, and both doors are open.",
             "you": "Press the button: it moves the Player POV token through room 2 into room 3.",
-            "look": "Room 1, behind the Player POV token.",
-            "pass": "It stays on the map as a dim grey picture, with no black lines across it.",
+            "expect": "Room 1 stays on the map as a dim grey picture after the Player POV token leaves it.",
+            "pass": "The picture stays, with no black lines across it.",
             "fail": "Room 1 goes black, or black lines cross it.",
             "setup": [
               {

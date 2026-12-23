@@ -91,10 +91,10 @@
         "steps": [
           {
             "title": "Mist stays out of the shadow",
-            "did": "Opened a scene with one directional light, blue mist and one pillar. You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see.",
+            "conditions": "One directional light with blue mist shines on one pillar. You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see.",
             "you": "Look, then press Turn the mist off to compare.",
-            "look": "The middle of the pillar's grey shadow, running down and to the left.",
-            "pass": "The middle of the shadow has no blue haze, while haze drifts over the ground on both sides of it.",
+            "expect": "The middle of the pillar's grey shadow, running down and to the left, has no blue haze.",
+            "pass": "The middle is clear, while haze drifts over the ground on both sides of the shadow.",
             "fail": "Blue haze drifts through the middle of the shadow, or there is no haze anywhere.",
             "setup": [
               {

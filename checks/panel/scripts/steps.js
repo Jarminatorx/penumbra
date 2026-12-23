@@ -24,6 +24,9 @@ export function testsAt(worldScenes, packs) {
   });
 }
 
+/** What is true before a check begins. A test from before 0.11.0 says what the panel did instead. */
+export const conditionsOf = step => step.conditions ?? step.did;
+
 /** A test's name without its module's in front: "Penumbra – Bounce" is "Bounce" in Penumbra's group. */
 export const shortName = ({ test, module }) => (module && test.startsWith(`${module} – `) ? test.slice(module.length + 3) : test);
 
@@ -34,27 +37,40 @@ export const entriesOf = scenes => scenes.flatMap((scene, s) => checksOf(scene).
 
 export const answerOf = ({ scene, index }) => checksOf(scene).results?.[index] ?? null;
 
+/** A failure's note. One written before the answer changed stays on the scene, and comes back if the check fails again. */
+export const noteOf = entry => (answerOf(entry) === "fail" && checksOf(entry.scene).notes?.[entry.index]) || null;
+
 export function tally(entries) {
   const answers = entries.map(answerOf);
   return { total: answers.length, done: answers.filter(Boolean).length, failed: answers.filter(a => a === "fail").length };
 }
 
-/** Whether a check needs "Run test": one with buttons of its own names what each does. */
-export const needsRunTest = step => !step.press?.length && !step.run?.length;
+export const movesDoor = action => action.do === "update" && action.type === "Wall" && action.changes.ds !== undefined;
 
-const NEEDED = ["title", "did", "look", "pass", "fail"];
+/** Whether a check's setup shows something happen, so that running it again is worth a button: a door goes from one state to another. */
+export function plays(baseline, { setup = [], press, run }) {
+  if (press?.length || run?.length) return false;
+  const states = new Map();
+  return [...baseline, ...setup].filter(movesDoor).some(({ id, changes: { ds } }) => {
+    const moved = states.has(id) && states.get(id) !== ds;
+    states.set(id, ds);
+    return moved;
+  });
+}
+
+const NEEDED = ["title", "pass", "fail"];
 
 const sides = press => [press, ...(press.back ? [press.back] : [])];
 
 const lacksPress = step => (step.press ?? []).flatMap(sides).some(side => !side.label || !Array.isArray(side.actions));
 
-/** What stops a scene list from being a guided test: every check says where to look, what passes and what fails. */
+/** What stops a scene list from being a guided test: every check says what the person should see, what passes and what fails. */
 export function testProblems(scenes) {
   const keys = scenes.map(s => s.key);
   return [
     ...keys.filter((key, i) => !key || keys.indexOf(key) !== i).map(key => (key ? `two scenes share the key "${key}"` : "a scene has no key")),
     ...scenes.flatMap(({ key, steps }) => (steps?.length ? steps.flatMap((step, i) => {
-      const missing = [...NEEDED.filter(field => !step[field]), ...(lacksPress(step) ? ["a label and actions on every press button"] : [])];
+      const missing = [...NEEDED.filter(field => !step[field]), ...(step.expect || step.look ? [] : ["expect"]), ...(conditionsOf(step) ? [] : ["conditions"]), ...(lacksPress(step) ? ["a label and actions on every press button"] : [])];
       return missing.length ? [`"${key}" check ${i + 1} (${step.title ?? "no title"}) lacks ${missing.join(", ")}`] : [];
     }) : [`"${key}" has no checks`])),
   ];

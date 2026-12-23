@@ -104,10 +104,10 @@
         "steps": [
           {
             "title": "Shut door keeps the room black",
-            "did": "Opened a scene with a room in daylight. Its door is shut. You look through the Player POV token, which stands inside the room and has no darkvision.",
+            "conditions": "The room is in daylight and its door is shut. You look through the Player POV token, which stands inside the room and has no darkvision.",
             "you": "Look while the door is shut. Open the door lets the daylight in, and Shut the door stops it again.",
-            "look": "The floor inside the room.",
-            "pass": "With the door shut, it is black.",
+            "expect": "The floor inside the room is black while the door is shut.",
+            "pass": "The floor is black.",
             "fail": "Any light shows inside while the door is shut.",
             "setup": [
               {
@@ -148,10 +148,10 @@
           },
           {
             "title": "Open door lights the whole room",
-            "did": "Opened the door.",
+            "conditions": "The door is open, and Bounce is on.",
             "you": "Look, then press Shut the door to compare.",
-            "look": "The room's two top corners, on either side of the door.",
-            "pass": "Both corners are lit faintly, well above black, and token A shows in the left one.",
+            "expect": "The room's two top corners, on either side of the door, are faintly lit.",
+            "pass": "Both corners are well above black, and token A shows in the left one.",
             "fail": "Either corner is black, or token A is missing.",
             "setup": [
               {
@@ -200,11 +200,11 @@
           },
           {
             "title": "That light is Bounce's",
-            "did": "Switched Bounce off for this scene, with the door still open.",
+            "conditions": "The door is open, and Bounce is off for this scene.",
             "you": "Look, then press Turn Bounce on to compare.",
-            "look": "The same two corners.",
-            "pass": "Both are black and token A is gone: only the patch of daylight inside the doorway stays.",
-            "fail": "Either corner is still lit, or token A still shows.",
+            "expect": "The room's two top corners are black, and the only light is the patch of daylight inside the doorway.",
+            "pass": "Both corners are black and token A is hidden.",
+            "fail": "Either corner is lit, or token A shows.",
             "setup": [
               {
                 "do": "update",

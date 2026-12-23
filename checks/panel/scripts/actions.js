@@ -1,4 +1,4 @@
-import { FLAG, checksOf, splitKey, testOf } from "./steps.js";
+import { FLAG, checksOf, movesDoor, splitKey, testOf } from "./steps.js";
 
 const KEPT = () => `${FLAG}.${game.world.id}.kept`;
 
@@ -6,7 +6,7 @@ const KEPT = () => `${FLAG}.${game.world.id}.kept`;
 export const keptSettings = () => JSON.parse(localStorage.getItem(KEPT()));
 
 function keep(test, key, value) {
-  const kept = keptSettings() ?? { test, settings: {} };
+  const kept = { settings: {}, ...keptSettings(), test };
   if (key in kept.settings) return;
   kept.settings[key] = value;
   localStorage.setItem(KEPT(), JSON.stringify(kept));
@@ -21,13 +21,16 @@ async function setSetting(scene, { key, value }) {
   await game.settings.set(...splitKey(key), value);
 }
 
-/** Put back every setting the test changed. Answers whether any was changed. */
+/** Put back every setting the test changed. Answers whether any was changed. A module that is off has no settings to set: its values wait for it. */
 export async function putSettingsBack() {
   const kept = keptSettings();
   if (!kept) return false;
-  const changed = Object.entries(kept.settings).filter(([key, value]) => settingOf(key) !== value);
+  const entries = Object.entries(kept.settings);
+  const waiting = entries.filter(([key]) => !game.settings.settings.has(key));
+  const changed = entries.filter(([key, value]) => game.settings.settings.has(key) && settingOf(key) !== value);
   for (const [key, value] of changed) await game.settings.set(...splitKey(key), value);
-  localStorage.removeItem(KEPT());
+  if (waiting.length) localStorage.setItem(KEPT(), JSON.stringify({ ...kept, settings: Object.fromEntries(waiting) }));
+  else localStorage.removeItem(KEPT());
   return changed.length > 0;
 }
 
@@ -37,8 +40,8 @@ function marked(scene, type, id) {
   return doc;
 }
 
-// The panel stands at the top left, 580 px wide with its margin.
-const CLEAR = { left: 600, top: 80 };
+// The panel stands at the top left, 640 px wide with its margin.
+const CLEAR = { left: 660, top: 80 };
 
 const opened = new Map();
 
@@ -90,8 +93,6 @@ async function run(scene, action) {
   if (!perform) throw new Error(`unknown check action "${action.do}"`);
   await perform(scene, action);
 }
-
-const movesDoor = action => action.do === "update" && action.type === "Wall" && action.changes.ds !== undefined;
 
 const movedAgain = (action, later) => later.some(next => movesDoor(next) && next.id === action.id);
 

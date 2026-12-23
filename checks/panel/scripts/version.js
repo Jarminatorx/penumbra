@@ -1,2 +1,2 @@
 /** Which copy of the panel this is: several modules can ship one, and the newest runs. */
-export const VERSION = "0.10.0";
+export const VERSION = "0.11.1";

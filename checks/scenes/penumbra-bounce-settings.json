@@ -112,10 +112,10 @@
         "steps": [
           {
             "title": "Module settings preview live",
-            "did": "Opened Foundry's settings window.",
+            "conditions": "Foundry's settings window is open. The Player POV token stands in room 2, and the door from room 1 is open.",
             "you": "Choose Penumbra, find Bounce spread (default), and drag its slider from one end to the other. Then press the button.",
-            "look": "The glow in room 2 while you drag.",
-            "pass": "It reaches further and less far with the slider, and returns to how it began when the settings window closes.",
+            "expect": "The glow in room 2 reaches further and less far as you drag, and returns to how it began when the settings window closes.",
+            "pass": "The glow follows the slider, then returns.",
             "fail": "It changes only on saving, or not at all.",
             "setup": [
               {
@@ -167,10 +167,10 @@
           },
           {
             "title": "Scene configuration previews live",
-            "did": "Opened this scene's configuration.",
+            "conditions": "This scene's configuration window is open. The Player POV token stands in room 1.",
             "you": "Open Environment, scroll to Penumbra's Bounce at the bottom, and drag the Strength slider from one end to the other. Then press the button.",
-            "look": "The left part of room 1 while you drag.",
-            "pass": "It gets lighter and darker with the slider, and returns to how it began when the scene configuration window closes.",
+            "expect": "The left part of room 1 gets lighter and darker as you drag, and returns to how it began when the window closes.",
+            "pass": "The light follows the slider, then returns.",
             "fail": "It changes only on saving, or not at all.",
             "setup": [
               {

@@ -84,23 +84,23 @@
     baseline: [update("AmbientLight", "lamp", { "flags.penumbra.shadows.mode": "default", "flags.penumbra.volumes.enabled": true }), see(10.5, 8.5)],
     steps: [
       {
-        title: "The shadow has a soft edge", did: `Opened a scene with one lamp and one pillar. The mist is off. ${VIEW}`, you: compare("Turn the lamp's soft shadows off"),
-        look: "The pillar's soft shadow, running down and to the right. The hard wedge running up and to the left is what the Player POV token cannot see.",
-        pass: "The shadow's two sides are blurred, and the blur gets wider further from the pillar.",
+        title: "The shadow has a soft edge", conditions: `One lamp lights one pillar. Its soft shadows are on and its mist is off. ${VIEW}`, you: compare("Turn the lamp's soft shadows off"),
+        expect: "The pillar's shadow, running down and to the right, has two blurred sides, and the blur gets wider further from the pillar.",
+        pass: "Both sides are blurred, and the blur widens with distance.",
         fail: "Either side is an evenly soft line (the 8-pixel Foundry blur), or the blur is as wide at the pillar as at the far end.",
         setup: [...features(), mistOf("lamp", false), pan(6.8, 5.8, 1.1)], press: SOFT_OFF
       },
       {
-        title: "Mist fades out across the soft edge", did: "Switched the lamp's mist on: a drifting pale-blue haze.", you: compare("Turn the mist off"),
-        look: "The same shadow, from its blurred side to its dark middle.",
-        pass: "The blue haze thins out across the blurred side, and the dark middle has none.",
+        title: "Mist fades out across the soft edge", conditions: "The lamp's soft shadows are on, and so is its mist: a drifting pale-blue haze.", you: compare("Turn the mist off"),
+        expect: "The blue haze thins out across the blurred side of the pillar's shadow, and the shadow's dark middle has none.",
+        pass: "The haze thins out gradually, and the dark middle is clear.",
         fail: "Blue haze drifts in the dark middle, or it stops at a sharp line inside the blur.",
         setup: [...features(), pan(6.8, 5.8, 1.1)], press: mistOff("lamp")
       },
       {
-        title: "Mist stops at the shadow's edge", did: "Switched soft shadows off for this lamp.", you: compare("Turn the lamp's soft shadows on"),
-        look: "The two sides of the shadow. Each now shows a soft line (the 8-pixel Foundry blur).",
-        pass: "The soft line is equally narrow all along each side, and the blue haze fades out with the light.",
+        title: "Mist stops at the shadow's edge", conditions: "The lamp's mist is on. Its soft shadows are off, so the pillar's shadow has the 8-pixel Foundry blur.", you: compare("Turn the lamp's soft shadows on"),
+        expect: "Each side of the pillar's shadow is a soft line of even width, and the blue haze fades out with the light.",
+        pass: "Both lines are narrow all along, and the haze fades out with the light.",
         fail: "A thin blue line runs along the dark side of the soft line, haze carries on past it, or a clear strip lies beside it.",
         setup: [...features(), lampShadows("off"), pan(6.8, 5.8, 1.1)], press: SOFT_ON
       }
@@ -116,9 +116,9 @@
     },
     baseline: [mistOf("sun", true), see(11, 8)],
     steps: [{
-      title: "Mist stays out of the shadow", did: `Opened a scene with one directional light, blue mist and one pillar. ${VIEW}`, you: compare("Turn the mist off"),
-      look: "The middle of the pillar's grey shadow, running down and to the left.",
-      pass: "The middle of the shadow has no blue haze, while haze drifts over the ground on both sides of it.",
+      title: "Mist stays out of the shadow", conditions: `One directional light with blue mist shines on one pillar. ${VIEW}`, you: compare("Turn the mist off"),
+      expect: "The middle of the pillar's grey shadow, running down and to the left, has no blue haze.",
+      pass: "The middle is clear, while haze drifts over the ground on both sides of the shadow.",
       fail: "Blue haze drifts through the middle of the shadow, or there is no haze anywhere.",
       setup: [...features(), pan(6.5, 5.3, 1.1)], press: mistOff("sun")
     }]
@@ -143,23 +143,23 @@
     baseline: [door(CLOSED), see(9, 8)],
     steps: [
       {
-        title: "Shut door", did: "Opened a room cut in two by a wall with a door. A lamp, a blue spotlight and a torch bearer stand north of the wall. The door is shut. You look through the Player POV token, south of the wall, which has no darkvision.", you: "Look while the door is shut. Open the door lets the light in, and Shut the door stops it again.",
-        look: "The floor south of the wall.",
-        pass: "With the door shut, the whole south half is black.",
+        title: "Shut door", conditions: "A lamp, a blue spotlight and a torch bearer stand north of the wall, and the door in it is shut. You look through the Player POV token, south of the wall, which has no darkvision.", you: "Look while the door is shut. Open the door lets the light in, and Shut the door stops it again.",
+        expect: "The floor south of the wall is black while the door is shut.",
+        pass: "The whole south half is black.",
         fail: "Any light shows south of the shut door.",
         setup: [...features(), AT_DOOR], press: OPEN_DOOR
       },
       {
-        title: "Opening door", did: "Shut the door.", you: "Press Open the door and watch it for four seconds.",
-        look: "The floor on the far side of the moving panel, south of the wall.",
-        pass: "Light comes in only through the gap: the floor behind the panel stays dark, and its edge turns with the panel.",
+        title: "Opening door", conditions: "The door is shut, and all the lights are north of the wall.", you: "Press Open the door and watch it for four seconds.",
+        expect: "As the door opens, light reaches the floor south of the wall only through the gap.",
+        pass: "The floor behind the panel stays dark, and its edge turns with the panel.",
         fail: "Light shines through the panel, or the lit floor jumps when the door starts or stops.",
         setup: [...features(), AT_DOOR], press: OPEN_DOOR
       },
       {
-        title: "Closing door", did: "Opened the door.", you: "Wait until the door stands open, four seconds. Press Shut the door and watch it.",
-        look: "The floor south of the doorway in the last half second before the door is shut.",
-        pass: "The light narrows with the gap and is gone as the gap closes.",
+        title: "Closing door", conditions: "The door is open, and all the lights are north of the wall.", you: "Wait until the door stands open, four seconds. Press Shut the door and watch it.",
+        expect: "The light on the floor south of the doorway narrows with the gap and is gone as the gap closes.",
+        pass: "No glow stays in the last half second before the door is shut.",
         fail: "A faint glow stays on the floor while the door is all but shut, then goes out at once when it stops. This is issue #14, open when this check was written.",
         setup: [...features(), door(OPEN), AT_DOOR], press: SHUT_DOOR
       }
@@ -172,15 +172,15 @@
     baseline: [see(7, 9.5)],
     steps: [
       {
-        title: "Global light casts no shadow", did: `Opened a scene lit by Foundry's global light alone, with a wall and a pillar in it, both drawn in outline. The Player POV token stands in line with the wall. ${VIEW}`,
-        look: "The floor on both sides of the wall and round the pillar.",
-        pass: "The floor is equally bright everywhere that token sees, on both sides of the wall. The one black wedge, behind the pillar, is hard-edged: what the Player POV token cannot see.",
+        title: "Global light casts no shadow", conditions: `Foundry's global light is the only light, a wall and a pillar are drawn in outline, and the Player POV token stands in line with the wall. ${VIEW}`,
+        expect: "The floor is equally bright on both sides of the wall and round the pillar, everywhere the token sees.",
+        pass: "The floor is even, and the one black wedge, behind the pillar, is hard-edged: what the Player POV token cannot see.",
         fail: "One side is darker, or a soft or grey shadow leaves the wall or the pillar.",
         setup: [...features(), pan(5.5, 5)]
       },
       {
-        title: "Nothing failed under global light", did: "Left the scene as it was.", you: "Press the button.",
-        look: "The line under the button.",
+        title: "Nothing failed under global light", conditions: "Foundry's global light is the only light.", you: "Press the button.",
+        expect: "Penumbra's count reads “0 failures”.",
         pass: "It reads “0 failures”.",
         fail: "It lists one or more failures.",
         setup: [...features(), pan(5.5, 5)],
@@ -201,29 +201,29 @@
     baseline: [update("AmbientLight", "spot", { hidden: false, "flags.penumbra.volumes.enabled": false }), see(7, 8)],
     steps: [
       {
-        title: "A beam with Spot on", did: `Opened a scene with one pink spotlight, at the mark “Light”, aimed up and to the right at “Target”. ${VIEW}`,
-        look: "The floor to the left of “Light”.",
-        pass: "It is black: all the pink light falls on the side of “Target”.",
+        title: "A beam with Spot on", conditions: `One pink spotlight at “Light” aims up and to the right at “Target”, and the Spot feature is on. ${VIEW}`,
+        expect: "The floor to the left of “Light” is black.",
+        pass: "All the pink light falls on the side of “Target”.",
         fail: "Pink light falls to the left of “Light” too.",
         setup: [...features(), AT_SPOT]
       },
       {
-        title: "A round lamp with Spot off", did: "Switched the Spot feature off for the world and reloaded the page.",
-        look: "The floor to the left of “Light”.",
-        pass: "It is lit pink: the light is now a round pool with “Light” at its centre.",
+        title: "A round lamp with Spot off", conditions: "The Spot feature is off for the world, so Foundry draws the spotlight as a round lamp.",
+        expect: "The floor to the left of “Light” is lit pink.",
+        pass: "It is pink: the light is a round pool with “Light” at its centre.",
         fail: "It is still black, or the pool is not centred on “Light”.",
         setup: [...features("spot"), AT_SPOT]
       },
       {
-        title: "Its mist is round too", did: "Switched the light's blue mist on, with Spot still off.", you: compare("Turn the mist off"),
-        look: "The air to the left of “Light”.",
-        pass: "Blue haze drifts there as it does on the right.",
+        title: "Its mist is round too", conditions: "The Spot feature is off for the world, and the light's blue mist is on.", you: compare("Turn the mist off"),
+        expect: "Blue haze drifts to the left of “Light” as it does to the right.",
+        pass: "The haze lies on both sides of “Light”.",
         fail: "The haze lies only on the side of “Target”, in the shape of the old beam.",
         setup: [...features("spot"), mistOf("spot", true), AT_SPOT], press: mistOff("spot")
       },
       {
-        title: "Its target gives no light", did: "Switched the spotlight itself off, with Spot still off. Its target stays on the map.", you: compare("Turn the spotlight on"),
-        look: "The floor round the mark “Target”.",
+        title: "Its target gives no light", conditions: "The Spot feature is off for the world, and the spotlight itself is off. Its target stays on the map.", you: compare("Turn the spotlight on"),
+        expect: "The floor round “Target” is black.",
         pass: "It is black.",
         fail: "A dim pool of light lies round “Target”.",
         setup: [...features("spot"), update("AmbientLight", "spot", { hidden: true }), AT_SPOT],
@@ -244,16 +244,16 @@
     baseline: [see(5, 9)],
     steps: [
       {
-        title: "Parallel shadows with Directional on", did: `Opened a scene with one directional light and two pillars. ${VIEW}`,
-        look: "The grey shadows of the two pillars.",
-        pass: "Both run down and to the left, parallel, and neither gets wider with distance.",
+        title: "Parallel shadows with Directional on", conditions: `One directional light shines on two pillars, and the Directional feature is on. ${VIEW}`,
+        expect: "The grey shadows of the two pillars run down and to the left, parallel to each other.",
+        pass: "They are parallel, and neither gets wider with distance.",
         fail: "They point different ways, or fan out like a lamp's shadows.",
         setup: [...features(), AT_SUN]
       },
       {
-        title: "A lamp's shadow with Directional off", did: "Switched the Directional feature off for the world and reloaded the page.",
-        look: "The shadow of the lower pillar.",
-        pass: "It points away from “Light”, down and to the right, and gets wider with distance.",
+        title: "A lamp's shadow with Directional off", conditions: "The Directional feature is off for the world, so the light at “Light” is a lamp.",
+        expect: "The lower pillar's shadow points away from “Light”, down and to the right, and gets wider with distance.",
+        pass: "It points away from “Light” and widens.",
         fail: "It still runs down and to the left.",
         setup: [...features("directional"), AT_SUN]
       }
@@ -286,16 +286,16 @@ canvas.pan(home);
     baseline: [see(12, 4.5)],
     steps: [
       {
-        title: "Panning keeps up its pace", did: "Opened a hall of forty lamps.", you: "Press Pan the view and leave the mouse alone for two and a half seconds while the view pans itself.",
-        look: "The line under the button.",
+        title: "Panning keeps up its pace", conditions: "Forty lamps light the hall, and the view stands still.", you: "Press Pan the view and leave the mouse alone for two and a half seconds while the view pans itself.",
+        expect: "The pan runs at 55 frames a second or more.",
         pass: "It reads 55 frames a second or more.",
         fail: "It reads fewer than 55.",
         setup: [...features(), pan(10, 5, 0.7)],
         run: [{ label: "Pan the view", js: `${panHall}return \`\${Math.round(times.length / ${PAN_SECONDS})} frames a second\`;` }]
       },
       {
-        title: "Panning redraws no shadow", did: "Left the hall as it was.", you: "Press Pan and count and leave the mouse alone for two and a half seconds while the view pans itself.",
-        look: "The line under the button.",
+        title: "Panning redraws no shadow", conditions: "Forty lamps light the hall, and the view stands still.", you: "Press Pan and count and leave the mouse alone for two and a half seconds while the view pans itself.",
+        expect: "The count reads “0 shadow masks redrawn” after the pan.",
         pass: "It reads “0 shadow masks redrawn”.",
         fail: "It reads any other number.",
         setup: [...features(), pan(10, 5, 0.7)],

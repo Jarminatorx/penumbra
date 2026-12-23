@@ -1,4 +1,4 @@
-import { FLAG, answerOf, checksOf, entriesOf, splitKey, testOf, testScenes } from "./steps.js";
+import { FLAG, answerOf, checksOf, conditionsOf, entriesOf, noteOf, splitKey, testOf, testScenes } from "./steps.js";
 
 function moduleVersion(id) {
   const mod = game.modules.get(id);
@@ -38,10 +38,11 @@ export function checkState({ modules = [], settings = [], calls = [] } = {}) {
 
 function checkRow(entry) {
   const { scene, index, step, label } = entry;
-  const { notes, outputs } = checksOf(scene);
+  const { outputs } = checksOf(scene);
+  const note = noteOf(entry);
   return {
-    label, scene: scene.name, title: step.title, result: answerOf(entry) ?? "unchecked",
-    ...(notes?.[index] ? { note: notes[index] } : {}),
+    label, scene: scene.name, title: step.title, conditions: conditionsOf(step), result: answerOf(entry) ?? "unchecked",
+    ...(note ? { note } : {}),
     ...(outputs?.[index] ? { outputs: outputs[index] } : {}),
   };
 }

@@ -104,10 +104,10 @@
         "steps": [
           {
             "title": "A low wall's shade is lifted",
-            "did": "Opened a scene with one wall on open ground in daylight. You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see.",
+            "conditions": "One wall, 10 ft tall, stands on open ground in daylight, and Bounce is on. You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see.",
             "you": "Look, then press Turn Bounce off to compare.",
-            "look": "The strip of shade below the wall.",
-            "pass": "It is darker than the ground round it, and lighter than black.",
+            "expect": "The strip of shade below the wall is darker than the ground round it and lighter than black.",
+            "pass": "The strip shows, and it is lighter than black.",
             "fail": "The strip is black, or there is no strip.",
             "setup": [
               {
@@ -158,10 +158,10 @@
           },
           {
             "title": "The lift turns with the light",
-            "did": "Left the daylight as it was.",
+            "conditions": "The wall's shade falls straight down from it, and Bounce is on.",
             "you": "Press Turn the daylight by 45°.",
-            "look": "The strip of shade once it slants to one side.",
-            "pass": "The whole slanted strip is as light as before.",
+            "expect": "After the turn, the strip of shade slants to one side and is lighter than black along its whole length.",
+            "pass": "The whole slanted strip is as light as it was before the turn.",
             "fail": "Part of the strip is black, or a lifted patch stays where the old shade was.",
             "setup": [
               {
