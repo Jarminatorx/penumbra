@@ -5,11 +5,11 @@ import { viewScene } from "./build.js";
 import { tests, viewTest } from "./browse.js";
 import { offer, running, panelHeld } from "./copies.js";
 import { VERSION } from "./version.js";
+import { L } from "./strings.js";
+import { useOwnStylesheet } from "./look.js";
 import { checkState, report, reportText, reports } from "./report.js";
 
 export { report, reports };
-
-const L = key => game.i18n.localize(`GUIDED_TEST.${key}`);
 
 const el = (tag, props = {}, children = []) => {
   const node = Object.assign(document.createElement(tag), props);
@@ -252,7 +252,7 @@ const strip = (app, { scene }) => keyed(scene.id, el("div", { className: "gt-str
 function countsOf(entries) {
   const { total, done, failed } = tally(entries);
   return [["CountPass", done - failed], ["CountFail", failed], ["CountLeft", total - done]].filter(([, count]) => count)
-    .map(([key, count]) => game.i18n.format(`GUIDED_TEST.${key}`, { count })).join(", ");
+    .map(([key, count]) => L(key, { count })).join(", ");
 }
 
 const menuRow = (icon, label, current, onClick) => {
@@ -308,7 +308,7 @@ function steps(app, entry) {
 
 function testRow(app, entry) {
   const checks = entriesOf(entry.scenes);
-  const count = game.i18n.format(`GUIDED_TEST.${checks.length === 1 ? "OneCheck" : "Checks"}`, { count: checks.length });
+  const count = L(checks.length === 1 ? "OneCheck" : "Checks", { count: checks.length });
   const open = el("button", { type: "button", className: "gt-test" }, [
     el("span", { textContent: shortName(entry) }),
     el("span", { className: "gt-count", textContent: entry.inWorld ? count : `${count} · ${L("Imports")}` }),
@@ -419,7 +419,7 @@ function panelClass() {
     static DEFAULT_OPTIONS = {
       id: FLAG,
       classes: [FLAG],
-      window: { title: "GUIDED_TEST.Title", resizable: true },
+      window: { title: L("Title"), resizable: true },
       position: { width: 520, height: 740, top: 80, left: 120 },
     };
 
@@ -588,9 +588,9 @@ function panelClass() {
       const controls = super._getHeaderControls();
       if (!this.test) return controls;
       return [
-        { icon: "fa-solid fa-copy", label: "GUIDED_TEST.Copy", onClick: () => copyReport(this.test) },
-        { icon: "fa-solid fa-file-export", label: "GUIDED_TEST.Export", onClick: () => exportReport(this.test) },
-        { icon: "fa-solid fa-rotate-left", label: "GUIDED_TEST.Reset", onClick: () => this.reset() },
+        { icon: "fa-solid fa-copy", label: L("Copy"), onClick: () => copyReport(this.test) },
+        { icon: "fa-solid fa-file-export", label: L("Export"), onClick: () => exportReport(this.test) },
+        { icon: "fa-solid fa-rotate-left", label: L("Reset"), onClick: () => this.reset() },
         ...controls,
       ];
     }
@@ -729,6 +729,7 @@ async function openTest(entry) {
 }
 
 function start() {
+  useOwnStylesheet();
   Hooks.once("ready", () => {
     Hooks.on("canvasReady", sync);
     Hooks.on("updateScene", (scene, changes) => {
@@ -758,7 +759,7 @@ const menuClass = () => class extends foundry.applications.api.ApplicationV2 {
 export function install(module) {
   offer(VERSION, start);
   Hooks.once("init", () => game.settings.registerMenu(module, FLAG, {
-    name: "GUIDED_TEST.Browser", label: "GUIDED_TEST.OpenBrowser", hint: "GUIDED_TEST.BrowserHint", icon: "fa-solid fa-list-check",
+    name: L("Browser"), label: L("OpenBrowser"), hint: L("BrowserHint"), icon: "fa-solid fa-list-check",
     type: menuClass(), restricted: true,
   }));
 }

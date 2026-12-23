@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- **The checks panel keeps its own look and wording beside another module's copy.** With Slow Doors on at another version, the older panel's styles squeezed the check titles into a narrow column and changed some labels (foundry-test 0.12.1).
+
 ## 2.4.1
 - The Penumbra – Roofs test shows its whole house. The checks panel covered tokens B and C.
 - **The Roofs and Bounce tests switch on every feature they need.** In a world with Directional off, the Roofs test showed a black map. The panel puts your own settings back afterwards.

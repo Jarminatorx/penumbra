@@ -23,8 +23,7 @@
     "checks/index.js"
   ],
   "styles": [
-    "styles/penumbra.css",
-    "checks/panel/styles/guided-test.css"
+    "styles/penumbra.css"
   ],
   "packs": [
     {
@@ -43,11 +42,6 @@
       "lang": "en",
       "name": "English",
       "path": "lang/en.json"
-    },
-    {
-      "lang": "en",
-      "name": "English",
-      "path": "checks/panel/lang/en.json"
     }
   ],
   "relationships": {
