@@ -46,7 +46,8 @@
   const sides = top => SIDES.map(id => update("Wall", id, heights(top)));
   // Full-height walls keep the light outside from bouncing in.
   const bounce = on => ({ do: "scene", changes: { "flags.penumbra.bounce": Object.fromEntries(["directional", "point", "spot"].map(type => [type, on ? "on" : "off"])) } });
-  const pan = { do: "pan", x: sq(5.2), y: sq(6), scale: 0.85 };
+  // The house stands clear of the checks panel, which would cover tokens B and C.
+  const pan = { do: "pan", x: sq(3.75), y: sq(6), scale: 0.85 };
   const flip = (label, actions, backLabel, backActions) => [{ label, actions, back: { label: backLabel, actions: backActions } }];
   const compare = label => `Look, then press ${label} to compare.`;
   const VIEW = "You look through the Player POV token, which stands inside and has no darkvision.";
@@ -76,8 +77,8 @@
       await pair.find(l => l.flags.penumbra.spot.role === "source").update({ hidden: true, "flags.guided-test.id": "spot" });
     },
     baseline: [
-      { do: "setting", key: "penumbra.softShadows.enabled", value: true, reload: true },
-      { do: "setting", key: "penumbra.spot.enabled", value: true, reload: true },
+      ...["softShadows", "directional", "spot", "bounce"].map(key => ({ do: "setting", key: `penumbra.${key}.enabled`, value: true, reload: true })),
+      { do: "setting", key: "penumbra.bounce.strength", value: 0.5 }, { do: "setting", key: "penumbra.bounce.spread", value: 0.5 },
       ...sides(ROOF), light(0), ...only("sun"), lamp(LAMP_UP), roof("roof", true), roof("canopy", false), roof("solidRoof", false), roof("lid", false), bounce(false), { do: "viewer", id: "viewer", x: sq(9.5), y: sq(7.5) }
     ],
     steps: [

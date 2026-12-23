@@ -8,10 +8,14 @@ const FOLDERS = ['Penumbra – Bounce', 'Penumbra – Lights and shadows', 'Penu
 
 test.use({ launchOptions: { args: process.platform === 'darwin' ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : [] } });
 
-let errors;
+let errors, before;
 
-test.beforeEach(({ gmPage }) => {
+const sceneFolders = (page) => page.evaluate(() => game.folders.filter((f) => f.type === 'Scene').map((f) => f.name));
+
+test.beforeEach(async ({ gmPage }) => {
   errors = [];
+  // A person may have opened another module's test in this world, which leaves its folder.
+  before = (await sceneFolders(gmPage)).filter((name) => !FOLDERS.includes(name));
   gmPage.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   gmPage.on('pageerror', (e) => errors.push(String(e)));
 });
@@ -21,8 +25,8 @@ test.afterEach(async ({ gmPage }) => {
     const folders = game.folders.filter((f) => names.includes(f.name));
     await Scene.deleteDocuments(game.scenes.filter((s) => folders.includes(s.folder)).map((s) => s.id));
     await Folder.deleteDocuments(folders.map((f) => f.id));
-    return game.folders.filter((f) => f.type === 'Scene').map((f) => f.name);
-  }, FOLDERS).then((left) => expect(left).toEqual([]));
+  }, FOLDERS);
+  expect(await sceneFolders(gmPage)).toEqual(before);
   // The checks panel closes over a few frames once its scenes are gone; the next test must not meet it mid-close.
   await expect(gmPage.locator('#guided-test')).toHaveCount(0);
 });

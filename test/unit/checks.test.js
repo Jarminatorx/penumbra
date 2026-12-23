@@ -33,6 +33,20 @@ describe('checks/, the guided tests Penumbra ships', () => {
     expect(lines.map((line) => line.trim().split(/\s{2,}/))).toEqual([['✓ Passed', 'Fast'], ['✗ FAILED', 'Still'], [''], ['Now', 'Before'], ['A frame', '8.3 ms', '9 ms'], ['Lights rebuilt', '0', '–']]);
   });
 
+  it('switches on every feature its lights use, so a world with one switched off shows the same thing', () => {
+    const missing = readdirSync(SCENES).map((f) => JSON.parse(readFileSync(SCENES + f, 'utf8'))).filter((s) => s.flags?.['guided-test']?.checks).flatMap((scene) => {
+      const { baseline, steps, test } = scene.flags['guided-test'].checks;
+      const has = (key) => scene.lights.some((l) => l.flags.penumbra?.[key]);
+      const actions = JSON.stringify([baseline, steps]);
+      const needs = [...(scene.lights.length ? ['softShadows'] : []), ...(has('directional') ? ['directional'] : []), ...(has('spot') ? ['spot'] : []), ...(test === 'Penumbra – Bounce' || actions.includes('"bounce":{"directional":"on"') ? ['bounce'] : [])];
+      return steps.flatMap(({ title, setup }) => {
+        const set = [...baseline, ...setup].filter((a) => a.do === 'setting').map((a) => a.key);
+        return needs.filter((key) => !set.includes(`penumbra.${key}.enabled`)).map((key) => `${scene.name}, ${title}: ${key}`);
+      });
+    });
+    expect(missing).toEqual([]);
+  });
+
   it('says for every check what to expect, what passes and what fails', () => {
     const checks = readdirSync(SCENES).map((f) => JSON.parse(readFileSync(SCENES + f, 'utf8')).flags?.['guided-test']?.checks).filter(Boolean);
     const tests = Map.groupBy(checks, (c) => c.test);

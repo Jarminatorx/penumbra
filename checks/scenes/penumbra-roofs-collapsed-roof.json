@@ -1152,9 +1152,31 @@
           },
           {
             "do": "setting",
+            "key": "penumbra.directional.enabled",
+            "value": true,
+            "reload": true
+          },
+          {
+            "do": "setting",
             "key": "penumbra.spot.enabled",
             "value": true,
             "reload": true
+          },
+          {
+            "do": "setting",
+            "key": "penumbra.bounce.enabled",
+            "value": true,
+            "reload": true
+          },
+          {
+            "do": "setting",
+            "key": "penumbra.bounce.strength",
+            "value": 0.5
+          },
+          {
+            "do": "setting",
+            "key": "penumbra.bounce.spread",
+            "value": 0.5
           },
           {
             "do": "update",
@@ -1321,7 +1343,7 @@
             "setup": [
               {
                 "do": "pan",
-                "x": 520,
+                "x": 375,
                 "y": 600,
                 "scale": 0.85
               }
@@ -1364,7 +1386,7 @@
             "setup": [
               {
                 "do": "pan",
-                "x": 520,
+                "x": 375,
                 "y": 600,
                 "scale": 0.85
               }
@@ -1380,7 +1402,7 @@
             "setup": [
               {
                 "do": "pan",
-                "x": 520,
+                "x": 375,
                 "y": 600,
                 "scale": 0.85
               }
@@ -1440,7 +1462,7 @@
               },
               {
                 "do": "pan",
-                "x": 520,
+                "x": 375,
                 "y": 600,
                 "scale": 0.85
               }
@@ -1500,7 +1522,7 @@
             "setup": [
               {
                 "do": "pan",
-                "x": 520,
+                "x": 375,
                 "y": 600,
                 "scale": 0.85
               }
@@ -1544,7 +1566,7 @@
             "setup": [
               {
                 "do": "pan",
-                "x": 520,
+                "x": 375,
                 "y": 600,
                 "scale": 0.85
               }
@@ -1616,7 +1638,7 @@
               },
               {
                 "do": "pan",
-                "x": 520,
+                "x": 375,
                 "y": 600,
                 "scale": 0.85
               }
@@ -1684,7 +1706,7 @@
               },
               {
                 "do": "pan",
-                "x": 520,
+                "x": 375,
                 "y": 600,
                 "scale": 0.85
               }
@@ -1752,7 +1774,7 @@
               },
               {
                 "do": "pan",
-                "x": 520,
+                "x": 375,
                 "y": 600,
                 "scale": 0.85
               }
@@ -1830,7 +1852,7 @@
               },
               {
                 "do": "pan",
-                "x": 520,
+                "x": 375,
                 "y": 600,
                 "scale": 0.85
               }
@@ -1898,7 +1920,7 @@
               },
               {
                 "do": "pan",
-                "x": 520,
+                "x": 375,
                 "y": 600,
                 "scale": 0.85
               }
@@ -2008,7 +2030,7 @@
               },
               {
                 "do": "pan",
-                "x": 520,
+                "x": 375,
                 "y": 600,
                 "scale": 0.85
               }
@@ -2142,7 +2164,7 @@
               },
               {
                 "do": "pan",
-                "x": 520,
+                "x": 375,
                 "y": 600,
                 "scale": 0.85
               }

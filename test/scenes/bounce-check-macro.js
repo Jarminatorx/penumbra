@@ -61,7 +61,9 @@
   const doorTo = (id, ds) => update("Wall", id, { ds });
   const see = (x, y) => ({ do: "viewer", id: "viewer", x: sq(x), y: sq(y) });
   const VIEW = "You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see.";
-  const SOFT_SHADOWS_ON = { do: "setting", key: "penumbra.softShadows.enabled", value: true, reload: true };
+  const feature = key => ({ do: "setting", key: `penumbra.${key}.enabled`, value: true, reload: true });
+  const world = (key, value) => ({ do: "setting", key: `penumbra.bounce.${key}`, value });
+  const SETTINGS = [...["softShadows", "directional", "bounce"].map(feature), world("directional", true), world("point", true), world("tokens", false), world("strength", 0.5), world("spread", 0.5)];
 
   const flip = (label, actions, backLabel, backActions) => [{ label, actions, back: { label: backLabel, actions: backActions } }];
   const compare = label => `Look, then press ${label} to compare.`;
@@ -264,7 +266,7 @@ return \`${room}'s glow: \${lifts.find(l => l.light === \`door.\${door.id}\`)?.l
 
   const settings = ["bounce.enabled", "bounce.directional", "bounce.spot", "bounce.point", "bounce.tokens", "bounce.strength", "bounce.spread", "general.quality", "general.lightBlend", "general.brightnessAt"];
   return guided.api.build({
-    test, scenes: [closedRoom, threeRooms, lowWall, lamps, tint, fog, preview].map(scene => ({ ...scene, baseline: [SOFT_SHADOWS_ON, ...scene.baseline] })),
+    test, scenes: [closedRoom, threeRooms, lowWall, lamps, tint, fog, preview].map(scene => ({ ...scene, baseline: [...SETTINGS, ...scene.baseline] })),
     report: { modules: ["penumbra", "wall-profile"], settings: settings.map(key => `penumbra.${key}`), calls: ["penumbra:status", "penumbra:bounce.diagnose"] }
   });
 })();
