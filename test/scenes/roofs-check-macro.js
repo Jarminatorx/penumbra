@@ -25,9 +25,9 @@
   // A low wall inside: the viewer sees over it, and it still casts a shadow.
   const innerWall = { ...wall("inner", 5.6, 6.2, 6.6, 6.2), sight: S.NONE };
   const rect = (x0, y0, x1, y1, hole = false) => ({ type: "rectangle", x: sq(x0), y: sq(y0), width: sq(x1 - x0), height: sq(y1 - y0), rotation: 0, hole });
-  const region = (id, name, color, elevation, shapes, more = {}) => ({
+  const region = (id, name, color, elevation, shapes, more = {}, sight = false) => ({
     name, color, shapes, elevation: { bottom: elevation, top: elevation + 1 }, ...more, ...mark(id),
-    behaviors: [{ name: "Define Surface", type: "defineSurface", system: { placement: "bottom", light: true, move: false, sight: false, sound: false } }]
+    behaviors: [{ name: "Define Surface", type: "defineSurface", system: { placement: "bottom", light: true, move: false, sight, sound: false } }]
   });
   const TOKEN_TINT = "#ff6a3d";
   const token = (name, x, y, more = {}) => ({
@@ -56,13 +56,14 @@
       tokenVision: true, fog: { mode: CONST.FOG_EXPLORATION_MODES.DISABLED }, environment: { darknessLevel: 1, globalLight: { enabled: false } },
       levels: [{ _id: "defaultLevel0000", name: "Level", elevation: { bottom: 0, top: 20 }, background: { color: "#ffffff" } }],
       // Bounce does not know of roofs, and would light the floor under them.
-      flags: { penumbra: { bounce: { directional: "off", point: "off" } } }
+      flags: { penumbra: { bounce: { directional: "off", point: "off", spot: "off" } } }
     },
     make: async scene => {
       await scene.createEmbeddedDocuments("Wall", [wall("north", 3, 3, 11, 3), wall("east", 11, 3, 11, 10), wall("south", 11, 10, 3, 10), wall("west", 3, 10, 3, 3), innerWall]);
       await scene.createEmbeddedDocuments("Region", [
         region("roof", "Roof, 10 ft up, with a hole", "#4da3ff", ROOF, [rect(3, 3, 11, 10), rect(5, 3.4, 8, 5.6, true)]),
-        region("canopy", "Canopy, 15 ft up", "#ffb84d", 15, [rect(7, 2.6, 8.2, 3.6)], { hidden: true })
+        region("canopy", "Canopy, 15 ft up", "#ffb84d", 15, [rect(7, 2.6, 8.2, 3.6)], { hidden: true }),
+        region("solidRoof", "The same roof, and it stops sight too", "#8f6bff", ROOF, [rect(3, 3, 11, 10), rect(5, 3.4, 8, 5.6, true)], { hidden: true }, true)
       ]);
       await scene.createEmbeddedDocuments("Token", [token("A", 6.7, 6.5), token("B", 3.3, 8), token("C", 3.3, 5.5, { elevation: ROOF }), viewer]);
       const sun = await api.directional.create({ scene, x: sq(1), y: sq(1), rotation: 0, altitude: 45, epoch: 0 });
@@ -74,7 +75,7 @@
     baseline: [
       { do: "setting", key: "penumbra.softShadows.enabled", value: true, reload: true },
       { do: "setting", key: "penumbra.spot.enabled", value: true, reload: true },
-      ...sides(ROOF), light(0), ...only("sun"), lamp(LAMP_UP), roof("roof", true), roof("canopy", false), { do: "viewer", id: "viewer", x: sq(9.5), y: sq(7.5) }
+      ...sides(ROOF), light(0), ...only("sun"), lamp(LAMP_UP), roof("roof", true), roof("canopy", false), roof("solidRoof", false), { do: "viewer", id: "viewer", x: sq(9.5), y: sq(7.5) }
     ],
     steps: [
       {
@@ -91,6 +92,11 @@
         title: "Tokens: lit in the patch, hidden in the dark", did: "Left the roof as it was. Token A stands in the patch, token B in the dark at the lower left, and token C above it on the left, on top of the roof, 10 ft up.", you: compare("Take the roof away"),
         look: "The three tokens.", pass: "A and C show with their names, and can be targeted. C may look dark, because the floor under it is. B does not show until the roof is away.", fail: "B shows under the roof, or A or C is missing, has no name or can't be targeted.",
         setup: [pan], press: flip("Take the roof away", [roof("roof", false)], "Put the roof back", [roof("roof", true)])
+      },
+      {
+        title: "A roof that stops sight hides the token on it", did: "Swapped the roof for one that stops sight as well as light. Token C still stands on it.", you: compare("Let sight through"),
+        look: "The dark on the left, where token C was.", pass: "C is gone, with no trace of its shape. It shows again, dark, when the roof lets sight through.", fail: "A dim shape of C shows in the dark.",
+        setup: [roof("roof", false), roof("solidRoof", true), pan], press: flip("Let sight through", [roof("solidRoof", false), roof("roof", true)], "Stop sight again", [roof("roof", false), roof("solidRoof", true)])
       },
       {
         title: "A second roof adds its own shadow", did: "Left the roof as it was. A small canopy, 15 ft up, is hidden.", you: compare("Show the canopy"),
@@ -114,7 +120,7 @@
       },
       {
         title: "A lamp over the roof", did: "Switched the moon off and a lamp on. It hangs just north of the house, 25 ft up, well over the roof.", you: compare("Take the roof away"),
-        look: "The floor inside the house, and the three tokens.", pass: "One patch is lit, larger than the hole, and the rest of the floor inside is black. A and C show, and B does not until the roof is away.", fail: "The whole floor is lit, no patch shows, or B shows under the roof.",
+        look: "The floor inside the house, and the three tokens.", pass: "One patch is lit, larger than the hole, and the rest of the floor inside is black. The short wall's shadow keeps its shape down to the patch's edge. A and C show, and B does not until the roof is away.", fail: "The whole floor is lit, no patch shows, or B shows under the roof.",
         setup: [...only("lamp"), pan], press: flip("Take the roof away", [roof("roof", false)], "Put the roof back", [roof("roof", true)])
       },
       {
@@ -124,7 +130,7 @@
       },
       {
         title: "A spotlight over the roof", did: "Switched the lamp off and a pink spotlight on. It hangs where the lamp did and points down through the hole.", you: compare("Take the roof away"),
-        look: "The floor inside the house.", pass: "The spotlight's round pool shows only where the hole lets it in, with straight sides. With the roof away the whole pool shows.", fail: "The whole pool shows with the roof there, or none of it does.",
+        look: "The floor inside the house.", pass: "The spotlight's round pool shows only where the hole lets it in, with straight sides. With the roof away the whole pool shows, with no trace of the roof's shadow.", fail: "The whole pool shows with the roof there, or none of it does.",
         setup: [...only("spot"), pan], press: flip("Take the roof away", [roof("roof", false)], "Put the roof back", [roof("roof", true)])
       }
     ]

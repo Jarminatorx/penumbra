@@ -4,8 +4,10 @@ import { MODULE_ID } from "../../core/ids.js";
 import { defineFeature, isRunning } from "../../host/lifecycle/feature.js";
 import { flagChanged, flagPrefix, readFlag } from "../../host/scene/flags.js";
 import { isLookOnly } from "../../host/frame/interaction.js";
+import { later } from "../../host/frame/schedule.js";
 import { flatChange } from "../../host/scene/light-events.js";
 import { lightType } from "../../host/scene/lights.js";
+import { onLightSurfacesChanged } from "../../host/scene/surfaces.js";
 import { maskService } from "../../light/shape/mask-service.js";
 import { areaWalls } from "./areas.js";
 import { bounceFlags, typeBounces } from "./config.js";
@@ -61,6 +63,9 @@ function registerSettings() {
   });
 }
 
+// Long enough for the lights to start again and their masks to follow.
+const MASKS_SETTLE_MS = 60;
+
 // tick's place in the schedule: it runs from canvasReady to teardown.
 let frames = null;
 
@@ -98,6 +103,8 @@ function init(host) {
   // Foundry rebuilds its vision container: the seeing mesh goes back in each time.
   host.on("sightRefresh", () => placeSee());
   host.onWallsChanged(wallsMoving);
+  // The plan reads the lights' masks, which the same change brings up to date over the next frames.
+  onLightSurfacesChanged("bounce.surfaces", () => later("bounce.surfaces", MASKS_SETTLE_MS, () => schedule()));
   for (const h of ["createAmbientLight", "deleteAmbientLight"]) host.onLightEvent(h, "bounce.lights", () => schedule());
   host.onLightEvent("destroyAmbientLight", "bounce.dragEnd", light => { if (light?.isPreview) schedule(); });
   host.onLightEvent("updateAmbientLight", "bounce.changed", (doc, changes) => {

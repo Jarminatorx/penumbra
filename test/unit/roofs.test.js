@@ -44,11 +44,11 @@ describe("what stands over a point", () => {
     expect(roofOver([LOW], from(270, 2), 50, 110).cover, "a light twice as steep").toBe(1);
   });
   test("under the hole the roof caps the walls", () => {
-    expect(roofOver([LOW], NORTH, 200, 400)).toEqual({ cover: 0, cap: 200 });
-    expect(roofOver([LOW], NORTH, 900, 400)).toEqual({ cover: 0, cap: -Infinity });
+    expect(roofOver([LOW], NORTH, 200, 400)).toEqual({ cover: 0, clear: 1, cap: 200 });
+    expect(roofOver([LOW], NORTH, 900, 400)).toEqual({ cover: 0, clear: 1, cap: -Infinity });
   });
   test("a point on the roof is clear of it, and in shadow of a higher one", () => {
-    expect(roofOver([LOW], NORTH, 50, 210, 200)).toEqual({ cover: 0, cap: 200 });
+    expect(roofOver([LOW], NORTH, 50, 210, 200)).toEqual({ cover: 0, clear: 1, cap: 200 });
     expect(roofOver([LOW, roof(300, box(0, 0, 400, 400))], NORTH, 50, 210, 200).cover).toBe(1);
   });
   test("through two holes the higher roof caps", () => {
@@ -130,6 +130,28 @@ describe("a roof's soft edge", () => {
     // A roof edge and a wall's side that hide the same part of the bulb count twice, as two walls do.
     expect(off.reduce((a, b) => a + b, 0) / off.length).toBeLessThan(0.01);
     expect(off.filter(v => v > 0.3)).toEqual([]);
+  });
+  test("where a wall's shadow meets the rim of the patch, it keeps its width", () => {
+    // The Roofs test's lamp, its hole and the short wall under it.
+    const light = { x: 650, y: 250, z: 500, floor: 0, r: 25, range: 5000 };
+    const top = { topA: 200, topB: 200 }, hole = roof(200, box(300, 300, 1100, 1000), box(500, 340, 800, 560));
+    const wallUnder = wall(560, 620, 660, 620, top), parts = partsOf(light, [hole], [wallUnder]);
+    let worst = 0, near = 0;
+    for (let y = 735; y < 790; y += 3) for (let x = 480; x < 740; x += 3) {
+      const truth = raysThrough(hole, light, x, y, [wallUnder]), share = litShare(parts, x, y);
+      if (truth > 0.05 && truth < 0.95) near++;
+      worst = Math.max(worst, Math.abs(truth - share));
+    }
+    expect(near).toBeGreaterThan(200);
+    expect(worst).toBeLessThan(0.1);
+  });
+  test.each([["towards the light", 100], ["away from the light", 300]])("a wall on the hole's rim %s: the share is what rays find", (_, y) => {
+    const top = { topA: 200, topB: 200 }, light = { x: 200, y: -300, z: 600, floor: 0, r: 25, range: 5000 };
+    const hole = roof(200, box(0, 0, 800, 800), box(100, 100, 300, 300)), rim = [wall(100, y, 300, y, top)];
+    const parts = { ...partsOf(light, [hole], rim), walls: [{ graph: buildWallGraph(rim), loc: { face: 0, containing: [] } }] };
+    let worst = 0;
+    for (let py = 105; py < 700; py += 1.7) worst = Math.max(worst, Math.abs(raysThrough(hole, light, 200, py, rim) - litShare(parts, 200, py)));
+    expect(worst).toBeLessThan(0.03);
   });
   test.each([[270, 1], [300, 1], [300, 0.27], [225, 0.5], [300, 2], [240, 4]])("light from %i degrees, rise %d: no line shows where the shadow of a wall as tall as the roof meets the roof's", (degrees, rise) => {
     const top = { topA: 200, topB: 200 }, light = soft(degrees, rise);

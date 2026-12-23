@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+- **A token out of sight leaves no ghost.** A token on a roof that stops sight, or behind a wall, showed as a dim shape with no name when its eyes were in the light. Penumbra cut its picture out of the dark without asking whether the viewer sees it. Foundry now decides.
+- **A wall's shadow keeps its shape where it meets the edge of a patch of light.** Under a roof's hole the two soft edges were added up, which darkened the corner between them and made the wall's shadow flare.
+- **Bounce follows a roof that is hidden, shown or changed.** It kept the glow of the old patch until a light or a wall changed.
+- The Penumbra – Roofs test has a check for a roof that stops sight, and its spotlight no longer bounces.
+
 ## 2.3.0
 - **Roofs stop lamps and spotlights too.** A lamp at or above a Define Surface region that restricts light no longer lights the floor under it, and its light comes in through the region's holes. The patch grows with the distance and has the lamp's soft edge. Foundry already counted tokens under a roof as unlit; the picture now shows it. A light on a token shines on the floor the token stands on, so no roof comes between. Lights with Soft Shadows off, and Bounce, take no notice of roofs yet (`docs/behaviour-notes.md`, note 25).
 - **No faint line round a roof's shadow at any altitude.** 2.2.1 removed it for a directional light at 45° alone. At other altitudes the roof's soft edge had another width than the walls', and up to a third of the light came through.

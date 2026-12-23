@@ -844,6 +844,60 @@
       "_id": "eP9Xz4qxpxLOgfEk",
       "levels": [],
       "_key": "!scenes.regions!64dt2bKAYIc4fq9H.eP9Xz4qxpxLOgfEk"
+    },
+    {
+      "name": "The same roof, and it stops sight too",
+      "color": "#8f6bff",
+      "shapes": [
+        {
+          "type": "rectangle",
+          "x": 300,
+          "y": 300,
+          "width": 800,
+          "height": 700,
+          "rotation": 0,
+          "hole": false
+        },
+        {
+          "type": "rectangle",
+          "x": 500,
+          "y": 340,
+          "width": 300,
+          "height": 219.99999999999997,
+          "rotation": 0,
+          "hole": true
+        }
+      ],
+      "elevation": {
+        "bottom": 10,
+        "top": 11
+      },
+      "hidden": true,
+      "flags": {
+        "guided-test": {
+          "id": "solidRoof"
+        }
+      },
+      "behaviors": [
+        {
+          "name": "Define Surface",
+          "type": "defineSurface",
+          "system": {
+            "placement": "bottom",
+            "light": true,
+            "move": false,
+            "sight": true,
+            "sound": false
+          },
+          "_id": "nSGZovEyCPyBAdRY",
+          "disabled": false,
+          "flags": {},
+          "_key": "!scenes.regions.behaviors!64dt2bKAYIc4fq9H.qMbWbCAcXjR7RLNQ.nSGZovEyCPyBAdRY"
+        }
+      ],
+      "_id": "qMbWbCAcXjR7RLNQ",
+      "levels": [],
+      "_key": "!scenes.regions!64dt2bKAYIc4fq9H.qMbWbCAcXjR7RLNQ"
     }
   ],
   "tiles": [],
@@ -1035,7 +1089,8 @@
     "penumbra": {
       "bounce": {
         "directional": "off",
-        "point": "off"
+        "point": "off",
+        "spot": "off"
       }
     },
     "guided-test": {
@@ -1174,6 +1229,14 @@
             }
           },
           {
+            "do": "update",
+            "type": "Region",
+            "id": "solidRoof",
+            "changes": {
+              "hidden": true
+            }
+          },
+          {
             "do": "viewer",
             "id": "viewer",
             "x": 950,
@@ -1276,6 +1339,82 @@
                       "do": "update",
                       "type": "Region",
                       "id": "roof",
+                      "changes": {
+                        "hidden": false
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "A roof that stops sight hides the token on it",
+            "did": "Swapped the roof for one that stops sight as well as light. Token C still stands on it.",
+            "you": "Look, then press Let sight through to compare.",
+            "look": "The dark on the left, where token C was.",
+            "pass": "C is gone, with no trace of its shape. It shows again, dark, when the roof lets sight through.",
+            "fail": "A dim shape of C shows in the dark.",
+            "setup": [
+              {
+                "do": "update",
+                "type": "Region",
+                "id": "roof",
+                "changes": {
+                  "hidden": true
+                }
+              },
+              {
+                "do": "update",
+                "type": "Region",
+                "id": "solidRoof",
+                "changes": {
+                  "hidden": false
+                }
+              },
+              {
+                "do": "pan",
+                "x": 520,
+                "y": 600,
+                "scale": 0.85
+              }
+            ],
+            "press": [
+              {
+                "label": "Let sight through",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "Region",
+                    "id": "solidRoof",
+                    "changes": {
+                      "hidden": true
+                    }
+                  },
+                  {
+                    "do": "update",
+                    "type": "Region",
+                    "id": "roof",
+                    "changes": {
+                      "hidden": false
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Stop sight again",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "Region",
+                      "id": "roof",
+                      "changes": {
+                        "hidden": true
+                      }
+                    },
+                    {
+                      "do": "update",
+                      "type": "Region",
+                      "id": "solidRoof",
                       "changes": {
                         "hidden": false
                       }
@@ -1519,7 +1658,7 @@
             "did": "Switched the moon off and a lamp on. It hangs just north of the house, 25 ft up, well over the roof.",
             "you": "Look, then press Take the roof away to compare.",
             "look": "The floor inside the house, and the three tokens.",
-            "pass": "One patch is lit, larger than the hole, and the rest of the floor inside is black. A and C show, and B does not until the roof is away.",
+            "pass": "One patch is lit, larger than the hole, and the rest of the floor inside is black. The short wall's shadow keeps its shape down to the patch's edge. A and C show, and B does not until the roof is away.",
             "fail": "The whole floor is lit, no patch shows, or B shows under the roof.",
             "setup": [
               {
@@ -1665,7 +1804,7 @@
             "did": "Switched the lamp off and a pink spotlight on. It hangs where the lamp did and points down through the hole.",
             "you": "Look, then press Take the roof away to compare.",
             "look": "The floor inside the house.",
-            "pass": "The spotlight's round pool shows only where the hole lets it in, with straight sides. With the roof away the whole pool shows.",
+            "pass": "The spotlight's round pool shows only where the hole lets it in, with straight sides. With the roof away the whole pool shows, with no trace of the roof's shadow.",
             "fail": "The whole pool shows with the roof there, or none of it does.",
             "setup": [
               {

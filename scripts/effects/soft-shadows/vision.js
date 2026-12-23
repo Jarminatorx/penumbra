@@ -228,6 +228,14 @@ function eyeClearsShadow(t, box, test, detect) {
   return detect.contains(cx, cy, elevation);
 }
 
+// Foundry's own answer on whether the viewer sees a token: a roof or a wall in the way of sight hides it, however lit.
+// The getter drops the token's detection filter, which Foundry sets again only when it refreshes the tokens.
+function foundrySees(t) {
+  const filter = t.detectionFilter, seen = t.isVisible !== false;
+  if (t.detectionFilter !== filter) t.detectionFilter = filter;
+  return seen;
+}
+
 // A token's picture as a quad; its square when it has no picture to read.
 function pictureQuad(t, { w, h }) {
   const d = t.document;
@@ -263,7 +271,7 @@ function revealUnder(src, box, size, keep) {
     const d = t?.document;
     if (!d || d.hidden || keep.has(t)) continue;
     const at = tokenBox(t, size);
-    if (!eyeClearsShadow(t, at, test, detect)) continue;
+    if (!eyeClearsShadow(t, at, test, detect) || !foundrySees(t)) continue;
     showPicture(t, box, pictureQuad(t, at));
     keep.add(t);
   }

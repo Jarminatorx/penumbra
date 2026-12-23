@@ -10,6 +10,7 @@ exports[`settings and hooks > the files that listen for a drawn canvas, in the o
   "effects/volumes/index.js",
   "effects/bounce/index.js",
   "effects/bounce/index.js",
+  "host/scene/surfaces.js",
   "light/animate/motion.js",
 ]
 `;
@@ -45,8 +46,10 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
   ],
   "createRegion": [
     "host/scene/surfaces.js",
+    "host/scene/surfaces.js",
   ],
   "createRegionBehavior": [
+    "host/scene/surfaces.js",
     "host/scene/surfaces.js",
   ],
   "deactivateLightingLayer": [
@@ -54,8 +57,10 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
   ],
   "deleteRegion": [
     "host/scene/surfaces.js",
+    "host/scene/surfaces.js",
   ],
   "deleteRegionBehavior": [
+    "host/scene/surfaces.js",
     "host/scene/surfaces.js",
   ],
   "getSceneControlButtons": [
@@ -123,8 +128,10 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
   ],
   "updateRegion": [
     "host/scene/surfaces.js",
+    "host/scene/surfaces.js",
   ],
   "updateRegionBehavior": [
+    "host/scene/surfaces.js",
     "host/scene/surfaces.js",
   ],
   "updateScene": [

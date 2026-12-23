@@ -333,7 +333,7 @@ function castingEdges(parts) {
 // high. `parts` is read once: other walls or lights need a new object.
 export function litShare(parts, px, py, z) {
   const over = parts.roofs ? roofOver(parts.roofs.surfaces, parts.light, px, py, Number.isFinite(z) ? z : undefined) : null;
-  if (over?.cover >= 1) return 0;
+  if (over?.clear === 0) return 0;
   if (over && over.cap > -Infinity) return shareUnderRoof(parts, over, px, py, z);
   if (sealedOut(parts.rooms.graph, parts.rooms.loc, px, py)) return 0;
   const from = parts.light;
@@ -350,12 +350,13 @@ export function litShare(parts, px, py, z) {
 }
 
 // In a patch of light under a roof's hole, the walls below that roof alone cast.
-function shareUnderRoof({ light, roofs }, { cover, cap }, px, py, z) {
-  const sums = { full: cover, limited: 0 }, opening = roofs.openings.find(o => o.cap === cap);
-  if (!opening) return combineMask(sums.full, sums.limited);
+function shareUnderRoof({ light, roofs }, { clear, cap }, px, py, z) {
+  const sums = { full: 0, limited: 0 }, rims = { full: 0, limited: 0 }, opening = roofs.openings.find(o => o.cap === cap);
+  if (!opening) return clear;
   const at = { ...light, z: opening.lightZ, floor: Number.isFinite(z) ? Math.min(z, opening.lightZ - 1e-3) : light.floor };
-  for (const e of opening.walls) if (edgeWeight(e, light, 0).use) tally(sums, e, casterOcclusion({ e, mode: 0 }, at, px, py));
-  return combineMask(sums.full, sums.limited);
+  for (const e of opening.walls) if (edgeWeight(e, light, 0).use) tally(e.part === "adds" ? rims : sums, e, casterOcclusion({ e, mode: 0 }, at, px, py));
+  // As the mask is drawn (effects/soft-shadows/roofs.js): the roof takes its share of what the walls leave, and a wall on a rim adds.
+  return combineMask(1 - (1 - Math.min(1, sums.full)) * clear + rims.full, sums.limited + rims.limited);
 }
 
 // The box round a point and the bulb it looks to: only a wall that meets it can stand between them.

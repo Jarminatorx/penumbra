@@ -2,7 +2,7 @@
 // flat polygons where every second one inwards is a hole. A building's walls end at its roof, so light that comes in
 // through a hole meets walls no taller than the roof, and a closed room under one is not sealed off.
 
-import { pointInPolygon } from "../polygon.js";
+import { pointInPolygon, segDistance } from "../polygon.js";
 import { edgeReach, heightOver, holeReach, onFloor, onRoof, ROOF_EDGE_FRAG, roofCover, roofView } from "./roof-edge.js";
 
 const ringsAround = (rings, x, y) => rings.reduce((n, ring) => n + (pointInPolygon(ring, x, y) ? 1 : 0), 0);
@@ -49,18 +49,20 @@ function edgesOf(surface) {
 }
 
 // What the surfaces do to the light that reaches (x, y) at elevation z (px; the floor when left out): `cover`, the
-// share of the bulb they hide, and `cap`, the elevation of the highest roof the light comes in through or the point
+// share of the bulb they hide, `clear`, the share left when each hides its part of what the others leave, and `cap`, the elevation of the highest roof the light comes in through or the point
 // stands on; -Infinity with none, or with the whole bulb hidden.
 export function roofOver(surfaces, light, x, y, z = light.floor) {
-  let cover = 0, cap = -Infinity;
+  let cover = 0, clear = 1, cap = -Infinity;
   for (const s of surfaces) {
     if (s.z <= z) { if (ringsAround(s.rings, x, y) % 2) cap = Math.max(cap, s.z); continue; }
     const view = roofView(light, s.z, z), [px, py] = onRoof(x, y, view), n = ringsAround(s.rings, px, py);
-    cover += roofCover(edgesOf(s), view.rho, px, py, n % 2 === 1);
-    if (cover >= 1 - 1e-9) return { cover: 1, cap: -Infinity };
+    const hidden = roofCover(edgesOf(s), view.rho, px, py, n % 2 === 1);
+    if (hidden >= 1 - 1e-9) return { cover: 1, clear: 0, cap: -Infinity };
+    cover += hidden;
+    clear *= 1 - hidden;
     if ((n && n % 2 === 0) || s.reach?.some(hole => pointInPolygon(hole, px, py))) cap = Math.max(cap, s.z);
   }
-  return { cover, cap };
+  return { cover: Math.min(1, cover), clear, cap };
 }
 
 function boxOf(rings) {
@@ -85,6 +87,22 @@ function wallsBy(segments, box, cap, floor) {
   return out;
 }
 
+// Nearer a hole's rim than this (px), all along, a wall stands on it.
+const ON_RIM = 2;
+// How a wall under a roof takes part in the light through its holes: "apart", or for one on a hole's rim "adds" when the
+// hole lies towards the light (it hides just what the roof beyond it lets by, so their shares add up) and "none" when
+// the hole lies beyond it (what comes in has passed over the wall).
+function partOf({ ax, ay, bx, by }, holes, light) {
+  for (const ring of holes) for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+    const x0 = ring[j], y0 = ring[j + 1], x1 = ring[i], y1 = ring[i + 1];
+    if (segDistance(ax, ay, x0, y0, x1, y1) >= ON_RIM || segDistance(bx, by, x0, y0, x1, y1) >= ON_RIM) continue;
+    const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, len = Math.hypot(x1 - x0, y1 - y0), nx = (y0 - y1) / len, ny = (x1 - x0) / len;
+    const lit = (light.dir ? light.dir[0] : light.x - mx) * nx + (light.dir ? light.dir[1] : light.y - my) * ny > 0;
+    return pointInPolygon(ring, mx + nx, my + ny) === lit ? "adds" : "none";
+  }
+  return "apart";
+}
+
 // Where the surfaces fall on the light's floor: `solids`, each roof's shadow as { pieces, edges, view }, and lowest first
 // `openings`, each roof with holes as { cap, patches (its holes on the floor, out to where their light ends), walls,
 // lightZ (the height the light counts as having there) }.
@@ -99,7 +117,8 @@ export function castRoofs(surfaces, light, segments, Clipper) {
     solids.push({ pieces: pieces.map(({ outer, holes }) => ({ outer: fall(outer), holes: holes.map(fall) })), edges: edgesOf(s), view });
     if (!holes.length) continue;
     const patches = reach.map(fall);
-    openings.push({ cap: s.z, lightZ: heightOver(light, s.z), patches, walls: wallsBy(segments, boxOf([...holes, ...patches]), s.z, light.floor) });
+    openings.push({ cap: s.z, lightZ: heightOver(light, s.z), patches, walls: wallsBy(segments, boxOf([...holes, ...patches]), s.z, light.floor)
+      .map(w => ({ ...w, part: w.topA <= s.z ? partOf(w, holes, light) : "apart" })).filter(w => w.part !== "none") });
   }
   return { surfaces: reaching, solids, openings };
 }
@@ -153,12 +172,19 @@ export const ROOF_FILL = { vert: ROOF_VERT, frag: `
 precision mediump float;
 void main() { gl_FragColor = vec4(1.0, 0.0, 0.0, 0.0); }` };
 
+// Marks the patches of light beside a hard shadow, for ROOF_SUM.
+export const PATCH_MARK = { vert: ROOF_VERT, frag: `
+precision mediump float;
+void main() { gl_FragColor = vec4(0.0, 1.0, 0.0, 0.0); }` };
+
 export const ROOF_EDGE = {
   vert: ROOF_VERT.replace("attribute vec2 aPos;", "attribute vec2 aPos;\nattribute vec4 aEdge;\nvarying vec2 vPos;\nvarying vec4 vEdge;").replace("void main() {", "void main() {\n  vPos = aPos;\n  vEdge = aEdge;"),
   frag: ROOF_EDGE_FRAG
 };
 
-// Hard shadow and edges together, as full occlusion.
+// Hard shadow and edges together, as full occlusion. Alpha is how much of it the walls' shadow gives way to: none
+// outside the patches, where a wall's fade ends as the roof's begins and the two add up; all of it in them, where a wall
+// and the hole's rim hide the bulb each in its own way, and adding would darken the corner between them.
 export const ROOF_SUM = { vert: ROOF_VERT, frag: `
 precision mediump float;
 varying vec2 vUv;
@@ -166,7 +192,9 @@ uniform sampler2D uFill;
 uniform sampler2D uEdges;
 void main() {
   vec4 e = texture2D(uEdges, vUv);
-  gl_FragColor = vec4(clamp(texture2D(uFill, vUv).r + e.g - e.b, 0.0, 1.0), 0.0, 0.0, 0.0);
+  vec4 fill = texture2D(uFill, vUv);
+  float hidden = clamp(fill.r + e.g - e.b, 0.0, 1.0);
+  gl_FragColor = vec4(hidden, 0.0, 0.0, fill.g > 0.5 ? hidden : 0.0);
 }` };
 
 // A patch of light under a hole takes the shadows of the walls below that roof alone, in place of what the mask held.

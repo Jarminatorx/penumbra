@@ -677,6 +677,11 @@ beforeAll(async () => {
           canvas.tokens.placeables[0].document.testHeight = 1;   // its eyes back under the shadow: gone
           soft._test.revealEyes([fake]);
           out.reveal.after = soft._test.softVision.revealed;
+          // Its eyes in the light, but out of the viewer's sight by Foundry's rule.
+          canvas.tokens.placeables[0].document.testHeight = 6;
+          canvas.tokens.placeables[0].isVisible = false;
+          soft._test.revealEyes([fake]);
+          out.reveal.unseen = soft._test.softVision.revealed;
           canvas.tokens = keepTokens;
         }
         src.data.vision = true;
@@ -917,6 +922,7 @@ describe("soft vision edge", () => {
     expect(r.corners[0]).toBe(250);
     expect(r.corners[1]).toBe(-50);
     expect(r.after).toBe(0);
+    expect(r.unseen, "a token Foundry hides from the viewer").toBe(0);
   });
 });
 

@@ -1,17 +1,17 @@
 import { buildBuffers, buildHullBuffers, WEDGE_FRAG, WEDGE_VERT, WEDGE_VERT_HULL } from "../../core/soft-shadows/mask-meshes.js";
 import { FINITE_STEPS } from "../../core/soft-shadows/geometry.js";
-import { castRoofs, edgesMesh, piecesMesh, ROOF_EDGE, ROOF_FILL, ROOF_PATCH, ROOF_SUM, surfaceKey } from "../../core/soft-shadows/roofs.js";
+import { castRoofs, edgesMesh, PATCH_MARK, piecesMesh, ROOF_EDGE, ROOF_FILL, ROOF_PATCH, ROOF_SUM, surfaceKey } from "../../core/soft-shadows/roofs.js";
 import { dropTarget, sizedTarget } from "../../host/render/gpu.js";
 import { makeMesh } from "./walls.js";
 
-// A light's roofs in its mask: st.roofs is { key, surfaces, openings, patches, shadows, parts }, or null.
+// A light's roofs in its mask: st.roofs is { key, surfaces, openings, patches, mark, shadows, parts }, or null.
 
 const placed = () => ({ uRect: new Float32Array(4), uSize: new Float32Array(2) });
 
-function pieceMesh(pieces, { vert, frag }, uniforms) {
+function pieceMesh(pieces, { vert, frag }, uniforms, blend = PIXI.BLEND_MODES.ADD) {
   const { aPos, index } = piecesMesh(pieces, PIXI.utils.earcut);
   const geometry = new PIXI.Geometry().addAttribute("aPos", aPos, 2).addIndex(index);
-  return makeMesh(geometry, PIXI.Shader.from(vert, frag, uniforms), PIXI.BLEND_MODES.ADD);
+  return makeMesh(geometry, PIXI.Shader.from(vert, frag, uniforms), blend);
 }
 
 function wallMesh(walls, bulb, maskRect) {
@@ -48,7 +48,8 @@ export function releaseRoofs(st) {
   if (!st.roofs) return;
   st.roofs.released = true;
   for (const { fill, edges } of st.roofs.shadows) { destroyMesh(fill); destroyMesh(edges); }
-  for (const part of st.roofs.parts) { destroyMesh(part.patch); destroyMesh(part.walls); }
+  for (const part of st.roofs.parts) { destroyMesh(part.patch); destroyMesh(part.walls); destroyMesh(part.rims); }
+  destroyMesh(st.roofs.mark);
   st.roofs = null;
 }
 
@@ -59,10 +60,12 @@ export function roofsFor(st, surfaces, bulb, segments, wallsKey, maskRect) {
   if (st.roofs?.key === key) return st.roofs;
   releaseRoofs(st);
   const { surfaces: reaching, solids, openings } = castRoofs(surfaces, bulb, segments, globalThis.ClipperLib);
+  const patches = openings.flatMap(o => o.patches);
   st.roofs = {
-    key, surfaces: reaching, openings, patches: openings.flatMap(o => o.patches),
+    key, surfaces: reaching, openings, patches,
+    mark: patches.length ? pieceMesh(patches.map(outer => ({ outer, holes: [] })), PATCH_MARK, placed()) : null,
     shadows: solids.map(shadowMeshes),
-    parts: openings.map(o => ({ lightZ: o.lightZ, patch: patchMesh(o.patches), walls: wallMesh(o.walls, bulb, maskRect) }))
+    parts: openings.map(o => ({ lightZ: o.lightZ, patch: patchMesh(o.patches), walls: wallMesh(o.walls.filter(w => w.part === "apart"), bulb, maskRect), rims: wallMesh(o.walls.filter(w => w.part === "adds"), bulb, maskRect) }))
   };
   return st.roofs;
 }
@@ -73,7 +76,7 @@ let under = null, softened = null;
 export function dropRoofTarget() { under = dropTarget(under); softened = dropTarget(softened); }
 
 let nothing = null, sum = null;
-const sumMesh = () => (sum ??= pieceMesh([{ outer: [0, 0, 1, 0, 1, 1, 0, 1], holes: [] }], ROOF_SUM, { ...placed(), uFill: PIXI.Texture.EMPTY, uEdges: PIXI.Texture.EMPTY }));
+const sumMesh = () => (sum ??= pieceMesh([{ outer: [0, 0, 1, 0, 1, 1, 0, 1], holes: [] }], ROOF_SUM, { ...placed(), uFill: PIXI.Texture.EMPTY, uEdges: PIXI.Texture.EMPTY }, PIXI.BLEND_MODES.NORMAL));
 
 const WHOLE = new Float32Array([0, 0, 1, 1]);
 
@@ -90,17 +93,26 @@ export function drawRoofs(renderer, target, { roofs, rect, uniforms }, aim) {
     Object.assign(mesh.shader.uniforms, { uRect: rect, uSize: uniforms.uSize, ...own });
     renderer.render(mesh, { renderTexture, clear });
   };
-  for (const { patch, walls, lightZ } of roofs.parts) {
+  // A roof's walls, through its patches: in place of what the mask held, or added to it.
+  const drawPart = ({ patch, lightZ }, walls, blend) => {
     under = cleared(under, target);
     if (walls) { aim(walls); walls.shader.uniforms.uLightZ = lightZ; }
     renderer.render(walls ?? (nothing ??= new PIXI.Container()), { renderTexture: under, clear: true });
+    patch.state.blend = blend;
     draw(patch, target, false, { uWalls: under });
-  }
+  };
+  for (const part of roofs.parts) drawPart(part, part.walls, false);
   for (const { fill, edges } of roofs.shadows) {
     under = cleared(under, target);
     softened = cleared(softened, target);
     draw(fill, under, true);
+    if (roofs.mark) draw(roofs.mark, under, false);
     draw(edges, softened, true, { uFill: under });
-    draw(sumMesh(), target, false, { uRect: WHOLE, uFill: under, uEdges: softened });
+    // Only red: a limited wall's share, in green, is counted on its own.
+    const { gl } = renderer;
+    gl.colorMask(true, false, false, false);
+    try { draw(sumMesh(), target, false, { uRect: WHOLE, uFill: under, uEdges: softened }); }
+    finally { gl.colorMask(true, true, true, true); }
   }
+  for (const part of roofs.parts) if (part.rims) drawPart(part, part.rims, true);
 }
